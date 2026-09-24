@@ -2,7 +2,7 @@
 
 This repo is the `roblox-mcp` Claude Code plugin: two MCP servers (`roblox`, `blender`), a Studio plugin, subagents, and skills. This file is for working **on** the plugin.
 
-The orchestrator guide for game-building sessions is the `orchestrator` skill in `skills/orchestrator/`. Edit it there. Plugin users never load this file.
+The orchestrator guide for game-building sessions is the `orchestrator` skill in `skills/orchestrator/`. Edit it there. Plugin users never load this file, and `AGENTS.md` (for other coding agents) just points to the skill, so there is one copy.
 
 ## Develop & test
 
