@@ -86,7 +86,7 @@ You → Orchestrator (Claude Code) → [Designer / Builder / Scripter / UI / Tes
 
 ### Plugin features
 - **Auto-connect** เมื่อเปิด Studio (ไม่ต้องคลิก Connect)
-- **Toggle button** ที่ Toolbar → start/stop polling
+- **แผง Roblox MCP** (ปุ่ม **Roblox MCP** ที่ Toolbar) → สถานะการเชื่อมต่อ, Pause/Resume, เลือก AI session ที่ควบคุมหน้าต่างนี้ และคำสั่งล่าสุด
 - **Undo รองรับ** — ทุก write ห่อด้วย `ChangeHistoryService:TryBeginRecording`
 - **Spatial intelligence** — ทุก tool ที่เกี่ยวกับตำแหน่ง คำนวณจาก bounding box จริง (edges) ไม่ใช่แค่ center position
 - **Smart type coercion** — `tween_property` / `set_property` อ่าน type ปัจจุบันแล้ว coerce goal ให้ตรงอัตโนมัติ (number/Vector3/Color3/UDim2/CFrame/EnumItem)
