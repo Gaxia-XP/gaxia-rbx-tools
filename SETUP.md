@@ -194,7 +194,7 @@ cd <REPO>
 ├── plugin/
 │   └── MultiAIPlugin.lua          ← Plugin Studio (auto-connect + status)
 ├── agents/                        ← Claude Code subagents (designer/builder/scripter/ui/tester/blender-builder)
-└── skills/                        ← Claude Code skills (orchestrator, setup, blender-modeling)
+└── skills/                        ← Claude Code skills (orchestrator, studio-tools, setup, blender-modeling)
 ```
 
-แก้ไฟล์ `agents/*.md` ได้เลยถ้าอยากปรับ "นิสัย" / "ทักษะ" ของ AI แต่ละตัว
+แก้ไฟล์ `agents/*.md` ได้เลยถ้าอยากปรับ "นิสัย" / "ทักษะ" ของ AI แต่ละตัว ส่วนความรู้เรื่องการใช้ tool ที่ทุกตัวใช้ร่วมกัน (รูปแบบค่า, tool ไหนถูกที่สุด, กฎ Play mode) อยู่ที่ `skills/studio-tools/SKILL.md`

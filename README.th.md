@@ -4,7 +4,7 @@
 
 ### v6.2.0 — Claude Code plugin
 - ติดตั้งเป็น plugin ได้ในคำสั่งเดียว (`/plugin install roblox-mcp@roblox-mcp`) แล้วรัน `/roblox-mcp:setup`
-- มี skill `orchestrator`, `setup` และ `blender-modeling` มากับ plugin; subagent ใช้ model เดียวกับที่ผู้ใช้เลือก
+- มี skill `orchestrator`, `studio-tools` (คู่มือใช้ tool ให้ถูกและประหยัด โหลดให้ subagent อัตโนมัติ), `setup` และ `blender-modeling` มากับ plugin; subagent ใช้ model เดียวกับที่ผู้ใช้เลือก
 - `ROBLOX_MCP_TOOLSETS` เปิดเฉพาะบางกลุ่มเครื่องมือได้ (preset `core` = 37 tools สำหรับ Cursor)
 - tool schema ใช้กับ Gemini ได้ และเพิ่ม LICENSE (MIT) กับ README ภาษาอังกฤษ
 
@@ -118,7 +118,7 @@ roblox-multi-ai/
 │   ├── roblox-ui.md
 │   ├── roblox-tester.md
 │   └── blender-builder.md
-└── skills/                    ← Claude Code skills (orchestrator, setup, blender-modeling)
+└── skills/                    ← Claude Code skills (orchestrator, studio-tools, setup, blender-modeling)
 ```
 
 ## เริ่มต้น
