@@ -25,7 +25,9 @@ Write down, and agree with the user when the request is open-ended:
 | Doors, turrets, machines, creatures made of parts | `animation rig kind=custom root=<anchored base part> joints=[{part0, part1, pivot: [x,y,z]}]`. Put `pivot` on the hinge (a door's hinge edge, a knee, a turret's base). It removes welds between each pair and unanchors everything but the root; a `warning` lists parts not connected to the root. |
 | Skinned mesh (one deforming mesh) | In Blender: `blender_animation armature template=r15` (or `bones`), then `bind`, check `bones_without_weights`, animate with `keyframe`, export FBX with `animation: true`, and import with Studio's 3D Importer (a manual step for the user). |
 
-`animation joints rig=…` prints the tree any time. Pose names are the moving part's name (Motor6D Part1), or the bone name.
+`animation joints rig=…` prints the tree any time. Pose names are the moving part's name (the child part of a Motor6D or AnimationConstraint), or the bone name.
+
+Characters built by Studio today (`kind=R15`) are joined by `AnimationConstraint`s instead of `Motor6D`s. Animations play the same way. Scripts that pose joints directly, such as a look-at head, must set `AnimationConstraint.Transform` on those rigs, and `Motor6D.Transform` on older rigs and custom rigs.
 
 ## 3. Posing (R15 rest pose)
 

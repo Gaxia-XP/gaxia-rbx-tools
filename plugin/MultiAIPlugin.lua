@@ -4651,6 +4651,10 @@ local function standAt(model: Model, pos: Vector3)
     end
 end
 
+-- Animated joints: Motor6Ds, and AnimationConstraints (which characters built
+-- by Players:CreateHumanoidModelFromDescriptionAsync use instead of Motor6Ds
+-- since the avatar joint upgrade). An AnimationConstraint joins the parts that
+-- hold its Attachment0 (parent side) and Attachment1 (child side).
 local function jointsOf(rig: Instance): { any }
     local out = {}
     for _, d in ipairs(rig:GetDescendants()) do
@@ -4658,6 +4662,14 @@ local function jointsOf(rig: Instance): { any }
             local m = d :: Motor6D
             if m.Part0 and m.Part1 then
                 table.insert(out, { joint = m.Name, part0 = (m.Part0 :: BasePart).Name, part1 = (m.Part1 :: BasePart).Name })
+            end
+        elseif d:IsA("AnimationConstraint") then
+            local c = d :: AnimationConstraint
+            local a0, a1 = c.Attachment0, c.Attachment1
+            local p0 = if a0 then a0.Parent else nil
+            local p1 = if a1 then a1.Parent else nil
+            if p0 and p1 and p0:IsA("BasePart") and p1:IsA("BasePart") then
+                table.insert(out, { joint = c.Name, part0 = p0.Name, part1 = p1.Name })
             end
         end
     end
@@ -4837,6 +4849,24 @@ handlers.anim_rig = function(payload)
     if not model then
         return { error = err }
     end
+    if #jointsOf(model) == 0 then
+        local classes: { [string]: number } = {}
+        for _, d in ipairs(model:GetDescendants()) do
+            if d:IsA("JointInstance") or d:IsA("Constraint") then
+                classes[d.ClassName] = (classes[d.ClassName] or 0) + 1
+            end
+        end
+        local found = {}
+        for cn, n in pairs(classes) do
+            table.insert(found, `{n} {cn}`)
+        end
+        model:Destroy()
+        return {
+            error = "the built character has no Motor6D or AnimationConstraint joints to animate (found: "
+                .. (if #found > 0 then table.concat(found, ", ") else "none")
+                .. "); build a custom rig instead (kind custom)",
+        }
+    end
     return withRecording("MCP animation rig", function()
         local m = model :: Model
         m.Name = tostring(payload.name or "Rig")
@@ -4861,7 +4891,7 @@ handlers.anim_joints = function(payload)
     local out: any = { rig = pathOf(rig), joint_count = #joints, tree = jointTree(joints) }
     out.bones = boneTree(rig)
     if #joints == 0 and not out.bones then
-        out.note = "no Motor6D joints or Bones; build them with animation rig (kind custom)"
+        out.note = "no Motor6D joints, AnimationConstraints, or Bones; build them with animation rig (kind custom)"
     end
     return out
 end
@@ -4927,7 +4957,7 @@ handlers.anim_create = function(payload)
         end
     end
     if next(known) == nil then
-        return { error = "the rig has no Motor6D joints or Bones; build them with animation rig" }
+        return { error = "the rig has no Motor6D joints, AnimationConstraints, or Bones; build them with animation rig" }
     end
 
     local specs = listOf(payload.keyframes)
@@ -5096,17 +5126,21 @@ local function resetRigPose(rig: Instance, animator: Animator?)
         p.anim:Destroy()
         previews[rig] = nil
     end
+    for _, d in ipairs(rig:GetDescendants()) do
+        if d:IsA("Motor6D") then
+            (d :: Motor6D).Transform = CFrame.new()
+        elseif d:IsA("AnimationConstraint") then
+            (d :: AnimationConstraint).Transform = CFrame.new()
+        elseif d:IsA("Bone") then
+            (d :: Bone).Transform = CFrame.new()
+        end
+    end
+    -- In Edit mode nothing re-solves the joints on its own: step once, after the
+    -- reset, so the parts move back to the rest pose (and the place isn't saved posed).
     if animator and not RunService:IsRunning() then
         pcall(function()
             animator:StepAnimations(0)
         end)
-    end
-    for _, d in ipairs(rig:GetDescendants()) do
-        if d:IsA("Motor6D") then
-            (d :: Motor6D).Transform = CFrame.new()
-        elseif d:IsA("Bone") then
-            (d :: Bone).Transform = CFrame.new()
-        end
     end
 end
 
