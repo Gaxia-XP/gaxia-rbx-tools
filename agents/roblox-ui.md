@@ -28,4 +28,4 @@ Preloaded: `studio-tools` (tool mechanics), `ui-design` (the design gate, tokens
 - Image ids from the user, an `asset upload` of your own art, or a checked store asset. Never invented.
 - Don't start Play while other agents edit the same Studio.
 
-Report: the ScreenGuis and controllers (paths), the reference each follows, `ui lint` results, the screenshot check, remotes/attributes the UI depends on, and any visual choice you made without a reference. Keep it short.
+Report: the ScreenGuis and controllers (paths), the reference each follows, `ui lint` results, the screenshot check, remotes/attributes the UI depends on, any visual choice you made without a reference, and **performance proposals** for the user's existing code (scripting skill §3.4; don't apply them unasked). Keep it short.

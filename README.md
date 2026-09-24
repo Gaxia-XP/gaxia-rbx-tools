@@ -30,6 +30,7 @@ Roblox MCP is for when you want the agent to do more of the work itself, in ever
 - **Visual self-verification.** Studio-window screenshots with click mapping, camera presets fitted to a target, highlights and markers that are never saved with the place.
 - **Blender → Roblox pipeline.** Build at stud scale, low-poly and voxel models with one palette texture, rigs and keyframes, renders and reference planes, a Roblox-readiness check, and import via Open Cloud or EditableMesh.
 - **A design-first agent team.** Claude Code subagents (designer, builder, scripter, UI, animator, FX, tester, Blender builder) with a skill per discipline, splitting a game request into parallel work.
+- **Code rules for the game code it writes.** Typed APIs with doc comments (Studio autocompletes them), performance first (`const`, tables sized once, pooling instead of per-event clones, buffers, Parallel Luau for heavy work, measured before and after), and Gaxia packages when the place has them. Agents propose performance refactors of your existing code instead of applying them unasked.
 - **Few tools, full coverage.** 15 tools instead of 85: less context for the model, fewer wrong picks, and a clear error naming the missing parameter when a call is incomplete.
 - **Multi-Studio sessions and undo safety.** A local broker routes several AI sessions and Studio windows; every write is one `ChangeHistoryService` step.
 
@@ -279,6 +280,7 @@ luau-compile --null plugin/MultiAIPlugin.lua   # Luau allows 200 locals per func
 node plugin/test/run.mjs                        # unit tests for the pure helpers
 cd plugin; selene generate-roblox-std; selene MultiAIPlugin.lua; cd ..
 node plugin/test/typecheck.mjs --defs <globalTypes.PluginSecurity.d.luau from luau-lsp>   # no new type diagnostics
+node plugin/test/skill-examples.mjs --defs <same file>   # the Luau examples in skills/ compile and type-check
 ```
 
 The Blender add-on has a headless test that runs every handler inside Blender's Python module: `blender/test/addon_headless.py` (needs `pip install bpy`; not part of CI).

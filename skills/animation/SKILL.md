@@ -96,44 +96,65 @@ Saved sequences live in `ServerStorage.RBX_ANIMSAVES.<rig>`, where Studio's Anim
 
 Markers fire on whichever machine evaluates the animation. Play character animations on the client that owns the character (they replicate), NPC animations on the server. Do cosmetic reactions (sound, VFX) in a LocalScript; do gameplay (damage) on the server and validate it.
 
-```lua
+```luau
 --!strict
--- StarterCharacterScripts/SwordAnimations (LocalScript)
-local Players = game:GetService("Players")
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local ContentProvider = game:GetService("ContentProvider")
+-- ============================================================
+-- SwordAnimations (LocalScript)
+-- Location : StarterPlayer/StarterCharacterScripts/SwordAnimations
+-- Purpose  : Plays the sword slash; its markers fire the whoosh sound, the hit
+--            effect, and the attack request.
+-- Cost     : everything is created once per character; a swing allocates nothing.
+-- ============================================================
 
-local character = script.Parent
-local humanoid = character:WaitForChild("Humanoid") :: Humanoid
-local animator = humanoid:WaitForChild("Animator") :: Animator
+const ReplicatedStorage = game:GetService("ReplicatedStorage")
+const ContentProvider = game:GetService("ContentProvider")
 
-local slash = Instance.new("Animation")
+const VOICES = 3 -- whooshes that can overlap during fast swings
+
+const character = script.Parent :: Model
+const humanoid = character:WaitForChild("Humanoid") :: Humanoid
+const animator = humanoid:WaitForChild("Animator") :: Animator
+const hand = character:WaitForChild("RightHand") :: BasePart
+const attackEvent = ReplicatedStorage.Events.MeleeAttack :: RemoteEvent
+
+const slash = Instance.new("Animation")
 slash.AnimationId = "rbxassetid://<published id>"
-ContentProvider:PreloadAsync({ slash }) -- no hitch on first play
-local track = animator:LoadAnimation(slash)
+ContentProvider:PreloadAsync({ slash }) -- no hitch on the first swing
+const track = animator:LoadAnimation(slash)
 track.Priority = Enum.AnimationPriority.Action
 
-local hitSound = ReplicatedStorage.Sounds.SwordHit :: Sound
-local hitFx = ReplicatedStorage.VFX.Hit :: Attachment
-local attackEvent = ReplicatedStorage.Events.MeleeAttack :: RemoteEvent
+-- Sounds: a few clones made once and used in turn, so fast swings overlap.
+const whooshTemplate = ReplicatedStorage.Sounds.SwordWhoosh :: Sound
+const whooshes: { Sound } = table.create(VOICES)
+for i = 1, VOICES do
+	const sound = whooshTemplate:Clone()
+	sound.Parent = hand
+	whooshes[i] = sound
+end
+local nextWhoosh = 1
+
+-- Hit effect: cloned onto the hand once; each hit only emits.
+const hitFx = (ReplicatedStorage.VFX.Hit :: Attachment):Clone()
+hitFx.Parent = hand
+const emitters: { ParticleEmitter } = {}
+for _, child in hitFx:GetChildren() do
+	if child:IsA("ParticleEmitter") then
+		child.Enabled = false
+		emitters[#emitters + 1] = child
+	end
+end
 
 track:GetMarkerReachedSignal("Whoosh"):Connect(function()
-	local s = hitSound:Clone() -- clone so rapid hits overlap
-	s.Parent = character.PrimaryPart
-	s.PlaybackSpeed = 0.95 + math.random() * 0.1 -- small variation
-	s:Play()
-	s.Ended:Once(function() s:Destroy() end)
+	const sound = whooshes[nextWhoosh]
+	nextWhoosh = nextWhoosh % VOICES + 1
+	sound.PlaybackSpeed = 0.95 + math.random() * 0.1 -- small variation
+	sound:Play()
 end)
 
 track:GetMarkerReachedSignal("Hit"):Connect(function()
-	local fx = hitFx:Clone()
-	fx.Parent = character.RightHand
-	for _, e in fx:GetChildren() do
-		if e:IsA("ParticleEmitter") then
-			e:Emit(e:GetAttribute("EmitCount") or 10)
-		end
+	for _, emitter in emitters do
+		emitter:Emit(emitter:GetAttribute("EmitCount") :: number? or 10)
 	end
-	task.delay(2, fx.Destroy, fx)
 	attackEvent:FireServer() -- the server checks range and cooldown, then deals damage
 end)
 ```

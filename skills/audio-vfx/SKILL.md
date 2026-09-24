@@ -52,15 +52,17 @@ Create the groups once and route every Sound into one:
 ## 5. Sound patterns
 
 - **Music**: looped, in SoundService, group Music. Switch tracks by tweening `Volume` down/up over 1–2 s.
-- **One-shots**: clone, randomize, play, clean up, so rapid repeats overlap and never sound identical:
-  ```lua
-  local s = template:Clone()
-  s.PlaybackSpeed = 0.95 + math.random() * 0.1
-  s.Parent = part
-  s:Play()
-  s.Ended:Once(function() s:Destroy() end)
+- **One-shots**: clone the sound a few times once, then play the clones in turn with a small pitch change, so rapid repeats overlap and never sound identical, and nothing is created per play:
+  ```luau
+  local nextVoice = 1
+  local function play(voices: { Sound }): ()
+  	const sound = voices[nextVoice]
+  	nextVoice = nextVoice % #voices + 1
+  	sound.PlaybackSpeed = 0.95 + math.random() * 0.1
+  	sound:Play()
+  end
   ```
-  With 2–3 variants of a sound, pick one at random.
+  With 2–3 variants of a sound, make the voices from all of them. The scripting skill's `references/performance.md` has the full pattern.
 - **UI**: click (quiet, short), hover (quieter), open/close whoosh, success chime. Group UI.
 - **Footsteps and swings**: from animation markers (the animation skill's example).
 
@@ -92,37 +94,87 @@ Create the groups once and route every Sound into one:
 - **Animation markers** drive per-animation cues (footsteps, swings, hits): see the animation skill.
 - **Gameplay events** go server → clients, and each client plays the cosmetics locally:
 
-```lua
+```luau
 --!strict
--- ReplicatedStorage/Modules/Effects (ModuleScript), used by a LocalScript that listens to
--- ReplicatedStorage.Events.PlayEffect:OnClientEvent(name, position)
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local Debris = game:GetService("Debris")
+-- ============================================================
+-- Effects (ModuleScript)
+-- Location : ReplicatedStorage/Modules/Effects
+-- Purpose  : Plays named effect templates (ReplicatedStorage.VFX) and sounds at world
+--            positions, for the LocalScript that listens to
+--            ReplicatedStorage.Events.PlayEffect:OnClientEvent(name, position).
+-- API      : Effects.play(name, position, sound?)
+-- Cost     : holders are pooled per effect; playing moves one, emits, and plays.
+-- ============================================================
 
-local Effects = {}
+const ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-function Effects.play(name: string, position: Vector3, sound: Sound?)
-	local template = ReplicatedStorage.VFX:FindFirstChild(name)
-	if not template then return end
-	local holder = Instance.new("Part")
-	holder.Anchored, holder.CanCollide, holder.CanQuery, holder.CanTouch = true, false, false, false
-	holder.Transparency = 1
-	holder.Size = Vector3.one
-	holder.Position = position
-	holder.Parent = workspace
-	local fx = template:Clone()
-	fx.Parent = holder
-	for _, e in fx:GetDescendants() do
-		if e:IsA("ParticleEmitter") then
-			e:Emit(e:GetAttribute("EmitCount") or 10)
+const LIFETIME = 3 -- seconds a holder stays busy (the longest particle lifetime)
+const PARKED = CFrame.new(0, 10_000, 0) -- where idle holders wait
+
+--- One pooled effect: an invisible anchored part carrying the effect and a sound.
+type Holder = { part: BasePart, emitters: { ParticleEmitter }, sound: Sound }
+
+const templates = ReplicatedStorage:WaitForChild("VFX")
+const folder = Instance.new("Folder")
+folder.Name = "EffectHolders"
+folder.Parent = workspace
+
+const idle: { [string]: { Holder } } = {} -- free holders per effect name
+
+local function build(name: string): Holder?
+	const template = templates:FindFirstChild(name)
+	if not template then
+		return nil
+	end
+	const part: BasePart = Instance.new("Part")
+	part.Anchored, part.CanCollide, part.CanQuery, part.CanTouch = true, false, false, false
+	part.Transparency = 1
+	part.Size = Vector3.one
+	part.CFrame = PARKED
+	const fx = template:Clone()
+	fx.Parent = part
+	const emitters: { ParticleEmitter } = {}
+	for _, d in fx:GetDescendants() do
+		if d:IsA("ParticleEmitter") then
+			d.Enabled = false
+			emitters[#emitters + 1] = d
 		end
 	end
-	if sound then
-		local s = sound:Clone()
-		s.Parent = holder
-		s:Play()
+	const sound = Instance.new("Sound")
+	sound.Parent = part
+	part.Parent = folder -- parent last
+	return { part = part, emitters = emitters, sound = sound }
+end
+
+local function release(name: string, holder: Holder): ()
+	holder.part.CFrame = PARKED
+	const list = idle[name]
+	list[#list + 1] = holder
+end
+
+const Effects = {}
+
+--- Plays effect `name` at `position`. `sound`, if given, lends its SoundId and Volume.
+function Effects.play(name: string, position: Vector3, sound: Sound?): ()
+	local list = idle[name]
+	if not list then
+		list = {}
+		idle[name] = list
 	end
-	Debris:AddItem(holder, 4)
+	const holder = table.remove(list) or build(name)
+	if not holder then
+		return
+	end
+	holder.part.CFrame = CFrame.new(position)
+	for _, emitter in holder.emitters do
+		emitter:Emit(emitter:GetAttribute("EmitCount") :: number? or 10)
+	end
+	if sound then
+		holder.sound.SoundId = sound.SoundId
+		holder.sound.Volume = sound.Volume
+		holder.sound:Play()
+	end
+	task.delay(LIFETIME, release, name, holder) -- arguments, not a closure
 end
 
 return Effects

@@ -27,4 +27,4 @@ Preloaded: `studio-tools` (tool mechanics), `audio-vfx` (cue sheet, sourcing, mi
 - Cosmetics run on clients; the server only announces what happened.
 - Don't start Play while other agents edit the same Studio.
 
-Report: the cue sheet with what implements each cue (paths, ids, templates), group volumes, scripts written, checks run, and choices the user should confirm by ear. Keep it short.
+Report: the cue sheet with what implements each cue (paths, ids, templates), group volumes, scripts written, checks run, choices the user should confirm by ear, and **performance proposals** for the user's existing code (scripting skill §3.4; don't apply them unasked). Keep it short.
