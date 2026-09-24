@@ -6,12 +6,18 @@ bridge or a Blender window. Needs the `bpy` package (Python 3.11):
     python3.11 -m venv .venv-bpy && .venv-bpy/bin/pip install bpy==4.5.14
     .venv-bpy/bin/python blender/test/addon_headless.py
 
+or inside an installed Blender:
+
+    blender --background --factory-startup --python blender/test/addon_headless.py
+
 Also passes with bpy 5.0.x. Not part of CI (the bpy wheel is ~400 MB).
+An optional argument (after `--` under Blender) points at another add-on file.
 """
 import importlib.util, json, os, sys, tempfile, base64, struct, zlib
 import bpy
 
-ADDON = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "addon", "MultiAI_Blender.py")
+ARGS = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:]
+ADDON = ARGS[0] if ARGS and ARGS[0].endswith(".py") else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "addon", "MultiAI_Blender.py")
 spec = importlib.util.spec_from_file_location("mcp_addon", ADDON)
 m = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(m)

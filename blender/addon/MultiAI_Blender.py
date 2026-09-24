@@ -31,8 +31,8 @@ import time
 import urllib.error
 import urllib.request
 
+import bpy  # first: outside Blender's own interpreter, bmesh only exists after bpy loads
 import bmesh
-import bpy
 import mathutils
 from mathutils import Euler, Matrix, Quaternion, Vector
 
