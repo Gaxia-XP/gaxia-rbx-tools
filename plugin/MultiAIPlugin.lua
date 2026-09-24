@@ -8,6 +8,12 @@
 --
 -- This plugin polls http://127.0.0.1:8765/poll for commands and executes them
 -- against the running Studio instance.
+--
+-- Layout: each tool's section (explore ... playtest) is a `do ... end` block, so
+-- its private helpers go out of scope at its end. Luau allows 200 live locals
+-- per function and this whole file is one function: keep new helpers inside
+-- their section, and put the ones several sections need in "Shared helpers".
+-- CI compiles the file (luau-compile), which is what enforces the limit.
 
 local HttpService = game:GetService("HttpService")
 local ChangeHistoryService = game:GetService("ChangeHistoryService")
@@ -1300,16 +1306,56 @@ local function studioMode(): string
     return if RunService:IsServer() then "play_server" else "play_client"
 end
 
--- ---------------------------------------------------------------------------
--- explore: read-only views of the place
--- ---------------------------------------------------------------------------
-
 local function vec3FromList3(t: any, default: Vector3?): Vector3?
     if typeof(t) == "table" and #t == 3 then
         return Vector3.new(tonumber(t[1]) or 0, tonumber(t[2]) or 0, tonumber(t[3]) or 0)
     end
     return default
 end
+
+local function serializeVec(v: Vector3): { number }
+    return v3list(v)
+end
+
+local function lineCount(source: string): number
+    local _, n = string.gsub(source, "\n", "\n")
+    return n + 1
+end
+
+local function readProp(inst: Instance, name: string): (boolean, any)
+    return pcall(function()
+        return (inst :: any)[name]
+    end)
+end
+
+local MAX_CREATE = 5000
+
+-- Copy `src`, forcing Archivable so Clone() doesn't return nil.
+local function cloneOf(src: Instance): Instance?
+    local wasArchivable = src.Archivable
+    src.Archivable = true
+    local copy = src:Clone()
+    src.Archivable = wasArchivable
+    return copy
+end
+
+local function invisiblePart(name: string, size: Vector3, position: Vector3): Part
+    local p = Instance.new("Part")
+    p.Name = name
+    p.Anchored = true
+    p.CanCollide = false
+    p.CanQuery = false
+    p.CanTouch = false
+    p.Transparency = 1
+    p.Size = size
+    p.Position = position
+    return p
+end
+
+-- ---------------------------------------------------------------------------
+-- explore: read-only views of the place
+-- ---------------------------------------------------------------------------
+do
 
 local function pathFromList(list: any): { Instance }
     local out = {}
@@ -1322,15 +1368,6 @@ local function pathFromList(list: any): { Instance }
         end
     end
     return out
-end
-
-local function serializeVec(v: Vector3): { number }
-    return v3list(v)
-end
-
-local function lineCount(source: string): number
-    local _, n = string.gsub(source, "\n", "\n")
-    return n + 1
 end
 
 handlers.plugin_info = function(_payload)
@@ -1572,12 +1609,6 @@ local function defaultOf(className: string): Instance?
         defaultInstances[className] = cached
     end
     return if cached then cached else nil
-end
-
-local function readProp(inst: Instance, name: string): (boolean, any)
-    return pcall(function()
-        return (inst :: any)[name]
-    end)
 end
 
 local function inspectOne(inst: Instance, only: { string }?): any
@@ -2027,12 +2058,12 @@ handlers.diff_workspace = function(payload)
         counts = { added = #added, removed = #removed, changed = #changed },
     }
 end
+end -- explore
 
 -- ---------------------------------------------------------------------------
 -- instance: generic create / set / delete / clone
 -- ---------------------------------------------------------------------------
-
-local MAX_CREATE = 5000
+do
 
 -- Build one spec (and its children) without parenting it. Reference
 -- properties are queued in `deferred` and set once the whole tree exists.
@@ -2220,15 +2251,6 @@ handlers.instance_delete = function(payload)
     end)
 end
 
--- Copy `src`, forcing Archivable so Clone() doesn't return nil.
-local function cloneOf(src: Instance): Instance?
-    local wasArchivable = src.Archivable
-    src.Archivable = true
-    local copy = src:Clone()
-    src.Archivable = wasArchivable
-    return copy
-end
-
 handlers.instance_clone = function(payload)
     local src = resolvePath(payload.path)
     if not src then
@@ -2326,10 +2348,12 @@ handlers.instance_clone = function(payload)
         return out
     end)
 end
+end -- instance
 
 -- ---------------------------------------------------------------------------
 -- build: construction helpers
 -- ---------------------------------------------------------------------------
+do
 
 local function rotationFromDegrees(v: Vector3): CFrame
     return CFrame.fromOrientation(math.rad(v.X), math.rad(v.Y), math.rad(v.Z))
@@ -3010,10 +3034,12 @@ handlers.build_scatter = function(payload)
         return out
     end)
 end
+end -- build
 
 -- ---------------------------------------------------------------------------
 -- terrain
 -- ---------------------------------------------------------------------------
+do
 
 local TERRAIN_MATERIALS: { [string]: boolean } = {
     Air = true, Asphalt = true, Basalt = true, Brick = true, Cobblestone = true, Concrete = true,
@@ -3222,10 +3248,12 @@ handlers.terrain_generate = function(payload)
         }
     end)
 end
+end -- terrain
 
 -- ---------------------------------------------------------------------------
 -- environment: lighting, atmosphere, sky, clouds, post effects
 -- ---------------------------------------------------------------------------
+do
 
 local EFFECT_CLASSES: { [string]: string } = {
     bloom = "BloomEffect",
@@ -3454,10 +3482,12 @@ handlers.environment_inspect = function(_payload)
         effects = effects,
     }
 end
+end -- environment
 
 -- ---------------------------------------------------------------------------
 -- script: write / edit / check / run
 -- ---------------------------------------------------------------------------
+do
 
 -- Syntax check with the Luau compiler. Returns (ok, message, line).
 local function syntaxCheck(source: string, chunkName: string): (boolean, string?, number?)
@@ -3856,10 +3886,12 @@ handlers.run_luau = function(payload)
     end
     return out
 end
+end -- script
 
 -- ---------------------------------------------------------------------------
 -- ui: build from specs, theme tokens, lint, inspect
 -- ---------------------------------------------------------------------------
+do
 
 local THEME_NAME = "UITheme"
 local THEME_ATTR_PREFIX = "theme_"
@@ -4550,10 +4582,12 @@ handlers.ui_inspect = function(payload)
     walk(root, 0)
     return { outline = table.concat(lines, "\n"), truncated = truncated or nil }
 end
+end -- ui
 
 -- ---------------------------------------------------------------------------
 -- animation: rigs, KeyframeSequences, Edit-mode preview, publishing
 -- ---------------------------------------------------------------------------
+do
 
 -- Humanoid / AnimationController (or a Model holding one) -> its Animator.
 local function getOrCreateAnimator(target: Instance): (Animator?, string?)
@@ -5283,10 +5317,12 @@ handlers.create_humanoid_model = function(payload)
         return { ok = true, path = pathOf(m) }
     end)
 end
+end -- animation
 
 -- ---------------------------------------------------------------------------
 -- vfx: tuned effect presets built from Roblox's built-in particle textures
 -- ---------------------------------------------------------------------------
+do
 
 local TEX_SPARKLE = "rbxasset://textures/particles/sparkles_main.dds"
 local TEX_FIRE = "rbxasset://textures/particles/fire_main.dds"
@@ -5413,19 +5449,6 @@ local VFX_PRESETS: { [string]: any } = {
         trail = { Lifetime = 0.35, MinLength = 0.05, Color = { "#FFFFFF", "#7FDBFF" }, Transparency = { { 0, 0.2 }, { 1, 1 } }, WidthScale = { { 0, 1 }, { 1, 0 } }, LightEmission = 0.6, FaceCamera = true },
     },
 }
-
-local function invisiblePart(name: string, size: Vector3, position: Vector3): Part
-    local p = Instance.new("Part")
-    p.Name = name
-    p.Anchored = true
-    p.CanCollide = false
-    p.CanQuery = false
-    p.CanTouch = false
-    p.Transparency = 1
-    p.Size = size
-    p.Position = position
-    return p
-end
 
 -- Scale sizes, speeds, and ranges of an effect by `f`.
 local function scaleEffect(inst: Instance, f: number)
@@ -5722,10 +5745,12 @@ handlers.vfx_presets = function(_payload)
     end)
     return { presets = list }
 end
+end -- vfx
 
 -- ---------------------------------------------------------------------------
 -- audio
 -- ---------------------------------------------------------------------------
+do
 
 local audioPreviews: { Instance } = {}
 
@@ -5937,10 +5962,12 @@ handlers.audio_inspect = function(payload)
     end
     return { sounds = sounds, total = total, groups = groups }
 end
+end -- audio
 
 -- ---------------------------------------------------------------------------
 -- asset: info, insert (with a script scan), image ids, EditableMesh import
 -- ---------------------------------------------------------------------------
+do
 
 handlers.get_asset_info = function(payload)
     local id = tonumber(payload.asset_id)
@@ -6179,10 +6206,12 @@ handlers.editable_mesh_build = function(payload)
         return { ok = true, path = pathOf(meshPart), note = "EditableMesh import: geometry only (no materials); upload through Open Cloud for textures" }
     end)
 end
+end -- asset
 
 -- ---------------------------------------------------------------------------
 -- view: camera, selection, highlights, markers
 -- ---------------------------------------------------------------------------
+do
 
 -- Camera directions. "front" looks at a model's front: Roblox models face -Z.
 local CAMERA_DIRS: { [string]: Vector3 } = {
@@ -6366,10 +6395,12 @@ handlers.view_clear = function(_payload)
     end
     return { ok = true, removed = removed }
 end
+end -- view
 
 -- ---------------------------------------------------------------------------
 -- playtest: play mode, players, NPCs, remotes, profiling
 -- ---------------------------------------------------------------------------
+do
 
 local function findPlayer(name: string?): Player?
     local list = Players:GetPlayers()
@@ -6665,11 +6696,13 @@ handlers.profile_play_mode = function(payload)
         samples = samples,
     }
 end
+end -- playtest
 
 -- ---------------------------------------------------------------------------
 -- Helper: call fn() in background, return (result, timedOut) after `timeout` s
 -- Mirrors Roblox's own callWithTimeout pattern for ExecutePlayModeAsync.
 -- ---------------------------------------------------------------------------
+do
 local function callWithTimeout(fn, timeout, timeoutResult)
     local event = Instance.new("BindableEvent")
     local done = false
@@ -6722,6 +6755,7 @@ handlers.start_stop_play = function(payload)
 
     return { error = "Invalid mode '" .. mode .. "'. Use: start_play | run_server | stop" }
 end
+end -- callWithTimeout
 
 -- ---------------------------------------------------------------------------
 -- run_script_in_play_mode
@@ -6729,6 +6763,7 @@ end
 -- and calls StudioTestService:EndTest({...}) to surface results back to us.
 -- The return value of ExecutePlayModeAsync IS the table passed to EndTest.
 -- ---------------------------------------------------------------------------
+do
 local function buildTestRunner(userCode: string, timeout: number): string
     local ts = tostring(timeout)
     return [[
@@ -6882,6 +6917,7 @@ handlers.get_console_output = function(payload)
     end
     return { messages = results, counts = counts }
 end
+end -- run_script_in_play_mode
 
 -- ---------------------------------------------------------------------------
 -- Plugin UI: toolbar button + auto-connect
