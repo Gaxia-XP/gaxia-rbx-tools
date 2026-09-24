@@ -19,6 +19,8 @@ local POLL_INTERVAL = 0.5
 local MCP_STOP_SIGNAL_KEY = "MultiAI_StopPlaySignal"
 local STUDIO_ID_KEY = "MultiAI_StudioId"
 local CONTROL_POLL_INTERVAL = 1.0
+local RETRY_INTERVAL = 2.5 -- after a failed poll
+local PAUSED_INTERVAL = 0.25 -- how often a paused loop checks for Resume
 
 -- ---------------------------------------------------------------------------
 -- Studio identity: a stable per-Studio-window id the broker uses for routing.
@@ -43,7 +45,6 @@ local studioId: string = HttpService:GenerateGUID(false)
 -- Advisory display label (never a routing key). DataModel.Name is often Place1
 -- even for published places; resolve marketplace metadata off the poll path.
 local studioLabel: string = ""
-local labelSent = false
 local labelGeneration = 0
 local resolvedPlaceId: number? = nil
 local resolvedPlaceName: string? = nil
@@ -54,11 +55,7 @@ local function cleanPlaceName(value: any): string
 end
 
 local function setStudioLabel(name: string)
-    local label = `{name} #{string.sub(studioId, 1, 4)}`
-    if label ~= studioLabel then
-        studioLabel = label
-        labelSent = false
-    end
+    studioLabel = `{name} #{string.sub(studioId, 1, 4)}`
 end
 
 local function fallbackPlaceName(): string
@@ -110,16 +107,23 @@ local AUTH_TOKEN = ""
 -- Header table for every broker request. ALWAYS carries x-studio-id (re-reading
 -- the LIVE studioId upvalue on each call - never a load-time capture, so an
 -- __assign_studio_id reassignment is reflected on the very next poll). Adds
--- x-mcp-token only when AUTH_TOKEN is configured, and x-studio-label only on the
--- first send or after the label changes (steady-state polls send id-only).
+-- x-mcp-token only when AUTH_TOKEN is configured. Command polls always carry the
+-- label, so a restarted broker learns it on its first poll. HttpService refuses a
+-- header value with non-ASCII bytes or "%" (and the whole request with it), so a
+-- name outside a plain character set travels as hex-encoded UTF-8 instead.
 local function requestHeaders(includeLabel: boolean?): { [string]: string }
     local headers: { [string]: string } = { ["x-studio-id"] = studioId }
     if AUTH_TOKEN ~= "" then
         headers["x-mcp-token"] = AUTH_TOKEN
     end
-    if includeLabel and not labelSent then
-        headers["x-studio-label"] = studioLabel
-        labelSent = true
+    if includeLabel then
+        if string.find(studioLabel, "^[%w %.#%-]*$") then
+            headers["x-studio-label"] = studioLabel
+        else
+            headers["x-studio-label-hex"] = (string.gsub(studioLabel, ".", function(c: string): string
+                return string.format("%02x", string.byte(c))
+            end))
+        end
     end
     return headers
 end
@@ -285,7 +289,6 @@ handlers.__assign_studio_id = function(payload)
     pcall(function() plugin:SetSetting(STUDIO_ID_KEY, newId) end)
     studioId = newId
     refreshStudioLabel()
-    labelSent = false
     return { ok = true, studio_id = studioId }
 end
 
@@ -3429,51 +3432,91 @@ local function executeCommand(cmd)
     return executeWithTimeout(handler, payload, timeoutS)
 end
 
+-- Why a poll failed, in words the user can act on. `isError` is false for "no
+-- server yet", the normal state before an AI session starts.
+local function describePollError(err: any): (string, boolean)
+    local message = tostring(err)
+    if string.find(message, "401", 1, true) then
+        return "Auth token mismatch: the MCP server rejected this plugin's token. Re-run the roblox-mcp setup, then reload this plugin.", true
+    end
+    if string.find(message, "ConnectFail", 1, true) or string.find(string.lower(message), "refused", 1, true) then
+        return `No MCP server at {SERVER_URL} yet - it starts when an AI client with roblox-mcp opens a session.`, false
+    end
+    return message, true
+end
+
+-- POST a command result. A result HttpService can't encode (invalid UTF-8, mixed
+-- tables...) is swapped for an error, so the caller gets an answer instead of
+-- waiting out its timeout.
+local function postResult(path: string, id: string, result: any): (boolean, any)
+    local encodeOk, body = pcall(function() return HttpService:JSONEncode(result) end)
+    if not encodeOk then
+        local reason = string.gsub(tostring(body), "[\128-\255]", "?")
+        body = HttpService:JSONEncode({
+            error = `the result could not be sent as JSON ({reason}) - return valid UTF-8 strings, numbers, booleans and plain tables`,
+            code = "UNENCODABLE_RESULT",
+        })
+    end
+    return pcall(function()
+        HttpService:PostAsync(SERVER_URL .. path .. id, body, Enum.HttpContentType.ApplicationJson, false, requestHeaders(false))
+    end)
+end
+
+-- The command loop runs for the plugin's lifetime and idles while paused, so
+-- Pause/Resume never leaves two loops polling with one id (the broker would call
+-- the window contested and reassign it).
 local function loop()
-    print(`[MultiAI] Polling started - {SERVER_URL}`)
-    while running do
+    local lastProblem: string? = nil
+    while true do
+        if not running then
+            task.wait(PAUSED_INTERVAL)
+            continue
+        end
+        local startedAt = os.clock()
         local ok, response = pcall(function()
             return HttpService:GetAsync(SERVER_URL .. "/poll", true, requestHeaders(true))
         end)
         if ok then
-            -- Server responded -> connection healthy
-            if not connected then
+            lastProblem = nil
+            if running and not connected then
                 connected = true
                 setStatusVisual("connected")
                 print(`[MultiAI] + Connected to {SERVER_URL}`)
             end
+            local cmd
             if response and response ~= "" and response ~= "{}" then
-                local decoded
-                local decodeOk = pcall(function() decoded = HttpService:JSONDecode(response) end)
-                if decodeOk and decoded and decoded.id then
-                    print(`[MultiAI] -> {decoded.type}`)
-                    local result = executeCommand(decoded)
-                    local postOk, postErr = pcall(function()
-                        HttpService:PostAsync(
-                            SERVER_URL .. "/result/" .. decoded.id,
-                            HttpService:JSONEncode(result),
-                            Enum.HttpContentType.ApplicationJson,
-                            false,
-                            requestHeaders(false)
-                        )
-                    end)
-                    if not postOk then warn(`[MultiAI] post failed: {tostring(postErr)}`) end
+                pcall(function() cmd = HttpService:JSONDecode(response) end)
+            end
+            if type(cmd) == "table" and cmd.id then
+                local result
+                if running then
+                    print(`[MultiAI] -> {cmd.type}`)
+                    result = executeCommand(cmd)
+                else
+                    -- Paused while this poll was in flight: answer, don't act.
+                    result = { error = "Paused in this Studio window - click the plugin's toolbar button to resume, then retry.", code = "PAUSED" }
                 end
+                local postOk, postErr = postResult("/result/", cmd.id, result)
+                if not postOk then warn(`[MultiAI] post failed: {tostring(postErr)}`) end
+                -- No wait: fetch the next queued command right away.
+            elseif os.clock() - startedAt < 1 then
+                -- A quick empty reply rather than a long-poll timeout: don't spin.
+                task.wait(POLL_INTERVAL)
             end
         else
-            -- Server unreachable -> mark disconnected and back off
-            if connected then
+            local problem, isError = describePollError(response)
+            if running and problem ~= lastProblem then
+                lastProblem = problem
+                local line = `[MultiAI] {connected and "! Disconnected - " or ""}{problem}`
+                if isError or connected then warn(line) else print(line) end
+            end
+            if running and connected then
                 connected = false
                 setStatusVisual("disconnected")
-                warn(`[MultiAI] ! Disconnected - server unreachable. Retrying...`)
             end
-            task.wait(2)
+            task.wait(RETRY_INTERVAL)
         end
-        task.wait(POLL_INTERVAL)
     end
-    connected = false
-    setStatusVisual("stopped")
-    print("[MultiAI] Polling stopped")
 end
 
 -- -- Control loop --
@@ -3488,27 +3531,22 @@ end
 local controlThread: thread? = nil
 
 local function controlLoop()
-    while running do
-        local ok, response = pcall(function()
-            return HttpService:GetAsync(SERVER_URL .. "/studio/control-poll", true, requestHeaders(false))
-        end)
-        if ok and response and response ~= "" and response ~= "{}" then
-            local decoded
-            local decodeOk = pcall(function() decoded = HttpService:JSONDecode(response) end)
-            if decodeOk and decoded and decoded.id then
-                local result = executeCommand(decoded)
-                pcall(function()
-                    HttpService:PostAsync(
-                        SERVER_URL .. "/studio/result/" .. decoded.id,
-                        HttpService:JSONEncode(result),
-                        Enum.HttpContentType.ApplicationJson,
-                        false,
-                        requestHeaders(false)
-                    )
-                end)
+    while true do
+        if running then
+            local ok, response = pcall(function()
+                return HttpService:GetAsync(SERVER_URL .. "/studio/control-poll", true, requestHeaders(false))
+            end)
+            if ok and response and response ~= "" and response ~= "{}" then
+                local decoded
+                local decodeOk = pcall(function() decoded = HttpService:JSONDecode(response) end)
+                if decodeOk and decoded and decoded.id then
+                    postResult("/studio/result/", decoded.id, executeCommand(decoded))
+                end
             end
+            task.wait(CONTROL_POLL_INTERVAL)
+        else
+            task.wait(PAUSED_INTERVAL)
         end
-        task.wait(CONTROL_POLL_INTERVAL)
     end
 end
 
@@ -3652,10 +3690,12 @@ local function renderSessions(data)
     end
 end
 
--- Poll GET /studio/sessions only while the panel is open.
+-- Poll GET /studio/sessions only while polling runs and the panel is open.
+local sessionsThread: thread? = nil
+
 local function sessionsLoop()
-    while running do
-        if pickerWidget.Enabled then
+    while true do
+        if running and pickerWidget.Enabled then
             local ok, response = pcall(function()
                 return HttpService:GetAsync(SERVER_URL .. "/studio/sessions", true, requestHeaders(false))
             end)
@@ -3690,15 +3730,23 @@ local function startPolling()
     if running then return end
     running = true
     setStatusVisual("connecting")
-    connectionThread = task.spawn(loop)
-    controlThread = task.spawn(controlLoop)
-    task.spawn(sessionsLoop)
+    print(`[MultiAI] Polling started - {SERVER_URL}`)
+    -- The loops idle while paused, so each runs once per plugin load; Resume
+    -- respawns only a loop that died on an unexpected error.
+    local function alive(thread: thread?): boolean
+        return thread ~= nil and coroutine.status(thread) ~= "dead"
+    end
+    if not alive(connectionThread) then connectionThread = task.spawn(loop) end
+    if not alive(controlThread) then controlThread = task.spawn(controlLoop) end
+    if not alive(sessionsThread) then sessionsThread = task.spawn(sessionsLoop) end
 end
 
 local function stopPolling()
     if not running then return end
     running = false
-    -- loop() will print "Polling stopped" and update the visual on its next tick
+    connected = false
+    setStatusVisual("stopped")
+    print("[MultiAI] Polling stopped")
 end
 
 statusButton.Click:Connect(function()
