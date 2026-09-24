@@ -111,9 +111,11 @@ Other MCP clients:
 Open Studio. The plugin connects automatically, and the Output window should show:
 
 ```
-[MultiAI] Polling started - http://127.0.0.1:8765
-[MultiAI] + Connected to http://127.0.0.1:8765
+[Roblox MCP] Started - polling http://127.0.0.1:8765
+[Roblox MCP] Connected to http://127.0.0.1:8765
 ```
+
+The **Roblox MCP** toolbar button opens the plugin's panel: connection status with Pause/Resume, the AI sessions that can drive this window, and recent commands.
 
 Then ask your agent to call the `studio` tool with `action: "status"`. It should report `"pluginConnected": true` and a plugin version matching `serverVersion`.
 
@@ -255,7 +257,7 @@ The plugin executes whatever the server sends it, including arbitrary Luau via `
 
 | Symptom | Fix |
 |---|---|
-| Tools return `"timeout"` | Call `studio status`. If `pluginConnected: false`, make sure Studio is open and Output shows `[MultiAI] + Connected`. |
+| Tools return `"timeout"` | Call `studio status`. If `pluginConnected: false`, make sure Studio is open and Output shows `[Roblox MCP] Connected`. The **Roblox MCP** panel (toolbar button) says why when it isn't. |
 | `unknown command: …` or a hint that the plugin is older than the server | Reinstall the plugin (`/roblox-mcp:setup` or `.\sync-plugin.ps1`), then Plugins tab → right-click **MultiAIPlugin** → **Reload**. |
 | Output says `Http requests are not enabled` | Turn on **Allow HTTP Requests** (Quick start step 3). |
 | MCP client shows the server failed to connect / timed out | Plugin: run `/roblox-mcp:setup` (it pre-installs dependencies), then reconnect in `/mcp`. Manual: make sure `npm install` ran in `server/`. If the repo is on a cloud-synced drive, move it to a local disk. |

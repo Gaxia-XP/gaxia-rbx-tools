@@ -24,7 +24,6 @@ TypeError: Expected this to be 'number', but got 'string'
 TypeError: Expected this to be 'number', but got 'string'
 TypeError: Expected this to be 'number', but got 'string'
 TypeError: Expected this to be 'number', but got 'string'
-TypeError: Expected this to be 'number', but got 'unknown'
 TypeError: Expected this to be '{ [string]: any }', but got 'env'
 TypeError: Expected this to be '{| [any]: any |}', but got 'nil'
 TypeError: Expected this to be exactly '{BasePart}', but got '{Instance}' caused by: Property '[indexer value]' is not compatible. Expected this to be exactly 'BasePart', but got 'Instance'
@@ -40,16 +39,8 @@ TypeError: Expected type table, got 'nil' instead
 TypeError: Expected type table, got 'nil' instead
 TypeError: Key 'Position' not found in external type 'Instance'
 TypeError: Key 'Position' not found in external type 'Instance'
-TypeError: Key 'paired_session_id' not found in table '{ }'
-TypeError: Key 'paired_session_id' not found in table '{ }'
 TypeError: Key 'timeout_s' not found in table '{ }'
 TypeError: Not all codepaths in this function return 'any'.
 TypeError: Other overloads are also not viable: (Color3) -> BrickColor; and ("Alder" | "Artichoke" | "Baby blue" | "Beige" | "Black" | "Black metallic" | "Br. reddish orange" | "Br. yellowish green" | "Br. yellowish orange" | "Brick yellow" | "Bright blue" | "Bright bluish green" | "Bright bluish violet" | "Bright green" | "Bright orange" | "Bright purple" | "Bright red" | "Bright reddish lilac" | "Bright reddish violet" | "Bright violet" | "Bright yellow" | "Bronze" | "Brown" | "Burgundy" | "Burlap" | "Burnt Sienna" | "Buttermilk" | "CGA brown" | "Cadet blue" | "Camo" | ... *TRUNCATED*
 TypeError: Table type '{| ok: boolean |}' not compatible with type '{ code: string?, error: string, timed_out: boolean? }' because the former is missing field 'error'
-TypeError: Type 'unknown' does not have key 'label'
-TypeError: Type 'unknown' does not have key 'paired_studio_id'
-TypeError: Type 'unknown' does not have key 'session_id'
-TypeError: Type 'unknown' does not have key 'session_id'
-TypeError: Type 'unknown' does not have key 'session_id'
 TypeError: Types Instance and nil cannot be compared with ~= because they do not have the same metatable
-TypeError: Value of type 'BasePart?' could be nil

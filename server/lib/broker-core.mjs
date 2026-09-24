@@ -294,7 +294,13 @@ export function createBrokerCore({
   function studioLabelFrom(req) {
     // x-studio-label capped 160 bytes pre-parse (§2.8); strip control chars,
     // truncate to 80. NOTE: written with proper escape sequences (never raw bytes).
-    const raw = (req.headers["x-studio-label"] || "").toString().slice(0, 160);
+    // Studio's HttpService rejects header values with non-ASCII bytes or "%", so
+    // the plugin sends such a place name as hex UTF-8 in x-studio-label-hex. 640
+    // hex chars (320 bytes) always hold the 80 kept chars; a sequence cut at the
+    // cap decodes to U+FFFD, which is dropped.
+    let raw = (req.headers["x-studio-label"] || "").toString().slice(0, 160);
+    const hex = (req.headers["x-studio-label-hex"] || "").toString().slice(0, 640);
+    if (/^(?:[0-9a-fA-F]{2})+$/.test(hex)) raw = Buffer.from(hex, "hex").toString("utf8").replace(/\uFFFD/g, "");
     return raw ? raw.replace(/[\x00-\x1F]/g, "").slice(0, 80) : undefined;
   }
 

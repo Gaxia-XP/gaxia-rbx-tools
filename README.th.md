@@ -70,7 +70,8 @@ Blender: `blender_scene` · `blender_model` · `blender_material` · `blender_an
 รายละเอียดทุก action: [skills/orchestrator/references/tools.md](skills/orchestrator/references/tools.md) · ตารางเทียบชื่อ tool เดิม (v6 → v7): [README.md](README.md#upgrading-from-v6)
 
 ### Plugin features
-- **Auto-connect** เมื่อเปิด Studio และมี dock panel เลือก session ที่คุม Studio แต่ละหน้าต่าง
+- **Auto-connect** เมื่อเปิด Studio (ไม่ต้องคลิก Connect)
+- **แผง Roblox MCP** (ปุ่ม **Roblox MCP** ที่ Toolbar) → สถานะการเชื่อมต่อ, Pause/Resume, เลือก AI session ที่ควบคุมหน้าต่างนี้ และคำสั่งล่าสุด
 - **Undo รองรับ** — ทุก write คือ 1 undo step (`ChangeHistoryService`)
 - **แปลงค่าอัตโนมัติ** ตามชนิด property จริง (Color3 จาก hex, UDim2, CFrame, NumberSequence, enum, font, อ้างอิง instance ด้วย path)
 - **ตรวจก่อนเขียน** — script ที่ syntax ผิดจะไม่ถูกเขียน, เตือนเมื่อวาง script ในที่ที่มันไม่รัน

@@ -448,12 +448,12 @@ const PLAYTEST = {
     "• input: real OS keyboard/mouse (Windows): `actions` [{type: key_press|key_hold|key_down|key_up|mouse_click|mouse_move|mouse_drag|wait, key, duration, x, y, from_x, from_y, to_x, to_y, button}]. Keys: A-Z, Zero-Nine, Space, Enter, Tab, Escape, Backspace, Delete, Left/Right Shift/Control/Alt, Up/Down/Left/Right, F1-F12. Screen pixels; map screenshot pixels with the scale in the view tool's result. Max 120 s.\n" +
     "• player: live state of `player` (default first): health, walk speed, position, velocity, leaderstats.\n" +
     "• move: Humanoid:Move in world `direction` for `duration` s (`jump`), for the player or the NPC at `npc`.\n" +
-    "• walk: spawn a test dummy at `start` and path-walk it to `goal`; reports reached, waypoints.\n" +
+    "• walk: check a course is walkable without keys. Call it in Edit mode (it errors while a test runs): it starts its own Run session, spawns an R15 NPC at `start`, walks a PathfindingService path to `goal` (jumping at edges where the path jumps) within `timeout` s, then stops. Returns {reached, waypoints_total, waypoints_reached, final_position, duration}.\n" +
     "• npc: spawn a character model (`user_id` avatar) at `position`.\n" +
     "• give_tool: clone the Tool at `tool` into the player's Backpack (`destination` Character equips it).\n" +
     "• fire_remote: fire the RemoteEvent/BindableEvent at `remote` with `args` (server → client; FireClient when `player` is set). It can't imitate a client's FireServer.\n" +
     "• profile: FPS and memory over `duration` s (needs a running test).\n" +
-    "player, move, walk, give_tool, fire_remote, and profile need a running play test; if one reports Edit mode while a test runs, pass the play session's studio (studio list) as studio_target, or check it inside run.",
+    "player, move, give_tool, fire_remote, and profile need a running play test; if one reports Edit mode while a test runs, pass the play session's studio (studio list) as studio_target, or check it inside run.",
   inputSchema: {
     type: "object",
     properties: {
@@ -491,7 +491,7 @@ const PLAYTEST = {
       direction: nums("move: world direction [x,y,z]."),
       duration: num("move/profile: seconds (default 1 / 3)."),
       jump: bool("move: jump at the start."),
-      start: nums("walk: dummy start [x,y,z]."),
+      start: nums("walk: NPC start [x,y,z]."),
       goal: nums("walk: goal [x,y,z]."),
       user_id: num("npc: avatar user id (default: a plain dummy)."),
       name: str("npc: model name."),

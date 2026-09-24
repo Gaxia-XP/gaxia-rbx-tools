@@ -140,9 +140,10 @@ test("toolTimeoutMs: run_script_in_play_mode -> timeout + 15s slack (clamped ≥
   assert.equal(toolTimeoutMs("run_script_in_play_mode", {}), 45_000); // default 30s + 15s
 });
 
-test("toolTimeoutMs: npc_walk_path -> timeout + 15s slack", () => {
-  assert.equal(toolTimeoutMs("npc_walk_path", { timeout: 20 }), 35_000); // 20s + 15s
-  assert.equal(toolTimeoutMs("npc_walk_path", {}), 45_000); // default 30s + 15s
+test("toolTimeoutMs: npc_walk_path -> timeout + 15s Run-session margin + 15s slack", () => {
+  // The plugin starts its own Run session and gives it timeout + 15s (start, rig, path).
+  assert.equal(toolTimeoutMs("npc_walk_path", { timeout: 20 }), 50_000); // 20s + 15s + 15s
+  assert.equal(toolTimeoutMs("npc_walk_path", {}), 60_000); // default 30s + 15s + 15s
 });
 
 test("toolTimeoutMs: profile_play_mode -> duration + 15s slack (clamped ≥30s)", () => {
@@ -167,7 +168,7 @@ test("toolTimeoutMs: per-tool budget never shortens below 30s default", () => {
 });
 
 test("toolTimeoutMs: invalid/non-numeric timeout/duration -> uses default then clamps", () => {
-  assert.equal(toolTimeoutMs("npc_walk_path", { timeout: "not a number" }), 45_000); // default 30s + 15s = 45s
+  assert.equal(toolTimeoutMs("npc_walk_path", { timeout: "not a number" }), 60_000); // default 30s + 15s + 15s = 60s
   assert.equal(toolTimeoutMs("profile_play_mode", { duration: NaN }), 30_000); // default 10s+15s=25s → clamp to 30s
 });
 

@@ -44,7 +44,8 @@ Tell the user to:
 1. Turn on **File → Studio Settings → Security → Allow HTTP Requests**.
 2. Reload the plugin: **Plugins** tab → right-click **MultiAIPlugin** → **Reload**
    (or restart Studio).
-3. Check that Output shows `[MultiAI] + Connected to http://127.0.0.1:8765`.
+3. Check that Output shows `[Roblox MCP] Connected to http://127.0.0.1:8765`. If it doesn't, the
+   **Roblox MCP** panel (toolbar button) says why, for example a token mismatch.
 
 ## 5. Verify
 

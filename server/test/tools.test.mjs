@@ -54,3 +54,14 @@ test("tool descriptions stay within a sane size budget", () => {
   assert.ok(total < 60_000, `tool schemas are ${total} chars`);
   for (const t of TOOLS) assert.ok(t.description.length < 4000, `${t.name} description is ${t.description.length} chars`);
 });
+
+test("playtest walk: runs from Edit mode in its own Run session with an R15 NPC", () => {
+  const d = byName("playtest").description;
+  const walk = d.split("\n").find((line) => line.startsWith("• walk:"));
+  assert.match(walk, /Edit mode/);
+  assert.match(walk, /own Run session/);
+  assert.match(walk, /R15/);
+  assert.doesNotMatch(walk, /dummy|R6/);
+  // walk is not one of the actions that need a running play test
+  assert.doesNotMatch(d, /player, move, walk,/);
+});

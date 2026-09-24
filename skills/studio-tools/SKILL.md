@@ -117,7 +117,8 @@ Every write is one undo step.
 - Build and edit only while no test runs. A running test doesn't see later edits, and everything it creates is discarded.
 - `playtest run` is a whole test in one call: starts Play, runs `code` as a server function body, stops, returns `{success, value, error, logs, errors}`. Players join after the start: `local p = Players:GetPlayers()[1] or Players.PlayerAdded:Wait()`. Set `timeout` to what the test needs; Studio answers nothing else meanwhile.
 - `playtest start` returns at once; the character appears 1–3 s later. Send `playtest stop` exactly once. A stop sent with nothing playing ends the **next** test early.
-- `player`, `move`, `walk`, `give_tool`, `fire_remote`, and `profile` need a running test. If one reports Edit mode while a test runs, the call reached the Edit copy of the plugin: pass the play session's studio (from `studio list`) as `studio_target`, or do the check inside `playtest run`.
+- `playtest walk` is the opposite: call it in Edit mode. It starts its own Run session with an R15 NPC and errors while a test is running.
+- `player`, `move`, `give_tool`, `fire_remote`, and `profile` need a running test. If one reports Edit mode while a test runs, the call reached the Edit copy of the plugin: pass the play session's studio (from `studio list`) as `studio_target`, or do the check inside `playtest run`.
 - `script run` executes in **Edit** mode. Code that never yields wedges Studio; `require`s of DataStore/MemoryStore/HTTP modules hang. Test those with `playtest run`.
 
 ## 9. Sharing a Studio

@@ -80,8 +80,12 @@ export function toolTimeoutMs(name, args) {
   let budget;
   switch (name) {
     case "run_script_in_play_mode":
-    case "npc_walk_path":
       budget = secs(args.timeout, 30) * 1000 + SLACK_MS;
+      break;
+    case "npc_walk_path":
+      // The plugin runs the walk in its own Run session with timeout + 15s
+      // (session start, R15 rig build, path compute) before the transport slack.
+      budget = (secs(args.timeout, 30) + 15) * 1000 + SLACK_MS;
       break;
     case "profile_play_mode":
       budget = secs(args.duration, 10) * 1000 + SLACK_MS;

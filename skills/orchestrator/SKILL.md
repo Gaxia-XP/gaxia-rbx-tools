@@ -124,7 +124,7 @@ StarterGui/  (ScreenGuis + controllers)   ·   StarterPack/  (Tools)   ·   Soun
 The Studio plugin **auto-connects** when Studio opens. `studio status` returns `{pluginConnected, ready, queued, …, plugin: {version, mode}}` and, when paired, the session's pairing.
 
 - `hint` about an outdated plugin: run `roblox-mcp:setup` (it reinstalls the plugin), then reload the plugin in Studio.
-- A `timeout`: call `studio status`. Not connected → make sure Studio is open (it reconnects within ~1 s), click the **Multi-AI** toolbar button, or run setup. Connected but a call timed out → the handler hung (often a DataStore `require` in Edit mode); change the approach instead of resending.
+- A `timeout`: call `studio status`. Not connected → make sure Studio is open (it reconnects within ~1 s); ask the user to open the **Roblox MCP** panel (toolbar button), which says why (a token mismatch, for example) and has **Resume** if polling was paused; or run setup. Connected but a call timed out → the handler hung (often a DataStore `require` in Edit mode); change the approach instead of resending.
 - `tool not enabled`: the user limited tools with `ROBLOX_MCP_TOOLSETS`. Don't rebuild it with `script run`; tell them which tool to add (`references/multi-studio.md`).
 - `NO_TARGET` / `AMBIGUOUS_TARGET` with several Studios or sessions: `references/multi-studio.md`, then `studio list` / `studio attach`.
 

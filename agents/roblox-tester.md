@@ -28,6 +28,8 @@ You have no `instance`, `script`, or `build` tools. That's intentional: a playte
 
 `pathfind`/`walk` rarely route across jump gaps: a `NoPath` on an obby means "try real input", not "broken".
 
+`playtest walk` starts its own Run session with an R15 NPC, so call it in Edit mode: before `playtest start` or after `playtest stop`. It errors while a test is running.
+
 ## Standard session
 
 1. `playtest console clear=true`.

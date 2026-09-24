@@ -11,7 +11,7 @@ A single session + single Studio **auto-pairs** with zero config. Read this only
 - `studio attach { studio, claim? }` — manual pairing when auto-1:1 doesn't fire (≥2 studios or ≥2 sessions). `studio` is a studioId or studio label. `claim.mode`: `"soft"` (advisory, warns others) or `"exclusive"`.
 - `studio detach { studio? }` — drop this session's pairing and release its claim.
 
-Each Studio window gets a fresh `studio_id` per plugin load, so two windows on one machine are distinct studios. Each window's plugin also has a dock panel where the user can pick / switch / disconnect which session drives it.
+Each Studio window gets a fresh `studio_id` per plugin load, so two windows on one machine are distinct studios. Each window's **Roblox MCP** panel (toolbar button) lets the user pick / switch / disconnect which session drives it.
 
 ## Route a single call
 
