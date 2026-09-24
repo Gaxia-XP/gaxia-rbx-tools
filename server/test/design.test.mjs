@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { crc32, parseColor, renderPixels, renderShapes, imageSize, sniffImageType, encodePng } from "../lib/png.mjs";
 import {
   isPrivateAddress, assertPublicUrl, safeFetch, extractImageUrls, slug, pickProvider,
@@ -186,7 +186,7 @@ test("design generate picks a provider from the keys and saves the concept", asy
 });
 
 test("refsDir honours ROBLOX_MCP_REFS_DIR, then LOCALAPPDATA", () => {
-  assert.equal(refsDir({ ROBLOX_MCP_REFS_DIR: "/tmp/refs" }), "/tmp/refs");
+  assert.equal(refsDir({ ROBLOX_MCP_REFS_DIR: "/tmp/refs" }), resolve("/tmp/refs")); // C:\tmp\refs on Windows
   assert.equal(refsDir({ LOCALAPPDATA: "/data" }), join("/data", "Roblox-MCP", "refs"));
   assert.equal(slug("Hello, World!"), "hello-world");
   assert.equal(slug("", "fallback"), "fallback");

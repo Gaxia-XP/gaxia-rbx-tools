@@ -8,7 +8,8 @@ import { dirname, join } from "node:path";
 import { BLENDER_TOOLS } from "../../blender/tools.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
-const read = (p) => readFileSync(join(root, p), "utf8");
+// CRLF -> LF: a Windows checkout (core.autocrlf=true) must pass too.
+const read = (p) => readFileSync(join(root, p), "utf8").replace(/\r\n/g, "\n");
 
 const lua = read("plugin/MultiAIPlugin.lua");
 const handlers = new Set([...lua.matchAll(/^handlers\.(\w+)\s*=/gm)].map((m) => m[1]));

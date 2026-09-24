@@ -269,7 +269,16 @@ cd server
 npm test
 ```
 
-Before committing plugin changes, lint `plugin/MultiAIPlugin.lua` with [selene](https://github.com/Kampfkarren/selene) (Roblox standard library). The Blender add-on has a headless test that runs every handler inside Blender's Python module: `blender/test/addon_headless.py` (needs `pip install bpy`; not part of CI).
+CI also checks the Studio plugin. To run the same checks locally, install [Luau](https://github.com/luau-lang/luau/releases), [selene](https://github.com/Kampfkarren/selene/releases), and [luau-lsp](https://github.com/JohnnyMorganz/luau-lsp/releases) (the versions are pinned in `.github/workflows/ci.yml`):
+
+```powershell
+luau-compile --null plugin/MultiAIPlugin.lua   # Luau allows 200 locals per function; only the compiler checks it
+node plugin/test/run.mjs                        # unit tests for the pure helpers
+cd plugin; selene generate-roblox-std; selene MultiAIPlugin.lua; cd ..
+node plugin/test/typecheck.mjs --defs <globalTypes.PluginSecurity.d.luau from luau-lsp>   # no new type diagnostics
+```
+
+The Blender add-on has a headless test that runs every handler inside Blender's Python module: `blender/test/addon_headless.py` (needs `pip install bpy`; not part of CI).
 
 To try your working copy as a plugin without installing it:
 
@@ -285,7 +294,7 @@ launch.mjs       installs a server's npm dependencies on first start, then runs 
 agents/          Claude Code subagents
 skills/          Claude Code skills (orchestrator, studio-tools, discipline skills, setup, blender-modeling)
 server/          MCP server, broker, tool schemas (tools.mjs), action translator (lib/actions.mjs), design board, tests
-plugin/          MultiAIPlugin.lua (the Studio side)
+plugin/          MultiAIPlugin.lua (the Studio side), selene config, Luau unit tests and type-check baseline
 blender/         Blender MCP server + add-on
 docs/            design notes and bug reports
 ```

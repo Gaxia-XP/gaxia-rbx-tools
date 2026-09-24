@@ -146,12 +146,6 @@ local function requestHeaders(includeLabel: boolean?): { [string]: string }
     return headers
 end
 
--- Back-compat alias: any historical authHeaders() call now delegates to
--- requestHeaders() so it keeps sending x-studio-id too.
-local function authHeaders(): { [string]: string }
-    return requestHeaders(false)
-end
-
 -- ---------------------------------------------------------------------------
 -- Play-mode server context: monitor for stop signals sent from edit mode.
 -- When ExecutePlayModeAsync is running, only plugin code in the Server context
@@ -6763,7 +6757,7 @@ handlers.start_stop_play = function(payload)
     if mode == "start_play" then
         -- ExecutePlayModeAsync yields until play ends; we fire-and-check with a
         -- short timeout to distinguish "started" from "already in play mode".
-        local result, timedOut = callWithTimeout(function()
+        local _, timedOut = callWithTimeout(function()
             return StudioTestService:ExecutePlayModeAsync({})
         end, 0.15, "Started play mode")
         if not timedOut then
@@ -6772,7 +6766,7 @@ handlers.start_stop_play = function(payload)
         return { result = "Play mode started" }
 
     elseif mode == "run_server" then
-        local result, timedOut = callWithTimeout(function()
+        local _, timedOut = callWithTimeout(function()
             return StudioTestService:ExecuteRunModeAsync({})
         end, 0.15, "Started run server mode")
         if not timedOut then
@@ -6977,7 +6971,6 @@ statusButton.ClickableWhenViewportHidden = true
 
 local running = false
 local connected = false
-local connectionThread: thread? = nil
 
 -- Update the visual indicator. `state` is one of:
 --   "stopped" | "connecting" | "connected" | "disconnected"
@@ -7128,7 +7121,6 @@ end
 -- cross-session play-stop and same-id collision reassignment. It never touches
 -- the command loop's `connected` visual. In inline mode the broker 404s
 -- /studio/control-poll; the pcall swallows it and the loop idles harmlessly.
-local controlThread: thread? = nil
 
 local function controlLoop()
     while running do
@@ -7165,6 +7157,7 @@ end
 -- ---------------------------------------------------------------------------
 local SESSIONS_POLL_INTERVAL = 1.5
 
+-- selene: allow(deprecated) -- the Async variant yields; keep the synchronous call Studio still supports
 local pickerWidget = plugin:CreateDockWidgetPluginGui(
     "MultiAISessionPicker",
     DockWidgetPluginGuiInfo.new(Enum.InitialDockState.Right, false, true, 300, 420, 240, 320)
@@ -7333,8 +7326,8 @@ local function startPolling()
     if running then return end
     running = true
     setStatusVisual("connecting")
-    connectionThread = task.spawn(loop)
-    controlThread = task.spawn(controlLoop)
+    task.spawn(loop)
+    task.spawn(controlLoop)
     task.spawn(sessionsLoop)
 end
 
