@@ -190,7 +190,7 @@ end)
 
 ## Buffers
 
-A 256 × 256 height map as a buffer takes 64 KB. As a table of 65,536 numbers it takes about ten times that, and the collector has to scan it.
+A 256 × 256 height map as a buffer takes 64 KB. As a table of 65,536 numbers it takes about 1 MB (16 bytes per slot), and the collector has to scan it.
 
 ```luau
 --!strict
