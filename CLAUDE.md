@@ -17,7 +17,8 @@ The orchestrator guide for game-building sessions is the `orchestrator` skill in
 
 - Agent `tools:` allowlists use plugin-scoped names: `mcp__plugin_roblox-mcp_<server>__<tool>`. They are curated on purpose (e.g. `roblox-tester` has no `set_property`/`run_luau`), so list tools explicitly rather than using server wildcards.
 - Agents have no `model:` field on purpose, so they run on the user's choice (`CLAUDE_CODE_SUBAGENT_MODEL`, else the session model). Don't pin one: even `model: inherit` would override the user's `CLAUDE_CODE_SUBAGENT_MODEL`. Per-task overrides belong in the orchestrator skill ("Choosing the model").
-- When adding or removing a tool, update: the relevant `agents/*.md` allowlists, `skills/orchestrator/references/tools.md`, and the README tool table and badge.
+- When adding or removing a tool, update: its toolset in `server/lib/toolsets.mjs` (a test fails if a tool has none), the relevant `agents/*.md` allowlists, `skills/orchestrator/references/tools.md`, and the README tool table and badge.
+- Tool schemas must stay Gemini-safe: no `oneOf`/`anyOf`/`allOf`/`$ref`, no type arrays, and every array has `items` (`items: {}` for any value). `test/schema-compat.test.mjs` enforces this for both servers.
 - Per-call routing uses `studio_target`, never `target` (already a required domain arg on several tools).
 - Env vars are documented in `skills/orchestrator/references/multi-studio.md`.
 

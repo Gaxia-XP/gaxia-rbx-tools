@@ -29,6 +29,7 @@ These env vars are read when the MCP server starts, so set them in the shell tha
 | `ROBLOX_MCP_TOKEN` | Outer token. Unset → the machine token above. |
 | `ROBLOX_MCP_MODE` | `broker` (default, multi-session) or `inline` (single-session, binds 8765, fatal on port conflict) |
 | `ROBLOX_MCP_TARGET` | Pin one studio (by id/label) for ALL of this session's calls |
+| `ROBLOX_MCP_TOOLSETS` | Expose only some tools: toolset names (`instances`, `explore`, `scripts`, `spatial`, `playtest`, `visual`, `screenshots`, `tags`, `world`, `physics`, `player`, `assets`, `sessions`, `state`), the `core` preset, or single tool names, comma-separated. Default `all`; `state` is always on. |
 | `ROBLOX_MCP_SESSION_NAME` | Overrides this session's display label |
 | `ROBLOX_MCP_REQUIRE_EXPLICIT_PAIR` | `=1` disables auto-1:1 pairing; sessions must call `attach_studio` |
 | `ROBLOX_MCP_BROKER_IDLE_MS` | Broker self-exits after this long fully idle (default `90000`) |

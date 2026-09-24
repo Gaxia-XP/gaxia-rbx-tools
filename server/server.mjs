@@ -110,6 +110,14 @@ const {
 // ---------------------------------------------------------------------------
 
 import { TOOLS } from "./tools.mjs";
+import { selectTools } from "./lib/toolsets.mjs";
+
+// ROBLOX_MCP_TOOLSETS narrows what the client sees (tool-count caps, context cost).
+const { tools: ENABLED_TOOLS, unknown: UNKNOWN_TOOLSETS } = selectTools(TOOLS, process.env.ROBLOX_MCP_TOOLSETS);
+if (UNKNOWN_TOOLSETS.length) {
+  console.error(`[roblox-mcp] ROBLOX_MCP_TOOLSETS: ignoring unknown name(s): ${UNKNOWN_TOOLSETS.join(", ")}`);
+}
+const ENABLED_TOOL_NAMES = new Set(ENABLED_TOOLS.map((t) => t.name));
 
 import { simulateInputOS, screenshotDiff, captureStudioWindow, captureScreenshot } from "./os-tools.mjs";
 
@@ -118,7 +126,7 @@ const server = new Server(
   { capabilities: { tools: {} } }
 );
 
-server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: TOOLS }));
+server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: ENABLED_TOOLS }));
 
 // ---------------------------------------------------------------------------
 // MCP tool handler
@@ -171,6 +179,10 @@ async function importViaEditableMesh(args, submitFn = submit) {
 server.setRequestHandler(CallToolRequestSchema, async (req) => {
   const { name, arguments: args = {} } = req.params;
   const jsonResult = (v) => ({ content: [{ type: "text", text: JSON.stringify(v, null, 2) }] });
+
+  if (TOOLS.some((t) => t.name === name) && !ENABLED_TOOL_NAMES.has(name)) {
+    return { content: [{ type: "text", text: `tool not enabled: ${name} (add its toolset to ROBLOX_MCP_TOOLSETS)` }], isError: true };
+  }
 
   // ── OS-level tools handled directly (no plugin) ──
   if (name === "take_screenshot") {
