@@ -170,3 +170,14 @@ test("toolTimeoutMs: invalid/non-numeric timeout/duration -> uses default then c
   assert.equal(toolTimeoutMs("npc_walk_path", { timeout: "not a number" }), 45_000); // default 30s + 15s = 45s
   assert.equal(toolTimeoutMs("profile_play_mode", { duration: NaN }), 30_000); // default 10s+15s=25s → clamp to 30s
 });
+
+test("toolTimeoutMs: v7 long-running plugin commands get room to finish", () => {
+  assert.equal(toolTimeoutMs("anim_preview", { play_seconds: 10 }), 40_000); // play + 30s
+  assert.equal(toolTimeoutMs("anim_preview", {}), 30_000);
+  for (const c of ["anim_rig", "insert_model", "insert_uploaded_model", "resolve_image_id", "build_scatter", "instance_create", "ui_build"]) {
+    assert.equal(toolTimeoutMs(c, {}), 60_000, c);
+  }
+  assert.equal(toolTimeoutMs("build_csg", {}), 90_000);
+  assert.equal(toolTimeoutMs("terrain_generate", {}), 180_000);
+  assert.equal(toolTimeoutMs("audio_preview", {}), 30_000);
+});

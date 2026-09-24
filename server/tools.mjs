@@ -1,1299 +1,620 @@
-// server/tools.mjs — MCP tool definitions (extracted from server.mjs)
-// All tool schemas live here; server.mjs imports { TOOLS } from this module.
-import { CONTROL_OR_OS_LOCAL } from "./lib/dispatch-routing.mjs";
-export { CONTROL_OR_OS_LOCAL };
-const RAW_TOOLS = [
-  {
-    name: "run_luau",
-    description:
-      "Execute arbitrary Luau code inside Roblox Studio. The code runs with full access to `game`, `workspace`, all services. Use `print(...)` to capture output. A bare expression's value is returned as return_value. Errors are caught and returned with a traceback. NOTE: the code must yield periodically (e.g. task.wait) if it loops — a non-yielding infinite loop cannot be preempted and wedges the executor until Studio restarts.",
-    inputSchema: {
-      type: "object",
-      properties: { code: { type: "string", description: "Luau source code" } },
-      required: ["code"],
-    },
-  },
-  {
-    name: "get_tree",
-    description:
-      "Inspect the Instance hierarchy of an object in Studio. path is a dotted path like 'game.Workspace'. depth is recursion levels (1-6). For project-wide overview, prefer `workspace_overview` (cheaper).",
-    inputSchema: {
-      type: "object",
-      properties: {
-        path: { type: "string", default: "game.Workspace" },
-        depth: { type: "number", default: 3, minimum: 1, maximum: 6 },
-      },
-    },
-  },
-  {
-    name: "create_part",
-    description:
-      "Create a Part in Roblox Studio. position/size are [x,y,z]. color is [r,g,b] in 0..1.",
-    inputSchema: {
-      type: "object",
-      properties: {
-        parent: { type: "string", default: "Workspace" },
-        name: { type: "string", default: "Part" },
-        position: { type: "array", items: { type: "number" } },
-        size: { type: "array", items: { type: "number" } },
-        color: { type: "array", items: { type: "number" } },
-        anchored: { type: "boolean", default: true },
-        material: { type: "string", default: "Plastic" },
-      },
-    },
-  },
-  {
-    name: "create_script",
-    description:
-      "Create a Script / LocalScript / ModuleScript in Studio. parent is a dotted path (e.g. 'game.ServerScriptService').",
-    inputSchema: {
-      type: "object",
-      properties: {
-        parent: { type: "string" },
-        name: { type: "string" },
-        source: { type: "string" },
-        script_type: { type: "string", enum: ["Script", "LocalScript", "ModuleScript"], default: "Script" },
-      },
-      required: ["parent", "name", "source"],
-    },
-  },
-  {
-    name: "set_property",
-    description:
-      "Set a property on any Instance. path is dotted, property is the property name, value is the new value (lists for Vector3/Color3).",
-    inputSchema: {
-      type: "object",
-      properties: {
-        path: { type: "string" },
-        property: { type: "string" },
-        value: {},
-      },
-      required: ["path", "property", "value"],
-    },
-  },
-  {
-    name: "delete_instance",
-    description: "Destroy an Instance at the given dotted path.",
-    inputSchema: {
-      type: "object",
-      properties: { path: { type: "string" } },
-      required: ["path"],
-    },
-  },
-  {
-    name: "read_script",
-    description:
-      "Read the source code of a Script / LocalScript / ModuleScript at the given dotted path. Use BEFORE update_script when iterating on existing code.",
-    inputSchema: {
-      type: "object",
-      properties: {
-        path: { type: "string" },
-        offset: { type: "number", description: "1-indexed line to start reading from (line-range read for big scripts)." },
-        limit: { type: "number", description: "Max lines to return (with offset). Without offset, reads the whole file." },
-      },
-      required: ["path"],
-    },
-  },
-  {
-    name: "update_script",
-    description:
-      "Replace the source code of an existing Script / LocalScript / ModuleScript. Use this to iterate on scripts (read_script first, then update_script).",
-    inputSchema: {
-      type: "object",
-      properties: {
-        path: { type: "string" },
-        source: { type: "string" },
-      },
-      required: ["path", "source"],
-    },
-  },
-  {
-    name: "get_console_output",
-    description:
-      "Get recent console output from Roblox Studio (print, warn, error, info). Returns the most recent N messages plus per-type counts. Use the filters to drill down — e.g. `channels:[\"Error\",\"Warning\"]` to find problems, or `since_seconds:30` to see only output from the last 30 s (great right after running a script).",
-    inputSchema: {
-      type: "object",
-      properties: {
-        lines: { type: "number", default: 50, description: "Max number of recent entries to return." },
-        filter: {
-          type: "string",
-          enum: ["Output", "Warning", "Error", "Info"],
-          description: "Legacy: filter to a single channel. Prefer `channels` for multi-select.",
-        },
-        channels: {
-          type: "array",
-          items: { type: "string", enum: ["Output", "Warning", "Error", "Info"] },
-          description: "Restrict to these channels. Empty/omitted = all.",
-        },
-        since_seconds: {
-          type: "number",
-          description: "Only return messages from the last N seconds (uses LogService timestamps).",
-        },
-        pattern: {
-          type: "string",
-          description: "Case-insensitive substring; only messages containing this text are returned.",
+// server/tools.mjs — public MCP tool definitions for the `roblox` server.
+//
+// v7 design: one tool per discipline, each with an `action` enum, instead of one
+// tool per operation. Fewer tools cover more work: the model picks a discipline,
+// then an action. server/lib/actions.mjs translates (tool, action, args) into the
+// internal commands the Studio plugin and the local handlers execute.
+//
+// Schema rules (enforced by test/schema-compat.test.mjs): no oneOf/anyOf/allOf/
+// $ref, no type arrays, every array has `items`. Conditional parameters are
+// documented per action in the description instead.
+
+const str = (description, extra = {}) => ({ type: "string", description, ...extra });
+const num = (description) => ({ type: "number", description });
+const bool = (description) => ({ type: "boolean", description });
+const nums = (description) => ({ type: "array", items: { type: "number" }, description });
+const strs = (description) => ({ type: "array", items: { type: "string" }, description });
+const objs = (description) => ({ type: "array", items: { type: "object" }, description });
+const obj = (description) => ({ type: "object", description });
+const anyValue = (description) => ({ description });
+const action = (values) => ({ type: "string", enum: values, description: "What to do. See the tool description for each action's parameters." });
+
+const VALUE_FORMATS =
+  "Values are converted to the property's real type: Vector3 [x,y,z] · Color3 [r,g,b] (0-1, or 0-255 if any part > 1) or \"#RRGGBB\" · " +
+  "UDim2 [xScale,xOffset,yScale,yOffset] or {scale:[x,y]} / {offset:[x,y]} · UDim [scale,offset] · Vector2 [x,y] · " +
+  "CFrame [x,y,z] or {position:[x,y,z], rotation:[rx,ry,rz] degrees} · NumberRange n or [min,max] · " +
+  "NumberSequence n, [a,b] or [[time,value],...] · ColorSequence color, [c1,c2] or [[time,color],...] · " +
+  "enums by item name (\"Neon\") · Font by Enum.Font name or {family,weight,style} · Instance refs by path · " +
+  "asset properties (Image, SoundId, TextureID, MeshId, AnimationId) accept a bare number id.";
+
+// ── studio ─────────────────────────────────────────────────────────────────
+const STUDIO = {
+  name: "studio",
+  description:
+    "Connection, multi-Studio routing, and undo history.\n" +
+    "• status: plugin connection (pluginConnected, ready, queue), plugin version, this session's pairing, and Edit/Play mode when the plugin is idle. Call before long tasks and after a timeout.\n" +
+    "• list: every Studio window and Claude session the broker knows, with pairings and claims.\n" +
+    "• attach: pair this session to `studio` (id or label). Optional `claim` {mode: soft|exclusive, label, ttl_ms}.\n" +
+    "• detach: drop this session's pairing, or force-free `studio` held by another session (only when the user asks).\n" +
+    "• undo / redo: step Studio's change history `count` times. The history is shared by every agent and the user.",
+  inputSchema: {
+    type: "object",
+    properties: {
+      action: action(["status", "list", "attach", "detach", "undo", "redo"]),
+      studio: str("attach/detach: studioId or studio label."),
+      claim: {
+        type: "object",
+        description: "attach: optional concurrency claim.",
+        properties: {
+          mode: { type: "string", enum: ["soft", "exclusive"], description: "soft = advisory; exclusive = blocks other sessions' calls." },
+          label: str("Who holds the claim."),
+          ttl_ms: num("Claim lifetime in ms (default 60000, 5000-600000)."),
         },
       },
+      count: num("undo/redo: steps (default 1)."),
     },
+    required: ["action"],
   },
-  {
-    name: "get_selection",
-    description:
-      "Return the list of Instances currently selected by the user in the Studio Explorer. Useful before modifying — operate on what the user is looking at.",
-    inputSchema: { type: "object", properties: {} },
-  },
-  {
-    name: "create_instance",
-    description:
-      "Create ANY Instance class — Folder, Model, RemoteEvent, BindableEvent, ProximityPrompt, ParticleEmitter, Sound, Animation, Tool, Attachment, etc. Use this for non-Part / non-Script objects. For Parts use create_part; for Scripts use create_script.",
-    inputSchema: {
-      type: "object",
-      properties: {
-        class_name: {
-          type: "string",
-          description: "Roblox ClassName, e.g. 'Folder', 'Model', 'RemoteEvent', 'Tool'",
-        },
-        parent: { type: "string", default: "Workspace" },
-        name: { type: "string" },
-        properties: { type: "object", description: "Optional property overrides" },
-      },
-      required: ["class_name"],
+};
+
+// ── explore (read-only) ────────────────────────────────────────────────────
+const EXPLORE = {
+  name: "explore",
+  description:
+    "Read the place without changing it. Paths are dotted from the DataModel (\"Workspace.Map.Floor\"; a leading \"game.\" is optional; use [\"a.b\"] for a name with a dot).\n" +
+    "• overview: counts per service, top-level children, all tags, Edit/Play mode. Start here.\n" +
+    "• tree: hierarchy under `path` to `depth` (1-6, default 2).\n" +
+    "• inspect: for each of `paths`: class, key properties (or only `properties`), attributes, tags, bounds, children summary. Missing paths come back as exists:false.\n" +
+    "• find: instances under `root` (default game) matching any mix of `name` (+`match`: substring|exact|pattern), `class_name` (IsA), `tag`, `attribute` (+`value`). Stops at `max_results` (50).\n" +
+    "• selection: what the user has selected in Studio.\n" +
+    "• read_script: source of `path`; `offset`/`limit` read a line range.\n" +
+    "• grep: search every script for `pattern` (`pattern_mode`: plain|pattern); returns path, line, text.\n" +
+    "• raycast: from `from` to `to` (or `direction` + `distance`); `filter` paths with `filter_mode` exclude|include.\n" +
+    "• region: parts inside a sphere (`center`, `radius`) or box (`min`, `max`).\n" +
+    "• pathfind: PathfindingService route from `start` to `goal` (optional `agent` {radius,height,can_jump,jump_height,max_slope}). Rarely routes across jump gaps.\n" +
+    "• snapshot / diff: record the instance list under `root` (default Workspace) as `snapshot` (name), then diff to list added/removed instances (not property changes).",
+  inputSchema: {
+    type: "object",
+    properties: {
+      action: action(["overview", "tree", "inspect", "find", "selection", "read_script", "grep", "raycast", "region", "pathfind", "snapshot", "diff"]),
+      path: str("tree/read_script: the instance path."),
+      paths: strs("inspect: instance paths."),
+      depth: num("tree: levels (1-6, default 2)."),
+      properties: strs("inspect: property names to read instead of the default set."),
+      root: str("find/snapshot/diff: where to search (find default: game; snapshot/diff default: Workspace)."),
+      name: str("find: name to match."),
+      match: { type: "string", enum: ["substring", "exact", "pattern"], description: "find: how `name` matches (default substring, case-insensitive)." },
+      class_name: str("find: IsA filter, e.g. BasePart, GuiObject, LuaSourceContainer."),
+      tag: str("find: CollectionService tag."),
+      attribute: str("find: attribute name that must be set."),
+      value: anyValue("find: required attribute value."),
+      max_results: num("find/grep: cap (default 50)."),
+      offset: num("read_script: first line (1-based)."),
+      limit: num("read_script: number of lines."),
+      pattern: str("grep: text or Luau pattern."),
+      pattern_mode: { type: "string", enum: ["plain", "pattern"], description: "grep: plain substring (default) or Luau pattern." },
+      from: nums("raycast: origin [x,y,z]."),
+      to: nums("raycast: end point [x,y,z]."),
+      direction: nums("raycast: direction [x,y,z] (use with distance)."),
+      distance: num("raycast: length along direction (default 100)."),
+      filter: strs("raycast/region: instance paths to exclude or include."),
+      filter_mode: { type: "string", enum: ["exclude", "include"], description: "raycast/region: how `filter` applies (default exclude)." },
+      center: nums("region: sphere center [x,y,z]."),
+      radius: num("region: sphere radius."),
+      min: nums("region: box min corner [x,y,z]."),
+      max: nums("region: box max corner [x,y,z]."),
+      start: nums("pathfind: start [x,y,z]."),
+      goal: nums("pathfind: goal [x,y,z]."),
+      agent: obj("pathfind: {radius, height, can_jump, jump_height, max_slope}."),
+      snapshot: str("snapshot/diff: snapshot name (default \"default\")."),
     },
+    required: ["action"],
   },
-  {
-    name: "find_instances",
-    description:
-      "Search the Instance tree by Name and/or ClassName. Returns full paths. `match_mode` controls how `name` is compared:\n  • `substring` (default) — case-insensitive contains (e.g. \"coin\" matches \"Coin_01\")\n  • `exact` — case-sensitive equal (e.g. \"Coin\" matches only \"Coin\")\n  • `pattern` — Lua string pattern (e.g. \"^Coin_%d+$\")",
-    inputSchema: {
-      type: "object",
-      properties: {
-        name: { type: "string", description: "Name to search for (interpretation depends on match_mode)" },
-        class_name: { type: "string", description: "Filter by ClassName via IsA() — e.g. 'BasePart', 'Script'" },
-        root: { type: "string", default: "game", description: "Where to start searching" },
-        max_results: { type: "number", default: 50 },
-        match_mode: {
-          type: "string",
-          enum: ["substring", "exact", "pattern"],
-          default: "substring",
-          description: "How to match `name` against instance names.",
-        },
-      },
+};
+
+// ── instance (generic writes) ──────────────────────────────────────────────
+const INSTANCE = {
+  name: "instance",
+  description:
+    "Create, change, delete, and clone any instances. Every call is one undo step and reports per-item errors (nothing fails silently).\n" +
+    "• create: `items` = specs {class, name, parent?, properties{}, attributes{}, tags[], children[]} (children nest to any depth). `parent` is the default parent (Workspace); `defaults` {class?, parent?, properties?} is merged into every top-level item. Instance-valued properties (PrimaryPart, Part0, Adornee...) take a path or the name of a part in the same tree. Returns the created paths.\n" +
+    "• set: `items` = {path | paths[], properties{}, attributes{}, remove_attributes[], tags_add[], tags_remove[], name?, parent?}. `name` renames and `parent` moves. On a Model, Position / Orientation / CFrame / Scale move or scale the whole model (any Part or Model also takes Pivot). \"\" clears a reference. Attribute values that are lists need {type, value}, e.g. {type:\"Color3\", value:\"#ff8800\"}.\n" +
+    "• delete: `paths`.\n" +
+    "• clone: copy `path` (the source stays). No `pattern`: one copy moved by `offset` (world axes). linear: `count` copies, each `offset` further. grid: fills `count_x`×`count_z` cells spaced `spacing_x`/`spacing_z` (default: the source's size, edge to edge); the source is the first cell unless `origin` is given. radial: `count` copies on a circle of `radius` around `center` (default: the source's position), `rotate_to_face` turns them to the center. `name` may contain {i}.\n" +
+    VALUE_FORMATS,
+  inputSchema: {
+    type: "object",
+    properties: {
+      action: action(["create", "set", "delete", "clone"]),
+      items: objs("create: instance specs. set: updates."),
+      defaults: obj("create: {class, parent, properties} merged into each top-level item."),
+      parent: str("create: default parent path. clone: parent for the copies (default: the source's parent)."),
+      paths: strs("delete: instance paths."),
+      path: str("clone: source instance path."),
+      name: str("clone: name for the copy; {i} is replaced by the copy number."),
+      pattern: { type: "string", enum: ["linear", "grid", "radial"], description: "clone: repeat pattern (omit for a single copy)." },
+      count: num("clone linear/radial: number of copies."),
+      offset: nums("clone: [dx,dy,dz] world offset (single copy, or per step for linear)."),
+      count_x: num("clone grid: copies along X."),
+      count_z: num("clone grid: copies along Z."),
+      spacing_x: num("clone grid: X spacing."),
+      spacing_z: num("clone grid: Z spacing."),
+      origin: nums("clone grid: first copy position (default: next to the source)."),
+      radius: num("clone radial: circle radius."),
+      center: nums("clone radial: circle center (default: the source position)."),
+      rotate_to_face: bool("clone radial: face each copy toward the center."),
     },
+    required: ["action"],
   },
-  {
-    name: "validate_path",
-    description:
-      "Quickly check whether a dotted path resolves to an Instance. Returns `{ exists, className, name, fullPath }` without serializing properties or children. Much cheaper than `get_properties` when you only need to know 'does this exist?' — useful before `set_property`/`delete_instance`/`update_script` to avoid silent no-ops.",
-    inputSchema: {
-      type: "object",
-      properties: { path: { type: "string", description: "Dotted path, e.g. 'game.Workspace.Map.Floor'" } },
-      required: ["path"],
+};
+
+// ── build (world construction helpers) ─────────────────────────────────────
+const BUILD = {
+  name: "build",
+  description:
+    "Construction helpers for the 3D world. Each call is one undo step.\n" +
+    "• align: move `source` flush against `side` (+x -x +y -y +z -z) of `target` with `gap`; `keep` lists the axes to leave unchanged (default: centered on the target's other two axes).\n" +
+    "• drop: lower each of `paths` onto whatever is below it.\n" +
+    "• pivot: for each of `paths` (Parts or Models): set `position` and/or `rotation` [rx,ry,rz] degrees, face `look_at`, or move by `offset` / turn by `rotate` (degrees).\n" +
+    "• group: put `paths` into a new `class` (Model|Folder, default Model) named `name` under `parent`; `primary` sets PrimaryPart.\n" +
+    "• csg: `mode` union|subtract|intersect of `paths` (first = base part); originals are removed unless `keep`.\n" +
+    "• weld: weld each of `paths` to `root` keeping current offsets (`weld_type`: WeldConstraint default, Weld, or Motor6D with C0 computed). With a Model as `root` and no `paths`, welds all its parts to its PrimaryPart.\n" +
+    "• collision: put `paths` in collision `group`; `rules` [{a, b, collide}] set which groups collide.\n" +
+    "• voxels: pixel/voxel art from `grid` (rows of characters, top row first) or `layers` (horizontal slices from the bottom up; in each slice the top row is the back) + `palette` {char: \"#hex\" | {color, material, transparency}} (default material SmoothPlastic); `size` studs per voxel; `origin` = center of the bottom-left voxel as seen from the front (-Z side; columns run toward -X); `plane` xy (upright sprite facing -Z, default) or xz (lying flat); `parent`, `name`. Equal neighbors merge into one part.\n" +
+    "• scatter: place `count` random clones of `templates` on surfaces between `min` and `max` (raycast down), with `seed`, `spacing`, `scale_range` [min,max], `random_rotation`, `align_normal`, `max_slope` degrees, `surfaces` (material names), `parent`.",
+  inputSchema: {
+    type: "object",
+    properties: {
+      action: action(["align", "drop", "pivot", "group", "csg", "weld", "collision", "voxels", "scatter"]),
+      source: str("align: the BasePart or Model to move."),
+      target: str("align: the Part/Model/Folder to align against."),
+      side: { type: "string", enum: ["+x", "-x", "+y", "-y", "+z", "-z"], description: "align: side of the target." },
+      gap: num("align: studs between the two (default 0)."),
+      keep: strs("align: axes to keep from the source's current position, e.g. [\"y\"]. csg: set [\"originals\"] to keep the input parts."),
+      paths: strs("drop/pivot/group/csg/weld/collision: instance paths."),
+      position: nums("pivot: new pivot position [x,y,z]."),
+      rotation: nums("pivot: new rotation [rx,ry,rz] degrees."),
+      look_at: nums("pivot: point to face [x,y,z]."),
+      offset: nums("pivot: move by [dx,dy,dz]."),
+      rotate: nums("pivot: turn by [rx,ry,rz] degrees."),
+      name: str("group/csg/voxels: name of the new instance."),
+      parent: str("group/voxels/scatter: parent path."),
+      class: { type: "string", enum: ["Model", "Folder"], description: "group: container class." },
+      primary: str("group: path of the PrimaryPart."),
+      mode: { type: "string", enum: ["union", "subtract", "intersect"], description: "csg: operation." },
+      root: str("weld: part (or Model) everything welds to."),
+      weld_type: { type: "string", enum: ["WeldConstraint", "Weld", "Motor6D"], description: "weld: joint class (default WeldConstraint)." },
+      group: str("collision: collision group name (created if missing)."),
+      rules: objs("collision: [{a, b, collide}] pairs of group names."),
+      grid: strs("voxels: rows of palette characters; space or '.' = empty."),
+      layers: { type: "array", items: { type: "array", items: { type: "string" } }, description: "voxels: horizontal slices from the bottom up (3D voxel models)." },
+      palette: obj("voxels: {char: \"#hex\" or {color, material, transparency}}."),
+      size: num("voxels: studs per voxel (default 1)."),
+      origin: nums("voxels: center of the bottom-left voxel seen from the front (default [0,0,0])."),
+      plane: { type: "string", enum: ["xy", "xz"], description: "voxels: xy = upright sprite facing -Z (default), xz = lying on the floor." },
+      templates: strs("scatter: instances to clone (picked at random)."),
+      count: num("scatter: how many to place."),
+      min: nums("scatter: region min corner [x,y,z] (y = top of the raycast)."),
+      max: nums("scatter: region max corner [x,y,z]."),
+      seed: num("scatter: random seed (same seed = same layout)."),
+      spacing: num("scatter: minimum distance between placed objects."),
+      scale_range: nums("scatter: [min,max] uniform scale."),
+      random_rotation: bool("scatter: random yaw (default true)."),
+      align_normal: bool("scatter: tilt to the surface normal."),
+      max_slope: num("scatter: skip surfaces steeper than this (degrees)."),
+      surfaces: strs("scatter: only land on these materials (e.g. Grass, LeafyGrass)."),
     },
+    required: ["action"],
   },
-  {
-    name: "clear_console_output",
-    description:
-      "Clear the Studio Output window AND the LogService history buffer. Use this BEFORE running a test to establish a clean baseline — subsequent `get_console_output` calls will then only return new messages from after the clear.",
-    inputSchema: { type: "object", properties: {} },
-  },
-  {
-    name: "get_attributes",
-    description:
-      "Read all Attributes on an Instance. Attributes are the modern way to attach arbitrary metadata (Damage, Owner, Locked, etc.) — they replicate, save to file, and don't require subclassing. Returns `{ attributes: { [name]: { value, type } }, count }`. Values are serialized (Vector3→[x,y,z], Color3→[r,g,b], BrickColor→name, etc.). Use BEFORE `set_attribute` to know what's already set.",
-    inputSchema: {
-      type: "object",
-      properties: { path: { type: "string" } },
-      required: ["path"],
+};
+
+// ── terrain ────────────────────────────────────────────────────────────────
+const TERRAIN = {
+  name: "terrain",
+  description:
+    "Smooth terrain. Each call is one undo step.\n" +
+    "• fill: `shapes` = [{shape: block|ball|cylinder|wedge, material, center, size, radius, height, min, max, rotation}] (or the same fields at top level for one shape). material \"Air\" carves.\n" +
+    "• replace: swap `material` for `to_material` inside `min`..`max`.\n" +
+    "• clear: remove terrain inside `min`..`max`, or everything with `all:true`.\n" +
+    "• generate: rolling landscape over `min`..`max` (XZ): `base_height`, `amplitude`, `feature_size` (studs between hills), `seed`, `resolution` (column width, default 4; widened automatically for big areas), `bands` [{below, material}] by height (default sand/grass/rock), optional `water_level`.\n" +
+    "Terrain materials: Grass, LeafyGrass, Ground, Mud, Sand, Sandstone, Rock, Slate, Basalt, Limestone, Snow, Ice, Glacier, Salt, Asphalt, Pavement, Concrete, Brick, Cobblestone, WoodPlanks, CrackedLava, Water, Air.",
+  inputSchema: {
+    type: "object",
+    properties: {
+      action: action(["fill", "replace", "clear", "generate"]),
+      shapes: objs("fill: list of shape specs."),
+      shape: { type: "string", enum: ["block", "ball", "cylinder", "wedge"], description: "fill: single-shape form." },
+      material: str("fill: terrain material. replace: material to replace."),
+      to_material: str("replace: new material."),
+      center: nums("fill: shape center [x,y,z]."),
+      size: nums("fill block/wedge: size [x,y,z]."),
+      radius: num("fill ball/cylinder: radius."),
+      height: num("fill cylinder: height."),
+      rotation: nums("fill: rotation [rx,ry,rz] degrees."),
+      min: nums("fill block / replace / clear / generate: min corner [x,y,z]."),
+      max: nums("fill block / replace / clear / generate: max corner [x,y,z]."),
+      all: bool("clear: remove all terrain."),
+      base_height: num("generate: average ground height (default 0)."),
+      amplitude: num("generate: hill height (default 20)."),
+      feature_size: num("generate: typical distance between hills in studs (default 120)."),
+      seed: num("generate: noise seed."),
+      resolution: num("generate: column width in studs (default 4 = smooth; 8+ = faster, blockier)."),
+      bands: objs("generate: [{below: height, material}] from lowest up; the last band covers everything above."),
+      water_level: num("generate: fill Water up to this height."),
     },
+    required: ["action"],
   },
-  {
-    name: "set_attribute",
-    description:
-      "Set (or remove with `remove: true`) an Attribute on an Instance. `type` disambiguates list values (e.g. `[1,0,0]` could be Vector3 or Color3). For number/string/boolean, omit `type` — auto-detected. Attribute changes replicate to clients automatically. To delete the attribute, pass `remove: true` (value is ignored).",
-    inputSchema: {
-      type: "object",
-      properties: {
-        path: { type: "string" },
-        name: { type: "string" },
-        value: { description: "New value. Primitive (number/string/boolean) or list. Ignored when remove:true." },
-        type: {
-          type: "string",
-          enum: ["Vector3", "Vector2", "Color3", "UDim", "UDim2", "BrickColor", "CFrame", "number", "string", "boolean"],
-          description: "Explicit type. Required for list-shaped values; auto for primitives.",
-        },
-        remove: { type: "boolean", default: false },
-      },
-      required: ["path", "name"],
+};
+
+// ── environment ────────────────────────────────────────────────────────────
+const ENVIRONMENT = {
+  name: "environment",
+  description:
+    "Lighting, sky, atmosphere, clouds, and post-processing in one place. One undo step.\n" +
+    "• apply: optional `preset` (day, morning, sunset, night, overcast, foggy, horror, space, underwater, cartoon), then overrides: `lighting` {ClockTime, Brightness, Ambient, OutdoorAmbient, ExposureCompensation, ...}, `atmosphere` {Density, Offset, Color, Decay, Glare, Haze}, `sky` {skybox (one id for all 6 faces) or SkyboxBk/Dn/Ft/Lf/Rt/Up, SunTextureId, MoonTextureId, StarCount, CelestialBodiesShown}, `clouds` {Cover, Density, Color}, `effects` {bloom, color_correction, sun_rays, depth_of_field, blur: {properties}}. `remove` lists effects/atmosphere/sky/clouds to delete. Note: an Atmosphere overrides Lighting fog.\n" +
+    "• inspect: current lighting values and which effects exist.\n" +
+    VALUE_FORMATS,
+  inputSchema: {
+    type: "object",
+    properties: {
+      action: action(["apply", "inspect"]),
+      preset: { type: "string", enum: ["day", "morning", "sunset", "night", "overcast", "foggy", "horror", "space", "underwater", "cartoon"], description: "apply: starting look." },
+      lighting: obj("apply: Lighting properties."),
+      atmosphere: obj("apply: Atmosphere properties (created if missing)."),
+      sky: obj("apply: Sky properties; `skybox` sets all six faces."),
+      clouds: obj("apply: Clouds properties (under Terrain)."),
+      effects: obj("apply: {bloom:{Intensity,Size,Threshold}, color_correction:{Brightness,Contrast,Saturation,TintColor}, sun_rays:{Intensity,Spread}, depth_of_field:{FarIntensity,FocusDistance,InFocusRadius,NearIntensity}, blur:{Size}}."),
+      remove: strs("apply: names to delete: bloom, color_correction, sun_rays, depth_of_field, blur, atmosphere, sky, clouds."),
     },
+    required: ["action"],
   },
-  {
-    name: "find_by_attribute",
-    description:
-      "Find all Instances under `root` carrying a given Attribute. `name` is required. If `value` is provided, only instances where the attribute equals that value are returned (component-wise for Vector3/Color3 — pass `[x,y,z]`). Returns `{ results: [{ path, className, name, value }], count, capped }`. Use to query 'all enemies with Faction=red', 'all parts with Loot>0', 'all checkpoints in stage 3', etc.",
-    inputSchema: {
-      type: "object",
-      properties: {
-        name: { type: "string", description: "Attribute name to match." },
-        value: { description: "Optional: filter to instances where the attribute equals this value." },
-        root: { type: "string", default: "game" },
-        max_results: { type: "number", default: 50 },
-      },
-      required: ["name"],
+};
+
+// ── script ─────────────────────────────────────────────────────────────────
+const SCRIPT = {
+  name: "script",
+  description:
+    "Write and run Luau. Read and search scripts with the explore tool (read_script, grep).\n" +
+    "• write: `items` = [{path, source, type?}] (creates the script if the path doesn't exist; type defaults to Script) or [{parent, name, type: Script|LocalScript|ModuleScript, source}]. Every source is syntax-checked first; items with errors are not written (unless `force`). Warns when a script sits where it can't run (e.g. a LocalScript in ServerScriptService) and about deprecated calls. One undo step.\n" +
+    "• edit: change part of `path` without resending it: `edits` = [{find, replace, all?}] (exact text; must match once unless all) or [{start_line, end_line, text}] (end_line = start_line - 1 inserts; empty text deletes). Syntax-checked like write; returns the lines around the last edit.\n" +
+    "• check: syntax-check `source` (or the script at `path`) without writing.\n" +
+    "• run: execute `code` in Edit mode (one undo step). print() → output; `return x` → return_value as JSON (tables, Vector3s, Colors, and Instance paths included). A single expression returns its value. Code that never yields wedges Studio; don't require DataStore-backed modules here (test them with playtest run).",
+  inputSchema: {
+    type: "object",
+    properties: {
+      action: action(["write", "edit", "check", "run"]),
+      items: objs("write: [{path, source}] or [{parent, name, type, source}]."),
+      path: str("edit/check: script path."),
+      edits: objs("edit: [{find, replace, all}] or [{start_line, end_line, text}], applied in order."),
+      source: str("check: Luau source."),
+      code: str("run: Luau to execute in Edit mode."),
+      force: bool("write/edit: write even if the syntax check fails."),
     },
+    required: ["action"],
   },
-  {
-    name: "play_animation",
-    description:
-      "Play an animation asset on a Humanoid / AnimationController / Model containing one. Auto-creates an Animator child if missing. `target` is the dotted path. `asset_id` is the numeric Animation AssetId. Returns `{ ok, animatorPath, trackName }`. Best results in Play mode — Edit mode may load the track but won't visually animate.",
-    inputSchema: {
-      type: "object",
-      properties: {
-        target: { type: "string", description: "Path to Humanoid, AnimationController, or a Model containing one." },
-        asset_id: { type: "number", description: "Numeric Animation AssetId (just the ID — rbxassetid:// is added automatically)." },
-        looped: { type: "boolean", description: "Override the animation's looped flag." },
-        fade_time: { type: "number", default: 0.1 },
-        weight: { type: "number", default: 1 },
-        speed: { type: "number", default: 1 },
-      },
-      required: ["target", "asset_id"],
+};
+
+// ── ui ─────────────────────────────────────────────────────────────────────
+const UI = {
+  name: "ui",
+  description:
+    "Build and check GUIs. Design first: take the look from references the user approved or from web references, then encode it as theme tokens.\n" +
+    "• build: create `tree` (one spec or a list) under `parent` (default StarterGui). Spec = {class, name, props{}, children[]} (other keys such as Text or Size are read as props) plus shorthands on any GuiObject: corner (px or \"full\"), stroke {color, thickness, transparency, mode: border|text}, padding (px, [v,h], or [top,right,bottom,left]), list {direction, padding, align, valign, wraps}, grid {cell [w,h], gap [x,y]} (values <= 1 are scale), aspect (ratio), text_size [min,max] (TextScaled + constraint), gradient {colors [c1,c2,...], rotation, transparency}, size_constraint {min [w,h], max [w,h]}, scale. Children of a list/grid get LayoutOrder in spec order. Strings starting with \"$\" are theme tokens (\"$primary\"); tokens font and text become the default font and text color. Defaults: no borders, transparent TextLabel/image backgrounds, ScreenGui ResetOnSpawn=false + ZIndexBehavior=Sibling. `replace:true` replaces an existing child with the same name. One undo step.\n" +
+    "• theme: read tokens, or set `theme` {name: \"#hex\" | number | font name} in ReplicatedStorage.UITheme (attributes scripts can read at runtime). Changing a token restyles every element built with it.\n" +
+    "• lint: check `path` (a ScreenGui, or all of StarterGui): text that doesn't fit, off-screen or overlapping elements, tiny buttons, low text contrast, TextScaled without a size constraint, default names.\n" +
+    "• inspect: compact outline of `path` with absolute sizes/positions and texts.\n" +
+    VALUE_FORMATS,
+  inputSchema: {
+    type: "object",
+    properties: {
+      action: action(["build", "theme", "lint", "inspect"]),
+      parent: str("build: where to put the tree (default StarterGui)."),
+      tree: anyValue("build: a spec object or a list of specs."),
+      replace: bool("build: replace existing children with the same name."),
+      theme: obj("theme: tokens to set, e.g. {primary: \"#3B82F6\", radius: 12, font: \"GothamBold\"}."),
+      path: str("lint/inspect: ScreenGui or GuiObject path (lint default: all of StarterGui)."),
     },
+    required: ["action"],
   },
-  {
-    name: "stop_animations",
-    description:
-      "Stop ALL currently playing animations on the target's Animator. `fade_time` controls blend-out duration. Use to clean up after a test or before playing a new animation that should fully replace.",
-    inputSchema: {
-      type: "object",
-      properties: {
-        target: { type: "string" },
-        fade_time: { type: "number", default: 0.1 },
-      },
-      required: ["target"],
+};
+
+// ── animation ──────────────────────────────────────────────────────────────
+const ANIMATION = {
+  name: "animation",
+  description:
+    "Rigs and keyframe animation inside Studio.\n" +
+    "• rig: `kind` R15 (default) | R6 builds a character rig standing at `position` (a player's avatar with `user_id`, else a plain body); `kind` custom rigs a Model: `root` = root part (anchored), `joints` [{part0, part1, name?, pivot? [x,y,z] rotation point}] become Motor6Ds (offsets kept, welds between the pair removed, other parts unanchored). Adds an Animator. Returns the joint tree.\n" +
+    "• joints: list `rig`'s joints (Motor6D name, part0 → part1). Pose names are the part1 names.\n" +
+    "• create: KeyframeSequence for `rig`: `keyframes` [{time, poses: {PartName: {rotation:[x,y,z] degrees, position:[x,y,z], easing?, direction?}}, easing, direction}] where easing is Linear|Constant|Cubic|Elastic|Bounce|CubicV2 (default CubicV2) and direction In|Out|InOut (default InOut); a pose's easing shapes its move to the next keyframe. `markers` [{time, name, value}] for script sync (GetMarkerReachedSignal), `looped` (warns if the last keyframe doesn't match the first), `priority` (Idle|Movement|Action|Action2-4|Core). Saved to ServerStorage.RBX_ANIMSAVES.<rig> (opens in the Animation Editor) unless `save_to`.\n" +
+    "• preview: pose `rig` with `animation` (KeyframeSequence path) or `asset_id` at `time` seconds (paused, then screenshot with view), or play it for `play_seconds`. Works in Edit mode.\n" +
+    "• stop: stop previews on `rig` and restore its rest pose.\n" +
+    "• info: keyframe times, markers, length, loop, priority of `animation`.\n" +
+    "• publish: upload `animation` as an Animation asset via Open Cloud (needs ROBLOX_OPEN_CLOUD_API_KEY/CREATOR_ID) and return its id; without a key, opens Studio's publish dialog for the user.\n" +
+    "R15 joint axes (rest pose): +X rotation swings a hanging limb forward, -X bends the knee back, +Y turns left, +Z raises the right arm sideways (-Z for the left). Verify each pose with preview + a screenshot.",
+  inputSchema: {
+    type: "object",
+    properties: {
+      action: action(["rig", "joints", "create", "preview", "stop", "info", "publish"]),
+      kind: { type: "string", enum: ["R15", "R6", "custom"], description: "rig: rig type." },
+      user_id: num("rig: build the rig with this player's avatar."),
+      name: str("rig/create/publish: name."),
+      parent: str("rig: parent (default Workspace)."),
+      position: nums("rig: where the feet stand [x,y,z] (default origin)."),
+      root: str("rig custom: root part path."),
+      joints: objs("rig custom: [{part0, part1, name, pivot}]; part1 rotates around pivot relative to part0."),
+      rig: str("joints/create/preview/stop: rig Model path."),
+      keyframes: objs("create: [{time, poses{}, easing, direction}]."),
+      markers: objs("create: [{time, name, value}]."),
+      looped: bool("create: loop the animation."),
+      priority: { type: "string", enum: ["Idle", "Movement", "Action", "Action2", "Action3", "Action4", "Core"], description: "create: AnimationPriority (default Action)." },
+      save_to: str("create: parent for the KeyframeSequence (default ServerStorage.RBX_ANIMSAVES.<rig name>)."),
+      animation: str("preview/info/publish: KeyframeSequence path (or an Animation instance for preview)."),
+      asset_id: num("preview: published animation id."),
+      time: num("preview: pose at this time (seconds) and pause."),
+      play_seconds: num("preview: play in real time for this long."),
+      speed: num("preview: playback speed (default 1)."),
+      description: str("publish: asset description."),
     },
+    required: ["action"],
   },
-  {
-    name: "batch_set_property",
-    description:
-      "Set multiple properties on multiple Instances in ONE round-trip. Each item is `{ path, property, value }`. Failures are collected per-item — successful ones still apply. Returns `{ total, succeeded, results: [{ ok, error? }] }`. Wrap many tweaks (recolor a Model's parts, retag walls, bulk-anchor) without paying N round-trips.",
-    inputSchema: {
-      type: "object",
-      properties: {
-        updates: {
-          type: "array",
-          items: {
-            type: "object",
-            properties: {
-              path: { type: "string" },
-              property: { type: "string" },
-              value: {},
-            },
-            required: ["path", "property", "value"],
-          },
-        },
-      },
-      required: ["updates"],
+};
+
+// ── vfx ────────────────────────────────────────────────────────────────────
+const VFX = {
+  name: "vfx",
+  description:
+    "Visual effects from tuned presets. One undo step per create.\n" +
+    "• create: `preset` on `parent` (a Part, Attachment, or Model; an Attachment is added to parts) or at `position` (adds an invisible anchored holder part). Presets: sparkles, fire, smoke, embers, explosion, hit, dust, heal, magic_aura, confetti, rain, snow, bubbles, light_flash, beam, trail. rain/snow fall from an 80x80 area (a part, or `position` high above the play area). beam needs `from` and `to`; trail goes on the moving `parent`. `properties` overrides properties on every emitter/light/beam/trail that has them, plus `scale` (multiplies sizes and speeds). `template:true` saves the effect to ReplicatedStorage.VFX.<name> for scripts to clone (not placed in the world).\n" +
+    "• emit: burst `count` particles (default: each emitter's EmitCount attribute) from every emitter under `paths`; previews in Edit mode, take a screenshot right after. Burst presets (explosion, hit, dust, confetti, light_flash) show nothing until emitted; in scripts: emitter:Emit(emitter:GetAttribute(\"EmitCount\")).\n" +
+    "• presets: list presets with what they contain.\n" +
+    VALUE_FORMATS,
+  inputSchema: {
+    type: "object",
+    properties: {
+      action: action(["create", "emit", "presets"]),
+      preset: { type: "string", enum: ["sparkles", "fire", "smoke", "embers", "explosion", "hit", "dust", "heal", "magic_aura", "confetti", "rain", "snow", "bubbles", "light_flash", "beam", "trail"], description: "create: effect preset." },
+      parent: str("create: Part/Attachment/Model to attach to."),
+      position: nums("create: world position when there is no parent."),
+      from: str("create beam: start part."),
+      to: str("create beam: end part."),
+      properties: obj("create: property overrides (color, size, rate, ...)."),
+      name: str("create: effect name (default: the preset name)."),
+      template: bool("create: save to ReplicatedStorage.VFX instead of placing it."),
+      paths: strs("emit: emitters, attachments, or effect folders."),
+      count: num("emit: particles per emitter (default: the preset burst size, or 20)."),
     },
+    required: ["action"],
   },
-  {
-    name: "array_clone",
-    description:
-      "Clone an Instance multiple times in one round-trip. Three modes:\n  • `linear` — N copies along an offset vector: needs `count` + `offset:[dx,dy,dz]`\n  • `grid` — 2D grid in XZ plane: needs `count_x`, `count_z`, `spacing_x`, `spacing_z` (origin defaults to source pos)\n  • `radial` — N copies around a circle: needs `count`, `radius` (axis defaults to Y; set `rotate_to_face:true` to make clones face the center)\nFar faster than calling `duplicate_instance` N times. Works on both BaseParts and Models (uses PivotTo to preserve orientation). `name_pattern` like \"Coin_{i}\" replaces `{i}` with 1-based index.",
-    inputSchema: {
-      type: "object",
-      properties: {
-        source: { type: "string" },
-        mode: { type: "string", enum: ["linear", "grid", "radial"] },
-        parent: { type: "string", description: "Override parent (default = source's parent)." },
-        name_pattern: { type: "string", description: "Pattern with {i} for index, e.g. \"Coin_{i}\"." },
-        count: { type: "number", description: "Linear & radial: number of copies." },
-        offset: { type: "array", items: { type: "number" }, description: "Linear: per-step offset [dx,dy,dz]." },
-        count_x: { type: "number", description: "Grid: copies along X." },
-        count_z: { type: "number", description: "Grid: copies along Z." },
-        spacing_x: { type: "number", description: "Grid: X stride between clones." },
-        spacing_z: { type: "number", description: "Grid: Z stride between clones." },
-        origin: { type: "array", items: { type: "number" }, description: "Grid: origin point (default = source pos)." },
-        radius: { type: "number", description: "Radial: circle radius." },
-        center: { type: "array", items: { type: "number" }, description: "Radial: circle center (default = source pos)." },
-        rotate_to_face: { type: "boolean", description: "Radial: orient each clone to face the center." },
-      },
-      required: ["source", "mode"],
+};
+
+// ── audio ──────────────────────────────────────────────────────────────────
+const AUDIO = {
+  name: "audio",
+  description:
+    "Sounds and mixing. Sound ids come from the user, the Creator Store (web search), or asset upload; check them with preview before using them.\n" +
+    "• preview: play `sound_id` for `duration` seconds (default 3) and report whether it loaded, its length, and name; with `position` it plays in 3D at that point.\n" +
+    "• create: `items` [{sound_id, name, parent, volume, looped, playback_speed, rolloff {min, max, mode}, group, effects [{type: Reverb|Equalizer|Compressor|Echo|Chorus|Distortion|Flange|PitchShift|Tremolo, ...props}], properties{}}] and optional `groups` [{name, volume, effects}] (SoundGroups under SoundService). One undo step.\n" +
+    "• inspect: every Sound and SoundGroup under `root` (default game) with id, volume, loop, group.\n" +
+    "• stop: stop all previews.",
+  inputSchema: {
+    type: "object",
+    properties: {
+      action: action(["preview", "create", "inspect", "stop"]),
+      sound_id: num("preview: audio asset id."),
+      duration: num("preview: seconds to play (default 3)."),
+      volume: num("preview: volume 0-10 (default 0.5)."),
+      position: nums("preview: play in 3D at [x,y,z]."),
+      items: objs("create: sound specs."),
+      groups: objs("create: SoundGroup specs [{name, volume, effects}]."),
+      root: str("inspect: where to look (default game)."),
     },
+    required: ["action"],
   },
-  {
-    name: "tween_multi",
-    description:
-      "Tween MULTIPLE properties on an Instance simultaneously (in sync, one TweenInfo). `properties` is a dict `{ Position: [x,y,z], Color: [r,g,b], Transparency: 0.5, ... }`. Values are coerced to the existing property's type. Use this instead of multiple `tween_property` calls — they fire at slightly different times and don't share a timeline.",
-    inputSchema: {
-      type: "object",
-      properties: {
-        path: { type: "string" },
-        properties: { type: "object", description: "Dict of property → goal value." },
-        duration: { type: "number", default: 1 },
-        easing_style: { type: "string" },
-        easing_direction: { type: "string" },
-        repeat_count: { type: "number" },
-        reverses: { type: "boolean" },
-        delay: { type: "number" },
-        wait: { type: "boolean" },
-      },
-      required: ["path", "properties"],
+};
+
+// ── asset ──────────────────────────────────────────────────────────────────
+const ASSET = {
+  name: "asset",
+  description:
+    "Roblox assets. Never invent an asset id: take it from the user, a web search of the Creator Store, or an upload, then check it with info.\n" +
+    "• info: name, creator, type, price of `asset_id`.\n" +
+    "• insert: put `asset_id` into `parent` (default Workspace); lists the scripts inside and flags risky ones (remote requires, getfenv, obfuscation), since free models can carry backdoors. `retry:true` waits for a fresh upload to finish moderation.\n" +
+    "• upload: upload a local `file` via Open Cloud (needs ROBLOX_OPEN_CLOUD_API_KEY + ROBLOX_OPEN_CLOUD_CREATOR_ID): .png/.jpg/.bmp/.tga → Decal (image), .mp3/.ogg/.wav/.flac → Audio, .fbx/.glb/.gltf/.obj/.rbxm → Model, .rbxm with `asset_type: Animation`. Returns the asset id.\n" +
+    "• import: bring a Blender export (`file`, .glb) into Studio as a mesh under `parent`, via Open Cloud, or an EditableMesh without a key (first mesh only, geometry only).",
+  inputSchema: {
+    type: "object",
+    properties: {
+      action: action(["info", "insert", "upload", "import"]),
+      asset_id: num("info/insert: asset id."),
+      info_type: { type: "string", enum: ["Asset", "Bundle"], description: "info: kind of id (default Asset)." },
+      parent: str("insert/import: parent path (default Workspace)."),
+      name: str("upload/import: asset or instance name."),
+      file: str("upload/import: absolute path of the local file."),
+      asset_type: { type: "string", enum: ["Model", "Decal", "Audio", "Animation"], description: "upload: override the type inferred from the extension." },
+      description: str("upload: asset description."),
+      retry: bool("insert: retry while a new upload finishes moderation."),
     },
+    required: ["action"],
   },
-  {
-    name: "add_highlight",
-    description:
-      "Add a real `Highlight` outline around a Part/Model — better than `add_marker` for 'look at THIS thing'. The Highlight follows the instance automatically. Pass `clear: true` to remove all MCP highlights. Colors default to readable cyan/white.",
-    inputSchema: {
-      type: "object",
-      properties: {
-        path: { type: "string", description: "Instance to outline. Omit when clear:true." },
-        fill_color: { type: "array", items: { type: "number" }, description: "[r,g,b] 0..1. Default light cyan." },
-        outline_color: { type: "array", items: { type: "number" }, description: "[r,g,b] 0..1. Default cyan." },
-        fill_transparency: { type: "number", default: 0.5 },
-        outline_transparency: { type: "number", default: 0 },
-        name: { type: "string", description: "Highlight name for later targeted removal." },
-        clear: { type: "boolean", description: "Remove all MCP highlights." },
-      },
-    },
-  },
-  {
-    name: "weld_parts",
-    description:
-      "Create a constraint between two BaseParts. `type`:\n  • `WeldConstraint` (default) — rigid weld, modern API, no C0/C1 math\n  • `Motor6D` — animatable joint (for character rigs, hinged contraptions)\nReturns `{ ok, constraintPath, type }`. Parent of the new constraint is `part_a`.",
-    inputSchema: {
-      type: "object",
-      properties: {
-        part_a: { type: "string", description: "Path to first BasePart (becomes Part0)." },
-        part_b: { type: "string", description: "Path to second BasePart (becomes Part1)." },
-        type: { type: "string", enum: ["WeldConstraint", "Motor6D"], default: "WeldConstraint" },
-        name: { type: "string", description: "Optional constraint name." },
-      },
-      required: ["part_a", "part_b"],
-    },
-  },
-  {
-    name: "set_collision_group",
-    description:
-      "Set a Part's (or all BaseParts in a Model's) `CollisionGroup` to `group`. Auto-registers the group via `PhysicsService:RegisterCollisionGroup` if it doesn't exist. Pair with `set_collision_groups_collidable` to control which groups collide.",
-    inputSchema: {
-      type: "object",
-      properties: {
-        path: { type: "string" },
-        group: { type: "string" },
-      },
-      required: ["path", "group"],
-    },
-  },
-  {
-    name: "set_collision_groups_collidable",
-    description:
-      "Set whether two collision groups physically collide. Auto-registers both groups if needed. Common pattern: `set_collision_groups_collidable(\"NPC\", \"Player\", false)` — NPCs walk through players.",
-    inputSchema: {
-      type: "object",
-      properties: {
-        group_a: { type: "string" },
-        group_b: { type: "string" },
-        collidable: { type: "boolean" },
-      },
-      required: ["group_a", "group_b", "collidable"],
-    },
-  },
-  {
-    name: "give_tool",
-    description:
-      "Clone a Tool into a player's Backpack or equip directly. `tool_path` points to the source Tool (typically in ServerStorage). `destination`: `\"Backpack\"` (default) or `\"Character\"` (auto-equips). `player_name` selects target — defaults to first player. Requires Play mode (Players service is empty in Edit).",
-    inputSchema: {
-      type: "object",
-      properties: {
-        tool_path: { type: "string" },
-        player_name: { type: "string" },
-        destination: { type: "string", enum: ["Backpack", "Character"], default: "Backpack" },
-      },
-      required: ["tool_path"],
-    },
-  },
-  {
-    name: "fire_remote",
-    description:
-      "Fire a `RemoteEvent` or `BindableEvent` from the plugin (server context). For RemoteEvent: `FireAllClients(...args)` by default, or `FireClient(player, ...args)` if `player_name` is provided. For BindableEvent: just `Fire(...args)`. Use for testing client handlers without writing a server script. Requires Play mode for RemoteEvent.",
-    inputSchema: {
-      type: "object",
-      properties: {
-        path: { type: "string" },
-        // `items: {}` = any JSON value; Gemini rejects arrays without `items`.
-        args: { type: "array", items: {}, description: "Arguments to pass to the event." },
-        player_name: { type: "string", description: "RemoteEvent only: target specific player via FireClient." },
-      },
-      required: ["path"],
-    },
-  },
-  {
-    name: "get_player_info",
-    description:
-      "Read live state of a player: character path, Humanoid info (Health/MaxHealth/WalkSpeed/JumpPower/state), HRP position/velocity, leaderstats. `player_name` defaults to first player. Requires Play mode. Returns `{}` if no players in game. Use to verify health/position after a test action without `run_luau`.",
-    inputSchema: {
-      type: "object",
-      properties: { player_name: { type: "string" } },
-    },
-  },
-  {
-    name: "set_humanoid",
-    description:
-      "Bulk-set Humanoid properties on a player's character. Pass `props: { WalkSpeed?: number, JumpPower?: number, Health?: number, MaxHealth?: number, ... }`. Per-property failures are ignored (returned in `skipped`). Use for test setup — easier than `set_property` × N on the Humanoid path. Requires Play mode.",
-    inputSchema: {
-      type: "object",
-      properties: {
-        player_name: { type: "string" },
-        props: { type: "object", description: "Humanoid property dict." },
-      },
-      required: ["props"],
-    },
-  },
-  {
-    name: "teleport_player",
-    description:
-      "Move a player's character via HumanoidRootPart CFrame. Pass `position: [x,y,z]`. Optional `look_at: [x,y,z]` to face a direction. Use for test setup (put player near an obstacle, then test interaction). NOT for tester end-to-end runs — use real input there. Requires Play mode.",
-    inputSchema: {
-      type: "object",
-      properties: {
-        player_name: { type: "string" },
-        position: { type: "array", items: { type: "number" } },
-        look_at: { type: "array", items: { type: "number" } },
-      },
-      required: ["position"],
-    },
-  },
-  {
-    name: "respawn_player",
-    description:
-      "Force a player to respawn via `player:LoadCharacter()`. Gives a fresh character with full health, ResetOnSpawn-flagged GUIs reset, etc. Use to clean up between tests. Requires Play mode.",
-    inputSchema: {
-      type: "object",
-      properties: { player_name: { type: "string" } },
-    },
-  },
-  {
-    name: "insert_model",
-    description:
-      "Insert an asset from the Roblox Creator Store / Toolbox by AssetId. The asset is unpacked and parented at the given location. Use this to bring in pre-made models (trees, weapons, characters, kits) instead of building from scratch.",
-    inputSchema: {
-      type: "object",
-      properties: {
-        asset_id: { type: "number", description: "Numeric AssetId of the model on Roblox" },
-        parent: { type: "string", default: "Workspace" },
-      },
-      required: ["asset_id"],
-    },
-  },
-  {
-    name: "get_studio_mode",
-    description:
-      "Returns the current Studio mode: { isRunning, isEdit, isStudio, isClient, isServer }. Use to check whether Play test is running before modifying things.",
-    inputSchema: { type: "object", properties: {} },
-  },
-  {
-    name: "rename_instance",
-    description: "Rename an Instance at the given path.",
-    inputSchema: {
-      type: "object",
-      properties: {
-        path: { type: "string" },
-        new_name: { type: "string" },
-      },
-      required: ["path", "new_name"],
-    },
-  },
-  {
-    name: "move_instance",
-    description: "Reparent an Instance to a new parent path.",
-    inputSchema: {
-      type: "object",
-      properties: {
-        path: { type: "string" },
-        new_parent: { type: "string" },
-      },
-      required: ["path", "new_parent"],
-    },
-  },
-  {
-    name: "start_stop_play",
-    description: `Control Roblox Studio Play/Run mode.
-  mode options:
-    "start_play"  — start Play mode (clients + server, like pressing F5)
-    "run_server"  — start Run mode (server only, like pressing F8)
-    "stop"        — stop whichever mode is currently running
-  Returns immediately after sending the signal; actual mode change takes ~0.1–1s.`,
-    inputSchema: {
-      type: "object",
-      properties: {
-        mode: {
-          type: "string",
-          enum: ["start_play", "run_server", "stop"],
-          description: "start_play | run_server | stop",
-        },
-      },
-      required: ["mode"],
-    },
-  },
-  {
-    name: "run_script_in_play_mode",
-    description: `Run Luau code inside an active play-test session and capture the results.
-  Automatically starts Play mode, waits for the code to finish (or timeout), then stops.
-  Captures logs (print/warn/error), duration, and whether it timed out.
-  Use this to test gameplay logic, validate server state, or run integration checks.`,
-    inputSchema: {
-      type: "object",
-      properties: {
-        code: {
-          type: "string",
-          description: "Luau code to run inside the play session (server context)",
-        },
-        timeout: {
-          type: "number",
-          default: 30,
-          description: "Max seconds to wait before timing out (default 30)",
-        },
-        mode: {
-          type: "string",
-          enum: ["start_play", "run_server"],
-          default: "start_play",
-          description: "Whether to start full play (client+server) or server-only run mode",
-        },
-      },
-      required: ["code"],
-    },
-  },
-  {
-    name: "duplicate_instance",
-    description:
-      "Clone an Instance (with all descendants). Optionally reparent (`parent`), rename (`name`), and offset position (`offset: [dx,dy,dz]`). Great for repeating elements — bridges, fences, pillars, checkpoints — without re-running `create_part` for each piece.",
-    inputSchema: {
-      type: "object",
-      properties: {
-        path: { type: "string", description: "Source instance dotted path." },
-        parent: { type: "string", description: "Optional new parent. Defaults to source's parent." },
-        name: { type: "string", description: "Optional new name for the clone." },
-        offset: {
-          type: "array",
-          items: { type: "number" },
-          description: "Optional [dx,dy,dz] world offset applied to the clone's pivot.",
-        },
-      },
-      required: ["path"],
-    },
-  },
-  {
-    name: "set_camera",
-    description:
-      "Move Studio's Edit-mode camera. Three modes (in priority order): (1) explicit `position` + `look_at` vectors, (2) `preset` + `target_path` + optional `distance` — auto-frames a part/model from a preset angle, (3) `preset` alone — rotates around origin. Useful before `capture_studio_window` to see a build from a different angle.",
-    inputSchema: {
-      type: "object",
-      properties: {
-        position: { type: "array", items: { type: "number" }, description: "[x,y,z] camera world position." },
-        look_at:  { type: "array", items: { type: "number" }, description: "[x,y,z] world point the camera should face." },
-        preset: {
-          type: "string",
-          enum: ["top", "bottom", "front", "back", "left", "right", "isometric"],
-          description: "Standard angle. Combine with `target_path` to frame a specific instance.",
-        },
-        target_path: { type: "string", description: "Optional: dotted path to a Model/Part to frame." },
-        distance: { type: "number", description: "Optional camera distance (auto-fits if omitted)." },
-      },
-    },
-  },
-  {
-    name: "select_instance",
-    description:
-      "Set the Studio Explorer / 3D selection to one or more instances. Pass `focus: true` to also zoom the camera to the first selected item. Useful to highlight what you're talking about so the user can verify visually.",
-    inputSchema: {
-      type: "object",
-      properties: {
-        // Plain array, not oneOf(string|array): Gemini rejects oneOf. The plugin
-        // still accepts a bare string for clients that send one.
-        paths: {
-          type: "array",
-          items: { type: "string" },
-          description: "Dotted paths to select (one or more).",
-        },
-        focus: { type: "boolean", description: "Also point the camera at the first selection." },
-      },
-      required: ["paths"],
-    },
-  },
-  {
-    name: "apply_tag",
-    description:
-      "Add (or remove with `remove: true`) a CollectionService tag on an Instance. Tagged groups are the modern way to wire gameplay — scripts can do `CollectionService:GetTagged(\"KillBrick\")` instead of hard-coding paths.",
-    inputSchema: {
-      type: "object",
-      properties: {
-        path: { type: "string" },
-        tag:  { type: "string" },
-        remove: { type: "boolean", default: false },
-      },
-      required: ["path", "tag"],
-    },
-  },
-  {
-    name: "raycast",
-    description:
-      "Shoot a ray and return what it hits (Instance path, position, normal, distance, material). Either pass `to: [x,y,z]` (ray ends there) or `direction: [dx,dy,dz]` + `distance`. Optional `filter: [paths]` with `filter_mode: \"exclude\"|\"include\"`. Returns `{ hit, path, position, normal, distance, material }`. Use for: snap-to-ground (raycast down from Y=999 to find surface), line-of-sight, NPC vision, click-to-place.",
-    inputSchema: {
-      type: "object",
-      properties: {
-        from: { type: "array", items: { type: "number" }, description: "[x,y,z] origin" },
-        to: { type: "array", items: { type: "number" }, description: "[x,y,z] ray endpoint" },
-        direction: { type: "array", items: { type: "number" }, description: "[dx,dy,dz] direction (auto-normalized)" },
-        distance: { type: "number", description: "Used with `direction`. Default 100." },
-        filter: { type: "array", items: { type: "string" }, description: "List of instance paths to filter" },
-        filter_mode: { type: "string", enum: ["exclude", "include"], default: "exclude" },
-        ignore_water: { type: "boolean", default: false },
-      },
-      required: ["from"],
-    },
-  },
-  {
-    name: "get_parts_in_region",
-    description:
-      "Spatial query — list all BaseParts inside a box or sphere region. Use `center` + `radius` for sphere OR `min` + `max` for box. Optional `filter`/`filter_mode`/`max_parts` (default 200). Returns parts with their paths, positions, sizes. Use for: 'what's near the player?', 'count coins in this room', 'detect things in trigger zone'.",
-    inputSchema: {
-      type: "object",
-      properties: {
-        center: { type: "array", items: { type: "number" } },
-        radius: { type: "number" },
-        min: { type: "array", items: { type: "number" } },
-        max: { type: "array", items: { type: "number" } },
-        filter: { type: "array", items: { type: "string" } },
-        filter_mode: { type: "string", enum: ["exclude", "include"], default: "exclude" },
-        max_parts: { type: "number", default: 200 },
-      },
-    },
-  },
-  {
-    name: "find_path",
-    description:
-      "PathfindingService — compute a walkable path from `start` to `goal` for a humanoid-sized agent. Returns `{ status, success, count, waypoints }` where waypoints are `{ position, action: \"Walk\"|\"Jump\"|\"Custom\" }`. Use for: (Builder) verify an obby/parkour build is actually walkable BEFORE shipping it, (Tester) drive an NPC along the path instead of mashing W+Space, (Scripter) mob/enemy AI movement.",
-    inputSchema: {
-      type: "object",
-      properties: {
-        start: { type: "array", items: { type: "number" } },
-        goal: { type: "array", items: { type: "number" } },
-        agent: {
+};
+
+// ── playtest ───────────────────────────────────────────────────────────────
+const PLAYTEST = {
+  name: "playtest",
+  description:
+    "Run the game and act like a player.\n" +
+    "• start: begin a play test (`mode` start_play default | run_server). The character appears 1-3 s later. • stop: end it (send once; a stop with nothing running ends the NEXT test early).\n" +
+    "• run: one whole test in one call: starts Play, runs `code` as a server function body, stops, returns {success, value, error, logs, errors}. `return x` → value. Players join after start: `Players:GetPlayers()[1] or Players.PlayerAdded:Wait()`. Set `timeout` (default 30); Studio answers nothing else while it runs.\n" +
+    "• console: recent output (`lines` default 30, `channels` Output|Info|Warning|Error, `since_seconds`, `pattern`). `clear:true` empties it instead (do that right before a test).\n" +
+    "• input: real OS keyboard/mouse (Windows): `actions` [{type: key_press|key_hold|key_down|key_up|mouse_click|mouse_move|mouse_drag|wait, key, duration, x, y, from_x, from_y, to_x, to_y, button}]. Keys: A-Z, Zero-Nine, Space, Enter, Tab, Escape, Backspace, Delete, Left/Right Shift/Control/Alt, Up/Down/Left/Right, F1-F12. Screen pixels; map screenshot pixels with the scale in the view tool's result. Max 120 s.\n" +
+    "• player: live state of `player` (default first): health, walk speed, position, velocity, leaderstats.\n" +
+    "• move: Humanoid:Move in world `direction` for `duration` s (`jump`), for the player or the NPC at `npc`.\n" +
+    "• walk: spawn a test dummy at `start` and path-walk it to `goal`; reports reached, waypoints.\n" +
+    "• npc: spawn a character model (`user_id` avatar) at `position`.\n" +
+    "• give_tool: clone the Tool at `tool` into the player's Backpack (`destination` Character equips it).\n" +
+    "• fire_remote: fire the RemoteEvent/BindableEvent at `remote` with `args` (server → client; FireClient when `player` is set). It can't imitate a client's FireServer.\n" +
+    "• profile: FPS and memory over `duration` s (needs a running test).\n" +
+    "player, move, walk, give_tool, fire_remote, and profile need a running play test; if one reports Edit mode while a test runs, pass the play session's studio (studio list) as studio_target, or check it inside run.",
+  inputSchema: {
+    type: "object",
+    properties: {
+      action: action(["start", "stop", "run", "console", "input", "player", "move", "walk", "npc", "give_tool", "fire_remote", "profile"]),
+      mode: { type: "string", enum: ["start_play", "run_server"], description: "start/run: play (client+server, default) or server only." },
+      code: str("run: Luau body run on the server during the test."),
+      timeout: num("run/walk: seconds before giving up (default 30)."),
+      lines: num("console: entries to return (default 30)."),
+      channels: { type: "array", items: { type: "string", enum: ["Output", "Info", "Warning", "Error"] }, description: "console: channels to include." },
+      since_seconds: num("console: only the last N seconds."),
+      pattern: str("console: only messages containing this text."),
+      clear: bool("console: empty the log instead of reading it."),
+      actions: {
+        type: "array",
+        description: "input: steps in order.",
+        items: {
           type: "object",
-          description: "Agent params: { radius, height, can_jump, jump_height, max_slope, waypoint_spacing }",
-        },
-      },
-      required: ["start", "goal"],
-    },
-  },
-  {
-    name: "npc_walk_path",
-    description:
-      "**Smart tester.** Spawn an R6 dummy at `start`, compute a path via PathfindingService, drive it with `Humanoid:MoveTo` waypoint-by-waypoint until it reaches `goal` (or `timeout`). Returns `{ reached, waypoints_total, waypoints_reached, final_position, duration }`. **REQUIRES Play/Run mode** — wrap in `run_script_in_play_mode` if you want it auto-managed, or call directly while Play is active. Solves obby autoplay: AI tester can verify a course is clearable WITHOUT keyboard simulation.",
-    inputSchema: {
-      type: "object",
-      properties: {
-        start: { type: "array", items: { type: "number" } },
-        goal: { type: "array", items: { type: "number" } },
-        timeout: { type: "number", default: 30 },
-        radius: { type: "number" },
-        height: { type: "number" },
-      },
-      required: ["start", "goal"],
-    },
-  },
-  {
-    name: "drop_to_ground",
-    description:
-      "Snap a part down to whatever's directly below it (raycast). Eliminates floating parts. `path` is the BasePart; `max_drop` is the search range (default 500). Returns `{ ok, dropped, landed_on }`.",
-    inputSchema: {
-      type: "object",
-      properties: {
-        path: { type: "string" },
-        max_drop: { type: "number", default: 500 },
-      },
-      required: ["path"],
-    },
-  },
-  {
-    name: "align_to",
-    description:
-      "Snap `source` part edge-flush against `target` (Part/Model/Folder) on a chosen `side` (`+x`/`-x`/`+y`/`-y`/`+z`/`-z`) with optional `gap`. Uses real bounding boxes — no manual coord math. Use for: 'place wall flush to building', 'stack box on top of pedestal', 'add next platform 4 studs after this one' (side=\"+z\", gap=4).",
-    inputSchema: {
-      type: "object",
-      properties: {
-        source: { type: "string", description: "BasePart to move" },
-        target: { type: "string", description: "Part/Model/Folder to align against" },
-        side: { type: "string", enum: ["+x", "-x", "+y", "-y", "+z", "-z"] },
-        gap: { type: "number", default: 0 },
-      },
-      required: ["source", "target", "side"],
-    },
-  },
-  {
-    name: "humanoid_move",
-    description:
-      "Drive a Humanoid via `Humanoid:Move(direction, false)` directly — no keyboard simulation. Targets a player (`player` name), a specific NPC (`path`), or the first player by default. `direction: [x,y,z]` world-space, `duration` in seconds, `jump: true` to also trigger Humanoid.Jump. `wait_for_character` (default 10s) — polls until Character + Humanoid + HRP exist with Health > 0. Requires Play mode. Much more reliable than `simulate_input` for movement.",
-    inputSchema: {
-      type: "object",
-      properties: {
-        direction: { type: "array", items: { type: "number" } },
-        duration: { type: "number", default: 1 },
-        jump: { type: "boolean" },
-        player: { type: "string" },
-        path: { type: "string" },
-        wait_for_character: { type: "number", default: 10, description: "Max seconds to wait for character to spawn" },
-      },
-      required: ["direction"],
-    },
-  },
-  {
-    name: "play_sound_preview",
-    description: "Play a Roblox Sound asset by ID for N seconds (auto-cleanup). Global (not 3D). Works in Edit and Play mode. For 3D positional audio use `play_sound_in_world`.",
-    inputSchema: {
-      type: "object",
-      properties: {
-        sound_id: { type: "number" },
-        duration: { type: "number", default: 3 },
-        volume: { type: "number", default: 0.5 },
-      },
-      required: ["sound_id"],
-    },
-  },
-  {
-    name: "play_sound_in_world",
-    description:
-      "Play a Sound at a 3D world position with rolloff (distance-attenuated). Spawns an invisible Part at `position`, parents a Sound to it, plays, then auto-cleans up after `duration`. Use for environmental SFX during testing (footsteps at a spot, explosion at coordinates, ambient buzz near an object).",
-    inputSchema: {
-      type: "object",
-      properties: {
-        sound_id: { type: "number" },
-        position: { type: "array", items: { type: "number" }, description: "[x,y,z] world position." },
-        duration: { type: "number", default: 5 },
-        volume: { type: "number", default: 1 },
-        roll_off_min: { type: "number", default: 10, description: "Distance at which volume starts to fall off." },
-        roll_off_max: { type: "number", default: 100, description: "Distance at which volume is fully silent." },
-      },
-      required: ["sound_id", "position"],
-    },
-  },
-  {
-    name: "create_beam",
-    description:
-      "Create a visible Beam between two BaseParts (auto-creates the two Attachments). Common for lasers, links between objects, energy connections, lightning. Returns `{ beamPath, attachment0Path, attachment1Path }`. To remove cleanly, destroy the Beam (auto-created Attachments stay — tiny, harmless).",
-    inputSchema: {
-      type: "object",
-      properties: {
-        part_a: { type: "string" },
-        part_b: { type: "string" },
-        width: { type: "number", default: 1 },
-        color: { type: "array", items: { type: "number" }, description: "[r,g,b] 0..1. Default white." },
-        transparency: { type: "number", default: 0, description: "0..1 — uniform beam transparency." },
-        name: { type: "string", default: "Beam" },
-      },
-      required: ["part_a", "part_b"],
-    },
-  },
-  {
-    name: "create_particle_burst",
-    description:
-      "Spawn a one-shot ParticleEmitter at a target (BasePart or Attachment), emit N particles, then auto-clean up. Use for explosions, sparks, magic hits, pickups. Pass `continuous: true` to leave the emitter running indefinitely (manually destroy later).",
-    inputSchema: {
-      type: "object",
-      properties: {
-        target: { type: "string", description: "Path to BasePart (auto-creates Attachment) or Attachment." },
-        texture_asset_id: { type: "number", description: "Optional Texture AssetId. Default: built-in sparkle." },
-        count: { type: "number", default: 30, description: "Number of particles to emit (one-shot mode)." },
-        rate: { type: "number", default: 50, description: "Continuous-mode emission rate." },
-        lifetime: { type: "number", default: 1 },
-        speed: { type: "number", default: 5 },
-        color: { type: "array", items: { type: "number" }, description: "[r,g,b] 0..1." },
-        duration: { type: "number", default: 0.5, description: "How long to keep the emitter alive before cleanup." },
-        continuous: { type: "boolean", default: false },
-      },
-      required: ["target"],
-    },
-  },
-  {
-    name: "tween_property",
-    description:
-      "Animate any property via TweenService. `easing_style`: Linear|Sine|Quad|Quart|Quint|Bounce|Elastic|Back. `easing_direction`: In|Out|InOut. Goal accepts lists for Vector3/Color3 (auto-coerced). Pass `wait: true` to block until completed.",
-    inputSchema: {
-      type: "object",
-      properties: {
-        path: { type: "string" },
-        property: { type: "string" },
-        goal: {},
-        duration: { type: "number", default: 1 },
-        easing_style: { type: "string" },
-        easing_direction: { type: "string" },
-        repeat_count: { type: "number" },
-        reverses: { type: "boolean" },
-        delay: { type: "number" },
-        wait: { type: "boolean" },
-      },
-      required: ["path", "property", "goal"],
-    },
-  },
-  {
-    name: "luau_typecheck",
-    description: "Pre-flight **syntax** check on Luau source via `loadstring` — catches missing `end`, unbalanced parens, malformed strings, etc. Returns `{ syntax_valid, error, error_line }`. Note: this does NOT do strict-type analysis (no `--!strict` enforcement) — only parse-stage errors. Use BEFORE `create_script`/`update_script` to catch typos early.",
-    inputSchema: {
-      type: "object",
-      properties: { source: { type: "string" } },
-      required: ["source"],
-    },
-  },
-  {
-    name: "diff_workspace",
-    description:
-      "Snapshot a subtree and compare what changed since the last snapshot. Two-phase usage: first call with `action:\"snapshot\"` to record state, do work, then call again (default action = compare) to get `{ added, removed, changed }` lists.",
-    inputSchema: {
-      type: "object",
-      properties: {
-        root: { type: "string", default: "Workspace" },
-        name: { type: "string", description: "Snapshot key (default = \"default\")" },
-        action: { type: "string", enum: ["snapshot", "compare"], default: "compare" },
-      },
-    },
-  },
-  {
-    name: "profile_play_mode",
-    description: "Sample performance stats (FPS, memory) for N seconds during Play mode. Wrap in `run_script_in_play_mode` if calling from Edit. Returns avg FPS, frame count, memory_mb, samples.",
-    inputSchema: {
-      type: "object",
-      properties: { duration: { type: "number", default: 3 } },
-    },
-  },
-  {
-    name: "screenshot_diff",
-    description:
-      "Take two screenshots `delay_seconds` apart and report what fraction of sampled pixels changed (above `threshold` RGB delta). Returns both images as base64 PLUS `percent_changed`. Great for verifying \"did anything visibly happen after I sent this input?\" without manual visual diff.\n\n`target`:\n  • `\"studio\"` (default) — only the Roblox Studio window (Win32 PrintWindow). Use this for verifying gameplay/UI changes — won't show taskbar/other apps. Works unfocused.\n  • `\"screen\"` — primary monitor in full (includes everything visible).",
-    inputSchema: {
-      type: "object",
-      properties: {
-        delay_seconds: { type: "number", default: 1 },
-        threshold: { type: "number", default: 10, description: "RGB sum delta threshold (0..765)" },
-        target: { type: "string", enum: ["studio", "screen"], default: "studio", description: "Studio window vs full primary screen." },
-      },
-    },
-  },
-  {
-    name: "create_parts",
-    description:
-      "Batch-create many Parts in a single round-trip. Pass `parts: [{ parent?, name?, position, size, color?, material?, anchored?, transparency?, can_collide? }]`. Much faster than calling `create_part` N times.",
-    inputSchema: {
-      type: "object",
-      properties: {
-        parts: { type: "array", items: { type: "object" } },
-      },
-      required: ["parts"],
-    },
-  },
-  {
-    name: "fill_terrain",
-    description:
-      "TerrainService — fill a region with material. Box: `min` + `max`. Sphere: `center` + `radius` + `shape:\"ball\"`. Material name (e.g. `Grass`, `Rock`, `Sand`, `Water`, `Snow`). Use `material:\"Air\"` to dig.",
-    inputSchema: {
-      type: "object",
-      properties: {
-        material: { type: "string", default: "Grass" },
-        shape: { type: "string", enum: ["block", "ball"] },
-        center: { type: "array", items: { type: "number" } },
-        radius: { type: "number" },
-        min: { type: "array", items: { type: "number" } },
-        max: { type: "array", items: { type: "number" } },
-      },
-    },
-  },
-  {
-    name: "set_lighting",
-    description:
-      "Apply Lighting properties. `preset`: day | dawn | sunset | night | foggy | horror | bright. `properties: { TimeOfDay, Ambient: [r,g,b], Brightness, FogEnd, FogStart, FogColor: [r,g,b], ... }`. Both can be combined (preset first, then properties override).",
-    inputSchema: {
-      type: "object",
-      properties: {
-        preset: { type: "string", enum: ["day", "dawn", "sunset", "night", "foggy", "horror", "bright"] },
-        properties: { type: "object" },
-      },
-    },
-  },
-  {
-    name: "workspace_overview",
-    description:
-      "High-level project summary: counts of Parts/Models/Scripts/etc per service, top-level Workspace children, all CollectionService tags + counts, current studio mode. Cheaper than `get_tree` for big projects.",
-    inputSchema: { type: "object", properties: {} },
-  },
-  {
-    name: "add_marker",
-    description:
-      "Drop a visible debug marker (neon ball + floating text label) into the world. Use `position: [x,y,z]` OR `attach_path` to anchor above a part. `label` is the text. `color: [r,g,b]` (0..1). Pass `clear: true` to remove all markers. Useful to point at things for the user.",
-    inputSchema: {
-      type: "object",
-      properties: {
-        label: { type: "string" },
-        position: { type: "array", items: { type: "number" } },
-        attach_path: { type: "string" },
-        color: { type: "array", items: { type: "number" } },
-        clear: { type: "boolean" },
-      },
-    },
-  },
-  {
-    name: "snapshot_camera",
-    description: "Save the current Camera CFrame under `name` (default \"default\") so you can restore it later with `restore_camera`.",
-    inputSchema: { type: "object", properties: { name: { type: "string" } } },
-  },
-  {
-    name: "restore_camera",
-    description: "Restore the Camera CFrame from a snapshot taken with `snapshot_camera`.",
-    inputSchema: { type: "object", properties: { name: { type: "string" } } },
-  },
-  {
-    name: "get_asset_info",
-    description: "Query Roblox MarketplaceService for asset metadata: name, description, creator, price, IsForSale. `info_type: \"Asset\" | \"Bundle\"` (default Asset). Use BEFORE `insert_model` to know what you're about to insert.",
-    inputSchema: {
-      type: "object",
-      properties: {
-        asset_id: { type: "number" },
-        info_type: { type: "string", enum: ["Asset", "Bundle"] },
-      },
-      required: ["asset_id"],
-    },
-  },
-  {
-    name: "create_humanoid_model",
-    description: "Spawn a real Roblox avatar (by userId) as an NPC model. Combine with `npc_walk_path` for realistic playtest characters. `user_id` defaults to 1 (Roblox classic avatar).",
-    inputSchema: {
-      type: "object",
-      properties: {
-        user_id: { type: "number" },
-        parent: { type: "string", default: "Workspace" },
-        name: { type: "string" },
-        position: { type: "array", items: { type: "number" } },
-      },
-    },
-  },
-  {
-    name: "get_bounds",
-    description:
-      "Return the **true 3D bounding box** of any Instance — Part, Model, Folder, or container. Walks descendant BaseParts and computes min/max/center/size/radius PLUS named edge helpers (north_edge/south_edge/east_edge/west_edge/top_edge/bottom_edge). Use this whenever you need to reason about EDGES or GAPS between objects rather than just center positions — e.g. \"place a part right next to X\", \"is the gap between A and B jumpable?\", \"camera framing\". Returns `{ min, max, center, size, radius, north_edge, ... }` in world coordinates.",
-    inputSchema: {
-      type: "object",
-      properties: {
-        path: { type: "string", description: "Dotted path to the Instance (e.g. 'Workspace.Map.Stage1')" },
-      },
-      required: ["path"],
-    },
-  },
-  {
-    name: "get_tagged",
-    description:
-      "List all Instances carrying a given CollectionService tag. Optionally restrict to descendants of `root`. Use to inspect what gameplay-relevant objects exist (e.g. all `Coin`s, all `Checkpoint`s).",
-    inputSchema: {
-      type: "object",
-      properties: {
-        tag:  { type: "string" },
-        root: { type: "string", description: "Optional ancestor to filter under." },
-      },
-      required: ["tag"],
-    },
-  },
-  {
-    name: "get_connection_status",
-    description:
-      "Check whether the Roblox Studio plugin is actively connected to the MCP server (i.e., polling for commands). Returns { pluginConnected, msSinceLastPoll, queued, inFlight, ready }. `ready: true` means the plugin is connected AND no commands are pending or in flight — safe to issue a new tool call without queueing. Call this BEFORE long sessions to verify connectivity, or after a timeout to diagnose.",
-    inputSchema: { type: "object", properties: {} },
-  },
-  {
-    name: "get_properties",
-    description:
-      "Read properties of an Instance. Returns its className, a curated set of common readable properties (Position, Size, Color, Text, etc.), and a short list of children. Pass `names` to query specific properties only. Use BEFORE set_property when you need to know the current value (e.g. nudge a part, toggle a flag).",
-    inputSchema: {
-      type: "object",
-      properties: {
-        path: { type: "string", description: "Dotted path to the instance (e.g. 'game.Workspace.Map.Floor')" },
-        names: {
-          type: "array",
-          items: { type: "string" },
-          description: "Optional: specific property names to read. Omit to use the default curated list.",
-        },
-      },
-      required: ["path"],
-    },
-  },
-  {
-    name: "undo",
-    description:
-      "Undo the last N actions performed in Studio (via ChangeHistoryService). Use to roll back a mistake without manually deleting. Default count = 1.",
-    inputSchema: {
-      type: "object",
-      properties: { count: { type: "number", default: 1 } },
-    },
-  },
-  {
-    name: "redo",
-    description: "Redo previously undone actions. Default count = 1.",
-    inputSchema: {
-      type: "object",
-      properties: { count: { type: "number", default: 1 } },
-    },
-  },
-  {
-    name: "take_screenshot",
-    description:
-      "Capture the WHOLE primary screen (or a region of it) and return as an image. Captures everything visible — Studio window, taskbar, other apps. Use `capture_studio_window` instead when you only need to see Studio. Supports an optional region for cropping.",
-    inputSchema: {
-      type: "object",
-      properties: {
-        format: { type: "string", enum: ["jpeg", "png"], default: "jpeg" },
-        max_width: {
-          type: "number",
-          default: 1280,
-          description: "Resize so width is at most this (0 = no resize).",
-        },
-        region: {
-          type: "object",
-          description: "Optional crop region in screen pixels. Omit for full screen.",
           properties: {
-            x: { type: "number" },
-            y: { type: "number" },
-            width: { type: "number" },
-            height: { type: "number" },
+            type: { type: "string", enum: ["key_press", "key_hold", "key_down", "key_up", "mouse_click", "mouse_move", "mouse_drag", "wait"] },
+            key: str("Key name, e.g. W, Space, LeftShift, One."),
+            duration: num("key_hold/wait seconds."),
+            x: num("mouse_click/mouse_move: screen x."),
+            y: num("mouse_click/mouse_move: screen y."),
+            from_x: num("mouse_drag start x."),
+            from_y: num("mouse_drag start y."),
+            to_x: num("mouse_drag end x."),
+            to_y: num("mouse_drag end y."),
+            button: { type: "string", enum: ["left", "right", "middle"], description: "Mouse button (default left). Right-drag turns the camera." },
           },
-          required: ["x", "y", "width", "height"],
+          required: ["type"],
         },
       },
+      player: str("player/move/give_tool/fire_remote: player name (default: the first player)."),
+      npc: str("move: path of an NPC model to move instead of the player."),
+      direction: nums("move: world direction [x,y,z]."),
+      duration: num("move/profile: seconds (default 1 / 3)."),
+      jump: bool("move: jump at the start."),
+      start: nums("walk: dummy start [x,y,z]."),
+      goal: nums("walk: goal [x,y,z]."),
+      user_id: num("npc: avatar user id (default: a plain dummy)."),
+      name: str("npc: model name."),
+      position: nums("npc: spawn position [x,y,z]."),
+      tool: str("give_tool: Tool path (e.g. ServerStorage.Tools.Sword)."),
+      destination: { type: "string", enum: ["Backpack", "Character"], description: "give_tool: where the copy goes (default Backpack)." },
+      remote: str("fire_remote: RemoteEvent or BindableEvent path."),
+      args: { type: "array", items: {}, description: "fire_remote: arguments." },
     },
+    required: ["action"],
   },
-  {
-    name: "capture_studio_window",
-    description:
-      "Capture ONLY the Roblox Studio window — viewport + side panels + toolbars — and return as an image. Skips other apps, taskbar, and other monitors. Works without Studio being focused (uses Win32 PrintWindow). Returns window dimensions (`window.width`, `window.height`, `window.left`, `window.top`) so you can compute click coordinates relative to Studio. **Prefer this over `take_screenshot` for visual verification of builds, GUIs, and gameplay.**",
-    inputSchema: {
-      type: "object",
-      properties: {
-        format: { type: "string", enum: ["jpeg", "png"], default: "jpeg" },
-        max_width: {
-          type: "number",
-          default: 1280,
-          description: "Resize so width is at most this (0 = no resize).",
-        },
-      },
-    },
-  },
-  {
-    name: "simulate_input",
-    description: `Simulate keyboard and mouse input via OS-level Win32 SendInput.
-  Use during Play mode for AUTOMATED PLAYTEST — move character (WASD), click UI buttons, jump (Space), rotate camera (right-mouse-drag), etc.
-  Coordinates are absolute screen pixels. For Studio-relative coords, get window.left/top from capture_studio_window.
+};
 
-  Action types:
-    { type: "key_press", key: "Space" }                    — press+release (default 60ms)
-    { type: "key_hold",  key: "W", duration: 2 }            — hold then release after N seconds
-    { type: "key_down",  key: "W" }                         — press AND HOLD (no release). Pair with key_up later.
-    { type: "key_up",    key: "W" }                         — release a previously key_down key
-    { type: "mouse_click", x:.., y:.., button: "left" }     — click at coords (button: left|right|middle)
-    { type: "mouse_move",  x:.., y:.. }                     — move cursor
-    { type: "mouse_drag",  from_x:.., from_y:.., to_x:.., to_y:.., button: "right" } — drag (button: left|right|middle). **Right-drag in Roblox = rotate camera.**
-    { type: "wait", duration: 1 }                            — pause
+// ── view ───────────────────────────────────────────────────────────────────
+const VIEW = {
+  name: "view",
+  description:
+    "See Studio and point at things.\n" +
+    "• screenshot: `source` studio (default: the Studio window, works unfocused) or screen (with optional `region` {x,y,width,height} crop). Image width is capped at `max_width` (default 1280); the result includes the window rect and the scale for mapping image pixels to screen pixels: screen_x = window.left + x·scale.\n" +
+    "• diff: two shots `delay_seconds` apart (fractions allowed, max 60) and the % of pixels changed; shows whether something moves on its own, not the effect of your last action.\n" +
+    "• camera: frame `target` (path) from `preset` (front = facing the model's front, the -Z side; back, left, right, top, bottom, isometric = front-right from above), fitted to its size unless `distance`, or place it at `position` looking at `look_at`. `save` / `restore` a named camera. Moves the Edit camera (in a play test the camera follows the character).\n" +
+    "• select: select `paths` in Studio (`focus` zooms to the first).\n" +
+    "• highlight: outline `paths` (`color`).\n" +
+    "• marker: labeled debug ball `label` at `position` or above `target`.\n" +
+    "• clear: remove all highlights and markers (debug-only; they are never saved with the place).",
+  inputSchema: {
+    type: "object",
+    properties: {
+      action: action(["screenshot", "diff", "camera", "select", "highlight", "marker", "clear"]),
+      source: { type: "string", enum: ["studio", "screen"], description: "screenshot/diff: Studio window (default) or the whole screen." },
+      region: {
+        type: "object",
+        description: "screenshot source screen: crop in screen pixels.",
+        properties: { x: { type: "number" }, y: { type: "number" }, width: { type: "number" }, height: { type: "number" } },
+      },
+      max_width: num("screenshot: max image width (default 1280; don't raise it)."),
+      format: { type: "string", enum: ["jpeg", "png"], description: "screenshot: image format (default jpeg)." },
+      delay_seconds: num("diff: seconds between the shots (default 1, e.g. 0.5)."),
+      threshold: num("diff: RGB delta that counts as changed (default 10)."),
+      preset: { type: "string", enum: ["front", "back", "left", "right", "top", "bottom", "isometric"], description: "camera: angle." },
+      target: str("camera: instance to frame. marker: instance to mark."),
+      distance: num("camera: distance from the target (auto-fit if omitted)."),
+      position: nums("camera: camera position. marker: marker position."),
+      look_at: nums("camera: point to look at."),
+      save: str("camera: save the current camera under this name."),
+      restore: str("camera: restore a saved camera."),
+      paths: strs("select/highlight: instance paths."),
+      focus: bool("select: zoom the camera to the first path."),
+      color: str("highlight/marker: \"#RRGGBB\" (default cyan / orange)."),
+      label: str("marker: text."),
+    },
+    required: ["action"],
+  },
+};
 
-  ## Concurrent keys (jump-while-running, strafe-walk, sprint+turn)
-  Sequential key_press/key_hold cannot run two keys at once. Use key_down + key_up:
-    [
-      { type: "key_down",  key: "W" },                     // hold W down
-      { type: "wait",      duration: 0.3 },                // walk 4-5 stud
-      { type: "key_press", key: "Space" },                 // jump (W still held → running jump)
-      { type: "wait",      duration: 0.5 },                // airborne, momentum carries
-      { type: "key_up",    key: "W" }                       // release W on landing
-    ]
+// ── design (local: references and concept images) ──────────────────────────
+const DESIGN = {
+  name: "design",
+  description:
+    "Design references and concept images, kept on this machine (ROBLOX_MCP_REFS_DIR, default %LOCALAPPDATA%/Roblox-MCP/refs). Use before building UI, models, or maps: find references, generate or sketch a concept, and agree on it with the user.\n" +
+    "• fetch: download the image at `url`, or the main images of a web page (`max_images`, default 4), save them as references, and show them to you.\n" +
+    "• generate: make a concept image from `prompt` (`size` 1024x1024 | 1536x1024 | 1024x1536) with the configured provider: OpenAI (OPENAI_API_KEY) or Gemini (GEMINI_API_KEY); `references` (saved image paths) guide Gemini.\n" +
+    "• sketch: draw a PNG yourself: `pixels` (rows of characters) + `palette` {char: \"#hex\"} for pixel art (scaled up by `scale`), or `shapes` [{type: rect|circle|ellipse|line|polygon|text, x, y, w, h, r, rx, ry, points, x2, y2, fill, stroke, width, text, size}] on a `width`×`height` canvas with `background`. Use it for layout wireframes, silhouettes, palettes, and pixel sprites.\n" +
+    "• list: saved references (name, file, source, note).\n" +
+    "• show: view a saved reference again by `name` or `path`.\n" +
+    "Every saved image gets a `name` (use it to refer back) and an optional `note` (what it is, what the user said about it).",
+  inputSchema: {
+    type: "object",
+    properties: {
+      action: action(["fetch", "generate", "sketch", "list", "show"]),
+      url: str("fetch: image or web page URL (http/https)."),
+      max_images: num("fetch: images to take from a page (default 4, max 8)."),
+      name: str("fetch/generate/sketch: name to save under. show: saved name."),
+      note: str("fetch/generate/sketch: what this reference is for."),
+      prompt: str("generate: what to draw. Include style, view (front/side/3-4), background, and colors."),
+      size: { type: "string", enum: ["1024x1024", "1536x1024", "1024x1536"], description: "generate: image size (default 1024x1024)." },
+      provider: { type: "string", enum: ["openai", "gemini"], description: "generate: override the provider picked from the API keys." },
+      references: strs("generate: saved image paths or names that guide the image (Gemini)."),
+      pixels: strs("sketch: pixel rows; each character is a palette key; space or '.' = transparent."),
+      palette: obj("sketch: {char: \"#RRGGBB\" or \"#RRGGBBAA\"}."),
+      scale: num("sketch pixels: output pixels per pixel (default 16)."),
+      shapes: objs("sketch: drawing commands in order."),
+      width: num("sketch shapes: canvas width (default 512)."),
+      height: num("sketch shapes: canvas height (default 512)."),
+      background: str("sketch: background color (default white; \"transparent\" for none)."),
+      path: str("show: saved image path."),
+    },
+    required: ["action"],
+  },
+};
 
-  ## Camera rotation example (Roblox 3rd person)
-  Right-mouse drag rotates the camera. Negative dx = look left, positive dx = look right.
-    { type: "mouse_drag", from_x: 960, from_y: 540, to_x: 760, to_y: 540, button: "right" }   // rotate ~30° left
-  `,
-    inputSchema: {
-      type: "object",
-      properties: {
-        actions: {
-          type: "array",
-          description: "List of input actions to execute in order.",
-          items: {
-            type: "object",
-            properties: {
-              type: {
-                type: "string",
-                enum: ["key_press", "key_hold", "key_down", "key_up", "mouse_click", "mouse_move", "mouse_drag", "wait"],
-              },
-              key: { type: "string", description: "KeyCode name (e.g. 'W', 'Space', 'LeftShift')" },
-              duration: { type: "number" },
-              x: { type: "number" },
-              y: { type: "number" },
-              from_x: { type: "number" },
-              from_y: { type: "number" },
-              to_x: { type: "number" },
-              to_y: { type: "number" },
-              button: { type: "string", enum: ["left", "right", "middle"], description: "For mouse_click and mouse_drag. Default = left." },
-            },
-            required: ["type"],
-          },
-        },
-      },
-      required: ["actions"],
-    },
-  },
-  {
-    name: "roblox_upload_asset",
-    description: "Upload a local mesh file (.glb/.fbx) to Roblox via Open Cloud and return its assetId. Requires ROBLOX_OPEN_CLOUD_API_KEY + ROBLOX_OPEN_CLOUD_CREATOR_ID env.",
-    inputSchema: {
-      type: "object",
-      properties: {
-        local_path: { type: "string" },
-        asset_type: { type: "string", default: "Model" },
-        name: { type: "string" },
-        description: { type: "string", default: "" },
-      },
-      required: ["local_path", "name"],
-    },
-  },
-  {
-    name: "roblox_insert_uploaded_model",
-    description: "Insert an already-uploaded asset into Studio by assetId (InsertService:LoadAsset + reparent, with moderation retry).",
-    inputSchema: { type: "object", properties: { assetId: { type: "number" }, parent_path: { type: "string", default: "Workspace" }, name: { type: "string" } }, required: ["assetId"] },
-  },
-  {
-    name: "import_blender_model",
-    description: "End-to-end: upload a local .glb via Open Cloud then insert into Studio. Falls back to EditableMesh (no cloud) when ROBLOX_OPEN_CLOUD_API_KEY is unset.",
-    inputSchema: { type: "object", properties: { local_path: { type: "string" }, parent_path: { type: "string", default: "Workspace" }, name: { type: "string" } }, required: ["local_path"] },
-  },
-  {
-    name: "script_grep",
-    description:
-      "Search a pattern across EVERY script's source in the game (Scripts, LocalScripts, ModuleScripts). pattern_mode:'plain' (default) = literal substring — safe for text like 'print('. pattern_mode:'pattern' = Luau string pattern. Returns path/line/snippet matches, capped at max_results. Far faster than get_tree+read_script scans for 'where is X defined?' questions in a big codebase.",
-    inputSchema: {
-      type: "object",
-      properties: {
-        pattern: { type: "string", description: "Text or Luau pattern to find. Interpreted per pattern_mode." },
-        pattern_mode: { type: "string", enum: ["plain", "pattern"], default: "plain", description: "plain = literal substring (default, grep-like). pattern = Luau string pattern (metacharacters active)." },
-        max_results: { type: "number", default: 50, description: "Cap on returned matches (1..200, default 50)." },
-      },
-      required: ["pattern"],
-    },
-  },
-  {
-    name: "multi_edit",
-    description:
-      "Apply MULTIPLE script create/update operations in ONE command (one ChangeHistory undo step, one round-trip). Each op: {path, source} to UPDATE an existing script, or {parent, name, source, script_type?} to CREATE one. Prefer this over N create_script/update_script calls when editing several scripts at once.",
-    inputSchema: {
-      type: "object",
-      properties: {
-        scripts: {
-          type: "array",
-          description: "Up to 50 ops. Update ops need {path, source}; create ops need {parent, name, source, script_type?}.",
-          items: {
-            type: "object",
-            properties: {
-              path: { type: "string", description: "Existing script path (dotted) → update its Source." },
-              parent: { type: "string", description: "Create: parent dotted path (default Workspace)." },
-              name: { type: "string", description: "Create: script name." },
-              source: { type: "string", description: "Full new source." },
-              script_type: { type: "string", enum: ["Script", "LocalScript", "ModuleScript"], default: "Script" },
-            },
-          },
-        },
-      },
-      required: ["scripts"],
-    },
-  },
-];
+// ── assembly ───────────────────────────────────────────────────────────────
+// Tools whose actions never reach a Studio plugin get no `studio_target`.
+export const LOCAL_ONLY_TOOLS = new Set(["design"]);
 
-// ── Per-call studio_target injection (design §6.5, BINDING CORRECTION C1) ─
-// Every plugin-routed ("data") tool may carry an optional `studio_target` to
-// route the call to a specific Studio in a multi-studio session. The routing
-// key is `studio_target` — NEVER `target`, which is already a REQUIRED DOMAIN
-// parameter on play_animation, stop_animations, align_to, create_particle_burst.
-// Those four tools correctly keep their own `target` AND additionally gain
-// `studio_target`. The CONTROL_OR_OS_LOCAL set (imported from dispatch-routing.mjs,
-// size 9) is the injection skip-set: control-plane + OS-local tools never get
-// `studio_target` because they are answered in-process, never routed to a plugin.
-// `studio_target` is always OPTIONAL — never appended to any tool's `required[]`.
 const STUDIO_TARGET_PROP = {
   studio_target: {
     type: "string",
-    description:
-      "Optional studioId or studio label to route THIS call to a specific Studio. " +
-      "Omit to use your attached/auto-paired studio.",
+    description: "Optional studioId or studio label to route this call to one Studio (multi-Studio setups); \"all\" fans out to every Studio. Omit normally.",
   },
 };
 
 function injectStudioTarget(tool) {
-  if (CONTROL_OR_OS_LOCAL.has(tool.name)) return tool;
-  const schema = tool.inputSchema ?? { type: "object", properties: {} };
+  if (LOCAL_ONLY_TOOLS.has(tool.name)) return tool;
   return {
     ...tool,
     inputSchema: {
-      ...schema,
-      properties: { ...(schema.properties ?? {}), ...STUDIO_TARGET_PROP },
+      ...tool.inputSchema,
+      properties: { ...tool.inputSchema.properties, ...STUDIO_TARGET_PROP },
     },
   };
 }
 
-// ── Control-plane tool definitions (design §6.4) ───────────────────────────
-// Named CONTROL_TOOL_DEFS (not CONTROL_TOOLS — that name is already a Set
-// exported by dispatch-routing.mjs; avoid the collision).
-// Each is answered by server.mjs from broker endpoints, never sent to a plugin,
-// so none of them gets a `studio_target` property (they are in CONTROL_OR_OS_LOCAL).
-const CONTROL_TOOL_DEFS = [
-  {
-    name: "list_studios",
-    description:
-      "List every Studio, session, pair, and claim the broker knows about (multi-studio coordination). " +
-      "Each studio reports its label, paired session (with `origin: \"auto\"|\"manual\"`), and `attachedSessions`. " +
-      "Read-only; never blocked by a busy or claimed studio. Use this to discover routing targets before `attach_studio` or a per-call `studio_target`.",
-    inputSchema: { type: "object", properties: {} },
-  },
-  {
-    name: "attach_studio",
-    description:
-      "Sticky-pair THIS session to a Studio (the manual half of auto-1:1), optionally taking a claim. " +
-      "`target` is a studioId or studio label (id-exact > exact label > case-insensitive substring). " +
-      "Optional `claim`: `mode:\"soft\"` (advisory, warns others) or `\"exclusive\"` (blocks other sessions' data commands until released/expired). " +
-      "Attaching onto a Studio already paired to another session returns `STUDIO_BUSY` (no steal — use `detach_studio` admin form first).",
-    inputSchema: {
-      type: "object",
-      properties: {
-        target: { type: "string", description: "studioId or studio label to attach to." },
-        claim: {
-          type: "object",
-          description: "Optional concurrency claim on the studio.",
-          properties: {
-            mode: { type: "string", enum: ["soft", "exclusive"], description: "soft = advisory warning; exclusive = blocks other sessions." },
-            label: { type: "string", description: "Human label for who/what holds the claim." },
-            ttl_ms: { type: "number", description: "Claim lifetime in ms (default 60000, clamped 5000..600000). Lazily expires." },
-          },
-        },
-      },
-      required: ["target"],
-    },
-  },
-  {
-    name: "detach_studio",
-    description:
-      "Drop THIS session's sticky pairing and release its own claim. With no `target`, detaches the session's current pair (idempotent; does NOT auto-re-pair). " +
-      "With a `target` that names a Studio paired/claimed by ANOTHER session, performs the admin steal — forcibly freeing it (the only way to break another session's pair; explicit).",
-    inputSchema: {
-      type: "object",
-      properties: {
-        target: { type: "string", description: "Optional studioId or label. Omit to detach your own current pair; pass another session's studio to force-free it." },
-      },
-    },
-  },
-  {
-    name: "session_status",
-    description:
-      "Report THIS session's routing state: which Studio it is paired to (and the pairing `origin`), any claim it holds, and who else is attached to the same Studio. Read-only; the introspection counterpart to `get_connection_status`.",
-    inputSchema: { type: "object", properties: {} },
-  },
-];
+export const TOOLS = [
+  STUDIO, EXPLORE, INSTANCE, BUILD, TERRAIN, ENVIRONMENT, SCRIPT, UI,
+  ANIMATION, VFX, AUDIO, ASSET, PLAYTEST, VIEW, DESIGN,
+].map(injectStudioTarget);
 
-export const TOOLS = [...RAW_TOOLS.map(injectStudioTarget), ...CONTROL_TOOL_DEFS];
+export const TOOL_NAMES = new Set(TOOLS.map((t) => t.name));
+
+/** Enum of actions for a tool (used by the translator and tests). */
+export function actionsOf(toolName) {
+  const t = TOOLS.find((x) => x.name === toolName);
+  return t ? t.inputSchema.properties.action.enum : [];
+}

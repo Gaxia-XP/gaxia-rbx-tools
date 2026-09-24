@@ -1,0 +1,210 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { translate, TRANSLATED_TOOLS } from "../lib/actions.mjs";
+import { TOOLS, actionsOf } from "../tools.mjs";
+
+// One complete call per action and where it must go: [args, "plugin:<command>" | "local:<op>"].
+const CASES = {
+  studio: {
+    status: [{}, "local:status"],
+    list: [{}, "local:list_studios"],
+    attach: [{ studio: "abc" }, "local:attach_studio"],
+    detach: [{}, "local:detach_studio"],
+    undo: [{ count: 2 }, "plugin:undo"],
+    redo: [{}, "plugin:redo"],
+  },
+  explore: {
+    overview: [{}, "plugin:workspace_overview"],
+    tree: [{ path: "Workspace", depth: 3 }, "plugin:get_tree"],
+    inspect: [{ paths: ["Workspace.A"] }, "plugin:inspect"],
+    find: [{ name: "Coin" }, "plugin:find"],
+    selection: [{}, "plugin:get_selection"],
+    read_script: [{ path: "ServerScriptService.Main" }, "plugin:read_script"],
+    grep: [{ pattern: "Touched" }, "plugin:script_grep"],
+    raycast: [{ from: [0, 10, 0], direction: [0, -1, 0] }, "plugin:raycast"],
+    region: [{ center: [0, 0, 0], radius: 10 }, "plugin:get_parts_in_region"],
+    pathfind: [{ start: [0, 0, 0], goal: [10, 0, 0] }, "plugin:find_path"],
+    snapshot: [{}, "plugin:diff_workspace"],
+    diff: [{}, "plugin:diff_workspace"],
+  },
+  instance: {
+    create: [{ items: [{ class: "Part" }] }, "plugin:instance_create"],
+    set: [{ items: [{ path: "Workspace.A", properties: { Anchored: true } }] }, "plugin:instance_set"],
+    delete: [{ paths: ["Workspace.A"] }, "plugin:instance_delete"],
+    clone: [{ path: "Workspace.A", pattern: "grid", count_x: 3, count_z: 2 }, "plugin:instance_clone"],
+  },
+  build: {
+    align: [{ source: "Workspace.Lamp", target: "Workspace.Table", side: "+y" }, "plugin:build_align"],
+    drop: [{ paths: ["Workspace.Crate"] }, "plugin:build_drop"],
+    pivot: [{ paths: ["Workspace.Door"], rotate: [0, 90, 0] }, "plugin:build_pivot"],
+    group: [{ paths: ["Workspace.A", "Workspace.B"], name: "House" }, "plugin:build_group"],
+    csg: [{ paths: ["Workspace.Wall", "Workspace.Hole"], mode: "subtract" }, "plugin:build_csg"],
+    weld: [{ root: "Workspace.Car" }, "plugin:build_weld"],
+    collision: [{ paths: ["Workspace.Ghost"], group: "Ghosts" }, "plugin:build_collision"],
+    voxels: [{ grid: ["RR"], palette: { R: "#ff0000" } }, "plugin:build_voxels"],
+    scatter: [{ templates: ["ServerStorage.Tree"], count: 20, min: [-50, 100, -50], max: [50, -10, 50] }, "plugin:build_scatter"],
+  },
+  terrain: {
+    fill: [{ shape: "ball", material: "Grass", center: [0, 0, 0], radius: 10 }, "plugin:terrain_fill"],
+    replace: [{ min: [0, 0, 0], max: [8, 8, 8], material: "Grass", to_material: "Sand" }, "plugin:terrain_replace"],
+    clear: [{ all: true }, "plugin:terrain_clear"],
+    generate: [{ min: [-256, 0, -256], max: [256, 0, 256] }, "plugin:terrain_generate"],
+  },
+  environment: {
+    apply: [{ preset: "sunset" }, "plugin:environment_apply"],
+    inspect: [{}, "plugin:environment_inspect"],
+  },
+  script: {
+    write: [{ items: [{ path: "ServerScriptService.Main", source: "print(1)" }] }, "plugin:script_write"],
+    edit: [{ path: "ServerScriptService.Main", edits: [{ find: "1", replace: "2" }] }, "plugin:script_edit"],
+    check: [{ source: "print(1)" }, "plugin:script_check"],
+    run: [{ code: "return 1" }, "plugin:run_luau"],
+  },
+  ui: {
+    build: [{ tree: { class: "ScreenGui", name: "HUD" } }, "plugin:ui_build"],
+    theme: [{}, "plugin:ui_theme"],
+    lint: [{}, "plugin:ui_lint"],
+    inspect: [{ path: "StarterGui.HUD" }, "plugin:ui_inspect"],
+  },
+  animation: {
+    rig: [{}, "plugin:anim_rig"],
+    joints: [{ rig: "Workspace.Rig" }, "plugin:anim_joints"],
+    create: [{ rig: "Workspace.Rig", keyframes: [{ time: 0, poses: {} }] }, "plugin:anim_create"],
+    preview: [{ rig: "Workspace.Rig", animation: "ServerStorage.Wave", time: 0.5 }, "plugin:anim_preview"],
+    stop: [{ rig: "Workspace.Rig" }, "plugin:anim_stop"],
+    info: [{ animation: "ServerStorage.Wave" }, "plugin:anim_info"],
+    publish: [{ animation: "ServerStorage.Wave" }, "local:anim_publish"],
+  },
+  vfx: {
+    create: [{ preset: "fire", parent: "Workspace.Torch" }, "plugin:vfx_create"],
+    emit: [{ paths: ["Workspace.Boom"] }, "plugin:vfx_emit"],
+    presets: [{}, "plugin:vfx_presets"],
+  },
+  audio: {
+    preview: [{ sound_id: 123 }, "plugin:audio_preview"],
+    create: [{ items: [{ sound_id: 123 }] }, "plugin:audio_create"],
+    inspect: [{}, "plugin:audio_inspect"],
+    stop: [{}, "plugin:audio_stop"],
+  },
+  asset: {
+    info: [{ asset_id: 1 }, "plugin:get_asset_info"],
+    insert: [{ asset_id: 1 }, "plugin:insert_model"],
+    upload: [{ file: "C:/x.png" }, "local:asset_upload"],
+    import: [{ file: "C:/x.glb" }, "local:asset_import"],
+  },
+  playtest: {
+    start: [{}, "plugin:start_stop_play"],
+    stop: [{}, "plugin:start_stop_play"],
+    run: [{ code: "return 1" }, "plugin:run_script_in_play_mode"],
+    console: [{}, "plugin:get_console_output"],
+    input: [{ actions: [{ type: "wait", duration: 1 }] }, "local:input"],
+    player: [{}, "plugin:get_player_info"],
+    move: [{ direction: [0, 0, -1] }, "plugin:humanoid_move"],
+    walk: [{ start: [0, 0, 0], goal: [5, 0, 0] }, "plugin:npc_walk_path"],
+    npc: [{}, "plugin:create_humanoid_model"],
+    give_tool: [{ tool: "ServerStorage.Sword" }, "plugin:give_tool"],
+    fire_remote: [{ remote: "ReplicatedStorage.Ping" }, "plugin:fire_remote"],
+    profile: [{}, "plugin:profile_play_mode"],
+  },
+  view: {
+    screenshot: [{}, "local:screenshot"],
+    diff: [{ delay_seconds: 0.5 }, "local:screenshot_diff"],
+    camera: [{ preset: "front", target: "Workspace.Rig" }, "plugin:set_camera"],
+    select: [{ paths: ["Workspace.A"] }, "plugin:select_instance"],
+    highlight: [{ paths: ["Workspace.A"] }, "plugin:view_highlight"],
+    marker: [{ label: "spawn", position: [0, 5, 0] }, "plugin:view_marker"],
+    clear: [{}, "plugin:view_clear"],
+  },
+  design: {
+    fetch: [{ url: "https://example.com/a.png" }, "local:design_fetch"],
+    generate: [{ prompt: "a castle" }, "local:design_generate"],
+    sketch: [{ pixels: ["ab"], palette: { a: "#000", b: "#fff" } }, "local:design_sketch"],
+    list: [{}, "local:design_list"],
+    show: [{ name: "castle" }, "local:design_show"],
+  },
+};
+
+const where = (d) => (d.kind === "plugin" ? `plugin:${d.command}` : d.kind === "local" ? `local:${d.op}` : `error:${d.error}`);
+
+test("every tool has a translator and every action a test case", () => {
+  assert.deepEqual([...TRANSLATED_TOOLS].sort(), TOOLS.map((t) => t.name).sort());
+  for (const t of TOOLS) {
+    assert.deepEqual(Object.keys(CASES[t.name] || {}).sort(), [...actionsOf(t.name)].sort(), `cases for ${t.name}`);
+  }
+});
+
+test("every action translates to its plugin command or local op", () => {
+  for (const [tool, actions] of Object.entries(CASES)) {
+    for (const [action, [args, expected]] of Object.entries(actions)) {
+      const d = translate(tool, { action, ...args });
+      assert.equal(where(d), expected, `${tool} ${action}`);
+    }
+  }
+});
+
+test("studio_target never leaks into a plugin payload", () => {
+  for (const [tool, actions] of Object.entries(CASES)) {
+    for (const [action, [args]] of Object.entries(actions)) {
+      const d = translate(tool, { action, ...args, studio_target: "abc" });
+      if (d.kind === "plugin") assert.ok(!("studio_target" in d.payload), `${tool} ${action}`);
+    }
+  }
+});
+
+test("missing and unknown actions name the valid ones", () => {
+  assert.match(translate("build", {}).error, /build: missing `action` \(align, drop, pivot/);
+  assert.match(translate("build", { action: "fly" }).error, /unknown action `fly` \(align, drop/);
+  assert.match(translate("nope", { action: "x" }).error, /unknown tool: nope/);
+});
+
+test("incomplete calls fail fast with the missing parameter", () => {
+  const cases = [
+    ["explore", { action: "inspect" }, /missing `paths`/],
+    ["explore", { action: "find" }, /Pass at least one of name, class_name, tag, attribute/],
+    ["explore", { action: "region", center: [0, 0, 0] }, /center`\+`radius` or `min`\+`max`/],
+    ["instance", { action: "create" }, /missing `items`/],
+    ["instance", { action: "clone", path: "A", pattern: "radial", count: 4 }, /`count` and `radius`/],
+    ["build", { action: "voxels", grid: ["a"] }, /missing `palette`/],
+    ["build", { action: "csg", paths: ["A"], mode: "union" }, /at least two `paths`/],
+    ["build", { action: "pivot", paths: ["A"] }, /one of position, rotation, look_at, offset, rotate/],
+    ["terrain", { action: "clear" }, /`all:true`/],
+    ["script", { action: "edit", path: "A" }, /`path` and `edits`/],
+    ["ui", { action: "build" }, /missing `tree`/],
+    ["animation", { action: "rig", kind: "custom" }, /`root` and `joints`/],
+    ["animation", { action: "preview", rig: "R" }, /`animation` \(or `asset_id`\)/],
+    ["vfx", { action: "create", preset: "beam", from: "A" }, /`from` and `to`/],
+    ["vfx", { action: "create", preset: "fire" }, /`parent` or `position`/],
+    ["audio", { action: "create" }, /`items` or `groups`/],
+    ["asset", { action: "upload" }, /`file`/],
+    ["view", { action: "camera" }, /`preset`/],
+    ["view", { action: "marker", label: "x" }, /`position` or `target`/],
+    ["design", { action: "sketch" }, /`pixels`/],
+    ["studio", { action: "attach" }, /`studio`/],
+  ];
+  for (const [tool, args, re] of cases) {
+    const d = translate(tool, args);
+    assert.equal(d.kind, "error", `${tool} ${args.action} should fail`);
+    assert.match(d.error, re, `${tool} ${args.action}`);
+  }
+});
+
+test("payload details: defaults and renamed fields", () => {
+  assert.deepEqual(translate("explore", { action: "tree" }).payload, { path: "game.Workspace", depth: 2 });
+  assert.deepEqual(translate("explore", { action: "inspect", path: "Workspace.A" }).payload, { paths: ["Workspace.A"] });
+  const find = translate("explore", { action: "find", attribute: "Team", value: "red" }).payload;
+  assert.equal(find.has_value, true);
+  assert.equal(find.root, "game");
+  assert.equal(translate("explore", { action: "find", attribute: "Team" }).payload.has_value, false);
+  assert.deepEqual(translate("explore", { action: "diff", snapshot: "before" }).payload, { root: "Workspace", name: "before", action: "compare" });
+  assert.equal(translate("build", { action: "csg", paths: ["A", "B"], mode: "union", keep: ["originals"] }).payload.keep_originals, true);
+  assert.deepEqual(translate("terrain", { action: "fill", shape: "ball", center: [0, 0, 0], radius: 5, material: "Rock" }).payload,
+    { shapes: [{ shape: "ball", material: "Rock", center: [0, 0, 0], radius: 5 }] });
+  assert.equal(translate("playtest", { action: "stop" }).payload.mode, "stop");
+  assert.equal(translate("asset", { action: "insert", asset_id: 5, retry: true }).command, "insert_uploaded_model");
+  assert.deepEqual(translate("view", { action: "camera", save: "a" }), { kind: "plugin", command: "snapshot_camera", payload: { name: "a" } });
+  assert.deepEqual(translate("view", { action: "camera", restore: "a" }).command, "restore_camera");
+  assert.equal(translate("view", { action: "camera", preset: "top", target: "Workspace.A" }).payload.target_path, "Workspace.A");
+  assert.equal(translate("animation", { action: "create", rig: "R", keyframes: [{ time: 0 }] }).payload.priority, "Action");
+  assert.equal(translate("playtest", { action: "give_tool", tool: "T" }).payload.toolPath, "T");
+  assert.equal(translate("ui", { action: "build", tree: [] }).payload.parent, "StarterGui");
+});

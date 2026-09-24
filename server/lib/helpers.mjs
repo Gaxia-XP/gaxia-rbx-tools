@@ -91,6 +91,29 @@ export function toolTimeoutMs(name, args) {
       // character/Humanoid/HRP spawn) before driving for `duration`. Budget all three.
       budget = (secs(args.duration, 1) + 2 * secs(args.wait_for_character, 10)) * 1000 + SLACK_MS;
       break;
+    case "anim_preview":
+      budget = secs(args.play_seconds, 0) * 1000 + 30_000;
+      break;
+    case "audio_preview":
+      // Waits for the sound to load (up to 10 s) before starting playback.
+      budget = 10_000 + SLACK_MS;
+      break;
+    case "anim_rig":
+    case "insert_model":
+    case "insert_uploaded_model":
+    case "resolve_image_id":
+    case "build_scatter":
+    case "instance_create":
+    case "ui_build":
+      // Network loads (avatars, assets) and big batches.
+      budget = 60_000;
+      break;
+    case "build_csg":
+      budget = 90_000;
+      break;
+    case "terrain_generate":
+      budget = 180_000;
+      break;
     default:
       budget = DEFAULT_TIMEOUT_MS;
   }
