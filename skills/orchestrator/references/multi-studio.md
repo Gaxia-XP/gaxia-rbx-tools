@@ -11,9 +11,32 @@ A single session + single Studio **auto-pairs** with zero config. Read this only
 - `attach_studio { target, claim? }` — manual pairing when auto-1:1 doesn't fire (≥2 studios or ≥2 sessions). `target` is a studioId or studio label. `claim.mode`: `"soft"` (advisory, warns others) or `"exclusive"`.
 - `detach_studio { target? }` — drop this session's pairing and release its claim.
 
-Pass `studio_target` (a studioId or label) on any data tool to route one call to a specific studio.
-
 Each Studio window gets a fresh `studio_id` per plugin load, so two windows on one machine are distinct studios. Each window's plugin also has a dock panel where the user can pick / switch / disconnect which session drives it.
+
+## Route a single call
+
+Pass `studio_target` on any data tool to route that one call. The OS-level tools (screenshots, `simulate_input`) and the control tools don't take it. The target resolves in this order:
+1. an exact `studioId`
+2. an exact, case-sensitive label
+3. a case-insensitive substring of a label
+
+`studio_target: "all"` fans the call out to every live studio and returns one result per studio, for example `get_studio_mode` across all windows.
+
+Without `studio_target`, a call goes to the studio pinned by `ROBLOX_MCP_TARGET`, then to this session's pairing, then to the auto 1:1 pair.
+
+| Error | Meaning | Fix |
+|---|---|---|
+| `NO_TARGET` | Not paired, and auto-pairing is ambiguous | `list_studios`, then `attach_studio` |
+| `AMBIGUOUS_TARGET` | The target matched several studios (`candidates` lists them) | Use a studioId or a longer label |
+| `UNKNOWN_TARGET` | Nothing matched | `list_studios` for the live ids and labels |
+| `PAIR_TARGET_GONE` | Your paired Studio closed or stopped polling | `attach_studio` to another one |
+| `STUDIO_BUSY` | `attach_studio` hit a Studio paired to another session | Pick another Studio. `detach_studio` with a target force-frees one; use it only when the user asks. |
+| `STUDIO_LOCKED` | Another session holds an exclusive claim | Wait for the claim's TTL (at most 10 min) or use another Studio |
+| `NO_BROKER` | The broker connection dropped | Rerun the tool |
+
+Studio also loads the plugin into a running play test. If a Play-only tool reports "requires Play mode" while a test runs, check `list_studios` for the play session's studio and pass it as `studio_target`.
+
+The screenshot and input tools don't route by studio. `capture_studio_window` and `screenshot_diff` grab the Studio process using the most memory, and `simulate_input` focuses the first Studio window it finds. With several windows open, those may not be the Studio you're driving. Close the other windows before a visual playtest.
 
 ## Auth
 
