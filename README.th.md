@@ -94,7 +94,9 @@ roblox-multi-ai/
 ├── SETUP.md                   ← ติดตั้งทีละขั้น
 ├── CLAUDE.md                  ← คำสั่ง Orchestrator (Claude)
 ├── AGENTS.md                  ← คำสั่งชุดเดียวกัน (สำหรับ agent tool อื่นๆ)
-├── .mcp.json                  ← project-scoped MCP config
+├── .claude-plugin/            ← manifest ของ Claude Code plugin + marketplace
+├── .mcp.json                  ← MCP config ของ plugin
+├── launch.mjs                 ← ติดตั้ง npm deps ครั้งแรกแล้วรัน server
 ├── sync-plugin.ps1            ← copy plugin → Studio install folder
 ├── server/
 │   ├── server.mjs             ← MCP server + HTTP bridge
@@ -103,29 +105,32 @@ roblox-multi-ai/
 │   └── package.json
 ├── plugin/
 │   └── MultiAIPlugin.lua      ← Roblox Studio plugin (auto-connect)
-└── .claude/
-    └── agents/
-        ├── roblox-designer.md
-        ├── roblox-builder.md
-        ├── roblox-scripter.md
-        ├── roblox-ui.md
-        └── roblox-tester.md
+├── agents/                    ← Claude Code subagents
+│   ├── roblox-designer.md
+│   ├── roblox-builder.md
+│   ├── roblox-scripter.md
+│   ├── roblox-ui.md
+│   ├── roblox-tester.md
+│   └── blender-builder.md
+└── skills/                    ← Claude Code skills (setup, blender-modeling)
 ```
 
 ## เริ่มต้น
 
-ดู [SETUP.md](SETUP.md) — ครั้งเดียวจบ
+ติดตั้งเป็น Claude Code plugin (แนะนำ):
 
-หลังติดตั้งเสร็จ เปิด Studio (plugin auto-connect), เปิด terminal:
-
-```powershell
-cd <REPO>
-claude
 ```
+/plugin marketplace add Gaxia-XP/Roblox-MCP
+/plugin install roblox-mcp@roblox-mcp
+```
+
+รีสตาร์ต Claude Code แล้วพิมพ์ `/roblox-mcp:setup` — หรือติดตั้งเองตาม [SETUP.md](SETUP.md)
+
+หลังติดตั้งเสร็จ เปิด Studio (plugin auto-connect) แล้วเปิด Claude Code ใน project ไหนก็ได้
 
 ตรวจการเชื่อมต่อ:
 ```
-/mcp                          # ใน Claude Code — ควรเห็น roblox: connected
+/mcp                          # ใน Claude Code — ควรเห็น plugin:roblox-mcp:roblox (หรือ roblox) connected
 ```
 หรือสั่ง AI ให้เรียก `get_connection_status` ก็ได้
 

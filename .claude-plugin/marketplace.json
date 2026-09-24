@@ -1,0 +1,21 @@
+{
+  "name": "roblox-mcp",
+  "owner": {
+    "name": "Gaxia",
+    "url": "https://github.com/Gaxia-XP"
+  },
+  "metadata": {
+    "description": "Roblox MCP: AI agents that build, playtest, and visually verify Roblox games in Studio.",
+    "version": "6.1.1"
+  },
+  "plugins": [
+    {
+      "name": "roblox-mcp",
+      "displayName": "Roblox MCP",
+      "description": "85 Roblox Studio tools, a Blender bridge, and a team of builder/scripter/UI/tester subagents that build, playtest, and visually verify Roblox games.",
+      "version": "6.1.1",
+      "source": "./",
+      "repository": "https://github.com/Gaxia-XP/Roblox-MCP"
+    }
+  ]
+}

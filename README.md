@@ -24,8 +24,9 @@ Roblox MCP is for when you want the agent to do more of the work itself:
 - **Visual self-verification.** `capture_studio_window`, `screenshot_diff`, `snapshot_camera`/`restore_camera`, plus debug markers, highlights, and beams the agent can draw in the world.
 - **Bulk script work.** `script_grep` searches every script in the place. `multi_edit` creates or updates many scripts in one round-trip and one undo step. `luau_typecheck` checks code before it runs.
 - **Multi-Studio sessions.** A local broker lets several AI sessions and several open Studio windows run side by side. Sessions pair 1:1 automatically, with optional soft/exclusive claims.
-- **Blender → Roblox pipeline.** An optional Blender MCP bridge (16 tools) plus `import_blender_model`, which uploads via Open Cloud or falls back to EditableMesh.
+- **Blender → Roblox pipeline.** An optional Blender MCP bridge (16 tools) plus `import_blender_model`, which uploads via Open Cloud or falls back to EditableMesh. A `blender-modeling` skill supplies the topology, UV, rigging, and animation rules.
 - **A ready-made agent team.** It ships Claude Code subagents (designer, builder, scripter, UI, tester, Blender builder) that split a game request into parallel work.
+- **One-command install.** The whole thing (MCP servers, subagents, skills) installs as a Claude Code plugin.
 - **Undo-safe.** Every write is wrapped in `ChangeHistoryService`, so Ctrl+Z works on anything the AI did.
 
 ## Requirements
@@ -33,9 +34,28 @@ Roblox MCP is for when you want the agent to do more of the work itself:
 - **Windows 10/11.** The screenshot and input tools use Win32 APIs, and the setup scripts are PowerShell. Other platforms are untested.
 - **Roblox Studio**
 - **Node.js 20+.** CI tests on 20, 22, and 24.
-- **An MCP client.** [Claude Code](https://claude.com/claude-code) is recommended for the subagent team. Any MCP client can use the tools.
+- **An MCP client.** [Claude Code](https://claude.com/claude-code) is recommended: it installs everything as a plugin, including the subagents and skills. Any MCP client can use the tools.
 
-## Quick start
+## Quick start: Claude Code plugin (recommended)
+
+In Claude Code:
+
+```
+/plugin marketplace add Gaxia-XP/Roblox-MCP
+/plugin install roblox-mcp@roblox-mcp
+```
+
+Restart Claude Code, then run:
+
+```
+/roblox-mcp:setup
+```
+
+The setup skill installs the server's dependencies and the Studio plugin (with your machine's auth token), walks you through turning on **Allow HTTP Requests** in Studio, and checks the connection.
+
+You now have the `roblox` and `blender` MCP servers, the six subagents, and the skills in every project.
+
+## Quick start: manual (any MCP client)
 
 > **Tip:** Clone to a local disk (e.g. `C:\dev`). Running the server from a cloud-synced folder (Google Drive, OneDrive) can make first startup slower than your MCP client's connection timeout.
 
@@ -102,7 +122,15 @@ See [SETUP.md](SETUP.md) (Thai) for the full walkthrough.
 - "Build a 20×20 brown house with a door that opens."
 - "Walk forward in Play mode and tell me if the WalkSpeed feels right."
 
-When you run `claude` inside this repo, the orchestrator hands work to the subagents in `.claude/agents/` and the results appear in Studio live.
+With the plugin installed, Claude Code hands work to the subagents (`roblox-designer`, `roblox-builder`, `roblox-scripter`, `roblox-ui`, `roblox-tester`, `blender-builder`), and the results appear in Studio live.
+
+## Plugin contents
+
+| Component | What it is |
+|---|---|
+| MCP servers | `roblox` (85 tools) and `blender` (16 tools). On first start, they install their own npm dependencies. |
+| Subagents | `roblox-designer`, `roblox-builder`, `roblox-scripter`, `roblox-ui`, `roblox-tester`, `blender-builder` |
+| Skills | `/roblox-mcp:setup` (one-time setup) and `blender-modeling` (Blender modeling, texturing, rigging, and animation rules) |
 
 ## Tools (85)
 
@@ -159,7 +187,7 @@ The plugin executes whatever the server sends it, including arbitrary Luau via `
 |---|---|
 | Tools return `"timeout"` | Call `get_connection_status`. If `pluginConnected: false`, make sure Studio is open and Output shows `[MultiAI] + Connected`. |
 | Output says `Http requests are not enabled` | Turn on **Allow HTTP Requests** (Quick start step 3). |
-| MCP client shows the server failed to connect / timed out | Make sure `npm install` ran in `server/`. If the repo is on a cloud-synced drive, move it to a local disk. |
+| MCP client shows the server failed to connect / timed out | Plugin: run `/roblox-mcp:setup` (it pre-installs dependencies), then reconnect in `/mcp`. Manual: make sure `npm install` ran in `server/`. If the repo is on a cloud-synced drive, move it to a local disk. |
 | New features don't show up in Studio | Run `.\sync-plugin.ps1`, then Plugins tab → right-click **MultiAIPlugin** → **Reload**. |
 | Plugin can't connect (401) after changing the token | Server and plugin tokens differ. Re-run `.\sync-plugin.ps1` and reload the plugin. |
 | Screenshots include the taskbar or other apps | Use `capture_studio_window` instead of `take_screenshot`. |
@@ -171,12 +199,23 @@ cd server
 npm test
 ```
 
+To try your working copy as a plugin without installing it:
+
+```powershell
+claude --plugin-dir C:\dev\roblox-mcp
+claude plugin validate C:\dev\roblox-mcp
 ```
-server/     MCP server, broker, tool schemas (tools.mjs), OS helpers (os-tools.mjs), tests
-plugin/     MultiAIPlugin.lua (the Studio side)
-blender/    Blender MCP server + add-on
-.claude/    Claude Code subagents
-docs/       design notes and bug reports
+
+```
+.claude-plugin/  plugin + marketplace manifests
+.mcp.json        plugin MCP servers (started through launch.mjs)
+launch.mjs       installs a server's npm dependencies on first start, then runs it
+agents/          Claude Code subagents
+skills/          Claude Code skills (setup, blender-modeling)
+server/          MCP server, broker, tool schemas (tools.mjs), OS helpers (os-tools.mjs), tests
+plugin/          MultiAIPlugin.lua (the Studio side)
+blender/         Blender MCP server + add-on
+docs/            design notes and bug reports
 ```
 
 Issues and pull requests are welcome.

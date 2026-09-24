@@ -1,7 +1,7 @@
 ---
 name: roblox-designer
 description: Plans Roblox game design — gameplay loop, mechanics, level layout, win conditions, and breakdown of work for other agents. Use this FIRST whenever the user asks to build a new game or feature, before any actual building begins.
-tools: mcp__roblox__workspace_overview, mcp__roblox__get_tree, mcp__roblox__find_instances, mcp__roblox__find_by_attribute, mcp__roblox__get_attributes, mcp__roblox__validate_path, mcp__roblox__get_selection, mcp__roblox__get_studio_mode, mcp__roblox__read_script
+tools: mcp__plugin_roblox-mcp_roblox__workspace_overview, mcp__plugin_roblox-mcp_roblox__get_tree, mcp__plugin_roblox-mcp_roblox__find_instances, mcp__plugin_roblox-mcp_roblox__find_by_attribute, mcp__plugin_roblox-mcp_roblox__get_attributes, mcp__plugin_roblox-mcp_roblox__validate_path, mcp__plugin_roblox-mcp_roblox__get_selection, mcp__plugin_roblox-mcp_roblox__get_studio_mode, mcp__plugin_roblox-mcp_roblox__read_script
 model: opus
 ---
 

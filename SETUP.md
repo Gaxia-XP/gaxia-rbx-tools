@@ -19,7 +19,21 @@
 
 ---
 
-## ติดตั้ง (ครั้งเดียว) — 5 ขั้น
+## ทางลัด: ติดตั้งเป็น Claude Code plugin (แนะนำ)
+
+พิมพ์ใน Claude Code:
+```
+/plugin marketplace add Gaxia-XP/Roblox-MCP
+/plugin install roblox-mcp@roblox-mcp
+```
+รีสตาร์ต Claude Code แล้วพิมพ์ `/roblox-mcp:setup` — skill นี้จะติดตั้ง dependencies และ plugin ของ Studio (พร้อม token) ให้เอง แล้วพาเปิด HTTP ใน Studio และตรวจการเชื่อมต่อ
+ได้ครบทั้ง MCP server (`roblox`, `blender`), subagents 6 ตัว และ skills ใช้ได้ทุก project
+
+ถ้าติดตั้งแบบนี้แล้ว ข้ามขั้น 1–5 ด้านล่างได้เลย
+
+---
+
+## ติดตั้งเอง (ครั้งเดียว) — 5 ขั้น
 
 ### 1. ตรวจว่ามี Node.js
 ```powershell
@@ -51,16 +65,14 @@ Copy-Item <REPO>\plugin\MultiAIPlugin.lua "$env:LOCALAPPDATA\Roblox\Plugins\" -F
 
 ### 5. ลงทะเบียน MCP server กับ AI
 
-**สำหรับ Claude Code** — มี 2 ทาง เลือกอันใดอันหนึ่ง:
-
-**ทาง A (แนะนำ — global):**
+**สำหรับ Claude Code:**
 ```powershell
 claude mcp add --scope user roblox node "<REPO>\server\server.mjs"
 ```
 ลงครั้งเดียว ใช้ได้ทุก project — เปิด Claude Code จากที่ไหนก็เจอ
 
-**ทาง B (project-scoped):**
-ไฟล์ `.mcp.json` เตรียมไว้ในโปรเจกต์แล้ว → แค่ `cd` เข้า project ก่อนรัน `claude`
+> วิธีนี้ได้แค่ MCP tools — subagents และ skills มากับ plugin เท่านั้น (ดู "ทางลัด" ด้านบน)
+> `.mcp.json` ใน repo เป็น config ของ plugin (ใช้ `${CLAUDE_PLUGIN_ROOT}`) ไม่ได้ใช้เป็น project-scoped config แล้ว
 
 ---
 
@@ -136,7 +148,7 @@ Orchestrator จะ:
 |---|---|
 | Tool ใดๆ คืน `"timeout"` | สั่ง AI เรียก `get_connection_status` ก่อน — ถ้า `pluginConnected: false` → ตรวจว่า Studio เปิดอยู่ และ Output มี `[MultiAI] ✓ Connected` หรือไม่ |
 | Output แจ้ง `Http requests are not enabled` | ลืมเปิด HTTP ในขั้น 4 |
-| `/mcp` ไม่เห็น `roblox` | ใช้ทาง A (global) — `claude mcp add --scope user roblox ...` |
+| `/mcp` ไม่เห็น `roblox` | ติดตั้งแบบ plugin (ทางลัด) หรือ `claude mcp add --scope user roblox ...` (ขั้น 5) |
 | Plugin โหลดเก่า (ฟีเจอร์ใหม่ไม่ขึ้น) | รัน `.\sync-plugin.ps1` แล้ว reload plugin ใน Studio (Plugins tab → คลิกขวา MultiAIPlugin → Reload) หรือปิด/เปิด Studio |
 | ไม่เห็นกลุ่ม Multi-AI ใน Studio | ไฟล์ `.lua` ไม่ได้อยู่ใน plugins folder → รัน sync-plugin.ps1 |
 | Plugin แสดง icon ไม่ได้ (Output มี warning) | ไม่กระทบการทำงาน — แค่ไอคอน |
@@ -174,7 +186,9 @@ cd <REPO>
 ├── SETUP.md                       ← ไฟล์นี้
 ├── CLAUDE.md                      ← system prompt ให้ Claude Code
 ├── AGENTS.md                      ← system prompt เดียวกัน (agent tool อื่นๆ)
-├── .mcp.json                      ← MCP config (project scope)
+├── .claude-plugin/                ← manifest ของ Claude Code plugin + marketplace
+├── .mcp.json                      ← MCP config ของ plugin
+├── launch.mjs                     ← ติดตั้ง npm deps ครั้งแรกแล้วรัน server
 ├── sync-plugin.ps1                ← copy plugin → Studio install folder
 ├── server/
 │   ├── server.mjs                 ← MCP server entrypoint + HTTP bridge + dispatch (~20 KB)
@@ -182,7 +196,8 @@ cd <REPO>
 │   └── os-tools.mjs               ← Win32/PowerShell helpers (screenshots, input) (~22 KB)
 ├── plugin/
 │   └── MultiAIPlugin.lua          ← Plugin Studio (auto-connect + status)
-└── .claude/agents/                ← Claude Code subagents (designer/builder/scripter/ui/tester)
+├── agents/                        ← Claude Code subagents (designer/builder/scripter/ui/tester/blender-builder)
+└── skills/                        ← Claude Code skills (setup, blender-modeling)
 ```
 
-แก้ไฟล์ `.claude/agents/*.md` ได้เลยถ้าอยากปรับ "นิสัย" / "ทักษะ" ของ AI แต่ละตัว
+แก้ไฟล์ `agents/*.md` ได้เลยถ้าอยากปรับ "นิสัย" / "ทักษะ" ของ AI แต่ละตัว

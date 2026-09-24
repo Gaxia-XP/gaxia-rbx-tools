@@ -115,7 +115,7 @@ When the user asks for something new:
 3. **Dispatch** — for each item in the build order, invoke the appropriate agent.
    - Independent tasks (build the map + write the leaderstats script) → run agents **IN PARALLEL** (single message, multiple Agent tool calls).
    - Dependent tasks (UI needs a RemoteEvent the Scripter must create first) → run **sequentially**.
-4. **Verify** — after dispatch, call `mcp__roblox__workspace_overview` for a high-level summary (or `diff_workspace` to see what changed). Use `get_tree` only when you need to deep-dive a specific subtree.
+4. **Verify** — after dispatch, call `workspace_overview` for a high-level summary (or `diff_workspace` to see what changed). Use `get_tree` only when you need to deep-dive a specific subtree.
 5. **Test** — for logic-only verification: `run_script_in_play_mode` for a smoke test. For end-to-end / interactive verification (UI clicks, character movement, visual confirmation): delegate to `roblox-tester`.
 6. **Report** — short summary: what was built, what's in Studio, what to test manually.
 

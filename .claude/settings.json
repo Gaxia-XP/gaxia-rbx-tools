@@ -1,27 +1,30 @@
 {
-  "enableAllProjectMcpServers": true,
+  "disabledMcpjsonServers": [
+    "roblox",
+    "blender"
+  ],
   "permissions": {
     "allow": [
-      "mcp__roblox__run_luau",
-      "mcp__roblox__create_part",
-      "mcp__roblox__create_script",
-      "mcp__roblox__set_property",
-      "mcp__roblox__delete_instance",
-      "mcp__roblox__get_tree",
-      "mcp__roblox__read_script",
-      "mcp__roblox__update_script",
-      "mcp__roblox__get_console_output",
-      "mcp__roblox__get_selection",
-      "mcp__roblox__create_instance",
-      "mcp__roblox__find_instances",
-      "mcp__roblox__insert_model",
-      "mcp__roblox__get_studio_mode",
-      "mcp__roblox__rename_instance",
-      "mcp__roblox__move_instance",
-      "mcp__roblox__start_stop_play",
-      "mcp__roblox__run_script_in_play_mode",
-      "mcp__roblox__take_screenshot",
-      "mcp__roblox__simulate_input"
+      "mcp__plugin_roblox-mcp_roblox__run_luau",
+      "mcp__plugin_roblox-mcp_roblox__create_part",
+      "mcp__plugin_roblox-mcp_roblox__create_script",
+      "mcp__plugin_roblox-mcp_roblox__set_property",
+      "mcp__plugin_roblox-mcp_roblox__delete_instance",
+      "mcp__plugin_roblox-mcp_roblox__get_tree",
+      "mcp__plugin_roblox-mcp_roblox__read_script",
+      "mcp__plugin_roblox-mcp_roblox__update_script",
+      "mcp__plugin_roblox-mcp_roblox__get_console_output",
+      "mcp__plugin_roblox-mcp_roblox__get_selection",
+      "mcp__plugin_roblox-mcp_roblox__create_instance",
+      "mcp__plugin_roblox-mcp_roblox__find_instances",
+      "mcp__plugin_roblox-mcp_roblox__insert_model",
+      "mcp__plugin_roblox-mcp_roblox__get_studio_mode",
+      "mcp__plugin_roblox-mcp_roblox__rename_instance",
+      "mcp__plugin_roblox-mcp_roblox__move_instance",
+      "mcp__plugin_roblox-mcp_roblox__start_stop_play",
+      "mcp__plugin_roblox-mcp_roblox__run_script_in_play_mode",
+      "mcp__plugin_roblox-mcp_roblox__take_screenshot",
+      "mcp__plugin_roblox-mcp_roblox__simulate_input"
     ]
   }
 }
