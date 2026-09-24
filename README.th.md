@@ -1,25 +1,27 @@
-# Roblox Multi-AI (v6.2.0)
+# Roblox Multi-AI (v7.0.0)
 
 🇬🇧 [English README](README.md)
 
+### v7.0.0 — เครื่องมือน้อยลง แต่ครอบคลุมทุกสายงาน + ออกแบบก่อนสร้าง
+- รวม 85 tools เหลือ **15 tools ตามสายงาน** (แต่ละตัวมี `action`) และ Blender 16 tools เหลือ **7 tools** — model เลือก tool ถูกง่ายขึ้น ใช้ context น้อยลง และถ้าเรียกขาดพารามิเตอร์ จะได้ error บอกชัดว่าขาดอะไรก่อนถึง Studio
+- **ออกแบบก่อนสร้าง**: tool `design` ดึงภาพอ้างอิงจากเว็บ, gen concept ด้วย OpenAI/Gemini, วาด wireframe/pixel art เอง — แล้วให้ผู้ใช้เลือก/อนุมัติก่อนสร้าง UI, โมเดล, แผนที่
+- **UI**: สร้างทั้งหน้าจอจาก spec สั้นๆ + theme tokens (เปลี่ยน token แล้ว UI เดิมเปลี่ยนตาม) + `ui lint` ตรวจข้อความล้น, contrast ต่ำ, ปุ่มเล็กเกิน, หลุดจอ, ปุ่มทับกัน
+- **โมเดล**: pixel/voxel art (Studio และ Blender), low-poly (decimate + flat shading + ระบายสีตามหน้า + รวมเป็น palette texture เดียว), เช็กความพร้อมก่อนส่งเข้า Roblox, render ดูผลได้แม้ Blender ไม่มีหน้าต่าง, วางภาพ concept เป็น reference ใน Blender
+- **Animation**: สร้าง rig R15/R6/custom (Motor6D), เขียน keyframe พร้อม easing และ marker สำหรับ sync เสียง/VFX, preview ท่าใน Edit mode, publish ผ่าน Open Cloud
+- **เสียง/VFX**: ตรวจ sound id ก่อนใช้, mix ด้วย SoundGroup, VFX preset 16 แบบ + template ให้ script ใช้
+- **โลก**: สร้าง instance แบบซ้อนกันในคำสั่งเดียว, แปลงค่าอัตโนมัติ (hex สี, UDim2, CFrame, sequence, enum), align/drop/pivot, CSG, weld, scatter, สร้าง terrain ด้วย noise, preset แสง/บรรยากาศ
+- ทีม subagent เพิ่ม `roblox-animator` และ `roblox-fx` และมี skill ประจำแต่ละสายงาน (`ui-design`, `modeling`, `animation`, `audio-vfx`, `building`, `scripting`)
+- ต้องติดตั้ง Studio plugin ใหม่ (`/roblox-mcp:setup` หรือ `.\sync-plugin.ps1`) — `studio status` จะเตือนถ้า plugin เก่ากว่า server
+
 ### v6.2.0 — Claude Code plugin
 - ติดตั้งเป็น plugin ได้ในคำสั่งเดียว (`/plugin install roblox-mcp@roblox-mcp`) แล้วรัน `/roblox-mcp:setup`
-- มี skill `orchestrator`, `studio-tools` (คู่มือใช้ tool ให้ถูกและประหยัด โหลดให้ subagent อัตโนมัติ), `setup` และ `blender-modeling` มากับ plugin; subagent ใช้ model เดียวกับที่ผู้ใช้เลือก
-- `ROBLOX_MCP_TOOLSETS` เปิดเฉพาะบางกลุ่มเครื่องมือได้ (preset `core` = 37 tools สำหรับ Cursor)
-- tool schema ใช้กับ Gemini ได้ และเพิ่ม LICENSE (MIT) กับ README ภาษาอังกฤษ
-
-### v6.1.1 — ชื่อ Place ใน Studio
-- ดึงชื่อ Place ที่เผยแพร่แล้วด้วย MarketplaceService แบบ async แทนการใช้ `game.Name` ซึ่งมักเป็น `Place1`
-- อัปเดตเมื่อ Name/PlaceId เปลี่ยน พร้อมป้องกันผลค้นหาเก่าทับชื่อใหม่
-- เมื่อค้นไม่สำเร็จ ใช้ชื่อ local หรือ `Place <ID>` / `Unsaved Place` และลองใหม่หลัง 30 วินาที
-- ชื่อยังมีรหัสหน้าต่างต่อท้าย; ไม่เปลี่ยน routing ID หรือข้อมูลในเกม
-
+- `ROBLOX_MCP_TOOLSETS` เปิดเฉพาะบางกลุ่มเครื่องมือได้; tool schema ใช้กับ Gemini ได้
 
 ระบบ AI หลายตัวทำงานร่วมกันสร้างเกม Roblox ผ่าน Roblox Studio
 ใช้ Claude Code เป็น Orchestrator และ MCP Server เป็นสะพานเชื่อมไปยัง Studio
 
 ```
-You → Orchestrator (Claude Code) → [Designer / Builder / Scripter / UI / Tester]
+You → Orchestrator (Claude Code) → ตกลงดีไซน์กับคุณ → [Designer / Builder / Scripter / UI / Animator / FX / Tester / Blender]
                                                          ↓
                                               MCP Server (Node.js)
                                                          ↓ HTTP :8765
@@ -32,93 +34,71 @@ You → Orchestrator (Claude Code) → [Designer / Builder / Scripter / UI / Tes
 
 | Agent | Role | จุดเด่น |
 |---|---|---|
-| `roblox-designer` | วางแผนเกม (design doc) | ทำก่อนใครเมื่อเริ่ม feature ใหม่ |
-| `roblox-builder` | สร้างโลก 3D (Parts, Models, terrain) | Iterate ด้วย screenshot + multi-angle camera |
-| `roblox-scripter` | Server scripts / LocalScripts / Modules | --!strict, typed, tagged via CollectionService |
-| `roblox-ui` | ScreenGuis, menus, HUDs | Layout / sizing / responsive |
-| `roblox-tester` | Playtest (start play, simulate input, screenshot) | ไม่มี shortcut tools — บังคับให้ทดสอบจริง |
+| `roblox-designer` | วางแผนเกม + หา reference/concept | ทำก่อนใครเมื่อเริ่ม feature ใหม่; ไม่แก้ Studio |
+| `roblox-builder` | สร้างโลก 3D (parts, voxel, terrain, แสง) | ตรวจตัวเลข + screenshot ทุก milestone เทียบกับ reference |
+| `roblox-scripter` | Server scripts / LocalScripts / Modules / data | --!strict, ตรวจ remote ฝั่ง server, smoke test ใน Play |
+| `roblox-ui` | ScreenGuis, เมนู, HUD, ร้านค้า | theme tokens + `ui lint` + ทำตามดีไซน์ที่อนุมัติ |
+| `roblox-animator` | rig + animation + script sync เสียง/VFX | timing/easing ตามหลักแอนิเมชัน, marker ทุกจังหวะ |
+| `roblox-fx` | เสียง, เพลง, VFX | cue sheet, ตรวจ sound id, งบ particle |
+| `roblox-tester` | Playtest ด้วย input จริง | ไม่มี tool เขียน — บังคับให้ทดสอบจริง |
+| `blender-builder` | โมเดลใน Blender (low-poly, voxel, organic, skinned) | ทำตาม reference, เช็กความพร้อม, import เข้า Studio |
 
-## ความสามารถหลัก
+## เครื่องมือ (15 + Blender 7)
 
-### 85 MCP Tools
+ทุก tool รับ `action`:
 
-**สร้าง / แก้ไข instance**
-`create_part` · `create_parts` (batch) · `create_instance` · `create_script` · `duplicate_instance` · `delete_instance` · `set_property` · `batch_set_property` (multi-prop in one round-trip) · `rename_instance` · `move_instance` · `insert_model` · `align_to` (edge-snap) · `drop_to_ground` (raycast snap) · `array_clone` (linear/grid/radial duplication)
+| Tool | Actions |
+|---|---|
+| `studio` | `status` · `list` · `attach` · `detach` · `undo` · `redo` |
+| `explore` | `overview` · `tree` · `inspect` · `find` · `selection` · `read_script` · `grep` · `raycast` · `region` · `pathfind` · `snapshot` · `diff` |
+| `instance` | `create` · `set` · `delete` · `clone` |
+| `build` | `align` · `drop` · `pivot` · `group` · `csg` · `weld` · `collision` · `voxels` · `scatter` |
+| `terrain` | `fill` · `replace` · `clear` · `generate` |
+| `environment` | `apply` · `inspect` |
+| `script` | `write` · `edit` · `check` · `run` |
+| `ui` | `build` · `theme` · `lint` · `inspect` |
+| `animation` | `rig` · `joints` · `create` · `preview` · `stop` · `info` · `publish` |
+| `vfx` | `create` · `emit` · `presets` |
+| `audio` | `preview` · `create` · `inspect` · `stop` |
+| `asset` | `info` · `insert` · `upload` · `import` |
+| `playtest` | `start` · `stop` · `run` · `console` · `input` · `player` · `move` · `walk` · `npc` · `give_tool` · `fire_remote` · `profile` |
+| `view` | `screenshot` · `diff` · `camera` · `select` · `highlight` · `marker` · `clear` |
+| `design` | `fetch` · `generate` · `sketch` · `list` · `show` |
 
-**อ่าน / สำรวจ**
-`get_tree` · `get_properties` (รวม bounds อัตโนมัติ) · `get_bounds` (true 3D bounding box + edges) · `find_instances` (substring/exact/pattern modes) · `validate_path` (cheap existence check) · `read_script` · `update_script` · `get_selection` · `workspace_overview` · `diff_workspace` (snapshot+compare)
+Blender: `blender_scene` · `blender_model` · `blender_material` · `blender_animation` · `blender_view` · `blender_export` · `blender_python`
 
-**Spatial intelligence (Roblox native)**
-`raycast` · `get_parts_in_region` (box/sphere query) · `find_path` (PathfindingService)
-
-**Play mode / scripting**
-`start_stop_play` · `run_script_in_play_mode` · `run_luau` · `simulate_input` (OS-level SendInput + scancode + key_down/up + mouse button drag) · `humanoid_move` (drive Humanoid:Move ตรงๆ) · `npc_walk_path` (NPC + Pathfinding + MoveTo — solves obby autoplay) · `create_humanoid_model` · `profile_play_mode` (FPS/memory)
-
-**กล้อง / Selection / Visual**
-`set_camera` (preset + target + auto-fit, รองรับ Folder) · `select_instance` (with `focus`) · `snapshot_camera` / `restore_camera` · `add_marker` (debug Beam + label)
-
-**Tagging (CollectionService)**
-`apply_tag` · `get_tagged`
-
-**Attributes (per-instance metadata)**
-`get_attributes` · `set_attribute` (supports remove) · `find_by_attribute` (by name + optional value, component-wise compare for Vector3/Color3)
-
-**Screenshot / Observability**
-`capture_studio_window` (Win32 PrintWindow — Studio เท่านั้น) · `take_screenshot` (full screen + region crop) · `screenshot_diff` (pixel delta %) · `get_console_output` (channels, since, pattern filter) · `clear_console_output` (reset baseline)
-
-**Terrain / Audio / Animation / Lighting**
-`fill_terrain` (TerrainService — fill/dig) · `set_lighting` (presets: day/night/sunset/foggy/horror/...) · `play_sound_preview` (global) · `play_sound_in_world` (3D positional, auto-cleanup) · `tween_property` (TweenService, auto type-coerce) · `tween_multi` (multi-property single TweenInfo) · `play_animation` (auto-Animator on Humanoid/AnimationController/Model) · `stop_animations`
-
-**Physics**
-`weld_parts` (WeldConstraint/Motor6D) · `set_collision_group` (auto-register) · `set_collision_groups_collidable`
-
-**Player / Event helpers (Play mode)**
-`give_tool` (clone Tool → Backpack/Character) · `fire_remote` (FireClient/FireAllClients/BindableEvent) · `get_player_info` (Humanoid+HRP+leaderstats live state) · `set_humanoid` (bulk Humanoid props) · `teleport_player` (HRP CFrame, optional look_at) · `respawn_player` (LoadCharacter)
-
-**Visual feedback**
-`add_marker` (debug ball + label) · `add_highlight` (real Highlight outline that follows the instance) · `create_beam` (auto-Attachments + Beam between two BaseParts) · `create_particle_burst` (one-shot or continuous ParticleEmitter, auto-cleanup)
-
-**Asset / Validation**
-`get_asset_info` (MarketplaceService) · `luau_typecheck` (pre-flight syntax check)
-
-**State / connection**
-`get_studio_mode` · `get_connection_status` · `undo` · `redo`
+รายละเอียดทุก action: [skills/orchestrator/references/tools.md](skills/orchestrator/references/tools.md) · ตารางเทียบชื่อ tool เดิม (v6 → v7): [README.md](README.md#upgrading-from-v6)
 
 ### Plugin features
-- **Auto-connect** เมื่อเปิด Studio (ไม่ต้องคลิก Connect)
-- **Toggle button** ที่ Toolbar → start/stop polling
-- **Undo รองรับ** — ทุก write ห่อด้วย `ChangeHistoryService:TryBeginRecording`
-- **Spatial intelligence** — ทุก tool ที่เกี่ยวกับตำแหน่ง คำนวณจาก bounding box จริง (edges) ไม่ใช่แค่ center position
-- **Smart type coercion** — `tween_property` / `set_property` อ่าน type ปัจจุบันแล้ว coerce goal ให้ตรงอัตโนมัติ (number/Vector3/Color3/UDim2/CFrame/EnumItem)
-- **Reliable movement testing** — `npc_walk_path` ใช้ PathfindingService + Humanoid:MoveTo แทนการกด keyboard → 100% reliable สำหรับ playtest
+- **Auto-connect** เมื่อเปิด Studio และมี dock panel เลือก session ที่คุม Studio แต่ละหน้าต่าง
+- **Undo รองรับ** — ทุก write คือ 1 undo step (`ChangeHistoryService`)
+- **แปลงค่าอัตโนมัติ** ตามชนิด property จริง (Color3 จาก hex, UDim2, CFrame, NumberSequence, enum, font, อ้างอิง instance ด้วย path)
+- **ตรวจก่อนเขียน** — script ที่ syntax ผิดจะไม่ถูกเขียน, เตือนเมื่อวาง script ในที่ที่มันไม่รัน
+- **debug visual** (highlight/marker) ไม่ถูกบันทึกลง place
 
 ## โครงสร้างโปรเจกต์
 
 ```
-roblox-multi-ai/
-├── README.md                  ← ไฟล์นี้
+roblox-mcp/
+├── README.md / README.th.md
 ├── SETUP.md                   ← ติดตั้งทีละขั้น
-├── CLAUDE.md                  ← คู่มือสำหรับพัฒนา repo นี้ (คำสั่ง Orchestrator อยู่ที่ skills/orchestrator)
-├── AGENTS.md                  ← คำสั่ง Orchestrator สำหรับ agent tool อื่นๆ
+├── CLAUDE.md                  ← คู่มือสำหรับพัฒนา repo นี้
+├── AGENTS.md                  ← ชี้ agent tool อื่นไปที่ skill orchestrator
 ├── .claude-plugin/            ← manifest ของ Claude Code plugin + marketplace
 ├── .mcp.json                  ← MCP config ของ plugin
 ├── launch.mjs                 ← ติดตั้ง npm deps ครั้งแรกแล้วรัน server
 ├── sync-plugin.ps1            ← copy plugin → Studio install folder
 ├── server/
-│   ├── server.mjs             ← MCP server + HTTP bridge
-│   ├── tools.mjs              ← นิยาม MCP tools
-│   ├── os-tools.mjs           ← OS-level input/screenshot helpers
-│   └── package.json
+│   ├── server.mjs             ← MCP server + broker
+│   ├── tools.mjs              ← นิยาม 15 tools
+│   ├── lib/actions.mjs        ← แปลง (tool, action) → คำสั่ง plugin
+│   ├── lib/design.mjs         ← design board (fetch/generate/sketch)
+│   └── os-tools.mjs           ← screenshot/input ระดับ OS
 ├── plugin/
-│   └── MultiAIPlugin.lua      ← Roblox Studio plugin (auto-connect)
-├── agents/                    ← Claude Code subagents
-│   ├── roblox-designer.md
-│   ├── roblox-builder.md
-│   ├── roblox-scripter.md
-│   ├── roblox-ui.md
-│   ├── roblox-tester.md
-│   └── blender-builder.md
-└── skills/                    ← Claude Code skills (orchestrator, studio-tools, setup, blender-modeling)
+│   └── MultiAIPlugin.lua      ← Roblox Studio plugin
+├── blender/                   ← Blender MCP server + add-on
+├── agents/                    ← 8 subagents
+└── skills/                    ← orchestrator, studio-tools, ui-design, modeling, animation, audio-vfx, building, scripting, blender-modeling, setup
 ```
 
 ## เริ่มต้น
@@ -136,16 +116,19 @@ roblox-multi-ai/
 
 ตรวจการเชื่อมต่อ:
 ```
-/mcp                          # ใน Claude Code — ควรเห็น plugin:roblox-mcp:roblox (หรือ roblox) connected
+/mcp                          # ใน Claude Code — ควรเห็น plugin:roblox-mcp:roblox connected
 ```
-หรือสั่ง AI ให้เรียก `get_connection_status` ก็ได้
+หรือสั่ง AI ให้เรียก `studio` action `status` ก็ได้
+
+ถ้าอยากให้ AI gen ภาพ concept ได้ ให้ตั้ง `OPENAI_API_KEY` หรือ `GEMINI_API_KEY` ก่อนเปิด Claude Code (ไม่ตั้งก็ยังหา reference จากเว็บและวาด sketch ได้)
 
 ### ตัวอย่างคำสั่ง
 
-- `สร้างเกม obby ง่ายๆ มี 5 ด่าน`
-- `ทำเกม simulator เก็บเหรียญแล้วเลเวลขึ้น`
-- `เพิ่มเมนูหลักในเกมที่กำลังเปิดอยู่`
-- `สร้างบ้านสีน้ำตาลขนาด 20x20 พร้อมประตูที่เปิดได้`
-- `ลองเดินไปข้างหน้าใน Play mode แล้วบอกว่า walkspeed ถูกต้องไหม`
+- `สร้างเกม obby ง่ายๆ มี 5 ด่าน แล้วลองเล่นดูว่าผ่านได้ไหม`
+- `ทำเกม simulator เก็บเหรียญ มีร้านค้าและ leaderboard`
+- `ออกแบบเมนูหลักแบบเกม tycoon ดังๆ เสนอมา 2 แบบ แล้วสร้างแบบที่ฉันเลือก`
+- `ทำดาบกับโล่แบบ pixel art 16x16 วางบนแท่นโชว์ใน lobby`
+- `ทำ rig ให้หุ่นยนต์ตัวนี้ ใส่ท่า idle กับโบกมือ และให้มีเสียง servo ตอนโบกมือ`
+- `ใส่ฝนตก ฟ้าร้องพร้อมแสงแฟลช และเสียงเดินบนสะพานไม้`
 
-Orchestrator จะแบ่งงานให้ subagent แต่ละตัว — ผลโผล่ใน Studio ทันที
+Orchestrator จะตกลงดีไซน์กับคุณก่อน แล้วแบ่งงานให้ subagent แต่ละตัว — ผลโผล่ใน Studio ทันที

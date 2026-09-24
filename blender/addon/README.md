@@ -9,11 +9,22 @@ each Blender: **Edit → Preferences → Add-ons → search "Multi-AI" → enabl
 The add-on auto-starts polling on enable and on every Blender launch thereafter.
 
 ## Verify
-With `blender/server.mjs` running, call the `blender_get_connection_status` MCP tool —
-it should return `{ "addonConnected": true, "ready": true }`.
+With `blender/server.mjs` running, call the `blender_scene` MCP tool with `action: "status"` —
+it should return `"addonConnected": true` and an `addon.version` equal to the server's
+`serverVersion` (7.0.0). A `hint` about an outdated add-on means this file must be
+re-synced and re-enabled.
+
+The server exposes 7 tools, each with an `action`: `blender_scene`, `blender_model`,
+`blender_material`, `blender_animation`, `blender_view`, `blender_export`, `blender_python`.
+
+## Test (developers)
+`blender/test/addon_headless.py` runs every handler inside Blender's Python without a UI:
+`blender --background --factory-startup --python blender/test/addon_headless.py`, or run it
+with the Python of a `bpy` wheel venv (see the file's docstring).
 
 ## Versions
-Tested on Blender 4.5 LTS and 5.0. Every bpy/bmesh API used is identical across both.
+Tested on Blender 4.5 LTS and 5.0 (headless suite on both). Where the APIs differ
+(slotted actions in 5.x), the add-on handles both.
 This is a legacy `bl_info` add-on (still supported on both, deprecated since 4.2).
 
 ## Optional: install as an Extension (future-proof)
