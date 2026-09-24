@@ -122,7 +122,7 @@ const ENABLED_TOOL_NAMES = new Set(ENABLED_TOOLS.map((t) => t.name));
 import { simulateInputOS, screenshotDiff, captureStudioWindow, captureScreenshot } from "./os-tools.mjs";
 
 const server = new Server(
-  { name: "roblox-studio", version: "6.1.1" },
+  { name: "roblox-studio", version: "6.2.0" },
   { capabilities: { tools: {} } }
 );
 

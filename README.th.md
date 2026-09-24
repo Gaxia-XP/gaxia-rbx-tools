@@ -1,6 +1,12 @@
-# Roblox Multi-AI (v6.1.1)
+# Roblox Multi-AI (v6.2.0)
 
 🇬🇧 [English README](README.md)
+
+### v6.2.0 — Claude Code plugin
+- ติดตั้งเป็น plugin ได้ในคำสั่งเดียว (`/plugin install roblox-mcp@roblox-mcp`) แล้วรัน `/roblox-mcp:setup`
+- มี skill `orchestrator`, `setup` และ `blender-modeling` มากับ plugin; subagent ใช้ model เดียวกับที่ผู้ใช้เลือก
+- `ROBLOX_MCP_TOOLSETS` เปิดเฉพาะบางกลุ่มเครื่องมือได้ (preset `core` = 37 tools สำหรับ Cursor)
+- tool schema ใช้กับ Gemini ได้ และเพิ่ม LICENSE (MIT) กับ README ภาษาอังกฤษ
 
 ### v6.1.1 — ชื่อ Place ใน Studio
 - ดึงชื่อ Place ที่เผยแพร่แล้วด้วย MarketplaceService แบบ async แทนการใช้ `game.Name` ซึ่งมักเป็น `Place1`

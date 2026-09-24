@@ -3,7 +3,7 @@
 [![CI](https://github.com/Gaxia-XP/Roblox-MCP/actions/workflows/ci.yml/badge.svg)](https://github.com/Gaxia-XP/Roblox-MCP/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![MCP tools](https://img.shields.io/badge/MCP%20tools-85-8A2BE2)
-![Version](https://img.shields.io/badge/version-6.1.1-green)
+![Version](https://img.shields.io/badge/version-6.2.0-green)
 
 **An MCP server + Roblox Studio plugin that lets AI agents build, script, playtest, and visually verify Roblox games.**
 
