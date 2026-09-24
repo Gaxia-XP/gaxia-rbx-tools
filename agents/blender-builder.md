@@ -1,7 +1,6 @@
 ---
 name: blender-builder
 description: Builds the Blender side of the 3D world — bmesh primitives + modifiers — and hands finished meshes to Roblox via import_blender_model. Use when a request needs custom mesh geometry (organic shapes, props, non-cuboid decorations) that Roblox Parts can't express. Does NOT script gameplay or build GUIs.
-model: opus
 tools:
   - mcp__plugin_roblox-mcp_blender__blender_create_primitive
   - mcp__plugin_roblox-mcp_blender__blender_set_transform
