@@ -1773,86 +1773,125 @@ handlers.find_path = function(payload)
 end
 
 -- ---------------------------------------------------------------------------
--- npc_walk_path: REQUIRES play mode. Spawn an R15 dummy, drive it via
--- Humanoid:MoveTo along PathfindingService waypoints, return outcome.
--- Use inside run_script_in_play_mode or call directly during Play.
+-- npc_walk_path: walk an R15 NPC from `start` to `goal` along a
+-- PathfindingService path. Physics only run in a running game, so this starts
+-- its own Run session through the run_script_in_play_mode runner and returns
+-- what the NPC did there. NPC_WALK_SOURCE runs as the runner's user code, with
+-- the walk arguments in PAYLOAD_JSON.
 -- ---------------------------------------------------------------------------
 
-handlers.npc_walk_path = function(payload)
-    if not RunService:IsRunning() then
-        return { error = "npc_walk_path requires Play/Run mode. Wrap in run_script_in_play_mode." }
+local NPC_WALK_SOURCE = [==[
+local HttpService = game:GetService("HttpService")
+local Players = game:GetService("Players")
+local PathfindingService = game:GetService("PathfindingService")
+local RunService = game:GetService("RunService")
+local payload = HttpService:JSONDecode(PAYLOAD_JSON)
+local start = Vector3.new(payload.start[1], payload.start[2], payload.start[3])
+local goal = Vector3.new(payload.goal[1], payload.goal[2], payload.goal[3])
+
+local npc = Players:CreateHumanoidModelFromDescription(Instance.new("HumanoidDescription"), Enum.HumanoidRigType.R15)
+npc.Name = "MCP_NPC"
+npc:PivotTo(CFrame.new(start + Vector3.new(0, 5, 0)))
+npc.Parent = workspace
+local hum = npc:FindFirstChildOfClass("Humanoid")
+local root = npc.HumanoidRootPart
+-- Let it land, then plan from where it actually stands.
+local landBy = os.clock() + 3
+while hum.FloorMaterial == Enum.Material.Air and os.clock() < landBy do
+    task.wait()
+end
+
+local path = PathfindingService:CreatePath({
+    AgentRadius = tonumber(payload.radius) or 2,
+    AgentHeight = tonumber(payload.height) or 5,
+    AgentCanJump = true,
+    AgentJumpHeight = 7.2,
+})
+local computed = pcall(function() path:ComputeAsync(root.Position, goal) end)
+if not computed or path.Status ~= Enum.PathStatus.Success then
+    return HttpService:JSONEncode({ error = "path compute failed: " .. path.Status.Name })
+end
+
+local params = RaycastParams.new()
+params.FilterType = Enum.RaycastFilterType.Exclude
+params.FilterDescendantsInstances = { npc }
+local DOWN = Vector3.new(0, -8, 0)
+
+-- A Jump waypoint marks where the NPC lands. Taking off from the previous
+-- waypoint falls short, so jump at the edge: once the floor just ahead drops
+-- away or steps up.
+local function atEdge(target)
+    local flat = (target - root.Position) * Vector3.new(1, 0, 1)
+    if hum.FloorMaterial == Enum.Material.Air or flat.Magnitude < 0.5 then
+        return false
     end
+    local here = workspace:Raycast(root.Position, DOWN, params)
+    local ahead = workspace:Raycast(root.Position + flat.Unit * 1.5, DOWN, params)
+    return not here or not ahead or ahead.Position.Y > here.Position.Y + 1
+end
 
-    local PathfindingService = game:GetService("PathfindingService")
-    local start = vec3FromList3(payload.start)
-    local goal  = vec3FromList3(payload.goal)
-    if not start or not goal then return { error = "need `start` and `goal`" } end
-
-    -- Build a simple R6-ish dummy (works without rig assets)
-    local hrp = Instance.new("Part")
-    hrp.Name = "HumanoidRootPart"; hrp.Size = Vector3.new(2,2,1); hrp.Transparency = 1
-    hrp.TopSurface = Enum.SurfaceType.Smooth; hrp.BottomSurface = Enum.SurfaceType.Smooth
-    hrp.Position = start + Vector3.new(0, 3, 0)
-    local torso = Instance.new("Part")
-    torso.Name = "Torso"; torso.Size = Vector3.new(2,2,1); torso.Color = Color3.fromRGB(0,140,255)
-    torso.Position = hrp.Position
-    local weld = Instance.new("Weld"); weld.Part0 = hrp; weld.Part1 = torso; weld.Parent = hrp
-    local head = Instance.new("Part")
-    head.Name = "Head"; head.Size = Vector3.new(2,1,1); head.Shape = Enum.PartType.Ball
-    head.Position = hrp.Position + Vector3.new(0,1.5,0); head.Color = Color3.fromRGB(255,200,100)
-    local weld2 = Instance.new("Weld"); weld2.Part0 = hrp; weld2.Part1 = head
-    weld2.C1 = CFrame.new(0, -1.5, 0); weld2.Parent = hrp
-    local hum = Instance.new("Humanoid"); hum.RigType = Enum.HumanoidRigType.R6
-
-    local dummy = Instance.new("Model"); dummy.Name = "MCP_NPC"
-    hrp.Parent = dummy; torso.Parent = dummy; head.Parent = dummy; hum.Parent = dummy
-    dummy.PrimaryPart = hrp
-    dummy.Parent = workspace
-
-    local path = PathfindingService:CreatePath({
-        AgentRadius  = tonumber(payload.radius)  or 2,
-        AgentHeight  = tonumber(payload.height)  or 5,
-        AgentCanJump = true,
-        AgentJumpHeight = 7.2,
-    })
-
-    local computeOk = pcall(function() path:ComputeAsync(start + Vector3.new(0,3,0), goal) end)
-    if not computeOk or path.Status ~= Enum.PathStatus.Success then
-        local status = path.Status.Name
-        dummy:Destroy()
-        return { error = `path compute failed: {status}` }
-    end
-
-    local waypoints = path:GetWaypoints()
-    local totalTimeout = tonumber(payload.timeout) or 30
-    local startedAt = os.clock()
-    local reached = false
-    local lastWp = nil
-
-    for i, wp in ipairs(waypoints) do
-        if (os.clock() - startedAt) > totalTimeout then break end
-        if wp.Action == Enum.PathWaypointAction.Jump then
+local function walkTo(waypoint)
+    local finished, reached = false, false
+    local conn = hum.MoveToFinished:Connect(function(ok)
+        finished, reached = true, ok
+    end)
+    hum:MoveTo(waypoint.Position)
+    while not finished do
+        if waypoint.Action == Enum.PathWaypointAction.Jump and atEdge(waypoint.Position) then
             hum.Jump = true
         end
-        hum:MoveTo(wp.Position)
-        local done = hum.MoveToFinished:Wait()
-        lastWp = i
-        if not done then break end
+        RunService.Heartbeat:Wait()
     end
+    conn:Disconnect()
+    return reached
+end
 
-    if hum and (hum.RootPart.Position - goal).Magnitude < 6 then
-        reached = true
+local waypoints = path:GetWaypoints()
+local startedAt = os.clock()
+local waypointsReached = 0
+for i, waypoint in waypoints do
+    if os.clock() - startedAt > payload.timeout or not walkTo(waypoint) then
+        break
     end
-    local finalPos = hrp.Position
-    dummy:Destroy()
+    waypointsReached = i
+end
 
-    return {
-        reached = reached,
-        waypoints_total = #waypoints,
-        waypoints_reached = lastWp or 0,
-        final_position = serializeVec(finalPos),
-        duration = os.clock() - startedAt,
+local finalPosition = root.Position
+return HttpService:JSONEncode({
+    reached = (finalPosition - goal).Magnitude < 6,
+    waypoints_total = #waypoints,
+    waypoints_reached = waypointsReached,
+    final_position = { finalPosition.X, finalPosition.Y, finalPosition.Z },
+    duration = os.clock() - startedAt,
+})
+]==]
+
+handlers.npc_walk_path = function(payload)
+    if RunService:IsRunning() then
+        return { error = "npc_walk_path starts its own Run session: stop Play/Run and call it on the Edit Studio." }
+    end
+    if not vec3FromList3(payload.start) or not vec3FromList3(payload.goal) then
+        return { error = "need `start` and `goal`" }
+    end
+    local timeout = tonumber(payload.timeout) or 30
+    local walk = {
+        start = payload.start, goal = payload.goal, timeout = timeout,
+        radius = payload.radius, height = payload.height,
     }
+    local run = handlers.run_script_in_play_mode({
+        code = "local PAYLOAD_JSON = " .. string.format("%q", HttpService:JSONEncode(walk)) .. "\n" .. NPC_WALK_SOURCE,
+        -- On top of the walk: session start, rig build, path compute.
+        timeout = timeout + 15,
+        mode = "run_server",
+    })
+    if run.success == nil then
+        -- The session failed to start, or ended without reporting back.
+        return { error = run.error or ("Run session ended without a result: " .. tostring(run.result)) }
+    end
+    if not run.success then
+        return { error = run.error, errors = run.errors }
+    end
+    return HttpService:JSONDecode(run.value)
 end
 
 -- ---------------------------------------------------------------------------

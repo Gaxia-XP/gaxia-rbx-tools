@@ -15,7 +15,7 @@
 `raycast` (line-of-sight, snap-to-ground, NPC vision) · `get_parts_in_region` (box/sphere queries) · `find_path` (PathfindingService — verify walkability)
 
 **Play mode:**
-`start_stop_play` · `run_script_in_play_mode` · `simulate_input` (OS-level SendInput + key_down/up + mouse button drag) · `humanoid_move` (drive Humanoid:Move directly — no keyboard sim) · `npc_walk_path` (spawn dummy + Pathfinding + MoveTo — autoplay obby) · `create_humanoid_model` (spawn avatar by userId) · `profile_play_mode` (FPS/memory sampling)
+`start_stop_play` · `run_script_in_play_mode` · `simulate_input` (OS-level SendInput + key_down/up + mouse button drag) · `humanoid_move` (drive Humanoid:Move directly — no keyboard sim) · `npc_walk_path` (R15 NPC + Pathfinding in its own Run session; call from Edit — autoplay obby) · `create_humanoid_model` (spawn avatar by userId) · `profile_play_mode` (FPS/memory sampling)
 
 **Camera / selection / visual debug:**
 `set_camera` (presets + auto-fit; supports Folder targets) · `select_instance` (with `focus`) · `snapshot_camera` / `restore_camera` (CFrame save/load) · `add_marker` (debug ball + label in world) · `add_highlight` (real Highlight outline) · `create_beam` (auto-attachments between 2 parts) · `create_particle_burst` (one-shot or continuous emitter, auto-cleanup)

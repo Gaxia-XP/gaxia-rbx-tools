@@ -151,3 +151,10 @@ test("session_status — empty object schema, no required", () => {
   assert.deepEqual(t.inputSchema.properties, {});
   assert.ok(!t.inputSchema.required || t.inputSchema.required.length === 0);
 });
+
+test("npc_walk_path: description says it starts its own Run session with an R15 NPC", () => {
+  const d = byName("npc_walk_path").description;
+  assert.match(d, /starts its own Run session/);
+  assert.match(d, /R15/);
+  assert.doesNotMatch(d, /REQUIRES Play\/Run mode|R6/);
+});
