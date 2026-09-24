@@ -59,3 +59,36 @@ test("the Blender add-on version matches the Blender server version", () => {
   assert.equal(addonVersion, server);
   assert.equal(blInfo, server);
 });
+
+test("agent tool allowlists only name tools the servers expose", async () => {
+  const { TOOL_NAMES } = await import("../tools.mjs");
+  const { readdirSync } = await import("node:fs");
+  const blenderNames = new Set(BLENDER_TOOLS.map((t) => t.name));
+  const builtin = new Set(["Skill", "Read", "Grep", "Glob", "Bash", "Write", "Edit"]);
+  const agents = readdirSync(join(root, "agents")).filter((f) => f.endsWith(".md"));
+  assert.ok(agents.length >= 8);
+  for (const file of agents) {
+    const fm = read(`agents/${file}`).match(/^---\n([\s\S]*?)\n---\n/)[1];
+    const inline = fm.match(/^tools:[ \t]*(\S.*)$/m);
+    const listed = inline
+      ? inline[1].split(",").map((s) => s.trim())
+      : [...fm.matchAll(/^\s+-\s+(mcp__\S+|[A-Z]\w+)\s*$/gm)].map((m) => m[1]);
+    assert.ok(listed.length > 0, `${file} has no tools`);
+    for (const tool of listed) {
+      if (builtin.has(tool)) continue;
+      const roblox = tool.match(/^mcp__plugin_roblox-mcp_roblox__(\w+)$/);
+      const blender = tool.match(/^mcp__plugin_roblox-mcp_blender__(\w+)$/);
+      assert.ok(
+        (roblox && TOOL_NAMES.has(roblox[1])) || (blender && blenderNames.has(blender[1])),
+        `${file}: unknown tool ${tool}`,
+      );
+    }
+  }
+});
+
+test("the tester agent can't write to the place", () => {
+  const fm = read("agents/roblox-tester.md").match(/^---\n([\s\S]*?)\n---\n/)[1];
+  for (const writer of ["instance", "script", "build", "terrain", "ui", "animation", "vfx", "audio", "asset", "environment"]) {
+    assert.ok(!fm.includes(`roblox__${writer},`) && !fm.includes(`roblox__${writer}\n`), `tester must not have ${writer}`);
+  }
+});

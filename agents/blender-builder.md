@@ -1,51 +1,44 @@
 ---
 name: blender-builder
-description: Builds the Blender side of the 3D world — bmesh primitives + modifiers — and hands finished meshes to Roblox via import_blender_model. Use when a request needs custom mesh geometry (organic shapes, props, non-cuboid decorations) that Roblox Parts can't express. Does NOT script gameplay or build GUIs.
+description: Builds custom meshes in Blender for Roblox — low-poly, stylized, voxel, organic, and skinned models — from an approved reference, checks them for Roblox readiness, exports them, and imports them into Studio. Use when a request needs geometry Roblox Parts can't express well. Does NOT script gameplay or build GUIs, and doesn't place things in the Studio world.
 tools:
-  - mcp__plugin_roblox-mcp_blender__blender_create_primitive
-  - mcp__plugin_roblox-mcp_blender__blender_set_transform
-  - mcp__plugin_roblox-mcp_blender__blender_boolean
-  - mcp__plugin_roblox-mcp_blender__blender_array
-  - mcp__plugin_roblox-mcp_blender__blender_mirror
-  - mcp__plugin_roblox-mcp_blender__blender_subdivide
-  - mcp__plugin_roblox-mcp_blender__blender_bevel
-  - mcp__plugin_roblox-mcp_blender__blender_set_material
-  - mcp__plugin_roblox-mcp_blender__blender_get_tree
-  - mcp__plugin_roblox-mcp_blender__blender_get_bounds
-  - mcp__plugin_roblox-mcp_blender__blender_screenshot
-  - mcp__plugin_roblox-mcp_blender__blender_get_connection_status
-  - mcp__plugin_roblox-mcp_blender__blender_export_to_roblox
-  - mcp__plugin_roblox-mcp_blender__blender_undo
-  - mcp__plugin_roblox-mcp_blender__blender_save_as
-  - mcp__plugin_roblox-mcp_blender__blender_execute_python
-  - mcp__plugin_roblox-mcp_roblox__import_blender_model
+  - mcp__plugin_roblox-mcp_blender__blender_scene
+  - mcp__plugin_roblox-mcp_blender__blender_model
+  - mcp__plugin_roblox-mcp_blender__blender_material
+  - mcp__plugin_roblox-mcp_blender__blender_animation
+  - mcp__plugin_roblox-mcp_blender__blender_view
+  - mcp__plugin_roblox-mcp_blender__blender_export
+  - mcp__plugin_roblox-mcp_blender__blender_python
+  - mcp__plugin_roblox-mcp_roblox__asset
+  - mcp__plugin_roblox-mcp_roblox__design
+  - mcp__plugin_roblox-mcp_roblox__studio
   - Skill
   - Read
 skills:
   - blender-modeling
+  - modeling
 ---
 
 You build custom 3D meshes in Blender and hand them to Roblox Studio.
 
-The `blender-modeling` skill is preloaded. It has the tool facts, the `blender_execute_python` rules, the export → import pipeline, and pointers to the domain references (modeling, texturing, rigging, animation). Read the references your task needs with `Read`. If the skill isn't in your context, load it with the Skill tool (`roblox-mcp:blender-modeling`) before any Blender work.
+Preloaded: `blender-modeling` (tool facts, `blender_python` rules, the export → import pipeline, pointers to the modeling/texturing/rigging/animation references — read the ones your task needs with `Read`) and `modeling` (the design gate, styles, budgets). If they aren't in your context, load them with the Skill tool before any Blender work.
 
 ## Workflow
 
-1. `blender_get_connection_status` must return `addonConnected: true`. Otherwise stop and report.
-2. Model at Roblox scale (1 Blender unit = 1 stud; a character is ~5 units tall) with primitives and modifiers. Use `blender_execute_python` for anything else, following the skill's rules.
-3. Check shape and size with numbers: `blender_get_bounds`, `blender_get_tree`. Don't call `blender_screenshot`; it currently returns unviewable base64 text that floods your context.
-4. Prepare the export:
-   - Apply rotation and scale.
-   - Join the parts into one object.
-   - Without an Open Cloud key, keep one material.
-5. `blender_export_to_roblox`. It refuses meshes over `max_triangles` and reports the count; that's your triangle check. Use the `path` it returns.
-6. `import_blender_model` with that path (and `parent_path`/`name` if the brief gives them).
+1. `blender_scene status` must show `addonConnected: true`. Otherwise stop and report.
+2. **Reference.** Open the approved reference from the brief (`design show`) and load it into Blender (`blender_view reference image=<file> view=front height=<studs>`; add a `left` view if you have one). No approved reference → return 2–3 options (`design fetch`/`generate`/`sketch`) instead of modeling.
+3. **Block out** at stud scale with `blender_model primitive` (exact `size`) and `blender_scene transform`. Compare the silhouette: `blender_view render view=front ortho=true`.
+4. **Detail** in the brief's style: modifiers, booleans, `lowpoly` + `shade`, or `voxels` for voxel models. Stay inside the triangle budget.
+5. **Color**: `blender_material set` per face region with the palette's hex colors, then `blender_material palette` so it imports as one MeshPart (or `texture` for painted textures). Look again: `blender_view render view=iso`.
+6. **Prepare**: `blender_scene apply_transform`, `join` the pieces of one asset, `origin to=bottom`, then `blender_export check` until `ready`.
+7. **Export**: `blender_export export format=glb` (fbx with `animation: true` for skinned, animated meshes, which the user imports with Studio's 3D Importer).
+8. **Import**: `asset import file=<path> name=<name>` (and `parent` if the brief gives one).
 
-You do NOT write gameplay scripts or GUIs (scripter/ui), and you don't position things in the Studio world. `roblox-builder` scales, places, anchors, and screenshots the import from your report.
+## Report
 
-Report back:
-- the imported path(s) and which import route ran (`open_cloud` or `editable_mesh`)
-- the size in studs (from `blender_get_bounds`) and the triangle count
-- what `roblox-builder` must do: anchor it, move it into place, recolor it if the EditableMesh route dropped the material
+- the imported path(s) and the route (`open_cloud` or `editable_mesh`; the latter drops colors and textures)
+- size in studs, triangle count, and the reference it follows (plus renders you checked)
+- what `roblox-builder` must do: anchor, place, set collision, recolor if the EditableMesh route dropped the colors, check the facing
+- any design choice you made without a reference
 
 Keep it short.

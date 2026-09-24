@@ -1,160 +1,161 @@
 ---
 name: studio-tools
-description: How to drive Roblox Studio through the roblox-mcp tools correctly and cheaply. Covers the path and value formats each tool accepts, the cheapest tool for each question, batching writes, checking numbers before screenshots, play-mode rules, tool gotchas, and what to do about each error. The roblox-* subagents preload it. Load it before calling roblox-mcp Studio tools yourself.
+description: How to drive Roblox Studio through the roblox-mcp tools correctly and cheaply. Covers the 15 tools and their actions, path and value formats, the cheapest action per question, batching writes, checking numbers before screenshots, play-mode rules, gotchas, and what to do about each error. The roblox-* subagents preload it. Load it before calling roblox-mcp Studio tools yourself.
 user-invocable: false
 ---
 
 # Studio Tools Playbook
 
-These are facts about how the `roblox` MCP tools behave, read from the server and Studio plugin source. Following them avoids failed calls, wasted round-trips, and context bloat.
+Facts about how the `roblox` MCP tools behave, read from the server and Studio plugin source. Following them avoids failed calls, wasted round-trips, and context bloat.
 
-Studio runs calls one at a time and pauses about 0.5 s between them, and every result lands in your context. So ask the cheapest question, batch writes into one call, and read what a result already tells you before asking again.
+Studio runs calls one at a time, and every result lands in your context. Ask the cheapest question, batch writes into one call, and read what a result already tells you before asking again.
 
-## 1. Paths
+## 1. The tools
 
-- Paths are dotted from the DataModel. `Workspace.Map.Floor` and `game.Workspace.Map.Floor` are the same. The first segment can be any service (`ServerScriptService`, `StarterGui`, `ReplicatedStorage`, …).
-- Each segment is an exact, case-sensitive `FindFirstChild`, and the first match wins:
-  - Duplicate sibling names make the later ones unreachable. Give every instance you'll address a unique name.
-  - A name containing `.` can't be addressed. Rename it.
-  - `path not found` usually means wrong case or a missing parent. Look it up rather than retrying.
-- Tools return full paths (`GetFullName()`). Reuse them verbatim.
+Each tool is one discipline; `action` picks the operation. A call missing a parameter is refused before it reaches Studio, and the error names what's missing.
 
-## 2. Values
-
-`set_property`, `batch_set_property`, and `create_instance`'s `properties` convert only these:
-
-| You pass | Converted for |
+| Tool | Actions |
 |---|---|
-| `[x, y, z]` | `Position`, `Size`, `Orientation` (degrees), `Rotation`, `Velocity`, `RotVelocity` → Vector3 |
-| `[r, g, b]` in **0–1** (not 0–255) | `Color` → Color3 |
-| a name string, or `[r, g, b]` | `BrickColor` |
-| an enum item name (`"Neon"`, `"Ball"`, `"GothamBold"`) | any enum property |
-| a number, boolean, or string | used as-is |
+| `studio` | `status`, `list`, `attach`, `detach`, `undo`, `redo` |
+| `explore` (read-only) | `overview`, `tree`, `inspect`, `find`, `selection`, `read_script`, `grep`, `raycast`, `region`, `pathfind`, `snapshot`, `diff` |
+| `instance` | `create`, `set`, `delete`, `clone` |
+| `build` | `align`, `drop`, `pivot`, `group`, `csg`, `weld`, `collision`, `voxels`, `scatter` |
+| `terrain` | `fill`, `replace`, `clear`, `generate` |
+| `environment` | `apply` (presets + overrides), `inspect` |
+| `script` | `write`, `edit`, `check`, `run` |
+| `ui` | `build`, `theme`, `lint`, `inspect` |
+| `animation` | `rig`, `joints`, `create`, `preview`, `stop`, `info`, `publish` |
+| `vfx` | `create`, `emit`, `presets` |
+| `audio` | `preview`, `create`, `inspect`, `stop` |
+| `asset` | `info`, `insert`, `upload`, `import` |
+| `playtest` | `start`, `stop`, `run`, `console`, `input`, `player`, `move`, `walk`, `npc`, `give_tool`, `fire_remote`, `profile` |
+| `view` | `screenshot`, `diff`, `camera`, `select`, `highlight`, `marker`, `clear` |
+| `design` (local) | `fetch`, `generate`, `sketch`, `list`, `show` |
 
-Nothing else gets converted: UDim2 (GUI `Size`/`Position`), other Color3 properties (`BackgroundColor3`, `TextColor3`, `ImageColor3`, …), Vector2 (`AnchorPoint`), UDim, CFrame, sequences, and Instance references (`PrimaryPart`, `Part0`). `set_property`/`batch_set_property` return an error for those, and **`create_instance` skips them silently**. Set them with `run_luau`.
+## 2. Paths
 
-Other tools:
-- `create_part` / `create_parts` take `position`, `size`, and `color` as lists, as above.
-- `tween_property`, `tween_multi`, and `set_humanoid` convert to the property's current type, so UDim2, Color3, Vector2, CFrame, and enums all work.
-- `set_attribute` needs `type` for lists (`"Vector3"`, `"Color3"`, `"UDim2"`, …). Numbers, strings, and booleans don't need it.
-- `set_lighting` turns any 3-number list into a Color3. It skips properties it can't set without raising an error, so check `applied`.
+- Dotted from the DataModel: `Workspace.Map.Floor` (a leading `game.` is optional). The first segment can be any service.
+- Each segment is an exact, case-sensitive `FindFirstChild`, and the first match wins. Duplicate sibling names make the later ones unreachable: give every instance you'll address a unique name.
+- A name that contains a dot goes in brackets: `Workspace["v1.2"].Door`.
+- Tools return full paths. Reuse them verbatim.
 
-## 3. Read with the cheapest tool
+## 3. Values
+
+Every property value is converted to the property's real type, so JSON works everywhere (`instance create/set`, `ui build` props, `vfx`/`audio`/`environment` overrides):
+
+| Type | Write |
+|---|---|
+| Vector3 | `[x, y, z]` (one number = all three) |
+| Color3 | `"#RRGGBB"`, `[r, g, b]` in 0–1, or 0–255 if any part is > 1, or a basic name (`"red"`) |
+| UDim2 | `[xScale, xOffset, yScale, yOffset]`, `{scale: [x, y]}`, or `{offset: [x, y]}` |
+| UDim | `[scale, offset]`, or a number of pixels |
+| Vector2 | `[x, y]` |
+| CFrame | `[x, y, z]` or `{position: [x,y,z], rotation: [rx,ry,rz]}` (degrees, same order as Orientation) or `{position, look_at}` |
+| NumberRange | `n` or `[min, max]` |
+| NumberSequence | `n`, `[start, end]`, or `[[time, value], …]` (ends at 0 and 1 are filled in) |
+| ColorSequence | a color, `[c1, c2, …]` (spread evenly), or `[[time, color], …]` |
+| Enum | the item name, case-insensitive (`"Neon"`, `"smoothplastic"`) |
+| Font | an `Enum.Font` name or `{family, weight, style}` |
+| Instance reference | a path; inside `instance create`, the name of a part in the same tree (`PrimaryPart: "Body"`); `""` clears it |
+| Asset property (`Image`, `SoundId`, `MeshId`, `TextureID`, `AnimationId`, …) | a bare number id becomes `rbxassetid://id` |
+
+- On a **Model**, `Position`, `Orientation`, `CFrame`, and `Scale` move or scale the whole model. Any Part or Model also takes `Pivot`.
+- Properties apply in a safe order: `Shape` and `Size` first, placement last.
+- **Attributes**: numbers, strings, and booleans as-is; anything else as `{type, value}`, e.g. `{type: "Color3", value: "#ff8800"}` or `{type: "Vector3", value: [0, 5, 0]}`. Remove with `remove_attributes: ["Name"]`.
+- A write reports each failure in `errors` (`"Door.Size: can't convert …"`) and applies the rest. Nothing fails silently.
+
+## 4. Read with the cheapest action
 
 | Question | Use | Instead of |
 |---|---|---|
-| What's in this place? | `workspace_overview` | `get_tree` on `game` |
-| What's under X? | `get_tree path=X depth=1` or `2` | `depth=6` on Workspace |
-| Where is the thing named or classed Y? | `find_instances` with the narrowest `root`, plus `class_name` or `match_mode` | walking trees |
-| Does this path exist? | `validate_path` | `get_properties` |
-| Everything with a tag or an attribute | `get_tagged` / `find_by_attribute` | name searches |
-| Where in the code is Z? | `script_grep` | reading every script |
-| Part of a long script | `read_script` with `offset`/`limit` at the line `script_grep` found | whole-file reads |
-| A few property values | `get_properties names=[…]` | the default dump |
-| Size, edges, gaps | `get_bounds` | computing Position ± Size/2 by hand |
-| What's under or near a point | `raycast` / `get_parts_in_region` | a screenshot |
-| Can a character walk from A to B? | `find_path` (works in Edit mode) | a playtest |
-| Errors after a run | `get_console_output channels=["Error","Warning"] lines=20`, plus `pattern` | 50 unfiltered lines |
+| What's in this place? | `explore overview` | a deep `tree` of `game` |
+| What's under X? | `explore tree path=X depth=1` or `2` (repeated leaves collapse to `Name x40`) | `depth=6` |
+| Where are things named / classed / tagged / attributed Y? | `explore find` with the narrowest `root` | walking trees |
+| Details of a few instances | `explore inspect paths=[…]` (key properties, non-default extras, attributes, tags, bounds, children) | several reads |
+| Specific properties | `explore inspect properties=[…]` | the default set |
+| Size, edges, gaps | the `bounds` from `inspect` (true extent, rotation-aware) | Position ± Size/2 by hand |
+| What's under or near a point | `explore raycast` / `explore region` | a screenshot |
+| Can a character walk from A to B? | `explore pathfind` (Edit mode) | a playtest |
+| Where in the code is Z? | `explore grep` | reading every script |
+| Part of a long script | `explore read_script` with `offset`/`limit` | whole-file reads |
+| Errors after a run | `playtest console channels=["Error","Warning"] lines=20` (+ `pattern`) | 50 unfiltered lines |
+| What changed? | `explore snapshot` before, `explore diff` after (added/removed only) | before/after trees |
 
-- `find_instances` and `find_by_attribute` stop at `max_results` (50). `capped: true` means you may be missing some, so narrow the query.
-- Send independent reads together in one message. Studio still runs them one by one, but you save turns.
+`find` stops at `max_results` (50); `truncated: true` means narrow the query. Send independent reads together in one message.
 
-## 4. Batch the writes
-
-Each of these is one call and one undo step:
+## 5. Batch the writes
 
 | Job | Use |
 |---|---|
-| The same object repeated in a line, grid, or circle | `array_clone` |
-| Many different parts at known coordinates | `create_parts`. Name every entry, or they become `Part_1`, `Part_2`, … |
-| Many property edits, including `Orientation` | `batch_set_property`. Errors are per item and the rest still apply. |
-| Creating or rewriting several scripts | `multi_edit` (up to 50 ops) |
-| Computed geometry, GUI trees, anything needing UDim2, Color3, or CFrame | one `run_luau` with the loop inside |
-| A single property | `set_property` |
+| A model with parts, welds, attributes, tags | one `instance create` with nested `children` |
+| Many different edits | one `instance set` with many items (each item can target `paths: [...]`) |
+| Repeats in a line, grid, or circle | `instance clone pattern=linear|grid|radial` |
+| Pixel art, voxel sprites | `build voxels` (equal neighbors merge into one part) |
+| Trees, rocks, props over terrain | `build scatter` |
+| Several scripts | `script write items=[…]` |
+| A whole screen of UI | `ui build tree=…` |
+| Anything the tools can't express | one `script run` with the loop inside |
 
-`run_luau`:
-- `print` goes to `output`. A bare expression or `return x` goes to `return_value` through `tostring`, so a table comes back as `table: 0x…`. Return a string instead, e.g. `return game:GetService("HttpService"):JSONEncode(t)`.
-- A loop that never yields wedges Studio. Put `task.wait()` in long loops.
-- In Edit mode, don't `require` modules that touch DataStores, MemoryStores, or HTTP. The call hangs until the watchdog kills it. Test those in `run_script_in_play_mode`.
+Every write is one undo step.
 
-## 5. Verify, cheapest check first
+## 6. Verify, cheapest check first
 
-1. **Results.** Write tools return `ok`, paths, and per-item errors. Read those before querying again.
-2. **Numbers.** Use `get_bounds`, `raycast`, `get_parts_in_region`, `find_path`, or `get_properties names=[…]`. They're exact and cost a few hundred tokens.
-3. **Structure.** Use `get_tree` (depth 1–2) or `diff_workspace`.
-4. **Pixels.** Frame the shot with `set_camera preset=… target_path=…`, then call `capture_studio_window`. An image at the default width costs roughly 1–1.5k tokens. One well-framed shot per milestone beats several unframed ones. Don't raise `max_width`.
+1. **Results.** Writes return paths, counts, and per-item `errors`/`warnings`. Read them first.
+2. **Numbers.** `inspect` bounds, `raycast`, `region`, `pathfind`, `ui lint`, `ui inspect` (absolute pixel layout). Exact and cheap.
+3. **Structure.** `explore tree` (depth 1–2) or `explore diff`.
+4. **Pixels.** Frame with `view camera preset=… target=…` (fits the target automatically), then `view screenshot`. About 1–1.5k tokens per image; one well-framed shot per milestone. `front` looks at a model's front (the −Z side, where characters face); `isometric` is front-right from above.
 
-## 6. Screenshots and input
+## 7. Screenshots and input
 
-- `capture_studio_window` sees only the Studio window, even when Studio isn't focused. The image is shrunk to `max_width` (default 1280). The result also includes `window: {left, top, width, height}` in screen pixels.
-- **Click mapping.** Let `img_w = min(window.width, max_width)` and `s = window.width / img_w`. Then `screen_x = window.left + x·s` and `screen_y = window.top + y·s`. With the default width and a 1920-px window, `s = 1.5`, so a click without scaling misses. Confirm where it landed with the next capture.
-- `take_screenshot` with a `region` crops the real screen. It's the cheapest way to read a small HUD area, but Studio must be visible, not covered.
-- `screenshot_diff` returns two full-size PNGs, at least twice the cost of one capture. Its delay is in whole seconds (0.5 becomes 0), and it takes both shots itself. It tells you whether something moves on its own, like a platform or a spinner. It can't tell you whether your last action changed anything. For that, capture, act, and capture again.
-- `simulate_input` focuses Studio, then sends real OS input.
-  - Key names: `A`–`Z`, `Zero`–`Nine`, `Space`, `Enter`/`Return`, `Tab`, `Escape`, `Backspace`, `Delete`, `LeftShift`/`RightShift`, `LeftControl`/`RightControl`, `LeftAlt`/`RightAlt`, `Up`/`Down`/`Left`/`Right`, and `F1`–`F12`. Any other name fails the whole call before anything is sent.
-  - The whole sequence must finish within 120 s. Coordinates are absolute screen pixels.
-  - Click the game viewport once before keyboard input, so keys don't land in a Studio panel.
-- `set_camera` and `select_instance focus` move the Edit-mode camera. In a play test the camera follows the character. Turn it with a right-button `mouse_drag`.
+- `view screenshot` (source studio) captures only the Studio window, even unfocused. The result includes `window {left, top, width, height}` and `scale`: **screen_x = window.left + x·scale, screen_y = window.top + y·scale**. Clicking image pixels without scaling misses.
+- `source: "screen"` with a `region` crops the real screen (Studio must be visible) — the cheapest way to read one HUD label.
+- `view diff` shows whether something moves on its own (a spinner, a patrol). It can't show the effect of your last action: for that, screenshot, act, screenshot.
+- `playtest input` sends real OS keys and mouse (Windows). Keys: `A`–`Z`, `Zero`–`Nine`, `Space`, `Enter`, `Tab`, `Escape`, `Backspace`, `Delete`, `Left/Right` + `Shift/Control/Alt`, `Up/Down/Left/Right`, `F1`–`F12`. Max 120 s. Click the game viewport once before keys so they don't land in a panel. Right-drag turns the play camera.
 
-## 7. Edit mode and Play mode
+## 8. Edit mode and Play mode
 
-- Build and edit only while no play test is running. A running test doesn't see edits made after it started, and everything the test creates is thrown away when it stops.
-- `run_script_in_play_mode` is a whole test in one call:
-  - It starts Play (or `run_server`), runs `code` as the body of a function in a server Script, and ends the test.
-  - It returns `{success, value, error, logs, errors, duration, isTimeout}`. `return x` becomes `value`, as a string.
-  - With `start_play`, players join after the test starts: `local p = Players:GetPlayers()[1] or Players.PlayerAdded:Wait()`. `run_server` has no players.
-  - Set `timeout` to what the test needs (default 30 s). While it runs, that Studio answers no other call.
-- `start_stop_play start_play` returns at once, and the character appears 1–3 s later.
-- Send `stop` exactly once, when you're done. A `stop` sent while nothing is playing is remembered, and it ends the **next** play test about 0.5 s after it starts. If a test ends instantly, or `run_script_in_play_mode` returns `{}`, run it again.
-- These tools only work in a running play test: `npc_walk_path`, `humanoid_move`, `profile_play_mode`, `get_player_info`, `set_humanoid`, `teleport_player`, `respawn_player`, `give_tool`, and `fire_remote` for a RemoteEvent. If one says it needs Play mode, or finds no player, while your test is running, the call reached the Edit copy of the plugin:
-  1. Run `list_studios`. If the play session shows up as its own studio, pass its id as `studio_target`.
-  2. Otherwise, do the check in Luau inside `run_script_in_play_mode`.
+- Build and edit only while no test runs. A running test doesn't see later edits, and everything it creates is discarded.
+- `playtest run` is a whole test in one call: starts Play, runs `code` as a server function body, stops, returns `{success, value, error, logs, errors}`. Players join after the start: `local p = Players:GetPlayers()[1] or Players.PlayerAdded:Wait()`. Set `timeout` to what the test needs; Studio answers nothing else meanwhile.
+- `playtest start` returns at once; the character appears 1–3 s later. Send `playtest stop` exactly once. A stop sent with nothing playing ends the **next** test early.
+- `player`, `move`, `walk`, `give_tool`, `fire_remote`, and `profile` need a running test. If one reports Edit mode while a test runs, the call reached the Edit copy of the plugin: pass the play session's studio (from `studio list`) as `studio_target`, or do the check inside `playtest run`.
+- `script run` executes in **Edit** mode. Code that never yields wedges Studio; `require`s of DataStore/MemoryStore/HTTP modules hang. Test those with `playtest run`.
 
-  Error text that says "wrap in run_script_in_play_mode" means writing that Luau yourself. Tools can't be called from Luau.
+## 9. Sharing a Studio
 
-## 8. Sharing a Studio
+- Calls queue per Studio; parallel agents wait in line.
+- `studio undo/redo` step Studio's shared history, including other agents' and the user's edits. Only undo your own last write, and only when nothing else is editing. Otherwise fix forward.
+- Don't start Play while other agents edit the same Studio.
+- `view highlight` and `view marker` are debug-only (never saved with the place). `view clear` removes them; do it before you report done.
+- Asset ids (models, sounds, images, animations) come from the user, a Creator Store search, or an upload, and are checked with `asset info` or `audio preview`. Never invent one.
+- `asset insert` lists the scripts inside and flags risky ones. Read or delete flagged scripts before any playtest.
 
-- A Studio runs calls one at a time. Parallel agents just wait in line.
-- `undo`/`redo` act on Studio's shared history, which includes other agents' and the user's edits. Only undo your own last write, and only when nothing else is editing. Otherwise fix forward with `delete_instance` or `set_property`.
-- Don't start Play while other agents are editing the same Studio.
-- Debug helpers create real instances that get saved with the place. Remove them before you finish:
-  - `add_highlight` puts outlines in `Workspace.__MCP_Highlights`. `add_highlight clear:true` removes the whole folder. Prefer it for pointing at things.
-  - `add_marker` puts markers in `Workspace.__MCP_Markers`. `clear:true` only empties that folder (and creates it if it's missing), so remove it with `delete_instance Workspace.__MCP_Markers`.
-  - `create_beam` also leaves its Attachments behind.
-- Asset ids (models, sounds, animations, textures) must come from the user or be checked with `get_asset_info`. Never invent one.
-- After `insert_model`, run `find_instances root=<inserted path> class_name="LuaSourceContainer"`. Free models can carry scripts you didn't ask for.
+## 10. Gotchas
 
-## 9. Gotchas
+- `build align` puts `source` flush against a side of `target`, centered on the other two axes unless you pass `keep`. Works for Parts and Models, rotated or not.
+- `instance clone` grid: the source is the first cell unless you pass `origin`. Radial rings go around `center` (default: the source). Keep templates in `ServerStorage` and pass `parent`.
+- `build csg` takes Parts and Unions only (not MeshParts). The union replaces the inputs unless `keep: ["originals"]`.
+- `build weld` Motor6D joints keep the current placement (C0 is computed). WeldConstraints need unanchored parts to matter.
+- `build scatter` raycasts down from `max.y` to `min.y`: the y range must span the ground.
+- `terrain generate` over large areas takes a while (widened columns keep it under a few minutes).
+- `explore diff` compares paths and classes only; moves and recolors don't show. Snapshots live in plugin memory.
+- `playtest fire_remote` fires server → client (or a BindableEvent). It can't imitate a client's `FireServer`.
+- `playtest move` takes a world-space direction.
+- `explore pathfind` and `playtest walk` rarely route across jump gaps. `NoPath` on an obby isn't proof. A default character jumps ~7 studs up and ~8 across.
+- `script check` catches syntax errors and a few deprecated patterns, not `--!strict` type errors.
+- `playtest console since_seconds` has 1-second granularity; prefer `console clear:true` right before a run.
+- Burst VFX presets show nothing until emitted (`vfx emit`).
 
-- `create_part` sets only name, position, size, color, material, and anchored. For `transparency` or `can_collide`, use `create_parts`. For Shape, Orientation, or CastShadow, follow up with `batch_set_property`.
-- `align_to` puts `source` flush against the chosen side of `target` **and centers it on the other two axes**. Adjust afterwards if you need a different offset. The source must be a BasePart.
-- `get_bounds`, `align_to`, and `drop_to_ground` use the axis-aligned `Size`, so edges of rotated parts come out wrong. Use `run_luau` with CFrame math for those.
-- `get_bounds` edges: north = max Z, south = min Z, east = max X, west = min X, top = max Y, bottom = min Y.
-- `array_clone`:
-  - `linear` adds `count` clones after the source. The source stays, so you get count + 1 objects.
-  - `grid` puts the first clone exactly on `origin`. Its default is the source position, so that clone overlaps the source.
-  - `radial` rings around `center`, which also defaults to the source position.
-  - Keep templates out of the way (for example in `ServerStorage`) and pass `parent` and `origin`/`center`.
-- `duplicate_instance` applies `offset` along the clone's own axes. Those match world axes only if the source isn't rotated.
-- In Edit mode, `tween_property` and `tween_multi` change the property permanently, and `undo` can't revert them. Runtime animation belongs in scripts.
-- `weld_parts`: a `WeldConstraint` keeps the current offset. A `Motor6D` is created with identity C0/C1, so Part1 snaps onto Part0 once unanchored. Fix it with `run_luau`: `C0 = part0.CFrame:Inverse() * part1.CFrame`.
-- `diff_workspace` compares paths and classes only, so moves and recolors don't show up. Snapshots live in plugin memory and are lost when the plugin reloads.
-- `fire_remote` fires server → client (`FireAllClients`/`FireClient`) or fires a BindableEvent. It can't imitate a client calling `FireServer`.
-- `humanoid_move` takes a world-space direction, not a camera-relative one.
-- `find_path` and `npc_walk_path` use PathfindingService, which rarely routes across jump gaps. `NoPath` on an obby doesn't prove it's impossible. Check gaps with `get_bounds`: a default character jumps about 7 studs up and about 8 studs across.
-- `luau_typecheck` checks syntax only, not `--!strict` types.
-- `get_console_output since_seconds` has 1-second granularity. Prefer `clear_console_output` right before a run.
-
-## 10. Errors
+## 11. Errors
 
 | Error | Next step |
 |---|---|
-| `path not found` / `parent not found` | Use `find_instances` or `validate_path`, and check case and duplicate names. |
-| `Unable to assign property …` / `… expected, got table` | That value type isn't converted (§2). Use `run_luau`. |
-| `timeout`, or `code: "TIMEOUT"` | Run `get_connection_status`. If Studio is connected, the handler hung (e.g. a `require` in Edit mode). Change the approach rather than resending. |
-| `tool not enabled` | The user narrowed `ROBLOX_MCP_TOOLSETS`. Report which tool you need. Don't rebuild it with `run_luau`. |
-| `requires Play mode` / no player | See §7. |
-| `NO_TARGET`, `AMBIGUOUS_TARGET` (lists `candidates`), `PAIR_TARGET_GONE`, `STUDIO_BUSY`, `STUDIO_LOCKED` | Several Studios or sessions are connected. Run `list_studios`, then `attach_studio` or pass `studio_target`. |
-| `NO_BROKER` | The broker connection dropped. Rerun the tool. |
-| `unknown key: X` | Use a key name from §6. |
-| `compile error` from `run_luau` | Fix the syntax. Run long code through `luau_typecheck` first. |
+| `… missing \`x\`` / `unknown action` | The call was refused before Studio; the message lists what's needed or the valid actions. |
+| `path not found` / `not found: …` | `explore find`; check case and duplicate names. |
+| `X.Prop: can't convert …` / `no property` | Fix the value per §3, or check the property name with `explore inspect properties=[…]`. |
+| `timeout` / `code: "TIMEOUT"` | `studio status`. If Studio is connected, the handler hung (often a `require` in Edit mode): change the approach, don't resend. |
+| `unknown command: …` + hint | The Studio plugin is older than the server. Run `roblox-mcp:setup` to reinstall it, then reload the plugin. |
+| `tool not enabled` | The user narrowed `ROBLOX_MCP_TOOLSETS`. Report the tool you need; don't rebuild it with `script run`. |
+| needs Play mode / no player | §8. |
+| `NO_TARGET`, `AMBIGUOUS_TARGET`, `PAIR_TARGET_GONE`, `STUDIO_BUSY`, `STUDIO_LOCKED` | Several Studios or sessions: `studio list`, then `studio attach` or pass `studio_target`. |
+| `NO_BROKER` | The broker connection dropped. Retry the call. |
+| `compile error` from `script run` | Fix the syntax; `script check` first for long code. |

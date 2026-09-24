@@ -1,103 +1,83 @@
 ---
 name: blender-modeling
-description: Tool facts and rules for Blender work through the roblox-mcp Blender bridge. Covers modeling, texturing, rigging, and animation for Roblox-ready meshes, the blender_execute_python rules, and the export → Studio import pipeline. Use before any Blender task; the blender-builder agent preloads it.
+description: Tool facts and rules for Blender work through the roblox-mcp Blender bridge (7 tools). Covers building meshes at stud scale, modifiers, low-poly and voxel models, face colors and palette textures, rigging and keyframes, renders and reference images, Roblox-readiness checks, export, the blender_python rules, and the handoff to Studio. Use before any Blender task; the blender-builder agent preloads it.
+user-invocable: false
 ---
 
 # Blender Modeling
 
-This skill has two parts. First, facts about the `blender` MCP tools and the Roblox import path, read from the add-on and server source. Second, four domain references with the modeling rules (see the end). Read the reference for every domain your task touches.
+Two parts: facts about the `blender` MCP tools (read from the add-on and server source), then four domain references with the modeling rules. The `modeling` skill covers the design gate and style choices; this one covers doing it in Blender.
 
 ## Tool facts
 
-- **`blender_create_primitive`** takes `kind`: `cube`, `sphere`, `cylinder`, `cone`, or `plane`.
-  - Primitives are built 2 units across (radius 1), so `scale = size / 2`.
-  - `rotation` is in **degrees**.
-  - `segments` (default 32) sets the resolution of round kinds. Use 12–16 for small props to save triangles.
-- **`blender_set_transform`** addresses the object by `name` (not `target`). Rotation is in degrees.
-- **Modifiers** (`blender_boolean`, `blender_array`, `blender_mirror`, `blender_subdivide`) apply immediately by default (`apply: true`). Pass `apply: false` to keep one live while you tune it.
-- **`blender_boolean`** uses the EXACT solver. Applying it **deletes the `other` (cutter) object**. Duplicate the cutter first if you need it again.
-- **`blender_array`**:
-  - `count` includes the original.
-  - `offset_xyz` is a **constant offset in the object's local units**, so an unapplied scale multiplies it. Apply the scale first.
-  - Omit `offset_xyz` to place copies end-to-end along X.
-- **`blender_mirror`** mirrors across the object's own origin. Put the origin on the mirror plane.
-- **`blender_bevel`** edits the mesh directly (no modifier, no `apply` flag). `width` is in local units, so apply the scale first. `edges_selector` is `"all"` or `"sharp_angle>=N"` (degrees).
-- **`blender_set_material`** creates a new Principled material on each call and replaces the object's materials. Call it once per object.
-- **`blender_get_bounds`** returns the world AABB `{min, max}` only; it takes `name`. **`blender_get_tree`** lists objects with `verts` and `polys` (faces, not triangles).
-- **`blender_export_to_roblox`**:
-  - It exports **only `target`**, not its children and not other objects. Join the parts first.
-  - Relative paths land in `%LOCALAPPDATA%/Roblox-MCP/blender/exports/` (or `BLENDER_WORKSPACE_DIR/exports`). The result gives the absolute `path`.
-  - It counts triangles on the evaluated mesh, live modifiers included. Over `max_triangles` (default 10000), it refuses with `{reason: "triangle_budget_exceeded", count}`. That's your cheapest triangle check.
-  - glb export applies modifiers, so you don't have to apply them before exporting.
-  - Keep `format: "glb"`. The no-API-key import reads only glb.
-- **`blender_undo`** is coarse and can revert more than your last call. `blender_execute_python` doesn't record its own undo step. Before a risky step, checkpoint with `blender_save_as` (absolute path; the folder of an earlier export works), and prefer rebuilding over undoing.
-- **`blender_screenshot`** currently returns the PNG as base64 text inside JSON. You can't view it, and it floods your context. Don't call it. Judge shape by numbers (`blender_get_bounds`, `blender_get_tree`), and have `roblox-builder` screenshot the result in Studio after import.
-- **Timeouts.** Calls time out after 30 s (export, boolean, and subdivide get 120 s). `blender_execute_python` ignores its `timeout_ms`, so split long jobs such as bakes. After a timeout, Blender may still be working. Check with `blender_get_tree` before retrying.
+Conventions: **1 Blender unit = 1 stud**, Z up, a model's front faces −Y (Blender's Front view), rotations in degrees. Each tool takes an `action`; incomplete calls are refused before they reach Blender, naming what's missing.
 
-## `blender_execute_python` rules
+- **`blender_scene`**
+  - `status`: connection (answered by the server) and the add-on version.
+  - `list` / `inspect`: objects with size, triangles (modifiers included), materials, modifiers; `inspect` adds bounds, n-gons, UV maps, textures, and whether rotation/scale are applied.
+  - `transform` (`location`, `rotation`, `scale`, `size` = dimensions, `offset`), `apply_transform` (rotation + scale; `apply_location` too), `origin to=bottom|center|[x,y,z]` (moves the origin, not the mesh).
+  - `duplicate`, `join` (into the first name), `rename`, `parent`, `delete`, `clear confirm=true`, `undo` (coarse), `save` (relative paths go to the workspace folder).
+- **`blender_model`**
+  - `primitive`: cube, sphere, ico_sphere, cylinder, cone, plane, torus, monkey, built at exactly `size` studs with scale 1. `segments` 8–16 keeps props low-poly.
+  - `modifier`: any modifier `type` with `settings` (the modifier's own property names; objects by name; angles in degrees; enums case-insensitive). Applied unless `apply: false`. A bad setting is reported and the modifier is left unapplied.
+  - `boolean`: `op` union/difference/intersect with `cutters` (exact solver); cutters are deleted unless `keep_cutters`.
+  - `voxels`: pixel/voxel art as one mesh (`grid` rows = an upright sprite seen from the front; `layers` = horizontal slices from the bottom up, top row = back). Only outer faces are kept, flat same-color areas merge, colors live in one nearest-filtered palette texture, origin at the bottom center.
+  - `lowpoly` (`ratio` or `planar_angle`, optional `triangulate`, flat shading; reports triangles before/after), `shade` (flat/smooth/auto + `angle`), `cleanup` (merge doubles, loose geometry, outward normals).
+- **`blender_material`**
+  - `set`: a named material (created or reused) with sRGB `color` hex, `roughness`, `metallic`, `emission`, `alpha`, on `faces`: all, top, bottom, sides, `{normal, within}`, `{above: z}`, `{below: z}`, `{material}`.
+  - `palette`: bakes all material colors on an object into one small texture + UVs + one material. Do it before export for flat-colored models.
+  - `texture`: an image file on the object (`pixelated` for pixel art; `unwrap` smart/cube/keep). `list` shows slots, colors, textures.
+- **`blender_animation`**: `armature` (`template: "r15"` with R15 bone names sized to `height`, or custom `bones`), `bind` (automatic weights; reports bones without weights), `keyframe` (bones and/or objects at a `frame`, `interpolation` BEZIER/LINEAR/CONSTANT), `timeline` (fps, frame range, actions), `info` (bone tree, bound meshes, keyed frames).
+- **`blender_view`**
+  - `render`: a temporary camera frames `names` from `view` (front/back/left/right/top/iso; `ortho` for silhouettes) and returns the **image**. Works without Blender's window (a CPU render then).
+  - `screenshot`: the 3D viewport as an image (needs Blender's window).
+  - `reference`: an approved concept image as a see-through reference plane facing `view`, `height` studs tall, drawn behind the geometry and excluded from renders and exports.
+- **`blender_export`**
+  - `check`: Roblox readiness per mesh (triangles vs the 20,000 limit, unapplied transforms, size in studs, origin, materials → MeshParts, texture sizes, missing UVs, skinned meshes).
+  - `export`: `names` to `path` as glb (default), fbx (`animation: true` for rigs; the armature parent is included), or obj. Relative paths go to `%LOCALAPPDATA%/Roblox-MCP/blender/exports` (or `BLENDER_WORKSPACE_DIR/exports`); the result has the absolute `path`. Modifiers are applied in the file. Objects over `max_triangles` (default 20,000) are refused without writing anything.
+- **Timeouts**: 30 s for most calls; 120 s for heavy modifiers, booleans, voxels, lowpoly, binding, and `blender_python`; 180 s for renders and exports. After a timeout Blender may still be working: `blender_scene list` before retrying.
 
-- Scripts run with `bpy`, `bmesh`, `mathutils`, `math`, and `Vector` already defined. `import bpy` and `from mathutils import Matrix` also work. `print()` output comes back as `output`, and errors as `{ok: false, error}`.
-- **The add-on rejects any code containing these substrings anywhere, even inside names, strings, and comments:** `os`, `sys`, `eval`, `compile`, `subprocess`, `__import__`. That blocks many innocent Blender names:
+## `blender_python` rules
 
-  | Blocked text | Write instead |
-  |---|---|
-  | `rig.pose.bones`, "Pose" in a comment | `bones = getattr(rig, "po" + "se").bones`. Mode names are fine in upper case: `mode='POSE'`. |
-  | `math.cos(a)` | `math.sin(a + math.pi / 2)` |
-  | `v.cross(w)` | `getattr(v, "cr" + "oss")(w)` |
-  | `matrix.decompose()` | `.to_translation()`, `.to_quaternion()`, `.to_scale()` |
-  | `obj.evaluated_get(...)` | Let the export's triangle check count the evaluated mesh |
-  | variable names like `position`, `close`, `most`, `cost` | other names (`loc`, `near`, `top`, `price`) |
-
-  When a call returns `Blocked module/builtin: X`, find the substring and rename it. Only use the `getattr` split for harmless Blender names. Never use it to reach `os`, `sys`, `subprocess`, `eval`, `compile`, or `__import__`; those stay off-limits.
-- Scripts run from a timer, so wrap operators in a context override for the objects you mean:
+- `bpy`, `bmesh`, `mathutils` (and `Vector`, `Matrix`, `Euler`, `Quaternion`), `math`, and `random` are ready. `print()` comes back as `output`; assign `result = …` to return a JSON value. Errors come back as `{ok: false, error}`.
+- Imports are limited to Blender and standard math/data modules (`bpy`, `bmesh`, `mathutils`, `bpy_extras`, `math`, `random`, `itertools`, `functools`, `collections`, `json`, `re`, `statistics`, `colorsys`, …). `open`, `eval`, `exec`, `compile`, `__import__`, dunder attributes (`__class__`, `__dict__`), and `getattr` with a computed name are refused. Ordinary names like `pose`, `position`, `cos` are fine.
+- Scripts run from a timer on Blender's main thread: keep them short, and wrap operators in a context override for the objects you mean:
 
   ```python
-  import bpy
   o = bpy.data.objects["Legs"]
   with bpy.context.temp_override(object=o, active_object=o, selected_objects=[o], selected_editable_objects=[o]):
-      bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
+      bpy.ops.object.shade_smooth()
   ```
 
-  ```python
-  import bpy
-  parts = [bpy.data.objects[n] for n in ("Seat", "Legs")]
-  with bpy.context.temp_override(object=parts[0], active_object=parts[0], selected_objects=parts, selected_editable_objects=parts):
-      bpy.ops.object.join()
-  parts[0].name = "Chair"
-  ```
+- Every call except reads gets its own undo step (`blender_scene undo`), including `blender_python`. For risky steps, `blender_scene save` a checkpoint first.
 
 ## Workflow
 
-1. `blender_get_connection_status` must return `addonConnected: true`.
-2. Identify the domains the task touches and read those references.
-3. Block out at **Roblox scale: 1 Blender unit = 1 stud** (a character is ~5 units tall, a door ~8). Apply the scale right after sizing a primitive if you'll bevel or array it.
-4. Rough shape → details → material, following the references. Keep modifiers live (`apply: false`) while tuning.
-5. Check with numbers: `blender_get_bounds` for size and position, `blender_get_tree` for object and face counts.
-6. Prepare the export:
-   - Apply rotation and scale.
-   - Join the parts into one object.
-   - Recalculate normals if booleans or mirrors were involved (see the modeling reference).
-7. `blender_export_to_roblox`, then `import_blender_model` with the returned `path`.
+1. `blender_scene status` must show `addonConnected: true`.
+2. Get the approved reference (the `modeling` skill's design gate) and load it: `blender_view reference image=<path> view=front height=<studs>`.
+3. Read the domain references your task touches (below).
+4. Block out at stud scale with `primitive` + `transform`; check the silhouette against the reference with `blender_view render view=front ortho=true`.
+5. Detail (modifiers, booleans, lowpoly/shade), color (`blender_material set` by faces, then `palette`), and look again (`render view=iso`).
+6. Prepare: `blender_scene apply_transform`, `join` the pieces of one asset, `origin to=bottom`, then `blender_export check` until it reports `ready`.
+7. `blender_export export` → `path`, then the roblox tool `asset import file=<path>`.
 
 ## Roblox handoff
 
-`import_blender_model` has two routes:
-- **Open Cloud**: when `ROBLOX_OPEN_CLOUD_API_KEY` and `ROBLOX_OPEN_CLOUD_CREATOR_ID` are set, it uploads the file and inserts the asset (retrying while moderation finishes).
-- **EditableMesh**: otherwise, it rebuilds the mesh in Studio. This route:
-  - keeps **only the first mesh primitive**, i.e. one object with one material (each extra material is a separate primitive and is dropped)
-  - keeps positions and triangles only: no UVs, materials, rig, or animation
-  - reads raw vertex coordinates, so unapplied object transforms are lost (apply them first) and 1 unit = 1 stud
-  - allows at most 20k triangles / 60k vertices
+`asset import` has two routes:
+- **Open Cloud** (`ROBLOX_OPEN_CLOUD_API_KEY` + `ROBLOX_OPEN_CLOUD_CREATOR_ID` set): uploads the file and inserts the asset with its materials and textures.
+- **EditableMesh** (no keys): rebuilds the first mesh in Studio as **geometry only** (no colors, textures, UVs, rig, or animation), from raw vertex positions (so apply transforms first), max 20k triangles / 60k vertices.
 
-Either way, the imported part is **not anchored** and sits at its raw position. Report that to the orchestrator; `roblox-builder` places, anchors, and colors it.
+Skinned meshes with animations go through FBX and Studio's 3D Importer, a manual step the user does.
+
+The imported part is **not anchored** and sits at its raw position. Report that; `roblox-builder` places, anchors, sets collision, and screenshots it next to the reference.
 
 ## Domain references
 
-| Reference | Read for | Main tools |
-|---|---|---|
-| `references/blender-modeling-essentials.md` | Topology, box modeling, modifier order, transform hygiene, the triangle budget, the pre-export checklist | primitives, `blender_boolean`/`array`/`mirror`/`subdivide`/`bevel`, `blender_execute_python` |
-| `references/blender-texturing.md` | UV unwrapping, PBR values, texture size for Roblox | `blender_set_material`, `blender_execute_python` |
-| `references/blender-rigging.md` | Armatures, weights, IK/FK, bone naming | `blender_execute_python` |
-| `references/blender-animation.md` | Keyframes, easing, constraints, timeline | `blender_execute_python` |
+| Reference | Read for |
+|---|---|
+| `references/blender-modeling-essentials.md` | Topology, box modeling, modifier order, transform hygiene, the triangle budget, the pre-export checklist, a worked example |
+| `references/blender-texturing.md` | UV unwrapping, PBR values, texture size for Roblox |
+| `references/blender-rigging.md` | Armatures, weights, IK/FK, bone naming |
+| `references/blender-animation.md` | Keyframes, easing, constraints, timeline |
 
-Each reference has Core Rules, Before/After examples, Red Flags (where things break), and a Tools mapping. On your first Blender task, read all the ones your task touches; later, re-read a reference whenever you hit a problem it covers. If you're unsure about a design choice, ask the user before continuing.
+Each has Core Rules, Before/After examples, Red Flags, and a tools table. On your first Blender task, read all the ones your task touches; re-read one whenever you hit a problem it covers. If you're unsure about a design choice, ask before continuing.

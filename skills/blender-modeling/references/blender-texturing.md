@@ -6,7 +6,9 @@
 
 > **Roblox route check first.** UVs, materials, and textures only reach Roblox through the Open Cloud import (`ROBLOX_OPEN_CLOUD_API_KEY` set). The EditableMesh fallback keeps geometry only; the part is colored in Studio instead. Without a key, skip UV and texture work and set just one flat material, or none.
 
-> **Scripts in this file** run through `blender_execute_python`. Mode switches like the ones below run from a timer context; if an operator complains about context, wrap it in `bpy.context.temp_override(...)` as shown in the skill.
+> **Flat-color models:** color regions with `blender_material set` (`faces` top/sides/bottom/normal/height), then `blender_material palette` bakes them into one nearest-filtered palette texture with UVs, so the model imports as one MeshPart with its colors.
+
+> **Scripts in this file** run through `blender_python`. `bpy`, `bmesh`, `mathutils`, `math`, and `random` are ready, and imports are limited to Blender and standard math/data modules. Operators run from a timer, so wrap them in `bpy.context.temp_override(...)` as shown in the skill.
 
 ---
 
@@ -99,16 +101,16 @@ bpy.ops.uv.unwrap(method='ANGLE_BASED', margin=0.02)
 
 | Material | Base Color | Roughness | Metallic |
 |----------|-----------|-----------|----------|
-| Wood | [0.6, 0.4, 0.2] | 0.8 | 0.0 |
-| Metal (iron) | [0.5, 0.5, 0.5] | 0.3 | 1.0 |
-| Gold | [1.0, 0.85, 0.3] | 0.2 | 1.0 |
-| Plastic | [0.8, 0.2, 0.2] | 0.6 | 0.0 |
-| Stone | [0.4, 0.4, 0.4] | 0.9 | 0.0 |
-| Glass | [0.9, 0.9, 0.9] | 0.0 | 0.0 |
+| Wood | #996633 | 0.8 | 0.0 |
+| Metal (iron) | #808080 | 0.3 | 1.0 |
+| Gold | #FFD94D | 0.2 | 1.0 |
+| Plastic | #CC3333 | 0.6 | 0.0 |
+| Stone | #666666 | 0.9 | 0.0 |
+| Glass | #E6E6E6 | 0.0 | 0.0 |
 
-**Tools** (an MCP tool call, not Python):
+**Tools** (an MCP tool call, not Python; colors are sRGB hex, converted to Blender's linear color for you):
 ```
-blender_set_material(target="YourObject", base_color=[0.6, 0.4, 0.2], roughness=0.8, metallic=0.0)   # RGB 0-1
+blender_material set name=YourObject material=Wood color="#996633" roughness=0.8 metallic=0
 ```
 
 ---
@@ -162,14 +164,15 @@ bpy.ops.object.mode_set(mode='OBJECT')
 ### Step 2: Apply Material
 
 ```
-blender_set_material(target="YourObject", base_color=[0.6, 0.4, 0.2], roughness=0.8, metallic=0.0)
+blender_material set name=YourObject material=Wood color="#996633" roughness=0.8 metallic=0
 ```
+For an image texture instead: `blender_material texture name=YourObject image=<absolute path> unwrap=smart` (`pixelated: true` for pixel art).
 
 ### Step 3: (Optional) Bake Texture
 
 **Use when:** You need to export a procedural texture as an image.
 
-Baking needs the Cycles engine and can take longer than the 30 s call timeout. Start at 512×512, and if the call times out, check with `blender_get_tree` before retrying (Blender keeps working).
+Baking needs the Cycles engine and can take longer than the 120 s `blender_python` timeout. Start at 512×512, and if the call times out, check with `blender_scene list` before retrying (Blender keeps working).
 
 ```python
 import bpy
@@ -225,17 +228,18 @@ img.save()
 
 | Task | Tool |
 |------|------|
-| UV unwrap (smart) | `blender_execute_python("bpy.ops.uv.smart_project(...)")` |
-| UV unwrap (manual) | `blender_execute_python("bpy.ops.uv.unwrap(...)")` |
-| Apply material | `blender_set_material(target, base_color, roughness, metallic)` |
-| Bake texture | `blender_execute_python("bpy.ops.object.bake(...)")` (Cycles; mind the 30 s timeout) |
-| Check UVs exist | `blender_execute_python("print(len(bpy.data.objects['X'].data.uv_layers))")` |
+| Image texture + UV unwrap | `blender_material texture` (unwrap smart / cube / keep) |
+| UV unwrap (manual seams) | `blender_python` with `bpy.ops.uv.unwrap(...)` |
+| Flat material / face colors | `blender_material set` (color, roughness, metallic, emission, alpha, faces) |
+| Many flat colors → one material | `blender_material palette` |
+| Bake texture | `blender_python` with `bpy.ops.object.bake(...)` (Cycles; 120 s timeout) |
+| Check UVs, materials, texture sizes | `blender_scene inspect`, `blender_material list`, `blender_export check` |
 
 ---
 
 ## Example: Wood Chair with Texture
 
-1. UV unwrap with `blender_execute_python`:
+1. UV unwrap with `blender_python` (or let `blender_material texture unwrap=smart` do it):
    ```python
    import bpy
    obj = bpy.data.objects["Chair"]
@@ -249,10 +253,10 @@ img.save()
    ```
 2. Apply the wood material, then export:
    ```
-   blender_set_material(target="Chair", base_color=[0.6, 0.4, 0.2], roughness=0.8, metallic=0.0)
-   blender_export_to_roblox(target="Chair", path="chair_textured.glb")
+   blender_material set name=Chair color="#996633" roughness=0.8 metallic=0
+   blender_export export names=["Chair"] path=chair_textured.glb
    ```
-3. Have `roblox-builder` screenshot the import in Studio to judge the look.
+3. `blender_view render view=iso` to check it, then screenshot the import in Studio next to the reference.
 
 ---
 

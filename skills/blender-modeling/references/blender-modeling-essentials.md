@@ -41,8 +41,8 @@
 🚩 **Red flag:** About to go past 10k vertices before the rough shape is done → stop and finish the rough shape first.
 
 **Tools:**
-- `blender_create_primitive(kind="cube|sphere|cylinder|cone|plane", name, location, rotation, scale, segments)`: 2 units across at scale 1, rotation in degrees
-- `blender_execute_python(code="...")` for extrude/inset/loop cuts
+- `blender_model primitive` (`kind` cube | sphere | ico_sphere | cylinder | cone | plane | torus | monkey, `size` [x,y,z] in studs, `location`, `rotation` degrees, `segments`): the mesh is built at `size`, so scale stays 1
+- `blender_python` for extrude/inset/loop cuts
 
 ---
 
@@ -53,22 +53,23 @@
 2. Stack modifiers in this order: Mirror → Array → Bevel → Subdivide
 3. Apply only once you're sure you won't need to change it
 
-> **Note:** The Blender MCP modifier tools (`blender_boolean`, `blender_array`, `blender_mirror`, `blender_subdivide`) apply immediately by default (`apply=true`). Pass `apply=false` to keep the modifier live. `blender_bevel` always edits the mesh directly. You never *have* to apply for export: the glb export and its triangle check both use the evaluated mesh, live modifiers included.
+> **Note:** `blender_model modifier` adds any modifier type and applies it by default. Pass `apply: false` to keep it live while you tune it. `blender_model boolean` always applies and deletes the cutters unless `keep_cutters: true`. You never *have* to apply for export: the glb export and `blender_export check` both use the evaluated mesh, live modifiers included.
 
 | Before ❌ | After ✅ |
 |---|---|
 | Apply mirror immediately → can't edit → have to undo | Mirror modifier (unapplied) → experiment → apply once it's right |
 | Subdivide before Bevel → edge flow breaks | Mirror → Array → Bevel → Subdivide (correct order) |
-| Applied boolean → cutter object is gone → need it again | Duplicate the cutter first, or keep `apply=false` until the cut is final |
+| Applied boolean → cutter object is gone → need it again | `keep_cutters: true`, or `blender_scene duplicate` the cutter first |
 
-🚩 **Red flag:** About to apply a modifier you may still need to tweak → keep `apply=false`.
+🚩 **Red flag:** About to apply a modifier you may still need to tweak → pass `apply: false`.
 
-**Tools:**
-- `blender_boolean(target, other, op="UNION|DIFFERENCE|INTERSECT", apply=False)`: applying deletes `other`
-- `blender_array(target, count, offset_xyz, apply=False)`: `count` includes the original; `offset_xyz` is a constant offset in *local* units
-- `blender_mirror(target, axis="X|Y|Z", apply=False)`: mirrors across the object's origin
-- `blender_subdivide(target, levels, kind="catmull|simple", apply=False)`
-- `blender_bevel(target, width, segments, edges_selector="all|sharp_angle>=N")`: destructive, local units
+**Tools** (`blender_model modifier`, settings are the Blender modifier's own properties; objects by name, angles in degrees):
+- Mirror: `type: "MIRROR", settings: {use_axis: [true, false, false], mirror_object: "Body"}` — mirrors across the object's origin unless `mirror_object` is set
+- Array: `type: "ARRAY", settings: {count: 4, use_relative_offset: false, use_constant_offset: true, constant_offset_displace: [2, 0, 0]}` — `count` includes the original; the offset is in *local* units
+- Bevel: `type: "BEVEL", settings: {width: 0.05, segments: 2, limit_method: "ANGLE", angle_limit: 30}`
+- Subdivision: `type: "SUBSURF", settings: {levels: 2, render_levels: 2}` (or `subdivision_type: "SIMPLE"`)
+- Solidify, Weld, Decimate, Triangulate, Screw, Wireframe, Displace, Smooth, Weighted Normal: same pattern
+- Boolean: `blender_model boolean` (`name`, `op` union | difference | intersect, `cutters: [...]`, exact solver)
 
 ---
 
@@ -84,51 +85,46 @@
 
 | Before ❌ | After ✅ |
 |---|---|
-| Leg with Scale (0.15, 0.15, 1.1) → `blender_array` offset 2.0 → copies end up 0.3 apart | Apply Scale → offset 2.0 → copies 2 units apart |
+| Leg with Scale (0.15, 0.15, 1.1) → ARRAY offset 2.0 → copies end up 0.3 apart | Apply Scale (or build it at `size` so scale is 1) → copies 2 units apart |
 | Model with Scale (2, 0.5, 1) → export → wrong size in Roblox | Apply Scale → export → correct size |
 | Rotation (45°, 0, 0) → export → faces the wrong way | Apply Rotation → export → correct orientation |
 
 🚩 **Red flag:** About to bevel, array, or export while the object has scale ≠ (1,1,1) or rotation ≠ (0,0,0) → stop and apply first.
 
-**Tools** (a context override is needed because scripts run from a timer):
-```python
-import bpy
-o = bpy.data.objects["YourObject"]
-with bpy.context.temp_override(object=o, active_object=o, selected_objects=[o], selected_editable_objects=[o]):
-    bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
-```
+**Tools:** `blender_scene apply_transform names=["YourObject"]` (rotation and scale; `apply_location: true` bakes the location too). `blender_scene inspect` reports `rotation_applied` / `scale_applied`. Primitives built with `size` already have scale 1; this matters after `blender_scene transform scale|size|rotation`.
 
 ---
 
 ### Rule 5 — Triangle Budget: check before export
 
 **Budget:**
-- `blender_export_to_roblox` defaults to `max_triangles=10000` per mesh, a safe budget for a Roblox MeshPart. The EditableMesh import route caps at 20,000.
+- Roblox's hard limit is 20,000 triangles per MeshPart. `blender_export export` refuses anything over `max_triangles` (default 20,000); set it lower to enforce your budget.
 - Small props: aim for 500–3,000. Use `segments=12`–`16` on round primitives.
 - Over budget → lower subdivision levels, Decimate modifier, or manual retopo.
 
 | Before ❌ | After ✅ |
 |---|---|
 | Subdivide level 4 → 80k tris → export refused | Subdivide level 2 → 8k tris → export passes |
-| Guess the tri count from `blender_get_tree` polys | `polys` are faces: a quad = 2 tris. Let the export check count it. |
+| Guess the tri count from face counts | `blender_scene list`/`inspect` and `blender_export check` report real triangles (modifiers included). |
 
 🚩 **Red flag:** About to add subdivision levels without a rough idea of the result → estimate first (each Catmull-Clark level ×4 faces).
 
 **Tools:**
-- `blender_export_to_roblox(target, path, format="glb", max_triangles=10000)`
-  - Counts triangles on the evaluated mesh and refuses over budget with `{reason: "triangle_budget_exceeded", count}` without writing a file. That makes it the cheapest triangle check.
+- `blender_export check names=[…]`: triangles per mesh plus every other Roblox readiness issue.
+- `blender_model lowpoly name=… ratio=0.5` (or `planar_angle`) to cut triangles; it reports before/after.
+- `blender_export export` refuses over budget with `{reason: "triangle_budget_exceeded", over: {name: count}}` without writing a file.
 
 ---
 
 ## Quality Checklist (before export)
 
-Check every item before calling `blender_export_to_roblox`:
+Run `blender_export check` and clear every item before `blender_export export`:
 
 - [ ] No n-gons where the mesh deforms
 - [ ] Modifiers you want baked are live or applied (both export correctly)
 - [ ] Scale + Rotation applied
-- [ ] Parts joined into ONE object (export writes only `target`); one material if there's no Open Cloud key
-- [ ] Size checked with `blender_get_bounds` at the intended stud size
+- [ ] Parts that form one asset joined (`blender_scene join`); flat colors baked to one palette material (`blender_material palette`)
+- [ ] Size checked with `blender_scene inspect` at the intended stud size; origin at the bottom center (`blender_scene origin`)
 - [ ] Tri count ≤ budget (the export refuses otherwise)
 - [ ] Normals point outward (recalculate after booleans and mirrors; see below)
 
@@ -177,19 +173,20 @@ bm.free()
 
 | Task | Tool |
 |------|------|
-| Create primitive | `blender_create_primitive(kind, name, location, rotation°, scale, segments)` |
-| Move / rotate / scale | `blender_set_transform(name, location, rotation°, scale)` |
-| Boolean | `blender_boolean(target, other, op, apply=False)` |
-| Array | `blender_array(target, count, offset_xyz, apply=False)` |
-| Mirror | `blender_mirror(target, axis, apply=False)` |
-| Subdivide | `blender_subdivide(target, levels, kind, apply=False)` |
-| Bevel | `blender_bevel(target, width, segments, edges_selector)` |
-| Set material | `blender_set_material(target, base_color, roughness, metallic)` |
-| Custom ops | `blender_execute_python(code)` (mind the blocked substrings in the skill) |
-| Size / position check | `blender_get_bounds(name)` → `{min, max}` |
-| Scene check | `blender_get_tree()` → objects, verts, polys |
-| Export | `blender_export_to_roblox(target, path, format, max_triangles)` |
-| Checkpoint | `blender_save_as(path)` before risky steps |
+| Create primitive | `blender_model primitive` (kind, size, location, rotation°, segments) |
+| Move / rotate / resize | `blender_scene transform` (location, rotation°, scale, size, offset) |
+| Any modifier | `blender_model modifier` (type, settings, apply) |
+| Boolean | `blender_model boolean` (op, cutters, keep_cutters) |
+| Low-poly look | `blender_model lowpoly` / `shade` |
+| Clean up | `blender_model cleanup` (merge doubles, loose geometry, normals) |
+| Color regions | `blender_material set` (color, faces) → `blender_material palette` |
+| Custom ops | `blender_python` |
+| Size / position check | `blender_scene inspect` → bounds, size, triangles |
+| Scene check | `blender_scene list` |
+| Look at it | `blender_view render` (works without a window) |
+| Readiness | `blender_export check` |
+| Export | `blender_export export` (names, path, format, max_triangles) |
+| Checkpoint | `blender_scene save` before risky steps |
 
 ---
 
@@ -197,40 +194,40 @@ bm.free()
 
 **Task:** Build a wooden chair at Roblox scale (1 unit = 1 stud): seat 2.5 × 2.5 × 0.3 with its top at 2.5, four legs 0.3 × 0.3 × 2.2.
 
-1. **Primitives** (the cube is 2 units across, so scale = size / 2)
+1. **Primitives** at their real size (scale stays 1)
    ```
-   blender_create_primitive(kind="cube", name="Seat", location=[0, 0, 2.35], scale=[1.25, 1.25, 0.15])
-   blender_create_primitive(kind="cube", name="Legs", location=[1.0, 1.0, 1.1], scale=[0.15, 0.15, 1.1])
-   ```
-
-2. **Apply scale** on both (Rule 4 snippet, once per object), so the offsets and bevel below are in real units.
-
-3. **Array the legs** (offsets now in studs; each array applies, so the second duplicates the pair)
-   ```
-   blender_array(target="Legs", count=2, offset_xyz=[-2.0, 0, 0])
-   blender_array(target="Legs", count=2, offset_xyz=[0, -2.0, 0])
+   blender_model primitive kind=cube name=Seat size=[2.5, 2.5, 0.3] location=[0, 0, 2.35]
+   blender_model primitive kind=cube name=Legs size=[0.3, 0.3, 2.2] location=[1.0, 1.0, 1.1]
    ```
 
-4. **Detail**
+2. **Array the legs** (each array applies, so the second duplicates the pair)
    ```
-   blender_bevel(target="Seat", width=0.05, segments=2, edges_selector="all")
-   ```
-
-5. **Join, then check size**
-   ```
-   blender_execute_python(code=<the join snippet from the skill, parts ("Seat", "Legs"), renamed "Chair">)
-   blender_get_bounds(name="Chair")   → expect min ≈ [-1.25, -1.25, 0], max ≈ [1.25, 1.25, 2.5]
+   blender_model modifier name=Legs type=ARRAY settings={count: 2, use_relative_offset: false, use_constant_offset: true, constant_offset_displace: [-2.0, 0, 0]}
+   blender_model modifier name=Legs type=ARRAY settings={count: 2, use_relative_offset: false, use_constant_offset: true, constant_offset_displace: [0, -2.0, 0]}
    ```
 
-6. **Material** (one material keeps the EditableMesh route intact)
+3. **Detail**
    ```
-   blender_set_material(target="Chair", base_color=[0.6, 0.4, 0.2], roughness=0.8)
+   blender_model modifier name=Seat type=BEVEL settings={width: 0.05, segments: 2}
    ```
 
-7. **Export + import**
+4. **Join, set the origin, check size**
    ```
-   blender_export_to_roblox(target="Chair", path="chair.glb", max_triangles=3000)
-   import_blender_model(local_path=<returned path>, name="WoodenChair")
+   blender_scene join names=["Seat", "Legs"] new_name=Chair
+   blender_scene origin names=["Chair"] to=bottom
+   blender_scene inspect name=Chair   → expect size ≈ [2.5, 2.5, 2.5]
+   ```
+
+5. **Material** (one material → one MeshPart)
+   ```
+   blender_material set name=Chair color="#996633" roughness=0.8
+   ```
+
+6. **Check, export, import**
+   ```
+   blender_export check names=["Chair"]
+   blender_export export names=["Chair"] path=chair.glb max_triangles=3000
+   asset import file=<returned path> name=WoodenChair      (roblox tool)
    ```
 
 ---
