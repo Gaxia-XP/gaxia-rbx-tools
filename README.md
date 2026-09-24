@@ -11,7 +11,9 @@ It gives an AI agent (Claude Code, or any MCP client) 85 tools inside a live Stu
 
 🇹🇭 [อ่านภาษาไทย](README.th.md)
 
-<!-- TODO: demo GIF — one prompt → AI builds an obby → playtests it → fixes a bug -->
+![Demo: the agent builds an obby, playtests it with an NPC, moves a pad the NPC can't reach, and re-tests](docs/media/demo.gif)
+
+*The agent builds a 5-stage obby, runs an R15 NPC through every stage in a playtest, finds a jump in stage 2 the NPC can't make, moves that pad, and re-tests until all 5 stages clear. Real Studio footage, sped up.*
 
 ## Why this instead of Studio's built-in MCP server?
 
