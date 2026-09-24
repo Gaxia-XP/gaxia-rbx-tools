@@ -420,7 +420,8 @@ const RAW_TOOLS = [
       type: "object",
       properties: {
         path: { type: "string" },
-        args: { type: "array", description: "Arguments to pass to the event." },
+        // `items: {}` = any JSON value; Gemini rejects arrays without `items`.
+        args: { type: "array", items: {}, description: "Arguments to pass to the event." },
         player_name: { type: "string", description: "RemoteEvent only: target specific player via FireClient." },
       },
       required: ["path"],
@@ -607,12 +608,12 @@ const RAW_TOOLS = [
     inputSchema: {
       type: "object",
       properties: {
+        // Plain array, not oneOf(string|array): Gemini rejects oneOf. The plugin
+        // still accepts a bare string for clients that send one.
         paths: {
-          oneOf: [
-            { type: "string" },
-            { type: "array", items: { type: "string" } },
-          ],
-          description: "Single path or list of dotted paths.",
+          type: "array",
+          items: { type: "string" },
+          description: "Dotted paths to select (one or more).",
         },
         focus: { type: "boolean", description: "Also point the camera at the first selection." },
       },

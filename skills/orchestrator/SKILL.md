@@ -111,6 +111,8 @@ If any tool returns `"timeout"`:
 3. If Studio is open but still not connected → click the **Multi-AI > MCP** toolbar button to restart polling.
 4. Still failing, or the plugin was never installed → run the `roblox-mcp:setup` skill.
 
+If a tool returns `tool not enabled`, the user limited the tool list with `ROBLOX_MCP_TOOLSETS`. Don't work around it with `run_luau`; tell them which toolset to add (see `references/multi-studio.md`).
+
 With several Studio windows or several Claude Code sessions open, calls may not reach the Studio you expect. Read `references/multi-studio.md` and use `list_studios` / `attach_studio`.
 
 ### Blender connection check

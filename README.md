@@ -134,22 +134,22 @@ With the plugin installed, the `orchestrator` skill has Claude Code plan the wor
 
 ## Tools (85)
 
-| Area | Tools |
+| Area (toolset) | Tools |
 |---|---|
-| **Instances** | `create_part` · `create_parts` · `create_instance` · `create_script` · `duplicate_instance` · `delete_instance` · `set_property` · `batch_set_property` · `rename_instance` · `move_instance` · `insert_model` · `align_to` · `drop_to_ground` · `array_clone` |
-| **Explore** | `get_tree` · `get_properties` · `get_bounds` · `find_instances` · `validate_path` · `get_selection` · `workspace_overview` · `diff_workspace` |
-| **Scripts & Luau** | `read_script` · `update_script` · `script_grep` · `multi_edit` · `luau_typecheck` · `run_luau` |
-| **Spatial** | `raycast` · `get_parts_in_region` · `find_path` |
-| **Playtest** | `start_stop_play` · `run_script_in_play_mode` · `simulate_input` · `humanoid_move` · `npc_walk_path` · `create_humanoid_model` · `profile_play_mode` |
-| **Camera & visual debug** | `set_camera` · `select_instance` · `snapshot_camera` · `restore_camera` · `add_marker` · `add_highlight` · `create_beam` · `create_particle_burst` |
-| **Screenshots & console** | `capture_studio_window` · `take_screenshot` · `screenshot_diff` · `get_console_output` · `clear_console_output` |
-| **Tags & attributes** | `apply_tag` · `get_tagged` · `get_attributes` · `set_attribute` · `find_by_attribute` |
-| **World, audio & animation** | `fill_terrain` · `set_lighting` · `play_sound_preview` · `play_sound_in_world` · `tween_property` · `tween_multi` · `play_animation` · `stop_animations` |
-| **Physics** | `weld_parts` · `set_collision_group` · `set_collision_groups_collidable` |
-| **Player (Play mode)** | `give_tool` · `fire_remote` · `get_player_info` · `set_humanoid` · `teleport_player` · `respawn_player` |
-| **Assets & import** | `get_asset_info` · `roblox_upload_asset` · `roblox_insert_uploaded_model` · `import_blender_model` |
-| **Multi-Studio sessions** | `list_studios` · `attach_studio` · `detach_studio` · `session_status` |
-| **State** | `get_studio_mode` · `get_connection_status` · `undo` · `redo` |
+| **Instances** (`instances`) | `create_part` · `create_parts` · `create_instance` · `create_script` · `duplicate_instance` · `delete_instance` · `set_property` · `batch_set_property` · `rename_instance` · `move_instance` · `insert_model` · `align_to` · `drop_to_ground` · `array_clone` |
+| **Explore** (`explore`) | `get_tree` · `get_properties` · `get_bounds` · `find_instances` · `validate_path` · `get_selection` · `workspace_overview` · `diff_workspace` |
+| **Scripts & Luau** (`scripts`) | `read_script` · `update_script` · `script_grep` · `multi_edit` · `luau_typecheck` · `run_luau` |
+| **Spatial** (`spatial`) | `raycast` · `get_parts_in_region` · `find_path` |
+| **Playtest** (`playtest`) | `start_stop_play` · `run_script_in_play_mode` · `simulate_input` · `humanoid_move` · `npc_walk_path` · `create_humanoid_model` · `profile_play_mode` |
+| **Camera & visual debug** (`visual`) | `set_camera` · `select_instance` · `snapshot_camera` · `restore_camera` · `add_marker` · `add_highlight` · `create_beam` · `create_particle_burst` |
+| **Screenshots & console** (`screenshots`) | `capture_studio_window` · `take_screenshot` · `screenshot_diff` · `get_console_output` · `clear_console_output` |
+| **Tags & attributes** (`tags`) | `apply_tag` · `get_tagged` · `get_attributes` · `set_attribute` · `find_by_attribute` |
+| **World, audio & animation** (`world`) | `fill_terrain` · `set_lighting` · `play_sound_preview` · `play_sound_in_world` · `tween_property` · `tween_multi` · `play_animation` · `stop_animations` |
+| **Physics** (`physics`) | `weld_parts` · `set_collision_group` · `set_collision_groups_collidable` |
+| **Player (Play mode)** (`player`) | `give_tool` · `fire_remote` · `get_player_info` · `set_humanoid` · `teleport_player` · `respawn_player` |
+| **Assets & import** (`assets`) | `get_asset_info` · `roblox_upload_asset` · `roblox_insert_uploaded_model` · `import_blender_model` |
+| **Multi-Studio sessions** (`sessions`) | `list_studios` · `attach_studio` · `detach_studio` · `session_status` |
+| **State** (`state`) | `get_studio_mode` · `get_connection_status` · `undo` · `redo` |
 
 `simulate_input`, `take_screenshot`, `capture_studio_window`, and `screenshot_diff` are Windows-only.
 
@@ -163,6 +163,38 @@ To run the old single-session bridge instead, set `ROBLOX_MCP_MODE=inline`.
 
 `blender/` contains a second MCP server (port 8766) and a Blender add-on with 16 tools: primitives, booleans, arrays, mirror, bevel, materials, screenshots, and `blender_export_to_roblox`. It's tested on Blender 4.5 LTS and 5.0. See [blender/addon/README.md](blender/addon/README.md).
 
+## Other MCP clients
+
+The tools work in any MCP client over stdio. The subagents and skills are built for Claude Code. [`AGENTS.md`](AGENTS.md) points other coding agents (Codex, Cursor, Copilot, …) to the same orchestrator guide, and the skills in `skills/` use the open `SKILL.md` format.
+
+| Client | Notes |
+|---|---|
+| **Cursor** | Cursor caps active tools at about 40 across all servers. Set `ROBLOX_MCP_TOOLSETS=core` (37 tools), and turn off the `blender` server unless you need it. |
+| **VS Code (Copilot agent mode)** | VS Code caps a request at 128 tools. All 101 fit on their own; if other servers push you over, narrow with `ROBLOX_MCP_TOOLSETS`. |
+| **Gemini CLI / Gemini models** | Tool schemas stay inside the JSON Schema subset Gemini accepts (no `oneOf`/`anyOf`/`allOf`, every array has `items`). A CI test enforces this. |
+
+The limits above are the clients' documented caps. CI and Claude Code are the tested paths. Reports from other clients are welcome.
+
+Start the server through `launch.mjs`, which installs npm dependencies on first run. Cursor example:
+
+```json
+{
+  "mcpServers": {
+    "roblox": {
+      "command": "node",
+      "args": ["C:\\dev\\roblox-mcp\\launch.mjs", "server/server.mjs"],
+      "env": { "ROBLOX_MCP_TOOLSETS": "core" }
+    }
+  }
+}
+```
+
+### Toolsets
+
+`ROBLOX_MCP_TOOLSETS` takes a comma-separated list of toolset names (the lowercase names in the [Tools](#tools-85) table), the `core` preset (`state`, `explore`, `scripts`, `instances`, `screenshots` = 37 tools), or single tool names. `state` is always included. Unset or `all` exposes everything.
+
+Examples: `core` · `core,playtest` (44 tools) · `explore,scripts,npc_walk_path`. If something calls a hidden tool, the server answers `tool not enabled`.
+
 ## Configuration
 
 | Variable | Default | Purpose |
@@ -171,6 +203,7 @@ To run the old single-session bridge instead, set `ROBLOX_MCP_MODE=inline`.
 | `ROBLOX_MCP_TOKEN` | machine token | Shared secret between server and plugin. By default, one is generated and stored in `%LOCALAPPDATA%\Roblox-MCP\broker-token`. |
 | `ROBLOX_MCP_MODE` | `broker` | `inline` = single-session bridge, no broker |
 | `ROBLOX_MCP_TARGET` | — | Pin this session to a specific Studio |
+| `ROBLOX_MCP_TOOLSETS` | `all` | Expose only some tools. See [Toolsets](#toolsets). |
 | `ROBLOX_OPEN_CLOUD_API_KEY` / `ROBLOX_OPEN_CLOUD_CREATOR_ID` | — | Needed for `roblox_upload_asset` and Open Cloud mesh import |
 
 ## Security
