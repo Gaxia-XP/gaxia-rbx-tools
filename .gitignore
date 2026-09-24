@@ -17,6 +17,7 @@ desktop.ini
 # Logs / runtime
 *.log
 .tmp/
+.roblox-mcp-install.lock*
 
 # Roblox local
 *.rbxlx.lock
