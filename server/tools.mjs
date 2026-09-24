@@ -553,7 +553,7 @@ const DESIGN = {
   description:
     "Design references and concept images, kept on this machine (ROBLOX_MCP_REFS_DIR, default %LOCALAPPDATA%/Roblox-MCP/refs). Use before building UI, models, or maps: find references, generate or sketch a concept, and agree on it with the user.\n" +
     "• fetch: download the image at `url`, or the main images of a web page (`max_images`, default 4), save them as references, and show them to you.\n" +
-    "• generate: make a concept image from `prompt` (`size` 1024x1024 | 1536x1024 | 1024x1536) with the configured provider: OpenAI (OPENAI_API_KEY) or Gemini (GEMINI_API_KEY); `references` (saved image paths) guide Gemini.\n" +
+    "• generate: make a concept image from `prompt` (`size` 1024x1024 | 1536x1024 | 1024x1536) with the configured provider: OpenAI (OPENAI_API_KEY) or Gemini (GEMINI_API_KEY); `references` (names of images saved on the board) guide Gemini.\n" +
     "• sketch: draw a PNG yourself: `pixels` (rows of characters) + `palette` {char: \"#hex\"} for pixel art (scaled up by `scale`), or `shapes` [{type: rect|circle|ellipse|line|polygon|text, x, y, w, h, r, rx, ry, points, x2, y2, fill, stroke, width, text, size}] on a `width`×`height` canvas with `background`. Use it for layout wireframes, silhouettes, palettes, and pixel sprites.\n" +
     "• list: saved references (name, file, source, note).\n" +
     "• show: view a saved reference again by `name` or `path`.\n" +
@@ -569,7 +569,7 @@ const DESIGN = {
       prompt: str("generate: what to draw. Include style, view (front/side/3-4), background, and colors."),
       size: { type: "string", enum: ["1024x1024", "1536x1024", "1024x1536"], description: "generate: image size (default 1024x1024)." },
       provider: { type: "string", enum: ["openai", "gemini"], description: "generate: override the provider picked from the API keys." },
-      references: strs("generate: saved image paths or names that guide the image (Gemini)."),
+      references: strs("generate: names (or file paths) of images saved on the design board that guide the image (Gemini). Other files are refused."),
       pixels: strs("sketch: pixel rows; each character is a palette key; space or '.' = transparent."),
       palette: obj("sketch: {char: \"#RRGGBB\" or \"#RRGGBBAA\"}."),
       scale: num("sketch pixels: output pixels per pixel (default 16)."),

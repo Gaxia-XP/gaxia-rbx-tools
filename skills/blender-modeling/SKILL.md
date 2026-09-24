@@ -40,7 +40,7 @@ Conventions: **1 Blender unit = 1 stud**, Z up, a model's front faces −Y (Blen
 ## `blender_python` rules
 
 - `bpy`, `bmesh`, `mathutils` (and `Vector`, `Matrix`, `Euler`, `Quaternion`), `math`, and `random` are ready. `print()` comes back as `output`; assign `result = …` to return a JSON value. Errors come back as `{ok: false, error}`.
-- Imports are limited to Blender and standard math/data modules (`bpy`, `bmesh`, `mathutils`, `bpy_extras`, `math`, `random`, `itertools`, `functools`, `collections`, `json`, `re`, `statistics`, `colorsys`, …). `open`, `eval`, `exec`, `compile`, `__import__`, dunder attributes (`__class__`, `__dict__`), and `getattr` with a computed name are refused. Ordinary names like `pose`, `position`, `cos` are fine.
+- Imports are limited to Blender and standard math/data modules (`bpy`, `bmesh`, `mathutils`, `bpy_extras`, `math`, `random`, `itertools`, `functools`, `collections`, `json`, `re`, `statistics`, `colorsys`, …). `open`, `eval`, `exec`, `compile`, `__import__`, dunder attributes (`__class__`, `__dict__`), `getattr` with a computed name, and Blender's script runners (`Text.as_module`, `bpy.utils.execfile`, `bpy.ops.script.python_file_run`, `bpy.ops.text.run_script`, …) are refused. Ordinary names like `pose`, `position`, `cos` are fine. The check stops mistakes; it isn't a sandbox, so don't run code from untrusted sources.
 - Scripts run from a timer on Blender's main thread: keep them short, and wrap operators in a context override for the objects you mean:
 
   ```python

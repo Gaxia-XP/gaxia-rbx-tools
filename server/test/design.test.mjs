@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, existsSync } from "node:fs";
+import { mkdtempSync, rmSync, existsSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { crc32, parseColor, renderPixels, renderShapes, imageSize, sniffImageType, encodePng } from "../lib/png.mjs";
@@ -59,10 +59,19 @@ test("renderShapes draws every shape type and reports bad ones", () => {
 
 // ── network guard ──────────────────────────────────────────────────────────
 test("isPrivateAddress covers loopback, private, link-local, CGNAT, and IPv6 ranges", () => {
-  for (const ip of ["127.0.0.1", "10.1.2.3", "172.16.0.1", "172.31.255.255", "192.168.1.1", "169.254.1.1", "100.64.0.1", "0.0.0.0", "::1", "fe80::1", "fd00::1", "::ffff:127.0.0.1", "224.0.0.1"]) {
+  for (const ip of ["127.0.0.1", "10.1.2.3", "172.16.0.1", "172.31.255.255", "192.168.1.1", "169.254.1.1", "100.64.0.1", "0.0.0.0", "::1", "fe80::1", "fd00::1", "::ffff:127.0.0.1", "224.0.0.1", "198.18.0.1", "240.0.0.1"]) {
     assert.equal(isPrivateAddress(ip), true, ip);
   }
   for (const ip of ["8.8.8.8", "172.32.0.1", "93.184.216.34", "2606:4700::1111"]) assert.equal(isPrivateAddress(ip), false, ip);
+});
+
+test("isPrivateAddress sees IPv4 hidden inside IPv6 addresses", () => {
+  // new URL("http://[::ffff:127.0.0.1]/") normalizes the host to ::ffff:7f00:1.
+  for (const ip of ["::", "::ffff:7f00:1", "::ffff:a00:1", "::7f00:1", "64:ff9b::7f00:1", "2002:c0a8:101::", "2001::1", "ff02::1"]) {
+    assert.equal(isPrivateAddress(ip), true, ip);
+  }
+  for (const ip of ["::ffff:8.8.8.8", "::ffff:808:808", "64:ff9b::808:808", "2002:808:808::1"]) assert.equal(isPrivateAddress(ip), false, ip);
+  assert.equal(isPrivateAddress("not-an-ip"), true);
 });
 
 test("assertPublicUrl refuses local targets and non-http schemes", async () => {
@@ -72,6 +81,8 @@ test("assertPublicUrl refuses local targets and non-http schemes", async () => {
   await assert.rejects(assertPublicUrl("https://evil.example/a.png", privateResolver), /private\/local/);
   await assert.rejects(assertPublicUrl("http://localhost:8765/poll", publicResolver), /local address/);
   await assert.rejects(assertPublicUrl("http://127.0.0.1:8765/", publicResolver), /private\/local/);
+  await assert.rejects(assertPublicUrl("http://[::ffff:127.0.0.1]:8765/", publicResolver), /private\/local/);
+  await assert.rejects(assertPublicUrl("http://2130706433:8765/", publicResolver), /private\/local/); // 127.0.0.1
   await assert.rejects(assertPublicUrl("file:///etc/passwd", publicResolver), /only http and https/);
   await assert.rejects(assertPublicUrl("not a url", publicResolver), /not a valid URL/);
 });
@@ -85,6 +96,32 @@ function fakeFetch(routes) {
   };
 }
 const resolver = async (host) => [{ address: host === "internal.test" ? "192.168.0.10" : "93.184.216.34" }];
+
+test("safeFetch checks the address it connects to (no second DNS answer to rebind to)", async () => {
+  let lookups = 0;
+  const rebinding = async () => { lookups++; return [{ address: "127.0.0.1" }]; };
+  await assert.rejects(safeFetch("http://rebind.test:9/x", { resolver: rebinding, timeoutMs: 5000 }), /private\/local.*127\.0\.0\.1/);
+  assert.equal(lookups, 1); // resolved once, by the socket itself
+  const never = async () => { throw new Error("must not resolve an IP literal"); };
+  await assert.rejects(safeFetch("http://[::ffff:7f00:1]:9/", { resolver: never }), /private\/local/);
+});
+
+// A body that never ends and ignores abort signals.
+const endless = (chunk = 16, everyMs = 10) => new ReadableStream({
+  async pull(controller) {
+    await new Promise((r) => setTimeout(r, everyMs));
+    controller.enqueue(new Uint8Array(chunk));
+  },
+});
+
+test("safeFetch's timeout covers the body, and the size cap applies while it streams", async () => {
+  const slow = async () => new Response(endless(), { status: 200, headers: { "content-type": "image/png" } });
+  const t0 = Date.now();
+  await assert.rejects(safeFetch("https://site.test/slow.png", { fetchImpl: slow, resolver, timeoutMs: 200 }), /took longer than/);
+  assert.ok(Date.now() - t0 < 3000, "the timeout ended the read");
+  const flood = async () => new Response(endless(4096, 1), { status: 200 });
+  await assert.rejects(safeFetch("https://site.test/flood", { fetchImpl: flood, resolver, maxBytes: 20_000, timeoutMs: 10_000 }), /larger than 20000/);
+});
 
 test("safeFetch re-checks every redirect hop", async () => {
   const fetchImpl = fakeFetch({ "https://site.test/go": { redirect: "http://internal.test/secret" } });
@@ -180,6 +217,32 @@ test("design generate picks a provider from the keys and saves the concept", asy
     assert.equal(r.content[1].type, "image");
     const none = await designGenerate({ prompt: "x" }, { dir, env: {}, fetchImpl });
     assert.equal(none.isError, true);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("design generate only sends images saved on the board to the provider", async () => {
+  const dir = tmp();
+  try {
+    designSketch({ pixels: ["ab"], palette: { a: "#000", b: "#fff" }, scale: 4, name: "hero" }, { dir });
+    const secret = join(dir, "token.txt");
+    writeFileSync(secret, "sk-not-an-image");
+    const sent = [];
+    const fetchImpl = async (_url, init) => {
+      sent.push(JSON.parse(init.body));
+      return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ inlineData: { mimeType: "image/png", data: PNG.toString("base64") } }] } }] }), { status: 200 });
+    };
+    const env = { GEMINI_API_KEY: "g" };
+    for (const ref of [secret, join(tmpdir(), "elsewhere.png"), "nope"]) {
+      const r = await designGenerate({ prompt: "castle", references: [ref] }, { dir, env, fetchImpl });
+      assert.equal(r.isError, true, ref);
+      assert.match(r.content[0].text, /not on the design board/);
+    }
+    assert.equal(sent.length, 0);
+    const ok = await designGenerate({ prompt: "castle", references: ["hero"] }, { dir, env, fetchImpl });
+    assert.equal(ok.isError, undefined);
+    assert.equal(sent[0].contents[0].parts[0].inlineData.mimeType, "image/png");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

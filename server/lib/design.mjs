@@ -5,19 +5,26 @@
  * draws sketches and pixel art (lib/png.mjs), and keeps everything in
  * ROBLOX_MCP_REFS_DIR with a small manifest so the model can refer back by name.
  *
- * Network safety: only http(s) URLs, every hop's host is resolved and rejected
- * if it points at a loopback/private/link-local address (so a page can't make
- * this server poke the local broker or the LAN), redirects are followed
- * manually (max 5), and downloads are capped.
+ * Network safety: only http(s) URLs. A host is resolved when the socket
+ * connects, and the connection is refused if any address is loopback, private,
+ * link-local, or otherwise non-public (IPv4 hidden in IPv6 forms included), so
+ * a page can't make this server poke the local broker or the LAN, and a second
+ * DNS answer can't rebind it there. Redirects are followed manually (max 5) and
+ * re-checked; each download is time-limited and capped while it streams.
  */
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
 import { join, resolve, basename, extname } from "node:path";
 import { homedir } from "node:os";
 import { lookup } from "node:dns/promises";
 import net from "node:net";
+import http from "node:http";
+import https from "node:https";
+import zlib from "node:zlib";
+import { pipeline } from "node:stream";
 import { renderPixels, renderShapes, sniffImageType, imageSize } from "./png.mjs";
 
 const MAX_DOWNLOAD = 12 * 1024 * 1024;      // bytes per file
+const FETCH_TIMEOUT_MS = 20_000;            // per request, headers and body
 const MAX_RETURN = 3_700_000;               // raw bytes per image returned to the model (~5 MB base64)
 const VIEWABLE = new Set(["image/png", "image/jpeg", "image/gif", "image/webp"]);
 const EXT = { "image/png": ".png", "image/jpeg": ".jpg", "image/gif": ".gif", "image/webp": ".webp", "image/svg+xml": ".svg", "image/avif": ".avif", "image/bmp": ".bmp" };
@@ -71,7 +78,9 @@ export function saveRef({ bytes, mime, name, source, note, kind }, dir = refsDir
   return entry;
 }
 
-function findRef({ name, path }, dir = refsDir()) {
+// A board entry by name or by its file path. With `savedOnly: false`, a path
+// that isn't on the board is returned as an ad-hoc entry.
+function findRef({ name, path }, dir = refsDir(), { savedOnly = false } = {}) {
   const m = loadManifest(dir);
   if (name) {
     const hit = m.items.find((i) => i.name === name) || m.items.find((i) => i.name === slug(name));
@@ -79,7 +88,9 @@ function findRef({ name, path }, dir = refsDir()) {
   }
   if (path) {
     const abs = resolve(path);
-    return m.items.find((i) => resolve(i.file) === abs) || { name: basename(abs), file: abs };
+    const hit = m.items.find((i) => resolve(i.file) === abs);
+    if (hit || savedOnly) return hit || null;
+    return { name: basename(abs), file: abs };
   }
   return null;
 }
@@ -98,62 +109,198 @@ function describeEntry(e, extra = {}) {
 
 // ── network guard ──────────────────────────────────────────────────────────
 
-export function isPrivateAddress(ip) {
-  if (net.isIPv4(ip)) {
-    const [a, b] = ip.split(".").map(Number);
-    return a === 0 || a === 10 || a === 127 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) ||
-      (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127) || a >= 224;
+// Never fetched: this host, private networks, link-local, CGNAT, multicast,
+// and reserved or documentation ranges.
+const BLOCKED_V4 = new net.BlockList();
+for (const [addr, prefix] of [
+  ["0.0.0.0", 8], ["10.0.0.0", 8], ["100.64.0.0", 10], ["127.0.0.0", 8], ["169.254.0.0", 16],
+  ["172.16.0.0", 12], ["192.0.0.0", 24], ["192.0.2.0", 24], ["192.88.99.0", 24], ["192.168.0.0", 16],
+  ["198.18.0.0", 15], ["198.51.100.0", 24], ["203.0.113.0", 24], ["224.0.0.0", 4], ["240.0.0.0", 4],
+]) BLOCKED_V4.addSubnet(addr, prefix, "ipv4");
+
+const BLOCKED_V6 = new net.BlockList();
+for (const [addr, prefix] of [
+  ["::", 96],          // unspecified, loopback, IPv4-compatible
+  ["64:ff9b:1::", 48], // local-use NAT64
+  ["100::", 64],       // discard
+  ["2001::", 32],      // Teredo
+  ["2001:db8::", 32],  // documentation
+  ["fc00::", 7],       // unique local
+  ["fe80::", 10],      // link-local
+  ["fec0::", 10],      // site-local (deprecated)
+  ["ff00::", 8],       // multicast
+]) BLOCKED_V6.addSubnet(addr, prefix, "ipv6");
+
+// The 16 bytes of an IPv6 address ("::ffff:7f00:1", "::ffff:127.0.0.1", ...).
+function ipv6Bytes(ip) {
+  let s = ip.toLowerCase().split("%")[0];
+  let tail = null;
+  const dotted = /(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(s);
+  if (dotted) {
+    tail = dotted.slice(1).map(Number);
+    s = s.slice(0, dotted.index) + "0:0";
   }
-  if (net.isIPv6(ip)) {
-    const v = ip.toLowerCase();
-    if (v === "::" || v === "::1") return true;
-    if (v.startsWith("fe8") || v.startsWith("fe9") || v.startsWith("fea") || v.startsWith("feb")) return true; // link-local
-    if (v.startsWith("fc") || v.startsWith("fd")) return true; // unique local
-    if (v.startsWith("ff")) return true; // multicast
-    const mapped = v.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/);
-    if (mapped) return isPrivateAddress(mapped[1]);
-    return false;
+  const halves = s.split("::");
+  if (halves.length > 2) return null;
+  const head = halves[0] ? halves[0].split(":") : [];
+  const rest = halves.length === 2 ? (halves[1] ? halves[1].split(":") : []) : null;
+  const groups = rest === null ? head : [...head, ...Array(Math.max(0, 8 - head.length - rest.length)).fill("0"), ...rest];
+  if (groups.length !== 8) return null;
+  const bytes = [];
+  for (const g of groups) {
+    const v = parseInt(g, 16);
+    if (!/^[0-9a-f]{1,4}$/.test(g) || Number.isNaN(v)) return null;
+    bytes.push(v >> 8, v & 0xff);
   }
-  return true;
+  if (tail) bytes.splice(12, 4, ...tail);
+  return bytes;
 }
 
-export async function assertPublicUrl(raw, resolver = lookup) {
+// The IPv4 address inside an IPv6 one: mapped (::ffff:a.b.c.d), compatible
+// (::a.b.c.d), NAT64 (64:ff9b::a.b.c.d), or 6to4 (2002:aabb:ccdd::).
+function embeddedIPv4(b) {
+  const zero = (from, to) => b.slice(from, to).every((x) => x === 0);
+  const at = (i) => b.slice(i, i + 4).join(".");
+  if (zero(0, 10) && b[10] === 0xff && b[11] === 0xff) return at(12);
+  if (zero(0, 12)) return at(12);
+  if (b[0] === 0x00 && b[1] === 0x64 && b[2] === 0xff && b[3] === 0x9b && zero(4, 12)) return at(12);
+  if (b[0] === 0x20 && b[1] === 0x02) return at(2);
+  return null;
+}
+
+export function isPrivateAddress(ip) {
+  const family = net.isIP(ip);
+  if (family === 4) return BLOCKED_V4.check(ip, "ipv4");
+  if (family === 6) {
+    const bytes = ipv6Bytes(ip);
+    if (!bytes) return true;
+    const v4 = embeddedIPv4(bytes);
+    if (v4 !== null && BLOCKED_V4.check(v4, "ipv4")) return true;
+    return BLOCKED_V6.check(ip.split("%")[0], "ipv6");
+  }
+  return true; // not an IP address
+}
+
+// Scheme and host checks that need no DNS (IP-literal hosts are checked here).
+function checkUrl(raw) {
   let u;
   try { u = new URL(raw); } catch { throw new Error(`not a valid URL: ${raw}`); }
   if (u.protocol !== "http:" && u.protocol !== "https:") throw new Error("only http and https URLs are allowed");
   const host = u.hostname.replace(/^\[|\]$/g, "");
-  if (host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local")) throw new Error(`refusing to fetch a local address (${host})`);
-  const addrs = net.isIP(host) ? [{ address: host }] : await resolver(host, { all: true });
-  if (!addrs.length) throw new Error(`can't resolve ${host}`);
-  for (const a of addrs) {
-    if (isPrivateAddress(a.address)) throw new Error(`refusing to fetch a private/local address (${host} → ${a.address})`);
-  }
+  if (!host || host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local")) throw new Error(`refusing to fetch a local address (${host})`);
+  if (net.isIP(host) && isPrivateAddress(host)) throw new Error(`refusing to fetch a private/local address (${host})`);
   return u;
 }
 
-// fetch with manual, re-validated redirects and a size cap.
-export async function safeFetch(url, { accept = "*/*", maxBytes = MAX_DOWNLOAD, fetchImpl = fetch, resolver = lookup } = {}) {
+async function checkAddresses(host, resolver) {
+  const addrs = await resolver(host, { all: true });
+  if (!addrs || !addrs.length) throw new Error(`can't resolve ${host}`);
+  const bad = addrs.find((a) => isPrivateAddress(a.address));
+  if (bad) throw new Error(`refusing to fetch a private/local address (${host} → ${bad.address})`);
+  return addrs.map((a) => ({ address: a.address, family: a.family || net.isIP(a.address) }));
+}
+
+export async function assertPublicUrl(raw, resolver = lookup) {
+  const u = checkUrl(raw);
+  const host = u.hostname.replace(/^\[|\]$/g, "");
+  if (!net.isIP(host)) await checkAddresses(host, resolver);
+  return u;
+}
+
+// DNS lookup for sockets: resolves, refuses private answers, and hands the
+// socket exactly the addresses it checked, so there is no second lookup to rebind.
+function guardedLookup(resolver) {
+  return (hostname, options, callback) => {
+    if (typeof options === "function") { callback = options; options = {}; }
+    checkAddresses(hostname, resolver).then(
+      (list) => (options && options.all ? callback(null, list) : callback(null, list[0].address, list[0].family)),
+      (err) => callback(err),
+    );
+  };
+}
+
+// GET over node:http(s) with the guarded lookup and no connection reuse.
+function guardedGet(url, { headers, signal, resolver }) {
+  return new Promise((done, fail) => {
+    const u = new URL(url);
+    const mod = u.protocol === "https:" ? https : http;
+    const req = mod.request(u, { method: "GET", headers, signal, agent: false, lookup: guardedLookup(resolver) }, (res) => {
+      const enc = String(res.headers["content-encoding"] || "").toLowerCase();
+      const decoder = enc === "gzip" || enc === "x-gzip" ? zlib.createGunzip()
+        : enc === "deflate" ? zlib.createInflate()
+        : enc === "br" ? zlib.createBrotliDecompress() : null;
+      done({
+        status: res.statusCode,
+        headers: { get: (n) => { const v = res.headers[n.toLowerCase()]; return v === undefined ? null : Array.isArray(v) ? v.join(", ") : v; } },
+        body: decoder ? pipeline(res, decoder, () => {}) : res,
+      });
+    });
+    req.on("error", fail);
+    req.end();
+  });
+}
+
+// Read a body stream, failing as soon as it passes `maxBytes` or `signal`
+// aborts (even if the stream itself ignores the signal).
+async function readCapped(body, maxBytes, url, signal) {
+  if (!body) return Buffer.alloc(0);
+  const it = body[Symbol.asyncIterator]();
+  let onAbort;
+  const aborted = new Promise((_, reject) => {
+    onAbort = () => reject(new Error("aborted"));
+    if (signal.aborted) onAbort();
+    else signal.addEventListener("abort", onAbort, { once: true });
+  });
+  aborted.catch(() => {});
+  const chunks = [];
+  let total = 0;
+  try {
+    for (;;) {
+      const { value, done } = await Promise.race([it.next(), aborted]);
+      if (done) break;
+      total += value.length;
+      if (total > maxBytes) throw new Error(`${url} is larger than ${maxBytes} bytes`);
+      chunks.push(Buffer.from(value));
+    }
+  } finally {
+    signal.removeEventListener("abort", onAbort);
+    Promise.resolve(it.return?.()).catch(() => {}); // cancel the stream
+  }
+  return Buffer.concat(chunks, total);
+}
+
+// GET with manual, re-checked redirects. The timeout covers the body too, and
+// the size cap applies while the body streams. `fetchImpl` (tests) bypasses the
+// connect-time address pinning, so its hosts are checked with `resolver` first.
+export async function safeFetch(url, { accept = "*/*", maxBytes = MAX_DOWNLOAD, timeoutMs = FETCH_TIMEOUT_MS, fetchImpl, resolver = lookup } = {}) {
   let current = url;
   for (let hop = 0; hop < 6; hop++) {
-    await assertPublicUrl(current, resolver);
+    if (fetchImpl) await assertPublicUrl(current, resolver);
+    else checkUrl(current);
     const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 20_000);
-    let res;
+    const timer = setTimeout(() => ctrl.abort(), timeoutMs);
     try {
-      res = await fetchImpl(current, { redirect: "manual", signal: ctrl.signal, headers: { "user-agent": UA, accept } });
+      const headers = { "user-agent": UA, accept, "accept-encoding": "gzip, deflate, br" };
+      const res = fetchImpl
+        ? await fetchImpl(current, { redirect: "manual", signal: ctrl.signal, headers: { "user-agent": UA, accept } })
+        : await guardedGet(current, { headers, signal: ctrl.signal, resolver });
+      const location = res.status >= 300 && res.status < 400 ? res.headers.get("location") : null;
+      if (location) {
+        current = new URL(location, current).toString();
+        continue;
+      }
+      if (res.status < 200 || res.status > 299) throw new Error(`HTTP ${res.status} from ${current}`);
+      const len = Number(res.headers.get("content-length"));
+      if (Number.isFinite(len) && len > maxBytes) throw new Error(`${current} is ${len} bytes (limit ${maxBytes})`);
+      const body = await readCapped(res.body, maxBytes, current, ctrl.signal);
+      return { url: current, contentType: (res.headers.get("content-type") || "").split(";")[0].trim().toLowerCase(), body };
+    } catch (e) {
+      if (ctrl.signal.aborted) throw new Error(`${current} took longer than ${timeoutMs / 1000} s`);
+      throw e;
     } finally {
       clearTimeout(timer);
+      ctrl.abort(); // closes the connection and any body left unread
     }
-    if (res.status >= 300 && res.status < 400 && res.headers.get("location")) {
-      current = new URL(res.headers.get("location"), current).toString();
-      continue;
-    }
-    if (!res.ok) throw new Error(`HTTP ${res.status} from ${current}`);
-    const len = Number(res.headers.get("content-length"));
-    if (Number.isFinite(len) && len > maxBytes) throw new Error(`${current} is ${len} bytes (limit ${maxBytes})`);
-    const buf = Buffer.from(await res.arrayBuffer());
-    if (buf.length > maxBytes) throw new Error(`${current} is larger than ${maxBytes} bytes`);
-    return { url: current, contentType: (res.headers.get("content-type") || "").split(";")[0].trim().toLowerCase(), body: buf };
   }
   throw new Error("too many redirects");
 }
@@ -320,11 +467,14 @@ export async function designGenerate(a, deps = {}) {
       note = json?.data?.[0]?.revised_prompt;
     } else {
       const refs = [];
+      // Only images saved on the design board go to the provider, never other files.
       for (const r of a.references || []) {
-        const hit = findRef({ name: r, path: existsSync(String(r)) ? r : undefined }, dir);
-        if (!hit || !existsSync(hit.file)) throw new Error(`reference not found: ${r}`);
+        const hit = findRef({ name: r, path: r }, dir, { savedOnly: true });
+        if (!hit || !existsSync(hit.file)) throw new Error(`reference not on the design board: ${r} (design list shows the saved ones; save new ones with design fetch or design sketch)`);
         const b = readFileSync(hit.file);
-        refs.push({ bytes: b, mime: sniffImageType(b) || "image/png" });
+        const refMime = sniffImageType(b);
+        if (!refMime) throw new Error(`reference ${r} is not an image`);
+        refs.push({ bytes: b, mime: refMime });
       }
       const req = buildGeminiRequest(a.prompt, a.size, refs, env);
       const res = await fetchImpl(req.url, {

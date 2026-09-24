@@ -246,8 +246,8 @@ The plugin executes whatever the server sends it, including arbitrary Luau via `
 
 - The server only listens on `127.0.0.1` and rejects requests whose `Host` header isn't `127.0.0.1`/`localhost`. This blocks DNS-rebinding attacks from browser tabs.
 - By default, a per-machine token is required. `sync-plugin.ps1` bakes it into the plugin, so a mismatched plugin gets `401` and won't connect.
-- `design fetch` only fetches public http(s) addresses: every redirect hop is re-checked, and loopback, private, and link-local addresses are refused, so a web page can't make the server reach the broker or your LAN. Downloads are size-capped.
-- `blender_python` parses code before running it and refuses file, process, and eval-style access (it's a guard against accidents and injected code, not a sandbox).
+- `design fetch` only fetches public http(s) addresses. The address is checked when the connection opens (so a second DNS answer can't rebind it), every redirect hop is re-checked, and loopback, private, link-local, and IPv4-in-IPv6 forms of them are refused, so a web page can't make the server reach the broker or your LAN. Downloads are time-limited and size-capped while they stream. `design generate` only sends images saved on the design board to the provider.
+- `blender_python` parses code before running it and refuses file, process, and eval-style access and Blender's own script runners. It's a guard against accidents, not a sandbox: Python has too many indirect routes to close them all statically.
 - `asset insert` flags scripts in free models that look like backdoors.
 - Only run it on a machine you trust, and only connect MCP clients you trust.
 

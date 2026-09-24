@@ -183,6 +183,12 @@ for bad in ["import os", "import sys", "open('x')", "eval('1')", "().__class__",
     r = D("blender_python", {"code": bad})
     check("python blocks " + bad.split("\n")[-1], r.get("ok") is False and "Blocked" in r.get("error", ""), r)
 r = D("blender_python", {"code": "import importlib"}); check("python blocks importlib", r.get("ok") is False, r)
+# Blender's own script runners would run code the check never saw.
+for bad in ["t = bpy.data.texts.new('x')\nt.from_string('import os')\nt.as_module()",
+            "bpy.utils.execfile('x.py')", "bpy.ops.text.run_script()", "getattr(bpy.types.Text, 'as_module')"]:
+    r = D("blender_python", {"code": bad})
+    check("python blocks " + bad.split("\n")[-1], r.get("ok") is False and "Blocked" in r.get("error", ""), r)
+check("no text block was created", "x" not in bpy.data.texts)
 r = D("blender_python", {"code": "raise ValueError('boom')"}); check("python error", "ValueError: boom" in r.get("error", ""), r)
 r = D("blender_python", {"code": "print('x'"}); check("python syntax", "SyntaxError" in r.get("error", ""), r)
 r = D("blender_python", {"code": "input = 3\nprint(input)"}); check("python input as name", r.get("ok"), r)

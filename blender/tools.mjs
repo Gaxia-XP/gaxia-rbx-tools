@@ -204,7 +204,7 @@ const EXPORT = {
 const PYTHON = {
   name: "blender_python",
   description:
-    "Run Python in Blender for anything the other tools don't cover (edit-mode bmesh work, custom UVs, drivers). `bpy`, `bmesh`, `mathutils` (Vector, Matrix, Euler, Quaternion), `math`, and `random` are ready. print() output comes back as `output`; assign `result = ...` to return a JSON value. Imports are limited to Blender and standard math/data modules; file, process, and eval-style calls are refused. Wrap bpy.ops calls in `with bpy.context.temp_override(...)`. Runs on Blender's main thread, so keep it short.",
+    "Run Python in Blender for anything the other tools don't cover (edit-mode bmesh work, custom UVs, drivers). `bpy`, `bmesh`, `mathutils` (Vector, Matrix, Euler, Quaternion), `math`, and `random` are ready. print() output comes back as `output`; assign `result = ...` to return a JSON value. Imports are limited to Blender and standard math/data modules; file, process, eval-style calls, and Blender's own script runners (Text.as_module, script.python_file_run, text.run_script, …) are refused. The check guards against accidents, it isn't a sandbox. Wrap bpy.ops calls in `with bpy.context.temp_override(...)`. Runs on Blender's main thread, so keep it short.",
   inputSchema: {
     type: "object",
     properties: {

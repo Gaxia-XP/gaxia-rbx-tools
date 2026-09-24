@@ -1517,11 +1517,21 @@ BANNED_NAMES = {"eval", "exec", "compile", "__import__", "open", "breakpoint", "
 # Also missing from the builtins the code runs with (usable as variable names).
 REMOVED_BUILTINS = BANNED_NAMES | {"input", "exit", "quit", "help"}
 ALLOWED_DUNDERS = {"__name__", "__doc__", "__len__", "__init__"}
+# Blender APIs that run other code or change Blender itself: refused as
+# attributes, as literal getattr names, and as plain strings (attrgetter).
+BLOCKED_ATTRS = {
+    "as_module", "execfile", "python_file_run", "run_script", "load_scripts", "modules_from_path",
+    "driver_namespace", "quit_blender", "addon_install", "addon_enable", "package_install",
+    "package_install_files", "extension_repo_add", "url_open", "read_homefile", "open_mainfile",
+    "save_userpref", "read_factory_settings",
+}
 
 
 def _check_python(code):
-    """Refuse code that reaches files, processes, or the interpreter internals.
-    This keeps accidents and prompt-injected code out; it is not a sandbox."""
+    """Refuse code that reaches files, processes, other code, or the interpreter
+    internals. This stops accidents and casual misuse; it is not a sandbox.
+    Python has too many indirect routes for a static check to close them all,
+    so the add-on is only as safe as the MCP clients allowed to talk to it."""
     try:
         tree = ast.parse(code, mode="exec")
     except SyntaxError as e:
@@ -1543,10 +1553,12 @@ def _check_python(code):
                 arg = node.args[1]
                 if not (isinstance(arg, ast.Constant) and isinstance(arg.value, str)) or arg.value.startswith("__"):
                     return f"{node.func.id} needs a plain attribute name"
-        elif isinstance(node, ast.Attribute) and node.attr in ("quit_blender", "addon_install", "addon_enable",
-                                                               "extension_repo_add", "url_open", "read_homefile",
-                                                               "open_mainfile", "save_userpref", "read_factory_settings"):
-            return f"bpy.ops ...{node.attr} is not allowed"
+                if arg.value in BLOCKED_ATTRS:
+                    return f"{arg.value} is not allowed"
+        elif isinstance(node, ast.Attribute) and node.attr in BLOCKED_ATTRS:
+            return f"{node.attr} is not allowed (it runs other code or changes Blender itself)"
+        elif isinstance(node, ast.Constant) and isinstance(node.value, str) and node.value in BLOCKED_ATTRS:
+            return f"{node.value} is not allowed"
     return None
 
 
