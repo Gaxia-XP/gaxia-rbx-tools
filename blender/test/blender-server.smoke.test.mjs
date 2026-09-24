@@ -1,10 +1,13 @@
+// Smoke tests for the Blender MCP server's pieces that don't need Blender.
+// The add-on's handlers are tested headless in addon_headless.py (needs bpy);
+// schema and validation tests run in CI from server/test/blender-tools.test.mjs.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createBridge } from "../../server/lib/http-bridge.mjs";
-import { BLENDER_TOOLS } from "../tools.mjs";
+import { BLENDER_TOOLS, validateBlenderCall } from "../tools.mjs";
 
-test("BLENDER_TOOLS: every tool has a name, description, object inputSchema; no refused ops", () => {
-  assert.ok(BLENDER_TOOLS.length >= 15);
+test("BLENDER_TOOLS: 7 tools, each with a name, description, and object schema", () => {
+  assert.equal(BLENDER_TOOLS.length, 7);
   const names = new Set();
   for (const t of BLENDER_TOOLS) {
     assert.equal(typeof t.name, "string");
@@ -13,12 +16,7 @@ test("BLENDER_TOOLS: every tool has a name, description, object inputSchema; no 
     assert.ok(!names.has(t.name), `duplicate tool ${t.name}`);
     names.add(t.name);
   }
-  // Refused surface must be absent.
-  for (const banned of ["blender_sculpt", "blender_exec", "blender_mode_set", "blender_preferences"]) {
-    assert.ok(!names.has(banned), `${banned} must not be exposed`);
-  }
-  assert.ok(names.has("blender_get_connection_status"));
-  assert.ok(names.has("blender_export_to_roblox"));
+  assert.equal(validateBlenderCall("blender_scene", { action: "status" }), null);
 });
 
 test("bridge getStatus reports disconnected before any /poll", async () => {
