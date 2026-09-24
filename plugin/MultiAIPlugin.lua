@@ -7257,13 +7257,21 @@ end
 -- and connected, GET /studio/sessions refreshes the list every
 -- SESSIONS_POLL_INTERVAL; rows are updated in place, not rebuilt.
 -- ---------------------------------------------------------------------------
+-- The panel is a do ... end block like the tool sections (Luau's 200-local
+-- limit); these are the names the code after it needs.
+local panel: DockWidgetPluginGui
+local pauseButton: TextButton
+local sessionsDueAt = 0 -- os.clock() time of the next /studio/sessions fetch
+local panelThread: thread? = nil
+local panelLoop: () -> ()
+do
 local SESSIONS_POLL_INTERVAL = 1.5
 local PANEL_TICK = 0.25
 
 -- selene: allow(deprecated) -- the Async variant yields; keep the synchronous call Studio still supports
 -- The widget id stays "MultiAISessionPicker" so Studio keeps its saved dock
 -- position. It opens on first use; after that Studio restores whether it was open.
-local panel = plugin:CreateDockWidgetPluginGui(
+panel = plugin:CreateDockWidgetPluginGui(
     "MultiAISessionPicker",
     DockWidgetPluginGuiInfo.new(Enum.InitialDockState.Right, true, false, 300, 440, 240, 320)
 )
@@ -7348,7 +7356,7 @@ paint(root, "BackgroundColor3", "bg")
 -- Status header: state, Pause/Resume, this window's label, and why it is not connected.
 local header = Instance.new("Frame")
 header.BackgroundTransparency = 1
-header.Size = UDim2.new(1, 0, 0, 0)
+header.Size = UDim2.fromScale(1, 0)
 header.AutomaticSize = Enum.AutomaticSize.Y
 header.Parent = root
 
@@ -7364,7 +7372,7 @@ statusTitle.Position = UDim2.fromOffset(30, 10)
 statusTitle.Size = UDim2.new(1, -130, 0, 26)
 paint(statusTitle, "TextColor3", "text")
 
-local pauseButton = Instance.new("TextButton")
+pauseButton = Instance.new("TextButton")
 pauseButton.AnchorPoint = Vector2.new(1, 0)
 pauseButton.Position = UDim2.new(1, -12, 0, 10)
 pauseButton.Size = UDim2.fromOffset(88, 26)
@@ -7443,7 +7451,7 @@ end
 local function note(order: number): TextLabel
     local label = newLabel(content, 13, Enum.Font.BuilderSans)
     label.LayoutOrder = order
-    label.Size = UDim2.new(1, 0, 0, 0)
+    label.Size = UDim2.fromScale(1, 0)
     label.AutomaticSize = Enum.AutomaticSize.Y
     label.TextWrapped = true
     label.TextTruncate = Enum.TextTruncate.None
@@ -7454,7 +7462,7 @@ end
 local function list(order: number, spacing: number): Frame
     local frame = Instance.new("Frame")
     frame.BackgroundTransparency = 1
-    frame.Size = UDim2.new(1, 0, 0, 0)
+    frame.Size = UDim2.fromScale(1, 0)
     frame.AutomaticSize = Enum.AutomaticSize.Y
     frame.LayoutOrder = order
     frame.Parent = content
@@ -7520,7 +7528,6 @@ type SessionRow = {
 
 local sessionRows: { [string]: SessionRow } = {}
 local pairedSessionId: string? = nil
-local sessionsDueAt = 0 -- os.clock() time of the next /studio/sessions fetch
 
 -- POST /studio/pair binds this window to `sessionId`, or unpairs it when nil.
 local function pairTo(sessionId: string?)
@@ -7671,7 +7678,7 @@ local function activityRow(index: number): ActivityRow
     if existing then return existing end
     local frame = Instance.new("Frame")
     frame.BackgroundTransparency = 1
-    frame.Size = UDim2.new(1, 0, 0, 0)
+    frame.Size = UDim2.fromScale(1, 0)
     frame.AutomaticSize = Enum.AutomaticSize.Y
     frame.LayoutOrder = index
     local dot = Instance.new("Frame")
@@ -7685,7 +7692,7 @@ local function activityRow(index: number): ActivityRow
     tool.Size = UDim2.new(1, -130, 0, 22)
     local meta = newLabel(frame, 12, Enum.Font.BuilderSans)
     meta.AnchorPoint = Vector2.new(1, 0)
-    meta.Position = UDim2.new(1, 0, 0, 0)
+    meta.Position = UDim2.fromScale(1, 0)
     meta.Size = UDim2.fromOffset(112, 22)
     meta.TextXAlignment = Enum.TextXAlignment.Right
     local err = newLabel(frame, 12, Enum.Font.BuilderSans)
@@ -7753,9 +7760,7 @@ pcall(function()
 end)
 
 -- Redraws only what changed, and only while the panel is open.
-local panelThread: thread? = nil
-
-local function panelLoop()
+function panelLoop()
     local shownStatus, shownActivity = -1, -1
     local lastError: string? = nil
     while true do
@@ -7783,6 +7788,7 @@ local function panelLoop()
         task.wait(PANEL_TICK)
     end
 end
+end -- panel
 
 local function startPolling()
     if running then return end
