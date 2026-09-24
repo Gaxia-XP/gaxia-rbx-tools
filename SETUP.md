@@ -95,11 +95,11 @@ Plugin **auto-connect เอง** เมื่อ Studio เปิด — ไม
 
 ตรวจที่ Output (View → Output):
 ```
-[MultiAI] Polling started — http://127.0.0.1:8765
-[MultiAI] ✓ Connected to http://127.0.0.1:8765
+[Roblox MCP] Started - polling http://127.0.0.1:8765
+[Roblox MCP] Connected to http://127.0.0.1:8765
 ```
 
-ถ้าอยากหยุด/รีเริ่มเอง คลิกปุ่ม **Multi-AI > MCP** ที่ toolbar (toggle on/off)
+คลิกปุ่ม **Roblox MCP** ที่ toolbar เพื่อเปิดแผงของ plugin: ดูสถานะ, กด **Pause** / **Resume**, เลือก AI session ที่ควบคุมหน้าต่างนี้ และดูคำสั่งล่าสุด
 
 ### 2. เปิด Claude Code
 ถ้าติดตั้งแบบ plugin เปิด Claude Code ใน project ไหนก็ได้ — skill `orchestrator` จะทำงานเองเมื่อสั่งให้สร้าง/แก้เกม
@@ -143,11 +143,11 @@ Orchestrator จะ:
 
 | อาการ | ทางแก้ |
 |---|---|
-| Tool ใดๆ คืน `"timeout"` | สั่ง AI เรียก `get_connection_status` ก่อน — ถ้า `pluginConnected: false` → ตรวจว่า Studio เปิดอยู่ และ Output มี `[MultiAI] ✓ Connected` หรือไม่ |
+| Tool ใดๆ คืน `"timeout"` | สั่ง AI เรียก `get_connection_status` ก่อน — ถ้า `pluginConnected: false` → ตรวจว่า Studio เปิดอยู่ และ Output มี `[Roblox MCP] Connected` หรือไม่ (แผง Roblox MCP จะบอกสาเหตุถ้ายังต่อไม่ติด) |
 | Output แจ้ง `Http requests are not enabled` | ลืมเปิด HTTP ในขั้น 4 |
 | `/mcp` ไม่เห็น `roblox` | ติดตั้งแบบ plugin (ทางลัด) หรือ `claude mcp add --scope user roblox ...` (ขั้น 5) |
 | Plugin โหลดเก่า (ฟีเจอร์ใหม่ไม่ขึ้น) | รัน `.\sync-plugin.ps1` แล้ว reload plugin ใน Studio (Plugins tab → คลิกขวา MultiAIPlugin → Reload) หรือปิด/เปิด Studio |
-| ไม่เห็นกลุ่ม Multi-AI ใน Studio | ไฟล์ `.lua` ไม่ได้อยู่ใน plugins folder → รัน sync-plugin.ps1 |
+| ไม่เห็นกลุ่ม Roblox MCP ใน Studio | ไฟล์ `.lua` ไม่ได้อยู่ใน plugins folder → รัน sync-plugin.ps1 |
 | Plugin แสดง icon ไม่ได้ (Output มี warning) | ไม่กระทบการทำงาน — แค่ไอคอน |
 | ภาพ screenshot จับ taskbar/แอปอื่นปน | ใช้ `capture_studio_window` แทน `take_screenshot` — มันจับเฉพาะ Studio |
 | Server log `FATAL: ...already in use` | มี server.mjs อีกตัวยึดพอร์ต 8765 อยู่ — ปิดตัวเก่า หรือรันตัวใหม่ด้วย env `ROBLOX_MCP_PORT=<พอร์ตอื่น>` (ถ้าเปลี่ยนพอร์ต ต้องชี้ plugin ไปพอร์ตเดียวกันด้วย ไม่งั้นต่อไม่ติด) |
@@ -163,7 +163,7 @@ Orchestrator จะ:
 
 ### ใน Roblox Studio
 - **Ctrl+Z** — Undo (AI ทุกครั้งห่อด้วย ChangeHistoryService:TryBeginRecording → Undo ใช้ได้)
-- **Multi-AI > MCP** ปุ่ม toolbar — toggle polling on/off
+- **Roblox MCP** ปุ่ม toolbar — เปิด/ปิดแผง (สถานะ, Pause/Resume, AI sessions, คำสั่งล่าสุด)
 - **F5** — Play test
 
 ### Sync plugin หลังแก้

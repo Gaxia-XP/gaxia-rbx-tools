@@ -108,7 +108,7 @@ The Studio plugin **auto-connects** when Roblox Studio opens. To verify the link
 If any tool returns `"timeout"`:
 1. Call `get_connection_status` — does it report `pluginConnected: false`?
 2. If yes → make sure Studio is open. The plugin should reconnect within ~1 s.
-3. If Studio is open but still not connected → click the **Multi-AI > MCP** toolbar button to restart polling.
+3. If Studio is open but still not connected → ask the user to open the **Roblox MCP** panel (toolbar button). It says why (for example a token mismatch), and **Resume** restarts polling if it was paused.
 4. Still failing, or the plugin was never installed → run the `roblox-mcp:setup` skill.
 
 If a tool returns `tool not enabled`, the user limited the tool list with `ROBLOX_MCP_TOOLSETS`. Don't work around it with `run_luau`; tell them which toolset to add (see `references/multi-studio.md`).

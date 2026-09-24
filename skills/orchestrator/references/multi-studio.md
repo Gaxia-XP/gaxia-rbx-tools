@@ -13,7 +13,7 @@ A single session + single Studio **auto-pairs** with zero config. Read this only
 
 Pass `studio_target` (a studioId or label) on any data tool to route one call to a specific studio.
 
-Each Studio window gets a fresh `studio_id` per plugin load, so two windows on one machine are distinct studios. Each window's plugin also has a dock panel where the user can pick / switch / disconnect which session drives it.
+Each Studio window gets a fresh `studio_id` per plugin load, so two windows on one machine are distinct studios. Each window's **Roblox MCP** panel (toolbar button) lets the user pick / switch / disconnect which session drives it.
 
 ## Auth
 

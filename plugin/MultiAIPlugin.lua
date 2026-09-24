@@ -448,7 +448,7 @@ handlers.create_part = function(payload)
         local part = Instance.new("Part")
         for k, v in pairs(payload.properties or {}) do
             local ok, err = pcall(function() part[k] = coerceValue(k, v) end)
-            if not ok then warn("[MultiAI] cannot set " .. k .. ": " .. tostring(err)) end
+            if not ok then warn("[Roblox MCP] cannot set " .. k .. ": " .. tostring(err)) end
         end
         part.Parent = parent
         return { ok = true, name = part.Name, fullName = part:GetFullName() }
@@ -3325,23 +3325,17 @@ handlers.run_script_in_play_mode = function(payload)
 end
 
 -- ---------------------------------------------------------------------------
--- Plugin UI: toolbar button + auto-connect
--- The plugin auto-starts polling on load. The button's label (Name) updates
--- with an emoji to reflect live state - Studio re-renders toolbar button
--- labels when .Name changes. Click the button to start/stop polling.
---
--- States:
---   [GREEN] MCP - connected, server responding to /poll
---   [YELLOW] MCP - polling but server unreachable (retrying)
---   [WAIT] MCP - polling, waiting for first response after startup
---   [PAUSED]  MCP - polling stopped (user toggled off)
+-- Plugin UI: one toolbar button + the Roblox MCP dock panel
+-- The plugin starts polling on load. The toolbar button's icon shows the live
+-- state; clicking it shows/hides the panel, which holds Pause/Resume, the AI
+-- sessions this window can pair with, and recent commands.
 -- ---------------------------------------------------------------------------
 
-local toolbar = plugin:CreateToolbar("Multi-AI")
+local toolbar = plugin:CreateToolbar("Roblox MCP")
 
 local statusButton = toolbar:CreateButton(
-    "Multi-AI",
-    "MCP server status (port 8765). Click to start/stop polling.",
+    "Roblox MCP",
+    "Show or hide the Roblox MCP panel: connection, AI sessions and recent commands.",
     "rbxassetid://83497326633061"
 )
 statusButton.ClickableWhenViewportHidden = true
@@ -3350,8 +3344,9 @@ local running = false
 local connected = false
 local connectionThread: thread? = nil
 
--- Update the visual indicator. `state` is one of:
---   "stopped" | "connecting" | "connected" | "disconnected"
+-- Connection state for the toolbar icon and the panel. `state` is one of
+-- "stopped" | "connecting" | "connected" | "waiting" (no MCP server yet) |
+-- "disconnected" (polls failing); `reason` says why when not connected.
 local ICON_CONNECTED    = "rbxassetid://98593193319832" -- green check
 local ICON_DISCONNECTED = "rbxassetid://84462340885278" -- red X
 local ICON_STOPPED      = "rbxassetid://83497326633061" -- pause
@@ -3359,14 +3354,32 @@ local ICON_STOPPED      = "rbxassetid://83497326633061" -- pause
 local STATE_ICONS = {
     stopped      = ICON_STOPPED,
     connecting   = ICON_DISCONNECTED,
+    waiting      = ICON_DISCONNECTED,
     connected    = ICON_CONNECTED,
     disconnected = ICON_DISCONNECTED,
 }
 
-local function setStatusVisual(state: string)
+local statusState = "stopped"
+local statusReason: string? = nil
+local statusVersion = 0 -- bumped on every change; the panel redraws when it moves
+
+local function setStatusVisual(state: string, reason: string?)
+    statusState = state
+    statusReason = reason
+    statusVersion += 1
     local icon = STATE_ICONS[state] or ICON_STOPPED
     pcall(function() statusButton.Icon = icon end)
-    statusButton:SetActive(state == "connected")
+end
+
+-- Recent commands for the panel's activity list, newest last.
+local ACTIVITY_LIMIT = 30
+local activity: { { tool: string, seconds: number, err: string?, at: number } } = {}
+local activityVersion = 0
+
+local function noteActivity(tool: string, seconds: number, err: string?)
+    table.insert(activity, { tool = tool, seconds = seconds, err = err, at = os.time() })
+    if #activity > ACTIVITY_LIMIT then table.remove(activity, 1) end
+    activityVersion += 1
 end
 
 -- -- Command watchdog (anti-wedge) --------------------------------------------
@@ -3440,7 +3453,7 @@ local function describePollError(err: any): (string, boolean)
         return "Auth token mismatch: the MCP server rejected this plugin's token. Re-run the roblox-mcp setup, then reload this plugin.", true
     end
     if string.find(message, "ConnectFail", 1, true) or string.find(string.lower(message), "refused", 1, true) then
-        return `No MCP server at {SERVER_URL} yet - it starts when an AI client with roblox-mcp opens a session.`, false
+        return `No MCP server at {SERVER_URL} - it starts when an AI client with roblox-mcp opens a session.`, false
     end
     return message, true
 end
@@ -3467,37 +3480,55 @@ end
 -- the window contested and reassign it).
 local function loop()
     local lastProblem: string? = nil
+    local function markConnected()
+        lastProblem = nil
+        if running and not connected then
+            connected = true
+            setStatusVisual("connected")
+            print(`[Roblox MCP] Connected to {SERVER_URL}`)
+        end
+    end
     while true do
         if not running then
             task.wait(PAUSED_INTERVAL)
             continue
+        end
+        if not connected then
+            -- An idle long-poll only returns after ~10 s, so a quick token-checked
+            -- request shows the connection first.
+            local reachable = pcall(function()
+                return HttpService:GetAsync(SERVER_URL .. "/studio/sessions", true, requestHeaders(false))
+            end)
+            if reachable then markConnected() end
+            if not running then continue end
         end
         local startedAt = os.clock()
         local ok, response = pcall(function()
             return HttpService:GetAsync(SERVER_URL .. "/poll", true, requestHeaders(true))
         end)
         if ok then
-            lastProblem = nil
-            if running and not connected then
-                connected = true
-                setStatusVisual("connected")
-                print(`[MultiAI] + Connected to {SERVER_URL}`)
-            end
+            markConnected()
             local cmd
             if response and response ~= "" and response ~= "{}" then
                 pcall(function() cmd = HttpService:JSONDecode(response) end)
             end
             if type(cmd) == "table" and cmd.id then
+                local ranAt = os.clock()
                 local result
                 if running then
-                    print(`[MultiAI] -> {cmd.type}`)
                     result = executeCommand(cmd)
                 else
                     -- Paused while this poll was in flight: answer, don't act.
-                    result = { error = "Paused in this Studio window - click the plugin's toolbar button to resume, then retry.", code = "PAUSED" }
+                    result = { error = "Paused in this Studio window - press Resume in the Roblox MCP panel, then retry.", code = "PAUSED" }
                 end
+                local seconds = os.clock() - ranAt
                 local postOk, postErr = postResult("/result/", cmd.id, result)
-                if not postOk then warn(`[MultiAI] post failed: {tostring(postErr)}`) end
+                local problem = if result.error ~= nil then tostring(result.error) else nil
+                if not postOk then
+                    problem = `result not delivered: {tostring(postErr)}`
+                    warn(`[Roblox MCP] {cmd.type}: {problem}`)
+                end
+                noteActivity(tostring(cmd.type), seconds, problem)
                 -- No wait: fetch the next queued command right away.
             elseif os.clock() - startedAt < 1 then
                 -- A quick empty reply rather than a long-poll timeout: don't spin.
@@ -3507,12 +3538,10 @@ local function loop()
             local problem, isError = describePollError(response)
             if running and problem ~= lastProblem then
                 lastProblem = problem
-                local line = `[MultiAI] {connected and "! Disconnected - " or ""}{problem}`
+                local line = `[Roblox MCP] {connected and "Disconnected - " or ""}{problem}`
                 if isError or connected then warn(line) else print(line) end
-            end
-            if running and connected then
                 connected = false
-                setStatusVisual("disconnected")
+                setStatusVisual(if isError then "disconnected" else "waiting", problem)
             end
             task.wait(RETRY_INTERVAL)
         end
@@ -3551,186 +3580,544 @@ local function controlLoop()
 end
 
 -- ---------------------------------------------------------------------------
--- Session picker dock panel
--- A DockWidgetPluginGui listing the broker's live Claude sessions. Click a row to
--- pair THIS window to that session (POST /studio/pair); the active pairing is
--- highlighted; clicking the active row disconnects. Polls GET /studio/sessions on
--- its own ~1.5s timer (only while the panel is open), independent of the command
--- and control loops.
+-- Roblox MCP dock panel
+-- Status with Pause/Resume, the AI sessions this window can pair with (click a
+-- session to pair via POST /studio/pair; click the paired one to disconnect),
+-- and recent commands. Colors follow the Studio theme. While the panel is open
+-- and connected, GET /studio/sessions refreshes the list every
+-- SESSIONS_POLL_INTERVAL; rows are updated in place, not rebuilt.
 -- ---------------------------------------------------------------------------
 local SESSIONS_POLL_INTERVAL = 1.5
+local PANEL_TICK = 0.25
 
-local pickerWidget = plugin:CreateDockWidgetPluginGui(
+-- The widget id stays "MultiAISessionPicker" so Studio keeps its saved dock
+-- position. It opens on first use; after that Studio restores whether it was open.
+local panel = plugin:CreateDockWidgetPluginGui(
     "MultiAISessionPicker",
-    DockWidgetPluginGuiInfo.new(Enum.InitialDockState.Right, false, true, 300, 420, 240, 320)
+    DockWidgetPluginGuiInfo.new(Enum.InitialDockState.Right, true, false, 300, 440, 240, 320)
 )
-pickerWidget.Title = "Multi-AI - sessions"
-pickerWidget.Name = "MultiAISessionPicker"
+panel.Title = "Roblox MCP"
+panel.Name = "RobloxMCPPanel"
 
-local pickerRoot = Instance.new("Frame")
-pickerRoot.Size = UDim2.fromScale(1, 1)
-pickerRoot.BackgroundColor3 = Color3.fromRGB(46, 46, 46)
-pickerRoot.BorderSizePixel = 0
-pickerRoot.Parent = pickerWidget
+-- Theme colors, re-read when the Studio theme changes. Status colors are picked
+-- per light/dark background so they stay readable on both.
+local function themeColor(name: string, modifier: string?, fallback: Color3): Color3
+    local ok, color = pcall(function()
+        return (settings() :: any).Studio.Theme:GetColor(
+            (Enum.StudioStyleGuideColor :: any)[name],
+            (Enum.StudioStyleGuideModifier :: any)[modifier or "Default"]
+        )
+    end)
+    return if ok and typeof(color) == "Color3" then color else fallback
+end
 
-local headerLabel = Instance.new("TextLabel")
-headerLabel.Size = UDim2.new(1, -16, 0, 40)
-headerLabel.Position = UDim2.fromOffset(8, 4)
-headerLabel.BackgroundTransparency = 1
-headerLabel.TextXAlignment = Enum.TextXAlignment.Left
-headerLabel.Font = Enum.Font.GothamMedium
-headerLabel.TextSize = 13
-headerLabel.TextColor3 = Color3.fromRGB(235, 235, 235)
-headerLabel.TextWrapped = true
-headerLabel.Text = "this window"
-headerLabel.Parent = pickerRoot
+local palette: { [string]: Color3 } = {}
 
-local pickerList = Instance.new("ScrollingFrame")
-pickerList.Size = UDim2.new(1, -8, 1, -52)
-pickerList.Position = UDim2.fromOffset(4, 48)
-pickerList.BackgroundTransparency = 1
-pickerList.BorderSizePixel = 0
-pickerList.ScrollBarThickness = 6
-pickerList.CanvasSize = UDim2.new()
-pickerList.AutomaticCanvasSize = Enum.AutomaticSize.Y
-pickerList.Parent = pickerRoot
+local function readPalette()
+    local bg = themeColor("MainBackground", nil, Color3.fromRGB(46, 46, 46))
+    local dark = bg.R * 0.299 + bg.G * 0.587 + bg.B * 0.114 < 0.5
+    palette = {
+        bg = bg,
+        text = themeColor("MainText", nil, Color3.fromRGB(204, 204, 204)),
+        dim = themeColor("DimmedText", nil, Color3.fromRGB(136, 136, 136)),
+        border = themeColor("Border", nil, Color3.fromRGB(34, 34, 34)),
+        card = themeColor("Button", nil, Color3.fromRGB(60, 60, 60)),
+        cardHover = themeColor("Button", "Hover", Color3.fromRGB(70, 70, 70)),
+        buttonText = themeColor("ButtonText", nil, Color3.fromRGB(204, 204, 204)),
+        accent = themeColor("MainButton", nil, Color3.fromRGB(0, 162, 255)),
+        accentText = themeColor("DialogMainButtonText", nil, Color3.fromRGB(255, 255, 255)),
+        error = themeColor("ErrorText", nil, Color3.fromRGB(255, 68, 68)),
+        ok = if dark then Color3.fromRGB(63, 185, 80) else Color3.fromRGB(26, 127, 55),
+        warn = if dark then Color3.fromRGB(210, 153, 34) else Color3.fromRGB(154, 103, 0),
+    }
+end
+readPalette()
 
-local pickerLayout = Instance.new("UIListLayout")
-pickerLayout.Padding = UDim.new(0, 6)
-pickerLayout.SortOrder = Enum.SortOrder.LayoutOrder
-pickerLayout.Parent = pickerList
+-- Static instances repainted on a theme change.
+local themed: { { instance: Instance, property: string, key: string } } = {}
 
--- POST /studio/pair to bind this window to `sessionId` (or unpair when nil).
+local function paint(instance: Instance, property: string, key: string)
+    table.insert(themed, { instance = instance, property = property, key = key })
+    local target: any = instance
+    target[property] = palette[key]
+end
+
+local function newLabel(parent: Instance, textSize: number, font: Enum.Font): TextLabel
+    local label = Instance.new("TextLabel")
+    label.BackgroundTransparency = 1
+    label.Font = font
+    label.TextSize = textSize
+    label.TextXAlignment = Enum.TextXAlignment.Left
+    label.TextTruncate = Enum.TextTruncate.AtEnd
+    label.Text = ""
+    label.Parent = parent
+    return label
+end
+
+local function newCorner(parent: Instance, radius: number)
+    local corner = Instance.new("UICorner")
+    corner.CornerRadius = UDim.new(0, radius)
+    corner.Parent = parent
+end
+
+local function newStroke(parent: Instance): UIStroke
+    local stroke = Instance.new("UIStroke")
+    stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+    stroke.Thickness = 1
+    stroke.Parent = parent
+    return stroke
+end
+
+local root = Instance.new("Frame")
+root.Size = UDim2.fromScale(1, 1)
+root.BorderSizePixel = 0
+root.Parent = panel
+paint(root, "BackgroundColor3", "bg")
+
+-- Status header: state, Pause/Resume, this window's label, and why it is not connected.
+local header = Instance.new("Frame")
+header.BackgroundTransparency = 1
+header.Size = UDim2.new(1, 0, 0, 0)
+header.AutomaticSize = Enum.AutomaticSize.Y
+header.Parent = root
+
+local statusDot = Instance.new("Frame")
+statusDot.Size = UDim2.fromOffset(10, 10)
+statusDot.Position = UDim2.fromOffset(12, 18)
+statusDot.BorderSizePixel = 0
+statusDot.Parent = header
+newCorner(statusDot, 5)
+
+local statusTitle = newLabel(header, 17, Enum.Font.BuilderSansBold)
+statusTitle.Position = UDim2.fromOffset(30, 10)
+statusTitle.Size = UDim2.new(1, -130, 0, 26)
+paint(statusTitle, "TextColor3", "text")
+
+local pauseButton = Instance.new("TextButton")
+pauseButton.AnchorPoint = Vector2.new(1, 0)
+pauseButton.Position = UDim2.new(1, -12, 0, 10)
+pauseButton.Size = UDim2.fromOffset(88, 26)
+pauseButton.Font = Enum.Font.BuilderSansMedium
+pauseButton.TextSize = 14
+pauseButton.Text = "Pause"
+pauseButton.Parent = header
+newCorner(pauseButton, 6)
+paint(pauseButton, "BackgroundColor3", "card")
+paint(pauseButton, "TextColor3", "buttonText")
+paint(newStroke(pauseButton), "Color", "border")
+
+local windowLabel = newLabel(header, 13, Enum.Font.BuilderSans)
+windowLabel.Position = UDim2.fromOffset(12, 42)
+windowLabel.Size = UDim2.new(1, -24, 0, 18)
+paint(windowLabel, "TextColor3", "dim")
+
+local reasonLabel = newLabel(header, 13, Enum.Font.BuilderSans)
+reasonLabel.Position = UDim2.fromOffset(12, 64)
+reasonLabel.Size = UDim2.new(1, -24, 0, 0)
+reasonLabel.AutomaticSize = Enum.AutomaticSize.Y
+reasonLabel.TextWrapped = true
+reasonLabel.TextTruncate = Enum.TextTruncate.None
+reasonLabel.Visible = false
+
+local headerPadding = Instance.new("UIPadding")
+headerPadding.PaddingBottom = UDim.new(0, 12)
+headerPadding.Parent = header
+
+local divider = Instance.new("Frame")
+divider.Size = UDim2.new(1, 0, 0, 1)
+divider.BorderSizePixel = 0
+divider.Parent = root
+paint(divider, "BackgroundColor3", "border")
+
+local content = Instance.new("ScrollingFrame")
+content.BackgroundTransparency = 1
+content.BorderSizePixel = 0
+content.ScrollBarThickness = 6
+content.ScrollingDirection = Enum.ScrollingDirection.Y
+content.CanvasSize = UDim2.new()
+content.AutomaticCanvasSize = Enum.AutomaticSize.Y
+content.Parent = root
+paint(content, "ScrollBarImageColor3", "dim")
+
+local contentLayout = Instance.new("UIListLayout")
+contentLayout.SortOrder = Enum.SortOrder.LayoutOrder
+contentLayout.Padding = UDim.new(0, 8)
+contentLayout.Parent = content
+
+local contentPadding = Instance.new("UIPadding")
+contentPadding.PaddingLeft = UDim.new(0, 12)
+contentPadding.PaddingRight = UDim.new(0, 12)
+contentPadding.PaddingTop = UDim.new(0, 12)
+contentPadding.PaddingBottom = UDim.new(0, 12)
+contentPadding.Parent = content
+
+-- Keep the scrolling content right under the header, whose height follows the reason.
+local function layoutContent()
+    local height = header.AbsoluteSize.Y
+    divider.Position = UDim2.fromOffset(0, height)
+    content.Position = UDim2.fromOffset(0, height + 1)
+    content.Size = UDim2.new(1, 0, 1, -(height + 1))
+end
+header:GetPropertyChangedSignal("AbsoluteSize"):Connect(layoutContent)
+layoutContent()
+
+local function sectionHeading(order: number, text: string)
+    local heading = newLabel(content, 12, Enum.Font.BuilderSansBold)
+    heading.LayoutOrder = order
+    heading.Size = UDim2.new(1, 0, 0, 16)
+    heading.Text = text
+    paint(heading, "TextColor3", "dim")
+end
+
+local function note(order: number): TextLabel
+    local label = newLabel(content, 13, Enum.Font.BuilderSans)
+    label.LayoutOrder = order
+    label.Size = UDim2.new(1, 0, 0, 0)
+    label.AutomaticSize = Enum.AutomaticSize.Y
+    label.TextWrapped = true
+    label.TextTruncate = Enum.TextTruncate.None
+    paint(label, "TextColor3", "dim")
+    return label
+end
+
+local function list(order: number, spacing: number): Frame
+    local frame = Instance.new("Frame")
+    frame.BackgroundTransparency = 1
+    frame.Size = UDim2.new(1, 0, 0, 0)
+    frame.AutomaticSize = Enum.AutomaticSize.Y
+    frame.LayoutOrder = order
+    frame.Parent = content
+    local layout = Instance.new("UIListLayout")
+    layout.SortOrder = Enum.SortOrder.LayoutOrder
+    layout.Padding = UDim.new(0, spacing)
+    layout.Parent = frame
+    return frame
+end
+
+sectionHeading(1, "AI SESSIONS")
+local sessionsHint = note(2)
+sessionsHint.Text = "Click a session to let it drive this window. Click it again to disconnect."
+local sessionsList = list(3, 6)
+local sessionsNote = note(4)
+
+local gap = Instance.new("Frame")
+gap.BackgroundTransparency = 1
+gap.Size = UDim2.new(1, 0, 0, 4)
+gap.LayoutOrder = 5
+gap.Parent = content
+
+sectionHeading(6, "RECENT COMMANDS")
+local activityList = list(7, 2)
+local activityNote = note(8)
+activityNote.Text = "Commands from your AI client show up here."
+
+-- -- Status --
+local STATUS_TITLES = {
+    stopped = "Paused",
+    connecting = "Connecting...",
+    waiting = "Waiting for an AI client",
+    connected = "Connected",
+    disconnected = "Not connected",
+}
+
+local function renderStatus()
+    statusDot.BackgroundColor3 = if statusState == "connected" then palette.ok
+        elseif statusState == "disconnected" then palette.error
+        elseif statusState == "stopped" then palette.dim
+        else palette.warn
+    statusTitle.Text = STATUS_TITLES[statusState] or statusState
+    pauseButton.Text = if running then "Pause" else "Resume"
+    windowLabel.Text = `This window: {studioLabel}`
+    local reason = if statusState == "stopped" then "AI clients can't use this window until you resume." else statusReason
+    reasonLabel.Visible = reason ~= nil
+    reasonLabel.Text = reason or ""
+    reasonLabel.TextColor3 = if statusState == "disconnected" then palette.error else palette.dim
+end
+
+-- -- AI sessions --
+type SessionRow = {
+    button: TextButton,
+    stroke: UIStroke,
+    name: TextLabel,
+    detail: TextLabel,
+    chip: TextLabel,
+    chipStroke: UIStroke,
+    active: boolean,
+    inUse: boolean,
+    hovered: boolean,
+}
+
+local sessionRows: { [string]: SessionRow } = {}
+local pairedSessionId: string? = nil
+local sessionsDueAt = 0 -- os.clock() time of the next /studio/sessions fetch
+
+-- POST /studio/pair binds this window to `sessionId`, or unpairs it when nil.
 local function pairTo(sessionId: string?)
     task.spawn(function()
         -- nil = disconnect. In Luau `{ session_id = nil }` drops the key and encodes
         -- to "[]", which the broker reads as a MISSING field (not a disconnect). Send
         -- an explicit JSON null so POST /studio/pair routes to unpairStudio.
-        local body
-        if sessionId == nil then
-            body = "{\"session_id\":null}"
-        else
-            body = HttpService:JSONEncode({ session_id = sessionId })
-        end
+        local payload = if sessionId == nil then '{"session_id":null}' else HttpService:JSONEncode({ session_id = sessionId })
         pcall(function()
-            HttpService:PostAsync(
-                SERVER_URL .. "/studio/pair", body,
-                Enum.HttpContentType.ApplicationJson, false, requestHeaders(false)
-            )
+            HttpService:PostAsync(SERVER_URL .. "/studio/pair", payload, Enum.HttpContentType.ApplicationJson, false, requestHeaders(false))
         end)
+        sessionsDueAt = 0 -- show the new pairing on the next panel tick
     end)
 end
 
--- Rebuild the row list from a /studio/sessions response.
-local function renderSessions(data)
-    headerLabel.Text = `{studioLabel}  |  #{string.sub(studioId, 1, 4)}`
-    for _, child in pickerList:GetChildren() do
-        if not child:IsA("UIListLayout") then child:Destroy() end
-    end
-    local you = data.you or {}
-    local sessions = data.sessions or {}
-    for i, session in sessions do
-        local isActive = you.paired_session_id ~= nil and session.session_id == you.paired_session_id
-        local row = Instance.new("TextButton")
-        row.Size = UDim2.new(1, 0, 0, 40)
-        row.LayoutOrder = i
-        row.AutoButtonColor = true
-        row.BackgroundColor3 = isActive and Color3.fromRGB(24, 96, 165) or Color3.fromRGB(58, 58, 58)
-        row.BorderSizePixel = 0
-        row.Text = ""
-        local corner = Instance.new("UICorner")
-        corner.CornerRadius = UDim.new(0, 6)
-        corner.Parent = row
-
-        local label = Instance.new("TextLabel")
-        label.Size = UDim2.new(1, -82, 1, 0)
-        label.Position = UDim2.fromOffset(10, 0)
-        label.BackgroundTransparency = 1
-        label.TextXAlignment = Enum.TextXAlignment.Left
-        label.Font = Enum.Font.Gotham
-        label.TextSize = 13
-        label.TextTruncate = Enum.TextTruncate.AtEnd
-        label.TextColor3 = Color3.fromRGB(240, 240, 240)
-        label.Text = session.label or session.session_id
-        label.Parent = row
-
-        local state = Instance.new("TextLabel")
-        state.Size = UDim2.new(0, 70, 1, 0)
-        state.Position = UDim2.new(1, -76, 0, 0)
-        state.BackgroundTransparency = 1
-        state.TextXAlignment = Enum.TextXAlignment.Right
-        state.Font = Enum.Font.Gotham
-        state.TextSize = 12
-        if isActive then
-            state.Text = "* active"
-            state.TextColor3 = Color3.fromRGB(180, 220, 255)
-        elseif session.paired_studio_id then
-            state.Text = "in use"
-            state.TextColor3 = Color3.fromRGB(150, 150, 150)
-        else
-            state.Text = "connect"
-            state.TextColor3 = Color3.fromRGB(120, 200, 140)
-        end
-        state.Parent = row
-
-        row.Activated:Connect(function()
-            if isActive then pairTo(nil) else pairTo(session.session_id) end
-        end)
-        row.Parent = pickerList
-    end
-    if #sessions == 0 then
-        local empty = Instance.new("TextLabel")
-        empty.Size = UDim2.new(1, 0, 0, 40)
-        empty.BackgroundTransparency = 1
-        empty.Font = Enum.Font.Gotham
-        empty.TextSize = 12
-        empty.TextColor3 = Color3.fromRGB(150, 150, 150)
-        empty.Text = "no sessions connected"
-        empty.Parent = pickerList
+local function paintSessionRow(row: SessionRow)
+    row.button.BackgroundColor3 = if row.hovered then palette.cardHover else palette.card
+    row.stroke.Color = if row.active then palette.accent else palette.border
+    row.stroke.Thickness = if row.active then 2 else 1
+    row.name.TextColor3 = palette.text
+    row.detail.TextColor3 = palette.dim
+    if row.active then
+        row.chip.Text = "Connected"
+        row.chip.BackgroundTransparency = 0
+        row.chip.BackgroundColor3 = palette.accent
+        row.chip.TextColor3 = palette.accentText
+        row.chipStroke.Enabled = false
+    else
+        row.chip.Text = if row.inUse then "Take over" else "Connect"
+        row.chip.BackgroundTransparency = 1
+        row.chip.TextColor3 = if row.inUse then palette.dim else palette.accent
+        row.chipStroke.Enabled = true
+        row.chipStroke.Color = if row.inUse then palette.border else palette.accent
     end
 end
 
--- Poll GET /studio/sessions only while polling runs and the panel is open.
-local sessionsThread: thread? = nil
+local function sessionRow(id: string): SessionRow
+    local existing = sessionRows[id]
+    if existing then return existing end
+    local button = Instance.new("TextButton")
+    button.Size = UDim2.new(1, 0, 0, 52)
+    button.AutoButtonColor = false
+    button.BorderSizePixel = 0
+    button.Text = ""
+    newCorner(button, 8)
+    local name = newLabel(button, 15, Enum.Font.BuilderSansMedium)
+    name.Position = UDim2.fromOffset(12, 8)
+    name.Size = UDim2.new(1, -120, 0, 18)
+    local detail = newLabel(button, 12, Enum.Font.BuilderSans)
+    detail.Position = UDim2.fromOffset(12, 28)
+    detail.Size = UDim2.new(1, -120, 0, 16)
+    local chip = newLabel(button, 13, Enum.Font.BuilderSansMedium)
+    chip.AnchorPoint = Vector2.new(1, 0.5)
+    chip.Position = UDim2.new(1, -12, 0.5, 0)
+    chip.Size = UDim2.fromOffset(92, 26)
+    chip.TextXAlignment = Enum.TextXAlignment.Center
+    newCorner(chip, 13)
+    local row: SessionRow = {
+        button = button,
+        stroke = newStroke(button),
+        name = name,
+        detail = detail,
+        chip = chip,
+        chipStroke = newStroke(chip),
+        active = false,
+        inUse = false,
+        hovered = false,
+    }
+    button.MouseEnter:Connect(function()
+        row.hovered = true
+        paintSessionRow(row)
+    end)
+    button.MouseLeave:Connect(function()
+        row.hovered = false
+        paintSessionRow(row)
+    end)
+    button.Activated:Connect(function()
+        pairTo(if pairedSessionId == id then nil else id)
+    end)
+    button.Parent = sessionsList
+    sessionRows[id] = row
+    return row
+end
 
-local function sessionsLoop()
+-- Session labels default to the MCP server's working directory: show the
+-- folder name, with the full path underneath.
+local PATH_SEPARATORS = "/" .. string.char(92)
+
+local function sessionName(label: string): (string, string?)
+    local base = string.match(label, "([^" .. PATH_SEPARATORS .. "]+)[" .. PATH_SEPARATORS .. "]*$")
+    if base and base ~= label then return base, label end
+    return label, nil
+end
+
+-- `data` is a GET /studio/sessions reply, or nil while not connected.
+local function renderSessions(data: any?)
+    local sessions = if data then data.sessions or {} else {}
+    pairedSessionId = if data and data.you then data.you.paired_session_id else nil
+    local seen: { [string]: boolean } = {}
+    for i, session in sessions do
+        local id = tostring(session.session_id)
+        seen[id] = true
+        local row = sessionRow(id)
+        local name, path = sessionName(tostring(session.label or id))
+        row.active = pairedSessionId == id
+        row.inUse = not row.active and session.paired_studio_id ~= nil
+        row.name.Text = name
+        row.detail.Text = if row.inUse then "In use by another Studio window" else path or "AI session"
+        row.button.LayoutOrder = i
+        paintSessionRow(row)
+    end
+    for id, row in sessionRows do
+        if not seen[id] then
+            row.button:Destroy()
+            sessionRows[id] = nil
+        end
+    end
+    sessionsHint.Visible = #sessions > 0
+    sessionsNote.Visible = #sessions == 0
+    sessionsNote.Text = if not running then "Paused. Resume to see AI sessions."
+        elseif not connected then "Not connected to an MCP server yet."
+        elseif data == nil then "This MCP server runs in single-session (inline) mode, so there are no sessions to pick."
+        else "No AI clients yet. Open one that has roblox-mcp and it shows up here."
+end
+
+local function fetchSessions()
+    local ok, response = pcall(function()
+        return HttpService:GetAsync(SERVER_URL .. "/studio/sessions", true, requestHeaders(false))
+    end)
+    local decoded
+    if ok and response and response ~= "" then
+        pcall(function() decoded = HttpService:JSONDecode(response) end)
+    end
+    if type(decoded) == "table" and decoded.ok then
+        renderSessions(decoded)
+    elseif not ok and string.find(tostring(response), "404", 1, true) then
+        renderSessions(nil) -- an inline-mode server has no session list
+    end
+end
+
+-- -- Recent commands --
+type ActivityRow = { frame: Frame, dot: Frame, tool: TextLabel, meta: TextLabel, err: TextLabel }
+
+local activityRows: { ActivityRow } = {}
+
+local function activityRow(index: number): ActivityRow
+    local existing = activityRows[index]
+    if existing then return existing end
+    local frame = Instance.new("Frame")
+    frame.BackgroundTransparency = 1
+    frame.Size = UDim2.new(1, 0, 0, 0)
+    frame.AutomaticSize = Enum.AutomaticSize.Y
+    frame.LayoutOrder = index
+    local dot = Instance.new("Frame")
+    dot.Size = UDim2.fromOffset(6, 6)
+    dot.Position = UDim2.fromOffset(2, 8)
+    dot.BorderSizePixel = 0
+    dot.Parent = frame
+    newCorner(dot, 3)
+    local tool = newLabel(frame, 14, Enum.Font.BuilderSansMedium)
+    tool.Position = UDim2.fromOffset(16, 0)
+    tool.Size = UDim2.new(1, -130, 0, 22)
+    local meta = newLabel(frame, 12, Enum.Font.BuilderSans)
+    meta.AnchorPoint = Vector2.new(1, 0)
+    meta.Position = UDim2.new(1, 0, 0, 0)
+    meta.Size = UDim2.fromOffset(112, 22)
+    meta.TextXAlignment = Enum.TextXAlignment.Right
+    local err = newLabel(frame, 12, Enum.Font.BuilderSans)
+    err.Position = UDim2.fromOffset(16, 22)
+    err.Size = UDim2.new(1, -16, 0, 0)
+    err.AutomaticSize = Enum.AutomaticSize.Y
+    err.TextWrapped = true
+    err.TextTruncate = Enum.TextTruncate.None
+    frame.Parent = activityList
+    local row = { frame = frame, dot = dot, tool = tool, meta = meta, err = err }
+    activityRows[index] = row
+    return row
+end
+
+local function formatDuration(seconds: number): string
+    if seconds < 1 then return `{math.round(seconds * 1000)} ms` end
+    if seconds < 10 then return string.format("%.1f s", seconds) end
+    if seconds < 60 then return `{math.floor(seconds)} s` end
+    return `{math.floor(seconds / 60)}m {math.floor(seconds % 60)}s`
+end
+
+local function clockTime(at: number): string
+    local t = os.date("*t", at)
+    return string.format("%02d:%02d:%02d", t.hour, t.min, t.sec)
+end
+
+-- Newest first, in a fixed pool of rows: only text and colors change.
+local function renderActivity()
+    local count = #activity
+    for index = 1, math.max(count, #activityRows) do
+        local entry = activity[count - index + 1]
+        if entry then
+            local row = activityRow(index)
+            row.frame.Visible = true
+            row.dot.BackgroundColor3 = if entry.err then palette.error else palette.ok
+            row.tool.Text = entry.tool
+            row.tool.TextColor3 = palette.text
+            row.meta.Text = `{formatDuration(entry.seconds)}   {clockTime(entry.at)}`
+            row.meta.TextColor3 = palette.dim
+            local err = entry.err or ""
+            if #err > 200 then err = string.sub(err, 1, 200) .. "..." end
+            row.err.Visible = entry.err ~= nil
+            row.err.Text = err
+            row.err.TextColor3 = palette.error
+        else
+            activityRows[index].frame.Visible = false
+        end
+    end
+    activityNote.Visible = count == 0
+end
+
+local function applyTheme()
+    readPalette()
+    for _, item in themed do
+        local target: any = item.instance
+        target[item.property] = palette[item.key]
+    end
+    for _, row in sessionRows do paintSessionRow(row) end
+    statusVersion += 1
+    activityVersion += 1
+end
+pcall(function()
+    local studio: any = settings().Studio
+    studio.ThemeChanged:Connect(applyTheme)
+end)
+
+-- Redraws only what changed, and only while the panel is open.
+local panelThread: thread? = nil
+
+local function panelLoop()
+    local shownStatus, shownActivity = -1, -1
+    local lastError: string? = nil
     while true do
-        if running and pickerWidget.Enabled then
-            local ok, response = pcall(function()
-                return HttpService:GetAsync(SERVER_URL .. "/studio/sessions", true, requestHeaders(false))
-            end)
-            if ok and response and response ~= "" then
-                local decoded
-                local decodeOk = pcall(function() decoded = HttpService:JSONDecode(response) end)
-                if decodeOk and decoded and decoded.ok then
-                    pcall(renderSessions, decoded)
+        if panel.Enabled then
+            local ok, err = pcall(function()
+                if os.clock() >= sessionsDueAt then
+                    sessionsDueAt = os.clock() + SESSIONS_POLL_INTERVAL
+                    if running and connected then fetchSessions() else renderSessions(nil) end
+                    statusVersion += 1 -- the window label can change (place renamed or published)
                 end
+                if statusVersion ~= shownStatus then
+                    shownStatus = statusVersion
+                    renderStatus()
+                end
+                if activityVersion ~= shownActivity then
+                    shownActivity = activityVersion
+                    renderActivity()
+                end
+            end)
+            if not ok and tostring(err) ~= lastError then
+                lastError = tostring(err)
+                warn(`[Roblox MCP] panel: {err}`)
             end
         end
-        task.wait(SESSIONS_POLL_INTERVAL)
+        task.wait(PANEL_TICK)
     end
 end
-
-local sessionsButton = toolbar:CreateButton(
-    "Sessions",
-    "Show/hide the Multi-AI session picker",
-    "rbxassetid://83497326633061"
-)
-sessionsButton.ClickableWhenViewportHidden = true
-sessionsButton:SetActive(pickerWidget.Enabled)
-sessionsButton.Click:Connect(function()
-    pickerWidget.Enabled = not pickerWidget.Enabled
-    sessionsButton:SetActive(pickerWidget.Enabled)
-end)
-pickerWidget:GetPropertyChangedSignal("Enabled"):Connect(function()
-    sessionsButton:SetActive(pickerWidget.Enabled)
-end)
 
 local function startPolling()
     if running then return end
     running = true
     setStatusVisual("connecting")
-    print(`[MultiAI] Polling started - {SERVER_URL}`)
+    print(`[Roblox MCP] Started - polling {SERVER_URL}`)
     -- The loops idle while paused, so each runs once per plugin load; Resume
     -- respawns only a loop that died on an unexpected error.
     local function alive(thread: thread?): boolean
@@ -3738,7 +4125,7 @@ local function startPolling()
     end
     if not alive(connectionThread) then connectionThread = task.spawn(loop) end
     if not alive(controlThread) then controlThread = task.spawn(controlLoop) end
-    if not alive(sessionsThread) then sessionsThread = task.spawn(sessionsLoop) end
+    if not alive(panelThread) then panelThread = task.spawn(panelLoop) end
 end
 
 local function stopPolling()
@@ -3746,15 +4133,20 @@ local function stopPolling()
     running = false
     connected = false
     setStatusVisual("stopped")
-    print("[MultiAI] Polling stopped")
+    print("[Roblox MCP] Paused")
 end
 
 statusButton.Click:Connect(function()
-    if running then
-        stopPolling()
-    else
-        startPolling()
-    end
+    panel.Enabled = not panel.Enabled
+end)
+panel:GetPropertyChangedSignal("Enabled"):Connect(function()
+    statusButton:SetActive(panel.Enabled)
+    sessionsDueAt = 0 -- fresh sessions as soon as the panel opens
+end)
+statusButton:SetActive(panel.Enabled)
+
+pauseButton.Activated:Connect(function()
+    if running then stopPolling() else startPolling() end
 end)
 
 -- -- Auto-start polling when the plugin loads --

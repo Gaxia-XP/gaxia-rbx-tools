@@ -15,6 +15,7 @@ local function newFake(onPoll)
  function http:GetAsync(url, _nocache, headers)
   headers = headers or {}
   if fake.done then coroutine.yield() end
+  if string.find(url, '/studio/sessions', 1, true) then return '{"ok":true,"sessions":[]}' end
   if string.sub(url, -5) ~= '/poll' then realTask.wait(0.2) return '{}' end
   local entry = {t=os.clock(), headers=headers}
   table.insert(fake.polls, entry)
@@ -50,18 +51,20 @@ local function newPlugin(fake, label)
  local studioId = 'abcd1234-fixture'
  local studioLabel = label or 'Fixture Place #abcd'
  local running, connected = false, false
- local connectionThread, controlThread, sessionsThread = nil, nil, nil
- local statuses, messages, ran = {}, {}, {}
+ local connectionThread, controlThread, panelThread = nil, nil, nil
+ local statuses, messages, ran, activity = {}, {}, {}, {}
  local function setStatusVisual(state, reason) table.insert(statuses, {state=state, reason=reason}) end
+ local function noteActivity(tool, seconds, err) table.insert(activity, {tool=tool, seconds=seconds, err=err}) end
  local function print(...) table.insert(messages, table.concat({...}, ' ')) end
  local function warn(...) table.insert(messages, table.concat({...}, ' ')) end
- local function sessionsLoop() end
+ local function panelLoop() end
  local handlers = {
   echo=function() table.insert(ran, 'echo') return {ok=true} end,
   bad=function() table.insert(ran, 'bad') return {value=string.char(255)} end,
+  fail=function() table.insert(ran, 'fail') return {error='boom'} end,
  }
 SOURCE_BLOCK
- return {start=startPolling, stop=stopPolling, statuses=statuses, messages=messages, ran=ran}
+ return {start=startPolling, stop=stopPolling, statuses=statuses, messages=messages, ran=ran, activity=activity}
 end
 
 local function waitUntil(cond, timeout)
@@ -170,6 +173,28 @@ test('Resume restarts a poll loop that died on an unexpected error', function()
  local resumed = waitUntil(function() return #fake.polls > before end, 2)
  p.stop() fake.done = true
  assert(resumed, 'no poll after Resume')
+end)
+
+test('commands go to the activity list, not the Output', function()
+ local fake = newFake(function(n) if n == 1 then return command('a1', 'echo') elseif n == 2 then return command('a2', 'fail') end return hold(0.3) end)
+ local p = newPlugin(fake)
+ p.start()
+ local recorded = waitUntil(function() return #p.activity >= 2 end, 3)
+ p.stop() fake.done = true
+ assert(recorded, `{#p.activity} activity entries`)
+ assert(p.activity[1].tool == 'echo' and p.activity[1].err == nil, 'the echo entry is wrong')
+ assert(p.activity[2].tool == 'fail' and p.activity[2].err == 'boom', 'the fail entry is wrong')
+ for _, m in p.messages do assert(not string.find(m, '-> ', 1, true), 'Output still gets: ' .. m) end
+end)
+
+test('a reachable server shows as connected before the first long-poll returns', function()
+ local fake = newFake(function() return hold(2) end)
+ local p = newPlugin(fake)
+ p.start()
+ realTask.wait(0.3)
+ local last = p.statuses[#p.statuses]
+ p.stop() fake.done = true
+ assert(last and last.state == 'connected', `status after 0.3 s: {last and last.state}`)
 end)
 
 print('POLL_LOOP_SUMMARY', passed, failed)
