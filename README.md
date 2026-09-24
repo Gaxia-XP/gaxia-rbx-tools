@@ -122,7 +122,7 @@ See [SETUP.md](SETUP.md) (Thai) for the full walkthrough.
 - "Build a 20×20 brown house with a door that opens."
 - "Walk forward in Play mode and tell me if the WalkSpeed feels right."
 
-With the plugin installed, Claude Code hands work to the subagents (`roblox-designer`, `roblox-builder`, `roblox-scripter`, `roblox-ui`, `roblox-tester`, `blender-builder`), and the results appear in Studio live.
+With the plugin installed, the `orchestrator` skill has Claude Code plan the work and hand it to the subagents (`roblox-designer`, `roblox-builder`, `roblox-scripter`, `roblox-ui`, `roblox-tester`, `blender-builder`), and the results appear in Studio live.
 
 ## Plugin contents
 
@@ -130,7 +130,7 @@ With the plugin installed, Claude Code hands work to the subagents (`roblox-desi
 |---|---|
 | MCP servers | `roblox` (85 tools) and `blender` (16 tools). On first start, they install their own npm dependencies. |
 | Subagents | `roblox-designer`, `roblox-builder`, `roblox-scripter`, `roblox-ui`, `roblox-tester`, `blender-builder` |
-| Skills | `/roblox-mcp:setup` (one-time setup) and `blender-modeling` (Blender modeling, texturing, rigging, and animation rules) |
+| Skills | `orchestrator` (plans the work and routes it to the subagents, with quality standards and playtest rules), `/roblox-mcp:setup` (one-time setup), and `blender-modeling` (Blender modeling, texturing, rigging, and animation rules) |
 
 ## Tools (85)
 
@@ -211,7 +211,7 @@ claude plugin validate C:\dev\roblox-mcp
 .mcp.json        plugin MCP servers (started through launch.mjs)
 launch.mjs       installs a server's npm dependencies on first start, then runs it
 agents/          Claude Code subagents
-skills/          Claude Code skills (setup, blender-modeling)
+skills/          Claude Code skills (orchestrator, setup, blender-modeling)
 server/          MCP server, broker, tool schemas (tools.mjs), OS helpers (os-tools.mjs), tests
 plugin/          MultiAIPlugin.lua (the Studio side)
 blender/         Blender MCP server + add-on

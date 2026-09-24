@@ -92,8 +92,8 @@ You → Orchestrator (Claude Code) → [Designer / Builder / Scripter / UI / Tes
 roblox-multi-ai/
 ├── README.md                  ← ไฟล์นี้
 ├── SETUP.md                   ← ติดตั้งทีละขั้น
-├── CLAUDE.md                  ← คำสั่ง Orchestrator (Claude)
-├── AGENTS.md                  ← คำสั่งชุดเดียวกัน (สำหรับ agent tool อื่นๆ)
+├── CLAUDE.md                  ← คู่มือสำหรับพัฒนา repo นี้ (คำสั่ง Orchestrator อยู่ที่ skills/orchestrator)
+├── AGENTS.md                  ← คำสั่ง Orchestrator สำหรับ agent tool อื่นๆ
 ├── .claude-plugin/            ← manifest ของ Claude Code plugin + marketplace
 ├── .mcp.json                  ← MCP config ของ plugin
 ├── launch.mjs                 ← ติดตั้ง npm deps ครั้งแรกแล้วรัน server
@@ -112,7 +112,7 @@ roblox-multi-ai/
 │   ├── roblox-ui.md
 │   ├── roblox-tester.md
 │   └── blender-builder.md
-└── skills/                    ← Claude Code skills (setup, blender-modeling)
+└── skills/                    ← Claude Code skills (orchestrator, setup, blender-modeling)
 ```
 
 ## เริ่มต้น

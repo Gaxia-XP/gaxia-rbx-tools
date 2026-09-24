@@ -101,11 +101,8 @@ Plugin **auto-connect เอง** เมื่อ Studio เปิด — ไม
 
 ถ้าอยากหยุด/รีเริ่มเอง คลิกปุ่ม **Multi-AI > MCP** ที่ toolbar (toggle on/off)
 
-### 2. เปิด Terminal เข้า Orchestrator
-```powershell
-cd <REPO>
-claude
-```
+### 2. เปิด Claude Code
+ถ้าติดตั้งแบบ plugin เปิด Claude Code ใน project ไหนก็ได้ — skill `orchestrator` จะทำงานเองเมื่อสั่งให้สร้าง/แก้เกม
 
 ตรวจ MCP — พิมพ์ `/mcp` ใน Claude Code → ควรเห็น `roblox: connected`
 หรือสั่งให้ AI เรียก `get_connection_status`:
@@ -184,8 +181,8 @@ cd <REPO>
 <REPO>\
 ├── README.md                      ← overview
 ├── SETUP.md                       ← ไฟล์นี้
-├── CLAUDE.md                      ← system prompt ให้ Claude Code
-├── AGENTS.md                      ← system prompt เดียวกัน (agent tool อื่นๆ)
+├── CLAUDE.md                      ← คู่มือสำหรับพัฒนา repo นี้ (คำสั่ง orchestrator อยู่ที่ skills/orchestrator)
+├── AGENTS.md                      ← คำสั่ง orchestrator สำหรับ agent tool อื่นๆ
 ├── .claude-plugin/                ← manifest ของ Claude Code plugin + marketplace
 ├── .mcp.json                      ← MCP config ของ plugin
 ├── launch.mjs                     ← ติดตั้ง npm deps ครั้งแรกแล้วรัน server
@@ -197,7 +194,7 @@ cd <REPO>
 ├── plugin/
 │   └── MultiAIPlugin.lua          ← Plugin Studio (auto-connect + status)
 ├── agents/                        ← Claude Code subagents (designer/builder/scripter/ui/tester/blender-builder)
-└── skills/                        ← Claude Code skills (setup, blender-modeling)
+└── skills/                        ← Claude Code skills (orchestrator, setup, blender-modeling)
 ```
 
 แก้ไฟล์ `agents/*.md` ได้เลยถ้าอยากปรับ "นิสัย" / "ทักษะ" ของ AI แต่ละตัว
