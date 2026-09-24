@@ -31,7 +31,7 @@ If you ever feel the urge to "just modify X to verify Y", stop. That's not testi
 5. **Test the feature** — depending on what's being tested:
    - **Real input (preferred for input-driven features):** `simulate_input` — `key_hold` W/A/S/D, `key_press` Space, `mouse_click`, `mouse_drag` (right-button drag = rotate camera).
    - **Reliable movement (no keyboard race):** `humanoid_move direction=[0,0,-1] duration=2 jump=true` drives `Humanoid:Move` directly — no `simulate_input` flakiness from window focus loss.
-   - **Obby autoplay:** `npc_walk_path start=[..] goal=[..]` — spawns dummy + Pathfinding + `MoveTo` waypoint-by-waypoint. Use this to verify a course is clearable end-to-end.
+   - **Obby autoplay:** `npc_walk_path start=[..] goal=[..]` — spawns an R15 NPC and walks it along a Pathfinding path in its own Run session. Call it in Edit mode (before step 3 or after step 9); it errors while Play is running. Use this to verify a course is clearable end-to-end.
    - **Client handler tests:** `fire_remote path="ReplicatedStorage.Events.Foo" args=[...]` — trigger a RemoteEvent from server context. Useful for testing UI that listens for events.
    - **Inventory tests:** `give_tool tool_path="ServerStorage.Tools.Sword"` then `simulate_input key_press="One"` to equip.
 6. **Observe** — `capture_studio_window` after each meaningful action.

@@ -689,7 +689,7 @@ const RAW_TOOLS = [
   {
     name: "npc_walk_path",
     description:
-      "**Smart tester.** Spawn an R6 dummy at `start`, compute a path via PathfindingService, drive it with `Humanoid:MoveTo` waypoint-by-waypoint until it reaches `goal` (or `timeout`). Returns `{ reached, waypoints_total, waypoints_reached, final_position, duration }`. **REQUIRES Play/Run mode** — wrap in `run_script_in_play_mode` if you want it auto-managed, or call directly while Play is active. Solves obby autoplay: AI tester can verify a course is clearable WITHOUT keyboard simulation.",
+      "**Smart tester.** Checks that a course is walkable without keyboard simulation. Call it in Edit mode: it starts its own Run session, spawns an R15 NPC at `start`, computes a path to `goal` with PathfindingService, walks it waypoint by waypoint (jumping where the path says to) until it gets within 6 studs of `goal` or `timeout` seconds run out, then stops the session. Returns `{ reached, waypoints_total, waypoints_reached, final_position, duration }`. Errors if Studio is already in Play/Run mode: stop it first.",
     inputSchema: {
       type: "object",
       properties: {
