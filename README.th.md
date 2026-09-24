@@ -49,9 +49,9 @@ You → Orchestrator (Claude Code) → ตกลงดีไซน์กับ�
 
 | Tool | Actions |
 |---|---|
-| `studio` | `status` · `list` · `attach` · `detach` · `undo` · `redo` |
+| `studio` | `status` · `list` · `attach` · `detach` |
 | `explore` | `overview` · `tree` · `inspect` · `find` · `selection` · `read_script` · `grep` · `raycast` · `region` · `pathfind` · `snapshot` · `diff` |
-| `instance` | `create` · `set` · `delete` · `clone` |
+| `instance` | `create` · `set` · `delete` · `clone` · `undo` · `redo` |
 | `build` | `align` · `drop` · `pivot` · `group` · `csg` · `weld` · `collision` · `voxels` · `scatter` |
 | `terrain` | `fill` · `replace` · `clear` · `generate` |
 | `environment` | `apply` · `inspect` |

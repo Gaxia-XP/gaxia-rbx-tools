@@ -31,16 +31,15 @@ const VALUE_FORMATS =
 const STUDIO = {
   name: "studio",
   description:
-    "Connection, multi-Studio routing, and undo history.\n" +
+    "Connection and multi-Studio routing. Nothing here changes the place.\n" +
     "• status: plugin connection (pluginConnected, ready, queue), plugin version, this session's pairing, and Edit/Play mode when the plugin is idle. Call before long tasks and after a timeout.\n" +
     "• list: every Studio window and Claude session the broker knows, with pairings and claims.\n" +
     "• attach: pair this session to `studio` (id or label). Optional `claim` {mode: soft|exclusive, label, ttl_ms}.\n" +
-    "• detach: drop this session's pairing, or force-free `studio` held by another session (only when the user asks).\n" +
-    "• undo / redo: step Studio's change history `count` times. The history is shared by every agent and the user.",
+    "• detach: drop this session's pairing, or force-free `studio` held by another session (only when the user asks).",
   inputSchema: {
     type: "object",
     properties: {
-      action: action(["status", "list", "attach", "detach", "undo", "redo"]),
+      action: action(["status", "list", "attach", "detach"]),
       studio: str("attach/detach: studioId or studio label."),
       claim: {
         type: "object",
@@ -51,7 +50,6 @@ const STUDIO = {
           ttl_ms: num("Claim lifetime in ms (default 60000, 5000-600000)."),
         },
       },
-      count: num("undo/redo: steps (default 1)."),
     },
     required: ["action"],
   },
@@ -116,16 +114,17 @@ const EXPLORE = {
 const INSTANCE = {
   name: "instance",
   description:
-    "Create, change, delete, and clone any instances. Every call is one undo step and reports per-item errors (nothing fails silently).\n" +
+    "Create, change, delete, and clone any instances, and step the undo history. Every write is one undo step and reports per-item errors (nothing fails silently).\n" +
     "• create: `items` = specs {class, name, parent?, properties{}, attributes{}, tags[], children[]} (children nest to any depth). `parent` is the default parent (Workspace); `defaults` {class?, parent?, properties?} is merged into every top-level item. Instance-valued properties (PrimaryPart, Part0, Adornee...) take a path or the name of a part in the same tree. Returns the created paths.\n" +
     "• set: `items` = {path | paths[], properties{}, attributes{}, remove_attributes[], tags_add[], tags_remove[], name?, parent?}. `name` renames and `parent` moves. On a Model, Position / Orientation / CFrame / Scale move or scale the whole model (any Part or Model also takes Pivot). \"\" clears a reference. Attribute values that are lists need {type, value}, e.g. {type:\"Color3\", value:\"#ff8800\"}.\n" +
     "• delete: `paths`.\n" +
     "• clone: copy `path` (the source stays). No `pattern`: one copy moved by `offset` (world axes). linear: `count` copies, each `offset` further. grid: fills `count_x`×`count_z` cells spaced `spacing_x`/`spacing_z` (default: the source's size, edge to edge); the source is the first cell unless `origin` is given. radial: `count` copies on a circle of `radius` around `center` (default: the source's position), `rotate_to_face` turns them to the center. `name` may contain {i}.\n" +
+    "• undo / redo: step Studio's change history `count` times (default 1). The history is shared by every agent and the user: undo only your own last write, and only when nothing else is editing.\n" +
     VALUE_FORMATS,
   inputSchema: {
     type: "object",
     properties: {
-      action: action(["create", "set", "delete", "clone"]),
+      action: action(["create", "set", "delete", "clone", "undo", "redo"]),
       items: objs("create: instance specs. set: updates."),
       defaults: obj("create: {class, parent, properties} merged into each top-level item."),
       parent: str("create: default parent path. clone: parent for the copies (default: the source's parent)."),
@@ -133,7 +132,7 @@ const INSTANCE = {
       path: str("clone: source instance path."),
       name: str("clone: name for the copy; {i} is replaced by the copy number."),
       pattern: { type: "string", enum: ["linear", "grid", "radial"], description: "clone: repeat pattern (omit for a single copy)." },
-      count: num("clone linear/radial: number of copies."),
+      count: num("clone linear/radial: number of copies. undo/redo: steps (default 1)."),
       offset: nums("clone: [dx,dy,dz] world offset (single copy, or per step for linear)."),
       count_x: num("clone grid: copies along X."),
       count_z: num("clone grid: copies along Z."),

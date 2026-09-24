@@ -87,9 +87,13 @@ test("agent tool allowlists only name tools the servers expose", async () => {
   }
 });
 
-test("the tester agent can't write to the place", () => {
+test("the tester agent can't write to the place", async () => {
+  const { actionsOf } = await import("../tools.mjs");
   const fm = read("agents/roblox-tester.md").match(/^---\n([\s\S]*?)\n---\n/)[1];
-  for (const writer of ["instance", "script", "build", "terrain", "ui", "animation", "vfx", "audio", "asset", "environment"]) {
-    assert.ok(!fm.includes(`roblox__${writer},`) && !fm.includes(`roblox__${writer}\n`), `tester must not have ${writer}`);
-  }
+  const tools = [...fm.matchAll(/mcp__plugin_roblox-mcp_roblox__(\w+)/g)].map((m) => m[1]);
+  // Playtests act through real input. These tools read the place, run a play
+  // session (discarded on stop), or draw debug visuals that are never saved.
+  assert.deepEqual([...tools].sort(), ["explore", "playtest", "studio", "view"]);
+  // `studio` is connection-only: undo/redo would step everyone's shared history.
+  assert.deepEqual([...actionsOf("studio")].sort(), ["attach", "detach", "list", "status"]);
 });

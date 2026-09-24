@@ -16,9 +16,9 @@ Each tool is one discipline; `action` picks the operation. A call missing a para
 
 | Tool | Actions |
 |---|---|
-| `studio` | `status`, `list`, `attach`, `detach`, `undo`, `redo` |
+| `studio` | `status`, `list`, `attach`, `detach` (connection only; never changes the place) |
 | `explore` (read-only) | `overview`, `tree`, `inspect`, `find`, `selection`, `read_script`, `grep`, `raycast`, `region`, `pathfind`, `snapshot`, `diff` |
-| `instance` | `create`, `set`, `delete`, `clone` |
+| `instance` | `create`, `set`, `delete`, `clone`, `undo`, `redo` |
 | `build` | `align`, `drop`, `pivot`, `group`, `csg`, `weld`, `collision`, `voxels`, `scatter` |
 | `terrain` | `fill`, `replace`, `clear`, `generate` |
 | `environment` | `apply` (presets + overrides), `inspect` |
@@ -123,7 +123,7 @@ Every write is one undo step.
 ## 9. Sharing a Studio
 
 - Calls queue per Studio; parallel agents wait in line.
-- `studio undo/redo` step Studio's shared history, including other agents' and the user's edits. Only undo your own last write, and only when nothing else is editing. Otherwise fix forward.
+- `instance undo/redo` step Studio's shared history, including other agents' and the user's edits. Only undo your own last write, and only when nothing else is editing. Otherwise fix forward.
 - Don't start Play while other agents edit the same Studio.
 - `view highlight` and `view marker` are debug-only (never saved with the place). `view clear` removes them; do it before you report done.
 - Asset ids (models, sounds, images, animations) come from the user, a Creator Store search, or an upload, and are checked with `asset info` or `audio preview`. Never invent one.

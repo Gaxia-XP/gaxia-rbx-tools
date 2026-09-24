@@ -144,9 +144,9 @@ Every tool takes an `action`. A call that's missing a parameter is refused befor
 
 | Tool | Actions |
 |---|---|
-| `studio` | `status` · `list` · `attach` · `detach` · `undo` · `redo` |
+| `studio` | `status` · `list` · `attach` · `detach` |
 | `explore` | `overview` · `tree` · `inspect` · `find` · `selection` · `read_script` · `grep` · `raycast` · `region` · `pathfind` · `snapshot` · `diff` |
-| `instance` | `create` · `set` · `delete` · `clone` |
+| `instance` | `create` · `set` · `delete` · `clone` · `undo` · `redo` |
 | `build` | `align` · `drop` · `pivot` · `group` · `csg` · `weld` · `collision` · `voxels` · `scatter` |
 | `terrain` | `fill` · `replace` · `clear` · `generate` |
 | `environment` | `apply` · `inspect` |
@@ -183,6 +183,7 @@ v7 replaces the 85 single-purpose tools with the 15 above. Reinstall the Studio 
 | `start_stop_play`, `run_script_in_play_mode`, `simulate_input`, `get_console_output` | `playtest start`/`stop`/`run`/`input`/`console` |
 | `capture_studio_window`, `take_screenshot`, `screenshot_diff`, `set_camera`, `add_highlight`, `add_marker` | `view screenshot` / `diff` / `camera` / `highlight` / `marker` |
 | `list_studios`, `attach_studio`, `detach_studio`, `session_status` | `studio list` / `attach` / `detach` / `status` |
+| `undo`, `redo` | `instance undo` / `redo` |
 
 ## Multi-Studio sessions
 

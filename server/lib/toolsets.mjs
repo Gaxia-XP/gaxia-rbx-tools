@@ -3,7 +3,7 @@
  * ROBLOX_MCP_TOOLSETS — expose only part of the tool list. Each tool is its own
  * toolset (the tool name), and presets bundle disciplines. Unset, empty, or
  * "all" = every tool (the default). The `studio` tool is always included so
- * connection checks and undo work.
+ * connection checks work.
  */
 
 export const TOOLSETS = {

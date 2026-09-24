@@ -42,8 +42,6 @@ function studio(a) {
       if (!has(a.studio)) return missing("studio", "attach", "`studio` (a studioId or label from studio list)");
       return local("attach_studio", { target: a.studio, claim: a.claim });
     case "detach": return local("detach_studio", { target: a.studio });
-    case "undo": return plugin("undo", { count: a.count ?? 1 });
-    case "redo": return plugin("redo", { count: a.count ?? 1 });
   }
 }
 
@@ -99,6 +97,8 @@ function explore(a) {
 
 function instance(a) {
   switch (a.action) {
+    case "undo": return plugin("undo", { count: a.count ?? 1 });
+    case "redo": return plugin("redo", { count: a.count ?? 1 });
     case "create":
       if (!isList(a.items)) return missing("instance", "create", "`items`", "Example: [{class:\"Part\", name:\"Floor\", properties:{Size:[20,1,20], Anchored:true}}]");
       return plugin("instance_create", clean({ items: a.items, parent: a.parent, defaults: a.defaults }));

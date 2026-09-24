@@ -10,8 +10,6 @@ const CASES = {
     list: [{}, "local:list_studios"],
     attach: [{ studio: "abc" }, "local:attach_studio"],
     detach: [{}, "local:detach_studio"],
-    undo: [{ count: 2 }, "plugin:undo"],
-    redo: [{}, "plugin:redo"],
   },
   explore: {
     overview: [{}, "plugin:workspace_overview"],
@@ -32,6 +30,8 @@ const CASES = {
     set: [{ items: [{ path: "Workspace.A", properties: { Anchored: true } }] }, "plugin:instance_set"],
     delete: [{ paths: ["Workspace.A"] }, "plugin:instance_delete"],
     clone: [{ path: "Workspace.A", pattern: "grid", count_x: 3, count_z: 2 }, "plugin:instance_clone"],
+    undo: [{ count: 2 }, "plugin:undo"],
+    redo: [{}, "plugin:redo"],
   },
   build: {
     align: [{ source: "Workspace.Lamp", target: "Workspace.Table", side: "+y" }, "plugin:build_align"],
