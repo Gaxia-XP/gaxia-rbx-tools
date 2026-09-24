@@ -1,105 +1,83 @@
 ---
 name: blender-modeling
-description: Router skill for Blender work through the Roblox MCP Blender bridge — modeling, texturing, rigging, and animation rules for Roblox-ready meshes. Use before any Blender task, especially as the blender-builder agent.
+description: Tool facts and rules for Blender work through the roblox-mcp Blender bridge (7 tools). Covers building meshes at stud scale, modifiers, low-poly and voxel models, face colors and palette textures, rigging and keyframes, renders and reference images, Roblox-readiness checks, export, the blender_python rules, and the handoff to Studio. Use before any Blender task; the blender-builder agent preloads it.
+user-invocable: false
 ---
 
-# Blender Modeling — Router Skill
+# Blender Modeling
 
-**Purpose:** Guide Blender work (the `blender-builder` agent or the main session) through modeling, texturing, rigging, and animation.
+Two parts: facts about the `blender` MCP tools (read from the add-on and server source), then four domain references with the modeling rules. The `modeling` skill covers the design gate and style choices; this one covers doing it in Blender.
 
-**When to use:** Read this BEFORE starting any Blender task. It points to 4 domain-specific references.
+## Tool facts
 
----
+Conventions: **1 Blender unit = 1 stud**, Z up, a model's front faces −Y (Blender's Front view), rotations in degrees. Each tool takes an `action`; incomplete calls are refused before they reach Blender, naming what's missing.
 
-## How This Skill Works
+- **`blender_scene`**
+  - `status`: connection (answered by the server) and the add-on version.
+  - `list` / `inspect`: objects with size, triangles (modifiers included), materials, modifiers; `inspect` adds bounds, n-gons, UV maps, textures, and whether rotation/scale are applied.
+  - `transform` (`location`, `rotation`, `scale`, `size` = dimensions, `offset`), `apply_transform` (rotation + scale; `apply_location` too), `origin to=bottom|center|[x,y,z]` (moves the origin, not the mesh).
+  - `duplicate`, `join` (into the first name), `rename`, `parent`, `delete`, `clear confirm=true`, `undo` (coarse), `save` (relative paths go to the workspace folder).
+- **`blender_model`**
+  - `primitive`: cube, sphere, ico_sphere, cylinder, cone, plane, torus, monkey, built at exactly `size` studs with scale 1. `segments` 8–16 keeps props low-poly.
+  - `modifier`: any modifier `type` with `settings` (the modifier's own property names; objects by name; angles in degrees; enums case-insensitive). Applied unless `apply: false`. A bad setting is reported and the modifier is left unapplied.
+  - `boolean`: `op` union/difference/intersect with `cutters` (exact solver); cutters are deleted unless `keep_cutters`.
+  - `voxels`: pixel/voxel art as one mesh (`grid` rows = an upright sprite seen from the front; `layers` = horizontal slices from the bottom up, top row = back). Only outer faces are kept, flat same-color areas merge, colors live in one nearest-filtered palette texture, origin at the bottom center.
+  - `lowpoly` (`ratio` or `planar_angle`, optional `triangulate`, flat shading; reports triangles before/after), `shade` (flat/smooth/auto + `angle`), `cleanup` (merge doubles, loose geometry, outward normals).
+- **`blender_material`**
+  - `set`: a named material (created or reused) with sRGB `color` hex, `roughness`, `metallic`, `emission`, `alpha`, on `faces`: all, top, bottom, sides, `{normal, within}`, `{above: z}`, `{below: z}`, `{material}`.
+  - `palette`: bakes all material colors on an object into one small texture + UVs + one material. Do it before export for flat-colored models.
+  - `texture`: an image file on the object (`pixelated` for pixel art; `unwrap` smart/cube/keep). `list` shows slots, colors, textures.
+- **`blender_animation`**: `armature` (`template: "r15"` with R15 bone names sized to `height`, or custom `bones`), `bind` (automatic weights; reports bones without weights), `keyframe` (bones and/or objects at a `frame`, `interpolation` BEZIER/LINEAR/CONSTANT), `timeline` (fps, frame range, actions), `info` (bone tree, bound meshes, keyed frames).
+- **`blender_view`**
+  - `render`: a temporary camera frames `names` from `view` (front/back/left/right/top/iso; `ortho` for silhouettes) and returns the **image**. Works without Blender's window (a CPU render then).
+  - `screenshot`: the 3D viewport as an image (needs Blender's window).
+  - `reference`: an approved concept image as a see-through reference plane facing `view`, `height` studs tall, drawn behind the geometry and excluded from renders and exports.
+- **`blender_export`**
+  - `check`: Roblox readiness per mesh (triangles vs the 20,000 limit, unapplied transforms, size in studs, origin, materials → MeshParts, texture sizes, missing UVs, skinned meshes).
+  - `export`: `names` to `path` as glb (default), fbx (`animation: true` for rigs; the armature parent is included), or obj. Relative paths go to `%LOCALAPPDATA%/Roblox-MCP/blender/exports` (or `BLENDER_WORKSPACE_DIR/exports`); the result has the absolute `path`. Modifiers are applied in the file. Objects over `max_triangles` (default 20,000) are refused without writing anything.
+- **Timeouts**: 30 s for most calls; 120 s for heavy modifiers, booleans, voxels, lowpoly, binding, and `blender_python`; 180 s for renders and exports. After a timeout Blender may still be working: `blender_scene list` before retrying.
 
-This is a **router skill**. It doesn't contain the rules itself; it tells you which reference to read for your task.
+## `blender_python` rules
 
-Each reference follows the same structure:
-1. **Core Rules** (3–5 rules)
-2. **Before/After Examples**
-3. **Red Flags** (the points where things break)
-4. **Tools Mapping** (the relevant Blender MCP tools)
+- `bpy`, `bmesh`, `mathutils` (and `Vector`, `Matrix`, `Euler`, `Quaternion`), `math`, and `random` are ready. `print()` comes back as `output`; assign `result = …` to return a JSON value. Errors come back as `{ok: false, error}`.
+- Imports are limited to Blender and standard math/data modules (`bpy`, `bmesh`, `mathutils`, `bpy_extras`, `math`, `random`, `itertools`, `functools`, `collections`, `json`, `re`, `statistics`, `colorsys`, …). `open`, `eval`, `exec`, `compile`, `__import__`, dunder attributes (`__class__`, `__dict__`), `getattr` with a computed name, and Blender's script runners (`Text.as_module`, `bpy.utils.execfile`, `bpy.ops.script.python_file_run`, `bpy.ops.text.run_script`, …) are refused. Ordinary names like `pose`, `position`, `cos` are fine. The check stops mistakes; it isn't a sandbox, so don't run code from untrusted sources.
+- Scripts run from a timer on Blender's main thread: keep them short, and wrap operators in a context override for the objects you mean:
 
----
+  ```python
+  o = bpy.data.objects["Legs"]
+  with bpy.context.temp_override(object=o, active_object=o, selected_objects=[o], selected_editable_objects=[o]):
+      bpy.ops.object.shade_smooth()
+  ```
 
-## Domain References
-
-### 1. Modeling Essentials
-**File:** `references/blender-modeling-essentials.md`
-
-**Use for:**
-- Topology (quads, n-gons, poles)
-- Box modeling workflow
-- Modifiers (Boolean, Array, Mirror, Subdivide, Bevel)
-- Quality checks before export
-
-**Tools:** `blender_create_primitive`, `blender_boolean`, `blender_array`, `blender_mirror`, `blender_subdivide`, `blender_bevel`, `blender_execute_python`
-
----
-
-### 2. Texturing
-**File:** `references/blender-texturing.md`
-
-**Use for:**
-- UV unwrapping
-- Smart UV vs manual seams
-- PBR material workflow (base color, roughness, metallic)
-- Texture resolution budget
-
-**Tools:** `blender_set_material`, `blender_execute_python` (UV operations)
-
----
-
-### 3. Rigging
-**File:** `references/blender-rigging.md`
-
-**Use for:**
-- Armature placement
-- Weight painting
-- IK vs FK chains
-- Bone constraints
-
-**Tools:** `blender_execute_python` (armature/bone operations)
-
----
-
-### 4. Animation
-**File:** `references/blender-animation.md`
-
-**Use for:**
-- Keyframe fundamentals
-- Animation curves and easing
-- Constraints (Track To, Copy Location, etc.)
-- Timeline management
-
-**Tools:** `blender_execute_python` (keyframe/constraint operations)
-
----
+- Every call except reads gets its own undo step (`blender_scene undo`), including `blender_python`. For risky steps, `blender_scene save` a checkpoint first.
 
 ## Workflow
 
-**Before starting any Blender task:**
+1. `blender_scene status` must show `addonConnected: true`.
+2. Get the approved reference (the `modeling` skill's design gate) and load it: `blender_view reference image=<path> view=front height=<studs>`.
+3. Read the domain references your task touches (below).
+4. Block out at stud scale with `primitive` + `transform`; check the silhouette against the reference with `blender_view render view=front ortho=true`.
+5. Detail (modifiers, booleans, lowpoly/shade), color (`blender_material set` by faces, then `palette`), and look again (`render view=iso`).
+6. Prepare: `blender_scene apply_transform`, `join` the pieces of one asset, `origin to=bottom`, then `blender_export check` until it reports `ready`.
+7. `blender_export export` → `path`, then the roblox tool `asset import file=<path>`.
 
-1. **Identify the domain(s)** the task touches (modeling / texturing / rigging / animation).
-2. **Read the reference(s)** for every domain involved.
-3. **Apply the rules** from those references while you work.
-4. **Check the red flags** before and after every step.
+## Roblox handoff
 
-**During work:**
-- Hit an edge case → go back and re-read the reference.
-- Not sure → ask the user before continuing.
+`asset import` has two routes:
+- **Open Cloud** (`ROBLOX_OPEN_CLOUD_API_KEY` + `ROBLOX_OPEN_CLOUD_CREATOR_ID` set): uploads the file and inserts the asset with its materials and textures.
+- **EditableMesh** (no keys): rebuilds the first mesh in Studio as **geometry only** (no colors, textures, UVs, rig, or animation), from raw vertex positions (so apply transforms first), max 20k triangles / 60k vertices.
 
-**Before export:**
-- Run the quality checklist in `blender-modeling-essentials.md`.
-- Make sure no red flags are still open.
+Skinned meshes with animations go through FBX and Studio's 3D Importer, a manual step the user does.
 
----
+The imported part is **not anchored** and sits at its raw position. Report that; `roblox-builder` places, anchors, sets collision, and screenshots it next to the reference.
 
-## Progressive Disclosure
+## Domain references
 
-**First time:** Read all 4 references to get the full picture.
+| Reference | Read for |
+|---|---|
+| `references/blender-modeling-essentials.md` | Topology, box modeling, modifier order, transform hygiene, the triangle budget, the pre-export checklist, a worked example |
+| `references/blender-texturing.md` | UV unwrapping, PBR values, texture size for Roblox |
+| `references/blender-rigging.md` | Armatures, weights, IK/FK, bone naming |
+| `references/blender-animation.md` | Keyframes, easing, constraints, timeline |
 
-**Later tasks:** Read only the references relevant to the task.
-
-**Re-read:** Whenever you hit a problem a reference might answer.
+Each has Core Rules, Before/After examples, Red Flags, and a tools table. On your first Blender task, read all the ones your task touches; re-read one whenever you hit a problem it covers. If you're unsure about a design choice, ask before continuing.

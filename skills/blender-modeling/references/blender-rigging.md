@@ -4,6 +4,10 @@
 
 **Read this BEFORE:** Adding armatures, weight painting, or setting up bone constraints.
 
+> **Roblox route check first.** A rig only reaches Roblox through the Open Cloud import route. The EditableMesh fallback keeps static geometry only, so rigging is wasted without an API key.
+
+> **Scripts in this file** run through `blender_python`. `bpy`, `bmesh`, `mathutils`, `math`, and `random` are ready, and imports are limited to Blender and standard math/data modules. Operators run from a timer, so wrap them in `bpy.context.temp_override(...)` as shown in the skill.
+
 ---
 
 ## Core Rules
@@ -205,7 +209,7 @@ bpy.ops.object.parent_set(type='ARMATURE_AUTO')
 ### Step 3: Test & Clean Up Weight Paint
 
 ```python
-# Enter Pose mode
+# Switch to POSE mode
 bpy.ops.object.mode_set(mode='POSE')
 
 # Move a bone to test
@@ -243,12 +247,13 @@ bpy.ops.object.mode_set(mode='WEIGHT_PAINT')
 
 | Task | Tool |
 |------|------|
-| Create armature | `blender_execute_python("bpy.ops.object.armature_add(...)")` |
-| Add bone | `blender_execute_python("arm.data.edit_bones.new('BoneName')")` |
-| Parent mesh to armature | `blender_execute_python("bpy.ops.object.parent_set(type='ARMATURE_AUTO')")` |
-| Weight paint | `blender_execute_python("bpy.ops.object.mode_set(mode='WEIGHT_PAINT')")` |
-| Add IK constraint | `blender_execute_python("bone.constraints.new('IK')")` |
-| Test rig | `blender_screenshot()` → move bones in Pose mode |
+| Create armature | `blender_animation armature` (`template: "r15"` sized by `height`, or `bones` [{name, head, tail, parent}]) |
+| Add or adjust bones | `blender_python` with `arm.data.edit_bones` in EDIT mode |
+| Parent mesh to armature | `blender_animation bind` (`mode` auto weights, or empty groups); it reports bones without weights |
+| Weight paint | `blender_python` (vertex group weights), or the user paints by hand in Blender |
+| Add IK constraint | `blender_python` with `bone.constraints.new('IK')` |
+| Test rig | `blender_animation keyframe` a pose, then `blender_view render` from the front and side |
+| Inspect | `blender_animation info` (bone tree, bound meshes, keyed frames) |
 
 ---
 

@@ -1,0 +1,68 @@
+// Unit tests for the Studio plugin's pure helpers (paths, value coercion,
+// script lint, base64, voxel merging, contrast), run under the `luau` CLI with
+// the Roblox datatype mocks in mocks.luau. The code under test is cut from
+// plugin/MultiAIPlugin.lua itself, so the tests always see the shipped source.
+//
+//   node plugin/test/run.mjs          (needs `luau` on PATH, or LUAU=<path>)
+//
+// CI installs a pinned Luau release (.github/workflows/ci.yml, job `plugin`).
+import { readFileSync, writeFileSync, mkdtempSync, rmSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { tmpdir } from "node:os";
+import { join, dirname } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const read = (p) => readFileSync(p, "utf8").replace(/\r\n/g, "\n");
+const src = read(join(here, "..", "MultiAIPlugin.lua"));
+
+// Everything from the banner titled `from` up to the banner titled `to`.
+function section(from, to) {
+  const start = src.indexOf(`-- ---------------------------------------------------------------------------\n-- ${from}`);
+  const end = src.indexOf(`-- ---------------------------------------------------------------------------\n-- ${to}`);
+  if (start < 0 || end < start) throw new Error(`section "${from}" .. "${to}" not found in the plugin`);
+  return src.slice(start, end);
+}
+
+const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+// One declaration at column 0: a `local function` up to its closing `end`, or
+// a `local` value (a multi-line table up to its closing brace).
+function grab(name) {
+  const fn = new RegExp(`^local function ${escape(name)}\\b[\\s\\S]*?^end\\n`, "m").exec(src);
+  if (fn) return fn[0];
+  const value = new RegExp(`^local ${escape(name)}\\b[^\\n]*\\n`, "m").exec(src);
+  if (!value) throw new Error(`${name} not found in the plugin`);
+  const line = value[0];
+  if ((line.match(/\{/g) || []).length <= (line.match(/\}/g) || []).length) return line;
+  const rest = src.slice(value.index + line.length);
+  const close = /^\}\)?\n/m.exec(rest);
+  if (!close) throw new Error(`end of ${name} not found`);
+  return line + rest.slice(0, close.index + close[0].length);
+}
+
+const chunk = [
+  read(join(here, "mocks.luau")),
+  section("Path resolution", "Undo recording helper"),
+  ...["syntaxCheck", "LINT_RULES", "lintSource", "plainReplace", "countPlain"].map(grab), // script
+  ...["B64", "B64_BYTES", "base64"].map(grab), // animation
+  ...["planVoxels", "voxelBox"].map(grab), // build
+  ...["luminance", "contrastRatio"].map(grab), // ui
+  read(join(here, "helpers.test.luau")),
+].join("\n");
+
+const dir = mkdtempSync(join(tmpdir(), "plugin-test-"));
+try {
+  const file = join(dir, "all.luau");
+  writeFileSync(file, chunk);
+  const r = spawnSync(process.env.LUAU || "luau", [file], { encoding: "utf8" });
+  if (r.error) {
+    console.error(`couldn't run luau (${r.error.message}); install it or set LUAU=<path>`);
+    process.exit(1);
+  }
+  process.stdout.write(r.stdout);
+  process.stderr.write(r.stderr);
+  process.exit(r.status ?? 1);
+} finally {
+  rmSync(dir, { recursive: true, force: true });
+}

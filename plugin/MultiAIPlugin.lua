@@ -8,11 +8,33 @@
 --
 -- This plugin polls http://127.0.0.1:8765/poll for commands and executes them
 -- against the running Studio instance.
+--
+-- Layout: each tool's section (explore ... playtest) is a `do ... end` block, so
+-- its private helpers go out of scope at its end. Luau allows 200 live locals
+-- per function and this whole file is one function: keep new helpers inside
+-- their section, and put the ones several sections need in "Shared helpers".
+-- CI compiles the file (luau-compile), which is what enforces the limit.
 
 local HttpService = game:GetService("HttpService")
 local ChangeHistoryService = game:GetService("ChangeHistoryService")
 local StudioTestService = game:GetService("StudioTestService")
 local RunService = game:GetService("RunService")
+local CollectionService = game:GetService("CollectionService")
+local Selection = game:GetService("Selection")
+local PathfindingService = game:GetService("PathfindingService")
+local PhysicsService = game:GetService("PhysicsService")
+local Players = game:GetService("Players")
+local InsertService = game:GetService("InsertService")
+local MarketplaceService = game:GetService("MarketplaceService")
+local LogService = game:GetService("LogService")
+local SoundService = game:GetService("SoundService")
+local AssetService = game:GetService("AssetService")
+local KeyframeSequenceProvider = game:GetService("KeyframeSequenceProvider")
+local SerializationService = game:GetService("SerializationService")
+
+-- Must match the MCP server's version (server/server.mjs SERVER_VERSION); the
+-- server's studio status reports a mismatch as "plugin outdated".
+local PLUGIN_VERSION = "7.0.0"
 
 local SERVER_URL = "http://127.0.0.1:8765"
 local POLL_INTERVAL = 0.5
@@ -128,12 +150,6 @@ local function requestHeaders(includeLabel: boolean?): { [string]: string }
     return headers
 end
 
--- Back-compat alias: any historical authHeaders() call now delegates to
--- requestHeaders() so it keeps sending x-studio-id too.
-local function authHeaders(): { [string]: string }
-    return requestHeaders(false)
-end
-
 -- ---------------------------------------------------------------------------
 -- Play-mode server context: monitor for stop signals sent from edit mode.
 -- When ExecutePlayModeAsync is running, only plugin code in the Server context
@@ -153,23 +169,70 @@ if RunService:IsRunning() and RunService:IsServer() then
 end
 
 -- ---------------------------------------------------------------------------
--- Path resolution: "game.Workspace.Foo" -> Instance
+-- Path resolution: "game.Workspace.Foo", "Workspace.Foo", 'Workspace["a.b"]'
 -- ---------------------------------------------------------------------------
 
-local function resolvePath(path: string): Instance?
-    if not path or path == "" then return game end
+-- Split a dotted path into names. A segment written as ["..."] or ['...'] may
+-- contain dots.
+local function splitPath(path: string): { string }
+    local parts = {}
+    local buf = {}
+    local i, n = 1, #path
+    while i <= n do
+        local c = string.sub(path, i, i)
+        local q = string.sub(path, i + 1, i + 1)
+        if c == "[" and (q == '"' or q == "'") then
+            local close = string.find(path, q .. "]", i + 2, true)
+            if not close then
+                table.insert(buf, string.sub(path, i))
+                break
+            end
+            if #buf > 0 then
+                table.insert(parts, table.concat(buf))
+                buf = {}
+            end
+            table.insert(parts, string.sub(path, i + 2, close - 1))
+            i = close + 2
+            if string.sub(path, i, i) == "." then
+                i += 1
+            end
+        elseif c == "." then
+            if #buf > 0 then
+                table.insert(parts, table.concat(buf))
+                buf = {}
+            end
+            i += 1
+        else
+            table.insert(buf, c)
+            i += 1
+        end
+    end
+    if #buf > 0 then
+        table.insert(parts, table.concat(buf))
+    end
+    return parts
+end
+
+local function resolvePath(path: any): Instance?
+    if typeof(path) == "Instance" then
+        return path
+    end
+    if type(path) ~= "string" or path == "" then
+        return game
+    end
     local node: Instance = game
     local first = true
-    for part in string.gmatch(path, "[^%.]+") do
+    for _, part in ipairs(splitPath(path)) do
         if first and (part == "game" or part == "Game") then
             first = false
             continue
         end
         first = false
-        -- Try service first if node is game
-        local nextNode
+        local nextNode: Instance? = nil
         if node == game then
-            local ok, svc = pcall(function() return game:GetService(part) end)
+            local ok, svc = pcall(function()
+                return game:GetService(part)
+            end)
             if ok and svc then
                 nextNode = svc
             end
@@ -185,40 +248,640 @@ local function resolvePath(path: string): Instance?
     return node
 end
 
+local function pathOf(inst: Instance?): string?
+    if not inst then
+        return nil
+    end
+    local ok, full = pcall(function()
+        return inst:GetFullName()
+    end)
+    return ok and full or inst.Name
+end
+
+-- Resolve a dotted path below `root` ("Body" or "Wheels.FL").
+local function resolveRelative(root: Instance, path: string): Instance?
+    local node: Instance = root
+    for _, part in ipairs(splitPath(path)) do
+        local nextNode = node:FindFirstChild(part)
+        if not nextNode then
+            return nil
+        end
+        node = nextNode
+    end
+    return node
+end
+
+-- Resolve an instance reference given as text: relative to `context` first
+-- (a child path, then any descendant with that name), then as a full path.
+local function resolveRef(raw: string, context: Instance?): Instance?
+    if context then
+        local rel = resolveRelative(context, raw) or context:FindFirstChild(raw, true)
+        if rel then
+            return rel
+        end
+    end
+    local abs = resolvePath(raw)
+    if abs == game and raw ~= "game" and raw ~= "Game" then
+        return nil
+    end
+    return abs
+end
+
+local function r3(n: number): number
+    return math.round(n * 1000) / 1000
+end
+
 -- ---------------------------------------------------------------------------
--- Value coercion: list -> Vector3 / Color3 etc.
+-- Value coercion: JSON values -> the property's real Roblox type
 -- ---------------------------------------------------------------------------
 
-local VECTOR3_PROPS = {
-    Position = true, Size = true, Orientation = true, Rotation = true,
-    Velocity = true, RotVelocity = true,
+local function num(v: any): number?
+    if type(v) == "number" then
+        return v
+    end
+    if type(v) == "string" then
+        return tonumber(v)
+    end
+    return nil
+end
+
+local NAMED_COLORS = {
+    white = "#FFFFFF", black = "#000000", red = "#E53935", green = "#43A047", blue = "#1E88E5",
+    yellow = "#FDD835", orange = "#FB8C00", purple = "#8E24AA", pink = "#EC407A", brown = "#6D4C41",
+    gray = "#9E9E9E", grey = "#9E9E9E", cyan = "#00ACC1", magenta = "#D81B60",
 }
-local COLOR3_PROPS = { Color = true }
-local BRICKCOLOR_PROPS = { BrickColor = true }
 
-local function coerceValue(propName: string, value: any): any
-    if typeof(value) == "table" then
-        if VECTOR3_PROPS[propName] and #value == 3 then
-            return Vector3.new(value[1], value[2], value[3])
+local function parseHex(s: string): Color3?
+    local hex = string.match(s, "^%s*#?(%x+)%s*$")
+    if not hex then
+        return nil
+    end
+    if #hex == 3 then
+        local a, b, c = string.sub(hex, 1, 1), string.sub(hex, 2, 2), string.sub(hex, 3, 3)
+        hex = a .. a .. b .. b .. c .. c
+    end
+    if #hex ~= 6 and #hex ~= 8 then
+        return nil
+    end
+    local r = tonumber(string.sub(hex, 1, 2), 16)
+    local g = tonumber(string.sub(hex, 3, 4), 16)
+    local b = tonumber(string.sub(hex, 5, 6), 16)
+    if not (r and g and b) then
+        return nil
+    end
+    return Color3.fromRGB(r, g, b)
+end
+
+local function toColor3(v: any): Color3?
+    if typeof(v) == "Color3" then
+        return v
+    end
+    if typeof(v) == "BrickColor" then
+        return v.Color
+    end
+    if type(v) == "string" then
+        return parseHex(NAMED_COLORS[string.lower(v)] or v)
+    end
+    if type(v) == "table" then
+        local r = num(v[1] or v.r or v.R)
+        local g = num(v[2] or v.g or v.G)
+        local b = num(v[3] or v.b or v.B)
+        if not (r and g and b) then
+            return nil
         end
-        if COLOR3_PROPS[propName] and #value == 3 then
-            return Color3.new(value[1], value[2], value[3])
+        if r > 1 or g > 1 or b > 1 then
+            return Color3.fromRGB(r, g, b)
         end
-        -- The BrickColor property needs a BrickColor value, NOT a Color3 -
-        -- assigning a Color3 to it errors. Build the nearest BrickColor.
-        if BRICKCOLOR_PROPS[propName] and #value == 3 then
-            return BrickColor.new(Color3.new(value[1], value[2], value[3]))
+        return Color3.new(r, g, b)
+    end
+    return nil
+end
+
+local function toVector3(v: any): Vector3?
+    if typeof(v) == "Vector3" then
+        return v
+    end
+    if type(v) == "number" then
+        return Vector3.new(v, v, v)
+    end
+    if type(v) == "table" then
+        local x, y, z = num(v[1] or v.x or v.X), num(v[2] or v.y or v.Y), num(v[3] or v.z or v.Z)
+        if x and y and z then
+            return Vector3.new(x, y, z)
         end
     end
-    if BRICKCOLOR_PROPS[propName] and typeof(value) == "string" then
-        local ok, bc = pcall(function() return BrickColor.new(value) end)
-        if ok then return bc end
+    return nil
+end
+
+local function toVector2(v: any): Vector2?
+    if typeof(v) == "Vector2" then
+        return v
     end
-    if propName == "Material" and typeof(value) == "string" then
-        local ok, mat = pcall(function() return Enum.Material[value] end)
-        if ok then return mat end
+    if type(v) == "number" then
+        return Vector2.new(v, v)
     end
-    return value
+    if type(v) == "table" then
+        local x, y = num(v[1] or v.x or v.X), num(v[2] or v.y or v.Y)
+        if x and y then
+            return Vector2.new(x, y)
+        end
+    end
+    return nil
+end
+
+local function toUDim(v: any): UDim?
+    if typeof(v) == "UDim" then
+        return v
+    end
+    if type(v) == "number" then
+        return UDim.new(0, v)
+    end
+    if type(v) == "table" then
+        local s, o = num(v[1] or v.scale), num(v[2] or v.offset)
+        if s or o then
+            return UDim.new(s or 0, o or 0)
+        end
+    end
+    return nil
+end
+
+local function toUDim2(v: any): UDim2?
+    if typeof(v) == "UDim2" then
+        return v
+    end
+    if type(v) ~= "table" then
+        return nil
+    end
+    if v.scale ~= nil or v.offset ~= nil then
+        local s = type(v.scale) == "table" and v.scale or { 0, 0 }
+        local o = type(v.offset) == "table" and v.offset or { 0, 0 }
+        return UDim2.new(num(s[1]) or 0, num(o[1]) or 0, num(s[2]) or 0, num(o[2]) or 0)
+    end
+    if #v == 4 then
+        local a, b, c, d = num(v[1]), num(v[2]), num(v[3]), num(v[4])
+        if a and b and c and d then
+            return UDim2.new(a, b, c, d)
+        end
+    end
+    return nil
+end
+
+local function toCFrame(v: any): CFrame?
+    if typeof(v) == "CFrame" then
+        return v
+    end
+    if type(v) ~= "table" then
+        return nil
+    end
+    if v.position ~= nil or v.rotation ~= nil or v.look_at ~= nil then
+        local pos = toVector3(v.position) or Vector3.zero
+        local look = toVector3(v.look_at)
+        if look then
+            return CFrame.lookAt(pos, look)
+        end
+        local rot = toVector3(v.rotation) or Vector3.zero
+        return CFrame.new(pos) * CFrame.fromOrientation(math.rad(rot.X), math.rad(rot.Y), math.rad(rot.Z))
+    end
+    if #v == 12 then
+        local c = {}
+        for i = 1, 12 do
+            c[i] = num(v[i]) or 0
+        end
+        return CFrame.new(table.unpack(c))
+    end
+    local p = toVector3(v)
+    return p and CFrame.new(p) or nil
+end
+
+local function toNumberRange(v: any): NumberRange?
+    if typeof(v) == "NumberRange" then
+        return v
+    end
+    if type(v) == "number" then
+        return NumberRange.new(v)
+    end
+    if type(v) == "table" then
+        local a, b = num(v[1] or v.min), num(v[2] or v.max)
+        if a and b then
+            return NumberRange.new(math.min(a, b), math.max(a, b))
+        end
+        if a then
+            return NumberRange.new(a)
+        end
+    end
+    return nil
+end
+
+-- Keypoints must start at t=0 and end at t=1; missing ends are filled in.
+local function toNumberSequence(v: any): NumberSequence?
+    if typeof(v) == "NumberSequence" then
+        return v
+    end
+    if type(v) == "number" then
+        return NumberSequence.new(v)
+    end
+    if type(v) ~= "table" or #v == 0 then
+        return nil
+    end
+    if type(v[1]) == "number" then
+        if #v == 1 then
+            return NumberSequence.new(v[1])
+        end
+        local kps = {}
+        for i, value in ipairs(v) do
+            local val = num(value)
+            if not val then
+                return nil
+            end
+            table.insert(kps, NumberSequenceKeypoint.new((i - 1) / (#v - 1), val))
+        end
+        return NumberSequence.new(kps)
+    end
+    local kps = {}
+    for _, kp in ipairs(v) do
+        if type(kp) ~= "table" then
+            return nil
+        end
+        local t, val, env = num(kp[1] or kp.time), num(kp[2] or kp.value), num(kp[3] or kp.envelope)
+        if not (t and val) then
+            return nil
+        end
+        table.insert(kps, { t = math.clamp(t, 0, 1), v = val, e = env or 0 })
+    end
+    table.sort(kps, function(a, b)
+        return a.t < b.t
+    end)
+    if kps[1].t > 0 then
+        table.insert(kps, 1, { t = 0, v = kps[1].v, e = kps[1].e })
+    end
+    if kps[#kps].t < 1 then
+        table.insert(kps, { t = 1, v = kps[#kps].v, e = kps[#kps].e })
+    end
+    local out = {}
+    for _, kp in ipairs(kps) do
+        table.insert(out, NumberSequenceKeypoint.new(kp.t, kp.v, kp.e))
+    end
+    return NumberSequence.new(out)
+end
+
+local function toColorSequence(v: any): ColorSequence?
+    if typeof(v) == "ColorSequence" then
+        return v
+    end
+    local single = toColor3(v)
+    if single and not (type(v) == "table" and type(v[1]) == "table") then
+        return ColorSequence.new(single)
+    end
+    if type(v) ~= "table" or #v == 0 then
+        return nil
+    end
+    local kps = {}
+    local isPairs = type(v[1]) == "table" and type(v[1][1]) == "number" and v[1][2] ~= nil and #v[1] == 2
+    if isPairs then
+        for _, kp in ipairs(v) do
+            local t, c = num(kp[1]), toColor3(kp[2])
+            if not (t and c) then
+                return nil
+            end
+            table.insert(kps, { t = math.clamp(t, 0, 1), c = c })
+        end
+        table.sort(kps, function(a, b)
+            return a.t < b.t
+        end)
+    else
+        for i, entry in ipairs(v) do
+            local c = toColor3(entry)
+            if not c then
+                return nil
+            end
+            table.insert(kps, { t = #v == 1 and 0 or (i - 1) / (#v - 1), c = c })
+        end
+    end
+    if #kps == 1 then
+        return ColorSequence.new(kps[1].c)
+    end
+    if kps[1].t > 0 then
+        table.insert(kps, 1, { t = 0, c = kps[1].c })
+    end
+    if kps[#kps].t < 1 then
+        table.insert(kps, { t = 1, c = kps[#kps].c })
+    end
+    local out = {}
+    for _, kp in ipairs(kps) do
+        table.insert(out, ColorSequenceKeypoint.new(kp.t, kp.c))
+    end
+    return ColorSequence.new(out)
+end
+
+local function toRect(v: any): Rect?
+    if typeof(v) == "Rect" then
+        return v
+    end
+    if type(v) == "table" and #v == 4 then
+        local a, b, c, d = num(v[1]), num(v[2]), num(v[3]), num(v[4])
+        if a and b and c and d then
+            return Rect.new(a, b, c, d)
+        end
+    end
+    return nil
+end
+
+local function enumFrom(enumType: any, v: any): EnumItem?
+    if typeof(v) == "EnumItem" then
+        return v
+    end
+    if type(v) == "string" then
+        local ok, item = pcall(function()
+            return enumType[v]
+        end)
+        if ok and item then
+            return item
+        end
+        local want = string.lower(v)
+        for _, it in ipairs(enumType:GetEnumItems()) do
+            if string.lower(it.Name) == want then
+                return it
+            end
+        end
+    elseif type(v) == "number" then
+        for _, it in ipairs(enumType:GetEnumItems()) do
+            if it.Value == v then
+                return it
+            end
+        end
+    end
+    return nil
+end
+
+local function toFont(v: any): Font?
+    if typeof(v) == "Font" then
+        return v
+    end
+    if typeof(v) == "EnumItem" then
+        return Font.fromEnum(v)
+    end
+    if type(v) == "string" then
+        local item = enumFrom(Enum.Font, v)
+        if item then
+            return Font.fromEnum(item)
+        end
+        if string.find(v, "rbxasset", 1, true) then
+            return Font.new(v)
+        end
+        local okName, f = pcall(function()
+            return Font.fromName(v)
+        end)
+        return okName and f or nil
+    end
+    if type(v) == "table" and type(v.family) == "string" then
+        local base = toFont(v.family)
+        if not base then
+            return nil
+        end
+        local weight = v.weight and enumFrom(Enum.FontWeight, v.weight) or base.Weight
+        local style = v.style and enumFrom(Enum.FontStyle, v.style) or base.Style
+        return Font.new(base.Family, weight :: any, style :: any)
+    end
+    return nil
+end
+
+local function toBrickColor(v: any): BrickColor?
+    if typeof(v) == "BrickColor" then
+        return v
+    end
+    if type(v) == "string" and not string.match(v, "^#") then
+        return BrickColor.new(v)
+    end
+    local c = toColor3(v)
+    return c and BrickColor.new(c) or nil
+end
+
+local function toPhysicalProperties(v: any): PhysicalProperties?
+    if typeof(v) == "PhysicalProperties" then
+        return v
+    end
+    if type(v) == "string" then
+        local mat = enumFrom(Enum.Material, v)
+        return mat and PhysicalProperties.new(mat :: any) or nil
+    end
+    if type(v) == "table" then
+        local d, f, e = num(v[1] or v.density), num(v[2] or v.friction), num(v[3] or v.elasticity)
+        if d and f and e then
+            return PhysicalProperties.new(d, f, e, num(v[4] or v.friction_weight) or 1, num(v[5] or v.elasticity_weight) or 1)
+        end
+    end
+    return nil
+end
+
+local ASSET_PROPS = {
+    Image = true, Texture = true, TextureID = true, TextureId = true, SoundId = true, MeshId = true,
+    AnimationId = true, SkyboxBk = true, SkyboxDn = true, SkyboxFt = true, SkyboxLf = true,
+    SkyboxRt = true, SkyboxUp = true, SunTextureId = true, MoonTextureId = true, ColorMap = true,
+    NormalMap = true, RoughnessMap = true, MetalnessMap = true, HoverImage = true, PressedImage = true,
+    ShirtTemplate = true, PantsTemplate = true, Graphic = true, LinkedSource = true,
+}
+
+local function assetUrl(v: any): string?
+    if type(v) == "number" then
+        return "rbxassetid://" .. tostring(math.floor(v))
+    end
+    if type(v) == "string" and string.match(v, "^%d+$") then
+        return "rbxassetid://" .. v
+    end
+    return nil
+end
+
+local CONVERTERS: { [string]: (any) -> any } = {
+    Vector3 = toVector3,
+    Vector2 = toVector2,
+    Color3 = toColor3,
+    UDim = toUDim,
+    UDim2 = toUDim2,
+    CFrame = toCFrame,
+    NumberRange = toNumberRange,
+    NumberSequence = toNumberSequence,
+    ColorSequence = toColorSequence,
+    Rect = toRect,
+    Font = toFont,
+    BrickColor = toBrickColor,
+    PhysicalProperties = toPhysicalProperties,
+}
+
+-- Convert `raw` to the type of inst[prop]. Returns (value, nil) or (nil, error).
+local function coerceForProperty(inst: Instance, prop: string, raw: any, context: Instance?): (any, string?)
+    local okRead, current = pcall(function()
+        return (inst :: any)[prop]
+    end)
+    if not okRead then
+        return nil, `{inst.ClassName} has no property "{prop}"`
+    end
+    local t = typeof(current)
+    if t == "number" then
+        local n = num(raw)
+        if n == nil then
+            return nil, "expected a number"
+        end
+        return n, nil
+    elseif t == "boolean" then
+        if type(raw) == "boolean" then
+            return raw, nil
+        end
+        if raw == "true" or raw == 1 then
+            return true, nil
+        end
+        if raw == "false" or raw == 0 then
+            return false, nil
+        end
+        return nil, "expected true or false"
+    elseif t == "string" then
+        if ASSET_PROPS[prop] then
+            local url = assetUrl(raw)
+            if url then
+                return url, nil
+            end
+        end
+        if type(raw) == "table" then
+            return nil, "expected a string"
+        end
+        return tostring(raw), nil
+    elseif t == "EnumItem" then
+        local item = enumFrom((current :: any).EnumType, raw)
+        if not item then
+            return nil, `no {tostring((current :: any).EnumType)} named {tostring(raw)}`
+        end
+        return item, nil
+    elseif t == "Instance" or t == "nil" then
+        if raw == "" or raw == false then
+            return nil, nil -- clear the reference
+        end
+        if type(raw) == "string" then
+            local target = resolveRef(raw, context)
+            if target then
+                return target, nil
+            end
+            return nil, `no instance at {raw}`
+        end
+        return raw, nil
+    end
+    local conv = CONVERTERS[t]
+    if conv then
+        local v = conv(raw)
+        if v == nil then
+            return nil, `can't convert {typeof(raw) == "table" and "that list/object" or tostring(raw)} to {t}`
+        end
+        return v, nil
+    end
+    return raw, nil
+end
+
+-- Set inst[prop] from a JSON value. Returns (true) or (false, error).
+local function setProperty(inst: Instance, prop: string, raw: any, context: Instance?): (boolean, string?)
+    local value, err = coerceForProperty(inst, prop, raw, context)
+    if err then
+        return false, err
+    end
+    local ok, setErr = pcall(function()
+        (inst :: any)[prop] = value
+    end)
+    if not ok then
+        return false, tostring(setErr)
+    end
+    return true, nil
+end
+
+-- Attribute values: primitives as-is; everything else as {type, value}.
+local ATTRIBUTE_CONVERTERS: { [string]: (any) -> any } = {
+    Vector3 = toVector3,
+    Vector2 = toVector2,
+    Color3 = toColor3,
+    UDim = toUDim,
+    UDim2 = toUDim2,
+    CFrame = toCFrame,
+    NumberRange = toNumberRange,
+    NumberSequence = toNumberSequence,
+    ColorSequence = toColorSequence,
+    Rect = toRect,
+    BrickColor = toBrickColor,
+    Font = toFont,
+}
+
+local function coerceAttribute(raw: any): (any, string?)
+    local tr = type(raw)
+    if tr == "number" or tr == "string" or tr == "boolean" then
+        return raw, nil
+    end
+    if tr == "table" and type(raw.type) == "string" then
+        local kind = raw.type
+        if kind == "number" then
+            local n = num(raw.value)
+            return n, n == nil and "expected a number" or nil
+        elseif kind == "string" then
+            return tostring(raw.value), nil
+        elseif kind == "boolean" then
+            return raw.value == true or raw.value == "true", nil
+        end
+        local conv = ATTRIBUTE_CONVERTERS[kind]
+        if not conv then
+            return nil, `unsupported attribute type {kind}`
+        end
+        local v = conv(raw.value)
+        if v == nil then
+            return nil, `can't convert the value to {kind}`
+        end
+        return v, nil
+    end
+    return nil, "list/object attribute values need {type, value}, e.g. {type=\"Color3\", value=\"#ff8800\"}"
+end
+
+local function serializeValue(v: any): any
+    local t = typeof(v)
+    if t == "Vector3" then
+        return { r3(v.X), r3(v.Y), r3(v.Z) }
+    elseif t == "Vector2" then
+        return { r3(v.X), r3(v.Y) }
+    elseif t == "Color3" then
+        return string.format("#%02X%02X%02X", math.round(v.R * 255), math.round(v.G * 255), math.round(v.B * 255))
+    elseif t == "BrickColor" then
+        return v.Name
+    elseif t == "UDim2" then
+        return { v.X.Scale, v.X.Offset, v.Y.Scale, v.Y.Offset }
+    elseif t == "UDim" then
+        return { v.Scale, v.Offset }
+    elseif t == "CFrame" then
+        local rx, ry, rz = v:ToOrientation()
+        return {
+            position = { r3(v.X), r3(v.Y), r3(v.Z) },
+            rotation = { r3(math.deg(rx)), r3(math.deg(ry)), r3(math.deg(rz)) },
+        }
+    elseif t == "EnumItem" then
+        return v.Name
+    elseif t == "Instance" then
+        return v:GetFullName()
+    elseif t == "NumberRange" then
+        return { v.Min, v.Max }
+    elseif t == "NumberSequence" then
+        local out = {}
+        for _, kp in ipairs(v.Keypoints) do
+            table.insert(out, { kp.Time, kp.Value })
+        end
+        return out
+    elseif t == "ColorSequence" then
+        local out = {}
+        for _, kp in ipairs(v.Keypoints) do
+            table.insert(out, { kp.Time, string.format("#%02X%02X%02X", math.round(kp.Value.R * 255), math.round(kp.Value.G * 255), math.round(kp.Value.B * 255)) })
+        end
+        return out
+    elseif t == "Font" then
+        return { family = v.Family, weight = v.Weight.Name, style = v.Style.Name }
+    elseif t == "number" then
+        if v ~= v or v == math.huge or v == -math.huge then
+            return tostring(v) -- keep the result valid JSON
+        end
+        return v
+    elseif t == "string" or t == "boolean" or v == nil then
+        return v
+    end
+    return tostring(v)
 end
 
 -- ---------------------------------------------------------------------------
@@ -226,9 +889,10 @@ end
 -- TryBeginRecording / FinishRecording is the modern API. All writes made
 -- between Begin and Finish become ONE undo step. SetWaypoint alone does NOT
 -- reliably register changes on the undo stack (especially for run_luau).
+-- If `fn` throws, the recording is cancelled, which reverts its changes.
 -- ---------------------------------------------------------------------------
 
-local function withRecording(name, fn)
+local function withRecording(name: string, fn: () -> any): any
     local recordingId
     pcall(function()
         recordingId = ChangeHistoryService:TryBeginRecording(name, name)
@@ -260,17 +924,6 @@ end
 
 local handlers: { [string]: (any) -> any } = {}
 
--- Format an arbitrary value for run_luau's return_value field: Instances read
--- as full paths, everything else falls back to tostring().
-local function describeValue(v: any): string
-    if typeof(v) == "Instance" then
-        local ok, full = pcall(function() return v:GetFullName() end)
-        if ok and full ~= "" then return full end
-        return `{v.ClassName} ({v.Name})`
-    end
-    return tostring(v)
-end
-
 -- -- Broker control commands (delivered on the control loop; never user tools) --
 
 -- Reassign this Studio's id when the broker detects two windows sharing the same
@@ -286,1347 +939,369 @@ handlers.__assign_studio_id = function(payload)
     if len < 8 or len > 64 then
         return { ok = false, error = "studio_id length out of range" }
     end
-    pcall(function() plugin:SetSetting(STUDIO_ID_KEY, newId) end)
+    pcall(function()
+        plugin:SetSetting(STUDIO_ID_KEY, newId)
+    end)
     studioId = newId
     refreshStudioLabel()
     return { ok = true, studio_id = studioId }
 end
 
--- Arm the existing Server-context StopPlaySignal watcher (the RunService:IsServer
--- block near the top of this file, UNTOUCHED) so a second session can stop a play
--- test even while THIS plugin's command loop is yielded inside
--- ExecutePlayModeAsync. Only SetSetting - returns immediately, never blocks the
--- control loop.
+-- Arm the Server-context StopPlaySignal watcher (the RunService:IsServer block
+-- near the top of this file) so a second session can stop a play test even while
+-- THIS plugin's command loop is yielded inside ExecutePlayModeAsync. Only
+-- SetSetting - returns immediately, never blocks the control loop.
 handlers.__stop_play = function(_payload)
-    pcall(function() plugin:SetSetting(MCP_STOP_SIGNAL_KEY, true) end)
+    pcall(function()
+        plugin:SetSetting(MCP_STOP_SIGNAL_KEY, true)
+    end)
     return { ok = true }
 end
 
-handlers.run_luau = function(payload)
-    local code = payload.code
-    -- Capture print output by overriding the global print for the call
-    local outputs = {}
-    local env = setmetatable({
-        print = function(...)
-            local parts = {}
-            for i = 1, select("#", ...) do
-                parts[i] = tostring(select(i, ...))
-            end
-            table.insert(outputs, table.concat(parts, "\t"))
-        end,
-        warn = warn,
-        game = game,
-        workspace = workspace,
-        Instance = Instance,
-        -- Vector / spatial primitives
-        Vector3 = Vector3,
-        Vector2 = Vector2,
-        CFrame = CFrame,
-        Ray = Ray,
-        Region3 = Region3,
-        RaycastParams = RaycastParams,
-        OverlapParams = OverlapParams,
-        -- Colors
-        Color3 = Color3,
-        BrickColor = BrickColor,
-        ColorSequence = ColorSequence,
-        ColorSequenceKeypoint = ColorSequenceKeypoint,
-        -- Number sequences / ranges
-        NumberRange = NumberRange,
-        NumberSequence = NumberSequence,
-        NumberSequenceKeypoint = NumberSequenceKeypoint,
-        -- UI / layout types
-        UDim = UDim,
-        UDim2 = UDim2,
-        Rect = Rect,
-        Font = Font,
-        -- Animation / tween
-        TweenInfo = TweenInfo,
-        -- Physics
-        PhysicalProperties = PhysicalProperties,
-        -- Misc
-        Random = Random,
-        Enum = Enum,
-        -- Libraries
-        task = task,
-        math = math,
-        string = string,
-        table = table,
-        os = os,
-        buffer = buffer,
-        utf8 = utf8,
-        bit32 = bit32,
-        coroutine = coroutine,
-        -- Basic functions
-        pairs = pairs,
-        ipairs = ipairs,
-        next = next,
-        unpack = unpack,
-        tostring = tostring,
-        tonumber = tonumber,
-        type = type,
-        typeof = typeof,
-        select = select,
-        pcall = pcall,
-        xpcall = xpcall,
-        error = error,
-        assert = assert,
-        setmetatable = setmetatable,
-        getmetatable = getmetatable,
-        rawget = rawget,
-        rawset = rawset,
-        rawequal = rawequal,
-        rawlen = rawlen,
-        require = require,
-        tick = tick,
-    }, { __index = _G })
-
-    -- Expression capture: if the whole snippet compiles as ONE expression, wrap
-    -- it in `return (...)` so the evaluated value is reported (REPL-style).
-    -- Multi-statement snippets fail to compile as an expression -> run as-is.
-    local fn, err = loadstring(`return ({code})`, "MCPCommand")
-    local isExpr = fn ~= nil
-    if not fn then
-        fn, err = loadstring(code, "MCPCommand")
-    end
-    if not fn then return { error = "compile error: " .. tostring(err) } end
-    setfenv(fn, env)
-
-    local retValue = nil
-    local ok, runErr = pcall(function()
-        return withRecording("MCP run_luau", function()
-            -- xpcall captures a Lua traceback with the error message - a bare
-            -- pcall only surfaces the message and mid-script errors used to
-            -- truncate `output` with no error text at all.
-            local results = table.pack(xpcall(fn, function(ex)
-                return debug.traceback(tostring(ex), 2)
-            end))
-            if not results[1] then
-                error(results[2], 0) -- re-raise: message + traceback string
-            end
-            if results.n >= 2 then
-                retValue = results[2]
-            end
-        end)
-    end)
-    if not ok then
-        return { error = tostring(runErr), output = table.concat(outputs, "\n") }
-    end
-    local result: any = { ok = true, output = table.concat(outputs, "\n") }
-    -- Report a value when the snippet IS a bare expression (REPL semantics -
-    -- even a nil result is reported) OR when a plain multi-statement snippet
-    -- explicitly returned one (scrutinize 2026-09-05 MINOR 3: `return 5` used
-    -- to be captured but dropped because of the isExpr-only gate).
-    if isExpr or retValue ~= nil then
-        result.returned = true
-        result.return_value = describeValue(retValue)
-    end
-    return result
-end
-
-handlers.get_tree = function(payload)
-    local node = resolvePath(payload.path or "game.Workspace")
-    if not node then return { error = "path not found: " .. tostring(payload.path) } end
-    local depth = payload.depth or 3
-
-    local lines = {}
-    local function walk(inst: Instance, indent: number, remaining: number)
-        table.insert(lines, string.rep("  ", indent) .. inst.Name .. " [" .. inst.ClassName .. "]")
-        if remaining <= 0 then return end
-        for _, child in ipairs(inst:GetChildren()) do
-            walk(child, indent + 1, remaining - 1)
-        end
-    end
-    walk(node, 0, depth)
-    return { tree = table.concat(lines, "\n") }
-end
-
-handlers.create_part = function(payload)
-    local parent = resolvePath(payload.parent or "Workspace")
-    if not parent then return { error = "parent not found: " .. tostring(payload.parent) } end
-    return withRecording("MCP create_part", function()
-        local part = Instance.new("Part")
-        for k, v in pairs(payload.properties or {}) do
-            local ok, err = pcall(function() part[k] = coerceValue(k, v) end)
-            if not ok then warn("[Roblox MCP] cannot set " .. k .. ": " .. tostring(err)) end
-        end
-        part.Parent = parent
-        return { ok = true, name = part.Name, fullName = part:GetFullName() }
-    end)
-end
-
-handlers.create_script = function(payload)
-    local parent = resolvePath(payload.parent)
-    if not parent then return { error = "parent not found: " .. tostring(payload.parent) } end
-    local className = payload.type or "Script"
-    if className ~= "Script" and className ~= "LocalScript" and className ~= "ModuleScript" then
-        return { error = "invalid script type: " .. className }
-    end
-    return withRecording("MCP create_script", function()
-        local s = Instance.new(className)
-        s.Name = payload.name or "MCPScript"
-        s.Source = payload.source or ""
-        s.Parent = parent
-        return { ok = true, fullName = s:GetFullName() }
-    end)
-end
-
-handlers.set_property = function(payload)
-    local inst = resolvePath(payload.path)
-    if not inst then return { error = "path not found: " .. tostring(payload.path) } end
-    return withRecording("MCP set_property", function()
-        local ok, err = pcall(function()
-            inst[payload.property] = coerceValue(payload.property, payload.value)
-        end)
-        if not ok then return { error = tostring(err) } end
-        return { ok = true }
-    end)
-end
-
-handlers.delete_instance = function(payload)
-    local inst = resolvePath(payload.path)
-    if not inst then return { error = "path not found: " .. tostring(payload.path) } end
-    return withRecording("MCP delete_instance", function()
-        inst:Destroy()
-        return { ok = true }
-    end)
-end
-
--- ---------------------------------------------------------------------------
--- get_properties: read all (or selected) properties of an Instance.
--- Roblox doesn't expose a generic "list all properties" API, so we probe a
--- curated list of common property names per ClassName plus everything provided
--- in payload.names. Unreadable / non-existent properties are silently skipped.
--- ---------------------------------------------------------------------------
-
-local COMMON_PROPS = {
-    "Name", "ClassName", "Parent", "Archivable",
-    -- BasePart
-    "Position", "Size", "Orientation", "Rotation", "CFrame", "Anchored",
-    "CanCollide", "CanTouch", "CanQuery", "Massless", "Material", "Color",
-    "BrickColor", "Transparency", "Reflectance", "CastShadow", "CollisionGroup",
-    "Shape", "TopSurface", "BottomSurface", "Velocity", "AssemblyMass",
-    -- Model
-    "PrimaryPart", "WorldPivot", "ModelStreamingMode", "LevelOfDetail",
-    -- LuaSourceContainer
-    "Source", "Enabled", "RunContext",
-    -- GuiObject
-    "Visible", "Active", "AnchorPoint", "BackgroundColor3", "BackgroundTransparency",
-    "BorderColor3", "BorderSizePixel", "LayoutOrder", "ZIndex", "Rotation",
-    "Position", "Size", "AutomaticSize", "ClipsDescendants",
-    -- TextLabel / TextButton
-    "Text", "TextColor3", "TextSize", "TextScaled", "TextWrapped",
-    "TextXAlignment", "TextYAlignment", "Font", "FontFace", "RichText",
-    -- ImageLabel / ImageButton
-    "Image", "ImageColor3", "ImageTransparency", "ScaleType",
-    -- ScreenGui
-    "ResetOnSpawn", "IgnoreGuiInset", "DisplayOrder", "ZIndexBehavior",
-    -- Light/Effects
-    "Brightness", "Range", "Angle", "Face", "Shadows",
-    -- SpawnLocation
-    "Neutral", "TeamColor", "AllowTeamChangeOnTouch",
-    -- Camera
-    "CameraType", "CameraSubject", "FieldOfView", "Focus",
-    -- ParticleEmitter
-    "Rate", "Lifetime", "Speed", "EmissionDirection", "Texture",
-    -- Sound
-    "SoundId", "Volume", "Playing", "Looped", "PlaybackSpeed", "TimePosition",
-    -- Tool / HumanoidRootPart / Humanoid
-    "WalkSpeed", "JumpPower", "JumpHeight", "Health", "MaxHealth", "Sit",
-    "RequiresHandle", "CanBeDropped", "Grip", "GripPos",
-    -- RemoteEvent / RemoteFunction etc.
-    "Value",
-    -- Attachment / Weld
-    "Part0", "Part1", "C0", "C1",
-}
-
-local function serializeValue(v: any): any
-    local t = typeof(v)
-    if t == "Vector3" then return { v.X, v.Y, v.Z }
-    elseif t == "Vector2" then return { v.X, v.Y }
-    elseif t == "Color3" then return { v.R, v.G, v.B }
-    elseif t == "BrickColor" then return v.Name
-    elseif t == "UDim2" then return { v.X.Scale, v.X.Offset, v.Y.Scale, v.Y.Offset }
-    elseif t == "UDim" then return { v.Scale, v.Offset }
-    elseif t == "CFrame" then
-        local x,y,z,r00,r01,r02,r10,r11,r12,r20,r21,r22 = v:GetComponents()
-        return { x,y,z,r00,r01,r02,r10,r11,r12,r20,r21,r22 }
-    elseif t == "EnumItem" then return v.Name
-    elseif t == "Instance" then return v:GetFullName()
-    elseif t == "number" or t == "string" or t == "boolean" or v == nil then return v
-    else return tostring(v) end
-end
-
-handlers.get_properties = function(payload)
-    local inst = resolvePath(payload.path)
-    if not inst then return { error = "path not found: " .. tostring(payload.path) } end
-
-    local namesToTry: { string }
-    if payload.names and #payload.names > 0 then
-        namesToTry = payload.names
-    else
-        namesToTry = COMMON_PROPS
-    end
-
-    local seen: { [string]: boolean } = {}
-    local props: { [string]: any } = {}
-    for _, name in ipairs(namesToTry) do
-        if not seen[name] then
-            seen[name] = true
-            local ok, val = pcall(function() return (inst :: any)[name] end)
-            if ok and val ~= nil then
-                props[name] = serializeValue(val)
-            end
-        end
-    end
-
-    -- Also list children for context
-    local children = {}
-    for _, c in ipairs(inst:GetChildren()) do
-        table.insert(children, { name = c.Name, className = c.ClassName })
-        if #children >= 50 then break end
-    end
-
-    -- Always include real spatial bounds (edges, not just center) for any
-    -- instance that has BaseParts somewhere under it. Lets the AI reason
-    -- about gaps and adjacency directly from get_properties.
-    local boundsInfo
-    pcall(function()
-        local ok, b = pcall(handlers.get_bounds, { path = payload.path })
-        if ok and b and not b.error then
-            boundsInfo = b
-        end
-    end)
-
-    return {
-        path = inst:GetFullName(),
-        className = inst.ClassName,
-        properties = props,
-        children = children,
-        childCount = #inst:GetChildren(),
-        bounds = boundsInfo,
-    }
-end
-
--- ---------------------------------------------------------------------------
--- Undo / Redo via ChangeHistoryService
--- ---------------------------------------------------------------------------
+-- -- Undo / redo (Studio's history is shared by every agent and the user) --
 
 handlers.undo = function(payload)
-    local count = math.max(1, math.floor(tonumber(payload.count) or 1))
+    local count = math.clamp(math.floor(tonumber(payload.count) or 1), 1, 50)
     local done = 0
     for _ = 1, count do
-        local ok = pcall(function() ChangeHistoryService:Undo() end)
-        if not ok then break end
+        if not pcall(function()
+            ChangeHistoryService:Undo()
+        end) then
+            break
+        end
         done += 1
     end
     return { ok = true, undone = done }
 end
 
 handlers.redo = function(payload)
-    local count = math.max(1, math.floor(tonumber(payload.count) or 1))
+    local count = math.clamp(math.floor(tonumber(payload.count) or 1), 1, 50)
     local done = 0
     for _ = 1, count do
-        local ok = pcall(function() ChangeHistoryService:Redo() end)
-        if not ok then break end
+        if not pcall(function()
+            ChangeHistoryService:Redo()
+        end) then
+            break
+        end
         done += 1
     end
     return { ok = true, redone = done }
 end
 
-handlers.read_script = function(payload)
-    local inst = resolvePath(payload.path)
-    if not inst then return { error = "path not found: " .. tostring(payload.path) } end
-    if not inst:IsA("LuaSourceContainer") then
-        return { error = inst.ClassName .. " is not a Script/LocalScript/ModuleScript" }
-    end
-    local source = inst.Source
-    local totalLines = 0
-    for _ in (source .. "\n"):gmatch("([^\n]*)\n") do totalLines += 1 end
-
-    -- Optional line-range read (offset is 1-indexed; limit = max rows). Keeps
-    -- big-script reads bounded instead of dumping 2k+ lines in one payload.
-    local offset = tonumber(payload.offset)
-    local limit = tonumber(payload.limit)
-    local text = source
-    if offset or limit then
-        local startIdx = math.max(1, math.floor(offset or 1))
-        local endIdx = startIdx + math.max(1, math.floor(limit or (totalLines - startIdx + 1))) - 1
-        local out, lineNo = {}, 0
-        for line in (source .. "\n"):gmatch("([^\n]*)\n") do
-            lineNo += 1
-            if lineNo >= startIdx and lineNo <= endIdx then
-                table.insert(out, line)
-                if lineNo >= endIdx then break end
-            end
-        end
-        text = table.concat(out, "\n")
-    end
-    return {
-        source = text,
-        name = inst.Name,
-        className = inst.ClassName,
-        path = inst:GetFullName(),
-        total_lines = totalLines,
-        offset = offset and startIdx or nil,
-        limit = limit and math.min(math.floor(limit), totalLines) or nil,
-    }
-end
-
--- script_grep: Luau-pattern search across EVERY script's Source. Answers
--- "where is X defined?" in one round-trip instead of get_tree + Nxread_script.
-handlers.script_grep = function(payload)
-    local pattern = payload.pattern
-    if typeof(pattern) ~= "string" or pattern == "" then
-        return { error = "pattern is required" }
-    end
-    -- Match mode: "plain" (default) = literal substring - grep-like, safe for
-    -- text such as "print(" that would be a MALFORMED Luau pattern. "pattern" =
-    -- Luau string pattern (metacharacters active). Validate the pattern ONCE so
-    -- a malformed pattern fails with a clear error instead of crashing the
-    -- whole scan mid-walk (scrutinize 2026-09-05 MAJOR 1).
-    local mode = tostring(payload.pattern_mode or "plain")
-    if mode ~= "plain" and mode ~= "pattern" then
-        return { error = "pattern_mode must be 'plain' or 'pattern'" }
-    end
-    if mode == "pattern" then
-        local ok = pcall(string.find, "", pattern)
-        if not ok then
-            return { error = "invalid Luau pattern: " .. tostring(pattern) }
-        end
-    end
-    local plainText = mode == "plain"
-    local maxResults = math.clamp(math.floor(tonumber(payload.max_results) or 50), 1, 200)
-    local matches: { any } = {}
-    local truncated = false
-
-    local function searchContainer(container: Instance)
-        for _, inst in ipairs(container:GetDescendants()) do
-            if truncated then break end
-            if inst:IsA("LuaSourceContainer") then
-                local lineNo = 0
-                for line in (inst.Source .. "\n"):gmatch("([^\n]*)\n") do
-                    lineNo += 1
-                    if string.find(line, pattern, 1, plainText) then
-                        table.insert(matches, {
-                            path = inst:GetFullName(),
-                            name = inst.Name,
-                            className = inst.ClassName,
-                            line = lineNo,
-                            text = string.sub(line, 1, 300),
-                        })
-                        if #matches >= maxResults then
-                            truncated = true
-                            break
-                        end
-                    end
-                end
-            end
-        end
-    end
-
-    for _, svcName in ipairs({ "Workspace", "ReplicatedStorage", "ServerScriptService", "ServerStorage",
-        "StarterGui", "StarterPack", "StarterPlayer", "Lighting", "SoundService", "ReplicatedFirst" }) do
-        local ok, svc = pcall(function() return game:GetService(svcName) end)
-        if ok and svc then searchContainer(svc) end
-        if truncated then break end
-    end
-
-    return { matches = matches, count = #matches, truncated = truncated, pattern = pattern }
-end
-
--- multi_edit: apply several script create/update ops in ONE command - one
--- ChangeHistory undo step, one round-trip. Per-op failures are reported, not
--- fatal: good ops commit, bad ops carry { error }.
-handlers.multi_edit = function(payload)
-    local ops = payload.scripts
-    if typeof(ops) ~= "table" then return { error = "scripts array is required" } end
-    if #ops == 0 then return { error = "scripts array is empty" } end
-    if #ops > 50 then return { error = "too many ops (max 50)" } end
-    return withRecording("MCP multi_edit", function()
-        local results: { any } = {}
-        local created, updated, failed = 0, 0, 0
-        for i, op in ipairs(ops) do
-            local entry: any = { index = i }
-            local ok, err = pcall(function()
-                if typeof(op.path) == "string" and op.path ~= "" then
-                    local inst = resolvePath(op.path)
-                    if not inst or not inst:IsA("LuaSourceContainer") then
-                        error("path not found or not a script: " .. tostring(op.path))
-                    end
-                    inst.Source = op.source or ""
-                    updated += 1
-                    entry.updated = true
-                    entry.path = inst:GetFullName()
-                else
-                    local parent = resolvePath(op.parent or "Workspace")
-                    if not parent then
-                        error("parent not found: " .. tostring(op.parent))
-                    end
-                    local className = op.script_type == "LocalScript" and "LocalScript"
-                        or op.script_type == "ModuleScript" and "ModuleScript"
-                        or "Script"
-                    local inst = Instance.new(className)
-                    inst.Name = op.name or className
-                    inst.Source = op.source or ""
-                    inst.Parent = parent
-                    created += 1
-                    entry.created = true
-                    entry.path = inst:GetFullName()
-                end
-            end)
-            if not ok then
-                failed += 1
-                entry.error = tostring(err)
-            end
-            table.insert(results, entry)
-        end
-        return { ok = failed == 0, created = created, updated = updated, failed = failed, results = results }
-    end)
-end
-
-handlers.update_script = function(payload)
-    local inst = resolvePath(payload.path)
-    if not inst then return { error = "path not found: " .. tostring(payload.path) } end
-    if not inst:IsA("LuaSourceContainer") then
-        return { error = inst.ClassName .. " is not a Script/LocalScript/ModuleScript" }
-    end
-    return withRecording("MCP update_script", function()
-        inst.Source = payload.source or ""
-        local _, lineCount = (payload.source or ""):gsub("\n", "\n")
-        return { ok = true, lines = lineCount + 1 }
-    end)
-end
-
-handlers.get_console_output = function(payload)
-    local LogService = game:GetService("LogService")
-    local history = LogService:GetLogHistory()
-
-    local lines = tonumber(payload.lines) or 50
-    local filter = payload.filter -- legacy: single channel string
-    local channels = payload.channels -- new: list of channel names
-    local sinceSeconds = tonumber(payload.since_seconds) -- only messages newer than N s
-    local pattern = payload.pattern -- substring (case-insensitive) filter on message text
-    local cutoff = sinceSeconds and (os.time() - sinceSeconds) or nil
-
-    -- Build a set of allowed channel names (case-insensitive). Empty = accept all.
-    local allowed: { [string]: boolean } = {}
-    if filter then allowed[tostring(filter):lower()] = true end
-    if type(channels) == "table" then
-        for _, c in ipairs(channels) do allowed[tostring(c):lower()] = true end
-    end
-    local hasFilter = next(allowed) ~= nil
-
-    local results = {}
-    local counts = { Output = 0, Warning = 0, Error = 0, Info = 0 }
-    -- Walk newest->oldest so we can stop once we've collected `lines` items.
-    for i = #history, 1, -1 do
-        local entry = history[i]
-        local typeName = entry.messageType.Name
-        local short = typeName:gsub("^Message", "")
-
-        if cutoff and entry.timestamp < cutoff then break end -- timestamps are monotonic
-        if hasFilter and not allowed[short:lower()] then continue end
-        if pattern and not entry.message:lower():find(tostring(pattern):lower(), 1, true) then continue end
-
-        table.insert(results, 1, { -- prepend to keep chronological order in output
-            type = short,
-            message = entry.message,
-            timestamp = entry.timestamp,
-        })
-        counts[short] = (counts[short] or 0) + 1
-        if #results >= lines then break end
-    end
-
-    return {
-        messages = results,
-        count = #results,
-        totalLogged = #history,
-        counts = counts,
-    }
-end
-
-handlers.get_selection = function(payload)
-    local Selection = game:GetService("Selection")
-    local items = Selection:Get()
-    local result = {}
-    for _, item in ipairs(items) do
-        table.insert(result, {
-            name = item.Name,
-            className = item.ClassName,
-            path = item:GetFullName(),
-        })
-    end
-    return { selection = result, count = #result }
-end
-
-handlers.create_instance = function(payload)
-    local parent = resolvePath(payload.parent or "Workspace")
-    if not parent then return { error = "parent not found: " .. tostring(payload.parent) } end
-    return withRecording("MCP create_instance", function()
-        local ok, inst = pcall(function() return Instance.new(payload.className) end)
-        if not ok or not inst then
-            return { error = "cannot create class '" .. tostring(payload.className) .. "': " .. tostring(inst) }
-        end
-        if payload.name then
-            pcall(function() inst.Name = payload.name end)
-        end
-        for k, v in pairs(payload.properties or {}) do
-            pcall(function() inst[k] = coerceValue(k, v) end)
-        end
-        inst.Parent = parent
-        return { ok = true, fullName = inst:GetFullName(), className = inst.ClassName }
-    end)
-end
-
-handlers.find_instances = function(payload)
-    local root = resolvePath(payload.root or "game")
-    if not root then return { error = "root not found: " .. tostring(payload.root) } end
-    local maxResults = payload.maxResults or 50
-    local nameRaw = payload.name
-    local classFilter = payload.className
-    local matchMode = payload.matchMode or "substring"
-
-    -- Precompute the matcher so we don't re-branch per node
-    local nameMatcher: ((string) -> boolean)?
-    if nameRaw then
-        if matchMode == "exact" then
-            nameMatcher = function(s) return s == nameRaw end
-        elseif matchMode == "pattern" then
-            -- Lua string patterns; wrap in pcall so a bad pattern doesn't kill the search
-            nameMatcher = function(s)
-                local ok, found = pcall(string.find, s, nameRaw)
-                return ok and found ~= nil
-            end
-        else -- "substring" (default) - case-insensitive contains
-            local lower = nameRaw:lower()
-            nameMatcher = function(s) return s:lower():find(lower, 1, true) ~= nil end
-        end
-    end
-
-    local results = {}
-    local function search(inst)
-        if #results >= maxResults then return end
-        local nameMatch = (not nameMatcher) or nameMatcher(inst.Name)
-        local classMatch = (not classFilter) or inst:IsA(classFilter)
-        if nameMatch and classMatch and inst ~= root then
-            table.insert(results, { path = inst:GetFullName(), className = inst.ClassName, name = inst.Name })
-        end
-        for _, child in ipairs(inst:GetChildren()) do
-            if #results >= maxResults then return end
-            search(child)
-        end
-    end
-    search(root)
-    return { results = results, count = #results, capped = #results >= maxResults, matchMode = matchMode }
-end
-
-handlers.validate_path = function(payload)
-    local node = resolvePath(payload.path)
-    if not node then return { exists = false } end
-    return {
-        exists = true,
-        className = node.ClassName,
-        name = node.Name,
-        fullPath = node:GetFullName(),
-    }
-end
-
-handlers.clear_console_output = function(payload)
-    local LogService = game:GetService("LogService")
-    local ok, err = pcall(function() LogService:ClearOutput() end)
-    if not ok then return { error = "ClearOutput failed: " .. tostring(err) } end
-    return { ok = true }
-end
-
 -- ---------------------------------------------------------------------------
--- Attribute tools
+-- Shared helpers
 -- ---------------------------------------------------------------------------
 
-local function coerceAttributeValue(value: any, typeName: string?): any
-    if typeName == "Vector3" and type(value) == "table" then
-        return Vector3.new(value[1] or 0, value[2] or 0, value[3] or 0)
-    elseif typeName == "Vector2" and type(value) == "table" then
-        return Vector2.new(value[1] or 0, value[2] or 0)
-    elseif typeName == "Color3" and type(value) == "table" then
-        return Color3.new(value[1] or 0, value[2] or 0, value[3] or 0)
-    elseif typeName == "UDim" and type(value) == "table" then
-        return UDim.new(value[1] or 0, value[2] or 0)
-    elseif typeName == "UDim2" and type(value) == "table" then
-        return UDim2.new(value[1] or 0, value[2] or 0, value[3] or 0, value[4] or 0)
-    elseif typeName == "BrickColor" and type(value) == "string" then
-        return BrickColor.new(value)
-    elseif typeName == "CFrame" and type(value) == "table" then
-        if #value == 12 then return CFrame.new(table.unpack(value)) end
-        if #value == 3 then return CFrame.new(value[1], value[2], value[3]) end
-        return nil
-    elseif typeName == "number" then
-        return tonumber(value)
-    elseif typeName == "string" then
-        return tostring(value)
-    elseif typeName == "boolean" then
-        return not not value
-    end
-    return value
+local function isList(v: any): boolean
+    return type(v) == "table" and #v > 0
 end
 
--- Compare a serialized attribute value (always primitive or array) against
--- a user-supplied filter (also primitive or array from JSON). Returns true
--- iff they match component-wise.
-local function attrValueEquals(serialized: any, filter: any): boolean
-    if type(serialized) ~= type(filter) then return false end
-    if type(serialized) == "table" then
-        if #serialized ~= #filter then return false end
-        for i = 1, #serialized do
-            if serialized[i] ~= filter[i] then return false end
+-- A value or a list of values -> a list.
+local function listOf(v: any): { any }
+    if v == nil then
+        return {}
+    end
+    if type(v) == "table" and (#v > 0 or next(v) == nil) then
+        return v
+    end
+    return { v }
+end
+
+-- Resolve many paths. Returns (found instances, missing paths).
+local function resolveMany(paths: any): ({ Instance }, { string })
+    local found, missing = {}, {}
+    for _, p in ipairs(listOf(paths)) do
+        local inst = if type(p) == "string" and p ~= "" then resolvePath(p) else nil
+        if inst then
+            table.insert(found, inst)
+        else
+            table.insert(missing, tostring(p))
         end
-        return true
     end
-    return serialized == filter
+    return found, missing
 end
 
-handlers.get_attributes = function(payload)
-    local inst = resolvePath(payload.path)
-    if not inst then return { error = "path not found: " .. tostring(payload.path) } end
+local function v3list(v: Vector3): { number }
+    return { r3(v.X), r3(v.Y), r3(v.Z) }
+end
 
-    local raw = inst:GetAttributes()
-    local out: { [string]: { value: any, type: string } } = {}
+-- World-space axis-aligned bounds of a part, a model, or any container.
+-- Rotated parts contribute their true extent. Returns (min, max, partCount).
+local function computeBounds(inst: Instance): (Vector3?, Vector3?, number)
+    local minV: Vector3? = nil
+    local maxV: Vector3? = nil
     local count = 0
-    for k, v in pairs(raw) do
-        out[k] = { value = serializeValue(v), type = typeof(v) }
+    local function addPart(p: BasePart)
+        if p:IsA("Terrain") then
+            return
+        end
         count += 1
+        local cf, size = p.CFrame, p.Size
+        local hx, hy, hz = size.X / 2, size.Y / 2, size.Z / 2
+        local xv, yv, zv = cf.XVector, cf.YVector, cf.ZVector
+        local ext = Vector3.new(
+            math.abs(xv.X) * hx + math.abs(yv.X) * hy + math.abs(zv.X) * hz,
+            math.abs(xv.Y) * hx + math.abs(yv.Y) * hy + math.abs(zv.Y) * hz,
+            math.abs(xv.Z) * hx + math.abs(yv.Z) * hy + math.abs(zv.Z) * hz
+        )
+        local lo, hi = cf.Position - ext, cf.Position + ext
+        if minV and maxV then
+            minV = minV:Min(lo)
+            maxV = maxV:Max(hi)
+        else
+            minV, maxV = lo, hi
+        end
     end
-    return { path = inst:GetFullName(), attributes = out, count = count }
+    if inst:IsA("BasePart") then
+        addPart(inst)
+    end
+    for _, d in ipairs(inst:GetDescendants()) do
+        if d:IsA("BasePart") then
+            addPart(d)
+        end
+    end
+    return minV, maxV, count
 end
 
-handlers.set_attribute = function(payload)
-    local inst = resolvePath(payload.path)
-    if not inst then return { error = "path not found: " .. tostring(payload.path) } end
-    if not payload.name or payload.name == "" then return { error = "name is required" } end
-
-    return withRecording("MCP set_attribute", function()
-        if payload.remove then
-            local ok, err = pcall(function() inst:SetAttribute(payload.name, nil) end)
-            if not ok then return { error = "remove failed: " .. tostring(err) } end
-            return { ok = true, removed = true, path = inst:GetFullName(), name = payload.name }
-        end
-
-        local coerced = coerceAttributeValue(payload.value, payload.valueType)
-        if coerced == nil and payload.value ~= nil then
-            return { error = `could not coerce value to type {payload.valueType or "auto"}` }
-        end
-        local ok, err = pcall(function() inst:SetAttribute(payload.name, coerced) end)
-        if not ok then return { error = "SetAttribute failed: " .. tostring(err) } end
-        return {
-            ok = true,
-            path = inst:GetFullName(),
-            name = payload.name,
-            value = serializeValue(coerced),
-            type = typeof(coerced),
-        }
-    end)
+local function boundsTable(inst: Instance): any
+    local mn, mx, count = computeBounds(inst)
+    if not (mn and mx) then
+        return nil
+    end
+    local size = mx - mn
+    return { min = v3list(mn), max = v3list(mx), size = v3list(size), center = v3list(mn + size / 2), parts = count }
 end
 
-handlers.find_by_attribute = function(payload)
-    local root = resolvePath(payload.root or "game")
-    if not root then return { error = "root not found: " .. tostring(payload.root) } end
-    local maxResults = payload.maxResults or 50
-    local attrName = payload.name
-    if not attrName or attrName == "" then return { error = "name is required" } end
-    local filterValue = payload.value
-    local hasFilter = filterValue ~= nil
-
-    local results = {}
-    local function search(inst: Instance)
-        if #results >= maxResults then return end
-        local v = inst:GetAttribute(attrName)
-        if v ~= nil then
-            local serialized = serializeValue(v)
-            if (not hasFilter) or attrValueEquals(serialized, filterValue) then
-                table.insert(results, {
-                    path = inst:GetFullName(),
-                    className = inst.ClassName,
-                    name = inst.Name,
-                    value = serialized,
-                    valueType = typeof(v),
-                })
+-- Tables, Instances, and Roblox values -> JSON-safe data (depth- and size-capped).
+local function serializeDeep(v: any, depth: number?, budget: { n: number }?): any
+    local d = depth or 0
+    local b = budget or { n = 0 }
+    if type(v) ~= "table" then
+        return serializeValue(v)
+    end
+    if d >= 5 then
+        return "{...}"
+    end
+    local n = #v
+    local count = 0
+    local isArray = true
+    for k in pairs(v) do
+        count += 1
+        if type(k) ~= "number" or k < 1 or k > n or k % 1 ~= 0 then
+            isArray = false
+        end
+    end
+    local out = {}
+    if isArray and count == n then
+        for i = 1, n do
+            b.n += 1
+            if b.n > 400 then
+                table.insert(out, "...")
+                break
             end
+            out[i] = serializeDeep(v[i], d + 1, b)
         end
-        for _, child in ipairs(inst:GetChildren()) do
-            if #results >= maxResults then return end
-            search(child)
+        return out
+    end
+    for k, val in pairs(v) do
+        b.n += 1
+        if b.n > 400 then
+            out["..."] = "truncated"
+            break
         end
+        out[tostring(k)] = serializeDeep(val, d + 1, b)
     end
-    search(root)
-    return { results = results, count = #results, capped = #results >= maxResults }
+    return out
 end
 
--- ---------------------------------------------------------------------------
--- Animation tools
--- ---------------------------------------------------------------------------
-
--- Resolve target -> Animator. Accepts Humanoid, AnimationController, or a
--- Model containing one. Auto-creates an Animator child if needed.
-local function getOrCreateAnimator(target: Instance): (Animator?, string?)
-    local host: Instance? = nil
-    if target:IsA("Humanoid") or target:IsA("AnimationController") then
-        host = target
-    elseif target:IsA("Model") then
-        host = target:FindFirstChildOfClass("Humanoid") or target:FindFirstChildOfClass("AnimationController")
-    end
-    if not host then
-        return nil, "target must be a Humanoid/AnimationController or a Model containing one"
-    end
-    local animator = host:FindFirstChildOfClass("Animator")
-    if not animator then
-        animator = Instance.new("Animator")
-        animator.Parent = host
-    end
-    return animator, nil
-end
-
-handlers.play_animation = function(payload)
-    local target = resolvePath(payload.target)
-    if not target then return { error = "target not found: " .. tostring(payload.target) } end
-    if not payload.assetId then return { error = "asset_id is required" } end
-
-    local animator, err = getOrCreateAnimator(target)
-    if not animator then return { error = err } end
-
-    local anim = Instance.new("Animation")
-    anim.AnimationId = `rbxassetid://{payload.assetId}`
-
-    local ok, trackOrErr = pcall(function() return animator:LoadAnimation(anim) end)
-    if not ok then
-        anim:Destroy()
-        return { error = "LoadAnimation failed: " .. tostring(trackOrErr) }
-    end
-    local track: AnimationTrack = trackOrErr
-
-    if payload.looped ~= nil then track.Looped = payload.looped end
-    local fade = tonumber(payload.fadeTime) or 0.1
-    local weight = tonumber(payload.weight) or 1
-    local speed = tonumber(payload.speed) or 1
-    local ok2, err2 = pcall(function() track:Play(fade, weight, speed) end)
-    if not ok2 then return { error = "Play failed: " .. tostring(err2) } end
-
-    return {
-        ok = true,
-        animatorPath = animator:GetFullName(),
-        trackName = track.Name,
-        looped = track.Looped,
-        length = track.Length,
-    }
-end
-
-handlers.stop_animations = function(payload)
-    local target = resolvePath(payload.target)
-    if not target then return { error = "target not found: " .. tostring(payload.target) } end
-
-    local animator, err = getOrCreateAnimator(target)
-    if not animator then return { error = err } end
-
-    local fade = tonumber(payload.fadeTime) or 0.1
-    local stopped = 0
-    for _, track in ipairs(animator:GetPlayingAnimationTracks()) do
-        pcall(function() track:Stop(fade) end)
-        stopped += 1
-    end
-    return { ok = true, stopped = stopped, animatorPath = animator:GetFullName() }
-end
-
--- ---------------------------------------------------------------------------
--- Batch & array operations
--- ---------------------------------------------------------------------------
-
-handlers.batch_set_property = function(payload)
-    local updates = payload.updates or {}
-    return withRecording("MCP batch_set_property", function()
-        local results = {}
-        local succeeded = 0
-        for i, upd in ipairs(updates) do
-            local inst = resolvePath(upd.path)
-            if not inst then
-                results[i] = { ok = false, error = "path not found: " .. tostring(upd.path) }
-            elseif not upd.property or upd.property == "" then
-                results[i] = { ok = false, error = "property name required" }
-            else
-                local ok, err = pcall(function()
-                    (inst :: any)[upd.property] = coerceValue(upd.property, upd.value)
-                end)
-                if ok then
-                    results[i] = { ok = true }
-                    succeeded += 1
-                else
-                    results[i] = { ok = false, error = tostring(err) }
-                end
-            end
-        end
-        return { ok = true, total = #results, succeeded = succeeded, results = results }
-    end)
-end
-
-handlers.array_clone = function(payload)
-    local source = resolvePath(payload.source)
-    if not source then return { error = "source not found: " .. tostring(payload.source) } end
-    if not (source:IsA("Model") or source:IsA("BasePart")) then
-        return { error = "source must be a Model or BasePart, got " .. source.ClassName }
-    end
-    local mode = payload.mode
-    if mode ~= "linear" and mode ~= "grid" and mode ~= "radial" then
-        return { error = "mode must be 'linear', 'grid', or 'radial'" }
-    end
-
-    local parent = payload.parent and resolvePath(payload.parent) or source.Parent
-    if not parent then return { error = "parent not found: " .. tostring(payload.parent) } end
-
-    local namePattern: string? = payload.namePattern
-    local sourcePivot: CFrame = source:GetPivot()
-    local sourcePos: Vector3 = sourcePivot.Position
-
-    return withRecording("MCP array_clone", function()
-        local paths = {}
-
-        local function placeClone(i: number, targetCFrame: CFrame)
-            local c = source:Clone()
-            if namePattern then
-                local renamed = (namePattern:gsub("{i}", tostring(i)))
-                c.Name = renamed
-            end
-            c.Parent = parent
-            c:PivotTo(targetCFrame)
-            table.insert(paths, c:GetFullName())
-        end
-
-        if mode == "linear" then
-            local count = tonumber(payload.count) or 5
-            local off = payload.offset
-            if type(off) ~= "table" then return { error = "linear mode needs `offset:[dx,dy,dz]`" } end
-            local offVec = Vector3.new(off[1] or 0, off[2] or 0, off[3] or 0)
-            for i = 1, count do
-                placeClone(i, sourcePivot + offVec * i)
-            end
-        elseif mode == "grid" then
-            local cx = tonumber(payload.countX) or 3
-            local cz = tonumber(payload.countZ) or 3
-            local sx = tonumber(payload.spacingX) or 5
-            local sz = tonumber(payload.spacingZ) or 5
-            local originRaw = payload.origin
-            local origin: Vector3 = originRaw
-                and Vector3.new(originRaw[1] or 0, originRaw[2] or 0, originRaw[3] or 0)
-                or sourcePos
-            local i = 1
-            for ix = 0, cx - 1 do
-                for iz = 0, cz - 1 do
-                    local pos = origin + Vector3.new(ix * sx, 0, iz * sz)
-                    placeClone(i, sourcePivot + (pos - sourcePos))
-                    i += 1
-                end
-            end
-        elseif mode == "radial" then
-            local count = tonumber(payload.count) or 6
-            local radius = tonumber(payload.radius) or 10
-            local centerRaw = payload.center
-            local center: Vector3 = centerRaw
-                and Vector3.new(centerRaw[1] or 0, centerRaw[2] or 0, centerRaw[3] or 0)
-                or sourcePos
-            local rotateToFace = payload.rotateToFace == true
-            for i = 1, count do
-                local angle = (i - 1) / count * math.pi * 2
-                local pos = center + Vector3.new(math.cos(angle) * radius, 0, math.sin(angle) * radius)
-                local cf: CFrame
-                if rotateToFace then
-                    cf = CFrame.lookAt(pos, center)
-                else
-                    cf = sourcePivot + (pos - sourcePos)
-                end
-                placeClone(i, cf)
-            end
-        end
-
-        return { ok = true, count = #paths, mode = mode, paths = paths }
-    end)
-end
-
-handlers.insert_model = function(payload)
-    local InsertService = game:GetService("InsertService")
-    local parent = resolvePath(payload.parent or "Workspace")
-    if not parent then return { error = "parent not found: " .. tostring(payload.parent) } end
-    -- LoadAsset is a network call; do it OUTSIDE the recording so it isn't
-    -- captured in undo (and so undo only reverses the parenting, instantly).
-    local ok, modelOrErr = pcall(function() return InsertService:LoadAsset(payload.assetId) end)
-    if not ok or not modelOrErr then
-        return { error = "LoadAsset failed (asset may be private or invalid): " .. tostring(modelOrErr) }
-    end
-
-    return withRecording("MCP insert_model", function()
-        local inserted = {}
-        for _, child in ipairs(modelOrErr:GetChildren()) do
-            child.Parent = parent
-            table.insert(inserted, { path = child:GetFullName(), className = child.ClassName, name = child.Name })
-        end
-        modelOrErr:Destroy()
-        return { ok = true, inserted = inserted, count = #inserted }
-    end)
-end
-
-handlers.insert_uploaded_model = function(payload)
-	local InsertService = game:GetService("InsertService")
-	local parent = resolvePath(payload.parent or "Workspace")
-	if not parent then return { error = "parent not found: " .. tostring(payload.parent) } end
-	local assetId = tonumber(payload.assetId)
-	if not assetId then return { error = "assetId must be numeric: " .. tostring(payload.assetId) } end
-
-	-- Freshly-uploaded assets can be briefly unavailable (moderation/propagation).
-	-- Retry LoadAsset a few times before giving up. LoadAsset is a network call,
-	-- so it runs OUTSIDE the recording (undo only reverses the parenting).
-	local model
-	for attempt = 1, 5 do
-		local ok, res = pcall(function() return InsertService:LoadAsset(assetId) end)
-		if ok and res then model = res; break end
-		task.wait(1.5)
-	end
-	if not model then
-		return { error = "LoadAsset failed after retries (asset may still be moderating or is private): " .. tostring(assetId) }
-	end
-
-	return withRecording("MCP insert_uploaded_model", function()
-		local inserted = {}
-		for _, child in ipairs(model:GetChildren()) do
-			if payload.name and child:IsA("BasePart") then child.Name = payload.name end
-			child.Parent = parent
-			table.insert(inserted, { path = child:GetFullName(), className = child.ClassName, name = child.Name })
-		end
-		local modelPath = model:GetFullName()
-		model:Destroy()
-		return { ok = true, inserted = inserted, count = #inserted, modelPath = modelPath }
-	end)
-end
-
-handlers.get_studio_mode = function(payload)
-    local RunService = game:GetService("RunService")
-    return {
-        isRunning = RunService:IsRunning(),
-        isEdit = RunService:IsEdit(),
-        isStudio = RunService:IsStudio(),
-        isClient = RunService:IsClient(),
-        isServer = RunService:IsServer(),
-    }
-end
-
-handlers.rename_instance = function(payload)
-    local inst = resolvePath(payload.path)
-    if not inst then return { error = "path not found: " .. tostring(payload.path) } end
-    return withRecording("MCP rename_instance", function()
-        inst.Name = payload.newName
-        return { ok = true, newPath = inst:GetFullName() }
-    end)
-end
-
-handlers.move_instance = function(payload)
-    local inst = resolvePath(payload.path)
-    if not inst then return { error = "path not found: " .. tostring(payload.path) } end
-    local newParent = resolvePath(payload.newParent)
-    if not newParent then return { error = "new parent not found: " .. tostring(payload.newParent) } end
-    return withRecording("MCP move_instance", function()
-        inst.Parent = newParent
-        return { ok = true, newPath = inst:GetFullName() }
-    end)
-end
-
--- ---------------------------------------------------------------------------
--- duplicate_instance: clone an Instance (incl. all descendants), optionally
--- reparent + rename + offset position. Great for laying out repeated parts.
--- ---------------------------------------------------------------------------
-
-handlers.duplicate_instance = function(payload)
-    local src = resolvePath(payload.path)
-    if not src then return { error = "path not found: " .. tostring(payload.path) } end
-    if not src.Archivable then
-        return { error = `cannot clone {src:GetFullName()}: Archivable is false` }
-    end
-
-    local parent
-    if payload.parent then
-        parent = resolvePath(payload.parent)
-        if not parent then return { error = "parent not found: " .. tostring(payload.parent) } end
-    else
-        parent = src.Parent
-    end
-
-    return withRecording("MCP duplicate_instance", function()
-        local copy = src:Clone()
-        if payload.name then copy.Name = payload.name end
-
-        -- Optional position offset (Vector3 list [dx,dy,dz]) on the clone's pivot.
-        if typeof(payload.offset) == "table" and #payload.offset == 3 then
-            local dx, dy, dz = payload.offset[1], payload.offset[2], payload.offset[3]
-            local offsetCFrame = CFrame.new(dx, dy, dz)
-            if copy:IsA("BasePart") then
-                copy.CFrame = copy.CFrame * offsetCFrame
-            elseif copy:IsA("Model") then
-                local ok = pcall(function() copy:PivotTo(copy:GetPivot() * offsetCFrame) end)
-                if not ok then
-                    -- Fallback: move PrimaryPart if it exists
-                    local pp = copy.PrimaryPart
-                    if pp then pp.CFrame = pp.CFrame * offsetCFrame end
-                end
-            end
-        end
-
-        copy.Parent = parent
-        return { ok = true, fullName = copy:GetFullName(), className = copy.ClassName }
-    end)
-end
-
--- ---------------------------------------------------------------------------
--- set_camera: move the Edit-mode camera. Three ways to specify:
---   * position + look_at  (explicit Vector3 lists)
---   * preset + target_path + distance  (e.g. "top" view of a Model)
---   * preset alone (rotates around current focus or origin)
--- ---------------------------------------------------------------------------
-
-local CAMERA_DIRS = {
-    top       = Vector3.new(0,  1,  0),
-    bottom    = Vector3.new(0, -1,  0),
-    front     = Vector3.new(0,  0,  1),
-    back      = Vector3.new(0,  0, -1),
-    left      = Vector3.new(-1, 0,  0),
-    right     = Vector3.new(1,  0,  0),
-    isometric = Vector3.new(1,  1,  1).Unit,
+-- Property application order: shape and size before placement, so a Ball's
+-- resize or a new Size doesn't move what was just positioned.
+local PROP_RANK: { [string]: number } = {
+    Shape = 1,
+    Size = 2,
+    CFrame = 4,
+    Pivot = 4,
+    Position = 5,
+    Orientation = 6,
+    Rotation = 6,
 }
 
-local function vec3FromList(t: any): Vector3?
-    if typeof(t) == "table" and #t == 3 then
-        return Vector3.new(tonumber(t[1]) or 0, tonumber(t[2]) or 0, tonumber(t[3]) or 0)
-    end
-    return nil
-end
-
-local function modelBoundingRadius(inst: Instance): number
-    if inst:IsA("BasePart") then
-        return inst.Size.Magnitude * 0.5
-    elseif inst:IsA("Model") then
-        local ok, _, size = pcall(function() return inst:GetBoundingBox() end)
-        if ok and typeof(size) == "Vector3" then return size.Magnitude * 0.5 end
-    end
-    return 10
-end
-
--- Compute (center, radius) for ANY container by walking descendant BaseParts.
--- Used when target_path resolves to a Folder/Configuration (no Pivot).
-local function descendantBounds(root: Instance): (Vector3?, number)
-    local minX, minY, minZ =  math.huge,  math.huge,  math.huge
-    local maxX, maxY, maxZ = -math.huge, -math.huge, -math.huge
-    local found = false
-    for _, d in ipairs(root:GetDescendants()) do
-        if d:IsA("BasePart") then
-            found = true
-            local p = d.Position
-            local s = d.Size * 0.5
-            if (p.X - s.X) < minX then minX = p.X - s.X end
-            if (p.Y - s.Y) < minY then minY = p.Y - s.Y end
-            if (p.Z - s.Z) < minZ then minZ = p.Z - s.Z end
-            if (p.X + s.X) > maxX then maxX = p.X + s.X end
-            if (p.Y + s.Y) > maxY then maxY = p.Y + s.Y end
-            if (p.Z + s.Z) > maxZ then maxZ = p.Z + s.Z end
+local function orderedKeys(props: any): { string }
+    local keys = {}
+    for k in pairs(props) do
+        if type(k) == "string" then
+            table.insert(keys, k)
         end
     end
-    if not found then return nil, 0 end
-    local center = Vector3.new((minX+maxX)*0.5, (minY+maxY)*0.5, (minZ+maxZ)*0.5)
-    local size   = Vector3.new(maxX-minX, maxY-minY, maxZ-minZ)
-    return center, size.Magnitude * 0.5
-end
-
-handlers.set_camera = function(payload)
-    local cam = workspace.CurrentCamera
-    if not cam then return { error = "no CurrentCamera in workspace" } end
-
-    -- Explicit position + look_at takes priority.
-    local pos = vec3FromList(payload.position)
-    local look = vec3FromList(payload.look_at)
-
-    -- Preset path: compute pos/look from preset + target.
-    if payload.preset and CAMERA_DIRS[payload.preset] then
-        local dir = CAMERA_DIRS[payload.preset]
-        local target: Vector3? = look
-        local radius = tonumber(payload.distance)
-
-        if payload.target_path then
-            local t = resolvePath(payload.target_path)
-            if t then
-                if t:IsA("BasePart") then
-                    target = t.Position
-                    radius = radius or t.Size.Magnitude * 1.6
-                elseif t:IsA("Model") then
-                    target = t:GetPivot().Position
-                    radius = radius or modelBoundingRadius(t) * 2.5
-                else
-                    -- Folder / Configuration / anything else: walk descendants
-                    local c, r = descendantBounds(t)
-                    if c then
-                        target = c
-                        radius = radius or (r * 2.0 + 10)
-                    end
-                end
-            end
+    table.sort(keys, function(a, b)
+        local ra, rb = PROP_RANK[a] or 3, PROP_RANK[b] or 3
+        if ra ~= rb then
+            return ra < rb
         end
-
-        target = target or Vector3.new(0, 0, 0)
-        radius = radius or 50
-        pos = target + dir * radius
-        look = target
-    end
-
-    if not pos or not look then
-        return { error = "set_camera needs either {position, look_at} or {preset, target_path}" }
-    end
-
-    cam.CFrame = CFrame.new(pos, look)
-    return {
-        ok = true,
-        position = { pos.X, pos.Y, pos.Z },
-        look_at = { look.X, look.Y, look.Z },
-    }
-end
-
--- ---------------------------------------------------------------------------
--- select_instance: highlight in Studio Explorer/3D selection
--- Accepts a single path or a list. Optional `focus = true` zooms camera.
--- ---------------------------------------------------------------------------
-
-handlers.select_instance = function(payload)
-    local Selection = game:GetService("Selection")
-    local pathsArg = payload.paths
-    if type(pathsArg) == "string" then pathsArg = { pathsArg } end
-    if type(pathsArg) ~= "table" then
-        return { error = "select_instance needs `paths` (string or list of strings)" }
-    end
-
-    local found, missing = {}, {}
-    for _, p in ipairs(pathsArg) do
-        local inst = resolvePath(p)
-        if inst then table.insert(found, inst) else table.insert(missing, p) end
-    end
-
-    Selection:Set(found)
-
-    -- Optional focus: ask the Camera to look at the first selection.
-    if payload.focus and #found > 0 and workspace.CurrentCamera then
-        local target = found[1]
-        local pivot
-        if target:IsA("BasePart") then pivot = target.Position
-        elseif target:IsA("Model") then pivot = target:GetPivot().Position
-        end
-        if pivot then
-            local radius = modelBoundingRadius(target) * 2.2 + 10
-            local dir = Vector3.new(1, 0.8, 1).Unit
-            workspace.CurrentCamera.CFrame = CFrame.new(pivot + dir * radius, pivot)
-        end
-    end
-
-    return { selected = #found, missing = missing }
-end
-
--- ---------------------------------------------------------------------------
--- CollectionService tagging
--- ---------------------------------------------------------------------------
-
-handlers.apply_tag = function(payload)
-    local CollectionService = game:GetService("CollectionService")
-    local inst = resolvePath(payload.path)
-    if not inst then return { error = "path not found: " .. tostring(payload.path) } end
-    local tag = tostring(payload.tag or "")
-    if tag == "" then return { error = "missing `tag`" } end
-
-    return withRecording("MCP apply_tag", function()
-        if payload.remove then
-            CollectionService:RemoveTag(inst, tag)
-            return { ok = true, removed = tag, path = inst:GetFullName() }
-        end
-        CollectionService:AddTag(inst, tag)
-        return { ok = true, added = tag, path = inst:GetFullName() }
+        return a < b
     end)
+    return keys
 end
 
--- ---------------------------------------------------------------------------
--- get_bounds: real spatial extent of ANY instance (Part / Model / Folder / etc)
--- Returns min/max/center/size/radius - so the AI can reason about edges and
--- gaps, not just center positions.
--- ---------------------------------------------------------------------------
-
-handlers.get_bounds = function(payload)
-    local inst = resolvePath(payload.path)
-    if not inst then return { error = "path not found: " .. tostring(payload.path) } end
-
-    local min: Vector3?, max: Vector3?
-    local partCount = 0
-
-    if inst:IsA("BasePart") then
-        local p, s = inst.Position, inst.Size * 0.5
-        min = p - s
-        max = p + s
-        partCount = 1
-    elseif inst:IsA("Model") then
-        local ok, cf, size = pcall(function() return inst:GetBoundingBox() end)
-        if ok and typeof(size) == "Vector3" then
-            min = cf.Position - size * 0.5
-            max = cf.Position + size * 0.5
+-- Set one property, with conveniences for placement: `Pivot` on any Part or
+-- Model, and Position / Orientation / CFrame / Scale on a Model (which has no
+-- such properties) move or scale the whole model.
+local function setSmart(inst: Instance, key: string, raw: any, context: Instance?): (boolean, string?)
+    local isModel = inst:IsA("Model")
+    if key == "Pivot" or (isModel and key == "CFrame") then
+        if not inst:IsA("PVInstance") then
+            return false, `{inst.ClassName} has no pivot`
         end
-        for _, d in ipairs(inst:GetDescendants()) do
-            if d:IsA("BasePart") then partCount += 1 end
+        local cf = toCFrame(raw)
+        if not cf then
+            return false, "expected [x,y,z] or {position, rotation}"
         end
-    else
-        -- Folder / Configuration / etc: walk descendants
-        local minX, minY, minZ =  math.huge,  math.huge,  math.huge
-        local maxX, maxY, maxZ = -math.huge, -math.huge, -math.huge
-        for _, d in ipairs(inst:GetDescendants()) do
-            if d:IsA("BasePart") then
-                partCount += 1
-                local p, s = d.Position, d.Size * 0.5
-                if (p.X - s.X) < minX then minX = p.X - s.X end
-                if (p.Y - s.Y) < minY then minY = p.Y - s.Y end
-                if (p.Z - s.Z) < minZ then minZ = p.Z - s.Z end
-                if (p.X + s.X) > maxX then maxX = p.X + s.X end
-                if (p.Y + s.Y) > maxY then maxY = p.Y + s.Y end
-                if (p.Z + s.Z) > maxZ then maxZ = p.Z + s.Z end
+        (inst :: any):PivotTo(cf)
+        return true, nil
+    end
+    if isModel and key == "Position" then
+        local p = toVector3(raw)
+        if not p then
+            return false, "expected [x,y,z]"
+        end
+        local cur = (inst :: any):GetPivot()
+        ;(inst :: any):PivotTo(cur.Rotation + p)
+        return true, nil
+    end
+    if isModel and (key == "Orientation" or key == "Rotation") then
+        local r = toVector3(raw)
+        if not r then
+            return false, "expected [rx,ry,rz] degrees"
+        end
+        local cur = (inst :: any):GetPivot()
+        ;(inst :: any):PivotTo(
+            CFrame.new(cur.Position) * CFrame.fromOrientation(math.rad(r.X), math.rad(r.Y), math.rad(r.Z))
+        )
+        return true, nil
+    end
+    if isModel and key == "Scale" then
+        local s = num(raw)
+        if not s or s <= 0 then
+            return false, "expected a positive number"
+        end
+        (inst :: any):ScaleTo(s)
+        return true, nil
+    end
+    return setProperty(inst, key, raw, context)
+end
+
+-- A string value for a property that currently holds an Instance (or nil) is a
+-- reference; references are applied after the whole tree exists.
+local function isRefProp(inst: Instance, key: string, raw: any): boolean
+    if type(raw) ~= "string" or raw == "" or key == "Pivot" then
+        return false
+    end
+    local ok, cur = pcall(function()
+        return (inst :: any)[key]
+    end)
+    return ok and (cur == nil or typeof(cur) == "Instance")
+end
+
+-- Apply a {Prop = value} map. Failures are appended to `errors`. With a
+-- `deferred` list, reference properties are queued there instead of set now.
+local function applyProps(inst: Instance, props: any, errors: { string }, label: string, context: Instance?, deferred: { any }?)
+    if type(props) ~= "table" then
+        return
+    end
+    for _, key in ipairs(orderedKeys(props)) do
+        local raw = props[key]
+        if key == "Parent" then
+            table.insert(errors, `{label}.Parent: use the parent field instead`)
+        elseif deferred and isRefProp(inst, key, raw) then
+            table.insert(deferred, { inst = inst, key = key, raw = raw, label = label })
+        else
+            local ok, err = setSmart(inst, key, raw, context)
+            if not ok then
+                table.insert(errors, `{label}.{key}: {err}`)
             end
         end
-        if partCount > 0 then
-            min = Vector3.new(minX, minY, minZ)
-            max = Vector3.new(maxX, maxY, maxZ)
-        end
     end
-
-    if not min or not max then
-        return { error = `no BaseParts found under {inst:GetFullName()}` }
-    end
-
-    local size   = max - min
-    local center = min + size * 0.5
-    local radius = size.Magnitude * 0.5
-    return {
-        path        = inst:GetFullName(),
-        className   = inst.ClassName,
-        partCount   = partCount,
-        min         = { min.X, min.Y, min.Z },
-        max         = { max.X, max.Y, max.Z },
-        center      = { center.X, center.Y, center.Z },
-        size        = { size.X, size.Y, size.Z },
-        radius      = radius,
-        -- Convenient edge helpers (z+ = "north" / forward):
-        north_edge  = max.Z,  -- highest z
-        south_edge  = min.Z,
-        east_edge   = max.X,
-        west_edge   = min.X,
-        top_edge    = max.Y,  -- highest y
-        bottom_edge = min.Y,
-    }
 end
 
--- ---------------------------------------------------------------------------
--- Helpers for spatial tools
--- ---------------------------------------------------------------------------
+local function applyDeferred(deferred: { any }, errors: { string }, context: Instance?)
+    for _, d in ipairs(deferred) do
+        local ok, err = setProperty(d.inst, d.key, d.raw, context)
+        if not ok then
+            table.insert(errors, `{d.label}.{d.key}: {err}`)
+        end
+    end
+end
+
+local function applyAttributes(inst: Instance, attrs: any, errors: { string }, label: string)
+    if type(attrs) ~= "table" then
+        return
+    end
+    for name, raw in pairs(attrs) do
+        local v, err = coerceAttribute(raw)
+        if err then
+            table.insert(errors, `{label}@{name}: {err}`)
+        else
+            local ok, setErr = pcall(function()
+                inst:SetAttribute(tostring(name), v)
+            end)
+            if not ok then
+                table.insert(errors, `{label}@{name}: {setErr}`)
+            end
+        end
+    end
+end
+
+local function applyTags(inst: Instance, add: any, remove: any)
+    for _, t in ipairs(listOf(add)) do
+        inst:AddTag(tostring(t))
+    end
+    for _, t in ipairs(listOf(remove)) do
+        inst:RemoveTag(tostring(t))
+    end
+end
+
+-- Find a child by class (and optional name) or create it.
+local function ensureChild(parent: Instance, className: string, name: string?): Instance
+    local existing: Instance? = nil
+    for _, c in ipairs(parent:GetChildren()) do
+        if c.ClassName == className and (name == nil or c.Name == name) then
+            existing = c
+            break
+        end
+    end
+    if existing then
+        return existing
+    end
+    local inst = Instance.new(className)
+    if name then
+        inst.Name = name
+    end
+    inst.Parent = parent
+    return inst
+end
+
+-- Result helper: attach `errors` only when there are some.
+local function withErrors(result: any, errors: { string }): any
+    if #errors > 0 then
+        result.errors = errors
+        if result.ok == nil then
+            result.ok = false
+        end
+    elseif result.ok == nil then
+        result.ok = true
+    end
+    return result
+end
+
+local function studioMode(): string
+    if not RunService:IsRunning() then
+        return "edit"
+    end
+    if RunService:IsServer() and RunService:IsClient() then
+        return "play_solo"
+    end
+    return if RunService:IsServer() then "play_server" else "play_client"
+end
 
 local function vec3FromList3(t: any, default: Vector3?): Vector3?
     if typeof(t) == "table" and #t == 3 then
@@ -1635,153 +1310,5317 @@ local function vec3FromList3(t: any, default: Vector3?): Vector3?
     return default
 end
 
+local function serializeVec(v: Vector3): { number }
+    return v3list(v)
+end
+
+local function lineCount(source: string): number
+    local _, n = string.gsub(source, "\n", "\n")
+    return n + 1
+end
+
+local function readProp(inst: Instance, name: string): (boolean, any)
+    return pcall(function()
+        return (inst :: any)[name]
+    end)
+end
+
+local MAX_CREATE = 5000
+
+-- Copy `src`, forcing Archivable so Clone() doesn't return nil.
+local function cloneOf(src: Instance): Instance?
+    local wasArchivable = src.Archivable
+    src.Archivable = true
+    local copy = src:Clone()
+    src.Archivable = wasArchivable
+    return copy
+end
+
+local function invisiblePart(name: string, size: Vector3, position: Vector3): Part
+    local p = Instance.new("Part")
+    p.Name = name
+    p.Anchored = true
+    p.CanCollide = false
+    p.CanQuery = false
+    p.CanTouch = false
+    p.Transparency = 1
+    p.Size = size
+    p.Position = position
+    return p
+end
+
+-- ---------------------------------------------------------------------------
+-- explore: read-only views of the place
+-- ---------------------------------------------------------------------------
+do
+
 local function pathFromList(list: any): { Instance }
     local out = {}
     if typeof(list) == "table" then
         for _, p in ipairs(list) do
             local inst = resolvePath(tostring(p))
-            if inst then table.insert(out, inst) end
+            if inst then
+                table.insert(out, inst)
+            end
         end
     end
     return out
 end
 
-local function serializeVec(v: Vector3): { number }
-    return { v.X, v.Y, v.Z }
+handlers.plugin_info = function(_payload)
+    return {
+        version = PLUGIN_VERSION,
+        mode = studioMode(),
+        place = game.Name,
+        place_id = game.PlaceId,
+        studio_label = studioLabel,
+    }
 end
 
--- ---------------------------------------------------------------------------
--- raycast: shoot a ray, return what it hit
--- ---------------------------------------------------------------------------
+-- Children of `parent` as "Name [Class]" lines; repeated leaves collapse into
+-- "Name [Class] x N" so a folder of 200 coins stays one line.
+local function childSummary(parent: Instance, cap: number): ({ string }, number)
+    local groups: { [string]: number } = {}
+    local order: { string } = {}
+    local kids = parent:GetChildren()
+    for _, c in ipairs(kids) do
+        local key = `{c.Name} [{c.ClassName}]`
+        if not groups[key] then
+            groups[key] = 0
+            table.insert(order, key)
+        end
+        groups[key] += 1
+    end
+    local out = {}
+    for i, key in ipairs(order) do
+        if i > cap then
+            table.insert(out, `... +{#order - cap} more`)
+            break
+        end
+        table.insert(out, if groups[key] > 1 then `{key} x{groups[key]}` else key)
+    end
+    return out, #kids
+end
+
+handlers.workspace_overview = function(_payload)
+    local function countBy(parent: Instance): { [string]: number }
+        local counts = { Parts = 0, Models = 0, Scripts = 0, LocalScripts = 0, ModuleScripts = 0, Guis = 0, Sounds = 0, Lights = 0, Emitters = 0 }
+        for _, d in ipairs(parent:GetDescendants()) do
+            if d:IsA("BasePart") then
+                counts.Parts += 1
+            elseif d:IsA("Model") then
+                counts.Models += 1
+            elseif d:IsA("LocalScript") then
+                counts.LocalScripts += 1
+            elseif d:IsA("Script") then
+                counts.Scripts += 1
+            elseif d:IsA("ModuleScript") then
+                counts.ModuleScripts += 1
+            elseif d:IsA("LayerCollector") then
+                counts.Guis += 1
+            elseif d:IsA("Sound") then
+                counts.Sounds += 1
+            elseif d:IsA("Light") then
+                counts.Lights += 1
+            elseif d:IsA("ParticleEmitter") then
+                counts.Emitters += 1
+            end
+        end
+        for k, v in pairs(counts) do
+            if v == 0 then
+                counts[k] = nil
+            end
+        end
+        return counts
+    end
+
+    local services = {}
+    for _, name in ipairs({
+        "Workspace", "ServerScriptService", "ServerStorage", "ReplicatedStorage", "ReplicatedFirst",
+        "StarterGui", "StarterPlayer", "StarterPack", "Lighting", "SoundService", "Teams",
+    }) do
+        local ok, svc = pcall(function()
+            return game:GetService(name)
+        end)
+        if ok and svc then
+            local children, total = childSummary(svc, 40)
+            if total > 0 then
+                services[name] = { counts = countBy(svc), children = children }
+            end
+        end
+    end
+
+    local tagCounts = {}
+    for _, tag in ipairs(CollectionService:GetAllTags()) do
+        tagCounts[tag] = #CollectionService:GetTagged(tag)
+    end
+
+    local Lighting = game:GetService("Lighting")
+    return {
+        place = game.Name,
+        mode = studioMode(),
+        services = services,
+        tags = tagCounts,
+        lighting = {
+            ClockTime = r3(Lighting.ClockTime),
+            atmosphere = Lighting:FindFirstChildOfClass("Atmosphere") ~= nil,
+            sky = Lighting:FindFirstChildOfClass("Sky") ~= nil,
+        },
+    }
+end
+
+handlers.get_tree = function(payload)
+    local node = resolvePath(payload.path or "game.Workspace")
+    if not node then
+        return { error = "path not found: " .. tostring(payload.path) }
+    end
+    local depth = math.clamp(math.floor(tonumber(payload.depth) or 2), 1, 6)
+    local lines = {}
+    local truncated = false
+
+    local function label(inst: Instance): string
+        local s = `{inst.Name} [{inst.ClassName}]`
+        if inst:IsA("LuaSourceContainer") then
+            local okSrc, src = pcall(function()
+                return (inst :: any).Source
+            end)
+            if okSrc and type(src) == "string" then
+                s ..= ` ({lineCount(src)} lines)`
+            end
+            if inst:IsA("BaseScript") and not (inst :: any).Enabled then
+                s ..= " disabled"
+            end
+        end
+        return s
+    end
+
+    local function walk(inst: Instance, indent: number, remaining: number)
+        if #lines >= 400 then
+            truncated = true
+            return
+        end
+        table.insert(lines, string.rep("  ", indent) .. label(inst))
+        if remaining <= 0 then
+            local n = #inst:GetChildren()
+            if n > 0 then
+                lines[#lines] ..= ` +{n} children`
+            end
+            return
+        end
+        -- Collapse repeated leaves (same name + class, no children).
+        local seen: { [string]: number } = {}
+        local kids = inst:GetChildren()
+        for _, c in ipairs(kids) do
+            if #c:GetChildren() == 0 then
+                local key = c.Name .. "\0" .. c.ClassName
+                seen[key] = (seen[key] or 0) + 1
+            end
+        end
+        local printed: { [string]: boolean } = {}
+        for _, c in ipairs(kids) do
+            local key = c.Name .. "\0" .. c.ClassName
+            if (seen[key] or 0) > 2 then
+                if not printed[key] then
+                    printed[key] = true
+                    table.insert(lines, string.rep("  ", indent + 1) .. `{label(c)} x{seen[key]}`)
+                end
+            else
+                walk(c, indent + 1, remaining - 1)
+            end
+            if truncated then
+                return
+            end
+        end
+    end
+    walk(node, 0, depth)
+    return { tree = table.concat(lines, "\n"), truncated = truncated or nil }
+end
+
+-- -- inspect ----------------------------------------------------------------
+
+-- Always shown for these classes (when the instance IsA the class).
+local KEY_PROPS: { { any } } = {
+    { "BasePart", { "Size", "Position", "Orientation", "Anchored", "CanCollide", "Material", "Color", "Transparency" } },
+    { "MeshPart", { "MeshId", "TextureID" } },
+    { "Model", { "PrimaryPart" } },
+    { "GuiObject", { "Size", "Position", "AnchorPoint", "Visible", "BackgroundColor3", "BackgroundTransparency", "ZIndex", "LayoutOrder" } },
+    { "TextLabel", { "Text", "TextColor3", "TextSize", "TextScaled", "FontFace" } },
+    { "TextButton", { "Text", "TextColor3", "TextSize", "TextScaled", "FontFace" } },
+    { "TextBox", { "Text", "PlaceholderText", "TextColor3", "TextSize", "FontFace" } },
+    { "ImageLabel", { "Image", "ImageColor3", "ImageTransparency", "ScaleType" } },
+    { "ImageButton", { "Image", "ImageColor3", "ImageTransparency", "ScaleType" } },
+    { "LayerCollector", { "Enabled", "ZIndexBehavior" } },
+    { "ScreenGui", { "ResetOnSpawn", "IgnoreGuiInset", "DisplayOrder" } },
+    { "BillboardGui", { "Adornee", "AlwaysOnTop", "StudsOffset", "MaxDistance" } },
+    { "SurfaceGui", { "Adornee", "Face", "SizingMode", "PixelsPerStud" } },
+    { "BaseScript", { "Enabled" } },
+    { "Script", { "RunContext" } },
+    { "Sound", { "SoundId", "Volume", "Looped", "Playing", "PlaybackSpeed", "SoundGroup", "TimeLength" } },
+    { "SoundGroup", { "Volume" } },
+    { "ParticleEmitter", { "Enabled", "Rate", "Lifetime", "Speed", "Size", "Color", "Texture" } },
+    { "Light", { "Enabled", "Brightness", "Range", "Color", "Shadows" } },
+    { "Humanoid", { "Health", "MaxHealth", "WalkSpeed", "JumpPower", "RigType", "HipHeight" } },
+    { "JointInstance", { "Part0", "Part1", "C0", "C1" } },
+    { "WeldConstraint", { "Part0", "Part1" } },
+    { "Constraint", { "Attachment0", "Attachment1", "Enabled" } },
+    { "Attachment", { "Position", "Orientation", "WorldPosition" } },
+    { "Camera", { "CFrame", "FieldOfView" } },
+    { "KeyframeSequence", { "Loop", "Priority" } },
+    { "Animation", { "AnimationId" } },
+    { "ValueBase", { "Value" } },
+    { "Beam", { "Attachment0", "Attachment1", "Color", "Width0", "Width1", "Texture" } },
+    { "Trail", { "Attachment0", "Attachment1", "Color", "Lifetime" } },
+    { "Decal", { "Texture", "Face", "Color3", "Transparency" } },
+    { "ProximityPrompt", { "ActionText", "ObjectText", "HoldDuration", "KeyboardKeyCode", "MaxActivationDistance" } },
+    { "ClickDetector", { "MaxActivationDistance" } },
+    { "Tool", { "RequiresHandle", "CanBeDropped", "ToolTip" } },
+    { "SpawnLocation", { "Neutral", "TeamColor" } },
+    { "SurfaceAppearance", { "ColorMap", "NormalMap", "RoughnessMap", "MetalnessMap" } },
+}
+
+-- Shown only when they differ from a fresh instance of the same class.
+local EXTRA_PROPS = {
+    "Locked", "CastShadow", "Reflectance", "CanTouch", "CanQuery", "Massless", "CollisionGroup",
+    "CustomPhysicalProperties", "Shape", "RenderFidelity", "CollisionFidelity", "DoubleSided",
+    "AutomaticSize", "ClipsDescendants", "Rotation", "BorderSizePixel", "Active", "Interactable",
+    "Selectable", "SizeConstraint", "TextXAlignment", "TextYAlignment", "TextWrapped", "RichText",
+    "TextTransparency", "TextStrokeTransparency", "TextStrokeColor3", "LineHeight", "TextTruncate",
+    "SliceCenter", "SliceScale", "TileSize", "ImageRectOffset", "ImageRectSize", "ResampleMode",
+    "CanvasSize", "AutomaticCanvasSize", "ScrollBarThickness", "ScrollingDirection", "ClearTextOnFocus",
+    "MultiLine", "AutoButtonColor", "Modal", "MaxVisibleGraphemes", "LightEmission", "LightInfluence",
+    "ZOffset", "RotSpeed", "SpreadAngle", "Acceleration", "Drag", "EmissionDirection", "Squash",
+    "Angle", "RollOffMinDistance", "RollOffMaxDistance", "RollOffMode", "PlayOnRemove",
+    "ExtentsOffset", "AutoRotate", "UseJumpPower", "JumpHeight", "MaxSlopeAngle", "Sit",
+    "PlatformStand", "DisplayName", "TextureID", "Style", "Value",
+}
+
+local defaultInstances: { [string]: any } = {}
+
+local function defaultOf(className: string): Instance?
+    local cached = defaultInstances[className]
+    if cached == nil then
+        local ok, inst = pcall(function()
+            return Instance.new(className)
+        end)
+        cached = if ok and inst then inst else false
+        defaultInstances[className] = cached
+    end
+    return if cached then cached else nil
+end
+
+local function inspectOne(inst: Instance, only: { string }?): any
+    local props: { [string]: any } = {}
+    local seen: { [string]: boolean } = {}
+    local function add(name: string)
+        if seen[name] then
+            return
+        end
+        seen[name] = true
+        local ok, v = readProp(inst, name)
+        if ok and v ~= nil then
+            props[name] = serializeValue(v)
+        end
+    end
+
+    if only and #only > 0 then
+        for _, name in ipairs(only) do
+            local ok, v = readProp(inst, name)
+            if ok then
+                props[name] = serializeValue(v)
+            else
+                props[name] = "(no such property)"
+            end
+        end
+    else
+        for _, entry in ipairs(KEY_PROPS) do
+            if inst:IsA(entry[1]) then
+                for _, name in ipairs(entry[2]) do
+                    add(name)
+                end
+            end
+        end
+        local base = defaultOf(inst.ClassName)
+        if base then
+            for _, name in ipairs(EXTRA_PROPS) do
+                if not seen[name] then
+                    local ok, v = readProp(inst, name)
+                    local okBase, bv = readProp(base, name)
+                    if ok and okBase and v ~= bv then
+                        seen[name] = true
+                        props[name] = serializeValue(v)
+                    end
+                end
+            end
+        end
+    end
+
+    local out: any = { path = pathOf(inst), class = inst.ClassName, props = props }
+
+    local attrs = inst:GetAttributes()
+    if next(attrs) ~= nil then
+        local a = {}
+        for k, v in pairs(attrs) do
+            a[k] = serializeValue(v)
+        end
+        out.attributes = a
+    end
+    local tags = inst:GetTags()
+    if #tags > 0 then
+        out.tags = tags
+    end
+
+    local children, total = childSummary(inst, 15)
+    if total > 0 then
+        out.children = children
+        out.child_count = total
+    end
+
+    if inst:IsA("PVInstance") or inst:IsA("Folder") then
+        out.bounds = boundsTable(inst)
+    end
+    if inst:IsA("Model") then
+        out.pivot = serializeValue((inst :: any):GetPivot())
+        local s = (inst :: any):GetScale()
+        if math.abs(s - 1) > 1e-4 then
+            out.scale = r3(s)
+        end
+    end
+    if inst:IsA("LuaSourceContainer") then
+        local okSrc, src = readProp(inst, "Source")
+        if okSrc and type(src) == "string" then
+            out.lines = lineCount(src)
+        end
+    end
+    if inst:IsA("GuiBase2d") then
+        local ap, as = (inst :: any).AbsolutePosition, (inst :: any).AbsoluteSize
+        out.absolute = { position = serializeValue(ap), size = serializeValue(as) }
+    end
+    return out
+end
+
+handlers.inspect = function(payload)
+    local items = {}
+    for _, p in ipairs(listOf(payload.paths)) do
+        local inst = if type(p) == "string" and p ~= "" then resolvePath(p) else nil
+        if inst then
+            table.insert(items, inspectOne(inst, payload.properties))
+        else
+            table.insert(items, { path = tostring(p), exists = false })
+        end
+    end
+    return { items = items }
+end
+
+-- -- find -------------------------------------------------------------------
+
+local function sameValue(actual: any, want: any): boolean
+    if type(want) ~= "table" then
+        return actual == want or tostring(serializeValue(actual)) == tostring(want)
+    end
+    local okA, a = pcall(function()
+        return HttpService:JSONEncode(serializeValue(actual))
+    end)
+    local okB, b = pcall(function()
+        return HttpService:JSONEncode(want)
+    end)
+    return okA and okB and a == b
+end
+
+handlers.find = function(payload)
+    local root = resolvePath(payload.root or "game")
+    if not root then
+        return { error = "root not found: " .. tostring(payload.root) }
+    end
+    local maxResults = math.clamp(math.floor(tonumber(payload.max_results) or 50), 1, 500)
+    local nameRaw = payload.name
+    local classFilter = payload.class_name
+    local attr = payload.attribute
+    local matchMode = payload.match or "substring"
+
+    local nameMatcher: ((string) -> boolean)? = nil
+    if type(nameRaw) == "string" and nameRaw ~= "" then
+        if matchMode == "exact" then
+            nameMatcher = function(s)
+                return s == nameRaw
+            end
+        elseif matchMode == "pattern" then
+            if not pcall(string.find, "", nameRaw) then
+                return { error = "invalid Luau pattern: " .. nameRaw }
+            end
+            nameMatcher = function(s)
+                return string.find(s, nameRaw) ~= nil
+            end
+        else
+            local lower = string.lower(nameRaw)
+            nameMatcher = function(s)
+                return string.find(string.lower(s), lower, 1, true) ~= nil
+            end
+        end
+    end
+
+    local candidates: { Instance }
+    if type(payload.tag) == "string" and payload.tag ~= "" then
+        candidates = {}
+        for _, inst in ipairs(CollectionService:GetTagged(payload.tag)) do
+            if root == game or inst:IsDescendantOf(root) then
+                table.insert(candidates, inst)
+            end
+        end
+    else
+        candidates = root:GetDescendants()
+    end
+
+    local results = {}
+    local truncated = false
+    for _, inst in ipairs(candidates) do
+        local ok = true
+        if nameMatcher and not nameMatcher(inst.Name) then
+            ok = false
+        end
+        if ok and type(classFilter) == "string" and classFilter ~= "" then
+            local okIsA, isA = pcall(function()
+                return inst:IsA(classFilter)
+            end)
+            ok = okIsA and isA
+        end
+        if ok and type(attr) == "string" and attr ~= "" then
+            local v = inst:GetAttribute(attr)
+            ok = v ~= nil and (not payload.has_value or sameValue(v, payload.value))
+        end
+        if ok then
+            if #results >= maxResults then
+                truncated = true
+                break
+            end
+            table.insert(results, { path = pathOf(inst), class = inst.ClassName })
+        end
+    end
+    return { results = results, count = #results, truncated = truncated or nil }
+end
+
+handlers.get_selection = function(_payload)
+    local items = {}
+    for _, item in ipairs(Selection:Get()) do
+        table.insert(items, { path = pathOf(item), class = item.ClassName })
+    end
+    return { selection = items, count = #items }
+end
+
+handlers.read_script = function(payload)
+    local inst = resolvePath(payload.path)
+    if not inst then
+        return { error = "path not found: " .. tostring(payload.path) }
+    end
+    if not inst:IsA("LuaSourceContainer") then
+        return { error = inst.ClassName .. " is not a Script/LocalScript/ModuleScript" }
+    end
+    local source: string = (inst :: any).Source
+    local lines = string.split(source, "\n")
+    local total = #lines
+    local offset = tonumber(payload.offset)
+    local limit = tonumber(payload.limit)
+    local text = source
+    local startIdx, endIdx = 1, total
+    if offset or limit then
+        startIdx = math.clamp(math.floor(offset or 1), 1, math.max(total, 1))
+        endIdx = math.min(total, startIdx + math.max(1, math.floor(limit or total)) - 1)
+        text = table.concat(lines, "\n", startIdx, endIdx)
+    end
+    return {
+        path = pathOf(inst),
+        class = inst.ClassName,
+        source = text,
+        total_lines = total,
+        from_line = if offset or limit then startIdx else nil,
+        to_line = if offset or limit then endIdx else nil,
+    }
+end
+
+-- script_grep: plain-text (default) or Luau-pattern search across every script.
+handlers.script_grep = function(payload)
+    local pattern = payload.pattern
+    if typeof(pattern) ~= "string" or pattern == "" then
+        return { error = "pattern is required" }
+    end
+    local mode = tostring(payload.pattern_mode or "plain")
+    if mode ~= "plain" and mode ~= "pattern" then
+        return { error = "pattern_mode must be 'plain' or 'pattern'" }
+    end
+    if mode == "pattern" and not pcall(string.find, "", pattern) then
+        return { error = "invalid Luau pattern: " .. tostring(pattern) }
+    end
+    local plainText = mode == "plain"
+    local maxResults = math.clamp(math.floor(tonumber(payload.max_results) or 50), 1, 200)
+    local matches = {}
+    local truncated = false
+
+    local function searchContainer(container: Instance)
+        for _, inst in ipairs(container:GetDescendants()) do
+            if truncated then
+                break
+            end
+            if inst:IsA("LuaSourceContainer") then
+                local okSrc, src = readProp(inst, "Source")
+                if okSrc and type(src) == "string" then
+                    for lineNo, line in ipairs(string.split(src, "\n")) do
+                        if string.find(line, pattern, 1, plainText) then
+                            table.insert(matches, { path = pathOf(inst), line = lineNo, text = string.sub(line, 1, 200) })
+                            if #matches >= maxResults then
+                                truncated = true
+                                break
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+
+    for _, svcName in ipairs({
+        "Workspace", "ReplicatedStorage", "ServerScriptService", "ServerStorage", "StarterGui",
+        "StarterPack", "StarterPlayer", "Lighting", "SoundService", "ReplicatedFirst",
+    }) do
+        local ok, svc = pcall(function()
+            return game:GetService(svcName)
+        end)
+        if ok and svc then
+            searchContainer(svc)
+        end
+        if truncated then
+            break
+        end
+    end
+    return { matches = matches, count = #matches, truncated = truncated or nil }
+end
 
 handlers.raycast = function(payload)
     local from = vec3FromList3(payload.from)
-    local to   = vec3FromList3(payload.to)
-    if not from then return { error = "missing `from` [x,y,z]" } end
-
+    local to = vec3FromList3(payload.to)
+    if not from then
+        return { error = "missing `from` [x,y,z]" }
+    end
     local direction: Vector3
     if to then
         direction = to - from
     else
         local dir = vec3FromList3(payload.direction)
         local distance = tonumber(payload.distance) or 100
-        if not dir then return { error = "need either `to` or `direction` [+ distance]" } end
+        if not dir or dir.Magnitude == 0 then
+            return { error = "need either `to` or `direction` [+ distance]" }
+        end
         direction = dir.Unit * distance
     end
-
     local params = RaycastParams.new()
-    local mode = tostring(payload.filter_mode or "exclude"):lower()
-    if mode == "include" then
-        params.FilterType = Enum.RaycastFilterType.Include
-    else
-        params.FilterType = Enum.RaycastFilterType.Exclude
-    end
+    local mode = string.lower(tostring(payload.filter_mode or "exclude"))
+    params.FilterType = if mode == "include" then Enum.RaycastFilterType.Include else Enum.RaycastFilterType.Exclude
     params.FilterDescendantsInstances = pathFromList(payload.filter)
     params.IgnoreWater = payload.ignore_water == true
 
     local result = workspace:Raycast(from, direction, params)
     if not result then
-        return { hit = false, from = serializeVec(from), direction = serializeVec(direction) }
+        return { hit = false }
     end
     return {
-        hit       = true,
-        path      = result.Instance and result.Instance:GetFullName() or nil,
-        className = result.Instance and result.Instance.ClassName or nil,
-        position  = serializeVec(result.Position),
-        normal    = serializeVec(result.Normal),
-        distance  = result.Distance,
-        material  = result.Material and result.Material.Name or nil,
+        hit = true,
+        path = pathOf(result.Instance),
+        position = serializeVec(result.Position),
+        normal = serializeVec(result.Normal),
+        distance = r3(result.Distance),
+        material = result.Material.Name,
     }
 end
 
--- ---------------------------------------------------------------------------
--- get_parts_in_region: spatial query (box or sphere)
--- ---------------------------------------------------------------------------
-
 handlers.get_parts_in_region = function(payload)
     local params = OverlapParams.new()
-    local mode = tostring(payload.filter_mode or "exclude"):lower()
-    params.FilterType = (mode == "include") and Enum.RaycastFilterType.Include or Enum.RaycastFilterType.Exclude
+    local mode = string.lower(tostring(payload.filter_mode or "exclude"))
+    params.FilterType = if mode == "include" then Enum.RaycastFilterType.Include else Enum.RaycastFilterType.Exclude
     params.FilterDescendantsInstances = pathFromList(payload.filter)
-    params.MaxParts = tonumber(payload.max_parts) or 200
+    params.MaxParts = math.clamp(math.floor(tonumber(payload.max_parts) or 200), 1, 2000)
 
     local parts: { BasePart }
     if payload.center and payload.radius then
         local c = vec3FromList3(payload.center)
         local r = tonumber(payload.radius)
-        if not c or not r then return { error = "bad center/radius" } end
+        if not c or not r then
+            return { error = "bad center/radius" }
+        end
         parts = workspace:GetPartBoundsInRadius(c, r, params)
     elseif payload.min and payload.max then
         local mn = vec3FromList3(payload.min)
         local mx = vec3FromList3(payload.max)
-        if not mn or not mx then return { error = "bad min/max" } end
-        local center = (mn + mx) * 0.5
-        local size = mx - mn
-        parts = workspace:GetPartBoundsInBox(CFrame.new(center), size, params)
+        if not mn or not mx then
+            return { error = "bad min/max" }
+        end
+        parts = workspace:GetPartBoundsInBox(CFrame.new((mn + mx) * 0.5), (mx - mn):Abs(), params)
     else
         return { error = "need either {center, radius} or {min, max}" }
     end
 
     local results = {}
     for _, p in ipairs(parts) do
-        table.insert(results, {
-            path = p:GetFullName(),
-            className = p.ClassName,
-            name = p.Name,
-            position = serializeVec(p.Position),
-            size = serializeVec(p.Size),
-        })
+        table.insert(results, { path = pathOf(p), class = p.ClassName, position = serializeVec(p.Position), size = serializeVec(p.Size) })
     end
     return { count = #results, results = results }
 end
 
--- ---------------------------------------------------------------------------
--- find_path: PathfindingService -> list of waypoints + status
--- ---------------------------------------------------------------------------
-
 handlers.find_path = function(payload)
-    local PathfindingService = game:GetService("PathfindingService")
     local start = vec3FromList3(payload.start)
-    local goal  = vec3FromList3(payload.goal)
-    if not start or not goal then return { error = "need `start` and `goal` as [x,y,z]" } end
-
-    local agent = payload.agent or {}
+    local goal = vec3FromList3(payload.goal)
+    if not start or not goal then
+        return { error = "need `start` and `goal` as [x,y,z]" }
+    end
+    local agent = if type(payload.agent) == "table" then payload.agent else {}
     local path = PathfindingService:CreatePath({
-        AgentRadius     = tonumber(agent.radius)     or 2,
-        AgentHeight     = tonumber(agent.height)     or 5,
-        AgentCanJump    = agent.can_jump ~= false,
+        AgentRadius = tonumber(agent.radius) or 2,
+        AgentHeight = tonumber(agent.height) or 5,
+        AgentCanJump = agent.can_jump ~= false,
         AgentJumpHeight = tonumber(agent.jump_height) or 7.2,
-        AgentMaxSlope   = tonumber(agent.max_slope)  or 45,
+        AgentMaxSlope = tonumber(agent.max_slope) or 45,
         WaypointSpacing = tonumber(agent.waypoint_spacing) or math.huge,
     })
-
-    local ok, err = pcall(function() path:ComputeAsync(start, goal) end)
-    if not ok then return { error = "ComputeAsync failed: " .. tostring(err) } end
-
-    local statusName = path.Status.Name
-    local waypoints = path:GetWaypoints()
+    local ok, err = pcall(function()
+        path:ComputeAsync(start, goal)
+    end)
+    if not ok then
+        return { error = "ComputeAsync failed: " .. tostring(err) }
+    end
     local serial = {}
-    for _, wp in ipairs(waypoints) do
-        table.insert(serial, {
-            position = serializeVec(wp.Position),
-            action   = wp.Action.Name, -- "Walk" | "Jump" | "Custom"
-        })
+    for _, wp in ipairs(path:GetWaypoints()) do
+        table.insert(serial, { position = serializeVec(wp.Position), action = wp.Action.Name })
+    end
+    return { status = path.Status.Name, success = path.Status == Enum.PathStatus.Success, count = #serial, waypoints = serial }
+end
+
+-- diff_workspace: snapshot a subtree, then compare on a later call.
+local workspaceSnapshots: { [string]: { [string]: string } } = {}
+
+local function snapshotTree(root: Instance): { [string]: string }
+    local result: { [string]: string } = {}
+    for _, d in ipairs(root:GetDescendants()) do
+        result[d:GetFullName()] = d.ClassName
+    end
+    return result
+end
+
+handlers.diff_workspace = function(payload)
+    local rootPath = payload.root or "Workspace"
+    local root = resolvePath(rootPath)
+    if not root then
+        return { error = "root not found: " .. tostring(rootPath) }
+    end
+    local name = tostring(payload.name or "default")
+    if payload.action == "snapshot" then
+        local snap = snapshotTree(root)
+        workspaceSnapshots[name] = snap
+        local count = 0
+        for _ in pairs(snap) do
+            count += 1
+        end
+        return { ok = true, snapshot = name, count = count }
+    end
+    local before = workspaceSnapshots[name]
+    if not before then
+        return { error = `no snapshot "{name}" - take one first (explore snapshot)` }
+    end
+    local after = snapshotTree(root)
+    local added, removed, changed = {}, {}, {}
+    for path, className in pairs(after) do
+        if not before[path] then
+            table.insert(added, `{path} [{className}]`)
+        elseif before[path] ~= className then
+            table.insert(changed, `{path}: {before[path]} -> {className}`)
+        end
+    end
+    for path, className in pairs(before) do
+        if not after[path] then
+            table.insert(removed, `{path} [{className}]`)
+        end
+    end
+    table.sort(added)
+    table.sort(removed)
+    local function cap(list: { string }): { string }
+        if #list <= 100 then
+            return list
+        end
+        local out = table.move(list, 1, 100, 1, {})
+        table.insert(out, `... +{#list - 100} more`)
+        return out
     end
     return {
-        status = statusName, -- "Success" | "NoPath" | "ClosestNoPath" | "ClosestOutOfRange"
-        success = (statusName == "Success"),
-        count = #serial,
-        waypoints = serial,
+        ok = true,
+        snapshot = name,
+        added = cap(added),
+        removed = cap(removed),
+        changed = if #changed > 0 then cap(changed) else nil,
+        counts = { added = #added, removed = #removed, changed = #changed },
+    }
+end
+end -- explore
+
+-- ---------------------------------------------------------------------------
+-- instance: generic create / set / delete / clone
+-- ---------------------------------------------------------------------------
+do
+
+-- Build one spec (and its children) without parenting it. Reference
+-- properties are queued in `deferred` and set once the whole tree exists.
+local function buildFromSpec(spec: any, errors: { string }, deferred: { any }, counter: { n: number }, label: string): Instance?
+    if type(spec) ~= "table" then
+        table.insert(errors, `{label}: expected an object`)
+        return nil
+    end
+    local className = spec.class or spec.className or spec.ClassName
+    if type(className) ~= "string" or className == "" then
+        table.insert(errors, `{label}: missing class`)
+        return nil
+    end
+    if counter.n >= MAX_CREATE then
+        table.insert(errors, `{label}: skipped (more than {MAX_CREATE} instances in one call)`)
+        return nil
+    end
+    local ok, inst = pcall(function()
+        return Instance.new(className)
+    end)
+    if not ok or not inst then
+        table.insert(errors, `{label}: can't create "{className}" ({inst})`)
+        return nil
+    end
+    counter.n += 1
+    if spec.name ~= nil then
+        inst.Name = tostring(spec.name)
+    end
+    local here = if spec.name ~= nil then tostring(spec.name) else label
+    applyProps(inst, spec.properties or spec.props, errors, here, nil, deferred)
+    applyAttributes(inst, spec.attributes, errors, here)
+    applyTags(inst, spec.tags, nil)
+    for i, child in ipairs(listOf(spec.children)) do
+        local c = buildFromSpec(child, errors, deferred, counter, `{here}.children[{i}]`)
+        if c then
+            c.Parent = inst
+        end
+    end
+    return inst
+end
+
+-- Shallow-merge `defaults` into a top-level spec (the item wins).
+local function mergeDefaults(item: any, defaults: any): any
+    if type(defaults) ~= "table" or type(item) ~= "table" then
+        return item
+    end
+    local out = table.clone(item)
+    if out.class == nil and out.className == nil and out.ClassName == nil then
+        out.class = defaults.class
+    end
+    if out.parent == nil then
+        out.parent = defaults.parent
+    end
+    local dprops = defaults.properties or defaults.props
+    if type(dprops) == "table" then
+        local merged = table.clone(dprops)
+        for k, v in pairs(out.properties or out.props or {}) do
+            merged[k] = v
+        end
+        out.properties = merged
+        out.props = nil
+    end
+    return out
+end
+
+handlers.instance_create = function(payload)
+    local items = payload.items
+    if type(items) ~= "table" or #items == 0 then
+        return { error = "items must be a non-empty list" }
+    end
+    local defaultParent = payload.parent or "Workspace"
+    return withRecording("MCP instance create", function()
+        local errors: { string } = {}
+        local created: { string } = {}
+        local counter = { n = 0 }
+        for i, raw in ipairs(items) do
+            local spec = mergeDefaults(raw, payload.defaults)
+            local label = if type(spec) == "table" and spec.name then tostring(spec.name) else `items[{i}]`
+            local parentPath = if type(spec) == "table" and spec.parent then spec.parent else defaultParent
+            local parent = resolvePath(parentPath)
+            if not parent then
+                table.insert(errors, `{label}: parent not found: {parentPath}`)
+                continue
+            end
+            local deferred = {}
+            local inst = buildFromSpec(spec, errors, deferred, counter, label)
+            if inst then
+                applyDeferred(deferred, errors, inst)
+                local okParent, perr = pcall(function()
+                    inst.Parent = parent
+                end)
+                if okParent then
+                    table.insert(created, pathOf(inst) :: string)
+                else
+                    table.insert(errors, `{label}: can't parent to {parentPath}: {perr}`)
+                    inst:Destroy()
+                end
+            end
+        end
+        return withErrors({ created = created, count = counter.n }, errors)
+    end)
+end
+
+handlers.instance_set = function(payload)
+    local items = payload.items
+    if type(items) ~= "table" or #items == 0 then
+        return { error = "items must be a non-empty list" }
+    end
+    return withRecording("MCP instance set", function()
+        local errors: { string } = {}
+        local updated = 0
+        for i, item in ipairs(items) do
+            if type(item) ~= "table" then
+                table.insert(errors, `items[{i}]: expected an object`)
+                continue
+            end
+            local targets = listOf(item.paths or item.path)
+            if #targets == 0 then
+                table.insert(errors, `items[{i}]: missing path`)
+                continue
+            end
+            local newParent: Instance? = nil
+            if item.parent ~= nil then
+                newParent = resolvePath(item.parent)
+                if not newParent then
+                    table.insert(errors, `items[{i}]: parent not found: {item.parent}`)
+                    continue
+                end
+            end
+            for _, p in ipairs(targets) do
+                local inst = if type(p) == "string" and p ~= "" then resolvePath(p) else nil
+                if not inst then
+                    table.insert(errors, `not found: {p}`)
+                    continue
+                end
+                local label = tostring(p)
+                applyProps(inst, item.properties or item.props, errors, label, inst, nil)
+                applyAttributes(inst, item.attributes, errors, label)
+                for _, name in ipairs(listOf(item.remove_attributes)) do
+                    inst:SetAttribute(tostring(name), nil)
+                end
+                applyTags(inst, item.tags_add, item.tags_remove)
+                if item.name ~= nil then
+                    inst.Name = tostring(item.name)
+                end
+                if newParent then
+                    local ok, err = pcall(function()
+                        inst.Parent = newParent
+                    end)
+                    if not ok then
+                        table.insert(errors, `{label}: can't move: {err}`)
+                    end
+                end
+                updated += 1
+            end
+        end
+        return withErrors({ updated = updated }, errors)
+    end)
+end
+
+handlers.instance_delete = function(payload)
+    local found, missing = resolveMany(payload.paths)
+    return withRecording("MCP instance delete", function()
+        local errors: { string } = {}
+        local deleted = 0
+        for _, inst in ipairs(found) do
+            if inst == game or inst.Parent == game or inst:IsA("Terrain") or inst == workspace.CurrentCamera then
+                table.insert(errors, `{pathOf(inst)}: services, Terrain, and the camera can't be deleted`)
+                continue
+            end
+            local path = pathOf(inst)
+            local ok, err = pcall(function()
+                inst:Destroy()
+            end)
+            if ok then
+                deleted += 1
+            else
+                table.insert(errors, `{path}: {err}`)
+            end
+        end
+        for _, p in ipairs(missing) do
+            table.insert(errors, `not found: {p}`)
+        end
+        return withErrors({ deleted = deleted }, errors)
+    end)
+end
+
+handlers.instance_clone = function(payload)
+    local src = resolvePath(payload.path)
+    if not src then
+        return { error = "source not found: " .. tostring(payload.path) }
+    end
+    local parent = if payload.parent then resolvePath(payload.parent) else src.Parent
+    if not parent then
+        return { error = "parent not found: " .. tostring(payload.parent) }
+    end
+    local pattern = payload.pattern
+    local isPV = src:IsA("PVInstance")
+    if (pattern ~= nil or payload.offset ~= nil) and not isPV then
+        return { error = `{src.ClassName} can't be positioned; clone a Part or Model to use offset or a pattern` }
+    end
+
+    -- Placement (pivot) for each copy.
+    local placements: { CFrame } = {}
+    local pivot: CFrame = if isPV then (src :: any):GetPivot() else CFrame.new()
+    if pattern == nil then
+        local off = toVector3(payload.offset)
+        table.insert(placements, if off then pivot + off else pivot)
+    elseif pattern == "linear" then
+        local count = math.clamp(math.floor(tonumber(payload.count) or 0), 1, 1000)
+        local off = toVector3(payload.offset)
+        if not off then
+            return { error = "linear needs `offset` [dx,dy,dz]" }
+        end
+        for i = 1, count do
+            table.insert(placements, pivot + off * i)
+        end
+    elseif pattern == "grid" then
+        local cx = math.clamp(math.floor(tonumber(payload.count_x) or 1), 1, 100)
+        local cz = math.clamp(math.floor(tonumber(payload.count_z) or 1), 1, 100)
+        local mn, mx = computeBounds(src)
+        local size = if mn and mx then mx - mn else Vector3.new(4, 4, 4)
+        local sx = tonumber(payload.spacing_x) or size.X
+        local sz = tonumber(payload.spacing_z) or size.Z
+        local origin = toVector3(payload.origin)
+        local base = if origin then pivot.Rotation + origin else pivot
+        for ix = 0, cx - 1 do
+            for iz = 0, cz - 1 do
+                if origin or ix > 0 or iz > 0 then
+                    table.insert(placements, base + Vector3.new(ix * sx, 0, iz * sz))
+                end
+            end
+        end
+    elseif pattern == "radial" then
+        local count = math.clamp(math.floor(tonumber(payload.count) or 0), 1, 1000)
+        local radius = tonumber(payload.radius)
+        if not radius then
+            return { error = "radial needs `radius`" }
+        end
+        local center = toVector3(payload.center) or pivot.Position
+        local y = if payload.center then center.Y else pivot.Position.Y
+        for i = 1, count do
+            local a = (i - 1) / count * math.pi * 2
+            local pos = Vector3.new(center.X + math.cos(a) * radius, y, center.Z + math.sin(a) * radius)
+            if payload.rotate_to_face then
+                local facing = CFrame.lookAt(pos, Vector3.new(center.X, y, center.Z))
+                table.insert(placements, facing * pivot.Rotation)
+            else
+                table.insert(placements, pivot.Rotation + pos)
+            end
+        end
+    else
+        return { error = "pattern must be linear, grid, or radial" }
+    end
+    if #placements == 0 then
+        return { error = "nothing to place (a 1x1 grid is the source itself)" }
+    end
+
+    return withRecording("MCP instance clone", function()
+        local paths = {}
+        local nameTemplate = payload.name
+        for i, cf in ipairs(placements) do
+            local copy = cloneOf(src)
+            if not copy then
+                error("the source can't be cloned")
+            end
+            if type(nameTemplate) == "string" and nameTemplate ~= "" then
+                copy.Name = (string.gsub(nameTemplate, "{i}", tostring(i)))
+            end
+            if cf and isPV then
+                (copy :: any):PivotTo(cf)
+            end
+            copy.Parent = parent
+            if #paths < 20 then
+                table.insert(paths, pathOf(copy))
+            end
+        end
+        local out: any = { ok = true, count = #placements, paths = paths }
+        if #placements > #paths then
+            out.note = `showing the first {#paths} paths`
+        end
+        return out
+    end)
+end
+end -- instance
+
+-- ---------------------------------------------------------------------------
+-- build: construction helpers
+-- ---------------------------------------------------------------------------
+do
+
+local function rotationFromDegrees(v: Vector3): CFrame
+    return CFrame.fromOrientation(math.rad(v.X), math.rad(v.Y), math.rad(v.Z))
+end
+
+local AXIS_INDEX = { x = 1, y = 2, z = 3 }
+
+handlers.build_align = function(payload)
+    local src = resolvePath(payload.source)
+    local tgt = resolvePath(payload.target)
+    if not src or not src:IsA("PVInstance") then
+        return { error = "source must be a Part or Model: " .. tostring(payload.source) }
+    end
+    if not tgt then
+        return { error = "target not found: " .. tostring(payload.target) }
+    end
+    local side = string.lower(tostring(payload.side or ""))
+    local axis = AXIS_INDEX[string.sub(side, 2, 2)]
+    local sign = string.sub(side, 1, 1)
+    if not axis or (sign ~= "+" and sign ~= "-") then
+        return { error = "side must be +x, -x, +y, -y, +z, or -z" }
+    end
+    local tMin, tMax = computeBounds(tgt)
+    local sMin, sMax = computeBounds(src)
+    if not (tMin and tMax) then
+        return { error = "target has no parts to align against" }
+    end
+    if not (sMin and sMax) then
+        return { error = "source has no parts" }
+    end
+    local gap = tonumber(payload.gap) or 0
+    local keep: { [number]: boolean } = {}
+    for _, a in ipairs(listOf(payload.keep)) do
+        local idx = AXIS_INDEX[string.lower(tostring(a))]
+        if idx then
+            keep[idx] = true
+        end
+    end
+    local sSize = sMax - sMin
+    local sCenter = sMin + sSize / 2
+    local tCenter = (tMin + tMax) / 2
+    local cur = { sCenter.X, sCenter.Y, sCenter.Z }
+    local want = { tCenter.X, tCenter.Y, tCenter.Z }
+    local half = { sSize.X / 2, sSize.Y / 2, sSize.Z / 2 }
+    for i = 1, 3 do
+        if keep[i] then
+            want[i] = cur[i]
+        end
+    end
+    local tMinA = { tMin.X, tMin.Y, tMin.Z }
+    local tMaxA = { tMax.X, tMax.Y, tMax.Z }
+    if sign == "+" then
+        want[axis] = tMaxA[axis] + gap + half[axis]
+    else
+        want[axis] = tMinA[axis] - gap - half[axis]
+    end
+    local delta = Vector3.new(want[1] - cur[1], want[2] - cur[2], want[3] - cur[3])
+    return withRecording("MCP build align", function()
+        (src :: any):PivotTo((src :: any):GetPivot() + delta)
+        return { ok = true, moved_by = v3list(delta), bounds = boundsTable(src) }
+    end)
+end
+
+handlers.build_drop = function(payload)
+    local found, missing = resolveMany(payload.paths)
+    return withRecording("MCP build drop", function()
+        local errors: { string } = {}
+        local results = {}
+        for _, inst in ipairs(found) do
+            local label = pathOf(inst) :: string
+            if not inst:IsA("PVInstance") then
+                table.insert(errors, `{label}: not a Part or Model`)
+                continue
+            end
+            local mn, mx = computeBounds(inst)
+            if not (mn and mx) then
+                table.insert(errors, `{label}: no parts`)
+                continue
+            end
+            local params = RaycastParams.new()
+            params.FilterType = Enum.RaycastFilterType.Exclude
+            params.FilterDescendantsInstances = { inst }
+            params.IgnoreWater = true
+            -- Five rays over the footprint; the highest hit is where it rests.
+            local size = mx - mn
+            local inset = size * 0.4
+            local cx, cz = mn.X + size.X / 2, mn.Z + size.Z / 2
+            local bestY: number? = nil
+            local landedOn: Instance? = nil
+            for _, o in ipairs({ { 0, 0 }, { -1, -1 }, { -1, 1 }, { 1, -1 }, { 1, 1 } }) do
+                local origin = Vector3.new(cx + o[1] * inset.X, mx.Y, cz + o[2] * inset.Z)
+                local hit = workspace:Raycast(origin, Vector3.new(0, -2000, 0), params)
+                if hit and (bestY == nil or hit.Position.Y > bestY) then
+                    bestY = hit.Position.Y
+                    landedOn = hit.Instance
+                end
+            end
+            if bestY == nil then
+                table.insert(errors, `{label}: nothing below it`)
+                continue
+            end
+            local dy = bestY - mn.Y
+            ;(inst :: any):PivotTo((inst :: any):GetPivot() + Vector3.new(0, dy, 0))
+            table.insert(results, { path = label, moved_y = r3(dy), landed_on = pathOf(landedOn) })
+        end
+        for _, p in ipairs(missing) do
+            table.insert(errors, `not found: {p}`)
+        end
+        return withErrors({ results = results }, errors)
+    end)
+end
+
+handlers.build_pivot = function(payload)
+    local found, missing = resolveMany(payload.paths)
+    local position = toVector3(payload.position)
+    local rotation = toVector3(payload.rotation)
+    local lookAt = toVector3(payload.look_at)
+    local offset = toVector3(payload.offset)
+    local rotate = toVector3(payload.rotate)
+    return withRecording("MCP build pivot", function()
+        local errors: { string } = {}
+        local moved = 0
+        for _, inst in ipairs(found) do
+            if not inst:IsA("PVInstance") then
+                table.insert(errors, `{pathOf(inst)}: not a Part or Model`)
+                continue
+            end
+            local cf: CFrame = (inst :: any):GetPivot()
+            if position then
+                cf = cf.Rotation + position
+            end
+            if rotation then
+                cf = CFrame.new(cf.Position) * rotationFromDegrees(rotation)
+            end
+            if lookAt then
+                if (lookAt - cf.Position).Magnitude < 1e-3 then
+                    table.insert(errors, `{pathOf(inst)}: look_at is the object's own position`)
+                else
+                    cf = CFrame.lookAt(cf.Position, lookAt)
+                end
+            end
+            if offset then
+                cf += offset
+            end
+            if rotate then
+                cf *= rotationFromDegrees(rotate)
+            end
+            ;(inst :: any):PivotTo(cf)
+            moved += 1
+        end
+        for _, p in ipairs(missing) do
+            table.insert(errors, `not found: {p}`)
+        end
+        return withErrors({ moved = moved }, errors)
+    end)
+end
+
+handlers.build_group = function(payload)
+    local found, missing = resolveMany(payload.paths)
+    if #found == 0 then
+        return { error = "none of the paths exist" }
+    end
+    local className = if payload.class == "Folder" then "Folder" else "Model"
+    local parent = if payload.parent then resolvePath(payload.parent) else found[1].Parent
+    if not parent then
+        return { error = "parent not found: " .. tostring(payload.parent) }
+    end
+    return withRecording("MCP build group", function()
+        local container = Instance.new(className)
+        container.Name = tostring(payload.name or className)
+        for _, inst in ipairs(found) do
+            inst.Parent = container
+        end
+        container.Parent = parent
+        local out: any = { path = pathOf(container), count = #found }
+        if className == "Model" and payload.primary then
+            local primary = resolveRef(payload.primary, container)
+            if primary and primary:IsA("BasePart") and primary:IsDescendantOf(container) then
+                (container :: any).PrimaryPart = primary
+            else
+                out.warning = "primary must be a part inside the group: " .. tostring(payload.primary)
+            end
+        end
+        local errors = {}
+        for _, p in ipairs(missing) do
+            table.insert(errors, `not found: {p}`)
+        end
+        return withErrors(out, errors)
+    end)
+end
+
+handlers.build_csg = function(payload)
+    local found, missing = resolveMany(payload.paths)
+    if #missing > 0 then
+        return { error = "not found: " .. table.concat(missing, ", ") }
+    end
+    if #found < 2 then
+        return { error = "csg needs at least two parts" }
+    end
+    for _, p in ipairs(found) do
+        if not p:IsA("BasePart") then
+            return { error = `{pathOf(p)} is a {p.ClassName}; csg works on Parts and Unions` }
+        end
+    end
+    local base = found[1] :: BasePart
+    local others = table.move(found, 2, #found, 1, {})
+    local mode = payload.mode
+    -- The operation yields; run it outside the undo recording.
+    local ok, result = pcall(function(): Instance
+        if mode == "subtract" then
+            return base:SubtractAsync(others)
+        elseif mode == "intersect" then
+            return base:IntersectAsync(others)
+        end
+        return base:UnionAsync(others)
+    end)
+    if not ok or typeof(result) ~= "Instance" then
+        return { error = `{mode} failed: {result}` }
+    end
+    local union = result :: BasePart
+    return withRecording("MCP build csg", function()
+        union.Name = tostring(payload.name or base.Name)
+        union.Anchored = base.Anchored
+        union.Parent = base.Parent
+        if not payload.keep_originals then
+            for _, p in ipairs(found) do
+                p:Destroy()
+            end
+        end
+        return { ok = true, path = pathOf(union), bounds = boundsTable(union) }
+    end)
+end
+
+handlers.build_weld = function(payload)
+    local root = resolvePath(payload.root)
+    if not root then
+        return { error = "root not found: " .. tostring(payload.root) }
+    end
+    local rootPart: BasePart? = nil
+    if root:IsA("BasePart") then
+        rootPart = root
+    elseif root:IsA("Model") then
+        rootPart = (root :: Model).PrimaryPart or root:FindFirstChildWhichIsA("BasePart", true) :: BasePart?
+    end
+    if not rootPart then
+        return { error = "root must be a part, or a model with parts" }
+    end
+    local parts: { BasePart } = {}
+    local seen: { [Instance]: boolean } = { [rootPart] = true }
+    local function addFrom(inst: Instance)
+        if inst:IsA("BasePart") and not seen[inst] then
+            seen[inst] = true
+            table.insert(parts, inst)
+        end
+        for _, d in ipairs(inst:GetDescendants()) do
+            if d:IsA("BasePart") and not seen[d] then
+                seen[d] = true
+                table.insert(parts, d)
+            end
+        end
+    end
+    local errors: { string } = {}
+    if isList(payload.paths) then
+        local found, missing = resolveMany(payload.paths)
+        for _, inst in ipairs(found) do
+            addFrom(inst)
+        end
+        for _, p in ipairs(missing) do
+            table.insert(errors, `not found: {p}`)
+        end
+    else
+        addFrom(root)
+    end
+    local weldType = payload.weld_type or "WeldConstraint"
+    if weldType ~= "WeldConstraint" and weldType ~= "Weld" and weldType ~= "Motor6D" then
+        return { error = "weld_type must be WeldConstraint, Weld, or Motor6D" }
+    end
+    local r = rootPart :: BasePart
+    return withRecording("MCP build weld", function()
+        local made = 0
+        for _, part in ipairs(parts) do
+            local exists = false
+            for _, j in ipairs(part:GetChildren()) do
+                if (j:IsA("WeldConstraint") or j:IsA("JointInstance")) and (j :: any).Part0 == r and (j :: any).Part1 == part then
+                    exists = true
+                    break
+                end
+            end
+            if not exists then
+                local joint: Instance
+                if weldType == "WeldConstraint" then
+                    local w = Instance.new("WeldConstraint")
+                    w.Part0 = r
+                    w.Part1 = part
+                    joint = w
+                else
+                    local j = Instance.new(weldType) :: any
+                    j.Part0 = r
+                    j.Part1 = part
+                    j.C0 = r.CFrame:ToObjectSpace(part.CFrame)
+                    j.C1 = CFrame.new()
+                    j.Name = if weldType == "Motor6D" then part.Name else "Weld"
+                    joint = j
+                end
+                joint.Parent = part
+                made += 1
+            end
+        end
+        return withErrors({ welded = made, root = pathOf(r) }, errors)
+    end)
+end
+
+local function ensureCollisionGroup(name: string)
+    if not PhysicsService:IsCollisionGroupRegistered(name) then
+        PhysicsService:RegisterCollisionGroup(name)
+    end
+end
+
+handlers.build_collision = function(payload)
+    return withRecording("MCP build collision", function()
+        local errors: { string } = {}
+        local assigned = 0
+        if type(payload.group) == "string" and payload.group ~= "" then
+            ensureCollisionGroup(payload.group)
+            local found, missing = resolveMany(payload.paths)
+            for _, inst in ipairs(found) do
+                if inst:IsA("BasePart") then
+                    inst.CollisionGroup = payload.group
+                    assigned += 1
+                end
+                for _, d in ipairs(inst:GetDescendants()) do
+                    if d:IsA("BasePart") then
+                        d.CollisionGroup = payload.group
+                        assigned += 1
+                    end
+                end
+            end
+            for _, p in ipairs(missing) do
+                table.insert(errors, `not found: {p}`)
+            end
+        end
+        local rules = 0
+        for i, rule in ipairs(listOf(payload.rules)) do
+            if type(rule) ~= "table" or type(rule.a) ~= "string" or type(rule.b) ~= "string" then
+                table.insert(errors, `rules[{i}]: needs a, b, collide`)
+                continue
+            end
+            ensureCollisionGroup(rule.a)
+            ensureCollisionGroup(rule.b)
+            PhysicsService:CollisionGroupSetCollidable(rule.a, rule.b, rule.collide == true)
+            rules += 1
+        end
+        local groups = {}
+        for _, g in ipairs(PhysicsService:GetRegisteredCollisionGroups()) do
+            table.insert(groups, g.name)
+        end
+        return withErrors({ parts = assigned, rules = rules, groups = groups }, errors)
+    end)
+end
+
+-- -- voxels -----------------------------------------------------------------
+
+local function parsePalette(palette: any): ({ [string]: any }, { string })
+    local out: { [string]: any } = {}
+    local errors: { string } = {}
+    if type(palette) ~= "table" then
+        return out, { "palette must be an object" }
+    end
+    for key, v in pairs(palette) do
+        local k = tostring(key)
+        if #k ~= 1 then
+            table.insert(errors, `palette key "{k}" must be one character`)
+            continue
+        end
+        local spec = if type(v) == "table" and v.color ~= nil then v else { color = v }
+        local color = toColor3(spec.color)
+        if not color then
+            table.insert(errors, `palette "{k}": bad color {tostring(spec.color)}`)
+            continue
+        end
+        local material = if spec.material then enumFrom(Enum.Material, spec.material) else Enum.Material.SmoothPlastic
+        out[k] = {
+            color = color,
+            material = material or Enum.Material.SmoothPlastic,
+            transparency = tonumber(spec.transparency) or 0,
+            reflectance = tonumber(spec.reflectance) or 0,
+        }
+    end
+    return out, errors
+end
+
+-- Greedy-merge voxel grids into boxes: runs of one character on a row, then
+-- equal runs on consecutive rows, then (for layers) equal boxes on consecutive
+-- layers. Returns (boxes, cell count, set of characters missing from the palette).
+local function planVoxels(layers: { any }, palette: { [string]: any }, upright: boolean): ({ any }, number, { [string]: boolean })
+    local unknown: { [string]: boolean } = {}
+    local cells = 0
+    -- Rectangles per layer: greedy merge of horizontal runs, then of equal runs
+    -- on consecutive rows. key = "c,x0,w,y0" -> rect
+    local rects: { any } = {}
+    for li, rows in ipairs(layers) do
+        if type(rows) ~= "table" then
+            rows = { tostring(rows) }
+        end
+        local nRows = #rows
+        local open: { [string]: any } = {} -- runs still growing, keyed by "c,x0,w"
+        for ri = 1, nRows do
+            local row = tostring(rows[ri])
+            local runs: { any } = {}
+            local x = 1
+            while x <= #row do
+                local c = string.sub(row, x, x)
+                if c == " " or c == "." then
+                    x += 1
+                else
+                    local x0 = x
+                    while x + 1 <= #row and string.sub(row, x + 1, x + 1) == c do
+                        x += 1
+                    end
+                    if palette[c] then
+                        table.insert(runs, { c = c, x0 = x0, w = x - x0 + 1 })
+                        cells += x - x0 + 1
+                    else
+                        unknown[c] = true
+                    end
+                    x += 1
+                end
+            end
+            local nextOpen: { [string]: any } = {}
+            for _, run in ipairs(runs) do
+                local key = `{run.c},{run.x0},{run.w}`
+                local rect = open[key]
+                if rect then
+                    rect.h += 1
+                    rect.r1 = ri
+                else
+                    rect = { c = run.c, x0 = run.x0, w = run.w, r0 = ri, r1 = ri, h = 1, layer = li, rows = nRows, d = 1 }
+                    table.insert(rects, rect)
+                end
+                nextOpen[key] = rect
+            end
+            open = nextOpen
+        end
+    end
+
+    -- Merge identical rectangles on consecutive layers into taller parts.
+    local merged: { any } = {}
+    local byKey: { [string]: any } = {}
+    table.sort(rects, function(a, b)
+        return a.layer < b.layer
+    end)
+    for _, rect in ipairs(rects) do
+        local key = `{rect.c},{rect.x0},{rect.w},{rect.r0},{rect.h},{rect.rows}`
+        local prev = byKey[key]
+        if not upright and prev and prev.layer + prev.d == rect.layer then
+            prev.d += 1
+        else
+            table.insert(merged, rect)
+            byKey[key] = rect
+        end
+    end
+    return merged, cells, unknown
+end
+
+-- Size and center of one merged box. `origin` is the center of the bottom-left
+-- voxel as seen from the front. Columns run toward -X so the art reads
+-- correctly from the front (the -Z side, where the "front" camera looks from).
+local function voxelBox(rect: any, size: number, origin: Vector3, upright: boolean): (Vector3, Vector3)
+    local w, h = rect.w * size, rect.h * size
+    local xCenter = origin.X - (rect.x0 - 1) * size - w / 2 + size / 2
+    if upright then
+        -- rows: top row first -> highest Y
+        local yTop = origin.Y + (rect.rows - rect.r0) * size
+        return Vector3.new(w, h, size), Vector3.new(xCenter, yTop - h / 2 + size / 2, origin.Z)
+    end
+    -- rows: top row = back (+Z), bottom row = front (-Z); layers stack upward
+    local d = rect.d * size
+    local zBack = origin.Z + (rect.rows - rect.r0) * size
+    return Vector3.new(w, d, h), Vector3.new(xCenter, origin.Y + (rect.layer - 1) * size + d / 2 - size / 2, zBack - h / 2 + size / 2)
+end
+
+handlers.build_voxels = function(payload)
+    local palette, errors = parsePalette(payload.palette)
+    if #errors > 0 then
+        return { error = table.concat(errors, "; ") }
+    end
+    local size = math.max(tonumber(payload.size) or 1, 0.05)
+    local origin = toVector3(payload.origin) or Vector3.zero
+    local parent = resolvePath(payload.parent or "Workspace")
+    if not parent then
+        return { error = "parent not found: " .. tostring(payload.parent) }
+    end
+
+    -- Normalise to layers of rows. A single grid in plane "xy" is an upright
+    -- sprite; `layers` and plane "xz" are horizontal slices stacked upward.
+    local layers: { { string } }
+    local upright = false
+    if isList(payload.layers) then
+        layers = payload.layers
+    elseif isList(payload.grid) then
+        layers = { payload.grid }
+        upright = payload.plane ~= "xz"
+    else
+        return { error = "grid or layers required" }
+    end
+
+    local merged, cells, unknown = planVoxels(layers, palette, upright)
+    if cells > 100000 then
+        return { error = `{cells} voxels is too many (max 100000); use a bigger size or fewer cells` }
+    end
+    if #merged > 5000 then
+        return { error = `{#merged} parts after merging is too many (max 5000)` }
+    end
+
+    return withRecording("MCP build voxels", function()
+        local model = Instance.new("Model")
+        model.Name = tostring(payload.name or "VoxelModel")
+        for _, rect in ipairs(merged) do
+            local spec = palette[rect.c]
+            local part = Instance.new("Part")
+            part.Name = "Voxel"
+            part.Anchored = true
+            part.TopSurface = Enum.SurfaceType.Smooth
+            part.BottomSurface = Enum.SurfaceType.Smooth
+            part.Color = spec.color
+            part.Material = spec.material
+            part.Transparency = spec.transparency
+            part.Reflectance = spec.reflectance
+            local boxSize, boxCenter = voxelBox(rect, size, origin, upright)
+            part.Size = boxSize
+            part.Position = boxCenter
+            part.Parent = model
+        end
+        model.Parent = parent
+        local out: any = { ok = true, path = pathOf(model), parts = #merged, voxels = cells, bounds = boundsTable(model) }
+        local missingKeys = {}
+        for c in pairs(unknown) do
+            table.insert(missingKeys, c)
+        end
+        if #missingKeys > 0 then
+            out.warning = "characters not in the palette were left empty: " .. table.concat(missingKeys, " ")
+        end
+        return out
+    end)
+end
+
+-- -- scatter ----------------------------------------------------------------
+
+handlers.build_scatter = function(payload)
+    local templates, missing = resolveMany(payload.templates)
+    if #missing > 0 then
+        return { error = "templates not found: " .. table.concat(missing, ", ") }
+    end
+    for _, t in ipairs(templates) do
+        if not t:IsA("PVInstance") then
+            return { error = `template {pathOf(t)} must be a Part or Model` }
+        end
+    end
+    local mn = toVector3(payload.min)
+    local mx = toVector3(payload.max)
+    if not (mn and mx) then
+        return { error = "min and max are required" }
+    end
+    local lo, hi = mn:Min(mx), mn:Max(mx)
+    local count = math.clamp(math.floor(tonumber(payload.count) or 0), 1, 2000)
+    local rng = Random.new(tonumber(payload.seed) or os.clock() * 1e6)
+    local spacing = tonumber(payload.spacing) or 0
+    local maxSlope = tonumber(payload.max_slope)
+    local scaleRange = if type(payload.scale_range) == "table" then payload.scale_range else nil
+    local randomYaw = payload.random_rotation ~= false
+    local surfaces: { [string]: boolean }? = nil
+    if isList(payload.surfaces) then
+        local set: { [string]: boolean } = {}
+        for _, s in ipairs(payload.surfaces) do
+            set[string.lower(tostring(s))] = true
+        end
+        surfaces = set
+    end
+
+    return withRecording("MCP build scatter", function()
+        local parent: Instance
+        if payload.parent then
+            local p = resolvePath(payload.parent)
+            if not p then
+                error("parent not found: " .. tostring(payload.parent))
+            end
+            parent = p
+        else
+            parent = ensureChild(workspace, "Folder", "Scatter")
+        end
+        local params = RaycastParams.new()
+        params.FilterType = Enum.RaycastFilterType.Exclude
+        local exclude: { Instance } = { parent }
+        for _, t in ipairs(templates) do
+            table.insert(exclude, t)
+        end
+        params.FilterDescendantsInstances = exclude
+        params.IgnoreWater = false
+
+        local placed: { Vector3 } = {}
+        local skipped = { miss = 0, water = 0, slope = 0, surface = 0, spacing = 0 }
+        local attempts = 0
+        while #placed < count and attempts < count * 12 do
+            attempts += 1
+            local x = rng:NextNumber(lo.X, hi.X)
+            local z = rng:NextNumber(lo.Z, hi.Z)
+            local hit = workspace:Raycast(Vector3.new(x, hi.Y, z), Vector3.new(0, lo.Y - hi.Y - 0.01, 0), params)
+            if not hit then
+                skipped.miss += 1
+                continue
+            end
+            if hit.Material == Enum.Material.Water then
+                skipped.water += 1
+                continue
+            end
+            if maxSlope and math.deg(math.acos(math.clamp(hit.Normal.Y, -1, 1))) > maxSlope then
+                skipped.slope += 1
+                continue
+            end
+            if surfaces and not surfaces[string.lower(hit.Material.Name)] then
+                skipped.surface += 1
+                continue
+            end
+            local tooClose = false
+            if spacing > 0 then
+                for _, p in ipairs(placed) do
+                    if (Vector3.new(p.X - hit.Position.X, 0, p.Z - hit.Position.Z)).Magnitude < spacing then
+                        tooClose = true
+                        break
+                    end
+                end
+            end
+            if tooClose then
+                skipped.spacing += 1
+                continue
+            end
+
+            local template = templates[rng:NextInteger(1, #templates)]
+            local copy = cloneOf(template) :: any
+            if scaleRange and #scaleRange == 2 then
+                local s = rng:NextNumber(tonumber(scaleRange[1]) or 1, tonumber(scaleRange[2]) or 1)
+                if copy:IsA("Model") then
+                    copy:ScaleTo(copy:GetScale() * s)
+                else
+                    copy.Size *= s
+                end
+            end
+            -- Height of the pivot above the object's lowest point, upright.
+            local pivot: CFrame = copy:GetPivot()
+            copy:PivotTo(CFrame.new(pivot.Position))
+            local bmin = computeBounds(copy)
+            local lift = if bmin then pivot.Position.Y - bmin.Y else 0
+            local rot = CFrame.new()
+            local up = Vector3.yAxis
+            if payload.align_normal then
+                local axis = up:Cross(hit.Normal)
+                if axis.Magnitude > 1e-4 then
+                    rot = CFrame.fromAxisAngle(axis.Unit, math.acos(math.clamp(up:Dot(hit.Normal), -1, 1)))
+                    up = hit.Normal
+                end
+            end
+            if randomYaw then
+                rot *= CFrame.Angles(0, rng:NextNumber(0, math.pi * 2), 0)
+            end
+            copy:PivotTo(CFrame.new(hit.Position + up * lift) * rot)
+            copy.Parent = parent
+            table.insert(placed, hit.Position)
+        end
+        for k, v in pairs(skipped) do
+            if v == 0 then
+                skipped[k] = nil
+            end
+        end
+        local out: any = { ok = #placed > 0, placed = #placed, attempts = attempts, parent = pathOf(parent), skipped = skipped }
+        if #placed < count then
+            out.note = "placed fewer than asked; loosen spacing/max_slope/surfaces or widen min..max (y range must span the ground)"
+        end
+        return out
+    end)
+end
+end -- build
+
+-- ---------------------------------------------------------------------------
+-- terrain
+-- ---------------------------------------------------------------------------
+do
+
+local TERRAIN_MATERIALS: { [string]: boolean } = {
+    Air = true, Asphalt = true, Basalt = true, Brick = true, Cobblestone = true, Concrete = true,
+    CrackedLava = true, Glacier = true, Grass = true, Ground = true, Ice = true, LeafyGrass = true,
+    Limestone = true, Mud = true, Pavement = true, Rock = true, Salt = true, Sand = true,
+    Sandstone = true, Slate = true, Snow = true, WoodPlanks = true, Water = true,
+}
+
+local function terrainMaterial(name: any): (EnumItem?, string?)
+    local item = enumFrom(Enum.Material, name)
+    if not item or not TERRAIN_MATERIALS[item.Name] then
+        return nil, `"{tostring(name)}" is not a terrain material`
+    end
+    return item, nil
+end
+
+local function fillShape(shape: any): string?
+    local terrain = workspace.Terrain
+    local kind = string.lower(tostring(shape.shape or "block"))
+    local material, err = terrainMaterial(shape.material or "Grass")
+    if not material then
+        return err
+    end
+    local rot = toVector3(shape.rotation)
+    local rotCf = if rot then CFrame.fromOrientation(math.rad(rot.X), math.rad(rot.Y), math.rad(rot.Z)) else CFrame.new()
+    local center = toVector3(shape.center)
+    local size = toVector3(shape.size)
+    local mn, mx = toVector3(shape.min), toVector3(shape.max)
+    if mn and mx then
+        center = (mn + mx) / 2
+        size = (mx - mn):Abs()
+    end
+    if kind == "block" or kind == "wedge" then
+        if not (center and size) then
+            return `{kind} needs center + size (or min + max)`
+        end
+        if kind == "block" then
+            terrain:FillBlock(CFrame.new(center) * rotCf, size, material :: any)
+        else
+            terrain:FillWedge(CFrame.new(center) * rotCf, size, material :: any)
+        end
+    elseif kind == "ball" then
+        local radius = tonumber(shape.radius)
+        if not (center and radius) then
+            return "ball needs center + radius"
+        end
+        terrain:FillBall(center, radius, material :: any)
+    elseif kind == "cylinder" then
+        local radius = tonumber(shape.radius)
+        local height = tonumber(shape.height)
+        if not (center and radius and height) then
+            return "cylinder needs center + radius + height"
+        end
+        terrain:FillCylinder(CFrame.new(center) * rotCf, height, radius, material :: any)
+    else
+        return `unknown shape "{kind}" (block, ball, cylinder, wedge)`
+    end
+    return nil
+end
+
+handlers.terrain_fill = function(payload)
+    return withRecording("MCP terrain fill", function()
+        local errors: { string } = {}
+        local filled = 0
+        for i, shape in ipairs(listOf(payload.shapes)) do
+            if type(shape) ~= "table" then
+                table.insert(errors, `shapes[{i}]: expected an object`)
+                continue
+            end
+            local ok, err = pcall(fillShape, shape)
+            if ok and not err then
+                filled += 1
+            else
+                table.insert(errors, `shapes[{i}]: {err}`)
+            end
+        end
+        return withErrors({ filled = filled }, errors)
+    end)
+end
+
+local function regionOf(minRaw: any, maxRaw: any): Region3?
+    local mn, mx = toVector3(minRaw), toVector3(maxRaw)
+    if not (mn and mx) then
+        return nil
+    end
+    return Region3.new(mn:Min(mx), mn:Max(mx)):ExpandToGrid(4)
+end
+
+handlers.terrain_replace = function(payload)
+    local region = regionOf(payload.min, payload.max)
+    if not region then
+        return { error = "min and max are required" }
+    end
+    local from, err1 = terrainMaterial(payload.material)
+    local to, err2 = terrainMaterial(payload.to_material)
+    if not from or not to then
+        return { error = err1 or err2 }
+    end
+    return withRecording("MCP terrain replace", function()
+        workspace.Terrain:ReplaceMaterial(region, 4, from :: any, to :: any)
+        return { ok = true }
+    end)
+end
+
+handlers.terrain_clear = function(payload)
+    return withRecording("MCP terrain clear", function()
+        if payload.all then
+            workspace.Terrain:Clear()
+            return { ok = true, cleared = "all" }
+        end
+        local region = regionOf(payload.min, payload.max)
+        if not region then
+            error("min and max are required (or all:true)")
+        end
+        workspace.Terrain:FillBlock(region.CFrame, region.Size, Enum.Material.Air)
+        return { ok = true, cleared = { min = v3list(region.CFrame.Position - region.Size / 2), max = v3list(region.CFrame.Position + region.Size / 2) } }
+    end)
+end
+
+-- Rolling landscape from layered noise, written as terrain columns.
+handlers.terrain_generate = function(payload)
+    local mn, mx = toVector3(payload.min), toVector3(payload.max)
+    if not (mn and mx) then
+        return { error = "min and max are required" }
+    end
+    local lo, hi = mn:Min(mx), mn:Max(mx)
+    local base = tonumber(payload.base_height) or 0
+    local amplitude = tonumber(payload.amplitude) or 20
+    local feature = math.max(tonumber(payload.feature_size) or 120, 8)
+    local seed = tonumber(payload.seed) or 1
+    local water = tonumber(payload.water_level)
+    local bottom = math.min(lo.Y, base - amplitude - 8)
+    local res = math.max(tonumber(payload.resolution) or 4, 4)
+    local width, depth = hi.X - lo.X, hi.Z - lo.Z
+    while (width / res) * (depth / res) > 40000 do
+        res *= 2
+    end
+
+    local bands: { any } = {}
+    if isList(payload.bands) then
+        for i, b in ipairs(payload.bands) do
+            local mat, err = terrainMaterial(b.material)
+            if not mat then
+                return { error = `bands[{i}]: {err}` }
+            end
+            table.insert(bands, { below = tonumber(b.below) or math.huge, material = mat })
+        end
+    else
+        local sandTop = if water then water + 2 else base - amplitude * 0.35
+        bands = {
+            { below = sandTop, material = Enum.Material.Sand },
+            { below = base + amplitude * 0.55, material = Enum.Material.Grass },
+            { below = math.huge, material = Enum.Material.Rock },
+        }
+    end
+    local function materialAt(h: number): any
+        for _, b in ipairs(bands) do
+            if h < b.below then
+                return b.material
+            end
+        end
+        return bands[#bands].material
+    end
+
+    local so = (seed % 997) * 13.37 + 0.5
+    local function heightAt(x: number, z: number): number
+        local total, amp, freq, norm = 0, 1, 1 / feature, 0
+        for _ = 1, 4 do
+            total += math.noise(x * freq + so, z * freq - so, so * 0.5) * amp
+            norm += amp
+            amp *= 0.5
+            freq *= 2
+        end
+        return base + (total / norm) * amplitude * 2
+    end
+
+    return withRecording("MCP terrain generate", function()
+        local terrain = workspace.Terrain
+        local columns = 0
+        local minH, maxH = math.huge, -math.huge
+        local x = lo.X + res / 2
+        while x < hi.X do
+            local z = lo.Z + res / 2
+            while z < hi.Z do
+                local h = heightAt(x, z)
+                minH, maxH = math.min(minH, h), math.max(maxH, h)
+                if h > bottom then
+                    terrain:FillBlock(CFrame.new(x, (bottom + h) / 2, z), Vector3.new(res, h - bottom, res), materialAt(h))
+                end
+                if water and h < water then
+                    terrain:FillBlock(CFrame.new(x, (h + water) / 2, z), Vector3.new(res, water - h, res), Enum.Material.Water)
+                end
+                columns += 1
+                if columns % 800 == 0 then
+                    task.wait()
+                end
+                z += res
+            end
+            x += res
+        end
+        return {
+            ok = true,
+            columns = columns,
+            resolution = res,
+            height_range = { r3(minH), r3(maxH) },
+        }
+    end)
+end
+end -- terrain
+
+-- ---------------------------------------------------------------------------
+-- environment: lighting, atmosphere, sky, clouds, post effects
+-- ---------------------------------------------------------------------------
+do
+
+local EFFECT_CLASSES: { [string]: string } = {
+    bloom = "BloomEffect",
+    color_correction = "ColorCorrectionEffect",
+    sun_rays = "SunRaysEffect",
+    depth_of_field = "DepthOfFieldEffect",
+    blur = "BlurEffect",
+}
+
+local ENV_PRESETS: { [string]: any } = {
+    day = {
+        lighting = { ClockTime = 14, Brightness = 3, Ambient = "#464646", OutdoorAmbient = "#808080", ExposureCompensation = 0, EnvironmentDiffuseScale = 1, EnvironmentSpecularScale = 1, GlobalShadows = true },
+        atmosphere = { Density = 0.3, Offset = 0.25, Color = "#C7CED6", Decay = "#6A7480", Glare = 0, Haze = 0.5 },
+        clouds = { Cover = 0.5, Density = 0.7, Color = "#FFFFFF" },
+        sky = { StarCount = 3000, CelestialBodiesShown = true },
+        effects = { bloom = { Intensity = 0.4, Size = 24, Threshold = 1.8 }, color_correction = { Brightness = 0, Contrast = 0.05, Saturation = 0.05, TintColor = "#FFFFFF" }, sun_rays = { Intensity = 0.05, Spread = 0.6 } },
+    },
+    morning = {
+        lighting = { ClockTime = 7.2, Brightness = 2, Ambient = "#3C3A3A", OutdoorAmbient = "#8A7F74", ExposureCompensation = 0.1, EnvironmentDiffuseScale = 1, EnvironmentSpecularScale = 1, GlobalShadows = true },
+        atmosphere = { Density = 0.35, Offset = 0.3, Color = "#E8D6BC", Decay = "#A07052", Glare = 0.4, Haze = 1.2 },
+        clouds = { Cover = 0.45, Density = 0.6, Color = "#FFEBD6" },
+        sky = { StarCount = 3000, CelestialBodiesShown = true },
+        effects = { bloom = { Intensity = 0.5, Size = 28, Threshold = 1.6 }, color_correction = { Brightness = 0, Contrast = 0.05, Saturation = 0.08, TintColor = "#FFF4E6" }, sun_rays = { Intensity = 0.12, Spread = 0.8 } },
+    },
+    sunset = {
+        lighting = { ClockTime = 17.8, Brightness = 2, Ambient = "#3C2A28", OutdoorAmbient = "#8C5E4A", ExposureCompensation = 0.1, EnvironmentDiffuseScale = 1, EnvironmentSpecularScale = 1, GlobalShadows = true },
+        atmosphere = { Density = 0.4, Offset = 0.2, Color = "#FFB27A", Decay = "#9A4F3A", Glare = 1, Haze = 2 },
+        clouds = { Cover = 0.55, Density = 0.6, Color = "#FFC7A0" },
+        sky = { StarCount = 3000, CelestialBodiesShown = true },
+        effects = { bloom = { Intensity = 0.6, Size = 30, Threshold = 1.4 }, color_correction = { Brightness = 0, Contrast = 0.08, Saturation = 0.12, TintColor = "#FFE6D2" }, sun_rays = { Intensity = 0.15, Spread = 0.9 } },
+    },
+    night = {
+        lighting = { ClockTime = 0, Brightness = 1, Ambient = "#1E2230", OutdoorAmbient = "#2A3148", ExposureCompensation = 0.2, EnvironmentDiffuseScale = 0.6, EnvironmentSpecularScale = 0.6, GlobalShadows = true },
+        atmosphere = { Density = 0.35, Offset = 0.1, Color = "#3A4660", Decay = "#1C2233", Glare = 0, Haze = 0.5 },
+        clouds = { Cover = 0.3, Density = 0.5, Color = "#5A6480" },
+        sky = { StarCount = 5000, CelestialBodiesShown = true },
+        effects = { bloom = { Intensity = 0.8, Size = 24, Threshold = 1.2 }, color_correction = { Brightness = -0.02, Contrast = 0.1, Saturation = -0.1, TintColor = "#D6E0FF" }, sun_rays = { Intensity = 0, Spread = 0.5 } },
+    },
+    overcast = {
+        lighting = { ClockTime = 13, Brightness = 1.2, Ambient = "#4A4C50", OutdoorAmbient = "#8A8E94", ExposureCompensation = 0, EnvironmentDiffuseScale = 1, EnvironmentSpecularScale = 0.5, GlobalShadows = true },
+        atmosphere = { Density = 0.45, Offset = 0.1, Color = "#B8BEC4", Decay = "#8A9096", Glare = 0, Haze = 2.5 },
+        clouds = { Cover = 0.9, Density = 0.8, Color = "#B0B4B8" },
+        sky = { StarCount = 3000, CelestialBodiesShown = false },
+        effects = { bloom = { Intensity = 0.2, Size = 20, Threshold = 2 }, color_correction = { Brightness = 0, Contrast = 0, Saturation = -0.15, TintColor = "#F0F4F8" }, sun_rays = { Intensity = 0, Spread = 0.5 } },
+    },
+    foggy = {
+        lighting = { ClockTime = 10, Brightness = 1, Ambient = "#505458", OutdoorAmbient = "#8C9094", ExposureCompensation = 0, EnvironmentDiffuseScale = 1, EnvironmentSpecularScale = 0.5, GlobalShadows = true },
+        atmosphere = { Density = 0.7, Offset = 0, Color = "#C8CCD0", Decay = "#9AA0A6", Glare = 0, Haze = 3 },
+        clouds = { Cover = 0.8, Density = 0.7, Color = "#C0C4C8" },
+        sky = { StarCount = 3000, CelestialBodiesShown = false },
+        effects = { bloom = { Intensity = 0.2, Size = 20, Threshold = 2 }, color_correction = { Brightness = 0, Contrast = -0.05, Saturation = -0.2, TintColor = "#F4F6F8" }, sun_rays = { Intensity = 0, Spread = 0.5 } },
+    },
+    horror = {
+        lighting = { ClockTime = 0.5, Brightness = 0.3, Ambient = "#101010", OutdoorAmbient = "#1A1414", ExposureCompensation = -0.2, EnvironmentDiffuseScale = 0.3, EnvironmentSpecularScale = 0.5, GlobalShadows = true },
+        atmosphere = { Density = 0.6, Offset = 0, Color = "#2A2020", Decay = "#100808", Glare = 0, Haze = 2 },
+        clouds = { Cover = 0.85, Density = 0.9, Color = "#2A2424" },
+        sky = { StarCount = 0, CelestialBodiesShown = false },
+        effects = { bloom = { Intensity = 0.3, Size = 18, Threshold = 1.5 }, color_correction = { Brightness = -0.05, Contrast = 0.25, Saturation = -0.5, TintColor = "#FFE0D8" }, sun_rays = { Intensity = 0, Spread = 0.5 } },
+    },
+    space = {
+        lighting = { ClockTime = 0, Brightness = 2, Ambient = "#202028", OutdoorAmbient = "#101018", ExposureCompensation = 0, EnvironmentDiffuseScale = 0.2, EnvironmentSpecularScale = 1, GlobalShadows = true },
+        sky = { StarCount = 5000, CelestialBodiesShown = false },
+        effects = { bloom = { Intensity = 1, Size = 24, Threshold = 1 }, color_correction = { Brightness = 0, Contrast = 0.15, Saturation = 0.05, TintColor = "#E8ECFF" }, sun_rays = { Intensity = 0, Spread = 0.5 } },
+        remove = { "atmosphere", "clouds" },
+    },
+    underwater = {
+        lighting = { ClockTime = 12, Brightness = 1, Ambient = "#1F4E5F", OutdoorAmbient = "#2B6F8A", ExposureCompensation = 0, EnvironmentDiffuseScale = 1, EnvironmentSpecularScale = 0.5, GlobalShadows = true },
+        atmosphere = { Density = 0.8, Offset = 0, Color = "#2B7A9A", Decay = "#0D3A4E", Glare = 0, Haze = 2.5 },
+        sky = { StarCount = 0, CelestialBodiesShown = false },
+        effects = { bloom = { Intensity = 0.5, Size = 30, Threshold = 1.5 }, color_correction = { Brightness = 0, Contrast = 0, Saturation = -0.1, TintColor = "#A8E0FF" }, sun_rays = { Intensity = 0.1, Spread = 1 }, blur = { Size = 3 } },
+        remove = { "clouds" },
+    },
+    cartoon = {
+        lighting = { ClockTime = 13, Brightness = 3, Ambient = "#7A7A7A", OutdoorAmbient = "#A0A0A0", ExposureCompensation = 0, EnvironmentDiffuseScale = 0.5, EnvironmentSpecularScale = 0.2, GlobalShadows = true },
+        atmosphere = { Density = 0.2, Offset = 0.3, Color = "#D8EEFF", Decay = "#A8C8FF", Glare = 0, Haze = 0 },
+        clouds = { Cover = 0.55, Density = 0.4, Color = "#FFFFFF" },
+        sky = { StarCount = 3000, CelestialBodiesShown = true },
+        effects = { bloom = { Intensity = 0.3, Size = 24, Threshold = 1.5 }, color_correction = { Brightness = 0.02, Contrast = 0.1, Saturation = 0.35, TintColor = "#FFFFFF" }, sun_rays = { Intensity = 0.05, Spread = 0.5 } },
+    },
+}
+
+local SKY_FACES = { "SkyboxBk", "SkyboxDn", "SkyboxFt", "SkyboxLf", "SkyboxRt", "SkyboxUp" }
+
+local function removeEnvironmentPart(name: string)
+    local Lighting = game:GetService("Lighting")
+    if name == "clouds" then
+        for _, c in ipairs(workspace.Terrain:GetChildren()) do
+            if c:IsA("Clouds") then
+                c:Destroy()
+            end
+        end
+        return
+    end
+    local className = EFFECT_CLASSES[name] or (if name == "atmosphere" then "Atmosphere" elseif name == "sky" then "Sky" else nil)
+    if not className then
+        return
+    end
+    for _, c in ipairs(Lighting:GetChildren()) do
+        if c.ClassName == className then
+            c:Destroy()
+        end
+    end
+end
+
+-- Apply one layer (a preset or the caller's overrides).
+local function applyEnvironmentLayer(layer: any, errors: { string }): number
+    local Lighting = game:GetService("Lighting")
+    local changed = 0
+    local function setAll(inst: Instance, props: any, label: string)
+        if type(props) ~= "table" then
+            return
+        end
+        for _, key in ipairs(orderedKeys(props)) do
+            local ok, err = setProperty(inst, key, props[key])
+            if ok then
+                changed += 1
+            else
+                table.insert(errors, `{label}.{key}: {err}`)
+            end
+        end
+    end
+    for _, name in ipairs(listOf(layer.remove)) do
+        removeEnvironmentPart(tostring(name))
+    end
+    setAll(Lighting, layer.lighting, "lighting")
+    if type(layer.atmosphere) == "table" then
+        setAll(ensureChild(Lighting, "Atmosphere"), layer.atmosphere, "atmosphere")
+    end
+    if type(layer.sky) == "table" then
+        local sky = ensureChild(Lighting, "Sky")
+        local props = table.clone(layer.sky)
+        local box = props.skybox
+        props.skybox = nil
+        if box ~= nil then
+            for _, face in ipairs(SKY_FACES) do
+                props[face] = box
+            end
+        end
+        setAll(sky, props, "sky")
+    end
+    if type(layer.clouds) == "table" then
+        setAll(ensureChild(workspace.Terrain, "Clouds"), layer.clouds, "clouds")
+    end
+    if type(layer.effects) == "table" then
+        for name, props in pairs(layer.effects) do
+            local className = EFFECT_CLASSES[name]
+            if not className then
+                table.insert(errors, `effects.{name}: unknown effect (bloom, color_correction, sun_rays, depth_of_field, blur)`)
+            else
+                setAll(ensureChild(Lighting, className), props, `effects.{name}`)
+            end
+        end
+    end
+    return changed
+end
+
+handlers.environment_apply = function(payload)
+    local preset = nil
+    if payload.preset ~= nil then
+        preset = ENV_PRESETS[payload.preset]
+        if not preset then
+            return { error = "unknown preset: " .. tostring(payload.preset) }
+        end
+    end
+    return withRecording("MCP environment", function()
+        local errors: { string } = {}
+        local changed = 0
+        if preset then
+            changed += applyEnvironmentLayer(preset, errors)
+        end
+        changed += applyEnvironmentLayer({
+            lighting = payload.lighting,
+            atmosphere = payload.atmosphere,
+            sky = payload.sky,
+            clouds = payload.clouds,
+            effects = payload.effects,
+            remove = payload.remove,
+        }, errors)
+        return withErrors({ preset = payload.preset, changed = changed }, errors)
+    end)
+end
+
+local function propsOf(inst: Instance?, names: { string }): any
+    if not inst then
+        return nil
+    end
+    local out = {}
+    for _, n in ipairs(names) do
+        local ok, v = readProp(inst, n)
+        if ok then
+            out[n] = serializeValue(v)
+        end
+    end
+    return out
+end
+
+handlers.environment_inspect = function(_payload)
+    local Lighting = game:GetService("Lighting")
+    local effects = {}
+    local function collect(parent: Instance?)
+        if not parent then
+            return
+        end
+        for _, c in ipairs(parent:GetChildren()) do
+            if c:IsA("PostEffect") then
+                local names = { "Enabled" }
+                for _, n in ipairs({ "Intensity", "Size", "Threshold", "Brightness", "Contrast", "Saturation", "TintColor", "Spread", "FarIntensity", "FocusDistance", "InFocusRadius", "NearIntensity" }) do
+                    table.insert(names, n)
+                end
+                table.insert(effects, { path = pathOf(c), class = c.ClassName, props = propsOf(c, names) })
+            end
+        end
+    end
+    collect(Lighting)
+    collect(workspace.CurrentCamera)
+    local sky = Lighting:FindFirstChildOfClass("Sky")
+    return {
+        lighting = propsOf(Lighting, {
+            "ClockTime", "Brightness", "Ambient", "OutdoorAmbient", "ExposureCompensation", "EnvironmentDiffuseScale",
+            "EnvironmentSpecularScale", "GlobalShadows", "ShadowSoftness", "Technology", "FogStart", "FogEnd", "FogColor",
+            "GeographicLatitude",
+        }),
+        atmosphere = propsOf(Lighting:FindFirstChildOfClass("Atmosphere"), { "Density", "Offset", "Color", "Decay", "Glare", "Haze" }),
+        sky = propsOf(sky, { "SkyboxBk", "SkyboxDn", "SkyboxFt", "SkyboxLf", "SkyboxRt", "SkyboxUp", "SunTextureId", "MoonTextureId", "StarCount", "CelestialBodiesShown", "SunAngularSize", "MoonAngularSize" }),
+        clouds = propsOf(workspace.Terrain:FindFirstChildOfClass("Clouds"), { "Enabled", "Cover", "Density", "Color" }),
+        effects = effects,
+    }
+end
+end -- environment
+
+-- ---------------------------------------------------------------------------
+-- script: write / edit / check / run
+-- ---------------------------------------------------------------------------
+do
+
+-- Syntax check with the Luau compiler. Returns (ok, message, line).
+local function syntaxCheck(source: string, chunkName: string): (boolean, string?, number?)
+    local fn, err = loadstring(source, chunkName)
+    if fn then
+        return true, nil, nil
+    end
+    local line = if err then tonumber(string.match(err, ":(%d+):")) else nil
+    return false, tostring(err), line
+end
+
+-- A few lines around `line` so a syntax error can be fixed without re-reading.
+local function contextLines(source: string, line: number?): string?
+    if not line then
+        return nil
+    end
+    local lines = string.split(source, "\n")
+    local out = {}
+    for i = math.max(1, line - 2), math.min(#lines, line + 2) do
+        table.insert(out, `{i}: {lines[i]}`)
+    end
+    return table.concat(out, "\n")
+end
+
+-- Cheap checks for common Roblox mistakes.
+local LINT_RULES = {
+    { pattern = "%f[%w_%.:]wait%s*%(", message = "wait() is deprecated; use task.wait()" },
+    { pattern = "%f[%w_%.:]spawn%s*%(", message = "spawn() is deprecated; use task.spawn()" },
+    { pattern = "%f[%w_%.:]delay%s*%(", message = "delay() is deprecated; use task.delay()" },
+    { pattern = ":connect%s*%(", message = ":connect is deprecated; use :Connect" },
+    { pattern = "Instance%.new%s*%(%s*[\"'][%w_]+[\"']%s*,", message = "Instance.new(class, parent) is slow; set Parent after the properties" },
+    { pattern = "%f[%w_]getfenv%s*%(", message = "getfenv disables Luau optimizations" },
+    { pattern = "%f[%w_]setfenv%s*%(", message = "setfenv disables Luau optimizations" },
+}
+
+local function lintSource(source: string): { string }
+    local warnings = {}
+    for lineNo, line in ipairs(string.split(source, "\n")) do
+        local code = string.gsub(line, "%-%-.*$", "")
+        for _, rule in ipairs(LINT_RULES) do
+            if string.find(code, rule.pattern) then
+                table.insert(warnings, `line {lineNo}: {rule.message}`)
+                if #warnings >= 20 then
+                    return warnings
+                end
+            end
+        end
+    end
+    return warnings
+end
+
+-- Where scripts actually run. A script in the wrong container silently does nothing.
+local function placementWarning(inst: Instance): string?
+    local function under(name: string): boolean
+        local ok, svc = pcall(function()
+            return game:GetService(name)
+        end)
+        return ok and svc ~= nil and inst:IsDescendantOf(svc)
+    end
+    if inst:IsA("LocalScript") then
+        if under("ServerScriptService") or under("ServerStorage") then
+            return "LocalScripts don't run on the server; put it in StarterPlayerScripts, StarterCharacterScripts, StarterGui, StarterPack, or ReplicatedFirst"
+        end
+        if under("Workspace") and not inst:FindFirstAncestorWhichIsA("Tool") then
+            return "LocalScripts in Workspace only run inside the player's character; use StarterPlayer.StarterPlayerScripts"
+        end
+        if under("ReplicatedStorage") then
+            return "LocalScripts don't run in ReplicatedStorage (use a ModuleScript there, required by a LocalScript)"
+        end
+    elseif inst:IsA("Script") then
+        local ctx = (inst :: any).RunContext
+        if ctx == Enum.RunContext.Legacy or ctx == nil then
+            if under("ReplicatedStorage") or under("ServerStorage") or under("StarterPlayer") or under("StarterGui") or under("ReplicatedFirst") or under("StarterPack") then
+                return "Server Scripts only run in Workspace or ServerScriptService (or set RunContext)"
+            end
+        end
+    end
+    return nil
+end
+
+local SCRIPT_CLASSES = { Script = true, LocalScript = true, ModuleScript = true }
+
+handlers.script_write = function(payload)
+    local items = payload.items
+    if type(items) ~= "table" or #items == 0 then
+        return { error = "items must be a non-empty list" }
+    end
+    return withRecording("MCP script write", function()
+        local written = {}
+        local errors = {}
+        local warnings = {}
+        for i, item in ipairs(items) do
+            if type(item) ~= "table" or type(item.source) ~= "string" then
+                table.insert(errors, { index = i, error = "needs source" })
+                continue
+            end
+            local okSyntax, msg, line = syntaxCheck(item.source, tostring(item.name or item.path or "script"))
+            if not okSyntax and not payload.force then
+                table.insert(errors, { index = i, path = item.path, error = msg, line = line, context = contextLines(item.source, line) })
+                continue
+            end
+            local inst: Instance? = nil
+            local created = false
+            if type(item.path) == "string" and item.path ~= "" then
+                inst = resolvePath(item.path)
+                if not inst then
+                    -- Create it: the last path segment is the name.
+                    local parts = splitPath(item.path)
+                    local name = table.remove(parts)
+                    local parentPath = table.concat(parts, ".")
+                    local parent = if parentPath ~= "" then resolvePath(parentPath) else nil
+                    if not parent or not name then
+                        table.insert(errors, { index = i, path = item.path, error = "parent not found: " .. parentPath })
+                        continue
+                    end
+                    local className = item.type or "Script"
+                    if not SCRIPT_CLASSES[className] then
+                        table.insert(errors, { index = i, error = "type must be Script, LocalScript, or ModuleScript" })
+                        continue
+                    end
+                    local s = Instance.new(className)
+                    s.Name = name
+                    ;(s :: any).Source = item.source
+                    s.Parent = parent
+                    inst = s
+                    created = true
+                elseif not inst:IsA("LuaSourceContainer") then
+                    table.insert(errors, { index = i, path = item.path, error = inst.ClassName .. " is not a script" })
+                    continue
+                elseif item.type and inst.ClassName ~= item.type then
+                    table.insert(errors, { index = i, path = item.path, error = `exists as a {inst.ClassName}, not a {item.type}; delete it first to change its type` })
+                    continue
+                else
+                    (inst :: any).Source = item.source
+                end
+            else
+                local parent = resolvePath(item.parent or "ServerScriptService")
+                if not parent then
+                    table.insert(errors, { index = i, error = "parent not found: " .. tostring(item.parent) })
+                    continue
+                end
+                local className = item.type or "Script"
+                if not SCRIPT_CLASSES[className] then
+                    table.insert(errors, { index = i, error = "type must be Script, LocalScript, or ModuleScript" })
+                    continue
+                end
+                local name = tostring(item.name or className)
+                local existing = parent:FindFirstChild(name)
+                if existing and existing:IsA("LuaSourceContainer") and existing.ClassName == className then
+                    (existing :: any).Source = item.source
+                    inst = existing
+                else
+                    local s = Instance.new(className)
+                    s.Name = name
+                    ;(s :: any).Source = item.source
+                    s.Parent = parent
+                    inst = s
+                    created = true
+                end
+            end
+            if inst then
+                local entry: any = { path = pathOf(inst), lines = lineCount(item.source) }
+                if created then
+                    entry.created = true
+                end
+                if not okSyntax then
+                    entry.syntax_error = msg
+                end
+                table.insert(written, entry)
+                local where = placementWarning(inst)
+                if where then
+                    table.insert(warnings, `{pathOf(inst)}: {where}`)
+                end
+                for _, w in ipairs(lintSource(item.source)) do
+                    if #warnings < 30 then
+                        table.insert(warnings, `{pathOf(inst)} {w}`)
+                    end
+                end
+            end
+        end
+        return {
+            ok = #errors == 0,
+            written = written,
+            errors = if #errors > 0 then errors else nil,
+            warnings = if #warnings > 0 then warnings else nil,
+        }
+    end)
+end
+
+-- Plain-text replace (no patterns). Returns (new text, count).
+local function plainReplace(s: string, find: string, repl: string, all: boolean): (string, number)
+    local out = {}
+    local count = 0
+    local pos = 1
+    while true do
+        local a, b = string.find(s, find, pos, true)
+        if not a or (count >= 1 and not all) then
+            break
+        end
+        table.insert(out, string.sub(s, pos, a - 1))
+        table.insert(out, repl)
+        count += 1
+        pos = (b :: number) + 1
+    end
+    table.insert(out, string.sub(s, pos))
+    return table.concat(out), count
+end
+
+local function countPlain(s: string, find: string): number
+    local n, pos = 0, 1
+    while true do
+        local a, b = string.find(s, find, pos, true)
+        if not a then
+            return n
+        end
+        n += 1
+        pos = (b :: number) + 1
+    end
+end
+
+handlers.script_edit = function(payload)
+    local inst = resolvePath(payload.path)
+    if not inst or not inst:IsA("LuaSourceContainer") then
+        return { error = "script not found: " .. tostring(payload.path) }
+    end
+    local source: string = (inst :: any).Source
+    local lastLine = 1
+    for i, edit in ipairs(listOf(payload.edits)) do
+        if type(edit) ~= "table" then
+            return { error = `edits[{i}]: expected an object` }
+        end
+        if type(edit.find) == "string" then
+            if edit.find == "" then
+                return { error = `edits[{i}]: find is empty` }
+            end
+            local n = countPlain(source, edit.find)
+            if n == 0 then
+                return { error = `edits[{i}]: text not found (nothing was changed): {string.sub(edit.find, 1, 80)}` }
+            end
+            if n > 1 and not edit.all then
+                return { error = `edits[{i}]: text matches {n} times; include more surrounding text or set all:true (nothing was changed)` }
+            end
+            local at = string.find(source, edit.find, 1, true) :: number
+            lastLine = lineCount(string.sub(source, 1, at))
+            source = plainReplace(source, edit.find, tostring(edit.replace or ""), edit.all == true)
+        elseif edit.start_line ~= nil then
+            local lines = string.split(source, "\n")
+            local s = math.floor(tonumber(edit.start_line) or 0)
+            local e = math.floor(tonumber(edit.end_line) or s)
+            if s < 1 or s > #lines + 1 or e < s - 1 or e > #lines then
+                return { error = `edits[{i}]: line range {s}-{e} is outside 1-{#lines} (nothing was changed)` }
+            end
+            local newLines = if edit.text == nil or edit.text == "" then {} else string.split(tostring(edit.text), "\n")
+            local out = table.move(lines, 1, s - 1, 1, {})
+            for _, l in ipairs(newLines) do
+                table.insert(out, l)
+            end
+            for k = e + 1, #lines do
+                table.insert(out, lines[k])
+            end
+            source = table.concat(out, "\n")
+            lastLine = s
+        else
+            return { error = `edits[{i}]: needs find/replace or start_line/end_line/text` }
+        end
+    end
+    local okSyntax, msg, line = syntaxCheck(source, inst.Name)
+    if not okSyntax and not payload.force then
+        return { error = `syntax error after the edits, nothing was written: {msg}`, line = line, context = contextLines(source, line) }
+    end
+    return withRecording("MCP script edit", function()
+        (inst :: any).Source = source
+        local lines = string.split(source, "\n")
+        local snippet = {}
+        for k = math.max(1, lastLine - 2), math.min(#lines, lastLine + 6) do
+            table.insert(snippet, `{k}: {lines[k]}`)
+        end
+        return {
+            ok = true,
+            path = pathOf(inst),
+            lines = #lines,
+            around_last_edit = table.concat(snippet, "\n"),
+            syntax_error = if okSyntax then nil else msg,
+        }
+    end)
+end
+
+handlers.script_check = function(payload)
+    local source = payload.source
+    local name = "source"
+    if type(source) ~= "string" then
+        local inst = resolvePath(payload.path)
+        if not inst or not inst:IsA("LuaSourceContainer") then
+            return { error = "script not found: " .. tostring(payload.path) }
+        end
+        source = (inst :: any).Source
+        name = inst.Name
+    end
+    local okSyntax, msg, line = syntaxCheck(source, name)
+    local warnings = lintSource(source)
+    return {
+        ok = true,
+        valid = okSyntax,
+        error = nil,
+        syntax_error = msg,
+        line = line,
+        context = contextLines(source, line),
+        warnings = if #warnings > 0 then warnings else nil,
     }
 end
 
+-- Globals for run_luau code. Listed explicitly: getfenv() would disable Luau's
+-- fast global access for the whole plugin, and _G holds no built-ins.
+local RUN_LUAU_GLOBALS = setmetatable({
+    Instance = Instance, Vector3 = Vector3, Vector2 = Vector2, Vector3int16 = Vector3int16,
+    Vector2int16 = Vector2int16, CFrame = CFrame, Color3 = Color3, BrickColor = BrickColor,
+    ColorSequence = ColorSequence, ColorSequenceKeypoint = ColorSequenceKeypoint,
+    NumberRange = NumberRange, NumberSequence = NumberSequence, NumberSequenceKeypoint = NumberSequenceKeypoint,
+    UDim = UDim, UDim2 = UDim2, Rect = Rect, Region3 = Region3, Region3int16 = Region3int16, Ray = Ray,
+    RaycastParams = RaycastParams, OverlapParams = OverlapParams, TweenInfo = TweenInfo,
+    PhysicalProperties = PhysicalProperties, Random = Random, Enum = Enum, Font = Font,
+    DateTime = DateTime, Axes = Axes, Faces = Faces, PathWaypoint = PathWaypoint,
+    task = task, math = math, string = string, table = table, os = os, buffer = buffer, utf8 = utf8,
+    bit32 = bit32, coroutine = coroutine, debug = debug, pairs = pairs, ipairs = ipairs, next = next,
+    unpack = unpack, tostring = tostring, tonumber = tonumber, type = type, typeof = typeof,
+    select = select, pcall = pcall, xpcall = xpcall, error = error, assert = assert,
+    setmetatable = setmetatable, getmetatable = getmetatable, rawget = rawget, rawset = rawset,
+    rawequal = rawequal, rawlen = rawlen, require = require, tick = tick, time = time,
+    elapsedTime = elapsedTime, loadstring = loadstring, newproxy = newproxy, gcinfo = gcinfo,
+    settings = settings, UserSettings = UserSettings, wait = wait, spawn = spawn, delay = delay,
+}, {
+    -- selene: allow(global_usage)
+    __index = _G, -- globals the user's own scripts shared through _G
+})
+
+handlers.run_luau = function(payload)
+    local code = payload.code
+    if type(code) ~= "string" or code == "" then
+        return { error = "code is required" }
+    end
+    local outputs = {}
+    local function capture(prefix: string)
+        return function(...)
+            local parts = {}
+            for i = 1, select("#", ...) do
+                parts[i] = tostring(select(i, ...))
+            end
+            table.insert(outputs, prefix .. table.concat(parts, "\t"))
+        end
+    end
+    local env = setmetatable({
+        print = capture(""),
+        warn = capture("[warn] "),
+        game = game,
+        workspace = workspace,
+        plugin = plugin,
+    }, { __index = RUN_LUAU_GLOBALS })
+
+    -- A single expression is evaluated REPL-style: `workspace.Gravity` returns its value.
+    local fn, err = loadstring(`return ({code})`, "MCPCommand")
+    local isExpr = fn ~= nil
+    if not fn then
+        fn, err = loadstring(code, "MCPCommand")
+    end
+    if not fn then
+        return { error = "compile error: " .. tostring(err) }
+    end
+    setfenv(fn, env)
+
+    local results: any = nil
+    local ok, runErr = pcall(function()
+        return withRecording("MCP run_luau", function()
+            local packed = table.pack(xpcall(fn :: any, function(ex)
+                return debug.traceback(tostring(ex), 2)
+            end))
+            if not packed[1] then
+                error(packed[2], 0)
+            end
+            results = packed
+        end)
+    end)
+    if not ok then
+        return { error = tostring(runErr), output = table.concat(outputs, "\n") }
+    end
+    local out: any = { ok = true, output = table.concat(outputs, "\n") }
+    if results and (isExpr or results.n >= 2) then
+        if results.n <= 2 then
+            out.return_value = serializeDeep(results[2])
+        else
+            local values = {}
+            for i = 2, results.n do
+                values[i - 1] = serializeDeep(results[i])
+            end
+            out.return_value = values
+        end
+    end
+    return out
+end
+end -- script
+
 -- ---------------------------------------------------------------------------
+-- ui: build from specs, theme tokens, lint, inspect
+-- ---------------------------------------------------------------------------
+do
+
+local THEME_NAME = "UITheme"
+local THEME_ATTR_PREFIX = "theme_"
+
+local function themeContainer(create: boolean): Instance?
+    local rs = game:GetService("ReplicatedStorage")
+    local cfg = rs:FindFirstChild(THEME_NAME)
+    if not cfg and create then
+        cfg = Instance.new("Configuration")
+        cfg.Name = THEME_NAME
+        cfg.Parent = rs
+    end
+    return cfg
+end
+
+local function themeTokens(): { [string]: any }
+    local cfg = themeContainer(false)
+    return if cfg then cfg:GetAttributes() else {}
+end
+
+-- Replace "$token" strings (at any depth) with theme values.
+local function resolveTokens(v: any, tokens: { [string]: any }, errors: { string }, label: string): any
+    if type(v) == "string" and string.sub(v, 1, 1) == "$" then
+        local t = tokens[string.sub(v, 2)]
+        if t == nil then
+            table.insert(errors, `{label}: unknown theme token {v} (set it with ui theme)`)
+        end
+        return t
+    elseif type(v) == "table" then
+        local out = {}
+        for k, x in pairs(v) do
+            out[k] = resolveTokens(x, tokens, errors, label)
+        end
+        return out
+    end
+    return v
+end
+
+-- Set props on `inst`; "$token" values are resolved and remembered as
+-- theme_<Prop> attributes so a later theme change can restyle the element.
+local function applyThemedProps(inst: Instance, props: any, tokens: { [string]: any }, errors: { string }, label: string, deferred: { any }?)
+    if type(props) ~= "table" then
+        return
+    end
+    local resolved = {}
+    local used: { [string]: string } = {}
+    for k, v in pairs(props) do
+        if type(v) == "string" and string.sub(v, 1, 1) == "$" then
+            local name = string.sub(v, 2)
+            if tokens[name] == nil then
+                table.insert(errors, `{label}.{k}: unknown theme token {v} (set it with ui theme)`)
+            else
+                resolved[k] = tokens[name]
+                used[k] = name
+            end
+        else
+            resolved[k] = resolveTokens(v, tokens, errors, `{label}.{k}`)
+        end
+    end
+    applyProps(inst, resolved, errors, label, nil, deferred)
+    for k, name in pairs(used) do
+        pcall(function()
+            inst:SetAttribute(THEME_ATTR_PREFIX .. k, name)
+        end)
+    end
+end
+
+local function udimOf(v: any): UDim?
+    if v == "full" or v == "pill" then
+        return UDim.new(0.5, 0)
+    end
+    return toUDim(v)
+end
+
+-- UDim2 from [w,h]: values <= 1 are scale, larger ones are pixels.
+local function sizeOf(v: any): UDim2?
+    local vec = toVector2(v)
+    if not vec then
+        return nil
+    end
+    if math.abs(vec.X) <= 1 and math.abs(vec.Y) <= 1 then
+        return UDim2.fromScale(vec.X, vec.Y)
+    end
+    return UDim2.fromOffset(vec.X, vec.Y)
+end
+
+local ALIGN_H = { left = Enum.HorizontalAlignment.Left, center = Enum.HorizontalAlignment.Center, right = Enum.HorizontalAlignment.Right }
+local ALIGN_V = { top = Enum.VerticalAlignment.Top, center = Enum.VerticalAlignment.Center, bottom = Enum.VerticalAlignment.Bottom }
+
+local SPEC_KEYS: { [string]: boolean } = {
+    class = true, className = true, ClassName = true, name = true, props = true, properties = true,
+    children = true, attributes = true, tags = true, corner = true, stroke = true, padding = true,
+    list = true, grid = true, aspect = true, text_size = true, gradient = true, size_constraint = true,
+    scale = true,
+}
+
+local function isTextObject(inst: Instance): boolean
+    return inst:IsA("TextLabel") or inst:IsA("TextButton") or inst:IsA("TextBox")
+end
+
+-- Add a helper child (UICorner, UIStroke, ...) and set its props with tokens.
+local function addHelper(parent: Instance, className: string, props: { [string]: any }, tokens: { [string]: any }, errors: { string }, label: string): Instance
+    local helper = Instance.new(className)
+    applyThemedProps(helper, props, tokens, errors, `{label}.{className}`, nil)
+    helper.Parent = parent
+    return helper
+end
+
+local function applyShorthands(inst: Instance, spec: any, tokens: { [string]: any }, errors: { string }, label: string)
+    if spec.corner ~= nil then
+        local raw = spec.corner
+        if type(raw) == "string" and string.sub(raw, 1, 1) == "$" then
+            addHelper(inst, "UICorner", { CornerRadius = raw }, tokens, errors, label)
+        else
+            local u = udimOf(raw)
+            if u then
+                addHelper(inst, "UICorner", { CornerRadius = u }, tokens, errors, label)
+            else
+                table.insert(errors, `{label}.corner: expected pixels, [scale, offset], or "full"`)
+            end
+        end
+    end
+    if spec.stroke ~= nil then
+        local s = spec.stroke
+        if type(s) ~= "table" then
+            s = if type(s) == "number" then { thickness = s } else { color = s }
+        end
+        local props: { [string]: any } = {
+            Color = s.color or "#000000",
+            Thickness = s.thickness or 1,
+            Transparency = s.transparency or 0,
+        }
+        local mode = string.lower(tostring(s.mode or "border"))
+        props.ApplyStrokeMode = if mode == "text" or mode == "contextual" then "Contextual" else "Border"
+        if s.join then
+            props.LineJoinMode = s.join
+        end
+        addHelper(inst, "UIStroke", props, tokens, errors, label)
+    end
+    if spec.padding ~= nil then
+        local p = spec.padding
+        local t, r, b, l
+        if type(p) == "table" then
+            if #p == 4 then
+                t, r, b, l = p[1], p[2], p[3], p[4]
+            elseif #p == 2 then
+                t, r, b, l = p[1], p[2], p[1], p[2]
+            else
+                t, r, b, l = p[1], p[1], p[1], p[1]
+            end
+        else
+            t, r, b, l = p, p, p, p
+        end
+        addHelper(inst, "UIPadding", { PaddingTop = t, PaddingRight = r, PaddingBottom = b, PaddingLeft = l }, tokens, errors, label)
+    end
+    if spec.list ~= nil then
+        local o = if type(spec.list) == "table" then spec.list else {}
+        local layout = addHelper(inst, "UIListLayout", {
+            FillDirection = if string.lower(tostring(o.direction or "vertical")) == "horizontal" then "Horizontal" else "Vertical",
+            Padding = o.padding or 0,
+            SortOrder = "LayoutOrder",
+        }, tokens, errors, label) :: any
+        if o.align then
+            layout.HorizontalAlignment = ALIGN_H[string.lower(tostring(o.align))] or layout.HorizontalAlignment
+        end
+        if o.valign then
+            layout.VerticalAlignment = ALIGN_V[string.lower(tostring(o.valign))] or layout.VerticalAlignment
+        end
+        if o.wraps then
+            pcall(function()
+                layout.Wraps = true
+            end)
+        end
+    end
+    if spec.grid ~= nil then
+        local o = if type(spec.grid) == "table" then spec.grid else {}
+        local layout = addHelper(inst, "UIGridLayout", { SortOrder = "LayoutOrder" }, tokens, errors, label) :: any
+        local cell = sizeOf(resolveTokens(o.cell, tokens, errors, label))
+        if cell then
+            layout.CellSize = cell
+        end
+        local gap = sizeOf(resolveTokens(o.gap, tokens, errors, label))
+        if gap then
+            layout.CellPadding = gap
+        end
+        if o.fill then
+            layout.FillDirection = if string.lower(tostring(o.fill)) == "vertical" then Enum.FillDirection.Vertical else Enum.FillDirection.Horizontal
+        end
+        if o.align then
+            layout.HorizontalAlignment = ALIGN_H[string.lower(tostring(o.align))] or layout.HorizontalAlignment
+        end
+        if o.valign then
+            layout.VerticalAlignment = ALIGN_V[string.lower(tostring(o.valign))] or layout.VerticalAlignment
+        end
+    end
+    if spec.aspect ~= nil then
+        addHelper(inst, "UIAspectRatioConstraint", { AspectRatio = spec.aspect }, tokens, errors, label)
+    end
+    if spec.text_size ~= nil then
+        if not isTextObject(inst) then
+            table.insert(errors, `{label}.text_size: only for text objects`)
+        else
+            local ts = spec.text_size
+            local minS, maxS = 8, 48
+            if type(ts) == "table" then
+                minS, maxS = tonumber(ts[1]) or minS, tonumber(ts[2]) or maxS
+            elseif type(ts) == "number" then
+                maxS = ts
+            end
+            (inst :: any).TextScaled = true
+            addHelper(inst, "UITextSizeConstraint", { MinTextSize = minS, MaxTextSize = maxS }, tokens, errors, label)
+        end
+    end
+    if spec.gradient ~= nil then
+        local g = spec.gradient
+        if type(g) == "table" and g.colors == nil and #g > 0 then
+            g = { colors = g }
+        end
+        local props: { [string]: any } = { Color = resolveTokens(g.colors, tokens, errors, label), Rotation = g.rotation or 0 }
+        if g.transparency ~= nil then
+            props.Transparency = g.transparency
+        end
+        addHelper(inst, "UIGradient", props, tokens, errors, label)
+    end
+    if spec.size_constraint ~= nil then
+        local c = spec.size_constraint
+        local props: { [string]: any } = {}
+        if c.min then
+            props.MinSize = c.min
+        end
+        if c.max then
+            props.MaxSize = c.max
+        end
+        addHelper(inst, "UISizeConstraint", props, tokens, errors, label)
+    end
+    if spec.scale ~= nil then
+        addHelper(inst, "UIScale", { Scale = spec.scale }, tokens, errors, label)
+    end
+end
+
+local function buildGui(spec: any, tokens: { [string]: any }, errors: { string }, deferred: { any }, counter: { n: number }, label: string): Instance?
+    if type(spec) ~= "table" then
+        table.insert(errors, `{label}: expected an object`)
+        return nil
+    end
+    local className = spec.class or spec.className or spec.ClassName
+    if type(className) ~= "string" then
+        table.insert(errors, `{label}: missing class`)
+        return nil
+    end
+    if counter.n >= MAX_CREATE then
+        table.insert(errors, `{label}: skipped (too many instances in one call)`)
+        return nil
+    end
+    local ok, inst = pcall(function()
+        return Instance.new(className)
+    end)
+    if not ok or not inst then
+        table.insert(errors, `{label}: can't create "{className}"`)
+        return nil
+    end
+    counter.n += 1
+    if spec.name ~= nil then
+        inst.Name = tostring(spec.name)
+    end
+    local here = if spec.name ~= nil then tostring(spec.name) else label
+
+    -- Modern defaults (explicit props win).
+    local g = inst :: any
+    if inst:IsA("ScreenGui") then
+        g.ResetOnSpawn = false
+        g.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+    end
+    if inst:IsA("GuiObject") then
+        g.BorderSizePixel = 0
+    end
+    if inst:IsA("TextLabel") or inst:IsA("ImageLabel") or inst:IsA("ImageButton") then
+        g.BackgroundTransparency = 1
+    end
+    if inst:IsA("ScrollingFrame") then
+        g.ScrollBarThickness = 6
+    end
+    local defaults: { [string]: any } = {}
+    if isTextObject(inst) then
+        if tokens.font ~= nil then
+            defaults.FontFace = "$font"
+        end
+        if tokens.text ~= nil then
+            defaults.TextColor3 = "$text"
+        end
+    end
+
+    -- Properties: `props`, plus any unrecognised top-level key (e.g. Text = "Play").
+    local props: { [string]: any } = table.clone(defaults)
+    for k, v in pairs(spec) do
+        if type(k) == "string" and not SPEC_KEYS[k] then
+            props[k] = v
+        end
+    end
+    for k, v in pairs(spec.props or spec.properties or {}) do
+        props[k] = v
+    end
+    applyThemedProps(inst, props, tokens, errors, here, deferred)
+    applyAttributes(inst, spec.attributes, errors, here)
+    applyTags(inst, spec.tags, nil)
+    applyShorthands(inst, spec, tokens, errors, here)
+
+    local hasLayout = spec.list ~= nil or spec.grid ~= nil
+    for i, child in ipairs(listOf(spec.children)) do
+        local c = buildGui(child, tokens, errors, deferred, counter, `{here}.children[{i}]`)
+        if c then
+            if hasLayout and c:IsA("GuiObject") then
+                local explicit = type(child) == "table" and (child.LayoutOrder ~= nil or (type(child.props) == "table" and child.props.LayoutOrder ~= nil))
+                if not explicit then
+                    (c :: any).LayoutOrder = i
+                end
+            end
+            c.Parent = inst
+        end
+    end
+    return inst
+end
+
+handlers.ui_build = function(payload)
+    local parent = resolvePath(payload.parent or "StarterGui")
+    if not parent then
+        return { error = "parent not found: " .. tostring(payload.parent) }
+    end
+    local specs = payload.tree
+    if type(specs) ~= "table" then
+        return { error = "tree must be a spec object or a list of specs" }
+    end
+    if specs.class or specs.className or specs.ClassName then
+        specs = { specs }
+    end
+    local tokens = themeTokens()
+    local topIsGuiRoot = parent:IsA("StarterGui") or parent:IsA("PlayerGui")
+    return withRecording("MCP ui build", function()
+        local errors: { string } = {}
+        local created: { string } = {}
+        local counter = { n = 0 }
+        for i, spec in ipairs(specs) do
+            local label = if type(spec) == "table" and spec.name then tostring(spec.name) else `tree[{i}]`
+            local className = if type(spec) == "table" then spec.class or spec.className or spec.ClassName else nil
+            if topIsGuiRoot and type(className) == "string" and className ~= "ScreenGui" and className ~= "Folder" then
+                table.insert(errors, `{label}: a {className} directly in {parent.Name} won't show; wrap it in a ScreenGui`)
+                continue
+            end
+            if payload.replace and type(spec) == "table" and spec.name then
+                local old = parent:FindFirstChild(tostring(spec.name))
+                if old then
+                    old:Destroy()
+                end
+            end
+            local deferred = {}
+            local inst = buildGui(spec, tokens, errors, deferred, counter, label)
+            if inst then
+                applyDeferred(deferred, errors, inst)
+                inst.Parent = parent
+                table.insert(created, pathOf(inst) :: string)
+            end
+        end
+        return withErrors({ created = created, count = counter.n }, errors)
+    end)
+end
+
+-- Re-apply theme tokens to every element built with them.
+local function restyle(tokens: { [string]: any }): number
+    local count = 0
+    local roots: { Instance } = { game:GetService("StarterGui"), game:GetService("ReplicatedStorage") }
+    for _, root in ipairs(roots) do
+        for _, inst in ipairs(root:GetDescendants()) do
+            for attr, tokenName in pairs(inst:GetAttributes()) do
+                if string.sub(attr, 1, #THEME_ATTR_PREFIX) == THEME_ATTR_PREFIX and type(tokenName) == "string" then
+                    local value = tokens[tokenName]
+                    if value ~= nil then
+                        local prop = string.sub(attr, #THEME_ATTR_PREFIX + 1)
+                        if setProperty(inst, prop, value) then
+                            count += 1
+                        end
+                    end
+                end
+            end
+        end
+    end
+    return count
+end
+
+handlers.ui_theme = function(payload)
+    local theme = payload.theme
+    if type(theme) == "table" and next(theme) ~= nil then
+        return withRecording("MCP ui theme", function()
+            local cfg = themeContainer(true) :: Instance
+            local errors: { string } = {}
+            for name, raw in pairs(theme) do
+                local value: any = raw
+                if type(raw) == "string" then
+                    local c = if string.match(raw, "^#") or NAMED_COLORS[string.lower(raw)] then toColor3(raw) else nil
+                    value = if c then c else raw
+                elseif type(raw) == "table" then
+                    local v, err = coerceAttribute(raw)
+                    if err then
+                        table.insert(errors, `{name}: {err}`)
+                        continue
+                    end
+                    value = v
+                end
+                local ok, err = pcall(function()
+                    cfg:SetAttribute(tostring(name), value)
+                end)
+                if not ok then
+                    table.insert(errors, `{name}: {err}`)
+                end
+            end
+            local tokens = cfg:GetAttributes()
+            local serialized = {}
+            for k, v in pairs(tokens) do
+                serialized[k] = serializeValue(v)
+            end
+            return withErrors({ path = pathOf(cfg), tokens = serialized, restyled = restyle(tokens) }, errors)
+        end)
+    end
+    local cfg = themeContainer(false)
+    local serialized = {}
+    for k, v in pairs(themeTokens()) do
+        serialized[k] = serializeValue(v)
+    end
+    return { path = if cfg then pathOf(cfg) else nil, tokens = serialized, note = if cfg then nil else "no theme yet; set tokens with ui theme" }
+end
+
+-- -- lint -------------------------------------------------------------------
+
+local function luminance(c: Color3): number
+    local function ch(x: number): number
+        return if x <= 0.03928 then x / 12.92 else ((x + 0.055) / 1.055) ^ 2.4
+    end
+    return 0.2126 * ch(c.R) + 0.7152 * ch(c.G) + 0.0722 * ch(c.B)
+end
+
+local function contrastRatio(a: Color3, b: Color3): number
+    local la, lb = luminance(a), luminance(b)
+    if la < lb then
+        la, lb = lb, la
+    end
+    return (la + 0.05) / (lb + 0.05)
+end
+
+-- The solid color behind a text element, or nil if it sits over the world or an image.
+local function backgroundBehind(inst: Instance): Color3?
+    local node: Instance? = inst
+    while node and node:IsA("GuiObject") do
+        local g = node :: any
+        if node:IsA("ImageLabel") or node:IsA("ImageButton") then
+            if g.Image ~= "" and g.ImageTransparency < 0.5 then
+                return nil
+            end
+        end
+        if g.BackgroundTransparency < 0.3 then
+            return g.BackgroundColor3
+        end
+        node = node.Parent
+    end
+    return nil
+end
+
+local function isVisibleChain(inst: Instance): boolean
+    local node: Instance? = inst
+    while node do
+        if node:IsA("GuiObject") and not (node :: any).Visible then
+            return false
+        end
+        if node:IsA("LayerCollector") then
+            return (node :: any).Enabled
+        end
+        node = node.Parent
+    end
+    return true
+end
+
+local function hex(c: Color3): string
+    return serializeValue(c)
+end
+
+local function lintScreenGui(sg: Instance, issues: { any }, counts: { [string]: number }, stats: { checked: number, defaultNames: { string } })
+    local screen: Vector2 = (sg :: any).AbsoluteSize
+    local function add(code: string, inst: Instance, detail: string?)
+        counts[code] = (counts[code] or 0) + 1
+        if #issues < 60 then
+            table.insert(issues, { issue = code, path = pathOf(inst), detail = detail })
+        end
+    end
+    if sg:IsA("ScreenGui") and (sg :: any).ResetOnSpawn then
+        add("reset_on_spawn", sg, "the UI is rebuilt on every respawn; set ResetOnSpawn = false unless that is intended")
+    end
+    for _, inst in ipairs(sg:GetDescendants()) do
+        if not inst:IsA("GuiObject") or not isVisibleChain(inst) then
+            continue
+        end
+        stats.checked += 1
+        local g = inst :: any
+        local pos: Vector2, size: Vector2 = g.AbsolutePosition, g.AbsoluteSize
+        if inst.Name == inst.ClassName then
+            table.insert(stats.defaultNames, pathOf(inst) :: string)
+        end
+        if isTextObject(inst) and g.Text ~= "" then
+            if not g.TextFits then
+                add("text_overflow", inst, `"{string.sub(g.Text, 1, 40)}" doesn't fit {math.floor(size.X)}x{math.floor(size.Y)} px`)
+            end
+            if g.TextScaled and not inst:FindFirstChildOfClass("UITextSizeConstraint") then
+                add("scaled_text_unbounded", inst, "TextScaled without a UITextSizeConstraint: huge on big screens")
+            end
+            local bg = backgroundBehind(inst)
+            if bg and g.TextStrokeTransparency > 0.5 and not inst:FindFirstChildOfClass("UIStroke") then
+                local ratio = contrastRatio(g.TextColor3, bg)
+                local large = g.TextScaled or g.TextSize >= 18
+                local need = if large then 3 else 4.5
+                if ratio < need then
+                    add("low_contrast", inst, string.format("%.1f:1 (%s on %s), needs %.1f:1", ratio, hex(g.TextColor3), hex(bg), need))
+                end
+            end
+        end
+        if inst:IsA("GuiButton") or inst:IsA("TextBox") then
+            if math.min(size.X, size.Y) < 32 then
+                add("small_target", inst, `{math.floor(size.X)}x{math.floor(size.Y)} px; touch targets need about 44 px`)
+            end
+        end
+        if (inst:IsA("ImageLabel") or inst:IsA("ImageButton")) and g.Image == "" then
+            add("empty_image", inst, nil)
+        end
+        if not inst:FindFirstAncestorWhichIsA("ScrollingFrame") then
+            if pos.X < -2 or pos.Y < -2 or pos.X + size.X > screen.X + 2 or pos.Y + size.Y > screen.Y + 2 then
+                add("off_screen", inst, `at {math.floor(pos.X)},{math.floor(pos.Y)} size {math.floor(size.X)}x{math.floor(size.Y)} on a {math.floor(screen.X)}x{math.floor(screen.Y)} screen`)
+            end
+        end
+        local s: UDim2 = g.Size
+        if inst.Parent == sg and s.X.Scale == 0 and s.Y.Scale == 0 and (s.X.Offset > 400 or s.Y.Offset > 300) then
+            add("fixed_pixel_size", inst, "large pixel-only size overflows phone screens; use scale + UISizeConstraint or UIAspectRatioConstraint")
+        end
+    end
+    -- Overlapping interactive siblings (outside layouts) steal each other's clicks.
+    local parents: { [Instance]: boolean } = {}
+    for _, inst in ipairs(sg:GetDescendants()) do
+        if (inst:IsA("GuiButton") or inst:IsA("TextBox")) and inst.Parent then
+            parents[inst.Parent :: Instance] = true
+        end
+    end
+    for parent in pairs(parents) do
+        if parent:FindFirstChildOfClass("UIListLayout") or parent:FindFirstChildOfClass("UIGridLayout") then
+            continue
+        end
+        local buttons = {}
+        for _, c in ipairs(parent:GetChildren()) do
+            if (c:IsA("GuiButton") or c:IsA("TextBox")) and isVisibleChain(c) then
+                table.insert(buttons, c)
+            end
+        end
+        for i = 1, #buttons do
+            for j = i + 1, #buttons do
+                local a, b = buttons[i] :: any, buttons[j] :: any
+                local ax, ay, aw, ah = a.AbsolutePosition.X, a.AbsolutePosition.Y, a.AbsoluteSize.X, a.AbsoluteSize.Y
+                local bx, by, bw, bh = b.AbsolutePosition.X, b.AbsolutePosition.Y, b.AbsoluteSize.X, b.AbsoluteSize.Y
+                if ax < bx + bw - 1 and bx < ax + aw - 1 and ay < by + bh - 1 and by < ay + ah - 1 then
+                    add("overlap", a, `overlaps {pathOf(b)}`)
+                end
+            end
+        end
+    end
+end
+
+handlers.ui_lint = function(payload)
+    local roots: { Instance } = {}
+    if payload.path then
+        local inst = resolvePath(payload.path)
+        if not inst then
+            return { error = "path not found: " .. tostring(payload.path) }
+        end
+        roots = { inst }
+    else
+        roots = { game:GetService("StarterGui") }
+    end
+    local issues, counts = {}, {}
+    local stats = { checked = 0, defaultNames = {} }
+    local skipped = {}
+    for _, root in ipairs(roots) do
+        local guis: { Instance } = {}
+        if root:IsA("LayerCollector") then
+            table.insert(guis, root)
+        else
+            for _, d in ipairs(root:GetDescendants()) do
+                if d:IsA("LayerCollector") then
+                    table.insert(guis, d)
+                end
+            end
+            if root:IsA("StarterGui") then
+                for _, c in ipairs(root:GetChildren()) do
+                    if c:IsA("GuiObject") then
+                        counts.outside_screengui = (counts.outside_screengui or 0) + 1
+                        table.insert(issues, { issue = "outside_screengui", path = pathOf(c), detail = "GuiObjects directly in StarterGui don't render" })
+                    end
+                end
+            end
+        end
+        for _, sg in ipairs(guis) do
+            if not (sg :: any).Enabled then
+                table.insert(skipped, pathOf(sg))
+            elseif sg:IsA("ScreenGui") then
+                lintScreenGui(sg, issues, counts, stats)
+            end
+        end
+    end
+    local out: any = { ok = true, checked = stats.checked, issues = issues, counts = counts }
+    if #stats.defaultNames > 0 then
+        out.default_names = { count = #stats.defaultNames, examples = table.move(stats.defaultNames, 1, math.min(5, #stats.defaultNames), 1, {}) }
+    end
+    if #skipped > 0 then
+        out.skipped_disabled = skipped
+    end
+    local cam = workspace.CurrentCamera
+    if cam then
+        out.viewport = { math.floor(cam.ViewportSize.X), math.floor(cam.ViewportSize.Y) }
+    end
+    return out
+end
+
+-- -- inspect ----------------------------------------------------------------
+
+handlers.ui_inspect = function(payload)
+    local root = resolvePath(payload.path)
+    if not root then
+        return { error = "path not found: " .. tostring(payload.path) }
+    end
+    local lines = {}
+    local truncated = false
+    local function describe(inst: Instance): string
+        local g = inst :: any
+        local parts = { `{inst.Name} [{inst.ClassName}]` }
+        if inst:IsA("GuiBase2d") then
+            local s: Vector2, p: Vector2 = g.AbsoluteSize, g.AbsolutePosition
+            table.insert(parts, `{math.floor(s.X)}x{math.floor(s.Y)} @{math.floor(p.X)},{math.floor(p.Y)}`)
+        end
+        if inst:IsA("GuiObject") then
+            if not g.Visible then
+                table.insert(parts, "hidden")
+            end
+            if g.BackgroundTransparency < 1 then
+                local t = g.BackgroundTransparency
+                table.insert(parts, "bg=" .. hex(g.BackgroundColor3) .. (if t > 0 then string.format("/%.2f", t) else ""))
+            end
+            if isTextObject(inst) and g.Text ~= "" then
+                table.insert(parts, string.format("%q", string.sub(g.Text, 1, 40)) .. " " .. hex(g.TextColor3) .. (if g.TextScaled then " scaled" else ` {g.TextSize}px`))
+            end
+            if (inst:IsA("ImageLabel") or inst:IsA("ImageButton")) and g.Image ~= "" then
+                table.insert(parts, "img=" .. g.Image)
+            end
+        end
+        local helpers = {}
+        for _, c in ipairs(inst:GetChildren()) do
+            if c:IsA("UIComponent") then
+                local h = c.ClassName
+                if c:IsA("UICorner") then
+                    local r = (c :: any).CornerRadius
+                    h = `corner {r.Scale > 0 and (tostring(r.Scale) .. "s") or tostring(r.Offset)}`
+                elseif c:IsA("UIStroke") then
+                    h = `stroke {hex((c :: any).Color)} {(c :: any).Thickness}`
+                elseif c:IsA("UIListLayout") then
+                    h = `list {(c :: any).FillDirection.Name} {(c :: any).Padding.Offset}`
+                end
+                table.insert(helpers, h)
+            end
+        end
+        if #helpers > 0 then
+            table.insert(parts, "{" .. table.concat(helpers, ", ") .. "}")
+        end
+        return table.concat(parts, " ")
+    end
+    local function walk(inst: Instance, depth: number)
+        if #lines >= 250 then
+            truncated = true
+            return
+        end
+        table.insert(lines, string.rep("  ", depth) .. describe(inst))
+        for _, c in ipairs(inst:GetChildren()) do
+            if not c:IsA("UIComponent") then
+                walk(c, depth + 1)
+            end
+        end
+    end
+    walk(root, 0)
+    return { outline = table.concat(lines, "\n"), truncated = truncated or nil }
+end
+end -- ui
+
+-- ---------------------------------------------------------------------------
+-- animation: rigs, KeyframeSequences, Edit-mode preview, publishing
+-- ---------------------------------------------------------------------------
+do
+
+-- Humanoid / AnimationController (or a Model holding one) -> its Animator.
+local function getOrCreateAnimator(target: Instance): (Animator?, string?)
+    local host: Instance? = nil
+    if target:IsA("Humanoid") or target:IsA("AnimationController") then
+        host = target
+    elseif target:IsA("Model") then
+        host = target:FindFirstChildOfClass("Humanoid") or target:FindFirstChildOfClass("AnimationController")
+    end
+    if not host then
+        return nil, "the rig needs a Humanoid or AnimationController (build one with animation rig)"
+    end
+    local animator = host:FindFirstChildOfClass("Animator")
+    if not animator then
+        animator = Instance.new("Animator")
+        animator.Parent = host
+    end
+    return animator :: Animator, nil
+end
+
+-- Build an R15/R6 character from an avatar (or a plain default body).
+local function buildCharacter(kind: string, userId: number?): (Model?, string?)
+    local rigType = if kind == "R6" then Enum.HumanoidRigType.R6 else Enum.HumanoidRigType.R15
+    local desc: HumanoidDescription
+    if userId then
+        local ok, d = pcall(function()
+            return Players:GetHumanoidDescriptionFromUserIdAsync(userId)
+        end)
+        if not ok then
+            ok, d = pcall(function()
+                return Players:GetHumanoidDescriptionFromUserId(userId)
+            end)
+        end
+        if not ok or not d then
+            return nil, "couldn't load that avatar: " .. tostring(d)
+        end
+        desc = d
+    else
+        desc = Instance.new("HumanoidDescription")
+    end
+    local ok, model = pcall(function()
+        return Players:CreateHumanoidModelFromDescriptionAsync(desc, rigType)
+    end)
+    if not ok then
+        ok, model = pcall(function()
+            return Players:CreateHumanoidModelFromDescription(desc, rigType)
+        end)
+    end
+    if not ok or not model then
+        return nil, "couldn't build the character (is Studio signed in and online?): " .. tostring(model)
+    end
+    return model, nil
+end
+
+-- Stand a model on `pos` (its lowest point at pos.Y), facing -Z.
+local function standAt(model: Model, pos: Vector3)
+    model:PivotTo(CFrame.new(pos))
+    local mn = computeBounds(model)
+    if mn then
+        model:PivotTo(model:GetPivot() + Vector3.new(0, pos.Y - mn.Y, 0))
+    end
+end
+
+-- Animated joints: Motor6Ds, and AnimationConstraints (which characters built
+-- by Players:CreateHumanoidModelFromDescriptionAsync use instead of Motor6Ds
+-- since the avatar joint upgrade). An AnimationConstraint joins the parts that
+-- hold its Attachment0 (parent side) and Attachment1 (child side).
+local function jointsOf(rig: Instance): { any }
+    local out = {}
+    for _, d in ipairs(rig:GetDescendants()) do
+        if d:IsA("Motor6D") then
+            local m = d :: Motor6D
+            if m.Part0 and m.Part1 then
+                table.insert(out, { joint = m.Name, part0 = (m.Part0 :: BasePart).Name, part1 = (m.Part1 :: BasePart).Name })
+            end
+        elseif d:IsA("AnimationConstraint") then
+            local c = d :: AnimationConstraint
+            local a0, a1 = c.Attachment0, c.Attachment1
+            local p0 = if a0 then a0.Parent else nil
+            local p1 = if a1 then a1.Parent else nil
+            if p0 and p1 and p0:IsA("BasePart") and p1:IsA("BasePart") then
+                table.insert(out, { joint = c.Name, part0 = p0.Name, part1 = p1.Name })
+            end
+        end
+    end
+    return out
+end
+
+-- Indented part tree ("LowerTorso (Root)") from the joint list.
+local function jointTree(joints: { any }): string
+    local children: { [string]: { any } } = {}
+    local isChild: { [string]: boolean } = {}
+    for _, j in ipairs(joints) do
+        children[j.part0] = children[j.part0] or {}
+        table.insert(children[j.part0], j)
+        isChild[j.part1] = true
+    end
+    local lines = {}
+    local function walk(part: string, depth: number, via: string?)
+        if depth > 40 then
+            return
+        end
+        table.insert(lines, string.rep("  ", depth) .. part .. (if via then `  ({via})` else ""))
+        for _, j in ipairs(children[part] or {}) do
+            walk(j.part1, depth + 1, j.joint)
+        end
+    end
+    local roots = {}
+    for p in pairs(children) do
+        if not isChild[p] then
+            table.insert(roots, p)
+        end
+    end
+    table.sort(roots)
+    for _, r in ipairs(roots) do
+        walk(r, 0, nil)
+    end
+    return table.concat(lines, "\n")
+end
+
+local function boneTree(rig: Instance): string?
+    local lines = {}
+    local function walk(inst: Instance, depth: number)
+        for _, c in ipairs(inst:GetChildren()) do
+            if c:IsA("Bone") then
+                table.insert(lines, string.rep("  ", depth) .. c.Name)
+                walk(c, depth + 1)
+            end
+        end
+    end
+    for _, d in ipairs(rig:GetDescendants()) do
+        if d:IsA("BasePart") and d:FindFirstChildOfClass("Bone") then
+            table.insert(lines, d.Name .. " (mesh)")
+            walk(d, 1)
+        end
+    end
+    return if #lines > 0 then table.concat(lines, "\n") else nil
+end
+
+-- Remove rigid joints between two parts (they would fight a Motor6D).
+local function removeRigidJoints(a: BasePart, b: BasePart)
+    for _, holder in ipairs({ a, b }) do
+        for _, j in ipairs(holder:GetChildren()) do
+            if j:IsA("WeldConstraint") or j:IsA("Weld") then
+                local p0, p1 = (j :: any).Part0, (j :: any).Part1
+                if (p0 == a and p1 == b) or (p0 == b and p1 == a) then
+                    j:Destroy()
+                end
+            end
+        end
+    end
+end
+
+-- Parts not connected to `root` through joints (they fall in a play test).
+local function unconnectedParts(model: Model, root: BasePart): { string }
+    local adj: { [Instance]: { Instance } } = {}
+    local function link(a: Instance?, b: Instance?)
+        if a and b then
+            adj[a] = adj[a] or {}
+            adj[b] = adj[b] or {}
+            table.insert(adj[a], b)
+            table.insert(adj[b], a)
+        end
+    end
+    for _, d in ipairs(model:GetDescendants()) do
+        if d:IsA("JointInstance") or d:IsA("WeldConstraint") then
+            link((d :: any).Part0, (d :: any).Part1)
+        end
+    end
+    local seen: { [Instance]: boolean } = { [root] = true }
+    local queue = { root :: Instance }
+    while #queue > 0 do
+        local p = table.remove(queue) :: Instance
+        for _, n in ipairs(adj[p] or {}) do
+            if not seen[n] then
+                seen[n] = true
+                table.insert(queue, n)
+            end
+        end
+    end
+    local out = {}
+    for _, d in ipairs(model:GetDescendants()) do
+        if d:IsA("BasePart") and not seen[d] and not d.Anchored then
+            table.insert(out, d.Name)
+        end
+    end
+    return out
+end
+
+handlers.anim_rig = function(payload)
+    local kind = payload.kind or "R15"
+    if kind == "custom" then
+        local rootPart = resolvePath(payload.root)
+        if not rootPart or not rootPart:IsA("BasePart") then
+            return { error = "root must be a part: " .. tostring(payload.root) }
+        end
+        local model = rootPart:FindFirstAncestorOfClass("Model")
+        if not model then
+            return { error = "the root part must be inside a Model" }
+        end
+        return withRecording("MCP animation rig", function()
+            local errors: { string } = {}
+            local made = {}
+            for i, j in ipairs(listOf(payload.joints)) do
+                local p0 = if type(j) == "table" and type(j.part0) == "string" then resolveRef(j.part0, model) else nil
+                local p1 = if type(j) == "table" and type(j.part1) == "string" then resolveRef(j.part1, model) else nil
+                if not (p0 and p0:IsA("BasePart") and p1 and p1:IsA("BasePart")) then
+                    table.insert(errors, `joints[{i}]: part0 and part1 must be parts in {model.Name}`)
+                    continue
+                end
+                local a, b = p0 :: BasePart, p1 :: BasePart
+                removeRigidJoints(a, b)
+                local old = b:FindFirstChild(j.name or b.Name)
+                if old and old:IsA("Motor6D") then
+                    old:Destroy()
+                end
+                local pivotPos = toVector3(j.pivot) or b.Position
+                local pivotCf = CFrame.new(pivotPos)
+                local m = Instance.new("Motor6D")
+                m.Name = tostring(j.name or b.Name)
+                m.Part0 = a
+                m.Part1 = b
+                m.C0 = a.CFrame:ToObjectSpace(pivotCf)
+                m.C1 = b.CFrame:ToObjectSpace(pivotCf)
+                m.Parent = b
+                table.insert(made, { joint = m.Name, part0 = a.Name, part1 = b.Name })
+            end
+            for _, d in ipairs(model:GetDescendants()) do
+                if d:IsA("BasePart") then
+                    d.Anchored = d == rootPart
+                end
+            end
+            if not model.PrimaryPart then
+                model.PrimaryPart = rootPart :: BasePart
+            end
+            if not model:FindFirstChildOfClass("Humanoid") and not model:FindFirstChildOfClass("AnimationController") then
+                local ac = Instance.new("AnimationController")
+                ac.Parent = model
+            end
+            getOrCreateAnimator(model)
+            local loose = unconnectedParts(model, rootPart :: BasePart)
+            local out: any = { rig = pathOf(model), kind = "custom", joints = made, tree = jointTree(jointsOf(model)) }
+            if #loose > 0 then
+                out.warning = "not connected to the root (they will fall in a play test; weld them): " .. table.concat(loose, ", ")
+            end
+            return withErrors(out, errors)
+        end)
+    end
+
+    if kind ~= "R15" and kind ~= "R6" then
+        return { error = "kind must be R15, R6, or custom" }
+    end
+    local parent = resolvePath(payload.parent or "Workspace")
+    if not parent then
+        return { error = "parent not found: " .. tostring(payload.parent) }
+    end
+    -- Building the character loads avatar data over the network: do it outside the recording.
+    local model, err = buildCharacter(kind, tonumber(payload.user_id))
+    if not model then
+        return { error = err }
+    end
+    if #jointsOf(model) == 0 then
+        local classes: { [string]: number } = {}
+        for _, d in ipairs(model:GetDescendants()) do
+            if d:IsA("JointInstance") or d:IsA("Constraint") then
+                classes[d.ClassName] = (classes[d.ClassName] or 0) + 1
+            end
+        end
+        local found = {}
+        for cn, n in pairs(classes) do
+            table.insert(found, `{n} {cn}`)
+        end
+        model:Destroy()
+        return {
+            error = "the built character has no Motor6D or AnimationConstraint joints to animate (found: "
+                .. (if #found > 0 then table.concat(found, ", ") else "none")
+                .. "); build a custom rig instead (kind custom)",
+        }
+    end
+    return withRecording("MCP animation rig", function()
+        local m = model :: Model
+        m.Name = tostring(payload.name or "Rig")
+        standAt(m, toVector3(payload.position) or Vector3.zero)
+        local hrp = m:FindFirstChild("HumanoidRootPart")
+        if hrp and hrp:IsA("BasePart") then
+            hrp.Anchored = true
+        end
+        m.Parent = parent
+        getOrCreateAnimator(m)
+        local joints = jointsOf(m)
+        return { ok = true, rig = pathOf(m), kind = kind, tree = jointTree(joints), joint_count = #joints }
+    end)
+end
+
+handlers.anim_joints = function(payload)
+    local rig = resolvePath(payload.rig)
+    if not rig then
+        return { error = "rig not found: " .. tostring(payload.rig) }
+    end
+    local joints = jointsOf(rig)
+    local out: any = { rig = pathOf(rig), joint_count = #joints, tree = jointTree(joints) }
+    out.bones = boneTree(rig)
+    if #joints == 0 and not out.bones then
+        out.note = "no Motor6D joints, AnimationConstraints, or Bones; build them with animation rig (kind custom)"
+    end
+    return out
+end
+
+-- -- KeyframeSequence authoring ----------------------------------------------
+
+local function animSaveEntry(rig: Instance): Instance
+    local ss = game:GetService("ServerStorage")
+    local saves = ss:FindFirstChild("RBX_ANIMSAVES")
+    if not saves then
+        saves = Instance.new("Model")
+        saves.Name = "RBX_ANIMSAVES"
+        saves.Parent = ss
+    end
+    for _, c in ipairs((saves :: Instance):GetChildren()) do
+        if c:IsA("ObjectValue") and (c.Value == rig or c.Name == rig.Name) then
+            c.Value = rig
+            return c
+        end
+    end
+    local entry = Instance.new("ObjectValue")
+    entry.Name = rig.Name
+    entry.Value = rig
+    entry.Parent = saves
+    return entry
+end
+
+local function angleBetween(a: CFrame, b: CFrame): number
+    local _, angle = a.Rotation:ToObjectSpace(b.Rotation):ToAxisAngle()
+    return math.abs(angle)
+end
+
+local function poseCFrame(spec: any): CFrame?
+    if type(spec) ~= "table" then
+        return nil
+    end
+    local pos = toVector3(spec.position) or Vector3.zero
+    local rot = toVector3(spec.rotation) or Vector3.zero
+    return CFrame.new(pos) * CFrame.fromOrientation(math.rad(rot.X), math.rad(rot.Y), math.rad(rot.Z))
+end
+
+handlers.anim_create = function(payload)
+    local rig = resolvePath(payload.rig)
+    if not rig then
+        return { error = "rig not found: " .. tostring(payload.rig) }
+    end
+    -- Pose hierarchy: each pose sits under the pose of its joint's Part0.
+    local parentOf: { [string]: string } = {}
+    local known: { [string]: boolean } = {}
+    for _, j in ipairs(jointsOf(rig)) do
+        parentOf[j.part1] = j.part0
+        known[j.part1] = true
+        known[j.part0] = true
+    end
+    for _, d in ipairs(rig:GetDescendants()) do
+        if d:IsA("Bone") then
+            known[d.Name] = true
+            local p = d.Parent
+            if p then
+                parentOf[d.Name] = p.Name
+                known[p.Name] = true
+            end
+        end
+    end
+    if next(known) == nil then
+        return { error = "the rig has no Motor6D joints, AnimationConstraints, or Bones; build them with animation rig" }
+    end
+
+    local specs = listOf(payload.keyframes)
+    local unknown: { [string]: boolean } = {}
+    local warnings: { string } = {}
+    for i, kf in ipairs(specs) do
+        if type(kf) ~= "table" or tonumber(kf.time) == nil then
+            return { error = `keyframes[{i}]: needs time` }
+        end
+        for name, pose in pairs(kf.poses or {}) do
+            if not known[name] then
+                unknown[name] = true
+            end
+            local rot = if type(pose) == "table" then toVector3(pose.rotation) else nil
+            if rot and (math.abs(rot.X) > 170 or math.abs(rot.Y) > 170 or math.abs(rot.Z) > 170) then
+                table.insert(warnings, `keyframes[{i}].{name}: a {math.floor(math.max(math.abs(rot.X), math.abs(rot.Y), math.abs(rot.Z)))} degree rotation; rotations are in degrees`)
+            end
+        end
+    end
+    if next(unknown) ~= nil then
+        local bad, valid = {}, {}
+        for n in pairs(unknown) do
+            table.insert(bad, n)
+        end
+        for n in pairs(known) do
+            table.insert(valid, n)
+        end
+        table.sort(valid)
+        return { error = "unknown pose names: " .. table.concat(bad, ", ") .. ". Pose names are the rig's part names: " .. table.concat(valid, ", ") }
+    end
+    table.sort(specs, function(a, b)
+        return (tonumber(a.time) or 0) < (tonumber(b.time) or 0)
+    end)
+
+    local defaultStyle = enumFrom(Enum.PoseEasingStyle, payload.easing or "CubicV2") or Enum.PoseEasingStyle.CubicV2
+    local defaultDir = enumFrom(Enum.PoseEasingDirection, payload.direction or "InOut") or Enum.PoseEasingDirection.InOut
+
+    return withRecording("MCP animation create", function()
+        local ks = Instance.new("KeyframeSequence")
+        ks.Name = tostring(payload.name or "Animation")
+        ks.Loop = payload.looped == true
+        ks.Priority = enumFrom(Enum.AnimationPriority, payload.priority or "Action") or Enum.AnimationPriority.Action
+        local keyframes: { Keyframe } = {}
+        local keyed: { { [string]: CFrame } } = {}
+        for _, spec in ipairs(specs) do
+            local kf = Instance.new("Keyframe")
+            kf.Time = tonumber(spec.time) :: number
+            local poses: { [string]: Pose } = {}
+            local function getPose(name: string, depth: number): Pose
+                local existing = poses[name]
+                if existing then
+                    return existing
+                end
+                local pose = Instance.new("Pose")
+                pose.Name = name
+                pose.Weight = 0
+                pose.CFrame = CFrame.new()
+                local parentName = parentOf[name]
+                if parentName and depth < 40 then
+                    pose.Parent = getPose(parentName, depth + 1)
+                else
+                    pose.Parent = kf
+                end
+                poses[name] = pose
+                return pose
+            end
+            local kfStyle = if spec.easing then enumFrom(Enum.PoseEasingStyle, spec.easing) else nil
+            local kfDir = if spec.direction then enumFrom(Enum.PoseEasingDirection, spec.direction) else nil
+            local set: { [string]: CFrame } = {}
+            for name, poseSpec in pairs(spec.poses or {}) do
+                local cf = poseCFrame(poseSpec)
+                if cf then
+                    local pose = getPose(name, 0)
+                    pose.Weight = 1
+                    pose.CFrame = cf
+                    local style = if type(poseSpec) == "table" and poseSpec.easing then enumFrom(Enum.PoseEasingStyle, poseSpec.easing) else nil
+                    local dir = if type(poseSpec) == "table" and poseSpec.direction then enumFrom(Enum.PoseEasingDirection, poseSpec.direction) else nil
+                    pose.EasingStyle = (style or kfStyle or defaultStyle) :: any
+                    pose.EasingDirection = (dir or kfDir or defaultDir) :: any
+                    set[name] = cf
+                end
+            end
+            kf.Parent = ks
+            table.insert(keyframes, kf)
+            table.insert(keyed, set)
+        end
+
+        local markerCount = 0
+        for i, m in ipairs(listOf(payload.markers)) do
+            local t = if type(m) == "table" then tonumber(m.time) else nil
+            if t == nil or type(m.name) ~= "string" then
+                table.insert(warnings, `markers[{i}]: needs time and name`)
+                continue
+            end
+            local target: Keyframe? = nil
+            for _, kf in ipairs(keyframes) do
+                if math.abs(kf.Time - t) < 1e-4 then
+                    target = kf
+                    break
+                end
+            end
+            if not target then
+                local kf = Instance.new("Keyframe")
+                kf.Time = t
+                kf.Parent = ks
+                target = kf
+            end
+            local marker = Instance.new("KeyframeMarker")
+            marker.Name = m.name
+            marker.Value = if m.value ~= nil then tostring(m.value) else ""
+            ;(target :: Keyframe):AddMarker(marker)
+            markerCount += 1
+        end
+
+        if ks.Loop and #keyed >= 2 then
+            local first, last = keyed[1], keyed[#keyed]
+            local mismatched = {}
+            for name, cf in pairs(first) do
+                local other = last[name]
+                if other and ((cf.Position - other.Position).Magnitude > 0.01 or angleBetween(cf, other) > math.rad(1)) then
+                    table.insert(mismatched, name)
+                end
+            end
+            if #mismatched > 0 then
+                table.insert(warnings, "looped, but the last keyframe differs from the first for " .. table.concat(mismatched, ", ") .. " (the loop will pop)")
+            end
+        end
+
+        local parent: Instance
+        if payload.save_to then
+            local p = resolvePath(payload.save_to)
+            if not p then
+                error("save_to not found: " .. tostring(payload.save_to))
+            end
+            parent = p
+        else
+            parent = animSaveEntry(rig)
+        end
+        local old = parent:FindFirstChild(ks.Name)
+        if old and old:IsA("KeyframeSequence") then
+            old:Destroy()
+        end
+        ks.Parent = parent
+        local length = if #keyframes > 0 then keyframes[#keyframes].Time else 0
+        return {
+            ok = true,
+            path = pathOf(ks),
+            length = r3(length),
+            keyframes = #keyframes,
+            markers = markerCount,
+            warnings = if #warnings > 0 then warnings else nil,
+        }
+    end)
+end
+
+-- -- preview ----------------------------------------------------------------
+
+local previews: { [Instance]: { track: AnimationTrack, anim: Animation, animator: Animator } } = {}
+
+local function resetRigPose(rig: Instance, animator: Animator?)
+    local p = previews[rig]
+    if p then
+        pcall(function()
+            p.track:Stop(0)
+        end)
+        p.anim:Destroy()
+        previews[rig] = nil
+    end
+    for _, d in ipairs(rig:GetDescendants()) do
+        if d:IsA("Motor6D") then
+            (d :: Motor6D).Transform = CFrame.new()
+        elseif d:IsA("AnimationConstraint") then
+            (d :: AnimationConstraint).Transform = CFrame.new()
+        elseif d:IsA("Bone") then
+            (d :: Bone).Transform = CFrame.new()
+        end
+    end
+    -- In Edit mode nothing re-solves the joints on its own: step once, after the
+    -- reset, so the parts move back to the rest pose (and the place isn't saved posed).
+    if animator and not RunService:IsRunning() then
+        pcall(function()
+            animator:StepAnimations(0)
+        end)
+    end
+end
+
+handlers.anim_preview = function(payload)
+    local rig = resolvePath(payload.rig)
+    if not rig then
+        return { error = "rig not found: " .. tostring(payload.rig) }
+    end
+    local animator, err = getOrCreateAnimator(rig)
+    if not animator then
+        return { error = err }
+    end
+    local id: string
+    if payload.animation then
+        local a = resolvePath(payload.animation)
+        if not a then
+            return { error = "animation not found: " .. tostring(payload.animation) }
+        end
+        if a:IsA("KeyframeSequence") then
+            id = KeyframeSequenceProvider:RegisterKeyframeSequence(a)
+        elseif a:IsA("Animation") then
+            id = (a :: Animation).AnimationId
+        else
+            return { error = "animation must be a KeyframeSequence or an Animation" }
+        end
+    else
+        id = "rbxassetid://" .. tostring(math.floor(tonumber(payload.asset_id) or 0))
+    end
+    resetRigPose(rig, animator)
+
+    local anim = Instance.new("Animation")
+    anim.AnimationId = id
+    local okLoad, trackOrErr = pcall(function()
+        return (animator :: Animator):LoadAnimation(anim)
+    end)
+    if not okLoad then
+        anim:Destroy()
+        return { error = "LoadAnimation failed: " .. tostring(trackOrErr) }
+    end
+    local track = trackOrErr :: AnimationTrack
+    previews[rig] = { track = track, anim = anim, animator = animator :: Animator }
+    local deadline = os.clock() + 5
+    while track.Length == 0 and os.clock() < deadline do
+        task.wait()
+    end
+    local editMode = not RunService:IsRunning()
+    local speed = tonumber(payload.speed) or 1
+    if payload.time ~= nil then
+        track:Play(0, 1, 0)
+        track.TimePosition = math.clamp(tonumber(payload.time) or 0, 0, math.max(track.Length, 0))
+        if editMode then
+            (animator :: Animator):StepAnimations(0)
+        end
+    else
+        local secs = math.clamp(tonumber(payload.play_seconds) or (if track.Length > 0 then track.Length else 2), 0.1, 30)
+        track:Play(0.1, 1, speed)
+        local t0 = os.clock()
+        while os.clock() - t0 < secs do
+            local dt = task.wait()
+            if editMode then
+                (animator :: Animator):StepAnimations(dt)
+            end
+        end
+        track:AdjustSpeed(0)
+    end
+    return {
+        ok = true,
+        length = r3(track.Length),
+        time = r3(track.TimePosition),
+        looped = track.Looped,
+        note = "the rig holds this pose now; take a screenshot (view screenshot), then animation stop restores the rest pose",
+    }
+end
+
+handlers.anim_stop = function(payload)
+    local rig = resolvePath(payload.rig)
+    if not rig then
+        return { error = "rig not found: " .. tostring(payload.rig) }
+    end
+    local animator = getOrCreateAnimator(rig)
+    local stopped = 0
+    if animator then
+        for _, t in ipairs(animator:GetPlayingAnimationTracks()) do
+            pcall(function()
+                t:Stop(0)
+            end)
+            stopped += 1
+        end
+    end
+    resetRigPose(rig, animator)
+    return { ok = true, stopped = stopped }
+end
+
+local function findKeyframeSequence(path: any): (KeyframeSequence?, string?)
+    local ks = resolvePath(path)
+    if not ks then
+        return nil, "animation not found: " .. tostring(path)
+    end
+    if not ks:IsA("KeyframeSequence") then
+        return nil, `{pathOf(ks)} is a {ks.ClassName}, not a KeyframeSequence`
+    end
+    return ks :: KeyframeSequence, nil
+end
+
+handlers.anim_info = function(payload)
+    local ks, err = findKeyframeSequence(payload.animation)
+    if not ks then
+        return { error = err }
+    end
+    local times, markers = {}, {}
+    local jointSet: { [string]: boolean } = {}
+    local length = 0
+    for _, kf in ipairs(ks:GetKeyframes()) do
+        local k = kf :: Keyframe
+        table.insert(times, r3(k.Time))
+        length = math.max(length, k.Time)
+        for _, d in ipairs(k:GetDescendants()) do
+            if d:IsA("Pose") and (d :: Pose).Weight > 0 then
+                jointSet[d.Name] = true
+            end
+        end
+        for _, m in ipairs(k:GetMarkers()) do
+            table.insert(markers, { time = r3(k.Time), name = m.Name, value = (m :: KeyframeMarker).Value })
+        end
+    end
+    table.sort(times)
+    local joints = {}
+    for n in pairs(jointSet) do
+        table.insert(joints, n)
+    end
+    table.sort(joints)
+    return {
+        path = pathOf(ks),
+        length = r3(length),
+        looped = ks.Loop,
+        priority = ks.Priority.Name,
+        keyframe_times = times,
+        animated_joints = joints,
+        markers = markers,
+    }
+end
+
+local B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+local B64_BYTES = { string.byte(B64, 1, 64) }
+
+local function base64(buf: buffer): string
+    local len = buffer.len(buf)
+    local parts = table.create(math.ceil(len / 3))
+    for i = 0, len - 1, 3 do
+        local a = buffer.readu8(buf, i)
+        local b = if i + 1 < len then buffer.readu8(buf, i + 1) else 0
+        local c = if i + 2 < len then buffer.readu8(buf, i + 2) else 0
+        local n = a * 65536 + b * 256 + c
+        local c1 = B64_BYTES[bit32.extract(n, 18, 6) + 1]
+        local c2 = B64_BYTES[bit32.extract(n, 12, 6) + 1]
+        local c3 = if i + 1 < len then B64_BYTES[bit32.extract(n, 6, 6) + 1] else 61 -- "="
+        local c4 = if i + 2 < len then B64_BYTES[bit32.extract(n, 0, 6) + 1] else 61
+        table.insert(parts, string.char(c1, c2, c3, c4))
+    end
+    return table.concat(parts)
+end
+
+-- Serialize a KeyframeSequence to .rbxm bytes (base64) for an Open Cloud upload.
+handlers.anim_serialize = function(payload)
+    local ks, err = findKeyframeSequence(payload.animation)
+    if not ks then
+        return { error = err }
+    end
+    local ok, buf = pcall(function()
+        return SerializationService:SerializeInstancesAsync({ ks })
+    end)
+    if not ok or typeof(buf) ~= "buffer" then
+        return { error = "SerializeInstancesAsync failed: " .. tostring(buf) }
+    end
+    return { ok = true, name = ks.Name, bytes = buffer.len(buf), base64 = base64(buf) }
+end
+
+-- Without Open Cloud: select the sequence and open Studio's publish dialog.
+handlers.anim_publish_dialog = function(payload)
+    local ks, err = findKeyframeSequence(payload.animation)
+    if not ks then
+        return { error = err }
+    end
+    Selection:Set({ ks })
+    task.spawn(function()
+        pcall(function()
+            plugin:SaveSelectedToRoblox()
+        end)
+    end)
+    return { ok = true, opened = true, animation = pathOf(ks) }
+end
+
+-- playtest npc: spawn a character model (an avatar, or a plain default body).
+handlers.create_humanoid_model = function(payload)
+    local parent = resolvePath(payload.parent or "Workspace")
+    if not parent then
+        return { error = "parent not found" }
+    end
+    local model, err = buildCharacter("R15", tonumber(payload.user_id))
+    if not model then
+        return { error = err }
+    end
+    return withRecording("MCP npc", function()
+        local m = model :: Model
+        m.Name = tostring(payload.name or "NPC")
+        standAt(m, toVector3(payload.position) or Vector3.zero)
+        m.Parent = parent
+        return { ok = true, path = pathOf(m) }
+    end)
+end
+end -- animation
+
+-- ---------------------------------------------------------------------------
+-- vfx: tuned effect presets built from Roblox's built-in particle textures
+-- ---------------------------------------------------------------------------
+do
+
+local TEX_SPARKLE = "rbxasset://textures/particles/sparkles_main.dds"
+local TEX_FIRE = "rbxasset://textures/particles/fire_main.dds"
+local TEX_SPARK = "rbxasset://textures/particles/fire_sparks_main.dds"
+local TEX_SMOKE = "rbxasset://textures/particles/smoke_main.dds"
+
+-- kind: point (Attachment), area (emits from a part's volume), beam, trail.
+-- Emitters with `burst` have Rate 0 and an EmitCount attribute: play them with
+-- vfx emit, or in a script: emitter:Emit(emitter:GetAttribute("EmitCount")).
+local VFX_PRESETS: { [string]: any } = {
+    sparkles = {
+        kind = "point",
+        about = "twinkling gold sparkles (pickups, rare items)",
+        emitters = {
+            Sparkles = { Texture = TEX_SPARKLE, Rate = 12, Lifetime = { 0.6, 1.2 }, Speed = { 0.5, 2 }, SpreadAngle = { 180, 180 }, Size = { { 0, 0 }, { 0.2, 0.35 }, { 1, 0 } }, Transparency = { { 0, 0.2 }, { 1, 1 } }, LightEmission = 1, LightInfluence = 0, Color = { "#FFF6C8", "#FFD54A" }, Rotation = { 0, 360 }, RotSpeed = { -90, 90 }, Drag = 2 },
+        },
+    },
+    fire = {
+        kind = "point",
+        about = "campfire / torch flame with embers and a warm light",
+        emitters = {
+            Flames = { Texture = TEX_FIRE, Rate = 30, Lifetime = { 0.5, 0.9 }, Speed = { 2, 4 }, SpreadAngle = { 10, 10 }, EmissionDirection = "Top", Size = { { 0, 1.2 }, { 0.6, 0.9 }, { 1, 0.2 } }, Transparency = { { 0, 0.6 }, { 0.2, 0.1 }, { 1, 1 } }, Color = { { 0, "#FFE08A" }, { 0.5, "#FF7A1A" }, { 1, "#8A1A00" } }, LightEmission = 1, LightInfluence = 0, Acceleration = { 0, 3, 0 }, Rotation = { -30, 30 }, RotSpeed = { -30, 30 } },
+            Embers = { Texture = TEX_SPARK, Rate = 6, Lifetime = { 1, 2 }, Speed = { 3, 6 }, SpreadAngle = { 25, 25 }, EmissionDirection = "Top", Size = { { 0, 0.15 }, { 1, 0 } }, Color = "#FFB347", LightEmission = 1, Acceleration = { 0, 2, 0 }, Drag = 1 },
+        },
+        light = { Color = "#FF9A3C", Brightness = 2, Range = 12, Shadows = true },
+    },
+    smoke = {
+        kind = "point",
+        about = "slow rising gray smoke (chimneys, wreckage)",
+        emitters = {
+            Smoke = { Texture = TEX_SMOKE, Rate = 6, Lifetime = { 3, 5 }, Speed = { 1, 2 }, SpreadAngle = { 15, 15 }, EmissionDirection = "Top", Size = { { 0, 1 }, { 1, 5 } }, Transparency = { { 0, 0.6 }, { 0.3, 0.5 }, { 1, 1 } }, Color = "#6E6E6E", LightInfluence = 1, Rotation = { 0, 360 }, RotSpeed = { -15, 15 }, Acceleration = { 0, 0.5, 0 }, Drag = 0.5 },
+        },
+    },
+    embers = {
+        kind = "point",
+        about = "glowing embers drifting upward (forges, lava, ambience)",
+        emitters = {
+            Embers = { Texture = TEX_SPARK, Rate = 15, Lifetime = { 2, 4 }, Speed = { 1, 3 }, SpreadAngle = { 40, 40 }, EmissionDirection = "Top", Size = { { 0, 0.2 }, { 1, 0 } }, Color = { { 0, "#FFD27A" }, { 1, "#FF4A1A" } }, LightEmission = 1, Acceleration = { 0, 1.5, 0 }, Drag = 0.5 },
+        },
+    },
+    explosion = {
+        kind = "point",
+        about = "burst: flash, fireball, sparks, and smoke",
+        emitters = {
+            Flash = { burst = 2, Texture = TEX_FIRE, Lifetime = { 0.15, 0.25 }, Speed = 0, Size = { { 0, 2 }, { 1, 10 } }, Transparency = { { 0, 0 }, { 1, 1 } }, Color = "#FFF1C1", LightEmission = 1, LightInfluence = 0 },
+            Fireball = { burst = 20, Texture = TEX_FIRE, Lifetime = { 0.4, 0.8 }, Speed = { 8, 16 }, SpreadAngle = { 180, 180 }, Size = { { 0, 3 }, { 1, 6 } }, Transparency = { { 0, 0 }, { 0.5, 0.3 }, { 1, 1 } }, Color = { { 0, "#FFE08A" }, { 0.4, "#FF6A00" }, { 1, "#3A1A0A" } }, LightEmission = 0.8, LightInfluence = 0, Drag = 4, Rotation = { 0, 360 } },
+            Sparks = { burst = 30, Texture = TEX_SPARK, Lifetime = { 0.5, 1.2 }, Speed = { 30, 60 }, SpreadAngle = { 180, 180 }, Size = { { 0, 0.4 }, { 1, 0 } }, Color = "#FFC060", LightEmission = 1, Drag = 3, Acceleration = { 0, -20, 0 }, Orientation = "VelocityParallel" },
+            Smoke = { burst = 12, Texture = TEX_SMOKE, Lifetime = { 2, 3.5 }, Speed = { 4, 10 }, SpreadAngle = { 180, 180 }, Size = { { 0, 3 }, { 1, 9 } }, Transparency = { { 0, 0.3 }, { 1, 1 } }, Color = "#3C3C3C", Drag = 2, Acceleration = { 0, 2, 0 }, Rotation = { 0, 360 } },
+        },
+    },
+    hit = {
+        kind = "point",
+        about = "burst: small impact sparks and flash (melee, bullets)",
+        emitters = {
+            Sparks = { burst = 12, Texture = TEX_SPARK, Lifetime = { 0.2, 0.4 }, Speed = { 15, 30 }, SpreadAngle = { 60, 60 }, Size = { { 0, 0.3 }, { 1, 0 } }, Color = "#FFFFFF", LightEmission = 1, Drag = 5, Orientation = "VelocityParallel" },
+            Flash = { burst = 1, Texture = TEX_SPARKLE, Lifetime = { 0.08, 0.12 }, Speed = 0, Size = { { 0, 1 }, { 1, 2.5 } }, Transparency = { { 0, 0 }, { 1, 1 } }, LightEmission = 1, LightInfluence = 0 },
+        },
+    },
+    dust = {
+        kind = "point",
+        about = "burst: dust puff (landing, footsteps, sliding)",
+        emitters = {
+            Dust = { burst = 10, Texture = TEX_SMOKE, Lifetime = { 0.6, 1.2 }, Speed = { 3, 6 }, SpreadAngle = { 80, 80 }, EmissionDirection = "Top", Size = { { 0, 0.8 }, { 1, 2.5 } }, Transparency = { { 0, 0.5 }, { 1, 1 } }, Color = "#B8A58A", Drag = 4, Acceleration = { 0, 0.5, 0 }, LightInfluence = 1, Rotation = { 0, 360 } },
+        },
+    },
+    heal = {
+        kind = "point",
+        about = "rising green sparkles (healing, buffs)",
+        emitters = {
+            Heal = { Texture = TEX_SPARKLE, Rate = 10, Lifetime = { 1, 1.6 }, Speed = { 2, 3.5 }, SpreadAngle = { 15, 15 }, EmissionDirection = "Top", Size = { { 0, 0.3 }, { 0.5, 0.45 }, { 1, 0 } }, Color = { "#B6FFB0", "#3DDC84" }, LightEmission = 1, LightInfluence = 0, Drag = 1 },
+        },
+    },
+    magic_aura = {
+        kind = "point",
+        about = "swirling purple-blue motes with a soft light (magic items, portals)",
+        emitters = {
+            Aura = { Texture = TEX_SPARKLE, Rate = 20, Lifetime = { 1, 2 }, Speed = { 0.5, 1.5 }, SpreadAngle = { 180, 180 }, Size = { { 0, 0.25 }, { 0.5, 0.4 }, { 1, 0 } }, Color = { "#C79BFF", "#5B8CFF" }, LightEmission = 1, LightInfluence = 0, RotSpeed = { -180, 180 }, Drag = 1, Acceleration = { 0, 1, 0 } },
+        },
+        light = { Color = "#9B7BFF", Brightness = 1, Range = 8 },
+    },
+    confetti = {
+        kind = "point",
+        about = "burst: colorful confetti shower (wins, rewards)",
+        emitters = {
+            Confetti = { burst = 60, Texture = TEX_SPARKLE, Lifetime = { 2, 3 }, Speed = { 20, 35 }, SpreadAngle = { 35, 35 }, EmissionDirection = "Top", Size = 0.3, Color = { { 0, "#FF4D6D" }, { 0.25, "#FFD23F" }, { 0.5, "#3BCEAC" }, { 0.75, "#4D96FF" }, { 1, "#B15EFF" } }, Acceleration = { 0, -15, 0 }, Drag = 1.5, Rotation = { 0, 360 }, RotSpeed = { -360, 360 }, LightEmission = 0.3 },
+        },
+    },
+    rain = {
+        kind = "area",
+        about = "rain falling from an 80x80 stud area (place it above the play area)",
+        emitters = {
+            Rain = { Texture = TEX_SPARKLE, Rate = 400, Lifetime = { 1, 1.5 }, Speed = { 60, 80 }, EmissionDirection = "Bottom", Shape = "Box", ShapeStyle = "Volume", Size = 0.2, Squash = 3, Orientation = "VelocityParallel", Color = "#AFC8E0", Transparency = 0.4, LightInfluence = 1, Acceleration = { 0, -10, 0 } },
+        },
+    },
+    snow = {
+        kind = "area",
+        about = "snow drifting down from an 80x80 stud area",
+        emitters = {
+            Snow = { Texture = TEX_SPARKLE, Rate = 120, Lifetime = { 6, 10 }, Speed = { 3, 6 }, EmissionDirection = "Bottom", Shape = "Box", ShapeStyle = "Volume", Size = { { 0, 0.25 }, { 1, 0.2 } }, Color = "#FFFFFF", Transparency = { { 0, 0.1 }, { 0.9, 0.2 }, { 1, 1 } }, RotSpeed = { -60, 60 }, Acceleration = { 1, -1, 0.5 }, Drag = 0.3, LightInfluence = 1 },
+        },
+    },
+    bubbles = {
+        kind = "point",
+        about = "rising bubbles (underwater, potions)",
+        emitters = {
+            Bubbles = { Texture = TEX_SPARKLE, Rate = 6, Lifetime = { 2, 4 }, Speed = { 2, 4 }, SpreadAngle = { 15, 15 }, EmissionDirection = "Top", Size = { { 0, 0.2 }, { 1, 0.45 } }, Transparency = { { 0, 0.3 }, { 0.8, 0.4 }, { 1, 1 } }, Color = "#CFF6FF", LightEmission = 0.3, Acceleration = { 0, 1, 0 }, Drag = 0.8, RotSpeed = { -40, 40 } },
+        },
+    },
+    light_flash = {
+        kind = "point",
+        about = "burst: a bright flash sprite (muzzle flash, spell cast); pair with a PointLight tween in scripts",
+        emitters = {
+            Flash = { burst = 1, Texture = TEX_SPARKLE, Lifetime = { 0.1, 0.15 }, Speed = 0, Size = { { 0, 2 }, { 1, 6 } }, Transparency = { { 0, 0 }, { 1, 1 } }, Color = "#FFFFFF", LightEmission = 1, LightInfluence = 0 },
+        },
+    },
+    beam = {
+        kind = "beam",
+        about = "glowing beam between two parts (lasers, links, tethers)",
+        beam = { Color = { "#7FDBFF", "#B388FF" }, Width0 = 0.6, Width1 = 0.6, LightEmission = 1, LightInfluence = 0, FaceCamera = true, Segments = 12, Transparency = 0.1 },
+    },
+    trail = {
+        kind = "trail",
+        about = "motion trail on a moving part (swords, projectiles, dashes)",
+        trail = { Lifetime = 0.35, MinLength = 0.05, Color = { "#FFFFFF", "#7FDBFF" }, Transparency = { { 0, 0.2 }, { 1, 1 } }, WidthScale = { { 0, 1 }, { 1, 0 } }, LightEmission = 0.6, FaceCamera = true },
+    },
+}
+
+-- Scale sizes, speeds, and ranges of an effect by `f`.
+local function scaleEffect(inst: Instance, f: number)
+    local function scaleSeq(seq: NumberSequence): NumberSequence
+        local kps = {}
+        for _, kp in ipairs(seq.Keypoints) do
+            table.insert(kps, NumberSequenceKeypoint.new(kp.Time, kp.Value * f, kp.Envelope * f))
+        end
+        return NumberSequence.new(kps)
+    end
+    if inst:IsA("ParticleEmitter") then
+        inst.Size = scaleSeq(inst.Size)
+        inst.Speed = NumberRange.new(inst.Speed.Min * f, inst.Speed.Max * f)
+        inst.Acceleration *= f
+    elseif inst:IsA("Light") then
+        (inst :: any).Range *= f
+    elseif inst:IsA("Beam") then
+        inst.Width0 *= f
+        inst.Width1 *= f
+    end
+end
+
+local function buildEmitter(name: string, props: any, errors: { string }): ParticleEmitter
+    local e = Instance.new("ParticleEmitter")
+    e.Name = name
+    local p = table.clone(props)
+    local burst = p.burst
+    p.burst = nil
+    applyProps(e, p, errors, name, nil, nil)
+    if burst then
+        e.Rate = 0
+        e:SetAttribute("EmitCount", burst)
+    end
+    return e
+end
+
+-- Apply caller overrides to every created instance that has the property.
+local function applyOverrides(created: { Instance }, overrides: any, errors: { string })
+    if type(overrides) ~= "table" then
+        return
+    end
+    local props = table.clone(overrides)
+    local scale = tonumber(props.scale)
+    props.scale = nil
+    for key, raw in pairs(props) do
+        local used = false
+        for _, inst in ipairs(created) do
+            if readProp(inst, key) then
+                local ok, err = setProperty(inst, key, raw)
+                if ok then
+                    used = true
+                else
+                    table.insert(errors, `{inst.Name}.{key}: {err}`)
+                end
+            end
+        end
+        if not used then
+            table.insert(errors, `properties.{key}: no part of this effect has that property`)
+        end
+    end
+    if scale and scale > 0 then
+        for _, inst in ipairs(created) do
+            scaleEffect(inst, scale)
+        end
+    end
+end
+
+-- The attachment an effect is built into on `parent` (a Part, Attachment, or Model).
+local function effectHost(parent: Instance): BasePart?
+    if parent:IsA("BasePart") then
+        return parent
+    end
+    if parent:IsA("Model") then
+        return (parent :: Model).PrimaryPart or parent:FindFirstChildWhichIsA("BasePart", true) :: BasePart?
+    end
+    return nil
+end
+
+handlers.vfx_create = function(payload)
+    local preset = VFX_PRESETS[payload.preset]
+    if not preset then
+        return { error = "unknown preset: " .. tostring(payload.preset) }
+    end
+    local name = tostring(payload.name or payload.preset)
+    return withRecording("MCP vfx create", function()
+        local errors: { string } = {}
+        local created: { Instance } = {}
+        local root: Instance
+
+        if preset.kind == "beam" then
+            local function endpoint(path: any, attName: string): Attachment
+                local inst = resolvePath(path)
+                if not inst then
+                    error("beam end not found: " .. tostring(path))
+                end
+                if inst:IsA("Attachment") then
+                    return inst
+                end
+                local host = effectHost(inst)
+                if not host then
+                    error(`{pathOf(inst)} can't hold a beam end (use a Part, Model, or Attachment)`)
+                end
+                local att = Instance.new("Attachment")
+                att.Name = attName
+                att.Parent = host
+                return att
+            end
+            local beam = Instance.new("Beam")
+            beam.Name = name
+            applyProps(beam, preset.beam, errors, name, nil, nil)
+            table.insert(created, beam)
+            applyOverrides(created, payload.properties, errors)
+            if payload.template then
+                beam.Parent = ensureChild(game:GetService("ReplicatedStorage"), "Folder", "VFX")
+                return withErrors({ path = pathOf(beam), preset = payload.preset, template = true, note = "set Attachment0/Attachment1 in the script that uses it" }, errors)
+            end
+            local a0 = endpoint(payload.from, name .. "_A0")
+            local a1 = endpoint(payload.to, name .. "_A1")
+            beam.Attachment0 = a0
+            beam.Attachment1 = a1
+            beam.Parent = a0.Parent
+            return withErrors({ path = pathOf(beam), preset = payload.preset }, errors)
+        end
+
+        if preset.kind == "trail" then
+            local trail = Instance.new("Trail")
+            trail.Name = name
+            applyProps(trail, preset.trail, errors, name, nil, nil)
+            table.insert(created, trail)
+            applyOverrides(created, payload.properties, errors)
+            if payload.template then
+                trail.Parent = ensureChild(game:GetService("ReplicatedStorage"), "Folder", "VFX")
+                return withErrors({ path = pathOf(trail), preset = payload.preset, template = true, note = "the script adds two Attachments to the moving part and sets Attachment0/Attachment1" }, errors)
+            end
+            local parentInst = resolvePath(payload.parent)
+            local host = if parentInst then effectHost(parentInst) else nil
+            if not host then
+                error("trail needs `parent`: the moving Part (or a Model with parts)")
+            end
+            local h = host :: BasePart
+            local top = Instance.new("Attachment")
+            top.Name = name .. "_Top"
+            top.Position = Vector3.new(0, h.Size.Y / 2, 0)
+            top.Parent = h
+            local bottom = Instance.new("Attachment")
+            bottom.Name = name .. "_Bottom"
+            bottom.Position = Vector3.new(0, -h.Size.Y / 2, 0)
+            bottom.Parent = h
+            trail.Attachment0 = top
+            trail.Attachment1 = bottom
+            trail.Parent = h
+            return withErrors({ path = pathOf(trail), preset = payload.preset, note = "trails only draw while the part moves" }, errors)
+        end
+
+        -- Particle presets.
+        local isArea = preset.kind == "area"
+        local container: Instance
+        if payload.template then
+            local folder = ensureChild(game:GetService("ReplicatedStorage"), "Folder", "VFX")
+            local old = folder:FindFirstChild(name)
+            if old then
+                old:Destroy()
+            end
+            if isArea then
+                local part = invisiblePart(name, Vector3.new(80, 1, 80), Vector3.zero)
+                container = part
+            else
+                local att = Instance.new("Attachment")
+                att.Name = name
+                container = att
+            end
+            root = container
+        else
+            local parentInst = if payload.parent then resolvePath(payload.parent) else nil
+            if payload.parent and not parentInst then
+                error("parent not found: " .. tostring(payload.parent))
+            end
+            local position = toVector3(payload.position)
+            if isArea then
+                if parentInst and parentInst:IsA("BasePart") then
+                    container = parentInst
+                    root = parentInst
+                else
+                    local pos = position or (if parentInst then (effectHost(parentInst) or workspace.Terrain).Position + Vector3.new(0, 60, 0) else Vector3.new(0, 60, 0))
+                    local part = invisiblePart(name, Vector3.new(80, 1, 80), pos)
+                    part.Parent = workspace
+                    container = part
+                    root = part
+                end
+            elseif parentInst and parentInst:IsA("Attachment") then
+                container = parentInst
+                root = parentInst
+            else
+                local host: BasePart
+                if parentInst then
+                    local h = effectHost(parentInst)
+                    if not h then
+                        error(`{pathOf(parentInst)} can't hold an effect (use a Part, Model, or Attachment)`)
+                    end
+                    host = h :: BasePart
+                else
+                    if not position then
+                        error("give `parent` or `position`")
+                    end
+                    local holder = invisiblePart(name .. "Holder", Vector3.one, position :: Vector3)
+                    holder.Parent = workspace
+                    host = holder
+                end
+                local att = Instance.new("Attachment")
+                att.Name = name
+                att.Parent = host
+                container = att
+                root = att
+            end
+        end
+
+        local names = {}
+        for emitterName in pairs(preset.emitters) do
+            table.insert(names, emitterName)
+        end
+        table.sort(names)
+        for _, emitterName in ipairs(names) do
+            local e = buildEmitter(emitterName, preset.emitters[emitterName], errors)
+            e.Parent = container
+            table.insert(created, e)
+        end
+        if preset.light then
+            local light = Instance.new("PointLight")
+            light.Name = name .. "Light"
+            applyProps(light, preset.light, errors, "light", nil, nil)
+            light.Parent = container
+            table.insert(created, light)
+        end
+        applyOverrides(created, payload.properties, errors)
+        if payload.template then
+            root.Parent = ensureChild(game:GetService("ReplicatedStorage"), "Folder", "VFX")
+        end
+        local bursts = 0
+        for _, inst in ipairs(created) do
+            if inst:GetAttribute("EmitCount") then
+                bursts += 1
+            end
+        end
+        local out: any = { path = pathOf(root), preset = payload.preset, emitters = #created, template = payload.template or nil }
+        if bursts > 0 then
+            out.note = "burst effect: nothing shows until emitted; preview with vfx emit, and in scripts call emitter:Emit(emitter:GetAttribute(\"EmitCount\"))"
+        end
+        return withErrors(out, errors)
+    end)
+end
+
+handlers.vfx_emit = function(payload)
+    local found, missing = resolveMany(payload.paths)
+    local emitters, particles = 0, 0
+    for _, inst in ipairs(found) do
+        local list: { Instance } = {}
+        if inst:IsA("ParticleEmitter") then
+            table.insert(list, inst)
+        end
+        for _, d in ipairs(inst:GetDescendants()) do
+            if d:IsA("ParticleEmitter") then
+                table.insert(list, d)
+            end
+        end
+        for _, e in ipairs(list) do
+            local count = math.clamp(math.floor(tonumber(payload.count) or tonumber(e:GetAttribute("EmitCount")) or 20), 1, 500)
+            ;(e :: ParticleEmitter):Emit(count)
+            emitters += 1
+            particles += count
+        end
+    end
+    local out: any = { ok = emitters > 0, emitters = emitters, particles = particles }
+    if #missing > 0 then
+        out.errors = { "not found: " .. table.concat(missing, ", ") }
+    end
+    if emitters == 0 then
+        out.error = "no ParticleEmitters under those paths"
+    end
+    return out
+end
+
+handlers.vfx_presets = function(_payload)
+    local list = {}
+    for name, p in pairs(VFX_PRESETS) do
+        local parts = {}
+        for emitterName, e in pairs(p.emitters or {}) do
+            table.insert(parts, emitterName .. (if e.burst then ` (burst {e.burst})` else ""))
+        end
+        table.sort(parts)
+        table.insert(list, { name = name, kind = p.kind, about = p.about, emitters = if #parts > 0 then parts else nil })
+    end
+    table.sort(list, function(a, b)
+        return a.name < b.name
+    end)
+    return { presets = list }
+end
+end -- vfx
+
+-- ---------------------------------------------------------------------------
+-- audio
+-- ---------------------------------------------------------------------------
+do
+
+local audioPreviews: { Instance } = {}
+
+handlers.audio_preview = function(payload)
+    local id = math.floor(tonumber(payload.sound_id) or 0)
+    if id <= 0 then
+        return { error = "sound_id must be a numeric asset id" }
+    end
+    local sound = Instance.new("Sound")
+    sound.Name = "MCP_AudioPreview"
+    sound.Archivable = false
+    sound.SoundId = "rbxassetid://" .. tostring(id)
+    sound.Volume = math.clamp(tonumber(payload.volume) or 0.5, 0, 10)
+    local pos = toVector3(payload.position)
+    local holder: Instance = sound
+    if pos then
+        local part = invisiblePart("MCP_AudioPreview", Vector3.one, pos)
+        part.Archivable = false
+        part.Parent = workspace
+        sound.Parent = part
+        holder = part
+    else
+        sound.Parent = SoundService
+    end
+    local logs = {}
+    local conn = LogService.MessageOut:Connect(function(msg)
+        if string.find(msg, tostring(id), 1, true) then
+            table.insert(logs, msg)
+        end
+    end)
+    local deadline = os.clock() + 8
+    while not sound.IsLoaded and os.clock() < deadline and #logs == 0 do
+        task.wait(0.1)
+    end
+    conn:Disconnect()
+    if not sound.IsLoaded then
+        holder:Destroy()
+        return {
+            ok = false,
+            loaded = false,
+            error = if #logs > 0 then logs[1] else "didn't load within 8 s: wrong id, not an audio asset, or not shared with this experience",
+        }
+    end
+    local duration = math.clamp(tonumber(payload.duration) or 3, 0.1, 60)
+    -- PlayLocalSound works in Edit mode; a positioned preview plays in 3D instead.
+    local playedLocal = not pos and pcall(function()
+        SoundService:PlayLocalSound(sound)
+    end)
+    if not playedLocal then
+        sound:Play()
+    end
+    table.insert(audioPreviews, holder)
+    task.delay(duration, function()
+        if holder.Parent then
+            holder:Destroy()
+        end
+    end)
+    local info: any = nil
+    pcall(function()
+        info = MarketplaceService:GetProductInfoAsync(id)
+    end)
+    return {
+        ok = true,
+        loaded = true,
+        length = r3(sound.TimeLength),
+        name = if info then info.Name else nil,
+        creator = if info and info.Creator then info.Creator.Name else nil,
+        playing_for = duration,
+    }
+end
+
+handlers.audio_stop = function(_payload)
+    local stopped = 0
+    for _, inst in ipairs(audioPreviews) do
+        if inst.Parent then
+            inst:Destroy()
+            stopped += 1
+        end
+    end
+    table.clear(audioPreviews)
+    return { ok = true, stopped = stopped }
+end
+
+local SOUND_EFFECTS: { [string]: string } = {
+    reverb = "ReverbSoundEffect",
+    equalizer = "EqualizerSoundEffect",
+    compressor = "CompressorSoundEffect",
+    echo = "EchoSoundEffect",
+    chorus = "ChorusSoundEffect",
+    distortion = "DistortionSoundEffect",
+    flange = "FlangeSoundEffect",
+    pitchshift = "PitchShiftSoundEffect",
+    pitch_shift = "PitchShiftSoundEffect",
+    tremolo = "TremoloSoundEffect",
+}
+
+local function addSoundEffects(parent: Instance, effects: any, errors: { string }, label: string)
+    for i, fx in ipairs(listOf(effects)) do
+        local className = if type(fx) == "table" then SOUND_EFFECTS[string.lower(tostring(fx.type))] else nil
+        if not className then
+            table.insert(errors, `{label}.effects[{i}]: type must be Reverb, Equalizer, Compressor, Echo, Chorus, Distortion, Flange, PitchShift, or Tremolo`)
+            continue
+        end
+        local e = Instance.new(className)
+        local props = table.clone(fx)
+        props.type = nil
+        applyProps(e, props, errors, `{label}.{className}`, nil, nil)
+        e.Parent = parent
+    end
+end
+
+local function soundGroup(name: string): Instance
+    local existing = SoundService:FindFirstChild(name)
+    if existing and existing:IsA("SoundGroup") then
+        return existing
+    end
+    local g = Instance.new("SoundGroup")
+    g.Name = name
+    g.Parent = SoundService
+    return g
+end
+
+handlers.audio_create = function(payload)
+    return withRecording("MCP audio create", function()
+        local errors: { string } = {}
+        local groups, sounds = {}, {}
+        for i, gs in ipairs(listOf(payload.groups)) do
+            if type(gs) ~= "table" or type(gs.name) ~= "string" then
+                table.insert(errors, `groups[{i}]: needs name`)
+                continue
+            end
+            local g = soundGroup(gs.name)
+            if gs.volume ~= nil then
+                setProperty(g, "Volume", gs.volume)
+            end
+            if gs.effects then
+                addSoundEffects(g, gs.effects, errors, gs.name)
+            end
+            table.insert(groups, pathOf(g))
+        end
+        for i, item in ipairs(listOf(payload.items)) do
+            if type(item) ~= "table" or item.sound_id == nil then
+                table.insert(errors, `items[{i}]: needs sound_id`)
+                continue
+            end
+            local parent = resolvePath(item.parent or "SoundService")
+            if not parent then
+                table.insert(errors, `items[{i}]: parent not found: {item.parent}`)
+                continue
+            end
+            local s = Instance.new("Sound")
+            local label = tostring(item.name or `items[{i}]`)
+            s.Name = tostring(item.name or "Sound")
+            local props: { [string]: any } = { SoundId = item.sound_id, Volume = item.volume or 0.5, Looped = item.looped == true }
+            if item.playback_speed ~= nil then
+                props.PlaybackSpeed = item.playback_speed
+            end
+            if type(item.rolloff) == "table" then
+                props.RollOffMinDistance = item.rolloff.min
+                props.RollOffMaxDistance = item.rolloff.max
+                props.RollOffMode = item.rolloff.mode
+            end
+            applyProps(s, props, errors, label, nil, nil)
+            applyProps(s, item.properties, errors, label, nil, nil)
+            if type(item.group) == "string" then
+                s.SoundGroup = soundGroup(item.group) :: SoundGroup
+            end
+            addSoundEffects(s, item.effects, errors, label)
+            s.Parent = parent
+            local spatial = parent:IsA("BasePart") or parent:IsA("Attachment")
+            table.insert(sounds, { path = pathOf(s), spatial = spatial })
+        end
+        return withErrors({ sounds = sounds, groups = groups }, errors)
+    end)
+end
+
+handlers.audio_inspect = function(payload)
+    local root = resolvePath(payload.root or "game")
+    if not root then
+        return { error = "root not found: " .. tostring(payload.root) }
+    end
+    local sounds, groups = {}, {}
+    local total = 0
+    for _, d in ipairs(root:GetDescendants()) do
+        if d:IsA("Sound") then
+            total += 1
+            if #sounds < 150 then
+                local s = d :: Sound
+                local parent = s.Parent
+                table.insert(sounds, {
+                    path = pathOf(s),
+                    id = string.match(s.SoundId, "%d+"),
+                    volume = r3(s.Volume),
+                    looped = s.Looped or nil,
+                    playing = s.Playing or nil,
+                    group = if s.SoundGroup then s.SoundGroup.Name else nil,
+                    spatial = if parent and (parent:IsA("BasePart") or parent:IsA("Attachment")) then true else nil,
+                })
+            end
+        elseif d:IsA("SoundGroup") then
+            local fx = {}
+            for _, c in ipairs(d:GetChildren()) do
+                if c:IsA("SoundEffect") then
+                    table.insert(fx, c.ClassName)
+                end
+            end
+            table.insert(groups, { path = pathOf(d), volume = r3((d :: SoundGroup).Volume), effects = if #fx > 0 then fx else nil })
+        end
+    end
+    return { sounds = sounds, total = total, groups = groups }
+end
+end -- audio
+
+-- ---------------------------------------------------------------------------
+-- asset: info, insert (with a script scan), image ids, EditableMesh import
+-- ---------------------------------------------------------------------------
+do
+
+handlers.get_asset_info = function(payload)
+    local id = tonumber(payload.asset_id)
+    if not id then
+        return { error = "asset_id must be a number" }
+    end
+    local infoType = if payload.info_type == "Bundle" then Enum.InfoType.Bundle else Enum.InfoType.Asset
+    local ok, info = pcall(function()
+        return MarketplaceService:GetProductInfoAsync(id, infoType)
+    end)
+    if not ok then
+        ok, info = pcall(function()
+            return MarketplaceService:GetProductInfo(id, infoType)
+        end)
+    end
+    if not ok then
+        return { error = "GetProductInfo failed: " .. tostring(info) }
+    end
+    local typeName: string? = nil
+    for _, item in ipairs(Enum.AssetType:GetEnumItems()) do
+        if item.Value == info.AssetTypeId then
+            typeName = item.Name
+            break
+        end
+    end
+    return {
+        ok = true,
+        id = id,
+        name = info.Name,
+        description = if type(info.Description) == "string" then string.sub(info.Description, 1, 300) else nil,
+        creator = if info.Creator then info.Creator.Name else nil,
+        asset_type = typeName or info.AssetTypeId,
+        price = info.PriceInRobux,
+        is_for_sale = info.IsForSale,
+    }
+end
+
+-- Patterns that deserve a look in free-model scripts.
+local SUSPICIOUS = {
+    { pattern = "require%s*%(%s*%d%d%d%d+", flag = "requires a module by asset id (classic backdoor)" },
+    { pattern = "getfenv", flag = "getfenv" },
+    { pattern = "setfenv", flag = "setfenv" },
+    { pattern = "loadstring", flag = "loadstring" },
+    { pattern = "string%.reverse", flag = "string.reverse (obfuscation)" },
+    { pattern = "\\%d%d%d?\\%d%d%d?\\%d%d%d?", flag = "escaped byte strings (obfuscation)" },
+    { pattern = "InsertService", flag = "InsertService (loads more assets at runtime)" },
+    { pattern = "TeleportService", flag = "TeleportService" },
+    { pattern = "HttpService", flag = "HttpService" },
+    { pattern = "MarketplaceService", flag = "MarketplaceService (purchase prompts)" },
+}
+
+local function scanScripts(roots: { Instance }): { any }
+    local out = {}
+    for _, root in ipairs(roots) do
+        local all = root:GetDescendants()
+        table.insert(all, root)
+        for _, d in ipairs(all) do
+            if d:IsA("LuaSourceContainer") then
+                local okSrc, src = readProp(d, "Source")
+                local flags = {}
+                if okSrc and type(src) == "string" then
+                    for _, rule in ipairs(SUSPICIOUS) do
+                        if string.find(src, rule.pattern) then
+                            table.insert(flags, rule.flag)
+                        end
+                    end
+                end
+                table.insert(out, { path = pathOf(d), class = d.ClassName, flags = if #flags > 0 then flags else nil })
+            end
+        end
+    end
+    return out
+end
+
+local function insertAsset(assetId: number, parent: Instance, retries: number, rename: string?): any
+    local model: Instance? = nil
+    local lastErr: any = nil
+    for attempt = 1, retries do
+        local ok, res = pcall(function()
+            return InsertService:LoadAsset(assetId)
+        end)
+        if ok and res then
+            model = res
+            break
+        end
+        lastErr = res
+        if attempt < retries then
+            task.wait(1.5)
+        end
+    end
+    if not model then
+        return { error = `LoadAsset failed (private, still in moderation, or not a model): {lastErr}` }
+    end
+    local container = model :: Instance
+    return withRecording("MCP asset insert", function()
+        local inserted: { Instance } = {}
+        for _, child in ipairs(container:GetChildren()) do
+            if rename and child:IsA("BasePart") then
+                child.Name = rename
+            end
+            child.Parent = parent
+            table.insert(inserted, child)
+        end
+        container:Destroy()
+        local paths = {}
+        for _, inst in ipairs(inserted) do
+            table.insert(paths, pathOf(inst))
+        end
+        local scripts = scanScripts(inserted)
+        local out: any = { ok = true, inserted = paths }
+        if #scripts > 0 then
+            out.scripts = scripts
+            for _, s in ipairs(scripts) do
+                if s.flags then
+                    out.warning = "some inserted scripts look risky; read them (explore read_script) before playtesting, or delete them"
+                    break
+                end
+            end
+        end
+        return out
+    end)
+end
+
+handlers.insert_model = function(payload)
+    local parent = resolvePath(payload.parent or "Workspace")
+    if not parent then
+        return { error = "parent not found: " .. tostring(payload.parent) }
+    end
+    local id = tonumber(payload.assetId)
+    if not id then
+        return { error = "asset id must be numeric" }
+    end
+    return insertAsset(id, parent, 1, nil)
+end
+
+handlers.insert_uploaded_model = function(payload)
+    local parent = resolvePath(payload.parent or "Workspace")
+    if not parent then
+        return { error = "parent not found: " .. tostring(payload.parent) }
+    end
+    local id = tonumber(payload.assetId)
+    if not id then
+        return { error = "asset id must be numeric" }
+    end
+    return insertAsset(id, parent, 6, payload.name)
+end
+
+-- A Decal asset id -> the image id that ImageLabel.Image / Texture need.
+handlers.resolve_image_id = function(payload)
+    local decalId = tonumber(payload.decal_id)
+    if not decalId then
+        return { error = "decal_id must be numeric" }
+    end
+    local lastErr: any = nil
+    for attempt = 1, 6 do
+        local ok, model = pcall(function()
+            return InsertService:LoadAsset(decalId)
+        end)
+        if ok and model then
+            local decal = model:FindFirstChildWhichIsA("Decal", true)
+            local texture = if decal then (decal :: Decal).Texture else nil
+            model:Destroy()
+            local imageId = if texture then string.match(texture, "%d+$") or string.match(texture, "id=(%d+)") else nil
+            if imageId then
+                return { ok = true, decal_id = decalId, image_id = tonumber(imageId) }
+            end
+            lastErr = "the asset has no Decal texture"
+            break
+        end
+        lastErr = model
+        if attempt < 6 then
+            task.wait(2)
+        end
+    end
+    return { error = "couldn't resolve the image id: " .. tostring(lastErr) }
+end
+
+-- Module-level EditableMesh batch sessions.
+local emSessions: { [string]: { em: any, vertMap: { [number]: number } } } = {}
+
+-- editable_mesh_build: assemble an AssetService EditableMesh across batches,
+-- then CreateMeshPartAsync it into the workspace (asset import without Open Cloud).
+handlers.editable_mesh_build = function(payload)
+    local sessionId = tostring(payload.sessionId)
+    local session = emSessions[sessionId]
+    if not session then
+        local ok, em = pcall(function()
+            return AssetService:CreateEditableMesh()
+        end)
+        if not ok then
+            return { error = "CreateEditableMesh failed: " .. tostring(em) }
+        end
+        session = { em = em, vertMap = {} }
+        emSessions[sessionId] = session
+    end
+    local em = session.em
+
+    local okAppend, appendErr = pcall(function()
+        for i, v in ipairs(payload.vertices or {}) do
+            local globalIndex = (payload.vertexBase or 0) + (i - 1)
+            session.vertMap[globalIndex] = em:AddVertex(Vector3.new(v[1], v[2], v[3]))
+        end
+        for _, t in ipairs(payload.triangles or {}) do
+            local a, b, c = session.vertMap[t[1]], session.vertMap[t[2]], session.vertMap[t[3]]
+            if a and b and c then
+                em:AddTriangle(a, b, c)
+            end
+        end
+    end)
+    if not okAppend then
+        emSessions[sessionId] = nil
+        return { error = "editable_mesh append failed: " .. tostring(appendErr) }
+    end
+
+    if not payload.finalize then
+        return { ok = true, sessionId = sessionId, received = #(payload.vertices or {}) }
+    end
+
+    local parent = resolvePath(payload.parent or "Workspace")
+    if not parent then
+        emSessions[sessionId] = nil
+        return { error = "parent not found" }
+    end
+    -- CreateMeshPartAsync yields: build outside the recording.
+    local okBuild, meshPartOrErr = pcall(function()
+        return AssetService:CreateMeshPartAsync(Content.fromObject(em))
+    end)
+    emSessions[sessionId] = nil
+    if not okBuild or typeof(meshPartOrErr) ~= "Instance" then
+        return { error = "CreateMeshPartAsync/Content.fromObject failed (needs a Studio with EditableMesh + Content support): " .. tostring(meshPartOrErr) }
+    end
+    local meshPart = meshPartOrErr
+    return withRecording("MCP asset import", function()
+        meshPart.Name = payload.name or "BlenderMesh"
+        meshPart.Parent = parent
+        return { ok = true, path = pathOf(meshPart), note = "EditableMesh import: geometry only (no materials); upload through Open Cloud for textures" }
+    end)
+end
+end -- asset
+
+-- ---------------------------------------------------------------------------
+-- view: camera, selection, highlights, markers
+-- ---------------------------------------------------------------------------
+do
+
+-- Camera directions. "front" looks at a model's front: Roblox models face -Z.
+local CAMERA_DIRS: { [string]: Vector3 } = {
+    front = Vector3.new(0, 0.15, -1).Unit,
+    back = Vector3.new(0, 0.15, 1).Unit,
+    left = Vector3.new(-1, 0.15, 0).Unit,
+    right = Vector3.new(1, 0.15, 0).Unit,
+    top = Vector3.new(0, 1, -0.001).Unit,
+    bottom = Vector3.new(0, -1, -0.001).Unit,
+    isometric = Vector3.new(1, 1, -1).Unit,
+}
+
+handlers.set_camera = function(payload)
+    local cam = workspace.CurrentCamera
+    if not cam then
+        return { error = "no CurrentCamera" }
+    end
+    local pos = toVector3(payload.position)
+    local look = toVector3(payload.look_at)
+    local preset = payload.preset
+    if preset ~= nil then
+        local dir = CAMERA_DIRS[preset]
+        if not dir then
+            return { error = "preset must be front, back, left, right, top, bottom, or isometric" }
+        end
+        local center = look or Vector3.zero
+        local radius = 10
+        if payload.target_path then
+            local t = resolvePath(payload.target_path)
+            if not t then
+                return { error = "target not found: " .. tostring(payload.target_path) }
+            end
+            local mn, mx = computeBounds(t)
+            if mn and mx then
+                center = (mn + mx) / 2
+                radius = math.max((mx - mn).Magnitude / 2, 1)
+            elseif t:IsA("Attachment") then
+                center = (t :: Attachment).WorldPosition
+            end
+        end
+        -- Distance that fits the bounding sphere in the vertical field of view.
+        local fov = math.rad(cam.FieldOfView)
+        local distance = tonumber(payload.distance) or (radius / math.sin(fov / 2)) * 1.1
+        pos = center + dir * distance
+        look = center
+    end
+    if not pos or not look then
+        return { error = "camera needs `preset` (+ target) or `position` + `look_at`" }
+    end
+    cam.CFrame = CFrame.lookAt(pos, look)
+    cam.Focus = CFrame.new(look)
+    return { ok = true, position = v3list(pos), look_at = v3list(look) }
+end
+
+local cameraSnapshots: { [string]: CFrame } = {}
+
+handlers.snapshot_camera = function(payload)
+    local cam = workspace.CurrentCamera
+    if not cam then
+        return { error = "no CurrentCamera" }
+    end
+    local name = tostring(payload.name or "default")
+    cameraSnapshots[name] = cam.CFrame
+    return { ok = true, saved = name, position = v3list(cam.CFrame.Position) }
+end
+
+handlers.restore_camera = function(payload)
+    local cam = workspace.CurrentCamera
+    if not cam then
+        return { error = "no CurrentCamera" }
+    end
+    local name = tostring(payload.name or "default")
+    local cf = cameraSnapshots[name]
+    if not cf then
+        return { error = `no saved camera named "{name}"` }
+    end
+    cam.CFrame = cf
+    return { ok = true, restored = name }
+end
+
+handlers.select_instance = function(payload)
+    local found, missing = resolveMany(payload.paths)
+    Selection:Set(found)
+    if payload.focus and #found > 0 then
+        handlers.set_camera({ preset = "isometric", target_path = pathOf(found[1]) })
+    end
+    return { ok = #found > 0, selected = #found, missing = if #missing > 0 then missing else nil }
+end
+
+local MARKER_FOLDER = "__MCP_Markers"
+local HIGHLIGHT_FOLDER = "__MCP_Highlights"
+
+-- Debug folders are not archivable: they are never saved with the place.
+local function debugFolder(name: string): Instance
+    local folder = workspace:FindFirstChild(name)
+    if not folder then
+        folder = Instance.new("Folder")
+        folder.Name = name
+        folder.Archivable = false
+        folder.Parent = workspace
+    end
+    return folder :: Instance
+end
+
+handlers.view_highlight = function(payload)
+    local found, missing = resolveMany(payload.paths)
+    local color = toColor3(payload.color or "#00E5FF") or Color3.fromRGB(0, 229, 255)
+    local folder = debugFolder(HIGHLIGHT_FOLDER)
+    local made = 0
+    for _, inst in ipairs(found) do
+        if made >= 30 then
+            break
+        end
+        local h = Instance.new("Highlight")
+        h.Name = inst.Name
+        h.Adornee = inst
+        h.OutlineColor = color
+        h.FillColor = color
+        h.FillTransparency = 0.75
+        h.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+        h.Parent = folder
+        made += 1
+    end
+    local out: any = { ok = made > 0, highlighted = made, missing = if #missing > 0 then missing else nil }
+    if #found > made then
+        out.note = "Roblox shows at most 31 highlights at once"
+    end
+    return out
+end
+
+handlers.view_marker = function(payload)
+    local label = tostring(payload.label or "Marker")
+    local color = toColor3(payload.color or "#FF6400") or Color3.fromRGB(255, 100, 0)
+    local position = toVector3(payload.position)
+    if not position and payload.target then
+        local t = resolvePath(payload.target)
+        if not t then
+            return { error = "target not found: " .. tostring(payload.target) }
+        end
+        local mn, mx = computeBounds(t)
+        if mn and mx then
+            position = Vector3.new((mn.X + mx.X) / 2, mx.Y + 3, (mn.Z + mx.Z) / 2)
+        elseif t:IsA("Attachment") then
+            position = (t :: Attachment).WorldPosition
+        end
+    end
+    if not position then
+        return { error = "marker needs `position` or a `target` with parts" }
+    end
+    local anchor = invisiblePart("Marker_" .. label, Vector3.new(1.5, 1.5, 1.5), position)
+    anchor.Transparency = 0.3
+    anchor.Shape = Enum.PartType.Ball
+    anchor.Material = Enum.Material.Neon
+    anchor.Color = color
+    local bb = Instance.new("BillboardGui")
+    bb.Size = UDim2.fromOffset(160, 36)
+    bb.AlwaysOnTop = true
+    bb.StudsOffset = Vector3.new(0, 2, 0)
+    bb.Parent = anchor
+    local tl = Instance.new("TextLabel")
+    tl.Size = UDim2.fromScale(1, 1)
+    tl.BackgroundColor3 = Color3.new(0, 0, 0)
+    tl.BackgroundTransparency = 0.35
+    tl.TextColor3 = Color3.new(1, 1, 1)
+    tl.TextScaled = true
+    tl.Font = Enum.Font.GothamBold
+    tl.Text = label
+    tl.Parent = bb
+    anchor.Parent = debugFolder(MARKER_FOLDER)
+    return { ok = true, path = pathOf(anchor), position = v3list(position) }
+end
+
+handlers.view_clear = function(_payload)
+    local removed = 0
+    for _, name in ipairs({ MARKER_FOLDER, HIGHLIGHT_FOLDER }) do
+        local f = workspace:FindFirstChild(name)
+        if f then
+            removed += #f:GetChildren()
+            f:Destroy()
+        end
+    end
+    return { ok = true, removed = removed }
+end
+end -- view
+
+-- ---------------------------------------------------------------------------
+-- playtest: play mode, players, NPCs, remotes, profiling
+-- ---------------------------------------------------------------------------
+do
+
+local function findPlayer(name: string?): Player?
+    local list = Players:GetPlayers()
+    if #list == 0 then return nil end
+    if not name or name == "" then return list[1] end
+    -- exact match first
+    for _, p in ipairs(list) do if p.Name == name then return p end end
+    -- case-insensitive
+    local lower = name:lower()
+    for _, p in ipairs(list) do if p.Name:lower() == lower then return p end end
+    return nil
+end
+
+handlers.give_tool = function(payload)
+    local source = resolvePath(payload.toolPath)
+    if not source then return { error = "tool_path not found: " .. tostring(payload.toolPath) } end
+    if not source:IsA("Tool") then return { error = "tool_path must point to a Tool, got " .. source.ClassName } end
+
+    local player = findPlayer(payload.playerName)
+    if not player then
+        return { error = `no player {payload.playerName and "named '" .. payload.playerName .. "'" or ""} - is Play mode running with at least one player?` }
+    end
+
+    local dest = payload.destination or "Backpack"
+    return withRecording("MCP give_tool", function()
+        local clone = source:Clone()
+        if dest == "Character" then
+            if not player.Character then return { error = "player has no character yet" } end
+            clone.Parent = player.Character
+        else
+            local backpack = player:FindFirstChildOfClass("Backpack")
+            if not backpack then return { error = "player has no Backpack" } end
+            clone.Parent = backpack
+        end
+        return {
+            ok = true,
+            toolPath = clone:GetFullName(),
+            player = player.Name,
+            destination = dest,
+        }
+    end)
+end
+
+handlers.fire_remote = function(payload)
+    local inst = resolvePath(payload.path)
+    if not inst then return { error = "path not found: " .. tostring(payload.path) } end
+
+    local args = payload.args or {}
+    if typeof(args) ~= "table" then return { error = "args must be an array" } end
+
+    if inst:IsA("RemoteEvent") then
+        if payload.playerName and payload.playerName ~= "" then
+            local player = findPlayer(payload.playerName)
+            if not player then return { error = "player not found: " .. payload.playerName } end
+            local ok, err = pcall(function() inst:FireClient(player, table.unpack(args)) end)
+            if not ok then return { error = "FireClient failed: " .. tostring(err) } end
+            return { ok = true, fired = "FireClient", target = player.Name, path = inst:GetFullName() }
+        else
+            local ok, err = pcall(function() inst:FireAllClients(table.unpack(args)) end)
+            if not ok then return { error = "FireAllClients failed: " .. tostring(err) } end
+            return { ok = true, fired = "FireAllClients", path = inst:GetFullName() }
+        end
+    elseif inst:IsA("BindableEvent") then
+        local ok, err = pcall(function() inst:Fire(table.unpack(args)) end)
+        if not ok then return { error = "Fire failed: " .. tostring(err) } end
+        return { ok = true, fired = "Fire", path = inst:GetFullName() }
+    else
+        return { error = "path must be a RemoteEvent or BindableEvent, got " .. inst.ClassName }
+    end
+end
+
+local function playerCharBundle(player: Player): { [string]: any }?
+    local char = player.Character
+    if not char then return nil end
+    local humanoid = char:FindFirstChildOfClass("Humanoid")
+    local hrp = char:FindFirstChild("HumanoidRootPart")
+    local out: { [string]: any } = {
+        characterPath = char:GetFullName(),
+    }
+    if humanoid then
+        out.humanoid = {
+            health = humanoid.Health,
+            maxHealth = humanoid.MaxHealth,
+            walkSpeed = humanoid.WalkSpeed,
+            jumpPower = humanoid.JumpPower,
+            state = humanoid:GetState().Name,
+            isDead = humanoid.Health <= 0,
+        }
+    end
+    if hrp and hrp:IsA("BasePart") then
+        out.hrp = {
+            position = serializeValue(hrp.Position),
+            velocity = serializeValue(hrp.AssemblyLinearVelocity),
+            cframe = serializeValue(hrp.CFrame),
+        }
+    end
+    -- Leaderstats (if any)
+    local stats = player:FindFirstChild("leaderstats")
+    if stats then
+        local ls: { [string]: any } = {}
+        for _, v in ipairs(stats:GetChildren()) do
+            local ok, val = pcall(function() return (v :: any).Value end)
+            if ok then ls[v.Name] = val end
+        end
+        out.leaderstats = ls
+    end
+    return out
+end
+
+handlers.get_player_info = function(payload)
+    local player = findPlayer(payload.playerName)
+    if not player then
+        return { exists = false, hint = "no player matched - is Play mode running with at least one player?" }
+    end
+    return {
+        exists = true,
+        name = player.Name,
+        userId = player.UserId,
+        team = player.Team and player.Team.Name or nil,
+        character = playerCharBundle(player),
+    }
+end
+
+handlers.humanoid_move = function(payload)
+    if not RunService:IsRunning() then
+        return { error = "humanoid_move requires Play/Run mode" }
+    end
+    local waitFor = tonumber(payload.wait_for_character) or 10
+
+    -- Resolve a Player object (or nil for direct NPC path)
+    local playerObj: Player?
+    local target: Instance?
+    if payload.path then
+        target = resolvePath(payload.path)
+    elseif payload.player then
+        playerObj = Players:FindFirstChild(payload.player) :: Player?
+    else
+        playerObj = Players:GetPlayers()[1]
+        -- If no player yet, wait up to waitFor seconds for one to join
+        local deadline = os.clock() + waitFor
+        while not playerObj and os.clock() < deadline do
+            task.wait(0.2)
+            playerObj = Players:GetPlayers()[1]
+        end
+    end
+
+    -- If we have a Player, wait for their Character + Humanoid + HRP to exist
+    if playerObj then
+        local deadline = os.clock() + waitFor
+        target = playerObj.Character
+        while os.clock() < deadline do
+            target = playerObj.Character
+            if target then
+                local h = target:FindFirstChildOfClass("Humanoid")
+                local r = target:FindFirstChild("HumanoidRootPart")
+                if h and r and h.Health > 0 then break end
+            end
+            task.wait(0.15)
+        end
+    end
+
+    if not target then return { error = `no character after waiting {waitFor}s` } end
+    local hum = target:FindFirstChildOfClass("Humanoid")
+    if not hum then return { error = "no Humanoid under target" } end
+
+    local dir = vec3FromList3(payload.direction)
+    if not dir then return { error = "missing direction [x,y,z]" } end
+    local duration = tonumber(payload.duration) or 1
+    local jump = payload.jump == true
+
+    -- Drive Move in world space (relativeToCamera = false)
+    hum:Move(dir, false)
+    if jump then hum.Jump = true end
+    task.wait(duration)
+    hum:Move(Vector3.zero, false)
+
+    local hrp = target:FindFirstChild("HumanoidRootPart")
+    return {
+        ok = true,
+        duration = duration,
+        final_position = hrp and serializeVec(hrp.Position) or nil,
+    }
+end
+
 -- npc_walk_path: walk an R15 NPC from `start` to `goal` along a
 -- PathfindingService path. Physics only run in a running game, so this starts
 -- its own Run session through the run_script_in_play_mode runner and returns
 -- what the NPC did there. NPC_WALK_SOURCE runs as the runner's user code, with
 -- the walk arguments in PAYLOAD_JSON.
--- ---------------------------------------------------------------------------
 
 local NPC_WALK_SOURCE = [==[
 local HttpService = game:GetService("HttpService")
@@ -1897,1181 +6736,6 @@ handlers.npc_walk_path = function(payload)
     return HttpService:JSONDecode(run.value)
 end
 
--- ---------------------------------------------------------------------------
--- drop_to_ground: raycast down from a part's center -> snap to whatever's below
--- ---------------------------------------------------------------------------
-
-handlers.drop_to_ground = function(payload)
-    local inst = resolvePath(payload.path)
-    if not inst or not inst:IsA("BasePart") then
-        return { error = "path must point to a BasePart: " .. tostring(payload.path) }
-    end
-    local maxDrop = tonumber(payload.max_drop) or 500
-    local params = RaycastParams.new()
-    params.FilterType = Enum.RaycastFilterType.Exclude
-    params.FilterDescendantsInstances = { inst }
-
-    local origin = inst.Position
-    local result = workspace:Raycast(origin, Vector3.new(0, -maxDrop, 0), params)
-    if not result then return { error = "no ground under part within " .. maxDrop .. " studs" } end
-
-    return withRecording("MCP drop_to_ground", function()
-        local landY = result.Position.Y + inst.Size.Y * 0.5
-        inst.Position = Vector3.new(origin.X, landY, origin.Z)
-        return {
-            ok = true,
-            dropped = origin.Y - landY,
-            landed_on = result.Instance and result.Instance:GetFullName() or nil,
-        }
-    end)
-end
-
--- ---------------------------------------------------------------------------
--- align_to: snap one part's edge flush with another's edge on a given axis
--- side: "+x" | "-x" | "+y" | "-y" | "+z" | "-z" - which side of target to attach to
--- ---------------------------------------------------------------------------
-
-local function partBounds(inst: Instance): (Vector3, Vector3, Vector3)
-    if inst:IsA("BasePart") then
-        return inst.Position - inst.Size * 0.5, inst.Position + inst.Size * 0.5, inst.Size
-    end
-    -- Model / Folder: use descendantBounds
-    local c, _ = descendantBounds(inst)
-    local minX, minY, minZ =  math.huge,  math.huge,  math.huge
-    local maxX, maxY, maxZ = -math.huge, -math.huge, -math.huge
-    for _, d in ipairs(inst:GetDescendants()) do
-        if d:IsA("BasePart") then
-            local p, s = d.Position, d.Size * 0.5
-            if (p.X - s.X) < minX then minX = p.X - s.X end
-            if (p.Y - s.Y) < minY then minY = p.Y - s.Y end
-            if (p.Z - s.Z) < minZ then minZ = p.Z - s.Z end
-            if (p.X + s.X) > maxX then maxX = p.X + s.X end
-            if (p.Y + s.Y) > maxY then maxY = p.Y + s.Y end
-            if (p.Z + s.Z) > maxZ then maxZ = p.Z + s.Z end
-        end
-    end
-    local mn = Vector3.new(minX, minY, minZ)
-    local mx = Vector3.new(maxX, maxY, maxZ)
-    return mn, mx, mx - mn
-end
-
-handlers.align_to = function(payload)
-    local src = resolvePath(payload.source)
-    local tgt = resolvePath(payload.target)
-    if not src or not src:IsA("BasePart") then
-        return { error = "source must be a BasePart: " .. tostring(payload.source) }
-    end
-    if not tgt then return { error = "target not found: " .. tostring(payload.target) } end
-
-    local side = tostring(payload.side or "+z"):lower()
-    local gap = tonumber(payload.gap) or 0
-
-    local tMin, tMax, _ = partBounds(tgt)
-    local sSize = src.Size
-
-    return withRecording("MCP align_to", function()
-        local newPos = src.Position
-        local cx = (tMin.X + tMax.X) * 0.5
-        local cy = (tMin.Y + tMax.Y) * 0.5
-        local cz = (tMin.Z + tMax.Z) * 0.5
-        if side == "+x" then
-            newPos = Vector3.new(tMax.X + gap + sSize.X * 0.5, cy, cz)
-        elseif side == "-x" then
-            newPos = Vector3.new(tMin.X - gap - sSize.X * 0.5, cy, cz)
-        elseif side == "+y" then
-            newPos = Vector3.new(cx, tMax.Y + gap + sSize.Y * 0.5, cz)
-        elseif side == "-y" then
-            newPos = Vector3.new(cx, tMin.Y - gap - sSize.Y * 0.5, cz)
-        elseif side == "+z" then
-            newPos = Vector3.new(cx, cy, tMax.Z + gap + sSize.Z * 0.5)
-        elseif side == "-z" then
-            newPos = Vector3.new(cx, cy, tMin.Z - gap - sSize.Z * 0.5)
-        else
-            error(`invalid side: {side}. Use +x/-x/+y/-y/+z/-z`)
-        end
-        src.Position = newPos
-        return { ok = true, new_position = serializeVec(newPos) }
-    end)
-end
-
--- ---------------------------------------------------------------------------
--- create_parts: batch create many parts in one round-trip
--- ---------------------------------------------------------------------------
-
-handlers.create_parts = function(payload)
-    local list = payload.parts
-    if typeof(list) ~= "table" then return { error = "`parts` must be a list" } end
-
-    return withRecording("MCP create_parts", function()
-        local created = {}
-        for i, def in ipairs(list) do
-            local parent = resolvePath(def.parent or "Workspace")
-            if not parent then
-                table.insert(created, { error = `[#{i}] parent not found: {def.parent}` })
-            else
-                local p = Instance.new("Part")
-                p.Anchored = def.anchored ~= false
-                p.Name = def.name or `Part_{i}`
-                if def.position then
-                    p.Position = Vector3.new(def.position[1], def.position[2], def.position[3])
-                end
-                if def.size then
-                    p.Size = Vector3.new(def.size[1], def.size[2], def.size[3])
-                end
-                if def.color then
-                    p.Color = Color3.new(def.color[1], def.color[2], def.color[3])
-                end
-                if def.material then
-                    local ok, mat = pcall(function() return Enum.Material[def.material] end)
-                    if ok then p.Material = mat end
-                end
-                if def.transparency then p.Transparency = def.transparency end
-                if def.can_collide ~= nil then p.CanCollide = def.can_collide end
-                p.Parent = parent
-                table.insert(created, { fullName = p:GetFullName(), name = p.Name })
-            end
-        end
-        return { ok = true, count = #created, created = created }
-    end)
-end
-
--- ---------------------------------------------------------------------------
--- fill_terrain: TerrainService - fill a box/sphere with any material
--- Use material="Air" to dig.
--- ---------------------------------------------------------------------------
-
-handlers.fill_terrain = function(payload)
-    local Terrain = workspace.Terrain
-    local matName = tostring(payload.material or "Grass")
-    local ok, mat = pcall(function() return Enum.Material[matName] end)
-    if not ok then return { error = "unknown material: " .. matName } end
-
-    return withRecording("MCP fill_terrain", function()
-        if payload.shape == "ball" or (payload.center and payload.radius) then
-            local c = vec3FromList3(payload.center)
-            local r = tonumber(payload.radius)
-            if not c or not r then return { error = "ball needs {center, radius}" } end
-            Terrain:FillBall(c, r, mat)
-            return { ok = true, shape = "ball", center = serializeVec(c), radius = r, material = matName }
-        elseif payload.min and payload.max then
-            local mn = vec3FromList3(payload.min)
-            local mx = vec3FromList3(payload.max)
-            if not mn or not mx then return { error = "bad min/max" } end
-            local center = (mn + mx) * 0.5
-            local size = mx - mn
-            Terrain:FillBlock(CFrame.new(center), size, mat)
-            return { ok = true, shape = "block", center = serializeVec(center), size = serializeVec(size), material = matName }
-        else
-            return { error = "need {min,max} or {center,radius}" }
-        end
-    end)
-end
-
--- ---------------------------------------------------------------------------
--- set_lighting: apply Lighting properties (presets or raw props)
--- ---------------------------------------------------------------------------
-
-local LIGHT_PRESETS = {
-    day      = { TimeOfDay = "12:00:00", Ambient = Color3.fromRGB(60,60,60),  FogEnd = 100000 },
-    dawn     = { TimeOfDay = "06:00:00", Ambient = Color3.fromRGB(80,60,80) },
-    sunset   = { TimeOfDay = "18:00:00", Ambient = Color3.fromRGB(120,80,60) },
-    night    = { TimeOfDay = "00:00:00", Ambient = Color3.fromRGB(20,20,40), Brightness = 1 },
-    foggy    = { FogEnd = 200, FogStart = 10, FogColor = Color3.fromRGB(180,180,180) },
-    horror   = { TimeOfDay = "01:00:00", Ambient = Color3.fromRGB(10,10,10), FogEnd = 80, FogColor = Color3.fromRGB(0,0,0) },
-    bright   = { Brightness = 3, Ambient = Color3.fromRGB(180,180,180) },
-}
-
-handlers.set_lighting = function(payload)
-    local Lighting = game:GetService("Lighting")
-    return withRecording("MCP set_lighting", function()
-        local applied = {}
-        if payload.preset and LIGHT_PRESETS[payload.preset] then
-            for k, v in pairs(LIGHT_PRESETS[payload.preset]) do
-                pcall(function() Lighting[k] = v; applied[k] = tostring(v) end)
-            end
-        end
-        if typeof(payload.properties) == "table" then
-            for k, v in pairs(payload.properties) do
-                pcall(function()
-                    if typeof(v) == "table" and #v == 3 then
-                        Lighting[k] = Color3.new(v[1], v[2], v[3])
-                    else
-                        Lighting[k] = v
-                    end
-                    applied[k] = tostring(Lighting[k])
-                end)
-            end
-        end
-        return { ok = true, applied = applied }
-    end)
-end
-
--- ---------------------------------------------------------------------------
--- workspace_overview: high-level summary of the project
--- ---------------------------------------------------------------------------
-
-handlers.workspace_overview = function(payload)
-    local function countBy(parent: Instance): { [string]: number }
-        local counts = { Parts = 0, Models = 0, Scripts = 0, LocalScripts = 0, ModuleScripts = 0, ScreenGuis = 0, Folders = 0 }
-        for _, d in ipairs(parent:GetDescendants()) do
-            if d:IsA("BasePart") then counts.Parts += 1
-            elseif d:IsA("Model") then counts.Models += 1
-            elseif d:IsA("Script") then counts.Scripts += 1
-            elseif d:IsA("LocalScript") then counts.LocalScripts += 1
-            elseif d:IsA("ModuleScript") then counts.ModuleScripts += 1
-            elseif d:IsA("ScreenGui") then counts.ScreenGuis += 1
-            elseif d:IsA("Folder") then counts.Folders += 1 end
-        end
-        return counts
-    end
-
-    local function topLevel(parent: Instance): { { name: string, className: string, childCount: number } }
-        local out = {}
-        for _, c in ipairs(parent:GetChildren()) do
-            table.insert(out, { name = c.Name, className = c.ClassName, childCount = #c:GetChildren() })
-        end
-        return out
-    end
-
-    local CollectionService = game:GetService("CollectionService")
-    local tagCounts = {}
-    for _, tag in ipairs(CollectionService:GetAllTags()) do
-        tagCounts[tag] = #CollectionService:GetTagged(tag)
-    end
-
-    local function bundle(svc: Instance): { counts: any, children: any }
-        return { counts = countBy(svc), children = topLevel(svc) }
-    end
-
-    return {
-        workspace = {
-            counts = countBy(workspace),
-            children = topLevel(workspace),
-        },
-        serverScriptService  = bundle(game:GetService("ServerScriptService")),
-        serverStorage        = bundle(game:GetService("ServerStorage")),
-        starterGui           = bundle(game:GetService("StarterGui")),
-        replicatedStorage    = bundle(game:GetService("ReplicatedStorage")),
-        starterPlayer        = bundle(game:GetService("StarterPlayer")),
-        starterPack          = bundle(game:GetService("StarterPack")),
-        tags = tagCounts,
-        studio_mode = {
-            isRunning = RunService:IsRunning(),
-            isEdit = RunService:IsEdit(),
-        },
-    }
-end
-
--- ---------------------------------------------------------------------------
--- add_marker: visual debug marker (Highlight + BillboardGui label)
--- ---------------------------------------------------------------------------
-
-handlers.add_marker = function(payload)
-    return withRecording("MCP add_marker", function()
-        local MARKER_FOLDER_NAME = "__MCP_Markers"
-        local folder = workspace:FindFirstChild(MARKER_FOLDER_NAME)
-        if not folder then
-            folder = Instance.new("Folder")
-            folder.Name = MARKER_FOLDER_NAME
-            folder.Parent = workspace
-        end
-
-        if payload.clear then
-            folder:ClearAllChildren()
-            return { ok = true, cleared = true }
-        end
-
-        local label = tostring(payload.label or "Marker")
-        local color = payload.color and Color3.new(payload.color[1], payload.color[2], payload.color[3])
-                                     or Color3.fromRGB(255, 100, 0)
-
-        local anchor = Instance.new("Part")
-        anchor.Name = "Marker_" .. label
-        anchor.Anchored = true
-        anchor.CanCollide = false
-        anchor.CanQuery = false
-        anchor.Transparency = 0.5
-        anchor.Color = color
-        anchor.Material = Enum.Material.Neon
-        anchor.Size = Vector3.new(1.5, 1.5, 1.5)
-        anchor.Shape = Enum.PartType.Ball
-        if payload.position then
-            anchor.Position = Vector3.new(payload.position[1], payload.position[2], payload.position[3])
-        elseif payload.attach_path then
-            local t = resolvePath(payload.attach_path)
-            if t and t:IsA("BasePart") then
-                anchor.Position = t.Position + Vector3.new(0, t.Size.Y * 0.5 + 3, 0)
-            end
-        end
-        anchor.Parent = folder
-
-        local bb = Instance.new("BillboardGui")
-        bb.Size = UDim2.fromScale(8, 2)
-        bb.AlwaysOnTop = true
-        bb.StudsOffset = Vector3.new(0, 2, 0)
-        bb.Parent = anchor
-        local tl = Instance.new("TextLabel")
-        tl.Size = UDim2.fromScale(1, 1)
-        tl.BackgroundTransparency = 0.3
-        tl.BackgroundColor3 = Color3.new(0, 0, 0)
-        tl.Text = label
-        tl.TextColor3 = Color3.new(1, 1, 1)
-        tl.TextScaled = true
-        tl.Font = Enum.Font.GothamBold
-        tl.Parent = bb
-
-        return { ok = true, fullName = anchor:GetFullName(), label = label }
-    end)
-end
-
--- ---------------------------------------------------------------------------
--- snapshot_camera / restore_camera: save and recall Camera CFrame
--- ---------------------------------------------------------------------------
-
-local cameraSnapshots: { [string]: CFrame } = {}
-
--- Module-level EditableMesh batch sessions (Task 7).
-local emSessions: { [string]: { em: any, vertMap: { [number]: number } } } = {}
-
-handlers.snapshot_camera = function(payload)
-    local cam = workspace.CurrentCamera
-    if not cam then return { error = "no CurrentCamera" } end
-    local name = tostring(payload.name or "default")
-    cameraSnapshots[name] = cam.CFrame
-    return { ok = true, name = name, position = serializeVec(cam.CFrame.Position) }
-end
-
-handlers.restore_camera = function(payload)
-    local cam = workspace.CurrentCamera
-    if not cam then return { error = "no CurrentCamera" } end
-    local name = tostring(payload.name or "default")
-    local cf = cameraSnapshots[name]
-    if not cf then return { error = `no snapshot named "{name}"` } end
-    cam.CFrame = cf
-    return { ok = true, restored = name }
-end
-
--- ---------------------------------------------------------------------------
--- get_asset_info: query MarketplaceService for asset metadata
--- ---------------------------------------------------------------------------
-
-handlers.get_asset_info = function(payload)
-    local id = tonumber(payload.asset_id)
-    if not id then return { error = "asset_id must be a number" } end
-    local MarketplaceService = game:GetService("MarketplaceService")
-    local ok, info = pcall(function()
-        return MarketplaceService:GetProductInfo(id, payload.info_type == "Bundle" and Enum.InfoType.Bundle or Enum.InfoType.Asset)
-    end)
-    if not ok then return { error = "GetProductInfo failed: " .. tostring(info) } end
-    return {
-        ok = true,
-        id = id,
-        name = info.Name,
-        description = info.Description,
-        creator = info.Creator and info.Creator.Name or nil,
-        asset_type_id = info.AssetTypeId,
-        icon_url = info.IconImageAssetId and `rbxassetid://{info.IconImageAssetId}` or nil,
-        price = info.PriceInRobux,
-        is_for_sale = info.IsForSale,
-    }
-end
-
--- ---------------------------------------------------------------------------
--- create_humanoid_model: spawn an avatar by userId as an NPC
--- ---------------------------------------------------------------------------
-
-handlers.create_humanoid_model = function(payload)
-    local Players = game:GetService("Players")
-    local userId = tonumber(payload.user_id) or 1
-    local parent = resolvePath(payload.parent or "Workspace")
-    if not parent then return { error = "parent not found" } end
-
-    return withRecording("MCP create_humanoid_model", function()
-        local ok, model = pcall(function() return Players:CreateHumanoidModelFromUserId(userId) end)
-        if not ok or not model then return { error = "CreateHumanoidModelFromUserId failed: " .. tostring(model) } end
-        if payload.name then model.Name = payload.name end
-        if payload.position then
-            local p = Vector3.new(payload.position[1], payload.position[2], payload.position[3])
-            local hrp = model:FindFirstChild("HumanoidRootPart")
-            if hrp then hrp.Position = p end
-        end
-        model.Parent = parent
-        return { ok = true, fullName = model:GetFullName(), userId = userId }
-    end)
-end
-
--- ---------------------------------------------------------------------------
--- humanoid_move: drive a Humanoid via :Move directly (no keyboard sim)
--- Works on player character (by name or first player) or any NPC by path.
--- Requires Play/Run mode.
--- ---------------------------------------------------------------------------
-
-handlers.humanoid_move = function(payload)
-    if not RunService:IsRunning() then
-        return { error = "humanoid_move requires Play/Run mode" }
-    end
-    local Players = game:GetService("Players")
-    local waitFor = tonumber(payload.wait_for_character) or 10
-
-    -- Resolve a Player object (or nil for direct NPC path)
-    local playerObj: Player?
-    local target: Instance?
-    if payload.path then
-        target = resolvePath(payload.path)
-    elseif payload.player then
-        playerObj = Players:FindFirstChild(payload.player) :: Player?
-    else
-        playerObj = Players:GetPlayers()[1]
-        -- If no player yet, wait up to waitFor seconds for one to join
-        local deadline = os.clock() + waitFor
-        while not playerObj and os.clock() < deadline do
-            task.wait(0.2)
-            playerObj = Players:GetPlayers()[1]
-        end
-    end
-
-    -- If we have a Player, wait for their Character + Humanoid + HRP to exist
-    if playerObj then
-        local deadline = os.clock() + waitFor
-        target = playerObj.Character
-        while os.clock() < deadline do
-            target = playerObj.Character
-            if target then
-                local h = target:FindFirstChildOfClass("Humanoid")
-                local r = target:FindFirstChild("HumanoidRootPart")
-                if h and r and h.Health > 0 then break end
-            end
-            task.wait(0.15)
-        end
-    end
-
-    if not target then return { error = `no character after waiting {waitFor}s` } end
-    local hum = target:FindFirstChildOfClass("Humanoid")
-    if not hum then return { error = "no Humanoid under target" } end
-
-    local dir = vec3FromList3(payload.direction)
-    if not dir then return { error = "missing direction [x,y,z]" } end
-    local duration = tonumber(payload.duration) or 1
-    local jump = payload.jump == true
-
-    -- Drive Move in world space (relativeToCamera = false)
-    hum:Move(dir, false)
-    if jump then hum.Jump = true end
-    task.wait(duration)
-    hum:Move(Vector3.zero, false)
-
-    local hrp = target:FindFirstChild("HumanoidRootPart")
-    return {
-        ok = true,
-        duration = duration,
-        final_position = hrp and serializeVec(hrp.Position) or nil,
-    }
-end
-
--- ---------------------------------------------------------------------------
--- play_sound_preview: spin up a Sound and play it for N seconds (Edit/Play)
--- ---------------------------------------------------------------------------
-
-handlers.play_sound_preview = function(payload)
-    local id = tonumber(payload.sound_id)
-    if not id then return { error = "sound_id required" } end
-    local sound = Instance.new("Sound")
-    sound.SoundId = `rbxassetid://{id}`
-    sound.Volume = tonumber(payload.volume) or 0.5
-    sound.Looped = false
-    sound.Parent = workspace
-    sound:Play()
-    local duration = tonumber(payload.duration) or 3
-    task.delay(duration, function() sound:Destroy() end)
-    return { ok = true, sound_id = id, duration = duration }
-end
-
--- ---------------------------------------------------------------------------
--- tween_property: animate any property via TweenService
--- ---------------------------------------------------------------------------
-
--- Smart coercion that inspects the property's CURRENT type and converts
--- the goal accordingly. Handles primitive types (number/bool) as well as
--- composite Roblox types (Vector3/Color3/UDim2/CFrame).
-local function coerceToType(currentValue: any, raw: any): any
-    local ct = typeof(currentValue)
-    if ct == "number" then
-        return tonumber(raw) or raw
-    elseif ct == "boolean" then
-        if typeof(raw) == "boolean" then return raw end
-        if raw == "true" or raw == 1 then return true end
-        if raw == "false" or raw == 0 then return false end
-        return raw
-    elseif ct == "Vector3" and typeof(raw) == "table" and #raw == 3 then
-        return Vector3.new(raw[1], raw[2], raw[3])
-    elseif ct == "Vector2" and typeof(raw) == "table" and #raw == 2 then
-        return Vector2.new(raw[1], raw[2])
-    elseif ct == "Color3" and typeof(raw) == "table" and #raw == 3 then
-        return Color3.new(raw[1], raw[2], raw[3])
-    elseif ct == "UDim2" and typeof(raw) == "table" and #raw == 4 then
-        return UDim2.new(raw[1], raw[2], raw[3], raw[4])
-    elseif ct == "UDim" and typeof(raw) == "table" and #raw == 2 then
-        return UDim.new(raw[1], raw[2])
-    elseif ct == "CFrame" and typeof(raw) == "table" and #raw >= 3 then
-        if #raw == 3 then return CFrame.new(raw[1], raw[2], raw[3]) end
-        if #raw == 12 then return CFrame.new(table.unpack(raw)) end
-    elseif ct == "EnumItem" and typeof(raw) == "string" then
-        -- Try to find matching enum value
-        local enumType = currentValue.EnumType
-        local ok, val = pcall(function() return enumType[raw] end)
-        if ok and val then return val end
-    elseif ct == "string" then
-        return tostring(raw)
-    end
-    return raw
-end
-
-handlers.tween_property = function(payload)
-    local inst = resolvePath(payload.path)
-    if not inst then return { error = "path not found: " .. tostring(payload.path) } end
-    local prop = payload.property
-    if not prop then return { error = "property required" } end
-    if payload.goal == nil then return { error = "goal required" } end
-
-    -- Read current value to discover target type
-    local okRead, current = pcall(function() return (inst :: any)[prop] end)
-    if not okRead then return { error = `property "{prop}" does not exist on {inst.ClassName}` } end
-
-    local TweenService = game:GetService("TweenService")
-    local easingStyle = Enum.EasingStyle[payload.easing_style or "Quad"]
-    local easingDir   = Enum.EasingDirection[payload.easing_direction or "Out"]
-    local info = TweenInfo.new(
-        tonumber(payload.duration) or 1,
-        easingStyle, easingDir,
-        tonumber(payload.repeat_count) or 0,
-        payload.reverses == true,
-        tonumber(payload.delay) or 0
-    )
-
-    local goal = coerceToType(current, payload.goal)
-
-    local ok, err = pcall(function()
-        local tw = TweenService:Create(inst, info, { [prop] = goal })
-        tw:Play()
-        if payload.wait then tw.Completed:Wait() end
-    end)
-    if not ok then
-        return { error = tostring(err), current_type = typeof(current), goal_type = typeof(goal) }
-    end
-    return {
-        ok = true, path = inst:GetFullName(), property = prop,
-        from = tostring(current), to = tostring(goal),
-    }
-end
-
--- ---------------------------------------------------------------------------
--- tween_multi: tween N properties simultaneously on the same instance
--- ---------------------------------------------------------------------------
-
-handlers.tween_multi = function(payload)
-    local inst = resolvePath(payload.path)
-    if not inst then return { error = "path not found: " .. tostring(payload.path) } end
-    if typeof(payload.properties) ~= "table" then return { error = "properties dict required" } end
-
-    local TweenService = game:GetService("TweenService")
-    local easingStyle = Enum.EasingStyle[payload.easing_style or "Quad"]
-    local easingDir   = Enum.EasingDirection[payload.easing_direction or "Out"]
-    local info = TweenInfo.new(
-        tonumber(payload.duration) or 1,
-        easingStyle, easingDir,
-        tonumber(payload.repeat_count) or 0,
-        payload.reverses == true,
-        tonumber(payload.delay) or 0
-    )
-
-    local goals: { [string]: any } = {}
-    local coerced: { [string]: string } = {}
-    local skipped: { [string]: string } = {}
-    for prop, raw in pairs(payload.properties) do
-        local okRead, current = pcall(function() return (inst :: any)[prop] end)
-        if not okRead then
-            skipped[prop] = `property does not exist on {inst.ClassName}`
-        else
-            local g = coerceToType(current, raw)
-            goals[prop] = g
-            coerced[prop] = typeof(g)
-        end
-    end
-
-    if next(goals) == nil then
-        return { error = "no valid properties to tween", skipped = skipped }
-    end
-
-    local ok, err = pcall(function()
-        local tw = TweenService:Create(inst, info, goals)
-        tw:Play()
-        if payload.wait then tw.Completed:Wait() end
-    end)
-    if not ok then return { error = tostring(err), skipped = skipped } end
-    return {
-        ok = true, path = inst:GetFullName(),
-        tweened = coerced, skipped = skipped,
-    }
-end
-
--- ---------------------------------------------------------------------------
--- add_highlight: outline a Part/Model with a Highlight that follows it
--- ---------------------------------------------------------------------------
-
-local HIGHLIGHT_FOLDER_NAME = "__MCP_Highlights"
-
-handlers.add_highlight = function(payload)
-    return withRecording("MCP add_highlight", function()
-        local folder = workspace:FindFirstChild(HIGHLIGHT_FOLDER_NAME)
-
-        if payload.clear then
-            if folder then folder:Destroy() end
-            return { ok = true, cleared = true }
-        end
-
-        if not folder then
-            folder = Instance.new("Folder")
-            folder.Name = HIGHLIGHT_FOLDER_NAME
-            folder.Parent = workspace
-        end
-
-        local target = resolvePath(payload.path)
-        if not target then return { error = "path not found: " .. tostring(payload.path) } end
-
-        local hl = Instance.new("Highlight")
-        hl.Name = payload.name or "MCPHighlight"
-        hl.Adornee = target
-        hl.FillColor = (payload.fillColor and Color3.new(payload.fillColor[1] or 0, payload.fillColor[2] or 1, payload.fillColor[3] or 1)) or Color3.fromRGB(120, 220, 255)
-        hl.OutlineColor = (payload.outlineColor and Color3.new(payload.outlineColor[1] or 0, payload.outlineColor[2] or 1, payload.outlineColor[3] or 1)) or Color3.fromRGB(0, 200, 255)
-        hl.FillTransparency = tonumber(payload.fillTransparency) or 0.5
-        hl.OutlineTransparency = tonumber(payload.outlineTransparency) or 0
-        hl.Parent = folder
-
-        return {
-            ok = true,
-            highlightPath = hl:GetFullName(),
-            adorneePath = target:GetFullName(),
-        }
-    end)
-end
-
--- ---------------------------------------------------------------------------
--- weld_parts: create WeldConstraint or Motor6D between two BaseParts
--- ---------------------------------------------------------------------------
-
-handlers.weld_parts = function(payload)
-    local a = resolvePath(payload.partA)
-    if not a then return { error = "part_a not found: " .. tostring(payload.partA) } end
-    if not a:IsA("BasePart") then return { error = "part_a must be a BasePart, got " .. a.ClassName } end
-    local b = resolvePath(payload.partB)
-    if not b then return { error = "part_b not found: " .. tostring(payload.partB) } end
-    if not b:IsA("BasePart") then return { error = "part_b must be a BasePart, got " .. b.ClassName } end
-
-    local constraintType = payload.type or "WeldConstraint"
-    if constraintType ~= "WeldConstraint" and constraintType ~= "Motor6D" then
-        return { error = "type must be 'WeldConstraint' or 'Motor6D'" }
-    end
-
-    return withRecording("MCP weld_parts", function()
-        local c = Instance.new(constraintType)
-        c.Name = payload.name or constraintType
-        ;(c :: any).Part0 = a
-        ;(c :: any).Part1 = b
-        c.Parent = a
-        return {
-            ok = true,
-            constraintPath = c:GetFullName(),
-            type = constraintType,
-            part0 = a:GetFullName(),
-            part1 = b:GetFullName(),
-        }
-    end)
-end
-
--- ---------------------------------------------------------------------------
--- Collision groups
--- ---------------------------------------------------------------------------
-
-local function ensureCollisionGroup(name: string): boolean
-    local PhysicsService = game:GetService("PhysicsService")
-    -- IsCollisionGroupRegistered exists on modern API
-    local ok, registered = pcall(function() return PhysicsService:IsCollisionGroupRegistered(name) end)
-    if ok and registered then return true end
-    local okReg = pcall(function() PhysicsService:RegisterCollisionGroup(name) end)
-    return okReg
-end
-
-handlers.set_collision_group = function(payload)
-    local inst = resolvePath(payload.path)
-    if not inst then return { error = "path not found: " .. tostring(payload.path) } end
-    if not payload.group or payload.group == "" then return { error = "group is required" } end
-
-    if not ensureCollisionGroup(payload.group) then
-        return { error = "could not register/find collision group: " .. tostring(payload.group) }
-    end
-
-    return withRecording("MCP set_collision_group", function()
-        local applied = 0
-        if inst:IsA("BasePart") then
-            inst.CollisionGroup = payload.group
-            applied = 1
-        else
-            for _, d in ipairs(inst:GetDescendants()) do
-                if d:IsA("BasePart") then
-                    d.CollisionGroup = payload.group
-                    applied += 1
-                end
-            end
-        end
-        return { ok = true, group = payload.group, applied = applied, path = inst:GetFullName() }
-    end)
-end
-
-handlers.set_collision_groups_collidable = function(payload)
-    local PhysicsService = game:GetService("PhysicsService")
-    local a, b = payload.groupA, payload.groupB
-    if not a or not b then return { error = "group_a and group_b required" } end
-    if payload.collidable == nil then return { error = "collidable bool required" } end
-
-    if not ensureCollisionGroup(a) then return { error = "could not register group: " .. a } end
-    if not ensureCollisionGroup(b) then return { error = "could not register group: " .. b } end
-
-    local ok, err = pcall(function()
-        PhysicsService:CollisionGroupSetCollidable(a, b, payload.collidable)
-    end)
-    if not ok then return { error = "CollisionGroupSetCollidable failed: " .. tostring(err) } end
-    return { ok = true, groupA = a, groupB = b, collidable = payload.collidable }
-end
-
--- ---------------------------------------------------------------------------
--- give_tool: clone a Tool into a player's Backpack or Character
--- ---------------------------------------------------------------------------
-
-local function findPlayer(name: string?): Player?
-    local Players = game:GetService("Players")
-    local list = Players:GetPlayers()
-    if #list == 0 then return nil end
-    if not name or name == "" then return list[1] end
-    -- exact match first
-    for _, p in ipairs(list) do if p.Name == name then return p end end
-    -- case-insensitive
-    local lower = name:lower()
-    for _, p in ipairs(list) do if p.Name:lower() == lower then return p end end
-    return nil
-end
-
-handlers.give_tool = function(payload)
-    local source = resolvePath(payload.toolPath)
-    if not source then return { error = "tool_path not found: " .. tostring(payload.toolPath) } end
-    if not source:IsA("Tool") then return { error = "tool_path must point to a Tool, got " .. source.ClassName } end
-
-    local player = findPlayer(payload.playerName)
-    if not player then
-        return { error = `no player {payload.playerName and "named '" .. payload.playerName .. "'" or ""} - is Play mode running with at least one player?` }
-    end
-
-    local dest = payload.destination or "Backpack"
-    return withRecording("MCP give_tool", function()
-        local clone = source:Clone()
-        if dest == "Character" then
-            if not player.Character then return { error = "player has no character yet" } end
-            clone.Parent = player.Character
-        else
-            local backpack = player:FindFirstChildOfClass("Backpack")
-            if not backpack then return { error = "player has no Backpack" } end
-            clone.Parent = backpack
-        end
-        return {
-            ok = true,
-            toolPath = clone:GetFullName(),
-            player = player.Name,
-            destination = dest,
-        }
-    end)
-end
-
--- ---------------------------------------------------------------------------
--- fire_remote: invoke RemoteEvent / BindableEvent from plugin (server) context
--- ---------------------------------------------------------------------------
-
-handlers.fire_remote = function(payload)
-    local inst = resolvePath(payload.path)
-    if not inst then return { error = "path not found: " .. tostring(payload.path) } end
-
-    local args = payload.args or {}
-    if typeof(args) ~= "table" then return { error = "args must be an array" } end
-
-    if inst:IsA("RemoteEvent") then
-        if payload.playerName and payload.playerName ~= "" then
-            local player = findPlayer(payload.playerName)
-            if not player then return { error = "player not found: " .. payload.playerName } end
-            local ok, err = pcall(function() inst:FireClient(player, table.unpack(args)) end)
-            if not ok then return { error = "FireClient failed: " .. tostring(err) } end
-            return { ok = true, fired = "FireClient", target = player.Name, path = inst:GetFullName() }
-        else
-            local ok, err = pcall(function() inst:FireAllClients(table.unpack(args)) end)
-            if not ok then return { error = "FireAllClients failed: " .. tostring(err) } end
-            return { ok = true, fired = "FireAllClients", path = inst:GetFullName() }
-        end
-    elseif inst:IsA("BindableEvent") then
-        local ok, err = pcall(function() inst:Fire(table.unpack(args)) end)
-        if not ok then return { error = "Fire failed: " .. tostring(err) } end
-        return { ok = true, fired = "Fire", path = inst:GetFullName() }
-    else
-        return { error = "path must be a RemoteEvent or BindableEvent, got " .. inst.ClassName }
-    end
-end
-
--- ---------------------------------------------------------------------------
--- Visual & sound polish
--- ---------------------------------------------------------------------------
-
-handlers.play_sound_in_world = function(payload)
-    local assetId = tonumber(payload.soundId)
-    if not assetId then return { error = "sound_id required" } end
-    local pos = payload.position
-    if type(pos) ~= "table" or #pos < 3 then return { error = "position [x,y,z] required" } end
-
-    local part = Instance.new("Part")
-    part.Anchored = true
-    part.CanCollide = false
-    part.Transparency = 1
-    part.Size = Vector3.new(0.1, 0.1, 0.1)
-    part.Position = Vector3.new(pos[1], pos[2], pos[3])
-    part.Name = "__MCP_SoundEmitter"
-
-    local sound = Instance.new("Sound")
-    sound.SoundId = `rbxassetid://{assetId}`
-    sound.Volume = tonumber(payload.volume) or 1
-    sound.RollOffMode = Enum.RollOffMode.Inverse
-    sound.RollOffMinDistance = tonumber(payload.rollOffMin) or 10
-    sound.RollOffMaxDistance = tonumber(payload.rollOffMax) or 100
-    sound.Parent = part
-    part.Parent = workspace
-
-    local ok, err = pcall(function() sound:Play() end)
-    if not ok then
-        part:Destroy()
-        return { error = "Sound:Play failed: " .. tostring(err) }
-    end
-
-    local duration = tonumber(payload.duration) or 5
-    task.delay(duration, function()
-        if part then pcall(function() part:Destroy() end) end
-    end)
-
-    return {
-        ok = true,
-        soundPath = sound:GetFullName(),
-        position = { pos[1], pos[2], pos[3] },
-        willCleanupAfterSeconds = duration,
-    }
-end
-
-handlers.create_beam = function(payload)
-    local a = resolvePath(payload.partA)
-    if not a then return { error = "part_a not found: " .. tostring(payload.partA) } end
-    if not a:IsA("BasePart") then return { error = "part_a must be a BasePart, got " .. a.ClassName } end
-    local b = resolvePath(payload.partB)
-    if not b then return { error = "part_b not found: " .. tostring(payload.partB) } end
-    if not b:IsA("BasePart") then return { error = "part_b must be a BasePart, got " .. b.ClassName } end
-
-    return withRecording("MCP create_beam", function()
-        local att0 = Instance.new("Attachment")
-        att0.Name = "BeamAtt0"
-        att0.Parent = a
-        local att1 = Instance.new("Attachment")
-        att1.Name = "BeamAtt1"
-        att1.Parent = b
-
-        local beam = Instance.new("Beam")
-        beam.Name = payload.name or "Beam"
-        beam.Attachment0 = att0
-        beam.Attachment1 = att1
-        local w = tonumber(payload.width) or 1
-        beam.Width0 = w
-        beam.Width1 = w
-        if type(payload.color) == "table" and #payload.color >= 3 then
-            beam.Color = ColorSequence.new(Color3.new(payload.color[1], payload.color[2], payload.color[3]))
-        end
-        beam.Transparency = NumberSequence.new(tonumber(payload.transparency) or 0)
-        beam.Parent = a
-
-        return {
-            ok = true,
-            beamPath = beam:GetFullName(),
-            attachment0Path = att0:GetFullName(),
-            attachment1Path = att1:GetFullName(),
-        }
-    end)
-end
-
-handlers.create_particle_burst = function(payload)
-    local target = resolvePath(payload.target)
-    if not target then return { error = "target not found: " .. tostring(payload.target) } end
-
-    local host: Instance
-    local hostWasCreated = false
-    if target:IsA("Attachment") then
-        host = target
-    elseif target:IsA("BasePart") then
-        local att = Instance.new("Attachment")
-        att.Name = "__MCP_ParticleAtt"
-        att.Parent = target
-        host = att
-        hostWasCreated = true
-    else
-        return { error = "target must be a BasePart or Attachment, got " .. target.ClassName }
-    end
-
-    return withRecording("MCP create_particle_burst", function()
-        local pe = Instance.new("ParticleEmitter")
-        pe.Name = "MCPParticle"
-        if payload.textureAssetId then
-            pe.Texture = `rbxassetid://{payload.textureAssetId}`
-        else
-            pe.Texture = "rbxasset://textures/particles/sparkles_main.dds"
-        end
-        pe.Rate = tonumber(payload.rate) or 50
-        pe.Lifetime = NumberRange.new(tonumber(payload.lifetime) or 1)
-        pe.Speed = NumberRange.new(tonumber(payload.speed) or 5)
-        if type(payload.color) == "table" and #payload.color >= 3 then
-            pe.Color = ColorSequence.new(Color3.new(payload.color[1], payload.color[2], payload.color[3]))
-        end
-        pe.Parent = host
-
-        local count = tonumber(payload.count) or 30
-        local duration = tonumber(payload.duration) or 0.5
-        local lifetime = tonumber(payload.lifetime) or 1
-        local continuous = payload.continuous == true
-
-        if continuous then
-            -- Leave running until caller destroys it. No auto-cleanup.
-            return {
-                ok = true,
-                emitterPath = pe:GetFullName(),
-                hostPath = host:GetFullName(),
-                mode = "continuous",
-            }
-        else
-            -- One-shot: emit N particles, then destroy emitter after they're gone
-            pcall(function() pe:Emit(count) end)
-            task.delay(duration + lifetime, function()
-                pcall(function() pe:Destroy() end)
-                if hostWasCreated then pcall(function() host:Destroy() end) end
-            end)
-            return {
-                ok = true,
-                emitterPath = pe:GetFullName(),
-                hostPath = host:GetFullName(),
-                emitted = count,
-                mode = "burst",
-            }
-        end
-    end)
-end
-
--- ---------------------------------------------------------------------------
--- Player state utilities (require Play mode)
--- ---------------------------------------------------------------------------
-
-local function playerCharBundle(player: Player): { [string]: any }?
-    local char = player.Character
-    if not char then return nil end
-    local humanoid = char:FindFirstChildOfClass("Humanoid")
-    local hrp = char:FindFirstChild("HumanoidRootPart")
-    local out: { [string]: any } = {
-        characterPath = char:GetFullName(),
-    }
-    if humanoid then
-        out.humanoid = {
-            health = humanoid.Health,
-            maxHealth = humanoid.MaxHealth,
-            walkSpeed = humanoid.WalkSpeed,
-            jumpPower = humanoid.JumpPower,
-            state = humanoid:GetState().Name,
-            isDead = humanoid.Health <= 0,
-        }
-    end
-    if hrp and hrp:IsA("BasePart") then
-        out.hrp = {
-            position = serializeValue(hrp.Position),
-            velocity = serializeValue(hrp.AssemblyLinearVelocity),
-            cframe = serializeValue(hrp.CFrame),
-        }
-    end
-    -- Leaderstats (if any)
-    local stats = player:FindFirstChild("leaderstats")
-    if stats then
-        local ls: { [string]: any } = {}
-        for _, v in ipairs(stats:GetChildren()) do
-            local ok, val = pcall(function() return (v :: any).Value end)
-            if ok then ls[v.Name] = val end
-        end
-        out.leaderstats = ls
-    end
-    return out
-end
-
-handlers.get_player_info = function(payload)
-    local player = findPlayer(payload.playerName)
-    if not player then
-        return { exists = false, hint = "no player matched - is Play mode running with at least one player?" }
-    end
-    return {
-        exists = true,
-        name = player.Name,
-        userId = player.UserId,
-        team = player.Team and player.Team.Name or nil,
-        character = playerCharBundle(player),
-    }
-end
-
-handlers.set_humanoid = function(payload)
-    local player = findPlayer(payload.playerName)
-    if not player then return { error = "no player matched" } end
-    local char = player.Character
-    if not char then return { error = "player has no character (still spawning?)" } end
-    local humanoid = char:FindFirstChildOfClass("Humanoid")
-    if not humanoid then return { error = "character has no Humanoid" } end
-
-    return withRecording("MCP set_humanoid", function()
-        local applied: { [string]: string } = {}
-        local skipped: { [string]: string } = {}
-        for k, v in pairs(payload.props or {}) do
-            local ok, err = pcall(function()
-                local current = (humanoid :: any)[k]
-                ;(humanoid :: any)[k] = coerceToType(current, v)
-                applied[k] = tostring((humanoid :: any)[k])
-            end)
-            if not ok then skipped[k] = tostring(err) end
-        end
-        return { ok = true, player = player.Name, applied = applied, skipped = skipped }
-    end)
-end
-
-handlers.teleport_player = function(payload)
-    local player = findPlayer(payload.playerName)
-    if not player then return { error = "no player matched" } end
-    local char = player.Character
-    if not char then return { error = "player has no character" } end
-    local hrp = char:FindFirstChild("HumanoidRootPart")
-    if not hrp or not hrp:IsA("BasePart") then return { error = "no HumanoidRootPart on character" } end
-
-    local pos = payload.position
-    if type(pos) ~= "table" or #pos < 3 then return { error = "position [x,y,z] required" } end
-    local target = Vector3.new(pos[1], pos[2], pos[3])
-    local cf: CFrame
-    if type(payload.lookAt) == "table" and #payload.lookAt >= 3 then
-        local look = Vector3.new(payload.lookAt[1], payload.lookAt[2], payload.lookAt[3])
-        cf = CFrame.lookAt(target, look)
-    else
-        cf = CFrame.new(target) * (hrp.CFrame - hrp.Position)
-    end
-
-    return withRecording("MCP teleport_player", function()
-        local ok, err = pcall(function() hrp.CFrame = cf end)
-        if not ok then return { error = "teleport failed: " .. tostring(err) } end
-        return {
-            ok = true,
-            player = player.Name,
-            position = serializeValue(target),
-        }
-    end)
-end
-
-handlers.respawn_player = function(payload)
-    local player = findPlayer(payload.playerName)
-    if not player then return { error = "no player matched" } end
-    local ok, err = pcall(function() player:LoadCharacter() end)
-    if not ok then return { error = "LoadCharacter failed: " .. tostring(err) } end
-    return { ok = true, player = player.Name }
-end
-
--- ---------------------------------------------------------------------------
--- luau_typecheck: parse-check source code (catches syntax errors)
--- Real type-checking would need the full Luau analyzer; loadstring catches
--- syntax errors which is the most common failure mode.
--- ---------------------------------------------------------------------------
-
-handlers.luau_typecheck = function(payload)
-    local src = payload.source
-    if type(src) ~= "string" then return { error = "source required" } end
-    local fn, err = loadstring(src, "luau_typecheck")
-    if fn then
-        return { ok = true, syntax_valid = true }
-    end
-    -- Parse the error to extract line number
-    local line = err and err:match(":(%d+):")
-    return {
-        ok = true,
-        syntax_valid = false,
-        error = tostring(err),
-        error_line = line and tonumber(line) or nil,
-    }
-end
-
--- ---------------------------------------------------------------------------
--- diff_workspace: snapshot a subtree, then compare on next call
--- Snapshots stored in-memory keyed by name.
--- ---------------------------------------------------------------------------
-
-local workspaceSnapshots: { [string]: { [string]: string } } = {}
-
-local function snapshotTree(root: Instance): { [string]: string }
-    local result: { [string]: string } = {}
-    for _, d in ipairs(root:GetDescendants()) do
-        result[d:GetFullName()] = d.ClassName
-    end
-    return result
-end
-
-handlers.diff_workspace = function(payload)
-    local rootPath = payload.root or "Workspace"
-    local root = resolvePath(rootPath)
-    if not root then return { error = "root not found: " .. rootPath } end
-    local name = tostring(payload.name or "default")
-
-    if payload.action == "snapshot" then
-        workspaceSnapshots[name] = snapshotTree(root)
-        local count = 0
-        for _ in pairs(workspaceSnapshots[name]) do count += 1 end
-        return { ok = true, snapshot = name, count = count }
-    end
-
-    -- Default action: compare
-    local before = workspaceSnapshots[name]
-    if not before then return { error = `no snapshot "{name}" - call with action:"snapshot" first` } end
-
-    local after = snapshotTree(root)
-    local added, removed, changed = {}, {}, {}
-    for path, className in pairs(after) do
-        if not before[path] then
-            table.insert(added, { path = path, className = className })
-        elseif before[path] ~= className then
-            table.insert(changed, { path = path, from = before[path], to = className })
-        end
-    end
-    for path, className in pairs(before) do
-        if not after[path] then
-            table.insert(removed, { path = path, className = className })
-        end
-    end
-    return {
-        ok = true,
-        snapshot = name,
-        added = added, addedCount = #added,
-        removed = removed, removedCount = #removed,
-        changed = changed, changedCount = #changed,
-    }
-end
-
--- ---------------------------------------------------------------------------
--- profile_play_mode: enter play, sample Stats over N seconds, return summary
--- Uses run_script_in_play_mode internally via play_runner. Simpler: sample
--- Stats directly when called during running play, return snapshot.
--- ---------------------------------------------------------------------------
-
 handlers.profile_play_mode = function(payload)
     if not RunService:IsRunning() then
         return { error = "profile_play_mode must be called during Play mode (wrap in run_script_in_play_mode)" }
@@ -3107,99 +6771,13 @@ handlers.profile_play_mode = function(payload)
         samples = samples,
     }
 end
-
-handlers.get_tagged = function(payload)
-    local CollectionService = game:GetService("CollectionService")
-    local tag = tostring(payload.tag or "")
-    if tag == "" then return { error = "missing `tag`" } end
-
-    local all = CollectionService:GetTagged(tag)
-    local root
-    if payload.root then
-        root = resolvePath(payload.root)
-        if not root then return { error = "root not found: " .. tostring(payload.root) } end
-    end
-
-    local results = {}
-    for _, inst in ipairs(all) do
-        if not root or inst:IsDescendantOf(root) then
-            table.insert(results, {
-                path = inst:GetFullName(),
-                className = inst.ClassName,
-                name = inst.Name,
-            })
-        end
-    end
-    return { tag = tag, count = #results, results = results }
-end
-
--- ---------------------------------------------------------------------------
--- editable_mesh_build: assemble an AssetService EditableMesh across batches,
--- then CreateMeshPartAsync it into the workspace. No-cloud path for import_blender_model.
--- ---------------------------------------------------------------------------
-
-handlers.editable_mesh_build = function(payload)
-	local AssetService = game:GetService("AssetService")
-	local sessionId = tostring(payload.sessionId)
-	local session = emSessions[sessionId]
-	if not session then
-		local ok, em = pcall(function() return AssetService:CreateEditableMesh() end)
-		if not ok then return { error = "CreateEditableMesh failed: " .. tostring(em) } end
-		session = { em = em, vertMap = {} }
-		emSessions[sessionId] = session
-	end
-	local em = session.em
-
-	-- Append this batch's vertices, remembering glb-index -> EditableMesh vertex id.
-	-- Wrapped so a bad-data error clears the orphaned session instead of leaking it.
-	local okAppend, appendErr = pcall(function()
-		for i, v in ipairs(payload.vertices or {}) do
-			local globalIndex = (payload.vertexBase or 0) + (i - 1)
-			session.vertMap[globalIndex] = em:AddVertex(Vector3.new(v[1], v[2], v[3]))
-		end
-		for _, t in ipairs(payload.triangles or {}) do
-			local a, b, c = session.vertMap[t[1]], session.vertMap[t[2]], session.vertMap[t[3]]
-			if a and b and c then em:AddTriangle(a, b, c) end
-		end
-	end)
-	if not okAppend then
-		emSessions[sessionId] = nil  -- drop the orphaned EditableMesh so it can be GC'd
-		return { error = "editable_mesh append failed: " .. tostring(appendErr) }
-	end
-
-	if not payload.finalize then
-		return { ok = true, sessionId = sessionId, received = #(payload.vertices or {}) }
-	end
-
-	-- Finalize. Drop the session first so any early-return can't leak it.
-	local parent = resolvePath(payload.parent or "Workspace")
-	if not parent then emSessions[sessionId] = nil; return { error = "parent not found" } end
-
-	-- CreateMeshPartAsync YIELDS and Content.fromObject is a Luau global that older
-	-- Studio builds may lack. Build the MeshPart OUTSIDE the recording (matches
-	-- insert_model's yield-outside-recording rule) and guard the call so an
-	-- unsupported Studio returns a clear error instead of a hard crash.
-	local okBuild, meshPartOrErr = pcall(function()
-		return AssetService:CreateMeshPartAsync(Content.fromObject(em))
-	end)
-	emSessions[sessionId] = nil
-	if not okBuild or typeof(meshPartOrErr) ~= "Instance" then
-		return { error = "CreateMeshPartAsync/Content.fromObject failed (needs a Studio with EditableMesh + Content support): " .. tostring(meshPartOrErr) }
-	end
-	local meshPart = meshPartOrErr
-
-	-- Only the synchronous naming + parenting goes inside the undo recording.
-	return withRecording("MCP editable_mesh_build", function()
-		meshPart.Name = payload.name or "BlenderMesh"
-		meshPart.Parent = parent
-		return { ok = true, meshPartPath = meshPart:GetFullName(), sessionId = sessionId }
-	end)
-end
+end -- playtest
 
 -- ---------------------------------------------------------------------------
 -- Helper: call fn() in background, return (result, timedOut) after `timeout` s
 -- Mirrors Roblox's own callWithTimeout pattern for ExecutePlayModeAsync.
 -- ---------------------------------------------------------------------------
+do
 local function callWithTimeout(fn, timeout, timeoutResult)
     local event = Instance.new("BindableEvent")
     local done = false
@@ -3226,7 +6804,7 @@ handlers.start_stop_play = function(payload)
     if mode == "start_play" then
         -- ExecutePlayModeAsync yields until play ends; we fire-and-check with a
         -- short timeout to distinguish "started" from "already in play mode".
-        local result, timedOut = callWithTimeout(function()
+        local _, timedOut = callWithTimeout(function()
             return StudioTestService:ExecutePlayModeAsync({})
         end, 0.15, "Started play mode")
         if not timedOut then
@@ -3235,7 +6813,7 @@ handlers.start_stop_play = function(payload)
         return { result = "Play mode started" }
 
     elseif mode == "run_server" then
-        local result, timedOut = callWithTimeout(function()
+        local _, timedOut = callWithTimeout(function()
             return StudioTestService:ExecuteRunModeAsync({})
         end, 0.15, "Started run server mode")
         if not timedOut then
@@ -3252,6 +6830,7 @@ handlers.start_stop_play = function(payload)
 
     return { error = "Invalid mode '" .. mode .. "'. Use: start_play | run_server | stop" }
 end
+end -- callWithTimeout
 
 -- ---------------------------------------------------------------------------
 -- run_script_in_play_mode
@@ -3259,6 +6838,7 @@ end
 -- and calls StudioTestService:EndTest({...}) to surface results back to us.
 -- The return value of ExecutePlayModeAsync IS the table passed to EndTest.
 -- ---------------------------------------------------------------------------
+do
 local function buildTestRunner(userCode: string, timeout: number): string
     local ts = tostring(timeout)
     return [[
@@ -3362,6 +6942,57 @@ handlers.run_script_in_play_mode = function(payload)
     end
     return { result = tostring(result) }
 end
+
+-- Console output. The plugin's own "[Roblox MCP]" lines (and older "[MultiAI]" ones) are left out.
+handlers.get_console_output = function(payload)
+    if payload.clear then
+        local ok, err = pcall(function()
+            LogService:ClearOutput()
+        end)
+        if not ok then
+            return { error = "ClearOutput failed: " .. tostring(err) }
+        end
+        return { ok = true, cleared = true }
+    end
+    local history = LogService:GetLogHistory()
+    local maxLines = math.clamp(math.floor(tonumber(payload.lines) or 30), 1, 500)
+    local sinceSeconds = tonumber(payload.since_seconds)
+    local cutoff = if sinceSeconds then os.time() - sinceSeconds else nil
+    local pattern = if type(payload.pattern) == "string" and payload.pattern ~= "" then string.lower(payload.pattern) else nil
+    local allowed: { [string]: boolean } = {}
+    for _, c in ipairs(listOf(payload.channels)) do
+        allowed[string.lower(tostring(c))] = true
+    end
+    local hasFilter = next(allowed) ~= nil
+
+    local results = {}
+    local counts = { Output = 0, Info = 0, Warning = 0, Error = 0 }
+    local scanned = 0
+    for i = #history, 1, -1 do
+        local entry = history[i]
+        scanned += 1
+        if (cutoff and entry.timestamp < cutoff) or scanned > 5000 then
+            break
+        end
+        local short = string.gsub(entry.messageType.Name, "^Message", "")
+        local msg = entry.message
+        if string.sub(msg, 1, 12) == "[Roblox MCP]" or string.sub(msg, 1, 9) == "[MultiAI]" then
+            continue
+        end
+        if hasFilter and not allowed[string.lower(short)] then
+            continue
+        end
+        if pattern and not string.find(string.lower(msg), pattern, 1, true) then
+            continue
+        end
+        counts[short] = (counts[short] or 0) + 1
+        if #results < maxLines then
+            table.insert(results, 1, { type = short, message = string.sub(msg, 1, 1000), t = entry.timestamp })
+        end
+    end
+    return { messages = results, counts = counts }
+end
+end -- run_script_in_play_mode
 
 -- ---------------------------------------------------------------------------
 -- Plugin UI: one toolbar button + the Roblox MCP dock panel
@@ -3626,12 +7257,21 @@ end
 -- and connected, GET /studio/sessions refreshes the list every
 -- SESSIONS_POLL_INTERVAL; rows are updated in place, not rebuilt.
 -- ---------------------------------------------------------------------------
+-- The panel is a do ... end block like the tool sections (Luau's 200-local
+-- limit); these are the names the code after it needs.
+local panel: DockWidgetPluginGui
+local pauseButton: TextButton
+local sessionsDueAt = 0 -- os.clock() time of the next /studio/sessions fetch
+local panelThread: thread? = nil
+local panelLoop: () -> ()
+do
 local SESSIONS_POLL_INTERVAL = 1.5
 local PANEL_TICK = 0.25
 
+-- selene: allow(deprecated) -- the Async variant yields; keep the synchronous call Studio still supports
 -- The widget id stays "MultiAISessionPicker" so Studio keeps its saved dock
 -- position. It opens on first use; after that Studio restores whether it was open.
-local panel = plugin:CreateDockWidgetPluginGui(
+panel = plugin:CreateDockWidgetPluginGui(
     "MultiAISessionPicker",
     DockWidgetPluginGuiInfo.new(Enum.InitialDockState.Right, true, false, 300, 440, 240, 320)
 )
@@ -3716,7 +7356,7 @@ paint(root, "BackgroundColor3", "bg")
 -- Status header: state, Pause/Resume, this window's label, and why it is not connected.
 local header = Instance.new("Frame")
 header.BackgroundTransparency = 1
-header.Size = UDim2.new(1, 0, 0, 0)
+header.Size = UDim2.fromScale(1, 0)
 header.AutomaticSize = Enum.AutomaticSize.Y
 header.Parent = root
 
@@ -3732,7 +7372,7 @@ statusTitle.Position = UDim2.fromOffset(30, 10)
 statusTitle.Size = UDim2.new(1, -130, 0, 26)
 paint(statusTitle, "TextColor3", "text")
 
-local pauseButton = Instance.new("TextButton")
+pauseButton = Instance.new("TextButton")
 pauseButton.AnchorPoint = Vector2.new(1, 0)
 pauseButton.Position = UDim2.new(1, -12, 0, 10)
 pauseButton.Size = UDim2.fromOffset(88, 26)
@@ -3811,7 +7451,7 @@ end
 local function note(order: number): TextLabel
     local label = newLabel(content, 13, Enum.Font.BuilderSans)
     label.LayoutOrder = order
-    label.Size = UDim2.new(1, 0, 0, 0)
+    label.Size = UDim2.fromScale(1, 0)
     label.AutomaticSize = Enum.AutomaticSize.Y
     label.TextWrapped = true
     label.TextTruncate = Enum.TextTruncate.None
@@ -3822,7 +7462,7 @@ end
 local function list(order: number, spacing: number): Frame
     local frame = Instance.new("Frame")
     frame.BackgroundTransparency = 1
-    frame.Size = UDim2.new(1, 0, 0, 0)
+    frame.Size = UDim2.fromScale(1, 0)
     frame.AutomaticSize = Enum.AutomaticSize.Y
     frame.LayoutOrder = order
     frame.Parent = content
@@ -3888,7 +7528,6 @@ type SessionRow = {
 
 local sessionRows: { [string]: SessionRow } = {}
 local pairedSessionId: string? = nil
-local sessionsDueAt = 0 -- os.clock() time of the next /studio/sessions fetch
 
 -- POST /studio/pair binds this window to `sessionId`, or unpairs it when nil.
 local function pairTo(sessionId: string?)
@@ -4039,7 +7678,7 @@ local function activityRow(index: number): ActivityRow
     if existing then return existing end
     local frame = Instance.new("Frame")
     frame.BackgroundTransparency = 1
-    frame.Size = UDim2.new(1, 0, 0, 0)
+    frame.Size = UDim2.fromScale(1, 0)
     frame.AutomaticSize = Enum.AutomaticSize.Y
     frame.LayoutOrder = index
     local dot = Instance.new("Frame")
@@ -4053,7 +7692,7 @@ local function activityRow(index: number): ActivityRow
     tool.Size = UDim2.new(1, -130, 0, 22)
     local meta = newLabel(frame, 12, Enum.Font.BuilderSans)
     meta.AnchorPoint = Vector2.new(1, 0)
-    meta.Position = UDim2.new(1, 0, 0, 0)
+    meta.Position = UDim2.fromScale(1, 0)
     meta.Size = UDim2.fromOffset(112, 22)
     meta.TextXAlignment = Enum.TextXAlignment.Right
     local err = newLabel(frame, 12, Enum.Font.BuilderSans)
@@ -4121,9 +7760,7 @@ pcall(function()
 end)
 
 -- Redraws only what changed, and only while the panel is open.
-local panelThread: thread? = nil
-
-local function panelLoop()
+function panelLoop()
     local shownStatus, shownActivity = -1, -1
     local lastError: string? = nil
     while true do
@@ -4151,6 +7788,7 @@ local function panelLoop()
         task.wait(PANEL_TICK)
     end
 end
+end -- panel
 
 local function startPolling()
     if running then return end

@@ -85,3 +85,19 @@ test("pollOperation throws when the operation finishes with an error", async () 
     );
   } finally { srv.close(); }
 });
+
+test("inferAssetType maps file extensions and honours an explicit type", async () => {
+  const { inferAssetType } = await import("../lib/open-cloud.mjs");
+  const type = (f, t) => inferAssetType(f, t).assetType;
+  assert.equal(type("a.png"), "Decal");
+  assert.equal(type("a.JPG"), "Decal");
+  assert.equal(type("a.mp3"), "Audio");
+  assert.equal(type("a.ogg"), "Audio");
+  assert.equal(type("a.glb"), "Model");
+  assert.equal(type("a.fbx"), "Model");
+  assert.equal(type("a.rbxm", "Animation"), "Animation");
+  assert.equal(inferAssetType("a.glb").contentType, "model/gltf-binary");
+  assert.throws(() => inferAssetType("a.exe"), /unsupported file type/);
+  assert.throws(() => inferAssetType("a.glb", "Animation"), /must be a .rbxm/);
+  assert.throws(() => inferAssetType("a.png", "Plugin"), /unknown asset_type/);
+});

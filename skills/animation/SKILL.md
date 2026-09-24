@@ -1,0 +1,173 @@
+---
+name: animation
+description: Roblox animation from rig to runtime. Rigging characters (R15/R6), custom part rigs, and skinned meshes; posing with the R15 axis rules; timing, easing, and the animation principles that make motion smooth and fit the context; previewing in Edit mode; publishing; and scripts that play animations and sync sounds, VFX, and gameplay to keyframe markers. Use for any animation work; the roblox-animator agent preloads it.
+user-invocable: false
+---
+
+# Animation
+
+An animation is done when its key poses read clearly from the front and side, it moves with weight and easing that fit the game, loops without a pop (if looped), and its markers drive the sounds, effects, and gameplay it's synced to.
+
+## 1. Plan before keying
+
+Write down, and agree with the user when the request is open-ended:
+- **Action and context**: what happens, who does it (a heavy knight, a bouncy cartoon cat), the game's tone (realistic ↔ cartoony).
+- **Length and loop**: e.g. walk 0.9 s looped, sword slash 0.6 s once.
+- **Key poses** (3–6): the storytelling poses. Pose references help: `design fetch` a few pose images, or `design sketch` stick-figure silhouettes.
+- **Markers**: the moments other systems need (`Footstep`, `Hit`, `Release`, `Whoosh`).
+- **Priority**: Idle < Movement < Action < Action2–4 < Core. Idles are Idle, walk/run Movement, attacks/emotes Action.
+
+## 2. Rig
+
+| Subject | How |
+|---|---|
+| Player-like character | `animation rig kind=R15` (or `R6`) builds a character standing at `position`; `user_id` uses that avatar. The result's `tree` lists the pose names. |
+| Doors, turrets, machines, creatures made of parts | `animation rig kind=custom root=<anchored base part> joints=[{part0, part1, pivot: [x,y,z]}]`. Put `pivot` on the hinge (a door's hinge edge, a knee, a turret's base). It removes welds between each pair and unanchors everything but the root; a `warning` lists parts not connected to the root. |
+| Skinned mesh (one deforming mesh) | In Blender: `blender_animation armature template=r15` (or `bones`), then `bind`, check `bones_without_weights`, animate with `keyframe`, export FBX with `animation: true`, and import with Studio's 3D Importer (a manual step for the user). |
+
+`animation joints rig=…` prints the tree any time. Pose names are the moving part's name (the child part of a Motor6D or AnimationConstraint), or the bone name.
+
+Characters built by Studio today (`kind=R15`) are joined by `AnimationConstraint`s instead of `Motor6D`s. Animations play the same way. Scripts that pose joints directly, such as a look-at head, must set `AnimationConstraint.Transform` on those rigs, and `Motor6D.Transform` on older rigs and custom rigs.
+
+## 3. Posing (R15 rest pose)
+
+Rotations are `[x, y, z]` degrees in each joint's frame; `[0,0,0]` is the rest pose. Characters face −Z.
+
+| Want | Rotation |
+|---|---|
+| Swing a hanging arm or leg forward | `+X` on UpperArm / UpperLeg (negative = backward) |
+| Bend the elbow | `+X` on LowerArm |
+| Bend the knee | `−X` on LowerLeg |
+| Raise the right arm out to the side | `+Z` on RightUpperArm (left arm: `−Z`) |
+| Turn head or torso left | `+Y` (right: `−Y`) |
+| Look up / down | `+X` / `−X` on Head |
+| Lean the upper body forward | `−X` on UpperTorso (or LowerTorso for the whole body) |
+| Lower the body (crouch, footstep bob) | `position [0, −0.2, 0]` on LowerTorso |
+
+Keep joints inside human limits (elbow 0–150°, knee 0 to −150°, neck ±60°). A warning appears for rotations above 170°: that's usually a degrees/radians mix-up.
+
+## 4. Timing, easing, and the principles
+
+`animation create` keyframes: `[{time, poses: {Part: {rotation, position}}, easing, direction}]`. A pose's easing shapes its move **to the next keyframe**. Default: `CubicV2` + `InOut` (smooth start and stop).
+
+| Easing | Use |
+|---|---|
+| CubicV2 InOut (default) | most body motion |
+| CubicV2 Out | fast starts that settle: strikes, recoils, landings |
+| CubicV2 In | builds that end abruptly: wind-ups, falls |
+| Linear | constant mechanical motion: spinning wheels, conveyor loops |
+| Constant | snap/hold (stepped, stop-motion looks) |
+| Elastic / Bounce | cartoony springs and landings |
+
+Principles, and how to key them:
+- **Anticipation**: a small opposite move before the main one (crouch before a jump, pull back before a punch), 0.1–0.3 s.
+- **Follow-through and overlap**: children lag their parents. Key the hand or head 0.03–0.07 s after the arm or torso, and let them overshoot slightly, then settle.
+- **Arcs**: limbs travel on curves. Add a breakdown key between two poses that pushes the path out of a straight line.
+- **Slow in / slow out**: easing does most of it; for weight, spend more time near the extremes.
+- **Holds**: repeat a pose for 0.1–0.2 s (two identical keys) so it reads; add a tiny drift so it doesn't freeze.
+- **Weight**: heavy = longer anticipation, faster impact, longer recovery. Light = quick and bouncy.
+- **Context**: cartoon games exaggerate (bigger angles, squash via crouch, Elastic landings); realistic games keep angles modest and add secondary motion.
+
+Starting points (seconds at 1× speed, WalkSpeed 16):
+
+| Action | Length | Keys |
+|---|---|---|
+| Idle | 2–4, looped | breathe: UpperTorso ±2° X, arms ±3°, head drift; last key = first |
+| Walk | 0.8–1.0, looped | 0 contact L, 0.25 passing, 0.5 contact R, 0.75 passing, 1.0 = 0. Hips ±25°, knees −20…−40° on passing, arms counter-swing ±20°, body bob −0.1 at contacts |
+| Run | 0.5–0.6, looped | hips ±45°, arms ±40° bent 60°, torso −10° X lean, bigger bob |
+| Jump | 0.6–0.9 | crouch 0.12, launch 0.08, apex hold, land squash 0.1, recover 0.2 |
+| Melee attack | 0.5–0.8 | wind-up 0.2–0.3 (In), strike 0.08–0.12 (Out), hold 0.05, recover 0.3 (InOut); `Hit` marker at the strike's end |
+| Wave / emote | 1.5–2.5 | raise 0.3, 2–3 waves of ±20° at 0.25 each, lower 0.3 |
+| Door / lid | 0.5–0.8 | one move, Out easing, small overshoot + settle |
+
+Set `looped: true` for cycles; the tool warns when the last keyframe doesn't match the first (the loop would pop).
+
+## 5. Author and check
+
+1. **Block**: key poses only, `easing: "Constant"`. For each key time: `animation preview rig=… animation=… time=t`, `view camera preset=front target=<rig>`, `view screenshot`; also check `right` for depth. Fix poses until each reads on its own.
+2. **Spline**: switch to smooth easing, add breakdowns and overlap.
+3. **Watch**: `animation preview play_seconds=<length>`; screenshot at a few `time`s through the motion to confirm arcs.
+4. `animation stop` restores the rest pose. `animation info` confirms times, markers, loop, priority.
+5. **Publish**: `animation publish animation=<KeyframeSequence>` uploads through Open Cloud and returns `rbxassetid://…`. Without keys it opens Studio's publish dialog; ask the user for the id when they finish.
+
+Saved sequences live in `ServerStorage.RBX_ANIMSAVES.<rig>`, where Studio's Animation Editor opens them for hand-polishing.
+
+## 6. Play and sync at runtime
+
+Markers fire on whichever machine evaluates the animation. Play character animations on the client that owns the character (they replicate), NPC animations on the server. Do cosmetic reactions (sound, VFX) in a LocalScript; do gameplay (damage) on the server and validate it.
+
+```luau
+--!strict
+-- ============================================================
+-- SwordAnimations (LocalScript)
+-- Location : StarterPlayer/StarterCharacterScripts/SwordAnimations
+-- Purpose  : Plays the sword slash; its markers fire the whoosh sound, the hit
+--            effect, and the attack request.
+-- Cost     : everything is created once per character; a swing allocates nothing.
+-- ============================================================
+
+const ReplicatedStorage = game:GetService("ReplicatedStorage")
+const ContentProvider = game:GetService("ContentProvider")
+
+const VOICES = 3 -- whooshes that can overlap during fast swings
+
+const character = script.Parent :: Model
+const humanoid = character:WaitForChild("Humanoid") :: Humanoid
+const animator = humanoid:WaitForChild("Animator") :: Animator
+const hand = character:WaitForChild("RightHand") :: BasePart
+const attackEvent = ReplicatedStorage.Events.MeleeAttack :: RemoteEvent
+
+const slash = Instance.new("Animation")
+slash.AnimationId = "rbxassetid://<published id>"
+ContentProvider:PreloadAsync({ slash }) -- no hitch on the first swing
+const track = animator:LoadAnimation(slash)
+track.Priority = Enum.AnimationPriority.Action
+
+-- Sounds: a few clones made once and used in turn, so fast swings overlap.
+const whooshTemplate = ReplicatedStorage.Sounds.SwordWhoosh :: Sound
+const whooshes: { Sound } = table.create(VOICES)
+for i = 1, VOICES do
+	const sound = whooshTemplate:Clone()
+	sound.Parent = hand
+	whooshes[i] = sound
+end
+local nextWhoosh = 1
+
+-- Hit effect: cloned onto the hand once; each hit only emits.
+const hitFx = (ReplicatedStorage.VFX.Hit :: Attachment):Clone()
+hitFx.Parent = hand
+const emitters: { ParticleEmitter } = {}
+for _, child in hitFx:GetChildren() do
+	if child:IsA("ParticleEmitter") then
+		child.Enabled = false
+		emitters[#emitters + 1] = child
+	end
+end
+
+track:GetMarkerReachedSignal("Whoosh"):Connect(function()
+	const sound = whooshes[nextWhoosh]
+	nextWhoosh = nextWhoosh % VOICES + 1
+	sound.PlaybackSpeed = 0.95 + math.random() * 0.1 -- small variation
+	sound:Play()
+end)
+
+track:GetMarkerReachedSignal("Hit"):Connect(function()
+	for _, emitter in emitters do
+		emitter:Emit(emitter:GetAttribute("EmitCount") :: number? or 10)
+	end
+	attackEvent:FireServer() -- the server checks range and cooldown, then deals damage
+end)
+```
+
+- Footsteps: markers `Footstep` with value `Left`/`Right` in the walk/run cycles; play a footstep sound at that foot and emit a `dust` puff.
+- Match speed to movement: `track:AdjustSpeed(humanoid.WalkSpeed / 16)` for walk/run cycles.
+- Fade between animations: `track:Play(0.1–0.2)`; stop with `track:Stop(0.15)`.
+- Replacing default walk/run/idle: copy the `Animate` LocalScript from a play-test character into `StarterPlayer.StarterCharacterScripts` and swap its animation ids.
+
+## 7. Done checklist
+
+- [ ] Key poses read from the front and side (screenshots taken).
+- [ ] Timing and easing fit the context; overlap on hands/head; no linear body motion unless mechanical.
+- [ ] Loops return to the first pose; priority set.
+- [ ] Markers exist for every synced sound, effect, and gameplay moment.
+- [ ] Published id (or the user's) wired in a script; synced effects tested with `playtest run` or a watched playtest.

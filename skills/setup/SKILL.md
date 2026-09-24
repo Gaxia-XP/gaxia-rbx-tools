@@ -49,8 +49,9 @@ Tell the user to:
 
 ## 5. Verify
 
-Call the `get_connection_status` tool from this plugin's `roblox` MCP server.
-- `pluginConnected: true` → setup is done.
+Call the `studio` tool (`action: "status"`) from this plugin's `roblox` MCP server.
+- `pluginConnected: true` and `plugin.version` equal to `serverVersion` → setup is done.
+- A `hint` that the plugin is older than the server → the old plugin is still loaded: reload it in Studio (step 4), or re-run step 3.
 - The tool isn't available or times out → the MCP server didn't start. Ask the user
   to run `/mcp` and reconnect `plugin:roblox-mcp:roblox`, or restart Claude Code.
 - `pluginConnected: false` → recheck step 4 (HTTP requests, plugin reloaded).
@@ -67,5 +68,12 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "PLUGIN_ROOT/sync-blender-ad
 ```
 
 Then tell the user to enable the add-on in Blender: **Edit → Preferences → Add-ons →**
-search "Multi-AI" → enable. Verify with `blender_get_connection_status`
-(`addonConnected: true`).
+search "Multi-AI" → enable. Verify with `blender_scene` (`action: "status"`):
+`addonConnected: true`, and no `hint` about an outdated add-on (if there is one,
+remove the old add-on in Blender's preferences and install it again).
+
+## Optional: concept images
+
+`design generate` needs an image API key in the environment that launches Claude Code:
+`OPENAI_API_KEY` (gpt-image-1) or `GEMINI_API_KEY` (Gemini image). Without one, the
+design tool still fetches web references and draws sketches.

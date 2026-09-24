@@ -6,14 +6,37 @@ A single session + single Studio **auto-pairs** with zero config. Read this only
 
 ## Inspect and control pairing
 
-- `list_studios` — every studio + session + pairing (`origin:"auto"|"manual"`) + active claims.
-- `session_status` — what this session is paired to and what it holds.
-- `attach_studio { target, claim? }` — manual pairing when auto-1:1 doesn't fire (≥2 studios or ≥2 sessions). `target` is a studioId or studio label. `claim.mode`: `"soft"` (advisory, warns others) or `"exclusive"`.
-- `detach_studio { target? }` — drop this session's pairing and release its claim.
-
-Pass `studio_target` (a studioId or label) on any data tool to route one call to a specific studio.
+- `studio list` — every studio + session + pairing (`origin:"auto"|"manual"`) + active claims.
+- `studio status` — the connection, the plugin version, this session's pairing and claims.
+- `studio attach { studio, claim? }` — manual pairing when auto-1:1 doesn't fire (≥2 studios or ≥2 sessions). `studio` is a studioId or studio label. `claim.mode`: `"soft"` (advisory, warns others) or `"exclusive"`.
+- `studio detach { studio? }` — drop this session's pairing and release its claim.
 
 Each Studio window gets a fresh `studio_id` per plugin load, so two windows on one machine are distinct studios. Each window's **Roblox MCP** panel (toolbar button) lets the user pick / switch / disconnect which session drives it.
+
+## Route a single call
+
+Pass `studio_target` on any Studio tool to route that one call (`design` doesn't take it; `view screenshot`/`view diff` and `playtest input` act on the OS and ignore it). The target resolves in this order:
+1. an exact `studioId`
+2. an exact, case-sensitive label
+3. a case-insensitive substring of a label
+
+`studio_target: "all"` fans the call out to every live studio and returns one result per studio, for example `explore overview` across all windows.
+
+Without `studio_target`, a call goes to the studio pinned by `ROBLOX_MCP_TARGET`, then to this session's pairing, then to the auto 1:1 pair.
+
+| Error | Meaning | Fix |
+|---|---|---|
+| `NO_TARGET` | Not paired, and auto-pairing is ambiguous | `studio list`, then `studio attach` |
+| `AMBIGUOUS_TARGET` | The target matched several studios (`candidates` lists them) | Use a studioId or a longer label |
+| `UNKNOWN_TARGET` | Nothing matched | `studio list` for the live ids and labels |
+| `PAIR_TARGET_GONE` | Your paired Studio closed or stopped polling | `studio attach` to another one |
+| `STUDIO_BUSY` | `studio attach` hit a Studio paired to another session | Pick another Studio. `studio detach` with a `studio` force-frees one; use it only when the user asks. |
+| `STUDIO_LOCKED` | Another session holds an exclusive claim | Wait for the claim's TTL (at most 10 min) or use another Studio |
+| `NO_BROKER` | The broker connection dropped | Rerun the tool |
+
+Studio also loads the plugin into a running play test. If a Play-only action reports Edit mode while a test runs, check `studio list` for the play session's studio and pass it as `studio_target`.
+
+The screenshot and input actions don't route by studio. `view screenshot` and `view diff` grab the Studio process using the most memory, and `playtest input` focuses the first Studio window it finds. With several windows open, those may not be the Studio you're driving. Close the other windows before a visual playtest.
 
 ## Auth
 
@@ -29,12 +52,16 @@ These env vars are read when the MCP server starts, so set them in the shell tha
 | `ROBLOX_MCP_TOKEN` | Outer token. Unset → the machine token above. |
 | `ROBLOX_MCP_MODE` | `broker` (default, multi-session) or `inline` (single-session, binds 8765, fatal on port conflict) |
 | `ROBLOX_MCP_TARGET` | Pin one studio (by id/label) for ALL of this session's calls |
-| `ROBLOX_MCP_TOOLSETS` | Expose only some tools: toolset names (`instances`, `explore`, `scripts`, `spatial`, `playtest`, `visual`, `screenshots`, `tags`, `world`, `physics`, `player`, `assets`, `sessions`, `state`), the `core` preset, or single tool names, comma-separated. Default `all`; `state` is always on. |
+| `ROBLOX_MCP_TOOLSETS` | Expose only some tools: tool names (`studio`, `explore`, `instance`, `build`, `terrain`, `environment`, `script`, `ui`, `animation`, `vfx`, `audio`, `asset`, `playtest`, `view`, `design`) or presets (`core` = studio, explore, instance, script, view, playtest; `world` = + build, terrain, environment, asset; `art` = + ui, animation, vfx, audio, asset, design), comma-separated. Default `all`; `studio` is always on. |
 | `ROBLOX_MCP_SESSION_NAME` | Overrides this session's display label |
-| `ROBLOX_MCP_REQUIRE_EXPLICIT_PAIR` | `=1` disables auto-1:1 pairing; sessions must call `attach_studio` |
+| `ROBLOX_MCP_REQUIRE_EXPLICIT_PAIR` | `=1` disables auto-1:1 pairing; sessions must call `studio attach` |
 | `ROBLOX_MCP_BROKER_IDLE_MS` | Broker self-exits after this long fully idle (default `90000`) |
 | `ROBLOX_MCP_ALLOW_TOKENLESS` | `=1` opts out of the machine-token default |
-| `ROBLOX_OPEN_CLOUD_API_KEY` / `ROBLOX_OPEN_CLOUD_CREATOR_ID` / `ROBLOX_OPEN_CLOUD_CREATOR_TYPE` | Open Cloud asset upload (`User` or `Group`) |
+| `ROBLOX_OPEN_CLOUD_API_KEY` / `ROBLOX_OPEN_CLOUD_CREATOR_ID` / `ROBLOX_OPEN_CLOUD_CREATOR_TYPE` | Open Cloud uploads (`asset upload`/`import`, `animation publish`); creator type `User` or `Group` |
+| `ROBLOX_MCP_REFS_DIR` | Where `design` keeps references and concepts (default `%LOCALAPPDATA%/Roblox-MCP/refs`) |
+| `OPENAI_API_KEY` / `GEMINI_API_KEY` | Enable `design generate` (either one) |
+| `ROBLOX_MCP_IMAGE_PROVIDER` | `openai` or `gemini` when both keys are set |
+| `ROBLOX_MCP_OPENAI_IMAGE_MODEL` / `ROBLOX_MCP_GEMINI_IMAGE_MODEL` | Override the image models (default `gpt-image-1` / `gemini-2.5-flash-image`) |
 | `BLENDER_MCP_PORT` / `BLENDER_MCP_TOKEN` | Blender bridge port (default `8766`) and token |
 
 `BLENDER_WORKSPACE_DIR` is read by the Blender add-on, not the MCP server, so set it in Blender's environment. It is the root for relative export paths (default `%LOCALAPPDATA%/Roblox-MCP/blender`).

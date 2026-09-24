@@ -14,7 +14,7 @@ function block(start, end) {
   return plugin.slice(i, j);
 }
 const source = [
-  block('local function requestHeaders(', '-- Back-compat alias'),
+  block('local function requestHeaders(', '-- ---------------------------------------------------------------------------\n-- Play-mode server context'),
   block('local HANDLER_TIMEOUT_S', '-- ---------------------------------------------------------------------------\n-- Roblox MCP dock panel'),
   block('local function startPolling()', 'statusButton.Click:Connect'),
 ].join('\n');

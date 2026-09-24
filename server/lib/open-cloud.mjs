@@ -1,34 +1,75 @@
 /**
  * server/lib/open-cloud.mjs
  * Roblox Open Cloud Assets API client (zero deps; global fetch/FormData/Blob, Node 18+).
- * uploadAsset: multipart POST /assets/v1/assets (assetType Model, .glb accepted as
- * model/gltf-binary, creator.userId as string). pollOperation: GET the operation
- * until done:true, return response.assetId. The x-api-key never reaches a log.
+ * uploadAsset: multipart POST /assets/v1/assets. The asset type and content type
+ * come from the file extension (inferAssetType), or an explicit assetType
+ * (e.g. "Animation" for a .rbxm KeyframeSequence). pollOperation: GET the
+ * operation until done:true, return response.assetId. The x-api-key never
+ * reaches a log.
  */
 import { readFile } from "node:fs/promises";
 import { basename } from "node:path";
 import { redactHeaders } from "./http-bridge.mjs";
 
-const CONTENT_TYPE = { glb: "model/gltf-binary", gltf: "model/gltf+json", fbx: "model/fbx", obj: "model/obj" };
+// extension → [default assetType, content type]
+const TYPES = {
+  png: ["Decal", "image/png"],
+  jpg: ["Decal", "image/jpeg"],
+  jpeg: ["Decal", "image/jpeg"],
+  bmp: ["Decal", "image/bmp"],
+  tga: ["Decal", "image/tga"],
+  mp3: ["Audio", "audio/mpeg"],
+  ogg: ["Audio", "audio/ogg"],
+  wav: ["Audio", "audio/wav"],
+  flac: ["Audio", "audio/flac"],
+  fbx: ["Model", "model/fbx"],
+  glb: ["Model", "model/gltf-binary"],
+  gltf: ["Model", "model/gltf+json"],
+  obj: ["Model", "model/obj"],
+  rbxm: ["Model", "model/x-rbxm"],
+  rbxmx: ["Model", "model/x-rbxm"],
+};
+
+export const ASSET_TYPES = ["Model", "Decal", "Audio", "Animation"];
+
+/**
+ * Infer the Open Cloud assetType and content type for a file.
+ * @param {string} filePath
+ * @param {string} [assetType] explicit override (Model | Decal | Audio | Animation)
+ * @returns {{assetType: string, contentType: string, ext: string}}
+ */
+export function inferAssetType(filePath, assetType) {
+  const ext = (String(filePath).split(".").pop() || "").toLowerCase();
+  const known = TYPES[ext];
+  if (!known) {
+    throw new Error(`unsupported file type .${ext} (use png/jpg/bmp/tga, mp3/ogg/wav/flac, fbx/glb/gltf/obj, rbxm)`);
+  }
+  const type = assetType || known[0];
+  if (!ASSET_TYPES.includes(type)) throw new Error(`unknown asset_type ${type} (${ASSET_TYPES.join(", ")})`);
+  if (type === "Animation" && ext !== "rbxm" && ext !== "rbxmx") {
+    throw new Error("an Animation upload must be a .rbxm/.rbxmx file");
+  }
+  return { assetType: type, contentType: known[1], ext };
+}
 
 function logErr(scope, headers, msg) {
   // Headers are scrubbed before logging — x-api-key must never appear.
   console.error(`[open-cloud] ${scope}: ${msg} (headers: ${JSON.stringify(redactHeaders(headers))})`);
 }
 
-export async function uploadAsset({ apiKey, creatorId, creatorType = "User", filePath, displayName, description = "", baseUrl = "https://apis.roblox.com" }) {
+export async function uploadAsset({ apiKey, creatorId, creatorType = "User", filePath, displayName, description = "", assetType, baseUrl = "https://apis.roblox.com" }) {
   if (!apiKey) throw new Error("missing apiKey");
   if (!creatorId) throw new Error("missing creatorId");
-  const ext = (filePath.split(".").pop() || "glb").toLowerCase();
+  const { assetType: type, contentType } = inferAssetType(filePath, assetType);
   const bytes = await readFile(filePath);
   if (bytes.length > 20 * 1024 * 1024) throw new Error(`file ${bytes.length}B exceeds 20MB Open Cloud cap`);
 
   const creator = creatorType === "Group" ? { groupId: String(creatorId) } : { userId: String(creatorId) };
-  const request = { assetType: "Model", displayName, description, creationContext: { creator } };
+  const request = { assetType: type, displayName: String(displayName || basename(filePath)).slice(0, 50), description, creationContext: { creator } };
 
   const form = new FormData();
   form.append("request", JSON.stringify(request));
-  form.append("fileContent", new Blob([bytes], { type: CONTENT_TYPE[ext] || "model/gltf-binary" }), basename(filePath));
+  form.append("fileContent", new Blob([bytes], { type: contentType }), basename(filePath));
 
   const headers = { "x-api-key": apiKey };
   const res = await fetch(`${baseUrl}/assets/v1/assets`, { method: "POST", headers, body: form });
@@ -40,7 +81,7 @@ export async function uploadAsset({ apiKey, creatorId, creatorType = "User", fil
   const json = await res.json();
   const operationId = json.operationId || (json.path || "").split("/").pop();
   if (!operationId) throw new Error(`no operationId in upload response: ${JSON.stringify(json)}`);
-  return { operationId, path: json.path };
+  return { operationId, path: json.path, assetType: type };
 }
 
 export async function pollOperation({ apiKey, operationId, baseUrl = "https://apis.roblox.com", maxAttempts = 20, initialDelayMs = 1000 }) {
@@ -68,4 +109,12 @@ export async function pollOperation({ apiKey, operationId, baseUrl = "https://ap
     delay = Math.min(delay * 1.5, 8000);
   }
   throw new Error(`operation ${operationId} not done after ${maxAttempts} polls`);
+}
+
+/** Open Cloud credentials from the environment, or null when not configured. */
+export function openCloudCreds(env = process.env) {
+  const apiKey = (env.ROBLOX_OPEN_CLOUD_API_KEY || "").trim();
+  const creatorId = (env.ROBLOX_OPEN_CLOUD_CREATOR_ID || "").trim();
+  if (!apiKey || !creatorId) return null;
+  return { apiKey, creatorId, creatorType: (env.ROBLOX_OPEN_CLOUD_CREATOR_TYPE || "User").trim() || "User" };
 }
