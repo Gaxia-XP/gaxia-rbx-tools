@@ -2,11 +2,11 @@
   "mcpServers": {
     "roblox": {
       "command": "node",
-      "args": ["server/server.mjs"]
+      "args": ["${CLAUDE_PLUGIN_ROOT}/launch.mjs", "server/server.mjs"]
     },
     "blender": {
       "command": "node",
-      "args": ["blender/server.mjs"]
+      "args": ["${CLAUDE_PLUGIN_ROOT}/launch.mjs", "blender/server.mjs"]
     }
   }
 }

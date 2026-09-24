@@ -1,0 +1,70 @@
+---
+name: setup
+description: One-time setup for the roblox-mcp plugin — installs server dependencies, installs the Roblox Studio plugin with this machine's auth token, and verifies the Studio connection. Use right after installing the plugin, or when Roblox MCP tools time out or Studio's Output says the plugin can't connect.
+---
+
+# Roblox MCP — Setup
+
+Run these steps in order and report what happened at each one. Windows only (the
+Studio plugin installer is PowerShell).
+
+`PLUGIN_ROOT` is the directory two levels above this skill's base directory
+(`<base>/../..`). It contains `launch.mjs`, `server/`, `plugin/`, and `sync-plugin.ps1`.
+
+## 1. Install server dependencies
+
+```bash
+node "PLUGIN_ROOT/launch.mjs" server/server.mjs --install-only
+```
+
+This is what the MCP server does on its first start anyway. Running it here keeps
+the first start under the MCP connection timeout.
+
+## 2. Create this machine's auth token
+
+The server and the Studio plugin share a per-machine token stored in
+`%LOCALAPPDATA%\Roblox-MCP\broker-token`. Create it if it doesn't exist yet:
+
+```bash
+node --input-type=module -e "import { pathToFileURL } from 'node:url'; const m = await import(pathToFileURL(process.argv[1]).href); m.loadOrMintMachineToken();" "PLUGIN_ROOT/server/lib/broker-client.mjs"
+```
+
+## 3. Install the Studio plugin
+
+```bash
+powershell -NoProfile -ExecutionPolicy Bypass -File "PLUGIN_ROOT/sync-plugin.ps1"
+```
+
+Expect `[OK] Synced plugin` and `[OK] Baked AUTH_TOKEN into plugin`. It copies
+`MultiAIPlugin.lua` into `%LOCALAPPDATA%\Roblox\Plugins`.
+
+## 4. Steps only the user can do in Studio
+
+Tell the user to:
+1. Turn on **File → Studio Settings → Security → Allow HTTP Requests**.
+2. Reload the plugin: **Plugins** tab → right-click **MultiAIPlugin** → **Reload**
+   (or restart Studio).
+3. Check that Output shows `[MultiAI] + Connected to http://127.0.0.1:8765`.
+
+## 5. Verify
+
+Call the `get_connection_status` tool from this plugin's `roblox` MCP server.
+- `pluginConnected: true` → setup is done.
+- The tool isn't available or times out → the MCP server didn't start. Ask the user
+  to run `/mcp` and reconnect `plugin:roblox-mcp:roblox`, or restart Claude Code.
+- `pluginConnected: false` → recheck step 4 (HTTP requests, plugin reloaded).
+- Plugin gets `401` → the token changed after the plugin was installed. Re-run step 3
+  and reload the plugin.
+
+## Optional: Blender bridge
+
+Only if the user wants the Blender tools:
+
+```bash
+node "PLUGIN_ROOT/launch.mjs" blender/server.mjs --install-only
+powershell -NoProfile -ExecutionPolicy Bypass -File "PLUGIN_ROOT/sync-blender-addon.ps1"
+```
+
+Then tell the user to enable the add-on in Blender: **Edit → Preferences → Add-ons →**
+search "Multi-AI" → enable. Verify with `blender_get_connection_status`
+(`addonConnected: true`).

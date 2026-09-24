@@ -1,0 +1,41 @@
+# Multi-Studio Sessions (Broker Mode)
+
+In `broker` mode (the default) a single long-lived **broker** owns `127.0.0.1:8765` and routes commands from every Claude Code session to the right Studio window. The first session to start hosts the broker in-process; later sessions connect to it.
+
+A single session + single Studio **auto-pairs** with zero config. Read this only when there are several Studio windows or several sessions.
+
+## Inspect and control pairing
+
+- `list_studios` — every studio + session + pairing (`origin:"auto"|"manual"`) + active claims.
+- `session_status` — what this session is paired to and what it holds.
+- `attach_studio { target, claim? }` — manual pairing when auto-1:1 doesn't fire (≥2 studios or ≥2 sessions). `target` is a studioId or studio label. `claim.mode`: `"soft"` (advisory, warns others) or `"exclusive"`.
+- `detach_studio { target? }` — drop this session's pairing and release its claim.
+
+Pass `studio_target` (a studioId or label) on any data tool to route one call to a specific studio.
+
+Each Studio window gets a fresh `studio_id` per plugin load, so two windows on one machine are distinct studios. Each window's plugin also has a dock panel where the user can pick / switch / disconnect which session drives it.
+
+## Auth
+
+Auth is on by default: the broker auto-mints a machine token into `%LOCALAPPDATA%\Roblox-MCP\broker-token`, and `sync-plugin.ps1` (run by the `roblox-mcp:setup` skill) bakes it into the Studio plugin. If the plugin gets `401`, re-run setup and reload the plugin in Studio.
+
+## Configuration
+
+These env vars are read when the MCP server starts, so set them in the shell that launches Claude Code:
+
+| Variable | Purpose |
+|----------|---------|
+| `ROBLOX_MCP_PORT` | Broker port (default `8765`). The Studio plugin must use the same port. |
+| `ROBLOX_MCP_TOKEN` | Outer token. Unset → the machine token above. |
+| `ROBLOX_MCP_MODE` | `broker` (default, multi-session) or `inline` (single-session, binds 8765, fatal on port conflict) |
+| `ROBLOX_MCP_TARGET` | Pin one studio (by id/label) for ALL of this session's calls |
+| `ROBLOX_MCP_SESSION_NAME` | Overrides this session's display label |
+| `ROBLOX_MCP_REQUIRE_EXPLICIT_PAIR` | `=1` disables auto-1:1 pairing; sessions must call `attach_studio` |
+| `ROBLOX_MCP_BROKER_IDLE_MS` | Broker self-exits after this long fully idle (default `90000`) |
+| `ROBLOX_MCP_ALLOW_TOKENLESS` | `=1` opts out of the machine-token default |
+| `ROBLOX_OPEN_CLOUD_API_KEY` / `ROBLOX_OPEN_CLOUD_CREATOR_ID` / `ROBLOX_OPEN_CLOUD_CREATOR_TYPE` | Open Cloud asset upload (`User` or `Group`) |
+| `BLENDER_MCP_PORT` / `BLENDER_MCP_TOKEN` | Blender bridge port (default `8766`) and token |
+
+`BLENDER_WORKSPACE_DIR` is read by the Blender add-on, not the MCP server, so set it in Blender's environment. It is the root for relative export paths (default `%LOCALAPPDATA%/Roblox-MCP/blender`).
+
+Health probe: `GET http://127.0.0.1:8765/health` returns `{ ok, role:"broker", proto:1, brokerId }`.

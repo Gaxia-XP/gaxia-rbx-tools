@@ -1,0 +1,14 @@
+{
+  "name": "roblox-mcp",
+  "displayName": "Roblox MCP",
+  "version": "6.1.1",
+  "description": "85 Roblox Studio tools, a Blender bridge, and a team of builder/scripter/UI/tester subagents that build, playtest, and visually verify Roblox games.",
+  "author": {
+    "name": "Gaxia",
+    "url": "https://github.com/Gaxia-XP"
+  },
+  "homepage": "https://github.com/Gaxia-XP/Roblox-MCP",
+  "repository": "https://github.com/Gaxia-XP/Roblox-MCP",
+  "license": "MIT",
+  "keywords": ["roblox", "roblox-studio", "luau", "mcp", "blender", "gamedev"]
+}
