@@ -65,7 +65,7 @@ test("agent tool allowlists only name tools the servers expose", async () => {
   const { TOOL_NAMES } = await import("../tools.mjs");
   const { readdirSync } = await import("node:fs");
   const blenderNames = new Set(BLENDER_TOOLS.map((t) => t.name));
-  const builtin = new Set(["Skill", "Read", "Grep", "Glob", "Bash", "Write", "Edit"]);
+  const builtin = new Set(["Skill", "Read", "Grep", "Glob", "Bash", "Write", "Edit", "WebSearch", "WebFetch"]);
   const agents = readdirSync(join(root, "agents")).filter((f) => f.endsWith(".md"));
   assert.ok(agents.length >= 8);
   for (const file of agents) {
