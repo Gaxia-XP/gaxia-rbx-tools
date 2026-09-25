@@ -1,6 +1,11 @@
-# Roblox Multi-AI (v7.0.0)
+# Roblox Multi-AI (v7.0.1)
 
 🇬🇧 [English README](README.md)
+
+### v7.0.1 — แก้บั๊ก 2 จุด
+- **ความปลอดภัย:** log ของ server ไม่แสดง session token (`x-session-token`) ตรงๆ อีกแล้ว — header ที่ลงท้ายด้วย `-token`, `-key`, `-secret` รวมถึง `authorization`, `proxy-authorization` และ `cookie` จะแสดงเป็น `[REDACTED]` (#9)
+- **เปิดครั้งแรก:** ถ้าหลาย session เปิดพร้อมกันหลังติดตั้งหรืออัปเดต plugin (เช่น เปิด Claude Code หลายหน้าต่าง) การติดตั้ง dependency จะรอคิวกันทีละตัว ไม่ลบไฟล์ของกันจน server เปิดไม่ขึ้น และถ้า dependency ไม่ครบ server จะบอกให้เชื่อมต่อใหม่แล้วติดตั้งให้ใหม่เอง (#8)
+- **อัปเดตจาก v7.0.0:** plugin ใน Studio และ add-on ของ Blender เปลี่ยนแค่เลขเวอร์ชัน แต่ `studio status` และ `blender_scene status` จะเตือนว่าเวอร์ชันเก่ากว่า server จนกว่าจะติดตั้งใหม่ ให้รัน `/roblox-mcp:setup` (และ `sync-blender-addon.ps1` ถ้าใช้ Blender)
 
 ### v7.0.0 — เครื่องมือน้อยลง แต่ครอบคลุมทุกสายงาน + ออกแบบก่อนสร้าง
 - รวม 85 tools เหลือ **15 tools ตามสายงาน** (แต่ละตัวมี `action`) และ Blender 16 tools เหลือ **7 tools** — model เลือก tool ถูกง่ายขึ้น ใช้ context น้อยลง และถ้าเรียกขาดพารามิเตอร์ จะได้ error บอกชัดว่าขาดอะไรก่อนถึง Studio

@@ -15,7 +15,7 @@ import { createBridge } from "../server/lib/http-bridge.mjs";
 import { BLENDER_TOOLS, validateBlenderCall, blenderTimeoutMs } from "./tools.mjs";
 import { toContent } from "./lib/result.mjs";
 
-const SERVER_VERSION = "7.0.0";
+const SERVER_VERSION = "7.0.1";
 const ADDON_OUTDATED_HINT =
   "The Blender add-on is older than this MCP server (v7). Reinstall blender/addon/MultiAI_Blender.py in Blender (Edit > Preferences > Add-ons > Install), then enable it.";
 
