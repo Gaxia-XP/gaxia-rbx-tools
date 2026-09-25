@@ -7,24 +7,23 @@ import { dirname, join } from "node:path";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { TOOLS } from "../tools.mjs";
-import { TOOLSETS, PRESETS, selectTools } from "../lib/toolsets.mjs";
+import { TOOLSETS, PRESETS, ALWAYS_ON, selectTools } from "../lib/toolsets.mjs";
 
 const names = (r) => r.tools.map((t) => t.name).sort();
 
-// ── toolset map stays in sync with TOOLS ──────────────────────────────────
 test("every tool belongs to exactly one toolset, and every toolset entry is a real tool", () => {
   const all = Object.values(TOOLSETS).flat();
   assert.equal(new Set(all).size, all.length, "a tool is listed in two toolsets");
   assert.deepEqual([...all].sort(), TOOLS.map((t) => t.name).sort());
 });
 
-test("presets only reference real toolsets", () => {
+test("presets only reference real toolsets and always include studio", () => {
   for (const [preset, sets] of Object.entries(PRESETS)) {
     for (const s of sets) assert.ok(TOOLSETS[s], `${preset} -> ${s}`);
+    assert.ok(sets.includes(ALWAYS_ON), `${preset} should include ${ALWAYS_ON}`);
   }
 });
 
-// ── selection ─────────────────────────────────────────────────────────────
 test("unset, empty, and 'all' expose every tool", () => {
   for (const spec of [undefined, "", "  ", "all", " ALL ", "core,all"]) {
     const r = selectTools(TOOLS, spec);
@@ -33,27 +32,23 @@ test("unset, empty, and 'all' expose every tool", () => {
   }
 });
 
-test("core preset fits Cursor's ~40-tool cap and includes state", () => {
-  const r = selectTools(TOOLS, "core");
-  assert.equal(r.tools.length, 37);
-  assert.ok(r.tools.length <= 40);
-  for (const n of TOOLSETS.state) assert.ok(names(r).includes(n), n);
+test("core preset covers inspect, edit, script, view, playtest", () => {
+  assert.deepEqual(names(selectTools(TOOLS, "core")), ["explore", "instance", "playtest", "script", "studio", "view"]);
 });
 
-test("a toolset always brings the state toolset along", () => {
-  const r = selectTools(TOOLS, "playtest");
-  assert.deepEqual(names(r), [...TOOLSETS.playtest, ...TOOLSETS.state].sort());
+test("a single toolset always brings studio along", () => {
+  assert.deepEqual(names(selectTools(TOOLS, "playtest")), ["playtest", "studio"]);
 });
 
-test("single tool names, case and whitespace are accepted", () => {
-  const r = selectTools(TOOLS, " Spatial , npc_walk_path ");
-  assert.deepEqual(names(r), [...TOOLSETS.spatial, "npc_walk_path", ...TOOLSETS.state].sort());
+test("presets and tools combine; case and whitespace are ignored", () => {
+  const r = selectTools(TOOLS, " World , DESIGN ");
+  assert.deepEqual(names(r), [...PRESETS.world, "design"].sort());
 });
 
 test("unknown names are reported and the rest still applies", () => {
-  const r = selectTools(TOOLS, "scripts,nope,also_nope");
+  const r = selectTools(TOOLS, "script,nope,also_nope");
   assert.deepEqual(r.unknown, ["nope", "also_nope"]);
-  assert.deepEqual(names(r), [...TOOLSETS.scripts, ...TOOLSETS.state].sort());
+  assert.deepEqual(names(r), ["script", "studio"]);
 });
 
 // ── end to end: the real server over stdio ────────────────────────────────
@@ -120,12 +115,23 @@ test("server lists only the selected tools and refuses hidden ones", async () =>
 
     send({ jsonrpc: "2.0", id: 2, method: "tools/list" });
     const list = await waitFor(2);
-    assert.equal(list.result.tools.length, 37);
+    assert.deepEqual(list.result.tools.map((t) => t.name).sort(), ["explore", "instance", "playtest", "script", "studio", "view"]);
 
-    send({ jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "npc_walk_path", arguments: {} } });
+    send({ jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "design", arguments: { action: "list" } } });
     const call = await waitFor(3);
     assert.equal(call.result.isError, true);
-    assert.match(call.result.content[0].text, /tool not enabled: npc_walk_path/);
+    assert.match(call.result.content[0].text, /tool not enabled: design/);
+
+    // A call with a missing parameter is refused before anything reaches Studio.
+    send({ jsonrpc: "2.0", id: 4, method: "tools/call", params: { name: "explore", arguments: { action: "inspect" } } });
+    const bad = await waitFor(4);
+    assert.equal(bad.result.isError, true);
+    assert.match(bad.result.content[0].text, /explore inspect: missing `paths`/);
+
+    // An unknown action is refused with the list of valid ones.
+    send({ jsonrpc: "2.0", id: 5, method: "tools/call", params: { name: "explore", arguments: { action: "bogus" } } });
+    const unknown = await waitFor(5);
+    assert.match(unknown.result.content[0].text, /unknown action `bogus` \(overview, tree, inspect/);
 
     assert.match(stderr, /ignoring unknown name\(s\): bogus/);
   } finally {

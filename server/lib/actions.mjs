@@ -1,0 +1,428 @@
+/**
+ * server/lib/actions.mjs
+ * Pure translation layer for the v7 tool API: (tool, action, args) → an
+ * execution descriptor. No I/O (it only reads the tool schemas), so every
+ * mapping is unit-testable.
+ *
+ *   { kind: "plugin", command, payload }   send `command` to the Studio plugin
+ *   { kind: "local",  op, args }           handled in this process (OS, files, network, broker)
+ *   { kind: "error",  error }              invalid call; the message says what's missing
+ *
+ * Plugin command names are the plugin's handler names. A few keep their v6
+ * names (get_tree, raycast, start_stop_play, ...) because the routing layer
+ * (dispatch-routing.mjs) and the per-command timeouts key on them.
+ */
+
+import { actionsOf } from "../tools.mjs";
+
+const has = (v) => v !== undefined && v !== null && !(typeof v === "string" && v.trim() === "");
+const isList = (v) => Array.isArray(v) && v.length > 0;
+
+function missing(tool, act, what, hint) {
+  return { kind: "error", error: `${tool} ${act}: missing ${what}.${hint ? " " + hint : ""}` };
+}
+
+const plugin = (command, payload = {}) => ({ kind: "plugin", command, payload });
+const local = (op, args = {}) => ({ kind: "local", op, args });
+
+// Drop undefined keys so payloads stay small and predictable in tests.
+function clean(obj) {
+  const out = {};
+  for (const [k, v] of Object.entries(obj)) if (v !== undefined) out[k] = v;
+  return out;
+}
+
+// ── per-tool translators ───────────────────────────────────────────────────
+
+function studio(a) {
+  switch (a.action) {
+    case "status": return local("status", {});
+    case "list": return local("list_studios", {});
+    case "attach":
+      if (!has(a.studio)) return missing("studio", "attach", "`studio` (a studioId or label from studio list)");
+      return local("attach_studio", { target: a.studio, claim: a.claim });
+    case "detach": return local("detach_studio", { target: a.studio });
+  }
+}
+
+function explore(a) {
+  switch (a.action) {
+    case "overview": return plugin("workspace_overview", {});
+    case "tree": return plugin("get_tree", { path: a.path ?? "game.Workspace", depth: a.depth ?? 2 });
+    case "inspect": {
+      const paths = isList(a.paths) ? a.paths : has(a.path) ? [a.path] : null;
+      if (!paths) return missing("explore", "inspect", "`paths`");
+      return plugin("inspect", clean({ paths, properties: a.properties }));
+    }
+    case "find":
+      if (!has(a.name) && !has(a.class_name) && !has(a.tag) && !has(a.attribute)) {
+        return missing("explore", "find", "a filter", "Pass at least one of name, class_name, tag, attribute.");
+      }
+      return plugin("find", clean({
+        root: a.root ?? "game", name: a.name, match: a.match ?? "substring",
+        class_name: a.class_name, tag: a.tag, attribute: a.attribute,
+        value: a.value, has_value: a.value !== undefined, max_results: a.max_results ?? 50,
+      }));
+    case "selection": return plugin("get_selection", {});
+    case "read_script":
+      if (!has(a.path)) return missing("explore", "read_script", "`path`");
+      return plugin("read_script", clean({ path: a.path, offset: a.offset, limit: a.limit }));
+    case "grep":
+      if (!has(a.pattern)) return missing("explore", "grep", "`pattern`");
+      return plugin("script_grep", clean({ pattern: a.pattern, pattern_mode: a.pattern_mode, max_results: a.max_results }));
+    case "raycast":
+      if (!isList(a.from)) return missing("explore", "raycast", "`from` [x,y,z]");
+      if (!isList(a.to) && !isList(a.direction)) return missing("explore", "raycast", "`to` or `direction`");
+      return plugin("raycast", clean({
+        from: a.from, to: a.to, direction: a.direction, distance: a.distance,
+        filter: a.filter, filter_mode: a.filter_mode, ignore_water: a.ignore_water,
+      }));
+    case "region":
+      if (!(isList(a.center) && has(a.radius)) && !(isList(a.min) && isList(a.max))) {
+        return missing("explore", "region", "`center`+`radius` or `min`+`max`");
+      }
+      return plugin("get_parts_in_region", clean({
+        center: a.center, radius: a.radius, min: a.min, max: a.max,
+        filter: a.filter, filter_mode: a.filter_mode, max_parts: a.max_results,
+      }));
+    case "pathfind":
+      if (!isList(a.start) || !isList(a.goal)) return missing("explore", "pathfind", "`start` and `goal`");
+      return plugin("find_path", clean({ start: a.start, goal: a.goal, agent: a.agent }));
+    case "snapshot":
+      return plugin("diff_workspace", { root: a.root ?? "Workspace", name: a.snapshot ?? "default", action: "snapshot" });
+    case "diff":
+      return plugin("diff_workspace", { root: a.root ?? "Workspace", name: a.snapshot ?? "default", action: "compare" });
+  }
+}
+
+function instance(a) {
+  switch (a.action) {
+    case "undo": return plugin("undo", { count: a.count ?? 1 });
+    case "redo": return plugin("redo", { count: a.count ?? 1 });
+    case "create":
+      if (!isList(a.items)) return missing("instance", "create", "`items`", "Example: [{class:\"Part\", name:\"Floor\", properties:{Size:[20,1,20], Anchored:true}}]");
+      return plugin("instance_create", clean({ items: a.items, parent: a.parent, defaults: a.defaults }));
+    case "set":
+      if (!isList(a.items)) return missing("instance", "set", "`items`", "Example: [{path:\"Workspace.Floor\", properties:{Color:\"#44aa66\"}}]");
+      return plugin("instance_set", { items: a.items });
+    case "delete":
+      if (!isList(a.paths)) return missing("instance", "delete", "`paths`");
+      return plugin("instance_delete", { paths: a.paths });
+    case "clone":
+      if (!has(a.path)) return missing("instance", "clone", "`path` (the source)");
+      if (a.pattern === "grid" && (!has(a.count_x) || !has(a.count_z))) return missing("instance", "clone", "`count_x` and `count_z` for a grid");
+      if ((a.pattern === "linear") && (!has(a.count) || !isList(a.offset))) return missing("instance", "clone", "`count` and `offset` for a linear pattern");
+      if ((a.pattern === "radial") && (!has(a.count) || !has(a.radius))) return missing("instance", "clone", "`count` and `radius` for a radial pattern");
+      return plugin("instance_clone", clean({
+        path: a.path, parent: a.parent, name: a.name, pattern: a.pattern, count: a.count,
+        offset: a.offset, count_x: a.count_x, count_z: a.count_z, spacing_x: a.spacing_x,
+        spacing_z: a.spacing_z, origin: a.origin, radius: a.radius, center: a.center,
+        rotate_to_face: a.rotate_to_face,
+      }));
+  }
+}
+
+function build(a) {
+  switch (a.action) {
+    case "align":
+      if (!has(a.source) || !has(a.target) || !has(a.side)) return missing("build", "align", "`source`, `target`, and `side`");
+      return plugin("build_align", clean({ source: a.source, target: a.target, side: a.side, gap: a.gap, keep: a.keep }));
+    case "drop":
+      if (!isList(a.paths)) return missing("build", "drop", "`paths`");
+      return plugin("build_drop", { paths: a.paths });
+    case "pivot":
+      if (!isList(a.paths)) return missing("build", "pivot", "`paths`");
+      if (!isList(a.position) && !isList(a.rotation) && !isList(a.look_at) && !isList(a.offset) && !isList(a.rotate)) {
+        return missing("build", "pivot", "one of position, rotation, look_at, offset, rotate");
+      }
+      return plugin("build_pivot", clean({ paths: a.paths, position: a.position, rotation: a.rotation, look_at: a.look_at, offset: a.offset, rotate: a.rotate }));
+    case "group":
+      if (!isList(a.paths) || !has(a.name)) return missing("build", "group", "`paths` and `name`");
+      return plugin("build_group", clean({ paths: a.paths, name: a.name, parent: a.parent, class: a.class ?? "Model", primary: a.primary }));
+    case "csg":
+      if (!Array.isArray(a.paths) || a.paths.length < 2 || !has(a.mode)) return missing("build", "csg", "`mode` and at least two `paths`");
+      return plugin("build_csg", clean({ paths: a.paths, mode: a.mode, name: a.name, keep_originals: Array.isArray(a.keep) && a.keep.includes("originals") }));
+    case "weld":
+      if (!has(a.root)) return missing("build", "weld", "`root`");
+      return plugin("build_weld", clean({ root: a.root, paths: a.paths, weld_type: a.weld_type ?? "WeldConstraint" }));
+    case "collision":
+      if (!(isList(a.paths) && has(a.group)) && !isList(a.rules)) return missing("build", "collision", "`paths` + `group`, or `rules`");
+      return plugin("build_collision", clean({ paths: a.paths, group: a.group, rules: a.rules }));
+    case "voxels":
+      if (!isList(a.grid) && !isList(a.layers)) return missing("build", "voxels", "`grid` or `layers`");
+      if (!a.palette || typeof a.palette !== "object") return missing("build", "voxels", "`palette`");
+      return plugin("build_voxels", clean({
+        grid: a.grid, layers: a.layers, palette: a.palette, size: a.size ?? 1, origin: a.origin,
+        plane: a.plane ?? "xy", parent: a.parent, name: a.name ?? "VoxelModel",
+      }));
+    case "scatter":
+      if (!isList(a.templates) || !has(a.count) || !isList(a.min) || !isList(a.max)) {
+        return missing("build", "scatter", "`templates`, `count`, `min`, and `max`");
+      }
+      return plugin("build_scatter", clean({
+        templates: a.templates, count: a.count, min: a.min, max: a.max, seed: a.seed,
+        spacing: a.spacing, scale_range: a.scale_range, random_rotation: a.random_rotation ?? true,
+        align_normal: a.align_normal, max_slope: a.max_slope, surfaces: a.surfaces, parent: a.parent,
+      }));
+  }
+}
+
+function terrain(a) {
+  switch (a.action) {
+    case "fill": {
+      let shapes = a.shapes;
+      if (!isList(shapes)) {
+        if (!has(a.shape) && !isList(a.min)) return missing("terrain", "fill", "`shapes` (or `shape` + its fields)");
+        shapes = [clean({
+          shape: a.shape ?? "block", material: a.material, center: a.center, size: a.size,
+          radius: a.radius, height: a.height, min: a.min, max: a.max, rotation: a.rotation,
+        })];
+      }
+      return plugin("terrain_fill", { shapes });
+    }
+    case "replace":
+      if (!isList(a.min) || !isList(a.max) || !has(a.material) || !has(a.to_material)) {
+        return missing("terrain", "replace", "`min`, `max`, `material`, and `to_material`");
+      }
+      return plugin("terrain_replace", { min: a.min, max: a.max, material: a.material, to_material: a.to_material });
+    case "clear":
+      if (!a.all && !(isList(a.min) && isList(a.max))) return missing("terrain", "clear", "`min`+`max`, or `all:true`");
+      return plugin("terrain_clear", clean({ min: a.min, max: a.max, all: a.all === true }));
+    case "generate":
+      if (!isList(a.min) || !isList(a.max)) return missing("terrain", "generate", "`min` and `max`");
+      return plugin("terrain_generate", clean({
+        min: a.min, max: a.max, base_height: a.base_height, amplitude: a.amplitude,
+        feature_size: a.feature_size, seed: a.seed, resolution: a.resolution, bands: a.bands,
+        water_level: a.water_level,
+      }));
+  }
+}
+
+function environment(a) {
+  switch (a.action) {
+    case "apply":
+      return plugin("environment_apply", clean({
+        preset: a.preset, lighting: a.lighting, atmosphere: a.atmosphere, sky: a.sky,
+        clouds: a.clouds, effects: a.effects, remove: a.remove,
+      }));
+    case "inspect": return plugin("environment_inspect", {});
+  }
+}
+
+function script(a) {
+  switch (a.action) {
+    case "write":
+      if (!isList(a.items)) return missing("script", "write", "`items`", "[{path, source}] or [{parent, name, type, source}]");
+      return plugin("script_write", { items: a.items, force: a.force === true });
+    case "edit":
+      if (!has(a.path) || !isList(a.edits)) return missing("script", "edit", "`path` and `edits`");
+      return plugin("script_edit", { path: a.path, edits: a.edits, force: a.force === true });
+    case "check":
+      if (!has(a.source) && !has(a.path)) return missing("script", "check", "`source` or `path`");
+      return plugin("script_check", clean({ source: a.source, path: a.path }));
+    case "run":
+      if (!has(a.code)) return missing("script", "run", "`code`");
+      return plugin("run_luau", { code: a.code });
+  }
+}
+
+function ui(a) {
+  switch (a.action) {
+    case "build":
+      if (a.tree === undefined || a.tree === null) return missing("ui", "build", "`tree`", "e.g. {class:\"ScreenGui\", name:\"HUD\", children:[...]}");
+      return plugin("ui_build", clean({ parent: a.parent ?? "StarterGui", tree: a.tree, replace: a.replace === true }));
+    case "theme": return plugin("ui_theme", clean({ theme: a.theme }));
+    case "lint": return plugin("ui_lint", clean({ path: a.path }));
+    case "inspect":
+      if (!has(a.path)) return missing("ui", "inspect", "`path`");
+      return plugin("ui_inspect", { path: a.path });
+  }
+}
+
+function animation(a) {
+  switch (a.action) {
+    case "rig": {
+      const kind = a.kind ?? "R15";
+      if (kind === "custom" && (!has(a.root) || !isList(a.joints))) return missing("animation", "rig", "`root` and `joints` for a custom rig");
+      return plugin("anim_rig", clean({ kind, user_id: a.user_id, name: a.name, parent: a.parent, position: a.position, root: a.root, joints: a.joints }));
+    }
+    case "joints":
+      if (!has(a.rig)) return missing("animation", "joints", "`rig`");
+      return plugin("anim_joints", { rig: a.rig });
+    case "create":
+      if (!has(a.rig) || !isList(a.keyframes)) return missing("animation", "create", "`rig` and `keyframes`");
+      return plugin("anim_create", clean({
+        rig: a.rig, name: a.name ?? "Animation", keyframes: a.keyframes, markers: a.markers,
+        looped: a.looped === true, priority: a.priority ?? "Action", save_to: a.save_to,
+      }));
+    case "preview":
+      if (!has(a.rig) || (!has(a.animation) && !has(a.asset_id))) return missing("animation", "preview", "`rig` and `animation` (or `asset_id`)");
+      return plugin("anim_preview", clean({
+        rig: a.rig, animation: a.animation, asset_id: a.asset_id, time: a.time,
+        play_seconds: a.play_seconds, speed: a.speed,
+      }));
+    case "stop":
+      if (!has(a.rig)) return missing("animation", "stop", "`rig`");
+      return plugin("anim_stop", { rig: a.rig });
+    case "info":
+      if (!has(a.animation)) return missing("animation", "info", "`animation`");
+      return plugin("anim_info", { animation: a.animation });
+    case "publish":
+      if (!has(a.animation)) return missing("animation", "publish", "`animation` (the KeyframeSequence path)");
+      return local("anim_publish", clean({ animation: a.animation, name: a.name, description: a.description }));
+  }
+}
+
+function vfx(a) {
+  switch (a.action) {
+    case "create":
+      if (!has(a.preset)) return missing("vfx", "create", "`preset`");
+      if (a.preset === "beam" && (!has(a.from) || !has(a.to))) return missing("vfx", "create", "`from` and `to` for a beam");
+      if (a.preset !== "beam" && !a.template && !has(a.parent) && !isList(a.position)) {
+        return missing("vfx", "create", "`parent` or `position` (or `template:true`)");
+      }
+      return plugin("vfx_create", clean({
+        preset: a.preset, parent: a.parent, position: a.position, from: a.from, to: a.to,
+        properties: a.properties, name: a.name, template: a.template === true,
+      }));
+    case "emit":
+      if (!isList(a.paths)) return missing("vfx", "emit", "`paths`");
+      return plugin("vfx_emit", clean({ paths: a.paths, count: a.count }));
+    case "presets": return plugin("vfx_presets", {});
+  }
+}
+
+function audio(a) {
+  switch (a.action) {
+    case "preview":
+      if (!has(a.sound_id)) return missing("audio", "preview", "`sound_id`");
+      return plugin("audio_preview", clean({ sound_id: a.sound_id, duration: a.duration ?? 3, volume: a.volume ?? 0.5, position: a.position }));
+    case "create":
+      if (!isList(a.items) && !isList(a.groups)) return missing("audio", "create", "`items` or `groups`");
+      return plugin("audio_create", clean({ items: a.items, groups: a.groups }));
+    case "inspect": return plugin("audio_inspect", { root: a.root ?? "game" });
+    case "stop": return plugin("audio_stop", {});
+  }
+}
+
+function asset(a) {
+  switch (a.action) {
+    case "info":
+      if (!has(a.asset_id)) return missing("asset", "info", "`asset_id`");
+      return plugin("get_asset_info", clean({ asset_id: a.asset_id, info_type: a.info_type }));
+    case "insert":
+      if (!has(a.asset_id)) return missing("asset", "insert", "`asset_id`");
+      return a.retry
+        ? plugin("insert_uploaded_model", clean({ assetId: a.asset_id, parent: a.parent ?? "Workspace", name: a.name }))
+        : plugin("insert_model", { assetId: a.asset_id, parent: a.parent ?? "Workspace" });
+    case "upload":
+      if (!has(a.file)) return missing("asset", "upload", "`file` (absolute path)");
+      return local("asset_upload", clean({ file: a.file, name: a.name, asset_type: a.asset_type, description: a.description }));
+    case "import":
+      if (!has(a.file)) return missing("asset", "import", "`file` (the exported .glb path)");
+      return local("asset_import", clean({ local_path: a.file, parent_path: a.parent ?? "Workspace", name: a.name }));
+  }
+}
+
+function playtest(a) {
+  switch (a.action) {
+    case "start": return plugin("start_stop_play", { mode: a.mode ?? "start_play" });
+    case "stop": return plugin("start_stop_play", { mode: "stop" });
+    case "run":
+      if (!has(a.code)) return missing("playtest", "run", "`code`");
+      return plugin("run_script_in_play_mode", { code: a.code, timeout: a.timeout ?? 30, mode: a.mode ?? "start_play" });
+    case "console":
+      return plugin("get_console_output", clean({
+        lines: a.lines ?? 30, channels: a.channels, since_seconds: a.since_seconds,
+        pattern: a.pattern, clear: a.clear === true,
+      }));
+    case "input":
+      if (!isList(a.actions)) return missing("playtest", "input", "`actions`");
+      return local("input", { actions: a.actions });
+    case "player": return plugin("get_player_info", clean({ playerName: a.player }));
+    case "move":
+      if (!isList(a.direction)) return missing("playtest", "move", "`direction` [x,y,z]");
+      return plugin("humanoid_move", clean({ direction: a.direction, duration: a.duration ?? 1, jump: a.jump, player: a.player, path: a.npc }));
+    case "walk":
+      if (!isList(a.start) || !isList(a.goal)) return missing("playtest", "walk", "`start` and `goal`");
+      return plugin("npc_walk_path", clean({ start: a.start, goal: a.goal, timeout: a.timeout ?? 30 }));
+    case "npc":
+      return plugin("create_humanoid_model", clean({ user_id: a.user_id, parent: "Workspace", name: a.name, position: a.position }));
+    case "give_tool":
+      if (!has(a.tool)) return missing("playtest", "give_tool", "`tool`");
+      return plugin("give_tool", clean({ toolPath: a.tool, playerName: a.player, destination: a.destination ?? "Backpack" }));
+    case "fire_remote":
+      if (!has(a.remote)) return missing("playtest", "fire_remote", "`remote`");
+      return plugin("fire_remote", clean({ path: a.remote, args: a.args ?? [], playerName: a.player }));
+    case "profile": return plugin("profile_play_mode", { duration: a.duration ?? 3 });
+  }
+}
+
+function view(a) {
+  switch (a.action) {
+    case "screenshot":
+      return local("screenshot", clean({ source: a.source ?? "studio", region: a.region, max_width: a.max_width ?? 1280, format: a.format ?? "jpeg" }));
+    case "diff":
+      return local("screenshot_diff", clean({ source: a.source ?? "studio", delay_seconds: a.delay_seconds ?? 1, threshold: a.threshold ?? 10 }));
+    case "camera":
+      if (has(a.save)) return plugin("snapshot_camera", { name: a.save });
+      if (has(a.restore)) return plugin("restore_camera", { name: a.restore });
+      if (!has(a.preset) && !(isList(a.position) && isList(a.look_at))) {
+        return missing("view", "camera", "`preset` (+`target`), `position`+`look_at`, `save`, or `restore`");
+      }
+      return plugin("set_camera", clean({ preset: a.preset, target_path: a.target, distance: a.distance, position: a.position, look_at: a.look_at }));
+    case "select":
+      if (!isList(a.paths)) return missing("view", "select", "`paths`");
+      return plugin("select_instance", clean({ paths: a.paths, focus: a.focus }));
+    case "highlight":
+      if (!isList(a.paths)) return missing("view", "highlight", "`paths`");
+      return plugin("view_highlight", clean({ paths: a.paths, color: a.color }));
+    case "marker":
+      if (!has(a.label) || (!isList(a.position) && !has(a.target))) return missing("view", "marker", "`label` and `position` or `target`");
+      return plugin("view_marker", clean({ label: a.label, position: a.position, target: a.target, color: a.color }));
+    case "clear": return plugin("view_clear", {});
+  }
+}
+
+function design(a) {
+  switch (a.action) {
+    case "fetch":
+      if (!has(a.url)) return missing("design", "fetch", "`url`");
+      return local("design_fetch", clean({ url: a.url, max_images: a.max_images, name: a.name, note: a.note }));
+    case "generate":
+      if (!has(a.prompt)) return missing("design", "generate", "`prompt`");
+      return local("design_generate", clean({ prompt: a.prompt, size: a.size, provider: a.provider, references: a.references, name: a.name, note: a.note }));
+    case "sketch":
+      if (!isList(a.pixels) && !isList(a.shapes)) return missing("design", "sketch", "`pixels` (+`palette`) or `shapes`");
+      return local("design_sketch", clean({
+        pixels: a.pixels, palette: a.palette, scale: a.scale, shapes: a.shapes, width: a.width,
+        height: a.height, background: a.background, name: a.name, note: a.note,
+      }));
+    case "list": return local("design_list", {});
+    case "show":
+      if (!has(a.name) && !has(a.path)) return missing("design", "show", "`name` or `path`");
+      return local("design_show", clean({ name: a.name, path: a.path }));
+  }
+}
+
+const TRANSLATORS = {
+  studio, explore, instance, build, terrain, environment, script, ui,
+  animation, vfx, audio, asset, playtest, view, design,
+};
+
+/**
+ * @param {string} tool
+ * @param {object} args
+ * @returns {{kind:"plugin",command:string,payload:object}|{kind:"local",op:string,args:object}|{kind:"error",error:string}}
+ */
+export function translate(tool, args = {}) {
+  const fn = TRANSLATORS[tool];
+  if (!fn) return { kind: "error", error: `unknown tool: ${tool}` };
+  const valid = actionsOf(tool).join(", ");
+  if (!has(args.action)) return { kind: "error", error: `${tool}: missing \`action\` (${valid}).` };
+  const out = fn(args);
+  if (!out) return { kind: "error", error: `${tool}: unknown action \`${args.action}\` (${valid}).` };
+  return out;
+}
+
+export const TRANSLATED_TOOLS = Object.keys(TRANSLATORS);

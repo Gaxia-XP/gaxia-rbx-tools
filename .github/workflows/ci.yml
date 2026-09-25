@@ -7,12 +7,18 @@ on:
 
 jobs:
   test:
-    name: server tests (Node ${{ matrix.node }})
-    runs-on: ubuntu-latest
+    name: server tests (Node ${{ matrix.node }}${{ matrix.os == 'windows-latest' && ', Windows' || '' }})
+    runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
+        os: [ubuntu-latest]
         node: [20.x, 22.x, 24.x]
+        include:
+          # The project is Windows-first (plugin installer, screenshots, input),
+          # and Git for Windows checks files out with CRLF line endings.
+          - os: windows-latest
+            node: 22.x
     defaults:
       run:
         working-directory: server
@@ -32,3 +38,51 @@ jobs:
 
       - name: Run tests
         run: npm test
+
+  plugin:
+    name: Studio plugin (compile, unit tests, lint, types)
+    runs-on: ubuntu-latest
+    env:
+      LUAU_VERSION: "0.739"
+      SELENE_VERSION: "0.31.0"
+      LUAU_LSP_VERSION: "1.70.0"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.x
+
+      - name: Install Luau, selene, and luau-lsp
+        working-directory: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          curl -fsSL -o luau.zip "https://github.com/luau-lang/luau/releases/download/${LUAU_VERSION}/luau-ubuntu.zip"
+          curl -fsSL -o selene.zip "https://github.com/Kampfkarren/selene/releases/download/${SELENE_VERSION}/selene-${SELENE_VERSION}-linux.zip"
+          curl -fsSL -o luau-lsp.zip "https://github.com/JohnnyMorganz/luau-lsp/releases/download/${LUAU_LSP_VERSION}/luau-lsp-linux-x86_64.zip"
+          curl -fsSL -o globalTypes.d.luau "https://raw.githubusercontent.com/JohnnyMorganz/luau-lsp/${LUAU_LSP_VERSION}/scripts/globalTypes.PluginSecurity.d.luau"
+          mkdir -p bin
+          for z in luau.zip selene.zip luau-lsp.zip; do unzip -o -q "$z" -d bin; done
+          chmod +x bin/*
+          echo "${{ runner.temp }}/bin" >> "$GITHUB_PATH"
+
+      # Studio compiles the plugin as one chunk, and Luau allows 200 live locals
+      # per function. Type checkers don't enforce that; only the compiler does.
+      - name: Compile
+        run: luau-compile --null plugin/MultiAIPlugin.lua
+
+      - name: Unit tests
+        run: node plugin/test/run.mjs
+
+      - name: Lint (selene)
+        working-directory: plugin
+        run: |
+          selene generate-roblox-std
+          selene MultiAIPlugin.lua
+
+      - name: Type check (no new diagnostics)
+        run: node plugin/test/typecheck.mjs --defs "${{ runner.temp }}/globalTypes.d.luau"
+
+      # The Luau examples in skills/ are what agents copy into games.
+      - name: Skill examples (compile + strict type check)
+        run: node plugin/test/skill-examples.mjs --defs "${{ runner.temp }}/globalTypes.d.luau"

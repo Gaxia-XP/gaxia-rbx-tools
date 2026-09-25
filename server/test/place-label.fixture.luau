@@ -19,7 +19,7 @@ local function fixture(id, name, response)
  local function init(game,task)
   local studioId='abcd-unique'
 SOURCE_BLOCK
-  return {label=function()return studioLabel end,markSent=function()labelSent=true end,sent=function()return labelSent end}
+  return {label=function()return studioLabel end}
  end
  local api=init(fakeGame,fakeTask)
  local f={api=api,jobs=jobs,retries=retries,game=fakeGame}
@@ -46,8 +46,8 @@ end)
 test('unpublished generic name is explicit',function()
  local f=fixture(0,'Place1');f:flush();assert(f.api.label()=='Unsaved Place #abcd',f.api.label());assert(f:calls()==0)
 end)
-test('publish changes label and invalidates sent flag',function()
- local f=fixture(0,'Place1');f.api.markSent();f:change('PlaceId',456);f:flush();assert(f.api.label()=='Published 456 #abcd');assert(not f.api.sent())
+test('publish changes label',function()
+ local f=fixture(0,'Place1');f:change('PlaceId',456);f:flush();assert(f.api.label()=='Published 456 #abcd',f.api.label())
 end)
 test('late result cannot overwrite new place',function()
  local f=fixture(123,'Place1');f:change('PlaceId',456);f:flush();assert(f.api.label()=='Published 456 #abcd',f.api.label())

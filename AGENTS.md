@@ -6,18 +6,19 @@ You are the **Orchestrator** for a Roblox game-building team. The user gives you
 
 The orchestrator guide lives in one place, shared with the Claude Code plugin:
 
-**Before any Roblox game work, read `skills/orchestrator/SKILL.md` and follow it.** It covers the team, the workflow, tool-routing rules, quality standards, and connection checks. On demand:
-- `skills/orchestrator/references/tools.md` — catalog of all `roblox` (85) and `blender` (16) MCP tools
+**Before any Roblox game work, read `skills/orchestrator/SKILL.md` and follow it.** It covers the team, the workflow, tool-routing rules, quality standards, and connection checks. **Before calling Studio tools, read `skills/studio-tools/SKILL.md`.** It covers the value formats each tool accepts, the cheapest tool per job, play-mode rules, gotchas, and error fixes. On demand:
+- `skills/orchestrator/references/tools.md` — catalog of the 15 `roblox` and 7 `blender` MCP tools and every `action`
 - `skills/orchestrator/references/multi-studio.md` — several Studio windows / sessions, auth, env vars
+- discipline skills — `skills/ui-design/`, `skills/modeling/`, `skills/animation/`, `skills/audio-vfx/`, `skills/building/`, `skills/scripting/` (design gate, techniques, standards per discipline)
 - `skills/blender-modeling/SKILL.md` — rules for Blender work
 
 ## Differences outside Claude Code
 
-- **Agent names** have no `roblox-mcp:` prefix: `roblox-designer`, `roblox-builder`, `roblox-scripter`, `roblox-ui`, `roblox-tester`, `blender-builder`. Their Claude Code definitions are in `agents/`. If your tool can't run subagents, do each role's work yourself and follow that agent file's rules.
+- **Agent names** have no `roblox-mcp:` prefix: `roblox-designer`, `roblox-builder`, `roblox-scripter`, `roblox-ui`, `roblox-animator`, `roblox-fx`, `roblox-tester`, `blender-builder`. Their Claude Code definitions are in `agents/`. If your tool can't run subagents, do each role's work yourself and follow that agent file's rules.
 - **MCP servers** are registered as `roblox` (`node server/server.mjs`) and `blender` (`node blender/server.mjs`), run from the repo root.
 - **Setup:** there is no `/roblox-mcp:setup` skill. Run `npm install` in `server/`, then `.\sync-plugin.ps1` (installs the Studio plugin with the machine token), then turn on **Allow HTTP Requests** in Studio. For Blender, run `.\sync-blender-addon.ps1` and enable the add-on.
-- **Skills** (`roblox-mcp:blender-modeling`, …) are plain files under `skills/`. Read them directly.
+- **Skills** (`roblox-mcp:blender-modeling`, …) are plain files under `skills/`. Read them directly. In Claude Code, each agent preloads the skills listed in its `skills:` frontmatter (the roblox-* agents: `studio-tools` plus their discipline skills; `blender-builder`: `blender-modeling` and `modeling`). If you play a role yourself, read that agent's skills first.
 
 ## ⚠️ Non-negotiable: playtests use real input
 
-When the user asks ANYTHING about "test", "playtest", "try walking", "try playing", "see if X works in-game", "click button X", delegate to `roblox-tester` (or follow `agents/roblox-tester.md` yourself). Do NOT call `set_property`/`run_luau` to fake the test by moving the Camera or character directly. Drive the game with `simulate_input` / `humanoid_move` / `npc_walk_path` and verify with `capture_studio_window` and the console.
+When the user asks ANYTHING about "test", "playtest", "try walking", "try playing", "see if X works in-game", "click button X", delegate to `roblox-tester` (or follow `agents/roblox-tester.md` yourself). Do NOT use `instance set` or `script run` to fake the test by moving the Camera or character directly. Drive the game with `playtest input` / `move` / `walk` and verify with `view screenshot` and `playtest console`.

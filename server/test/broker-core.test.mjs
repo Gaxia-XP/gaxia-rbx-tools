@@ -258,6 +258,27 @@ test("secret headers to /studio/poll log as [REDACTED]", async () => {
   } finally { console.error = orig; close(); }
 });
 
+// ── x-studio-label-hex: Studio's HttpService rejects non-ASCII and % in header values ─
+test("x-studio-label-hex carries a UTF-8 label as hex; malformed ones are ignored", async () => {
+  const { port, registry, close } = await startCore();
+  const hex = (s) => Buffer.from(s, "utf8").toString("hex");
+  try {
+    // Place names like "แมพ", "Café" or "100% Obby" can't go in x-studio-label,
+    // so the plugin sends their UTF-8 bytes as hex.
+    const label = "แมพทดสอบ Café 100% #5a1e";
+    const poll = (id, value) => req(port, { path: "/studio/poll", headers: { "x-studio-id": id, "x-studio-label-hex": value } });
+    poll("5a1e0001", hex(label));
+    poll("5a1e0002", "e0b8"); // a cut-off UTF-8 sequence
+    poll("5a1e0003", "not hex");
+    poll("5a1e0004", hex("ก".repeat(300) + " #5a1e")); // longer than any label the broker keeps
+    await new Promise((r) => setTimeout(r, 60));
+    assert.equal(registry.getStudio("5a1e0001").label, label);
+    assert.equal(registry.getStudio("5a1e0002").label, "Studio"); // undecodable -> default, no crash
+    assert.equal(registry.getStudio("5a1e0003").label, "Studio");
+    assert.equal(registry.getStudio("5a1e0004").label, "ก".repeat(80)); // truncated, no broken trailing char
+  } finally { close(); }
+});
+
 // ── C5.1 + C5.3: /session/resolve-target round-trips UNKNOWN_TARGET; target:"all" fans out ─
 test("C5: POST /session/resolve-target is token-gated and returns the registry envelope", async () => {
   const { port, registry, close } = await startCore();

@@ -4,6 +4,10 @@
 
 **Read this BEFORE:** Setting keyframes, editing animation curves, or adding constraints.
 
+> **Roblox route check first.** Character animations for Roblox rigs (R15/R6, part rigs) are best made in Studio with the roblox `animation` tool (see the `animation` skill). Use Blender animation for skinned meshes: export FBX with `blender_export export format=fbx animation=true` and import it with Studio's 3D Importer (a manual step for the user). The EditableMesh route keeps static geometry only.
+
+> **Scripts in this file** run through `blender_python`. `bpy`, `bmesh`, `mathutils`, `math`, and `random` are ready, and imports are limited to Blender and standard math/data modules. Operators run from a timer, so wrap them in `bpy.context.temp_override(...)` as shown in the skill. Blender 5 moved keyframe curves into action layers; the `fcurves(action)` helper in the jump example works on 4.5 and 5.x.
+
 ---
 
 ## Core Rules
@@ -30,7 +34,8 @@
 import bpy
 
 arm = bpy.data.objects["CharacterRig"]
-bone = arm.pose.bones["Thigh.L"]
+bones = arm.pose.bones
+bone = bones["Thigh.L"]
 
 # Keyframe at frame 1
 bpy.context.scene.frame_set(1)
@@ -66,11 +71,10 @@ bone.keyframe_insert(data_path="rotation_euler", frame=20)
 ```python
 import bpy
 
-# Select all keyframes of the rig
+# Every keyframe of the rig (the fcurves() helper is in the jump example below)
 arm = bpy.data.objects["CharacterRig"]
-action = arm.animation_data.action
 
-for fcurve in action.fcurves:
+for fcurve in fcurves(arm.animation_data.action):
     for keyframe in fcurve.keyframe_points:
         keyframe.interpolation = 'BEZIER'  # smooth curve
         keyframe.handle_left_type = 'AUTO_CLAMPED'
@@ -111,7 +115,8 @@ for fcurve in action.fcurves:
 import bpy
 
 arm = bpy.data.objects["CharacterRig"]
-eye_bone = arm.pose.bones["Eye.L"]
+bones = arm.pose.bones
+eye_bone = bones["Eye.L"]
 
 # Add a Track To constraint
 track = eye_bone.constraints.new('TRACK_TO')
@@ -122,7 +127,7 @@ track.up_axis = 'UP_Z'
 
 **Tools (Limit Rotation Example):**
 ```python
-elbow_bone = arm.pose.bones["Forearm.L"]
+elbow_bone = bones["Forearm.L"]   # `bones` from the snippet above
 
 limit = elbow_bone.constraints.new('LIMIT_ROTATION')
 limit.use_limit_x = True
@@ -189,31 +194,32 @@ bpy.context.scene.timeline_markers.new("Extreme_Up", frame=30)
 import bpy
 
 arm = bpy.data.objects["CharacterRig"]
+thigh = arm.pose.bones["Thigh.L"]
 
-# Pose 1: Contact (frame 0)
+# Key 1: Contact (frame 0)
 bpy.context.scene.frame_set(0)
-arm.pose.bones["Thigh.L"].rotation_euler[0] = -0.5
-arm.pose.bones["Thigh.L"].keyframe_insert(data_path="rotation_euler", frame=0)
+thigh.rotation_euler[0] = -0.5
+thigh.keyframe_insert(data_path="rotation_euler", frame=0)
 
-# Pose 2: Passing (frame 15)
+# Key 2: Passing (frame 15)
 bpy.context.scene.frame_set(15)
-arm.pose.bones["Thigh.L"].rotation_euler[0] = 0.0
-arm.pose.bones["Thigh.L"].keyframe_insert(data_path="rotation_euler", frame=15)
+thigh.rotation_euler[0] = 0.0
+thigh.keyframe_insert(data_path="rotation_euler", frame=15)
 
-# Pose 3: Contact (frame 30)
+# Key 3: Contact (frame 30)
 bpy.context.scene.frame_set(30)
-arm.pose.bones["Thigh.L"].rotation_euler[0] = 0.5
-arm.pose.bones["Thigh.L"].keyframe_insert(data_path="rotation_euler", frame=30)
+thigh.rotation_euler[0] = 0.5
+thigh.keyframe_insert(data_path="rotation_euler", frame=30)
 
 # ... repeat for the other bones
 ```
 
 ### Step 3: Refine Curves (Ease In/Out)
 
-```python
-action = arm.animation_data.action
+`blender_animation keyframe interpolation=BEZIER` already keys smooth curves. To change existing keys:
 
-for fcurve in action.fcurves:
+```python
+for fcurve in fcurves(arm.animation_data.action):  # helper from the jump example
     for keyframe in fcurve.keyframe_points:
         keyframe.interpolation = 'BEZIER'
         keyframe.handle_left_type = 'AUTO_CLAMPED'
@@ -229,20 +235,11 @@ track = head_bone.constraints.new('TRACK_TO')
 track.target = bpy.data.objects["LookTarget"]
 ```
 
-### Step 5: Preview & Export
+### Step 5: Check & Export
 
-```python
-# Screenshot the timeline
-blender_screenshot()
+Check the keys with `blender_animation info name=<armature>` (it lists the keyed frames), and look at a pose with `blender_view render view=front` after setting the frame.
 
-# Export the animation (for Roblox/Unity)
-bpy.ops.export_scene.gltf(
-    filepath="character_walk.glb",
-    export_format='GLB',
-    use_selection=True,
-    export_animations=True
-)
-```
+Then export the rig and mesh together: `blender_export export names=[<mesh>] path=<name>.fbx format=fbx animation=true` (the armature parent is included). The user imports the FBX with Studio's 3D Importer.
 
 ---
 
@@ -289,12 +286,12 @@ bpy.ops.export_scene.gltf(
 
 | Task | Tool |
 |------|------|
-| Set keyframe | `blender_execute_python("bone.keyframe_insert(data_path='rotation_euler', frame=N)")` |
-| Change interpolation | `blender_execute_python("keyframe.interpolation = 'BEZIER'")` |
-| Add constraint | `blender_execute_python("bone.constraints.new('TRACK_TO')")` |
-| Set frame range | `blender_execute_python("bpy.context.scene.frame_start/end = N")` |
-| Add marker | `blender_execute_python("scene.timeline_markers.new('Name', frame=N)")` |
-| Preview animation | `blender_screenshot()` → play back in the viewport |
+| Set keyframes (bones or objects) | `blender_animation keyframe` (`frame`, `bones` {Bone: {rotation°, location}}, `objects`, `interpolation`) |
+| Frame range / fps | `blender_animation timeline` |
+| Check keys | `blender_animation info` |
+| Change easing per key | `blender_python` (keyframe_points: `interpolation`, `easing`, handle types) |
+| Add constraint | `blender_python` with `bone.constraints.new('TRACK_TO')` |
+| Add marker | `blender_python` with `scene.timeline_markers.new('Name', frame=N)` |
 
 ---
 
@@ -327,15 +324,20 @@ spine.location[2] = 0.0
 spine.keyframe_insert(data_path="location", frame=30)
 
 # Set curves to ease in/out
-action = arm.animation_data.action
-for fcurve in action.fcurves:
+def fcurves(action):
+    if hasattr(action, "fcurves"):  # Blender 4.x
+        return list(action.fcurves)
+    return [fc for layer in action.layers for strip in layer.strips
+            for bag in strip.channelbags for fc in bag.fcurves]  # Blender 5.x
+
+curves = fcurves(arm.animation_data.action)
+for fcurve in curves:
     for kf in fcurve.keyframe_points:
         kf.interpolation = 'BEZIER'
         kf.handle_left_type = 'AUTO_CLAMPED'
         kf.handle_right_type = 'AUTO_CLAMPED'
 
-# Preview
-blender_screenshot()
+print(len(curves), "curves")
 ```
 
 ---
