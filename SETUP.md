@@ -98,7 +98,7 @@ Plugin **auto-connect เอง** เมื่อ Studio เปิด — ไม
 
 ตรวจที่ Output (View → Output):
 ```
-[Roblox MCP] Started - polling http://127.0.0.1:8765
+[Roblox MCP] Plugin v7.1.0 started - polling http://127.0.0.1:8765
 [Roblox MCP] Connected to http://127.0.0.1:8765
 ```
 
