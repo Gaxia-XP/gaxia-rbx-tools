@@ -1,6 +1,6 @@
 {
   "name": "blender-multi-ai-server",
-  "version": "7.0.0",
+  "version": "7.0.1",
   "type": "module",
   "private": true,
   "main": "server.mjs",
