@@ -1,0 +1,166 @@
+local passed, failed = 0, 0
+local function check(name, cond, detail)
+    if cond then
+        passed += 1
+    else
+        failed += 1
+        print("FAIL " .. name .. (detail and (": " .. tostring(detail)) or ""))
+    end
+end
+local function near(a, b) return math.abs(a - b) < 1e-3 end
+local function same(a, b)
+    if type(a) ~= type(b) then return false end
+    if type(a) ~= "table" then return a == b end
+    for k, v in pairs(a) do if not same(v, b[k]) then return false end end
+    for k in pairs(b) do if a[k] == nil then return false end end
+    return true
+end
+
+-- splitPath
+check("split dotted", same(splitPath("Workspace.Map.Floor"), { "Workspace", "Map", "Floor" }))
+check("split bracket dq", same(splitPath('Workspace["a.b"].c'), { "Workspace", "a.b", "c" }))
+check("split bracket sq", same(splitPath("Workspace['x.y']"), { "Workspace", "x.y" }))
+check("split bracket middle", same(splitPath('A["b.c"]["d"].e'), { "A", "b.c", "d", "e" }))
+check("split single", same(splitPath("Workspace"), { "Workspace" }))
+
+-- colors
+local c = toColor3("#FF8800")
+check("hex", c and near(c.R, 1) and near(c.G, 0x88 / 255) and near(c.B, 0))
+local c2 = toColor3("#abc")
+check("short hex", c2 and near(c2.R, 0xaa / 255) and near(c2.B, 0xcc / 255))
+local c3 = toColor3({ 255, 128, 0 })
+check("rgb 255", c3 and near(c3.G, 128 / 255))
+local c4 = toColor3({ 1, 0.5, 0 })
+check("rgb unit", c4 and near(c4.G, 0.5))
+check("named", toColor3("red") ~= nil and toColor3("Red") ~= nil)
+check("bad color", toColor3("nope") == nil and toColor3({ 1, 2 }) == nil)
+check("hex8", toColor3("#FF880080") ~= nil)
+
+-- vectors / udims
+local v = toVector3({ 1, 2, 3 })
+check("vec3 list", v and v.X == 1 and v.Z == 3)
+check("vec3 obj", toVector3({ x = 1, y = 2, z = 3 }).Y == 2)
+check("vec3 num", toVector3(2).Z == 2)
+local u = toUDim2({ 0.5, 10, 0.25, 20 })
+check("udim2 4", u and u.X.Scale == 0.5 and u.Y.Offset == 20)
+local u2 = toUDim2({ scale = { 1, 1 } })
+check("udim2 scale", u2 and u2.X.Scale == 1 and u2.Y.Scale == 1 and u2.X.Offset == 0)
+local u3 = toUDim2({ offset = { 200, 50 } })
+check("udim2 offset", u3 and u3.X.Offset == 200 and u3.Y.Offset == 50)
+check("udim2 bad", toUDim2({ 1, 2 }) == nil)
+check("udim num", toUDim(8).Offset == 8)
+
+-- cframe
+local cf = toCFrame({ position = { 1, 2, 3 }, rotation = { 0, 90, 0 } })
+check("cframe pos rot", cf and cf.X == 1 and near(cf.ry, math.rad(90)))
+check("cframe list", toCFrame({ 4, 5, 6 }).Y == 5)
+
+-- ranges & sequences
+check("range num", toNumberRange(3).Min == 3 and toNumberRange(3).Max == 3)
+local r = toNumberRange({ 5, 1 })
+check("range sorted", r.Min == 1 and r.Max == 5)
+local ns = toNumberSequence(0.5)
+check("seq const", ns.Keypoints[1].Value == 0.5)
+local ns2 = toNumberSequence({ 0, 1 })
+check("seq two", ns2.Keypoints[1].Time == 0 and ns2.Keypoints[#ns2.Keypoints].Time == 1 and ns2.Keypoints[2].Value == 1)
+local ns3 = toNumberSequence({ { 0.2, 1 }, { 0.8, 0 } })
+check("seq pairs padded", ns3 and ns3.Keypoints[1].Time == 0 and ns3.Keypoints[#ns3.Keypoints].Time == 1 and #ns3.Keypoints == 4)
+local ns4 = toNumberSequence({ 0, 0.5, 1 })
+check("seq three", ns4 and near(ns4.Keypoints[2].Time, 0.5))
+local cs = toColorSequence("#FFFFFF")
+check("cseq const", cs and #cs.Keypoints == 2)
+local cs2 = toColorSequence({ "#FF0000", "#0000FF" })
+check("cseq list", cs2 and near(cs2.Keypoints[2].Value.B, 1))
+local cs3 = toColorSequence({ { 0, "#FF0000" }, { 0.5, "#00FF00" }, { 1, "#0000FF" } })
+check("cseq pairs", cs3 and #cs3.Keypoints == 3 and near(cs3.Keypoints[2].Time, 0.5))
+local cs4 = toColorSequence({ { 0.3, "#FF0000" } })
+check("cseq single pair", cs4 ~= nil)
+local cs5 = toColorSequence({ 1, 0, 0 })
+check("cseq rgb list = one color", cs5 and near(cs5.Keypoints[1].Value.R, 1))
+
+-- enums, fonts, assets
+check("enum exact", enumFrom(Enum.Material, "Neon") == Enum.Material.Neon)
+check("enum case", enumFrom(Enum.Material, "smoothplastic") == Enum.Material.SmoothPlastic)
+check("enum bad", enumFrom(Enum.Material, "Lava") == nil)
+check("enum number", enumFrom(Enum.Material, 2) == Enum.Material.Neon)
+check("font enum", toFont("GothamBold") ~= nil)
+local f = toFont({ family = "Gotham", weight = "Bold" })
+check("font table", f and f.Weight == Enum.FontWeight.Bold)
+check("asset num", assetUrl(123) == "rbxassetid://123")
+check("asset str", assetUrl("456") == "rbxassetid://456")
+check("asset url untouched", assetUrl("rbxassetid://1") == nil)
+
+-- attributes
+local a, e = coerceAttribute({ type = "Color3", value = "#ff8800" })
+check("attr color", e == nil and typeof(a) == "Color3")
+local a2, e2 = coerceAttribute({ 1, 2, 3 })
+check("attr list needs type", a2 == nil and e2 ~= nil)
+check("attr prim", coerceAttribute(5) == 5 and coerceAttribute("x") == "x" and coerceAttribute(true) == true)
+local a3 = coerceAttribute({ type = "Vector3", value = { 1, 2, 3 } })
+check("attr vec3", typeof(a3) == "Vector3")
+
+-- serializeValue
+check("ser color", serializeValue(Color3.fromRGB(255, 136, 0)) == "#FF8800")
+check("ser vec", same(serializeValue(Vector3.new(1.23456, 2, 3)), { 1.235, 2, 3 }))
+check("ser nan", serializeValue(0 / 0) == tostring(0 / 0))
+check("ser inf", serializeValue(math.huge) == tostring(math.huge))
+
+-- script text helpers
+local s1, n1 = plainReplace("a.b a.b", "a.b", "x", true)
+check("replace all", s1 == "x x" and n1 == 2)
+local s2, n2 = plainReplace("a.b a.b", "a.b", "x", false)
+check("replace first", s2 == "x a.b" and n2 == 1)
+local s3 = plainReplace("100%", "%", "%%", true)
+check("replace percent", s3 == "100%%")
+check("count plain", countPlain("(x)(x)", "(x)") == 2)
+local w = lintSource("wait(1)\ntask.wait(1)\nx:connect(f)\nlocal p = Instance.new(\"Part\", workspace)\n-- wait(2)\nspawn(f)")
+check("lint count", #w == 4, table.concat(w, " | "))
+check("lint no task.wait", not string.find(table.concat(w, "\n"), "line 2"))
+
+-- base64
+local function b64(s)
+    local b = buffer.fromstring(s)
+    return base64(b)
+end
+check("b64 empty", b64("") == "")
+check("b64 f", b64("f") == "Zg==")
+check("b64 fo", b64("fo") == "Zm8=")
+check("b64 foo", b64("foo") == "Zm9v")
+check("b64 foobar", b64("foobar") == "Zm9vYmFy")
+check("b64 binary", b64("\0\255\128") == "AP+A")
+
+-- syntax check
+local ok1 = syntaxCheck("local x = 1", "t")
+local ok2, msg2, line2 = syntaxCheck("local x = \nlocal y = 2\nif then", "t")
+check("syntax ok", ok1 == true)
+check("syntax bad", ok2 == false and line2 ~= nil, msg2)
+
+
+-- voxels: planVoxels + voxelBox
+local pal = { R = true, G = true }
+local boxes, cells, unknown = planVoxels({ { "RR.", "RRG", "..X" } }, pal, true)
+check("voxel cells", cells == 5, cells)
+check("voxel unknown", unknown.X == true)
+check("voxel boxes", #boxes == 2, #boxes)
+local rbox
+for _, b in ipairs(boxes) do if b.c == "R" then rbox = b end end
+check("voxel R merged 2x2", rbox and rbox.w == 2 and rbox.h == 2 and rbox.r0 == 1)
+local sz, ctr = voxelBox(rbox, 1, Vector3.new(0, 0, 0), true)
+-- rows=3; R covers rows 1-2 (top two) and columns 1-2: centers x = 0 and -1, y = 2 and 1
+check("voxel box size", sz.X == 2 and sz.Y == 2 and sz.Z == 1)
+check("voxel box center", near(ctr.X, -0.5) and near(ctr.Y, 1.5) and near(ctr.Z, 0), `{ctr.X},{ctr.Y},{ctr.Z}`)
+-- 3D layers: identical boxes on consecutive layers merge upward
+local b3 = planVoxels({ { "RR", "RR" }, { "RR", "RR" }, { "G." } }, pal, false)
+check("voxel layers merged", #b3 == 2, #b3)
+local tall
+for _, b in ipairs(b3) do if b.c == "R" then tall = b end end
+check("voxel layer depth", tall and tall.d == 2)
+local s3, c3 = voxelBox(tall, 2, Vector3.new(10, 0, 0), false)
+check("voxel layer size", s3.X == 4 and s3.Y == 4 and s3.Z == 4, `{s3.X},{s3.Y},{s3.Z}`)
+check("voxel layer center", near(c3.X, 9) and near(c3.Y, 1) and near(c3.Z, 1), `{c3.X},{c3.Y},{c3.Z}`)
+
+-- contrast
+check("contrast bw", near(contrastRatio(Color3.new(1, 1, 1), Color3.new(0, 0, 0)), 21))
+check("contrast same", near(contrastRatio(Color3.new(0.5, 0.5, 0.5), Color3.new(0.5, 0.5, 0.5)), 1))
+print(("%d passed, %d failed"):format(passed, failed))
+if failed > 0 then error("tests failed") end

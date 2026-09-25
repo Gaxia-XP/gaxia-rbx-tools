@@ -1,53 +1,41 @@
 # Tool Catalog
 
-## `roblox` server (85 tools)
+What each tool and action is for. For *how* to use them well (value formats, the cheapest action per job, play-mode rules, gotchas, error fixes), see the `studio-tools` skill; for the craft of each discipline, the `ui-design`, `modeling`, `animation`, `audio-vfx`, `building`, and `scripting` skills; for Blender, `blender-modeling`.
 
-**Instance writes** — all wrapped in `ChangeHistoryService:TryBeginRecording` so `undo` rolls them back:
-`create_part` · `create_parts` (batch) · `create_instance` · `create_script` · `duplicate_instance` · `delete_instance` · `set_property` · `batch_set_property` (many in one round-trip) · `rename_instance` · `move_instance` · `insert_model` · `align_to` (edge-snap parts via bounding boxes) · `drop_to_ground` (raycast snap) · `array_clone` (linear/grid/radial duplication)
+Every tool takes an `action`. Calls missing a parameter are refused before they reach Studio or Blender, with a message naming what's needed.
 
-**Reads / inspection:**
-`get_tree` · `get_properties` (auto-includes spatial `bounds`) · `get_bounds` (true 3D bounding box + named edges; works on Part/Model/Folder) · `find_instances` (substring/exact/pattern match modes) · `validate_path` (cheap existence check) · `get_selection` · `workspace_overview` (high-level summary) · `diff_workspace` (snapshot+compare)
+## `roblox` server (15 tools)
 
-**Scripts & Luau:**
-`read_script` · `update_script` · `script_grep` (search every script's source; plain or Luau pattern) · `multi_edit` (create/update many scripts in one round-trip and one undo step) · `luau_typecheck` (pre-flight syntax check) · `run_luau` (arbitrary Luau in Studio)
+| Tool | Actions |
+|---|---|
+| `studio` | `status` (connection, plugin version, pairing, Edit/Play) · `list` (studios, sessions, claims) · `attach` / `detach` (multi-Studio pairing). Never changes the place. |
+| `explore` (read-only) | `overview` (counts per service, tags, mode) · `tree` (collapses repeats) · `inspect` (key + non-default properties, attributes, tags, bounds, children) · `find` (name/class/tag/attribute) · `selection` · `read_script` (line ranges) · `grep` (every script) · `raycast` · `region` (box/sphere) · `pathfind` (PathfindingService) · `snapshot` / `diff` (added/removed instances) |
+| `instance` | `create` (nested specs, attributes, tags, references by name) · `set` (many items; properties, attributes, tags, rename, reparent; Models move by Position/Orientation/Pivot/Scale) · `delete` · `clone` (single, linear, grid, radial) · `undo` / `redo` (shared history) |
+| `build` | `align` (flush against a side) · `drop` (onto what's below) · `pivot` (position/rotation/look_at/offset/rotate) · `group` · `csg` (union/subtract/intersect) · `weld` (WeldConstraint/Weld/Motor6D keeping offsets) · `collision` (groups + rules) · `voxels` (pixel/voxel art, merged) · `scatter` (props on surfaces) |
+| `terrain` | `fill` (block/ball/cylinder/wedge; Air carves) · `replace` · `clear` · `generate` (noise hills, height bands, water) |
+| `environment` | `apply` (presets: day, morning, sunset, night, overcast, foggy, horror, space, underwater, cartoon; plus lighting/atmosphere/sky/clouds/effects overrides) · `inspect` |
+| `script` | `write` (create/replace several; syntax-checked; placement and lint warnings) · `edit` (find/replace or line ranges) · `check` · `run` (Edit-mode Luau; returns JSON) |
+| `ui` | `build` (spec trees with layout/style shorthands and theme tokens) · `theme` (tokens in ReplicatedStorage.UITheme; restyles existing UI) · `lint` (overflow, contrast, tap size, off-screen, overlap, unbounded TextScaled) · `inspect` (pixel layout outline) |
+| `animation` | `rig` (R15/R6 characters, custom Motor6D rigs) · `joints` · `create` (KeyframeSequence with easing and markers) · `preview` (pose at a time or play, Edit mode) · `stop` · `info` · `publish` (Open Cloud, or Studio's dialog) |
+| `vfx` | `create` (16 presets, overrides, `scale`, templates) · `emit` (bursts) · `presets` |
+| `audio` | `preview` (load check, length, name; plays for the user) · `create` (sounds, SoundGroups, effects, rolloff) · `inspect` · `stop` |
+| `asset` | `info` · `insert` (with a risky-script scan) · `upload` (Open Cloud: images → image id, audio, models, animations) · `import` (a Blender export; Open Cloud or EditableMesh) |
+| `playtest` | `start` / `stop` · `run` (a whole test in one call) · `console` · `input` (real OS keys and mouse) · `player` · `move` · `walk` (R15 NPC in its own Run session; call from Edit mode) · `npc` · `give_tool` · `fire_remote` · `profile` |
+| `view` | `screenshot` (Studio window or screen region, with click scale) · `diff` · `camera` (presets fitted to a target, save/restore) · `select` · `highlight` · `marker` · `clear` |
+| `design` (local) | `fetch` (web images or a page's main images, SSRF-guarded) · `generate` (OpenAI or Gemini concept images) · `sketch` (pixel art or wireframe PNGs) · `list` · `show` |
 
-**Spatial intelligence (Roblox native APIs):**
-`raycast` (line-of-sight, snap-to-ground, NPC vision) · `get_parts_in_region` (box/sphere queries) · `find_path` (PathfindingService — verify walkability)
+## `blender` server (7 tools)
 
-**Play mode:**
-`start_stop_play` · `run_script_in_play_mode` · `simulate_input` (OS-level SendInput + key_down/up + mouse button drag) · `humanoid_move` (drive Humanoid:Move directly — no keyboard sim) · `npc_walk_path` (spawn dummy + Pathfinding + MoveTo — autoplay obby) · `create_humanoid_model` (spawn avatar by userId) · `profile_play_mode` (FPS/memory sampling)
+| Tool | Actions |
+|---|---|
+| `blender_scene` | `status` · `list` · `inspect` · `transform` · `apply_transform` · `origin` · `duplicate` · `join` · `rename` · `parent` · `delete` · `clear` · `undo` · `save` |
+| `blender_model` | `primitive` (exact size) · `modifier` (any type + settings) · `boolean` · `voxels` (one mesh + palette texture) · `lowpoly` · `shade` · `cleanup` |
+| `blender_material` | `set` (per-face regions) · `palette` (colors → one texture) · `texture` · `list` |
+| `blender_animation` | `armature` (R15 template or custom bones) · `bind` · `keyframe` · `timeline` · `info` |
+| `blender_view` | `screenshot` · `render` (preset views, works headless) · `reference` (concept image planes) |
+| `blender_export` | `check` (Roblox readiness) · `export` (glb/fbx/obj with triangle budget) |
+| `blender_python` | Python with an import allowlist and AST checks |
 
-**Camera / selection / visual debug:**
-`set_camera` (presets + auto-fit; supports Folder targets) · `select_instance` (with `focus`) · `snapshot_camera` / `restore_camera` (CFrame save/load) · `add_marker` (debug ball + label in world) · `add_highlight` (real Highlight outline) · `create_beam` (auto-attachments between 2 parts) · `create_particle_burst` (one-shot or continuous emitter, auto-cleanup)
+## Toolsets
 
-**Screenshots / logs:**
-`capture_studio_window` · `take_screenshot` (region crop) · `screenshot_diff` (target: `studio` default / `screen`, pixel delta %) · `get_console_output` (channels/since/pattern) · `clear_console_output` (reset baseline before a test)
-
-**Tags & attributes:**
-`apply_tag` · `get_tagged` (CollectionService) · `get_attributes` · `set_attribute` (supports remove) · `find_by_attribute` (by name, optional value filter)
-
-**Terrain / audio / animation / lighting:**
-`fill_terrain` (FillBlock/FillBall + Air to dig) · `set_lighting` (presets day/night/sunset/foggy/horror/...) · `play_sound_preview` (global) · `play_sound_in_world` (3D positional + auto-cleanup) · `tween_property` (TweenService with smart type coercion) · `tween_multi` (N properties on one instance, single TweenInfo) · `play_animation` (auto-Animator on Humanoid/AnimationController/Model) · `stop_animations` (cancel all playing tracks)
-
-**Physics:**
-`weld_parts` (WeldConstraint/Motor6D) · `set_collision_group` (auto-registers group) · `set_collision_groups_collidable` (pairwise collidability)
-
-**Player / event helpers (Play mode):**
-`give_tool` (clone Tool → Backpack/Character) · `fire_remote` (FireClient/FireAllClients/BindableEvent.Fire) · `get_player_info` (Humanoid+HRP+leaderstats) · `set_humanoid` (bulk Humanoid props) · `teleport_player` (HRP CFrame) · `respawn_player` (LoadCharacter)
-
-**Assets & import:**
-`get_asset_info` (MarketplaceService) · `roblox_upload_asset` (upload .glb/.fbx via Open Cloud; needs `ROBLOX_OPEN_CLOUD_API_KEY` + `ROBLOX_OPEN_CLOUD_CREATOR_ID`) · `roblox_insert_uploaded_model` (insert by assetId, with moderation retry) · `import_blender_model` (upload + insert; falls back to EditableMesh without an API key)
-
-**Multi-Studio sessions** (see `multi-studio.md`):
-`list_studios` · `attach_studio` · `detach_studio` · `session_status`
-
-**State / undo:**
-`get_studio_mode` · `get_connection_status` · `undo` · `redo`
-
-Windows-only: `simulate_input`, `take_screenshot`, `capture_studio_window`, `screenshot_diff`.
-
-## `blender` server (16 tools)
-
-`blender_create_primitive` · `blender_set_transform` · `blender_boolean` · `blender_array` · `blender_mirror` · `blender_subdivide` · `blender_bevel` · `blender_set_material` · `blender_get_tree` · `blender_get_bounds` · `blender_screenshot` · `blender_get_connection_status` · `blender_export_to_roblox` · `blender_undo` · `blender_save_as` · `blender_execute_python`
-
-Modifier tools apply immediately by default (`apply=true`). Rules for using them are in the `roblox-mcp:blender-modeling` skill.
+`ROBLOX_MCP_TOOLSETS` narrows the `roblox` list: tool names or presets (`core`, `world`, `art`). `studio` is always on. See `multi-studio.md` for the configuration table.

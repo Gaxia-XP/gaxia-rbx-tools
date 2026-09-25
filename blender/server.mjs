@@ -2,16 +2,22 @@
 /**
  * blender/server.mjs
  * MCP server for Blender. Mirrors server/server.mjs: stdio MCP <-> Claude,
- * HTTP long-poll on 127.0.0.1:8766 <-> MultiAI_Blender.py add-on.
- * Composes the shared http-bridge lib so all hardening is identical to the
- * Roblox bridge. Each tool is forwarded to the add-on verbatim as { type: name,
- * payload: args }; blender_get_connection_status is answered locally.
+ * HTTP long-poll on 127.0.0.1:8766 <-> MultiAI_Blender.py add-on. Composes the
+ * shared http-bridge lib so all hardening is identical to the Roblox bridge.
+ * Each call is validated here, then forwarded as { type: <tool>, payload: args };
+ * the add-on dispatches on payload.action. blender_scene status is answered
+ * locally, and image results come back as MCP image blocks.
  */
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import { createBridge } from "../server/lib/http-bridge.mjs";
-import { BLENDER_TOOLS } from "./tools.mjs";
+import { BLENDER_TOOLS, validateBlenderCall, blenderTimeoutMs } from "./tools.mjs";
+import { toContent } from "./lib/result.mjs";
+
+const SERVER_VERSION = "7.0.0";
+const ADDON_OUTDATED_HINT =
+  "The Blender add-on is older than this MCP server (v7). Reinstall blender/addon/MultiAI_Blender.py in Blender (Edit > Preferences > Add-ons > Install), then enable it.";
 
 const HTTP_PORT = (() => {
   const p = Number(process.env.BLENDER_MCP_PORT);
@@ -24,26 +30,44 @@ const { submit, getStatus } = createBridge({
   brandPrefix: "[blender-mcp]",
 });
 
-const server = new Server({ name: "blender", version: "0.1.0" }, { capabilities: { tools: {} } });
+const server = new Server({ name: "blender", version: SERVER_VERSION }, { capabilities: { tools: {} } });
 
 server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: BLENDER_TOOLS }));
 
+async function status() {
+  const s = getStatus();
+  const out = {
+    addonConnected: s.pluginConnected, ready: s.ready, msSinceLastPoll: s.msSinceLastPoll,
+    queued: s.queued, inFlight: s.inFlight, serverVersion: SERVER_VERSION,
+  };
+  if (s.pluginConnected && s.ready) {
+    const info = await submit("__info", {}, 8_000);
+    if (info && !info.error) {
+      out.addon = info;
+      if (info.version !== SERVER_VERSION) out.hint = ADDON_OUTDATED_HINT;
+    } else if (info && /^unknown command/.test(String(info.error))) {
+      out.hint = ADDON_OUTDATED_HINT;
+    }
+  }
+  return out;
+}
+
 server.setRequestHandler(CallToolRequestSchema, async (request) => {
   const { name, arguments: args = {} } = request.params;
-
-  if (name === "blender_get_connection_status") {
-    const s = getStatus();
-    return { content: [{ type: "text", text: JSON.stringify({ addonConnected: s.pluginConnected, msSinceLastPoll: s.msSinceLastPoll, queued: s.queued, inFlight: s.inFlight, ready: s.ready }) }] };
+  const problem = validateBlenderCall(name, args);
+  if (problem) return { content: [{ type: "text", text: problem }], isError: true };
+  try {
+    if (name === "blender_scene" && args.action === "status") {
+      return { content: [{ type: "text", text: JSON.stringify(await status()) }] };
+    }
+    let result = await submit(name, args, blenderTimeoutMs(name, args.action));
+    if (result && typeof result.error === "string" && /^unknown command/.test(result.error)) {
+      result = { ...result, hint: ADDON_OUTDATED_HINT };
+    }
+    return toContent(result);
+  } catch (err) {
+    return { content: [{ type: "text", text: `${name} failed: ${err && err.message ? err.message : String(err)}` }], isError: true };
   }
-
-  if (!BLENDER_TOOLS.some((t) => t.name === name)) {
-    return { content: [{ type: "text", text: JSON.stringify({ error: `unknown tool: ${name}` }) }], isError: true };
-  }
-
-  // Long ops (boolean apply, big subsurf) can run past the default; give exports/booleans more time.
-  const timeoutMs = /export|boolean|subdivide/.test(name) ? 120_000 : 30_000;
-  const result = await submit(name, args, timeoutMs);
-  return { content: [{ type: "text", text: JSON.stringify(result) }], isError: !!(result && result.error) };
 });
 
 const transport = new StdioServerTransport();

@@ -1,0 +1,98 @@
+---
+name: building
+description: Building Roblox worlds and levels - references and moodboard first, blockout, scale and gameplay metrics, layout, detailing with parts, CSG, voxels, and scatter, terrain generation and painting, lighting and atmosphere presets, organization, performance, and screenshot verification. Use for maps, obbies, arenas, towns, interiors, and environments; the roblox-builder agent preloads it.
+user-invocable: false
+---
+
+# Building Worlds
+
+A world is done when it plays right (reachable, readable paths, correct metrics), looks like the agreed references from the angles players see, and stays inside its performance budget.
+
+## 1. References and moodboard first
+
+- Collect 3–6 images for the look (`design fetch`): games in the same genre, concept art, real places. Or generate a concept (`design generate` "top-down layout of a pirate cove, stylized") or sketch the layout (`design sketch shapes=[…]` as a top-down map with labeled zones).
+- Agree with the user on: **style** (blocky, low-poly, realistic), **palette** (3–5 main colors + accents), **time of day / mood** (→ an environment preset), **layout** (zones and the path through them).
+- Note the choices on the approved references so every later step can point to them.
+
+## 2. Metrics (default character)
+
+| Thing | Size |
+|---|---|
+| Character | ~5 studs tall, ~2 wide |
+| Jump | ~7 studs up, ~8 across (WalkSpeed 16, JumpPower 50) |
+| Door | 4–5 wide, 7–8 tall |
+| Ceiling / floor height | 12–16 studs per story |
+| Corridor | 8–12 wide |
+| Stairs | 1 stud rise, 1–2 studs run per step, or a ramp ≤ 45° |
+| Walkable slope | < 89° by default; keep paths under ~40° |
+
+Obbies: first jumps 4–6 studs across, the hardest ~7–8; never beyond 8 without a boost pad or ladder.
+
+## 3. Blockout, then detail
+
+1. **Blockout** with plain gray Parts: floors, walls, the path, key landmarks. One `instance create` per zone with nested children, named by role (`Map.Harbor.Dock`, not `Part`).
+2. Check it: `explore pathfind` from spawn to each goal (it can't route jumps; check gaps with `inspect` bounds), `view camera preset=top target=Workspace.Map` for the layout, a screenshot from the player's height at spawn.
+3. **Show the user the blockout** before detailing when the layout was not fully specified.
+4. **Detail** in passes: shapes (CSG cut-outs, wedges, cylinders), then materials and colors from the palette, then props, then decoration.
+
+## 4. Tools for each job
+
+| Job | Tool |
+|---|---|
+| Structures and props from parts | `instance create` (nested), `build group`, `build weld` |
+| Repeating pieces (fence, columns, windows, seats) | `instance clone pattern=linear|grid|radial` |
+| Stacking and snapping (lamp on table, roof on walls) | `build align side=+y …`, `build drop` |
+| Rotating and facing | `build pivot rotation|rotate|look_at` |
+| Windows, doors, arches | `build csg mode=subtract` |
+| Pixel art, voxel props | `build voxels` |
+| Trees, rocks, grass tufts, debris | `build scatter templates=[…] surfaces=["Grass"] spacing max_slope scale_range` |
+| Custom meshes | the modeling skill (Blender) |
+| Ground | `terrain generate` (hills, bands, water), `terrain fill` (shapes; `Air` carves), `terrain replace` (paint paths and beaches) |
+| Mood | `environment apply preset=…` then overrides |
+
+Materials: pick from Roblox materials (`Wood`, `WoodPlanks`, `Slate`, `Brick`, `Cobblestone`, `Concrete`, `Metal`, `Grass`, `Sand`, `Neon` for glow). Keep 3–5 per zone.
+
+## 5. Terrain
+
+- `terrain generate min max base_height amplitude feature_size seed` makes rolling hills in one call; `bands` choose materials by height; `water_level` fills lakes.
+- Then shape: `terrain fill` balls and blocks for mountains, `Air` shapes for caves and rivers; `terrain replace` to paint paths (Grass → Ground/Pavement) and shores (→ Sand).
+- Scatter after terrain: templates in `ServerStorage.Assets`, `surfaces: ["Grass", "LeafyGrass"]`, `max_slope: 30`, `spacing` ≥ the object's width.
+
+## 6. Lighting and atmosphere
+
+- Start from the agreed mood: `environment apply preset=day|morning|sunset|night|overcast|foggy|horror|space|underwater|cartoon`, then override (`lighting {ClockTime}`, `atmosphere {Density, Color}`, `effects {bloom, color_correction}`).
+- Night and interiors need local lights (PointLight/SpotLight in lamps) and emissive `Neon` accents.
+- A custom sky needs verified skybox image ids (`sky {skybox: id}`); don't invent them.
+- `environment inspect` shows the current setup.
+
+## 7. Organization
+
+```
+Workspace/Map/<Zone>/{Structures, Props, Decor}
+Workspace/Gameplay/{Spawns, Checkpoints, Collectibles, Hazards, Triggers}
+ServerStorage/Assets/{Props, Templates}
+```
+
+- Unique PascalCase names for anything scripts or other agents address; tags and attributes from the plan's Contracts on gameplay objects.
+- Everything static is `Anchored`. Decoration the player never touches: `CanCollide false`, `CanQuery false`, `CanTouch false`. Invisible walls: `Transparency 1` on a part in `Map.Boundaries`.
+
+## 8. Performance budget
+
+- Parts: aim under ~5,000 in a small map, ~20,000 in a large one. Merge repeated detail (unions, meshes, voxels) and prefer fewer bigger parts.
+- Unanchored parts cost physics; keep them to what must move.
+- Big maps: enable `Workspace.StreamingEnabled` and keep gameplay-critical objects close to where they're used.
+- Lights with shadows and particle emitters add up; see the audio-vfx skill budgets.
+
+## 9. Verify
+
+- Numbers first: `explore inspect` bounds for sizes and gaps, `explore raycast` for "is there ground here", `explore pathfind` for reachability.
+- Then pixels: `view camera preset=isometric target=<zone>` + `view screenshot`, one from the top, and one at player height from the spawn. Compare with the references (`design show`).
+- `view clear` before reporting.
+
+## 10. Done checklist
+
+- [ ] Layout and look trace to agreed references.
+- [ ] Metrics respected (jumps, doors, corridors); paths reachable.
+- [ ] Organized, uniquely named, anchored; decor non-collidable.
+- [ ] Lighting preset applied and tuned.
+- [ ] Within the part budget; screenshots from the key angles taken.

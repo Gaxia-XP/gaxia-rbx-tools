@@ -80,8 +80,12 @@ export function toolTimeoutMs(name, args) {
   let budget;
   switch (name) {
     case "run_script_in_play_mode":
-    case "npc_walk_path":
       budget = secs(args.timeout, 30) * 1000 + SLACK_MS;
+      break;
+    case "npc_walk_path":
+      // The plugin runs the walk in its own Run session with timeout + 15s
+      // (session start, R15 rig build, path compute) before the transport slack.
+      budget = (secs(args.timeout, 30) + 15) * 1000 + SLACK_MS;
       break;
     case "profile_play_mode":
       budget = secs(args.duration, 10) * 1000 + SLACK_MS;
@@ -90,6 +94,29 @@ export function toolTimeoutMs(name, args) {
       // The plugin may wait up to wait_for_character TWICE (player join, then
       // character/Humanoid/HRP spawn) before driving for `duration`. Budget all three.
       budget = (secs(args.duration, 1) + 2 * secs(args.wait_for_character, 10)) * 1000 + SLACK_MS;
+      break;
+    case "anim_preview":
+      budget = secs(args.play_seconds, 0) * 1000 + 30_000;
+      break;
+    case "audio_preview":
+      // Waits for the sound to load (up to 10 s) before starting playback.
+      budget = 10_000 + SLACK_MS;
+      break;
+    case "anim_rig":
+    case "insert_model":
+    case "insert_uploaded_model":
+    case "resolve_image_id":
+    case "build_scatter":
+    case "instance_create":
+    case "ui_build":
+      // Network loads (avatars, assets) and big batches.
+      budget = 60_000;
+      break;
+    case "build_csg":
+      budget = 90_000;
+      break;
+    case "terrain_generate":
+      budget = 180_000;
       break;
     default:
       budget = DEFAULT_TIMEOUT_MS;

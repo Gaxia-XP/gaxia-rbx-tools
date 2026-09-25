@@ -1,0 +1,99 @@
+// The server and the two in-app halves (Studio plugin, Blender add-on) ship
+// together. These checks keep their command names and versions in step.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { dirname, join } from "node:path";
+import { BLENDER_TOOLS } from "../../blender/tools.mjs";
+
+const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+// CRLF -> LF: a Windows checkout (core.autocrlf=true) must pass too.
+const read = (p) => readFileSync(join(root, p), "utf8").replace(/\r\n/g, "\n");
+
+const lua = read("plugin/MultiAIPlugin.lua");
+const handlers = new Set([...lua.matchAll(/^handlers\.(\w+)\s*=/gm)].map((m) => m[1]));
+
+test("every plugin command the server sends has a handler in the Studio plugin", () => {
+  const src = read("server/lib/actions.mjs") + read("server/server.mjs");
+  const commands = new Set([...src.matchAll(/(?:\bplugin|runPlugin|send|pin\.submit)\("(\w+)"/g)].map((m) => m[1]));
+  assert.ok(commands.size > 60, `only found ${commands.size} commands`);
+  const missing = [...commands].filter((c) => !handlers.has(c));
+  assert.deepEqual(missing, []);
+});
+
+test("the Studio plugin version matches the server version", () => {
+  const plugin = lua.match(/local PLUGIN_VERSION = "([^"]+)"/)?.[1];
+  const server = read("server/server.mjs").match(/const SERVER_VERSION = "([^"]+)"/)?.[1];
+  assert.ok(plugin && server);
+  assert.equal(plugin, server);
+});
+
+test("the Studio plugin source is ASCII (Studio's script loader mangles some UTF-8)", () => {
+  const bad = lua.split("\n").map((l, i) => [i + 1, l]).filter(([, l]) => /[^\x00-\x7F]/.test(l));
+  assert.deepEqual(bad.slice(0, 3), []);
+});
+
+const addon = read("blender/addon/MultiAI_Blender.py");
+
+test("every Blender tool action has an add-on handler", () => {
+  const block = addon.slice(addon.indexOf("HANDLERS = {"), addon.indexOf("READ_ONLY = {"));
+  for (const t of BLENDER_TOOLS) {
+    if (t.name === "blender_python") {
+      assert.match(addon, /if ctype == "blender_python":/);
+      continue;
+    }
+    const start = block.indexOf(`"${t.name}": {`);
+    assert.ok(start >= 0, `${t.name} missing from HANDLERS`);
+    const body = block.slice(start, block.indexOf("}", start));
+    for (const action of t.inputSchema.properties.action.enum) {
+      if (t.name === "blender_scene" && action === "status") continue; // answered by the server
+      assert.match(body, new RegExp(`"${action}":`), `${t.name} ${action}`);
+    }
+  }
+});
+
+test("the Blender add-on version matches the Blender server version", () => {
+  const addonVersion = addon.match(/ADDON_VERSION = "([^"]+)"/)?.[1];
+  const blInfo = addon.match(/"version": \((\d+), (\d+), (\d+)\)/)?.slice(1).join(".");
+  const server = read("blender/server.mjs").match(/const SERVER_VERSION = "([^"]+)"/)?.[1];
+  assert.equal(addonVersion, server);
+  assert.equal(blInfo, server);
+});
+
+test("agent tool allowlists only name tools the servers expose", async () => {
+  const { TOOL_NAMES } = await import("../tools.mjs");
+  const { readdirSync } = await import("node:fs");
+  const blenderNames = new Set(BLENDER_TOOLS.map((t) => t.name));
+  const builtin = new Set(["Skill", "Read", "Grep", "Glob", "Bash", "Write", "Edit"]);
+  const agents = readdirSync(join(root, "agents")).filter((f) => f.endsWith(".md"));
+  assert.ok(agents.length >= 8);
+  for (const file of agents) {
+    const fm = read(`agents/${file}`).match(/^---\n([\s\S]*?)\n---\n/)[1];
+    const inline = fm.match(/^tools:[ \t]*(\S.*)$/m);
+    const listed = inline
+      ? inline[1].split(",").map((s) => s.trim())
+      : [...fm.matchAll(/^\s+-\s+(mcp__\S+|[A-Z]\w+)\s*$/gm)].map((m) => m[1]);
+    assert.ok(listed.length > 0, `${file} has no tools`);
+    for (const tool of listed) {
+      if (builtin.has(tool)) continue;
+      const roblox = tool.match(/^mcp__plugin_roblox-mcp_roblox__(\w+)$/);
+      const blender = tool.match(/^mcp__plugin_roblox-mcp_blender__(\w+)$/);
+      assert.ok(
+        (roblox && TOOL_NAMES.has(roblox[1])) || (blender && blenderNames.has(blender[1])),
+        `${file}: unknown tool ${tool}`,
+      );
+    }
+  }
+});
+
+test("the tester agent can't write to the place", async () => {
+  const { actionsOf } = await import("../tools.mjs");
+  const fm = read("agents/roblox-tester.md").match(/^---\n([\s\S]*?)\n---\n/)[1];
+  const tools = [...fm.matchAll(/mcp__plugin_roblox-mcp_roblox__(\w+)/g)].map((m) => m[1]);
+  // Playtests act through real input. These tools read the place, run a play
+  // session (discarded on stop), or draw debug visuals that are never saved.
+  assert.deepEqual([...tools].sort(), ["explore", "playtest", "studio", "view"]);
+  // `studio` is connection-only: undo/redo would step everyone's shared history.
+  assert.deepEqual([...actionsOf("studio")].sort(), ["attach", "detach", "list", "status"]);
+});

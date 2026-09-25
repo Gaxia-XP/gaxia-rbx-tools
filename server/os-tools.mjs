@@ -246,7 +246,7 @@ public static class NI {
 // changed (sampled). Used to verify "did anything visibly happen?".
 // ---------------------------------------------------------------------------
 
-export function screenshotDiff({ delay_seconds = 1, threshold = 10, target = "screen" } = {}) {
+export function screenshotDiff({ delay_ms, delay_seconds = 1, threshold = 10, target = "screen", output_max_width = 0 } = {}) {
   const tmp1 = join(tmpdir(), `mcp_diff1_${randomUUID()}.png`);
   const tmp2 = join(tmpdir(), `mcp_diff2_${randomUUID()}.png`);
   const isStudio = target === "studio";
@@ -313,7 +313,7 @@ Add-Type -AssemblyName System.Drawing
 ${captureSetup}
 
 $dim1 = Capture('${tmp1.replace(/\\/g, "\\\\")}')
-Start-Sleep -Seconds ${delay_seconds | 0}
+Start-Sleep -Milliseconds ${Number.isFinite(Number(delay_ms)) ? Math.max(0, Math.trunc(Number(delay_ms))) : Math.max(0, Math.trunc(Number(delay_seconds) * 1000) || 0)}
 $dim2 = Capture('${tmp2.replace(/\\/g, "\\\\")}')
 
 if ($dim1.Width -ne $dim2.Width -or $dim1.Height -ne $dim2.Height) {
@@ -334,7 +334,18 @@ for ($y = 0; $y -lt $b1.Height; $y += 8) {
     $total++
   }
 }
-$b1.Dispose(); $b2.Dispose()
+$outW = ${Number.isFinite(Number(output_max_width)) ? Math.max(0, Math.trunc(Number(output_max_width))) : 0}
+function Shrink($bmp, $path) {
+  if ($outW -gt 0 -and $bmp.Width -gt $outW) {
+    $h = [int]($bmp.Height * $outW / $bmp.Width)
+    $small = New-Object System.Drawing.Bitmap $bmp, $outW, $h
+    $bmp.Dispose()
+    $small.Save($path, [System.Drawing.Imaging.ImageFormat]::Png)
+    $small.Dispose()
+  } else { $bmp.Dispose() }
+}
+Shrink $b1 '${tmp1.replace(/\\/g, "\\\\")}'
+Shrink $b2 '${tmp2.replace(/\\/g, "\\\\")}'
 Write-Output "WIDTH=$($dim1.Width)"
 Write-Output "HEIGHT=$($dim1.Height)"
 Write-Output "TOTAL=$total"
@@ -500,10 +511,12 @@ export function captureScreenshot({ format = "jpeg", maxWidth = 1280, region = n
   const regionBlock = region
     ? `$srcX = ${region.x | 0}; $srcY = ${region.y | 0};
        $regionW = ${region.width | 0}; $regionH = ${region.height | 0};
+       $capLeft = $srcX; $capTop = $srcY;
        $bitmap = New-Object System.Drawing.Bitmap $regionW, $regionH;
        $graphics = [System.Drawing.Graphics]::FromImage($bitmap);
        $graphics.CopyFromScreen($srcX, $srcY, 0, 0, (New-Object System.Drawing.Size $regionW, $regionH));`
     : `$bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds;
+       $capLeft = $bounds.X; $capTop = $bounds.Y;
        $bitmap = New-Object System.Drawing.Bitmap $bounds.Width, $bounds.Height;
        $graphics = [System.Drawing.Graphics]::FromImage($bitmap);
        $graphics.CopyFromScreen($bounds.Location, [System.Drawing.Point]::Empty, $bounds.Size);`;
@@ -513,6 +526,10 @@ export function captureScreenshot({ format = "jpeg", maxWidth = 1280, region = n
     Add-Type -AssemblyName System.Drawing;
     ${regionBlock}
     ${resizeBlock}
+    Write-Output ("WIDTH=" + $bitmap.Width);
+    Write-Output ("HEIGHT=" + $bitmap.Height);
+    Write-Output ("LEFT=" + $capLeft);
+    Write-Output ("TOP=" + $capTop);
     $graphics.Dispose();
     $bitmap.Dispose();
   `.replace(/\s+/g, " ").trim();
@@ -526,11 +543,19 @@ export function captureScreenshot({ format = "jpeg", maxWidth = 1280, region = n
     throw new Error(`PowerShell failed: ${result.stderr || result.stdout || "unknown"}`);
   }
 
+  // Parse the captured rect so callers can map image pixels back to the screen.
+  const capture = {};
+  for (const line of (result.stdout || "").split(/\r?\n/)) {
+    const m = line.match(/^(WIDTH|HEIGHT|LEFT|TOP)=(-?\d+)$/);
+    if (m) capture[m[1].toLowerCase()] = Number(m[2]);
+  }
+
   const data = readFileSync(tmpFile);
   try { unlinkSync(tmpFile); } catch {}
   return {
     base64: data.toString("base64"),
     mimeType: format === "png" ? "image/png" : "image/jpeg",
     sizeBytes: data.length,
+    capture, // { width, height, left, top } of the captured screen area
   };
 }

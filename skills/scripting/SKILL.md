@@ -1,0 +1,257 @@
+---
+name: scripting
+description: Luau scripting for Roblox games - where scripts run, client/server architecture, the code rules (typed APIs and doc comments for autocomplete; performance first - const, sized tables, reuse and pooling, buffers, Parallel Luau, Gaxia packages; performance proposals for the user's existing code), RemoteEvent validation, DataStores, and the write → check → playtest loop. Use for gameplay systems, controllers, and any code that ships in a game; the scripter, UI, animator, and FX agents preload it.
+user-invocable: false
+---
+
+# Scripting
+
+Code is done when it runs where it should, trusts nothing from the client, follows the standards below, and a playtest proves it.
+
+## 1. Where scripts run
+
+| Location | Type | Runs |
+|---|---|---|
+| `ServerScriptService` | Script | server; game logic, data, validation |
+| `ServerScriptService.Services` | ModuleScript | server services required by a bootstrap Script |
+| `ReplicatedStorage.Modules` | ModuleScript | shared code (config, types, pure helpers) |
+| `ReplicatedStorage.Events` | RemoteEvent / RemoteFunction / UnreliableRemoteEvent | client ↔ server messages |
+| `StarterPlayer.StarterPlayerScripts` | LocalScript | each client, once |
+| `StarterPlayer.StarterCharacterScripts` | LocalScript | each client, every spawn |
+| `StarterGui.<Gui>` | LocalScript | the UI's controller |
+| `StarterPack` / Tools | Script + LocalScript | tool logic |
+| `ReplicatedFirst` | LocalScript | loading screens only |
+
+`script write` warns when a script sits where it won't run (a LocalScript in ServerScriptService, a Script in ReplicatedStorage). Fix every such warning.
+
+## 2. Architecture
+
+- **The server decides.** Currency, damage, inventory, cooldowns, and win conditions live on the server. The client sends *intent* ("I pressed attack"), never results ("I dealt 50 damage").
+- **Contracts first.** RemoteEvent names, argument lists, tags, and attributes come from the plan's Contracts; create the Events folder and remotes before the code that uses them (`instance create`).
+- **Tags and attributes over hard-coded paths.** Builders tag gameplay objects (`Coin`, `KillBrick`); code does `CollectionService:GetTagged("Coin")` plus `GetInstanceAddedSignal` for ones that appear later. Tunables live in attributes (`part:GetAttribute("Damage")`).
+- **One bootstrap per side.** A single server Script requires the service modules and calls `init()`; a single client LocalScript does the same for controllers. No logic spread over dozens of tiny scripts.
+- **Events, not polling.** `Touched`, `Changed`, `GetPropertyChangedSignal`, `AttributeChanged`, `Heartbeat` only for real per-frame work.
+
+## 3. Code rules
+
+Every script that ships in the user's game follows these rules. They rank: **correct and secure → fast and lean → easy to read**. Performance beats readability; types and comments carry the readability. One-off `script run` code (setup, inspection) only has to be correct.
+
+### 3.1 Types and comments: autocomplete and understanding
+
+- `--!strict` in every script. Annotate every function's parameters and return type, and give every data table a type (`type Enemy = { health: number, target: Model? }`) so Studio autocompletes its fields.
+- A ModuleScript returns a typed table and `export type`s what callers use. No `any` in a public signature: it switches autocomplete off. Cast with `::` only where an engine API returns a wider type.
+- A header on every script: name, location, purpose, public API, and cost when it matters.
+- A `---` doc comment above every public function and exported type: what it does, its parameters, what it returns, and its cost ("O(n) over active enemies; allocates nothing").
+- Inline comments say *why*, above all where an optimization makes the code less obvious (`-- one params object reused by every raycast`).
+- Descriptive names (`remainingAmmo`, not `ra`); short names only for loop indices and math.
+
+### 3.2 Performance: speed and memory
+
+Hot code (per frame, per projectile, per player per tick, loops over many instances) gets optimized hard; the cheap habits apply everywhere. Measure before and after anything non-trivial (`references/performance.md` → Measuring).
+
+**Declarations**
+- `const` for every binding that is never reassigned: services, cached instances, config values, frozen tables, the module table. The compiler rejects a reassignment and folds constant values. `local` only for what changes. If `script write` reports a syntax error at `const`, that Studio build predates it: use `local` for that script.
+- Cache what costs a lookup: services, instances found by path, `FindFirstChild` results, attributes read every frame. Don't cache builtins (`math.floor`, `table.insert`): Luau resolves and fast-calls them already.
+
+**Allocation and memory**
+- Size tables once: `table.create(n)` when the count is known (`table.create(n, 0)` to fill), and build a record with one literal holding all its fields. Never reserve "just in case" capacity.
+- Reuse instead of re-creating: `table.clear` a scratch table and refill it; create `RaycastParams`, `OverlapParams`, and `TweenInfo` once per configuration; pool instances and effects that are created often (Gaxia `Pool`, or pre-cloned instances you rotate through).
+- Share, don't copy: pass references to read-only data, `table.freeze` it so sharing is safe, and copy (`table.clone`) only data you mutate.
+- Nothing allocates in hot paths: no closures, varargs, temporary tables, string building, or `Instance.new`/`Clone` per frame. `Vector3` math allocates nothing; `CFrame` math does.
+- `buffer` for large or dense data: grids, voxel maps, replays, packed network messages, save blobs, sized exactly with `buffer.create(bytes)`. Not for small records: a table is simpler and fast enough.
+- Clean up: each `Connect` has a `Disconnect`, each created instance a `Destroy`, per-player and per-round state is cleared on leave and round end (Gaxia `Trove`/`Janitor` groups this). Caches keyed by instances use weak keys (`setmetatable({}, { __mode = "k" })`).
+- Build long strings with `table.concat` or a `buffer`, not `..` in a loop.
+
+**CPU**
+- Events, not polling. One `Heartbeat` connection updating an array of objects, not a connection per object; move many parts with one `workspace:BulkMoveTo`.
+- Debounce `Touched` per player; never `while true do` without a yield. `RenderStepped` only for the camera and visuals that must update before the frame renders (it delays the frame); `Heartbeat` for the rest.
+- Early-out before expensive calls; compare squared distances (`d:Dot(d) < r * r`).
+- Spread big jobs over frames with a time budget (about 2 ms per frame) instead of freezing one frame.
+- Math-heavy hot modules: `--!native` (native code that uses your type annotations) and `--!optimize 2`; keep them only where a measurement shows a gain, since native code costs memory.
+- Parallel Luau for heavy, independent work (many NPC paths, terrain generation, large raycast batches): scripts under an `Actor`, `task.desynchronize()` for the computation, `task.synchronize()` before writing to the DataModel, `SharedTable` for shared data. Messaging between actors has a cost, so give each one a large chunk of work.
+
+**Engine and network**
+- New instances: set properties first, `Parent` last. Turn off what a part doesn't use (`CanTouch`, `CanQuery`, `CanCollide`, `CastShadow`).
+- Find things by tag (`CollectionService`), not by scanning `GetDescendants()`; use spatial queries (`GetPartBoundsInRadius`, `Raycast`) instead of distance loops over everything.
+- Send less over remotes: small payloads (ids, numbers, packed buffers), only what changed, throttled; `UnreliableRemoteEvent` for frequent cosmetic updates.
+
+Patterns with code for each rule: `references/performance.md` (sized tables, reuse, pools, one update loop, time slicing, buffers, network packing, Parallel Luau, measuring).
+
+### 3.3 Libraries: Gaxia packages first
+
+Don't hand-roll what a maintained library already does.
+
+- **Gaxia packages**, when the place has `ReplicatedStorage.Gaxia_Packages` (`explore find name=Gaxia_Packages`):
+  - `const Gaxia = require(ReplicatedStorage.Gaxia_Packages.init)` (any side); `const GaxiaServer = require(ServerStorage.Gaxia_Packages_Server.init)` (server).
+  - Shared: `Signal`, `Trove` / `Janitor` (cleanup), `Promise`, `Pool` (object pooling), `Scheduler` (`After`, `Every`, `Debounce`, `Throttle`), `Spring`, `Raycaster`, `Net`, `Serializer`, `Bench` (benchmarks), `Perf` (runtime monitor).
+  - Server: `Data` (player data), `Economy`, `Cooldown`, `VFX` (pooled effects), `SFX`, and more. Check the package before writing your own.
+- **Well-known open source** otherwise: the libraries Gaxia bundles (sleitnick's Signal, Trove, Comm and Component; evaera's Promise). Say in your report which library you added and where.
+- If a feature would be much simpler or faster with Gaxia and the place doesn't have it, propose installing it (in your report) rather than rewriting it.
+
+### 3.4 Improving the user's existing code
+
+When you read the user's code and spot a clear performance win (allocation in a hot loop, polling, a connection per object, an O(n²) scan, remote spam, a leak), don't rewrite it unasked and don't stay silent. Finish your task, then add **Performance proposals** to your report, one line each: where (path and line), what's slow, the fix, the expected gain (measured when you can), and the risk. The orchestrator asks the user; refactor only what they approve, keep behavior identical, and measure before and after.
+
+### 3.5 Example
+
+```luau
+--!strict
+--!optimize 2
+-- ============================================================
+-- CoinSpinner (ModuleScript)
+-- Location : ReplicatedStorage/Modules/CoinSpinner
+-- Purpose  : Spins and bobs every part tagged "Coin", on each client.
+-- API      : CoinSpinner.start() · CoinSpinner.stop()
+-- Cost     : one Heartbeat connection and one BulkMoveTo per frame for all coins;
+--            the per-frame work creates only the coins' CFrames.
+-- ============================================================
+
+const CollectionService = game:GetService("CollectionService")
+const RunService = game:GetService("RunService")
+
+const COIN_TAG = "Coin"
+const SPIN_RATE = math.rad(90) -- radians per second
+const BOB_HEIGHT = 0.4 -- studs
+const BOB_SPEED = math.pi -- radians per second: one bob every 2 s
+
+--- Public API of this module.
+export type CoinSpinner = {
+	--- Starts animating every tagged coin, including coins tagged later. Safe to call twice.
+	start: () -> (),
+	--- Stops animating and puts every coin back where it started.
+	stop: () -> (),
+}
+
+-- Parallel arrays: BulkMoveTo takes one list of parts and one of CFrames.
+local parts: { BasePart } = {}
+local rests: { CFrame } = {}
+local targets: { CFrame } = {}
+const indexOf: { [BasePart]: number } = {}
+const connections: { RBXScriptConnection } = table.create(3)
+local elapsed = 0
+
+local function track(instance: Instance): ()
+	if not instance:IsA("BasePart") or indexOf[instance] then
+		return
+	end
+	const n = #parts + 1
+	parts[n] = instance
+	rests[n] = instance.CFrame
+	targets[n] = instance.CFrame
+	indexOf[instance] = n
+end
+
+-- Swap-remove: O(1), no shifting.
+local function untrack(instance: Instance): ()
+	const i = indexOf[instance :: BasePart]
+	if not i then
+		return
+	end
+	const last = #parts
+	if i ~= last then
+		parts[i], rests[i], targets[i] = parts[last], rests[last], targets[last]
+		indexOf[parts[i]] = i
+	end
+	parts[last], rests[last], targets[last] = nil, nil, nil
+	indexOf[instance :: BasePart] = nil
+end
+
+local function step(dt: number): ()
+	elapsed += dt
+	const spin = CFrame.Angles(0, elapsed * SPIN_RATE, 0)
+	const bob = Vector3.yAxis * (math.sin(elapsed * BOB_SPEED) * BOB_HEIGHT)
+	for i = 1, #parts do
+		targets[i] = (rests[i] + bob) * spin
+	end
+	workspace:BulkMoveTo(parts, targets, Enum.BulkMoveMode.FireCFrameChanged)
+end
+
+const CoinSpinner: CoinSpinner = {
+	start = function(): ()
+		if #connections > 0 then
+			return
+		end
+		const tagged = CollectionService:GetTagged(COIN_TAG)
+		parts, rests, targets = table.create(#tagged), table.create(#tagged), table.create(#tagged)
+		for _, coin in tagged do
+			track(coin)
+		end
+		connections[1] = CollectionService:GetInstanceAddedSignal(COIN_TAG):Connect(track)
+		connections[2] = CollectionService:GetInstanceRemovedSignal(COIN_TAG):Connect(untrack)
+		connections[3] = RunService.Heartbeat:Connect(step)
+	end,
+	stop = function(): ()
+		for _, connection in connections do
+			connection:Disconnect()
+		end
+		table.clear(connections)
+		workspace:BulkMoveTo(parts, rests, Enum.BulkMoveMode.FireCFrameChanged)
+		table.clear(parts)
+		table.clear(rests)
+		table.clear(targets)
+		table.clear(indexOf)
+	end,
+}
+
+return CoinSpinner
+```
+
+The rest of the house style: `SCREAMING_SNAKE_CASE` constants; `game:GetService`, never `game.X`; `task.wait/spawn/delay`, never the deprecated globals; string interpolation for messages; generalized iteration (`for _, p in Players:GetPlayers()`); `WaitForChild` on the client for things that replicate in; `-- ── Section ──` separators past ~50 lines.
+
+## 4. Security (anti-exploit)
+
+Every `OnServerEvent` / `OnServerInvoke` validates:
+1. **Types** of every argument (`typeof(x) == "Instance" and x:IsA("BasePart")`, `type(n) == "number" and n == n`).
+2. **Ranges** (amount 1–100, index within the list).
+3. **State**: the player owns the thing, has the currency, is alive, is in range (`(hrp.Position - target.Position).Magnitude < 12`).
+4. **Rate**: a per-player cooldown table; drop requests that come too fast.
+
+Never trust client-side positions, prices, damage, or timers. Don't use RemoteFunctions server → client (a client can hang the server).
+
+## 5. Data (DataStores)
+
+- Load on `PlayerAdded`, save on `PlayerRemoving` and in `game:BindToClose` (loop over players, `task.wait` for the saves).
+- Wrap every call in `pcall`, retry with backoff, and never overwrite good data with defaults after a failed load (mark the session as unloaded instead).
+- `UpdateAsync` over `SetAsync` when values can race. Keep one key per player (`"Player_" .. userId`) with a versioned table.
+- DataStores work in Studio only when the place is published and "Studio Access to API Services" is on; otherwise code must degrade gracefully (warn once, keep playing).
+- Never `require` DataStore modules from `script run` (Edit mode): it hangs. Test them with `playtest run`.
+
+## 6. The loop: find → write → check → run
+
+1. **Find** existing code: `explore grep pattern=…`, then `explore read_script` at those lines. Never overwrite a script you haven't read.
+2. **Write**: `script write items=[{path, source, type}]` creates or replaces several scripts in one undo step; `script edit path=… edits=[{find, replace}]` changes part of a long script and returns the lines around the edit. Both refuse code with syntax errors (the error comes back with the offending lines) and warn about misplaced scripts and deprecated calls.
+3. **Check** risky snippets first with `script check source=…`.
+4. **Run**: `playtest run code=…` with assertions that return a one-line summary:
+
+```luau
+local Players = game:GetService("Players")
+local player = Players:GetPlayers()[1] or Players.PlayerAdded:Wait()
+local stats = player:WaitForChild("leaderstats", 5)
+assert(stats, "leaderstats missing")
+local coins = stats:FindFirstChild("Coins") :: IntValue
+assert(coins, "Coins missing")
+local before = coins.Value
+local coin = workspace.Gameplay.Collectibles:FindFirstChildWhichIsA("BasePart")
+assert(coin, "no coin")
+local hrp = (player.Character or player.CharacterAdded:Wait()):WaitForChild("HumanoidRootPart") :: BasePart
+hrp.CFrame = coin.CFrame -- arrange; the Tester verifies real input separately
+task.wait(0.5)
+return `coins {before} -> {coins.Value}`
+```
+
+   Read `success`, `value`, and `errors`; `playtest console channels=["Error","Warning"]` for anything else. Keep `timeout` tight (5–15 s).
+5. **Fix and rerun** until clean. If other agents are editing the same Studio, don't start Play: hand the test code back instead.
+
+`script run` (Edit mode) is for one-off setup or inspection; `return` values come back as JSON.
+
+## 7. Done checklist
+
+- [ ] Scripts sit where they run; no `script write` warnings left.
+- [ ] §3.1: `--!strict`, typed public API with `export type`s, a header, and `---` doc comments on public functions.
+- [ ] §3.2: `const` for never-reassigned bindings; sized tables; no allocation, polling, or per-object connections in hot paths; cleanup for every connection and created instance.
+- [ ] §3.3: Gaxia packages (or a known library) used where they fit; any library you added is named in the report.
+- [ ] §3.4: performance proposals for the user's existing code are in the report, not applied unasked.
+- [ ] Remotes, tags, and attributes match the Contracts exactly.
+- [ ] Every server handler validates types, ranges, state, and rate.
+- [ ] DataStore calls wrapped, retried, and saved on leave and shutdown.
+- [ ] A `playtest run` smoke test passed; its summary is in the report.
