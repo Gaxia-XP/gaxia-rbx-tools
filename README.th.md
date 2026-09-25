@@ -1,6 +1,13 @@
-# Roblox Multi-AI (v7.0.1)
+# Roblox Multi-AI (v7.1.0)
 
 🇬🇧 [English README](README.md)
+
+### v7.1.0 — วิเคราะห์เทรนด์และออกแบบเกม
+- **`/roblox-mcp:roblox-trends`**: สแกนเทรนด์ (researcher 4 ตัวค้นพร้อมกัน แล้วเช็กทุกเกมที่เจอกับ API สาธารณะของ Roblox), คิด concept เกม, ให้คะแนน idea ด้วย scorecard 8 ด้าน + 3 gate และตอบคำถามกลยุทธ์ (#17)
+- **`/roblox-mcp:roblox-game-builder`**: เปลี่ยน concept ที่เลือกแล้วเป็น GDD, สเปรดชีต balancing ที่มีสูตรเชื่อมกัน, checklist ทดสอบความสนุก และ pitch deck (ต้องมี Python + `openpyxl` + `python-pptx`) (#17)
+- **ฐานความรู้** 15 หัวข้อใน `knowledge/` (discovery, virality, retention, monetization สำหรับสตูดิโอเล็ก) และเครื่องมือเก็บสถิติ CCU/visits รายวันใน `tools/roblox-snapshot/` (#17)
+- **เตือนเรื่องเวอร์ชันเฉพาะเมื่อ major.minor ต่างกัน**: อัปเดต patch ไม่ต้องติดตั้ง plugin ใหม่อีก และถ้า plugin ใหม่กว่า server จะบอกให้อัปเดต server แทน (#16)
+- **อัปเดตจาก v7.0.x:** รอบนี้เป็น minor release จึงต้องรัน `/roblox-mcp:setup` เพื่อติดตั้ง plugin ใน Studio ใหม่หนึ่งครั้ง (และ `sync-blender-addon.ps1` ถ้าใช้ Blender)
 
 ### v7.0.1 — แก้บั๊ก 2 จุด
 - **ความปลอดภัย:** log ของ server ไม่แสดง session token (`x-session-token`) ตรงๆ อีกแล้ว — header ที่ลงท้ายด้วย `-token`, `-key`, `-secret` รวมถึง `authorization`, `proxy-authorization` และ `cookie` จะแสดงเป็น `[REDACTED]` (#9)
