@@ -36,6 +36,8 @@ When in doubt, don't pass `model`.
 
 ## Workflow
 
+If the user hasn't picked a game yet ("what should I make", "what's trending", "is this idea good"), start with `/roblox-mcp:roblox-trends`; to turn a chosen concept into a design doc, balancing model, and pitch, use `/roblox-mcp:roblox-game-builder`. Come back here to build it.
+
 1. **Check the connection** (`studio status`; `blender_scene status` before Blender work). See [Connection check](#connection-check).
 2. **Plan.** Invoke `roblox-designer`. It scouts the place, gathers references, and returns a plan with **Design**, **Contracts**, and one brief per build step. Skip it for small, fully specified edits.
 3. **Design gate** (below). Agree on the look with the user before anything visual is built.
