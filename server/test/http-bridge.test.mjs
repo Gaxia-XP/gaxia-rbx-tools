@@ -45,6 +45,21 @@ test("redactHeaders masks secret headers, keeps the rest", () => {
   assert.equal(out["host"], "127.0.0.1:1");
 });
 
+test("redactHeaders masks the broker's session token but keeps the ids used for debugging", () => {
+  const out = redactHeaders({
+    "x-session-token": "SESSION-SECRET", "x-mcp-token": "T", Cookie: "a=b",
+    "x-session-id": "session-1", "x-studio-id": "9aa1bf66",
+    "x-studio-label": "Place1 #9aa1", "user-agent": "RobloxStudio/WinInet",
+  });
+  assert.equal(out["x-session-token"], "[REDACTED]");
+  assert.equal(out["x-mcp-token"], "[REDACTED]");
+  assert.equal(out["Cookie"], "[REDACTED]");
+  assert.equal(out["x-session-id"], "session-1");
+  assert.equal(out["x-studio-id"], "9aa1bf66");
+  assert.equal(out["x-studio-label"], "Place1 #9aa1");
+  assert.equal(out["user-agent"], "RobloxStudio/WinInet");
+});
+
 test("bad Host header -> 403 forbidden host", async () => {
   const { port, close } = await startBridge();
   const res = await req(port, { path: "/health", headers: { Host: "evil.example.com" } });

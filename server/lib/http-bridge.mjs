@@ -10,7 +10,9 @@
 import http from "node:http";
 import { randomUUID } from "node:crypto";
 
-export const SENSITIVE_HEADER_RE = /^(x-api-key|x-mcp-token|authorization|x-open-cloud-api-key|.*-key)$/i;
+// Any *-key / *-token / *-secret header (x-api-key, x-mcp-token, the broker's
+// x-session-token, ...) plus the standard credential headers.
+export const SENSITIVE_HEADER_RE = /^(authorization|proxy-authorization|cookie|.*-key|.*-token|.*-secret)$/i;
 
 /** Return a shallow copy of `headers` with secret values replaced by "[REDACTED]". */
 export function redactHeaders(headers) {
