@@ -297,21 +297,34 @@ const SCRIPT = {
 const UI = {
   name: "ui",
   description:
-    "Build and check GUIs. Design first: take the look from references the user approved or from web references, then encode it as theme tokens.\n" +
-    "• build: create `tree` (one spec or a list) under `parent` (default StarterGui). Spec = {class, name, props{}, children[]} (other keys such as Text or Size are read as props) plus shorthands on any GuiObject: corner (px or \"full\"), stroke {color, thickness, transparency, mode: border|text}, padding (px, [v,h], or [top,right,bottom,left]), list {direction, padding, align, valign, wraps}, grid {cell [w,h], gap [x,y]} (values <= 1 are scale), aspect (ratio), text_size [min,max] (TextScaled + constraint), gradient {colors [c1,c2,...], rotation, transparency}, size_constraint {min [w,h], max [w,h]}, scale. Children of a list/grid get LayoutOrder in spec order. Strings starting with \"$\" are theme tokens (\"$primary\"); tokens font and text become the default font and text color. Defaults: no borders, transparent TextLabel/image backgrounds, ScreenGui ResetOnSpawn=false + ZIndexBehavior=Sibling. `replace:true` replaces an existing child with the same name. One undo step.\n" +
+    "Build and check GUIs. Design first: take the look from references the user approved or from the web. " +
+    "Two ways (see the ui-design skill): classic (build sets every prop; ui theme colors) or styled (build mode:\"structure\" + ui style: a StyleSheet holds sizes, colors, and layout for every screen).\n" +
+    "• build: create `tree` (one spec or a list) under `parent` (default StarterGui). Spec = {class, name, props{}, children[]} (other keys such as Text or Size are read as props) plus shorthands on any GuiObject: corner (px or \"full\"), stroke {color, thickness, transparency, mode: border|text}, padding (px, [v,h], or [top,right,bottom,left]), list {direction, padding, align, valign, wraps}, grid {cell [w,h], gap [x,y]} (values <= 1 are scale), aspect (ratio), text_size [min,max] (TextScaled + constraint), gradient {colors [c1,c2,...], rotation, transparency}, size_constraint {min [w,h], max [w,h]}, scale. Children of a list/grid get LayoutOrder in spec order. Strings starting with \"$\" are theme tokens (\"$primary\"); tokens font and text become the default font and text color. Defaults: no borders, transparent TextLabel/image backgrounds, ScreenGui ResetOnSpawn=false + ZIndexBehavior=Sibling. `replace:true` replaces an existing child with the same name. One undo step. " +
+    "mode:\"structure\" sets only class, name, `tags`, Text/Image, and LayoutOrder (no defaults or shorthands: instance values block style rules); a ScreenGui gets a full-size `Screen` frame (tag Screen) and a StyleLink to `stylesheet`.\n" +
+    "• style: create or update StyleSheet `sheet` (a name in ReplicatedStorage.Design, or a path); no `sheet` lists the sheets, `sheet` alone returns its rules and tokens. `tokens` {Name: value} (\"#hex\", number, [scale,offset], \"$Other\"), typed by the props that use them. `rules` [{selector, props, priority, transition, query, rules}] upsert by selector. Selectors: Class, .tag, #Name, :Hover, :Press, ::UICorner (any UI component class), > child, >> descendant (a bare space is rewritten to >>), commas. Props as in build, or \"$Token\". Priority defaults to specificity, then list order. `query` {name, min_size [w,h], max_size, aspect_ratio [min,max]} adds a container query for nested `rules` like \"@Name > .Panel\". `remove`: selectors or \"$Token\"s. `derives` [{sheet, priority}] sets the sheets it inherits rules and tokens from (its own win). `link`: GUI paths to style. New sheets without derives get base rules (no borders, clear labels, AutoButtonColor off, 44 px buttons) unless base:false. Reports each rule's priority and matches, bad selectors, props, and tokens.\n" +
     "• theme: read tokens, or set `theme` {name: \"#hex\" | number | font name} in ReplicatedStorage.UITheme (attributes scripts can read at runtime). Changing a token restyles every element built with it.\n" +
-    "• lint: check `path` (a ScreenGui, or all of StarterGui): text that doesn't fit, off-screen or overlapping elements, tiny buttons, low text contrast, TextScaled without a size constraint, default names.\n" +
-    "• inspect: compact outline of `path` with absolute sizes/positions and texts.\n" +
+    "• lint: check `path` (a ScreenGui, or all of StarterGui) on styled values: text that doesn't fit, off-screen or overlapping elements, buttons under 44 px, low contrast, unbounded TextScaled, Offset sizes, default names, and style rules blocked by instance values, matching nothing, missing tokens, or tied in priority. `screens` [\"all\"] or names (phone_small, phone, tablet, tablet_large, desktop, desktop_hd, vr) or \"WxH\" lays the GUI out on virtual screens and reports issues and panel sizes per screen.\n" +
+    "• inspect: outline of `path`: absolute sizes/positions, styled colors, texts, tags.\n" +
     VALUE_FORMATS,
   inputSchema: {
     type: "object",
     properties: {
-      action: action(["build", "theme", "lint", "inspect"]),
+      action: action(["build", "style", "theme", "lint", "inspect"]),
       parent: str("build: where to put the tree (default StarterGui)."),
       tree: anyValue("build: a spec object or a list of specs."),
       replace: bool("build: replace existing children with the same name."),
+      mode: { type: "string", enum: ["classic", "structure"], description: "build: classic (default) or structure (the tree only, styled by a StyleSheet)." },
+      stylesheet: str("build: StyleSheet name or path to link (structure mode)."),
+      sheet: str("style: StyleSheet name (in ReplicatedStorage.Design) or path."),
+      tokens: obj("style: {Name: value} tokens on the sheet."),
+      rules: objs("style: [{selector, props, priority, transition, query, rules}]."),
+      remove: strs("style: selectors or \"$Token\" names to delete."),
+      derives: objs("style: [{sheet, priority}] sheets to inherit from (replaces the current list)."),
+      link: strs("style: GUI paths (ScreenGui) to style with this sheet."),
+      base: bool("style: add base rules to a new sheet (default: true when it has no derives)."),
       theme: obj("theme: tokens to set, e.g. {primary: \"#3B82F6\", radius: 12, font: \"GothamBold\"}."),
       path: str("lint/inspect: ScreenGui or GuiObject path (lint default: all of StarterGui)."),
+      screens: strs("lint: virtual screens: [\"all\"], names, or \"WxH\"."),
     },
     required: ["action"],
   },

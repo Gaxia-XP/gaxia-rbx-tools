@@ -162,5 +162,15 @@ check("voxel layer center", near(c3.X, 9) and near(c3.Y, 1) and near(c3.Z, 1), `
 -- contrast
 check("contrast bw", near(contrastRatio(Color3.new(1, 1, 1), Color3.new(0, 0, 0)), 21))
 check("contrast same", near(contrastRatio(Color3.new(0.5, 0.5, 0.5), Color3.new(0.5, 0.5, 0.5)), 1))
+-- style tokens: typed by the props that use them
+check("token hex", typeof(tokenValue("#FF0000", nil)) == "Color3")
+local tu = tokenValue({ 0.05, 0 }, "UDim")
+check("token udim from its use", typeof(tu) == "UDim" and tu.Scale == 0.05 and tu.Offset == 0)
+local tn, te = tokenValue({ 0.05, 0 }, nil)
+check("token list needs a use", tn == nil and type(te) == "string")
+check("token alias", tokenValue("$Other", "Color3") == "$Other")
+check("token number", tokenValue(12, "number") == 12)
+check("token bad number", select(2, tokenValue("x", "number")) ~= nil)
+check("token plain string", tokenValue("Hello", nil) == "Hello")
 print(("%d passed, %d failed"):format(passed, failed))
 if failed > 0 then error("tests failed") end

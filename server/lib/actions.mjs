@@ -230,9 +230,15 @@ function ui(a) {
   switch (a.action) {
     case "build":
       if (a.tree === undefined || a.tree === null) return missing("ui", "build", "`tree`", "e.g. {class:\"ScreenGui\", name:\"HUD\", children:[...]}");
-      return plugin("ui_build", clean({ parent: a.parent ?? "StarterGui", tree: a.tree, replace: a.replace === true }));
+      return plugin("ui_build", clean({
+        parent: a.parent ?? "StarterGui", tree: a.tree, replace: a.replace === true, mode: a.mode, stylesheet: a.stylesheet,
+      }));
+    case "style":
+      return plugin("ui_style", clean({
+        sheet: a.sheet, tokens: a.tokens, rules: a.rules, remove: a.remove, derives: a.derives, link: a.link, base: a.base,
+      }));
     case "theme": return plugin("ui_theme", clean({ theme: a.theme }));
-    case "lint": return plugin("ui_lint", clean({ path: a.path }));
+    case "lint": return plugin("ui_lint", clean({ path: a.path, screens: a.screens }));
     case "inspect":
       if (!has(a.path)) return missing("ui", "inspect", "`path`");
       return plugin("ui_inspect", { path: a.path });

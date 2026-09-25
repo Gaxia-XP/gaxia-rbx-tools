@@ -62,6 +62,7 @@ const CASES = {
   },
   ui: {
     build: [{ tree: { class: "ScreenGui", name: "HUD" } }, "plugin:ui_build"],
+    style: [{ sheet: "ShopStyle", rules: [{ selector: ".Panel", props: { BackgroundColor3: "$Surface" } }] }, "plugin:ui_style"],
     theme: [{}, "plugin:ui_theme"],
     lint: [{}, "plugin:ui_lint"],
     inspect: [{ path: "StarterGui.HUD" }, "plugin:ui_inspect"],
@@ -207,4 +208,23 @@ test("payload details: defaults and renamed fields", () => {
   assert.equal(translate("animation", { action: "create", rig: "R", keyframes: [{ time: 0 }] }).payload.priority, "Action");
   assert.equal(translate("playtest", { action: "give_tool", tool: "T" }).payload.toolPath, "T");
   assert.equal(translate("ui", { action: "build", tree: [] }).payload.parent, "StarterGui");
+});
+
+test("ui style, structure builds, and virtual-screen lint pass their options through", () => {
+  const style = translate("ui", {
+    action: "style", sheet: "ShopStyle", tokens: { Primary: "#3B82F6" }, rules: [{ selector: ".Buy", props: {} }],
+    remove: [".Old", "$Old"], derives: [{ sheet: "Base", priority: 1 }], link: ["StarterGui.Shop"], base: false,
+  });
+  assert.deepEqual(style.payload, {
+    sheet: "ShopStyle", tokens: { Primary: "#3B82F6" }, rules: [{ selector: ".Buy", props: {} }],
+    remove: [".Old", "$Old"], derives: [{ sheet: "Base", priority: 1 }], link: ["StarterGui.Shop"], base: false,
+  });
+  // No sheet lists the place's style sheets; a sheet alone describes it.
+  assert.deepEqual(translate("ui", { action: "style" }).payload, {});
+  assert.deepEqual(translate("ui", { action: "style", sheet: "ShopStyle" }).payload, { sheet: "ShopStyle" });
+  const build = translate("ui", { action: "build", tree: { class: "ScreenGui" }, mode: "structure", stylesheet: "ShopStyle" }).payload;
+  assert.equal(build.mode, "structure");
+  assert.equal(build.stylesheet, "ShopStyle");
+  assert.equal(translate("ui", { action: "build", tree: {} }).payload.mode, undefined);
+  assert.deepEqual(translate("ui", { action: "lint", path: "StarterGui.Shop", screens: ["all"] }).payload, { path: "StarterGui.Shop", screens: ["all"] });
 });

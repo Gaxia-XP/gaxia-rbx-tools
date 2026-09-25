@@ -1,12 +1,12 @@
 ---
 name: ui-design
-description: Design-first workflow for Roblox game UI (HUDs, menus, shops, dialogs, inventories). The look must come from web references or be agreed with the user before building; then it becomes theme tokens, is built with ui build, and is checked with ui lint and screenshots. Use for any GUI work; the roblox-ui agent preloads it.
+description: Design-first workflow for Roblox game UI (HUDs, menus, shops, dialogs, inventories). The look must come from web references or be agreed with the user before building; it then becomes a StyleSheet (tokens and rules) that styles a structure-only GUI tree, checked with ui lint on phone, tablet, desktop, and VR screen sizes. Use for any GUI work; the roblox-ui agent preloads it.
 user-invocable: false
 ---
 
 # UI Design
 
-A UI is done when it matches an agreed design, reads clearly on every screen size, and passes `ui lint`. Tool mechanics are in the `studio-tools` playbook; this skill is the craft.
+A UI is done when it matches an agreed design, reads clearly on every screen from a small phone to a 1080p monitor and a VR headset, and `ui lint` is clean on all of them. Tool mechanics are in the `studio-tools` playbook; this skill is the craft.
 
 ## 1. Design gate: no invented looks
 
@@ -19,77 +19,174 @@ Then **ask the user to approve** (or pick between two options) before building. 
 
 When you can't reach the user (a subagent with a fixed brief), follow the references in the brief exactly and list any choice you had to make yourself in your report.
 
-## 2. Turn the reference into tokens
+## 2. Structure and style, like HTML and CSS
 
-Read colors, radii, and fonts off the reference and store them once with `ui theme`:
+New UI is built in two layers:
 
-```json
-{ "primary": "#F5B82E", "primary_text": "#1B1B1B", "surface": "#1E2433", "surface_alt": "#2A3246",
-  "text": "#F2F4F8", "text_muted": "#A7B0C0", "danger": "#E5484D", "success": "#3DD68C",
-  "radius": 12, "stroke": "#3A4460", "font": "GothamBold" }
-```
+- **Structure:** the GUI tree holds classes, names, tags, texts, and images only (`ui build mode="structure"`).
+- **Style:** a StyleSheet in `ReplicatedStorage.Design` holds every size, position, color, font, corner, and layout as tokens and rules (`ui style`), linked to the GUI.
 
-- Build with `"$primary"`, `"$radius"`, never raw hex. Tokens `font` and `text` become the default font and text color of every text element.
-- Changing a token later restyles everything built with it (`ui theme` reports `restyled`), so iterating with the user is cheap.
-- 1 primary + 1 accent + neutrals is plenty. Keep 4.5:1 contrast between text and its background (3:1 for large text).
+One rule restyles every matching element on every screen, container queries adapt the layout to the screen, and the sheets open in Studio's Style Editor. The order: design gate → `ui style` → `ui build mode="structure" stylesheet=…` → controller script → `ui lint screens=["all"]`.
 
-## 3. Layout rules for Roblox screens
+Classic builds (§10) put the look on each instance instead. Use them only to edit existing classic UI or when the user asks, and never on a styled GUI: a property set on an instance overrides every rule for it.
 
-- **Scale for containers, offset for detail.** Panels: `Size {scale:[0.4, 0.6]}` + `aspect` (UIAspectRatioConstraint) or `size_constraint` so they keep their shape from phone to 4K. Paddings, strokes, corners: pixels.
-- **Anchor what you center.** `AnchorPoint [0.5, 0.5]` + `Position {scale:[0.5, 0.5]}`.
+## 3. Layout rules
+
+- **Scale, not Offset.** Sizes, positions, paddings, gaps, and corner radii are Scale (`[0.8, 0, 0.9, 0]`, `[0.05, 0]`), so the UI grows and shrinks with the screen. Pixels only for limits: `::UISizeConstraint` MinSize/MaxSize, `::UITextSizeConstraint` MinTextSize/MaxTextSize, stroke Thickness, and the 44 px touch floor. Never mix Scale and Offset in one value. `ui lint` flags pixel sizes (`offset_size`).
+- **Keep shapes** with `::UIAspectRatioConstraint` (panels, icons, square buttons). Padding in Scale is a fraction of the element's own width (left, right) and height (top, bottom).
+- **Anchor what you center:** `AnchorPoint [0.5, 0.5]` + `Position [0.5, 0, 0.5, 0]`.
 - **Safe areas.** Keep content out of the top bar (leave `IgnoreGuiInset` false). On mobile the thumbstick sits bottom-left and the jump button bottom-right: put action buttons above or beside them.
-- **Touch targets** ≥ 44 px on the smallest screen. `ui lint` flags smaller buttons.
-- **Text.** Titles and buttons: `text_size: [min, max]` (TextScaled + UITextSizeConstraint) so text shrinks on phones without exploding on monitors. Two fonts at most.
-- **Spacing scale.** 4 / 8 / 12 / 16 / 24 px. Use `list` / `grid` layouts instead of hand-placed children; children get `LayoutOrder` in spec order.
-- **Layers.** One ScreenGui per layer (HUD, menus, popups) with increasing `DisplayOrder`; ZIndexBehavior is Sibling by default.
+- **Touch targets** ≥ 44 px on the smallest screen. A base rule sets the floor; lint checks it (`small_target`).
+- **Text.** `TextScaled` + `::UITextSizeConstraint` (MinTextSize 14, MaxTextSize 32–36). The box's height sets the size, so give text a height that renders at least MinTextSize on `phone_small` (lint: `text_overflow`). Two fonts at most.
+- **Color.** 1 primary + 1 accent + neutrals. Text needs 4.5:1 contrast against its background (3:1 for large text).
+- **Lists and grids** (`::UIListLayout`, `::UIGridLayout`) instead of hand-placed children. The structure build numbers children in spec order.
+- **Layers.** One ScreenGui per layer (HUD, menus, popups) with increasing `DisplayOrder`.
 
-## 4. Build it
+## 4. The style sheet (`ui style`)
 
-One `ui build` call per screen. Specs take properties at the top level or in `props`, plus shorthands (`corner`, `stroke`, `padding`, `list`, `grid`, `aspect`, `text_size`, `gradient`, `size_constraint`, `scale`). Example: a HUD coin counter and a shop panel.
+Read before you write: `ui style` with no `sheet` lists the sheets, and `ui style sheet="Shop"` returns its tokens, derives, links, and rules in the format you write. Rules upsert by selector, so send only what changes; `remove: [".Old", "$OldToken"]` deletes.
+
+**Tokens** are the design's values, named in PascalCase (`Primary`, `SurfaceAlt`, `Radius`): `"#hex"`, a number, `[scale, offset]`, or `"$Other"` (an alias). A token's type comes from the props that use it, so add it in the same call as a rule that uses it. Rules refer to it as `"$Primary"`.
+
+**Selectors:**
+
+| Selector | Matches |
+|---|---|
+| `TextButton`, `GuiButton` | a class and its subclasses (`GuiButton`: TextButton and ImageButton) |
+| `.Buy` | elements tagged Buy |
+| `#Close` | elements named Close |
+| `.Buy.Sale` | elements with both tags (a variant) |
+| `.Buy:Hover`, `.Buy:Press` | while the pointer is over it, while it's pressed |
+| `.Panel::UICorner` | a UICorner the rule gives each match. Any UI component works: UIStroke, UIPadding, UIListLayout, UIGridLayout, UIAspectRatioConstraint, UISizeConstraint, UITextSizeConstraint, UIGradient, UIScale |
+| `.Panel > .Row`, `.Panel >> .Buy` | a direct child, any descendant |
+| `.A, .B` | either |
+
+**Priority** is automatic: specificity × 1000 + the rule's place in the list (`#Name` counts 100; each `.tag`, `:state`, or `@query` 10; a class 1). More specific rules win and a later rule wins a tie, as in CSS; the report shows each rule's priority. Pass `priority` only for a deliberate override. A sheet's own rules beat the rules of the sheets it derives from.
+
+**Variants are compound tags.** `.Panel >> .Buy` (20) beats a plain `.Sale` (10), so write `.Buy.Sale` (20, and later in the list). Each variant needs its own states too: `.Buy.Sale` outranks `.Buy:Hover`, so add `.Buy.Sale:Hover`.
+
+**Nested `rules`** are relative to their parent: `> .Kid` and `>> .Kid` for its children and descendants, `:Hover` or `.Sale` for the same element, and `@Query > .X` under its query (§5).
+
+**Transitions.** `transition` (seconds, or `{time, style, direction, delay}`) animates the props that change when rules start or stop applying; `transitions` `{Prop: …}` sets them per prop. Put it on the base rule (`.Buy`), which matches in every state: a transition only on `.Buy:Hover` animates the way in and snaps back.
+
+**Base rules.** A new sheet without `derives` starts with base rules unless `base: false`: no borders, clear label and image backgrounds, `AutoButtonColor` off, and a 44×44 px `GuiButton::UISizeConstraint`. With AutoButtonColor off, every button (and variant) needs `:Hover` and `:Press` rules.
+
+Part of a shop sheet that passes lint on all 7 screens (the full sheet also styles the header, cards, and texts):
 
 ```json
-{ "class": "ScreenGui", "name": "HUD", "children": [
-  { "class": "Frame", "name": "CoinPill", "AnchorPoint": [1, 0], "Position": {"scale": [0.98, 0.02]},
-    "Size": {"scale": [0.16, 0.07]}, "BackgroundColor3": "$surface", "corner": "full",
-    "stroke": {"color": "$stroke", "thickness": 2}, "padding": [4, 12],
-    "list": {"direction": "horizontal", "padding": 8, "valign": "center"},
-    "size_constraint": {"min": [140, 44]},
-    "children": [
-      { "class": "ImageLabel", "name": "CoinIcon", "Size": {"scale": [0.3, 1]}, "aspect": 1, "Image": "<verified image id>" },
-      { "class": "TextLabel", "name": "CoinAmount", "Text": "0", "Size": {"scale": [0.7, 1]}, "text_size": [14, 32],
-        "TextXAlignment": "Left" } ] } ] }
+{ "sheet": "Shop",
+  "tokens": { "Surface": "#1E2433", "Stroke": "#3A4460", "Text": "#F2F4F8", "Radius": [0.05, 0],
+    "Primary": "#3B82F6", "PrimaryHover": "#60A5FA", "PrimaryText": "#FFFFFF",
+    "Sale": "#22C55E", "SaleHover": "#4ADE80", "SaleText": "#052E16" },
+  "rules": [
+    { "selector": "TextLabel, TextButton", "props": { "FontFace": "GothamBold", "TextScaled": true, "TextColor3": "$Text" } },
+    { "selector": "TextLabel::UITextSizeConstraint, TextButton::UITextSizeConstraint", "props": { "MinTextSize": 14, "MaxTextSize": 36 } },
+    { "selector": "TextButton::UICorner", "props": { "CornerRadius": [1, 0] } },
+    { "selector": ".Panel", "props": { "AnchorPoint": [0.5, 0.5], "Position": [0.5, 0, 0.5, 0], "Size": [0.8, 0, 0.9, 0], "BackgroundColor3": "$Surface" } },
+    { "selector": ".Panel::UICorner", "props": { "CornerRadius": "$Radius" } },
+    { "selector": ".Panel::UIStroke", "props": { "Color": "$Stroke", "Thickness": 1 } },
+    { "selector": ".Panel::UIPadding", "props": { "PaddingTop": [0.05, 0], "PaddingBottom": [0.05, 0], "PaddingLeft": [0.03, 0], "PaddingRight": [0.03, 0] } },
+    { "selector": ".Panel::UIListLayout", "props": { "Padding": [0.04, 0], "SortOrder": "LayoutOrder" } },
+    { "selector": ".Panel::UIAspectRatioConstraint", "props": { "AspectRatio": 1.65 } },
+    { "selector": ".Buy", "transition": 0.15, "props": { "Size": [1, 0, 0.18, 0], "BackgroundColor3": "$Primary", "TextColor3": "$PrimaryText" } },
+    { "selector": ".Buy:Hover", "props": { "BackgroundColor3": "$PrimaryHover" } },
+    { "selector": ".Buy.Sale", "props": { "BackgroundColor3": "$Sale", "TextColor3": "$SaleText" } },
+    { "selector": ".Buy.Sale:Hover", "props": { "BackgroundColor3": "$SaleHover" } },
+    { "selector": ".Screen", "query": { "name": "Roomy", "min_size": [0, 700] },
+      "rules": [ { "selector": "@Roomy > .Panel", "props": { "Size": [0.45, 0, 0.6, 0] } } ] } ] }
 ```
 
-`aspect` keeps the icon square inside its box. The image id comes from the user, an `asset upload` of your own art, or a checked Creator Store asset — never invent one.
+Read the report: each rule's priority and match count, selectors it fixed, props that don't exist or don't fit, and missing tokens.
 
-Recipes:
-- **Primary button**: TextButton, `BackgroundColor3 "$primary"`, `TextColor3 "$primary_text"`, `corner "$radius"`, `text_size [14, 28]`, min 44 px tall.
-- **Panel / card**: Frame `"$surface"`, `corner`, `stroke`, `padding 16`, `list` vertical with `padding 12`.
-- **Modal**: a full-screen Frame with `BackgroundColor3 "#000000"`, `BackgroundTransparency 0.4` (dims the game), containing the centered panel.
-- **Inventory grid**: ScrollingFrame + `grid {cell: [96, 96], gap: [8, 8]}`, `AutomaticCanvasSize "Y"`.
-- **Progress bar**: Frame (track) with a child Frame (fill) whose `Size {scale: [progress, 1]}` a script updates.
+## 5. Every screen size
 
-## 5. Make it feel alive (controller script)
+The structure build wraps each ScreenGui's content in a full-size `Screen` frame (tag `Screen`). Size everything in Scale from there, design for the smallest screen first (`phone_small` is 640×360), and add container queries on `.Screen` where bigger screens have room:
 
-Put one LocalScript per ScreenGui (`StarterGui.<Gui>.Controller`), written with `script write`:
-- Hover/press feedback: tween a UIScale to 1.05 on hover, 0.95 on press; darken the background by ~10%.
-- Open/close: tween `Position` from off-screen plus a CanvasGroup's `GroupTransparency`, 0.2–0.3 s, `Enum.EasingStyle.Quad` Out; closing is faster than opening.
-- Click sounds come from the audio skill (a UI SoundGroup, a verified sound id).
-- Read colors from `ReplicatedStorage.UITheme:GetAttribute("primary")` when scripts recolor things, so runtime changes follow the theme.
-- Server-driven values (coins, timers) come through the RemoteEvents or attributes named in the plan's Contracts.
+- `query: {name, min_size: [w, h], max_size: [w, h], aspect_ratio: [min, max]}` holds while the container's size is inside those limits (`min_size [0, 700]`: at least 700 px tall, any width). Its nested rules (`@Roomy > .Panel`) apply only then.
+- Roblox's built-in queries (display size class, preferred input, reduced motion) follow the real device, so lint's virtual screens can't preview them. Prefer container queries.
 
-## 6. Check it
+## 6. Build the structure
 
-1. `ui lint path=StarterGui.<Gui>` and fix every issue it reports (overflowing text, low contrast, small targets, off-screen or overlapping buttons, unbounded TextScaled, oversized pixel-only frames). Rerun until clean or each remaining item is intentional.
-2. `ui inspect` shows the pixel layout as text: cheaper than a screenshot for checking alignment.
-3. `view screenshot` once per screen and compare it side by side with the approved reference (`design show`).
-4. Tell the user to check a phone size in Studio's device emulator (Test > Device) if the UI is dense; you can't switch devices from the tools.
+```json
+{ "mode": "structure", "stylesheet": "Shop", "tree":
+  { "class": "ScreenGui", "name": "ShopGui", "children": [
+    { "class": "Frame", "name": "ShopPanel", "tags": ["Panel"], "children": [
+      { "class": "Frame", "name": "Header", "tags": ["Header"], "children": [
+        { "class": "TextLabel", "name": "Title", "tags": ["Title"], "Text": "Shop" },
+        { "class": "TextButton", "name": "Close", "tags": ["Close"], "Text": "X" } ] },
+      { "class": "Frame", "name": "Items", "tags": ["Row"], "children": [
+        { "class": "Frame", "name": "Item1", "tags": ["Card"], "children": [
+          { "class": "TextLabel", "name": "ItemName", "tags": ["ItemName"], "Text": "Speed Coil" },
+          { "class": "TextLabel", "name": "Price", "tags": ["Price"], "Text": "100 Coins" },
+          { "class": "TextButton", "name": "Buy", "tags": ["Buy"], "Text": "Buy" } ] } ] } ] } ] } }
+```
 
-## 7. Done checklist
+- Structure mode sets class, name, `tags`, Text/Image, attributes, and LayoutOrder (children are numbered in spec order). A `"$"` in a text stays literal (`"$5"`). A sale item's button gets `"tags": ["Buy", "Sale"]`.
+- Look props in the tree are still set, and reported: on an instance they block the sheet's rules. Shorthands (`corner`, `list`, …) are refused: write `::UICorner` and `::UIListLayout` rules instead.
+- Every ScreenGui gets the `Screen` frame, a StyleLink to `stylesheet`, `ResetOnSpawn` false, and `ZIndexBehavior` Sibling. `ui style sheet=… link=["StarterGui.X"]` links an existing GUI.
+- Tag by role (`Panel`, `Card`, `Buy`); give every element a script touches a unique name.
+
+## 7. Scripts and styles
+
+One LocalScript per ScreenGui (`StarterGui.<Gui>.<Gui>Controller`), written with `script write`.
+
+- **States are tags.** For a state a script decides (selected tab, sold out, open or closed), add or remove a tag and style it with a rule (`.Tab.Selected`, `.Panel.Closed`); the base rule's `transition` animates the change. Hover and press are `:Hover`/`:Press` rules, with no script.
+- **Scripts write only what the sheet doesn't style:** texts, images, a progress bar fill's `Size`. A property written from a script (or set in the Properties window) overrides every rule for it until `inst:ResetPropertyToDefault("Prop")`.
+- **Read styled values with `GetStyled`.** `frame.BackgroundColor3` returns the instance's own value, not what's on screen: use `frame:GetStyled("BackgroundColor3")`, or `frame:GetStyled("CornerRadius", "::UICorner")` for a pseudo instance. Pseudo instances aren't children, so `FindFirstChild("UICorner")` doesn't find them. `AbsoluteSize` and `AbsolutePosition` are the styled layout.
+- **Styles land a few frames later.** After changing tags or parents, `task.wait(0.1)` before measuring.
+- Click sounds come from the audio skill (a UI SoundGroup, a verified sound id). Server-driven values (coins, timers) come through the RemoteEvents or attributes named in the plan's Contracts.
+
+Closing the shop: `.Panel` gets `"transition": 0.25` and a rule `{ "selector": ".Panel.Closed", "props": { "Position": [0.5, 0, 1.5, 0] } }`, and the controller only toggles the tag:
+
+```luau
+--!strict
+-- ShopController: opens and closes the shop. The Shop sheet styles both states.
+local gui = script.Parent :: ScreenGui
+local panel = gui:WaitForChild("Screen"):WaitForChild("ShopPanel") :: Frame
+local closeButton = panel:WaitForChild("Header"):WaitForChild("Close") :: TextButton
+
+closeButton.Activated:Connect(function()
+	panel:AddTag("Closed") -- .Panel.Closed moves it off-screen; .Panel's transition animates it
+end)
+```
+
+Lint the open state: a closed panel is off screen on purpose.
+
+## 8. Traps: the engine fails silently
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| A rule changes nothing | the property is set on the instance (a classic build, the Properties window, a script) | lint `rule_blocked`; `ResetPropertyToDefault`, unless the override is deliberate |
+| `.Panel .Buy` matches nothing | a bare space isn't a combinator in Roblox | `ui style` rewrites it to `>>` and reports `fixed` |
+| A prop is ignored | a misspelled prop or a wrong value type is stored without an error | read the `ui style` report: it checks each prop against the classes the selector matches |
+| A token does nothing | the sheet and its derives don't define it | the report and lint (`missing_token`) name it |
+| A rule matches nothing | a typo in a tag or name, or the GUI isn't linked | the report says "matches nothing yet"; lint `rule_unmatched` |
+| The winner can change | two rules set the same prop at the same priority | lint `priority_tie`: give one a higher priority |
+| A variant loses | a longer selector is more specific | compound tags (`.Buy.Sale`) and states per variant (`.Buy.Sale:Hover`) |
+| A script reads the old color | property reads return the instance's own value | `GetStyled` |
+
+## 9. Shared styles: derives
+
+- Several GUIs share one base: put the fonts, buttons, and tokens in a `Base` sheet, then `ui style sheet="Shop" derives=[{"sheet": "Base", "priority": 1}]`. A sheet's own rules and tokens win over what it derives; between derived sheets, the higher `priority` wins. `derives` replaces the whole list.
+- A sheet with derives gets no base rules (the base sheet has them).
+- A theme can be a sheet of tokens only, derived at a higher priority than the base.
+
+## 10. Classic mode
+
+For existing classic UI, or when the user asks: store tokens with `ui theme` (`{"primary": "#F5B82E", "surface": "#1E2433", "text": "#F2F4F8", "radius": 12, "font": "GothamBold"}` in ReplicatedStorage.UITheme), then `ui build` with `"$primary"` values and shorthands (`corner`, `stroke`, `padding`, `list`, `grid`, `aspect`, `text_size`, `gradient`, `size_constraint`, `scale`). Tokens `font` and `text` become every text element's default. Changing a token restyles everything built with it (`ui theme` reports `restyled`), but sizes stay on each instance, so give containers Scale sizes and constraints yourself. Scripts read runtime colors from `ReplicatedStorage.UITheme:GetAttribute("primary")`. `ui lint screens=["all"]` works the same.
+
+## 11. Check it
+
+1. `ui lint path=StarterGui.<Gui> screens=["all"]` lays the GUI out on 7 virtual screens and reports issues per screen, plus each screen's panel sizes, smallest button, and smallest text. The presets are the ScreenGui sizes of `phone_small` 640×360, `phone` 749×368 (iPhone 13 Pro), `tablet` 1024×768, `tablet_large` 1366×1024, `desktop` 1280×720, `desktop_hd` 1920×1080, and `vr` 687×678 (Quest 3). iPads differ by model: add the target's landscape size as `"WxH"` (`"1180x820"` iPad 10th gen and Air 11", `"1194x834"` iPad Pro 11", `"1133x744"` iPad mini). Fix until clean, or explain each remaining item.
+2. `ui inspect` shows the layout as text (absolute sizes, styled colors, tags, `::` helpers): cheaper than a screenshot for checking alignment.
+3. `view screenshot` once per screen, compared side by side with the approved reference (`design show`).
+4. `look_by_eye` in the lint result lists what numbers can't show (hover and press colors, transitions, shadows, VR in Play mode). Ask the user to check those.
+
+## 12. Done checklist
 
 - [ ] The look traces to an approved reference or user direction (name it in your report).
-- [ ] Every color, radius, and font is a theme token.
-- [ ] Containers use scale + constraints; nothing is pinned to one resolution.
-- [ ] `ui lint` is clean (or exceptions are explained).
-- [ ] Buttons have hover/press feedback and do what the plan says.
+- [ ] Every size, color, and font lives in the sheet as rules and tokens; the tree holds only structure (no `rule_blocked`).
+- [ ] Scale everywhere; pixels only in constraints.
+- [ ] `ui lint screens=["all"]` is clean (or exceptions are explained), and the user has checked the `look_by_eye` items.
+- [ ] Buttons have `:Hover` and `:Press` rules and do what the plan says.
 - [ ] No default names (`Frame`, `TextLabel`); every element the scripts touch has a unique name.

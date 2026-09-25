@@ -23,7 +23,7 @@ Roblox MCP is for when you want the agent to do more of the work itself, in ever
 
 - **Design first.** The `design` tool pulls references from the web, generates concept images (OpenAI or Gemini), and draws wireframes and pixel art locally. The agents agree the look with you before building UI, models, or maps.
 - **World building.** Nested instance specs, smart value conversion (hex colors, UDim2, CFrames, sequences, enums), align/drop/pivot on parts and models, CSG, welds, collision groups, pixel/voxel art, scatter on terrain, noise terrain generation, and lighting presets.
-- **UI that holds up.** Build whole screens from compact specs with layout and style shorthands and theme tokens (change a token, the UI restyles). `ui lint` catches overflowing text, low contrast, tiny buttons, off-screen and overlapping elements.
+- **UI that holds up.** Styled like the web: a StyleSheet holds the tokens and rules (sizes, colors, fonts, hover states, container queries) and the GUI tree holds only structure, so one rule restyles every screen. `ui lint` lays the UI out on phone, tablet, desktop, and VR sizes and catches overflowing text, low contrast, tiny buttons, off-screen and overlapping elements, and style rules that don't apply.
 - **Animation end to end.** Build R15/R6 or custom Motor6D rigs, author KeyframeSequences with easing and sync markers, preview poses in Edit mode, and publish through Open Cloud.
 - **Sound and VFX.** Verify sound ids before using them, mix with SoundGroups, and drop in 16 tuned effect presets (fire, explosion, rain, beams, trails, …) or templates for scripts.
 - **Playtests that actually play.** Real OS keyboard and mouse input, NPC path walks, whole tests in one call with logs and a return value, FPS/memory profiling.
@@ -155,7 +155,7 @@ Every tool takes an `action`. A call that's missing a parameter is refused befor
 | `terrain` | `fill` · `replace` · `clear` · `generate` |
 | `environment` | `apply` · `inspect` |
 | `script` | `write` · `edit` · `check` · `run` |
-| `ui` | `build` · `theme` · `lint` · `inspect` |
+| `ui` | `build` · `style` · `theme` · `lint` · `inspect` |
 | `animation` | `rig` · `joints` · `create` · `preview` · `stop` · `info` · `publish` |
 | `vfx` | `create` · `emit` · `presets` |
 | `audio` | `preview` · `create` · `inspect` · `stop` |

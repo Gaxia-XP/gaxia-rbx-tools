@@ -65,7 +65,7 @@ The agents follow the approved references; when they have to make a visual choic
 
 Subagents start with none of your history. Every missing fact costs them discovery calls or a guess. Include:
 
-- **Goal and done-criteria**: what must be true and how to check it (e.g. "gap between platforms ≤ 8 studs, checked with `explore inspect` bounds"; "`ui lint` clean").
+- **Goal and done-criteria**: what must be true and how to check it (e.g. "gap between platforms ≤ 8 studs, checked with `explore inspect` bounds"; "`ui lint screens=["all"]` clean").
 - **Approved design**: reference names and what to follow.
 - **Exact paths and names**, **numbers** (sizes, positions, counts, colors as hex), and the plan's **Contracts** (tags, attributes, remote paths, module paths, animation marker names, VFX template names).
 - **What already exists** from the designer's scout.
@@ -106,7 +106,8 @@ ReplicatedStorage/
 ├── Events/     (RemoteEvents / RemoteFunctions)
 ├── VFX/        (effect templates)
 ├── Sounds/     (sound templates)
-└── UITheme     (theme tokens)
+├── Design/     (UI StyleSheets: tokens and rules)
+└── UITheme     (classic UI theme tokens)
 ServerScriptService/                  (Scripts; Services/ holds ModuleScripts)
 StarterPlayer/StarterPlayerScripts, StarterCharacterScripts   (LocalScripts)
 StarterGui/  (ScreenGuis + controllers)   ·   StarterPack/  (Tools)   ·   SoundService/ (SoundGroups)
