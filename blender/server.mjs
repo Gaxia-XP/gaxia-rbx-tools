@@ -12,12 +12,13 @@ import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import { createBridge } from "../server/lib/http-bridge.mjs";
+import { versionHint } from "../server/lib/version.mjs";
 import { BLENDER_TOOLS, validateBlenderCall, blenderTimeoutMs } from "./tools.mjs";
 import { toContent } from "./lib/result.mjs";
 
 const SERVER_VERSION = "7.0.1";
-const ADDON_OUTDATED_HINT =
-  "The Blender add-on is older than this MCP server (v7). Reinstall blender/addon/MultiAI_Blender.py in Blender (Edit > Preferences > Add-ons > Install), then enable it.";
+// An add-on that doesn't know a command predates it.
+const ADDON_OUTDATED_HINT = versionHint("addon", undefined, SERVER_VERSION);
 
 const HTTP_PORT = (() => {
   const p = Number(process.env.BLENDER_MCP_PORT);
@@ -44,7 +45,8 @@ async function status() {
     const info = await submit("__info", {}, 8_000);
     if (info && !info.error) {
       out.addon = info;
-      if (info.version !== SERVER_VERSION) out.hint = ADDON_OUTDATED_HINT;
+      const hint = versionHint("addon", info.version, SERVER_VERSION);
+      if (hint) out.hint = hint;
     } else if (info && /^unknown command/.test(String(info.error))) {
       out.hint = ADDON_OUTDATED_HINT;
     }

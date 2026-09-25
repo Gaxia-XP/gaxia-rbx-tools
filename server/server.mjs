@@ -32,6 +32,7 @@ import { toInt, sanitizeRegion, coerceMcpValue, toolTimeoutMs } from "./lib/help
 import { TOOLS, TOOL_NAMES } from "./tools.mjs";
 import { translate } from "./lib/actions.mjs";
 import { selectTools } from "./lib/toolsets.mjs";
+import { versionHint } from "./lib/version.mjs";
 import { simulateInputOS, screenshotDiff, captureStudioWindow, captureScreenshot } from "./os-tools.mjs";
 import { designFetch, designGenerate, designSketch, designList, designShow } from "./lib/design.mjs";
 
@@ -137,8 +138,8 @@ const jsonResult = (v) => ({
 });
 const errorText = (text) => ({ content: [{ type: "text", text }], isError: true });
 
-const PLUGIN_OUTDATED_HINT =
-  "The Studio plugin is older than this MCP server (v7). Run the roblox-mcp:setup skill (or sync-plugin.ps1), then reload the plugin in Studio.";
+// A plugin that doesn't know a command predates it.
+const PLUGIN_OUTDATED_HINT = versionHint("plugin", undefined, SERVER_VERSION);
 
 function withHints(result) {
   if (result && typeof result.error === "string" && /^unknown command:/.test(result.error)) {
@@ -217,7 +218,8 @@ async function opStatus(args) {
     const info = await runPlugin("plugin_info", {}, args.studio_target, 8_000);
     if (info && !info.error) {
       out.plugin = info;
-      if (info.version && info.version !== SERVER_VERSION) out.hint = PLUGIN_OUTDATED_HINT;
+      const hint = versionHint("plugin", info.version, SERVER_VERSION);
+      if (hint) out.hint = hint;
     } else if (info && info.hint) {
       out.plugin = { error: info.error };
       out.hint = info.hint;
