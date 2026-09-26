@@ -36,6 +36,7 @@ import { versionHint } from "./lib/version.mjs";
 import { simulateInputOS, screenshotDiff, captureStudioWindow, captureScreenshot } from "./os-tools.mjs";
 import { designFetch, designGenerate, designSketch, designList, designShow } from "./lib/design.mjs";
 import { searchCreatorStore } from "./lib/creator-store.mjs";
+import { studioPlaceName, resolveCaptureTarget, captureWarning } from "./lib/screenshot-target.mjs";
 
 const SERVER_VERSION = "7.4.0";
 
@@ -231,7 +232,15 @@ async function opStatus(args) {
   return jsonResult(out);
 }
 
-function opScreenshot(a) {
+// The Studio a capture targets: the one this call is routed to (see
+// resolveCaptureTarget). `place` is its window's place name, or null to capture
+// the fallback window; `error` when an explicit target doesn't resolve.
+async function captureTarget(studioTarget) {
+  const t = await resolveCaptureTarget({ studioTarget, sessionTarget: SESSION_TARGET }, { resolveSessionTarget, listStudios });
+  return t.error ? t : { ...t, place: studioPlaceName(t.label) };
+}
+
+async function opScreenshot(a, studioTarget) {
   const maxWidth = toInt(a.max_width, 1280, { max: 4096 });
   const format = a.format === "png" ? "png" : "jpeg";
   if (a.source === "screen") {
@@ -247,26 +256,40 @@ function opScreenshot(a) {
       ],
     };
   }
-  const shot = captureStudioWindow({ format, maxWidth });
+  const t = await captureTarget(studioTarget);
+  if (t.error) return jsonResult(t);
+  const { label, place } = t;
+  const shot = captureStudioWindow({ format, maxWidth, place });
   const w = shot.window || {};
   const imageWidth = w.width ? Math.min(w.width, maxWidth || w.width) : null;
   const scale = w.width && imageWidth ? +(w.width / imageWidth).toFixed(4) : 1;
+  const warning = captureWarning({ label, code: t.code, title: shot.title, matches: shot.matches, match: shot.match });
+  const info = { source: "studio", window_title: shot.title, studio: label, window: w, image_width: imageWidth, scale, note: "screen_x = window.left + x*scale, screen_y = window.top + y*scale" };
+  if (warning) info.warning = warning;
   return {
     content: [
-      { type: "text", text: JSON.stringify({ source: "studio", window: w, image_width: imageWidth, scale, note: "screen_x = window.left + x*scale, screen_y = window.top + y*scale" }) },
+      { type: "text", text: JSON.stringify(info) },
       { type: "image", data: shot.base64, mimeType: shot.mimeType },
     ],
   };
 }
 
-function opScreenshotDiff(a) {
+async function opScreenshotDiff(a, studioTarget) {
   const target = a.source === "screen" ? "screen" : "studio";
   const threshold = toInt(a.threshold, 10, { min: 0, max: 765 });
   const delayMs = Math.round(Math.min(60, Math.max(0, Number(a.delay_seconds ?? 1) || 0)) * 1000);
-  const r = screenshotDiff({ delay_ms: delayMs, threshold, target, output_max_width: 800 });
+  const t = target === "studio" ? await captureTarget(studioTarget) : { label: null, place: null };
+  if (t.error) return jsonResult(t);
+  const r = screenshotDiff({ delay_ms: delayMs, threshold, target, output_max_width: 800, place: t.place });
+  let text = `Diff (${target}): ${r.percent_changed}% of ${r.pixels_sampled} sampled pixels changed over ${delayMs} ms (threshold ${threshold}, ${r.width}x${r.height}).`;
+  if (target === "studio") {
+    text += ` Window: ${JSON.stringify(r.window_title)}.`;
+    const warning = captureWarning({ label: t.label, code: t.code, title: r.window_title, matches: r.matches, match: r.match });
+    if (warning) text += ` Warning: ${warning}.`;
+  }
   return {
     content: [
-      { type: "text", text: `Diff (${target}): ${r.percent_changed}% of ${r.pixels_sampled} sampled pixels changed over ${delayMs} ms (threshold ${threshold}, ${r.width}x${r.height}). Images: before, after.` },
+      { type: "text", text: `${text} Images: before, after.` },
       { type: "image", data: r.before_b64, mimeType: "image/png" },
       { type: "image", data: r.after_b64, mimeType: "image/png" },
     ],
@@ -396,8 +419,8 @@ async function runLocal(op, a, rawArgs) {
     case "list_studios": return jsonResult(await listStudios());
     case "attach_studio": return jsonResult(await attachStudio(a.target, a.claim));
     case "detach_studio": return jsonResult(await detachStudio(a.target));
-    case "screenshot": return opScreenshot(a);
-    case "screenshot_diff": return opScreenshotDiff(a);
+    case "screenshot": return opScreenshot(a, studioTarget);
+    case "screenshot_diff": return opScreenshotDiff(a, studioTarget);
     case "input": return jsonResult(simulateInputOS(a.actions ?? []));
     case "asset_search": return jsonResult(await searchCreatorStore(a));
     case "asset_upload": return opAssetUpload(a, studioTarget);

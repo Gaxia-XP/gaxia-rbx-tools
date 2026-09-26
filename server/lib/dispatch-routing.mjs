@@ -48,7 +48,7 @@ export const CONTROL_OR_OS_LOCAL = new Set([
 export const STUDIO_PINNED_COMPOSITES = new Set(["import_blender_model"]);
 
 // Normalize a routing-target candidate: a non-empty, non-whitespace string or null.
-function normTarget(v) {
+export function normTarget(v) {
   if (typeof v !== "string") return null;
   const t = v.trim();
   return t.length > 0 ? t : null;

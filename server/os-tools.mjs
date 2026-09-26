@@ -1,7 +1,7 @@
 // server/os-tools.mjs — OS-level tools that bypass the Roblox plugin entirely.
 //   • simulateInputOS   — Win32 SendInput (keyboard + mouse)
 //   • screenshotDiff    — two-shot comparison (Studio window or full screen)
-//   • captureStudioWindow — Win32 PrintWindow on Studio
+//   • captureStudioWindow — Win32 PrintWindow on Studio (the targeted place's window)
 //   • captureScreenshot — primary screen (or region) via CopyFromScreen
 // All implemented via spawned PowerShell scripts. Self-contained — no shared
 // state with server.mjs.
@@ -241,39 +241,121 @@ public static class NI {
 // window is not focused or partially obscured, and skips other apps entirely.
 // ---------------------------------------------------------------------------
 
-// ---------------------------------------------------------------------------
-// Screenshot diff: take 2 screenshots wrapping a delay, compute % pixels
-// changed (sampled). Used to verify "did anything visibly happen?".
-// ---------------------------------------------------------------------------
-
-export function screenshotDiff({ delay_ms, delay_seconds = 1, threshold = 10, target = "screen", output_max_width = 0 } = {}) {
-  const tmp1 = join(tmpdir(), `mcp_diff1_${randomUUID()}.png`);
-  const tmp2 = join(tmpdir(), `mcp_diff2_${randomUUID()}.png`);
-  const isStudio = target === "studio";
-
-  // Studio mode uses Win32 PrintWindow on the Studio window (works unfocused,
-  // ignores other apps/taskbar). Screen mode uses CopyFromScreen on the primary
-  // monitor (captures everything visible).
-  const captureSetup = isStudio ? `
+// PowerShell that picks the Studio window to capture into $hwnd and prints
+// TITLE= (the window title, base64 UTF-8), MATCH= (exact | prefix | none) and
+// MATCHES= (the windows in that tier). With $env:MCP_STUDIO_PLACE set, it takes
+// the visible top-level Studio window titled "<place> - Roblox Studio", else one
+// whose title starts with the place name and contains "Roblox Studio". It
+// enumerates windows, not processes: one Studio process can own several place
+// windows. With no place, or no match, it falls back to the main window of the
+// Studio process using the most memory. The place name only arrives through the
+// environment; it is never interpolated into the script. `cls` names the C#
+// helper class, which also carries the capture calls.
+export function studioWindowPicker(cls) {
+  return `
 Add-Type @"
 using System;
+using System.Text;
+using System.Collections.Generic;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
-public static class W32D {
+public static class ${cls} {
+    public delegate bool EnumProc(IntPtr hWnd, IntPtr lParam);
+    [DllImport("user32.dll")] public static extern bool EnumWindows(EnumProc cb, IntPtr lParam);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowText(IntPtr hWnd, StringBuilder s, int n);
+    [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hWnd);
+    [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);
     [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr hWnd, IntPtr hdcBlt, uint nFlags);
     [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hWnd, out RECT lpRect);
     [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr hWnd);
     [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
     [StructLayout(LayoutKind.Sequential)]
     public struct RECT { public int Left; public int Top; public int Right; public int Bottom; }
+    public static string Title(IntPtr hWnd) {
+        var sb = new StringBuilder(512);
+        GetWindowText(hWnd, sb, sb.Capacity);
+        return sb.ToString();
+    }
+    public static bool IsStudio(IntPtr hWnd) {
+        uint pid;
+        GetWindowThreadProcessId(hWnd, out pid);
+        try { return Process.GetProcessById((int)pid).ProcessName.StartsWith("RobloxStudio", StringComparison.OrdinalIgnoreCase); }
+        catch { return false; }
+    }
+    public static string Kind = "none";
+    // The exact-title windows, else the prefix matches; in z-order (topmost first).
+    public static IntPtr[] ForPlace(string place) {
+        var exact = new List<IntPtr>();
+        var loose = new List<IntPtr>();
+        string full = place + " - Roblox Studio";
+        EnumWindows(delegate (IntPtr h, IntPtr l) {
+            if (!IsWindowVisible(h)) return true;
+            string t = Title(h);
+            if (t == full) { if (IsStudio(h)) exact.Add(h); }
+            else if (t.StartsWith(place, StringComparison.Ordinal) && t.Contains("Roblox Studio") && IsStudio(h)) loose.Add(h);
+            return true;
+        }, IntPtr.Zero);
+        Kind = exact.Count > 0 ? "exact" : (loose.Count > 0 ? "prefix" : "none");
+        return (exact.Count > 0 ? exact : loose).ToArray();
+    }
 }
 "@
 
-$studio = Get-Process |
-    Where-Object { $_.MainWindowTitle -like "*Roblox Studio*" -and $_.MainWindowHandle -ne 0 } |
-    Sort-Object -Property WorkingSet64 -Descending |
-    Select-Object -First 1
-if (-not $studio) { Write-Error "No Roblox Studio window found. Is Studio running?"; exit 1 }
-$hwnd = $studio.MainWindowHandle
+$place = $env:MCP_STUDIO_PLACE
+$matchCount = 0
+$hwnd = [IntPtr]::Zero
+if ($place) {
+    $found = @([${cls}]::ForPlace($place))
+    $matchCount = $found.Count
+    if ($matchCount -gt 0) { $hwnd = $found[0] }
+}
+if ($hwnd -eq [IntPtr]::Zero) {
+    $studio = Get-Process |
+        Where-Object { $_.MainWindowTitle -like "*Roblox Studio*" -and $_.MainWindowHandle -ne 0 } |
+        Sort-Object -Property WorkingSet64 -Descending |
+        Select-Object -First 1
+    if (-not $studio) { Write-Error "No Roblox Studio window found. Is Studio running?"; exit 1 }
+    $hwnd = $studio.MainWindowHandle
+}
+Write-Output ("TITLE=" + [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes([${cls}]::Title($hwnd))))
+Write-Output "MATCHES=$matchCount"
+Write-Output ("MATCH=" + [${cls}]::Kind)
+`;
+}
+
+// The picker's TITLE= / MATCHES= / MATCH= lines: { title, matches, match }.
+export function pickedWindow(stdout) {
+  const out = { title: null, matches: 0, match: "none" };
+  for (const line of (stdout || "").split(/\r?\n/)) {
+    const t = line.match(/^TITLE=([A-Za-z0-9+/=]*)$/);
+    if (t) out.title = Buffer.from(t[1], "base64").toString("utf8");
+    const m = line.match(/^MATCHES=(\d+)$/);
+    if (m) out.matches = Number(m[1]);
+    const k = line.match(/^MATCH=(exact|prefix|none)$/);
+    if (k) out.match = k[1];
+  }
+  return out;
+}
+
+// Environment for a capture script: the place name travels as a variable.
+function captureEnv(place) {
+  return { ...process.env, MCP_STUDIO_PLACE: typeof place === "string" ? place : "" };
+}
+
+// ---------------------------------------------------------------------------
+// Screenshot diff: take 2 screenshots wrapping a delay, compute % pixels
+// changed (sampled). Used to verify "did anything visibly happen?".
+// ---------------------------------------------------------------------------
+
+export function screenshotDiff({ delay_ms, delay_seconds = 1, threshold = 10, target = "screen", output_max_width = 0, place = null, spawn = spawnSync } = {}) {
+  const tmp1 = join(tmpdir(), `mcp_diff1_${randomUUID()}.png`);
+  const tmp2 = join(tmpdir(), `mcp_diff2_${randomUUID()}.png`);
+  const isStudio = target === "studio";
+
+  // Studio mode uses Win32 PrintWindow on the Studio window of `place` (works
+  // unfocused, ignores other apps/taskbar). Screen mode uses CopyFromScreen on the
+  // primary monitor (captures everything visible).
+  const captureSetup = isStudio ? `${studioWindowPicker("W32D")}
 if ([W32D]::IsIconic($hwnd)) {
     [W32D]::ShowWindow($hwnd, 9) | Out-Null
     Start-Sleep -Milliseconds 200
@@ -351,10 +433,11 @@ Write-Output "HEIGHT=$($dim1.Height)"
 Write-Output "TOTAL=$total"
 Write-Output "DIFF=$diff"
 `;
-  const r = spawnSync("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", ps], {
-    encoding: "utf8", windowsHide: true, timeout: 60_000,
+  const r = spawn("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", ps], {
+    encoding: "utf8", windowsHide: true, timeout: 60_000, env: captureEnv(isStudio ? place : null),
   });
   if (r.status !== 0) throw new Error(`screenshot_diff failed: ${r.stderr || r.stdout}`);
+  const picked = isStudio ? pickedWindow(r.stdout) : { title: null, matches: 0, match: "none" };
   const meta = {};
   for (const line of (r.stdout || "").split(/\r?\n/)) {
     const m = line.match(/^(WIDTH|HEIGHT|TOTAL|DIFF)=(\d+)$/);
@@ -370,10 +453,15 @@ Write-Output "DIFF=$diff"
     pixels_sampled: meta.total, pixels_changed: meta.diff,
     percent_changed: Math.round(percent * 100) / 100,
     target,
+    window_title: picked.title,
+    matches: picked.matches,
+    match: picked.match,
   };
 }
 
-export function captureStudioWindow({ format = "jpeg", maxWidth = 1280 } = {}) {
+// Captures the Studio window of `place` (the place name of the targeted Studio),
+// or the fallback window when `place` is empty or no window matches.
+export function captureStudioWindow({ format = "jpeg", maxWidth = 1280, place = null, spawn = spawnSync } = {}) {
   const ext = format === "png" ? "png" : "jpg";
   const fmtEnum = format === "png" ? "Png" : "Jpeg";
   const tmpFile = join(tmpdir(), `mcp_studio_${randomUUID()}.${ext}`);
@@ -386,31 +474,7 @@ export function captureStudioWindow({ format = "jpeg", maxWidth = 1280 } = {}) {
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
-Add-Type @"
-using System;
-using System.Runtime.InteropServices;
-public static class W32 {
-    [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr hWnd, IntPtr hdcBlt, uint nFlags);
-    [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hWnd, out RECT lpRect);
-    [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr hWnd);
-    [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
-    [StructLayout(LayoutKind.Sequential)]
-    public struct RECT { public int Left; public int Top; public int Right; public int Bottom; }
-}
-"@
-
-# Find Roblox Studio window (largest one matching the title)
-$studio = Get-Process |
-    Where-Object { $_.MainWindowTitle -like "*Roblox Studio*" -and $_.MainWindowHandle -ne 0 } |
-    Sort-Object -Property WorkingSet64 -Descending |
-    Select-Object -First 1
-
-if (-not $studio) {
-    Write-Error "No Roblox Studio window found. Is Studio running?"
-    exit 1
-}
-
-$hwnd = $studio.MainWindowHandle
+${studioWindowPicker("W32")}
 
 # If minimized, restore it (PrintWindow on a minimized window returns a blank image)
 if ([W32]::IsIconic($hwnd)) {
@@ -454,10 +518,11 @@ Write-Output "LEFT=$($rect.Left)"
 Write-Output "TOP=$($rect.Top)"
 `;
 
-  const result = spawnSync("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", psScript], {
+  const result = spawn("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", psScript], {
     encoding: "utf8",
     windowsHide: true,
     timeout: 30_000,
+    env: captureEnv(place),
   });
 
   if (result.status !== 0) {
@@ -478,6 +543,7 @@ Write-Output "TOP=$($rect.Top)"
     mimeType: format === "png" ? "image/png" : "image/jpeg",
     sizeBytes: data.length,
     window: meta, // { width, height, left, top } of the Studio window
+    ...pickedWindow(result.stdout), // title: the captured window; matches/match: how it matched `place`
   };
 }
 
