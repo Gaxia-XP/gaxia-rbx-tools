@@ -36,7 +36,7 @@ import { versionHint } from "./lib/version.mjs";
 import { simulateInputOS, screenshotDiff, captureStudioWindow, captureScreenshot } from "./os-tools.mjs";
 import { designFetch, designGenerate, designSketch, designList, designShow } from "./lib/design.mjs";
 
-const SERVER_VERSION = "7.1.0";
+const SERVER_VERSION = "7.2.0";
 
 // ---------------------------------------------------------------------------
 // HTTP bridge (Roblox plugin talks to this)

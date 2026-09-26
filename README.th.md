@@ -1,6 +1,14 @@
-# Roblox Multi-AI (v7.1.0)
+# Roblox Multi-AI (v7.2.0)
 
 🇬🇧 [English README](README.md)
+
+### v7.2.0 — แต่ง UI ด้วย StyleSheet
+- **`ui style`**: สร้างและแก้ StyleSheet ของ Roblox (UI Styling) ใน ReplicatedStorage.Design: token, rule ตาม selector (`Class`, `.tag`, `#Name`, `:Hover`, `:Press`, `::UICorner`), transition, container query และ `derives` ให้หลาย sheet ใช้ style กับ token ร่วมกันโดยตั้ง Priority ได้ (#20)
+- **`ui build mode:"structure"`**: สร้างแค่โครงสร้าง GUI (class, ชื่อ, tag, ข้อความ, ลำดับ) ใส่ใน frame `Screen` แล้ว link กับ sheet หน้าตาทั้งหมดอยู่ใน sheet แก้ rule เดียวเปลี่ยนทุกจอ (#20)
+- **`ui lint screens`**: จัด layout GUI บนจอเสมือน 7 ขนาด (มือถือ, แท็บเล็ต, PC, VR) หรือขนาดที่กำหนดเองเป็น `"WxH"` เช่น iPad แต่ละรุ่น แล้วตรวจจากค่าที่ style ใช้จริง รวมถึง rule ที่ถูกค่าบน instance บังหรือไม่ match อะไรเลย และ `ui inspect` แสดงค่าที่ style ใช้จริง (#20)
+- **skill `ui-design` และ agent `roblox-ui` เขียนใหม่** ให้ใช้ StyleSheet เป็นหลัก (#20)
+- **แผง Roblox MCP ใน Studio แสดงเวอร์ชันของ plugin** ที่ชื่อแผงและใน Output (#19)
+- **อัปเดตจาก v7.1.x:** รอบนี้เป็น minor release จึงต้องรัน `/roblox-mcp:setup` เพื่อติดตั้ง plugin ใน Studio ใหม่หนึ่งครั้ง (และ `sync-blender-addon.ps1` ถ้าใช้ Blender)
 
 ### v7.1.0 — วิเคราะห์เทรนด์และออกแบบเกม
 - **`/roblox-mcp:roblox-trends`**: สแกนเทรนด์ (researcher 4 ตัวค้นพร้อมกัน แล้วเช็กทุกเกมที่เจอกับ API สาธารณะของ Roblox), คิด concept เกม, ให้คะแนน idea ด้วย scorecard 8 ด้าน + 3 gate และตอบคำถามกลยุทธ์ (#17)
