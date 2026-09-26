@@ -35,6 +35,7 @@ import { selectTools } from "./lib/toolsets.mjs";
 import { versionHint } from "./lib/version.mjs";
 import { simulateInputOS, screenshotDiff, captureStudioWindow, captureScreenshot } from "./os-tools.mjs";
 import { designFetch, designGenerate, designSketch, designList, designShow } from "./lib/design.mjs";
+import { searchCreatorStore } from "./lib/creator-store.mjs";
 
 const SERVER_VERSION = "7.3.1";
 
@@ -398,6 +399,7 @@ async function runLocal(op, a, rawArgs) {
     case "screenshot": return opScreenshot(a);
     case "screenshot_diff": return opScreenshotDiff(a);
     case "input": return jsonResult(simulateInputOS(a.actions ?? []));
+    case "asset_search": return jsonResult(await searchCreatorStore(a));
     case "asset_upload": return opAssetUpload(a, studioTarget);
     case "asset_import": return opAssetImport(a, studioTarget);
     case "anim_publish": return opAnimPublish(a, studioTarget);

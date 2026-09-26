@@ -120,7 +120,7 @@ StarterGui/  (ScreenGuis + controllers)   ·   StarterPack/  (Tools)   ·   Soun
 ### General
 - No placeholder names. Every RemoteEvent/Function lives in `ReplicatedStorage.Events`.
 - Gameplay objects are tagged (`instance set tags_add`, or `tags` in `instance create`); tag, attribute, remote, marker, and template names come from the plan's Contracts.
-- Asset ids (models, images, sounds, animations) come from the user, a Creator Store search, or an upload, and are checked (`asset info`, `audio preview`). Never invented.
+- Asset ids (models, images, sounds, animations) come from the user, `asset search` (the Creator Store), or an upload, and are checked (`asset info`, `audio preview`). Never invented.
 - Debug highlights and markers are cleared (`view clear`) before an agent reports done.
 
 ---

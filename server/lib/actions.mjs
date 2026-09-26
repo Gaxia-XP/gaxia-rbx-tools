@@ -317,6 +317,11 @@ function audio(a) {
 
 function asset(a) {
   switch (a.action) {
+    case "search":
+      return local("asset_search", clean({
+        query: a.query, category: a.category, sort: a.sort, limit: a.limit, page: a.page, free_only: a.free_only,
+        verified_only: a.verified_only, audio_type: a.audio_type, duration: a.duration,
+      }));
     case "info":
       if (!has(a.asset_id)) return missing("asset", "info", "`asset_id`");
       return plugin("get_asset_info", clean({ asset_id: a.asset_id, info_type: a.info_type }));
