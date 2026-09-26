@@ -22,7 +22,7 @@ The sheet goes in your report and drives the scripts.
 
 ## 2. Sound ids: find, verify, never invent
 
-- Sources: ids the user gives; the Creator Store (search the web for "roblox creator store audio <keywords>" or ask the user to pick in Studio's Toolbox); the user's own files via `asset upload` (.mp3/.ogg/.wav/.flac, needs Open Cloud keys).
+- Sources: ids the user gives; the Creator Store via `asset search category=Audio` (`audio_type` SoundEffect or Music, `duration` [min, max] seconds); the user's own files via `asset upload` (.mp3/.ogg/.wav/.flac, needs Open Cloud keys).
 - Verify every id with `audio preview sound_id=…`: it reports `loaded`, `length`, and the asset `name`, and plays it for the user. A load error usually means the audio isn't shared with this experience; pick another or ask the user.
 - You can't hear. Say which sounds you chose and ask the user to listen when the choice matters.
 

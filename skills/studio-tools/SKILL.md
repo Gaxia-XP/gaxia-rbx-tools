@@ -27,7 +27,7 @@ Each tool is one discipline; `action` picks the operation. A call missing a para
 | `animation` | `rig`, `joints`, `create`, `preview`, `stop`, `info`, `publish` |
 | `vfx` | `create`, `emit`, `presets` |
 | `audio` | `preview`, `create`, `inspect`, `stop` |
-| `asset` | `info`, `insert`, `upload`, `import` |
+| `asset` | `search` (the Creator Store), `info`, `insert`, `upload`, `import` |
 | `playtest` | `start`, `stop`, `run`, `console`, `input`, `player`, `move`, `walk`, `npc`, `give_tool`, `fire_remote`, `profile` |
 | `view` | `screenshot`, `diff`, `camera`, `select`, `highlight`, `marker`, `clear` |
 | `design` (local) | `fetch`, `generate`, `sketch`, `list`, `show` |
@@ -129,8 +129,9 @@ Every write is one undo step.
 - `instance undo/redo` step Studio's shared history, including other agents' and the user's edits. Only undo your own last write, and only when nothing else is editing. Otherwise fix forward.
 - Don't start Play while other agents edit the same Studio.
 - `view highlight` and `view marker` are debug-only (never saved with the place). `view clear` removes them; do it before you report done.
-- Asset ids (models, sounds, images, animations) come from the user, a Creator Store search, or an upload, and are checked with `asset info` or `audio preview`. Never invent one.
-- `asset insert` lists the scripts inside and flags risky ones. Read or delete flagged scripts before any playtest.
+- Asset ids (models, sounds, images, animations) come from the user, `asset search` (the Creator Store), or an upload, and are checked with `asset info` or `audio preview`. Never invent one.
+- `asset search` shows only free assets by verified creators unless you ask otherwise; a paid asset can't be inserted until the user buys it.
+- `asset insert` takes the user's own assets and any free Creator Store model, mesh part, or decal. It lands where it was saved (move it with `build pivot`/`drop`), lists the scripts inside, and flags risky ones. Read or delete flagged scripts before any playtest.
 
 ## 10. Gotchas
 
