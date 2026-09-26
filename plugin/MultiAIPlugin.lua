@@ -4129,7 +4129,64 @@ local function applyShorthands(inst: Instance, spec: any, tokens: { [string]: an
     end
 end
 
-local function buildGui(spec: any, tokens: { [string]: any }, errors: { string }, deferred: { any }, counter: { n: number }, label: string): Instance?
+-- Style sheets live in ReplicatedStorage.Design, where Studio's Style Editor keeps them.
+local DESIGN_FOLDER = "Design"
+
+-- A sheet name (ReplicatedStorage.Design, then anywhere in ReplicatedStorage) or a path.
+local function findSheet(ref: string): Instance?
+    if string.find(ref, "[%.%[]") then
+        local inst = resolvePath(ref)
+        return if inst and inst:IsA("StyleSheet") then inst else nil
+    end
+    local rs = game:GetService("ReplicatedStorage")
+    local design = rs:FindFirstChild(DESIGN_FOLDER)
+    local found = design and design:FindFirstChild(ref)
+    if found and found:IsA("StyleSheet") then
+        return found
+    end
+    for _, d in ipairs(rs:GetDescendants()) do
+        if d:IsA("StyleSheet") and d.Name == ref then
+            return d
+        end
+    end
+    return nil
+end
+
+-- The look, not the structure: set on an instance, these block style rules.
+local LOOK_PROPS: { [string]: boolean } = {
+    Size = true, Position = true, AnchorPoint = true, BackgroundColor3 = true, BackgroundTransparency = true,
+    BorderSizePixel = true, BorderColor3 = true, TextColor3 = true, TextSize = true, TextScaled = true,
+    FontFace = true, Font = true, TextXAlignment = true, TextYAlignment = true, TextTransparency = true,
+    TextStrokeColor3 = true, TextStrokeTransparency = true, TextWrapped = true, ImageColor3 = true,
+    ImageTransparency = true, ScaleType = true, Rotation = true, AutomaticSize = true, AutoButtonColor = true,
+    ScrollBarThickness = true, ClipsDescendants = true,
+}
+local SHORTHAND_KEYS = { "corner", "stroke", "padding", "list", "grid", "aspect", "text_size", "gradient", "size_constraint", "scale" }
+
+-- Structure mode: a full-size `Screen` frame (tag Screen) holds the GuiObjects,
+-- so rules and container queries size everything from one element, and lint
+-- can lay the GUI out again at any screen size.
+local function wrapScreen(sg: Instance)
+    for _, c in ipairs(sg:GetChildren()) do
+        if c:IsA("GuiObject") and (c:HasTag("Screen") or c.Name == "Screen") then
+            c:AddTag("Screen")
+            return
+        end
+    end
+    local screen = Instance.new("Frame")
+    screen.Name = "Screen"
+    screen.Size = UDim2.fromScale(1, 1)
+    screen.BackgroundTransparency = 1
+    screen:AddTag("Screen")
+    for _, c in ipairs(sg:GetChildren()) do
+        if c:IsA("GuiObject") then
+            c.Parent = screen
+        end
+    end
+    screen.Parent = sg
+end
+
+local function buildGui(spec: any, tokens: { [string]: any }, errors: { string }, deferred: { any }, counter: any, label: string): Instance?
     if type(spec) ~= "table" then
         table.insert(errors, `{label}: expected an object`)
         return nil
@@ -4156,33 +4213,14 @@ local function buildGui(spec: any, tokens: { [string]: any }, errors: { string }
     end
     local here = if spec.name ~= nil then tostring(spec.name) else label
 
-    -- Modern defaults (explicit props win).
     local g = inst :: any
     if inst:IsA("ScreenGui") then
         g.ResetOnSpawn = false
         g.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
     end
-    if inst:IsA("GuiObject") then
-        g.BorderSizePixel = 0
-    end
-    if inst:IsA("TextLabel") or inst:IsA("ImageLabel") or inst:IsA("ImageButton") then
-        g.BackgroundTransparency = 1
-    end
-    if inst:IsA("ScrollingFrame") then
-        g.ScrollBarThickness = 6
-    end
-    local defaults: { [string]: any } = {}
-    if isTextObject(inst) then
-        if tokens.font ~= nil then
-            defaults.FontFace = "$font"
-        end
-        if tokens.text ~= nil then
-            defaults.TextColor3 = "$text"
-        end
-    end
 
     -- Properties: `props`, plus any unrecognised top-level key (e.g. Text = "Play").
-    local props: { [string]: any } = table.clone(defaults)
+    local props: { [string]: any } = {}
     for k, v in pairs(spec) do
         if type(k) == "string" and not SPEC_KEYS[k] then
             props[k] = v
@@ -4191,12 +4229,48 @@ local function buildGui(spec: any, tokens: { [string]: any }, errors: { string }
     for k, v in pairs(spec.props or spec.properties or {}) do
         props[k] = v
     end
-    applyThemedProps(inst, props, tokens, errors, here, deferred)
+    if counter.structure then
+        -- The style sheet owns the look: content and order only, and "$" is plain text.
+        for k in pairs(props) do
+            if LOOK_PROPS[k] then
+                table.insert(counter.look, `{here}.{k}`)
+            end
+        end
+        applyProps(inst, props, errors, here, nil, deferred)
+        for _, key in ipairs(SHORTHAND_KEYS) do
+            if spec[key] ~= nil then
+                table.insert(errors, `{here}.{key}: structure mode builds no helpers; style them with ui style (for example ".Tag::UICorner")`)
+            end
+        end
+    else
+        -- Modern defaults (explicit props win).
+        if inst:IsA("GuiObject") then
+            g.BorderSizePixel = 0
+        end
+        if inst:IsA("TextLabel") or inst:IsA("ImageLabel") or inst:IsA("ImageButton") then
+            g.BackgroundTransparency = 1
+        end
+        if inst:IsA("ScrollingFrame") then
+            g.ScrollBarThickness = 6
+        end
+        if isTextObject(inst) then
+            if tokens.font ~= nil and props.FontFace == nil then
+                props.FontFace = "$font"
+            end
+            if tokens.text ~= nil and props.TextColor3 == nil then
+                props.TextColor3 = "$text"
+            end
+        end
+        applyThemedProps(inst, props, tokens, errors, here, deferred)
+    end
     applyAttributes(inst, spec.attributes, errors, here)
     applyTags(inst, spec.tags, nil)
-    applyShorthands(inst, spec, tokens, errors, here)
+    if not counter.structure then
+        applyShorthands(inst, spec, tokens, errors, here)
+    end
 
-    local hasLayout = spec.list ~= nil or spec.grid ~= nil
+    -- Structure mode numbers every child: layouts come from the sheet, later.
+    local hasLayout = spec.list ~= nil or spec.grid ~= nil or counter.structure == true
     for i, child in ipairs(listOf(spec.children)) do
         local c = buildGui(child, tokens, errors, deferred, counter, `{here}.children[{i}]`)
         if c then
@@ -4226,10 +4300,18 @@ handlers.ui_build = function(payload)
     end
     local tokens = themeTokens()
     local topIsGuiRoot = parent:IsA("StarterGui") or parent:IsA("PlayerGui")
+    local structure = payload.mode == "structure"
+    local sheet: Instance? = nil
+    if payload.stylesheet ~= nil then
+        sheet = if type(payload.stylesheet) == "string" then findSheet(payload.stylesheet) else nil
+        if not sheet then
+            return { error = `no StyleSheet "{tostring(payload.stylesheet)}"; create it with ui style first` }
+        end
+    end
     return withRecording("MCP ui build", function()
         local errors: { string } = {}
         local created: { string } = {}
-        local counter = { n = 0 }
+        local counter = { n = 0, structure = structure, look = {} }
         for i, spec in ipairs(specs) do
             local label = if type(spec) == "table" and spec.name then tostring(spec.name) else `tree[{i}]`
             local className = if type(spec) == "table" then spec.class or spec.className or spec.ClassName else nil
@@ -4247,11 +4329,30 @@ handlers.ui_build = function(payload)
             local inst = buildGui(spec, tokens, errors, deferred, counter, label)
             if inst then
                 applyDeferred(deferred, errors, inst)
+                if structure and inst:IsA("ScreenGui") then
+                    wrapScreen(inst)
+                end
+                if sheet then
+                    local link = inst:FindFirstChildOfClass("StyleLink") or Instance.new("StyleLink");
+                    (link :: any).StyleSheet = sheet
+                    link.Parent = inst
+                end
                 inst.Parent = parent
                 table.insert(created, pathOf(inst) :: string)
             end
         end
-        return withErrors({ created = created, count = counter.n }, errors)
+        local out: any = { created = created, count = counter.n }
+        if structure then
+            if #counter.look > 0 then
+                local shown = table.concat(counter.look, ", ", 1, math.min(8, #counter.look))
+                out.warnings = { `set on instances, these block style rules (move them to ui style): {shown}{if #counter.look > 8 then ", ..." else ""}` }
+            end
+            out.linked = if sheet then pathOf(sheet) else nil
+            out.note = if sheet then nil else "not styled yet: link a sheet with ui style {sheet, link} or pass stylesheet"
+        elseif sheet then
+            out.warnings = { "classic builds set borders, backgrounds, and fonts on the instances, which block style rules; build with mode:\"structure\"" }
+        end
+        return withErrors(out, errors)
     end)
 end
 
@@ -4319,6 +4420,1030 @@ handlers.ui_theme = function(payload)
     return { path = if cfg then pathOf(cfg) else nil, tokens = serialized, note = if cfg then nil else "no theme yet; set tokens with ui theme" }
 end
 
+-- -- style selectors --------------------------------------------------------
+-- Roblox UI Styling selectors, parsed just enough to catch the mistakes the
+-- engine accepts without an error, to score CSS-like specificity for Priority,
+-- and to turn a rule into a selector QueryDescendants accepts (match counts).
+-- A compound is Class.tag#Name:State::Pseudo@Query[attr]; compounds join with
+-- `>` (child) or `>>` (descendant) and `,` separates groups. A bare space is no
+-- combinator to the engine: the rule matches nothing and reports no error.
+-- "::StyleQuery #Roomy" names a pseudo-instance; a nested rule with no leading
+-- combinator refines the parent's own elements (".Pane" + ".Paper").
+
+local COMPOUND_LISTS = { "tags", "names", "states", "queries", "attrs" }
+
+local function newCompound(comb: string?): any
+    return { comb = comb, tags = {}, names = {}, states = {}, queries = {}, attrs = {} }
+end
+
+-- (groups, nil, spaces) or (nil, error, spaces). `spaces` holds the {from, to}
+-- ranges of bare-space combinators, for fixSelectorSpaces.
+local function parseSelector(text: string): ({ any }?, string?, { { number } })
+    local groups: { any } = {}
+    local spaces: { { number } } = {}
+    local parts: { any } = {}
+    local cur: any = nil
+    local comb: string? = nil
+    local spaceFrom: number? = nil
+    local i, n = 1, #text
+    local function ident(from: number): (string?, number)
+        local s, e = string.find(text, "^[%w_%-]+", from)
+        if not s or not e then
+            return nil, from
+        end
+        return string.sub(text, s, e), e + 1
+    end
+    while i <= n do
+        local c = string.sub(text, i, i)
+        if string.find(c, "^%s") then
+            spaceFrom = spaceFrom or i
+            i += 1
+            continue
+        end
+        local afterSpace = spaceFrom
+        spaceFrom = nil
+        if c == "," then
+            if #parts == 0 or comb then
+                return nil, "empty selector in a comma list", spaces
+            end
+            table.insert(groups, parts)
+            parts, cur = {}, nil
+            i += 1
+        elseif c == ">" then
+            if comb then
+                return nil, "two combinators in a row", spaces
+            end
+            if string.sub(text, i + 1, i + 1) == ">" then
+                comb, i = ">>", i + 2
+            else
+                comb, i = ">", i + 1
+            end
+            if string.sub(text, i, i) == ">" then
+                return nil, "`>>>` is not a combinator (use > or >>)", spaces
+            end
+        elseif c == ":" then
+            -- States and pseudo-instances attach to the current compound, even after a space.
+            if not cur or comb then
+                cur = newCompound(comb)
+                table.insert(parts, cur)
+                comb = nil
+            end
+            if string.sub(text, i + 1, i + 1) == ":" then
+                local j = i + 2
+                while j <= n and string.find(string.sub(text, j, j), "^%s") do
+                    j += 1
+                end
+                local id, nexti = ident(j)
+                if not id then
+                    return nil, "expected a class name after `::`", spaces
+                end
+                if cur.pseudo then
+                    return nil, "only one ::pseudo-instance per compound", spaces
+                end
+                cur.pseudo, i = id, nexti
+            else
+                local id, nexti = ident(i + 1)
+                if not id then
+                    return nil, "expected a state after `:` (Hover, Press)", spaces
+                end
+                table.insert(cur.states, id)
+                i = nexti
+            end
+        elseif c == "#" and cur and cur.pseudo and not comb then
+            local id, nexti = ident(i + 1)
+            if not id then
+                return nil, "expected a name after `#`", spaces
+            end
+            cur.pseudoName, i = id, nexti
+        else
+            local starts = cur == nil or comb ~= nil or afterSpace ~= nil
+            if starts then
+                if cur ~= nil and comb == nil then
+                    table.insert(spaces, { afterSpace :: number, i - 1 })
+                    comb = " "
+                end
+                cur = newCompound(comb)
+                table.insert(parts, cur)
+                comb = nil
+            end
+            if c == "." or c == "#" or c == "@" then
+                local id, nexti = ident(i + 1)
+                if not id then
+                    return nil, `expected a name after "{c}"`, spaces
+                end
+                table.insert(if c == "." then cur.tags elseif c == "#" then cur.names else cur.queries, id)
+                i = nexti
+            elseif c == "[" then
+                local close = string.find(text, "]", i, true)
+                if not close then
+                    return nil, "`[` without `]`", spaces
+                end
+                table.insert(cur.attrs, string.sub(text, i + 1, close - 1))
+                i = close + 1
+            elseif string.find(c, "^[%a_]") and starts then
+                local id, nexti = ident(i)
+                cur.class, i = id, nexti
+            else
+                return nil, `unexpected "{c}" at {i}`, spaces
+            end
+        end
+    end
+    if comb then
+        return nil, "the selector ends with a combinator", spaces
+    end
+    if #parts == 0 then
+        return nil, if #groups == 0 then "empty selector" else "empty selector in a comma list", spaces
+    end
+    table.insert(groups, parts)
+    return groups, nil, spaces
+end
+
+-- Rewrite bare-space combinators as ">>" (what a CSS descendant space means).
+local function fixSelectorSpaces(text: string, spaces: { { number } }): string
+    local out = text
+    for k = #spaces, 1, -1 do
+        local r = spaces[k]
+        out = string.sub(out, 1, r[1] - 1) .. " >> " .. string.sub(out, r[2] + 1)
+    end
+    return out
+end
+
+-- CSS-like: #Name 100, .tag / :State / @Query / [attr] 10, Class 1, each capped
+-- at 9; a comma list takes its most specific group.
+local function selectorSpecificity(groups: { any }): number
+    local best = 0
+    for _, parts in ipairs(groups) do
+        local ids, mid, low = 0, 0, 0
+        for _, p in ipairs(parts) do
+            ids += #p.names
+            mid += #p.tags + #p.states + #p.queries + #p.attrs
+            if p.class then
+                low += 1
+            end
+        end
+        best = math.max(best, math.min(ids, 9) * 100 + math.min(mid, 9) * 10 + math.min(low, 9))
+    end
+    return best
+end
+
+local function copyCompound(p: any): any
+    local c = newCompound(p.comb)
+    c.class, c.pseudo, c.pseudoName = p.class, p.pseudo, p.pseudoName
+    for _, key in ipairs(COMPOUND_LISTS) do
+        c[key] = table.clone(p[key])
+    end
+    return c
+end
+
+-- The groups a rule nested under `parent` stands for.
+local function nestSelector(parent: { any }, child: { any }): { any }
+    local out = {}
+    for _, pp in ipairs(parent) do
+        for _, cp in ipairs(child) do
+            local parts = {}
+            for _, p in ipairs(pp) do
+                table.insert(parts, copyCompound(p))
+            end
+            local first, from = cp[1], 1
+            if first.comb == nil then
+                local last = parts[#parts]
+                last.class = first.class or last.class
+                last.pseudo = first.pseudo or last.pseudo
+                last.pseudoName = first.pseudoName or last.pseudoName
+                for _, key in ipairs(COMPOUND_LISTS) do
+                    table.move(first[key], 1, #first[key], #last[key] + 1, last[key])
+                end
+                from = 2
+            end
+            for k = from, #cp do
+                table.insert(parts, copyCompound(cp[k]))
+            end
+            table.insert(out, parts)
+        end
+    end
+    return out
+end
+
+-- The selector without states, pseudo-instances, and queries (QueryDescendants
+-- rejects them), or nil when a compound has nothing left to match.
+local function querySelectorOf(groups: { any }): string?
+    local out = {}
+    for _, parts in ipairs(groups) do
+        local text = ""
+        for k, p in ipairs(parts) do
+            local body = p.class or ""
+            for _, t in ipairs(p.tags) do
+                body ..= "." .. t
+            end
+            for _, nm in ipairs(p.names) do
+                body ..= "#" .. nm
+            end
+            for _, a in ipairs(p.attrs) do
+                body ..= "[" .. a .. "]"
+            end
+            if body == "" or (k == 1 and p.comb) then
+                return nil
+            end
+            text = if k == 1 then body elseif p.comb == " " then `{text} {body}` else `{text} {p.comb} {body}`
+        end
+        table.insert(out, text)
+    end
+    return table.concat(out, ", ")
+end
+
+-- -- style ------------------------------------------------------------------
+-- ui style writes Roblox StyleSheets and checks what the engine won't: it
+-- stores unknown props and wrong types without an error, a missing token
+-- fails silently, and SelectorError fills in a few frames later. Styles apply
+-- ~5 frames after a change. A sheet's own rules beat its derives' at any
+-- Priority; between derives the higher StyleDerive.Priority wins.
+
+local TOKEN_REF = "^%$([%a_][%w_]*)$"
+local BUILTIN_QUERIES = { "ViewportDisplaySize", "PreferredInput", "ReducedMotion" }
+local PROBE_FALLBACK = { "Frame", "TextLabel", "TextButton", "TextBox", "ImageLabel", "ImageButton", "ScrollingFrame", "CanvasGroup" }
+local ABSTRACT_PROBES: { [string]: string } = {
+    GuiObject = "Frame", GuiButton = "TextButton", GuiBase2d = "Frame", GuiBase = "Frame", GuiLabel = "TextLabel", LayerCollector = "ScreenGui",
+}
+local QUERY_CONDITIONS: { [string]: (any) -> any } = { MinSize = toVector2, MaxSize = toVector2, AspectRatioRange = toNumberRange }
+local STYLE_SCAN = { "StarterGui", "ReplicatedStorage", "Workspace", "StarterPlayer", "ReplicatedFirst", "ServerStorage" }
+-- What classic builds set on every instance, as rules instead.
+local BASE_RULES: { any } = {
+    { selector = "GuiObject", props = { BorderSizePixel = 0 } },
+    { selector = "TextLabel, ImageLabel, ImageButton", props = { BackgroundTransparency = 1 } },
+    { selector = "GuiButton", props = { AutoButtonColor = false } },
+    { selector = "GuiButton::UISizeConstraint", props = { MinSize = { 44, 44 } } },
+}
+
+-- Unparented instances whose property values give each class's types and defaults.
+local probeCache: { [string]: any } = {}
+local function probeOf(className: string): Instance?
+    local key = ABSTRACT_PROBES[className] or className
+    if probeCache[key] == nil then
+        local ok, inst = pcall(function()
+            return Instance.new(key :: any)
+        end)
+        probeCache[key] = if ok then inst else false
+    end
+    return probeCache[key] or nil
+end
+
+-- The first of `classes` that has `prop`, and the prop's type ("Color3", "UDim2", "Enum:FillDirection", ...).
+local function propTypeIn(classes: { string }, prop: string): (Instance?, string?)
+    for _, cls in ipairs(classes) do
+        local probe = probeOf(cls)
+        if probe then
+            local ok, v = pcall(function()
+                return (probe :: any)[prop]
+            end)
+            if ok then
+                local t = typeof(v)
+                if t == "EnumItem" then
+                    t = "Enum:" .. tostring((v :: any).EnumType)
+                end
+                return probe, t
+            end
+        end
+    end
+    return nil, nil
+end
+
+-- Every StyleLink and StyleDerive where GUIs and sheets live.
+local function styleGraph(): ({ Instance }, { Instance })
+    local links: { Instance }, derives: { Instance } = {}, {}
+    for _, name in ipairs(STYLE_SCAN) do
+        local ok, svc = pcall(function()
+            return game:GetService(name :: any)
+        end)
+        if ok and svc then
+            for _, d in ipairs(svc:GetDescendants()) do
+                if d:IsA("StyleLink") then
+                    table.insert(links, d)
+                elseif d:IsA("StyleDerive") then
+                    table.insert(derives, d)
+                end
+            end
+        end
+    end
+    return links, derives
+end
+
+-- `sheet` and every sheet that derives from it, directly or not.
+local function sheetFamily(sheet: Instance, derives: { Instance }): { [Instance]: boolean }
+    local family = { [sheet] = true }
+    local grew = true
+    while grew do
+        grew = false
+        for _, d in ipairs(derives) do
+            local target, owner = (d :: any).StyleSheet, d.Parent
+            if target and family[target] and owner and owner:IsA("StyleSheet") and not family[owner] then
+                family[owner] = true
+                grew = true
+            end
+        end
+    end
+    return family
+end
+
+-- The GUI roots a sheet styles: parents of StyleLinks to it or to a sheet deriving from it.
+local function styledRoots(sheet: Instance): { Instance }
+    local links, derives = styleGraph()
+    local family = sheetFamily(sheet, derives)
+    local roots, seen = {}, {}
+    for _, l in ipairs(links) do
+        local target, root = (l :: any).StyleSheet, l.Parent
+        if target and family[target] and root and not seen[root] then
+            seen[root] = true
+            table.insert(roots, root)
+        end
+    end
+    return roots
+end
+
+-- What a QueryDescendants selector matches under `roots`, roots included (styles
+-- apply to a StyleLink's parent too). Queried from each root's parent so the
+-- root counts as an ancestor, as it does for the engine. nil if the query fails.
+local function matchesUnder(qsel: string, roots: { Instance }): { Instance }?
+    local out = {}
+    for _, root in ipairs(roots) do
+        local scope: Instance = root.Parent or root
+        local ok, found = pcall(function()
+            return (scope :: any):QueryDescendants(qsel)
+        end)
+        if not ok then
+            return nil
+        end
+        for _, inst in ipairs(found) do
+            if inst == root or inst:IsDescendantOf(root) then
+                table.insert(out, inst)
+            end
+        end
+    end
+    return out
+end
+
+-- Tokens a sheet can use: its derives' (lowest priority first), then its own.
+local function sheetTokens(sheet: Instance, seen: { [Instance]: boolean }?): { [string]: any }
+    local visited = seen or {}
+    local out = {}
+    if visited[sheet] then
+        return out
+    end
+    visited[sheet] = true
+    local derives = {}
+    for _, d in ipairs(sheet:GetChildren()) do
+        if d:IsA("StyleDerive") and (d :: any).StyleSheet then
+            table.insert(derives, d)
+        end
+    end
+    table.sort(derives, function(a, b)
+        return (a :: any).Priority < (b :: any).Priority
+    end)
+    for _, d in ipairs(derives) do
+        for name, v in pairs(sheetTokens((d :: any).StyleSheet, visited)) do
+            out[name] = v
+        end
+    end
+    for name, v in pairs(sheet:GetAttributes()) do
+        out[name] = v
+    end
+    return out
+end
+
+-- A token's value with "$Alias" chains followed (nil if one is missing).
+local function resolveToken(tokens: { [string]: any }, name: string): any
+    local v = tokens[name]
+    for _ = 1, 10 do
+        local alias = if type(v) == "string" then string.match(v, TOKEN_REF) else nil
+        if not alias then
+            return v
+        end
+        v = tokens[alias]
+    end
+    return nil
+end
+
+-- Every rule under `container` with its effective (nested) selector groups.
+local function collectRules(container: Instance, parentGroups: { any }?, out: { any }): { any }
+    for _, r in ipairs(container:GetChildren()) do
+        if r:IsA("StyleRule") then
+            local own, err = parseSelector((r :: any).Selector)
+            local groups = if own and parentGroups then nestSelector(parentGroups, own) else own
+            table.insert(out, { rule = r, groups = groups, err = err, parent = container })
+            collectRules(r, groups, out)
+        end
+    end
+    return out
+end
+
+-- The classes a rule's props belong to: its ::pseudo-instance or class, else
+-- the classes it matches (or the common GUI classes when it matches nothing).
+local function ruleClasses(groups: { any }, matched: { Instance }?): { string }
+    local classes, seen = {}, {}
+    local open = false
+    local function add(cls: string)
+        if not seen[cls] then
+            seen[cls] = true
+            table.insert(classes, cls)
+        end
+    end
+    for _, parts in ipairs(groups) do
+        local last = parts[#parts]
+        local cls = last.pseudo or last.class
+        if cls then
+            add(cls)
+        else
+            open = true
+        end
+    end
+    if open then
+        for _, inst in ipairs(matched or {}) do
+            add(inst.ClassName)
+        end
+        if #classes == 0 then
+            for _, cls in ipairs(PROBE_FALLBACK) do
+                add(cls)
+            end
+        end
+    end
+    return classes
+end
+
+-- JSON props -> typed values for `classes`. "$Token" strings pass through, and
+-- `needs` records the type each token must have.
+local function convertRuleProps(props: any, classes: { string }, label: string, errors: { string }, needs: { [string]: string }): { [string]: any }
+    local out: { [string]: any } = {}
+    if type(props) ~= "table" then
+        if props ~= nil then
+            table.insert(errors, `{label}: props must be an object`)
+        end
+        return out
+    end
+    local isQuery = classes[1] == "StyleQuery"
+    for prop, raw in pairs(props) do
+        if type(prop) ~= "string" then
+            continue
+        end
+        local token = if type(raw) == "string" then string.match(raw, TOKEN_REF) else nil
+        if isQuery then
+            local conv = QUERY_CONDITIONS[prop]
+            local v = if conv then conv(raw) else nil
+            if v == nil then
+                table.insert(errors, `{label}.{prop}: query conditions are MinSize/MaxSize [w,h] and AspectRatioRange [min,max]`)
+            else
+                out[prop] = v
+            end
+            continue
+        end
+        local probe, t = propTypeIn(classes, prop)
+        if not probe then
+            table.insert(errors, `{label}: {prop} is not a property of {table.concat(classes, "/")}`)
+        elseif token then
+            needs[token] = needs[token] or t :: string
+            out[prop] = raw
+        else
+            local v, err = coerceForProperty(probe, prop, raw, nil)
+            if err then
+                table.insert(errors, `{label}.{prop}: {err}`)
+            else
+                out[prop] = v
+            end
+        end
+    end
+    return out
+end
+
+-- A token's attribute value: typed like the props that use it, else by its look.
+local function tokenValue(raw: any, need: string?): (any, string?)
+    if type(raw) == "string" and string.match(raw, TOKEN_REF) then
+        return raw, nil -- an alias of another token
+    end
+    if need == "number" then
+        local n = num(raw)
+        return n, if n == nil then "expected a number" else nil
+    elseif need == "boolean" then
+        return if type(raw) == "boolean" then raw else nil, if type(raw) == "boolean" then nil else "expected true or false"
+    elseif need == "string" then
+        return if type(raw) == "table" then nil else tostring(raw), if type(raw) == "table" then "expected a string" else nil
+    elseif need and string.sub(need, 1, 5) == "Enum:" then
+        local ok, enumType = pcall(function()
+            return (Enum :: any)[string.sub(need, 6)]
+        end)
+        local item = if ok and enumType then enumFrom(enumType, raw) else nil
+        return item, if item then nil else `expected a {string.sub(need, 6)} name`
+    elseif need and CONVERTERS[need] then
+        local v = CONVERTERS[need](raw)
+        return v, if v == nil then `can't convert it to {need}` else nil
+    end
+    if type(raw) == "string" then
+        local c = if string.match(raw, "^#") or NAMED_COLORS[string.lower(raw)] then toColor3(raw) else nil
+        return c or raw, nil
+    elseif type(raw) == "number" or type(raw) == "boolean" then
+        return raw, nil
+    elseif type(raw) == "table" and type(raw.type) == "string" then
+        return coerceAttribute(raw)
+    end
+    return nil, "no rule uses this token yet, so its type is unknown: use it in a rule in the same call, or pass {type, value}"
+end
+
+local function tweenInfoOf(v: any): TweenInfo?
+    if type(v) == "number" then
+        return TweenInfo.new(v)
+    elseif type(v) == "table" then
+        local style = enumFrom(Enum.EasingStyle, v.style or "Quad") or Enum.EasingStyle.Quad
+        local dir = enumFrom(Enum.EasingDirection, v.direction or "Out") or Enum.EasingDirection.Out
+        return TweenInfo.new(tonumber(v.time) or 0.15, style :: any, dir :: any, 0, false, tonumber(v.delay) or 0)
+    end
+    return nil
+end
+
+local function upsertRule(parent: Instance, selector: string): (Instance, boolean)
+    for _, c in ipairs(parent:GetChildren()) do
+        if c:IsA("StyleRule") and (c :: any).Selector == selector then
+            return c, false
+        end
+    end
+    local r = Instance.new("StyleRule")
+    r.Name = string.sub(selector, 1, 100)
+    r.Selector = selector
+    r.Parent = parent
+    return r, true
+end
+
+-- Auto priorities are specificity * 1000 + order among siblings: CSS order, and never a tie.
+local function nextOrdinal(parent: Instance): number
+    local top = 0
+    for _, c in ipairs(parent:GetChildren()) do
+        local p = if c:IsA("StyleRule") then (c :: any).Priority else -1
+        if p >= 0 then
+            top = math.max(top, p % 1000)
+        end
+    end
+    return math.min(top + 1, 999)
+end
+
+-- Write one rule spec (with its query and nested rules) under `parent`.
+local function writeRule(ctx: any, parent: Instance, parentGroups: { any }?, spec: any, label: string)
+    if type(spec) ~= "table" or type(spec.selector) ~= "string" then
+        table.insert(ctx.errors, `{label}: each rule needs a selector`)
+        return
+    end
+    local text: string = spec.selector
+    local groups, err, spaces = parseSelector(text)
+    if not groups then
+        table.insert(ctx.errors, `{label} "{text}": {err}`)
+        return
+    end
+    local report: any = { selector = text }
+    if #spaces > 0 then
+        local fixed = fixSelectorSpaces(text, spaces)
+        report.fixed = `was "{text}": a bare space matches nothing in Roblox, >> is the descendant combinator`
+        report.selector, text = fixed, fixed
+        groups = parseSelector(fixed)
+    end
+    local eff = if parentGroups then nestSelector(parentGroups, groups :: any) else groups :: any
+    local qsel = querySelectorOf(eff)
+    -- Unlinked sheets have nothing to match yet; their props are typed from common GUI classes.
+    local matched = if qsel and #ctx.roots > 0 then matchesUnder(qsel, ctx.roots) else nil
+    local props = convertRuleProps(spec.props, ruleClasses(eff, matched), text, ctx.errors, ctx.needs)
+    local rule, created = upsertRule(parent, text)
+    local r = rule :: any
+    if spec.priority ~= nil then
+        local p = tonumber(spec.priority)
+        if p then
+            r.Priority = math.floor(p)
+        else
+            table.insert(ctx.errors, `{text}: priority must be a number`)
+        end
+    elseif created then
+        r.Priority = selectorSpecificity(eff) * 1000 + nextOrdinal(parent)
+    end
+    if spec.replace then
+        r:SetProperties(props)
+    else
+        for k, v in pairs(props) do
+            r:SetProperty(k, v)
+        end
+    end
+    if spec.transition ~= nil then
+        local info = tweenInfoOf(spec.transition)
+        if info then
+            r:SetDefaultPropertyTransition(info)
+        else
+            table.insert(ctx.errors, `{text}.transition: seconds, or time/style/direction/delay fields`)
+        end
+    end
+    if type(spec.transitions) == "table" then
+        for prop, t in pairs(spec.transitions) do
+            local info = tweenInfoOf(t)
+            if info then
+                r:SetPropertyTransition(prop, info)
+            end
+        end
+    end
+    local q = spec.query
+    if q ~= nil then
+        local conds = {}
+        if type(q) == "table" then
+            conds.MinSize = if q.min_size then toVector2(q.min_size) else nil
+            conds.MaxSize = if q.max_size then toVector2(q.max_size) else nil
+            conds.AspectRatioRange = if q.aspect_ratio then toNumberRange(q.aspect_ratio) else nil
+        end
+        if type(q) ~= "table" or type(q.name) ~= "string" or not string.match(q.name, "^[%a_][%w_]*$") or next(conds) == nil then
+            table.insert(ctx.errors, `{text}.query: needs a name (letters, digits, _) and min_size, max_size, or aspect_ratio`)
+        else
+            local qrule = upsertRule(rule, "::StyleQuery #" .. q.name);
+            (qrule :: any):SetProperties(conds)
+            ctx.queries[q.name] = true
+            report.query = q.name
+        end
+    end
+    report.priority = r.Priority
+    report.matched = if matched then #matched else nil
+    report.created = created or nil
+    if not ctx.quiet then
+        table.insert(ctx.reports, { rule = rule, report = report, groups = eff })
+    end
+    for i, child in ipairs(listOf(spec.rules)) do
+        writeRule(ctx, rule, eff, child, `{text} rules[{i}]`)
+    end
+end
+
+-- A sheet as JSON: tokens, derives, links, and rules in the ui style format.
+local function describeSheet(sheet: Instance): any
+    -- Without float32 noise: a stored 0.8 reads back as 0.800000011920929.
+    local function tidy(v: any): any
+        if type(v) == "number" then
+            return math.round(v * 1e6) / 1e6
+        elseif type(v) == "table" then
+            local out = {}
+            for k, x in pairs(v) do
+                out[k] = tidy(x)
+            end
+            return out
+        end
+        return v
+    end
+    -- Seconds, or the table form when the easing isn't tweenInfoOf's default.
+    local function transitionOf(info: TweenInfo): any
+        if info.EasingStyle == Enum.EasingStyle.Quad and info.EasingDirection == Enum.EasingDirection.Out and info.DelayTime == 0 then
+            return tidy(info.Time)
+        end
+        return { time = tidy(info.Time), style = info.EasingStyle.Name, direction = info.EasingDirection.Name, delay = tidy(info.DelayTime) }
+    end
+    local tokens = {}
+    for k, v in pairs(sheet:GetAttributes()) do
+        tokens[k] = tidy(serializeValue(v))
+    end
+    local derives = {}
+    for _, d in ipairs(sheet:GetChildren()) do
+        if d:IsA("StyleDerive") then
+            table.insert(derives, { sheet = pathOf((d :: any).StyleSheet), priority = (d :: any).Priority })
+        end
+    end
+    local function rulesOf(container: Instance): { any }
+        local out = {}
+        for _, r in ipairs(container:GetChildren()) do
+            if r:IsA("StyleRule") then
+                local rr = r :: any
+                local props = {}
+                for k, v in pairs(rr:GetProperties()) do
+                    props[k] = tidy(serializeValue(v))
+                end
+                local entry: any = { selector = rr.Selector, priority = rr.Priority, props = if next(props) then props else nil }
+                local ok, trans = pcall(function()
+                    return rr:GetPropertyTransitions()
+                end)
+                if ok then
+                    for k, info in pairs(trans) do
+                        if k == "*" then -- the default transition
+                            entry.transition = transitionOf(info)
+                        else
+                            entry.transitions = entry.transitions or {}
+                            entry.transitions[k] = transitionOf(info)
+                        end
+                    end
+                end
+                local nested = rulesOf(r)
+                if #nested > 0 then
+                    entry.rules = nested
+                end
+                table.insert(out, entry)
+            end
+        end
+        return out
+    end
+    local links = {}
+    for _, root in ipairs(styledRoots(sheet)) do
+        table.insert(links, pathOf(root))
+    end
+    return { sheet = pathOf(sheet), tokens = tokens, derives = derives, links = links, rules = rulesOf(sheet) }
+end
+
+handlers.ui_style = function(payload)
+    -- No sheet: list them. A sheet alone: describe it.
+    if type(payload.sheet) ~= "string" or payload.sheet == "" then
+        local list = {}
+        for _, name in ipairs(STYLE_SCAN) do
+            local ok, svc = pcall(function()
+                return game:GetService(name :: any)
+            end)
+            if ok and svc then
+                for _, d in ipairs(svc:GetDescendants()) do
+                    if d:IsA("StyleSheet") then
+                        local nTokens = 0
+                        for _ in pairs(d:GetAttributes()) do
+                            nTokens += 1
+                        end
+                        local roots = {}
+                        for _, root in ipairs(styledRoots(d)) do
+                            table.insert(roots, pathOf(root))
+                        end
+                        table.insert(list, { sheet = pathOf(d), rules = #collectRules(d, nil, {}), tokens = nTokens, links = roots })
+                    end
+                end
+            end
+        end
+        return { sheets = list, note = if #list == 0 then "no StyleSheets yet; create one with ui style {sheet, tokens, rules}" else nil }
+    end
+    local writes = payload.tokens ~= nil or payload.rules ~= nil or payload.remove ~= nil or payload.derives ~= nil or payload.link ~= nil
+    local existing = findSheet(payload.sheet)
+    if not writes then
+        if not existing then
+            return { error = `no StyleSheet "{payload.sheet}"; pass tokens or rules to create it` }
+        end
+        return describeSheet(existing)
+    end
+    if payload.rules ~= nil and (type(payload.rules) ~= "table" or (next(payload.rules) ~= nil and #payload.rules == 0)) then
+        return { error = "rules must be a list of {selector, props, ...}" }
+    end
+
+    local ctx: any = { errors = {}, warnings = {}, needs = {}, reports = {}, queries = {}, roots = {} }
+    local sheet: Instance
+    local created = false
+    local result = withRecording("MCP ui style", function()
+        if existing then
+            sheet = existing
+        else
+            local parent: Instance?
+            local name = payload.sheet
+            if string.find(name, "[%.%[]") then
+                local segs = splitPath(name)
+                name = table.remove(segs) :: string
+                parent = resolvePath(table.concat(segs, "."))
+            else
+                local rs = game:GetService("ReplicatedStorage")
+                parent = rs:FindFirstChild(DESIGN_FOLDER)
+                if not parent then
+                    local folder = Instance.new("Folder")
+                    folder.Name = DESIGN_FOLDER
+                    folder.Parent = rs
+                    parent = folder
+                end
+            end
+            if not parent then
+                error(`parent of {payload.sheet} not found`, 0)
+            end
+            sheet = Instance.new("StyleSheet")
+            sheet.Name = name
+            sheet.Parent = parent
+            created = true
+        end
+
+        -- Derives first, so their tokens count; declarative: the list replaces the current one.
+        if payload.derives ~= nil then
+            local _, allDerives = styleGraph()
+            local family = sheetFamily(sheet, allDerives)
+            local want = {}
+            for i, item in ipairs(listOf(payload.derives)) do
+                local ref = if type(item) == "table" then item.sheet else item
+                local target = if type(ref) == "string" then findSheet(ref) else nil
+                if not target then
+                    table.insert(ctx.errors, `derives[{i}]: no StyleSheet "{tostring(ref)}"`)
+                elseif family[target] then
+                    table.insert(ctx.errors, `derives[{i}]: {target.Name} already derives from {sheet.Name} (a cycle)`)
+                else
+                    table.insert(want, { target = target, priority = if type(item) == "table" then tonumber(item.priority) or 0 else 0 })
+                end
+            end
+            local keep = {}
+            for _, w in ipairs(want) do
+                local d: Instance? = nil
+                for _, c in ipairs(sheet:GetChildren()) do
+                    if c:IsA("StyleDerive") and (c :: any).StyleSheet == w.target and not keep[c] then
+                        d = c
+                        break
+                    end
+                end
+                if not d then
+                    local nd = Instance.new("StyleDerive")
+                    nd.Name = "Derive from " .. w.target.Name
+                    nd.StyleSheet = w.target :: any
+                    nd.Parent = sheet
+                    d = nd
+                end
+                (d :: any).Priority = math.floor(w.priority)
+                keep[d :: Instance] = true
+            end
+            for _, c in ipairs(sheet:GetChildren()) do
+                if c:IsA("StyleDerive") and not keep[c] then
+                    c:Destroy()
+                end
+            end
+        end
+
+        -- Roots to count matches in: the sheet's current GUIs plus the ones being linked.
+        ctx.roots = styledRoots(sheet)
+        local linkTargets = {}
+        for _, p in ipairs(listOf(payload.link)) do
+            local root = resolvePath(p)
+            if not root then
+                table.insert(ctx.errors, `link: {tostring(p)} not found`)
+            else
+                table.insert(linkTargets, root)
+                if not table.find(ctx.roots, root) then
+                    table.insert(ctx.roots, root)
+                end
+            end
+        end
+
+        local hasDerives = #listOf(payload.derives) > 0
+        if created and payload.base ~= false and not hasDerives then
+            ctx.quiet = true
+            for _, b in ipairs(BASE_RULES) do
+                writeRule(ctx, sheet, nil, b, "base")
+            end
+            ctx.quiet = false
+            ctx.base = #BASE_RULES
+        end
+        for i, spec in ipairs(listOf(payload.rules)) do
+            writeRule(ctx, sheet, nil, spec, `rules[{i}]`)
+        end
+
+        -- Tokens, typed by the rules that use them here or in sheets deriving from this one.
+        if type(payload.tokens) == "table" then
+            local _, allDerives = styleGraph()
+            local family = sheetFamily(sheet, allDerives)
+            local familyRules = {}
+            for s in pairs(family) do
+                collectRules(s, nil, familyRules)
+            end
+            ctx.tokens = {}
+            for name, raw in pairs(payload.tokens) do
+                name = tostring(name)
+                local need = ctx.needs[name]
+                if not need then
+                    for _, e in ipairs(familyRules) do
+                        for prop, v in pairs((e.rule :: any):GetProperties()) do
+                            if v == "$" .. name and e.groups then
+                                local _, t = propTypeIn(ruleClasses(e.groups, nil), prop)
+                                need = t
+                            end
+                        end
+                        if need then
+                            break
+                        end
+                    end
+                end
+                local value, terr = tokenValue(raw, need)
+                if terr then
+                    table.insert(ctx.errors, `tokens.{name}: {terr}`)
+                    continue
+                end
+                local ok, setErr = pcall(function()
+                    sheet:SetAttribute(name, value)
+                end)
+                if ok then
+                    ctx.tokens[name] = if type(value) == "string" and string.match(value, TOKEN_REF) then value else typeof(value)
+                else
+                    table.insert(ctx.errors, `tokens.{name}: {setErr}`)
+                end
+            end
+        end
+
+        local removed = 0
+        for _, item in ipairs(listOf(payload.remove)) do
+            local s = tostring(item)
+            local tok = string.match(s, TOKEN_REF)
+            if tok then
+                if sheet:GetAttribute(tok) ~= nil then
+                    sheet:SetAttribute(tok, nil)
+                    removed += 1
+                else
+                    table.insert(ctx.warnings, `remove: no token {s}`)
+                end
+            else
+                local count = 0
+                for _, d in ipairs(sheet:GetDescendants()) do
+                    if d:IsA("StyleRule") and d.Parent and (d :: any).Selector == s then
+                        d:Destroy()
+                        count += 1
+                    end
+                end
+                removed += count
+                if count == 0 then
+                    table.insert(ctx.warnings, `remove: no rule "{s}"`)
+                end
+            end
+        end
+        ctx.removed = removed
+
+        ctx.linked = {}
+        for _, root in ipairs(linkTargets) do
+            local link: Instance? = root:FindFirstChildOfClass("StyleLink")
+            if not link then
+                local newLink = Instance.new("StyleLink")
+                newLink.Parent = root
+                link = newLink
+            end
+            (link :: any).StyleSheet = sheet
+            table.insert(ctx.linked, pathOf(root))
+        end
+        return true
+    end)
+    if not result then
+        return { error = "ui style failed" }
+    end
+
+    -- SelectorError and applied styles show up a few frames later.
+    task.wait(0.2)
+    local tokens = sheetTokens(sheet)
+    local defined: { [string]: boolean } = {}
+    for name in pairs(ctx.queries) do
+        defined[name] = true
+    end
+    local _, allDerives = styleGraph()
+    local lineage = { sheet }
+    for _, d in ipairs(allDerives) do
+        if d.Parent == sheet and (d :: any).StyleSheet then
+            table.insert(lineage, (d :: any).StyleSheet)
+        end
+    end
+    for _, s in ipairs(lineage) do
+        for _, e in ipairs(collectRules(s, nil, {})) do
+            local last = e.groups and e.groups[1][#e.groups[1]]
+            if last and last.pseudo == "StyleQuery" and last.pseudoName then
+                defined[last.pseudoName] = true
+            end
+        end
+    end
+    local reports = {}
+    for _, entry in ipairs(ctx.reports) do
+        local report, r = entry.report, entry.rule :: any
+        local notes = {}
+        if r.SelectorError ~= "" then
+            report.error = r.SelectorError
+        end
+        for prop, v in pairs(r:GetProperties()) do
+            local tok = if type(v) == "string" then string.match(v, TOKEN_REF) else nil
+            if tok then
+                local value = resolveToken(tokens, tok)
+                local need = ctx.needs[tok]
+                if value == nil then
+                    table.insert(notes, `{prop}: token ${tok} is missing (in this sheet and its derives)`)
+                elseif need and typeof(value) ~= need and not (string.sub(need, 1, 5) == "Enum:" and typeof(value) == "EnumItem") then
+                    table.insert(notes, `{prop}: token ${tok} is a {typeof(value)}, the prop needs {need}`)
+                end
+            end
+        end
+        for _, parts in ipairs(entry.groups) do
+            for _, p in ipairs(parts) do
+                for _, qname in ipairs(p.queries) do
+                    local builtin = false
+                    for _, prefix in ipairs(BUILTIN_QUERIES) do
+                        builtin = builtin or string.sub(qname, 1, #prefix) == prefix
+                    end
+                    if builtin then
+                        table.insert(notes, `@{qname} follows the real Studio window and input, so virtual screens can't preview it (PC 1080p reads Medium); prefer a container query on .Screen`)
+                    elseif not defined[qname] then
+                        table.insert(notes, `@{qname}: no query with that name (give the container's rule a query named {qname})`)
+                    end
+                end
+            end
+        end
+        if report.matched == 0 then
+            table.insert(notes, "matches nothing yet (check tags and names, or build the GUI)")
+        end
+        if #notes > 0 then
+            report.warnings = notes
+        end
+        table.insert(reports, report)
+    end
+    local out: any = {
+        sheet = pathOf(sheet),
+        created = created or nil,
+        rules = reports,
+        base_rules = ctx.base,
+        tokens = ctx.tokens,
+        removed = if ctx.removed > 0 then ctx.removed else nil,
+        linked = if #ctx.linked > 0 then ctx.linked else nil,
+        warnings = if #ctx.warnings > 0 then ctx.warnings else nil,
+    }
+    if #ctx.roots == 0 then
+        out.note = "not linked to any GUI yet: pass link, or build with mode:\"structure\" and stylesheet"
+    end
+    return withErrors(out, ctx.errors)
+end
+
 -- -- lint -------------------------------------------------------------------
 
 local function luminance(c: Color3): number
@@ -4336,18 +5461,43 @@ local function contrastRatio(a: Color3, b: Color3): number
     return (la + 0.05) / (lb + 0.05)
 end
 
+-- A property as the player sees it: the styled value when a rule sets it.
+local function styled(inst: Instance, prop: string): any
+    local ok, v = pcall(function()
+        return (inst :: any):GetStyled(prop)
+    end)
+    if ok then
+        return v
+    end
+    return (inst :: any)[prop]
+end
+
+-- A helper a style rule may supply as a ::pseudo-instance instead of a child.
+local HELPER_PROBE: { [string]: string } = {
+    UITextSizeConstraint = "MaxTextSize", UIStroke = "Thickness", UIListLayout = "FillDirection", UIGridLayout = "CellSize",
+    UISizeConstraint = "MinSize", UIAspectRatioConstraint = "AspectRatio", UICorner = "CornerRadius", UIPadding = "PaddingTop",
+}
+local function hasHelper(inst: Instance, className: string): boolean
+    if inst:FindFirstChildOfClass(className) then
+        return true
+    end
+    local prop = HELPER_PROBE[className]
+    return prop ~= nil and (pcall(function()
+        return (inst :: any):GetStyled(prop, "::" .. className)
+    end))
+end
+
 -- The solid color behind a text element, or nil if it sits over the world or an image.
 local function backgroundBehind(inst: Instance): Color3?
     local node: Instance? = inst
     while node and node:IsA("GuiObject") do
-        local g = node :: any
         if node:IsA("ImageLabel") or node:IsA("ImageButton") then
-            if g.Image ~= "" and g.ImageTransparency < 0.5 then
+            if styled(node, "Image") ~= "" and styled(node, "ImageTransparency") < 0.5 then
                 return nil
             end
         end
-        if g.BackgroundTransparency < 0.3 then
-            return g.BackgroundColor3
+        if styled(node, "BackgroundTransparency") < 0.3 then
+            return styled(node, "BackgroundColor3")
         end
         node = node.Parent
     end
@@ -4357,7 +5507,7 @@ end
 local function isVisibleChain(inst: Instance): boolean
     local node: Instance? = inst
     while node do
-        if node:IsA("GuiObject") and not (node :: any).Visible then
+        if node:IsA("GuiObject") and not styled(node, "Visible") then
             return false
         end
         if node:IsA("LayerCollector") then
@@ -4372,50 +5522,48 @@ local function hex(c: Color3): string
     return serializeValue(c)
 end
 
-local function lintScreenGui(sg: Instance, issues: { any }, counts: { [string]: number }, stats: { checked: number, defaultNames: { string } })
-    local screen: Vector2 = (sg :: any).AbsoluteSize
-    local function add(code: string, inst: Instance, detail: string?)
-        counts[code] = (counts[code] or 0) + 1
-        if #issues < 60 then
-            table.insert(issues, { issue = code, path = pathOf(inst), detail = detail })
-        end
+-- Check the GuiObjects under view.root as laid out on a view.screen-sized
+-- screen whose top-left is view.origin. `add(code, inst, detail)` records.
+local function lintView(view: any, add: (string, Instance, string?) -> (), stats: any)
+    local screen: Vector2 = view.screen
+    local origin: Vector2 = view.origin
+    if view.real and view.gui:IsA("ScreenGui") and (view.gui :: any).ResetOnSpawn then
+        add("reset_on_spawn", view.gui, "the UI is rebuilt on every respawn; set ResetOnSpawn = false unless that is intended")
     end
-    if sg:IsA("ScreenGui") and (sg :: any).ResetOnSpawn then
-        add("reset_on_spawn", sg, "the UI is rebuilt on every respawn; set ResetOnSpawn = false unless that is intended")
-    end
-    for _, inst in ipairs(sg:GetDescendants()) do
+    for _, inst in ipairs(view.root:GetDescendants()) do
         if not inst:IsA("GuiObject") or not isVisibleChain(inst) then
             continue
         end
         stats.checked += 1
         local g = inst :: any
-        local pos: Vector2, size: Vector2 = g.AbsolutePosition, g.AbsoluteSize
-        if inst.Name == inst.ClassName then
+        local pos: Vector2, size: Vector2 = g.AbsolutePosition - origin, g.AbsoluteSize
+        if view.names and inst.Name == inst.ClassName then
             table.insert(stats.defaultNames, pathOf(inst) :: string)
         end
         if isTextObject(inst) and g.Text ~= "" then
             if not g.TextFits then
                 add("text_overflow", inst, `"{string.sub(g.Text, 1, 40)}" doesn't fit {math.floor(size.X)}x{math.floor(size.Y)} px`)
             end
-            if g.TextScaled and not inst:FindFirstChildOfClass("UITextSizeConstraint") then
+            local scaled = styled(inst, "TextScaled")
+            if scaled and not hasHelper(inst, "UITextSizeConstraint") then
                 add("scaled_text_unbounded", inst, "TextScaled without a UITextSizeConstraint: huge on big screens")
             end
             local bg = backgroundBehind(inst)
-            if bg and g.TextStrokeTransparency > 0.5 and not inst:FindFirstChildOfClass("UIStroke") then
-                local ratio = contrastRatio(g.TextColor3, bg)
-                local large = g.TextScaled or g.TextSize >= 18
-                local need = if large then 3 else 4.5
+            if bg and styled(inst, "TextStrokeTransparency") > 0.5 and not hasHelper(inst, "UIStroke") then
+                local color = styled(inst, "TextColor3")
+                local ratio = contrastRatio(color, bg)
+                local need = if scaled or styled(inst, "TextSize") >= 18 then 3 else 4.5
                 if ratio < need then
-                    add("low_contrast", inst, string.format("%.1f:1 (%s on %s), needs %.1f:1", ratio, hex(g.TextColor3), hex(bg), need))
+                    add("low_contrast", inst, string.format("%.1f:1 (%s on %s), needs %.1f:1", ratio, hex(color), hex(bg), need))
                 end
             end
         end
         if inst:IsA("GuiButton") or inst:IsA("TextBox") then
-            if math.min(size.X, size.Y) < 32 then
-                add("small_target", inst, `{math.floor(size.X)}x{math.floor(size.Y)} px; touch targets need about 44 px`)
+            if math.min(size.X, size.Y) < 44 then
+                add("small_target", inst, `{math.floor(size.X)}x{math.floor(size.Y)} px; touch targets need 44 px (a GuiButton::UISizeConstraint MinSize rule sets a floor)`)
             end
         end
-        if (inst:IsA("ImageLabel") or inst:IsA("ImageButton")) and g.Image == "" then
+        if (inst:IsA("ImageLabel") or inst:IsA("ImageButton")) and styled(inst, "Image") == "" then
             add("empty_image", inst, nil)
         end
         if not inst:FindFirstAncestorWhichIsA("ScrollingFrame") then
@@ -4423,20 +5571,27 @@ local function lintScreenGui(sg: Instance, issues: { any }, counts: { [string]: 
                 add("off_screen", inst, `at {math.floor(pos.X)},{math.floor(pos.Y)} size {math.floor(size.X)}x{math.floor(size.Y)} on a {math.floor(screen.X)}x{math.floor(screen.Y)} screen`)
             end
         end
-        local s: UDim2 = g.Size
-        if inst.Parent == sg and s.X.Scale == 0 and s.Y.Scale == 0 and (s.X.Offset > 400 or s.Y.Offset > 300) then
-            add("fixed_pixel_size", inst, "large pixel-only size overflows phone screens; use scale + UISizeConstraint or UIAspectRatioConstraint")
+        -- Scale-first: an axis sized in pixels keeps its size on every screen.
+        local s: UDim2 = styled(inst, "Size")
+        local auto = styled(inst, "AutomaticSize")
+        local fixedX = s.X.Scale == 0 and math.abs(s.X.Offset) >= 20 and auto ~= Enum.AutomaticSize.X and auto ~= Enum.AutomaticSize.XY
+        local fixedY = s.Y.Scale == 0 and math.abs(s.Y.Offset) >= 20 and auto ~= Enum.AutomaticSize.Y and auto ~= Enum.AutomaticSize.XY
+        if fixedX or fixedY then
+            local big = fixedX and fixedY and (s.X.Offset > 400 or s.Y.Offset > 300)
+            add("offset_size", inst, if big
+                then `{s.X.Offset}x{s.Y.Offset} px overflows phone screens; use Scale with a UIAspectRatioConstraint or UISizeConstraint`
+                else `{if fixedX then s.X.Offset .. " px wide" else ""}{if fixedX and fixedY then ", " else ""}{if fixedY then s.Y.Offset .. " px tall" else ""} on every screen; prefer Scale (px only for limits like UISizeConstraint)`)
         end
     end
     -- Overlapping interactive siblings (outside layouts) steal each other's clicks.
     local parents: { [Instance]: boolean } = {}
-    for _, inst in ipairs(sg:GetDescendants()) do
+    for _, inst in ipairs(view.root:GetDescendants()) do
         if (inst:IsA("GuiButton") or inst:IsA("TextBox")) and inst.Parent then
             parents[inst.Parent :: Instance] = true
         end
     end
     for parent in pairs(parents) do
-        if parent:FindFirstChildOfClass("UIListLayout") or parent:FindFirstChildOfClass("UIGridLayout") then
+        if hasHelper(parent, "UIListLayout") or hasHelper(parent, "UIGridLayout") then
             continue
         end
         local buttons = {}
@@ -4451,11 +5606,268 @@ local function lintScreenGui(sg: Instance, issues: { any }, counts: { [string]: 
                 local ax, ay, aw, ah = a.AbsolutePosition.X, a.AbsolutePosition.Y, a.AbsoluteSize.X, a.AbsoluteSize.Y
                 local bx, by, bw, bh = b.AbsolutePosition.X, b.AbsolutePosition.Y, b.AbsoluteSize.X, b.AbsoluteSize.Y
                 if ax < bx + bw - 1 and bx < ax + aw - 1 and ay < by + bh - 1 and by < ay + ah - 1 then
-                    add("overlap", a, `overlaps {pathOf(b)}`)
+                    add("overlap", a, `overlaps {b.Name}`)
                 end
             end
         end
     end
+end
+
+-- Style rules that can't do their job on `sg`: blocked by values set on the
+-- instances, matching nothing, missing tokens, or tied in Priority. Also notes
+-- what numbers can't check (shadows, hover, transitions) in `eye`.
+local function styleChecks(sg: Instance, add: (string, Instance, string?) -> (), eye: { [string]: boolean })
+    local _, allDerives = styleGraph()
+    for _, link in ipairs(sg:GetDescendants()) do
+        local sheet = if link:IsA("StyleLink") then (link :: any).StyleSheet else nil
+        local root = link.Parent
+        if not sheet or not root then
+            continue
+        end
+        -- This sheet's rules, then its derives' (their rules only fill gaps).
+        local entries, sheets, seen = {}, { sheet }, { [sheet] = true }
+        local k = 1
+        while k <= #sheets do
+            for _, d in ipairs(allDerives) do
+                local target = (d :: any).StyleSheet
+                if d.Parent == sheets[k] and target and not seen[target] then
+                    seen[target] = true
+                    table.insert(sheets, target)
+                end
+            end
+            for _, e in ipairs(collectRules(sheets[k], nil, {})) do
+                e.own = k == 1
+                e.sheet = sheets[k]
+                table.insert(entries, e)
+            end
+            k += 1
+        end
+        local tokens = sheetTokens(sheet)
+        for _, e in ipairs(entries) do
+            local r = e.rule :: any
+            if not e.groups then
+                continue
+            end
+            local last = e.groups[1][#e.groups[1]]
+            if last.pseudo == "StyleQuery" then
+                continue
+            end
+            if last.pseudo == "UIShadow" then
+                eye.shadow = true
+            end
+            for _, parts in ipairs(e.groups) do
+                for _, p in ipairs(parts) do
+                    if #p.states > 0 then
+                        eye.states = true
+                    end
+                end
+            end
+            local okT, trans = pcall(function()
+                return r:GetPropertyTransitions()
+            end)
+            if okT and next(trans) then
+                eye.transitions = true
+            end
+            local qsel = querySelectorOf(e.groups)
+            local matched = if qsel then matchesUnder(qsel, { root }) else nil
+            e.matched = matched
+            if e.own and matched and #matched == 0 then
+                add("rule_unmatched", link, `"{r.Selector}" in {e.sheet.Name} matches nothing in this GUI (tags and names right?)`)
+            end
+            local props = r:GetProperties()
+            for prop, value in pairs(props) do
+                local tok = if type(value) == "string" then string.match(value, TOKEN_REF) else nil
+                local want = if tok then resolveToken(tokens, tok) else value
+                if tok and want == nil then
+                    add("missing_token", link, `"{r.Selector}" {prop} uses ${tok}, which {sheet.Name} and its derives don't define`)
+                end
+                -- A value on the instance other than the class default blocks the rule.
+                if matched and not last.pseudo and want ~= nil then
+                    local blocked, example, own = 0, nil, nil
+                    for _, inst in ipairs(matched) do
+                        local probe = probeOf(inst.ClassName)
+                        local okOwn, v = pcall(function()
+                            return (inst :: any)[prop]
+                        end)
+                        local okDef, default = pcall(function()
+                            return (probe :: any)[prop]
+                        end)
+                        if probe and okOwn and okDef and v ~= default and v ~= want then
+                            blocked += 1
+                            example, own = example or inst, own or v
+                        end
+                    end
+                    if example then
+                        add("rule_blocked", example, `{prop} = {tostring(serializeValue(own))} on the instance overrides "{r.Selector}"{if blocked > 1 then ` (and {blocked - 1} more)` else ""}; reset it to the default unless it is a deliberate override`)
+                    end
+                end
+            end
+        end
+        -- Equal priorities under one parent: the engine's pick can flip.
+        for a = 1, #entries do
+            for b = a + 1, #entries do
+                local ea, eb = entries[a], entries[b]
+                local ra, rb = ea.rule :: any, eb.rule :: any
+                if ea.parent ~= eb.parent or ra.Priority ~= rb.Priority or not ea.matched or not eb.matched then
+                    continue
+                end
+                local pa, pb = ra:GetProperties(), rb:GetProperties()
+                local shared: string? = nil
+                for prop, v in pairs(pa) do
+                    if pb[prop] ~= nil and pb[prop] ~= v then
+                        shared = prop
+                        break
+                    end
+                end
+                local both: Instance? = nil
+                if shared then
+                    local inA = {}
+                    for _, inst in ipairs(ea.matched) do
+                        inA[inst] = true
+                    end
+                    for _, inst in ipairs(eb.matched) do
+                        if inA[inst] then
+                            both = inst
+                            break
+                        end
+                    end
+                end
+                if shared and both then
+                    add("priority_tie", both, `"{ra.Selector}" and "{rb.Selector}" both set {shared} at Priority {ra.Priority}; which one wins can change, so give one a higher Priority`)
+                end
+            end
+        end
+    end
+end
+
+-- Landscape logical sizes a ScreenGui gets (safe area), measured in Studio's
+-- Device Simulator where noted; iPads from Apple's point sizes.
+local SCREEN_PRESETS = {
+    { name = "phone_small", size = { 640, 360 } }, -- small Android, 360 dp tall
+    { name = "phone", size = { 749, 368 } }, -- iPhone 13 Pro (measured)
+    { name = "tablet", size = { 1024, 768 } }, -- iPad 5th-9th gen, older minis
+    { name = "tablet_large", size = { 1366, 1024 } }, -- iPad Pro 12.9"/13", Air 13"
+    { name = "desktop", size = { 1280, 720 } },
+    { name = "desktop_hd", size = { 1920, 1080 } },
+    { name = "vr", size = { 687, 678 } }, -- Meta Quest 3 (measured, Edit mode)
+}
+
+local function screenList(raw: any): ({ any }, { string })
+    local out, errs, seen = {}, {}, {}
+    local function add(p: any)
+        if not seen[p.name] then
+            seen[p.name] = true
+            table.insert(out, p)
+        end
+    end
+    for _, item in ipairs(listOf(raw)) do
+        local s = string.lower(tostring(item))
+        if s == "all" then
+            for _, p in ipairs(SCREEN_PRESETS) do
+                add(p)
+            end
+            continue
+        end
+        local found: any = nil
+        for _, p in ipairs(SCREEN_PRESETS) do
+            if p.name == s then
+                found = p
+            end
+        end
+        local w, h = string.match(s, "^(%d+)%s*x%s*(%d+)$")
+        if not found and w and h then
+            found = { name = `{w}x{h}`, size = { tonumber(w), tonumber(h) } }
+        end
+        if found then
+            add(found)
+        else
+            table.insert(errs, `unknown screen "{tostring(item)}" (all, phone_small, phone, tablet, tablet_large, desktop, desktop_hd, vr, or WxH)`)
+        end
+    end
+    return out, errs
+end
+
+-- Clones of `sg` in CoreGui, one per screen, with the `Screen` root (or a
+-- wrapper around the GuiObjects) sized to it, once styles and layout settle.
+local function virtualViews(sg: Instance, screens: { any }): { any }
+    local views: { any } = {}
+    for i, s in ipairs(screens) do
+        local clone = sg:Clone()
+        local root: Instance? = nil
+        for _, c in ipairs(clone:GetChildren()) do
+            if c:IsA("GuiObject") and (c:HasTag("Screen") or c.Name == "Screen") then
+                root = c
+                break
+            end
+        end
+        local wrapped = root == nil
+        if not root then
+            local frame = Instance.new("Frame")
+            frame.Name = "MCPVirtualScreen"
+            frame.BackgroundTransparency = 1
+            for _, c in ipairs(clone:GetChildren()) do
+                if c:IsA("GuiObject") then
+                    c.Parent = frame
+                end
+            end
+            frame.Parent = clone
+            root = frame
+        end
+        local r = root :: any
+        r.AnchorPoint = Vector2.zero
+        r.Size = UDim2.fromOffset(s.size[1], s.size[2])
+        r.Position = UDim2.fromOffset(100000 + i * 4000, 0);
+        (clone :: any).Enabled = true
+        clone.Parent = game:GetService("CoreGui")
+        table.insert(views, { screen = s, clone = clone, root = root, wrapped = wrapped })
+    end
+    -- Styles apply a few frames after the clones appear, and container queries after that.
+    local last, stable, waited = -1, 0, 0
+    while waited < 2 and stable < 2 do
+        task.wait(0.1)
+        waited += 0.1
+        local sig = 0
+        for _, v in ipairs(views) do
+            for _, d in ipairs(v.root:GetDescendants()) do
+                if d:IsA("GuiObject") then
+                    sig += (d :: any).AbsoluteSize.X + (d :: any).AbsoluteSize.Y * 1e-3
+                end
+            end
+        end
+        stable = if sig == last then stable + 1 else 0
+        last = sig
+    end
+    return views
+end
+
+-- Panel sizes, the smallest button, and the smallest text on one virtual screen.
+local function screenSummary(v: any): any
+    local panels = {}
+    for _, c in ipairs(v.root:GetChildren()) do
+        if c:IsA("GuiObject") and isVisibleChain(c) then
+            local a = (c :: any).AbsoluteSize
+            panels[c.Name] = { math.floor(a.X), math.floor(a.Y) }
+        end
+    end
+    local button, text = nil, nil
+    for _, d in ipairs(v.root:GetDescendants()) do
+        if d:IsA("GuiObject") and isVisibleChain(d) then
+            local g = d :: any
+            if d:IsA("GuiButton") then
+                local m = math.min(g.AbsoluteSize.X, g.AbsoluteSize.Y)
+                if not button or m < button.px then
+                    button = { px = math.floor(m), name = d.Name }
+                end
+            end
+            if isTextObject(d) and g.Text ~= "" and g.TextBounds.Y > 0 then
+                local h = g.TextBounds.Y
+                if not text or h < text.px then
+                    text = { px = math.floor(h), name = d.Name }
+                end
+            end
+        end
+    end
+    return { size = v.screen.size, panels = panels, smallest_button = button, smallest_text = text }
 end
 
 handlers.ui_lint = function(payload)
@@ -4469,11 +5881,35 @@ handlers.ui_lint = function(payload)
     else
         roots = { game:GetService("StarterGui") }
     end
+    local screens, screenErrors = screenList(payload.screens)
+    if #screenErrors > 0 then
+        return { error = table.concat(screenErrors, "; ") }
+    end
     local issues, counts = {}, {}
+    local byKey: { [string]: any } = {}
+    -- One entry per issue and element; virtual screens add their names to it.
+    local function record(code: string, path: string, detail: string?, screenName: string?)
+        local key = code .. "|" .. path
+        local item = byKey[key]
+        if item then
+            if screenName and item.screens and not table.find(item.screens, screenName) then
+                table.insert(item.screens, screenName)
+            end
+            return
+        end
+        counts[code] = (counts[code] or 0) + 1
+        item = { issue = code, path = path, detail = detail, screens = if screenName then { screenName } else nil }
+        byKey[key] = item
+        if #issues < 60 then
+            table.insert(issues, item)
+        end
+    end
     local stats = { checked = 0, defaultNames = {} }
     local skipped = {}
+    local eye: { [string]: boolean } = {}
+    local sizes = {}
+    local guis: { Instance } = {}
     for _, root in ipairs(roots) do
-        local guis: { Instance } = {}
         if root:IsA("LayerCollector") then
             table.insert(guis, root)
         else
@@ -4485,18 +5921,59 @@ handlers.ui_lint = function(payload)
             if root:IsA("StarterGui") then
                 for _, c in ipairs(root:GetChildren()) do
                     if c:IsA("GuiObject") then
-                        counts.outside_screengui = (counts.outside_screengui or 0) + 1
-                        table.insert(issues, { issue = "outside_screengui", path = pathOf(c), detail = "GuiObjects directly in StarterGui don't render" })
+                        record("outside_screengui", pathOf(c) :: string, "GuiObjects directly in StarterGui don't render")
                     end
                 end
             end
         end
-        for _, sg in ipairs(guis) do
-            if not (sg :: any).Enabled then
-                table.insert(skipped, pathOf(sg))
-            elseif sg:IsA("ScreenGui") then
-                lintScreenGui(sg, issues, counts, stats)
+    end
+    local linted = 0
+    for _, sg in ipairs(guis) do
+        -- Virtual screens lay out enabled clones, so a menu that starts hidden
+        -- can be checked by pointing `path` at it.
+        local direct = #screens > 0 and sg == roots[1]
+        if not (sg :: any).Enabled and not direct then
+            table.insert(skipped, pathOf(sg))
+            continue
+        end
+        if not sg:IsA("ScreenGui") then
+            continue
+        end
+        linted += 1
+        styleChecks(sg, function(code, inst, detail)
+            record(code, pathOf(inst) :: string, detail)
+        end, eye)
+        if #screens == 0 then
+            lintView({ gui = sg, root = sg, screen = (sg :: any).AbsoluteSize, origin = Vector2.zero, real = true, names = true }, function(code, inst, detail)
+                record(code, pathOf(inst) :: string, detail)
+            end, stats)
+            continue
+        end
+        local views = {}
+        local ok, err = pcall(function()
+            views = virtualViews(sg, screens)
+            for i, v in ipairs(views) do
+                local prefix, original = v.clone:GetFullName(), pathOf(sg) :: string
+                local function mapped(inst: Instance): string
+                    local p = original .. string.sub(inst:GetFullName(), #prefix + 1)
+                    return if v.wrapped then (string.gsub(p, "%.MCPVirtualScreen", "", 1)) else p
+                end
+                local view = { gui = sg, root = v.root, screen = Vector2.new(v.screen.size[1], v.screen.size[2]), origin = (v.root :: any).AbsolutePosition, names = i == 1 }
+                lintView(view, function(code, inst, detail)
+                    record(code, mapped(inst), detail, v.screen.name)
+                end, stats)
+                local summary = screenSummary(v)
+                summary.approximate = if v.wrapped then "no Screen root: GuiObjects were wrapped, so rules using ScreenGui > may not match" else nil
+                sizes[`{sg.Name}@{v.screen.name}`] = summary
             end
+        end)
+        for _, v in ipairs(views) do
+            pcall(function()
+                v.clone:Destroy()
+            end)
+        end
+        if not ok then
+            return { error = `virtual screens failed: {err}` }
         end
     end
     local out: any = { ok = true, checked = stats.checked, issues = issues, counts = counts }
@@ -4506,9 +5983,32 @@ handlers.ui_lint = function(payload)
     if #skipped > 0 then
         out.skipped_disabled = skipped
     end
-    local cam = workspace.CurrentCamera
-    if cam then
-        out.viewport = { math.floor(cam.ViewportSize.X), math.floor(cam.ViewportSize.Y) }
+    if #screens > 0 then
+        out.screens = sizes
+    else
+        local cam = workspace.CurrentCamera
+        if cam then
+            out.viewport = { math.floor(cam.ViewportSize.X), math.floor(cam.ViewportSize.Y) }
+        end
+        out.hint = "pass screens: [\"all\"] to check phone, tablet, desktop, and VR sizes"
+    end
+    local look = {}
+    if eye.shadow then
+        table.insert(look, "shadows: ::UIShadow can't be read back, so look at them")
+    end
+    if eye.states then
+        table.insert(look, "hover and press colors: hover and click each button once")
+    end
+    if eye.transitions then
+        table.insert(look, "transitions: watch one play")
+    end
+    for _, s in ipairs(screens) do
+        if s.name == "vr" then
+            table.insert(look, "VR: the Quest squeezes ScreenGuis in Play mode only; check it in a play test")
+        end
+    end
+    if #look > 0 and linted > 0 then
+        out.look_by_eye = look
     end
     return out
 end
@@ -4522,29 +6022,43 @@ handlers.ui_inspect = function(payload)
     end
     local lines = {}
     local truncated = false
+    -- Colors and texts as styled (what the player sees), tags as .Tag.
     local function describe(inst: Instance): string
         local g = inst :: any
         local parts = { `{inst.Name} [{inst.ClassName}]` }
+        local tags = inst:GetTags()
+        if #tags > 0 then
+            table.insert(parts, "." .. table.concat(tags, "."))
+        end
         if inst:IsA("GuiBase2d") then
             local s: Vector2, p: Vector2 = g.AbsoluteSize, g.AbsolutePosition
             table.insert(parts, `{math.floor(s.X)}x{math.floor(s.Y)} @{math.floor(p.X)},{math.floor(p.Y)}`)
         end
         if inst:IsA("GuiObject") then
-            if not g.Visible then
+            if not styled(inst, "Visible") then
                 table.insert(parts, "hidden")
             end
-            if g.BackgroundTransparency < 1 then
-                local t = g.BackgroundTransparency
-                table.insert(parts, "bg=" .. hex(g.BackgroundColor3) .. (if t > 0 then string.format("/%.2f", t) else ""))
+            local t = styled(inst, "BackgroundTransparency")
+            if t < 1 then
+                table.insert(parts, "bg=" .. hex(styled(inst, "BackgroundColor3")) .. (if t > 0 then string.format("/%.2f", t) else ""))
             end
             if isTextObject(inst) and g.Text ~= "" then
-                table.insert(parts, string.format("%q", string.sub(g.Text, 1, 40)) .. " " .. hex(g.TextColor3) .. (if g.TextScaled then " scaled" else ` {g.TextSize}px`))
+                table.insert(parts, string.format("%q", string.sub(g.Text, 1, 40)) .. " " .. hex(styled(inst, "TextColor3")) .. (if styled(inst, "TextScaled") then " scaled" else ` {styled(inst, "TextSize")}px`))
             end
-            if (inst:IsA("ImageLabel") or inst:IsA("ImageButton")) and g.Image ~= "" then
-                table.insert(parts, "img=" .. g.Image)
+            local image = if inst:IsA("ImageLabel") or inst:IsA("ImageButton") then styled(inst, "Image") else ""
+            if image ~= "" then
+                table.insert(parts, "img=" .. image)
             end
         end
         local helpers = {}
+        if inst:IsA("GuiObject") then
+            for cls in pairs(HELPER_PROBE) do
+                if not inst:FindFirstChildOfClass(cls) and hasHelper(inst, cls) then
+                    table.insert(helpers, "::" .. cls)
+                end
+            end
+            table.sort(helpers)
+        end
         for _, c in ipairs(inst:GetChildren()) do
             if c:IsA("UIComponent") then
                 local h = c.ClassName

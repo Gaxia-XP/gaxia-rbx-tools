@@ -23,7 +23,7 @@ Each tool is one discipline; `action` picks the operation. A call missing a para
 | `terrain` | `fill`, `replace`, `clear`, `generate` |
 | `environment` | `apply` (presets + overrides), `inspect` |
 | `script` | `write`, `edit`, `check`, `run` |
-| `ui` | `build`, `theme`, `lint`, `inspect` |
+| `ui` | `build`, `style`, `theme`, `lint`, `inspect` |
 | `animation` | `rig`, `joints`, `create`, `preview`, `stop`, `info`, `publish` |
 | `vfx` | `create`, `emit`, `presets` |
 | `audio` | `preview`, `create`, `inspect`, `stop` |
@@ -41,7 +41,7 @@ Each tool is one discipline; `action` picks the operation. A call missing a para
 
 ## 3. Values
 
-Every property value is converted to the property's real type, so JSON works everywhere (`instance create/set`, `ui build` props, `vfx`/`audio`/`environment` overrides):
+Every property value is converted to the property's real type, so JSON works everywhere (`instance create/set`, `ui build` props, `ui style` rules and tokens, `vfx`/`audio`/`environment` overrides):
 
 | Type | Write |
 |---|---|
@@ -93,7 +93,7 @@ Every property value is converted to the property's real type, so JSON works eve
 | Pixel art, voxel sprites | `build voxels` (equal neighbors merge into one part) |
 | Trees, rocks, props over terrain | `build scatter` |
 | Several scripts | `script write items=[…]` |
-| A whole screen of UI | `ui build tree=…` |
+| A whole screen of UI | one `ui style` with every rule, then one `ui build mode="structure" tree=…` |
 | Anything the tools can't express | one `script run` with the loop inside |
 
 Every write is one undo step.
@@ -101,7 +101,7 @@ Every write is one undo step.
 ## 6. Verify, cheapest check first
 
 1. **Results.** Writes return paths, counts, and per-item `errors`/`warnings`. Read them first.
-2. **Numbers.** `inspect` bounds, `raycast`, `region`, `pathfind`, `ui lint`, `ui inspect` (absolute pixel layout). Exact and cheap.
+2. **Numbers.** `inspect` bounds, `raycast`, `region`, `pathfind`, `ui lint` (`screens=["all"]`: phone to VR sizes), `ui inspect` (absolute pixel layout). Exact and cheap.
 3. **Structure.** `explore tree` (depth 1–2) or `explore diff`.
 4. **Pixels.** Frame with `view camera preset=… target=…` (fits the target automatically), then `view screenshot`. About 1–1.5k tokens per image; one well-framed shot per milestone. `front` looks at a model's front (the −Z side, where characters face); `isometric` is front-right from above.
 

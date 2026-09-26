@@ -41,28 +41,41 @@ function grab(name) {
   return line + rest.slice(0, close.index + close[0].length);
 }
 
-const chunk = [
-  read(join(here, "mocks.luau")),
-  section("Path resolution", "Undo recording helper"),
-  ...["syntaxCheck", "LINT_RULES", "lintSource", "plainReplace", "countPlain"].map(grab), // script
-  ...["B64", "B64_BYTES", "base64"].map(grab), // animation
-  ...["planVoxels", "voxelBox"].map(grab), // build
-  ...["luminance", "contrastRatio"].map(grab), // ui
-  read(join(here, "helpers.test.luau")),
-].join("\n");
+// Each chunk runs as its own script: one Luau function holds at most 200 locals.
+export const STYLE_HELPERS = ["COMPOUND_LISTS", "newCompound", "parseSelector", "fixSelectorSpaces", "selectorSpecificity", "copyCompound", "nestSelector", "querySelectorOf", "listOf", "SCREEN_PRESETS", "screenList"];
 
-const dir = mkdtempSync(join(tmpdir(), "plugin-test-"));
-try {
-  const file = join(dir, "all.luau");
-  writeFileSync(file, chunk);
-  const r = spawnSync(process.env.LUAU || "luau", [file], { encoding: "utf8" });
-  if (r.error) {
-    console.error(`couldn't run luau (${r.error.message}); install it or set LUAU=<path>`);
-    process.exit(1);
+export const chunks = {
+  helpers: () => [
+    read(join(here, "mocks.luau")),
+    section("Path resolution", "Undo recording helper"),
+    ...["syntaxCheck", "LINT_RULES", "lintSource", "plainReplace", "countPlain"].map(grab), // script
+    ...["B64", "B64_BYTES", "base64"].map(grab), // animation
+    ...["planVoxels", "voxelBox"].map(grab), // build
+    ...["luminance", "contrastRatio", "TOKEN_REF", "tokenValue"].map(grab), // ui
+    read(join(here, "helpers.test.luau")),
+  ].join("\n"),
+  // ui style selectors: plain Luau, so the same chunk also runs inside Studio.
+  style: () => [...STYLE_HELPERS.map(grab), read(join(here, "style.test.luau"))].join("\n"),
+};
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+  const dir = mkdtempSync(join(tmpdir(), "plugin-test-"));
+  let status = 0;
+  try {
+    for (const [name, build] of Object.entries(chunks)) {
+      const file = join(dir, `${name}.luau`);
+      writeFileSync(file, build());
+      const r = spawnSync(process.env.LUAU || "luau", [file], { encoding: "utf8" });
+      if (r.error) {
+        console.error(`couldn't run luau (${r.error.message}); install it or set LUAU=<path>`);
+        process.exit(1);
+      }
+      process.stdout.write(`${name}: ${r.stdout}`);
+      process.stderr.write(r.stderr);
+      if (r.status !== 0) status = r.status ?? 1;
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
-  process.stdout.write(r.stdout);
-  process.stderr.write(r.stderr);
-  process.exit(r.status ?? 1);
-} finally {
-  rmSync(dir, { recursive: true, force: true });
+  process.exit(status);
 }
