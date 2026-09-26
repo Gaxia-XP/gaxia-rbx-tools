@@ -38,6 +38,16 @@ const LEGACY_STUDIO_ID = "legacy:default";
 const LEGACY_SESSION_ID = "session:legacy";
 const ID_RE = /^[0-9a-fA-F:\-]{8,64}$/;
 
+// Whether a local process still runs (EPERM: it runs under another user).
+function processAlive(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    return e.code === "EPERM";
+  }
+}
+
 export function createBrokerCore({
   registry,
   now = Date.now,
@@ -46,6 +56,7 @@ export function createBrokerCore({
   idleReapMs = 90_000,
   maxBodyBytes = 8 * 1024 * 1024,
   bodyTimeoutMs = 30_000,
+  pidAlive = processAlive,
 } = {}) {
   if (!registry) throw new TypeError("createBrokerCore requires a registry");
   const brokerId = randomUUID();
@@ -379,6 +390,13 @@ export function createBrokerCore({
     if (req.method === "POST" && p === "/fe/register") {
       readJson(req, res, (b) => {
         if (draining) return sendJson(res, 503, { error: "broker draining" });
+        // Sessions in one folder share the persisted id. Minting a token for a
+        // second live process would lock the first one out, so give it a new id.
+        const held = registry.getSession(b.session_id);
+        if (held && held.state !== "dropped" && Number.isInteger(held.pid) && held.pid > 0
+          && Number.isInteger(b.pid) && b.pid !== held.pid && pidAlive(held.pid)) {
+          return sendJson(res, 409, { error: "session id in use by another process", suggested: randomUUID() });
+        }
         registry.upsertSession({
           sessionId: b.session_id, kind: b.kind, label: b.label, pid: b.pid, cwd: b.cwd,
         }, t);
