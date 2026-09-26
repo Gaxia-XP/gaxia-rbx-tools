@@ -112,7 +112,7 @@ Other MCP clients:
 Open Studio. The plugin connects automatically, and the Output window should show:
 
 ```
-[Roblox MCP] Started - polling http://127.0.0.1:8765
+[Roblox MCP] Plugin v7.1.0 started - polling http://127.0.0.1:8765
 [Roblox MCP] Connected to http://127.0.0.1:8765
 ```
 

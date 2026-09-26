@@ -7275,7 +7275,7 @@ panel = plugin:CreateDockWidgetPluginGui(
     "MultiAISessionPicker",
     DockWidgetPluginGuiInfo.new(Enum.InitialDockState.Right, true, false, 300, 440, 240, 320)
 )
-panel.Title = "Roblox MCP"
+panel.Title = `Roblox MCP v{PLUGIN_VERSION}`
 panel.Name = "RobloxMCPPanel"
 
 -- Theme colors, re-read when the Studio theme changes. Status colors are picked
@@ -7794,7 +7794,7 @@ local function startPolling()
     if running then return end
     running = true
     setStatusVisual("connecting")
-    print(`[Roblox MCP] Started - polling {SERVER_URL}`)
+    print(`[Roblox MCP] Plugin v{PLUGIN_VERSION} started - polling {SERVER_URL}`)
     -- The loops idle while paused, so each runs once per plugin load; Resume
     -- respawns only a loop that died on an unexpected error.
     local function alive(thread: thread?): boolean
