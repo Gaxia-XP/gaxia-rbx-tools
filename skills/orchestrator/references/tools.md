@@ -19,7 +19,7 @@ Every tool takes an `action`. Calls missing a parameter are refused before they 
 | `animation` | `rig` (R15/R6 characters, custom Motor6D rigs) · `joints` · `create` (KeyframeSequence with easing and markers) · `preview` (pose at a time or play, Edit mode) · `stop` · `info` · `publish` (Open Cloud, or Studio's dialog) |
 | `vfx` | `create` (16 presets, overrides, `scale`, templates) · `emit` (bursts) · `presets` |
 | `audio` | `preview` (load check, length, name; plays for the user) · `create` (sounds, SoundGroups, effects, rolloff) · `inspect` · `stop` |
-| `asset` | `info` · `insert` (with a risky-script scan) · `upload` (Open Cloud: images → image id, audio, models, animations) · `import` (a Blender export; Open Cloud or EditableMesh) |
+| `asset` | `search` (the Creator Store: free assets by verified creators, with votes, script counts, thumbnails) · `info` · `insert` (own assets and free Creator Store assets, with a risky-script scan) · `upload` (Open Cloud: images → image id, audio, models, animations) · `import` (a Blender export; Open Cloud or EditableMesh) |
 | `playtest` | `start` / `stop` · `run` (a whole test in one call) · `console` · `input` (real OS keys and mouse) · `player` · `move` · `walk` (R15 NPC in its own Run session; call from Edit mode) · `npc` · `give_tool` · `fire_remote` · `profile` |
 | `view` | `screenshot` (Studio window or screen region, with click scale) · `diff` · `camera` (presets fitted to a target, save/restore) · `select` · `highlight` · `marker` · `clear` |
 | `design` (local) | `fetch` (web images or a page's main images, SSRF-guarded) · `generate` (OpenAI or Gemini concept images) · `sketch` (pixel art or wireframe PNGs) · `list` · `show` |

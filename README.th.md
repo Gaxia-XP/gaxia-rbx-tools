@@ -1,6 +1,11 @@
-# Roblox Multi-AI (v7.3.1)
+# Roblox Multi-AI (v7.4.0)
 
 🇬🇧 [English README](README.md)
+
+### v7.4.0 — ค้นหาและนำเข้า asset จาก Creator Store
+- **`asset search`**: ค้น Creator Store ได้ตรงจาก tool (ไม่ต้องเปิด Studio ไม่ต้องใช้ key): Model, MeshPart, Decal, Audio, Video, FontFamily ค่าเริ่มต้นเอาเฉพาะของฟรีจาก creator ที่ verified แล้ว ผลลัพธ์บอก votes, จำนวน script/triangle, ความยาวเสียง, thumbnail และราคา + ลิงก์ร้านถ้าเป็นของเสียเงิน (ผู้ใช้ต้องซื้อเอง) (#28)
+- **`asset insert` นำเข้า free asset ของคนอื่นได้แล้ว**: เดิม `InsertService:LoadAsset` ปฏิเสธ model ฟรีที่คนอื่นสร้าง ("User is not authorized") ตอนนี้ plugin สลับไปใช้ `GetObjects` ให้เอง, decal คืน `image` id สำหรับ UI, ปฏิเสธ id ที่เป็น Studio plugin และบอกสาเหตุเมื่อโหลดไม่ได้ (#28)
+- **อัปเดตจาก v7.3.x:** รอบนี้เป็น minor release จึงต้องรัน `/roblox-mcp:setup` เพื่อติดตั้ง plugin ใน Studio ใหม่หนึ่งครั้ง (และ `sync-blender-addon.ps1` ถ้าใช้ Blender)
 
 ### v7.3.1 — แก้บั๊ก session ชนกัน
 - **หลาย session ในโฟลเดอร์เดียวกัน:** เดิมถ้าเปิด Claude Code หลาย session ในโฟลเดอร์เดียว (แม้ session ที่เปิดค้างไว้เฉยๆ) session เหล่านั้นจะแย่ง token กันจนเรียก tool แล้วได้ `unauthorized` ตอนนี้ session ที่มาทีหลังจะได้ id ใหม่ของตัวเอง ส่วน session เดิมใช้งานต่อได้ (#24)
@@ -92,7 +97,7 @@ You → Orchestrator (Claude Code) → ตกลงดีไซน์กับ�
 | `animation` | `rig` · `joints` · `create` · `preview` · `stop` · `info` · `publish` |
 | `vfx` | `create` · `emit` · `presets` |
 | `audio` | `preview` · `create` · `inspect` · `stop` |
-| `asset` | `info` · `insert` · `upload` · `import` |
+| `asset` | `search` · `info` · `insert` · `upload` · `import` |
 | `playtest` | `start` · `stop` · `run` · `console` · `input` · `player` · `move` · `walk` · `npc` · `give_tool` · `fire_remote` · `profile` |
 | `view` | `screenshot` · `diff` · `camera` · `select` · `highlight` · `marker` · `clear` |
 | `design` | `fetch` · `generate` · `sketch` · `list` · `show` |
