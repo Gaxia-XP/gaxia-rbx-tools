@@ -9,7 +9,7 @@
 bl_info = {
     "name": "Multi-AI Blender Bridge",
     "author": "Multi-AI",
-    "version": (7, 3, 0),
+    "version": (7, 3, 1),
     "blender": (4, 5, 0),
     "location": "View3D > Sidebar > Multi-AI",
     "description": "Bridge Blender to the Multi-AI MCP server (port 8766).",
@@ -36,7 +36,7 @@ import bmesh
 import mathutils
 from mathutils import Euler, Matrix, Quaternion, Vector
 
-ADDON_VERSION = "7.3.0"
+ADDON_VERSION = "7.3.1"
 
 # -- Config ------------------------------------------------------------------
 PORT = int(os.environ.get("BLENDER_MCP_PORT", "8766"))
