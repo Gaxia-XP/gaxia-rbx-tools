@@ -1,14 +1,15 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { TOOLS, TOOL_NAMES, LOCAL_ONLY_TOOLS, actionsOf } from "../tools.mjs";
+import { translate } from "../lib/actions.mjs";
 
 const byName = (n) => TOOLS.find((t) => t.name === n);
 
-test("v7 exposes 15 discipline tools with unique names", () => {
+test("v7 exposes 16 discipline tools with unique names", () => {
   assert.deepEqual(
     TOOLS.map((t) => t.name),
     ["studio", "explore", "instance", "build", "terrain", "environment", "script", "ui",
-      "animation", "vfx", "audio", "asset", "playtest", "view", "design"],
+      "animation", "vfx", "audio", "asset", "mesh", "playtest", "view", "design"],
   );
   assert.equal(TOOL_NAMES.size, TOOLS.length);
 });
@@ -46,6 +47,27 @@ test("domain `target` params stay separate from studio_target", () => {
     const t = byName(n);
     assert.equal(t.inputSchema.properties.target.type, "string", `${n}.target`);
     assert.ok(t.inputSchema.properties.studio_target, `${n}.studio_target`);
+  }
+});
+
+test("mesh declares every argument its translator reads", () => {
+  // Clients that only send declared parameters (Gemini) would drop the rest.
+  const declared = byName("mesh").inputSchema.properties;
+  for (const args of [
+    { action: "create", ops: [{ op: "flip" }] },
+    { action: "edit", path: "Workspace.M", ops: [{ op: "flip" }] },
+    { action: "info" },
+    { action: "restore" },
+    { action: "publish", path: "Workspace.M" },
+  ]) {
+    const read = new Set();
+    translate("mesh", new Proxy(args, {
+      get(t, k) {
+        if (typeof k === "string") read.add(k);
+        return t[k];
+      },
+    }));
+    for (const k of read) assert.ok(Object.hasOwn(declared, k), `mesh ${args.action} reads undeclared \`${k}\``);
   }
 });
 

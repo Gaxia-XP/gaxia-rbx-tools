@@ -454,6 +454,62 @@ const ASSET = {
   },
 };
 
+// ── mesh ───────────────────────────────────────────────────────────────────
+const MESH = {
+  name: "mesh",
+  description:
+    "Model, sculpt and vertex-paint quad MeshParts (EditableMesh). " +
+    "The editable source saves with the place; the shown mesh lasts the session until `publish`. Each call is one undo step. Max 20,000 triangles (quad = 2) per part.\n" +
+    "• create: MeshPart from `shape` or `from`, then `ops`.\n" +
+    "• edit: run `ops` on `path` (or just set `collision`); a failing op changes nothing.\n" +
+    "• info: every mesh part's state, or stats and origin of `path`/`paths`.\n" +
+    "• restore: rebake meshes lost when the place reopened.\n" +
+    "• publish: upload `path` as a Mesh asset (moderated) and show it in live games. Ask the user first.\n" +
+    "ops {op,...} in local coordinates (origin = pivot) unless `space` world: " +
+    "add {shape…,position,rotation,color | from}, move {offset}, rotate {rotation,about}, scale {factor}, twist {axis,angle}, taper {axis,factor}, bend {axis,toward,angle}, " +
+    "noise {amount,scale,octaves,seed,along}, jitter, inflate {amount}, spherify {factor}, smooth {iterations,factor}, flatten {axis,value}, wave {axis,along,amplitude,wavelength}, " +
+    "stroke {brush draw|layer|inflate|crease|blob|clay|smooth|flatten|scrape|fill|pinch|nudge|grab,points,radius,strength,amount,falloff,symmetry,invert,offset}, " +
+    "subdivide {levels,smooth,crease_angle}, extrude {where,distance,individual}, inset {where,amount,depth}, delete {where}, flip, triangulate, quadify, mirror {axis,side +|- (half kept),cut}, solidify {thickness}, weld, clean, " +
+    "paint {color,where,mode faces|verts}, gradient {axis,stops}, color_noise, cavity, uv {mode box|planar|cylinder|sphere}, shade {smooth}, origin {to center|bottom|top|[x,y,z]}, run {code: Luau on `mesh` with `kit`}. " +
+    "`where`: sphere {center,radius} (+falloff), box {min,max}, above/below (+axis), side top|bottom|front|back|left|right|sides (+angle), normal, random, invert, blend.",
+  inputSchema: {
+    type: "object",
+    properties: {
+      action: action(["create", "edit", "info", "restore", "publish"]),
+      path: str("edit/info/publish: the mesh part."),
+      paths: strs("info/restore: mesh parts."),
+      ops: objs("create/edit: operations in order."),
+      space: { type: "string", enum: ["local", "world"], description: "create/edit: op coordinates." },
+      shape: str("create: box (default)|sphere|cylinder|cone|torus|plane|capsule|wedge."),
+      size: anyValue("create: [x,y,z] or n."),
+      segments: anyValue("create: n or [x,y,z]."),
+      bevel: num("create box: corner radius."),
+      bevel_segments: num("create box: bevel steps."),
+      sides: num("create: segments around."),
+      rings: num("create: capsule/torus/cap rings."),
+      detail: num("create sphere: resolution."),
+      kind: str("create sphere: quad (default)|uv|ico."),
+      top_scale: num("create cylinder/cone: top radius scale (cone 0)."),
+      caps: bool("create cylinder/cone: end caps."),
+      from: str("create: Part/MeshPart/Model to convert."),
+      replace: bool("create from: remove the original."),
+      position: nums("create: pivot position (default: on the ground, or where `from` is)."),
+      rotation: nums("create: degrees."),
+      cframe: anyValue("create: placement."),
+      name: str("create: part name. publish: asset name."),
+      parent: str("create: parent (default Workspace, or beside `from`)."),
+      color: anyValue("create: part Color."),
+      material: str("create: Material."),
+      properties: obj("create: other properties."),
+      smooth: anyValue("create: flat|smooth|degrees."),
+      collision: { type: "string", enum: ["box", "hull", "default", "precise"], description: "create/edit/publish: collision fidelity (else kept)." },
+      description: str("publish: asset description."),
+      force: bool("restore: also rebake parts that still show (not published ones)."),
+    },
+    required: ["action"],
+  },
+};
+
 // ── playtest ───────────────────────────────────────────────────────────────
 const PLAYTEST = {
   name: "playtest",
@@ -624,7 +680,7 @@ function injectStudioTarget(tool) {
 
 export const TOOLS = [
   STUDIO, EXPLORE, INSTANCE, BUILD, TERRAIN, ENVIRONMENT, SCRIPT, UI,
-  ANIMATION, VFX, AUDIO, ASSET, PLAYTEST, VIEW, DESIGN,
+  ANIMATION, VFX, AUDIO, ASSET, MESH, PLAYTEST, VIEW, DESIGN,
 ].map(injectStudioTarget);
 
 export const TOOL_NAMES = new Set(TOOLS.map((t) => t.name));

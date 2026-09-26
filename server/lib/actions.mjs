@@ -334,6 +334,61 @@ function asset(a) {
   }
 }
 
+// The mesh tool's edit operations (the plugin's MESH_OPS; plugin-contract checks they match).
+export const MESH_OPS = [
+  "add", "move", "rotate", "scale", "twist", "taper", "bend", "noise", "jitter", "inflate", "spherify", "smooth",
+  "flatten", "wave", "stroke", "subdivide", "extrude", "inset", "flip", "delete", "triangulate", "quadify", "mirror",
+  "solidify", "weld", "clean", "paint", "gradient", "color_noise", "cavity", "uv", "shade", "origin", "run",
+];
+
+// Checks `ops` before Studio sees it. Returns an error descriptor or null.
+function checkMeshOps(act, ops) {
+  if (!Array.isArray(ops)) return missing("mesh", act, "`ops` as a list of {op, ...}");
+  for (const [i, o] of ops.entries()) {
+    if (!o || typeof o !== "object" || Array.isArray(o) || typeof o.op !== "string") {
+      return { kind: "error", error: `mesh ${act}: ops[${i + 1}] must be an object with an "op" name.` };
+    }
+    if (!MESH_OPS.includes(o.op)) {
+      return { kind: "error", error: `mesh ${act}: ops[${i + 1}] has unknown op "${o.op}" (${MESH_OPS.join(", ")}).` };
+    }
+  }
+  return null;
+}
+
+const MESH_SHAPE_KEYS = ["shape", "size", "segments", "bevel", "bevel_segments", "sides", "rings", "detail", "kind", "top_scale", "caps"];
+
+function mesh(a) {
+  switch (a.action) {
+    case "create": {
+      if (a.ops !== undefined) {
+        const bad = checkMeshOps("create", a.ops);
+        if (bad) return bad;
+      }
+      const shape = Object.fromEntries(MESH_SHAPE_KEYS.map((k) => [k, a[k]]));
+      // Without `parent`, a conversion (`from`) goes next to its source.
+      return plugin("mesh_create", clean({
+        ...shape, from: a.from, replace: a.replace, ops: a.ops, space: a.space,
+        position: a.position, rotation: a.rotation, cframe: a.cframe, name: a.name, parent: a.parent ?? (a.from === undefined ? "Workspace" : undefined),
+        color: a.color, material: a.material, properties: a.properties, smooth: a.smooth, collision: a.collision,
+      }));
+    }
+    case "edit": {
+      if (!has(a.path)) return missing("mesh", "edit", "`path` (a MeshPart made by mesh create)");
+      // `collision` alone rebakes with that collision fidelity
+      if (!isList(a.ops) && !has(a.collision)) return missing("mesh", "edit", "`ops` (a list of {op, ...}) or `collision`");
+      const ops = a.ops ?? [];
+      const bad = checkMeshOps("edit", ops);
+      if (bad) return bad;
+      return plugin("mesh_edit", clean({ path: a.path, ops, space: a.space, collision: a.collision }));
+    }
+    case "info": return plugin("mesh_info", clean({ path: a.path, paths: a.paths }));
+    case "restore": return plugin("mesh_restore", clean({ paths: a.paths ?? (has(a.path) ? [a.path] : undefined), force: a.force }));
+    case "publish":
+      if (!has(a.path)) return missing("mesh", "publish", "`path`");
+      return plugin("mesh_publish", clean({ path: a.path, name: a.name, description: a.description, collision: a.collision }));
+  }
+}
+
 function playtest(a) {
   switch (a.action) {
     case "start": return plugin("start_stop_play", { mode: a.mode ?? "start_play" });
@@ -417,7 +472,7 @@ function design(a) {
 
 const TRANSLATORS = {
   studio, explore, instance, build, terrain, environment, script, ui,
-  animation, vfx, audio, asset, playtest, view, design,
+  animation, vfx, audio, asset, mesh, playtest, view, design,
 };
 
 /**

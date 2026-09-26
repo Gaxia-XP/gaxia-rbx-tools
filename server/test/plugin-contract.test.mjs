@@ -22,6 +22,15 @@ test("every plugin command the server sends has a handler in the Studio plugin",
   assert.deepEqual(missing, []);
 });
 
+test("the mesh tool's op list matches the plugin's MESH_OPS", async () => {
+  const { MESH_OPS } = await import("../lib/actions.mjs");
+  const named = [...lua.matchAll(/^MESH_OPS\.(\w+) = function/gm)].map((m) => m[1]);
+  const loop = lua.match(/^for _, name in \{([^}]*)\} do\n    MESH_OPS\[name\]/m);
+  assert.ok(loop, "the deformer loop over MESH_OPS names is missing");
+  const looped = [...loop[1].matchAll(/"(\w+)"/g)].map((m) => m[1]);
+  assert.deepEqual([...named, ...looped].sort(), [...MESH_OPS].sort());
+});
+
 test("the Studio plugin version matches the server version", () => {
   const plugin = lua.match(/local PLUGIN_VERSION = "([^"]+)"/)?.[1];
   const server = read("server/server.mjs").match(/const SERVER_VERSION = "([^"]+)"/)?.[1];

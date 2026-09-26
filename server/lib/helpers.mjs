@@ -115,6 +115,16 @@ export function toolTimeoutMs(name, args) {
     case "build_csg":
       budget = 90_000;
       break;
+    case "mesh_create":
+    case "mesh_edit":
+    case "mesh_restore":
+      // Big meshes (up to 20k triangles) and several ops rebuild in seconds, not ms.
+      budget = 60_000;
+      break;
+    case "mesh_publish":
+      // Upload, then up to ~60 s of retries while the new asset becomes loadable.
+      budget = 120_000;
+      break;
     case "terrain_generate":
       budget = 180_000;
       break;
