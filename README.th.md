@@ -1,6 +1,13 @@
-# Roblox Multi-AI (v7.2.0)
+# Roblox Multi-AI (v7.3.0)
 
 🇬🇧 [English README](README.md)
+
+### v7.3.0 — ย้าย GUI เดิมไปใช้ StyleSheet
+- **`ui export`**: อ่าน GUI ที่หน้าตาอยู่บน instance (สร้างแบบ classic หรือทำมือ) ออกมาเป็น `sheet` (เรียก `ui style` ได้ทันที) และ `tree` (spec แบบ structure) โดยไม่แก้อะไร: สิ่งที่ทั้ง class ใช้ร่วมกันเป็น class rule, element ชื่อซ้ำกันเป็น role rule (`Slot3` → `.Slot`), ที่เหลือเป็น `#Name`, component เป็น `::` rule และสีที่ใช้ซ้ำเป็น token (#22)
+- **`apply: true`**: แปลง ScreenGui ในที่เดิมเป็น undo step เดียว แล้วเทียบกับก่อนแปลง ค่าไหน sheet ทำไม่ได้จะใส่คืนบน instance (`restored`) และบอก element ที่ขยับ (`moved`) (#22)
+- **`ui build merge: true`**: แก้ GUI แบบ structure ที่มีอยู่ตามชื่อแทนการสร้างใหม่ (`prune: true` ลบ element ที่ tree ไม่มี) (#22)
+- **`ui lint`** เตือนปุ่มและข้อความใน ScreenGui ที่ตั้ง `ScreenInsets` เป็น None หรือ DeviceSafeInsets ซึ่งอาจโดนรอยบากหรือแถบบนของ Roblox บัง (#22)
+- **อัปเดตจาก v7.2.x:** รอบนี้เป็น minor release จึงต้องรัน `/roblox-mcp:setup` เพื่อติดตั้ง plugin ใน Studio ใหม่หนึ่งครั้ง (และ `sync-blender-addon.ps1` ถ้าใช้ Blender)
 
 ### v7.2.0 — แต่ง UI ด้วย StyleSheet
 - **`ui style`**: สร้างและแก้ StyleSheet ของ Roblox (UI Styling) ใน ReplicatedStorage.Design: token, rule ตาม selector (`Class`, `.tag`, `#Name`, `:Hover`, `:Press`, `::UICorner`), transition, container query และ `derives` ให้หลาย sheet ใช้ style กับ token ร่วมกันโดยตั้ง Priority ได้ (#20)
