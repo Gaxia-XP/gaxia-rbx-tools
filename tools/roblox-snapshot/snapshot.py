@@ -215,6 +215,11 @@ def report(path, days=7, window=(5, 9), quiet_if_insufficient=False):
 
 
 def main():
+    # Game names carry emoji ("99 Nights in the Forest" + a flashlight). A redirected Windows stdout
+    # (Task Scheduler, a pipe) defaults to cp1252 and would crash the summary print after
+    # history.csv is already written. reconfigure() is Python 3.7+.
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     p = argparse.ArgumentParser(description="Build real week-over-week Roblox CCU/visits history.")
     p.add_argument("cmd", choices=["snapshot", "report"])
     p.add_argument("--watchlist", default=DEFAULT_WATCHLIST)
