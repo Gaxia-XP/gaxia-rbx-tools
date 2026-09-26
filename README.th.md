@@ -1,6 +1,10 @@
-# Roblox Multi-AI (v7.3.0)
+# Roblox Multi-AI (v7.3.1)
 
 🇬🇧 [English README](README.md)
+
+### v7.3.1 — แก้บั๊ก session ชนกัน
+- **หลาย session ในโฟลเดอร์เดียวกัน:** เดิมถ้าเปิด Claude Code หลาย session ในโฟลเดอร์เดียว (แม้ session ที่เปิดค้างไว้เฉยๆ) session เหล่านั้นจะแย่ง token กันจนเรียก tool แล้วได้ `unauthorized` ตอนนี้ session ที่มาทีหลังจะได้ id ใหม่ของตัวเอง ส่วน session เดิมใช้งานต่อได้ (#24)
+- **อัปเดตจาก v7.3.0:** เป็น patch release ไม่ต้องติดตั้ง plugin ใน Studio ใหม่ แค่อัปเดต Claude Code plugin แล้วปิดทุก session ให้ broker ตัวใหม่เริ่มทำงาน
 
 ### v7.3.0 — ย้าย GUI เดิมไปใช้ StyleSheet
 - **`ui export`**: อ่าน GUI ที่หน้าตาอยู่บน instance (สร้างแบบ classic หรือทำมือ) ออกมาเป็น `sheet` (เรียก `ui style` ได้ทันที) และ `tree` (spec แบบ structure) โดยไม่แก้อะไร: สิ่งที่ทั้ง class ใช้ร่วมกันเป็น class rule, element ชื่อซ้ำกันเป็น role rule (`Slot3` → `.Slot`), ที่เหลือเป็น `#Name`, component เป็น `::` rule และสีที่ใช้ซ้ำเป็น token (#22)
