@@ -89,6 +89,7 @@ const CASES = {
     stop: [{}, "plugin:audio_stop"],
   },
   asset: {
+    search: [{ query: "tree" }, "local:asset_search"],
     info: [{ asset_id: 1 }, "plugin:get_asset_info"],
     insert: [{ asset_id: 1 }, "plugin:insert_model"],
     upload: [{ file: "C:/x.png" }, "local:asset_upload"],
@@ -210,6 +211,15 @@ test("payload details: defaults and renamed fields", () => {
   assert.equal(translate("animation", { action: "create", rig: "R", keyframes: [{ time: 0 }] }).payload.priority, "Action");
   assert.equal(translate("playtest", { action: "give_tool", tool: "T" }).payload.toolPath, "T");
   assert.equal(translate("ui", { action: "build", tree: [] }).payload.parent, "StarterGui");
+});
+
+test("asset search passes its filters through, and needs none to browse", () => {
+  const args = {
+    query: "rain", category: "Audio", sort: "Top", limit: 5, page: "p2", free_only: false,
+    verified_only: false, audio_type: "SoundEffect", duration: [1, 4],
+  };
+  assert.deepEqual(translate("asset", { action: "search", ...args, studio_target: "abc" }), { kind: "local", op: "asset_search", args });
+  assert.deepEqual(translate("asset", { action: "search" }), { kind: "local", op: "asset_search", args: {} });
 });
 
 test("ui style, structure builds, and virtual-screen lint pass their options through", () => {

@@ -3,7 +3,7 @@
 [![CI](https://github.com/Gaxia-XP/Roblox-MCP/actions/workflows/ci.yml/badge.svg)](https://github.com/Gaxia-XP/Roblox-MCP/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![MCP tools](https://img.shields.io/badge/MCP%20tools-15%20%2B%207%20Blender-8A2BE2)
-![Version](https://img.shields.io/badge/version-7.3.1-green)
+![Version](https://img.shields.io/badge/version-7.4.0-green)
 
 **An MCP server + Roblox Studio plugin that lets AI agents design, build, script, animate, playtest, and visually verify Roblox games.**
 
@@ -112,7 +112,7 @@ Other MCP clients:
 Open Studio. The plugin connects automatically, and the Output window should show:
 
 ```
-[Roblox MCP] Plugin v7.3.1 started - polling http://127.0.0.1:8765
+[Roblox MCP] Plugin v7.4.0 started - polling http://127.0.0.1:8765
 [Roblox MCP] Connected to http://127.0.0.1:8765
 ```
 
@@ -159,7 +159,7 @@ Every tool takes an `action`. A call that's missing a parameter is refused befor
 | `animation` | `rig` · `joints` · `create` · `preview` · `stop` · `info` · `publish` |
 | `vfx` | `create` · `emit` · `presets` |
 | `audio` | `preview` · `create` · `inspect` · `stop` |
-| `asset` | `info` · `insert` · `upload` · `import` |
+| `asset` | `search` · `info` · `insert` · `upload` · `import` |
 | `playtest` | `start` · `stop` · `run` · `console` · `input` · `player` · `move` · `walk` · `npc` · `give_tool` · `fire_remote` · `profile` |
 | `view` | `screenshot` · `diff` · `camera` · `select` · `highlight` · `marker` · `clear` |
 | `design` | `fetch` · `generate` · `sketch` · `list` · `show` |
