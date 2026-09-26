@@ -66,6 +66,7 @@ const CASES = {
     theme: [{}, "plugin:ui_theme"],
     lint: [{}, "plugin:ui_lint"],
     inspect: [{ path: "StarterGui.HUD" }, "plugin:ui_inspect"],
+    export: [{ path: "StarterGui.Shop" }, "plugin:ui_export"],
   },
   animation: {
     rig: [{}, "plugin:anim_rig"],
@@ -171,6 +172,7 @@ test("incomplete calls fail fast with the missing parameter", () => {
     ["terrain", { action: "clear" }, /`all:true`/],
     ["script", { action: "edit", path: "A" }, /`path` and `edits`/],
     ["ui", { action: "build" }, /missing `tree`/],
+    ["ui", { action: "export" }, /missing `path`/],
     ["animation", { action: "rig", kind: "custom" }, /`root` and `joints`/],
     ["animation", { action: "preview", rig: "R" }, /`animation` \(or `asset_id`\)/],
     ["vfx", { action: "create", preset: "beam", from: "A" }, /`from` and `to`/],
@@ -227,4 +229,16 @@ test("ui style, structure builds, and virtual-screen lint pass their options thr
   assert.equal(build.stylesheet, "ShopStyle");
   assert.equal(translate("ui", { action: "build", tree: {} }).payload.mode, undefined);
   assert.deepEqual(translate("ui", { action: "lint", path: "StarterGui.Shop", screens: ["all"] }).payload, { path: "StarterGui.Shop", screens: ["all"] });
+});
+
+test("ui export and structure merges pass their options through", () => {
+  assert.deepEqual(translate("ui", { action: "export", path: "StarterGui.Shop" }).payload, { path: "StarterGui.Shop", apply: false });
+  assert.deepEqual(translate("ui", { action: "export", path: "StarterGui.Shop", sheet: "Shop", apply: true }).payload,
+    { path: "StarterGui.Shop", sheet: "Shop", apply: true });
+  const merge = translate("ui", { action: "build", tree: { class: "ScreenGui" }, mode: "structure", merge: true, prune: true }).payload;
+  assert.equal(merge.merge, true);
+  assert.equal(merge.prune, true);
+  const plain = translate("ui", { action: "build", tree: {} }).payload;
+  assert.equal(plain.merge, undefined);
+  assert.equal(plain.prune, undefined);
 });

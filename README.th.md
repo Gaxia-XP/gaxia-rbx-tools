@@ -25,7 +25,7 @@
 ### v7.0.0 — เครื่องมือน้อยลง แต่ครอบคลุมทุกสายงาน + ออกแบบก่อนสร้าง
 - รวม 85 tools เหลือ **15 tools ตามสายงาน** (แต่ละตัวมี `action`) และ Blender 16 tools เหลือ **7 tools** — model เลือก tool ถูกง่ายขึ้น ใช้ context น้อยลง และถ้าเรียกขาดพารามิเตอร์ จะได้ error บอกชัดว่าขาดอะไรก่อนถึง Studio
 - **ออกแบบก่อนสร้าง**: tool `design` ดึงภาพอ้างอิงจากเว็บ, gen concept ด้วย OpenAI/Gemini, วาด wireframe/pixel art เอง — แล้วให้ผู้ใช้เลือก/อนุมัติก่อนสร้าง UI, โมเดล, แผนที่
-- **UI**: แยกโครงสร้างกับหน้าตาแบบเว็บ: StyleSheet เก็บ token และ rule (ขนาด, สี, ฟอนต์, hover, container query) ส่วน GUI tree มีแค่โครงสร้าง แก้ rule เดียวเปลี่ยนทุกจอ + `ui lint` จำลองจอมือถือ, แท็บเล็ต, PC และ VR แล้วตรวจข้อความล้น, contrast ต่ำ, ปุ่มเล็กเกิน, หลุดจอ, ปุ่มทับกัน และ rule ที่ไม่ทำงาน
+- **UI**: แยกโครงสร้างกับหน้าตาแบบเว็บ: StyleSheet เก็บ token และ rule (ขนาด, สี, ฟอนต์, hover, container query) ส่วน GUI tree มีแค่โครงสร้าง แก้ rule เดียวเปลี่ยนทุกจอ + `ui lint` จำลองจอมือถือ, แท็บเล็ต, PC และ VR แล้วตรวจข้อความล้น, contrast ต่ำ, ปุ่มเล็กเกิน, หลุดจอ, ปุ่มทับกัน และ rule ที่ไม่ทำงาน + `ui export` ย้าย GUI เดิมไปใช้ StyleSheet ในที่เดิม โดยตรวจให้ว่าหน้าจอไม่เปลี่ยน
 - **โมเดล**: pixel/voxel art (Studio และ Blender), low-poly (decimate + flat shading + ระบายสีตามหน้า + รวมเป็น palette texture เดียว), เช็กความพร้อมก่อนส่งเข้า Roblox, render ดูผลได้แม้ Blender ไม่มีหน้าต่าง, วางภาพ concept เป็น reference ใน Blender
 - **Animation**: สร้าง rig R15/R6/custom (Motor6D), เขียน keyframe พร้อม easing และ marker สำหรับ sync เสียง/VFX, preview ท่าใน Edit mode, publish ผ่าน Open Cloud
 - **เสียง/VFX**: ตรวจ sound id ก่อนใช้, mix ด้วย SoundGroup, VFX preset 16 แบบ + template ให้ script ใช้

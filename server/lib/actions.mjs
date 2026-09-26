@@ -232,6 +232,7 @@ function ui(a) {
       if (a.tree === undefined || a.tree === null) return missing("ui", "build", "`tree`", "e.g. {class:\"ScreenGui\", name:\"HUD\", children:[...]}");
       return plugin("ui_build", clean({
         parent: a.parent ?? "StarterGui", tree: a.tree, replace: a.replace === true, mode: a.mode, stylesheet: a.stylesheet,
+        merge: a.merge, prune: a.prune,
       }));
     case "style":
       return plugin("ui_style", clean({
@@ -242,6 +243,9 @@ function ui(a) {
     case "inspect":
       if (!has(a.path)) return missing("ui", "inspect", "`path`");
       return plugin("ui_inspect", { path: a.path });
+    case "export":
+      if (!has(a.path)) return missing("ui", "export", "`path`", "a ScreenGui, e.g. StarterGui.Shop");
+      return plugin("ui_export", clean({ path: a.path, sheet: a.sheet, apply: a.apply === true }));
   }
 }
 

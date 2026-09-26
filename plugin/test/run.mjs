@@ -43,6 +43,7 @@ function grab(name) {
 
 // Each chunk runs as its own script: one Luau function holds at most 200 locals.
 export const STYLE_HELPERS = ["COMPOUND_LISTS", "newCompound", "parseSelector", "fixSelectorSpaces", "selectorSpecificity", "copyCompound", "nestSelector", "querySelectorOf", "listOf", "SCREEN_PRESETS", "screenList"];
+export const EXPORT_HELPERS = ["tidyValue", "GENERIC_NAMES", "CLASS_WORDS", "PROP_WORDS", "GEOMETRY", "CLASS_COMPONENTS", "pascal", "roleTag", "valueKey", "inferSheet"];
 
 export const chunks = {
   helpers: () => [
@@ -56,6 +57,8 @@ export const chunks = {
   ].join("\n"),
   // ui style selectors: plain Luau, so the same chunk also runs inside Studio.
   style: () => [...STYLE_HELPERS.map(grab), read(join(here, "style.test.luau"))].join("\n"),
+  // ui export: sheet inference, also plain Luau.
+  export: () => [...EXPORT_HELPERS.map(grab), read(join(here, "export.test.luau"))].join("\n"),
 };
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
