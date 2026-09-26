@@ -4286,6 +4286,117 @@ local function buildGui(spec: any, tokens: { [string]: any }, errors: { string }
     return inst
 end
 
+-- A GUI child of `parent` named `name` that no spec has claimed yet.
+local function guiChild(parent: Instance, name: string, claimed: { [Instance]: boolean }): Instance?
+    for _, c in ipairs(parent:GetChildren()) do
+        if not claimed[c] and c.Name == name and (c:IsA("GuiObject") or c:IsA("LayerCollector") or c:IsA("Folder") or c:IsA("UIComponent")) then
+            return c
+        end
+    end
+    return nil
+end
+
+-- Structure merge: `spec` patches `inst` in place. Props and attributes are
+-- set, `tags` (when given) becomes the tag list, and children match existing
+-- ones by name (the rest are built). GuiObjects the spec doesn't list are
+-- reported, or deleted with prune.
+local function mergeGui(inst: Instance, spec: any, tokens: { [string]: any }, errors: { string }, deferred: { any }, counter: any, label: string)
+    local here = if spec.name ~= nil then tostring(spec.name) else label
+    local props: { [string]: any } = {}
+    for k, v in pairs(spec) do
+        if type(k) == "string" and not SPEC_KEYS[k] then
+            props[k] = v
+        end
+    end
+    for k, v in pairs(spec.props or spec.properties or {}) do
+        props[k] = v
+    end
+    for k in pairs(props) do
+        if LOOK_PROPS[k] then
+            table.insert(counter.look, `{here}.{k}`)
+        end
+    end
+    applyProps(inst, props, errors, here, nil, deferred)
+    applyAttributes(inst, spec.attributes, errors, here)
+    if spec.tags ~= nil then
+        local want: { [string]: boolean } = {}
+        for _, t in ipairs(listOf(spec.tags)) do
+            want[tostring(t)] = true
+        end
+        for _, t in ipairs(inst:GetTags()) do
+            if not want[t] then
+                inst:RemoveTag(t)
+            end
+        end
+        for t in pairs(want) do
+            inst:AddTag(t)
+        end
+    end
+    for _, key in ipairs(SHORTHAND_KEYS) do
+        if spec[key] ~= nil then
+            table.insert(errors, `{here}.{key}: structure mode builds no helpers; style them with ui style (for example ".Tag::UICorner")`)
+        end
+    end
+    counter.updated += 1
+    local children = listOf(spec.children)
+    -- A structure ScreenGui keeps its elements in the Screen frame, which specs may leave out.
+    local container = inst
+    if inst:IsA("ScreenGui") then
+        local listsScreen = false
+        for _, child in ipairs(children) do
+            listsScreen = listsScreen or (type(child) == "table" and child.name == "Screen")
+        end
+        for _, c in ipairs(inst:GetChildren()) do
+            if not listsScreen and c:IsA("GuiObject") and (c:HasTag("Screen") or c.Name == "Screen") then
+                container = c
+                break
+            end
+        end
+    end
+    local claimed: { [Instance]: boolean } = {}
+    for i, child in ipairs(children) do
+        local childLabel = `{here}.children[{i}]`
+        local className = if type(child) == "table" then child.class or child.className or child.ClassName else nil
+        local match = if type(child) == "table" and child.name ~= nil then guiChild(container, tostring(child.name), claimed) else nil
+        local node: Instance? = nil
+        if match and match.ClassName ~= className then
+            claimed[match] = true
+            table.insert(errors, if type(className) == "string"
+                then `{pathOf(match)} is a {match.ClassName}, the spec says {className}: delete or rename it, then merge again`
+                else `{childLabel}: missing class`)
+            continue
+        elseif match then
+            claimed[match] = true
+            mergeGui(match, child, tokens, errors, deferred, counter, childLabel)
+            node = match
+        else
+            local built = buildGui(child, tokens, errors, deferred, counter, childLabel)
+            if built then
+                built.Parent = container
+                claimed[built] = true
+                table.insert(counter.added, pathOf(built) :: string)
+            end
+            node = built
+        end
+        if node and node:IsA("GuiObject") then
+            local explicit = type(child) == "table" and (child.LayoutOrder ~= nil or (type(child.props) == "table" and child.props.LayoutOrder ~= nil))
+            if not explicit then
+                (node :: any).LayoutOrder = i
+            end
+        end
+    end
+    for _, c in ipairs(container:GetChildren()) do
+        if c:IsA("GuiObject") and not claimed[c] then
+            if counter.prune then
+                table.insert(counter.pruned, pathOf(c) :: string)
+                c:Destroy()
+            else
+                table.insert(counter.extra, pathOf(c) :: string)
+            end
+        end
+    end
+end
+
 handlers.ui_build = function(payload)
     local parent = resolvePath(payload.parent or "StarterGui")
     if not parent then
@@ -4301,6 +4412,12 @@ handlers.ui_build = function(payload)
     local tokens = themeTokens()
     local topIsGuiRoot = parent:IsA("StarterGui") or parent:IsA("PlayerGui")
     local structure = payload.mode == "structure"
+    local merge = payload.merge == true
+    if merge and not structure then
+        return { error = "merge patches structure builds: pass mode:\"structure\"" }
+    elseif merge and payload.replace then
+        return { error = "pass merge or replace, not both" }
+    end
     local sheet: Instance? = nil
     if payload.stylesheet ~= nil then
         sheet = if type(payload.stylesheet) == "string" then findSheet(payload.stylesheet) else nil
@@ -4311,12 +4428,37 @@ handlers.ui_build = function(payload)
     return withRecording("MCP ui build", function()
         local errors: { string } = {}
         local created: { string } = {}
-        local counter = { n = 0, structure = structure, look = {} }
+        local merged: { string } = {}
+        local counter = { n = 0, structure = structure, look = {}, updated = 0, added = {}, extra = {}, pruned = {}, prune = payload.prune == true }
+        local claimed: { [Instance]: boolean } = {}
+        local unlinked = false
         for i, spec in ipairs(specs) do
             local label = if type(spec) == "table" and spec.name then tostring(spec.name) else `tree[{i}]`
             local className = if type(spec) == "table" then spec.class or spec.className or spec.ClassName else nil
             if topIsGuiRoot and type(className) == "string" and className ~= "ScreenGui" and className ~= "Folder" then
                 table.insert(errors, `{label}: a {className} directly in {parent.Name} won't show; wrap it in a ScreenGui`)
+                continue
+            end
+            local existing = if merge and type(spec) == "table" and spec.name ~= nil then guiChild(parent, tostring(spec.name), claimed) else nil
+            if existing and existing.ClassName ~= className then
+                table.insert(errors, if type(className) == "string"
+                    then `{pathOf(existing)} is a {existing.ClassName}, the spec says {className}: delete or rename it, then merge again`
+                    else `{label}: missing class`)
+                continue
+            elseif existing then
+                claimed[existing] = true
+                local deferred = {}
+                mergeGui(existing, spec, tokens, errors, deferred, counter, label)
+                applyDeferred(deferred, errors, existing)
+                if sheet then
+                    local link = existing:FindFirstChildOfClass("StyleLink") or Instance.new("StyleLink");
+                    (link :: any).StyleSheet = sheet
+                    link.Parent = existing
+                else
+                    local link = existing:FindFirstChildOfClass("StyleLink")
+                    unlinked = unlinked or not (link and (link :: any).StyleSheet)
+                end
+                table.insert(merged, pathOf(existing) :: string)
                 continue
             end
             if payload.replace and type(spec) == "table" and spec.name then
@@ -4343,12 +4485,24 @@ handlers.ui_build = function(payload)
         end
         local out: any = { created = created, count = counter.n }
         if structure then
+            local warnings = {}
             if #counter.look > 0 then
                 local shown = table.concat(counter.look, ", ", 1, math.min(8, #counter.look))
-                out.warnings = { `set on instances, these block style rules (move them to ui style): {shown}{if #counter.look > 8 then ", ..." else ""}` }
+                table.insert(warnings, `set on instances, these block style rules (move them to ui style): {shown}{if #counter.look > 8 then ", ..." else ""}`)
             end
+            if merge then
+                out.merged = merged
+                out.updated = counter.updated
+                out.added = if #counter.added > 0 then counter.added else nil
+                out.pruned = if #counter.pruned > 0 then counter.pruned else nil
+                out.extra = if #counter.extra > 0 then counter.extra else nil
+                if #counter.extra > 0 then
+                    table.insert(warnings, `{#counter.extra} element(s) the tree doesn't list stayed (see extra); prune:true deletes them`)
+                end
+            end
+            out.warnings = if #warnings > 0 then warnings else nil
             out.linked = if sheet then pathOf(sheet) else nil
-            out.note = if sheet then nil else "not styled yet: link a sheet with ui style {sheet, link} or pass stylesheet"
+            out.note = if sheet or (merge and #created == 0 and not unlinked) then nil else "not styled yet: link a sheet with ui style {sheet, link} or pass stylesheet"
         elseif sheet then
             out.warnings = { "classic builds set borders, backgrounds, and fonts on the instances, which block style rules; build with mode:\"structure\"" }
         end
@@ -5068,31 +5222,32 @@ local function writeRule(ctx: any, parent: Instance, parentGroups: { any }?, spe
     end
 end
 
+-- A JSON value without float32 noise: a stored 0.8 reads back as 0.800000011920929.
+local function tidyValue(v: any): any
+    if type(v) == "number" then
+        return math.round(v * 1e6) / 1e6
+    elseif type(v) == "table" then
+        local out = {}
+        for k, x in pairs(v) do
+            out[k] = tidyValue(x)
+        end
+        return out
+    end
+    return v
+end
+
 -- A sheet as JSON: tokens, derives, links, and rules in the ui style format.
 local function describeSheet(sheet: Instance): any
-    -- Without float32 noise: a stored 0.8 reads back as 0.800000011920929.
-    local function tidy(v: any): any
-        if type(v) == "number" then
-            return math.round(v * 1e6) / 1e6
-        elseif type(v) == "table" then
-            local out = {}
-            for k, x in pairs(v) do
-                out[k] = tidy(x)
-            end
-            return out
-        end
-        return v
-    end
     -- Seconds, or the table form when the easing isn't tweenInfoOf's default.
     local function transitionOf(info: TweenInfo): any
         if info.EasingStyle == Enum.EasingStyle.Quad and info.EasingDirection == Enum.EasingDirection.Out and info.DelayTime == 0 then
-            return tidy(info.Time)
+            return tidyValue(info.Time)
         end
-        return { time = tidy(info.Time), style = info.EasingStyle.Name, direction = info.EasingDirection.Name, delay = tidy(info.DelayTime) }
+        return { time = tidyValue(info.Time), style = info.EasingStyle.Name, direction = info.EasingDirection.Name, delay = tidyValue(info.DelayTime) }
     end
     local tokens = {}
     for k, v in pairs(sheet:GetAttributes()) do
-        tokens[k] = tidy(serializeValue(v))
+        tokens[k] = tidyValue(serializeValue(v))
     end
     local derives = {}
     for _, d in ipairs(sheet:GetChildren()) do
@@ -5107,7 +5262,7 @@ local function describeSheet(sheet: Instance): any
                 local rr = r :: any
                 local props = {}
                 for k, v in pairs(rr:GetProperties()) do
-                    props[k] = tidy(serializeValue(v))
+                    props[k] = tidyValue(serializeValue(v))
                 end
                 local entry: any = { selector = rr.Selector, priority = rr.Priority, props = if next(props) then props else nil }
                 local ok, trans = pcall(function()
@@ -5940,6 +6095,18 @@ handlers.ui_lint = function(payload)
             continue
         end
         linted += 1
+        -- Without the safe area, buttons and text can sit under the notch or the Roblox top bar.
+        local insets = (sg :: any).ScreenInsets
+        if insets == Enum.ScreenInsets.None or insets == Enum.ScreenInsets.DeviceSafeInsets then
+            for _, d in ipairs(sg:GetDescendants()) do
+                if d:IsA("GuiButton") or d:IsA("TextBox") or (d:IsA("TextLabel") and (d :: any).Text ~= "") then
+                    record("screen_insets", pathOf(sg) :: string, if insets == Enum.ScreenInsets.None
+                        then "ScreenInsets = None: buttons and text can end up under the notch, the rounded corners, and the Roblox top bar; keep CoreUISafeInsets (the default) unless this is a full-screen background"
+                        else "DeviceSafeInsets (IgnoreGuiInset = true): buttons and text can end up under the Roblox top bar buttons; keep them below GuiService.TopbarInset, or use CoreUISafeInsets")
+                    break
+                end
+            end
+        end
         styleChecks(sg, function(code, inst, detail)
             record(code, pathOf(inst) :: string, detail)
         end, eye)
@@ -6093,6 +6260,866 @@ handlers.ui_inspect = function(payload)
     walk(root, 0)
     return { outline = table.concat(lines, "\n"), truncated = truncated or nil }
 end
+
+-- -- export -----------------------------------------------------------------
+-- ui export reads a GUI whose look lives on its instances (classic builds,
+-- hand-made GUIs) as a style sheet plus a structure tree. Rules come from what
+-- every element of a class shares, then what a role shares (a tag from the
+-- element's name: "Slot3" -> .Slot), then what one element alone sets (#Name,
+-- or a variant tag when the name repeats). apply converts a ScreenGui in place
+-- as one undo step, and puts back any value the sheet doesn't reproduce.
+do
+
+-- Names that say nothing about an element's role.
+local GENERIC_NAMES: { [string]: boolean } = {
+    Frame = true, TextLabel = true, Label = true, TextButton = true, Button = true, TextBox = true, Input = true,
+    ImageLabel = true, Image = true, ImageButton = true, ScrollingFrame = true, Scroll = true, CanvasGroup = true,
+    Group = true, ViewportFrame = true, Viewport = true, VideoFrame = true, Video = true, ScreenGui = true,
+    Gui = true, Folder = true,
+}
+-- A class as the last word of a role ("BuyLabel") or of a token ("LabelText").
+local CLASS_WORDS: { [string]: string } = {
+    TextLabel = "Label", TextButton = "Button", TextBox = "Input", ImageLabel = "Image", ScrollingFrame = "Scroll",
+    CanvasGroup = "Group", ViewportFrame = "Viewport", VideoFrame = "Video", ScreenGui = "Gui",
+}
+-- A color prop as the last word of a token ("BuyBackground").
+local PROP_WORDS: { [string]: string } = {
+    BackgroundColor3 = "Background", TextColor3 = "Text", TextStrokeColor3 = "TextStroke", ImageColor3 = "Image",
+    BorderColor3 = "Border", PlaceholderColor3 = "Placeholder", ScrollBarImageColor3 = "ScrollBar",
+    GroupColor3 = "Group", Color = "Stroke",
+}
+-- Where an element sits and how big it is: its own, never a whole class's.
+local GEOMETRY: { [string]: boolean } = {
+    Size = true, Position = true, AnchorPoint = true, Rotation = true, AutomaticSize = true, SizeConstraint = true,
+    ZIndex = true,
+}
+-- Components a class rule may give every element of the class (layouts and constraints stay per role).
+local CLASS_COMPONENTS: { [string]: boolean } = {
+    UICorner = true, UIStroke = true, UIGradient = true, UIPadding = true, UITextSizeConstraint = true,
+}
+
+-- "buy_button 2" -> "BuyButton2": the ASCII words, each capitalised.
+local function pascal(s: string): string
+    local out = ""
+    for word in string.gmatch(s, "%w+") do
+        out ..= string.upper(string.sub(word, 1, 1)) .. string.sub(word, 2)
+    end
+    return out
+end
+
+-- The tag an element's name suggests, without a trailing number ("Slot3" ->
+-- "Slot"); nil for generic, digit-first, and non-ASCII names.
+local function roleTag(name: string): string?
+    local tag = string.gsub(pascal(name), "%d+$", "")
+    if tag == "" or string.find(tag, "^%d") or GENERIC_NAMES[tag] then
+        return nil
+    end
+    return tag
+end
+
+-- A stable text for a JSON-like value (object keys sorted), to compare values.
+local function valueKey(v: any): string
+    if type(v) ~= "table" then
+        return type(v) .. ":" .. tostring(v)
+    end
+    local keys = {}
+    for k in pairs(v) do
+        table.insert(keys, k)
+    end
+    table.sort(keys, function(a, b)
+        return tostring(a) < tostring(b)
+    end)
+    local parts = {}
+    for _, k in ipairs(keys) do
+        table.insert(parts, tostring(k) .. "=" .. valueKey(v[k]))
+    end
+    return "{" .. table.concat(parts, ",") .. "}"
+end
+
+-- Style rules for exported elements. `nodes` come parents first, each {class,
+-- name, parent = index, style = a GuiObject, unique = its name is used once,
+-- tags = tags it has, look = {Prop = json}, themed = {Prop = classic theme
+-- token}, components = {{class, props, themed}}}. Each prop of each element
+-- lands in one rule: its class's (what every element of the class shares,
+-- geometry aside), its role's (.Role, what same-named elements share), or its
+-- own (#Name, or .Role.RoleN). Colors used by two rules become tokens.
+-- Returns {tokens, rules, tags = {[index] = {tag, ...}}}.
+local function inferSheet(nodes: { any }): any
+    local tokens: { [string]: any } = {}
+    local rules: { any } = {}
+    local tags: { [number]: { string } } = {}
+    local function sortedKeys(t: { [string]: any }): { string }
+        local keys = {}
+        for k in pairs(t) do
+            table.insert(keys, k)
+        end
+        table.sort(keys)
+        return keys
+    end
+    -- `base`, or base2, base3, ... when `taken` has it.
+    local function fresh(base: string, taken: { [string]: any }): string
+        local name, n = base, 1
+        while taken[name] ~= nil do
+            n += 1
+            name = base .. n
+        end
+        return name
+    end
+    -- Classic theme tokens ("primary") become sheet tokens ("$Primary").
+    local themeNames: { [string]: string } = {}
+    local function withThemes(props: { [string]: any }, themed: { [string]: string }?): { [string]: any }
+        local out = {}
+        for _, prop in ipairs(sortedKeys(props)) do
+            local token = if themed then themed[prop] else nil
+            if token then
+                if not themeNames[token] then
+                    local base = pascal(token)
+                    local name = fresh(if base == "" or string.find(base, "^%d") then "Theme" .. base else base, tokens)
+                    themeNames[token] = name
+                    tokens[name] = props[prop]
+                end
+                out[prop] = "$" .. themeNames[token]
+            else
+                out[prop] = props[prop]
+            end
+        end
+        return out
+    end
+
+    -- What each styled element still needs a rule for.
+    local rest: { [number]: { [string]: any } } = {}
+    local comps: { [number]: { [string]: any } } = {}
+    local byClass: { [string]: { number } } = {}
+    for i, node in ipairs(nodes) do
+        if node.style then
+            rest[i] = withThemes(node.look or {}, node.themed)
+            comps[i] = {}
+            for _, c in ipairs(node.components or {}) do
+                comps[i][c.class] = { props = withThemes(c.props or {}, c.themed), provided = false }
+            end
+            byClass[node.class] = byClass[node.class] or {}
+            table.insert(byClass[node.class], i)
+        end
+    end
+    -- The props every map has with the same value (none of `skip`), taken out of the maps.
+    local function takeShared(maps: { { [string]: any } }, skip: { [string]: boolean }?): { [string]: any }
+        local out = {}
+        for _, prop in ipairs(sortedKeys(maps[1])) do
+            local key = valueKey(maps[1][prop])
+            local all = not (skip and skip[prop])
+            for k = 2, #maps do
+                local other = maps[k][prop]
+                if not all or other == nil or valueKey(other) ~= key then
+                    all = false
+                    break
+                end
+            end
+            if all then
+                out[prop] = maps[1][prop]
+            end
+        end
+        for _, m in ipairs(maps) do
+            for prop in pairs(out) do
+                m[prop] = nil
+            end
+        end
+        return out
+    end
+    local function mapsOf(members: { number }, comp: string?): { { [string]: any } }
+        local maps = {}
+        for _, i in ipairs(members) do
+            table.insert(maps, if comp then comps[i][comp].props else rest[i])
+        end
+        return maps
+    end
+    -- The component classes every member has.
+    local function sharedComps(members: { number }): { string }
+        local out = {}
+        for _, comp in ipairs(sortedKeys(comps[members[1]])) do
+            local all = true
+            for k = 2, #members do
+                all = all and comps[members[k]][comp] ~= nil
+            end
+            if all then
+                table.insert(out, comp)
+            end
+        end
+        return out
+    end
+    local function emit(selector: string, props: { [string]: any }, owner: string)
+        table.insert(rules, { selector = selector, props = props, owner = owner })
+    end
+
+    -- 1. What every element of a class shares (two or more elements).
+    for _, cls in ipairs(sortedKeys(byClass)) do
+        local members = byClass[cls]
+        if #members < 2 then
+            continue
+        end
+        local owner = CLASS_WORDS[cls] or cls
+        local props = takeShared(mapsOf(members), GEOMETRY)
+        if next(props) then
+            emit(cls, props, owner)
+        end
+        for _, comp in ipairs(sharedComps(members)) do
+            if CLASS_COMPONENTS[comp] then
+                emit(`{cls}::{comp}`, takeShared(mapsOf(members, comp)), owner)
+                for _, i in ipairs(members) do
+                    comps[i][comp].provided = true
+                end
+            end
+        end
+    end
+
+    -- 2. Roles: a tag from the element's name, else its parent's role and its class.
+    local roles: { [number]: string } = {}
+    local byRole: { [string]: { number } } = {}
+    for i, node in ipairs(nodes) do
+        local role = roleTag(node.name) or (if node.parent then roles[node.parent] else "") .. (CLASS_WORDS[node.class] or node.class)
+        roles[i] = role
+        if node.style then
+            byRole[role] = byRole[role] or {}
+            table.insert(byRole[role], i)
+        end
+    end
+    -- A tag other elements already carry would pull them into the role's rules: rename the role.
+    local tagged: { [string]: { number } } = {}
+    for i, node in ipairs(nodes) do
+        for _, t in ipairs(node.tags or {}) do
+            tagged[t] = tagged[t] or {}
+            table.insert(tagged[t], i)
+        end
+    end
+    local taken: { [string]: any } = {}
+    for t in pairs(tagged) do
+        taken[t] = true
+    end
+    local tagOf: { [string]: string } = {}
+    for _, role in ipairs(sortedKeys(byRole)) do
+        local own = true
+        for _, j in ipairs(tagged[role] or {}) do
+            own = own and table.find(byRole[role], j) ~= nil
+        end
+        local tag = role
+        if not own or (taken[role] and not tagged[role]) then
+            tag = fresh(role .. "Style", taken)
+        end
+        taken[tag] = true
+        tagOf[role] = tag
+    end
+
+    -- 3. Per role: shared props to .Role, each element's rest to #Name or .Role.RoleN.
+    local function addTag(i: number, tag: string)
+        tags[i] = tags[i] or {}
+        if not table.find(tags[i], tag) then
+            table.insert(tags[i], tag)
+        end
+    end
+    for _, role in ipairs(sortedKeys(byRole)) do
+        local members = byRole[role]
+        local tag = tagOf[role]
+        local sel = "." .. tag
+        local used = false
+        local props = takeShared(mapsOf(members))
+        if next(props) then
+            emit(sel, props, tag)
+            used = true
+        end
+        for _, comp in ipairs(sharedComps(members)) do
+            local cprops = takeShared(mapsOf(members, comp))
+            local missing = false
+            for _, i in ipairs(members) do
+                missing = missing or not comps[i][comp].provided
+            end
+            if next(cprops) or missing then
+                emit(`{sel}::{comp}`, cprops, tag)
+                used = true
+                for _, i in ipairs(members) do
+                    comps[i][comp].provided = true
+                end
+            end
+        end
+        local variant = 0
+        for _, i in ipairs(members) do
+            local node = nodes[i]
+            local ownComps = {}
+            for _, comp in ipairs(sortedKeys(comps[i])) do
+                local c = comps[i][comp]
+                if next(c.props) or not c.provided then
+                    table.insert(ownComps, comp)
+                end
+            end
+            if next(rest[i]) == nil and #ownComps == 0 then
+                continue
+            end
+            local esel: string
+            if node.unique and string.match(node.name, "^[%a_][%w_]*$") then
+                esel = "#" .. node.name
+            else
+                repeat
+                    variant += 1
+                until taken[tag .. variant] == nil
+                taken[tag .. variant] = true
+                addTag(i, tag)
+                addTag(i, tag .. variant)
+                esel = `.{tag}.{tag}{variant}`
+            end
+            if next(rest[i]) then
+                emit(esel, rest[i], tag)
+            end
+            for _, comp in ipairs(ownComps) do
+                emit(`{esel}::{comp}`, comps[i][comp].props, tag)
+            end
+        end
+        if used then
+            for _, i in ipairs(members) do
+                addTag(i, tag)
+            end
+        end
+    end
+
+    -- 4. Colors two or more rules use become tokens, named after the first rule.
+    local count: { [string]: number } = {}
+    local firstUse: { any } = {}
+    for _, r in ipairs(rules) do
+        for _, prop in ipairs(sortedKeys(r.props)) do
+            local v = r.props[prop]
+            if type(v) == "string" and string.match(v, "^#%x%x%x%x%x%x$") then
+                if not count[v] then
+                    count[v] = 0
+                    table.insert(firstUse, { value = v, name = r.owner .. (PROP_WORDS[prop] or prop) })
+                end
+                count[v] += 1
+            end
+        end
+    end
+    local refs: { [string]: string } = {}
+    for _, f in ipairs(firstUse) do
+        if count[f.value] >= 2 then
+            local name = fresh(f.name, tokens)
+            tokens[name] = f.value
+            refs[f.value] = "$" .. name
+        end
+    end
+    local out = {}
+    for _, r in ipairs(rules) do
+        for prop, v in pairs(r.props) do
+            if type(v) == "string" and refs[v] then
+                r.props[prop] = refs[v]
+            end
+        end
+        table.insert(out, { selector = r.selector, props = if next(r.props) then r.props else nil })
+    end
+    return { tokens = tokens, rules = out, tags = tags }
+end
+
+-- Components a rule can supply as a ::pseudo-instance, with a prop that shows the pseudo exists.
+local EXPORT_COMPONENTS: { [string]: string } = {
+    UICorner = "TopLeftRadius", UIStroke = "Thickness", UIPadding = "PaddingTop", UIListLayout = "FillDirection",
+    UIGridLayout = "CellSize", UIAspectRatioConstraint = "AspectRatio", UISizeConstraint = "MinSize",
+    UITextSizeConstraint = "MaxTextSize", UIGradient = "Rotation", UIScale = "Scale", UIFlexItem = "FlexMode",
+}
+-- What stays on the instances: content, order, and behavior. A GuiObject's other saved props are its look.
+local EXPORT_KEEP: { [string]: boolean } = {
+    Text = true, RichText = true, MaxVisibleGraphemes = true, OpenTypeFeatures = true, PlaceholderText = true,
+    ClearTextOnFocus = true, MultiLine = true, ShowNativeInput = true, TextEditable = true, Image = true,
+    HoverImage = true, PressedImage = true, ImageRectOffset = true, ImageRectSize = true, LayoutOrder = true,
+    Visible = true, Active = true, Interactable = true, Selectable = true, Selected = true, SelectionOrder = true,
+    SelectionGroup = true, SelectionBehaviorUp = true, SelectionBehaviorDown = true, SelectionBehaviorLeft = true,
+    SelectionBehaviorRight = true, Modal = true, AutoLocalize = true, Draggable = true, CanvasPosition = true,
+    ScrollingEnabled = true, Video = true, Looped = true, Playing = true, Volume = true, TimePosition = true,
+    RollOffMaxDistance = true, RollOffMinDistance = true, RollOffMode = true,
+}
+-- Where scripts that may look for a component live.
+local EXPORT_SCRIPT_SCAN = { "StarterGui", "StarterPlayer", "ReplicatedStorage", "ReplicatedFirst" }
+local exportProps: { [string]: { string } } = {}
+local exportDefaults: { [string]: { [string]: string } } = {}
+
+-- A property value as JSON without float noise (a Rect as [minX, minY, maxX, maxY]).
+local function exportValue(v: any): any
+    if typeof(v) == "Rect" then
+        return { v.Min.X, v.Min.Y, v.Max.X, v.Max.Y }
+    end
+    return tidyValue(serializeValue(v))
+end
+
+-- A class's saved, writable, current props (Name, Capabilities, and references aside).
+local function exportPropNames(className: string): { string }
+    local cached = exportProps[className]
+    if cached then
+        return cached
+    end
+    local names = {}
+    local ok, props = pcall(function()
+        return (game :: any):GetService("ReflectionService"):GetPropertiesOfClass(className)
+    end)
+    if ok and type(props) == "table" then
+        for _, p in ipairs(props) do
+            local deprecated = p.Display and p.Display.DeprecationMessage
+            if p.Serialized and (deprecated == nil or deprecated == "") and p.Type and p.Type.ScriptType ~= "Instance"
+                and p.Permits and p.Permits.Write ~= nil and p.Name ~= "Name" and p.Name ~= "Capabilities" then
+                table.insert(names, p.Name)
+            end
+        end
+    else
+        local probe = probeOf(className)
+        for prop in pairs(LOOK_PROPS) do
+            if prop ~= "Font" and probe and readProp(probe, prop) then
+                table.insert(names, prop)
+            end
+        end
+        for _, prop in ipairs({ "Text", "Image", "LayoutOrder", "Visible" }) do
+            if probe and readProp(probe, prop) then
+                table.insert(names, prop)
+            end
+        end
+    end
+    table.sort(names)
+    exportProps[className] = names
+    return names
+end
+
+-- The props that differ from a new instance's, as JSON.
+local function ownValues(inst: Instance): { [string]: any }
+    local cls = inst.ClassName
+    local defaults = exportDefaults[cls]
+    if not defaults then
+        local keys: { [string]: string } = {}
+        local probe = probeOf(cls)
+        if probe then
+            for _, prop in ipairs(exportPropNames(cls)) do
+                local ok, d = readProp(probe, prop)
+                if ok then
+                    keys[prop] = valueKey(exportValue(d))
+                end
+            end
+        end
+        exportDefaults[cls] = keys
+        defaults = keys
+    end
+    local out = {}
+    for _, prop in ipairs(exportPropNames(cls)) do
+        local ok, v = readProp(inst, prop)
+        if ok and v ~= nil then
+            local json = exportValue(v)
+            if valueKey(json) ~= defaults[prop] then
+                out[prop] = json
+            end
+        end
+    end
+    return out
+end
+
+-- Classic builds remember tokens in theme_<Prop> attributes: {Prop = token}
+-- for the props whose value still is the token's (added to `own`).
+local function themedProps(inst: Instance, own: { [string]: any }, themeValues: { [string]: any }): { [string]: string }?
+    local out: { [string]: string } = {}
+    for attr, token in pairs(inst:GetAttributes()) do
+        if type(token) == "string" and string.sub(attr, 1, #THEME_ATTR_PREFIX) == THEME_ATTR_PREFIX and themeValues[token] ~= nil then
+            local prop = string.sub(attr, #THEME_ATTR_PREFIX + 1)
+            local ok, v = readProp(inst, prop)
+            local want = if ok then coerceForProperty(inst, prop, themeValues[token], nil) else nil
+            if want ~= nil and valueKey(exportValue(v)) == valueKey(exportValue(want)) then
+                out[prop] = token
+                own[prop] = exportValue(v)
+            end
+        end
+    end
+    return if next(out) then out else nil
+end
+
+-- A component's own props as JSON; a UICorner with four equal radii as CornerRadius.
+local function componentValues(c: Instance, themeValues: { [string]: any }): ({ [string]: any }, { [string]: string }?)
+    local own = ownValues(c)
+    local themed = themedProps(c, own, themeValues)
+    if c:IsA("UICorner") then
+        local g = c :: any
+        local r = g.TopLeftRadius
+        if r == g.TopRightRadius and r == g.BottomLeftRadius and r == g.BottomRightRadius then
+            own.TopLeftRadius, own.TopRightRadius, own.BottomLeftRadius, own.BottomRightRadius = nil, nil, nil, nil
+            local default = (probeOf("UICorner") :: any).CornerRadius
+            own.CornerRadius = if (themed and themed.CornerRadius) or r ~= default then exportValue(r) else nil
+        elseif themed then
+            -- A token for all four radii no longer fits.
+            local keep: { [string]: string } = {}
+            for prop, token in pairs(themed) do
+                if prop ~= "CornerRadius" then
+                    keep[prop] = token
+                end
+            end
+            themed = keep
+            own.CornerRadius = nil
+        end
+    end
+    return own, if themed and next(themed) then themed else nil
+end
+
+-- The GUI under `root`, parents first, as inferSheet nodes, plus what the tree
+-- and apply need: the instances, the components rules will replace (comps),
+-- the ones that stay instances (kept), and what isn't GUI (outside).
+local function exportCollect(root: Instance): any
+    local themeValues = themeTokens()
+    local mentioned: { [string]: string } = {}
+    for _, name in ipairs(EXPORT_SCRIPT_SCAN) do
+        local ok, svc = pcall(function()
+            return game:GetService(name :: any)
+        end)
+        if not ok or not svc then
+            continue
+        end
+        for _, d in ipairs(svc:GetDescendants()) do
+            if d:IsA("LuaSourceContainer") then
+                local okSource, source = pcall(function()
+                    return (d :: any).Source
+                end)
+                if okSource and type(source) == "string" then
+                    for cls in pairs(EXPORT_COMPONENTS) do
+                        if not mentioned[cls] and string.find(source, cls, 1, true) then
+                            mentioned[cls] = pathOf(d) :: string
+                        end
+                    end
+                end
+            end
+        end
+    end
+    local nameCount: { [string]: number } = { [root.Name] = 1 }
+    for _, d in ipairs(root:GetDescendants()) do
+        nameCount[d.Name] = (nameCount[d.Name] or 0) + 1
+    end
+    local data: any = { nodes = {}, insts = {}, comps = {}, kids = {}, kept = {}, outside = {} }
+    local function visit(inst: Instance, parent: number?)
+        local i = #data.nodes + 1
+        local isGui = inst:IsA("GuiObject")
+        local own = ownValues(inst)
+        local node: any = {
+            class = inst.ClassName, name = inst.Name, parent = parent, style = isGui, unique = nameCount[inst.Name] == 1,
+            tags = inst:GetTags(), look = {}, content = {}, themed = themedProps(inst, own, themeValues), components = {},
+        }
+        for prop, v in pairs(own) do
+            if isGui and not EXPORT_KEEP[prop] then
+                node.look[prop] = v
+            else
+                node.content[prop] = v
+            end
+        end
+        data.nodes[i], data.insts[i], data.comps[i], data.kids[i] = node, inst, {}, {}
+        if parent then
+            table.insert(data.kids[parent], i)
+        end
+        local count: { [string]: number } = {}
+        for _, c in ipairs(inst:GetChildren()) do
+            count[c.ClassName] = (count[c.ClassName] or 0) + 1
+        end
+        for _, c in ipairs(inst:GetChildren()) do
+            if c:IsA("UIComponent") then
+                local cls = c.ClassName
+                local plain = #c:GetTags() > 0 or #c:GetChildren() > 0
+                for attr in pairs(c:GetAttributes()) do
+                    plain = plain or string.sub(attr, 1, #THEME_ATTR_PREFIX) ~= THEME_ATTR_PREFIX
+                end
+                local why: string? = nil
+                if not isGui then
+                    why = "its parent isn't a GuiObject"
+                elseif not EXPORT_COMPONENTS[cls] then
+                    why = "style rules can't make this class"
+                elseif count[cls] > 1 then
+                    why = `{count[cls]} {cls}s on one element`
+                elseif c.Name ~= cls then
+                    why = `it's named "{c.Name}", so a script may look for it`
+                elseif mentioned[cls] then
+                    why = `{mentioned[cls]} mentions {cls}`
+                elseif plain then
+                    why = "it has tags, attributes, or children"
+                end
+                if why then
+                    table.insert(data.kept, { path = pathOf(c), reason = why })
+                    visit(c, i)
+                else
+                    local props, themed = componentValues(c, themeValues)
+                    table.insert(node.components, { class = cls, props = props, themed = themed })
+                    table.insert(data.comps[i], { inst = c, class = cls, props = props })
+                end
+            elseif c:IsA("GuiObject") or c:IsA("LayerCollector") or c:IsA("Folder") then
+                visit(c, i)
+            elseif not (c:IsA("StyleLink") and inst == root) then
+                table.insert(data.outside, pathOf(c))
+            end
+        end
+    end
+    visit(root, nil)
+    return data
+end
+
+-- The structure tree in ui build spec form: content props, tags, attributes, children.
+local function exportSpec(data: any, tags: { [number]: { string } }, i: number): any
+    local node, inst = data.nodes[i], data.insts[i] :: Instance
+    local spec: any = { class = node.class, name = node.name }
+    for prop, v in pairs(node.content) do
+        spec[prop] = v
+    end
+    if inst:IsA("ScreenGui") then
+        -- ui build sets these two on every ScreenGui it makes.
+        spec.ResetOnSpawn = (inst :: any).ResetOnSpawn
+        spec.ZIndexBehavior = (inst :: any).ZIndexBehavior.Name
+    end
+    if inst:IsA("GuiObject") and i ~= 1 then
+        -- Order counts only under a layout; structure builds number the rest.
+        local parent = inst.Parent
+        spec.LayoutOrder = if parent and parent:FindFirstChildWhichIsA("UIGridStyleLayout") then (inst :: any).LayoutOrder else nil
+    end
+    local allTags = table.clone(node.tags)
+    for _, t in ipairs(tags[i] or {}) do
+        if not table.find(allTags, t) then
+            table.insert(allTags, t)
+        end
+    end
+    spec.tags = if #allTags > 0 then allTags else nil
+    local attrs = {}
+    for name, v in pairs(inst:GetAttributes()) do
+        if string.sub(name, 1, #THEME_ATTR_PREFIX) ~= THEME_ATTR_PREFIX then
+            local t = typeof(v)
+            attrs[name] = if t == "string" or t == "number" or t == "boolean" then v else { type = t, value = exportValue(v) }
+        end
+    end
+    spec.attributes = if next(attrs) then attrs else nil
+    local children = {}
+    for _, k in ipairs(data.kids[i]) do
+        table.insert(children, exportSpec(data, tags, k))
+    end
+    spec.children = if #children > 0 then children else nil
+    return spec
+end
+
+-- Convert `root` in place: tags, the sheet and its link, look values reset so
+-- the rules show, components replaced by ::pseudo-instances. What then differs
+-- from before (a rule losing to an existing one, a pseudo the engine can't
+-- make) is put back on the instance and reported.
+local function exportApply(root: Instance, sheetName: string, data: any, inferred: any): any
+    local before = {}
+    for i, node in ipairs(data.nodes) do
+        if node.style then
+            local g = data.insts[i] :: any
+            local props = {}
+            for prop in pairs(node.look) do
+                props[prop] = g[prop]
+            end
+            before[i] = { size = g.AbsoluteSize, pos = g.AbsolutePosition, props = props }
+        end
+    end
+    for i, list in pairs(inferred.tags) do
+        for _, t in ipairs(list) do
+            data.insts[i]:AddTag(t)
+        end
+    end
+    local styleResult = handlers.ui_style({
+        sheet = sheetName, tokens = inferred.tokens, rules = inferred.rules, base = false, link = { pathOf(root) },
+    })
+    if styleResult.error or styleResult.errors then
+        error(styleResult.error or table.concat(styleResult.errors, "; "), 0)
+    end
+    local reset = 0
+    for i, node in ipairs(data.nodes) do
+        if not node.style then
+            continue
+        end
+        local inst = data.insts[i] :: Instance
+        for prop in pairs(node.look) do
+            if not pcall(function()
+                (inst :: any):ResetPropertyToDefault(prop)
+            end) then
+                pcall(function()
+                    (inst :: any)[prop] = (probeOf(inst.ClassName) :: any)[prop]
+                end)
+            end
+            reset += 1
+            if inst:GetAttribute(THEME_ATTR_PREFIX .. prop) ~= nil then
+                inst:SetAttribute(THEME_ATTR_PREFIX .. prop, nil)
+            end
+        end
+        for _, c in ipairs(data.comps[i]) do
+            c.inst.Parent = nil
+        end
+    end
+    -- What the player would now see that differs from before.
+    local function differences(): { any }
+        local out = {}
+        for i = 1, #data.nodes do
+            local b = before[i]
+            if not b then
+                continue
+            end
+            local inst = data.insts[i] :: Instance
+            for prop, want in pairs(b.props) do
+                local got = styled(inst, prop)
+                if valueKey(exportValue(got)) ~= valueKey(exportValue(want)) then
+                    table.insert(out, { i = i, prop = prop, want = want, got = got })
+                end
+            end
+            for _, c in ipairs(data.comps[i]) do
+                if c.inst.Parent ~= nil then
+                    continue
+                end
+                local props = { EXPORT_COMPONENTS[c.class] }
+                if c.class == "UICorner" then
+                    props = { "TopLeftRadius", "TopRightRadius", "BottomLeftRadius", "BottomRightRadius" }
+                else
+                    for prop in pairs(c.props) do
+                        table.insert(props, prop)
+                    end
+                end
+                for _, prop in ipairs(props) do
+                    local ok, got = pcall(function()
+                        return (inst :: any):GetStyled(prop, "::" .. c.class)
+                    end)
+                    if not ok or valueKey(exportValue(got)) ~= valueKey(exportValue((c.inst :: any)[prop])) then
+                        table.insert(out, { i = i, comp = c, prop = prop, got = if ok then got else "no ::" .. c.class })
+                        break
+                    end
+                end
+            end
+        end
+        return out
+    end
+    -- Styles apply a few frames after a change.
+    local diffs = {}
+    for _ = 1, 6 do
+        task.wait(0.15)
+        diffs = differences()
+        if #diffs == 0 then
+            break
+        end
+    end
+    local restored: { any } = {}
+    for _, d in ipairs(diffs) do
+        local inst = data.insts[d.i] :: Instance
+        if d.comp then
+            d.comp.inst.Parent = inst
+            table.insert(restored, { path = pathOf(inst), component = d.comp.class, styled = { [d.prop] = exportValue(d.got) } })
+        else
+            (inst :: any)[d.prop] = d.want
+            table.insert(restored, { path = pathOf(inst), prop = d.prop, value = exportValue(d.want), styled = exportValue(d.got) })
+        end
+    end
+    if #diffs > 0 then
+        task.wait(0.15)
+    end
+    local moved = {}
+    for i = 1, #data.nodes do
+        local b = before[i]
+        if not b then
+            continue
+        end
+        local g = data.insts[i] :: any
+        local size: Vector2, pos: Vector2 = g.AbsoluteSize, g.AbsolutePosition
+        if (size - b.size).Magnitude > 1 or (pos - b.pos).Magnitude > 1 then
+            table.insert(moved, {
+                path = pathOf(g),
+                before = { math.floor(b.pos.X), math.floor(b.pos.Y), math.floor(b.size.X), math.floor(b.size.Y) },
+                after = { math.floor(pos.X), math.floor(pos.Y), math.floor(size.X), math.floor(size.Y) },
+            })
+        end
+    end
+    local removed = 0
+    for i = 1, #data.nodes do
+        for _, c in ipairs(data.comps[i]) do
+            if c.inst.Parent == nil then
+                c.inst:Destroy()
+                removed += 1
+            end
+        end
+    end
+    return { style = styleResult, reset = reset, components = removed, restored = restored, moved = moved }
+end
+
+handlers.ui_export = function(payload)
+    local root = resolvePath(payload.path)
+    if not root then
+        return { error = "path not found: " .. tostring(payload.path) }
+    end
+    if not (root:IsA("LayerCollector") or root:IsA("GuiObject")) then
+        return { error = `{root.ClassName} is no GUI; pass a ScreenGui (or a GuiObject in one)` }
+    end
+    local name = if type(payload.sheet) == "string" and payload.sheet ~= "" then payload.sheet else pascal(root.Name)
+    if name == "" then
+        name = "ExportedUI"
+    end
+    local data = exportCollect(root)
+    local inferred = inferSheet(data.nodes)
+    local elements, values, components, tagCount, tokenCount = 0, 0, 0, 0, 0
+    for _, node in ipairs(data.nodes) do
+        if node.style then
+            elements += 1
+            for _ in pairs(node.look) do
+                values += 1
+            end
+            components += #node.components
+        end
+    end
+    for _, list in pairs(inferred.tags) do
+        tagCount += #list
+    end
+    for _ in pairs(inferred.tokens) do
+        tokenCount += 1
+    end
+    local out: any = {
+        stats = { elements = elements, values = values, components = components, rules = #inferred.rules, tokens = tokenCount, tags = tagCount },
+        kept = if #data.kept > 0 then data.kept else nil,
+        not_in_tree = if #data.outside > 0 then data.outside else nil,
+    }
+    if payload.apply ~= true then
+        out.sheet = { sheet = name, base = false, tokens = inferred.tokens, rules = inferred.rules }
+        out.tree = exportSpec(data, inferred.tags, 1)
+        out.next = if root:IsA("ScreenGui")
+            then "apply:true converts this GUI in place as one undo step (scripts and names stay). `sheet` is a ui style call and `tree` a ui build mode:\"structure\" spec, for rebuilding it elsewhere."
+            else "`sheet` is a ui style call and `tree` a ui build mode:\"structure\" spec; apply:true converts a whole ScreenGui"
+        return out
+    end
+    if not root:IsA("ScreenGui") then
+        return { error = "apply converts a whole ScreenGui; pass its path (exporting one element is read-only)" }
+    end
+    local existing = findSheet(name)
+    local link = root:FindFirstChildOfClass("StyleLink")
+    local linked: Instance? = if link then (link :: any).StyleSheet else nil
+    if linked and linked ~= existing then
+        return { error = `{pathOf(root)} is already linked to {pathOf(linked)}; pass sheet:"{pathOf(linked)}" to add the rules there` }
+    end
+    if existing then
+        for _, other in ipairs(styledRoots(existing)) do
+            if other ~= root then
+                return { error = `{pathOf(existing)} also styles {pathOf(other)}; pick a new sheet name so these rules don't change that GUI` }
+            end
+        end
+    end
+    local ok, res = pcall(withRecording, "MCP ui export", function()
+        return exportApply(root, name, data, inferred)
+    end)
+    if not ok then
+        return { error = `apply failed, nothing changed: {res}` }
+    end
+    local warnings = {}
+    for _, r in ipairs(res.style.rules or {}) do
+        for _, w in ipairs(r.warnings or {}) do
+            table.insert(warnings, `{r.selector}: {w}`)
+        end
+    end
+    out.applied = {
+        sheet = res.style.sheet,
+        linked = pathOf(root),
+        tagged = tagCount,
+        reset = res.reset,
+        components = res.components,
+        restored = if #res.restored > 0 then res.restored else nil,
+        moved = if #res.moved > 0 then res.moved else nil,
+        warnings = if #warnings > 0 then warnings else nil,
+    }
+    if #res.restored > 0 then
+        out.applied.note = "restored: values the sheet didn't reproduce are back on the instances, so the GUI looks as before"
+    end
+    out.next = "check it with ui lint (screens [\"all\"]) and ui inspect. Scripts that read these props from the instances now get the defaults: read inst:GetStyled(prop). Class rules (e.g. TextLabel) also style elements scripts add later."
+    return out
+end
+
+end -- export
 end -- ui
 
 -- ---------------------------------------------------------------------------

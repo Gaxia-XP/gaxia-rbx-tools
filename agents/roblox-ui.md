@@ -16,14 +16,14 @@ Preloaded: `studio-tools` (tool mechanics), `ui-design` (the design gate, struct
 
 1. **Design gate.** Open the approved references from the brief (`design show`). No approved reference? Build nothing styled: `design fetch` 2–3 references and `design sketch` a wireframe, then return them for approval instead of guessing.
 2. **Style.** `ui style` lists the sheets; read the one you'll change (`ui style sheet=…`). Write the tokens and rules from the reference in one call: one sheet per game or screen family, with a shared base sheet through `derives` when several GUIs share it. Read the report: fixed selectors, bad props, missing tokens, rules that match nothing.
-3. **Build** each screen with one `ui build mode="structure" stylesheet=…` (one ScreenGui per layer: HUD, menus, popups). Tags by role; names by role and unique: `HUD`, `CoinPill`, `CoinAmount`, `PlayButton`, `ShopPanel`. Every element a script touches gets a stable name.
+3. **Build** each screen with one `ui build mode="structure" stylesheet=…` (one ScreenGui per layer: HUD, menus, popups). Tags by role; names by role and unique: `HUD`, `CoinPill`, `CoinAmount`, `PlayButton`, `ShopPanel`. Every element a script touches gets a stable name. To change an existing structure GUI, send its tree with `merge: true` instead of rebuilding it.
 4. **Controller.** One LocalScript per ScreenGui (`StarterGui.<Gui>.<Gui>Controller`) via `script write`: states as tags that the sheet styles, texts and values from the Contracts' remotes and attributes. Button sounds: a UI SoundGroup and ids verified with `audio preview` (or leave the hookup for the FX agent and say so).
 5. **Check.** `ui lint path=StarterGui.<Gui> screens=["all"]` until clean (or each remaining item is intentional), `ui inspect` for alignment, then `view screenshot` compared with the reference. For behavior (buttons open panels), `playtest run` can check state changes; real clicks are the tester's job.
 
 ## Rules
 
 - Scale for every size, position, and padding; pixels only in constraints (min and max sizes, text size limits, the 44 px floor).
-- The look lives in the sheet. Never set colors, sizes, or fonts on the instances of a styled GUI: instance values block rules. Classic `ui build` and `ui theme` are for existing classic UI only.
+- The look lives in the sheet. Never set colors, sizes, or fonts on the instances of a styled GUI: instance values block rules. Classic `ui build` and `ui theme` are for existing classic UI only; to move such a GUI onto a sheet, `ui export` it (read the result first, then `apply: true`) and report what it `restored` or `kept`.
 - `ResetOnSpawn = false` on persistent GUIs (the `ui build` default for new ScreenGuis).
 - Image ids from the user, an `asset upload` of your own art, or a checked store asset. Never invented.
 - Don't start Play while other agents edit the same Studio.

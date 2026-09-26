@@ -1,6 +1,6 @@
 ---
 name: ui-design
-description: Design-first workflow for Roblox game UI (HUDs, menus, shops, dialogs, inventories). The look must come from web references or be agreed with the user before building; it then becomes a StyleSheet (tokens and rules) that styles a structure-only GUI tree, checked with ui lint on phone, tablet, desktop, and VR screen sizes. Use for any GUI work; the roblox-ui agent preloads it.
+description: Design-first workflow for Roblox game UI (HUDs, menus, shops, dialogs, inventories). The look must come from web references or be agreed with the user before building; it then becomes a StyleSheet (tokens and rules) that styles a structure-only GUI tree, checked with ui lint on phone, tablet, desktop, and VR screen sizes. ui export moves existing GUIs onto a sheet. Use for any GUI work; the roblox-ui agent preloads it.
 user-invocable: false
 ---
 
@@ -28,14 +28,14 @@ New UI is built in two layers:
 
 One rule restyles every matching element on every screen, container queries adapt the layout to the screen, and the sheets open in Studio's Style Editor. The order: design gate → `ui style` → `ui build mode="structure" stylesheet=…` → controller script → `ui lint screens=["all"]`.
 
-Classic builds (§10) put the look on each instance instead. Use them only to edit existing classic UI or when the user asks, and never on a styled GUI: a property set on an instance overrides every rule for it.
+Classic builds (§11) put the look on each instance instead. Use them only to edit existing classic UI or when the user asks, and never on a styled GUI: a property set on an instance overrides every rule for it. To move an existing classic or hand-made GUI onto a sheet, use `ui export` (§10).
 
 ## 3. Layout rules
 
 - **Scale, not Offset.** Sizes, positions, paddings, gaps, and corner radii are Scale (`[0.8, 0, 0.9, 0]`, `[0.05, 0]`), so the UI grows and shrinks with the screen. Pixels only for limits: `::UISizeConstraint` MinSize/MaxSize, `::UITextSizeConstraint` MinTextSize/MaxTextSize, stroke Thickness, and the 44 px touch floor. Never mix Scale and Offset in one value. `ui lint` flags pixel sizes (`offset_size`).
 - **Keep shapes** with `::UIAspectRatioConstraint` (panels, icons, square buttons). Padding in Scale is a fraction of the element's own width (left, right) and height (top, bottom).
 - **Anchor what you center:** `AnchorPoint [0.5, 0.5]` + `Position [0.5, 0, 0.5, 0]`.
-- **Safe areas.** Keep content out of the top bar (leave `IgnoreGuiInset` false). On mobile the thumbstick sits bottom-left and the jump button bottom-right: put action buttons above or beside them.
+- **Safe areas.** Keep content out of the top bar and the notch: leave `ScreenInsets` at CoreUISafeInsets (`IgnoreGuiInset` false). Lint flags buttons and text in a ScreenGui set to None or DeviceSafeInsets (`screen_insets`). On mobile the thumbstick sits bottom-left and the jump button bottom-right: put action buttons above or beside them.
 - **Touch targets** ≥ 44 px on the smallest screen. A base rule sets the floor; lint checks it (`small_target`).
 - **Text.** `TextScaled` + `::UITextSizeConstraint` (MinTextSize 14, MaxTextSize 32–36). The box's height sets the size, so give text a height that renders at least MinTextSize on `phone_small` (lint: `text_overflow`). Two fonts at most.
 - **Color.** 1 primary + 1 accent + neutrals. Text needs 4.5:1 contrast against its background (3:1 for large text).
@@ -125,6 +125,7 @@ The structure build wraps each ScreenGui's content in a full-size `Screen` frame
 - Look props in the tree are still set, and reported: on an instance they block the sheet's rules. Shorthands (`corner`, `list`, …) are refused: write `::UICorner` and `::UIListLayout` rules instead.
 - Every ScreenGui gets the `Screen` frame, a StyleLink to `stylesheet`, `ResetOnSpawn` false, and `ZIndexBehavior` Sibling. `ui style sheet=… link=["StarterGui.X"]` links an existing GUI.
 - Tag by role (`Panel`, `Card`, `Buy`); give every element a script touches a unique name.
+- **Patch, don't rebuild.** To change an existing structure GUI, send its tree again with `"merge": true`. Children match by name; props and attributes are set, `tags` replaces the tag list, and missing children are built. GuiObjects the tree doesn't list are reported in `extra`, and `"prune": true` deletes them. Scripts and other non-GUI children stay. A class change is refused: delete or rename that element first.
 
 ## 7. Scripts and styles
 
@@ -171,18 +172,34 @@ Lint the open state: a closed panel is off screen on purpose.
 - A sheet with derives gets no base rules (the base sheet has them).
 - A theme can be a sheet of tokens only, derived at a higher priority than the base.
 
-## 10. Classic mode
+## 10. Convert an existing GUI (`ui export`)
+
+A GUI built the classic way, or by hand in Studio, keeps its look on the instances. `ui export path=StarterGui.<Gui>` reads it as a sheet and a structure tree and changes nothing:
+
+- `sheet` is a `ui style` call. What every element of a class shares becomes a class rule (`TextLabel`), sizes and positions aside. What same-named elements share becomes a role rule: the name without its trailing number is the tag (`Slot3` → `.Slot`). The rest goes to `#Name`, or to a variant tag (`.Card.Card2`) when the name repeats. UI components become `::` rules, and `ui theme` tokens and colors used by two rules become tokens.
+- `tree` is a `ui build mode="structure"` spec: classes, names, tags, texts, images, and LayoutOrder under layouts.
+- `kept` lists components that stay instances, each with its reason: a script may look for it (renamed, doubled, named in a script, or carrying tags or attributes), or rules can't make it. `not_in_tree` lists scripts and other non-GUI children.
+
+`"apply": true` converts the ScreenGui in place as one undo step: it adds the tags, writes the sheet (`sheet`, default the GUI's name) and links it, resets the moved props to their defaults, and replaces the components with `::` rules. Names and scripts stay. Then it compares what the player sees with before: a value the sheet doesn't reproduce (an existing rule that wins, for example) goes back on the instance and is listed in `restored`, and `moved` lists elements whose size or position changed. Only a whole ScreenGui converts; exporting one element is read-only.
+
+After converting:
+
+1. Scripts that read look props from the instances now get the defaults: switch them to `GetStyled` (§7).
+2. Class rules also style elements that scripts add later; give those their own tags if they should look different.
+3. Rename tokens that read badly (`BottomBorder` → `Danger`), and move pixel sizes to Scale (§3). Then `ui lint screens=["all"]`.
+
+## 11. Classic mode
 
 For existing classic UI, or when the user asks: store tokens with `ui theme` (`{"primary": "#F5B82E", "surface": "#1E2433", "text": "#F2F4F8", "radius": 12, "font": "GothamBold"}` in ReplicatedStorage.UITheme), then `ui build` with `"$primary"` values and shorthands (`corner`, `stroke`, `padding`, `list`, `grid`, `aspect`, `text_size`, `gradient`, `size_constraint`, `scale`). Tokens `font` and `text` become every text element's default. Changing a token restyles everything built with it (`ui theme` reports `restyled`), but sizes stay on each instance, so give containers Scale sizes and constraints yourself. Scripts read runtime colors from `ReplicatedStorage.UITheme:GetAttribute("primary")`. `ui lint screens=["all"]` works the same.
 
-## 11. Check it
+## 12. Check it
 
 1. `ui lint path=StarterGui.<Gui> screens=["all"]` lays the GUI out on 7 virtual screens and reports issues per screen, plus each screen's panel sizes, smallest button, and smallest text. The presets are the ScreenGui sizes of `phone_small` 640×360, `phone` 749×368 (iPhone 13 Pro), `tablet` 1024×768, `tablet_large` 1366×1024, `desktop` 1280×720, `desktop_hd` 1920×1080, and `vr` 687×678 (Quest 3). iPads differ by model: add the target's landscape size as `"WxH"` (`"1180x820"` iPad 10th gen and Air 11", `"1194x834"` iPad Pro 11", `"1133x744"` iPad mini). Fix until clean, or explain each remaining item.
 2. `ui inspect` shows the layout as text (absolute sizes, styled colors, tags, `::` helpers): cheaper than a screenshot for checking alignment.
 3. `view screenshot` once per screen, compared side by side with the approved reference (`design show`).
 4. `look_by_eye` in the lint result lists what numbers can't show (hover and press colors, transitions, shadows, VR in Play mode). Ask the user to check those.
 
-## 12. Done checklist
+## 13. Done checklist
 
 - [ ] The look traces to an approved reference or user direction (name it in your report).
 - [ ] Every size, color, and font lives in the sheet as rules and tokens; the tree holds only structure (no `rule_blocked`).

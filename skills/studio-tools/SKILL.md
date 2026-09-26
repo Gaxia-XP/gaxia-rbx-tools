@@ -94,6 +94,8 @@ Every property value is converted to the property's real type, so JSON works eve
 | Trees, rocks, props over terrain | `build scatter` |
 | Several scripts | `script write items=[…]` |
 | A whole screen of UI | one `ui style` with every rule, then one `ui build mode="structure" tree=…` |
+| Changes to that screen | the same `ui build` with `merge: true` (matches children by name) |
+| An existing GUI with its look on the instances | `ui export` (read the sheet it proposes), then `ui export apply=true` |
 | Anything the tools can't express | one `script run` with the loop inside |
 
 Every write is one undo step.
