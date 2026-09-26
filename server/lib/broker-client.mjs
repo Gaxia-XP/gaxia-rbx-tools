@@ -60,6 +60,8 @@ const SPAWN_CONNECT_RETRIES = 40;  // STEP C: 40 × 50ms ≈ 2s for a detached c
 const SPAWN_BACKOFF_MS = 50;
 const HEALTH_TIMEOUT_MS = 1_500;
 const FE_HEARTBEAT_MS = 10_000;    // §3.6 free-running cadence
+const REELECT_JITTER_MS = 250;     // random 0–250ms before a re-election, so orphans don't stampede
+const BROKER_GONE = new Set(["ECONNREFUSED", "ECONNRESET"]); // the broker died, not just slow
 
 const delay = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -172,10 +174,10 @@ async function probeHealth({ port, host }) {
   return { kind: "stranger" };
 }
 
-/** STEP B/C connect: returns a CLIENT BrokerClient, an {__stranger} sentinel, or null. */
-async function connect({ port, host, authToken, sessionId, brandPrefix }) {
+/** STEP B/C connect: returns a CLIENT connection, an {__stranger} sentinel, or null. */
+async function connect({ port, host, brandPrefix }) {
   const probe = await probeHealth({ port, host });
-  if (probe.kind === "broker") return makeRemoteClient({ port, host, authToken, sessionId, brokerId: probe.brokerId });
+  if (probe.kind === "broker") return { role: "client", port, httpServer: null, brokerId: probe.brokerId };
   if (probe.kind === "older") throw new Error(`${brandPrefix} an older/incompatible MCP server holds ${host}:${port} — restart it to upgrade`);
   if (probe.kind === "stranger") return { __stranger: true }; // caller decides fatal after retry window
   return null; // unreachable — retry
@@ -216,9 +218,14 @@ function spawnDetachedBroker({ port, host, authToken }) {
 // ── Remote client (role:"client") — every method is an HTTP round-trip ──
 // Also serves the in-proc leader, which points it at its own bound loopback port
 // (there is no in-proc session API on the real broker-core).
-function makeRemoteClient({ port, host, authToken, sessionId, brokerId, httpServer = null, role = "client" }) {
+// port / httpServer / role / brokerId change when a re-election moves this
+// session to a new broker (or makes it the leader).
+function makeRemoteClient({ port, host, authToken, sessionId, brokerId, httpServer = null, role = "client", reelect = null }) {
   let sessionToken = "";
   let currentBrokerId = brokerId;
+  let stopped = false;   // set by stopHeartbeat(): a session in teardown must not re-elect
+  let generation = 0;    // bumped per re-election, so a late failure doesn't elect twice
+  let recovering = null; // the in-flight re-election, shared by concurrent callers
   const cwd = process.cwd();
   const baseHeaders = () => {
     const h = {};
@@ -255,34 +262,67 @@ function makeRemoteClient({ port, host, authToken, sessionId, brokerId, httpServ
     if (!sessionToken) await register();
   }
 
+  // ── Re-election ──
+  // The broker we talk to can die under us: an in-proc leader dies with its
+  // session. Re-run the election (bind and lead, or connect to whoever won),
+  // then register again under the same session id. The random jitter spreads
+  // out orphaned sessions; the OS bind picks exactly one leader regardless.
+  function recover(seenGeneration) {
+    if (recovering) return recovering;
+    if (seenGeneration !== generation) return Promise.resolve(); // already re-elected since that call started
+    if (stopped || !reelect) return Promise.reject(new Error("broker connection lost"));
+    recovering = (async () => {
+      await delay(Math.floor(Math.random() * REELECT_JITTER_MS));
+      const next = await reelect();
+      ({ port, httpServer, role } = next);
+      currentBrokerId = next.brokerId;
+      sessionToken = "";
+      generation++;
+      await register();
+    })().finally(() => { recovering = null; });
+    return recovering;
+  }
+
+  // One session-plane round-trip. `build` returns the request options and is
+  // called per attempt, so a retry carries the new port, token, and session id.
+  // A broker that is gone (refused or reset) triggers one re-election + retry.
+  async function call(build) {
+    const seen = generation;
+    try {
+      await ensureRegistered();
+      return await httpJson({ port, host, ...build() });
+    } catch (err) {
+      if (!BROKER_GONE.has(err && err.code)) throw err;
+      await recover(seen);
+      return httpJson({ port, host, ...build() });
+    }
+  }
+
   async function heartbeat() {
-    await ensureRegistered();
-    const r = await httpJson({ port, host, method: "POST", path: "/fe/heartbeat", headers: baseHeaders(), body: { session_id: sessionId } });
+    const r = await call(() => ({ method: "POST", path: "/fe/heartbeat", headers: baseHeaders(), body: { session_id: sessionId } }));
     if (r.status === 401) { await register(); return heartbeat(); }
     if (r.json && r.json.brokerId && r.json.brokerId !== currentBrokerId) { await register(); }
     return r.json || { ok: false };
   }
 
   async function submitTo(studioId, type, payload, timeoutMs = 30_000) {
-    await ensureRegistered();
     payload = watchdogBudget(payload, timeoutMs); // anti-wedge (see http-bridge.watchdogBudget)
-    const r = await httpJson({
-      port, host, method: "POST", path: "/session/submit", headers: baseHeaders(),
+    const r = await call(() => ({
+      method: "POST", path: "/session/submit", headers: baseHeaders(),
       body: { session_id: sessionId, type, payload, target: studioId, timeout_ms: timeoutMs },
       timeoutMs: timeoutMs + 5_000,
-    }).catch(() => ({ json: null }));
+    })).catch(() => ({ json: null }));
     if (r.json == null) return { error: "broker connection lost — retried; rerun the tool", code: "NO_BROKER" };
     return r.json;
   }
 
   async function submit(type, payload, timeoutMs = 30_000) {
-    await ensureRegistered();
     payload = watchdogBudget(payload, timeoutMs); // anti-wedge (see http-bridge.watchdogBudget)
-    const r = await httpJson({
-      port, host, method: "POST", path: "/session/submit", headers: baseHeaders(),
+    const r = await call(() => ({
+      method: "POST", path: "/session/submit", headers: baseHeaders(),
       body: { session_id: sessionId, type, payload, timeout_ms: timeoutMs },
       timeoutMs: timeoutMs + 5_000,
-    }).catch(() => ({ json: null }));
+    })).catch(() => ({ json: null }));
     if (r.json == null) return { error: "broker connection lost — retried; rerun the tool", code: "NO_BROKER" };
     return r.json;
   }
@@ -297,25 +337,23 @@ function makeRemoteClient({ port, host, authToken, sessionId, brokerId, httpServ
   // commands (__stop_play/__assign_studio_id) run in the plugin's control loop,
   // whose handlers are non-yielding one-liners and are never watched.
   async function submitControl(target, type, payload, timeoutMs = 30_000) {
-    await ensureRegistered();
-    const r = await httpJson({
-      port, host, method: "POST", path: "/session/submit", headers: baseHeaders(),
+    const r = await call(() => ({
+      method: "POST", path: "/session/submit", headers: baseHeaders(),
       body: { session_id: sessionId, type, payload, target: target || undefined, control: true, timeout_ms: timeoutMs },
       timeoutMs: timeoutMs + 5_000,
-    }).catch(() => ({ json: null }));
+    })).catch(() => ({ json: null }));
     if (r.json == null) return { error: "broker connection lost — retried; rerun the tool", code: "NO_BROKER" };
     return r.json;
   }
 
   // ── Fan-out (target:"all") — broker-core resolves { fanout, results, ok, failed } ──
   async function fanoutSubmit(type, payload, timeoutMs = 30_000) {
-    await ensureRegistered();
     payload = watchdogBudget(payload, timeoutMs); // anti-wedge (see http-bridge.watchdogBudget)
-    const r = await httpJson({
-      port, host, method: "POST", path: "/session/submit", headers: baseHeaders(),
+    const r = await call(() => ({
+      method: "POST", path: "/session/submit", headers: baseHeaders(),
       body: { session_id: sessionId, type, payload, target: "all", timeout_ms: timeoutMs },
       timeoutMs: timeoutMs + 5_000,
-    }).catch(() => ({ json: null }));
+    })).catch(() => ({ json: null }));
     if (r.json == null) return { fanout: true, results: [], ok: 0, failed: 0, error: "broker connection lost", code: "NO_BROKER" };
     return r.json;
   }
@@ -323,20 +361,18 @@ function makeRemoteClient({ port, host, authToken, sessionId, brokerId, httpServ
   // ── Resolve one studio for the caller (used to PIN a composite mesh build) ──
   // Returns the registry envelope verbatim: { ok, studioId, via } | { error, code, ... }.
   async function resolveSessionTarget(explicitTarget) {
-    await ensureRegistered();
-    const r = await httpJson({
-      port, host, method: "POST", path: "/session/resolve-target", headers: baseHeaders(),
+    const r = await call(() => ({
+      method: "POST", path: "/session/resolve-target", headers: baseHeaders(),
       body: { session_id: sessionId, target: explicitTarget || undefined },
-    }).catch(() => ({ json: null }));
+    })).catch(() => ({ json: null }));
     if (r.json == null) return { error: "broker connection lost", code: "NO_BROKER" };
     return r.json;
   }
 
   async function getStatus() {
-    await ensureRegistered();
-    const r = await httpJson({
-      port, host, path: `/session/${encodeURIComponent(sessionId)}/status`, headers: baseHeaders(),
-    }).catch(() => ({ json: null }));
+    const r = await call(() => ({
+      path: `/session/${encodeURIComponent(sessionId)}/status`, headers: baseHeaders(),
+    })).catch(() => ({ json: null }));
     if (r.json == null) {
       return { pluginConnected: false, msSinceLastPoll: null, queued: 0, inFlight: 0, ready: false, paired: false, error: "broker connection lost", code: "NO_BROKER" };
     }
@@ -353,12 +389,10 @@ function makeRemoteClient({ port, host, authToken, sessionId, brokerId, httpServ
   }
 
   const listStudios = async () => {
-    await ensureRegistered();
-    return (await httpJson({ port, host, path: "/session/list", headers: baseHeaders() }).catch(() => ({ json: {} }))).json || {};
+    return (await call(() => ({ path: "/session/list", headers: baseHeaders() })).catch(() => ({ json: {} }))).json || {};
   };
   const attachStudio = async (target, claim) => {
-    await ensureRegistered();
-    return (await httpJson({ port, host, method: "POST", path: "/session/attach", headers: baseHeaders(), body: { session_id: sessionId, target, claim } })).json;
+    return (await call(() => ({ method: "POST", path: "/session/attach", headers: baseHeaders(), body: { session_id: sessionId, target, claim } }))).json;
   };
   // detach_studio: documented two-form semantics.
   //   no target  → self-unpair (drop THIS session's own pair) via /session/unpair.
@@ -368,19 +402,18 @@ function makeRemoteClient({ port, host, authToken, sessionId, brokerId, httpServ
   //                resolve the same id/label forms attach_studio accepts (§5.6)
   //                first, then POST the concrete studio_id.
   const detachStudio = async (target) => {
-    await ensureRegistered();
     const t = typeof target === "string" ? target.trim() : "";
     if (!t) {
-      return (await httpJson({ port, host, method: "POST", path: "/session/unpair", headers: baseHeaders(), body: { session_id: sessionId } })).json;
+      return (await call(() => ({ method: "POST", path: "/session/unpair", headers: baseHeaders(), body: { session_id: sessionId } }))).json;
     }
     const resolved = await resolveSessionTarget(t);
     if (resolved && resolved.error) return resolved; // surface UNKNOWN/AMBIGUOUS_TARGET verbatim
     const studioId = resolved && resolved.studioId;
     if (!studioId) return { error: "UNKNOWN_TARGET", code: "UNKNOWN_TARGET", message: `no studio matches '${t}'` };
-    return (await httpJson({
-      port, host, method: "POST", path: "/session/detach-studio", headers: baseHeaders(),
+    return (await call(() => ({
+      method: "POST", path: "/session/detach-studio", headers: baseHeaders(),
       body: { session_id: sessionId, studio_id: studioId },
-    })).json;
+    }))).json;
   };
   const sessionStatus = async () => getStatus();
 
@@ -389,11 +422,14 @@ function makeRemoteClient({ port, host, authToken, sessionId, brokerId, httpServ
   hbTimer.unref?.();
 
   return {
-    role, get brokerId() { return currentBrokerId; }, httpServer,
+    // Getters: a re-election can change all three (see recover()).
+    get role() { return role; }, get brokerId() { return currentBrokerId; }, get httpServer() { return httpServer; },
     submit, submitTo, submitControl, fanoutSubmit, resolveSessionTarget,
     getStatus, register, heartbeat, deregister,
     listStudios, attachStudio, detachStudio, sessionStatus,
-    stopHeartbeat: () => clearInterval(hbTimer),
+    // Session teardown: stop heartbeating and never re-elect again, so a
+    // closing session can't bind a fresh in-proc broker on its way out.
+    stopHeartbeat: () => { stopped = true; clearInterval(hbTimer); },
   };
 }
 
@@ -427,21 +463,18 @@ function tryListenBroker({ port, host, authToken, brandPrefix }) {
   });
 }
 
-export async function ensureBroker({ port, host = "127.0.0.1", authToken = "", brandPrefix = "[roblox-mcp]", sessionId } = {}) {
-  if (!sessionId) sessionId = loadOrMintSessionId();
-  // Resolve the machine token once (C4): same source the detached child will use.
-  if (!authToken) authToken = loadOrMintMachineToken();
-
+/**
+ * The §3.2 election, STEP A → B → C. Resolves a connection
+ * { role, port, httpServer, brokerId } — role "inproc" when we won the bind —
+ * or throws. Runs at startup and again whenever a client finds its broker gone.
+ */
+async function elect({ port, host, authToken, brandPrefix }) {
   // STEP A — try to become the in-proc leader (direct bind of the real server).
   const a = await tryListenBroker({ port, host, authToken, brandPrefix });
   if (a.won) {
     // No in-proc session API exists on broker-core; the leader drives its OWN
     // loopback port like a client, tagged role:"inproc" + exposing httpServer.
-    const boundPort = a.httpServer.address().port;
-    return makeRemoteClient({
-      port: boundPort, host, authToken, sessionId,
-      brokerId: a.brokerId, httpServer: a.httpServer, role: "inproc",
-    });
+    return { role: "inproc", port: a.httpServer.address().port, httpServer: a.httpServer, brokerId: a.brokerId };
   }
   if (a.errno && a.errno !== "EADDRINUSE") {
     throw new Error(`${brandPrefix} FATAL: cannot bind ${host}:${port}: ${a.errno}`);
@@ -449,7 +482,7 @@ export async function ensureBroker({ port, host = "127.0.0.1", authToken = "", b
 
   // STEP B — lost the bind: connect to whoever holds the port.
   for (let i = 0; i < CONNECT_RETRIES; i++) {
-    const c = await connect({ port, host, authToken, sessionId, brandPrefix }); // may throw on "older"
+    const c = await connect({ port, host, brandPrefix }); // may throw on "older"
     if (c && !c.__stranger) return c;
     if (c && c.__stranger && i >= CONNECT_RETRIES - 1) {
       throw new Error(`${brandPrefix} FATAL: ${host}:${port} is held by a non-broker process`);
@@ -461,9 +494,18 @@ export async function ensureBroker({ port, host = "127.0.0.1", authToken = "", b
   // a detached broker, then connect-or-throw.
   spawnDetachedBroker({ port, host, authToken });
   for (let i = 0; i < SPAWN_CONNECT_RETRIES; i++) {
-    const c = await connect({ port, host, authToken, sessionId, brandPrefix });
+    const c = await connect({ port, host, brandPrefix });
     if (c && !c.__stranger) return c;
     await delay(SPAWN_BACKOFF_MS);
   }
   throw new Error(`${brandPrefix} FATAL: cannot reach or start broker on ${host}:${port}`);
+}
+
+export async function ensureBroker({ port, host = "127.0.0.1", authToken = "", brandPrefix = "[roblox-mcp]", sessionId } = {}) {
+  if (!sessionId) sessionId = loadOrMintSessionId();
+  // Resolve the machine token once (C4): same source the detached child will use.
+  if (!authToken) authToken = loadOrMintMachineToken();
+  const reelect = () => elect({ port, host, authToken, brandPrefix });
+  const conn = await reelect();
+  return makeRemoteClient({ ...conn, host, authToken, sessionId, reelect });
 }
