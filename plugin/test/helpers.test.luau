@@ -172,5 +172,41 @@ check("token alias", tokenValue("$Other", "Color3") == "$Other")
 check("token number", tokenValue(12, "number") == 12)
 check("token bad number", select(2, tokenValue("x", "number")) ~= nil)
 check("token plain string", tokenValue("Hello", nil) == "Hello")
+-- distinctTargets: a small tree of mock instances. Car holds four Wheels, each
+-- with a Script, so a path through Wheel only ever reaches the first one.
+local function node(name, parent)
+    local n = { Name = name, Parent = parent, children = {} }
+    function n:GetChildren() return table.clone(self.children) end
+    function n:GetFullName()
+        return if self.Parent ~= game then self.Parent:GetFullName() .. "." .. self.Name else self.Name
+    end
+    if parent ~= game then table.insert(parent.children, n) end
+    return n
+end
+local function has(list, text)
+    for _, s in ipairs(list) do
+        if string.find(s, text, 1, true) then return true end
+    end
+    return false
+end
+local ws = node("Workspace", game)
+local car = node("Car", ws)
+local firstScript
+for i = 1, 4 do
+    local script = node("Script", node("Wheel", car))
+    if i == 1 then firstScript = script end
+end
+local door = node("Door", car)
+local u, w = distinctTargets({ firstScript, firstScript, firstScript, firstScript })
+check("targets repeat once", #u == 1 and u[1] == firstScript, #u)
+check("targets repeat warned", has(w, "Workspace.Car.Wheel.Script: 4 paths"), table.concat(w, " | "))
+check("targets shared name warned", has(w, "Workspace.Car.Wheel: 4 siblings"), table.concat(w, " | "))
+check("targets shared name points on", has(w, "explore find") and has(w, "script run"), table.concat(w, " | "))
+check("targets two warnings", #w == 2, table.concat(w, " | "))
+u, w = distinctTargets({ car, door })
+check("targets distinct kept", #u == 2 and u[1] == car and u[2] == door, #u)
+check("targets distinct quiet", #w == 0, table.concat(w, " | "))
+u, w = distinctTargets({ firstScript, firstScript.Parent })
+check("targets shared name once", #u == 2 and #w == 1, table.concat(w, " | "))
 print(("%d passed, %d failed"):format(passed, failed))
 if failed > 0 then error("tests failed") end
