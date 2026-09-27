@@ -355,6 +355,93 @@ test("REQUIRED: two simultaneous FEs race the same port — exactly one leader, 
 });
 
 // ───────────────────────────────────────────────────────────────────────────
+// Re-election: when the in-proc leader's session exits, its broker dies with
+// it. The surviving sessions must re-run the election on their next call
+// instead of failing with ECONNREFUSED until they are restarted.
+// ───────────────────────────────────────────────────────────────────────────
+// Kill a leader the way its process exit would: no heartbeat, no listener,
+// and every open socket (keep-alive included) dropped.
+function killLeader(leader) {
+  leader.stopHeartbeat();
+  leader.httpServer.close();
+  leader.httpServer.closeAllConnections();
+}
+
+test("re-election: a client whose leader died becomes the leader; listStudios and submit then work", async () => {
+  const port = await freePort();
+  const a = await ensureBroker({ port, host: "127.0.0.1", authToken: "", brandPrefix: "[t]", sessionId: "a0a0a0a0-0000-0000-0000-00000000000a" });
+  const bSid = "b0b0b0b0-0000-0000-0000-00000000000b";
+  const b = await ensureBroker({ port, host: "127.0.0.1", authToken: "", brandPrefix: "[t]", sessionId: bSid });
+  assert.equal(a.role, "inproc");
+  assert.equal(b.role, "client");
+  await b.register();
+  const oldBrokerId = b.brokerId;
+  killLeader(a);
+  try {
+    const list = await b.listStudios();
+    assert.ok(Array.isArray(list.studios), `listStudios works after the leader died: ${JSON.stringify(list)}`);
+    assert.equal(b.role, "inproc", "B re-ran the election and won the bind");
+    assert.ok(b.httpServer, "the new leader exposes its httpServer (server.mjs teardown closes it)");
+    assert.equal(b.httpServer.address().port, port, "the new leader holds the configured port");
+    assert.notEqual(b.brokerId, oldBrokerId, "B registered with the new broker");
+    const h = await getHealth(port);
+    assert.equal(h.json.brokerId, b.brokerId);
+
+    const r = await b.submit("ping", { x: 1 }, 300);
+    assert.equal(r.code, "NO_TARGET", `submit reaches the new broker: ${JSON.stringify(r)}`);
+    const st = await b.getStatus();
+    assert.equal(st.code, undefined, `getStatus reaches the new broker: ${JSON.stringify(st)}`);
+  } finally {
+    b.stopHeartbeat();
+    b.httpServer?.close();
+  }
+});
+
+test("re-election: the heartbeat notices a dead leader and re-elects", async () => {
+  const port = await freePort();
+  const a = await ensureBroker({ port, host: "127.0.0.1", authToken: "", brandPrefix: "[t]", sessionId: "a1a1a1a1-0000-0000-0000-00000000000a" });
+  const b = await ensureBroker({ port, host: "127.0.0.1", authToken: "", brandPrefix: "[t]", sessionId: "b1b1b1b1-0000-0000-0000-00000000000b" });
+  await b.register();
+  killLeader(a);
+  try {
+    const hb = await b.heartbeat();
+    assert.equal(hb.ok, true, `heartbeat succeeds against the new broker: ${JSON.stringify(hb)}`);
+    assert.equal(b.role, "inproc");
+  } finally {
+    b.stopHeartbeat();
+    b.httpServer?.close();
+  }
+});
+
+test("re-election: two orphaned clients — exactly one becomes leader, the other connects to it", async () => {
+  const port = await freePort();
+  const a = await ensureBroker({ port, host: "127.0.0.1", authToken: "", brandPrefix: "[t]", sessionId: "a2a2a2a2-0000-0000-0000-00000000000a" });
+  const b = await ensureBroker({ port, host: "127.0.0.1", authToken: "", brandPrefix: "[t]", sessionId: "b2b2b2b2-0000-0000-0000-00000000000b" });
+  const c = await ensureBroker({ port, host: "127.0.0.1", authToken: "", brandPrefix: "[t]", sessionId: "c2c2c2c2-0000-0000-0000-00000000000c" });
+  await b.register();
+  await c.register();
+  killLeader(a);
+  const clients = [b, c];
+  try {
+    const [lb, lc] = await Promise.all([b.listStudios(), c.listStudios()]);
+    assert.ok(Array.isArray(lb.studios) && Array.isArray(lc.studios), `both calls succeed: ${JSON.stringify([lb, lc])}`);
+    const leaders = clients.filter((x) => x.role === "inproc");
+    const followers = clients.filter((x) => x.role === "client");
+    assert.equal(leaders.length, 1, `exactly one leader (roles=${clients.map((x) => x.role)})`);
+    assert.equal(followers.length, 1, "the other connected as a client");
+    assert.equal(followers[0].brokerId, leaders[0].brokerId, "the follower talks to the new leader's broker");
+    // Both sessions are registered with the one surviving broker.
+    const list = await leaders[0].listStudios();
+    const ids = list.sessions.map((s) => s.sessionId).sort();
+    assert.deepEqual(ids, ["b2b2b2b2-0000-0000-0000-00000000000b", "c2c2c2c2-0000-0000-0000-00000000000c"],
+      "both sessions kept their ids and registered with the new broker");
+  } finally {
+    for (const x of clients) x.stopHeartbeat();
+    for (const x of clients) x.httpServer?.close();
+  }
+});
+
+// ───────────────────────────────────────────────────────────────────────────
 // Step 13: REQUIRED — detached-spawn env ALLOWLIST (no secret leakage)
 // ───────────────────────────────────────────────────────────────────────────
 test("REQUIRED: detached spawn env is an allowlist — no ROBLOX_OPEN_CLOUD_* / *_KEY leaks", async () => {

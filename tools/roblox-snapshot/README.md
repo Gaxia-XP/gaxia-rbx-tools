@@ -56,7 +56,7 @@ Run it at the **same time every day** so snapshots land at a consistent UTC hour
 
 ## How the Trend Scan uses it
 
-`history.csv` is a **real Tier-1 growth source**. When it exists, the `roblox-trends` skill's API recipes (Recipe 4) and the `roblox-trend-researcher` agent prefer it over tracker estimates for week-over-week growth on watchlist games. Discovery of *which* games to watch still comes from web research — add new breakouts to the watchlist as the Trend Scan names them.
+`history.csv` is a **real Tier-1 growth source**. When it exists, the `roblox-trends` skill's API recipes (Recipe 4) and the `roblox-trend-researcher` agent prefer it over tracker estimates for week-over-week growth on watchlist games. Discovery of *which* games to watch comes from the Trend Scan (web research plus Roblox's own Charts and search) — add new breakouts to the watchlist as the Trend Scan names them.
 
 ## Limits
 

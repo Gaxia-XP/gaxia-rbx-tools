@@ -151,6 +151,22 @@ test("body over 8MB cap -> 413 payload too large, server stays alive", async () 
   assert.equal(health.status, 200);
 });
 
+test("oversize bodies sent at once each get a readable 413", async () => {
+  // Closing a socket while its client is still uploading makes TCP reset it,
+  // and a Windows client then loses the 413 unread (read ECONNRESET). Several
+  // big uploads at once made that near-certain on Windows.
+  const big = Buffer.alloc(16 * 1024 * 1024, "x");
+  const results = await Promise.all(
+    Array.from({ length: 8 }, () => req(PORT, { method: "POST", path: "/submit", body: big }))
+  );
+  for (const res of results) {
+    assert.equal(res.status, 413);
+    assert.match(res.body, /payload too large/);
+  }
+  const health = await req(PORT, { path: "/health" });
+  assert.equal(health.status, 200);
+});
+
 test("EADDRINUSE -> server.mjs exits 1 with FATAL log", async () => {
   // Bind a holder on a fresh port, then spawn server.mjs on the SAME port.
   const holder = http.createServer(() => {});

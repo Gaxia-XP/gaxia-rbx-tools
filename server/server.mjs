@@ -37,7 +37,7 @@ import { simulateInputOS, screenshotDiff, captureStudioWindow, captureScreenshot
 import { designFetch, designGenerate, designSketch, designList, designShow } from "./lib/design.mjs";
 import { searchCreatorStore } from "./lib/creator-store.mjs";
 
-const SERVER_VERSION = "7.4.0";
+const SERVER_VERSION = "7.4.1";
 
 // ---------------------------------------------------------------------------
 // HTTP bridge (Roblox plugin talks to this)
@@ -441,7 +441,10 @@ server.setRequestHandler(CallToolRequestSchema, async (req) => {
 // An in-proc broker leader owns an httpServer with no free-running idle-reaper,
 // so it must not outlive THIS session. When the stdio transport ends, stop the
 // heartbeat and close the bound httpServer (if any) so the in-proc broker dies
-// with the session. Idempotent; safe in both modes.
+// with the session. A client session can become the leader later (it re-runs
+// the election when its broker dies), so bridge.httpServer is read here, at
+// teardown, not at startup. stopHeartbeat() also stops any further election.
+// Idempotent; safe in both modes.
 let teardownDone = false;
 function teardownBridge() {
   if (teardownDone) return;

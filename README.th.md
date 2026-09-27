@@ -1,6 +1,12 @@
-# Roblox Multi-AI (v7.4.0)
+# Roblox Multi-AI (v7.4.1)
 
 🇬🇧 [English README](README.md)
+
+### v7.4.1 — broker ตายแล้วไม่ค้าง และ 413 ไม่หายบน Windows
+- **broker ตายแล้ว session อื่นไม่ค้าง:** เดิมถ้า session ที่เปิด broker ไว้ถูกปิด session อื่นจะเรียก tool แล้วได้ `ECONNREFUSED` หรือ `NO_BROKER` จนกว่าจะรีสตาร์ท ตอนนี้ session ที่เจอจะเลือก broker ตัวใหม่เองแล้วส่งคำสั่งซ้ำหนึ่งครั้ง (#26)
+- **ผลลัพธ์ที่ใหญ่เกิน 8 MB ได้ 413 ชัดเจน:** เดิม server ตัด connection ระหว่างที่ plugin ยังส่งไม่เสร็จ บน Windows เลยเห็นเป็น connection reset ตอนนี้ server อ่าน body ให้จบก่อนแล้วค่อยตอบ 413 `payload too large` (#31)
+- **roblox-trends:** เพิ่มเอกสาร endpoint ค้นหา, Charts และราคา game pass กับ developer product ที่เรียกได้โดยไม่ต้องล็อกอิน และ `snapshot.py` ไม่พังเมื่อชื่อเกมมี emoji ตอนรันแบบส่ง output ไปไฟล์บน Windows (เช่น Task Scheduler) (#27)
+- **อัปเดตจาก v7.4.0:** เป็น patch release ไม่ต้องติดตั้ง plugin ใน Studio ใหม่ แค่อัปเดต Claude Code plugin แล้วปิดทุก session ให้ broker ตัวใหม่เริ่มทำงาน (ถ้ายังอยู่ v7.3.x ให้รัน `/roblox-mcp:setup` หนึ่งครั้งตามหัวข้อ v7.4.0)
 
 ### v7.4.0 — ค้นหาและนำเข้า asset จาก Creator Store
 - **`asset search`**: ค้น Creator Store ได้ตรงจาก tool (ไม่ต้องเปิด Studio ไม่ต้องใช้ key): Model, MeshPart, Decal, Audio, Video, FontFamily ค่าเริ่มต้นเอาเฉพาะของฟรีจาก creator ที่ verified แล้ว ผลลัพธ์บอก votes, จำนวน script/triangle, ความยาวเสียง, thumbnail และราคา + ลิงก์ร้านถ้าเป็นของเสียเงิน (ผู้ใช้ต้องซื้อเอง) (#28)
