@@ -2221,12 +2221,57 @@ handlers.instance_set = function(payload)
     end)
 end
 
+-- Paths resolve with FindFirstChild, so of several same-named siblings only the
+-- first is ever reached, and two paths can land on the same instance. Returns
+-- each instance once, with warnings for repeats and for shared names on the way.
+local function distinctTargets(found: { Instance }): ({ Instance }, { string })
+    local unique: { Instance } = {}
+    local hits: { [Instance]: number } = {}
+    local warnings: { string } = {}
+    local checked: { [Instance]: boolean } = {}
+    local names: { [Instance]: { [string]: number } } = {} -- parent -> child name -> count
+    for _, inst in ipairs(found) do
+        hits[inst] = (hits[inst] or 0) + 1
+        if hits[inst] > 1 then
+            continue
+        end
+        table.insert(unique, inst)
+        local node = inst
+        while not checked[node] do
+            local parent = node.Parent
+            if not parent or parent == game then
+                break
+            end
+            checked[node] = true
+            if not names[parent] then
+                local counts: { [string]: number } = {}
+                for _, child in ipairs(parent:GetChildren()) do
+                    counts[child.Name] = (counts[child.Name] or 0) + 1
+                end
+                names[parent] = counts
+            end
+            local shared = names[parent][node.Name]
+            if shared > 1 then
+                table.insert(warnings, `{pathOf(node)}: {shared} siblings share this name and a path reaches only the first; explore find (root + class_name) lists them all, and a script run loop reaches each one`)
+            end
+            node = parent
+        end
+    end
+    for _, inst in ipairs(unique) do
+        if hits[inst] > 1 then
+            table.insert(warnings, `{pathOf(inst)}: {hits[inst]} paths resolved to this one instance, counted once`)
+        end
+    end
+    return unique, warnings
+end
+
 handlers.instance_delete = function(payload)
     local found, missing = resolveMany(payload.paths)
+    local targets, warnings = distinctTargets(found)
     return withRecording("MCP instance delete", function()
         local errors: { string } = {}
         local deleted = 0
-        for _, inst in ipairs(found) do
+        for _, inst in ipairs(targets) do
             if inst == game or inst.Parent == game or inst:IsA("Terrain") or inst == workspace.CurrentCamera then
                 table.insert(errors, `{pathOf(inst)}: services, Terrain, and the camera can't be deleted`)
                 continue
@@ -2244,7 +2289,7 @@ handlers.instance_delete = function(payload)
         for _, p in ipairs(missing) do
             table.insert(errors, `not found: {p}`)
         end
-        return withErrors({ deleted = deleted }, errors)
+        return withErrors({ deleted = deleted, warnings = if #warnings > 0 then warnings else nil }, errors)
     end)
 end
 

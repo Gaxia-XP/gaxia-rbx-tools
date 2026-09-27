@@ -53,6 +53,7 @@ export const chunks = {
     ...["syntaxCheck", "LINT_RULES", "lintSource", "plainReplace", "countPlain"].map(grab), // script
     ...["B64", "B64_BYTES", "base64"].map(grab), // animation
     ...["planVoxels", "voxelBox"].map(grab), // build
+    ...["distinctTargets"].map(grab), // instance
     ...["luminance", "contrastRatio", "TOKEN_REF", "tokenValue"].map(grab), // ui
     read(join(here, "helpers.test.luau")),
   ].join("\n"),
