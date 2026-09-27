@@ -1,12 +1,14 @@
 ---
 name: mesh-modeling
-description: Use before building or reshaping a prop with the `mesh` tool (rocks, trees, chests, crates, huts, wells, campfires, anything with a door, window, lid, roof, spots, or a ring of parts), and when a mesh prop comes out with floating or gapped pieces, parts facing the wrong way, details hidden or out of place, blotchy colors, or shapes that look like raw primitives. The roblox-builder agent preloads it.
+description: Use before building or reshaping a prop or a creature with the `mesh` tool (rocks, trees, chests, crates, huts, wells, campfires, anything with a door, window, lid, roof, spots, or a ring of parts; dragons, animals, monsters, snakes, anything with a spine, limbs, wings, or a tail), and when a mesh prop comes out with floating or gapped pieces, parts facing the wrong way, details hidden or out of place, blotchy colors, or shapes that look like raw primitives. The roblox-builder agent preloads it.
 user-invocable: false
 ---
 
 # Mesh modeling
 
 Build every prop from a written **build sheet** in **world coordinates**, then fix it by checking the preview against a fixed list. Every number comes from the rules and tables here or in [blueprints.md](blueprints.md), not from a guess. Tool mechanics are in `studio-tools` §11; the design gate and styles in `modeling`.
+
+**Creatures** (dragons, animals, monsters, characters, snakes: anything with a spine, a head, limbs, or wings) are built another way: Luau in a `run` op with the creature kit, from a tested snake or dragon. Read [creatures.md](creatures.md) before the first call.
 
 ## 1. Rules for every call
 
