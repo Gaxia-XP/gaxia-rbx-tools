@@ -1,6 +1,6 @@
 # Creatures with `run` and the creature kit
 
-Dragons, animals, monsters, characters, snakes, tentacles: anything with a spine, a head, limbs, or wings. Props are built from op lists (SKILL.md). Creatures are written in Luau, one `run` op per part, with the helpers in [creature-kit.luau](creature-kit.luau).
+Dragons, animals, monsters, characters, snakes, tentacles: anything with a spine, a head, limbs, or wings. Props are built from op lists (SKILL.md). Creatures are written in Luau, one `run` op per part, with the creature functions of `kit` (section 4).
 
 Two tested creatures come with this file:
 - a snake in section 3;
@@ -15,11 +15,11 @@ One `mesh create` per part. Every part uses the same `position`:
 ```
 mesh create {name: "DragonBody", parent: "Workspace.Dragon", shape: "box", size: 0.2,
   position: [x, 0, z], material: "SmoothPlastic",
-  ops: [{op: "run", code: <creature-kit.luau> + <the part's code> + "return out"},
+  ops: [{op: "run", code: <the part's code>},
         {op: "cavity", strength: 0.45}, {op: "color_noise", amount: 0.03, scale: 0.8}]}
 ```
 
-1. **`code`** is the whole of creature-kit.luau, then the part's code, then `return out`. The box is replaced by what the code returns.
+1. **`code`** starts with `local m = kit.new(55)`, adds every piece to `m` with the kit functions, and ends with `return m`. The box is replaced by what the code returns. The 55 is the smoothing angle: edges sharper than 55° stay hard.
 2. **The frame.**
    - The code works in the part's local frame, whatever `space` says. The origin is the `position` point.
    - With `position` y = 0, local y = 0 is the ground.
@@ -34,7 +34,8 @@ mesh create {name: "DragonBody", parent: "Workspace.Dragon", shape: "box", size:
 5. **What the code can use.**
    - Available: `mesh`, `kit`, Vector3, Vector2, Color3, CFrame, math, table, string, buffer, pairs, ipairs, next, select, type, typeof, tonumber, tostring, error, assert, pcall, unpack, and `print`. Printed output comes back in the result.
    - Not available: `game`, `Instance`, `task`, `require`, `setmetatable`.
-6. **A failing run changes nothing.** The error names a line counted from the top of the code. The kit is 260 lines, so line N of your part is line 260 + N.
+6. **A failing run changes nothing.** The error names the line in your code.
+7. **`attempt to call a nil value` on a `kit.tube` (or another kit function) line** means the Studio plugin is older than the server. Tell the user to run `roblox-mcp:setup` to update it, then reload the plugin.
 
 ## 2. Split into parts
 
@@ -42,7 +43,7 @@ mesh create {name: "DragonBody", parent: "Workspace.Dragon", shape: "box", size:
 |---|---|---|---|
 | Body | neck, torso and tail as one sweep; head, horns, teeth, spikes, tail tip | SmoothPlastic | 12,378 |
 | Legs | shoulder and haunch muscles, 4 limbs, paws, toes, claws | SmoothPlastic | 10,664 |
-| Wings | arms, fingers, membranes | SmoothPlastic | 13,136 |
+| Wings | arms, fingers, membranes | SmoothPlastic | 13,040 |
 | Eyes | eyeballs, pupils | Neon | 1,080 |
 | Fire | breath, plus a PointLight child | Neon | 5,924 |
 
@@ -52,30 +53,31 @@ mesh create {name: "DragonBody", parent: "Workspace.Dragon", shape: "box", size:
   - a piece that moves.
 - **Keep each part at or under 15,000 triangles**, so an edit has room to add detail.
 - **Parent all the parts to one Folder or Model** named after the creature.
-- **Paired pieces:** build the right side (+X) first, then finish with `mirrorX` (section 4).
+- **Paired pieces:** build the right side (+X) first, then finish with `kit.mirrorFaces` (section 4).
 
 ## 3. A complete first creature: a snake
 
-Code = creature-kit.luau + this (it ends with `return out`). Create it as a SmoothPlastic box with `position [x, 0, z]`, then add the skin look ops from section 1. The result is 2,414 faces (4,784 triangles) and 13.2 studs long: an S-curve lying on the ground, the neck raised, gold eyes, and a forked tongue.
+This is the whole `code`. Create it as a SmoothPlastic box with `position [x, 0, z]`, then add the skin look ops from section 1. The result is 2,414 faces (4,784 triangles) and 13.2 studs long: an S-curve lying on the ground, the neck raised, gold eyes, and a forked tongue.
 
 ```luau
--- (creature-kit.luau goes above this line)
-local GREEN, DARKG, BELLY = col("4a9a3c"), col("1f4d24"), col("e0d27a")
-local GOLD, PUPIL, TONGUE = col("ffd23a"), col("111111"), col("e8304a")
+local V3, hex, smooth = Vector3.new, Color3.fromHex, kit.smoothstep
+local m = kit.new(55)
+local GREEN, DARKG, BELLY = hex("4a9a3c"), hex("1f4d24"), hex("e0d27a")
+local GOLD, PUPIL, TONGUE = hex("ffd23a"), hex("111111"), hex("e8304a")
 local function skin(smp, c, s) -- s = +1 on top of the body, -1 underneath
-	local base = mix(GREEN, DARKG, smoothstep(0.1, 0.9, s))
+	local base = GREEN:Lerp(DARKG, smooth(0.1, 0.9, s))
 	local band = math.abs((smp.s % 1.4) / 1.4 * 2 - 1)
 	if s > 0.3 and math.abs(c) < band * 0.8 then
-		base = mix(base, DARKG, 0.75) -- dark diamonds along the back
+		base = base:Lerp(DARKG, 0.75) -- dark diamonds along the back
 	end
-	return mix(base, BELLY, smoothstep(-0.45, -0.8, s))
+	return base:Lerp(BELLY, smooth(-0.45, -0.8, s))
 end
--- one sweep from inside the head to the tail tip; the body rests on the ground (y = h)
-tube({
+-- one sweep from inside the head to the tail tip; the body rests on the ground (y = h, section 5)
+kit.tube(m, {
 	{ p = V3(0, 2.7, -4.3), w = 0.5, h = 0.46 },
 	{ p = V3(0, 1.8, -3.5), w = 0.6, h = 0.56 },
-	{ p = V3(0.3, 0.64, -2.2), w = 0.68, h = 0.64 },
-	{ p = V3(1.7, 0.64, -0.5), w = 0.72, h = 0.64 },
+	{ p = V3(0.3, 0.76, -2.2), w = 0.68, h = 0.64 }, -- 0.12 above h: the curve dips after the steep neck
+	{ p = V3(1.7, 0.66, -0.5), w = 0.72, h = 0.64 },
 	{ p = V3(0.4, 0.6, 1.3), w = 0.68, h = 0.6 },
 	{ p = V3(-1.4, 0.52, 2.9), w = 0.6, h = 0.52 },
 	{ p = V3(-0.4, 0.42, 4.6), w = 0.46, h = 0.42 },
@@ -85,64 +87,65 @@ tube({
 -- head: skull and snout, dark on top, pale underneath
 local HEADC, HALF = V3(0, 2.9, -4.75), V3(0.72, 0.5, 0.9)
 local function headSkin(_, n)
-	return mix(mix(GREEN, DARKG, smoothstep(0.3, 0.9, n.Y)), BELLY, smoothstep(-0.4, -0.8, n.Y))
+	return GREEN:Lerp(DARKG, smooth(0.3, 0.9, n.Y)):Lerp(BELLY, smooth(-0.4, -0.8, n.Y))
 end
-blob(CFrame.new(HEADC), HALF * 2, 10, headSkin)
-blob(CFrame.new(0, 2.8, -5.55), V3(1.0, 0.7, 1.1), 8, headSkin)
+kit.blob(m, HEADC, HALF * 2, 10, headSkin)
+kit.blob(m, V3(0, 2.8, -5.55), V3(1.0, 0.7, 1.1), 8, headSkin)
 -- eyes on the skull's surface (section 6.6), slit pupils in front
 for _, sx in { 1, -1 } do
 	local d = V3(0.7 * sx, 0.4, -0.6).Unit
 	local k = 1 / math.sqrt((d.X / HALF.X) ^ 2 + (d.Y / HALF.Y) ^ 2 + (d.Z / HALF.Z) ^ 2)
 	local cf = CFrame.lookAt(HEADC + d * k, HEADC + d * (k + 1))
-	blob(cf, V3(0.3, 0.26, 0.3), 5, function()
-		return GOLD
-	end)
-	blob(cf * CFrame.new(0, 0, -0.13), V3(0.05, 0.2, 0.06), 3, function()
-		return PUPIL
-	end)
+	kit.blob(m, cf, V3(0.3, 0.26, 0.3), 5, GOLD)
+	kit.blob(m, cf * CFrame.new(0, 0, -0.13), V3(0.05, 0.2, 0.06), 3, PUPIL)
 end
 -- forked tongue out of the mouth
-local function tongueColor()
-	return TONGUE
-end
-tube({ { p = V3(0, 2.62, -5.9), w = 0.07 }, { p = V3(0, 2.55, -6.5), w = 0.05 } }, { sides = 6, step = 0.1, color = tongueColor })
+kit.tube(m, { { p = V3(0, 2.62, -5.9), w = 0.07 }, { p = V3(0, 2.55, -6.5), w = 0.05 } }, { sides = 6, step = 0.1, color = TONGUE })
 for _, sx in { 1, -1 } do
-	tube({ { p = V3(0, 2.55, -6.45), w = 0.045 }, { p = V3(0.16 * sx, 2.5, -6.85), w = 0.02 } },
-		{ sides = 6, step = 0.08, endCap = "point", color = tongueColor })
+	kit.tube(m, { { p = V3(0, 2.55, -6.45), w = 0.045 }, { p = V3(0.16 * sx, 2.5, -6.85), w = 0.02 } },
+		{ sides = 6, step = 0.08, endCap = "point", color = TONGUE })
 end
-return out
+return m
 ```
 
 ## 4. The kit
 
-| helper | does |
-|---|---|
-| `col(hex)`, `mix(a, b, t)`, `smoothstep(e0, e1, x)` | colors and soft ramps |
-| `vert(p)` → id, `face(ids, cols)` | adds a vertex; adds a face with one color per corner. Add every face with `face` so the face and color lists stay in step. |
-| `tube(K, opts)` → `S, length` | sweeps an ellipse along a Catmull-Rom curve through the knots `K` (see the next table) |
-| `blob(cf, size, detail, colorFn(point, normal))` | an ellipsoid of full `size`, placed by the CFrame `cf`. `detail` from 3 (tiny) to 10 (a skull). |
-| `cone(a, b, radius, sides, baseCol, tipCol)` | a cone from the base center `a` to the tip `b`: spikes, teeth, frills |
-| `spanFrame(a, b)` | the CFrame whose Y runs from `a` to `b` |
-| `transformVerts(first, last, fn)` | moves vertices `first..last` through `fn` |
-| `pose(pivot, to, rot, scale)` | the rigid move for `transformVerts`: `(p − pivot)·scale`, turned by `rot`, placed at `to` |
-| `mirrorX(first, last)` | adds mirrored copies of faces `first..last` across x = 0, reversed so they face out |
-| `reverseFaces`, `faceNormal`, `faceCenter` | orientation checks |
-| `sampleCurve`, `frames`, `crv` | the curve machinery under `tube` |
+Every builder takes the mesh `m` first and appends faces with a color per corner. A **color** argument is a Color3, a function (its arguments are in the table), or nil for the part's color.
 
-`tube` knots and options:
+| function | does |
+|---|---|
+| `kit.new(55)` → `m` | an empty mesh with smoothing angle 55°; `m.P` holds the points, `m.F` the faces, `m.C` their corner colors |
+| `kit.tube(m, knots, opts)` → `S, length` | sweeps an ellipse along a Catmull-Rom curve through the knots (see the next table): bodies, necks, tails, limbs, toes, claws, horns, tongues, fingers |
+| `kit.blob(m, at, size, detail, color)` | an ellipsoid of full `size` at `at` (a Vector3, or a CFrame to turn it). `detail` from 3 (tiny) to 10 (a skull). color: Color3 or `function(point, normal)` |
+| `kit.spike(m, base, tip, radius, sides, baseColor, tipColor)` | a cone from the base center to the tip, colored base to tip: spikes, teeth, frills |
+| `kit.membrane(m, left, right, bottom, top, opts)` | a sheet between four boundaries (a Coons patch): wing membranes, fins, sails, ears (section 6.5) |
+| `kit.curve(knots, step)` → `S, length` | the samples of a curve without a tube: a boundary for `membrane` |
+| `kit.curveAt(S, u)` | the point at `u` (0 to 1 of the length) along samples |
+| `kit.bow(a, b, offset)` | a boundary from `a` to `b` pushed by `offset` at its middle: a scalloped membrane edge |
+| `kit.pose(pivot, to, rot, scale)` | a rigid move: `(p − pivot)·scale`, turned by `rot`, placed at `to` |
+| `kit.transform(m, fn, first, last)` | moves the points `first..last` (default: all) through `fn`, for example a pose |
+| `kit.mirrorFaces(m, first, last)` | adds mirrored copies of the faces `first..last` (default: to the last face) across x = 0, facing out, with their colors |
+| `kit.smoothstep(e0, e1, x)` | 0 below `e0`, 1 above `e1`, a smooth ramp between (`e0 > e1` ramps down) |
+| `kit.addFace(m, ids, nil, colors)` | adds one face of point ids with a color per corner, for hand-made faces (dragon/body.luau section 3) |
+| `kit.faceNormal(m.P, face)` | a face's normal, to check which way a hand-made face points |
+| `kit.rng(seed)` | a seeded random function returning 0 to 1 |
+
+Blend colors with `a:Lerp(b, t)`; make them with `Color3.fromHex("b3261e")`.
+
+`kit.tube` knots and options:
 
 | name | meaning |
 |---|---|
-| `K` | a list of knots `{p = Vector3, w = half width, h = half height}`; `h` defaults to `w` |
-| `sides` | 8–20 around the ellipse |
-| `step` | 0.1–0.4 studs between rings |
+| `knots` | a list of `{p = Vector3, w = half width, h = half height}`; `h` defaults to `w` |
+| `sides` | 8–20 around the ellipse (default 12) |
+| `step` | 0.1–0.4 studs between rings (default 0.3) |
 | `lockUp` | spines: keeps the ellipse's top on the top side (section 6.1) |
-| `color(sample, cos, sin)` | required: returns a Color3 per corner. `sin` is +1 at the section's top and −1 underneath; `sample.s` is the arc length and `sample.u` runs 0 to 1 along the curve. |
+| `color` | a Color3, or `function(sample, cos, sin)` returning one per corner. `sin` is +1 at the section's top and −1 underneath; `sample.s` is the arc length and `sample.u` runs 0 to 1 along the curve. |
 | `startCap = "flat"` | closes the start |
 | `endCap = "flat"` or `"point"` | closes the end, flat or pointed |
 | `tipColor` | the color of a pointed tip |
 
-`tube` returns the samples `S`: `p`, `w`, `h`, `s`, `u`, plus the frame `t` (along the curve), `x` (side), and `n` (the section's up). Use them to place things along the tube: spikes (section 6.2), a tail tip.
+`kit.tube` returns the samples `S`: `p`, `w`, `h`, `s`, `u`, plus the frame `t` (along the curve), `x` (side), and `n` (the section's up). Use them to place things along the tube (spikes, section 6.2; a tail tip), or pass them to `kit.membrane` as a boundary.
 
 ## 5. The build sheet
 
@@ -151,7 +154,8 @@ Write these before the first call. Scale the dragon's numbers below to the brief
 1. **Spine:**
    - 12–20 knots from inside the skull to the tail tip, each with `p`, `w`, `h`;
    - one knot every 1.5–2.5 studs, closer where the spine bends;
-   - on the ground, a knot's y equals its `h`.
+   - on the ground, a knot's y equals its `h`;
+   - after a steep drop (a raised neck coming down to the ground), the next ground knot sits 0.1 higher and the one after it 0.02 higher. The curve overshoots past a steep knot, and the snake's belly sank 0.09 into the ground without this.
 2. **Limbs:** 5–7 knots each, from inside the shoulder or haunch muscle to inside the paw.
 3. **Head at rest:**
    - the cranium's center and size;
@@ -176,18 +180,18 @@ The dragon (local frame, studs):
 
 ### 6.1 Spine: neck, torso, and tail in one sweep
 
-- **One `tube` from inside the skull to the tail tip**: `sides` 20, `step` 0.38, `lockUp = true`, `startCap = "flat"`, `endCap = "point"`. Separate neck, torso, and tail pieces show seams.
+- **One `kit.tube` from inside the skull to the tail tip**: `sides` 20, `step` 0.38, `lockUp = true`, `startCap = "flat"`, `endCap = "point"`. Separate neck, torso, and tail pieces show seams.
 - **`lockUp` is required on a spine.** Without it the frames roll on a curve that bends in 3D: 18° along the dragon's back and 46° at the tail. The spikes and the belly stripe then drift to one side.
 - **Colors by `sin`:**
-  - back: `mix(base, darker, smoothstep(0.3, 0.95, sin))`;
-  - belly weight: `smoothstep(-0.5, -0.82, sin)`;
+  - back: `base:Lerp(darker, smooth(0.3, 0.95, sin))`;
+  - belly weight: `smooth(-0.5, -0.82, sin)`;
   - belly plates are arc-length bands: `(sample.s % 0.62) / 0.62 < 0.16` gives the plate color, anything else the belly color.
 - **The tail rests on the ground**: its last knots have y = h, and w narrows to 0.08.
 - **Tail tip:** a flat barbed spade lying level at the tip (dragon/body.luau section 3). It is 4.4 long (the tip 3.3 ahead of its center, the barbs 1.05 behind) and 2.6 wide, with a red center, a dark rim, and bone-colored points.
 
 ### 6.2 Spikes along the back
 
-Walk the samples that the spine's `tube` returned (`local S, L = tube(…)`):
+Walk the samples that the spine's tube returned (`local S, L = kit.tube(m, …)`):
 
 ```luau
 local s = 1.3
@@ -200,15 +204,15 @@ while s < L - 1.4 do
 	local height = math.clamp(0.3 + 0.55 * smp.h, 0.35, 1.85)
 	local base = smp.p + smp.n * (smp.h * 0.8)
 	local dir = (smp.n + smp.t * 0.65).Unit -- leans toward the tail
-	cone(base, base + dir * (height + smp.h * 0.2), height * 0.3, 6, SPIKE_BASE, SPIKE_TIP)
+	kit.spike(m, base, base + dir * (height + smp.h * 0.2), height * 0.3, 6, SPIKE_BASE, SPIKE_TIP)
 	s += math.max(0.42, height * 0.78)
 end
 ```
 
 ### 6.3 Head: build at rest, then pose
 
-1. Write `local headFirst = #P + 1` before the head. Build every head piece looking straight ahead (−Z). End with `transformVerts(headFirst, #P, headXf)`.
-2. Make the pose: `local headXf = pose(neckJoint, target, CFrame.fromOrientation(math.rad(pitch), math.rad(yaw), 0), scale)`. The dragon uses yaw −20° (turned toward +X), pitch −10°, and scale 1.15.
+1. Write `local headFirst = #m.P + 1` before the head. Build every head piece looking straight ahead (−Z). End with `kit.transform(m, headXf, headFirst)`.
+2. Make the pose: `local headXf = kit.pose(neckJoint, target, CFrame.fromOrientation(math.rad(pitch), math.rad(yaw), 0), scale)`. The dragon uses yaw −20° (turned toward +X), pitch −10°, and scale 1.15.
 3. The spine's first two knots sit inside the skull. Pass them through the pose too (`p = headXf(V3(…))`), so the neck follows the head.
 4. Every part that touches the head (body, eyes, fire) repeats the identical `headXf` line.
 5. **Pieces:**
@@ -217,8 +221,8 @@ end
    - a lower-jaw tube whose tip sits 1.6 below the snout tip (an open mouth), a chin blob, a dark mouth blob inside, and a tongue tube;
    - brow-ridge blobs over the eyes;
    - horns: tubes of 4–5 knots curving back, w 0.38 → 0.03, `endCap = "point"`, bone to ivory;
-   - cheek frills and a crest: cones.
-6. **Teeth** are cones along the jaws' edges. Interpolate the snout's and the jaw's knots at each tooth's z (`snoutAt` and `jawAt` in dragon/body.luau).
+   - cheek frills and a crest: spikes.
+6. **Teeth** are spikes along the jaws' edges. Interpolate the snout's and the jaw's knots at each tooth's z (`along` in dragon/body.luau).
    - Upper row: the base at (0.68·w, y − 0.6·h), pointing down.
    - Lower row: the base at (0.62·w, y + 0.45·h), pointing up.
    - Lengths 0.3–0.46, plus one fang of 0.62 on each side.
@@ -234,22 +238,23 @@ end
    - a pad blob resting on the ground (center y = half its height);
    - three toe tubes at −30°, 0°, and 30°;
    - on each toe, a claw tube curving down to y 0.1, `endCap = "point"`, colored claw base to ivory.
-5. **Mirror**: write `local first = #F + 1` before the right side, then end with `mirrorX(first, #F)`.
+5. **Mirror**: build only the right side, then end with `kit.mirrorFaces(m, 1)`. When the part also holds unpaired pieces, write `local first = #m.F + 1` before the right side and mirror from `first`.
 
 ### 6.5 Wings
 
 1. **Arm**: two tubes root → elbow → wrist (w 0.62 → 0.36), blobs at the root, elbow, and wrist, and a claw at the wrist.
-2. **Fingers**: 4 tubes fanning out from the wrist, 4 knots each, w 0.3 → 0.05, `endCap = "point"`. Keep each finger's samples as a function of 0 to 1 along it (`curveFn(S)` in dragon/wings.luau).
-3. **Membranes are Coons patches** (`membrane` in dragon/wings.luau).
+2. **Fingers**: 4 tubes fanning out from the wrist, 4 knots each, w 0.3 → 0.05, `endCap = "point"`. Keep the samples each `kit.tube` returns: they are the membranes' boundaries.
+3. **Membranes**: `kit.membrane(m, left, right, bottom, top, opts)`. A boundary is tube samples, a `kit.curve`, a function of 0 to 1 (`kit.bow`), or a Vector3 (a corner the sheet fans out from).
    - Between neighbouring fingers:
-     - boundaries: finger A, finger B, the wrist (a point), and a scalloped trailing edge sagging inward by 22% of the gap;
-     - grid 8 × 12, billow 0.45.
+     - `left` finger A, `right` finger B, `bottom` the wrist (a point), `top` a scalloped trailing edge `kit.bow(tipA, tipB, inward * 0.22 * gap)`;
+     - `ns = 8, nu = 12, sag = 0.45`.
    - The inner membrane:
-     - boundaries: the last finger, the body line (root to hip), the arm, and a scalloped edge (18%);
-     - grid 12 × 12, billow 0.6.
-   - Billow means the membrane sags toward the back and down.
-4. **Double-sided**: two surfaces 0.07 apart with opposite winding. Test orientation on a face in the middle row. The first row collapses at the wrist, so its normal is garbage.
-5. **Pose the finished wing about its root**, swept back 14° and tilted 10°, then `mirrorX`. An unposed wing is a flat board from the side.
+     - `left` the last finger, `right` the body line (a `kit.curve` from the root to the hip), `bottom` the arm (a `kit.curve` from the wrist to the root), `top` a scalloped edge (18%);
+     - `ns = 12, nu = 12, sag = 0.6`.
+   - `toward = Vector3.new(0, -0.5, 1)` makes the billow sag toward the back and down.
+   - `color = function(s, u, back)`: darker near the bones, lighter toward the free edge, a little lighter on the back sheet (`back` is true there).
+4. **Double-sided**: `kit.membrane` builds two sheets 0.07 apart facing opposite ways, so the membrane shows from above and below (`thickness = 0` for one sheet).
+5. **Pose the finished wing about its root**, swept back 14° and tilted 10° (`kit.transform(m, kit.pose(root, root, CFrame.fromOrientation(math.rad(10), math.rad(-14), 0)))`), then `kit.mirrorFaces(m, 1)`. An unposed wing is a flat board from the side.
 
 ### 6.6 Eyes (their own Neon part)
 
@@ -280,7 +285,7 @@ end
 
 After each `create` or `edit`, read the result, then look from four views: `view camera` with `front`, `right`, `top`, and `isometric`, each followed by `view screenshot`. Answer yes or no, fix the first no, and check again.
 
-1. `triangles` ≤ 15,000 and `non_manifold_edges` = 0. `open_edges` from tube ends buried inside other pieces are fine (the dragon's wings have 832).
+1. `triangles` ≤ 15,000 and `non_manifold_edges` = 0. `open_edges` from tube ends buried inside other pieces are fine (the dragon's wings have 736).
 2. The lowest points touch the ground: every paw pad and the tail tip sit at y ≈ 0, and nothing goes below 0.
 3. In the top view, the spikes run along the back's center line. The belly color shows only from below and the front.
 4. Every limb is one bent tube, with no balls at the joints, and the paws splay outward.
@@ -302,25 +307,27 @@ If a screenshot matches the previous one although the camera moved, Studio is in
 | a club or bat of fire | one fat tube | a thin core plus 14 swirling, pointed tongues (6.7) |
 | the fire hiding the face | a jet aimed straight at the viewer | turn the head 20°, aim the jet 17° down (6.7) |
 | wings like flat boards from the side | membranes left in one plane | pose the wing: swept back 14°, tilted 10° (6.5) |
-| a membrane, or the mirrored half, dark or invisible from one side | wrong winding | double-sided membranes tested on a middle face; `mirrorX` reverses faces (6.5) |
+| a hand-made face dark or invisible from one side | wrong winding | check it with `kit.faceNormal` and swap two corners (dragon/body.luau section 3); the kit's builders face out by themselves |
 | eyes floating off the head or buried in it | placed by guess | the ellipsoid formula (6.6) |
-| `run left mesh.C out of step with mesh.F` | a face added without its colors | add every face with `face(ids, cols)` |
+| `run left mesh.C out of step with mesh.F` | a face added to `m.F` by hand | add hand-made faces with `kit.addFace(m, ids, nil, colors)` |
 | a tail tip nobody sees | a small, dark spade | a level spade 4.4 × 2.6, red center, bone points (6.1) |
 
 ## 9. The dragon, part by part
+
+Each file is the whole `code` of its part's `run` op.
 
 | file | part | material and look ops | faces / triangles |
 |---|---|---|---|
 | [dragon/body.luau](dragon/body.luau) | DragonBody | SmoothPlastic; cavity 0.45, color_noise 0.03 | 6,694 / 12,378 |
 | [dragon/legs.luau](dragon/legs.luau) | DragonLegs | SmoothPlastic; cavity 0.45, color_noise 0.03 | 5,428 / 10,664 |
-| [dragon/wings.luau](dragon/wings.luau) | DragonWings | SmoothPlastic; color_noise 0.025 | 6,608 / 13,136 |
+| [dragon/wings.luau](dragon/wings.luau) | DragonWings | SmoothPlastic; color_noise 0.025 | 6,608 / 13,040 |
 | [dragon/eyes.luau](dragon/eyes.luau) | DragonEyes | Neon | 540 / 1,080 |
 | [dragon/fire.luau](dragon/fire.luau) | DragonFire | Neon; noise 0.12, plus a PointLight | 3,032 / 5,924 |
 
 1. Create a Folder (for example `Workspace.Dragon`).
 2. Make five `mesh create` calls, each with:
    - the same `position` on the ground (the dragon was built at [0, 0, 60]);
-   - code = creature-kit.luau + the file + `return out`;
+   - code = the file;
    - the file's material and look ops.
 3. Add the PointLight to the fire part.
 

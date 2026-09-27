@@ -11597,6 +11597,372 @@ function MeshKit.stats(m: KMesh): any
     }
 end
 
+-- Creature kit: tubes swept along curves, blobs, spikes, membranes, posing and
+-- mirroring, for `run` code that builds creatures and other organic models
+-- (skills/mesh-modeling/creatures.md). Builders append faces with a color per
+-- corner. A color argument is a Color3, a function (its arguments depend on the
+-- builder), or nil for MeshKit.fill, which is the part's color inside `run`.
+
+local function kitColor(c: any, ...: any): Color3
+    if c == nil then
+        return MeshKit.fill
+    elseif type(c) == "function" then
+        return c(...)
+    end
+    return c
+end
+
+local function catmullRom(a: any, b: any, c: any, d: any, t: number): any
+    local t2, t3 = t * t, t * t * t
+    return (b * 2 + (c - a) * t + (a * 2 - b * 5 + c * 4 - d) * t2 + (b * 3 - a - c * 3 + d) * t3) * 0.5
+end
+
+-- 0 below e0, 1 above e1, a smooth ramp between (e0 > e1 ramps downward).
+function MeshKit.smoothstep(e0: number, e1: number, x: number): number
+    local t = math.clamp((x - e0) / (e1 - e0), 0, 1)
+    return t * t * (3 - 2 * t)
+end
+
+-- Samples a Catmull-Rom curve through knots {p = Vector3, w = half width,
+-- h = half height} (w defaults to 0.5, h to w) about every `step` studs, at
+-- least twice per span. Returns the samples {p, w, h, s = arc length,
+-- u = s / length} and the length.
+function MeshKit.curve(knots: { any }, step: number?): ({ any }, number)
+    local n = #knots
+    assert(n >= 2, "a curve needs at least 2 knots")
+    local st = math.max(step or 0.3, 0.01)
+    local S: { any } = {}
+    for i = 1, n - 1 do
+        local k0, k1, k2, k3 = knots[math.max(i - 1, 1)], knots[i], knots[i + 1], knots[math.min(i + 2, n)]
+        local w0, w1, w2, w3 = k0.w or 0.5, k1.w or 0.5, k2.w or 0.5, k3.w or 0.5
+        local h0, h1, h2, h3 = k0.h or w0, k1.h or w1, k2.h or w2, k3.h or w3
+        local count = math.max(2, math.ceil((k2.p - k1.p).Magnitude / st))
+        for j = 0, count - 1 do
+            local t = j / count
+            table.insert(S, {
+                p = catmullRom(k0.p, k1.p, k2.p, k3.p, t),
+                w = math.max(catmullRom(w0, w1, w2, w3, t), 0.02),
+                h = math.max(catmullRom(h0, h1, h2, h3, t), 0.02),
+            })
+        end
+    end
+    local last = knots[n]
+    local lastW = last.w or 0.5
+    table.insert(S, { p = last.p, w = math.max(lastW, 0.02), h = math.max(last.h or lastW, 0.02) })
+    local s = 0
+    S[1].s = 0
+    for i = 2, #S do
+        s += (S[i].p - S[i - 1].p).Magnitude
+        S[i].s = s
+    end
+    for _, smp in S do
+        smp.u = if s > 0 then smp.s / s else 0
+    end
+    return S, s
+end
+
+-- Frames along curve samples: t = tangent, x = side, n = t x x (the section's
+-- up). The side is carried from sample to sample, so the frames don't twist.
+-- Carried frames roll on a curve that bends in 3D (a neck that drops, then a
+-- tail that curls): with lockUp, n stays on the `up` side wherever the curve is
+-- more than ~12° from vertical, so a spine's top stays on top.
+function MeshKit.frames(S: { any }, up: Vector3?, lockUp: boolean?)
+    local n = #S
+    local upDir = up or Vector3.yAxis
+    for i = 1, n do
+        S[i].t = MeshKit.unit(S[math.min(i + 1, n)].p - S[math.max(i - 1, 1)].p, Vector3.zAxis)
+    end
+    local side = upDir:Cross(S[1].t)
+    if side.Magnitude < 1e-3 then
+        side = Vector3.xAxis
+    end
+    for i = 1, n do
+        local T: Vector3 = S[i].t
+        if lockUp then
+            local locked = upDir:Cross(T)
+            if locked.Magnitude > 0.2 then
+                side = locked
+            end
+        end
+        side -= T * side:Dot(T)
+        if side.Magnitude < 1e-6 then
+            side = T:Cross(if math.abs(T.Y) < 0.9 then Vector3.yAxis else Vector3.xAxis)
+        end
+        side = side.Unit
+        S[i].x = side
+        S[i].n = T:Cross(side)
+    end
+end
+
+-- The point at u (0..1 of the length) along samples from MeshKit.curve.
+function MeshKit.curveAt(S: { any }, u: number): Vector3
+    local n = #S
+    if u <= 0 then
+        return S[1].p
+    elseif u >= 1 then
+        return S[n].p
+    end
+    local lo, hi = 1, n
+    while hi - lo > 1 do
+        local mid = (lo + hi) // 2
+        if S[mid].u < u then
+            lo = mid
+        else
+            hi = mid
+        end
+    end
+    local a, b = S[lo], S[hi]
+    return a.p:Lerp(b.p, (u - a.u) / math.max(b.u - a.u, 1e-9))
+end
+
+-- A curve from a to b, pushed by `offset` at its middle (offset * sin(pi * s)):
+-- scalloped membrane edges, arches.
+function MeshKit.bow(a: Vector3, b: Vector3, offset: Vector3): (number) -> Vector3
+    return function(s: number): Vector3
+        return a:Lerp(b, s) + offset * math.sin(math.pi * s)
+    end
+end
+
+local function flipRange(m: KMesh, first: number, last: number)
+    for i = first, last do
+        reverseFace(m, i)
+    end
+end
+
+-- Sweeps an ellipse (half width w along the side x, half height h along n)
+-- along a Catmull-Rom curve through knots {p, w, h}. opts: sides (12), step
+-- (0.3 studs between rings), up, lockUp (see MeshKit.frames), color (Color3,
+-- or function(sample, cos, sin) with sin = +1 on the section's top and -1
+-- underneath), startCap and endCap ("flat" or "point"), tipColor. Faces point
+-- out. Returns the framed samples (for placing things along the tube) and the
+-- length.
+function MeshKit.tube(m: KMesh, knots: { any }, opts: any?): ({ any }, number)
+    local o = opts or {}
+    local S, len = MeshKit.curve(knots, o.step)
+    MeshKit.frames(S, o.up, o.lockUp)
+    local sides = math.max(3, math.floor(o.sides or 12))
+    local P = m.P
+    local rings: { { any } } = table.create(#S)
+    local first = #m.F + 1
+    for i, smp in S do
+        local ring: { any } = table.create(sides)
+        for j = 0, sides - 1 do
+            local th = j / sides * 2 * math.pi
+            local c, s = math.cos(th), math.sin(th)
+            table.insert(P, smp.p + smp.x * (smp.w * c) + smp.n * (smp.h * s))
+            ring[j + 1] = { id = #P, col = kitColor(o.color, smp, c, s) }
+        end
+        rings[i] = ring
+    end
+    for i = 1, #S - 1 do
+        local r0, r1 = rings[i], rings[i + 1]
+        for j = 1, sides do
+            local j2 = j % sides + 1
+            local a, b, c, d = r0[j], r0[j2], r1[j2], r1[j]
+            MeshKit.addFace(m, { a.id, b.id, c.id, d.id }, nil, { a.col, b.col, c.col, d.col })
+        end
+    end
+    -- outward: test one face of the middle ring
+    local mid = math.max(1, #S // 2)
+    local fi = first + (mid - 1) * sides
+    if fi <= #m.F then
+        local f = m.F[fi]
+        if MeshKit.faceNormal(P, f):Dot(MeshKit.faceCenter(P, f) - S[mid].p) < 0 then
+            flipRange(m, first, #m.F)
+        end
+    end
+    local function cap(ring: { any }, center: Vector3, outward: Vector3, col: Color3)
+        local c0 = #m.F + 1
+        table.insert(P, center)
+        local cid = #P
+        for j = 1, sides do
+            local j2 = j % sides + 1
+            MeshKit.addFace(m, { ring[j].id, ring[j2].id, cid }, nil, { ring[j].col, ring[j2].col, col })
+        end
+        if c0 <= #m.F and MeshKit.faceNormal(P, m.F[c0]):Dot(outward) < 0 then
+            flipRange(m, c0, #m.F)
+        end
+    end
+    if o.startCap then
+        local s1 = S[1]
+        cap(rings[1], s1.p, -s1.t, rings[1][1].col)
+    end
+    if o.endCap then
+        local sn = S[#S]
+        local tip = if o.endCap == "point" then sn.p + sn.t * math.min(sn.w, sn.h) * 1.2 else sn.p
+        cap(rings[#S], tip, sn.t, if o.tipColor then o.tipColor else rings[#S][1].col)
+    end
+    return S, len
+end
+
+-- An ellipsoid of full `size` at `at` (a CFrame, or a Vector3 for no turn),
+-- from MeshKit.sphere with `detail` (8). color: Color3, or function(point,
+-- normal) in the part's space.
+function MeshKit.blob(m: KMesh, at: any, size: Vector3, detail: number?, color: any?)
+    local cf: CFrame = if typeof(at) == "Vector3" then CFrame.new(at) else at
+    local s = MeshKit.sphere(size, "quad", detail or 8)
+    local base = #m.P
+    for _, p in s.P do
+        table.insert(m.P, cf * p)
+    end
+    local inv = Vector3.new(1 / (size.X * size.X), 1 / (size.Y * size.Y), 1 / (size.Z * size.Z))
+    for _, f in s.F do
+        local vs: { number }, cs: { Color3 } = table.create(#f), table.create(#f)
+        for k, v in f do
+            vs[k] = v + base
+            local lp = s.P[v]
+            cs[k] = if type(color) == "function" then color(cf * lp, cf:VectorToWorldSpace(MeshKit.unit(lp * inv))) else kitColor(color)
+        end
+        MeshKit.addFace(m, vs, nil, cs)
+    end
+end
+
+-- A cone from the base center `base` to `tip` (spikes, horns, teeth, claws),
+-- `sides` (6) around, colored from baseColor to tipColor.
+function MeshKit.spike(m: KMesh, base: Vector3, tip: Vector3, radius: number, sides: number?, baseColor: Color3?, tipColor: Color3?)
+    local len = (tip - base).Magnitude
+    if len < 1e-6 then
+        return
+    end
+    local c = MeshKit.cylinder(Vector3.new(radius * 2, len, radius * 2), sides or 6, 1, 0, true)
+    local dir = (tip - base) / len
+    local right = dir:Cross(Vector3.yAxis)
+    if right.Magnitude < 1e-3 then
+        right = Vector3.xAxis - dir * dir.X
+    end
+    local cf = CFrame.fromMatrix((base + tip) / 2, right.Unit, dir)
+    local b0 = #m.P
+    for _, p in c.P do
+        table.insert(m.P, cf * p)
+    end
+    local c0 = baseColor or MeshKit.fill
+    local c1 = tipColor or c0
+    for _, f in c.F do
+        local vs: { number }, cs: { Color3 } = table.create(#f), table.create(#f)
+        for k, v in f do
+            vs[k] = v + b0
+            cs[k] = c0:Lerp(c1, math.clamp((c.P[v].Y + len / 2) / len, 0, 1) ^ 1.6)
+        end
+        MeshKit.addFace(m, vs, nil, cs)
+    end
+end
+
+local function boundary(c: any): (number) -> Vector3
+    if typeof(c) == "Vector3" then
+        return function(_: number): Vector3
+            return c
+        end
+    elseif type(c) == "table" then
+        return function(u: number): Vector3
+            return MeshKit.curveAt(c, u)
+        end
+    end
+    return c
+end
+
+-- A sheet between four boundaries (a Coons patch): left(u) at s = 0, right(u)
+-- at s = 1, bottom(s) at u = 0, top(s) at u = 1. A boundary is a function of
+-- 0..1, samples from MeshKit.curve or MeshKit.tube, or a Vector3 (a corner the
+-- sheet fans out from). opts: ns and nu (8 x 8 cells), sag (studs of billow at
+-- the middle), toward (the side the billow and the front face point to),
+-- thickness (0.07: two sheets that far apart facing opposite ways, so it shows
+-- from both sides; 0 = one sheet), color (Color3, or function(s, u, back)).
+function MeshKit.membrane(m: KMesh, left: any, right: any, bottom: any, top: any, opts: any?)
+    local o = opts or {}
+    local L, R, B, T = boundary(left), boundary(right), boundary(bottom), boundary(top)
+    local ns, nu = math.max(1, math.floor(o.ns or 8)), math.max(1, math.floor(o.nu or 8))
+    local P00, P10, P01, P11 = B(0), B(1), T(0), T(1)
+    local nrm = MeshKit.unit(((P10 - P00) + (P11 - P01)):Cross((P01 - P00) + (P11 - P10)), Vector3.zAxis)
+    if o.toward and nrm:Dot(o.toward) < 0 then
+        nrm = -nrm
+    end
+    local sag = o.sag or 0
+    local row = ns + 1
+    local grid: { Vector3 } = table.create(row * (nu + 1))
+    for j = 0, nu do
+        local u = j / nu
+        for i = 0, ns do
+            local s = i / ns
+            local p = L(u) * (1 - s) + R(u) * s + B(s) * (1 - u) + T(s) * u
+                - (P00 * ((1 - s) * (1 - u)) + P10 * (s * (1 - u)) + P01 * ((1 - s) * u) + P11 * (s * u))
+            grid[j * row + i + 1] = p + nrm * (sag * math.sin(math.pi * s) * math.sin(math.pi * u))
+        end
+    end
+    -- which way the grid's corner order faces, from a middle cell (a row at a
+    -- fan corner collapses to a point)
+    local mi, mj = ns // 2, nu // 2
+    local g0 = grid[mj * row + mi + 1]
+    local natural = (grid[mj * row + mi + 2] - g0):Cross(grid[(mj + 1) * row + mi + 1] - g0):Dot(nrm) >= 0
+    local thick = if o.thickness == nil then 0.07 else o.thickness
+    for side = 1, if thick > 0 then 2 else 1 do
+        local back = side == 2
+        local off = nrm * (if back then -thick / 2 else thick / 2)
+        local reversed = if back then natural else not natural
+        local vert = MeshKit.welder(m, 1e-4)
+        local ids: { number } = table.create(#grid)
+        for k, p in grid do
+            ids[k] = vert(p + off)
+        end
+        for j = 0, nu - 1 do
+            for i = 0, ns - 1 do
+                local ks = { j * row + i + 1, j * row + i + 2, (j + 1) * row + i + 2, (j + 1) * row + i + 1 }
+                if reversed then
+                    ks = { ks[4], ks[3], ks[2], ks[1] }
+                end
+                local vs: { number }, cs: { Color3 } = table.create(4), table.create(4)
+                for q, k in ks do
+                    vs[q] = ids[k]
+                    cs[q] = kitColor(o.color, ((k - 1) % row) / ns, ((k - 1) // row) / nu, back)
+                end
+                MeshKit.addFace(m, vs, nil, cs)
+            end
+        end
+    end
+end
+
+-- A rigid move for MeshKit.transform: scales by `scale` about `pivot`, turns
+-- by `rot` and puts the pivot at `to`. Build a head or a wing at rest, then
+-- pose it; pass the knots that must follow it (a neck's top) through it too.
+function MeshKit.pose(pivot: Vector3, to: Vector3, rot: CFrame, scale: number?): (Vector3) -> Vector3
+    local k = scale or 1
+    return function(p: Vector3): Vector3
+        return to + rot:VectorToWorldSpace((p - pivot) * k)
+    end
+end
+
+-- Moves vertices first..last (default: 1 .. the last vertex) through fn.
+function MeshKit.transform(m: KMesh, fn: (Vector3) -> Vector3, first: number?, last: number?)
+    local P = m.P
+    for i = first or 1, last or #P do
+        P[i] = fn(P[i])
+    end
+end
+
+-- Adds mirrored copies of faces first..last (default: to the last face) across
+-- x = 0, wound to face out, with their colors and UVs. Build the right side
+-- (+X), then mirror it for the left.
+function MeshKit.mirrorFaces(m: KMesh, first: number, last: number?)
+    local P, C, U = m.P, m.C, m.UV
+    local map: { [number]: number } = {}
+    local f0 = #m.F + 1
+    for i = first, last or #m.F do
+        local f = m.F[i]
+        local vs: { number } = table.create(#f)
+        for k, v in f do
+            local nv = map[v]
+            if not nv then
+                local p = P[v]
+                table.insert(P, Vector3.new(-p.X, p.Y, p.Z))
+                nv = #P
+                map[v] = nv
+            end
+            vs[k] = nv
+        end
+        MeshKit.addFace(m, vs, if U and U[i] then table.clone(U[i]) else nil, if C and C[i] then table.clone(C[i]) else nil)
+    end
+    flipRange(m, f0, #m.F)
+end
+
 -- ---------------------------------------------------------------------------
 -- Mesh handlers: kit meshes shown through EditableMesh
 -- ---------------------------------------------------------------------------

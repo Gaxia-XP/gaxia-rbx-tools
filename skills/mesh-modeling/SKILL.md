@@ -8,7 +8,7 @@ user-invocable: false
 
 Build every prop from a written **build sheet** in **world coordinates**, then fix it by checking the preview against a fixed list. Every number comes from the rules and tables here or in [blueprints.md](blueprints.md), not from a guess. Tool mechanics are in `studio-tools` §11; the design gate and styles in `modeling`.
 
-**Creatures** (dragons, animals, monsters, characters, snakes: anything with a spine, a head, limbs, or wings) are built another way: Luau in a `run` op with the creature kit, from a tested snake or dragon. Read [creatures.md](creatures.md) before the first call.
+**Creatures** (dragons, animals, monsters, characters, snakes: anything with a spine, a head, limbs, or wings) are built another way: Luau in a `run` op with the kit's creature functions (`kit.tube`, `kit.blob`, `kit.membrane`, …), from a tested snake or dragon. Read [creatures.md](creatures.md) before the first call.
 
 ## 1. Rules for every call
 

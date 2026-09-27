@@ -7,10 +7,10 @@
 //   node plugin/test/run.mjs          (needs `luau` on PATH, or LUAU=<path>)
 //
 // CI installs a pinned Luau release (.github/workflows/ci.yml, job `plugin`).
-import { readFileSync, writeFileSync, mkdtempSync, rmSync } from "node:fs";
+import { readFileSync, writeFileSync, mkdtempSync, rmSync, readdirSync, statSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
-import { join, dirname } from "node:path";
+import { join, dirname, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -42,6 +42,27 @@ function grab(name) {
   return line + rest.slice(0, close.index + close[0].length);
 }
 
+// Creature examples in skills/mesh-modeling: every .luau file, and every ```luau
+// block in its .md files that ends in `return m`, is the whole code of a `run` op.
+export function creatureExamples() {
+  const dir = join(here, "..", "..", "skills", "mesh-modeling");
+  const out = [];
+  const walk = (d) => {
+    for (const name of readdirSync(d).sort()) {
+      const path = join(d, name);
+      if (statSync(path).isDirectory()) walk(path);
+      else if (name.endsWith(".luau")) out.push({ name: relative(dir, path).replace(/\\/g, "/"), code: read(path) });
+      else if (name.endsWith(".md")) {
+        [...read(path).matchAll(/```luau\n([\s\S]*?)```/g)].forEach((m, i) => {
+          if (/\breturn m\s*$/.test(m[1])) out.push({ name: `${name} example ${i + 1}`, code: m[1] });
+        });
+      }
+    }
+  };
+  walk(dir);
+  return out;
+}
+
 // Each chunk runs as its own script: one Luau function holds at most 200 locals.
 export const STYLE_HELPERS = ["COMPOUND_LISTS", "newCompound", "parseSelector", "fixSelectorSpaces", "selectorSpecificity", "copyCompound", "nestSelector", "querySelectorOf", "listOf", "SCREEN_PRESETS", "screenList"];
 export const EXPORT_HELPERS = ["tidyValue", "GENERIC_NAMES", "CLASS_WORDS", "PROP_WORDS", "GEOMETRY", "CLASS_COMPONENTS", "pascal", "roleTag", "valueKey", "inferSheet"];
@@ -63,6 +84,15 @@ export const chunks = {
   export: () => [...EXPORT_HELPERS.map(grab), read(join(here, "export.test.luau"))].join("\n"),
   // mesh kit: the geometry behind the mesh tool; the same chunk minus the mocks runs inside Studio.
   mesh: () => [read(join(here, "mocks.luau")), section("Mesh kit", "Mesh handlers"), read(join(here, "mesh.test.luau"))].join("\n"),
+  // creature examples: each runs as a `run` op would, with `kit` = the mesh kit.
+  creatures: () => [
+    read(join(here, "mocks.luau")),
+    section("Mesh kit", "Mesh handlers"),
+    "local kit = MeshKit",
+    "local examples = {}",
+    ...creatureExamples().map((e) => `table.insert(examples, { name = ${JSON.stringify(e.name)}, fn = function()\n${e.code}\nend })`),
+    read(join(here, "creatures.test.luau")),
+  ].join("\n"),
 };
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
