@@ -11987,6 +11987,95 @@ local function spanFrame(a: Vector3, b: Vector3, up: Vector3, xAxis: Vector3): C
     return CFrame.fromMatrix((a + b) / 2, right.Unit, dir)
 end
 
+-- Pieces (face-connected islands) whose bounds, alone or through the pieces they
+-- touch, never reach the part's lowest level: something floats. A warning or nil.
+local function floatingNote(m: KMesh, origin: CFrame): string?
+    local parent: { number } = table.create(#m.P, 0)
+    for i = 1, #m.P do
+        parent[i] = i
+    end
+    local function find(x: number): number
+        while parent[x] ~= x do
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        end
+        return x
+    end
+    for _, f in m.F do
+        local a = find(f[1])
+        for k = 2, #f do
+            local b = find(f[k])
+            if b ~= a then
+                parent[b] = a
+            end
+        end
+    end
+    local mins: { [number]: Vector3 } = {}
+    local maxs: { [number]: Vector3 } = {}
+    local roots: { number } = {}
+    local lowest = math.huge
+    for _, f in m.F do
+        for _, v in f do
+            local w = origin * m.P[v]
+            local r = find(v)
+            local mn = mins[r]
+            if mn then
+                mins[r], maxs[r] = mn:Min(w), maxs[r]:Max(w)
+            else
+                mins[r], maxs[r] = w, w
+                table.insert(roots, r)
+            end
+            lowest = math.min(lowest, w.Y)
+        end
+    end
+    local k = #roots
+    if k < 2 or k > 400 then
+        return nil
+    end
+    local group: { number } = table.create(k, 0)
+    for i = 1, k do
+        group[i] = i
+    end
+    local function top(x: number): number
+        while group[x] ~= x do
+            group[x] = group[group[x]]
+            x = group[x]
+        end
+        return x
+    end
+    local tol = Vector3.one * 0.05
+    for i = 1, k do
+        local amn, amx = mins[roots[i]] - tol, maxs[roots[i]] + tol
+        for j = i + 1, k do
+            local bmn, bmx = mins[roots[j]], maxs[roots[j]]
+            if amn.X <= bmx.X and bmn.X <= amx.X and amn.Y <= bmx.Y and bmn.Y <= amx.Y and amn.Z <= bmx.Z and bmn.Z <= amx.Z then
+                group[top(j)] = top(i)
+            end
+        end
+    end
+    local grounded: { [number]: boolean } = {}
+    for i = 1, k do
+        if mins[roots[i]].Y <= lowest + 0.15 then
+            grounded[top(i)] = true
+        end
+    end
+    local where: { string } = {}
+    local count = 0
+    for i = 1, k do
+        if not grounded[top(i)] then
+            count += 1
+            if count <= 4 then
+                local c = (mins[roots[i]] + maxs[roots[i]]) / 2
+                table.insert(where, string.format("[%.1f, %.1f, %.1f]", c.X, c.Y, c.Z))
+            end
+        end
+    end
+    if count == 0 then
+        return nil
+    end
+    return `{count} piece(s) float: they touch nothing that reaches the part's bottom (world centers {table.concat(where, ", ")}{if count > 4 then ", ..." else ""}); move each onto what holds it, sunk 15%`
+end
+
 -- Edit operations. Each gets (mesh, op params, ctx) and returns (info, error).
 local MESH_OPS: { [string]: (KMesh, any, any) -> (any, string?) } = {}
 
@@ -13162,6 +13251,10 @@ handlers.mesh_create = function(payload)
     if not part then
         return { error = err }
     end
+    local floats = floatingNote(m, ctx.origin)
+    if floats then
+        table.insert(ctx.warnings, floats)
+    end
     local out = meshSummary(part, m)
     out.ops = if #report > 0 then report else nil
     out.warnings = if #ctx.warnings > 0 then ctx.warnings else nil
@@ -13225,6 +13318,10 @@ handlers.mesh_edit = function(payload)
     end
     if m.C and mp.Color ~= MeshKit.WHITE then
         table.insert(warnings, `vertex colors are multiplied by the part's Color ({mp.Color:ToHex()}); set it to white to see them as painted`)
+    end
+    local floats = floatingNote(m, ctx.origin)
+    if floats then
+        table.insert(warnings, floats)
     end
     local out = meshSummary(mp, m)
     out.ops = if #report > 0 then report else nil

@@ -121,7 +121,7 @@ Look at the render (every view) and the result's `size`. Answer each with yes or
 
 1. Every element of the brief is there. Count them from the brief.
 2. The overall size is within 10% of the brief (result `size`), and it looks right next to the 5-stud character.
-3. No gaps: in the front and side views no background shows between pieces that should touch, and the lowest pieces touch the ground line.
+3. No gaps: the result has no "piece(s) float" warning (it gives the world center of each floating piece), in the front and side views no background shows between pieces that should touch, and the lowest pieces touch the ground line.
 4. Pieces that should meet end at each other: posts stop at the roof (not above it, not below it), the two roof halves meet at the ridge, a rope reaches what hangs from it.
 5. Nothing faces the wrong way: lids, roofs, doors, windows as the brief says; front details show in the front view.
 6. Nothing that should show is hidden inside another piece (a door inside the wall, spots under the surface, a bucket inside the well).
@@ -139,7 +139,7 @@ Look at the render (every view) and the result's `size`. Answer each with yes or
 | QR-code or pixel pattern | `where.random` on a dense mesh | pieces at surface points (section 4) |
 | half the building a different color | `side: "front"` on a round shape | `flatten` + a door piece, or a `where` box |
 | bands like shelves or scaffolding | band boxes bigger than the body in every direction | a band is thin along its length axis and 3–5% bigger than the body in the other two |
-| a canopy, roof, or rock floating | no overlap | sink 15% (rule 4) |
+| a canopy, roof, bench, or rock floating (the result warns "piece(s) float") | no overlap, or a span that stops short | sink 15% (rule 4); span ends on the point of what holds it (rule 5) |
 | a deformed door, or a lid bent with the body | deformer after `add` | rule 6 |
 | flames swallowing the logs, or sitting on top of them like a rocket | flame placed above the pile, or sized by guess | flame cones `span` up from inside the pile, narrower than it (section 5) |
 | smooth balls where stones should be | spheres with the default detail | the stones pattern (section 5) |
