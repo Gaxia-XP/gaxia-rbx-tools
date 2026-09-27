@@ -76,6 +76,33 @@ test("body over cap -> 413 payload too large", async () => {
   close();
 });
 
+test("a body over the cap that stalls still gets its 413 at the body timeout", async () => {
+  // The bridge reads an oversize body to the end before answering; the body
+  // timeout bounds that wait, and the answer is still 413, not 408.
+  const { port, close } = await startBridge({ maxBodyBytes: 16, bodyTimeoutMs: 200 });
+  try {
+    const res = await new Promise((resolve, reject) => {
+      const r = http.request(
+        {
+          host: "127.0.0.1", port, method: "POST", path: "/submit",
+          headers: { Host: `127.0.0.1:${port}`, "Content-Length": "1000" },
+        },
+        (res) => {
+          let data = "";
+          res.on("data", (c) => (data += c));
+          res.on("end", () => resolve({ status: res.statusCode, body: data }));
+        }
+      );
+      r.on("error", reject);
+      r.write("x".repeat(64)); // over the cap, and the declared 1000 bytes never arrive
+    });
+    assert.equal(res.status, 413);
+    assert.match(res.body, /payload too large/);
+  } finally {
+    close(); // a failed assertion must not leave the server holding the test run open
+  }
+});
+
 test("malformed JSON on /submit -> 400 bad request (no parser internals)", async () => {
   const { port, close } = await startBridge();
   const res = await req(port, { method: "POST", path: "/submit", body: "{not json" });
