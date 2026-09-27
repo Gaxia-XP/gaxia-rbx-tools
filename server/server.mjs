@@ -6,7 +6,7 @@
  *
  * MCP side exposes one tool per discipline (studio, explore, instance, build,
  * terrain, environment, script, ui, animation, vfx, audio, asset, mesh,
- * playtest, view, design), each with an `action`. lib/actions.mjs translates a call into
+ * playtest, view, design, monetize), each with an `action`. lib/actions.mjs translates a call into
  * a plugin command or a local operation; this file executes it.
  * HTTP side runs on 127.0.0.1:8765 — the Studio plugin polls /poll for commands
  * and posts results to /result/<id>.
@@ -36,6 +36,7 @@ import { versionHint } from "./lib/version.mjs";
 import { simulateInputOS, screenshotDiff, captureStudioWindow, captureScreenshot } from "./os-tools.mjs";
 import { designFetch, designGenerate, designSketch, designList, designShow } from "./lib/design.mjs";
 import { searchCreatorStore } from "./lib/creator-store.mjs";
+import { runMonetize } from "./lib/monetize.mjs";
 import { studioPlaceName, resolveCaptureTarget, captureWarning } from "./lib/screenshot-target.mjs";
 
 const SERVER_VERSION = "7.5.1";
@@ -412,6 +413,19 @@ async function opAnimPublish(a, studioTarget) {
   }
 }
 
+// Open Cloud products, passes, and place settings (lib/monetize.mjs). `send`
+// reaches the routed Studio, which names the universe when the call doesn't;
+// check pins it so the place and its scripts come from the same window.
+async function opMonetize(action, a, studioTarget) {
+  let send = (command, payload, timeoutMs) => runPlugin(command, payload, studioTarget, timeoutMs);
+  if (action === "check") {
+    const pin = await pinnedSubmitter(studioTarget);
+    if (pin.error) return jsonResult(pin.error);
+    send = async (command, payload, timeoutMs) => withHints(await pin.submit(command, payload, timeoutMs));
+  }
+  return jsonResult(await runMonetize(action, a, { send }));
+}
+
 async function runLocal(op, a, rawArgs) {
   const studioTarget = rawArgs.studio_target;
   switch (op) {
@@ -431,6 +445,12 @@ async function runLocal(op, a, rawArgs) {
     case "design_sketch": return designSketch(a);
     case "design_list": return designList();
     case "design_show": return designShow(a);
+    case "monetize_list":
+    case "monetize_create":
+    case "monetize_update":
+    case "monetize_check":
+    case "monetize_settings":
+      return opMonetize(op.slice("monetize_".length), a, studioTarget);
     default: return errorText(`unknown local op: ${op}`);
   }
 }

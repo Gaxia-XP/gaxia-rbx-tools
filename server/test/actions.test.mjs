@@ -132,6 +132,13 @@ const CASES = {
     list: [{}, "local:design_list"],
     show: [{ name: "castle" }, "local:design_show"],
   },
+  monetize: {
+    list: [{}, "local:monetize_list"],
+    create: [{ kind: "product", name: "Residue 100", price: 25 }, "local:monetize_create"],
+    update: [{ kind: "pass", id: 3003, for_sale: false }, "local:monetize_update"],
+    check: [{}, "local:monetize_check"],
+    settings: [{ server_size: 4 }, "local:monetize_settings"],
+  },
 };
 
 const where = (d) => (d.kind === "plugin" ? `plugin:${d.command}` : d.kind === "local" ? `local:${d.op}` : `error:${d.error}`);
@@ -197,6 +204,9 @@ test("incomplete calls fail fast with the missing parameter", () => {
     ["view", { action: "marker", label: "x" }, /`position` or `target`/],
     ["design", { action: "sketch" }, /`pixels`/],
     ["studio", { action: "attach" }, /`studio`/],
+    ["monetize", { action: "create", name: "X", price: 5 }, /`kind` \(product\|pass\) and `name`/],
+    ["monetize", { action: "create", kind: "product", name: "X" }, /missing `price`.*for_sale: false/],
+    ["monetize", { action: "update", kind: "pass" }, /`kind` \(product\|pass\) and `id`/],
   ];
   for (const [tool, args, re] of cases) {
     const d = translate(tool, args);

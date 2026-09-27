@@ -52,12 +52,12 @@ These env vars are read when the MCP server starts, so set them in the shell tha
 | `ROBLOX_MCP_TOKEN` | Outer token. Unset → the machine token above. |
 | `ROBLOX_MCP_MODE` | `broker` (default, multi-session) or `inline` (single-session, binds 8765, fatal on port conflict) |
 | `ROBLOX_MCP_TARGET` | Pin one studio (by id/label) for ALL of this session's calls |
-| `ROBLOX_MCP_TOOLSETS` | Expose only some tools: tool names (`studio`, `explore`, `instance`, `build`, `terrain`, `environment`, `script`, `ui`, `animation`, `vfx`, `audio`, `asset`, `mesh`, `playtest`, `view`, `design`) or presets (`core` = studio, explore, instance, script, view, playtest; `world` = + build, terrain, environment, asset, mesh; `art` = + ui, animation, vfx, audio, asset, mesh, design), comma-separated. Default `all`; `studio` is always on. |
+| `ROBLOX_MCP_TOOLSETS` | Expose only some tools: tool names (`studio`, `explore`, `instance`, `build`, `terrain`, `environment`, `script`, `ui`, `animation`, `vfx`, `audio`, `asset`, `mesh`, `playtest`, `view`, `design`, `monetize`) or presets (`core` = studio, explore, instance, script, view, playtest; `world` = + build, terrain, environment, asset, mesh; `art` = + ui, animation, vfx, audio, asset, mesh, design), comma-separated. Default `all`; `studio` is always on. |
 | `ROBLOX_MCP_SESSION_NAME` | Overrides this session's display label |
 | `ROBLOX_MCP_REQUIRE_EXPLICIT_PAIR` | `=1` disables auto-1:1 pairing; sessions must call `studio attach` |
 | `ROBLOX_MCP_BROKER_IDLE_MS` | Broker self-exits after this long fully idle (default `90000`) |
 | `ROBLOX_MCP_ALLOW_TOKENLESS` | `=1` opts out of the machine-token default |
-| `ROBLOX_OPEN_CLOUD_API_KEY` / `ROBLOX_OPEN_CLOUD_CREATOR_ID` / `ROBLOX_OPEN_CLOUD_CREATOR_TYPE` | Open Cloud uploads (`asset upload`/`import`, `animation publish`); creator type `User` or `Group`. `asset search` needs no key, but retries with the key (scope `creator-store-product:read`) if Roblox refuses an anonymous search |
+| `ROBLOX_OPEN_CLOUD_API_KEY` / `ROBLOX_OPEN_CLOUD_CREATOR_ID` / `ROBLOX_OPEN_CLOUD_CREATOR_TYPE` | Open Cloud uploads (`asset upload`/`import`, `animation publish`); creator type `User` or `Group`. `monetize` needs only the key, with scopes `developer-product:read`/`write`, `game-pass:read`/`write`, and `universe.place:write` for the experience. `asset search` needs no key, but retries with the key (scope `creator-store-product:read`) if Roblox refuses an anonymous search |
 | `ROBLOX_MCP_REFS_DIR` | Where `design` keeps references and concepts (default `%LOCALAPPDATA%/Roblox-MCP/refs`) |
 | `OPENAI_API_KEY` / `GEMINI_API_KEY` | Enable `design generate` (either one) |
 | `ROBLOX_MCP_IMAGE_PROVIDER` | `openai` or `gemini` when both keys are set |

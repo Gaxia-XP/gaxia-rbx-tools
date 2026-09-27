@@ -475,9 +475,32 @@ function design(a) {
   }
 }
 
+function monetize(a) {
+  switch (a.action) {
+    case "list": return local("monetize_list", clean({ universe: a.universe, kind: a.kind }));
+    case "create":
+      if (!has(a.kind) || !has(a.name)) return missing("monetize", "create", "`kind` (product|pass) and `name`");
+      if (!has(a.price) && a.for_sale !== false) {
+        return missing("monetize", "create", "`price` (whole Robux)", "Or pass for_sale: false to create it off sale.");
+      }
+      return local("monetize_create", clean({
+        universe: a.universe, kind: a.kind, name: a.name, price: a.price,
+        description: a.description, icon: a.icon, for_sale: a.for_sale,
+      }));
+    case "update":
+      if (!has(a.kind) || !has(a.id)) return missing("monetize", "update", "`kind` (product|pass) and `id`");
+      return local("monetize_update", clean({
+        universe: a.universe, kind: a.kind, id: a.id, name: a.name, price: a.price,
+        description: a.description, icon: a.icon, for_sale: a.for_sale,
+      }));
+    case "check": return local("monetize_check", clean({ universe: a.universe }));
+    case "settings": return local("monetize_settings", clean({ universe: a.universe, place: a.place, server_size: a.server_size }));
+  }
+}
+
 const TRANSLATORS = {
   studio, explore, instance, build, terrain, environment, script, ui,
-  animation, vfx, audio, asset, mesh, playtest, view, design,
+  animation, vfx, audio, asset, mesh, playtest, view, design, monetize,
 };
 
 /**

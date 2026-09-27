@@ -4,7 +4,7 @@ What each tool and action is for. For *how* to use them well (value formats, the
 
 Every tool takes an `action`. Calls missing a parameter are refused before they reach Studio or Blender, with a message naming what's needed.
 
-## `roblox` server (16 tools)
+## `roblox` server (17 tools)
 
 | Tool | Actions |
 |---|---|
@@ -24,6 +24,7 @@ Every tool takes an `action`. Calls missing a parameter are refused before they 
 | `playtest` | `start` / `stop` · `run` (a whole test in one call) · `console` · `input` (real OS keys and mouse) · `player` · `move` · `walk` (R15 NPC in its own Run session; call from Edit mode) · `npc` · `give_tool` · `fire_remote` · `profile` |
 | `view` | `screenshot` (Studio window or screen region, with click scale) · `diff` · `camera` (presets fitted to a target, save/restore) · `select` · `highlight` · `marker` · `clear` |
 | `design` (local) | `fetch` (web images or a page's main images, SSRF-guarded) · `generate` (OpenAI or Gemini concept images) · `sketch` (pixel art or wireframe PNGs) · `list` · `show` |
+| `monetize` (Open Cloud) | `list` (developer products and game passes) · `create` / `update` (name, price, description, icon, on sale; ask the user first) · `check` (ids in the scripts vs the experience: unknown, placeholder, unused, off sale, wrong kind, wrong price) · `settings` (place name and server size) |
 
 ## `blender` server (7 tools)
 
