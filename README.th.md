@@ -1,6 +1,17 @@
-# Roblox Multi-AI (v7.5.1)
+# Roblox Multi-AI (v7.5.2)
 
 🇬🇧 [English README](README.md)
+
+### v7.5.2 — คู่มือปั้นสิ่งมีชีวิตด้วย `mesh` (มังกร สัตว์ มอนสเตอร์)
+- **คู่มือใหม่ `mesh-modeling/creatures.md`:** วิธีปั้นสิ่งมีชีวิตด้วยโค้ดใน op `run` ครอบคลุม:
+  - การแบ่งชิ้นส่วน
+  - build sheet พร้อมตัวเลขจริงของมังกร
+  - สูตรทำแต่ละส่วน: กระดูกสันหลังแบบ sweep เดียวจากหัวถึงปลายหาง, หนามหลัง, การปั้นหัวในท่าตรงแล้วค่อยจัดท่า, ขาเป็นท่อต่อเนื่อง, พังผืดปีกแบบ Coons patch, ตาที่วางบนผิวทรงรี, ลมหายใจไฟ Neon กับ PointLight
+  - checklist ผ่าน/ไม่ผ่าน 8 ข้อ
+  - ตารางความผิดพลาดที่ทำให้ต้องปั้นใหม่ (#41)
+- **`creature-kit.luau`:** ชุด helper สำหรับแปะไว้บนสุดของโค้ด `run` ได้แก่ `tube` (sweep ตาม Catmull-Rom พร้อม `lockUp` ที่กันหน้าตัดบิดตามแนวกระดูกสันหลัง), `blob`, `cone`, `pose`, `mirrorX` มีตัวอย่างที่ทดสอบใน Studio แล้ว 2 ตัว คืองู และมังกร 5 ชิ้น (`dragon/*.luau`) (#41)
+- **`roblox-builder` ได้ tool `Read`:** skill ที่ preload ให้ agent มีแค่ SKILL.md เดิม builder จึงเปิดไฟล์ประกอบอย่าง `creatures.md`, kit และ `blueprints.md` ไม่ได้ ตอนนี้เปิดได้แล้ว (#41)
+- **อัปเดตจาก v7.5.1:** รอบนี้เปลี่ยนแค่ skill กับ agent จึงไม่ต้องรัน `/roblox-mcp:setup` ใหม่ ยกเว้นคนที่ plugin ยังเป็น v7.5.0 ให้รันเพื่อรับ fix ของ v7.5.1
 
 ### v7.5.1 — `instance delete` นับตามจริง
 - **`instance delete` ลบและนับ instance ละครั้ง:** เดิมถ้าส่ง path ที่ชี้ไป instance เดียวกันหลายครั้ง เช่น `Car.Wheel.Script` สี่ครั้งใน model ที่มีล้อชื่อ `Wheel` สี่ล้อ จะได้ `deleted: 4` ทั้งที่ลบจริงแค่ Script ของล้อแรก ตอนนี้ลบและนับ instance ละครั้ง แล้วตอบ `warnings` บอก path ที่ชี้ไป instance เดียวกัน และชื่อที่ซ้ำกับ instance อื่นในระดับเดียวกัน (path เข้าถึงได้แค่ตัวแรก ใช้ `explore find` ดูว่ามีกี่ตัว แล้วใช้ loop ใน `script run` จัดการทีละตัว) (#35)

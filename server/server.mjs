@@ -38,7 +38,7 @@ import { designFetch, designGenerate, designSketch, designList, designShow } fro
 import { searchCreatorStore } from "./lib/creator-store.mjs";
 import { studioPlaceName, resolveCaptureTarget, captureWarning } from "./lib/screenshot-target.mjs";
 
-const SERVER_VERSION = "7.5.1";
+const SERVER_VERSION = "7.5.2";
 
 // ---------------------------------------------------------------------------
 // HTTP bridge (Roblox plugin talks to this)
