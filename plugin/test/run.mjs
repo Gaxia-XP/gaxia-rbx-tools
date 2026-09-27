@@ -42,6 +42,20 @@ function grab(name) {
   return line + rest.slice(0, close.index + close[0].length);
 }
 
+// The mesh tool's `run` op, MESH_OPS.run, up to its closing `end`.
+function runOp() {
+  const op = /^MESH_OPS\.run = function[\s\S]*?^end\n/m.exec(src);
+  if (!op) throw new Error("MESH_OPS.run not found in the plugin");
+  return op[0];
+}
+
+// A Luau string literal: JSON's escapes are Luau's, except \uXXXX.
+function luaString(text) {
+  const lit = JSON.stringify(text);
+  if (lit.includes("\\u")) throw new Error("control characters in a creature example");
+  return lit;
+}
+
 // Creature examples in skills/mesh-modeling: every .luau file, and every ```luau
 // block in its .md files that ends in `return m`, is the whole code of a `run` op.
 export function creatureExamples() {
@@ -84,13 +98,16 @@ export const chunks = {
   export: () => [...EXPORT_HELPERS.map(grab), read(join(here, "export.test.luau"))].join("\n"),
   // mesh kit: the geometry behind the mesh tool; the same chunk minus the mocks runs inside Studio.
   mesh: () => [read(join(here, "mocks.luau")), section("Mesh kit", "Mesh handlers"), read(join(here, "mesh.test.luau"))].join("\n"),
-  // creature examples: each runs as a `run` op would, with `kit` = the mesh kit.
+  // creature examples: each runs through the plugin's own `run` op, then the
+  // float check that `mesh create` runs on the result.
   creatures: () => [
     read(join(here, "mocks.luau")),
     section("Mesh kit", "Mesh handlers"),
-    "local kit = MeshKit",
+    ...["pointTriangleDist2", "segmentCrossesTriangle", "floatingNote"].map(grab),
+    "local MESH_OPS: any = {}",
+    runOp(),
     "local examples = {}",
-    ...creatureExamples().map((e) => `table.insert(examples, { name = ${JSON.stringify(e.name)}, fn = function()\n${e.code}\nend })`),
+    ...creatureExamples().map((e) => `table.insert(examples, { name = ${luaString(e.name)}, code = ${luaString(e.code)} })`),
     read(join(here, "creatures.test.luau")),
   ].join("\n"),
 };
