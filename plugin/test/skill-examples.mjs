@@ -1,5 +1,6 @@
-// Compiles every ```luau example in skills/ and type-checks the --!strict ones,
-// so the code agents copy from the skills follows the code rules and runs.
+// Compiles every ```luau example and every .luau file in skills/ and type-checks
+// the --!strict ones, so the code agents copy from the skills follows the code
+// rules and runs.
 //
 //   node plugin/test/skill-examples.mjs --defs <globalTypes.PluginSecurity.d.luau>
 //
@@ -24,12 +25,12 @@ if (!args.includes("--defs") || !defs || !existsSync(defs)) {
 const PLACE_CHILD = /Key '[^']+' not found in (external type|class) '(Workspace|ReplicatedStorage|ServerStorage|ServerScriptService|StarterGui|StarterPlayer|StarterPlayerScripts|Folder|Model|Instance|Actor|Tool|Script|LocalScript|ModuleScript|Terrain)'/;
 const PLACE_REQUIRE = /Unknown require: game\/(ReplicatedStorage|ServerStorage)\/Gaxia_Packages/;
 
-function markdownFiles(dir) {
+function skillFiles(dir) {
   const out = [];
   for (const name of readdirSync(dir)) {
     const path = join(dir, name);
-    if (statSync(path).isDirectory()) out.push(...markdownFiles(path));
-    else if (name.endsWith(".md")) out.push(path);
+    if (statSync(path).isDirectory()) out.push(...skillFiles(path));
+    else if (name.endsWith(".md") || name.endsWith(".luau")) out.push(path);
   }
   return out;
 }
@@ -47,9 +48,10 @@ const dir = mkdtempSync(join(tmpdir(), "skill-examples-"));
 let checked = 0;
 const problems = [];
 try {
-  for (const file of markdownFiles(join(root, "skills"))) {
+  for (const file of skillFiles(join(root, "skills"))) {
     const text = readFileSync(file, "utf8").replace(/\r\n/g, "\n");
-    const blocks = [...text.matchAll(/```luau\n([\s\S]*?)```/g)].map((m) => m[1]);
+    // A .luau file is one example that agents paste whole (mesh-modeling's creature kit).
+    const blocks = file.endsWith(".luau") ? [text] : [...text.matchAll(/```luau\n([\s\S]*?)```/g)].map((m) => m[1]);
     blocks.forEach((block, i) => {
       // Indented examples (inside a list item) are dedented first.
       const indent = Math.min(...block.split("\n").filter((l) => l.trim()).map((l) => l.match(/^[ \t]*/)[0].length));

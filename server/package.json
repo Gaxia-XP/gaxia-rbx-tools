@@ -1,6 +1,6 @@
 {
   "name": "roblox-multi-ai-server",
-  "version": "7.5.1",
+  "version": "7.5.2",
   "type": "module",
   "private": true,
   "main": "server.mjs",
