@@ -2,7 +2,8 @@
  * server/test/broker-core.test.mjs
  * Integration suite for the Broker's own HTTP server (broker-core.mjs) + the
  * thin broker.mjs entry. Runs under `node --test server/test/broker-core.test.mjs`
- * with NO node_modules. Every server binds an EPHEMERAL port (0) — never 8765/8766.
+ * with NO node_modules. Every server binds an EPHEMERAL port (0), or one from
+ * free-port.mjs when a child process binds it — never 8765/8766.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -10,6 +11,7 @@ import http from "node:http";
 import { spawn } from "node:child_process";
 import { createRegistry } from "../lib/registry.mjs";
 import { createBrokerCore } from "../lib/broker-core.mjs";
+import { freePort } from "./free-port.mjs";
 
 // ── harness ──────────────────────────────────────────────────────────────
 function startCore(opts = {}) {
@@ -436,19 +438,15 @@ test("C5.2: /session/submit control:true routes onto the control queue", async (
 test("broker.mjs: binds a free port, answers /health, then a 2nd instance on the same port exits 0", async () => {
   const brokerUrl = new URL("../broker.mjs", import.meta.url);
   const brokerPath = decodeURIComponent(brokerUrl.pathname).replace(/^\/([A-Za-z]:)/, "$1");
-  // pick a free port
-  const probe = http.createServer(() => {});
-  await new Promise((r) => probe.listen(0, "127.0.0.1", r));
-  const freePort = probe.address().port;
-  await new Promise((r) => probe.close(r));
+  const port = await freePort();
 
-  const env = { ...process.env, MCP_BROKER_PORT: String(freePort), ROBLOX_MCP_ALLOW_TOKENLESS: "1", ROBLOX_MCP_BROKER_IDLE_MS: "999999" };
+  const env = { ...process.env, MCP_BROKER_PORT: String(port), ROBLOX_MCP_ALLOW_TOKENLESS: "1", ROBLOX_MCP_BROKER_IDLE_MS: "999999" };
   const child = spawn(process.execPath, [brokerPath], { env, stdio: "ignore" });
   try {
     // wait for /health
     let ok = false;
     for (let i = 0; i < 60 && !ok; i++) {
-      try { const r = await req(freePort, { path: "/health" }); ok = r.status === 200 && j(r.body).role === "broker"; } catch {}
+      try { const r = await req(port, { path: "/health" }); ok = r.status === 200 && j(r.body).role === "broker"; } catch {}
       if (!ok) await new Promise((r) => setTimeout(r, 50));
     }
     assert.ok(ok, "broker.mjs should answer /health with role:broker");
