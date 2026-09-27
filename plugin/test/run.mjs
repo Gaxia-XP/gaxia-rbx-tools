@@ -1,7 +1,8 @@
 // Unit tests for the Studio plugin's pure helpers (paths, value coercion,
-// script lint, base64, voxel merging, contrast), run under the `luau` CLI with
-// the Roblox datatype mocks in mocks.luau. The code under test is cut from
-// plugin/MultiAIPlugin.lua itself, so the tests always see the shipped source.
+// script lint, base64, voxel merging, contrast, the mesh kit), run under the
+// `luau` CLI with the Roblox datatype mocks in mocks.luau. The code under test
+// is cut from plugin/MultiAIPlugin.lua itself, so the tests always see the
+// shipped source.
 //
 //   node plugin/test/run.mjs          (needs `luau` on PATH, or LUAU=<path>)
 //
@@ -59,6 +60,8 @@ export const chunks = {
   style: () => [...STYLE_HELPERS.map(grab), read(join(here, "style.test.luau"))].join("\n"),
   // ui export: sheet inference, also plain Luau.
   export: () => [...EXPORT_HELPERS.map(grab), read(join(here, "export.test.luau"))].join("\n"),
+  // mesh kit: the geometry behind the mesh tool; the same chunk minus the mocks runs inside Studio.
+  mesh: () => [read(join(here, "mocks.luau")), section("Mesh kit", "Mesh handlers"), read(join(here, "mesh.test.luau"))].join("\n"),
 };
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {

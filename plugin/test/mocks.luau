@@ -27,18 +27,44 @@ V3.__mul = function(a, b)
     if type(b) == "number" then return Vector3.new(a.X * b, a.Y * b, a.Z * b) end
     return Vector3.new(a.X * b.X, a.Y * b.Y, a.Z * b.Z)
 end
-V3.__div = function(a, b) return Vector3.new(a.X / b, a.Y / b, a.Z / b) end
+V3.__div = function(a, b)
+    if type(b) == "number" then return Vector3.new(a.X / b, a.Y / b, a.Z / b) end
+    return Vector3.new(a.X / b.X, a.Y / b.Y, a.Z / b.Z)
+end
+V3.__unm = function(a) return Vector3.new(-a.X, -a.Y, -a.Z) end
+V3.__index = function(v, k)
+    if k == "Magnitude" then return math.sqrt(v.X * v.X + v.Y * v.Y + v.Z * v.Z) end
+    if k == "Unit" then
+        local m = math.sqrt(v.X * v.X + v.Y * v.Y + v.Z * v.Z)
+        return Vector3.new(v.X / m, v.Y / m, v.Z / m)
+    end
+    return rawget(V3, k)
+end
 function V3:Min(o) return Vector3.new(math.min(self.X, o.X), math.min(self.Y, o.Y), math.min(self.Z, o.Z)) end
 function V3:Max(o) return Vector3.new(math.max(self.X, o.X), math.max(self.Y, o.Y), math.max(self.Z, o.Z)) end
 function V3:Abs() return Vector3.new(math.abs(self.X), math.abs(self.Y), math.abs(self.Z)) end
+function V3:Dot(o) return self.X * o.X + self.Y * o.Y + self.Z * o.Z end
+function V3:Cross(o) return Vector3.new(self.Y * o.Z - self.Z * o.Y, self.Z * o.X - self.X * o.Z, self.X * o.Y - self.Y * o.X) end
+function V3:Lerp(o, t) return self + (o - self) * t end
 Vector3 = { new = function(x, y, z) return setmetatable({ X = x or 0, Y = y or 0, Z = z or 0 }, V3) end }
 Vector3.zero = Vector3.new(0, 0, 0)
 Vector3.one = Vector3.new(1, 1, 1)
 
 local V2 = class("Vector2")
+V2.__add = function(a, b) return Vector2.new(a.X + b.X, a.Y + b.Y) end
+V2.__sub = function(a, b) return Vector2.new(a.X - b.X, a.Y - b.Y) end
+V2.__mul = function(a, b)
+    if type(a) == "number" then return Vector2.new(a * b.X, a * b.Y) end
+    if type(b) == "number" then return Vector2.new(a.X * b, a.Y * b) end
+    return Vector2.new(a.X * b.X, a.Y * b.Y)
+end
+V2.__div = function(a, b) return Vector2.new(a.X / b, a.Y / b) end
+function V2:Lerp(o, t) return self + (o - self) * t end
 Vector2 = { new = function(x, y) return setmetatable({ X = x or 0, Y = y or 0 }, V2) end }
 
 local C3 = class("Color3")
+function C3:Lerp(o, t) return Color3.new(self.R + (o.R - self.R) * t, self.G + (o.G - self.G) * t, self.B + (o.B - self.B) * t) end
+function C3:ToHex() return string.format("%02x%02x%02x", math.round(self.R * 255), math.round(self.G * 255), math.round(self.B * 255)) end
 Color3 = {
     new = function(r, g, b) return setmetatable({ R = r, G = g, B = b }, C3) end,
     fromRGB = function(r, g, b) return setmetatable({ R = r / 255, G = g / 255, B = b / 255 }, C3) end,
@@ -64,6 +90,51 @@ CFrame = {
 }
 CF.__mul = function(a, b) return setmetatable({ X = a.X + b.X, Y = a.Y + b.Y, Z = a.Z + b.Z, rx = a.rx + b.rx, ry = a.ry + b.ry, rz = a.rz + b.rz }, CF) end
 function CF:ToOrientation() return self.rx, self.ry, self.rz end
+-- Rotation: a CFrame may carry its rotation matrix in [1]..[9] (row-major; none = identity).
+do
+    local function mat(c)
+        if c[1] == nil then return { 1, 0, 0, 0, 1, 0, 0, 0, 1 } end
+        return { c[1], c[2], c[3], c[4], c[5], c[6], c[7], c[8], c[9] }
+    end
+    local function make(x, y, z, m, rx, ry, rz)
+        local c = setmetatable({ X = x, Y = y, Z = z, rx = rx, ry = ry, rz = rz }, CF)
+        for i = 1, 9 do c[i] = m[i] end
+        return c
+    end
+    local function mul(a, b)
+        local o = {}
+        for r = 0, 2 do
+            for k = 1, 3 do
+                o[r * 3 + k] = a[r * 3 + 1] * b[k] + a[r * 3 + 2] * b[k + 3] + a[r * 3 + 3] * b[k + 6]
+            end
+        end
+        return o
+    end
+    local function apply(m, v)
+        return Vector3.new(m[1] * v.X + m[2] * v.Y + m[3] * v.Z, m[4] * v.X + m[5] * v.Y + m[6] * v.Z, m[7] * v.X + m[8] * v.Y + m[9] * v.Z)
+    end
+    local function transpose(m) return { m[1], m[4], m[7], m[2], m[5], m[8], m[3], m[6], m[9] } end
+    local function rotX(a) local c, s = math.cos(a), math.sin(a) return { 1, 0, 0, 0, c, -s, 0, s, c } end
+    local function rotY(a) local c, s = math.cos(a), math.sin(a) return { c, 0, s, 0, 1, 0, -s, 0, c } end
+    local function rotZ(a) local c, s = math.cos(a), math.sin(a) return { c, -s, 0, s, c, 0, 0, 0, 1 } end
+    CFrame.identity = CFrame.new()
+    CFrame.Angles = function(rx, ry, rz) return make(0, 0, 0, mul(mul(rotX(rx), rotY(ry)), rotZ(rz)), rx, ry, rz) end
+    CFrame.fromOrientation = function(rx, ry, rz) return make(0, 0, 0, mul(mul(rotY(ry), rotX(rx)), rotZ(rz)), rx, ry, rz) end
+    CF.__mul = function(a, b)
+        local pos = Vector3.new(a.X, a.Y, a.Z)
+        if typeof(b) == "Vector3" then return pos + apply(mat(a), b) end
+        local p = pos + apply(mat(a), Vector3.new(b.X, b.Y, b.Z))
+        return make(p.X, p.Y, p.Z, mul(mat(a), mat(b)), a.rx + b.rx, a.ry + b.ry, a.rz + b.rz)
+    end
+    CF.__index = function(c, k)
+        if k == "Position" then return Vector3.new(c.X, c.Y, c.Z) end
+        return rawget(CF, k)
+    end
+    function CF:PointToWorldSpace(v) return self * v end
+    function CF:PointToObjectSpace(v) return apply(transpose(mat(self)), v - self.Position) end
+    function CF:VectorToWorldSpace(v) return apply(mat(self), v) end
+    function CF:VectorToObjectSpace(v) return apply(transpose(mat(self)), v) end
+end
 
 local NR = class("NumberRange")
 NumberRange = { new = function(a, b) return setmetatable({ Min = a, Max = b or a }, NR) end }

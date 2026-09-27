@@ -78,7 +78,7 @@ You → Orchestrator (Claude Code) → ตกลงดีไซน์กับ�
 | Agent | Role | จุดเด่น |
 |---|---|---|
 | `roblox-designer` | วางแผนเกม + หา reference/concept | ทำก่อนใครเมื่อเริ่ม feature ใหม่; ไม่แก้ Studio |
-| `roblox-builder` | สร้างโลก 3D (parts, voxel, terrain, แสง) | ตรวจตัวเลข + screenshot ทุก milestone เทียบกับ reference |
+| `roblox-builder` | สร้างโลก 3D (parts, ปั้น mesh, voxel, terrain, แสง) | ตรวจตัวเลข + screenshot ทุก milestone เทียบกับ reference |
 | `roblox-scripter` | Server scripts / LocalScripts / Modules / data | --!strict, ตรวจ remote ฝั่ง server, smoke test ใน Play |
 | `roblox-ui` | ScreenGuis, เมนู, HUD, ร้านค้า | StyleSheet (token + rule) + `ui lint` ทุกขนาดจอ + ทำตามดีไซน์ที่อนุมัติ |
 | `roblox-animator` | rig + animation + script sync เสียง/VFX | timing/easing ตามหลักแอนิเมชัน, marker ทุกจังหวะ |
@@ -86,7 +86,7 @@ You → Orchestrator (Claude Code) → ตกลงดีไซน์กับ�
 | `roblox-tester` | Playtest ด้วย input จริง | ไม่มี tool เขียน — บังคับให้ทดสอบจริง |
 | `blender-builder` | โมเดลใน Blender (low-poly, voxel, organic, skinned) | ทำตาม reference, เช็กความพร้อม, import เข้า Studio |
 
-## เครื่องมือ (15 + Blender 7)
+## เครื่องมือ (16 + Blender 7)
 
 ทุก tool รับ `action`:
 
@@ -104,6 +104,7 @@ You → Orchestrator (Claude Code) → ตกลงดีไซน์กับ�
 | `vfx` | `create` · `emit` · `presets` |
 | `audio` | `preview` · `create` · `inspect` · `stop` |
 | `asset` | `search` · `info` · `insert` · `upload` · `import` |
+| `mesh` | `create` · `edit` · `info` · `restore` · `publish` (ปั้นโมเดลด้วย EditableMesh) |
 | `playtest` | `start` · `stop` · `run` · `console` · `input` · `player` · `move` · `walk` · `npc` · `give_tool` · `fire_remote` · `profile` |
 | `view` | `screenshot` · `diff` · `camera` · `select` · `highlight` · `marker` · `clear` |
 | `design` | `fetch` · `generate` · `sketch` · `list` · `show` |
@@ -134,7 +135,7 @@ roblox-mcp/
 ├── sync-plugin.ps1            ← copy plugin → Studio install folder
 ├── server/
 │   ├── server.mjs             ← MCP server + broker
-│   ├── tools.mjs              ← นิยาม 15 tools
+│   ├── tools.mjs              ← นิยาม 16 tools
 │   ├── lib/actions.mjs        ← แปลง (tool, action) → คำสั่ง plugin
 │   ├── lib/design.mjs         ← design board (fetch/generate/sketch)
 │   └── os-tools.mjs           ← screenshot/input ระดับ OS
@@ -142,7 +143,7 @@ roblox-mcp/
 │   └── MultiAIPlugin.lua      ← Roblox Studio plugin
 ├── blender/                   ← Blender MCP server + add-on
 ├── agents/                    ← 8 subagents
-└── skills/                    ← orchestrator, studio-tools, ui-design, modeling, animation, audio-vfx, building, scripting, asset-vetting, blender-modeling, setup
+└── skills/                    ← orchestrator, studio-tools, ui-design, modeling, mesh-modeling, animation, audio-vfx, building, scripting, asset-vetting, blender-modeling, setup
 ```
 
 ## เริ่มต้น

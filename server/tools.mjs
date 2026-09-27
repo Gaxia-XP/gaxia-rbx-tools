@@ -17,7 +17,7 @@ const strs = (description) => ({ type: "array", items: { type: "string" }, descr
 const objs = (description) => ({ type: "array", items: { type: "object" }, description });
 const obj = (description) => ({ type: "object", description });
 const anyValue = (description) => ({ description });
-const action = (values) => ({ type: "string", enum: values, description: "What to do. See the tool description for each action's parameters." });
+const action = (values) => ({ type: "string", enum: values, description: "See the description." });
 
 const VALUE_FORMATS =
   "Values are converted to the property's real type: Vector3 [x,y,z] · Color3 [r,g,b] (0-1, or 0-255 if any part > 1) or \"#RRGGBB\" · " +
@@ -464,6 +464,63 @@ const ASSET = {
   },
 };
 
+// ── mesh ───────────────────────────────────────────────────────────────────
+const MESH = {
+  name: "mesh",
+  description:
+    "Model, sculpt and vertex-paint quad MeshParts (EditableMesh). " +
+    "The source saves with the place; the shown mesh lasts the session until `publish`. One undo step per call. Max 20,000 triangles (quad = 2) per part.\n" +
+    "• create: MeshPart from `shape` or `from`, then `ops`.\n" +
+    "• edit: run `ops` on `path` (or just set `collision`); a failing op changes nothing.\n" +
+    "• info: every mesh part's state, or stats and origin of `path`/`paths`.\n" +
+    "• restore: rebake meshes lost when the place reopened.\n" +
+    "• publish: upload `path` as a Mesh asset (moderated) and show it in live games. Ask the user first.\n" +
+    "ops {op,...} in local coordinates (origin = pivot) unless `space` world; all parameters in the studio-tools skill §11: " +
+    "add {shape…,position,rotation | span [a,b],color | from}, move {offset}, rotate {rotation,about}, scale {factor}, twist/taper/bend {axis,angle|factor}, " +
+    "noise {amount,scale}, jitter, inflate, spherify, smooth {iterations}, flatten {axis,value}, wave {axis,along,amplitude,wavelength}, " +
+    "stroke {brush draw|layer|inflate|crease|blob|clay|smooth|flatten|scrape|fill|pinch|nudge|grab,points,radius,strength}, " +
+    "subdivide {levels}, extrude {where,distance}, inset {where,amount}, delete {where}, flip, triangulate, quadify, mirror {axis,side}, solidify {thickness}, weld, clean, " +
+    "paint {color,where}, gradient {axis,stops}, color_noise, cavity, uv {mode}, shade {smooth}, origin {to}, run {code: Luau on `mesh` with `kit`}. " +
+    "`where`: sphere {center,radius}, box {min,max}, above/below, side top|bottom|front|back|left|right|sides, normal, random, invert, blend.",
+  inputSchema: {
+    type: "object",
+    properties: {
+      action: action(["create", "edit", "info", "restore", "publish"]),
+      path: str("edit/info/publish: the mesh part."),
+      paths: strs("info/restore: mesh parts."),
+      ops: objs("create/edit: operations in order."),
+      space: { type: "string", enum: ["local", "world"], description: "create/edit: op coordinates." },
+      shape: str("create: box (default)|sphere|cylinder|cone|torus|plane|capsule|wedge."),
+      size: anyValue("create: [x,y,z] or n."),
+      segments: anyValue("create: n or [x,y,z]."),
+      bevel: num("create box: corner radius."),
+      bevel_segments: num("create box: bevel steps."),
+      sides: num("create: segments around."),
+      rings: num("create: capsule/torus/cap rings."),
+      detail: num("create sphere: resolution."),
+      kind: str("create sphere: quad (default)|uv|ico."),
+      top_scale: num("create: top radius scale (cone 0)."),
+      caps: bool("create: cylinder end caps."),
+      from: str("create: Part/MeshPart/Model to convert."),
+      replace: bool("create from: remove the original."),
+      position: nums("create: pivot position (default: on the ground, or at `from`)."),
+      rotation: nums("create: degrees."),
+      span: anyValue("create shape: [a, b] instead of position/rotation (as add)."),
+      cframe: anyValue("create: placement."),
+      name: str("create: part name. publish: asset name."),
+      parent: str("create: parent (default Workspace, or beside `from`)."),
+      color: anyValue("create: part Color."),
+      material: str("create: Material."),
+      properties: obj("create: other properties."),
+      smooth: anyValue("create: flat|smooth|degrees."),
+      collision: { type: "string", enum: ["box", "hull", "default", "precise"], description: "create/edit/publish: collision fidelity (else kept)." },
+      description: str("publish: asset description."),
+      force: bool("restore: also rebake shown parts (not published ones)."),
+    },
+    required: ["action"],
+  },
+};
+
 // ── playtest ───────────────────────────────────────────────────────────────
 const PLAYTEST = {
   name: "playtest",
@@ -617,7 +674,7 @@ export const LOCAL_ONLY_TOOLS = new Set(["design"]);
 const STUDIO_TARGET_PROP = {
   studio_target: {
     type: "string",
-    description: "Optional studioId or studio label to route this call to one Studio (multi-Studio setups); \"all\" fans out to every Studio. Omit normally.",
+    description: "Route to one Studio (id or label) or \"all\"; omit normally.",
   },
 };
 
@@ -634,7 +691,7 @@ function injectStudioTarget(tool) {
 
 export const TOOLS = [
   STUDIO, EXPLORE, INSTANCE, BUILD, TERRAIN, ENVIRONMENT, SCRIPT, UI,
-  ANIMATION, VFX, AUDIO, ASSET, PLAYTEST, VIEW, DESIGN,
+  ANIMATION, VFX, AUDIO, ASSET, MESH, PLAYTEST, VIEW, DESIGN,
 ].map(injectStudioTarget);
 
 export const TOOL_NAMES = new Set(TOOLS.map((t) => t.name));

@@ -181,4 +181,7 @@ test("toolTimeoutMs: v7 long-running plugin commands get room to finish", () => 
   assert.equal(toolTimeoutMs("build_csg", {}), 90_000);
   assert.equal(toolTimeoutMs("terrain_generate", {}), 180_000);
   assert.equal(toolTimeoutMs("audio_preview", {}), 30_000);
+  for (const c of ["mesh_create", "mesh_edit", "mesh_restore"]) assert.equal(toolTimeoutMs(c, {}), 60_000, c);
+  assert.equal(toolTimeoutMs("mesh_publish", {}), 120_000);
+  assert.equal(toolTimeoutMs("mesh_info", {}), 30_000);
 });

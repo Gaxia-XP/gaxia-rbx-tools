@@ -19,6 +19,7 @@ export const TOOLSETS = {
   vfx: ["vfx"],
   audio: ["audio"],
   asset: ["asset"],
+  mesh: ["mesh"],
   playtest: ["playtest"],
   view: ["view"],
   design: ["design"],
@@ -31,9 +32,9 @@ export const PRESETS = {
   // Enough to inspect, edit, script, and look at a place.
   core: ["studio", "explore", "instance", "script", "view", "playtest"],
   // World building.
-  world: ["studio", "explore", "instance", "build", "terrain", "environment", "view", "asset"],
-  // Art and feel: UI, animation, effects, sound, references.
-  art: ["studio", "explore", "instance", "ui", "animation", "vfx", "audio", "asset", "design", "view"],
+  world: ["studio", "explore", "instance", "build", "terrain", "environment", "view", "asset", "mesh"],
+  // Art and feel: UI, animation, effects, sound, modeling, references.
+  art: ["studio", "explore", "instance", "ui", "animation", "vfx", "audio", "asset", "mesh", "design", "view"],
 };
 
 /**

@@ -5,8 +5,8 @@
  *   Claude Code  <--stdio (MCP)-->  server.mjs  <--HTTP-->  Roblox Studio plugin
  *
  * MCP side exposes one tool per discipline (studio, explore, instance, build,
- * terrain, environment, script, ui, animation, vfx, audio, asset, playtest,
- * view, design), each with an `action`. lib/actions.mjs translates a call into
+ * terrain, environment, script, ui, animation, vfx, audio, asset, mesh,
+ * playtest, view, design), each with an `action`. lib/actions.mjs translates a call into
  * a plugin command or a local operation; this file executes it.
  * HTTP side runs on 127.0.0.1:8765 — the Studio plugin polls /poll for commands
  * and posts results to /result/<id>.

@@ -1,6 +1,6 @@
 ---
 name: studio-tools
-description: How to drive Roblox Studio through the roblox-mcp tools correctly and cheaply. Covers the 15 tools and their actions, path and value formats, the cheapest action per question, batching writes, checking numbers before screenshots, play-mode rules, gotchas, and what to do about each error. The roblox-* subagents preload it. Load it before calling roblox-mcp Studio tools yourself.
+description: How to drive Roblox Studio through the roblox-mcp tools correctly and cheaply. Covers the 16 tools and their actions, path and value formats, the cheapest action per question, batching writes, checking numbers before screenshots, play-mode rules, gotchas, and what to do about each error. The roblox-* subagents preload it. Load it before calling roblox-mcp Studio tools yourself.
 user-invocable: false
 ---
 
@@ -28,6 +28,7 @@ Each tool is one discipline; `action` picks the operation. A call missing a para
 | `vfx` | `create`, `emit`, `presets` |
 | `audio` | `preview`, `create`, `inspect`, `stop` |
 | `asset` | `search` (the Creator Store), `info`, `insert`, `upload`, `import` |
+| `mesh` | `create`, `edit`, `info`, `restore`, `publish` (EditableMesh modeling, §11) |
 | `playtest` | `start`, `stop`, `run`, `console`, `input`, `player`, `move`, `walk`, `npc`, `give_tool`, `fire_remote`, `profile` |
 | `view` | `screenshot`, `diff`, `camera`, `select`, `highlight`, `marker`, `clear` |
 | `design` (local) | `fetch`, `generate`, `sketch`, `list`, `show` |
@@ -96,6 +97,7 @@ Every property value is converted to the property's real type, so JSON works eve
 | A whole screen of UI | one `ui style` with every rule, then one `ui build mode="structure" tree=…` |
 | Changes to that screen | the same `ui build` with `merge: true` (matches children by name) |
 | An existing GUI with its look on the instances | `ui export` (read the sheet it proposes), then `ui export apply=true` |
+| A curved or organic shape as one MeshPart | one `mesh create` with every op in `ops` |
 | Anything the tools can't express | one `script run` with the loop inside |
 
 Every write is one undo step.
@@ -149,7 +151,33 @@ Every write is one undo step.
 - `playtest console since_seconds` has 1-second granularity; prefer `console clear:true` right before a run.
 - Burst VFX presets show nothing until emitted (`vfx emit`).
 
-## 11. Errors
+## 11. Meshes (`mesh`)
+
+`mesh create` makes one MeshPart from a primitive `shape` (or converts `from` a Part, MeshPart, or Model), then runs `ops` in order; `mesh edit path=… ops=[…]` continues on it later. Each call is one undo step, and a failing op stops the call with nothing changed.
+
+- **Op parameters.** Most ops also take `where` (below).
+  - Shapes and deformers: `add` {shape and its create options, position, rotation or span, color | from}, `move` {offset}, `rotate` {rotation, about}, `scale` {factor, about}, `twist` {axis, angle}, `taper` {axis, factor}, `bend` {axis, toward, angle}, `noise` {amount, scale, octaves, seed, along: normal|xyz}, `jitter` {amount, seed}, `inflate` {amount}, `spherify` {factor, radius, about}, `smooth` {iterations, factor, keep_volume, move_boundary}, `flatten` {axis, value, factor}, `wave` {axis, along, amplitude, wavelength, phase}.
+  - `stroke` {brush: draw|layer|inflate|crease|blob|clay|smooth|flatten|scrape|fill|pinch|nudge|grab, points, radius, strength or amount, falloff, spacing, symmetry, invert, offset, normal}.
+  - Topology: `subdivide` {levels, smooth, crease_angle}, `extrude` {distance, along, individual}, `inset` {amount, depth}, `delete`, `flip`, `triangulate`, `quadify` {angle}, `mirror` {axis, side: +|-, cut, tolerance}, `solidify` {thickness}, `weld` {distance}, `clean`.
+  - Look: `paint` {color, mode: faces|verts}, `gradient` {axis, stops, from, to}, `color_noise` {amount, scale, seed}, `cavity` {strength, blur}, `uv` {mode: box|planar|cylinder|sphere, axis, scale}, `shade` {smooth}, `origin` {to: center|bottom|top|[x,y,z]}, `run` {code}.
+- **`span: [a, b]`** on an `add` (or on a `create` from a `shape`) replaces `position` and `rotation`: the shape's Y axis runs from point a to point b (its length is the distance, so `size` y is ignored), and its X stays level. Posts, beams, logs, legs, ropes, rafters: `{shape: "cylinder", size: 0.4, span: [[0, 0, 0], [1, 5, 0]]}`. A cone's tip is at b. A box's `size` x is its level width and z its thickness.
+- **Coordinates.** Ops take mesh-local studs with the origin at the part's pivot (a pivot moved with Edit Pivot becomes the origin). A primitive is centered on it, at `position`; without `position`/`cframe` the part rests on the ground (lowest point at y = 0) at the world origin. `origin {to: "bottom"}` moves the pivot; `mesh info path=…` returns `size` and the world `origin`.
+- **`space: "world"`** makes points, directions, heights (`above`/`below`, flatten `value`, gradient `from`/`to`), `where` boxes and sides, axis names, rotations, scale factors, and added shapes follow the world, also on rotated parts; a world `wave`, `noise`, or `color_noise` lines up across neighboring parts. `mirror`, `uv`, `origin {to: bottom|top|center}`, and stroke `symmetry` always use the mesh's own axes (a point `to` follows `space`). In an unplaced `create`, world-space ops see the part already resting on the ground.
+- **Saved vs shown.** The editable source (quads, colors, UVs) is saved with the place in `ServerStorage.McpMeshes`; the shown mesh lasts the Studio session. After the place reopens, mesh parts show as boxes until `mesh restore` (or the next edit); one restore is one undo step, and parts showing their published asset are left alone. `mesh info` reports `source`, `shown`, and `published` per part.
+- **Floating pieces.** `create` and `edit` warn when a piece (a face-connected island, such as one `add`) floats: its bounds, alone or through the pieces they touch, never reach the part's bottom. The warning gives each one's world center. A stone ring or legs resting on the ground are fine; a canopy above its trunk, a bench touching nothing, or a lantern off its chain is not.
+- **Kept across edits:** the part's `CollisionFidelity` (pass `collision` to change it), a resize or pivot move made in Studio, attachments, joints, welded parts, and a Tool's grip. A part is at most 2048 studs on each axis.
+- **Playtests and live games** show unpublished mesh parts as boxes. `mesh publish` uploads the mesh as a Mesh asset so it shows everywhere. The asset belongs to the place's owner (the group, in a group place), uses the upload quota, and goes through moderation: **ask the user before every publish**. An edit after publishing shows only in Studio until the next publish (the edit's `warnings` say so; undo goes back to the published mesh).
+- **Budget:** 20,000 triangles (a quad counts 2) and 60,000 vertices per part. `subdivide` turns every face into quads: each level is 4× the triangles on quads and 6× on triangles (only the first level meets triangles). Split bigger models into several parts.
+- **Quads first.** Box, plane, torus, and the default (`kind: "quad"`) sphere are all quads. Triangles: cone tips (a default cone is all triangles), the centers of cylinder and cone caps, capsule and `kind: "uv"` sphere poles, wedge ends, and `kind: "ico"` spheres. `subdivide`, `inset`, `extrude`, and `smooth` behave best on quads. `triangulate` only when you need it.
+- **`where`** narrows an op; its keys combine (all must match): `sphere {center, radius}` with `falloff` (`smooth`, `sphere`, `root`, `sharp`, `linear`, `constant`) for a soft edge, `box {min, max}` (or `{center, size}`), `above`/`below` a height (`axis` for x or z), `side: "top"` (faces pointing that way within `angle`, default 45°; `"sides"` = walls), `normal: [x,y,z]`, `random: 0.3` (keep that share, `seed`), `blend` (studs of soft edge for box/above/below), `invert`.
+- **Sculpt** with `stroke`: `points` in mesh space along the stroke, `radius`, `amount` in studs (or `strength` 0–1), `symmetry: "x"` for faces and bodies, `invert` to dig in. `grab` moves the area by `offset`.
+- **`mirror`** makes the mesh symmetric across `axis` = 0. `side` is the half that is kept: `"+"` (default) or `"-"`, never a `where` side name like `"left"`. `cut: false` adds a mirrored copy instead of replacing the other half.
+- **Color.** Vertex colors multiply the part's `Color`. The first color op (`paint`, `gradient`, `cavity`, `color_noise`, a colored `add`) copies the part's color into the vertex colors and sets the part white, so unpainted faces keep their look. `paint mode: "faces"` gives hard color regions (low-poly), `mode: "verts"` blends; `gradient`, `cavity` (dark crevices), and `color_noise` add depth.
+- **`run`** executes Luau on `mesh` (`P` Vector3 positions, `F` faces of 3–4 vertex indices, `C`/`UV` per-corner lists or nil, `smooth` degrees) with `kit` (`kit.paintVerts(mesh, weights, color)`, `kit.selectVerts`, `kit.bounds`, …); returning a new `{P, F}` table replaces the mesh. `C` and `UV` must keep one list per face (short lists are padded; `kit.addFace` and `kit.filterFaces` keep them in step) or be set to nil. Colors that `run` creates start from the part's color, as with `paint`. `print` output comes back in the result.
+- **Converting** (`from`): the mesh keeps the source's pivot (a Folder's bounds center) and stays where the source is unless you pass `position` (places the pivot), `rotation`, or `cframe`. Without `parent` it goes next to the source, keeping the source's name with `replace` (otherwise `<Name>Mesh`). Part colors come along, and the material (the first part's when they differ, with a warning). It takes the source's `CanCollide`, `CanQuery`, `CanTouch`, and `CollisionGroup`; `CollisionFidelity` is `Default` unless you pass `collision`. With `replace` it is also anchored if any source part was, joints between the source and other parts move onto it, and the source goes away with its other children (scripts, attachments), which `warnings` counts. Invisible parts are skipped; transparency, textures and decals are dropped; unions, trusses, and corner wedges convert as boxes and SpecialMeshes are ignored, each named in `warnings`.
+- `asset import` without Open Cloud builds a `mesh` part too, so an imported Blender model can be edited with `mesh edit`.
+
+## 12. Errors
 
 | Error | Next step |
 |---|---|

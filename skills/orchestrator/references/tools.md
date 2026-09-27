@@ -1,10 +1,10 @@
 # Tool Catalog
 
-What each tool and action is for. For *how* to use them well (value formats, the cheapest action per job, play-mode rules, gotchas, error fixes), see the `studio-tools` skill; for the craft of each discipline, the `ui-design`, `modeling`, `animation`, `audio-vfx`, `building`, and `scripting` skills; for Creator Store assets, `asset-vetting`; for Blender, `blender-modeling`.
+What each tool and action is for. For *how* to use them well (value formats, the cheapest action per job, play-mode rules, gotchas, error fixes), see the `studio-tools` skill; for the craft of each discipline, the `ui-design`, `modeling` (and `mesh-modeling` for `mesh` props), `animation`, `audio-vfx`, `building`, and `scripting` skills; for Creator Store assets, `asset-vetting`; for Blender, `blender-modeling`.
 
 Every tool takes an `action`. Calls missing a parameter are refused before they reach Studio or Blender, with a message naming what's needed.
 
-## `roblox` server (15 tools)
+## `roblox` server (16 tools)
 
 | Tool | Actions |
 |---|---|
@@ -20,6 +20,7 @@ Every tool takes an `action`. Calls missing a parameter are refused before they 
 | `vfx` | `create` (16 presets, overrides, `scale`, templates) · `emit` (bursts) · `presets` |
 | `audio` | `preview` (load check, length, name; plays for the user) · `create` (sounds, SoundGroups, effects, rolloff) · `inspect` · `stop` |
 | `asset` | `search` (the Creator Store: free assets by verified creators, with votes, script counts, thumbnails) · `info` · `insert` (own assets and free Creator Store assets, with a risky-script scan) · `upload` (Open Cloud: images → image id, audio, models, animations) · `import` (a Blender export; Open Cloud or EditableMesh) |
+| `mesh` | `create` (a MeshPart from a primitive or converted parts, then ops; `span` places tilted pieces by their two ends) · `edit` (ops: brushes, deformers, extrude/inset, subdivision, mirror, vertex colors, UVs, custom Luau) · `info` · `restore` (after the place reopens) · `publish` (Mesh asset, so it shows in playtests and live games) |
 | `playtest` | `start` / `stop` · `run` (a whole test in one call) · `console` · `input` (real OS keys and mouse) · `player` · `move` · `walk` (R15 NPC in its own Run session; call from Edit mode) · `npc` · `give_tool` · `fire_remote` · `profile` |
 | `view` | `screenshot` (Studio window or screen region, with click scale) · `diff` · `camera` (presets fitted to a target, save/restore) · `select` · `highlight` · `marker` · `clear` |
 | `design` (local) | `fetch` (web images or a page's main images, SSRF-guarded) · `generate` (OpenAI or Gemini concept images) · `sketch` (pixel art or wireframe PNGs) · `list` · `show` |

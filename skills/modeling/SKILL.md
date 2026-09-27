@@ -1,6 +1,6 @@
 ---
 name: modeling
-description: Design-first 3D modeling for Roblox across styles (low-poly, pixel/voxel, stylized, modular kits, semi-realistic), choosing between Studio parts and Blender meshes, and the Blender → Studio pipeline (scale, orientation, colors, collision, verification). A reference or concept must be agreed before modeling. Use for props, characters, vehicles, and buildings; the builder agents preload it.
+description: Design-first 3D modeling for Roblox across styles (low-poly, pixel/voxel, stylized, modular kits, semi-realistic), choosing between Studio parts, the Studio `mesh` tool (EditableMesh sculpting), and Blender meshes, and the Blender → Studio pipeline (scale, orientation, colors, collision, verification). A reference or concept must be agreed before modeling. Use for props, characters, vehicles, and buildings; the builder agents preload it.
 user-invocable: false
 ---
 
@@ -28,7 +28,8 @@ When you work from a brief with no user in the loop, follow the brief's referenc
 |---|---|
 | Blocky, architectural, or quick props; things the user will tweak in Studio | Parts: one `instance create` with nested children; `build csg` for cut-outs; `build group` + `build weld` to finish |
 | Pixel art sprites, small voxel props (up to a few hundred merged parts) | `build voxels` in Studio (grid or layers, palette, voxel size) |
-| Organic or curved shapes, smooth bevels, many parts that should be one mesh, UVs/textures, skinned meshes | Blender (`blender_*` tools), then `asset import` |
+| Organic or curved props (rocks, trees, crystals, mushrooms, stylized heads), bent/twisted/tapered shapes, vertex-colored low-poly, parts that should become one mesh | the `mesh` tool in Studio (§5) |
+| UV textures, skinned meshes, hero models that need hand-made topology, or a model the user wants as a Blender file | Blender (`blender_*` tools), then `asset import` |
 | Big or detailed voxel models | `blender_model voxels`: one mesh, outer faces only, palette texture (one MeshPart) |
 | Common real-world props (a chair, a car) the user doesn't need custom | a free Creator Store model, chosen and cleaned with the `asset-vetting` gates |
 
@@ -69,7 +70,28 @@ When you work from a brief with no user in the loop, follow the brief's referenc
 
 Textures: 1024 px max (Roblox downsizes anything bigger); 256–512 is plenty for props. Each extra material on a mesh becomes an extra MeshPart.
 
-## 5. Blender → Studio pipeline
+## 5. Modeling in Studio with `mesh`
+
+One MeshPart built and sculpted in Studio, no Blender round-trip. Tool mechanics (coordinates, `where`, saving, publishing) are in `studio-tools` §11. **Build every `mesh` prop with the `mesh-modeling` skill**: its rules, build sheet, patterns, tested blueprints, and preview checklist are what keep pieces from floating, facing the wrong way, or hiding.
+
+1. **Silhouette** from primitives: `mesh create shape=… size=…` with enough `segments`/`detail`/`sides` to bend, plus `add` ops for the other masses (each with its own `position`, `rotation`, `color`).
+2. **Form** with deformers (`taper`, `bend`, `twist`, `noise`, `flatten`), then `stroke` brushes for local shapes (`symmetry: "x"` for faces and bodies).
+3. **Detail** last: `subdivide` (quads; each level is 4× the triangles on quads, and 6× on triangles such as cone tips and cap centers) once the silhouette is right; `extrude`/`inset` with `where: {side: …}` for panels, windows, and trims.
+4. **Color** from the approved palette: `paint` faces for low-poly regions, `gradient` + `cavity` + `color_noise` for organic ones. Shade `smooth: "flat"` for low-poly and crystals; keep the default auto-smooth for organic shapes.
+5. **Check** `mesh info path=…` (triangles against §4, open edges) and screenshot next to the reference. Fix with more `mesh edit` calls; Ctrl+Z / `instance undo` steps back one call.
+6. **Ship**: mesh-tool parts show as boxes in playtests and live games until `mesh publish`, which uploads an asset: ask the user first.
+
+Recipes that work (tune sizes and colors to the reference):
+
+| Prop | `mesh create` |
+|---|---|
+| Boulder | `shape: "sphere", size: [7, 4.5, 6], detail: 10`; ops `noise {amount: 0.7, scale: 3.5, octaves: 4}`, `flatten {axis: "y", value: -1.6, where: {below: -1.6}}`, `smooth {iterations: 2, factor: 0.4}`, `gradient {axis: "y", stops: ["#4d4c52", "#8f8b83"]}`, `cavity {strength: 0.7}`, `color_noise {amount: 0.06}` |
+| Tree | `shape: "cylinder", size: [1.4, 9, 1.4], sides: 10, segments: [1, 10, 1]`; ops `taper {axis: "y", factor: 0.45}`, `bend {axis: "y", toward: "x", angle: 18}`, `paint {color: "#6b4a2b"}`, two `add {shape: "sphere", size: …, position: …, color: "#3f8f3a"}` for the canopy, `noise {amount: 0.45, scale: 2, where: {above: 3.5}}` |
+| Crystal cluster | `shape: "cone", size: [1.6, 5, 1.6], sides: 6, top_scale: 0.15, smooth: "flat"`; ops three `add {shape: "cylinder", sides: 6, top_scale: 0.1, position: …, rotation: …}`, `gradient {axis: "y", stops: ["#3a2c7a", "#58d6ff", "#e9fbff"]}` |
+| Twisted column | `shape: "box", size: [1.6, 8, 1.6], segments: [1, 16, 1], bevel: 0.25`; ops `twist {axis: "y", angle: 120}` |
+| Head | `shape: "sphere", size: [3.2, 3.8, 3.4], detail: 14`; ops `stroke {brush: "draw", invert: true, symmetry: "x"}` for eye sockets, `grab` for the jaw, `crease` for the mouth, `inflate` for cheeks, `paint {mode: "verts"}` for skin and eyes |
+
+## 6. Blender → Studio pipeline
 
 Conventions: 1 Blender unit = 1 stud, Z up, the model's front faces −Y in Blender (its Front view). In Studio, characters face −Z; check the facing after import and turn it if needed (step 7). Put the origin at the bottom center (`blender_scene origin to=bottom`) so the model sits on whatever it's dropped onto.
 
@@ -79,14 +101,15 @@ Conventions: 1 Blender unit = 1 stud, Z up, the model's front faces −Y in Blen
 4. `blender_export export format=glb path=<name>.glb` → absolute path.
 5. `asset import file=<path>`:
    - With Open Cloud configured, materials and textures come through.
-   - Without it, the EditableMesh route brings **geometry only** (first mesh, no colors or textures): recolor in Studio (`instance set Color`) or ask the user for Open Cloud keys when colors matter.
+   - Without it, the EditableMesh route brings **geometry only** (first mesh, no colors or textures) as a `mesh` part: color it with `mesh edit` ops (`paint`, `gradient`), or ask the user for Open Cloud keys when textures matter. Like every `mesh` part, it needs `mesh publish` before it shows in playtests (§5).
 6. In Studio: `instance set` Anchored/Position (or `build drop`), `CollisionFidelity` (`Box` for small decor, `Hull` for props you bump into, `Default`/`PreciseConvexDecomposition` for things you walk on), `CanCollide false` + `CanQuery false` on pure decoration.
 7. `view camera preset=front target=<model>` → `view screenshot`, next to `design show <reference>`. Wrong way round? `build pivot rotate=[0, 180, 0]`.
 
-## 6. Done checklist
+## 7. Done checklist
 
 - [ ] Traces to an approved reference; the report names it.
 - [ ] Size matches the plan in studs (`explore inspect` bounds).
 - [ ] Inside the budget (`blender_export check`, or part count from `explore inspect`).
 - [ ] One MeshPart per asset where possible (palette bake), sensible collision, decor not collidable.
+- [ ] `mesh` parts published with the user's OK, or the report says they show as boxes in playtests until then.
 - [ ] Screenshot from the front and one other angle looks like the reference.

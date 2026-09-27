@@ -95,6 +95,13 @@ const CASES = {
     upload: [{ file: "C:/x.png" }, "local:asset_upload"],
     import: [{ file: "C:/x.glb" }, "local:asset_import"],
   },
+  mesh: {
+    create: [{ shape: "sphere", ops: [{ op: "noise", amount: 0.2 }] }, "plugin:mesh_create"],
+    edit: [{ path: "Workspace.Rock", ops: [{ op: "stroke", brush: "draw", points: [[0, 1, 0]] }] }, "plugin:mesh_edit"],
+    info: [{}, "plugin:mesh_info"],
+    restore: [{}, "plugin:mesh_restore"],
+    publish: [{ path: "Workspace.Rock" }, "plugin:mesh_publish"],
+  },
   playtest: {
     start: [{}, "plugin:start_stop_play"],
     stop: [{}, "plugin:start_stop_play"],
@@ -180,6 +187,12 @@ test("incomplete calls fail fast with the missing parameter", () => {
     ["vfx", { action: "create", preset: "fire" }, /`parent` or `position`/],
     ["audio", { action: "create" }, /`items` or `groups`/],
     ["asset", { action: "upload" }, /`file`/],
+    ["mesh", { action: "edit", ops: [{ op: "move" }] }, /missing `path`/],
+    ["mesh", { action: "edit", path: "A" }, /missing `ops` .* or `collision`/],
+    ["mesh", { action: "edit", path: "A", ops: [{ op: "melt" }] }, /ops\[1\] has unknown op "melt" \(add, move/],
+    ["mesh", { action: "edit", path: "A", ops: [{ op: "move" }, "twist"] }, /ops\[2\] must be an object with an "op" name/],
+    ["mesh", { action: "create", ops: { op: "move" } }, /`ops` as a list/],
+    ["mesh", { action: "publish" }, /missing `path`/],
     ["view", { action: "camera" }, /`preset`/],
     ["view", { action: "marker", label: "x" }, /`position` or `target`/],
     ["design", { action: "sketch" }, /`pixels`/],
@@ -211,6 +224,24 @@ test("payload details: defaults and renamed fields", () => {
   assert.equal(translate("animation", { action: "create", rig: "R", keyframes: [{ time: 0 }] }).payload.priority, "Action");
   assert.equal(translate("playtest", { action: "give_tool", tool: "T" }).payload.toolPath, "T");
   assert.equal(translate("ui", { action: "build", tree: [] }).payload.parent, "StarterGui");
+});
+
+test("mesh: shape options, placement and ops reach the plugin; defaults stay out", () => {
+  const create = translate("mesh", {
+    action: "create", shape: "box", size: [4, 2, 4], bevel: 0.3, bevel_segments: 3, kind: "quad",
+    position: [0, 5, 0], color: "#ff8800", ops: [{ op: "subdivide", levels: 2 }], space: "world", collision: "hull",
+  }).payload;
+  assert.deepEqual(create, {
+    shape: "box", size: [4, 2, 4], bevel: 0.3, bevel_segments: 3, kind: "quad", position: [0, 5, 0], color: "#ff8800",
+    ops: [{ op: "subdivide", levels: 2 }], space: "world", collision: "hull", parent: "Workspace",
+  });
+  assert.deepEqual(translate("mesh", { action: "create" }).payload, { parent: "Workspace" });
+  assert.deepEqual(translate("mesh", { action: "create", shape: "cylinder", size: 0.4, span: [[0, 0, 0], [0, 6, 0]] }).payload,
+    { shape: "cylinder", size: 0.4, span: [[0, 0, 0], [0, 6, 0]], parent: "Workspace" });
+  assert.deepEqual(translate("mesh", { action: "create", from: "Workspace.Car", replace: true }).payload,
+    { from: "Workspace.Car", replace: true }); // the plugin keeps the source's parent
+  assert.deepEqual(translate("mesh", { action: "restore", path: "Workspace.Rock" }).payload, { paths: ["Workspace.Rock"] });
+  assert.deepEqual(translate("mesh", { action: "publish", path: "Workspace.Rock", name: "Rock" }).payload, { path: "Workspace.Rock", name: "Rock" });
 });
 
 test("asset search passes its filters through, and needs none to browse", () => {

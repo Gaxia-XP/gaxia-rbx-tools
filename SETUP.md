@@ -196,7 +196,7 @@ cd <REPO>
 ├── sync-plugin.ps1                ← copy plugin → Studio install folder
 ├── server/
 │   ├── server.mjs                 ← MCP server entrypoint + HTTP bridge + dispatch
-│   ├── tools.mjs                  ← 15 tool schemas (แต่ละตัวมี `action`)
+│   ├── tools.mjs                  ← 16 tool schemas (แต่ละตัวมี `action`)
 │   ├── lib/actions.mjs            ← แปลง (tool, action) → คำสั่ง plugin
 │   ├── lib/design.mjs             ← design board (fetch/generate/sketch)
 │   └── os-tools.mjs               ← Win32/PowerShell helpers (screenshots, input)
@@ -204,7 +204,7 @@ cd <REPO>
 │   └── MultiAIPlugin.lua          ← Plugin Studio (auto-connect + status)
 ├── blender/                       ← Blender MCP server (7 tools) + add-on
 ├── agents/                        ← Claude Code subagents 8 ตัว (designer/builder/scripter/ui/animator/fx/tester/blender-builder)
-└── skills/                        ← Claude Code skills (orchestrator, studio-tools, ui-design, modeling, animation, audio-vfx, building, scripting, asset-vetting, blender-modeling, setup)
+└── skills/                        ← Claude Code skills (orchestrator, studio-tools, ui-design, modeling, mesh-modeling, animation, audio-vfx, building, scripting, asset-vetting, blender-modeling, setup)
 ```
 
 แก้ไฟล์ `agents/*.md` ได้เลยถ้าอยากปรับ "นิสัย" ของ AI แต่ละตัว ความรู้เรื่องการใช้ tool ที่ทุกตัวใช้ร่วมกัน (รูปแบบค่า, tool ไหนถูกที่สุด, กฎ Play mode) อยู่ที่ `skills/studio-tools/SKILL.md` ส่วนเทคนิคแต่ละสายงานอยู่ใน skill ของสายนั้น (`ui-design`, `modeling`, `animation`, `audio-vfx`, `building`, `scripting`, `blender-modeling`) และเกณฑ์คัด asset จาก Creator Store อยู่ใน `asset-vetting`

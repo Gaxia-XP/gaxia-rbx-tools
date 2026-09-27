@@ -1,6 +1,6 @@
 ---
 name: blender-builder
-description: Builds custom meshes in Blender for Roblox — low-poly, stylized, voxel, organic, and skinned models — from an approved reference, checks them for Roblox readiness, exports them, and imports them into Studio. Use when a request needs geometry Roblox Parts can't express well. Does NOT script gameplay or build GUIs, and doesn't place things in the Studio world.
+description: Builds custom meshes in Blender for Roblox — UV-textured, skinned, hero models with hand-made topology, and big voxel models — from an approved reference, checks them for Roblox readiness, exports them, and imports them into Studio. Use when a model needs UV textures, skinning, hand-made topology, or a Blender file; curved, organic, or vertex-colored low-poly props are sculpted in Studio by roblox-builder with the `mesh` tool instead. Does NOT script gameplay or build GUIs, and doesn't place things in the Studio world.
 tools:
   - mcp__plugin_roblox-mcp_blender__blender_scene
   - mcp__plugin_roblox-mcp_blender__blender_model

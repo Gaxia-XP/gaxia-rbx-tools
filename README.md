@@ -2,12 +2,12 @@
 
 [![CI](https://github.com/Gaxia-XP/Roblox-MCP/actions/workflows/ci.yml/badge.svg)](https://github.com/Gaxia-XP/Roblox-MCP/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-![MCP tools](https://img.shields.io/badge/MCP%20tools-15%20%2B%207%20Blender-8A2BE2)
+![MCP tools](https://img.shields.io/badge/MCP%20tools-16%20%2B%207%20Blender-8A2BE2)
 ![Version](https://img.shields.io/badge/version-7.4.1-green)
 
 **An MCP server + Roblox Studio plugin that lets AI agents design, build, script, animate, playtest, and visually verify Roblox games.**
 
-It gives an AI agent (Claude Code, or any MCP client) 15 tools inside a live Studio session, one per discipline (world building, terrain, lighting, scripting, UI, animation, VFX, audio, assets, playtesting, design references), each with a set of actions. A Blender bridge adds 7 more for custom meshes. The agent builds with real bounding-box math, writes and syntax-checks scripts, rigs and keys animations, lints UI, walks an NPC through your obby, and screenshots the result to check its own work.
+It gives an AI agent (Claude Code, or any MCP client) 16 tools inside a live Studio session, one per discipline (world building, terrain, lighting, scripting, UI, animation, VFX, audio, assets, mesh modeling, playtesting, design references), each with a set of actions. A Blender bridge adds 7 more for custom meshes. The agent builds with real bounding-box math, writes and syntax-checks scripts, rigs and keys animations, lints UI, walks an NPC through your obby, and screenshots the result to check its own work.
 
 🇹🇭 [อ่านภาษาไทย](README.th.md)
 
@@ -23,6 +23,7 @@ Roblox MCP is for when you want the agent to do more of the work itself, in ever
 
 - **Design first.** The `design` tool pulls references from the web, generates concept images (OpenAI or Gemini), and draws wireframes and pixel art locally. The agents agree the look with you before building UI, models, or maps.
 - **World building.** Nested instance specs, smart value conversion (hex colors, UDim2, CFrames, sequences, enums), align/drop/pivot on parts and models, CSG, welds, collision groups, pixel/voxel art, scatter on terrain, noise terrain generation, and lighting presets.
+- **Mesh modeling in Studio.** The `mesh` tool builds and sculpts MeshParts with EditableMesh: quad primitives, sculpt brushes (draw, crease, grab, inflate, …), deformers (twist, bend, taper, noise), extrude and inset, subdivision, mirror, vertex colors, UVs, and custom Luau. The editable source is saved with the place, every call is one undo step, and `mesh publish` uploads the result so it shows in live games.
 - **UI that holds up.** Styled like the web: a StyleSheet holds the tokens and rules (sizes, colors, fonts, hover states, container queries) and the GUI tree holds only structure, so one rule restyles every screen. `ui lint` lays the UI out on phone, tablet, desktop, and VR sizes and catches overflowing text, low contrast, tiny buttons, off-screen and overlapping elements, and style rules that don't apply. `ui export` moves an existing GUI onto a sheet in place, and checks that nothing on screen changed.
 - **Animation end to end.** Build R15/R6 or custom Motor6D rigs, author KeyframeSequences with easing and sync markers, preview poses in Edit mode, and publish through Open Cloud.
 - **Sound and VFX.** Verify sound ids before using them, mix with SoundGroups, and drop in 16 tuned effect presets (fire, explosion, rain, beams, trails, …) or templates for scripts.
@@ -31,7 +32,7 @@ Roblox MCP is for when you want the agent to do more of the work itself, in ever
 - **Blender → Roblox pipeline.** Build at stud scale, low-poly and voxel models with one palette texture, rigs and keyframes, renders and reference planes, a Roblox-readiness check, and import via Open Cloud or EditableMesh.
 - **A design-first agent team.** Claude Code subagents (designer, builder, scripter, UI, animator, FX, tester, Blender builder) with a skill per discipline, splitting a game request into parallel work.
 - **Code rules for the game code it writes.** Typed APIs with doc comments (Studio autocompletes them), performance first (`const`, tables sized once, pooling instead of per-event clones, buffers, Parallel Luau for heavy work, measured before and after), and Gaxia packages when the place has them. Agents propose performance refactors of your existing code instead of applying them unasked.
-- **Few tools, full coverage.** 15 tools instead of 85: less context for the model, fewer wrong picks, and a clear error naming the missing parameter when a call is incomplete.
+- **Few tools, full coverage.** 16 tools instead of 85: less context for the model, fewer wrong picks, and a clear error naming the missing parameter when a call is incomplete.
 - **Multi-Studio sessions and undo safety.** A local broker routes several AI sessions and Studio windows; every write is one `ChangeHistoryService` step.
 
 ## Requirements
@@ -137,9 +138,9 @@ With the plugin installed, the `orchestrator` skill has Claude Code agree the de
 
 | Component | What it is |
 |---|---|
-| MCP servers | `roblox` (15 tools) and `blender` (7 tools). On first start, they install their own npm dependencies. |
+| MCP servers | `roblox` (16 tools) and `blender` (7 tools). On first start, they install their own npm dependencies. |
 | Subagents | `roblox-designer`, `roblox-builder`, `roblox-scripter`, `roblox-ui`, `roblox-animator`, `roblox-fx`, `roblox-tester`, `blender-builder`, `roblox-trend-researcher` |
-| Skills | `orchestrator` (the design gate, planning, routing, quality standards), `studio-tools` (tool mechanics), one skill per discipline (`ui-design`, `modeling`, `animation`, `audio-vfx`, `building`, `scripting`), `asset-vetting` (pass/fail gates for Creator Store assets: looks, budgets, licensing, and the scripts inside), `blender-modeling` (Blender tool facts plus modeling, texturing, rigging, and animation references), `/roblox-mcp:roblox-trends` (trend scans, game concepts, a hit-game scorecard, and strategy Q&A), `/roblox-mcp:roblox-game-builder` (a chosen concept → design doc, balancing spreadsheet, and pitch deck; needs Python with `openpyxl` and `python-pptx`), and `/roblox-mcp:setup` |
+| Skills | `orchestrator` (the design gate, planning, routing, quality standards), `studio-tools` (tool mechanics), one skill per discipline (`ui-design`, `modeling`, `animation`, `audio-vfx`, `building`, `scripting`), `mesh-modeling` (rules, patterns, and tested blueprints for `mesh` props), `asset-vetting` (pass/fail gates for Creator Store assets: looks, budgets, licensing, and the scripts inside), `blender-modeling` (Blender tool facts plus modeling, texturing, rigging, and animation references), `/roblox-mcp:roblox-trends` (trend scans, game concepts, a hit-game scorecard, and strategy Q&A), `/roblox-mcp:roblox-game-builder` (a chosen concept → design doc, balancing spreadsheet, and pitch deck; needs Python with `openpyxl` and `python-pptx`), and `/roblox-mcp:setup` |
 | Knowledge base | `knowledge/`: 15 modules on how Roblox discovery, virality, retention, and monetization work for a small studio, which the trend and game-builder skills cite |
 
 ## Tools
@@ -160,6 +161,7 @@ Every tool takes an `action`. A call that's missing a parameter is refused befor
 | `vfx` | `create` · `emit` · `presets` |
 | `audio` | `preview` · `create` · `inspect` · `stop` |
 | `asset` | `search` · `info` · `insert` · `upload` · `import` |
+| `mesh` | `create` · `edit` · `info` · `restore` · `publish` |
 | `playtest` | `start` · `stop` · `run` · `console` · `input` · `player` · `move` · `walk` · `npc` · `give_tool` · `fire_remote` · `profile` |
 | `view` | `screenshot` · `diff` · `camera` · `select` · `highlight` · `marker` · `clear` |
 | `design` | `fetch` · `generate` · `sketch` · `list` · `show` |
@@ -170,7 +172,7 @@ Blender: `blender_scene`, `blender_model`, `blender_material`, `blender_animatio
 
 ### Upgrading from v6
 
-v7 replaces the 85 single-purpose tools with the 15 above. Reinstall the Studio plugin (`/roblox-mcp:setup` or `.\sync-plugin.ps1`) and reload it; `studio status` says so if the plugin is older than the server. Common mappings:
+v7 replaces the 85 single-purpose tools with the 16 above. Reinstall the Studio plugin (`/roblox-mcp:setup` or `.\sync-plugin.ps1`) and reload it; `studio status` says so if the plugin is older than the server. Common mappings:
 
 | v6 | v7 |
 |---|---|
@@ -205,8 +207,8 @@ The tools work in any MCP client over stdio. The subagents and skills are built 
 
 | Client | Notes |
 |---|---|
-| **Cursor** | Cursor caps active tools at about 40 across all servers. All 22 tools fit; narrow with `ROBLOX_MCP_TOOLSETS` if other servers push you over. |
-| **VS Code (Copilot agent mode)** | VS Code caps a request at 128 tools; all 22 fit. |
+| **Cursor** | Cursor caps active tools at about 40 across all servers. All 23 tools fit; narrow with `ROBLOX_MCP_TOOLSETS` if other servers push you over. |
+| **VS Code (Copilot agent mode)** | VS Code caps a request at 128 tools; all 23 fit. |
 | **Gemini CLI / Gemini models** | Tool schemas stay inside the JSON Schema subset Gemini accepts (no `oneOf`/`anyOf`/`allOf`, every array has `items`). A CI test enforces this. |
 
 The limits above are the clients' documented caps. CI and Claude Code are the tested paths. Reports from other clients are welcome.
@@ -227,7 +229,7 @@ Start the server through `launch.mjs`, which installs npm dependencies on first 
 
 ### Toolsets
 
-`ROBLOX_MCP_TOOLSETS` takes a comma-separated list of tool names or presets: `core` (studio, explore, instance, script, view, playtest), `world` (studio, explore, instance, build, terrain, environment, view, asset), `art` (studio, explore, instance, ui, animation, vfx, audio, asset, design, view). `studio` is always included. Unset or `all` exposes everything. A call to a hidden tool gets `tool not enabled`.
+`ROBLOX_MCP_TOOLSETS` takes a comma-separated list of tool names or presets: `core` (studio, explore, instance, script, view, playtest), `world` (studio, explore, instance, build, terrain, environment, view, asset, mesh), `art` (studio, explore, instance, ui, animation, vfx, audio, asset, mesh, design, view). `studio` is always included. Unset or `all` exposes everything. A call to a hidden tool gets `tool not enabled`.
 
 ## Configuration
 
@@ -265,7 +267,8 @@ The plugin executes whatever the server sends it, including arbitrary Luau via `
 | MCP client shows the server failed to connect / timed out | Plugin: run `/roblox-mcp:setup` (it pre-installs dependencies), then reconnect in `/mcp`. Manual: make sure `npm install` ran in `server/`. If the repo is on a cloud-synced drive, move it to a local disk. |
 | Plugin can't connect (401) after changing the token | Server and plugin tokens differ. Re-run `.\sync-plugin.ps1` and reload the plugin. |
 | `design generate` says no provider | Set `OPENAI_API_KEY` or `GEMINI_API_KEY` where Claude Code starts; `design fetch` and `design sketch` work without keys. |
-| Imported meshes have no colors | Without Open Cloud keys, `asset import` brings geometry only. Add the keys, or recolor in Studio. |
+| Imported meshes have no colors | Without Open Cloud keys, `asset import` brings geometry only. Add the keys, or color it with `mesh edit` (`paint`, `gradient`). |
+| `mesh` parts show as boxes | The shown mesh lasts the Studio session. After reopening the place, run `mesh restore`. Playtests and live games need `mesh publish` (it uploads a Mesh asset). |
 
 ## Development
 
@@ -298,7 +301,7 @@ claude plugin validate C:\dev\roblox-mcp
 .mcp.json        plugin MCP servers (started through launch.mjs)
 launch.mjs       installs a server's npm dependencies on first start, then runs it
 agents/          Claude Code subagents
-skills/          Claude Code skills (orchestrator, studio-tools, discipline skills, asset-vetting, setup, blender-modeling)
+skills/          Claude Code skills (orchestrator, studio-tools, discipline skills, mesh-modeling, asset-vetting, setup, blender-modeling)
 server/          MCP server, broker, tool schemas (tools.mjs), action translator (lib/actions.mjs), design board, tests
 plugin/          MultiAIPlugin.lua (the Studio side), selene config, Luau unit tests and type-check baseline
 blender/         Blender MCP server + add-on
