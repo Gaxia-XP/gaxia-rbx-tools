@@ -131,7 +131,7 @@ Every write is one undo step.
 - `view highlight` and `view marker` are debug-only (never saved with the place). `view clear` removes them; do it before you report done.
 - Asset ids (models, sounds, images, animations) come from the user, `asset search` (the Creator Store), or an upload, and are checked with `asset info` or `audio preview`. Never invent one.
 - `asset search` shows only free assets by verified creators unless you ask otherwise; a paid asset can't be inserted until the user buys it.
-- `asset insert` takes the user's own assets and any free Creator Store model, mesh part, or decal. It lands where it was saved (move it with `build pivot`/`drop`), lists the scripts inside, and flags risky ones. Read or delete flagged scripts before any playtest.
+- `asset insert` takes the user's own assets and any free Creator Store model, mesh part, or decal. It lands where it was saved (move it with `build pivot`/`drop`) and lists every script inside. Its `flags` match about ten known risky patterns, so an unflagged script isn't a safe one. Put store assets through the `asset-vetting` skill's gates before any playtest.
 
 ## 10. Gotchas
 

@@ -30,7 +30,7 @@ When you work from a brief with no user in the loop, follow the brief's referenc
 | Pixel art sprites, small voxel props (up to a few hundred merged parts) | `build voxels` in Studio (grid or layers, palette, voxel size) |
 | Organic or curved shapes, smooth bevels, many parts that should be one mesh, UVs/textures, skinned meshes | Blender (`blender_*` tools), then `asset import` |
 | Big or detailed voxel models | `blender_model voxels`: one mesh, outer faces only, palette texture (one MeshPart) |
-| Common real-world props (a chair, a car) the user doesn't need custom | a free Creator Store model: `asset search`, show the user the candidates, `asset insert` the pick, then check its scripts |
+| Common real-world props (a chair, a car) the user doesn't need custom | a free Creator Store model, chosen and cleaned with the `asset-vetting` gates |
 
 ## 3. Style techniques
 

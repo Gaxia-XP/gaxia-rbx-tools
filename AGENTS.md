@@ -10,6 +10,7 @@ The orchestrator guide lives in one place, shared with the Claude Code plugin:
 - `skills/orchestrator/references/tools.md` — catalog of the 15 `roblox` and 7 `blender` MCP tools and every `action`
 - `skills/orchestrator/references/multi-studio.md` — several Studio windows / sessions, auth, env vars
 - discipline skills — `skills/ui-design/`, `skills/modeling/`, `skills/animation/`, `skills/audio-vfx/`, `skills/building/`, `skills/scripting/` (design gate, techniques, standards per discipline)
+- `skills/asset-vetting/SKILL.md` — pass/fail gates for Creator Store assets (looks, budgets, licensing, the scripts inside)
 - `skills/blender-modeling/SKILL.md` — rules for Blender work
 
 ## Differences outside Claude Code
