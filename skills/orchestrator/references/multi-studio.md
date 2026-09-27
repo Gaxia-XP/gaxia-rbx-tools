@@ -15,7 +15,7 @@ Each Studio window gets a fresh `studio_id` per plugin load, so two windows on o
 
 ## Route a single call
 
-Pass `studio_target` on any Studio tool to route that one call (`design` doesn't take it; `view screenshot`/`view diff` and `playtest input` act on the OS and ignore it). The target resolves in this order:
+Pass `studio_target` on any Studio tool to route that one call (`design` doesn't take it, and `playtest input` acts on the OS and ignores it; `view screenshot`/`view diff` use it to pick the window they capture). The target resolves in this order:
 1. an exact `studioId`
 2. an exact, case-sensitive label
 3. a case-insensitive substring of a label
@@ -36,7 +36,7 @@ Without `studio_target`, a call goes to the studio pinned by `ROBLOX_MCP_TARGET`
 
 Studio also loads the plugin into a running play test. If a Play-only action reports Edit mode while a test runs, check `studio list` for the play session's studio and pass it as `studio_target`.
 
-The screenshot and input actions don't route by studio. `view screenshot` and `view diff` grab the Studio process using the most memory, and `playtest input` focuses the first Studio window it finds. With several windows open, those may not be the Studio you're driving. Close the other windows before a visual playtest.
+`view screenshot` and `view diff` capture the window of the Studio the call targets (`studio_target`, `ROBLOX_MCP_TARGET`, or the pairing), found by the place name in its label; `window_title` in the result names the captured window. A `studio_target` or `ROBLOX_MCP_TARGET` that doesn't resolve fails with the routing errors above. Otherwise, with no single target or no window found for it (an unsaved place, say), they capture the Studio process using the most memory, and `warning` says so (it's absent only for `"all"` and inline mode). `playtest input` doesn't route by studio: it focuses the first Studio window it finds, so with several windows open, close the others before a visual playtest.
 
 ## Auth
 

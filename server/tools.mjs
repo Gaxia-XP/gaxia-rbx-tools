@@ -594,7 +594,7 @@ const VIEW = {
   name: "view",
   description:
     "See Studio and point at things.\n" +
-    "• screenshot: `source` studio (default: the Studio window, works unfocused) or screen (with optional `region` {x,y,width,height} crop). Image width is capped at `max_width` (default 1280); the result includes the window rect and the scale for mapping image pixels to screen pixels: screen_x = window.left + x·scale.\n" +
+    "• screenshot: `source` studio (default: the window of the Studio the call targets, works unfocused; `window_title` names it) or screen (with optional `region` {x,y,width,height} crop). Image width is capped at `max_width` (default 1280); the result includes the window rect and the scale for mapping image pixels to screen pixels: screen_x = window.left + x·scale.\n" +
     "• diff: two shots `delay_seconds` apart (fractions allowed, max 60) and the % of pixels changed; shows whether something moves on its own, not the effect of your last action.\n" +
     "• camera: frame `target` (path) from `preset` (front = facing the model's front, the -Z side; back, left, right, top, bottom, isometric = front-right from above), fitted to its size unless `distance`, or place it at `position` looking at `look_at`. `save` / `restore` a named camera. Moves the Edit camera (in a play test the camera follows the character).\n" +
     "• select: select `paths` in Studio (`focus` zooms to the first).\n" +

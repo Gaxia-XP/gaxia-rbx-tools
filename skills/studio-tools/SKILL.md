@@ -111,7 +111,7 @@ Every write is one undo step.
 
 ## 7. Screenshots and input
 
-- `view screenshot` (source studio) captures only the Studio window, even unfocused. The result includes `window {left, top, width, height}` and `scale`: **screen_x = window.left + x·scale, screen_y = window.top + y·scale**. Clicking image pixels without scaling misses.
+- `view screenshot` (source studio) captures only the window of the Studio the call targets, even unfocused; `window_title` names it, and `warning` says when that window wasn't found and another was captured. The result includes `window {left, top, width, height}` and `scale`: **screen_x = window.left + x·scale, screen_y = window.top + y·scale**. Clicking image pixels without scaling misses.
 - `source: "screen"` with a `region` crops the real screen (Studio must be visible) — the cheapest way to read one HUD label.
 - `view diff` shows whether something moves on its own (a spinner, a patrol). It can't show the effect of your last action: for that, screenshot, act, screenshot.
 - `playtest input` sends real OS keys and mouse (Windows). Keys: `A`–`Z`, `Zero`–`Nine`, `Space`, `Enter`, `Tab`, `Escape`, `Backspace`, `Delete`, `Left/Right` + `Shift/Control/Alt`, `Up/Down/Left/Right`, `F1`–`F12`. Max 120 s. Click the game viewport once before keys so they don't land in a panel. Right-drag turns the play camera.
@@ -133,7 +133,7 @@ Every write is one undo step.
 - `view highlight` and `view marker` are debug-only (never saved with the place). `view clear` removes them; do it before you report done.
 - Asset ids (models, sounds, images, animations) come from the user, `asset search` (the Creator Store), or an upload, and are checked with `asset info` or `audio preview`. Never invent one.
 - `asset search` shows only free assets by verified creators unless you ask otherwise; a paid asset can't be inserted until the user buys it.
-- `asset insert` takes the user's own assets and any free Creator Store model, mesh part, or decal. It lands where it was saved (move it with `build pivot`/`drop`), lists the scripts inside, and flags risky ones. Read or delete flagged scripts before any playtest.
+- `asset insert` takes the user's own assets and any free Creator Store model, mesh part, or decal. It lands where it was saved (move it with `build pivot`/`drop`) and lists every script inside. Its `flags` match about ten known risky patterns, so an unflagged script isn't a safe one. Put store assets through the `asset-vetting` skill's gates before any playtest.
 
 ## 10. Gotchas
 
