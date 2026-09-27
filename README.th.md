@@ -1,6 +1,18 @@
-# Roblox Multi-AI (v7.5.2)
+# Roblox Multi-AI (v7.6.0)
 
 🇬🇧 [English README](README.md)
+
+### v7.6.0 — tool ใหม่ `monetize`: ขายของในเกมผ่าน Open Cloud
+- **`monetize` (tool ที่ 17):** จัดการ developer product, game pass และขนาด server ของเกมที่ publish แล้ว ผ่าน Open Cloud (#42)
+  - `list`: ดู product และ pass ทั้งหมด พร้อม id ราคา และสถานะวางขาย
+  - `create` / `update`: สร้างหรือแก้ชื่อ ราคา คำอธิบาย ไอคอน และสถานะวางขาย ลบไม่ได้ ถ้าจะเลิกขายให้ตั้ง `for_sale: false` ส่วน pass ที่สร้างใหม่จะยังไม่วางขายจนกว่าจะสั่ง เพราะ pass ที่วางขายจะขึ้นในแท็บ Store ของเกมทันที
+  - `check`: เทียบ id ใน script ของ place ที่เปิดใน Studio กับของจริงในเกม แล้วบอก id ที่ไม่ใช่ของเกมนี้, ค่า `= 0` ที่ยังไม่ได้ใส่, ของที่วางขายแต่ไม่มี script ไหนใช้, ของที่ script ใช้แต่ปิดขายไปแล้ว, id ของ product ที่ไปอยู่ในช่องของ pass (หรือกลับกัน) และราคาใน script ที่ไม่ตรงกับราคาจริง id ที่อยู่ใน comment ไม่นับ
+  - `settings`: อ่านหรือตั้งจำนวนผู้เล่นสูงสุดต่อ server
+  - ถ้าไม่ใส่ `universe` จะใช้เกมของ place ที่เปิดอยู่ใน Studio (place ต้อง publish แล้ว)
+- **ต้องให้ผู้ใช้ตกลงก่อน:** `create`, `update` และ `settings` ที่ตั้ง `server_size` เปลี่ยนเกมจริง agent ต้องบอกเกม ชนิด ชื่อ และราคา แล้วรอให้ผู้ใช้ตกลงก่อน orchestrator จะส่งงานนี้ให้ `roblox-scripter` เฉพาะรายการที่ผู้ใช้อนุมัติแล้ว
+- **แก้:** `asset import` และ `animation publish` ใช้ Studio ตาม `ROBLOX_MCP_TARGET` เหมือน tool อื่นแล้ว (เดิมใช้แค่ `studio_target` ที่ส่งมากับการเรียก) (#42)
+- **ตั้งค่า:** เพิ่ม scope ให้ `ROBLOX_OPEN_CLOUD_API_KEY` ได้แก่ `developer-product:read`/`write`, `game-pass:read`/`write` และ `universe.place:write` สำหรับเกมที่จะใช้
+- **อัปเดตจาก v7.5.x:** tool ใหม่อยู่ฝั่ง server ทั้งหมด plugin ใน Studio เปลี่ยนแค่เลขเวอร์ชัน แต่ version check เทียบ major.minor จึงจะมีคำเตือนให้รัน `/roblox-mcp:setup` เพื่อให้เวอร์ชันตรงกัน
 
 ### v7.5.2 — คู่มือปั้นสิ่งมีชีวิตด้วย `mesh` (มังกร สัตว์ มอนสเตอร์)
 - **คู่มือใหม่ `mesh-modeling/creatures.md`:** วิธีปั้นสิ่งมีชีวิตด้วยโค้ดใน op `run` ครอบคลุม:
@@ -110,7 +122,7 @@ You → Orchestrator (Claude Code) → ตกลงดีไซน์กับ�
 | `roblox-tester` | Playtest ด้วย input จริง | ไม่มี tool เขียน — บังคับให้ทดสอบจริง |
 | `blender-builder` | โมเดลใน Blender (low-poly, voxel, organic, skinned) | ทำตาม reference, เช็กความพร้อม, import เข้า Studio |
 
-## เครื่องมือ (16 + Blender 7)
+## เครื่องมือ (17 + Blender 7)
 
 ทุก tool รับ `action`:
 
@@ -132,6 +144,7 @@ You → Orchestrator (Claude Code) → ตกลงดีไซน์กับ�
 | `playtest` | `start` · `stop` · `run` · `console` · `input` · `player` · `move` · `walk` · `npc` · `give_tool` · `fire_remote` · `profile` |
 | `view` | `screenshot` · `diff` · `camera` · `select` · `highlight` · `marker` · `clear` |
 | `design` | `fetch` · `generate` · `sketch` · `list` · `show` |
+| `monetize` | `list` · `create` · `update` · `check` · `settings` (dev product, game pass, ขนาด server ผ่าน Open Cloud) |
 
 Blender: `blender_scene` · `blender_model` · `blender_material` · `blender_animation` · `blender_view` · `blender_export` · `blender_python`
 
@@ -159,7 +172,7 @@ roblox-mcp/
 ├── sync-plugin.ps1            ← copy plugin → Studio install folder
 ├── server/
 │   ├── server.mjs             ← MCP server + broker
-│   ├── tools.mjs              ← นิยาม 16 tools
+│   ├── tools.mjs              ← นิยาม 17 tools
 │   ├── lib/actions.mjs        ← แปลง (tool, action) → คำสั่ง plugin
 │   ├── lib/design.mjs         ← design board (fetch/generate/sketch)
 │   └── os-tools.mjs           ← screenshot/input ระดับ OS

@@ -98,7 +98,7 @@ Plugin **auto-connect เอง** เมื่อ Studio เปิด — ไม
 
 ตรวจที่ Output (View → Output):
 ```
-[Roblox MCP] Plugin v7.5.2 started - polling http://127.0.0.1:8765
+[Roblox MCP] Plugin v7.6.0 started - polling http://127.0.0.1:8765
 [Roblox MCP] Connected to http://127.0.0.1:8765
 ```
 
@@ -110,7 +110,7 @@ Plugin **auto-connect เอง** เมื่อ Studio เปิด — ไม
 ตรวจ MCP — พิมพ์ `/mcp` ใน Claude Code → ควรเห็น `roblox: connected`
 หรือสั่งให้ AI เรียก `studio` action `status`:
 ```json
-{ "pluginConnected": true, "ready": true, "serverVersion": "7.5.2", "plugin": { "version": "7.5.2", ... }, ... }
+{ "pluginConnected": true, "ready": true, "serverVersion": "7.6.0", "plugin": { "version": "7.6.0", ... }, ... }
 ```
 ถ้ามี `hint` บอกว่า plugin เก่ากว่า server → รัน `.\sync-plugin.ps1` (หรือ `/roblox-mcp:setup`) แล้ว reload plugin ใน Studio
 
@@ -196,7 +196,7 @@ cd <REPO>
 ├── sync-plugin.ps1                ← copy plugin → Studio install folder
 ├── server/
 │   ├── server.mjs                 ← MCP server entrypoint + HTTP bridge + dispatch
-│   ├── tools.mjs                  ← 16 tool schemas (แต่ละตัวมี `action`)
+│   ├── tools.mjs                  ← 17 tool schemas (แต่ละตัวมี `action`)
 │   ├── lib/actions.mjs            ← แปลง (tool, action) → คำสั่ง plugin
 │   ├── lib/design.mjs             ← design board (fetch/generate/sketch)
 │   └── os-tools.mjs               ← Win32/PowerShell helpers (screenshots, input)

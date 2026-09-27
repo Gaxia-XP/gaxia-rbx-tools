@@ -23,6 +23,7 @@ export const TOOLSETS = {
   playtest: ["playtest"],
   view: ["view"],
   design: ["design"],
+  monetize: ["monetize"],
 };
 
 // The toolset that is always on.

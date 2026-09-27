@@ -132,6 +132,13 @@ const CASES = {
     list: [{}, "local:design_list"],
     show: [{ name: "castle" }, "local:design_show"],
   },
+  monetize: {
+    list: [{}, "local:monetize_list"],
+    create: [{ kind: "product", name: "Residue 100", price: 25 }, "local:monetize_create"],
+    update: [{ kind: "pass", id: 3003, for_sale: false }, "local:monetize_update"],
+    check: [{}, "local:monetize_check"],
+    settings: [{ server_size: 4 }, "local:monetize_settings"],
+  },
 };
 
 const where = (d) => (d.kind === "plugin" ? `plugin:${d.command}` : d.kind === "local" ? `local:${d.op}` : `error:${d.error}`);
@@ -165,6 +172,10 @@ test("missing and unknown actions name the valid ones", () => {
   assert.match(translate("build", {}).error, /build: missing `action` \(align, drop, pivot/);
   assert.match(translate("build", { action: "fly" }).error, /unknown action `fly` \(align, drop/);
   assert.match(translate("nope", { action: "x" }).error, /unknown tool: nope/);
+  // Names every object inherits aren't actions.
+  for (const action of ["constructor", "toString", "__proto__"]) {
+    assert.match(translate("monetize", { action }).error, /unknown action/);
+  }
 });
 
 test("incomplete calls fail fast with the missing parameter", () => {
@@ -197,12 +208,33 @@ test("incomplete calls fail fast with the missing parameter", () => {
     ["view", { action: "marker", label: "x" }, /`position` or `target`/],
     ["design", { action: "sketch" }, /`pixels`/],
     ["studio", { action: "attach" }, /`studio`/],
+    ["monetize", { action: "create", name: "X", price: 5 }, /`kind` \(product\|pass\) and `name`/],
+    ["monetize", { action: "create", kind: "product", name: "X" }, /missing `price`.*for_sale: false/],
+    ["monetize", { action: "update", kind: "pass" }, /`kind` \(product\|pass\) and `id`/],
+    ["monetize", { action: "update", kind: "pass", id: 5 }, /missing a field to change/],
+    ["monetize", { action: "update", kind: "pass", id: 5, name: null }, /missing a field to change/],
+    ["monetize", { action: "create", kind: "pass", name: "X", for_sale: true }, /missing `price`/],
+    ["monetize", { action: "create", kind: "product", name: "X", price: 2.5 }, /price must be a whole number of Robux, 1 or more/],
+    ["monetize", { action: "create", kind: "item", name: "X", price: 5 }, /kind must be product or pass/],
+    ["monetize", { action: "update", kind: "pass", id: 5, for_sale: "maybe" }, /for_sale must be true or false/],
+    ["monetize", { action: "list", universe: "42/../x" }, /universe must be a whole number/],
+    ["monetize", { action: "settings", server_size: 0 }, /server_size must be a whole number/],
   ];
   for (const [tool, args, re] of cases) {
     const d = translate(tool, args);
     assert.equal(d.kind, "error", `${tool} ${args.action} should fail`);
     assert.match(d.error, re, `${tool} ${args.action}`);
   }
+});
+
+test("monetize args: null is not given, stringified booleans and numbers are parsed, other actions' fields are dropped", () => {
+  assert.deepEqual(
+    translate("monetize", { action: "update", kind: "pass", id: "3003", for_sale: "false", name: null, server_size: 4 }).args,
+    { kind: "pass", id: 3003, for_sale: false },
+  );
+  assert.deepEqual(translate("monetize", { action: "create", kind: "pass", name: "VIP" }).args, { kind: "pass", name: "VIP" });
+  assert.deepEqual(translate("monetize", { action: "settings", universe: "42", place: 7, price: 5 }).args, { universe: 42, place: 7 });
+  assert.deepEqual(translate("monetize", { action: "check", universe: 42, kind: "pass" }).args, { universe: 42 });
 });
 
 test("payload details: defaults and renamed fields", () => {
