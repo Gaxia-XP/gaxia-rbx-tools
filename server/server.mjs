@@ -37,7 +37,7 @@ import { simulateInputOS, screenshotDiff, captureStudioWindow, captureScreenshot
 import { designFetch, designGenerate, designSketch, designList, designShow } from "./lib/design.mjs";
 import { searchCreatorStore } from "./lib/creator-store.mjs";
 
-const SERVER_VERSION = "7.4.0";
+const SERVER_VERSION = "7.4.1";
 
 // ---------------------------------------------------------------------------
 // HTTP bridge (Roblox plugin talks to this)
