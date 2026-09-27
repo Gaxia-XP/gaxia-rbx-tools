@@ -163,7 +163,7 @@ test("create product posts a multipart form and returns the new id", async () =>
   });
   const r = await createItem({ universe: 42, kind: "product", name: "Residue 100", price: 25, description: "100 Residue" },
     { fetchImpl: roblox.fetchImpl, env: ENV });
-  assert.deepEqual(r, { created: { kind: "product", id: 9001, name: "Residue 100", price: 25, for_sale: true } });
+  assert.deepEqual(r, { universe: 42, created: { kind: "product", id: 9001, name: "Residue 100", price: 25, for_sale: true } });
   const form = roblox.calls[0].body;
   assert.ok(form instanceof FormData);
   assert.equal(form.get("name"), "Residue 100");
@@ -201,14 +201,88 @@ test("create refuses a bad price or icon before calling Roblox", async () => {
   assert.equal(roblox.calls.length, 0);
 });
 
+test("a new pass starts off sale, since it shows in the Store tab at once; a product starts on sale", async () => {
+  const roblox = fakeRoblox({
+    [`POST ${PASSES_PATH}`]: () => json(PASS(3004, "VIP", 199, false)),
+    [`POST ${PRODUCTS_PATH}`]: () => json(PRODUCT(9002, "Coins", 5)),
+  });
+  const deps = { fetchImpl: roblox.fetchImpl, env: ENV };
+  await createItem({ universe: 42, kind: "pass", name: "VIP", price: 199 }, deps);
+  assert.equal(roblox.calls[0].body.get("isForSale"), "false");
+  await createItem({ universe: 42, kind: "product", name: "Coins", price: 5 }, deps);
+  assert.equal(roblox.calls[1].body.get("isForSale"), "true");
+});
+
 test("create without a price is allowed only off sale", async () => {
   const roblox = fakeRoblox({ [`POST ${PASSES_PATH}`]: () => json(PASS(3004, "Later", null, false)) });
   const deps = { fetchImpl: roblox.fetchImpl, env: ENV };
-  assert.match((await createItem({ universe: 42, kind: "pass", name: "Later" }, deps)).error, /price/);
-  const r = await createItem({ universe: 42, kind: "pass", name: "Later", for_sale: false }, deps);
+  assert.match((await createItem({ universe: 42, kind: "product", name: "Later" }, deps)).error, /price/);
+  assert.match((await createItem({ universe: 42, kind: "pass", name: "Later", for_sale: true }, deps)).error, /price/);
+  const r = await createItem({ universe: 42, kind: "pass", name: "Later" }, deps);
   assert.equal(r.created.for_sale, false);
   assert.equal(roblox.calls[0].body.get("isForSale"), "false");
   assert.equal(roblox.calls[0].body.get("price"), null);
+});
+
+test("a create that times out says the item may exist before any retry", async () => {
+  // Like fetch, the hung request rejects when its signal aborts.
+  const hang = (u, init) => new Promise((_, reject) => init.signal.addEventListener("abort", () => reject(new Error("aborted"))));
+  const roblox = fakeRoblox({ [`POST ${PRODUCTS_PATH}`]: hang });
+  const r = await createItem({ universe: 42, kind: "product", name: "Coins", price: 5 },
+    { fetchImpl: roblox.fetchImpl, env: ENV, timeoutMs: 20 });
+  assert.match(r.error, /longer than 0\.02 s/);
+  assert.match(r.error, /may still have created it.*monetize list/);
+});
+
+test("null means not given, and for_sale is sent only as a real boolean", async () => {
+  const roblox = fakeRoblox({
+    [`PATCH ${PRODUCTS_PATH}/9001`]: () => empty(204),
+    [`GET ${PRODUCTS_PATH}/9001/creator`]: () => json(PRODUCT(9001, "Residue 100", 30)),
+  });
+  await updateItem({ universe: 42, kind: "product", id: 9001, price: 30, name: null, description: null, icon: null, for_sale: null },
+    { fetchImpl: roblox.fetchImpl, env: ENV });
+  const form = roblox.calls[0].body;
+  assert.deepEqual([...form.keys()], ["price"]);
+});
+
+test("universe and id are whole numbers before they reach a URL", async () => {
+  const roblox = fakeRoblox({});
+  const deps = { fetchImpl: roblox.fetchImpl, env: ENV };
+  assert.match((await listItems({ universe: "42/../../x" }, deps)).error, /universe must be a whole number/);
+  assert.match((await updateItem({ universe: 42, kind: "pass", id: "5?x=1", price: 3 }, deps)).error, /id must be a whole number/);
+  assert.match((await placeSettings({ universe: 42, place: "7/7" }, deps)).error, /place must be a whole number/);
+  assert.equal(roblox.calls.length, 0);
+});
+
+test("a key with spaces or line breaks inside is refused without echoing it", async () => {
+  const bad = "abc\ndef-SECRET";
+  const roblox = fakeRoblox({});
+  const r = await listItems({ universe: 42 }, { fetchImpl: roblox.fetchImpl, env: { ROBLOX_OPEN_CLOUD_API_KEY: bad } });
+  assert.match(r.error, /ROBLOX_OPEN_CLOUD_API_KEY/);
+  assert.ok(!r.error.includes("SECRET"));
+  assert.equal(roblox.calls.length, 0);
+});
+
+test("a fetch error that quotes the key comes back with the key removed", async () => {
+  const fetchImpl = async (url, init) => { throw new TypeError(`Invalid header value: ${init.headers["x-api-key"]}`); };
+  const r = await listItems({ universe: 42, kind: "pass" }, { fetchImpl, env: ENV });
+  assert.match(r.error, /Invalid header value/);
+  assert.ok(!r.error.includes(KEY));
+});
+
+test("requests refuse redirects, so the key never follows one to another host", async () => {
+  let seen;
+  const fetchImpl = async (url, init) => { seen = init.redirect; return json({ gamePasses: [], nextPageToken: null }); };
+  await listItems({ universe: 42, kind: "pass" }, { fetchImpl, env: ENV });
+  assert.equal(seen, "error");
+});
+
+test("an icon that can't be read fails before calling Roblox", async () => {
+  const roblox = fakeRoblox({});
+  const r = await createItem({ universe: 42, kind: "product", name: "X", price: 5, icon: join(tmpdir(), "no-such-icon-7c1.png") },
+    { fetchImpl: roblox.fetchImpl, env: ENV });
+  assert.match(r.error, /can't read the icon/);
+  assert.equal(roblox.calls.length, 0);
 });
 
 test("Roblox's own error fields reach the message", async () => {
@@ -228,7 +302,7 @@ test("update patches only the given fields, then reads the item back", async () 
   });
   const r = await updateItem({ universe: 42, kind: "product", id: 9001, price: 30, for_sale: false },
     { fetchImpl: roblox.fetchImpl, env: ENV });
-  assert.deepEqual(r, { updated: { kind: "product", id: 9001, name: "Residue 100", price: 30, for_sale: false } });
+  assert.deepEqual(r, { universe: 42, updated: { kind: "product", id: 9001, name: "Residue 100", price: 30, for_sale: false } });
   const form = roblox.calls[0].body;
   assert.equal(form.get("price"), "30");
   assert.equal(form.get("isForSale"), "false");
@@ -240,6 +314,34 @@ test("update with nothing to change is refused", async () => {
   const roblox = fakeRoblox({});
   const r = await updateItem({ universe: 42, kind: "pass", id: 5 }, { fetchImpl: roblox.fetchImpl, env: ENV });
   assert.match(r.error, /nothing to change/);
+});
+
+test("update of a pass patches the game-passes path and reads gamePassId back", async () => {
+  const roblox = fakeRoblox({
+    [`PATCH ${PASSES_PATH}/3003`]: () => empty(204),
+    [`GET ${PASSES_PATH}/3003/creator`]: () => json(PASS(3003, "VIP", 199, true)),
+  });
+  const r = await updateItem({ universe: 42, kind: "pass", id: 3003, for_sale: true }, { fetchImpl: roblox.fetchImpl, env: ENV });
+  assert.deepEqual(r.updated, { kind: "pass", id: 3003, name: "VIP", price: 199, for_sale: true });
+});
+
+test("update still reports success when only the read-back fails", async () => {
+  const roblox = fakeRoblox({
+    [`PATCH ${PRODUCTS_PATH}/9001`]: () => empty(204),
+    [`GET ${PRODUCTS_PATH}/9001/creator`]: () => json({ errorCode: "Internal" }, 500),
+  });
+  const r = await updateItem({ universe: 42, kind: "product", id: 9001, price: 30 }, { fetchImpl: roblox.fetchImpl, env: ENV });
+  assert.deepEqual(r.updated, { kind: "product", id: 9001 });
+  assert.match(r.note, /reading product 9001 back failed: HTTP 500/);
+});
+
+test("list stops after 20 pages and says it's incomplete", async () => {
+  const roblox = fakeRoblox({
+    [`GET ${PASSES_PATH}/creator`]: () => json({ gamePasses: [PASS(1, "P", 1)], nextPageToken: "more" }),
+  });
+  const r = await listItems({ universe: 42, kind: "pass" }, { fetchImpl: roblox.fetchImpl, env: ENV });
+  assert.equal(r.truncated, true);
+  assert.equal(roblox.calls.length, 20);
 });
 
 // ── settings ────────────────────────────────────────────────────────────────
@@ -281,6 +383,24 @@ test("settings explains a Team Create conflict and a bad server size", async () 
   const deps = { fetchImpl: roblox.fetchImpl, env: ENV };
   assert.match((await placeSettings({ universe: 42, place: 777, server_size: 4 }, deps)).error, /Team Create/);
   assert.match((await placeSettings({ universe: 42, place: 777, server_size: 0 }, deps)).error, /whole number/);
+});
+
+test("a 403 on a read names no scope; the one on the server-size write does", async () => {
+  const denied = () => json({ code: "PERMISSION_DENIED", message: "Access denied." }, 403);
+  const roblox = fakeRoblox({ [`GET ${PLACE_PATH}`]: denied, [`PATCH ${PLACE_PATH}`]: denied });
+  const deps = { fetchImpl: roblox.fetchImpl, env: ENV };
+  const read = (await placeSettings({ universe: 42, place: 777 }, deps)).error;
+  assert.match(read, /HTTP 403 PERMISSION_DENIED: Access denied\./);
+  assert.doesNotMatch(read, /scope/);
+  assert.match(read, /able to edit the experience/);
+  assert.match((await placeSettings({ universe: 42, place: 777, server_size: 4 }, deps)).error, /universe\.place:write/);
+});
+
+test("the keyless universe lookup never blames the key", async () => {
+  const roblox = fakeRoblox({ "GET /universes/v1/places/777/universe": () => json({ errors: [{ message: "Forbidden" }] }, 403) });
+  const r = await lookupUniverse(777, { fetchImpl: roblox.fetchImpl });
+  assert.match(r.error, /HTTP 403 Forbidden/);
+  assert.doesNotMatch(r.error, /key|scope|undefined/);
 });
 
 // ── check ───────────────────────────────────────────────────────────────────
@@ -336,15 +456,88 @@ test("the same line found by two searches counts once", () => {
   assert.deepEqual(r.used.find((u) => u.id === 4444444).at, ["ServerScriptService.Shop:11"]);
 });
 
+test("scripts that share a full name are all read", () => {
+  // Two buttons named the same: GetFullName gives both the same path.
+  const r = checkScripts({
+    ...ITEMS,
+    lines: [
+      at("StarterGui.Shop.Buy.Script", 2, `local PRODUCT_ID = 1111111`),
+      at("StarterGui.Shop.Buy.Script", 2, `local PRODUCT_ID = 1234567`),
+    ],
+  });
+  assert.deepEqual(r.used.map((u) => u.id), [1111111]);
+  assert.deepEqual(r.unknown_ids.map((u) => u.id), [1234567]);
+});
+
+test("unknown ids come only from id positions, not every big number on a product or pass line", () => {
+  const r = checkScripts({
+    ...ITEMS,
+    lines: [
+      at("S", 1, `if player.UserId == 12345678 then grantProduct(player) end`),
+      at("S", 2, `local PASS_COLOR = 16711680 -- pass badge color`),
+      at("S", 3, `{ ProductId = 1111111, Residue = 1000000 },`),
+      at("S", 4, `MarketplaceService:PromptProductPurchase(player, 7654321)`),
+      at("S", 5, `[9876543] = function(receipt) -- product handler`),
+      at("S", 6, `local GAME_PASS_ID = 5555555`),
+      at("S", 7, `workspace.Pass.Decal.Texture = "http://www.roblox.com/asset/?id=7777777"`),
+    ],
+  });
+  assert.deepEqual(r.unknown_ids.map((u) => [u.id, u.at]), [[7654321, "S:4"], [9876543, "S:5"], [5555555, "S:6"]]);
+});
+
+test("placeholders are id-like names set to a whole 0, not counters", () => {
+  const r = checkScripts({
+    ...ITEMS,
+    lines: [
+      at("S", 1, `local timePassed = 0`),
+      at("S", 2, `local productsSold = 0`),
+      at("S", 3, `local passAlpha = 0.5 -- pass glow`),
+      at("S", 4, `local VIP_PASS = 0`),
+      at("S", 5, `{ Key = "Coins", ProductId = 0 },`),
+      at("S", 6, `GamePassId: 0,`),
+    ],
+  });
+  assert.deepEqual(r.placeholders.map((p) => p.at), ["S:4", "S:5", "S:6"]);
+});
+
+test("kind mismatch needs a strong sign, not 'pass' inside another word", () => {
+  const r = checkScripts({
+    ...ITEMS,
+    lines: [
+      at("S", 1, `{ Key = "BattlePassXP", Robux = 25, Id = 1111111 }, -- product`),
+      at("S", 2, `local bypassCooldown = 1111111`),
+      at("S", 3, `if MarketplaceService:UserOwnsGamePassAsync(uid, 2222222) then`),
+      at("S", 4, `MarketplaceService:PromptProductPurchase(player, 4444444)`),
+    ],
+  });
+  assert.deepEqual(r.kind_mismatch.map((k) => [k.id, k.at]), [[2222222, "S:3"], [4444444, "S:4"]]);
+});
+
+test("price mismatch never reads an id as the price, and skips lines with several ids", () => {
+  const r = checkScripts({
+    ...ITEMS,
+    lines: [
+      at("S", 1, `local RobuxProductId = 1111111`),
+      at("S", 2, `{ ProductId = 1111111, Price = 25 }, { ProductId = 2222222, Price = 99 },`),
+      at("S", 3, `{ ProductId = 2222222, PriceRobux = 49 },`),
+    ],
+  });
+  assert.deepEqual(r.price_mismatch, [{ id: 2222222, name: "Residue 500", price: 99, script_price: 49, at: "S:3" }]);
+});
+
 // ── runMonetize: the universe from Studio, then one action ─────────────────
 
-// A fake Studio: answers plugin_info and script_grep, records each command.
-function fakeStudio({ placeId = 777, greps = {}, info } = {}) {
+// A fake Studio: answers plugin_info, script_grep, and read_script, records each command.
+function fakeStudio({ placeId = 777, greps = {}, info, sources = {} } = {}) {
   const sent = [];
   const send = async (command, payload) => {
     sent.push({ command, payload });
     if (command === "plugin_info") return info ?? { version: "7.5.1", place: "Night Shift", place_id: placeId };
     if (command === "script_grep") return greps[payload.pattern] ?? { matches: [], count: 0 };
+    if (command === "read_script") {
+      const src = sources[`${payload.path}:${payload.offset}`];
+      return src === undefined ? { error: `path not found: ${payload.path}` } : { path: payload.path, source: src };
+    }
     return { error: `unknown command: ${command}` };
   };
   return { send, sent };
@@ -398,34 +591,98 @@ test("runMonetize settings defaults to the Studio place", async () => {
   assert.equal(r.server_size, 12);
 });
 
-test("runMonetize check lists the universe, greps the scripts three ways, and reports", async () => {
+const PRODUCT_GREP = "[Pp][Rr][Oo][Dd][Uu][Cc][Tt]";
+const PASS_GREP = "[Pp][Aa][Ss][Ss]";
+const LISTS = (products = [PRODUCT(1111111, "Residue 100", 25)], passes = []) => ({
+  [`GET ${PRODUCTS_PATH}/creator`]: () => json({ developerProducts: products, nextPageToken: null }),
+  [`GET ${PASSES_PATH}/creator`]: () => json({ gamePasses: passes, nextPageToken: null }),
+});
+
+test("runMonetize check greps the product and pass words, then each item not seen yet", async () => {
   const cfg = { path: "ReplicatedStorage.GameConfig", line: 3, text: "{ Key = \"Residue100\", ProductId = 1111111 }," };
+  const handler = { path: "ServerScriptService.Receipts", line: 9, text: "[4444444] = grantVip," };
   const studio = fakeStudio({
     greps: {
-      "[Pp][Rr][Oo][Dd][Uu][Cc][Tt]": { matches: [cfg], count: 1 },
-      "%d%d%d%d%d%d": { matches: [cfg], count: 1, truncated: true },
+      [PRODUCT_GREP]: { matches: [cfg], count: 1, truncated: true },
+      4444444: { matches: [handler], count: 1 },
     },
   });
-  const roblox = fakeRoblox({
-    ...UNIVERSE_ROUTE,
-    [`GET ${PRODUCTS_PATH}/creator`]: () => json({ developerProducts: [PRODUCT(1111111, "Residue 100", 25)], nextPageToken: null }),
-    [`GET ${PASSES_PATH}/creator`]: () => json({ gamePasses: [], nextPageToken: null }),
-  });
+  const roblox = fakeRoblox({ ...UNIVERSE_ROUTE, ...LISTS(undefined, [PASS(4444444, "VIP", 199), PASS(5555555, "Old", 5, false)]) });
   const r = await runMonetize("check", {}, { send: studio.send, fetchImpl: roblox.fetchImpl, env: ENV });
   assert.equal(r.universe, 42);
   assert.equal(r.products, 1);
-  assert.equal(r.passes, 0);
+  assert.equal(r.passes, 2);
   assert.equal(r.issues, 0);
-  assert.deepEqual(r.used.map((u) => u.at), [["ReplicatedStorage.GameConfig:3"]]);
+  assert.deepEqual(r.used.map((u) => u.at), [["ReplicatedStorage.GameConfig:3"], ["ServerScriptService.Receipts:9"]]);
   assert.match(r.note, /200 lines/);
   const greps = studio.sent.filter((s) => s.command === "script_grep").map((s) => s.payload);
-  assert.equal(greps.length, 3);
-  assert.ok(greps.every((g) => g.pattern_mode === "pattern" && g.max_results === 200));
+  assert.deepEqual(greps.map((g) => [g.pattern, g.pattern_mode]), [
+    [PRODUCT_GREP, "pattern"], [PASS_GREP, "pattern"], ["4444444", "plain"], ["5555555", "plain"],
+  ]);
+});
+
+test("runMonetize check reads a cut-off line again in full", async () => {
+  const long = `{ Key = "Coins", Blurb = "${"x".repeat(160)}", ProductId = 1111111 },`;
+  const cut = Buffer.from(long).subarray(0, 200).toString();
+  const studio = fakeStudio({
+    greps: { [PRODUCT_GREP]: { matches: [{ path: "ReplicatedStorage.GameConfig", line: 4, text: cut }], count: 1 } },
+    sources: { "ReplicatedStorage.GameConfig:4": long },
+  });
+  const roblox = fakeRoblox({ ...UNIVERSE_ROUTE, ...LISTS() });
+  const r = await runMonetize("check", {}, { send: studio.send, fetchImpl: roblox.fetchImpl, env: ENV });
+  assert.equal(r.issues, 0);
+  assert.deepEqual(r.used.map((u) => u.id), [1111111]);
+  const read = studio.sent.find((s) => s.command === "read_script");
+  assert.deepEqual(read.payload, { path: "ReplicatedStorage.GameConfig", offset: 4, limit: 1 });
+});
+
+test("runMonetize check drops a digit run cut at the line limit when the line can't be read again", async () => {
+  const cut = `${"-".repeat(180)}ProductId=1234567890`; // 200 characters, the id cut short
+  const studio = fakeStudio({ greps: { [PRODUCT_GREP]: { matches: [{ path: "A.B", line: 1, text: cut }], count: 1 } } });
+  const roblox = fakeRoblox({ ...UNIVERSE_ROUTE, ...LISTS([]) });
+  const r = await runMonetize("check", {}, { send: studio.send, fetchImpl: roblox.fetchImpl, env: ENV });
+  assert.equal(r.unknown_ids, undefined);
+  assert.match(r.note, /200 characters/);
+});
+
+test("runMonetize check refuses to judge ids when one kind couldn't be listed", async () => {
+  const roblox = fakeRoblox({
+    ...UNIVERSE_ROUTE,
+    [`GET ${PRODUCTS_PATH}/creator`]: () => json({ developerProducts: [], nextPageToken: null }),
+    [`GET ${PASSES_PATH}/creator`]: () => json({ errors: [{ message: "Insufficient scope" }] }, 403),
+  });
+  const studio = fakeStudio();
+  const r = await runMonetize("check", {}, { send: studio.send, fetchImpl: roblox.fetchImpl, env: ENV });
+  assert.match(r.error, /check needs both lists.*game-pass:read/);
+  assert.equal(studio.sent.filter((s) => s.command === "script_grep").length, 0);
+});
+
+test("runMonetize check with `universe` makes sure Studio has that game open", async () => {
+  const roblox = fakeRoblox({ ...UNIVERSE_ROUTE, ...LISTS() });
+  const other = await runMonetize("check", { universe: 99 }, { send: fakeStudio().send, fetchImpl: roblox.fetchImpl, env: ENV });
+  assert.match(other.error, /Studio has a place of universe 42, not 99/);
+  const unpublished = await runMonetize("check", { universe: 42 }, { send: fakeStudio({ placeId: 0 }).send, fetchImpl: roblox.fetchImpl, env: ENV });
+  assert.equal(unpublished.error, undefined);
+  assert.match(unpublished.note, /isn't published/);
+});
+
+test("runMonetize create and update say which universe they changed", async () => {
+  const roblox = fakeRoblox({ ...UNIVERSE_ROUTE, [`POST ${PRODUCTS_PATH}`]: () => json(PRODUCT(9001, "Coins", 5)) });
+  const r = await runMonetize("create", { kind: "product", name: "Coins", price: 5 }, { send: fakeStudio().send, fetchImpl: roblox.fetchImpl, env: ENV });
+  assert.equal(r.universe, 42);
+  assert.equal(r.created.id, 9001);
+});
+
+test("runMonetize reports a failed universe lookup", async () => {
+  const roblox = fakeRoblox({ "GET /universes/v1/places/777/universe": () => json({}, 500) });
+  const r = await runMonetize("list", {}, { send: fakeStudio().send, fetchImpl: roblox.fetchImpl, env: ENV });
+  assert.match(r.error, /universe lookup for place 777 failed: HTTP 500/);
 });
 
 test("runMonetize check stops on a script search error", async () => {
   const studio = fakeStudio({ greps: { "[Pp][Aa][Ss][Ss]": { error: "unknown command: script_grep", hint: "reinstall" } } });
   const roblox = fakeRoblox({
+    ...UNIVERSE_ROUTE,
     [`GET ${PRODUCTS_PATH}/creator`]: () => json({ developerProducts: [], nextPageToken: null }),
     [`GET ${PASSES_PATH}/creator`]: () => json({ gamePasses: [], nextPageToken: null }),
   });

@@ -180,20 +180,22 @@ Every write is one undo step.
 
 ## 12. Selling (`monetize`)
 
-`monetize` talks to Open Cloud, not the plugin. With `universe` it works while Studio is closed. Without it, it reads the place id of the Studio the call routes to and looks up that place's universe. An unpublished place (PlaceId 0) has no universe yet, so publishing it comes first.
+`monetize` talks to Open Cloud, not the plugin. With `universe`, every action but `check` works while Studio is closed. Without it, it reads the place id of the Studio the call routes to and looks up that place's universe. An unpublished place (PlaceId 0) has no universe yet, so publishing it comes first.
 
-- **Key.** `ROBLOX_OPEN_CLOUD_API_KEY`, from an owner who can edit the experience. It needs the scopes `developer-product:read`/`write`, `game-pass:read`/`write`, and `universe.place:write` (Creator Dashboard → Open Cloud → API Keys → Access Permissions; restrict it to the experience). A 401 or 403 names the scope that call needed.
+- **Key.** `ROBLOX_OPEN_CLOUD_API_KEY`, from an owner who can edit the experience. It needs the scopes `developer-product:read`/`write`, `game-pass:read`/`write`, and `universe.place:write` (Creator Dashboard → Open Cloud → API Keys → Access Permissions; restrict it to the experience). A 401 means the key is mistyped, deleted, or expired (keys expire after 60 days unused). A 403 means the owner can't edit this experience, or, on a write, the key lacks the scope the message names.
 - **Ask first.** `create`, `update`, and `settings` with `server_size` change the live game. Get the user's OK for each item (kind, name, price) before the call. Nothing can be deleted: `update for_sale:false` takes an item off sale.
 - **Product or pass.** A developer product can be bought again and again (currency, revives); the game grants it in `MarketplaceService.ProcessReceipt`. A game pass is bought once (VIP, 2× speed); the game checks it with `UserOwnsGamePassAsync`.
-- **Wire the ids.** `create` returns the new `id`. Write it where the game reads it (`script edit` on the config module), then run `monetize check`. It reads script lines that say "product" or "pass", or hold a 6+ digit number, and reports:
-  - ids that aren't this universe's products or passes;
-  - `ProductId = 0`-style placeholders;
-  - items on sale that no script mentions;
-  - items the scripts use that are off sale;
-  - a product id on a pass line, or the reverse;
-  - a `Price`/`Robux` value on the same line as an id that differs from the real price.
+- **On sale.** `create` puts a product on sale and leaves a pass off sale, because an on-sale pass shows in the experience's Store tab at once. Pass `for_sale` to choose. Off sale needs no price.
+- **Create timed out?** Roblox may still have made the item. Run `list` and look for the name before creating it again, or the game ends up with two.
+- **Wire the ids.** `create` returns the new `id`. Write it where the game reads it (`script edit` on the config module), then run `monetize check`. Check reads the scripts of the place open in the Studio the call routes to, so that place must belong to `universe` (a different universe is refused). It reads script lines that say "product" or "pass", then searches for each item not found there, and reports:
+  - `unknown_ids`: a 6+ digit number in an id position on a product/pass line (after a name like `ProductId =` or `VIP_PASS =`, as a `[id]` table key, or inside `PromptProductPurchase(…)`-style calls) that isn't this universe's product or pass. Player, place, asset, and other ids are left out;
+  - `placeholders`: `ProductId = 0`-style values still unset;
+  - `unused`: items on sale that no script mentions;
+  - `off_sale`: items the scripts use that are off sale;
+  - `kind_mismatch`: a product id on a pass line, or the reverse;
+  - `price_mismatch`: a `Price`/`Robux` value on a line with exactly one known id that differs from the real price.
 
-  `note` says when a search stopped at its 200-line cap.
+  Check refuses when either list (products or passes) can't be read, since it can't judge ids from half the items. `note` says what it couldn't cover: a search that stopped at 200 lines (so `unused` may list items a script does use), a line longer than 200 characters it couldn't read again, or a Studio place that isn't published.
 - **Prices** are whole Robux, 1 or more. **Icons** are local .png/.jpg/.bmp files, 512×512 at most.
 - **Server size.** `settings` returns the place's name and `server_size`; passing `server_size` sets the max players per server. Without `place` it uses the Studio place, or the root place when you pass `universe`. Roblox refuses the change (HTTP 409) while the place is open in Team Create.
 - **Rate limits.** A key owner gets 3 product writes and 5 pass writes a second. A 429 says when to retry.
