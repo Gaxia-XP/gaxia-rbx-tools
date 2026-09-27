@@ -505,7 +505,7 @@ const MESH = {
       replace: bool("create from: remove the original."),
       position: nums("create: pivot position (default: on the ground, or at `from`)."),
       rotation: nums("create: degrees."),
-      span: anyValue("create: [a, b] instead of position/rotation (as add)."),
+      span: anyValue("create shape: [a, b] instead of position/rotation (as add)."),
       cframe: anyValue("create: placement."),
       name: str("create: part name. publish: asset name."),
       parent: str("create: parent (default Workspace, or beside `from`)."),

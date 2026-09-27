@@ -12998,6 +12998,9 @@ handlers.mesh_create = function(payload)
     local m: KMesh
     local placed = false
     local src: Instance? = nil
+    if payload.span ~= nil and (payload.from ~= nil or payload._editable ~= nil) then
+        return { error = "span places a primitive shape; place a converted mesh with position, rotation, or cframe" }
+    end
     if payload.from ~= nil then
         src = resolvePath(payload.from)
         if not src or src == game then

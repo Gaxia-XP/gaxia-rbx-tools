@@ -143,7 +143,7 @@ Two parts, because the wall and the roof each need their own deformers (rule 6).
   {"op":"add","shape":"cone","size":0.9,"sides":6,"span":[[0.35,0.3,-0.2],[0.6,2.5,-0.35]],"color":"#d24a10"},
   {"op":"add","shape":"cone","size":0.9,"sides":6,"span":[[-0.35,0.3,0.2],[-0.6,2.4,0.3]],"color":"#d24a10"},
   {"op":"add","shape":"cone","size":0.7,"sides":6,"span":[[0,0.4,-0.45],[0.05,2.2,-0.75]],"color":"#ffd23a"},
-  {"op":"add","shape":"cone","size":0.8,"sides":6,"span":[[0,0.3,0],[0,2.3,0]],"color":"#ffd23a"}
+  {"op":"add","shape":"cone","size":0.8,"sides":6,"span":[[-0.3,0.35,-0.4],[-0.4,2,-0.7]],"color":"#ffd23a"}
 ]}
 ```
 
