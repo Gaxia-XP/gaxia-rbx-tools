@@ -475,9 +475,61 @@ function design(a) {
   }
 }
 
+// monetize writes change a live game, so its arguments are checked here: null
+// means not given, for_sale takes true/false (or "true"/"false" from clients
+// that stringify), and ids, prices, and sizes are whole numbers. Each action
+// passes on only its own fields.
+const MONETIZE_FIELDS = {
+  list: ["universe", "kind"],
+  create: ["universe", "kind", "name", "price", "description", "icon", "for_sale"],
+  update: ["universe", "kind", "id", "name", "price", "description", "icon", "for_sale"],
+  check: ["universe"],
+  settings: ["universe", "place", "server_size"],
+};
+const MONETIZE_NUMBERS = ["universe", "id", "price", "place", "server_size"];
+const MONETIZE_CHANGES = ["name", "price", "description", "icon", "for_sale"];
+
+function monetizeArgs(act, a) {
+  const out = {};
+  for (const f of MONETIZE_FIELDS[act]) if (a[f] !== undefined && a[f] !== null) out[f] = a[f];
+  const bad = (msg) => ({ error: `monetize ${act}: ${msg}` });
+  if ("kind" in out && out.kind !== "product" && out.kind !== "pass") return bad(`kind must be product or pass (got ${JSON.stringify(out.kind)}).`);
+  if (out.for_sale === "true" || out.for_sale === "false") out.for_sale = out.for_sale === "true";
+  if ("for_sale" in out && typeof out.for_sale !== "boolean") return bad(`for_sale must be true or false (got ${JSON.stringify(out.for_sale)}).`);
+  for (const f of MONETIZE_NUMBERS) {
+    if (!(f in out)) continue;
+    const n = typeof out[f] === "boolean" || out[f] === "" ? NaN : Number(out[f]);
+    if (!Number.isInteger(n) || n < 1) {
+      return bad(`${f} must be a whole number${f === "price" ? " of Robux" : ""}, 1 or more (got ${JSON.stringify(out[f])}).`);
+    }
+    out[f] = n;
+  }
+  return { args: out };
+}
+
+function monetize(a) {
+  if (!Object.hasOwn(MONETIZE_FIELDS, a.action)) return undefined;
+  const { args, error } = monetizeArgs(a.action, a);
+  if (error) return { kind: "error", error };
+  if (a.action === "create") {
+    if (!has(args.kind) || !has(args.name)) return missing("monetize", "create", "`kind` (product|pass) and `name`");
+    // A product starts on sale; a pass starts off sale (it shows in the Store tab at once).
+    if (!has(args.price) && (args.for_sale ?? args.kind === "product")) {
+      return missing("monetize", "create", "`price` (whole Robux)", "Or pass for_sale: false to create it off sale.");
+    }
+  }
+  if (a.action === "update") {
+    if (!has(args.kind) || !has(args.id)) return missing("monetize", "update", "`kind` (product|pass) and `id`");
+    if (MONETIZE_CHANGES.every((f) => !(f in args))) {
+      return missing("monetize", "update", "a field to change (name, price, description, icon, or for_sale)");
+    }
+  }
+  return local(`monetize_${a.action}`, args);
+}
+
 const TRANSLATORS = {
   studio, explore, instance, build, terrain, environment, script, ui,
-  animation, vfx, audio, asset, mesh, playtest, view, design,
+  animation, vfx, audio, asset, mesh, playtest, view, design, monetize,
 };
 
 /**

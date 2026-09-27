@@ -2,12 +2,12 @@
 
 [![CI](https://github.com/Gaxia-XP/Roblox-MCP/actions/workflows/ci.yml/badge.svg)](https://github.com/Gaxia-XP/Roblox-MCP/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-![MCP tools](https://img.shields.io/badge/MCP%20tools-16%20%2B%207%20Blender-8A2BE2)
+![MCP tools](https://img.shields.io/badge/MCP%20tools-17%20%2B%207%20Blender-8A2BE2)
 ![Version](https://img.shields.io/badge/version-7.5.2-green)
 
 **An MCP server + Roblox Studio plugin that lets AI agents design, build, script, animate, playtest, and visually verify Roblox games.**
 
-It gives an AI agent (Claude Code, or any MCP client) 16 tools inside a live Studio session, one per discipline (world building, terrain, lighting, scripting, UI, animation, VFX, audio, assets, mesh modeling, playtesting, design references), each with a set of actions. A Blender bridge adds 7 more for custom meshes. The agent builds with real bounding-box math, writes and syntax-checks scripts, rigs and keys animations, lints UI, walks an NPC through your obby, and screenshots the result to check its own work.
+It gives an AI agent (Claude Code, or any MCP client) 17 tools inside a live Studio session, one per discipline (world building, terrain, lighting, scripting, UI, animation, VFX, audio, assets, mesh modeling, playtesting, design references, monetization), each with a set of actions. A Blender bridge adds 7 more for custom meshes. The agent builds with real bounding-box math, writes and syntax-checks scripts, rigs and keys animations, lints UI, walks an NPC through your obby, and screenshots the result to check its own work.
 
 🇹🇭 [อ่านภาษาไทย](README.th.md)
 
@@ -32,7 +32,8 @@ Roblox MCP is for when you want the agent to do more of the work itself, in ever
 - **Blender → Roblox pipeline.** Build at stud scale, low-poly and voxel models with one palette texture, rigs and keyframes, renders and reference planes, a Roblox-readiness check, and import via Open Cloud or EditableMesh.
 - **A design-first agent team.** Claude Code subagents (designer, builder, scripter, UI, animator, FX, tester, Blender builder) with a skill per discipline, splitting a game request into parallel work.
 - **Code rules for the game code it writes.** Typed APIs with doc comments (Studio autocompletes them), performance first (`const`, tables sized once, pooling instead of per-event clones, buffers, Parallel Luau for heavy work, measured before and after), and Gaxia packages when the place has them. Agents propose performance refactors of your existing code instead of applying them unasked.
-- **Few tools, full coverage.** 16 tools instead of 85: less context for the model, fewer wrong picks, and a clear error naming the missing parameter when a call is incomplete.
+- **Selling, wired to the code.** Create and price developer products and game passes, set the server size, and check that the ids in your scripts are this game's items and on sale, through Open Cloud.
+- **Few tools, full coverage.** 17 tools instead of 85: less context for the model, fewer wrong picks, and a clear error naming the missing parameter when a call is incomplete.
 - **Multi-Studio sessions and undo safety.** A local broker routes several AI sessions and Studio windows; every write is one `ChangeHistoryService` step.
 
 ## Requirements
@@ -138,7 +139,7 @@ With the plugin installed, the `orchestrator` skill has Claude Code agree the de
 
 | Component | What it is |
 |---|---|
-| MCP servers | `roblox` (16 tools) and `blender` (7 tools). On first start, they install their own npm dependencies. |
+| MCP servers | `roblox` (17 tools) and `blender` (7 tools). On first start, they install their own npm dependencies. |
 | Subagents | `roblox-designer`, `roblox-builder`, `roblox-scripter`, `roblox-ui`, `roblox-animator`, `roblox-fx`, `roblox-tester`, `blender-builder`, `roblox-trend-researcher` |
 | Skills | `orchestrator` (the design gate, planning, routing, quality standards), `studio-tools` (tool mechanics), one skill per discipline (`ui-design`, `modeling`, `animation`, `audio-vfx`, `building`, `scripting`), `mesh-modeling` (rules, patterns, and tested blueprints for `mesh` props), `asset-vetting` (pass/fail gates for Creator Store assets: looks, budgets, licensing, and the scripts inside), `blender-modeling` (Blender tool facts plus modeling, texturing, rigging, and animation references), `/roblox-mcp:roblox-trends` (trend scans, game concepts, a hit-game scorecard, and strategy Q&A), `/roblox-mcp:roblox-game-builder` (a chosen concept → design doc, balancing spreadsheet, and pitch deck; needs Python with `openpyxl` and `python-pptx`), and `/roblox-mcp:setup` |
 | Knowledge base | `knowledge/`: 15 modules on how Roblox discovery, virality, retention, and monetization work for a small studio, which the trend and game-builder skills cite |
@@ -165,6 +166,7 @@ Every tool takes an `action`. A call that's missing a parameter is refused befor
 | `playtest` | `start` · `stop` · `run` · `console` · `input` · `player` · `move` · `walk` · `npc` · `give_tool` · `fire_remote` · `profile` |
 | `view` | `screenshot` · `diff` · `camera` · `select` · `highlight` · `marker` · `clear` |
 | `design` | `fetch` · `generate` · `sketch` · `list` · `show` |
+| `monetize` | `list` · `create` · `update` · `check` · `settings` |
 
 Blender: `blender_scene`, `blender_model`, `blender_material`, `blender_animation`, `blender_view`, `blender_export`, `blender_python`. The full catalog with what each action does is [skills/orchestrator/references/tools.md](skills/orchestrator/references/tools.md).
 
@@ -172,7 +174,7 @@ Blender: `blender_scene`, `blender_model`, `blender_material`, `blender_animatio
 
 ### Upgrading from v6
 
-v7 replaces the 85 single-purpose tools with the 16 above. Reinstall the Studio plugin (`/roblox-mcp:setup` or `.\sync-plugin.ps1`) and reload it; `studio status` says so if the plugin is older than the server. Common mappings:
+v7 replaces the 85 single-purpose tools with the ones above. Reinstall the Studio plugin (`/roblox-mcp:setup` or `.\sync-plugin.ps1`) and reload it; `studio status` says so if the plugin is older than the server. Common mappings:
 
 | v6 | v7 |
 |---|---|
@@ -207,8 +209,8 @@ The tools work in any MCP client over stdio. The subagents and skills are built 
 
 | Client | Notes |
 |---|---|
-| **Cursor** | Cursor caps active tools at about 40 across all servers. All 23 tools fit; narrow with `ROBLOX_MCP_TOOLSETS` if other servers push you over. |
-| **VS Code (Copilot agent mode)** | VS Code caps a request at 128 tools; all 23 fit. |
+| **Cursor** | Cursor caps active tools at about 40 across all servers. All 24 tools fit; narrow with `ROBLOX_MCP_TOOLSETS` if other servers push you over. |
+| **VS Code (Copilot agent mode)** | VS Code caps a request at 128 tools; all 24 fit. |
 | **Gemini CLI / Gemini models** | Tool schemas stay inside the JSON Schema subset Gemini accepts (no `oneOf`/`anyOf`/`allOf`, every array has `items`). A CI test enforces this. |
 
 The limits above are the clients' documented caps. CI and Claude Code are the tested paths. Reports from other clients are welcome.
@@ -240,7 +242,7 @@ Start the server through `launch.mjs`, which installs npm dependencies on first 
 | `ROBLOX_MCP_MODE` | `broker` | `inline` = single-session bridge, no broker |
 | `ROBLOX_MCP_TARGET` | — | Pin this session to a specific Studio |
 | `ROBLOX_MCP_TOOLSETS` | `all` | Expose only some tools. See [Toolsets](#toolsets). |
-| `ROBLOX_OPEN_CLOUD_API_KEY` / `ROBLOX_OPEN_CLOUD_CREATOR_ID` / `ROBLOX_OPEN_CLOUD_CREATOR_TYPE` | — | Open Cloud uploads: `asset upload`/`import`, `animation publish` |
+| `ROBLOX_OPEN_CLOUD_API_KEY` / `ROBLOX_OPEN_CLOUD_CREATOR_ID` / `ROBLOX_OPEN_CLOUD_CREATOR_TYPE` | — | Open Cloud uploads: `asset upload`/`import`, `animation publish`. `monetize` needs only the key, with scopes `developer-product:read`/`write`, `game-pass:read`/`write`, and `universe.place:write` for the experience. |
 | `ROBLOX_MCP_REFS_DIR` | `%LOCALAPPDATA%\Roblox-MCP\refs` | Where `design` keeps references and concepts |
 | `OPENAI_API_KEY` / `GEMINI_API_KEY` | — | Enable `design generate` (`ROBLOX_MCP_IMAGE_PROVIDER` picks when both are set) |
 

@@ -5,11 +5,11 @@ import { translate } from "../lib/actions.mjs";
 
 const byName = (n) => TOOLS.find((t) => t.name === n);
 
-test("v7 exposes 16 discipline tools with unique names", () => {
+test("v7 exposes 17 discipline tools with unique names", () => {
   assert.deepEqual(
     TOOLS.map((t) => t.name),
     ["studio", "explore", "instance", "build", "terrain", "environment", "script", "ui",
-      "animation", "vfx", "audio", "asset", "mesh", "playtest", "view", "design"],
+      "animation", "vfx", "audio", "asset", "mesh", "playtest", "view", "design", "monetize"],
   );
   assert.equal(TOOL_NAMES.size, TOOLS.length);
 });
@@ -71,9 +71,29 @@ test("mesh declares every argument its translator reads", () => {
   }
 });
 
+test("monetize declares every argument its translator reads", () => {
+  const declared = byName("monetize").inputSchema.properties;
+  for (const args of [
+    { action: "list", universe: 1, kind: "pass" },
+    { action: "create", kind: "product", name: "X", price: 5, description: "d", icon: "C:/i.png", for_sale: true },
+    { action: "update", kind: "pass", id: 3, name: "X", price: 5, description: "d", icon: "C:/i.png", for_sale: false },
+    { action: "check", universe: 1 },
+    { action: "settings", universe: 1, place: 2, server_size: 4 },
+  ]) {
+    const read = new Set();
+    translate("monetize", new Proxy(args, {
+      get(t, k) {
+        if (typeof k === "string") read.add(k);
+        return t[k];
+      },
+    }));
+    for (const k of read) assert.ok(Object.hasOwn(declared, k), `monetize ${args.action} reads undeclared \`${k}\``);
+  }
+});
+
 test("tool descriptions stay within a sane size budget", () => {
   const total = JSON.stringify(TOOLS).length;
-  assert.ok(total < 60_000, `tool schemas are ${total} chars`);
+  assert.ok(total < 63_000, `tool schemas are ${total} chars`);
   for (const t of TOOLS) assert.ok(t.description.length < 4000, `${t.name} description is ${t.description.length} chars`);
 });
 

@@ -667,6 +667,35 @@ const DESIGN = {
   },
 };
 
+// ── monetize (Open Cloud) ──────────────────────────────────────────────────
+const MONETIZE = {
+  name: "monetize",
+  description:
+    "Sell things in a published experience and set its server size, through Open Cloud (ROBLOX_OPEN_CLOUD_API_KEY with scopes developer-product:read/write, game-pass:read/write, universe.place:write). `universe` defaults to the universe of the place open in Studio (publish it first). create, update, and settings with server_size change the live game: ask the user first, naming the experience (universe), kind, name, and price.\n" +
+    "• list: developer products and game passes (`kind` product|pass narrows it): id, name, price, for_sale.\n" +
+    "• create: a `kind` product or pass called `name` for `price` Robux (whole, 1+); optional `description`, `icon` (local .png/.jpg/.bmp, 512x512 max), `for_sale` (default: products on sale, passes off sale since an on-sale pass shows in the Store tab at once; off sale needs no price). Returns the id: put it where the game reads it (script edit), then run check.\n" +
+    "• update: change `id` (+`kind`): name, price, description, icon, for_sale. Nothing can be deleted; for_sale:false takes it off sale.\n" +
+    "• check: compare the ids in the scripts of the place open in Studio (it must belong to `universe`) with the universe: unknown ids, placeholders still 0, items on sale that no script mentions, used items off sale, a product used as a pass or back, script prices that differ.\n" +
+    "• settings: `place` (default: the Studio place, or the root place when `universe` is given): name and server_size; `server_size` sets max players per server. Fails while Team Create has the place open.",
+  inputSchema: {
+    type: "object",
+    properties: {
+      action: action(["list", "create", "update", "check", "settings"]),
+      universe: num("Universe (experience) id; default: the Studio place's."),
+      kind: { type: "string", enum: ["product", "pass"], description: "list/create/update: developer product or game pass." },
+      id: num("update: product or pass id."),
+      name: str("create/update: name players see."),
+      price: num("create/update: price in Robux."),
+      description: str("create/update: description players see."),
+      icon: str("create/update: absolute path of a local image."),
+      for_sale: bool("create/update: on sale (create default: products yes, passes no)."),
+      place: num("settings: place id."),
+      server_size: num("settings: max players per server."),
+    },
+    required: ["action"],
+  },
+};
+
 // ── assembly ───────────────────────────────────────────────────────────────
 // Tools whose actions never reach a Studio plugin get no `studio_target`.
 export const LOCAL_ONLY_TOOLS = new Set(["design"]);
@@ -691,7 +720,7 @@ function injectStudioTarget(tool) {
 
 export const TOOLS = [
   STUDIO, EXPLORE, INSTANCE, BUILD, TERRAIN, ENVIRONMENT, SCRIPT, UI,
-  ANIMATION, VFX, AUDIO, ASSET, MESH, PLAYTEST, VIEW, DESIGN,
+  ANIMATION, VFX, AUDIO, ASSET, MESH, PLAYTEST, VIEW, DESIGN, MONETIZE,
 ].map(injectStudioTarget);
 
 export const TOOL_NAMES = new Set(TOOLS.map((t) => t.name));

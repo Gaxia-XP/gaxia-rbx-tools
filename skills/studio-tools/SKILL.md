@@ -1,6 +1,6 @@
 ---
 name: studio-tools
-description: How to drive Roblox Studio through the roblox-mcp tools correctly and cheaply. Covers the 16 tools and their actions, path and value formats, the cheapest action per question, batching writes, checking numbers before screenshots, play-mode rules, gotchas, and what to do about each error. The roblox-* subagents preload it. Load it before calling roblox-mcp Studio tools yourself.
+description: How to drive Roblox Studio through the roblox-mcp tools correctly and cheaply. Covers the 17 tools and their actions, path and value formats, the cheapest action per question, batching writes, checking numbers before screenshots, play-mode rules, gotchas, and what to do about each error. The roblox-* subagents preload it. Load it before calling roblox-mcp Studio tools yourself.
 user-invocable: false
 ---
 
@@ -32,6 +32,7 @@ Each tool is one discipline; `action` picks the operation. A call missing a para
 | `playtest` | `start`, `stop`, `run`, `console`, `input`, `player`, `move`, `walk`, `npc`, `give_tool`, `fire_remote`, `profile` |
 | `view` | `screenshot`, `diff`, `camera`, `select`, `highlight`, `marker`, `clear` |
 | `design` (local) | `fetch`, `generate`, `sketch`, `list`, `show` |
+| `monetize` (Open Cloud) | `list`, `create`, `update`, `check`, `settings` (products, passes, server size, §12) |
 
 ## 2. Paths
 
@@ -177,7 +178,29 @@ Every write is one undo step.
 - **Converting** (`from`): the mesh keeps the source's pivot (a Folder's bounds center) and stays where the source is unless you pass `position` (places the pivot), `rotation`, or `cframe`. Without `parent` it goes next to the source, keeping the source's name with `replace` (otherwise `<Name>Mesh`). Part colors come along, and the material (the first part's when they differ, with a warning). It takes the source's `CanCollide`, `CanQuery`, `CanTouch`, and `CollisionGroup`; `CollisionFidelity` is `Default` unless you pass `collision`. With `replace` it is also anchored if any source part was, joints between the source and other parts move onto it, and the source goes away with its other children (scripts, attachments), which `warnings` counts. Invisible parts are skipped; transparency, textures and decals are dropped; unions, trusses, and corner wedges convert as boxes and SpecialMeshes are ignored, each named in `warnings`.
 - `asset import` without Open Cloud builds a `mesh` part too, so an imported Blender model can be edited with `mesh edit`.
 
-## 12. Errors
+## 12. Selling (`monetize`)
+
+`monetize` talks to Open Cloud, not the plugin. With `universe`, every action but `check` works while Studio is closed. Without it, it reads the place id of the Studio the call routes to and looks up that place's universe. An unpublished place (PlaceId 0) has no universe yet, so publishing it comes first.
+
+- **Key.** `ROBLOX_OPEN_CLOUD_API_KEY`, from an owner who can edit the experience. It needs the scopes `developer-product:read`/`write`, `game-pass:read`/`write`, and `universe.place:write` (Creator Dashboard → Open Cloud → API Keys → Access Permissions; restrict it to the experience). A 401 means the key is mistyped, deleted, or expired (keys expire after 60 days unused). A 403 means the key lacks the scope the message names (product and pass reads and writes, and server size, name one), the owner can't edit this experience, or the key's IP list blocks this machine.
+- **Ask first.** `create`, `update`, and `settings` with `server_size` change the live game. Get the user's OK for each item (experience, kind, name, price) before the call. Without `universe` the call lands in the game open in the routed Studio, so name that game: `list` shows its universe first. Nothing can be deleted: `update for_sale:false` takes an item off sale.
+- **Product or pass.** A developer product can be bought again and again (currency, revives); the game grants it in `MarketplaceService.ProcessReceipt`. A game pass is bought once (VIP, 2× speed); the game checks it with `UserOwnsGamePassAsync`.
+- **On sale.** `create` puts a product on sale and leaves a pass off sale, because an on-sale pass shows in the experience's Store tab at once. Pass `for_sale` to choose. Off sale needs no price.
+- **Create timed out, or failed with a 5xx?** Roblox may still have made the item; the error says so. Run `list` and look for the name before creating it again, or the game ends up with two.
+- **Wire the ids.** `create` returns the new `id`. Write it where the game reads it (`script edit` on the config module), then run `monetize check`. Check reads the scripts of the place open in the Studio the call routes to, so that place must belong to `universe` (a different universe is refused). It reads script lines that say "product" or "pass", then searches for each item not found there. Ids, zeros, and prices inside `--` comments on a line don't count (lines inside a multi-line `--[[ ]]` block still do). It reports:
+  - `unknown_ids`: a 6+ digit number in an id position on a product/pass line (after a name like `ProductId =` or `VIP_PASS_ID: number =`, as a `[id]` table key, or inside `PromptProductPurchase`, `PromptGamePassPurchase`, or `UserOwnsGamePassAsync`) that isn't this universe's product or pass. Player, place, asset, badge, and other ids are left out, and so is `GetProductInfo` unless the line says `InfoType.Product` or `InfoType.GamePass`;
+  - `placeholders`: `ProductId = 0`-style values still unset;
+  - `unused`: items on sale that no script mentions;
+  - `off_sale`: items the scripts use that are off sale;
+  - `kind_mismatch`: a product id on a pass line, or the reverse;
+  - `price_mismatch`: a `Price`/`Robux` value on a line with exactly one known id that differs from the real price.
+
+  Check refuses when either list (products or passes) can't be read, since it can't judge ids from half the items. `note` says what it couldn't cover: a search that stopped at 200 lines (so `unused` may list items a script does use), a line longer than 200 characters it couldn't read again, or a Studio place that isn't published. When a list stops at 20 pages (1,000 items of a kind), ids missing from it come back as `unverified_ids` instead of `unknown_ids`, since they may be later items.
+- **Prices** are whole Robux, 1 or more. **Icons** are local .png/.jpg/.bmp files, 512×512 at most.
+- **Server size.** `settings` returns the place's name and `server_size`; passing `server_size` sets the max players per server. Without `place` it uses the Studio place, or the root place when you pass `universe`. Roblox refuses the change (HTTP 409) while the place is open in Team Create.
+- **Rate limits.** A key owner gets 3 product writes and 5 pass writes a second. A 429 says when to retry.
+
+## 13. Errors
 
 | Error | Next step |
 |---|---|

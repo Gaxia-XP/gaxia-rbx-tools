@@ -110,7 +110,7 @@ You → Orchestrator (Claude Code) → ตกลงดีไซน์กับ�
 | `roblox-tester` | Playtest ด้วย input จริง | ไม่มี tool เขียน — บังคับให้ทดสอบจริง |
 | `blender-builder` | โมเดลใน Blender (low-poly, voxel, organic, skinned) | ทำตาม reference, เช็กความพร้อม, import เข้า Studio |
 
-## เครื่องมือ (16 + Blender 7)
+## เครื่องมือ (17 + Blender 7)
 
 ทุก tool รับ `action`:
 
@@ -132,6 +132,7 @@ You → Orchestrator (Claude Code) → ตกลงดีไซน์กับ�
 | `playtest` | `start` · `stop` · `run` · `console` · `input` · `player` · `move` · `walk` · `npc` · `give_tool` · `fire_remote` · `profile` |
 | `view` | `screenshot` · `diff` · `camera` · `select` · `highlight` · `marker` · `clear` |
 | `design` | `fetch` · `generate` · `sketch` · `list` · `show` |
+| `monetize` | `list` · `create` · `update` · `check` · `settings` (dev product, game pass, ขนาด server ผ่าน Open Cloud) |
 
 Blender: `blender_scene` · `blender_model` · `blender_material` · `blender_animation` · `blender_view` · `blender_export` · `blender_python`
 
@@ -159,7 +160,7 @@ roblox-mcp/
 ├── sync-plugin.ps1            ← copy plugin → Studio install folder
 ├── server/
 │   ├── server.mjs             ← MCP server + broker
-│   ├── tools.mjs              ← นิยาม 16 tools
+│   ├── tools.mjs              ← นิยาม 17 tools
 │   ├── lib/actions.mjs        ← แปลง (tool, action) → คำสั่ง plugin
 │   ├── lib/design.mjs         ← design board (fetch/generate/sketch)
 │   └── os-tools.mjs           ← screenshot/input ระดับ OS
