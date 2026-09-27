@@ -476,7 +476,7 @@ const MESH = {
     "• restore: rebake meshes lost when the place reopened.\n" +
     "• publish: upload `path` as a Mesh asset (moderated) and show it in live games. Ask the user first.\n" +
     "ops {op,...} in local coordinates (origin = pivot) unless `space` world; all parameters in the studio-tools skill §11: " +
-    "add {shape…,position,rotation,color | from}, move {offset}, rotate {rotation,about}, scale {factor}, twist/taper/bend {axis,angle|factor}, " +
+    "add {shape…,position,rotation | span [a,b],color | from}, move {offset}, rotate {rotation,about}, scale {factor}, twist/taper/bend {axis,angle|factor}, " +
     "noise {amount,scale}, jitter, inflate, spherify, smooth {iterations}, flatten {axis,value}, wave {axis,along,amplitude,wavelength}, " +
     "stroke {brush draw|layer|inflate|crease|blob|clay|smooth|flatten|scrape|fill|pinch|nudge|grab,points,radius,strength}, " +
     "subdivide {levels}, extrude {where,distance}, inset {where,amount}, delete {where}, flip, triangulate, quadify, mirror {axis,side}, solidify {thickness}, weld, clean, " +
@@ -505,6 +505,7 @@ const MESH = {
       replace: bool("create from: remove the original."),
       position: nums("create: pivot position (default: on the ground, or at `from`)."),
       rotation: nums("create: degrees."),
+      span: anyValue("create: [a, b] instead of position/rotation (as add)."),
       cframe: anyValue("create: placement."),
       name: str("create: part name. publish: asset name."),
       parent: str("create: parent (default Workspace, or beside `from`)."),

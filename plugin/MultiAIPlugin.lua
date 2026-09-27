@@ -11976,6 +11976,17 @@ local function instanceParts(inst: Instance, warnings: { string }): { BasePart }
     return list
 end
 
+-- The frame of a piece spanning a -> b: its Y axis along the span, its X level
+-- (perpendicular to up; along xAxis when the span is upright).
+local function spanFrame(a: Vector3, b: Vector3, up: Vector3, xAxis: Vector3): CFrame
+    local dir = (b - a).Unit
+    local right = dir:Cross(up)
+    if right.Magnitude < 1e-3 then
+        right = xAxis - dir * xAxis:Dot(dir)
+    end
+    return CFrame.fromMatrix((a + b) / 2, right.Unit, dir)
+end
+
 -- Edit operations. Each gets (mesh, op params, ctx) and returns (info, error).
 local MESH_OPS: { [string]: (KMesh, any, any) -> (any, string?) } = {}
 
@@ -11999,7 +12010,24 @@ MESH_OPS.add = function(m, o, ctx)
         end
         return { parts = count }, nil
     end
-    local prim, err = MeshKit.primitive(o.shape or "box", primOpts(o))
+    local opts = primOpts(o)
+    -- span: the shape's Y axis runs from one point to the other, its X stays level
+    local frame: CFrame? = nil
+    if o.span ~= nil then
+        local a = if type(o.span) == "table" then pointOf(ctx, o.span[1]) else nil
+        local b = if type(o.span) == "table" then pointOf(ctx, o.span[2]) else nil
+        if not a or not b or (b - a).Magnitude < 1e-4 then
+            return nil, "span needs two different points: [[x,y,z], [x,y,z]]"
+        end
+        if o.position ~= nil or o.rotation ~= nil then
+            return nil, "span sets the piece's position and rotation: leave out position and rotation"
+        end
+        local R = if ctx.world then (ctx.origin :: CFrame).Rotation else CFrame.identity
+        local s = opts.size or Vector3.one
+        opts.size = Vector3.new(s.X, (b - a).Magnitude, s.Z)
+        frame = spanFrame(a, b, R:VectorToObjectSpace(Vector3.yAxis), R:VectorToObjectSpace(Vector3.xAxis))
+    end
+    local prim, err = MeshKit.primitive(o.shape or "box", opts)
     if not prim then
         return nil, err
     end
@@ -12024,6 +12052,13 @@ MESH_OPS.add = function(m, o, ctx)
     end
     if color then
         MeshKit.paintFaces(prim, MeshKit.selectFaces(prim, nil), color)
+    end
+    if frame then
+        local f = frame :: CFrame
+        MeshKit.append(m, prim, function(p)
+            return f:PointToWorldSpace(p)
+        end)
+        return { faces = #prim.F }, nil
     end
     local pos = pointOf(ctx, o.position) or Vector3.zero
     local rot = vecOf(o.rotation)
@@ -12987,7 +13022,23 @@ handlers.mesh_create = function(payload)
         m = res
         ctx.origin = CFrame.identity
     else
-        local prim, err = MeshKit.primitive(payload.shape or "box", primOpts(payload))
+        local opts = primOpts(payload)
+        if payload.span ~= nil then
+            -- span (world points) places the part: its Y axis from one point to the other
+            local sp = payload.span
+            local a = if type(sp) == "table" then vecOf(sp[1]) else nil
+            local b = if type(sp) == "table" then vecOf(sp[2]) else nil
+            if not a or not b or (b - a).Magnitude < 1e-4 then
+                return { error = "span needs two different points: [[x,y,z], [x,y,z]]" }
+            end
+            if pos or rot or cf then
+                return { error = "span sets the part's position and rotation: leave out position, rotation, and cframe" }
+            end
+            local s = opts.size or Vector3.one
+            opts.size = Vector3.new(s.X, (b - a).Magnitude, s.Z)
+            cf = spanFrame(a, b, Vector3.yAxis, Vector3.xAxis)
+        end
+        local prim, err = MeshKit.primitive(payload.shape or "box", opts)
         if not prim then
             return { error = err }
         end

@@ -143,7 +143,7 @@ roblox-mcp/
 │   └── MultiAIPlugin.lua      ← Roblox Studio plugin
 ├── blender/                   ← Blender MCP server + add-on
 ├── agents/                    ← 8 subagents
-└── skills/                    ← orchestrator, studio-tools, ui-design, modeling, animation, audio-vfx, building, scripting, blender-modeling, setup
+└── skills/                    ← orchestrator, studio-tools, ui-design, modeling, mesh-modeling, animation, audio-vfx, building, scripting, blender-modeling, setup
 ```
 
 ## เริ่มต้น

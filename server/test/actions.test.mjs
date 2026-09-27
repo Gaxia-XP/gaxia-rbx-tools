@@ -236,6 +236,8 @@ test("mesh: shape options, placement and ops reach the plugin; defaults stay out
     ops: [{ op: "subdivide", levels: 2 }], space: "world", collision: "hull", parent: "Workspace",
   });
   assert.deepEqual(translate("mesh", { action: "create" }).payload, { parent: "Workspace" });
+  assert.deepEqual(translate("mesh", { action: "create", shape: "cylinder", size: 0.4, span: [[0, 0, 0], [0, 6, 0]] }).payload,
+    { shape: "cylinder", size: 0.4, span: [[0, 0, 0], [0, 6, 0]], parent: "Workspace" });
   assert.deepEqual(translate("mesh", { action: "create", from: "Workspace.Car", replace: true }).payload,
     { from: "Workspace.Car", replace: true }); // the plugin keeps the source's parent
   assert.deepEqual(translate("mesh", { action: "restore", path: "Workspace.Rock" }).payload, { paths: ["Workspace.Rock"] });

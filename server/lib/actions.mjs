@@ -373,7 +373,7 @@ function mesh(a) {
       // Without `parent`, a conversion (`from`) goes next to its source.
       return plugin("mesh_create", clean({
         ...shape, from: a.from, replace: a.replace, ops: a.ops, space: a.space,
-        position: a.position, rotation: a.rotation, cframe: a.cframe, name: a.name, parent: a.parent ?? (a.from === undefined ? "Workspace" : undefined),
+        position: a.position, rotation: a.rotation, cframe: a.cframe, span: a.span, name: a.name, parent: a.parent ?? (a.from === undefined ? "Workspace" : undefined),
         color: a.color, material: a.material, properties: a.properties, smooth: a.smooth, collision: a.collision,
       }));
     }

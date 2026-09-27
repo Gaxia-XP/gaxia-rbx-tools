@@ -72,7 +72,7 @@ Textures: 1024 px max (Roblox downsizes anything bigger); 256–512 is plenty fo
 
 ## 5. Modeling in Studio with `mesh`
 
-One MeshPart built and sculpted in Studio, no Blender round-trip. Tool mechanics (coordinates, `where`, saving, publishing) are in `studio-tools` §11.
+One MeshPart built and sculpted in Studio, no Blender round-trip. Tool mechanics (coordinates, `where`, saving, publishing) are in `studio-tools` §11. **Build every `mesh` prop with the `mesh-modeling` skill**: its rules, build sheet, patterns, tested blueprints, and preview checklist are what keep pieces from floating, facing the wrong way, or hiding.
 
 1. **Silhouette** from primitives: `mesh create shape=… size=…` with enough `segments`/`detail`/`sides` to bend, plus `add` ops for the other masses (each with its own `position`, `rotation`, `color`).
 2. **Form** with deformers (`taper`, `bend`, `twist`, `noise`, `flatten`), then `stroke` brushes for local shapes (`symmetry: "x"` for faces and bodies).
