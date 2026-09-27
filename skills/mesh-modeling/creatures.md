@@ -137,7 +137,7 @@ return out
 | `sides` | 8–20 around the ellipse |
 | `step` | 0.1–0.4 studs between rings |
 | `lockUp` | spines: keeps the ellipse's top on the top side (section 6.1) |
-| `color(sample, cos, sin)` | returns a Color3 per corner. `sin` is +1 at the section's top and −1 underneath; `sample.s` is the arc length and `sample.u` runs 0 to 1 along the curve. |
+| `color(sample, cos, sin)` | required: returns a Color3 per corner. `sin` is +1 at the section's top and −1 underneath; `sample.s` is the arc length and `sample.u` runs 0 to 1 along the curve. |
 | `startCap = "flat"` | closes the start |
 | `endCap = "flat"` or `"point"` | closes the end, flat or pointed |
 | `tipColor` | the color of a pointed tip |
