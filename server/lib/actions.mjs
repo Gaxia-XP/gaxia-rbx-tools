@@ -508,7 +508,7 @@ function monetizeArgs(act, a) {
 }
 
 function monetize(a) {
-  if (!MONETIZE_FIELDS[a.action]) return undefined;
+  if (!Object.hasOwn(MONETIZE_FIELDS, a.action)) return undefined;
   const { args, error } = monetizeArgs(a.action, a);
   if (error) return { kind: "error", error };
   if (a.action === "create") {

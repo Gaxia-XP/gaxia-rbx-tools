@@ -20,7 +20,7 @@ import {
 } from "@modelcontextprotocol/sdk/types.js";
 import { createBridge } from "./lib/http-bridge.mjs";
 import { ensureBroker, loadOrMintMachineToken, loadOrMintSessionId } from "./lib/broker-client.mjs";
-import { routeCall } from "./lib/dispatch-routing.mjs";
+import { routeCall, normTarget } from "./lib/dispatch-routing.mjs";
 import { uploadAsset, pollOperation, openCloudCreds } from "./lib/open-cloud.mjs";
 import { tmpdir } from "node:os";
 import { writeFileSync, unlinkSync } from "node:fs";
@@ -36,7 +36,7 @@ import { versionHint } from "./lib/version.mjs";
 import { simulateInputOS, screenshotDiff, captureStudioWindow, captureScreenshot } from "./os-tools.mjs";
 import { designFetch, designGenerate, designSketch, designList, designShow } from "./lib/design.mjs";
 import { searchCreatorStore } from "./lib/creator-store.mjs";
-import { runMonetize } from "./lib/monetize.mjs";
+import { runMonetize, openCloudKey, missingKey } from "./lib/monetize.mjs";
 import { studioPlaceName, resolveCaptureTarget, captureWarning } from "./lib/screenshot-target.mjs";
 
 const SERVER_VERSION = "7.5.2";
@@ -202,7 +202,8 @@ async function runPlugin(command, payload, studioTarget, budgetOverride) {
 // Resolve the studio ONCE for multi-step operations so every step lands on the
 // same Studio even if the pairing changes mid-sequence.
 async function pinnedSubmitter(studioTarget) {
-  const pin = await resolveSessionTarget(studioTarget);
+  // The same precedence as routeCall: `studio_target`, else ROBLOX_MCP_TARGET.
+  const pin = await resolveSessionTarget(normTarget(studioTarget) ?? SESSION_TARGET ?? undefined);
   if (pin && pin.error) return { error: pin };
   if (pin && pin.studioId) {
     return { submit: (type, payload, timeoutMs) => submitTo(pin.studioId, type, payload, timeoutMs) };
@@ -419,6 +420,8 @@ async function opAnimPublish(a, studioTarget) {
 async function opMonetize(action, a, studioTarget) {
   let send = (command, payload, timeoutMs) => runPlugin(command, payload, studioTarget, timeoutMs);
   if (action === "check") {
+    // A missing key is reported before any Studio problem, as for the other actions.
+    if (!openCloudKey()) return jsonResult(missingKey());
     const pin = await pinnedSubmitter(studioTarget);
     if (pin.error) return jsonResult(pin.error);
     send = async (command, payload, timeoutMs) => withHints(await pin.submit(command, payload, timeoutMs));

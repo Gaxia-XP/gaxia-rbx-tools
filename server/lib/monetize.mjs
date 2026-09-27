@@ -104,8 +104,9 @@ function detail(body, text) {
   return String(text || "").slice(0, 200);
 }
 
-// `what` names the request ("create product"). `scope` is the scope a write
-// needs; reads name none. `keyless` requests don't carry the key at all.
+// `what` names the request ("create product"). `scope` is the scope the request
+// needs (product and pass reads and writes, place writes); place and universe
+// reads pass none. `keyless` requests don't carry the key at all.
 function failure(r, what, { scope, keyless } = {}) {
   if (r.error) return `${what} failed: ${r.error}`;
   if (r.status === 429) return `${what}: Roblox rate-limited the ${keyless ? "request" : "key"} (HTTP 429); try again in ${r.retryAfter || "a few"} s.`;
@@ -233,8 +234,12 @@ export async function createItem(a, deps = {}) {
   }
   const r = await call("POST", KIND[a.kind].path(a.universe), { ...deps, key: k.key, body: form });
   if (!r.ok || !r.body) {
+    const listFirst = `run \`monetize list\` and look for "${a.name}" before trying again.`;
+    // Accepted, but the reply can't be read: the item most likely exists.
+    if (r.ok) return { error: `create ${a.kind}: Roblox accepted it (HTTP ${r.status}) but its reply couldn't be read; ${listFirst}` };
     let error = failure(r, `create ${a.kind}`, { scope: KIND[a.kind].write });
-    if (r.status === 0) error += ` Roblox may still have created it: run \`monetize list\` and look for "${a.name}" before trying again.`;
+    // No answer, or a server error: Roblox may have made the item anyway.
+    if (r.status === 0 || r.status >= 500) error += ` Roblox may still have created it: ${listFirst}`;
     return { error };
   }
   return { universe: a.universe, created: { kind: a.kind, ...item(a.kind, r.body) } };
@@ -308,23 +313,29 @@ export async function placeSettings({ universe, place, server_size }, deps = {})
 const ID_RE = /(?<![\w./])\d{6,}(?!\w)/g;
 const PRODUCT_RE = /product/i;
 const PASS_RE = /pass/i;
+// A simple Luau type annotation between a name and its `=` (`: number`, `: number?`).
+const TYPE_ANN = String.raw`(?::\s*[\w.]+\??\s*)?`;
 // An id-like name (ProductId, GamePassId, PASS_ID) or an all-caps constant
-// (VIP_PASS) set to a whole 0.
+// ending in the item word (VIP_PASS, COINS_DEV_PRODUCT) set to a whole 0.
 const PLACEHOLDER_RES = [
-  /\b\w*(?:product|pass)\w*id\s*[=:]\s*0(?![\d.])/i,
-  /\b[A-Z0-9_]*(?:PRODUCT|PASS)[A-Z0-9_]*\s*=\s*0(?![\d.])/,
+  new RegExp(String.raw`\b\w*(?:product|pass)_?id\s*${TYPE_ANN}[=:]\s*0(?![\d.])`, "i"),
+  new RegExp(String.raw`\b(?:[A-Z0-9]+_)*(?:GAME_?PASS|DEV_?PRODUCT|PRODUCT|PASS)(?:_ID)?\s*${TYPE_ANN}=\s*0(?![\d.])`),
 ];
 // Signs strong enough to say which kind a line expects.
 const PRODUCT_SIGN = /ProductId|Product_Id|PromptProductPurchase|ProcessReceipt|DeveloperProduct|DevProduct/i;
 const PASS_SIGN = /GamePass|Game_Pass|PassId|Pass_Id/i;
-const PRICE_RE = /(?:price|robux)\w*\s*[=:]\s*(\d+)/gi;
+// A price key on its own (not OriginalPrice or CoinsPerRobux); digits may use `_`.
+const PRICE_RE = /\b(?:price|robux|robux_?price|price_?(?:in_?)?robux)\s*[=:]\s*(\d[\d_]*)(?![\w.])/gi;
 // Where an unknown number is taken for an id: after an id-like name
 // (…Id, …PRODUCT, …PASS) that isn't another kind of id, as a table key, or
-// inside a purchase call.
-const NAME_BEFORE = /(\w+)\s*(?:==|~=|=|:)\s*$/;
+// inside a call that only takes product or pass ids.
+const NAME_BEFORE = new RegExp(String.raw`(\w+)\s*${TYPE_ANN}(?:==|~=|=|:)\s*$`);
 const ID_NAME = /(?:id|product|pass)$/i;
-const OTHER_ID = /user|player|group|place|universe|game_?id|creator|owner|asset|image|sound|anim|mesh|texture|decal|badge|job/i;
-const PURCHASE_CALL = /(?:Prompt\w*Purchase|UserOwnsGamePassAsync|GetProductInfo)\s*\([^()]*$/;
+const OTHER_ID = /(?:user|player|group|place|universe|game|creator|owner|asset|image|sound|anim(?:ation)?|mesh|texture|decal|badge|job)_?id$/i;
+const PURCHASE_CALL = /(?:Prompt(?:Product|GamePass)Purchase|UserOwnsGamePassAsync)\s*\([^()]*$/;
+// GetProductInfo takes an asset id unless the line names a product or pass info type.
+const PRODUCT_INFO_CALL = /GetProductInfo\s*\([^()]*$/;
+const ITEM_INFO_TYPE = /InfoType\.(?:Product|GamePass)\b/;
 
 function idPosition(text, start, end) {
   const before = text.slice(0, start);
@@ -332,7 +343,44 @@ function idPosition(text, start, end) {
   const name = before.match(NAME_BEFORE);
   if (name) return ID_NAME.test(name[1]) && !OTHER_ID.test(name[1]);
   if (/\[\s*$/.test(before) && /^\s*\]/.test(text.slice(end))) return true;
+  if (PRODUCT_INFO_CALL.test(before)) return ITEM_INFO_TYPE.test(text);
   return PURCHASE_CALL.test(before);
+}
+
+/**
+ * The code part of one Luau line: a `--` comment is cut off, a `--[[ ]]`
+ * comment that closes on the line is removed, and one that doesn't close
+ * leaves nothing after it. Quotes are tracked so `"--"` in a string stays.
+ * Lines inside a multi-line block comment can't be told apart here.
+ */
+export function stripComment(text) {
+  let out = "";
+  let quote = null;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (quote) {
+      out += c;
+      if (c === "\\") out += text[++i] ?? "";
+      else if (c === quote) quote = null;
+      continue;
+    }
+    if (c === '"' || c === "'" || c === "`") {
+      quote = c;
+      out += c;
+      continue;
+    }
+    if (c === "-" && text[i + 1] === "-") {
+      const open = text.slice(i + 2).match(/^\[(=*)\[/);
+      if (!open) return out;
+      const close = text.indexOf(`]${open[1]}]`, i + 2 + open[0].length);
+      if (close < 0) return out;
+      i = close + open[1].length + 1;
+      out += " ";
+      continue;
+    }
+    out += c;
+  }
+  return out;
 }
 
 /**
@@ -350,19 +398,23 @@ export function checkScripts({ lines = [], products = [], passes = [] }) {
   const used = new Map();
   const unknown = [], placeholders = [], kindMismatch = [], priceMismatch = [];
   for (const l of lines) {
-    const text = String(l.text || "");
+    const raw = String(l.text || "");
     const where = `${l.path}:${l.line}`;
-    if (seen.has(`${where}\n${text}`)) continue;
-    seen.add(`${where}\n${text}`);
-    const words = PRODUCT_RE.test(text) || PASS_RE.test(text);
-    if (words && PLACEHOLDER_RES.some((re) => re.test(text))) placeholders.push({ at: where, text: text.trim() });
+    if (seen.has(`${where}\n${raw}`)) continue;
+    seen.add(`${where}\n${raw}`);
+    // Ids, zeros, prices, and kind signs count only in code: a commented-out
+    // id isn't used, nor a price in a note. A comment can still say the line
+    // is about a product or pass (`[9876543] = grant, -- product handler`).
+    const text = stripComment(raw);
+    const words = PRODUCT_RE.test(raw) || PASS_RE.test(raw);
+    if (words && PLACEHOLDER_RES.some((re) => re.test(text))) placeholders.push({ at: where, text: raw.trim() });
     const ids = [...text.matchAll(ID_RE)];
     const known = ids.filter((m) => byId.has(Number(m[0])));
     for (const m of ids) {
       const id = Number(m[0]);
       const it = byId.get(id);
       if (!it) {
-        if (words && idPosition(text, m.index, m.index + m[0].length)) unknown.push({ id, at: where, text: text.trim() });
+        if (words && idPosition(text, m.index, m.index + m[0].length)) unknown.push({ id, at: where, text: raw.trim() });
         continue;
       }
       if (!used.has(id)) used.set(id, { ...it, at: [] });
@@ -370,7 +422,7 @@ export function checkScripts({ lines = [], products = [], passes = [] }) {
       if (!u.at.includes(where)) u.at.push(where);
       const product = PRODUCT_SIGN.test(text), pass = PASS_SIGN.test(text);
       if (it.kind === "product" ? pass && !product : product && !pass) {
-        kindMismatch.push({ id, kind: it.kind, name: it.name, at: where, text: text.trim() });
+        kindMismatch.push({ id, kind: it.kind, name: it.name, at: where, text: raw.trim() });
       }
     }
     // A price only belongs to an id when the line holds one known id; a
@@ -378,7 +430,7 @@ export function checkScripts({ lines = [], products = [], passes = [] }) {
     if (new Set(known.map((m) => m[0])).size === 1) {
       const it = byId.get(Number(known[0][0]));
       const onLine = new Set(ids.map((m) => Number(m[0])));
-      const price = [...text.matchAll(PRICE_RE)].map((m) => Number(m[1])).find((v) => !onLine.has(v));
+      const price = [...text.matchAll(PRICE_RE)].map((m) => Number(m[1].replace(/_/g, ""))).find((v) => !onLine.has(v));
       if (price !== undefined && it.price !== null && price !== it.price) {
         priceMismatch.push({ id: Number(it.id), name: it.name, price: it.price, script_price: price, at: where });
       }
@@ -464,36 +516,59 @@ async function check(t, send, deps) {
     if (r.truncated) truncated = true;
   }
 
-  // Lines cut at the byte limit: read them again in full, or drop a digit run
-  // the cut may have split.
-  let cut = false;
-  let rereads = 0;
-  lines = await Promise.all(lines.map(async (l) => {
-    if (Buffer.byteLength(String(l.text || ""), "utf8") < LINE_CAP) return l;
-    if (rereads++ < MAX_REREADS) {
-      const r = await send("read_script", { path: l.path, offset: l.line, limit: 1 }, 30_000);
-      if (r && !r.error && typeof r.source === "string") return { ...l, text: r.source };
-    }
-    cut = true;
-    return { ...l, text: String(l.text).replace(/\d+$/, "") };
-  }));
-  if (cut) notes.push("A script line longer than 200 characters couldn't be read again, so ids past that point weren't checked.");
+  const long = { rereads: 0, cut: false, texts: new Map() };
+  lines = await fullLines(lines, send, long);
 
   const all = [...(items.products || []), ...(items.passes || [])];
-  const onLines = new Set(lines.flatMap((l) => [...String(l.text || "").matchAll(ID_RE)].map((m) => Number(m[0]))));
+  const onLines = new Set(lines.flatMap((l) => [...stripComment(String(l.text || "")).matchAll(ID_RE)].map((m) => Number(m[0]))));
   const unseen = all.filter((it) => !onLines.has(Number(it.id)));
   for (const it of unseen.slice(0, MAX_ITEM_GREPS)) {
     const r = await grep(send, String(it.id), "plain", 20);
     if (r.error) return r;
-    lines.push(...(r.matches || []));
+    lines.push(...await fullLines(r.matches || [], send, long));
   }
+  if (long.cut) notes.push("A script line longer than 200 characters couldn't be read again, so ids past that point weren't checked: `unused` may list items a script does use.");
   if (unseen.length > MAX_ITEM_GREPS) notes.push(`Only the first ${MAX_ITEM_GREPS} items missing from product/pass lines were searched on their own: \`unused\` may list items a script does use.`);
   if (truncated) notes.push("A script search stopped at 200 lines, so some lines weren't read: `unused` may list items a script does use, and issues on unread lines are missing.");
 
   const out = { universe: t.universe, products: (items.products || []).length, passes: (items.passes || []).length, ...checkScripts({ lines, products: items.products, passes: items.passes }) };
-  if (items.truncated) notes.push("The item lists stopped at 20 pages, so later items weren't checked.");
+  if (items.truncated) {
+    // Ids past the first 1,000 items of a kind were never fetched, so an id
+    // missing from the lists may still be a real item.
+    if (out.unknown_ids) {
+      out.issues -= out.unknown_ids.length;
+      out.unverified_ids = out.unknown_ids;
+      delete out.unknown_ids;
+    }
+    notes.push("The item lists stopped at 20 pages (1,000 items of a kind), so later items weren't checked, and ids not among them are listed as `unverified_ids`, not `unknown_ids`.");
+  }
   if (notes.length) out.note = notes.join(" ");
   return out;
+}
+
+// Grep lines cut at the byte limit, read again in full. The re-read goes by
+// path, which reaches the first script of that full name, so it's kept only
+// when no other script shares the path:line and it starts with the cut text;
+// otherwise a digit run the cut may have split is dropped and `state.cut` set.
+async function fullLines(lines, send, state) {
+  for (const l of lines) {
+    const where = `${l.path}:${l.line}`;
+    if (!state.texts.has(where)) state.texts.set(where, new Set());
+    state.texts.get(where).add(String(l.text || ""));
+  }
+  return Promise.all(lines.map(async (l) => {
+    const text = String(l.text || "");
+    if (Buffer.byteLength(text, "utf8") < LINE_CAP) return l;
+    const shared = state.texts.get(`${l.path}:${l.line}`).size > 1;
+    if (!shared && state.rereads++ < MAX_REREADS) {
+      const r = await send("read_script", { path: l.path, offset: l.line, limit: 1 }, 30_000);
+      // The cut may split a multi-byte character at the end.
+      const prefix = text.replace(/[^\x00-\x7f]+$/, "");
+      if (r && !r.error && typeof r.source === "string" && r.source.startsWith(prefix)) return { ...l, text: r.source };
+    }
+    state.cut = true;
+    return { ...l, text: text.replace(/\d+$/, "") };
+  }));
 }
 
 /**

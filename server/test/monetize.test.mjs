@@ -234,6 +234,24 @@ test("a create that times out says the item may exist before any retry", async (
   assert.match(r.error, /may still have created it.*monetize list/);
 });
 
+test("a create answered with a server error, or an unreadable success, says to list first", async () => {
+  const replies = [
+    () => new Response("<html>504 Gateway Time-out</html>", { status: 504 }),
+    () => empty(200),
+    () => new Response("OK", { status: 201 }),
+  ];
+  for (const reply of replies) {
+    const roblox = fakeRoblox({ [`POST ${PRODUCTS_PATH}`]: reply });
+    const r = await createItem({ universe: 42, kind: "product", name: "Coins", price: 5 }, { fetchImpl: roblox.fetchImpl, env: ENV });
+    assert.match(r.error, /monetize list.*"Coins" before trying again/);
+  }
+  const ok = fakeRoblox({ [`POST ${PRODUCTS_PATH}`]: () => empty(200) });
+  assert.match((await createItem({ universe: 42, kind: "product", name: "Coins", price: 5 }, { fetchImpl: ok.fetchImpl, env: ENV })).error, /accepted it \(HTTP 200\)/);
+  // A refusal (4xx) means nothing was made.
+  const bad = fakeRoblox({ [`POST ${PRODUCTS_PATH}`]: () => json({ errorCode: "InvalidPrice", errorMessage: "bad" }, 400) });
+  assert.doesNotMatch((await createItem({ universe: 42, kind: "product", name: "Coins", price: 5 }, { fetchImpl: bad.fetchImpl, env: ENV })).error, /monetize list/);
+});
+
 test("null means not given, and for_sale is sent only as a real boolean", async () => {
   const roblox = fakeRoblox({
     [`PATCH ${PRODUCTS_PATH}/9001`]: () => empty(204),
@@ -425,7 +443,7 @@ test("check sorts script ids into used, unknown, placeholders, unused, off-sale,
       at("ServerScriptService.Shop", 10, `if MarketplaceService:UserOwnsGamePassAsync(id, 3333333) then`),
       at("ServerScriptService.Shop", 11, `local VIP_PASS = 4444444 -- price 199`),
       at("ServerScriptService.Shop", 12, `local PASS_ICON = "rbxassetid://987654321"`),
-      at("ServerScriptService.Shop", 13, `local VIP_PRICE_ROBUX = 150 -- VIP pass 4444444`),
+      at("ServerScriptService.Shop", 13, `{ Name = "VIP", GamePassId = 4444444, Price = 150 },`),
     ],
   });
   assert.deepEqual(r.used.map((u) => u.id), [1111111, 3333333, 4444444]);
@@ -511,6 +529,95 @@ test("kind mismatch needs a strong sign, not 'pass' inside another word", () => 
     ],
   });
   assert.deepEqual(r.kind_mismatch.map((k) => [k.id, k.at]), [[2222222, "S:3"], [4444444, "S:4"]]);
+});
+
+test("ids, zeros, and prices in comments don't count", () => {
+  const r = checkScripts({
+    ...ITEMS,
+    lines: [
+      at("S", 1, `-- if receiptInfo.ProductId == 2222222 then`),
+      at("S", 2, `--[[ local VIP_PASS_ID = 7777777 ]] local COINS = 1`),
+      at("S", 3, `-- set VIP_PASS_ID = 0 to turn VIP off`),
+      at("S", 4, `local VIP_PASS_ID = 4444444 -- price: 150 before the sale`),
+      at("S", 5, `print("-- product 1234567 --") local PRODUCT_ID = 1111111`),
+    ],
+  });
+  assert.deepEqual(r.used.map((u) => u.id), [4444444, 1111111]);
+  assert.deepEqual(r.unused.map((u) => u.id), [2222222]);
+  assert.equal(r.unknown_ids, undefined);
+  assert.equal(r.placeholders, undefined);
+  assert.equal(r.price_mismatch, undefined);
+});
+
+test("typed constants are read like untyped ones", () => {
+  const r = checkScripts({
+    ...ITEMS,
+    lines: [
+      at("S", 1, `const VIP_PASS_ID: number = 0`),
+      at("S", 2, `local CoinsProductId: number? = 0 -- TODO`),
+      at("S", 3, `const VIP_PASS_ID: number = 8888888`),
+      at("S", 4, `local PlayerId: number = 12345678 -- pass owner`),
+    ],
+  });
+  assert.deepEqual(r.placeholders.map((p) => p.at), ["S:1", "S:2"]);
+  assert.deepEqual(r.unknown_ids.map((u) => [u.id, u.at]), [[8888888, "S:3"]]);
+});
+
+test("pass and product names that contain another word are still ids", () => {
+  const r = checkScripts({
+    ...ITEMS,
+    lines: [
+      at("S", 1, `local ANIMATIONS_PASS_ID = 9999991`),
+      at("S", 2, `local PLAYER_TRAIL_PASS_ID = 9999992`),
+      at("S", 3, `local SOUND_PRODUCT_ID = 9999993`),
+      at("S", 4, `local passOwnerId = 12345678`),
+      at("S", 5, `local GAME_ID = 1234567 -- pass`),
+    ],
+  });
+  assert.deepEqual(r.unknown_ids.map((u) => u.id), [9999991, 9999992, 9999993]);
+});
+
+test("asset calls aren't product or pass ids unless the info type says so", () => {
+  const r = checkScripts({
+    ...ITEMS,
+    lines: [
+      at("S", 1, `local info = MarketplaceService:GetProductInfo(1234567890, Enum.InfoType.Asset)`),
+      at("S", 2, `local price = MarketplaceService:GetProductInfo(9876543).PriceInRobux`),
+      at("S", 3, `MarketplaceService:PromptPurchase(player, 16630147) -- UGC hat, product page`),
+      at("S", 4, `local p = MarketplaceService:GetProductInfo(7654321, Enum.InfoType.Product)`),
+      at("S", 5, `MarketplaceService:PromptGamePassPurchase(player, 7654322)`),
+    ],
+  });
+  assert.deepEqual(r.unknown_ids.map((u) => u.id), [7654321, 7654322]);
+});
+
+test("constants that only contain PASS or PRODUCT aren't placeholders", () => {
+  const r = checkScripts({
+    ...ITEMS,
+    lines: [
+      at("S", 1, `local PASSIVE_INCOME = 0`),
+      at("S", 2, `local COMPASS_OFFSET = 0`),
+      at("S", 3, `local SPEED_BYPASS = 0`),
+      at("S", 4, `local PASS_COUNT = 0`),
+      at("S", 5, `local PRODUCTS_SOLD = 0`),
+      at("S", 6, `local COINS_DEV_PRODUCT = 0`),
+      at("S", 7, `local GAMEPASS = 0`),
+    ],
+  });
+  assert.deepEqual(r.placeholders.map((p) => p.at), ["S:6", "S:7"]);
+});
+
+test("a script price is a price key of its own, digit separators included", () => {
+  const r = checkScripts({
+    ...ITEMS,
+    lines: [
+      at("S", 1, `{ ProductId = 1111111, OriginalPrice = 50, Price = 25 },`),
+      at("S", 2, `{ ProductId = 2222222, CoinsPerRobux = 10, Price = 99 },`),
+      at("S", 3, `{ GamePassId = 4444444, PriceInRobux = 1_99 },`),
+      at("S", 4, `{ ProductId = 2222222, Price = 1_000 },`),
+    ],
+  });
+  assert.deepEqual(r.price_mismatch, [{ id: 2222222, name: "Residue 500", price: 99, script_price: 1000, at: "S:4" }]);
 });
 
 test("price mismatch never reads an id as the price, and skips lines with several ids", () => {
@@ -637,12 +744,77 @@ test("runMonetize check reads a cut-off line again in full", async () => {
 });
 
 test("runMonetize check drops a digit run cut at the line limit when the line can't be read again", async () => {
-  const cut = `${"-".repeat(180)}ProductId=1234567890`; // 200 characters, the id cut short
+  const cut = `${"x".repeat(180)}ProductId=1234567890`; // 200 characters, the id cut short
   const studio = fakeStudio({ greps: { [PRODUCT_GREP]: { matches: [{ path: "A.B", line: 1, text: cut }], count: 1 } } });
   const roblox = fakeRoblox({ ...UNIVERSE_ROUTE, ...LISTS([]) });
   const r = await runMonetize("check", {}, { send: studio.send, fetchImpl: roblox.fetchImpl, env: ENV });
   assert.equal(r.unknown_ids, undefined);
   assert.match(r.note, /200 characters/);
+});
+
+test("runMonetize check reads long lines from the per-item searches again too", async () => {
+  // A receipt dispatcher with no product/pass word; the id sits past byte 200.
+  const long = `if id == 1234567890 then grant(player, 100) ${"x".repeat(150)} elseif id == 1111111 then grant(player, 1200) end`;
+  const cut = Buffer.from(long).subarray(0, 200).toString();
+  const studio = fakeStudio({
+    greps: { 1111111: { matches: [{ path: "ServerScriptService.Receipts", line: 3, text: cut }], count: 1 } },
+    sources: { "ServerScriptService.Receipts:3": long },
+  });
+  const roblox = fakeRoblox({ ...UNIVERSE_ROUTE, ...LISTS() });
+  const r = await runMonetize("check", {}, { send: studio.send, fetchImpl: roblox.fetchImpl, env: ENV });
+  assert.deepEqual(r.used.map((u) => u.id), [1111111]);
+  assert.equal(r.unused, undefined);
+  assert.equal(r.note, undefined);
+});
+
+test("runMonetize check says so when a long per-item line can't be read again", async () => {
+  const cut = `if id == 1234567890 then grant(player, 100) ${"x".repeat(200)}`.slice(0, 200);
+  const studio = fakeStudio({ greps: { 1111111: { matches: [{ path: "ServerScriptService.Receipts", line: 3, text: cut }], count: 1 } } });
+  const roblox = fakeRoblox({ ...UNIVERSE_ROUTE, ...LISTS() });
+  const r = await runMonetize("check", {}, { send: studio.send, fetchImpl: roblox.fetchImpl, env: ENV });
+  assert.deepEqual(r.unused.map((u) => u.id), [1111111]);
+  assert.match(r.note, /200 characters.*`unused` may list/);
+});
+
+test("runMonetize check doesn't take another script's line for a long one", async () => {
+  // Two scripts share the full name: the re-read by path reaches the first one.
+  const long = `local PRODUCTS = { ${"x".repeat(170)} [1234567890] = "Coins" }`;
+  const cut = Buffer.from(long).subarray(0, 200).toString();
+  const other = `local PRODUCT_ID = 1111111`;
+  const studio = fakeStudio({
+    greps: { [PRODUCT_GREP]: { matches: [{ path: "S.Shop", line: 2, text: other }, { path: "S.Shop", line: 2, text: cut }], count: 2 } },
+    sources: { "S.Shop:2": other },
+  });
+  const roblox = fakeRoblox({ ...UNIVERSE_ROUTE, ...LISTS() });
+  const r = await runMonetize("check", {}, { send: studio.send, fetchImpl: roblox.fetchImpl, env: ENV });
+  assert.equal(studio.sent.filter((s) => s.command === "read_script").length, 0);
+  assert.match(r.note, /200 characters/);
+
+  // Only one grep line, but the source at that path starts differently: not used.
+  const lone = fakeStudio({
+    greps: { [PRODUCT_GREP]: { matches: [{ path: "S.Shop", line: 2, text: cut }], count: 1 } },
+    sources: { "S.Shop:2": "end" },
+  });
+  const r2 = await runMonetize("check", {}, { send: lone.send, fetchImpl: roblox.fetchImpl, env: ENV });
+  assert.equal(lone.sent.filter((s) => s.command === "read_script").length, 1);
+  assert.match(r2.note, /200 characters/);
+});
+
+test("runMonetize check lists ids past a 20-page list as unverified, not unknown", async () => {
+  let page = 0;
+  const roblox = fakeRoblox({
+    ...UNIVERSE_ROUTE,
+    [`GET ${PRODUCTS_PATH}/creator`]: () => json({ developerProducts: [PRODUCT(1000000 + page++, "P", 1, false)], nextPageToken: "more" }),
+    [`GET ${PASSES_PATH}/creator`]: () => json({ gamePasses: [], nextPageToken: null }),
+  });
+  const studio = fakeStudio({
+    greps: { [PRODUCT_GREP]: { matches: [{ path: "S", line: 1, text: "local ProductId = 9001040" }], count: 1 } },
+  });
+  const r = await runMonetize("check", {}, { send: studio.send, fetchImpl: roblox.fetchImpl, env: ENV });
+  assert.equal(r.unknown_ids, undefined);
+  assert.deepEqual(r.unverified_ids.map((u) => u.id), [9001040]);
+  assert.equal(r.issues, 0);
+  assert.match(r.note, /20 pages.*unverified_ids/);
 });
 
 test("runMonetize check refuses to judge ids when one kind couldn't be listed", async () => {

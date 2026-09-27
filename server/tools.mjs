@@ -671,7 +671,7 @@ const DESIGN = {
 const MONETIZE = {
   name: "monetize",
   description:
-    "Sell things in a published experience and set its server size, through Open Cloud (ROBLOX_OPEN_CLOUD_API_KEY with scopes developer-product:read/write, game-pass:read/write, universe.place:write). `universe` defaults to the universe of the place open in Studio (publish it first). create, update, and settings with server_size change the live game: ask the user first, naming kind, name, and price.\n" +
+    "Sell things in a published experience and set its server size, through Open Cloud (ROBLOX_OPEN_CLOUD_API_KEY with scopes developer-product:read/write, game-pass:read/write, universe.place:write). `universe` defaults to the universe of the place open in Studio (publish it first). create, update, and settings with server_size change the live game: ask the user first, naming the experience (universe), kind, name, and price.\n" +
     "• list: developer products and game passes (`kind` product|pass narrows it): id, name, price, for_sale.\n" +
     "• create: a `kind` product or pass called `name` for `price` Robux (whole, 1+); optional `description`, `icon` (local .png/.jpg/.bmp, 512x512 max), `for_sale` (default: products on sale, passes off sale since an on-sale pass shows in the Store tab at once; off sale needs no price). Returns the id: put it where the game reads it (script edit), then run check.\n" +
     "• update: change `id` (+`kind`): name, price, description, icon, for_sale. Nothing can be deleted; for_sale:false takes it off sale.\n" +

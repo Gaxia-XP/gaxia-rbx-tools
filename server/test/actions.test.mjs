@@ -172,6 +172,10 @@ test("missing and unknown actions name the valid ones", () => {
   assert.match(translate("build", {}).error, /build: missing `action` \(align, drop, pivot/);
   assert.match(translate("build", { action: "fly" }).error, /unknown action `fly` \(align, drop/);
   assert.match(translate("nope", { action: "x" }).error, /unknown tool: nope/);
+  // Names every object inherits aren't actions.
+  for (const action of ["constructor", "toString", "__proto__"]) {
+    assert.match(translate("monetize", { action }).error, /unknown action/);
+  }
 });
 
 test("incomplete calls fail fast with the missing parameter", () => {
