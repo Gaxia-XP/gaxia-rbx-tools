@@ -27,6 +27,7 @@ import { mkdtempSync, rmSync, existsSync, readFileSync, writeFileSync } from "no
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { freePort } from "./free-port.mjs";
 
 // ── sandbox the per-user dir, then import the module under test ──
 const SANDBOX = mkdtempSync(join(tmpdir(), "rbxmcp-bc-"));
@@ -62,13 +63,6 @@ function getHealth(port) {
     );
     r.on("error", reject);
     r.end();
-  });
-}
-// A free ephemeral port: bind :0, read the assigned port, close.
-function freePort() {
-  return new Promise((resolve) => {
-    const s = http.createServer();
-    s.listen(0, "127.0.0.1", () => { const { port } = s.address(); s.close(() => resolve(port)); });
   });
 }
 // Stand up a REAL broker-core server (registry injected) on a concrete port.
@@ -328,7 +322,7 @@ test("REQUIRED: two simultaneous FEs race the same port — exactly one leader, 
     const port = Number(process.argv[1]);
     const sid = process.argv[2];
     const c = await ensureBroker({ port, host: "127.0.0.1", authToken: "", brandPrefix: "[race]", sessionId: sid });
-    process.stdout.write(JSON.stringify({ role: c.role }));
+    process.stdout.write(JSON.stringify({ role: c.role, brokerId: c.brokerId }));
     // Keep the in-proc leader alive briefly so the loser can connect; client exits immediately.
     if (c.role === "inproc") { await new Promise((r) => setTimeout(r, 1500)); c.httpServer.close(); }
     else { c.stopHeartbeat(); }
@@ -347,11 +341,16 @@ test("REQUIRED: two simultaneous FEs race the same port — exactly one leader, 
     spawnChild("11111111-1111-1111-1111-111111111111"),
     spawnChild("22222222-2222-2222-2222-222222222222"),
   ]);
-  const roles = [a.out, b.out].map((s) => { try { return JSON.parse(s).role; } catch { return null; } });
+  const reports = [a.out, b.out].map((s) => { try { return JSON.parse(s); } catch { return null; } });
+  const roles = reports.map((r) => r?.role ?? null);
   const leaders = roles.filter((r) => r === "inproc").length;
   const clients = roles.filter((r) => r === "client").length;
-  assert.equal(leaders, 1, `exactly one leader (roles=${JSON.stringify(roles)}; a.err=${a.err} b.err=${b.err})`);
-  assert.equal(clients, 1, `the other connected as a client (roles=${JSON.stringify(roles)})`);
+  assert.equal(leaders, 1, `exactly one leader (reports=${JSON.stringify(reports)}; a.err=${a.err} b.err=${b.err})`);
+  assert.equal(clients, 1, `the other connected as a client (reports=${JSON.stringify(reports)})`);
+  // Some other broker on the port would also turn a racer into a "client".
+  const leader = reports.find((r) => r.role === "inproc");
+  const client = reports.find((r) => r.role === "client");
+  assert.equal(client.brokerId, leader.brokerId, "the client reached the leader's broker, not another one on the port");
 });
 
 // ───────────────────────────────────────────────────────────────────────────

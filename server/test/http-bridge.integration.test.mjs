@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
+import { freePort } from "./free-port.mjs";
 
 // Isolated LOCALAPPDATA so the inline server never reads/writes a real
 // machine broker-token. Combined with ALLOW_TOKENLESS this pins the tokenless
@@ -23,19 +24,6 @@ const INLINE_ENV = { ROBLOX_MCP_MODE: "inline", ROBLOX_MCP_ALLOW_TOKENLESS: "1",
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const SERVER_PATH = join(__dirname, "..", "server.mjs");
-
-// Grab a free TCP port from the OS, then release it for the child to claim.
-// (Small TOCTOU window, acceptable for a local test.)
-function getFreePort() {
-  return new Promise((resolve, reject) => {
-    const srv = http.createServer();
-    srv.on("error", reject);
-    srv.listen(0, "127.0.0.1", () => {
-      const { port } = srv.address();
-      srv.close(() => resolve(port));
-    });
-  });
-}
 
 // Minimal HTTP request helper. `agent: false` disables socket pooling so a
 // server-side req.destroy() surfaces cleanly instead of poisoning a kept-alive
@@ -63,7 +51,7 @@ let child;
 let PORT;
 
 before(async () => {
-  PORT = await getFreePort();
+  PORT = await freePort();
   child = spawn(process.execPath, [SERVER_PATH], {
     // INLINE_ENV pins the pre-broker single-session server (the inline
     // createBridge that logs "bridge on ..." and owns the port), tokenless and

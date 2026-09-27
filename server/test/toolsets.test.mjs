@@ -1,6 +1,5 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import net from "node:net";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
@@ -8,6 +7,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { TOOLS } from "../tools.mjs";
 import { TOOLSETS, PRESETS, ALWAYS_ON, selectTools } from "../lib/toolsets.mjs";
+import { freePort } from "./free-port.mjs";
 
 const names = (r) => r.tools.map((t) => t.name).sort();
 
@@ -54,20 +54,9 @@ test("unknown names are reported and the rest still applies", () => {
 // ── end to end: the real server over stdio ────────────────────────────────
 const SERVER_PATH = join(dirname(fileURLToPath(import.meta.url)), "..", "server.mjs");
 
-function getFreePort() {
-  return new Promise((resolve, reject) => {
-    const s = net.createServer();
-    s.once("error", reject);
-    s.listen(0, "127.0.0.1", () => {
-      const { port } = s.address();
-      s.close(() => resolve(port));
-    });
-  });
-}
-
 test("server lists only the selected tools and refuses hidden ones", async () => {
   const appData = mkdtempSync(join(tmpdir(), "roblox-mcp-toolsets-"));
-  const port = await getFreePort();
+  const port = await freePort();
   const child = spawn(process.execPath, [SERVER_PATH], {
     env: {
       ...process.env,
