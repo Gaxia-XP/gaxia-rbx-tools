@@ -5722,6 +5722,359 @@ local function hex(c: Color3): string
     return serializeValue(c)
 end
 
+-- Spacing is measured on what is drawn, not on the layout boxes: a Border UIStroke draws
+-- outside its box, text draws its glyphs inside TextBounds, a rotated element draws past its box.
+local SPACING = {
+    gap = 12, -- px between drawn edges at 1080p, scaled with the screen height
+    floor = 4, -- px: the smallest gap on any screen (phone_small)
+    touch = 4, -- px: an edge closer than this to its box's rim reads as touching it
+    breakOut = 0.25, -- a deliberate overlap or break-out covers at least this much of the element
+}
+
+-- Edge-to-edge distance of two rects {l, t, r, b} (negative: they overlap by that much).
+local function rectGap(a: any, b: any): number
+    return math.max(a.l - b.r, b.l - a.r, a.t - b.b, b.t - a.b)
+end
+
+local function rectContains(a: any, b: any): boolean
+    return a.l <= b.l + 1 and a.t <= b.t + 1 and a.r >= b.r - 1 and a.b >= b.b - 1
+end
+
+-- Two sibling blocks as drawn: the gap in px when they are closer than minGap, or nil when they
+-- keep it, one sits inside the other, or they overlap on purpose (a badge on a card: the overlap
+-- covers at least SPACING.breakOut of the smaller block on both axes).
+local function crowdedGap(a: any, b: any, minGap: number): number?
+    if rectContains(a, b) or rectContains(b, a) then
+        return nil
+    end
+    local g = rectGap(a, b)
+    if g >= minGap then
+        return nil
+    end
+    local ox = math.min(a.r, b.r) - math.max(a.l, b.l)
+    local oy = math.min(a.b, b.b) - math.max(a.t, b.t)
+    local w = math.min(a.r - a.l, b.r - b.l)
+    local h = math.min(a.b - a.t, b.b - b.t)
+    if ox >= SPACING.breakOut * w and oy >= SPACING.breakOut * h then
+        return nil
+    end
+    return g
+end
+
+-- How a drawn element `d` meets a box it sits in. `box` is the layout box, `inner` the box less
+-- an Inner stroke, `outer` the box plus an Outer stroke. Each edge the element spans must be
+-- clearly inside (at least `touch` px from the inner rim) or clearly outside (at least
+-- SPACING.breakOut of the element past the outer edge). An element wholly beside the box keeps
+-- minGap from it. Returns what is wrong, or nil.
+local function nearEdge(box: any, inner: any, outer: any, d: any, touch: number, minGap: number): string?
+    local function same(a: any, b: any): boolean
+        return math.abs(a.l - b.l) <= 1 and math.abs(a.t - b.t) <= 1 and math.abs(a.r - b.r) <= 1 and math.abs(a.b - b.b) <= 1
+    end
+    if same(d, box) or same(d, inner) or same(d, outer) then
+        return nil -- a layer that fills the box (an overlay), not an edge
+    end
+    local w, h = d.r - d.l, d.b - d.t
+    local spansX, spansY = d.l < box.r and d.r > box.l, d.t < box.b and d.b > box.t
+    local sides = {
+        { name = "left", inside = d.l - inner.l, past = outer.l - d.l, size = w, spans = spansY, clear = outer.l - d.r },
+        { name = "top", inside = d.t - inner.t, past = outer.t - d.t, size = h, spans = spansX, clear = outer.t - d.b },
+        { name = "right", inside = inner.r - d.r, past = d.r - outer.r, size = w, spans = spansY, clear = d.l - outer.r },
+        { name = "bottom", inside = inner.b - d.b, past = d.b - outer.b, size = h, spans = spansX, clear = d.t - outer.b },
+    }
+    for _, s in ipairs(sides) do
+        if s.clear >= 0 then
+            -- Wholly beside the box: a neighbour, so the gap rule applies.
+            return if s.clear < minGap then string.format("sits %.0f px beside its %s edge (keep %.0f px)", s.clear, s.name, minGap) else nil
+        end
+    end
+    for _, s in ipairs(sides) do
+        if not s.spans or s.inside >= touch then
+            continue
+        elseif s.inside >= 0 then
+            return string.format("touches the %s edge from inside (%.0f px): keep %.0f px inside, or break out by %d%% of its size", s.name, s.inside, touch, SPACING.breakOut * 100)
+        elseif s.past < SPACING.breakOut * s.size then
+            return string.format("grazes the %s edge (%.0f px past it, %d%% of its size): move it %.0f px inside, or break out by %d%%", s.name, s.past, math.floor(100 * s.past / math.max(s.size, 1)), touch, SPACING.breakOut * 100)
+        end
+    end
+    return nil
+end
+
+-- Padding inside a drawn box: `content` is what its children draw (text by its caps, deliberate
+-- break-outs by their part inside), `inner` the box less an Inner stroke. `band`: the box spans
+-- its container (a title bar), so a narrow centred title is fine.
+local function paddingIssues(inner: any, content: any, minGap: number, band: boolean): { string }
+    local found = {}
+    local w, h = inner.r - inner.l, inner.b - inner.t
+    local L, R, T, B = content.l - inner.l, inner.r - content.r, content.t - inner.t, inner.b - content.b
+    if math.max(L, R) > 0.25 * w and math.abs(L - R) > 0.12 * w then
+        table.insert(found, string.format("%.0f px empty on the left, %.0f px on the right of %.0f px", L, R, w))
+    end
+    if math.max(T, B) > 0.3 * h and math.abs(T - B) > 0.15 * h then
+        table.insert(found, string.format("%.0f px empty above, %.0f px below of %.0f px", T, B, h))
+    end
+    -- Opposite paddings that are both small should match.
+    local function even(a: number, b: number, size: number, axis: string)
+        if a >= 0 and b >= 0 and math.max(a, b) < 0.25 * size and math.abs(a - b) > math.max(minGap / 2, 0.4 * math.max(a, b)) then
+            table.insert(found, string.format("%s padding %.0f / %.0f px", axis, a, b))
+        end
+    end
+    even(L, R, w, "left/right")
+    even(T, B, h, "top/bottom")
+    if #found == 0 and not band and w > 2 * h and content.r - content.l < 0.5 * w then
+        table.insert(found, string.format("the content fills %d%% of the width", math.floor(100 * (content.r - content.l) / w)))
+    end
+    return found
+end
+
+-- The spacing checks on one laid-out view (see lintView): siblings closer than the minimum gap
+-- as drawn (`crowded`), edges that touch or graze a box they sit in (`near_edge`), and padding
+-- that leaves one side of a box empty or uneven (`lopsided`).
+local function spacingChecks(view: any, add: (string, Instance, string?) -> ())
+    local screen: Vector2, origin: Vector2 = view.screen, view.origin
+    local area = { l = origin.X, t = origin.Y, r = origin.X + screen.X, b = origin.Y + screen.Y }
+    local minGap = math.max(SPACING.floor, SPACING.gap * screen.Y / 1080)
+    local touch = math.max(SPACING.touch, SPACING.touch * screen.Y / 1080)
+
+    local function rectOf(g: Instance): any
+        local p, s = (g :: any).AbsolutePosition, (g :: any).AbsoluteSize
+        return { l = p.X, t = p.Y, r = p.X + s.X, b = p.Y + s.Y }
+    end
+    local function grown(r: any, by: number): any
+        return { l = r.l - by, t = r.t - by, r = r.r + by, b = r.b + by }
+    end
+    local function union(a: any, b: any): any
+        if not a or not b then
+            return a or b
+        end
+        return { l = math.min(a.l, b.l), t = math.min(a.t, b.t), r = math.max(a.r, b.r), b = math.max(a.b, b.b) }
+    end
+    local function clipped(a: any, by: any): any
+        if not a then
+            return nil
+        end
+        local r = { l = math.max(a.l, by.l), t = math.max(a.t, by.t), r = math.min(a.r, by.r), b = math.min(a.b, by.b) }
+        return if r.l < r.r and r.t < r.b then r else nil
+    end
+    local function meets(a: any, b: any): boolean
+        return a.l < b.r and b.l < a.r and a.t < b.b and b.t < a.b
+    end
+    -- A helper's value from a real child, else from a ::pseudo rule, else nil.
+    local function helper(g: Instance, className: string, prop: string): any
+        local real = g:FindFirstChildWhichIsA(className)
+        local ok, v = pcall(function()
+            return if real then (real :: any)[prop] else (g :: any):GetStyled(prop, "::" .. className)
+        end)
+        return if ok then v else nil
+    end
+    -- A UIStroke's px: (outside the box, inside the box, around the glyphs).
+    local function strokeOf(g: Instance): (number, number, number)
+        local th = helper(g, "UIStroke", "Thickness")
+        if type(th) ~= "number" or th <= 0 or (helper(g, "UIStroke", "Transparency") or 0) >= 1 or helper(g, "UIStroke", "Enabled") == false then
+            return 0, 0, 0
+        end
+        if isTextObject(g) and helper(g, "UIStroke", "ApplyStrokeMode") ~= Enum.ApplyStrokeMode.Border then
+            return 0, 0, th -- Contextual on text outlines the glyphs
+        end
+        if helper(g, "UIStroke", "StrokeSizingMode") == Enum.StrokeSizingMode.ScaledSize then
+            th *= math.min((g :: any).AbsoluteSize.X, (g :: any).AbsoluteSize.Y)
+        end
+        local where = helper(g, "UIStroke", "BorderStrokePosition")
+        local name = if typeof(where) == "EnumItem" then where.Name else "Outer"
+        if name == "Inner" then
+            return 0, th, 0
+        elseif name == "Center" then
+            return th / 2, th / 2, 0
+        end
+        return th, 0, 0
+    end
+    local function drawsBox(g: Instance): boolean
+        local out, inn = strokeOf(g)
+        return styled(g, "BackgroundTransparency") < 0.95 or out > 0 or inn > 0
+    end
+    local function isText(g: Instance): boolean
+        return isTextObject(g) and (g :: any).Text ~= ""
+    end
+    -- Where a text object's ink is: TextBounds placed by its alignment inside the padding, less
+    -- the empty band above the caps and below the baseline (18% each, measured on FredokaOne and
+    -- BuilderSans), unless the text has descenders. optical: the caps box, for balance.
+    local function glyphs(g: Instance, optical: boolean?): any
+        local box = rectOf(g)
+        local w, h = box.r - box.l, box.b - box.t
+        local function pad(side: string, base: number): number
+            local u = helper(g, "UIPadding", "Padding" .. side)
+            return if typeof(u) == "UDim" then u.Scale * base + u.Offset else 0
+        end
+        box = { l = box.l + pad("Left", w), r = box.r - pad("Right", w), t = box.t + pad("Top", h), b = box.b - pad("Bottom", h) }
+        local tb: Vector2 = (g :: any).TextBounds
+        local xa, ya = styled(g, "TextXAlignment"), styled(g, "TextYAlignment")
+        local x = if xa == Enum.TextXAlignment.Center then box.l + (box.r - box.l - tb.X) / 2 elseif xa == Enum.TextXAlignment.Right then box.r - tb.X else box.l
+        local y = if ya == Enum.TextYAlignment.Center then box.t + (box.b - box.t - tb.Y) / 2 elseif ya == Enum.TextYAlignment.Bottom then box.b - tb.Y else box.t
+        local descends = not optical and string.find((g :: any).ContentText, "[gjpqy,;Q_]") ~= nil
+        local _, _, around = strokeOf(g)
+        return grown({ l = x, t = y + 0.18 * tb.Y, r = x + tb.X, b = y + (if descends then 1 else 0.82) * tb.Y }, around)
+    end
+    -- What an element draws by itself: its box and outer stroke, its image (Fit: a centred
+    -- square), its glyphs, turned by its Rotation.
+    local function drawnSelf(g: Instance, optical: boolean?): any
+        local box = rectOf(g)
+        local out = strokeOf(g)
+        local acc = if drawsBox(g) then grown(box, out) else nil
+        if (g:IsA("ImageLabel") or g:IsA("ImageButton")) and styled(g, "Image") ~= "" and styled(g, "ImageTransparency") < 0.95 then
+            local img = box
+            if styled(g, "ScaleType") == Enum.ScaleType.Fit then
+                local side, cx, cy = math.min(box.r - box.l, box.b - box.t), (box.l + box.r) / 2, (box.t + box.b) / 2
+                img = { l = cx - side / 2, t = cy - side / 2, r = cx + side / 2, b = cy + side / 2 }
+            end
+            acc = union(acc, img)
+        end
+        if isText(g) then
+            acc = union(acc, glyphs(g, optical))
+        end
+        local turn = styled(g, "Rotation")
+        if acc and type(turn) == "number" and turn % 360 ~= 0 then
+            local a, cx, cy = math.rad(turn), (box.l + box.r) / 2, (box.t + box.b) / 2
+            local c, s = math.abs(math.cos(a)), math.abs(math.sin(a))
+            local hw, hh = (acc.r - acc.l) / 2, (acc.b - acc.t) / 2
+            local mx, my = (acc.l + acc.r) / 2 - cx, (acc.t + acc.b) / 2 - cy
+            local nx, ny = cx + mx * math.cos(a) - my * math.sin(a), cy + mx * math.sin(a) + my * math.cos(a)
+            local rw, rh = hw * c + hh * s, hw * s + hh * c
+            acc = { l = nx - rw, t = ny - rh, r = nx + rw, b = ny + rh }
+        end
+        return acc
+    end
+    local function clips(g: Instance): boolean
+        return g:IsA("ScrollingFrame") or styled(g, "ClipsDescendants") == true
+    end
+    -- An element and its shown descendants as drawn, clipped where a clipping element cuts them.
+    local plain, optic: { [Instance]: any } = {}, {}
+    local function drawnTree(g: Instance, optical: boolean?): any
+        local slot = if optical then optic else plain
+        if slot[g] ~= nil then
+            return slot[g] or nil
+        end
+        local acc = drawnSelf(g, optical)
+        local window = if clips(g) then rectOf(g) else nil
+        for _, c in ipairs(g:GetChildren()) do
+            if c:IsA("GuiObject") and styled(c, "Visible") then
+                local r = drawnTree(c, optical)
+                acc = union(acc, if window then clipped(r, window) else r)
+            end
+        end
+        slot[g] = acc or false
+        return acc
+    end
+    -- Cut off by a clipping ancestor or the screen: its balance can't be judged from what shows.
+    local function cutOff(g: Instance): boolean
+        local box = rectOf(g)
+        if not rectContains(area, box) then
+            return true
+        end
+        local a = g.Parent
+        while a and a:IsA("GuiObject") and a ~= view.root do
+            if clips(a) and not rectContains(rectOf(a), box) then
+                return true
+            end
+            a = a.Parent
+        end
+        return false
+    end
+
+    local parents: { Instance } = { view.root }
+    for _, d in ipairs(view.root:GetDescendants()) do
+        if d:IsA("GuiObject") and isVisibleChain(d) then
+            table.insert(parents, d)
+        end
+    end
+    for _, p in ipairs(parents) do
+        local kids = {}
+        for _, c in ipairs(p:GetChildren()) do
+            local r = if c:IsA("GuiObject") and styled(c, "Visible") then drawnTree(c) else nil
+            -- A panel parked off-screen (a closed state) is not drawn.
+            if r and meets(r, area) then
+                table.insert(kids, { c = c, r = r })
+            end
+        end
+        for i = 1, #kids do
+            for j = i + 1, #kids do
+                local g = crowdedGap(kids[i].r, kids[j].r, minGap)
+                if g then
+                    add("crowded", kids[i].c, string.format("%.0f px from %s as drawn (strokes, text and icons included); keep %.0f px, or overlap on purpose by %d%%", g, kids[j].c.Name, minGap, SPACING.breakOut * 100))
+                end
+            end
+        end
+        if p == view.root or not drawsBox(p) or (p :: any).AbsoluteSize.X <= 24 then
+            continue
+        end
+        -- The element's own text against its children (a coin icon beside a price) and its rim.
+        if isText(p) then
+            local ink = glyphs(p)
+            for _, k in ipairs(kids) do
+                local g = crowdedGap(k.r, ink, minGap)
+                if g then
+                    add("crowded", k.c, string.format("%.0f px from %s's text as drawn; keep %.0f px", g, p.Name, minGap))
+                end
+            end
+            local out, inn = strokeOf(p)
+            local box = rectOf(p)
+            local msg = nearEdge(box, grown(box, -inn), grown(box, out), ink, touch, minGap)
+            if msg then
+                add("near_edge", p, "its text " .. msg)
+            end
+        end
+        if p:IsA("ScrollingFrame") or cutOff(p) then
+            continue
+        end
+        local out, inn = strokeOf(p)
+        local box = rectOf(p)
+        local inner, outer = grown(box, -inn), grown(box, out)
+        local content = if isText(p) then glyphs(p, true) else nil
+        for _, k in ipairs(kids) do
+            local o, r = drawnTree(k.c, true), k.r
+            local breaks = outer.l - r.l >= SPACING.breakOut * (r.r - r.l) or r.r - outer.r >= SPACING.breakOut * (r.r - r.l)
+                or outer.t - r.t >= SPACING.breakOut * (r.b - r.t) or r.b - outer.b >= SPACING.breakOut * (r.b - r.t)
+            content = union(content, if breaks then clipped(o, box) else o)
+        end
+        if content then
+            local parent = p.Parent
+            local band = parent ~= nil and parent:IsA("GuiObject") and (p :: any).AbsoluteSize.X >= 0.9 * (parent :: any).AbsoluteSize.X
+            local issues = paddingIssues(inner, content, minGap, band)
+            if #issues > 0 then
+                add("lopsided", p, table.concat(issues, "; ") .. ": centre the content or size the box to it")
+            end
+        end
+    end
+    -- Near-miss edges: each drawn element against every box it sits in, up to the root.
+    for _, g in ipairs(parents) do
+        local r = if g ~= view.root then drawnSelf(g) else nil
+        local a = g.Parent
+        while r and a and a:IsA("GuiObject") and a ~= view.root do
+            if clips(a) then
+                r = clipped(r, rectOf(a))
+            end
+            a = a.Parent
+        end
+        if not r or not meets(r, area) then
+            continue
+        end
+        a = g.Parent
+        while a and a:IsA("GuiObject") do
+            if drawsBox(a) and (a :: any).AbsoluteSize.X > 24 then
+                local out, inn = strokeOf(a)
+                local box = rectOf(a)
+                local msg = nearEdge(box, grown(box, -inn), grown(box, out), r, touch, minGap)
+                if msg then
+                    add("near_edge", g, `{a.Name}: {msg}`)
+                    break
+                end
+            end
+            if a == view.root then
+                break
+            end
+            a = a.Parent
+        end
+    end
+end
+
 -- Check the GuiObjects under view.root as laid out on a view.screen-sized
 -- screen whose top-left is view.origin. `add(code, inst, detail)` records.
 local function lintView(view: any, add: (string, Instance, string?) -> (), stats: any)
@@ -5811,6 +6164,7 @@ local function lintView(view: any, add: (string, Instance, string?) -> (), stats
             end
         end
     end
+    spacingChecks(view, add)
 end
 
 -- Style rules that can't do their job on `sg`: blocked by values set on the

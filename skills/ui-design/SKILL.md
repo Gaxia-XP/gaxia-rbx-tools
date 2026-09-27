@@ -40,6 +40,10 @@ Classic builds (§11) put the look on each instance instead. Use them only to ed
 - **Text.** `TextScaled` + `::UITextSizeConstraint` (MinTextSize 14, MaxTextSize 32–36). The box's height sets the size, so give text a height that renders at least MinTextSize on `phone_small` (lint: `text_overflow`). Two fonts at most.
 - **Color.** 1 primary + 1 accent + neutrals. Text needs 4.5:1 contrast against its background (3:1 for large text).
 - **Lists and grids** (`::UIListLayout`, `::UIGridLayout`) instead of hand-placed children. The structure build numbers children in spec order.
+- **Spacing, as drawn.** Measure gaps between what the player sees, not between layout boxes: a Border `::UIStroke` draws outside its box (a ScaledSize thickness times the box's shorter side), text draws its glyphs, and a rotated icon or one drawn bigger than its box reaches past it. Keep about 12 px between neighbours at 1080p and at least 4 px on `phone_small`, and make the gap between groups clearly larger than the gap inside a group (lint: `crowded`).
+- **No near-miss edges.** Every icon, text, and inner box sits clearly inside its box, at least 4 px from the inner rim of its stroke, or breaks out on purpose by at least a quarter of its own size (a hero icon over a button's top edge). An edge that lands on a border, or pokes past it by a few px, looks like a mistake (lint: `near_edge`).
+- **Balanced padding.** Centre the content in its box, or align it on purpose with even padding on opposite sides. Size the box to its content (AutomaticSize, or a width that fits it) instead of leaving one side more than a quarter empty (lint: `lopsided`).
+- **Room to grow.** A button that grows on `:Hover` or `:Press` (a `::UIScale` above 1) draws past its layout slot. In a list, put each button in a transparent slot frame with room for the growth, or keep the list gap larger than the growth.
 - **Layers.** One ScreenGui per layer (HUD, menus, popups) with increasing `DisplayOrder`.
 
 ## 4. The style sheet (`ui style`)
@@ -194,7 +198,7 @@ For existing classic UI, or when the user asks: store tokens with `ui theme` (`{
 
 ## 12. Check it
 
-1. `ui lint path=StarterGui.<Gui> screens=["all"]` lays the GUI out on 7 virtual screens and reports issues per screen, plus each screen's panel sizes, smallest button, and smallest text. The presets are the ScreenGui sizes of `phone_small` 640×360, `phone` 749×368 (iPhone 13 Pro), `tablet` 1024×768, `tablet_large` 1366×1024, `desktop` 1280×720, `desktop_hd` 1920×1080, and `vr` 687×678 (Quest 3). iPads differ by model: add the target's landscape size as `"WxH"` (`"1180x820"` iPad 10th gen and Air 11", `"1194x834"` iPad Pro 11", `"1133x744"` iPad mini). Fix until clean, or explain each remaining item.
+1. `ui lint path=StarterGui.<Gui> screens=["all"]` lays the GUI out on 7 virtual screens and reports issues per screen, plus each screen's panel sizes, smallest button, and smallest text. The presets are the ScreenGui sizes of `phone_small` 640×360, `phone` 749×368 (iPhone 13 Pro), `tablet` 1024×768, `tablet_large` 1366×1024, `desktop` 1280×720, `desktop_hd` 1920×1080, and `vr` 687×678 (Quest 3). iPads differ by model: add the target's landscape size as `"WxH"` (`"1180x820"` iPad 10th gen and Air 11", `"1194x834"` iPad Pro 11", `"1133x744"` iPad mini). Fix until clean, or explain each remaining item. The spacing codes (`crowded`, `near_edge`, `lopsided`) measure what is drawn, and a deliberate design (a price chip that straddles a card's edge) can still trip them: judge each one from a screenshot.
 2. `ui inspect` shows the layout as text (absolute sizes, styled colors, tags, `::` helpers): cheaper than a screenshot for checking alignment.
 3. `view screenshot` once per screen, compared side by side with the approved reference (`design show`).
 4. `look_by_eye` in the lint result lists what numbers can't show (hover and press colors, transitions, shadows, VR in Play mode). Ask the user to check those.

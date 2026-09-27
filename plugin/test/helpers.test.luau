@@ -208,5 +208,43 @@ check("targets distinct kept", #u == 2 and u[1] == car and u[2] == door, #u)
 check("targets distinct quiet", #w == 0, table.concat(w, " | "))
 u, w = distinctTargets({ firstScript, firstScript.Parent })
 check("targets shared name once", #u == 2 and #w == 1, table.concat(w, " | "))
+-- ui lint spacing: rects {l, t, r, b} as drawn
+local function R(l, t, r, b) return { l = l, t = t, r = r, b = b } end
+local function grownBy(r, by) return R(r.l - by, r.t - by, r.r + by, r.b + by) end
+-- Two buttons 10 px apart as boxes, each with a 6 px outer stroke: they overlap as drawn.
+check("crowded strokes overlap", crowdedGap(grownBy(R(0, 0, 100, 60), 6), grownBy(R(110, 0, 210, 60), 6), 12) == -2)
+check("crowded apart", crowdedGap(R(0, 0, 100, 60), R(112, 0, 212, 60), 12) == nil)
+check("crowded close", crowdedGap(R(0, 0, 100, 60), R(105, 0, 205, 60), 12) == 5)
+check("crowded inside", crowdedGap(R(0, 0, 100, 60), R(10, 10, 40, 40), 12) == nil)
+-- A badge over a card's corner overlaps half of itself on both axes: deliberate.
+check("crowded badge", crowdedGap(R(0, 0, 200, 120), R(190, -10, 210, 10), 12) == nil)
+-- Two labels in a row overlapping by 8 px of 100: a collision.
+check("crowded labels", crowdedGap(R(0, 0, 100, 20), R(92, 0, 192, 20), 12) == -8)
+check("gap apart", rectGap(R(0, 0, 10, 10), R(20, 0, 30, 10)) == 10)
+check("contains", rectContains(R(0, 0, 100, 100), R(0.5, 10, 100.5, 20)) and not rectContains(R(0, 0, 10, 10), R(5, 5, 15, 15)))
+-- A 100 px button with a 6 px outer stroke and a 40 px dice icon.
+local box, inner, outer = R(0, 0, 100, 100), R(0, 0, 100, 100), R(-6, -6, 106, 106)
+local touchMsg = nearEdge(box, inner, outer, R(30, 1, 70, 41), 4, 12)
+check("near edge touch", touchMsg ~= nil and string.find(touchMsg, "touches the top edge") ~= nil, touchMsg)
+check("near edge break-out ok", nearEdge(box, inner, outer, R(30, -20, 70, 20), 4, 12) == nil)
+local grazeMsg = nearEdge(box, inner, outer, R(30, -10, 70, 30), 4, 12)
+check("near edge graze", grazeMsg ~= nil and string.find(grazeMsg, "grazes the top edge") ~= nil, grazeMsg)
+check("near edge inside", nearEdge(box, inner, outer, R(30, 10, 70, 50), 4, 12) == nil)
+check("near edge overlay", nearEdge(box, inner, outer, R(0, 0, 100, 100), 4, 12) == nil)
+local besideMsg = nearEdge(box, inner, outer, R(110, 20, 150, 60), 4, 12)
+check("near edge beside close", besideMsg ~= nil and string.find(besideMsg, "4 px beside its right edge") ~= nil, besideMsg)
+check("near edge beside clear", nearEdge(box, inner, outer, R(130, 20, 170, 60), 4, 12) == nil)
+-- Inner stroke: content must clear the stroke drawn inside the box.
+check("near edge inner stroke", nearEdge(box, R(4, 4, 96, 96), box, R(30, 5, 70, 45), 4, 12) ~= nil)
+-- "[E] Roll" squeezed left in a wide prompt pill.
+local pill = paddingIssues(R(0, 0, 300, 60), R(10, 15, 120, 45), 12, false)
+check("padding lopsided", #pill >= 1 and string.find(pill[1], "180 px on the right") ~= nil, table.concat(pill, " | "))
+check("padding centred", #paddingIssues(R(0, 0, 300, 60), R(60, 15, 240, 45), 12, false) == 0)
+local uneven = paddingIssues(R(0, 0, 200, 60), R(6, 10, 180, 50), 12, false)
+check("padding uneven", #uneven == 1 and string.find(uneven[1], "left/right padding 6 / 20 px") ~= nil, table.concat(uneven, " | "))
+local narrow = paddingIssues(R(0, 0, 400, 60), R(140, 15, 260, 45), 12, false)
+check("padding half empty", #narrow == 1 and string.find(narrow[1], "fills 30%%") ~= nil, table.concat(narrow, " | "))
+check("padding band", #paddingIssues(R(0, 0, 400, 60), R(140, 15, 260, 45), 12, true) == 0)
+check("spacing numbers", SPACING.gap == 12 and SPACING.floor == 4 and SPACING.touch == 4 and SPACING.breakOut == 0.25)
 print(("%d passed, %d failed"):format(passed, failed))
 if failed > 0 then error("tests failed") end

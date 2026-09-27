@@ -54,7 +54,7 @@ export const chunks = {
     ...["B64", "B64_BYTES", "base64"].map(grab), // animation
     ...["planVoxels", "voxelBox"].map(grab), // build
     ...["distinctTargets"].map(grab), // instance
-    ...["luminance", "contrastRatio", "TOKEN_REF", "tokenValue"].map(grab), // ui
+    ...["luminance", "contrastRatio", "TOKEN_REF", "tokenValue", "SPACING", "rectGap", "rectContains", "crowdedGap", "nearEdge", "paddingIssues"].map(grab), // ui
     read(join(here, "helpers.test.luau")),
   ].join("\n"),
   // ui style selectors: plain Luau, so the same chunk also runs inside Studio.
