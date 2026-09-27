@@ -44,7 +44,10 @@ export async function resolveCaptureTarget({ studioTarget, sessionTarget } = {},
     if (list && list.code === "INLINE_MODE") return { label: null };
     const st = Array.isArray(list?.studios) ? list.studios.find((s) => s.studioId === sel.studioId) : null;
     if (st && typeof st.label === "string") return { label: st.label };
-    failed = list && list.code === "NO_BROKER" ? list : { error: "the target studio isn't listed", code: "UNKNOWN_TARGET" };
+    // listStudios answers {} when the request fails: a failed listing, not a missing studio
+    failed = Array.isArray(list?.studios)
+      ? { error: "the target studio isn't listed", code: "UNKNOWN_TARGET" }
+      : { error: list?.error || "broker connection lost", code: list?.code || "NO_BROKER" };
   }
   const code = failed.code || failed.error;
   if (target === null) return { label: null, code };

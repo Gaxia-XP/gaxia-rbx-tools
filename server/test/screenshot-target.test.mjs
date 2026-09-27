@@ -121,6 +121,16 @@ test("resolveCaptureTarget: a resolved studio missing from the list", async () =
   assert.equal((await resolveCaptureTarget({ studioTarget: "gone" }, b)).code, "UNKNOWN_TARGET");
 });
 
+test("resolveCaptureTarget: a failed studio listing is NO_BROKER, not a missing studio", async () => {
+  for (const list of [{}, { error: "unauthorized" }]) {
+    const b = fakeBroker({ list });
+    assert.deepEqual(await resolveCaptureTarget({}, b), { label: null, code: "NO_BROKER" });
+    const r = await resolveCaptureTarget({ studioTarget: "DEV" }, b);
+    assert.equal(r.code, "NO_BROKER");
+    assert.match(r.error, /didn't resolve \(NO_BROKER\)/);
+  }
+});
+
 // ── captureWarning ──
 
 test("captureWarning: silent without a target, or with one exact match", () => {
