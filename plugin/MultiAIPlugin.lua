@@ -11665,7 +11665,7 @@ end
 -- up). The side is carried from sample to sample, so the frames don't twist.
 -- Carried frames roll on a curve that bends in 3D (a neck that drops, then a
 -- tail that curls): with lockUp, n stays on the `up` side wherever the curve is
--- more than ~12° from vertical, so a spine's top stays on top.
+-- more than ~12 degrees from vertical, so a spine's top stays on top.
 function MeshKit.frames(S: { any }, up: Vector3?, lockUp: boolean?)
     local n = #S
     local upDir = up or Vector3.yAxis
