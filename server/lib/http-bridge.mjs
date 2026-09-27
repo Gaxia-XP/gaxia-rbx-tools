@@ -5,7 +5,8 @@
  * timeout, EADDRINUSE-fatal lifecycle, a UUID command queue with timeout +
  * late-result logging. Pure node builtins — no external deps (so `node --test`
  * runs without node_modules). Behavior must stay bit-identical to the inline
- * version that lived in server/server.mjs @ b2b4794.
+ * version that lived in server/server.mjs @ b2b4794, except that readBody now
+ * reads an oversize body to the end before its 413.
  */
 import http from "node:http";
 import { randomUUID } from "node:crypto";
@@ -40,33 +41,39 @@ export function tokenGuarded(pathname) {
 
 /**
  * Read a request body with an 8MB-class cap and a body timeout. 413 on cap,
- * 408 on timeout, single-finish guard, req.destroy on error. Extracted verbatim
- * from the inline createBridge body.
+ * 408 on timeout, single-finish guard, req.destroy on error or timeout.
+ *
+ * A body over the cap is read to the end and dropped before the 413. Closing
+ * while the client is still uploading makes TCP reset the connection, and a
+ * Windows client then loses the 413 unread (read ECONNRESET). The body timeout
+ * still bounds that read.
  */
 export function readBody(req, res, onComplete, { maxBodyBytes, bodyTimeoutMs }) {
   let body = "";
   let bytes = 0;
   let done = false;
+  const tooLarge = () => bytes > maxBodyBytes;
+  const reply413 = () => {
+    try { res.writeHead(413, { "Content-Type": "application/json" }); res.end('{"error":"payload too large"}'); } catch {}
+  };
   const finish = (fn) => { if (done) return; done = true; clearTimeout(timer); fn(); };
   const timer = setTimeout(() => {
     finish(() => {
-      try { res.writeHead(408, { "Content-Type": "application/json" }); res.end('{"error":"request timeout"}'); } catch {}
+      if (tooLarge()) reply413();
+      else try { res.writeHead(408, { "Content-Type": "application/json" }); res.end('{"error":"request timeout"}'); } catch {}
       req.destroy();
     });
   }, bodyTimeoutMs);
   req.on("data", (c) => {
     if (done) return;
     bytes += c.length;
-    if (bytes > maxBodyBytes) {
-      finish(() => {
-        try { res.writeHead(413, { "Content-Type": "application/json" }); res.end('{"error":"payload too large"}'); } catch {}
-        req.destroy();
-      });
+    if (tooLarge()) {
+      body = "";
       return;
     }
     body += c;
   });
-  req.on("end", () => finish(() => onComplete(body)));
+  req.on("end", () => finish(() => (tooLarge() ? reply413() : onComplete(body))));
   req.on("error", () => finish(() => { try { req.destroy(); } catch {} }));
 }
 
