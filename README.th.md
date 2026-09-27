@@ -1,6 +1,10 @@
-# Roblox Multi-AI (v7.5.0)
+# Roblox Multi-AI (v7.5.1)
 
 🇬🇧 [English README](README.md)
+
+### v7.5.1 — `instance delete` นับตามจริง
+- **`instance delete` ลบและนับ instance ละครั้ง:** เดิมถ้าส่ง path ที่ชี้ไป instance เดียวกันหลายครั้ง เช่น `Car.Wheel.Script` สี่ครั้งใน model ที่มีล้อชื่อ `Wheel` สี่ล้อ จะได้ `deleted: 4` ทั้งที่ลบจริงแค่ Script ของล้อแรก ตอนนี้ลบและนับ instance ละครั้ง แล้วตอบ `warnings` บอก path ที่ชี้ไป instance เดียวกัน และชื่อที่ซ้ำกับ instance อื่นในระดับเดียวกัน (path เข้าถึงได้แค่ตัวแรก ใช้ `explore find` ดูว่ามีกี่ตัว แล้วใช้ loop ใน `script run` จัดการทีละตัว) (#35)
+- **อัปเดตจาก v7.5.0:** ส่วนที่แก้อยู่ใน plugin ของ Studio เลยต้องรัน `/roblox-mcp:setup` อีกครั้งเพื่อติดตั้ง plugin ตัวใหม่ เพราะ version check เทียบแค่ major.minor เลยจะไม่เตือนให้ติดตั้งใหม่เอง
 
 ### v7.5.0 — ปั้นโมเดลใน Studio ด้วย `mesh`, ตรวจ asset จาก Creator Store และ screenshot ตรง Studio ที่สั่ง
 - **tool ใหม่ `mesh` (tool ที่ 16):** สร้าง MeshPart จาก primitive หรือแปลงจาก Part/Model เดิม แล้วปั้นต่อด้วย 34 op ได้แก่ deformer (taper, bend, twist, noise, …), แปรง sculpt 13 แบบ, extrude/inset, subdivide, mirror, สี vertex, UV และ `run` (Luau) แต่ละ call คือ undo หนึ่งขั้น source ถูกเก็บไปกับ place ส่วน `mesh publish` จะอัปโหลดเป็น Mesh asset เพื่อให้เห็นใน playtest และเกมจริง (ต้องถามผู้ใช้ก่อนทุกครั้ง) (#32)

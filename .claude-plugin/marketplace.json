@@ -6,14 +6,14 @@
   },
   "metadata": {
     "description": "Roblox MCP: AI agents that build, playtest, and visually verify Roblox games in Studio.",
-    "version": "7.5.0"
+    "version": "7.5.1"
   },
   "plugins": [
     {
       "name": "roblox-mcp",
       "displayName": "Roblox MCP",
       "description": "16 action-based Roblox Studio tools and a 7-tool Blender bridge that cover every discipline — UI, building, modeling (pixel, voxel, low-poly), animation, audio/VFX, scripting, playtesting — plus a design-first team of subagents that agree on references or concepts with you before they build.",
-      "version": "7.5.0",
+      "version": "7.5.1",
       "source": "./",
       "repository": "https://github.com/Gaxia-XP/Roblox-MCP"
     }
