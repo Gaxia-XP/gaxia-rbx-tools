@@ -34,7 +34,7 @@ local SerializationService = game:GetService("SerializationService")
 
 -- Must match the MCP server's version (server/server.mjs SERVER_VERSION); the
 -- server's studio status reports a mismatch as "plugin outdated".
-local PLUGIN_VERSION = "7.3.1"
+local PLUGIN_VERSION = "7.4.0"
 
 local SERVER_URL = "http://127.0.0.1:8765"
 local POLL_INTERVAL = 0.5
@@ -8614,42 +8614,78 @@ local function scanScripts(roots: { Instance }): { any }
     return out
 end
 
+-- An asset's top-level instances, unparented. LoadAsset only loads assets the
+-- user or Roblox owns; a free Creator Store asset by anyone else comes through
+-- GetObjects, which a plugin may call for any asset the user can take.
+local function loadAssetRoots(assetId: number): ({ Instance }?, string?)
+    local okLoad, container = pcall(function()
+        return InsertService:LoadAsset(assetId)
+    end)
+    if okLoad and container then
+        local roots = container:GetChildren()
+        for _, root in ipairs(roots) do
+            root.Parent = nil
+        end
+        container:Destroy()
+        if #roots > 0 then
+            return roots, nil
+        end
+    end
+    -- GetObjects would also load a Studio plugin's script into the place.
+    local okInfo, info = pcall(function()
+        return MarketplaceService:GetProductInfoAsync(assetId)
+    end)
+    if okInfo and info and info.AssetTypeId == Enum.AssetType.Plugin.Value then
+        return nil, "it's a Studio plugin, which the user installs from the Creator Store"
+    end
+    local okGet, objects = pcall(function()
+        return game:GetObjects("rbxassetid://" .. assetId)
+    end)
+    if okGet and #objects > 0 then
+        return objects, nil
+    end
+    local loadErr = if okLoad then "no instances" else tostring(container)
+    local getErr = if okGet then "no instances" else tostring(objects)
+    return nil, `LoadAsset: {loadErr}; GetObjects: {getErr}`
+end
+
 local function insertAsset(assetId: number, parent: Instance, retries: number, rename: string?): any
-    local model: Instance? = nil
-    local lastErr: any = nil
+    local roots: { Instance }? = nil
+    local lastErr: string? = nil
     for attempt = 1, retries do
-        local ok, res = pcall(function()
-            return InsertService:LoadAsset(assetId)
-        end)
-        if ok and res then
-            model = res
+        roots, lastErr = loadAssetRoots(assetId)
+        if roots then
             break
         end
-        lastErr = res
         if attempt < retries then
             task.wait(1.5)
         end
     end
-    if not model then
-        return { error = `LoadAsset failed (private, still in moderation, or not a model): {lastErr}` }
+    if not roots then
+        return {
+            error = `couldn't load asset {assetId} ({lastErr}). It may be paid and not owned (only the user can buy it on the Creator Store), private, still in moderation, or not an instance: use Audio ids with audio create, Video ids in a VideoFrame, fonts in a FontFace.`,
+        }
     end
-    local container = model :: Instance
+    local loaded = roots :: { Instance }
     return withRecording("MCP asset insert", function()
         local inserted: { Instance } = {}
-        for _, child in ipairs(container:GetChildren()) do
+        for _, child in ipairs(loaded) do
             if rename and child:IsA("BasePart") then
                 child.Name = rename
             end
             child.Parent = parent
             table.insert(inserted, child)
         end
-        container:Destroy()
         local paths = {}
+        local image: string? = nil
         for _, inst in ipairs(inserted) do
             table.insert(paths, pathOf(inst))
+            if inst:IsA("Decal") and (inst :: Decal).Texture ~= "" then
+                image = (inst :: Decal).Texture
+            end
         end
         local scripts = scanScripts(inserted)
-        local out: any = { ok = true, inserted = paths }
+        local out: any = { ok = true, inserted = paths, image = image }
         if #scripts > 0 then
             out.scripts = scripts
             for _, s in ipairs(scripts) do

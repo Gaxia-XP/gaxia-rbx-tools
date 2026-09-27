@@ -89,6 +89,7 @@ const CASES = {
     stop: [{}, "plugin:audio_stop"],
   },
   asset: {
+    search: [{ query: "tree" }, "local:asset_search"],
     info: [{ asset_id: 1 }, "plugin:get_asset_info"],
     insert: [{ asset_id: 1 }, "plugin:insert_model"],
     upload: [{ file: "C:/x.png" }, "local:asset_upload"],
@@ -239,6 +240,15 @@ test("mesh: shape options, placement and ops reach the plugin; defaults stay out
     { from: "Workspace.Car", replace: true }); // the plugin keeps the source's parent
   assert.deepEqual(translate("mesh", { action: "restore", path: "Workspace.Rock" }).payload, { paths: ["Workspace.Rock"] });
   assert.deepEqual(translate("mesh", { action: "publish", path: "Workspace.Rock", name: "Rock" }).payload, { path: "Workspace.Rock", name: "Rock" });
+});
+
+test("asset search passes its filters through, and needs none to browse", () => {
+  const args = {
+    query: "rain", category: "Audio", sort: "Top", limit: 5, page: "p2", free_only: false,
+    verified_only: false, audio_type: "SoundEffect", duration: [1, 4],
+  };
+  assert.deepEqual(translate("asset", { action: "search", ...args, studio_target: "abc" }), { kind: "local", op: "asset_search", args });
+  assert.deepEqual(translate("asset", { action: "search" }), { kind: "local", op: "asset_search", args: {} });
 });
 
 test("ui style, structure builds, and virtual-screen lint pass their options through", () => {

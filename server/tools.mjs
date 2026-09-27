@@ -17,7 +17,7 @@ const strs = (description) => ({ type: "array", items: { type: "string" }, descr
 const objs = (description) => ({ type: "array", items: { type: "object" }, description });
 const obj = (description) => ({ type: "object", description });
 const anyValue = (description) => ({ description });
-const action = (values) => ({ type: "string", enum: values, description: "What to do. See the tool description for each action's parameters." });
+const action = (values) => ({ type: "string", enum: values, description: "See the description." });
 
 const VALUE_FORMATS =
   "Values are converted to the property's real type: Vector3 [x,y,z] · Color3 [r,g,b] (0-1, or 0-255 if any part > 1) or \"#RRGGBB\" · " +
@@ -407,7 +407,7 @@ const VFX = {
 const AUDIO = {
   name: "audio",
   description:
-    "Sounds and mixing. Sound ids come from the user, the Creator Store (web search), or asset upload; check them with preview before using them.\n" +
+    "Sounds and mixing. Sound ids come from the user, the Creator Store (asset search category Audio), or asset upload; check them with preview before using them.\n" +
     "• preview: play `sound_id` for `duration` seconds (default 3) and report whether it loaded, its length, and name; with `position` it plays in 3D at that point.\n" +
     "• create: `items` [{sound_id, name, parent, volume, looped, playback_speed, rolloff {min, max, mode}, group, effects [{type: Reverb|Equalizer|Compressor|Echo|Chorus|Distortion|Flange|PitchShift|Tremolo, ...props}], properties{}}] and optional `groups` [{name, volume, effects}] (SoundGroups under SoundService). One undo step.\n" +
     "• inspect: every Sound and SoundGroup under `root` (default game) with id, volume, loop, group.\n" +
@@ -432,15 +432,25 @@ const AUDIO = {
 const ASSET = {
   name: "asset",
   description:
-    "Roblox assets. Never invent an asset id: take it from the user, a web search of the Creator Store, or an upload, then check it with info.\n" +
+    "Roblox assets. Never invent an asset id: find it with search, take it from the user, or upload it.\n" +
+    "• search: the Creator Store (works without Studio). `query` in `category` Model (default) | MeshPart | Decal | Audio | Video | FontFamily; only free assets by verified creators unless `free_only:false` / `verified_only:false`. `sort` (most orders only apply when browsing without a query), `limit` (default 10, max 30), `page` = the last result's next_page; for Audio `audio_type` and `duration` [min,max] s. Results: id, name, creator, votes, scripts + triangles (models), seconds (audio), price + store link when paid (only the user can buy), thumbnail URL (look with design fetch). Use them: Model/MeshPart/Decal → insert; Audio → audio preview/create; Video → VideoFrame.Video; FontFamily → a FontFace {family: \"rbxassetid://<id>\"}.\n" +
     "• info: name, creator, type, price of `asset_id`.\n" +
-    "• insert: put `asset_id` into `parent` (default Workspace); lists the scripts inside and flags risky ones (remote requires, getfenv, obfuscation), since free models can carry backdoors. `retry:true` waits for a fresh upload to finish moderation.\n" +
+    "• insert: put `asset_id` (a model, mesh part, decal, or package: the user's own or any free Creator Store asset) into `parent` (default Workspace) where it was saved; move it with build pivot/drop. Lists the scripts inside and flags risky ones (remote requires, getfenv, obfuscation), since free models can carry backdoors; a decal also returns the `image` id that ImageLabel.Image needs. `retry:true` waits for a fresh upload to finish moderation.\n" +
     "• upload: upload a local `file` via Open Cloud (needs ROBLOX_OPEN_CLOUD_API_KEY + ROBLOX_OPEN_CLOUD_CREATOR_ID): .png/.jpg/.bmp/.tga → Decal (image), .mp3/.ogg/.wav/.flac → Audio, .fbx/.glb/.gltf/.obj/.rbxm → Model, .rbxm with `asset_type: Animation`. Returns the asset id.\n" +
     "• import: bring a Blender export (`file`, .glb) into Studio as a mesh under `parent`, via Open Cloud, or an EditableMesh without a key (first mesh only, geometry only).",
   inputSchema: {
     type: "object",
     properties: {
-      action: action(["info", "insert", "upload", "import"]),
+      action: action(["search", "info", "insert", "upload", "import"]),
+      query: str("search: keywords (leave out to browse the category)."),
+      category: { type: "string", enum: ["Model", "MeshPart", "Decal", "Audio", "Video", "FontFamily"], description: "search: asset type (default Model)." },
+      sort: { type: "string", enum: ["Relevance", "Trending", "Top", "Ratings", "CreateTime", "UpdatedTime"], description: "search: order (default Relevance; CreateTime/UpdatedTime = newest first)." },
+      limit: num("search: results per page (default 10, max 30)."),
+      page: str("search: next_page from the previous search."),
+      free_only: bool("search: only free assets (default true)."),
+      verified_only: bool("search: only verified creators (default true)."),
+      audio_type: { type: "string", enum: ["Music", "SoundEffect"], description: "search Audio: kind of sound." },
+      duration: nums("search Audio: [min, max] length in seconds."),
       asset_id: num("info/insert: asset id."),
       info_type: { type: "string", enum: ["Asset", "Bundle"], description: "info: kind of id (default Asset)." },
       parent: str("insert/import: parent path (default Workspace)."),
@@ -459,19 +469,19 @@ const MESH = {
   name: "mesh",
   description:
     "Model, sculpt and vertex-paint quad MeshParts (EditableMesh). " +
-    "The editable source saves with the place; the shown mesh lasts the session until `publish`. Each call is one undo step. Max 20,000 triangles (quad = 2) per part.\n" +
+    "The source saves with the place; the shown mesh lasts the session until `publish`. One undo step per call. Max 20,000 triangles (quad = 2) per part.\n" +
     "• create: MeshPart from `shape` or `from`, then `ops`.\n" +
     "• edit: run `ops` on `path` (or just set `collision`); a failing op changes nothing.\n" +
     "• info: every mesh part's state, or stats and origin of `path`/`paths`.\n" +
     "• restore: rebake meshes lost when the place reopened.\n" +
     "• publish: upload `path` as a Mesh asset (moderated) and show it in live games. Ask the user first.\n" +
-    "ops {op,...} in local coordinates (origin = pivot) unless `space` world: " +
-    "add {shape…,position,rotation,color | from}, move {offset}, rotate {rotation,about}, scale {factor}, twist {axis,angle}, taper {axis,factor}, bend {axis,toward,angle}, " +
-    "noise {amount,scale,octaves,seed,along}, jitter, inflate {amount}, spherify {factor}, smooth {iterations,factor}, flatten {axis,value}, wave {axis,along,amplitude,wavelength}, " +
-    "stroke {brush draw|layer|inflate|crease|blob|clay|smooth|flatten|scrape|fill|pinch|nudge|grab,points,radius,strength,amount,falloff,symmetry,invert,offset}, " +
-    "subdivide {levels,smooth,crease_angle}, extrude {where,distance,individual}, inset {where,amount,depth}, delete {where}, flip, triangulate, quadify, mirror {axis,side +|- (half kept),cut}, solidify {thickness}, weld, clean, " +
-    "paint {color,where,mode faces|verts}, gradient {axis,stops}, color_noise, cavity, uv {mode box|planar|cylinder|sphere}, shade {smooth}, origin {to center|bottom|top|[x,y,z]}, run {code: Luau on `mesh` with `kit`}. " +
-    "`where`: sphere {center,radius} (+falloff), box {min,max}, above/below (+axis), side top|bottom|front|back|left|right|sides (+angle), normal, random, invert, blend.",
+    "ops {op,...} in local coordinates (origin = pivot) unless `space` world; all parameters in the studio-tools skill §11: " +
+    "add {shape…,position,rotation,color | from}, move {offset}, rotate {rotation,about}, scale {factor}, twist/taper/bend {axis,angle|factor}, " +
+    "noise {amount,scale}, jitter, inflate, spherify, smooth {iterations}, flatten {axis,value}, wave {axis,along,amplitude,wavelength}, " +
+    "stroke {brush draw|layer|inflate|crease|blob|clay|smooth|flatten|scrape|fill|pinch|nudge|grab,points,radius,strength}, " +
+    "subdivide {levels}, extrude {where,distance}, inset {where,amount}, delete {where}, flip, triangulate, quadify, mirror {axis,side}, solidify {thickness}, weld, clean, " +
+    "paint {color,where}, gradient {axis,stops}, color_noise, cavity, uv {mode}, shade {smooth}, origin {to}, run {code: Luau on `mesh` with `kit`}. " +
+    "`where`: sphere {center,radius}, box {min,max}, above/below, side top|bottom|front|back|left|right|sides, normal, random, invert, blend.",
   inputSchema: {
     type: "object",
     properties: {
@@ -489,11 +499,11 @@ const MESH = {
       rings: num("create: capsule/torus/cap rings."),
       detail: num("create sphere: resolution."),
       kind: str("create sphere: quad (default)|uv|ico."),
-      top_scale: num("create cylinder/cone: top radius scale (cone 0)."),
-      caps: bool("create cylinder/cone: end caps."),
+      top_scale: num("create: top radius scale (cone 0)."),
+      caps: bool("create: cylinder end caps."),
       from: str("create: Part/MeshPart/Model to convert."),
       replace: bool("create from: remove the original."),
-      position: nums("create: pivot position (default: on the ground, or where `from` is)."),
+      position: nums("create: pivot position (default: on the ground, or at `from`)."),
       rotation: nums("create: degrees."),
       cframe: anyValue("create: placement."),
       name: str("create: part name. publish: asset name."),
@@ -504,7 +514,7 @@ const MESH = {
       smooth: anyValue("create: flat|smooth|degrees."),
       collision: { type: "string", enum: ["box", "hull", "default", "precise"], description: "create/edit/publish: collision fidelity (else kept)." },
       description: str("publish: asset description."),
-      force: bool("restore: also rebake parts that still show (not published ones)."),
+      force: bool("restore: also rebake shown parts (not published ones)."),
     },
     required: ["action"],
   },
@@ -663,7 +673,7 @@ export const LOCAL_ONLY_TOOLS = new Set(["design"]);
 const STUDIO_TARGET_PROP = {
   studio_target: {
     type: "string",
-    description: "Optional studioId or studio label to route this call to one Studio (multi-Studio setups); \"all\" fans out to every Studio. Omit normally.",
+    description: "Route to one Studio (id or label) or \"all\"; omit normally.",
   },
 };
 

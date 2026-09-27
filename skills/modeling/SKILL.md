@@ -31,7 +31,7 @@ When you work from a brief with no user in the loop, follow the brief's referenc
 | Organic or curved props (rocks, trees, crystals, mushrooms, stylized heads), bent/twisted/tapered shapes, vertex-colored low-poly, parts that should become one mesh | the `mesh` tool in Studio (§5) |
 | UV textures, skinned meshes, hero models that need hand-made topology, or a model the user wants as a Blender file | Blender (`blender_*` tools), then `asset import` |
 | Big or detailed voxel models | `blender_model voxels`: one mesh, outer faces only, palette texture (one MeshPart) |
-| Common real-world props (a chair, a car) the user doesn't need custom | a Creator Store model the user picks: `asset insert`, then check its scripts |
+| Common real-world props (a chair, a car) the user doesn't need custom | a free Creator Store model: `asset search`, show the user the candidates, `asset insert` the pick, then check its scripts |
 
 ## 3. Style techniques
 

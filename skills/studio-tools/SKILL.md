@@ -27,7 +27,7 @@ Each tool is one discipline; `action` picks the operation. A call missing a para
 | `animation` | `rig`, `joints`, `create`, `preview`, `stop`, `info`, `publish` |
 | `vfx` | `create`, `emit`, `presets` |
 | `audio` | `preview`, `create`, `inspect`, `stop` |
-| `asset` | `info`, `insert`, `upload`, `import` |
+| `asset` | `search` (the Creator Store), `info`, `insert`, `upload`, `import` |
 | `mesh` | `create`, `edit`, `info`, `restore`, `publish` (EditableMesh modeling, §11) |
 | `playtest` | `start`, `stop`, `run`, `console`, `input`, `player`, `move`, `walk`, `npc`, `give_tool`, `fire_remote`, `profile` |
 | `view` | `screenshot`, `diff`, `camera`, `select`, `highlight`, `marker`, `clear` |
@@ -131,8 +131,9 @@ Every write is one undo step.
 - `instance undo/redo` step Studio's shared history, including other agents' and the user's edits. Only undo your own last write, and only when nothing else is editing. Otherwise fix forward.
 - Don't start Play while other agents edit the same Studio.
 - `view highlight` and `view marker` are debug-only (never saved with the place). `view clear` removes them; do it before you report done.
-- Asset ids (models, sounds, images, animations) come from the user, a Creator Store search, or an upload, and are checked with `asset info` or `audio preview`. Never invent one.
-- `asset insert` lists the scripts inside and flags risky ones. Read or delete flagged scripts before any playtest.
+- Asset ids (models, sounds, images, animations) come from the user, `asset search` (the Creator Store), or an upload, and are checked with `asset info` or `audio preview`. Never invent one.
+- `asset search` shows only free assets by verified creators unless you ask otherwise; a paid asset can't be inserted until the user buys it.
+- `asset insert` takes the user's own assets and any free Creator Store model, mesh part, or decal. It lands where it was saved (move it with `build pivot`/`drop`), lists the scripts inside, and flags risky ones. Read or delete flagged scripts before any playtest.
 
 ## 10. Gotchas
 
@@ -154,6 +155,11 @@ Every write is one undo step.
 
 `mesh create` makes one MeshPart from a primitive `shape` (or converts `from` a Part, MeshPart, or Model), then runs `ops` in order; `mesh edit path=… ops=[…]` continues on it later. Each call is one undo step, and a failing op stops the call with nothing changed.
 
+- **Op parameters.** Most ops also take `where` (below).
+  - Shapes and deformers: `add` {shape and its create options, position, rotation, color | from}, `move` {offset}, `rotate` {rotation, about}, `scale` {factor, about}, `twist` {axis, angle}, `taper` {axis, factor}, `bend` {axis, toward, angle}, `noise` {amount, scale, octaves, seed, along: normal|xyz}, `jitter` {amount, seed}, `inflate` {amount}, `spherify` {factor, radius, about}, `smooth` {iterations, factor, keep_volume, move_boundary}, `flatten` {axis, value, factor}, `wave` {axis, along, amplitude, wavelength, phase}.
+  - `stroke` {brush: draw|layer|inflate|crease|blob|clay|smooth|flatten|scrape|fill|pinch|nudge|grab, points, radius, strength or amount, falloff, spacing, symmetry, invert, offset, normal}.
+  - Topology: `subdivide` {levels, smooth, crease_angle}, `extrude` {distance, along, individual}, `inset` {amount, depth}, `delete`, `flip`, `triangulate`, `quadify` {angle}, `mirror` {axis, side: +|-, cut, tolerance}, `solidify` {thickness}, `weld` {distance}, `clean`.
+  - Look: `paint` {color, mode: faces|verts}, `gradient` {axis, stops, from, to}, `color_noise` {amount, scale, seed}, `cavity` {strength, blur}, `uv` {mode: box|planar|cylinder|sphere, axis, scale}, `shade` {smooth}, `origin` {to: center|bottom|top|[x,y,z]}, `run` {code}.
 - **Coordinates.** Ops take mesh-local studs with the origin at the part's pivot (a pivot moved with Edit Pivot becomes the origin). A primitive is centered on it, at `position`; without `position`/`cframe` the part rests on the ground (lowest point at y = 0) at the world origin. `origin {to: "bottom"}` moves the pivot; `mesh info path=…` returns `size` and the world `origin`.
 - **`space: "world"`** makes points, directions, heights (`above`/`below`, flatten `value`, gradient `from`/`to`), `where` boxes and sides, axis names, rotations, scale factors, and added shapes follow the world, also on rotated parts; a world `wave`, `noise`, or `color_noise` lines up across neighboring parts. `mirror`, `uv`, `origin {to}`, and stroke `symmetry` always use the mesh's own axes. In an unplaced `create`, world-space ops see the part already resting on the ground.
 - **Saved vs shown.** The editable source (quads, colors, UVs) is saved with the place in `ServerStorage.McpMeshes`; the shown mesh lasts the Studio session. After the place reopens, mesh parts show as boxes until `mesh restore` (or the next edit); one restore is one undo step, and parts showing their published asset are left alone. `mesh info` reports `source`, `shown`, and `published` per part.
