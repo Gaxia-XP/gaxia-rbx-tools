@@ -1,6 +1,15 @@
-# Roblox Multi-AI (v7.4.1)
+# Roblox Multi-AI (v7.5.0)
 
 🇬🇧 [English README](README.md)
+
+### v7.5.0 — ปั้นโมเดลใน Studio ด้วย `mesh`, ตรวจ asset จาก Creator Store และ screenshot ตรง Studio ที่สั่ง
+- **tool ใหม่ `mesh` (tool ที่ 16):** สร้าง MeshPart จาก primitive หรือแปลงจาก Part/Model เดิม แล้วปั้นต่อด้วย 34 op ได้แก่ deformer (taper, bend, twist, noise, …), แปรง sculpt 13 แบบ, extrude/inset, subdivide, mirror, สี vertex, UV และ `run` (Luau) แต่ละ call คือ undo หนึ่งขั้น source ถูกเก็บไปกับ place ส่วน `mesh publish` จะอัปโหลดเป็น Mesh asset เพื่อให้เห็นใน playtest และเกมจริง (ต้องถามผู้ใช้ก่อนทุกครั้ง) (#32)
+- **`span: [a, b]`:** วางชิ้นที่เอียงหรือนอนอยู่ เช่น ท่อนไม้ คาน เสา เชือก หรือแผ่นหลังคา ด้วยจุดปลายสองจุดได้เลย ไม่ต้องคำนวณมุมเอง (#32)
+- **เตือนชิ้นที่ลอย:** `create` และ `edit` จะบอกชิ้นที่ไม่ได้ติดกับอะไรเลย พร้อมตำแหน่งของแต่ละชิ้น (#32)
+- **skill ใหม่ `mesh-modeling`:** มีกฎ build sheet pattern blueprint ที่ทดสอบแล้ว และ checklist ตรวจ preview ช่วยให้ agent ที่ reasoning ต่ำปั้นงานได้ใกล้ agent ระดับสูง roblox-builder โหลด skill นี้ให้อัตโนมัติ (#32)
+- **skill ใหม่ `asset-vetting`:** เปลี่ยนการเลือก asset จาก Creator Store ให้เป็นด่านผ่าน/ไม่ผ่านแบบตายตัว 5 ด่าน (ตัวเลข: ฟรี, creator verified, votes ≥ 80%, งบ triangle, ไม่มีชื่อแบรนด์; หน้าตาเทียบกับสไตล์; กักไว้ใน `ServerStorage.Quarantine_<id>`; ลบ script ของคนอื่นเป็นค่าเริ่มต้น; ตรวจของที่เหลือ) agent ที่ใช้ asset โหลด skill นี้ให้อัตโนมัติ (#34)
+- **`view screenshot` / `view diff` ถ่ายหน้าต่างของ Studio ที่ call ถูกส่งไปจริง:** เดิมเวลาเปิด Studio หลายตัว มันจะถ่ายตัวที่ใช้ RAM มากที่สุด (#30)
+- **อัปเดตจาก v7.4.x:** รอบนี้เป็น minor release จึงต้องรัน `/roblox-mcp:setup` เพื่อติดตั้ง plugin ใน Studio ใหม่หนึ่งครั้ง (และ `sync-blender-addon.ps1` ถ้าใช้ Blender)
 
 ### v7.4.1 — broker ตายแล้วไม่ค้าง และ 413 ไม่หายบน Windows
 - **broker ตายแล้ว session อื่นไม่ค้าง:** เดิมถ้า session ที่เปิด broker ไว้ถูกปิด session อื่นจะเรียก tool แล้วได้ `ECONNREFUSED` หรือ `NO_BROKER` จนกว่าจะรีสตาร์ท ตอนนี้ session ที่เจอจะเลือก broker ตัวใหม่เองแล้วส่งคำสั่งซ้ำหนึ่งครั้ง (#26)
