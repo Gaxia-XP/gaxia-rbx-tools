@@ -8839,6 +8839,8 @@ local MeshKit = {}
 MeshKit.MAX_TRIS = 20000
 MeshKit.MAX_VERTS = 60000
 MeshKit.WHITE = Color3.new(1, 1, 1)
+-- The color of new color lists and of faces added to a colored mesh.
+MeshKit.fill = MeshKit.WHITE
 MeshKit.UV0 = Vector2.new(0, 0)
 
 function MeshKit.new(smooth: number?): KMesh
@@ -9012,7 +9014,7 @@ end
 function MeshKit.ensureColors(m: KMesh, fill: Color3?): { { Color3 } }
     local C: { { Color3 } } = m.C or table.create(#m.F)
     m.C = C
-    local c = fill or MeshKit.WHITE
+    local c = fill or MeshKit.fill
     for i = #C + 1, #m.F do
         C[i] = table.create(#m.F[i], c)
     end
@@ -9060,7 +9062,7 @@ function MeshKit.addFace(m: KMesh, vs: { number }, uvs: { Vector2 }?, colors: { 
         table.insert(mu, if uvs then keepU else table.create(#keepV, MeshKit.UV0))
     end
     if mc then
-        table.insert(mc, if colors then keepC else table.create(#keepV, MeshKit.WHITE))
+        table.insert(mc, if colors then keepC else table.create(#keepV, MeshKit.fill))
     end
     return #m.F
 end
@@ -9172,7 +9174,7 @@ function MeshKit.append(m: KMesh, other: KMesh, xf: ((Vector3) -> Vector3)?)
         end
         table.insert(m.F, g)
         if mc then
-            table.insert(mc, if oc then table.clone(oc[i]) else table.create(#f, MeshKit.WHITE))
+            table.insert(mc, if oc then table.clone(oc[i]) else table.create(#f, MeshKit.fill))
         end
         if mu then
             table.insert(mu, if ou then table.clone(ou[i]) else table.create(#f, MeshKit.UV0))
@@ -12345,25 +12347,21 @@ MESH_OPS.run = function(m, o, ctx)
     }
     setfenv(fn :: any, env)
     -- Colors that code creates start from the part's color, as ops seed them
-    -- (see paintsColors); the kit fills new color lists through ensureColors.
-    local ensure = MeshKit.ensureColors
+    -- (see paintsColors): new color lists and padding use MeshKit.fill.
     local seed = if m.C == nil then ctx.partColor else nil
-    if seed then
-        MeshKit.ensureColors = function(mm: KMesh, fill: Color3?)
-            return ensure(mm, fill or seed)
-        end
-    end
+    local fill = MeshKit.fill
+    MeshKit.fill = seed or fill
     local ok, res = pcall(fn :: any)
-    MeshKit.ensureColors = ensure
-    if seed and m.C ~= nil then
-        ctx.baseColor = ctx.baseColor or seed
-    end
+    MeshKit.fill = fill
     if not ok then
         return nil, "run failed: " .. tostring(res)
     end
     if type(res) == "table" and type(res.P) == "table" and type(res.F) == "table" then
         m.P, m.F, m.C, m.UV = res.P, res.F, res.C, res.UV
         m.smooth = if type(res.smooth) == "number" then res.smooth else m.smooth
+    end
+    if seed and m.C ~= nil then
+        ctx.baseColor = ctx.baseColor or seed
     end
     if #m.P > 0 and typeof(m.P[1]) ~= "Vector3" then
         return nil, "run left mesh.P with values that aren't Vector3s"
@@ -12394,7 +12392,7 @@ MESH_OPS.run = function(m, o, ctx)
                 return nil, `run left mesh.{key} out of step with mesh.F (one list per face, one entry per corner); use kit.addFace / kit.filterFaces, or set mesh.{key} = nil`
             end
             if key == "C" then
-                MeshKit.ensureColors(m)
+                MeshKit.ensureColors(m, seed)
             else
                 MeshKit.ensureUV(m)
             end
@@ -12648,6 +12646,26 @@ local function prepareBake(m: KMesh, fidelity: Enum.CollisionFidelity, render: E
     return { fresh = fresh, size = (hi - lo):Max(Vector3.one * 0.001), center = center, faces = MeshKit.faceKinds(shown) }, nil
 end
 
+-- The joints and weld constraints holding `part`.
+local function jointsOf(part: BasePart): { Instance }
+    local joints: { Instance } = part:GetJoints()
+    if not part:IsDescendantOf(workspace) then
+        -- GetJoints finds nothing outside Workspace (a Tool in StarterPack, a
+        -- template in storage): search the part's top-level container
+        local scope: Instance = part
+        while scope.Parent and scope.Parent ~= game and scope.Parent.Parent ~= game do
+            scope = scope.Parent :: Instance
+        end
+        for _, d in scope:GetDescendants() do
+            if (d:IsA("JointInstance") or d:IsA("WeldConstraint")) and ((d :: any).Part0 == part or (d :: any).Part1 == part)
+                and not table.find(joints, d) then
+                table.insert(joints, d)
+            end
+        end
+    end
+    return joints
+end
+
 -- The place side of a bake; runs inside a recording. When an existing part's
 -- frame moves (its center follows the bounds), attachments, joints, welded
 -- parts and a Tool grip keep their place in the world.
@@ -12663,22 +12681,7 @@ local function applyBake(part: MeshPart?, prep: any, m: KMesh, o: any): MeshPart
                     a.CFrame = rel * a.CFrame
                 end
             end
-            local joints: { Instance } = part:GetJoints()
-            if not part:IsDescendantOf(workspace) then
-                -- GetJoints finds nothing outside Workspace (a Tool in StarterPack,
-                -- a template in storage): search the part's top-level container
-                local scope: Instance = part
-                while scope.Parent and scope.Parent ~= game and scope.Parent.Parent ~= game do
-                    scope = scope.Parent :: Instance
-                end
-                for _, d in scope:GetDescendants() do
-                    if (d:IsA("JointInstance") or d:IsA("WeldConstraint")) and ((d :: any).Part0 == part or (d :: any).Part1 == part)
-                        and not table.find(joints, d) then
-                        table.insert(joints, d)
-                    end
-                end
-            end
-            for _, j in joints do
+            for _, j in jointsOf(part) do
                 if j:IsA("JointInstance") then
                     local ji = j :: JointInstance
                     if ji.Part0 == part then
@@ -12890,6 +12893,7 @@ handlers.mesh_create = function(payload)
     local pos = vecOf(payload.position)
     local physics: { [string]: any }? = nil
     local srcMaterial: Enum.Material? = nil
+    local converted: { BasePart } = {}
     if src then
         local s = src :: Instance
         -- The origin is the source's pivot; a Folder has none, so its bounds center.
@@ -12906,19 +12910,20 @@ handlers.mesh_create = function(payload)
         if #parts == 0 then
             return { error = `{pathOf(s)} has no visible parts to convert` }
         end
+        converted = parts
         -- The mesh keeps the source's physics: one part's settings, or for a
-        -- model anchored only if every part is (applied with replace), and
-        -- colliding if any part does.
+        -- model anchored if any part is (the merged mesh is one rigid body;
+        -- applied with replace), and colliding if any part does.
         local first = parts[1]
         physics = {
-            Anchored = true, CanCollide = false, CanQuery = false, CanTouch = false,
+            Anchored = false, CanCollide = false, CanQuery = false, CanTouch = false,
             CastShadow = first.CastShadow, Massless = first.Massless, CollisionGroup = first.CollisionGroup,
         }
         local materials: { [Enum.Material]: boolean } = {}
         local nMaterials = 0
         for _, part in parts do
             local ph = physics :: { [string]: any }
-            ph.Anchored = ph.Anchored and part.Anchored
+            ph.Anchored = ph.Anchored or part.Anchored
             ph.CanCollide = ph.CanCollide or part.CanCollide
             ph.CanQuery = ph.CanQuery or part.CanQuery
             ph.CanTouch = ph.CanTouch or part.CanTouch
@@ -12936,6 +12941,7 @@ handlers.mesh_create = function(payload)
         end
         if payload.replace == true then
             -- what goes away with the source beyond its geometry
+            -- (joints to other parts are moved onto the new part, see setup)
             local structural = { "BasePart", "Model", "Folder", "JointInstance", "WeldConstraint", "NoCollisionConstraint",
                 "DataModelMesh", "Decal", "SurfaceAppearance", "TouchTransmitter" }
             local others = 0
@@ -12952,7 +12958,7 @@ handlers.mesh_create = function(payload)
                 end
             end
             if others > 0 then
-                table.insert(ctx.warnings, `{pathOf(s)}: replace removed it with its {others} other descendant(s) (scripts, attachments, joints, ...); move any you need onto the new part, or undo`)
+                table.insert(ctx.warnings, `{pathOf(s)}: replace removed it with its {others} other descendant(s) (scripts, attachments, ...); move any you need onto the new part, or undo`)
             end
         end
         m = MeshKit.new(30)
@@ -13056,6 +13062,48 @@ handlers.mesh_create = function(payload)
                 applyProps(p :: Instance, payload.properties, errors, "properties")
             end
             if payload.replace == true and src then
+                -- joints between the source and other parts now hold the mesh
+                local inSource: { [Instance]: boolean } = {}
+                for _, cp in converted do
+                    inSource[cp] = true
+                end
+                local moved = 0
+                for _, cp in converted do
+                    for _, j in jointsOf(cp) do
+                        local a, b = (j :: any).Part0, (j :: any).Part1
+                        if a and b and not (inSource[a] and inSource[b]) then
+                            if j:IsA("JointInstance") then
+                                local ji = j :: JointInstance
+                                if inSource[a] then
+                                    ji.C0 = p.CFrame:Inverse() * (a :: BasePart).CFrame * ji.C0
+                                    ji.Part0 = p
+                                end
+                                if inSource[b] then
+                                    ji.C1 = p.CFrame:Inverse() * (b :: BasePart).CFrame * ji.C1
+                                    ji.Part1 = p
+                                end
+                            elseif j:IsA("WeldConstraint") then
+                                local wc = j :: WeldConstraint
+                                local was = wc.Enabled
+                                wc.Enabled = false
+                                if inSource[a] then
+                                    wc.Part0 = p
+                                end
+                                if inSource[b] then
+                                    wc.Part1 = p
+                                end
+                                wc.Enabled = was
+                            end
+                            if j:IsDescendantOf(src :: Instance) then
+                                j.Parent = p
+                            end
+                            moved += 1
+                        end
+                    end
+                end
+                if moved > 0 then
+                    table.insert(ctx.warnings, `moved {moved} joint(s) between {pathOf(src :: Instance)} and other parts onto the new part`)
+                end
                 src.Parent = nil -- undoable, unlike Destroy()
             end
         end,

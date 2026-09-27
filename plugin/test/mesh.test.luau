@@ -1020,6 +1020,31 @@ do
     check("color noise frame samples world points", sameC)
 end
 
+-- MeshKit.fill colors new color lists and faces added to a colored mesh
+do
+    local red = Color3.new(1, 0, 0)
+    local saved = MeshKit.fill
+    MeshKit.fill = red
+    local a = MeshKit.box(V(2, 2, 2), Vector3.one)
+    MeshKit.ensureColors(a)
+    MeshKit.append(a, MeshKit.box(V(1, 1, 1), Vector3.one))
+    local nf = #a.F
+    MeshKit.addFace(a, { 1, 2, 3 })
+    MeshKit.fill = saved
+    local allRed = true
+    for _, cc in a.C :: { { Color3 } } do
+        for _, c in cc do
+            if c ~= red then
+                allRed = false
+            end
+        end
+    end
+    check("fill seeds, pads append and addFace", allRed and #a.F == nf + 1)
+    local b = MeshKit.box(V(2, 2, 2), Vector3.one)
+    MeshKit.ensureColors(b)
+    check("fill restored to white", (b.C :: { { Color3 } })[1][1] == MeshKit.WHITE)
+end
+
 print(string.format("mesh kit: %d passed, %d failed", passed, failed))
 for _, f in failures do
     print("  FAIL " .. f)
