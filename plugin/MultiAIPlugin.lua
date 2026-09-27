@@ -13154,6 +13154,8 @@ handlers.mesh_edit = function(payload)
         return { error = opErr, done = report }
     end
     local rev = mp:GetAttribute("McpMeshRev")
+    local asset = mp:GetAttribute("McpMeshAsset")
+    local wasPublished = asset ~= nil and rev ~= nil and mp:GetAttribute("McpMeshPublishedRev") == rev
     local done, err = bakeMesh(mp, m, {
         origin = ctx.origin, id = newId, rev = (if type(rev) == "number" then rev else 0) + 1,
         label = "MCP mesh edit", collision = payload.collision,
@@ -13166,6 +13168,9 @@ handlers.mesh_edit = function(payload)
     })
     if not done then
         return { error = err }
+    end
+    if wasPublished then
+        table.insert(warnings, `this part showed its published asset {asset}; the edit shows only in this Studio session (playtests and live games show a box) until mesh publish runs again`)
     end
     if m.C and mp.Color ~= MeshKit.WHITE then
         table.insert(warnings, `vertex colors are multiplied by the part's Color ({mp.Color:ToHex()}); set it to white to see them as painted`)
