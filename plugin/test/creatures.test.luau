@@ -278,9 +278,161 @@ do
         "float: the main body note names the other floating pieces, biggest first",
         apart ~= nil
             and string.find(apart, "y 4.0 to 8.0) floats", 1, true) ~= nil
-            and string.find(apart, "2 other piece(s) float too (world centers [0.0, 2.4, 0.0] y 1.4 to 3.4, [3.0, 3.0, 0.0] y 2.8 to 3.2)", 1, true) ~= nil,
+            and string.find(apart, "2 other piece(s) float too (world centers [0.0, 2.4, 0.0] y 1.4 to 3.4 move [0.00, 0.90, 0.00]; [3.0, 3.0, 0.0] y 2.8 to 3.2 move [-1.87, 0.56, 0.00])", 1, true) ~= nil,
         apart
     )
+    -- the moves: a piece 1.5 above a body sinks 15% of its own height into it
+    check("float: the move closes the gap and sinks 15%", lifted ~= nil and string.find(lifted, "[0.0, 4.0, 0.0] y 3.5 to 4.5 move [0.00, -1.65, 0.00]", 1, true) ~= nil, lifted)
+    -- Builds one piece per function, moves each piece the note names by the
+    -- vector after it (or, when `main` is the main body's index, the main body
+    -- by its own move and only the pieces that float too), and returns the
+    -- note before and after.
+    local function afterMoves(build: { (any) -> () }, main: number?): (string?, string?)
+        local m = MeshKit.new()
+        local ranges: { { number } } = {}
+        for _, b in build do
+            local first = #m.P + 1
+            b(m)
+            table.insert(ranges, { first, #m.P })
+        end
+        local before = floatingNote(m, CFrame.new())
+        if not before then
+            return nil, nil
+        end
+        local num = "(%-?[%d%.]+)"
+        local moves: { { Vector3 } } = {}
+        local too = string.find(before, "float too", 1, true) or math.huge
+        for at, cx, cy, cz, vx, vy, vz in string.gmatch(before, `()%[{num}, {num}, {num}%] y %-?[%d%.]+ to %-?[%d%.]+ move %[{num}, {num}, {num}%]`) do
+            if not main or (at :: number) > too then
+                table.insert(moves, { V(tonumber(cx), tonumber(cy), tonumber(cz)), V(tonumber(vx), tonumber(vy), tonumber(vz)) })
+            end
+        end
+        local mainMove: Vector3? = nil
+        local mx, my, mz = string.match(before, `ove the main body by %[{num}, {num}, {num}%]`)
+        if main and mx then
+            mainMove = V(tonumber(mx), tonumber(my), tonumber(mz))
+        end
+        for idx, r in ranges do
+            local lo, hi = V(math.huge, math.huge, math.huge), V(-math.huge, -math.huge, -math.huge)
+            for i = r[1], r[2] do
+                lo, hi = lo:Min(m.P[i]), hi:Max(m.P[i])
+            end
+            local c = (lo + hi) / 2
+            local by: Vector3? = if idx == main then mainMove else nil
+            for _, mv in moves do
+                if idx ~= main and (mv[1] - c).Magnitude < 0.09 then
+                    by = mv[2]
+                    break
+                end
+            end
+            if by then
+                for i = r[1], r[2] do
+                    m.P[i] += by
+                end
+            end
+        end
+        return before, floatingNote(m, CFrame.new())
+    end
+    local function fixes(name: string, build: { (any) -> () }, main: number?)
+        local before, after = afterMoves(build, main)
+        check("float moves: " .. name, before ~= nil and after == nil, `{before}\n  after the moves: {after}`)
+    end
+    local body = function(m: any)
+        MeshKit.blob(m, V(0, 1, 0), V(2, 2, 2), 8, red)
+    end
+    fixes("a piece above a body", {
+        body,
+        function(m: any)
+            MeshKit.blob(m, V(0, 4, 0), V(1, 1, 1), 8, red)
+        end,
+    })
+    fixes("overlapping bounds but apart", {
+        body,
+        function(m: any)
+            MeshKit.blob(m, V(1.8, 2.8, 0), V(2, 2, 2), 8, red)
+        end,
+    })
+    -- an eye 0.3 in front of a head on a neck
+    fixes("an eye in front of a head", {
+        body,
+        function(m: any)
+            MeshKit.tube(m, { { p = V(0, 1.5, -0.5), w = 0.3 }, { p = V(0, 3, -1), w = 0.3 } }, { sides = 8, color = red })
+        end,
+        function(m: any)
+            MeshKit.blob(m, V(0, 3.2, -1.2), V(1.2, 1, 1.2), 10, red)
+        end,
+        function(m: any)
+            MeshKit.blob(m, V(0.3, 3.4, -2.0), V(0.3, 0.3, 0.3), 6, red)
+        end,
+    })
+    -- a head beside its neck and an eye beside the head: both move at once
+    fixes("a chain: an eye beside a head beside a neck", {
+        body,
+        function(m: any)
+            MeshKit.tube(m, { { p = V(0, 1.5, -0.5), w = 0.3 }, { p = V(0, 3, -1), w = 0.3 } }, { sides = 8, color = red })
+        end,
+        function(m: any)
+            MeshKit.blob(m, V(0, 3.6, -2.2), V(1.2, 1, 1.2), 10, red)
+        end,
+        function(m: any)
+            MeshKit.blob(m, V(0.3, 3.8, -3.1), V(0.3, 0.3, 0.3), 6, red)
+        end,
+    })
+    -- a coarse box: the move goes straight down to its top, not to a corner
+    local lamp = { function(m: any)
+        MeshKit.append(m, slab(V(4, 2, 4), V(1, 1, 1)))
+    end, function(m: any)
+        MeshKit.blob(m, V(0.4, 3.5, -0.3), V(1, 1, 1), 8, red)
+    end }
+    local lampNote = afterMoves(lamp)
+    check("float moves: straight down onto a coarse box", lampNote ~= nil and string.find(lampNote, "Move the main body by [0.00, -1.15, 0.00] (straight down onto them", 1, true) ~= nil, lampNote)
+    fixes("a piece above a coarse box (the box moves)", lamp)
+    fixes("a piece above a coarse box (the piece moves)", lamp, 2)
+    -- a rock over a coarse ramp moves square to the slope
+    local ramp = { function(m: any)
+        local r = MeshKit.primitive("plane", { size = V(128, 0, 128) }) :: any
+        MeshKit.transform(r, function(p: Vector3): Vector3
+            return V(p.X, (p.Z + 64) * 0.3125, p.Z)
+        end)
+        MeshKit.append(m, r)
+    end, function(m: any)
+        MeshKit.blob(m, V(0, 25, 0), V(1, 1, 1), 12, red)
+    end }
+    local rampBefore, rampAfter = afterMoves(ramp, 2)
+    check("float moves: straight down onto a coarse ramp", rampBefore ~= nil and string.find(rampBefore, "Move the main body by [0.00, -4.63, 0.00]", 1, true) ~= nil and rampAfter == nil, `{rampBefore}\n  after: {rampAfter}`)
+    fixes("a coarse ramp under a rock (the ramp moves)", ramp)
+    -- a tail hanging behind a body, apart from it: the lowest point is the
+    -- tail's, so the main body floats; either move fixes it
+    local tail = { function(m: any)
+        MeshKit.blob(m, V(0, 3, 0), V(2, 3, 2), 10, red)
+    end, function(m: any)
+        MeshKit.tube(m, { { p = V(0, 2.6, 1.6), w = 0.3 }, { p = V(0, 0.4, 2.6), w = 0.15 } }, { sides = 8, endCap = "point", color = red })
+    end }
+    local tailBefore = afterMoves(tail)
+    check("float moves: a tail behind a body isn't under it", tailBefore ~= nil and string.find(tailBefore, "otherwise move the main body by [0.00, -0.17, 0.66]", 1, true) ~= nil, tailBefore)
+    fixes("a tail behind a body (the tail moves)", tail)
+    fixes("a tail behind a body (the body moves)", tail, 1)
+    -- a body above four legs that stand on the ground
+    local legs: { (any) -> () } = { function(m: any)
+        MeshKit.blob(m, V(0, 3.6, 0), V(2, 2, 4), 10, red)
+    end }
+    for _, at in { V(-0.6, 0, -1.2), V(0.6, 0, -1.2), V(-0.6, 0, 1.2), V(0.6, 0, 1.2) } do
+        table.insert(legs, function(m: any)
+            MeshKit.tube(m, { { p = at + V(0, 2.2, 0), w = 0.25 }, { p = at, w = 0.2 } }, { sides = 8, color = red })
+        end)
+    end
+    local legsBefore = afterMoves(legs, 1)
+    check("float moves: a body over its legs comes straight down", legsBefore ~= nil and string.find(legsBefore, "Move the main body by [0.00, -0.9", 1, true) ~= nil, legsBefore)
+    fixes("a body above its legs (the body moves)", legs, 1)
+    fixes("a body above its legs (the legs move)", legs)
+    -- and an ear above the body: its move carries the body's move down
+    table.insert(legs, function(m: any)
+        MeshKit.blob(m, V(0.3, 4.9, -1.2), V(0.4, 0.4, 0.4), 6, red)
+    end)
+    local earBefore = afterMoves(legs, 1)
+    check("float moves: a piece on a body that comes down comes down with it", earBefore ~= nil and string.find(earBefore, "(these expect the main body to come down as above)", 1, true) ~= nil, earBefore)
+    fixes("a body above its legs with an ear above it (the body and the ear move)", legs, 1)
+    fixes("a body above its legs with an ear above it (the legs and the ear move)", legs)
     local outweighed = note(function(m)
         for i = 1, 3 do
             MeshKit.blob(m, V(i * 3 - 6, 0.5, 4), V(1, 1, 1), 6, red)
@@ -392,7 +544,8 @@ end
 do
     local a, b, c = V(0, 0, 0), V(4, 0, 0), V(0, 4, 0)
     local function d2(p: Vector3): number
-        return pointTriangleDist2(p, a, b, c)
+        local o = pointTriangleOffset(p, a, b, c)
+        return o:Dot(o)
     end
     check("dist: corner a", math.abs(d2(V(-1, -1, 0)) - 2) < 1e-9, d2(V(-1, -1, 0)))
     check("dist: corner b", math.abs(d2(V(5, -1, 0)) - 2) < 1e-9, d2(V(5, -1, 0)))

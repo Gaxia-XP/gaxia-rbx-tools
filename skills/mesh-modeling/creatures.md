@@ -10,7 +10,7 @@ Four tested creatures come with this file:
 
 Start from the closest one and change its numbers instead of writing from nothing. Every rule below was learned by rebuilding these until they looked right, and by watching other agents build new creatures from this file.
 
-**You are done when the last `create` or `edit` of every part that holds a body has no warning, and every check in section 7 is yes.** A float warning on such a part is never your last call: fix what it names and run again. A part of separate details (Neon eyes) may keep one; section 7 item 1 says when.
+**You are done only when the last `create` or `edit` result of every part has no float warning (`piece(s) float` or `the main body … floats`), and every check in section 7 is yes.** A result with a float warning is never your last call: move each piece it names by the vector after it (section 7 item 1) and run again, as many times as it takes. The one exception is a Neon part that holds only eyes or glowing spots (section 6.6). Your final report copies the last result's `warnings` of every part word for word, or says `none`.
 
 ## 1. The call
 
@@ -427,7 +427,13 @@ After each `create` or `edit`, read the result, then look from four views: `view
 - Checks 2 and 3 are about the whole creature: answer them after its last part, with the size of all its parts together (the Folder's bounding box, not one result's `size`), leaving out effect parts such as fire or a glow.
 - A check about something the creature doesn't have (spikes, wings, fire, paws, a posed head) is a yes.
 
-1. **No float warning.** In a part that holds a body, the result has no `piece(s) float` and no `the main body … floats` warning. Each names pieces by world center and height range (`[0.0, 2.2, 0.1] y 1.2 to 3.2`). Compare a floating piece's lowest y with the highest y of what it should sit on or grow from: that is the gap to close. Then sink it in as section 5 item 1 says (a tube's first knot inside, a blob half in). "The main body" is the biggest group of touching pieces, which may be a head apart from its body; `… float too` lists the rest. Fix them all, then run again. A leg or claw that stands on the ground by itself touches the ground, so no warning names it: in the top view, check that every leg, claw, wing, and tail reaches into the body. A part of separate details that sit on another part (Neon eyes, glowing spots) may warn about them (when they sit at different heights) or not: either way, check in the screenshots that each one sinks into the part it sits on. A `float check skipped` note (more than 2,000 separate pieces) means: look at every join in the screenshots yourself.
+1. **No float warning.** The last result of every part has no `piece(s) float` and no `the main body … floats` warning. The only exception is a Neon part that holds only eyes or glowing spots: check in the screenshots that each one sinks into the part it sits on. A float warning names each floating piece by its world center and height range, followed by the move that sinks it 15% into the nearest piece that can hold it: `[0.3, 3.4, -2.0] y 3.2 to 3.5 move [-0.07, -0.05, 0.19]`. Fix it in four steps:
+   1. Find the call that made each named piece: the blob, spike, or tube whose position is nearest that world center.
+   2. Add the move to that call's points: a blob's or spike's position (`V3(x, y, z) + V3(dx, dy, dz)`), every knot of a tube. For a piece built at rest and posed with `kit.pose`, add it to the pose's `to` point instead. Pieces with the same move move together.
+   3. `the main body … floats` gives two fixes, the one that fits first. When the main body stands over the pieces below it (a body over its legs), it starts with `Move the main body by …` (straight down): move the main body, and the legs stay. Otherwise it starts with the pieces below it (a tail, a stray, a claw): move each by its own vector, into the main body.
+   4. Run the same call again and read the new result. Repeat until no float warning is left. When the same piece is named again, check that the move went into every point of it.
+
+   A leg or claw that stands on the ground by itself touches the ground, so no warning names it: in the top view, check that every leg, claw, wing, and tail reaches into the body. A `float check skipped` note (more than 2,000 separate pieces) means: look at every join in the screenshots yourself.
 2. **Every element of the brief is there**, counted against the brief checklist (section 5 item 0) in the screenshots: 8 legs means 8, 7 segments means 7.
 3. **Every size is within 10% of the brief**: compare the whole creature's size (x, y, z) with the checklist's sizes.
 4. `triangles` ≤ 15,000 and `non_manifold_edges` = 0. `open_edges` from tube ends buried inside other pieces are fine (the dragon's wings have 736).
@@ -456,7 +462,7 @@ If a screenshot matches the previous one although the camera moved, Studio is in
 | eyes floating off the head or buried in it | placed by guess | the ellipsoid formula (6.6) |
 | `run left mesh.C out of step with mesh.F` | a face added to `m.F` by hand | add hand-made faces with `kit.addFace(m, ids, nil, colors)` |
 | a tail tip nobody sees | a small, dark spade | a level spade 4.4 × 2.6, red center, bone points (6.1) |
-| a head, leg, ear, or snout hanging beside the body, or a `piece(s) float` or `the main body … floats` warning | a tube that starts on (or just off) the surface of what it grows from | start its first knot inside that piece (section 5 item 1) |
+| a head, leg, ear, or snout hanging beside the body, or a `piece(s) float` or `the main body … floats` warning | a tube that starts on (or just off) the surface of what it grows from | move each piece the warning names by the vector after it (section 7 item 1); a tube's first knot starts inside what it grows from (section 5 item 1) |
 | a body like a sausage | one width along the whole spine | a deep chest, a slimmer waist, wider hips (6.9) |
 | a ruff or mane of two balls | blobs stuck on the neck's sides | one blob around the neck, turned to its slope (6.9) |
 | a snout like a cone stuck on a ball | a spike on the skull's surface | a tapering tube that starts inside the skull (6.9) |
