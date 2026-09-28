@@ -10,6 +10,8 @@ Four tested creatures come with this file:
 
 Start from the closest one and change its numbers instead of writing from nothing. Every rule below was learned by rebuilding these until they looked right, and by watching other agents build new creatures from this file.
 
+**You are done when the last `create` or `edit` result has no warning and every check in section 7 is yes.** A result with a warning is never your last call: fix what it names and run again.
+
 ## 1. The call
 
 One `mesh create` per part. Every part uses the same `position`:
@@ -144,6 +146,8 @@ Every builder takes the mesh `m` first and appends faces with a color per corner
 | `kit.faceNormal(m.P, face)` | a face's normal, to check which way a hand-made face points |
 | `kit.rng(seed)` | a seeded random function returning 0 to 1 |
 
+**Sizes:** `kit.blob` takes the whole size, like a Part's `Size`: a shell 5 wide, 1.2 tall, and 3.5 long is `Vector3.new(5, 1.2, 3.5)`. A tube's `w` and `h` are half sizes: a leg 0.4 thick is `w = 0.2`.
+
 Blend colors with `a:Lerp(b, t)`; make them with `Color3.fromHex("b3261e")`.
 
 `kit.tube` knots and options:
@@ -167,7 +171,8 @@ Write these before the first call. Scale the closest template's numbers to the b
 
 0. **The brief checklist:**
    - every element the brief names, with its count: 8 legs, 7 body segments, 5 tail segments, 2 fingers per claw, 2 eyes, suckers, a ruff, a lighter underside;
-   - every size the brief gives (length, height, width, span), each with the axis of the result's `size` it matches.
+   - every size the brief gives (length, height, width, span), each with the axis of the result's `size` it matches;
+   - how each whole size splits into pieces: a crab 5 long from the claw tips to the back, with a shell 3.5 long, has 1.5 left for the claws ahead of the shell; a stag 9 tall at the antler tips with its shoulders at 5 has 4 left for the neck, head, and antlers.
 
    Section 7 checks each line.
 1. **Where pieces join.** Every piece that grows out of another starts inside it: the first knot of a neck, leg, snout, tail, ear, finger, or horn tube lies inside the body or head it grows from, and a blob on a surface sinks half into it. A piece that only touches, or ends a little short, shows a seam or a gap. The float warning (section 7) catches every gap wider than about 0.3 studs, smaller ones only sometimes (straight above or beside a piece from 0.05), so start every piece inside and look at the joins in the screenshots.
@@ -339,6 +344,16 @@ A tentacle that curls up at its tip shows its suckers there; end it with `endCap
 
 Dogs, wolves, foxes, cats, deer, horses, bears: start from the wolf and change its numbers.
 
+0. **Scale the wolf first.** Its shoulders are 4.5 above the ground. With `local s = shoulder / 4.5`, multiply every point, `w`, `h`, and blob size in the file by `s` (a helper `local function P(x, y, z) return Vector3.new(x, y, z) * s end` keeps the file's numbers), stretch z if the brief's length differs, and only then change what the brief and the table below change. Numbers made up from nothing came out as a thin body on stilts.
+   - **The shoulder height is the top of the back**, not the spine's center: the chest knot sits at y = shoulder − its `h`. The chest is 0.4 of the shoulder height deep (the wolf: h 0.92, so 1.84 under shoulders at 4.5), and the legs show below it.
+   - What changes from the wolf (a stag built this way: the neck rises 55°, the skull's center at 6.75 over shoulders at 5):
+
+     | animal | neck and head | tail | legs |
+     |---|---|---|---|
+     | deer, horse, goat, llama | the neck rises 45–60° from the chest's front: 3 knots from the chest up into the skull. The skull's center at 1.3–1.4 × the shoulder height (a llama's 1.8), 0.15–0.2 × the body's length ahead of the chest. A longer, narrower skull; the snout as long as the skull | a deer's or a goat's is a stub: the spine ends 0.5 × s past the hips (drop the wolf's last 4 knots). A horse's hangs from the rump to 0.35 × the shoulder height | `w` × 0.7; a small dark hoof blob (0.35 × 0.3 × 0.4, times s) in place of the paw |
+     | cat | the skull 0.8 × the wolf's; the snout 0.4 × the skull's length | long and thin (w 0.15 × s), curving up at its end | `w` × 0.8 |
+     | bear | a short, thick neck; the head no higher than the shoulders | a stub | `w` × 1.4; paws × 1.4 |
+
 1. **Spine: one tube** from inside the skull through the neck, chest, waist, and hips into the tail, `lockUp = true`. Give it a body's shape, not one width:
    - the chest is the deepest point (the wolf's h 0.92);
    - the waist is 15–20% slimmer, the belly tucked up;
@@ -346,13 +361,15 @@ Dogs, wolves, foxes, cats, deer, horses, bears: start from the wolf and change i
 2. **Tail**: the spine's last 4 knots. Thin at the root (w 0.3), widest in its middle (a bushy tail: 0.5), `endCap = "point"`. It hangs low behind; a dog's curls up, a deer's is a short stub.
 3. **Neck ruff or mane**: one blob around the neck, wider than the neck, sunk into it and turned to follow its slope (`CFrame.fromOrientation(math.rad(-35), 0, 0)`). Not two balls on its sides.
 4. **Snout**: a tube that starts inside the skull and tapers forward (w 0.5 → 0.25) until its nose tip is about one skull length ahead of the skull's center (the wolf: a skull 1.56 long centered at z −3.55, the nose tip at z −5.23), with a nose blob at its tip. Color its sides and underside with the muzzle color by `sin`.
-5. **Ears**: flat tubes from inside the skull to a point: `w` across, `h` thin, `up = Vector3.new(0, 0, -1)`. Pale inside (the front, `sin` > 0), dark behind.
+5. **Ears**: flat tubes from inside the skull to a point: `w` across, `h` front to back and under half of `w` (flat, not a cone), `up = Vector3.new(0, 0, -1)`. About 0.6 × the skull's length long (1.0 for a rabbit), `w` at the root 0.3 × that length. Pale inside (the front, `sin` > 0), dark behind.
 6. **Legs**: slim tubes from inside the body, w 0.4 tapering to 0.18, with `up = Vector3.new(0, 0, -1)` so every leg's `sin` = +1 side is its front (the wolf: a darker front, cream behind).
    - A frog or a toad: each hind leg one tube folded in a Z (the hip, the knee forward, the ankle back, a long foot forward), and webbed toes: toe tubes with a `kit.membrane` between neighbors.
    - Foreleg: straight down under the chest; the wrist a little back; the paw forward.
-   - Hind leg: a thigh blob; the knee forward, the hock back, the paw under the hock.
+   - Hind leg: a thigh blob; the knee forward, the hock back, the paw under the hock. The knee knot sits at the thigh blob's lowest point, so below the body only the hock bends (the wolf: the knee at 0.64 × the hip height, the hock at 0.38). A knee below the thigh blob shows as an S-shaped kink.
    - Paw: a blob resting on the ground (center y = half its height), black pads underneath by normal (`n.Y < -0.55`).
 7. **Antlers or horns** (a deer, a goat): a tube per branch, each branch starting inside the one it grows from; build the right antler, then mirror it with the legs.
+   - Wide antlers: each beam leaves the top of the skull outward, reaches x = 1–1.3 × the head's width at its widest, then curves up and back. Beams that rise straight up read as a gazelle's horns.
+   - Tines: `kit.spike` from points on the beam (`kit.curveAt(beamSamples, u)` returns a Vector3), pointing forward and up, 0.3 × the beam's length.
 
 ### 6.10 Jointed animals: scorpions, spiders, insects, crabs ([animals/scorpion.luau](animals/scorpion.luau))
 
@@ -365,8 +382,43 @@ Dogs, wolves, foxes, cats, deer, horses, bears: start from the wolf and change i
    4. the foot on the ground at y = w, `endCap = "flat"`.
 
    The front legs sweep forward, the back legs back. Dark joint bands come from `smp.u` in the color function. Build one side's legs and mirror them.
+
+   **Joints that show** (a crab's legs with 3 bends, an insect's): with one knot per joint the curve rounds every bend into one smooth arc. Give each bend two knots, 0.12 before and 0.12 after it along the leg, so the leg runs straight between the joints and turns at them:
+
+   ```luau
+   -- J: the joints (inside the body, each bend, the foot); W: the half widths there
+   local function jointedLeg(J: { Vector3 }, W: { number }, color: Color3, dark: Color3)
+   	local knots = { { p = J[1], w = W[1] } }
+   	for i = 2, #J - 1 do
+   		table.insert(knots, { p = J[i] - (J[i] - J[i - 1]).Unit * 0.12, w = W[i] })
+   		table.insert(knots, { p = J[i] + (J[i + 1] - J[i]).Unit * 0.12, w = W[i] })
+   	end
+   	table.insert(knots, { p = J[#J], w = W[#J] })
+   	kit.tube(m, knots, { sides = 8, step = 0.06, endCap = "point", color = function(smp)
+   		for i = 2, #J - 1 do
+   			if (smp.p - J[i]).Magnitude < 0.1 then
+   				return dark -- a dark band at each joint
+   			end
+   		end
+   		return color
+   	end })
+   end
+   ```
 4. **Pincers**: an arm tube from inside the body, bent at the elbow; a hand blob; and **two finger tubes that start inside the hand**. The outer finger is fixed; the inner one curves toward it. Their tips are 0.3–0.5 apart (slightly open), `endCap = "point"`, with a dark `tipColor`.
+   - Sizes: the hand blob 0.35–0.45 × the shell's width long and 1.5 × the forearm's width; each finger as long as the hand, `w` at its root 0.3 × the hand's height. Shorter fingers read as a ball with two spikes.
+   - Reach: the whole claw ends where the brief's length allows (section 5 item 0). A crab holds its claws in front of its face, the elbows out to the sides.
 5. **A spider**: a round abdomen blob behind a smaller head-chest blob, the two overlapping; 8 legs, all starting inside the head-chest blob and fanned from its sides (none from the abdomen), whose knees rise 1.5–2 times the body's height; eyes as a cluster of small black blobs on the head's front. **An ant or a beetle**: three blobs in a row and 6 legs.
+
+### 6.11 Birds and perches
+
+1. **Body**: an egg blob, 0.75 × its height wide, leaning back 10–15°; a pale belly by its normal (`GOLD:Lerp(PALE, kit.smoothstep(-0.1, -0.5, n.Z))`).
+2. **Head**: a blob sunk a quarter of its height into the body's top, not balanced on it (an owl's head is as wide as its body).
+3. **A face disc** (an owl) is the head's own front, colored by normal: pale where `n.Z < -0.45`, a darker rim where `n.Z < -0.3`. A heart shape: the pale part stops at `n.Y < 0.3 + 0.9 * math.abs(n.X)`, which dips in the middle. A flattened blob in front of the head shows as a plate from the side.
+4. **Eyes and beak**: eye blobs half sunk into the face; a hooked beak is a 3-knot tube from inside the face forward and then down, `endCap = "point"`.
+5. **Folded wings**: a flattened blob per side (0.25 × its length thick), its center on the body's side so half of it sinks in, leaning back 15°. Feather tips: 3 flat tubes (`h` a third of `w`) from inside the wing's lower back end, pointing back and down.
+6. **Tail**: 5 flat tubes fanned 15° apart, from inside the body's back down to what the bird sits on. Not a ball.
+7. **Feet**: 3 toe tubes from inside a small foot blob on the perch's top, fanned −20°, 0°, 20°, curving down over the perch's front; a dark `kit.spike` claw at each toe's end. The body's bottom sits on the feet and 0.05 into the perch.
+8. **The perch** is in the same frame, as a tube: a log 5 long and 1.2 thick lying along X is `kit.tube(m, {{p = Vector3.new(-2.5, 0.6, 0), w = 0.6}, {p = Vector3.new(2.5, 0.6, 0), w = 0.6}}, {sides = 16, startCap = "flat", endCap = "flat", color = WOOD})`. Built as its own `cylinder` part instead, a cylinder's length is its `size` y, so a lying log needs `span` (SKILL.md rule 5); `size [5, 1.2, 1.2]` with a turn made a standing column.
 
 ## 7. Check every part
 
@@ -375,7 +427,7 @@ After each `create` or `edit`, read the result, then look from four views: `view
 - Checks 2 and 3 are about the whole creature: answer them after its last part, with the size of all its parts together (the Folder's bounding box, not one result's `size`), leaving out effect parts such as fire or a glow.
 - A check about something the creature doesn't have (spikes, wings, fire, paws, a posed head) is a yes.
 
-1. **No float warning.** In a part that holds a body, the result has no `piece(s) float` and no `the main body … floats` warning. Each gives world centers: move each piece it names into what holds it (section 5 item 1), or lower the main body onto the pieces under it, and run again. A part of separate details that sit on another part (Neon eyes, glowing spots) may warn about them (when they sit at different heights) or not: either way, check in the screenshots that each one sinks into the part it sits on. A `float check skipped` note (more than 2,000 separate pieces) means: look at every join in the screenshots yourself.
+1. **No float warning.** In a part that holds a body, the result has no `piece(s) float` and no `the main body … floats` warning. Each names pieces by world center and height range (`[0.0, 2.2, 0.1] y 1.2 to 3.2`). Compare a floating piece's lowest y with the highest y of what it should sit on or grow from: that is the gap to close, plus 15% to sink it (section 5 item 1). "The main body" is the biggest group of touching pieces, which may be a head apart from its body; `… float too` lists the rest. Fix them all, then run again. A leg or claw that stands on the ground by itself touches the ground, so no warning names it: in the top view, check that every leg, claw, wing, and tail reaches into the body. A part of separate details that sit on another part (Neon eyes, glowing spots) may warn about them (when they sit at different heights) or not: either way, check in the screenshots that each one sinks into the part it sits on. A `float check skipped` note (more than 2,000 separate pieces) means: look at every join in the screenshots yourself.
 2. **Every element of the brief is there**, counted against the brief checklist (section 5 item 0) in the screenshots: 8 legs means 8, 7 segments means 7.
 3. **Every size is within 10% of the brief**: compare the whole creature's size (x, y, z) with the checklist's sizes.
 4. `triangles` ≤ 15,000 and `non_manifold_edges` = 0. `open_edges` from tube ends buried inside other pieces are fine (the dragon's wings have 736).
@@ -412,6 +464,14 @@ If a screenshot matches the previous one although the camera moved, Studio is in
 | claws that are single spikes | the brief's two fingers skipped | two finger tubes from inside the hand, slightly open (6.10) |
 | eyes too small to read | eyes sized like details | 20–25% of the head's width (6.6) |
 | a model half again the brief's size | sizes guessed, not checked | the size gate (section 7 item 3) |
+| a shell or body half its size, legs starting outside it | half sizes passed to `kit.blob` | a blob takes the whole size (section 4) |
+| a stag with a level neck, a fox's tail, and stilts for legs | the wolf's numbers kept, or new ones made up | scale the wolf, then the table in 6.9 |
+| an S-shaped kink in a hind leg | the knee below the thigh blob | the knee at the thigh blob's lowest point (6.9) |
+| ears like cones or horns | `h` as big as `w` | `h` under half of `w`, 0.6 × the skull's length (6.9) |
+| legs that should bend 3 times drawn as one smooth arc | one knot per joint | two knots at each bend (6.10) |
+| a pincer like a ball with two spikes | fingers shorter than the hand | fingers as long as the hand (6.10) |
+| an owl's face as a plate standing off the head | a flat blob in front of the head | color the head's front by normal (6.11) |
+| a log standing up like a column | a cylinder's length put in `size` x | a tube along X, or `span` (6.11) |
 
 ## 9. The templates
 

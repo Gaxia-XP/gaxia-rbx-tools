@@ -257,7 +257,24 @@ do
         end
         MeshKit.blob(m, V(0, 5, 0), V(4, 4, 4), 8, red)
     end)
-    check("float: the main body floats", body ~= nil and string.find(body, "the main body (center [0.0, 5.0, 0.0]) floats", 1, true) ~= nil and string.find(body, "on 3 other piece(s)", 1, true) ~= nil, body)
+    check("float: the main body floats", body ~= nil and string.find(body, "the main body (the biggest group of touching pieces: center [0.0, 5.0, 0.0], y 3.0 to 7.0) floats", 1, true) ~= nil and string.find(body, "on 3 other piece(s)", 1, true) ~= nil and string.find(body, "[-1.5, 0.1, 3.0] y 0.0 to 0.3", 1, true) ~= nil and string.find(body, "float too", 1, true) == nil, body)
+    -- a head apart from its body, both above what stands on the ground: the
+    -- note gives each one's height range and names the body as floating too
+    local apart = note(function(m)
+        for i = 1, 3 do
+            MeshKit.blob(m, V(i * 1.5 - 3, 0.15, 3), V(0.4, 0.3, 0.4), 4, red)
+        end
+        MeshKit.blob(m, V(0, 6, 0), V(4, 4, 4), 10, red)
+        MeshKit.blob(m, V(0, 2.4, 0), V(2, 2, 2), 6, red)
+        MeshKit.blob(m, V(3, 3, 0), V(0.5, 0.5, 0.5), 4, red)
+    end)
+    check(
+        "float: the main body note names the other floating pieces, biggest first",
+        apart ~= nil
+            and string.find(apart, "y 4.0 to 8.0) floats", 1, true) ~= nil
+            and string.find(apart, "2 other piece(s) float too (world centers [0.0, 2.4, 0.0] y 1.4 to 3.4, [3.0, 3.0, 0.0] y 2.8 to 3.2)", 1, true) ~= nil,
+        apart
+    )
     local outweighed = note(function(m)
         for i = 1, 3 do
             MeshKit.blob(m, V(i * 3 - 6, 0.5, 4), V(1, 1, 1), 6, red)

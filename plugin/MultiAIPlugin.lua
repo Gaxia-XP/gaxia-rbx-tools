@@ -12890,16 +12890,26 @@ local function floatingNote(m: KMesh, origin: CFrame): string?
             main = g
         end
     end
+    -- each piece as its world center and height range, the biggest first, so
+    -- the gap between a floating piece and what it should sit on shows
+    local bySize: { number } = {}
+    for i = 1, k do
+        table.insert(bySize, i)
+    end
+    table.sort(bySize, function(x: number, y: number): boolean
+        local nx, ny = #pieces[roots[x]].tris, #pieces[roots[y]].tris
+        return if nx ~= ny then nx > ny else x < y
+    end)
     local function centers(pick: (number) -> boolean): (number, string)
         local where: { string } = {}
         local count = 0
-        for i = 1, k do
+        for _, i in bySize do
             if pick(i) then
                 count += 1
                 if count <= 4 then
                     local pc = pieces[roots[i]]
                     local c = (pc.mn + pc.mx) / 2
-                    table.insert(where, string.format("[%.1f, %.1f, %.1f]", c.X, c.Y, c.Z))
+                    table.insert(where, string.format("[%.1f, %.1f, %.1f] y %.1f to %.1f", c.X, c.Y, c.Z, pc.mn.Y, pc.mx.Y))
                 end
             end
         end
@@ -12925,10 +12935,17 @@ local function floatingNote(m: KMesh, origin: CFrame): string?
             end
         end
         local c = (lo + hi) / 2
-        return string.format(
-            "the main body (center [%.1f, %.1f, %.1f]) floats: the part's lowest point is on %d other piece(s) that touch nothing of it (world centers %s). If those are strays below it, move each into what holds it; otherwise lower the main body onto them, sunk 15%%",
-            c.X, c.Y, c.Z, n, low
+        local note = string.format(
+            "the main body (the biggest group of touching pieces: center [%.1f, %.1f, %.1f], y %.1f to %.1f) floats: the part's lowest point is on %d other piece(s) that touch nothing of it (world centers %s). If those are strays below it, move each into what holds it; otherwise move the main body down onto what it sits on, sunk 15%%",
+            c.X, c.Y, c.Z, lo.Y, hi.Y, n, low
         )
+        local more, rest = centers(function(i: number): boolean
+            return top(i) ~= main and not grounded[top(i)]
+        end)
+        if more > 0 then
+            note ..= `. {more} other piece(s) float too (world centers {rest}): move each into what holds it`
+        end
+        return note
     end
     local count, where = centers(function(i: number): boolean
         return not grounded[top(i)]
