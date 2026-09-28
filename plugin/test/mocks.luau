@@ -49,6 +49,9 @@ function V3:Lerp(o, t) return self + (o - self) * t end
 Vector3 = { new = function(x, y, z) return setmetatable({ X = x or 0, Y = y or 0, Z = z or 0 }, V3) end }
 Vector3.zero = Vector3.new(0, 0, 0)
 Vector3.one = Vector3.new(1, 1, 1)
+Vector3.xAxis = Vector3.new(1, 0, 0)
+Vector3.yAxis = Vector3.new(0, 1, 0)
+Vector3.zAxis = Vector3.new(0, 0, 1)
 
 local V2 = class("Vector2")
 V2.__add = function(a, b) return Vector2.new(a.X + b.X, a.Y + b.Y) end
@@ -68,6 +71,11 @@ function C3:ToHex() return string.format("%02x%02x%02x", math.round(self.R * 255
 Color3 = {
     new = function(r, g, b) return setmetatable({ R = r, G = g, B = b }, C3) end,
     fromRGB = function(r, g, b) return setmetatable({ R = r / 255, G = g / 255, B = b / 255 }, C3) end,
+    fromHex = function(h)
+        h = string.gsub(h, "^#", "")
+        assert(#h == 6, "Color3.fromHex: bad hex " .. h)
+        return Color3.fromRGB(tonumber(string.sub(h, 1, 2), 16), tonumber(string.sub(h, 3, 4), 16), tonumber(string.sub(h, 5, 6), 16))
+    end,
 }
 
 local UD = class("UDim")
@@ -118,6 +126,15 @@ do
     local function rotY(a) local c, s = math.cos(a), math.sin(a) return { c, 0, s, 0, 1, 0, -s, 0, c } end
     local function rotZ(a) local c, s = math.cos(a), math.sin(a) return { c, -s, 0, s, c, 0, 0, 0, 1 } end
     CFrame.identity = CFrame.new()
+    CFrame.fromMatrix = function(pos, vx, vy, vz)
+        local z = vz or vx:Cross(vy)
+        return make(pos.X, pos.Y, pos.Z, { vx.X, vy.X, z.X, vx.Y, vy.Y, z.Y, vx.Z, vy.Z, z.Z }, 0, 0, 0)
+    end
+    CFrame.lookAt = function(at, target, up)
+        local look = (target - at).Unit
+        local right = look:Cross(up or Vector3.yAxis).Unit
+        return CFrame.fromMatrix(at, right, right:Cross(look), -look)
+    end
     CFrame.Angles = function(rx, ry, rz) return make(0, 0, 0, mul(mul(rotX(rx), rotY(ry)), rotZ(rz)), rx, ry, rz) end
     CFrame.fromOrientation = function(rx, ry, rz) return make(0, 0, 0, mul(mul(rotY(ry), rotX(rx)), rotZ(rz)), rx, ry, rz) end
     CF.__mul = function(a, b)

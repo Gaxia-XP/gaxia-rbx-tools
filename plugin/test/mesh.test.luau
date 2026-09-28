@@ -30,9 +30,25 @@ local function volume(m: any): number
     return vol
 end
 
+-- Directed edges used by more than one face: neighbors wound against each other.
+local function misWound(m: any): number
+    local seen: { [string]: boolean } = {}
+    local bad = 0
+    for _, f in m.F do
+        for k, v in f do
+            local key = v .. ">" .. f[k % #f + 1]
+            if seen[key] then
+                bad += 1
+            end
+            seen[key] = true
+        end
+    end
+    return bad
+end
+
 local function closed(m: any): boolean
     local s = MeshKit.stats(m)
-    return s.open_edges == 0 and s.non_manifold_edges == 0
+    return s.open_edges == 0 and s.non_manifold_edges == 0 and misWound(m) == 0
 end
 
 local function V(x: number, y: number, z: number): Vector3
@@ -1043,6 +1059,502 @@ do
     local b = MeshKit.box(V(2, 2, 2), Vector3.one)
     MeshKit.ensureColors(b)
     check("fill restored to white", (b.C :: { { Color3 } })[1][1] == MeshKit.WHITE)
+end
+
+-- creature kit -----------------------------------------------------------------
+do
+    check("smoothstep ends", MeshKit.smoothstep(0, 1, -1) == 0 and MeshKit.smoothstep(0, 1, 2) == 1)
+    check("smoothstep middle", near(MeshKit.smoothstep(0, 1, 0.5), 0.5))
+    check("smoothstep downward", MeshKit.smoothstep(1, 0, 0) == 1)
+    check("smoothstep with equal edges is a step", MeshKit.smoothstep(2, 2, 1) == 0 and MeshKit.smoothstep(2, 2, 3) == 1 and MeshKit.smoothstep(math.huge, math.huge, 5) == 0)
+
+    -- a straight curve: length, even u, frames with the side on +X and up on +Y
+    local S, len = MeshKit.curve({ { p = V(0, 1, 0), w = 0.4 }, { p = V(0, 1, 10), w = 0.2, h = 0.1 } }, 0.5)
+    check("curve length", near(len, 10, 1e-6), len)
+    check("curve ends", S[1].p == V(0, 1, 0) and S[#S].p == V(0, 1, 10) and S[1].u == 0 and S[#S].u == 1)
+    check("curve widths", near(S[1].w, 0.4) and near(S[#S].w, 0.2) and near(S[1].h, 0.4) and near(S[#S].h, 0.1))
+    check("curveAt middle", (MeshKit.curveAt(S, 0.5) - V(0, 1, 5)).Magnitude < 1e-6)
+    MeshKit.frames(S)
+    check("frames straight", (S[3].x - V(1, 0, 0)).Magnitude < 1e-6 and (S[3].n - V(0, 1, 0)).Magnitude < 1e-6)
+    check("bow middle", (MeshKit.bow(V(0, 0, 0), V(2, 0, 0), V(0, 1, 0))(0.5) - V(1, 1, 0)).Magnitude < 1e-9)
+
+    -- a spine that drops, then curls on the ground: carried frames roll, lockUp doesn't
+    local spine = {
+        { p = V(0, 15, -10), w = 1 }, { p = V(0, 12, -8), w = 1 }, { p = V(0, 8, -5), w = 2 },
+        { p = V(0, 7, 2), w = 2 }, { p = V(0, 4, 8), w = 1 }, { p = V(2, 1, 13), w = 0.6 },
+        { p = V(7, 0.4, 16), w = 0.4 }, { p = V(11, 0.3, 13), w = 0.1 },
+    }
+    local function worstRoll(lock: boolean): number
+        local T = MeshKit.curve(spine, 0.4)
+        MeshKit.frames(T, nil, lock)
+        local worst = 0
+        for _, smp in T do
+            local level = V(0, 1, 0) - smp.t * smp.t.Y
+            if level.Magnitude > 0.2 then
+                worst = math.max(worst, math.deg(math.acos(math.clamp(smp.n:Dot(level.Unit), -1, 1))))
+            end
+        end
+        return worst
+    end
+    local carried, locked = worstRoll(false), worstRoll(true)
+    check("carried frames roll on a 3D curve", carried > 10, carried)
+    check("lockUp keeps the top up", locked < 1, locked)
+
+    -- tube: closed with a flat start and a pointed end, faces out, colors by section angle
+    local red, blue = Color3.new(1, 0, 0), Color3.new(0, 0, 1)
+    local t = MeshKit.new(55)
+    MeshKit.tube(t, { { p = V(0, 1, 1), w = 0.5 }, { p = V(0, 1, 5), w = 0.5 } }, {
+        sides = 8, step = 0.5, startCap = "flat", endCap = "point",
+        color = function(_, _, s: number): Color3
+            return if s > 0.5 then red else blue
+        end,
+    })
+    check("tube closed", closed(t))
+    local tv = volume(t)
+    check("tube faces out", tv > 2.5 and tv < 3.3, tv)
+    local topRed = false
+    for fi, f in t.F do
+        for k, v in f do
+            if t.P[v].Y > 1.45 and (t.C :: { { Color3 } })[fi][k] == red then
+                topRed = true
+            end
+        end
+    end
+    check("tube colors by section angle", topRed)
+    local tipped = false
+    for _, p in t.P do
+        if near(p.Z, 5.6, 1e-6) then
+            tipped = true
+        end
+    end
+    check("tube pointed tip", tipped)
+    local open = MeshKit.new()
+    MeshKit.tube(open, { { p = V(0, 0, 0), w = 1 }, { p = V(3, 0, 0), w = 1 } }, { sides = 6, color = red })
+    check("tube without caps is open at both ends", MeshKit.stats(open).open_edges == 12, MeshKit.stats(open).open_edges)
+    check("tube constant color", (open.C :: { { Color3 } })[1][1] == red)
+
+    -- blob: an ellipsoid facing out, colored by normal; nil color = MeshKit.fill
+    local b = MeshKit.new()
+    MeshKit.blob(b, V(0, 2, 0), V(2, 1, 3), 8, function(_, n: Vector3): Color3
+        return if n.Y > 0.9 then red else blue
+    end)
+    check("blob closed", closed(b))
+    local bv = volume(b)
+    check("blob volume", bv > 0.9 * math.pi and bv < 1.05 * math.pi, bv)
+    local highest, highestRed = -math.huge, false
+    for fi, f in b.F do
+        for k, v in f do
+            if b.P[v].Y > highest then
+                highest = b.P[v].Y
+                highestRed = (b.C :: { { Color3 } })[fi][k] == red
+            end
+        end
+    end
+    check("blob colors by normal", highestRed and near(highest, 2.5, 1e-6), highest)
+    local plain = MeshKit.new()
+    MeshKit.blob(plain, CFrame.new(1, 1, 1), V(1, 1, 1), 4)
+    check("blob default color is fill", (plain.C :: { { Color3 } })[1][1] == MeshKit.fill)
+
+    -- spike: a cone from base to tip, facing out, base color to tip color
+    local sp = MeshKit.new()
+    MeshKit.spike(sp, V(0, 0, 0), V(3, 4, 0), 0.5, 8, blue, red)
+    local sv = volume(sp)
+    check("spike faces out", sv > 0.8 and sv < 1.4, sv)
+    local tipColor = nil
+    for fi, f in sp.F do
+        for k, v in f do
+            if (sp.P[v] - V(3, 4, 0)).Magnitude < 1e-6 then
+                tipColor = (sp.C :: { { Color3 } })[fi][k]
+            end
+        end
+    end
+    check("spike tip at b in the tip color", tipColor == red)
+
+    -- membrane: a fan from a point, two sheets facing opposite ways; toward picks the front
+    local mem = MeshKit.new()
+    local toward = V(0, 0, 1)
+    MeshKit.membrane(mem, MeshKit.bow(V(0, 0, 0), V(0, 4, 0), V(0, 0, 0)), MeshKit.bow(V(0, 0, 0), V(4, 4, 0), V(0, 0, 0)), V(0, 0, 0), MeshKit.bow(V(0, 4, 0), V(4, 4, 0), V(0, -0.5, 0)), {
+        ns = 4, nu = 6, sag = 0.3, toward = toward,
+        color = function(_, _, back: boolean): Color3
+            return if back then blue else red
+        end,
+    })
+    check("membrane faces", #mem.F == 2 * 4 * 6, #mem.F)
+    local front, backSide = V(0, 0, 0), V(0, 0, 0)
+    for fi, f in mem.F do
+        local nrm = MeshKit.faceNormal(mem.P, f)
+        if (mem.C :: { { Color3 } })[fi][1] == red then
+            front += nrm
+        else
+            backSide += nrm
+        end
+    end
+    check("membrane front faces toward", front:Dot(toward) > 0 and backSide:Dot(toward) < 0)
+    local fanTris = 0
+    for _, f in mem.F do
+        if #f == 3 then
+            fanTris += 1
+        end
+    end
+    check("membrane fan corner collapses to triangles", fanTris == 2 * 4, fanTris)
+    local single = MeshKit.new()
+    MeshKit.membrane(single, MeshKit.bow(V(0, 0, 0), V(0, 1, 0), V(0, 0, 0)), MeshKit.bow(V(1, 0, 0), V(1, 1, 0), V(0, 0, 0)), MeshKit.bow(V(0, 0, 0), V(1, 0, 0), V(0, 0, 0)), MeshKit.bow(V(0, 1, 0), V(1, 1, 0), V(0, 0, 0)), { ns = 2, nu = 2, thickness = 0, toward = V(0, 0, -1) })
+    local singleNormal = V(0, 0, 0)
+    for _, f in single.F do
+        singleNormal += MeshKit.faceNormal(single.P, f)
+    end
+    check("membrane single sheet", #single.F == 4 and singleNormal:Dot(V(0, 0, -1)) > 0, #single.F)
+
+    -- pose and transform: rigid move about a pivot, only the given range
+    local xf = MeshKit.pose(V(1, 0, 0), V(0, 5, 0), CFrame.fromOrientation(0, math.rad(90), 0), 2)
+    check("pose pivot to target", (xf(V(1, 0, 0)) - V(0, 5, 0)).Magnitude < 1e-9)
+    check("pose turns and scales", (xf(V(2, 0, 0)) - V(0, 5, -2)).Magnitude < 1e-6, xf(V(2, 0, 0)))
+    local pm = { P = { V(1, 0, 0), V(2, 0, 0), V(3, 0, 0) }, F = {}, smooth = 30 }
+    MeshKit.transform(pm, function(p: Vector3): Vector3
+        return p + V(0, 1, 0)
+    end, 2)
+    check("transform range", pm.P[1] == V(1, 0, 0) and pm.P[2] == V(2, 1, 0) and pm.P[3] == V(3, 1, 0))
+
+    -- mirrorFaces: a closed right-side piece mirrored across x = 0 stays closed and faces out
+    local mm = MeshKit.new()
+    MeshKit.blob(mm, V(2, 1, 0), V(1, 1, 2), 6, red)
+    local nf, oneSide = #mm.F, volume(mm)
+    MeshKit.mirrorFaces(mm, 1)
+    check("mirror doubles the faces", #mm.F == 2 * nf, #mm.F)
+    check("mirror stays closed", closed(mm))
+    local mv = volume(mm)
+    check("mirror faces out", oneSide > 0 and near(mv, 2 * oneSide, 1e-6), mv)
+    local mirrored = true
+    for i = nf + 1, #mm.F do
+        if (mm.C :: { { Color3 } })[i][1] ~= red then
+            mirrored = false
+        end
+        if MeshKit.faceCenter(mm.P, mm.F[i]).X > 0 then
+            mirrored = false
+        end
+    end
+    check("mirror copies colors to the left side", mirrored)
+
+    -- review regressions ---------------------------------------------------------
+
+    -- a tube that bends in the plane (+X, then +Z) faces out, and so does its mirror
+    local bent = MeshKit.new()
+    MeshKit.tube(bent, { { p = V(1, 1, 0), w = 0.4 }, { p = V(4, 1, 0), w = 0.4 }, { p = V(4, 1, 3), w = 0.4 } }, {
+        sides = 8, step = 0.4, startCap = "flat", endCap = "flat", color = red,
+    })
+    local bentVol, bentFaces = volume(bent), #bent.F
+    check("bent tube closed", closed(bent))
+    check("bent tube faces out", bentVol > 0, bentVol)
+    MeshKit.mirrorFaces(bent, 1)
+    check("bent tube mirror faces out", near(volume(bent), 2 * bentVol, 1e-6) and #bent.F == 2 * bentFaces, volume(bent))
+
+    -- curveAt between samples
+    check("curveAt between samples", (MeshKit.curveAt(S, 0.47) - V(0, 1, 4.7)).Magnitude < 1e-6, MeshKit.curveAt(S, 0.47))
+
+    -- a pointed start cap, in the tip color
+    local sc = MeshKit.new()
+    MeshKit.tube(sc, { { p = V(0, 1, 1), w = 0.5 }, { p = V(0, 1, 4), w = 0.5 } }, {
+        sides = 8, step = 0.5, startCap = "point", endCap = "flat", color = blue, tipColor = red,
+    })
+    local startTip = nil
+    for fi, f in sc.F do
+        for k, v in f do
+            if (sc.P[v] - V(0, 1, 0.4)).Magnitude < 1e-6 then
+                startTip = (sc.C :: { { Color3 } })[fi][k]
+            end
+        end
+    end
+    check("tube pointed start cap", closed(sc) and volume(sc) > 0 and startTip == red, startTip)
+
+    -- nil colors take MeshKit.fill in every builder
+    local saved = MeshKit.fill
+    local fill = Color3.new(0.2, 0.4, 0.6)
+    MeshKit.fill = fill
+    local nm = MeshKit.new()
+    MeshKit.blob(nm, V(0, 1, 0), V(1, 1, 1), 4)
+    MeshKit.tube(nm, { { p = V(0, 1, 0) }, { p = V(0, 1, 2) } }, { sides = 4, startCap = "point", endCap = "point" })
+    MeshKit.spike(nm, V(0, 0, 0), V(0, 1, 0), 0.2)
+    MeshKit.membrane(nm, V(0, 0, 0), MeshKit.bow(V(1, 0, 0), V(1, 1, 0), V(0, 0, 0)), MeshKit.bow(V(0, 0, 0), V(1, 0, 0), V(0, 0, 0)), MeshKit.bow(V(0, 0, 0), V(1, 1, 0), V(0, 0, 0)), { ns = 2, nu = 2 })
+    local allFill = #nm.F > 0
+    for _, cs in nm.C :: { { Color3 } } do
+        for _, c in cs do
+            if c ~= fill then
+                allFill = false
+            end
+        end
+    end
+    check("nil colors are MeshKit.fill (blob, tube, spike, membrane)", allFill)
+    MeshKit.fill = saved
+
+    -- a color function that returns nothing is an error that says so
+    local okNil, errNil = pcall(MeshKit.tube, MeshKit.new(), { { p = V(0, 0, 0) }, { p = V(0, 0, 1) } }, {
+        color = function(): any
+            return nil
+        end,
+    })
+    check("a nil kit color raises", not okNil and string.find(tostring(errNil), "must be a Color3", 1, true) ~= nil, errNil)
+    local okNan, errNan = pcall(MeshKit.blob, MeshKit.new(), V(0, 0, 0), V(1, 1, 1), 3, function(): Color3
+        return Color3.new(0 / 0, 0, 0)
+    end)
+    check("a NaN kit color raises", not okNan and string.find(tostring(errNan), "NaN", 1, true) ~= nil, errNan)
+
+    -- blob normals are in the part's space on a turned blob
+    local rb = MeshKit.new()
+    MeshKit.blob(rb, CFrame.new(0, 2, 0) * CFrame.fromOrientation(0, 0, math.rad(90)), V(4, 1, 1), 8, function(_, n: Vector3): Color3
+        return if n.Y > 0.9 then red else blue
+    end)
+    local rTop, rTopRed = -math.huge, false
+    for fi, f in rb.F do
+        for k, v in f do
+            if rb.P[v].Y > rTop then
+                rTop = rb.P[v].Y
+                rTopRed = (rb.C :: { { Color3 } })[fi][k] == red
+            end
+        end
+    end
+    check("blob normals turn with the blob", near(rTop, 4, 1e-6) and rTopRed, rTop)
+
+    -- membrane between four sampled curves: the patch spans them
+    local cm = MeshKit.new()
+    local cL = MeshKit.curve({ { p = V(0, 0, 0) }, { p = V(0, 4, 0) } })
+    local cR = MeshKit.curve({ { p = V(4, 0, 0) }, { p = V(4, 4, 0) } })
+    local cB = MeshKit.curve({ { p = V(0, 0, 0) }, { p = V(4, 0, 0) } })
+    local cT = MeshKit.curve({ { p = V(0, 4, 0) }, { p = V(4, 4, 0) } })
+    MeshKit.membrane(cm, cL, cR, cB, cT, { ns = 4, nu = 4, thickness = 0 })
+    local cmn, cmx = V(math.huge, math.huge, math.huge), V(-math.huge, -math.huge, -math.huge)
+    for _, p in cm.P do
+        cmn, cmx = cmn:Min(p), cmx:Max(p)
+    end
+    check("membrane from curves spans them", #cm.F == 16 and (cmn - V(0, 0, 0)).Magnitude < 1e-6 and (cmx - V(4, 4, 0)).Magnitude < 1e-6, #cm.F)
+
+    -- sag billows toward `toward`, and the front faces that way
+    local bm = MeshKit.new()
+    MeshKit.membrane(bm, cL, cR, cB, cT, { ns = 4, nu = 4, thickness = 0, sag = 0.5, toward = V(0, 0, -1) })
+    local lowZ, bmFront = math.huge, true
+    for _, p in bm.P do
+        lowZ = math.min(lowZ, p.Z)
+    end
+    for _, f in bm.F do
+        if MeshKit.faceNormal(bm.P, f):Dot(V(0, 0, -1)) <= 0 then
+            bmFront = false
+        end
+    end
+    check("membrane billows toward", near(lowZ, -0.5, 1e-6) and bmFront, lowZ)
+
+    -- a lens (both side boundaries are points) still finds its normal
+    local function lens(toward: Vector3?): Vector3
+        local lm = MeshKit.new()
+        MeshKit.membrane(lm, V(0, 0, 0), V(4, 0, 0), MeshKit.bow(V(0, 0, 0), V(4, 0, 0), V(0, -1, 0)), MeshKit.bow(V(0, 0, 0), V(4, 0, 0), V(0, 1, 0)), { ns = 4, nu = 4, thickness = 0, toward = toward })
+        local sum = V(0, 0, 0)
+        for _, f in lm.F do
+            sum += MeshKit.faceNormal(lm.P, f)
+        end
+        return sum
+    end
+    check("membrane lens faces +Z by default", lens().Z > 0, lens())
+    check("membrane lens faces toward", lens(V(0, 0, -1)).Z < 0, lens(V(0, 0, -1)))
+    -- a level lens (normal on Y, not on the fallback Z) billows and faces up
+    local hl = MeshKit.new()
+    MeshKit.membrane(hl, V(0, 0, 0), V(4, 0, 0), MeshKit.bow(V(0, 0, 0), V(4, 0, 0), V(0, 0, -1)), MeshKit.bow(V(0, 0, 0), V(4, 0, 0), V(0, 0, 1)), { ns = 4, nu = 4, thickness = 0, sag = 0.3, toward = V(0, 1, 0) })
+    local hlTop, hlUp = -math.huge, true
+    for _, p in hl.P do
+        hlTop = math.max(hlTop, p.Y)
+    end
+    for _, f in hl.F do
+        if MeshKit.faceNormal(hl.P, f).Y <= 0 then
+            hlUp = false
+        end
+    end
+    check("membrane level lens billows and faces toward", near(hlTop, 0.3, 1e-6) and hlUp, hlTop)
+
+    -- one row of cells fanning from a point faces toward, every face
+    local fm = MeshKit.new()
+    MeshKit.membrane(fm, V(0, 0, 0), MeshKit.bow(V(4, 0, 0), V(4, 4, 0), V(0, 0, 0)), MeshKit.bow(V(0, 0, 0), V(4, 0, 0), V(0, 0, 0)), MeshKit.bow(V(0, 0, 0), V(4, 4, 0), V(0, 0, 0)), { ns = 4, nu = 1, thickness = 0, toward = V(0, 0, 1) })
+    local fanOk = #fm.F == 4
+    for _, f in fm.F do
+        if MeshKit.faceNormal(fm.P, f).Z <= 0 then
+            fanOk = false
+        end
+    end
+    check("membrane nu = 1 fan faces toward", fanOk, #fm.F)
+
+    -- boundaries that don't meet at the corners (bottom listed right to left) raise
+    local okMiss, errMiss = pcall(MeshKit.membrane, MeshKit.new(), cL, cR, MeshKit.curve({ { p = V(4, 0, 0) }, { p = V(0, 0, 0) } }), cT, {})
+    check("membrane corner mismatch raises", not okMiss and string.find(tostring(errMiss), "don't meet at the corners", 1, true) ~= nil, errMiss)
+    local okBad, errBad = pcall(MeshKit.membrane, MeshKit.new(), cL, cR, cB, "top", {})
+    check("membrane bad boundary raises", not okBad and string.find(tostring(errBad), "top must be", 1, true) ~= nil, errBad)
+
+    -- mirrorFaces copies UVs with the corners they belong to
+    local um = MeshKit.new()
+    table.insert(um.P, V(1, 0, 0))
+    table.insert(um.P, V(2, 0, 0))
+    table.insert(um.P, V(1, 1, 0))
+    local uvs = { Vector2.new(0, 0), Vector2.new(1, 0), Vector2.new(0, 1) }
+    MeshKit.addFace(um, { 1, 2, 3 }, uvs, { red, red, red })
+    MeshKit.mirrorFaces(um, 1)
+    local uvOk = um.UV ~= nil and #um.F == 2
+    if uvOk then
+        for k, v in um.F[2] do
+            local p = um.P[v]
+            local want: Vector2? = nil
+            for q, ov in um.F[1] do
+                if (um.P[ov] - V(-p.X, p.Y, p.Z)).Magnitude < 1e-9 then
+                    want = uvs[q]
+                end
+            end
+            local got = (um.UV :: { { Vector2 } })[2][k]
+            if want == nil or got.X ~= want.X or got.Y ~= want.Y then
+                uvOk = false
+            end
+        end
+    end
+    check("mirror copies UVs", uvOk)
+
+    -- review round 2 -------------------------------------------------------------
+
+    -- a tube that bends tightly in 3D faces out (its winding comes from its frames)
+    local tight = MeshKit.new()
+    MeshKit.tube(tight, { { p = V(0, 0, 3), w = 0.64 }, { p = V(1, 2, 1), w = 0.33 }, { p = V(2, 3, -2), w = 0.29 }, { p = V(-1, 3, 1), w = 0.35 }, { p = V(-3, 3, 0), w = 0.6 } }, {
+        sides = 8, step = 0.4, startCap = "flat", endCap = "flat", color = red,
+    })
+    check("tight 3D-bend tube closed and faces out", closed(tight) and volume(tight) > 0, volume(tight))
+
+    -- lockUp: neighboring sides never turn more than 60 degrees (a flip pinches the tube)
+    local function lockFrames(knots: { any }): ({ any }, number)
+        local LS = MeshKit.curve(knots, 0.25)
+        MeshKit.frames(LS, nil, true)
+        local worst = 1
+        for i = 2, #LS do
+            worst = math.min(worst, LS[i].x:Dot(LS[i - 1].x))
+        end
+        return LS, worst
+    end
+    local curl, curlDot = lockFrames({ { p = V(0, 1, -4) }, { p = V(0, 1, 0) }, { p = V(0, 2.5, 2) }, { p = V(0, 4.5, 2.2) }, { p = V(0, 5.3, 1) }, { p = V(0, 5, -0.5) } })
+    check("lockUp tail curled up and over doesn't pinch", curlDot > 0.5, curlDot)
+    check("lockUp curled tail starts top up", curl[1].n.Y > 0.99, curl[1].n)
+    local neck, neckDot = lockFrames({ { p = V(0, 0, 0) }, { p = V(0, 2, 0) }, { p = V(0, 4, -2) }, { p = V(0, 4.5, -5) } })
+    check("lockUp upright start doesn't flip", neckDot > 0.5, neckDot)
+    check("lockUp upright start ends top up", neck[#neck].n.Y > 0.9, neck[#neck].n)
+    -- a short rise into a long reach: the curve first overshoots backward
+    local reach = lockFrames({ { p = V(0, 0, 0) }, { p = V(0, 1, 0) }, { p = V(0, 1.5, -2) }, { p = V(0, 1.7, -6) } })
+    local reachDown = 0
+    for _, smp in reach do
+        if math.abs(smp.t.Y) < 0.7 and smp.n.Y <= 0 then
+            reachDown += 1
+        end
+    end
+    check("lockUp upright start past an overshoot keeps the top up", reachDown == 0 and reach[#reach].n.Y > 0.9, reachDown)
+    local turn, turnDot = lockFrames({ { p = V(0, 1, 0) }, { p = V(0, 1, 3) }, { p = V(0, 3, 4) }, { p = V(0, 5, 4) }, { p = V(2, 6, 4) }, { p = V(5, 6, 4) } })
+    check("lockUp rise then sideways turn rolls a bit at a time", turnDot > 0.5, turnDot)
+    check("lockUp rise then sideways turn ends top up", turn[#turn].n.Y > 0.9, turn[#turn].n)
+
+    -- fans from a bottom point (nu = 1) and from a left point (ns = 1) face toward
+    local function allToward(build: (any) -> (), dir: Vector3): (boolean, number)
+        local fm2 = MeshKit.new()
+        build(fm2)
+        local ok = #fm2.F > 0
+        for _, f in fm2.F do
+            if MeshKit.faceNormal(fm2.P, f):Dot(dir) <= 0 then
+                ok = false
+            end
+        end
+        return ok, #fm2.F
+    end
+    check("membrane fan from a bottom point faces toward", allToward(function(mm2)
+        MeshKit.membrane(mm2, MeshKit.bow(V(0, 0, 0), V(-2, 4, 0), V(0, 0, 0)), MeshKit.bow(V(0, 0, 0), V(2, 4, 0), V(0, 0, 0)), V(0, 0, 0), MeshKit.bow(V(-2, 4, 0), V(2, 4, 0), V(0, 0, 0)), { ns = 4, nu = 1, thickness = 0, toward = V(0, 0, -1) })
+    end, V(0, 0, -1)))
+    check("membrane fan from a left point faces toward", allToward(function(mm2)
+        MeshKit.membrane(mm2, V(0, 0, 0), MeshKit.bow(V(4, 0, 0), V(4, 4, 0), V(0, 0, 0)), MeshKit.bow(V(0, 0, 0), V(4, 0, 0), V(0, 0, 0)), MeshKit.bow(V(0, 0, 0), V(4, 4, 0), V(0, 0, 0)), { ns = 1, nu = 4, thickness = 0, toward = V(0, 0, -1) })
+    end, V(0, 0, -1)))
+
+    -- a lens whose tips nearly meet (or are some way apart) billows off its
+    -- plane, not along it: the sag moves the middle 0.5 toward +Z
+    for _, gap in { 0.02, 0.51, 1 } do
+        local tipA, tipB = V(4, 0, 0), V(4, 0, gap)
+        local function lensMesh(sag: number): any
+            local lm = MeshKit.new()
+            MeshKit.membrane(lm, MeshKit.bow(V(0, 0, 0), tipA, V(0, 1, 0)), MeshKit.bow(V(0, 0, 0), tipB, V(0, -1, 0)), V(0, 0, 0), MeshKit.bow(tipA, tipB, V(0, 0, 0)), { ns = 4, nu = 4, thickness = 0, sag = sag, toward = V(0, 0, 1) })
+            return lm
+        end
+        local flat, billowed = lensMesh(0), lensMesh(0.5)
+        local most = V(0, 0, 0)
+        for i, p in billowed.P do
+            local d = p - flat.P[i]
+            if d.Magnitude > most.Magnitude then
+                most = d
+            end
+        end
+        check(`membrane lens with tips {gap} apart billows toward`, #flat.P == #billowed.P and most.Z > 0.45, most)
+    end
+
+    -- a short side listed the wrong way round raises; listed right, it doesn't
+    local finBottom = MeshKit.curve({ { p = V(0, 0, 0) }, { p = V(4, 0, 0) } })
+    local finRight, finTop = MeshKit.bow(V(4, 0, 0), V(4, 0.4, 0), V(0, 0, 0)), MeshKit.bow(V(0, 1, 0), V(4, 0.4, 0), V(0, 0, 0))
+    local okFin, errFin = pcall(MeshKit.membrane, MeshKit.new(), MeshKit.bow(V(0, 1, 0), V(0, 0, 0), V(0, 0, 0)), finRight, finBottom, finTop, {})
+    check("membrane reversed short side raises", not okFin and string.find(tostring(errFin), "don't meet at the corners", 1, true) ~= nil, errFin)
+    local okFin2, errFin2 = pcall(MeshKit.membrane, MeshKit.new(), MeshKit.bow(V(0, 0, 0), V(0, 1, 0), V(0, 0, 0)), finRight, finBottom, finTop, {})
+    check("membrane short side listed right", okFin2, errFin2)
+
+    -- a slice of samples as a boundary runs 0..1 over its own length
+    local long = MeshKit.curve({ { p = V(0, 0, 0) }, { p = V(0, 8, 0) } }, 0.5)
+    local halfLen = table.move(long, 1, 9, 1, {})
+    local sm = MeshKit.new()
+    MeshKit.membrane(sm, halfLen, MeshKit.curve({ { p = V(4, 0, 0) }, { p = V(4, 4, 0) } }), finBottom, MeshKit.curve({ { p = V(0, 4, 0) }, { p = V(4, 4, 0) } }), { ns = 4, nu = 4, thickness = 0 })
+    local quarter = false
+    for _, p in sm.P do
+        if (p - V(0, 1, 0)).Magnitude < 1e-6 then
+            quarter = true
+        end
+    end
+    check("membrane slice boundary spans its own length", near(halfLen[9].u, 0.5, 1e-9) and quarter, halfLen[9].u)
+
+    -- a sample list turned around (bottom to top, u falling) works as a boundary
+    local down = MeshKit.curve({ { p = V(0, 4, 0) }, { p = V(0, 0, 0) } }, 0.5)
+    local up = table.create(#down)
+    for i = #down, 1, -1 do
+        table.insert(up, down[i])
+    end
+    local rm = MeshKit.new()
+    local okRev, errRev = pcall(MeshKit.membrane, rm, up, cR, cB, cT, { ns = 4, nu = 4, thickness = 0 })
+    local revQuarter = false
+    for _, p in rm.P do
+        if (p - V(0, 1, 0)).Magnitude < 1e-6 then
+            revQuarter = true
+        end
+    end
+    check("membrane boundary from a reversed sample list", okRev and revQuarter, errRev)
+
+    -- knots straight from a tube's knot list raise an error that says what to do
+    local okKnots, errKnots = pcall(MeshKit.membrane, MeshKit.new(), { { p = V(0, 0, 0) }, { p = V(0, 4, 0) } }, cR, cB, cT, {})
+    check("membrane knot list raises", not okKnots and string.find(tostring(errKnots), "list of knots", 1, true) ~= nil, errKnots)
+
+    -- tipColor: a function of the end sample; a flat end keeps the tube's color
+    local function colorAt(mesh: any, at: Vector3): Color3?
+        for fi, f in mesh.F do
+            for k, v in f do
+                if (mesh.P[v] - at).Magnitude < 1e-6 then
+                    return (mesh.C :: { { Color3 } })[fi][k]
+                end
+            end
+        end
+        return nil
+    end
+    local ft = MeshKit.new()
+    MeshKit.tube(ft, { { p = V(0, 1, 0), w = 0.5 }, { p = V(0, 1, 3), w = 0.5 } }, {
+        sides = 6, endCap = "point", color = blue,
+        tipColor = function(smp: any): Color3
+            return if smp.u == 1 then red else blue
+        end,
+    })
+    check("tube tipColor function", colorAt(ft, V(0, 1, 3.6)) == red, colorAt(ft, V(0, 1, 3.6)))
+    local fc = MeshKit.new()
+    MeshKit.tube(fc, { { p = V(0, 1, 0), w = 0.5 }, { p = V(0, 1, 3), w = 0.5 } }, { sides = 6, startCap = "point", endCap = "flat", color = blue, tipColor = red })
+    check("tube flat end cap keeps the tube color", colorAt(fc, V(0, 1, 3)) == blue and colorAt(fc, V(0, 1, -0.6)) == red, colorAt(fc, V(0, 1, 3)))
+
+    -- spike: a nil tip color is the base color
+    local bs = MeshKit.new()
+    MeshKit.spike(bs, V(0, 0, 0), V(0, 2, 0), 0.3, 6, blue)
+    check("spike nil tip color is the base color", colorAt(bs, V(0, 2, 0)) == blue, colorAt(bs, V(0, 2, 0)))
 end
 
 print(string.format("mesh kit: %d passed, %d failed", passed, failed))

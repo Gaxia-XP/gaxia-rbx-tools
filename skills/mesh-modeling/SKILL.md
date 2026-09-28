@@ -8,7 +8,7 @@ user-invocable: false
 
 Build every prop from a written **build sheet** in **world coordinates**, then fix it by checking the preview against a fixed list. Every number comes from the rules and tables here or in [blueprints.md](blueprints.md), not from a guess. Tool mechanics are in `studio-tools` §11; the design gate and styles in `modeling`.
 
-**Creatures** (dragons, animals, monsters, characters, snakes: anything with a spine, a head, limbs, or wings) are built another way: Luau in a `run` op with the creature kit, from a tested snake or dragon. Read [creatures.md](creatures.md) before the first call.
+**Creatures** (dragons, animals, monsters, characters, snakes: anything with a spine, a head, limbs, or wings) are built another way: Luau in a `run` op with the kit's creature functions (`kit.tube`, `kit.blob`, `kit.membrane`, …), from a tested snake, wolf, scorpion, or dragon. Read [creatures.md](creatures.md) before the first call.
 
 ## 1. Rules for every call
 
@@ -123,7 +123,7 @@ Look at the render (every view) and the result's `size`. Answer each with yes or
 
 1. Every element of the brief is there. Count them from the brief.
 2. The overall size is within 10% of the brief (result `size`), and it looks right next to the 5-stud character.
-3. No gaps: the result has no "piece(s) float" warning (it gives the world center of each floating piece), in the front and side views no background shows between pieces that should touch, and the lowest pieces touch the ground line.
+3. No gaps: the result has no "piece(s) float" or "the main body … floats" warning (each gives world centers and height ranges), in the front and side views no background shows between pieces that should touch, and the lowest pieces touch the ground line.
 4. Pieces that should meet end at each other: posts stop at the roof (not above it, not below it), the two roof halves meet at the ridge, a rope reaches what hangs from it.
 5. Nothing faces the wrong way: lids, roofs, doors, windows as the brief says; front details show in the front view.
 6. Nothing that should show is hidden inside another piece (a door inside the wall, spots under the surface, a bucket inside the well).

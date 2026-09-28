@@ -50,7 +50,7 @@ const problems = [];
 try {
   for (const file of skillFiles(join(root, "skills"))) {
     const text = readFileSync(file, "utf8").replace(/\r\n/g, "\n");
-    // A .luau file is one example that agents paste whole (mesh-modeling's creature kit).
+    // A .luau file is one whole example (mesh-modeling's dragon parts: each is a `run` op's code).
     const blocks = file.endsWith(".luau") ? [text] : [...text.matchAll(/```luau\n([\s\S]*?)```/g)].map((m) => m[1]);
     blocks.forEach((block, i) => {
       // Indented examples (inside a list item) are dedented first.

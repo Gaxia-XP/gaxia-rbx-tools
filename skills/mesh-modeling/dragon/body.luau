@@ -1,29 +1,31 @@
 -- Dragon part 1 of 5: DragonBody (SmoothPlastic; look ops after the run: cavity {strength: 0.45}, color_noise {amount: 0.03, scale: 0.8}).
--- Code = creature-kit.luau + this file + "return out"; see creatures.md section 9.
+-- This file is the whole `code` of the run op; see creatures.md section 9.
 -- DragonBody: neck + torso + tail as one swept tube, the head, horns, teeth,
 -- dorsal spikes and the tail spade. Local frame: ground y = 0, head toward -Z.
+local V3, hex, smooth = Vector3.new, Color3.fromHex, kit.smoothstep
+local m = kit.new(55)
 -- The head pose: the same line in body.luau, eyes.luau and fire.luau.
-local headXf = pose(V3(0, 15.3, -10.3), V3(0.8, 15.45, -10.35), CFrame.fromOrientation(math.rad(-10), math.rad(-20), 0), 1.15)
-local RED, DARK, BELLY, PLATE = col("b3261e"), col("6a1010"), col("e3a948"), col("a8742a")
-local IVORY, BONE = col("f3ead4"), col("8f7a55")
-local SPIKE_BASE, SPIKE_TIP = col("3a1010"), col("d9cdb0")
-local MOUTH, TONGUE, NOSTRIL = col("4a0c10"), col("8a1e2a"), col("200606")
+local headXf = kit.pose(V3(0, 15.3, -10.3), V3(0.8, 15.45, -10.35), CFrame.fromOrientation(math.rad(-10), math.rad(-20), 0), 1.15)
+local RED, DARK, BELLY, PLATE = hex("b3261e"), hex("6a1010"), hex("e3a948"), hex("a8742a")
+local IVORY, BONE = hex("f3ead4"), hex("8f7a55")
+local SPIKE_BASE, SPIKE_TIP = hex("3a1010"), hex("d9cdb0")
+local MOUTH, TONGUE, NOSTRIL, TOOTH = hex("4a0c10"), hex("8a1e2a"), hex("200606"), hex("cdbf9c")
 
-local function scales(smp, c, s)
-	local base = mix(RED, DARK, smoothstep(0.3, 0.95, s))
-	local b = smoothstep(-0.5, -0.82, s)
+local function scales(smp, _, s)
+	local base = RED:Lerp(DARK, smooth(0.3, 0.95, s))
+	local b = smooth(-0.5, -0.82, s)
 	if b > 0 then
 		local band = (smp.s % 0.62) / 0.62
-		base = mix(base, if band < 0.16 then PLATE else BELLY, b)
+		base = base:Lerp(if band < 0.16 then PLATE else BELLY, b)
 	end
 	return base
 end
 local function skin(_, n)
-	return mix(RED, DARK, smoothstep(0.2, 0.9, n.Y))
+	return RED:Lerp(DARK, smooth(0.2, 0.9, n.Y))
 end
 
 -- 1. Body: neck top (inside the skull) -> chest -> hips -> tail tip on the ground
-local S, L = tube({
+local S, L = kit.tube(m, {
 	{ p = headXf(V3(0, 15.55, -10.5)), w = 0.8, h = 0.86 },
 	{ p = headXf(V3(0, 15.0, -9.5)), w = 0.9, h = 0.98 },
 	{ p = V3(0.35, 13.9, -8.75), w = 0.98, h = 1.05 },
@@ -58,7 +60,7 @@ do
 		local height = math.clamp(0.3 + 0.55 * smp.h, 0.35, 1.85)
 		local base = smp.p + smp.n * (smp.h * 0.8)
 		local dir = (smp.n + smp.t * 0.65).Unit
-		cone(base, base + dir * (height + smp.h * 0.2), height * 0.3, 6, SPIKE_BASE, SPIKE_TIP)
+		kit.spike(m, base, base + dir * (height + smp.h * 0.2), height * 0.3, 6, SPIKE_BASE, SPIKE_TIP)
 		s += math.max(0.42, height * 0.78)
 	end
 end
@@ -79,117 +81,101 @@ do
 		o + t * 0.6 - x * 1.3,
 	}
 	local rimCol = { SPIKE_TIP, SPIKE_BASE, SPIKE_TIP, DARK, SPIKE_TIP, SPIKE_BASE }
-	local top, bot = vert(o + t * 0.8 + n * 0.28), vert(o + t * 0.8 - n * 0.28)
+	table.insert(m.P, o + t * 0.8 + n * 0.28)
+	table.insert(m.P, o + t * 0.8 - n * 0.28)
+	local top, bot = #m.P - 1, #m.P
 	local ids = {}
 	for k, p in rim do
-		ids[k] = vert(p)
+		table.insert(m.P, p)
+		ids[k] = #m.P
 	end
 	for k = 1, #rim do
 		local k2 = k % #rim + 1
-		local a, b = ids[k], ids[k2]
-		for _, cdef in { { top, n }, { bot, -n } } do
-			local c0 = #F + 1
-			face({ cdef[1], a, b }, { RED, rimCol[k], rimCol[k2] })
-			if faceNormal(F[c0]):Dot(cdef[2]) < 0 then
-				reverseFaces(c0, c0)
+		for _, cap in { { top, n }, { bot, -n } } do
+			local f, cs = { cap[1], ids[k], ids[k2] }, { RED, rimCol[k], rimCol[k2] }
+			if kit.faceNormal(m.P, f):Dot(cap[2]) < 0 then
+				f, cs = { cap[1], ids[k2], ids[k] }, { RED, rimCol[k2], rimCol[k] }
 			end
+			kit.addFace(m, f, nil, cs)
 		end
 	end
 end
 
 -- 4. Head (built at rest, posed at the end with headXf): cranium, snout, nose, open jaw, mouth, brows
-local headFirst = #P + 1
+local headFirst = #m.P + 1
 local HEADC, CRANIUM = V3(0, 15.95, -11.3), V3(2.3, 2.0, 2.5)
-blob(CFrame.new(HEADC), CRANIUM, 10, skin)
-local function snoutColor(_, _, s)
-	if s < -0.35 then
-		return mix(RED, MOUTH, smoothstep(-0.35, -0.7, s))
-	end
-	return mix(RED, DARK, smoothstep(0.3, 0.95, s))
-end
-tube({
+kit.blob(m, HEADC, CRANIUM, 10, skin)
+kit.tube(m, {
 	{ p = V3(0, 15.85, -11.4), w = 0.98, h = 0.78 },
 	{ p = V3(0, 15.62, -12.8), w = 0.84, h = 0.62 },
 	{ p = V3(0, 15.36, -14.2), w = 0.68, h = 0.5 },
-}, { sides = 16, step = 0.22, color = snoutColor })
-blob(CFrame.new(0, 15.36, -14.35), V3(1.4, 1.0, 1.0), 7, skin)
+}, { sides = 16, step = 0.22, color = function(_, _, s)
+	if s < -0.35 then
+		return RED:Lerp(MOUTH, smooth(-0.35, -0.7, s))
+	end
+	return RED:Lerp(DARK, smooth(0.3, 0.95, s))
+end })
+kit.blob(m, V3(0, 15.36, -14.35), V3(1.4, 1.0, 1.0), 7, skin)
 for _, sx in { 1, -1 } do
-	blob(CFrame.new(0.34 * sx, 15.62, -14.7), V3(0.28, 0.2, 0.32), 3, function()
-		return NOSTRIL
-	end)
+	kit.blob(m, V3(0.34 * sx, 15.62, -14.7), V3(0.28, 0.2, 0.32), 3, NOSTRIL)
 end
-local function jawColor(_, _, s)
-	if s > 0.35 then
-		return mix(RED, MOUTH, smoothstep(0.35, 0.7, s))
-	end
-	if s < -0.4 then
-		return mix(RED, BELLY, smoothstep(-0.4, -0.8, s))
-	end
-	return RED
-end
-tube({
+kit.tube(m, {
 	{ p = V3(0, 15.2, -11.25), w = 0.86, h = 0.46 },
 	{ p = V3(0, 14.45, -12.7), w = 0.72, h = 0.38 },
 	{ p = V3(0, 13.72, -13.85), w = 0.56, h = 0.33 },
-}, { sides = 14, step = 0.22, color = jawColor })
-blob(CFrame.new(0, 13.7, -13.95), V3(1.1, 0.64, 0.8), 6, function(_, n)
-	return mix(RED, BELLY, smoothstep(-0.3, -0.8, n.Y))
+}, { sides = 14, step = 0.22, color = function(_, _, s)
+	if s > 0.35 then
+		return RED:Lerp(MOUTH, smooth(0.35, 0.7, s))
+	elseif s < -0.4 then
+		return RED:Lerp(BELLY, smooth(-0.4, -0.8, s))
+	end
+	return RED
+end })
+kit.blob(m, V3(0, 13.7, -13.95), V3(1.1, 0.64, 0.8), 6, function(_, n)
+	return RED:Lerp(BELLY, smooth(-0.3, -0.8, n.Y))
 end)
-blob(CFrame.new(0, 15.1, -11.9), V3(1.2, 0.9, 1.0), 5, function()
-	return MOUTH
-end)
-tube({
+kit.blob(m, V3(0, 15.1, -11.9), V3(1.2, 0.9, 1.0), 5, MOUTH)
+kit.tube(m, {
 	{ p = V3(0, 14.95, -11.9), w = 0.36, h = 0.14 },
 	{ p = V3(0, 14.62, -12.7), w = 0.32, h = 0.12 },
 	{ p = V3(0, 14.3, -13.35), w = 0.22, h = 0.1 },
-}, { sides = 10, step = 0.2, endCap = "flat", color = function()
-	return TONGUE
-end })
+}, { sides = 10, step = 0.2, endCap = "flat", color = TONGUE })
 for _, sx in { 1, -1 } do
-	blob(CFrame.new(0.66 * sx, 16.62, -12.05) * CFrame.fromOrientation(math.rad(-15), math.rad(12 * sx), 0),
-		V3(0.62, 0.46, 1.35), 6, function()
-			return DARK
-		end)
+	local brow = CFrame.new(0.66 * sx, 16.62, -12.05) * CFrame.fromOrientation(math.rad(-15), math.rad(12 * sx), 0)
+	kit.blob(m, brow, V3(0.62, 0.46, 1.35), 6, DARK)
 end
 
--- 5. Teeth: upper row points down from the snout's lower edge, lower row up
-local function snoutAt(z: number)
-	local k = { { -11.4, 15.85, 0.98, 0.78 }, { -12.8, 15.62, 0.84, 0.62 }, { -14.2, 15.36, 0.68, 0.5 } }
+-- 5. Teeth: upper row points down from the snout's lower edge, lower row up.
+-- y, w, h of the snout and the jaw at z, from their knots (z, y, w, h).
+local function along(k, z: number)
 	local a, b = k[1], k[2]
-	if z < -12.8 then
+	if z < k[2][1] then
 		a, b = k[2], k[3]
 	end
 	local t = (z - a[1]) / (b[1] - a[1])
 	return a[2] + (b[2] - a[2]) * t, a[3] + (b[3] - a[3]) * t, a[4] + (b[4] - a[4]) * t
 end
-local function jawAt(z: number)
-	local k = { { -11.25, 15.2, 0.86, 0.46 }, { -12.7, 14.45, 0.72, 0.38 }, { -13.85, 13.72, 0.56, 0.33 } }
-	local a, b = k[1], k[2]
-	if z < -12.7 then
-		a, b = k[2], k[3]
-	end
-	local t = (z - a[1]) / (b[1] - a[1])
-	return a[2] + (b[2] - a[2]) * t, a[3] + (b[3] - a[3]) * t, a[4] + (b[4] - a[4]) * t
-end
+local SNOUT = { { -11.4, 15.85, 0.98, 0.78 }, { -12.8, 15.62, 0.84, 0.62 }, { -14.2, 15.36, 0.68, 0.5 } }
+local JAW = { { -11.25, 15.2, 0.86, 0.46 }, { -12.7, 14.45, 0.72, 0.38 }, { -13.85, 13.72, 0.56, 0.33 } }
 for _, sx in { 1, -1 } do
-	for _, tdef in { { -12.35, 0.34, 0.1 }, { -12.9, 0.4, 0.11 }, { -13.45, 0.62, 0.14 }, { -13.95, 0.34, 0.1 } } do
-		local z, len, r = tdef[1], tdef[2], tdef[3]
-		local y, w, h = snoutAt(z)
+	for _, tooth in { { -12.35, 0.34, 0.1 }, { -12.9, 0.4, 0.11 }, { -13.45, 0.62, 0.14 }, { -13.95, 0.34, 0.1 } } do
+		local z, len, r = tooth[1], tooth[2], tooth[3]
+		local y, w, h = along(SNOUT, z)
 		local base = V3(0.68 * w * sx, y - 0.6 * h, z)
-		cone(base, base + V3(0, -len, -0.05), r, 5, col("cdbf9c"), IVORY)
+		kit.spike(m, base, base + V3(0, -len, -0.05), r, 5, TOOTH, IVORY)
 	end
-	for _, tdef in { { -12.6, 0.3, 0.09 }, { -13.2, 0.46, 0.12 }, { -13.7, 0.3, 0.09 } } do
-		local z, len, r = tdef[1], tdef[2], tdef[3]
-		local y, w, h = jawAt(z)
+	for _, tooth in { { -12.6, 0.3, 0.09 }, { -13.2, 0.46, 0.12 }, { -13.7, 0.3, 0.09 } } do
+		local z, len, r = tooth[1], tooth[2], tooth[3]
+		local y, w, h = along(JAW, z)
 		local base = V3(0.62 * w * sx, y + 0.45 * h, z)
-		cone(base, base + V3(0, len, -0.12), r, 5, col("cdbf9c"), IVORY)
+		kit.spike(m, base, base + V3(0, len, -0.12), r, 5, TOOTH, IVORY)
 	end
 end
 
 -- 6. Horns (curved, bone to ivory), second horns, cheek frills, crest
-local function horn(K)
-	tube(K, { sides = 10, step = 0.18, endCap = "point", tipColor = IVORY, color = function(smp)
-		return mix(BONE, IVORY, smoothstep(0.05, 0.85, smp.u))
+local function horn(knots)
+	kit.tube(m, knots, { sides = 10, step = 0.18, endCap = "point", tipColor = IVORY, color = function(smp)
+		return BONE:Lerp(IVORY, smooth(0.05, 0.85, smp.u))
 	end })
 end
 for _, sx in { 1, -1 } do
@@ -206,8 +192,9 @@ for _, sx in { 1, -1 } do
 		{ p = V3(1.85 * sx, 16.35, -8.85), w = 0.08 },
 		{ p = V3(1.95 * sx, 16.45, -8.5), w = 0.02 },
 	})
-	cone(V3(0.88 * sx, 15.3, -10.8), V3(1.75 * sx, 15.0, -9.85), 0.22, 6, SPIKE_BASE, SPIKE_TIP)
-	cone(V3(0.95 * sx, 14.9, -11.2), V3(1.7 * sx, 14.45, -10.5), 0.17, 6, SPIKE_BASE, SPIKE_TIP)
+	kit.spike(m, V3(0.88 * sx, 15.3, -10.8), V3(1.75 * sx, 15.0, -9.85), 0.22, 6, SPIKE_BASE, SPIKE_TIP)
+	kit.spike(m, V3(0.95 * sx, 14.9, -11.2), V3(1.7 * sx, 14.45, -10.5), 0.17, 6, SPIKE_BASE, SPIKE_TIP)
 end
-cone(V3(0, 16.75, -10.9), V3(0, 17.45, -10.0), 0.26, 6, SPIKE_BASE, SPIKE_TIP)
-transformVerts(headFirst, #P, headXf)
+kit.spike(m, V3(0, 16.75, -10.9), V3(0, 17.45, -10.0), 0.26, 6, SPIKE_BASE, SPIKE_TIP)
+kit.transform(m, headXf, headFirst)
+return m
