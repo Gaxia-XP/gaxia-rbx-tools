@@ -77,9 +77,13 @@ local eye = CFrame.lookAt(HEADC + d * k, HEADC + d * (k + 1))
 kit.blob(m, eye, V3(0.36, 0.28, 0.3), 6, AMBER)
 kit.blob(m, eye * CFrame.new(0, 0, -0.12), V3(0.13, 0.15, 0.1), 4, BLACK)
 
--- 6. legs: slim, one tube each from inside the body to inside the paw
+-- 6. legs: slim, one tube each from inside the body to inside the paw. An
+-- upright tube has no top of its own: up = -Z puts sin = +1 on every leg's front
+local function legFur(_, _, s) -- a darker front, cream behind
+	return SIDE:Lerp(BACK, smooth(0.3, 0.9, s)):Lerp(CREAM, smooth(-0.35, -0.8, s))
+end
 local function leg(knots, paw: Vector3)
-	kit.tube(m, knots, { sides = 12, step = 0.2, color = fur })
+	kit.tube(m, knots, { sides = 12, step = 0.2, up = V3(0, 0, -1), color = legFur })
 	kit.blob(m, V3(paw.X, 0.17, paw.Z), V3(0.46, 0.34, 0.6), 6, function(_, n)
 		return if n.Y < -0.55 then BLACK else SIDE:Lerp(CREAM, 0.35) -- black pads underneath
 	end)

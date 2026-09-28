@@ -48,6 +48,39 @@ local function misWound(m: any): number
     return bad
 end
 
+-- Face-connected pieces (what floatingNote checks one against another).
+local function islands(m: any): number
+    local parent: { number } = {}
+    for i = 1, #m.P do
+        parent[i] = i
+    end
+    local function find(x: number): number
+        while parent[x] ~= x do
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        end
+        return x
+    end
+    for _, f in m.F do
+        for k = 2, #f do
+            local a, b = find(f[1]), find(f[k])
+            if a ~= b then
+                parent[b] = a
+            end
+        end
+    end
+    local roots: { [number]: boolean } = {}
+    local n = 0
+    for _, f in m.F do
+        local r = find(f[1])
+        if not roots[r] then
+            roots[r] = true
+            n += 1
+        end
+    end
+    return n
+end
+
 check("examples found", #examples >= 6, #examples)
 for _, ex in examples do
     local fill = MeshKit.fill
@@ -79,6 +112,8 @@ for _, ex in examples do
             end
             check(ex.name .. " has finite points", finite)
             check(ex.name .. " stays above the ground", lowest > -0.02, lowest)
+            local pieces = islands(m)
+            check(ex.name .. " is checked for floating pieces (2 to FLOAT_MAX_PIECES pieces)", pieces >= 2 and pieces <= FLOAT_MAX_PIECES, pieces)
             local t0 = os.clock()
             local note = floatingNote(m, CFrame.new())
             local ms = (os.clock() - t0) * 1000
@@ -115,6 +150,20 @@ do
         end
     end
     check("run: a seeded mesh's nil colors take the part color", seededPart, serr)
+
+    local padded = MeshKit.new()
+    padded.C = {}
+    local _, perr = MESH_OPS.run(padded, {
+        code = "for _, p in {Vector3.new(0, 0, 0), Vector3.new(1, 0, 0), Vector3.new(0, 1, 0)} do table.insert(mesh.P, p) end\ntable.insert(mesh.F, {1, 2, 3})",
+    }, { partColor = PART, baseColor = PART })
+    check("run: faces the code adds to a seeded mesh get the part color", perr == nil and padded.C[1] ~= nil and padded.C[1][1] == PART, perr)
+
+    -- an edit of a colored mesh: nil colors are the fill its create used
+    local FILL = Color3.new(0.6, 0.5, 0.3)
+    local colored = MeshKit.new()
+    MeshKit.blob(colored, V(0, 1, 0), V(2, 2, 2), 4, Color3.new(1, 0, 0))
+    local _, eerr = MESH_OPS.run(colored, { code = "kit.spike(mesh, Vector3.new(0, 2, 0), Vector3.new(0, 3, 0), 0.2)" }, { partColor = MeshKit.WHITE, fill = FILL })
+    check("run: an edit's nil colors take the create's fill", eerr == nil and colored.C[#colored.F][1] == FILL, eerr)
 
     local _, lerr = run("local a = 1\n\nkit.tube(mesh, {{p = Vector3.new(0, 0, 0)}, {p = Vector3.new(0, 0, 1)}}, {color = function() end})")
     check("run: a kit error names the calling line", lerr ~= nil and string.find(lerr, "called from line 3 of your code", 1, true) ~= nil, lerr)
@@ -172,6 +221,113 @@ do
     MeshKit.blob(placed, V(0, 4, 0), V(1, 1, 1), 8, red)
     local world = floatingNote(placed, CFrame.new(10, 0, 0))
     check("float: centers are in world space", world ~= nil and string.find(world, "[10.0, 4.0, 0.0]", 1, true) ~= nil, world)
+
+    -- each contact rule alone: a vertex over the middle of a face, within reach
+    local function slab(size: Vector3, segs: Vector3): any
+        local s = MeshKit.box(size, segs)
+        for i, p in s.P do
+            s.P[i] = p + V(0, size.Y / 2, 0)
+        end
+        return s
+    end
+    local rest = slab(V(10, 1, 10), V(1, 1, 1))
+    MeshKit.blob(rest, V(1.3, 1.55, 0.7), V(1, 1, 1), 8, red)
+    local restNote = floatingNote(rest, CFrame.new())
+    check("float: a vertex resting just above a face touches", restNote == nil, restNote)
+    check("float: a small piece listed before the one it's inside", note(function(m)
+        MeshKit.blob(m, V(0, 2.5, 0), V(0.5, 0.5, 0.5), 6, red)
+        MeshKit.blob(m, V(0, 2, 0), V(4, 4, 4), 8, red)
+    end) == nil)
+    -- a pole above a slab: its edges' lines cross the slab, the edges don't
+    local above = slab(V(10, 1, 10), V(2, 1, 2))
+    MeshKit.tube(above, { { p = V(0, 3, 0), w = 0.05 }, { p = V(0, 6, 0), w = 0.05 } }, { sides = 3, step = 10, color = red })
+    local aboveNote = floatingNote(above, CFrame.new())
+    check("float: an edge that stops short of a face doesn't touch it", aboveNote ~= nil and string.find(aboveNote, "1 piece(s) float", 1, true) ~= nil, aboveNote)
+    -- three pieces, one in the air
+    local three = note(function(m)
+        MeshKit.blob(m, V(0, 1, 0), V(2, 2, 2), 8, red)
+        MeshKit.blob(m, V(0, 2.35, 0), V(1, 1, 1), 8, red)
+        MeshKit.blob(m, V(5, 5, 0), V(1, 1, 1), 8, red)
+    end)
+    check("float: one of three pieces in the air", three ~= nil and string.find(three, "1 piece(s) float", 1, true) ~= nil and string.find(three, "[5.0, 5.0, 0.0]", 1, true) ~= nil, three)
+    -- the main body above small pieces on the ground, and above bigger ones
+    local body = note(function(m)
+        for i = 1, 3 do
+            MeshKit.blob(m, V(i * 1.5 - 3, 0.15, 3), V(0.4, 0.3, 0.4), 4, red)
+        end
+        MeshKit.blob(m, V(0, 5, 0), V(4, 4, 4), 8, red)
+    end)
+    check("float: the main body floats", body ~= nil and string.find(body, "the main body (center [0.0, 5.0, 0.0]) floats", 1, true) ~= nil and string.find(body, "on 3 other piece(s)", 1, true) ~= nil, body)
+    local outweighed = note(function(m)
+        for i = 1, 3 do
+            MeshKit.blob(m, V(i * 3 - 6, 0.5, 4), V(1, 1, 1), 6, red)
+        end
+        MeshKit.blob(m, V(0, 5, 0), V(4, 4, 4), 8, red)
+    end)
+    check("float: a big piece over bigger ground pieces is one that floats", outweighed ~= nil and string.find(outweighed, "1 piece(s) float", 1, true) ~= nil and string.find(outweighed, "[0.0, 5.0, 0.0]", 1, true) ~= nil, outweighed)
+    -- past FLOAT_MAX_PIECES pieces the check says it skipped
+    local many = MeshKit.new()
+    for i = 1, FLOAT_MAX_PIECES + 1 do
+        local x = i * 0.1
+        table.insert(many.P, V(x, 0, 0))
+        table.insert(many.P, V(x + 0.05, 0, 0))
+        table.insert(many.P, V(x, 0.05, 0))
+        table.insert(many.F, { 3 * i - 2, 3 * i - 1, 3 * i })
+    end
+    local manyNote = floatingNote(many, CFrame.new())
+    check("float: too many pieces is a skip note", manyNote ~= nil and string.find(manyNote, "float check skipped", 1, true) ~= nil, manyNote)
+    -- coarse faces next to a fine piece stay fast
+    local function timed(m: any): (string?, number)
+        local t0 = os.clock()
+        local r = floatingNote(m, CFrame.new())
+        return r, (os.clock() - t0) * 1000
+    end
+    local plane = MeshKit.primitive("plane", { size = V(64, 0, 64) }) :: any
+    MeshKit.blob(plane, V(3, 0.4, 2), V(1, 1, 1), 12, red)
+    local planeNote, planeMs = timed(plane)
+    check("float: a 64-stud plane with a rock takes under 500 ms", planeNote == nil and planeMs < 500, string.format("%s, %d ms", tostring(planeNote), planeMs))
+    local wide = slab(V(128, 1, 128), V(1, 1, 1))
+    MeshKit.blob(wide, V(60, 1.1, 60), V(1, 1, 1), 12, red)
+    local wideNote, wideMs = timed(wide)
+    check("float: a 128-stud slab with a pebble takes under 500 ms", wideNote == nil and wideMs < 500, string.format("%s, %d ms", tostring(wideNote), wideMs))
+    -- a rock in the air over a big coarse ramp, inside its bounds: the scan
+    -- must not run out of budget (which counts overlapping bounds as touching)
+    local ramp = MeshKit.primitive("plane", { size = V(128, 0, 128) }) :: any
+    MeshKit.transform(ramp, function(p: Vector3): Vector3
+        return V(p.X, (p.Z + 64) * 0.3125, p.Z)
+    end)
+    MeshKit.blob(ramp, V(0, 25, 0), V(1, 1, 1), 12, red)
+    local rampNote, rampMs = timed(ramp)
+    check("float: a rock over a big ramp floats, found in under 500 ms", rampNote ~= nil and string.find(rampNote, "[0.0, 25.0, 0.0]", 1, true) ~= nil and rampMs < 500, string.format("%s, %d ms", tostring(rampNote), rampMs))
+    -- the reach is capped: a coarse face's corner 9 studs from a rock doesn't touch it
+    local corner = MeshKit.primitive("plane", { size = V(128, 0, 128) }) :: any
+    MeshKit.transform(corner, function(p: Vector3): Vector3
+        return V(p.X, (p.Z + 64) * 0.3125, p.Z)
+    end)
+    MeshKit.blob(corner, V(60, 39.5, 55), V(1, 1, 1), 8, red)
+    local cornerNote = floatingNote(corner, CFrame.new())
+    check("float: a rock near a coarse face's corner floats", cornerNote ~= nil and string.find(cornerNote, "[60.0, 39.5, 55.0]", 1, true) ~= nil, cornerNote)
+end
+
+-- the contact primitives, region by region
+do
+    local a, b, c = V(0, 0, 0), V(4, 0, 0), V(0, 4, 0)
+    local function d2(p: Vector3): number
+        return pointTriangleDist2(p, a, b, c)
+    end
+    check("dist: corner a", math.abs(d2(V(-1, -1, 0)) - 2) < 1e-9, d2(V(-1, -1, 0)))
+    check("dist: corner b", math.abs(d2(V(5, -1, 0)) - 2) < 1e-9, d2(V(5, -1, 0)))
+    check("dist: corner c", math.abs(d2(V(-1, 5, 0)) - 2) < 1e-9, d2(V(-1, 5, 0)))
+    check("dist: edge ab", math.abs(d2(V(2, -1, 0)) - 1) < 1e-9, d2(V(2, -1, 0)))
+    check("dist: edge ac", math.abs(d2(V(-1, 2, 0)) - 1) < 1e-9, d2(V(-1, 2, 0)))
+    check("dist: edge bc", math.abs(d2(V(3, 3, 0)) - 2) < 1e-9, d2(V(3, 3, 0)))
+    check("dist: over the face", math.abs(d2(V(1, 1, 2)) - 4) < 1e-9, d2(V(1, 1, 2)))
+    check("cross: through the face", segmentCrossesTriangle(V(1, 1, -1), V(1, 1, 1), a, b, c))
+    check("cross: stops short of the face", not segmentCrossesTriangle(V(1, 1, 1), V(1, 1, 0.5), a, b, c))
+    check("cross: starts past the face", not segmentCrossesTriangle(V(1, 1, 1), V(1, 1, 2), a, b, c))
+    check("cross: beside edge ac", not segmentCrossesTriangle(V(-1, 1, -1), V(-1, 1, 1), a, b, c))
+    check("cross: beside edge ab", not segmentCrossesTriangle(V(1, -1, -1), V(1, -1, 1), a, b, c))
+    check("cross: beside edge bc", not segmentCrossesTriangle(V(3, 3, -1), V(3, 3, 1), a, b, c))
 end
 
 print(string.format("creature examples: %d passed, %d failed", passed, failed))

@@ -11671,7 +11671,12 @@ end
 -- up). The side is carried from sample to sample, so the frames don't twist.
 -- Carried frames roll on a curve that bends in 3D (a neck that drops, then a
 -- tail that curls): with lockUp, n stays on the `up` side wherever the curve is
--- more than ~12 degrees from vertical, so a spine's top stays on top.
+-- more than ~12 degrees from vertical, so a spine's top stays on top. A curve
+-- that starts upright takes its side from the first sample that isn't. The
+-- side turns to the locked one by at most 30 degrees a sample, and not at all
+-- where the curve has turned back over itself (more than 120 degrees: a tail
+-- curled up and over keeps its top on the outside of the curl), so the tube
+-- never twists shut.
 function MeshKit.frames(S: { any }, up: Vector3?, lockUp: boolean?)
     local n = #S
     local upDir = up or Vector3.yAxis
@@ -11679,6 +11684,15 @@ function MeshKit.frames(S: { any }, up: Vector3?, lockUp: boolean?)
         S[i].t = MeshKit.unit(S[math.min(i + 1, n)].p - S[math.max(i - 1, 1)].p, Vector3.zAxis)
     end
     local side = upDir:Cross(S[1].t)
+    if lockUp then
+        for i = 1, n do
+            local locked = upDir:Cross(S[i].t)
+            if locked.Magnitude > 0.2 then
+                side = locked
+                break
+            end
+        end
+    end
     if side.Magnitude < 1e-3 then
         side = Vector3.xAxis
     end
@@ -11687,7 +11701,15 @@ function MeshKit.frames(S: { any }, up: Vector3?, lockUp: boolean?)
         if lockUp then
             local locked = upDir:Cross(T)
             if locked.Magnitude > 0.2 then
-                side = locked
+                locked = locked.Unit
+                local carried = side - T * side:Dot(T)
+                local c = if carried.Magnitude > 1e-6 then carried.Unit:Dot(locked) else 1
+                if c >= 0.866 then
+                    side = locked
+                elseif c > -0.5 then
+                    local s0 = carried.Unit
+                    side = s0 * 0.866 + s0:Cross(locked).Unit:Cross(s0) * 0.5
+                end
             end
         end
         side -= T * side:Dot(T)
@@ -11739,10 +11761,10 @@ end
 -- along a Catmull-Rom curve through knots {p, w, h}. opts: sides (12), step
 -- (0.3 studs between rings), up, lockUp (see MeshKit.frames), color (Color3,
 -- or function(sample, cos, sin) with sin = +1 on the section's top and -1
--- underneath), startCap and endCap ("flat" or "point"), tipColor (a Color3, or
--- function(end sample)). The wall faces out by construction: (x, n, t) is
--- right-handed. Returns the framed samples (for placing things along the
--- tube) and the length.
+-- underneath), startCap and endCap ("flat" or "point"), tipColor (the color of
+-- a pointed end: a Color3, or function(end sample)). The wall faces out by
+-- construction: (x, n, t) is right-handed. Returns the framed samples (for
+-- placing things along the tube) and the length.
 function MeshKit.tube(m: KMesh, knots: { any }, opts: any?): ({ any }, number)
     local o = if type(opts) == "table" then opts else {}
     local S, len = MeshKit.curve(knots, o.step)
@@ -11788,7 +11810,7 @@ function MeshKit.tube(m: KMesh, knots: { any }, opts: any?): ({ any }, number)
     if o.endCap then
         local sn = S[#S]
         local tip = if o.endCap == "point" then sn.p + sn.t * math.min(sn.w, sn.h) * 1.2 else sn.p
-        cap(rings[#S], tip, sn.t, if o.tipColor ~= nil then kitColor(o.tipColor, sn) else rings[#S][1].col)
+        cap(rings[#S], tip, sn.t, if o.tipColor ~= nil and o.endCap == "point" then kitColor(o.tipColor, sn) else rings[#S][1].col)
     end
     return S, len
 end
@@ -11853,8 +11875,12 @@ local function boundary(c: any, name: string): (number) -> Vector3
             return c
         end
     elseif type(c) == "table" and #c >= 2 and type(c[1]) == "table" and typeof(c[1].p) == "Vector3" then
-        return function(u: number): Vector3
-            return MeshKit.curveAt(c, u)
+        local u0, u1 = c[1].u, c[#c].u
+        if type(u0) ~= "number" or type(u1) ~= "number" then
+            error(`kit.membrane: {name} is a list of knots; pass kit.curve(knots) (or the samples kit.tube returns) instead`, 0)
+        end
+        return function(u: number): Vector3 -- a slice of samples runs 0..1 over its own length
+            return MeshKit.curveAt(c, u0 + u * (u1 - u0))
         end
     elseif type(c) == "function" then
         return c
@@ -11876,14 +11902,31 @@ function MeshKit.membrane(m: KMesh, left: any, right: any, bottom: any, top: any
     local L, R, B, T = boundary(left, "left"), boundary(right, "right"), boundary(bottom, "bottom"), boundary(top, "top")
     local ns, nu = math.max(1, math.floor(o.ns or 8)), math.max(1, math.floor(o.nu or 8))
     local P00, P10, P01, P11 = B(0), B(1), T(0), T(1)
-    local span = math.max((P10 - P00).Magnitude, (P11 - P01).Magnitude, (L(1) - L(0)).Magnitude, (R(1) - R(0)).Magnitude)
-    local miss = math.max((L(0) - P00).Magnitude, (R(0) - P10).Magnitude, (L(1) - P01).Magnitude, (R(1) - P11).Magnitude)
-    if miss > 0.25 * span + 1e-3 then
-        error(`kit.membrane: the boundaries don't meet at the corners ({math.round(miss * 100) / 100} studs apart). left and right run from bottom to top, bottom and top from left to right: left starts where bottom starts, right where bottom ends; list a curve's knots in reverse to turn it`, 0)
+    -- each corner may miss by a quarter of the shorter boundary meeting there
+    -- (a point boundary doesn't count), so a short side listed the wrong way fails
+    local cL, cR, cB, cT = (L(1) - L(0)).Magnitude, (R(1) - R(0)).Magnitude, (P10 - P00).Magnitude, (P11 - P01).Magnitude
+    local worst = 0
+    local function corner(p: Vector3, q: Vector3, a: number, b: number)
+        local short = if a > 1e-6 and b > 1e-6 then math.min(a, b) elseif a > 1e-6 then a else b
+        local miss = (p - q).Magnitude
+        if miss > 0.25 * short + 1e-3 then
+            worst = math.max(worst, miss)
+        end
     end
+    corner(L(0), P00, cL, cB)
+    corner(R(0), P10, cR, cB)
+    corner(L(1), P01, cL, cT)
+    corner(R(1), P11, cR, cT)
+    if worst > 0 then
+        error(`kit.membrane: the boundaries don't meet at the corners ({math.round(worst * 100) / 100} studs apart). left and right run from bottom to top, bottom and top from left to right: left starts where bottom starts, right where bottom ends; list a curve's knots in reverse to turn it`, 0)
+    end
+    -- The normal from the corners: 4 times the middles' on a flat four-sided
+    -- sheet, far less where two corners (nearly) meet (a lens or a leaf), and
+    -- then the sides' middles give it.
     local cn = ((P10 - P00) + (P11 - P01)):Cross((P01 - P00) + (P11 - P10))
-    if cn.Magnitude < 1e-9 then -- two corners are points (a lens or a leaf): use the sides' middles
-        cn = (R(0.5) - L(0.5)):Cross(T(0.5) - B(0.5))
+    local mn = (R(0.5) - L(0.5)):Cross(T(0.5) - B(0.5))
+    if cn.Magnitude < 0.5 * mn.Magnitude or cn.Magnitude < 1e-9 then
+        cn = mn
     end
     local nrm = MeshKit.unit(cn, Vector3.zAxis)
     if o.toward and nrm:Dot(o.toward) < 0 then
@@ -12411,6 +12454,11 @@ local function spanFrame(a: Vector3, b: Vector3, up: Vector3, xAxis: Vector3): C
     return CFrame.fromMatrix((a + b) / 2, right.Unit, dir)
 end
 
+-- floatingNote checks meshes of up to this many separate pieces.
+local FLOAT_MAX_PIECES = 2000
+-- Ray directions for the inside test: X, Y and Z, each skewed a little.
+local RAY_DIRS = { Vector3.new(1, 0.00053, 0.00071), Vector3.new(0.00061, 1, 0.00047), Vector3.new(0.00043, 0.00067, 1) }
+
 -- Squared distance from p to the triangle abc (Ericson, Real-Time Collision
 -- Detection 5.1.5).
 local function pointTriangleDist2(p: Vector3, a: Vector3, b: Vector3, c: Vector3): number
@@ -12476,9 +12524,11 @@ end
 -- never reach the part's lowest level: something floats. A warning or nil.
 -- Overlapping bounds alone don't make two pieces touch (a head beside a neck, a
 -- leg beside a body): a vertex of one must lie within reach of the other's
--- surface, an edge of one must cross a face of the other, or one's bounds must
--- hold the other's. The contact tests are capped; past the cap, overlapping
--- bounds count as touching.
+-- surface, an edge of one must cross a face of the other, or one must lie
+-- inside the other. When the main body (the group with the most triangles,
+-- more than all grounded groups together) doesn't reach the lowest level, the
+-- warning names the pieces that do. The contact tests are capped; past the
+-- cap, overlapping bounds count as touching.
 local function floatingNote(m: KMesh, origin: CFrame): string?
     type FloatPiece = {
         mn: Vector3,
@@ -12550,8 +12600,10 @@ local function floatingNote(m: KMesh, origin: CFrame): string?
         end
     end
     local k = #roots
-    if k < 2 or k > 400 then
+    if k < 2 then
         return nil
+    elseif k > FLOAT_MAX_PIECES then
+        return `float check skipped: {k} separate pieces (it checks up to {FLOAT_MAX_PIECES}); look for floating pieces in the views`
     end
     for _, r in roots do
         pieces[r].edge = edgeSum[r] / math.max(edgeCount[r], 1)
@@ -12606,40 +12658,94 @@ local function floatingNote(m: KMesh, origin: CFrame): string?
             and b.mx.Y <= a.mx.Y + t
             and b.mx.Z <= a.mx.Z + t
     end
-    -- A vertex of a within reach of b's surface: 0.6 of a's mean edge plus 0.05,
-    -- at least 0.15 (a coarse ring's vertices sit that far from a surface it
-    -- sinks into).
-    local function reaches(a: FloatPiece, b: FloatPiece): boolean
-        local reach = math.max(0.15, 0.6 * a.edge + 0.05)
-        local reach2 = reach * reach
+    -- Calls fn on each triangle of b in the grid cells from world point lo to
+    -- hi (clamped to b's own cells), once each, until it returns true. Every
+    -- cell and triangle visited is charged to the budget.
+    local function scan(b: FloatPiece, lo: Vector3, hi: Vector3, fn: ({ number }) -> boolean): boolean
         local grid, size, big = gridOf(b)
-        local r = math.ceil(reach / size)
-        local lo, hi = b.mn - Vector3.one * reach, b.mx + Vector3.one * reach
-        for _, v in a.verts do
-            local p = W[v]
-            if p.X >= lo.X and p.Y >= lo.Y and p.Z >= lo.Z and p.X <= hi.X and p.Y <= hi.Y and p.Z <= hi.Z then
-                for _, t in big do
-                    budget -= 1
-                    if pointTriangleDist2(p, W[t[1]], W[t[2]], W[t[3]]) < reach2 then
-                        return true
-                    end
+        for _, t in big do
+            budget -= 1
+            if fn(t) then
+                return true
+            end
+        end
+        local b0, b1 = (b.mn - base) / size, (b.mx - base) / size
+        local g0, g1 = (lo - base) / size, (hi - base) / size
+        local x0, y0, z0 = math.max(math.floor(g0.X), math.floor(b0.X)), math.max(math.floor(g0.Y), math.floor(b0.Y)), math.max(math.floor(g0.Z), math.floor(b0.Z))
+        local x1, y1, z1 = math.min(math.floor(g1.X), math.floor(b1.X)), math.min(math.floor(g1.Y), math.floor(b1.Y)), math.min(math.floor(g1.Z), math.floor(b1.Z))
+        if x1 < x0 or y1 < y0 or z1 < z0 then
+            return false
+        end
+        if (x1 - x0 + 1) * (y1 - y0 + 1) * (z1 - z0 + 1) > #b.tris then
+            for _, t in b.tris do -- more cells than triangles: test the triangles
+                budget -= 1
+                if fn(t) then
+                    return true
                 end
-                local g = (p - base) / size
-                local cx, cy, cz = math.floor(g.X), math.floor(g.Y), math.floor(g.Z)
-                for x = cx - r, cx + r do
-                    for y = cy - r, cy + r do
-                        for z = cz - r, cz + r do
-                            local list = grid[cellKey(x, y, z)]
-                            if list then
-                                for _, t in list do
-                                    budget -= 1
-                                    if pointTriangleDist2(p, W[t[1]], W[t[2]], W[t[3]]) < reach2 then
-                                        return true
-                                    end
+            end
+            return false
+        end
+        local seenT: { [{ number }]: boolean } = {}
+        for x = x0, x1 do
+            for y = y0, y1 do
+                for z = z0, z1 do
+                    budget -= 1
+                    local list = grid[cellKey(x, y, z)]
+                    if list then
+                        for _, t in list do
+                            if not seenT[t] then
+                                seenT[t] = true
+                                budget -= 1
+                                if fn(t) then
+                                    return true
                                 end
                             end
                         end
                     end
+                end
+            end
+        end
+        return false
+    end
+    -- b lies inside a: along at least two of three rays from one of b's
+    -- vertices (along X, Y and Z, each skewed a little so it doesn't run along
+    -- an edge), a's surface is crossed an odd number of times.
+    local function inside(b: FloatPiece, a: FloatPiece): boolean
+        local p = W[b.verts[1]]
+        local odd = 0
+        for axis, dir in RAY_DIRS do
+            local along = if axis == 1 then a.mx.X - p.X elseif axis == 2 then a.mx.Y - p.Y else a.mx.Z - p.Z
+            local q = p + dir * (math.max(along, 0) + 1)
+            local hits = 0
+            scan(a, p:Min(q), p:Max(q), function(t: { number }): boolean
+                if segmentCrossesTriangle(p, q, W[t[1]], W[t[2]], W[t[3]]) then
+                    hits += 1
+                end
+                return false
+            end)
+            if hits % 2 == 1 then
+                odd += 1
+            end
+        end
+        return odd >= 2
+    end
+    -- A vertex of a within reach of b's surface: 0.6 of a's mean edge plus
+    -- 0.05, from 0.15 to 0.3 studs. (A coarse piece sunk into another is caught
+    -- by its edges crossing that surface, not by this reach.)
+    local function reaches(a: FloatPiece, b: FloatPiece): boolean
+        local reach = math.clamp(0.6 * a.edge + 0.05, 0.15, 0.3)
+        local reach2 = reach * reach
+        local pad = Vector3.one * reach
+        local lo, hi = b.mn - pad, b.mx + pad
+        for _, v in a.verts do
+            local p = W[v]
+            if p.X >= lo.X and p.Y >= lo.Y and p.Z >= lo.Z and p.X <= hi.X and p.Y <= hi.Y and p.Z <= hi.Z then
+                if
+                    scan(b, p - pad, p + pad, function(t: { number }): boolean
+                        return pointTriangleDist2(p, W[t[1]], W[t[2]], W[t[3]]) < reach2
+                    end)
+                then
+                    return true
                 end
                 if budget <= 0 then
                     return true
@@ -12669,40 +12775,16 @@ local function floatingNote(m: KMesh, origin: CFrame): string?
             edges = list
         end
         local E = edges :: { number }
-        local grid, size, big = gridOf(b)
-        local stamp: { [{ number }]: number } = {}
         for e = 1, #E, 2 do
             local p, q = W[E[e]], W[E[e + 1]]
             local lo, hi = p:Min(q), p:Max(q)
             if hi.X >= b.mn.X and hi.Y >= b.mn.Y and hi.Z >= b.mn.Z and lo.X <= b.mx.X and lo.Y <= b.mx.Y and lo.Z <= b.mx.Z then
-                local lists: { { { number } } } = { big }
-                local g0, g1 = (lo - base) / size, (hi - base) / size
-                local x0, y0, z0 = math.floor(g0.X), math.floor(g0.Y), math.floor(g0.Z)
-                local x1, y1, z1 = math.floor(g1.X), math.floor(g1.Y), math.floor(g1.Z)
-                if (x1 - x0 + 1) * (y1 - y0 + 1) * (z1 - z0 + 1) > 256 then
-                    lists = { b.tris }
-                else
-                    for x = x0, x1 do
-                        for y = y0, y1 do
-                            for z = z0, z1 do
-                                local list = grid[cellKey(x, y, z)]
-                                if list then
-                                    table.insert(lists, list)
-                                end
-                            end
-                        end
-                    end
-                end
-                for _, list in lists do
-                    for _, t in list do
-                        if stamp[t] ~= e then
-                            stamp[t] = e
-                            budget -= 1
-                            if segmentCrossesTriangle(p, q, W[t[1]], W[t[2]], W[t[3]]) then
-                                return true
-                            end
-                        end
-                    end
+                if
+                    scan(b, lo, hi, function(t: { number }): boolean
+                        return segmentCrossesTriangle(p, q, W[t[1]], W[t[2]], W[t[3]])
+                    end)
+                then
+                    return true
                 end
                 if budget <= 0 then
                     return true
@@ -12738,8 +12820,8 @@ local function floatingNote(m: KMesh, origin: CFrame): string?
                 and top(i) ~= top(j)
                 and (
                     budget <= 0
-                    or holds(a, b, 0.05)
-                    or holds(b, a, 0.05)
+                    or (holds(a, b, 0.05) and inside(b, a))
+                    or (holds(b, a, 0.05) and inside(a, b))
                     or reaches(a, b)
                     or reaches(b, a)
                     or crosses(a, b)
@@ -12751,27 +12833,68 @@ local function floatingNote(m: KMesh, origin: CFrame): string?
         end
     end
     local grounded: { [number]: boolean } = {}
+    local tris: { [number]: number } = {}
     for i = 1, k do
+        local g = top(i)
+        tris[g] = (tris[g] or 0) + #pieces[roots[i]].tris
         if pieces[roots[i]].mn.Y <= lowest + 0.15 then
-            grounded[top(i)] = true
+            grounded[g] = true
         end
     end
-    local where: { string } = {}
-    local count = 0
-    for i = 1, k do
-        if not grounded[top(i)] then
-            count += 1
-            if count <= 4 then
-                local pc = pieces[roots[i]]
-                local c = (pc.mn + pc.mx) / 2
-                table.insert(where, string.format("[%.1f, %.1f, %.1f]", c.X, c.Y, c.Z))
+    -- the main body: the group with the most triangles
+    local main = top(1)
+    for g, n in tris do
+        if n > tris[main] then
+            main = g
+        end
+    end
+    local function centers(pick: (number) -> boolean): (number, string)
+        local where: { string } = {}
+        local count = 0
+        for i = 1, k do
+            if pick(i) then
+                count += 1
+                if count <= 4 then
+                    local pc = pieces[roots[i]]
+                    local c = (pc.mn + pc.mx) / 2
+                    table.insert(where, string.format("[%.1f, %.1f, %.1f]", c.X, c.Y, c.Z))
+                end
             end
         end
+        return count, table.concat(where, ", ") .. (if count > 4 then ", ..." else "")
     end
+    local groundTris = 0
+    for g, n in tris do
+        if grounded[g] then
+            groundTris += n
+        end
+    end
+    if not grounded[main] and groundTris < tris[main] then
+        -- the part's lowest point is on pieces apart from the main body (and
+        -- smaller than it): strays below it, or the main body floats above
+        -- what stands on the ground
+        local n, low = centers(function(i: number): boolean
+            return grounded[top(i)] == true
+        end)
+        local lo, hi = Vector3.one * math.huge, -Vector3.one * math.huge
+        for i = 1, k do
+            if top(i) == main then
+                lo, hi = lo:Min(pieces[roots[i]].mn), hi:Max(pieces[roots[i]].mx)
+            end
+        end
+        local c = (lo + hi) / 2
+        return string.format(
+            "the main body (center [%.1f, %.1f, %.1f]) floats: the part's lowest point is on %d other piece(s) that touch nothing of it (world centers %s). If those are strays below it, move each into what holds it; otherwise lower the main body onto them, sunk 15%%",
+            c.X, c.Y, c.Z, n, low
+        )
+    end
+    local count, where = centers(function(i: number): boolean
+        return not grounded[top(i)]
+    end)
     if count == 0 then
         return nil
     end
-    return `{count} piece(s) float: they touch nothing that reaches the part's bottom (world centers {table.concat(where, ", ")}{if count > 4 then ", ..." else ""}); move each into what holds it: sink it 15%, or start a tube or blob inside the body it grows from`
+    return `{count} piece(s) float: they touch nothing that reaches the part's bottom (world centers {where}); move each into what holds it: sink it 15%, or start a tube or blob inside the body it grows from`
 end
 
 -- Edit operations. Each gets (mesh, op params, ctx) and returns (info, error).
@@ -13172,8 +13295,9 @@ MESH_OPS.run = function(m, o, ctx)
     -- (see paintsColors): new color lists and padding use MeshKit.fill.
     -- A create whose later ops paint seeds the part color before the run
     -- (ctx.baseColor): kit builders given no color still take the part color.
+    -- An edit of a colored mesh has neither: it takes the fill its create used.
     local seed = if m.C == nil then ctx.partColor else nil
-    local base = seed or ctx.baseColor
+    local base = seed or ctx.baseColor or ctx.fill
     local fill = MeshKit.fill
     MeshKit.fill = base or fill
     -- An error raised inside a kit function names a plugin line: add the line
@@ -13901,6 +14025,7 @@ handlers.mesh_create = function(payload)
         origin = ctx.origin, id = newMeshId(), rev = 1, label = "MCP mesh create",
         collision = payload.collision, name = name, parent = parent,
         setup = function(p: MeshPart)
+            p:SetAttribute("McpMeshFill", ctx.partColor) -- what nil kit colors are in later edits
             p.Color = if seeded then MeshKit.WHITE elseif color then color elseif m.C then MeshKit.WHITE else p.Color
             if material then
                 p.Material = material :: Enum.Material
@@ -14001,7 +14126,8 @@ handlers.mesh_edit = function(payload)
     if adoptPivot(mp, m) then
         table.insert(warnings, "the pivot you set in Studio is now the mesh origin")
     end
-    local ctx: any = { origin = originOf(mp), world = payload.space == "world", warnings = warnings, partColor = mp.Color }
+    local fill = mp:GetAttribute("McpMeshFill")
+    local ctx: any = { origin = originOf(mp), world = payload.space == "world", warnings = warnings, partColor = mp.Color, fill = if typeof(fill) == "Color3" then fill else nil }
     local hadColors = m.C ~= nil
     if not hadColors and paintsColors(payload.ops) then
         -- first colors: start from the part's color, then the part turns white
@@ -14019,6 +14145,9 @@ handlers.mesh_edit = function(payload)
         origin = ctx.origin, id = newId, rev = (if type(rev) == "number" then rev else 0) + 1,
         label = "MCP mesh edit", collision = payload.collision,
         setup = function(p: MeshPart)
+            if m.C and not hadColors then
+                p:SetAttribute("McpMeshFill", ctx.partColor) -- what nil kit colors are in later edits
+            end
             -- First colors: show them as painted (seeded parts already carry their color).
             if m.C and not hadColors and (ctx.baseColor or p.Color == DEFAULT_PART_COLOR) then
                 p.Color = MeshKit.WHITE

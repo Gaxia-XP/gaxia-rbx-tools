@@ -38,7 +38,14 @@ mesh create {name: "DragonBody", parent: "Workspace.Dragon", shape: "box", size:
    - Not available: `game`, `Instance`, `task`, `require`, `setmetatable`.
 6. **A failing run changes nothing.** The error names the line in your code: `[string "MeshRun"]:12:` for an error in your own lines, `(called from line 12 of your code)` for one raised inside a kit function.
 7. **`attempt to call a nil value` on a kit line:**
-   1. Check the function's name against section 4. Older pasted code used other names: `cone` is `kit.spike`, `mirrorX` is `kit.mirrorFaces`, `transformVerts` is `kit.transform`, `sampleCurve` is `kit.curve`, `face` is `kit.addFace`, and `mix(a, b, t)` is `a:Lerp(b, t)`.
+   1. Check the function's name against section 4. Older pasted code used other names, and every kit builder takes `m` first:
+      - `cone(a, b, r, n, c0, c1)` → `kit.spike(m, a, b, r, n, c0, c1)`;
+      - `mirrorX(f, l)` → `kit.mirrorFaces(m, f, l)`;
+      - `transformVerts(f, l, fn)` → `kit.transform(m, fn, f, l)` (the function comes first);
+      - `sampleCurve(K, step)` → `kit.curve(K, step)`;
+      - `face(ids, cols)` → `kit.addFace(m, ids, nil, cols)`;
+      - `tube(K, o)` → `kit.tube(m, K, o)`; `blob(cf, size, d, fn)` → `kit.blob(m, cf, size, d, fn)`;
+      - `col(h)` → `Color3.fromHex(h)`; `smoothstep` → `kit.smoothstep`; `mix(a, b, t)` → `a:Lerp(b, t)`; `out` → `m`.
    2. If the name is right, run the code `error("kit.tube is " .. tostring(kit.tube))`. The error reads `kit.tube is nil` when the Studio plugin is older than the server: tell the user to run `roblox-mcp:setup`, then reload the plugin.
 
 ## 2. Split into parts
@@ -117,15 +124,15 @@ return m
 Every builder takes the mesh `m` first and appends faces with a color per corner. A **color** argument is one of:
 - a Color3;
 - a function that returns a Color3 (its arguments are in the table). Returning anything else, or a NaN color from a 0/0 in its math, raises an error that names your line;
-- nil: the part's color (the create's `color`).
+- nil: the part's color: the create's `color`, and in a later `mesh edit` the same color.
 
 | function | does |
 |---|---|
 | `kit.new(55)` → `m` | an empty mesh with smoothing angle 55°; `m.P` holds the points, `m.F` the faces, `m.C` their corner colors |
 | `kit.tube(m, knots, opts)` → `S, length` | sweeps an ellipse along a Catmull-Rom curve through the knots (see the next table): bodies, necks, tails, limbs, toes, claws, horns, tongues, fingers |
 | `kit.blob(m, at, size, detail, color)` | an ellipsoid of full `size` at `at` (a Vector3, or a CFrame to turn it). `detail` from 3 (tiny) to 10 (a skull); a blob costs 12·detail² triangles (detail 4: 192, 6: 432, 8: 768, 10: 1,200). color: Color3 or `function(point, normal)` |
-| `kit.spike(m, base, tip, radius, sides, baseColor, tipColor)` | a cone from the base center to the tip: spikes, teeth, frills. Colored from `baseColor` (nil: the part's color) to `tipColor` (nil: the base color) |
-| `kit.membrane(m, left, right, bottom, top, opts)` | a sheet between four boundaries (a Coons patch): wing membranes, fins, sails, ears. `left` and `right` run from bottom to top, `bottom` and `top` from left to right, and the four meet at the corners (section 6.5) |
+| `kit.spike(m, base, tip, radius, sides, baseColor, tipColor)` | a cone from the base center to the tip: spikes, teeth, frills. Colored from `baseColor` (nil: the part's color) to `tipColor` (nil: the base color). A function color is called with no arguments, so a blob's `function(point, normal)` fails here: pass a Color3 |
+| `kit.membrane(m, left, right, bottom, top, opts)` | a sheet between four boundaries (a Coons patch): wing membranes, fins, sails, ears. `left` and `right` run from bottom to top, `bottom` and `top` from left to right, and the four meet at the corners (section 6.5). A boundary made of samples can be a slice of them (a fin along part of a body tube): it runs over the slice alone. A list of knots must go through `kit.curve` first |
 | `kit.curve(knots, step)` → `S, length` | the samples of a curve without a tube: a boundary for `membrane` |
 | `kit.curveAt(S, u)` | the point at `u` (0 to 1 of the length) along samples |
 | `kit.bow(a, b, offset)` | a boundary from `a` to `b` pushed by `offset` at its middle: a scalloped membrane edge |
@@ -146,11 +153,11 @@ Blend colors with `a:Lerp(b, t)`; make them with `Color3.fromHex("b3261e")`.
 | `knots` | a list of `{p = Vector3, w = half width, h = half height}`; `h` defaults to `w` |
 | `sides` | 8–20 around the ellipse (default 12) |
 | `step` | 0.1–0.4 studs between rings (default 0.3) |
-| `lockUp` | spines: keeps the ellipse's top on the top side (section 6.1) |
+| `lockUp` | spines: keeps the ellipse's top on the top side (section 6.1). Where the curve turns back over itself (a tail curled up and over the back), the top stays on the outside of the curl |
 | `color` | a Color3, or `function(sample, cos, sin)` returning one per corner. `sin` is +1 at the section's top and −1 underneath; `sample.s` is the arc length and `sample.u` runs 0 to 1 along the curve. |
-| `up` | the direction the section's top faces (default +Y). `up = Vector3.new(0, 0, -1)` on an upright tube puts `w` across and `h` front to back: a flat ear |
+| `up` | the direction the section's top faces (default +Y). An upright tube (a leg, an ear) has no top of its own, so without `up` its `sin` side points a different way on every leg: pass `up = Vector3.new(0, 0, -1)` to put the top (`sin` = +1) on the front, `w` across and `h` front to back (a flat ear), or color it by height (`smp.p.Y`) |
 | `startCap`, `endCap` | `"flat"` or `"point"`: closes that end, flat or pointed (nil leaves it open) |
-| `tipColor` | the color of a pointed end: a Color3, or a function of that end's sample |
+| `tipColor` | the color of a pointed end (`startCap` or `endCap` = `"point"`; a flat end keeps the tube's color): a Color3, or a function of that end's sample |
 
 `kit.tube` returns the samples `S`: `p`, `w`, `h`, `s`, `u`, plus the frame `t` (along the curve), `x` (side), and `n` (the section's up). Use them to place things along the tube (spikes, section 6.2; a tail tip), or pass them to `kit.membrane` as a boundary.
 
@@ -163,13 +170,13 @@ Write these before the first call. Scale the closest template's numbers to the b
    - every size the brief gives (length, height, width, span), each with the axis of the result's `size` it matches.
 
    Section 7 checks each line.
-1. **Where pieces join.** Every piece that grows out of another starts inside it: the first knot of a neck, leg, snout, tail, ear, finger, or horn tube lies inside the body or head it grows from, and a blob on a surface sinks half into it. A piece that only touches, or ends a little short, floats: the result warns about it (section 7).
+1. **Where pieces join.** Every piece that grows out of another starts inside it: the first knot of a neck, leg, snout, tail, ear, finger, or horn tube lies inside the body or head it grows from, and a blob on a surface sinks half into it. A piece that only touches, or ends a little short, shows a seam or a gap. The float warning (section 7) catches only gaps wider than about 0.15–0.3 studs (the reach grows with the size of the pieces' faces), so start every piece inside and look at the joins in the screenshots.
 2. **Spine:**
-   - 12–20 knots from inside the skull to the tail tip, each with `p`, `w`, `h`;
-   - one knot every 1.5–2.5 studs, closer where the spine bends;
+   - 10–20 knots from inside the skull to the tail tip, each with `p`, `w`, `h`;
+   - one knot every twentieth to tenth of the creature's length, closer where the spine bends (the dragon: 20 knots about 1–2.5 apart; the wolf: 10 knots 0.7–1.7 apart over 11 studs);
    - on the ground, a knot's y equals its `h`;
    - after a steep drop (a raised neck coming down to the ground), the next ground knot sits 0.1 higher and the one after it 0.02 higher. The curve overshoots past a steep knot, and the snake's belly sank 0.09 into the ground without this.
-3. **Limbs:** 5–7 knots each, from inside the shoulder or haunch muscle to inside the paw.
+3. **Limbs:** 5–7 knots for a mammal's or a dragon's leg, from inside the shoulder or haunch muscle to inside the paw; 4 for a jointed animal's leg (6.10).
 4. **Head at rest:**
    - the cranium's center and size;
    - the snout, jaw, and horn knots;
@@ -281,8 +288,9 @@ end
 - **Sizes:**
   - an eye is 20–25% of the head's width (the dragon's 0.56 on a 2.6-wide head, the wolf's 0.36 on 1.56), and 30–40% on a cartoon face. Smaller eyes don't read in game;
   - the dragon: eye blob 0.56 × 0.44 × 0.56, #ffcc33, detail 6; slit pupil 0.09 × 0.34 × 0.12, #1a0800, 0.24 in front of the eye's center;
-  - a round pupil is 0.4 of the eye, a third of the eye's depth in front of its center (`eye * CFrame.new(0, 0, -0.12)` in animals/wolf.luau).
-- **Cartoon eyes on the front** (an octopus, a frog): use a `d` whose Z part is the largest, for example `Vector3.new(0.35 * side, 0.2, -0.9).Unit`; a white eye, a black pupil, and a small white highlight blob up and to the side on the pupil.
+  - a round pupil is 0.4 of the eye. Put its center (eye depth − pupil depth) / 2 + 0.02 in front of the eye's center, so its front pokes 0.02 out: the wolf's 0.12 for a 0.1-deep pupil on a 0.3-deep eye (`eye * CFrame.new(0, 0, -0.12)` in animals/wolf.luau), the dragon's 0.24 for 0.12 on 0.56.
+- **Cartoon eyes on the front** (an octopus, a fish): use a `d` whose Z part is the largest, for example `Vector3.new(0.35 * side, 0.2, -0.9).Unit`; a white eye, a black pupil, and a small white highlight blob up and to the side on the pupil.
+- **A frog's eyes sit on top of its head**: a `d` whose Y part is the largest, for example `Vector3.new(0.45 * side, 0.8, -0.4).Unit`, half out of the skull.
 - **Pose** the eyes with `headXf`.
 
 ### 6.7 Fire breath (its own Neon part, plus a light)
@@ -309,18 +317,21 @@ end
 Suckers in two rows under a tentacle (`S` is what its `kit.tube` returned):
 
 ```luau
-for i = 3, #S - 4, 2 do
+local SUCKER = Color3.fromHex("f2c6b0")
+for i = 3, #S - 4, 3 do
 	local smp = S[i]
-	for _, deg in { -120, -60 } do -- off the bottom line, so a resting tentacle keeps them above the ground
+	for _, deg in { -130, -50 } do -- off the bottom line, so a resting tentacle keeps them above the ground
 		local th = math.rad(deg)
 		local c, s = math.cos(th), math.sin(th)
 		local at = smp.p + smp.x * (smp.w * c) + smp.n * (smp.h * s)
 		local out = (smp.x * (c / smp.w) + smp.n * (s / smp.h)).Unit
 		local r = 0.5 * math.min(smp.w, smp.h)
-		kit.blob(m, CFrame.lookAt(at, at + out), Vector3.new(r, r, r * 0.5), 4, SUCKER)
+		kit.blob(m, CFrame.lookAt(at, at + out), Vector3.new(r, r, r * 0.5), 3, SUCKER)
 	end
 end
 ```
+
+A sucker costs 108 triangles (detail 3): 8 tentacles with 30 each are 26,000, so count them against 15,000 per part, or put the tentacles in two parts.
 
 A tentacle that curls up at its tip shows its suckers there; end it with `endCap = "point"` and knots that rise and turn back over the last 1.5 studs.
 
@@ -334,9 +345,10 @@ Dogs, wolves, foxes, cats, deer, horses, bears: start from the wolf and change i
    - the hips are a little wider than the waist.
 2. **Tail**: the spine's last 4 knots. Thin at the root (w 0.3), widest in its middle (a bushy tail: 0.5), `endCap = "point"`. It hangs low behind; a dog's curls up, a deer's is a short stub.
 3. **Neck ruff or mane**: one blob around the neck, wider than the neck, sunk into it and turned to follow its slope (`CFrame.fromOrientation(math.rad(-35), 0, 0)`). Not two balls on its sides.
-4. **Snout**: a tube that starts inside the skull and tapers forward (w 0.5 → 0.25), reaching about the skull's length beyond it, with a nose blob at its tip. Color its sides and underside with the muzzle color by `sin`.
+4. **Snout**: a tube that starts inside the skull and tapers forward (w 0.5 → 0.25) until its nose tip is about one skull length ahead of the skull's center (the wolf: a skull 1.56 long centered at z −3.55, the nose tip at z −5.23), with a nose blob at its tip. Color its sides and underside with the muzzle color by `sin`.
 5. **Ears**: flat tubes from inside the skull to a point: `w` across, `h` thin, `up = Vector3.new(0, 0, -1)`. Pale inside (the front, `sin` > 0), dark behind.
-6. **Legs**: slim tubes from inside the body, w 0.4 tapering to 0.18.
+6. **Legs**: slim tubes from inside the body, w 0.4 tapering to 0.18, with `up = Vector3.new(0, 0, -1)` so every leg's `sin` = +1 side is its front (the wolf: a darker front, cream behind).
+   - A frog or a toad: each hind leg one tube folded in a Z (the hip, the knee forward, the ankle back, a long foot forward), and webbed toes: toe tubes with a `kit.membrane` between neighbors.
    - Foreleg: straight down under the chest; the wrist a little back; the paw forward.
    - Hind leg: a thigh blob; the knee forward, the hock back, the paw under the hock.
    - Paw: a blob resting on the ground (center y = half its height), black pads underneath by normal (`n.Y < -0.55`).
@@ -354,20 +366,23 @@ Dogs, wolves, foxes, cats, deer, horses, bears: start from the wolf and change i
 
    The front legs sweep forward, the back legs back. Dark joint bands come from `smp.u` in the color function. Build one side's legs and mirror them.
 4. **Pincers**: an arm tube from inside the body, bent at the elbow; a hand blob; and **two finger tubes that start inside the hand**. The outer finger is fixed; the inner one curves toward it. Their tips are 0.3–0.5 apart (slightly open), `endCap = "point"`, with a dark `tipColor`.
-5. **A spider**: a round abdomen blob behind a smaller head-chest blob, the two overlapping; 8 legs whose knees rise 1.5–2 times the body's height; eyes as a cluster of small black blobs on the head's front. **An ant or a beetle**: three blobs in a row and 6 legs.
+5. **A spider**: a round abdomen blob behind a smaller head-chest blob, the two overlapping; 8 legs, all starting inside the head-chest blob and fanned from its sides (none from the abdomen), whose knees rise 1.5–2 times the body's height; eyes as a cluster of small black blobs on the head's front. **An ant or a beetle**: three blobs in a row and 6 legs.
 
 ## 7. Check every part
 
 After each `create` or `edit`, read the result, then look from four views: `view camera` with `front`, `right`, `top`, and `isometric`, each followed by `view screenshot`. Answer yes or no, fix the first no, and check again. Done when every line is yes.
 
-1. **No float warning.** The result has no `piece(s) float` warning. None is expected or acceptable: each one gives the world center of a piece that touches nothing on its way to the ground. Move that piece into what holds it (section 5 item 1) and run again.
+- Checks 2 and 3 are about the whole creature: answer them after its last part, with the size of all its parts together (the Folder's bounding box, not one result's `size`).
+- A check about something the creature doesn't have (spikes, wings, fire, paws, a posed head) is a yes.
+
+1. **No float warning.** In a part that holds a body, the result has no `piece(s) float` and no `the main body … floats` warning. Each gives world centers: move each piece it names into what holds it (section 5 item 1), or lower the main body onto the pieces under it, and run again. A part of separate details that sit on another part (Neon eyes, glowing spots) warns about them by design: check instead, in the screenshots, that each one sinks into the part it sits on. A `float check skipped` note (more than 2,000 separate pieces) means: look at every join in the screenshots yourself.
 2. **Every element of the brief is there**, counted against the brief checklist (section 5 item 0) in the screenshots: 8 legs means 8, 7 segments means 7.
-3. **Every size is within 10% of the brief**: compare the result's `size` (x, y, z) with the checklist's sizes.
+3. **Every size is within 10% of the brief**: compare the whole creature's size (x, y, z) with the checklist's sizes.
 4. `triangles` ≤ 15,000 and `non_manifold_edges` = 0. `open_edges` from tube ends buried inside other pieces are fine (the dragon's wings have 736).
 5. The lowest points touch the ground: every paw, foot, and resting tail sits at y ≈ 0, and nothing goes below 0.
 6. In the top view, the spikes run along the back's center line. The belly color shows only from below and the front.
 7. Every limb is one bent tube, with no balls at the joints, and the paws splay outward.
-8. In the isometric view the face shows: the eyes, teeth, and horns aren't hidden by the fire or a wing, and each eye is 20–25% of the head's width (6.6).
+8. In the isometric view the face shows: the eyes, teeth, and horns aren't hidden by the fire or a wing. Each eye is 20–25% of the head's width on a mammal, a reptile, or a bird, 30–40% on a cartoon face (6.6); a scorpion's, spider's, or insect's eyes are small beads, whatever their size.
 9. In the side view the wings are angled surfaces, not a vertical board. The membranes show from above and from below.
 10. The left and right sides match, with no dark or see-through patches (inside-out faces).
 11. The head, eyes, and fire line up, because each part uses the same `headXf`.
@@ -389,7 +404,7 @@ If a screenshot matches the previous one although the camera moved, Studio is in
 | eyes floating off the head or buried in it | placed by guess | the ellipsoid formula (6.6) |
 | `run left mesh.C out of step with mesh.F` | a face added to `m.F` by hand | add hand-made faces with `kit.addFace(m, ids, nil, colors)` |
 | a tail tip nobody sees | a small, dark spade | a level spade 4.4 × 2.6, red center, bone points (6.1) |
-| a head, leg, ear, or snout hanging beside the body, or a `piece(s) float` warning | a tube that starts on (or just off) the surface of what it grows from | start its first knot inside that piece (section 5 item 1) |
+| a head, leg, ear, or snout hanging beside the body, or a `piece(s) float` or `the main body … floats` warning | a tube that starts on (or just off) the surface of what it grows from | start its first knot inside that piece (section 5 item 1) |
 | a body like a sausage | one width along the whole spine | a deep chest, a slimmer waist, wider hips (6.9) |
 | a ruff or mane of two balls | blobs stuck on the neck's sides | one blob around the neck, turned to its slope (6.9) |
 | a snout like a cone stuck on a ball | a spike on the skull's surface | a tapering tube that starts inside the skull (6.9) |
@@ -400,7 +415,7 @@ If a screenshot matches the previous one although the camera moved, Studio is in
 
 ## 9. The templates
 
-The wolf and the scorpion are one part each. Each file is the whole `code` of the part's `run` op; build it with `position [x, 0, z]` and the look ops.
+The wolf and the scorpion are one part each. Each file is the whole `code` of the part's `run` op; build it with `position [x, 0, z]` and the look ops. The counts are what Studio reports: it drops a few faces of no area, so a count up to 1% lower is the same model.
 
 | file | part | material and look ops | faces / triangles | size (x × y × z) |
 |---|---|---|---|---|
