@@ -374,10 +374,25 @@ do
         hungInfo.moved == 0
             and span(hung, 1, #hung.P) == hungTop
             and hungNote ~= nil
-            and string.find(hungNote, "It would have to come down 0.66 studs to meet them, but its own lowest piece reaches the ground 0.20 studs down: make them meet in the code (what it stands on 0.56 studs taller", 1, true) ~= nil
+            and string.find(hungNote, "It would have to come down 0.66 studs to meet them, but its own lowest piece reaches the ground 0.20 studs down: make them meet in the code (what it stands on 0.99 studs taller, which reaches 15% into it; or its lowest piece raised 0.79 studs when that piece hangs below the rest, like a tail, and a settle op then brings it down onto them, sunk 15%)", 1, true) ~= nil
             and string.find(hungNote, "Change them in the code, then run again", 1, true) ~= nil,
         hungNote
     )
+    -- following it (legs 0.99 taller: they reach into the body; or the tail
+    -- raised 0.79: settle brings the body down), the check is clean
+    for _, raise in { "legs", "tail" } do
+        local fixed = MeshKit.new()
+        MeshKit.blob(fixed, V(0, 3.6, 0), V(2, 2, 4), 10, red)
+        local tall = if raise == "legs" then 0.99 else 0
+        for _, at in { V(-0.6, 0, -1.2), V(0.6, 0, -1.2), V(-0.6, 0, 1.2), V(0.6, 0, 1.2) } do
+            MeshKit.tube(fixed, { { p = at + V(0, 2.2 + tall, 0), w = 0.25 }, { p = at, w = 0.2 } }, { sides = 8, color = red })
+        end
+        local up = if raise == "tail" then 0.79 else 0
+        MeshKit.tube(fixed, { { p = V(0, 3.3, 1.5), w = 0.25 }, { p = V(0, 0.32 + up, 3.3), w = 0.12 } }, { sides = 8, endCap = "point", color = red })
+        local fixedInfo = MESH_OPS.settle(fixed, {}, { origin = CFrame.new() })
+        local fixedNote = floatingNote(fixed, CFrame.new(), { settled = true })
+        check(`float settle: the {raise} changed as the stopped note says, the check is clean`, fixedInfo.moved == (if raise == "tail" then 1 else 0) and fixedNote == nil, fixedNote)
+    end
     -- the same body with a shorter tail, which reaches the ground on the way
     -- down: it still meets its legs, sunk less
     local low = MeshKit.new()
@@ -650,7 +665,7 @@ do
         local waitNote = floatingNote(sameWings, at, { anchors = { lifted, legs } })
         check(
             "float parts: wings on a body that floats wait for it",
-            waitNote ~= nil and string.find(waitNote, "(no move: it rests on another part that floats itself; fix that part first", 1, true) ~= nil and string.find(waitNote, "Change them in the code", 1, true) ~= nil,
+            waitNote ~= nil and string.find(waitNote, "(no move: it rests on another part that floats itself; fix that part first", 1, true) ~= nil and string.find(waitNote, "Edit the part it rests on first (its whole code, with a settle op)", 1, true) ~= nil,
             waitNote
         )
         -- eyes and a one-piece horn on the head of that body, far from the
@@ -732,6 +747,86 @@ do
         local rock = MeshKit.new()
         MeshKit.blob(rock, V(2.2, 0.4, 0), V(1.6, 1.6, 1.6), 10, red)
         check("float parts: a creature beside a sunk rock part stands", floatingNote(wolf, at) == nil and floatingNote(wolf, at, { anchors = { rock } }) == nil)
+        -- a boulder sunk into the ground beside the wolf, or deeper and closer:
+        -- the wolf stands on its own feet
+        for _, sink in { 0.4, 0.9, 1.2 } do
+            local boulder = MeshKit.new()
+            MeshKit.blob(boulder, V(2.4, 1.5 - sink, 0), V(3, 3, 3), 10, red)
+            check(`float parts: a wolf beside a boulder sunk {sink} stands`, floatingNote(wolf, at, { anchors = { boulder } }) == nil)
+        end
+        -- logs on the ground inside a ring of stones sunk into it
+        local logs = MeshKit.new()
+        for i = 0, 2 do
+            local d = V(math.cos(i * math.pi / 3), 0, math.sin(i * math.pi / 3)) * 1.1
+            MeshKit.tube(logs, { { p = V(0, 0.2 + 0.18 * i, 0) - d, w = 0.2 }, { p = V(0, 0.2 + 0.18 * i, 0) + d, w = 0.2 } }, { sides = 8, color = red })
+        end
+        for _, sink in { 0, 0.3, 0.45 } do
+            local stones = MeshKit.new()
+            for i = 0, 7 do
+                MeshKit.blob(stones, V(math.cos(i * math.pi / 4) * 1.8, 0.25 - sink, math.sin(i * math.pi / 4) * 1.8), V(0.7, 0.5, 0.7), 8, red)
+            end
+            check(`float parts: logs inside a stone ring sunk {sink} stand`, floatingNote(logs, at, { anchors = { stones } }) == nil)
+        end
+        -- a creature in parts with a boulder sunk 1.2 beside its legs: nothing
+        -- of it warns
+        local nearRock = MeshKit.new()
+        MeshKit.blob(nearRock, V(-4.2, 0.3, 3.5), V(3, 3, 3), 10, red)
+        local standing, standingWings = bodyAt(4.2), wingsAt(4.2, 12)
+        check(
+            "float parts: a creature in parts beside a sunk boulder stands",
+            floatingNote(legs, at, { anchors = { standing, standingWings, nearRock } }) == nil
+                and floatingNote(standing, at, { anchors = { legs, standingWings, nearRock } }) == nil
+                and floatingNote(standingWings, at, { anchors = { standing, legs, nearRock } }) == nil
+        )
+        -- parts that float apart from the creature warn, however far: eyes or
+        -- a horn above the head, a tail part behind the body, eyes in front
+        -- of the head of a body that came down
+        local function eyesAt(y: number, z: number): any
+            local e = MeshKit.new()
+            for _, sx in { 1, -1 } do
+                MeshKit.blob(e, V(0.35 * sx, y, z), V(0.3, 0.3, 0.3), 6, red)
+            end
+            return e
+        end
+        for _, d in { 2, 3 } do
+            local note = floatingNote(eyesAt(7.55 + d, -4.0), at, { anchors = { standing, legs } })
+            check(`float parts: eyes {d} studs above the head warn`, note ~= nil and string.find(note, "piece(s) float", 1, true) ~= nil, note)
+        end
+        local tail = MeshKit.new()
+        MeshKit.tube(tail, { { p = V(0, 4.3, 5), w = 0.4 }, { p = V(0, 3.6, 7.5), w = 0.25 }, { p = V(0, 3.4, 9.5), w = 0.1 } }, { sides = 10, color = red, endCap = "point" })
+        local tailNote = floatingNote(tail, at, { anchors = { standing, legs } })
+        check("float parts: a tail part 2 studs behind the body warns", tailNote ~= nil and string.find(tailNote, "piece(s) float", 1, true) ~= nil, tailNote)
+        local cameDown = bodyAt(5.5)
+        MESH_OPS.settle(cameDown, {}, { origin = at, anchorsFor = function(): any
+            return { legs }
+        end })
+        local leftNote = floatingNote(eyesAt(8.3, -5.8), at, { anchors = { cameDown, legs } })
+        check("float parts: eyes left in front of where the head was warn", leftNote ~= nil and string.find(leftNote, "piece(s) float", 1, true) ~= nil, leftNote)
+        -- a biped: a torso lifted 0.8 over its Legs part, with an Arms part
+        -- hanging beside it (both arms in one part): the torso comes down,
+        -- the arms wait for it
+        local bipedLegs = MeshKit.new()
+        for _, sx in { 1, -1 } do
+            MeshKit.tube(bipedLegs, { { p = V(0.45 * sx, 3.0, 0), w = 0.35 }, { p = V(0.45 * sx, 1.5, 0.05), w = 0.3 }, { p = V(0.45 * sx, 0, 0), w = 0.28 } }, { sides = 10, color = red })
+        end
+        local torso = MeshKit.new()
+        MeshKit.blob(torso, V(0, 4.9, 0), V(1.8, 2.6, 1.1), 12, red)
+        MeshKit.blob(torso, V(0, 6.55, 0), V(1.0, 1.1, 1.0), 10, red)
+        local arms = MeshKit.new()
+        for _, sx in { 1, -1 } do
+            MeshKit.tube(arms, { { p = V(0.8 * sx, 5.8, 0), w = 0.3 }, { p = V(1.15 * sx, 4.6, 0), w = 0.25 }, { p = V(1.2 * sx, 3.3, 0.1), w = 0.22 } }, { sides = 8, color = red })
+        end
+        local torsoNote = floatingNote(torso, at, { anchors = { bipedLegs, arms } })
+        local armsNote = floatingNote(arms, at, { anchors = { torso, bipedLegs } })
+        check(
+            "float parts: a lifted torso comes down, its Arms part waits for it",
+            torsoNote ~= nil
+                and string.find(torsoNote, "Move the main body by [0.00, -0.75, 0.00]", 1, true) ~= nil
+                and armsNote ~= nil
+                and select(2, string.gsub(armsNote, "it rests on another part that floats itself", "")) == 2
+                and string.find(armsNote, "Edit the part it rests on first", 1, true) ~= nil,
+            `{torsoNote} | {armsNote}`
+        )
     end
     do
         -- pieces of the part that outweigh the body (legs with paws): the body
@@ -765,6 +860,41 @@ do
         MeshKit.blob(between, V(0, 1.6, 0), V(1.2, 0.8, 1.2), 8, red)
         local betweenNote = floatingNote(between, CFrame.new())
         check("float: a centered piece with holders only to its sides gets no sideways move", betweenNote ~= nil and string.find(betweenNote, "(no move: what can hold it stands only to its sides", 1, true) ~= nil, betweenNote)
+        -- the wide-legged body with a tail curled to one side: still no
+        -- sideways move onto one pair of legs
+        local curled = MeshKit.new()
+        MeshKit.blob(curled, V(0, 3.5, 0), V(2, 2, 4), 10, red)
+        for _, at in { V(-1.3, 0, -1.2), V(1.3, 0, -1.2), V(-1.3, 0, 1.2), V(1.3, 0, 1.2) } do
+            MeshKit.tube(curled, { { p = at + V(0, 2.3, 0), w = 0.25 }, { p = at, w = 0.2 } }, { sides = 8, color = red })
+        end
+        MeshKit.tube(curled, { { p = V(0, 3.6, 1.8), w = 0.25 }, { p = V(0.9, 3.9, 3.2), w = 0.18 }, { p = V(1.8, 4.2, 3.8), w = 0.1 } }, { sides = 8, endCap = "point", color = red })
+        local curledInfo = MESH_OPS.settle(curled, {}, { origin = CFrame.new() })
+        local curledNote = floatingNote(curled, CFrame.new(), { settled = true })
+        check("float settle: a wide-legged body with a curled tail doesn't slide onto one side", curledInfo.moved == 0 and curledNote ~= nil and string.find(curledNote, "they stand outside it", 1, true) ~= nil, curledNote)
+        -- a body 2 studs over its legs with a tail on the ground behind it
+        -- comes straight down onto the legs, not back onto the tail
+        local overTail = MeshKit.new()
+        MeshKit.blob(overTail, V(0, 5, 0), V(2, 2, 4), 10, red)
+        local overBody = #overTail.P
+        for _, at in { V(-0.6, 0, -1.2), V(0.6, 0, -1.2), V(-0.6, 0, 1.2), V(0.6, 0, 1.2) } do
+            MeshKit.tube(overTail, { { p = at + V(0, 2.2, 0), w = 0.25 }, { p = at, w = 0.2 } }, { sides = 8, color = red })
+        end
+        MeshKit.tube(overTail, { { p = V(0, 4.8, 2.6), w = 0.25 }, { p = V(0, 0.12, 4.9), w = 0.12 } }, { sides = 8, endCap = "point", color = red })
+        local overInfo = MESH_OPS.settle(overTail, {}, { origin = CFrame.new() })
+        local overLo, overHi = span(overTail, 1, overBody)
+        check("float settle: a body over its legs comes straight down past a tail behind it", overInfo.moved >= 1 and math.abs(overLo.Z + 2) < 0.01 and overLo.Y < 2.2, `{overLo} {overHi}`)
+        -- a separate tail carried with a body that comes down stops at the
+        -- ground
+        local carried = MeshKit.new()
+        MeshKit.blob(carried, V(0, 4.2, 0), V(2, 2, 4), 10, red)
+        for _, at in { V(-0.6, 0, -1.2), V(0.6, 0, -1.2), V(-0.6, 0, 1.2), V(0.6, 0, 1.2) } do
+            MeshKit.tube(carried, { { p = at + V(0, 2.2, 0), w = 0.25 }, { p = at, w = 0.2 } }, { sides = 8, color = red })
+        end
+        local tail0 = #carried.P + 1
+        MeshKit.tube(carried, { { p = V(0, 4.0, 2.75), w = 0.25 }, { p = V(0, 0.45, 5.2), w = 0.12 } }, { sides = 8, endCap = "point", color = red })
+        MESH_OPS.settle(carried, {}, { origin = CFrame.new() })
+        local tailLo = span(carried, tail0, #carried.P)
+        check("float settle: a tail carried with the body stops at the ground", tailLo.Y > -0.01, tostring(tailLo))
         -- a body within 0.05 of its legs when its tail reaches the ground
         -- comes down that far (it then touches them)
         local close = MeshKit.new()

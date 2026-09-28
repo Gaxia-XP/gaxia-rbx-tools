@@ -66,8 +66,8 @@ mesh create {name: "DragonBody", parent: "Workspace.Dragon", shape: "box", size:
   - more than 20,000 triangles;
   - a piece that moves.
 - **Keep each part at or under 15,000 triangles**, so an edit has room to add detail.
-- **Parent all the parts to one Folder or Model** named after the creature.
-- **Make the Body part first**, then the parts that sit on it, then **edit the Body part once more** (its whole code, `settle`, the look ops): the check of each part looks at the parts already in the Folder, so only this last edit sees a Body part that hangs above its Legs part. When its `settle` moves the body, edit the parts that sit on it again (wings, eyes). A piece that touches another part counts as held when that part is held up: it stands on the ground, touches a part that does, or touches a piece of this part that does. Eyes set in the head, a leg whose shoulder is inside the body, and wings rooted in a body that stands on its legs are held. Parts that float don't hold each other up: a body above its Legs part warns even with the wings on it, and the wings' result says `it rests on another part that floats itself` until the body is fixed. Eyes up to about 1.5 studs off the head warn, and `settle` sinks each into the head. Invisible parts and the HumanoidRootPart hold nothing.
+- **Parent all the parts to one Folder or Model** named after the creature, and nothing else: a rock or post sunk into the ground beside it in the same Folder lowers the ground the float check measures from, and the creature then warns that it floats.
+- **Make the Body part first**, then the parts that sit on it, then **edit the Body part once more** (its whole code, `settle`, the look ops): the check of each part looks at the parts already in the Folder, so only this last edit sees a Body part that hangs above its Legs part. When its `settle` moves the body, add that move (its `settle` entry gives it) to the points of the parts that sit on it (wings, eyes) and edit them again. A piece that touches another part counts as held when that part is held up: it stands on the ground, touches a part that does, or touches a piece of this part that does. Eyes set in the head, a leg whose shoulder is inside the body, and wings rooted in a body that stands on its legs are held. Parts that float don't hold each other up: a body above its Legs part warns even with the wings on it, and the wings' result says `it rests on another part that floats itself` until the body is fixed. Eyes off the head warn: up to about 1.5 studs away, `settle` sinks each into the head; farther, place them again from their recipe. Invisible parts and the HumanoidRootPart hold nothing.
 - **Paired pieces:** build the right side (+X) first, then finish with `kit.mirrorFaces` (section 4).
 
 ## 3. A complete first creature: a snake
@@ -435,12 +435,13 @@ After each `create` or `edit`, read the result, then look from four views: `view
       - A piece that `kit.mirrorFaces` made (its x < 0, a copy of a +X piece): change only the +X piece, by the +X piece's own move. The copy follows.
       - A piece built at rest and posed with `kit.pose`: add the move to the pose's `to` point only when every piece of the posed group is named with that one move. Otherwise add `rot:VectorToObjectSpace(move) / scale` (the pose's turn and scale) to that piece's own points.
    3. `the main body … floats`: move the main body by the move it names, and each piece that floats too by its own. What stands on the ground stays. When it names no move for the main body, it says why, and you change the pieces in the code:
-      - `make them meet in the code`: the body's lowest piece reaches the ground before the body reaches its legs. The note gives the amount: make what it stands on (the legs) that many studs taller. When that lowest piece hangs below the rest (a tail), raising it by the same amount works too.
+      - `make them meet in the code`: the body's lowest piece reaches the ground before the body reaches its legs. The note gives two amounts: make what it stands on (the legs) the first amount taller, and they reach 15% into the body; or, when that lowest piece hangs below the rest (a tail), raise it by the second amount, and `settle` then brings the body down onto the legs.
       - `they stand outside it` or `it stands outside it`: the legs stand outside the body's width. Move them in under it, or widen it, until they reach into it.
 
       An entry of another piece can say `no move` too, with the fix:
       - `(no move: what can hold it stands only to its sides …)`: move those pieces in the code until they meet it.
-      - `(no move: it rests on another part that floats itself …)`: fix that part first (its own warning), then edit this part again.
+      - `(no move yet: run again after the main body moves)`: move the main body first, then run the call again.
+      - `(no move: it rests on another part that floats itself …)`: edit the part it rests on first (for the Body part, the last Body edit of section 2, with its `settle`), then edit this part again.
       - `(no move found …)`: the piece is far from what should hold it. Place it again from its recipe (the eyes: section 6.6), sunk 15% into what should hold it.
    4. Run the same call again and read the new result. Repeat until no float warning is left.
 
