@@ -42,10 +42,10 @@ function grab(name) {
   return line + rest.slice(0, close.index + close[0].length);
 }
 
-// The mesh tool's `run` op, MESH_OPS.run, up to its closing `end`.
-function runOp() {
-  const op = /^MESH_OPS\.run = function[\s\S]*?^end\n/m.exec(src);
-  if (!op) throw new Error("MESH_OPS.run not found in the plugin");
+// One of the mesh tool's ops, MESH_OPS[name], up to its closing `end`.
+function meshOp(name) {
+  const op = new RegExp(`^MESH_OPS\\.${name} = function[\\s\\S]*?^end\\n`, "m").exec(src);
+  if (!op) throw new Error(`MESH_OPS.${name} not found in the plugin`);
   return op[0];
 }
 
@@ -103,9 +103,10 @@ export const chunks = {
   creatures: () => [
     read(join(here, "mocks.luau")),
     section("Mesh kit", "Mesh handlers"),
-    ...["FLOAT_MAX_PIECES", "RAY_DIRS", "pointTriangleDist2", "segmentCrossesTriangle", "floatingNote"].map(grab),
+    ...["FLOAT_MAX_PIECES", "RAY_DIRS", "pointTriangleOffset", "segmentTriangleHit", "segmentCrossesTriangle", "ANCHOR_CELL", "FOOT_CELL", "anchorPreps", "anchorCell", "anchorPrep", "floatingNote"].map(grab),
     "local MESH_OPS: any = {}",
-    runOp(),
+    meshOp("run"),
+    meshOp("settle"),
     "local examples = {}",
     ...creatureExamples().map((e) => `table.insert(examples, { name = ${luaString(e.name)}, code = ${luaString(e.code)} })`),
     read(join(here, "creatures.test.luau")),

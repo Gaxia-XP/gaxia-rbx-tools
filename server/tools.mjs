@@ -480,7 +480,7 @@ const MESH = {
     "noise {amount,scale}, jitter, inflate, spherify, smooth {iterations}, flatten {axis,value}, wave {axis,along,amplitude,wavelength}, " +
     "stroke {brush draw|layer|inflate|crease|blob|clay|smooth|flatten|scrape|fill|pinch|nudge|grab,points,radius,strength}, " +
     "subdivide {levels}, extrude {where,distance}, inset {where,amount}, delete {where}, flip, triangulate, quadify, mirror {axis,side}, solidify {thickness}, weld, clean, " +
-    "paint {color,where}, gradient {axis,stops}, color_noise, cavity, uv {mode}, shade {smooth}, origin {to}, run {code: Luau on `mesh` with `kit`}. " +
+    "paint {color,where}, gradient {axis,stops}, color_noise, cavity, uv {mode}, shade {smooth}, origin {to}, run {code: Luau on `mesh` with `kit`}, settle (sinks floating pieces into what holds them). " +
     "`where`: sphere {center,radius}, box {min,max}, above/below, side top|bottom|front|back|left|right|sides, normal, random, invert, blend.",
   inputSchema: {
     type: "object",

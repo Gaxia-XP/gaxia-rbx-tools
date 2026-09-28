@@ -12464,68 +12464,288 @@ end
 
 -- floatingNote checks meshes of up to this many separate pieces.
 local FLOAT_MAX_PIECES = 2000
+-- A move floatingNote plans for one group: its vertices and the world vector
+-- that moves them. `own` is its move without that of the group it sinks
+-- into, when that one moves too; `main` marks the main body.
+type FloatMove = { verts: { number }, by: Vector3, own: Vector3?, main: boolean? }
+-- What floatingNote needs of a part around a mesh, kept while its origin
+-- stays (settle's rounds and the final check of one call): its bounds in the
+-- mesh's frame and in the world (low and high are its lowest and highest
+-- world points), whether a point isn't finite (`bad`: the part is left out),
+-- and its faces binned in 2-stud cells of its frame (`big` holds the faces
+-- that span more than 64 cells; c0 and c1 are the lowest and highest cells
+-- in use). A part without faces (a Studio part far from the mesh, as its 8
+-- corners) is its box: center, axes, and half sizes. `cols` holds its
+-- lowest and highest world point in each 0.5-stud column of the world's x
+-- and z (from its faces' bounds); `wide` the faces that span more than 1,024
+-- columns, as {x0, x1, z0, z1, low, high}; `rim` its points on open edges
+-- (edges of one face only: the rim of an open tube) in each column, whose
+-- world places are wx, wy and wz.
+type AnchorPrep = {
+    at: CFrame,
+    mn: Vector3,
+    mx: Vector3,
+    wmn: Vector3,
+    wmx: Vector3,
+    cols: { [number]: { number } },
+    wide: { { number } },
+    rim: { [number]: { number } },
+    wx: { number },
+    wy: { number },
+    wz: { number },
+    low: number,
+    high: number,
+    bad: boolean,
+    cells: { [number]: { number } },
+    big: { number },
+    c0: { number },
+    c1: { number },
+    box: { c: Vector3, ax: { Vector3 }, h: { number } }?,
+}
+local anchorPreps: { [any]: AnchorPrep } = setmetatable({}, { __mode = "k" }) :: any
+local ANCHOR_CELL = 2
+local FOOT_CELL = 0.5
+local function anchorCell(x: number, y: number, z: number): number
+    return (x + 50000) * 1e10 + (y + 50000) * 1e5 + (z + 50000)
+end
+local function anchorPrep(a: KMesh, origin: CFrame, fresh: boolean?): AnchorPrep
+    local prep = anchorPreps[a]
+    if prep and prep.at == origin and not fresh then
+        return prep
+    end
+    local P = a.P
+    -- a point's world place, from its place in the part's frame
+    local rx = origin:VectorToObjectSpace(Vector3.new(1, 0, 0))
+    local up = origin:VectorToObjectSpace(Vector3.new(0, 1, 0))
+    local bz = origin:VectorToObjectSpace(Vector3.new(0, 0, 1))
+    local o = origin.Position
+    local x0, y0, z0, x1, y1, z1 = math.huge, math.huge, math.huge, -math.huge, -math.huge, -math.huge
+    local wx0, wy0, wz0, wx1, wy1, wz1 = math.huge, math.huge, math.huge, -math.huge, -math.huge, -math.huge
+    local bad = false
+    local WX, WY, WZ = table.create(#P, 0), table.create(#P, 0), table.create(#P, 0)
+    for i, p in P do
+        local px, py, pz = p.X, p.Y, p.Z
+        local sum = px + py + pz
+        if sum == sum and math.abs(sum) ~= math.huge then
+            x0, y0, z0 = math.min(x0, px), math.min(y0, py), math.min(z0, pz)
+            x1, y1, z1 = math.max(x1, px), math.max(y1, py), math.max(z1, pz)
+            local wx = o.X + px * rx.X + py * rx.Y + pz * rx.Z
+            local wy = o.Y + px * up.X + py * up.Y + pz * up.Z
+            local wz = o.Z + px * bz.X + py * bz.Y + pz * bz.Z
+            wx0, wy0, wz0 = math.min(wx0, wx), math.min(wy0, wy), math.min(wz0, wz)
+            wx1, wy1, wz1 = math.max(wx1, wx), math.max(wy1, wy), math.max(wz1, wz)
+            WX[i], WY[i], WZ[i] = wx, wy, wz
+        else
+            bad = true
+        end
+    end
+    local cells: { [number]: { number } } = {}
+    local big: { number } = {}
+    local c0x, c0y, c0z, c1x, c1y, c1z = math.huge, math.huge, math.huge, -math.huge, -math.huge, -math.huge
+    local box: { c: Vector3, ax: { Vector3 }, h: { number } }? = nil
+    if bad or #P == 0 then
+        bad = true
+    elseif #a.F == 0 and #P == 8 then
+        -- the corners aroundParts gives, x outermost: 1 (-,-,-), 2 (-,-,+),
+        -- 3 (-,+,-), 5 (+,-,-), 8 (+,+,+)
+        local ex, ey, ez = P[5] - P[1], P[3] - P[1], P[2] - P[1]
+        local function axis(e: Vector3, fallback: Vector3): Vector3
+            return if e.Magnitude > 1e-9 then e.Unit else fallback
+        end
+        box = {
+            c = (P[1] + P[8]) / 2,
+            ax = { axis(ex, Vector3.new(1, 0, 0)), axis(ey, Vector3.new(0, 1, 0)), axis(ez, Vector3.new(0, 0, 1)) },
+            h = { ex.Magnitude / 2, ey.Magnitude / 2, ez.Magnitude / 2 },
+        }
+    elseif #a.F == 0 then
+        box = {
+            c = Vector3.new(x0 + x1, y0 + y1, z0 + z1) / 2,
+            ax = { Vector3.new(1, 0, 0), Vector3.new(0, 1, 0), Vector3.new(0, 0, 1) },
+            h = { (x1 - x0) / 2, (y1 - y0) / 2, (z1 - z0) / 2 },
+        }
+    end
+    local cols: { [number]: { number } } = {}
+    local wide: { { number } } = {}
+    local function mark(x0c: number, x1c: number, z0c: number, z1c: number, lo: number, hi: number)
+        local ax, bx = math.floor(x0c / FOOT_CELL), math.floor(x1c / FOOT_CELL)
+        local az, bz2 = math.floor(z0c / FOOT_CELL), math.floor(z1c / FOOT_CELL)
+        if (bx - ax + 1) * (bz2 - az + 1) > 1024 then
+            table.insert(wide, { x0c, x1c, z0c, z1c, lo, hi })
+            return
+        end
+        for cx = ax, bx do
+            for cz = az, bz2 do
+                local key = anchorCell(cx, 0, cz)
+                local c = cols[key]
+                if c then
+                    c[1], c[2] = math.min(c[1], lo), math.max(c[2], hi)
+                else
+                    cols[key] = { lo, hi }
+                end
+            end
+        end
+    end
+    local rim: { [number]: { number } } = {}
+    if box and not bad then
+        mark(wx0, wx1, wz0, wz1, wy0, wy1)
+    elseif not bad then
+        local edges: { [number]: number } = {}
+        local n = #P + 1
+        for _, f in a.F do
+            for q = 1, #f do
+                local i, j = f[q], f[q % #f + 1]
+                local key = if i < j then i * n + j else j * n + i
+                edges[key] = (edges[key] or 0) + 1
+            end
+        end
+        local onRim: { [number]: boolean } = {}
+        for key, count in edges do
+            if count == 1 then
+                onRim[key // n] = true
+                onRim[key % n] = true
+            end
+        end
+        for i in onRim do
+            local key = anchorCell(math.floor(WX[i] / FOOT_CELL), 0, math.floor(WZ[i] / FOOT_CELL))
+            local list = rim[key]
+            if list then
+                table.insert(list, i)
+            else
+                rim[key] = { i }
+            end
+        end
+    end
+    local faceList: { { number } } = if bad then {} else a.F
+    for fi, f in faceList do
+        do
+            local v1 = f[1]
+            local ax0, ay0, az0, ax1, ay1, az1 = WX[v1], WY[v1], WZ[v1], WX[v1], WY[v1], WZ[v1]
+            for q = 2, #f do
+                local v = f[q]
+                ax0, ay0, az0 = math.min(ax0, WX[v]), math.min(ay0, WY[v]), math.min(az0, WZ[v])
+                ax1, ay1, az1 = math.max(ax1, WX[v]), math.max(ay1, WY[v]), math.max(az1, WZ[v])
+            end
+            mark(ax0, ax1, az0, az1, ay0, ay1)
+        end
+        local p1 = P[f[1]]
+        local fx0, fy0, fz0, fx1, fy1, fz1 = p1.X, p1.Y, p1.Z, p1.X, p1.Y, p1.Z
+        for q = 2, #f do
+            local pq = P[f[q]]
+            fx0, fy0, fz0 = math.min(fx0, pq.X), math.min(fy0, pq.Y), math.min(fz0, pq.Z)
+            fx1, fy1, fz1 = math.max(fx1, pq.X), math.max(fy1, pq.Y), math.max(fz1, pq.Z)
+        end
+        local cx0, cy0, cz0 = math.floor(fx0 / ANCHOR_CELL), math.floor(fy0 / ANCHOR_CELL), math.floor(fz0 / ANCHOR_CELL)
+        local cx1, cy1, cz1 = math.floor(fx1 / ANCHOR_CELL), math.floor(fy1 / ANCHOR_CELL), math.floor(fz1 / ANCHOR_CELL)
+        if not ((cx1 - cx0 + 1) * (cy1 - cy0 + 1) * (cz1 - cz0 + 1) <= 64) then
+            table.insert(big, fi)
+        else
+            c0x, c0y, c0z = math.min(c0x, cx0), math.min(c0y, cy0), math.min(c0z, cz0)
+            c1x, c1y, c1z = math.max(c1x, cx1), math.max(c1y, cy1), math.max(c1z, cz1)
+            for x = cx0, cx1 do
+                for y = cy0, cy1 do
+                    for z = cz0, cz1 do
+                        local key = anchorCell(x, y, z)
+                        local list = cells[key]
+                        if list then
+                            table.insert(list, fi)
+                        else
+                            cells[key] = { fi }
+                        end
+                    end
+                end
+            end
+        end
+    end
+    local made: AnchorPrep = {
+        at = origin,
+        mn = Vector3.new(x0, y0, z0),
+        mx = Vector3.new(x1, y1, z1),
+        wmn = Vector3.new(wx0, wy0, wz0),
+        wmx = Vector3.new(wx1, wy1, wz1),
+        cols = cols,
+        wide = wide,
+        rim = rim,
+        wx = WX,
+        wy = WY,
+        wz = WZ,
+        low = wy0,
+        high = wy1,
+        bad = bad,
+        cells = cells,
+        big = big,
+        c0 = { c0x, c0y, c0z },
+        c1 = { c1x, c1y, c1z },
+        box = box,
+    }
+    if not fresh then
+        anchorPreps[a] = made
+    end
+    return made
+end
 -- Ray directions for the inside test: X, Y and Z, each skewed a little.
 local RAY_DIRS = { Vector3.new(1, 0.00053, 0.00071), Vector3.new(0.00061, 1, 0.00047), Vector3.new(0.00043, 0.00067, 1) }
 
--- Squared distance from p to the triangle abc (Ericson, Real-Time Collision
--- Detection 5.1.5).
-local function pointTriangleDist2(p: Vector3, a: Vector3, b: Vector3, c: Vector3): number
+-- p minus the point of the triangle abc nearest to it, so its squared length
+-- is the squared distance (Ericson, Real-Time Collision Detection 5.1.5).
+local function pointTriangleOffset(p: Vector3, a: Vector3, b: Vector3, c: Vector3): Vector3
     local ab, ac, ap = b - a, c - a, p - a
     local d1, d2 = ab:Dot(ap), ac:Dot(ap)
     if d1 <= 0 and d2 <= 0 then
-        return ap:Dot(ap)
+        return ap
     end
     local bp = p - b
     local d3, d4 = ab:Dot(bp), ac:Dot(bp)
     if d3 >= 0 and d4 <= d3 then
-        return bp:Dot(bp)
+        return bp
     end
     local vc = d1 * d4 - d3 * d2
     if vc <= 0 and d1 >= 0 and d3 <= 0 then
-        local q = ap - ab * (d1 / (d1 - d3))
-        return q:Dot(q)
+        return ap - ab * (d1 / (d1 - d3))
     end
     local cp = p - c
     local d5, d6 = ab:Dot(cp), ac:Dot(cp)
     if d6 >= 0 and d5 <= d6 then
-        return cp:Dot(cp)
+        return cp
     end
     local vb = d5 * d2 - d1 * d6
     if vb <= 0 and d2 >= 0 and d6 <= 0 then
-        local q = ap - ac * (d2 / (d2 - d6))
-        return q:Dot(q)
+        return ap - ac * (d2 / (d2 - d6))
     end
     local va = d3 * d6 - d5 * d4
     if va <= 0 and d4 - d3 >= 0 and d5 - d6 >= 0 then
-        local q = bp - (c - b) * ((d4 - d3) / ((d4 - d3) + (d5 - d6)))
-        return q:Dot(q)
+        return bp - (c - b) * ((d4 - d3) / ((d4 - d3) + (d5 - d6)))
     end
     local den = 1 / (va + vb + vc)
-    local q = ap - ab * (vb * den) - ac * (vc * den)
-    return q:Dot(q)
+    return ap - ab * (vb * den) - ac * (vc * den)
 end
 
--- Whether the segment pq crosses the triangle abc (Moller-Trumbore).
-local function segmentCrossesTriangle(p: Vector3, q: Vector3, a: Vector3, b: Vector3, c: Vector3): boolean
+-- Where the segment pq crosses the triangle abc, as a fraction of the way
+-- from p to q (Moller-Trumbore), or nil.
+local function segmentTriangleHit(p: Vector3, q: Vector3, a: Vector3, b: Vector3, c: Vector3): number?
     local d, e1, e2 = q - p, b - a, c - a
     local h = d:Cross(e2)
     local det = e1:Dot(h)
     if math.abs(det) < 1e-12 then
-        return false
+        return nil
     end
     local inv = 1 / det
     local s = p - a
     local u = s:Dot(h) * inv
     if u < 0 or u > 1 then
-        return false
+        return nil
     end
     local qv = s:Cross(e1)
     local v = d:Dot(qv) * inv
     if v < 0 or u + v > 1 then
-        return false
+        return nil
     end
     local t = e2:Dot(qv) * inv
-    return t >= 0 and t <= 1
+    return if t >= 0 and t <= 1 then t else nil
+end
+
+-- Whether the segment pq crosses the triangle abc.
+local function segmentCrossesTriangle(p: Vector3, q: Vector3, a: Vector3, b: Vector3, c: Vector3): boolean
+    return segmentTriangleHit(p, q, a, b, c) ~= nil
 end
 
 -- Pieces (face-connected islands) that, alone or through the pieces they touch,
@@ -12533,11 +12753,31 @@ end
 -- Overlapping bounds alone don't make two pieces touch (a head beside a neck, a
 -- leg beside a body): a vertex of one must lie within reach of the other's
 -- surface, an edge of one must cross a face of the other, or one must lie
--- inside the other. When the main body (the group with the most triangles,
--- more than all grounded groups together) doesn't reach the lowest level, the
--- warning names the pieces that do. The contact tests are capped; past the
--- cap, overlapping bounds count as touching.
-local function floatingNote(m: KMesh, origin: CFrame): string?
+-- inside the other. When the main body (the biggest group of touching
+-- pieces) floats while other pieces of the part stand on the ground (or while
+-- it is most of the part and parts around it stand), the warning names what
+-- stands and gives the main body's own move. The contact tests are capped; past the
+-- cap, overlapping bounds count as touching. Each named piece comes with the
+-- move that sinks its group 15% into the nearest piece that can hold it; a
+-- group on the part's middle plane (x) moves in that plane, and a main body
+-- above what stands on the ground drops straight down onto it. Options:
+-- `inPart` gives centers and moves in the part's frame (the numbers its code
+-- and ops use) instead of the world; `plan` gets every floating group's
+-- vertices and move (a world vector), the way the note says to move them;
+-- `anchors` is the other parts around it, each in its frame: what touches one
+-- is held (a leg that joins the body part, eyes set in the head) when that
+-- part is held up: it reaches the ground, touches a part that does, or
+-- touches a grounded piece of this part (parts that float don't hold each
+-- other, whatever their size). The ground is the lowest point of what this
+-- part belongs to (below); `settled` says a settle op already ran on it.
+local function floatingNote(
+    m: KMesh,
+    origin: CFrame,
+    opts: { inPart: boolean?, plan: { FloatMove }?, anchors: { KMesh }?, settled: boolean? }?
+): string?
+    local inPart = opts ~= nil and opts.inPart == true
+    local plan = if opts then opts.plan else nil
+    local anchorParts = if opts and opts.anchors and #opts.anchors > 0 then opts.anchors else nil
     type FloatPiece = {
         mn: Vector3,
         mx: Vector3,
@@ -12548,10 +12788,574 @@ local function floatingNote(m: KMesh, origin: CFrame): string?
         grid: { [number]: { { number } } }?,
         big: { { number } }?,
         closed: boolean?,
+        anchor: boolean?,
+        part: number?,
+        strong: boolean?,
     }
     local nP = #m.P
-    local parent: { number } = table.create(nP, 0)
-    for i = 1, nP do
+    local W: { Vector3 } = table.create(nP)
+    local omn, omx = Vector3.one * math.huge, -Vector3.one * math.huge
+    for i, p in m.P do
+        local w = origin * p
+        -- a point at inf or nan (a division by zero in run code) has no place
+        local sum = w.X + w.Y + w.Z
+        if sum ~= sum or math.abs(sum) == math.huge then
+            return nil
+        end
+        W[i] = w
+        omn, omx = omn:Min(w), omx:Max(w)
+    end
+    -- The parts around it, and this part as part 0: each part's bounds and
+    -- faces (AnchorPrep). Which parts are held up:
+    -- - Two parts meet when a point of one lies within 0.3 studs of the
+    --   other's surface or inside it (not by their bounds).
+    -- - Parts that meet, and a part with the one it hovers over (straight
+    --   above it on a vertical line, closer than half the smaller one's
+    --   size, 1.5 to 8 studs: a body over its Legs part), form groups. A
+    --   part near another group belongs with it when that group reaches
+    --   below its own: well below (0.15 studs and half its group's height,
+    --   up to 1.5) for a group beside it (eyes off a head part, a tail part
+    --   behind a body), at all for one that lies under it (a Legs part under
+    --   a body lifted high, with a Tail part hanging from it). The lowest
+    --   point of what this part belongs to is its ground (a creature on its
+    --   legs beside a boulder sunk into the ground belongs to nothing of it).
+    -- - A part is held up when it reaches that ground (within 0.15 studs,
+    --   and 5% of its height up to 0.35 more), meets a part that is, or
+    --   (found below) touches a piece of this part that stands on the ground.
+    --   So parts that float never hold each other up.
+    -- Their faces near the part (its bounds in its frame, padded by a quarter
+    -- of its size, 1.5 to 8 studs) are numbered after its own vertices, with
+    -- each kept vertex's part (aPart).
+    local faces: { { number } } = m.F
+    local nAll = nP
+    local aPart: { [number]: number } = {}
+    local preps: { [number]: AnchorPrep } = {}
+    local meshes: { [number]: KMesh } = {}
+    local supported: { [number]: boolean } = {}
+    -- the parts each part around it meets
+    local touching: { [number]: { number } } = {}
+    -- {upper, lower, gap}: a part that hovers over another
+    local over: { { number } } = {}
+    -- the ground: the lowest point of what this part belongs to
+    local ground = omn.Y
+    -- Whether point q (in the part's frame) lies within `reach` of part u's
+    -- surface (or its box).
+    local function nearSurface(u: number, q: Vector3, reach: number): boolean
+        local b, B = preps[u], meshes[u]
+        local box = b.box
+        if box then
+            local d = q - box.c
+            return math.abs(d:Dot(box.ax[1])) <= box.h[1] + reach
+                and math.abs(d:Dot(box.ax[2])) <= box.h[2] + reach
+                and math.abs(d:Dot(box.ax[3])) <= box.h[3] + reach
+        end
+        local P = B.P
+        local r2 = reach * reach
+        local qx, qy, qz = q.X, q.Y, q.Z
+        local function face(fi: number): boolean
+            local f = B.F[fi]
+            local a = P[f[1]]
+            local fx0, fy0, fz0, fx1, fy1, fz1 = a.X, a.Y, a.Z, a.X, a.Y, a.Z
+            for t = 2, #f do
+                local c = P[f[t]]
+                fx0, fy0, fz0 = math.min(fx0, c.X), math.min(fy0, c.Y), math.min(fz0, c.Z)
+                fx1, fy1, fz1 = math.max(fx1, c.X), math.max(fy1, c.Y), math.max(fz1, c.Z)
+            end
+            if qx < fx0 - reach or qx > fx1 + reach or qy < fy0 - reach or qy > fy1 + reach or qz < fz0 - reach or qz > fz1 + reach then
+                return false
+            end
+            for t = 2, #f - 1 do
+                local off = pointTriangleOffset(q, a, P[f[t]], P[f[t + 1]])
+                if off:Dot(off) <= r2 then
+                    return true
+                end
+            end
+            return false
+        end
+        for _, fi in b.big do
+            if face(fi) then
+                return true
+            end
+        end
+        for x = math.floor((q.X - reach) / ANCHOR_CELL), math.floor((q.X + reach) / ANCHOR_CELL) do
+            for y = math.floor((q.Y - reach) / ANCHOR_CELL), math.floor((q.Y + reach) / ANCHOR_CELL) do
+                for z = math.floor((q.Z - reach) / ANCHOR_CELL), math.floor((q.Z + reach) / ANCHOR_CELL) do
+                    local list = b.cells[anchorCell(x, y, z)]
+                    if list then
+                        for _, fi in list do
+                            if face(fi) then
+                                return true
+                            end
+                        end
+                    end
+                end
+            end
+        end
+        return false
+    end
+    -- Whether q lies inside part u: an odd number of its faces crossed on
+    -- the way up from q.
+    local function insidePart(u: number, q: Vector3): boolean
+        local b, B = preps[u], meshes[u]
+        if b.box then
+            return nearSurface(u, q, 0)
+        end
+        local P = B.P
+        local to = q + RAY_DIRS[2] * (b.mx.Y - q.Y + 1)
+        local seenFace: { [number]: boolean } = {}
+        local hits = 0
+        local function cross(fi: number)
+            if seenFace[fi] then
+                return
+            end
+            seenFace[fi] = true
+            local f = B.F[fi]
+            local a = P[f[1]]
+            for t = 2, #f - 1 do
+                if segmentTriangleHit(q, to, a, P[f[t]], P[f[t + 1]]) then
+                    hits += 1
+                end
+            end
+        end
+        for _, fi in b.big do
+            cross(fi)
+        end
+        local cx, cz = math.floor(q.X / ANCHOR_CELL), math.floor(q.Z / ANCHOR_CELL)
+        for y = math.floor(q.Y / ANCHOR_CELL), b.c1[2] do
+            local list = b.cells[anchorCell(cx, y, cz)]
+            if list then
+                for _, fi in list do
+                    cross(fi)
+                end
+            end
+        end
+        return hits % 2 == 1
+    end
+    -- Whether parts i and j meet: a point of one (up to 1,024 of them)
+    -- within 0.3 studs of the other's surface, or inside it.
+    local function meets(i: number, j: number): boolean
+        for pass = 1, 2 do
+            local u, v = if pass == 1 then i else j, if pass == 1 then j else i
+            local b = preps[v]
+            local lo, hi = b.mn - Vector3.one * 0.3, b.mx + Vector3.one * 0.3
+            local P = meshes[u].P
+            local insides = 0
+            for x = 1, #P, math.max(1, #P // 1024) do
+                local q = P[x]
+                if q.X >= lo.X and q.X <= hi.X and q.Y >= lo.Y and q.Y <= hi.Y and q.Z >= lo.Z and q.Z <= hi.Z then
+                    if nearSurface(v, q, 0.3) then
+                        return true
+                    end
+                    if insides < 4 and q.X > b.mn.X and q.X < b.mx.X and q.Y > b.mn.Y and q.Y < b.mx.Y and q.Z > b.mn.Z and q.Z < b.mx.Z then
+                        insides += 1
+                        if insidePart(v, q) then
+                            return true
+                        end
+                    end
+                end
+            end
+        end
+        return false
+    end
+    -- every part that meets a part held up is held up too
+    local function spread()
+        local queue: { number } = {}
+        for i in preps do
+            if supported[i] then
+                table.insert(queue, i)
+            end
+        end
+        local q = 1
+        while q <= #queue do
+            local j = queue[q]
+            q += 1
+            local list = touching[j]
+            if list then
+                for _, i in list do
+                    if not supported[i] then
+                        supported[i] = true
+                        table.insert(queue, i)
+                    end
+                end
+            end
+        end
+    end
+    -- How close part u comes to landing on a part held up: the gap below it
+    -- where it hovers over one, else huge.
+    local function hover(u: number): number
+        local best = math.huge
+        for _, e in over do
+            if e[1] == u and e[2] ~= 0 and supported[e[2]] then
+                best = math.min(best, e[3])
+            end
+        end
+        return best
+    end
+    -- Where the world's vertical line through (x, z) meets part u between
+    -- heights y0 and y1: its lowest and highest points there, or nil.
+    local function lineSpan(u: number, x: number, z: number, y0: number, y1: number): (number?, number?)
+        local b, B = preps[u], meshes[u]
+        local p = origin:PointToObjectSpace(Vector3.new(x, y1, z))
+        local q = origin:PointToObjectSpace(Vector3.new(x, y0, z))
+        local t0, t1 = math.huge, -math.huge
+        local box = b.box
+        if box then
+            -- the slabs of its box
+            local d = q - p
+            t0, t1 = 0, 1
+            for k = 1, 3 do
+                local ax = box.ax[k]
+                local at, v = (p - box.c):Dot(ax), d:Dot(ax)
+                if math.abs(v) < 1e-9 then
+                    if math.abs(at) > box.h[k] then
+                        return nil, nil
+                    end
+                else
+                    local ta, tb = (-box.h[k] - at) / v, (box.h[k] - at) / v
+                    t0, t1 = math.max(t0, math.min(ta, tb)), math.min(t1, math.max(ta, tb))
+                end
+            end
+        else
+            local P = B.P
+            local sx0, sy0, sz0 = math.min(p.X, q.X), math.min(p.Y, q.Y), math.min(p.Z, q.Z)
+            local sx1, sy1, sz1 = math.max(p.X, q.X), math.max(p.Y, q.Y), math.max(p.Z, q.Z)
+            local function cross(fi: number)
+                local f = B.F[fi]
+                local a = P[f[1]]
+                local fx0, fy0, fz0, fx1, fy1, fz1 = a.X, a.Y, a.Z, a.X, a.Y, a.Z
+                for t = 2, #f do
+                    local c = P[f[t]]
+                    fx0, fy0, fz0 = math.min(fx0, c.X), math.min(fy0, c.Y), math.min(fz0, c.Z)
+                    fx1, fy1, fz1 = math.max(fx1, c.X), math.max(fy1, c.Y), math.max(fz1, c.Z)
+                end
+                if fx1 < sx0 or fx0 > sx1 or fy1 < sy0 or fy0 > sy1 or fz1 < sz0 or fz0 > sz1 then
+                    return
+                end
+                for t = 2, #f - 1 do
+                    local h = segmentTriangleHit(p, q, a, P[f[t]], P[f[t + 1]])
+                    if h then
+                        t0, t1 = math.min(t0, h), math.max(t1, h)
+                    end
+                end
+            end
+            for _, fi in b.big do
+                cross(fi)
+            end
+            local c0, c1 = b.c0, b.c1
+            for cx = math.max(math.floor(sx0 / ANCHOR_CELL), c0[1]), math.min(math.floor(sx1 / ANCHOR_CELL), c1[1]) do
+                for cy = math.max(math.floor(sy0 / ANCHOR_CELL), c0[2]), math.min(math.floor(sy1 / ANCHOR_CELL), c1[2]) do
+                    for cz = math.max(math.floor(sz0 / ANCHOR_CELL), c0[3]), math.min(math.floor(sz1 / ANCHOR_CELL), c1[3]) do
+                        local list = b.cells[anchorCell(cx, cy, cz)]
+                        if list then
+                            for _, fi in list do
+                                cross(fi)
+                            end
+                        end
+                    end
+                end
+            end
+        end
+        if t0 > t1 then
+            return nil, nil
+        end
+        -- t runs from y1 (0) down to y0 (1)
+        return y1 - t1 * (y1 - y0), y1 - t0 * (y1 - y0)
+    end
+    -- How far part u hovers over part l: the least drop, within `reach`, from
+    -- u's lowest point on a vertical line to l's highest below it (huge when
+    -- u lies over l nowhere). The lines run 0.25 studs apart through the
+    -- columns where both have faces (up to 48 of them), and through the
+    -- points of their open rims there (a line down the middle of an open
+    -- tube meets nothing of it).
+    local function hoverGap(u: number, l: number, reach: number): number
+        local U, L = preps[u], preps[l]
+        local best = math.huge
+        -- {column, u's lowest there, l's lowest and highest there}
+        local found: { { number } } = {}
+        local function inside(key: number, r: { number }): boolean
+            local cz = key % 1e5 - 50000
+            local cx = (key - (key % 1e10)) / 1e10 - 50000
+            local x, z = (cx + 0.5) * FOOT_CELL, (cz + 0.5) * FOOT_CELL
+            return x >= r[1] and x <= r[2] and z >= r[3] and z <= r[4]
+        end
+        local function consider(key: number, ulo: number, llo: number, lhi: number)
+            if ulo > llo and ulo - lhi <= reach then
+                table.insert(found, { key, ulo, llo, lhi })
+            end
+        end
+        for key, c in U.cols do
+            local o = L.cols[key]
+            if o then
+                consider(key, c[1], o[1], o[2])
+            end
+        end
+        -- the faces too wide for columns
+        for _, r in L.wide do
+            for key, c in U.cols do
+                if inside(key, r) then
+                    consider(key, c[1], r[5], r[6])
+                end
+            end
+            for _, q in U.wide do
+                if q[1] <= r[2] and r[1] <= q[2] and q[3] <= r[4] and r[3] <= q[4] and q[5] >= r[6] - 0.05 then
+                    best = math.min(best, math.max(q[5] - r[6], 0))
+                end
+            end
+        end
+        for _, q in U.wide do
+            for key, c in L.cols do
+                if inside(key, q) then
+                    consider(key, q[5], c[1], c[2])
+                end
+            end
+        end
+        local step = math.max(1, math.ceil(#found / 48))
+        for k = 1, #found, step do
+            local e = found[k]
+            local key = e[1]
+            local cz = key % 1e5 - 50000
+            local cx = (key - (key % 1e10)) / 1e10 - 50000
+            for _, o in { { 0.5, 0.5 }, { 0.25, 0.25 }, { 0.75, 0.25 }, { 0.25, 0.75 }, { 0.75, 0.75 } } do
+                local x, z = (cx + o[1]) * FOOT_CELL, (cz + o[2]) * FOOT_CELL
+                local ul = lineSpan(u, x, z, e[2] - 0.05, e[2] + 2)
+                if ul then
+                    local _, lh = lineSpan(l, x, z, math.max(ul - reach - 0.05, e[3] - 0.05), math.min(ul + 0.05, e[4] + 0.05))
+                    if lh then
+                        best = math.min(best, math.max(ul - lh, 0))
+                    end
+                end
+            end
+            -- l's rim near its top here, under u; u's rim near its bottom, over l
+            local lr, ur = L.rim[key], U.rim[key]
+            if lr then
+                for r = 1, #lr, math.max(1, math.ceil(#lr / 4)) do
+                    local i = lr[r]
+                    local y = L.wy[i]
+                    if y >= e[4] - 0.5 then
+                        local ul = lineSpan(u, L.wx[i], L.wz[i], y - 0.05, y + reach + 0.05)
+                        if ul then
+                            best = math.min(best, math.max(ul - y, 0))
+                        end
+                    end
+                end
+            end
+            if ur then
+                for r = 1, #ur, math.max(1, math.ceil(#ur / 4)) do
+                    local i = ur[r]
+                    local y = U.wy[i]
+                    if y <= e[2] + 0.5 then
+                        local _, lh = lineSpan(l, U.wx[i], U.wz[i], y - reach - 0.05, y + 0.05)
+                        if lh then
+                            best = math.min(best, math.max(y - lh, 0))
+                        end
+                    end
+                end
+            end
+            if best <= 0 then
+                break
+            end
+        end
+        return best
+    end
+    -- A part's weight: the volume of its bounds times its faces (a body, big
+    -- and detailed, outweighs the arms, wings, eyes or tail on it).
+    local function weight(u: number): number
+        local e = preps[u].mx - preps[u].mn + Vector3.one * 0.1
+        return e.X * e.Y * e.Z * math.max(#meshes[u].F, 12)
+    end
+    -- Whether a piece of this part that touches part a (which floats) waits
+    -- for it: a outweighs it more than twice (a body, for the wings, arms,
+    -- eyes or tail on it), or weighs as much and is nearer to landing on what
+    -- holds it up, or as near and lower. So of two parts one waits for the
+    -- other, and eyes set in a head never hold the head's part back.
+    local function waitsFor(a: number): boolean
+        local sa, s0 = weight(a), weight(0)
+        if sa > 2 * s0 or s0 > 2 * sa then
+            return sa > s0
+        end
+        local ha, h0 = hover(a), hover(0)
+        return ha < h0 or (ha == h0 and preps[a].low < preps[0].low)
+    end
+    if anchorParts then
+        preps[0], meshes[0] = anchorPrep(m, origin, true), m
+        local units: { number } = { 0 }
+        for i, a in anchorParts do
+            local prep = anchorPrep(a, origin)
+            if not prep.bad then
+                preps[i], meshes[i] = prep, a
+                table.insert(units, i)
+            end
+        end
+        local up: { [number]: number } = {}
+        local function rootOf(x: number): number
+            while up[x] ~= nil and up[x] ~= x do
+                x = up[x]
+            end
+            return x
+        end
+        local function join(x: number, y: number)
+            local rx, ry = rootOf(x), rootOf(y)
+            if rx ~= ry then
+                up[ry] = rx
+            end
+        end
+        -- a part near another that may belong with it (under: all of the
+        -- lower one lies below it, some of it straight below)
+        local near: { { upper: number, lower: number, under: boolean } } = {}
+        for ii = 1, #units do
+            for jj = ii + 1, #units do
+                local i, j = units[ii], units[jj]
+                local a, b = preps[i], preps[j]
+                local ea, eb = a.wmx - a.wmn, b.wmx - b.wmn
+                local xa, xb = math.max(ea.X, ea.Y, ea.Z), math.max(eb.X, eb.Y, eb.Z)
+                local gap = (b.wmn - a.wmx):Max(a.wmn - b.wmx):Max(Vector3.zero).Magnitude
+                if gap <= math.clamp(0.5 * math.max(xa, xb), 1.5, 8) then
+                    if gap <= 0.3 and meets(i, j) then
+                        join(i, j)
+                        if i > 0 then
+                            touching[i] = touching[i] or {}
+                            touching[j] = touching[j] or {}
+                            table.insert(touching[i], j)
+                            table.insert(touching[j], i)
+                        end
+                    else
+                        local reach = math.clamp(0.5 * math.min(xa, xb), 1.5, 8)
+                        for pass = 1, 2 do
+                            local hi, lo = if pass == 1 then i else j, if pass == 1 then j else i
+                            local U, L = preps[hi], preps[lo]
+                            local g = hoverGap(hi, lo, reach)
+                            if g <= reach then
+                                -- hovering over it, close
+                                join(hi, lo)
+                                table.insert(over, { hi, lo, math.max(g, 0) })
+                            elseif L.high <= U.low + 0.05 then
+                                -- all of it below, not straight under it close by, but
+                                -- within its bounds (legs outside a body's width, a head
+                                -- far under a horn) or close beside them (a head below eyes
+                                -- in front of it)
+                                local side = math.max(U.wmn.X - L.wmx.X, L.wmn.X - U.wmx.X, U.wmn.Z - L.wmx.Z, L.wmn.Z - U.wmx.Z)
+                                if side < 0 or side <= reach and U.low - L.high <= reach then
+                                    -- under it: straight below some point of it (not a ring
+                                    -- of stones around it)
+                                    local under = side < 0 and hoverGap(hi, lo, U.low - L.low + 1) < math.huge
+                                    table.insert(near, { upper = hi, lower = lo, under = under })
+                                end
+                            else
+                                -- beside it
+                                table.insert(near, { upper = hi, lower = lo, under = false })
+                            end
+                        end
+                    end
+                end
+            end
+        end
+        -- a part near another belongs with it when the other's group reaches
+        -- below its own, well below unless it lies under it (eyes off a head
+        -- part, a horn above it, a body lifted high over its Legs part with a
+        -- Tail part hanging from it; not a creature on its legs beside a
+        -- boulder sunk into the ground)
+        local groupOf: { [number]: number } = {}
+        local gLow: { [number]: number } = {}
+        local gHigh: { [number]: number } = {}
+        for _, u in units do
+            local r = rootOf(u)
+            groupOf[u] = r
+            gLow[r] = math.min(gLow[r] or math.huge, preps[u].low)
+            gHigh[r] = math.max(gHigh[r] or -math.huge, preps[u].high)
+        end
+        for _, e in near do
+            local gu, gl = groupOf[e.upper], groupOf[e.lower]
+            local depth = if e.under then 0.15 else 0.15 + math.min(0.5 * (gHigh[gu] - gLow[gu]), 1.5)
+            if gu ~= gl and gLow[gl] < gLow[gu] - depth then
+                join(e.upper, e.lower)
+            end
+        end
+        local lowOf: { [number]: number } = {}
+        for _, u in units do
+            local r = rootOf(u)
+            lowOf[r] = math.min(lowOf[r] or math.huge, preps[u].low)
+        end
+        ground = lowOf[rootOf(0)]
+        for _, u in units do
+            if u ~= 0 then
+                local b = preps[u]
+                supported[u] = b.low <= lowOf[rootOf(u)] + 0.15 + math.min(0.05 * (b.high - b.low), 0.35)
+            end
+        end
+        spread()
+        -- the part's bounds in its frame, padded by a quarter of its size
+        local lmn, lmx = preps[0].mn, preps[0].mx
+        local ext = lmx - lmn
+        local pad = math.clamp(0.25 * math.max(ext.X, ext.Y, ext.Z), 1.5, 8)
+        local x0, y0, z0 = lmn.X - pad, lmn.Y - pad, lmn.Z - pad
+        local x1, y1, z1 = lmx.X + pad, lmx.Y + pad, lmx.Z + pad
+        faces = table.clone(m.F)
+        for ai, a in anchorParts do
+            local at = nAll
+            local P = a.P
+            local prep = preps[ai]
+            if prep then
+                local picked: { [number]: boolean } = {}
+                local function take(fi: number)
+                    if picked[fi] then
+                        return
+                    end
+                    picked[fi] = true
+                    local f = a.F[fi]
+                    local p1 = P[f[1]]
+                    local fx0, fy0, fz0, fx1, fy1, fz1 = p1.X, p1.Y, p1.Z, p1.X, p1.Y, p1.Z
+                    for q = 2, #f do
+                        local pq = P[f[q]]
+                        fx0, fy0, fz0 = math.min(fx0, pq.X), math.min(fy0, pq.Y), math.min(fz0, pq.Z)
+                        fx1, fy1, fz1 = math.max(fx1, pq.X), math.max(fy1, pq.Y), math.max(fz1, pq.Z)
+                    end
+                    if fx1 >= x0 and fx0 <= x1 and fy1 >= y0 and fy0 <= y1 and fz1 >= z0 and fz0 <= z1 then
+                        local g = table.create(#f)
+                        for q, v in f do
+                            local at_v = at + v
+                            g[q] = at_v
+                            if aPart[at_v] == nil then
+                                W[at_v] = origin * P[v]
+                                aPart[at_v] = ai
+                            end
+                        end
+                        table.insert(faces, g)
+                    end
+                end
+                for _, fi in prep.big do
+                    take(fi)
+                end
+                -- the cells of the padded bounds that the part uses; every
+                -- face instead when those cells outnumber its faces
+                local cx0, cx1 = math.max(math.floor(x0 / ANCHOR_CELL), prep.c0[1]), math.min(math.floor(x1 / ANCHOR_CELL), prep.c1[1])
+                local cy0, cy1 = math.max(math.floor(y0 / ANCHOR_CELL), prep.c0[2]), math.min(math.floor(y1 / ANCHOR_CELL), prep.c1[2])
+                local cz0, cz1 = math.max(math.floor(z0 / ANCHOR_CELL), prep.c0[3]), math.min(math.floor(z1 / ANCHOR_CELL), prep.c1[3])
+                if cx0 <= cx1 and cy0 <= cy1 and cz0 <= cz1 then
+                    if (cx1 - cx0 + 1) * (cy1 - cy0 + 1) * (cz1 - cz0 + 1) > #a.F then
+                        for fi in a.F do
+                            take(fi)
+                        end
+                    else
+                        for x = cx0, cx1 do
+                            for y = cy0, cy1 do
+                                for z = cz0, cz1 do
+                                    local list = prep.cells[anchorCell(x, y, z)]
+                                    if list then
+                                        for _, fi in list do
+                                            take(fi)
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+            nAll += #P
+        end
+    end
+    local parent: { number } = table.create(nAll, 0)
+    for i = 1, nAll do
         parent[i] = i
     end
     local function find(x: number): number
@@ -12561,7 +13365,7 @@ local function floatingNote(m: KMesh, origin: CFrame): string?
         end
         return x
     end
-    for _, f in m.F do
+    for _, f in faces do
         local a = find(f[1])
         for k = 2, #f do
             local b = find(f[k])
@@ -12570,10 +13374,6 @@ local function floatingNote(m: KMesh, origin: CFrame): string?
             end
         end
     end
-    local W: { Vector3 } = table.create(nP)
-    for i, p in m.P do
-        W[i] = origin * p
-    end
     local pieces: { [number]: FloatPiece } = {}
     local roots: { number } = {}
     local seen: { [number]: boolean } = {}
@@ -12581,11 +13381,24 @@ local function floatingNote(m: KMesh, origin: CFrame): string?
     local edgeCount: { [number]: number } = {}
     local lowest = math.huge
     local base = Vector3.one * math.huge
-    for _, f in m.F do
+    local ownPieces = 0
+    for _, f in faces do
         local r = find(f[1])
         local pc = pieces[r]
         if not pc then
-            pc = { mn = W[f[1]], mx = W[f[1]], verts = {}, tris = {}, edge = 0 }
+            local isAnchor = f[1] > nP
+            pc = {
+                mn = W[f[1]],
+                mx = W[f[1]],
+                verts = {},
+                tris = {},
+                edge = 0,
+                anchor = isAnchor,
+                part = if isAnchor then aPart[f[1]] else nil,
+            }
+            if not isAnchor then
+                ownPieces += 1
+            end
             pieces[r] = pc
             table.insert(roots, r)
             edgeSum[r], edgeCount[r] = 0, 0
@@ -12595,7 +13408,9 @@ local function floatingNote(m: KMesh, origin: CFrame): string?
             local w = W[v]
             pc.mn, pc.mx = pc.mn:Min(w), pc.mx:Max(w)
             base = base:Min(w)
-            lowest = math.min(lowest, w.Y)
+            if v <= nP then
+                lowest = math.min(lowest, w.Y)
+            end
             if not seen[v] then
                 seen[v] = true
                 table.insert(pc.verts, v)
@@ -12607,11 +13422,15 @@ local function floatingNote(m: KMesh, origin: CFrame): string?
             table.insert(pc.tris, { f[1], f[q], f[q + 1] })
         end
     end
+    -- the ground: the lowest point of what the part belongs to
+    if ground < lowest then
+        lowest = ground
+    end
     local k = #roots
-    if k < 2 then
+    if ownPieces < (if anchorParts then 1 else 2) then
         return nil
-    elseif k > FLOAT_MAX_PIECES then
-        return `float check skipped: {k} separate pieces (it checks up to {FLOAT_MAX_PIECES}); look for floating pieces in the views`
+    elseif ownPieces > FLOAT_MAX_PIECES then
+        return `float check skipped: {ownPieces} separate pieces (it checks up to {FLOAT_MAX_PIECES}); look for floating pieces in the views`
     end
     for _, r in roots do
         pieces[r].edge = edgeSum[r] / math.max(edgeCount[r], 1)
@@ -12781,7 +13600,8 @@ local function floatingNote(m: KMesh, origin: CFrame): string?
                     if p.X >= lo.X and p.Y >= lo.Y and p.Z >= lo.Z and p.X <= hi.X and p.Y <= hi.Y and p.Z <= hi.Z then
                         if
                             scan(b, p - pad, p + pad, function(u: { number }): boolean
-                                return pointTriangleDist2(p, W[u[1]], W[u[2]], W[u[3]]) < reach2
+                                local o = pointTriangleOffset(p, W[u[1]], W[u[2]], W[u[3]])
+                                return o:Dot(o) < reach2
                             end)
                         then
                             return true
@@ -12843,55 +13663,579 @@ local function floatingNote(m: KMesh, origin: CFrame): string?
     table.sort(order, function(x: number, y: number): boolean
         return pieces[roots[x]].mn.X < pieces[roots[y]].mn.X
     end)
-    for oi = 1, k do
-        local i = order[oi]
-        local a = pieces[roots[i]]
-        local amn, amx = a.mn - tol, a.mx + tol
-        for oj = oi + 1, k do
-            local j = order[oj]
-            local b = pieces[roots[j]]
-            if b.mn.X > amx.X then
-                break
-            end
-            if
-                amn.X <= b.mx.X
-                and amn.Y <= b.mx.Y
-                and b.mn.Y <= amx.Y
-                and amn.Z <= b.mx.Z
-                and b.mn.Z <= amx.Z
-                and top(i) ~= top(j)
-                and (
-                    budget <= 0
-                    or (holds(a, b, 0.05) and inside(b, a))
-                    or (holds(b, a, 0.05) and inside(a, b))
-                    or reaches(a, b)
-                    or reaches(b, a)
-                    or crosses(a, b)
-                    or crosses(b, a)
-                )
-            then
-                group[top(j)] = top(i)
+    -- "own": its own pieces join; "support": a part around it that touches
+    -- a piece of it on the ground is held up; "anchors": each group still
+    -- off the ground joins a piece of a part around it that is held up, until
+    -- one holds it (they never join each other), and a piece that touches a
+    -- part that isn't held up rests on it (`onFloating`)
+    local held: { [number]: boolean } = {}
+    local onFloating: { [number]: boolean } = {}
+    local function joinTouching(mode: string)
+        for oi = 1, k do
+            local i = order[oi]
+            local a = pieces[roots[i]]
+            local amn, amx = a.mn - tol, a.mx + tol
+            for oj = oi + 1, k do
+                local j = order[oj]
+                local b = pieces[roots[j]]
+                if b.mn.X > amx.X then
+                    break
+                end
+                local ownOf, anchorOf = if a.anchor then j else i, if a.anchor then i else j
+                local part = pieces[roots[anchorOf]].part
+                local pair = if mode == "own"
+                    then not (a.anchor or b.anchor)
+                    elseif a.anchor == b.anchor then false
+                    elseif mode == "support" then held[top(ownOf)] == true and not supported[part :: number]
+                    else not held[top(ownOf)] and (supported[part :: number] == true or not onFloating[ownOf])
+                if
+                    pair
+                    and amn.X <= b.mx.X
+                    and amn.Y <= b.mx.Y
+                    and b.mn.Y <= amx.Y
+                    and amn.Z <= b.mx.Z
+                    and b.mn.Z <= amx.Z
+                    and top(i) ~= top(j)
+                    and (
+                        budget <= 0
+                        or (holds(a, b, 0.05) and inside(b, a))
+                        or (holds(b, a, 0.05) and inside(a, b))
+                        or reaches(a, b)
+                        or reaches(b, a)
+                        or crosses(a, b)
+                        or crosses(b, a)
+                    )
+                then
+                    if mode == "own" then
+                        group[top(j)] = top(i)
+                    elseif mode == "support" then
+                        supported[part :: number] = true
+                    elseif supported[part :: number] then
+                        local g = top(ownOf)
+                        group[top(anchorOf)] = g
+                        held[g] = true
+                    elseif waitsFor(part :: number) then
+                        onFloating[ownOf] = true
+                    end
+                end
             end
         end
     end
+    joinTouching("own")
+    if anchorParts then
+        for i = 1, k do
+            local pc = pieces[roots[i]]
+            if not pc.anchor and pc.mn.Y <= lowest + 0.15 then
+                held[top(i)] = true
+            end
+        end
+        joinTouching("support")
+        spread()
+        for i = 1, k do
+            local pc = pieces[roots[i]]
+            if pc.anchor then
+                pc.strong = supported[pc.part :: number] == true
+            end
+        end
+        joinTouching("anchors")
+    end
+    -- grounded: a group that reaches the ground, or touches a part around it
+    -- that is held up; a stray: one that reaches the ground on its own;
+    -- fixed: pieces of the parts around it that touch nothing of this part
+    -- (they never move, and hold only when their part is held up)
     local grounded: { [number]: boolean } = {}
+    local stray: { [number]: boolean } = {}
+    local fixed: { [number]: boolean } = {}
+    local holdsUp: { [number]: boolean } = {}
     local tris: { [number]: number } = {}
+    -- each group's own pieces (indices into roots)
+    local members: { [number]: { number } } = {}
+    local firstOwn: number? = nil
     for i = 1, k do
         local g = top(i)
-        tris[g] = (tris[g] or 0) + #pieces[roots[i]].tris
-        if pieces[roots[i]].mn.Y <= lowest + 0.15 then
+        local pc = pieces[roots[i]]
+        tris[g] = tris[g] or 0
+        if pc.anchor then
+            if pc.strong then
+                holdsUp[g] = true
+            end
+        else
+            firstOwn = firstOwn or g
+            tris[g] += #pc.tris
+            members[g] = members[g] or {}
+            table.insert(members[g], i)
+            if pc.mn.Y <= lowest + 0.15 then
+                stray[g] = true
+            end
+        end
+    end
+    -- a group that rests on a part around it that floats
+    local function restsOnFloating(g: number): boolean
+        local list = members[g]
+        if list then
+            for _, i in list do
+                if onFloating[i] then
+                    return true
+                end
+            end
+        end
+        return false
+    end
+    for g in tris do
+        if not members[g] then
+            fixed[g] = true
+            grounded[g] = holdsUp[g]
+        elseif holdsUp[g] then
+            grounded[g], stray[g] = true, nil
+        elseif stray[g] then
             grounded[g] = true
         end
     end
-    -- the main body: the group with the most triangles
-    local main = top(1)
+    -- the main body: the group with the most triangles of its own
+    local main = firstOwn :: number
     for g, n in tris do
-        if n > tris[main] then
+        if members[g] and n > tris[main] then
             main = g
         end
     end
-    -- each piece as its world center and height range, the biggest first, so
-    -- the gap between a floating piece and what it should sit on shows
+    local noPieces: { number } = {}
+    -- A group's bounds (its own pieces).
+    local boundsCache: { [number]: { Vector3 } } = {}
+    local function boundsOf(g: number): (Vector3, Vector3)
+        local b = boundsCache[g]
+        if not b then
+            local lo, hi = Vector3.one * math.huge, -Vector3.one * math.huge
+            for _, i in members[g] or noPieces do
+                lo, hi = lo:Min(pieces[roots[i]].mn), hi:Max(pieces[roots[i]].mx)
+            end
+            b = { lo, hi }
+            boundsCache[g] = b
+        end
+        return b[1], b[2]
+    end
+    -- The part's middle plane along its own x (a creature is built around
+    -- it), and whether a group's center lies on it.
+    local midX = 0
+    local function spanX(list: { number }): (number, number)
+        local lo, hi = math.huge, -math.huge
+        for _, i in list do
+            for _, v in pieces[roots[i]].verts do
+                local x = m.P[v].X
+                lo, hi = math.min(lo, x), math.max(hi, x)
+            end
+        end
+        return lo, hi
+    end
+    do
+        local all: { number } = {}
+        for i = 1, k do
+            if not pieces[roots[i]].anchor then
+                table.insert(all, i)
+            end
+        end
+        local lo, hi = spanX(all)
+        midX = (lo + hi) / 2
+    end
+    local function centered(g: number): boolean
+        local lo, hi = spanX(members[g] or noPieces)
+        return math.abs((lo + hi) / 2 - midX) < 0.05
+    end
+    -- Whether grounded groups stand on both sides of the middle plane (the
+    -- legs of a body with a tail curled to one side).
+    local function heldBothSides(): boolean
+        local left, right = false, false
+        for i = 1, k do
+            if grounded[top(i)] then
+                local pc = pieces[roots[i]]
+                local x = origin:PointToObjectSpace((pc.mn + pc.mx) / 2).X
+                left = left or x < midX - 0.05
+                right = right or x > midX + 0.05
+            end
+        end
+        return left and right
+    end
+    -- How far each group is from what holds it up: the bounds gap to the
+    -- nearest grounded piece.
+    local groundedPieces: { number } = {}
+    for i = 1, k do
+        if grounded[top(i)] then
+            table.insert(groundedPieces, i)
+        end
+    end
+    -- The gap between two pieces' bounds, or `cap` when it is at least that
+    -- along x alone.
+    local function boxGap(a: FloatPiece, b: FloatPiece, cap: number): number
+        local dx = math.max(b.mn.X - a.mx.X, a.mn.X - b.mx.X, 0)
+        if dx >= cap then
+            return cap
+        end
+        local dy = math.max(b.mn.Y - a.mx.Y, a.mn.Y - b.mx.Y, 0)
+        local dz = math.max(b.mn.Z - a.mx.Z, a.mn.Z - b.mx.Z, 0)
+        return math.sqrt(dx * dx + dy * dy + dz * dz)
+    end
+    local gapOf: { [number]: number } = {}
+    local function groundGap(g: number): number
+        local known = gapOf[g]
+        if known then
+            return known
+        end
+        local d = if grounded[g] then 0 else math.huge
+        if not grounded[g] then
+            for _, i in members[g] or noPieces do
+                local a = pieces[roots[i]]
+                for _, j in groundedPieces do
+                    d = math.min(d, boxGap(a, pieces[roots[j]], d))
+                end
+            end
+        end
+        gapOf[g] = d
+        return d
+    end
+    -- The gap between two groups' bounds.
+    local function groupGap(g: number, t: number): number
+        local amn, amx = boundsOf(g)
+        local bmn, bmx = boundsOf(t)
+        local d = (bmn - amx):Max(amn - bmx):Max(Vector3.zero)
+        return d.Magnitude
+    end
+    -- Whether group t can hold group g: a grounded group, or a floating one
+    -- nearer the ground than g that is bigger than g or on its way there
+    -- (nearer by more than the gap between them). So no two hold each other,
+    -- a head sinks into the neck that leads to the body, and an eye sinks
+    -- into the head, not into the other eye.
+    local function outranks(t: number, g: number): boolean
+        if grounded[t] then
+            return true
+        elseif fixed[t] then
+            return false
+        end
+        local tg, gg = groundGap(t), groundGap(g)
+        return tg < gg and (tris[t] > tris[g] or groupGap(g, t) + tg < gg)
+    end
+    -- How far the vertices of pieces `list` (indices into roots) reach along u.
+    local function extentAlong(list: { number }, u: Vector3): number
+        local lo, hi = math.huge, -math.huge
+        for _, i in list do
+            for _, v in pieces[roots[i]].verts do
+                local d = W[v]:Dot(u)
+                lo, hi = math.min(lo, d), math.max(hi, d)
+            end
+        end
+        return if hi >= lo then hi - lo else 0
+    end
+    -- How deep a group sinks into its holder along u: 15% of the thinner of
+    -- the two along it, at least 0.02 (so a flat sheet still overlaps).
+    local function sinkAlong(list: { number }, holder: { number }, u: Vector3): number
+        return math.max(0.15 * math.min(extentAlong(list, u), extentAlong(holder, u)), 0.02)
+    end
+    -- The move searches share one budget; past it, pieces get no move.
+    local moveBudget = 4000000
+    -- The point of piece b's surface nearest to p, if one lies within r of it.
+    local function nearestOn(b: FloatPiece, p: Vector3, r: number): Vector3?
+        local best, at = r * r, nil
+        local pad = Vector3.one * r
+        scan(b, p - pad, p + pad, function(t: { number }): boolean
+            local o = pointTriangleOffset(p, W[t[1]], W[t[2]], W[t[3]])
+            local d2 = o:Dot(o)
+            if d2 <= best then
+                best, at = d2, p - o
+            end
+            return false
+        end)
+        return at
+    end
+    -- The move that sinks group g into the nearest piece of a group `into`
+    -- accepts: the gap between the closest points of the pieces with the
+    -- nearest bounds (the closest pair of sampled vertices, then each point
+    -- moved onto the other's surface in turn), plus the sink (sinkAlong), and
+    -- the group it sinks into. It never takes g below the part's lowest
+    -- point. Nil when no piece qualifies or the budget is spent.
+    local function moveFor(g: number, into: (number) -> boolean): (Vector3?, number?)
+        local own: { number }, other: { number } = members[g], {}
+        local gmn, gmx = boundsOf(g)
+        for i = 1, k do
+            local t = top(i)
+            if t ~= g and into(t) then
+                table.insert(other, i)
+            end
+        end
+        if #other == 0 or #own * #other > 250000 or moveBudget <= 0 then
+            return nil
+        end
+        -- the pairs of pieces with the nearest bounds, up to 12: a big
+        -- piece's bounds take in small pieces far from its surface (a hoof
+        -- under its leg lies inside the torso's bounds), so they are read
+        -- nearest first until their bounds lie farther than the best found
+        local cands: { { number } } = {}
+        for _, i in own do
+            local a = pieces[roots[i]]
+            for _, j in other do
+                local gap = boxGap(a, pieces[roots[j]], if #cands < 12 then math.huge else cands[12][3])
+                if #cands < 12 or gap < cands[12][3] then
+                    cands[math.min(#cands + 1, 12)] = { i, j, gap }
+                    table.sort(cands, function(x: { number }, y: { number }): boolean
+                        return x[3] < y[3]
+                    end)
+                end
+            end
+        end
+        -- each pair's closest sampled vertices, the one of B moved onto B's
+        -- surface, and the sampled vertices of A nearest B's surface (a coarse
+        -- holder has few vertices); then the nearest pair's points moved onto
+        -- each other's surfaces in turn
+        local best, from, to, hold, holdPiece = math.huge, Vector3.zero, Vector3.zero, 0, cands[1][2]
+        local A, B = pieces[roots[cands[1][1]]], pieces[roots[cands[1][2]]]
+        for _, c in cands do
+            if c[3] >= best then
+                break
+            end
+            local a0, b0 = pieces[roots[c[1]]], pieces[roots[c[2]]]
+            local sa, sb = math.max(1, #a0.verts // 48), math.max(1, #b0.verts // 256)
+            moveBudget -= (#a0.verts // sa + 1) * (#b0.verts // sb + 1) + 1500
+            local d2, p, q = math.huge, W[a0.verts[1]], W[b0.verts[1]]
+            local samples: { { number } } = {}
+            for x = 1, #a0.verts, sa do
+                local a = W[a0.verts[x]]
+                local near = math.huge
+                for y = 1, #b0.verts, sb do
+                    local e = W[b0.verts[y]] - a
+                    local n = e:Dot(e)
+                    near = math.min(near, n)
+                    if n < d2 then
+                        d2, p, q = n, a, a + e
+                    end
+                end
+                table.insert(samples, { math.sqrt(near), x })
+            end
+            q = nearestOn(b0, p, (q - p).Magnitude + 1e-3) or q
+            local n = (q - p).Magnitude
+            table.sort(samples, function(x: { number }, y: { number }): boolean
+                return x[1] < y[1]
+            end)
+            for _, sm in samples do
+                if sm[1] - 2 * b0.edge >= n or moveBudget <= 0 then
+                    break
+                end
+                moveBudget -= 200
+                local a = W[a0.verts[sm[2]]]
+                local on = nearestOn(b0, a, n + 1e-3)
+                if on and (on - a).Magnitude < n then
+                    n, p, q = (on - a).Magnitude, a, on
+                end
+            end
+            if n < best then
+                best, from, to, hold, holdPiece, A, B = n, p, q, top(c[2]), c[2], a0, b0
+            end
+        end
+        if best < math.huge then
+            for _ = 1, 2 do
+                from = nearestOn(A, to, (to - from).Magnitude + 1e-3) or from
+                to = nearestOn(B, from, (to - from).Magnitude + 1e-3) or to
+            end
+            best = (to - from).Magnitude
+        end
+        if best == math.huge then
+            return nil, nil
+        end
+        local u: Vector3
+        if best > 1e-6 then
+            u = (to - from) / best
+        else
+            -- surfaces that meet without the contact tests seeing it: sink
+            -- toward the contact point
+            local d = to - (gmn + gmx) / 2
+            if d.Magnitude < 1e-6 then
+                return nil, nil
+            end
+            u = d.Unit
+        end
+        local mv = to - from + u * sinkAlong(own, { holdPiece }, u)
+        return Vector3.new(mv.X, math.max(mv.Y, lowest - gmn.Y), mv.Z), hold
+    end
+    -- How far group g travels along the unit vector dir before it meets a
+    -- piece of a group `into` accepts, if that is less than `limit`: rays
+    -- along dir from up to 96 vertices of each of g's pieces, and back from as
+    -- many of each piece in its way. Also that piece (an index into roots),
+    -- and its group.
+    local function castFor(g: number, into: (number) -> boolean, dir: Vector3, limit: number): (number?, number, number)
+        local best, hitPiece, hit = limit, 0, 0
+        local function cast(from: FloatPiece, onto: FloatPiece, d: Vector3, j: number, t: number)
+            local step = math.max(1, #from.verts // 96)
+            moveBudget -= (#from.verts // step + 1) * 20
+            for x = 1, #from.verts, step do
+                local p = W[from.verts[x]]
+                local len = best
+                local q = p + d * len
+                scan(onto, p:Min(q), p:Max(q), function(tri: { number }): boolean
+                    local at = segmentTriangleHit(p, q, W[tri[1]], W[tri[2]], W[tri[3]])
+                    if at and at * len < best then
+                        best, hitPiece, hit = at * len, j, t
+                    end
+                    return false
+                end)
+            end
+        end
+        if moveBudget <= 0 then
+            return nil, 0, 0
+        end
+        local targets: { number } = {}
+        for j = 1, k do
+            local t = top(j)
+            if t ~= g and into(t) then
+                table.insert(targets, j)
+            end
+        end
+        local sweep = dir * limit
+        for _, i in members[g] do
+            local a = pieces[roots[i]]
+            local lo, hi = a.mn:Min(a.mn + sweep), a.mx:Max(a.mx + sweep)
+            for _, j in targets do
+                local b = pieces[roots[j]]
+                if lo.X <= b.mx.X and b.mn.X <= hi.X and lo.Y <= b.mx.Y and b.mn.Y <= hi.Y and lo.Z <= b.mx.Z and b.mn.Z <= hi.Z then
+                    cast(a, b, dir, j, top(j))
+                    cast(b, a, -dir, j, top(j))
+                end
+            end
+        end
+        if best < limit then
+            return best, hitPiece, hit
+        end
+        return nil, 0, 0
+    end
+    -- moveFor once per group, for one kind of holder, plus the move `carry`
+    -- gives the holder (nil when it stays), so a chain of floating pieces
+    -- moves at once; `alone` keeps a carried group's own part of it. A group
+    -- on the part's middle plane moves in that plane when it meets a holder
+    -- that way, so it stays centered (and no lower than the ground). With
+    -- `stop`, it doesn't move at all when it meets none that way (a sideways
+    -- move would leave the other side apart), or when it rests on a part
+    -- around it that floats itself (that part comes first): `why` says
+    -- "outside" or "resting".
+    local function cached(
+        into: (number, number) -> boolean,
+        carry: (number, (number) -> Vector3?) -> Vector3?,
+        stop: boolean
+    ): ((number) -> Vector3?, { [number]: Vector3 }, { [number]: string })
+        local done: { [number]: Vector3 } = {}
+        local none: { [number]: boolean } = {}
+        local alone: { [number]: Vector3 } = {}
+        local why: { [number]: string } = {}
+        local function get(g: number): Vector3?
+            if done[g] or none[g] then
+                return done[g]
+            end
+            local function intoG(t: number): boolean
+                return into(g, t)
+            end
+            local resting = false
+            if stop then
+                for _, i in members[g] or noPieces do
+                    resting = resting or onFloating[i] == true
+                end
+            end
+            local mv: Vector3?, h: number?, reason: string? = nil, nil, "resting"
+            if not resting then
+                mv, h = moveFor(g, intoG)
+                reason = nil
+            end
+            if mv then
+                local l = origin:VectorToObjectSpace(mv)
+                if math.abs(l.X) > 0.005 and centered(g) then
+                    local flat = origin:VectorToWorldSpace(Vector3.new(0, l.Y, l.Z))
+                    local d: number?, j, t = nil, 0, 0
+                    if flat.Magnitude > 1e-3 then
+                        d, j, t = castFor(g, intoG, flat.Unit, 2 * mv.Magnitude)
+                    end
+                    if d then
+                        local u = flat.Unit
+                        local lo = boundsOf(g)
+                        local v = u * (d + sinkAlong(members[g], { j }, u))
+                        mv, h = Vector3.new(v.X, math.max(v.Y, lowest - lo.Y), v.Z), t
+                    elseif stop then
+                        mv, reason = nil, "outside"
+                    end
+                end
+            end
+            if mv and h then
+                local hm = carry(h, get)
+                if hm then
+                    -- carried, but no lower than the ground (a tail hanging
+                    -- from a body that comes down)
+                    local total = mv + hm
+                    total = Vector3.new(total.X, math.max(total.Y, lowest - boundsOf(g).Y), total.Z)
+                    alone[g] = total - hm
+                    mv = total
+                end
+            end
+            if mv then
+                done[g] = mv
+            else
+                none[g] = true
+                if reason then
+                    why[g] = reason
+                end
+            end
+            return mv
+        end
+        return get, alone, why
+    end
+    local function vec(v: Vector3): string
+        local s = if inPart then origin:VectorToObjectSpace(v) else v
+        local function r(x: number): number
+            return if math.abs(x) < 0.005 then 0 else x
+        end
+        return string.format("[%.2f, %.2f, %.2f]", r(s.X), r(s.Y), r(s.Z))
+    end
+    -- Bounds of pieces (indices into roots) as the note gives them.
+    local function shownBounds(list: { number }): (Vector3, Vector3)
+        local lo, hi = Vector3.one * math.huge, -Vector3.one * math.huge
+        for _, i in list do
+            local pc = pieces[roots[i]]
+            if inPart then
+                for _, v in pc.verts do
+                    lo, hi = lo:Min(m.P[v]), hi:Max(m.P[v])
+                end
+            else
+                lo, hi = lo:Min(pc.mn), hi:Max(pc.mx)
+            end
+        end
+        return lo, hi
+    end
+    local named = if inPart then "centers in the part's frame" else "world centers"
+    local groundTris, ownTris, partsHold = 0, 0, false
+    for g, n in tris do
+        if stray[g] then
+            groundTris += n
+        end
+        if members[g] then
+            ownTris += n
+        elseif grounded[g] then
+            partsHold = true
+        end
+    end
+    -- the main body floats while what stands on the ground stands apart from
+    -- it: pieces of the part, or the parts around it (when it is most of the
+    -- part)
+    local mainAbove = not grounded[main]
+        and (groundTris > 0 or (partsHold and tris[main] > 0.5 * ownTris))
+        and not restsOnFloating(main)
+    -- the move of a main body that floats, onto what stands on the ground
+    local mainMove: Vector3? = nil
+    -- into a group that outranks it (which moves too, unless it is grounded
+    -- or the main body of such a note)
+    local intoHolder, carried, whyNot = cached(function(g: number, t: number): boolean
+        return outranks(t, g)
+    end, function(h: number, get: (number) -> Vector3?): Vector3?
+        if grounded[h] or fixed[h] then
+            return nil
+        elseif mainAbove and h == main then
+            return mainMove
+        end
+        return get(h)
+    end, true)
+    -- each group of touching pieces as its center and height range (and how
+    -- many pieces it has), the biggest first, so the gap between it and what
+    -- it should sit on shows, and the move that closes it
     local bySize: { number } = {}
     for i = 1, k do
         table.insert(bySize, i)
@@ -12900,60 +14244,200 @@ local function floatingNote(m: KMesh, origin: CFrame): string?
         local nx, ny = #pieces[roots[x]].tris, #pieces[roots[y]].tris
         return if nx ~= ny then nx > ny else x < y
     end)
-    local function centers(pick: (number) -> boolean): (number, string)
+    -- The pieces `pick` takes, and up to 4 of their groups, with each one's
+    -- move when `moveOf` is given (or why it has none, from `why`; `afterMain`
+    -- when the main body moves first), whether any has a move, and whether
+    -- every one rests on a part that floats.
+    local function centers(pick: (number) -> boolean, moveOf: ((number) -> Vector3?)?, why: { [number]: string }?, afterMain: boolean?): (number, string, boolean, boolean)
         local where: { string } = {}
-        local count = 0
+        local listed: { [string]: boolean } = {}
+        local taken: { [number]: boolean } = {}
+        local count, more, moved, allResting = 0, false, false, moveOf ~= nil
         for _, i in bySize do
-            if pick(i) then
+            local g = top(i)
+            if pick(i) and not pieces[roots[i]].anchor then
                 count += 1
-                if count <= 4 then
-                    local pc = pieces[roots[i]]
-                    local c = (pc.mn + pc.mx) / 2
-                    table.insert(where, string.format("[%.1f, %.1f, %.1f] y %.1f to %.1f", c.X, c.Y, c.Z, pc.mn.Y, pc.mx.Y))
+                if not taken[g] then
+                    taken[g] = true
+                    local list = members[g]
+                    local lo, hi = shownBounds(list)
+                    local c = (lo + hi) / 2
+                    local entry = string.format("[%.1f, %.1f, %.1f] y %.1f to %.1f", c.X, c.Y, c.Z, lo.Y, hi.Y)
+                        .. (if #list > 1 then ` ({#list} pieces)` else "")
+                    if not listed[entry] then
+                        -- a piece made twice in one place is listed once
+                        listed[entry] = true
+                        if #where < 4 then
+                            if moveOf then
+                                local mv = moveOf(g)
+                                local reason = if why then why[g] else nil
+                                allResting = allResting and not mv and reason == "resting"
+                                if mv then
+                                    moved = true
+                                    entry ..= " move " .. vec(mv)
+                                elseif reason == "outside" and afterMain then
+                                    entry ..= " (no move yet: run again after the main body moves)"
+                                elseif reason == "outside" then
+                                    entry ..= " (no move: what can hold it stands only to its sides, off its middle plane; move them in the code until they meet)"
+                                elseif reason == "resting" then
+                                    entry ..= " (no move: it rests on another part that floats itself; fix that part first, then run this one again)"
+                                else
+                                    entry ..= " (no move found: in the code, sink it 15% into what should hold it)"
+                                end
+                            end
+                            table.insert(where, entry)
+                        else
+                            more = true
+                        end
+                    end
                 end
             end
         end
-        return count, table.concat(where, ", ") .. (if count > 4 then ", ..." else "")
+        return count, table.concat(where, "; ") .. (if more then "; ..." else ""), moved, allResting
     end
-    local groundTris = 0
-    for g, n in tris do
-        if grounded[g] then
-            groundTris += n
+    -- every group `pick` takes, the biggest first, with its move (and its
+    -- own part of it, from `alone`; `isMain` for the main body's move), into
+    -- `plan`
+    local function planMoves(pick: (number) -> boolean, moveOf: (number) -> Vector3?, alone: { [number]: Vector3 }?, isMain: boolean?)
+        if not plan then
+            return
         end
-    end
-    if not grounded[main] and groundTris < tris[main] then
-        -- the part's lowest point is on pieces apart from the main body (and
-        -- smaller than it): strays below it, or the main body floats above
-        -- what stands on the ground
-        local n, low = centers(function(i: number): boolean
-            return grounded[top(i)] == true
-        end)
-        local lo, hi = Vector3.one * math.huge, -Vector3.one * math.huge
-        for i = 1, k do
-            if top(i) == main then
-                lo, hi = lo:Min(pieces[roots[i]].mn), hi:Max(pieces[roots[i]].mx)
+        local taken: { [number]: boolean } = {}
+        for _, i in bySize do
+            local g = top(i)
+            if not taken[g] and members[g] and pick(g) then
+                taken[g] = true
+                local mv = moveOf(g)
+                if mv then
+                    local verts: { number } = {}
+                    for _, j in members[g] do
+                        local own = pieces[roots[j]].verts
+                        table.move(own, 1, #own, #verts + 1, verts)
+                    end
+                    table.insert(plan, { verts = verts, by = mv, own = if alone then alone[g] else nil, main = isMain })
+                end
             end
         end
-        local c = (lo + hi) / 2
-        local note = string.format(
-            "the main body (the biggest group of touching pieces: center [%.1f, %.1f, %.1f], y %.1f to %.1f) floats: the part's lowest point is on %d other piece(s) that touch nothing of it (world centers %s). If those are strays below it, move each into what holds it; otherwise move the main body down onto what it sits on, sunk 15%%",
-            c.X, c.Y, c.Z, lo.Y, hi.Y, n, low
-        )
-        local more, rest = centers(function(i: number): boolean
-            return top(i) ~= main and not grounded[top(i)]
-        end)
-        if more > 0 then
-            note ..= `. {more} other piece(s) float too (world centers {rest}): move each into what holds it`
-        end
-        return note
     end
-    local count, where = centers(function(i: number): boolean
+    local function again(moved: boolean, resting: boolean?): string
+        if resting then
+            return "Edit the part it rests on first (its whole code, with a settle op), then run this one again: you are not done while a piece floats"
+        elseif not moved then
+            return "Change them in the code, then run again: you are not done while a piece floats"
+        elseif opts and opts.settled then
+            return "The settle op could not move these: move them by hand, then run again: you are not done while a piece floats"
+        end
+        return "Then run again: you are not done while a piece floats (a {op: \"settle\"} after your other ops makes these moves for you)"
+    end
+    if mainAbove then
+        -- what stands on the ground (pieces of the part, or the parts around
+        -- it) stands apart from the main body: it floats beside or above
+        -- them, and comes to them (what stands stays)
+        local lo = boundsOf(main)
+        local slo, shi = shownBounds(members[main])
+        local c = (slo + shi) / 2
+        local function isGrounded(t: number): boolean
+            return grounded[t] == true
+        end
+        local downOf = cached(function(_g: number, t: number): boolean
+            return isGrounded(t)
+        end, function(_h: number, _get: (number) -> Vector3?): Vector3?
+            return nil
+        end, false)
+        local down = downOf(main)
+        local drop, landing = nil, 0
+        if down then
+            drop, landing = castFor(main, isGrounded, Vector3.new(0, -1, 0), math.max(2 * down.Magnitude, lo.Y - lowest + 1))
+        end
+        local n, low = centers(function(i: number): boolean
+            return stray[top(i)] == true
+        end, nil)
+        local head = string.format(
+            "the main body (the biggest group of touching pieces: center [%.1f, %.1f, %.1f], y %.1f to %.1f) floats: ",
+            c.X,
+            c.Y,
+            c.Z,
+            slo.Y,
+            shi.Y
+        ) .. (if n > 0
+            then string.format("the part's lowest point is on %d other piece(s) that touch nothing of it (%s %s). ", n, named, low)
+            else "it touches nothing that holds it up; what stands on the ground is in the parts around it. ")
+        local them = if n > 0 then "them" else "what stands below it"
+        local note
+        if drop then
+            -- it stands over them (a body over its legs): it comes straight
+            -- down, but no lower than the ground (a tail hanging below it
+            -- stops it); when that stops it before it meets them, it stays
+            local sink = sinkAlong(members[main], { landing }, Vector3.new(0, 1, 0))
+            local fall, room = drop + sink, lo.Y - lowest
+            -- (stopped within 0.05 of them, it touches them)
+            if fall <= room or room >= drop - 0.05 then
+                fall = math.min(fall, room)
+                mainMove = Vector3.new(0, -fall, 0)
+                note = `{head}Move the main body by {vec(mainMove :: Vector3)} (straight down onto {them}, sunk `
+                    .. (if fall < drop + sink then "less than 15%: its own lowest piece reaches the ground)" else "15%)")
+            else
+                note = string.format(
+                    "%sIt would have to come down %.2f studs to meet %s, but its own lowest piece reaches the ground %.2f studs down: make them meet in the code (what it stands on %.2f studs taller, which reaches 15%% into it; or its lowest piece raised %.2f studs when that piece hangs below the rest, like a tail, and a settle op then brings it down onto %s, sunk 15%%)",
+                    head,
+                    drop,
+                    them,
+                    room,
+                    math.ceil((drop + sink) * 100) / 100,
+                    math.ceil((drop + sink - room) * 100) / 100,
+                    them
+                )
+            end
+        elseif down and (centered(main) or heldBothSides()) and math.abs(origin:VectorToObjectSpace(down).X) > 0.005 then
+            -- on the middle plane with nothing of them straight below it (legs
+            -- outside its width): a sideways move would leave the other side's
+            -- apart, so it stays
+            note = head
+                .. (if n > 0
+                    then "Nothing of them lies straight below it: they stand outside it."
+                    else "Nothing that stands on the ground lies straight below it: it stands outside it (legs outside its width).")
+                .. " Move them in under it (or widen it) until they reach into it"
+        elseif down then
+            -- beside them (legs beside it, a tail behind it): onto the nearest
+            mainMove = down
+            note = `{head}Move the main body by {vec(down)} (onto the nearest of {them}, sunk 15%)`
+        else
+            note = `{head}Move the main body onto what it should stand on, sunk 15%`
+        end
+        local by = mainMove
+        if by then
+            planMoves(function(g: number): boolean
+                return g == main
+            end, function(_g: number): Vector3?
+                return by
+            end, nil, true)
+        end
+        local function floatsToo(g: number): boolean
+            return g ~= main and not grounded[g]
+        end
+        planMoves(floatsToo, intoHolder, carried)
+        local more, rest, movedToo = centers(function(i: number): boolean
+            return floatsToo(top(i))
+        end, intoHolder, whyNot, mainMove ~= nil)
+        if more > 0 then
+            note ..= `. {more} other piece(s) float too ({named} {rest}): move each by the vector after it`
+                .. (if mainMove then " (these expect the main body to move as above)" else "")
+        end
+        return `{note}. {again(mainMove ~= nil or movedToo)}`
+    end
+    local count, where, moved, resting = centers(function(i: number): boolean
         return not grounded[top(i)]
-    end)
+    end, intoHolder, whyNot)
     if count == 0 then
         return nil
     end
-    return `{count} piece(s) float: they touch nothing that reaches the part's bottom (world centers {where}); move each into what holds it: sink it 15%, or start a tube or blob inside the body it grows from`
+    planMoves(function(g: number): boolean
+        return not grounded[g]
+    end, intoHolder, carried)
+    local how = if moved
+        then "Move each by the vector after it: that sinks it 15% into the nearest piece that can hold it (pieces with the same vector move together). "
+        else ""
+    return `{count} piece(s) float: they touch nothing that reaches the part's bottom ({named} {where}). {how}{again(moved, resting)}`
 end
 
 -- Edit operations. Each gets (mesh, op params, ctx) and returns (info, error).
@@ -13325,6 +14809,53 @@ MESH_OPS.origin = function(m, o, ctx)
     return nil, nil
 end
 
+-- Moves each floating piece by the move the float check gives it: into the
+-- nearest piece that can hold it, sunk 15% (a main body over what stands on
+-- the ground comes straight down onto it). Then checks again, up to 3 rounds.
+-- Reports what moved, in the frame the float warning uses: a piece that rides
+-- on another that moves too gets its own part of the move as well.
+MESH_OPS.settle = function(m, _o, ctx)
+    local origin: CFrame = ctx.origin
+    local inPart = ctx.partFrame ~= false
+    local anchors = if ctx.anchorsFor then ctx.anchorsFor(m) else nil
+    local function shown(v: Vector3): string
+        local l = if inPart then origin:VectorToObjectSpace(v) else v
+        local function r(x: number): number
+            return if math.abs(x) < 0.005 then 0 else x
+        end
+        return string.format("[%.2f, %.2f, %.2f]", r(l.X), r(l.Y), r(l.Z))
+    end
+    local moved: { string } = {}
+    local count = 0
+    for _ = 1, 3 do
+        local plan: { FloatMove } = {}
+        floatingNote(m, origin, { inPart = inPart, plan = plan, anchors = anchors })
+        if #plan == 0 then
+            break
+        end
+        for _, s in plan do
+            local by = origin:VectorToObjectSpace(s.by)
+            local lo, hi = Vector3.one * math.huge, -Vector3.one * math.huge
+            for _, v in s.verts do
+                lo, hi = lo:Min(m.P[v]), hi:Max(m.P[v])
+                m.P[v] += by
+            end
+            count += 1
+            if #moved < 8 then
+                local c = if inPart then (lo + hi) / 2 else origin * ((lo + hi) / 2)
+                local entry = string.format("[%.1f, %.1f, %.1f] by %s", c.X, c.Y, c.Z, shown(s.by))
+                if s.main then
+                    entry ..= " (the main body)"
+                elseif s.own then
+                    entry ..= ` (its own move {shown(s.own)}, the rest with what holds it)`
+                end
+                table.insert(moved, entry)
+            end
+        end
+    end
+    return { moved = count, pieces = if #moved > 0 then moved else nil }, nil
+end
+
 -- Custom Luau: `mesh` (the kit mesh, edit it in place or return a new one),
 -- `kit` (every generator and operation above) and plain Luau libraries.
 MESH_OPS.run = function(m, o, ctx)
@@ -13384,6 +14915,11 @@ MESH_OPS.run = function(m, o, ctx)
     end
     if #m.P > 0 and typeof(m.P[1]) ~= "Vector3" then
         return nil, "run left mesh.P with values that aren't Vector3s"
+    end
+    for i, p in m.P do
+        if p.X ~= p.X or p.Y ~= p.Y or p.Z ~= p.Z or math.abs(p.X) == math.huge or math.abs(p.Y) == math.huge or math.abs(p.Z) == math.huge then
+            return nil, `run left mesh.P[{i}] = ({p.X}, {p.Y}, {p.Z}), which isn't a finite point (a division by zero?)`
+        end
     end
     local nP = #m.P
     for i, f in m.F do
@@ -13887,9 +15423,124 @@ local function paintsColors(ops: any): boolean
     return false
 end
 
+-- Whether a mesh call's ops include one named `name`.
+local function hasMeshOp(payload: any, name: string): boolean
+    for _, o in listOf(payload.ops) do
+        if type(o) == "table" and o.op == name then
+            return true
+        end
+    end
+    return false
+end
+
+-- Whether a mesh call's numbers are in the part's frame: local ops, or code
+-- (a run op works in the part's frame whatever `space` says).
+local function inPartFrame(payload: any): boolean
+    return payload.space ~= "world" or hasMeshOp(payload, "run")
+end
+
+-- The other parts of a mesh's Model or Folder, each as a mesh in its frame:
+-- the float check counts what touches one as held when that part is held up.
+-- The ones in reach of the check (the mesh's bounds padded by a quarter of
+-- its size, 1.5 to 8 studs; up to 60,000 triangles, nearest first) come
+-- with their faces, up to 30 others as their box only, so the check sees
+-- what holds those up. Leaves out the parts in `skip` (the part itself, the one it
+-- replaces), parts of the same name (an older copy of it would hold
+-- everything), and invisible parts (a HumanoidRootPart or hitbox around a
+-- creature would hold all of it).
+local function aroundParts(parent: Instance?, name: string?, skip: { Instance }, m: KMesh, origin: CFrame): { KMesh }?
+    if not parent or parent == workspace or parent.Parent == game then
+        return nil
+    end
+    local lo, hi = Vector3.one * math.huge, -Vector3.one * math.huge
+    for _, p in m.P do
+        local w = origin * p
+        lo, hi = lo:Min(w), hi:Max(w)
+    end
+    if lo.X > hi.X then
+        return nil
+    end
+    local ext = hi - lo
+    local pad = Vector3.one * (math.clamp(0.25 * math.max(ext.X, ext.Y, ext.Z), 1.5, 8) + 0.5)
+    lo -= pad
+    hi += pad
+    local found: { { part: BasePart, d: number, near: boolean } } = {}
+    for _, other in parent:GetChildren() do
+        if
+            other:IsA("BasePart")
+            and other.Name ~= name
+            and other.Name ~= "HumanoidRootPart"
+            and other.Transparency < 1
+            and not table.find(skip, other)
+        then
+            local cf, half = other.CFrame, other.Size / 2
+            local e = Vector3.new(
+                math.abs(cf.XVector.X) * half.X + math.abs(cf.YVector.X) * half.Y + math.abs(cf.ZVector.X) * half.Z,
+                math.abs(cf.XVector.Y) * half.X + math.abs(cf.YVector.Y) * half.Y + math.abs(cf.ZVector.Y) * half.Z,
+                math.abs(cf.XVector.Z) * half.X + math.abs(cf.YVector.Z) * half.Y + math.abs(cf.ZVector.Z) * half.Z
+            )
+            local omn, omx = cf.Position - e, cf.Position + e
+            local near = omn.X <= hi.X and lo.X <= omx.X and omn.Y <= hi.Y and lo.Y <= omx.Y and omn.Z <= hi.Z and lo.Z <= omx.Z
+            table.insert(found, { part = other, d = (cf.Position - (lo + hi) / 2).Magnitude, near = near })
+        end
+    end
+    table.sort(found, function(a: { part: BasePart, d: number, near: boolean }, b: { part: BasePart, d: number, near: boolean }): boolean
+        return a.d < b.d
+    end)
+    local out: { KMesh } = {}
+    local tris, boxes = 0, 0
+    for _, entry in found do
+        local sub: KMesh? = nil
+        if entry.near and tris < 60000 then
+            local ok, got = pcall(function(): KMesh?
+                return (partMesh(entry.part, origin, {}))
+            end)
+            if ok and got then
+                local n = MeshKit.triCount(got)
+                if tris + n <= 60000 then
+                    tris += n
+                    sub = got
+                end
+            end
+        end
+        if not sub and boxes < 30 then
+            boxes += 1
+            local box = MeshKit.new()
+            local cf, half = entry.part.CFrame, entry.part.Size / 2
+            for _, sx in { -1, 1 } do
+                for _, sy in { -1, 1 } do
+                    for _, sz in { -1, 1 } do
+                        table.insert(box.P, origin:PointToObjectSpace(cf * Vector3.new(sx * half.X, sy * half.Y, sz * half.Z)))
+                    end
+                end
+            end
+            sub = box
+        end
+        if sub then
+            table.insert(out, sub)
+        end
+    end
+    return if #out > 0 then out else nil
+end
+
+-- The anchors of a mesh call, read again only when the part's origin moves (a
+-- create without a placement is set down on the ground after its ops). `skip`
+-- is read each time: a create adds the part it made.
+local function anchorsOnce(parent: Instance?, name: string?, skip: { Instance }, origin: () -> CFrame): (KMesh) -> { KMesh }?
+    local at: CFrame?, anchors = nil, nil
+    return function(m: KMesh): { KMesh }?
+        local now = origin()
+        if at ~= now then
+            at = now
+            anchors = aroundParts(parent, name, skip, m, now)
+        end
+        return anchors
+    end
+end
+
 handlers.mesh_create = function(payload)
     local errors: { string } = {}
-    local ctx: any = { world = payload.space == "world", warnings = {} }
+    local ctx: any = { world = payload.space == "world", partFrame = inPartFrame(payload), warnings = {} }
     local m: KMesh
     local placed = false
     local src: Instance? = nil
@@ -14067,6 +15718,14 @@ handlers.mesh_create = function(payload)
     -- what nil kit colors are in a run: the part's color on a mesh without
     -- colors (or seeded from it), white on a converted mesh that has colors
     local fill = if m.C == nil then ctx.partColor else ctx.baseColor or MeshKit.fill
+    local name = payload.name
+    if name == nil and src then
+        name = if payload.replace == true then src.Name else src.Name .. "Mesh"
+    end
+    local notAnchors: { Instance } = if src then { src } else {}
+    ctx.anchorsFor = anchorsOnce(parent, name or "Mesh", notAnchors, function(): CFrame
+        return ctx.origin
+    end)
     local report, opErr = applyMeshOps(m, payload.ops, ctx)
     if opErr then
         return { error = opErr, done = report }
@@ -14078,10 +15737,6 @@ handlers.mesh_create = function(payload)
     local material = if payload.material ~= nil then enumFrom(Enum.Material, payload.material) else srcMaterial
     if payload.material ~= nil and not material then
         table.insert(errors, "unknown material " .. tostring(payload.material))
-    end
-    local name = payload.name
-    if name == nil and src then
-        name = if payload.replace == true then src.Name else src.Name .. "Mesh"
     end
     local part, err = bakeMesh(nil, m, {
         origin = ctx.origin, id = newMeshId(), rev = 1, label = "MCP mesh create",
@@ -14153,7 +15808,8 @@ handlers.mesh_create = function(payload)
     if not part then
         return { error = err }
     end
-    local floats = floatingNote(m, ctx.origin)
+    table.insert(notAnchors, part)
+    local floats = floatingNote(m, ctx.origin, { inPart = ctx.partFrame, anchors = ctx.anchorsFor(m), settled = hasMeshOp(payload, "settle") })
     if floats then
         table.insert(ctx.warnings, floats)
     end
@@ -14189,13 +15845,16 @@ handlers.mesh_edit = function(payload)
         table.insert(warnings, "the pivot you set in Studio is now the mesh origin")
     end
     local fill = mp:GetAttribute("McpMeshFill")
-    local ctx: any = { origin = originOf(mp), world = payload.space == "world", warnings = warnings, partColor = mp.Color, fill = if typeof(fill) == "Color3" then fill else nil }
+    local ctx: any = { origin = originOf(mp), world = payload.space == "world", partFrame = inPartFrame(payload), warnings = warnings, partColor = mp.Color, fill = if typeof(fill) == "Color3" then fill else nil }
     local hadColors = m.C ~= nil
     if not hadColors and paintsColors(payload.ops) then
         -- first colors: start from the part's color, then the part turns white
         ctx.baseColor = mp.Color
         MeshKit.ensureColors(m, mp.Color)
     end
+    ctx.anchorsFor = anchorsOnce(mp.Parent, mp.Name, { mp }, function(): CFrame
+        return ctx.origin
+    end)
     local report, opErr = applyMeshOps(m, payload.ops, ctx)
     if opErr then
         return { error = opErr, done = report }
@@ -14225,7 +15884,7 @@ handlers.mesh_edit = function(payload)
     if m.C and mp.Color ~= MeshKit.WHITE then
         table.insert(warnings, `vertex colors are multiplied by the part's Color ({mp.Color:ToHex()}); set it to white to see them as painted`)
     end
-    local floats = floatingNote(m, ctx.origin)
+    local floats = floatingNote(m, ctx.origin, { inPart = ctx.partFrame, anchors = ctx.anchorsFor(m), settled = hasMeshOp(payload, "settle") })
     if floats then
         table.insert(warnings, floats)
     end

@@ -10,7 +10,7 @@ Four tested creatures come with this file:
 
 Start from the closest one and change its numbers instead of writing from nothing. Every rule below was learned by rebuilding these until they looked right, and by watching other agents build new creatures from this file.
 
-**You are done when the last `create` or `edit` of every part that holds a body has no warning, and every check in section 7 is yes.** A float warning on such a part is never your last call: fix what it names and run again. A part of separate details (Neon eyes) may keep one; section 7 item 1 says when.
+**You are done only when the last `create` or `edit` result of every part has no float warning (`piece(s) float` or `the main body … floats`), and every check in section 7 is yes.** Every part's ops are `run`, then `settle`, then the look ops (section 1): `settle` moves each floating piece into what holds it. A result with a float warning is never your last call: fix what it names (section 7 item 1) and run again, as many times as it takes. Never delete, shrink, or leave out an element of the brief to clear a warning: move it. Your final report copies the last result's `warnings` of every part word for word, or says `none`.
 
 ## 1. The call
 
@@ -19,7 +19,7 @@ One `mesh create` per part. Every part uses the same `position`:
 ```
 mesh create {name: "DragonBody", parent: "Workspace.Dragon", shape: "box", size: 0.2,
   position: [x, 0, z], material: "SmoothPlastic",
-  ops: [{op: "run", code: <the part's code>},
+  ops: [{op: "run", code: <the part's code>}, {op: "settle"},
         {op: "cavity", strength: 0.45}, {op: "color_noise", amount: 0.03, scale: 0.8}]}
 ```
 
@@ -29,17 +29,18 @@ mesh create {name: "DragonBody", parent: "Workspace.Dragon", shape: "box", size:
    - With `position` y = 0, local y = 0 is the ground.
    - Every part of one creature uses the same `position`, so the knots of all parts share one frame.
    - Front is −Z; +X is the creature's right.
-3. **Change a part** with `mesh edit {path, ops: [{op: "run", code}, …the same look ops]}`. Send the whole code again: the run replaces everything.
-4. **Look ops after the run:**
+3. **Change a part** with `mesh edit {path, ops: [{op: "run", code}, {op: "settle"}, …the same look ops]}`. Send the whole code again: the run replaces everything.
+4. **After the run, `settle`, in every part and every edit.** It moves each floating piece by the move the float check gives it (section 7 item 1), into the nearest piece that can hold it, sunk 15%, and checks again. The result's `ops` entry lists what it moved: `{op: "settle", moved: 1, pieces: ["[0.3, 3.4, -2.0] by [-0.06, -0.04, 0.16]"]}` (each center and move in the part's frame, the numbers your code uses). A piece that rode on another moving piece shows its own part of the move: `[0.0, 5.4, -4.2] by [0.00, -1.21, 1.20] (its own move [0.00, -0.58, 0.38], the rest with what holds it)`. A piece whose own move (the whole move when none is shown) is more than a third of its size was placed wrong: fix what holds it first, then its own numbers in the code (section 7 item 1).
+5. **Look ops after `settle`:**
    - skin: `cavity {strength: 0.45}` and `color_noise {amount: 0.03, scale: 0.8}`;
    - wing membranes: `color_noise {amount: 0.025}` only (cavity darkens the whole thin sheet);
    - fire: `noise` (section 6.7);
    - eyes: nothing.
-5. **What the code can use.**
+6. **What the code can use.**
    - Available: `mesh`, `kit`, Vector3, Vector2, Color3, CFrame, math, table, string, buffer, pairs, ipairs, next, select, type, typeof, tonumber, tostring, error, assert, pcall, unpack, and `print`. Printed output comes back in the result.
    - Not available: `game`, `Instance`, `task`, `require`, `setmetatable`.
-6. **A failing run changes nothing.** The error names the line in your code: `[string "MeshRun"]:12:` for an error in your own lines, `(called from line 12 of your code)` for one raised inside a kit function.
-7. **`attempt to call a nil value` on a kit line:**
+7. **A failing run changes nothing.** The error names the line in your code: `[string "MeshRun"]:12:` for an error in your own lines, `(called from line 12 of your code)` for one raised inside a kit function.
+8. **`attempt to call a nil value` on a kit line:**
    1. Check the function's name against section 4. Older pasted code used other names, and every kit builder takes `m` first:
       - `cone(a, b, r, n, c0, c1)` → `kit.spike(m, a, b, r, n, c0, c1)`;
       - `mirrorX(f, l)` → `kit.mirrorFaces(m, f, l)`;
@@ -65,12 +66,13 @@ mesh create {name: "DragonBody", parent: "Workspace.Dragon", shape: "box", size:
   - more than 20,000 triangles;
   - a piece that moves.
 - **Keep each part at or under 15,000 triangles**, so an edit has room to add detail.
-- **Parent all the parts to one Folder or Model** named after the creature.
+- **Parent all the parts to one Folder or Model** named after the creature, and nothing else: a rock or post sunk into the ground beside it in the same Folder lowers the ground the float check measures from, and the creature then warns that it floats.
+- **Make the Body part first**, then the parts that sit on it, then **edit the Body part once more** (its whole code, `settle`, the look ops): the check of each part looks at the parts already in the Folder, so only this last edit sees a Body part that hangs above its Legs part. When its `settle` moves the body, add that move (its `settle` entry gives it) to the points of the parts that sit on it (wings, eyes) and edit them again. A piece that touches another part counts as held when that part is held up: it stands on the ground, touches a part that does, or touches a piece of this part that does. Eyes set in the head, a leg whose shoulder is inside the body, and wings rooted in a body that stands on its legs are held. Parts that float don't hold each other up: a body above its Legs part warns even with the wings on it, and the wings' result says `it rests on another part that floats itself` until the body is fixed. Eyes off the head warn: up to about 1.5 studs away, `settle` sinks each into the head; farther, place them again from their recipe. Invisible parts and the HumanoidRootPart hold nothing.
 - **Paired pieces:** build the right side (+X) first, then finish with `kit.mirrorFaces` (section 4).
 
 ## 3. A complete first creature: a snake
 
-This is the whole `code`. Create it as a SmoothPlastic box with `position [x, 0, z]`, then add the skin look ops from section 1. The result is 2,414 faces (4,784 triangles) and 13.2 studs long: an S-curve lying on the ground, the neck raised, gold eyes, and a forked tongue.
+This is the whole `code`. Create it as a SmoothPlastic box with `position [x, 0, z]`, then add `settle` and the skin look ops from section 1. The result is 2,414 faces (4,784 triangles) and 13.2 studs long: an S-curve lying on the ground, the neck raised, gold eyes, and a forked tongue.
 
 ```luau
 local V3, hex, smooth = Vector3.new, Color3.fromHex, kit.smoothstep
@@ -427,7 +429,23 @@ After each `create` or `edit`, read the result, then look from four views: `view
 - Checks 2 and 3 are about the whole creature: answer them after its last part, with the size of all its parts together (the Folder's bounding box, not one result's `size`), leaving out effect parts such as fire or a glow.
 - A check about something the creature doesn't have (spikes, wings, fire, paws, a posed head) is a yes.
 
-1. **No float warning.** In a part that holds a body, the result has no `piece(s) float` and no `the main body … floats` warning. Each names pieces by world center and height range (`[0.0, 2.2, 0.1] y 1.2 to 3.2`). Compare a floating piece's lowest y with the highest y of what it should sit on or grow from: that is the gap to close. Then sink it in as section 5 item 1 says (a tube's first knot inside, a blob half in). "The main body" is the biggest group of touching pieces, which may be a head apart from its body; `… float too` lists the rest. Fix them all, then run again. A leg or claw that stands on the ground by itself touches the ground, so no warning names it: in the top view, check that every leg, claw, wing, and tail reaches into the body. A part of separate details that sit on another part (Neon eyes, glowing spots) may warn about them (when they sit at different heights) or not: either way, check in the screenshots that each one sinks into the part it sits on. A `float check skipped` note (more than 2,000 separate pieces) means: look at every join in the screenshots yourself.
+1. **No float warning.** The last result of every part has no `piece(s) float` and no `the main body … floats` warning. A float warning names each floating piece, or group of touching pieces (`(3 pieces)`), by its center in the part's frame (the numbers your code uses) and its height range, followed by the move that sinks it 15% into the nearest piece that can hold it: `[0.3, 3.4, -2.0] y 3.2 to 3.5 move [-0.06, -0.04, 0.16]`. `settle` makes these moves for you. A warning that is left after it (it says `The settle op could not move these`), or a part without it, needs the moves in the code, in four steps:
+   1. Find the calls that made each entry: the blob, spike, or tube whose position is nearest its center; for a group, every call of that group.
+   2. Add the move to those calls' points: a blob's position (`V3(x, y, z) + V3(dx, dy, dz)`), a spike's base and its tip, every knot of a tube.
+      - A piece that `kit.mirrorFaces` made (its x < 0, a copy of a +X piece): change only the +X piece, by the +X piece's own move. The copy follows.
+      - A piece built at rest and posed with `kit.pose`: add the move to the pose's `to` point only when every piece of the posed group is named with that one move. Otherwise add `rot:VectorToObjectSpace(move) / scale` (the pose's turn and scale) to that piece's own points.
+   3. `the main body … floats`: move the main body by the move it names, and each piece that floats too by its own. What stands on the ground stays. When it names no move for the main body, it says why, and you change the pieces in the code:
+      - `make them meet in the code`: the body's lowest piece reaches the ground before the body reaches its legs. The note gives two amounts: make what it stands on (the legs) the first amount taller, and they reach 15% into the body; or, when that lowest piece hangs below the rest (a tail), raise it by the second amount, and `settle` then brings the body down onto the legs.
+      - `they stand outside it` or `it stands outside it`: the legs stand outside the body's width. Move them in under it, or widen it, until they reach into it.
+
+      An entry of another piece can say `no move` too, with the fix:
+      - `(no move: what can hold it stands only to its sides …)`: move those pieces in the code until they meet it.
+      - `(no move yet: run again after the main body moves)`: move the main body first, then run the call again.
+      - `(no move: it rests on another part that floats itself …)`: edit the part it rests on first (for the Body part, the last Body edit of section 2, with its `settle`), then edit this part again.
+      - `(no move found …)`: the piece is far from what should hold it. Place it again from its recipe (the eyes: section 6.6), sunk 15% into what should hold it.
+   4. Run the same call again and read the new result. Repeat until no float warning is left.
+
+   A leg or claw that stands on the ground by itself touches the ground, so no warning names it, and a Legs part never warns about the body above it (the last Body edit does, section 2). In the front and side views, check that the top of every leg, and every wing root and tail base, reaches into the body with no background between them; in the top view, that none stands outside it; in the front view, that the eyes and other small parts sit in the head, not in front of it. A `float check skipped` note (more than 2,000 separate pieces) means: look at every join in the screenshots yourself.
 2. **Every element of the brief is there**, counted against the brief checklist (section 5 item 0) in the screenshots: 8 legs means 8, 7 segments means 7.
 3. **Every size is within 10% of the brief**: compare the whole creature's size (x, y, z) with the checklist's sizes.
 4. `triangles` ≤ 15,000 and `non_manifold_edges` = 0. `open_edges` from tube ends buried inside other pieces are fine (the dragon's wings have 736).
@@ -456,7 +474,8 @@ If a screenshot matches the previous one although the camera moved, Studio is in
 | eyes floating off the head or buried in it | placed by guess | the ellipsoid formula (6.6) |
 | `run left mesh.C out of step with mesh.F` | a face added to `m.F` by hand | add hand-made faces with `kit.addFace(m, ids, nil, colors)` |
 | a tail tip nobody sees | a small, dark spade | a level spade 4.4 × 2.6, red center, bone points (6.1) |
-| a head, leg, ear, or snout hanging beside the body, or a `piece(s) float` or `the main body … floats` warning | a tube that starts on (or just off) the surface of what it grows from | start its first knot inside that piece (section 5 item 1) |
+| a head, leg, ear, or snout hanging beside the body, or a `piece(s) float` or `the main body … floats` warning | a tube that starts on (or just off) the surface of what it grows from; no `settle` | `settle` after the run (section 1 item 4); a tube's first knot starts inside what it grows from (section 5 item 1) |
+| an element of the brief missing after the float warnings cleared | pieces deleted to clear a warning | put it back and move it into what holds it (section 7 item 1) |
 | a body like a sausage | one width along the whole spine | a deep chest, a slimmer waist, wider hips (6.9) |
 | a ruff or mane of two balls | blobs stuck on the neck's sides | one blob around the neck, turned to its slope (6.9) |
 | a snout like a cone stuck on a ball | a spike on the skull's surface | a tapering tube that starts inside the skull (6.9) |
@@ -475,7 +494,7 @@ If a screenshot matches the previous one although the camera moved, Studio is in
 
 ## 9. The templates
 
-The wolf and the scorpion are one part each. Each file is the whole `code` of the part's `run` op; build it with `position [x, 0, z]` and the look ops. The counts are what Studio reports: it drops a few faces of no area, so a count up to 1% lower is the same model.
+The wolf and the scorpion are one part each. Each file is the whole `code` of the part's `run` op; build it with `position [x, 0, z]`, `settle`, and the look ops. The counts are what Studio reports: it drops a few faces of no area, so a count up to 1% lower is the same model.
 
 | file | part | material and look ops | faces / triangles | size (x × y × z) |
 |---|---|---|---|---|
@@ -495,9 +514,9 @@ Each file is the whole `code` of its part's `run` op.
 | [dragon/fire.luau](dragon/fire.luau) | DragonFire | Neon; noise 0.12, plus a PointLight | 3,032 / 5,924 |
 
 1. Create a Folder (for example `Workspace.Dragon`).
-2. Make five `mesh create` calls, each with:
+2. Make five `mesh create` calls, the body first, each with:
    - the same `position` on the ground (the dragon was built at [0, 0, 60]);
-   - code = the file;
+   - code = the file, then `settle`;
    - the file's material and look ops.
 3. Add the PointLight to the fire part.
 
@@ -506,6 +525,7 @@ The body part measures 15.8 × 19.1 × 32.1 studs; the wings span 37.1.
 ## 10. Report
 
 - **Parts**: each path, its material, and its triangles.
+- **Warnings**: the last result's `warnings` of every part, word for word, or `none`.
 - **Checks**: each of section 7, yes or no.
 - **Screenshots**: front and isometric.
 - **Open items**: what differs from the brief, and what is left to do.
