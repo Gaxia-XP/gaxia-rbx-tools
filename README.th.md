@@ -1,6 +1,14 @@
-# Roblox MCP (v7.8.0)
+# Roblox MCP (v7.9.0)
 
 🇬🇧 [English README](README.md)
+
+### v7.9.0 — เปลี่ยนชื่อ plugin และ add-on จาก Multi-AI เป็น Roblox MCP
+- **plugin ของ Studio:** ไฟล์ชื่อ `RobloxMCP.lua` แล้ว (เดิม `MultiAIPlugin.lua`) รายการ plugin ใน Studio จึงขึ้นว่า RobloxMCP (#49)
+  - `sync-plugin.ps1` และ `/roblox-mcp:setup` ลบไฟล์ `MultiAIPlugin.lua` เก่าออกให้ Studio ไม่โหลด plugin สองตัวพร้อมกัน
+  - ค่าที่ plugin เก็บไว้ใน Studio และตำแหน่งหน้าต่าง panel ยังอยู่เหมือนเดิม
+- **add-on ของ Blender:** ไฟล์ชื่อ `RobloxMCP_Blender.py` ชื่อในรายการ add-on คือ "Roblox MCP Blender Bridge" และแท็บใน sidebar คือ "Roblox MCP"
+  - `sync-blender-addon.ps1` ลบไฟล์ `MultiAI_Blender.py` เก่าออก ถ้า Blender ยังแสดง "Multi-AI Blender Bridge" ให้ปิดมันแล้วเปิด Blender ใหม่
+- **อัปเดตจาก v7.8.x:** รัน `/roblox-mcp:setup` เพื่อติดตั้ง plugin ชื่อใหม่ ถ้าใช้ Blender ให้รัน `sync-blender-addon.ps1` แล้วเปิด add-on "Roblox MCP Blender Bridge"
 
 ### v7.8.0 — คำเตือนชิ้นลอยบอกวิธีแก้ และ op `settle` แก้ให้เอง
 - **คำเตือนชิ้นลอยบอกวิธีแก้แต่ละชิ้น:** ต่อท้ายแต่ละชิ้น (หรือกลุ่มชิ้นที่แตะกัน `(3 pieces)`) ด้วย `move [dx, dy, dz]` คือระยะที่ต้องเลื่อนให้จมลงไปในชิ้นที่รับมันได้ใกล้ที่สุด 15% (#47)
