@@ -315,42 +315,92 @@ test("ensureBroker STEP A: first arrival wins the direct bind and becomes the in
 // ───────────────────────────────────────────────────────────────────────────
 test("REQUIRED: two simultaneous FEs race the same port — exactly one leader, the other connects", async () => {
   const port = await freePort();
+  // Each racer loads the client, says "ready", and waits for "go", so both
+  // call ensureBroker at the same moment however long node takes to start (on
+  // a loaded machine one start can lag the other by more than a second, and
+  // the later one would then find the port free instead of racing for it).
+  // The leader holds the port until the parent says "exit", after both
+  // racers have reported.
   // NOTE: under \`node --input-type=module -e <script> A B\`, the user args land
   // at process.argv[1]/[2] (there is no script-path slot for -e), so port=argv[1].
   const childScript = `
     import { ensureBroker } from ${JSON.stringify(CLIENT_URL)};
     const port = Number(process.argv[1]);
     const sid = process.argv[2];
+    const lines = [];
+    let wake = null;
+    let buf = "";
+    process.stdin.setEncoding("utf8");
+    process.stdin.on("data", (d) => {
+      buf += d;
+      let i;
+      while ((i = buf.indexOf("\\n")) >= 0) { lines.push(buf.slice(0, i)); buf = buf.slice(i + 1); }
+      if (wake) wake();
+    });
+    const next = async (want) => {
+      for (;;) {
+        const i = lines.indexOf(want);
+        if (i >= 0) { lines.splice(i, 1); return; }
+        await new Promise((r) => (wake = r));
+      }
+    };
+    process.stdout.write("ready\\n");
+    await next("go");
     const c = await ensureBroker({ port, host: "127.0.0.1", authToken: "", brandPrefix: "[race]", sessionId: sid });
-    process.stdout.write(JSON.stringify({ role: c.role, brokerId: c.brokerId }));
-    // Keep the in-proc leader alive briefly so the loser can connect; client exits immediately.
-    if (c.role === "inproc") { await new Promise((r) => setTimeout(r, 1500)); c.httpServer.close(); }
-    else { c.stopHeartbeat(); }
+    process.stdout.write(JSON.stringify({ role: c.role, brokerId: c.brokerId }) + "\\n");
+    c.stopHeartbeat();
+    if (c.role === "inproc") { await next("exit"); c.httpServer.close(); }
+    process.stdin.destroy();
   `;
-  const spawnChild = (sid) => new Promise((resolve) => {
+  const spawnChild = (sid) => {
     const p = spawn(process.execPath, ["--input-type=module", "-e", childScript, String(port), sid],
       { env: { ...process.env, LOCALAPPDATA: SANDBOX, ROBLOX_MCP_ALLOW_TOKENLESS: "1" } });
-    let out = "", err = "";
+    const child = { p, out: "", err: "" };
     p.stdout.setEncoding("utf8");
     p.stderr.setEncoding("utf8");
-    p.stdout.on("data", (c) => (out += c));
-    p.stderr.on("data", (c) => (err += c));
-    p.on("close", (code) => resolve({ code, out, err }));
-  });
-  const [a, b] = await Promise.all([
+    p.stderr.on("data", (c) => (child.err += c));
+    // A racer that has already closed its stdin makes the parent's "exit" write fail with EPIPE.
+    p.stdin.on("error", () => {});
+    const waiters = [];
+    p.stdout.on("data", (c) => { child.out += c; for (const w of waiters.splice(0)) w(); });
+    // Resolves when stdout has `n` lines, or the child has exited.
+    child.lines = (n) => new Promise((resolve) => {
+      const check = () => {
+        const got = child.out.split("\n").filter(Boolean);
+        if (got.length >= n || p.exitCode !== null) return resolve(got);
+        waiters.push(check);
+      };
+      p.once("close", () => resolve(child.out.split("\n").filter(Boolean)));
+      check();
+    });
+    child.closed = new Promise((resolve) => { if (p.exitCode !== null) resolve(); else p.once("close", resolve); });
+    return child;
+  };
+  const racers = [
     spawnChild("11111111-1111-1111-1111-111111111111"),
     spawnChild("22222222-2222-2222-2222-222222222222"),
-  ]);
-  const reports = [a.out, b.out].map((s) => { try { return JSON.parse(s); } catch { return null; } });
-  const roles = reports.map((r) => r?.role ?? null);
-  const leaders = roles.filter((r) => r === "inproc").length;
-  const clients = roles.filter((r) => r === "client").length;
-  assert.equal(leaders, 1, `exactly one leader (reports=${JSON.stringify(reports)}; a.err=${a.err} b.err=${b.err})`);
-  assert.equal(clients, 1, `the other connected as a client (reports=${JSON.stringify(reports)})`);
-  // Some other broker on the port would also turn a racer into a "client".
-  const leader = reports.find((r) => r.role === "inproc");
-  const client = reports.find((r) => r.role === "client");
-  assert.equal(client.brokerId, leader.brokerId, "the client reached the leader's broker, not another one on the port");
+  ];
+  try {
+    const ready = await Promise.all(racers.map((r) => r.lines(1)));
+    assert.deepEqual(ready.map((l) => l[0]), ["ready", "ready"], `both racers started (a.err=${racers[0].err} b.err=${racers[1].err})`);
+    for (const r of racers) r.p.stdin.write("go\n");
+    const lines = await Promise.all(racers.map((r) => r.lines(2)));
+    const reports = lines.map((l) => { try { return JSON.parse(l[1]); } catch { return null; } });
+    const [a, b] = racers;
+    const roles = reports.map((r) => r?.role ?? null);
+    const leaders = roles.filter((r) => r === "inproc").length;
+    const clients = roles.filter((r) => r === "client").length;
+    assert.equal(leaders, 1, `exactly one leader (reports=${JSON.stringify(reports)}; a.err=${a.err} b.err=${b.err})`);
+    assert.equal(clients, 1, `the other connected as a client (reports=${JSON.stringify(reports)})`);
+    // Some other broker on the port would also turn a racer into a "client".
+    const leader = reports.find((r) => r.role === "inproc");
+    const client = reports.find((r) => r.role === "client");
+    assert.equal(client.brokerId, leader.brokerId, "the client reached the leader's broker, not another one on the port");
+  } finally {
+    for (const r of racers) { if (r.p.exitCode === null) r.p.stdin.end("exit\n"); }
+    await Promise.race([Promise.all(racers.map((r) => r.closed)), new Promise((r) => setTimeout(r, 5000))]);
+    for (const r of racers) if (r.p.exitCode === null) r.p.kill();
+  }
 });
 
 // ───────────────────────────────────────────────────────────────────────────
