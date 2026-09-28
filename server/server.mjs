@@ -39,7 +39,7 @@ import { searchCreatorStore } from "./lib/creator-store.mjs";
 import { runMonetize, openCloudKey, missingKey } from "./lib/monetize.mjs";
 import { studioPlaceName, resolveCaptureTarget, captureWarning } from "./lib/screenshot-target.mjs";
 
-const SERVER_VERSION = "7.7.0";
+const SERVER_VERSION = "7.8.0";
 
 // ---------------------------------------------------------------------------
 // HTTP bridge (Roblox plugin talks to this)
