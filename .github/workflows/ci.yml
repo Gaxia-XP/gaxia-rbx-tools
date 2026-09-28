@@ -36,6 +36,10 @@ jobs:
       - name: Install dependencies
         run: npm ci || npm install
 
+      - name: DIAG ephemeral port range (temporary)
+        shell: bash
+        run: cat /proc/sys/net/ipv4/ip_local_port_range 2>/dev/null || netsh int ipv4 show dynamicport tcp
+
       - name: Run tests
         run: npm test
 
