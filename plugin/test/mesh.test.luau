@@ -1435,6 +1435,15 @@ do
     local neck, neckDot = lockFrames({ { p = V(0, 0, 0) }, { p = V(0, 2, 0) }, { p = V(0, 4, -2) }, { p = V(0, 4.5, -5) } })
     check("lockUp upright start doesn't flip", neckDot > 0.5, neckDot)
     check("lockUp upright start ends top up", neck[#neck].n.Y > 0.9, neck[#neck].n)
+    -- a short rise into a long reach: the curve first overshoots backward
+    local reach = lockFrames({ { p = V(0, 0, 0) }, { p = V(0, 1, 0) }, { p = V(0, 1.5, -2) }, { p = V(0, 1.7, -6) } })
+    local reachDown = 0
+    for _, smp in reach do
+        if math.abs(smp.t.Y) < 0.7 and smp.n.Y <= 0 then
+            reachDown += 1
+        end
+    end
+    check("lockUp upright start past an overshoot keeps the top up", reachDown == 0 and reach[#reach].n.Y > 0.9, reachDown)
     local turn, turnDot = lockFrames({ { p = V(0, 1, 0) }, { p = V(0, 1, 3) }, { p = V(0, 3, 4) }, { p = V(0, 5, 4) }, { p = V(2, 6, 4) }, { p = V(5, 6, 4) } })
     check("lockUp rise then sideways turn rolls a bit at a time", turnDot > 0.5, turnDot)
     check("lockUp rise then sideways turn ends top up", turn[#turn].n.Y > 0.9, turn[#turn].n)
@@ -1458,15 +1467,25 @@ do
         MeshKit.membrane(mm2, V(0, 0, 0), MeshKit.bow(V(4, 0, 0), V(4, 4, 0), V(0, 0, 0)), MeshKit.bow(V(0, 0, 0), V(4, 0, 0), V(0, 0, 0)), MeshKit.bow(V(0, 0, 0), V(4, 4, 0), V(0, 0, 0)), { ns = 1, nu = 4, thickness = 0, toward = V(0, 0, -1) })
     end, V(0, 0, -1)))
 
-    -- a lens whose tips nearly meet billows off its plane, not along it
-    local nl = MeshKit.new()
-    local tipA, tipB = V(4, 0, 0), V(4, 0, 0.02)
-    MeshKit.membrane(nl, MeshKit.bow(V(0, 0, 0), tipA, V(0, 1, 0)), MeshKit.bow(V(0, 0, 0), tipB, V(0, -1, 0)), V(0, 0, 0), MeshKit.bow(tipA, tipB, V(0, 0, 0)), { ns = 4, nu = 4, thickness = 0, sag = 0.5, toward = V(0, 0, 1) })
-    local nlZ = -math.huge
-    for _, p in nl.P do
-        nlZ = math.max(nlZ, p.Z)
+    -- a lens whose tips nearly meet (or are some way apart) billows off its
+    -- plane, not along it: the sag moves the middle 0.5 toward +Z
+    for _, gap in { 0.02, 0.51, 1 } do
+        local tipA, tipB = V(4, 0, 0), V(4, 0, gap)
+        local function lensMesh(sag: number): any
+            local lm = MeshKit.new()
+            MeshKit.membrane(lm, MeshKit.bow(V(0, 0, 0), tipA, V(0, 1, 0)), MeshKit.bow(V(0, 0, 0), tipB, V(0, -1, 0)), V(0, 0, 0), MeshKit.bow(tipA, tipB, V(0, 0, 0)), { ns = 4, nu = 4, thickness = 0, sag = sag, toward = V(0, 0, 1) })
+            return lm
+        end
+        local flat, billowed = lensMesh(0), lensMesh(0.5)
+        local most = V(0, 0, 0)
+        for i, p in billowed.P do
+            local d = p - flat.P[i]
+            if d.Magnitude > most.Magnitude then
+                most = d
+            end
+        end
+        check(`membrane lens with tips {gap} apart billows toward`, #flat.P == #billowed.P and most.Z > 0.45, most)
     end
-    check("membrane near-point lens billows toward", nlZ > 0.45, nlZ)
 
     -- a short side listed the wrong way round raises; listed right, it doesn't
     local finBottom = MeshKit.curve({ { p = V(0, 0, 0) }, { p = V(4, 0, 0) } })
@@ -1488,6 +1507,22 @@ do
         end
     end
     check("membrane slice boundary spans its own length", near(halfLen[9].u, 0.5, 1e-9) and quarter, halfLen[9].u)
+
+    -- a sample list turned around (bottom to top, u falling) works as a boundary
+    local down = MeshKit.curve({ { p = V(0, 4, 0) }, { p = V(0, 0, 0) } }, 0.5)
+    local up = table.create(#down)
+    for i = #down, 1, -1 do
+        table.insert(up, down[i])
+    end
+    local rm = MeshKit.new()
+    local okRev, errRev = pcall(MeshKit.membrane, rm, up, cR, cB, cT, { ns = 4, nu = 4, thickness = 0 })
+    local revQuarter = false
+    for _, p in rm.P do
+        if (p - V(0, 1, 0)).Magnitude < 1e-6 then
+            revQuarter = true
+        end
+    end
+    check("membrane boundary from a reversed sample list", okRev and revQuarter, errRev)
 
     -- knots straight from a tube's knot list raise an error that says what to do
     local okKnots, errKnots = pcall(MeshKit.membrane, MeshKit.new(), { { p = V(0, 0, 0) }, { p = V(0, 4, 0) } }, cR, cB, cT, {})

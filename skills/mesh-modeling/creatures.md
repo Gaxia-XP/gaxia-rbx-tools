@@ -124,7 +124,7 @@ return m
 Every builder takes the mesh `m` first and appends faces with a color per corner. A **color** argument is one of:
 - a Color3;
 - a function that returns a Color3 (its arguments are in the table). Returning anything else, or a NaN color from a 0/0 in its math, raises an error that names your line;
-- nil: the part's color: the create's `color`, and in a later `mesh edit` the same color.
+- nil: the part's color. On `mesh create` that is the create's `color`; a later `mesh edit` of a colored mesh uses the color the mesh was first colored from (the part keeps it as `McpMeshFill`; parts made before plugin 7.7 give white there).
 
 | function | does |
 |---|---|
@@ -153,7 +153,7 @@ Blend colors with `a:Lerp(b, t)`; make them with `Color3.fromHex("b3261e")`.
 | `knots` | a list of `{p = Vector3, w = half width, h = half height}`; `h` defaults to `w` |
 | `sides` | 8–20 around the ellipse (default 12) |
 | `step` | 0.1–0.4 studs between rings (default 0.3) |
-| `lockUp` | spines: keeps the ellipse's top on the top side (section 6.1). Where the curve turns back over itself (a tail curled up and over the back), the top stays on the outside of the curl |
+| `lockUp` | spines: keeps the ellipse's top on the top side (section 6.1). Where the curve turns back over itself (a tail curled up and over the back), the top stays on the inside of the curl and the underside shows on the outside: a spike that must point out there uses `-smp.n` |
 | `color` | a Color3, or `function(sample, cos, sin)` returning one per corner. `sin` is +1 at the section's top and −1 underneath; `sample.s` is the arc length and `sample.u` runs 0 to 1 along the curve. |
 | `up` | the direction the section's top faces (default +Y). An upright tube (a leg, an ear) has no top of its own, so without `up` its `sin` side points a different way on every leg: pass `up = Vector3.new(0, 0, -1)` to put the top (`sin` = +1) on the front, `w` across and `h` front to back (a flat ear), or color it by height (`smp.p.Y`) |
 | `startCap`, `endCap` | `"flat"` or `"point"`: closes that end, flat or pointed (nil leaves it open) |
@@ -170,10 +170,10 @@ Write these before the first call. Scale the closest template's numbers to the b
    - every size the brief gives (length, height, width, span), each with the axis of the result's `size` it matches.
 
    Section 7 checks each line.
-1. **Where pieces join.** Every piece that grows out of another starts inside it: the first knot of a neck, leg, snout, tail, ear, finger, or horn tube lies inside the body or head it grows from, and a blob on a surface sinks half into it. A piece that only touches, or ends a little short, shows a seam or a gap. The float warning (section 7) catches only gaps wider than about 0.15–0.3 studs (the reach grows with the size of the pieces' faces), so start every piece inside and look at the joins in the screenshots.
+1. **Where pieces join.** Every piece that grows out of another starts inside it: the first knot of a neck, leg, snout, tail, ear, finger, or horn tube lies inside the body or head it grows from, and a blob on a surface sinks half into it. A piece that only touches, or ends a little short, shows a seam or a gap. The float warning (section 7) catches every gap wider than about 0.3 studs, smaller ones only sometimes (straight above or beside a piece from 0.05), so start every piece inside and look at the joins in the screenshots.
 2. **Spine:**
-   - 10–20 knots from inside the skull to the tail tip, each with `p`, `w`, `h`;
-   - one knot every twentieth to tenth of the creature's length, closer where the spine bends (the dragon: 20 knots about 1–2.5 apart; the wolf: 10 knots 0.7–1.7 apart over 11 studs);
+   - 9–20 knots from inside the skull to the tail tip, each with `p`, `w`, `h`;
+   - one knot every 4–18% of the creature's length, closer where the spine bends (the dragon: 20 knots 1.3–3 apart over 32 studs; the wolf: 10 knots 0.7–1.7 apart over 11; the snake: 9 knots up to 2.4 apart over 13);
    - on the ground, a knot's y equals its `h`;
    - after a steep drop (a raised neck coming down to the ground), the next ground knot sits 0.1 higher and the one after it 0.02 higher. The curve overshoots past a steep knot, and the snake's belly sank 0.09 into the ground without this.
 3. **Limbs:** 5–7 knots for a mammal's or a dragon's leg, from inside the shoulder or haunch muscle to inside the paw; 4 for a jointed animal's leg (6.10).
@@ -251,7 +251,7 @@ end
 ### 6.4 Legs
 
 1. **A muscle blob where the limb meets the body**: the shoulder 2 × 3 × 2.6, the haunch 2.3 × 3.5 × 3.8 tilted 20°.
-2. **One continuous tube per limb**, from inside the muscle to inside the paw: `sides` 14, `step` 0.25, width 1.0–1.2 tapering to 0.5.
+2. **One continuous tube per limb**, from inside the muscle to inside the paw: `sides` 14, `step` 0.25, width 1.0–1.2 tapering to 0.5, `up = Vector3.new(0, 0, -1)` so every limb's `sin` = +1 side is its front.
    - Foreleg: the elbow bends back, the wrist forward.
    - Hind leg: the knee bends forward, the hock back, the foot forward (a digitigrade leg).
 3. **Splay**: each paw sits 0.9–1.05 studs further out than its shoulder or haunch.
@@ -331,7 +331,7 @@ for i = 3, #S - 4, 3 do
 end
 ```
 
-A sucker costs 108 triangles (detail 3): 8 tentacles with 30 each are 26,000, so count them against 15,000 per part, or put the tentacles in two parts.
+A sucker costs 108 triangles (detail 3), and each tentacle tube about 1,000–1,200 more: 8 tentacles with 30 suckers each come to about 35,000, so put them in three parts, or in two with at most about 20 suckers per tentacle (section 2: 15,000 per part).
 
 A tentacle that curls up at its tip shows its suckers there; end it with `endCap = "point"` and knots that rise and turn back over the last 1.5 studs.
 
@@ -372,10 +372,10 @@ Dogs, wolves, foxes, cats, deer, horses, bears: start from the wolf and change i
 
 After each `create` or `edit`, read the result, then look from four views: `view camera` with `front`, `right`, `top`, and `isometric`, each followed by `view screenshot`. Answer yes or no, fix the first no, and check again. Done when every line is yes.
 
-- Checks 2 and 3 are about the whole creature: answer them after its last part, with the size of all its parts together (the Folder's bounding box, not one result's `size`).
+- Checks 2 and 3 are about the whole creature: answer them after its last part, with the size of all its parts together (the Folder's bounding box, not one result's `size`), leaving out effect parts such as fire or a glow.
 - A check about something the creature doesn't have (spikes, wings, fire, paws, a posed head) is a yes.
 
-1. **No float warning.** In a part that holds a body, the result has no `piece(s) float` and no `the main body … floats` warning. Each gives world centers: move each piece it names into what holds it (section 5 item 1), or lower the main body onto the pieces under it, and run again. A part of separate details that sit on another part (Neon eyes, glowing spots) warns about them by design: check instead, in the screenshots, that each one sinks into the part it sits on. A `float check skipped` note (more than 2,000 separate pieces) means: look at every join in the screenshots yourself.
+1. **No float warning.** In a part that holds a body, the result has no `piece(s) float` and no `the main body … floats` warning. Each gives world centers: move each piece it names into what holds it (section 5 item 1), or lower the main body onto the pieces under it, and run again. A part of separate details that sit on another part (Neon eyes, glowing spots) may warn about them (when they sit at different heights) or not: either way, check in the screenshots that each one sinks into the part it sits on. A `float check skipped` note (more than 2,000 separate pieces) means: look at every join in the screenshots yourself.
 2. **Every element of the brief is there**, counted against the brief checklist (section 5 item 0) in the screenshots: 8 legs means 8, 7 segments means 7.
 3. **Every size is within 10% of the brief**: compare the whole creature's size (x, y, z) with the checklist's sizes.
 4. `triangles` ≤ 15,000 and `non_manifold_edges` = 0. `open_edges` from tube ends buried inside other pieces are fine (the dragon's wings have 736).

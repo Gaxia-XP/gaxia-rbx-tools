@@ -307,6 +307,62 @@ do
     MeshKit.blob(corner, V(60, 39.5, 55), V(1, 1, 1), 8, red)
     local cornerNote = floatingNote(corner, CFrame.new())
     check("float: a rock near a coarse face's corner floats", cornerNote ~= nil and string.find(cornerNote, "[60.0, 39.5, 55.0]", 1, true) ~= nil, cornerNote)
+    -- an open ground sheet that rises on two sides doesn't hold a rock above it
+    local function ground(height: (number, number) -> number, segs: number): any
+        local g = MeshKit.primitive("plane", { size = V(128, 0, 128), segments = V(segs, 1, segs) }) :: any
+        MeshKit.transform(g, function(p: Vector3): Vector3
+            return V(p.X, height(p.X, p.Z), p.Z)
+        end)
+        return g
+    end
+    local valley = ground(function(x: number, z: number): number
+        return 0.005 * (x * x + z * z)
+    end, 32)
+    MeshKit.blob(valley, V(0, 5, 0), V(2, 2, 2), 8, red)
+    local valleyNote = floatingNote(valley, CFrame.new())
+    check("float: a rock over a valley floats", valleyNote ~= nil and string.find(valleyNote, "[0.0, 5.0, 0.0]", 1, true) ~= nil, valleyNote)
+    local slope = ground(function(x: number, z: number): number
+        return 0.15 * (x + 64) + 0.15 * (z + 64)
+    end, 1)
+    MeshKit.blob(slope, V(0, 25, 0), V(2, 2, 2), 8, red)
+    local slopeNote = floatingNote(slope, CFrame.new())
+    check("float: a rock over a slope rising to a corner floats", slopeNote ~= nil and string.find(slopeNote, "[0.0, 25.0, 0.0]", 1, true) ~= nil, slopeNote)
+    -- a closed body still holds a piece inside it that touches nothing
+    check("float: a piece inside a closed body", note(function(m)
+        MeshKit.blob(m, V(0, 2, 0), V(6, 4, 4), 8, red)
+        MeshKit.blob(m, V(1.5, 2.2, 0.5), V(0.5, 0.5, 0.5), 4, red)
+    end) == nil)
+    -- a big body covered in spikes, one of them off the body, stays fast
+    local spiky = MeshKit.new()
+    local C, H = V(0, 4, 0), V(6, 4, 4)
+    MeshKit.blob(spiky, C, H * 2, 32, red)
+    local r01 = MeshKit.rng(7)
+    local placed = 0
+    while placed < 300 do
+        local d = V(r01() * 2 - 1, r01(), r01() * 2 - 1)
+        if d.Magnitude > 0.2 then
+            d = d.Unit
+            local k = 1 / math.sqrt((d.X / H.X) ^ 2 + (d.Y / H.Y) ^ 2 + (d.Z / H.Z) ^ 2)
+            MeshKit.spike(spiky, C + d * (k - 0.2), C + d * (k + 0.8), 0.12, 6, red, red)
+            placed += 1
+        end
+    end
+    local off = V(1, -0.6, 0).Unit
+    local offK = 1 / math.sqrt((off.X / H.X) ^ 2 + (off.Y / H.Y) ^ 2 + (off.Z / H.Z) ^ 2)
+    MeshKit.spike(spiky, C + off * (offK + 0.6), C + off * (offK + 1.4), 0.12, 6, red, red)
+    local spikyNote, spikyMs = timed(spiky)
+    check("float: a spike off a spiky body floats, found in under 1.5 s", spikyNote ~= nil and string.find(spikyNote, "1 piece(s) float", 1, true) ~= nil and spikyMs < 1500, string.format("%s, %d ms", tostring(spikyNote), spikyMs))
+    -- FLOAT_MAX_PIECES pieces apart from each other stay fast
+    local spread = MeshKit.new()
+    for i = 1, FLOAT_MAX_PIECES do
+        local x, z = (i % 50) * 2, (i // 50) * 2
+        table.insert(spread.P, V(x, 0, z))
+        table.insert(spread.P, V(x + 0.5, 0, z))
+        table.insert(spread.P, V(x, 0.5, z))
+        table.insert(spread.F, { 3 * i - 2, 3 * i - 1, 3 * i })
+    end
+    local spreadNote, spreadMs = timed(spread)
+    check("float: FLOAT_MAX_PIECES separate pieces take under 500 ms", spreadNote == nil and spreadMs < 500, string.format("%s, %d ms", tostring(spreadNote), spreadMs))
 end
 
 -- the contact primitives, region by region

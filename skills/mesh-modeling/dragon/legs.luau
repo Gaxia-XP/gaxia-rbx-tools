@@ -16,8 +16,8 @@ end
 local function skin(_, n)
 	return RED:Lerp(DARK, smooth(0.2, 0.9, n.Y))
 end
-local function bone(knots)
-	kit.tube(m, knots, { sides = 14, step = 0.25, color = limb })
+local function bone(knots) -- up = -Z: every limb's darker (sin > 0) side is its front
+	kit.tube(m, knots, { sides = 14, step = 0.25, up = V3(0, 0, -1), color = limb })
 end
 
 -- paw at (fx, fz): pad, three toes spread over angles, curved claws
