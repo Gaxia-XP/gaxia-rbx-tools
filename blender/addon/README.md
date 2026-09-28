@@ -1,11 +1,11 @@
-# Multi-AI Blender Add-on
+# Roblox MCP Blender Add-on
 
-Bridges Blender to the Multi-AI Blender MCP server (`blender/server.mjs`, port 8766).
+Bridges Blender to the Roblox MCP Blender server (`blender/server.mjs`, port 8766).
 
 ## Install (one time, per Blender version)
-Run `..\..\sync-blender-addon.ps1` from the repo root — it copies `MultiAI_Blender.py`
+Run `..\..\sync-blender-addon.ps1` from the repo root — it copies `RobloxMCP_Blender.py`
 into the `scripts/addons` folder of every detected Blender (4.5 and 5.0). Then in
-each Blender: **Edit → Preferences → Add-ons → search "Multi-AI" → enable**.
+each Blender: **Edit → Preferences → Add-ons → search "Roblox MCP" → enable**.
 The add-on auto-starts polling on enable and on every Blender launch thereafter.
 
 ## Verify

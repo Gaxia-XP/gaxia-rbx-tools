@@ -33,7 +33,7 @@ test("an older plugin or add-on is told to reinstall", () => {
   assert.match(plugin, /roblox-mcp:setup/);
   const addon = versionHint("addon", "6.2.0", "7.0.1");
   assert.match(addon, /Blender add-on \(v6\.2\) is older than this MCP server \(v7\.0\)/);
-  assert.match(addon, /MultiAI_Blender\.py/);
+  assert.match(addon, /RobloxMCP_Blender\.py/);
 });
 
 test("a newer plugin or add-on says the server needs updating, not the plugin", () => {

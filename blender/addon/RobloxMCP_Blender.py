@@ -1,4 +1,4 @@
-# MultiAI_Blender.py - Blender add-on bridging to the Multi-AI Blender MCP server.
+# RobloxMCP_Blender.py - Blender add-on bridging to the Roblox MCP Blender server.
 # Location: install into <Blender>/scripts/addons/ (legacy add-on; works on 4.5 + 5.0).
 # Purpose: long-poll http://127.0.0.1:8766/poll on a daemon thread, drain commands
 #          on the main thread via bpy.app.timers, run the handlers, POST results
@@ -7,12 +7,12 @@
 # Commands arrive as {type: <tool name>, payload: {action, ...}} and dispatch to
 # HANDLERS[tool][action]. See blender/tools.mjs for the public schemas.
 bl_info = {
-    "name": "Multi-AI Blender Bridge",
-    "author": "Multi-AI",
+    "name": "Roblox MCP Blender Bridge",
+    "author": "Roblox MCP",
     "version": (7, 8, 0),
     "blender": (4, 5, 0),
-    "location": "View3D > Sidebar > Multi-AI",
-    "description": "Bridge Blender to the Multi-AI MCP server (port 8766).",
+    "location": "View3D > Sidebar > Roblox MCP",
+    "description": "Bridge Blender to the Roblox MCP Blender server (port 8766).",
     "category": "Object",
 }
 
@@ -87,7 +87,7 @@ def _post_result(rid, result):
     try:
         urllib.request.urlopen(req, timeout=15).read()
     except Exception as e:
-        print(f"[MultiAI-Blender] post failed: {e}")
+        print(f"[Roblox MCP Blender] post failed: {e}")
 
 
 def _post_result_async(rid, result):
@@ -97,7 +97,7 @@ def _post_result_async(rid, result):
 
 def _poll_loop():
     global _last_poll_ok
-    print(f"[MultiAI-Blender] polling {SERVER_URL}")
+    print(f"[Roblox MCP Blender] polling {SERVER_URL}")
     while _running:
         try:
             body = _poll_once()
@@ -109,10 +109,10 @@ def _poll_loop():
         except urllib.error.URLError:
             time.sleep(2.0)  # bridge down - back off
         except Exception as e:
-            print(f"[MultiAI-Blender] poll error: {e}")
+            print(f"[Roblox MCP Blender] poll error: {e}")
             time.sleep(1.0)
         time.sleep(POLL_INTERVAL)
-    print("[MultiAI-Blender] poll loop stopped")
+    print("[Roblox MCP Blender] poll loop stopped")
 
 
 # -- General helpers (main thread) --------------------------------------------
@@ -1666,12 +1666,12 @@ def _drain():
 
 
 # -- Register ---------------------------------------------------------------------
-class MULTIAI_PT_panel(bpy.types.Panel):
-    bl_label = "Multi-AI"
-    bl_idname = "MULTIAI_PT_panel"
+class ROBLOXMCP_PT_panel(bpy.types.Panel):
+    bl_label = "Roblox MCP"
+    bl_idname = "ROBLOXMCP_PT_panel"
     bl_space_type = "VIEW_3D"
     bl_region_type = "UI"
-    bl_category = "Multi-AI"
+    bl_category = "Roblox MCP"
 
     def draw(self, context):
         col = self.layout.column()
@@ -1700,13 +1700,13 @@ def _stop():
 
 
 def register():
-    bpy.utils.register_class(MULTIAI_PT_panel)
+    bpy.utils.register_class(ROBLOXMCP_PT_panel)
     _start()
 
 
 def unregister():
     _stop()
-    bpy.utils.unregister_class(MULTIAI_PT_panel)
+    bpy.utils.unregister_class(ROBLOXMCP_PT_panel)
 
 
 if __name__ == "__main__":

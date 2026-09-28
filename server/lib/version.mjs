@@ -31,7 +31,7 @@ const PARTS = {
   },
   addon: {
     name: "Blender add-on",
-    reinstall: "Reinstall blender/addon/MultiAI_Blender.py in Blender (Edit > Preferences > Add-ons > Install), then enable it.",
+    reinstall: "Reinstall blender/addon/RobloxMCP_Blender.py in Blender (Edit > Preferences > Add-ons > Install), then enable it.",
   },
 };
 

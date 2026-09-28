@@ -11,7 +11,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 // CRLF -> LF: a Windows checkout (core.autocrlf=true) must pass too.
 const read = (p) => readFileSync(join(root, p), "utf8").replace(/\r\n/g, "\n");
 
-const lua = read("plugin/MultiAIPlugin.lua");
+const lua = read("plugin/RobloxMCP.lua");
 const handlers = new Set([...lua.matchAll(/^handlers\.(\w+)\s*=/gm)].map((m) => m[1]));
 
 test("every plugin command the server sends has a handler in the Studio plugin", () => {
@@ -43,7 +43,7 @@ test("the Studio plugin source is ASCII (Studio's script loader mangles some UTF
   assert.deepEqual(bad.slice(0, 3), []);
 });
 
-const addon = read("blender/addon/MultiAI_Blender.py");
+const addon = read("blender/addon/RobloxMCP_Blender.py");
 
 test("every Blender tool action has an add-on handler", () => {
   const block = addon.slice(addon.indexOf("HANDLERS = {"), addon.indexOf("READ_ONLY = {"));

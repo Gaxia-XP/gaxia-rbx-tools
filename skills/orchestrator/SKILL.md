@@ -139,7 +139,7 @@ The Studio plugin **auto-connects** when Studio opens. `studio status` returns `
 
 ### Blender
 
-The add-on auto-connects when Blender opens with it enabled. `blender_scene status` returns `{addonConnected, ready, …, addon: {version, blender}}`. If it isn't connected: open Blender, enable **Multi-AI** in Edit > Preferences > Add-ons, or run the Blender step of `roblox-mcp:setup`. A version `hint` means the add-on needs reinstalling.
+The add-on auto-connects when Blender opens with it enabled. `blender_scene status` returns `{addonConnected, ready, …, addon: {version, blender}}`. If it isn't connected: open Blender, enable **Roblox MCP Blender Bridge** in Edit > Preferences > Add-ons, or run the Blender step of `roblox-mcp:setup`. A version `hint` means the add-on needs reinstalling.
 
 ### Design images
 

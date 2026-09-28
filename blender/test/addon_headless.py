@@ -1,4 +1,4 @@
-"""Headless tests for blender/addon/MultiAI_Blender.py.
+"""Headless tests for blender/addon/RobloxMCP_Blender.py.
 
 Runs every add-on handler inside Blender's Python module, without the network
 bridge or a Blender window. Needs the `bpy` package (Python 3.11):
@@ -17,7 +17,7 @@ import importlib.util, json, os, sys, tempfile, base64, struct, zlib
 import bpy
 
 ARGS = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:]
-ADDON = ARGS[0] if ARGS and ARGS[0].endswith(".py") else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "addon", "MultiAI_Blender.py")
+ADDON = ARGS[0] if ARGS and ARGS[0].endswith(".py") else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "addon", "RobloxMCP_Blender.py")
 spec = importlib.util.spec_from_file_location("mcp_addon", ADDON)
 m = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(m)

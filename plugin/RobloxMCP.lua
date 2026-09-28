@@ -1,7 +1,7 @@
 --!strict
--- MultiAIPlugin.lua
+-- RobloxMCP.lua
 -- Roblox Studio plugin that bridges Studio with the local MCP server.
--- Install path (Windows): %LOCALAPPDATA%\Roblox\Plugins\MultiAIPlugin.lua
+-- Install path (Windows): %LOCALAPPDATA%\Roblox\Plugins\RobloxMCP.lua
 --
 -- Requires: HTTP requests must be enabled in Studio
 --   File > Studio Settings > Security > Allow HTTP Requests = ON

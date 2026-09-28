@@ -1,7 +1,7 @@
 // Unit tests for the Studio plugin's pure helpers (paths, value coercion,
 // script lint, base64, voxel merging, contrast, the mesh kit), run under the
 // `luau` CLI with the Roblox datatype mocks in mocks.luau. The code under test
-// is cut from plugin/MultiAIPlugin.lua itself, so the tests always see the
+// is cut from plugin/RobloxMCP.lua itself, so the tests always see the
 // shipped source.
 //
 //   node plugin/test/run.mjs          (needs `luau` on PATH, or LUAU=<path>)
@@ -15,7 +15,7 @@ import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const read = (p) => readFileSync(p, "utf8").replace(/\r\n/g, "\n");
-const src = read(join(here, "..", "MultiAIPlugin.lua"));
+const src = read(join(here, "..", "RobloxMCP.lua"));
 
 // Everything from the banner titled `from` up to the banner titled `to`.
 function section(from, to) {

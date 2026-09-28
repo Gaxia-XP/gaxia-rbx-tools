@@ -5,7 +5,7 @@
 // place. Require POLL_LOOP_SUMMARY 11 0. It fakes HttpService and never reaches a broker.
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
-const plugin = readFileSync(new URL('../../plugin/MultiAIPlugin.lua', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+const plugin = readFileSync(new URL('../../plugin/RobloxMCP.lua', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 const fixture = readFileSync(new URL('./poll-loop.fixture.luau', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 function block(start, end) {
   const i = plugin.indexOf(start);
