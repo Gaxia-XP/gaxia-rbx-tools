@@ -13462,14 +13462,17 @@ local function floatingNote(
         if #other == 0 or #own * #other > 250000 or moveBudget <= 0 then
             return nil
         end
-        -- the three pairs of pieces with the nearest bounds
+        -- the pairs of pieces with the nearest bounds, up to 12: a big
+        -- piece's bounds take in small pieces far from its surface (a hoof
+        -- under its leg lies inside the torso's bounds), so they are read
+        -- nearest first until their bounds lie farther than the best found
         local cands: { { number } } = {}
         for _, i in own do
             local a = pieces[roots[i]]
             for _, j in other do
-                local gap = boxGap(a, pieces[roots[j]], if #cands < 3 then math.huge else cands[3][3])
-                if #cands < 3 or gap < cands[3][3] then
-                    cands[math.min(#cands + 1, 3)] = { i, j, gap }
+                local gap = boxGap(a, pieces[roots[j]], if #cands < 12 then math.huge else cands[12][3])
+                if #cands < 12 or gap < cands[12][3] then
+                    cands[math.min(#cands + 1, 12)] = { i, j, gap }
                     table.sort(cands, function(x: { number }, y: { number }): boolean
                         return x[3] < y[3]
                     end)
@@ -13483,6 +13486,9 @@ local function floatingNote(
         local best, from, to, hold, holdPiece = math.huge, Vector3.zero, Vector3.zero, 0, cands[1][2]
         local A, B = pieces[roots[cands[1][1]]], pieces[roots[cands[1][2]]]
         for _, c in cands do
+            if c[3] >= best then
+                break
+            end
             local a0, b0 = pieces[roots[c[1]]], pieces[roots[c[2]]]
             local sa, sb = math.max(1, #a0.verts // 48), math.max(1, #b0.verts // 256)
             moveBudget -= (#a0.verts // sa + 1) * (#b0.verts // sb + 1) + 1500

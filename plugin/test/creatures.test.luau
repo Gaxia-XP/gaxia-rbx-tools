@@ -784,6 +784,16 @@ do
         MeshKit.blob(farEyes, V(-0.4, 4.3, -4.5), V(0.3, 0.3, 0.3), 6, red)
         local farEyesNote = floatingNote(farEyes, CFrame.new(), { anchors = { head } })
         check("float parts: eyes 1.35 studs off the head part get moves", farEyesNote ~= nil and select(2, string.gsub(farEyesNote, " move %[", "")) == 2, farEyesNote)
+        -- a hoof and its dewclaw under a leg's end, inside the bounds of two
+        -- big arches far from it: the move takes them into the leg's end
+        local hoofed = MeshKit.new()
+        MeshKit.tube(hoofed, { { p = V(1.6, 1.2, 3), w = 0.3 }, { p = V(0, 7.5, 0), w = 0.4 }, { p = V(-1.6, 1.2, -3), w = 0.3 } }, { sides = 10, color = red })
+        MeshKit.tube(hoofed, { { p = V(-1.6, 1.2, 3), w = 0.3 }, { p = V(0, 7.5, 0), w = 0.4 }, { p = V(1.6, 1.2, -3.2), w = 0.3 } }, { sides = 10, color = red })
+        MeshKit.tube(hoofed, { { p = V(0, 7.4, 0), w = 0.3 }, { p = V(1.0, 2.1, -1.5), w = 0.2 } }, { sides = 10, color = red })
+        MeshKit.blob(hoofed, V(1.0, 1.6, -1.5), V(0.4, 0.3, 0.4), 6, red)
+        MeshKit.blob(hoofed, V(1.0, 1.6, -1.25), V(0.15, 0.15, 0.15), 4, red)
+        local hoofNote = floatingNote(hoofed, CFrame.new())
+        check("float: a hoof under its leg's end sinks into the leg, not into a big piece whose bounds take it in", hoofNote ~= nil and string.find(hoofNote, "(2 pieces) move [-0.06, 0.35, 0.10]", 1, true) ~= nil, hoofNote)
         -- a NaN point: no check
         local nan = MeshKit.new()
         MeshKit.blob(nan, V(0, 1, 0), V(2, 2, 2), 8, red)
