@@ -343,7 +343,7 @@ function asset(a) {
 export const MESH_OPS = [
   "add", "move", "rotate", "scale", "twist", "taper", "bend", "noise", "jitter", "inflate", "spherify", "smooth",
   "flatten", "wave", "stroke", "subdivide", "extrude", "inset", "flip", "delete", "triangulate", "quadify", "mirror",
-  "solidify", "weld", "clean", "paint", "gradient", "color_noise", "cavity", "uv", "shade", "origin", "run",
+  "solidify", "weld", "clean", "paint", "gradient", "color_noise", "cavity", "uv", "shade", "origin", "run", "settle",
 ];
 
 // Checks `ops` before Studio sees it. Returns an error descriptor or null.
