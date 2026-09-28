@@ -1,7 +1,7 @@
 /**
  * blender/tools.mjs
  * MCP tool schemas for the Blender bridge (v7): one tool per discipline, each
- * with an `action` enum. The add-on (MultiAI_Blender.py) dispatches on the tool
+ * with an `action` enum. The add-on (RobloxMCP_Blender.py) dispatches on the tool
  * name, then `payload.action`. Schemas follow the same Gemini-safe rules as the
  * roblox server (see server/test/schema-compat.test.mjs).
  */

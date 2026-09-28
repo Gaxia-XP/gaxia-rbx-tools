@@ -82,7 +82,7 @@ cd C:\dev\roblox-mcp
 .\sync-plugin.ps1
 ```
 
-This copies `plugin/MultiAIPlugin.lua` into `%LOCALAPPDATA%\Roblox\Plugins` and bakes in your machine's auth token.
+This copies `plugin/RobloxMCP.lua` into `%LOCALAPPDATA%\Roblox\Plugins` and bakes in your machine's auth token.
 
 **3. Allow HTTP requests in Studio**
 
@@ -264,7 +264,7 @@ The plugin executes whatever the server sends it, including arbitrary Luau via `
 | Symptom | Fix |
 |---|---|
 | Tools return `"timeout"` | Call `studio status`. If `pluginConnected: false`, make sure Studio is open and Output shows `[Roblox MCP] Connected`. The **Roblox MCP** panel (toolbar button) says why when it isn't. |
-| `unknown command: …` or a hint that the plugin is older than the server | Reinstall the plugin (`/roblox-mcp:setup` or `.\sync-plugin.ps1`), then Plugins tab → right-click **MultiAIPlugin** → **Reload**. |
+| `unknown command: …` or a hint that the plugin is older than the server | Reinstall the plugin (`/roblox-mcp:setup` or `.\sync-plugin.ps1`), then Plugins tab → right-click **RobloxMCP** → **Reload**. |
 | Output says `Http requests are not enabled` | Turn on **Allow HTTP Requests** (Quick start step 3). |
 | MCP client shows the server failed to connect / timed out | Plugin: run `/roblox-mcp:setup` (it pre-installs dependencies), then reconnect in `/mcp`. Manual: make sure `npm install` ran in `server/`. If the repo is on a cloud-synced drive, move it to a local disk. |
 | Plugin can't connect (401) after changing the token | Server and plugin tokens differ. Re-run `.\sync-plugin.ps1` and reload the plugin. |
@@ -282,9 +282,9 @@ npm test
 CI also checks the Studio plugin. To run the same checks locally, install [Luau](https://github.com/luau-lang/luau/releases), [selene](https://github.com/Kampfkarren/selene/releases), and [luau-lsp](https://github.com/JohnnyMorganz/luau-lsp/releases) (the versions are pinned in `.github/workflows/ci.yml`):
 
 ```powershell
-luau-compile --null plugin/MultiAIPlugin.lua   # Luau allows 200 locals per function; only the compiler checks it
+luau-compile --null plugin/RobloxMCP.lua   # Luau allows 200 locals per function; only the compiler checks it
 node plugin/test/run.mjs                        # unit tests for the pure helpers
-cd plugin; selene generate-roblox-std; selene MultiAIPlugin.lua; cd ..
+cd plugin; selene generate-roblox-std; selene RobloxMCP.lua; cd ..
 node plugin/test/typecheck.mjs --defs <globalTypes.PluginSecurity.d.luau from luau-lsp>   # no new type diagnostics
 node plugin/test/skill-examples.mjs --defs <same file>   # the Luau examples in skills/ compile and type-check
 ```
@@ -305,7 +305,7 @@ launch.mjs       installs a server's npm dependencies on first start, then runs 
 agents/          Claude Code subagents
 skills/          Claude Code skills (orchestrator, studio-tools, discipline skills, mesh-modeling, asset-vetting, setup, blender-modeling)
 server/          MCP server, broker, tool schemas (tools.mjs), action translator (lib/actions.mjs), design board, tests
-plugin/          MultiAIPlugin.lua (the Studio side), selene config, Luau unit tests and type-check baseline
+plugin/          RobloxMCP.lua (the Studio side), selene config, Luau unit tests and type-check baseline
 blender/         Blender MCP server + add-on
 docs/            design notes and bug reports
 ```

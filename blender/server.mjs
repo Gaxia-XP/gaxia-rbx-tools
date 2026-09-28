@@ -2,7 +2,7 @@
 /**
  * blender/server.mjs
  * MCP server for Blender. Mirrors server/server.mjs: stdio MCP <-> Claude,
- * HTTP long-poll on 127.0.0.1:8766 <-> MultiAI_Blender.py add-on. Composes the
+ * HTTP long-poll on 127.0.0.1:8766 <-> RobloxMCP_Blender.py add-on. Composes the
  * shared http-bridge lib so all hardening is identical to the Roblox bridge.
  * Each call is validated here, then forwarded as { type: <tool>, payload: args };
  * the add-on dispatches on payload.action. blender_scene status is answered

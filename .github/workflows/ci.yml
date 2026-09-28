@@ -69,7 +69,7 @@ jobs:
       # Studio compiles the plugin as one chunk, and Luau allows 200 live locals
       # per function. Type checkers don't enforce that; only the compiler does.
       - name: Compile
-        run: luau-compile --null plugin/MultiAIPlugin.lua
+        run: luau-compile --null plugin/RobloxMCP.lua
 
       - name: Unit tests
         run: node plugin/test/run.mjs
@@ -78,7 +78,7 @@ jobs:
         working-directory: plugin
         run: |
           selene generate-roblox-std
-          selene MultiAIPlugin.lua
+          selene RobloxMCP.lua
 
       - name: Type check (no new diagnostics)
         run: node plugin/test/typecheck.mjs --defs "${{ runner.temp }}/globalTypes.d.luau"

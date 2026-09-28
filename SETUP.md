@@ -1,4 +1,4 @@
-# คู่มือติดตั้ง Roblox Multi-AI
+# คู่มือติดตั้ง Roblox MCP
 
 ระบบนี้ทำอะไร: พิมพ์คำสั่ง (ไทย/อังกฤษ) → AI หลายตัวแบ่งงาน → ผลลัพธ์โผล่ใน Roblox Studio ทันที
 
@@ -58,7 +58,8 @@ cd <REPO>
 ```
 หรือคำสั่งสั้นๆ:
 ```powershell
-Copy-Item <REPO>\plugin\MultiAIPlugin.lua "$env:LOCALAPPDATA\Roblox\Plugins\" -Force
+Copy-Item <REPO>\plugin\RobloxMCP.lua "$env:LOCALAPPDATA\Roblox\Plugins\" -Force
+Remove-Item "$env:LOCALAPPDATA\Roblox\Plugins\MultiAIPlugin.lua" -ErrorAction SilentlyContinue   # ชื่อไฟล์เก่าก่อน v7.9.0
 ```
 
 ### 4. เปิด HTTP ใน Roblox Studio
@@ -86,7 +87,7 @@ Server เปิดพอร์ต `127.0.0.1:8765` และ plugin จะ **�
 - **Host check (เปิดอัตโนมัติ):** server รับเฉพาะ request ที่ Host เป็น `127.0.0.1:8765`/`localhost:8765` — กันการโจมตีแบบ DNS-rebinding จากแท็บเบราว์เซอร์
 - **Shared-secret token (ออปชัน แนะนำถ้าเครื่องมีหลาย process/หลายผู้ใช้):**
   1. server: ตั้ง env `ROBLOX_MCP_TOKEN` (เช่นใน `.mcp.json` ใส่ `"env": { "ROBLOX_MCP_TOKEN": "ค่าสุ่มยาวๆ" }`)
-  2. plugin: เปิด `plugin/MultiAIPlugin.lua` ตั้ง `local AUTH_TOKEN = "ค่าเดียวกัน"` แล้วรัน `sync-plugin.ps1` + reload plugin
+  2. plugin: เปิด `plugin/RobloxMCP.lua` ตั้ง `local AUTH_TOKEN = "ค่าเดียวกัน"` แล้วรัน `sync-plugin.ps1` + reload plugin
   - ตั้งทั้งสองฝั่งให้ตรงกัน ถ้าตั้งฝั่งเดียว plugin จะต่อไม่ติด (401). เว้นว่างทั้งคู่ = ไม่ใช้ token (ค่าเริ่มต้น)
 
 ---
@@ -201,7 +202,7 @@ cd <REPO>
 │   ├── lib/design.mjs             ← design board (fetch/generate/sketch)
 │   └── os-tools.mjs               ← Win32/PowerShell helpers (screenshots, input)
 ├── plugin/
-│   └── MultiAIPlugin.lua          ← Plugin Studio (auto-connect + status)
+│   └── RobloxMCP.lua          ← Plugin Studio (auto-connect + status)
 ├── blender/                       ← Blender MCP server (7 tools) + add-on
 ├── agents/                        ← Claude Code subagents 8 ตัว (designer/builder/scripter/ui/animator/fx/tester/blender-builder)
 └── skills/                        ← Claude Code skills (orchestrator, studio-tools, ui-design, modeling, mesh-modeling, animation, audio-vfx, building, scripting, asset-vetting, blender-modeling, setup)

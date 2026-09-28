@@ -36,13 +36,13 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "PLUGIN_ROOT/sync-plugin.ps1
 ```
 
 Expect `[OK] Synced plugin` and `[OK] Baked AUTH_TOKEN into plugin`. It copies
-`MultiAIPlugin.lua` into `%LOCALAPPDATA%\Roblox\Plugins`.
+`RobloxMCP.lua` into `%LOCALAPPDATA%\Roblox\Plugins` (and removes an old `MultiAIPlugin.lua`, so only one copy runs).
 
 ## 4. Steps only the user can do in Studio
 
 Tell the user to:
 1. Turn on **File → Studio Settings → Security → Allow HTTP Requests**.
-2. Reload the plugin: **Plugins** tab → right-click **MultiAIPlugin** → **Reload**
+2. Reload the plugin: **Plugins** tab → right-click **RobloxMCP** → **Reload**
    (or restart Studio).
 3. Check that Output shows `[Roblox MCP] Connected to http://127.0.0.1:8765`. If it doesn't, the
    **Roblox MCP** panel (toolbar button) says why, for example a token mismatch.
@@ -68,7 +68,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "PLUGIN_ROOT/sync-blender-ad
 ```
 
 Then tell the user to enable the add-on in Blender: **Edit → Preferences → Add-ons →**
-search "Multi-AI" → enable. Verify with `blender_scene` (`action: "status"`):
+search "Roblox MCP" → enable **Roblox MCP Blender Bridge** (if an old **Multi-AI Blender Bridge** is still listed, disable and remove it first). Verify with `blender_scene` (`action: "status"`):
 `addonConnected: true`, and no `hint` about an outdated add-on (if there is one,
 remove the old add-on in Blender's preferences and install it again).
 

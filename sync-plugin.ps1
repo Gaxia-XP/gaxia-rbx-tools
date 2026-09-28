@@ -1,9 +1,9 @@
 # sync-plugin.ps1
 # Copy the development plugin file to Roblox Studio's plugin folder.
-# Run after editing plugin/MultiAIPlugin.lua, then reload the plugin in Studio.
+# Run after editing plugin/RobloxMCP.lua, then reload the plugin in Studio.
 
-$src = Join-Path $PSScriptRoot "plugin\MultiAIPlugin.lua"
-$dst = Join-Path $env:LOCALAPPDATA "Roblox\Plugins\MultiAIPlugin.lua"
+$src = Join-Path $PSScriptRoot "plugin\RobloxMCP.lua"
+$dst = Join-Path $env:LOCALAPPDATA "Roblox\Plugins\RobloxMCP.lua"
 
 if (-not (Test-Path $src)) {
     Write-Host "[ERROR] Source not found: $src" -ForegroundColor Red
@@ -44,7 +44,7 @@ $content = $content -replace '(?m)^(local AUTH_TOKEN = ")[^"]*(")', "local AUTH_
 # anything slipping back in is a mistake - fail loudly instead of installing it.
 $nonAscii = [regex]::Matches($content, "[^\x00-\x7F]")
 if ($nonAscii.Count -gt 0) {
-    Write-Host "[ERROR] Source has $($nonAscii.Count) non-ASCII char(s) - the plugin must stay ASCII (mojibake guard). Fix plugin/MultiAIPlugin.lua first." -ForegroundColor Red
+    Write-Host "[ERROR] Source has $($nonAscii.Count) non-ASCII char(s) - the plugin must stay ASCII (mojibake guard). Fix plugin/RobloxMCP.lua first." -ForegroundColor Red
     exit 1
 }
 # Write UTF-8 WITHOUT a BOM. PowerShell 5.1's `Set-Content -Encoding utf8` prepends a
@@ -64,10 +64,18 @@ Write-Host "[OK] Synced plugin ($size bytes)" -ForegroundColor Green
 Write-Host "     $src" -ForegroundColor DarkGray
 Write-Host "  -> $dst" -ForegroundColor DarkGray
 
+# The plugin was installed as MultiAIPlugin.lua before v7.9.0. Remove that copy,
+# or Studio would load both and two plugins would poll the broker.
+$old = Join-Path $env:LOCALAPPDATA "Roblox\Plugins\MultiAIPlugin.lua"
+if (Test-Path $old) {
+    Remove-Item -Path $old -Force
+    Write-Host "[OK] Removed the old plugin file MultiAIPlugin.lua" -ForegroundColor Green
+}
+
 if ($token -ne "") {
     Write-Host "[OK] Baked AUTH_TOKEN into plugin (machine-token auth ENABLED)" -ForegroundColor Green
 } else {
     Write-Host "[WARN] No token found - plugin installed WITHOUT auth (start the broker once, then re-run to bake the machine token)" -ForegroundColor Yellow
 }
 Write-Host ""
-Write-Host "Next: In Roblox Studio, click Plugins tab -> right-click MultiAIPlugin -> Reload" -ForegroundColor Yellow
+Write-Host "Next: In Roblox Studio, click Plugins tab -> right-click RobloxMCP -> Reload" -ForegroundColor Yellow

@@ -1,4 +1,4 @@
-// Type-checks plugin/MultiAIPlugin.lua with luau-lsp (the file is --!strict)
+// Type-checks plugin/RobloxMCP.lua with luau-lsp (the file is --!strict)
 // against Roblox's plugin-security definitions, and fails on any diagnostic
 // that isn't already listed in typecheck-baseline.txt.
 //
@@ -16,7 +16,7 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const pluginFile = join(here, "..", "MultiAIPlugin.lua");
+const pluginFile = join(here, "..", "RobloxMCP.lua");
 const baselineFile = join(here, "typecheck-baseline.txt");
 const args = process.argv.slice(2);
 const defs = args[args.indexOf("--defs") + 1];
@@ -69,7 +69,7 @@ for (const d of found) {
 const fixed = [...budget.values()].reduce((a, b) => a + b, 0);
 
 if (added.length) {
-  console.error(`${added.length} new type diagnostic(s) in plugin/MultiAIPlugin.lua:`);
+  console.error(`${added.length} new type diagnostic(s) in plugin/RobloxMCP.lua:`);
   for (const d of added) console.error(`  line ${d.line}: ${d.key}`);
   process.exit(1);
 }

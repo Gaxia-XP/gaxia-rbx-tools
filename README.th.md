@@ -1,4 +1,4 @@
-# Roblox Multi-AI (v7.8.0)
+# Roblox MCP (v7.8.0)
 
 🇬🇧 [English README](README.md)
 
@@ -223,7 +223,7 @@ roblox-mcp/
 │   ├── lib/design.mjs         ← design board (fetch/generate/sketch)
 │   └── os-tools.mjs           ← screenshot/input ระดับ OS
 ├── plugin/
-│   └── MultiAIPlugin.lua      ← Roblox Studio plugin
+│   └── RobloxMCP.lua      ← Roblox Studio plugin
 ├── blender/                   ← Blender MCP server + add-on
 ├── agents/                    ← 8 subagents
 └── skills/                    ← orchestrator, studio-tools, ui-design, modeling, mesh-modeling, animation, audio-vfx, building, scripting, asset-vetting, blender-modeling, setup
