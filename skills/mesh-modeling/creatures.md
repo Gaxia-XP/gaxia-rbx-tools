@@ -10,7 +10,7 @@ Four tested creatures come with this file:
 
 Start from the closest one and change its numbers instead of writing from nothing. Every rule below was learned by rebuilding these until they looked right, and by watching other agents build new creatures from this file.
 
-**You are done when the last `create` or `edit` result has no warning and every check in section 7 is yes.** A result with a warning is never your last call: fix what it names and run again.
+**You are done when the last `create` or `edit` of every part that holds a body has no warning, and every check in section 7 is yes.** A float warning on such a part is never your last call: fix what it names and run again. A part of separate details (Neon eyes) may keep one; section 7 item 1 says when.
 
 ## 1. The call
 
@@ -344,13 +344,13 @@ A tentacle that curls up at its tip shows its suckers there; end it with `endCap
 
 Dogs, wolves, foxes, cats, deer, horses, bears: start from the wolf and change its numbers.
 
-0. **Scale the wolf first.** Its shoulders are 4.5 above the ground. With `local s = shoulder / 4.5`, multiply every point, `w`, `h`, and blob size in the file by `s` (a helper `local function P(x, y, z) return Vector3.new(x, y, z) * s end` keeps the file's numbers), stretch z if the brief's length differs, and only then change what the brief and the table below change. Numbers made up from nothing came out as a thin body on stilts.
-   - **The shoulder height is the top of the back**, not the spine's center: the chest knot sits at y = shoulder − its `h`. The chest is 0.4 of the shoulder height deep (the wolf: h 0.92, so 1.84 under shoulders at 4.5), and the legs show below it.
+0. **Scale the wolf first.** Its shoulders are 4.5 above the ground. With `local s = shoulder / 4.5`, multiply every length in the file by `s` exactly once: every point (in `V3(…)` and in `CFrame.new(…)`), `w`, `h`, blob size, the paw's height, and the numbers compared with `smp.p` in the color functions (the tail's `smp.p.Z > 3.1`). A helper `local function P(x, y, z) return Vector3.new(x, y, z) * s end` keeps the file's numbers (`CFrame.new(P(0.5, 3.25, 1.45))`); a point already made with `P` isn't scaled again inside `leg()`. Then stretch z if the brief's length differs, and only then change what the brief and the table below change. Numbers made up from nothing came out as a thin body on stilts.
+   - **The shoulder height is the top of the back**, not the spine's center: the chest knot sits about its `h` below the shoulder height (the wolf: y 3.7, h 0.92, the back at 4.62 over shoulders at 4.5). The chest is 0.4 of the shoulder height deep (the wolf: 1.84), and the legs show below it.
    - What changes from the wolf (a stag built this way: the neck rises 55°, the skull's center at 6.75 over shoulders at 5):
 
      | animal | neck and head | tail | legs |
      |---|---|---|---|
-     | deer, horse, goat, llama | the neck rises 45–60° from the chest's front: 3 knots from the chest up into the skull. The skull's center at 1.3–1.4 × the shoulder height (a llama's 1.8), 0.15–0.2 × the body's length ahead of the chest. A longer, narrower skull; the snout as long as the skull | a deer's or a goat's is a stub: the spine ends 0.5 × s past the hips (drop the wolf's last 4 knots). A horse's hangs from the rump to 0.35 × the shoulder height | `w` × 0.7; a small dark hoof blob (0.35 × 0.3 × 0.4, times s) in place of the paw |
+     | deer, horse, goat, llama | the neck rises 45–60° from the chest's front: 3 knots from the chest up into the skull. The skull's center at 1.3–1.4 × the shoulder height (a llama's 1.8), 0.15–0.2 × the body's length ahead of the chest. A longer, narrower skull; the snout as long as the skull | a deer's or a goat's is a stub: replace the wolf's knots after the hips with two, w 0.4 at 0.45 × s past the hips knot and w 0.12 at 0.85 × s past it, `endCap = "point"` with a white `tipColor`. A horse's hangs from the rump to 0.35 × the shoulder height | `w` × 0.7; a small dark hoof blob (0.35 × 0.3 × 0.4, times s) in place of the paw |
      | cat | the skull 0.8 × the wolf's; the snout 0.4 × the skull's length | long and thin (w 0.15 × s), curving up at its end | `w` × 0.8 |
      | bear | a short, thick neck; the head no higher than the shoulders | a stub | `w` × 1.4; paws × 1.4 |
 
@@ -394,9 +394,9 @@ Dogs, wolves, foxes, cats, deer, horses, bears: start from the wolf and change i
    		table.insert(knots, { p = J[i] + (J[i + 1] - J[i]).Unit * 0.12, w = W[i] })
    	end
    	table.insert(knots, { p = J[#J], w = W[#J] })
-   	kit.tube(m, knots, { sides = 8, step = 0.06, endCap = "point", color = function(smp)
+   	kit.tube(m, knots, { sides = 8, step = 0.2, endCap = "point", color = function(smp)
    		for i = 2, #J - 1 do
-   			if (smp.p - J[i]).Magnitude < 0.1 then
+   			if (smp.p - J[i]).Magnitude < 0.13 then
    				return dark -- a dark band at each joint
    			end
    		end
@@ -405,8 +405,8 @@ Dogs, wolves, foxes, cats, deer, horses, bears: start from the wolf and change i
    end
    ```
 4. **Pincers**: an arm tube from inside the body, bent at the elbow; a hand blob; and **two finger tubes that start inside the hand**. The outer finger is fixed; the inner one curves toward it. Their tips are 0.3–0.5 apart (slightly open), `endCap = "point"`, with a dark `tipColor`.
-   - Sizes (the scorpion: a hand 2.1 long on a body 4.5 wide, fingers 2.6 long): the hand blob 0.4–0.5 × the body's width long and 1.5–1.7 × the forearm's width (2 × its `w`); each finger 1–1.2 × the hand's length, `w` at its root 0.3 × the hand's height. Shorter fingers read as a ball with two spikes.
-   - Reach: the whole claw ends where the brief's length allows (section 5 item 0). A crab holds its claws in front of its face, the elbows out to the sides.
+   - Sizes, from the claw's reach (from the body's edge to the finger tips; the scorpion's: 7.2): the hand blob about 0.3 of the reach long (the scorpion's 2.1) and 1.7 × the wrist's width (2 × the last arm knot's `w`); each finger 1–1.3 × the hand's length (2.5–2.7), `w` at its root 0.3 × the hand's height. Shorter fingers read as a ball with two spikes.
+   - Reach: the whole claw ends where the brief's length allows (section 5 item 0). When the brief leaves little length ahead of the body (a crab: 1.5 ahead of the shell), fold the claw: the elbow out to the side, the hand across the front of the face, the fingers pointing forward and in. The sizes above still hold, measured along the folded claw.
 5. **A spider**: a round abdomen blob behind a smaller head-chest blob, the two overlapping; 8 legs, all starting inside the head-chest blob and fanned from its sides (none from the abdomen), whose knees rise 1.5–2 times the body's height; eyes as a cluster of small black blobs on the head's front. **An ant or a beetle**: three blobs in a row and 6 legs.
 
 ### 6.11 Birds and perches
@@ -427,7 +427,7 @@ After each `create` or `edit`, read the result, then look from four views: `view
 - Checks 2 and 3 are about the whole creature: answer them after its last part, with the size of all its parts together (the Folder's bounding box, not one result's `size`), leaving out effect parts such as fire or a glow.
 - A check about something the creature doesn't have (spikes, wings, fire, paws, a posed head) is a yes.
 
-1. **No float warning.** In a part that holds a body, the result has no `piece(s) float` and no `the main body … floats` warning. Each names pieces by world center and height range (`[0.0, 2.2, 0.1] y 1.2 to 3.2`). Compare a floating piece's lowest y with the highest y of what it should sit on or grow from: that is the gap to close, plus 15% to sink it (section 5 item 1). "The main body" is the biggest group of touching pieces, which may be a head apart from its body; `… float too` lists the rest. Fix them all, then run again. A leg or claw that stands on the ground by itself touches the ground, so no warning names it: in the top view, check that every leg, claw, wing, and tail reaches into the body. A part of separate details that sit on another part (Neon eyes, glowing spots) may warn about them (when they sit at different heights) or not: either way, check in the screenshots that each one sinks into the part it sits on. A `float check skipped` note (more than 2,000 separate pieces) means: look at every join in the screenshots yourself.
+1. **No float warning.** In a part that holds a body, the result has no `piece(s) float` and no `the main body … floats` warning. Each names pieces by world center and height range (`[0.0, 2.2, 0.1] y 1.2 to 3.2`). Compare a floating piece's lowest y with the highest y of what it should sit on or grow from: that is the gap to close. Then sink it in as section 5 item 1 says (a tube's first knot inside, a blob half in). "The main body" is the biggest group of touching pieces, which may be a head apart from its body; `… float too` lists the rest. Fix them all, then run again. A leg or claw that stands on the ground by itself touches the ground, so no warning names it: in the top view, check that every leg, claw, wing, and tail reaches into the body. A part of separate details that sit on another part (Neon eyes, glowing spots) may warn about them (when they sit at different heights) or not: either way, check in the screenshots that each one sinks into the part it sits on. A `float check skipped` note (more than 2,000 separate pieces) means: look at every join in the screenshots yourself.
 2. **Every element of the brief is there**, counted against the brief checklist (section 5 item 0) in the screenshots: 8 legs means 8, 7 segments means 7.
 3. **Every size is within 10% of the brief**: compare the whole creature's size (x, y, z) with the checklist's sizes.
 4. `triangles` ≤ 15,000 and `non_manifold_edges` = 0. `open_edges` from tube ends buried inside other pieces are fine (the dragon's wings have 736).

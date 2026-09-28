@@ -258,15 +258,21 @@ do
         MeshKit.blob(m, V(0, 5, 0), V(4, 4, 4), 8, red)
     end)
     check("float: the main body floats", body ~= nil and string.find(body, "the main body (the biggest group of touching pieces: center [0.0, 5.0, 0.0], y 3.0 to 7.0) floats", 1, true) ~= nil and string.find(body, "on 3 other piece(s)", 1, true) ~= nil and string.find(body, "[-1.5, 0.1, 3.0] y 0.0 to 0.3", 1, true) ~= nil and string.find(body, "float too", 1, true) == nil, body)
-    -- a head apart from its body, both above what stands on the ground: the
-    -- note gives each one's height range and names the body as floating too
+    -- a head (with two eyes sunk into it) apart from its body, both above what
+    -- stands on the ground: the note gives each one's height range and names
+    -- the body and a small stray as floating too, the bigger first, and not
+    -- the head's own eyes. The stray is made before the body, so only the size
+    -- sort puts the body first.
     local apart = note(function(m)
         for i = 1, 3 do
             MeshKit.blob(m, V(i * 1.5 - 3, 0.15, 3), V(0.4, 0.3, 0.4), 4, red)
         end
         MeshKit.blob(m, V(0, 6, 0), V(4, 4, 4), 10, red)
-        MeshKit.blob(m, V(0, 2.4, 0), V(2, 2, 2), 6, red)
+        for _, x in { -0.7, 0.7 } do
+            MeshKit.blob(m, V(x, 6.3, -1.85), V(0.5, 0.5, 0.5), 4, red)
+        end
         MeshKit.blob(m, V(3, 3, 0), V(0.5, 0.5, 0.5), 4, red)
+        MeshKit.blob(m, V(0, 2.4, 0), V(2, 2, 2), 6, red)
     end)
     check(
         "float: the main body note names the other floating pieces, biggest first",
