@@ -67,7 +67,7 @@ mesh create {name: "DragonBody", parent: "Workspace.Dragon", shape: "box", size:
   - a piece that moves.
 - **Keep each part at or under 15,000 triangles**, so an edit has room to add detail.
 - **Parent all the parts to one Folder or Model** named after the creature.
-- **Make the Body part first**, then the parts that sit on it. A part's float check looks at the parts already in the Folder: a piece that touches one of them counts as held when that part can hold it (it has at least half this part's triangles, or the piece it touches reaches the ground): eyes set in the head, a leg whose shoulder is inside the body. Eyes off the head then warn, and `settle` sinks each into the head. A small part (eyes, fire) never holds the body. Invisible parts and the HumanoidRootPart hold nothing.
+- **Make the Body part first**, then the parts that sit on it, then **edit the Body part once more** (its whole code, `settle`, the look ops): the check of each part looks at the parts already in the Folder, so only this last edit sees a Body part that hangs above its Legs part. When its `settle` moves the body, edit the parts that sit on it again (wings, eyes). A piece that touches another part counts as held when that part is held up: it stands on the ground, touches a part that does, or touches a piece of this part that does. Eyes set in the head, a leg whose shoulder is inside the body, and wings rooted in a body that stands on its legs are held. Parts that float don't hold each other up: a body above its Legs part warns even with the wings on it, and the wings' result says `it rests on another part that floats itself` until the body is fixed. Eyes up to about 1.5 studs off the head warn, and `settle` sinks each into the head. Invisible parts and the HumanoidRootPart hold nothing.
 - **Paired pieces:** build the right side (+X) first, then finish with `kit.mirrorFaces` (section 4).
 
 ## 3. A complete first creature: a snake
@@ -435,11 +435,16 @@ After each `create` or `edit`, read the result, then look from four views: `view
       - A piece that `kit.mirrorFaces` made (its x < 0, a copy of a +X piece): change only the +X piece, by the +X piece's own move. The copy follows.
       - A piece built at rest and posed with `kit.pose`: add the move to the pose's `to` point only when every piece of the posed group is named with that one move. Otherwise add `rot:VectorToObjectSpace(move) / scale` (the pose's turn and scale) to that piece's own points.
    3. `the main body … floats`: move the main body by the move it names, and each piece that floats too by its own. What stands on the ground stays. When it names no move for the main body, it says why, and you change the pieces in the code:
-      - `make them meet in the code`: a piece hanging below the body (a tail) reaches the ground before the body reaches its legs. Make the legs longer, or raise that piece.
-      - `they stand outside it`: the legs stand outside the body's width. Move them in under it, or widen it, until they reach into it.
+      - `make them meet in the code`: the body's lowest piece reaches the ground before the body reaches its legs. The note gives the amount: make what it stands on (the legs) that many studs taller. When that lowest piece hangs below the rest (a tail), raising it by the same amount works too.
+      - `they stand outside it` or `it stands outside it`: the legs stand outside the body's width. Move them in under it, or widen it, until they reach into it.
+
+      An entry of another piece can say `no move` too, with the fix:
+      - `(no move: what can hold it stands only to its sides …)`: move those pieces in the code until they meet it.
+      - `(no move: it rests on another part that floats itself …)`: fix that part first (its own warning), then edit this part again.
+      - `(no move found …)`: the piece is far from what should hold it. Place it again from its recipe (the eyes: section 6.6), sunk 15% into what should hold it.
    4. Run the same call again and read the new result. Repeat until no float warning is left.
 
-   A leg or claw that stands on the ground by itself touches the ground, so no warning names it: in the top view, check that every leg, claw, wing, and tail reaches into the body, and in the front view that the eyes and other small parts sit in the head, not in front of it. A `float check skipped` note (more than 2,000 separate pieces) means: look at every join in the screenshots yourself.
+   A leg or claw that stands on the ground by itself touches the ground, so no warning names it, and a Legs part never warns about the body above it (the last Body edit does, section 2). In the front and side views, check that the top of every leg, and every wing root and tail base, reaches into the body with no background between them; in the top view, that none stands outside it; in the front view, that the eyes and other small parts sit in the head, not in front of it. A `float check skipped` note (more than 2,000 separate pieces) means: look at every join in the screenshots yourself.
 2. **Every element of the brief is there**, counted against the brief checklist (section 5 item 0) in the screenshots: 8 legs means 8, 7 segments means 7.
 3. **Every size is within 10% of the brief**: compare the whole creature's size (x, y, z) with the checklist's sizes.
 4. `triangles` ≤ 15,000 and `non_manifold_edges` = 0. `open_edges` from tube ends buried inside other pieces are fine (the dragon's wings have 736).
