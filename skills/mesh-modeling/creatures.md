@@ -30,7 +30,7 @@ mesh create {name: "DragonBody", parent: "Workspace.Dragon", shape: "box", size:
    - Every part of one creature uses the same `position`, so the knots of all parts share one frame.
    - Front is −Z; +X is the creature's right.
 3. **Change a part** with `mesh edit {path, ops: [{op: "run", code}, {op: "settle"}, …the same look ops]}`. Send the whole code again: the run replaces everything.
-4. **After the run, `settle`, in every part and every edit.** It moves each floating piece by the move the float check gives it (section 7 item 1), into the nearest piece that can hold it, sunk 15%, and checks again. The result's `ops` entry lists what it moved: `{op: "settle", moved: 1, pieces: ["[0.3, 3.4, -2.0] by [-0.06, -0.04, 0.16]"]}` (each center and move in the part's frame, the numbers your code uses). A piece it moved by more than a third of its own size was placed wrong: fix its numbers in the code (section 7 item 1).
+4. **After the run, `settle`, in every part and every edit.** It moves each floating piece by the move the float check gives it (section 7 item 1), into the nearest piece that can hold it, sunk 15%, and checks again. The result's `ops` entry lists what it moved: `{op: "settle", moved: 1, pieces: ["[0.3, 3.4, -2.0] by [-0.06, -0.04, 0.16]"]}` (each center and move in the part's frame, the numbers your code uses). A piece that rode on another moving piece shows its own part of the move: `[0.0, 5.4, -4.2] by [0.00, -1.21, 1.20] (its own move [0.00, -0.58, 0.38], the rest with what holds it)`. A piece whose own move (the whole move when none is shown) is more than a third of its size was placed wrong: fix what holds it first, then its own numbers in the code (section 7 item 1).
 5. **Look ops after `settle`:**
    - skin: `cavity {strength: 0.45}` and `color_noise {amount: 0.03, scale: 0.8}`;
    - wing membranes: `color_noise {amount: 0.025}` only (cavity darkens the whole thin sheet);
@@ -67,7 +67,7 @@ mesh create {name: "DragonBody", parent: "Workspace.Dragon", shape: "box", size:
   - a piece that moves.
 - **Keep each part at or under 15,000 triangles**, so an edit has room to add detail.
 - **Parent all the parts to one Folder or Model** named after the creature.
-- **Make the Body part first.** A part's float check counts a piece that touches another part in the same Folder as held: eyes set in the head, a leg whose shoulder is inside the body. Parts made before what holds them warn, and `settle` would move their pieces onto each other.
+- **Make the Body part first**, then the parts that sit on it. A part's float check looks at the parts already in the Folder: a piece that touches one of them counts as held when that part can hold it (it has at least half this part's triangles, or the piece it touches reaches the ground): eyes set in the head, a leg whose shoulder is inside the body. Eyes off the head then warn, and `settle` sinks each into the head. A small part (eyes, fire) never holds the body. Invisible parts and the HumanoidRootPart hold nothing.
 - **Paired pieces:** build the right side (+X) first, then finish with `kit.mirrorFaces` (section 4).
 
 ## 3. A complete first creature: a snake
@@ -431,13 +431,15 @@ After each `create` or `edit`, read the result, then look from four views: `view
 
 1. **No float warning.** The last result of every part has no `piece(s) float` and no `the main body … floats` warning. A float warning names each floating piece, or group of touching pieces (`(3 pieces)`), by its center in the part's frame (the numbers your code uses) and its height range, followed by the move that sinks it 15% into the nearest piece that can hold it: `[0.3, 3.4, -2.0] y 3.2 to 3.5 move [-0.06, -0.04, 0.16]`. `settle` makes these moves for you. A warning that is left after it (it says `The settle op could not move these`), or a part without it, needs the moves in the code, in four steps:
    1. Find the calls that made each entry: the blob, spike, or tube whose position is nearest its center; for a group, every call of that group.
-   2. Add the move to those calls' points: a blob's or spike's position (`V3(x, y, z) + V3(dx, dy, dz)`), every knot of a tube.
+   2. Add the move to those calls' points: a blob's position (`V3(x, y, z) + V3(dx, dy, dz)`), a spike's base and its tip, every knot of a tube.
       - A piece that `kit.mirrorFaces` made (its x < 0, a copy of a +X piece): change only the +X piece, by the +X piece's own move. The copy follows.
       - A piece built at rest and posed with `kit.pose`: add the move to the pose's `to` point only when every piece of the posed group is named with that one move. Otherwise add `rot:VectorToObjectSpace(move) / scale` (the pose's turn and scale) to that piece's own points.
-   3. `the main body … floats`: move the main body by the move it names, and each piece that floats too by its own. What stands on the ground stays.
+   3. `the main body … floats`: move the main body by the move it names, and each piece that floats too by its own. What stands on the ground stays. When it names no move for the main body, it says why, and you change the pieces in the code:
+      - `make them meet in the code`: a piece hanging below the body (a tail) reaches the ground before the body reaches its legs. Make the legs longer, or raise that piece.
+      - `they stand outside it`: the legs stand outside the body's width. Move them in under it, or widen it, until they reach into it.
    4. Run the same call again and read the new result. Repeat until no float warning is left.
 
-   A leg or claw that stands on the ground by itself touches the ground, so no warning names it: in the top view, check that every leg, claw, wing, and tail reaches into the body. A `float check skipped` note (more than 2,000 separate pieces) means: look at every join in the screenshots yourself.
+   A leg or claw that stands on the ground by itself touches the ground, so no warning names it: in the top view, check that every leg, claw, wing, and tail reaches into the body, and in the front view that the eyes and other small parts sit in the head, not in front of it. A `float check skipped` note (more than 2,000 separate pieces) means: look at every join in the screenshots yourself.
 2. **Every element of the brief is there**, counted against the brief checklist (section 5 item 0) in the screenshots: 8 legs means 8, 7 segments means 7.
 3. **Every size is within 10% of the brief**: compare the whole creature's size (x, y, z) with the checklist's sizes.
 4. `triangles` ≤ 15,000 and `non_manifold_edges` = 0. `open_edges` from tube ends buried inside other pieces are fine (the dragon's wings have 736).
@@ -517,6 +519,7 @@ The body part measures 15.8 × 19.1 × 32.1 studs; the wings span 37.1.
 ## 10. Report
 
 - **Parts**: each path, its material, and its triangles.
+- **Warnings**: the last result's `warnings` of every part, word for word, or `none`.
 - **Checks**: each of section 7, yes or no.
 - **Screenshots**: front and isometric.
 - **Open items**: what differs from the brief, and what is left to do.

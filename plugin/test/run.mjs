@@ -103,7 +103,7 @@ export const chunks = {
   creatures: () => [
     read(join(here, "mocks.luau")),
     section("Mesh kit", "Mesh handlers"),
-    ...["FLOAT_MAX_PIECES", "RAY_DIRS", "pointTriangleOffset", "segmentTriangleHit", "segmentCrossesTriangle", "floatingNote"].map(grab),
+    ...["FLOAT_MAX_PIECES", "RAY_DIRS", "pointTriangleOffset", "segmentTriangleHit", "segmentCrossesTriangle", "ANCHOR_CELL", "anchorPreps", "anchorCell", "anchorPrep", "floatingNote"].map(grab),
     "local MESH_OPS: any = {}",
     meshOp("run"),
     meshOp("settle"),

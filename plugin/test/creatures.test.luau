@@ -278,7 +278,7 @@ do
         "float: the main body note names the other floating pieces, biggest first",
         apart ~= nil
             and string.find(apart, "y 4.0 to 8.0) floats", 1, true) ~= nil
-            and string.find(apart, "2 other piece(s) float too (world centers [0.0, 2.4, 0.0] y 1.4 to 3.4 move [0.00, -3.08, 2.03]; [3.0, 3.0, 0.0] y 2.8 to 3.2 move [-1.86, -3.41, 2.03])", 1, true) ~= nil,
+            and string.find(apart, "2 other piece(s) float too (world centers [0.0, 2.4, 0.0] y 1.4 to 3.4 move [0.00, -1.40, 2.12]; [3.0, 3.0, 0.0] y 2.8 to 3.2 move [-1.86, -1.74, 2.12])", 1, true) ~= nil,
         apart
     )
     -- the moves: a piece 1.5 above a body sinks 15% of its own height into it
@@ -358,21 +358,54 @@ do
         panelBefore ~= nil and floatingNote(roofed, CFrame.new()) == nil and pLo < 0.15 and pLo > 0.05 and pHi > 0.15,
         string.format("panel %.3f to %.3f along the roof's normal (its top at 0.15): %s", pLo, pHi, tostring(panelBefore))
     )
-    -- a main body with a tail that hangs lower than its feet comes down no
-    -- lower than the feet
+    -- a main body with a tail that hangs lower than its feet can't come down
+    -- onto them: it stays, and the warning says so
     local hung = MeshKit.new()
     MeshKit.blob(hung, V(0, 3.6, 0), V(2, 2, 4), 10, red)
     for _, at in { V(-0.6, 0, -1.2), V(0.6, 0, -1.2), V(-0.6, 0, 1.2), V(0.6, 0, 1.2) } do
         MeshKit.tube(hung, { { p = at + V(0, 2.2, 0), w = 0.25 }, { p = at, w = 0.2 } }, { sides = 8, color = red })
     end
     MeshKit.tube(hung, { { p = V(0, 3.3, 1.5), w = 0.25 }, { p = V(0, 0.32, 3.3), w = 0.12 } }, { sides = 8, endCap = "point", color = red })
-    local hungNote = floatingNote(hung, CFrame.new())
-    MESH_OPS.settle(hung, {}, { origin = CFrame.new() })
-    local hungLo = span(hung, 1, #hung.P)
+    local hungTop = span(hung, 1, #hung.P)
+    local hungInfo = MESH_OPS.settle(hung, {}, { origin = CFrame.new() })
+    local hungNote = floatingNote(hung, CFrame.new(), { settled = true })
     check(
-        "float settle: a hanging tail stops the body at the feet",
-        hungNote ~= nil and string.find(hungNote, "check in the views that they reach into it", 1, true) ~= nil and hungLo.Y > -0.01,
-        string.format("lowest %.3f: %s", hungLo.Y, tostring(hungNote))
+        "float settle: a body whose hanging tail stops it short of its legs stays, with the warning",
+        hungInfo.moved == 0
+            and span(hung, 1, #hung.P) == hungTop
+            and hungNote ~= nil
+            and string.find(hungNote, "It would have to come down 0.66 studs to meet them, but its own lowest piece reaches the ground 0.20 studs down: make them meet in the code", 1, true) ~= nil
+            and string.find(hungNote, "The settle op could not move these", 1, true) ~= nil,
+        hungNote
+    )
+    -- the same body with a shorter tail, which reaches the ground on the way
+    -- down: it still meets its legs, sunk less
+    local low = MeshKit.new()
+    MeshKit.blob(low, V(0, 3.6, 0), V(2, 2, 4), 10, red)
+    for _, at in { V(-0.6, 0, -1.2), V(0.6, 0, -1.2), V(-0.6, 0, 1.2), V(0.6, 0, 1.2) } do
+        MeshKit.tube(low, { { p = at + V(0, 2.2, 0), w = 0.25 }, { p = at, w = 0.2 } }, { sides = 8, color = red })
+    end
+    MeshKit.tube(low, { { p = V(0, 3.3, 1.5), w = 0.25 }, { p = V(0, 0.85, 3.3), w = 0.12 } }, { sides = 8, endCap = "point", color = red })
+    local lowNote = floatingNote(low, CFrame.new())
+    MESH_OPS.settle(low, {}, { origin = CFrame.new() })
+    local lowLo = span(low, 1, #low.P)
+    check(
+        "float settle: a tail that reaches the ground first still lets the body meet its legs",
+        lowNote ~= nil and string.find(lowNote, "sunk less than 15%: its own lowest piece reaches the ground", 1, true) ~= nil and floatingNote(low, CFrame.new()) == nil and lowLo.Y > -0.01,
+        string.format("lowest %.3f: %s", lowLo.Y, tostring(lowNote))
+    )
+    -- a body over legs that stand outside its width: no sideways move
+    local wide = MeshKit.new()
+    MeshKit.blob(wide, V(0, 3.5, 0), V(2, 2, 4), 10, red)
+    for _, at in { V(-1.3, 0, -1.2), V(1.3, 0, -1.2), V(-1.3, 0, 1.2), V(1.3, 0, 1.2) } do
+        MeshKit.tube(wide, { { p = at + V(0, 2.3, 0), w = 0.25 }, { p = at, w = 0.2 } }, { sides = 8, color = red })
+    end
+    local wideNote = floatingNote(wide, CFrame.new())
+    local wideInfo = MESH_OPS.settle(wide, {}, { origin = CFrame.new() })
+    check(
+        "float settle: a body over legs outside its width stays centered, with the warning",
+        wideNote ~= nil and string.find(wideNote, "Nothing of them lies straight below it: they stand outside it", 1, true) ~= nil and wideInfo.moved == 0,
+        wideNote
     )
     -- a board laid flush across a wall that the contact tests miss: it still
     -- gets a move, toward the contact
@@ -409,20 +442,169 @@ do
     local bodyPart = MeshKit.new()
     MeshKit.blob(bodyPart, V(0, 3.2, 0), V(2, 1.6, 4), 10, red)
     local paw = floatingNote(legsPart, CFrame.new())
-    local pawHeld = floatingNote(legsPart, CFrame.new(), { anchors = bodyPart })
-    local eyesPart = MeshKit.new()
-    MeshKit.blob(eyesPart, V(0.4, 3.3, -2.3), V(0.3, 0.3, 0.3), 6, red)
-    MeshKit.blob(eyesPart, V(-0.4, 3.6, -1.6), V(0.3, 0.3, 0.3), 6, red)
-    local eyes = floatingNote(eyesPart, CFrame.new())
-    local eyesHeld = floatingNote(eyesPart, CFrame.new(), { anchors = bodyPart })
+    local pawHeld = floatingNote(legsPart, CFrame.new(), { anchors = { bodyPart } })
     check("float: a raised paw floats in its own part", paw ~= nil and string.find(paw, "1 piece(s) float", 1, true) ~= nil, paw)
     check("float: a raised paw whose top is in the body part is held", pawHeld == nil, pawHeld)
-    check("float: an eye set in the head part is held, though the part's lowest piece is apart from it", eyes ~= nil and eyesHeld == nil, `{eyes} / {eyesHeld}`)
     local pawBefore = legsPart.P[#legsPart.P]
     local pawInfo = MESH_OPS.settle(legsPart, {}, { origin = CFrame.new(), anchorsFor = function(): any
-        return bodyPart
+        return { bodyPart }
     end })
     check("float settle: a held paw doesn't move", pawInfo.moved == 0 and legsPart.P[#legsPart.P] == pawBefore)
+    -- a head part: eyes set in it are held; eyes at one height off it float
+    -- (they are its lowest pieces, but the head's part reaches lower), and
+    -- settle sinks each into the head, not into the other eye
+    local headPart = MeshKit.new()
+    MeshKit.blob(headPart, V(0, 4, -2), V(2, 2, 2), 10, red)
+    MeshKit.blob(headPart, V(0, 1.5, 0), V(3, 3, 4), 10, red)
+    local eyesIn = MeshKit.new()
+    MeshKit.blob(eyesIn, V(0.4, 4.3, -2.9), V(0.3, 0.3, 0.3), 6, red)
+    MeshKit.blob(eyesIn, V(-0.4, 4.5, -2.85), V(0.3, 0.3, 0.3), 6, red)
+    check("float: eyes set in the head part are held", floatingNote(eyesIn, CFrame.new(), { anchors = { headPart } }) == nil)
+    local eyesOff = MeshKit.new()
+    MeshKit.blob(eyesOff, V(0.4, 4.3, -3.6), V(0.3, 0.3, 0.3), 6, red)
+    MeshKit.blob(eyesOff, V(-0.4, 4.3, -3.6), V(0.3, 0.3, 0.3), 6, red)
+    local offNote = floatingNote(eyesOff, CFrame.new(), { anchors = { headPart } })
+    MESH_OPS.settle(eyesOff, {}, { origin = CFrame.new(), anchorsFor = function(): any
+        return { headPart }
+    end })
+    local rightLo = span(eyesOff, 1, #eyesOff.P // 2)
+    local _, leftHi = span(eyesOff, #eyesOff.P // 2 + 1, #eyesOff.P)
+    check(
+        "float settle: level eyes off the head part float, and each sinks into the head",
+        offNote ~= nil
+            and string.find(offNote, "2 piece(s) float", 1, true) ~= nil
+            and floatingNote(eyesOff, CFrame.new(), { anchors = { headPart } }) == nil
+            and rightLo.X > leftHi.X,
+        string.format("eyes %.2f / %.2f apart: %s", rightLo.X, leftHi.X, tostring(offNote))
+    )
+    -- a part of one piece is checked against the parts around it
+    local hornPart = MeshKit.new()
+    MeshKit.spike(hornPart, V(0, 6, -2), V(0, 7.5, -2), 0.3, 8, red, red)
+    local hornNote = floatingNote(hornPart, CFrame.new(), { anchors = { headPart } })
+    check("float: a one-piece part above the head part floats", hornNote ~= nil and string.find(hornNote, "1 piece(s) float", 1, true) ~= nil, hornNote)
+    -- a part much smaller than this one holds nothing of it: a head off its
+    -- neck isn't held by the eyes set in it
+    local lifted = MeshKit.new()
+    MeshKit.blob(lifted, V(0, 1.5, 0), V(3, 3, 4), 12, red)
+    MeshKit.tube(lifted, { { p = V(0, 2.5, -1.5), w = 0.4 }, { p = V(0, 4.2, -2.4), w = 0.35 } }, { sides = 8, color = red })
+    MeshKit.blob(lifted, V(0, 5.6, -3.0), V(1.4, 1.2, 1.8), 12, red)
+    local itsEyes = MeshKit.new()
+    MeshKit.blob(itsEyes, V(0.35, 5.8, -3.85), V(0.3, 0.3, 0.3), 6, red)
+    MeshKit.blob(itsEyes, V(-0.35, 5.8, -3.85), V(0.3, 0.3, 0.3), 6, red)
+    local liftedNote = floatingNote(lifted, CFrame.new(), { anchors = { itsEyes } })
+    check("float: a head off its neck isn't held by its eyes part", liftedNote ~= nil and string.find(liftedNote, "[0.0, 5.6, -3.0] y 5.0 to 6.2", 1, true) ~= nil, liftedNote)
+    -- a wings part bigger than the body part it grows from is held by it
+    local wingBody = MeshKit.new()
+    MeshKit.blob(wingBody, V(0, 3, 0), V(3, 2, 5), 10, red)
+    local wingsPart = MeshKit.new()
+    for _, sx in { 1, -1 } do
+        MeshKit.blob(wingsPart, V(2.2 * sx, 4, 0), V(3, 0.3, 3), 16, red)
+    end
+    check("float: wings bigger than the body part they grow from are held", floatingNote(wingsPart, CFrame.new(), { anchors = { wingBody } }) == nil)
+    -- a neighbour of thousands of islands doesn't turn a 3-piece part into a
+    -- skip note, and only its faces near the part are checked
+    local grass = MeshKit.new()
+    for i = 1, 2500 do
+        MeshKit.blob(grass, V((i % 50) * 0.3, 0.1, (i // 50) * 0.3), V(0.1, 0.2, 0.1), 3, red)
+    end
+    local tuft = MeshKit.new()
+    MeshKit.blob(tuft, V(7, 1, 7), V(2, 2, 2), 8, red)
+    MeshKit.blob(tuft, V(7, 2.4, 7), V(1, 1, 1), 8, red)
+    MeshKit.blob(tuft, V(9, 4, 7), V(0.5, 0.5, 0.5), 6, red)
+    local busyNote = floatingNote(tuft, CFrame.new(), { anchors = { grass } })
+    check("float: a busy neighbour part doesn't skip the check", busyNote ~= nil and string.find(busyNote, "1 piece(s) float: they touch nothing that reaches the part's bottom (world centers [9.0, 4.0, 7.0]", 1, true) ~= nil, busyNote)
+    -- a 20,000-triangle part around two small eyes: checked in its cells near them
+    local bigPart = MeshKit.new()
+    MeshKit.blob(bigPart, V(0, 3, 0), V(6, 4, 12), 48, red)
+    MeshKit.tube(bigPart, { { p = V(0, 3, 5), w = 1 }, { p = V(0, 6, 9), w = 0.8 }, { p = V(0, 7, 11), w = 0.8 } }, { sides = 24, color = red })
+    local smallEyes = MeshKit.new()
+    MeshKit.blob(smallEyes, V(0.5, 7.4, 11.5), V(0.3, 0.3, 0.3), 6, red)
+    MeshKit.blob(smallEyes, V(-0.5, 7.4, 11.5), V(0.3, 0.3, 0.3), 6, red)
+    local bigAt = CFrame.new()
+    floatingNote(smallEyes, bigAt, { anchors = { bigPart } })
+    local t0 = os.clock()
+    local nearNote = floatingNote(smallEyes, bigAt, { anchors = { bigPart } })
+    local nearMs = (os.clock() - t0) * 1000
+    check("float: a big part around small eyes costs little once prepared", nearNote ~= nil and nearMs < 150, string.format("%.0f ms: %s", nearMs, tostring(nearNote)))
+    do
+        -- a head off a neck that is off the body: the neck sinks into the body and
+        -- the head into the neck, carried with it; the report gives the head's own
+        -- move apart from the neck's
+        local chain = MeshKit.new()
+        MeshKit.blob(chain, V(0, 1.5, 0), V(3, 3, 4), 10, red)
+        MeshKit.tube(chain, { { p = V(0, 2.5, -2.6), w = 0.35 }, { p = V(0, 4.5, -3.6), w = 0.3 } }, { sides = 8, color = red })
+        MeshKit.blob(chain, V(0, 5.4, -4.2), V(1.2, 1, 1.6), 10, red)
+        local chainInfo = MESH_OPS.settle(chain, {}, { origin = CFrame.new() })
+        local chainReport = table.concat(chainInfo.pieces or {}, "; ")
+        check(
+            "float settle: a head off a neck off the body moves with the neck",
+            chainInfo.moved == 2
+                and floatingNote(chain, CFrame.new()) == nil
+                and string.find(chainReport, "[0.0, 5.4, -4.2] by [0.00, -1.21, 1.20] (its own move [0.00, -0.58, 0.38], the rest with what holds it)", 1, true) ~= nil,
+            chainReport
+        )
+        -- the same moves in the part's frame however the part is turned
+        local turnedReports: { string } = {}
+        for _, deg in { 0, 30, 90 } do
+            local m = MeshKit.new()
+            MeshKit.blob(m, V(0, 1.5, 0), V(3, 3, 4), 10, red)
+            MeshKit.tube(m, { { p = V(0, 2.8, -2.5), w = 0.35 }, { p = V(0, 4.5, -3.3), w = 0.3 } }, { sides = 8, color = red })
+            MeshKit.blob(m, V(0, 5.2, -3.7), V(1.2, 1, 1.6), 10, red)
+            local o = CFrame.new(5, 0, 2) * CFrame.Angles(0, math.rad(deg), 0)
+            table.insert(turnedReports, table.concat(MESH_OPS.settle(m, {}, { origin = o }).pieces or {}, "; "))
+        end
+        check(
+            "float settle: a turned part gets the same moves",
+            turnedReports[1] ~= "" and turnedReports[1] == turnedReports[2] and turnedReports[2] == turnedReports[3] and string.find(turnedReports[1], "[0.0, 5.2, -3.7] by [0.00, -1.18, 0.94]", 1, true) ~= nil,
+            table.concat(turnedReports, " | ")
+        )
+        local turnedPart = MeshKit.new()
+        MeshKit.blob(turnedPart, V(0, 1, 0), V(2, 2, 2), 8, red)
+        MeshKit.blob(turnedPart, V(0, 4, 0), V(1, 1, 1), 8, red)
+        local turnedInfo = MESH_OPS.settle(turnedPart, {}, { origin = CFrame.new(3, 0, 1.5) * CFrame.Angles(0, math.rad(90), 0) })
+        check("float settle: the report is in the part's frame", turnedInfo.pieces ~= nil and turnedInfo.pieces[1] == "[0.0, 4.0, 0.0] by [0.00, -1.65, 0.00]", table.concat(turnedInfo.pieces or {}, "; "))
+        -- a sloping log over a coarse slab sinks 15% of its own thickness, not
+        -- 15% of the slab
+        local slabbed = MeshKit.box(V(6, 1, 6), V(1, 1, 1))
+        MeshKit.transform(slabbed, function(p: Vector3): Vector3
+            return p + V(0, 0.5, 0)
+        end)
+        MeshKit.blob(slabbed, V(8, 1, 0), V(3, 2, 3), 12, red)
+        local logFirst = #slabbed.P + 1
+        MeshKit.tube(slabbed, { { p = V(-2.5, 1.55, 0), w = 0.2 }, { p = V(2.7, 2.6, 2.7), w = 0.2 } }, { sides = 8, color = red })
+        MESH_OPS.settle(slabbed, {}, { origin = CFrame.new() })
+        local logLo = span(slabbed, logFirst, #slabbed.P)
+        check("float settle: a log over a coarse slab sinks only a little into it", logLo.Y > 0.8 and logLo.Y < 1 and floatingNote(slabbed, CFrame.new()) == nil, string.format("lowest log y %.3f", logLo.Y))
+        -- a ball over two thin pads comes down no lower than the ground
+        local padded = MeshKit.new()
+        MeshKit.blob(padded, V(6, 1.5, 0), V(4, 3, 4), 12, red)
+        for _, x in { -0.8, 0.8 } do
+            local pad = MeshKit.box(V(0.6, 0.1, 0.6), V(1, 1, 1))
+            MeshKit.transform(pad, function(p: Vector3): Vector3
+                return p + V(x, 0.05, 0)
+            end)
+            MeshKit.append(padded, pad)
+        end
+        local ballFirst = #padded.P + 1
+        MeshKit.blob(padded, V(0, 0.9, 0), V(1, 1, 1), 8, red)
+        MESH_OPS.settle(padded, {}, { origin = CFrame.new() })
+        local ballLo = span(padded, ballFirst, #padded.P)
+        local allLo = span(padded, 1, #padded.P)
+        check("float settle: a ball over thin pads stops at the ground", ballLo.Y > -0.01 and allLo.Y > -0.01, string.format("ball bottom %.3f, lowest %.3f", ballLo.Y, allLo.Y))
+        -- a point at infinity: no check (nothing to measure), and the run op says
+        -- which point it is
+        local broken = MeshKit.new()
+        MeshKit.blob(broken, V(0, 1, 0), V(2, 2, 2), 8, red)
+        MeshKit.blob(broken, V(0, 4, 0), V(1, 1, 1), 8, red)
+        broken.P[#broken.P] = V(-1 / 0, 4.5, 0)
+        local tInf = os.clock()
+        local infNote = floatingNote(broken, CFrame.new())
+        check("float: a point at infinity skips the check at once", infNote == nil and os.clock() - tInf < 0.5, infNote)
+        local _, infErr = MESH_OPS.run(MeshKit.new(), {
+            code = "local m = kit.new(1) kit.blob(m, Vector3.new(0, 1, 0), Vector3.new(2, 2, 2), 8) m.P[1] = Vector3.new(-1 / 0, 0, 0) return m",
+        }, { origin = CFrame.new(), warnings = {} })
+        check("run: a point at infinity is refused by its index and value", infErr == "run left mesh.P[1] = (-inf, 0, 0), which isn't a finite point (a division by zero?)", infErr)
+    end
     -- Builds one piece per function, moves each piece the note names by the
     -- vector after it (or, when `main` is the main body's index, the main body
     -- by its own move and only the pieces that float too), and returns the
