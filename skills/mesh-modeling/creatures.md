@@ -365,7 +365,7 @@ Dogs, wolves, foxes, cats, deer, horses, bears: start from the wolf and change i
 6. **Legs**: slim tubes from inside the body, w 0.4 tapering to 0.18, with `up = Vector3.new(0, 0, -1)` so every leg's `sin` = +1 side is its front (the wolf: a darker front, cream behind).
    - A frog or a toad: each hind leg one tube folded in a Z (the hip, the knee forward, the ankle back, a long foot forward), and webbed toes: toe tubes with a `kit.membrane` between neighbors.
    - Foreleg: straight down under the chest; the wrist a little back; the paw forward.
-   - Hind leg: a thigh blob; the knee forward, the hock back, the paw under the hock. The knee knot sits at the thigh blob's lowest point, so below the body only the hock bends (the wolf: the knee at 0.64 × the hip height, the hock at 0.38). A knee below the thigh blob shows as an S-shaped kink.
+   - Hind leg: a thigh blob; the knee forward, the hock back, the paw under the hock. The knee knot sits at the thigh blob's lowest point, so below the body only the hock bends (the wolf: the hips knot at y 3.8, the thigh blob down to 2.47, the knee at 2.45, the hock at 1.45). A knee below the thigh blob shows as an S-shaped kink.
    - Paw: a blob resting on the ground (center y = half its height), black pads underneath by normal (`n.Y < -0.55`).
 7. **Antlers or horns** (a deer, a goat): a tube per branch, each branch starting inside the one it grows from; build the right antler, then mirror it with the legs.
    - Wide antlers: each beam leaves the top of the skull outward, reaches x = 1–1.3 × the head's width at its widest, then curves up and back. Beams that rise straight up read as a gazelle's horns.
@@ -405,7 +405,7 @@ Dogs, wolves, foxes, cats, deer, horses, bears: start from the wolf and change i
    end
    ```
 4. **Pincers**: an arm tube from inside the body, bent at the elbow; a hand blob; and **two finger tubes that start inside the hand**. The outer finger is fixed; the inner one curves toward it. Their tips are 0.3–0.5 apart (slightly open), `endCap = "point"`, with a dark `tipColor`.
-   - Sizes: the hand blob 0.35–0.45 × the shell's width long and 1.5 × the forearm's width; each finger as long as the hand, `w` at its root 0.3 × the hand's height. Shorter fingers read as a ball with two spikes.
+   - Sizes (the scorpion: a hand 2.1 long on a body 4.5 wide, fingers 2.6 long): the hand blob 0.4–0.5 × the body's width long and 1.5–1.7 × the forearm's width (2 × its `w`); each finger 1–1.2 × the hand's length, `w` at its root 0.3 × the hand's height. Shorter fingers read as a ball with two spikes.
    - Reach: the whole claw ends where the brief's length allows (section 5 item 0). A crab holds its claws in front of its face, the elbows out to the sides.
 5. **A spider**: a round abdomen blob behind a smaller head-chest blob, the two overlapping; 8 legs, all starting inside the head-chest blob and fanned from its sides (none from the abdomen), whose knees rise 1.5–2 times the body's height; eyes as a cluster of small black blobs on the head's front. **An ant or a beetle**: three blobs in a row and 6 legs.
 
