@@ -14474,13 +14474,15 @@ local function aroundParts(parent: Instance?, name: string?, skip: { Instance },
     return out
 end
 
--- The anchors of a mesh call, read once, from the mesh as it is when first asked.
+-- The anchors of a mesh call, read again only when the part's origin moves (a
+-- create without a placement is set down on the ground after its ops).
 local function anchorsOnce(parent: Instance?, name: string?, skip: { Instance }, origin: () -> CFrame): (KMesh) -> KMesh?
-    local done, anchors = false, nil
+    local at: CFrame?, anchors = nil, nil
     return function(m: KMesh): KMesh?
-        if not done then
-            done = true
-            anchors = aroundParts(parent, name, skip, m, origin())
+        local now = origin()
+        if at ~= now then
+            at = now
+            anchors = aroundParts(parent, name, skip, m, now)
         end
         return anchors
     end
