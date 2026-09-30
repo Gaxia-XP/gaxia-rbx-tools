@@ -93,6 +93,22 @@ Starting points (seconds at 1× speed, WalkSpeed 16):
 
 Set `looped: true` for cycles; the tool warns when the last keyframe doesn't match the first (the loop would pop).
 
+**Faces.** A dynamic head (it has a `FaceControls` child) is animated inside the KeyframeSequence:
+- Under the keyframe's Head pose, add a `Folder` named `FaceControls` holding `NumberPose`s named after its properties.
+- A smile is `LeftLipCornerPuller`/`RightLipCornerPuller` 0.9 with `LeftCheekRaiser`/`RightCheekRaiser` 0.45. Add `JawDrop` 0.35 for an open grin.
+- `create` doesn't write these, so add them with a `script run` after `create`.
+- Never put a face `Decal` on a dynamic head: the two faces overlap.
+
+**Planted feet.** When the pelvis sways, bounces or twists, rotating the legs by hand makes the feet slide. Solve the legs from the pelvis pose instead, so each ankle stays on its spot on the floor.
+
+For each leg, write `v` = the ankle target minus the hip, in the LowerTorso's frame. Let `L1` = hip→knee and `L2` = knee→ankle. Then:
+- `a = atan2(v.X, -v.Y)`, then `v2 = Rz(-a)·v`.
+- Knee bend `k = π - acos((L1² + L2² - |v2|²) / (2·L1·L2))`.
+- `θ = atan2(-v2.Z, -v2.Y) + atan2(L2·sin k, L1 + L2·cos k)`.
+- UpperLeg = `Rz(a)·Rx(θ)`; LowerLeg = `Rx(-k)`; Foot = `(pelvisRotation·UpperLeg·LowerLeg)⁻¹` (flat and square).
+
+Keep the pelvis low enough that `|v| < L1 + L2`: a wider stance needs the pelvis lower. Stand the feet slightly apart for dances: about 0.2 studs further out on each side.
+
 ## 5. Author and check
 
 1. **Block**: key poses only, `easing: "Constant"`. For each key time: `animation preview rig=… animation=… time=t`, `view camera preset=front target=<rig>`, `view screenshot`; also check `right` for depth. Fix poses until each reads on its own.
