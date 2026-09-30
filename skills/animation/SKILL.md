@@ -49,7 +49,12 @@ Keep joints inside human limits (elbow 0–150°, knee 0 to −150°, neck ±60�
 Raised arms:
 - R15 arms turn at the torso's edge, in Studio and in games alike.
 - A side raise past about 125° (Z) swings the arm over the head and pinches it. For a raise out to the side, stay at 100–125° of Z.
-- For arms all the way up, raise them forward instead: `[170, 0, 15]` on RightUpperArm (`[170, 0, -15]` left). The arm then stays outside the shoulder and forms a V beside the head. Add a 20° elbow bend, lean the chest back about 8° (`+X` on UpperTorso) and tilt the head up about 15°.
+- For arms all the way up, twist the raised arm half a turn so it sits outside the shoulder, as the catalog emote Celebrate does. This reads the most natural.
+  - RightUpperArm `[4, 148, 176]` with `position [-0.02, 0.12, 0]`; LeftUpperArm `[3, -144, -174]` with `position [0.02, 0.12, 0]`.
+  - Elbows `[35, ±5, ±11]`.
+  - UpperTorso `[11, 0, -3]` (leaning back).
+  - Head `[15, 0, 0]`.
+- A cleaner alternative is a forward raise: `[170, 0, 15]` (left `[170, 0, -15]`), a 20° elbow bend, the chest back 8° and the head up 15°. It forms a V with no head contact.
 - Past level, `create` lifts the shoulder by itself, up to 0.2 studs at 150°, as pro emotes do. A pose that sets its own `position` on the upper arm keeps that position.
 
 ## 4. Timing, easing, and the principles
