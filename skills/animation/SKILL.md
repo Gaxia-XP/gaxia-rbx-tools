@@ -46,6 +46,17 @@ Rotations are `[x, y, z]` degrees in each joint's frame; `[0,0,0]` is the rest p
 
 Keep joints inside human limits (elbow 0–150°, knee 0 to −150°, neck ±60°). A warning appears for rotations above 170°: that's usually a degrees/radians mix-up.
 
+Raised arms:
+- R15 arms turn at the torso's edge, in Studio and in games alike.
+- A side raise past about 125° (Z) swings the arm over the head and pinches it. For a raise out to the side, stay at 100–125° of Z.
+- For arms all the way up, twist the raised arm half a turn so it sits outside the shoulder, as the catalog emote Celebrate does. This reads the most natural.
+  - RightUpperArm `[4, 148, 176]` with `position [-0.02, 0.12, 0]`; LeftUpperArm `[3, -144, -174]` with `position [0.02, 0.12, 0]`.
+  - Elbows `[35, ±5, ±11]`.
+  - UpperTorso `[11, 0, -3]` (leaning back).
+  - Head `[15, 0, 0]`.
+- A cleaner alternative is a forward raise: `[170, 0, 15]` (left `[170, 0, -15]`), a 20° elbow bend, the chest back 8° and the head up 15°. It forms a V with no head contact.
+- Past level, `create` lifts the shoulder by itself, up to 0.2 studs at 150°, as pro emotes do. A pose that sets its own `position` on the upper arm keeps that position.
+
 ## 4. Timing, easing, and the principles
 
 `animation create` keyframes: `[{time, poses: {Part: {rotation, position}}, easing, direction}]`. A pose's easing shapes its move **to the next keyframe**. Default: `CubicV2` + `InOut` (smooth start and stop).
@@ -81,6 +92,31 @@ Starting points (seconds at 1× speed, WalkSpeed 16):
 | Door / lid | 0.5–0.8 | one move, Out easing, small overshoot + settle |
 
 Set `looped: true` for cycles; the tool warns when the last keyframe doesn't match the first (the loop would pop).
+
+**Faces.** A dynamic head (it has a `FaceControls` child) is animated inside the KeyframeSequence:
+- Under the keyframe's Head pose, add a `Folder` named `FaceControls` holding `NumberPose`s named after its properties.
+- A smile is `LeftLipCornerPuller`/`RightLipCornerPuller` 0.9 with `LeftCheekRaiser`/`RightCheekRaiser` 0.45. Add `JawDrop` 0.35 for an open grin.
+- `create` doesn't write these, so add them with a `script run` after `create`.
+- Never put a face `Decal` on a dynamic head: the two faces overlap.
+
+**Planted feet.** When the pelvis sways, bounces or twists, rotating the legs by hand makes the feet slide. Solve the legs from the pelvis pose instead, so each ankle stays on its spot on the floor.
+
+For each leg, write `v` = the ankle target minus the hip, in the LowerTorso's frame. Let `L1` = hip→knee and `L2` = knee→ankle. Then:
+- `a = atan2(v.X, -v.Y)`, then `v2 = Rz(-a)·v`.
+- Knee bend `k = π - acos((L1² + L2² - |v2|²) / (2·L1·L2))`.
+- `θ = atan2(-v2.Z, -v2.Y) + atan2(L2·sin k, L1 + L2·cos k)`.
+- UpperLeg = `Rz(a)·Rx(θ)`; LowerLeg = `Rx(-k)`; Foot = `(pelvisRotation·UpperLeg·LowerLeg)⁻¹` (flat and square).
+
+Keep the pelvis low enough that `|v| < L1 + L2`: a wider stance needs the pelvis lower. Stand the feet slightly apart for dances: about 0.2 studs further out on each side.
+
+**Fluid loops (dances, idles).** Poses keyed every beat with CubicV2 ease to a stop on each key, so the body moves like a robot. For a smooth loop:
+- Drive each joint with a continuous curve instead: a bounce `0.5 + 0.5·cos(2π·t/beat)` and a sway `cos(2π·t/(2·beat))`.
+- Lag each child behind its parent: pelvis 0, chest +0.06 s, arms +0.08, head +0.1, forearms +0.13, hands +0.18.
+- Blend the big moves (arms up, a dip) with smoothstep weights.
+- Sample every 1/30 s from a `script run` into Linear keys (the IK above fits in the same loop).
+- The length must be a whole number of sway periods, so the loop closes.
+- To blend into a pose rotated near 180° away, a plain `Lerp` can flip sides from frame to frame. Travel a fixed path and fade the moving part out as a small offset: `W:Lerp(up, u) * CFrame.new():Lerp(W:Inverse() * groove, 1 - u)`.
+- Check it by sampling hand and head positions at 60 Hz. A spike in their second difference far above the 90th percentile is a pop.
 
 ## 5. Author and check
 
