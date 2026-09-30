@@ -341,7 +341,7 @@ const ANIMATION = {
     "Rigs and keyframe animation inside Studio.\n" +
     "• rig: `kind` R15 (default) | R6 builds a character rig standing at `position` (a player's avatar with `user_id`, else a plain body); `kind` custom rigs a Model: `root` = root part (anchored), `joints` [{part0, part1, name?, pivot? [x,y,z] rotation point}] become Motor6Ds (offsets kept, welds between the pair removed, other parts unanchored). Adds an Animator. Returns the joint tree.\n" +
     "• joints: list `rig`'s joints (Motor6D or AnimationConstraint name, part0 → part1). Pose names are the part1 names.\n" +
-    "• create: KeyframeSequence for `rig`: `keyframes` [{time, poses: {PartName: {rotation:[x,y,z] degrees, position:[x,y,z], easing?, direction?}}, easing, direction}] where easing is Linear|Constant|Cubic|Elastic|Bounce|CubicV2 (default CubicV2) and direction In|Out|InOut (default InOut); a pose's easing shapes its move to the next keyframe. `markers` [{time, name, value}] for script sync (GetMarkerReachedSignal), `looped` (warns if the last keyframe doesn't match the first), `priority` (Idle|Movement|Action|Action2-4|Core). Saved to ServerStorage.RBX_ANIMSAVES.<rig> (opens in the Animation Editor) unless `save_to`.\n" +
+    "• create: KeyframeSequence for `rig`: `keyframes` [{time, poses: {PartName: {rotation:[x,y,z] degrees, position:[x,y,z], easing?, direction?}}, easing, direction}] where easing is Linear|Constant|Cubic|Elastic|Bounce|CubicV2 (default CubicV2) and direction In|Out|InOut (default InOut); a pose's easing shapes its move to the next keyframe. `markers` [{time, name, value}] for script sync (GetMarkerReachedSignal), `looped` (warns if the last keyframe doesn't match the first), `priority` (Idle|Movement|Action|Action2-4|Core). Saved to ServerStorage.RBX_ANIMSAVES.<rig> (opens in the Animation Editor) unless `save_to`. R15 arms raised past level lift the shoulder (up to 0.2 studs) unless the pose sets `position`.\n" +
     "• preview: pose `rig` with `animation` (KeyframeSequence path) or `asset_id` at `time` seconds (paused, then screenshot with view), or play it for `play_seconds`. Works in Edit mode.\n" +
     "• stop: stop previews on `rig` and restore its rest pose.\n" +
     "• info: keyframe times, markers, length, loop, priority of `animation`.\n" +
@@ -363,8 +363,7 @@ const ANIMATION = {
       markers: objs("create: [{time, name, value}]."),
       looped: bool("create: loop the animation."),
       priority: { type: "string", enum: ["Idle", "Movement", "Action", "Action2", "Action3", "Action4", "Core"], description: "create: AnimationPriority (default Action)." },
-      save_to: str("create: parent for the KeyframeSequence (default ServerStorage.RBX_ANIMSAVES.<rig name>)."),
-      animation: str("preview/info/publish: KeyframeSequence path (or an Animation instance for preview)."),
+      save_to: str("create: parent for the KeyframeSequence (default ServerStorage.RBX_ANIMSAVES.<rig name>)."),      animation: str("preview/info/publish: KeyframeSequence path (or an Animation instance for preview)."),
       asset_id: num("preview: published animation id."),
       time: num("preview: pose at this time (seconds) and pause."),
       play_seconds: num("preview: play in real time for this long."),

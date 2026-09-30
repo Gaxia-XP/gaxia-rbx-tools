@@ -7516,6 +7516,39 @@ local function poseCFrame(spec: any): CFrame?
     return CFrame.new(pos) * CFrame.fromOrientation(math.rad(rot.X), math.rad(rot.Y), math.rad(rot.Z))
 end
 
+-- Shoulder lift (R15). Pro emotes turn the arm at the real joint and lift the
+-- shoulder as the arm rises past level (High Wave: +0.19 studs at 149 degrees).
+-- Pose name (upper arm) -> the joint's up axis and the most it lifts.
+local function shoulderLifts(rig: Instance): { [string]: { up: Vector3, most: number } }
+    local out: { [string]: { up: Vector3, most: number } } = {}
+    if not rig:FindFirstChild("UpperTorso") then
+        return out
+    end
+    for _, d in ipairs(rig:GetDescendants()) do
+        if d.Name ~= "LeftShoulder" and d.Name ~= "RightShoulder" then
+            continue
+        end
+        local c0: CFrame?, p1: Instance?
+        if d:IsA("Motor6D") then
+            c0, p1 = d.C0, d.Part1
+        elseif d:IsA("AnimationConstraint") and d.Attachment0 and d.Attachment1 then
+            c0, p1 = d.Attachment0.CFrame, d.Attachment1.Parent
+        end
+        if c0 and p1 and p1:IsA("BasePart") then
+            out[p1.Name] = { up = c0:VectorToObjectSpace(Vector3.yAxis), most = 0.2 * p1.Size.X }
+        end
+    end
+    return out
+end
+
+-- Lift for an arm turned by `cf`: none up to level, easing to the most at 150 degrees.
+local function shoulderLift(cf: CFrame, lift: { up: Vector3, most: number }): Vector3
+    local down = -lift.up
+    local raised = math.deg(math.acos(math.clamp(cf.Rotation:VectorToWorldSpace(down):Dot(down), -1, 1)))
+    local t = math.clamp((raised - 90) / 60, 0, 1)
+    return lift.up * (lift.most * t * t * (3 - 2 * t))
+end
+
 handlers.anim_create = function(payload)
     local rig = resolvePath(payload.rig)
     if not rig then
@@ -7585,6 +7618,8 @@ handlers.anim_create = function(payload)
         ks.Priority = enumFrom(Enum.AnimationPriority, payload.priority or "Action") or Enum.AnimationPriority.Action
         local keyframes: { Keyframe } = {}
         local keyed: { { [string]: CFrame } } = {}
+        local lifts = shoulderLifts(rig)
+        local lifted = 0
         for _, spec in ipairs(specs) do
             local kf = Instance.new("Keyframe")
             kf.Time = tonumber(spec.time) :: number
@@ -7612,6 +7647,14 @@ handlers.anim_create = function(payload)
             local set: { [string]: CFrame } = {}
             for name, poseSpec in pairs(spec.poses or {}) do
                 local cf = poseCFrame(poseSpec)
+                local lift = lifts[name]
+                if cf and lift and poseSpec.position == nil then
+                    local up = shoulderLift(cf, lift)
+                    if up.Magnitude > 1e-3 then
+                        cf = CFrame.new(up) * cf
+                        lifted += 1
+                    end
+                end
                 if cf then
                     local pose = getPose(name, 0)
                     pose.Weight = 1
@@ -7691,6 +7734,7 @@ handlers.anim_create = function(payload)
             length = r3(length),
             keyframes = #keyframes,
             markers = markerCount,
+            shoulder_lifts = if lifted > 0 then lifted else nil,
             warnings = if #warnings > 0 then warnings else nil,
         }
     end)

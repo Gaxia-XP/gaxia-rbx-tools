@@ -46,6 +46,11 @@ Rotations are `[x, y, z]` degrees in each joint's frame; `[0,0,0]` is the rest p
 
 Keep joints inside human limits (elbow 0–150°, knee 0 to −150°, neck ±60°). A warning appears for rotations above 170°: that's usually a degrees/radians mix-up.
 
+Raised arms:
+- R15 arms turn at the torso's edge, in Studio and in games alike.
+- Arms raised straight up (140–180°) pinch the head. Raise them out to the sides instead, about 100–125° of Z, and bend the elbow or turn the arm (X/Y) for height.
+- Past level, `create` lifts the shoulder by itself, up to 0.2 studs at 150°, as pro emotes do. A pose that sets its own `position` on the upper arm keeps that position.
+
 ## 4. Timing, easing, and the principles
 
 `animation create` keyframes: `[{time, poses: {Part: {rotation, position}}, easing, direction}]`. A pose's easing shapes its move **to the next keyframe**. Default: `CubicV2` + `InOut` (smooth start and stop).
