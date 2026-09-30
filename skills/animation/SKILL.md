@@ -109,6 +109,15 @@ For each leg, write `v` = the ankle target minus the hip, in the LowerTorso's fr
 
 Keep the pelvis low enough that `|v| < L1 + L2`: a wider stance needs the pelvis lower. Stand the feet slightly apart for dances: about 0.2 studs further out on each side.
 
+**Fluid loops (dances, idles).** Poses keyed every beat with CubicV2 ease to a stop on each key, so the body moves like a robot. For a smooth loop:
+- Drive each joint with a continuous curve instead: a bounce `0.5 + 0.5·cos(2π·t/beat)` and a sway `cos(2π·t/(2·beat))`.
+- Lag each child behind its parent: pelvis 0, chest +0.06 s, arms +0.08, head +0.1, forearms +0.13, hands +0.18.
+- Blend the big moves (arms up, a dip) with smoothstep weights.
+- Sample every 1/30 s from a `script run` into Linear keys (the IK above fits in the same loop).
+- The length must be a whole number of sway periods, so the loop closes.
+- To blend into a pose rotated near 180° away, a plain `Lerp` can flip sides from frame to frame. Travel a fixed path and fade the moving part out as a small offset: `W:Lerp(up, u) * CFrame.new():Lerp(W:Inverse() * groove, 1 - u)`.
+- Check it by sampling hand and head positions at 60 Hz. A spike in their second difference far above the 90th percentile is a pop.
+
 ## 5. Author and check
 
 1. **Block**: key poses only, `easing: "Constant"`. For each key time: `animation preview rig=… animation=… time=t`, `view camera preset=front target=<rig>`, `view screenshot`; also check `right` for depth. Fix poses until each reads on its own.
