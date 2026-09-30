@@ -1,6 +1,15 @@
-# Roblox MCP (v7.9.0)
+# Roblox MCP (v7.10.0)
 
 🇬🇧 [English README](README.md)
+
+### v7.10.0 — ยกไหล่อัตโนมัติเมื่อยกแขนสูง และโน้ตท่าเต้นใน skill animation
+- **ยกไหล่:** `animation create` ยกไหล่ของ rig R15 ขึ้นเล็กน้อยเมื่อแขนยกเกินระดับไหล่ (0 ที่ 90° ค่อยๆ ขึ้นถึง 0.2 × ความกว้างแขนที่ 150°) เหมือน emote ของมือโปร ข้อต่อยังอยู่ที่เดิม และท่าที่ใส่ `position` เองไม่ถูกแตะ ผลลัพธ์บอกจำนวนใน `shoulder_lifts` (#52)
+- **skill animation:** เพิ่มวิธีต่อไปนี้ (#52)
+  - ยกแขนสุดแบบบิดแขนเหมือน Celebrate
+  - ใบหน้ายิ้มผ่าน `FaceControls`
+  - เท้าติดพื้นด้วย IK ขา
+  - ท่าวนที่ลื่นไม่แข็งแบบ robot: ใช้เส้นโค้งต่อเนื่องที่ส่วนปลายช้ากว่าส่วนต้นเล็กน้อย แล้ว bake ที่ 30 fps
+- **อัปเดตจาก v7.9.x:** รัน `/roblox-mcp:setup` แล้ว reload plugin ใน Studio
 
 ### v7.9.0 — เปลี่ยนชื่อ plugin และ add-on จาก Multi-AI เป็น Roblox MCP
 - **plugin ของ Studio:** ไฟล์ชื่อ `RobloxMCP.lua` แล้ว (เดิม `MultiAIPlugin.lua`) รายการ plugin ใน Studio จึงขึ้นว่า RobloxMCP (#49)
