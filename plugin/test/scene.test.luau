@@ -183,6 +183,12 @@ check("past 0.5 floats on purpose", hoverVerdict({ 0.51, 2 }) == nil)
 check("nothing below", hoverVerdict({}) == nil)
 check("slightly inside rests", hoverVerdict({ -0.004 }) == "rests")
 
+-- goalTargets
+local tg = goalTargets(true, Vector3.new(-2, 0, -2), Vector3.new(2, 1, 2))
+check("a part is reached on its top", #tg == 1 and near(tg[1].X, 0) and near(tg[1].Y, 4) and near(tg[1].Z, 0), #tg)
+tg = goalTargets(false, Vector3.new(-10, 0, -10), Vector3.new(10, 11, 10))
+check("a model is reached on its top or at its base", #tg == 2 and near(tg[1].Y, 14) and near(tg[2].Y, 3) and near(tg[2].X, 0), #tg)
+
 -- lightStacks
 local st = lightStacks({
     { pos = Vector3.new(0, 0, 0), range = 10 },

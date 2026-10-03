@@ -3400,6 +3400,19 @@ local function hoverVerdict(dists: { number }): (string?, number?)
     return nil, nil
 end
 
+-- Where a walking path may end to reach a goal with bounds mn..mx: a part is a
+-- place to stand, so its top; a model or folder is reached at its top or at
+-- its base (a house through its door). Pathfinding drops each point onto the
+-- surface below it.
+local function goalTargets(standOn: boolean, mn: Vector3, mx: Vector3): { Vector3 }
+    local x, z = (mn.X + mx.X) / 2, (mn.Z + mx.Z) / 2
+    local top = Vector3.new(x, mx.Y + 3, z)
+    if standOn then
+        return { top }
+    end
+    return { top, Vector3.new(x, mn.Y + 3, z) }
+end
+
 -- For each light {pos, range}, how many of the lights reach its position
 -- (itself included): a crowded spot renders every one of their shadow maps.
 local function lightStacks(lights: { any }): { number }
@@ -3552,7 +3565,7 @@ handlers.build_lint = function(payload)
                 table.insert(notes, "unreachable: checked the first 10 goals")
                 break
             elseif mn and mx then
-                table.insert(targets, { goal = goal, at = Vector3.new((mn.X + mx.X) / 2, mx.Y + 3, (mn.Z + mx.Z) / 2) })
+                table.insert(targets, { goal = goal, at = goalTargets(goal:IsA("BasePart"), mn, mx) })
             else
                 table.insert(errors, `goal has no parts: {pathOf(goal)}`)
             end
@@ -3564,12 +3577,19 @@ handlers.build_lint = function(payload)
             local spawn = spawns[si]
             local from = spawn.Position + Vector3.new(0, spawn.Size.Y / 2 + 3, 0)
             for _, t in ipairs(targets) do
-                local path = PathfindingService:CreatePath({ AgentRadius = 2, AgentHeight = 5, AgentCanJump = true, AgentJumpHeight = 7.2, AgentMaxSlope = 89 })
-                local ok = pcall(function()
-                    path:ComputeAsync(from, t.at)
-                end)
-                if not ok or path.Status ~= Enum.PathStatus.Success then
-                    local status = if ok then path.Status.Name else "ComputeAsync failed"
+                local status: string? = nil
+                for _, at in ipairs(t.at) do
+                    local path = PathfindingService:CreatePath({ AgentRadius = 2, AgentHeight = 5, AgentCanJump = true, AgentJumpHeight = 7.2, AgentMaxSlope = 89 })
+                    local ok = pcall(function()
+                        path:ComputeAsync(from, at)
+                    end)
+                    if ok and path.Status == Enum.PathStatus.Success then
+                        status = nil
+                        break
+                    end
+                    status = if ok then path.Status.Name else "ComputeAsync failed"
+                end
+                if status then
                     report("unreachable", t.goal, `no walking path from {pathOf(spawn)} ({status}); pathfinding rarely routes jumps, so check each gap on the way by hand (a jump is about 7 studs up and 8 across)`)
                 end
             end
