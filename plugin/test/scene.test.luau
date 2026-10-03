@@ -61,6 +61,12 @@ check("turned plank hits cube on its line", boxesTouch(box({ 0, 0, 0 }, { 10, 1,
 local diag = math.sqrt(2)
 check("turned cubes corner to corner apart", not boxesTouch(box({ 0, 0, 0 }, { 2, 2, 2 }, { 0, 45, 0 }), box({ 2 * diag + 0.1, 0, 0 }, { 2, 2, 2 }, { 0, 45, 0 }), 0.05))
 check("turned cubes corner to corner touch", boxesTouch(box({ 0, 0, 0 }, { 2, 2, 2 }, { 0, 45, 0 }), box({ 2 * diag + 0.02, 0, 0 }, { 2, 2, 2 }, { 0, 45, 0 }), 0.05))
+-- two cubes' ridges cross like an X: A's top ridge runs along z, B's bottom
+-- ridge along x. Only the cross product of those edges (the y axis) separates
+-- them; every face axis still overlaps.
+local ridgeA = box({ 0, 0, 0 }, { 2, 2, 2 }, { 0, 0, 45 })
+check("crossed ridges 0.3 apart", not boxesTouch(ridgeA, box({ 0, 2 * diag + 0.3, 0 }, { 2, 2, 2 }, { 45, 0, 0 }), 0.05))
+check("crossed ridges 0.03 apart touch", boxesTouch(ridgeA, box({ 0, 2 * diag + 0.03, 0 }, { 2, 2, 2 }, { 45, 0, 0 }), 0.05))
 
 -- clipHalf / polyArea
 local square = { { -1, -1 }, { 1, -1 }, { 1, 1 }, { -1, 1 } }
