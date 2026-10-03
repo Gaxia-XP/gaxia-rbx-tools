@@ -164,8 +164,16 @@ function build(a) {
         spacing: a.spacing, scale_range: a.scale_range, random_rotation: a.random_rotation ?? true,
         align_normal: a.align_normal, max_slope: a.max_slope, surfaces: a.surfaces, parent: a.parent,
       }));
-    case "lint":
-      return plugin("build_lint", clean({ paths: isList(a.paths) ? a.paths : undefined, goals: isList(a.goals) ? a.goals : undefined }));
+    case "lint": {
+      // A bare string is one entry. An empty `paths` is refused: dropping it
+      // would quietly check all of Workspace, other agents' zones included.
+      const listed = (v) => (typeof v === "string" ? [v] : v);
+      const paths = listed(a.paths), goals = listed(a.goals);
+      if (Array.isArray(paths) && paths.length === 0) {
+        return { kind: "error", error: "build lint: `paths` is empty. List what to check, or leave `paths` out to check all of Workspace." };
+      }
+      return plugin("build_lint", clean({ paths: isList(paths) ? paths : undefined, goals: isList(goals) ? goals : undefined }));
+    }
   }
 }
 

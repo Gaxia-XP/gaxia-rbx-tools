@@ -317,8 +317,16 @@ test("ui export and structure merges pass their options through", () => {
   assert.equal(plain.prune, undefined);
 });
 
-test("build lint passes paths and goals and drops empty lists", () => {
+test("build lint passes paths and goals, takes a bare string as one entry, and drops empty goals", () => {
   assert.deepEqual(translate("build", { action: "lint", paths: ["Workspace.Map"], goals: ["Workspace.Goal"] }).payload,
     { paths: ["Workspace.Map"], goals: ["Workspace.Goal"] });
-  assert.deepEqual(translate("build", { action: "lint", paths: [], goals: [] }).payload, {});
+  assert.deepEqual(translate("build", { action: "lint", paths: "Workspace.Map.Harbor", goals: "Workspace.Goal" }).payload,
+    { paths: ["Workspace.Map.Harbor"], goals: ["Workspace.Goal"] });
+  assert.deepEqual(translate("build", { action: "lint", goals: [] }).payload, {});
+});
+
+test("build lint refuses an empty paths list instead of checking all of Workspace", () => {
+  const d = translate("build", { action: "lint", paths: [] });
+  assert.equal(d.kind, "error");
+  assert.match(d.error, /`paths` is empty/);
 });
