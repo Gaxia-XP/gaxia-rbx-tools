@@ -3076,6 +3076,132 @@ handlers.build_scatter = function(payload)
         return out
     end)
 end
+
+-- -- lint -------------------------------------------------------------------
+-- Read-only checks of a 3D scene. The geometry below is plain Luau (the unit
+-- tests run it with datatype mocks); build_lint feeds it the place's parts and
+-- casts rays only to ask what lies under a part (terrain, meshes, any shape).
+
+-- Thresholds. [Choice] marks a number picked here, not measured; change it
+-- with the test that pins it.
+local LINT = {
+    TOUCH = 0.05, -- studs: a gap this small still touches
+    HOVER_MAX = 2, -- studs: a group whose nearest surface below is farther floats on purpose
+    PLANE_EPS = 0.01, -- studs: faces closer than this flicker against each other [Choice]
+    MIN_AREA = 0.01, -- square studs of shared face before z-fighting counts
+    SHADOW_STACK = 4, -- shadow-casting lights that may reach one spot [Choice]
+    SMALL_PARTS = 5000, -- building skill, section 8
+    LARGE_PARTS = 20000,
+    CELL = 8, -- studs per grid cell when pairing boxes
+    BIG_CELLS = 512, -- a box over this many cells (a baseplate) is paired directly
+    MAX_ISSUES = 60,
+}
+
+-- A part's oriented box: center `c`, unit axes `ax`, half sizes `h`, and the
+-- world-aligned box `mn`..`mx` around it.
+local function lintBox(cf: CFrame, size: Vector3): any
+    local x, y, z = cf:VectorToWorldSpace(Vector3.xAxis), cf:VectorToWorldSpace(Vector3.yAxis), cf:VectorToWorldSpace(Vector3.zAxis)
+    local h = { size.X / 2, size.Y / 2, size.Z / 2 }
+    local e = Vector3.new(
+        math.abs(x.X) * h[1] + math.abs(y.X) * h[2] + math.abs(z.X) * h[3],
+        math.abs(x.Y) * h[1] + math.abs(y.Y) * h[2] + math.abs(z.Y) * h[3],
+        math.abs(x.Z) * h[1] + math.abs(y.Z) * h[2] + math.abs(z.Z) * h[3]
+    )
+    local c = cf.Position
+    return { c = c, ax = { x, y, z }, h = h, mn = c - e, mx = c + e }
+end
+
+-- Pairs {i, j} (i < j, sorted) of boxes whose world boxes, grown by eps,
+-- overlap. A uniform grid finds the candidates; a box spanning more than
+-- LINT.BIG_CELLS cells is tested against every box instead of filling the grid.
+local function lintPairs(boxes: { any }, eps: number): { { number } }
+    local count = #boxes
+    local grid: { [string]: { number } } = {}
+    local big: { number } = {}
+    for i, bx in ipairs(boxes) do
+        local x0, x1 = math.floor((bx.mn.X - eps) / LINT.CELL), math.floor((bx.mx.X + eps) / LINT.CELL)
+        local y0, y1 = math.floor((bx.mn.Y - eps) / LINT.CELL), math.floor((bx.mx.Y + eps) / LINT.CELL)
+        local z0, z1 = math.floor((bx.mn.Z - eps) / LINT.CELL), math.floor((bx.mx.Z + eps) / LINT.CELL)
+        if (x1 - x0 + 1) * (y1 - y0 + 1) * (z1 - z0 + 1) > LINT.BIG_CELLS then
+            table.insert(big, i)
+        else
+            for gx = x0, x1 do
+                for gy = y0, y1 do
+                    for gz = z0, z1 do
+                        local key = `{gx},{gy},{gz}`
+                        local cell = grid[key]
+                        if not cell then
+                            cell = {}
+                            grid[key] = cell
+                        end
+                        table.insert(cell, i)
+                    end
+                end
+            end
+        end
+    end
+    local seen: { [number]: boolean } = {}
+    local out: { { number } } = {}
+    local function consider(i: number, j: number)
+        if i == j then
+            return
+        end
+        if i > j then
+            i, j = j, i
+        end
+        local key = i * (count + 1) + j
+        if seen[key] then
+            return
+        end
+        seen[key] = true
+        local a, b = boxes[i], boxes[j]
+        if a.mn.X - eps <= b.mx.X and b.mn.X - eps <= a.mx.X
+            and a.mn.Y - eps <= b.mx.Y and b.mn.Y - eps <= a.mx.Y
+            and a.mn.Z - eps <= b.mx.Z and b.mn.Z - eps <= a.mx.Z then
+            table.insert(out, { i, j })
+        end
+    end
+    for _, cell in pairs(grid) do
+        for p = 1, #cell do
+            for q = p + 1, #cell do
+                consider(cell[p], cell[q])
+            end
+        end
+    end
+    for _, i in ipairs(big) do
+        for j = 1, count do
+            consider(i, j)
+        end
+    end
+    table.sort(out, function(p, q)
+        return p[1] < q[1] or (p[1] == q[1] and p[2] < q[2])
+    end)
+    return out
+end
+
+-- Do two oriented boxes overlap or come within eps of each other? Separating
+-- axis test over both boxes' face axes and the cross products of their edges.
+local function boxesTouch(a: any, b: any, eps: number): boolean
+    local d = b.c - a.c
+    local axes: { Vector3 } = { a.ax[1], a.ax[2], a.ax[3], b.ax[1], b.ax[2], b.ax[3] }
+    for i = 1, 3 do
+        for j = 1, 3 do
+            local cross = a.ax[i]:Cross(b.ax[j])
+            if cross.Magnitude > 1e-6 then
+                table.insert(axes, cross.Unit)
+            end
+        end
+    end
+    for _, l in ipairs(axes) do
+        local ra = a.h[1] * math.abs(a.ax[1]:Dot(l)) + a.h[2] * math.abs(a.ax[2]:Dot(l)) + a.h[3] * math.abs(a.ax[3]:Dot(l))
+        local rb = b.h[1] * math.abs(b.ax[1]:Dot(l)) + b.h[2] * math.abs(b.ax[2]:Dot(l)) + b.h[3] * math.abs(b.ax[3]:Dot(l))
+        if math.abs(d:Dot(l)) > ra + rb + eps then
+            return false
+        end
+    end
+    return true
+end
+
 end -- build
 
 -- ---------------------------------------------------------------------------
