@@ -160,17 +160,18 @@ const BUILD = {
     "• weld: weld each of `paths` to `root` keeping current offsets (`weld_type`: WeldConstraint default, Weld, or Motor6D with C0 computed). With a Model as `root` and no `paths`, welds all its parts to its PrimaryPart.\n" +
     "• collision: put `paths` in collision `group`; `rules` [{a, b, collide}] set which groups collide.\n" +
     "• voxels: pixel/voxel art from `grid` (rows of characters, top row first) or `layers` (horizontal slices from the bottom up; in each slice the top row is the back) + `palette` {char: \"#hex\" | {color, material, transparency}} (default material SmoothPlastic); `size` studs per voxel; `origin` = center of the bottom-left voxel as seen from the front (-Z side; columns run toward -X); `plane` xy (upright sprite facing -Z, default) or xz (lying flat); `parent`, `name`. Equal neighbors merge into one part.\n" +
-    "• scatter: place `count` random clones of `templates` on surfaces between `min` and `max` (raycast down), with `seed`, `spacing`, `scale_range` [min,max], `random_rotation`, `align_normal`, `max_slope` degrees, `surfaces` (material names), `parent`.",
+    "• scatter: place `count` random clones of `templates` on surfaces between `min` and `max` (raycast down), with `seed`, `spacing`, `scale_range` [min,max], `random_rotation`, `align_normal`, `max_slope` degrees, `surfaces` (material names), `parent`.\n" +
+    "• lint: check `paths` (default Workspace) without changing anything: parts hovering 0.05-2 studs above a surface, unanchored parts nothing holds, z-fighting faces, exact duplicates, spots where over 4 shadow-casting lights stack, the part budget (5,000 small map / 20,000 large), and walking paths from each SpawnLocation to `goals`. Each issue says its fix.",
   inputSchema: {
     type: "object",
     properties: {
-      action: action(["align", "drop", "pivot", "group", "csg", "weld", "collision", "voxels", "scatter"]),
+      action: action(["align", "drop", "pivot", "group", "csg", "weld", "collision", "voxels", "scatter", "lint"]),
       source: str("align: the BasePart or Model to move."),
       target: str("align: the Part/Model/Folder to align against."),
       side: { type: "string", enum: ["+x", "-x", "+y", "-y", "+z", "-z"], description: "align: side of the target." },
       gap: num("align: studs between the two (default 0)."),
       keep: strs("align: axes to keep from the source's current position, e.g. [\"y\"]. csg: set [\"originals\"] to keep the input parts."),
-      paths: strs("drop/pivot/group/csg/weld/collision: instance paths."),
+      paths: strs("drop/pivot/group/csg/weld/collision: instance paths. lint: what to check (default Workspace)."),
       position: nums("pivot: new pivot position [x,y,z]."),
       rotation: nums("pivot: new rotation [rx,ry,rz] degrees."),
       look_at: nums("pivot: point to face [x,y,z]."),
@@ -202,6 +203,7 @@ const BUILD = {
       align_normal: bool("scatter: tilt to the surface normal."),
       max_slope: num("scatter: skip surfaces steeper than this (degrees)."),
       surfaces: strs("scatter: only land on these materials (e.g. Grass, LeafyGrass)."),
+      goals: strs("lint: parts or models a player must walk to from each SpawnLocation."),
     },
     required: ["action"],
   },

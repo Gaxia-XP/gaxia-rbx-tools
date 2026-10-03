@@ -43,6 +43,7 @@ const CASES = {
     collision: [{ paths: ["Workspace.Ghost"], group: "Ghosts" }, "plugin:build_collision"],
     voxels: [{ grid: ["RR"], palette: { R: "#ff0000" } }, "plugin:build_voxels"],
     scatter: [{ templates: ["ServerStorage.Tree"], count: 20, min: [-50, 100, -50], max: [50, -10, 50] }, "plugin:build_scatter"],
+    lint: [{}, "plugin:build_lint"],
   },
   terrain: {
     fill: [{ shape: "ball", material: "Grass", center: [0, 0, 0], radius: 10 }, "plugin:terrain_fill"],
@@ -314,4 +315,10 @@ test("ui export and structure merges pass their options through", () => {
   const plain = translate("ui", { action: "build", tree: {} }).payload;
   assert.equal(plain.merge, undefined);
   assert.equal(plain.prune, undefined);
+});
+
+test("build lint passes paths and goals and drops empty lists", () => {
+  assert.deepEqual(translate("build", { action: "lint", paths: ["Workspace.Map"], goals: ["Workspace.Goal"] }).payload,
+    { paths: ["Workspace.Map"], goals: ["Workspace.Goal"] });
+  assert.deepEqual(translate("build", { action: "lint", paths: [], goals: [] }).payload, {});
 });

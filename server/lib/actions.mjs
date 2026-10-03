@@ -164,6 +164,8 @@ function build(a) {
         spacing: a.spacing, scale_range: a.scale_range, random_rotation: a.random_rotation ?? true,
         align_normal: a.align_normal, max_slope: a.max_slope, surfaces: a.surfaces, parent: a.parent,
       }));
+    case "lint":
+      return plugin("build_lint", clean({ paths: isList(a.paths) ? a.paths : undefined, goals: isList(a.goals) ? a.goals : undefined }));
   }
 }
 
