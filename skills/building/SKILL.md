@@ -31,7 +31,7 @@ Obbies: first jumps 4–6 studs across, the hardest ~7–8; never beyond 8 witho
 ## 3. Blockout, then detail
 
 1. **Blockout** with plain gray Parts: floors, walls, the path, key landmarks. One `instance create` per zone with nested children, named by role (`Map.Harbor.Dock`, not `Part`).
-2. Check it: `build lint goals=[...]` (walking paths from each SpawnLocation to each goal, plus hover gaps, loose parts and z-fighting), `view camera preset=top target=Workspace.Map` for the layout, a screenshot from the player's height at spawn. Pathfinding can't route jumps: check gaps with `inspect` bounds.
+2. Check it: `build lint goals=[...]` (walking paths from each SpawnLocation, or from `start`, to each goal: a part to stand on, a model to reach, or an `"x,y,z"` spot; plus hover gaps, loose parts and z-fighting), `view camera preset=top target=Workspace.Map` for the layout, a screenshot from the player's height at spawn. Pathfinding can't route jumps: check gaps with `inspect` bounds.
 3. **Show the user the blockout** before detailing when the layout was not fully specified.
 4. **Detail** in passes: shapes (CSG cut-outs, wedges, cylinders), then materials and colors from the palette, then props, then decoration.
 
