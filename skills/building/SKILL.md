@@ -31,7 +31,7 @@ Obbies: first jumps 4–6 studs across, the hardest ~7–8; never beyond 8 witho
 ## 3. Blockout, then detail
 
 1. **Blockout** with plain gray Parts: floors, walls, the path, key landmarks. One `instance create` per zone with nested children, named by role (`Map.Harbor.Dock`, not `Part`).
-2. Check it: `explore pathfind` from spawn to each goal (it can't route jumps; check gaps with `inspect` bounds), `view camera preset=top target=Workspace.Map` for the layout, a screenshot from the player's height at spawn.
+2. Check it: `build lint goals=[...]` (walking paths from each SpawnLocation to each goal, plus hover gaps, loose parts and z-fighting), `view camera preset=top target=Workspace.Map` for the layout, a screenshot from the player's height at spawn. Pathfinding can't route jumps: check gaps with `inspect` bounds.
 3. **Show the user the blockout** before detailing when the layout was not fully specified.
 4. **Detail** in passes: shapes (CSG cut-outs, wedges, cylinders), then materials and colors from the palette, then props, then decoration.
 
@@ -82,10 +82,11 @@ ServerStorage/Assets/{Props, Templates}
 - Unanchored parts cost physics; keep them to what must move.
 - Big maps: enable `Workspace.StreamingEnabled` and keep gameplay-critical objects close to where they're used.
 - Lights with shadows and particle emitters add up; see the audio-vfx skill budgets.
+- `build lint` counts the parts against these budgets and flags spots where more than 4 shadow-casting lights reach.
 
 ## 9. Verify
 
-- Numbers first: `explore inspect` bounds for sizes and gaps, `explore raycast` for "is there ground here", `explore pathfind` for reachability.
+- Numbers first: `build lint` (with `goals`) for the whole scene, `explore inspect` bounds for sizes and gaps, `explore raycast` for "is there ground here", `explore pathfind` for one route.
 - Then pixels: `view camera preset=isometric target=<zone>` + `view screenshot`, one from the top, and one at player height from the spawn. Compare with the references (`design show`).
 - `view clear` before reporting.
 
@@ -96,3 +97,4 @@ ServerStorage/Assets/{Props, Templates}
 - [ ] Organized, uniquely named, anchored; decor non-collidable.
 - [ ] Lighting preset applied and tuned.
 - [ ] Within the part budget; screenshots from the key angles taken.
+- [ ] `build lint` (with `goals`) reports nothing, or only issues that are on purpose.
