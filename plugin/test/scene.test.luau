@@ -24,7 +24,7 @@ end
 
 -- thresholds the docs quote
 check("budget numbers", LINT.SMALL_PARTS == 5000 and LINT.LARGE_PARTS == 20000 and LINT.SHADOW_STACK == 4)
-check("hover range", LINT.TOUCH == 0.05 and LINT.HOVER_MAX == 2)
+check("hover range", LINT.TOUCH == 0.05 and LINT.HOVER_MAX == 0.5)
 
 -- lintBox
 local b = box({ 0, 0, 0 }, { 4, 2, 2 })
@@ -165,9 +165,9 @@ local v, d = hoverVerdict({ 0.3, 0.5 })
 check("hovers by the nearest", v == "hovers" and near(d, 0.3), tostring(v) .. " " .. tostring(d))
 check("0.05 still rests", hoverVerdict({ 0.3, 0.05 }) == "rests")
 check("0.06 hovers", hoverVerdict({ 0.06 }) == "hovers")
-v, d = hoverVerdict({ 2 })
-check("hovers at exactly 2", v == "hovers" and near(d, 2))
-check("past 2 floats on purpose", hoverVerdict({ 2.01, 5 }) == nil)
+v, d = hoverVerdict({ 0.5 })
+check("hovers at exactly 0.5", v == "hovers" and near(d, 0.5))
+check("past 0.5 floats on purpose", hoverVerdict({ 0.51, 2 }) == nil)
 check("nothing below", hoverVerdict({}) == nil)
 check("slightly inside rests", hoverVerdict({ -0.004 }) == "rests")
 

@@ -3085,10 +3085,10 @@ end
 -- Thresholds. [Choice] marks a number picked here, not measured; change it
 -- with the test that pins it.
 local LINT = {
-    TOUCH = 0.05, -- studs: a gap this small still touches
-    HOVER_MAX = 2, -- studs: a group whose nearest surface below is farther floats on purpose
+    TOUCH = 0.05, -- studs: a gap this small still touches [Choice]
+    HOVER_MAX = 0.5, -- studs: a group whose nearest surface below is farther floats on purpose [Choice]
     PLANE_EPS = 0.01, -- studs: faces closer than this flicker against each other [Choice]
-    MIN_AREA = 0.01, -- square studs of shared face before z-fighting counts
+    MIN_AREA = 0.01, -- square studs of shared face before z-fighting counts [Choice]
     SHADOW_STACK = 4, -- shadow-casting lights that may reach one spot [Choice]
     SMALL_PARTS = 5000, -- building skill, section 8
     LARGE_PARTS = 20000,
