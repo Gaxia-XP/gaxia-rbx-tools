@@ -3270,7 +3270,7 @@ end
 
 -- Every place where a face of box a and a face of box b lie in one plane and
 -- face the same way (they z-fight there), largest first, as {area, normal,
--- center}. Faces that meet back to back face away and don't count.
+-- center, depth}. Faces that meet back to back face away and don't count.
 local function coplanarFaces(a: any, b: any, eps: number): { any }
     local out: { any } = {}
     for ka = 1, 3 do
@@ -3283,7 +3283,8 @@ local function coplanarFaces(a: any, b: any, eps: number): { any }
                     if math.abs(planeA - planeB) < eps then
                         local area, center = faceOverlapArea(a, ka, b, kb, n)
                         if area > 0 then
-                            table.insert(out, { area = area, normal = n, center = center })
+                            -- depth: how far in from the face both parts still are
+                            table.insert(out, { area = area, normal = n, center = center, depth = math.min(a.h[ka], b.h[kb]) })
                         end
                     end
                 end
@@ -3792,16 +3793,36 @@ handlers.build_lint = function(payload)
         end
         return p:FindFirstChildWhichIsA("Decal") ~= nil or q:FindFirstChildWhichIsA("Decal") ~= nil
     end
-    -- A shared face pressed against a third visible part is hidden (two parts
-    -- on one floor share their bottom face), so its flicker never shows.
+    -- A shared face pressed against something visible is hidden (two parts on
+    -- one floor share their bottom face), so its flicker never shows. Block
+    -- parts press where their box is. Terrain, meshes and other shapes are
+    -- found by a ray from inside both parts out through the face: box queries
+    -- never return terrain, and a ray never sees what it starts inside.
     local probe = OverlapParams.new()
     probe.FilterType = Enum.RaycastFilterType.Exclude
-    local function hidden(at: Vector3, normal: Vector3, p: BasePart, q: BasePart): boolean
+    local reach = RaycastParams.new()
+    reach.FilterType = Enum.RaycastFilterType.Exclude
+    reach.IgnoreWater = true
+    local function hidden(face: any, p: BasePart, q: BasePart): boolean
+        local at, normal = face.center, face.normal
         probe.FilterDescendantsInstances = { p, q }
         for _, other in ipairs(workspace:GetPartBoundsInBox(CFrame.new(at + normal * 0.03), Vector3.new(0.02, 0.02, 0.02), probe)) do
-            if other.Transparency < 1 then
+            if other.Transparency < 1 and other:IsA("Part") and other.Shape == Enum.PartType.Block then
                 return true
             end
+        end
+        local skip: { Instance } = { p, q }
+        for _ = 1, 3 do
+            reach.FilterDescendantsInstances = skip
+            local hit = workspace:Raycast(at - normal * face.depth, normal * (face.depth + 0.05), reach)
+            if not hit then
+                return false
+            end
+            local hp = hit.Instance
+            if hp:IsA("Terrain") or not hp:IsA("BasePart") or hp.Transparency < 1 then
+                return true
+            end
+            table.insert(skip, hp)
         end
         return false
     end
@@ -3809,7 +3830,7 @@ handlers.build_lint = function(payload)
         local i, j = pr[1], pr[2]
         if (inRoots[i] or inRoots[j]) and block[i] and block[j] and shown[i] and shown[j] and looksDifferent(parts[i], parts[j]) then
             for _, face in ipairs(coplanarFaces(boxes[i], boxes[j], LINT.PLANE_EPS)) do
-                if face.area > LINT.MIN_AREA and not hidden(face.center, face.normal, parts[i], parts[j]) then
+                if face.area > LINT.MIN_AREA and not hidden(face, parts[i], parts[j]) then
                     local here, there = if inRoots[i] then i else j, if inRoots[i] then j else i
                     local facing = string.format("[%.2f, %.2f, %.2f]", face.normal.X, face.normal.Y, face.normal.Z)
                     report("z_fighting", parts[here], `a face lies in one plane with {pathOf(parts[there])}'s, overlapping {r3(face.area)} sq studs (facing {facing}): they flicker; move one at least 0.02 studs out along that face, or trim the overlap`)

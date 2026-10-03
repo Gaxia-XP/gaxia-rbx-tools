@@ -129,6 +129,9 @@ for _, f in ipairs(faces) do
 end
 check("bottom face center", bottom ~= nil and near(bottom.center.Y, 0) and near(bottom.center.X, 1.5), bottom and bottom.center.X)
 check("faces that face away share nothing", #coplanarFaces(slab, box({ 0, 1.5, 0 }, { 4, 1, 4 }), 0.01) == 0)
+check("a face's depth is how far inside both parts stay", bottom ~= nil and bottom.depth ~= nil and near(bottom.depth, 2), bottom and bottom.depth)
+local flushTop = coplanarFaces(slab, box({ 2, 0.9, 0 }, { 2, 0.2, 2 }), 0.01)[1]
+check("depth follows the thinner part", flushTop ~= nil and flushTop.depth ~= nil and near(flushTop.depth, 0.1), flushTop and flushTop.depth)
 
 -- dupKey
 local cf = CFrame.new(1, 2, 3)
