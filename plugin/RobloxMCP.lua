@@ -3202,6 +3202,90 @@ local function boxesTouch(a: any, b: any, eps: number): boolean
     return true
 end
 
+-- The part of a convex polygon (a list of {x, y}) where nx*x + ny*y <= c.
+local function clipHalf(poly: { { number } }, nx: number, ny: number, c: number): { { number } }
+    local out: { { number } } = {}
+    local count = #poly
+    for i = 1, count do
+        local p, q = poly[i], poly[i % count + 1]
+        local dp, dq = nx * p[1] + ny * p[2] - c, nx * q[1] + ny * q[2] - c
+        if dp <= 0 then
+            table.insert(out, p)
+        end
+        if (dp < 0 and dq > 0) or (dp > 0 and dq < 0) then
+            local t = dp / (dp - dq)
+            table.insert(out, { p[1] + (q[1] - p[1]) * t, p[2] + (q[2] - p[2]) * t })
+        end
+    end
+    return out
+end
+
+local function polyArea(poly: { { number } }): number
+    local sum = 0
+    for i = 1, #poly do
+        local p, q = poly[i], poly[i % #poly + 1]
+        sum += p[1] * q[2] - q[1] * p[2]
+    end
+    return math.abs(sum) / 2
+end
+
+-- Shared area of face `ka` of box a and face `kb` of box b, both facing `n`
+-- and lying in one plane: b's face clipped to a's face rectangle.
+local function faceOverlapArea(a: any, ka: number, b: any, kb: number, n: Vector3): number
+    local i1, i2 = ka % 3 + 1, (ka + 1) % 3 + 1
+    local j1, j2 = kb % 3 + 1, (kb + 1) % 3 + 1
+    local e1, e2 = a.ax[i1], a.ax[i2]
+    local fa = a.c + n * a.h[ka]
+    local fb = b.c + n * b.h[kb]
+    local poly: { { number } } = {}
+    for _, s in ipairs({ { 1, 1 }, { -1, 1 }, { -1, -1 }, { 1, -1 } }) do
+        local p = fb + b.ax[j1] * (s[1] * b.h[j1]) + b.ax[j2] * (s[2] * b.h[j2]) - fa
+        table.insert(poly, { p:Dot(e1), p:Dot(e2) })
+    end
+    local hx, hy = a.h[i1], a.h[i2]
+    poly = clipHalf(poly, 1, 0, hx)
+    poly = clipHalf(poly, -1, 0, hx)
+    poly = clipHalf(poly, 0, 1, hy)
+    poly = clipHalf(poly, 0, -1, hy)
+    return polyArea(poly)
+end
+
+-- The largest area where a face of box a and a face of box b lie in one plane
+-- and face the same way (they z-fight), with that face's outward normal; 0
+-- when no faces do. Faces that meet back to back face away and don't count.
+local function coplanarOverlap(a: any, b: any, eps: number): (number, Vector3?)
+    local best: number, bestNormal: Vector3? = 0, nil
+    for ka = 1, 3 do
+        for _, sa in ipairs({ 1, -1 }) do
+            local n = a.ax[ka] * sa
+            local planeA = n:Dot(a.c) + a.h[ka]
+            for kb = 1, 3 do
+                if math.abs(n:Dot(b.ax[kb])) > 1 - 1e-4 then
+                    local planeB = n:Dot(b.c) + b.h[kb]
+                    if math.abs(planeA - planeB) < eps then
+                        local area = faceOverlapArea(a, ka, b, kb, n)
+                        if area > best then
+                            best, bestNormal = area, n
+                        end
+                    end
+                end
+            end
+        end
+    end
+    return best, bestNormal
+end
+
+-- Parts with equal keys have the same kind (class plus shape or mesh), size
+-- and placement, to a thousandth of a stud.
+local function dupKey(kind: string, cf: CFrame, size: Vector3): string
+    local x, y, p = cf:VectorToWorldSpace(Vector3.xAxis), cf:VectorToWorldSpace(Vector3.yAxis), cf.Position
+    local function q(v: number): number
+        return math.round(v * 1000)
+    end
+    return string.format("%s|%d,%d,%d|%d,%d,%d|%d,%d,%d|%d,%d,%d", kind,
+        q(p.X), q(p.Y), q(p.Z), q(size.X), q(size.Y), q(size.Z), q(x.X), q(x.Y), q(x.Z), q(y.X), q(y.Y), q(y.Z))
+end
+
 end -- build
 
 -- ---------------------------------------------------------------------------

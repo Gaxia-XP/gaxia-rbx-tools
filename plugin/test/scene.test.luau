@@ -62,5 +62,54 @@ local diag = math.sqrt(2)
 check("turned cubes corner to corner apart", not boxesTouch(box({ 0, 0, 0 }, { 2, 2, 2 }, { 0, 45, 0 }), box({ 2 * diag + 0.1, 0, 0 }, { 2, 2, 2 }, { 0, 45, 0 }), 0.05))
 check("turned cubes corner to corner touch", boxesTouch(box({ 0, 0, 0 }, { 2, 2, 2 }, { 0, 45, 0 }), box({ 2 * diag + 0.02, 0, 0 }, { 2, 2, 2 }, { 0, 45, 0 }), 0.05))
 
+-- clipHalf / polyArea
+local square = { { -1, -1 }, { 1, -1 }, { 1, 1 }, { -1, 1 } }
+check("area of a 2x2 square", near(polyArea(square), 4))
+check("clip keeps the left half", near(polyArea(clipHalf(square, 1, 0, 0)), 2))
+check("clip on the boundary keeps all", near(polyArea(clipHalf(square, 1, 0, 1)), 4))
+check("clip past it keeps none", #clipHalf(square, 1, 0, -1.5) == 0)
+check("empty polygon area", polyArea({}) == 0)
+
+-- coplanarOverlap: a slab and a patch whose tops are flush
+local slab = box({ 0, 0.5, 0 }, { 8, 1, 8 }) -- top at y = 1
+local area, normal = coplanarOverlap(slab, box({ 0, 0.9, 0 }, { 4, 0.2, 4 }), 0.01)
+check("flush tops overlap 16", near(area, 16) and normal ~= nil and near(normal.Y, 1), area)
+area = coplanarOverlap(box({ 0, 0.9, 0 }, { 4, 0.2, 4 }), slab, 0.01)
+check("order doesn't matter", near(area, 16), area)
+area = coplanarOverlap(slab, box({ 0, 0.92, 0 }, { 4, 0.2, 4 }), 0.01)
+check("0.02 apart is not one plane", area == 0, area)
+area = coplanarOverlap(slab, box({ 0, 0.905, 0 }, { 4, 0.2, 4 }), 0.01)
+check("0.005 apart still flickers", near(area, 16), area)
+area = coplanarOverlap(slab, box({ 0, 1.5, 0 }, { 4, 1, 4 }), 0.01)
+check("stacked faces face away", area == 0, area)
+area = coplanarOverlap(slab, box({ 4, 0.9, 0 }, { 4, 0.2, 4 }), 0.01)
+check("half off the edge", near(area, 8), area)
+area = coplanarOverlap(slab, box({ 0, 0.9, 0 }, { 4, 0.2, 4 }, { 180, 0, 0 }), 0.01)
+check("upside-down patch still flush", near(area, 16), area)
+area = coplanarOverlap(slab, box({ 0, 0.9, 0 }, { 4, 0.2, 4 }, { 0, 45, 0 }), 0.01)
+check("turned patch inside the slab", near(area, 16), area)
+area = coplanarOverlap(box({ 0, 0.5, 0 }, { 2, 1, 2 }), box({ 0, 0.5, 0 }, { 2, 1, 2 }, { 0, 45, 0 }), 0.01)
+check("octagon overlap", near(area, 8 * (math.sqrt(2) - 1)), area)
+area, normal = coplanarOverlap(box({ 0, 2, 0 }, { 4, 4, 1 }), box({ 3, 2, 0 }, { 4, 4, 1 }), 0.01)
+check("walls overlap on their side faces", near(area, 4) and normal ~= nil and near(math.abs(normal.Z), 1), area)
+area = coplanarOverlap(box({ 0, 2, 0 }, { 4, 4, 1 }), box({ 5, 2, 0 }, { 4, 4, 1 }), 0.01)
+check("walls side by side don't overlap", area == 0, area)
+area = coplanarOverlap(slab, box({ 0, 0.9, 0 }, { 4, 0.2, 4 }, { 10, 0, 0 }), 0.01)
+check("tilted patch is not flush", area == 0, area)
+-- a long top face (8 x 2): the patch runs off its -x end, so both clip axes matter
+area = coplanarOverlap(box({ 0, 0.5, 0 }, { 8, 1, 2 }), box({ -2, 0.9, 0 }, { 4, 0.2, 2 }), 0.01)
+check("rectangle faces clip on both axes", near(area, 8), area)
+
+-- dupKey
+local cf = CFrame.new(1, 2, 3)
+local key = dupKey("Part:Block", cf, Vector3.new(4, 1, 2))
+check("dup same", key == dupKey("Part:Block", CFrame.new(1, 2, 3), Vector3.new(4, 1, 2)))
+check("dup size differs", key ~= dupKey("Part:Block", cf, Vector3.new(4, 1, 2.01)))
+check("dup place differs", key ~= dupKey("Part:Block", CFrame.new(1, 2, 3.01), Vector3.new(4, 1, 2)))
+check("dup turn differs", key ~= dupKey("Part:Block", cf * CFrame.Angles(0, math.rad(90), 0), Vector3.new(4, 1, 2)))
+check("dup tilt differs", key ~= dupKey("Part:Block", cf * CFrame.Angles(math.rad(90), 0, 0), Vector3.new(4, 1, 2)))
+check("dup kind differs", key ~= dupKey("Part:Ball", cf, Vector3.new(4, 1, 2)))
+check("dup below a millistud", dupKey("Part:Block", CFrame.new(0.0001, 0, 0), Vector3.one) == dupKey("Part:Block", CFrame.new(-0.0001, 0, 0), Vector3.one))
+
 print(("scene: %d passed, %d failed"):format(passed, failed))
 if failed > 0 then error("tests failed") end
