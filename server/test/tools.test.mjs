@@ -92,7 +92,7 @@ test("monetize declares every argument its translator reads", () => {
 });
 
 test("tool descriptions stay within a sane size budget", () => {
-  // 63,000 until 2026-10-04; build lint added about 550 characters.
+  // 63,000 until 2026-10-04; build lint added about 750 characters.
   const total = JSON.stringify(TOOLS).length;
   assert.ok(total < 64_000, `tool schemas are ${total} chars`);
   for (const t of TOOLS) assert.ok(t.description.length < 4000, `${t.name} description is ${t.description.length} chars`);

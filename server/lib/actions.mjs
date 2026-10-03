@@ -172,7 +172,9 @@ function build(a) {
       if (Array.isArray(paths) && paths.length === 0) {
         return { kind: "error", error: "build lint: `paths` is empty. List what to check, or leave `paths` out to check all of Workspace." };
       }
-      return plugin("build_lint", clean({ paths: isList(paths) ? paths : undefined, goals: isList(goals) ? goals : undefined }));
+      return plugin("build_lint", clean({
+        paths: isList(paths) ? paths : undefined, goals: isList(goals) ? goals : undefined, start: has(a.start) ? a.start : undefined,
+      }));
     }
   }
 }

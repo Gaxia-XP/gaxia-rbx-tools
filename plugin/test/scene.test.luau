@@ -189,6 +189,16 @@ check("a part is reached on its top", #tg == 1 and near(tg[1].X, 0) and near(tg[
 tg = goalTargets(false, Vector3.new(-10, 0, -10), Vector3.new(10, 11, 10))
 check("a model is reached on its top or at its base", #tg == 2 and near(tg[1].Y, 14) and near(tg[2].Y, 3) and near(tg[2].X, 0), #tg)
 
+-- lintPoint
+local pt = lintPoint("10, -2.5, 3")
+check("a point from x,y,z", pt ~= nil and near(pt.X, 10) and near(pt.Y, -2.5) and near(pt.Z, 3))
+pt = lintPoint("[1,2,3]")
+check("a point in brackets", pt ~= nil and near(pt.X, 1) and near(pt.Z, 3))
+check("a path is not a point", lintPoint("Workspace.Map.Goal") == nil)
+check("two numbers are not a point", lintPoint("1,2") == nil)
+check("a bad number is not a point", lintPoint("1,2,x") == nil and lintPoint("1.2.3,0,0") == nil)
+check("only strings are points", lintPoint({ 1, 2, 3 }) == nil and lintPoint(nil) == nil)
+
 -- lightStacks
 local st = lightStacks({
     { pos = Vector3.new(0, 0, 0), range = 10 },

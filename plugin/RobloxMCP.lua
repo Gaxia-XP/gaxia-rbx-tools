@@ -3413,6 +3413,23 @@ local function goalTargets(standOn: boolean, mn: Vector3, mx: Vector3): { Vector
     return { top, Vector3.new(x, mn.Y + 3, z) }
 end
 
+-- "x,y,z" (spaces and brackets allowed) as a point, else nil: goals and
+-- `start` take a point where no part marks the spot.
+local function lintPoint(s: any): Vector3?
+    if type(s) ~= "string" then
+        return nil
+    end
+    local x, y, z = string.match(s, "^%s*%[?%s*([%-%d%.]+)%s*,%s*([%-%d%.]+)%s*,%s*([%-%d%.]+)%s*%]?%s*$")
+    if not x then
+        return nil
+    end
+    local px, py, pz = tonumber(x), tonumber(y), tonumber(z)
+    if px and py and pz then
+        return Vector3.new(px, py, pz)
+    end
+    return nil
+end
+
 -- For each light {pos, range}, how many of the lights reach its position
 -- (itself included): a crowded spot renders every one of their shadow maps.
 local function lightStacks(lights: { any }): { number }
@@ -3454,7 +3471,18 @@ handlers.build_lint = function(payload)
             return { error = "nothing to check (" .. table.concat(errors, "; ") .. "): give `paths` in Workspace, or none for all of it" }
         end
     end
-    local goals, missingGoals = resolveMany(payload.goals)
+    -- Goals: paths, or "x,y,z" points where no part marks the spot
+    local goalPaths: { any } = {}
+    local pointGoals: { any } = {}
+    for _, g in ipairs(listOf(payload.goals)) do
+        local point = lintPoint(g)
+        if point then
+            table.insert(pointGoals, { label = g, at = { point } })
+        else
+            table.insert(goalPaths, g)
+        end
+    end
+    local goals, missingGoals = resolveMany(goalPaths)
     for _, p in ipairs(missingGoals) do
         table.insert(errors, `goal not found: {p}`)
     end
@@ -3507,10 +3535,10 @@ handlers.build_lint = function(payload)
     local issues: { any } = {}
     local counts: { [string]: number } = {}
     local notes: { string } = {}
-    local function report(code: string, inst: Instance, detail: string)
+    local function report(code: string, inst: Instance | string, detail: string)
         counts[code] = (counts[code] or 0) + 1
         if #issues < LINT.MAX_ISSUES then
-            table.insert(issues, { issue = code, path = pathOf(inst), detail = detail })
+            table.insert(issues, { issue = code, path = if type(inst) == "string" then inst else pathOf(inst), detail = detail })
         end
     end
 
@@ -3551,47 +3579,72 @@ handlers.build_lint = function(payload)
         report("part_budget", firstRoot, `{checked} parts: {over}. Merge repeated detail into unions, meshes or voxels{stream}`)
     end
 
-    -- unreachable: walking paths from each SpawnLocation to each goal
+    -- unreachable: walking paths from each SpawnLocation (or `start`) to each
+    -- goal
     local hint: string? = nil
-    if #goals == 0 then
-        hint = "pass goals (parts or models a player must reach) to check walking paths from each SpawnLocation"
-    elseif #spawns == 0 then
-        table.insert(notes, "unreachable: no enabled SpawnLocation in Workspace, so walking paths were not checked")
+    local targets: { any } = {}
+    for _, goal in ipairs(goals) do
+        local mn, mx = computeBounds(goal)
+        if mn and mx then
+            table.insert(targets, { label = goal, at = goalTargets(goal:IsA("BasePart"), mn, mx) })
+        else
+            table.insert(errors, `goal has no parts: {pathOf(goal)}`)
+        end
+    end
+    for _, t in ipairs(pointGoals) do
+        table.insert(targets, t)
+    end
+    local starts: { any } = {}
+    if payload.start ~= nil then
+        local point = lintPoint(payload.start)
+        local from = if point then nil else resolvePath(tostring(payload.start))
+        local mn: Vector3?, mx: Vector3? = nil, nil
+        if from then
+            mn, mx = computeBounds(from)
+        end
+        if point then
+            table.insert(starts, { label = tostring(payload.start), at = point })
+        elseif from and mn and mx then
+            table.insert(starts, { label = pathOf(from), at = goalTargets(true, mn, mx)[1] })
+        elseif from then
+            table.insert(errors, `start has no parts: {pathOf(from)}`)
+        else
+            table.insert(errors, `start not found: {payload.start}`)
+        end
     else
-        local targets: { any } = {}
-        for i, goal in ipairs(goals) do
-            local mn, mx = computeBounds(goal)
-            if i > 10 then
-                table.insert(notes, "unreachable: checked the first 10 goals")
-                break
-            elseif mn and mx then
-                table.insert(targets, { goal = goal, at = goalTargets(goal:IsA("BasePart"), mn, mx) })
-            else
-                table.insert(errors, `goal has no parts: {pathOf(goal)}`)
+        for _, spawn in ipairs(spawns) do
+            table.insert(starts, { label = pathOf(spawn), at = spawn.Position + Vector3.new(0, spawn.Size.Y / 2 + 3, 0) })
+        end
+    end
+    if payload.goals == nil then
+        hint = "pass goals (parts to stand on, models to reach, or \"x,y,z\" points) to check walking paths from each SpawnLocation"
+    elseif #targets > 0 and #starts == 0 and payload.start == nil then
+        table.insert(notes, "unreachable: no enabled SpawnLocation in Workspace, so walking paths were not checked; pass `start`")
+    end
+    if #targets > 10 then
+        table.insert(notes, "unreachable: checked the first 10 goals")
+    end
+    if #targets > 0 and #starts > 3 then
+        table.insert(notes, "unreachable: checked from the first 3 SpawnLocations")
+    end
+    for si = 1, math.min(#starts, 3) do
+        local from = starts[si]
+        for ti = 1, math.min(#targets, 10) do
+            local t = targets[ti]
+            local status: string? = nil
+            for _, at in ipairs(t.at) do
+                local path = PathfindingService:CreatePath({ AgentRadius = 2, AgentHeight = 5, AgentCanJump = true, AgentJumpHeight = 7.2, AgentMaxSlope = 89 })
+                local ok = pcall(function()
+                    path:ComputeAsync(from.at, at)
+                end)
+                if ok and path.Status == Enum.PathStatus.Success then
+                    status = nil
+                    break
+                end
+                status = if ok then path.Status.Name else "ComputeAsync failed"
             end
-        end
-        if #spawns > 3 then
-            table.insert(notes, "unreachable: checked from the first 3 SpawnLocations")
-        end
-        for si = 1, math.min(#spawns, 3) do
-            local spawn = spawns[si]
-            local from = spawn.Position + Vector3.new(0, spawn.Size.Y / 2 + 3, 0)
-            for _, t in ipairs(targets) do
-                local status: string? = nil
-                for _, at in ipairs(t.at) do
-                    local path = PathfindingService:CreatePath({ AgentRadius = 2, AgentHeight = 5, AgentCanJump = true, AgentJumpHeight = 7.2, AgentMaxSlope = 89 })
-                    local ok = pcall(function()
-                        path:ComputeAsync(from, at)
-                    end)
-                    if ok and path.Status == Enum.PathStatus.Success then
-                        status = nil
-                        break
-                    end
-                    status = if ok then path.Status.Name else "ComputeAsync failed"
-                end
-                if status then
-                    report("unreachable", t.goal, `no walking path from {pathOf(spawn)} ({status}); pathfinding rarely routes jumps, so check each gap on the way by hand (a jump is about 7 studs up and 8 across)`)
-                end
+            if status then
+                report("unreachable", t.label, `no walking path from {from.label} ({status}); pathfinding rarely routes jumps, so check each gap on the way by hand (a jump is about 7 studs up and 8 across)`)
             end
         end
     end
@@ -3943,6 +3996,9 @@ handlers.build_lint = function(payload)
         end
     end
 
+    if payload.paths == nil then
+        table.insert(notes, 1, "checked all of Workspace: pass `paths` to check one zone")
+    end
     if otherShapes > 0 then
         table.insert(notes, `z_fighting: only block parts are compared; {otherShapes} other part(s) (wedges, cylinders, meshes, unions) were not`)
     end

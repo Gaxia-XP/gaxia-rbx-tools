@@ -325,6 +325,12 @@ test("build lint passes paths and goals, takes a bare string as one entry, and d
   assert.deepEqual(translate("build", { action: "lint", goals: [] }).payload, {});
 });
 
+test("build lint passes start, a path or an x,y,z point", () => {
+  assert.deepEqual(translate("build", { action: "lint", goals: ["10,0,5"], start: "Workspace.Lobby.Pad" }).payload,
+    { goals: ["10,0,5"], start: "Workspace.Lobby.Pad" });
+  assert.deepEqual(translate("build", { action: "lint", start: "" }).payload, {});
+});
+
 test("build lint refuses an empty paths list instead of checking all of Workspace", () => {
   const d = translate("build", { action: "lint", paths: [] });
   assert.equal(d.kind, "error");

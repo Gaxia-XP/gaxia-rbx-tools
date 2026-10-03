@@ -161,7 +161,7 @@ const BUILD = {
     "• collision: put `paths` in collision `group`; `rules` [{a, b, collide}] set which groups collide.\n" +
     "• voxels: pixel/voxel art from `grid` (rows of characters, top row first) or `layers` (horizontal slices from the bottom up; in each slice the top row is the back) + `palette` {char: \"#hex\" | {color, material, transparency}} (default material SmoothPlastic); `size` studs per voxel; `origin` = center of the bottom-left voxel as seen from the front (-Z side; columns run toward -X); `plane` xy (upright sprite facing -Z, default) or xz (lying flat); `parent`, `name`. Equal neighbors merge into one part.\n" +
     "• scatter: place `count` random clones of `templates` on surfaces between `min` and `max` (raycast down), with `seed`, `spacing`, `scale_range` [min,max], `random_rotation`, `align_normal`, `max_slope` degrees, `surfaces` (material names), `parent`.\n" +
-    "• lint: check `paths` (default Workspace) without changing anything: parts hovering 0.05-0.5 studs above a surface, unanchored parts nothing holds, z-fighting faces, exact duplicates, spots where over 4 shadow-casting lights stack, the part budget (5,000 small map / 20,000 large), and walking paths from each SpawnLocation to `goals`. Each issue says its fix.",
+    "• lint: check `paths` (default Workspace) without changing anything: parts, or groups of touching parts, hovering 0.05-0.5 studs above a surface, unanchored parts nothing holds, z-fighting faces, exact duplicates, spots where over 4 shadow-casting lights stack, the part budget (5,000 small map / 20,000 large), and walking paths from each SpawnLocation (or `start`) to `goals`. Each issue says its fix.",
   inputSchema: {
     type: "object",
     properties: {
@@ -203,7 +203,8 @@ const BUILD = {
       align_normal: bool("scatter: tilt to the surface normal."),
       max_slope: num("scatter: skip surfaces steeper than this (degrees)."),
       surfaces: strs("scatter: only land on these materials (e.g. Grass, LeafyGrass)."),
-      goals: strs("lint: parts or models a player must walk to from each SpawnLocation."),
+      goals: strs("lint: parts a player must stand on, models or folders a player must reach, or \"x,y,z\" points."),
+      start: str("lint: walk from here (a path, or \"x,y,z\") instead of from each SpawnLocation."),
     },
     required: ["action"],
   },
