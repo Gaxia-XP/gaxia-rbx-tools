@@ -196,7 +196,7 @@ pt = lintPoint("[1,2,3]")
 check("a point in brackets", pt ~= nil and near(pt.X, 1) and near(pt.Z, 3))
 check("a path is not a point", lintPoint("Workspace.Map.Goal") == nil)
 check("two numbers are not a point", lintPoint("1,2") == nil)
-check("a bad number is not a point", lintPoint("1,2,x") == nil and lintPoint("1.2.3,0,0") == nil)
+check("a bad number is not a point", lintPoint("1,2,x") == nil and lintPoint("1.2.3,0,0") == nil and lintPoint("1,2,3.4.5") == nil)
 check("only strings are points", lintPoint({ 1, 2, 3 }) == nil and lintPoint(nil) == nil)
 
 -- lightStacks
