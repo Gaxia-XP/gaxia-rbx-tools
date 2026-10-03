@@ -3728,9 +3728,9 @@ handlers.build_lint = function(payload)
     -- on one floor share their bottom face), so its flicker never shows.
     local probe = OverlapParams.new()
     probe.FilterType = Enum.RaycastFilterType.Exclude
-    local function hidden(at: Vector3, n: Vector3, p: BasePart, q: BasePart): boolean
+    local function hidden(at: Vector3, normal: Vector3, p: BasePart, q: BasePart): boolean
         probe.FilterDescendantsInstances = { p, q }
-        for _, other in ipairs(workspace:GetPartBoundsInBox(CFrame.new(at + n * 0.03), Vector3.new(0.02, 0.02, 0.02), probe)) do
+        for _, other in ipairs(workspace:GetPartBoundsInBox(CFrame.new(at + normal * 0.03), Vector3.new(0.02, 0.02, 0.02), probe)) do
             if other.Transparency < 1 then
                 return true
             end
