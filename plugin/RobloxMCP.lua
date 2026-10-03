@@ -3286,6 +3286,96 @@ local function dupKey(kind: string, cf: CFrame, size: Vector3): string
         q(p.X), q(p.Y), q(p.Z), q(size.X), q(size.Y), q(size.Z), q(x.X), q(x.Y), q(x.Z), q(y.X), q(y.Y), q(y.Z))
 end
 
+-- Union-find over `count` items: each item's group id is the smallest index
+-- among the items its links join.
+local function lintGroups(count: number, links: { { number } }): { number }
+    local parent: { number } = table.create(count, 0)
+    for i = 1, count do
+        parent[i] = i
+    end
+    local function find(i: number): number
+        while parent[i] ~= i do
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        end
+        return i
+    end
+    for _, link in ipairs(links) do
+        local a, b = find(link[1]), find(link[2])
+        if a < b then
+            parent[b] = a
+        elseif b < a then
+            parent[a] = b
+        end
+    end
+    local out: { number } = table.create(count, 0)
+    for i = 1, count do
+        out[i] = find(i)
+    end
+    return out
+end
+
+-- Where to cast rays down from under a box: its lowest corners (pulled 10%
+-- toward the middle so a ray doesn't graze an edge) and, under a flat bottom,
+-- its middle; all at the lowest corner's height.
+local function footPoints(b: any): { Vector3 }
+    local corners: { Vector3 } = {}
+    for _, s in ipairs({ { 1, 1, 1 }, { 1, 1, -1 }, { 1, -1, 1 }, { 1, -1, -1 }, { -1, 1, 1 }, { -1, 1, -1 }, { -1, -1, 1 }, { -1, -1, -1 } }) do
+        table.insert(corners, b.c + b.ax[1] * (s[1] * b.h[1]) + b.ax[2] * (s[2] * b.h[2]) + b.ax[3] * (s[3] * b.h[3]))
+    end
+    local low = math.huge
+    for _, p in ipairs(corners) do
+        low = math.min(low, p.Y)
+    end
+    local out: { Vector3 } = {}
+    local sx, sz = 0, 0
+    for _, p in ipairs(corners) do
+        if p.Y <= low + LINT.TOUCH then
+            table.insert(out, Vector3.new(p.X + (b.c.X - p.X) * 0.1, low, p.Z + (b.c.Z - p.Z) * 0.1))
+            sx += p.X
+            sz += p.Z
+        end
+    end
+    local k = #out
+    if k >= 3 then
+        table.insert(out, Vector3.new(sx / k, low, sz / k))
+    end
+    return out
+end
+
+-- From the drops under a group's lowest parts: "rests" when one meets a
+-- surface within LINT.TOUCH, "hovers" with the gap when the nearest surface is
+-- within LINT.HOVER_MAX, else nil (nothing near below: it floats on purpose).
+local function hoverVerdict(dists: { number }): (string?, number?)
+    local nearest = math.huge
+    for _, d in ipairs(dists) do
+        if d <= LINT.TOUCH then
+            return "rests", d
+        end
+        nearest = math.min(nearest, d)
+    end
+    if nearest <= LINT.HOVER_MAX then
+        return "hovers", nearest
+    end
+    return nil, nil
+end
+
+-- For each light {pos, range}, how many of the lights reach its position
+-- (itself included): a crowded spot renders every one of their shadow maps.
+local function lightStacks(lights: { any }): { number }
+    local out: { number } = {}
+    for i, a in ipairs(lights) do
+        local reach = 0
+        for _, b in ipairs(lights) do
+            if (a.pos - b.pos).Magnitude <= b.range then
+                reach += 1
+            end
+        end
+        out[i] = reach
+    end
+    return out
+end
+
 end -- build
 
 -- ---------------------------------------------------------------------------

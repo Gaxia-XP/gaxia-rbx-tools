@@ -111,5 +111,46 @@ check("dup tilt differs", key ~= dupKey("Part:Block", cf * CFrame.Angles(math.ra
 check("dup kind differs", key ~= dupKey("Part:Ball", cf, Vector3.new(4, 1, 2)))
 check("dup below a millistud", dupKey("Part:Block", CFrame.new(0.0001, 0, 0), Vector3.one) == dupKey("Part:Block", CFrame.new(-0.0001, 0, 0), Vector3.one))
 
+-- lintGroups
+local g = lintGroups(5, { { 1, 2 }, { 2, 3 }, { 4, 5 } })
+check("groups join chains", g[1] == g[2] and g[2] == g[3] and g[4] == g[5] and g[1] ~= g[4], table.concat(g, ","))
+check("groups named by their smallest index", g[3] == 1 and g[5] == 4, table.concat(g, ","))
+g = lintGroups(4, { { 3, 4 }, { 1, 4 } })
+check("groups join late links", g[1] == 1 and g[3] == 1 and g[4] == 1 and g[2] == 2, table.concat(g, ","))
+local solo = lintGroups(3, {})
+check("groups alone", solo[1] == 1 and solo[2] == 2 and solo[3] == 3)
+
+-- footPoints
+local fp = footPoints(box({ 0, 3, 0 }, { 4, 2, 4 }))
+check("flat bottom: 4 corners and the middle", #fp == 5, #fp)
+check("flat bottom height", near(fp[1].Y, 2) and near(fp[5].Y, 2), fp[1].Y)
+check("flat bottom middle", near(fp[5].X, 0) and near(fp[5].Z, 0))
+check("corners pulled 10% in", near(math.abs(fp[1].X), 1.8) and near(math.abs(fp[1].Z), 1.8), fp[1].X)
+local tilt = footPoints(box({ 0, 3, 0 }, { 4, 2, 4 }, { 0, 0, 30 }))
+check("tilted: its lowest edge only", #tilt == 2, #tilt)
+check("tilted: at the lowest height", near(tilt[1].Y, 3 - 1 - math.cos(math.rad(30))), tilt[1].Y)
+
+-- hoverVerdict
+local v, d = hoverVerdict({ 0.3, 0.5 })
+check("hovers by the nearest", v == "hovers" and near(d, 0.3), tostring(v) .. " " .. tostring(d))
+check("0.05 still rests", hoverVerdict({ 0.3, 0.05 }) == "rests")
+check("0.06 hovers", hoverVerdict({ 0.06 }) == "hovers")
+v, d = hoverVerdict({ 2 })
+check("hovers at exactly 2", v == "hovers" and near(d, 2))
+check("past 2 floats on purpose", hoverVerdict({ 2.01, 5 }) == nil)
+check("nothing below", hoverVerdict({}) == nil)
+check("slightly inside rests", hoverVerdict({ -0.004 }) == "rests")
+
+-- lightStacks
+local st = lightStacks({
+    { pos = Vector3.new(0, 0, 0), range = 10 },
+    { pos = Vector3.new(10, 0, 0), range = 10 },
+    { pos = Vector3.new(30, 0, 0), range = 5 },
+})
+check("a light counts itself", st[3] == 1, st[3])
+check("reaching at exactly its range", st[1] == 2 and st[2] == 2, table.concat(st, ","))
+st = lightStacks({ { pos = Vector3.new(0, 0, 0), range = 20 }, { pos = Vector3.new(15, 0, 0), range = 10 } })
+check("ranges reach one way", st[1] == 1 and st[2] == 2, table.concat(st, ","))
+
 print(("scene: %d passed, %d failed"):format(passed, failed))
 if failed > 0 then error("tests failed") end
