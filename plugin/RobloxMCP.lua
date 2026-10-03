@@ -3463,7 +3463,9 @@ handlers.build_lint = function(payload)
             or (inst.Parent == workspace and string.sub(inst.Name, 1, 6) == "__MCP_") then
             continue
         end
-        if inst:IsA("Model") and inst:FindFirstChildOfClass("Humanoid") then
+        -- (Workspace is a Model too: a stray Humanoid in it doesn't make the
+        -- whole scene a character)
+        if inst ~= workspace and inst:IsA("Model") and inst:FindFirstChildOfClass("Humanoid") then
             if inside then
                 characters += 1
             end
@@ -3620,6 +3622,7 @@ handlers.build_lint = function(payload)
         end
         return nil, nil
     end
+    local partsIn: { [Instance]: number } = {} -- BaseParts per Model, counted once
     for _, gid in ipairs(order) do
         local list = members[gid]
         local reported = false
@@ -3662,12 +3665,17 @@ handlers.build_lint = function(payload)
             end
             local target: Instance = parts[biggest]
             local model = parts[biggest]:FindFirstAncestorWhichIsA("Model")
-            if model then
-                local inModel = 0
-                for _, d in ipairs(model:GetDescendants()) do
-                    if d:IsA("BasePart") then
-                        inModel += 1
+            if model and model ~= workspace then
+                local inModel = partsIn[model]
+                if inModel == nil then
+                    local count = 0
+                    for _, d in ipairs(model:GetDescendants()) do
+                        if d:IsA("BasePart") then
+                            count += 1
+                        end
                     end
+                    partsIn[model] = count
+                    inModel = count
                 end
                 local whole = inModel == #list
                 for _, i in ipairs(list) do
