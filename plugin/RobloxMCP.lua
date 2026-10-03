@@ -3229,9 +3229,26 @@ local function polyArea(poly: { { number } }): number
     return math.abs(sum) / 2
 end
 
+-- Centroid {x, y} of a polygon; {0, 0} when it has no area.
+local function polyCentroid(poly: { { number } }): (number, number)
+    local twice, cx, cy = 0, 0, 0
+    for i = 1, #poly do
+        local p, q = poly[i], poly[i % #poly + 1]
+        local cross = p[1] * q[2] - q[1] * p[2]
+        twice += cross
+        cx += (p[1] + q[1]) * cross
+        cy += (p[2] + q[2]) * cross
+    end
+    if twice == 0 then
+        return 0, 0
+    end
+    return cx / (3 * twice), cy / (3 * twice)
+end
+
 -- Shared area of face `ka` of box a and face `kb` of box b, both facing `n`
--- and lying in one plane: b's face clipped to a's face rectangle.
-local function faceOverlapArea(a: any, ka: number, b: any, kb: number, n: Vector3): number
+-- and lying in one plane (b's face clipped to a's face rectangle), and the
+-- world point at the middle of that shared area.
+local function faceOverlapArea(a: any, ka: number, b: any, kb: number, n: Vector3): (number, Vector3)
     local i1, i2 = ka % 3 + 1, (ka + 1) % 3 + 1
     local j1, j2 = kb % 3 + 1, (kb + 1) % 3 + 1
     local e1, e2 = a.ax[i1], a.ax[i2]
@@ -3247,14 +3264,15 @@ local function faceOverlapArea(a: any, ka: number, b: any, kb: number, n: Vector
     poly = clipHalf(poly, -1, 0, hx)
     poly = clipHalf(poly, 0, 1, hy)
     poly = clipHalf(poly, 0, -1, hy)
-    return polyArea(poly)
+    local cx, cy = polyCentroid(poly)
+    return polyArea(poly), fa + e1 * cx + e2 * cy
 end
 
--- The largest area where a face of box a and a face of box b lie in one plane
--- and face the same way (they z-fight), with that face's outward normal; 0
--- when no faces do. Faces that meet back to back face away and don't count.
-local function coplanarOverlap(a: any, b: any, eps: number): (number, Vector3?)
-    local best: number, bestNormal: Vector3? = 0, nil
+-- Every place where a face of box a and a face of box b lie in one plane and
+-- face the same way (they z-fight there), largest first, as {area, normal,
+-- center}. Faces that meet back to back face away and don't count.
+local function coplanarFaces(a: any, b: any, eps: number): { any }
+    local out: { any } = {}
     for ka = 1, 3 do
         for _, sa in ipairs({ 1, -1 }) do
             local n = a.ax[ka] * sa
@@ -3263,16 +3281,19 @@ local function coplanarOverlap(a: any, b: any, eps: number): (number, Vector3?)
                 if math.abs(n:Dot(b.ax[kb])) > 1 - 1e-4 then
                     local planeB = n:Dot(b.c) + b.h[kb]
                     if math.abs(planeA - planeB) < eps then
-                        local area = faceOverlapArea(a, ka, b, kb, n)
-                        if area > best then
-                            best, bestNormal = area, n
+                        local area, center = faceOverlapArea(a, ka, b, kb, n)
+                        if area > 0 then
+                            table.insert(out, { area = area, normal = n, center = center })
                         end
                     end
                 end
             end
         end
     end
-    return best, bestNormal
+    table.sort(out, function(p, q)
+        return p.area > q.area
+    end)
+    return out
 end
 
 -- Parts with equal keys have the same kind (class plus shape or mesh), size
@@ -3703,14 +3724,29 @@ handlers.build_lint = function(payload)
         end
         return p:FindFirstChildWhichIsA("Decal") ~= nil or q:FindFirstChildWhichIsA("Decal") ~= nil
     end
+    -- A shared face pressed against a third visible part is hidden (two parts
+    -- on one floor share their bottom face), so its flicker never shows.
+    local probe = OverlapParams.new()
+    probe.FilterType = Enum.RaycastFilterType.Exclude
+    local function hidden(at: Vector3, n: Vector3, p: BasePart, q: BasePart): boolean
+        probe.FilterDescendantsInstances = { p, q }
+        for _, other in ipairs(workspace:GetPartBoundsInBox(CFrame.new(at + n * 0.03), Vector3.new(0.02, 0.02, 0.02), probe)) do
+            if other.Transparency < 1 then
+                return true
+            end
+        end
+        return false
+    end
     for _, pr in ipairs(pairList) do
         local i, j = pr[1], pr[2]
         if (inRoots[i] or inRoots[j]) and block[i] and block[j] and shown[i] and shown[j] and looksDifferent(parts[i], parts[j]) then
-            local area, normal = coplanarOverlap(boxes[i], boxes[j], LINT.PLANE_EPS)
-            if normal and area > LINT.MIN_AREA then
-                local here, there = if inRoots[i] then i else j, if inRoots[i] then j else i
-                local facing = string.format("[%.2f, %.2f, %.2f]", normal.X, normal.Y, normal.Z)
-                report("z_fighting", parts[here], `a face lies in one plane with {pathOf(parts[there])}'s, overlapping {r3(area)} sq studs (facing {facing}): they flicker; move one at least 0.02 studs out along that face, or trim the overlap`)
+            for _, face in ipairs(coplanarFaces(boxes[i], boxes[j], LINT.PLANE_EPS)) do
+                if face.area > LINT.MIN_AREA and not hidden(face.center, face.normal, parts[i], parts[j]) then
+                    local here, there = if inRoots[i] then i else j, if inRoots[i] then j else i
+                    local facing = string.format("[%.2f, %.2f, %.2f]", face.normal.X, face.normal.Y, face.normal.Z)
+                    report("z_fighting", parts[here], `a face lies in one plane with {pathOf(parts[there])}'s, overlapping {r3(face.area)} sq studs (facing {facing}): they flicker; move one at least 0.02 studs out along that face, or trim the overlap`)
+                    break
+                end
             end
         end
     end

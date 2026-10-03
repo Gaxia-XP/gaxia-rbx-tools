@@ -80,7 +80,7 @@ export function creatureExamples() {
 // Each chunk runs as its own script: one Luau function holds at most 200 locals.
 export const STYLE_HELPERS = ["COMPOUND_LISTS", "newCompound", "parseSelector", "fixSelectorSpaces", "selectorSpecificity", "copyCompound", "nestSelector", "querySelectorOf", "listOf", "SCREEN_PRESETS", "screenList"];
 export const EXPORT_HELPERS = ["tidyValue", "GENERIC_NAMES", "CLASS_WORDS", "PROP_WORDS", "GEOMETRY", "CLASS_COMPONENTS", "pascal", "roleTag", "valueKey", "inferSheet"];
-export const SCENE_HELPERS = ["LINT", "lintBox", "lintPairs", "boxesTouch", "clipHalf", "polyArea", "faceOverlapArea", "coplanarOverlap", "dupKey", "lintGroups", "footPoints", "hoverVerdict", "lightStacks"];
+export const SCENE_HELPERS = ["LINT", "lintBox", "lintPairs", "boxesTouch", "clipHalf", "polyArea", "polyCentroid", "faceOverlapArea", "coplanarFaces", "dupKey", "lintGroups", "footPoints", "hoverVerdict", "lightStacks"];
 
 export const chunks = {
   helpers: () => [

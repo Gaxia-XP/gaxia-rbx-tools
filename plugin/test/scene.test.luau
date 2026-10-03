@@ -70,7 +70,14 @@ check("clip on the boundary keeps all", near(polyArea(clipHalf(square, 1, 0, 1))
 check("clip past it keeps none", #clipHalf(square, 1, 0, -1.5) == 0)
 check("empty polygon area", polyArea({}) == 0)
 
--- coplanarOverlap: a slab and a patch whose tops are flush
+-- The largest shared face of two boxes (area, normal), or 0.
+local function coplanarOverlap(a, b, eps)
+    local faces = coplanarFaces(a, b, eps)
+    if #faces == 0 then return 0, nil end
+    return faces[1].area, faces[1].normal
+end
+
+-- coplanarFaces through coplanarOverlap: a slab and a patch whose tops are flush
 local slab = box({ 0, 0.5, 0 }, { 8, 1, 8 }) -- top at y = 1
 local area, normal = coplanarOverlap(slab, box({ 0, 0.9, 0 }, { 4, 0.2, 4 }), 0.01)
 check("flush tops overlap 16", near(area, 16) and normal ~= nil and near(normal.Y, 1), area)
@@ -99,6 +106,23 @@ check("tilted patch is not flush", area == 0, area)
 -- a long top face (8 x 2): the patch runs off its -x end, so both clip axes matter
 area = coplanarOverlap(box({ 0, 0.5, 0 }, { 8, 1, 2 }), box({ -2, 0.9, 0 }, { 4, 0.2, 2 }), 0.01)
 check("rectangle faces clip on both axes", near(area, 8), area)
+
+-- polyCentroid, the overlap's center, and every shared face (coplanarFaces)
+local cx, cy = polyCentroid({ { 0, 0 }, { 4, 0 }, { 4, 2 }, { 0, 2 } })
+check("centroid of a rectangle", near(cx, 2) and near(cy, 1), cx)
+cx, cy = polyCentroid({ { 0, 0 }, { 3, 0 }, { 0, 3 } })
+check("centroid of a triangle", near(cx, 1) and near(cy, 1), cx)
+local _, center = faceOverlapArea(slab, 2, box({ 4, 0.9, 0 }, { 4, 0.2, 4 }), 2, Vector3.yAxis)
+check("overlap center sits in the shared face", center ~= nil and near(center.X, 3) and near(center.Y, 1) and near(center.Z, 0), center and center.X)
+local faces = coplanarFaces(box({ 0, 2, 0 }, { 4, 4, 1 }), box({ 3, 2, 0 }, { 4, 4, 1 }), 0.01)
+check("corner walls share four faces", #faces == 4, #faces)
+check("largest first", faces[1] ~= nil and near(faces[1].area, 4) and near(faces[#faces].area, 1), faces[1] and faces[1].area)
+local bottom = nil
+for _, f in ipairs(faces) do
+    if near(f.normal.Y, -1) then bottom = f end
+end
+check("bottom face center", bottom ~= nil and near(bottom.center.Y, 0) and near(bottom.center.X, 1.5), bottom and bottom.center.X)
+check("faces that face away share nothing", #coplanarFaces(slab, box({ 0, 1.5, 0 }, { 4, 1, 4 }), 0.01) == 0)
 
 -- dupKey
 local cf = CFrame.new(1, 2, 3)
