@@ -3336,6 +3336,24 @@ local function lintGroups(count: number, links: { { number } }): { number }
     return out
 end
 
+-- Which of `count` assemblies are held: those linked, directly or through
+-- other assemblies, to a seed (an anchored one, a vehicle, a mover). Two
+-- loose assemblies on one hinge hold nothing.
+local function lintHeld(count: number, links: { { number } }, seeds: { boolean }): { boolean }
+    local groupOf = lintGroups(count, links)
+    local seeded: { [number]: boolean } = {}
+    for i = 1, count do
+        if seeds[i] then
+            seeded[groupOf[i]] = true
+        end
+    end
+    local out: { boolean } = table.create(count, false)
+    for i = 1, count do
+        out[i] = seeded[groupOf[i]] == true
+    end
+    return out
+end
+
 -- Where to cast rays down from under a box: its lowest corners (pulled 10%
 -- toward the middle so a ray doesn't graze an edge) and, under a flat bottom,
 -- its middle; all at the lowest corner's height.
@@ -3434,14 +3452,9 @@ handlers.build_lint = function(payload)
     local inRoots: { boolean } = {}
     local lights: { any } = {}
     local spawns: { SpawnLocation } = {}
-    local held: { [BasePart]: boolean } = {}
+    local seats: { BasePart } = {}
+    local constraints: { Constraint } = {}
     local characters = 0
-    local function holdBy(att: Attachment?)
-        local host = if att then att.Parent else nil
-        if host and host:IsA("BasePart") and host.AssemblyRootPart then
-            held[host.AssemblyRootPart] = true
-        end
-    end
     local stack: { any } = { { inst = workspace, inside = isRoot[workspace] == true } }
     while #stack > 0 do
         local top = table.remove(stack) :: any
@@ -3461,14 +3474,13 @@ handlers.build_lint = function(payload)
             table.insert(inRoots, inside)
             if inst:IsA("SpawnLocation") and inst.Enabled then
                 table.insert(spawns, inst)
-            elseif inst:IsA("VehicleSeat") and inst.AssemblyRootPart then
-                held[inst.AssemblyRootPart] = true
+            elseif inst:IsA("VehicleSeat") then
+                table.insert(seats, inst)
             end
         elseif inst:IsA("Light") then
             table.insert(lights, { light = inst, inside = inside })
         elseif inst:IsA("Constraint") and inst.Enabled then
-            holdBy(inst.Attachment0)
-            holdBy(inst.Attachment1)
+            table.insert(constraints, inst)
         end
         local kids = inst:GetChildren()
         for k = #kids, 1, -1 do
@@ -3671,23 +3683,71 @@ handlers.build_lint = function(payload)
         end
     end
 
-    -- will_fall: unanchored assemblies with nothing anchored in them, and no
-    -- constraint or vehicle seat that makes them a mechanism
-    local loose: { [BasePart]: number } = {}
-    local looseOrder: { BasePart } = {}
+    -- will_fall: unanchored assemblies that nothing anchored holds, directly or
+    -- through enabled constraints (a door on a hinge in an anchored frame). A
+    -- vehicle seat, or a constraint on one attachment (a mover), makes its
+    -- assemblies a mechanism.
+    local rootIndex: { [BasePart]: number } = {}
+    local roots: { BasePart } = {}
+    local seeds: { boolean } = {}
+    local function rootOf(host: Instance?): number?
+        local root = if host and host:IsA("BasePart") then host.AssemblyRootPart else nil
+        if not root then
+            return nil
+        end
+        local known = rootIndex[root]
+        if known then
+            return known
+        end
+        table.insert(roots, root)
+        local k = #roots
+        rootIndex[root] = k
+        seeds[k] = root.Anchored
+        return k
+    end
+    local candidates: { number } = {}
     for i, p in ipairs(parts) do
-        local root = p.AssemblyRootPart
-        if inRoots[i] and not p.Anchored and root and not root.Anchored and not held[root] then
-            if not loose[root] then
-                loose[root] = 0
-                table.insert(looseOrder, root)
-            end
-            loose[root] += 1
+        local k = if inRoots[i] and not p.Anchored then rootOf(p) else nil
+        if k then
+            table.insert(candidates, k)
         end
     end
-    for _, root in ipairs(looseOrder) do
-        local c = loose[root]
-        report("will_fall", root, `unanchored, and nothing anchored holds it ({c} part{if c == 1 then "" else "s"}): it falls or gets pushed when the game runs; anchor it (instance set Anchored true) unless it should move`)
+    for _, seat in ipairs(seats) do
+        local k = rootOf(seat)
+        if k then
+            seeds[k] = true
+        end
+    end
+    local holdLinks: { { number } } = {}
+    local linked: { [number]: boolean } = {}
+    for _, c in ipairs(constraints) do
+        local a = rootOf(if c.Attachment0 then c.Attachment0.Parent else nil)
+        local b = rootOf(if c.Attachment1 then c.Attachment1.Parent else nil)
+        if a and b then
+            table.insert(holdLinks, { a, b })
+            linked[a], linked[b] = true, true
+        elseif a or b then
+            seeds[(a or b) :: number] = true
+        end
+    end
+    local heldBy = lintHeld(#roots, holdLinks, seeds)
+    local looseCount: { [number]: number } = {}
+    local looseOrder: { number } = {}
+    for _, k in ipairs(candidates) do
+        if not heldBy[k] then
+            if not looseCount[k] then
+                looseCount[k] = 0
+                table.insert(looseOrder, k)
+            end
+            looseCount[k] += 1
+        end
+    end
+    for _, k in ipairs(looseOrder) do
+        local c = looseCount[k]
+        local fix = if linked[k]
+            then "anchor the part its constraints should hang from"
+            else "anchor it"
+        report("will_fall", roots[k], `unanchored, and nothing anchored holds it{if linked[k] then ", not even through its constraints" else ""} ({c} part{if c == 1 then "" else "s"}): it falls or gets pushed when the game runs; {fix} (instance set Anchored true) unless it should move`)
     end
 
     -- duplicate: same kind, size and placement

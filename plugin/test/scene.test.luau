@@ -150,6 +150,15 @@ check("groups join late links", g[1] == 1 and g[3] == 1 and g[4] == 1 and g[2] =
 local solo = lintGroups(3, {})
 check("groups alone", solo[1] == 1 and solo[2] == 2 and solo[3] == 3)
 
+-- lintHeld
+local held = lintHeld(4, { { 1, 2 }, { 2, 3 } }, { false, false, true, false })
+check("held through a chain of constraints", held[1] and held[2] and held[3])
+check("an assembly with no link isn't held by the others", not held[4])
+held = lintHeld(2, { { 1, 2 } }, { false, false })
+check("two loose assemblies on one hinge don't hold each other up", not held[1] and not held[2])
+held = lintHeld(3, {}, { true, false, false })
+check("an anchored assembly holds only itself", held[1] and not held[2] and not held[3])
+
 -- footPoints
 local fp = footPoints(box({ 0, 3, 0 }, { 4, 2, 4 }))
 check("flat bottom: 4 corners and the middle", #fp == 5, #fp)
