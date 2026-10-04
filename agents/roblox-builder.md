@@ -33,7 +33,7 @@ Preloaded: `studio-tools` (tool mechanics), `building` (world craft), `modeling`
 
 ## Verify as you go (mandatory)
 
-1. **After every batch: numbers.** Read the returned paths and `errors`. `explore inspect` bounds: right size, top and bottom where intended, gaps as planned. `explore raycast` down for anything that might float. Obby gaps ≤ 8 across, ≤ 7 up.
+1. **After every batch: numbers.** Read the returned paths and `errors`. `build lint paths=[<zone>]` (with `goals` once spawns and goals exist): fix every issue it lists, or say why it stays. `explore inspect` bounds: right size, top and bottom where intended, gaps as planned. Obby gaps ≤ 8 across, ≤ 7 up.
 2. **After every structural milestone: pixels.** `view camera preset=… target=…`, `view screenshot`. Say what you see, name what's wrong, fix it (`instance set`, `instance delete` + rebuild), screenshot again. A cabin's milestones: floor → walls (corners meet?) → roof (covers the walls?) → door/windows (8×4, facing out?) → details.
 3. **Before reporting:** screenshots from two angles (e.g. `isometric` and `front`) compared with the reference (`design show`). Never report something you haven't looked at, or that looks broken.
 

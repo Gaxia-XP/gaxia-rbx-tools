@@ -19,7 +19,7 @@ Each tool is one discipline; `action` picks the operation. A call missing a para
 | `studio` | `status`, `list`, `attach`, `detach` (connection only; never changes the place) |
 | `explore` (read-only) | `overview`, `tree`, `inspect`, `find`, `selection`, `read_script`, `grep`, `raycast`, `region`, `pathfind`, `snapshot`, `diff` |
 | `instance` | `create`, `set`, `delete`, `clone`, `undo`, `redo` |
-| `build` | `align`, `drop`, `pivot`, `group`, `csg`, `weld`, `collision`, `voxels`, `scatter` |
+| `build` | `align`, `drop`, `pivot`, `group`, `csg`, `weld`, `collision`, `voxels`, `scatter`, `lint` |
 | `terrain` | `fill`, `replace`, `clear`, `generate` |
 | `environment` | `apply` (presets + overrides), `inspect` |
 | `script` | `write`, `edit`, `check`, `run` |
@@ -106,7 +106,7 @@ Every write is one undo step.
 ## 6. Verify, cheapest check first
 
 1. **Results.** Writes return paths, counts, and per-item `errors`/`warnings`. Read them first.
-2. **Numbers.** `inspect` bounds, `raycast`, `region`, `pathfind`, `ui lint` (`screens=["all"]`: phone to VR sizes), `ui inspect` (absolute pixel layout). Exact and cheap.
+2. **Numbers.** `inspect` bounds, `raycast`, `region`, `pathfind`, `build lint` (a scene: hover gaps, loose and duplicate parts, z-fighting, stacked shadow lights, the part budget, walking paths to `goals`), `ui lint` (`screens=["all"]`: phone to VR sizes), `ui inspect` (absolute pixel layout). Exact and cheap.
 3. **Structure.** `explore tree` (depth 1–2) or `explore diff`.
 4. **Pixels.** Frame with `view camera preset=… target=…` (fits the target automatically), then `view screenshot`. About 1–1.5k tokens per image; one well-framed shot per milestone. `front` looks at a model's front (the −Z side, where characters face); `isometric` is front-right from above.
 

@@ -92,9 +92,22 @@ test("monetize declares every argument its translator reads", () => {
 });
 
 test("tool descriptions stay within a sane size budget", () => {
+  // 63,000 until 2026-10-04; build lint added about 750 characters.
   const total = JSON.stringify(TOOLS).length;
-  assert.ok(total < 63_000, `tool schemas are ${total} chars`);
+  assert.ok(total < 64_000, `tool schemas are ${total} chars`);
   for (const t of TOOLS) assert.ok(t.description.length < 4000, `${t.name} description is ${t.description.length} chars`);
+});
+
+test("build lint declares every argument its translator reads", () => {
+  const declared = byName("build").inputSchema.properties;
+  const read = new Set();
+  translate("build", new Proxy({ action: "lint", paths: ["A"], goals: ["B"] }, {
+    get(t, k) {
+      if (typeof k === "string") read.add(k);
+      return t[k];
+    },
+  }));
+  for (const k of read) assert.ok(Object.hasOwn(declared, k), `build lint reads undeclared \`${k}\``);
 });
 
 test("playtest walk: runs from Edit mode in its own Run session with an R15 NPC", () => {
