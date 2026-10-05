@@ -197,7 +197,7 @@ cd <REPO>
 ├── sync-plugin.ps1                ← copy plugin → Studio install folder
 ├── server/
 │   ├── server.mjs                 ← MCP server entrypoint + HTTP bridge + dispatch
-│   ├── tools.mjs                  ← 17 tool schemas (แต่ละตัวมี `action`)
+│   ├── tools.mjs                  ← 18 tool schemas (แต่ละตัวมี `action`)
 │   ├── lib/actions.mjs            ← แปลง (tool, action) → คำสั่ง plugin
 │   ├── lib/design.mjs             ← design board (fetch/generate/sketch)
 │   └── os-tools.mjs               ← Win32/PowerShell helpers (screenshots, input)

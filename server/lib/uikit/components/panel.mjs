@@ -1,0 +1,176 @@
+/**
+ * server/lib/uikit/components/panel.mjs
+ * Panel: its own ScreenGui with a Screen frame and a centred window holding a
+ * header (title and close button), the After Hours rule, and a body for the
+ * content. The window is laid out on the reference screen, locked to that
+ * shape (UIAspectRatioConstraint) and stops at GROW times that size
+ * (UISizeConstraint). A body taller than the window allows scrolls; an
+ * ItemGrid takes what the other content leaves and scrolls its own cards.
+ */
+import { Tree, KIT_VERSION } from "../nodes.mjs";
+import { REF, GROW } from "../scale.mjs";
+import { addPiece, scaleOf, padding, list, r5 } from "./kit.mjs";
+import { Text } from "./text.mjs";
+import { Button } from "./button.mjs";
+import { Bar } from "./bar.mjs";
+import { Group } from "./group.mjs";
+import { ItemGrid } from "./itemgrid.mjs";
+
+export const CONTENT = { Text, Button, Bar, Group, ItemGrid };
+const WIDTH = { small: 0.5, medium: 0.7, large: 0.9 };
+const MAX_H = 0.9; // of the screen height
+const HEADER_H = 44;
+const RULE_H = 2;
+const BAR = 6; // scroll bar thickness, px
+
+/** The spec as the user gave it, without validate's bookkeeping. */
+export function specJson(n) {
+  return JSON.stringify(n, (k, v) => (k === "at" ? undefined : v));
+}
+
+/** Keep the first primary Button of a screen; later ones become secondary. */
+export function onePrimary(nodes, kit, where) {
+  let seen = false;
+  const walk = (list) => {
+    for (const c of list) {
+      if (c.use === "Button" && c.style === "primary") {
+        if (seen) {
+          c.style = "secondary";
+          kit.fixed.push(`${where}: "${c.label}" is secondary (one primary button per screen)`);
+        }
+        seen = true;
+      }
+      if (c.content) walk(c.content);
+    }
+  };
+  walk(nodes);
+}
+
+/** Lay out the body rows in a place `w` px wide, without keeping their errors. */
+function trial(kit, f) {
+  const n = kit.errors.length;
+  const out = f();
+  kit.errors.length = n;
+  return out;
+}
+
+/**
+ * @param {object} n    a validated Panel node
+ * @param {object} kit  makeKit(theme); errors, leftOut and fixed collect on it
+ * @returns {{root: string, nodes: object[]}}
+ */
+export function compilePanel(n, kit) {
+  const { theme, skin, sp } = kit;
+  const spec = specJson(n);
+  n = JSON.parse(JSON.stringify(n));
+  onePrimary(n.content, kit, n.name);
+
+  const W = WIDTH[n.size] * REF.w;
+  const close = n.close ? { use: "Button", label: theme.button.close.label, style: theme.button.close.style, at: `${n.at}.close` } : null;
+  const measureRows = (w) => n.content.map((c) => CONTENT[c.use].measure(c, kit, w));
+  const probe = trial(kit, () => measureRows(W));
+  const kRows = Math.max(0, ...probe.map((m) => m.k));
+  const closeK = close ? skin.strokePx(close.style) : 0;
+  const P = kit.pad("panelPad", Math.max(kRows, closeK));
+  const innerW = W - 2 * P;
+  const G = kit.gap("m", Math.max(kRows, closeK));
+  const gB = kit.gap("l", kRows);
+  const rule = theme.header.rule;
+  const headH = HEADER_H + (rule ? G + RULE_H : 0);
+  const bodyMax = MAX_H * REF.h - 2 * P - headH - G;
+
+  // Body: natural height, a flexible ItemGrid, or a scrolling canvas.
+  const natural = (ms) => ms.reduce((s, m) => s + m.h, 0) + gB * Math.max(0, ms.length - 1);
+  let rows = trial(kit, () => measureRows(innerW));
+  const gi = n.content.findIndex((c) => c.use === "ItemGrid");
+  let scroll = false, bodyW = innerW, bodyH = natural(rows), canvasH = 0;
+  if (gi < 0 && bodyH > bodyMax) {
+    scroll = true;
+    bodyW = innerW - 2 * (BAR + 2);
+  }
+  rows = measureRows(bodyW);
+  const heights = rows.map((m) => m.h);
+  if (scroll) {
+    canvasH = natural(rows);
+    // End the window halfway down a row: the cut row shows there is more, and no empty gap sits at the bottom.
+    let y = 0, cut = 0;
+    for (const m of rows) {
+      if (y + m.h / 2 > bodyMax) break;
+      cut = y + m.h / 2;
+      y += m.h + gB;
+    }
+    bodyH = cut || bodyMax;
+  } else if (gi >= 0) {
+    const others = natural(rows) - rows[gi].h;
+    const room = bodyMax - others;
+    if (room < rows[gi].minH) {
+      // The fewest other items (tallest first) whose leaving gives the grid a row of cards.
+      const order = rows.map((_, i) => i).filter((i) => i !== gi).sort((a, b) => rows[b].h - rows[a].h);
+      const move = [];
+      for (let left = room; left < rows[gi].minH && order.length; ) {
+        const i = order.shift();
+        move.push(`${n.content[i].at} (${n.content[i].use})`);
+        left += rows[i].h + gB;
+      }
+      kit.error(`${n.at}.content`, `the other content leaves the ItemGrid ${Math.max(0, Math.floor(room))} px and a row of cards needs ${Math.ceil(rows[gi].minH)} px`, `move ${move.join(" and ")} to another Panel`);
+    }
+    heights[gi] = Math.min(rows[gi].h, Math.max(room, rows[gi].minH));
+    bodyH = others + heights[gi];
+  } else {
+    bodyH = natural(rows);
+  }
+  const hasBody = n.content.length > 0;
+  const innerH = headH + (hasBody ? G + bodyH : 0);
+  const H = innerH + 2 * P;
+
+  const t = new Tree("ScreenGui", n.name, "Panel", { ResetOnSpawn: false, ZIndexBehavior: "Sibling", ScreenInsets: "CoreUISafeInsets", DisplayOrder: 10, Enabled: true });
+  Object.assign(t.get(n.name).attrs, { GaxiaKit_Spec: spec, GaxiaKit_Version: KIT_VERSION, GaxiaKit_Theme: theme.name });
+  const screen = t.add(n.name, "Frame", "Screen", { Size: [1, 0, 1, 0], BackgroundTransparency: 1, BorderSizePixel: 0 }, "Panel/Screen");
+  const panel = addPiece(t, screen, "Frame", "Panel", "Panel/Panel", { AnchorPoint: [0.5, 0.5], Position: [0.5, 0, 0.5, 0], Size: [r5(W / REF.w), 0, MAX_H, 0] }, skin.fill("panel"));
+  t.mod(panel, "UIAspectRatioConstraint", { AspectRatio: r5(W / H) });
+  t.mod(panel, "UISizeConstraint", { MaxSize: [r5(W * GROW), r5(H * GROW)] });
+  padding(t, panel, { l: P, r: P, t: P, b: P }, W, H);
+  list(t, panel, { vertical: true, gap: G, along: innerH, h: "Center", v: "Top" });
+
+  // Header: the title on the left and the close button on the right (the title centred when there is none).
+  const header = addPiece(t, panel, "Frame", "Header", "Panel/Header", { Size: scaleOf(innerW, HEADER_H, innerW, innerH), LayoutOrder: 1 }, skin.clear());
+  const closeM = close ? Button.measure(close, kit, innerW) : null;
+  const S = kit.size("title");
+  const titleRoom = close ? innerW - closeM.w - G : innerW;
+  if (theme.header.fill) {
+    const padX = Math.max(sp.inset(skin.textStrokePx("title")), 0.6 * S);
+    const w = close ? Math.min(kit.width("title", n.title, S) + 2 * padX, titleRoom) : innerW;
+    if (!kit.fits("title", n.title, w - 2 * padX, S)) kit.error(`${n.at}.title`, `"${n.title}" is too wide for the title bar`, `shorten it to at most ${kit.maxChars("title", n.title, w - 2 * padX)} characters`);
+    const title = addPiece(t, header, "TextLabel", "Title", "Panel/Title", { Size: scaleOf(w, HEADER_H, innerW, HEADER_H), Position: [0, 0, 0.5, 0], AnchorPoint: [0, 0.5] },
+      skin.text("title", "text", n.title), skin.fill("header"));
+    kit.from(title, `${n.at}.title`);
+    const v = (HEADER_H - kit.line(S)) / 2;
+    padding(t, title, { l: padX, r: padX, t: v, b: v }, w, HEADER_H);
+  } else {
+    if (!kit.fits("title", n.title, titleRoom, S)) kit.error(`${n.at}.title`, `"${n.title}" is too wide for the title bar`, `shorten it to at most ${kit.maxChars("title", n.title, titleRoom)} characters`);
+    kit.from(addPiece(t, header, "TextLabel", "Title", "Panel/Title", { Size: scaleOf(titleRoom, kit.line(S), innerW, HEADER_H), Position: [0, 0, 0.5, 0], AnchorPoint: [0, 0.5] },
+      skin.text("title", "text", n.title, { align: close ? "Left" : "Center" })), `${n.at}.title`);
+  }
+  if (close) Button.build(t, header, close, kit, { w: closeM.w, h: HEADER_H, pw: innerW, ph: HEADER_H, m: closeM, name: "Close", tag: "Panel/Close", place: { Position: [1, 0, 0, 0], AnchorPoint: [1, 0] } });
+  if (rule) addPiece(t, panel, "Frame", "Rule", "Panel/Rule", { Size: scaleOf(innerW, RULE_H, innerW, innerH), LayoutOrder: 2 }, skin.fill("rule"));
+  if (!hasBody) return { root: n.name, nodes: t.nodes };
+
+  // Body.
+  const along = scroll ? canvasH : bodyH;
+  let body;
+  if (scroll) {
+    body = addPiece(t, panel, "ScrollingFrame", "Body", "Panel/Body", {
+      Size: scaleOf(innerW, bodyH, innerW, innerH), LayoutOrder: 3, BackgroundTransparency: 1, BorderSizePixel: 0,
+      CanvasSize: [0, 0, r5(canvasH / innerH), 0], AutomaticCanvasSize: "None", ScrollBarThickness: BAR, VerticalScrollBarInset: "None",
+      ScrollingDirection: "Y", ScrollBarImageColor3: theme.color.textDim,
+    });
+    padding(t, body, { l: BAR + 2, r: BAR + 2 }, innerW, canvasH);
+  } else {
+    body = addPiece(t, panel, "Frame", "Body", "Panel/Body", { Size: scaleOf(innerW, bodyH, innerW, innerH), LayoutOrder: 3 }, skin.clear());
+  }
+  list(t, body, { vertical: true, gap: gB, along, h: "Center", v: "Top" });
+  n.content.forEach((c, i) => {
+    CONTENT[c.use].build(t, body, c, kit, { w: rows[i].w, h: heights[i], pw: bodyW, ph: along, order: i + 1, m: rows[i] });
+  });
+  return { root: n.name, nodes: t.nodes };
+}

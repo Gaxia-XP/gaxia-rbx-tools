@@ -1,0 +1,168 @@
+{
+ "name": "candy-night",
+ "title": "Candy Night",
+ "source": {
+  "design": "gaxia-ui/design/presets/candy-night/DESIGN.md",
+  "license": "Gaxia Studio's own preset, written in Google's DESIGN.md format (Apache-2.0 format specification); no third-party look copied"
+ },
+ "deviations": [
+  "Buttons have no darker bottom lip; depth comes from a top-lit UIGradient and an outline stroke.",
+  "No UIShadow on panels: shadows can't be read back for checks.",
+  "Icons without an uploaded asset are glyph tiles: the preset's icon set isn't uploaded.",
+  "Item cards carry a secondary (gold) Buy button; the preset keeps one lime Buy per screen in a detail panel.",
+  "World GUIs (nameplates, markers, signs) are new and use surface fills with white text.",
+  "Corner radii are the preset's px values and don't scale with the screen."
+ ],
+ "colors": {
+  "backdrop": "#16123A",
+  "surface": "#231C57",
+  "surface-raised": "#33297A",
+  "surface-sunken": "#1A1545",
+  "rim": "#7A68E0",
+  "outline": "#0B0820",
+  "header": "#5A49C8",
+  "on-surface": "#FFFFFF",
+  "on-surface-muted": "#C9C3F0",
+  "primary": "#8BE22B",
+  "primary-outline": "#1D4508",
+  "on-primary": "#10290A",
+  "secondary": "#FFC93C",
+  "secondary-outline": "#5A3300",
+  "on-secondary": "#3A2400",
+  "error": "#D42F48",
+  "error-outline": "#4A0A16",
+  "on-error": "#FFFFFF"
+ },
+ "roles": {
+  "surface": "surface",
+  "raised": "surface-raised",
+  "text": "on-surface",
+  "textDim": "on-surface-muted",
+  "primary": "primary",
+  "onPrimary": "on-primary",
+  "secondary": "secondary",
+  "onSecondary": "on-secondary",
+  "danger": "error",
+  "onDanger": "on-error",
+  "chip": "surface-sunken",
+  "chipText": "secondary",
+  "hud": "surface",
+  "hudText": "on-surface",
+  "hudTextDim": "on-surface-muted",
+  "track": "surface-sunken",
+  "health": "error",
+  "energy": "secondary",
+  "xp": "primary",
+  "custom": "rim",
+  "world": "surface",
+  "worldText": "on-surface",
+  "worldTextDim": "on-surface-muted",
+  "sign": "surface",
+  "signText": "on-surface",
+  "signTextDim": "on-surface-muted",
+  "icon": "header",
+  "iconText": "on-surface",
+  "rule": "rim",
+  "header": "header",
+  "outline": "outline",
+  "panelEdge": "rim",
+  "primaryEdge": "primary-outline",
+  "secondaryEdge": "secondary-outline",
+  "dangerEdge": "error-outline"
+ },
+ "fonts": {
+  "title": "FredokaOne",
+  "body": "BuilderSansBold",
+  "caption": "BuilderSansBold",
+  "number": "FredokaOne",
+  "button": "FredokaOne"
+ },
+ "text": {
+  "title": {
+   "min": 14,
+   "max": 48,
+   "limit": 20
+  },
+  "body": {
+   "min": 12,
+   "max": 28,
+   "limit": 32
+  },
+  "caption": {
+   "min": 11,
+   "max": 22,
+   "limit": 32
+  },
+  "number": {
+   "min": 12,
+   "max": 36,
+   "limit": 8
+  },
+  "button": {
+   "min": 12,
+   "max": 32,
+   "limit": 12
+  }
+ },
+ "button": {
+  "brackets": false,
+  "close": {
+   "label": "X",
+   "style": "danger"
+  }
+ },
+ "header": {
+  "fill": "header",
+  "rule": false
+ },
+ "corner": {
+  "panel": 24,
+  "card": 16,
+  "button": 16,
+  "chip": "pill",
+  "bar": "pill",
+  "world": 12,
+  "sign": 16,
+  "icon": 12
+ },
+ "stroke": {
+  "panel": {
+   "color": "panelEdge",
+   "px": 3
+  },
+  "button": {
+   "px": 2
+  }
+ },
+ "textStroke": {
+  "roles": [
+   "title"
+  ],
+  "color": "outline",
+  "px": 2
+ },
+ "gradient": {
+  "button": [
+   "#FFFFFF",
+   "#D9D9D9"
+  ]
+ },
+ "primaryPerScreen": 1,
+ "spacing": {
+  "s": 1,
+  "m": 1.5,
+  "l": 2.25,
+  "panelPad": 2,
+  "cardPad": 1.25
+ },
+ "world": {
+  "title": 16,
+  "subtitle": 12,
+  "label": 14,
+  "glyph": 28,
+  "pixelsPerStud": 50,
+  "lightInfluence": 0,
+  "nameplateRange": 60,
+  "markerRange": 200
+ }
+}

@@ -37,6 +37,7 @@ import { simulateInputOS, screenshotDiff, captureStudioWindow, captureScreenshot
 import { designFetch, designGenerate, designSketch, designList, designShow } from "./lib/design.mjs";
 import { searchCreatorStore } from "./lib/creator-store.mjs";
 import { runMonetize, openCloudKey, missingKey } from "./lib/monetize.mjs";
+import { runUikit } from "./lib/uikit/index.mjs";
 import { studioPlaceName, resolveCaptureTarget, captureWarning } from "./lib/screenshot-target.mjs";
 
 const SERVER_VERSION = "7.10.0";
@@ -429,6 +430,16 @@ async function opMonetize(action, a, studioTarget) {
   return jsonResult(await runMonetize(action, a, { send }));
 }
 
+// The UI kit (lib/uikit). A build probes, builds and checks, so it pins one
+// Studio for all three; catalog never reaches Studio.
+async function opUikit(action, a, studioTarget) {
+  if (action === "catalog") return jsonResult(await runUikit(action, a, {}));
+  const pin = await pinnedSubmitter(studioTarget);
+  if (pin.error) return jsonResult(pin.error);
+  const send = async (command, payload, timeoutMs) => withHints(await pin.submit(command, payload, timeoutMs));
+  return jsonResult(await runUikit(action, a, { send }));
+}
+
 async function runLocal(op, a, rawArgs) {
   const studioTarget = rawArgs.studio_target;
   switch (op) {
@@ -454,6 +465,11 @@ async function runLocal(op, a, rawArgs) {
     case "monetize_check":
     case "monetize_settings":
       return opMonetize(op.slice("monetize_".length), a, studioTarget);
+    case "uikit_catalog":
+    case "uikit_build":
+    case "uikit_check":
+    case "uikit_retheme":
+      return opUikit(op.slice("uikit_".length), a, studioTarget);
     default: return errorText(`unknown local op: ${op}`);
   }
 }

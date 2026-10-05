@@ -15,7 +15,7 @@ const lua = read("plugin/RobloxMCP.lua");
 const handlers = new Set([...lua.matchAll(/^handlers\.(\w+)\s*=/gm)].map((m) => m[1]));
 
 test("every plugin command the server sends has a handler in the Studio plugin", () => {
-  const src = read("server/lib/actions.mjs") + read("server/server.mjs") + read("server/lib/monetize.mjs");
+  const src = read("server/lib/actions.mjs") + read("server/server.mjs") + read("server/lib/monetize.mjs") + read("server/lib/uikit/index.mjs");
   const commands = new Set([...src.matchAll(/(?:\bplugin|runPlugin|send|pin\.submit)\("(\w+)"/g)].map((m) => m[1]));
   assert.ok(commands.size > 60, `only found ${commands.size} commands`);
   const missing = [...commands].filter((c) => !handlers.has(c));

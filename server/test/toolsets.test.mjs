@@ -32,6 +32,11 @@ test("unset, empty, and 'all' expose every tool", () => {
   }
 });
 
+test("uikit is its own toolset and part of the art preset", () => {
+  assert.deepEqual(TOOLSETS.uikit, ["uikit"]);
+  assert.ok(PRESETS.art.includes("uikit"));
+});
+
 test("core preset covers inspect, edit, script, view, playtest", () => {
   assert.deepEqual(names(selectTools(TOOLS, "core")), ["explore", "instance", "playtest", "script", "studio", "view"]);
 });

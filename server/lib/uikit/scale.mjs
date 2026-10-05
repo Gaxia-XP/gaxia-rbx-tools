@@ -1,0 +1,45 @@
+/**
+ * server/lib/uikit/scale.mjs
+ * Screen-space kit containers (panels, HUD zones) keep their shape with a
+ * UIAspectRatioConstraint, and everything inside them is Scale, so a whole
+ * container grows like a picture. The kit designs it once at the reference
+ * screen (phone_small, 640x360) and works out what each px must be there so
+ * that every screen still gets its minimum.
+ *
+ * A container whose box is a fraction of the screen on both axes grows by at
+ * least min(W/640, H/360) on a W x H screen (whatever its aspect ratio), and
+ * at most by its MaxSize cap.
+ */
+import { SCREENS, SPACING } from "./verify.mjs";
+
+export const REF = Object.freeze({ w: 640, h: 360 });
+export const GROW = 1.6; // panels stop growing at 1.6x their reference size (a 44 px phone button stays near 70 px at 1080p)
+
+/** The text size (px) the kit designs each role at on the reference screen; boxes are sized so it fits. */
+export const DESIGN_TEXT = Object.freeze({ title: 20, body: 14, caption: 12, number: 14, button: 16 });
+
+/** The smallest factor a container grows by on `screen`, given a growth cap. */
+export function sMin(screen, cap = Infinity) {
+  return Math.min(screen.w / REF.w, screen.h / REF.h, cap);
+}
+
+/** The px a reference design needs so that f(screen) px (constant across screens) holds on every screen. */
+export function refNeed(f, cap = Infinity) {
+  return Math.max(...SCREENS.map((s) => f(s) / sMin(s, cap)));
+}
+
+const minGapOf = (s) => Math.max(SPACING.floor, (SPACING.gap * s.h) / 1080);
+const touchOf = (s) => Math.max(SPACING.touch, (SPACING.touch * s.h) / 1080);
+
+/**
+ * Reference gaps: `gap(k)` is the box gap that keeps the drawn gap between two
+ * siblings with k px of outer stroke each at the minimum on every screen;
+ * `inset(k)` is the padding that keeps a child with k px of stroke clear of its box's rim.
+ */
+export function refSpacing(cap = Infinity) {
+  return {
+    gap: (k = 0) => refNeed((s) => minGapOf(s) + 2 * k, cap),
+    inset: (k = 0) => refNeed((s) => touchOf(s) + k, cap),
+    target: refNeed(() => 44, cap),
+  };
+}

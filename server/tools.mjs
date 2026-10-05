@@ -306,7 +306,7 @@ const UI = {
     "mode:\"structure\" sets only class, name, `tags`, Text/Image, and LayoutOrder (instance values block style rules); a ScreenGui gets a full-size `Screen` frame (tag Screen) and a StyleLink to `stylesheet`; `merge:true` patches GUIs by name instead (`prune:true` deletes GuiObjects not in the tree).\n" +
     "• style: create or update StyleSheet `sheet` (name in ReplicatedStorage.Design, or path); no `sheet` lists the sheets, `sheet` alone returns its rules and tokens. `tokens` {Name: \"#hex\" | number | [scale,offset] | \"$Other\"}, typed by the props using them. `rules` [{selector, props, priority, transition, query, rules}] upsert by selector. Selectors: Class, .tag, #Name, :Hover, :Press, ::UICorner (any UI component), > child, >> descendant (a bare space becomes >>), commas. Props as in build, or \"$Token\". Priority defaults to specificity, then list order. `query` {name, min_size [w,h], max_size, aspect_ratio [min,max]} adds a container query for nested `rules` like \"@Name > .Panel\". `remove`: selectors or \"$Token\"s. `derives` [{sheet, priority}] sets the sheets it inherits rules and tokens from (its own win). `link`: GUI paths to style. New sheets without derives get base rules (no borders, clear labels, AutoButtonColor off, 44 px buttons) unless base:false. Reports priorities, matches, and errors.\n" +
     "• theme: read or set `theme` tokens {name: \"#hex\" | number | font name} in ReplicatedStorage.UITheme (attributes scripts can read); changing one restyles every element built with it.\n" +
-    "• lint: check `path` (a ScreenGui, or all of StarterGui) on styled values: text that doesn't fit, off-screen or overlapping elements, buttons under 44 px, low contrast, unbounded TextScaled, Offset sizes, default names, content outside the safe area, and style rules blocked by instance values, matching nothing, missing tokens, or tied in priority. `screens` [\"all\"], preset names (phone, tablet, desktop_hd, vr, ...), or \"WxH\" lays the GUI out on virtual screens, with issues and panel sizes per screen.\n" +
+    "• lint: check `path` on styled values: text that doesn't fit; off-screen, overlapping, crowded or edge-touching elements and lopsided padding as drawn (strokes, glyphs); buttons under 44 px, low contrast, unbounded TextScaled, Offset sizes, default names, content outside the safe area, and style rules blocked by instance values, matching nothing, missing tokens, or tied in priority. `screens` [\"all\"], preset names, or \"WxH\" lays the GUI out on virtual screens, with issues and panel sizes per screen.\n" +
     "• inspect: outline of `path`: absolute sizes/positions, styled colors, texts, tags.\n" +
     "• export: `path` (a GUI whose look is on its instances) as `sheet` (a style call) + `tree` (a structure spec); `apply:true` converts a ScreenGui in place (one undo step).\n" +
     VALUE_FORMATS,
@@ -698,6 +698,29 @@ const MONETIZE = {
   },
 };
 
+// ── uikit (the UI kit: a component compiler) ───────────────────────────────
+const UIKIT = {
+  name: "uikit",
+  description:
+    "Build Roblox GUIs from components. You choose components and write their text; the kit sets every size, gap, colour and font from the place's theme, checks the result on 7 screens and from world cameras, repairs what it can, and replies {status, made, left_out, fixed, issues, tell_user}. PASS: stop and give the user tell_user. NEEDS: make each issue's `next` change, then call again. WAIT_SCREEN: Studio's display is asleep; wait, then check (don't build again).\n" +
+    "• catalog: the components (screen: Panel, Button, Bar, ItemGrid, Group, Text; world: Nameplate, Marker, Sign), their slots and limits, one example each, and the themes; `component` gives one in full.\n" +
+    "• build: `spec` = a list of components, e.g. [{\"use\":\"Panel\",\"name\":\"Shop\",\"title\":\"Armory\",\"content\":[{\"use\":\"ItemGrid\",\"items\":[{\"name\":\"Iron Sword\",\"price\":120,\"currency\":\"Coins\"}]}]}]. `theme` (after-hours or candy-night, from the game's DESIGN.md) is needed on the place's first build and is kept after that. A GUI that already exists needs `replace`: true; when the reply lists hand edits, ask the user first.\n" +
+    "• check: the problems in `path` (default: StarterGui and every world GUI), kit-built or not.\n" +
+    "• retheme: rebuild the kit-built GUI at `path` in `theme`, keeping hand edits.",
+  inputSchema: {
+    type: "object",
+    properties: {
+      action: action(["catalog", "build", "check", "retheme"]),
+      spec: objs("build: the components to make (see catalog)."),
+      theme: str("build, retheme, catalog: after-hours or candy-night."),
+      replace: bool("build: rebuild GUIs that already exist."),
+      path: str("check, retheme: a GUI's path, e.g. StarterGui.Shop."),
+      component: str("catalog: one component's full entry."),
+    },
+    required: ["action"],
+  },
+};
+
 // ── assembly ───────────────────────────────────────────────────────────────
 // Tools whose actions never reach a Studio plugin get no `studio_target`.
 export const LOCAL_ONLY_TOOLS = new Set(["design"]);
@@ -722,7 +745,7 @@ function injectStudioTarget(tool) {
 
 export const TOOLS = [
   STUDIO, EXPLORE, INSTANCE, BUILD, TERRAIN, ENVIRONMENT, SCRIPT, UI,
-  ANIMATION, VFX, AUDIO, ASSET, MESH, PLAYTEST, VIEW, DESIGN, MONETIZE,
+  ANIMATION, VFX, AUDIO, ASSET, MESH, PLAYTEST, VIEW, DESIGN, MONETIZE, UIKIT,
 ].map(injectStudioTarget);
 
 export const TOOL_NAMES = new Set(TOOLS.map((t) => t.name));

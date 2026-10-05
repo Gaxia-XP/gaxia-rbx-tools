@@ -1,0 +1,116 @@
+/**
+ * server/lib/uikit/compile.mjs
+ * A validated spec + theme + what kit_probe found -> the roots kit_build makes.
+ * Each Panel is its own ScreenGui; top-level Bars, Buttons and Texts join the
+ * place's one HUD (merged with the HUD already built: an item with the same
+ * name is replaced in place, a new one is added); each world component goes
+ * in the part kit_probe chose. Every value is literal; the plugin only creates.
+ *
+ * kit_probe's answer for an adornee path:
+ *   {path, found: true, class, isPart, attach, pos, rot, size, top, parts?: [names]}
+ *   {path, found: false, near: [paths of the closest names beside it]}
+ */
+import { makeKit } from "./components/kit.mjs";
+import { compilePanel } from "./components/panel.mjs";
+import { compileHud, itemName } from "./components/hud.mjs";
+import { compileNameplate } from "./components/nameplate.mjs";
+import { compileMarker } from "./components/marker.mjs";
+import { compileSign } from "./components/sign.mjs";
+
+const WORLD = { Nameplate: compileNameplate, Marker: compileMarker, Sign: compileSign };
+export const HUD_USES = new Set(["Bar", "Button", "Text"]);
+
+/** Existing HUD items with this build's items merged in: same name replaces in place, new ones go last. */
+export function mergeHud(existing, added) {
+  const out = [...existing];
+  for (const n of added) {
+    const i = out.findIndex((o) => itemName(o) === itemName(n));
+    if (i >= 0) out[i] = n;
+    else out.push(n);
+  }
+  return out;
+}
+
+/**
+ * @param {object[]} nodes  validate()'s nodes (top level)
+ * @param {object} theme    a loaded theme
+ * @param {{targets?: Map<string, object>, hud?: object[], replace?: boolean, opts?: object}} found
+ *   targets: kit_probe's answers by adornee path; hud: the validated items of the HUD already built;
+ *   opts: repairs from fix.mjs (makeKit)
+ * @returns {{roots: object[], kit: object}} roots: {container, name, path, replace, nodes, kind, world?, at?}
+ */
+export function compile(nodes, theme, { targets = new Map(), hud = null, replace = false, opts = {} } = {}) {
+  const kit = makeKit(theme, opts);
+  const spacing = (name) => (kit.boost = opts.spacing?.[name] ?? 0);
+  const roots = [];
+  const taken = new Map();
+  const claim = (path, at) => {
+    if (taken.has(path)) kit.error(at, `${path} would be made twice (also by ${taken.get(path)})`, "give one of them another name");
+    taken.set(path, at);
+  };
+
+  for (const n of nodes.filter((x) => x.use === "Panel")) {
+    spacing(n.name);
+    const out = compilePanel(n, kit);
+    claim(`StarterGui.${out.root}`, n.at);
+    roots.push({ kind: "screen", container: "StarterGui", name: out.root, path: `StarterGui.${out.root}`, replace, nodes: out.nodes });
+  }
+
+  const added = nodes.filter((x) => HUD_USES.has(x.use));
+  if (added.length) {
+    const seen = new Map();
+    for (const n of added) {
+      const name = itemName(n);
+      if (seen.has(name)) kit.error(n.at, `two HUD items are named ${name} (also ${seen.get(name)})`, "give one of them a different name or text");
+      seen.set(name, n.at);
+    }
+    spacing("HUD");
+    const out = compileHud(mergeHud(hud ?? [], added), kit);
+    claim("StarterGui.HUD", added[0].at);
+    // Adding to the HUD rebuilds it: fine while nobody has edited it, otherwise only with replace.
+    roots.push({ kind: "screen", container: "StarterGui", name: "HUD", path: "StarterGui.HUD", replace: replace || "if-unedited", nodes: out.nodes });
+  }
+
+  for (const n of nodes.filter((x) => WORLD[x.use])) {
+    const target = targets.get(n.adornee);
+    if (!target || !target.found) {
+      const near = target?.near?.length ? `use one of: ${target.near.slice(0, 5).join(", ")}` : "check the path with explore";
+      kit.error(`${n.at}.adornee`, `${n.adornee} doesn't exist`, near);
+      continue;
+    }
+    if (!target.attach && !target.isPart) {
+      if (target.class === "Model") kit.error(`${n.at}.adornee`, `${n.adornee} is a Model with no parts`, "add a part to it (a Head for a character), or use another Model or part");
+      else kit.error(`${n.at}.adornee`, `${n.adornee} is a ${target.class}; world GUIs go on a Model or a part`, `use a Model or a part inside ${n.adornee}`);
+      continue;
+    }
+    if (n.use === "Sign" && !target.isPart) {
+      const parts = target.parts?.length ? `use one of its parts: ${target.parts.slice(0, 5).map((p) => `${n.adornee}.${p}`).join(", ")}` : "use a Part";
+      kit.error(`${n.at}.adornee`, `a Sign goes on a part and ${n.adornee} is a ${target.class}`, parts);
+      continue;
+    }
+    spacing(null);
+    const out = WORLD[n.use](n, target, kit);
+    const path = `${out.parent}.${out.root}`;
+    claim(path, n.at);
+    roots.push({ kind: "world", container: out.parent, name: out.root, path, replace, nodes: out.nodes, world: out.world, at: n.at, use: n.use });
+  }
+  return { roots, kit };
+}
+
+/**
+ * What kit_build receives: the roots to make, and the theme to record on StarterGui. Each root
+ * also carries its node list (GaxiaKit_Nodes: paths under the root, one per line), so a kit
+ * instance deleted, renamed or moved by hand shows up as a hand edit.
+ */
+export function buildOps(roots, theme) {
+  return {
+    theme: theme.name,
+    roots: roots.map((r) => {
+      const list = r.nodes.slice(1).map((n) => n.id.slice(r.name.length + 1)).join("\n");
+      return {
+        container: r.container, name: r.name, replace: r.replace,
+        nodes: r.nodes.map((n, i) => ({ id: n.id, parent: n.parent, class: n.class, name: n.name, props: n.props, attrs: i === 0 ? { ...n.attrs, GaxiaKit_Nodes: list } : n.attrs })),
+      };
+    }),
+  };
+}
