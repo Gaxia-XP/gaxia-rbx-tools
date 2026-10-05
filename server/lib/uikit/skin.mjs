@@ -4,6 +4,7 @@
  * Components ask for "a primary button fill" or "title text on the surface";
  * only this file knows what that means in a given theme.
  */
+import { tint } from "./theme.mjs";
 
 const FILLS = {
   panel: { bg: "surface", corner: "panel", stroke: "panel" },
@@ -13,6 +14,7 @@ const FILLS = {
   primary: { bg: "primary", corner: "button", stroke: "button", edge: "primaryEdge", gradient: true },
   secondary: { bg: "secondary", corner: "button", stroke: "button", edge: "secondaryEdge", gradient: true },
   danger: { bg: "danger", corner: "button", stroke: "button", edge: "dangerEdge", gradient: true },
+  premium: { bg: "premium", corner: "button", stroke: "button", edge: "premiumEdge", gradient: true },
   track: { bg: "track", corner: "bar" },
   health: { bg: "health", corner: "bar" },
   energy: { bg: "energy", corner: "bar" },
@@ -25,10 +27,50 @@ const FILLS = {
   rule: { bg: "rule" },
 };
 
+const EPS = 0.001;
+const r4 = (x) => Math.round(x * 1e4) / 1e4;
+
+/**
+ * The UIGradient stops of a button face `h` reference px tall, top to bottom; null when it draws
+ * none. A gradient multiplies the fill, so white keeps it and grey darkens it: the rim is the top
+ * `rim.px` left white while the rest darkens by `rim.shade`; a split face darkens its lower half
+ * by `face.shade`; a gloss face darkens evenly to `face.shade` at the bottom; the lip is the bottom
+ * `lip.px` at `1 - lip.shade`. With `lipOnly` (cards), the lip alone.
+ */
+export function faceStops(theme, h, { lipOnly = false } = {}) {
+  const rim = lipOnly ? null : theme.rim;
+  const face = lipOnly ? { kind: "flat", shade: 0 } : theme.face;
+  const lip = theme.lip;
+  if (!rim && !lip && face.kind === "flat") return null;
+  const k = rim ? 1 - rim.shade : 1;
+  const top = rim ? r4(rim.px / h) : 0;
+  const bottom = lip ? r4(1 - lip.px / h) : 1;
+  const at = (t) => (face.kind === "gloss" ? k * (1 - face.shade * t) : face.kind === "split" && t > 0.5 ? k * (1 - face.shade) : k);
+  const stops = [];
+  const add = (t, m) => stops.push([r4(t), tint("#FFFFFF", m)]);
+  if (rim) {
+    add(0, 1);
+    add(top, 1);
+  }
+  const from = rim ? top + EPS : 0;
+  add(from, at(from));
+  if (face.kind === "split") {
+    add(0.5, at(0.5));
+    add(0.5 + EPS, at(1));
+  }
+  add(bottom, at(bottom));
+  if (lip) {
+    add(bottom + EPS, 1 - lip.shade);
+    add(1, 1 - lip.shade);
+  }
+  return stops;
+}
+
 export function makeSkin(theme) {
   const C = theme.color;
   const strokeOf = (kind) => {
     const f = FILLS[kind];
+    if (kind === "panel" && theme.frame) return { px: theme.frame[0] + theme.frame[1], color: C.outline };
     const s = f.stroke ? theme.stroke[f.stroke] : null;
     if (!s) return null;
     const color = f.edge ?? s.color;
@@ -40,21 +82,36 @@ export function makeSkin(theme) {
     if (role === "button" && theme.button.brackets) out = `[ ${out} ]`;
     return out;
   };
-  return {
+  const skin = {
     theme,
-    /** Props and modifiers of a filled surface of `kind` (panel, card, chip, header, primary, ...). */
-    fill(kind) {
+    /**
+     * Props and modifiers of a filled surface of `kind` (panel, card, chip, header, primary, ...);
+     * `h`, its height in reference px, places a button's rim and lip and a card's lip. With
+     * `edge` (a colour role), the stroke is drawn inside the box in that colour instead.
+     */
+    fill(kind, h, { edge } = {}) {
       const f = FILLS[kind];
       if (!f) throw new Error(`no fill kind ${kind}`);
       const mods = [];
       const c = theme.corner[f.corner];
       if (c !== 0 && c !== undefined) mods.push({ class: "UICorner", props: { CornerRadius: c === "pill" ? [0.5, 0] : [0, c] } });
-      const s = strokeOf(kind);
-      if (s) mods.push({ class: "UIStroke", props: { ApplyStrokeMode: "Border", Thickness: s.px, Color: s.color } });
-      if (f.gradient && theme.gradient?.button) {
-        const [top, bottom] = theme.gradient.button;
-        mods.push({ class: "UIGradient", props: { Color: [[0, top], [1, bottom]], Rotation: 90 } });
+      if (kind === "panel" && theme.frame) {
+        // Stacked Outer strokes draw the thicker behind (probes F, G): an outline ring, the edge colour, an outline inside.
+        const [outer, colour, inner] = theme.frame;
+        const ring = (pos, px, color) => mods.push({ class: "UIStroke", props: { ApplyStrokeMode: "Border", BorderStrokePosition: pos, Thickness: px, Color: color } });
+        ring("Outer", outer + colour, C.outline);
+        ring("Outer", colour, C.panelEdge);
+        if (inner > 0) ring("Inner", inner, C.outline);
+      } else if (edge) {
+        const px = theme.stroke[f.stroke]?.px ?? 2;
+        mods.push({ class: "UIStroke", props: { ApplyStrokeMode: "Border", BorderStrokePosition: "Inner", Thickness: px, Color: C[edge] } });
+      } else {
+        const s = strokeOf(kind);
+        if (s) mods.push({ class: "UIStroke", props: { ApplyStrokeMode: "Border", Thickness: s.px, Color: s.color } });
       }
+      if (f.gradient && !(h > 0)) throw new Error(`fill ${kind} needs the button's height`);
+      const stops = f.gradient ? faceStops(theme, h) : kind === "card" && h ? faceStops(theme, h, { lipOnly: true }) : null;
+      if (stops) mods.push({ class: "UIGradient", props: { Color: stops, Rotation: 90 } });
       return { props: { BackgroundColor3: C[f.bg], BackgroundTransparency: 0, BorderSizePixel: 0 }, mods };
     },
     /** The outer stroke a fill draws past its box, in px. */
@@ -71,8 +128,8 @@ export function makeSkin(theme) {
     text(role, colorRole, s, { align = "Center", size } = {}) {
       const r = theme.text[role];
       const mods = size ? [] : [{ class: "UITextSizeConstraint", props: { MinTextSize: r.min, MaxTextSize: r.max } }];
-      const ts = theme.textStroke;
-      if (ts && ts.roles.includes(role)) mods.push({ class: "UIStroke", props: { ApplyStrokeMode: "Contextual", Thickness: ts.px, Color: C[ts.color] } });
+      const px = skin.textStrokePx(role);
+      if (px > 0) mods.push({ class: "UIStroke", props: { ApplyStrokeMode: "Contextual", Thickness: px, Color: C[theme.textStroke.color] } });
       const sizing = size ? { TextScaled: false, TextSize: size } : { TextScaled: true };
       return {
         props: {
@@ -84,9 +141,9 @@ export function makeSkin(theme) {
     },
     /** The glyph outline a role's text draws, in px. */
     textStrokePx(role) {
-      const ts = theme.textStroke;
-      return ts && ts.roles.includes(role) ? ts.px : 0;
+      return theme.textStroke?.px?.[role] ?? 0;
     },
     label,
   };
+  return skin;
 }

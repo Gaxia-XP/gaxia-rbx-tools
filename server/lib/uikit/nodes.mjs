@@ -14,7 +14,7 @@ export const TRACKED = Object.freeze([
 const TYPED = { BackgroundColor3: "Color3", TextColor3: "Color3", Color: "Color3", Size: "UDim2", Position: "UDim2", CornerRadius: "UDim", StudsOffsetWorldSpace: "Vector3", SizeOffset: "Vector2" };
 const MOD_NAMES = {
   UICorner: "Corner", UIStroke: "Stroke", UIGradient: "Gradient", UIPadding: "Pad", UIListLayout: "List", UIGridLayout: "Grid",
-  UIAspectRatioConstraint: "Aspect", UISizeConstraint: "Limit", UITextSizeConstraint: "TextLimit",
+  UIAspectRatioConstraint: "Aspect", UISizeConstraint: "Limit", UITextSizeConstraint: "TextLimit", UIFlexItem: "Flex",
 };
 
 /** "Iron Sword" -> "IronSword"; a name that starts with a digit gets an N; nothing usable -> fallback. */

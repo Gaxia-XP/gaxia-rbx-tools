@@ -32,7 +32,7 @@ export const Button = {
     const id = addPiece(t, parent, "TextButton", f.name ?? nameOf(n, n.label, "Button", "Button"), f.tag ?? "Button/Button",
       { Size: scaleOf(f.w, f.h, f.pw, f.ph), LayoutOrder: f.order ?? 0, AutoButtonColor: true, ...(f.place ?? {}) },
       kit.skin.text("button", ON[n.style], shown(n)),
-      kit.skin.fill(n.style));
+      kit.skin.fill(n.style, f.h));
     const v = (f.h - kit.line(m.S)) / 2;
     padding(t, id, { l: m.padX + m.icon + m.iconGap, r: m.padX, t: v, b: v }, f.w, f.h);
     t.mod(id, "UISizeConstraint", { MinSize: [44, 44] });

@@ -48,14 +48,14 @@ test("a list spec keeps each node's place in its error paths", () => {
   assert.equal(errs.length, 1);
   assert.equal(errs[0].at, "spec[1].use");
   assert.match(errs[0].problem, /unknown component "Shop"/);
-  assert.match(errs[0].fix, /Panel, Button, Bar, ItemGrid, Group, Text, Nameplate, Marker, Sign/);
+  assert.match(errs[0].fix, /Panel, Button, Bar, ItemGrid, ListRow, Tabs, Group, Text, Nameplate, Marker, Sign/);
 });
 
 test("an unknown key names the keys the component takes and shows an example", () => {
   const [e] = errorsOf({ use: "Panel", name: "Shop", title: "Shop", colour: "#ff0000" });
   assert.equal(e.at, "spec.colour");
   assert.match(e.problem, /Panel has no key "colour"/);
-  assert.match(e.fix, /name, title, close, size, content/);
+  assert.match(e.fix, /name, title, close, size, backdrop, content/);
   assert.equal(e.example.use, "Panel");
 });
 
@@ -115,7 +115,7 @@ test("describeCatalog: one entry per component with where it goes, its slots and
   const panel = c.components.find((x) => x.use === "Panel");
   assert.equal(panel.where, "top");
   assert.match(panel.slots.title, /text, at most 18 characters, required/);
-  assert.deepEqual(c.themes, ["after-hours", "candy-night"]);
+  assert.deepEqual(c.themes, ["after-hours", "candy-night", "gacha-gold"]);
   assert.ok(JSON.stringify(c).length < 6000, "the catalog stays small enough to read");
 });
 

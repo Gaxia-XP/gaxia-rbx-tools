@@ -1,0 +1,194 @@
+{
+ "name": "gacha-gold",
+ "title": "Gacha Gold",
+ "source": {
+  "design": "Ui-Developement/docs/notes/2026-10-05-ui-ref-study.md",
+  "license": "Gaxia Studio's own theme, built from values measured in the owner's reference study (screenshots 11, 15, 16, 18, 19); no asset, image or exact layout copied"
+ },
+ "deviations": [
+  "Frames, glows and icons in the references are images; here they are strokes, gradients and glyph tiles, so nothing is uploaded.",
+  "No drop shadows or outer glows: they can't be read back for checks.",
+  "Buttons are flat-coloured faces split at 50% with a light rim and a dark lip; the references' bevels are images.",
+  "Corner radii are fixed px and don't scale with the screen.",
+  "World GUIs (nameplates, markers, signs) use the panel colours with white outlined text.",
+  "Mythic is red; the references disagree on the top tier's colour."
+ ],
+ "colors": {
+  "backdrop": "#07070C",
+  "surface": "#14141F",
+  "surface-raised": "#1E1E2E",
+  "surface-sunken": "#0E0E16",
+  "header": "#2A2A40",
+  "tile": "#2A2A40",
+  "rule": "#3A3A55",
+  "outline": "#000000",
+  "white": "#FFFFFF",
+  "dim": "#B4B4C8",
+  "gold": "#FFCF00",
+  "gold-edge": "#7A5A00",
+  "green": "#3BD16F",
+  "green-edge": "#145A2C",
+  "blue": "#00BEF9",
+  "blue-edge": "#004F6B",
+  "red": "#FF4D4D",
+  "red-edge": "#6B0F0F",
+  "purple": "#B65DFF",
+  "grey": "#9AA3B8"
+ },
+ "roles": {
+  "surface": "surface",
+  "raised": "surface-raised",
+  "text": "white",
+  "textDim": "dim",
+  "primary": "green",
+  "onPrimary": "white",
+  "secondary": "blue",
+  "onSecondary": "white",
+  "danger": "red",
+  "onDanger": "white",
+  "chip": "surface-sunken",
+  "chipText": "gold",
+  "hud": "surface",
+  "hudText": "white",
+  "hudTextDim": "dim",
+  "track": "surface-sunken",
+  "health": "red",
+  "energy": "blue",
+  "xp": "gold",
+  "custom": "purple",
+  "world": "surface",
+  "worldText": "white",
+  "worldTextDim": "dim",
+  "sign": "surface",
+  "signText": "white",
+  "signTextDim": "dim",
+  "icon": "tile",
+  "iconText": "white",
+  "rule": "rule",
+  "header": "header",
+  "outline": "outline",
+  "panelEdge": "gold",
+  "primaryEdge": "green-edge",
+  "secondaryEdge": "blue-edge",
+  "dangerEdge": "red-edge",
+  "backdrop": "backdrop",
+  "premium": "gold",
+  "onPremium": "white",
+  "premiumEdge": "gold-edge",
+  "rarityCommon": "grey",
+  "rarityUncommon": "green",
+  "rarityRare": "blue",
+  "rarityEpic": "purple",
+  "rarityLegendary": "gold",
+  "rarityMythic": "red"
+ },
+ "fonts": {
+  "title": "FredokaOne",
+  "body": "BuilderSansBold",
+  "caption": "BuilderSansBold",
+  "number": "FredokaOne",
+  "button": "FredokaOne"
+ },
+ "text": {
+  "title": {
+   "min": 14,
+   "max": 48,
+   "limit": 20
+  },
+  "body": {
+   "min": 12,
+   "max": 28,
+   "limit": 32
+  },
+  "caption": {
+   "min": 11,
+   "max": 22,
+   "limit": 32
+  },
+  "number": {
+   "min": 12,
+   "max": 36,
+   "limit": 8
+  },
+  "button": {
+   "min": 12,
+   "max": 32,
+   "limit": 12
+  }
+ },
+ "button": {
+  "brackets": false,
+  "close": {
+   "label": "X",
+   "style": "danger"
+  }
+ },
+ "header": {
+  "fill": "header",
+  "rule": false
+ },
+ "corner": {
+  "panel": 12,
+  "card": 10,
+  "button": 10,
+  "chip": "pill",
+  "bar": "pill",
+  "world": 10,
+  "sign": 12,
+  "icon": 8
+ },
+ "stroke": {
+  "panel": {
+   "color": "panelEdge",
+   "px": 3
+  },
+  "button": {
+   "px": 2
+  }
+ },
+ "textStroke": {
+  "color": "outline",
+  "px": {
+   "title": 2,
+   "body": 1.5,
+   "caption": 1.5,
+   "number": 2,
+   "button": 2
+  }
+ },
+ "face": {
+  "kind": "split",
+  "shade": 0.15
+ },
+ "rim": {
+  "px": 2,
+  "shade": 0.12
+ },
+ "lip": {
+  "px": 3,
+  "shade": 0.35
+ },
+ "frame": [
+  2,
+  3,
+  2
+ ],
+ "primaryPerScreen": 1,
+ "spacing": {
+  "s": 1,
+  "m": 1.5,
+  "l": 2.25,
+  "panelPad": 2,
+  "cardPad": 1.25
+ },
+ "world": {
+  "title": 16,
+  "subtitle": 12,
+  "label": 14,
+  "glyph": 28,
+  "pixelsPerStud": 50,
+  "lightInfluence": 0,
+  "nameplateRange": 60,
+  "markerRange": 200
+ }
+}

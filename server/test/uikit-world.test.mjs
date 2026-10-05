@@ -5,14 +5,14 @@ import { compileNameplate } from "../lib/uikit/components/nameplate.mjs";
 import { compileMarker } from "../lib/uikit/components/marker.mjs";
 import { compileSign, faceGeometry, studsFor } from "../lib/uikit/components/sign.mjs";
 import { makeKit } from "../lib/uikit/components/kit.mjs";
-import { loadTheme } from "../lib/uikit/theme.mjs";
+import { loadTheme, listThemes } from "../lib/uikit/theme.mjs";
 import { validate } from "../lib/uikit/validate.mjs";
 import { checkView } from "../lib/uikit/verify.mjs";
 import { layout, isGuiObject } from "../lib/uikit/layout.mjs";
 import { textPx } from "../lib/uikit/geometry.mjs";
 import { COMPONENTS } from "../lib/uikit/catalog.mjs";
 
-const THEMES = ["after-hours", "candy-night"];
+const THEMES = listThemes();
 const I = [1, 0, 0, 0, 1, 0, 0, 0, 1];
 // kit_probe answers: an R15-like NPC (head top at y 5) and a board part.
 const npc = (x, name = "Guard") => ({ path: `Workspace.${name}`, class: "Model", attach: `Workspace.${name}.Head`, pos: [x, 4.5, 0], rot: I, size: [2, 1, 1], top: 5 });

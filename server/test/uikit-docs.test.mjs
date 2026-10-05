@@ -8,6 +8,10 @@ import { fileURLToPath } from "node:url";
 import { TOOLS } from "../tools.mjs";
 import { validate } from "../lib/uikit/validate.mjs";
 import { loadTheme, listThemes } from "../lib/uikit/theme.mjs";
+import { COMPONENTS, describeCatalog } from "../lib/uikit/catalog.mjs";
+import { makeKit } from "../lib/uikit/components/kit.mjs";
+import { compilePanel } from "../lib/uikit/components/panel.mjs";
+import { checkScreenRoot } from "../lib/uikit/verify.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const read = (p) => readFileSync(join(root, p), "utf8").replace(/\r\n/g, "\n");
@@ -40,4 +44,48 @@ test("every tool table lists every roblox tool, and the manifests count them", (
   const count = new RegExp(`^${TOOLS.length} action-based Roblox Studio tools`);
   assert.match(JSON.parse(read(".claude-plugin/plugin.json")).description, count);
   assert.match(JSON.parse(read(".claude-plugin/marketplace.json")).plugins.find((p) => p.name === "roblox-mcp").description, count);
+});
+
+// P1b (A1): the prompt side keeps up with the catalog and the themes.
+test("the uikit tool names every component and every theme", () => {
+  const uikit = TOOLS.find((t) => t.name === "uikit");
+  for (const use of Object.keys(COMPONENTS)) assert.match(uikit.description, new RegExp(`\\b${use}\\b`), use);
+  for (const name of listThemes()) {
+    assert.ok(uikit.description.includes(name), `description: ${name}`);
+    assert.ok(uikit.inputSchema.properties.theme.description.includes(name), `theme slot: ${name}`);
+  }
+});
+
+test("the ui-kit skill names every theme, full pages and dialogs", () => {
+  const skill = read("skills/ui-kit/SKILL.md");
+  for (const name of listThemes()) assert.ok(skill.includes(`\`${name}\``), name);
+  assert.match(skill, /"size": "full"/);
+  assert.match(skill, /dialog/i);
+});
+
+test("the roblox-ui agent's kit-first list names list rows, tabs and dialogs", () => {
+  const line = read("agents/roblox-ui.md").split("\n").find((l) => l.startsWith("0. **Kit first.**"));
+  assert.match(line, /list rows, tabs, dialogs/);
+});
+
+test("the catalog shows an item's rarity and state", () => {
+  const grid = describeCatalog(loadTheme("after-hours")).components.find((c) => c.use === "ItemGrid");
+  assert.equal(grid.slots.items, "list of {name, price, currency, icon, badge, rarity: common | uncommon | rare | epic | legendary | mythic, state: owned | equipped | locked}; past 24 are left out, required");
+  assert.match(grid.about, /rarity/);
+  assert.match(grid.about, /owned, equipped or locked/);
+});
+
+test("every catalog example that makes a Panel compiles clean in every theme", () => {
+  for (const name of listThemes()) {
+    const theme = loadTheme(name);
+    for (const [use, def] of Object.entries(COMPONENTS)) {
+      if (def.example.use !== "Panel") continue;
+      const v = validate(def.example, theme);
+      assert.deepEqual(v.errors, [], `${name} ${use}`);
+      const kit = makeKit(theme);
+      const out = compilePanel(v.nodes[0], kit);
+      assert.deepEqual(kit.errors, [], `${name} ${use}`);
+      assert.deepEqual(checkScreenRoot(out.nodes).map((i) => `${i.code} ${i.id}`), [], `${name} ${use}`);
+    }
+  }
 });
