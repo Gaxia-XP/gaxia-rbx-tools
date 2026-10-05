@@ -175,7 +175,10 @@ async function check(a, send) {
   if (c.asleep) return reply({ asleep: true });
   // A path that doesn't resolve was checked by nobody: never a PASS.
   const missing = (c.missing ?? []).map((p) => ({ code: "spec_error", path: "path", say: `${p} doesn't exist`, next: "check the path with explore, then call uikit check again" }));
-  const out = reply({ issues: [...missing, ...(c.screen ?? []), ...checkWorld(c.world ?? [])].filter((i) => isFailing(i.code)) });
+  // With a path, only what concerns it: findings at, under or above it, and overlaps with its neighbours.
+  const concerns = (i) => !a.path || within([a.path], i.path) || within([i.path], a.path) || within([a.path], i.other);
+  const found = [...(c.screen ?? []), ...checkWorld(c.world ?? [])].filter((i) => isFailing(i.code) && concerns(i));
+  const out = reply({ issues: [...missing, ...found] });
   if (out.status === "PASS") out.tell_user = `Checked ${c.checked ?? 0} GUI objects: nothing to fix.`;
   return out;
 }

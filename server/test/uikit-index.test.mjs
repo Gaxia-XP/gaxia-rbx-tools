@@ -248,6 +248,19 @@ test("build: a theme the kit doesn't have changes nothing and lists the themes",
   assert.ok(!cmds(studio).includes("kit_build"));
 });
 
+test("check: a path scopes the answer: world GUIs elsewhere in the place don't stop its PASS", async () => {
+  const glow = { path: "Workspace.Lamp.Glow", class: "BillboardGui", kind: "Marker", anchor: [50, 5, 50], px: [40, 40], sizeOffset: [0, 0], alwaysOnTop: true, texts: [] };
+  const tag = (x, name) => ({ path: `Workspace.${name}.Head.Tag`, class: "BillboardGui", kind: "Nameplate", anchor: [x, 6.5, 100], px: [120, 40], maxDistance: 60, far: 60, alwaysOnTop: false, texts: [] });
+  const studio = new FakeStudio({ theme: "after-hours", others: [glow, tag(0, "A"), tag(3, "B")] });
+  assert.equal((await run(studio, "build", { spec: SHOP })).status, "PASS");
+  const shop = await run(studio, "check", { path: "StarterGui.Shop" });
+  assert.equal(shop.status, "PASS", JSON.stringify(shop.issues));
+  assert.equal(shop.tell_user, `Checked ${studio.built.get("StarterGui.Shop").nodes.length} GUI objects: nothing to fix.`);
+  const a = await run(studio, "check", { path: "Workspace.A" });
+  assert.deepEqual(a.issues.map((i) => [i.code, i.path]), [["world_overlap", "Workspace.A.Head.Tag"]]);
+  assert.deepEqual((await run(studio, "check", {})).issues.map((i) => i.code).sort(), ["world_no_limit", "world_overlap"]);
+});
+
 test("check: findings on GUIs the kit didn't make get one exact next each; at most 10 are listed", async () => {
   const mine = [{ code: "small_target", path: "StarterGui.Menu.Play", screens: ["phone_small"], detail: "30x30 px; touch targets need 44 px" }];
   const r = await run(new FakeStudio({ inject: [mine] }), "check", {});

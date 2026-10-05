@@ -51,8 +51,8 @@ export class FakeStudio {
       }
       case "kit_check": {
         if (this.asleep) return { asleep: true };
-        // A path is there when it is a service, a root this studio holds, or inside or above one.
-        const roots = [...this.built.keys(), ...Object.keys(this.existing)];
+        // A path is there when it is a service, a root or world GUI this studio holds, or inside or above one.
+        const roots = [...this.built.keys(), ...Object.keys(this.existing), ...this.others.map((g) => g.path)];
         const there = (q) => ["StarterGui", "Workspace"].includes(q) || roots.some((r) => r === q || r.startsWith(`${q}.`) || q.startsWith(`${r}.`));
         const missing = (p.paths ?? []).filter((q) => !there(q));
         const screen = [], world = [...this.others];
