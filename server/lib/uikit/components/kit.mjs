@@ -53,6 +53,8 @@ export function makeKit(theme, opts = {}) {
     },
     /** The gap between siblings whose drawn boxes have k px of outer stroke, at spacing step `step` (s, m, l). */
     gap: (step, k = 0) => Math.max(theme.spacing[step] * base, sp.gap(k) + GAP_SLACK) * more(),
+    /** The gap between siblings of one list that each draw a box with k px of outer stroke (A1 §2.6). */
+    listGap: (k = 0) => (sp.list(k) + GAP_SLACK) * more(),
     /** Padding that keeps children with k px of stroke clear of their box's edge, at least spacing step `step`. */
     pad: (step, k = 0) => Math.max(theme.spacing[step] * base, sp.inset(k) + GAP_SLACK) * more(),
     /** The height of a box that shows text of `size` px at that size. */
@@ -97,7 +99,7 @@ export function list(t, id, { vertical = true, gap = 0, along = 1, h = "Center",
 }
 
 export const TEXT_COLOR = { title: "text", body: "text", caption: "textDim", number: "text", button: "text" };
-export const ON = { primary: "onPrimary", secondary: "onSecondary", danger: "onDanger" };
+export const ON = { primary: "onPrimary", secondary: "onSecondary", danger: "onDanger", premium: "onPremium" };
 
 /**
  * A world GUI's root with every property set: Instance.new's defaults differ from

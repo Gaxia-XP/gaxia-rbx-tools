@@ -5,12 +5,13 @@
  * else becomes an error that names the spec path, the problem, the fix and a
  * valid example, so a weak model can correct itself in one step.
  */
-import { COMPONENTS, ZONES, RESERVED_NAMES, textLimit } from "./catalog.mjs";
+import { COMPONENTS, ZONES, RESERVED_NAMES, ITEM_STATES, textLimit } from "./catalog.mjs";
+import { RARITY } from "./theme.mjs";
 
 const MAX_TOP = 12;
 const NAME = /^[A-Za-z][A-Za-z0-9_]{0,39}$/;
 const ASSET = /^(?:rbxassetid:\/\/)?(\d{1,15})$/;
-const ITEM_FIELDS = { name: 20, price: null, currency: 8, icon: null, badge: 8 };
+const ITEM_FIELDS = { name: 20, price: null, currency: 8, icon: null, badge: 8, rarity: null, state: null };
 const KEPT = { Screen: "the kit's Screen frame", HUD: "the kit's HUD" };
 
 const chars = (s) => Array.from(s).length;
@@ -53,6 +54,19 @@ export function validate(spec, theme) {
     return v;
   }
 
+  function action(v, here, ex) {
+    if (!v || typeof v !== "object" || Array.isArray(v)) return err(here, "action is not an object", 'write {"label": "Claim", "style": "primary"}', ex);
+    for (const k of Object.keys(v)) if (k !== "label" && k !== "style") err(`${here}.${k}`, `an action has no key "${k}"`, "action keys are label, style", ex);
+    const label = v.label === undefined || v.label === "" ? err(here, "an action needs label", 'add "label"', ex) : text(v.label, `${here}.label`, textLimit({ role: "button" }, theme), ex);
+    const style = v.style === undefined ? "secondary" : choice(v.style, `${here}.style`, "style", COMPONENTS.Button.slots.style.values, ex);
+    return label === undefined || style === undefined ? undefined : { label, style };
+  }
+
+  function choice(v, here, key, values, ex) {
+    const hit = values.find((x) => x === String(v).toLowerCase());
+    return hit ?? err(here, `${key} ${JSON.stringify(v)} is not one of ${values.join(", ")}`, `use one of ${values.join(", ")}`, ex);
+  }
+
   function icon(v, here, ex) {
     const m = ASSET.exec(String(v));
     if (m) return `rbxassetid://${m[1]}`;
@@ -83,6 +97,8 @@ export function validate(spec, theme) {
       if (it.currency !== undefined) out.currency = text(it.currency, `${at}.currency`, ITEM_FIELDS.currency, ex);
       if (it.icon !== undefined) out.icon = icon(it.icon, `${at}.icon`, ex);
       if (it.badge !== undefined) out.badge = text(it.badge, `${at}.badge`, ITEM_FIELDS.badge, ex);
+      if (it.rarity !== undefined) out.rarity = choice(it.rarity, `${at}.rarity`, "rarity", RARITY, ex);
+      if (it.state !== undefined) out.state = choice(it.state, `${at}.state`, "state", ITEM_STATES, ex);
       return out;
     });
   }
@@ -165,6 +181,18 @@ export function validate(spec, theme) {
         case "items":
           out[key] = items(v, here, slot, ex);
           break;
+        case "action":
+          out[key] = action(v, here, ex);
+          break;
+        case "labels":
+          if (!Array.isArray(v)) err(here, `${key} is not a list`, `write ${key} as a list of labels`, ex);
+          else if (v.length < slot.min || v.length > slot.max) {
+            err(here, `${key} has ${v.length} ${v.length === 1 ? "entry" : "entries"}; the ${v.length < slot.min ? `least is ${slot.min}` : `most is ${slot.max}`}`, `give ${slot.min} to ${slot.max} ${key}`, ex);
+          } else out[key] = v.map((s, i) => text(s, `${here}[${i}]`, slot.limit, ex));
+          break;
+        case "tab":
+          out[key] = v;
+          break;
         case "lines":
           if (!Array.isArray(v)) err(here, `${key} is not a list`, "write lines as a list of strings", ex);
           else if (v.length > slot.max) err(here, `${key} has ${v.length} entries; the most is ${slot.max}`, `give at most ${slot.max} lines`, ex);
@@ -174,8 +202,17 @@ export function validate(spec, theme) {
     }
     later.forEach((f) => f());
     if (use === "Marker" && out.label === undefined && out.icon === undefined) err(at, "Marker needs label or icon", "add label (8 characters at most) or icon", ex);
-    if (use === "Group" && Array.isArray(out.content) && out.content.some((c) => c.use === "ItemGrid" || c.use === "Group")) {
-      err(`${at}.content`, "a Group holds Buttons, Bars and Texts only", "put the ItemGrid or Group in the Panel's content instead", ex);
+    if (use === "Group" && Array.isArray(out.content) && out.content.some((c) => ["ItemGrid", "Group", "ListRow", "Tabs"].includes(c.use))) {
+      err(`${at}.content`, "a Group holds Buttons, Bars and Texts only", "put the ItemGrid, Group, ListRow or Tabs in the Panel's content instead", ex);
+    }
+    if (use === "Panel" && Array.isArray(out.content)) {
+      out.content.forEach((c, i) => i > 0 && c.use === "Tabs" && err(c.at, "Tabs go first in a Panel's content", "move the Tabs to the start of content", ex));
+    }
+    if (use === "Tabs" && Array.isArray(out.tabs)) {
+      const len = out.tabs.length;
+      if (!(Number.isInteger(out.selected) && out.selected >= 1 && out.selected <= len)) {
+        err(`${at}.selected`, `selected ${JSON.stringify(out.selected)} is not one of the ${len} tabs`, `use a whole number from 1 to ${len} (1 is the first tab)`, ex);
+      }
     }
     return out;
   }

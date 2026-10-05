@@ -30,16 +30,19 @@ export function refNeed(f, cap = Infinity) {
 
 const minGapOf = (s) => Math.max(SPACING.floor, (SPACING.gap * s.h) / 1080);
 const touchOf = (s) => Math.max(SPACING.touch, (SPACING.touch * s.h) / 1080);
+const listGapOf = (s) => Math.max(SPACING.listFloor, (SPACING.listGap * s.h) / 1080);
 
 /**
  * Reference gaps: `gap(k)` is the box gap that keeps the drawn gap between two
  * siblings with k px of outer stroke each at the minimum on every screen;
- * `inset(k)` is the padding that keeps a child with k px of stroke clear of its box's rim.
+ * `inset(k)` is the padding that keeps a child with k px of stroke clear of its box's rim;
+ * `list(k)` is the gap between siblings of one list that each draw a box (A1 §2.6).
  */
 export function refSpacing(cap = Infinity) {
   return {
     gap: (k = 0) => refNeed((s) => minGapOf(s) + 2 * k, cap),
     inset: (k = 0) => refNeed((s) => touchOf(s) + k, cap),
+    list: (k = 0) => refNeed((s) => listGapOf(s) + 2 * k, cap),
     target: refNeed(() => 44, cap),
   };
 }

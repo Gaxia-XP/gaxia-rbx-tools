@@ -210,3 +210,66 @@ test("a BillboardGui root is its pixel size; a SurfaceGui root is the canvas it 
   const sg = tree({ name: "SG", class: "SurfaceGui", props: {}, children: [{ name: "F", class: "Frame", props: { Size: [0.5, 0, 1, 0] } }] });
   assert.deepEqual(at(layout(sg, { w: 400, h: 200 }), "SG.F"), [0, 0, 200, 200]);
 });
+
+// A2 probes (docs/notes/2026-10-04-studio-layout-probes.md, "Probes for amendment A2").
+test("P13: a UIFlexItem Fill child takes the height its list siblings and the padding leave", () => {
+  const nodes = screen([{ name: "F", class: "Frame", props: { Size: [0, 1000, 0, 600], BackgroundTransparency: 1 }, children: [
+    { name: "L", class: "UIListLayout", props: { Padding: [0, 10], SortOrder: "LayoutOrder", HorizontalAlignment: "Center" } },
+    { name: "A", class: "Frame", props: { Size: [0.5, 0, 0.2, 0], LayoutOrder: 1 }, children: [
+      { name: "Max", class: "UISizeConstraint", props: { MaxSize: [300, 60] } }] },
+    { name: "G", class: "Frame", props: { Size: [1, 0, 0.5, 0], LayoutOrder: 2 }, children: [
+      { name: "Flex", class: "UIFlexItem", props: { FlexMode: "Fill" } }] },
+  ] }]);
+  const out = layout(nodes, { w: 1920, h: 1080 });
+  assert.deepEqual([at(out, "G.Screen.F.A"), at(out, "G.Screen.F.G")], [[350, 0, 300, 60], [0, 70, 1000, 530]]);
+});
+
+test("P14: a grid centred across its frame centres the block of capped cells, every row at the same columns", () => {
+  const nodes = screen([{ name: "F", class: "Frame", props: { Size: [0, 1000, 0, 600], BackgroundTransparency: 1 }, children: [
+    { name: "L", class: "UIGridLayout", props: { CellSize: [0.3, 0, 0, 10000], CellPadding: [0.02, 0, 0, 6], HorizontalAlignment: "Center", SortOrder: "LayoutOrder" }, children: [
+      { name: "A", class: "UIAspectRatioConstraint", props: { AspectRatio: 0.75 } },
+      { name: "Max", class: "UISizeConstraint", props: { MaxSize: [140, 1000] } }] },
+    ...[1, 2, 3, 4, 5, 6, 7, 8].map((i) => ({ name: `C${i}`, class: "Frame", props: { LayoutOrder: i } })),
+  ] }]);
+  const out = layout(nodes, { w: 1920, h: 1080 });
+  assert.deepEqual([1, 2, 6, 7, 8].map((i) => at(out, `G.Screen.F.C${i}`)), [
+    [30, 0, 140, 186.67], [190, 0, 140, 186.67], [830, 0, 140, 186.67], [30, 193, 140, 186.67], [190, 193, 140, 186.67]]);
+  // Fewer cells than columns: the cells there are centred.
+  const three = layout(nodes.filter((n) => !/\.C[4-8]$/.test(n.id)), { w: 1920, h: 1080 });
+  assert.deepEqual([1, 2, 3].map((i) => at(three, `G.Screen.F.C${i}`)), [[270, 0, 140, 186.67], [430, 0, 140, 186.67], [590, 0, 140, 186.67]]);
+});
+
+test("P16: two UIFlexItem Fill children of a row share what is left equally", () => {
+  const kid = (name, w, order, fill) => ({ name, class: "Frame", props: { Size: [0, w, 0, 50], LayoutOrder: order },
+    children: fill ? [{ name: "Flex", class: "UIFlexItem", props: { FlexMode: "Fill" } }] : [] });
+  const nodes = screen([{ name: "F", class: "Frame", props: { Size: [0, 1000, 0, 200], BackgroundTransparency: 1 }, children: [
+    { name: "L", class: "UIListLayout", props: { FillDirection: "Horizontal", Padding: [0, 10], SortOrder: "LayoutOrder" } },
+    kid("A", 300, 1, false), kid("B", 100, 2, true), kid("C", 200, 3, true)] }]);
+  const out = layout(nodes, { w: 1920, h: 1080 });
+  assert.deepEqual(["A", "B", "C"].map((k) => at(out, `G.Screen.F.${k}`)), [[0, 0, 300, 50], [310, 0, 290, 50], [610, 0, 390, 50]]);
+});
+
+test("P17: a grid aligned right puts its block of capped cells, or its few cells, against the right", () => {
+  const grid = (n) => screen([{ name: "F", class: "Frame", props: { Size: [0, 1000, 0, 600], BackgroundTransparency: 1 }, children: [
+    { name: "L", class: "UIGridLayout", props: { CellSize: [0.3, 0, 0, 10000], CellPadding: [0.02, 0, 0, 6], HorizontalAlignment: "Right", SortOrder: "LayoutOrder" }, children: [
+      { name: "A", class: "UIAspectRatioConstraint", props: { AspectRatio: 0.75 } },
+      { name: "Max", class: "UISizeConstraint", props: { MaxSize: [140, 1000] } }] },
+    ...Array.from({ length: n }, (_, i) => ({ name: `C${i + 1}`, class: "Frame", props: { LayoutOrder: i + 1 } })),
+  ] }]);
+  const xs = (n, ids) => { const out = layout(grid(n), { w: 1920, h: 1080 }); return ids.map((i) => at(out, `G.Screen.F.C${i}`).slice(0, 2)); };
+  assert.deepEqual(xs(8, [1, 6, 7, 8]), [[60, 0], [860, 0], [60, 193], [220, 193]]);
+  assert.deepEqual(xs(3, [1, 2, 3]), [[540, 0], [700, 0], [860, 0]]);
+});
+
+// P15 pins what layout.mjs already does: the full page relies on it (A2 §2).
+test("P15: a MaxSize under a grid caps every cell, so a wider frame fits more columns", () => {
+  const grid = (w) => screen([{ name: "F", class: "Frame", props: { Size: [0, w, 0, 400], BackgroundTransparency: 1 }, children: [
+    { name: "L", class: "UIGridLayout", props: { CellSize: [0.3, 0, 0, 10000], CellPadding: [0.02, 0, 0, 6] }, children: [
+      { name: "A", class: "UIAspectRatioConstraint", props: { AspectRatio: 0.75 } },
+      { name: "Max", class: "UISizeConstraint", props: { MaxSize: [240, 320] } }] },
+    ...[1, 2, 3, 4, 5, 6, 7, 8].map((i) => ({ name: `C${i}`, class: "Frame", props: { LayoutOrder: i } })),
+  ] }]);
+  const cells = (w) => { const out = layout(grid(w), { w: 1920, h: 1080 }); return [1, 2, 7].map((i) => at(out, `G.Screen.F.C${i}`)); };
+  assert.deepEqual(cells(600), [[0, 0, 180, 240], [192, 0, 180, 240], [0, 492, 180, 240]]);
+  assert.deepEqual(cells(1800), [[0, 0, 240, 320], [276, 0, 240, 320], [0, 326, 240, 320]]);
+});

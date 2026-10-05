@@ -1,0 +1,114 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { loadTheme, themeOf } from "../lib/uikit/theme.mjs";
+import { makeKit } from "../lib/uikit/components/kit.mjs";
+import { compilePanel } from "../lib/uikit/components/panel.mjs";
+import { validate } from "../lib/uikit/validate.mjs";
+import { checkScreenRoot } from "../lib/uikit/verify.mjs";
+import { isGuiObject } from "../lib/uikit/layout.mjs";
+import { lintNotes } from "./uikit-helpers.mjs";
+
+// A1 §2.3: items gain rarity (the name and an inner card stroke take the tier's colour) and state
+// (owned and equipped swap Buy for a chip; locked dims the name and shows a lock).
+const RARE = { common: "#9AA3B8", uncommon: "#8BE22B", rare: "#4DA8FF", epic: "#BE93FF", legendary: "#FF9F1C", mythic: "#FF7AB6" };
+function candyWithRarity() {
+  const raw = structuredClone(loadTheme("candy-night").raw);
+  for (const [tier, hex] of Object.entries(RARE)) {
+    const role = `rarity${tier[0].toUpperCase()}${tier.slice(1)}`;
+    raw.colors[`tier-${tier}`] = hex;
+    raw.roles[role] = `tier-${tier}`;
+  }
+  return themeOf(raw);
+}
+
+const shop = (items) => ({ use: "Panel", name: "Shop", title: "Armory", content: [{ use: "ItemGrid", items }] });
+function build(spec, theme) {
+  const v = validate(spec, theme);
+  assert.deepEqual(v.errors, [], JSON.stringify(v.errors));
+  const kit = makeKit(theme);
+  return { ...compilePanel(v.nodes[0], kit), kit };
+}
+const cardOf = (nodes, name) => nodes.find((n) => n.attrs?.GaxiaKit === "ItemGrid/Card" && n.name === name);
+const under = (nodes, parent) => nodes.filter((n) => n.parent === parent.id);
+const deepUnder = (nodes, parent) => nodes.filter((n) => n.id.startsWith(`${parent.id}.`));
+
+const ITEMS = [
+  { name: "Iron Sword", price: 120, currency: "Coins", rarity: "epic" },
+  { name: "Shield", price: 80, currency: "Coins", state: "owned" },
+  { name: "Bow", price: 95, currency: "Coins", rarity: "legendary", state: "equipped" },
+  { name: "Dragon Axe", price: 900, currency: "Coins", rarity: "mythic", state: "locked" },
+];
+
+test("rarity and state are item keys with fixed values", () => {
+  const t = loadTheme("after-hours");
+  const v = validate(shop([{ name: "Sword", rarity: "Shiny", state: "sold" }, { name: "Bow", rarity: "RARE", state: "Owned" }]), t);
+  assert.deepEqual(v.errors.map((e) => [e.at, e.problem, e.fix]), [
+    ["spec.content[0].items[0].rarity", 'rarity "Shiny" is not one of common, uncommon, rare, epic, legendary, mythic', "use one of common, uncommon, rare, epic, legendary, mythic"],
+    ["spec.content[0].items[0].state", 'state "sold" is not one of owned, equipped, locked', "use one of owned, equipped, locked"],
+  ]);
+  assert.deepEqual(v.nodes[0].content[0].items[1], { name: "Bow", rarity: "rare", state: "owned" });
+});
+
+test("a rarity card's name and inner stroke take the tier's colour", () => {
+  const t = candyWithRarity();
+  const { nodes, kit } = build(shop(ITEMS), t);
+  const card = cardOf(nodes, "IronSword");
+  const stroke = under(nodes, card).filter((n) => n.class === "UIStroke");
+  assert.deepEqual(stroke.map((s) => s.props), [{ ApplyStrokeMode: "Border", BorderStrokePosition: "Inner", Thickness: 2, Color: RARE.epic.toUpperCase() }]);
+  assert.equal(under(nodes, card).find((n) => n.name === "Title").props.TextColor3, RARE.epic.toUpperCase());
+  const plain = cardOf(nodes, "Shield");
+  assert.deepEqual(under(nodes, plain).filter((n) => n.class === "UIStroke"), []);
+  assert.equal(under(nodes, plain).find((n) => n.name === "Title").props.TextColor3, t.color.text);
+  assert.deepEqual(kit.leftOut, []);
+});
+
+test("owned and equipped swap the Buy button for a chip; locked dims the name and shows a lock", () => {
+  const t = candyWithRarity();
+  const { nodes } = build(shop(ITEMS), t);
+  const kinds = (name) => under(nodes, cardOf(nodes, name)).filter(isGuiObject).map((n) => n.attrs.GaxiaKit);
+  assert.deepEqual(kinds("IronSword"), ["ItemGrid/Icon", "ItemGrid/Name", "ItemGrid/Tags", "ItemGrid/Buy"]);
+  assert.deepEqual(kinds("Shield"), ["ItemGrid/Icon", "ItemGrid/Name", "ItemGrid/Tags", "ItemGrid/State"]);
+  const state = (name) => under(nodes, cardOf(nodes, name)).find((n) => n.name === "State");
+  assert.equal(state("Shield").props.Text, "OWNED");
+  assert.equal(state("Bow").props.Text, "EQUIPPED");
+  assert.equal(state("Bow").props.BackgroundColor3, t.color.chip);
+  assert.equal(state("Bow").props.TextColor3, t.color.chipText);
+  const axe = cardOf(nodes, "DragonAxe");
+  assert.equal(under(nodes, axe).find((n) => n.name === "Title").props.TextColor3, t.color.textDim);
+  assert.equal(deepUnder(nodes, axe).find((n) => n.attrs?.GaxiaKit === "ItemGrid/Glyph").props.Text, "🔒");
+  assert.ok(under(nodes, axe).some((n) => n.name === "Buy"));
+});
+
+test("a locked item with an image shows the lock instead", () => {
+  const t = loadTheme("after-hours");
+  const { nodes } = build(shop([{ name: "Crown", icon: "rbxassetid://77", state: "locked" }]), t);
+  const crown = cardOf(nodes, "Crown");
+  assert.deepEqual(deepUnder(nodes, crown).filter((n) => n.class === "ImageLabel"), []);
+  assert.equal(deepUnder(nodes, crown).find((n) => n.attrs?.GaxiaKit === "ItemGrid/Glyph").props.Text, "🔒");
+});
+
+test("a theme without rarity colours leaves rarity out and says so", () => {
+  const t = loadTheme("after-hours");
+  const { nodes, kit } = build(shop(ITEMS), t);
+  assert.equal(under(nodes, cardOf(nodes, "IronSword")).find((n) => n.name === "Title").props.TextColor3, t.color.text);
+  assert.deepEqual(kit.leftOut, [{ what: 'the rarity of "Iron Sword", "Bow", "Dragon Axe"', why: "After Hours has no rarity colours" }]);
+});
+
+for (const [label, theme] of [["after-hours", () => loadTheme("after-hours")], ["candy-night with rarity", candyWithRarity], ["gacha-gold", () => loadTheme("gacha-gold")]]) {
+  test(`${label}: rarity and state cards pass every check on every screen`, () => {
+    const many = Array.from({ length: 12 }, (_, i) => ({ ...ITEMS[i % 4], name: `${ITEMS[i % 4].name} ${i + 1}` }));
+    const out = build(shop(many), theme());
+    assert.deepEqual(out.kit.errors, []);
+    assert.deepEqual(checkScreenRoot(out.nodes).map((i) => `${i.code} ${i.id} [${i.screens}] ${i.detail}`), []);
+    assert.deepEqual(lintNotes(out.nodes), []);
+  });
+}
+
+test("a state chip too wide for a card takes the grid down a column, as a long name does", () => {
+  const raw = structuredClone(loadTheme("after-hours").raw);
+  raw.text.caption = { ...raw.text.caption, min: 26, max: 30 }; // big captions: "EQUIPPED" outgrows a third of the window
+  const t = themeOf(raw);
+  const items = (state) => Array.from({ length: 6 }, (_, i) => ({ name: `Bow ${i}`, ...(i === 2 && state ? { state } : {}) }));
+  const cols = (state) => [...build(shop(items(state)), t).kit.grids.values()][0].cols;
+  assert.deepEqual([cols(undefined), cols("equipped")], [3, 2]);
+});

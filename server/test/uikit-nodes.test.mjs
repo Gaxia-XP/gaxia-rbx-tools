@@ -56,8 +56,9 @@ test("skin: After Hours fills are flat; Candy Night adds corners, rims, gradient
   const c = cn.fill("panel");
   assert.deepEqual(c.mods.map((m) => m.class), ["UICorner", "UIStroke"]);
   assert.deepEqual(c.mods[1].props, { ApplyStrokeMode: "Border", Thickness: 3, Color: "#7A68E0" });
-  const b = cn.fill("primary");
+  const b = cn.fill("primary", 44);
   assert.deepEqual(b.mods.map((m) => m.class), ["UICorner", "UIStroke", "UIGradient"]);
+  assert.throws(() => cn.fill("primary"), /fill primary needs the button's height/);
   assert.equal(b.mods[1].props.Color, "#1D4508");
   assert.equal(cn.fill("chip").mods[0].props.CornerRadius[0], 0.5);
   assert.equal(cn.strokePx("primary"), 2);

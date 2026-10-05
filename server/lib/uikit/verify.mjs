@@ -8,7 +8,8 @@
 import { gap, contains, union, grow } from "./geometry.mjs";
 import { layout, isGuiObject, isText } from "./layout.mjs";
 
-export const SPACING = Object.freeze({ gap: 12, floor: 4, touch: 4, breakOut: 0.25 });
+// listGap and listFloor: the closest that siblings of one list or grid may sit when each draws its own fill or stroke (A1).
+export const SPACING = Object.freeze({ gap: 12, floor: 4, touch: 4, breakOut: 0.25, listGap: 6, listFloor: 2 });
 
 /** The plugin's SCREEN_PRESETS, in its order. */
 export const SCREENS = Object.freeze([
@@ -45,18 +46,22 @@ export function crowdedGap(a, b, minGap) {
   return g;
 }
 
-/** How drawn element `d` meets a box it sits in (box, box less an Inner stroke, box plus an Outer stroke); null when fine. */
-export function nearEdge(box, inner, outer, d, touch, minGap) {
+/**
+ * How drawn element `d` meets a box it sits in (box, box less an Inner stroke, box plus an Outer stroke); null when fine.
+ * `scroll`: the box is a scrolling window and this is its ScrollingDirection; the sides along it don't count, since
+ * scrolled content runs under them.
+ */
+export function nearEdge(box, inner, outer, d, touch, minGap, scroll = "") {
   const same = (a, b) => Math.abs(a.l - b.l) <= 1 && Math.abs(a.t - b.t) <= 1 && Math.abs(a.r - b.r) <= 1 && Math.abs(a.b - b.b) <= 1;
   if (same(d, box) || same(d, inner) || same(d, outer)) return null;
   const w = d.r - d.l, h = d.b - d.t;
   const spansX = d.l < box.r && d.r > box.l, spansY = d.t < box.b && d.b > box.t;
   const sides = [
-    { name: "left", inside: d.l - inner.l, past: outer.l - d.l, size: w, spans: spansY, clear: outer.l - d.r },
-    { name: "top", inside: d.t - inner.t, past: outer.t - d.t, size: h, spans: spansX, clear: outer.t - d.b },
-    { name: "right", inside: inner.r - d.r, past: d.r - outer.r, size: w, spans: spansY, clear: d.l - outer.r },
-    { name: "bottom", inside: inner.b - d.b, past: d.b - outer.b, size: h, spans: spansX, clear: d.t - outer.b },
-  ];
+    { name: "left", axis: "X", inside: d.l - inner.l, past: outer.l - d.l, size: w, spans: spansY, clear: outer.l - d.r },
+    { name: "top", axis: "Y", inside: d.t - inner.t, past: outer.t - d.t, size: h, spans: spansX, clear: outer.t - d.b },
+    { name: "right", axis: "X", inside: inner.r - d.r, past: d.r - outer.r, size: w, spans: spansY, clear: d.l - outer.r },
+    { name: "bottom", axis: "Y", inside: inner.b - d.b, past: d.b - outer.b, size: h, spans: spansX, clear: d.t - outer.b },
+  ].filter((s) => !scroll.includes(s.axis));
   for (const s of sides) {
     if (s.clear >= 0) return s.clear < minGap ? `sits ${f0(s.clear)} px beside its ${s.name} edge (keep ${f0(minGap)} px)` : null;
   }
@@ -109,25 +114,38 @@ export function checkView(nodes, out, screen, opts = {}) {
   }
   const childrenOf = (id) => kids.get(id) ?? [];
   const modOf = (id, cls) => nodes.find((m) => m.parent === id && m.class === cls);
+  const strokes = new Map();
+  for (const m of nodes) {
+    if (m.class !== "UIStroke") continue;
+    if (!strokes.has(m.parent)) strokes.set(m.parent, []);
+    strokes.get(m.parent).push(m);
+  }
   const rootNode = nodes.find((n) => !n.parent);
   const root = rootNode.class === "ScreenGui" ? nodes.find((n) => n.parent === rootNode.id && n.name === "Screen") ?? rootNode : rootNode;
   const area = { l: 0, t: 0, r: screen.w, b: screen.h };
   const minGap = opts.minGap ?? Math.max(SPACING.floor, (SPACING.gap * screen.h) / 1080);
+  const listGap = Math.max(SPACING.listFloor, (SPACING.listGap * screen.h) / 1080);
   const touch = opts.touch ?? Math.max(SPACING.touch, (SPACING.touch * screen.h) / 1080);
   const rectOf = (id) => out.rects.get(id);
   const widthOf = (id) => rectOf(id).r - rectOf(id).l;
 
+  // Every UIStroke counts: a button may outline its box and its text at once, and a frame may stack strokes.
   function strokeOf(id) {
-    const s = modOf(id, "UIStroke");
     const n = byId.get(id);
-    if (!s || s.props.Enabled === false || (s.props.Transparency ?? 0) >= 1) return { outer: 0, inner: 0, around: 0 };
-    const th = s.props.Thickness ?? 1;
-    const mode = s.props.ApplyStrokeMode ?? "Contextual";
-    if (isText(n) && mode !== "Border") return { outer: 0, inner: 0, around: th };
-    const where = s.props.BorderStrokePosition ?? "Outer";
-    if (where === "Inner") return { outer: 0, inner: th, around: 0 };
-    if (where === "Center") return { outer: th / 2, inner: th / 2, around: 0 };
-    return { outer: th, inner: 0, around: 0 };
+    const out = { outer: 0, inner: 0, around: 0 };
+    for (const s of strokes.get(id) ?? []) {
+      if (s.props.Enabled === false || (s.props.Transparency ?? 0) >= 1) continue;
+      const th = s.props.Thickness ?? 1;
+      const mode = s.props.ApplyStrokeMode ?? "Contextual";
+      const where = s.props.BorderStrokePosition ?? "Outer";
+      if (isText(n) && mode !== "Border") out.around = Math.max(out.around, th);
+      else if (where === "Inner") out.inner = Math.max(out.inner, th);
+      else if (where === "Center") {
+        out.outer = Math.max(out.outer, th / 2);
+        out.inner = Math.max(out.inner, th / 2);
+      } else out.outer = Math.max(out.outer, th);
+    }
+    return out;
   }
   const drawsBox = (id) => {
     const n = byId.get(id);
@@ -215,6 +233,7 @@ export function checkView(nodes, out, screen, opts = {}) {
   // Spacing as drawn (crowded, near_edge, lopsided).
   const parents = [root, ...visible];
   for (const p of parents) {
+    const listed = !opts.world && Boolean(modOf(p.id, "UIListLayout") || modOf(p.id, "UIGridLayout"));
     const ks = [];
     for (const c of childrenOf(p.id)) {
       const r = drawnTree(c.id, false);
@@ -222,8 +241,9 @@ export function checkView(nodes, out, screen, opts = {}) {
     }
     for (let i = 0; i < ks.length; i++) {
       for (let j = i + 1; j < ks.length; j++) {
-        const g = crowdedGap(ks[i].r, ks[j].r, minGap);
-        if (g !== null) add("crowded", ks[i].c.id, `${f0(g)} px from ${ks[j].c.name} as drawn; keep ${f0(minGap)} px, or overlap on purpose by ${SPACING.breakOut * 100}%`);
+        const need = listed && drawsBox(ks[i].c.id) && drawsBox(ks[j].c.id) ? listGap : minGap;
+        const g = crowdedGap(ks[i].r, ks[j].r, need);
+        if (g !== null) add("crowded", ks[i].c.id, `${f0(g)} px from ${ks[j].c.name} as drawn; keep ${f0(need)} px, or overlap on purpose by ${SPACING.breakOut * 100}%`);
       }
     }
     if (p.id === root.id || !drawsBox(p.id) || widthOf(p.id) <= 24) continue;
@@ -265,7 +285,8 @@ export function checkView(nodes, out, screen, opts = {}) {
       if (drawsBox(a) && widthOf(a) > 24) {
         const st = strokeOf(a);
         const box = rectOf(a);
-        const msg = nearEdge(box, grow(box, -st.inner), grow(box, st.outer), r, touch, minGap);
+        const scroll = an.class === "ScrollingFrame" ? an.props.ScrollingDirection ?? "XY" : "";
+        const msg = nearEdge(box, grow(box, -st.inner), grow(box, st.outer), r, touch, minGap, scroll);
         if (msg) {
           add("near_edge", g.id, `${an.name}: ${msg}`);
           break;

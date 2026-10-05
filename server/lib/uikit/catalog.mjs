@@ -7,9 +7,10 @@
  * where: "top" = top level only, "inside" = only in a content list,
  * "both" = either, "world" = top level, attached to a part or model.
  */
-import { listThemes } from "./theme.mjs";
+import { listThemes, RARITY } from "./theme.mjs";
 
 export const ZONES = Object.freeze(["top-left", "top-center", "top-right", "left", "right", "bottom-center"]);
+export const ITEM_STATES = Object.freeze(["owned", "equipped", "locked"]);
 export const RESERVED_NAMES = Object.freeze(["Screen", "HUD", "Name", "Parent", "Text", "Size", "Position"]);
 
 const name = (about) => ({ type: "name", about });
@@ -23,7 +24,8 @@ export const COMPONENTS = {
       name: { ...name("the ScreenGui's name"), required: true },
       title: text({ role: "title", required: true }),
       close: { type: "bool", default: true },
-      size: { type: "enum", values: ["small", "medium", "large"], default: "medium" },
+      size: { type: "enum", values: ["small", "medium", "large", "full"], default: "medium" },
+      backdrop: { type: "enum", values: ["none", "dim"], default: "none" },
       content: { type: "nodes", max: 8, default: [] },
     },
     example: {
@@ -36,7 +38,7 @@ export const COMPONENTS = {
     about: "A button. At the top level it goes on the HUD in a zone.",
     slots: {
       label: text({ role: "button", required: true }),
-      style: { type: "enum", values: ["primary", "secondary", "danger"], default: "secondary" },
+      style: { type: "enum", values: ["primary", "secondary", "danger", "premium"], default: "secondary" },
       icon: { type: "icon" },
       zone: { type: "zone", default: "bottom-center" },
       name: name("the button's name"),
@@ -57,7 +59,7 @@ export const COMPONENTS = {
   },
   ItemGrid: {
     where: "inside",
-    about: "Item cards (icon, name, price, Buy button) in columns that fit the screen; scrolls when long.",
+    about: "Item cards (icon, name, price, Buy button) in columns that fit the screen; scrolls when long. An item's rarity tints its name and card; its state is owned, equipped or locked.",
     slots: {
       items: { type: "items", max: 100, keep: 24, required: true },
       buy: text({ role: "button", default: "Buy" }),
@@ -68,9 +70,44 @@ export const COMPONENTS = {
       content: [{ use: "ItemGrid", items: [{ name: "Iron Sword", price: 120, currency: "Coins" }, { name: "Shield", price: 80, currency: "Coins" }] }],
     },
   },
+  ListRow: {
+    where: "inside",
+    about: "An outlined row: icon, title over subtitle, value, and an action button on the right. Rows in a run sit close together.",
+    slots: {
+      title: text({ role: "body", required: true }),
+      subtitle: text({ role: "caption" }),
+      icon: { type: "icon" },
+      value: text({ role: "number", limit: 10 }),
+      action: { type: "action" },
+      name: name("the row's name"),
+    },
+    example: {
+      use: "Panel", name: "Quests", title: "Quests",
+      content: [
+        { use: "ListRow", title: "Daily Quest", subtitle: "Win 3 rounds", icon: "!", value: "2/3", action: { label: "Claim", style: "primary" } },
+        { use: "ListRow", title: "Weekly Quest", value: "4/10" },
+      ],
+    },
+  },
+  Tabs: {
+    where: "inside",
+    about: "A tab bar with the selected tab drawn selected. Static: switching tabs needs a script. First in a Panel's content.",
+    slots: {
+      tabs: { type: "labels", min: 2, max: 5, limit: 12, required: true },
+      selected: { type: "tab", max: 5, default: 1 },
+      name: name("the tab bar's name"),
+    },
+    example: {
+      use: "Panel", name: "Quests", title: "Quests",
+      content: [
+        { use: "Tabs", tabs: ["Daily", "Weekly"] },
+        { use: "ListRow", title: "Win 3 rounds", value: "2/3" },
+      ],
+    },
+  },
   Group: {
     where: "inside",
-    about: "A row or column of Buttons, Bars and Texts.",
+    about: "A row or column of Buttons, Bars and Texts. A dialog is a small Panel with a Text and a row Group of one or two Buttons.",
     slots: {
       direction: { type: "enum", values: ["row", "column"], default: "row" },
       gap: { type: "enum", values: ["s", "m", "l"], default: "m" },
@@ -79,8 +116,11 @@ export const COMPONENTS = {
       name: name("the group's name"),
     },
     example: {
-      use: "Panel", name: "Pause", title: "Paused", size: "small",
-      content: [{ use: "Group", content: [{ use: "Button", label: "Resume", style: "primary" }, { use: "Button", label: "Quit" }] }],
+      use: "Panel", name: "Leave", title: "Leave Match?", size: "small", backdrop: "dim",
+      content: [
+        { use: "Text", text: "Your progress is saved." },
+        { use: "Group", content: [{ use: "Button", label: "Stay", style: "primary" }, { use: "Button", label: "Leave", style: "danger" }] },
+      ],
     },
   },
   Text: {
@@ -155,8 +195,11 @@ function slotLine(slot, theme) {
     case "icon": parts.push("1-2 character glyph or an asset id"); break;
     case "zone": parts.push(`${ZONES.join(" | ")} (top level only)`); break;
     case "nodes": parts.push(`list of components (at most ${slot.max})`); break;
-    case "items": parts.push(`list of {name, price, currency, icon, badge}; past ${slot.keep} are left out`); break;
+    case "items": parts.push(`list of {name, price, currency, icon, badge, rarity: ${RARITY.join(" | ")}, state: ${ITEM_STATES.join(" | ")}}; past ${slot.keep} are left out`); break;
     case "lines": parts.push(`list of text lines (at most ${slot.max})`); break;
+    case "labels": parts.push(`list of ${slot.min} to ${slot.max} labels, each at most ${slot.limit} characters`); break;
+    case "tab": parts.push(`number 1 to ${slot.max}`); break;
+    case "action": parts.push(`{label, style: ${COMPONENTS.Button.slots.style.values.join(" | ")}}`); break;
   }
   if (slot.required) parts.push("required");
   else if (slot.default !== undefined && !Array.isArray(slot.default)) parts.push(`default ${slot.default}`);
