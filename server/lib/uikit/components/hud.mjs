@@ -36,6 +36,12 @@ const ZONES = {
 };
 const COLOR = { title: "hudText", body: "hudText", number: "hudText", caption: "hudTextDim" };
 
+/** The instance name a HUD item gets: its `name`, else its text in PascalCase plus Label, Bar or Button. */
+export function itemName(n) {
+  if (n.use === "Text") return nameOf(n, n.text, "Label", "Label");
+  return nameOf(n, n.label, n.use, n.use);
+}
+
 /** A Text on a hud chip. */
 const HudText = {
   measure(n, kit, availW) {
@@ -50,7 +56,7 @@ const HudText = {
   },
   build(t, parent, n, kit, f) {
     const m = f.m;
-    const id = addPiece(t, parent, "TextLabel", nameOf(n, n.text, "Label", "Label"), "Text/Text", { Size: scaleOf(f.w, f.h, f.pw, f.ph), LayoutOrder: f.order },
+    const id = addPiece(t, parent, "TextLabel", itemName(n), "Text/Text", { Size: scaleOf(f.w, f.h, f.pw, f.ph), LayoutOrder: f.order },
       kit.skin.text(n.role, COLOR[n.role], n.text), kit.skin.fill("hud"));
     padding(t, id, { l: m.padX, r: m.padX, t: m.padY, b: m.padY }, f.w, f.h);
     return id;
@@ -71,7 +77,7 @@ const HudBar = {
   },
   build(t, parent, n, kit, f) {
     const m = f.m;
-    const id = addPiece(t, parent, "Frame", nameOf(n, n.label, "Bar", "Bar"), "Bar/Bar", { Size: scaleOf(f.w, f.h, f.pw, f.ph), LayoutOrder: f.order }, kit.skin.fill("hud"));
+    const id = addPiece(t, parent, "Frame", itemName(n), "Bar/Bar", { Size: scaleOf(f.w, f.h, f.pw, f.ph), LayoutOrder: f.order }, kit.skin.fill("hud"));
     padding(t, id, { l: m.padX, r: m.padX, t: m.pad, b: m.pad }, f.w, f.h);
     const cw = f.w - 2 * m.padX, ch = f.h - 2 * m.pad;
     addPiece(t, id, "TextLabel", "Label", "Bar/Label", { Size: scaleOf(m.lw, kit.line(m.S), cw, ch), Position: [0, 0, 0.5, 0], AnchorPoint: [0, 0.5] },

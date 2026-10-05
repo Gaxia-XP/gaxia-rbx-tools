@@ -60,6 +60,7 @@ test("world_overlap: two nameplates on neighbours overlap from some camera; far 
   assert.deepEqual(close.map((i) => `${i.code} ${i.path}`), ["world_overlap W.A"]);
   assert.match(close[0].detail, /W\.B seen from \d+ studs away; keep 4 px$/);
   assert.deepEqual(checkWorld([plate(0, "A"), plate(150, "B")]), []);
+  assert.deepEqual(checkWorld([plate(0, "A"), plate(20, "B")]), []); // farther than 16 studs: not neighbours
 });
 
 test("screenRect: a pixel billboard keeps its size at any distance; SizeOffset moves it by its own size", () => {

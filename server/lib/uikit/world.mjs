@@ -13,13 +13,18 @@
  * px: a billboard sized in pixels; studs: one sized in studs; corners and normal:
  * a SurfaceGui's face. far: the distance its text must read at (MaxDistance, or a
  * sign's read_distance). A text's height is px on screen (pixel billboards) or studs.
+ *
+ * Overlap is judged between neighbours (anchors within WORLD.near studs), such
+ * as NPCs side by side: any two GUIs line up from some angle, but neighbours
+ * also cover each other when seen side by side.
  */
 import { FOV, gap, textPx, project, sampleCameras } from "./geometry.mjs";
 
 export const WORLD = Object.freeze({
   screen: { w: 640, h: 360 },
   minPx: 12, // world text on 640x360 at its far distance
-  gap: 4, // px between two world GUIs' rects, from any sample camera
+  gap: 4, // px between two neighbouring world GUIs' rects, from any sample camera
+  near: 16, // studs: GUIs whose anchors are this close are neighbours (farther ones line up from some angle anyway)
   footprint: { Nameplate: [0.35, 0.15], Marker: [0.2, 0.2] }, // of the 640x360 screen
   range: { Nameplate: 60, Marker: 200 },
 });
@@ -86,6 +91,7 @@ export function checkWorld(guis, { screen = WORLD.screen } = {}) {
       }
       for (let i = 0; i < shown.length; i++) {
         for (let j = i + 1; j < shown.length; j++) {
+          if (dist(shown[i].o.anchor, shown[j].o.anchor) > WORLD.near) continue;
           const d = gap(shown[i].r, shown[j].r);
           if (d >= WORLD.gap) continue;
           const [a, b] = [shown[i].o.path, shown[j].o.path].sort();
