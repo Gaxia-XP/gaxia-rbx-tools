@@ -40,9 +40,10 @@ function climb(map, id) {
  * @param {object[]} roots     the compiled roots they were found on
  * @param {object} kit         that compile's kit (origins, grids)
  * @param {object} opts        the options that compile used
+ * @param {{last?: boolean}} [when]  last: no round is left, so nothing is repaired and every finding is an issue
  * @returns {{opts, fixed: string[], needs: object[], changed: boolean}}
  */
-export function repair(findings, roots, kit, opts) {
+export function repair(findings, roots, kit, opts, { last = false } = {}) {
   const next = { cols: { ...opts.cols }, raise: { ...opts.raise }, range: { ...opts.range }, spacing: { ...opts.spacing } };
   const fixed = [], needs = [];
   const stepped = new Set(), moved = new Set();
@@ -57,7 +58,7 @@ export function repair(findings, roots, kit, opts) {
       case "text_overflow": {
         const grid = climb(kit.grids, loc.id);
         const cols = grid ? next.cols[grid.value.at] ?? grid.value.cols : 1;
-        if (grid && cols > 1) {
+        if (grid && cols > 1 && !last) {
           if (!stepped.has(grid.value.at)) {
             next.cols[grid.value.at] = cols - 1;
             fixed.push(`${grid.id.split(".").pop()}: ${cols - 1} column${cols > 2 ? "s" : ""} so every card's text fits`);
@@ -78,7 +79,7 @@ export function repair(findings, roots, kit, opts) {
       case "lopsided": {
         const name = loc.root.kind === "screen" ? loc.root.name : null;
         const steps = name ? next.spacing[name] ?? 0 : MAX_SPACING;
-        if (name && steps < MAX_SPACING) {
+        if (name && steps < MAX_SPACING && !last) {
           if (!stepped.has(name)) {
             next.spacing[name] = steps + 1;
             fixed.push(`${name}: one spacing step more (${f.code} at ${f.path})`);
@@ -101,7 +102,7 @@ export function repair(findings, roots, kit, opts) {
         const later = ours.reduce((x, y) => (roots.indexOf(y) > roots.indexOf(x) ? y : x));
         const other = later === a ? b?.world : a?.world;
         const lift = other && later.world.class === "BillboardGui" ? raiseFor(other, later.world) + 0.02 : Infinity;
-        if (lift <= MAX_RAISE && !(next.raise[later.at] > 0) && !moved.has(later.at)) {
+        if (!last && lift <= MAX_RAISE && !(next.raise[later.at] > 0) && !moved.has(later.at)) {
           next.raise[later.at] = lift;
           fixed.push(`${later.path}: raised above ${later === a ? f.other : f.path} so they don't cover each other`);
           moved.add(later.at);
@@ -110,7 +111,7 @@ export function repair(findings, roots, kit, opts) {
         }
         const low = ours.reduce((x, y) => (PRIORITY[y.use] < PRIORITY[x.use] ? y : x));
         const limit = Math.max(10, Math.floor(f.distance) - 5);
-        if (!moved.has(low.at) && !(next.range[low.at] <= limit)) {
+        if (!last && !moved.has(low.at) && !(next.range[low.at] <= limit)) {
           next.range[low.at] = limit;
           fixed.push(`${low.path}: shows out to ${limit} studs, where it no longer covers its neighbour`);
           moved.add(low.at);

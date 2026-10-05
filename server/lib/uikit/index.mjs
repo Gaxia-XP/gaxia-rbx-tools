@@ -115,8 +115,9 @@ async function build(a, send, log) {
     if (!c || c.error) return reply({ made, leftOut: kit.leftOut, fixed: notes, issues: [studioIssue(c, "kit_check")] });
     if (c.asleep) return reply({ made, leftOut: kit.leftOut, fixed: notes, asleep: true });
     const live = liveFindings(c, made);
-    const r = live.length ? repair(live, roots, kit, opts) : null;
-    if (r?.changed && round < ROUNDS) {
+    // On the last round nothing is repaired: every failing finding reaches the reply.
+    const r = live.length ? repair(live, roots, kit, opts, { last: round >= ROUNDS }) : null;
+    if (r?.changed) {
       opts = r.opts;
       fixed.push(...r.fixed);
       continue;

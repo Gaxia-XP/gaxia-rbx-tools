@@ -96,6 +96,20 @@ test("build: when repairs run out, NEEDS says exactly what to shorten", async ()
   assert.equal(r.tell_user, null);
 });
 
+test("build: a finding Studio still reports on the last round reaches the reply, even when a repair is left", async () => {
+  const on = (name) => [{ code: "text_overflow", path: `StarterGui.Shop.Screen.Panel.Body.ItemGrid.${name}.Title`, screens: ["phone_small"], detail: "doesn't fit" }];
+  const big = { ...SHOP, size: "large", content: [{ use: "ItemGrid", items: [...SHOP.content[0].items, { name: "Potion", price: 15, currency: "Coins" }] }] };
+  const studio = new FakeStudio({ theme: "after-hours", inject: [on("IronSword"), on("IronSword"), on("IronSword")] });
+  const r = await run(studio, "build", { spec: big });
+  assert.equal(cmds(studio).filter((c) => c === "kit_build").length, ROUNDS + 1);
+  assert.equal(r.status, "NEEDS", JSON.stringify(r));
+  assert.deepEqual(r.issues.map((i) => i.next), ['shorten spec.content[0].items[0].name ("Iron Sword") to at most 8 characters']);
+  const crowded = [{ code: "crowded", path: "StarterGui.Shop.Screen.Panel.Header", screens: ["phone_small"], detail: "3 px from Rule as drawn; keep 4 px" }];
+  const mixed = await run(new FakeStudio({ theme: "after-hours", inject: [crowded, on("IronSword"), crowded] }), "build", { spec: SHOP });
+  assert.equal(mixed.status, "NEEDS", JSON.stringify(mixed));
+  assert.deepEqual(mixed.issues.map((i) => i.code), ["kit_bug"]);
+});
+
 test("build: two nameplates side by side: the later one is raised before anything is built", async () => {
   const studio = new FakeStudio({ theme: "candy-night", targets: { "Workspace.A": npc("A", 0), "Workspace.B": npc("B", 3) } });
   const spec = [{ use: "Nameplate", adornee: "Workspace.A", title: "Alice" }, { use: "Nameplate", adornee: "Workspace.B", title: "Bob" }];
