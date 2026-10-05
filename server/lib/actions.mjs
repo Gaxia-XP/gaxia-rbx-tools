@@ -527,9 +527,37 @@ function monetize(a) {
   return local(`monetize_${a.action}`, args);
 }
 
+// uikit runs on the server (lib/uikit): each action passes on only its own fields.
+// A spec some clients send as JSON text is parsed here.
+const UIKIT_FIELDS = {
+  catalog: ["component", "theme"],
+  build: ["spec", "theme", "replace"],
+  check: ["path"],
+  retheme: ["path", "theme"],
+};
+
+function uikit(a) {
+  if (!Object.hasOwn(UIKIT_FIELDS, a.action)) return undefined;
+  const args = {};
+  for (const f of UIKIT_FIELDS[a.action]) if (a[f] !== undefined && a[f] !== null) args[f] = a[f];
+  if (args.replace === "true" || args.replace === "false") args.replace = args.replace === "true";
+  if (a.action === "build") {
+    if (!has(args.spec)) return missing("uikit", "build", "`spec` (a list of components; uikit catalog shows them)");
+    if (typeof args.spec === "string") {
+      try {
+        args.spec = JSON.parse(args.spec);
+      } catch {
+        return { kind: "error", error: "uikit build: spec must be a component or a list of them, as JSON (uikit catalog has examples)." };
+      }
+    }
+  }
+  if (a.action === "retheme" && (!has(args.path) || !has(args.theme))) return missing("uikit", "retheme", "`path` and `theme`");
+  return local(`uikit_${a.action}`, args);
+}
+
 const TRANSLATORS = {
   studio, explore, instance, build, terrain, environment, script, ui,
-  animation, vfx, audio, asset, mesh, playtest, view, design, monetize,
+  animation, vfx, audio, asset, mesh, playtest, view, design, monetize, uikit,
 };
 
 /**

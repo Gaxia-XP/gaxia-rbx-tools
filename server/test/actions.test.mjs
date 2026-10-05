@@ -139,6 +139,12 @@ const CASES = {
     check: [{}, "local:monetize_check"],
     settings: [{ server_size: 4 }, "local:monetize_settings"],
   },
+  uikit: {
+    catalog: [{}, "local:uikit_catalog"],
+    build: [{ spec: [{ use: "Panel", name: "Shop", title: "Shop" }], theme: "after-hours" }, "local:uikit_build"],
+    check: [{}, "local:uikit_check"],
+    retheme: [{ path: "StarterGui.Shop", theme: "candy-night" }, "local:uikit_retheme"],
+  },
 };
 
 const where = (d) => (d.kind === "plugin" ? `plugin:${d.command}` : d.kind === "local" ? `local:${d.op}` : `error:${d.error}`);
@@ -219,6 +225,9 @@ test("incomplete calls fail fast with the missing parameter", () => {
     ["monetize", { action: "update", kind: "pass", id: 5, for_sale: "maybe" }, /for_sale must be true or false/],
     ["monetize", { action: "list", universe: "42/../x" }, /universe must be a whole number/],
     ["monetize", { action: "settings", server_size: 0 }, /server_size must be a whole number/],
+    ["uikit", { action: "build" }, /missing `spec`/],
+    ["uikit", { action: "build", spec: "{not json" }, /spec must be a component or a list of them/],
+    ["uikit", { action: "retheme", path: "StarterGui.Shop" }, /`path` and `theme`/],
   ];
   for (const [tool, args, re] of cases) {
     const d = translate(tool, args);
@@ -235,6 +244,14 @@ test("monetize args: null is not given, stringified booleans and numbers are par
   assert.deepEqual(translate("monetize", { action: "create", kind: "pass", name: "VIP" }).args, { kind: "pass", name: "VIP" });
   assert.deepEqual(translate("monetize", { action: "settings", universe: "42", place: 7, price: 5 }).args, { universe: 42, place: 7 });
   assert.deepEqual(translate("monetize", { action: "check", universe: 42, kind: "pass" }).args, { universe: 42 });
+});
+
+test("uikit args: a spec sent as JSON text is parsed, replace takes true/false, other actions' fields are dropped", () => {
+  const d = translate("uikit", { action: "build", spec: '[{"use":"Bar","label":"HP"}]', replace: "true", path: "x", component: "Bar" });
+  assert.deepEqual(d.args, { spec: [{ use: "Bar", label: "HP" }], replace: true });
+  assert.deepEqual(translate("uikit", { action: "build", spec: { use: "Bar", label: "HP" } }).args, { spec: { use: "Bar", label: "HP" } });
+  assert.deepEqual(translate("uikit", { action: "check", path: "StarterGui.Shop", theme: "x" }).args, { path: "StarterGui.Shop" });
+  assert.deepEqual(translate("uikit", { action: "catalog", component: "Panel", theme: "candy-night" }).args, { component: "Panel", theme: "candy-night" });
 });
 
 test("payload details: defaults and renamed fields", () => {

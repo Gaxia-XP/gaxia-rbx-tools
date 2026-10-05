@@ -5,11 +5,11 @@ import { translate } from "../lib/actions.mjs";
 
 const byName = (n) => TOOLS.find((t) => t.name === n);
 
-test("v7 exposes 17 discipline tools with unique names", () => {
+test("v7 exposes 18 discipline tools with unique names", () => {
   assert.deepEqual(
     TOOLS.map((t) => t.name),
     ["studio", "explore", "instance", "build", "terrain", "environment", "script", "ui",
-      "animation", "vfx", "audio", "asset", "mesh", "playtest", "view", "design", "monetize"],
+      "animation", "vfx", "audio", "asset", "mesh", "playtest", "view", "design", "monetize", "uikit"],
   );
   assert.equal(TOOL_NAMES.size, TOOLS.length);
 });
@@ -93,7 +93,7 @@ test("monetize declares every argument its translator reads", () => {
 
 test("tool descriptions stay within a sane size budget", () => {
   const total = JSON.stringify(TOOLS).length;
-  assert.ok(total < 63_000, `tool schemas are ${total} chars`);
+  assert.ok(total < 66_000, `tool schemas are ${total} chars`);
   for (const t of TOOLS) assert.ok(t.description.length < 4000, `${t.name} description is ${t.description.length} chars`);
 });
 

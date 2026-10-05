@@ -24,6 +24,7 @@ export const TOOLSETS = {
   view: ["view"],
   design: ["design"],
   monetize: ["monetize"],
+  uikit: ["uikit"],
 };
 
 // The toolset that is always on.
@@ -35,7 +36,7 @@ export const PRESETS = {
   // World building.
   world: ["studio", "explore", "instance", "build", "terrain", "environment", "view", "asset", "mesh"],
   // Art and feel: UI, animation, effects, sound, modeling, references.
-  art: ["studio", "explore", "instance", "ui", "animation", "vfx", "audio", "asset", "mesh", "design", "view"],
+  art: ["studio", "explore", "instance", "ui", "uikit", "animation", "vfx", "audio", "asset", "mesh", "design", "view"],
 };
 
 /**
