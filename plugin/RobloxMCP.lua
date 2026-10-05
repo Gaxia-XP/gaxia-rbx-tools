@@ -3119,7 +3119,7 @@ end
 -- LINT.BIG_CELLS cells is tested against every box instead of filling the grid.
 local function lintPairs(boxes: { any }, eps: number): { { number } }
     local count = #boxes
-    local grid: { [string]: { number } } = {}
+    local grid: { [string]: { list: { number }, x: number, y: number, z: number } } = {}
     local big: { number } = {}
     for i, bx in ipairs(boxes) do
         local x0, x1 = math.floor((bx.mn.X - eps) / LINT.CELL), math.floor((bx.mx.X + eps) / LINT.CELL)
@@ -3134,10 +3134,10 @@ local function lintPairs(boxes: { any }, eps: number): { { number } }
                         local key = `{gx},{gy},{gz}`
                         local cell = grid[key]
                         if not cell then
-                            cell = {}
+                            cell = { list = {}, x = gx, y = gy, z = gz }
                             grid[key] = cell
                         end
-                        table.insert(cell, i)
+                        table.insert(cell.list, i)
                     end
                 end
             end
@@ -3164,10 +3164,11 @@ local function lintPairs(boxes: { any }, eps: number): { { number } }
             table.insert(out, { i, j })
         end
     end
-    -- A crowded cell (thousands of sub-stud parts) is split into cells a
-    -- quarter the size; a box too wide for the smaller cells is paired with
-    -- the whole crowd directly.
-    local function pairCell(list: { number }, size: number)
+    -- A crowded cell (thousands of sub-stud parts) is split into the 4 x 4 x 4
+    -- cells a quarter its size, each box only into the ones inside the crowded
+    -- cell (a long rod isn't split along its whole length in every cell it
+    -- crosses).
+    local function pairCell(list: { number }, size: number, cx: number, cy: number, cz: number)
         if #list <= LINT.CROWD or size < 0.5 then
             for p = 1, #list do
                 for q = p + 1, #list do
@@ -3176,38 +3177,32 @@ local function lintPairs(boxes: { any }, eps: number): { { number } }
             end
             return
         end
-        local sub: { [string]: { number } } = {}
+        local sub: { [string]: { list: { number }, x: number, y: number, z: number } } = {}
         for _, i in ipairs(list) do
             local bx = boxes[i]
-            local x0, x1 = math.floor((bx.mn.X - eps) / size), math.floor((bx.mx.X + eps) / size)
-            local y0, y1 = math.floor((bx.mn.Y - eps) / size), math.floor((bx.mx.Y + eps) / size)
-            local z0, z1 = math.floor((bx.mn.Z - eps) / size), math.floor((bx.mx.Z + eps) / size)
-            if (x1 - x0 + 1) * (y1 - y0 + 1) * (z1 - z0 + 1) > 64 then
-                for _, j in ipairs(list) do
-                    consider(i, j)
-                end
-                continue
-            end
+            local x0, x1 = math.max(math.floor((bx.mn.X - eps) / size), cx * 4), math.min(math.floor((bx.mx.X + eps) / size), cx * 4 + 3)
+            local y0, y1 = math.max(math.floor((bx.mn.Y - eps) / size), cy * 4), math.min(math.floor((bx.mx.Y + eps) / size), cy * 4 + 3)
+            local z0, z1 = math.max(math.floor((bx.mn.Z - eps) / size), cz * 4), math.min(math.floor((bx.mx.Z + eps) / size), cz * 4 + 3)
             for gx = x0, x1 do
                 for gy = y0, y1 do
                     for gz = z0, z1 do
                         local key = `{gx},{gy},{gz}`
                         local cell = sub[key]
                         if not cell then
-                            cell = {}
+                            cell = { list = {}, x = gx, y = gy, z = gz }
                             sub[key] = cell
                         end
-                        table.insert(cell, i)
+                        table.insert(cell.list, i)
                     end
                 end
             end
         end
         for _, cell in pairs(sub) do
-            pairCell(cell, size / 4)
+            pairCell(cell.list, size / 4, cell.x, cell.y, cell.z)
         end
     end
     for _, cell in pairs(grid) do
-        pairCell(cell, LINT.CELL / 4)
+        pairCell(cell.list, LINT.CELL / 4, cell.x, cell.y, cell.z)
     end
     for _, i in ipairs(big) do
         for j = 1, count do
@@ -3474,14 +3469,20 @@ end
 -- For each light {pos, range}: the most lights that reach one spot it reaches
 -- (itself included), and that spot. A crowded spot renders every one of their
 -- shadow maps. Spots are the lights' positions and, up to LINT.MID_LIGHTS
--- lights, the middle of each overlap between two lights (a ring of lamps
--- stacks in its center, where no lamp stands).
+-- lights, the middle of each overlap between two lights and the average
+-- position of each light with the lights it overlaps (a ring of lamps stacks
+-- in its center, where no lamp stands).
 local function lightStacks(lights: { any }): ({ number }, { Vector3 })
     local spots: { Vector3 } = {}
     for _, a in ipairs(lights) do
         table.insert(spots, a.pos)
     end
     if #lights <= LINT.MID_LIGHTS then
+        local sum: { Vector3 } = {}
+        local with: { number } = table.create(#lights, 1)
+        for i, a in ipairs(lights) do
+            sum[i] = a.pos
+        end
         for i = 1, #lights do
             for j = i + 1, #lights do
                 local a, b = lights[i], lights[j]
@@ -3489,7 +3490,16 @@ local function lightStacks(lights: { any }): ({ number }, { Vector3 })
                 if d > 0 and d <= a.range + b.range then
                     local from, to = math.max(0, d - b.range), math.min(d, a.range)
                     table.insert(spots, a.pos + (b.pos - a.pos) * ((from + to) / 2 / d))
+                    sum[i] += b.pos
+                    sum[j] += a.pos
+                    with[i] += 1
+                    with[j] += 1
                 end
+            end
+        end
+        for i = 1, #lights do
+            if with[i] > 2 then
+                table.insert(spots, sum[i] / with[i])
             end
         end
     end
@@ -3589,7 +3599,7 @@ handlers.build_lint = function(payload)
     end
     local goals: { Instance } = {}
     for _, goal in ipairs(goalsFound) do
-        if goal:IsDescendantOf(workspace) then
+        if goal == workspace or goal:IsDescendantOf(workspace) then
             table.insert(goals, goal)
         else
             table.insert(errors, `goal not in Workspace: {pathOf(goal)}`)
@@ -3667,7 +3677,7 @@ handlers.build_lint = function(payload)
     local block: { boolean } = table.create(n, false)
     local byClass: { [string]: number } = {}
     local checked, unanchored, otherShapes = 0, 0, 0
-    local noQuery: { string } = {} -- every part rays pass through (CanQuery only counts with CanCollide off), wherever it is
+    local noQuery: { string } = {} -- visible parts rays pass through (CanQuery only counts with CanCollide off), wherever they are
     local indexOf: { [BasePart]: number } = {}
     for i, p in ipairs(parts) do
         boxes[i] = lintBox(p.CFrame, p.Size)
@@ -3677,7 +3687,7 @@ handlers.build_lint = function(payload)
         shown[i] = p.Transparency < 1
         block[i] = p:IsA("Part") and p.Shape == Enum.PartType.Block
         indexOf[p] = i
-        if not p.CanQuery and not p.CanCollide then
+        if not p.CanQuery and not p.CanCollide and p.Transparency < 1 then
             table.insert(noQuery, pathOf(p) :: string)
         end
         if inRoots[i] then
@@ -4030,7 +4040,7 @@ handlers.build_lint = function(payload)
     local function hidden(face: any, p: BasePart, q: BasePart): boolean
         local at, normal = face.center, face.normal
         probe.FilterDescendantsInstances = { p, q }
-        for _, other in ipairs(workspace:GetPartBoundsInBox(CFrame.new(at + normal * 0.03), Vector3.new(0.02, 0.02, 0.02), probe)) do
+        for _, other in ipairs(workspace:GetPartBoundsInBox(CFrame.new(at + normal * (LINT.PLANE_EPS + 0.03)), Vector3.new(0.02, 0.02, 0.02), probe)) do
             if other.Transparency < 1 and other:IsA("Part") and other.Shape == Enum.PartType.Block then
                 return true
             end
@@ -4062,7 +4072,18 @@ handlers.build_lint = function(payload)
                     local here = if inRoots[i] and inRoots[j] then smaller elseif inRoots[i] then i else j
                     local there = if here == i then j else i
                     local facing = string.format("[%.2f, %.2f, %.2f]", face.normal.X, face.normal.Y, face.normal.Z)
-                    report("z_fighting", parts[here], `a face lies in one plane with {pathOf(parts[there])}'s, overlapping {r3(face.area)} sq studs (facing {facing}): they flicker; move one at least {LINT.PLANE_EPS * 2} studs out along that face, or trim the overlap`)
+                    -- A part thinner than the fix (a rug on a floor) would
+                    -- leave a gap if moved, so it grows instead.
+                    local hereBox = boxes[here]
+                    local thick = 0
+                    for k = 1, 3 do
+                        thick += 2 * hereBox.h[k] * math.abs(face.normal:Dot(hereBox.ax[k]))
+                    end
+                    local step = LINT.PLANE_EPS * 2
+                    local fix = if thick < step
+                        then `make it at least {step} studs thick, keeping the side that lies on the other where it is`
+                        else `move one at least {step} studs out along that face`
+                    report("z_fighting", parts[here], `a face lies in one plane with {pathOf(parts[there])}'s, overlapping {r3(face.area)} sq studs (facing {facing}): they flicker; {fix}, or trim the overlap`)
                     break
                 end
             end

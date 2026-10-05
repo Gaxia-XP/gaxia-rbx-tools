@@ -92,6 +92,19 @@ local t0 = os.clock()
 local latticePairs = lintPairs(lattice, 0.05)
 local took = os.clock() - t0
 check("a crowded cell pairs fast", #latticePairs == 0 and took < 0.5, `{#latticePairs} pairs in {took} s`)
+-- 1,024 parallel rods 100 studs long, 0.25 apart: each crosses 13 crowded
+-- cells, and splitting each cell along a rod's whole length repaired them all
+-- in every cell
+local rods = {}
+for y = 0, 31 do
+    for z = 0, 31 do
+        table.insert(rods, box({ 50, 0.2 + y * 0.25, 0.2 + z * 0.25 }, { 100, 0.1, 0.1 }))
+    end
+end
+t0 = os.clock()
+local rodPairs = lintPairs(rods, 0.05)
+took = os.clock() - t0
+check("long rods through crowded cells pair fast", #rodPairs == 0 and took < 1, `{#rodPairs} pairs in {took} s`)
 
 -- boxesTouch
 check("touch face to face", boxesTouch(plate[1], plate[2], 0.05))
@@ -258,6 +271,9 @@ local spots
 st, spots = lightStacks({ { pos = Vector3.new(0, 0, 0), range = 20 }, { pos = Vector3.new(15, 0, 0), range = 10 } })
 check("a light's worst spot can lie between lights", st[1] == 2 and st[2] == 2, table.concat(st, ","))
 check("that spot is lit by both", spots ~= nil and spots[1] ~= nil and (spots[1] - Vector3.new(0, 0, 0)).Magnitude <= 20 and (spots[1] - Vector3.new(15, 0, 0)).Magnitude <= 10)
+-- two lights that don't reach each other's spot still light the gap between them together
+st = lightStacks({ { pos = Vector3.new(0, 0, 0), range = 10 }, { pos = Vector3.new(15, 0, 0), range = 10 } })
+check("two lights stack between them", st[1] == 2 and st[2] == 2, table.concat(st, ","))
 -- six lights on a ring of radius 8, each reaching 9: only the middle is lit by all six
 local ring = {}
 for k = 0, 5 do
@@ -267,6 +283,16 @@ end
 st, spots = lightStacks(ring)
 check("a ring stacks in its middle", st[1] == 6 and st[4] == 6, table.concat(st, ","))
 check("the ring's spot is its middle", spots ~= nil and spots[1] ~= nil and spots[1].Magnitude < 0.01, spots and spots[1])
+-- odd rings have no two lamps facing each other across the middle
+for _, count in ipairs({ 5, 7 }) do
+    local odd = {}
+    for k = 0, count - 1 do
+        local a = math.rad(k * 360 / count)
+        table.insert(odd, { pos = Vector3.new(8 * math.cos(a), 0, 8 * math.sin(a)), range = 9 })
+    end
+    st = lightStacks(odd)
+    check(`a ring of {count} stacks in its middle`, st[1] == count and st[count] == count, table.concat(st, ","))
+end
 
 -- lintPick: up to `max` issues, taken in turn from each kind
 local many = {}
