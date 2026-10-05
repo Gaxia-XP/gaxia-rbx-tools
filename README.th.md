@@ -1,6 +1,17 @@
-# Roblox MCP (v7.10.0)
+# Roblox MCP (v7.11.0)
 
 🇬🇧 [English README](README.md)
+
+### v7.11.0 — `build lint` ตรวจฉาก 3D และ tool ใหม่ `uikit` สร้าง GUI จาก component
+- **`build lint`:** ตรวจฉากใน Workspace (หรือเฉพาะ `paths`) โดยไม่แก้อะไรในเพลส ทุกปัญหาบอกวิธีแก้ใน `detail` (#54)
+  - `hover_gap` ชิ้นลอยเหนือพื้น 0.05–0.5 stud, `will_fall` ชิ้นไม่ anchor ที่ไม่มีอะไรยึด, `z_fighting` หน้าซ้อนกันกระพริบ, `duplicate` ชิ้นซ้ำตำแหน่งเดียวกัน
+  - `shadow_lights` จุดที่ไฟเงามากกว่า 4 ดวงส่องถึง, `part_budget` จำนวน part เกินงบ, `unreachable` เดินจาก SpawnLocation (หรือ `start`) ไปยัง `goals` ไม่ถึง
+  - `stats` นับ part, ไฟ, triangle ของ mesh และ union
+- **tool ใหม่ `uikit` (ตัวที่ 18):** model เลือก component และเขียนข้อความ ส่วน kit กำหนดขนาด ระยะห่าง สี และฟอนต์เอง (#55)
+  - `catalog` ดู component และ theme, `build` สร้างจาก `spec` ในหนึ่ง undo, `check` ตรวจ GUI, `retheme` เปลี่ยน theme โดยเก็บส่วนที่แก้มือไว้
+  - ตรวจ layout บนทั้ง 7 ขนาดจอก่อนสร้าง และซ่อมให้เองสูงสุด 2 รอบ ผลลัพธ์เป็น `PASS`, `NEEDS` (แต่ละปัญหามี `next` บอกสิ่งที่ต้องแก้) หรือ `WAIT_SCREEN`
+  - skill ใหม่ `ui-kit` และ agent `roblox-ui` ใช้ `uikit` ก่อน
+- **อัปเดตจาก v7.10.x:** รัน `/roblox-mcp:setup` แล้ว reload plugin ใน Studio
 
 ### v7.10.0 — ยกไหล่อัตโนมัติเมื่อยกแขนสูง และโน้ตท่าเต้นใน skill animation
 - **ยกไหล่:** `animation create` ยกไหล่ของ rig R15 ขึ้นเล็กน้อยเมื่อแขนยกเกินระดับไหล่ (0 ที่ 90° ค่อยๆ ขึ้นถึง 0.2 × ความกว้างแขนที่ 150°) เหมือน emote ของมือโปร ข้อต่อยังอยู่ที่เดิม และท่าที่ใส่ `position` เองไม่ถูกแตะ ผลลัพธ์บอกจำนวนใน `shoulder_lifts` (#52)
