@@ -1,6 +1,6 @@
 ---
 name: studio-tools
-description: How to drive Roblox Studio through the roblox-mcp tools correctly and cheaply. Covers the 17 tools and their actions, path and value formats, the cheapest action per question, batching writes, checking numbers before screenshots, play-mode rules, gotchas, and what to do about each error. The roblox-* subagents preload it. Load it before calling roblox-mcp Studio tools yourself.
+description: How to drive Roblox Studio through the roblox-mcp tools correctly and cheaply. Covers the 18 tools and their actions, path and value formats, the cheapest action per question, batching writes, checking numbers before screenshots, play-mode rules, gotchas, and what to do about each error. The roblox-* subagents preload it. Load it before calling roblox-mcp Studio tools yourself.
 user-invocable: false
 ---
 
@@ -33,6 +33,7 @@ Each tool is one discipline; `action` picks the operation. A call missing a para
 | `view` | `screenshot`, `diff`, `camera`, `select`, `highlight`, `marker`, `clear` |
 | `design` (local) | `fetch`, `generate`, `sketch`, `list`, `show` |
 | `monetize` (Open Cloud) | `list`, `create`, `update`, `check`, `settings` (products, passes, server size, §12) |
+| `uikit` | `catalog`, `build`, `check`, `retheme` (the UI kit; its gates are the `ui-kit` skill) |
 
 ## 2. Paths
 

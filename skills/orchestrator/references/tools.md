@@ -4,7 +4,7 @@ What each tool and action is for. For *how* to use them well (value formats, the
 
 Every tool takes an `action`. Calls missing a parameter are refused before they reach Studio or Blender, with a message naming what's needed.
 
-## `roblox` server (17 tools)
+## `roblox` server (18 tools)
 
 | Tool | Actions |
 |---|---|
@@ -25,6 +25,7 @@ Every tool takes an `action`. Calls missing a parameter are refused before they 
 | `view` | `screenshot` (Studio window or screen region, with click scale) · `diff` · `camera` (presets fitted to a target, save/restore) · `select` · `highlight` · `marker` · `clear` |
 | `design` (local) | `fetch` (web images or a page's main images, SSRF-guarded) · `generate` (OpenAI or Gemini concept images) · `sketch` (pixel art or wireframe PNGs) · `list` · `show` |
 | `monetize` (Open Cloud) | `list` (developer products and game passes) · `create` / `update` (name, price, description, icon, on sale; ask the user first) · `check` (ids in the scripts vs the experience: unknown, placeholder, unused, off sale, wrong kind, wrong price) · `settings` (place name and server size) |
+| `uikit` (the UI kit) | `catalog` (components, slots and limits, one example each, the themes) · `build` (a spec of components → validated, built in one undo step, checked on 7 screens and from world cameras, repaired; replies PASS, NEEDS or WAIT_SCREEN) · `check` (any GUI, kit-built or not) · `retheme` (a kit GUI to another theme, keeping hand edits) |
 
 ## `blender` server (7 tools)
 
