@@ -226,6 +226,18 @@ test("retheme: rebuilds a kit GUI in the new theme and reports the hand edits it
   assert.match(missing.issues[0].say, /wasn't built by the kit/);
 });
 
+test("retheme: hand edits the new theme has no place for are listed as lost and named in the sentence", async () => {
+  const close = { path: "StarterGui.Shop.Screen.Panel.Header.Back", prop: "Text", kit: "[ BACK ]", now: "[ EXIT ]" };
+  const studio = new FakeStudio({ theme: "after-hours", specs: { "StarterGui.Shop": JSON.stringify(SHOP) }, existing: { "StarterGui.Shop": [] }, lost: { "StarterGui.Shop": [close] } });
+  const r = await run(studio, "retheme", { path: "StarterGui.Shop", theme: "candy-night" });
+  assert.equal(r.status, "PASS");
+  assert.deepEqual([r.kept, r.lost], [[], [close]]);
+  assert.equal(r.tell_user, "Built Shop; dropped 1 hand edit candy-night has no place for (StarterGui.Shop.Screen.Panel.Header.Back.Text).");
+  const clean = await run(new FakeStudio({ theme: "after-hours", specs: { "StarterGui.Shop": JSON.stringify(SHOP) } }), "retheme", { path: "StarterGui.Shop", theme: "candy-night" });
+  assert.equal(clean.lost, undefined);
+  assert.equal(clean.tell_user, "Built Shop.");
+});
+
 test("catalog: every component, or one in full, with the theme's limits", async () => {
   const all = await run(new FakeStudio(), "catalog", {});
   assert.deepEqual(all.components.map((c) => c.use), ["Panel", "Button", "Bar", "ItemGrid", "Group", "Text", "Nameplate", "Marker", "Sign"]);

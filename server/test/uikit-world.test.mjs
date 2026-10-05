@@ -8,7 +8,7 @@ import { makeKit } from "../lib/uikit/components/kit.mjs";
 import { loadTheme } from "../lib/uikit/theme.mjs";
 import { validate } from "../lib/uikit/validate.mjs";
 import { checkView } from "../lib/uikit/verify.mjs";
-import { layout } from "../lib/uikit/layout.mjs";
+import { layout, isGuiObject } from "../lib/uikit/layout.mjs";
 import { textPx } from "../lib/uikit/geometry.mjs";
 import { COMPONENTS } from "../lib/uikit/catalog.mjs";
 
@@ -99,7 +99,7 @@ for (const th of THEMES) {
     assert.deepEqual(root.props.StudsOffsetWorldSpace, [0, 2, 0]); // head top (5) + 1.5 - head centre (4.5)
     assert.equal(root.props.Size[0], 0);
     assert.ok(root.props.Size[1] <= 0.35 * 640 && root.props.Size[3] <= 0.15 * 360);
-    assert.deepEqual(out.nodes.filter((n) => n.parent && n.attrs.GaxiaKit?.startsWith("Nameplate/")).map((n) => n.name), ["Plate", "Title", "Subtitle", "Health", "Track", "Fill"]);
+    assert.deepEqual(out.nodes.filter((n) => n.parent && isGuiObject(n) && n.attrs.GaxiaKit?.startsWith("Nameplate/")).map((n) => n.name), ["Plate", "Title", "Subtitle", "Health", "Track", "Fill"]);
     assert.deepEqual(out.nodes.find((n) => n.name === "Fill").props.Size, [0.75, 0, 1, 0]); // health 0.75
     assert.deepEqual(inside(out), []);
     assert.deepEqual(checkWorld([out.world]), []);

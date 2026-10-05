@@ -10,10 +10,11 @@ export class FakeStudio {
    * @param {object} o
    *   theme: StarterGui's GaxiaKit_Theme; targets: {path: kit_probe answer}; hud: the HUD's spec JSON;
    *   existing: {rootPath: [human edits]} roots already in the place; asleep; specs: {rootPath: spec JSON};
-   *   inject: [[findings for the 1st kit_check], [for the 2nd], ...]; others: extra world GUI descriptors
+   *   inject: [[findings for the 1st kit_check], [for the 2nd], ...]; others: extra world GUI descriptors;
+   *   lost: {rootPath: [human edits a retheme can't carry over]}
    */
-  constructor({ theme = null, targets = {}, hud = null, existing = {}, asleep = false, specs = {}, inject = [], others = [] } = {}) {
-    Object.assign(this, { theme, targets, hud, existing: { ...existing }, asleep, specs, inject: [...inject], others });
+  constructor({ theme = null, targets = {}, hud = null, existing = {}, asleep = false, specs = {}, inject = [], others = [], lost = {} } = {}) {
+    Object.assign(this, { theme, targets, hud, existing: { ...existing }, asleep, specs, inject: [...inject], others, lost });
     this.calls = [];
     this.built = new Map();
     this.send = this.send.bind(this);
@@ -70,7 +71,7 @@ export class FakeStudio {
         const path = `${r.container}.${r.name}`;
         this.built.set(path, r);
         this.theme = this.theme ?? p.theme;
-        return { ok: true, made: [path], kept: this.existing[path] ?? [] };
+        return { ok: true, made: [path], kept: this.existing[path] ?? [], lost: this.lost[path] ?? [] };
       }
       default:
         return { error: `unknown command ${cmd}` };

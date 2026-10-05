@@ -8,7 +8,7 @@
  *
  * kit_probe's answer for an adornee path:
  *   {path, found: true, class, isPart, attach, pos, rot, size, top, parts?: [names]}
- *   {path, found: false, near: [names under its parent]}
+ *   {path, found: false, near: [paths of the closest names beside it]}
  */
 import { makeKit } from "./components/kit.mjs";
 import { compilePanel } from "./components/panel.mjs";
@@ -76,6 +76,11 @@ export function compile(nodes, theme, { targets = new Map(), hud = null, replace
     if (!target || !target.found) {
       const near = target?.near?.length ? `use one of: ${target.near.slice(0, 5).join(", ")}` : "check the path with explore";
       kit.error(`${n.at}.adornee`, `${n.adornee} doesn't exist`, near);
+      continue;
+    }
+    if (!target.attach && !target.isPart) {
+      if (target.class === "Model") kit.error(`${n.at}.adornee`, `${n.adornee} is a Model with no parts`, "add a part to it (a Head for a character), or use another Model or part");
+      else kit.error(`${n.at}.adornee`, `${n.adornee} is a ${target.class}; world GUIs go on a Model or a part`, `use a Model or a part inside ${n.adornee}`);
       continue;
     }
     if (n.use === "Sign" && !target.isPart) {

@@ -68,3 +68,15 @@ test("skin: text roles set font, colour, TextScaled and a size constraint; Candy
   assert.equal(ah.label("button", "buy"), "[ BUY ]");
   assert.equal(cn.label("button", "Buy"), "Buy");
 });
+
+test("modifiers carry their component's tag; a UIGradient's Color is baked as a ColorSequence", () => {
+  const t = new Tree("ScreenGui", "G", "Panel");
+  const panel = t.add("G", "Frame", "Panel", {}, "Panel/Panel");
+  const pad = t.mod(panel, "UIPadding", { PaddingLeft: [0.1, 0] });
+  const grad = t.mod(panel, "UIGradient", { Color: [[0, "#FFFFFF"], [1, "#D9D9D9"]], Rotation: 90 });
+  const stroke = t.mod(panel, "UIStroke", { Color: "#7A68E0", Thickness: 3 });
+  assert.equal(t.get(pad).attrs.GaxiaKit, "Panel/Pad");
+  assert.deepEqual(t.get(grad).attrs.GaxiaKit_Color, { type: "ColorSequence", value: [[0, "#FFFFFF"], [1, "#D9D9D9"]] });
+  assert.deepEqual(t.get(stroke).attrs.GaxiaKit_Color, { type: "Color3", value: "#7A68E0" });
+  assert.equal(t.get(stroke).attrs.GaxiaKit, "Panel/Stroke");
+});

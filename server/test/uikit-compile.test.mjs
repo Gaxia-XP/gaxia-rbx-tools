@@ -72,3 +72,17 @@ test("errors: a missing adornee names what is near, a Sign on a model names its 
   const hudTwice = compile(valid([{ use: "Button", label: "Go" }, { use: "Button", label: "Go", zone: "right" }]), AH);
   assert.match(hudTwice.kit.errors[0]?.problem ?? "", /^two HUD items are named GoButton/);
 });
+
+test("a Model with no parts is an error that says so and how to fix it", () => {
+  const targets = new Map([["Workspace.Statue", { path: "Workspace.Statue", found: true, class: "Model", isPart: false, parts: [] }]]);
+  const { kit, roots } = compile(valid([{ use: "Nameplate", adornee: "Workspace.Statue", title: "Statue" }]), AH, { targets });
+  assert.equal(roots.length, 0);
+  assert.deepEqual(kit.errors, [{ at: "spec[0].adornee", problem: "Workspace.Statue is a Model with no parts", fix: "add a part to it (a Head for a character), or use another Model or part" }]);
+});
+
+test("an adornee that is neither a Model nor a part is an error naming its class", () => {
+  const targets = new Map([["Workspace.Props", { path: "Workspace.Props", found: true, class: "Folder", isPart: false, parts: [] }]]);
+  const { kit, roots } = compile(valid([{ use: "Marker", adornee: "Workspace.Props", label: "HERE" }]), AH, { targets });
+  assert.equal(roots.length, 0);
+  assert.deepEqual(kit.errors, [{ at: "spec[0].adornee", problem: "Workspace.Props is a Folder; world GUIs go on a Model or a part", fix: "use a Model or a part inside Workspace.Props" }]);
+});

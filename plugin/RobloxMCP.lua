@@ -7168,6 +7168,347 @@ end -- export
 end -- ui
 
 -- ---------------------------------------------------------------------------
+-- kit: the UI kit's ops (server/lib/uikit compiles every value)
+-- kit_probe reads the place, kit_build makes kit trees in one undo step, and
+-- kit_retheme rebuilds one in another theme, carrying hand edits over.
+-- ---------------------------------------------------------------------------
+do
+
+-- Edit distance between two names, ignoring case.
+local function kitDistance(a: string, b: string): number
+    a, b = string.lower(a), string.lower(b)
+    -- prev[j + 1]: the distance from a's first i - 1 letters to b's first j
+    local prev: { number } = {}
+    for j = 1, #b + 1 do
+        prev[j] = j - 1
+    end
+    for i = 1, #a do
+        local cur: { number } = { i }
+        for j = 1, #b do
+            local cost = if string.sub(a, i, i) == string.sub(b, j, j) then 0 else 1
+            cur[j + 1] = math.min(prev[j + 1] + 1, cur[j] + 1, prev[j] + cost)
+        end
+        prev = cur
+    end
+    return prev[#b + 1]
+end
+
+-- The (at most five) names closest to `name`, nearest first.
+local function kitNear(name: string, names: { string }): { string }
+    local sorted = table.clone(names)
+    table.sort(sorted, function(x, y)
+        local dx, dy = kitDistance(x, name), kitDistance(y, name)
+        if dx == dy then
+            return x < y
+        end
+        return dx < dy
+    end)
+    return table.move(sorted, 1, math.min(5, #sorted), 1, {})
+end
+
+-- Do two serialized values match? Numbers within 1e-3, tables member by member.
+local function kitSame(a: any, b: any): boolean
+    if type(a) == "number" and type(b) == "number" then
+        return math.abs(a - b) < 1e-3
+    end
+    if type(a) ~= type(b) then
+        return false
+    end
+    if type(a) ~= "table" then
+        return a == b
+    end
+    for k, v in pairs(a) do
+        if not kitSame(v, b[k]) then
+            return false
+        end
+    end
+    for k in pairs(b) do
+        if a[k] == nil then
+            return false
+        end
+    end
+    return true
+end
+
+-- Root attributes that aren't baked properties.
+local KIT_META = { GaxiaKit = true, GaxiaKit_Spec = true, GaxiaKit_Version = true, GaxiaKit_Theme = true }
+
+-- Hand edits under a kit root: properties that no longer hold their baked
+-- GaxiaKit_<Prop> value, and instances without a GaxiaKit tag (one entry per
+-- added subtree). Entries: {path, prop, kit?, now}; an added one has prop "(added)".
+local function kitEdits(root: Instance): { any }
+    local edits: { any } = {}
+    local added: { Instance } = {}
+    local all = root:GetDescendants()
+    table.insert(all, 1, root)
+    for _, inst in ipairs(all) do
+        local inside = false
+        for _, a in ipairs(added) do
+            if inst:IsDescendantOf(a) then
+                inside = true
+                break
+            end
+        end
+        if inside then
+            continue
+        end
+        if inst:GetAttribute("GaxiaKit") == nil then
+            table.insert(added, inst)
+            table.insert(edits, { path = pathOf(inst), prop = "(added)", now = inst.ClassName })
+            continue
+        end
+        for key, baked in pairs(inst:GetAttributes()) do
+            if KIT_META[key] or string.sub(key, 1, 9) ~= "GaxiaKit_" then
+                continue
+            end
+            local prop = string.sub(key, 10)
+            local ok, now = pcall(function()
+                return (inst :: any)[prop]
+            end)
+            if ok and not kitSame(serializeValue(now), serializeValue(baked)) then
+                table.insert(edits, { path = pathOf(inst), prop = prop, kit = serializeValue(baked), now = serializeValue(now) })
+            end
+        end
+    end
+    return edits
+end
+
+-- World Y of a box's highest point.
+local function kitTop(cf: CFrame, size: Vector3): number
+    return cf.Y + (math.abs(cf.RightVector.Y) * size.X + math.abs(cf.UpVector.Y) * size.Y + math.abs(cf.LookVector.Y) * size.Z) / 2
+end
+
+-- What a world GUI at `path` hangs on: the part itself, or a model's Head,
+-- PrimaryPart or largest part. A missing path gets the closest paths beside it.
+local function kitTarget(path: string): any
+    local inst = resolvePath(path)
+    if not inst or inst == game then
+        local parentPath = string.match(path, "^(.*)%.[^%.]+$")
+        local parent = if parentPath then resolvePath(parentPath) else workspace
+        local names = {}
+        if parent and parent ~= game then
+            for _, c in ipairs(parent:GetChildren()) do
+                table.insert(names, c.Name)
+            end
+        end
+        local near = {}
+        for _, n in ipairs(kitNear(string.match(path, "([^%.]+)$") or path, names)) do
+            table.insert(near, `{pathOf(parent)}.{n}`)
+        end
+        return { path = path, found = false, near = near }
+    end
+    local parts = {}
+    for _, c in ipairs(inst:GetChildren()) do
+        if c:IsA("BasePart") and not c:IsA("Terrain") then
+            table.insert(parts, c.Name)
+        end
+    end
+    local attach: BasePart? = nil
+    local top: number? = nil
+    if inst:IsA("BasePart") then
+        attach = inst
+        top = kitTop(inst.CFrame, inst.Size)
+    elseif inst:IsA("Model") and not inst:IsA("WorldRoot") then
+        local head = inst:FindFirstChild("Head")
+        if head and head:IsA("BasePart") then
+            attach = head
+        elseif inst.PrimaryPart then
+            attach = inst.PrimaryPart
+        else
+            local volume = -1
+            for _, d in ipairs(inst:GetDescendants()) do
+                if d:IsA("BasePart") and d.Size.X * d.Size.Y * d.Size.Z > volume then
+                    attach, volume = d, d.Size.X * d.Size.Y * d.Size.Z
+                end
+            end
+        end
+        if head and head:IsA("BasePart") and inst:FindFirstChildOfClass("Humanoid") then
+            top = kitTop(head.CFrame, head.Size)
+        elseif attach then
+            local cf, size = inst:GetBoundingBox()
+            top = kitTop(cf, size)
+        end
+    end
+    if not attach then
+        return { path = path, found = true, class = inst.ClassName, isPart = false, parts = parts }
+    end
+    local x, y, z, r00, r01, r02, r10, r11, r12, r20, r21, r22 = attach.CFrame:GetComponents()
+    return {
+        path = path, found = true, class = inst.ClassName, isPart = inst:IsA("BasePart"),
+        attach = pathOf(attach), pos = { x, y, z }, rot = { r00, r01, r02, r10, r11, r12, r20, r21, r22 },
+        size = { attach.Size.X, attach.Size.Y, attach.Size.Z }, top = top, parts = parts,
+    }
+end
+
+-- A kit tree from the server's node list (parents first), not parented yet.
+-- Errors name the node and the property.
+local function kitMake(nodes: { any }): Instance
+    local byId: { [string]: Instance } = {}
+    local root: Instance? = nil
+    for _, n in ipairs(nodes) do
+        local ok, made = pcall(function()
+            return Instance.new(n.class)
+        end)
+        if not ok then
+            error(`{n.id}: no class {n.class}`, 0)
+        end
+        local inst = made :: Instance
+        inst.Name = n.name
+        for prop, raw in pairs(n.props or {}) do
+            local set, err = setProperty(inst, prop, raw, nil)
+            if not set then
+                error(`{n.id}.{prop}: {err}`, 0)
+            end
+        end
+        for key, raw in pairs(n.attrs or {}) do
+            local value, err = coerceAttribute(raw)
+            if err then
+                error(`{n.id} attribute {key}: {err}`, 0)
+            end
+            inst:SetAttribute(key, value)
+        end
+        if n.parent then
+            local parent = byId[n.parent]
+            if not parent then
+                error(`{n.id}: its parent {n.parent} isn't earlier in the list`, 0)
+            end
+            inst.Parent = parent
+        else
+            root = inst
+        end
+        byId[n.id] = inst
+    end
+    if not root then
+        error("the node list has no root", 0)
+    end
+    return root :: Instance
+end
+
+-- The instance at `rel` (dotted names) under `root`.
+local function kitFind(root: Instance, rel: string): Instance?
+    local node: Instance? = root
+    for _, name in ipairs(splitPath(rel)) do
+        node = if node then node:FindFirstChild(name) else nil
+    end
+    return node
+end
+
+-- {adornees, specs?} -> {theme, hud, targets, specs}
+handlers.kit_probe = function(payload)
+    local starter = game:GetService("StarterGui")
+    local hud = starter:FindFirstChild("HUD")
+    local out: any = { theme = starter:GetAttribute("GaxiaKit_Theme"), targets = {}, specs = {} }
+    if hud and hud:IsA("ScreenGui") then
+        out.hud = hud:GetAttribute("GaxiaKit_Spec")
+    end
+    for _, path in ipairs(payload.adornees or {}) do
+        table.insert(out.targets, kitTarget(tostring(path)))
+    end
+    for _, path in ipairs(payload.specs or {}) do
+        local inst = resolvePath(tostring(path))
+        local spec = if inst and inst ~= game then inst:GetAttribute("GaxiaKit_Spec") else nil
+        table.insert(out.specs, { path = path, found = spec ~= nil, spec = spec })
+    end
+    return out
+end
+
+-- {theme, roots: [{container, name, replace, nodes}]} -> {ok, made} | {ok = false, conflicts}.
+-- An existing root is replaced only with replace = true, or "if-unedited" when
+-- nobody edited it. Every tree is made before anything in the place changes.
+handlers.kit_build = function(payload)
+    local roots = payload.roots or {}
+    local conflicts = {}
+    for _, r in ipairs(roots) do
+        local container = resolvePath(r.container)
+        if not container or container == game then
+            return { error = `{r.container} doesn't exist` }
+        end
+        local old = container:FindFirstChild(r.name)
+        if old then
+            local edits = kitEdits(old)
+            if not (r.replace == true or (r.replace == "if-unedited" and #edits == 0)) then
+                table.insert(conflicts, { path = pathOf(old), edits = edits })
+            end
+        end
+    end
+    if #conflicts > 0 then
+        return { ok = false, conflicts = conflicts }
+    end
+    local ok, made = pcall(withRecording, "UI kit build", function()
+        local trees = {}
+        for i, r in ipairs(roots) do
+            trees[i] = kitMake(r.nodes)
+        end
+        local out = {}
+        for i, r in ipairs(roots) do
+            local container = resolvePath(r.container) :: Instance
+            local old = container:FindFirstChild(r.name)
+            if old then
+                old.Parent = nil
+            end
+            trees[i].Parent = container
+            table.insert(out, pathOf(trees[i]))
+        end
+        game:GetService("StarterGui"):SetAttribute("GaxiaKit_Theme", payload.theme)
+        return out
+    end)
+    if not ok then
+        return { error = `nothing was built: {made}` }
+    end
+    return { ok = true, made = made }
+end
+
+-- {theme, root: {container, name, nodes}} -> {ok, made, kept, lost}: the new tree
+-- takes the old one's hand edits where the same path exists in it.
+handlers.kit_retheme = function(payload)
+    local r = payload.root or {}
+    local container = resolvePath(r.container)
+    local old = if container and container ~= game then container:FindFirstChild(r.name) else nil
+    if not old or old:GetAttribute("GaxiaKit") == nil or old:GetAttribute("GaxiaKit_Spec") == nil then
+        return { error = `{r.container}.{r.name} wasn't built by the kit` }
+    end
+    local oldRoot = old :: Instance
+    local edits = kitEdits(oldRoot)
+    local prefix = pathOf(oldRoot) :: string
+    local ok, result = pcall(withRecording, "UI kit retheme", function()
+        local inst = kitMake(r.nodes)
+        local kept, lost = {}, {}
+        for _, e in ipairs(edits) do
+            local rel = string.sub(e.path, #prefix + 2)
+            local source = if rel == "" then oldRoot else kitFind(oldRoot, rel)
+            if e.prop == "(added)" then
+                local into = kitFind(inst, string.match(rel, "^(.*)%.[^%.]+$") or "")
+                if source and into then
+                    source.Parent = into
+                    table.insert(kept, e)
+                else
+                    table.insert(lost, e)
+                end
+                continue
+            end
+            local target = if rel == "" then inst else kitFind(inst, rel)
+            local moved = source ~= nil and target ~= nil and pcall(function()
+                (target :: any)[e.prop] = (source :: any)[e.prop]
+            end)
+            table.insert(if moved then kept else lost, e)
+        end
+        oldRoot.Parent = nil
+        inst.Parent = container
+        local starter = game:GetService("StarterGui")
+        if starter:GetAttribute("GaxiaKit_Theme") == nil then
+            starter:SetAttribute("GaxiaKit_Theme", payload.theme)
+        end
+        return { made = { pathOf(inst) }, kept = kept, lost = lost }
+    end)
+    if not ok then
+        return { error = `nothing changed: {result}` }
+    end
+    return { ok = true, made = result.made, kept = result.kept, lost = result.lost }
+end
+
+end -- kit
+
+-- ---------------------------------------------------------------------------
 -- animation: rigs, KeyframeSequences, Edit-mode preview, publishing
 -- ---------------------------------------------------------------------------
 do

@@ -9,7 +9,7 @@
  *   kit_probe   {adornees, specs?} -> {theme, hud, targets: [...], specs?: [{path, found, spec}]}
  *   kit_build   {theme, roots}     -> {ok: true, made} | {ok: false, conflicts: [{path, edits}]}
  *   kit_check   {paths}            -> {asleep, screen: [findings], world: [GUI descriptors], checked, missing: [paths]}
- *   kit_retheme {theme, root}      -> {ok: true, made, kept: [{path, prop, now}]}
+ *   kit_retheme {theme, root}      -> {ok: true, made, kept: [{path, prop, now}], lost: [...]}
  */
 import { validate } from "./validate.mjs";
 import { loadTheme, listThemes } from "./theme.mjs";
@@ -163,10 +163,18 @@ async function retheme(a, send) {
   const root = roots.find((r) => r.path === a.path) ?? roots[0];
   const r = await send("kit_retheme", { theme: theme.name, root: buildOps([root], theme).roots[0] }, WAIT.build);
   if (!r || r.error || !r.ok) return reply({ issues: [studioIssue(r, "kit_retheme")] });
+  // Hand edits the plugin couldn't carry over (their path isn't in the new theme's tree).
+  const lost = r.lost ?? [];
+  const extra = { kept: r.kept ?? [], ...(lost.length ? { lost } : {}) };
   const c = await send("kit_check", { paths: r.made }, WAIT.check);
-  if (!c || c.error) return reply({ made: r.made, issues: [studioIssue(c, "kit_check")], extra: { kept: r.kept ?? [] } });
-  if (c.asleep) return reply({ made: r.made, asleep: true, extra: { kept: r.kept ?? [] } });
-  return reply({ made: r.made, fixed: kit.fixed, issues: liveFindings(c, r.made), extra: { kept: r.kept ?? [] } });
+  if (!c || c.error) return reply({ made: r.made, issues: [studioIssue(c, "kit_check")], extra });
+  if (c.asleep) return reply({ made: r.made, asleep: true, extra });
+  const out = reply({ made: r.made, fixed: kit.fixed, issues: liveFindings(c, r.made), extra });
+  if (out.tell_user && lost.length) {
+    const list = lost.slice(0, 5).map((e) => `${e.path}.${e.prop}`).join(", ");
+    out.tell_user = out.tell_user.replace(/\.$/, `; dropped ${lost.length} hand edit${lost.length > 1 ? "s" : ""} ${theme.name} has no place for (${list}).`);
+  }
+  return out;
 }
 
 function catalog(a) {

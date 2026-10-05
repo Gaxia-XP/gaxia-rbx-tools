@@ -22,11 +22,12 @@ export function pascal(s, fallback = "Item") {
   return /^[0-9]/.test(out) ? `N${out}` : out;
 }
 
-function bake(props) {
+function bake(props, cls) {
   const attrs = {};
   for (const p of TRACKED) {
     if (!(p in props)) continue;
-    attrs[`GaxiaKit_${p}`] = TYPED[p] ? { type: TYPED[p], value: props[p] } : props[p];
+    const type = p === "Color" && cls === "UIGradient" ? "ColorSequence" : TYPED[p];
+    attrs[`GaxiaKit_${p}`] = type ? { type, value: props[p] } : props[p];
   }
   return attrs;
 }
@@ -37,7 +38,7 @@ export class Tree {
     this.nodes = [];
     this.byId = new Map();
     this.names = new Map();
-    this.push({ id: rootName, parent: null, class: rootClass, name: rootName, props, attrs: { GaxiaKit: `${component}/${rootClass}`, ...bake(props) } });
+    this.push({ id: rootName, parent: null, class: rootClass, name: rootName, props, attrs: { GaxiaKit: `${component}/${rootClass}`, ...bake(props, rootClass) } });
   }
 
   push(n) {
@@ -62,12 +63,13 @@ export class Tree {
   /** A GuiObject (or root) child; `kit` is its GaxiaKit tag "<Component>/<part>". Returns its id. */
   add(parent, cls, name, props = {}, kit) {
     const n = this.unique(parent, name);
-    return this.push({ id: `${parent}.${n}`, parent, class: cls, name: n, props, attrs: { GaxiaKit: kit, ...bake(props) } });
+    return this.push({ id: `${parent}.${n}`, parent, class: cls, name: n, props, attrs: { GaxiaKit: kit, ...bake(props, cls) } });
   }
 
-  /** A modifier (UIPadding, UICorner, ...) of `parent`. Returns its id. */
+  /** A modifier (UIPadding, UICorner, ...) of `parent`, tagged <its component>/<its name>. Returns its id. */
   mod(parent, cls, props = {}) {
     const n = this.unique(parent, MOD_NAMES[cls] ?? cls);
-    return this.push({ id: `${parent}.${n}`, parent, class: cls, name: n, props, attrs: bake(props) });
+    const component = (this.get(parent).attrs.GaxiaKit ?? "Kit/").split("/")[0];
+    return this.push({ id: `${parent}.${n}`, parent, class: cls, name: n, props, attrs: { GaxiaKit: `${component}/${n}`, ...bake(props, cls) } });
   }
 }
