@@ -15,8 +15,8 @@ export const Text = {
   },
   /** f: {w, h, pw, ph, order, color?, align?} in reference px. */
   build(t, parent, n, kit, f) {
-    return addPiece(t, parent, "TextLabel", nameOf(n, n.text, "Label", "Label"), "Text/Text",
+    return kit.from(addPiece(t, parent, "TextLabel", nameOf(n, n.text, "Label", "Label"), "Text/Text",
       { Size: scaleOf(f.w, f.h, f.pw, f.ph), LayoutOrder: f.order ?? 0 },
-      kit.skin.text(n.role, f.color ?? TEXT_COLOR[n.role], n.text, { align: f.align ?? "Center" }));
+      kit.skin.text(n.role, f.color ?? TEXT_COLOR[n.role], n.text, { align: f.align ?? "Center" })), `${n.at}.text`);
   },
 };

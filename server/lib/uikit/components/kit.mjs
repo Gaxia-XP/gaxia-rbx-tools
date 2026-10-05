@@ -28,20 +28,33 @@ export function nameOf(n, text, suffix, fallback) {
   return base ? `${base}${suffix}` : fallback;
 }
 
-export function makeKit(theme) {
+/**
+ * @param {object} theme  a loaded theme
+ * @param {object} opts   repairs from fix.mjs: {cols: {gridAt: n}, raise: {worldAt: SizeOffset Y}, range: {worldAt: studs}, spacing: {rootName: steps}}
+ */
+export function makeKit(theme, opts = {}) {
   const skin = makeSkin(theme);
   const sp = refSpacing(GROW);
   const base = sp.gap(0) + GAP_SLACK;
+  const more = () => 1 + 0.25 * kit.boost; // each repair step adds a quarter to gaps and padding
   const kit = {
-    theme, skin, sp, base,
+    theme, skin, sp, base, opts,
     errors: [], leftOut: [], fixed: [],
+    boost: 0, // spacing steps for the root being compiled (opts.spacing)
+    origin: new Map(), // node id -> the spec path its text comes from
+    grids: new Map(), // ItemGrid node id -> {at, cols}
     error(at, problem, fix) {
       kit.errors.push({ at, problem, fix });
     },
+    /** Remember which spec path made node `id`'s text (fix.mjs names it in a NEEDS issue). */
+    from(id, at) {
+      kit.origin.set(id, at);
+      return id;
+    },
     /** The gap between siblings whose drawn boxes have k px of outer stroke, at spacing step `step` (s, m, l). */
-    gap: (step, k = 0) => Math.max(theme.spacing[step] * base, sp.gap(k) + GAP_SLACK),
+    gap: (step, k = 0) => Math.max(theme.spacing[step] * base, sp.gap(k) + GAP_SLACK) * more(),
     /** Padding that keeps children with k px of stroke clear of their box's edge, at least spacing step `step`. */
-    pad: (step, k = 0) => Math.max(theme.spacing[step] * base, sp.inset(k) + GAP_SLACK),
+    pad: (step, k = 0) => Math.max(theme.spacing[step] * base, sp.inset(k) + GAP_SLACK) * more(),
     /** The height of a box that shows text of `size` px at that size. */
     line: (size) => size + LINE_SLACK,
     /** The size a role's text is designed at. */

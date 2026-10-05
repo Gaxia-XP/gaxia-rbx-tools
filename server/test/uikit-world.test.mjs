@@ -63,6 +63,16 @@ test("world_overlap: two nameplates on neighbours overlap from some camera; far 
   assert.deepEqual(checkWorld([plate(0, "A"), plate(20, "B")]), []); // farther than 16 studs: not neighbours
 });
 
+test("world_overlap: a near miss between neighbours counts; one behind the other is ordinary depth", () => {
+  const plate = (x, name) => ({ path: `W.${name}`, class: "BillboardGui", kind: "Nameplate", anchor: [x, 6.5, 0], px: [120, 40], maxDistance: 60, far: 60, alwaysOnTop: false, texts: [] });
+  // A near miss counts: 2 px apart from the closest camera that sees both (they show out to 25 studs).
+  const nearMiss = checkWorld([{ ...plate(0, "A"), maxDistance: 25 }, { ...plate(9.5, "B"), maxDistance: 25 }]);
+  assert.deepEqual(nearMiss.map((i) => i.code), ["world_overlap"]);
+  assert.match(nearMiss[0].detail, /is 2\.1 px from W\.B/);
+  // One behind the other is ordinary depth: neighbours 12 studs apart line up only from cameras along that line.
+  assert.deepEqual(checkWorld([{ ...plate(0, "A"), maxDistance: 30 }, { ...plate(12, "B"), maxDistance: 30 }]), []);
+});
+
 test("screenRect: a pixel billboard keeps its size at any distance; SizeOffset moves it by its own size", () => {
   const g = { class: "BillboardGui", anchor: [0, 0, 0], px: [100, 40], maxDistance: 60 };
   const cam = (d) => ({ pos: [0, 0, d], look: [0, 0, 0], fov: 70, w: 640, h: 360 });

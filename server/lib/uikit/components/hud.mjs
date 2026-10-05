@@ -59,7 +59,7 @@ const HudText = {
     const id = addPiece(t, parent, "TextLabel", itemName(n), "Text/Text", { Size: scaleOf(f.w, f.h, f.pw, f.ph), LayoutOrder: f.order },
       kit.skin.text(n.role, COLOR[n.role], n.text), kit.skin.fill("hud"));
     padding(t, id, { l: m.padX, r: m.padX, t: m.padY, b: m.padY }, f.w, f.h);
-    return id;
+    return kit.from(id, `${n.at}.text`);
   },
 };
 
@@ -80,8 +80,8 @@ const HudBar = {
     const id = addPiece(t, parent, "Frame", itemName(n), "Bar/Bar", { Size: scaleOf(f.w, f.h, f.pw, f.ph), LayoutOrder: f.order }, kit.skin.fill("hud"));
     padding(t, id, { l: m.padX, r: m.padX, t: m.pad, b: m.pad }, f.w, f.h);
     const cw = f.w - 2 * m.padX, ch = f.h - 2 * m.pad;
-    addPiece(t, id, "TextLabel", "Label", "Bar/Label", { Size: scaleOf(m.lw, kit.line(m.S), cw, ch), Position: [0, 0, 0.5, 0], AnchorPoint: [0, 0.5] },
-      kit.skin.text("caption", "hudTextDim", n.label, { align: "Left" }));
+    kit.from(addPiece(t, id, "TextLabel", "Label", "Bar/Label", { Size: scaleOf(m.lw, kit.line(m.S), cw, ch), Position: [0, 0, 0.5, 0], AnchorPoint: [0, 0.5] },
+      kit.skin.text("caption", "hudTextDim", n.label, { align: "Left" })), `${n.at}.label`);
     const meter = addPiece(t, id, "Frame", "Meter", "Bar/Meter", { Size: scaleOf(cw - m.lw - m.g, METER_H, cw, ch), Position: [1, 0, 0.5, 0], AnchorPoint: [1, 0.5] }, kit.skin.clear());
     addPiece(t, meter, "Frame", "Track", "Bar/Track", { Size: [1, 0, 1, 0] }, kit.skin.fill("track"));
     addPiece(t, meter, "Frame", "Fill", "Bar/Fill", { Size: [r5(n.value), 0, 1, 0] }, kit.skin.fill(n.kind));

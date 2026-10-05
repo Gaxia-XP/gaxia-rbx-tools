@@ -34,12 +34,14 @@ export function mergeHud(existing, added) {
 /**
  * @param {object[]} nodes  validate()'s nodes (top level)
  * @param {object} theme    a loaded theme
- * @param {{targets?: Map<string, object>, hud?: object[], replace?: boolean}} found
- *   targets: kit_probe's answers by adornee path; hud: the validated items of the HUD already built
- * @returns {{roots: object[], kit: object}} roots: {container, name, path, replace, nodes, kind, world?}
+ * @param {{targets?: Map<string, object>, hud?: object[], replace?: boolean, opts?: object}} found
+ *   targets: kit_probe's answers by adornee path; hud: the validated items of the HUD already built;
+ *   opts: repairs from fix.mjs (makeKit)
+ * @returns {{roots: object[], kit: object}} roots: {container, name, path, replace, nodes, kind, world?, at?}
  */
-export function compile(nodes, theme, { targets = new Map(), hud = null, replace = false } = {}) {
-  const kit = makeKit(theme);
+export function compile(nodes, theme, { targets = new Map(), hud = null, replace = false, opts = {} } = {}) {
+  const kit = makeKit(theme, opts);
+  const spacing = (name) => (kit.boost = opts.spacing?.[name] ?? 0);
   const roots = [];
   const taken = new Map();
   const claim = (path, at) => {
@@ -48,6 +50,7 @@ export function compile(nodes, theme, { targets = new Map(), hud = null, replace
   };
 
   for (const n of nodes.filter((x) => x.use === "Panel")) {
+    spacing(n.name);
     const out = compilePanel(n, kit);
     claim(`StarterGui.${out.root}`, n.at);
     roots.push({ kind: "screen", container: "StarterGui", name: out.root, path: `StarterGui.${out.root}`, replace, nodes: out.nodes });
@@ -61,6 +64,7 @@ export function compile(nodes, theme, { targets = new Map(), hud = null, replace
       if (seen.has(name)) kit.error(n.at, `two HUD items are named ${name} (also ${seen.get(name)})`, "give one of them a different name or text");
       seen.set(name, n.at);
     }
+    spacing("HUD");
     const out = compileHud(mergeHud(hud ?? [], added), kit);
     claim("StarterGui.HUD", added[0].at);
     // Adding to the HUD rebuilds it: fine while nobody has edited it, otherwise only with replace.
@@ -79,10 +83,11 @@ export function compile(nodes, theme, { targets = new Map(), hud = null, replace
       kit.error(`${n.at}.adornee`, `a Sign goes on a part and ${n.adornee} is a ${target.class}`, parts);
       continue;
     }
+    spacing(null);
     const out = WORLD[n.use](n, target, kit);
     const path = `${out.parent}.${out.root}`;
     claim(path, n.at);
-    roots.push({ kind: "world", container: out.parent, name: out.root, path, replace, nodes: out.nodes, world: out.world });
+    roots.push({ kind: "world", container: out.parent, name: out.root, path, replace, nodes: out.nodes, world: out.world, at: n.at, use: n.use });
   }
   return { roots, kit };
 }

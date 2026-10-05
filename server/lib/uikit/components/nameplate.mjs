@@ -43,8 +43,9 @@ export function compileNameplate(n, target, kit) {
   if (H > maxH) kit.error(n.at, `the nameplate is ${H} px tall and may cover ${maxH} px of a 640x360 screen`, "drop the subtitle or the health bar");
 
   const offset = [0, r5(target.top - target.pos[1] + ABOVE), 0];
+  const raise = kit.opts.raise?.[n.at] ?? 0, range = kit.opts.range?.[n.at] ?? theme.world.nameplateRange;
   const t = new Tree("BillboardGui", name, "Nameplate", worldRootProps("BillboardGui", {
-    Size: [0, W, 0, H], StudsOffsetWorldSpace: offset, AlwaysOnTop: false, MaxDistance: theme.world.nameplateRange,
+    Size: [0, W, 0, H], StudsOffsetWorldSpace: offset, AlwaysOnTop: false, MaxDistance: range, SizeOffset: [0, r5(raise)],
   }, theme));
   Object.assign(t.get(name).attrs, { GaxiaKit_Spec: specJson(n), GaxiaKit_Version: KIT_VERSION, GaxiaKit_Theme: theme.name });
   const plate = addPiece(t, name, "Frame", "Plate", "Nameplate/Plate", { Size: [1, 0, 1, 0] }, skin.fill("world"));
@@ -67,8 +68,8 @@ export function compileNameplate(n, target, kit) {
   });
   const anchor = [target.pos[0], target.top + ABOVE, target.pos[2]];
   const world = {
-    path: `${target.attach}.${name}`, class: "BillboardGui", kind: "Nameplate", anchor, px: [W, H], sizeOffset: [0, 0],
-    maxDistance: theme.world.nameplateRange, far: theme.world.nameplateRange, alwaysOnTop: false,
+    path: `${target.attach}.${name}`, class: "BillboardGui", kind: "Nameplate", anchor, px: [W, H], sizeOffset: [0, r5(raise)],
+    maxDistance: range, far: range, alwaysOnTop: false,
     texts: texts.map((x) => ({ ...x, path: `${target.attach}.${x.path}` })), input: { has: false },
   };
   return { root: name, nodes: t.nodes, parent: target.attach, world };

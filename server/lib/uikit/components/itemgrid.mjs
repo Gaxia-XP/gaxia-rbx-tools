@@ -59,7 +59,9 @@ export const ItemGrid = {
     const sb = BAR + 2; // canvas padding that keeps the bar off the cards
     const room = availW - 2 * sb;
     const gx = kit.gap("m");
-    const want = Math.max(1, Math.ceil((room + gx) / (CARD_MAX + gx)));
+    const fits = Math.max(1, Math.ceil((room + gx) / (CARD_MAX + gx)));
+    const cap = kit.opts.cols?.[n.at]; // a repair: fewer columns than the last build
+    const want = cap ? Math.min(cap, fits) : fits;
     let card = null, cols = want;
     for (; cols >= 1; cols--) {
       const w = (room - gx * (cols - 1)) / cols;
@@ -98,6 +100,7 @@ export const ItemGrid = {
       ScrollBarImageColor3: kit.theme.color.textDim,
     });
     padding(t, id, { l: m.sb, r: m.sb }, f.w, f.h);
+    kit.grids.set(id, { at: n.at, cols: m.cols });
     const cw = f.w - 2 * m.sb, c = m.card;
     const grid = t.mod(id, "UIGridLayout", {
       CellSize: [r5(c.w / cw), 0, 0, 10000], CellPadding: [r5(m.gx / cw), 0, 0, ROW_GAP],
@@ -117,13 +120,14 @@ export const ItemGrid = {
         const glyph = it.icon ?? Array.from(it.name)[0].toUpperCase();
         addPiece(t, icon, "TextLabel", "Glyph", "ItemGrid/Glyph", { Size: [1, 0, r5(GLYPH / ICON), 0], Position: [0.5, 0, 0.5, 0], AnchorPoint: [0.5, 0.5] }, kit.skin.text("title", "iconText", glyph));
       }
-      addPiece(t, card, "TextLabel", "Title", "ItemGrid/Name", { Size: scaleOf(c.inner, kit.line(c.sizes.name), c.inner, ih), LayoutOrder: 2 }, kit.skin.text("body", "text", it.name));
+      kit.from(addPiece(t, card, "TextLabel", "Title", "ItemGrid/Name", { Size: scaleOf(c.inner, kit.line(c.sizes.name), c.inner, ih), LayoutOrder: 2 }, kit.skin.text("body", "text", it.name)), `${n.at}.items[${i}].name`);
       if (c.tags) {
         const tags = addPiece(t, card, "Frame", "Tags", "ItemGrid/Tags", { Size: scaleOf(c.inner, c.chipH, c.inner, ih), LayoutOrder: 3 }, kit.skin.clear());
         list(t, tags, { vertical: false, gap: c.gap, along: c.inner, h: "Center", v: "Center" });
         chips(it, kit, c.sizes).forEach((ch, j) => {
           const chip = addPiece(t, tags, "TextLabel", ch.name, ch.tag, { Size: scaleOf(ch.w, c.chipH, c.inner, c.chipH), LayoutOrder: j + 1 },
             kit.skin.text(ch.role, "chipText", ch.text), kit.skin.fill("chip"));
+          kit.from(chip, `${n.at}.items[${i}].${ch.name === "Price" ? "currency" : "badge"}`);
           const v = (c.chipH - kit.line(ch.S)) / 2;
           padding(t, chip, { l: CHIP_PAD, r: CHIP_PAD, t: v, b: v }, ch.w, c.chipH);
         });

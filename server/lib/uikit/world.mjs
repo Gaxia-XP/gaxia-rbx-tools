@@ -14,9 +14,10 @@
  * a SurfaceGui's face. far: the distance its text must read at (MaxDistance, or a
  * sign's read_distance). A text's height is px on screen (pixel billboards) or studs.
  *
- * Overlap is judged between neighbours (anchors within WORLD.near studs), such
- * as NPCs side by side: any two GUIs line up from some angle, but neighbours
- * also cover each other when seen side by side.
+ * Overlap is judged between neighbours (anchors within WORLD.near studs) seen
+ * side by side (about the same depth from the camera), such as two NPCs next to
+ * each other. One GUI well behind another is ordinary depth: the nearer one
+ * reads, and any two GUIs line up that way from some angle.
  */
 import { FOV, gap, textPx, project, sampleCameras } from "./geometry.mjs";
 
@@ -25,6 +26,7 @@ export const WORLD = Object.freeze({
   minPx: 12, // world text on 640x360 at its far distance
   gap: 4, // px between two neighbouring world GUIs' rects, from any sample camera
   near: 16, // studs: GUIs whose anchors are this close are neighbours (farther ones line up from some angle anyway)
+  depth: 0.25, // two GUIs are side by side for a camera when their depths differ by at most this share of the nearer
   footprint: { Nameplate: [0.35, 0.15], Marker: [0.2, 0.2] }, // of the 640x360 screen
   range: { Nameplate: 60, Marker: 200 },
 });
@@ -42,7 +44,8 @@ export function screenRect(g, cam) {
     const ps = g.corners.map((p) => project(cam, p));
     if (ps.some((p) => !p)) return null;
     const xs = ps.map((p) => p.x), ys = ps.map((p) => p.y);
-    return { l: Math.min(...xs), t: Math.min(...ys), r: Math.max(...xs), b: Math.max(...ys) };
+    const depth = project(cam, g.anchor)?.depth ?? Math.min(...ps.map((p) => p.depth));
+    return { l: Math.min(...xs), t: Math.min(...ys), r: Math.max(...xs), b: Math.max(...ys), depth };
   }
   if (dist(cam.pos, g.anchor) > g.maxDistance) return null;
   const c = project(cam, g.anchor);
@@ -55,7 +58,28 @@ export function screenRect(g, cam) {
   }
   const [sx, sy] = g.sizeOffset ?? [0, 0];
   const x = c.x + sx * w, y = c.y - sy * h;
-  return { l: x - w / 2, t: y - h / 2, r: x + w / 2, b: y + h / 2 };
+  return { l: x - w / 2, t: y - h / 2, r: x + w / 2, b: y + h / 2, depth: c.depth };
+}
+
+/** Are two drawn GUIs at about the same depth from the camera (rather than one behind the other)? */
+const sideBySide = (ra, rb) => Math.abs(ra.depth - rb.depth) <= WORLD.depth * Math.min(ra.depth, rb.depth);
+
+/**
+ * How far to lift billboard `b` (SizeOffset Y, in its own heights) so it clears `a`
+ * by WORLD.gap from every sample camera around either. A neighbour nearer the
+ * camera draws lower, so its own height isn't always enough.
+ */
+export function raiseFor(a, b, { screen = WORLD.screen } = {}) {
+  let need = 0;
+  for (const g of [a, b]) {
+    for (const c of sampleCameras(g.anchor)) {
+      const cam = { ...c, fov: FOV, w: screen.w, h: screen.h };
+      const ra = screenRect(a, cam), rb = screenRect({ ...b, sizeOffset: [0, 0] }, cam);
+      if (!ra || !rb || !sideBySide(ra, rb) || rb.r + WORLD.gap <= ra.l || ra.r + WORLD.gap <= rb.l) continue;
+      need = Math.max(need, (rb.b - ra.t + WORLD.gap) / (rb.b - rb.t));
+    }
+  }
+  return need;
 }
 
 /** @returns {{code: string, path: string, detail: string}[]} */
@@ -91,14 +115,15 @@ export function checkWorld(guis, { screen = WORLD.screen } = {}) {
       }
       for (let i = 0; i < shown.length; i++) {
         for (let j = i + 1; j < shown.length; j++) {
-          if (dist(shown[i].o.anchor, shown[j].o.anchor) > WORLD.near) continue;
+          if (dist(shown[i].o.anchor, shown[j].o.anchor) > WORLD.near || !sideBySide(shown[i].r, shown[j].r)) continue;
           const d = gap(shown[i].r, shown[j].r);
           if (d >= WORLD.gap) continue;
           const [a, b] = [shown[i].o.path, shown[j].o.path].sort();
           const key = `${a}|${b}`;
           if (seen.has(key)) continue;
           seen.add(key);
-          add("world_overlap", a, `${d < 0 ? "overlaps" : `is ${d.toFixed(1)} px from`} ${b} seen from ${f0(dist(cam.pos, g.anchor))} studs away; keep ${WORLD.gap} px`);
+          const seenFrom = dist(cam.pos, g.anchor);
+          issues.push({ code: "world_overlap", path: a, other: b, distance: seenFrom, detail: `${d < 0 ? "overlaps" : `is ${d.toFixed(1)} px from`} ${b} seen from ${f0(seenFrom)} studs away; keep ${WORLD.gap} px` });
         }
       }
     }

@@ -143,12 +143,13 @@ export function compilePanel(n, kit) {
     if (!kit.fits("title", n.title, w - 2 * padX, S)) kit.error(`${n.at}.title`, `"${n.title}" is too wide for the title bar`, `shorten it to at most ${kit.maxChars("title", n.title, w - 2 * padX)} characters`);
     const title = addPiece(t, header, "TextLabel", "Title", "Panel/Title", { Size: scaleOf(w, HEADER_H, innerW, HEADER_H), Position: [0, 0, 0.5, 0], AnchorPoint: [0, 0.5] },
       skin.text("title", "text", n.title), skin.fill("header"));
+    kit.from(title, `${n.at}.title`);
     const v = (HEADER_H - kit.line(S)) / 2;
     padding(t, title, { l: padX, r: padX, t: v, b: v }, w, HEADER_H);
   } else {
     if (!kit.fits("title", n.title, titleRoom, S)) kit.error(`${n.at}.title`, `"${n.title}" is too wide for the title bar`, `shorten it to at most ${kit.maxChars("title", n.title, titleRoom)} characters`);
-    addPiece(t, header, "TextLabel", "Title", "Panel/Title", { Size: scaleOf(titleRoom, kit.line(S), innerW, HEADER_H), Position: [0, 0, 0.5, 0], AnchorPoint: [0, 0.5] },
-      skin.text("title", "text", n.title, { align: close ? "Left" : "Center" }));
+    kit.from(addPiece(t, header, "TextLabel", "Title", "Panel/Title", { Size: scaleOf(titleRoom, kit.line(S), innerW, HEADER_H), Position: [0, 0, 0.5, 0], AnchorPoint: [0, 0.5] },
+      skin.text("title", "text", n.title, { align: close ? "Left" : "Center" })), `${n.at}.title`);
   }
   if (close) Button.build(t, header, close, kit, { w: closeM.w, h: HEADER_H, pw: innerW, ph: HEADER_H, m: closeM, name: "Close", tag: "Panel/Close", place: { Position: [1, 0, 0, 0], AnchorPoint: [1, 0] } });
   if (rule) addPiece(t, panel, "Frame", "Rule", "Panel/Rule", { Size: scaleOf(innerW, RULE_H, innerW, innerH), LayoutOrder: 2 }, skin.fill("rule"));

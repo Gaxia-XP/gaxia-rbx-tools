@@ -37,8 +37,9 @@ export function compileMarker(n, target, kit) {
   const { parts, W, H } = c;
   if (W > maxW || H > maxH) kit.error(n.at, `the marker is ${W}x${H} px and may cover ${maxW}x${maxH} px of a 640x360 screen`, "shorten the label, or drop the icon");
 
+  const raise = kit.opts.raise?.[n.at] ?? 0, range = kit.opts.range?.[n.at] ?? theme.world.markerRange;
   const t = new Tree("BillboardGui", name, "Marker", worldRootProps("BillboardGui", {
-    Size: [0, W, 0, H], StudsOffsetWorldSpace: [0, r5(target.top - target.pos[1] + ABOVE), 0], AlwaysOnTop: true, MaxDistance: theme.world.markerRange,
+    Size: [0, W, 0, H], StudsOffsetWorldSpace: [0, r5(target.top - target.pos[1] + ABOVE), 0], AlwaysOnTop: true, MaxDistance: range, SizeOffset: [0, r5(raise)],
   }, theme));
   Object.assign(t.get(name).attrs, { GaxiaKit_Spec: specJson(n), GaxiaKit_Version: KIT_VERSION, GaxiaKit_Theme: theme.name });
   const chip = addPiece(t, name, "Frame", "Chip", "Marker/Chip", { Size: [1, 0, 1, 0] }, skin.fill("world"));
@@ -59,8 +60,8 @@ export function compileMarker(n, target, kit) {
     }
   });
   const world = {
-    path: `${target.attach}.${name}`, class: "BillboardGui", kind: "Marker", anchor: [target.pos[0], target.top + ABOVE, target.pos[2]], px: [W, H], sizeOffset: [0, 0],
-    maxDistance: theme.world.markerRange, far: theme.world.markerRange, alwaysOnTop: true,
+    path: `${target.attach}.${name}`, class: "BillboardGui", kind: "Marker", anchor: [target.pos[0], target.top + ABOVE, target.pos[2]], px: [W, H], sizeOffset: [0, r5(raise)],
+    maxDistance: range, far: range, alwaysOnTop: true,
     texts: texts.map((x) => ({ ...x, path: `${target.attach}.${x.path}` })), input: { has: false },
   };
   return { root: name, nodes: t.nodes, parent: target.attach, world };

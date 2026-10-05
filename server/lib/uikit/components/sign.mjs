@@ -83,8 +83,9 @@ export function compileSign(n, target, kit) {
   }
 
   const name = n.name ?? "Sign";
+  const range = kit.opts.range?.[n.at] ?? 4 * d;
   const t = new Tree("SurfaceGui", name, "Sign", worldRootProps("SurfaceGui", {
-    Face: n.face, PixelsPerStud: pps, AlwaysOnTop: false, MaxDistance: 4 * d,
+    Face: n.face, PixelsPerStud: pps, AlwaysOnTop: false, MaxDistance: range,
   }, theme));
   Object.assign(t.get(name).attrs, { GaxiaKit_Spec: specJson(n), GaxiaKit_Version: KIT_VERSION, GaxiaKit_Theme: theme.name });
   const board = addPiece(t, name, "Frame", "Board", "Sign/Board", { Size: [1, 0, 1, 0] }, skin.fill("sign"));
@@ -100,7 +101,7 @@ export function compileSign(n, target, kit) {
   const g = faceGeometry(target, n.face);
   const world = {
     path: `${target.attach}.${name}`, class: "SurfaceGui", kind: "Sign", anchor: g.centre, normal: g.normal, corners: g.corners,
-    maxDistance: 4 * d, far: d, alwaysOnTop: false, texts, input: { has: false }, canvas: [W, H],
+    maxDistance: range, far: d, alwaysOnTop: false, texts, input: { has: false }, canvas: [W, H],
   };
   return { root: name, nodes: t.nodes, parent: target.attach, world };
 }

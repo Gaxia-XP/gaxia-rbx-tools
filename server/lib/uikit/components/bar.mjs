@@ -22,8 +22,8 @@ export const Bar = {
   build(t, parent, n, kit, f) {
     const m = f.m;
     const id = addPiece(t, parent, "Frame", nameOf(n, n.label, "Bar", "Bar"), "Bar/Bar", { Size: scaleOf(f.w, f.h, f.pw, f.ph), LayoutOrder: f.order ?? 0 }, kit.skin.clear());
-    addPiece(t, id, "TextLabel", "Label", "Bar/Label", { Size: scaleOf(m.lw, kit.line(m.S), f.w, f.h), Position: [0, 0, 0.5, 0], AnchorPoint: [0, 0.5] },
-      kit.skin.text("caption", f.labelColor ?? "textDim", n.label, { align: "Left" }));
+    kit.from(addPiece(t, id, "TextLabel", "Label", "Bar/Label", { Size: scaleOf(m.lw, kit.line(m.S), f.w, f.h), Position: [0, 0, 0.5, 0], AnchorPoint: [0, 0.5] },
+      kit.skin.text("caption", f.labelColor ?? "textDim", n.label, { align: "Left" })), `${n.at}.label`);
     const mw = Math.max(0, f.w - m.lw - m.g);
     const meter = addPiece(t, id, "Frame", "Meter", "Bar/Meter", { Size: scaleOf(mw, METER_H, f.w, f.h), Position: [1, 0, 0.5, 0], AnchorPoint: [1, 0.5] }, kit.skin.clear());
     addPiece(t, meter, "Frame", "Track", "Bar/Track", { Size: [1, 0, 1, 0] }, kit.skin.fill("track"));

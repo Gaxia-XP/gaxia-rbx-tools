@@ -36,6 +36,7 @@ export const Button = {
     const v = (f.h - kit.line(m.S)) / 2;
     padding(t, id, { l: m.padX + m.icon + m.iconGap, r: m.padX, t: v, b: v }, f.w, f.h);
     t.mod(id, "UISizeConstraint", { MinSize: [44, 44] });
+    kit.from(id, `${n.at}.label`);
     if (m.icon) {
       // Children sit in the padded box, so the icon steps back into the left padding.
       const cw = f.w - 2 * m.padX - m.icon - m.iconGap, ch = kit.line(m.S);
