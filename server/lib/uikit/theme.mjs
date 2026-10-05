@@ -2,9 +2,10 @@
  * server/lib/uikit/theme.mjs
  * Themes are JSON files made from a preset's DESIGN.md (themes/<name>.json).
  * A theme maps roles to its palette, fonts and text sizes to roles, and
- * describes its skin (corners, strokes, gradients). loadTheme refuses a theme
- * whose component colour pairs fail WCAG contrast, so a kit build can't ship
- * unreadable text.
+ * describes its skin (corners, strokes, the button face, lip and frame).
+ * loadTheme refuses a theme whose component colour pairs fail WCAG contrast,
+ * so a kit build can't ship unreadable text. A text role with a dark stroke
+ * of at least 1.5 px passes on any fill when text and stroke reach 4.5:1 (A1).
  */
 import { readFileSync, readdirSync } from "node:fs";
 import { contrast } from "./geometry.mjs";
@@ -18,19 +19,52 @@ export const REQUIRED_ROLES = Object.freeze([
   "world", "worldText", "worldTextDim", "sign", "signText", "signTextDim", "icon", "iconText", "rule",
 ]);
 
-/** [text or mark role, ground role, the ratio it needs]: every pair a component draws. */
+/**
+ * [text or mark role, ground role, the ratio it needs, the text roles that draw it]: every pair a
+ * component draws. A pair may pass by its stroke only when every one of those text roles has one.
+ */
 export const PAIRS = Object.freeze([
-  ["text", "surface", 4.5], ["textDim", "surface", 4.5], ["text", "raised", 4.5], ["textDim", "raised", 4.5],
-  ["onPrimary", "primary", 4.5], ["onSecondary", "secondary", 4.5], ["onDanger", "danger", 4.5],
-  ["chipText", "chip", 4.5], ["hudText", "hud", 4.5], ["hudTextDim", "hud", 4.5],
-  ["worldText", "world", 4.5], ["worldTextDim", "world", 4.5], ["signText", "sign", 4.5], ["signTextDim", "sign", 4.5],
-  ["iconText", "icon", 4.5],
-  ["health", "track", 3], ["energy", "track", 3], ["xp", "track", 3], ["custom", "track", 3],
+  ["text", "surface", 4.5, ["title", "body", "number"]], ["textDim", "surface", 4.5, ["caption"]],
+  ["text", "raised", 4.5, ["title", "body", "number"]], ["textDim", "raised", 4.5, ["body", "caption"]],
+  ["onPrimary", "primary", 4.5, ["button"]], ["onSecondary", "secondary", 4.5, ["button"]], ["onDanger", "danger", 4.5, ["button"]],
+  ["chipText", "chip", 4.5, ["number", "caption"]], ["hudText", "hud", 4.5, ["title", "body", "number"]], ["hudTextDim", "hud", 4.5, ["caption"]],
+  ["worldText", "world", 4.5, ["title", "caption"]], ["worldTextDim", "world", 4.5, ["caption"]], ["signText", "sign", 4.5, ["title"]], ["signTextDim", "sign", 4.5, ["body"]],
+  ["iconText", "icon", 4.5, ["title"]],
+  ["health", "track", 3, []], ["energy", "track", 3, []], ["xp", "track", 3, []], ["custom", "track", 3, []],
 ]);
+
+/** Button labels sit on a face the theme's UIGradient tints, text and stroke included (probe notes, A1). */
+const BUTTON_PAIRS = new Set(["onPrimary", "onSecondary", "onDanger", "onPremium"]);
+
+/** Item rarity tiers, lowest first; a theme gives a colour role for each (rarityCommon, ...) or none. */
+export const RARITY = Object.freeze(["common", "uncommon", "rare", "epic", "legendary", "mythic"]);
+export const rarityRole = (tier) => `rarity${tier[0].toUpperCase()}${tier.slice(1)}`;
+const FACES = ["flat", "split", "gloss"];
+const STROKE_MIN = 1.5; // px: a thinner text stroke doesn't count toward contrast
+const STROKE_SHARE = 0.2; // a text stroke is at most this share of the role's smallest size
 
 export const TEXT_ROLES = Object.freeze(["title", "body", "caption", "number", "button"]);
 export const CORNER_PARTS = Object.freeze(["panel", "card", "button", "chip", "bar", "world", "sign", "icon"]);
 const HEX = /^#[0-9A-Fa-f]{6}$/;
+const within = (x, lo, hi) => typeof x === "number" && x >= lo && x <= hi;
+
+/** "#RRGGBB" with every channel times k (a UIGradient's grey multiplies). */
+export function tint(hex, k) {
+  if (k === 1) return hex.toUpperCase();
+  return `#${[1, 3, 5].map((i) => Math.round(parseInt(hex.slice(i, i + 2), 16) * k).toString(16).padStart(2, "0")).join("").toUpperCase()}`;
+}
+
+/**
+ * How much the button face darkens where its label sits: the rim's shade over the whole face, then
+ * the face's own shade (split: the lower half; gloss: 75% down, below which a kit label never reaches).
+ */
+export function faceAt(raw) {
+  const k = raw.rim ? 1 - raw.rim.shade : 1;
+  const face = raw.face ?? { kind: "flat", shade: 0 };
+  if (face.kind === "split") return k * (1 - face.shade);
+  if (face.kind === "gloss") return k * (1 - 0.75 * face.shade);
+  return k;
+}
 
 export function listThemes() {
   return readdirSync(DIR).filter((f) => f.endsWith(".json")).map((f) => f.slice(0, -5)).sort();
@@ -51,10 +85,44 @@ export function checkTheme(raw) {
     const t = raw.text?.[role];
     if (!t || !(t.min >= 11) || !(t.max > t.min) || !(t.limit > 0)) out.push(`text ${role}: needs min >= 11, max > min, limit > 0`);
   }
-  for (const [fg, bg, need] of [...PAIRS, ...(raw.header?.fill ? [["text", "header", 4.5]] : [])]) {
+  const ts = raw.textStroke;
+  const strokeOk = ts == null || (typeof ts === "object" && typeof ts.color === "string" && ts.px && typeof ts.px === "object" && !Array.isArray(ts.px));
+  if (!strokeOk) out.push("textStroke: needs {color: <role>, px: {<text role>: px}}");
+  else if (ts) {
+    if (!hex(ts.color)) out.push(`textStroke: color ${ts.color} is not a role with a colour`);
+    for (const [role, px] of Object.entries(ts.px)) {
+      if (!TEXT_ROLES.includes(role) || !within(px, 0, 8)) out.push(`textStroke ${role}: a text role and 0 to 8 px`);
+      else if (raw.text?.[role] && px > STROKE_SHARE * raw.text[role].min) out.push(`textStroke ${role}: ${px} px is over 20% of its smallest size (${raw.text[role].min} px)`);
+    }
+  }
+  const stroked = (roles) => strokeOk && ts && hex(ts.color) && roles.length > 0 && roles.every((r) => (ts.px[r] ?? 0) >= STROKE_MIN);
+  const premium = Boolean(raw.roles?.premium || raw.roles?.onPremium);
+  if (premium && !(raw.roles?.premium && raw.roles?.onPremium)) out.push("roles premium and onPremium go together");
+  const tiers = RARITY.map(rarityRole).filter((r) => raw.roles?.[r]);
+  if (tiers.length && tiers.length < RARITY.length) out.push(`rarity: give all six roles (${RARITY.map(rarityRole).join(", ")}) or none`);
+  const m = faceAt(raw);
+  const pairs = [
+    ...PAIRS,
+    ...(raw.header?.fill ? [["text", "header", 4.5, ["title"]]] : []),
+    ...(raw.roles?.premium && raw.roles?.onPremium ? [["onPremium", "premium", 4.5, ["button"]]] : []),
+    ...(tiers.length === RARITY.length ? tiers.map((r) => [r, "raised", 4.5, ["body"]]) : []),
+  ];
+  for (const [fg, bg, need, roles] of pairs) {
     if (!hex(fg) || !hex(bg)) continue;
-    const r = contrast(hex(fg), hex(bg));
-    if (r < need) out.push(`${fg} on ${bg}: ${r.toFixed(2)} < ${need}`);
+    const k = BUTTON_PAIRS.has(fg) ? m : 1;
+    const r = contrast(tint(hex(fg), k), tint(hex(bg), k));
+    if (r >= need) continue;
+    if (stroked(roles) && contrast(tint(hex(fg), k), tint(hex(ts.color), k)) >= 4.5) continue;
+    out.push(`${fg} on ${bg}: ${r.toFixed(2)} < ${need}${k < 1 ? ` where the button face darkens to ${+k.toFixed(2)}` : ""}`);
+  }
+  if (raw.gradient != null) out.push("gradient: replaced by face {kind, shade}");
+  if (raw.face != null && !(FACES.includes(raw.face?.kind) && within(raw.face?.shade, 0, 0.5))) out.push("face: kind flat, split or gloss, shade 0 to 0.5");
+  if (raw.rim != null && !(within(raw.rim?.px, 1, 3) && within(raw.rim?.shade, 0.05, 0.3))) out.push("rim: px 1 to 3, shade 0.05 to 0.3");
+  if (raw.lip != null && !(within(raw.lip?.px, 1, 8) && within(raw.lip?.shade, 0.2, 0.5))) out.push("lip: px 1 to 8, shade 0.2 to 0.5");
+  if (raw.frame != null) {
+    const f = raw.frame;
+    if (!hex("outline") || !hex("panelEdge")) out.push("frame: needs the roles outline and panelEdge");
+    else if (!(Array.isArray(f) && f.length === 3 && f.every((x) => within(x, 0, 6)) && within(f[0] + f[1] + f[2], 5, 9))) out.push("frame: [outer, colour, inner] px, each 0 to 6, 5 to 9 in total");
   }
   for (const part of CORNER_PARTS) {
     const c = raw.corner?.[part];
@@ -79,10 +147,13 @@ export function loadTheme(name) {
   if (problems.length) throw new Error(`theme ${name}: ${problems.join("; ")}`);
   const color = {};
   for (const [role, c] of Object.entries(raw.roles)) color[role] = raw.colors[c].toUpperCase();
+  const rarity = raw.roles[rarityRole(RARITY[0])] ? Object.fromEntries(RARITY.map((t) => [t, color[rarityRole(t)]])) : null;
   const theme = Object.freeze({
     name: raw.name, title: raw.title, raw, source: raw.source, deviations: raw.deviations,
     colors: raw.colors, color, font: raw.fonts, text: raw.text, button: raw.button, header: raw.header,
-    corner: raw.corner, stroke: raw.stroke ?? {}, textStroke: raw.textStroke ?? null, gradient: raw.gradient ?? null,
+    corner: raw.corner, stroke: raw.stroke ?? {}, textStroke: raw.textStroke ?? null,
+    face: raw.face ?? { kind: "flat", shade: 0 }, rim: raw.rim ?? null, lip: raw.lip ?? null, frame: raw.frame ?? null,
+    rarity, premium: Boolean(raw.roles.premium),
     primaryPerScreen: raw.primaryPerScreen ?? 1, spacing: raw.spacing, world: raw.world,
   });
   cache.set(name, theme);

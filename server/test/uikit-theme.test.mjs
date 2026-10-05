@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { listThemes, loadTheme, checkTheme, REQUIRED_ROLES, PAIRS, TEXT_ROLES, CORNER_PARTS } from "../lib/uikit/theme.mjs";
+import { listThemes, loadTheme, checkTheme, faceAt, REQUIRED_ROLES, PAIRS, TEXT_ROLES, CORNER_PARTS, RARITY } from "../lib/uikit/theme.mjs";
 import { contrast } from "../lib/uikit/geometry.mjs";
 import { FONTS } from "../lib/uikit/metrics.mjs";
 
@@ -18,7 +18,7 @@ test("both themes load clean: every role, font, text role and contrast pair hold
       const r = t.text[role];
       assert.ok(r.min >= 11 && r.max > r.min && r.limit > 0, `${name} text ${role}`);
     }
-    for (const [fg, bg, need] of PAIRS) assert.ok(contrast(t.color[fg], t.color[bg]) >= need, `${name} ${fg} on ${bg}`);
+    for (const [fg, bg, need] of PAIRS) assert.ok(contrast(t.color[fg], t.color[bg]) >= need || t.textStroke, `${name} ${fg} on ${bg}`);
   }
 });
 
@@ -45,7 +45,8 @@ test("Candy Night uses FredokaOne and BuilderSansBold, corners, a panel rim and 
   assert.deepEqual([...new Set(Object.values(t.font))].sort(), ["BuilderSansBold", "FredokaOne"]);
   assert.equal(t.corner.chip, "pill");
   assert.ok(t.stroke.panel.px > 0);
-  assert.deepEqual(t.textStroke.roles, ["title"]);
+  assert.deepEqual(t.textStroke.px, { title: 2 });
+  assert.deepEqual(t.face, { kind: "gloss", shade: 0.15 });
 });
 
 test("checkTheme lists every problem: a missing role, an unknown font, a failing pair, a bad corner, no deviations", () => {
@@ -66,4 +67,123 @@ test("checkTheme lists every problem: a missing role, an unknown font, a failing
 
 test("loadTheme refuses an unknown theme and names the known ones", () => {
   assert.throws(() => loadTheme("neon"), /unknown theme "neon" \(after-hours, candy-night\)/);
+});
+
+// A1 §2.1: text passes on a fill it fails alone when it has a stroke of at least 1.5 px and text and stroke reach 4.5:1.
+const afterHours = () => structuredClone(loadTheme("after-hours").raw);
+const problemsAbout = (raw, re) => checkTheme(raw).filter((p) => re.test(p));
+
+test("a stroke of 1.5 px or more lets a pair pass by its stroke; under 1.5 px it doesn't count", () => {
+  const raw = afterHours();
+  raw.roles.onPrimary = "paper"; // paper on hazard is 3.12:1
+  assert.deepEqual(problemsAbout(raw, /onPrimary on primary/), ["onPrimary on primary: 3.12 < 4.5"]);
+  raw.textStroke = { color: "raised", px: { button: 1.5 } }; // paper on ink is 16.49:1
+  assert.deepEqual(problemsAbout(raw, /onPrimary on primary/), []);
+  raw.textStroke.px.button = 1.4;
+  assert.deepEqual(problemsAbout(raw, /onPrimary on primary/), ["onPrimary on primary: 3.12 < 4.5"]);
+});
+
+test("a stroke counts only when every text role that draws the pair has one, and only against a stroke colour that reads", () => {
+  const raw = afterHours();
+  raw.colors.slate = "#3A4442";
+  raw.roles.text = "slate"; // slate on panel fails; title, body and number draw text on surface
+  raw.roles.halo = "paper";
+  raw.textStroke = { color: "halo", px: { title: 2 } };
+  assert.ok(problemsAbout(raw, /^text on surface/).length === 1, checkTheme(raw).join(" | "));
+  raw.textStroke.px = { title: 2, body: 2, number: 2 };
+  raw.textStroke.color = "surface"; // slate against a panel-coloured stroke still fails
+  assert.ok(problemsAbout(raw, /^text on surface/).length === 1, checkTheme(raw).join(" | "));
+  raw.textStroke.color = "halo";
+  assert.deepEqual(problemsAbout(raw, /^text on surface/), []);
+});
+
+test("a stroke wider than 20% of its role's smallest text size is refused", () => {
+  const raw = afterHours();
+  raw.textStroke = { color: "raised", px: { caption: 2.2, body: 2.5 } }; // caption min 11 (2.2 px is 20%), body min 12
+  assert.deepEqual(problemsAbout(raw, /^textStroke/), ["textStroke body: 2.5 px is over 20% of its smallest size (12 px)"]);
+  raw.textStroke = { roles: ["title"], color: "raised", px: 2 };
+  assert.deepEqual(problemsAbout(raw, /^textStroke/), ["textStroke: needs {color: <role>, px: {<text role>: px}}"]);
+});
+
+test("a button face that darkens tints its text, stroke and fill: pairs are checked where the text sits", () => {
+  const raw = structuredClone(loadTheme("candy-night").raw);
+  assert.equal(faceAt(raw), 1 - 0.75 * 0.15); // gloss: the text's lowest point is 75% down the face
+  raw.face = { kind: "split", shade: 0.3 };
+  raw.rim = { px: 2, shade: 0.1 };
+  assert.equal(faceAt(raw), (1 - 0.1) * (1 - 0.3));
+  assert.deepEqual(problemsAbout(raw, /onDanger on danger/), ["onDanger on danger: 3.63 < 4.5 where the button face darkens to 0.63"]);
+  raw.face = { kind: "flat", shade: 0 };
+  delete raw.rim;
+  assert.equal(faceAt(raw), 1);
+  assert.deepEqual(problemsAbout(raw, /onDanger on danger/), []);
+});
+
+test("face, rim, lip and frame are checked: kind, shade and px in range, frame colours present", () => {
+  const raw = afterHours();
+  raw.face = { kind: "shiny", shade: 0.15 };
+  raw.rim = { px: 4, shade: 0.1 };
+  raw.lip = { px: 3, shade: 0.9 };
+  raw.frame = [2, 3, 1];
+  assert.deepEqual(checkTheme(raw).filter((p) => /^(face|rim|lip|frame)/.test(p)), [
+    "face: kind flat, split or gloss, shade 0 to 0.5",
+    "rim: px 1 to 3, shade 0.05 to 0.3",
+    "lip: px 1 to 8, shade 0.2 to 0.5",
+    "frame: needs the roles outline and panelEdge",
+  ]);
+  raw.roles.outline = "ink";
+  raw.roles.panelEdge = "rule";
+  raw.frame = [2, 3, 6];
+  assert.deepEqual(problemsAbout(raw, /^frame/), ["frame: [outer, colour, inner] px, each 0 to 6, 5 to 9 in total"]);
+});
+
+test("premium and rarity are optional, come whole, and are contrast-checked", () => {
+  assert.deepEqual(RARITY, ["common", "uncommon", "rare", "epic", "legendary", "mythic"]);
+  const raw = afterHours();
+  raw.roles.premium = "paper";
+  assert.deepEqual(problemsAbout(raw, /premium/i), ["roles premium and onPremium go together"]);
+  raw.roles.onPremium = "aged"; // aged on paper fails
+  assert.deepEqual(problemsAbout(raw, /premium/i), ["onPremium on premium: 1.49 < 4.5"]);
+  raw.roles.rarityCommon = "dim";
+  assert.deepEqual(problemsAbout(raw, /rarity/), ["rarity: give all six roles (rarityCommon, rarityUncommon, rarityRare, rarityEpic, rarityLegendary, rarityMythic) or none"]);
+  for (const tier of ["Uncommon", "Rare", "Epic", "Legendary", "Mythic"]) raw.roles[`rarity${tier}`] = "paper";
+  raw.roles.rarityMythic = "rule"; // rule on ink, the card, is 4.27:1
+  assert.deepEqual(problemsAbout(raw, /rarity/), ["rarityMythic on raised: 4.27 < 4.5"]);
+});
+
+test("a loaded theme lists its rarity colours and premium, or none", () => {
+  const t = loadTheme("after-hours");
+  assert.equal(t.rarity, null);
+  assert.equal(t.premium, false);
+  assert.equal(t.lip, null);
+  assert.equal(t.rim, null);
+  assert.equal(t.frame, null);
+});
+
+test("a stroke helps only when text and stroke reach 4.5:1", () => {
+  const raw = afterHours();
+  raw.roles.onPrimary = "paper"; // paper on hazard is 3.12:1
+  raw.textStroke = { color: "primary", px: { button: 2 } }; // and 3.12:1 against a hazard-coloured stroke too
+  assert.deepEqual(problemsAbout(raw, /onPrimary on primary/), ["onPrimary on primary: 3.12 < 4.5"]);
+});
+
+test("token edges: a face shade up to 0.5, a lip up to 8 px, a frame of 5 to 9 px; the old gradient and an unknown stroke colour are refused", () => {
+  const raw = afterHours();
+  raw.face = { kind: "split", shade: 0.5 };
+  raw.lip = { px: 8, shade: 0.35 };
+  raw.roles.outline = "ink";
+  raw.roles.panelEdge = "rule";
+  raw.frame = [2, 2, 1];
+  assert.deepEqual(problemsAbout(raw, /^(face|lip|frame)/), []);
+  raw.face.shade = 0.55;
+  raw.lip.px = 8.5;
+  raw.frame = [1, 2, 1];
+  raw.gradient = { button: ["#FFFFFF", "#D9D9D9"] };
+  raw.textStroke = { color: "glow", px: { title: 2 } };
+  assert.deepEqual(problemsAbout(raw, /^(face|lip|frame|gradient|textStroke)/), [
+    "textStroke: color glow is not a role with a colour",
+    "gradient: replaced by face {kind, shade}",
+    "face: kind flat, split or gloss, shade 0 to 0.5",
+    "lip: px 1 to 8, shade 0.2 to 0.5",
+    "frame: [outer, colour, inner] px, each 0 to 6, 5 to 9 in total",
+  ]);
 });

@@ -4,6 +4,7 @@
  * Components ask for "a primary button fill" or "title text on the surface";
  * only this file knows what that means in a given theme.
  */
+import { tint } from "./theme.mjs";
 
 const FILLS = {
   panel: { bg: "surface", corner: "panel", stroke: "panel" },
@@ -40,7 +41,7 @@ export function makeSkin(theme) {
     if (role === "button" && theme.button.brackets) out = `[ ${out} ]`;
     return out;
   };
-  return {
+  const skin = {
     theme,
     /** Props and modifiers of a filled surface of `kind` (panel, card, chip, header, primary, ...). */
     fill(kind) {
@@ -51,9 +52,8 @@ export function makeSkin(theme) {
       if (c !== 0 && c !== undefined) mods.push({ class: "UICorner", props: { CornerRadius: c === "pill" ? [0.5, 0] : [0, c] } });
       const s = strokeOf(kind);
       if (s) mods.push({ class: "UIStroke", props: { ApplyStrokeMode: "Border", Thickness: s.px, Color: s.color } });
-      if (f.gradient && theme.gradient?.button) {
-        const [top, bottom] = theme.gradient.button;
-        mods.push({ class: "UIGradient", props: { Color: [[0, top], [1, bottom]], Rotation: 90 } });
+      if (f.gradient && theme.face.kind === "gloss") {
+        mods.push({ class: "UIGradient", props: { Color: [[0, "#FFFFFF"], [1, tint("#FFFFFF", 1 - theme.face.shade)]], Rotation: 90 } });
       }
       return { props: { BackgroundColor3: C[f.bg], BackgroundTransparency: 0, BorderSizePixel: 0 }, mods };
     },
@@ -71,8 +71,8 @@ export function makeSkin(theme) {
     text(role, colorRole, s, { align = "Center", size } = {}) {
       const r = theme.text[role];
       const mods = size ? [] : [{ class: "UITextSizeConstraint", props: { MinTextSize: r.min, MaxTextSize: r.max } }];
-      const ts = theme.textStroke;
-      if (ts && ts.roles.includes(role)) mods.push({ class: "UIStroke", props: { ApplyStrokeMode: "Contextual", Thickness: ts.px, Color: C[ts.color] } });
+      const px = skin.textStrokePx(role);
+      if (px > 0) mods.push({ class: "UIStroke", props: { ApplyStrokeMode: "Contextual", Thickness: px, Color: C[theme.textStroke.color] } });
       const sizing = size ? { TextScaled: false, TextSize: size } : { TextScaled: true };
       return {
         props: {
@@ -84,9 +84,9 @@ export function makeSkin(theme) {
     },
     /** The glyph outline a role's text draws, in px. */
     textStrokePx(role) {
-      const ts = theme.textStroke;
-      return ts && ts.roles.includes(role) ? ts.px : 0;
+      return theme.textStroke?.px?.[role] ?? 0;
     },
     label,
   };
+  return skin;
 }

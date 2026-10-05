@@ -135,17 +135,14 @@
   }
  },
  "textStroke": {
-  "roles": [
-   "title"
-  ],
   "color": "outline",
-  "px": 2
+  "px": {
+   "title": 2
+  }
  },
- "gradient": {
-  "button": [
-   "#FFFFFF",
-   "#D9D9D9"
-  ]
+ "face": {
+  "kind": "gloss",
+  "shade": 0.15
  },
  "primaryPerScreen": 1,
  "spacing": {
