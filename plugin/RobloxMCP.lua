@@ -3906,13 +3906,14 @@ handlers.build_lint = function(payload)
     -- How far below `at` the first visible surface is, or nil when there is
     -- none within reach. Rays pass through invisible parts and through the
     -- group's own parts (a thin plate under a floating top holds nothing up).
-    -- (`owner` maps each part to its group, `reach` is how far down to look)
-    local function surfaceBelow(at: Vector3, ignore: BasePart, owner: { number }, gid: number, reach: number): (number?, Instance?)
+    -- (`owner` maps each part to its group, `reach` is how far down to look,
+    -- `rays` says whether water is a surface)
+    local function surfaceBelow(at: Vector3, ignore: BasePart, owner: { number }, gid: number, reach: number, rays: RaycastParams): (number?, Instance?)
         local skip: { Instance } = { ignore }
         local origin = at + Vector3.new(0, 0.01, 0)
         for _ = 1, 8 do
-            params.FilterDescendantsInstances = skip
-            local hit = workspace:Raycast(origin, Vector3.new(0, -reach, 0), params)
+            rays.FilterDescendantsInstances = skip
+            local hit = workspace:Raycast(origin, Vector3.new(0, -reach, 0), rays)
             if not hit then
                 return nil, nil
             end
@@ -3994,7 +3995,7 @@ handlers.build_lint = function(payload)
             if boxes[i].mn.Y <= low + LINT.TOUCH and feet < 64 then
                 feet += 1
                 for _, at in ipairs(footPoints(boxes[i])) do
-                    local d, hp = surfaceBelow(at, parts[i], groupOf, gid, LINT.HOVER_MAX + 0.11)
+                    local d, hp = surfaceBelow(at, parts[i], groupOf, gid, LINT.HOVER_MAX + 0.11, params)
                     if d then
                         table.insert(dists, d)
                         if d < nearest then
@@ -4049,18 +4050,33 @@ handlers.build_lint = function(payload)
         local onlyTerrain = RaycastParams.new()
         onlyTerrain.FilterType = Enum.RaycastFilterType.Include
         onlyTerrain.FilterDescendantsInstances = { terrain }
-        onlyTerrain.IgnoreWater = true
+        onlyTerrain.IgnoreWater = false
+        -- (water is a surface too: a boat or a dock on a lake doesn't float)
+        local wet = RaycastParams.new()
+        wet.FilterType = Enum.RaycastFilterType.Exclude
+        wet.IgnoreWater = false
         local nudge = Vector3.new(0.1, 0.1, 0.1)
-        -- Does a part of the structure (its 64 biggest) touch terrain, or sit
-        -- with its centre buried in it?
-        local function onTerrain(list: { number }): boolean
+        -- Does a part of the structure touch terrain or water, or sit with its
+        -- centre buried in it? Its feet are checked first (posts sunk into a
+        -- hill), then its biggest parts, 64 in all.
+        local function onTerrain(list: { number }, feet: { number }): boolean
             local bySize = table.clone(list)
             table.sort(bySize, function(a, b)
                 local sa, sb = parts[a].Size, parts[b].Size
                 return sa.X * sa.Y * sa.Z > sb.X * sb.Y * sb.Z
             end)
-            for k = 1, math.min(#bySize, 64) do
-                local b = boxes[bySize[k]]
+            local probeOrder = table.clone(feet)
+            local isFoot: { [number]: boolean } = {}
+            for _, i in ipairs(feet) do
+                isFoot[i] = true
+            end
+            for _, i in ipairs(bySize) do
+                if not isFoot[i] then
+                    table.insert(probeOrder, i)
+                end
+            end
+            for k = 1, math.min(#probeOrder, 64) do
+                local b = boxes[probeOrder[k]]
                 for _, v in ipairs(terrainProbes(b)) do
                     if workspace:Raycast(b.c, v, onlyTerrain) then
                         return true
@@ -4071,7 +4087,7 @@ handlers.build_lint = function(payload)
                     for y = 1, occ.Size.Y do
                         for z = 1, occ.Size.Z do
                             local m = mats[x][y][z]
-                            if m ~= Enum.Material.Air and m ~= Enum.Material.Water and occ[x][y][z] >= LINT.SOLID then
+                            if m ~= Enum.Material.Air and occ[x][y][z] >= LINT.SOLID then
                                 return true
                             end
                         end
@@ -4119,12 +4135,12 @@ handlers.build_lint = function(payload)
             end
             local dists: { number } = {}
             local nearest, under = math.huge, nil
-            local feet = 0
+            local feet: { number } = {}
             for _, i in ipairs(list) do
-                if boxes[i].mn.Y <= low + LINT.TOUCH and feet < 64 then
-                    feet += 1
+                if boxes[i].mn.Y <= low + LINT.TOUCH and #feet < 64 then
+                    table.insert(feet, i)
                     for _, at in ipairs(footPoints(boxes[i])) do
-                        local d, hp = surfaceBelow(at, parts[i], floatOf, sid, math.max(at.Y - floor, LINT.HOVER_MAX + 0.11))
+                        local d, hp = surfaceBelow(at, parts[i], floatOf, sid, math.max(at.Y - floor, LINT.HOVER_MAX + 0.11), wet)
                         if d then
                             table.insert(dists, d)
                             if d < nearest then
@@ -4135,7 +4151,7 @@ handlers.build_lint = function(payload)
                 end
             end
             local gap = floatVerdict(dists)
-            if gap and not onTerrain(list) then
+            if gap and not onTerrain(list, feet) then
                 local why = floatReason(marked, structureWords(list))
                 if why then
                     table.insert(meant, `{pathOf(nameGroup(list))} ({why})`)
