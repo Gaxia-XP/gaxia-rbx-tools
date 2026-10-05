@@ -3909,18 +3909,19 @@ handlers.build_lint = function(payload)
     -- How far below `at` the first visible surface is, or nil when there is
     -- none within reach. Rays pass through invisible parts and through the
     -- group's own parts (a thin plate under a floating top holds nothing up).
-    local function surfaceBelow(at: Vector3, ignore: BasePart, gid: number): (number?, Instance?)
+    -- (`owner` maps each part to its group, `reach` is how far down to look)
+    local function surfaceBelow(at: Vector3, ignore: BasePart, owner: { number }, gid: number, reach: number): (number?, Instance?)
         local skip: { Instance } = { ignore }
         local origin = at + Vector3.new(0, 0.01, 0)
         for _ = 1, 8 do
             params.FilterDescendantsInstances = skip
-            local hit = workspace:Raycast(origin, Vector3.new(0, -(LINT.HOVER_MAX + 0.11), 0), params)
+            local hit = workspace:Raycast(origin, Vector3.new(0, -reach, 0), params)
             if not hit then
                 return nil, nil
             end
             local hp = hit.Instance
             local k = if hp:IsA("BasePart") then indexOf[hp] else nil
-            if (hp:IsA("BasePart") and hp.Transparency >= 1) or (k and fixed[k] and shown[k] and groupOf[k] == gid) then
+            if (hp:IsA("BasePart") and hp.Transparency >= 1) or (k and fixed[k] and shown[k] and owner[k] == gid) then
                 table.insert(skip, hp)
             else
                 return at.Y - hit.Position.Y, hp
@@ -3928,14 +3929,61 @@ handlers.build_lint = function(payload)
         end
         return nil, nil
     end
+    -- Does the part, or a folder or model it is in, carry FloatsOnPurpose?
+    local markMemo: { [Instance]: boolean } = {}
+    local function markedOn(inst: Instance): boolean
+        local known = markMemo[inst]
+        if known ~= nil then
+            return known
+        end
+        local parent = inst.Parent
+        local marked = inst ~= workspace
+            and (inst:GetAttribute("FloatsOnPurpose") == true or (if parent then markedOn(parent) else false))
+        markMemo[inst] = marked
+        return marked
+    end
+    -- A group's name in issues: the model it makes up, else its biggest part
+    -- under `paths`.
     local partsIn: { [Instance]: number } = {} -- BaseParts per Model, counted once
+    local function nameGroup(list: { number }): Instance
+        local biggest, volume = list[1], -1
+        for _, i in ipairs(list) do
+            local s = parts[i].Size
+            if inRoots[i] and s.X * s.Y * s.Z > volume then
+                biggest, volume = i, s.X * s.Y * s.Z
+            end
+        end
+        local model = parts[biggest]:FindFirstAncestorWhichIsA("Model")
+        if model and model ~= workspace and underRoots(model) then
+            local inModel = partsIn[model]
+            if inModel == nil then
+                local count = 0
+                for _, d in ipairs(model:GetDescendants()) do
+                    if d:IsA("BasePart") then
+                        count += 1
+                    end
+                end
+                partsIn[model] = count
+                inModel = count
+            end
+            local whole = inModel == #list
+            for _, i in ipairs(list) do
+                whole = whole and parts[i]:IsDescendantOf(model)
+            end
+            if whole then
+                return model
+            end
+        end
+        return parts[biggest]
+    end
     for _, gid in ipairs(order) do
         local list = members[gid]
-        local reported = false
+        local reported, marked = false, false
         for _, i in ipairs(list) do
             reported = reported or inRoots[i]
+            marked = marked or markedOn(parts[i])
         end
-        if not reported then
+        if not reported or marked then
             continue
         end
         local low = math.huge
@@ -3949,7 +3997,7 @@ handlers.build_lint = function(payload)
             if boxes[i].mn.Y <= low + LINT.TOUCH and feet < 64 then
                 feet += 1
                 for _, at in ipairs(footPoints(boxes[i])) do
-                    local d, hp = surfaceBelow(at, parts[i], gid)
+                    local d, hp = surfaceBelow(at, parts[i], groupOf, gid, LINT.HOVER_MAX + 0.11)
                     if d then
                         table.insert(dists, d)
                         if d < nearest then
@@ -3961,40 +4009,155 @@ handlers.build_lint = function(payload)
         end
         local verdict, gap = hoverVerdict(dists)
         if verdict == "hovers" and gap then
-            -- Name it by the model it makes up, else by its biggest part under
-            -- `paths`.
-            local biggest, volume = list[1], -1
-            for _, i in ipairs(list) do
-                local s = parts[i].Size
-                if inRoots[i] and s.X * s.Y * s.Z > volume then
-                    biggest, volume = i, s.X * s.Y * s.Z
-                end
-            end
-            local target: Instance = parts[biggest]
-            local model = parts[biggest]:FindFirstAncestorWhichIsA("Model")
-            if model and model ~= workspace and underRoots(model) then
-                local inModel = partsIn[model]
-                if inModel == nil then
-                    local count = 0
-                    for _, d in ipairs(model:GetDescendants()) do
-                        if d:IsA("BasePart") then
-                            count += 1
-                        end
-                    end
-                    partsIn[model] = count
-                    inModel = count
-                end
-                local whole = inModel == #list
-                for _, i in ipairs(list) do
-                    whole = whole and parts[i]:IsDescendantOf(model)
-                end
-                if whole then
-                    target = model
-                end
-            end
+            local target = nameGroup(list)
             local g3 = r3(gap)
             local others = if target:IsA("Model") or #list == 1 then "" else ` with its {#list - 1} touching part(s)`
             report("hover_gap", target, `sits {g3} studs above {pathOf(under) or "the surface below"}: move it down {g3}{others} (build pivot offset [0, -{g3}, 0]); ignore this if it floats on purpose`)
+        end
+    end
+
+    -- floating: anchored structures (visible parts joined by touch, or by a
+    -- constraint between two of them) that never reach the ground: there is a
+    -- surface somewhere below, they don't rest on it, and no part of them
+    -- touches terrain. Nothing at all below makes a structure the ground of
+    -- its area (a baseplate, a sky obby's start). Ones that look intended are
+    -- left out and named in `notes`.
+    local meant: { string } = {}
+    do
+        local ropeLinks = table.clone(links)
+        for _, c in ipairs(constraints) do
+            local pa = if c.Attachment0 then c.Attachment0.Parent else nil
+            local pb = if c.Attachment1 then c.Attachment1.Parent else nil
+            local i = if pa and pa:IsA("BasePart") then indexOf[pa] else nil
+            local j = if pb and pb:IsA("BasePart") then indexOf[pb] else nil
+            if i and j and i ~= j and fixed[i] and fixed[j] and shown[i] and shown[j] then
+                table.insert(ropeLinks, { i, j })
+            end
+        end
+        local floatOf = lintGroups(n, ropeLinks)
+        local structures: { [number]: { number } } = {}
+        local sorder: { number } = {}
+        for i = 1, n do
+            if fixed[i] and shown[i] then
+                local list = structures[floatOf[i]]
+                if not list then
+                    list = {}
+                    structures[floatOf[i]] = list
+                    table.insert(sorder, floatOf[i])
+                end
+                table.insert(list, i)
+            end
+        end
+        local terrain = workspace.Terrain
+        local onlyTerrain = RaycastParams.new()
+        onlyTerrain.FilterType = Enum.RaycastFilterType.Include
+        onlyTerrain.FilterDescendantsInstances = { terrain }
+        onlyTerrain.IgnoreWater = true
+        local nudge = Vector3.new(0.1, 0.1, 0.1)
+        -- Does a part of the structure (its 64 biggest) touch terrain, or sit
+        -- with its centre buried in it?
+        local function onTerrain(list: { number }): boolean
+            local bySize = table.clone(list)
+            table.sort(bySize, function(a, b)
+                local sa, sb = parts[a].Size, parts[b].Size
+                return sa.X * sa.Y * sa.Z > sb.X * sb.Y * sb.Z
+            end)
+            for k = 1, math.min(#bySize, 64) do
+                local b = boxes[bySize[k]]
+                for _, v in ipairs(terrainProbes(b)) do
+                    if workspace:Raycast(b.c, v, onlyTerrain) then
+                        return true
+                    end
+                end
+                local mats, occ = terrain:ReadVoxels(Region3.new(b.c - nudge, b.c + nudge):ExpandToGrid(4), 4)
+                for x = 1, occ.Size.X do
+                    for y = 1, occ.Size.Y do
+                        for z = 1, occ.Size.Z do
+                            local m = mats[x][y][z]
+                            if m ~= Enum.Material.Air and m ~= Enum.Material.Water and occ[x][y][z] >= LINT.SOLID then
+                                return true
+                            end
+                        end
+                    end
+                end
+            end
+            return false
+        end
+        -- The words of the structure's part names and of the folders and
+        -- models they are in.
+        local wordsOf: { [Instance]: { string } } = {}
+        local function structureWords(list: { number }): { string }
+            local out: { string } = {}
+            local seen: { [Instance]: boolean } = {}
+            for _, i in ipairs(list) do
+                local at: Instance? = parts[i]
+                while at and at ~= workspace and not seen[at] do
+                    seen[at] = true
+                    local words = wordsOf[at]
+                    if not words then
+                        words = nameWords(at.Name)
+                        wordsOf[at] = words
+                    end
+                    table.move(words, 1, #words, #out + 1, out)
+                    at = at.Parent
+                end
+            end
+            return out
+        end
+        local floor = workspace.FallenPartsDestroyHeight
+        local floaters: { any } = {}
+        for _, sid in ipairs(sorder) do
+            local list = structures[sid]
+            local reported, marked, collides = false, false, false
+            for _, i in ipairs(list) do
+                reported = reported or inRoots[i]
+                marked = marked or markedOn(parts[i])
+                collides = collides or parts[i].CanCollide
+            end
+            if not reported then
+                continue
+            end
+            local low = math.huge
+            for _, i in ipairs(list) do
+                low = math.min(low, boxes[i].mn.Y)
+            end
+            local dists: { number } = {}
+            local nearest, under = math.huge, nil
+            local feet = 0
+            for _, i in ipairs(list) do
+                if boxes[i].mn.Y <= low + LINT.TOUCH and feet < 64 then
+                    feet += 1
+                    for _, at in ipairs(footPoints(boxes[i])) do
+                        local d, hp = surfaceBelow(at, parts[i], floatOf, sid, math.max(at.Y - floor, LINT.HOVER_MAX + 0.11))
+                        if d then
+                            table.insert(dists, d)
+                            if d < nearest then
+                                nearest, under = d, hp
+                            end
+                        end
+                    end
+                end
+            end
+            local gap = floatVerdict(dists)
+            if gap and not onTerrain(list) then
+                local why = floatReason(marked, collides, structureWords(list))
+                if why then
+                    table.insert(meant, `{pathOf(nameGroup(list))} ({why})`)
+                else
+                    table.insert(floaters, { list = list, gap = gap, under = under, first = list[1] })
+                end
+            end
+        end
+        -- lowest gap first: a small gap is usually a mistake, a big one often
+        -- on purpose
+        table.sort(floaters, function(a, b)
+            return a.gap < b.gap or (a.gap == b.gap and a.first < b.first)
+        end)
+        for _, f in ipairs(floaters) do
+            local target = nameGroup(f.list)
+            local g3 = r3(f.gap)
+            local others = if target:IsA("Model") or #f.list == 1 then "" else ` with its {#f.list - 1} attached part(s)`
+            report("floating", target, `floats {g3} studs above {pathOf(f.under) or "the surface below"}, and nothing holds it up: lower it {g3}{others} (build drop, or build pivot offset [0, -{g3}, 0]); if it floats on purpose, set the attribute FloatsOnPurpose = true on it`)
         end
     end
 
@@ -4263,6 +4426,9 @@ handlers.build_lint = function(payload)
     if #noQuery > 0 then
         local named = table.concat(noQuery, ", ", 1, math.min(#noQuery, 3)) .. (if #noQuery > 3 then `, and {#noQuery - 3} more` else "")
         table.insert(notes, `hover_gap: rays pass through the {#noQuery} part(s) with CanQuery off ({named}), so a gap above one of those is measured to what lies under it, or missed`)
+    end
+    if #meant > 0 then
+        table.insert(notes, `floating: left out {#meant} structure(s) that look like they float on purpose: {some(meant, 1)}`)
     end
     if characters > 0 then
         table.insert(notes, `{characters} model(s) with a Humanoid were left out`)
