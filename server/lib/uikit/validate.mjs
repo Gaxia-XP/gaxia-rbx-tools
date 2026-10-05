@@ -6,11 +6,13 @@
  * valid example, so a weak model can correct itself in one step.
  */
 import { COMPONENTS, ZONES, RESERVED_NAMES, textLimit } from "./catalog.mjs";
+import { RARITY } from "./theme.mjs";
 
 const MAX_TOP = 12;
 const NAME = /^[A-Za-z][A-Za-z0-9_]{0,39}$/;
 const ASSET = /^(?:rbxassetid:\/\/)?(\d{1,15})$/;
-const ITEM_FIELDS = { name: 20, price: null, currency: 8, icon: null, badge: 8 };
+const ITEM_FIELDS = { name: 20, price: null, currency: 8, icon: null, badge: 8, rarity: null, state: null };
+const STATES = ["owned", "equipped", "locked"];
 const KEPT = { Screen: "the kit's Screen frame", HUD: "the kit's HUD" };
 
 const chars = (s) => Array.from(s).length;
@@ -53,6 +55,11 @@ export function validate(spec, theme) {
     return v;
   }
 
+  function choice(v, here, key, values, ex) {
+    const hit = values.find((x) => x === String(v).toLowerCase());
+    return hit ?? err(here, `${key} ${JSON.stringify(v)} is not one of ${values.join(", ")}`, `use one of ${values.join(", ")}`, ex);
+  }
+
   function icon(v, here, ex) {
     const m = ASSET.exec(String(v));
     if (m) return `rbxassetid://${m[1]}`;
@@ -83,6 +90,8 @@ export function validate(spec, theme) {
       if (it.currency !== undefined) out.currency = text(it.currency, `${at}.currency`, ITEM_FIELDS.currency, ex);
       if (it.icon !== undefined) out.icon = icon(it.icon, `${at}.icon`, ex);
       if (it.badge !== undefined) out.badge = text(it.badge, `${at}.badge`, ITEM_FIELDS.badge, ex);
+      if (it.rarity !== undefined) out.rarity = choice(it.rarity, `${at}.rarity`, "rarity", RARITY, ex);
+      if (it.state !== undefined) out.state = choice(it.state, `${at}.state`, "state", STATES, ex);
       return out;
     });
   }

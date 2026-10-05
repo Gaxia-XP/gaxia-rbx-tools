@@ -86,9 +86,10 @@ export function makeSkin(theme) {
     theme,
     /**
      * Props and modifiers of a filled surface of `kind` (panel, card, chip, header, primary, ...);
-     * `h`, its height in reference px, places a button's rim and lip and a card's lip.
+     * `h`, its height in reference px, places a button's rim and lip and a card's lip. With
+     * `edge` (a colour role), the stroke is drawn inside the box in that colour instead.
      */
-    fill(kind, h) {
+    fill(kind, h, { edge } = {}) {
       const f = FILLS[kind];
       if (!f) throw new Error(`no fill kind ${kind}`);
       const mods = [];
@@ -101,6 +102,9 @@ export function makeSkin(theme) {
         ring("Outer", outer + colour, C.outline);
         ring("Outer", colour, C.panelEdge);
         if (inner > 0) ring("Inner", inner, C.outline);
+      } else if (edge) {
+        const px = theme.stroke[f.stroke]?.px ?? 2;
+        mods.push({ class: "UIStroke", props: { ApplyStrokeMode: "Border", BorderStrokePosition: "Inner", Thickness: px, Color: C[edge] } });
       } else {
         const s = strokeOf(kind);
         if (s) mods.push({ class: "UIStroke", props: { ApplyStrokeMode: "Border", Thickness: s.px, Color: s.color } });
