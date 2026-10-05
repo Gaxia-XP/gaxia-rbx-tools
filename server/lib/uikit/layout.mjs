@@ -79,13 +79,18 @@ export function layout(nodes, screen) {
     return constrain(s[0] * cw + s[1], s[2] * ch + s[3], mod(n.id, "UISizeConstraint"), mod(n.id, "UIAspectRatioConstraint"));
   }
 
+  // Every UIStroke counts: a button may outline its box and its text at once, and a frame may stack strokes.
   function strokeOf(n) {
-    const s = mod(n.id, "UIStroke");
-    if (!s || s.props.Enabled === false || (s.props.Transparency ?? 0) >= 1) return { outer: 0, glyph: 0 };
-    const th = s.props.Thickness ?? 1;
-    const mode = s.props.ApplyStrokeMode ?? "Contextual";
-    if (TEXT_CLASSES.has(n.class) && mode !== "Border") return { outer: 0, glyph: th };
-    return { outer: th, glyph: 0 };
+    const out = { outer: 0, glyph: 0 };
+    for (const s of childrenOf(n.id)) {
+      if (s.class !== "UIStroke" || s.props.Enabled === false || (s.props.Transparency ?? 0) >= 1) continue;
+      const th = s.props.Thickness ?? 1;
+      const mode = s.props.ApplyStrokeMode ?? "Contextual";
+      const where = s.props.BorderStrokePosition ?? "Outer";
+      if (TEXT_CLASSES.has(n.class) && mode !== "Border") out.glyph = Math.max(out.glyph, th);
+      else if (where !== "Inner") out.outer = Math.max(out.outer, where === "Center" ? th / 2 : th);
+    }
+    return out;
   }
 
   // `box`: the parent's content box ({w, h}), which CanvasSize Scale counts against.

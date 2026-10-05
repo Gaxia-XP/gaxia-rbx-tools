@@ -45,7 +45,7 @@ test("paddingIssues matches the plugin's cases", () => {
   assert.ok(third.length === 1 && /10 px empty on the left, 100 px on the right of 300 px/.test(third[0]), third.join(" | "));
   const half = paddingIssues(R(0, 0, 400, 60), R(110, 15, 290, 45), 12, false);
   assert.ok(half.length === 1 && /fills 45%/.test(half[0]), half.join(" | "));
-  assert.deepEqual(SPACING, { gap: 12, floor: 4, touch: 4, breakOut: 0.25 });
+  assert.deepEqual(SPACING, { gap: 12, floor: 4, touch: 4, breakOut: 0.25, listGap: 6, listFloor: 2 });
 });
 
 test("the seven screens match the plugin's SCREEN_PRESETS", () => {
@@ -128,4 +128,80 @@ test("checkScreenRoot runs every screen and lists where each issue shows", () =>
   assert.equal(issues.length, 1);
   assert.equal(issues[0].code, "crowded");
   assert.deepEqual(issues[0].screens, ["tablet_large", "desktop_hd"]);
+});
+
+// A1 §2.6: siblings of one UIListLayout or UIGridLayout that each draw their own fill or stroke may sit
+// 6 px apart at 1920x1080 and 2 px at 640x360; everything else keeps 12 px and 4 px.
+const listOf = (gap, rows) => ({ name: "List", class: "Frame", props: { Position: [0, 10, 0, 10], Size: [0, 320, 0, 200], BackgroundTransparency: 1 }, children: [
+  { name: "Layout", class: "UIListLayout", props: { FillDirection: "Vertical", Padding: [0, gap], SortOrder: "LayoutOrder" } }, ...rows] });
+const filledRow = (name) => ({ name, class: "Frame", props: { Size: [0, 300, 0, 50], BackgroundTransparency: 0 } });
+const strokedRow = (name) => ({ name, class: "Frame", props: { Size: [0, 300, 0, 50], BackgroundTransparency: 1 }, children: [
+  { name: "S", class: "UIStroke", props: { Thickness: 2, ApplyStrokeMode: "Border" } }] });
+const holderRow = (name) => ({ name, class: "Frame", props: { Size: [0, 300, 0, 50], BackgroundTransparency: 1 }, children: [
+  { name: "Fill", class: "Frame", props: { Size: [1, 0, 1, 0], BackgroundTransparency: 0 } }] });
+
+test("a list's rows that draw their own fill may sit 6 px apart at 1080p and 2 px at 640x360", () => {
+  assert.deepEqual(codesAt(screenTree([listOf(6, [filledRow("A"), filledRow("B")])]), 1920, 1080), []);
+  assert.deepEqual(codesAt(screenTree([listOf(5, [filledRow("A"), filledRow("B")])]), 1920, 1080), ["crowded G.Screen.List.A"]);
+  assert.deepEqual(codesAt(screenTree([listOf(2, [filledRow("A"), filledRow("B")])]), 640, 360), []);
+  assert.deepEqual(codesAt(screenTree([listOf(1.5, [filledRow("A"), filledRow("B")])]), 640, 360), ["crowded G.Screen.List.A"]);
+});
+
+test("a row outlined by its own stroke counts too, measured on the stroke's outer edge", () => {
+  assert.deepEqual(codesAt(screenTree([listOf(10, [strokedRow("A"), strokedRow("B")])]), 1920, 1080), []);
+  assert.deepEqual(codesAt(screenTree([listOf(9, [strokedRow("A"), strokedRow("B")])]), 1920, 1080), ["crowded G.Screen.List.A"]);
+});
+
+test("rows whose fill is on a child keep 12 px; so do siblings outside a list", () => {
+  assert.deepEqual(codesAt(screenTree([listOf(6, [holderRow("A"), holderRow("B")])]), 1920, 1080), ["crowded G.Screen.List.A"]);
+  const free = { name: "Free", class: "Frame", props: { Position: [0, 100, 0, 100], Size: [0, 400, 0, 400], BackgroundTransparency: 1 }, children: [
+    { name: "A", class: "Frame", props: { Size: [0, 300, 0, 50], BackgroundTransparency: 0 } },
+    { name: "B", class: "Frame", props: { Position: [0, 0, 0, 56], Size: [0, 300, 0, 50], BackgroundTransparency: 0 } }] };
+  assert.deepEqual(codesAt(screenTree([free]), 1920, 1080), ["crowded G.Screen.Free.A"]);
+});
+
+test("every UIStroke counts: a button with a text outline and a box stroke draws past its box by the box stroke", () => {
+  const outlined = (name, x) => button(name, x, 100, 100, 50, { Text: "Go", Font: "FredokaOne", TextScaled: true });
+  const strokes = [
+    { name: "Glyphs", class: "UIStroke", props: { Thickness: 2, ApplyStrokeMode: "Contextual" } },
+    { name: "Box", class: "UIStroke", props: { Thickness: 6, ApplyStrokeMode: "Border" } }];
+  const a = { ...outlined("A", 100), children: strokes }, b = { ...outlined("B", 218), children: strokes };
+  const nodes = screenTree([a, b]);
+  assert.deepEqual(codesAt(nodes, 1920, 1080), ["crowded G.Screen.A"]);
+  const out = layout(nodes, { w: 1920, h: 1080 });
+  assert.deepEqual(out.drawn.get("G.Screen.A"), R(94, 94, 206, 156));
+  assert.equal(out.text.get("G.Screen.A").stroke, 2);
+});
+
+test("stacked strokes: the widest Outer one sets the drawn edge, an Inner one adds nothing outside", () => {
+  const framed = (name, x) => ({ name, class: "Frame", props: { Position: [0, x, 0, 100], Size: [0, 100, 0, 50], BackgroundTransparency: 0 }, children: [
+    { name: "Inside", class: "UIStroke", props: { Thickness: 2, ApplyStrokeMode: "Border", BorderStrokePosition: "Inner" } },
+    { name: "Rim", class: "UIStroke", props: { Thickness: 3, ApplyStrokeMode: "Border", BorderStrokePosition: "Outer" } },
+    { name: "Ink", class: "UIStroke", props: { Thickness: 5, ApplyStrokeMode: "Border", BorderStrokePosition: "Outer" } }] });
+  assert.deepEqual(codesAt(screenTree([framed("A", 100), framed("B", 222)]), 1920, 1080), []);
+  assert.deepEqual(codesAt(screenTree([framed("A", 100), framed("B", 221)]), 1920, 1080), ["crowded G.Screen.A"]);
+  const out = layout(screenTree([framed("A", 100)]), { w: 1920, h: 1080 });
+  assert.deepEqual(out.drawn.get("G.Screen.A"), R(95, 95, 205, 155));
+});
+
+test("rows need the list gap only when both draw their own box; a grid's cells get it too", () => {
+  assert.deepEqual(codesAt(screenTree([listOf(6, [filledRow("A"), holderRow("B")])]), 1920, 1080), ["crowded G.Screen.List.A"]);
+  const gridOf = (gap, rows) => ({ ...listOf(0, rows), children: [
+    { name: "Grid", class: "UIGridLayout", props: { CellSize: [0, 300, 0, 50], CellPadding: [0, 0, 0, gap], SortOrder: "LayoutOrder" } }, ...rows] });
+  assert.deepEqual(codesAt(screenTree([gridOf(6, [filledRow("A"), filledRow("B")])]), 1920, 1080), []);
+  assert.deepEqual(codesAt(screenTree([gridOf(5, [filledRow("A"), filledRow("B")])]), 1920, 1080), ["crowded G.Screen.List.A"]);
+});
+
+test("a Center stroke draws half outside, an Inner one nothing, and stacked Outer strokes take the widest in any order", () => {
+  const box = (name, x, strokes) => ({ name, class: "Frame", props: { Position: [0, x, 0, 100], Size: [0, 100, 0, 50], BackgroundTransparency: 0 },
+    children: strokes.map(([th, where], i) => ({ name: `S${i}`, class: "UIStroke", props: { Thickness: th, ApplyStrokeMode: "Border", BorderStrokePosition: where } })) });
+  const drawn = (strokes) => layout(screenTree([box("A", 100, strokes)]), { w: 1920, h: 1080 }).drawn.get("G.Screen.A");
+  const centre = [[4, "Center"]];
+  assert.deepEqual(codesAt(screenTree([box("A", 100, centre), box("B", 216, centre)]), 1920, 1080), []);
+  assert.deepEqual(codesAt(screenTree([box("A", 100, centre), box("B", 215, centre)]), 1920, 1080), ["crowded G.Screen.A"]);
+  assert.deepEqual(drawn(centre), R(98, 98, 202, 152));
+  assert.deepEqual(drawn([[4, "Inner"]]), R(100, 100, 200, 150));
+  const wideFirst = [[5, "Outer"], [3, "Outer"]];
+  assert.deepEqual(codesAt(screenTree([box("A", 100, wideFirst), box("B", 221, wideFirst)]), 1920, 1080), ["crowded G.Screen.A"]);
+  assert.deepEqual(drawn(wideFirst), R(95, 95, 205, 155));
 });
