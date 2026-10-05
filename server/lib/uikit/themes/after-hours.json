@@ -1,0 +1,135 @@
+{
+ "name": "after-hours",
+ "title": "After Hours",
+ "source": {
+  "design": "gaxia-ui/design/presets/after-hours/DESIGN.md",
+  "card": "gaxia-ui/design/presets/after-hours/core.txt",
+  "license": "Gaxia Studio's own preset, adapted from Leonxlnx/taste-skill brutalist-skill (MIT, Copyright (c) 2026 Leonxlnx); see SOURCES.md and sources/LICENSE beside DESIGN.md"
+ },
+ "deviations": [
+  "Panels are centred modals sized by class (small, medium, large); the card's shop and menu blueprints use their own fixed layouts.",
+  "No tilt: every tape stays at Rotation 0 (the card tilts some tapes by 2 degrees).",
+  "HUD bar fills use paper, aged, dim and rule instead of hazard, so the card's one-red-fill rule still holds when a red primary button shares the screen.",
+  "Item grids are ink cards on the panel; the card's shop uses item rows.",
+  "Close is a [ BACK ] tape at the panel's top right; the card puts [ BACK ] in a footer.",
+  "World GUIs (nameplates, markers, signs) are new: the card has no world UI. They use ink and panel fills with paper text."
+ ],
+ "colors": {
+  "ink": "#050C0A",
+  "panel": "#0C1412",
+  "rule": "#6D7774",
+  "dim": "#939C9A",
+  "aged": "#BAC4C1",
+  "paper": "#E2EDEA",
+  "hazard": "#FF2A2A"
+ },
+ "roles": {
+  "surface": "panel",
+  "raised": "ink",
+  "text": "paper",
+  "textDim": "dim",
+  "primary": "hazard",
+  "onPrimary": "ink",
+  "secondary": "paper",
+  "onSecondary": "ink",
+  "danger": "aged",
+  "onDanger": "ink",
+  "chip": "ink",
+  "chipText": "paper",
+  "hud": "ink",
+  "hudText": "paper",
+  "hudTextDim": "dim",
+  "track": "ink",
+  "health": "paper",
+  "energy": "aged",
+  "xp": "dim",
+  "custom": "rule",
+  "world": "ink",
+  "worldText": "paper",
+  "worldTextDim": "dim",
+  "sign": "panel",
+  "signText": "paper",
+  "signTextDim": "dim",
+  "icon": "aged",
+  "iconText": "ink",
+  "rule": "paper"
+ },
+ "fonts": {
+  "title": "SourceSansBold",
+  "body": "SourceSans",
+  "caption": "SourceSans",
+  "number": "RobotoMono",
+  "button": "RobotoMono"
+ },
+ "text": {
+  "title": {
+   "min": 14,
+   "max": 48,
+   "limit": 18,
+   "upper": true
+  },
+  "body": {
+   "min": 12,
+   "max": 28,
+   "limit": 32
+  },
+  "caption": {
+   "min": 11,
+   "max": 22,
+   "limit": 32
+  },
+  "number": {
+   "min": 12,
+   "max": 32,
+   "limit": 8
+  },
+  "button": {
+   "min": 12,
+   "max": 32,
+   "limit": 12,
+   "upper": true
+  }
+ },
+ "button": {
+  "brackets": true,
+  "close": {
+   "label": "BACK",
+   "style": "secondary"
+  }
+ },
+ "header": {
+  "fill": null,
+  "rule": true
+ },
+ "corner": {
+  "panel": 0,
+  "card": 0,
+  "button": 0,
+  "chip": 0,
+  "bar": 0,
+  "world": 0,
+  "sign": 0,
+  "icon": 0
+ },
+ "stroke": {},
+ "textStroke": null,
+ "gradient": null,
+ "primaryPerScreen": 1,
+ "spacing": {
+  "s": 1,
+  "m": 1.5,
+  "l": 2.25,
+  "panelPad": 2,
+  "cardPad": 1.25
+ },
+ "world": {
+  "title": 16,
+  "subtitle": 12,
+  "label": 14,
+  "glyph": 28,
+  "pixelsPerStud": 50,
+  "lightInfluence": 0,
+  "nameplateRange": 60,
+  "markerRange": 200
+ }
+}
