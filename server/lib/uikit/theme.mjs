@@ -142,13 +142,19 @@ export function loadTheme(name) {
   if (cache.has(name)) return cache.get(name);
   const known = listThemes();
   if (!known.includes(name)) throw new Error(`unknown theme "${name}" (${known.join(", ")})`);
-  const raw = JSON.parse(readFileSync(new URL(`${name}.json`, DIR), "utf8"));
+  const theme = themeOf(JSON.parse(readFileSync(new URL(`${name}.json`, DIR), "utf8")));
+  cache.set(name, theme);
+  return theme;
+}
+
+/** A raw theme checked and resolved the way loadTheme does it, without the file or the cache. */
+export function themeOf(raw) {
   const problems = checkTheme(raw);
-  if (problems.length) throw new Error(`theme ${name}: ${problems.join("; ")}`);
+  if (problems.length) throw new Error(`theme ${raw.name}: ${problems.join("; ")}`);
   const color = {};
   for (const [role, c] of Object.entries(raw.roles)) color[role] = raw.colors[c].toUpperCase();
   const rarity = raw.roles[rarityRole(RARITY[0])] ? Object.fromEntries(RARITY.map((t) => [t, color[rarityRole(t)]])) : null;
-  const theme = Object.freeze({
+  return Object.freeze({
     name: raw.name, title: raw.title, raw, source: raw.source, deviations: raw.deviations,
     colors: raw.colors, color, font: raw.fonts, text: raw.text, button: raw.button, header: raw.header,
     corner: raw.corner, stroke: raw.stroke ?? {}, textStroke: raw.textStroke ?? null,
@@ -156,6 +162,4 @@ export function loadTheme(name) {
     rarity, premium: Boolean(raw.roles.premium),
     primaryPerScreen: raw.primaryPerScreen ?? 1, spacing: raw.spacing, world: raw.world,
   });
-  cache.set(name, theme);
-  return theme;
 }

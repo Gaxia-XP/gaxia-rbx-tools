@@ -97,7 +97,7 @@ export function list(t, id, { vertical = true, gap = 0, along = 1, h = "Center",
 }
 
 export const TEXT_COLOR = { title: "text", body: "text", caption: "textDim", number: "text", button: "text" };
-export const ON = { primary: "onPrimary", secondary: "onSecondary", danger: "onDanger" };
+export const ON = { primary: "onPrimary", secondary: "onSecondary", danger: "onDanger", premium: "onPremium" };
 
 /**
  * A world GUI's root with every property set: Instance.new's defaults differ from

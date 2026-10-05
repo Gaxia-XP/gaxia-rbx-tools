@@ -36,7 +36,7 @@ export const COMPONENTS = {
     about: "A button. At the top level it goes on the HUD in a zone.",
     slots: {
       label: text({ role: "button", required: true }),
-      style: { type: "enum", values: ["primary", "secondary", "danger"], default: "secondary" },
+      style: { type: "enum", values: ["primary", "secondary", "danger", "premium"], default: "secondary" },
       icon: { type: "icon" },
       zone: { type: "zone", default: "bottom-center" },
       name: name("the button's name"),

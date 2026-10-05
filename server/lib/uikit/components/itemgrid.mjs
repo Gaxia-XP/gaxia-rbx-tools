@@ -110,7 +110,7 @@ export const ItemGrid = {
     t.mod(grid, "UISizeConstraint", { MinSize: [CARD_MIN, 0] });
     const ih = c.h - 2 * c.pad;
     m.items.forEach((it, i) => {
-      const card = addPiece(t, id, "Frame", pascal(it.name, "Item"), "ItemGrid/Card", { LayoutOrder: i + 1 }, kit.skin.fill("card"));
+      const card = addPiece(t, id, "Frame", pascal(it.name, "Item"), "ItemGrid/Card", { LayoutOrder: i + 1 }, kit.skin.fill("card", c.h));
       padding(t, card, { l: c.pad, r: c.pad, t: c.pad, b: c.pad }, c.w, c.h);
       list(t, card, { vertical: true, gap: c.gap, along: ih, h: "Center", v: "Top" });
       const icon = addPiece(t, card, "Frame", "Icon", "ItemGrid/Icon", { Size: scaleOf(ICON, ICON, c.inner, ih), LayoutOrder: 1 }, kit.skin.fill("icon"));

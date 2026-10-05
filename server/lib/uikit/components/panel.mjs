@@ -28,11 +28,18 @@ export function specJson(n) {
   return JSON.stringify(n, (k, v) => (k === "at" ? undefined : v));
 }
 
-/** Keep the first primary Button of a screen; later ones become secondary. */
+/**
+ * Keep the first primary Button of a screen; later ones become secondary. A premium Button
+ * becomes secondary in a theme without premium colours.
+ */
 export function onePrimary(nodes, kit, where) {
   let seen = false;
   const walk = (list) => {
     for (const c of list) {
+      if (c.use === "Button" && c.style === "premium" && !kit.theme.premium) {
+        c.style = "secondary";
+        kit.fixed.push(`${where}: "${c.label}" is secondary (${kit.theme.title} has no premium colour)`);
+      }
       if (c.use === "Button" && c.style === "primary") {
         if (seen) {
           c.style = "secondary";
