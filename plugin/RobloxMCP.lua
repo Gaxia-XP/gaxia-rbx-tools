@@ -3087,14 +3087,17 @@ end
 local LINT = {
     TOUCH = 0.05, -- studs: a gap this small still touches [Choice]
     HOVER_MAX = 0.5, -- studs: a group whose nearest surface below is farther floats on purpose [Choice]
-    PLANE_EPS = 0.01, -- studs: faces closer than this flicker against each other [Choice]
+    PLANE_EPS = 0.05, -- studs: faces closer than this flicker against each other (depth precision ~300 studs away) [Choice]
     MIN_AREA = 0.01, -- square studs of shared face before z-fighting counts [Choice]
     SHADOW_STACK = 4, -- shadow-casting lights that may reach one spot [Choice]
     SMALL_PARTS = 5000, -- building skill, section 8
     LARGE_PARTS = 20000,
     CELL = 8, -- studs per grid cell when pairing boxes
     BIG_CELLS = 512, -- a box over this many cells (a baseplate) is paired directly
+    CROWD = 32, -- a cell holding more boxes than this is split into smaller cells [Choice]
     MAX_ISSUES = 60,
+    MID_LIGHTS = 300, -- up to this many shadow lights, spots between them are measured too [Choice]
+    PATH_SECONDS = 60, -- pathfinding stops after this, well inside the 120 s reply budget [Choice]
 }
 
 -- A part's oriented box: center `c`, unit axes `ax`, half sizes `h`, and the
@@ -3116,7 +3119,7 @@ end
 -- LINT.BIG_CELLS cells is tested against every box instead of filling the grid.
 local function lintPairs(boxes: { any }, eps: number): { { number } }
     local count = #boxes
-    local grid: { [string]: { number } } = {}
+    local grid: { [string]: { list: { number }, x: number, y: number, z: number } } = {}
     local big: { number } = {}
     for i, bx in ipairs(boxes) do
         local x0, x1 = math.floor((bx.mn.X - eps) / LINT.CELL), math.floor((bx.mx.X + eps) / LINT.CELL)
@@ -3131,10 +3134,10 @@ local function lintPairs(boxes: { any }, eps: number): { { number } }
                         local key = `{gx},{gy},{gz}`
                         local cell = grid[key]
                         if not cell then
-                            cell = {}
+                            cell = { list = {}, x = gx, y = gy, z = gz }
                             grid[key] = cell
                         end
-                        table.insert(cell, i)
+                        table.insert(cell.list, i)
                     end
                 end
             end
@@ -3161,12 +3164,45 @@ local function lintPairs(boxes: { any }, eps: number): { { number } }
             table.insert(out, { i, j })
         end
     end
-    for _, cell in pairs(grid) do
-        for p = 1, #cell do
-            for q = p + 1, #cell do
-                consider(cell[p], cell[q])
+    -- A crowded cell (thousands of sub-stud parts) is split into the 4 x 4 x 4
+    -- cells a quarter its size, each box only into the ones inside the crowded
+    -- cell (a long rod isn't split along its whole length in every cell it
+    -- crosses).
+    local function pairCell(list: { number }, size: number, cx: number, cy: number, cz: number)
+        if #list <= LINT.CROWD or size < 0.5 then
+            for p = 1, #list do
+                for q = p + 1, #list do
+                    consider(list[p], list[q])
+                end
+            end
+            return
+        end
+        local sub: { [string]: { list: { number }, x: number, y: number, z: number } } = {}
+        for _, i in ipairs(list) do
+            local bx = boxes[i]
+            local x0, x1 = math.max(math.floor((bx.mn.X - eps) / size), cx * 4), math.min(math.floor((bx.mx.X + eps) / size), cx * 4 + 3)
+            local y0, y1 = math.max(math.floor((bx.mn.Y - eps) / size), cy * 4), math.min(math.floor((bx.mx.Y + eps) / size), cy * 4 + 3)
+            local z0, z1 = math.max(math.floor((bx.mn.Z - eps) / size), cz * 4), math.min(math.floor((bx.mx.Z + eps) / size), cz * 4 + 3)
+            for gx = x0, x1 do
+                for gy = y0, y1 do
+                    for gz = z0, z1 do
+                        local key = `{gx},{gy},{gz}`
+                        local cell = sub[key]
+                        if not cell then
+                            cell = { list = {}, x = gx, y = gy, z = gz }
+                            sub[key] = cell
+                        end
+                        table.insert(cell.list, i)
+                    end
+                end
             end
         end
+        for _, cell in pairs(sub) do
+            pairCell(cell.list, size / 4, cell.x, cell.y, cell.z)
+        end
+    end
+    for _, cell in pairs(grid) do
+        pairCell(cell.list, LINT.CELL / 4, cell.x, cell.y, cell.z)
     end
     for _, i in ipairs(big) do
         for j = 1, count do
@@ -3430,20 +3466,95 @@ local function lintPoint(s: any): Vector3?
     return nil
 end
 
--- For each light {pos, range}, how many of the lights reach its position
--- (itself included): a crowded spot renders every one of their shadow maps.
-local function lightStacks(lights: { any }): { number }
-    local out: { number } = {}
-    for i, a in ipairs(lights) do
-        local reach = 0
-        for _, b in ipairs(lights) do
-            if (a.pos - b.pos).Magnitude <= b.range then
-                reach += 1
+-- For each light {pos, range}: the most lights that reach one spot it reaches
+-- (itself included), and that spot. A crowded spot renders every one of their
+-- shadow maps. Spots are the lights' positions and, up to LINT.MID_LIGHTS
+-- lights, the middle of each overlap between two lights and the average
+-- position of each light with the lights it overlaps (a ring of lamps stacks
+-- in its center, where no lamp stands).
+local function lightStacks(lights: { any }): ({ number }, { Vector3 })
+    local spots: { Vector3 } = {}
+    for _, a in ipairs(lights) do
+        table.insert(spots, a.pos)
+    end
+    if #lights <= LINT.MID_LIGHTS then
+        local sum: { Vector3 } = {}
+        local with: { number } = table.create(#lights, 1)
+        for i, a in ipairs(lights) do
+            sum[i] = a.pos
+        end
+        for i = 1, #lights do
+            for j = i + 1, #lights do
+                local a, b = lights[i], lights[j]
+                local d = (b.pos - a.pos).Magnitude
+                if d > 0 and d <= a.range + b.range then
+                    local from, to = math.max(0, d - b.range), math.min(d, a.range)
+                    table.insert(spots, a.pos + (b.pos - a.pos) * ((from + to) / 2 / d))
+                    sum[i] += b.pos
+                    sum[j] += a.pos
+                    with[i] += 1
+                    with[j] += 1
+                end
             end
         end
-        out[i] = reach
+        for i = 1, #lights do
+            if with[i] > 2 then
+                table.insert(spots, sum[i] / with[i])
+            end
+        end
     end
-    return out
+    local stacks: { number } = table.create(#lights, 0)
+    local worst: { Vector3 } = {}
+    for _, at in ipairs(spots) do
+        local reach: { number } = {}
+        for i, l in ipairs(lights) do
+            if (at - l.pos).Magnitude <= l.range then
+                table.insert(reach, i)
+            end
+        end
+        for _, i in ipairs(reach) do
+            if #reach > stacks[i] then
+                stacks[i] = #reach
+                worst[i] = at
+            end
+        end
+    end
+    return stacks, worst
+end
+
+-- Up to `max` of `all` issues, taken in turn from each kind so one noisy check
+-- can't hide the others, grouped by kind in first-seen order; and how many
+-- were left out.
+local function lintPick(all: { any }, max: number): ({ any }, number)
+    local kinds: { string } = {}
+    local byKind: { [string]: { any } } = {}
+    for _, it in ipairs(all) do
+        local list = byKind[it.issue]
+        if not list then
+            list = {}
+            byKind[it.issue] = list
+            table.insert(kinds, it.issue)
+        end
+        table.insert(list, it)
+    end
+    local take: { [string]: number } = {}
+    local total, round = 0, 1
+    while total < math.min(max, #all) do
+        for _, k in ipairs(kinds) do
+            if total < max and #byKind[k] >= round then
+                take[k] = round
+                total += 1
+            end
+        end
+        round += 1
+    end
+    local out: { any } = {}
+    for _, k in ipairs(kinds) do
+        for n = 1, take[k] or 0 do
+            table.insert(out, byKind[k][n])
+        end
+    end
+    return out, #all - #out
 end
 
 -- build lint: report what looks or plays wrong in the scene, with the fix.
@@ -3482,9 +3593,17 @@ handlers.build_lint = function(payload)
             table.insert(goalPaths, g)
         end
     end
-    local goals, missingGoals = resolveMany(goalPaths)
+    local goalsFound, missingGoals = resolveMany(goalPaths)
     for _, p in ipairs(missingGoals) do
         table.insert(errors, `goal not found: {p}`)
+    end
+    local goals: { Instance } = {}
+    for _, goal in ipairs(goalsFound) do
+        if goal == workspace or goal:IsDescendantOf(workspace) then
+            table.insert(goals, goal)
+        else
+            table.insert(errors, `goal not in Workspace: {pathOf(goal)}`)
+        end
     end
 
     -- Collect. Left out: what moves with a player or isn't scenery (models with
@@ -3532,14 +3651,23 @@ handlers.build_lint = function(payload)
         end
     end
 
-    local issues: { any } = {}
+    local allIssues: { any } = {}
     local counts: { [string]: number } = {}
     local notes: { string } = {}
     local function report(code: string, inst: Instance | string, detail: string)
         counts[code] = (counts[code] or 0) + 1
-        if #issues < LINT.MAX_ISSUES then
-            table.insert(issues, { issue = code, path = if type(inst) == "string" then inst else pathOf(inst), detail = detail })
+        table.insert(allIssues, { issue = code, path = if type(inst) == "string" then inst else pathOf(inst), detail = detail })
+    end
+    -- Is `inst` at or under one of `paths`?
+    local function underRoots(inst: Instance): boolean
+        local at: Instance? = inst
+        while at do
+            if isRoot[at] then
+                return true
+            end
+            at = at.Parent
         end
+        return false
     end
 
     local n = #parts
@@ -3548,35 +3676,40 @@ handlers.build_lint = function(payload)
     local shown: { boolean } = table.create(n, false)
     local block: { boolean } = table.create(n, false)
     local byClass: { [string]: number } = {}
-    local checked, unanchored, noQuery, otherShapes = 0, 0, 0, 0
+    local checked, unanchored, otherShapes = 0, 0, 0
+    local noQuery: { string } = {} -- visible parts rays pass through (CanQuery only counts with CanCollide off), wherever they are
+    local indexOf: { [BasePart]: number } = {}
     for i, p in ipairs(parts) do
         boxes[i] = lintBox(p.CFrame, p.Size)
-        fixed[i] = p.Anchored
+        -- (a part welded to an anchored part stays put too)
+        local root = p.AssemblyRootPart
+        fixed[i] = p.Anchored or (if root then root.Anchored else false)
         shown[i] = p.Transparency < 1
         block[i] = p:IsA("Part") and p.Shape == Enum.PartType.Block
+        indexOf[p] = i
+        if not p.CanQuery and not p.CanCollide and p.Transparency < 1 then
+            table.insert(noQuery, pathOf(p) :: string)
+        end
         if inRoots[i] then
             checked += 1
             byClass[p.ClassName] = (byClass[p.ClassName] or 0) + 1
             if not p.Anchored then
                 unanchored += 1
             end
-            if not p.CanQuery then
-                noQuery += 1
-            end
             if not block[i] then
                 otherShapes += 1
             end
         end
     end
-    local firstRoot: Instance = next(isRoot) :: any
-
-    -- part_budget (building skill, section 8)
-    if checked > LINT.SMALL_PARTS then
-        local over = if checked > LINT.LARGE_PARTS
+    -- part_budget (building skill, section 8): a budget for the whole place,
+    -- whatever `paths` checks
+    if n > LINT.SMALL_PARTS then
+        local over = if n > LINT.LARGE_PARTS
             then `over the large-map budget ({LINT.LARGE_PARTS})`
             else `over the small-map budget ({LINT.SMALL_PARTS}); fine for a large map (up to {LINT.LARGE_PARTS})`
         local stream = if workspace.StreamingEnabled then "" else "; Workspace.StreamingEnabled is off, so every part loads at once"
-        report("part_budget", firstRoot, `{checked} parts: {over}. Merge repeated detail into unions, meshes or voxels{stream}`)
+        local here = if payload.paths == nil then "" else ` ({checked} under \`paths\`)`
+        report("part_budget", workspace, `{n} parts in Workspace{here}: {over}. Merge repeated detail into unions, meshes or voxels{stream}`)
     end
 
     -- unreachable: walking paths from each SpawnLocation (or `start`) to each
@@ -3621,16 +3754,36 @@ handlers.build_lint = function(payload)
     elseif #targets > 0 and #starts == 0 and payload.start == nil then
         table.insert(notes, "unreachable: no enabled SpawnLocation in Workspace, so walking paths were not checked; pass `start`")
     end
+    -- Up to 3 names from `list` (labels or instances), and how many more.
+    local function some(list: { any }, from: number): string
+        local names: { string } = {}
+        for k = from, math.min(#list, from + 2) do
+            local label = list[k]
+            table.insert(names, if type(label) == "string" then label else pathOf(label) :: string)
+        end
+        local more = #list - from + 1 - #names
+        return table.concat(names, ", ") .. (if more > 0 then `, and {more} more` else "")
+    end
     if #targets > 10 then
-        table.insert(notes, "unreachable: checked the first 10 goals")
+        local labels: { any } = {}
+        for _, t in ipairs(targets) do
+            table.insert(labels, t.label)
+        end
+        table.insert(notes, `unreachable: checked the first 10 goals; not checked: {some(labels, 11)}`)
     end
     if #targets > 0 and #starts > 3 then
         table.insert(notes, "unreachable: checked from the first 3 SpawnLocations")
     end
+    local pathStart = os.clock()
+    local skipped: { string } = {}
     for si = 1, math.min(#starts, 3) do
         local from = starts[si]
         for ti = 1, math.min(#targets, 10) do
             local t = targets[ti]
+            if os.clock() - pathStart >= LINT.PATH_SECONDS then
+                table.insert(skipped, `{from.label} -> {if type(t.label) == "string" then t.label else pathOf(t.label)}`)
+                continue
+            end
             local status: string? = nil
             for _, at in ipairs(t.at) do
                 local path = PathfindingService:CreatePath({ AgentRadius = 2, AgentHeight = 5, AgentCanJump = true, AgentJumpHeight = 7.2, AgentMaxSlope = 89 })
@@ -3647,6 +3800,9 @@ handlers.build_lint = function(payload)
                 report("unreachable", t.label, `no walking path from {from.label} ({status}); pathfinding rarely routes jumps, so check each gap on the way by hand (a jump is about 7 studs up and 8 across)`)
             end
         end
+    end
+    if #skipped > 0 then
+        table.insert(notes, `unreachable: pathfinding stopped after {LINT.PATH_SECONDS} s; not checked: {some(skipped, 1)}`)
     end
 
     -- hover_gap: groups of touching anchored, visible parts whose lowest parts
@@ -3676,19 +3832,21 @@ handlers.build_lint = function(payload)
     local params = RaycastParams.new()
     params.FilterType = Enum.RaycastFilterType.Exclude
     params.IgnoreWater = true
-    -- How far below `at` the first visible surface is (rays pass through
-    -- invisible parts), or nil when there is none within reach.
-    local function surfaceBelow(at: Vector3, ignore: BasePart): (number?, Instance?)
+    -- How far below `at` the first visible surface is, or nil when there is
+    -- none within reach. Rays pass through invisible parts and through the
+    -- group's own parts (a thin plate under a floating top holds nothing up).
+    local function surfaceBelow(at: Vector3, ignore: BasePart, gid: number): (number?, Instance?)
         local skip: { Instance } = { ignore }
         local origin = at + Vector3.new(0, 0.01, 0)
-        for _ = 1, 5 do
+        for _ = 1, 8 do
             params.FilterDescendantsInstances = skip
             local hit = workspace:Raycast(origin, Vector3.new(0, -(LINT.HOVER_MAX + 0.11), 0), params)
             if not hit then
                 return nil, nil
             end
             local hp = hit.Instance
-            if hp:IsA("BasePart") and hp.Transparency >= 1 then
+            local k = if hp:IsA("BasePart") then indexOf[hp] else nil
+            if (hp:IsA("BasePart") and hp.Transparency >= 1) or (k and fixed[k] and shown[k] and groupOf[k] == gid) then
                 table.insert(skip, hp)
             else
                 return at.Y - hit.Position.Y, hp
@@ -3717,7 +3875,7 @@ handlers.build_lint = function(payload)
             if boxes[i].mn.Y <= low + LINT.TOUCH and feet < 64 then
                 feet += 1
                 for _, at in ipairs(footPoints(boxes[i])) do
-                    local d, hp = surfaceBelow(at, parts[i])
+                    local d, hp = surfaceBelow(at, parts[i], gid)
                     if d then
                         table.insert(dists, d)
                         if d < nearest then
@@ -3729,17 +3887,18 @@ handlers.build_lint = function(payload)
         end
         local verdict, gap = hoverVerdict(dists)
         if verdict == "hovers" and gap then
-            -- Name it by the model it makes up, else by its biggest part.
+            -- Name it by the model it makes up, else by its biggest part under
+            -- `paths`.
             local biggest, volume = list[1], -1
             for _, i in ipairs(list) do
                 local s = parts[i].Size
-                if s.X * s.Y * s.Z > volume then
+                if inRoots[i] and s.X * s.Y * s.Z > volume then
                     biggest, volume = i, s.X * s.Y * s.Z
                 end
             end
             local target: Instance = parts[biggest]
             local model = parts[biggest]:FindFirstAncestorWhichIsA("Model")
-            if model and model ~= workspace then
+            if model and model ~= workspace and underRoots(model) then
                 local inModel = partsIn[model]
                 if inModel == nil then
                     local count = 0
@@ -3788,10 +3947,12 @@ handlers.build_lint = function(payload)
         return k
     end
     local candidates: { number } = {}
+    local firstIn: { [number]: BasePart } = {} -- an assembly's first loose part under `paths`
     for i, p in ipairs(parts) do
         local k = if inRoots[i] and not p.Anchored then rootOf(p) else nil
         if k then
             table.insert(candidates, k)
+            firstIn[k] = firstIn[k] or p
         end
     end
     for _, seat in ipairs(seats) do
@@ -3829,7 +3990,7 @@ handlers.build_lint = function(payload)
         local fix = if linked[k]
             then "anchor the part its constraints should hang from"
             else "anchor it"
-        report("will_fall", roots[k], `unanchored, and nothing anchored holds it{if linked[k] then ", not even through its constraints" else ""} ({c} part{if c == 1 then "" else "s"}): it falls or gets pushed when the game runs; {fix} (instance set Anchored true) unless it should move`)
+        report("will_fall", if underRoots(roots[k]) then roots[k] else firstIn[k], `unanchored, and nothing anchored holds it{if linked[k] then ", not even through its constraints" else ""} ({c} part{if c == 1 then "" else "s"}): it falls or gets pushed when the game runs; {fix} (instance set Anchored true) unless it should move`)
     end
 
     -- duplicate: same kind, size and placement
@@ -3879,7 +4040,7 @@ handlers.build_lint = function(payload)
     local function hidden(face: any, p: BasePart, q: BasePart): boolean
         local at, normal = face.center, face.normal
         probe.FilterDescendantsInstances = { p, q }
-        for _, other in ipairs(workspace:GetPartBoundsInBox(CFrame.new(at + normal * 0.03), Vector3.new(0.02, 0.02, 0.02), probe)) do
+        for _, other in ipairs(workspace:GetPartBoundsInBox(CFrame.new(at + normal * (LINT.PLANE_EPS + 0.03)), Vector3.new(0.02, 0.02, 0.02), probe)) do
             if other.Transparency < 1 and other:IsA("Part") and other.Shape == Enum.PartType.Block then
                 return true
             end
@@ -3904,9 +4065,25 @@ handlers.build_lint = function(payload)
         if (inRoots[i] or inRoots[j]) and block[i] and block[j] and shown[i] and shown[j] and looksDifferent(parts[i], parts[j]) then
             for _, face in ipairs(coplanarFaces(boxes[i], boxes[j], LINT.PLANE_EPS)) do
                 if face.area > LINT.MIN_AREA and not hidden(face, parts[i], parts[j]) then
-                    local here, there = if inRoots[i] then i else j, if inRoots[i] then j else i
+                    -- Name the smaller part (the one to move or trim) when both
+                    -- are under `paths`.
+                    local si, sj = parts[i].Size, parts[j].Size
+                    local smaller = if si.X * si.Y * si.Z <= sj.X * sj.Y * sj.Z then i else j
+                    local here = if inRoots[i] and inRoots[j] then smaller elseif inRoots[i] then i else j
+                    local there = if here == i then j else i
                     local facing = string.format("[%.2f, %.2f, %.2f]", face.normal.X, face.normal.Y, face.normal.Z)
-                    report("z_fighting", parts[here], `a face lies in one plane with {pathOf(parts[there])}'s, overlapping {r3(face.area)} sq studs (facing {facing}): they flicker; move one at least 0.02 studs out along that face, or trim the overlap`)
+                    -- A part thinner than the fix (a rug on a floor) would
+                    -- leave a gap if moved, so it grows instead.
+                    local hereBox = boxes[here]
+                    local thick = 0
+                    for k = 1, 3 do
+                        thick += 2 * hereBox.h[k] * math.abs(face.normal:Dot(hereBox.ax[k]))
+                    end
+                    local step = LINT.PLANE_EPS * 2
+                    local fix = if thick < step
+                        then `make it at least {step} studs thick, keeping the side that lies on the other where it is`
+                        else `move one at least {step} studs out along that face`
+                    report("z_fighting", parts[here], `a face lies in one plane with {pathOf(parts[there])}'s, overlapping {r3(face.area)} sq studs (facing {facing}): they flicker; {fix}, or trim the overlap`)
                     break
                 end
             end
@@ -3933,7 +4110,10 @@ handlers.build_lint = function(payload)
             table.insert(shadow, { light = entry.light, inside = entry.inside, pos = pos, range = light.Range })
         end
     end
-    local stacks = lightStacks(shadow)
+    local stacks, spotOf = lightStacks(shadow)
+    if #shadow > LINT.MID_LIGHTS then
+        table.insert(notes, `shadow_lights: {#shadow} shadow lights, so stacks were measured only where a light stands`)
+    end
     local byStack: { number } = {}
     for i = 1, #shadow do
         table.insert(byStack, i)
@@ -3948,9 +4128,13 @@ handlers.build_lint = function(payload)
             shadowInside += 1
             worst = math.max(worst, stacks[i])
             if stacks[i] > LINT.SHADOW_STACK and not covered[i] then
-                report("shadow_lights", shadow[i].light, `{stacks[i]} shadow-casting lights reach this spot (budget {LINT.SHADOW_STACK}): turn Shadows off on the ones that matter least`)
+                local spot = spotOf[i]
+                local around = if (spot - shadow[i].pos).Magnitude > 0.01
+                    then string.format(" around [%.1f, %.1f, %.1f]", spot.X, spot.Y, spot.Z)
+                    else ""
+                report("shadow_lights", shadow[i].light, `{stacks[i]} shadow-casting lights reach one spot{around} (budget {LINT.SHADOW_STACK}): turn Shadows off on the ones that matter least`)
                 for j, other in ipairs(shadow) do
-                    if (shadow[i].pos - other.pos).Magnitude <= other.range then
+                    if (spot - other.pos).Magnitude <= other.range then
                         covered[j] = true
                     end
                 end
@@ -4002,8 +4186,9 @@ handlers.build_lint = function(payload)
     if otherShapes > 0 then
         table.insert(notes, `z_fighting: only block parts are compared; {otherShapes} other part(s) (wedges, cylinders, meshes, unions) were not`)
     end
-    if noQuery > 0 then
-        table.insert(notes, `hover_gap: rays don't see the {noQuery} part(s) with CanQuery off, so a part resting only on one of those may be missed`)
+    if #noQuery > 0 then
+        local named = table.concat(noQuery, ", ", 1, math.min(#noQuery, 3)) .. (if #noQuery > 3 then `, and {#noQuery - 3} more` else "")
+        table.insert(notes, `hover_gap: rays pass through the {#noQuery} part(s) with CanQuery off ({named}), so a gap above one of those is measured to what lies under it, or missed`)
     end
     if characters > 0 then
         table.insert(notes, `{characters} model(s) with a Humanoid were left out`)
@@ -4011,9 +4196,11 @@ handlers.build_lint = function(payload)
     if unread > 0 then
         table.insert(notes, `triangles: {unread} mesh(es) or union(s) couldn't be read (another creator's asset, or past the 3 s budget)`)
     end
+    local issues, cut = lintPick(allIssues, LINT.MAX_ISSUES)
     local out: any = {
         checked = checked,
         issues = issues,
+        truncated = if cut > 0 then cut else nil,
         counts = counts,
         stats = {
             parts = checked,

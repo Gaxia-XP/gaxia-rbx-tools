@@ -79,6 +79,7 @@ Every property value is converted to the property's real type, so JSON works eve
 | Size, edges, gaps | the `bounds` from `inspect` (true extent, rotation-aware) | Position ± Size/2 by hand |
 | What's under or near a point | `explore raycast` / `explore region` | a screenshot |
 | Can a character walk from A to B? | `explore pathfind` (Edit mode) | a playtest |
+| Is anything in this zone hovering, loose, flickering, duplicated, or out of reach? | `build lint paths=[zone]` (with `goals`) | screenshots from every angle |
 | Where in the code is Z? | `explore grep` | reading every script |
 | Part of a long script | `explore read_script` with `offset`/`limit` | whole-file reads |
 | Errors after a run | `playtest console channels=["Error","Warning"] lines=20` (+ `pattern`) | 50 unfiltered lines |
@@ -149,6 +150,7 @@ Every write is one undo step.
 - `playtest fire_remote` fires server → client (or a BindableEvent). It can't imitate a client's `FireServer`.
 - `playtest move` takes a world-space direction.
 - `explore pathfind` and `playtest walk` rarely route across jump gaps. `NoPath` on an obby isn't proof. A default character jumps ~7 studs up and ~8 across.
+- `build lint` paths climb slopes up to 89° (a default Humanoid's MaxSlopeAngle), while `explore pathfind` defaults to 45°. A slope between them is walkable in lint and `NoPath` in pathfind.
 - `script check` catches syntax errors and a few deprecated patterns, not `--!strict` type errors.
 - `playtest console since_seconds` has 1-second granularity; prefer `console clear:true` right before a run.
 - Burst VFX presets show nothing until emitted (`vfx emit`).
