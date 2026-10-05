@@ -19,7 +19,7 @@
 import { rect, grow } from "./geometry.mjs";
 import { textWidth, largestOneLine, MARGIN, FONTS } from "./metrics.mjs";
 
-const MODIFIERS = new Set(["UIPadding", "UIListLayout", "UIGridLayout", "UIAspectRatioConstraint", "UISizeConstraint", "UITextSizeConstraint", "UICorner", "UIStroke", "UIGradient"]);
+const MODIFIERS = new Set(["UIPadding", "UIListLayout", "UIGridLayout", "UIAspectRatioConstraint", "UISizeConstraint", "UITextSizeConstraint", "UICorner", "UIStroke", "UIGradient", "UIFlexItem"]);
 const TEXT_CLASSES = new Set(["TextLabel", "TextButton", "TextBox"]);
 const ROOTS = new Set(["ScreenGui", "BillboardGui", "SurfaceGui"]);
 const DEFAULT_TEXT_MAX = 100; // TextScaled tops out at 100 px without a UITextSizeConstraint
@@ -144,8 +144,12 @@ export function layout(nodes, screen) {
       const px = pad[0] * cw + pad[1], py = pad[2] * ch + pad[3];
       const cols = Math.max(1, Math.floor((cw + px) / (w + px) + 1e-9));
       const kidsSorted = sorted(items);
+      // The block of columns sits by HorizontalAlignment; every row uses the same columns (A2 probe).
+      const block = Math.min(cols, kidsSorted.length) * (w + px) - px;
+      const ha = gp.HorizontalAlignment ?? "Left";
+      const x0 = ha === "Center" ? c.l + (cw - block) / 2 : ha === "Right" ? c.r - block : c.l;
       kidsSorted.forEach((k, i) => {
-        const x = c.l + (i % cols) * (w + px), y = c.t + Math.floor(i / cols) * (h + py);
+        const x = x0 + (i % cols) * (w + px), y = c.t + Math.floor(i / cols) * (h + py);
         record(k, rect(x, y, w, h), inner);
       });
       const rows = Math.ceil(kidsSorted.length / cols);
@@ -159,6 +163,13 @@ export function layout(nodes, screen) {
       const pad = vertical ? padU[0] * ch + padU[1] : padU[0] * cw + padU[1];
       const kidsSorted = sorted(items);
       const sizes = kidsSorted.map((k) => sizeIn(k, cw, ch));
+      // A UIFlexItem with FlexMode Fill takes its share of what the other children and the padding leave (A2 probe).
+      const fills = kidsSorted.map((k, i) => (mod(k.id, "UIFlexItem")?.props.FlexMode === "Fill" ? i : -1)).filter((i) => i >= 0);
+      if (fills.length) {
+        const used = sizes.reduce((s, [w, h]) => s + (vertical ? h : w), 0) + pad * Math.max(0, kidsSorted.length - 1);
+        const share = ((vertical ? ch : cw) - used) / fills.length;
+        for (const i of fills) sizes[i] = vertical ? [sizes[i][0], sizes[i][1] + share] : [sizes[i][0] + share, sizes[i][1]];
+      }
       const total = sizes.reduce((s, [w, h]) => s + (vertical ? h : w), 0) + pad * Math.max(0, kidsSorted.length - 1);
       const ha = lp.HorizontalAlignment ?? "Left", va = lp.VerticalAlignment ?? "Top";
       let pos;
