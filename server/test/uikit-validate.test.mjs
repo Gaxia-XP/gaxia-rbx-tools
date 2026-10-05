@@ -48,7 +48,7 @@ test("a list spec keeps each node's place in its error paths", () => {
   assert.equal(errs.length, 1);
   assert.equal(errs[0].at, "spec[1].use");
   assert.match(errs[0].problem, /unknown component "Shop"/);
-  assert.match(errs[0].fix, /Panel, Button, Bar, ItemGrid, ListRow, Group, Text, Nameplate, Marker, Sign/);
+  assert.match(errs[0].fix, /Panel, Button, Bar, ItemGrid, ListRow, Tabs, Group, Text, Nameplate, Marker, Sign/);
 });
 
 test("an unknown key names the keys the component takes and shows an example", () => {

@@ -24,7 +24,7 @@ export const REQUIRED_ROLES = Object.freeze([
  * component draws. A pair may pass by its stroke only when every one of those text roles has one.
  */
 export const PAIRS = Object.freeze([
-  ["text", "surface", 4.5, ["title", "body", "number"]], ["textDim", "surface", 4.5, ["caption"]],
+  ["text", "surface", 4.5, ["title", "body", "number"]], ["textDim", "surface", 4.5, ["body", "caption"]],
   ["text", "raised", 4.5, ["title", "body", "number"]], ["textDim", "raised", 4.5, ["body", "caption"]],
   ["onPrimary", "primary", 4.5, ["button"]], ["onSecondary", "secondary", 4.5, ["button"]], ["onDanger", "danger", 4.5, ["button"]],
   ["chipText", "chip", 4.5, ["number", "caption"]], ["hudText", "hud", 4.5, ["title", "body", "number"]], ["hudTextDim", "hud", 4.5, ["caption"]],

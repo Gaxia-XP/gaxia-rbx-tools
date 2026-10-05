@@ -185,6 +185,15 @@ export function validate(spec, theme) {
         case "action":
           out[key] = action(v, here, ex);
           break;
+        case "labels":
+          if (!Array.isArray(v)) err(here, `${key} is not a list`, `write ${key} as a list of labels`, ex);
+          else if (v.length < slot.min || v.length > slot.max) {
+            err(here, `${key} has ${v.length} ${v.length === 1 ? "entry" : "entries"}; the ${v.length < slot.min ? `least is ${slot.min}` : `most is ${slot.max}`}`, `give ${slot.min} to ${slot.max} ${key}`, ex);
+          } else out[key] = v.map((s, i) => text(s, `${here}[${i}]`, slot.limit, ex));
+          break;
+        case "tab":
+          out[key] = v;
+          break;
         case "lines":
           if (!Array.isArray(v)) err(here, `${key} is not a list`, "write lines as a list of strings", ex);
           else if (v.length > slot.max) err(here, `${key} has ${v.length} entries; the most is ${slot.max}`, `give at most ${slot.max} lines`, ex);
@@ -194,8 +203,17 @@ export function validate(spec, theme) {
     }
     later.forEach((f) => f());
     if (use === "Marker" && out.label === undefined && out.icon === undefined) err(at, "Marker needs label or icon", "add label (8 characters at most) or icon", ex);
-    if (use === "Group" && Array.isArray(out.content) && out.content.some((c) => ["ItemGrid", "Group", "ListRow"].includes(c.use))) {
-      err(`${at}.content`, "a Group holds Buttons, Bars and Texts only", "put the ItemGrid, Group or ListRow in the Panel's content instead", ex);
+    if (use === "Group" && Array.isArray(out.content) && out.content.some((c) => ["ItemGrid", "Group", "ListRow", "Tabs"].includes(c.use))) {
+      err(`${at}.content`, "a Group holds Buttons, Bars and Texts only", "put the ItemGrid, Group, ListRow or Tabs in the Panel's content instead", ex);
+    }
+    if (use === "Panel" && Array.isArray(out.content)) {
+      out.content.forEach((c, i) => i > 0 && c.use === "Tabs" && err(c.at, "Tabs go first in a Panel's content", "move the Tabs to the start of content", ex));
+    }
+    if (use === "Tabs" && Array.isArray(out.tabs)) {
+      const len = out.tabs.length;
+      if (!(Number.isInteger(out.selected) && out.selected >= 1 && out.selected <= len)) {
+        err(`${at}.selected`, `selected ${JSON.stringify(out.selected)} is not one of the ${len} tabs`, `use a whole number from 1 to ${len} (1 is the first tab)`, ex);
+      }
     }
     return out;
   }

@@ -87,6 +87,23 @@ export const COMPONENTS = {
       ],
     },
   },
+  Tabs: {
+    where: "inside",
+    about: "A tab bar with the selected tab drawn selected. Static: switching tabs needs a script. First in a Panel's content.",
+    slots: {
+      tabs: { type: "labels", min: 2, max: 5, limit: 12, required: true },
+      selected: { type: "tab", max: 5, default: 1 },
+      name: name("the tab bar's name"),
+    },
+    example: {
+      use: "Panel", name: "Quests", title: "Quests",
+      content: [
+        { use: "Tabs", tabs: ["Daily", "Weekly"], selected: 1 },
+        { use: "ListRow", title: "Win 3 rounds", value: "2/3", action: { label: "Claim", style: "primary" } },
+        { use: "ListRow", title: "Play 5 rounds", value: "1/5" },
+      ],
+    },
+  },
   Group: {
     where: "inside",
     about: "A row or column of Buttons, Bars and Texts.",
@@ -176,6 +193,8 @@ function slotLine(slot, theme) {
     case "nodes": parts.push(`list of components (at most ${slot.max})`); break;
     case "items": parts.push(`list of {name, price, currency, icon, badge}; past ${slot.keep} are left out`); break;
     case "lines": parts.push(`list of text lines (at most ${slot.max})`); break;
+    case "labels": parts.push(`list of ${slot.min} to ${slot.max} labels, each at most ${slot.limit} characters`); break;
+    case "tab": parts.push(`number 1 to ${slot.max}`); break;
     case "action": parts.push(`{label, style: ${COMPONENTS.Button.slots.style.values.join(" | ")}}`); break;
   }
   if (slot.required) parts.push("required");

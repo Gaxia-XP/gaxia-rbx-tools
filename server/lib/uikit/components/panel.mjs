@@ -16,8 +16,9 @@ import { Bar } from "./bar.mjs";
 import { Group } from "./group.mjs";
 import { ItemGrid } from "./itemgrid.mjs";
 import { ListRow, Rows, runsOfRows } from "./listrow.mjs";
+import { Tabs } from "./tabs.mjs";
 
-export const CONTENT = { Text, Button, Bar, Group, ItemGrid, ListRow, Rows };
+export const CONTENT = { Text, Button, Bar, Group, ItemGrid, ListRow, Rows, Tabs };
 const WIDTH = { small: 0.5, medium: 0.7, large: 0.9 };
 const MAX_H = 0.9; // of the screen height
 const HEADER_H = 44;
