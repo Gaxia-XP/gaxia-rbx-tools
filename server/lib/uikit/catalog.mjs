@@ -7,9 +7,10 @@
  * where: "top" = top level only, "inside" = only in a content list,
  * "both" = either, "world" = top level, attached to a part or model.
  */
-import { listThemes } from "./theme.mjs";
+import { listThemes, RARITY } from "./theme.mjs";
 
 export const ZONES = Object.freeze(["top-left", "top-center", "top-right", "left", "right", "bottom-center"]);
+export const ITEM_STATES = Object.freeze(["owned", "equipped", "locked"]);
 export const RESERVED_NAMES = Object.freeze(["Screen", "HUD", "Name", "Parent", "Text", "Size", "Position"]);
 
 const name = (about) => ({ type: "name", about });
@@ -58,7 +59,7 @@ export const COMPONENTS = {
   },
   ItemGrid: {
     where: "inside",
-    about: "Item cards (icon, name, price, Buy button) in columns that fit the screen; scrolls when long.",
+    about: "Item cards (icon, name, price, Buy button) in columns that fit the screen; scrolls when long. An item's rarity tints its name and card; its state is owned, equipped or locked.",
     slots: {
       items: { type: "items", max: 100, keep: 24, required: true },
       buy: text({ role: "button", default: "Buy" }),
@@ -71,7 +72,7 @@ export const COMPONENTS = {
   },
   ListRow: {
     where: "inside",
-    about: "An outlined row: an icon, a title over a subtitle, a value and an action button on the right. Rows next to each other sit close together. Not in a Group.",
+    about: "An outlined row: icon, title over subtitle, value, and an action button on the right. Rows in a run sit close together.",
     slots: {
       title: text({ role: "body", required: true }),
       subtitle: text({ role: "caption" }),
@@ -84,7 +85,7 @@ export const COMPONENTS = {
       use: "Panel", name: "Quests", title: "Quests",
       content: [
         { use: "ListRow", title: "Daily Quest", subtitle: "Win 3 rounds", icon: "!", value: "2/3", action: { label: "Claim", style: "primary" } },
-        { use: "ListRow", title: "Weekly Quest", subtitle: "Play 10 rounds", value: "4/10" },
+        { use: "ListRow", title: "Weekly Quest", value: "4/10" },
       ],
     },
   },
@@ -99,9 +100,8 @@ export const COMPONENTS = {
     example: {
       use: "Panel", name: "Quests", title: "Quests",
       content: [
-        { use: "Tabs", tabs: ["Daily", "Weekly"], selected: 1 },
-        { use: "ListRow", title: "Win 3 rounds", value: "2/3", action: { label: "Claim", style: "primary" } },
-        { use: "ListRow", title: "Play 5 rounds", value: "1/5" },
+        { use: "Tabs", tabs: ["Daily", "Weekly"] },
+        { use: "ListRow", title: "Win 3 rounds", value: "2/3" },
       ],
     },
   },
@@ -195,7 +195,7 @@ function slotLine(slot, theme) {
     case "icon": parts.push("1-2 character glyph or an asset id"); break;
     case "zone": parts.push(`${ZONES.join(" | ")} (top level only)`); break;
     case "nodes": parts.push(`list of components (at most ${slot.max})`); break;
-    case "items": parts.push(`list of {name, price, currency, icon, badge}; past ${slot.keep} are left out`); break;
+    case "items": parts.push(`list of {name, price, currency, icon, badge, rarity: ${RARITY.join(" | ")}, state: ${ITEM_STATES.join(" | ")}}; past ${slot.keep} are left out`); break;
     case "lines": parts.push(`list of text lines (at most ${slot.max})`); break;
     case "labels": parts.push(`list of ${slot.min} to ${slot.max} labels, each at most ${slot.limit} characters`); break;
     case "tab": parts.push(`number 1 to ${slot.max}`); break;

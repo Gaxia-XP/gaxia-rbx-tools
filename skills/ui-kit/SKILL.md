@@ -11,7 +11,8 @@ You pick components and write their text. `uikit` sets every number, builds in o
 ## Gates
 
 1. **Catalog first.** Call `uikit catalog` once. Use only its components and slots. Never give a position, size, colour or font.
-2. **Theme from DESIGN.md.** Use the theme the game's DESIGN.md names (`after-hours` or `candy-night`). None named: ask the user. Pass `theme` on the place's first build.
+   - A shop with tabs: a Panel with `"size": "full"`. A dialog: a small Panel with a Text and a Group of one or two Buttons.
+2. **Theme from DESIGN.md.** Use the theme the game's DESIGN.md names (`after-hours`, `candy-night` or `gacha-gold`). None named: ask the user. Pass `theme` on the place's first build.
 3. **One build.** Put everything asked for in one `uikit build`, as a list. A world component's `adornee` must be a real path: check it with `explore` first.
 4. **Follow `status`.**
    - `PASS`: stop, and end with the report below.
