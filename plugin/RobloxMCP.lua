@@ -7592,6 +7592,37 @@ local function kitSame(a: any, b: any): boolean
     return true
 end
 
+-- A path resolvePath reads back: names joined with dots, and a name that has a dot (Blender's
+-- "Cube.001") in brackets. GetFullName doesn't bracket, so its paths to such parts don't resolve.
+local function kitJoin(names: { string }): string
+    local out = ""
+    for i, name in ipairs(names) do
+        if string.find(name, ".", 1, true) then
+            local q = if string.find(name, '"', 1, true) then "'" else '"'
+            out ..= `[{q}{name}{q}]`
+        else
+            out ..= (if i > 1 then "." else "") .. name
+        end
+    end
+    return out
+end
+
+-- The names from the DataModel down to `inst`, services first.
+local function kitNames(inst: Instance): { string }
+    local names = {}
+    local node: Instance? = inst
+    while node and node ~= game do
+        table.insert(names, 1, node.Name)
+        node = node.Parent
+    end
+    return names
+end
+
+-- `inst`'s path, as the kit hands paths back to Studio.
+local function kitPathOf(inst: Instance): string
+    return kitJoin(kitNames(inst))
+end
+
 -- Root attributes that aren't baked properties.
 local KIT_META = { GaxiaKit = true, GaxiaKit_Spec = true, GaxiaKit_Version = true, GaxiaKit_Theme = true, GaxiaKit_Nodes = true }
 
@@ -7646,7 +7677,7 @@ local function kitEdits(root: Instance): { any }
         end
         if inst:GetAttribute("GaxiaKit") == nil then
             table.insert(added, inst)
-            table.insert(edits, { path = pathOf(inst), prop = "(added)", now = inst.ClassName })
+            table.insert(edits, { path = kitPathOf(inst), prop = "(added)", now = inst.ClassName })
             continue
         end
         for key, baked in pairs(inst:GetAttributes()) do
@@ -7658,7 +7689,7 @@ local function kitEdits(root: Instance): { any }
                 return (inst :: any)[prop]
             end)
             if ok and not kitSame(serializeValue(now), serializeValue(baked)) then
-                table.insert(edits, { path = pathOf(inst), prop = prop, kit = serializeValue(baked), now = serializeValue(now) })
+                table.insert(edits, { path = kitPathOf(inst), prop = prop, kit = serializeValue(baked), now = serializeValue(now) })
             end
         end
     end
@@ -7668,7 +7699,7 @@ local function kitEdits(root: Instance): { any }
             return kitFind(root, rel) ~= nil
         end)
         for _, rel in ipairs(gone) do
-            table.insert(edits, { path = `{pathOf(root)}.{rel}`, prop = "(removed)" })
+            table.insert(edits, { path = `{kitPathOf(root)}.{rel}`, prop = "(removed)" })
         end
     end
     return edits
@@ -7693,8 +7724,11 @@ local function kitTarget(path: string): any
             end
         end
         local near = {}
+        local base = if parent and parent ~= game then kitNames(parent) else {}
         for _, n in ipairs(kitNear(string.match(path, "([^%.]+)$") or path, names)) do
-            table.insert(near, `{pathOf(parent)}.{n}`)
+            local full = table.clone(base)
+            table.insert(full, n)
+            table.insert(near, kitJoin(full))
         end
         return { path = path, found = false, near = near }
     end
@@ -7736,7 +7770,7 @@ local function kitTarget(path: string): any
     local x, y, z, r00, r01, r02, r10, r11, r12, r20, r21, r22 = attach.CFrame:GetComponents()
     return {
         path = path, found = true, class = inst.ClassName, isPart = inst:IsA("BasePart"),
-        attach = pathOf(attach), pos = { x, y, z }, rot = { r00, r01, r02, r10, r11, r12, r20, r21, r22 },
+        attach = kitPathOf(attach), pos = { x, y, z }, rot = { r00, r01, r02, r10, r11, r12, r20, r21, r22 },
         size = { attach.Size.X, attach.Size.Y, attach.Size.Z }, top = top, parts = parts,
     }
 end
@@ -7819,7 +7853,7 @@ handlers.kit_build = function(payload)
         if old then
             local edits = kitEdits(old)
             if not (r.replace == true or (r.replace == "if-unedited" and #edits == 0)) then
-                table.insert(conflicts, { path = pathOf(old), edits = edits })
+                table.insert(conflicts, { path = kitPathOf(old), edits = edits })
             end
         end
     end
@@ -7839,7 +7873,7 @@ handlers.kit_build = function(payload)
                 old.Parent = nil
             end
             trees[i].Parent = container
-            table.insert(out, pathOf(trees[i]))
+            table.insert(out, kitPathOf(trees[i]))
         end
         game:GetService("StarterGui"):SetAttribute("GaxiaKit_Theme", payload.theme)
         return out
@@ -7861,7 +7895,7 @@ handlers.kit_retheme = function(payload)
     end
     local oldRoot = old :: Instance
     local edits = kitEdits(oldRoot)
-    local prefix = pathOf(oldRoot) :: string
+    local prefix = kitPathOf(oldRoot) :: string
     local ok, result = pcall(withRecording, "UI kit retheme", function()
         local inst = kitMake(r.nodes)
         local kept, lost = {}, {}
@@ -7899,7 +7933,7 @@ handlers.kit_retheme = function(payload)
         if starter:GetAttribute("GaxiaKit_Theme") == nil then
             starter:SetAttribute("GaxiaKit_Theme", payload.theme)
         end
-        return { made = { pathOf(inst) }, kept = kept, lost = lost }
+        return { made = { kitPathOf(inst) }, kept = kept, lost = lost }
     end)
     if not ok then
         return { error = `nothing changed: {result}` }
@@ -8003,7 +8037,7 @@ local function kitWorld(g: Instance): any
     local gui = g :: any
     local host = gui.Adornee or g.Parent
     local tag = g:GetAttribute("GaxiaKit")
-    local out: any = { path = pathOf(g), class = g.ClassName, alwaysOnTop = gui.AlwaysOnTop, texts = {}, kit = type(tag) == "string" }
+    local out: any = { path = kitPathOf(g), class = g.ClassName, alwaysOnTop = gui.AlwaysOnTop, texts = {}, kit = type(tag) == "string" }
     if type(tag) == "string" then
         out.kind = string.match(tag, "^(%w+)/")
     end
@@ -8047,10 +8081,10 @@ local function kitWorld(g: Instance): any
         for _, t in ipairs(texts) do
             local px = kitTextPx(t)
             if px and (out.px or not (t :: any).TextScaled) then
-                table.insert(out.texts, { path = pathOf(t), px = px })
+                table.insert(out.texts, { path = kitPathOf(t), px = px })
             elseif px and gui.AbsoluteSize.Y > 0 then
                 -- Scaled text in a billboard sized in studs grows with it.
-                table.insert(out.texts, { path = pathOf(t), studs = px / gui.AbsoluteSize.Y * s.Y.Scale })
+                table.insert(out.texts, { path = kitPathOf(t), studs = px / gui.AbsoluteSize.Y * s.Y.Scale })
             end
         end
         return out
@@ -8069,7 +8103,7 @@ local function kitWorld(g: Instance): any
     for _, t in ipairs(texts) do
         local px = kitTextPx(t)
         if px and perStud > 0 then
-            table.insert(out.texts, { path = pathOf(t), studs = px / perStud })
+            table.insert(out.texts, { path = kitPathOf(t), studs = px / perStud })
         end
     end
     return out
@@ -8124,9 +8158,9 @@ handlers.kit_check = function(payload)
     end
     local screen, checked = {}, 0
     for _, sg in ipairs(guis) do
-        local r = handlers.ui_lint({ path = pathOf(sg), screens = { "all" } })
+        local r = handlers.ui_lint({ path = kitPathOf(sg), screens = { "all" } })
         if r.error then
-            return { error = `ui lint {pathOf(sg)}: {r.error}` }
+            return { error = `ui lint {kitPathOf(sg)}: {r.error}` }
         end
         for _, i in ipairs(r.issues or {}) do
             table.insert(screen, { code = i.issue, path = i.path, detail = i.detail, screens = i.screens })
