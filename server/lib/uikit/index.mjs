@@ -14,7 +14,8 @@
 import { validate } from "./validate.mjs";
 import { loadTheme, listThemes } from "./theme.mjs";
 import { describeCatalog } from "./catalog.mjs";
-import { compile, buildOps } from "./compile.mjs";
+import { compile, buildOps, HUD_USES } from "./compile.mjs";
+import { itemName } from "./components/hud.mjs";
 import { checkScreenRoot } from "./verify.mjs";
 import { checkWorld } from "./world.mjs";
 import { repair } from "./fix.mjs";
@@ -55,6 +56,45 @@ function themeOf(name) {
   }
 }
 
+/** A HUD item already built that `theme` refuses: what to add to this build to replace it. */
+function hudItemIssue(raw, name, e, theme) {
+  const field = e.at.replace(/^spec\.?/, "") || "item";
+  return {
+    code: "spec_error", path: "StarterGui.HUD",
+    say: `the HUD already built holds ${raw.use} ${JSON.stringify(raw.text ?? raw.label)}; its ${field} ${e.problem} in ${theme.name}`,
+    next: `${e.fix}: add it to this build with "name": "${name}" and the new ${field} (the same name replaces it)`,
+    example: { ...raw, name },
+  };
+}
+
+/**
+ * The HUD already built, to merge this build's HUD items into: its items validated in `theme`,
+ * except the ones this build replaces (same name), which stay as placeholders so they're replaced
+ * in place. An unreadable spec, or an item the theme refuses, is an issue instead: never silently lost.
+ */
+function storedHud(json, added, theme, replace) {
+  let items;
+  try {
+    items = JSON.parse(json);
+  } catch {
+    items = null;
+  }
+  if (!Array.isArray(items) || !items.every((x) => x && HUD_USES.has(x.use))) {
+    if (replace) return { hud: [] };
+    return { issues: [{ code: "exists", path: "StarterGui.HUD", say: "StarterGui.HUD already exists, and its GaxiaKit_Spec isn't readable, so the kit can't add to it", next: "ask the user whether to rebuild the HUD with only this build's items; only if they agree, build again with replace: true" }] };
+  }
+  const replaced = new Set(added.map(itemName));
+  const hud = [], issues = [];
+  items.forEach((raw, i) => {
+    const name = itemName(raw);
+    if (replaced.has(name)) return void hud.push({ use: raw.use, name });
+    const v = validate(raw, theme);
+    issues.push(...v.errors.map((e) => hudItemIssue(raw, name, e, theme)));
+    if (!v.errors.length) hud.push({ ...v.nodes[0], at: `hud[${i}]` });
+  });
+  return issues.length ? { issues } : { hud };
+}
+
 /** What the kit's own predictors find on compiled roots (failing codes only). */
 function predict(roots) {
   const out = [];
@@ -82,13 +122,13 @@ async function build(a, send, log) {
   const v = validate(a.spec, theme);
   if (v.errors.length) return reply({ issues: v.errors.map(specIssue) });
   const targets = new Map((probe.targets ?? []).map((t) => [t.path, t]));
+  // HUD items join the HUD already built, which this build then rebuilds.
+  const added = v.nodes.filter((n) => HUD_USES.has(n.use));
   let hud = null;
-  if (probe.hud) {
-    try {
-      hud = validate(JSON.parse(probe.hud), theme).nodes;
-    } catch {
-      hud = null; // an unreadable HUD spec: this build's items make a new HUD
-    }
+  if (probe.hud && added.length) {
+    const s = storedHud(probe.hud, added, theme, a.replace === true);
+    if (s.issues) return reply({ issues: s.issues });
+    hud = s.hud;
   }
   let opts = {}, made = [];
   const mine = new Set(), fixed = [];

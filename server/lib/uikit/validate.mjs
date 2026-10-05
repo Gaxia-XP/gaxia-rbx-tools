@@ -29,7 +29,10 @@ function exampleOf(use, isTop) {
  */
 export function validate(spec, theme) {
   const errors = [];
-  const err = (at, problem, fix, example) => errors.push(example ? { at, problem, fix, example } : { at, problem, fix });
+  // Returns nothing, so a slot that fails holds nothing.
+  const err = (at, problem, fix, example) => {
+    errors.push(example ? { at, problem, fix, example } : { at, problem, fix });
+  };
   const list = Array.isArray(spec);
   const top = list ? spec : [spec];
   if (top.length === 0) err("spec", "the spec is an empty list", 'give one component or a list, e.g. {"use": "Panel", ...}', exampleOf("Panel", true));

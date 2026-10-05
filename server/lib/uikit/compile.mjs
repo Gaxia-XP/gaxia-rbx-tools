@@ -18,7 +18,7 @@ import { compileMarker } from "./components/marker.mjs";
 import { compileSign } from "./components/sign.mjs";
 
 const WORLD = { Nameplate: compileNameplate, Marker: compileMarker, Sign: compileSign };
-const HUD_USES = new Set(["Bar", "Button", "Text"]);
+export const HUD_USES = new Set(["Bar", "Button", "Text"]);
 
 /** Existing HUD items with this build's items merged in: same name replaces in place, new ones go last. */
 export function mergeHud(existing, added) {

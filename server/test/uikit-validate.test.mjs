@@ -17,6 +17,15 @@ test("every catalog example validates clean in both themes", () => {
   }
 });
 
+test("a slot that fails holds nothing afterwards, never the error count", () => {
+  const { nodes, errors } = validate({ use: "Text", text: "Welcome to the Pit!", role: "title", zone: "top-center" }, AH);
+  assert.equal(errors.length, 1);
+  assert.equal(nodes[0].text, undefined);
+  const shop = validate({ use: "Panel", name: "Shop", title: "Shop", content: [{ use: "ItemGrid", items: [{ name: "x".repeat(30), price: "lots" }] }] }, AH);
+  const item = shop.nodes[0].content[0].items[0];
+  assert.deepEqual([item.name, item.price], [undefined, undefined]);
+});
+
 test("a shop panel normalises: defaults filled, enums lower-cased, numbers parsed", () => {
   const { nodes, errors } = validate({
     use: "Panel", name: "Shop", title: "Armory", size: "Medium",

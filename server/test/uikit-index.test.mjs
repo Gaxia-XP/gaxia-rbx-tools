@@ -192,6 +192,38 @@ test("build: HUD items join the HUD already built, which rebuilds without replac
   assert.deepEqual(names, ["HPBar", "ShopButton"]);
 });
 
+test("build: a HUD item the build's theme refuses stops the build, and says how to replace it", async () => {
+  const hud = JSON.stringify([{ use: "Text", text: "Welcome to the Pit!", role: "title", zone: "top-center" }]);
+  const studio = new FakeStudio({ theme: "candy-night", hud, existing: { "StarterGui.HUD": [] } });
+  const r = await run(studio, "build", { spec: { use: "Button", label: "Shop", zone: "right" }, theme: "after-hours" });
+  assert.equal(r.status, "NEEDS", JSON.stringify(r));
+  assert.deepEqual(r.issues.map((i) => [i.code, i.path]), [["spec_error", "StarterGui.HUD"]]);
+  assert.match(r.issues[0].say, /holds Text "Welcome to the Pit!"; its text is 19 characters; the limit is 18 in after-hours$/);
+  assert.match(r.issues[0].next, /"name": "WelcomeToThePitLabel"/);
+  assert.ok(!cmds(studio).includes("kit_build"));
+  // A Panel build leaves the HUD alone, so the HUD's items don't matter to it.
+  assert.equal((await run(studio, "build", { spec: SHOP, theme: "after-hours" })).status, "PASS");
+  // Replacing that item in the same build (same name) goes through, in its place.
+  const spec = [{ use: "Button", label: "Shop", zone: "right" }, { use: "Text", name: "WelcomeToThePitLabel", text: "Welcome!", role: "title", zone: "top-center" }];
+  const again = await run(studio, "build", { spec, theme: "after-hours" });
+  assert.equal(again.status, "PASS", JSON.stringify(again));
+  const stored = JSON.parse(studio.built.get("StarterGui.HUD").nodes[0].attrs.GaxiaKit_Spec);
+  assert.deepEqual(stored.map((i) => i.text ?? i.label), ["Welcome!", "Shop"]);
+});
+
+test("build: an unreadable HUD spec stops a HUD build; only replace: true starts the HUD afresh", async () => {
+  const studio = new FakeStudio({ theme: "after-hours", hud: "{not json", existing: { "StarterGui.HUD": [] } });
+  const button = { use: "Button", label: "Shop", zone: "right" };
+  const r = await run(studio, "build", { spec: button });
+  assert.equal(r.status, "NEEDS", JSON.stringify(r));
+  assert.deepEqual(r.issues.map((i) => [i.code, i.path]), [["exists", "StarterGui.HUD"]]);
+  assert.match(r.issues[0].next, /^ask the user .* replace: true$/);
+  assert.ok(!cmds(studio).includes("kit_build"));
+  const again = await run(studio, "build", { spec: button, replace: true });
+  assert.equal(again.status, "PASS", JSON.stringify(again));
+  assert.deepEqual(JSON.parse(studio.built.get("StarterGui.HUD").nodes[0].attrs.GaxiaKit_Spec).map((i) => i.label), ["Shop"]);
+});
+
 test("check: a path that doesn't exist is an issue to fix, never a PASS", async () => {
   const r = await run(new FakeStudio(), "check", { path: "StarterGui.Shopp" });
   assert.equal(r.status, "NEEDS");
