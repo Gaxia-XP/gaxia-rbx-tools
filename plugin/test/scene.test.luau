@@ -251,6 +251,9 @@ local st = lightStacks({
 })
 check("a light counts itself", st[3] == 1, st[3])
 check("reaching at exactly its range", st[1] == 2 and st[2] == 2, table.concat(st, ","))
+-- the second light stands exactly at the first one's range (and reaches only its own spot)
+st = lightStacks({ { pos = Vector3.new(0, 0, 0), range = 10 }, { pos = Vector3.new(10, 0, 0), range = 0 } })
+check("a spot exactly at a light's range is reached", st[2] == 2, table.concat(st, ","))
 local spots
 st, spots = lightStacks({ { pos = Vector3.new(0, 0, 0), range = 20 }, { pos = Vector3.new(15, 0, 0), range = 10 } })
 check("a light's worst spot can lie between lights", st[1] == 2 and st[2] == 2, table.concat(st, ","))
@@ -281,6 +284,12 @@ end
 check("every kind gets a turn", #picked == 60 and kinds.duplicate == 2 and kinds.z_fighting == 1 and kinds.hover_gap == 57, `{#picked} {kinds.duplicate} {kinds.z_fighting} {kinds.hover_gap}`)
 check("the cut is counted", cut == 13, cut)
 check("kinds stay together in first-seen order", picked[1].path == "H1" and picked[57].path == "H57" and picked[58].path == "D1" and picked[59].path == "D2" and picked[60].path == "Z1", picked[58] and picked[58].path)
+picked, cut = lintPick({
+    { issue = "a", path = "A1" }, { issue = "a", path = "A2" },
+    { issue = "b", path = "B1" }, { issue = "b", path = "B2" },
+    { issue = "c", path = "C1" }, { issue = "c", path = "C2" },
+}, 4)
+check("the cap can land mid-turn", #picked == 4 and cut == 2 and picked[2].path == "A2" and picked[4].path == "C1", `{#picked} {cut}`)
 picked, cut = lintPick({ { issue = "duplicate", path = "D1" } }, 60)
 check("under the cap nothing is cut", #picked == 1 and cut == 0, cut)
 

@@ -82,7 +82,8 @@ ServerStorage/Assets/{Props, Templates}
 - Unanchored parts cost physics; keep them to what must move.
 - Big maps: enable `Workspace.StreamingEnabled` and keep gameplay-critical objects close to where they're used.
 - Lights with shadows and particle emitters add up; see the audio-vfx skill budgets.
-- `build lint` counts the parts against these budgets and flags spots where more than 4 shadow-casting lights reach.
+- `build lint` counts every part in Workspace against these budgets (even when `paths` checks one zone) and flags spots where more than 4 shadow-casting lights reach, including the middle of a ring of lights.
+- It lists up to 60 issues, taking each kind in turn; `truncated` says how many more there are, and `counts` counts them all. Fix those, then lint again.
 
 ## 9. Verify
 
