@@ -31,7 +31,7 @@ Obbies: first jumps 4–6 studs across, the hardest ~7–8; never beyond 8 witho
 ## 3. Blockout, then detail
 
 1. **Blockout** with plain gray Parts: floors, walls, the path, key landmarks. One `instance create` per zone with nested children, named by role (`Map.Harbor.Dock`, not `Part`).
-2. Check it: `build lint goals=[...]` (walking paths from each SpawnLocation, or from `start`, to each goal: a part to stand on, a model to reach, or an `"x,y,z"` spot; plus hover gaps, loose parts and z-fighting), `view camera preset=top target=Workspace.Map` for the layout, a screenshot from the player's height at spawn. Pathfinding can't route jumps: check gaps with `inspect` bounds.
+2. Check it: `build lint goals=[...]` (walking paths from each SpawnLocation, or from `start`, to each goal: a part to stand on, a model to reach, or an `"x,y,z"` spot; plus hover gaps, floating structures, loose parts and z-fighting), `view camera preset=top target=Workspace.Map` for the layout, a screenshot from the player's height at spawn. Pathfinding can't route jumps: check gaps with `inspect` bounds.
 3. **Show the user the blockout** before detailing when the layout was not fully specified.
 4. **Detail** in passes: shapes (CSG cut-outs, wedges, cylinders), then materials and colors from the palette, then props, then decoration.
 
@@ -83,6 +83,7 @@ ServerStorage/Assets/{Props, Templates}
 - Big maps: enable `Workspace.StreamingEnabled` and keep gameplay-critical objects close to where they're used.
 - Lights with shadows and particle emitters add up; see the audio-vfx skill budgets.
 - `build lint` counts every part in Workspace against these budgets (even when `paths` checks one zone) and flags spots where more than 4 shadow-casting lights reach, including the middle of a ring of lights.
+- `floating` names anchored structures (parts joined by touch or a constraint) that never reach the ground: a surface lies below, they don't rest on it, and they touch no terrain. Lowest gap first, with the move down. A structure named like sky decor or flying things (cloud, bird, balloon, ...) or an obby course (stage, platform, checkpoint, ...) is left out and listed in `notes`. Anything else that floats on purpose gets the attribute `FloatsOnPurpose = true` on its part, model or folder (`hover_gap` honours it too).
 - It lists up to 60 issues, taking each kind in turn; `truncated` says how many more there are, and `counts` counts them all. Fix those, then lint again.
 
 ## 9. Verify
