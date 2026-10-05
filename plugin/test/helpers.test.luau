@@ -235,6 +235,14 @@ check("near edge overlay", nearEdge(box, inner, outer, R(0, 0, 100, 100), 4, 12)
 local besideMsg = nearEdge(box, inner, outer, R(110, 20, 150, 60), 4, 12)
 check("near edge beside close", besideMsg ~= nil and string.find(besideMsg, "4 px beside its right edge") ~= nil, besideMsg)
 check("near edge beside clear", nearEdge(box, inner, outer, R(130, 20, 170, 60), 4, 12) == nil)
+-- Along a scroll axis the sides don't count: scrolled content runs under them (A2 §2).
+check("near edge scroll Y top", nearEdge(box, inner, outer, R(30, 1, 70, 41), 4, 12, "Y") == nil)
+check("near edge scroll Y graze", nearEdge(box, inner, outer, R(30, -10, 70, 30), 4, 12, "Y") == nil)
+check("near edge scroll X top", nearEdge(box, inner, outer, R(30, 1, 70, 41), 4, 12, "X") ~= nil)
+check("near edge scroll X beside", nearEdge(box, inner, outer, R(110, 20, 150, 60), 4, 12, "X") == nil)
+check("near edge scroll Y beside", nearEdge(box, inner, outer, R(110, 20, 150, 60), 4, 12, "Y") ~= nil)
+check("near edge scroll Y left", nearEdge(box, inner, outer, R(1, 30, 41, 70), 4, 12, "Y") ~= nil)
+check("near edge scroll XY", nearEdge(box, inner, outer, R(1, 1, 41, 41), 4, 12, "XY") == nil)
 -- Inner stroke: content must clear the stroke drawn inside the box.
 check("near edge inner stroke", nearEdge(box, R(4, 4, 96, 96), box, R(30, 5, 70, 45), 4, 12) ~= nil)
 -- "[E] Roll" squeezed left in a wide prompt pill.

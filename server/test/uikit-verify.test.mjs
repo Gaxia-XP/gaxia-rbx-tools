@@ -114,6 +114,32 @@ test("near_edge: an icon touching its card's top edge from inside", () => {
   assert.ok(codes.includes("near_edge G.Screen.Card.Icon"), codes.join(", "));
 });
 
+test("nearEdge skips the sides along a scroll axis: scrolled content runs under them", () => {
+  const box = R(0, 0, 100, 100), inner = R(0, 0, 100, 100), outer = R(-6, -6, 106, 106);
+  assert.equal(nearEdge(box, inner, outer, R(30, 1, 70, 41), 4, 12, "Y"), null);
+  assert.equal(nearEdge(box, inner, outer, R(30, -10, 70, 30), 4, 12, "Y"), null);
+  assert.match(nearEdge(box, inner, outer, R(30, 1, 70, 41), 4, 12, "X"), /touches the top edge/);
+  assert.equal(nearEdge(box, inner, outer, R(110, 20, 150, 60), 4, 12, "X"), null);
+  assert.match(nearEdge(box, inner, outer, R(110, 20, 150, 60), 4, 12, "Y"), /4 px beside its right edge/);
+  assert.match(nearEdge(box, inner, outer, R(1, 30, 41, 70), 4, 12, "Y"), /touches the left edge/);
+  assert.equal(nearEdge(box, inner, outer, R(1, 1, 41, 41), 4, 12, "XY"), null);
+});
+
+test("near_edge: a row cut by a drawn scrolling window's bottom edge is fine; across its scroll axis it isn't", () => {
+  const win = (dir, x) => ({ name: "Win", class: "ScrollingFrame", props: { Position: [0, 100, 0, 100], Size: [0, 300, 0, 200], BackgroundTransparency: 0, ScrollingDirection: dir, CanvasSize: [0, 0, 0, 400] }, children: [
+    { name: "Top", class: "Frame", props: { Position: [0, 20, 0, 1], Size: [0, 200, 0, 60], BackgroundTransparency: 0 } },
+    { name: "Cut", class: "Frame", props: { Position: [0, 20, 0, 170], Size: [0, 200, 0, 60], BackgroundTransparency: 0 } },
+    { name: "Side", class: "Frame", props: { Position: [0, x, 0, 80], Size: [0, 60, 0, 60], BackgroundTransparency: 0 } }] });
+  assert.deepEqual(codesAt(screenTree([win("Y", 20)]), 1920, 1080), []);
+  assert.deepEqual(codesAt(screenTree([win("Y", 1)]), 1920, 1080), ["near_edge G.Screen.Win.Side"]);
+  assert.deepEqual(codesAt(screenTree([win(undefined, 1)]), 1920, 1080), [], "unset, a ScrollingFrame scrolls on XY: every side is let off");
+  assert.deepEqual(codesAt(screenTree([win("X", 20)]), 1920, 1080), ["near_edge G.Screen.Win.Cut", "near_edge G.Screen.Win.Top"]);
+  const frame = { ...win("Y", 20), class: "Frame" };
+  frame.props = { ...frame.props, ClipsDescendants: true };
+  const edges = codesAt(screenTree([frame]), 1920, 1080).filter((c) => c.startsWith("near_edge"));
+  assert.deepEqual(edges, ["near_edge G.Screen.Win.Cut", "near_edge G.Screen.Win.Top"], "a clipping Frame doesn't scroll");
+});
+
 test("the kit's bar shape passes: a filled back and a fill overlaid in a transparent holder", () => {
   const bar = { name: "Bar", class: "Frame", props: { Position: [0, 100, 0, 100], Size: [0, 300, 0, 24], BackgroundTransparency: 1 }, children: [
     { name: "Back", class: "Frame", props: { Size: [1, 0, 1, 0], BackgroundTransparency: 0 } },

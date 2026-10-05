@@ -46,18 +46,22 @@ export function crowdedGap(a, b, minGap) {
   return g;
 }
 
-/** How drawn element `d` meets a box it sits in (box, box less an Inner stroke, box plus an Outer stroke); null when fine. */
-export function nearEdge(box, inner, outer, d, touch, minGap) {
+/**
+ * How drawn element `d` meets a box it sits in (box, box less an Inner stroke, box plus an Outer stroke); null when fine.
+ * `scroll`: the box is a scrolling window and this is its ScrollingDirection; the sides along it don't count, since
+ * scrolled content runs under them.
+ */
+export function nearEdge(box, inner, outer, d, touch, minGap, scroll = "") {
   const same = (a, b) => Math.abs(a.l - b.l) <= 1 && Math.abs(a.t - b.t) <= 1 && Math.abs(a.r - b.r) <= 1 && Math.abs(a.b - b.b) <= 1;
   if (same(d, box) || same(d, inner) || same(d, outer)) return null;
   const w = d.r - d.l, h = d.b - d.t;
   const spansX = d.l < box.r && d.r > box.l, spansY = d.t < box.b && d.b > box.t;
   const sides = [
-    { name: "left", inside: d.l - inner.l, past: outer.l - d.l, size: w, spans: spansY, clear: outer.l - d.r },
-    { name: "top", inside: d.t - inner.t, past: outer.t - d.t, size: h, spans: spansX, clear: outer.t - d.b },
-    { name: "right", inside: inner.r - d.r, past: d.r - outer.r, size: w, spans: spansY, clear: d.l - outer.r },
-    { name: "bottom", inside: inner.b - d.b, past: d.b - outer.b, size: h, spans: spansX, clear: d.t - outer.b },
-  ];
+    { name: "left", axis: "X", inside: d.l - inner.l, past: outer.l - d.l, size: w, spans: spansY, clear: outer.l - d.r },
+    { name: "top", axis: "Y", inside: d.t - inner.t, past: outer.t - d.t, size: h, spans: spansX, clear: outer.t - d.b },
+    { name: "right", axis: "X", inside: inner.r - d.r, past: d.r - outer.r, size: w, spans: spansY, clear: d.l - outer.r },
+    { name: "bottom", axis: "Y", inside: inner.b - d.b, past: d.b - outer.b, size: h, spans: spansX, clear: d.t - outer.b },
+  ].filter((s) => !scroll.includes(s.axis));
   for (const s of sides) {
     if (s.clear >= 0) return s.clear < minGap ? `sits ${f0(s.clear)} px beside its ${s.name} edge (keep ${f0(minGap)} px)` : null;
   }
@@ -281,7 +285,8 @@ export function checkView(nodes, out, screen, opts = {}) {
       if (drawsBox(a) && widthOf(a) > 24) {
         const st = strokeOf(a);
         const box = rectOf(a);
-        const msg = nearEdge(box, grow(box, -st.inner), grow(box, st.outer), r, touch, minGap);
+        const scroll = an.class === "ScrollingFrame" ? an.props.ScrollingDirection ?? "XY" : "";
+        const msg = nearEdge(box, grow(box, -st.inner), grow(box, st.outer), r, touch, minGap, scroll);
         if (msg) {
           add("near_edge", g.id, `${an.name}: ${msg}`);
           break;

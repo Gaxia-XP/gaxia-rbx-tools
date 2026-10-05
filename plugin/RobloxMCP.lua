@@ -6728,8 +6728,10 @@ end
 -- an Inner stroke, `outer` the box plus an Outer stroke. Each edge the element spans must be
 -- clearly inside (at least `touch` px from the inner rim) or clearly outside (at least
 -- SPACING.breakOut of the element past the outer edge). An element wholly beside the box keeps
--- minGap from it. Returns what is wrong, or nil.
-local function nearEdge(box: any, inner: any, outer: any, d: any, touch: number, minGap: number): string?
+-- minGap from it. `scroll`: the box is a scrolling window and this is its ScrollingDirection
+-- ("X", "Y" or "XY"); the sides along it don't count, since scrolled content runs under them.
+-- Returns what is wrong, or nil.
+local function nearEdge(box: any, inner: any, outer: any, d: any, touch: number, minGap: number, scroll: string?): string?
     local function same(a: any, b: any): boolean
         return math.abs(a.l - b.l) <= 1 and math.abs(a.t - b.t) <= 1 and math.abs(a.r - b.r) <= 1 and math.abs(a.b - b.b) <= 1
     end
@@ -6738,12 +6740,17 @@ local function nearEdge(box: any, inner: any, outer: any, d: any, touch: number,
     end
     local w, h = d.r - d.l, d.b - d.t
     local spansX, spansY = d.l < box.r and d.r > box.l, d.t < box.b and d.b > box.t
-    local sides = {
-        { name = "left", inside = d.l - inner.l, past = outer.l - d.l, size = w, spans = spansY, clear = outer.l - d.r },
-        { name = "top", inside = d.t - inner.t, past = outer.t - d.t, size = h, spans = spansX, clear = outer.t - d.b },
-        { name = "right", inside = inner.r - d.r, past = d.r - outer.r, size = w, spans = spansY, clear = d.l - outer.r },
-        { name = "bottom", inside = inner.b - d.b, past = d.b - outer.b, size = h, spans = spansX, clear = d.t - outer.b },
-    }
+    local sides = {}
+    for _, s in ipairs({
+        { name = "left", axis = "X", inside = d.l - inner.l, past = outer.l - d.l, size = w, spans = spansY, clear = outer.l - d.r },
+        { name = "top", axis = "Y", inside = d.t - inner.t, past = outer.t - d.t, size = h, spans = spansX, clear = outer.t - d.b },
+        { name = "right", axis = "X", inside = inner.r - d.r, past = d.r - outer.r, size = w, spans = spansY, clear = d.l - outer.r },
+        { name = "bottom", axis = "Y", inside = inner.b - d.b, past = d.b - outer.b, size = h, spans = spansX, clear = d.t - outer.b },
+    }) do
+        if not (scroll and string.find(scroll, s.axis, 1, true)) then
+            table.insert(sides, s)
+        end
+    end
     for _, s in ipairs(sides) do
         if s.clear >= 0 then
             -- Wholly beside the box: a neighbour, so the gap rule applies.
@@ -7068,7 +7075,8 @@ local function spacingChecks(view: any, add: (string, Instance, string?) -> ())
             if drawsBox(a) and (a :: any).AbsoluteSize.X > 24 then
                 local out, inn = strokeOf(a)
                 local box = rectOf(a)
-                local msg = nearEdge(box, grown(box, -inn), grown(box, out), r, touch, minGap)
+                local scroll = if a:IsA("ScrollingFrame") then (a :: any).ScrollingDirection.Name else nil
+                local msg = nearEdge(box, grown(box, -inn), grown(box, out), r, touch, minGap, scroll)
                 if msg then
                     add("near_edge", g, `{a.Name}: {msg}`)
                     break
