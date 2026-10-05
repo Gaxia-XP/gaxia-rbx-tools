@@ -23,7 +23,8 @@ export const COMPONENTS = {
       name: { ...name("the ScreenGui's name"), required: true },
       title: text({ role: "title", required: true }),
       close: { type: "bool", default: true },
-      size: { type: "enum", values: ["small", "medium", "large"], default: "medium" },
+      size: { type: "enum", values: ["small", "medium", "large", "full"], default: "medium" },
+      backdrop: { type: "enum", values: ["none", "dim"], default: "none" },
       content: { type: "nodes", max: 8, default: [] },
     },
     example: {
@@ -106,7 +107,7 @@ export const COMPONENTS = {
   },
   Group: {
     where: "inside",
-    about: "A row or column of Buttons, Bars and Texts.",
+    about: "A row or column of Buttons, Bars and Texts. A dialog is a small Panel with a Text and a row Group of one or two Buttons.",
     slots: {
       direction: { type: "enum", values: ["row", "column"], default: "row" },
       gap: { type: "enum", values: ["s", "m", "l"], default: "m" },
@@ -115,8 +116,11 @@ export const COMPONENTS = {
       name: name("the group's name"),
     },
     example: {
-      use: "Panel", name: "Pause", title: "Paused", size: "small",
-      content: [{ use: "Group", content: [{ use: "Button", label: "Resume", style: "primary" }, { use: "Button", label: "Quit" }] }],
+      use: "Panel", name: "Leave", title: "Leave Match?", size: "small", backdrop: "dim",
+      content: [
+        { use: "Text", text: "Your progress is saved." },
+        { use: "Group", content: [{ use: "Button", label: "Stay", style: "primary" }, { use: "Button", label: "Leave", style: "danger" }] },
+      ],
     },
   },
   Text: {

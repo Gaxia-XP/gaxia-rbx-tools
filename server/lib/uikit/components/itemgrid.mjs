@@ -19,7 +19,7 @@ const CARD_MIN = 96; // the narrowest
 const BAR = 6; // scroll bar thickness, px on every screen
 // px between card rows. CellPadding Y can't be Scale on a canvas that grows with
 // its rows, so it holds the largest minimum gap (12 px at 1080p, plus 1) on every screen.
-const ROW_GAP = 13;
+export const ROW_GAP = 13;
 const ASSET = /^rbxassetid:\/\//;
 const LOCK = "\u{1F512}";
 const STATE_LABEL = { owned: "OWNED", equipped: "EQUIPPED" };

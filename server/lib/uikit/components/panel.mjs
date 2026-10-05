@@ -14,7 +14,7 @@ import { Text } from "./text.mjs";
 import { Button } from "./button.mjs";
 import { Bar } from "./bar.mjs";
 import { Group } from "./group.mjs";
-import { ItemGrid } from "./itemgrid.mjs";
+import { ItemGrid, ROW_GAP } from "./itemgrid.mjs";
 import { ListRow, Rows, runsOfRows } from "./listrow.mjs";
 import { Tabs } from "./tabs.mjs";
 
@@ -76,7 +76,11 @@ export function compilePanel(n, kit) {
   onePrimary(n.content, kit, n.name);
   n.content = runsOfRows(n.content);
 
-  const W = WIDTH[n.size] * REF.w;
+  // A full page is the reference screen less a margin all round, and grows without the cap (A1 §2.5).
+  const full = n.size === "full";
+  const margin = kit.gap("s");
+  const W = full ? REF.w - 2 * margin : WIDTH[n.size] * REF.w;
+  const maxH = full ? (REF.h - 2 * margin) / REF.h : MAX_H;
   const close = n.close ? { use: "Button", label: theme.button.close.label, style: theme.button.close.style, at: `${n.at}.close` } : null;
   const measureRows = (w) => n.content.map((c) => CONTENT[c.use].measure(c, kit, w));
   const probe = trial(kit, () => measureRows(W));
@@ -88,7 +92,7 @@ export function compilePanel(n, kit) {
   const gB = kit.gap("l", kRows);
   const rule = theme.header.rule;
   const headH = HEADER_H + (rule ? G + RULE_H : 0);
-  const bodyMax = MAX_H * REF.h - 2 * P - headH - G;
+  const bodyMax = maxH * REF.h - 2 * P - headH - G;
 
   // Body: natural height, a flexible ItemGrid, or a scrolling canvas.
   const natural = (ms) => ms.reduce((s, m) => s + m.h, 0) + gB * Math.max(0, ms.length - 1);
@@ -123,9 +127,16 @@ export function compilePanel(n, kit) {
         move.push(`${n.content[i].at} (${n.content[i].use})`);
         left += rows[i].h + gB;
       }
-      kit.error(`${n.at}.content`, `the other content leaves the ItemGrid ${Math.max(0, Math.floor(room))} px and a row of cards needs ${Math.ceil(rows[gi].minH)} px`, `move ${move.join(" and ")} to another Panel`);
+      // A full page is taller by the difference in margins; say so when that is enough.
+      const fullRoom = REF.h - 2 * margin - 2 * P - headH - G - others;
+      const hint = !full && fullRoom >= rows[gi].minH ? 'use "size": "full", or ' : "";
+      kit.error(`${n.at}.content`, `the other content leaves the ItemGrid ${Math.max(0, Math.floor(room))} px and a row of cards needs ${Math.ceil(rows[gi].minH)} px`, `${hint}move ${move.join(" and ")} to another Panel`);
     }
     heights[gi] = Math.min(rows[gi].h, Math.max(room, rows[gi].minH));
+    // A grid window that ends between two rows of cards leaves an empty strip; end it under the last whole row.
+    const card = rows[gi].card;
+    const into = card ? heights[gi] % (card.h + ROW_GAP) : 0;
+    if (card && heights[gi] < rows[gi].h && into > card.h) heights[gi] -= into - card.h;
     bodyH = others + heights[gi];
   } else {
     bodyH = natural(rows);
@@ -137,9 +148,13 @@ export function compilePanel(n, kit) {
   const t = new Tree("ScreenGui", n.name, "Panel", { ResetOnSpawn: false, ZIndexBehavior: "Sibling", ScreenInsets: "CoreUISafeInsets", DisplayOrder: 10, Enabled: true });
   Object.assign(t.get(n.name).attrs, { GaxiaKit_Spec: spec, GaxiaKit_Version: KIT_VERSION, GaxiaKit_Theme: theme.name });
   const screen = t.add(n.name, "Frame", "Screen", { Size: [1, 0, 1, 0], BackgroundTransparency: 1, BorderSizePixel: 0 }, "Panel/Screen");
-  const panel = addPiece(t, screen, "Frame", "Panel", "Panel/Panel", { AnchorPoint: [0.5, 0.5], Position: [0.5, 0, 0.5, 0], Size: [r5(W / REF.w), 0, MAX_H, 0] }, skin.fill("panel"));
+  if (n.backdrop === "dim") {
+    addPiece(t, screen, "Frame", "Backdrop", "Panel/Backdrop", { Size: [1, 0, 1, 0] },
+      { props: { BackgroundColor3: theme.color.backdrop ?? theme.color.surface, BackgroundTransparency: 0.45, BorderSizePixel: 0 }, mods: [] });
+  }
+  const panel = addPiece(t, screen, "Frame", "Panel", "Panel/Panel", { AnchorPoint: [0.5, 0.5], Position: [0.5, 0, 0.5, 0], Size: [r5(W / REF.w), 0, r5(maxH), 0] }, skin.fill("panel"));
   t.mod(panel, "UIAspectRatioConstraint", { AspectRatio: r5(W / H) });
-  t.mod(panel, "UISizeConstraint", { MaxSize: [r5(W * GROW), r5(H * GROW)] });
+  if (!full) t.mod(panel, "UISizeConstraint", { MaxSize: [r5(W * GROW), r5(H * GROW)] });
   padding(t, panel, { l: P, r: P, t: P, b: P }, W, H);
   list(t, panel, { vertical: true, gap: G, along: innerH, h: "Center", v: "Top" });
 
