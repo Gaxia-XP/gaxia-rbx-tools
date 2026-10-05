@@ -55,6 +55,14 @@ export function validate(spec, theme) {
     return v;
   }
 
+  function action(v, here, ex) {
+    if (!v || typeof v !== "object" || Array.isArray(v)) return err(here, "action is not an object", 'write {"label": "Claim", "style": "primary"}', ex);
+    for (const k of Object.keys(v)) if (k !== "label" && k !== "style") err(`${here}.${k}`, `an action has no key "${k}"`, "action keys are label, style", ex);
+    const label = v.label === undefined || v.label === "" ? err(here, "an action needs label", 'add "label"', ex) : text(v.label, `${here}.label`, textLimit({ role: "button" }, theme), ex);
+    const style = v.style === undefined ? "secondary" : choice(v.style, `${here}.style`, "style", COMPONENTS.Button.slots.style.values, ex);
+    return label === undefined || style === undefined ? undefined : { label, style };
+  }
+
   function choice(v, here, key, values, ex) {
     const hit = values.find((x) => x === String(v).toLowerCase());
     return hit ?? err(here, `${key} ${JSON.stringify(v)} is not one of ${values.join(", ")}`, `use one of ${values.join(", ")}`, ex);
@@ -174,6 +182,9 @@ export function validate(spec, theme) {
         case "items":
           out[key] = items(v, here, slot, ex);
           break;
+        case "action":
+          out[key] = action(v, here, ex);
+          break;
         case "lines":
           if (!Array.isArray(v)) err(here, `${key} is not a list`, "write lines as a list of strings", ex);
           else if (v.length > slot.max) err(here, `${key} has ${v.length} entries; the most is ${slot.max}`, `give at most ${slot.max} lines`, ex);
@@ -183,8 +194,8 @@ export function validate(spec, theme) {
     }
     later.forEach((f) => f());
     if (use === "Marker" && out.label === undefined && out.icon === undefined) err(at, "Marker needs label or icon", "add label (8 characters at most) or icon", ex);
-    if (use === "Group" && Array.isArray(out.content) && out.content.some((c) => c.use === "ItemGrid" || c.use === "Group")) {
-      err(`${at}.content`, "a Group holds Buttons, Bars and Texts only", "put the ItemGrid or Group in the Panel's content instead", ex);
+    if (use === "Group" && Array.isArray(out.content) && out.content.some((c) => ["ItemGrid", "Group", "ListRow"].includes(c.use))) {
+      err(`${at}.content`, "a Group holds Buttons, Bars and Texts only", "put the ItemGrid, Group or ListRow in the Panel's content instead", ex);
     }
     return out;
   }

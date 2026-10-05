@@ -338,7 +338,7 @@ test("retheme: hand edits the new theme has no place for are listed as lost and 
 
 test("catalog: every component, or one in full, with the theme's limits", async () => {
   const all = await run(new FakeStudio(), "catalog", {});
-  assert.deepEqual(all.components.map((c) => c.use), ["Panel", "Button", "Bar", "ItemGrid", "Group", "Text", "Nameplate", "Marker", "Sign"]);
+  assert.deepEqual(all.components.map((c) => c.use), ["Panel", "Button", "Bar", "ItemGrid", "ListRow", "Group", "Text", "Nameplate", "Marker", "Sign"]);
   assert.equal(all.limits_for, "after-hours");
   const one = await run(new FakeStudio(), "catalog", { component: "itemgrid", theme: "candy-night" });
   assert.equal(one.use, "ItemGrid");

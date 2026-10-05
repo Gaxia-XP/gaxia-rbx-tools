@@ -15,8 +15,9 @@ import { Button } from "./button.mjs";
 import { Bar } from "./bar.mjs";
 import { Group } from "./group.mjs";
 import { ItemGrid } from "./itemgrid.mjs";
+import { ListRow, Rows, runsOfRows } from "./listrow.mjs";
 
-export const CONTENT = { Text, Button, Bar, Group, ItemGrid };
+export const CONTENT = { Text, Button, Bar, Group, ItemGrid, ListRow, Rows };
 const WIDTH = { small: 0.5, medium: 0.7, large: 0.9 };
 const MAX_H = 0.9; // of the screen height
 const HEADER_H = 44;
@@ -36,14 +37,15 @@ export function onePrimary(nodes, kit, where) {
   let seen = false;
   const walk = (list) => {
     for (const c of list) {
-      if (c.use === "Button" && c.style === "premium" && !kit.theme.premium) {
-        c.style = "secondary";
-        kit.fixed.push(`${where}: "${c.label}" is secondary (${kit.theme.title} has no premium colour)`);
+      const b = c.use === "Button" ? c : c.use === "ListRow" ? c.action : null;
+      if (b?.style === "premium" && !kit.theme.premium) {
+        b.style = "secondary";
+        kit.fixed.push(`${where}: "${b.label}" is secondary (${kit.theme.title} has no premium colour)`);
       }
-      if (c.use === "Button" && c.style === "primary") {
+      if (b?.style === "primary") {
         if (seen) {
-          c.style = "secondary";
-          kit.fixed.push(`${where}: "${c.label}" is secondary (one primary button per screen)`);
+          b.style = "secondary";
+          kit.fixed.push(`${where}: "${b.label}" is secondary (one primary button per screen)`);
         }
         seen = true;
       }
@@ -71,6 +73,7 @@ export function compilePanel(n, kit) {
   const spec = specJson(n);
   n = JSON.parse(JSON.stringify(n));
   onePrimary(n.content, kit, n.name);
+  n.content = runsOfRows(n.content);
 
   const W = WIDTH[n.size] * REF.w;
   const close = n.close ? { use: "Button", label: theme.button.close.label, style: theme.button.close.style, at: `${n.at}.close` } : null;

@@ -68,6 +68,25 @@ export const COMPONENTS = {
       content: [{ use: "ItemGrid", items: [{ name: "Iron Sword", price: 120, currency: "Coins" }, { name: "Shield", price: 80, currency: "Coins" }] }],
     },
   },
+  ListRow: {
+    where: "inside",
+    about: "An outlined row: an icon, a title over a subtitle, a value and an action button on the right. Rows next to each other sit close together. Not in a Group.",
+    slots: {
+      title: text({ role: "body", required: true }),
+      subtitle: text({ role: "caption" }),
+      icon: { type: "icon" },
+      value: text({ role: "number", limit: 10 }),
+      action: { type: "action" },
+      name: name("the row's name"),
+    },
+    example: {
+      use: "Panel", name: "Quests", title: "Quests",
+      content: [
+        { use: "ListRow", title: "Daily Quest", subtitle: "Win 3 rounds", icon: "!", value: "2/3", action: { label: "Claim", style: "primary" } },
+        { use: "ListRow", title: "Weekly Quest", subtitle: "Play 10 rounds", value: "4/10" },
+      ],
+    },
+  },
   Group: {
     where: "inside",
     about: "A row or column of Buttons, Bars and Texts.",
@@ -157,6 +176,7 @@ function slotLine(slot, theme) {
     case "nodes": parts.push(`list of components (at most ${slot.max})`); break;
     case "items": parts.push(`list of {name, price, currency, icon, badge}; past ${slot.keep} are left out`); break;
     case "lines": parts.push(`list of text lines (at most ${slot.max})`); break;
+    case "action": parts.push(`{label, style: ${COMPONENTS.Button.slots.style.values.join(" | ")}}`); break;
   }
   if (slot.required) parts.push("required");
   else if (slot.default !== undefined && !Array.isArray(slot.default)) parts.push(`default ${slot.default}`);
