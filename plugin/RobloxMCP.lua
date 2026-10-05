@@ -5722,6 +5722,360 @@ local function hex(c: Color3): string
     return serializeValue(c)
 end
 
+-- Spacing is measured on what is drawn, not on the layout boxes: a Border UIStroke draws
+-- outside its box, text draws its glyphs inside TextBounds, a rotated element draws past its box.
+local SPACING = {
+    gap = 12, -- px between drawn edges at 1080p, scaled with the screen height
+    floor = 4, -- px: the smallest gap on any screen (phone_small)
+    touch = 4, -- px: an edge closer than this to its box's rim reads as touching it
+    breakOut = 0.25, -- a deliberate overlap or break-out covers at least this much of the element
+}
+
+-- Edge-to-edge distance of two rects {l, t, r, b} (negative: they overlap by that much).
+local function rectGap(a: any, b: any): number
+    return math.max(a.l - b.r, b.l - a.r, a.t - b.b, b.t - a.b)
+end
+
+local function rectContains(a: any, b: any): boolean
+    return a.l <= b.l + 1 and a.t <= b.t + 1 and a.r >= b.r - 1 and a.b >= b.b - 1
+end
+
+-- Two sibling blocks as drawn: the gap in px when they are closer than minGap, or nil when they
+-- keep it, one sits inside the other, or they overlap on purpose (a badge on a card: the overlap
+-- covers at least SPACING.breakOut of the smaller block on both axes).
+local function crowdedGap(a: any, b: any, minGap: number): number?
+    if rectContains(a, b) or rectContains(b, a) then
+        return nil
+    end
+    local g = rectGap(a, b)
+    if g >= minGap then
+        return nil
+    end
+    local ox = math.min(a.r, b.r) - math.max(a.l, b.l)
+    local oy = math.min(a.b, b.b) - math.max(a.t, b.t)
+    local w = math.min(a.r - a.l, b.r - b.l)
+    local h = math.min(a.b - a.t, b.b - b.t)
+    if ox >= SPACING.breakOut * w and oy >= SPACING.breakOut * h then
+        return nil
+    end
+    return g
+end
+
+-- How a drawn element `d` meets a box it sits in. `box` is the layout box, `inner` the box less
+-- an Inner stroke, `outer` the box plus an Outer stroke. Each edge the element spans must be
+-- clearly inside (at least `touch` px from the inner rim) or clearly outside (at least
+-- SPACING.breakOut of the element past the outer edge). An element wholly beside the box keeps
+-- minGap from it. Returns what is wrong, or nil.
+local function nearEdge(box: any, inner: any, outer: any, d: any, touch: number, minGap: number): string?
+    local function same(a: any, b: any): boolean
+        return math.abs(a.l - b.l) <= 1 and math.abs(a.t - b.t) <= 1 and math.abs(a.r - b.r) <= 1 and math.abs(a.b - b.b) <= 1
+    end
+    if same(d, box) or same(d, inner) or same(d, outer) then
+        return nil -- a layer that fills the box (an overlay), not an edge
+    end
+    local w, h = d.r - d.l, d.b - d.t
+    local spansX, spansY = d.l < box.r and d.r > box.l, d.t < box.b and d.b > box.t
+    local sides = {
+        { name = "left", inside = d.l - inner.l, past = outer.l - d.l, size = w, spans = spansY, clear = outer.l - d.r },
+        { name = "top", inside = d.t - inner.t, past = outer.t - d.t, size = h, spans = spansX, clear = outer.t - d.b },
+        { name = "right", inside = inner.r - d.r, past = d.r - outer.r, size = w, spans = spansY, clear = d.l - outer.r },
+        { name = "bottom", inside = inner.b - d.b, past = d.b - outer.b, size = h, spans = spansX, clear = d.t - outer.b },
+    }
+    for _, s in ipairs(sides) do
+        if s.clear >= 0 then
+            -- Wholly beside the box: a neighbour, so the gap rule applies.
+            return if s.clear < minGap then string.format("sits %.0f px beside its %s edge (keep %.0f px)", s.clear, s.name, minGap) else nil
+        end
+    end
+    for _, s in ipairs(sides) do
+        if not s.spans or s.inside >= touch then
+            continue
+        elseif s.inside >= 0 then
+            return string.format("touches the %s edge from inside (%.0f px): keep %.0f px inside, or break out by %d%% of its size", s.name, s.inside, touch, SPACING.breakOut * 100)
+        elseif s.past < SPACING.breakOut * s.size then
+            return string.format("grazes the %s edge (%.0f px past it, %d%% of its size): move it %.0f px inside, or break out by %d%%", s.name, s.past, math.floor(100 * s.past / math.max(s.size, 1)), touch, SPACING.breakOut * 100)
+        end
+    end
+    return nil
+end
+
+-- Padding inside a drawn box: `content` is what its children draw (text by its caps, deliberate
+-- break-outs by their part inside), `inner` the box less an Inner stroke. `band`: the box spans
+-- its container (a title bar), so a narrow centred title is fine.
+local function paddingIssues(inner: any, content: any, minGap: number, band: boolean): { string }
+    local found = {}
+    local w, h = inner.r - inner.l, inner.b - inner.t
+    local L, R, T, B = content.l - inner.l, inner.r - content.r, content.t - inner.t, inner.b - content.b
+    if math.max(L, R) > 0.25 * w and math.abs(L - R) > 0.12 * w then
+        table.insert(found, string.format("%.0f px empty on the left, %.0f px on the right of %.0f px", L, R, w))
+    end
+    if math.max(T, B) > 0.3 * h and math.abs(T - B) > 0.15 * h then
+        table.insert(found, string.format("%.0f px empty above, %.0f px below of %.0f px", T, B, h))
+    end
+    -- Opposite paddings that are both small should match.
+    local function even(a: number, b: number, size: number, axis: string)
+        if a >= 0 and b >= 0 and math.max(a, b) < 0.25 * size and math.abs(a - b) > math.max(minGap / 2, 0.4 * math.max(a, b)) then
+            table.insert(found, string.format("%s padding %.0f / %.0f px", axis, a, b))
+        end
+    end
+    even(L, R, w, "left/right")
+    even(T, B, h, "top/bottom")
+    if #found == 0 and not band and w > 2 * h and content.r - content.l < 0.5 * w then
+        table.insert(found, string.format("the content fills %d%% of the width", math.floor(100 * (content.r - content.l) / w)))
+    end
+    return found
+end
+
+-- The spacing checks on one laid-out view (see lintView): siblings closer than the minimum gap
+-- as drawn (`crowded`), edges that touch or graze a box they sit in (`near_edge`), and padding
+-- that leaves one side of a box empty or uneven (`lopsided`).
+local function spacingChecks(view: any, add: (string, Instance, string?) -> ())
+    local screen: Vector2, origin: Vector2 = view.screen, view.origin
+    local area = { l = origin.X, t = origin.Y, r = origin.X + screen.X, b = origin.Y + screen.Y }
+    local minGap = math.max(SPACING.floor, SPACING.gap * screen.Y / 1080)
+    local touch = math.max(SPACING.touch, SPACING.touch * screen.Y / 1080)
+
+    local function rectOf(g: Instance): any
+        local p, s = (g :: any).AbsolutePosition, (g :: any).AbsoluteSize
+        return { l = p.X, t = p.Y, r = p.X + s.X, b = p.Y + s.Y }
+    end
+    local function grown(r: any, by: number): any
+        return { l = r.l - by, t = r.t - by, r = r.r + by, b = r.b + by }
+    end
+    local function union(a: any, b: any): any
+        if not a or not b then
+            return a or b
+        end
+        return { l = math.min(a.l, b.l), t = math.min(a.t, b.t), r = math.max(a.r, b.r), b = math.max(a.b, b.b) }
+    end
+    local function clipped(a: any, by: any): any
+        if not a then
+            return nil
+        end
+        local r = { l = math.max(a.l, by.l), t = math.max(a.t, by.t), r = math.min(a.r, by.r), b = math.min(a.b, by.b) }
+        return if r.l < r.r and r.t < r.b then r else nil
+    end
+    local function meets(a: any, b: any): boolean
+        return a.l < b.r and b.l < a.r and a.t < b.b and b.t < a.b
+    end
+    -- A helper's value from a real child, else from a ::pseudo rule, else nil.
+    local function helper(g: Instance, className: string, prop: string): any
+        local real = g:FindFirstChildWhichIsA(className)
+        local ok, v = pcall(function()
+            return if real then (real :: any)[prop] else (g :: any):GetStyled(prop, "::" .. className)
+        end)
+        return if ok then v else nil
+    end
+    -- A UIStroke's px: (outside the box, inside the box, around the glyphs).
+    local function strokeOf(g: Instance): (number, number, number)
+        local th = helper(g, "UIStroke", "Thickness")
+        if type(th) ~= "number" or th <= 0 or (helper(g, "UIStroke", "Transparency") or 0) >= 1 or helper(g, "UIStroke", "Enabled") == false then
+            return 0, 0, 0
+        end
+        if isTextObject(g) and helper(g, "UIStroke", "ApplyStrokeMode") ~= Enum.ApplyStrokeMode.Border then
+            return 0, 0, th -- Contextual on text outlines the glyphs
+        end
+        if helper(g, "UIStroke", "StrokeSizingMode") == Enum.StrokeSizingMode.ScaledSize then
+            th *= math.min((g :: any).AbsoluteSize.X, (g :: any).AbsoluteSize.Y)
+        end
+        local where = helper(g, "UIStroke", "BorderStrokePosition")
+        local name = if typeof(where) == "EnumItem" then where.Name else "Outer"
+        if name == "Inner" then
+            return 0, th, 0
+        elseif name == "Center" then
+            return th / 2, th / 2, 0
+        end
+        return th, 0, 0
+    end
+    local function drawsBox(g: Instance): boolean
+        local out, inn = strokeOf(g)
+        return styled(g, "BackgroundTransparency") < 0.95 or out > 0 or inn > 0
+    end
+    local function isText(g: Instance): boolean
+        return isTextObject(g) and (g :: any).Text ~= ""
+    end
+    -- Where a text object's ink is: TextBounds placed by its alignment inside the padding, less
+    -- the empty band above the caps and below the baseline (18% each, measured on FredokaOne and
+    -- BuilderSans), unless the text has descenders. optical: the caps box, for balance.
+    local function glyphs(g: Instance, optical: boolean?): any
+        local box = rectOf(g)
+        local w, h = box.r - box.l, box.b - box.t
+        local function pad(side: string, base: number): number
+            local u = helper(g, "UIPadding", "Padding" .. side)
+            return if typeof(u) == "UDim" then u.Scale * base + u.Offset else 0
+        end
+        box = { l = box.l + pad("Left", w), r = box.r - pad("Right", w), t = box.t + pad("Top", h), b = box.b - pad("Bottom", h) }
+        local tb: Vector2 = (g :: any).TextBounds
+        local xa, ya = styled(g, "TextXAlignment"), styled(g, "TextYAlignment")
+        local x = if xa == Enum.TextXAlignment.Center then box.l + (box.r - box.l - tb.X) / 2 elseif xa == Enum.TextXAlignment.Right then box.r - tb.X else box.l
+        local y = if ya == Enum.TextYAlignment.Center then box.t + (box.b - box.t - tb.Y) / 2 elseif ya == Enum.TextYAlignment.Bottom then box.b - tb.Y else box.t
+        local descends = not optical and string.find((g :: any).ContentText, "[gjpqy,;Q_]") ~= nil
+        local _, _, around = strokeOf(g)
+        return grown({ l = x, t = y + 0.18 * tb.Y, r = x + tb.X, b = y + (if descends then 1 else 0.82) * tb.Y }, around)
+    end
+    -- What an element draws by itself: its box and outer stroke, its image (Fit: a centred
+    -- square), its glyphs, turned by its Rotation.
+    local function drawnSelf(g: Instance, optical: boolean?): any
+        local box = rectOf(g)
+        local out = strokeOf(g)
+        local acc = if drawsBox(g) then grown(box, out) else nil
+        if (g:IsA("ImageLabel") or g:IsA("ImageButton")) and styled(g, "Image") ~= "" and styled(g, "ImageTransparency") < 0.95 then
+            local img = box
+            if styled(g, "ScaleType") == Enum.ScaleType.Fit then
+                local side, cx, cy = math.min(box.r - box.l, box.b - box.t), (box.l + box.r) / 2, (box.t + box.b) / 2
+                img = { l = cx - side / 2, t = cy - side / 2, r = cx + side / 2, b = cy + side / 2 }
+            end
+            acc = union(acc, img)
+        end
+        if isText(g) then
+            acc = union(acc, glyphs(g, optical))
+        end
+        local turn = styled(g, "Rotation")
+        if acc and type(turn) == "number" and turn % 360 ~= 0 then
+            local a, cx, cy = math.rad(turn), (box.l + box.r) / 2, (box.t + box.b) / 2
+            local c, s = math.abs(math.cos(a)), math.abs(math.sin(a))
+            local hw, hh = (acc.r - acc.l) / 2, (acc.b - acc.t) / 2
+            local mx, my = (acc.l + acc.r) / 2 - cx, (acc.t + acc.b) / 2 - cy
+            local nx, ny = cx + mx * math.cos(a) - my * math.sin(a), cy + mx * math.sin(a) + my * math.cos(a)
+            local rw, rh = hw * c + hh * s, hw * s + hh * c
+            acc = { l = nx - rw, t = ny - rh, r = nx + rw, b = ny + rh }
+        end
+        return acc
+    end
+    local function clips(g: Instance): boolean
+        return g:IsA("ScrollingFrame") or styled(g, "ClipsDescendants") == true
+    end
+    -- An element and its shown descendants as drawn, clipped where a clipping element cuts them.
+    local plain, optic: { [Instance]: any } = {}, {}
+    local function drawnTree(g: Instance, optical: boolean?): any
+        local slot = if optical then optic else plain
+        if slot[g] ~= nil then
+            return slot[g] or nil
+        end
+        local acc = drawnSelf(g, optical)
+        local window = if clips(g) then rectOf(g) else nil
+        for _, c in ipairs(g:GetChildren()) do
+            if c:IsA("GuiObject") and styled(c, "Visible") then
+                local r = drawnTree(c, optical)
+                acc = union(acc, if window then clipped(r, window) else r)
+            end
+        end
+        slot[g] = acc or false
+        return acc
+    end
+    -- Cut off by a clipping ancestor or the screen: its balance can't be judged from what shows.
+    local function cutOff(g: Instance): boolean
+        local box = rectOf(g)
+        if not rectContains(area, box) then
+            return true
+        end
+        local a = g.Parent
+        while a and a:IsA("GuiObject") and a ~= view.root do
+            if clips(a) and not rectContains(rectOf(a), box) then
+                return true
+            end
+            a = a.Parent
+        end
+        return false
+    end
+
+    local parents: { Instance } = { view.root }
+    for _, d in ipairs(view.root:GetDescendants()) do
+        if d:IsA("GuiObject") and isVisibleChain(d) then
+            table.insert(parents, d)
+        end
+    end
+    for _, p in ipairs(parents) do
+        local kids = {}
+        for _, c in ipairs(p:GetChildren()) do
+            local r = if c:IsA("GuiObject") and styled(c, "Visible") then drawnTree(c) else nil
+            -- A panel parked off-screen (a closed state) is not drawn.
+            if r and meets(r, area) then
+                table.insert(kids, { c = c, r = r })
+            end
+        end
+        for i = 1, #kids do
+            for j = i + 1, #kids do
+                local g = crowdedGap(kids[i].r, kids[j].r, minGap)
+                if g then
+                    add("crowded", kids[i].c, string.format("%.0f px from %s as drawn (strokes, text and icons included); keep %.0f px, or overlap on purpose by %d%%", g, kids[j].c.Name, minGap, SPACING.breakOut * 100))
+                end
+            end
+        end
+        if p == view.root or not drawsBox(p) or (p :: any).AbsoluteSize.X <= 24 then
+            continue
+        end
+        -- The element's own text against its children (a coin icon beside a price) and its rim.
+        if isText(p) then
+            local ink = glyphs(p)
+            for _, k in ipairs(kids) do
+                local g = crowdedGap(k.r, ink, minGap)
+                if g then
+                    add("crowded", k.c, string.format("%.0f px from %s's text as drawn; keep %.0f px", g, p.Name, minGap))
+                end
+            end
+            local out, inn = strokeOf(p)
+            local box = rectOf(p)
+            local msg = nearEdge(box, grown(box, -inn), grown(box, out), ink, touch, minGap)
+            if msg then
+                add("near_edge", p, "its text " .. msg)
+            end
+        end
+        if p:IsA("ScrollingFrame") or cutOff(p) then
+            continue
+        end
+        local out, inn = strokeOf(p)
+        local box = rectOf(p)
+        local inner, outer = grown(box, -inn), grown(box, out)
+        local content = if isText(p) then glyphs(p, true) else nil
+        for _, k in ipairs(kids) do
+            local o, r = drawnTree(k.c, true), k.r
+            local breaks = outer.l - r.l >= SPACING.breakOut * (r.r - r.l) or r.r - outer.r >= SPACING.breakOut * (r.r - r.l)
+                or outer.t - r.t >= SPACING.breakOut * (r.b - r.t) or r.b - outer.b >= SPACING.breakOut * (r.b - r.t)
+            content = union(content, if breaks then clipped(o, box) else o)
+        end
+        if content then
+            local parent = p.Parent
+            local band = parent ~= nil and parent:IsA("GuiObject") and (p :: any).AbsoluteSize.X >= 0.9 * (parent :: any).AbsoluteSize.X
+            local issues = paddingIssues(inner, content, minGap, band)
+            if #issues > 0 then
+                add("lopsided", p, table.concat(issues, "; ") .. ": centre the content or size the box to it")
+            end
+        end
+    end
+    -- Near-miss edges: each drawn element against every box it sits in, up to the root.
+    for _, g in ipairs(parents) do
+        local r = if g ~= view.root then drawnSelf(g) else nil
+        local a = g.Parent
+        while r and a and a:IsA("GuiObject") and a ~= view.root do
+            if clips(a) then
+                r = clipped(r, rectOf(a))
+            end
+            a = a.Parent
+        end
+        if not r or not meets(r, area) then
+            continue
+        end
+        a = g.Parent
+        while a and a:IsA("GuiObject") do
+            if drawsBox(a) and (a :: any).AbsoluteSize.X > 24 then
+                local out, inn = strokeOf(a)
+                local box = rectOf(a)
+                local msg = nearEdge(box, grown(box, -inn), grown(box, out), r, touch, minGap)
+                if msg then
+                    add("near_edge", g, `{a.Name}: {msg}`)
+                    break
+                end
+            end
+            if a == view.root then
+                break
+            end
+            a = a.Parent
+        end
+    end
+end
+
+
 -- Check the GuiObjects under view.root as laid out on a view.screen-sized
 -- screen whose top-left is view.origin. `add(code, inst, detail)` records.
 local function lintView(view: any, add: (string, Instance, string?) -> (), stats: any)
@@ -5811,6 +6165,7 @@ local function lintView(view: any, add: (string, Instance, string?) -> (), stats
             end
         end
     end
+    spacingChecks(view, add)
 end
 
 -- Style rules that can't do their job on `sg`: blocked by values set on the
@@ -6127,7 +6482,7 @@ handlers.ui_lint = function(payload)
             end
         end
     end
-    local linted = 0
+    local linted, world = 0, 0
     for _, sg in ipairs(guis) do
         -- Virtual screens lay out enabled clones, so a menu that starts hidden
         -- can be checked by pointing `path` at it.
@@ -6137,6 +6492,9 @@ handlers.ui_lint = function(payload)
             continue
         end
         if not sg:IsA("ScreenGui") then
+            if sg:IsA("BillboardGui") or sg:IsA("SurfaceGui") then
+                world += 1
+            end
             continue
         end
         linted += 1
@@ -6194,6 +6552,9 @@ handlers.ui_lint = function(payload)
     end
     if #skipped > 0 then
         out.skipped_disabled = skipped
+    end
+    if world > 0 then
+        out.world_guis = `skipped {world} BillboardGui/SurfaceGui: lint checks ScreenGuis; uikit check measures world GUIs`
     end
     if #screens > 0 then
         out.screens = sizes
@@ -7169,8 +7530,9 @@ end -- ui
 
 -- ---------------------------------------------------------------------------
 -- kit: the UI kit's ops (server/lib/uikit compiles every value)
--- kit_probe reads the place, kit_build makes kit trees in one undo step, and
--- kit_retheme rebuilds one in another theme, carrying hand edits over.
+-- kit_probe reads the place, kit_build makes kit trees in one undo step,
+-- kit_retheme rebuilds one in another theme, carrying hand edits over, and
+-- kit_check measures what Studio laid out.
 -- ---------------------------------------------------------------------------
 do
 
@@ -7504,6 +7866,227 @@ handlers.kit_retheme = function(payload)
         return { error = `nothing changed: {result}` }
     end
     return { ok = true, made = result.made, kept = result.kept, lost = result.lost }
+end
+
+-- Part-space normals of a SurfaceGui's faces (as sign.mjs's FACES), and the size axis that
+-- runs along the canvas's Y (Front/Back X x Y, Left/Right Z x Y, Top/Bottom Z x X).
+local KIT_FACES = {
+    Front = { normal = { 0, 0, -1 }, up = 2 },
+    Back = { normal = { 0, 0, 1 }, up = 2 },
+    Right = { normal = { 1, 0, 0 }, up = 2 },
+    Left = { normal = { -1, 0, 0 }, up = 2 },
+    Top = { normal = { 0, 1, 0 }, up = 1 },
+    Bottom = { normal = { 0, -1, 0 }, up = 1 },
+}
+
+-- A part's face in world space, as sign.mjs's faceGeometry computes it: pos {x, y, z}, rot
+-- (CFrame:GetComponents' rotation, row-major), size {x, y, z}. height: studs along the canvas's Y.
+local function kitFace(pos: { number }, rot: { number }, size: { number }, face: string): any
+    local f = KIT_FACES[face]
+    if not f then
+        return nil
+    end
+    local function world(p: { number }, at: { number }): { number }
+        return {
+            at[1] + rot[1] * p[1] + rot[2] * p[2] + rot[3] * p[3],
+            at[2] + rot[4] * p[1] + rot[5] * p[2] + rot[6] * p[3],
+            at[3] + rot[7] * p[1] + rot[8] * p[2] + rot[9] * p[3],
+        }
+    end
+    local n = f.normal
+    local a = if n[1] ~= 0 then 1 elseif n[2] ~= 0 then 2 else 3
+    local u, v = if a == 1 then 2 else 1, if a == 3 then 2 else 3
+    local centre = { 0, 0, 0 }
+    centre[a] = n[a] * size[a] / 2
+    local corners = {}
+    for _, s in ipairs({ { -1, -1 }, { 1, -1 }, { 1, 1 }, { -1, 1 } }) do
+        local p = table.clone(centre)
+        p[u], p[v] = s[1] * size[u] / 2, s[2] * size[v] / 2
+        table.insert(corners, world(p, pos))
+    end
+    return { centre = world(centre, pos), normal = world(n, { 0, 0, 0 }), corners = corners, height = size[f.up] }
+end
+
+-- Is Studio's display asleep? GUIs then lay out at 0x0, so nothing measured would mean anything.
+local function kitAsleep(): boolean
+    local gui = Instance.new("ScreenGui")
+    gui.Name = "GaxiaKitProbe"
+    local frame = Instance.new("Frame")
+    frame.Size = UDim2.fromOffset(100, 100)
+    frame.Parent = gui
+    gui.Parent = game:GetService("CoreGui")
+    local awake = false
+    for _ = 1, 20 do
+        task.wait(0.05)
+        if frame.AbsoluteSize.X > 0 then
+            awake = true
+            break
+        end
+    end
+    gui:Destroy()
+    return not awake
+end
+
+-- Is `d` shown inside `root` (every GuiObject up to it Visible)?
+local function kitShown(d: Instance, root: Instance): boolean
+    local node: Instance? = d
+    while node and node ~= root do
+        if node:IsA("GuiObject") and not (node :: any).Visible then
+            return false
+        end
+        node = node.Parent
+    end
+    return true
+end
+
+-- A text's height in its canvas's px: its TextSize, or at most its box (and MaxTextSize) when scaled.
+local function kitTextPx(t: any): number?
+    if not t.TextScaled then
+        return t.TextSize
+    end
+    local h = math.min(t.AbsoluteSize.Y, 100)
+    local limit = t:FindFirstChildWhichIsA("UITextSizeConstraint")
+    if limit then
+        h = math.min(h, limit.MaxTextSize)
+    end
+    return if h > 0 then h else nil
+end
+
+-- A world GUI as server/lib/uikit/world.mjs judges it (its header lists the fields), or nil
+-- when it hangs on nothing in the world.
+local function kitWorld(g: Instance): any
+    local gui = g :: any
+    local host = gui.Adornee or g.Parent
+    local tag = g:GetAttribute("GaxiaKit")
+    local out: any = { path = pathOf(g), class = g.ClassName, alwaysOnTop = gui.AlwaysOnTop, texts = {}, kit = type(tag) == "string" }
+    if type(tag) == "string" then
+        out.kind = string.match(tag, "^(%w+)/")
+    end
+    local texts, buttons = {}, false
+    for _, d in ipairs(g:GetDescendants()) do
+        if d:IsA("GuiButton") or d:IsA("TextBox") then
+            buttons = true
+        end
+        if (d:IsA("TextLabel") or d:IsA("TextButton") or d:IsA("TextBox")) and (d :: any).Text ~= "" and kitShown(d, g) then
+            table.insert(texts, d)
+        end
+    end
+    out.input = {
+        has = buttons,
+        underPlayerGui = g:IsDescendantOf(game:GetService("StarterGui")) or g:FindFirstAncestorWhichIsA("PlayerGui") ~= nil,
+        adornee = gui.Adornee ~= nil,
+    }
+    if g:IsA("BillboardGui") then
+        local pos: Vector3, half: Vector3
+        if host and host:IsA("Attachment") then
+            pos, half = host.WorldPosition, Vector3.zero
+        elseif host and host:IsA("BasePart") then
+            pos, half = host.Position, host.Size / 2
+        elseif host and host:IsA("Model") then
+            local cf, size = host:GetBoundingBox()
+            pos, half = cf.Position, size / 2
+        else
+            return nil
+        end
+        local at = pos + gui.StudsOffsetWorldSpace + gui.StudsOffset + (gui.ExtentsOffsetWorldSpace + gui.ExtentsOffset) * half
+        out.anchor = { at.X, at.Y, at.Z }
+        local s: UDim2 = gui.Size
+        if s.X.Scale == 0 and s.Y.Scale == 0 then
+            out.px = { s.X.Offset, s.Y.Offset }
+        else
+            out.studs = { s.X.Scale, s.Y.Scale }
+        end
+        out.sizeOffset = { gui.SizeOffset.X, gui.SizeOffset.Y }
+        if gui.MaxDistance > 0 and gui.MaxDistance < math.huge then
+            out.maxDistance, out.far = gui.MaxDistance, gui.MaxDistance
+        end
+        for _, t in ipairs(texts) do
+            local px = kitTextPx(t)
+            if px and (out.px or not (t :: any).TextScaled) then
+                table.insert(out.texts, { path = pathOf(t), px = px })
+            elseif px and gui.AbsoluteSize.Y > 0 then
+                -- Scaled text in a billboard sized in studs grows with it.
+                table.insert(out.texts, { path = pathOf(t), studs = px / gui.AbsoluteSize.Y * s.Y.Scale })
+            end
+        end
+        return out
+    end
+    if not (host and host:IsA("BasePart")) then
+        return nil
+    end
+    local x, y, z, r00, r01, r02, r10, r11, r12, r20, r21, r22 = host.CFrame:GetComponents()
+    local face = kitFace({ x, y, z }, { r00, r01, r02, r10, r11, r12, r20, r21, r22 }, { host.Size.X, host.Size.Y, host.Size.Z }, gui.Face.Name)
+    out.anchor, out.normal, out.corners = face.centre, face.normal, face.corners
+    out.maxDistance = gui.MaxDistance
+    if gui.MaxDistance > 0 then
+        out.far = gui.MaxDistance / 4 -- a sign reads at a quarter of its range (the kit's Sign rule)
+    end
+    local perStud = if gui.SizingMode == Enum.SurfaceGuiSizingMode.PixelsPerStud then gui.PixelsPerStud else gui.CanvasSize.Y / face.height
+    for _, t in ipairs(texts) do
+        local px = kitTextPx(t)
+        if px and perStud > 0 then
+            table.insert(out.texts, { path = pathOf(t), studs = px / perStud })
+        end
+    end
+    return out
+end
+
+-- {paths?} -> {asleep, screen, world, checked, missing}: ui lint on all seven screens for each
+-- ScreenGui in `paths` (default StarterGui), and every world GUI in the place measured, so overlaps
+-- with GUIs the kit didn't make are found too. `missing`: the paths that don't resolve.
+handlers.kit_check = function(payload)
+    if kitAsleep() then
+        return { asleep = true }
+    end
+    local guis: { Instance } = {}
+    local missing = {}
+    for _, path in ipairs(payload.paths or { "StarterGui" }) do
+        local inst = resolvePath(tostring(path))
+        if not inst or inst == game then
+            table.insert(missing, tostring(path))
+        elseif inst:IsA("ScreenGui") then
+            table.insert(guis, inst)
+        else
+            for _, d in ipairs(inst:GetDescendants()) do
+                if d:IsA("ScreenGui") then
+                    table.insert(guis, d)
+                end
+            end
+        end
+    end
+    local screen, checked = {}, 0
+    for _, sg in ipairs(guis) do
+        local r = handlers.ui_lint({ path = pathOf(sg), screens = { "all" } })
+        if r.error then
+            return { error = `ui lint {pathOf(sg)}: {r.error}` }
+        end
+        for _, i in ipairs(r.issues or {}) do
+            table.insert(screen, { code = i.issue, path = i.path, detail = i.detail, screens = i.screens })
+        end
+        for _, d in ipairs(sg:GetDescendants()) do
+            if d:IsA("GuiObject") then
+                checked += 1
+            end
+        end
+    end
+    local world = {}
+    local places: { Instance } = { workspace, game:GetService("StarterGui") }
+    for _, root in ipairs(places) do
+        for _, d in ipairs(root:GetDescendants()) do
+            if (d:IsA("BillboardGui") or d:IsA("SurfaceGui")) and (d :: any).Enabled then
+                local w = kitWorld(d)
+                if w then
+                    table.insert(world, w)
+                    for _, e in ipairs(d:GetDescendants()) do
+                        if e:IsA("GuiObject") then
+                            checked += 1
+                        end
+                    end
+                end
+            end
+        end
+    end
+    return { asleep = false, screen = screen, world = world, checked = checked, missing = missing }
 end
 
 end -- kit

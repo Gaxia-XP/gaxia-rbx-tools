@@ -89,7 +89,7 @@ export const chunks = {
     ...["B64", "B64_BYTES", "base64"].map(grab), // animation
     ...["planVoxels", "voxelBox"].map(grab), // build
     ...["distinctTargets"].map(grab), // instance
-    ...["luminance", "contrastRatio", "TOKEN_REF", "tokenValue"].map(grab), // ui
+    ...["luminance", "contrastRatio", "TOKEN_REF", "tokenValue", "SPACING", "rectGap", "rectContains", "crowdedGap", "nearEdge", "paddingIssues"].map(grab), // ui
     read(join(here, "helpers.test.luau")),
   ].join("\n"),
   // ui style selectors: plain Luau, so the same chunk also runs inside Studio.
@@ -97,7 +97,7 @@ export const chunks = {
   // ui export: sheet inference, also plain Luau.
   export: () => [...EXPORT_HELPERS.map(grab), read(join(here, "export.test.luau"))].join("\n"),
   // uikit's kit ops: name suggestions and value comparison, also plain Luau.
-  kit: () => [...["kitDistance", "kitNear", "kitSame"].map(grab), read(join(here, "kit.test.luau"))].join("\n"),
+  kit: () => [...["kitDistance", "kitNear", "kitSame", "KIT_FACES", "kitFace"].map(grab), read(join(here, "kit.test.luau"))].join("\n"),
   // mesh kit: the geometry behind the mesh tool; the same chunk minus the mocks runs inside Studio.
   mesh: () => [read(join(here, "mocks.luau")), section("Mesh kit", "Mesh handlers"), read(join(here, "mesh.test.luau"))].join("\n"),
   // creature examples: each runs through the plugin's own `run` op, then the

@@ -43,6 +43,31 @@ check("different Font", not kitSame({ family = "x", weight = "Bold", style = "No
 check("types differ", not kitSame("1", 1) and not kitSame(nil, false) and not kitSame({}, "x"))
 check("same boolean and nil", kitSame(true, true) and kitSame(nil, nil) and not kitSame(true, false))
 
+-- a part's face, as server/lib/uikit/components/sign.mjs faceGeometry computes it:
+-- pos, CFrame:GetComponents' rotation (row-major), size; height = studs along the canvas's Y
+local function near3(a, b)
+    return math.abs(a[1] - b[1]) < 1e-6 and math.abs(a[2] - b[2]) < 1e-6 and math.abs(a[3] - b[3]) < 1e-6
+end
+local function sameFace(f, centre, normal, corners, height)
+    if not (f and near3(f.centre, centre) and near3(f.normal, normal) and #f.corners == 4 and f.height == height) then
+        return false
+    end
+    for i = 1, 4 do
+        if not near3(f.corners[i], corners[i]) then
+            return false
+        end
+    end
+    return true
+end
+local I = { 1, 0, 0, 0, 1, 0, 0, 0, 1 }
+check("face front", sameFace(kitFace({ 12, 2, -10 }, I, { 8, 4, 1 }, "Front"), { 12, 2, -10.5 }, { 0, 0, -1 }, { { 8, 0, -10.5 }, { 16, 0, -10.5 }, { 16, 4, -10.5 }, { 8, 4, -10.5 } }, 4))
+check("face top", sameFace(kitFace({ 12, 2, -10 }, I, { 8, 4, 1 }, "Top"), { 12, 4, -10 }, { 0, 1, 0 }, { { 8, 4, -10.5 }, { 16, 4, -10.5 }, { 16, 4, -9.5 }, { 8, 4, -9.5 } }, 8))
+local c, s = math.cos(math.pi / 2), math.sin(math.pi / 2)
+local turned = { c, 0, s, 0, 1, 0, -s, 0, c } -- 90 degrees about Y
+check("face turned front", sameFace(kitFace({ 0, 5, 0 }, turned, { 8, 4, 2 }, "Front"), { -1, 5, 0 }, { -1, 0, 0 }, { { -1, 3, 4 }, { -1, 3, -4 }, { -1, 7, -4 }, { -1, 7, 4 } }, 4))
+check("face turned right", sameFace(kitFace({ 0, 5, 0 }, turned, { 8, 4, 2 }, "Right"), { 0, 5, -4 }, { 0, 0, -1 }, { { -1, 3, -4 }, { -1, 7, -4 }, { 1, 7, -4 }, { 1, 3, -4 } }, 4))
+check("face unknown", kitFace({ 0, 0, 0 }, I, { 1, 1, 1 }, "Inside") == nil)
+
 local summary = ("%d passed, %d failed"):format(passed, failed)
 print(summary)
 if failed > 0 and not KIT_TESTS_RETURN then
