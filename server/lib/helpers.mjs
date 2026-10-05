@@ -125,6 +125,10 @@ export function toolTimeoutMs(name, args) {
       // Upload, then up to ~60 s of retries while the new asset becomes loadable.
       budget = 120_000;
       break;
+    case "build_lint":
+      // Pathfinding from up to 3 spawns to 10 goals, and scenes of 20,000+ parts.
+      budget = 120_000;
+      break;
     case "terrain_generate":
       budget = 180_000;
       break;

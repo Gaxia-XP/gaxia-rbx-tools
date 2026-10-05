@@ -194,7 +194,7 @@ You → Orchestrator (Claude Code) → ตกลงดีไซน์กับ�
 | `studio` | `status` · `list` · `attach` · `detach` |
 | `explore` | `overview` · `tree` · `inspect` · `find` · `selection` · `read_script` · `grep` · `raycast` · `region` · `pathfind` · `snapshot` · `diff` |
 | `instance` | `create` · `set` · `delete` · `clone` · `undo` · `redo` |
-| `build` | `align` · `drop` · `pivot` · `group` · `csg` · `weld` · `collision` · `voxels` · `scatter` |
+| `build` | `align` · `drop` · `pivot` · `group` · `csg` · `weld` · `collision` · `voxels` · `scatter` · `lint` |
 | `terrain` | `fill` · `replace` · `clear` · `generate` |
 | `environment` | `apply` · `inspect` |
 | `script` | `write` · `edit` · `check` · `run` |

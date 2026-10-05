@@ -1,0 +1,214 @@
+local passed, failed = 0, 0
+local function check(name, cond, detail)
+    if cond then
+        passed += 1
+    else
+        failed += 1
+        print("FAIL " .. name .. (detail ~= nil and (": " .. tostring(detail)) or ""))
+    end
+end
+local function near(a, b, tol) return math.abs(a - b) < (tol or 1e-3) end
+local function same(a, b)
+    if type(a) ~= type(b) then return false end
+    if type(a) ~= "table" then return a == b end
+    for k, v in pairs(a) do if not same(v, b[k]) then return false end end
+    for k in pairs(b) do if a[k] == nil then return false end end
+    return true
+end
+-- A box at `pos` of `size`, turned by `rot` degrees (CFrame.Angles order).
+local function box(pos, size, rot)
+    local cf = CFrame.new(pos[1], pos[2], pos[3])
+    if rot then cf = cf * CFrame.Angles(math.rad(rot[1]), math.rad(rot[2]), math.rad(rot[3])) end
+    return lintBox(cf, Vector3.new(size[1], size[2], size[3]))
+end
+
+-- thresholds the docs quote
+check("budget numbers", LINT.SMALL_PARTS == 5000 and LINT.LARGE_PARTS == 20000 and LINT.SHADOW_STACK == 4)
+check("hover range", LINT.TOUCH == 0.05 and LINT.HOVER_MAX == 0.5)
+
+-- lintBox
+local b = box({ 0, 0, 0 }, { 4, 2, 2 })
+check("box aabb straight", near(b.mn.X, -2) and near(b.mx.Y, 1) and near(b.mx.Z, 1) and near(b.h[1], 2))
+local r = box({ 0, 0, 0 }, { 4, 2, 2 }, { 0, 45, 0 })
+check("box aabb turned 45", near(r.mx.X, 3 * math.sqrt(2) / 2) and near(r.mx.Z, 3 * math.sqrt(2) / 2) and near(r.mx.Y, 1), r.mx.X)
+check("box axes turned 45", near(r.ax[1].X, math.sqrt(2) / 2) and near(r.ax[1].Z, -math.sqrt(2) / 2), r.ax[1].Z)
+
+-- lintPairs: three cubes on a 600-stud plate (a "big" box paired directly)
+local plate = {
+    box({ 0, 0, 0 }, { 2, 2, 2 }), -- 1
+    box({ 2, 0, 0 }, { 2, 2, 2 }), -- 2: face to face with 1
+    box({ 10, 0, 0 }, { 2, 2, 2 }), -- 3: far from both
+    box({ 0, -1.5, 0 }, { 600, 1, 600 }), -- 4: the plate, top at y = -1
+}
+check("pairs touching and plate", same(lintPairs(plate, 0.05), { { 1, 2 }, { 1, 4 }, { 2, 4 }, { 3, 4 } }), #lintPairs(plate, 0.05))
+check("pairs within eps", #lintPairs({ box({ 0, 0, 0 }, { 2, 2, 2 }), box({ 2.04, 0, 0 }, { 2, 2, 2 }) }, 0.05) == 1)
+check("no pair past eps", #lintPairs({ box({ 0, 0, 0 }, { 2, 2, 2 }), box({ 2.06, 0, 0 }, { 2, 2, 2 }) }, 0.05) == 0)
+check("pairs across cell borders", #lintPairs({ box({ 7.5, 0, 0 }, { 1, 1, 1 }), box({ 8.5, 0, 0 }, { 1, 1, 1 }) }, 0.05) == 1)
+-- the left box reaches the next cell only by its eps growth (exact binary values)
+check("eps reaches the next cell", #lintPairs({ box({ 7.5, 0.5, 0.5 }, { 1, 1, 1 }), box({ 8.5625, 0.5, 0.5 }, { 1, 1, 1 }) }, 0.0625) == 1)
+check("pairs negative cells", #lintPairs({ box({ -8.5, -0.5, -8.5 }, { 1, 1, 1 }), box({ -7.5, -0.5, -8.5 }, { 1, 1, 1 }) }, 0.05) == 1)
+check("two big boxes pair once", same(lintPairs({ box({ 0, 0, 0 }, { 600, 1, 600 }), box({ 0, 1, 0 }, { 600, 1, 600 }) }, 0.05), { { 1, 2 } }))
+
+-- boxesTouch
+check("touch face to face", boxesTouch(plate[1], plate[2], 0.05))
+check("touch within eps", boxesTouch(box({ 0, 0, 0 }, { 2, 2, 2 }), box({ 2.04, 0, 0 }, { 2, 2, 2 }), 0.05))
+check("apart past eps", not boxesTouch(box({ 0, 0, 0 }, { 2, 2, 2 }), box({ 2.06, 0, 0 }, { 2, 2, 2 }), 0.05))
+check("overlap touches", boxesTouch(box({ 0, 0, 0 }, { 2, 2, 2 }), box({ 0.5, 0.5, 0 }, { 2, 2, 2 }), 0.05))
+-- a 45-degree plank runs along (+x, -z): a cube in its AABB's far corner is off the plank
+check("turned plank misses corner cube", not boxesTouch(box({ 0, 0, 0 }, { 10, 1, 1 }, { 0, 45, 0 }), box({ 3.2, 0, 3.2 }, { 0.5, 0.5, 0.5 }), 0.05))
+check("turned plank hits cube on its line", boxesTouch(box({ 0, 0, 0 }, { 10, 1, 1 }, { 0, 45, 0 }), box({ 2, 0, -2 }, { 0.5, 0.5, 0.5 }), 0.05))
+-- two cubes turned 45 degrees about y, corner to corner along x
+local diag = math.sqrt(2)
+check("turned cubes corner to corner apart", not boxesTouch(box({ 0, 0, 0 }, { 2, 2, 2 }, { 0, 45, 0 }), box({ 2 * diag + 0.1, 0, 0 }, { 2, 2, 2 }, { 0, 45, 0 }), 0.05))
+check("turned cubes corner to corner touch", boxesTouch(box({ 0, 0, 0 }, { 2, 2, 2 }, { 0, 45, 0 }), box({ 2 * diag + 0.02, 0, 0 }, { 2, 2, 2 }, { 0, 45, 0 }), 0.05))
+-- two cubes' ridges cross like an X: A's top ridge runs along z, B's bottom
+-- ridge along x. Only the cross product of those edges (the y axis) separates
+-- them; every face axis still overlaps.
+local ridgeA = box({ 0, 0, 0 }, { 2, 2, 2 }, { 0, 0, 45 })
+check("crossed ridges 0.3 apart", not boxesTouch(ridgeA, box({ 0, 2 * diag + 0.3, 0 }, { 2, 2, 2 }, { 45, 0, 0 }), 0.05))
+check("crossed ridges 0.03 apart touch", boxesTouch(ridgeA, box({ 0, 2 * diag + 0.03, 0 }, { 2, 2, 2 }, { 45, 0, 0 }), 0.05))
+
+-- clipHalf / polyArea
+local square = { { -1, -1 }, { 1, -1 }, { 1, 1 }, { -1, 1 } }
+check("area of a 2x2 square", near(polyArea(square), 4))
+check("clip keeps the left half", near(polyArea(clipHalf(square, 1, 0, 0)), 2))
+check("clip on the boundary keeps all", near(polyArea(clipHalf(square, 1, 0, 1)), 4))
+check("clip past it keeps none", #clipHalf(square, 1, 0, -1.5) == 0)
+check("empty polygon area", polyArea({}) == 0)
+
+-- The largest shared face of two boxes (area, normal), or 0.
+local function coplanarOverlap(a, b, eps)
+    local faces = coplanarFaces(a, b, eps)
+    if #faces == 0 then return 0, nil end
+    return faces[1].area, faces[1].normal
+end
+
+-- coplanarFaces through coplanarOverlap: a slab and a patch whose tops are flush
+local slab = box({ 0, 0.5, 0 }, { 8, 1, 8 }) -- top at y = 1
+local area, normal = coplanarOverlap(slab, box({ 0, 0.9, 0 }, { 4, 0.2, 4 }), 0.01)
+check("flush tops overlap 16", near(area, 16) and normal ~= nil and near(normal.Y, 1), area)
+area = coplanarOverlap(box({ 0, 0.9, 0 }, { 4, 0.2, 4 }), slab, 0.01)
+check("order doesn't matter", near(area, 16), area)
+area = coplanarOverlap(slab, box({ 0, 0.92, 0 }, { 4, 0.2, 4 }), 0.01)
+check("0.02 apart is not one plane", area == 0, area)
+area = coplanarOverlap(slab, box({ 0, 0.905, 0 }, { 4, 0.2, 4 }), 0.01)
+check("0.005 apart still flickers", near(area, 16), area)
+area = coplanarOverlap(slab, box({ 0, 1.5, 0 }, { 4, 1, 4 }), 0.01)
+check("stacked faces face away", area == 0, area)
+area = coplanarOverlap(slab, box({ 4, 0.9, 0 }, { 4, 0.2, 4 }), 0.01)
+check("half off the edge", near(area, 8), area)
+area = coplanarOverlap(slab, box({ 0, 0.9, 0 }, { 4, 0.2, 4 }, { 180, 0, 0 }), 0.01)
+check("upside-down patch still flush", near(area, 16), area)
+area = coplanarOverlap(slab, box({ 0, 0.9, 0 }, { 4, 0.2, 4 }, { 0, 45, 0 }), 0.01)
+check("turned patch inside the slab", near(area, 16), area)
+area = coplanarOverlap(box({ 0, 0.5, 0 }, { 2, 1, 2 }), box({ 0, 0.5, 0 }, { 2, 1, 2 }, { 0, 45, 0 }), 0.01)
+check("octagon overlap", near(area, 8 * (math.sqrt(2) - 1)), area)
+area, normal = coplanarOverlap(box({ 0, 2, 0 }, { 4, 4, 1 }), box({ 3, 2, 0 }, { 4, 4, 1 }), 0.01)
+check("walls overlap on their side faces", near(area, 4) and normal ~= nil and near(math.abs(normal.Z), 1), area)
+area = coplanarOverlap(box({ 0, 2, 0 }, { 4, 4, 1 }), box({ 5, 2, 0 }, { 4, 4, 1 }), 0.01)
+check("walls side by side don't overlap", area == 0, area)
+area = coplanarOverlap(slab, box({ 0, 0.9, 0 }, { 4, 0.2, 4 }, { 10, 0, 0 }), 0.01)
+check("tilted patch is not flush", area == 0, area)
+-- a long top face (8 x 2): the patch runs off its -x end, so both clip axes matter
+area = coplanarOverlap(box({ 0, 0.5, 0 }, { 8, 1, 2 }), box({ -2, 0.9, 0 }, { 4, 0.2, 2 }), 0.01)
+check("rectangle faces clip on both axes", near(area, 8), area)
+
+-- polyCentroid, the overlap's center, and every shared face (coplanarFaces)
+local cx, cy = polyCentroid({ { 0, 0 }, { 4, 0 }, { 4, 2 }, { 0, 2 } })
+check("centroid of a rectangle", near(cx, 2) and near(cy, 1), cx)
+cx, cy = polyCentroid({ { 0, 0 }, { 3, 0 }, { 0, 3 } })
+check("centroid of a triangle", near(cx, 1) and near(cy, 1), cx)
+local _, center = faceOverlapArea(slab, 2, box({ 4, 0.9, 0 }, { 4, 0.2, 4 }), 2, Vector3.yAxis)
+check("overlap center sits in the shared face", center ~= nil and near(center.X, 3) and near(center.Y, 1) and near(center.Z, 0), center and center.X)
+local faces = coplanarFaces(box({ 0, 2, 0 }, { 4, 4, 1 }), box({ 3, 2, 0 }, { 4, 4, 1 }), 0.01)
+check("corner walls share four faces", #faces == 4, #faces)
+check("largest first", faces[1] ~= nil and near(faces[1].area, 4) and near(faces[#faces].area, 1), faces[1] and faces[1].area)
+local bottom = nil
+for _, f in ipairs(faces) do
+    if near(f.normal.Y, -1) then bottom = f end
+end
+check("bottom face center", bottom ~= nil and near(bottom.center.Y, 0) and near(bottom.center.X, 1.5), bottom and bottom.center.X)
+check("faces that face away share nothing", #coplanarFaces(slab, box({ 0, 1.5, 0 }, { 4, 1, 4 }), 0.01) == 0)
+check("a face's depth is how far inside both parts stay", bottom ~= nil and bottom.depth ~= nil and near(bottom.depth, 2), bottom and bottom.depth)
+local flushTop = coplanarFaces(slab, box({ 2, 0.9, 0 }, { 2, 0.2, 2 }), 0.01)[1]
+check("depth follows the thinner part", flushTop ~= nil and flushTop.depth ~= nil and near(flushTop.depth, 0.1), flushTop and flushTop.depth)
+
+-- dupKey
+local cf = CFrame.new(1, 2, 3)
+local key = dupKey("Part:Block", cf, Vector3.new(4, 1, 2))
+check("dup same", key == dupKey("Part:Block", CFrame.new(1, 2, 3), Vector3.new(4, 1, 2)))
+check("dup size differs", key ~= dupKey("Part:Block", cf, Vector3.new(4, 1, 2.01)))
+check("dup place differs", key ~= dupKey("Part:Block", CFrame.new(1, 2, 3.01), Vector3.new(4, 1, 2)))
+check("dup turn differs", key ~= dupKey("Part:Block", cf * CFrame.Angles(0, math.rad(90), 0), Vector3.new(4, 1, 2)))
+check("dup tilt differs", key ~= dupKey("Part:Block", cf * CFrame.Angles(math.rad(90), 0, 0), Vector3.new(4, 1, 2)))
+check("dup kind differs", key ~= dupKey("Part:Ball", cf, Vector3.new(4, 1, 2)))
+check("dup below a millistud", dupKey("Part:Block", CFrame.new(0.0001, 0, 0), Vector3.one) == dupKey("Part:Block", CFrame.new(-0.0001, 0, 0), Vector3.one))
+
+-- lintGroups
+local g = lintGroups(5, { { 1, 2 }, { 2, 3 }, { 4, 5 } })
+check("groups join chains", g[1] == g[2] and g[2] == g[3] and g[4] == g[5] and g[1] ~= g[4], table.concat(g, ","))
+check("groups named by their smallest index", g[3] == 1 and g[5] == 4, table.concat(g, ","))
+g = lintGroups(4, { { 3, 4 }, { 1, 4 } })
+check("groups join late links", g[1] == 1 and g[3] == 1 and g[4] == 1 and g[2] == 2, table.concat(g, ","))
+local solo = lintGroups(3, {})
+check("groups alone", solo[1] == 1 and solo[2] == 2 and solo[3] == 3)
+
+-- lintHeld
+local held = lintHeld(4, { { 1, 2 }, { 2, 3 } }, { false, false, true, false })
+check("held through a chain of constraints", held[1] and held[2] and held[3])
+check("an assembly with no link isn't held by the others", not held[4])
+held = lintHeld(2, { { 1, 2 } }, { false, false })
+check("two loose assemblies on one hinge don't hold each other up", not held[1] and not held[2])
+held = lintHeld(3, {}, { true, false, false })
+check("an anchored assembly holds only itself", held[1] and not held[2] and not held[3])
+
+-- footPoints
+local fp = footPoints(box({ 0, 3, 0 }, { 4, 2, 4 }))
+check("flat bottom: 4 corners and the middle", #fp == 5, #fp)
+check("flat bottom height", near(fp[1].Y, 2) and near(fp[5].Y, 2), fp[1].Y)
+check("flat bottom middle", near(fp[5].X, 0) and near(fp[5].Z, 0))
+check("corners pulled 10% in", near(math.abs(fp[1].X), 1.8) and near(math.abs(fp[1].Z), 1.8), fp[1].X)
+local tilt = footPoints(box({ 0, 3, 0 }, { 4, 2, 4 }, { 0, 0, 30 }))
+check("tilted: its lowest edge only", #tilt == 2, #tilt)
+check("tilted: at the lowest height", near(tilt[1].Y, 3 - 1 - math.cos(math.rad(30))), tilt[1].Y)
+
+-- hoverVerdict
+local v, d = hoverVerdict({ 0.3, 0.5 })
+check("hovers by the nearest", v == "hovers" and near(d, 0.3), tostring(v) .. " " .. tostring(d))
+check("0.05 still rests", hoverVerdict({ 0.3, 0.05 }) == "rests")
+check("0.06 hovers", hoverVerdict({ 0.06 }) == "hovers")
+v, d = hoverVerdict({ 0.5 })
+check("hovers at exactly 0.5", v == "hovers" and near(d, 0.5))
+check("past 0.5 floats on purpose", hoverVerdict({ 0.51, 2 }) == nil)
+check("nothing below", hoverVerdict({}) == nil)
+check("slightly inside rests", hoverVerdict({ -0.004 }) == "rests")
+
+-- goalTargets
+local tg = goalTargets(true, Vector3.new(-2, 0, -2), Vector3.new(2, 1, 2))
+check("a part is reached on its top", #tg == 1 and near(tg[1].X, 0) and near(tg[1].Y, 4) and near(tg[1].Z, 0), #tg)
+tg = goalTargets(false, Vector3.new(-10, 0, -10), Vector3.new(10, 11, 10))
+check("a model is reached on its top or at its base", #tg == 2 and near(tg[1].Y, 14) and near(tg[2].Y, 3) and near(tg[2].X, 0), #tg)
+
+-- lintPoint
+local pt = lintPoint("10, -2.5, 3")
+check("a point from x,y,z", pt ~= nil and near(pt.X, 10) and near(pt.Y, -2.5) and near(pt.Z, 3))
+pt = lintPoint("[1,2,3]")
+check("a point in brackets", pt ~= nil and near(pt.X, 1) and near(pt.Z, 3))
+check("a path is not a point", lintPoint("Workspace.Map.Goal") == nil)
+check("two numbers are not a point", lintPoint("1,2") == nil)
+check("a bad number is not a point", lintPoint("1,2,x") == nil and lintPoint("1.2.3,0,0") == nil and lintPoint("1,2,3.4.5") == nil)
+check("only strings are points", lintPoint({ 1, 2, 3 }) == nil and lintPoint(nil) == nil)
+
+-- lightStacks
+local st = lightStacks({
+    { pos = Vector3.new(0, 0, 0), range = 10 },
+    { pos = Vector3.new(10, 0, 0), range = 10 },
+    { pos = Vector3.new(30, 0, 0), range = 5 },
+})
+check("a light counts itself", st[3] == 1, st[3])
+check("reaching at exactly its range", st[1] == 2 and st[2] == 2, table.concat(st, ","))
+st = lightStacks({ { pos = Vector3.new(0, 0, 0), range = 20 }, { pos = Vector3.new(15, 0, 0), range = 10 } })
+check("ranges reach one way", st[1] == 1 and st[2] == 2, table.concat(st, ","))
+
+print(("scene: %d passed, %d failed"):format(passed, failed))
+if failed > 0 then error("tests failed") end

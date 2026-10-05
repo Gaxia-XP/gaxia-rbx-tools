@@ -185,3 +185,7 @@ test("toolTimeoutMs: v7 long-running plugin commands get room to finish", () => 
   assert.equal(toolTimeoutMs("mesh_publish", {}), 120_000);
   assert.equal(toolTimeoutMs("mesh_info", {}), 30_000);
 });
+
+test("toolTimeoutMs: build lint gets 120 s (pathfinding and big scenes)", () => {
+  assert.equal(toolTimeoutMs("build_lint", {}), 120_000);
+});

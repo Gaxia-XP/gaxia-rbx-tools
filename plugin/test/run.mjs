@@ -80,6 +80,7 @@ export function creatureExamples() {
 // Each chunk runs as its own script: one Luau function holds at most 200 locals.
 export const STYLE_HELPERS = ["COMPOUND_LISTS", "newCompound", "parseSelector", "fixSelectorSpaces", "selectorSpecificity", "copyCompound", "nestSelector", "querySelectorOf", "listOf", "SCREEN_PRESETS", "screenList"];
 export const EXPORT_HELPERS = ["tidyValue", "GENERIC_NAMES", "CLASS_WORDS", "PROP_WORDS", "GEOMETRY", "CLASS_COMPONENTS", "pascal", "roleTag", "valueKey", "inferSheet"];
+export const SCENE_HELPERS = ["LINT", "lintBox", "lintPairs", "boxesTouch", "clipHalf", "polyArea", "polyCentroid", "faceOverlapArea", "coplanarFaces", "dupKey", "lintGroups", "lintHeld", "footPoints", "hoverVerdict", "goalTargets", "lintPoint", "lightStacks"];
 
 export const chunks = {
   helpers: () => [
@@ -98,6 +99,8 @@ export const chunks = {
   export: () => [...EXPORT_HELPERS.map(grab), read(join(here, "export.test.luau"))].join("\n"),
   // uikit's kit ops: name suggestions and value comparison, also plain Luau.
   kit: () => [...["splitPath", "kitDistance", "kitNear", "kitSame", "kitMissing", "kitJoin", "KIT_FACES", "kitFace"].map(grab), read(join(here, "kit.test.luau"))].join("\n"),
+  // build lint: the scene checks' geometry, plain Luau.
+  scene: () => [read(join(here, "mocks.luau")), ...SCENE_HELPERS.map(grab), read(join(here, "scene.test.luau"))].join("\n"),
   // mesh kit: the geometry behind the mesh tool; the same chunk minus the mocks runs inside Studio.
   mesh: () => [read(join(here, "mocks.luau")), section("Mesh kit", "Mesh handlers"), read(join(here, "mesh.test.luau"))].join("\n"),
   // creature examples: each runs through the plugin's own `run` op, then the

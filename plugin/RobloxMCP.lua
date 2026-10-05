@@ -3076,6 +3076,967 @@ handlers.build_scatter = function(payload)
         return out
     end)
 end
+
+-- -- lint -------------------------------------------------------------------
+-- Read-only checks of a 3D scene. The geometry below is plain Luau (the unit
+-- tests run it with datatype mocks); build_lint feeds it the place's parts and
+-- casts rays only to ask what lies under a part (terrain, meshes, any shape).
+
+-- Thresholds. [Choice] marks a number picked here, not measured; change it
+-- with the test that pins it.
+local LINT = {
+    TOUCH = 0.05, -- studs: a gap this small still touches [Choice]
+    HOVER_MAX = 0.5, -- studs: a group whose nearest surface below is farther floats on purpose [Choice]
+    PLANE_EPS = 0.01, -- studs: faces closer than this flicker against each other [Choice]
+    MIN_AREA = 0.01, -- square studs of shared face before z-fighting counts [Choice]
+    SHADOW_STACK = 4, -- shadow-casting lights that may reach one spot [Choice]
+    SMALL_PARTS = 5000, -- building skill, section 8
+    LARGE_PARTS = 20000,
+    CELL = 8, -- studs per grid cell when pairing boxes
+    BIG_CELLS = 512, -- a box over this many cells (a baseplate) is paired directly
+    MAX_ISSUES = 60,
+}
+
+-- A part's oriented box: center `c`, unit axes `ax`, half sizes `h`, and the
+-- world-aligned box `mn`..`mx` around it.
+local function lintBox(cf: CFrame, size: Vector3): any
+    local x, y, z = cf:VectorToWorldSpace(Vector3.xAxis), cf:VectorToWorldSpace(Vector3.yAxis), cf:VectorToWorldSpace(Vector3.zAxis)
+    local h = { size.X / 2, size.Y / 2, size.Z / 2 }
+    local e = Vector3.new(
+        math.abs(x.X) * h[1] + math.abs(y.X) * h[2] + math.abs(z.X) * h[3],
+        math.abs(x.Y) * h[1] + math.abs(y.Y) * h[2] + math.abs(z.Y) * h[3],
+        math.abs(x.Z) * h[1] + math.abs(y.Z) * h[2] + math.abs(z.Z) * h[3]
+    )
+    local c = cf.Position
+    return { c = c, ax = { x, y, z }, h = h, mn = c - e, mx = c + e }
+end
+
+-- Pairs {i, j} (i < j, sorted) of boxes whose world boxes, grown by eps,
+-- overlap. A uniform grid finds the candidates; a box spanning more than
+-- LINT.BIG_CELLS cells is tested against every box instead of filling the grid.
+local function lintPairs(boxes: { any }, eps: number): { { number } }
+    local count = #boxes
+    local grid: { [string]: { number } } = {}
+    local big: { number } = {}
+    for i, bx in ipairs(boxes) do
+        local x0, x1 = math.floor((bx.mn.X - eps) / LINT.CELL), math.floor((bx.mx.X + eps) / LINT.CELL)
+        local y0, y1 = math.floor((bx.mn.Y - eps) / LINT.CELL), math.floor((bx.mx.Y + eps) / LINT.CELL)
+        local z0, z1 = math.floor((bx.mn.Z - eps) / LINT.CELL), math.floor((bx.mx.Z + eps) / LINT.CELL)
+        if (x1 - x0 + 1) * (y1 - y0 + 1) * (z1 - z0 + 1) > LINT.BIG_CELLS then
+            table.insert(big, i)
+        else
+            for gx = x0, x1 do
+                for gy = y0, y1 do
+                    for gz = z0, z1 do
+                        local key = `{gx},{gy},{gz}`
+                        local cell = grid[key]
+                        if not cell then
+                            cell = {}
+                            grid[key] = cell
+                        end
+                        table.insert(cell, i)
+                    end
+                end
+            end
+        end
+    end
+    local seen: { [number]: boolean } = {}
+    local out: { { number } } = {}
+    local function consider(i: number, j: number)
+        if i == j then
+            return
+        end
+        if i > j then
+            i, j = j, i
+        end
+        local key = i * (count + 1) + j
+        if seen[key] then
+            return
+        end
+        seen[key] = true
+        local a, b = boxes[i], boxes[j]
+        if a.mn.X - eps <= b.mx.X and b.mn.X - eps <= a.mx.X
+            and a.mn.Y - eps <= b.mx.Y and b.mn.Y - eps <= a.mx.Y
+            and a.mn.Z - eps <= b.mx.Z and b.mn.Z - eps <= a.mx.Z then
+            table.insert(out, { i, j })
+        end
+    end
+    for _, cell in pairs(grid) do
+        for p = 1, #cell do
+            for q = p + 1, #cell do
+                consider(cell[p], cell[q])
+            end
+        end
+    end
+    for _, i in ipairs(big) do
+        for j = 1, count do
+            consider(i, j)
+        end
+    end
+    table.sort(out, function(p, q)
+        return p[1] < q[1] or (p[1] == q[1] and p[2] < q[2])
+    end)
+    return out
+end
+
+-- Do two oriented boxes overlap or come within eps of each other? Separating
+-- axis test over both boxes' face axes and the cross products of their edges.
+local function boxesTouch(a: any, b: any, eps: number): boolean
+    local d = b.c - a.c
+    local axes: { Vector3 } = { a.ax[1], a.ax[2], a.ax[3], b.ax[1], b.ax[2], b.ax[3] }
+    for i = 1, 3 do
+        for j = 1, 3 do
+            local cross = a.ax[i]:Cross(b.ax[j])
+            if cross.Magnitude > 1e-6 then
+                table.insert(axes, cross.Unit)
+            end
+        end
+    end
+    for _, l in ipairs(axes) do
+        local ra = a.h[1] * math.abs(a.ax[1]:Dot(l)) + a.h[2] * math.abs(a.ax[2]:Dot(l)) + a.h[3] * math.abs(a.ax[3]:Dot(l))
+        local rb = b.h[1] * math.abs(b.ax[1]:Dot(l)) + b.h[2] * math.abs(b.ax[2]:Dot(l)) + b.h[3] * math.abs(b.ax[3]:Dot(l))
+        if math.abs(d:Dot(l)) > ra + rb + eps then
+            return false
+        end
+    end
+    return true
+end
+
+-- The part of a convex polygon (a list of {x, y}) where nx*x + ny*y <= c.
+local function clipHalf(poly: { { number } }, nx: number, ny: number, c: number): { { number } }
+    local out: { { number } } = {}
+    local count = #poly
+    for i = 1, count do
+        local p, q = poly[i], poly[i % count + 1]
+        local dp, dq = nx * p[1] + ny * p[2] - c, nx * q[1] + ny * q[2] - c
+        if dp <= 0 then
+            table.insert(out, p)
+        end
+        if (dp < 0 and dq > 0) or (dp > 0 and dq < 0) then
+            local t = dp / (dp - dq)
+            table.insert(out, { p[1] + (q[1] - p[1]) * t, p[2] + (q[2] - p[2]) * t })
+        end
+    end
+    return out
+end
+
+local function polyArea(poly: { { number } }): number
+    local sum = 0
+    for i = 1, #poly do
+        local p, q = poly[i], poly[i % #poly + 1]
+        sum += p[1] * q[2] - q[1] * p[2]
+    end
+    return math.abs(sum) / 2
+end
+
+-- Centroid {x, y} of a polygon; {0, 0} when it has no area.
+local function polyCentroid(poly: { { number } }): (number, number)
+    local twice, cx, cy = 0, 0, 0
+    for i = 1, #poly do
+        local p, q = poly[i], poly[i % #poly + 1]
+        local cross = p[1] * q[2] - q[1] * p[2]
+        twice += cross
+        cx += (p[1] + q[1]) * cross
+        cy += (p[2] + q[2]) * cross
+    end
+    if twice == 0 then
+        return 0, 0
+    end
+    return cx / (3 * twice), cy / (3 * twice)
+end
+
+-- Shared area of face `ka` of box a and face `kb` of box b, both facing `n`
+-- and lying in one plane (b's face clipped to a's face rectangle), and the
+-- world point at the middle of that shared area.
+local function faceOverlapArea(a: any, ka: number, b: any, kb: number, n: Vector3): (number, Vector3)
+    local i1, i2 = ka % 3 + 1, (ka + 1) % 3 + 1
+    local j1, j2 = kb % 3 + 1, (kb + 1) % 3 + 1
+    local e1, e2 = a.ax[i1], a.ax[i2]
+    local fa = a.c + n * a.h[ka]
+    local fb = b.c + n * b.h[kb]
+    local poly: { { number } } = {}
+    for _, s in ipairs({ { 1, 1 }, { -1, 1 }, { -1, -1 }, { 1, -1 } }) do
+        local p = fb + b.ax[j1] * (s[1] * b.h[j1]) + b.ax[j2] * (s[2] * b.h[j2]) - fa
+        table.insert(poly, { p:Dot(e1), p:Dot(e2) })
+    end
+    local hx, hy = a.h[i1], a.h[i2]
+    poly = clipHalf(poly, 1, 0, hx)
+    poly = clipHalf(poly, -1, 0, hx)
+    poly = clipHalf(poly, 0, 1, hy)
+    poly = clipHalf(poly, 0, -1, hy)
+    local cx, cy = polyCentroid(poly)
+    return polyArea(poly), fa + e1 * cx + e2 * cy
+end
+
+-- Every place where a face of box a and a face of box b lie in one plane and
+-- face the same way (they z-fight there), largest first, as {area, normal,
+-- center, depth}. Faces that meet back to back face away and don't count.
+local function coplanarFaces(a: any, b: any, eps: number): { any }
+    local out: { any } = {}
+    for ka = 1, 3 do
+        for _, sa in ipairs({ 1, -1 }) do
+            local n = a.ax[ka] * sa
+            local planeA = n:Dot(a.c) + a.h[ka]
+            for kb = 1, 3 do
+                if math.abs(n:Dot(b.ax[kb])) > 1 - 1e-4 then
+                    local planeB = n:Dot(b.c) + b.h[kb]
+                    if math.abs(planeA - planeB) < eps then
+                        local area, center = faceOverlapArea(a, ka, b, kb, n)
+                        if area > 0 then
+                            -- depth: how far in from the face both parts still are
+                            table.insert(out, { area = area, normal = n, center = center, depth = math.min(a.h[ka], b.h[kb]) })
+                        end
+                    end
+                end
+            end
+        end
+    end
+    table.sort(out, function(p, q)
+        return p.area > q.area
+    end)
+    return out
+end
+
+-- Parts with equal keys have the same kind (class plus shape or mesh), size
+-- and placement, to a thousandth of a stud.
+local function dupKey(kind: string, cf: CFrame, size: Vector3): string
+    local x, y, p = cf:VectorToWorldSpace(Vector3.xAxis), cf:VectorToWorldSpace(Vector3.yAxis), cf.Position
+    local function q(v: number): number
+        return math.round(v * 1000)
+    end
+    return string.format("%s|%d,%d,%d|%d,%d,%d|%d,%d,%d|%d,%d,%d", kind,
+        q(p.X), q(p.Y), q(p.Z), q(size.X), q(size.Y), q(size.Z), q(x.X), q(x.Y), q(x.Z), q(y.X), q(y.Y), q(y.Z))
+end
+
+-- Union-find over `count` items: each item's group id is the smallest index
+-- among the items its links join.
+local function lintGroups(count: number, links: { { number } }): { number }
+    local parent: { number } = table.create(count, 0)
+    for i = 1, count do
+        parent[i] = i
+    end
+    local function find(i: number): number
+        while parent[i] ~= i do
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        end
+        return i
+    end
+    for _, link in ipairs(links) do
+        local a, b = find(link[1]), find(link[2])
+        if a < b then
+            parent[b] = a
+        elseif b < a then
+            parent[a] = b
+        end
+    end
+    local out: { number } = table.create(count, 0)
+    for i = 1, count do
+        out[i] = find(i)
+    end
+    return out
+end
+
+-- Which of `count` assemblies are held: those linked, directly or through
+-- other assemblies, to a seed (an anchored one, a vehicle, a mover). Two
+-- loose assemblies on one hinge hold nothing.
+local function lintHeld(count: number, links: { { number } }, seeds: { boolean }): { boolean }
+    local groupOf = lintGroups(count, links)
+    local seeded: { [number]: boolean } = {}
+    for i = 1, count do
+        if seeds[i] then
+            seeded[groupOf[i]] = true
+        end
+    end
+    local out: { boolean } = table.create(count, false)
+    for i = 1, count do
+        out[i] = seeded[groupOf[i]] == true
+    end
+    return out
+end
+
+-- Where to cast rays down from under a box: its lowest corners (pulled 10%
+-- toward the middle so a ray doesn't graze an edge) and, under a flat bottom,
+-- its middle; all at the lowest corner's height.
+local function footPoints(b: any): { Vector3 }
+    local corners: { Vector3 } = {}
+    for _, s in ipairs({ { 1, 1, 1 }, { 1, 1, -1 }, { 1, -1, 1 }, { 1, -1, -1 }, { -1, 1, 1 }, { -1, 1, -1 }, { -1, -1, 1 }, { -1, -1, -1 } }) do
+        table.insert(corners, b.c + b.ax[1] * (s[1] * b.h[1]) + b.ax[2] * (s[2] * b.h[2]) + b.ax[3] * (s[3] * b.h[3]))
+    end
+    local low = math.huge
+    for _, p in ipairs(corners) do
+        low = math.min(low, p.Y)
+    end
+    local out: { Vector3 } = {}
+    local sx, sz = 0, 0
+    for _, p in ipairs(corners) do
+        if p.Y <= low + LINT.TOUCH then
+            table.insert(out, Vector3.new(p.X + (b.c.X - p.X) * 0.1, low, p.Z + (b.c.Z - p.Z) * 0.1))
+            sx += p.X
+            sz += p.Z
+        end
+    end
+    local k = #out
+    if k >= 3 then
+        table.insert(out, Vector3.new(sx / k, low, sz / k))
+    end
+    return out
+end
+
+-- From the drops under a group's lowest parts: "rests" when one meets a
+-- surface within LINT.TOUCH, "hovers" with the gap when the nearest surface is
+-- within LINT.HOVER_MAX, else nil (nothing near below: it floats on purpose).
+local function hoverVerdict(dists: { number }): (string?, number?)
+    local nearest = math.huge
+    for _, d in ipairs(dists) do
+        if d <= LINT.TOUCH then
+            return "rests", d
+        end
+        nearest = math.min(nearest, d)
+    end
+    if nearest <= LINT.HOVER_MAX then
+        return "hovers", nearest
+    end
+    return nil, nil
+end
+
+-- Where a walking path may end to reach a goal with bounds mn..mx: a part is a
+-- place to stand, so its top; a model or folder is reached at its top or at
+-- its base (a house through its door). Pathfinding drops each point onto the
+-- surface below it.
+local function goalTargets(standOn: boolean, mn: Vector3, mx: Vector3): { Vector3 }
+    local x, z = (mn.X + mx.X) / 2, (mn.Z + mx.Z) / 2
+    local top = Vector3.new(x, mx.Y + 3, z)
+    if standOn then
+        return { top }
+    end
+    return { top, Vector3.new(x, mn.Y + 3, z) }
+end
+
+-- "x,y,z" (spaces and brackets allowed) as a point, else nil: goals and
+-- `start` take a point where no part marks the spot.
+local function lintPoint(s: any): Vector3?
+    if type(s) ~= "string" then
+        return nil
+    end
+    local x, y, z = string.match(s, "^%s*%[?%s*([%-%d%.]+)%s*,%s*([%-%d%.]+)%s*,%s*([%-%d%.]+)%s*%]?%s*$")
+    if not x then
+        return nil
+    end
+    local px, py, pz = tonumber(x), tonumber(y), tonumber(z)
+    if px and py and pz then
+        return Vector3.new(px, py, pz)
+    end
+    return nil
+end
+
+-- For each light {pos, range}, how many of the lights reach its position
+-- (itself included): a crowded spot renders every one of their shadow maps.
+local function lightStacks(lights: { any }): { number }
+    local out: { number } = {}
+    for i, a in ipairs(lights) do
+        local reach = 0
+        for _, b in ipairs(lights) do
+            if (a.pos - b.pos).Magnitude <= b.range then
+                reach += 1
+            end
+        end
+        out[i] = reach
+    end
+    return out
+end
+
+-- build lint: report what looks or plays wrong in the scene, with the fix.
+-- Every part in Workspace takes part in touching and light stacking, so a sign
+-- on a wall outside `paths` still holds it up; issues are reported only for
+-- what lies under `paths` (default: all of Workspace).
+handlers.build_lint = function(payload)
+    local errors: { string } = {}
+    local isRoot: { [Instance]: boolean } = {}
+    if payload.paths == nil then
+        isRoot[workspace] = true
+    else
+        local found, missing = resolveMany(payload.paths)
+        for _, p in ipairs(missing) do
+            table.insert(errors, `not found: {p}`)
+        end
+        for _, inst in ipairs(found) do
+            if inst == workspace or inst:IsDescendantOf(workspace) then
+                isRoot[inst] = true
+            else
+                table.insert(errors, `not in Workspace: {pathOf(inst)}`)
+            end
+        end
+        if next(isRoot) == nil then
+            return { error = "nothing to check (" .. table.concat(errors, "; ") .. "): give `paths` in Workspace, or none for all of it" }
+        end
+    end
+    -- Goals: paths, or "x,y,z" points where no part marks the spot
+    local goalPaths: { any } = {}
+    local pointGoals: { any } = {}
+    for _, g in ipairs(listOf(payload.goals)) do
+        local point = lintPoint(g)
+        if point then
+            table.insert(pointGoals, { label = g, at = { point } })
+        else
+            table.insert(goalPaths, g)
+        end
+    end
+    local goals, missingGoals = resolveMany(goalPaths)
+    for _, p in ipairs(missingGoals) do
+        table.insert(errors, `goal not found: {p}`)
+    end
+
+    -- Collect. Left out: what moves with a player or isn't scenery (models with
+    -- a Humanoid, tools, accessories, the camera, Terrain) and the MCP debug
+    -- folders.
+    local parts: { BasePart } = {}
+    local inRoots: { boolean } = {}
+    local lights: { any } = {}
+    local spawns: { SpawnLocation } = {}
+    local seats: { BasePart } = {}
+    local constraints: { Constraint } = {}
+    local characters = 0
+    local stack: { any } = { { inst = workspace, inside = isRoot[workspace] == true } }
+    while #stack > 0 do
+        local top = table.remove(stack) :: any
+        local inst: Instance, inside: boolean = top.inst, top.inside
+        if inst:IsA("Terrain") or inst:IsA("Camera") or inst:IsA("Tool") or inst:IsA("Accoutrement")
+            or (inst.Parent == workspace and string.sub(inst.Name, 1, 6) == "__MCP_") then
+            continue
+        end
+        -- (Workspace is a Model too: a stray Humanoid in it doesn't make the
+        -- whole scene a character)
+        if inst ~= workspace and inst:IsA("Model") and inst:FindFirstChildOfClass("Humanoid") then
+            if inside then
+                characters += 1
+            end
+            continue
+        end
+        if inst:IsA("BasePart") then
+            table.insert(parts, inst)
+            table.insert(inRoots, inside)
+            if inst:IsA("SpawnLocation") and inst.Enabled then
+                table.insert(spawns, inst)
+            elseif inst:IsA("VehicleSeat") then
+                table.insert(seats, inst)
+            end
+        elseif inst:IsA("Light") then
+            table.insert(lights, { light = inst, inside = inside })
+        elseif inst:IsA("Constraint") and inst.Enabled then
+            table.insert(constraints, inst)
+        end
+        local kids = inst:GetChildren()
+        for k = #kids, 1, -1 do
+            table.insert(stack, { inst = kids[k], inside = inside or isRoot[kids[k]] == true })
+        end
+    end
+
+    local issues: { any } = {}
+    local counts: { [string]: number } = {}
+    local notes: { string } = {}
+    local function report(code: string, inst: Instance | string, detail: string)
+        counts[code] = (counts[code] or 0) + 1
+        if #issues < LINT.MAX_ISSUES then
+            table.insert(issues, { issue = code, path = if type(inst) == "string" then inst else pathOf(inst), detail = detail })
+        end
+    end
+
+    local n = #parts
+    local boxes: { any } = table.create(n)
+    local fixed: { boolean } = table.create(n, false)
+    local shown: { boolean } = table.create(n, false)
+    local block: { boolean } = table.create(n, false)
+    local byClass: { [string]: number } = {}
+    local checked, unanchored, noQuery, otherShapes = 0, 0, 0, 0
+    for i, p in ipairs(parts) do
+        boxes[i] = lintBox(p.CFrame, p.Size)
+        fixed[i] = p.Anchored
+        shown[i] = p.Transparency < 1
+        block[i] = p:IsA("Part") and p.Shape == Enum.PartType.Block
+        if inRoots[i] then
+            checked += 1
+            byClass[p.ClassName] = (byClass[p.ClassName] or 0) + 1
+            if not p.Anchored then
+                unanchored += 1
+            end
+            if not p.CanQuery then
+                noQuery += 1
+            end
+            if not block[i] then
+                otherShapes += 1
+            end
+        end
+    end
+    local firstRoot: Instance = next(isRoot) :: any
+
+    -- part_budget (building skill, section 8)
+    if checked > LINT.SMALL_PARTS then
+        local over = if checked > LINT.LARGE_PARTS
+            then `over the large-map budget ({LINT.LARGE_PARTS})`
+            else `over the small-map budget ({LINT.SMALL_PARTS}); fine for a large map (up to {LINT.LARGE_PARTS})`
+        local stream = if workspace.StreamingEnabled then "" else "; Workspace.StreamingEnabled is off, so every part loads at once"
+        report("part_budget", firstRoot, `{checked} parts: {over}. Merge repeated detail into unions, meshes or voxels{stream}`)
+    end
+
+    -- unreachable: walking paths from each SpawnLocation (or `start`) to each
+    -- goal
+    local hint: string? = nil
+    local targets: { any } = {}
+    for _, goal in ipairs(goals) do
+        local mn, mx = computeBounds(goal)
+        if mn and mx then
+            table.insert(targets, { label = goal, at = goalTargets(goal:IsA("BasePart"), mn, mx) })
+        else
+            table.insert(errors, `goal has no parts: {pathOf(goal)}`)
+        end
+    end
+    for _, t in ipairs(pointGoals) do
+        table.insert(targets, t)
+    end
+    local starts: { any } = {}
+    if payload.start ~= nil then
+        local point = lintPoint(payload.start)
+        local from = if point then nil else resolvePath(tostring(payload.start))
+        local mn: Vector3?, mx: Vector3? = nil, nil
+        if from then
+            mn, mx = computeBounds(from)
+        end
+        if point then
+            table.insert(starts, { label = tostring(payload.start), at = point })
+        elseif from and mn and mx then
+            table.insert(starts, { label = pathOf(from), at = goalTargets(true, mn, mx)[1] })
+        elseif from then
+            table.insert(errors, `start has no parts: {pathOf(from)}`)
+        else
+            table.insert(errors, `start not found: {payload.start}`)
+        end
+    else
+        for _, spawn in ipairs(spawns) do
+            table.insert(starts, { label = pathOf(spawn), at = spawn.Position + Vector3.new(0, spawn.Size.Y / 2 + 3, 0) })
+        end
+    end
+    if payload.goals == nil then
+        hint = "pass goals (parts to stand on, models to reach, or \"x,y,z\" points) to check walking paths from each SpawnLocation"
+    elseif #targets > 0 and #starts == 0 and payload.start == nil then
+        table.insert(notes, "unreachable: no enabled SpawnLocation in Workspace, so walking paths were not checked; pass `start`")
+    end
+    if #targets > 10 then
+        table.insert(notes, "unreachable: checked the first 10 goals")
+    end
+    if #targets > 0 and #starts > 3 then
+        table.insert(notes, "unreachable: checked from the first 3 SpawnLocations")
+    end
+    for si = 1, math.min(#starts, 3) do
+        local from = starts[si]
+        for ti = 1, math.min(#targets, 10) do
+            local t = targets[ti]
+            local status: string? = nil
+            for _, at in ipairs(t.at) do
+                local path = PathfindingService:CreatePath({ AgentRadius = 2, AgentHeight = 5, AgentCanJump = true, AgentJumpHeight = 7.2, AgentMaxSlope = 89 })
+                local ok = pcall(function()
+                    path:ComputeAsync(from.at, at)
+                end)
+                if ok and path.Status == Enum.PathStatus.Success then
+                    status = nil
+                    break
+                end
+                status = if ok then path.Status.Name else "ComputeAsync failed"
+            end
+            if status then
+                report("unreachable", t.label, `no walking path from {from.label} ({status}); pathfinding rarely routes jumps, so check each gap on the way by hand (a jump is about 7 studs up and 8 across)`)
+            end
+        end
+    end
+
+    -- hover_gap: groups of touching anchored, visible parts whose lowest parts
+    -- stop just short of the surface under them
+    local pairList = lintPairs(boxes, LINT.TOUCH)
+    local links: { { number } } = {}
+    for _, pr in ipairs(pairList) do
+        local i, j = pr[1], pr[2]
+        if fixed[i] and fixed[j] and shown[i] and shown[j] and boxesTouch(boxes[i], boxes[j], LINT.TOUCH) then
+            table.insert(links, pr)
+        end
+    end
+    local groupOf = lintGroups(n, links)
+    local members: { [number]: { number } } = {}
+    local order: { number } = {}
+    for i = 1, n do
+        if fixed[i] and shown[i] then
+            local list = members[groupOf[i]]
+            if not list then
+                list = {}
+                members[groupOf[i]] = list
+                table.insert(order, groupOf[i])
+            end
+            table.insert(list, i)
+        end
+    end
+    local params = RaycastParams.new()
+    params.FilterType = Enum.RaycastFilterType.Exclude
+    params.IgnoreWater = true
+    -- How far below `at` the first visible surface is (rays pass through
+    -- invisible parts), or nil when there is none within reach.
+    local function surfaceBelow(at: Vector3, ignore: BasePart): (number?, Instance?)
+        local skip: { Instance } = { ignore }
+        local origin = at + Vector3.new(0, 0.01, 0)
+        for _ = 1, 5 do
+            params.FilterDescendantsInstances = skip
+            local hit = workspace:Raycast(origin, Vector3.new(0, -(LINT.HOVER_MAX + 0.11), 0), params)
+            if not hit then
+                return nil, nil
+            end
+            local hp = hit.Instance
+            if hp:IsA("BasePart") and hp.Transparency >= 1 then
+                table.insert(skip, hp)
+            else
+                return at.Y - hit.Position.Y, hp
+            end
+        end
+        return nil, nil
+    end
+    local partsIn: { [Instance]: number } = {} -- BaseParts per Model, counted once
+    for _, gid in ipairs(order) do
+        local list = members[gid]
+        local reported = false
+        for _, i in ipairs(list) do
+            reported = reported or inRoots[i]
+        end
+        if not reported then
+            continue
+        end
+        local low = math.huge
+        for _, i in ipairs(list) do
+            low = math.min(low, boxes[i].mn.Y)
+        end
+        local dists: { number } = {}
+        local nearest, under = math.huge, nil
+        local feet = 0
+        for _, i in ipairs(list) do
+            if boxes[i].mn.Y <= low + LINT.TOUCH and feet < 64 then
+                feet += 1
+                for _, at in ipairs(footPoints(boxes[i])) do
+                    local d, hp = surfaceBelow(at, parts[i])
+                    if d then
+                        table.insert(dists, d)
+                        if d < nearest then
+                            nearest, under = d, hp
+                        end
+                    end
+                end
+            end
+        end
+        local verdict, gap = hoverVerdict(dists)
+        if verdict == "hovers" and gap then
+            -- Name it by the model it makes up, else by its biggest part.
+            local biggest, volume = list[1], -1
+            for _, i in ipairs(list) do
+                local s = parts[i].Size
+                if s.X * s.Y * s.Z > volume then
+                    biggest, volume = i, s.X * s.Y * s.Z
+                end
+            end
+            local target: Instance = parts[biggest]
+            local model = parts[biggest]:FindFirstAncestorWhichIsA("Model")
+            if model and model ~= workspace then
+                local inModel = partsIn[model]
+                if inModel == nil then
+                    local count = 0
+                    for _, d in ipairs(model:GetDescendants()) do
+                        if d:IsA("BasePart") then
+                            count += 1
+                        end
+                    end
+                    partsIn[model] = count
+                    inModel = count
+                end
+                local whole = inModel == #list
+                for _, i in ipairs(list) do
+                    whole = whole and parts[i]:IsDescendantOf(model)
+                end
+                if whole then
+                    target = model
+                end
+            end
+            local g3 = r3(gap)
+            local others = if target:IsA("Model") or #list == 1 then "" else ` with its {#list - 1} touching part(s)`
+            report("hover_gap", target, `sits {g3} studs above {pathOf(under) or "the surface below"}: move it down {g3}{others} (build pivot offset [0, -{g3}, 0]); ignore this if it floats on purpose`)
+        end
+    end
+
+    -- will_fall: unanchored assemblies that nothing anchored holds, directly or
+    -- through enabled constraints (a door on a hinge in an anchored frame). A
+    -- vehicle seat, or a constraint on one attachment (a mover), makes its
+    -- assemblies a mechanism.
+    local rootIndex: { [BasePart]: number } = {}
+    local roots: { BasePart } = {}
+    local seeds: { boolean } = {}
+    local function rootOf(host: Instance?): number?
+        local root = if host and host:IsA("BasePart") then host.AssemblyRootPart else nil
+        if not root then
+            return nil
+        end
+        local known = rootIndex[root]
+        if known then
+            return known
+        end
+        table.insert(roots, root)
+        local k = #roots
+        rootIndex[root] = k
+        seeds[k] = root.Anchored
+        return k
+    end
+    local candidates: { number } = {}
+    for i, p in ipairs(parts) do
+        local k = if inRoots[i] and not p.Anchored then rootOf(p) else nil
+        if k then
+            table.insert(candidates, k)
+        end
+    end
+    for _, seat in ipairs(seats) do
+        local k = rootOf(seat)
+        if k then
+            seeds[k] = true
+        end
+    end
+    local holdLinks: { { number } } = {}
+    local linked: { [number]: boolean } = {}
+    for _, c in ipairs(constraints) do
+        local a = rootOf(if c.Attachment0 then c.Attachment0.Parent else nil)
+        local b = rootOf(if c.Attachment1 then c.Attachment1.Parent else nil)
+        if a and b then
+            table.insert(holdLinks, { a, b })
+            linked[a], linked[b] = true, true
+        elseif a or b then
+            seeds[(a or b) :: number] = true
+        end
+    end
+    local heldBy = lintHeld(#roots, holdLinks, seeds)
+    local looseCount: { [number]: number } = {}
+    local looseOrder: { number } = {}
+    for _, k in ipairs(candidates) do
+        if not heldBy[k] then
+            if not looseCount[k] then
+                looseCount[k] = 0
+                table.insert(looseOrder, k)
+            end
+            looseCount[k] += 1
+        end
+    end
+    for _, k in ipairs(looseOrder) do
+        local c = looseCount[k]
+        local fix = if linked[k]
+            then "anchor the part its constraints should hang from"
+            else "anchor it"
+        report("will_fall", roots[k], `unanchored, and nothing anchored holds it{if linked[k] then ", not even through its constraints" else ""} ({c} part{if c == 1 then "" else "s"}): it falls or gets pushed when the game runs; {fix} (instance set Anchored true) unless it should move`)
+    end
+
+    -- duplicate: same kind, size and placement
+    local firstAt: { [string]: number } = {}
+    for i, p in ipairs(parts) do
+        local kind = p.ClassName
+        if p:IsA("Part") then
+            kind ..= ":" .. p.Shape.Name
+        elseif p:IsA("MeshPart") then
+            kind ..= ":" .. p.MeshId
+        end
+        local key = dupKey(kind, p.CFrame, p.Size)
+        local first = firstAt[key]
+        if not first then
+            firstAt[key] = i
+        elseif inRoots[i] or inRoots[first] then
+            local keep, extra = if inRoots[i] then first else i, if inRoots[i] then i else first
+            report("duplicate", parts[extra], `same size and place as {pathOf(parts[keep])}: delete one (instance delete)`)
+        end
+    end
+
+    -- z_fighting: two visible block parts with a face in one plane that look
+    -- different there
+    local function looksDifferent(p: BasePart, q: BasePart): boolean
+        if p.Material ~= q.Material or p.MaterialVariant ~= q.MaterialVariant then
+            return true
+        end
+        if math.abs(p.Transparency - q.Transparency) > 0.001 or math.abs(p.Reflectance - q.Reflectance) > 0.001 then
+            return true
+        end
+        local a, b = p.Color, q.Color
+        if math.abs(a.R - b.R) + math.abs(a.G - b.G) + math.abs(a.B - b.B) > 0.006 then
+            return true
+        end
+        return p:FindFirstChildWhichIsA("Decal") ~= nil or q:FindFirstChildWhichIsA("Decal") ~= nil
+    end
+    -- A shared face pressed against something visible is hidden (two parts on
+    -- one floor share their bottom face), so its flicker never shows. Block
+    -- parts press where their box is. Terrain, meshes and other shapes are
+    -- found by a ray from inside both parts out through the face: box queries
+    -- never return terrain, and a ray never sees what it starts inside.
+    local probe = OverlapParams.new()
+    probe.FilterType = Enum.RaycastFilterType.Exclude
+    local reach = RaycastParams.new()
+    reach.FilterType = Enum.RaycastFilterType.Exclude
+    reach.IgnoreWater = true
+    local function hidden(face: any, p: BasePart, q: BasePart): boolean
+        local at, normal = face.center, face.normal
+        probe.FilterDescendantsInstances = { p, q }
+        for _, other in ipairs(workspace:GetPartBoundsInBox(CFrame.new(at + normal * 0.03), Vector3.new(0.02, 0.02, 0.02), probe)) do
+            if other.Transparency < 1 and other:IsA("Part") and other.Shape == Enum.PartType.Block then
+                return true
+            end
+        end
+        local skip: { Instance } = { p, q }
+        for _ = 1, 3 do
+            reach.FilterDescendantsInstances = skip
+            local hit = workspace:Raycast(at - normal * face.depth, normal * (face.depth + 0.05), reach)
+            if not hit then
+                return false
+            end
+            local hp = hit.Instance
+            if hp:IsA("Terrain") or not hp:IsA("BasePart") or hp.Transparency < 1 then
+                return true
+            end
+            table.insert(skip, hp)
+        end
+        return false
+    end
+    for _, pr in ipairs(pairList) do
+        local i, j = pr[1], pr[2]
+        if (inRoots[i] or inRoots[j]) and block[i] and block[j] and shown[i] and shown[j] and looksDifferent(parts[i], parts[j]) then
+            for _, face in ipairs(coplanarFaces(boxes[i], boxes[j], LINT.PLANE_EPS)) do
+                if face.area > LINT.MIN_AREA and not hidden(face, parts[i], parts[j]) then
+                    local here, there = if inRoots[i] then i else j, if inRoots[i] then j else i
+                    local facing = string.format("[%.2f, %.2f, %.2f]", face.normal.X, face.normal.Y, face.normal.Z)
+                    report("z_fighting", parts[here], `a face lies in one plane with {pathOf(parts[there])}'s, overlapping {r3(face.area)} sq studs (facing {facing}): they flicker; move one at least 0.02 studs out along that face, or trim the overlap`)
+                    break
+                end
+            end
+        end
+    end
+
+    -- shadow_lights: every shadow-casting light in Workspace counts toward a
+    -- spot's stack; only lights under `paths` are reported
+    local shadow: { any } = {}
+    local litInside = 0
+    for _, entry in ipairs(lights) do
+        local light = entry.light :: any
+        local host = (entry.light :: Instance).Parent
+        local pos: Vector3? = nil
+        if host and host:IsA("BasePart") then
+            pos = host.Position
+        elseif host and host:IsA("Attachment") then
+            pos = host.WorldPosition
+        end
+        if entry.inside then
+            litInside += 1
+        end
+        if pos and light.Enabled and light.Shadows and light.Brightness > 0 and light.Range > 0 then
+            table.insert(shadow, { light = entry.light, inside = entry.inside, pos = pos, range = light.Range })
+        end
+    end
+    local stacks = lightStacks(shadow)
+    local byStack: { number } = {}
+    for i = 1, #shadow do
+        table.insert(byStack, i)
+    end
+    table.sort(byStack, function(a, b)
+        return stacks[a] > stacks[b] or (stacks[a] == stacks[b] and a < b)
+    end)
+    local covered: { boolean } = table.create(#shadow, false)
+    local worst, shadowInside = 0, 0
+    for _, i in ipairs(byStack) do
+        if shadow[i].inside then
+            shadowInside += 1
+            worst = math.max(worst, stacks[i])
+            if stacks[i] > LINT.SHADOW_STACK and not covered[i] then
+                report("shadow_lights", shadow[i].light, `{stacks[i]} shadow-casting lights reach this spot (budget {LINT.SHADOW_STACK}): turn Shadows off on the ones that matter least`)
+                for j, other in ipairs(shadow) do
+                    if (shadow[i].pos - other.pos).Magnitude <= other.range then
+                        covered[j] = true
+                    end
+                end
+            end
+        end
+    end
+
+    -- triangles (stats only): unions report their own count; each distinct mesh
+    -- is read once through EditableMesh, within 3 seconds
+    local unionTris, meshTris, unread = 0, 0, 0
+    local meshSeen: { [string]: boolean } = {}
+    local started = os.clock()
+    for i, p in ipairs(parts) do
+        if not inRoots[i] then
+            continue
+        end
+        if p:IsA("UnionOperation") then
+            local ok, tris = pcall(function()
+                return (p :: any).TriangleCount
+            end)
+            if ok and type(tris) == "number" then
+                unionTris += tris
+            else
+                unread += 1
+            end
+        elseif p:IsA("MeshPart") then
+            local id = if p.MeshId ~= "" then p.MeshId else pathOf(p) :: string
+            if not meshSeen[id] then
+                meshSeen[id] = true
+                local ok, mesh = false, nil
+                if os.clock() - started < 3 then
+                    ok, mesh = pcall(function()
+                        return AssetService:CreateEditableMeshAsync(p.MeshContent)
+                    end)
+                end
+                if ok and mesh then
+                    meshTris += #mesh:GetFaces()
+                    mesh:Destroy()
+                else
+                    unread += 1
+                end
+            end
+        end
+    end
+
+    if payload.paths == nil then
+        table.insert(notes, 1, "checked all of Workspace: pass `paths` to check one zone")
+    end
+    if otherShapes > 0 then
+        table.insert(notes, `z_fighting: only block parts are compared; {otherShapes} other part(s) (wedges, cylinders, meshes, unions) were not`)
+    end
+    if noQuery > 0 then
+        table.insert(notes, `hover_gap: rays don't see the {noQuery} part(s) with CanQuery off, so a part resting only on one of those may be missed`)
+    end
+    if characters > 0 then
+        table.insert(notes, `{characters} model(s) with a Humanoid were left out`)
+    end
+    if unread > 0 then
+        table.insert(notes, `triangles: {unread} mesh(es) or union(s) couldn't be read (another creator's asset, or past the 3 s budget)`)
+    end
+    local out: any = {
+        checked = checked,
+        issues = issues,
+        counts = counts,
+        stats = {
+            parts = checked,
+            by_class = byClass,
+            unanchored = unanchored,
+            lights = litInside,
+            shadow_lights = shadowInside,
+            max_shadow_stack = worst,
+            union_triangles = unionTris,
+            unique_mesh_triangles = meshTris,
+            meshes_unread = unread,
+            streaming = workspace.StreamingEnabled,
+        },
+    }
+    if #notes > 0 then
+        out.notes = notes
+    end
+    if hint then
+        out.hint = hint
+    end
+    return withErrors(out, errors)
+end
+
 end -- build
 
 -- ---------------------------------------------------------------------------
