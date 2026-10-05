@@ -3098,6 +3098,17 @@ local LINT = {
     MAX_ISSUES = 60,
     MID_LIGHTS = 300, -- up to this many shadow lights, spots between them are measured too [Choice]
     PATH_SECONDS = 60, -- pathfinding stops after this, well inside the 120 s reply budget [Choice]
+    SOLID = 0.5, -- terrain occupancy at a part's centre that counts as buried in it [Choice]
+    -- Words in a floating structure's names (or its folders') that say it
+    -- floats on purpose: sky decor, flying things, obby courses [Choice]
+    FLOAT_WORDS = {
+        cloud = true, sky = true, star = true, sun = true, moon = true, planet = true, bird = true,
+        balloon = true, kite = true, blimp = true, airship = true, airplane = true, jet = true,
+        drone = true, ufo = true, orb = true, halo = true, rainbow = true,
+        float = true, floating = true, hover = true, hovering = true, fly = true, flying = true,
+        obby = true, stage = true, checkpoint = true, platform = true, parkour = true, jump = true,
+        kill = true, lava = true,
+    } :: { [string]: boolean },
 }
 
 -- A part's oriented box: center `c`, unit axes `ax`, half sizes `h`, and the
@@ -3434,6 +3445,69 @@ local function hoverVerdict(dists: { number }): (string?, number?)
         return "hovers", nearest
     end
     return nil, nil
+end
+
+-- The gap under a structure that floats: the nearest surface below, when it is
+-- farther than LINT.HOVER_MAX. Nil when it rests or hovers (hover_gap's job)
+-- or when nothing is below at all (it is the ground of its area).
+local function floatVerdict(dists: { number }): number?
+    local nearest: number? = nil
+    for _, d in ipairs(dists) do
+        if d <= LINT.HOVER_MAX then
+            return nil
+        end
+        nearest = math.min(nearest or d, d)
+    end
+    return nearest
+end
+
+-- A name's whole words in lower case: "FloatingIsland2" -> floating, island;
+-- "UFO_Ship" -> ufo, ship.
+local function nameWords(name: string): { string }
+    local out: { string } = {}
+    local spaced = string.gsub(string.gsub(name, "(%u)(%u%l)", "%1 %2"), "(%l)(%u)", "%1 %2")
+    for word in string.gmatch(spaced, "%a+") do
+        table.insert(out, string.lower(word))
+    end
+    return out
+end
+
+-- Why a floating structure looks intended, or nil: the FloatsOnPurpose
+-- attribute, a name in LINT.FLOAT_WORDS (plurals too), or no part that
+-- collides (decor).
+local function floatReason(marked: boolean, collides: boolean, words: { string }): string?
+    if marked then
+        return "FloatsOnPurpose"
+    end
+    for _, w in ipairs(words) do
+        local single = if string.sub(w, -1) == "s" then string.sub(w, 1, -2) else w
+        if LINT.FLOAT_WORDS[w] then
+            return `named "{w}"`
+        elseif LINT.FLOAT_WORDS[single] then
+            return `named "{single}"`
+        end
+    end
+    if not collides then
+        return "doesn't collide"
+    end
+    return nil
+end
+
+-- Rays from a box's centre that reach just past each face and each corner:
+-- terrain a part touches lies on one of them (a ray never sees terrain it
+-- starts inside, so a buried centre is checked apart).
+local function terrainProbes(b: any): { Vector3 }
+    local out: { Vector3 } = {}
+    for k = 1, 3 do
+        local v = b.ax[k] * (b.h[k] + LINT.TOUCH)
+        table.insert(out, v)
+        table.insert(out, -v)
+    end
+    for _, s in ipairs({ { 1, 1, 1 }, { 1, 1, -1 }, { 1, -1, 1 }, { 1, -1, -1 }, { -1, 1, 1 }, { -1, 1, -1 }, { -1, -1, 1 }, { -1, -1, -1 } }) do
+        local v = b.ax[1] * (s[1] * b.h[1]) + b.ax[2] * (s[2] * b.h[2]) + b.ax[3] * (s[3] * b.h[3])
+        table.insert(out, v + v.Unit * LINT.TOUCH)
+    end
+    return out
 end
 
 -- Where a walking path may end to reach a goal with bounds mn..mx: a part is a

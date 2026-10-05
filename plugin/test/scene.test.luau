@@ -319,5 +319,47 @@ check("the cap can land mid-turn", #picked == 4 and cut == 2 and picked[2].path 
 picked, cut = lintPick({ { issue = "duplicate", path = "D1" } }, 60)
 check("under the cap nothing is cut", #picked == 1 and cut == 0, cut)
 
+-- nameWords: whole lower-case words of a name
+check("words split on case and digits", same(nameWords("FloatingIsland2"), { "floating", "island" }), table.concat(nameWords("FloatingIsland2"), ","))
+check("words split on an acronym and _", same(nameWords("UFO_Ship"), { "ufo", "ship" }), table.concat(nameWords("UFO_Ship"), ","))
+check("one word", same(nameWords("cloud"), { "cloud" }))
+check("empty name", same(nameWords(""), {}))
+check("SunRoof is two words", same(nameWords("SunRoof"), { "sun", "roof" }), table.concat(nameWords("SunRoof"), ","))
+
+-- floatReason: why a floating structure looks intended, or nil
+check("marked comes first", floatReason(true, false, { "cloud" }) == "FloatsOnPurpose")
+check("a name comes before collision", floatReason(false, false, { "cloud" }) == 'named "cloud"', floatReason(false, false, { "cloud" }))
+check("a plural name", floatReason(false, true, { "clouds" }) == 'named "cloud"', floatReason(false, true, { "clouds" }))
+check("obby stages", floatReason(false, true, nameWords("ObbyStage3")) == 'named "obby"', floatReason(false, true, nameWords("ObbyStage3")))
+check("Start is not star", floatReason(false, true, nameWords("Start")) == nil, floatReason(false, true, nameWords("Start")))
+check("Stairs is not star", floatReason(false, true, nameWords("Stairs")) == nil, floatReason(false, true, nameWords("Stairs")))
+check("non-colliding decor", floatReason(false, false, { "banner" }) == "doesn't collide", floatReason(false, false, { "banner" }))
+check("a plain crate floats by mistake", floatReason(false, true, { "crate" }) == nil)
+
+-- floatVerdict: the gap under a structure that floats, else nil
+check("resting or hovering is not floating", floatVerdict({ 0.3, 9 }) == nil)
+check("nothing below is the ground of its area", floatVerdict({}) == nil)
+check("just past the hover range floats", near(floatVerdict({ 3, 0.51 }) or 0, 0.51), floatVerdict({ 3, 0.51 }))
+check("0.5 still hovers", floatVerdict({ 0.5 }) == nil)
+
+-- terrainProbes: rays from a box's centre past its faces and corners
+local probes = terrainProbes(box({ 0, 5, 0 }, { 4, 2, 6 }))
+local up, far = nil, 0
+for _, v in ipairs(probes) do
+    if v.Y > 0.99 * v.Magnitude then
+        up = v
+    end
+    far = math.max(far, v.Magnitude)
+end
+check("14 probes", #probes == 14, #probes)
+check("a face probe reaches past the face", up ~= nil and near(up.Magnitude, 1 + LINT.TOUCH), up and up.Magnitude)
+check("a corner probe reaches past the corner", near(far, math.sqrt(4 + 1 + 9) + LINT.TOUCH), far)
+local turned = terrainProbes(box({ 0, 0, 0 }, { 4, 2, 6 }, { 0, 0, 90 }))
+local sideways = false
+for _, v in ipairs(turned) do
+    sideways = sideways or (math.abs(v.X) > 0.99 * v.Magnitude and near(v.Magnitude, 1 + LINT.TOUCH))
+end
+check("probes follow a turned box", sideways)
+
 print(("scene: %d passed, %d failed"):format(passed, failed))
 if failed > 0 then error("tests failed") end
