@@ -216,9 +216,9 @@ async function retheme(a, send) {
   const lost = r.lost ?? [];
   const extra = { kept: r.kept ?? [], ...(lost.length ? { lost } : {}) };
   const c = await send("kit_check", { paths: r.made }, WAIT.check);
-  if (!c || c.error) return reply({ made: r.made, issues: [studioIssue(c, "kit_check")], extra });
-  if (c.asleep) return reply({ made: r.made, asleep: true, extra });
-  const out = reply({ made: r.made, fixed: kit.fixed, issues: liveFindings(c, r.made), extra });
+  if (!c || c.error) return reply({ made: r.made, leftOut: kit.leftOut, issues: [studioIssue(c, "kit_check")], extra });
+  if (c.asleep) return reply({ made: r.made, leftOut: kit.leftOut, asleep: true, extra });
+  const out = reply({ made: r.made, leftOut: kit.leftOut, fixed: kit.fixed, issues: liveFindings(c, r.made), extra });
   if (out.tell_user && lost.length) {
     const list = lost.slice(0, 5).map((e) => `${e.path}.${e.prop}`).join(", ");
     out.tell_user = out.tell_user.replace(/\.$/, `; dropped ${lost.length} hand edit${lost.length > 1 ? "s" : ""} ${theme.name} has no place for (${list}).`);

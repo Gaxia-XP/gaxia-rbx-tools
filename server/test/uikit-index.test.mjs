@@ -336,6 +336,14 @@ test("retheme: hand edits the new theme has no place for are listed as lost and 
   assert.equal(clean.tell_user, "Built Shop.");
 });
 
+test("retheme to a theme without rarity colours names the rarity it leaves out, as a build does", async () => {
+  const rare = { ...SHOP, content: [{ use: "ItemGrid", items: SHOP.content[0].items.map((it, i) => ({ ...it, rarity: ["common", "rare", "epic"][i] })) }] };
+  const studio = new FakeStudio({ theme: "gacha-gold", specs: { "StarterGui.Shop": JSON.stringify(rare) } });
+  const r = await run(studio, "retheme", { path: "StarterGui.Shop", theme: "after-hours" });
+  assert.equal(r.status, "PASS");
+  assert.deepEqual(r.left_out, [{ what: 'the rarity of "Iron Sword", "Shield", "Bow"', why: "After Hours has no rarity colours" }]);
+});
+
 test("catalog: every component, or one in full, with the theme's limits", async () => {
   const all = await run(new FakeStudio(), "catalog", {});
   assert.deepEqual(all.components.map((c) => c.use), ["Panel", "Button", "Bar", "ItemGrid", "ListRow", "Tabs", "Group", "Text", "Nameplate", "Marker", "Sign"]);
