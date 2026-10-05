@@ -129,7 +129,7 @@ test("build: the live check's spec: the grid drops a column, the marker goes ove
   assert.deepEqual(r.fixed, [
     "ItemGrid: 2 columns instead of 3, so every name fits",
     "Workspace.KitCrate.Big.Marker: raised above Workspace.KitGuard.Head.Nameplate so they don't cover each other",
-    "Workspace.KitBoard.Sign: shows out to 35 studs, where it no longer covers its neighbour",
+    "Workspace.KitBoard.Sign: shows out to 35 studs, since it covered Workspace.KitGuard.Head.Nameplate from 40 studs",
   ]);
   assert.equal(r.tell_user, "Built Shop, Menu, HUD, Nameplate, Marker and Sign.");
 });
@@ -151,6 +151,17 @@ test("build: overlaps between world GUIs this build didn't make don't stop its P
   const r = await run(studio, "build", { spec: [{ use: "Nameplate", adornee: "Workspace.Guard", title: "Guard" }] });
   assert.equal(r.status, "PASS", JSON.stringify(r.issues));
   assert.equal((await run(studio, "check", {})).status, "NEEDS"); // check itself reports them
+});
+
+test("build: a nameplate beside a world GUI the kit didn't make is raised above it, whichever name sorts first", async () => {
+  for (const other of ["Archer", "Zed"]) {
+    const tag = { path: `Workspace.${other}.Head.Tag`, class: "BillboardGui", kind: "Nameplate", anchor: [3, 6.5, 0], px: [120, 40], sizeOffset: [0, 0], maxDistance: 60, far: 60, alwaysOnTop: false, texts: [] };
+    const studio = new FakeStudio({ theme: "after-hours", targets: TARGETS, others: [tag] });
+    const r = await run(studio, "build", { spec: { use: "Nameplate", adornee: "Workspace.Guard", title: "Guard" } });
+    assert.equal(r.status, "PASS", `${other}: ${JSON.stringify(r)}`);
+    assert.deepEqual(r.fixed, [`Workspace.Guard.Head.Nameplate: raised above Workspace.${other}.Head.Tag so they don't cover each other`]);
+    assert.ok(studio.built.get("Workspace.Guard.Head.Nameplate").nodes[0].props.SizeOffset[1] > 1);
+  }
 });
 
 test("build: a theme passed wins over the place's, and becomes the place's", async () => {

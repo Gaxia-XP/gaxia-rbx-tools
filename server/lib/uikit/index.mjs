@@ -116,7 +116,7 @@ async function build(a, send, log) {
     if (c.asleep) return reply({ made, leftOut: kit.leftOut, fixed: notes, asleep: true });
     const live = liveFindings(c, made);
     // On the last round nothing is repaired: every failing finding reaches the reply.
-    const r = live.length ? repair(live, roots, kit, opts, { last: round >= ROUNDS }) : null;
+    const r = live.length ? repair(live, roots, kit, opts, { last: round >= ROUNDS, world: c.world ?? [] }) : null;
     if (r?.changed) {
       opts = r.opts;
       fixed.push(...r.fixed);

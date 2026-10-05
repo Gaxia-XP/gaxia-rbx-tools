@@ -40,17 +40,19 @@ function climb(map, id) {
  * @param {object[]} roots     the compiled roots they were found on
  * @param {object} kit         that compile's kit (origins, grids)
  * @param {object} opts        the options that compile used
- * @param {{last?: boolean}} [when]  last: no round is left, so nothing is repaired and every finding is an issue
+ * @param {{last?: boolean, world?: object[]}} [when]  last: no round is left, so nothing is repaired and every
+ *   finding is an issue; world: every world GUI as Studio measured it (kit_check), for neighbours this build didn't make
  * @returns {{opts, fixed: string[], needs: object[], changed: boolean}}
  */
-export function repair(findings, roots, kit, opts, { last = false } = {}) {
+export function repair(findings, roots, kit, opts, { last = false, world = [] } = {}) {
   const next = { cols: { ...opts.cols }, raise: { ...opts.raise }, range: { ...opts.range }, spacing: { ...opts.spacing } };
   const fixed = [], needs = [];
   const stepped = new Set(), moved = new Set();
   let changed = false;
   for (const f of findings) {
     const loc = locate(roots, f.path);
-    if (!loc) {
+    // An overlap names two GUIs, and either one may be this build's.
+    if (!loc && f.code !== "world_overlap") {
       needs.push({ ...f, next: nextFor({ ...f, say: f.detail }) });
       continue;
     }
@@ -100,25 +102,28 @@ export function repair(findings, roots, kit, opts, { last = false } = {}) {
         }
         // The later-built of the two goes up by its height and a gap, once; after that the lower-priority one gives way.
         const later = ours.reduce((x, y) => (roots.indexOf(y) > roots.indexOf(x) ? y : x));
-        const other = later === a ? b?.world : a?.world;
+        const besideLater = later === a ? f.other : f.path;
+        // The neighbour as drawn: this build's, or as Studio measured it when the build didn't make it.
+        const other = (later === a ? b : a)?.world ?? world.find((g) => g.path === besideLater);
         const lift = other && later.world.class === "BillboardGui" ? raiseFor(other, later.world) + 0.02 : Infinity;
         if (!last && lift <= MAX_RAISE && !(next.raise[later.at] > 0) && !moved.has(later.at)) {
           next.raise[later.at] = lift;
-          fixed.push(`${later.path}: raised above ${later === a ? f.other : f.path} so they don't cover each other`);
+          fixed.push(`${later.path}: raised above ${besideLater} so they don't cover each other`);
           moved.add(later.at);
           changed = true;
           break;
         }
         const low = ours.reduce((x, y) => (PRIORITY[y.use] < PRIORITY[x.use] ? y : x));
+        const besideLow = low === a ? f.other : f.path;
         const limit = Math.max(10, Math.floor(f.distance) - 5);
         if (!last && !moved.has(low.at) && !(next.range[low.at] <= limit)) {
           next.range[low.at] = limit;
-          fixed.push(`${low.path}: shows out to ${limit} studs, where it no longer covers its neighbour`);
+          fixed.push(`${low.path}: shows out to ${limit} studs, since it covered ${besideLow} from ${Math.floor(f.distance)} studs`);
           moved.add(low.at);
           changed = true;
           break;
         }
-        if (!moved.has(low.at)) needs.push({ code: f.code, path: f.path, say: f.detail, next: `move ${low.path} at least ${WORLD.near} studs away from ${low === a ? f.other : f.path}, or remove one of them` });
+        if (!moved.has(low.at)) needs.push({ code: f.code, path: low.path, say: f.detail, next: `move ${low.path} at least ${WORLD.near} studs away from ${besideLow}, or remove one of them` });
         break;
       }
       default: {
