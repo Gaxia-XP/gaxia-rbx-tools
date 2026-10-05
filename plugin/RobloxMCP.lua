@@ -6690,6 +6690,8 @@ local SPACING = {
     floor = 4, -- px: the smallest gap on any screen (phone_small)
     touch = 4, -- px: an edge closer than this to its box's rim reads as touching it
     breakOut = 0.25, -- a deliberate overlap or break-out covers at least this much of the element
+    listGap = 6, -- px at 1080p between siblings of one list or grid that each draw their own fill or stroke
+    listFloor = 2, -- px: the smallest such gap on any screen (phone_small)
 }
 
 -- Edge-to-edge distance of two rects {l, t, r, b} (negative: they overlap by that much).
@@ -6787,6 +6789,36 @@ local function paddingIssues(inner: any, content: any, minGap: number, band: boo
     return found
 end
 
+-- The px a set of UIStrokes draws: (outside the box, inside the box, around the glyphs). Every
+-- stroke counts: a button may outline its box and its text at once, and a frame may stack
+-- strokes. Each entry is {th, mode, where, text}: mode "Border" or "Contextual", where "Outer",
+-- "Inner" or "Center", text when the element shows text.
+local function strokeSpan(strokes: { any }): (number, number, number)
+    local out, inn, around = 0, 0, 0
+    for _, st in ipairs(strokes) do
+        if st.text and st.mode ~= "Border" then
+            around = math.max(around, st.th)
+        elseif st.where == "Inner" then
+            inn = math.max(inn, st.th)
+        elseif st.where == "Center" then
+            out = math.max(out, st.th / 2)
+            inn = math.max(inn, st.th / 2)
+        else
+            out = math.max(out, st.th)
+        end
+    end
+    return out, inn, around
+end
+
+-- The gap two siblings need as drawn on a screen h px tall: SPACING.listGap when both sit in one
+-- list or grid and each draws its own fill or stroke (rows, slots, cells), else SPACING.gap.
+local function siblingGap(h: number, listed: boolean, aDraws: boolean, bDraws: boolean): number
+    if listed and aDraws and bDraws then
+        return math.max(SPACING.listFloor, SPACING.listGap * h / 1080)
+    end
+    return math.max(SPACING.floor, SPACING.gap * h / 1080)
+end
+
 -- The spacing checks on one laid-out view (see lintView): siblings closer than the minimum gap
 -- as drawn (`crowded`), edges that touch or graze a box they sit in (`near_edge`), and padding
 -- that leaves one side of a box empty or uneven (`lopsided`).
@@ -6827,26 +6859,38 @@ local function spacingChecks(view: any, add: (string, Instance, string?) -> ())
         end)
         return if ok then v else nil
     end
-    -- A UIStroke's px: (outside the box, inside the box, around the glyphs).
+    -- The UIStrokes' px: (outside the box, inside the box, around the glyphs). Every real UIStroke
+    -- child counts; without one, a ::UIStroke rule's.
     local function strokeOf(g: Instance): (number, number, number)
-        local th = helper(g, "UIStroke", "Thickness")
-        if type(th) ~= "number" or th <= 0 or (helper(g, "UIStroke", "Transparency") or 0) >= 1 or helper(g, "UIStroke", "Enabled") == false then
-            return 0, 0, 0
+        local function read(s: Instance?, prop: string): any
+            local ok, v = pcall(function()
+                return if s then (s :: any)[prop] else (g :: any):GetStyled(prop, "::UIStroke")
+            end)
+            return if ok then v else nil
         end
-        if isTextObject(g) and helper(g, "UIStroke", "ApplyStrokeMode") ~= Enum.ApplyStrokeMode.Border then
-            return 0, 0, th -- Contextual on text outlines the glyphs
+        local found: { Instance? } = {}
+        for _, c in ipairs(g:GetChildren()) do
+            if c:IsA("UIStroke") then
+                table.insert(found, c)
+            end
         end
-        if helper(g, "UIStroke", "StrokeSizingMode") == Enum.StrokeSizingMode.ScaledSize then
-            th *= math.min((g :: any).AbsoluteSize.X, (g :: any).AbsoluteSize.Y)
+        local strokes = {}
+        local text = isTextObject(g)
+        for i = 1, math.max(#found, 1) do
+            local s = found[i]
+            local th = read(s, "Thickness")
+            if type(th) ~= "number" or th <= 0 or (read(s, "Transparency") or 0) >= 1 or read(s, "Enabled") == false then
+                continue
+            end
+            local mode = read(s, "ApplyStrokeMode")
+            local border = mode == Enum.ApplyStrokeMode.Border
+            if not (text and not border) and read(s, "StrokeSizingMode") == Enum.StrokeSizingMode.ScaledSize then
+                th *= math.min((g :: any).AbsoluteSize.X, (g :: any).AbsoluteSize.Y)
+            end
+            local where = read(s, "BorderStrokePosition")
+            table.insert(strokes, { th = th, mode = if border then "Border" else "Contextual", where = if typeof(where) == "EnumItem" then where.Name else "Outer", text = text })
         end
-        local where = helper(g, "UIStroke", "BorderStrokePosition")
-        local name = if typeof(where) == "EnumItem" then where.Name else "Outer"
-        if name == "Inner" then
-            return 0, th, 0
-        elseif name == "Center" then
-            return th / 2, th / 2, 0
-        end
-        return th, 0, 0
+        return strokeSpan(strokes)
     end
     local function drawsBox(g: Instance): boolean
         local out, inn = strokeOf(g)
@@ -6947,6 +6991,7 @@ local function spacingChecks(view: any, add: (string, Instance, string?) -> ())
         end
     end
     for _, p in ipairs(parents) do
+        local listed = helper(p, "UIListLayout", "FillDirection") ~= nil or helper(p, "UIGridLayout", "FillDirection") ~= nil
         local kids = {}
         for _, c in ipairs(p:GetChildren()) do
             local r = if c:IsA("GuiObject") and styled(c, "Visible") then drawnTree(c) else nil
@@ -6957,9 +7002,10 @@ local function spacingChecks(view: any, add: (string, Instance, string?) -> ())
         end
         for i = 1, #kids do
             for j = i + 1, #kids do
-                local g = crowdedGap(kids[i].r, kids[j].r, minGap)
+                local need = siblingGap(screen.Y, listed, drawsBox(kids[i].c), drawsBox(kids[j].c))
+                local g = crowdedGap(kids[i].r, kids[j].r, need)
                 if g then
-                    add("crowded", kids[i].c, string.format("%.0f px from %s as drawn (strokes, text and icons included); keep %.0f px, or overlap on purpose by %d%%", g, kids[j].c.Name, minGap, SPACING.breakOut * 100))
+                    add("crowded", kids[i].c, string.format("%.0f px from %s as drawn (strokes, text and icons included); keep %.0f px, or overlap on purpose by %d%%", g, kids[j].c.Name, need, SPACING.breakOut * 100))
                 end
             end
         end
