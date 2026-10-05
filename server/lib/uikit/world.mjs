@@ -1,0 +1,101 @@
+/**
+ * server/lib/uikit/world.mjs
+ * Judge world GUIs (BillboardGui, SurfaceGui) the way players see them: text
+ * height on a 640x360 screen at the farthest distance it shows, footprint,
+ * overlap from sample cameras around every adornee, clickability, and range.
+ * The plugin measures (kit_check); this file decides. Kit-built GUIs pass by
+ * construction; the same checks judge anyone's world GUIs in `uikit check`.
+ *
+ * A GUI is described by:
+ *   {path, class, kind?, anchor:[x,y,z], px?:[w,h], studs?:[w,h], sizeOffset?:[x,y],
+ *    corners?:[[x,y,z]x4], normal?:[x,y,z], maxDistance, far, alwaysOnTop,
+ *    texts:[{path, px?|studs?}], input?:{has, underPlayerGui, adornee}}
+ * px: a billboard sized in pixels; studs: one sized in studs; corners and normal:
+ * a SurfaceGui's face. far: the distance its text must read at (MaxDistance, or a
+ * sign's read_distance). A text's height is px on screen (pixel billboards) or studs.
+ */
+import { FOV, gap, textPx, project, sampleCameras } from "./geometry.mjs";
+
+export const WORLD = Object.freeze({
+  screen: { w: 640, h: 360 },
+  minPx: 12, // world text on 640x360 at its far distance
+  gap: 4, // px between two world GUIs' rects, from any sample camera
+  footprint: { Nameplate: [0.35, 0.15], Marker: [0.2, 0.2] }, // of the 640x360 screen
+  range: { Nameplate: 60, Marker: 200 },
+});
+
+const f0 = (n) => n.toFixed(0);
+const kindOf = (g) => g.kind ?? (g.class === "SurfaceGui" ? "Sign" : g.alwaysOnTop ? "Marker" : "Nameplate");
+const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+
+/** Where `g` draws on the screen of camera `cam` ({pos, look, fov, w, h}), or null when it doesn't show. */
+export function screenRect(g, cam) {
+  if (g.class === "SurfaceGui") {
+    if (g.maxDistance > 0 && dist(cam.pos, g.anchor) > g.maxDistance) return null;
+    const toCam = [cam.pos[0] - g.anchor[0], cam.pos[1] - g.anchor[1], cam.pos[2] - g.anchor[2]];
+    if (toCam[0] * g.normal[0] + toCam[1] * g.normal[1] + toCam[2] * g.normal[2] <= 0) return null;
+    const ps = g.corners.map((p) => project(cam, p));
+    if (ps.some((p) => !p)) return null;
+    const xs = ps.map((p) => p.x), ys = ps.map((p) => p.y);
+    return { l: Math.min(...xs), t: Math.min(...ys), r: Math.max(...xs), b: Math.max(...ys) };
+  }
+  if (dist(cam.pos, g.anchor) > g.maxDistance) return null;
+  const c = project(cam, g.anchor);
+  if (!c) return null;
+  let w, h;
+  if (g.px) [w, h] = g.px;
+  else {
+    const f = cam.h / 2 / Math.tan(((cam.fov ?? FOV) / 2) * (Math.PI / 180));
+    [w, h] = [(g.studs[0] * f) / c.depth, (g.studs[1] * f) / c.depth];
+  }
+  const [sx, sy] = g.sizeOffset ?? [0, 0];
+  const x = c.x + sx * w, y = c.y - sy * h;
+  return { l: x - w / 2, t: y - h / 2, r: x + w / 2, b: y + h / 2 };
+}
+
+/** @returns {{code: string, path: string, detail: string}[]} */
+export function checkWorld(guis, { screen = WORLD.screen } = {}) {
+  const issues = [];
+  const add = (code, path, detail) => issues.push({ code, path, detail });
+  for (const g of guis) {
+    const kind = kindOf(g);
+    if (g.class === "BillboardGui" && !(g.maxDistance < Infinity)) {
+      add("world_no_limit", g.path, `MaxDistance is infinite; a ${kind.toLowerCase()} needs about ${WORLD.range[kind] ?? 60} studs`);
+    }
+    if (g.input?.has && !(g.input.underPlayerGui && g.input.adornee)) {
+      add("world_input", g.path, "it has buttons but players can't click it outside PlayerGui; put it in StarterGui with Adornee set to the part");
+    }
+    const fp = WORLD.footprint[kind];
+    if (fp && g.px && (g.px[0] > fp[0] * screen.w + 1e-6 || g.px[1] > fp[1] * screen.h + 1e-6)) {
+      add("world_footprint", g.path, `${f0(g.px[0])}x${f0(g.px[1])} px covers more than ${fp[0] * 100}% x ${fp[1] * 100}% of a ${screen.w}x${screen.h} screen (${f0(fp[0] * screen.w)}x${f0(fp[1] * screen.h)} px)`);
+    }
+    for (const t of g.texts ?? []) {
+      const px = t.px ?? textPx(t.studs, g.far, screen.h);
+      if (px < WORLD.minPx - 1e-6) add("world_text_small", t.path, `${px.toFixed(1)} px at ${f0(g.far)} studs on ${screen.w}x${screen.h}; world text needs ${WORLD.minPx} px`);
+    }
+  }
+  // Overlap, from cameras around every GUI.
+  const seen = new Set();
+  for (const g of guis) {
+    for (const c of sampleCameras(g.anchor)) {
+      const cam = { ...c, fov: FOV, w: screen.w, h: screen.h };
+      const shown = [];
+      for (const o of guis) {
+        const r = screenRect(o, cam);
+        if (r && r.r > 0 && r.l < screen.w && r.b > 0 && r.t < screen.h) shown.push({ o, r });
+      }
+      for (let i = 0; i < shown.length; i++) {
+        for (let j = i + 1; j < shown.length; j++) {
+          const d = gap(shown[i].r, shown[j].r);
+          if (d >= WORLD.gap) continue;
+          const [a, b] = [shown[i].o.path, shown[j].o.path].sort();
+          const key = `${a}|${b}`;
+          if (seen.has(key)) continue;
+          seen.add(key);
+          add("world_overlap", a, `${d < 0 ? "overlaps" : `is ${d.toFixed(1)} px from`} ${b} seen from ${f0(dist(cam.pos, g.anchor))} studs away; keep ${WORLD.gap} px`);
+        }
+      }
+    }
+  }
+  return issues;
+}

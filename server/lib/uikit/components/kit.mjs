@@ -85,3 +85,14 @@ export function list(t, id, { vertical = true, gap = 0, along = 1, h = "Center",
 
 export const TEXT_COLOR = { title: "text", body: "text", caption: "textDim", number: "text", button: "text" };
 export const ON = { primary: "onPrimary", secondary: "onSecondary", danger: "onDanger" };
+
+/**
+ * A world GUI's root with every property set: Instance.new's defaults differ from
+ * Studio's Insert menu (ZIndexBehavior Global, ResetOnSpawn true, a SurfaceGui's
+ * SizingMode FixedSize; probe notes, World GUIs).
+ */
+export function worldRootProps(cls, props, theme) {
+  const common = { Enabled: true, ResetOnSpawn: false, ZIndexBehavior: "Sibling", LightInfluence: theme.world.lightInfluence, Brightness: 1, ClipsDescendants: false };
+  if (cls === "BillboardGui") return { ...common, Active: false, SizeOffset: [0, 0], ...props };
+  return { ...common, SizingMode: "PixelsPerStud", ZOffset: 0, ...props };
+}

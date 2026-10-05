@@ -64,15 +64,19 @@ export function makeSkin(theme) {
     clear() {
       return { props: { BackgroundTransparency: 1, BorderSizePixel: 0 }, mods: [] };
     },
-    /** A text of `role` in colour role `colorRole`, scaled to its box within the role's sizes. */
-    text(role, colorRole, s, { align = "Center" } = {}) {
+    /**
+     * A text of `role` in colour role `colorRole`, scaled to its box within the role's sizes;
+     * with `size`, a fixed TextSize instead (world GUIs, whose px are set by the kit).
+     */
+    text(role, colorRole, s, { align = "Center", size } = {}) {
       const r = theme.text[role];
-      const mods = [{ class: "UITextSizeConstraint", props: { MinTextSize: r.min, MaxTextSize: r.max } }];
+      const mods = size ? [] : [{ class: "UITextSizeConstraint", props: { MinTextSize: r.min, MaxTextSize: r.max } }];
       const ts = theme.textStroke;
       if (ts && ts.roles.includes(role)) mods.push({ class: "UIStroke", props: { ApplyStrokeMode: "Contextual", Thickness: ts.px, Color: C[ts.color] } });
+      const sizing = size ? { TextScaled: false, TextSize: size } : { TextScaled: true };
       return {
         props: {
-          Text: label(role, s), Font: theme.font[role], TextColor3: C[colorRole], TextScaled: true,
+          Text: label(role, s), Font: theme.font[role], TextColor3: C[colorRole], ...sizing,
           TextXAlignment: align, TextYAlignment: "Center", BackgroundTransparency: 1, BorderSizePixel: 0,
         },
         mods,
