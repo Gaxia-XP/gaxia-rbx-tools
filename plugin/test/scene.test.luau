@@ -322,6 +322,7 @@ check("under the cap nothing is cut", #picked == 1 and cut == 0, cut)
 -- nameWords: whole lower-case words of a name
 check("words split on case and digits", same(nameWords("FloatingIsland2"), { "floating", "island" }), table.concat(nameWords("FloatingIsland2"), ","))
 check("words split on an acronym and _", same(nameWords("UFO_Ship"), { "ufo", "ship" }), table.concat(nameWords("UFO_Ship"), ","))
+check("an acronym before a word", same(nameWords("UFOShip"), { "ufo", "ship" }), table.concat(nameWords("UFOShip"), ","))
 check("one word", same(nameWords("cloud"), { "cloud" }))
 check("empty name", same(nameWords(""), {}))
 check("SunRoof is two words", same(nameWords("SunRoof"), { "sun", "roof" }), table.concat(nameWords("SunRoof"), ","))
@@ -344,15 +345,18 @@ check("0.5 still hovers", floatVerdict({ 0.5 }) == nil)
 
 -- terrainProbes: rays from a box's centre past its faces and corners
 local probes = terrainProbes(box({ 0, 5, 0 }, { 4, 2, 6 }))
-local up, far = nil, 0
+local up, down, far = nil, nil, 0
 for _, v in ipairs(probes) do
     if v.Y > 0.99 * v.Magnitude then
         up = v
+    elseif v.Y < -0.99 * v.Magnitude then
+        down = v
     end
     far = math.max(far, v.Magnitude)
 end
 check("14 probes", #probes == 14, #probes)
 check("a face probe reaches past the face", up ~= nil and near(up.Magnitude, 1 + LINT.TOUCH), up and up.Magnitude)
+check("faces are probed both ways", down ~= nil and near(down.Magnitude, 1 + LINT.TOUCH), down and down.Magnitude)
 check("a corner probe reaches past the corner", near(far, math.sqrt(4 + 1 + 9) + LINT.TOUCH), far)
 local turned = terrainProbes(box({ 0, 0, 0 }, { 4, 2, 6 }, { 0, 0, 90 }))
 local sideways = false
