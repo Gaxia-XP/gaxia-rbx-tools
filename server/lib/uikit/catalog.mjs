@@ -1,0 +1,179 @@
+/**
+ * server/lib/uikit/catalog.mjs
+ * The components a model may use, their slots, and one example each. validate.mjs
+ * checks specs against this table, and `uikit catalog` shows it, so the model
+ * learns the kit from the tool rather than from a long prompt.
+ *
+ * where: "top" = top level only, "inside" = only in a content list,
+ * "both" = either, "world" = top level, attached to a part or model.
+ */
+import { listThemes } from "./theme.mjs";
+
+export const ZONES = Object.freeze(["top-left", "top-center", "top-right", "left", "right", "bottom-center"]);
+export const RESERVED_NAMES = Object.freeze(["Screen", "HUD", "Name", "Parent", "Text", "Size", "Position"]);
+
+const name = (about) => ({ type: "name", about });
+const text = (o) => ({ type: "text", ...o });
+
+export const COMPONENTS = {
+  Panel: {
+    where: "top",
+    about: "A window: title bar, optional close button, and a body for its content. Makes its own ScreenGui.",
+    slots: {
+      name: { ...name("the ScreenGui's name"), required: true },
+      title: text({ role: "title", required: true }),
+      close: { type: "bool", default: true },
+      size: { type: "enum", values: ["small", "medium", "large"], default: "medium" },
+      content: { type: "nodes", max: 8, default: [] },
+    },
+    example: {
+      use: "Panel", name: "Shop", title: "Armory",
+      content: [{ use: "ItemGrid", items: [{ name: "Iron Sword", price: 120, currency: "Coins" }] }],
+    },
+  },
+  Button: {
+    where: "both",
+    about: "A button. At the top level it goes on the HUD in a zone.",
+    slots: {
+      label: text({ role: "button", required: true }),
+      style: { type: "enum", values: ["primary", "secondary", "danger"], default: "secondary" },
+      icon: { type: "icon" },
+      zone: { type: "zone", default: "bottom-center" },
+      name: name("the button's name"),
+    },
+    example: { use: "Button", label: "Shop", style: "primary", zone: "right" },
+  },
+  Bar: {
+    where: "both",
+    about: "A meter (track, fill, label). At the top level it goes on the HUD in a zone.",
+    slots: {
+      label: text({ role: "caption", limit: 10, required: true }),
+      kind: { type: "enum", values: ["health", "energy", "xp", "custom"], default: "custom" },
+      value: { type: "number", min: 0, max: 1, default: 1 },
+      zone: { type: "zone", default: "top-left" },
+      name: name("the bar's name"),
+    },
+    example: { use: "Bar", label: "HP", kind: "health", value: 0.8, zone: "top-left" },
+  },
+  ItemGrid: {
+    where: "inside",
+    about: "Item cards (icon, name, price, Buy button) in columns that fit the screen; scrolls when long.",
+    slots: {
+      items: { type: "items", max: 100, keep: 24, required: true },
+      buy: text({ role: "button", default: "Buy" }),
+      name: name("the grid's name"),
+    },
+    example: {
+      use: "Panel", name: "Shop", title: "Armory",
+      content: [{ use: "ItemGrid", items: [{ name: "Iron Sword", price: 120, currency: "Coins" }, { name: "Shield", price: 80, currency: "Coins" }] }],
+    },
+  },
+  Group: {
+    where: "inside",
+    about: "A row or column of Buttons, Bars and Texts.",
+    slots: {
+      direction: { type: "enum", values: ["row", "column"], default: "row" },
+      gap: { type: "enum", values: ["s", "m", "l"], default: "m" },
+      align: { type: "enum", values: ["start", "center", "end"], default: "center" },
+      content: { type: "nodes", max: 6, required: true },
+      name: name("the group's name"),
+    },
+    example: {
+      use: "Panel", name: "Pause", title: "Paused", size: "small",
+      content: [{ use: "Group", content: [{ use: "Button", label: "Resume", style: "primary" }, { use: "Button", label: "Quit" }] }],
+    },
+  },
+  Text: {
+    where: "both",
+    about: "A line of text styled by its role. At the top level it goes on the HUD in a zone.",
+    slots: {
+      text: text({ roleFrom: "role", required: true }),
+      role: { type: "enum", values: ["title", "body", "caption", "number"], default: "body" },
+      zone: { type: "zone", default: "top-center" },
+      name: name("the text's name"),
+    },
+    example: { use: "Text", text: "Wave 3", role: "title", zone: "top-center" },
+  },
+  Nameplate: {
+    where: "world",
+    about: "A name tag above a model or part: title, optional subtitle and health bar.",
+    slots: {
+      adornee: { type: "path", required: true },
+      title: text({ role: "title", limit: 20, required: true }),
+      subtitle: text({ role: "caption", limit: 24 }),
+      health: { type: "number", min: 0, max: 1 },
+      name: name("the BillboardGui's name"),
+    },
+    example: { use: "Nameplate", adornee: "Workspace.Guard", title: "Guard", subtitle: "Lv 12", health: 0.75 },
+  },
+  Marker: {
+    where: "world",
+    about: "A short label or icon above a target, seen through walls from far away.",
+    slots: {
+      adornee: { type: "path", required: true },
+      label: text({ role: "caption", limit: 8 }),
+      icon: { type: "icon" },
+      name: name("the BillboardGui's name"),
+    },
+    example: { use: "Marker", adornee: "Workspace.Shop", label: "SHOP", icon: "!" },
+  },
+  Sign: {
+    where: "world",
+    about: "Text on one face of a part (SurfaceGui), sized to be read from read_distance studs.",
+    slots: {
+      adornee: { type: "path", required: true },
+      face: { type: "enum", values: ["Front", "Back", "Left", "Right", "Top", "Bottom"], default: "Front" },
+      title: text({ role: "title", limit: 24, required: true }),
+      lines: { type: "lines", role: "body", max: 4, default: [] },
+      read_distance: { type: "number", min: 4, max: 64, default: 16 },
+      name: name("the SurfaceGui's name"),
+    },
+    example: { use: "Sign", adornee: "Workspace.Board", title: "Rules", lines: ["No running", "Be kind"] },
+  },
+};
+
+/** Where a component may go, as a sentence fragment. */
+export function placeOf(use) {
+  return { top: "top level only", inside: "inside a content list only", both: "top level or inside content", world: "top level, on a part or model" }[COMPONENTS[use].where];
+}
+
+/** The text limit a text slot has in a theme (a fixed limit can only be tighter than the role's). */
+export function textLimit(slot, theme, role) {
+  const r = theme.text[role ?? slot.role];
+  return Math.min(r.limit, slot.limit ?? Infinity);
+}
+
+function slotLine(slot, theme) {
+  const parts = [];
+  switch (slot.type) {
+    case "text": parts.push(slot.roleFrom ? "text, limit set by role" : `text, at most ${textLimit(slot, theme)} characters`); break;
+    case "enum": parts.push(slot.values.join(" | ")); break;
+    case "number": parts.push(`number ${slot.min} to ${slot.max}`); break;
+    case "bool": parts.push("true or false"); break;
+    case "name": parts.push("letters, digits, _"); break;
+    case "path": parts.push("instance path, e.g. Workspace.Guard"); break;
+    case "icon": parts.push("1-2 character glyph or an asset id"); break;
+    case "zone": parts.push(`${ZONES.join(" | ")} (top level only)`); break;
+    case "nodes": parts.push(`list of components (at most ${slot.max})`); break;
+    case "items": parts.push(`list of {name, price, currency, icon, badge}; past ${slot.keep} are left out`); break;
+    case "lines": parts.push(`list of text lines (at most ${slot.max})`); break;
+  }
+  if (slot.required) parts.push("required");
+  else if (slot.default !== undefined && !Array.isArray(slot.default)) parts.push(`default ${slot.default}`);
+  return parts.join(", ");
+}
+
+/** What `uikit catalog` returns: every component, where it goes, its slots and its example. */
+export function describeCatalog(theme) {
+  return {
+    components: Object.entries(COMPONENTS).map(([use, def]) => ({
+      use,
+      where: def.where,
+      about: def.about,
+      slots: Object.fromEntries(Object.entries(def.slots).map(([k, s]) => [k, slotLine(s, theme)])),
+      example: def.example,
+    })),
+    zones: ZONES,
+    themes: listThemes(),
+  };
+}
