@@ -9,6 +9,7 @@ import { addPiece, scaleOf, nameOf, padding, list, r5 } from "./kit.mjs";
 import { pascal } from "../nodes.mjs";
 import { Button } from "./button.mjs";
 import { rarityRole } from "../theme.mjs";
+import { GROW } from "../scale.mjs";
 
 export const KEEP = 24;
 const ICON = 48; // icon tile side
@@ -106,16 +107,19 @@ export const ItemGrid = {
       Size: scaleOf(f.w, f.h, f.pw, f.ph), LayoutOrder: f.order ?? 0, BackgroundTransparency: 1, BorderSizePixel: 0,
       ScrollBarThickness: BAR, VerticalScrollBarInset: "None", ScrollingDirection: "Y", AutomaticCanvasSize: "Y", CanvasSize: [0, 0, 0, 0],
       ScrollBarImageColor3: kit.theme.color.textDim,
-    });
+    }, ...(f.page ? [kit.skin.fill("track")] : [])); // in a full page, the grid is a well (A2 §2)
     padding(t, id, { l: m.sb, r: m.sb }, f.w, f.h);
+    // In a full page the grid takes the height the other content leaves (A2 §2).
+    if (f.page) t.mod(id, "UIFlexItem", { FlexMode: "Fill" });
     kit.grids.set(id, { at: n.at, cols: m.cols });
     const cw = f.w - 2 * m.sb, c = m.card;
     const grid = t.mod(id, "UIGridLayout", {
       CellSize: [r5(c.w / cw), 0, 0, 10000], CellPadding: [r5(m.gx / cw), 0, 0, ROW_GAP],
-      FillDirection: "Horizontal", SortOrder: "LayoutOrder", HorizontalAlignment: "Left", VerticalAlignment: "Top",
+      FillDirection: "Horizontal", SortOrder: "LayoutOrder", HorizontalAlignment: f.page ? "Center" : "Left", VerticalAlignment: "Top",
     });
     t.mod(grid, "UIAspectRatioConstraint", { AspectRatio: r5(c.w / c.h) });
-    t.mod(grid, "UISizeConstraint", { MinSize: [CARD_MIN, 0] });
+    // In a full page the cards stop at the window cap, so a bigger screen fits more columns, centred (A2 §2).
+    t.mod(grid, "UISizeConstraint", { MinSize: [CARD_MIN, 0], ...(f.page ? { MaxSize: [r5(c.w * GROW), r5(c.h * GROW)] } : {}) });
     const ih = c.h - 2 * c.pad;
     m.items.forEach((it, i) => {
       const tier = kit.theme.rarity && it.rarity ? rarityRole(it.rarity) : null;

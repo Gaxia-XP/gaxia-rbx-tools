@@ -1,0 +1,189 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { loadTheme, listThemes } from "../lib/uikit/theme.mjs";
+import { makeKit } from "../lib/uikit/components/kit.mjs";
+import { compilePanel } from "../lib/uikit/components/panel.mjs";
+import { validate } from "../lib/uikit/validate.mjs";
+import { checkScreenRoot, SCREENS } from "../lib/uikit/verify.mjs";
+import { layout } from "../lib/uikit/layout.mjs";
+import { GROW } from "../lib/uikit/scale.mjs";
+import { lintNotes } from "./uikit-helpers.mjs";
+
+// A2 §2: inside a full page, content grows with the screen only up to the 1.6x cap, as in a window; the space a bigger
+// screen adds goes to more columns and more rows. A page with short content is the largest window.
+const THEMES = listThemes();
+const REF = SCREENS.find((s) => s.name === "phone_small");
+const HD = SCREENS.find((s) => s.name === "desktop_hd");
+const items = (n) => Array.from({ length: n }, (_, i) => ({ name: `Item ${i + 1}`, price: (i + 1) * 10, currency: "Coins" }));
+const shop = (n, extra = {}) => ({ use: "Panel", name: "Shop", title: "Armory", size: "full", ...extra, content: [{ use: "ItemGrid", items: items(n) }] });
+const tabbed = (n) => ({ use: "Panel", name: "Shop", title: "Armory", size: "full", content: [{ use: "Tabs", tabs: ["Weapons", "Armour", "Pets"] }, { use: "ItemGrid", items: items(n) }] });
+const claimRows = (n) => ({ use: "Panel", name: "Quests", title: "Quests", size: "full",
+  content: Array.from({ length: n }, (_, i) => ({ use: "ListRow", title: `Quest ${i + 1}`, value: `${i}/5`, action: { label: "Claim" } })) });
+const dialog = { use: "Panel", name: "Leave", title: "Leave?", size: "full", backdrop: "dim", content: [
+  { use: "Text", text: "Leave the game?" },
+  { use: "Group", content: [{ use: "Button", label: "Stay", style: "primary" }, { use: "Button", label: "Leave", style: "danger" }] }] };
+
+function build(spec, theme = "after-hours") {
+  const t = loadTheme(theme);
+  const v = validate(spec, t);
+  assert.deepEqual(v.errors, [], JSON.stringify(v.errors));
+  const kit = makeKit(t);
+  return { ...compilePanel(v.nodes[0], kit), kit, theme: t };
+}
+const tagged = (nodes, tag) => nodes.filter((n) => n.attrs?.GaxiaKit === tag);
+const size = (r) => [r.r - r.l, r.b - r.t];
+const near = (a, b, eps = 0.01) => Math.abs(a - b) <= eps;
+
+test("a full page with short content is the largest window: it stops at 1.6x its reference size", () => {
+  for (const th of THEMES) {
+    for (const spec of [dialog, { use: "Panel", name: "Note", title: "Update", size: "full", content: [{ use: "Text", text: "New maps this week" }] }]) {
+      const { nodes } = build(spec, th);
+      const id = `${spec.name}.Screen.Panel`;
+      const [w0, h0] = size(layout(nodes, REF).rects.get(id));
+      const [w, h] = size(layout(nodes, HD).rects.get(id));
+      assert.ok(near(w, w0 * GROW) && near(h, h0 * GROW), `${th} ${spec.name}: ${w}x${h} vs ${w0}x${h0}`);
+    }
+  }
+});
+
+test("a full page of rows fills the screen; its rows and their buttons stop at 1.6x", () => {
+  for (const th of THEMES) {
+    const { nodes } = build(claimRows(8), th);
+    const ref = layout(nodes, REF), hd = layout(nodes, HD);
+    const panel = hd.rects.get("Quests.Screen.Panel");
+    assert.ok(panel.r - panel.l > 1700, `${th}: the page is ${panel.r - panel.l} px wide`);
+    for (const n of [...tagged(nodes, "ListRow/Row"), ...tagged(nodes, "ListRow/Action")]) {
+      const [w0, h0] = size(ref.rects.get(n.id)), [w, h] = size(hd.rects.get(n.id));
+      assert.ok(w <= w0 * GROW + 0.01 && h <= h0 * GROW + 0.01, `${th} ${n.id}: ${w}x${h} vs ${w0}x${h0}`);
+    }
+    // The body takes the height the header leaves: it ends where the page's padding begins.
+    const body = hd.rects.get("Quests.Screen.Panel.Body");
+    assert.equal(nodes.find((n) => n.parent === "Quests.Screen.Panel.Body" && n.class === "UIFlexItem")?.name, "Flex", `${th}: the body's UIFlexItem`);
+    const last = tagged(nodes, "Panel/Panel")[0];
+    const pad = nodes.find((n) => n.parent === last.id && n.class === "UIPadding").props.PaddingBottom[0] * (panel.b - panel.t);
+    assert.ok(near(body.b, panel.b - pad, 0.05), `${th}: the body ends at ${body.b}, the page's padding at ${panel.b - pad}`);
+  }
+});
+
+test("a full shop's cards stop at 1.6x, so a bigger screen shows more columns, centred, and the grid takes the rest", () => {
+  for (const th of THEMES) {
+    const { nodes } = build(shop(24), th);
+    const cards = tagged(nodes, "ItemGrid/Card");
+    const cols = (out) => cards.filter((c) => near(out.rects.get(c.id).t, out.rects.get(cards[0].id).t)).length;
+    const ref = layout(nodes, REF), hd = layout(nodes, HD);
+    const [w0] = size(ref.rects.get(cards[0].id)), [w] = size(hd.rects.get(cards[0].id));
+    assert.ok(w <= w0 * GROW + 0.01, `${th}: a card is ${w} px wide, ${w / w0}x`);
+    assert.ok(cols(hd) > cols(ref), `${th}: ${cols(hd)} columns at 1080p, ${cols(ref)} at 640x360`);
+    const grid = hd.rects.get(tagged(nodes, "ItemGrid/ItemGrid")[0].id);
+    const row = cards.slice(0, cols(hd)).map((c) => hd.rects.get(c.id));
+    const pad = nodes.find((n) => n.parent === tagged(nodes, "ItemGrid/ItemGrid")[0].id && n.class === "UIPadding").props.PaddingLeft[0] * (grid.r - grid.l);
+    assert.ok(near(row[0].l - grid.l - pad, grid.r - pad - row.at(-1).r, 0.05), `${th}: the cards aren't centred`);
+    const body = hd.rects.get("Shop.Screen.Panel.Body");
+    assert.ok(near(grid.b, body.b, 0.05), `${th}: the grid ends at ${grid.b}, the body at ${body.b}`);
+  }
+});
+
+test("in a page that fills, the header stops at 1.6x its height and the close button keeps its shape", () => {
+  for (const th of THEMES) {
+    const { nodes } = build(shop(24), th);
+    const ref = layout(nodes, REF), hd = layout(nodes, HD);
+    const [, h0] = size(ref.rects.get("Shop.Screen.Panel.Header")), [, h] = size(hd.rects.get("Shop.Screen.Panel.Header"));
+    assert.ok(h <= h0 * GROW + 0.01, `${th}: the header is ${h} px tall, ${h / h0}x`);
+    // The header and the rule run the page's width; the rule stops at 1.6x its height.
+    const body = hd.rects.get("Shop.Screen.Panel.Body");
+    assert.ok(near(size(hd.rects.get("Shop.Screen.Panel.Header"))[0], body.r - body.l, 0.05), `${th}: the header spans the page`);
+    const [rule] = tagged(nodes, "Panel/Rule");
+    if (rule) {
+      const [rw, rh] = size(hd.rects.get(rule.id)), [, rh0] = size(ref.rects.get(rule.id));
+      assert.ok(near(rw, body.r - body.l, 0.05) && rh <= rh0 * GROW + 0.01, `${th}: the rule is ${rw}x${rh}`);
+    }
+    const close = tagged(nodes, "Panel/Close")[0];
+    if (!close) continue;
+    const [cw0, ch0] = size(ref.rects.get(close.id)), [cw, ch] = size(hd.rects.get(close.id));
+    assert.ok(near(cw / ch, cw0 / ch0, 0.01), `${th}: the close button is ${cw}x${ch}, was ${cw0}x${ch0}`);
+  }
+});
+
+test("a page that fills is the reference page less its margin, on every screen, whatever it holds", () => {
+  for (const th of THEMES) {
+    // A Button after the rows, and Tabs over the grid, are where P1b's cut windows would shorten the page.
+    const rowsAndButton = claimRows(7);
+    rowsAndButton.content.push({ use: "Button", label: "Claim all", style: "secondary" });
+    for (const spec of [claimRows(8), rowsAndButton, shop(3), shop(24), tabbed(24)]) {
+      const { nodes, kit } = build(spec, th);
+      const id = `${spec.name}.Screen.Panel`;
+      const m = kit.gap("s");
+      for (const s of SCREENS) {
+        const [w, h] = size(layout(nodes, s).rects.get(id));
+        const k = Math.min(s.w / REF.w, s.h / REF.h);
+        assert.ok(near(w, (REF.w - 2 * m) * k, 0.05) && near(h, (REF.h - 2 * m) * k, 0.05), `${th} ${spec.name} ${s.name}: ${w}x${h}`);
+      }
+    }
+  }
+});
+
+test("in a page that fills, a capped component keeps its reference shape on every screen", () => {
+  for (const th of THEMES) {
+    const { nodes } = build(claimRows(8), th);
+    const ref = layout(nodes, REF);
+    for (const s of SCREENS) {
+      const out = layout(nodes, s);
+      for (const n of [...tagged(nodes, "ListRow/Rows"), ...tagged(nodes, "ListRow/Row")]) {
+        const [w0, h0] = size(ref.rects.get(n.id)), [w, h] = size(out.rects.get(n.id));
+        assert.ok(near(w / h, w0 / h0, 0.01), `${th} ${s.name} ${n.id}: ${w}x${h}, was ${w0}x${h0}`);
+      }
+    }
+  }
+});
+
+test("a Button in a page that fills stops at 1.6x and keeps its 44 px floor", () => {
+  for (const th of THEMES) {
+    const spec = claimRows(7); // seven rows still scroll, and content holds at most 8 entries
+    spec.content.push({ use: "Button", label: "Claim all", style: "secondary" });
+    const { nodes } = build(spec, th);
+    const [btn] = nodes.filter((n) => n.parent === "Quests.Screen.Panel.Body" && n.class === "TextButton");
+    const limit = nodes.filter((n) => n.parent === btn.id && n.class === "UISizeConstraint");
+    assert.equal(limit.length, 1, `${th}: one UISizeConstraint`);
+    assert.deepEqual(limit[0].props.MinSize, [44, 44]);
+    const [w0, h0] = size(layout(nodes, REF).rects.get(btn.id)), [w, h] = size(layout(nodes, HD).rects.get(btn.id));
+    assert.ok(near(w, w0 * GROW) && near(h, h0 * GROW), `${th}: ${w}x${h} vs ${w0}x${h0}`);
+  }
+});
+
+test("in a page that fills, the area that fills is a well: a scrolling window drawn in the theme's track colour", () => {
+  // No top inset: AutomaticCanvasSize leaves a Scale UIPadding out of the canvas, so the grid's last row would be cut
+  // (probe 2026-10-05). The content meets the well's top and bottom edges, which lint allows along the scroll axis.
+  for (const th of THEMES) {
+    for (const [spec, tag] of [[shop(3), "ItemGrid/ItemGrid"], [claimRows(8), "Panel/Body"]]) {
+      const { nodes, theme } = build(spec, th);
+      const [well] = tagged(nodes, tag);
+      assert.equal(well.class, "ScrollingFrame", `${th} ${tag}`);
+      assert.equal(well.props.ScrollingDirection, "Y", `${th} ${tag}`);
+      assert.equal(well.props.BackgroundColor3, theme.color.track, `${th} ${tag}: the well's colour`);
+      assert.equal(well.props.BackgroundTransparency, 0, `${th} ${tag}: the well is drawn`);
+    }
+  }
+});
+
+test("a window's ItemGrid stays clear: only a page that fills draws a well", () => {
+  const { nodes } = build({ ...shop(6), size: "large" });
+  assert.equal(tagged(nodes, "ItemGrid/ItemGrid")[0].props.BackgroundTransparency, 1);
+});
+
+const SPECS = {
+  full_claim_rows: claimRows(8),
+  full_few_rows: claimRows(2),
+  full_dialog: dialog,
+  full_few_items: shop(3),
+  full_tabs_many: tabbed(24),
+};
+for (const th of THEMES) {
+  for (const [name, spec] of Object.entries(SPECS)) {
+    test(`${th} ${name}: no errors, no lint issue on any screen, no lint note`, () => {
+      const out = build(spec, th);
+      assert.deepEqual(out.kit.errors, []);
+      assert.deepEqual(checkScreenRoot(out.nodes).map((i) => `${i.code} ${i.id} [${i.screens}] ${i.detail}`), []);
+      assert.deepEqual(lintNotes(out.nodes), []);
+    });
+  }
+}

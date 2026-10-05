@@ -6,6 +6,9 @@
  * shape (UIAspectRatioConstraint) and stops at GROW times that size
  * (UISizeConstraint). A body taller than the window allows scrolls; an
  * ItemGrid takes what the other content leaves and scrolls its own cards.
+ * A full page with an ItemGrid or a scrolling body fills the screen less a
+ * margin, while its content stops at GROW, as in a window, and the ItemGrid or
+ * scrolling body is drawn as a well in the track colour (A2 §2).
  */
 import { Tree, KIT_VERSION } from "../nodes.mjs";
 import { REF, GROW } from "../scale.mjs";
@@ -24,6 +27,17 @@ const MAX_H = 0.9; // of the screen height
 const HEADER_H = 44;
 const RULE_H = 2;
 const BAR = 6; // scroll bar thickness, px
+const WIDE = 100000; // a MaxSize side with no cap
+
+/**
+ * Cap a box at GROW times its reference size; a UISizeConstraint it has gets the MaxSize. Below the cap the page
+ * scales evenly, and both sides reach the cap together, so the box keeps its shape without an aspect constraint.
+ */
+function capBox(t, id, w, h) {
+  const sc = t.nodes.find((x) => x.parent === id && x.class === "UISizeConstraint");
+  if (sc) sc.props.MaxSize = [r5(w * GROW), r5(h * GROW)];
+  else t.mod(id, "UISizeConstraint", { MaxSize: [r5(w * GROW), r5(h * GROW)] });
+}
 
 /** The spec as the user gave it, without validate's bookkeeping. */
 export function specJson(n) {
@@ -76,7 +90,8 @@ export function compilePanel(n, kit) {
   onePrimary(n.content, kit, n.name);
   n.content = runsOfRows(n.content);
 
-  // A full page is the reference screen less a margin all round, and grows without the cap (A1 §2.5).
+  // A full page is the reference screen less a margin all round. One that fills grows without the cap (A1 §2.5) while
+  // its content stops at GROW; one with short content stops at GROW like a window (A2 §2).
   const full = n.size === "full";
   const margin = kit.gap("s");
   const W = full ? REF.w - 2 * margin : WIDTH[n.size] * REF.w;
@@ -103,6 +118,8 @@ export function compilePanel(n, kit) {
     scroll = true;
     bodyW = innerW - 2 * (BAR + 2);
   }
+  // A full page fills the screen only when it has something to fill it with: an ItemGrid, or rows that scroll.
+  const fills = full && (gi >= 0 || scroll);
   rows = measureRows(bodyW);
   const heights = rows.map((m) => m.h);
   if (scroll) {
@@ -114,7 +131,7 @@ export function compilePanel(n, kit) {
       cut = y + m.h / 2;
       y += m.h + gB;
     }
-    bodyH = cut || bodyMax;
+    bodyH = fills ? bodyMax : cut || bodyMax;
   } else if (gi >= 0) {
     const others = natural(rows) - rows[gi].h;
     const room = bodyMax - others;
@@ -132,11 +149,11 @@ export function compilePanel(n, kit) {
       const hint = !full && fullRoom >= rows[gi].minH ? 'use "size": "full", or ' : "";
       kit.error(`${n.at}.content`, `the other content leaves the ItemGrid ${Math.max(0, Math.floor(room))} px and a row of cards needs ${Math.ceil(rows[gi].minH)} px`, `${hint}move ${move.join(" and ")} to another Panel`);
     }
-    heights[gi] = Math.min(rows[gi].h, Math.max(room, rows[gi].minH));
+    heights[gi] = fills ? Math.max(room, rows[gi].minH) : Math.min(rows[gi].h, Math.max(room, rows[gi].minH));
     // A grid window that ends between two rows of cards leaves an empty strip; end it under the last whole row.
     const card = rows[gi].card;
     const into = card ? heights[gi] % (card.h + ROW_GAP) : 0;
-    if (card && heights[gi] < rows[gi].h && into > card.h) heights[gi] -= into - card.h;
+    if (!fills && card && heights[gi] < rows[gi].h && into > card.h) heights[gi] -= into - card.h;
     bodyH = others + heights[gi];
   } else {
     bodyH = natural(rows);
@@ -154,12 +171,13 @@ export function compilePanel(n, kit) {
   }
   const panel = addPiece(t, screen, "Frame", "Panel", "Panel/Panel", { AnchorPoint: [0.5, 0.5], Position: [0.5, 0, 0.5, 0], Size: [r5(W / REF.w), 0, r5(maxH), 0] }, skin.fill("panel"));
   t.mod(panel, "UIAspectRatioConstraint", { AspectRatio: r5(W / H) });
-  if (!full) t.mod(panel, "UISizeConstraint", { MaxSize: [r5(W * GROW), r5(H * GROW)] });
+  if (!fills) t.mod(panel, "UISizeConstraint", { MaxSize: [r5(W * GROW), r5(H * GROW)] });
   padding(t, panel, { l: P, r: P, t: P, b: P }, W, H);
   list(t, panel, { vertical: true, gap: G, along: innerH, h: "Center", v: "Top" });
 
   // Header: the title on the left and the close button on the right (the title centred when there is none).
   const header = addPiece(t, panel, "Frame", "Header", "Panel/Header", { Size: scaleOf(innerW, HEADER_H, innerW, innerH), LayoutOrder: 1 }, skin.clear());
+  if (fills) t.mod(header, "UISizeConstraint", { MaxSize: [WIDE, r5(HEADER_H * GROW)] });
   const closeM = close ? Button.measure(close, kit, innerW) : null;
   const S = kit.size("title");
   const titleRoom = close ? innerW - closeM.w - G : innerW;
@@ -169,6 +187,7 @@ export function compilePanel(n, kit) {
     if (!kit.fits("title", n.title, w - 2 * padX, S)) kit.error(`${n.at}.title`, `"${n.title}" is too wide for the title bar`, `shorten it to at most ${kit.maxChars("title", n.title, w - 2 * padX)} characters`);
     const title = addPiece(t, header, "TextLabel", "Title", "Panel/Title", { Size: scaleOf(w, HEADER_H, innerW, HEADER_H), Position: [0, 0, 0.5, 0], AnchorPoint: [0, 0.5] },
       skin.text("title", "text", n.title), skin.fill("header"));
+    if (fills) t.mod(title, "UIAspectRatioConstraint", { AspectRatio: r5(w / HEADER_H) });
     kit.from(title, `${n.at}.title`);
     const v = (HEADER_H - kit.line(S)) / 2;
     padding(t, title, { l: padX, r: padX, t: v, b: v }, w, HEADER_H);
@@ -177,8 +196,14 @@ export function compilePanel(n, kit) {
     kit.from(addPiece(t, header, "TextLabel", "Title", "Panel/Title", { Size: scaleOf(titleRoom, kit.line(S), innerW, HEADER_H), Position: [0, 0, 0.5, 0], AnchorPoint: [0, 0.5] },
       skin.text("title", "text", n.title, { align: close ? "Left" : "Center" })), `${n.at}.title`);
   }
-  if (close) Button.build(t, header, close, kit, { w: closeM.w, h: HEADER_H, pw: innerW, ph: HEADER_H, m: closeM, name: "Close", tag: "Panel/Close", place: { Position: [1, 0, 0, 0], AnchorPoint: [1, 0] } });
-  if (rule) addPiece(t, panel, "Frame", "Rule", "Panel/Rule", { Size: scaleOf(innerW, RULE_H, innerW, innerH), LayoutOrder: 2 }, skin.fill("rule"));
+  if (close) {
+    const id = Button.build(t, header, close, kit, { w: closeM.w, h: HEADER_H, pw: innerW, ph: HEADER_H, m: closeM, name: "Close", tag: "Panel/Close", place: { Position: [1, 0, 0, 0], AnchorPoint: [1, 0] } });
+    if (fills) t.mod(id, "UIAspectRatioConstraint", { AspectRatio: r5(closeM.w / HEADER_H) });
+  }
+  if (rule) {
+    const id = addPiece(t, panel, "Frame", "Rule", "Panel/Rule", { Size: scaleOf(innerW, RULE_H, innerW, innerH), LayoutOrder: 2 }, skin.fill("rule"));
+    if (fills) t.mod(id, "UISizeConstraint", { MaxSize: [WIDE, r5(RULE_H * GROW)] });
+  }
   if (!hasBody) return { root: n.name, nodes: t.nodes };
 
   // Body.
@@ -189,14 +214,18 @@ export function compilePanel(n, kit) {
       Size: scaleOf(innerW, bodyH, innerW, innerH), LayoutOrder: 3, BackgroundTransparency: 1, BorderSizePixel: 0,
       CanvasSize: [0, 0, r5(canvasH / innerH), 0], AutomaticCanvasSize: "None", ScrollBarThickness: BAR, VerticalScrollBarInset: "None",
       ScrollingDirection: "Y", ScrollBarImageColor3: theme.color.textDim,
-    });
+    }, ...(fills ? [skin.fill("track")] : [])); // in a page that fills, the scrolling body is a well (A2 §2)
     padding(t, body, { l: BAR + 2, r: BAR + 2 }, innerW, canvasH);
   } else {
     body = addPiece(t, panel, "Frame", "Body", "Panel/Body", { Size: scaleOf(innerW, bodyH, innerW, innerH), LayoutOrder: 3 }, skin.clear());
   }
+  // The body takes the height the capped header leaves.
+  if (fills) t.mod(body, "UIFlexItem", { FlexMode: "Fill" });
   list(t, body, { vertical: true, gap: gB, along, h: "Center", v: "Top" });
   n.content.forEach((c, i) => {
-    CONTENT[c.use].build(t, body, c, kit, { w: rows[i].w, h: heights[i], pw: bodyW, ph: along, order: i + 1, m: rows[i] });
+    const id = CONTENT[c.use].build(t, body, c, kit, { w: rows[i].w, h: heights[i], pw: bodyW, ph: along, order: i + 1, m: rows[i], page: fills });
+    // In a page that fills, every component but the ItemGrid stops at GROW, centred by the body's list.
+    if (fills && id && c.use !== "ItemGrid") capBox(t, id, rows[i].w, heights[i]);
   });
   return { root: n.name, nodes: t.nodes };
 }
