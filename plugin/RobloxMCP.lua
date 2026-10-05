@@ -8032,27 +8032,51 @@ local function kitWorld(g: Instance): any
 end
 
 -- {paths?} -> {asleep, screen, world, checked, missing}: ui lint on all seven screens for each
--- ScreenGui in `paths` (default StarterGui), and every world GUI in the place measured, so overlaps
--- with GUIs the kit didn't make are found too. `missing`: the paths that don't resolve.
+-- ScreenGui at, under or around a path in `paths` (default StarterGui), and every world GUI in the
+-- place measured, so overlaps with GUIs the kit didn't make are found too. `checked` counts the GUI
+-- objects at or under the paths. `missing`: the paths that don't resolve.
 handlers.kit_check = function(payload)
     if kitAsleep() then
         return { asleep = true }
     end
     local guis: { Instance } = {}
+    local scopes: { Instance } = {}
     local missing = {}
+    local function lint(sg: Instance)
+        if not table.find(guis, sg) then
+            table.insert(guis, sg)
+        end
+    end
     for _, path in ipairs(payload.paths or { "StarterGui" }) do
         local inst = resolvePath(tostring(path))
         if not inst or inst == game then
             table.insert(missing, tostring(path))
-        elseif inst:IsA("ScreenGui") then
-            table.insert(guis, inst)
         else
-            for _, d in ipairs(inst:GetDescendants()) do
-                if d:IsA("ScreenGui") then
-                    table.insert(guis, d)
+            table.insert(scopes, inst)
+            -- A path inside a ScreenGui (its Panel, say) lints the whole ScreenGui.
+            local sg = if inst:IsA("ScreenGui") then inst else inst:FindFirstAncestorWhichIsA("ScreenGui")
+            if sg then
+                lint(sg)
+            else
+                for _, d in ipairs(inst:GetDescendants()) do
+                    if d:IsA("ScreenGui") then
+                        lint(d)
+                    end
                 end
             end
         end
+    end
+    -- Is `d` at or under one of the paths? Everything counts when no paths were given.
+    local function counted(d: Instance): boolean
+        if payload.paths == nil then
+            return true
+        end
+        for _, s in ipairs(scopes) do
+            if d == s or d:IsDescendantOf(s) then
+                return true
+            end
+        end
+        return false
     end
     local screen, checked = {}, 0
     for _, sg in ipairs(guis) do
@@ -8064,7 +8088,7 @@ handlers.kit_check = function(payload)
             table.insert(screen, { code = i.issue, path = i.path, detail = i.detail, screens = i.screens })
         end
         for _, d in ipairs(sg:GetDescendants()) do
-            if d:IsA("GuiObject") then
+            if d:IsA("GuiObject") and counted(d) then
                 checked += 1
             end
         end
@@ -8078,7 +8102,7 @@ handlers.kit_check = function(payload)
                 if w then
                     table.insert(world, w)
                     for _, e in ipairs(d:GetDescendants()) do
-                        if e:IsA("GuiObject") then
+                        if e:IsA("GuiObject") and counted(e) then
                             checked += 1
                         end
                     end

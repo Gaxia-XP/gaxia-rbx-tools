@@ -56,11 +56,15 @@ export class FakeStudio {
         const there = (q) => ["StarterGui", "Workspace"].includes(q) || roots.some((r) => r === q || r.startsWith(`${q}.`) || q.startsWith(`${r}.`));
         const missing = (p.paths ?? []).filter((q) => !there(q));
         const screen = [], world = [...this.others];
+        // As the plugin: a path lints the ScreenGuis at, under or around it, every world GUI is
+        // measured, and `checked` counts what is at or under the paths.
+        const at = (q, s) => q === s || q.startsWith(`${s}.`);
         let checked = 0;
         for (const [path, r] of this.built) {
-          if (p.paths && !p.paths.some((q) => path === q || path.startsWith(`${q}.`))) continue;
-          checked += r.nodes.length;
-          if (r.nodes[0].class === "ScreenGui") {
+          const isScreen = r.nodes[0].class === "ScreenGui";
+          if (isScreen && p.paths && !p.paths.some((q) => at(path, q) || at(q, path))) continue;
+          checked += r.nodes.filter((n) => !p.paths || p.paths.some((q) => at(`${r.container}.${n.id}`, q))).length;
+          if (isScreen) {
             for (const i of checkScreenRoot(r.nodes)) screen.push({ code: i.code, path: `${r.container}.${i.id}`, screens: i.screens, detail: i.detail });
           } else world.push(this.measure(r));
         }

@@ -261,6 +261,23 @@ test("check: a path scopes the answer: world GUIs elsewhere in the place don't s
   assert.deepEqual((await run(studio, "check", {})).issues.map((i) => i.code).sort(), ["world_no_limit", "world_overlap"]);
 });
 
+test("check: a path inside a ScreenGui is checked there; a path with no GUI is never a PASS", async () => {
+  const back = { code: "small_target", path: "StarterGui.Shop.Screen.Panel.Header.Back", screens: ["phone_small"], detail: "30x30 px; touch targets need 44 px" };
+  const play = { code: "small_target", path: "StarterGui.Shop.Screen.Play", screens: ["phone_small"], detail: "30x30 px; touch targets need 44 px" };
+  const studio = new FakeStudio({ theme: "after-hours", inject: [[], [back, play]] });
+  assert.equal((await run(studio, "build", { spec: SHOP })).status, "PASS");
+  const flagged = await run(studio, "check", { path: "StarterGui.Shop.Screen.Panel" });
+  assert.deepEqual(flagged.issues.map((i) => i.path), ["StarterGui.Shop.Screen.Panel.Header.Back"]);
+  const panel = "StarterGui.Shop.Screen.Panel";
+  const under = studio.built.get("StarterGui.Shop").nodes.map((n) => `StarterGui.${n.id}`).filter((p) => p === panel || p.startsWith(`${panel}.`)).length;
+  const clean = await run(studio, "check", { path: panel });
+  assert.deepEqual([clean.status, clean.tell_user], ["PASS", `Checked ${under} GUI objects: nothing to fix.`]);
+  const none = await run(studio, "check", { path: "Workspace" });
+  assert.equal(none.status, "NEEDS", JSON.stringify(none));
+  assert.deepEqual(none.issues.map((i) => [i.code, i.path]), [["spec_error", "path"]]);
+  assert.match(none.issues[0].say, /^Workspace has no GUI/);
+});
+
 test("check: findings on GUIs the kit didn't make get one exact next each; at most 10 are listed", async () => {
   const mine = [{ code: "small_target", path: "StarterGui.Menu.Play", screens: ["phone_small"], detail: "30x30 px; touch targets need 44 px" }];
   const r = await run(new FakeStudio({ inject: [mine] }), "check", {});
