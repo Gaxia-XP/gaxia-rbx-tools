@@ -57,6 +57,12 @@ check("missing empty list", #kitMissing({}, function()
     return false
 end) == 0)
 
+-- a world GUI's range as world.mjs takes it: a finite, positive MaxDistance, else none
+-- (an infinite one would make kit_check's reply invalid JSON)
+check("range finite", kitRange(60) == 60)
+check("range infinite", kitRange(math.huge) == nil)
+check("range none", kitRange(0) == nil)
+
 -- a part's face, as server/lib/uikit/components/sign.mjs faceGeometry computes it:
 -- pos, CFrame:GetComponents' rotation (row-major), size; height = studs along the canvas's Y
 local function near3(a, b)
