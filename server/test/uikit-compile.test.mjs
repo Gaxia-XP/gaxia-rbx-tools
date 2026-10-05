@@ -50,6 +50,16 @@ test("buildOps sends each root's container, name, replace mode and literal nodes
   assert.ok(JSON.stringify(ops).length < 200000);
 });
 
+test("buildOps writes each root's node list on it (GaxiaKit_Nodes), so a kit instance deleted by hand can be found", () => {
+  const { roots } = compile(valid(MIXED), AH, { targets: TARGETS });
+  const ops = buildOps(roots, AH);
+  ops.roots.forEach((r, i) => {
+    const rels = roots[i].nodes.slice(1).map((n) => n.id.slice(r.name.length + 1));
+    assert.equal(r.nodes[0].attrs.GaxiaKit_Nodes, rels.join("\n"), r.name);
+    assert.ok(r.nodes.slice(1).every((n) => n.attrs.GaxiaKit_Nodes === undefined), r.name);
+  });
+});
+
 test("HUD items merge with the HUD already built: the same name replaces in place, new ones go last", () => {
   const existing = valid([{ use: "Bar", label: "HP", kind: "health", value: 1 }, { use: "Text", text: "Coins 0", zone: "top-right" }]);
   const added = valid([{ use: "Bar", label: "HP", kind: "health", value: 0.5 }, { use: "Button", label: "Shop", zone: "right" }]);

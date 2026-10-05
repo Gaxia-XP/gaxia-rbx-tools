@@ -7593,11 +7593,41 @@ local function kitSame(a: any, b: any): boolean
 end
 
 -- Root attributes that aren't baked properties.
-local KIT_META = { GaxiaKit = true, GaxiaKit_Spec = true, GaxiaKit_Version = true, GaxiaKit_Theme = true }
+local KIT_META = { GaxiaKit = true, GaxiaKit_Spec = true, GaxiaKit_Version = true, GaxiaKit_Theme = true, GaxiaKit_Nodes = true }
+
+-- The instance at `rel` (dotted names) under `root`.
+local function kitFind(root: Instance, rel: string): Instance?
+    local node: Instance? = root
+    for _, name in ipairs(splitPath(rel)) do
+        node = if node then node:FindFirstChild(name) else nil
+    end
+    return node
+end
+
+-- The paths in a root's node list (GaxiaKit_Nodes, parents first) that `has` doesn't find:
+-- the topmost of each missing subtree.
+local function kitMissing(nodes: { string }, has: (string) -> boolean): { string }
+    local gone: { string } = {}
+    for _, rel in ipairs(nodes) do
+        local inside = false
+        for _, g in ipairs(gone) do
+            if string.sub(rel, 1, #g + 1) == g .. "." then
+                inside = true
+                break
+            end
+        end
+        if not inside and rel ~= "" and not has(rel) then
+            table.insert(gone, rel)
+        end
+    end
+    return gone
+end
 
 -- Hand edits under a kit root: properties that no longer hold their baked
--- GaxiaKit_<Prop> value, and instances without a GaxiaKit tag (one entry per
--- added subtree). Entries: {path, prop, kit?, now}; an added one has prop "(added)".
+-- GaxiaKit_<Prop> value, instances without a GaxiaKit tag (one entry per
+-- added subtree), and kit instances gone from the root's node list (deleted,
+-- renamed or moved). Entries: {path, prop, kit?, now}; an added one has prop
+-- "(added)", a gone one "(removed)".
 local function kitEdits(root: Instance): { any }
     local edits: { any } = {}
     local added: { Instance } = {}
@@ -7630,6 +7660,15 @@ local function kitEdits(root: Instance): { any }
             if ok and not kitSame(serializeValue(now), serializeValue(baked)) then
                 table.insert(edits, { path = pathOf(inst), prop = prop, kit = serializeValue(baked), now = serializeValue(now) })
             end
+        end
+    end
+    local list = root:GetAttribute("GaxiaKit_Nodes")
+    if type(list) == "string" and list ~= "" then
+        local gone = kitMissing(string.split(list, "\n"), function(rel)
+            return kitFind(root, rel) ~= nil
+        end)
+        for _, rel in ipairs(gone) do
+            table.insert(edits, { path = `{pathOf(root)}.{rel}`, prop = "(removed)" })
         end
     end
     return edits
@@ -7746,15 +7785,6 @@ local function kitMake(nodes: { any }): Instance
     return root :: Instance
 end
 
--- The instance at `rel` (dotted names) under `root`.
-local function kitFind(root: Instance, rel: string): Instance?
-    local node: Instance? = root
-    for _, name in ipairs(splitPath(rel)) do
-        node = if node then node:FindFirstChild(name) else nil
-    end
-    return node
-end
-
 -- {adornees, specs?} -> {theme, hud, targets, specs}
 handlers.kit_probe = function(payload)
     local starter = game:GetService("StarterGui")
@@ -7837,6 +7867,15 @@ handlers.kit_retheme = function(payload)
         local kept, lost = {}, {}
         for _, e in ipairs(edits) do
             local rel = string.sub(e.path, #prefix + 2)
+            if e.prop == "(removed)" then
+                -- Deleted by hand: gone from the new tree too.
+                local twin = kitFind(inst, rel)
+                if twin then
+                    twin:Destroy()
+                end
+                table.insert(kept, e)
+                continue
+            end
             local source = if rel == "" then oldRoot else kitFind(oldRoot, rel)
             if e.prop == "(added)" then
                 local into = kitFind(inst, string.match(rel, "^(.*)%.[^%.]+$") or "")

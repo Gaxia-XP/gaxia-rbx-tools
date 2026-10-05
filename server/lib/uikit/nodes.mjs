@@ -7,8 +7,11 @@
  */
 
 export const KIT_VERSION = "1";
-export const TRACKED = Object.freeze(["BackgroundColor3", "TextColor3", "Font", "Text", "Size", "Position", "Visible", "CornerRadius", "Color", "Thickness", "Image"]);
-const TYPED = { BackgroundColor3: "Color3", TextColor3: "Color3", Color: "Color3", Size: "UDim2", Position: "UDim2", CornerRadius: "UDim" };
+export const TRACKED = Object.freeze([
+  "BackgroundColor3", "TextColor3", "Font", "Text", "Size", "Position", "Visible", "CornerRadius", "Color", "Thickness", "Image",
+  "TextSize", "MaxDistance", "StudsOffsetWorldSpace", "SizeOffset", // world GUIs: what people tune by hand
+]);
+const TYPED = { BackgroundColor3: "Color3", TextColor3: "Color3", Color: "Color3", Size: "UDim2", Position: "UDim2", CornerRadius: "UDim", StudsOffsetWorldSpace: "Vector3", SizeOffset: "Vector2" };
 const MOD_NAMES = {
   UICorner: "Corner", UIStroke: "Stroke", UIGradient: "Gradient", UIPadding: "Pad", UIListLayout: "List", UIGridLayout: "Grid",
   UIAspectRatioConstraint: "Aspect", UISizeConstraint: "Limit", UITextSizeConstraint: "TextLimit",

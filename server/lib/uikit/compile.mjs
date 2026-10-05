@@ -97,13 +97,20 @@ export function compile(nodes, theme, { targets = new Map(), hud = null, replace
   return { roots, kit };
 }
 
-/** What kit_build receives: the roots to make, and the theme to record on StarterGui. */
+/**
+ * What kit_build receives: the roots to make, and the theme to record on StarterGui. Each root
+ * also carries its node list (GaxiaKit_Nodes: paths under the root, one per line), so a kit
+ * instance deleted, renamed or moved by hand shows up as a hand edit.
+ */
 export function buildOps(roots, theme) {
   return {
     theme: theme.name,
-    roots: roots.map((r) => ({
-      container: r.container, name: r.name, replace: r.replace,
-      nodes: r.nodes.map((n) => ({ id: n.id, parent: n.parent, class: n.class, name: n.name, props: n.props, attrs: n.attrs })),
-    })),
+    roots: roots.map((r) => {
+      const list = r.nodes.slice(1).map((n) => n.id.slice(r.name.length + 1)).join("\n");
+      return {
+        container: r.container, name: r.name, replace: r.replace,
+        nodes: r.nodes.map((n, i) => ({ id: n.id, parent: n.parent, class: n.class, name: n.name, props: n.props, attrs: i === 0 ? { ...n.attrs, GaxiaKit_Nodes: list } : n.attrs })),
+      };
+    }),
   };
 }

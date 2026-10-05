@@ -224,6 +224,17 @@ test("build: an unreadable HUD spec stops a HUD build; only replace: true starts
   assert.deepEqual(JSON.parse(studio.built.get("StarterGui.HUD").nodes[0].attrs.GaxiaKit_Spec).map((i) => i.label), ["Shop"]);
 });
 
+test("build: a kit instance deleted by hand is a hand edit: the HUD isn't rebuilt unasked, and the reply names it", async () => {
+  const hud = JSON.stringify([{ use: "Bar", label: "HP", kind: "health", value: 1, zone: "top-left" }]);
+  const removed = { path: "StarterGui.HUD.Screen.TopLeft.HPBar", prop: "(removed)" };
+  const studio = new FakeStudio({ theme: "after-hours", hud, existing: { "StarterGui.HUD": [removed] } });
+  const r = await run(studio, "build", { spec: { use: "Button", label: "Shop", zone: "right" } });
+  assert.equal(r.status, "NEEDS");
+  assert.deepEqual(r.issues.map((i) => [i.code, i.path]), [["exists", "StarterGui.HUD"]]);
+  assert.match(r.issues[0].say, /lose 1 edit made by hand \(StarterGui\.HUD\.Screen\.TopLeft\.HPBar removed\)$/);
+  assert.match(r.issues[0].next, /^ask the user/);
+});
+
 test("check: a path that doesn't exist is an issue to fix, never a PASS", async () => {
   const r = await run(new FakeStudio(), "check", { path: "StarterGui.Shopp" });
   assert.equal(r.status, "NEEDS");

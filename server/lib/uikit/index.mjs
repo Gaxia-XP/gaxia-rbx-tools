@@ -34,7 +34,8 @@ function conflictIssue(c) {
   if (edits.some((e) => e.path === c.path && e.prop === "(added)")) {
     return { code: "exists", path: c.path, say: `${c.path} already exists and wasn't made by the kit`, next: "ask the user whether to replace it; only if they agree, build again with replace: true. Or give the new GUI another name" };
   }
-  const list = edits.slice(0, 5).map((e) => `${e.path}.${e.prop}`).join(", ");
+  // A property edit is "<path>.<prop>"; an instance added or removed by hand is "<path> added|removed".
+  const list = edits.slice(0, 5).map((e) => (e.prop.startsWith("(") ? `${e.path} ${e.prop.slice(1, -1)}` : `${e.path}.${e.prop}`)).join(", ");
   return {
     code: "exists", path: c.path,
     say: edits.length ? `${c.path} already exists, and a rebuild would lose ${edits.length} edit${edits.length > 1 ? "s" : ""} made by hand (${list})` : `${c.path} already exists`,

@@ -30,6 +30,16 @@ test("tracked properties are baked into GaxiaKit_ attributes with their types", 
   assert.ok(TRACKED.includes("BackgroundColor3") && TRACKED.includes("Position"));
 });
 
+test("the world GUI properties the kit sets are baked too, so an edit to one is a hand edit", () => {
+  const t = new Tree("BillboardGui", "Nameplate", "Nameplate", { MaxDistance: 60, StudsOffsetWorldSpace: [0, 2, 0], SizeOffset: [0, 1.1] });
+  const title = t.add("Nameplate", "TextLabel", "Title", { TextSize: 18, TextScaled: false }, "Nameplate/Title");
+  const root = t.get("Nameplate").attrs;
+  assert.equal(root.GaxiaKit_MaxDistance, 60);
+  assert.deepEqual(root.GaxiaKit_StudsOffsetWorldSpace, { type: "Vector3", value: [0, 2, 0] });
+  assert.deepEqual(root.GaxiaKit_SizeOffset, { type: "Vector2", value: [0, 1.1] });
+  assert.equal(t.get(title).attrs.GaxiaKit_TextSize, 18);
+});
+
 test("pascal makes safe instance names", () => {
   assert.equal(pascal("Iron Sword"), "IronSword");
   assert.equal(pascal("x10 boost!"), "X10Boost");

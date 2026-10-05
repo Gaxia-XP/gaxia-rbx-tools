@@ -43,6 +43,20 @@ check("different Font", not kitSame({ family = "x", weight = "Bold", style = "No
 check("types differ", not kitSame("1", 1) and not kitSame(nil, false) and not kitSame({}, "x"))
 check("same boolean and nil", kitSame(true, true) and kitSame(nil, nil) and not kitSame(true, false))
 
+-- kit instances gone from a root (deleted, renamed or moved by hand): the topmost of each
+-- missing subtree, in the node list's order; "Screen.Barn" isn't inside "Screen.Bar"
+local have = { Screen = true, ["Screen.Panel"] = true, ["Screen.Panel.Title"] = true }
+local gone = kitMissing({ "Screen", "Screen.Panel", "Screen.Panel.Title", "Screen.Bar", "Screen.Bar.Fill", "Screen.Barn" }, function(rel)
+    return have[rel] == true
+end)
+check("missing topmost", #gone == 2 and gone[1] == "Screen.Bar" and gone[2] == "Screen.Barn", table.concat(gone, ","))
+check("missing none", #kitMissing({ "Screen", "Screen.Panel" }, function()
+    return true
+end) == 0)
+check("missing empty list", #kitMissing({}, function()
+    return false
+end) == 0)
+
 -- a part's face, as server/lib/uikit/components/sign.mjs faceGeometry computes it:
 -- pos, CFrame:GetComponents' rotation (row-major), size; height = studs along the canvas's Y
 local function near3(a, b)
