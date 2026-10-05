@@ -67,7 +67,7 @@ const HudText = {
 const HudBar = {
   measure(n, kit, availW) {
     const S = kit.size("caption");
-    const pad = kit.sp.inset() + 0.25;
+    const pad = kit.sp.inset(kit.skin.textStrokePx("caption")) + 0.25;
     const padX = Math.max(pad, 0.5 * S);
     const lw = kit.width("caption", n.label, S);
     const g = kit.gap("s");

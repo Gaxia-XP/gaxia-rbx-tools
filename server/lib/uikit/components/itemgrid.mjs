@@ -41,7 +41,8 @@ function cardAt(cardW, items, n, kit) {
   const gap = kit.gap("s", k);
   const inner = cardW - 2 * pad;
   const sizes = { name: kit.size("body"), price: kit.size("number"), badge: kit.size("caption") };
-  const chipH = kit.line(Math.max(sizes.price, sizes.badge)) + 2 * (kit.sp.inset() + 0.25); // text keeps the touch inset above and below
+  const ink = Math.max(kit.skin.textStrokePx("number"), kit.skin.textStrokePx("caption"));
+  const chipH = kit.line(Math.max(sizes.price, sizes.badge)) + 2 * (kit.sp.inset(ink) + 0.25); // text and its outline keep the touch inset above and below
   const S = kit.size("button");
   const padX = Math.max(kit.sp.inset(kit.skin.textStrokePx("button")), 0.75 * S);
   if (ICON > inner || kit.width("button", n.buy, S) + 2 * padX > inner) return { misfit: { at: `${n.at}.buy`, what: `the "${n.buy}" button` } };

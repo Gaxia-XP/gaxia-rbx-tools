@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { compileHud, THUMB, JUMP } from "../lib/uikit/components/hud.mjs";
 import { makeKit } from "../lib/uikit/components/kit.mjs";
-import { loadTheme } from "../lib/uikit/theme.mjs";
+import { loadTheme, listThemes } from "../lib/uikit/theme.mjs";
 import { validate } from "../lib/uikit/validate.mjs";
 import { checkScreenRoot, SCREENS } from "../lib/uikit/verify.mjs";
 import { layout } from "../lib/uikit/layout.mjs";
@@ -10,7 +10,7 @@ import { COMPONENTS } from "../lib/uikit/catalog.mjs";
 import { KIT_VERSION } from "../lib/uikit/nodes.mjs";
 import { lintNotes } from "./uikit-helpers.mjs";
 
-const THEMES = ["after-hours", "candy-night"];
+const THEMES = listThemes();
 
 function build(spec, themeName) {
   const theme = loadTheme(themeName);
@@ -58,8 +58,20 @@ function drawnRects(nodes, screen) {
   return [...out.drawn.entries()].filter(([, r]) => r).map(([id, r]) => ({ id, r }));
 }
 
+// The two *full specs fill the left band of the P1 themes to the px; Gacha Gold outlines its bar labels,
+// which makes each bar 3 px taller, so there the kit reports the overflow instead (pinned below).
+const TIGHT = new Set(["gacha-gold:full", "gacha-gold:left_band_full"]);
+
+test("gacha-gold HUD: a left band filled for the P1 themes overflows by the bars' outlines, and says where to move items", () => {
+  const theme = loadTheme("gacha-gold");
+  const kit = makeKit(theme);
+  compileHud(validate(SPECS.left_band_full, theme).nodes, kit);
+  assert.deepEqual(kit.errors, [{ at: "spec", problem: "the top-left and left zones hold 108 px of items and have room for 104 px", fix: "move some items to top-right or right, or into a Panel" }]);
+});
+
 for (const th of THEMES) {
   for (const [name, spec] of Object.entries(SPECS)) {
+    if (TIGHT.has(`${th}:${name}`)) continue;
     test(`${th} HUD ${name}: no errors, no lint issue on any screen, clear of the thumbstick and jump button`, () => {
       const out = build(spec, th);
       assert.deepEqual(out.kit.errors, []);

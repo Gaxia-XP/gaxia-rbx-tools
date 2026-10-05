@@ -6,12 +6,15 @@
   "license": "Gaxia Studio's own preset, written in Google's DESIGN.md format (Apache-2.0 format specification); no third-party look copied"
  },
  "deviations": [
-  "Buttons have no darker bottom lip; depth comes from a top-lit UIGradient and an outline stroke.",
   "No UIShadow on panels: shadows can't be read back for checks.",
   "Icons without an uploaded asset are glyph tiles: the preset's icon set isn't uploaded.",
   "Item cards carry a secondary (gold) Buy button; the preset keeps one lime Buy per screen in a detail panel.",
   "World GUIs (nameplates, markers, signs) are new and use surface fills with white text.",
-  "Corner radii are the preset's px values and don't scale with the screen."
+  "Corner radii are the preset's px values and don't scale with the screen.",
+  "The bottom lip is a band of the button's own gradient (35% darker), not a separate darker frame.",
+  "Rarity has no uncommon colour in the preset; uncommon uses the lime primary.",
+  "Epic is lightened from #B07CFF to #BE93FF: #B07CFF is 4.13:1 on the card colour, under 4.5.",
+  "Premium buttons are the gold secondary: the preset has no separate premium colour."
  ],
  "colors": {
   "backdrop": "#16123A",
@@ -31,7 +34,12 @@
   "on-secondary": "#3A2400",
   "error": "#D42F48",
   "error-outline": "#4A0A16",
-  "on-error": "#FFFFFF"
+  "on-error": "#FFFFFF",
+  "rarity-common": "#9AA3B8",
+  "rarity-rare": "#4DA8FF",
+  "rarity-epic": "#BE93FF",
+  "rarity-legendary": "#FF9F1C",
+  "rarity-mythic": "#FF7AB6"
  },
  "roles": {
   "surface": "surface",
@@ -68,7 +76,17 @@
   "panelEdge": "rim",
   "primaryEdge": "primary-outline",
   "secondaryEdge": "secondary-outline",
-  "dangerEdge": "error-outline"
+  "dangerEdge": "error-outline",
+  "backdrop": "backdrop",
+  "premium": "secondary",
+  "onPremium": "on-secondary",
+  "premiumEdge": "secondary-outline",
+  "rarityCommon": "rarity-common",
+  "rarityUncommon": "primary",
+  "rarityRare": "rarity-rare",
+  "rarityEpic": "rarity-epic",
+  "rarityLegendary": "rarity-legendary",
+  "rarityMythic": "rarity-mythic"
  },
  "fonts": {
   "title": "FredokaOne",
@@ -137,12 +155,17 @@
  "textStroke": {
   "color": "outline",
   "px": {
-   "title": 2
+   "title": 2,
+   "number": 2
   }
  },
  "face": {
   "kind": "gloss",
   "shade": 0.15
+ },
+ "lip": {
+  "px": 3,
+  "shade": 0.35
  },
  "primaryPerScreen": 1,
  "spacing": {

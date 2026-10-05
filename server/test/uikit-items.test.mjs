@@ -94,7 +94,7 @@ test("a theme without rarity colours leaves rarity out and says so", () => {
   assert.deepEqual(kit.leftOut, [{ what: 'the rarity of "Iron Sword", "Bow", "Dragon Axe"', why: "After Hours has no rarity colours" }]);
 });
 
-for (const [label, theme] of [["after-hours", () => loadTheme("after-hours")], ["candy-night with rarity", candyWithRarity]]) {
+for (const [label, theme] of [["after-hours", () => loadTheme("after-hours")], ["candy-night with rarity", candyWithRarity], ["gacha-gold", () => loadTheme("gacha-gold")]]) {
   test(`${label}: rarity and state cards pass every check on every screen`, () => {
     const many = Array.from({ length: 12 }, (_, i) => ({ ...ITEMS[i % 4], name: `${ITEMS[i % 4].name} ${i + 1}` }));
     const out = build(shop(many), theme());

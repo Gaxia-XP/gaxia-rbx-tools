@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { loadTheme } from "../lib/uikit/theme.mjs";
+import { listThemes, loadTheme } from "../lib/uikit/theme.mjs";
 import { makeKit } from "../lib/uikit/components/kit.mjs";
 import { compilePanel } from "../lib/uikit/components/panel.mjs";
 import { validate } from "../lib/uikit/validate.mjs";
@@ -107,7 +107,7 @@ const SPECS = {
   mixed: quests([{ use: "Text", text: "Settings", role: "caption" }, { use: "ListRow", title: "Music", value: "On" }, { use: "Button", label: "Done", style: "primary" }]),
   scroll: quests(Array.from({ length: 8 }, (_, i) => ({ use: "ListRow", title: `Quest ${i + 1}`, subtitle: "Win a round", value: `${i}/5`, action: { label: "Claim" } }))),
 };
-for (const th of ["after-hours", "candy-night"]) {
+for (const th of listThemes()) {
   for (const [name, spec] of Object.entries(SPECS)) {
     test(`${th} ${name}: no errors, no lint issue on any screen, no lint note`, () => {
       const out = build(spec, th);

@@ -19,7 +19,9 @@ const deep = () => {
 const modsOf = (piece, cls) => piece.mods.filter((m) => m.class === cls);
 
 test("Candy Night's gloss alone gives the same two stops as before A1", () => {
-  assert.deepEqual(faceStops(loadTheme("candy-night"), 44), [[0, "#FFFFFF"], [1, "#D9D9D9"]]);
+  const raw = candy();
+  delete raw.lip;
+  assert.deepEqual(faceStops(themeOf(raw), 44), [[0, "#FFFFFF"], [1, "#D9D9D9"]]);
 });
 
 test("a flat face with no rim and no lip draws no gradient", () => {
@@ -57,7 +59,7 @@ test("a card gets the lip only: its children aren't tinted, so a rim can't light
   raw.lip = { px: 4, shade: 0.35 };
   const skin = makeSkin(themeOf(raw));
   assert.deepEqual(modsOf(skin.fill("card", 100), "UIGradient"), [{ class: "UIGradient", props: { Color: [[0, "#FFFFFF"], [0.96, "#FFFFFF"], [0.961, "#A6A6A6"], [1, "#A6A6A6"]], Rotation: 90 } }]);
-  assert.deepEqual(modsOf(makeSkin(loadTheme("candy-night")).fill("card", 100), "UIGradient"), []);
+  assert.deepEqual(modsOf(makeSkin(loadTheme("after-hours")).fill("card", 100), "UIGradient"), []);
 });
 
 test("a framed panel stacks three strokes: outline, the edge colour, outline inside", () => {

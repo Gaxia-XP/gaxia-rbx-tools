@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { loadTheme } from "../lib/uikit/theme.mjs";
+import { loadTheme, listThemes } from "../lib/uikit/theme.mjs";
 import { makeKit } from "../lib/uikit/components/kit.mjs";
 import { compilePanel } from "../lib/uikit/components/panel.mjs";
 import { validate } from "../lib/uikit/validate.mjs";
@@ -12,7 +12,7 @@ import { lintNotes } from "./uikit-helpers.mjs";
 
 // A1 §2.5: a `full` Panel is a page: as wide as the screen less a margin (the theme's s gap), with no growth cap, so it
 // fills a 16:9 screen and an ItemGrid in it takes more columns. `backdrop: "dim"` dims the screen behind.
-const THEMES = ["after-hours", "candy-night"];
+const THEMES = listThemes();
 const items = (n) => Array.from({ length: n }, (_, i) => ({ name: `Item ${i + 1}`, price: (i + 1) * 10, currency: "Coins" }));
 const shop = (size, extra = {}) => ({ use: "Panel", name: "Shop", title: "Armory", size, ...extra, content: [{ use: "ItemGrid", items: items(24) }] });
 

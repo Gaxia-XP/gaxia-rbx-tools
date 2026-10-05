@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { compilePanel } from "../lib/uikit/components/panel.mjs";
 import { makeKit } from "../lib/uikit/components/kit.mjs";
-import { loadTheme } from "../lib/uikit/theme.mjs";
+import { loadTheme, listThemes } from "../lib/uikit/theme.mjs";
 import { validate } from "../lib/uikit/validate.mjs";
 import { checkScreenRoot, SCREENS } from "../lib/uikit/verify.mjs";
 import { layout, isGuiObject } from "../lib/uikit/layout.mjs";
@@ -11,7 +11,7 @@ import { KIT_VERSION } from "../lib/uikit/nodes.mjs";
 import { sMin, GROW } from "../lib/uikit/scale.mjs";
 import { lintNotes } from "./uikit-helpers.mjs";
 
-const THEMES = ["after-hours", "candy-night"];
+const THEMES = listThemes();
 
 function build(spec, themeName) {
   const theme = loadTheme(themeName);

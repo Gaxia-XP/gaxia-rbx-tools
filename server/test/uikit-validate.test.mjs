@@ -115,7 +115,7 @@ test("describeCatalog: one entry per component with where it goes, its slots and
   const panel = c.components.find((x) => x.use === "Panel");
   assert.equal(panel.where, "top");
   assert.match(panel.slots.title, /text, at most 18 characters, required/);
-  assert.deepEqual(c.themes, ["after-hours", "candy-night"]);
+  assert.deepEqual(c.themes, ["after-hours", "candy-night", "gacha-gold"]);
   assert.ok(JSON.stringify(c).length < 6000, "the catalog stays small enough to read");
 });
 

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { loadTheme, PAIRS } from "../lib/uikit/theme.mjs";
+import { listThemes, loadTheme, PAIRS } from "../lib/uikit/theme.mjs";
 import { makeKit } from "../lib/uikit/components/kit.mjs";
 import { compilePanel } from "../lib/uikit/components/panel.mjs";
 import { validate } from "../lib/uikit/validate.mjs";
@@ -84,7 +84,7 @@ const SPECS = {
   two_tabs_rows: shop([{ use: "Tabs", tabs: ["Daily", "Weekly"] }, { use: "ListRow", title: "Win 3 rounds", value: "2/3" }, { use: "ListRow", title: "Play 5 rounds", value: "1/5" }], "small"),
   five_tabs: shop([{ use: "Tabs", tabs: ["Swords", "Bows", "Armour", "Pets", "Potions"], selected: 5 }, { use: "Text", text: "Pick a tab" }], "large"),
 };
-for (const th of ["after-hours", "candy-night"]) {
+for (const th of listThemes()) {
   for (const [name, spec] of Object.entries(SPECS)) {
     test(`${th} ${name}: no errors, no lint issue on any screen, no lint note`, () => {
       const out = build(spec, th);

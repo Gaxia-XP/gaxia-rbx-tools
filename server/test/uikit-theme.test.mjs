@@ -4,8 +4,8 @@ import { listThemes, loadTheme, checkTheme, faceAt, REQUIRED_ROLES, PAIRS, TEXT_
 import { contrast } from "../lib/uikit/geometry.mjs";
 import { FONTS } from "../lib/uikit/metrics.mjs";
 
-test("M1 ships two themes", () => {
-  assert.deepEqual(listThemes(), ["after-hours", "candy-night"]);
+test("the kit ships three themes", () => {
+  assert.deepEqual(listThemes(), ["after-hours", "candy-night", "gacha-gold"]);
 });
 
 test("both themes load clean: every role, font, text role and contrast pair holds", () => {
@@ -22,10 +22,11 @@ test("both themes load clean: every role, font, text role and contrast pair hold
   }
 });
 
-test("a theme names its DESIGN.md source, its licence, and every deviation", () => {
+test("a theme names its source (a DESIGN.md, or the study note for Gacha Gold), its licence, and every deviation", () => {
   for (const name of listThemes()) {
     const t = loadTheme(name);
-    assert.match(t.source.design, /^gaxia-ui\/design\/presets\/[a-z-]+\/DESIGN\.md$/);
+    if (name === "gacha-gold") assert.equal(t.source.design, "Ui-Developement/docs/notes/2026-10-05-ui-ref-study.md");
+    else assert.match(t.source.design, /^gaxia-ui\/design\/presets\/[a-z-]+\/DESIGN\.md$/);
     assert.ok(t.source.license.length > 10);
     assert.ok(Array.isArray(t.deviations) && t.deviations.length > 0);
   }
@@ -45,8 +46,28 @@ test("Candy Night uses FredokaOne and BuilderSansBold, corners, a panel rim and 
   assert.deepEqual([...new Set(Object.values(t.font))].sort(), ["BuilderSansBold", "FredokaOne"]);
   assert.equal(t.corner.chip, "pill");
   assert.ok(t.stroke.panel.px > 0);
-  assert.deepEqual(t.textStroke.px, { title: 2 });
+  assert.deepEqual(t.textStroke.px, { title: 2, number: 2 });
   assert.deepEqual(t.face, { kind: "gloss", shade: 0.15 });
+});
+
+test("Candy Night opts in: a lip, rarity from its DESIGN.md, gold premium, outlined numbers", () => {
+  const t = loadTheme("candy-night");
+  assert.deepEqual([t.lip, t.rim, t.frame], [{ px: 3, shade: 0.35 }, null, null]);
+  assert.deepEqual(t.rarity, { common: "#9AA3B8", uncommon: "#8BE22B", rare: "#4DA8FF", epic: "#BE93FF", legendary: "#FF9F1C", mythic: "#FF7AB6" });
+  assert.deepEqual([t.premium, t.color.premium, t.color.onPremium, t.color.backdrop], [true, "#FFC93C", "#3A2400", "#16123A"]);
+  assert.ok(t.deviations.some((d) => /uncommon/.test(d)) && t.deviations.some((d) => /epic/i.test(d)));
+  assert.ok(!t.deviations.some((d) => /no darker bottom lip/.test(d)));
+});
+
+test("Gacha Gold: near-black panels, gold, every label outlined in black, split faces, a rim, a lip and a frame", () => {
+  const t = loadTheme("gacha-gold");
+  assert.equal(t.title, "Gacha Gold");
+  assert.deepEqual([t.color.surface, t.color.raised, t.color.chip, t.color.outline, t.color.premium], ["#14141F", "#1E1E2E", "#0E0E16", "#000000", "#FFCF00"]);
+  assert.deepEqual([...new Set(Object.values(t.font))].sort(), ["BuilderSansBold", "FredokaOne"]);
+  assert.deepEqual(t.textStroke, { color: "outline", px: { title: 2, body: 1.5, caption: 1.5, number: 2, button: 2 } });
+  assert.deepEqual([t.face, t.rim, t.lip, t.frame], [{ kind: "split", shade: 0.15 }, { px: 2, shade: 0.12 }, { px: 3, shade: 0.35 }, [2, 3, 2]]);
+  assert.deepEqual(t.rarity, { common: "#9AA3B8", uncommon: "#3BD16F", rare: "#00BEF9", epic: "#B65DFF", legendary: "#FFCF00", mythic: "#FF4D4D" });
+  assert.deepEqual(t.corner, { panel: 12, card: 10, button: 10, chip: "pill", bar: "pill", world: 10, sign: 12, icon: 8 });
 });
 
 test("checkTheme lists every problem: a missing role, an unknown font, a failing pair, a bad corner, no deviations", () => {
@@ -66,7 +87,7 @@ test("checkTheme lists every problem: a missing role, an unknown font, a failing
 });
 
 test("loadTheme refuses an unknown theme and names the known ones", () => {
-  assert.throws(() => loadTheme("neon"), /unknown theme "neon" \(after-hours, candy-night\)/);
+  assert.throws(() => loadTheme("neon"), /unknown theme "neon" \(after-hours, candy-night, gacha-gold\)/);
 });
 
 // A1 §2.1: text passes on a fill it fails alone when it has a stroke of at least 1.5 px and text and stroke reach 4.5:1.
