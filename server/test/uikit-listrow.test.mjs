@@ -106,6 +106,7 @@ const SPECS = {
   bare_rows: quests([{ use: "ListRow", title: "Music" }, { use: "ListRow", title: "Sound" }], "small"),
   mixed: quests([{ use: "Text", text: "Settings", role: "caption" }, { use: "ListRow", title: "Music", value: "On" }, { use: "Button", label: "Done", style: "primary" }]),
   scroll: quests(Array.from({ length: 8 }, (_, i) => ({ use: "ListRow", title: `Quest ${i + 1}`, subtitle: "Win a round", value: `${i}/5`, action: { label: "Claim" } }))),
+  asset_icon: quests([{ use: "ListRow", title: "Login", icon: "rbxassetid://123", action: { label: "Go" } }, { ...ROW, icon: "rbxassetid://456" }]),
 };
 for (const th of listThemes()) {
   for (const [name, spec] of Object.entries(SPECS)) {

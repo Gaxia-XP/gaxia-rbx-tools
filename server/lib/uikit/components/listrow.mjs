@@ -46,7 +46,9 @@ export const ListRow = {
     if (m.icon) {
       const icon = addPiece(t, id, "Frame", "Icon", "ListRow/Icon", { Size: scaleOf(ICON, ICON, m.inner, ih), LayoutOrder: 1 }, kit.skin.fill("icon"));
       if (ASSET.test(n.icon)) {
-        addPiece(t, icon, "ImageLabel", "Image", "ListRow/Image", { Size: [0.8, 0, 0.8, 0], Position: [0.5, 0, 0.5, 0], AnchorPoint: [0.5, 0.5], Image: n.icon, ScaleType: "Fit", BackgroundTransparency: 1, BorderSizePixel: 0 });
+        // The tile is small, so the image keeps the touch inset (and a little slack) on every side.
+        const img = r5(1 - (2 * (kit.sp.inset() + 0.25)) / ICON);
+        addPiece(t, icon, "ImageLabel", "Image", "ListRow/Image", { Size: [img, 0, img, 0], Position: [0.5, 0, 0.5, 0], AnchorPoint: [0.5, 0.5], Image: n.icon, ScaleType: "Fit", BackgroundTransparency: 1, BorderSizePixel: 0 });
       } else {
         addPiece(t, icon, "TextLabel", "Glyph", "ListRow/Glyph", { Size: [1, 0, r5(GLYPH / ICON), 0], Position: [0.5, 0, 0.5, 0], AnchorPoint: [0.5, 0.5] }, kit.skin.text("title", "iconText", n.icon));
       }
