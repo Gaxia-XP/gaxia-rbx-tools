@@ -8025,12 +8025,6 @@ local function kitTextPx(t: any): number?
     return if h > 0 then h else nil
 end
 
--- A world GUI's range as world.mjs takes it: a finite, positive MaxDistance, else nil (no
--- limit; an infinite one would also make kit_check's reply invalid JSON).
-local function kitRange(d: number): number?
-    return if d > 0 and d < math.huge then d else nil
-end
-
 -- A world GUI as server/lib/uikit/world.mjs judges it (its header lists the fields), or nil
 -- when it hangs on nothing in the world.
 local function kitWorld(g: Instance): any
@@ -8076,8 +8070,9 @@ local function kitWorld(g: Instance): any
             out.studs = { s.X.Scale, s.Y.Scale }
         end
         out.sizeOffset = { gui.SizeOffset.X, gui.SizeOffset.Y }
-        out.maxDistance = kitRange(gui.MaxDistance)
-        out.far = out.maxDistance
+        if gui.MaxDistance > 0 and gui.MaxDistance < math.huge then
+            out.maxDistance, out.far = gui.MaxDistance, gui.MaxDistance
+        end
         for _, t in ipairs(texts) do
             local px = kitTextPx(t)
             if px and (out.px or not (t :: any).TextScaled) then
@@ -8095,9 +8090,9 @@ local function kitWorld(g: Instance): any
     local x, y, z, r00, r01, r02, r10, r11, r12, r20, r21, r22 = host.CFrame:GetComponents()
     local face = kitFace({ x, y, z }, { r00, r01, r02, r10, r11, r12, r20, r21, r22 }, { host.Size.X, host.Size.Y, host.Size.Z }, gui.Face.Name)
     out.anchor, out.normal, out.corners = face.centre, face.normal, face.corners
-    out.maxDistance = kitRange(gui.MaxDistance)
-    if out.maxDistance then
-        out.far = out.maxDistance / 4 -- a sign reads at a quarter of its range (the kit's Sign rule)
+    out.maxDistance = gui.MaxDistance
+    if gui.MaxDistance > 0 then
+        out.far = gui.MaxDistance / 4 -- a sign reads at a quarter of its range (the kit's Sign rule)
     end
     local perStud = if gui.SizingMode == Enum.SurfaceGuiSizingMode.PixelsPerStud then gui.PixelsPerStud else gui.CanvasSize.Y / face.height
     for _, t in ipairs(texts) do
