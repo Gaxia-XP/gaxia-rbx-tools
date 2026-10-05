@@ -328,14 +328,15 @@ check("empty name", same(nameWords(""), {}))
 check("SunRoof is two words", same(nameWords("SunRoof"), { "sun", "roof" }), table.concat(nameWords("SunRoof"), ","))
 
 -- floatReason: why a floating structure looks intended, or nil
-check("marked comes first", floatReason(true, false, { "cloud" }) == "FloatsOnPurpose")
-check("a name comes before collision", floatReason(false, false, { "cloud" }) == 'named "cloud"', floatReason(false, false, { "cloud" }))
-check("a plural name", floatReason(false, true, { "clouds" }) == 'named "cloud"', floatReason(false, true, { "clouds" }))
-check("obby stages", floatReason(false, true, nameWords("ObbyStage3")) == 'named "obby"', floatReason(false, true, nameWords("ObbyStage3")))
-check("Start is not star", floatReason(false, true, nameWords("Start")) == nil, floatReason(false, true, nameWords("Start")))
-check("Stairs is not star", floatReason(false, true, nameWords("Stairs")) == nil, floatReason(false, true, nameWords("Stairs")))
-check("non-colliding decor", floatReason(false, false, { "banner" }) == "doesn't collide", floatReason(false, false, { "banner" }))
-check("a plain crate floats by mistake", floatReason(false, true, { "crate" }) == nil)
+check("marked comes first", floatReason(true, { "cloud" }) == "FloatsOnPurpose")
+check("a name", floatReason(false, { "cloud" }) == 'named "cloud"', floatReason(false, { "cloud" }))
+check("a plural name", floatReason(false, { "clouds" }) == 'named "cloud"', floatReason(false, { "clouds" }))
+check("obby stages", floatReason(false, nameWords("ObbyStage3")) == 'named "obby"', floatReason(false, nameWords("ObbyStage3")))
+check("Start is not star", floatReason(false, nameWords("Start")) == nil, floatReason(false, nameWords("Start")))
+check("Stairs is not star", floatReason(false, nameWords("Stairs")) == nil, floatReason(false, nameWords("Stairs")))
+-- (decor is non-colliding by the building skill, so that says nothing about intent)
+check("non-colliding decor still floats by mistake", floatReason(false, { "banner" }) == nil, floatReason(false, { "banner" }))
+check("a plain crate floats by mistake", floatReason(false, { "crate" }) == nil)
 
 -- floatVerdict: the gap under a structure that floats, else nil
 check("resting or hovering is not floating", floatVerdict({ 0.3, 9 }) == nil)

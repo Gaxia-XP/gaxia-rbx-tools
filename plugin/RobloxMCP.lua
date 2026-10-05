@@ -3473,9 +3473,9 @@ local function nameWords(name: string): { string }
 end
 
 -- Why a floating structure looks intended, or nil: the FloatsOnPurpose
--- attribute, a name in LINT.FLOAT_WORDS (plurals too), or no part that
--- collides (decor).
-local function floatReason(marked: boolean, collides: boolean, words: { string }): string?
+-- attribute, or a name in LINT.FLOAT_WORDS (plurals too). Collision says
+-- nothing: the building skill makes all decor non-colliding.
+local function floatReason(marked: boolean, words: { string }): string?
     if marked then
         return "FloatsOnPurpose"
     end
@@ -3486,9 +3486,6 @@ local function floatReason(marked: boolean, collides: boolean, words: { string }
         elseif LINT.FLOAT_WORDS[single] then
             return `named "{single}"`
         end
-    end
-    if not collides then
-        return "doesn't collide"
     end
     return nil
 end
@@ -4108,11 +4105,10 @@ handlers.build_lint = function(payload)
         local floaters: { any } = {}
         for _, sid in ipairs(sorder) do
             local list = structures[sid]
-            local reported, marked, collides = false, false, false
+            local reported, marked = false, false
             for _, i in ipairs(list) do
                 reported = reported or inRoots[i]
                 marked = marked or markedOn(parts[i])
-                collides = collides or parts[i].CanCollide
             end
             if not reported then
                 continue
@@ -4140,7 +4136,7 @@ handlers.build_lint = function(payload)
             end
             local gap = floatVerdict(dists)
             if gap and not onTerrain(list) then
-                local why = floatReason(marked, collides, structureWords(list))
+                local why = floatReason(marked, structureWords(list))
                 if why then
                     table.insert(meant, `{pathOf(nameGroup(list))} ({why})`)
                 else
