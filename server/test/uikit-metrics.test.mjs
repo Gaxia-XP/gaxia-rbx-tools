@@ -54,3 +54,10 @@ test("largestOneLine: the size TextScaled reaches on one line, clamped, or null 
   // too narrow for the minimum
   assert.equal(largestOneLine("Legendary Blade of Night", "SourceSansBold", 60, 20, { min: 14, max: 24 }), null);
 });
+
+test("TextScaled shows whole sizes: the largest whole size that fits (P13: a box 11.9998 px tall shows 11 px)", () => {
+  assert.equal(largestOneLine("HP", "BuilderSansBold", 14.1089, 11.9998, { min: 11, max: 22 }), 11);
+  assert.equal(largestOneLine("HP", "BuilderSansBold", 14.1089, 12.0002, { min: 11, max: 22 }), 12);
+  assert.equal(largestOneLine("Iron Sword", "SourceSansBold", 100, 40, { min: 12, max: 100 }), 24);
+  assert.equal(largestOneLine("HP", "BuilderSansBold", 14.1089, 10.9, { min: 11, max: 22 }), null);
+});

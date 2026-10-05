@@ -109,3 +109,14 @@ test("describeCatalog: one entry per component with where it goes, its slots and
   assert.deepEqual(c.themes, ["after-hours", "candy-night"]);
   assert.ok(JSON.stringify(c).length < 6000, "the catalog stays small enough to read");
 });
+
+test("an error's example matches where the node sits: inside content, a HUD example drops its zone", () => {
+  const inside = errorsOf({ use: "Panel", name: "P", title: "T", content: [{ use: "Text", text: "x".repeat(40) }] });
+  assert.equal(inside.length, 1);
+  assert.equal(inside[0].at, "spec.content[0].text");
+  assert.deepEqual(inside[0].example, { use: "Text", text: "Wave 3", role: "title" });
+  const top = errorsOf({ use: "Text", text: "x".repeat(40) });
+  assert.equal(top[0].example.zone, "top-center");
+  const misplaced = errorsOf({ use: "Panel", name: "P", title: "T", content: [{ use: "Nameplate", adornee: "Workspace.A", title: "A" }] });
+  assert.deepEqual(misplaced[0].example, COMPONENTS.Nameplate.example);
+});

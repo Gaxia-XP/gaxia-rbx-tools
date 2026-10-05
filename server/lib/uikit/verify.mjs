@@ -190,7 +190,7 @@ export function checkView(nodes, out, screen, opts = {}) {
     const t = out.text.get(n.id);
     if (t && t.size === null) add("text_overflow", n.id, `"${t.text.slice(0, 40)}" doesn't fit ${f0(r.r - r.l)}x${f0(r.b - r.t)} px`);
     if (opts.world) continue;
-    if ((n.class === "TextButton" || n.class === "ImageButton" || n.class === "TextBox") && Math.min(r.r - r.l, r.b - r.t) < 44) {
+    if ((n.class === "TextButton" || n.class === "ImageButton" || n.class === "TextBox") && Math.min(r.r - r.l, r.b - r.t) < 44 - 1e-6) { // r - l loses ~1e-13 to float error
       add("small_target", n.id, `${f0(r.r - r.l)}x${f0(r.b - r.t)} px; touch targets need 44 px`);
     }
     if (!inScroll(n.id) && (r.l < -2 || r.t < -2 || r.r > screen.w + 2 || r.b > screen.h + 2)) {

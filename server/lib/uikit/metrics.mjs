@@ -31,9 +31,13 @@ export function oneLineFits(text, font, size, boxW, boxH) {
   return textWidth(text, font, size) * MARGIN <= boxW && size <= boxH;
 }
 
-/** The size TextScaled reaches on one line in the box, clamped to {min, max}; null below min. */
+/**
+ * The size TextScaled reaches on one line in the box, clamped to {min, max}; null below min.
+ * Studio renders whole sizes, the largest that fits: a box 11.9998 px tall shows 11 px
+ * text (probe P13). The 1e-6 absorbs float noise in boxes sized exactly.
+ */
 export function largestOneLine(text, font, boxW, boxH, { min, max }) {
   const perPx = textWidth(text, font, 1) * MARGIN;
-  const size = Math.min(max, boxH, perPx > 0 ? boxW / perPx : Infinity);
+  const size = Math.floor(Math.min(max, boxH, perPx > 0 ? boxW / perPx : Infinity) + 1e-6);
   return size >= min ? size : null;
 }

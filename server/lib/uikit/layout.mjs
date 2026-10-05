@@ -7,6 +7,11 @@
  * ScrollingFrame canvases and TextScaled text. Each rule is pinned by a case
  * measured in Studio (docs/notes/2026-10-04-studio-layout-probes.md).
  *
+ * A ScrollingFrame lays its children out on its canvas, scrolled to the top:
+ * as wide as the window (less the bar and the 1 px default border when the
+ * bar is inset), and as tall as CanvasSize (whose Scale counts against the
+ * parent's content box, like Size) or, with AutomaticCanvasSize Y, the window.
+ *
  * Nodes are {id, parent, class, name, props}; modifiers (UIPadding, ...) are
  * nodes too, children of the GuiObject they modify. UDim2 = [xs, xo, ys, yo],
  * UDim = [s, o], Vector2 = [x, y].
@@ -42,7 +47,7 @@ function constrain(w, h, sizeC, aspectC) {
  * @param {{w:number,h:number}|null} screen  a ScreenGui's screen, or a SurfaceGui's canvas; ignored for a BillboardGui
  * @returns {{rects: Map, drawn: Map, text: Map, canvas: Map}}  rects by id ({l,t,r,b}), drawn rects (box + outer stroke, or null),
  *   text predictions ({size|null, font, text, ink: the line box placed by alignment, stroke: px around the glyphs}),
- *   and ScrollingFrame canvas heights
+ *   and ScrollingFrame canvas heights (explicit, or what the children fill)
  */
 export function layout(nodes, screen) {
   const kids = new Map();
@@ -59,7 +64,7 @@ export function layout(nodes, screen) {
   const rootRect = root.class === "BillboardGui" ? rect(0, 0, root.props.Size[1], root.props.Size[3]) : rect(0, 0, screen.w, screen.h);
   rects.set(root.id, rootRect);
   drawn.set(root.id, null);
-  placeChildren(root, rootRect);
+  placeChildren(root, rootRect, null);
   return { rects, drawn, text, canvas };
 
   function contentOf(n, r) {
@@ -83,7 +88,8 @@ export function layout(nodes, screen) {
     return { outer: th, glyph: 0 };
   }
 
-  function record(n, r) {
+  // `box`: the parent's content box ({w, h}), which CanvasSize Scale counts against.
+  function record(n, r, box) {
     rects.set(n.id, r);
     const st = strokeOf(n);
     const draws = (n.props.BackgroundTransparency ?? 0) < 0.95 || st.outer > 0;
@@ -105,15 +111,21 @@ export function layout(nodes, screen) {
       const y = ya === "Top" ? c.t : ya === "Bottom" ? c.b - th : c.t + (ch - th) / 2;
       text.set(n.id, { size, font, text: n.props.Text, ink: { l: x, t: y, r: x + tw, b: y + th }, stroke: st.glyph });
     }
-    placeChildren(n, r);
+    placeChildren(n, r, box);
   }
 
-  function placeChildren(n, r) {
-    let c = contentOf(n, r);
-    if (n.class === "ScrollingFrame" && n.props.VerticalScrollBarInset === "Always") {
-      c = { ...c, r: c.r - (n.props.ScrollBarThickness ?? 12) - 1 };
+  function placeChildren(n, r, box) {
+    let area = r, explicit = null;
+    if (n.class === "ScrollingFrame") {
+      const p = n.props;
+      const bar = p.VerticalScrollBarInset === "Always" ? (p.ScrollBarThickness ?? 12) + (p.BorderSizePixel ?? 1) : 0;
+      let h = r.b - r.t;
+      if (p.AutomaticCanvasSize !== "Y" && p.CanvasSize && box) h = explicit = Math.max(h, p.CanvasSize[2] * box.h + p.CanvasSize[3]);
+      area = { l: r.l, t: r.t, r: r.r - bar, b: r.t + h };
     }
+    const c = contentOf(n, area);
     const cw = c.r - c.l, ch = c.b - c.t;
+    const inner = { w: cw, h: ch };
     const items = childrenOf(n.id).filter((k) => isGuiObject(k) && k.props.Visible !== false);
     const sorted = (list) => list.map((k, i) => [k, i]).sort((a, b) => (a[0].props.LayoutOrder ?? 0) - (b[0].props.LayoutOrder ?? 0) || a[1] - b[1]).map((x) => x[0]);
     const list = mod(n.id, "UIListLayout");
@@ -129,10 +141,10 @@ export function layout(nodes, screen) {
       const kidsSorted = sorted(items);
       kidsSorted.forEach((k, i) => {
         const x = c.l + (i % cols) * (w + px), y = c.t + Math.floor(i / cols) * (h + py);
-        record(k, rect(x, y, w, h));
+        record(k, rect(x, y, w, h), inner);
       });
       const rows = Math.ceil(kidsSorted.length / cols);
-      if (n.class === "ScrollingFrame") canvas.set(n.id, rows > 0 ? rows * h + (rows - 1) * py : 0);
+      if (n.class === "ScrollingFrame") canvas.set(n.id, explicit ?? (rows > 0 ? rows * h + (rows - 1) * py : 0));
       return;
     }
     if (list) {
@@ -159,16 +171,17 @@ export function layout(nodes, screen) {
           y = va === "Center" ? c.t + (ch - h) / 2 : va === "Bottom" ? c.b - h : c.t;
           pos += w + pad;
         }
-        record(k, rect(x, y, w, h));
+        record(k, rect(x, y, w, h), inner);
       });
-      if (n.class === "ScrollingFrame") canvas.set(n.id, total);
+      if (n.class === "ScrollingFrame") canvas.set(n.id, explicit ?? total);
       return;
     }
     for (const k of items) {
       const [w, h] = sizeIn(k, cw, ch);
       const p = k.props.Position ?? [0, 0, 0, 0];
       const a = k.props.AnchorPoint ?? [0, 0];
-      record(k, rect(c.l + p[0] * cw + p[1] - a[0] * w, c.t + p[2] * ch + p[3] - a[1] * h, w, h));
+      record(k, rect(c.l + p[0] * cw + p[1] - a[0] * w, c.t + p[2] * ch + p[3] - a[1] * h, w, h), inner);
     }
+    if (n.class === "ScrollingFrame" && explicit !== null) canvas.set(n.id, explicit);
   }
 }

@@ -77,6 +77,62 @@ test("P3: grid cells in a scrolling frame scale against the canvas (window less 
   assert.equal(Math.round(out.canvas.get("G.Screen.SF")), 444);
 });
 
+test("P11: an explicit CanvasSize scales against the parent's content box; the canvas holds the children and their padding", () => {
+  const scroller = (name, x, extra = {}, pad = null) => ({ name, class: "ScrollingFrame", props: { Size: [0, 300, 0, 200], Position: [0, x, 0, 0], CanvasSize: [0, 0, 2, 0], AutomaticCanvasSize: "None", ScrollBarThickness: 6, VerticalScrollBarInset: "Always", BorderSizePixel: 0, ...extra }, children: [
+    ...(pad ? [{ name: "Pad", class: "UIPadding", props: pad }] : []),
+    { name: "L", class: "UIListLayout", props: { Padding: [0.05, 0], SortOrder: "LayoutOrder" } },
+    { name: "A", class: "Frame", props: { Size: [1, 0, 0.25, 0], LayoutOrder: 1 } },
+    { name: "B", class: "Frame", props: { Size: [0.5, 0, 0.25, 0], LayoutOrder: 2 } }] });
+  const nodes = screen([
+    scroller("S1", 0),
+    scroller("S2", 350, { VerticalScrollBarInset: "None" }),
+    scroller("S3", 700, {}, { PaddingLeft: [0.1, 0], PaddingRight: [0.1, 0], PaddingTop: [0.05, 0], PaddingBottom: [0.05, 0] }),
+    { name: "H2", class: "Frame", props: { Size: [0, 400, 0, 300], Position: [0, 0, 0, 300] }, children: [
+      { name: "Pad", class: "UIPadding", props: { PaddingTop: [0, 50], PaddingBottom: [0, 50], PaddingLeft: [0, 20], PaddingRight: [0, 20] } },
+      { name: "S", class: "ScrollingFrame", props: { Size: [1, 0, 0.5, 0], CanvasSize: [0, 0, 2, 0], ScrollBarThickness: 6, VerticalScrollBarInset: "Always", BorderSizePixel: 0 } }] },
+  ]);
+  const out = layout(nodes, { w: 1000, h: 600 });
+  // Studio: canvas 294x1200 (2 x the Screen's 600), A 294x300 at 0,0, B 147x300 at 0,360
+  assert.equal(out.canvas.get("G.Screen.S1"), 1200);
+  assert.deepEqual(at(out, "G.Screen.S1.A"), [0, 0, 294, 300]);
+  assert.deepEqual(at(out, "G.Screen.S1.B"), [0, 360, 147, 300]);
+  // Inset None: the canvas keeps the frame's width (the bar draws over it)
+  assert.deepEqual(at(out, "G.Screen.S2.A"), [350, 0, 300, 300]);
+  // UIPadding scales against the canvas: 29.4 = 0.1 x 294, 60 = 0.05 x 1200
+  assert.deepEqual(at(out, "G.Screen.S3.A"), [729, 60, 235.2, 270]);
+  assert.deepEqual(at(out, "G.Screen.S3.B"), [729, 384, 117.6, 270]);
+  // In a padded parent the canvas scales against the parent's content box: 2 x (300 - 100)
+  assert.deepEqual(at(out, "G.Screen.H2.S"), [20, 350, 360, 100]);
+  assert.equal(out.canvas.get("G.Screen.H2.S"), 400);
+});
+
+test("P11c: a ScrollingFrame's 1 px default border narrows its window; a canvas never runs shorter than the window", () => {
+  const grid = (name, x, border) => ({ name, class: "ScrollingFrame", props: { Size: [0, 300, 0, 200], Position: [0, x, 0, 0], ScrollBarThickness: 6, VerticalScrollBarInset: "Always", AutomaticCanvasSize: "Y", CanvasSize: [0, 0, 0, 0], ...(border === undefined ? {} : { BorderSizePixel: border }) }, children: [
+    { name: "L", class: "UIGridLayout", props: { CellSize: [0.5, -4, 0, 10000], CellPadding: [0, 8, 0, 8] }, children: [{ name: "A", class: "UIAspectRatioConstraint", props: { AspectRatio: 1 } }] },
+    { name: "C1", class: "Frame", props: { LayoutOrder: 1 } }] });
+  const nodes = screen([grid("B1", 0, 1), grid("B0", 400, 0), grid("BD", 800),
+    { name: "Small", class: "ScrollingFrame", props: { Size: [0, 300, 0, 200], Position: [0, 0, 0, 300], CanvasSize: [0, 0, 0.1, 0], ScrollBarThickness: 6, VerticalScrollBarInset: "Always", BorderSizePixel: 0 } }]);
+  const out = layout(nodes, { w: 1200, h: 600 });
+  assert.equal(at(out, "G.Screen.B1.C1")[2], 142.5); // Studio: 142.5 (window 293)
+  assert.equal(at(out, "G.Screen.B0.C1")[2], 143); // Studio: 143 (window 294)
+  assert.equal(at(out, "G.Screen.BD.C1")[2], 142.5); // the default border is 1
+  assert.equal(out.canvas.get("G.Screen.Small"), 200); // Studio: 0.1 x 600 = 60 asked, 200 (the window) given
+});
+
+test("P12: grid cells and their Scale padding count against a padded canvas; the canvas grows to the rows", () => {
+  const grid = { name: "L", class: "UIGridLayout", props: { CellSize: [0.45, 0, 0, 10000], CellPadding: [0.1, 0, 0, 12], SortOrder: "LayoutOrder" }, children: [{ name: "A", class: "UIAspectRatioConstraint", props: { AspectRatio: 1 } }] };
+  const pad = { name: "Pad", class: "UIPadding", props: { PaddingLeft: [0.1, 0], PaddingRight: [0.1, 0] } };
+  const cells = (n) => Array.from({ length: n }, (_, i) => ({ name: `C${i + 1}`, class: "Frame", props: { LayoutOrder: i + 1 } }));
+  const nodes = screen([{ name: "S", class: "ScrollingFrame", props: { Size: [0, 300, 0, 400], CanvasSize: [0, 0, 0, 0], AutomaticCanvasSize: "Y", ScrollBarThickness: 6, VerticalScrollBarInset: "None", BorderSizePixel: 0 }, children: [pad, grid, ...cells(7)] }]);
+  const out = layout(nodes, { w: 1000, h: 600 });
+  // Studio: cells 108x108 at x 30 and 162 (0.45 and 0.1 of the 240 px content box), rows 120 apart, canvas 468 tall
+  assert.deepEqual(at(out, "G.Screen.S.C1"), [30, 0, 108, 108]);
+  assert.deepEqual(at(out, "G.Screen.S.C2"), [162, 0, 108, 108]);
+  assert.deepEqual(at(out, "G.Screen.S.C3"), [30, 120, 108, 108]);
+  assert.deepEqual(at(out, "G.Screen.S.C7"), [30, 360, 108, 108]);
+  assert.equal(out.canvas.get("G.Screen.S"), 468);
+});
+
 test("P9/P10: list alignment on both axes", () => {
   const nodes = screen([
     { name: "L", class: "Frame", props: { Size: [0, 200, 0, 300], Position: [0, 400, 0, 0] }, children: [

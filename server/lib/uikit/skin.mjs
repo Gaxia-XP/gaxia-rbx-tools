@@ -22,6 +22,7 @@ const FILLS = {
   world: { bg: "world", corner: "world", stroke: "world" },
   sign: { bg: "sign", corner: "sign", stroke: "sign" },
   icon: { bg: "icon", corner: "icon" },
+  rule: { bg: "rule" },
 };
 
 export function makeSkin(theme) {
