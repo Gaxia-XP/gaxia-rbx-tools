@@ -125,6 +125,18 @@ check("quarantine removes PackageLinks only", same(plan.destroy, { 9 }))
 check("quarantine is not released", plan.release == false)
 plan = planInsert(tree, "keep", false)
 check("keep unowned is quarantined for release", plan.place == "quarantine" and plan.release == true and same(plan.disable, { 2, 6 }))
+local sky = {
+    { i = 1, class = "Model", script_part = false },
+    { i = 2, parent_i = 1, class = "Sky", script_part = false },
+    { i = 3, parent_i = 2, class = "Script", script_part = true },
+    { i = 4, parent_i = 1, class = "Atmosphere", script_part = false },
+    { i = 5, parent_i = 1, class = "Clouds", script_part = false },
+    { i = 6, parent_i = 1, class = "SunRaysEffect", script_part = false },
+    { i = 7, parent_i = 6, class = "Folder", script_part = false },
+    { i = 8, parent_i = 7, class = "Script", script_part = true },
+}
+plan = planInsert(sky, "strip", false)
+check("strip keeps sky and post-effect instances, removing only their scripts", same(plan.destroy, { 3, 8 }) and #plan.reparent == 0 and #plan.orphaned == 0 and plan.place == "target", table.concat(plan.destroy, ","))
 local aurora = {
     { i = 1, class = "Model", script_part = false },
     { i = 2, parent_i = 1, class = "AuroraScript", script_part = true, code = true },
