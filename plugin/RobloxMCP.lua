@@ -4449,6 +4449,252 @@ handlers.build_lint = function(payload)
         end
     end
 
+    -- Overlaps: hidden_part, poke_through, clipping. Parts LINT.SEEN
+    -- transparent or more (barriers, touch triggers) never count, and only
+    -- nearly opaque block parts hide what is inside them. OverlapsOnPurpose on
+    -- a part, or on a folder or model it is in, leaves it out.
+    do
+        local overlapMemo: { [Instance]: boolean } = {}
+        local function overlapMarked(inst: Instance): boolean
+            local known = overlapMemo[inst]
+            if known ~= nil then
+                return known
+            end
+            local parent = inst.Parent
+            local marked = inst ~= workspace
+                and (inst:GetAttribute("OverlapsOnPurpose") == true or (if parent then overlapMarked(parent) else false))
+            overlapMemo[inst] = marked
+            return marked
+        end
+        local seen: { boolean } = table.create(n, false)
+        local hides: { boolean } = table.create(n, false)
+        for i, p in ipairs(parts) do
+            seen[i] = p.Transparency < LINT.SEEN and not overlapMarked(p)
+            hides[i] = block[i] and p.Transparency <= LINT.HIDE_ALPHA
+                and p.Material ~= Enum.Material.Glass and p.Material ~= Enum.Material.ForceField
+        end
+        local function vec(v: Vector3): string
+            return string.format("[%.2f, %.2f, %.2f]", v.X, v.Y, v.Z)
+        end
+
+        -- hidden_part: a visible part almost wholly inside opaque block parts.
+        -- Left out: a part that works from inside (a light, an effect, a
+        -- sound, a prompt, a script), a model's PrimaryPart, spawns and seats.
+        local busy = { "Light", "ParticleEmitter", "Beam", "Trail", "Fire", "Smoke", "Sparkles", "Sound",
+            "ProximityPrompt", "ClickDetector", "LuaSourceContainer", "SurfaceGui", "BillboardGui" }
+        local function working(p: BasePart): boolean
+            if p:IsA("SpawnLocation") or p:IsA("Seat") or p:IsA("VehicleSeat") then
+                return true
+            end
+            local at = p.Parent
+            while at and at ~= workspace do
+                if at:IsA("Model") and at.PrimaryPart == p then
+                    return true
+                end
+                at = at.Parent
+            end
+            for _, d in ipairs(p:GetDescendants()) do
+                for _, class in ipairs(busy) do
+                    if d:IsA(class) then
+                        return true
+                    end
+                end
+            end
+            return false
+        end
+        local hidersOf: { [number]: { number } } = {}
+        for _, pr in ipairs(pairList) do
+            for _, o in ipairs({ { pr[1], pr[2] }, { pr[2], pr[1] } }) do
+                local i, j = o[1], o[2]
+                if inRoots[i] and seen[i] and hides[j] then
+                    local list = hidersOf[i] or {}
+                    hidersOf[i] = list
+                    table.insert(list, j)
+                end
+            end
+        end
+        local hiddenPart: { [number]: boolean } = {}
+        for i = 1, n do
+            local list = hidersOf[i]
+            if not list then
+                continue
+            end
+            -- (a part in the same place as this one is a duplicate's or
+            -- z-fighting's business)
+            local hb: { any } = {}
+            local main, mainSize = nil, -1
+            for _, j in ipairs(list) do
+                if insideShare(boxes[j], { boxes[i] }) < LINT.HIDDEN_SHARE then
+                    table.insert(hb, boxes[j])
+                    local s = parts[j].Size
+                    if s.X * s.Y * s.Z > mainSize then
+                        main, mainSize = j, s.X * s.Y * s.Z
+                    end
+                end
+            end
+            local share = insideShare(boxes[i], hb)
+            if main and share >= LINT.HIDDEN_SHARE and not working(parts[i]) then
+                hiddenPart[i] = true
+                local more = if #hb > 1 then ` and {#hb - 1} more part(s)` else ""
+                report("hidden_part", parts[i], `{math.round(share * 100)}% inside {pathOf(parts[main])}{more}, so nobody sees it, yet it costs a part: delete it (instance delete); if it must stay, set the attribute OverlapsOnPurpose = true on it`)
+            end
+        end
+
+        -- poke_through: a part through a slab (a wall, a floor, a tabletop)
+        -- that sticks out a little on the far side, where it shows: not
+        -- inside an opaque part or terrain there (a leg that ends in the
+        -- ground).
+        local terrain = workspace.Terrain
+        local nudge = Vector3.new(0.1, 0.1, 0.1)
+        local around = OverlapParams.new()
+        around.FilterType = Enum.RaycastFilterType.Exclude
+        local function tipHidden(tip: Vector3, a: BasePart, b: BasePart): boolean
+            around.FilterDescendantsInstances = { a, b }
+            for _, other in ipairs(workspace:GetPartBoundsInBox(CFrame.new(tip), Vector3.new(0.02, 0.02, 0.02), around)) do
+                local k = indexOf[other]
+                if other.Transparency <= LINT.HIDE_ALPHA then
+                    -- (inside a block part's box exactly; other shapes are
+                    -- given the benefit of the doubt)
+                    if not (k and block[k]) or insideShare(lintBox(CFrame.new(tip), Vector3.zero), { boxes[k] }) == 1 then
+                        return true
+                    end
+                end
+            end
+            local mats, occ = terrain:ReadVoxels(Region3.new(tip - nudge, tip + nudge):ExpandToGrid(4), 4)
+            for x = 1, occ.Size.X do
+                for y = 1, occ.Size.Y do
+                    for z = 1, occ.Size.Z do
+                        if mats[x][y][z] ~= Enum.Material.Air and occ[x][y][z] >= LINT.SOLID then
+                            return true
+                        end
+                    end
+                end
+            end
+            return false
+        end
+        local function boxShaped(p: BasePart): boolean
+            return p:IsA("Part") and p.Shape ~= Enum.PartType.Wedge and p.Shape ~= Enum.PartType.CornerWedge
+        end
+        -- clipping: the structure of a part is the outermost model below a
+        -- folder or Workspace; loose parts have none
+        local structOf: { [Instance]: Instance } = {}
+        local loose: { [Instance]: boolean } = {}
+        local function structureOf(p: BasePart): Instance?
+            local parent = p.Parent
+            if not parent or loose[parent] then
+                return nil
+            end
+            local known = structOf[parent]
+            if known then
+                return known
+            end
+            local found: Instance? = nil
+            local at: Instance? = parent
+            while at and at ~= workspace do
+                if at:IsA("Model") then
+                    found = at
+                elseif found then
+                    break
+                end
+                at = at.Parent
+            end
+            if found then
+                structOf[parent] = found
+            else
+                loose[parent] = true
+            end
+            return found
+        end
+        local sizeOf: { [Instance]: number } = {}
+        local function partCount(model: Instance): number
+            local known = sizeOf[model]
+            if known then
+                return known
+            end
+            local count = 0
+            for _, d in ipairs(model:GetDescendants()) do
+                if d:IsA("BasePart") then
+                    count += 1
+                end
+            end
+            sizeOf[model] = count
+            return count
+        end
+        local within = OverlapParams.new()
+        within.FilterType = Enum.RaycastFilterType.Include
+        local clips: { [Instance]: { [Instance]: any } } = {}
+        local clipOrder: { any } = {}
+        for _, pr in ipairs(pairList) do
+            local i, j = pr[1], pr[2]
+            if not (inRoots[i] or inRoots[j]) or not seen[i] or not seen[j] or hiddenPart[i] or hiddenPart[j] then
+                continue
+            end
+            local poked = false
+            for _, o in ipairs({ { i, j }, { j, i } }) do
+                local a, b = o[1], o[2]
+                if inRoots[a] and block[b] and boxShaped(parts[a]) then
+                    local poke = pokeThrough(boxes[a], boxes[b])
+                    if poke and not tipHidden(poke.tip, parts[a], parts[b]) then
+                        local step = poke.far + LINT.TOUCH
+                        report("poke_through", parts[a], `goes through {pathOf(parts[b])} and sticks out {r3(poke.far)} studs on the far side: pull it back {r3(step)} (build pivot offset {vec(-poke.normal * step)}) or shorten it; if it is meant, set the attribute OverlapsOnPurpose = true on it`)
+                        poked = true
+                        break
+                    end
+                end
+            end
+            if poked then
+                continue
+            end
+            local si, sj = structureOf(parts[i]), structureOf(parts[j])
+            if not si or not sj or si == sj then
+                continue
+            end
+            local depth, way = penetration(boxes[i], boxes[j])
+            if not depth or not way or depth < LINT.CLIP_MIN or math.abs(way.Y) > LINT.CLIP_FLAT then
+                continue
+            end
+            -- (a box is exact for a block; other shapes are checked in the engine)
+            if not block[i] or not block[j] then
+                within.FilterDescendantsInstances = { parts[j] }
+                if #workspace:GetPartsInPart(parts[i], within) == 0 then
+                    continue
+                end
+            end
+            local lo, hi = si, sj
+            local flip = false
+            if partCount(sj) < partCount(si) or (partCount(sj) == partCount(si) and pathOf(sj) < pathOf(si)) then
+                lo, hi, flip = sj, si, true
+            end
+            local row = clips[lo] or {}
+            clips[lo] = row
+            local known = row[hi]
+            if not known then
+                known = { lo = lo, hi = hi, depth = 0 }
+                row[hi] = known
+                table.insert(clipOrder, known)
+            end
+            if depth > known.depth then
+                -- lo moves out: `way` is how j gets out of i
+                known.depth = depth
+                known.mine, known.theirs = if flip then parts[j] else parts[i], if flip then parts[i] else parts[j]
+                known.way = if flip then way else -way
+            end
+        end
+        for _, c in ipairs(clipOrder) do
+            -- The smaller structure moves, unless only the other is under `paths`.
+            local step = c.depth + LINT.TOUCH
+            local actor, mine, other, theirs, move
+            if underRoots(c.lo) or underRoots(c.mine) then
+                actor = if underRoots(c.lo) then c.lo else c.mine
+                mine, other, theirs, move = c.mine, c.hi, c.theirs, c.way * step
+            else
+                actor = if underRoots(c.hi) then c.hi else c.theirs
+                mine, other, theirs, move = c.theirs, c.lo, c.mine, -c.way * step
+            end
+            report("clipping", actor, `goes {r3(c.depth)} studs into {pathOf(other)} ({pathOf(mine)} into {pathOf(theirs)}): move it out (build pivot offset {vec(move)}) or reshape it; if it is meant, set the attribute OverlapsOnPurpose = true on it`)
+        end
+    end
+
     -- shadow_lights: every shadow-casting light in Workspace counts toward a
     -- spot's stack; only lights under `paths` are reported
     local shadow: { any } = {}
