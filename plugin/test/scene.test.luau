@@ -391,6 +391,7 @@ check("its tip is the middle of what sticks out", poke ~= nil and near(poke.tip.
 local under = pokeThrough(box({ 1, 6.3, 0 }, { 0.4, 7.4, 0.4 }), top) -- y 2.6 .. 10
 check("out the bottom", under ~= nil and near(under.far, 0.15) and near(under.normal.Y, -1), under and under.far)
 check("an even pass-through (a post through a deck) is meant", pokeThrough(box({ 1, 3, 0 }, { 0.4, 6, 0.4 }), top) == nil)
+check("a short even pass-through is meant too", pokeThrough(box({ 1, 2.9, 0 }, { 0.4, 2.3, 0.4 }), top) == nil)
 check("ending inside the slab doesn't poke", pokeThrough(box({ 1, 1.5, 0 }, { 0.4, 3.2, 0.4 }), top) == nil)
 check("a hair past the face doesn't poke", pokeThrough(box({ 1, 1.585, 0 }, { 0.4, 3.37, 0.4 }), top) == nil)
 check("a cube is no slab", pokeThrough(box({ 0, 1.7, 0 }, { 0.4, 3.6, 0.4 }), box({ 0, 3, 0 }, { 2, 2, 2 })) == nil)
@@ -401,6 +402,7 @@ local spear = pokeThrough(box({ -2, 5, 0 }, { 5, 0.3, 0.3 }), box({ 0, 5, 0 }, {
 check("a spear through a wall", spear ~= nil and near(spear.far, 0.25) and near(spear.normal.X, 1), spear and spear.far)
 local turnedWall = pokeThrough(box({ 0, 5, -2 }, { 0.3, 0.3, 5 }), box({ 0, 5, 0 }, { 0.5, 10, 8 }, { 0, 90, 0 }))
 check("a turned wall", turnedWall ~= nil and near(turnedWall.far, 0.25) and near(turnedWall.normal.Z, 1), turnedWall and turnedWall.far)
+check("a long way out the far side is meant (a chimney through a roof)", pokeThrough(box({ 0, 1.5, 0 }, { 3, 14, 3 }), box({ 0, 6.65, 0 }, { 12, 1, 12 })) == nil)
 
 -- insideShare: how much of a box lies inside the hiders
 local hiderBox = box({ 0, 0, 0 }, { 4, 4, 4 })
@@ -408,6 +410,8 @@ check("wholly inside", near(insideShare(box({ 0, 0, 0 }, { 1, 1, 1 }), { hiderBo
 check("no hiders", insideShare(box({ 0, 0, 0 }, { 1, 1, 1 }), {}) == 0)
 check("resting on a hider is not inside it", insideShare(box({ 0, 2.5, 0 }, { 1, 1, 1 }), { hiderBox }) == 0)
 check("beside a hider is not inside it", insideShare(box({ 2.5, 0, 0 }, { 1, 1, 1 }), { hiderBox }) == 0)
+check("sticking out a hair is not wholly inside", insideShare(box({ 0, 0, 2.08 }, { 2, 2, 2 }), { box({ 0, 0, 0 }, { 6, 6, 6 }) }) < 1)
+check("beam ends showing past a wall", insideShare(box({ 0, 0, 0 }, { 20, 0.5, 0.5 }), { box({ 0, 0, 0 }, { 18, 4, 1 }) }) < LINT.HIDDEN_SHARE)
 check("out past a thin hider along z", insideShare(box({ 0, 0, 2 }, { 0.5, 0.5, 0.5 }), { box({ 0, 0, 0 }, { 4, 4, 1 }) }) == 0)
 check("half in", near(insideShare(box({ 2, 0, 0 }, { 2, 1, 1 }), { hiderBox }), 18 / 27), insideShare(box({ 2, 0, 0 }, { 2, 1, 1 }), { hiderBox }))
 check("inside two hiders together", near(insideShare(box({ 2, 0, 0 }, { 2, 1, 1 }), { hiderBox, box({ 4, 0, 0 }, { 4, 4, 4 }) }), 1))

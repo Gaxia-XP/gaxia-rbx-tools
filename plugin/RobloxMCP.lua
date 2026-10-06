@@ -3109,6 +3109,7 @@ local LINT = {
     CLIP_FLAT = 0.7, -- a way out steeper than this (|y|) is sinking into what is under or over [Choice]
     SLAB = 0.25, -- a slab's thinnest side is at most this share of its next [Choice]
     POKE_RATIO = 0.4, -- the far side sticks out at most this share of the near side [Choice]
+    POKE_MAX = 1, -- studs: past this the far side is meant to show (a chimney through a roof) [Choice]
     -- Words in a floating structure's names (or its folders') that say it
     -- floats on purpose: sky decor, flying things, obby courses [Choice]
     FLOAT_WORDS = {
@@ -3548,7 +3549,8 @@ end
 
 -- Does box a pass through slab b (a box whose thinnest side is at most
 -- LINT.SLAB of its next), inside b's face, and stick out the far side a
--- little: more than LINT.TOUCH and at most LINT.POKE_RATIO of the near side?
+-- little: more than LINT.TOUCH, at most LINT.POKE_RATIO of the near side and
+-- at most LINT.POKE_MAX?
 -- An even pass-through (a post through a deck) is meant. Returns {far, near,
 -- normal (toward the far side), tip (the middle of what sticks out)} or nil.
 local function pokeThrough(a: any, b: any): any
@@ -3586,23 +3588,25 @@ local function pokeThrough(a: any, b: any): any
     if below < above then
         far, near, side = below, above, -1
     end
-    if far > near * LINT.POKE_RATIO then
+    if far > near * LINT.POKE_RATIO or far > LINT.POKE_MAX then
         return nil
     end
     return { far = far, near = near, normal = n * side, tip = a.c + n * (side * (b.h[thin] + far / 2) - t) }
 end
 
 -- The share of box a inside any of the boxes `hiders`, from 27 points spread
--- through it.
+-- through it out to LINT.TOUCH inside its faces (a part sticking out more
+-- than that shows).
 local function insideShare(a: any, hiders: { any }): number
     if #hiders == 0 then
         return 0
     end
     local inside = 0
+    local s1, s2, s3 = a.h[1] - math.min(0.1 * a.h[1], LINT.TOUCH), a.h[2] - math.min(0.1 * a.h[2], LINT.TOUCH), a.h[3] - math.min(0.1 * a.h[3], LINT.TOUCH)
     for x = -1, 1 do
         for y = -1, 1 do
             for z = -1, 1 do
-                local p = a.c + a.ax[1] * (x * 0.9 * a.h[1]) + a.ax[2] * (y * 0.9 * a.h[2]) + a.ax[3] * (z * 0.9 * a.h[3])
+                local p = a.c + a.ax[1] * (x * s1) + a.ax[2] * (y * s2) + a.ax[3] * (z * s3)
                 for _, h in ipairs(hiders) do
                     local q = p - h.c
                     if math.abs(q:Dot(h.ax[1])) <= h.h[1] + 1e-3 and math.abs(q:Dot(h.ax[2])) <= h.h[2] + 1e-3
@@ -4467,10 +4471,12 @@ handlers.build_lint = function(payload)
             return marked
         end
         local seen: { boolean } = table.create(n, false)
+        local solid: { boolean } = table.create(n, false) -- a block whose box is its shape (no SpecialMesh)
         local hides: { boolean } = table.create(n, false)
         for i, p in ipairs(parts) do
             seen[i] = p.Transparency < LINT.SEEN and not overlapMarked(p)
-            hides[i] = block[i] and p.Transparency <= LINT.HIDE_ALPHA
+            solid[i] = block[i] and p:FindFirstChildWhichIsA("DataModelMesh") == nil
+            hides[i] = solid[i] and p.Transparency <= LINT.HIDE_ALPHA
                 and p.Material ~= Enum.Material.Glass and p.Material ~= Enum.Material.ForceField
         end
         -- Is point p inside box b?
@@ -4489,11 +4495,12 @@ handlers.build_lint = function(payload)
 
         -- hidden_part: a visible part almost wholly inside opaque block parts.
         -- Left out: a part that works from inside (a light, an effect, a
-        -- sound, a prompt, a script), a model's PrimaryPart, spawns and seats.
+        -- sound, a prompt, a script), holds a joint (a rig's or a hinge's) or
+        -- a tag scripts find it by, a model's PrimaryPart, spawns and seats.
         local busy = { "Light", "ParticleEmitter", "Beam", "Trail", "Fire", "Smoke", "Sparkles", "Sound",
             "ProximityPrompt", "ClickDetector", "LuaSourceContainer", "SurfaceGui", "BillboardGui" }
         local function working(p: BasePart): boolean
-            if p:IsA("SpawnLocation") or p:IsA("Seat") or p:IsA("VehicleSeat") then
+            if p:IsA("SpawnLocation") or p:IsA("Seat") or p:IsA("VehicleSeat") or #p:GetJoints() > 0 or #p:GetTags() > 0 then
                 return true
             end
             local at = p.Parent
@@ -4587,7 +4594,7 @@ handlers.build_lint = function(payload)
                 if other.Transparency <= LINT.HIDE_ALPHA then
                     -- (inside a block part's box exactly; other shapes are
                     -- given the benefit of the doubt)
-                    if not (k and block[k]) or holds(boxes[k], tip) then
+                    if not (k and solid[k]) or holds(boxes[k], tip) then
                         return true
                     end
                 end
@@ -4606,6 +4613,7 @@ handlers.build_lint = function(payload)
         end
         local function boxShaped(p: BasePart): boolean
             return p:IsA("Part") and p.Shape ~= Enum.PartType.Wedge and p.Shape ~= Enum.PartType.CornerWedge
+                and p:FindFirstChildWhichIsA("DataModelMesh") == nil
         end
         -- clipping: the structure of a part is the outermost model below a
         -- folder or Workspace; loose parts have none
@@ -4675,7 +4683,7 @@ handlers.build_lint = function(payload)
             local poked = false
             for _, o in ipairs({ { i, j }, { j, i } }) do
                 local a, b = o[1], o[2]
-                if inRoots[a] and block[b] and boxShaped(parts[a]) then
+                if inRoots[a] and solid[b] and boxShaped(parts[a]) then
                     local poke = pokeThrough(boxes[a], boxes[b])
                     if poke and not tipHidden(poke.tip, parts[a], parts[b]) then
                         local step = poke.far + LINT.TOUCH
@@ -4696,8 +4704,15 @@ handlers.build_lint = function(payload)
             if not depth or not way or depth < LINT.CLIP_MIN or math.abs(way.Y) > LINT.CLIP_FLAT then
                 continue
             end
+            -- Same look overlaps without a seam (kit walls, fence posts,
+            -- canopies), and one box inside the other is hidden_part's or
+            -- duplicate's business.
+            if not looksDifferent(parts[i], parts[j]) or insideShare(boxes[i], { boxes[j] }) >= LINT.HIDDEN_SHARE
+                or insideShare(boxes[j], { boxes[i] }) >= LINT.HIDDEN_SHARE then
+                continue
+            end
             -- (a box is exact for a block; other shapes are checked in the engine)
-            if not block[i] or not block[j] then
+            if not solid[i] or not solid[j] then
                 within.FilterDescendantsInstances = { parts[j] }
                 if #workspace:GetPartsInPart(parts[i], within) == 0 then
                     continue
