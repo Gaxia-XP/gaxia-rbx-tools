@@ -130,6 +130,8 @@ export const chunks = {
       "planInsert", "assetOwned"].map(grab),
     read(join(here, "vet.test.luau")),
   ].join("\n"),
+  // asset info and plugin info: the creator fields asset kit_audit compares, against a fake MarketplaceService and game.
+  assetinfo: () => [read(join(here, "asset-info.mocks.luau")), ...["get_asset_info", "plugin_info"].map(handler), read(join(here, "asset-info.test.luau"))].join("\n"),
   // build lint: the scene checks' geometry, plain Luau.
   scene: () => [read(join(here, "mocks.luau")), ...SCENE_HELPERS.map(grab), read(join(here, "scene.test.luau"))].join("\n"),
   // mesh kit: the geometry behind the mesh tool; the same chunk minus the mocks runs inside Studio.

@@ -7,6 +7,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { RULE_IDS } from "../lib/vet.mjs";
+import { SECTIONS } from "../lib/kit-audit.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const skill = readFileSync(join(root, "skills/asset-vetting/SKILL.md"), "utf8").replace(/\r\n/g, "\n");
@@ -37,8 +38,8 @@ test("every rule Gate E acts on exists", () => {
 });
 
 test("no snake_case name in the skill is a mistyped rule id", () => {
-  // Fields and params the skill names that are not rules.
-  const fields = new Set(["next_page", "script_id", "allow_live", "asset_id", "page_verdict"]);
+  // Fields and params the skill names that are not rules, and asset kit_audit's sections.
+  const fields = new Set(["next_page", "script_id", "allow_live", "asset_id", "page_verdict", "kit_audit", ...SECTIONS]);
   const unknown = ticked(skill).filter((t) => /^[a-z][a-z0-9]*(?:_[a-z0-9]+)+$/.test(t) && !ids.has(t) && !fields.has(t));
   assert.deepEqual(unknown, []);
 });

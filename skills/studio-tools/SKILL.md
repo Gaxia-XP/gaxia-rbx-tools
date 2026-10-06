@@ -27,7 +27,7 @@ Each tool is one discipline; `action` picks the operation. A call missing a para
 | `animation` | `rig`, `joints`, `create`, `preview`, `stop`, `info`, `publish` |
 | `vfx` | `create`, `emit`, `presets` |
 | `audio` | `preview`, `create`, `inspect`, `stop` |
-| `asset` | `search` (the Creator Store), `info`, `insert`, `scan`, `upload`, `import` |
+| `asset` | `search` (the Creator Store), `info`, `insert`, `scan`, `kit_audit`, `upload`, `import` |
 | `mesh` | `create`, `edit`, `info`, `restore`, `publish` (EditableMesh modeling, §11) |
 | `playtest` | `start`, `stop`, `run`, `console`, `input`, `player`, `move`, `walk`, `npc`, `give_tool`, `fire_remote`, `profile` |
 | `view` | `screenshot`, `diff`, `camera`, `select`, `highlight`, `marker`, `clear` |
@@ -41,7 +41,7 @@ Each tool is one discipline; `action` picks the operation. A call missing a para
 
 - Dotted from the DataModel: `Workspace.Map.Floor` (a leading `game.` is optional). The first segment can be any service.
 - Each segment is an exact, case-sensitive `FindFirstChild`, and the first match wins. Duplicate sibling names make the later ones unreachable: give every instance you'll address a unique name.
-- A name that contains a dot goes in brackets: `Workspace["v1.2"].Door`.
+- A name that contains a dot goes in brackets: `Workspace["v1.2"].Door` (or `['v1.2']`).
 - Tools return full paths. Reuse them verbatim.
 
 ## 3. Values
@@ -140,6 +140,7 @@ Every write is one undo step, except `asset insert`: two (the insert, then the v
 - Asset ids (models, sounds, images, animations) come from the user, `asset search` (the Creator Store), or an upload, and are checked with `asset info` or `audio preview`. Never invent one.
 - `asset search` shows only free assets by verified creators unless you ask otherwise; a paid asset can't be inserted until the user buys it.
 - `asset insert` takes the user's own assets and any free Creator Store model, mesh part, or decal. It lands where it was saved (move it with `build pivot`/`drop`). Scripts are stripped by default from assets the user doesn't own (`scripts`: `strip`, `quarantine`, or `keep`), and the server's vetting judge returns a `verdict` (clean, review, reject) and line-numbered `findings` for everything the asset carried, stripped scripts included. `clean` means no critical or high rule matched (medium and low findings may remain), not that the code is safe. `asset scan path=<it>` vets what is already in the place, one page per call (`cursor`). Put store assets through the `asset-vetting` skill's gates before any playtest.
+- `asset kit_audit path=<kit>` is read-only, for a kit already in the place (quarantined first): `layout` (where each "Ungroup in X" folder goes), sections of findings (remote code, allow-lists, outbound, obfuscation, notices, instructions, structure, money), the place, pass and product ids it uses as `own`, `foreign` or `unverified`, and a `plan` whose first line is always to rebuild its scripts with the scripter. It pages like `asset scan`. Show the user the plan; the `asset-vetting` skill has the flow.
 - Using `asset search` results by `category`: Model, MeshPart, and Decal go through `asset insert` (a decal returns the `image` id); Audio is never inserted (`audio preview`, then `audio create`); a Video id goes in `VideoFrame.Video`; a FontFamily id goes in a `FontFace` as `{family: "rbxassetid://<id>"}`.
 
 ## 10. Gotchas

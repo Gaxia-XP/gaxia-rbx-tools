@@ -376,6 +376,10 @@ function asset(a) {
     case "scan":
       if (!has(a.path)) return missing("asset", "scan", "`path` (the subtree to collect and judge)");
       return local("asset_scan", clean({ path: a.path, cursor: a.cursor }));
+    case "kit_audit":
+      // lib/kit-audit.mjs: read-only; the plugin collects, the server judges and plans
+      if (!has(a.path)) return missing("asset", "kit_audit", "`path` (the kit's root, already in the place)");
+      return local("asset_kit_audit", clean({ path: a.path, cursor: a.cursor }));
     case "upload":
       if (!has(a.file)) return missing("asset", "upload", "`file` (absolute path)");
       return local("asset_upload", clean({ file: a.file, name: a.name, asset_type: a.asset_type, description: a.description }));

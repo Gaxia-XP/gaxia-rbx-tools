@@ -95,6 +95,7 @@ const CASES = {
     info: [{ asset_id: 1 }, "plugin:get_asset_info"],
     insert: [{ asset_id: 1 }, "local:asset_insert"],
     scan: [{ path: "Workspace.Kit" }, "local:asset_scan"],
+    kit_audit: [{ path: "ServerStorage.Quarantine_5" }, "local:asset_kit_audit"],
     upload: [{ file: "C:/x.png" }, "local:asset_upload"],
     import: [{ file: "C:/x.glb" }, "local:asset_import"],
   },
@@ -214,6 +215,7 @@ test("incomplete calls fail fast with the missing parameter", () => {
     ["audio", { action: "create" }, /`items` or `groups`/],
     ["asset", { action: "upload" }, /`file`/],
     ["asset", { action: "scan" }, /missing `path`/],
+    ["asset", { action: "kit_audit" }, /asset kit_audit: missing `path`/],
     ["asset", { action: "insert", asset_id: 5, scripts: "delete" }, /scripts must be one of strip, quarantine, keep/],
     ["mesh", { action: "edit", ops: [{ op: "move" }] }, /missing `path`/],
     ["mesh", { action: "edit", path: "A" }, /missing `ops` .* or `collision`/],
@@ -301,6 +303,7 @@ test("payload details: defaults and renamed fields", () => {
     { asset_id: 5, parent: "Workspace.Map", scripts: "keep", allow_live: true, retry: true, name: "Tree" }, "retry waits for moderation; it never makes keep the default");
   assert.deepEqual(translate("asset", { action: "insert", asset_id: 5, name: "Tree" }).args, { asset_id: 5, parent: "Workspace" }, "name renames uploads only");
   assert.deepEqual(translate("asset", { action: "scan", path: "Workspace.Kit", cursor: "40:abc_1" }).args, { path: "Workspace.Kit", cursor: "40:abc_1" });
+  assert.deepEqual(translate("asset", { action: "kit_audit", path: "Workspace.Kit", cursor: "40:abc_1", asset_id: 5 }).args, { path: "Workspace.Kit", cursor: "40:abc_1" });
   assert.deepEqual(translate("view", { action: "camera", save: "a" }), { kind: "plugin", command: "snapshot_camera", payload: { name: "a" } });
   assert.deepEqual(translate("view", { action: "camera", restore: "a" }).command, "restore_camera");
   assert.equal(translate("view", { action: "camera", preset: "top", target: "Workspace.A" }).payload.target_path, "Workspace.A");

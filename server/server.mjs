@@ -41,6 +41,7 @@ import { searchCreatorStore } from "./lib/creator-store.mjs";
 import { runMonetize, openCloudKey, missingKey } from "./lib/monetize.mjs";
 import { runUikit } from "./lib/uikit/index.mjs";
 import { runAssetInsert, runAssetScan } from "./lib/asset-vet.mjs";
+import { runKitAudit } from "./lib/kit-audit.mjs";
 import { studioPlaceName, resolveCaptureTarget, captureWarning } from "./lib/screenshot-target.mjs";
 
 const SERVER_VERSION = "7.13.0";
@@ -437,12 +438,14 @@ async function opMonetize(action, a, studioTarget) {
   return jsonResult(await runMonetize(action, a, { send }));
 }
 
-// asset insert and asset scan (lib/asset-vet.mjs): the plugin collects, the
-// judge in lib/vet.mjs decides, and an insert's release lands on the same Studio.
+// asset insert, scan and kit_audit (lib/asset-vet.mjs, lib/kit-audit.mjs): the
+// plugin collects, the judge in lib/vet.mjs decides, and an insert's release
+// (or a kit audit's pages and lookups) lands on the same Studio.
 async function opAssetVet(op, a, studioTarget) {
   const pin = await pinnedSubmitter(studioTarget);
   if (pin.error) return jsonResult(pin.error);
   const send = async (command, payload, timeoutMs) => withHints(await pin.submit(command, payload, timeoutMs));
+  if (op === "asset_kit_audit") return jsonResult(await runKitAudit(a, { send }));
   return jsonResult(op === "asset_scan" ? await runAssetScan(a, { send }) : await runAssetInsert(a, { send }));
 }
 
@@ -469,6 +472,7 @@ async function runLocal(op, a, rawArgs) {
     case "asset_search": return jsonResult(await searchCreatorStore(a));
     case "asset_insert":
     case "asset_scan":
+    case "asset_kit_audit":
       return opAssetVet(op, a, studioTarget);
     case "asset_upload": return opAssetUpload(a, studioTarget);
     case "asset_import": return opAssetImport(a, studioTarget);

@@ -91,20 +91,26 @@ export async function runAssetInsert(a, { send, judgeMs }) {
 
 // The agent-facing cursor: the plugin's next index and the debug id of the
 // last instance sent, so a subtree that changed between pages is caught.
-const cursorOf = (r) => `${r.cursor}:${r.mark ?? ""}`;
+export const cursorOf = (r) => `${r.cursor}:${r.mark ?? ""}`;
+
+/** A cursor cursorOf made -> {cursor, mark} for asset_collect, or null when it isn't one. */
+export function parseCursor(c) {
+  const m = /^(\d+):(.+)$/.exec(String(c));
+  return m ? { cursor: Number(m[1]), mark: m[2] } : null;
+}
 
 /** asset scan {path, cursor?}: one page of the subtree at `path`. */
 export async function runAssetScan(a, { send, judgeMs }) {
   const payload = { path: a.path };
   if (a.cursor !== undefined) {
-    const m = /^(\d+):(.+)$/.exec(String(a.cursor));
-    if (!m) {
+    const c = parseCursor(a.cursor);
+    if (!c) {
       const why = `cursor ${JSON.stringify(a.cursor)} is not one this tool returned: pass back the cursor string exactly, or scan again without one`;
       const judged = await judge({ failed: why, root: a.path, nodes: [] }, { timeoutMs: judgeMs });
       return { error: `asset scan: ${why}`, path: a.path, ...report(judged) };
     }
-    payload.cursor = Number(m[1]);
-    payload.mark = m[2];
+    payload.cursor = c.cursor;
+    payload.mark = c.mark;
   }
   const r = await send3(send, "asset_collect", payload);
   if (!r || typeof r !== "object" || r.error || !Array.isArray(r.nodes)) {
