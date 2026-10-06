@@ -79,7 +79,7 @@ Every property value is converted to the property's real type, so JSON works eve
 | Size, edges, gaps | the `bounds` from `inspect` (true extent, rotation-aware) | Position ± Size/2 by hand |
 | What's under or near a point | `explore raycast` / `explore region` | a screenshot |
 | Can a character walk from A to B? | `explore pathfind` (Edit mode) | a playtest |
-| Is anything in this zone hovering, floating, loose, flickering, duplicated, or out of reach? | `build lint paths=[zone]` (with `goals`) | screenshots from every angle |
+| Is anything in this zone hovering, floating, loose, flickering, duplicated, hidden, poking through, clipping, or out of reach? | `build lint paths=[zone]` (with `goals`) | screenshots from every angle |
 | Where in the code is Z? | `explore grep` | reading every script |
 | Part of a long script | `explore read_script` with `offset`/`limit` | whole-file reads |
 | Errors after a run | `playtest console channels=["Error","Warning"] lines=20` (+ `pattern`) | 50 unfiltered lines |
@@ -108,7 +108,7 @@ Every write is one undo step.
 ## 6. Verify, cheapest check first
 
 1. **Results.** Writes return paths, counts, and per-item `errors`/`warnings`. Read them first.
-2. **Numbers.** `inspect` bounds, `raycast`, `region`, `pathfind`, `build lint` (a scene: hover gaps, floating structures, loose and duplicate parts, z-fighting, stacked shadow lights, the part budget, walking paths to `goals`), `ui lint` (`screens=["all"]`: phone to VR sizes), `ui inspect` (absolute pixel layout). Exact and cheap.
+2. **Numbers.** `inspect` bounds, `raycast`, `region`, `pathfind`, `build lint` (a scene: hover gaps, floating structures, loose and duplicate parts, z-fighting, hidden, poking and clipping parts, stacked shadow lights, the part budget, walking paths to `goals`), `ui lint` (`screens=["all"]`: phone to VR sizes), `ui inspect` (absolute pixel layout). Exact and cheap.
 3. **Structure.** `explore tree` (depth 1–2) or `explore diff`.
 4. **Pixels.** Frame with `view camera preset=… target=…` (fits the target automatically), then `view screenshot`. About 1–1.5k tokens per image; one well-framed shot per milestone. `front` looks at a model's front (the −Z side, where characters face); `isometric` is front-right from above.
 
