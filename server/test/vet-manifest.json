@@ -1,5 +1,5 @@
 {
-  "about": "Local-only golden lines for the vetting engine over REF_EXTRACT_DIR (third-party sources, never stored here). Each entry is folder, file, line and rule id only. evidence: must be found; absent: must not be found; controls: no critical or high finding (filter limits the files).",
+  "about": "Local-only golden lines for the vetting engine over REF_EXTRACT_DIR (third-party sources, never stored here). Each entry is folder, file, line and rule id only. evidence: must be found; absent: must not be found; controls: no critical or high finding (filter limits the files). critical / not_critical: folder, file and rule only; the rule must (must not) give a critical finding on the instance tree in that file, and no folder outside critical may.",
   "evidence": [
     { "case": "S1", "folder": "857927023__HD Admin", "file": "src/HD Admin/Core/Loader.Script.luau", "line": 54, "rule": "remote_require" },
     { "case": "S1", "folder": "857927023__HD Admin", "file": "src/HD Admin/Core/Loader.Script.luau", "line": 60, "rule": "asset_load" },
@@ -51,5 +51,15 @@
     { "folder": "109379033046155__ProfileStore" },
     { "folder": "103757316856794__NoobAI" },
     { "folder": "14745458212__Adventurous Towers Kit _v6.8_", "filter": "PlayerModule" }
+  ],
+  "critical": [
+    { "folder": "116191035304389__Blur", "file": "tree.txt", "rule": "hidden_host" },
+    { "folder": "71793211601016__Park Bench", "file": "tree.txt", "rule": "hidden_host" }
+  ],
+  "not_critical": [
+    { "folder": "10383034781__Fire", "file": "tree.txt", "rule": "hidden_host" },
+    { "folder": "11182344533__Fire", "file": "tree.txt", "rule": "hidden_host" },
+    { "folder": "14949760399__Realistic Campfire", "file": "tree.txt", "rule": "hidden_host" },
+    { "folder": "11030061144__Environment_", "file": "tree.txt", "rule": "hidden_host" }
   ]
 }

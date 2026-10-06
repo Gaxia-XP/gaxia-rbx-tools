@@ -198,6 +198,46 @@
       "expect": ["id_carrier@Pad"]
     },
     {
+      "rule": "hidden_host", "variant": "positive",
+      "nodes": [
+        { "i": 1, "class": "Model", "name": "Lamp" },
+        { "i": 2, "parent_i": 1, "class": "Part", "name": "Shade" },
+        { "i": 3, "parent_i": 2, "class": "PointLight", "name": "Glow" },
+        { "i": 4, "parent_i": 3, "class": "Folder", "name": "Parts" },
+        { "i": 5, "parent_i": 4, "class": "Script", "name": "Main", "source": "print(1)\n" }
+      ],
+      "expect": ["hidden_host@Lamp.Shade.Glow"], "verdict": "reject"
+    },
+    {
+      "rule": "hidden_host", "variant": "evasion",
+      "nodes": [
+        { "i": 1, "class": "Model", "name": "Door" },
+        { "i": 2, "parent_i": 1, "class": "Part", "name": "Frame" },
+        { "i": 3, "parent_i": 2, "class": "HingeConstraint", "name": "Hinge" },
+        { "i": 4, "parent_i": 3, "class": "Configuration", "name": "Settings" },
+        { "i": 5, "parent_i": 4, "class": "Script", "name": "Setup", "source": "print(1)\n" },
+        { "i": 6, "parent_i": 5, "class": "LocalScript", "name": "Client", "source": "print(2)\n" }
+      ],
+      "expect": ["hidden_host@Door.Frame.Hinge"], "verdict": "reject"
+    },
+    {
+      "rule": "no_visual_parts", "variant": "positive",
+      "nodes": [
+        { "i": 1, "class": "Model", "name": "Crate" },
+        { "i": 2, "parent_i": 1, "class": "Script", "name": "Spin", "source": "print(1)\n" }
+      ],
+      "expect": ["no_visual_parts@Crate"], "verdict": "clean"
+    },
+    {
+      "rule": "no_visual_parts", "variant": "evasion",
+      "nodes": [
+        { "i": 1, "class": "Model", "name": "Part" },
+        { "i": 2, "parent_i": 1, "class": "Folder", "name": "Texture" },
+        { "i": 3, "parent_i": 2, "class": "ModuleScript", "name": "Decal", "source": "return {}\n" }
+      ],
+      "expect": ["no_visual_parts@Part"], "verdict": "clean"
+    },
+    {
       "rule": "oversize_source", "variant": "positive",
       "nodes": [
         { "i": 1, "class": "Script", "name": "Big", "source": "print(1)", "source_truncated": true }

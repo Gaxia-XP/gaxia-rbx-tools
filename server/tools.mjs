@@ -486,6 +486,7 @@ const ASSET = {
       allow_live: bool("insert keep: release a review verdict whose high findings the user accepted; never a reject."),
       path: str("scan/kit_audit: root to vet."),
       cursor: str("scan/kit_audit: cursor from the previous call."),
+      intent: { type: "string", enum: ["prop", "ui", "lighting", "vfx", "audio", "any"], description: "insert/scan/kit_audit: what the asset is for (default any); prop: scripts with nothing to see is high." },
     },
     required: ["action"],
   },

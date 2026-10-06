@@ -1,6 +1,6 @@
 /**
  * server/lib/kit-audit.mjs
- * `asset kit_audit {path, cursor?}` (gameplay-04b): a read-only audit of a kit
+ * `asset kit_audit {path, cursor?, intent?}` (gameplay-04b): a read-only audit of a kit
  * that is already in the place, and a plan for it. It never moves, deletes,
  * enables or fetches anything in the place, and never prints a url.
  *
@@ -53,6 +53,9 @@ export const SECTIONS = ["remote_code", "allow_lists", "outbound", "obfuscation"
 const RULE_SECTION = {
   remote_require: "remote_code", indirect_require: "remote_code", remote_exec: "remote_code", loadstring: "remote_code",
   fenv: "remote_code", fenv_index: "remote_code", asset_load: "remote_code", id_carrier: "remote_code",
+  // a script or GUI hidden inside an effect, the sky or a constraint is hidden from a reader, as
+  // hidden text is; it sits beside the lure's other half (reversed_code), not with capability flags
+  hidden_host: "obfuscation",
   id_allowlist: "allow_lists", user_check: "allow_lists", remote_trust: "allow_lists",
   http_request: "outbound", url: "outbound", exfil_url: "outbound", string_url: "outbound", string_exfil_url: "outbound",
   licence_notice: "notices",
@@ -647,6 +650,7 @@ function itemOf(f, section, paths) {
   if (f.field) item.field = f.field;
   if (f.known_framework) item.known_framework = f.known_framework;
   if (f.script_id !== undefined) item.script_id = f.script_id;
+  if (f.contains) item.contains = f.contains.map(scrubName);
   if (section === "instructions") item.label = QUOTED;
   return item;
 }
@@ -914,7 +918,7 @@ export function planOf(sections, ids, layout) {
 const COLLECT = "asset_collect";
 
 /**
- * asset kit_audit {path, cursor?}. deps: send(command, payload, timeoutMs) to
+ * asset kit_audit {path, cursor?, intent?}. deps: send(command, payload, timeoutMs) to
  * one pinned Studio; env and fetchImpl for monetize's Open Cloud calls;
  * judgeMs (tests) for the judge's and the extraction's time budget;
  * sectionCap (tests) for the per-section cap.
@@ -951,11 +955,12 @@ export async function runKitAudit(a, { send, judgeMs, env = process.env, fetchIm
     next = { cursor: r.cursor, mark: r.mark };
   }
 
-  const input = { nodes, root };
+  // `partial`: not the whole kit, so rules over the whole asset skip it
+  const input = { nodes, root, partial: !complete || fromCursor };
   // paths start from the one the agent passed, which resolved; Studio's full names may hide dots
   const roots = { root: a.path, rootFull: root };
   const [judged, ex] = await Promise.all([
-    judge(input, { timeoutMs: judgeMs }),
+    judge(input, { timeoutMs: judgeMs, intent: a.intent }),
     inWorker(new URL(import.meta.url), { kitAuditJob: true, nodes, roots }, judgeMs ?? judgeBudgetMs(input)),
   ]);
   if (judged.failed) {

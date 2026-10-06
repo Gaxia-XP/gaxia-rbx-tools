@@ -35,7 +35,7 @@ function report(judged) {
 const serious = (counts) => counts.critical + counts.high;
 const send3 = (send, command, payload) => send(command, payload, toolTimeoutMs(command, payload));
 
-/** asset insert {asset_id, parent?, scripts?, allow_live?, name?, uploaded?, retry?}. */
+/** asset insert {asset_id, parent?, scripts?, allow_live?, name?, uploaded?, retry?, intent?}. */
 export async function runAssetInsert(a, { send, judgeMs }) {
   const parent = a.parent ?? "Workspace";
   const payload = { assetId: a.asset_id, parent };
@@ -56,7 +56,7 @@ export async function runAssetInsert(a, { send, judgeMs }) {
     };
   }
   const { collect, token, release, ...rest } = r;
-  const judged = await judge(collect && Array.isArray(collect.nodes) ? collect : { failed: "the insert returned no collector data" }, { timeoutMs: judgeMs });
+  const judged = await judge(collect && Array.isArray(collect.nodes) ? collect : { failed: "the insert returned no collector data" }, { timeoutMs: judgeMs, intent: a.intent });
   const out = { ...rest, ...report(judged) };
   if (r.placed === "none" || !token) return out;
 
@@ -99,7 +99,7 @@ export function parseCursor(c) {
   return m ? { cursor: Number(m[1]), mark: m[2] } : null;
 }
 
-/** asset scan {path, cursor?}: one page of the subtree at `path`. */
+/** asset scan {path, cursor?, intent?}: one page of the subtree at `path`. */
 export async function runAssetScan(a, { send, judgeMs }) {
   const payload = { path: a.path };
   if (a.cursor !== undefined) {
@@ -118,7 +118,9 @@ export async function runAssetScan(a, { send, judgeMs }) {
     const judged = await judge({ failed: why, root: a.path, nodes: [] }, { timeoutMs: judgeMs });
     return { error: `asset scan: ${why}`, path: a.path, ...report(judged) };
   }
-  const judged = await judge({ nodes: r.nodes, root: r.root }, { timeoutMs: judgeMs });
+  // a page that isn't the whole subtree is `partial`: rules over the whole asset skip it
+  const partial = a.cursor !== undefined || Boolean(r.cursor);
+  const judged = await judge({ nodes: r.nodes, root: r.root, partial }, { timeoutMs: judgeMs, intent: a.intent });
   const out = { path: r.root, ...report(judged), nodes: judged.nodes, scripts: judged.scripts, total: r.total };
   if (r.cursor) {
     // the rest of the subtree is unread: never clean before the last page
@@ -129,6 +131,12 @@ export async function runAssetScan(a, { send, judgeMs }) {
     out.note = `this page ends before node ${r.cursor} of ${r.total}, so the verdict is at most review until the last page and page_verdict covers this page only: call asset scan again with cursor "${out.cursor}" (every page must be clean; if the subtree changes, start again without a cursor)`;
   } else {
     out.complete = true;
+    if (partial && judged.verdict === "clean") {
+      // the last page of a paged scan: the rules over the whole tree saw one page at a time
+      out.page_verdict = judged.verdict;
+      out.verdict = "review";
+      out.note = "this scan came in pages, and hidden_host and no_visual_parts see one page at a time, so the verdict is at most review and page_verdict covers this page only: if every page_verdict was clean, run asset kit_audit on the same path, which judges its pages as one";
+    }
   }
   return out;
 }

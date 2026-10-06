@@ -4,12 +4,12 @@
  * collects (plugin/RobloxMCP.lua, asset section): it walks a subtree and sends
  * plain node data. Every rule lives here, as data, and runs on that data.
  *
- *   judge(nodes | collectorResult | sources, { mode, timeoutMs })  -> Promise<result>
+ *   judge(nodes | collectorResult | sources, { mode, timeoutMs, intent })  -> Promise<result>
  *   judgeSource(text, path)                                        -> Promise<result>
  *   judgeSync(...)                                                 -> result (no worker; tests)
  *
  * A result is { verdict: "clean" | "review" | "reject", counts, findings, ... }.
- * Each finding is { node, path, line, rule, severity, kind, excerpt, why, fix, known_framework? }.
+ * Each finding is { node, path, line, rule, severity, kind, excerpt, why, fix, known_framework?, contains? }.
  *
  * Sources are tokenized first (comments, quoted and long-bracket strings, CRLF
  * as one break), so line numbers come from the tokenizer and a rule never
@@ -1119,7 +1119,8 @@ function callsIn(code, from, to) {
 // predicate). Predicates list any regex they use in `patterns`, so the
 // safe-regex test sees every one. A script test returns [{line, known_framework?}];
 // a string test returns a finding fragment or null; a structure test returns
-// true/false or a fragment.
+// true/false or a fragment; a tree test sees every node at once and returns
+// [{node, ...fragment}].
 
 const URL_RE = /https?:\/\/[^\s"'`<>]+/i;
 const EXFIL_RE = /discord(?:app)?\.com\/api\/webhooks|\/api\/webhooks\/|webhook\.site|hooks\.slack\.com|pastebin\.com|hastebin|paste\.ee|raw\.githubusercontent\.com|gist\.githubusercontent\.com/i;
@@ -1315,6 +1316,230 @@ function idHits(ctx) {
 
 // A require hit as a rule hit: the rule's why, plus what feeds the argument.
 const requireFinding = (rule, h) => ({ line: h.line, known_framework: h.known_framework, why: h.bind ? `${rule.why} (${h.bind})` : undefined });
+
+// ── classes, for the rules that walk the tree ──
+// The collector sends ClassName only, so IsA is spelled out as class lists.
+
+// Effects that render only from Lighting or the Camera (PostEffect), and the sky.
+const RENDER_ONLY = new Set([
+  "BloomEffect", "BlurEffect", "ColorCorrectionEffect", "ColorGradingEffect", "DepthOfFieldEffect", "SunRaysEffect",
+  "Sky", "Atmosphere", "Clouds",
+]);
+const EMITTERS = ["ParticleEmitter", "Beam", "Trail", "Fire", "Smoke", "Sparkles"];
+const VALUES = [
+  "BinaryStringValue", "BoolValue", "BrickColorValue", "CFrameValue", "Color3Value", "DoubleConstrainedValue",
+  "IntConstrainedValue", "IntValue", "NumberValue", "ObjectValue", "RayValue", "StringValue", "Vector3Value",
+];
+// A lone script under one of these is the old free-model flicker or spin script.
+const LONE_SCRIPT_HOSTS = new Set(["PointLight", "SpotLight", "SurfaceLight", "Sound", "Clouds", ...EMITTERS, "Attachment", "Bone", ...VALUES]);
+// Values and emitters also hold data and effect setups (stats, prices, configs):
+// a container under one hides something only when it holds code or a GUI.
+const HOLDERS = new Set([...VALUES, ...EMITTERS]);
+// Classes that can't meaningfully host behaviour. PartOperation is not one: it is a BasePart.
+const NON_HOSTING = new Set([
+  ...RENDER_ONLY, ...LONE_SCRIPT_HOSTS,
+  // Constraint
+  "AlignOrientation", "AlignPosition", "AngularVelocity", "AnimationConstraint", "BallSocketConstraint", "CylindricalConstraint",
+  "HingeConstraint", "LinearVelocity", "LineForce", "NoCollisionConstraint", "Plane", "PlaneConstraint", "PrismaticConstraint",
+  "RigidConstraint", "RodConstraint", "RopeConstraint", "SlidingBallConstraint", "SpringConstraint", "Torque",
+  "TorsionSpringConstraint", "UniversalConstraint", "VectorForce", "WeldConstraint",
+  // JointInstance
+  "Glue", "ManualGlue", "ManualWeld", "Motor", "Motor6D", "Rotate", "RotateP", "RotateV", "Snap", "VelocityMotor", "Weld",
+  // DataModelMesh
+  "BevelMesh", "BlockMesh", "CylinderMesh", "FileMesh", "SpecialMesh",
+  "Decal", "Texture",
+  // not on the spec's list, but no more able to host behaviour: a mesh's look, an outline, and BodyMover
+  "SurfaceAppearance", "Highlight",
+  "BodyAngularVelocity", "BodyForce", "BodyGyro", "BodyPosition", "BodyThrust", "BodyVelocity", "RocketPropulsion",
+]);
+// BasePart, without Terrain (Clouds render under it, and no asset holds it).
+const BASE_PARTS = new Set([
+  "Part", "MeshPart", "PartOperation", "UnionOperation", "NegateOperation", "IntersectOperation", "WedgePart", "CornerWedgePart",
+  "TrussPart", "SpawnLocation", "Seat", "VehicleSeat", "SkateboardPlatform", "Platform", "FlagStand",
+]);
+const LAYER_COLLECTORS = new Set(["ScreenGui", "SurfaceGui", "BillboardGui", "GuiMain"]);
+// Containers that never belong inside a non-hosting instance. Configuration and
+// the accessory and old tool classes group things as a Folder does.
+const HELD_CONTAINERS = new Set([
+  "Folder", "Model", "Actor", "WorldModel", "Tool", "Configuration", "Accessory", "Accoutrement", "Hat", "HopperBin", ...LAYER_COLLECTORS,
+]);
+const SCRIPT_CLASSES = new Set(["Script", "LocalScript", "ModuleScript", "CoreScript", "AuroraScript"]);
+const isScriptNode = (n) => SCRIPT_CLASSES.has(n.class) || typeof n.source === "string" || n.source_unreadable === true;
+// What a prop is seen by.
+const VISUAL = new Set([...BASE_PARTS, "Decal", "Texture", "SurfaceAppearance"]);
+const CONTAINS_CAP = 10;
+// An attachment or bone on a part (or a bone in a rig) anchors effects,
+// billboards and prompts: a Folder or BillboardGui under one that holds no
+// script, other GUI or Tool is VFX, a ProximityPrompt on one hosts its own
+// handler, and the rest is at most high (read it), never critical.
+const ANCHORS = new Set(["Attachment", "Bone"]);
+const ANCHORED = new Set(["Folder", "BillboardGui"]);
+// What an effect can sit in until it is moved into Lighting: rule (c) looks through them.
+const GROUPS = new Set(["Folder", "Model", "Configuration"]);
+
+// Invisible, filler and direction-changing characters (tags and variation
+// selectors included), which JSON.stringify leaves as they are.
+const INVISIBLE = /[\u007f-\u009f­͏؜ᅟᅠ᠎​-‏‪-‮⁠-⁩ㅤ︀-️﻿ﾠ\u{e0000}-\u{e007f}\u{e0100}-\u{e01ef}]/gu;
+const escapeChar = (c) => {
+  const cp = c.codePointAt(0);
+  return cp > 0xffff ? `\\u{${cp.toString(16)}}` : `\\u${cp.toString(16).padStart(4, "0")}`;
+};
+// A class and a name, the name one line and quoted with its quotes and invisible
+// characters escaped, so it reads as a name only.
+const named = (n) => `${n.class} ${JSON.stringify(excerptOf(n.name)).replace(INVISIBLE, escapeChar)}`;
+
+/**
+ * hidden_host: one hit per nearest non-hosting ancestor that holds carriers
+ * (scripts, and folders, models, tools and GUIs), and per render-only effect
+ * that sits where it can't render with children. A GUI hosts its own scripts,
+ * and a ProximityPrompt on an attachment its own handler, so the walk up stops
+ * there. Critical when
+ *   (a) the host holds a container (under a value or an emitter, only one that
+ *       holds code or a GUI),
+ *   (b) it holds a script with a GUI or a non-module script below it, or
+ *   (c) it is an effect or the sky under a part or a non-hosting instance
+ *       (through folders and models) with children other than effects and one
+ *       lone script;
+ * high instead of critical on an attachment or bone that anchors something,
+ * and low otherwise (lone scripts, scripts with modules).
+ */
+function hiddenHosts(nodes) {
+  const byI = new Map();
+  const order = new Map();
+  nodes.forEach((n, k) => {
+    byI.set(n.i, n);
+    order.set(n, k);
+  });
+  const parentOf = (n) => (n.parent_i != null ? byI.get(n.parent_i) : undefined);
+  const children = new Map(); // node -> its children
+  for (const n of nodes) {
+    const up = parentOf(n);
+    if (!up) continue;
+    if (!children.has(up)) children.set(up, []);
+    children.get(up).push(n);
+  }
+  // an attachment or bone on a part, or a bone in a rig
+  const isAnchor = (h) => {
+    const up = ANCHORS.has(h.class) ? parentOf(h) : undefined;
+    return up !== undefined && (BASE_PARTS.has(up.class) || up.class === "Bone");
+  };
+  // the nearest non-hosting ancestor inside the collected nodes, or null when
+  // there is none or a GUI (or a prompt on an anchor) hosts the node first;
+  // memoised along each walk, so the pass stays linear
+  const near = new Map();
+  const nearest = (n) => {
+    const chain = [];
+    let p = n;
+    let found = null;
+    for (let d = 0; d < 10000; d++) {
+      if (near.has(p)) {
+        found = near.get(p);
+        break;
+      }
+      chain.push(p);
+      const up = parentOf(p);
+      if (!up || up === n) break;
+      if (NON_HOSTING.has(up.class)) {
+        found = up;
+        break;
+      }
+      if (LAYER_COLLECTORS.has(up.class)) break;
+      if (up.class === "ProximityPrompt" && parentOf(up) && isAnchor(parentOf(up))) break;
+      p = up;
+    }
+    for (const c of chain) near.set(c, found);
+    return found;
+  };
+  const hostOf = new Map(); // carrier -> its host
+  for (const n of nodes) {
+    if (!HELD_CONTAINERS.has(n.class) && !isScriptNode(n)) continue;
+    const h = nearest(n);
+    if (h) hostOf.set(n, h);
+  }
+  // the nodes that hold a carrier `pred` matches, up to that carrier's host: a
+  // script under an inner host is that host's, never the outer one's
+  const holding = (pred) => {
+    const s = new Set();
+    for (const [n, h] of hostOf) {
+      if (!pred(n)) continue;
+      for (let p = parentOf(n), d = 0; p && p !== h && !s.has(p) && d < 10000; p = parentOf(p), d++) s.add(p);
+    }
+    return s;
+  };
+  const code = holding(isScriptNode);
+  const gui = holding((n) => LAYER_COLLECTORS.has(n.class));
+  const chained = holding((n) => LAYER_COLLECTORS.has(n.class) || (isScriptNode(n) && n.class !== "ModuleScript"));
+  const risky = holding((n) => isScriptNode(n) || (HELD_CONTAINERS.has(n.class) && !ANCHORED.has(n.class)));
+  const hosts = new Map(); // host -> {carried, container, chain, misplaced, lone}
+  const entry = (h) => {
+    if (!hosts.has(h)) hosts.set(h, { carried: new Set(), container: false, chain: false, misplaced: false, lone: true });
+    return hosts.get(h);
+  };
+  for (const [n, h] of hostOf) {
+    const container = HELD_CONTAINERS.has(n.class);
+    // VFX on an anchor, or data under a value or an emitter
+    if (container && ANCHORED.has(n.class) && !risky.has(n) && isAnchor(h)) continue;
+    if (container && HOLDERS.has(h.class) && !LAYER_COLLECTORS.has(n.class) && !code.has(n) && !gui.has(n)) continue;
+    const e = entry(h);
+    e.carried.add(n);
+    if (container) e.container = true; // (a)
+    else if (chained.has(n)) e.chain = true; // (b)
+    if (container || parentOf(n) !== h || !LONE_SCRIPT_HOSTS.has(h.class)) e.lone = false;
+  }
+  // (c) an effect or the sky under a part or a non-hosting instance, with children
+  for (const n of nodes) {
+    const kids = children.get(n);
+    if (!RENDER_ONLY.has(n.class) || !kids) continue;
+    let up = parentOf(n);
+    for (let d = 0; up && GROUPS.has(up.class) && d < 10000; d++) up = parentOf(up);
+    if (!up || !(BASE_PARTS.has(up.class) || NON_HOSTING.has(up.class))) continue;
+    // effects tidied into each other, or one lone script, hide nothing by themselves
+    if (kids.filter(isScriptNode).length <= 1 && kids.every((k) => RENDER_ONLY.has(k.class) || isScriptNode(k))) continue;
+    const e = entry(n);
+    e.misplaced = true;
+    for (const c of kids) e.carried.add(c);
+  }
+  // depth from the top, memoised: contains lists the host's children first
+  const depths = new Map();
+  const depth = (n) => {
+    const chain = [];
+    let base = -1;
+    for (let p = n, d = 0; p && d < 10000; p = parentOf(p), d++) {
+      if (depths.has(p)) {
+        base = depths.get(p);
+        break;
+      }
+      chain.push(p);
+    }
+    for (let k = chain.length - 1; k >= 0; k--) depths.set(chain[k], ++base);
+    return depths.get(n);
+  };
+  const out = [];
+  for (const [host, e] of hosts) {
+    const carried = [...e.carried].sort((a, b) => depth(a) - depth(b) || order.get(a) - order.get(b));
+    const hit = {
+      node: host,
+      excerpt: `${host.class} holds ${carried.length} carrier${carried.length === 1 ? "" : "s"}`,
+      contains: carried.slice(0, CONTAINS_CAP).map(named),
+    };
+    if (e.container || e.chain || e.misplaced) {
+      const held = e.container ? "a folder, model, GUI or tool" : e.misplaced ? "instances where it can't render" : "a script with a GUI or another script below it";
+      if (isAnchor(host)) {
+        hit.severity = "high";
+        hit.why = `an attachment or bone on a part anchors effects, billboards and prompts, yet this ${host.class} holds ${held}`;
+        hit.fix = "read what it holds (contains): reject the asset unless it is plainly an effect's, billboard's or prompt's own setup";
+      } else {
+        hit.why = `a ${host.class} can't host behaviour, yet holds ${held}: its author hid something in it`;
+      }
+    } else {
+      hit.severity = "low";
+      hit.why = e.lone ? `a lone script under a ${host.class}, as old free models do for flicker or spin scripts` : `a script inside a ${host.class}, which can't host behaviour`;
+      hit.fix = "nothing if strip removed the script; if it was kept, read it";
+    }
+    out.push(hit);
+  }
+  return out;
+}
 
 export const RULES = [
   // ── red flag 1: code from outside the asset ──
@@ -1892,6 +2117,33 @@ export const RULES = [
       return false;
     },
   },
+  // ── structure over the whole tree: test(nodes, {intent, partial}) -> [{node, ...}];
+  // a hit may set a lower severity than the rule's ──
+  {
+    id: "hidden_host", severity: "critical", kind: "structure", applies_to: "tree",
+    why: "an instance that can't host behaviour (an effect, the sky, a constraint, an attachment, a light, a sound, a value, a decal, a mesh or an emitter) holds scripts, folders or GUIs: its author hid something in it",
+    fix: "reject the asset: its author hid something in it",
+    test: (nodes) => hiddenHosts(nodes),
+  },
+  {
+    id: "no_visual_parts", severity: "high", kind: "structure", applies_to: "tree",
+    why: "the asset has scripts but no part, mesh, decal, texture or SurfaceAppearance",
+    fix: "reject it if it is meant as a prop (pass intent \"prop\" so the judge knows)",
+    test(nodes, { intent, partial }) {
+      // a page of a scan is not the whole asset
+      if (partial) return [];
+      let scripts = 0;
+      for (const n of nodes) {
+        if (VISUAL.has(n.class)) return [];
+        if (isScriptNode(n)) scripts++;
+      }
+      if (!scripts) return [];
+      const root = nodes.find((n) => n.parent_i == null) ?? nodes[0];
+      const hit = { node: root, excerpt: `${scripts} script${scripts === 1 ? "" : "s"} and nothing to see` };
+      if (intent === "prop") return [{ ...hit, why: "an asset meant as a prop has scripts and nothing to see: no part, mesh, decal, texture or SurfaceAppearance", fix: "reject it as a prop" }];
+      return [{ ...hit, severity: "low", why: `${this.why}, as a lighting, UI, VFX or audio asset may` }];
+    },
+  },
   // ── what the collector could not deliver ──
   {
     id: "oversize_source", severity: "high", kind: "capacity", applies_to: "structure",
@@ -1958,15 +2210,16 @@ function finding(rule, node, path, line, extra = {}) {
     path,
     line: line ?? null,
     rule: rule.id,
-    severity: rule.severity,
+    severity: extra.severity ?? rule.severity,
     kind: rule.kind,
     excerpt: extra.excerpt !== undefined ? excerptOf(extra.excerpt) : "",
     why: extra.why ?? rule.why,
-    fix: rule.fix,
+    fix: extra.fix ?? rule.fix,
   };
   if (extra.known_framework) f.known_framework = extra.known_framework;
   if (extra.field) f.field = extra.field;
   if (extra.reversed) f.reversed = true;
+  if (extra.contains) f.contains = extra.contains;
   const scriptId = node?.attributes?.MCP_ScriptId;
   if (scriptId !== undefined && scriptId !== null) f.script_id = scriptId;
   return f;
@@ -2067,13 +2320,15 @@ export function verdictOf(findings, meta = {}) {
  * Judge collected nodes (or sources) synchronously. Prefer judge(), which runs
  * this in a worker with a time budget.
  */
-export function judgeSync(input, { mode = "scan" } = {}) {
+export function judgeSync(input, { mode = "scan", intent = "any" } = {}) {
   const { nodes, meta } = normalise(input);
   const pathOf = pathsOf(nodes);
   const findings = [];
   let scripts = 0;
+  const valid = [];
   for (const n of nodes) {
     if (!n || typeof n !== "object") continue;
+    valid.push(n);
     const path = pathOf(n);
     // any node with a source, whatever its class (Script, ModuleScript, AuroraScript, ...)
     if (typeof n.source === "string") {
@@ -2087,6 +2342,14 @@ export function judgeSync(input, { mode = "scan" } = {}) {
         const hit = rule.test(n);
         if (hit) findings.push(finding(rule, n, path, null, typeof hit === "object" ? hit : { excerpt: `${n.class} ${n.name}` }));
       }
+    }
+  }
+  if (mode !== "source") {
+    // `partial`: the nodes are one page of a bigger subtree
+    const opts = { intent, partial: meta.partial === true };
+    for (const rule of RULES) {
+      if (rule.applies_to !== "tree") continue;
+      for (const hit of rule.test(valid, opts)) findings.push(finding(rule, hit.node, pathOf(hit.node), null, hit));
     }
   }
   if (meta.too_large_to_vet) findings.push(finding(RULES_BY_ID.too_large_to_vet, null, meta.root ?? "", null, {}));
@@ -2124,9 +2387,9 @@ export function judgeBudgetMs(input) {
  * `timeoutMs` is given. A timeout or a worker error gives verdict `reject`,
  * never `clean`.
  */
-export async function judge(input, { mode = "scan", timeoutMs } = {}) {
+export async function judge(input, { mode = "scan", timeoutMs, intent = "any" } = {}) {
   timeoutMs = timeoutMs ?? judgeBudgetMs(input);
-  const r = await inWorker(new URL(import.meta.url), { vetJob: true, input, mode }, timeoutMs);
+  const r = await inWorker(new URL(import.meta.url), { vetJob: true, input, mode, intent }, timeoutMs);
   return "result" in r ? r.result : failedResult(r.timeout ? "judge_timeout" : "collect_failed", r.failed, mode);
 }
 
@@ -2167,7 +2430,7 @@ export function judgeSource(text, path = "source", opts = {}) {
 if (!isMainThread && workerData && workerData.vetJob) {
   let result;
   try {
-    result = judgeSync(workerData.input, { mode: workerData.mode });
+    result = judgeSync(workerData.input, { mode: workerData.mode, intent: workerData.intent });
   } catch (e) {
     result = failedResult("collect_failed", `judge error: ${e && e.message}`, workerData.mode);
   }
