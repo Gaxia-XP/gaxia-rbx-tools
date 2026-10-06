@@ -35,11 +35,11 @@ const r4 = (x) => Math.round(x * 1e4) / 1e4;
  * none. A gradient multiplies the fill, so white keeps it and grey darkens it: the rim is the top
  * `rim.px` left white while the rest darkens by `rim.shade`; a split face darkens its lower half
  * by `face.shade`; a gloss face darkens evenly to `face.shade` at the bottom; the lip is the bottom
- * `lip.px` at `1 - lip.shade`. With `lipOnly` (cards), the lip alone.
+ * `lip.px` at `1 - lip.shade`. With `lipOnly` (cards), the lip alone, over a gloss of `shade` when the card is lit.
  */
-export function faceStops(theme, h, { lipOnly = false } = {}) {
+export function faceStops(theme, h, { lipOnly = false, shade = 0 } = {}) {
   const rim = lipOnly ? null : theme.rim;
-  const face = lipOnly ? { kind: "flat", shade: 0 } : theme.face;
+  const face = lipOnly ? { kind: shade > 0 ? "gloss" : "flat", shade } : theme.face;
   const lip = theme.lip;
   if (!rim && !lip && face.kind === "flat") return null;
   const k = rim ? 1 - rim.shade : 1;
@@ -110,9 +110,14 @@ export function makeSkin(theme) {
         if (s) mods.push({ class: "UIStroke", props: { ApplyStrokeMode: "Border", Thickness: s.px, Color: s.color } });
       }
       if (f.gradient && !(h > 0)) throw new Error(`fill ${kind} needs the button's height`);
-      const stops = f.gradient ? faceStops(theme, h) : kind === "card" && h ? faceStops(theme, h, { lipOnly: true }) : null;
+      const lit = theme.depth[kind];
+      const shade = lit?.shade ?? 0;
+      const stops = f.gradient ? faceStops(theme, h) : kind === "card" && h ? faceStops(theme, h, { lipOnly: true, shade })
+        : lit ? [[0, "#FFFFFF"], [1, tint("#FFFFFF", 1 - shade)]] : null;
       if (stops) mods.push({ class: "UIGradient", props: { Color: stops, Rotation: 90 } });
-      return { props: { BackgroundColor3: C[f.bg], BackgroundTransparency: 0, BorderSizePixel: 0 }, mods };
+      const sh = lit?.shadow;
+      if (sh) mods.push({ class: "UIShadow", props: { Color: C.outline ?? "#000000", Transparency: sh.transparency, Offset: [0, 0, sh.offset, 0], BlurRadius: [sh.blur, 0] } });
+      return { props: { BackgroundColor3: C[lit ? lit.top : f.bg], BackgroundTransparency: 0, BorderSizePixel: 0 }, mods };
     },
     /** The outer stroke a fill draws past its box, in px. */
     strokePx(kind) {

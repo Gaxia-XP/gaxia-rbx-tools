@@ -167,8 +167,11 @@ test("premium and rarity are optional, come whole, and are contrast-checked", ()
   raw.roles.rarityCommon = "dim";
   assert.deepEqual(problemsAbout(raw, /rarity/), ["rarity: give all six roles (rarityCommon, rarityUncommon, rarityRare, rarityEpic, rarityLegendary, rarityMythic) or none"]);
   for (const tier of ["Uncommon", "Rare", "Epic", "Legendary", "Mythic"]) raw.roles[`rarity${tier}`] = "paper";
-  raw.roles.rarityMythic = "rule"; // rule on ink, the card, is 4.27:1
-  assert.deepEqual(problemsAbout(raw, /rarity/), ["rarityMythic on raised: 4.27 < 4.5"]);
+  raw.roles.rarityMythic = "rule"; // rule on ink, the card, is 4.27:1: enough for the card's inner stroke, a mark
+  assert.deepEqual(problemsAbout(raw, /rarity/), []);
+  raw.colors.murk = "#3A4440";
+  raw.roles.rarityMythic = "murk";
+  assert.match(problemsAbout(raw, /rarity/).join(), /^rarityMythic on raised: [0-2]\.\d\d < 3$/);
 });
 
 test("a loaded theme lists its rarity colours and premium, or none", () => {

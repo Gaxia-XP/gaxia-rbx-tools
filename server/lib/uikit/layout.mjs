@@ -19,7 +19,7 @@
 import { rect, grow } from "./geometry.mjs";
 import { textWidth, largestOneLine, MARGIN, FONTS } from "./metrics.mjs";
 
-const MODIFIERS = new Set(["UIPadding", "UIListLayout", "UIGridLayout", "UIAspectRatioConstraint", "UISizeConstraint", "UITextSizeConstraint", "UICorner", "UIStroke", "UIGradient", "UIFlexItem"]);
+const MODIFIERS = new Set(["UIPadding", "UIListLayout", "UIGridLayout", "UIAspectRatioConstraint", "UISizeConstraint", "UITextSizeConstraint", "UICorner", "UIStroke", "UIGradient", "UIShadow", "UIFlexItem"]);
 const TEXT_CLASSES = new Set(["TextLabel", "TextButton", "TextBox"]);
 const ROOTS = new Set(["ScreenGui", "BillboardGui", "SurfaceGui"]);
 const DEFAULT_TEXT_MAX = 100; // TextScaled tops out at 100 px without a UITextSizeConstraint

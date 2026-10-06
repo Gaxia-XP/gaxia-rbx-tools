@@ -6,7 +6,7 @@
   "license": "Gaxia Studio's own preset, written in Google's DESIGN.md format (Apache-2.0 format specification); no third-party look copied"
  },
  "deviations": [
-  "No UIShadow on panels: shadows can't be read back for checks.",
+  "Windows and cards are lit from above and drop a soft UIShadow (the owner's call after round 0, 2026-10-07: flat surfaces read as unfinished); the lit tops #3A2F8C and #4A3CAA are new colours.",
   "Icons without an uploaded asset are glyph tiles: the preset's icon set isn't uploaded.",
   "Item cards carry a secondary (gold) Buy button; the preset keeps one lime Buy per screen in a detail panel.",
   "World GUIs (nameplates, markers, signs) are new and use surface fills with white text.",
@@ -20,6 +20,8 @@
   "backdrop": "#16123A",
   "surface": "#231C57",
   "surface-raised": "#33297A",
+  "surface-lit": "#3A2F8C",
+  "raised-lit": "#4A3CAA",
   "surface-sunken": "#1A1545",
   "rim": "#7A68E0",
   "outline": "#0B0820",
@@ -44,6 +46,8 @@
  "roles": {
   "surface": "surface",
   "raised": "surface-raised",
+  "surfaceLit": "surface-lit",
+  "raisedLit": "raised-lit",
   "text": "on-surface",
   "textDim": "on-surface-muted",
   "primary": "primary",
@@ -162,6 +166,10 @@
  "face": {
   "kind": "gloss",
   "shade": 0.15
+ },
+ "depth": {
+  "panel": { "top": "surfaceLit", "shade": 0.5, "shadow": { "offset": 0.022, "blur": 0.043, "transparency": 0.15 } },
+  "card": { "top": "raisedLit", "shade": 0.3, "shadow": { "offset": 0.03, "blur": 0.04, "transparency": 0.25 } }
  },
  "lip": {
   "px": 3,

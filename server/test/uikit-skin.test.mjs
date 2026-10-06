@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { loadTheme, themeOf } from "../lib/uikit/theme.mjs";
+import { loadTheme, themeOf, tint } from "../lib/uikit/theme.mjs";
 import { makeSkin, faceStops } from "../lib/uikit/skin.mjs";
 import { makeKit } from "../lib/uikit/components/kit.mjs";
 import { compilePanel } from "../lib/uikit/components/panel.mjs";
@@ -55,6 +55,7 @@ test("a gloss face under a rim fades from the rim's shade to its own, then meets
 
 test("a card gets the lip only: its children aren't tinted, so a rim can't light above the face", () => {
   const raw = deep();
+  delete raw.depth; // unlit: the lip alone
   raw.rim = { px: 2, shade: 0.1 };
   raw.lip = { px: 4, shade: 0.35 };
   const skin = makeSkin(themeOf(raw));
@@ -126,4 +127,42 @@ test("a text stroke under 1.5 px is still drawn; it only doesn't count toward co
   raw.textStroke.px.body = 1;
   const piece = makeSkin(themeOf(raw)).text("body", "text", "Hi");
   assert.deepEqual(modsOf(piece, "UIStroke").map((m) => m.props.Thickness), [1]);
+});
+
+// Round 0 (owner, 2026-10-07): Candy Night's windows and cards looked flat. A theme's `depth` lights a surface from
+// above (its fill is the lit colour, darkened down the box by `shade`) and drops a UIShadow sized as a share of the box.
+test("Candy Night's window is lit from above and drops a shadow", () => {
+  const t = loadTheme("candy-night");
+  const p = makeSkin(t).fill("panel");
+  const d = t.raw.depth.panel;
+  assert.equal(p.props.BackgroundColor3, t.color[d.top]);
+  assert.deepEqual(modsOf(p, "UIGradient").map((m) => m.props), [{ Color: [[0, "#FFFFFF"], [1, tint("#FFFFFF", 1 - d.shade)]], Rotation: 90 }]);
+  assert.deepEqual(modsOf(p, "UIShadow").map((m) => m.props), [{ Color: t.color.outline, Transparency: d.shadow.transparency, Offset: [0, 0, d.shadow.offset, 0], BlurRadius: [d.shadow.blur, 0] }]);
+});
+
+test("a Candy Night card is lit from above down to its lip, and drops a shadow", () => {
+  const t = loadTheme("candy-night");
+  const c = makeSkin(t).fill("card", 100);
+  const d = t.raw.depth.card;
+  assert.equal(c.props.BackgroundColor3, t.color[d.top]);
+  const stops = modsOf(c, "UIGradient")[0].props.Color;
+  assert.deepEqual(stops[0], [0, "#FFFFFF"]);
+  assert.deepEqual(stops.at(-1), [1, tint("#FFFFFF", 1 - t.lip.shade)]);
+  assert.ok(stops.some(([, hex]) => hex === tint("#FFFFFF", 1 - d.shade * (1 - t.lip.px / 100))), JSON.stringify(stops));
+  assert.equal(modsOf(c, "UIShadow").length, 1);
+});
+
+test("a theme without depth keeps flat windows with no shadow", () => {
+  const t = loadTheme("after-hours");
+  const p = makeSkin(t).fill("panel");
+  assert.equal(p.props.BackgroundColor3, t.color.surface);
+  assert.deepEqual(modsOf(p, "UIShadow"), []);
+  assert.deepEqual(modsOf(p, "UIGradient"), []);
+});
+
+test("depth's lit colour must keep the surface's text pairs: a lit top too light for white text is refused", () => {
+  const raw = candy();
+  raw.colors["too-light"] = "#B0A8F0";
+  raw.roles.surfaceLit = "too-light";
+  assert.throws(() => themeOf(raw), /text on surfaceLit/);
 });

@@ -40,6 +40,7 @@ const BUTTON_PAIRS = new Set(["onPrimary", "onSecondary", "onDanger", "onPremium
 export const RARITY = Object.freeze(["common", "uncommon", "rare", "epic", "legendary", "mythic"]);
 export const rarityRole = (tier) => `rarity${tier[0].toUpperCase()}${tier.slice(1)}`;
 const FACES = ["flat", "split", "gloss"];
+const DEPTH_GROUND = { panel: "surface", card: "raised" }; // the colour role a lit surface stands in for
 const STROKE_MIN = 1.5; // px: a thinner text stroke doesn't count toward contrast
 const STROKE_SHARE = 0.2; // a text stroke is at most this share of the role's smallest size
 
@@ -105,7 +106,7 @@ export function checkTheme(raw) {
     ...PAIRS,
     ...(raw.header?.fill ? [["text", "header", 4.5, ["title"]]] : []),
     ...(raw.roles?.premium && raw.roles?.onPremium ? [["onPremium", "premium", 4.5, ["button"]]] : []),
-    ...(tiers.length === RARITY.length ? tiers.map((r) => [r, "raised", 4.5, ["body"]]) : []),
+    ...(tiers.length === RARITY.length ? tiers.map((r) => [r, "raised", 3, []]) : []), // a card's inner stroke, not text
   ];
   for (const [fg, bg, need, roles] of pairs) {
     if (!hex(fg) || !hex(bg)) continue;
@@ -114,6 +115,26 @@ export function checkTheme(raw) {
     if (r >= need) continue;
     if (stroked(roles) && contrast(tint(hex(fg), k), tint(hex(ts.color), k)) >= 4.5) continue;
     out.push(`${fg} on ${bg}: ${r.toFixed(2)} < ${need}${k < 1 ? ` where the button face darkens to ${+k.toFixed(2)}` : ""}`);
+  }
+  // depth: a surface lit from above (its fill is the `top` role, darkened down the box by `shade`) that drops a
+  // shadow (offset and blur as shares of the box). Every pair on that ground must hold at both ends of the light.
+  if (raw.depth != null) {
+    for (const [kind, d] of Object.entries(raw.depth)) {
+      const ground = DEPTH_GROUND[kind];
+      const sh = d?.shadow;
+      if (!ground) out.push(`depth ${kind}: panel or card`);
+      else if (!hex(d.top) || !within(d.shade, 0, 0.6)) out.push(`depth ${kind}: needs top (a role with a colour) and shade 0 to 0.6`);
+      else if (sh != null && !(within(sh.offset, 0, 0.1) && within(sh.blur, 0, 0.2) && within(sh.transparency, 0, 1))) out.push(`depth ${kind}: shadow {offset 0 to 0.1, blur 0 to 0.2, transparency 0 to 1}`);
+      else {
+        for (const [fg, bg, need, roles] of pairs) {
+          if (bg !== ground || !hex(fg)) continue;
+          for (const k of [1, 1 - d.shade]) {
+            const r = contrast(hex(fg), tint(hex(d.top), k));
+            if (r < need && !(stroked(roles) && contrast(hex(fg), hex(ts.color)) >= 4.5)) out.push(`${fg} on ${d.top}${k < 1 ? ` darkened to ${+k.toFixed(2)}` : ""}: ${r.toFixed(2)} < ${need}`);
+          }
+        }
+      }
+    }
   }
   if (raw.gradient != null) out.push("gradient: replaced by face {kind, shade}");
   if (raw.face != null && !(FACES.includes(raw.face?.kind) && within(raw.face?.shade, 0, 0.5))) out.push("face: kind flat, split or gloss, shade 0 to 0.5");
@@ -158,7 +179,7 @@ export function themeOf(raw) {
     name: raw.name, title: raw.title, raw, source: raw.source, deviations: raw.deviations,
     colors: raw.colors, color, font: raw.fonts, text: raw.text, button: raw.button, header: raw.header,
     corner: raw.corner, stroke: raw.stroke ?? {}, textStroke: raw.textStroke ?? null,
-    face: raw.face ?? { kind: "flat", shade: 0 }, rim: raw.rim ?? null, lip: raw.lip ?? null, frame: raw.frame ?? null,
+    face: raw.face ?? { kind: "flat", shade: 0 }, rim: raw.rim ?? null, lip: raw.lip ?? null, frame: raw.frame ?? null, depth: raw.depth ?? {},
     rarity, premium: Boolean(raw.roles.premium),
     primaryPerScreen: raw.primaryPerScreen ?? 1, spacing: raw.spacing, world: raw.world,
   });
