@@ -8,6 +8,7 @@
 // Examples refer to place-specific children (ReplicatedStorage.Gaxia_Packages,
 // workspace.Map, ...) that Studio's type checker knows from the live place but
 // luau-lsp can't see without a sourcemap; those two diagnostics are ignored.
+// skillExamples() is the same corpus for other checks (server/test/script-guard.test.mjs).
 import { readFileSync, writeFileSync, mkdtempSync, rmSync, readdirSync, statSync, existsSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
@@ -15,12 +16,6 @@ import { join, dirname, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
-const args = process.argv.slice(2);
-const defs = args[args.indexOf("--defs") + 1];
-if (!args.includes("--defs") || !defs || !existsSync(defs)) {
-  console.error("usage: node plugin/test/skill-examples.mjs --defs <globalTypes.PluginSecurity.d.luau>");
-  process.exit(2);
-}
 
 const PLACE_CHILD = /Key '[^']+' not found in (external type|class) '(Workspace|ReplicatedStorage|ServerStorage|ServerScriptService|StarterGui|StarterPlayer|StarterPlayerScripts|Folder|Model|Instance|Actor|Tool|Script|LocalScript|ModuleScript|Terrain)'/;
 const PLACE_REQUIRE = /Unknown require: game\/(ReplicatedStorage|ServerStorage)\/Gaxia_Packages/;
@@ -44,10 +39,12 @@ function run(tool, argv) {
   return `${r.stdout}\n${r.stderr}`;
 }
 
-const dir = mkdtempSync(join(tmpdir(), "skill-examples-"));
-let checked = 0;
-const problems = [];
-try {
+/**
+ * Every Luau example in skills/: each ```luau block of a .md file (dedented)
+ * and each whole .luau file, as {where, source}.
+ */
+export function skillExamples() {
+  const out = [];
   for (const file of skillFiles(join(root, "skills"))) {
     const text = readFileSync(file, "utf8").replace(/\r\n/g, "\n");
     // A .luau file is one whole example (mesh-modeling's dragon parts: each is a `run` op's code).
@@ -56,10 +53,27 @@ try {
       // Indented examples (inside a list item) are dedented first.
       const indent = Math.min(...block.split("\n").filter((l) => l.trim()).map((l) => l.match(/^[ \t]*/)[0].length));
       const source = block.split("\n").map((l) => l.slice(indent)).join("\n");
+      out.push({ where: `${relative(root, file).replace(/\\/g, "/")} example ${i + 1}`, source });
+    });
+  }
+  return out;
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+  const args = process.argv.slice(2);
+  const defs = args[args.indexOf("--defs") + 1];
+  if (!args.includes("--defs") || !defs || !existsSync(defs)) {
+    console.error("usage: node plugin/test/skill-examples.mjs --defs <globalTypes.PluginSecurity.d.luau>");
+    process.exit(2);
+  }
+  const dir = mkdtempSync(join(tmpdir(), "skill-examples-"));
+  let checked = 0;
+  const problems = [];
+  try {
+    for (const { where, source } of skillExamples()) {
       const path = join(dir, `block${checked}.luau`);
       writeFileSync(path, source);
       checked++;
-      const where = `${relative(root, file)} example ${i + 1}`;
       const found = [];
       for (const line of run(process.env.LUAU_COMPILE || "luau-compile", ["--null", path]).split("\n")) {
         if (/Error/.test(line)) found.push(line);
@@ -71,15 +85,15 @@ try {
         }
       }
       for (const f of found) problems.push(`${where}: ${f.slice(f.indexOf("(")).trim()}`);
-    });
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
-} finally {
-  rmSync(dir, { recursive: true, force: true });
-}
 
-if (problems.length) {
-  console.error(`${problems.length} problem(s) in skill examples:`);
-  for (const p of problems) console.error(`  ${p}`);
-  process.exit(1);
+  if (problems.length) {
+    console.error(`${problems.length} problem(s) in skill examples:`);
+    for (const p of problems) console.error(`  ${p}`);
+    process.exit(1);
+  }
+  console.log(`skill examples: ${checked} compile, and the --!strict ones type-check`);
 }
-console.log(`skill examples: ${checked} compile, and the --!strict ones type-check`);

@@ -254,6 +254,11 @@ Blender: `blender_scene` · `blender_model` · `blender_material` · `blender_an
 - **ตรวจก่อนเขียน** — script ที่ syntax ผิดจะไม่ถูกเขียน, เตือนเมื่อวาง script ในที่ที่มันไม่รัน
 - **debug visual** (highlight/marker) ไม่ถูกบันทึกลง place
 
+### ความปลอดภัย
+- `script run`, `playtest run`, `script write`/`edit`, `instance create`/`set` และ `ui build` ถูกตรวจก่อนถึง Studio: การเปลี่ยนค่าความปลอดภัย (`HttpEnabled`, `LoadStringEnabled`, `Sandboxed`, `Capabilities`), โค้ดจากนอกเพลส (`require` ด้วย asset id, `loadstring`, `getfenv()[...]`) และการโหลด asset ตอนรัน (`LoadAsset`, `GetObjects`) จะได้ `needs_user_approval` จนกว่าผู้ใช้จะอนุมัติ: ผ่านหน้าต่างถามของ MCP client ถ้ารองรับ elicitation (ปิดได้ด้วย `ROBLOX_MCP_ELICIT=0`) หรือให้ agent ถามในแชตก่อน แล้วส่งซ้ำพร้อม `approve`
+- HTTP request, teleport ไป place id ที่เขียนตายตัว และ `ProcessReceipt` ที่มีเจ้าของสองที่ แค่เตือน ไม่บล็อก
+- เป็นด่านกันอุบัติเหตุและคำสั่งที่แฝงมา ไม่ใช่ sandbox · เรื่องอื่น (token, `design fetch`, `blender_python`, `asset insert`) ดู [README.md](README.md#security)
+
 ## โครงสร้างโปรเจกต์
 
 ```

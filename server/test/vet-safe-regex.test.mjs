@@ -1,6 +1,8 @@
 // The vetting judge runs its regexes over untrusted text, so none may backtrack
 // catastrophically. This checks every rule regex, every predicate pattern and
-// every regex literal in lib/vet.mjs for nested or overlapping quantifiers.
+// every regex literal in lib/vet.mjs and lib/script-guard.mjs (the capability
+// tripwire, which runs over agent-written code) for nested or overlapping
+// quantifiers.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -256,6 +258,17 @@ test("every rule regex and predicate pattern is safe", () => {
     }
   }
   assert.ok(n >= 20, `only ${n} rule regexes found`);
+});
+
+test("every regex literal in lib/script-guard.mjs is safe", () => {
+  const js = readFileSync(new URL("../lib/script-guard.mjs", import.meta.url), "utf8");
+  const literals = regexLiterals(js);
+  assert.ok(literals.length >= 8, `only ${literals.length} regex literals found: the scanner is broken`);
+  for (const { body, flags, line } of literals) {
+    let re;
+    assert.doesNotThrow(() => (re = new RegExp(body, flags)), `script-guard.mjs:${line}: /${body}/${flags} is not a regex (scanner misread)`);
+    assert.deepEqual(unsafeReasons(re), [], `script-guard.mjs:${line}: /${body}/${flags}`);
+  }
 });
 
 test("every regex literal in lib/vet.mjs is safe", () => {

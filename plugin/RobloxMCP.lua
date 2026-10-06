@@ -6381,7 +6381,8 @@ handlers.script_write = function(payload)
     end)
 end
 
-handlers.script_edit = function(payload)
+-- `preview` (script_edit_preview): the edited text without writing it.
+handlers.script_edit = function(payload, preview: boolean?)
     local inst = resolvePath(payload.path)
     if not inst or not inst:IsA("LuaSourceContainer") then
         return { error = "script not found: " .. tostring(payload.path) }
@@ -6414,6 +6415,12 @@ handlers.script_edit = function(payload)
     local base, source, info = prepare()
     if not base then
         return info
+    end
+    if preview == true then
+        -- The server's security check (security-04) judges the edited text
+        -- against the text it edits, then sends the real edit with
+        -- expected_hash = base_hash. Nothing is written or recorded here.
+        return { dry_run = true, path = path, source = source, base = base, base_hash = fnv1a(base :: string) }
     end
     -- Line ranges count lines of the text read here, so they can't follow a change made while writing.
     local byLines = false
@@ -6465,6 +6472,14 @@ handlers.script_edit = function(payload)
         out.note = if merged then "the script changed while writing; the edits were applied to its newer text" else nil
         return out
     end)
+end
+
+-- script edit's preview for the server's security check: the same guard and
+-- edit semantics, and any refusal exactly as the edit would give it, but
+-- nothing is written. A separate command, so a plugin that predates it
+-- answers "unknown command" and edits nothing.
+handlers.script_edit_preview = function(payload)
+    return (handlers.script_edit :: any)(payload, true)
 end
 
 -- Put back a text this plugin read or wrote earlier (the snapshot cache),

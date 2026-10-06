@@ -30,6 +30,7 @@ Code is done when it runs where it should, trusts nothing from the client, follo
 - **Contracts first.** RemoteEvent names, argument lists, tags, and attributes come from the plan's Contracts; create the Events folder and remotes before the code that uses them (`instance create`).
 - **Tags and attributes over hard-coded paths.** Builders tag gameplay objects (`Coin`, `KillBrick`); code does `CollectionService:GetTagged("Coin")` plus `GetInstanceAddedSignal` for ones that appear later. Tunables live in attributes (`part:GetAttribute("Damage")`).
 - **One bootstrap per side.** A single server Script requires the service modules and calls `init()`; a single client LocalScript does the same for controllers. No logic spread over dozens of tiny scripts.
+- **Require by path.** `require(script.Parent.Util)`, `require(ReplicatedStorage.Shared.Util)`, a loop over `:GetChildren()`, or a `./` / `@self` string. A require by asset id, or by a number, `.Value`, attribute or parameter that could hold one, is refused as `remote_code` (studio-tools §14), and so is `loadstring`; `LoadAsset` and `GetObjects` are refused as `asset_fetch` (insert assets with `asset insert`).
 - **Events, not polling.** `Touched`, `Changed`, `GetPropertyChangedSignal`, `AttributeChanged`, `Heartbeat` only for real per-frame work.
 
 ## 3. Code rules

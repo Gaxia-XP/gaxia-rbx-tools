@@ -129,3 +129,24 @@ test("runScriptAware's path: a read under a place name guards a write sent witho
   assert.equal(sent[2].expected_hash, H1);
   assert.equal(m.lookup("studio-1", "Workspace.S"), H3, "a write's new hash guards the next call");
 });
+
+// security-04: script edit's preview (lib/script-guard.mjs) wrote nothing, so it teaches nothing.
+test("the session map fills script edit's preview like an edit and never learns from it", async () => {
+  const m = createScriptHashes();
+  m.observe("read_script", {}, { path: "Workspace.S", hash: H1 }, "");
+  // a preview result carries base_hash; even one that also sent `hash` is ignored, as is any dry_run result
+  m.observe("script_edit_preview", { path: "Workspace.S" }, { dry_run: true, path: "Workspace.S", source: "y", base: "x", base_hash: H1, hash: H2 }, "");
+  m.observe("script_edit", { path: "Workspace.S" }, { dry_run: true, path: "Workspace.S", hash: H2 }, "");
+  assert.equal(m.lookup("", "Workspace.S"), H1);
+  // through run(): the preview is filled like a real edit, and its result is not remembered
+  let sent;
+  await m.run("script_edit_preview", { path: "Workspace.S", edits: [{ find: "a" }], force: false }, "", async (p) => {
+    sent = p;
+    return { dry_run: true, path: "Workspace.S", source: "b", base: "a", base_hash: H3, hash: H3 };
+  });
+  assert.equal(sent.expected_hash, H1);
+  assert.equal(sent.expected_hash_source, "session");
+  assert.equal(m.lookup("", "Workspace.S"), H1);
+  assert.equal(m.size, 1);
+  assert.ok(SCRIPT_HASH_COMMANDS.has("script_edit_preview"));
+});

@@ -29,6 +29,15 @@ const VALUE_FORMATS =
 // Other tools point at the full list, which `instance` carries in the same tool list.
 const SAME_VALUE_FORMATS = "Values use the same formats as `instance`.";
 
+// security-04: the capability tripwire (lib/script-guard.mjs) and the names `approve` takes.
+export const APPROVE_CAPABILITIES = ["security_settings", "remote_code", "asset_fetch"];
+const APPROVE = {
+  type: "array",
+  items: { type: "string", enum: APPROVE_CAPABILITIES },
+  description: "Capabilities the user approved in chat for this call. See studio-tools §Security.",
+};
+const TRIPWIRE = "Code is checked first for security-setting changes, remote code and asset loads; a hit returns needs_user_approval. A tripwire, not a sandbox.";
+
 // ── studio ─────────────────────────────────────────────────────────────────
 const STUDIO = {
   name: "studio",
@@ -122,6 +131,7 @@ const INSTANCE = {
     "• delete: `paths`.\n" +
     "• clone: copy `path` (the source stays). No `pattern`: one copy shifted by `offset`. linear: `count` copies, each `offset` further. grid: `count_x`×`count_z` cells `spacing_x`/`spacing_z` apart center to center (default: the source's size, edge to edge); the source is the first cell unless `origin` is set. radial: `count` copies on a circle of `radius` around `center`.\n" +
     "• undo / redo: step the change history `count` times. It is shared with other agents and the user: undo only your own last write, and only while nothing else is editing.\n" +
+    `${TRIPWIRE}\n` +
     VALUE_FORMATS,
   inputSchema: {
     type: "object",
@@ -144,6 +154,7 @@ const INSTANCE = {
       radius: num("clone radial: circle radius."),
       center: nums("clone radial: circle center (default: the source)."),
       rotate_to_face: bool("clone radial: face each copy toward the center."),
+      approve: APPROVE,
     },
     required: ["action"],
   },
@@ -284,7 +295,8 @@ const SCRIPT = {
     "• revert: put `path` back to `to_hash`, a text the plugin read or wrote this Studio session.\n" +
     "• check: syntax-check `source` or the script at `path`.\n" +
     "• run: execute `code` in Edit mode. print() → output; `return x` or a lone expression → return_value as JSON (tables, Vector3s, Colors, Instances as paths). Code that never yields wedges Studio; requiring DataStore modules hangs (test those with playtest run).\n" +
-    "Writes to an existing script are refused with source_conflict if it changed since you read it: read_script and writes return `hash`; pass it as `expected_hash` (default: the last hash this session saw).",
+    "Writes to an existing script are refused with source_conflict if it changed since you read it: read_script and writes return `hash`; pass it as `expected_hash` (default: the last hash this session saw).\n" +
+    TRIPWIRE,
   inputSchema: {
     type: "object",
     properties: {
@@ -297,6 +309,7 @@ const SCRIPT = {
       source: str("check: Luau source."),
       code: str("run: Luau."),
       force: bool("write/edit: write despite syntax errors or the session's hash (an expected_hash you pass still holds)."),
+      approve: APPROVE,
     },
     required: ["action"],
   },
@@ -550,7 +563,8 @@ const PLAYTEST = {
     "• give_tool: copy the Tool at `tool` into the player's `destination`.\n" +
     "• fire_remote: fire `remote` with `args`, server → client (or a BindableEvent); it can't imitate a client's FireServer.\n" +
     "• profile: FPS and memory over `duration`.\n" +
-    "player, move, give_tool, fire_remote, and profile need a running test; if one says Edit mode mid-test, set studio_target to the play session's studio (studio list) or check inside run.",
+    "player, move, give_tool, fire_remote, and profile need a running test; if one says Edit mode mid-test, set studio_target to the play session's studio (studio list) or check inside run.\n" +
+    TRIPWIRE,
   inputSchema: {
     type: "object",
     properties: {
@@ -597,6 +611,7 @@ const PLAYTEST = {
       destination: { type: "string", enum: ["Backpack", "Character"], description: "give_tool: Backpack (default) or Character (equips it)." },
       remote: str("fire_remote: RemoteEvent or BindableEvent path."),
       args: { type: "array", items: {}, description: "fire_remote: arguments." },
+      approve: APPROVE,
     },
     required: ["action"],
   },
