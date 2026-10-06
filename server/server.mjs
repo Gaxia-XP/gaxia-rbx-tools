@@ -31,6 +31,7 @@ import { parseGlb } from "./lib/glb.mjs";
 import { toInt, sanitizeRegion, coerceMcpValue, toolTimeoutMs } from "./lib/helpers.mjs";
 import { TOOLS, TOOL_NAMES } from "./tools.mjs";
 import { translate } from "./lib/actions.mjs";
+import { createScriptHashes, scriptScope, SCRIPT_HASH_COMMANDS } from "./lib/script-hashes.mjs";
 import { selectTools } from "./lib/toolsets.mjs";
 import { versionHint } from "./lib/version.mjs";
 import { simulateInputOS, screenshotDiff, captureStudioWindow, captureScreenshot } from "./os-tools.mjs";
@@ -478,6 +479,17 @@ async function runLocal(op, a, rawArgs) {
 // MCP tool handler
 // ---------------------------------------------------------------------------
 
+// The last script hash this session saw per Studio and path: script writes the
+// agent sends without expected_hash are guarded with it (lib/script-hashes.mjs).
+// It is keyed by the Studio a call resolves to, however the call names it.
+const scriptHashes = createScriptHashes();
+
+async function runScriptAware(command, payload, studioTarget) {
+  if (!SCRIPT_HASH_COMMANDS.has(command)) return runPlugin(command, payload, studioTarget);
+  const scope = await scriptScope(studioTarget, SESSION_TARGET, resolveSessionTarget);
+  return scriptHashes.run(command, payload, scope, (sent) => runPlugin(command, sent, studioTarget));
+}
+
 server.setRequestHandler(CallToolRequestSchema, async (req) => {
   const { name, arguments: rawArgs = {} } = req.params;
   if (!TOOL_NAMES.has(name)) return errorText(`unknown tool: ${name}`);
@@ -489,7 +501,7 @@ server.setRequestHandler(CallToolRequestSchema, async (req) => {
   if (d.kind === "error") return errorText(d.error);
   try {
     if (d.kind === "local") return await runLocal(d.op, d.args, args);
-    return jsonResult(await runPlugin(d.command, d.payload, args.studio_target));
+    return jsonResult(await runScriptAware(d.command, d.payload, args.studio_target));
   } catch (err) {
     return errorText(`${name} ${args.action} failed: ${err && err.message ? err.message : String(err)}`);
   }

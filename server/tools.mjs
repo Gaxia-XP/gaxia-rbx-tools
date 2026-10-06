@@ -279,20 +279,24 @@ const SCRIPT = {
   name: "script",
   description:
     "Write and run Luau (read/search scripts: explore tool: read_script, grep).\n" +
-    "• write: `items` = [{path, source, type?}] (created if missing; type defaults to Script) or [{parent, name, type: Script|LocalScript|ModuleScript, source}]. Items failing the syntax check aren't written unless `force`. Warns on scripts that can't run where placed and on deprecated calls.\n" +
+    "• write: `items` = [{path, source, type?, expected_hash?}] (created if missing; type defaults to Script) or [{parent, name, type: Script|LocalScript|ModuleScript, source}]. Items failing the syntax check aren't written unless `force`. Warns on scripts that can't run where placed and on deprecated calls.\n" +
     "• edit: patch `path` without resending it. `edits`, in order: {find, replace, all?} (exact text; must match once unless all) or {start_line, end_line, text} (end_line = start_line - 1 inserts; empty text deletes). Syntax-checked like write; returns the lines around the last edit.\n" +
+    "• revert: put `path` back to `to_hash`, a text the plugin read or wrote this Studio session.\n" +
     "• check: syntax-check `source` or the script at `path`.\n" +
-    "• run: execute `code` in Edit mode. print() → output; `return x` or a lone expression → return_value as JSON (tables, Vector3s, Colors, Instances as paths). Code that never yields wedges Studio; requiring DataStore modules hangs (test those with playtest run).",
+    "• run: execute `code` in Edit mode. print() → output; `return x` or a lone expression → return_value as JSON (tables, Vector3s, Colors, Instances as paths). Code that never yields wedges Studio; requiring DataStore modules hangs (test those with playtest run).\n" +
+    "Writes to an existing script are refused with source_conflict if it changed since you read it: read_script and writes return `hash`; pass it as `expected_hash` (default: the last hash this session saw).",
   inputSchema: {
     type: "object",
     properties: {
-      action: action(["write", "edit", "check", "run"]),
+      action: action(["write", "edit", "revert", "check", "run"]),
       items: objs("write: script specs."),
-      path: str("edit/check: script path."),
+      path: str("edit/revert/check: script path."),
       edits: objs("edit: changes."),
+      expected_hash: str("edit/revert: the `hash` the script should still have."),
+      to_hash: str("revert: the hash to restore."),
       source: str("check: Luau source."),
       code: str("run: Luau."),
-      force: bool("write/edit: write despite syntax errors."),
+      force: bool("write/edit: write despite syntax errors or the session's hash (an expected_hash you pass still holds)."),
     },
     required: ["action"],
   },

@@ -105,6 +105,15 @@ check("ser vec", same(serializeValue(Vector3.new(1.23456, 2, 3)), { 1.235, 2, 3 
 check("ser nan", serializeValue(0 / 0) == tostring(0 / 0))
 check("ser inf", serializeValue(math.huge) == tostring(math.huge))
 
+-- instance set can't overwrite an existing script's Source (script write/edit
+-- guard that); a script that isn't parented yet (instance create) can get one.
+local fakeScript = { Source = "old", Parent = {}, IsA = function(_, c) return c == "LuaSourceContainer" end }
+local okSet, setErr = setProperty(fakeScript, "Source", "new")
+check("set Source refused on an existing script", okSet == false and string.find(setErr, "script write", 1, true) ~= nil and fakeScript.Source == "old", setErr)
+fakeScript.Parent = nil
+okSet = setProperty(fakeScript, "Source", "new")
+check("set Source allowed before parenting", okSet == true and fakeScript.Source == "new")
+
 -- script text helpers
 local s1, n1 = plainReplace("a.b a.b", "a.b", "x", true)
 check("replace all", s1 == "x x" and n1 == 2)

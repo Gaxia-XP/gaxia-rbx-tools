@@ -22,7 +22,7 @@ Each tool is one discipline; `action` picks the operation. A call missing a para
 | `build` | `align`, `drop`, `pivot`, `group`, `csg`, `weld`, `collision`, `voxels`, `scatter`, `lint` |
 | `terrain` | `fill`, `replace`, `clear`, `generate` |
 | `environment` | `apply` (presets + overrides), `inspect` |
-| `script` | `write`, `edit`, `check`, `run` |
+| `script` | `write`, `edit`, `revert`, `check`, `run` |
 | `ui` | `build`, `style`, `theme`, `lint`, `inspect`, `export` |
 | `animation` | `rig`, `joints`, `create`, `preview`, `stop`, `info`, `publish` |
 | `vfx` | `create`, `emit`, `presets` |
@@ -134,6 +134,7 @@ Every write is one undo step.
 
 - Calls queue per Studio; parallel agents wait in line.
 - `instance undo/redo` step Studio's shared history, including other agents' and the user's edits. Only undo your own last write, and only when nothing else is editing. Otherwise fix forward.
+- Script writes are guarded by `hash`: pass the `hash` from `explore read_script` (or your last write) as `expected_hash`. A script someone else changed in the meantime is refused (`source_conflict`) instead of overwritten. Parallel agents share the session's remembered hash, so each passes the `hash` it read itself. To take back your own script change, use `script revert to_hash=<previous_hash>`; undo may not reach a script open in the editor.
 - Don't start Play while other agents edit the same Studio.
 - `view highlight` and `view marker` are debug-only (never saved with the place). `view clear` removes them; do it before you report done.
 - Asset ids (models, sounds, images, animations) come from the user, `asset search` (the Creator Store), or an upload, and are checked with `asset info` or `audio preview`. Never invent one.
@@ -155,6 +156,7 @@ Every write is one undo step.
 - `explore pathfind` and `playtest walk` rarely route across jump gaps. `NoPath` on an obby isn't proof. A default character jumps ~7 studs up and ~8 across.
 - `build lint` paths climb slopes up to 89° (a default Humanoid's MaxSlopeAngle), while `explore pathfind` defaults to 45°. A slope between them is walkable in lint and `NoPath` in pathfind.
 - `script check` catches syntax errors and a few deprecated patterns, not `--!strict` type errors.
+- `instance set` refuses `Source` on an existing script: use `script write` or `script edit`, which don't overwrite unsaved or newer changes. `instance create` may still give a new script its `Source`.
 - `playtest console since_seconds` has 1-second granularity; prefer `console clear:true` right before a run.
 - Burst VFX presets (explosion, hit, dust, confetti, light_flash) show nothing until emitted (`vfx emit`). Their emitters carry an `EmitCount` attribute, so scripts play them with `emitter:Emit(emitter:GetAttribute("EmitCount"))`.
 - `build lint` issues: `hover_gap` is a part, or a group of touching parts, 0.05–0.5 studs above a surface; an anchored structure higher than that with nothing holding it up is `floating`. Loose parts are unanchored parts nothing holds. The attribute `FloatsOnPurpose = true` (floating, hover gaps) or `OverlapsOnPurpose = true` (hidden, poke-through, clipping parts) on a part, or on a model or folder it is in, skips it; parts at Transparency 0.9 or more never count as overlaps. `shadow_lights` flags 5+ shadow-casting lights reaching one spot. The part budget counts all of Workspace even when `paths` is one zone: 5,000 parts for a small map, 20,000 for a large one.
@@ -222,3 +224,10 @@ Every write is one undo step.
 | `NO_TARGET`, `AMBIGUOUS_TARGET`, `PAIR_TARGET_GONE`, `STUDIO_BUSY`, `STUDIO_LOCKED` | Several Studios or sessions: `studio list`, then `studio attach` or pass `studio_target`. |
 | `NO_BROKER` | The broker connection dropped. Retry the call. |
 | `compile error` from `script run` | Fix the syntax; `script check` first for long code. |
+| `source_conflict` | The script changed since you read it (the user's typing, another agent, a `script run`); nothing was written. `explore read_script`, redo the change on the new text, and pass its `hash` as `expected_hash`. Only when the user wants their copy replaced: pass the conflict's `current_hash` as `expected_hash`. |
+| `permission_pending` | Studio is asking the user to allow script injection for the plugin. Ask them to click Allow on that prompt, then retry. |
+| `write_pending` | Studio took the new text but was still waiting (usually on that prompt) when the call gave up; it may land after Allow. `explore read_script` before you retry. |
+| `out_of_time` from `script write` | Earlier items used up the call's time, so this one wasn't tried. Retry it on its own. |
+| `write_mismatch` | The script holds different text than was written. `explore read_script` and check it before writing again. |
+| `couldn't write through the script editor` | The script is open in an editor tab and Studio's editor refused the write; nothing was written. Retry, or ask the user to close the tab. |
+| `not_cached` from `script revert` | The plugin only keeps the last 32 texts it read or wrote, until the plugin reloads or Studio closes. Pick one of `cached_hashes`, or write the text back with `script write`. |
