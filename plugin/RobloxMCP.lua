@@ -3526,7 +3526,7 @@ local function penetration(a: any, b: any): (number?, Vector3?)
     for i = 1, 3 do
         for j = 1, 3 do
             local cross = a.ax[i]:Cross(b.ax[j])
-            if cross.Magnitude > 1e-6 then
+            if cross:Dot(cross) > 1e-12 then -- (parallel edges add no axis)
                 table.insert(axes, cross.Unit)
             end
         end

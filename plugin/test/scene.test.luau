@@ -380,6 +380,8 @@ local depth3, way3 = penetration(box({ 0, 0, 0 }, { 2, 2, 2 }), box({ 1.2, 0, 0 
 check("the shallowest way out wins", near(depth3 or 0, 0.3) and way3 ~= nil and near(way3.X, 1), depth3)
 local depth4 = penetration(box({ 0, 0, 0 }, { 2, 2, 2 }), box({ 2.2, 0, 0 }, { 2, 2, 2 }, { 0, 45, 0 }))
 check("a turned box: its corner goes in", near(depth4 or 0, 1 + math.sqrt(2) - 2.2), depth4)
+local edgeA, edgeB = box({ 0, 0, 0 }, { 2, 2, 2 }), box({ 2.3, 2, 0 }, { 2, 2, 2 }, { 0, 30, 15 })
+check("only an axis across two edges parts them", penetration(edgeA, edgeB) == nil and not boxesTouch(edgeA, edgeB, 0))
 
 -- pokeThrough: a part through a thin slab, sticking out a little on the far side
 local top = box({ 0, 3, 0 }, { 6, 0.5, 4 }) -- y 2.75 .. 3.25
@@ -393,6 +395,8 @@ check("ending inside the slab doesn't poke", pokeThrough(box({ 1, 1.5, 0 }, { 0.
 check("a hair past the face doesn't poke", pokeThrough(box({ 1, 1.585, 0 }, { 0.4, 3.37, 0.4 }), top) == nil)
 check("a cube is no slab", pokeThrough(box({ 0, 1.7, 0 }, { 0.4, 3.6, 0.4 }), box({ 0, 3, 0 }, { 2, 2, 2 })) == nil)
 check("beside the slab is not through it", pokeThrough(box({ 5, 1.7, 0 }, { 0.4, 3.6, 0.4 }), top) == nil)
+check("wider than the slab's face is not through it", pokeThrough(box({ 2.5, 1.7, 0 }, { 2, 3.6, 0.4 }), top) == nil)
+check("a block half as thick as wide is no slab", pokeThrough(box({ 0, -0.15, 0 }, { 0.4, 5.7, 0.4 }), box({ 0, 1.5, 0 }, { 4, 2, 4 })) == nil)
 local spear = pokeThrough(box({ -2, 5, 0 }, { 5, 0.3, 0.3 }), box({ 0, 5, 0 }, { 0.5, 10, 8 }))
 check("a spear through a wall", spear ~= nil and near(spear.far, 0.25) and near(spear.normal.X, 1), spear and spear.far)
 local turnedWall = pokeThrough(box({ 0, 5, -2 }, { 0.3, 0.3, 5 }), box({ 0, 5, 0 }, { 0.5, 10, 8 }, { 0, 90, 0 }))
@@ -402,6 +406,9 @@ check("a turned wall", turnedWall ~= nil and near(turnedWall.far, 0.25) and near
 local hiderBox = box({ 0, 0, 0 }, { 4, 4, 4 })
 check("wholly inside", near(insideShare(box({ 0, 0, 0 }, { 1, 1, 1 }), { hiderBox }), 1))
 check("no hiders", insideShare(box({ 0, 0, 0 }, { 1, 1, 1 }), {}) == 0)
+check("resting on a hider is not inside it", insideShare(box({ 0, 2.5, 0 }, { 1, 1, 1 }), { hiderBox }) == 0)
+check("beside a hider is not inside it", insideShare(box({ 2.5, 0, 0 }, { 1, 1, 1 }), { hiderBox }) == 0)
+check("out past a thin hider along z", insideShare(box({ 0, 0, 2 }, { 0.5, 0.5, 0.5 }), { box({ 0, 0, 0 }, { 4, 4, 1 }) }) == 0)
 check("half in", near(insideShare(box({ 2, 0, 0 }, { 2, 1, 1 }), { hiderBox }), 18 / 27), insideShare(box({ 2, 0, 0 }, { 2, 1, 1 }), { hiderBox }))
 check("inside two hiders together", near(insideShare(box({ 2, 0, 0 }, { 2, 1, 1 }), { hiderBox, box({ 4, 0, 0 }, { 4, 4, 4 }) }), 1))
 check("inside a turned hider", near(insideShare(box({ 0, 0, 0 }, { 1, 1, 1 }, { 0, 30, 0 }), { box({ 0, 0, 0 }, { 3, 3, 3 }, { 0, 45, 0 }) }), 1))
