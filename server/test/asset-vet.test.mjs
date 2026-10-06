@@ -191,7 +191,9 @@ test("an uploaded (owned, keep) insert goes to its parent and has the verdict st
 
 test("findings are capped, worst first", async () => {
   const lines = Array.from({ length: MAX_FINDINGS + 10 }, (_, k) => `local a${k} = string.char(65)`).join("\n");
-  const s = studio(quarantined([model, script(2, `require(1234567)\n${lines}\n`)]));
+  // a part, so the asset has something to see (no no_visual_parts) and every finding is the script's
+  const part = { i: 3, parent_i: 1, class: "Part", name: "Base" };
+  const s = studio(quarantined([model, script(2, `require(1234567)\n${lines}\n`), part]));
   const r = await runAssetInsert({ asset_id: 5, scripts: "keep" }, s);
   assert.equal(r.findings.length, MAX_FINDINGS);
   assert.equal(r.findings_omitted, 11);

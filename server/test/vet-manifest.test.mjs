@@ -96,3 +96,72 @@ test("controls get no critical or high finding (ProfileStore, NoobAI, Towers Pla
     assert.deepEqual(serious, [], c.folder);
   }
 });
+
+// ── hidden_host over the instance trees ──────────────────────────────────────
+// tree.txt lists one `Class "Name"` line per instance, two spaces per level, with
+// `.Prop = …`, `@attr = …` and `-> file` lines between; a string value may run
+// over several lines. Only the instance lines are read.
+
+const INSTANCE = /^( *)([A-Za-z][A-Za-z0-9_]*) "(.*)"$/;
+const VALUE = /^ *[.@][^=]* = /;
+// True when `s` has an unescaped quote at or after `from`.
+const closes = (s, from) => {
+  for (let k = from; k < s.length; k++) {
+    if (s[k] === "\\") k++;
+    else if (s[k] === '"') return true;
+  }
+  return false;
+};
+
+/** Collector-shaped nodes {i, parent_i, class, name} for a tree.txt. */
+function treeNodes(text) {
+  const nodes = [];
+  const stack = []; // the last node seen at each depth
+  let inString = false;
+  for (const line of text.split(/\r?\n/)) {
+    if (inString) {
+      if (closes(line, 0)) inString = false;
+      continue;
+    }
+    const v = VALUE.exec(line);
+    if (v) {
+      const rest = line.slice(v[0].length);
+      if (rest.startsWith('"') && !closes(rest, 1)) inString = true;
+      continue;
+    }
+    const m = INSTANCE.exec(line);
+    if (!m) continue;
+    const depth = m[1].length / 2;
+    const node = { i: nodes.length + 1, class: m[2], name: m[3] };
+    if (depth > 0 && stack[depth - 1] !== undefined) node.parent_i = stack[depth - 1];
+    stack[depth] = node.i;
+    stack.length = depth + 1;
+    nodes.push(node);
+  }
+  return nodes;
+}
+
+const criticalOf = (e) => judgeSync(treeNodes(readFileSync(join(ROOT, e.folder, e.file), "utf8"))).findings
+  .filter((f) => f.rule === e.rule && f.severity === "critical");
+
+test("the tree entries hold folder, file and rule only", () => {
+  assert.ok(MANIFEST.critical.length >= 2 && MANIFEST.not_critical.length >= 3);
+  for (const e of [...MANIFEST.critical, ...MANIFEST.not_critical]) {
+    assert.deepEqual(Object.keys(e).sort(), ["file", "folder", "rule"], JSON.stringify(e));
+    assert.ok(RULE_IDS.has(e.rule), `unknown rule ${e.rule}`);
+  }
+});
+
+test("hidden_host is critical on the lure trees and not on the effect-and-script controls", { skip: SKIP }, () => {
+  assert.deepEqual(MANIFEST.critical.filter((e) => !criticalOf(e).length).map((e) => e.folder), []);
+  const found = MANIFEST.not_critical.flatMap((e) => criticalOf(e).map((f) => `${e.folder} | ${f.path}`));
+  assert.deepEqual(found, []);
+});
+
+test("no other extracted asset gets a critical hidden_host", { skip: SKIP }, () => {
+  const listed = new Set(MANIFEST.critical.map((e) => e.folder));
+  const others = readdirSync(ROOT).filter((d) => !listed.has(d) && existsSync(join(ROOT, d, "tree.txt")));
+  assert.ok(others.length > 0);
+  const found = others.filter((folder) => criticalOf({ folder, file: "tree.txt", rule: "hidden_host" }).length);
+  assert.deepEqual(found, []);
+});

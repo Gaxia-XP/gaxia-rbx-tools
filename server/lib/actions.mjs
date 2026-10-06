@@ -352,6 +352,10 @@ function audio(a) {
 }
 
 const SCRIPT_MODES = ["strip", "quarantine", "keep"];
+// What an asset is for: the judge flags a "prop" with scripts and nothing to see.
+export const INTENTS = ["prop", "ui", "lighting", "vfx", "audio", "any"];
+const badIntent = (act, intent) => (intent !== undefined && !INTENTS.includes(intent)
+  ? { kind: "error", error: `asset ${act}: intent must be one of ${INTENTS.join(", ")}.` } : null);
 
 function asset(a) {
   switch (a.action) {
@@ -369,17 +373,17 @@ function asset(a) {
       if (a.scripts !== undefined && !SCRIPT_MODES.includes(a.scripts)) {
         return { kind: "error", error: `asset insert: scripts must be one of ${SCRIPT_MODES.join(", ")}.` };
       }
-      return local("asset_insert", clean({
+      return badIntent("insert", a.intent) ?? local("asset_insert", clean({
         asset_id: a.asset_id, parent: a.parent ?? "Workspace", scripts: a.scripts, allow_live: a.allow_live,
-        retry: a.retry ? true : undefined, name: a.retry ? a.name : undefined,
+        retry: a.retry ? true : undefined, name: a.retry ? a.name : undefined, intent: a.intent,
       }));
     case "scan":
       if (!has(a.path)) return missing("asset", "scan", "`path` (the subtree to collect and judge)");
-      return local("asset_scan", clean({ path: a.path, cursor: a.cursor }));
+      return badIntent("scan", a.intent) ?? local("asset_scan", clean({ path: a.path, cursor: a.cursor, intent: a.intent }));
     case "kit_audit":
       // lib/kit-audit.mjs: read-only; the plugin collects, the server judges and plans
       if (!has(a.path)) return missing("asset", "kit_audit", "`path` (the kit's root, already in the place)");
-      return local("asset_kit_audit", clean({ path: a.path, cursor: a.cursor }));
+      return badIntent("kit_audit", a.intent) ?? local("asset_kit_audit", clean({ path: a.path, cursor: a.cursor, intent: a.intent }));
     case "upload":
       if (!has(a.file)) return missing("asset", "upload", "`file` (absolute path)");
       return local("asset_upload", clean({ file: a.file, name: a.name, asset_type: a.asset_type, description: a.description }));
