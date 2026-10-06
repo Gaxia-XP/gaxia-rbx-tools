@@ -350,6 +350,8 @@ function audio(a) {
   }
 }
 
+const SCRIPT_MODES = ["strip", "quarantine", "keep"];
+
 function asset(a) {
   switch (a.action) {
     case "search":
@@ -361,10 +363,18 @@ function asset(a) {
       if (!has(a.asset_id)) return missing("asset", "info", "`asset_id`");
       return plugin("get_asset_info", clean({ asset_id: a.asset_id, info_type: a.info_type }));
     case "insert":
+      // lib/asset-vet.mjs: the plugin collects and applies `scripts`, the server judges
       if (!has(a.asset_id)) return missing("asset", "insert", "`asset_id`");
-      return a.retry
-        ? plugin("insert_uploaded_model", clean({ assetId: a.asset_id, parent: a.parent ?? "Workspace", name: a.name }))
-        : plugin("insert_model", { assetId: a.asset_id, parent: a.parent ?? "Workspace" });
+      if (a.scripts !== undefined && !SCRIPT_MODES.includes(a.scripts)) {
+        return { kind: "error", error: `asset insert: scripts must be one of ${SCRIPT_MODES.join(", ")}.` };
+      }
+      return local("asset_insert", clean({
+        asset_id: a.asset_id, parent: a.parent ?? "Workspace", scripts: a.scripts, allow_live: a.allow_live,
+        retry: a.retry ? true : undefined, name: a.retry ? a.name : undefined,
+      }));
+    case "scan":
+      if (!has(a.path)) return missing("asset", "scan", "`path` (the subtree to collect and judge)");
+      return local("asset_scan", clean({ path: a.path, cursor: a.cursor }));
     case "upload":
       if (!has(a.file)) return missing("asset", "upload", "`file` (absolute path)");
       return local("asset_upload", clean({ file: a.file, name: a.name, asset_type: a.asset_type, description: a.description }));

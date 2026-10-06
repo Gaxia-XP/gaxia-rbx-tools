@@ -234,7 +234,7 @@ You → Orchestrator (Claude Code) → ตกลงดีไซน์กับ�
 | `animation` | `rig` · `joints` · `create` · `preview` · `stop` · `info` · `publish` |
 | `vfx` | `create` · `emit` · `presets` |
 | `audio` | `preview` · `create` · `inspect` · `stop` |
-| `asset` | `search` · `info` · `insert` · `upload` · `import` |
+| `asset` | `search` · `info` · `insert` · `scan` · `upload` · `import` |
 | `mesh` | `create` · `edit` · `info` · `restore` · `publish` (ปั้นโมเดลด้วย EditableMesh) |
 | `playtest` | `start` · `stop` · `run` · `console` · `input` · `player` · `move` · `walk` · `npc` · `give_tool` · `fire_remote` · `profile` |
 | `view` | `screenshot` · `diff` · `camera` · `select` · `highlight` · `marker` · `clear` |

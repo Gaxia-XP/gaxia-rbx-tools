@@ -39,6 +39,7 @@ import { designFetch, designGenerate, designSketch, designList, designShow } fro
 import { searchCreatorStore } from "./lib/creator-store.mjs";
 import { runMonetize, openCloudKey, missingKey } from "./lib/monetize.mjs";
 import { runUikit } from "./lib/uikit/index.mjs";
+import { runAssetInsert, runAssetScan } from "./lib/asset-vet.mjs";
 import { studioPlaceName, resolveCaptureTarget, captureWarning } from "./lib/screenshot-target.mjs";
 
 const SERVER_VERSION = "7.13.0";
@@ -377,7 +378,11 @@ async function opAssetImport(a, studioTarget) {
   if (creds) {
     const { operationId } = await uploadAsset({ ...creds, filePath: a.local_path, displayName: a.name || "BlenderModel", assetType: "Model" });
     const { assetId } = await pollOperation({ apiKey: creds.apiKey, operationId });
-    const result = await runPlugin("insert_uploaded_model", { assetId: Number(assetId), parent: a.parent_path || "Workspace", name: a.name }, studioTarget, 90_000);
+    // the upload goes through the same vetted insert as asset insert (keep: it's the user's own)
+    const pin = await pinnedSubmitter(studioTarget);
+    if (pin.error) return jsonResult({ ok: false, via: "open_cloud", asset_id: assetId, ...pin.error });
+    const send = async (command, payload, timeoutMs) => withHints(await pin.submit(command, payload, timeoutMs));
+    const result = await runAssetInsert({ asset_id: Number(assetId), parent: a.parent_path || "Workspace", name: a.name, uploaded: true }, { send });
     return jsonResult({ ...result, via: "open_cloud", asset_id: assetId });
   }
   // All EditableMesh batches must land on one Studio: resolve it once, then pin.
@@ -431,6 +436,15 @@ async function opMonetize(action, a, studioTarget) {
   return jsonResult(await runMonetize(action, a, { send }));
 }
 
+// asset insert and asset scan (lib/asset-vet.mjs): the plugin collects, the
+// judge in lib/vet.mjs decides, and an insert's release lands on the same Studio.
+async function opAssetVet(op, a, studioTarget) {
+  const pin = await pinnedSubmitter(studioTarget);
+  if (pin.error) return jsonResult(pin.error);
+  const send = async (command, payload, timeoutMs) => withHints(await pin.submit(command, payload, timeoutMs));
+  return jsonResult(op === "asset_scan" ? await runAssetScan(a, { send }) : await runAssetInsert(a, { send }));
+}
+
 // The UI kit (lib/uikit). A build probes, builds and checks, so it pins one
 // Studio for all three; catalog never reaches Studio.
 async function opUikit(action, a, studioTarget) {
@@ -452,6 +466,9 @@ async function runLocal(op, a, rawArgs) {
     case "screenshot_diff": return opScreenshotDiff(a, studioTarget);
     case "input": return jsonResult(simulateInputOS(a.actions ?? []));
     case "asset_search": return jsonResult(await searchCreatorStore(a));
+    case "asset_insert":
+    case "asset_scan":
+      return opAssetVet(op, a, studioTarget);
     case "asset_upload": return opAssetUpload(a, studioTarget);
     case "asset_import": return opAssetImport(a, studioTarget);
     case "anim_publish": return opAnimPublish(a, studioTarget);

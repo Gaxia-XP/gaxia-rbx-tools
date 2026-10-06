@@ -103,8 +103,7 @@ export function toolTimeoutMs(name, args) {
       budget = 10_000 + SLACK_MS;
       break;
     case "anim_rig":
-    case "insert_model":
-    case "insert_uploaded_model":
+    case "asset_collect":
     case "resolve_image_id":
     case "build_scatter":
     case "instance_create":
@@ -113,6 +112,8 @@ export function toolTimeoutMs(name, args) {
       budget = 60_000;
       break;
     case "build_csg":
+    case "asset_insert":
+      // asset_insert: an upload still in moderation is retried for ~10 s first.
       budget = 90_000;
       break;
     case "mesh_create":

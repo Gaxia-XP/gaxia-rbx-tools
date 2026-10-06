@@ -15,8 +15,10 @@ const lua = read("plugin/RobloxMCP.lua");
 const handlers = new Set([...lua.matchAll(/^handlers\.(\w+)\s*=/gm)].map((m) => m[1]));
 
 test("every plugin command the server sends has a handler in the Studio plugin", () => {
-  const src = read("server/lib/actions.mjs") + read("server/server.mjs") + read("server/lib/monetize.mjs") + read("server/lib/uikit/index.mjs");
-  const commands = new Set([...src.matchAll(/(?:\bplugin|runPlugin|send|pin\.submit)\("(\w+)"/g)].map((m) => m[1]));
+  const src = read("server/lib/actions.mjs") + read("server/server.mjs") + read("server/lib/monetize.mjs") + read("server/lib/uikit/index.mjs")
+    + read("server/lib/asset-vet.mjs");
+  const commands = new Set([...src.matchAll(/(?:\bplugin|runPlugin|send|pin\.submit)\("(\w+)"|\bsend3\(send, "(\w+)"/g)].map((m) => m[1] ?? m[2]));
+  for (const c of ["asset_insert", "asset_release", "asset_collect"]) assert.ok(commands.has(c), `${c} is not found in the server sources`);
   assert.ok(commands.size > 60, `only found ${commands.size} commands`);
   const missing = [...commands].filter((c) => !handlers.has(c));
   assert.deepEqual(missing, []);
@@ -41,6 +43,47 @@ test("the plugin reads the hash guard fields the server sends and reports the ha
   assert.match(lua, /\n\s+hash = hash,\n\s+open_in_editor = openInEditor\(inst\),/);
   assert.match(lua, /entry\.hash = fnv1a\(r\.after\)/);
   assert.match(lua, /return \{ path = path, lines = lineCount\(src\), hash = hash, created = true \}/);
+});
+
+// security-01: the plugin collects, the server's judge (lib/vet.mjs) decides.
+test("the plugin holds no script scanner: no SUSPICIOUS, no scanScripts, no rule patterns", () => {
+  assert.doesNotMatch(lua, /\bSUSPICIOUS\b/);
+  assert.doesNotMatch(lua, /\bscanScripts\b/);
+  // the whole vetting section: collect, plan, insert, release, scan
+  const start = lua.indexOf("-- -- Vetting (security-01)");
+  const end = lua.indexOf("-- A Decal asset id", start);
+  assert.ok(start > 0 && end > start, "vetting section not found");
+  const asset = lua.slice(start, end);
+  for (const h of ["handlers.asset_insert", "handlers.asset_release", "handlers.asset_collect", "local function vetRecord"]) assert.ok(asset.includes(h), h);
+  assert.doesNotMatch(asset, /pattern\s*=|%s\*|%d|%a|string\.find|string\.match|string\.gmatch|:match\(|:find\(|:gmatch\(/, "a rule pattern in the vetting section");
+  // loadstring stays where it was: the compile-only syntax check, script run and the mesh run op
+  const owners = new Set();
+  const lines = lua.split("\n");
+  lines.forEach((line, k) => {
+    if (!/\bloadstring\b/.test(line)) return;
+    for (let j = k; j >= 0; j--) {
+      const m = /^(?:local function (\w+)|local (\w+) = |handlers\.(\w+) = function|MESH_OPS\.(\w+) = function)/.exec(lines[j]);
+      if (m) {
+        owners.add(m.slice(1).find(Boolean));
+        break;
+      }
+    }
+  });
+  assert.deepEqual([...owners].sort(), ["RUN_LUAU_GLOBALS", "run", "run_luau", "syntaxCheck"]);
+});
+
+test("asset insert returns collector data and the server judges it before any release", () => {
+  for (const h of ["asset_insert", "asset_release", "asset_collect"]) assert.ok(handlers.has(h), h);
+  assert.ok(!handlers.has("insert_model") && !handlers.has("insert_uploaded_model"), "the unvetted insert handlers are gone");
+  const insert = lua.slice(lua.indexOf("handlers.asset_insert = function"), lua.indexOf("handlers.asset_release = function"));
+  assert.match(insert, /collect = \{ root = base, nodes = collect\.nodes, too_large_to_vet = /);
+  assert.match(insert, /local collect, list, byI = vetCollectRoots\(loaded, base\)/);
+  // the collect happens before anything is parented
+  assert.ok(insert.indexOf("vetCollectRoots(") < insert.indexOf("root.Parent = into"));
+  assert.match(lua, /handlers\.asset_collect = function[\s\S]*?return \{ ok = true, root = vetPath\(root\), nodes = c\.nodes/);
+  const vet = read("server/lib/asset-vet.mjs");
+  const release = vet.indexOf('send3(send, "asset_release"');
+  assert.ok(release > 0 && vet.indexOf("await judge(") < release, "the judge runs before the release");
 });
 
 test("the Studio plugin version matches the server version", () => {

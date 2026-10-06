@@ -27,7 +27,7 @@ Each tool is one discipline; `action` picks the operation. A call missing a para
 | `animation` | `rig`, `joints`, `create`, `preview`, `stop`, `info`, `publish` |
 | `vfx` | `create`, `emit`, `presets` |
 | `audio` | `preview`, `create`, `inspect`, `stop` |
-| `asset` | `search` (the Creator Store), `info`, `insert`, `upload`, `import` |
+| `asset` | `search` (the Creator Store), `info`, `insert`, `scan`, `upload`, `import` |
 | `mesh` | `create`, `edit`, `info`, `restore`, `publish` (EditableMesh modeling, §11) |
 | `playtest` | `start`, `stop`, `run`, `console`, `input`, `player`, `move`, `walk`, `npc`, `give_tool`, `fire_remote`, `profile` |
 | `view` | `screenshot`, `diff`, `camera`, `select`, `highlight`, `marker`, `clear` |
@@ -105,7 +105,7 @@ Every property value is converted to the property's real type, so JSON works eve
 | A curved or organic shape as one MeshPart | one `mesh create` with every op in `ops` |
 | Anything the tools can't express | one `script run` with the loop inside |
 
-Every write is one undo step.
+Every write is one undo step, except `asset insert`: two (the insert, then the verdict stamp or the release).
 
 ## 6. Verify, cheapest check first
 
@@ -139,7 +139,7 @@ Every write is one undo step.
 - `view highlight` and `view marker` are debug-only (never saved with the place). `view clear` removes them; do it before you report done.
 - Asset ids (models, sounds, images, animations) come from the user, `asset search` (the Creator Store), or an upload, and are checked with `asset info` or `audio preview`. Never invent one.
 - `asset search` shows only free assets by verified creators unless you ask otherwise; a paid asset can't be inserted until the user buys it.
-- `asset insert` takes the user's own assets and any free Creator Store model, mesh part, or decal. It lands where it was saved (move it with `build pivot`/`drop`) and lists every script inside. Its `flags` match about ten known risky patterns, so an unflagged script isn't a safe one. Put store assets through the `asset-vetting` skill's gates before any playtest.
+- `asset insert` takes the user's own assets and any free Creator Store model, mesh part, or decal. It lands where it was saved (move it with `build pivot`/`drop`). Scripts are stripped by default from assets the user doesn't own (`scripts`: `strip`, `quarantine`, or `keep`), and the server's vetting judge returns a `verdict` (clean, review, reject) and line-numbered `findings` for everything the asset carried, stripped scripts included. `clean` means no critical or high rule matched (medium and low findings may remain), not that the code is safe. `asset scan path=<it>` vets what is already in the place, one page per call (`cursor`). Put store assets through the `asset-vetting` skill's gates before any playtest.
 - Using `asset search` results by `category`: Model, MeshPart, and Decal go through `asset insert` (a decal returns the `image` id); Audio is never inserted (`audio preview`, then `audio create`); a Video id goes in `VideoFrame.Video`; a FontFamily id goes in a `FontFace` as `{family: "rbxassetid://<id>"}`.
 
 ## 10. Gotchas
