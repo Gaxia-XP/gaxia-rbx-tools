@@ -34,7 +34,7 @@ local SerializationService = game:GetService("SerializationService")
 
 -- Must match the MCP server's version (server/server.mjs SERVER_VERSION); the
 -- server's studio status reports a mismatch as "plugin outdated".
-local PLUGIN_VERSION = "7.12.0"
+local PLUGIN_VERSION = "7.13.0"
 
 local SERVER_URL = "http://127.0.0.1:8765"
 local POLL_INTERVAL = 0.5
