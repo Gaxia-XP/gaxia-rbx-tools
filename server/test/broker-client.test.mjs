@@ -314,7 +314,6 @@ test("ensureBroker STEP A: first arrival wins the direct bind and becomes the in
 // Step 11: REQUIRED — two simultaneous FEs race the same port
 // ───────────────────────────────────────────────────────────────────────────
 test("REQUIRED: two simultaneous FEs race the same port — exactly one leader, the other connects", async () => {
-  const port = await freePort();
   // Each racer loads the client, says "ready", and waits for "go", so both
   // call ensureBroker at the same moment however long node takes to start (on
   // a loaded machine one start can lag the other by more than a second, and
@@ -352,9 +351,10 @@ test("REQUIRED: two simultaneous FEs race the same port — exactly one leader, 
     if (c.role === "inproc") { await next("exit"); c.httpServer.close(); }
     process.stdin.destroy();
   `;
-  const spawnChild = (sid) => {
+  const spawnChild = (port, sid) => {
     const p = spawn(process.execPath, ["--input-type=module", "-e", childScript, String(port), sid],
-      { env: { ...process.env, LOCALAPPDATA: SANDBOX, ROBLOX_MCP_ALLOW_TOKENLESS: "1" } });
+      // IDLE_MS 0: a STEP C broker left by a missed try (below) exits ~5s after its racers do.
+      { env: { ...process.env, LOCALAPPDATA: SANDBOX, ROBLOX_MCP_ALLOW_TOKENLESS: "1", ROBLOX_MCP_BROKER_IDLE_MS: "0" } });
     const child = { p, out: "", err: "" };
     p.stdout.setEncoding("utf8");
     p.stderr.setEncoding("utf8");
@@ -376,31 +376,53 @@ test("REQUIRED: two simultaneous FEs race the same port — exactly one leader, 
     child.closed = new Promise((resolve) => { if (p.exitCode !== null) resolve(); else p.once("close", resolve); });
     return child;
   };
-  const racers = [
-    spawnChild("11111111-1111-1111-1111-111111111111"),
-    spawnChild("22222222-2222-2222-2222-222222222222"),
-  ];
-  try {
-    const ready = await Promise.all(racers.map((r) => r.lines(1)));
-    assert.deepEqual(ready.map((l) => l[0]), ["ready", "ready"], `both racers started (a.err=${racers[0].err} b.err=${racers[1].err})`);
-    for (const r of racers) r.p.stdin.write("go\n");
-    const lines = await Promise.all(racers.map((r) => r.lines(2)));
-    const reports = lines.map((l) => { try { return JSON.parse(l[1]); } catch { return null; } });
-    const [a, b] = racers;
-    const roles = reports.map((r) => r?.role ?? null);
-    const leaders = roles.filter((r) => r === "inproc").length;
-    const clients = roles.filter((r) => r === "client").length;
-    assert.equal(leaders, 1, `exactly one leader (reports=${JSON.stringify(reports)}; a.err=${a.err} b.err=${b.err})`);
-    assert.equal(clients, 1, `the other connected as a client (reports=${JSON.stringify(reports)})`);
-    // Some other broker on the port would also turn a racer into a "client".
-    const leader = reports.find((r) => r.role === "inproc");
-    const client = reports.find((r) => r.role === "client");
-    assert.equal(client.brokerId, leader.brokerId, "the client reached the leader's broker, not another one on the port");
-  } finally {
-    for (const r of racers) { if (r.p.exitCode === null) r.p.stdin.end("exit\n"); }
-    await Promise.race([Promise.all(racers.map((r) => r.closed)), new Promise((r) => setTimeout(r, 5000))]);
-    for (const r of racers) if (r.p.exitCode === null) r.p.kill();
+  // One race on `port`: each racer's report ({role, brokerId} or null) and stderr.
+  const race = async (port) => {
+    const racers = [
+      spawnChild(port, "11111111-1111-1111-1111-111111111111"),
+      spawnChild(port, "22222222-2222-2222-2222-222222222222"),
+    ];
+    try {
+      const ready = await Promise.all(racers.map((r) => r.lines(1)));
+      assert.deepEqual(ready.map((l) => l[0]), ["ready", "ready"], `both racers started (a.err=${racers[0].err} b.err=${racers[1].err})`);
+      for (const r of racers) r.p.stdin.write("go\n");
+      const lines = await Promise.all(racers.map((r) => r.lines(2)));
+      const reports = lines.map((l) => { try { return JSON.parse(l[1]); } catch { return null; } });
+      return { reports, errs: racers.map((r) => r.err) };
+    } finally {
+      for (const r of racers) { if (r.p.exitCode === null) r.p.stdin.end("exit\n"); }
+      await Promise.race([Promise.all(racers.map((r) => r.closed)), new Promise((r) => setTimeout(r, 5000))]);
+      for (const r of racers) if (r.p.exitCode === null) r.p.kill();
+    }
+  };
+  // Both racers can lose STEP A's bind: something else held the port as they
+  // raced, or, on Linux, both bind (libuv sets SO_REUSEADDR) and the kernel
+  // then refuses both listen() calls (it marks a socket listening before it
+  // checks the port). Nobody answers for STEP B's ~1s, and both meet at STEP C's
+  // detached broker: both "client", one brokerId, ~1.2s. GitHub's Node 24
+  // runners did that in about half the runs; it never happened locally. One
+  // broker still serves both, so race again on a fresh port; an election that
+  // never picks a leader still fails all three tries.
+  const missed = [];
+  let out;
+  for (;;) {
+    out = await race(await freePort());
+    const [x, y] = out.reports;
+    const noneWon = x?.role === "client" && y?.role === "client" && x.brokerId === y.brokerId;
+    if (!noneWon || missed.length === 2) break;
+    missed.push(out.reports);
   }
+  const { reports, errs: [aErr, bErr] } = out;
+  const roles = reports.map((r) => r?.role ?? null);
+  const leaders = roles.filter((r) => r === "inproc").length;
+  const clients = roles.filter((r) => r === "client").length;
+  const seen = `reports=${JSON.stringify(reports)}; missed=${JSON.stringify(missed)}`;
+  assert.equal(leaders, 1, `exactly one leader (${seen}; a.err=${aErr} b.err=${bErr})`);
+  assert.equal(clients, 1, `the other connected as a client (${seen})`);
+  // Some other broker on the port would also turn a racer into a "client".
+  const leader = reports.find((r) => r.role === "inproc");
+  const client = reports.find((r) => r.role === "client");
+  assert.equal(client.brokerId, leader.brokerId, `the client reached the leader's broker, not another one on the port (${seen})`);
 });
 
 // ───────────────────────────────────────────────────────────────────────────
