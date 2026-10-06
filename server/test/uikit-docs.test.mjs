@@ -89,3 +89,12 @@ test("every catalog example that makes a Panel compiles clean in every theme", (
     }
   }
 });
+
+// Tuning (P2 round 0): letter tiles read as placeholders, so the skill asks for an emoji icon per item.
+test("the ui-kit skill asks for an emoji icon on each item, and its example item has one", () => {
+  const skill = read("skills/ui-kit/SKILL.md");
+  assert.match(skill, /`icon`[^\n]*emoji/);
+  const example = JSON.parse(skill.match(/```json\n([\s\S]*?)```/)[1]);
+  const items = example[0].content[0].items;
+  assert.ok(items.every((it) => /\p{Extended_Pictographic}/u.test(it.icon ?? "")), JSON.stringify(items));
+});

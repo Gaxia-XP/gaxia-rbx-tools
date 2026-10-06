@@ -112,3 +112,28 @@ test("a state chip too wide for a card takes the grid down a column, as a long n
   const cols = (state) => [...build(shop(items(state)), t).kit.grids.values()][0].cols;
   assert.deepEqual([cols(undefined), cols("equipped")], [3, 2]);
 });
+
+// Tuning (P2 round 0): letter tiles read as placeholders to the judges. An item without an icon gets an
+// emoji from its name (Roblox draws colour emoji in Edit mode and in game), and a letter only when no word matches.
+test("an item without an icon gets an emoji from its name, a letter when none matches", () => {
+  const t = loadTheme("after-hours");
+  const { nodes } = build(shop([{ name: "Flashlight" }, { name: "Dirt Egg" }, { name: "Night Vision" }, { name: "Med Kit" }, { name: "Zorb" }]), t);
+  const glyph = (name) => deepUnder(nodes, cardOf(nodes, name)).find((n) => n.attrs?.GaxiaKit === "ItemGrid/Glyph").props.Text;
+  assert.deepEqual(["Flashlight", "DirtEgg", "NightVision", "MedKit", "Zorb"].map(glyph), ["🔦", "🥚", "🥽", "🩹", "Z"]);
+});
+
+test("an emoji icon fills more of its tile than a letter", () => {
+  const t = loadTheme("after-hours");
+  const { nodes } = build(shop([{ name: "Torch", icon: "🔥" }, { name: "Zorb" }]), t);
+  const glyph = (name) => deepUnder(nodes, cardOf(nodes, name)).find((n) => n.attrs?.GaxiaKit === "ItemGrid/Glyph");
+  assert.equal(glyph("Torch").props.Text, "🔥");
+  assert.ok(glyph("Torch").props.Size[2] > glyph("Zorb").props.Size[2], JSON.stringify([glyph("Torch").props.Size, glyph("Zorb").props.Size]));
+});
+
+test("the catalog offers an emoji as an item's icon, and its shop example gives each item one", async () => {
+  const { describeCatalog, COMPONENTS } = await import("../lib/uikit/catalog.mjs");
+  const text = JSON.stringify(describeCatalog(loadTheme("candy-night")));
+  assert.match(text, /"icon":"emoji like/);
+  const items = COMPONENTS.ItemGrid.example.content[0].items;
+  assert.ok(items.every((it) => /\p{Extended_Pictographic}/u.test(it.icon ?? "")), JSON.stringify(items));
+});

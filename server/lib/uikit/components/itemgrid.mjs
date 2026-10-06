@@ -10,10 +10,12 @@ import { pascal } from "../nodes.mjs";
 import { Button } from "./button.mjs";
 import { rarityRole } from "../theme.mjs";
 import { GROW } from "../scale.mjs";
+import { emojiFor, isEmoji } from "../emoji.mjs";
 
 export const KEEP = 24;
 const ICON = 48; // icon tile side
 const GLYPH = 28; // glyph box height in the tile
+const EMOJI = 32; // an emoji's box height: a picture fills most of the tile and keeps 4 px clear of its sides, a letter sits in it
 const CHIP_PAD = 6; // px left and right of a chip's text
 const CARD_MAX = 160; // the widest card on the reference screen
 const CARD_MIN = 96; // the narrowest
@@ -131,8 +133,9 @@ export const ItemGrid = {
       if (it.icon && ASSET.test(it.icon) && !locked) {
         addPiece(t, icon, "ImageLabel", "Image", "ItemGrid/Image", { Size: [0.8, 0, 0.8, 0], Position: [0.5, 0, 0.5, 0], AnchorPoint: [0.5, 0.5], Image: it.icon, ScaleType: "Fit", BackgroundTransparency: 1, BorderSizePixel: 0 });
       } else {
-        const glyph = locked ? LOCK : it.icon ?? Array.from(it.name)[0].toUpperCase();
-        addPiece(t, icon, "TextLabel", "Glyph", "ItemGrid/Glyph", { Size: [1, 0, r5(GLYPH / ICON), 0], Position: [0.5, 0, 0.5, 0], AnchorPoint: [0.5, 0.5] }, kit.skin.text("title", "iconText", glyph));
+        const glyph = locked ? LOCK : it.icon ?? emojiFor(it.name) ?? Array.from(it.name)[0].toUpperCase();
+        const gh = isEmoji(glyph) && !locked ? EMOJI : GLYPH;
+        addPiece(t, icon, "TextLabel", "Glyph", "ItemGrid/Glyph", { Size: [1, 0, r5(gh / ICON), 0], Position: [0.5, 0, 0.5, 0], AnchorPoint: [0.5, 0.5] }, kit.skin.text("title", "iconText", glyph));
       }
       kit.from(addPiece(t, card, "TextLabel", "Title", "ItemGrid/Name", { Size: scaleOf(c.inner, kit.line(c.sizes.name), c.inner, ih), LayoutOrder: 2 }, kit.skin.text("body", locked ? "textDim" : tier ?? "text", it.name)), `${n.at}.items[${i}].name`);
       if (c.tags) {

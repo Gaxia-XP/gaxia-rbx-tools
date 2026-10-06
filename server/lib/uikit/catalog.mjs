@@ -67,7 +67,7 @@ export const COMPONENTS = {
     },
     example: {
       use: "Panel", name: "Shop", title: "Armory",
-      content: [{ use: "ItemGrid", items: [{ name: "Iron Sword", price: 120, currency: "Coins" }, { name: "Shield", price: 80, currency: "Coins" }] }],
+      content: [{ use: "ItemGrid", items: [{ name: "Iron Sword", price: 120, currency: "Coins", icon: "🗡️" }, { name: "Shield", price: 80, currency: "Coins", icon: "🛡️" }] }],
     },
   },
   ListRow: {
@@ -192,7 +192,7 @@ function slotLine(slot, theme) {
     case "bool": parts.push("true or false"); break;
     case "name": parts.push("letters, digits, _"); break;
     case "path": parts.push("instance path, e.g. Workspace.Guard"); break;
-    case "icon": parts.push("1-2 character glyph or an asset id"); break;
+    case "icon": parts.push("emoji like 🔥, glyph or asset id"); break;
     case "zone": parts.push(`${ZONES.join(" | ")} (top level only)`); break;
     case "nodes": parts.push(`list of components (at most ${slot.max})`); break;
     case "items": parts.push(`list of {name, price, currency, icon, badge, rarity: ${RARITY.join(" | ")}, state: ${ITEM_STATES.join(" | ")}}; past ${slot.keep} are left out`); break;

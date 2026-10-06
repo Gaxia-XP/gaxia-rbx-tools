@@ -61,3 +61,13 @@ test("TextScaled shows whole sizes: the largest whole size that fits (P13: a box
   assert.equal(largestOneLine("Iron Sword", "SourceSansBold", 100, 40, { min: 12, max: 100 }), 24);
   assert.equal(largestOneLine("HP", "BuilderSansBold", 14.1089, 10.9, { min: 11, max: 22 }), null);
 });
+
+// Probe 2026-10-07 (TextService:GetTextSize at 100 px): an emoji is 91 px wide in every font, and its
+// variation selector (U+FE0F, as in 🗡️ and ❤️) draws nothing.
+test("an emoji is 0.91 em wide in any font, and a variation selector adds nothing", () => {
+  for (const font of FONTS) {
+    assert.ok(Math.abs(textWidth("🥚", font, 100) - 91) < 1e-9, font);
+    assert.ok(Math.abs(textWidth("🗡️", font, 100) - 91) < 1e-9, font);
+    assert.ok(Math.abs(textWidth("🥚🥚", font, 100) - 182) < 1e-9, font);
+  }
+});

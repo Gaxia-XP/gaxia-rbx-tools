@@ -3,7 +3,8 @@
  * Text widths from per-font advance tables measured once in Studio
  * (metrics/fonts.json: TextService:GetTextSize per ASCII character at size 100).
  * Summed advances land within about 1-3% of Studio's whole-string widths, so
- * fit checks add MARGIN. Characters outside ASCII count as 0.6 em each.
+ * fit checks add MARGIN. Characters outside ASCII count as 0.6 em each, but an emoji is 0.91 em in
+ * every font and a variation selector or joiner draws nothing (probe 2026-10-07).
  */
 import { readFileSync } from "node:fs";
 
@@ -12,6 +13,9 @@ const TABLE = JSON.parse(readFileSync(new URL("./metrics/fonts.json", import.met
 export const FONTS = Object.freeze(Object.keys(TABLE.advance));
 export const MARGIN = 1.05;
 const OTHER = 0.6; // em per non-ASCII character
+const EMOJI = 0.91; // em per emoji, in every font
+const PICTURE = /\p{Extended_Pictographic}/u;
+const NOTHING = new Set([0x200d, 0xfe0e, 0xfe0f]); // joiner, text and emoji presentation selectors
 
 /** Width in px of `text` on one line in `font` at `size` px. */
 export function textWidth(text, font, size) {
@@ -21,7 +25,7 @@ export function textWidth(text, font, size) {
   for (const ch of String(text)) {
     const code = ch.codePointAt(0);
     const i = code - TABLE.first;
-    units += i >= 0 && i < adv.length ? adv[i] : OTHER * TABLE.size;
+    units += i >= 0 && i < adv.length ? adv[i] : NOTHING.has(code) ? 0 : (PICTURE.test(ch) ? EMOJI : OTHER) * TABLE.size;
   }
   return (units * size) / TABLE.size;
 }
