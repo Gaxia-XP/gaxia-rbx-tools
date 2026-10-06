@@ -49,13 +49,13 @@ test("rarity and state are item keys with fixed values", () => {
   assert.deepEqual(v.nodes[0].content[0].items[1], { name: "Bow", rarity: "rare", state: "owned" });
 });
 
-test("a rarity card's name and inner stroke take the tier's colour", () => {
+test("a rarity card's inner stroke takes the tier's colour, and its name stays in the text colour (round 0: purple on purple)", () => {
   const t = candyWithRarity();
   const { nodes, kit } = build(shop(ITEMS), t);
   const card = cardOf(nodes, "IronSword");
   const stroke = under(nodes, card).filter((n) => n.class === "UIStroke");
   assert.deepEqual(stroke.map((s) => s.props), [{ ApplyStrokeMode: "Border", BorderStrokePosition: "Inner", Thickness: 2, Color: RARE.epic.toUpperCase() }]);
-  assert.equal(under(nodes, card).find((n) => n.name === "Title").props.TextColor3, RARE.epic.toUpperCase());
+  assert.equal(under(nodes, card).find((n) => n.name === "Title").props.TextColor3, t.color.text);
   const plain = cardOf(nodes, "Shield");
   assert.deepEqual(under(nodes, plain).filter((n) => n.class === "UIStroke"), []);
   assert.equal(under(nodes, plain).find((n) => n.name === "Title").props.TextColor3, t.color.text);
@@ -136,4 +136,13 @@ test("the catalog offers an emoji as an item's icon, and its shop example gives 
   assert.match(text, /"icon":"emoji like/);
   const items = COMPONENTS.ItemGrid.example.content[0].items;
   assert.ok(items.every((it) => /\p{Extended_Pictographic}/u.test(it.icon ?? "")), JSON.stringify(items));
+});
+
+test("a card's name is in the theme's title font, the same weight as its price", () => {
+  for (const th of ["candy-night", "after-hours", "gacha-gold"]) {
+    const t = loadTheme(th);
+    const { nodes } = build(shop([{ name: "Flashlight", price: 40, currency: "Coins" }]), t);
+    const name = under(nodes, cardOf(nodes, "Flashlight")).find((n) => n.name === "Title");
+    assert.equal(name.props.Font, t.font.title, th);
+  }
 });

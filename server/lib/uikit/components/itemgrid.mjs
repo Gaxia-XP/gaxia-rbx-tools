@@ -50,7 +50,7 @@ function cardAt(cardW, items, n, kit) {
   const padX = Math.max(kit.sp.inset(kit.skin.textStrokePx("button")), 0.75 * S);
   if (ICON > inner || kit.width("button", n.buy, S) + 2 * padX > inner) return { misfit: { at: `${n.at}.buy`, what: `the "${n.buy}" button` } };
   for (const [i, it] of items.entries()) {
-    if (!kit.fits("body", it.name, inner, sizes.name)) return { misfit: { at: `${n.at}.items[${i}].name`, what: `"${it.name}"`, role: "body", text: it.name, inner } };
+    if (!kit.fits("title", it.name, inner, sizes.name)) return { misfit: { at: `${n.at}.items[${i}].name`, what: `"${it.name}"`, role: "title", text: it.name, inner } };
     const st = STATE_LABEL[it.state];
     if (st && kit.width("caption", st, sizes.badge) + 2 * CHIP_PAD > inner) return { misfit: { at: `${n.at}.items[${i}].state`, what: `the "${st}" chip` } };
     const cs = chips(it, kit, sizes);
@@ -137,7 +137,7 @@ export const ItemGrid = {
         const gh = isEmoji(glyph) && !locked ? EMOJI : GLYPH;
         addPiece(t, icon, "TextLabel", "Glyph", "ItemGrid/Glyph", { Size: [1, 0, r5(gh / ICON), 0], Position: [0.5, 0, 0.5, 0], AnchorPoint: [0.5, 0.5] }, kit.skin.text("title", "iconText", glyph));
       }
-      kit.from(addPiece(t, card, "TextLabel", "Title", "ItemGrid/Name", { Size: scaleOf(c.inner, kit.line(c.sizes.name), c.inner, ih), LayoutOrder: 2 }, kit.skin.text("body", locked ? "textDim" : tier ?? "text", it.name)), `${n.at}.items[${i}].name`);
+      kit.from(addPiece(t, card, "TextLabel", "Title", "ItemGrid/Name", { Size: scaleOf(c.inner, kit.line(c.sizes.name), c.inner, ih), LayoutOrder: 2 }, kit.skin.text("title", locked ? "textDim" : "text", it.name)), `${n.at}.items[${i}].name`, it.name);
       if (c.tags) {
         const tags = addPiece(t, card, "Frame", "Tags", "ItemGrid/Tags", { Size: scaleOf(c.inner, c.chipH, c.inner, ih), LayoutOrder: 3 }, kit.skin.clear());
         list(t, tags, { vertical: false, gap: c.gap, along: c.inner, h: "Center", v: "Center" });

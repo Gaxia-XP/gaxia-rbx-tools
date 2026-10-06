@@ -70,7 +70,7 @@ export function repair(findings, roots, kit, opts, { last = false, world = [] } 
           break;
         }
         const at = kit.origin.get(loc.id);
-        const text = loc.root.nodes.find((n) => n.id === loc.id)?.props.Text;
+        const text = kit.said.get(loc.id) ?? loc.root.nodes.find((n) => n.id === loc.id)?.props.Text;
         // Studio's font ran wider than the kit's estimate: ask for a fifth fewer characters.
         const keep = text ? Math.max(1, Math.floor(Array.from(text).length * 0.8)) : null;
         needs.push({ code: f.code, path: f.path, screens: f.screens, say: f.detail, next: at && keep ? `shorten ${at} ("${text}") to at most ${keep} characters` : nextFor({ ...f, say: f.detail }) });

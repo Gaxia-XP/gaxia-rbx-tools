@@ -59,7 +59,7 @@ export const COMPONENTS = {
   },
   ItemGrid: {
     where: "inside",
-    about: "Item cards (icon, name, price, Buy button) in columns that fit the screen; scrolls when long. An item's rarity tints its name and card; its state is owned, equipped or locked.",
+    about: "Item cards (icon, name, price, Buy button) in columns that fit the screen; scrolls when long. An item's rarity tints its card; its state is owned, equipped or locked.",
     slots: {
       items: { type: "items", max: 100, keep: 24, required: true },
       buy: text({ role: "button", default: "Buy" }),

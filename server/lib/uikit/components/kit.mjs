@@ -42,13 +42,15 @@ export function makeKit(theme, opts = {}) {
     errors: [], leftOut: [], fixed: [],
     boost: 0, // spacing steps for the root being compiled (opts.spacing)
     origin: new Map(), // node id -> the spec path its text comes from
+    said: new Map(), // node id -> its text as the spec wrote it, when the theme draws it otherwise (upper case)
     grids: new Map(), // ItemGrid node id -> {at, cols}
     error(at, problem, fix) {
       kit.errors.push({ at, problem, fix });
     },
     /** Remember which spec path made node `id`'s text (fix.mjs names it in a NEEDS issue). */
-    from(id, at) {
+    from(id, at, text) {
       kit.origin.set(id, at);
+      if (text !== undefined) kit.said.set(id, text);
       return id;
     },
     /** The gap between siblings whose drawn boxes have k px of outer stroke, at spacing step `step` (s, m, l). */
