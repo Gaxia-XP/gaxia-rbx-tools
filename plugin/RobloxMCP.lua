@@ -3099,6 +3099,16 @@ local LINT = {
     MID_LIGHTS = 300, -- up to this many shadow lights, spots between them are measured too [Choice]
     PATH_SECONDS = 60, -- pathfinding stops after this, well inside the 120 s reply budget [Choice]
     SOLID = 0.5, -- terrain occupancy at a part's centre that counts as buried in it [Choice]
+    -- Overlaps. Parts this transparent or more are unseen (barriers, touch
+    -- triggers) and never overlap anything; only parts this opaque or less
+    -- hide what is inside them [Choice]
+    SEEN = 0.9,
+    HIDE_ALPHA = 0.2,
+    HIDDEN_SHARE = 0.9, -- share of a part inside opaque parts that hides it [Choice]
+    CLIP_MIN = 0.2, -- studs two structures may go into each other [Choice]
+    CLIP_FLAT = 0.7, -- a way out steeper than this (|y|) is sinking into what is under or over [Choice]
+    SLAB = 0.25, -- a slab's thinnest side is at most this share of its next [Choice]
+    POKE_RATIO = 0.4, -- the far side sticks out at most this share of the near side [Choice]
     -- Words in a floating structure's names (or its folders') that say it
     -- floats on purpose: sky decor, flying things, obby courses [Choice]
     FLOAT_WORDS = {
@@ -3505,6 +3515,106 @@ local function terrainProbes(b: any): { Vector3 }
         table.insert(out, v + v.Unit * LINT.TOUCH)
     end
     return out
+end
+
+-- How deep boxes a and b go into each other (the smallest overlap over the
+-- separating axes) and the unit way b gets out of a there; nil when they
+-- don't overlap.
+local function penetration(a: any, b: any): (number?, Vector3?)
+    local d = b.c - a.c
+    local axes: { Vector3 } = { a.ax[1], a.ax[2], a.ax[3], b.ax[1], b.ax[2], b.ax[3] }
+    for i = 1, 3 do
+        for j = 1, 3 do
+            local cross = a.ax[i]:Cross(b.ax[j])
+            if cross.Magnitude > 1e-6 then
+                table.insert(axes, cross.Unit)
+            end
+        end
+    end
+    local best, way = math.huge, nil
+    for _, l in ipairs(axes) do
+        local ra = a.h[1] * math.abs(a.ax[1]:Dot(l)) + a.h[2] * math.abs(a.ax[2]:Dot(l)) + a.h[3] * math.abs(a.ax[3]:Dot(l))
+        local rb = b.h[1] * math.abs(b.ax[1]:Dot(l)) + b.h[2] * math.abs(b.ax[2]:Dot(l)) + b.h[3] * math.abs(b.ax[3]:Dot(l))
+        local overlap = ra + rb - math.abs(d:Dot(l))
+        if overlap <= 0 then
+            return nil, nil
+        end
+        if overlap < best then
+            best, way = overlap, if d:Dot(l) < 0 then -l else l
+        end
+    end
+    return best, way
+end
+
+-- Does box a pass through slab b (a box whose thinnest side is at most
+-- LINT.SLAB of its next), inside b's face, and stick out the far side a
+-- little: more than LINT.TOUCH and at most LINT.POKE_RATIO of the near side?
+-- An even pass-through (a post through a deck) is meant. Returns {far, near,
+-- normal (toward the far side), tip (the middle of what sticks out)} or nil.
+local function pokeThrough(a: any, b: any): any
+    local thin = 1
+    for k = 2, 3 do
+        if b.h[k] < b.h[thin] then
+            thin = k
+        end
+    end
+    local next = math.huge
+    for k = 1, 3 do
+        if k ~= thin then
+            next = math.min(next, b.h[k])
+        end
+    end
+    if b.h[thin] > LINT.SLAB * next then
+        return nil
+    end
+    local d = a.c - b.c
+    local function reach(l: Vector3): number
+        return a.h[1] * math.abs(a.ax[1]:Dot(l)) + a.h[2] * math.abs(a.ax[2]:Dot(l)) + a.h[3] * math.abs(a.ax[3]:Dot(l))
+    end
+    for k = 1, 3 do
+        if k ~= thin and math.abs(d:Dot(b.ax[k])) + reach(b.ax[k]) > b.h[k] + LINT.TOUCH then
+            return nil
+        end
+    end
+    local n = b.ax[thin]
+    local t, ra = d:Dot(n), reach(n)
+    local above, below = t + ra - b.h[thin], -b.h[thin] - (t - ra)
+    if above <= LINT.TOUCH or below <= LINT.TOUCH then
+        return nil
+    end
+    local far, near, side = above, below, 1
+    if below < above then
+        far, near, side = below, above, -1
+    end
+    if far > near * LINT.POKE_RATIO then
+        return nil
+    end
+    return { far = far, near = near, normal = n * side, tip = a.c + n * (side * (b.h[thin] + far / 2) - t) }
+end
+
+-- The share of box a inside any of the boxes `hiders`, from 27 points spread
+-- through it.
+local function insideShare(a: any, hiders: { any }): number
+    if #hiders == 0 then
+        return 0
+    end
+    local inside = 0
+    for x = -1, 1 do
+        for y = -1, 1 do
+            for z = -1, 1 do
+                local p = a.c + a.ax[1] * (x * 0.9 * a.h[1]) + a.ax[2] * (y * 0.9 * a.h[2]) + a.ax[3] * (z * 0.9 * a.h[3])
+                for _, h in ipairs(hiders) do
+                    local q = p - h.c
+                    if math.abs(q:Dot(h.ax[1])) <= h.h[1] + 1e-3 and math.abs(q:Dot(h.ax[2])) <= h.h[2] + 1e-3
+                        and math.abs(q:Dot(h.ax[3])) <= h.h[3] + 1e-3 then
+                        inside += 1
+                        break
+                    end
+                end
+            end
+        end
+    end
+    return inside / 27
 end
 
 -- Where a walking path may end to reach a goal with bounds mn..mx: a part is a
