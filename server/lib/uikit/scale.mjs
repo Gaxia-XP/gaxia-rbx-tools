@@ -13,7 +13,10 @@
 import { SCREENS, SPACING } from "./verify.mjs";
 
 export const REF = Object.freeze({ w: 640, h: 360 });
-export const GROW = 1.6; // panels stop growing at 1.6x their reference size (a 44 px phone button stays near 70 px at 1080p)
+export const GROW = 1.6; // HUD zones stop growing at 1.6x their reference size (a 44 px phone button stays near 70 px at 1080p)
+// Windows and pages stop at 2.25x, so a medium window is about half of a 1080p screen wide (at 1.6x it was 37%, round 0).
+// Spacing is worked out at GROW, the smaller cap, so its minimums hold in both.
+export const WINDOW_GROW = 2.25;
 
 /** The text size (px) the kit designs each role at on the reference screen; boxes are sized so it fits. */
 export const DESIGN_TEXT = Object.freeze({ title: 20, body: 14, caption: 12, number: 14, button: 16 });

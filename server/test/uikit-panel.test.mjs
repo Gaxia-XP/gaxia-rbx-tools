@@ -8,7 +8,7 @@ import { checkScreenRoot, SCREENS } from "../lib/uikit/verify.mjs";
 import { layout, isGuiObject } from "../lib/uikit/layout.mjs";
 import { COMPONENTS } from "../lib/uikit/catalog.mjs";
 import { KIT_VERSION } from "../lib/uikit/nodes.mjs";
-import { sMin, GROW } from "../lib/uikit/scale.mjs";
+import { sMin, WINDOW_GROW as GROW } from "../lib/uikit/scale.mjs";
 import { lintNotes } from "./uikit-helpers.mjs";
 
 const THEMES = listThemes();
@@ -103,7 +103,7 @@ test("every kit GuiObject is tagged, sibling names are unique, every button has 
   }
 });
 
-test("the panel grows like a picture: at least min(W/640, H/360) on every screen, at most 1.6x", () => {
+test("the panel grows like a picture: at least min(W/640, H/360) on every screen, at most 2.25x", () => {
   for (const th of THEMES) {
     const { nodes } = build(SPECS.grid_full, th);
     const ref = layout(nodes, SCREENS[0]).rects.get("Shop.Screen.Panel");
@@ -246,4 +246,13 @@ test("text reaches its design size on the reference screen (boxes leave room for
   const text = layout(grid.nodes, SCREENS[0]).text;
   assert.equal(text.get(grid.nodes.find((n) => n.id.endsWith("Pet0.Title")).id).size, 14);
   assert.equal(text.get(grid.nodes.find((n) => n.id.endsWith("Pet0.Tags.Badge")).id).size, 12);
+});
+
+test("a medium window takes about half of a 1920x1080 screen's width (round 0: 37% looked lost)", () => {
+  const hd = SCREENS.find((s) => s.w === 1920 && s.h === 1080);
+  for (const th of THEMES) {
+    const { nodes } = build({ use: "Panel", name: "Shop", title: "Shop", size: "medium", content: [{ use: "ItemGrid", items: items(6) }] }, th);
+    const r = layout(nodes, hd).rects.get("Shop.Screen.Panel");
+    assert.ok((r.r - r.l) / hd.w >= 0.5, `${th}: the window is ${Math.round(r.r - r.l)} px wide`);
+  }
 });

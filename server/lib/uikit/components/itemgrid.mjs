@@ -9,7 +9,7 @@ import { addPiece, scaleOf, nameOf, padding, list, r5 } from "./kit.mjs";
 import { pascal } from "../nodes.mjs";
 import { Button } from "./button.mjs";
 import { rarityRole } from "../theme.mjs";
-import { GROW } from "../scale.mjs";
+import { WINDOW_GROW as GROW } from "../scale.mjs";
 import { emojiFor, isEmoji } from "../emoji.mjs";
 
 export const KEEP = 24;

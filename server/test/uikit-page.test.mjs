@@ -7,7 +7,7 @@ import { validate } from "../lib/uikit/validate.mjs";
 import { checkScreenRoot, SCREENS } from "../lib/uikit/verify.mjs";
 import { layout, isGuiObject } from "../lib/uikit/layout.mjs";
 import { describeCatalog, COMPONENTS } from "../lib/uikit/catalog.mjs";
-import { sMin, GROW } from "../lib/uikit/scale.mjs";
+import { sMin, WINDOW_GROW as GROW } from "../lib/uikit/scale.mjs";
 import { lintNotes } from "./uikit-helpers.mjs";
 
 // A1 §2.5: a `full` Panel is a page: as wide as the screen less a margin (the theme's s gap), with no growth cap, so it
@@ -32,7 +32,7 @@ test("Panel size takes full, and backdrop none or dim", () => {
   assert.deepEqual(v.errors.map((e) => e.problem), ['backdrop "blur" is not one of none, dim']);
 });
 
-test("a full page grows with the screen past 1.6x and fills a 16:9 screen less its margin", () => {
+test("a full page grows with the screen past 2.25x and fills a 16:9 screen less its margin", () => {
   for (const th of THEMES) {
     const { nodes, kit } = build(shop("full"), th);
     const w0 = layout(nodes, SCREENS[0]).rects.get("Shop.Screen.Panel");
@@ -44,7 +44,7 @@ test("a full page grows with the screen past 1.6x and fills a 16:9 screen less i
       assert.ok(k >= sMin(s) - 1e-6, `${th} ${s.name}: grew ${k}`);
     }
     const hd = layout(nodes, SCREENS.find((s) => s.name === "desktop_hd")).rects.get("Shop.Screen.Panel");
-    assert.ok((hd.r - hd.l) / (w0.r - w0.l) > GROW, `${th}: no 1.6x cap`);
+    assert.ok((hd.r - hd.l) / (w0.r - w0.l) > GROW, `${th}: no 2.25x cap`);
   }
 });
 

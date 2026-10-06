@@ -6,10 +6,10 @@ import { compilePanel } from "../lib/uikit/components/panel.mjs";
 import { validate } from "../lib/uikit/validate.mjs";
 import { checkScreenRoot, SCREENS } from "../lib/uikit/verify.mjs";
 import { layout } from "../lib/uikit/layout.mjs";
-import { GROW } from "../lib/uikit/scale.mjs";
+import { WINDOW_GROW as GROW } from "../lib/uikit/scale.mjs";
 import { lintNotes } from "./uikit-helpers.mjs";
 
-// A2 §2: inside a full page, content grows with the screen only up to the 1.6x cap, as in a window; the space a bigger
+// A2 §2: inside a full page, content grows with the screen only up to the 2.25x cap, as in a window; the space a bigger
 // screen adds goes to more columns and more rows. A page with short content is the largest window.
 const THEMES = listThemes();
 const REF = SCREENS.find((s) => s.name === "phone_small");
@@ -34,7 +34,7 @@ const tagged = (nodes, tag) => nodes.filter((n) => n.attrs?.GaxiaKit === tag);
 const size = (r) => [r.r - r.l, r.b - r.t];
 const near = (a, b, eps = 0.01) => Math.abs(a - b) <= eps;
 
-test("a full page with short content is the largest window: it stops at 1.6x its reference size", () => {
+test("a full page with short content is the largest window: it stops at 2.25x its reference size", () => {
   for (const th of THEMES) {
     for (const spec of [dialog, { use: "Panel", name: "Note", title: "Update", size: "full", content: [{ use: "Text", text: "New maps this week" }] }]) {
       const { nodes } = build(spec, th);
@@ -46,7 +46,7 @@ test("a full page with short content is the largest window: it stops at 1.6x its
   }
 });
 
-test("a full page of rows fills the screen; its rows and their buttons stop at 1.6x", () => {
+test("a full page of rows fills the screen; its rows and their buttons stop at 2.25x", () => {
   for (const th of THEMES) {
     const { nodes } = build(claimRows(8), th);
     const ref = layout(nodes, REF), hd = layout(nodes, HD);
@@ -65,7 +65,7 @@ test("a full page of rows fills the screen; its rows and their buttons stop at 1
   }
 });
 
-test("a full shop's cards stop at 1.6x, so a bigger screen shows more columns, centred, and the grid takes the rest", () => {
+test("a full shop's cards stop at 2.25x, so a bigger screen shows more columns, centred, and the grid takes the rest", () => {
   for (const th of THEMES) {
     const { nodes } = build(shop(24), th);
     const cards = tagged(nodes, "ItemGrid/Card");
@@ -83,13 +83,13 @@ test("a full shop's cards stop at 1.6x, so a bigger screen shows more columns, c
   }
 });
 
-test("in a page that fills, the header stops at 1.6x its height and the close button keeps its shape", () => {
+test("in a page that fills, the header stops at 2.25x its height and the close button keeps its shape", () => {
   for (const th of THEMES) {
     const { nodes } = build(shop(24), th);
     const ref = layout(nodes, REF), hd = layout(nodes, HD);
     const [, h0] = size(ref.rects.get("Shop.Screen.Panel.Header")), [, h] = size(hd.rects.get("Shop.Screen.Panel.Header"));
     assert.ok(h <= h0 * GROW + 0.01, `${th}: the header is ${h} px tall, ${h / h0}x`);
-    // The header and the rule run the page's width; the rule stops at 1.6x its height.
+    // The header and the rule run the page's width; the rule stops at 2.25x its height.
     const body = hd.rects.get("Shop.Screen.Panel.Body");
     assert.ok(near(size(hd.rects.get("Shop.Screen.Panel.Header"))[0], body.r - body.l, 0.05), `${th}: the header spans the page`);
     const [rule] = tagged(nodes, "Panel/Rule");
@@ -136,7 +136,7 @@ test("in a page that fills, a capped component keeps its reference shape on ever
   }
 });
 
-test("a Button in a page that fills stops at 1.6x and keeps its 44 px floor", () => {
+test("a Button in a page that fills stops at 2.25x and keeps its 44 px floor", () => {
   for (const th of THEMES) {
     const spec = claimRows(7); // seven rows still scroll, and content holds at most 8 entries
     spec.content.push({ use: "Button", label: "Claim all", style: "secondary" });

@@ -11,7 +11,7 @@
  * scrolling body is drawn as a well in the track colour (A2 §2).
  */
 import { Tree, KIT_VERSION } from "../nodes.mjs";
-import { REF, GROW } from "../scale.mjs";
+import { REF, WINDOW_GROW as GROW } from "../scale.mjs";
 import { addPiece, scaleOf, padding, list, r5 } from "./kit.mjs";
 import { Text } from "./text.mjs";
 import { Button } from "./button.mjs";
