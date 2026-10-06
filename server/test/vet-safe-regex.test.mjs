@@ -281,3 +281,14 @@ test("every regex literal in lib/vet.mjs is safe", () => {
     assert.deepEqual(unsafeReasons(re), [], `vet.mjs:${line}: /${body}/${flags}`);
   }
 });
+
+test("every regex literal in lib/kit-audit.mjs is safe", () => {
+  const js = readFileSync(new URL("../lib/kit-audit.mjs", import.meta.url), "utf8");
+  const literals = regexLiterals(js);
+  assert.ok(literals.length >= 15, `only ${literals.length} regex literals found: the scanner is broken`);
+  for (const { body, flags, line } of literals) {
+    let re;
+    assert.doesNotThrow(() => (re = new RegExp(body, flags)), `kit-audit.mjs:${line}: /${body}/${flags} is not a regex (scanner misread)`);
+    assert.deepEqual(unsafeReasons(re), [], `kit-audit.mjs:${line}: /${body}/${flags}`);
+  }
+});

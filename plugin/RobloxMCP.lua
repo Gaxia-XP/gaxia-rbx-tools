@@ -1481,6 +1481,10 @@ handlers.plugin_info = function(_payload)
         mode = studioMode(),
         place = game.Name,
         place_id = game.PlaceId,
+        -- the place's owner (0 while unpublished): asset kit_audit compares place ids' creators with it
+        -- ("Enum.CreatorType.User" / "...Group"; the server keeps the last part)
+        creator_id = game.CreatorId,
+        creator_type = tostring(game.CreatorType),
         studio_label = studioLabel,
     }
 end
@@ -12452,6 +12456,9 @@ handlers.get_asset_info = function(payload)
         name = info.Name,
         description = if type(info.Description) == "string" then string.sub(info.Description, 1, 300) else nil,
         creator = if info.Creator then info.Creator.Name else nil,
+        -- "User" or "Group" and the user or group id, for comparing with plugin_info's
+        creator_id = if info.Creator then info.Creator.CreatorTargetId else nil,
+        creator_type = if info.Creator and info.Creator.CreatorType ~= nil then tostring(info.Creator.CreatorType) else nil,
         asset_type = typeName or info.AssetTypeId,
         price = info.PriceInRobux,
         is_for_sale = info.IsForSale,

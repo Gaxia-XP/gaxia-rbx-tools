@@ -322,8 +322,8 @@ const PLACEHOLDER_RES = [
   new RegExp(String.raw`\b(?:[A-Z0-9]+_)*(?:GAME_?PASS|DEV_?PRODUCT|PRODUCT|PASS)(?:_ID)?\s*${TYPE_ANN}=\s*0(?![\d.])`),
 ];
 // Signs strong enough to say which kind a line expects.
-const PRODUCT_SIGN = /ProductId|Product_Id|PromptProductPurchase|ProcessReceipt|DeveloperProduct|DevProduct/i;
-const PASS_SIGN = /GamePass|Game_Pass|PassId|Pass_Id/i;
+export const PRODUCT_SIGN = /ProductId|Product_Id|PromptProductPurchase|ProcessReceipt|DeveloperProduct|DevProduct/i;
+export const PASS_SIGN = /GamePass|Game_Pass|PassId|Pass_Id/i;
 // A price key on its own (not OriginalPrice or CoinsPerRobux); digits may use `_`.
 const PRICE_RE = /\b(?:price|robux|robux_?price|price_?(?:in_?)?robux)\s*[=:]\s*(\d[\d_]*)(?![\w.])/gi;
 // Where an unknown number is taken for an id: after an id-like name
@@ -331,13 +331,13 @@ const PRICE_RE = /\b(?:price|robux|robux_?price|price_?(?:in_?)?robux)\s*[=:]\s*
 // inside a call that only takes product or pass ids.
 const NAME_BEFORE = new RegExp(String.raw`(\w+)\s*${TYPE_ANN}(?:==|~=|=|:)\s*$`);
 const ID_NAME = /(?:id|product|pass)$/i;
-const OTHER_ID = /(?:user|player|group|place|universe|game|creator|owner|asset|image|sound|anim(?:ation)?|mesh|texture|decal|badge|job)_?id$/i;
-const PURCHASE_CALL = /(?:Prompt(?:Product|GamePass)Purchase|UserOwnsGamePassAsync)\s*\([^()]*$/;
+export const OTHER_ID = /(?:user|player|group|place|universe|game|creator|owner|asset|image|sound|anim(?:ation)?|mesh|texture|decal|badge|job)_?id$/i;
+export const PURCHASE_CALL = /(?:Prompt(?:Product|GamePass)Purchase|UserOwnsGamePassAsync)\s*\([^()]*$/;
 // GetProductInfo takes an asset id unless the line names a product or pass info type.
 const PRODUCT_INFO_CALL = /GetProductInfo\s*\([^()]*$/;
 const ITEM_INFO_TYPE = /InfoType\.(?:Product|GamePass)\b/;
 
-function idPosition(text, start, end) {
+export function idPosition(text, start, end) {
   const before = text.slice(0, start);
   if (/[?&]\w*=$/.test(before)) return false; // a URL query value
   const name = before.match(NAME_BEFORE);

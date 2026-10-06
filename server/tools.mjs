@@ -458,12 +458,13 @@ const ASSET = {
     "• info: name, creator, type, price of `asset_id`.\n" +
     "• insert: `asset_id` (a model, mesh part, decal or package: the user's own or a free store one) into `parent` at its saved position; scripts are stripped by default for assets you don't own. Returns the vetting `verdict` (clean/review/reject) and `findings`; a decal also returns its `image` id (for ImageLabel.Image).\n" +
     "• scan: vet what is under `path` in place (verdict + findings, one page per call: pass back `cursor`).\n" +
+    "• kit_audit: read-only audit of a kit already in the place (layout, remote code, allow-lists, foreign ids, notices, setup instructions) with a rebuild plan.\n" +
     "• upload: a local `file` via Open Cloud (needs ROBLOX_OPEN_CLOUD_API_KEY + ROBLOX_OPEN_CLOUD_CREATOR_ID): .png/.jpg/.bmp/.tga → Decal (+ image id), .mp3/.ogg/.wav/.flac → Audio, .fbx/.glb/.gltf/.obj/.rbxm → Model, .rbxm with `asset_type: Animation`. Returns the asset id.\n" +
     "• import: a Blender .glb `file` as a mesh under `parent`, via Open Cloud, or without keys as an EditableMesh (first mesh only, geometry only).",
   inputSchema: {
     type: "object",
     properties: {
-      action: action(["search", "info", "insert", "scan", "upload", "import"]),
+      action: action(["search", "info", "insert", "scan", "kit_audit", "upload", "import"]),
       query: str("search: keywords (omit to browse the category)."),
       category: { type: "string", enum: ["Model", "MeshPart", "Decal", "Audio", "Video", "FontFamily"], description: "search: asset type (default Model; Audio → audio tool, FontFamily → Font \"rbxassetid://<id>\")." },
       sort: { type: "string", enum: ["Relevance", "Trending", "Top", "Ratings", "CreateTime", "UpdatedTime"], description: "search: order (default Relevance; CreateTime/UpdatedTime = newest first; most orders apply only without a query)." },
@@ -483,8 +484,8 @@ const ASSET = {
       retry: bool("insert: retry while a new upload finishes moderation."),
       scripts: { type: "string", enum: ["strip", "quarantine", "keep"], description: "insert: strip deletes them; quarantine disables them in ServerStorage.Quarantine_<id>; keep: your own asset goes to parent as is (default), anyone else's waits in quarantine and moves only if clean." },
       allow_live: bool("insert keep: release a review verdict whose high findings the user accepted; never a reject."),
-      path: str("scan: root to vet."),
-      cursor: str("scan: cursor from the previous page."),
+      path: str("scan/kit_audit: root to vet."),
+      cursor: str("scan/kit_audit: cursor from the previous call."),
     },
     required: ["action"],
   },
