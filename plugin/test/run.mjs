@@ -124,6 +124,12 @@ export const chunks = {
     ...["script_write", "script_edit", "script_revert"].map(handler),
     read(join(here, "script-writer.test.luau")),
   ].join("\n"),
+  // asset vetting: the collector's caps, escape and budget, planInsert, ownership.
+  vet: () => [
+    ...["VET_BUDGET", "VET_MAX_NODES", "VET_STRING_CAP", "VET_SOURCE_CAP", "vetCut", "vetEscape", "vetString", "vetValue", "newVetCollect", "vetAddNode",
+      "planInsert", "assetOwned"].map(grab),
+    read(join(here, "vet.test.luau")),
+  ].join("\n"),
   // build lint: the scene checks' geometry, plain Luau.
   scene: () => [read(join(here, "mocks.luau")), ...SCENE_HELPERS.map(grab), read(join(here, "scene.test.luau"))].join("\n"),
   // mesh kit: the geometry behind the mesh tool; the same chunk minus the mocks runs inside Studio.

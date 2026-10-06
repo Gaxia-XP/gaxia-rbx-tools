@@ -93,7 +93,8 @@ const CASES = {
   asset: {
     search: [{ query: "tree" }, "local:asset_search"],
     info: [{ asset_id: 1 }, "plugin:get_asset_info"],
-    insert: [{ asset_id: 1 }, "plugin:insert_model"],
+    insert: [{ asset_id: 1 }, "local:asset_insert"],
+    scan: [{ path: "Workspace.Kit" }, "local:asset_scan"],
     upload: [{ file: "C:/x.png" }, "local:asset_upload"],
     import: [{ file: "C:/x.glb" }, "local:asset_import"],
   },
@@ -212,6 +213,8 @@ test("incomplete calls fail fast with the missing parameter", () => {
     ["vfx", { action: "create", preset: "fire" }, /`parent` or `position`/],
     ["audio", { action: "create" }, /`items` or `groups`/],
     ["asset", { action: "upload" }, /`file`/],
+    ["asset", { action: "scan" }, /missing `path`/],
+    ["asset", { action: "insert", asset_id: 5, scripts: "delete" }, /scripts must be one of strip, quarantine, keep/],
     ["mesh", { action: "edit", ops: [{ op: "move" }] }, /missing `path`/],
     ["mesh", { action: "edit", path: "A" }, /missing `ops` .* or `collision`/],
     ["mesh", { action: "edit", path: "A", ops: [{ op: "melt" }] }, /ops\[1\] has unknown op "melt" \(add, move/],
@@ -293,7 +296,11 @@ test("payload details: defaults and renamed fields", () => {
   assert.deepEqual(translate("terrain", { action: "fill", shape: "ball", center: [0, 0, 0], radius: 5, material: "Rock" }).payload,
     { shapes: [{ shape: "ball", material: "Rock", center: [0, 0, 0], radius: 5 }] });
   assert.equal(translate("playtest", { action: "stop" }).payload.mode, "stop");
-  assert.equal(translate("asset", { action: "insert", asset_id: 5, retry: true }).command, "insert_uploaded_model");
+  assert.deepEqual(translate("asset", { action: "insert", asset_id: 5 }).args, { asset_id: 5, parent: "Workspace" });
+  assert.deepEqual(translate("asset", { action: "insert", asset_id: 5, retry: true, name: "Tree", scripts: "keep", allow_live: true, parent: "Workspace.Map" }).args,
+    { asset_id: 5, parent: "Workspace.Map", scripts: "keep", allow_live: true, retry: true, name: "Tree" }, "retry waits for moderation; it never makes keep the default");
+  assert.deepEqual(translate("asset", { action: "insert", asset_id: 5, name: "Tree" }).args, { asset_id: 5, parent: "Workspace" }, "name renames uploads only");
+  assert.deepEqual(translate("asset", { action: "scan", path: "Workspace.Kit", cursor: "40:abc_1" }).args, { path: "Workspace.Kit", cursor: "40:abc_1" });
   assert.deepEqual(translate("view", { action: "camera", save: "a" }), { kind: "plugin", command: "snapshot_camera", payload: { name: "a" } });
   assert.deepEqual(translate("view", { action: "camera", restore: "a" }).command, "restore_camera");
   assert.equal(translate("view", { action: "camera", preset: "top", target: "Workspace.A" }).payload.target_path, "Workspace.A");

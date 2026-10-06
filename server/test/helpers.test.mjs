@@ -175,10 +175,11 @@ test("toolTimeoutMs: invalid/non-numeric timeout/duration -> uses default then c
 test("toolTimeoutMs: v7 long-running plugin commands get room to finish", () => {
   assert.equal(toolTimeoutMs("anim_preview", { play_seconds: 10 }), 40_000); // play + 30s
   assert.equal(toolTimeoutMs("anim_preview", {}), 30_000);
-  for (const c of ["anim_rig", "insert_model", "insert_uploaded_model", "resolve_image_id", "build_scatter", "instance_create", "ui_build"]) {
+  for (const c of ["anim_rig", "asset_collect", "resolve_image_id", "build_scatter", "instance_create", "ui_build"]) {
     assert.equal(toolTimeoutMs(c, {}), 60_000, c);
   }
   assert.equal(toolTimeoutMs("build_csg", {}), 90_000);
+  assert.equal(toolTimeoutMs("asset_insert", {}), 90_000);
   assert.equal(toolTimeoutMs("terrain_generate", {}), 180_000);
   assert.equal(toolTimeoutMs("audio_preview", {}), 30_000);
   for (const c of ["mesh_create", "mesh_edit", "mesh_restore"]) assert.equal(toolTimeoutMs(c, {}), 60_000, c);

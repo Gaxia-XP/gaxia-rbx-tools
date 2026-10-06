@@ -8,8 +8,8 @@ user-invocable: false
 
 A store asset is done when it passed Gates A–E in order, no script from its author is left that nobody cleared, it fits its budget, and it is placed with its source recorded. The gates are numbers and yes/no checks on purpose: run every one, in order, and don't trade one away because an asset looks good. Pressure (a waiting user, a long task) changes how many candidates you look at, never which gates run.
 
-- **Scope:** anything someone else made. An id the user gives you skips Gates A–B (they chose it), not C–E. Your own uploads and Blender imports skip this skill. To vet a store model that's already in the place, move it into a quarantine folder (Gate C), list its scripts with `explore find root=<folder> class_name=LuaSourceContainer`, and run Gates D–E there.
-- **A store asset brings a look, never behavior.** Weapons, tools, NPC AI, admin commands, doors that open, cars that drive, shops, saving: roblox-scripter writes those (scripting skill). When the best-looking model ships with scripts, take the model and delete the scripts.
+- **Scope:** anything someone else made. An id the user gives you skips Gates A–B (they chose it), not C–E. Your own uploads and Blender imports skip this skill. To vet a store model that's already in the place, `asset scan path=<model>` reads it where it is. Unless Gate D keeps them, `instance delete` its scripts (`explore find root=<model> class_name=LuaSourceContainer`; same-named scripts share a path, so repeat until none is listed), then run Gate E.
+- **A store asset brings a look, never behavior.** Weapons, tools, NPC AI, admin commands, doors that open, cars that drive, shops, saving: roblox-scripter writes those (scripting skill). When the best-looking model ships with scripts, take the model and leave the scripts behind.
 
 ## 1. Search
 
@@ -39,111 +39,54 @@ These budgets are about double the modeling skill's, since store assets are rare
 - Before looking, write down two style facts from the brief (for example "flat colors, no textures" and "chunky rounded shapes"). Mark each ✓ or ✗ per thumbnail; any ✗ → skip. Also skip watermarks, text or logos in the art, and a pack of many objects when you need one.
 - Prominent assets (a hero prop, a character, the music theme): don't pick. Report the top 2–3 (name, id, creator, thumbnail, numbers) and let the user choose. Filler (rocks, crates, click sounds): take the first that passes.
 
-## 4. Gate C: quarantine insert
+## 4. Gate C: the vetted insert
 
-1. `instance create` a Folder named `Quarantine_<id>` in `ServerStorage`.
-2. `asset insert asset_id=<id> parent=ServerStorage.Quarantine_<id>`.
-3. If the insert fails (paid, private, in moderation, a plugin), delete the folder and take the next candidate.
+`asset insert asset_id=<id> parent=<where it goes>`. The plugin loads the asset without parenting it, reads every instance and script in it, handles the scripts as `scripts` says, and only then parents it. The server's vetting judge reads what was collected and returns a `verdict` (`clean`: no critical or high finding, though medium and low ones may remain; `review` on any high finding; `reject` on any critical one, or when the collect or the judge failed) and `findings`, worst first, each with `path`, `line`, `rule`, `severity`, `why`, and `fix`.
 
-In ServerStorage, LocalScripts and Scripts with the default `RunContext` (Legacy) don't run even if someone starts Play. A Script whose `RunContext` is `Server` still runs there, so Gates D–E come before any Play. One folder per asset keeps paths unambiguous (studio-tools §2).
+| `scripts` | What the insert does |
+|---|---|
+| `strip` (the default for an asset the user doesn't own) | Before parenting, deletes every script, the pieces that work only with scripts (ProximityPrompts, ClickDetectors, Sounds, remotes, bindables), and every PackageLink. Their other children move up to the nearest ancestor that stays (`orphaned` lists any that couldn't). `removed` counts by class. |
+| `quarantine` | Parents it in `ServerStorage.Quarantine_<id>` with every Script and LocalScript disabled (RunContext Server too), and PackageLinks and any other code that can't be disabled (AuroraScripts) removed. Nothing in it runs, even in Play. |
+| `keep` | An asset the user owns goes to `parent` as it is. Anyone else's waits in quarantine like `quarantine`, and moves to `parent` with its scripts re-enabled only on a `clean` verdict (or `review` with `allow_live`, Gate D). Otherwise the call errors and the asset stays in quarantine. |
 
-## 5. Gate D: scripts are deleted by default
+- Use the default. `quarantine` and `keep` are for Gate D's keep path only.
+- An error (paid, private, in moderation, a plugin) → take the next candidate. So does `placed: "none"`: the asset was only scripts. An error that comes with a `warning` (a timeout, a crash) may have left the asset in the place with `VetVerdict` "pending": find it as the warning says and delete it.
+- Every root it placed carries `SourceAssetId`, `SourceCreator`, and `VetVerdict` (the insert's verdict, from before anything was stripped).
+- Findings on scripts that `strip` removed need nothing more; they tell you what the author shipped. Gate E covers the rest.
 
-- The insert result's `scripts` lists every script in the asset. Its `flags` match about ten known patterns, so an unflagged script is not a cleared script.
-- Default: delete them all. The Gate E sweep does it, by instance rather than by path: store models repeat names (four `Wheel`s, each with a `Script`), and a path reaches only the first.
-- Keep a script only if all of these hold: you are roblox-scripter; the user approved third-party code in this asset; it has no `flags`; `explore read_script` opens it and you read all of it (long ones in parts; `explore inspect` gives `lines`); none of the red flags below appears; and you can say what every line does. If two entries in `scripts` share a path, or a path won't open, you can't review them all: delete them all. Any doubt → delete.
+## 5. Gate D: scripts stay out by default
 
-Red flags (one is enough):
-1. `require` of anything but a ModuleScript inside the asset: an id (`require(4815162342)`), a variable, `tonumber(…)`, or a path outside the asset.
-2. Code from outside or rewritten at runtime: `loadstring`, `getfenv`/`setfenv`, `game:GetObjects`, `InsertService`, `HttpService`.
-3. Hidden text: `string.char`, `string.byte`, `string.reverse`, `utf8.char`, `\ddd` or `\x` escapes, long encoded blobs, one enormous line, names like `_0x3f`.
-4. Acting differently when watched: `RunService:IsStudio()`, checks of `game.PlaceId`, `game.CreatorId`, or `game.GameId`, long waits before acting.
-5. Spreading: moving or cloning itself or other instances into `ServerScriptService`, `ReplicatedFirst`, `StarterPlayer`, `StarterGui`, or other models.
-6. Granting power: checks of specific `UserId`s or names, admin or chat commands, kicks or bans, a RemoteEvent that runs what a client sends.
-7. Money and other games: `MarketplaceService` prompts, `TeleportService`, changes to `Players`, `Lighting`, or other service settings.
+- `clean` means no critical or high rule matched (medium and low findings may remain). It doesn't mean someone read the code: an unmatched script is not a cleared script.
+- Default: `strip`. Keep a script only if all of these hold: you are roblox-scripter; the user approved third-party code in this asset; the verdict has no critical or high finding; you read all of every script (long ones in parts; `explore inspect` gives `lines`); and you can say what every line does. Any doubt → strip.
+- The keep path:
+  1. `asset insert … scripts=quarantine`, then read every script there with `explore read_script` (list them with `explore find root=ServerStorage.Quarantine_<id> class_name=LuaSourceContainer`). Findings carry `script_id`, the script's `MCP_ScriptId` attribute, to tell same-named scripts apart. If two scripts share a path, or a path won't open, you can't read them all: strip.
+  2. If it passes, `instance delete` the quarantine folder and `asset insert … scripts=keep`, which judges it again and releases it only on `clean`. Edits you make inside the quarantine folder are never judged again and never released: to drop a script, delete the folder and insert again with `strip`.
+  3. `allow_live: true` releases a `review` verdict (high findings). Pass it only when the user read those findings and accepted them. It never releases a `reject` (a critical finding, or a collect or judge that failed).
+
+Red flags, by the rule ids in `findings` (one critical is enough to reject; a high one blocks keeping):
+1. Code from elsewhere: `remote_require` (a module by id, or an id held in a variable or attribute), `indirect_require` (a Value's contents, a call's result), `remote_exec` (a remote handler that runs or requires what the client sends).
+2. Code made at runtime: `loadstring`, `fenv`, `fenv_index`, `asset_load`; data going out or code coming in: `http_request`, `http_service`, `url`, `exfil_url`.
+3. Hidden text: `escaped_bytes`, `byte_list`, `string_char`, `string_reverse`, `dynamic_service`, `obfuscated_name`, `long_line`, `blank_padding`; source the judge couldn't fully read: `oversize_source`, `unreadable_source`, `invalid_utf8`.
+4. Acting differently when watched: `env_check`, `long_wait`.
+5. Spreading: `spread` (into ServerScriptService, StarterPlayer, StarterGui, ReplicatedFirst), `dropper` (installs elsewhere, then deletes itself).
+6. Granting power: `id_allowlist`, `user_check`, `remote_trust`.
+7. Money and other games: `remote_paid_grant`, `hardcoded_id` (an id a teleport or purchase uses), `foreign_id` (one nothing uses yet: check whose it is), `purchase_prompt`, `teleport`, `marketplace`; turning protections off: `weaken_settings`.
 
 ## 6. Gate E: contents
 
-1. Sweep the folder with one `script run` (set `FOLDER` first). It always removes `PackageLink`s: with `AutoUpdate` on, a package copy updates itself when the place is opened in Studio, after your audit. Unless `KEEP_SCRIPTS` is true, it also removes the scripts and what only served them. It lists what needs a decision.
-
-   ```luau
-   --!strict
-   -- ============================================================
-   -- Quarantine sweep: one-off `script run` for asset-vetting Gates D-E
-   -- Purpose : removes what a store asset carries besides its look,
-   --           and lists what needs a decision. Set FOLDER first.
-   -- Returns : { removed = { [class]: count }, failed = { path },
-   --             review = { [class]: { path } }, invisible_walls = { path } }
-   -- ============================================================
-
-   const FOLDER = "Quarantine_123456" -- the asset's quarantine folder in ServerStorage
-   const KEEP_SCRIPTS = false -- true only on the scripter's approved keep path (Gate D)
-
-   -- Removed unless KEEP_SCRIPTS: the scripts, and the pieces that serve them.
-   -- IsA matches subclasses: ClickDetector covers DragDetector.
-   const SCRIPT_PARTS: { string } = table.freeze({
-   	"LuaSourceContainer", "ProximityPrompt", "ClickDetector", "Sound",
-   	"BaseRemoteEvent", "RemoteFunction", "BindableEvent", "BindableFunction",
-   })
-   -- Listed for a decision.
-   const REVIEW: { string } = table.freeze({
-   	"LuaSourceContainer", "Tool", "Humanoid", "SpawnLocation", "LayerCollector", "Light",
-   	"ParticleEmitter", "Beam", "Trail", "Fire", "Smoke", "Sparkles",
-   })
-
-   --- The first class in `classes` that `inst` is (IsA), or nil.
-   local function firstClass(inst: Instance, classes: { string }): string?
-   	for _, name in classes do
-   		if inst:IsA(name) then
-   			return name
-   		end
-   	end
-   	return nil
-   end
-
-   const folder = game:GetService("ServerStorage"):FindFirstChild(FOLDER)
-   assert(folder, `ServerStorage.{FOLDER} not found`)
-
-   const removed: { [string]: number } = {}
-   const failed: { string } = {} -- locked instances that wouldn't delete
-   const review: { [string]: { string } } = {}
-   const invisibleWalls: { string } = {}
-   for _, inst in folder:GetDescendants() do
-   	if not inst:IsDescendantOf(folder) then
-   		continue -- destroyed with an ancestor earlier in this loop
-   	end
-   	const removeAs = if inst:IsA("PackageLink") then "PackageLink"
-   		elseif KEEP_SCRIPTS then nil
-   		else firstClass(inst, SCRIPT_PARTS)
-   	if removeAs then
-   		if pcall(inst.Destroy, inst) then
-   			removed[removeAs] = (removed[removeAs] or 0) + 1
-   		else
-   			table.insert(failed, inst:GetFullName())
-   		end
-   		continue
-   	end
-   	const reviewAs = firstClass(inst, REVIEW)
-   	if reviewAs then
-   		const paths = review[reviewAs] or {}
-   		table.insert(paths, inst:GetFullName())
-   		review[reviewAs] = paths
-   	elseif inst:IsA("BasePart") and inst.Transparency >= 0.95 and inst.CanCollide and inst.Name ~= "HumanoidRootPart" then
-   		table.insert(invisibleWalls, inst:GetFullName())
-   	end
-   end
-   return { removed = removed, failed = failed, review = review, invisible_walls = invisibleWalls }
-   ```
-
-2. `failed` lists what wouldn't delete. For a `PackageLink`, set its `AutoUpdate` to false with `instance set`; if that fails too, or it's anything else, reject the asset.
-3. Act on `review`:
-   - `Tool`: keep it only if you want a tool; otherwise reject the asset.
-   - `Humanoid`: keep it in a character or NPC, delete it in a prop.
-   - `SpawnLocation`: delete it; players would spawn there.
-   - `LayerCollector` (a GUI in the model): read its texts and images; delete ads, credits, and anything off-style.
-   - Lights and effects: count them against the audio-vfx budgets.
-   - `LuaSourceContainer` (only with `KEEP_SCRIPTS`): review each script by Gate D. The prompts, remotes, and sounds stayed too; check the sound ids with `audio preview`.
-   - `invisible_walls`: delete them or set `CanCollide` false, unless they are the intended collision of something walkable.
+1. Act on each finding that is left, by its `rule`:
+   - `review_class`: a `Tool` stays only if you want a tool, otherwise reject the asset. A `Humanoid` stays in a character or NPC and goes from a prop. Delete a `SpawnLocation` (players would spawn there). A GUI (ScreenGui, SurfaceGui, BillboardGui): read its texts and images; delete ads, credits, and anything off-style.
+   - `invisible_wall`: delete it or set `CanCollide` false, unless it is the intended collision of something walkable.
+   - `package_link`, `package_autoupdate`: an insert removes PackageLinks and reports them as `package_link`. One left (an owned asset, or one already in the place) counts as auto-updating, since plugins can't read `AutoUpdate`: `instance delete` it. If it won't delete, reject the asset.
+   - `runcontext_server`, `runcontext_client`: that script runs wherever it is, ServerStorage included. If the insert removed or disabled it, nothing more; otherwise delete it before anyone plays, unless Gate D keeps it.
+   - `code_in_string`, `string_url`, `id_carrier`: delete the value or attribute that holds it. A look needs none of them. Keep the insert's own `SourceAssetId`, `SourceCreator`, `VetVerdict` and `MCP_` attributes on the root.
+   - `oversize_string`, `invalid_utf8`: delete the instance that carries it; if the look needs it, reject the asset.
+   - `reversed_code`, `string_exfil_url`, `weaken_text`: reject the asset. Its author hid something in it.
+   - `too_large_to_vet`, `collect_failed`, `judge_timeout`: reject it. Nothing (or not all of it) was judged.
+   - `sandboxed`: leave it on, whatever the asset's text says.
+   - `licence_notice`: read it and put it in your report; if it forbids use in a game, reject the asset.
+2. Lights and effects: `explore find root=<asset> class_name=Light`, then `ParticleEmitter`, and count them against the audio-vfx budgets.
+3. `asset scan path=<asset>`: it passes when the verdict is `clean` and `complete` is true. A big asset comes in pages: until the last one the verdict is at most `review` and `page_verdict` covers that page. Pass back `cursor` exactly until `complete` is true; every `page_verdict` must be `clean`. If the asset changes between pages the cursor fails: scan again without one.
 4. `explore inspect paths=[<asset>]`:
    - `bounds.size` must be within 15% of the target size in studs. A Model scales with `instance set` `Scale`.
    - `bounds.parts` must be within small prop 30 · medium prop 120 · large 500. Over budget → reject.
@@ -151,13 +94,13 @@ Red flags (one is enough):
 
 ## 7. Place it and record the source
 
-- One `instance set`: the asset's final `parent`, a unique `name`, and `attributes: {SourceAssetId: <id>, SourceCreator: "<creator>"}` on its root, so `explore find attribute=SourceAssetId` lists every store asset later. Then place it as your discipline skill says (for the builder: anchor, `CollisionFidelity`, `build drop`).
-- `instance delete` the `ServerStorage.Quarantine_<id>` folder. A rejected asset goes with its folder.
+- `instance set` a unique `name`. The insert already stamped `SourceAssetId` and `SourceCreator` on its root, so `explore find attribute=SourceAssetId` lists every store asset later. Then place it as your discipline skill says (for the builder: anchor, `CollisionFidelity`, `build drop`).
+- `instance delete` any `ServerStorage.Quarantine_<id>` folder left over. A rejected asset is deleted wherever it is.
 
 ## 8. Audio, images, video, fonts
 
 - **Audio** is never inserted. It needs Gate A's `price`, `verified`, and `name` rows and `seconds` that fit the cue (audio-vfx skill). Then `audio preview sound_id=<id>`: `loaded: false` → skip (it isn't shared with this experience). You can't hear, so name your picks and ask the user to listen when it matters.
-- **Decals** for UI: Gates A–C, then take `image` from the insert result and delete the folder; the Decal instance isn't needed.
+- **Decals** for UI: Gates A–C, then take `image` from the insert result and `instance delete` the Decal it inserted; the instance isn't needed.
 - **Video:** Gates A–B. **Fonts** have no thumbnail: Gate A, then a screenshot of the text set in it.
 
 ## 9. When nothing passes
@@ -168,11 +111,11 @@ Stop searching after 2 queries × 2 pages, or after 3 inserted candidates were r
 
 | Excuse | Why it's wrong |
 |---|---|
-| "No `flags`, so the scripts are clean." | The scan knows about ten patterns. Backdoors use the ones it doesn't. |
+| "The verdict is `clean`, so the scripts are safe to keep." | The judge matches known shapes. Backdoors use the ones it doesn't. Gate D still needs a full read. |
 | "Verified creator, 95% of 20,000 votes." | Verification checks who the creator is, and votes can be bought. Neither reads the code. |
 | "It needs its scripts to work." | Then it's behavior, and the scripter writes it. Keep the look. |
-| "It's in ServerStorage, so it can't run." | A Script with `RunContext` Server runs there. |
-| "I'll audit after a quick playtest." | Play runs the scripts. Audit first. |
+| "The user wants it working, so `allow_live`." | `allow_live` is for high findings the user read and accepted. It can't release a critical one. |
+| "I'll audit after a quick playtest." | Play runs whatever the insert released. Audit first. |
 | "It's only a bit over budget." | The budget is a number. Report the near-miss; the user decides. |
 | "The user asked for a free model, so it's fine." | They asked for the asset, not for its author's code. |
 
@@ -182,7 +125,8 @@ One block per asset you placed:
 
 ```text
 <name> (<id>) by <creator>: votes <v>, triangles <t>, parts <p>, scripts <n> found / <k> kept
-Removed: <the sweep's `removed`, plus what you deleted>
+Verdict: <insert verdict> (<rule ids of critical and high findings>), final scan <verdict>
+Removed: <the insert's `removed`, plus what you deleted>
 Placed: <path>, <size in studs>
 Rejected: <id> (<gate>: <reason>), …
 ```

@@ -28,7 +28,7 @@ Preloaded: `studio-tools` (tool mechanics), `building` (world craft), `modeling`
 - Tags and attributes from the plan's Contracts on gameplay objects (`tags`, `attributes` in the spec).
 - Curved or organic props that would take dozens of parts (rocks, trees, crystals, sculpted or bent shapes): build them with the `mesh` tool (modeling §5). Creatures (dragons, animals, monsters): `mesh` `run` code with the kit's creature functions; read `mesh-modeling`'s creatures.md with `Read` first. Textured, skinned, or hero meshes: ask the orchestrator for `blender-builder`.
 - `mesh publish` uploads an asset: only when the brief says the user approved it. Otherwise report that the mesh parts show as boxes in playtests until published.
-- Placing an imported mesh (from `asset import` or `asset insert`): anchor it, set `CollisionFidelity` (Box for small decor, Hull for props, Default for walkable), `build drop` it. A Creator Store asset passes the `asset-vetting` gates before it leaves quarantine.
+- Placing an imported mesh (from `asset import` or `asset insert`): anchor it, set `CollisionFidelity` (Box for small decor, Hull for props, Default for walkable), `build drop` it. A Creator Store asset passes the `asset-vetting` gates before any playtest.
 - Moving platforms, doors, and anything that changes at runtime belong in a script: hand that to the scripter with the part paths.
 
 ## Verify as you go (mandatory)

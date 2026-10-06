@@ -161,7 +161,7 @@ Every tool takes an `action`. A call that's missing a parameter is refused befor
 | `animation` | `rig` · `joints` · `create` · `preview` · `stop` · `info` · `publish` |
 | `vfx` | `create` · `emit` · `presets` |
 | `audio` | `preview` · `create` · `inspect` · `stop` |
-| `asset` | `search` · `info` · `insert` · `upload` · `import` |
+| `asset` | `search` · `info` · `insert` · `scan` · `upload` · `import` |
 | `mesh` | `create` · `edit` · `info` · `restore` · `publish` |
 | `playtest` | `start` · `stop` · `run` · `console` · `input` · `player` · `move` · `walk` · `npc` · `give_tool` · `fire_remote` · `profile` |
 | `view` | `screenshot` · `diff` · `camera` · `select` · `highlight` · `marker` · `clear` |
@@ -257,7 +257,7 @@ The plugin executes whatever the server sends it, including arbitrary Luau via `
 - By default, a per-machine token is required. `sync-plugin.ps1` bakes it into the plugin, so a mismatched plugin gets `401` and won't connect.
 - `design fetch` only fetches public http(s) addresses. The address is checked when the connection opens (so a second DNS answer can't rebind it), every redirect hop is re-checked, and loopback, private, link-local, and IPv4-in-IPv6 forms of them are refused, so a web page can't make the server reach the broker or your LAN. Downloads are time-limited and size-capped while they stream. `design generate` only sends images saved on the design board to the provider.
 - `blender_python` parses code before running it and refuses file, process, and eval-style access and Blender's own script runners. It's a guard against accidents, not a sandbox: Python has too many indirect routes to close them all statically.
-- `asset insert` flags scripts in free models that look like backdoors.
+- `asset insert` vets an asset before it's parented: the plugin collects its instances and script sources, and the server's judge (`server/lib/vet.mjs`) returns a verdict and line-numbered findings. Scripts are stripped by default from assets you don't own; `keep` releases someone else's asset from quarantine only on a clean verdict, or a review one with `allow_live`; never a reject. `asset scan` vets what's already in the place.
 - Only run it on a machine you trust, and only connect MCP clients you trust.
 
 ## Troubleshooting
