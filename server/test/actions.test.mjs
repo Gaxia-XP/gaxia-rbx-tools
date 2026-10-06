@@ -386,3 +386,38 @@ test("build lint refuses an empty paths list instead of checking all of Workspac
   assert.equal(d.kind, "error");
   assert.match(d.error, /`paths` is empty/);
 });
+
+// security-04: `approve` is validated here and kept beside the payload for the guard.
+test("approve is checked, kept off every plugin payload, and handed to the guard", () => {
+  const takesApprove = TOOLS.filter((t) => t.inputSchema.properties.approve).map((t) => t.name).sort();
+  assert.deepEqual(takesApprove, ["instance", "playtest", "script"]);
+  for (const [tool, actions] of Object.entries(CASES)) {
+    for (const [action, [args]] of Object.entries(actions)) {
+      const d = translate(tool, { action, ...args, approve: ["remote_code"] });
+      if (d.kind !== "plugin") continue;
+      assert.ok(!JSON.stringify(d.payload).includes("approve"), `${tool} ${action}: approve in the payload`);
+      // only the tools that declare it read it (a client may drop undeclared arguments)
+      assert.deepEqual(d.approve, takesApprove.includes(tool) ? ["remote_code"] : undefined, `${tool} ${action}`);
+    }
+  }
+  const run = translate("script", { action: "run", code: "return 1", approve: ["security_settings", "asset_fetch", "security_settings"] });
+  assert.deepEqual(run.approve, ["security_settings", "asset_fetch"], "duplicates are dropped");
+  assert.deepEqual(translate("playtest", { action: "run", code: "return 1", approve: "asset_fetch" }).approve, ["asset_fetch"], "a bare string is one name");
+  assert.equal(translate("script", { action: "run", code: "return 1", approve: [] }).approve, undefined, "an empty list approves nothing");
+  assert.equal(translate("script", { action: "run", code: "return 1" }).approve, undefined);
+  assert.equal(translate("script", { action: "run", code: "return 1", approve: null }).approve, undefined);
+});
+
+test("approve refuses names that are not capabilities", () => {
+  const bad = translate("instance", { action: "set", items: [{ path: "HttpService", properties: { HttpEnabled: true } }], approve: ["remote_code", "everything"] });
+  assert.equal(bad.kind, "error");
+  assert.match(bad.error, /^instance set: approve takes capability names \(security_settings, remote_code, asset_fetch\), not "everything"\.$/);
+  for (const approve of ["network", "teleport", "receipt_owner", "Remote_Code", 1, { remote_code: true }, [["remote_code"]]]) {
+    assert.equal(translate("script", { action: "run", code: "return 1", approve }).kind, "error", JSON.stringify(approve));
+  }
+});
+
+test("script edit sends no dry_run of its own: only the guard asks for one", () => {
+  const d = translate("script", { action: "edit", path: "A", edits: [{ find: "a", replace: "b" }], dry_run: true });
+  assert.deepEqual(d.payload, { path: "A", edits: [{ find: "a", replace: "b" }], force: false });
+});

@@ -20,7 +20,7 @@ Pass `studio_target` on any Studio tool to route that one call (`design` doesn't
 2. an exact, case-sensitive label
 3. a case-insensitive substring of a label
 
-`studio_target: "all"` fans the call out to every live studio and returns one result per studio, for example `explore overview` across all windows.
+`studio_target: "all"` fans the call out to every live studio and returns one result per studio, for example `explore overview` across all windows. `script edit` can't fan out (its security check reads one script's text first): give each studio its own call.
 
 Without `studio_target`, a call goes to the studio pinned by `ROBLOX_MCP_TARGET`, then to this session's pairing, then to the auto 1:1 pair.
 
@@ -57,6 +57,7 @@ These env vars are read when the MCP server starts, so set them in the shell tha
 | `ROBLOX_MCP_REQUIRE_EXPLICIT_PAIR` | `=1` disables auto-1:1 pairing; sessions must call `studio attach` |
 | `ROBLOX_MCP_BROKER_IDLE_MS` | Broker self-exits after this long fully idle (default `90000`) |
 | `ROBLOX_MCP_ALLOW_TOKENLESS` | `=1` opts out of the machine-token default |
+| `ROBLOX_MCP_ELICIT` | `=0` stops the security check (studio-tools §14) from asking the user in an MCP elicitation dialog; a flagged call then needs the call's `approve` list |
 | `ROBLOX_OPEN_CLOUD_API_KEY` / `ROBLOX_OPEN_CLOUD_CREATOR_ID` / `ROBLOX_OPEN_CLOUD_CREATOR_TYPE` | Open Cloud uploads (`asset upload`/`import`, `animation publish`); creator type `User` or `Group`. `monetize` needs only the key, with scopes `developer-product:read`/`write`, `game-pass:read`/`write`, and `universe.place:write` for the experience. `asset search` needs no key, but retries with the key (scope `creator-store-product:read`) if Roblox refuses an anonymous search |
 | `ROBLOX_MCP_REFS_DIR` | Where `design` keeps references and concepts (default `%LOCALAPPDATA%/Roblox-MCP/refs`) |
 | `OPENAI_API_KEY` / `GEMINI_API_KEY` | Enable `design generate` (either one) |

@@ -4,7 +4,8 @@
  * execution descriptor. No I/O (it only reads the tool schemas), so every
  * mapping is unit-testable.
  *
- *   { kind: "plugin", command, payload }   send `command` to the Studio plugin
+ *   { kind: "plugin", command, payload, approve? }   send `command` to the Studio plugin
+ *                                          (`approve`: capability names for lib/script-guard.mjs, never in the payload)
  *   { kind: "local",  op, args }           handled in this process (OS, files, network, broker)
  *   { kind: "error",  error }              invalid call; the message says what's missing
  *
@@ -13,7 +14,7 @@
  * (dispatch-routing.mjs) and the per-command timeouts key on them.
  */
 
-import { actionsOf } from "../tools.mjs";
+import { actionsOf, APPROVE_CAPABILITIES, TOOLS } from "../tools.mjs";
 
 const has = (v) => v !== undefined && v !== null && !(typeof v === "string" && v.trim() === "");
 const isList = (v) => Array.isArray(v) && v.length > 0;
@@ -617,7 +618,25 @@ export function translate(tool, args = {}) {
   if (!has(args.action)) return { kind: "error", error: `${tool}: missing \`action\` (${valid}).` };
   const out = fn(args);
   if (!out) return { kind: "error", error: `${tool}: unknown action \`${args.action}\` (${valid}).` };
+  const approve = approveArg(tool, args);
+  if (approve.error) return { kind: "error", error: approve.error };
+  if (approve.names && out.kind === "plugin") out.approve = approve.names;
   return out;
+}
+
+// `approve` (security-04): the capabilities the user agreed to in chat, on the
+// tools that declare it. It is checked here and kept beside the payload: the
+// guard reads it, the plugin never sees it. A bare string is one name.
+const APPROVE_TOOLS = new Set(TOOLS.filter((t) => t.inputSchema.properties?.approve).map((t) => t.name));
+
+function approveArg(tool, args) {
+  if (!APPROVE_TOOLS.has(tool) || args.approve === undefined || args.approve === null) return {};
+  const names = typeof args.approve === "string" ? [args.approve] : args.approve;
+  const bad = Array.isArray(names) ? names.filter((n) => !APPROVE_CAPABILITIES.includes(n)) : [args.approve];
+  if (bad.length) {
+    return { error: `${tool} ${args.action}: approve takes capability names (${APPROVE_CAPABILITIES.join(", ")}), not ${JSON.stringify(bad[0])}.` };
+  }
+  return names.length ? { names: [...new Set(names)] } : {};
 }
 
 export const TRANSLATED_TOOLS = Object.keys(TRANSLATORS);

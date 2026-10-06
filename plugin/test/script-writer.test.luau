@@ -188,6 +188,39 @@ reset()
 res = handlers.script_edit({ path = "Workspace.F", edits = { { find = "retrun", replace = "x" } } })
 check("a missed find never reaches the writer", has(res.error, "text not found") and res.near ~= nil and studio.calls == 0)
 
+-- script_edit_preview (security-04): the edited text, the text it edited
+-- and that text's hash; nothing written, nothing recorded.
+reset()
+local D = fakeScript("Workspace.D", "local m = script.Parent.Util\nreturn m")
+res = handlers.script_edit_preview({ path = "Workspace.D", edits = { { find = "script.Parent.Util", replace = "script.Parent.Other" } } })
+check("dry run returns the edited text, the text it edited and base_hash", res.dry_run == true and res.path == "Workspace.D" and res.source == "local m = script.Parent.Other\nreturn m"
+    and res.base == "local m = script.Parent.Util\nreturn m" and res.base_hash == fnv1a("local m = script.Parent.Util\nreturn m") and res.hash == nil, res.error)
+check("dry run writes and records nothing", studio.calls == 0 and D.Source == "local m = script.Parent.Util\nreturn m" and #scriptSnapshots.hashes("Workspace.D") == 0)
+res = handlers.script_edit_preview({ path = "Workspace.D", expected_hash = "deadbeef", edits = { { find = "Util", replace = "Other" } } })
+check("dry run refuses a stale hash like the real edit", res.error == "source_conflict" and res.expected_hash == "deadbeef" and res.expected_hash_source == "argument" and studio.calls == 0, res.error)
+res = handlers.script_edit_preview({ path = "Workspace.D", edits = { { find = "Utill", replace = "Other" } } })
+check("dry run refuses a missed find like the real edit", has(res.error, "text not found") and res.near ~= nil and studio.calls == 0, res.error)
+res = handlers.script_edit_preview({ path = "Workspace.D", edits = { { find = "return m", replace = "return (" } } })
+check("dry run refuses a syntax error like the real edit", has(res.error, "syntax error after the edits") and studio.calls == 0, res.error)
+local dry = handlers.script_edit_preview({ path = "Workspace.D", edits = { { find = "Util", replace = "Other" } } })
+res = handlers.script_edit({ path = "Workspace.D", expected_hash = dry.base_hash, force = false, edits = { { find = "Util", replace = "Other" } } })
+check("the real edit with base_hash stores exactly the judged text", res.ok and D.Source == dry.source and res.hash == fnv1a(dry.source), res.error)
+-- The script changes between the dry run and the real edit: a conflict, not a merge.
+dry = handlers.script_edit_preview({ path = "Workspace.D", edits = { { find = "return m", replace = "return m, 1" } } })
+D.Source = "local m = 123456\nreturn m"
+res = handlers.script_edit({ path = "Workspace.D", expected_hash = dry.base_hash, edits = { { find = "return m", replace = "return m, 1" } } })
+check("a change after the dry run is a source_conflict", res.error == "source_conflict" and D.Source == "local m = 123456\nreturn m", res.error)
+-- force: the dry run writes past a syntax error; the real edit holds base_hash and still does.
+D.Source = "x = 1"
+dry = handlers.script_edit_preview({ path = "Workspace.D", force = true, edits = { { find = "1", replace = "(" } } })
+check("a forced dry run gives the text with the syntax error", dry.dry_run == true and dry.source == "x = (", dry.error)
+res = handlers.script_edit({ path = "Workspace.D", expected_hash = dry.base_hash, force = true, edits = { { find = "1", replace = "(" } } })
+check("the forced real edit stores it under the same hash", res.ok and D.Source == "x = (", res.error)
+-- Only the separate command previews: a dry_run field on script_edit is ignored (an old plugin
+-- answers script_edit_preview with "unknown command" and edits nothing).
+res = handlers.script_edit({ path = "Workspace.D", dry_run = true, force = true, edits = { { find = "(", replace = "2" } } })
+check("script_edit has no dry_run flag", res.ok and res.dry_run == nil and D.Source == "x = 2", res.error)
+
 -- script_revert -----------------------------------------------------------
 reset()
 local R = fakeScript("Workspace.R", "v = 1")

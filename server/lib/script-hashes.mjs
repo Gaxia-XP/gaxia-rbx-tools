@@ -7,7 +7,9 @@
  * expected_hash_source: "session" when the hash came from here.
  *
  * Filled from read_script, write, edit and revert results; never from a
- * conflict (that would let a blind retry through). Bounded, oldest out first.
+ * conflict (that would let a blind retry through) or from script edit's
+ * preview (script_edit_preview, lib/script-guard.mjs), which wrote nothing.
+ * Bounded, oldest out first.
  *
  * One map serves every agent of the session, parallel subagents included, so
  * the hash it fills in is the last one any of them saw. An agent that may race
@@ -16,7 +18,7 @@
 import { normTarget } from "./dispatch-routing.mjs";
 
 /** The plugin commands the map fills or learns from. */
-export const SCRIPT_HASH_COMMANDS = new Set(["read_script", "script_write", "script_edit", "script_revert"]);
+export const SCRIPT_HASH_COMMANDS = new Set(["read_script", "script_write", "script_edit", "script_edit_preview", "script_revert"]);
 
 /**
  * The map's scope for a call: the id of the Studio the call goes to, so a
@@ -44,7 +46,7 @@ export function normScriptPath(path) {
 }
 
 // The path a script write item lands on (the plugin's defaults for parent and name).
-function itemPath(item) {
+export function itemPath(item) {
   if (typeof item.path === "string" && item.path.trim() !== "") return item.path;
   return `${item.parent || "ServerScriptService"}.${item.name || item.type || "Script"}`;
 }
@@ -85,6 +87,7 @@ export function createScriptHashes(limit = 500) {
             items: payload.items.map((item) => (item && typeof item === "object" ? filled(item, itemPath(item), scope) : item)),
           };
         case "script_edit":
+        case "script_edit_preview":
         case "script_revert":
           return filled(payload, payload.path, scope);
         default:
@@ -92,9 +95,9 @@ export function createScriptHashes(limit = 500) {
       }
     },
 
-    /** Learn the hashes a plugin result reports. */
+    /** Learn the hashes a plugin result reports. A preview wrote nothing, so it teaches nothing. */
     observe(command, payload, result, scope) {
-      if (!result || typeof result !== "object" || result.error) return;
+      if (!result || typeof result !== "object" || result.error || result.dry_run === true) return;
       switch (command) {
         case "read_script":
         case "script_edit":

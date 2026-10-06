@@ -121,7 +121,7 @@ export const chunks = {
     ...["syntaxCheck", "contextLines", "SCRIPT_CLASSES", "plainReplace", "countPlain", "WRITE_SECONDS", "RETRY_DELAYS", "PERMISSION_HINT", "CONFLICT_HINT",
       "NEAR_SECONDS", "differingLines", "clip", "linesAround", "conflictResult", "unsavedConflict", "expectedOf", "squash", "indentOf", "blockLines",
       "whitespaceMatches", "reindent", "boundedDistance", "nearLines", "applyEdits", "editTarget", "writeScriptSource", "recordWrite", "newScriptEntry"].map(grab), // script
-    ...["script_write", "script_edit", "script_revert"].map(handler),
+    ...["script_write", "script_edit", "script_edit_preview", "script_revert"].map(handler),
     read(join(here, "script-writer.test.luau")),
   ].join("\n"),
   // asset vetting: the collector's caps, escape and budget, planInsert, ownership.

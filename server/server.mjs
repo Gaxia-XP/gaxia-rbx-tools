@@ -32,6 +32,7 @@ import { toInt, sanitizeRegion, coerceMcpValue, toolTimeoutMs } from "./lib/help
 import { TOOLS, TOOL_NAMES } from "./tools.mjs";
 import { translate } from "./lib/actions.mjs";
 import { createScriptHashes, scriptScope, SCRIPT_HASH_COMMANDS } from "./lib/script-hashes.mjs";
+import { elicitorFor, runGuardedCall, GUARDED_COMMANDS } from "./lib/script-guard.mjs";
 import { selectTools } from "./lib/toolsets.mjs";
 import { versionHint } from "./lib/version.mjs";
 import { simulateInputOS, screenshotDiff, captureStudioWindow, captureScreenshot } from "./os-tools.mjs";
@@ -507,6 +508,21 @@ async function runScriptAware(command, payload, studioTarget) {
   return scriptHashes.run(command, payload, scope, (sent) => runPlugin(command, sent, studioTarget));
 }
 
+// The capability tripwire (lib/script-guard.mjs). With elicitation the user
+// approves in their MCP client; ROBLOX_MCP_ELICIT=0 turns that off, leaving
+// the call's `approve` list. The Studio is resolved once, so script edit's
+// preview, the ProcessReceipt grep and the call itself land on the same one
+// even if the pairing changes while the user reads the dialog.
+async function runGuarded(name, args, d) {
+  const pinned = await scriptScope(args.studio_target, SESSION_TARGET, resolveSessionTarget);
+  const studioTarget = pinned || args.studio_target;
+  return runGuardedCall(d.command, d.payload, d.approve, {
+    send: (command, payload) => runScriptAware(command, payload, studioTarget),
+    elicit: elicitorFor(server),
+    label: `${name} ${args.action}`,
+  });
+}
+
 server.setRequestHandler(CallToolRequestSchema, async (req) => {
   const { name, arguments: rawArgs = {} } = req.params;
   if (!TOOL_NAMES.has(name)) return errorText(`unknown tool: ${name}`);
@@ -518,6 +534,7 @@ server.setRequestHandler(CallToolRequestSchema, async (req) => {
   if (d.kind === "error") return errorText(d.error);
   try {
     if (d.kind === "local") return await runLocal(d.op, d.args, args);
+    if (GUARDED_COMMANDS.has(d.command)) return jsonResult(await runGuarded(name, args, d));
     return jsonResult(await runScriptAware(d.command, d.payload, args.studio_target));
   } catch (err) {
     return errorText(`${name} ${args.action} failed: ${err && err.message ? err.message : String(err)}`);

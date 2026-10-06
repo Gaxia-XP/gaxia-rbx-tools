@@ -16,7 +16,7 @@ const handlers = new Set([...lua.matchAll(/^handlers\.(\w+)\s*=/gm)].map((m) => 
 
 test("every plugin command the server sends has a handler in the Studio plugin", () => {
   const src = read("server/lib/actions.mjs") + read("server/server.mjs") + read("server/lib/monetize.mjs") + read("server/lib/uikit/index.mjs")
-    + read("server/lib/asset-vet.mjs");
+    + read("server/lib/asset-vet.mjs") + read("server/lib/script-guard.mjs");
   const commands = new Set([...src.matchAll(/(?:\bplugin|runPlugin|send|pin\.submit)\("(\w+)"|\bsend3\(send, "(\w+)"/g)].map((m) => m[1] ?? m[2]));
   for (const c of ["asset_insert", "asset_release", "asset_collect"]) assert.ok(commands.has(c), `${c} is not found in the server sources`);
   assert.ok(commands.size > 60, `only found ${commands.size} commands`);
@@ -34,11 +34,18 @@ test("the mesh tool's op list matches the plugin's MESH_OPS", async () => {
 });
 
 test("the plugin reads the hash guard fields the server sends and reports the hashes it learns from", () => {
-  for (const command of ["read_script", "script_write", "script_edit", "script_revert"]) assert.ok(handlers.has(command), command);
+  for (const command of ["read_script", "script_write", "script_edit", "script_edit_preview", "script_revert"]) assert.ok(handlers.has(command), command);
   // lib/actions.mjs and lib/script-hashes.mjs send these; the plugin must read them under the same names.
   for (const field of ["t.expected_hash", "t.expected_hash_source", "payload.to_hash", "expectedOf(item, force)", "expectedOf(payload, force)"]) {
     assert.ok(lua.includes(field), field);
   }
+  // lib/script-guard.mjs judges script edit's preview, then sends expected_hash = base_hash. The
+  // preview is its own command, so a plugin that predates it answers "unknown command" and edits nothing.
+  const edit = lua.slice(lua.indexOf("handlers.script_edit = function"), lua.indexOf("handlers.script_revert = function"));
+  assert.match(edit, /if preview == true then[\s\S]*?return \{ dry_run = true, path = path, source = source, base = base, base_hash = fnv1a\(base :: string\) \}/);
+  assert.ok(edit.indexOf("preview == true") < edit.indexOf("writeScriptSource("), "the preview returns before anything is written");
+  assert.match(edit, /handlers\.script_edit_preview = function\(payload\)\s+return \(handlers\.script_edit :: any\)\(payload, true\)\s+end/);
+  assert.doesNotMatch(edit, /payload\.dry_run/, "only the separate command previews");
   // read_script and every write result carry `hash` (and the plugin path), which the session map remembers.
   assert.match(lua, /\n\s+hash = hash,\n\s+open_in_editor = openInEditor\(inst\),/);
   assert.match(lua, /entry\.hash = fnv1a\(r\.after\)/);

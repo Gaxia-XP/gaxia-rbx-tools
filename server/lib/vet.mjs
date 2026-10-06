@@ -22,6 +22,10 @@
  * No rule ever exempts an instance by its name or folder. Known framework ids
  * only add `known_framework` to a finding; they are detection constants, never
  * inserted and never suggested.
+ *
+ * The capability guard for agent-written Luau (lib/script-guard.mjs) builds on
+ * the same analysis: analyze(source, {strictRequire}), scriptFindings() for a
+ * subset of the rules, and inWorker() for the time budget.
  */
 
 import { Worker, isMainThread, parentPort, workerData } from "node:worker_threads";
@@ -229,7 +233,7 @@ export function tokenize(text) {
 }
 
 // The text of a string token without its delimiters (escapes left as written).
-function stringBody(t) {
+export function stringBody(t) {
   const v = t.value;
   if (v[0] === "[") {
     const m = /^\[=*\[/.exec(v);
@@ -280,7 +284,7 @@ const KNOWN_FRAMEWORKS = new Map([
   [7510592873, "Adonis"], [7510622625, "Adonis"], [8612978896, "Adonis"], [17438792001, "Adonis"],
 ]);
 
-const numberValue = (v) => {
+export const numberValue = (v) => {
   const t = String(v).replace(/_/g, "");
   const n = /^0[xX]/.test(t) ? parseInt(t.slice(2), 16) : /^0[bB]/.test(t) ? parseInt(t.slice(2), 2) : Number(t);
   return Number.isFinite(n) ? n : null;
@@ -291,7 +295,7 @@ const words = (name) => String(name).slice(0, 200).replace(/([a-z0-9])([A-Z])/g,
   .split(/[^A-Za-z0-9]+/).filter(Boolean).map((w) => w.toLowerCase());
 
 // Index of the token that closes the bracket opened at `open` ("(", "[" or "{").
-function closeOf(code, open) {
+export function closeOf(code, open) {
   let depth = 0;
   for (let k = open; k < code.length; k++) {
     const v = code[k].type === "op" ? code[k].value : null;
@@ -305,7 +309,7 @@ function closeOf(code, open) {
 }
 
 // Comma-separated argument ranges [from, to] (inclusive) of the call whose "(" is at `open`.
-function callArgs(code, open) {
+export function callArgs(code, open) {
   const close = closeOf(code, open);
   const args = [];
   let depth = 0;
@@ -435,6 +439,71 @@ function blockEnds(code) {
   return (from) => (from < code.length ? regionEnd[regionOf[from]] : code.length - 1);
 }
 
+// Keywords that start a statement, so they end an expression before them
+// (`then` / `else` / `elseif` too, unless the expression is an if-expression).
+const STATEMENT_KEYWORDS = new Set(["local", "return", "for", "while", "repeat", "until", "do", "end", "break"]);
+// A token that can end an expression: a name or literal after it starts a new
+// statement (`x = f() y = 2`).
+const endsExpr = (t) => t.type === "name" || t.type === "number" || (t.type === "string" && !t.value.endsWith("{")) // `a{ opens interpolated code
+  || (t.type === "op" && (t.value === ")" || t.value === "]" || t.value === "}" || t.value === "..."))
+  || (t.type === "kw" && (t.value === "true" || t.value === "false" || t.value === "nil" || t.value === "end"));
+
+// The token after the expression that starts at `from`: it runs to a "," or
+// ";" at bracket depth 0, a statement that follows it on the same line, or
+// the end of its line. A function expression's body is part of it.
+function exprEnd(code, from) {
+  let e = from;
+  let depth = 0;
+  let ifs = 0;
+  for (; e < code.length; e++) {
+    const t = code[e];
+    const v = t.type === "op" ? t.value : null;
+    if (depth === 0 && e > from) {
+      if (t.type === "kw" && (STATEMENT_KEYWORDS.has(t.value) || (ifs === 0 && /^(?:then|else|elseif)$/.test(t.value)))) break;
+      if ((t.type === "name" || t.type === "number") && endsExpr(code[e - 1])) break;
+    }
+    if (t.type === "kw" && t.value === "function") e = functionEnd(code, e);
+    else if (t.type === "kw" && t.value === "if" && depth === 0) ifs++;
+    else if (v === "(" || v === "[" || v === "{") depth++;
+    else if (v === ")" || v === "]" || v === "}") {
+      if (depth === 0) break;
+      depth--;
+    } else if (depth === 0 && (v === "," || v === ";")) break;
+    if (depth === 0 && code[e + 1] && code[e + 1].line !== code[e].line) {
+      e++;
+      break;
+    }
+  }
+  return e;
+}
+
+// The names a `local` statement at `k` declares when it declares two or more,
+// [{at, name}], and the index of its "=" (-1 for none); null otherwise.
+// Types may follow each name (`local a: number, b: { string } = ...`).
+function localNames(code, k) {
+  const names = [];
+  let depth = 0;
+  let wantName = true;
+  for (let j = k + 1; j < code.length && j < k + 400; j++) {
+    const t = code[j];
+    const v = t.type === "op" ? t.value : null;
+    if (wantName) {
+      if (t.type !== "name") return null;
+      names.push({ at: j, name: t.value });
+      wantName = false;
+    } else if (v === "(" || v === "[" || v === "{" || v === "<") depth++;
+    else if (v === ")" || v === "]" || v === "}" || v === ">") depth--;
+    else if (depth === 0 && v === ",") wantName = true;
+    else if (depth === 0 && v === "=") return names.length > 1 ? { names, eq: j } : null;
+    else if (depth === 0 && (t.type === "kw" || v === ";")) break;
+    // a line break ends the declaration unless a type or the list goes on
+    const next = code[j + 1];
+    if (depth === 0 && !wantName && next && next.line !== t.line && !(next.type === "op" && /^(?:=|,|:|\||&|->|\?)$/.test(next.value))
+      && !(v && /^(?:,|:|\||&|->)$/.test(v))) break;
+  }
+  return names.length > 1 ? { names, eq: -1 } : null;
+}
+
 // Index of the "(" , "[" or "{" that opens the bracket closed at `close`.
 function openOf(code, close) {
   let depth = 0;
@@ -451,7 +520,7 @@ function openOf(code, close) {
 
 // The receiver expression that ends at `end` (the token before `:Method`):
 // names joined by "." / ":", calls and index brackets, back to where it starts.
-function receiverOf(code, end) {
+export function receiverOf(code, end) {
   let k = end;
   let start = end;
   while (k >= 0) {
@@ -475,9 +544,12 @@ function receiverOf(code, end) {
 /**
  * Everything the script rules share for one source: tokens, line views,
  * bindings (names bound to numbers, instances, HttpService, require), remote
- * handlers and the ProcessReceipt callback.
+ * handlers and the ProcessReceipt callback. `strictRequire` (the capability
+ * guard, lib/script-guard.mjs) judges every require argument as strictly as
+ * pcall(require, X): only an Instance path, a guarded loop or IsA variable, or
+ * a require-by-string path passes.
  */
-function analyze(source) {
+export function analyze(source, { strictRequire = false } = {}) {
   const all = tokenize(source);
   const code = all.filter((t) => t.type !== "comment");
   const views = lineViews(source, all);
@@ -512,27 +584,72 @@ function analyze(source) {
   const containerNames = new Set();
   const requireAliases = new Set(["require"]);
   const assigns = [];
+  // `a, b = e1, e2` and `local a, b: T = e1, e2`: each name target gets its
+  // own expression (none past the last one: a call's extra results)
+  const pairUp = (targets, eq) => {
+    let next = eq + 1;
+    for (const t of targets) {
+      let from = code.length;
+      let to = code.length - 1;
+      if (next > 0 && next < code.length) {
+        const end = exprEnd(code, next);
+        from = next;
+        to = end - 1;
+        next = code[end]?.type === "op" && code[end].value === "," ? end + 1 : -1;
+      }
+      if (t.name !== null) assigns.push({ name: t.name, at: t.at, from, to, line: code[t.at].line, field: false });
+    }
+  };
+  const pairedAt = new Set(); // "=" tokens whose targets were paired
+  for (let k = 0; k < code.length; k++) {
+    if (code[k].type !== "kw" || code[k].value !== "local") continue;
+    const decl = localNames(code, k);
+    if (!decl || decl.eq < 0) continue;
+    pairedAt.add(decl.eq);
+    pairUp(decl.names, decl.eq);
+  }
   for (let k = 0; k < code.length - 1; k++) {
     const t = code[k];
     if (t.type !== "name" || code[k + 1].value !== "=") continue;
     const prev = code[k - 1];
     if (prev && (prev.value === "." || prev.value === ":")) continue;
-    let e = k + 2;
-    let depth = 0;
-    const from = e;
-    for (; e < code.length; e++) {
-      const v = code[e].type === "op" ? code[e].value : null;
-      if (v === "(" || v === "[" || v === "{") depth++;
-      else if (v === ")" || v === "]" || v === "}") {
-        if (depth === 0) break;
-        depth--;
-      } else if (depth === 0 && (v === "," || v === ";")) break;
-      if (depth === 0 && code[e + 1] && code[e + 1].line !== code[e].line) {
-        e++;
-        break;
+    if (prev && prev.value === "," && !inTable[k]) {
+      // the last target of `a, b.c, d = ...`: walk back over the others
+      if (pairedAt.has(k + 1)) continue;
+      const targets = [{ at: k, name: t.value }];
+      let p = k - 1;
+      while (p > 0 && code[p].type === "op" && code[p].value === ",") {
+        const recv = receiverOf(code, p - 1);
+        const start = p - recv.length;
+        targets.unshift({ at: start, name: recv.length === 1 && recv[0].type === "name" ? recv[0].value : null });
+        p = start - 1;
       }
+      pairedAt.add(k + 1);
+      pairUp(targets, k + 1);
+      continue;
     }
-    assigns.push({ name: t.value, from, to: e - 1, line: t.line, field: inTable[k] });
+    const from = k + 2;
+    assigns.push({ name: t.value, at: k, from, to: exprEnd(code, from) - 1, line: t.line, field: inTable[k] });
+  }
+  // typed declarations, `local folder: Folder = script.Modules` (one name; the
+  // loop above skips them, as the token before "=" is the type)
+  for (let k = 0; k < code.length - 3; k++) {
+    const t = code[k];
+    const declarator = (t.type === "kw" && t.value === "local") || (t.type === "name" && t.value === "const");
+    if (!declarator || code[k + 1].type !== "name" || code[k + 2].value !== ":") continue;
+    let depth = 0;
+    let eq = -1;
+    for (let j = k + 3; j < code.length && j < k + 200; j++) {
+      const v = code[j].type === "op" ? code[j].value : null;
+      if (v === "(" || v === "[" || v === "{") depth++;
+      else if (v === ")" || v === "]" || v === "}") depth--;
+      else if (depth === 0 && v === "=") {
+        eq = j;
+        break;
+      } else if (depth === 0 && (v === "," || v === ";" || code[j].type === "kw")) break;
+    }
+    if (eq < 0) continue;
+    assigns.push({ name: code[k + 1].value, at: k + 1, from: eq + 1, to: exprEnd(code, eq + 1) - 1, line: code[k + 1].line, field: false });
   }
   // for-loop variables and function parameters rebind a name to a non-id
   for (let k = 0; k < code.length; k++) {
@@ -548,7 +665,19 @@ function analyze(source) {
     }
   }
   const exprTokens = (a) => code.slice(a.from, a.to + 1);
-  const bound = { numberNames, valueNames, fieldNumbers, instanceNames };
+  // script, game and workspace are the place's own Instances unless the source
+  // rebinds them: a parameter, a loop variable, a function of that name, or an
+  // assignment of anything but a root name (`local game = game` keeps it)
+  const reboundRoots = new Set([...otherNames].filter((n) => ROOT_NAMES.test(n)));
+  for (const a of assigns) {
+    if (a.field || !ROOT_NAMES.test(a.name)) continue;
+    if (!(a.to === a.from && code[a.from].type === "name" && ROOT_NAMES.test(code[a.from].value))) reboundRoots.add(a.name);
+  }
+  for (let k = 0; k < code.length - 2; k++) {
+    if (code[k].type === "kw" && code[k].value === "function" && ROOT_NAMES.test(code[k + 1].value) && code[k + 2].value === "(") reboundRoots.add(code[k + 1].value);
+  }
+  const bound = { numberNames, valueNames, fieldNumbers, instanceNames, reboundRoots };
+  const instanceStart = (tok) => tok?.type === "name" && (isRoot(bound, tok.value) || instanceNames.has(tok.value));
   const aliasAt = new Set(); // token index of `require` in `local r = require` (tracked as an alias)
   for (let pass = 0; pass < 2; pass++) {
     for (const a of assigns) {
@@ -564,7 +693,7 @@ function analyze(source) {
         // one target only: in `a, b = require, x` the alias would land on the wrong name
         if (code[a.from - 3]?.value !== ",") aliasAt.add(a.from);
       }
-      if (RESERVED_NAMES.test(a.name)) continue;
+      if (RESERVED_NAMES.test(a.name) && !reboundRoots.has(a.name)) continue;
       const kind = exprKind(bound, toks);
       if (kind === "id") {
         const lit = toks.length === 1 && first.type === "number" ? numberValue(first.value)
@@ -580,8 +709,12 @@ function analyze(source) {
       const vals = toks.map((x) => (x.type === "string" ? stringBody(x) : x.value));
       if (vals.includes("HttpService") || (first.type === "name" && httpNames.has(first.value) && toks.length === 1)) httpNames.add(a.name);
       if (vals.some((v) => CONTAINERS.has(v)) || (toks.length === 1 && containerNames.has(first.value))) containerNames.add(a.name);
-      if (first.type === "name" && (/^(?:script|game|workspace|Workspace)$/.test(first.value) || instanceNames.has(first.value))) instanceNames.add(a.name);
+      a.instance = true;
+      if (instanceStart(first)) instanceNames.add(a.name);
       else if (vals.some((v) => /^(?:WaitForChild|FindFirstChild|FindFirstChildOfClass|FindFirstChildWhichIsA|FindFirstAncestor|GetService|new|Clone)$/.test(v))) instanceNames.add(a.name);
+      // `if c then ServerStorage else ReplicatedStorage`: an Instance when every branch is one
+      else if (first.type === "kw" && first.value === "if" && ifBranches(toks)?.every((b) => instanceStart(b[0])) === true) instanceNames.add(a.name);
+      else a.instance = toks.length === 1 && first.type === "kw" && first.value === "nil";
     }
   }
   // a name bound to an id in one place and to something else in another may
@@ -599,7 +732,8 @@ function analyze(source) {
     declAt.set(k, code[k].value);
     binds.set(code[k].value, (binds.get(code[k].value) ?? 0) + 1);
   };
-  for (const a of assigns) if (!a.field && code[a.from - 2]?.type === "name") declare(a.from - 2);
+  for (const a of assigns) if (!a.field && code[a.at]?.type === "name") declare(a.at);
+  const bareLocals = new Map(); // name -> how many `local name` (no value: nil) declare it
   for (let k = 0; k < code.length; k++) {
     const t = code[k];
     if (t.type !== "kw") continue;
@@ -619,10 +753,24 @@ function analyze(source) {
         if (v === "(" || v === "{" || v === "[") depth++;
         else if (v === ")" || v === "}" || v === "]") depth--;
         else if (depth === 0 && v === "=") break;
-        else if (depth === 0 && code[j].type === "name" && (code[j - 1].value === "," || j === k + 1) && !declAt.has(j)) declare(j);
+        else if (depth === 0 && code[j].type === "name" && (code[j - 1].value === "," || j === k + 1) && !declAt.has(j)) {
+          declare(j);
+          bareLocals.set(code[j].value, (bareLocals.get(code[j].value) ?? 0) + 1);
+        }
       }
     }
   }
+  // a name every binding of which is an Instance path (or nil): it never holds an id
+  const instanceOnly = (name) => {
+    if (!instanceNames.has(name) || numberNames.has(name) || valueNames.has(name)) return false;
+    let n = 0;
+    for (const a of assigns) {
+      if (a.field || a.name !== name) continue;
+      if (!a.instance) return false;
+      n++;
+    }
+    return n > 0 && binds.get(name) === n + (bareLocals.get(name) ?? 0);
+  };
   // guards: token ranges where a name surely holds an instance, so pcall(require,
   // name) there loads a module of the place, not an id: the value variable of a
   // loop over a GetChildren() / GetDescendants() call on an instance; the branch
@@ -633,8 +781,34 @@ function analyze(source) {
   // or assignment of the name inside the range ends the guard.
   const guards = [];
   const branchEnd = blockEnds(code);
-  const trustedRoot = (tok) => tok?.type === "name" && (/^(?:script|game|workspace|Workspace)$/.test(tok.value)
-    || (instanceNames.has(tok.value) && binds.get(tok.value) === 1 && !numberNames.has(tok.value) && !valueNames.has(tok.value)));
+  const trustedRoot = (tok) => tok?.type === "name" && (isRoot(bound, tok.value) || instanceOnly(tok.value));
+  const isOpTok = (t, v) => t?.type === "op" && t.value === v;
+  // A local bound once to <trusted path>:GetChildren() / :GetDescendants() and
+  // only read after that (iterated, counted, indexed), so it holds Instances.
+  const childList = (name) => {
+    if (binds.get(name) !== 1) return false;
+    const a = assigns.find((x) => !x.field && x.name === name);
+    const n = a ? a.to : -1;
+    if (!a || n - a.from < 4 || !isOpTok(code[n], ")") || !isOpTok(code[n - 1], "(") || !isOpTok(code[n - 3], ":")
+      || !/^(?:GetChildren|GetDescendants)$/.test(code[n - 2].value)) return false;
+    const recv = receiverOf(code, n - 4);
+    if (n - 3 - recv.length !== a.from || !trustedRoot(recv[0])) return false;
+    for (let k = 0; k < code.length; k++) {
+      const t = code[k];
+      if (t.type !== "name" || t.value !== name || k === a.at) continue;
+      const prev = code[k - 1];
+      const next = code[k + 1];
+      if (isOpTok(prev, ".") || isOpTok(prev, ":") || isOpTok(prev, "#") || (inTable[k] && isOpTok(next, "="))) continue;
+      if (prev?.value === "in" && next?.value === "do") continue;
+      if (isOpTok(prev, "(") && /^i?pairs$/.test(code[k - 2]?.value ?? "") && isOpTok(next, ")")) continue;
+      if (isOpTok(next, "[")) {
+        const after = code[closeOf(code, k + 1) + 1];
+        if (!isOpTok(after, "=") && !(isOpTok(after, ",") && enclosing[k] === -1)) continue;
+      }
+      return false; // written to, or handed to something that may write to it
+    }
+    return true;
+  };
   for (let k = 0; k < code.length; k++) {
     const t = code[k];
     if (t.type !== "kw") continue;
@@ -651,6 +825,10 @@ function analyze(source) {
           if (trustedRoot(receiverOf(code, e - 2)[0])) fromInstances = true;
         }
       }
+      // `for _, m in list do` / `in ipairs(list)`, list holding such a call's result
+      const iter = code.slice(j + 1, e);
+      const listName = iter.length === 1 ? iter[0] : iter.length === 4 && /^i?pairs$/.test(iter[0].value) && isOpTok(iter[1], "(") && isOpTok(iter[3], ")") ? iter[2] : null;
+      if (!fromInstances && listName?.type === "name" && childList(listName.value)) fromInstances = true;
       if (fromInstances && e < code.length) guards.push({ name: vars[1], from: e, to: branchEnd(e + 1) });
     } else if (t.value === "if" || t.value === "elseif") {
       let j = k + 1;
@@ -715,7 +893,8 @@ function analyze(source) {
     || code.some((t, k) => t.value === "script" && t.type === "name" && code[k - 1]?.type === "kw" && code[k - 1].value === "local");
   return {
     source, all, code, views, strings, assigns, inTable, enclosing, parenOpen, aliasAt, declAt, binds, guards, scriptRebound, numberNames,
-    valueNames, fieldNumbers, instanceNames, httpNames, containerNames, requireAliases, handlers, receipt,
+    valueNames, fieldNumbers, instanceNames, httpNames, containerNames, requireAliases, handlers, receipt, strictRequire, reboundRoots,
+    instanceOnly,
   };
 }
 
@@ -776,6 +955,56 @@ const LOOKUP_CALLS = /^(?:WaitForChild|FindFirstChild|FindFirstChildOfClass|Find
 const ID_LOADERS = /^(?:tonumber|LoadAsset|LoadAssetVersion|LoadAssetAsync|GetObjects)$/;
 // Names that are never rebound to an id.
 const RESERVED_NAMES = /^(?:script|game|workspace|Workspace|plugin|shared|_G|require)$/;
+// The names an Instance path starts from.
+const ROOT_NAMES = /^(?:script|game|workspace|Workspace)$/;
+// A root name the source doesn't rebind (analyze's reboundRoots).
+const isRoot = (ctx, name) => ROOT_NAMES.test(name) && !ctx.reboundRoots?.has(name);
+
+// The value of each branch of an if-expression `if c then A elseif d then B
+// else C`, as token lists, or null when it isn't one.
+function ifBranches(toks) {
+  if (toks[0]?.type !== "kw" || toks[0].value !== "if") return null;
+  const out = [];
+  let depth = 0;
+  let from = -1;
+  for (let k = 1; k < toks.length; k++) {
+    const t = toks[k];
+    if (t.type === "op" && (t.value === "(" || t.value === "[" || t.value === "{")) depth++;
+    else if (t.type === "op" && (t.value === ")" || t.value === "]" || t.value === "}")) depth--;
+    else if (depth === 0 && t.type === "kw") {
+      if (t.value === "if") return null; // a nested if-expression
+      if (t.value === "then" || t.value === "else") {
+        if (from >= 0) out.push(toks.slice(from, k));
+        from = k + 1;
+      } else if (t.value === "elseif") {
+        if (from >= 0) out.push(toks.slice(from, k));
+        from = -1;
+      }
+    }
+  }
+  if (from < 0 || from >= toks.length) return null;
+  out.push(toks.slice(from));
+  return out.length >= 2 && out.every((b) => b.length) ? out : null;
+}
+
+// An expression without a type cast or brackets around all of it: `(X) :: any` -> X.
+export function unwrapped(toks) {
+  let out = toks;
+  for (let round = 0; round < 8; round++) {
+    let depth = 0;
+    let cast = -1;
+    for (let k = 0; k < out.length && cast < 0; k++) {
+      const v = out[k].type === "op" ? out[k].value : null;
+      if (v === "(" || v === "[" || v === "{") depth++;
+      else if (v === ")" || v === "]" || v === "}") depth--;
+      else if (depth === 0 && v === "::") cast = k;
+    }
+    if (cast > 0) out = out.slice(0, cast);
+    else if (out.length > 2 && out[0].type === "op" && out[0].value === "(" && closeOf(out, 0) === out.length - 1) out = out.slice(1, -1);
+    else break;
+  }
+  return out;
+}
 
 // What an expression yields when it isn't an instance:
 // - "id": a number literal, tonumber, GetAttribute, a loader called with an id,
@@ -818,7 +1047,7 @@ function exprKind(ctx, toks) {
       else if (ID_LOADERS.test(t.value) && t.value !== "tonumber" && outer[k + 1]?.value === "(") return "id";
       else {
         const root = outer[0];
-        const instanceRoot = root?.type === "name" && (/^(?:script|game|workspace|Workspace)$/.test(root.value) || ctx.instanceNames.has(root.value));
+        const instanceRoot = root?.type === "name" && (isRoot(ctx, root.value) || ctx.instanceNames.has(root.value));
         if (!instanceRoot && (ctx.fieldNumbers.get(t.value) ?? 0) >= 100000) found = "id";
         else if (k === outer.length - 1 && /^(?:Value|MinValue|MaxValue)$/.test(t.value)) kind = "value";
       }
@@ -829,17 +1058,21 @@ function exprKind(ctx, toks) {
   return kind;
 }
 
+// A require-by-string path: it names a module in the place, never an id.
+const REQUIRE_PATH = /^(?:\.\.?\/|@self(?:\/|$)|@game(?:\/|$))/;
+
 // What a require argument loads when it isn't a ModuleScript inside the asset:
-// "id", "value", or "unknown" for pcall(require, X) (`strict`) when X isn't
-// plainly an instance path (or a name guarded at `at` as an instance). Null
-// for a local module.
+// "id", "value", or "unknown" for pcall(require, X) (`strict`, or every
+// require under ctx.strictRequire) when X isn't plainly an instance path (or a
+// name guarded at `at` as an instance) or a require-by-string path. Null for a
+// local module.
 function remoteArg(ctx, toks, strict, at) {
   if (!toks.length) return null;
   const kind = exprKind(ctx, toks);
-  if (kind || !strict) return kind;
-  const first = outsideIndex(toks)[0];
-  const local = first?.type === "name" && (/^(?:script|game|workspace|Workspace)$/.test(first.value) || ctx.instanceNames.has(first.value)
-    || guarded(ctx, first.value, at));
+  if (kind || !(strict || ctx.strictRequire)) return kind;
+  if (toks.length === 1 && toks[0].type === "string" && REQUIRE_PATH.test(stringBody(toks[0]))) return null;
+  const first = outsideIndex(unwrapped(toks))[0];
+  const local = first?.type === "name" && (isRoot(ctx, first.value) || ctx.instanceOnly(first.value) || guarded(ctx, first.value, at));
   return local ? null : "unknown";
 }
 
@@ -1741,11 +1974,18 @@ function finding(rule, node, path, line, extra = {}) {
 
 /** Findings for one script source at `path`. */
 function judgeScript(source, path, node) {
-  const ctx = analyze(source);
+  return scriptFindings(analyze(source), path, node);
+}
+
+/**
+ * The script rules' findings for a source analyze() returned, or only those of
+ * the rule ids in `only` (a Set).
+ */
+export function scriptFindings(ctx, path, node = null, only = null) {
   ctx.path = path;
   const out = [];
   for (const rule of RULES) {
-    if (rule.applies_to !== "script") continue;
+    if (rule.applies_to !== "script" || (only && !only.has(rule.id))) continue;
     let hits;
     if (rule.regex) {
       const lines = ctx.views[rule.view ?? "code"];
@@ -1884,8 +2124,18 @@ export function judgeBudgetMs(input) {
  * `timeoutMs` is given. A timeout or a worker error gives verdict `reject`,
  * never `clean`.
  */
-export function judge(input, { mode = "scan", timeoutMs } = {}) {
+export async function judge(input, { mode = "scan", timeoutMs } = {}) {
   timeoutMs = timeoutMs ?? judgeBudgetMs(input);
+  const r = await inWorker(new URL(import.meta.url), { vetJob: true, input, mode }, timeoutMs);
+  return "result" in r ? r.result : failedResult(r.timeout ? "judge_timeout" : "collect_failed", r.failed, mode);
+}
+
+/**
+ * Run the worker entry of the module at `url` on `data` within `timeoutMs`:
+ * {result} with the message it posts, or {failed, timeout?} when it times out,
+ * throws or exits first. The worker is terminated either way.
+ */
+export function inWorker(url, data, timeoutMs) {
   return new Promise((resolve) => {
     let done = false;
     let worker;
@@ -1896,16 +2146,16 @@ export function judge(input, { mode = "scan", timeoutMs } = {}) {
       if (worker) worker.terminate().catch(() => {});
       resolve(r);
     };
-    const timer = setTimeout(() => finish(failedResult("judge_timeout", `${timeoutMs} ms`, mode)), timeoutMs);
+    const timer = setTimeout(() => finish({ failed: `${timeoutMs} ms`, timeout: true }), timeoutMs);
     try {
-      worker = new Worker(new URL(import.meta.url), { workerData: { vetJob: true, input, mode } });
+      worker = new Worker(url, { workerData: data });
     } catch (e) {
-      finish(failedResult("collect_failed", `judge worker: ${e.message}`, mode));
+      finish({ failed: `judge worker: ${e.message}` });
       return;
     }
-    worker.once("message", (r) => finish(r));
-    worker.once("error", (e) => finish(failedResult("collect_failed", `judge error: ${e.message}`, mode)));
-    worker.once("exit", (code) => finish(failedResult("collect_failed", `judge exited (${code})`, mode)));
+    worker.once("message", (r) => finish({ result: r }));
+    worker.once("error", (e) => finish({ failed: `judge error: ${e.message}` }));
+    worker.once("exit", (code) => finish({ failed: `judge exited (${code})` }));
   });
 }
 
