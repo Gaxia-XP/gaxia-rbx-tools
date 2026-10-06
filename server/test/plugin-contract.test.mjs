@@ -31,6 +31,18 @@ test("the mesh tool's op list matches the plugin's MESH_OPS", async () => {
   assert.deepEqual([...named, ...looped].sort(), [...MESH_OPS].sort());
 });
 
+test("the plugin reads the hash guard fields the server sends and reports the hashes it learns from", () => {
+  for (const command of ["read_script", "script_write", "script_edit", "script_revert"]) assert.ok(handlers.has(command), command);
+  // lib/actions.mjs and lib/script-hashes.mjs send these; the plugin must read them under the same names.
+  for (const field of ["t.expected_hash", "t.expected_hash_source", "payload.to_hash", "expectedOf(item, force)", "expectedOf(payload, force)"]) {
+    assert.ok(lua.includes(field), field);
+  }
+  // read_script and every write result carry `hash` (and the plugin path), which the session map remembers.
+  assert.match(lua, /\n\s+hash = hash,\n\s+open_in_editor = openInEditor\(inst\),/);
+  assert.match(lua, /entry\.hash = fnv1a\(r\.after\)/);
+  assert.match(lua, /return \{ path = path, lines = lineCount\(src\), hash = hash, created = true \}/);
+});
+
 test("the Studio plugin version matches the server version", () => {
   const plugin = lua.match(/local PLUGIN_VERSION = "([^"]+)"/)?.[1];
   const server = read("server/server.mjs").match(/const SERVER_VERSION = "([^"]+)"/)?.[1];

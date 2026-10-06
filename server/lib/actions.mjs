@@ -221,14 +221,37 @@ function environment(a) {
   }
 }
 
+// Script hashes (read_script's `hash`): 8 hex digits, sent lowercase. "" counts as not given.
+const HASH = /^[0-9a-f]{8}$/i;
+const badHash = (v) => has(v) && !(typeof v === "string" && HASH.test(v));
+const hashArg = (v) => (has(v) ? v.toLowerCase() : undefined);
+const hashError = (act, field) => ({
+  kind: "error",
+  error: `script ${act}: ${field} must be an 8-hex-digit \`hash\` from explore read_script or a write result.`,
+});
+
 function script(a) {
   switch (a.action) {
-    case "write":
+    case "write": {
       if (!isList(a.items)) return missing("script", "write", "`items`", "[{path, source}] or [{parent, name, type, source}]");
-      return plugin("script_write", { items: a.items, force: a.force === true });
+      // A call-level hash would guard no item: say so rather than drop it.
+      if (has(a.expected_hash)) return { kind: "error", error: "script write: put expected_hash on each item ({path, source, expected_hash}), not on the call." };
+      const bad = a.items.findIndex((item) => item && typeof item === "object" && badHash(item.expected_hash));
+      if (bad >= 0) return hashError("write", `items[${bad}].expected_hash`);
+      const items = a.items.map((item) => (item && typeof item === "object" && "expected_hash" in item
+        ? clean({ ...item, expected_hash: hashArg(item.expected_hash) })
+        : item));
+      return plugin("script_write", { items, force: a.force === true });
+    }
     case "edit":
       if (!has(a.path) || !isList(a.edits)) return missing("script", "edit", "`path` and `edits`");
-      return plugin("script_edit", { path: a.path, edits: a.edits, force: a.force === true });
+      if (badHash(a.expected_hash)) return hashError("edit", "expected_hash");
+      return plugin("script_edit", clean({ path: a.path, edits: a.edits, force: a.force === true, expected_hash: hashArg(a.expected_hash) }));
+    case "revert":
+      if (!has(a.path) || !has(a.to_hash)) return missing("script", "revert", "`path` and `to_hash`", "to_hash is a `hash` from explore read_script or a write result.");
+      if (badHash(a.to_hash)) return hashError("revert", "to_hash");
+      if (badHash(a.expected_hash)) return hashError("revert", "expected_hash");
+      return plugin("script_revert", clean({ path: a.path, to_hash: hashArg(a.to_hash), expected_hash: hashArg(a.expected_hash) }));
     case "check":
       if (!has(a.source) && !has(a.path)) return missing("script", "check", "`source` or `path`");
       return plugin("script_check", clean({ source: a.source, path: a.path }));

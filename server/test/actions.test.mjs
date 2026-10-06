@@ -58,6 +58,7 @@ const CASES = {
   script: {
     write: [{ items: [{ path: "ServerScriptService.Main", source: "print(1)" }] }, "plugin:script_write"],
     edit: [{ path: "ServerScriptService.Main", edits: [{ find: "1", replace: "2" }] }, "plugin:script_edit"],
+    revert: [{ path: "ServerScriptService.Main", to_hash: "811c9dc5" }, "plugin:script_revert"],
     check: [{ source: "print(1)" }, "plugin:script_check"],
     run: [{ code: "return 1" }, "plugin:run_luau"],
   },
@@ -197,6 +198,12 @@ test("incomplete calls fail fast with the missing parameter", () => {
     ["build", { action: "pivot", paths: ["A"] }, /one of position, rotation, look_at, offset, rotate/],
     ["terrain", { action: "clear" }, /`all:true`/],
     ["script", { action: "edit", path: "A" }, /`path` and `edits`/],
+    ["script", { action: "revert", path: "A" }, /`path` and `to_hash`/],
+    ["script", { action: "revert", to_hash: "811c9dc5" }, /`path` and `to_hash`/],
+    ["script", { action: "revert", path: "A", to_hash: "H1" }, /to_hash must be an 8-hex-digit `hash`/],
+    ["script", { action: "edit", path: "A", edits: [{ find: "a", replace: "b" }], expected_hash: "abc" }, /expected_hash must be an 8-hex-digit/],
+    ["script", { action: "write", items: [{ path: "A", source: "x" }, { path: "B", source: "y", expected_hash: 5 }] }, /items\[1\]\.expected_hash must be/],
+    ["script", { action: "write", items: [{ path: "A", source: "x" }], expected_hash: "811c9dc5" }, /put expected_hash on each item/],
     ["ui", { action: "build" }, /missing `tree`/],
     ["ui", { action: "export" }, /missing `path`/],
     ["animation", { action: "rig", kind: "custom" }, /`root` and `joints`/],
@@ -253,6 +260,25 @@ test("uikit args: a spec sent as JSON text is parsed, replace takes true/false, 
   assert.deepEqual(translate("uikit", { action: "build", spec: { use: "Bar", label: "HP" } }).args, { spec: { use: "Bar", label: "HP" } });
   assert.deepEqual(translate("uikit", { action: "check", path: "StarterGui.Shop", theme: "x" }).args, { path: "StarterGui.Shop" });
   assert.deepEqual(translate("uikit", { action: "catalog", component: "Panel", theme: "candy-night" }).args, { component: "Panel", theme: "candy-night" });
+});
+
+test("script hash guard: expected_hash, to_hash and force reach the plugin", () => {
+  const edits = [{ find: "a", replace: "b" }];
+  assert.deepEqual(translate("script", { action: "edit", path: "A", edits, expected_hash: "ABCDEF01", force: true }).payload,
+    { path: "A", edits, force: true, expected_hash: "abcdef01" });
+  assert.deepEqual(translate("script", { action: "edit", path: "A", edits }).payload, { path: "A", edits, force: false });
+  assert.deepEqual(translate("script", { action: "edit", path: "A", edits, expected_hash: "" }).payload, { path: "A", edits, force: false });
+  const write = translate("script", {
+    action: "write", force: true,
+    items: [{ path: "A", source: "x", expected_hash: "0A1B2C3D" }, { parent: "ServerScriptService", name: "B", source: "y" }, { path: "C", source: "z", expected_hash: "" }],
+  }).payload;
+  assert.deepEqual(write, {
+    force: true,
+    items: [{ path: "A", source: "x", expected_hash: "0a1b2c3d" }, { parent: "ServerScriptService", name: "B", source: "y" }, { path: "C", source: "z" }],
+  });
+  assert.deepEqual(translate("script", { action: "revert", path: "A", to_hash: "811C9DC5", expected_hash: "e40c292c" }).payload,
+    { path: "A", to_hash: "811c9dc5", expected_hash: "e40c292c" });
+  assert.deepEqual(translate("script", { action: "revert", path: "A", to_hash: "811c9dc5" }).payload, { path: "A", to_hash: "811c9dc5" });
 });
 
 test("payload details: defaults and renamed fields", () => {

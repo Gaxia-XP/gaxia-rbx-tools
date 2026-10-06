@@ -229,7 +229,7 @@ You → Orchestrator (Claude Code) → ตกลงดีไซน์กับ�
 | `build` | `align` · `drop` · `pivot` · `group` · `csg` · `weld` · `collision` · `voxels` · `scatter` · `lint` |
 | `terrain` | `fill` · `replace` · `clear` · `generate` |
 | `environment` | `apply` · `inspect` |
-| `script` | `write` · `edit` · `check` · `run` |
+| `script` | `write` · `edit` · `revert` · `check` · `run` |
 | `ui` | `build` · `style` · `theme` · `lint` · `inspect` |
 | `animation` | `rig` · `joints` · `create` · `preview` · `stop` · `info` · `publish` |
 | `vfx` | `create` · `emit` · `presets` |

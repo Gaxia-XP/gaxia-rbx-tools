@@ -49,6 +49,13 @@ function meshOp(name) {
   return op[0];
 }
 
+// One command handler, handlers[name], up to its closing `end`.
+function handler(name) {
+  const h = new RegExp(`^handlers\\.${name} = function[\\s\\S]*?^end\\n`, "m").exec(src);
+  if (!h) throw new Error(`handlers.${name} not found in the plugin`);
+  return h[0];
+}
+
 // A Luau string literal: JSON's escapes are Luau's, except \uXXXX.
 function luaString(text) {
   const lit = JSON.stringify(text);
@@ -99,6 +106,24 @@ export const chunks = {
   export: () => [...EXPORT_HELPERS.map(grab), read(join(here, "export.test.luau"))].join("\n"),
   // uikit's kit ops: name suggestions and value comparison, also plain Luau.
   kit: () => [...["splitPath", "kitDistance", "kitNear", "kitSame", "kitMissing", "kitJoin", "KIT_FACES", "kitFace"].map(grab), read(join(here, "kit.test.luau"))].join("\n"),
+  // script hash guard: hash, CRLF, snapshot LRU, diffs, conflicts, whitespace matches, near misses.
+  scriptguard: () => [
+    ...["lineCount", "lfText", "fnv1a", "newSnapshotCache", "scriptSnapshots"].map(grab), // shared helpers
+    ...["plainReplace", "countPlain", "CONFLICT_HINT", "NEAR_SECONDS", "differingLines", "clip", "linesAround", "conflictResult", "expectedOf",
+      "squash", "indentOf", "blockLines", "whitespaceMatches", "reindent", "boundedDistance", "nearLines", "applyEdits", "editTarget"].map(grab), // script
+    read(join(here, "script-guard.test.luau")),
+  ].join("\n"),
+  // script writer: writeScriptSource and the script handlers against a fake
+  // ScriptEditorService, clock and task library (script-writer.mocks.luau).
+  scriptwriter: () => [
+    read(join(here, "script-writer.mocks.luau")),
+    ...["pathOf", "listOf", "lineCount", "readProp", "lfText", "readScriptSource", "openInEditor", "fnv1a", "newSnapshotCache", "scriptSnapshots"].map(grab), // shared helpers
+    ...["syntaxCheck", "contextLines", "SCRIPT_CLASSES", "plainReplace", "countPlain", "WRITE_SECONDS", "RETRY_DELAYS", "PERMISSION_HINT", "CONFLICT_HINT",
+      "NEAR_SECONDS", "differingLines", "clip", "linesAround", "conflictResult", "unsavedConflict", "expectedOf", "squash", "indentOf", "blockLines",
+      "whitespaceMatches", "reindent", "boundedDistance", "nearLines", "applyEdits", "editTarget", "writeScriptSource", "recordWrite", "newScriptEntry"].map(grab), // script
+    ...["script_write", "script_edit", "script_revert"].map(handler),
+    read(join(here, "script-writer.test.luau")),
+  ].join("\n"),
   // build lint: the scene checks' geometry, plain Luau.
   scene: () => [read(join(here, "mocks.luau")), ...SCENE_HELPERS.map(grab), read(join(here, "scene.test.luau"))].join("\n"),
   // mesh kit: the geometry behind the mesh tool; the same chunk minus the mocks runs inside Studio.
