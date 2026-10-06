@@ -23,7 +23,7 @@ Each tool is one discipline; `action` picks the operation. A call missing a para
 | `terrain` | `fill`, `replace`, `clear`, `generate` |
 | `environment` | `apply` (presets + overrides), `inspect` |
 | `script` | `write`, `edit`, `check`, `run` |
-| `ui` | `build`, `style`, `theme`, `lint`, `inspect` |
+| `ui` | `build`, `style`, `theme`, `lint`, `inspect`, `export` |
 | `animation` | `rig`, `joints`, `create`, `preview`, `stop`, `info`, `publish` |
 | `vfx` | `create`, `emit`, `presets` |
 | `audio` | `preview`, `create`, `inspect`, `stop` |
@@ -34,6 +34,8 @@ Each tool is one discipline; `action` picks the operation. A call missing a para
 | `design` (local) | `fetch`, `generate`, `sketch`, `list`, `show` |
 | `monetize` (Open Cloud) | `list`, `create`, `update`, `check`, `settings` (products, passes, server size, §12) |
 | `uikit` | `catalog`, `build`, `check`, `retheme` (the UI kit; its gates are the `ui-kit` skill) |
+
+`design` keeps its board in `ROBLOX_MCP_REFS_DIR` (default `%LOCALAPPDATA%/Roblox-MCP/refs`); `design list` returns that `dir`, and every result gives each image's absolute `file` path (use it for `blender_view reference` or `asset upload`).
 
 ## 2. Paths
 
@@ -137,6 +139,7 @@ Every write is one undo step.
 - Asset ids (models, sounds, images, animations) come from the user, `asset search` (the Creator Store), or an upload, and are checked with `asset info` or `audio preview`. Never invent one.
 - `asset search` shows only free assets by verified creators unless you ask otherwise; a paid asset can't be inserted until the user buys it.
 - `asset insert` takes the user's own assets and any free Creator Store model, mesh part, or decal. It lands where it was saved (move it with `build pivot`/`drop`) and lists every script inside. Its `flags` match about ten known risky patterns, so an unflagged script isn't a safe one. Put store assets through the `asset-vetting` skill's gates before any playtest.
+- Using `asset search` results by `category`: Model, MeshPart, and Decal go through `asset insert` (a decal returns the `image` id); Audio is never inserted (`audio preview`, then `audio create`); a Video id goes in `VideoFrame.Video`; a FontFamily id goes in a `FontFace` as `{family: "rbxassetid://<id>"}`.
 
 ## 10. Gotchas
 
@@ -153,7 +156,9 @@ Every write is one undo step.
 - `build lint` paths climb slopes up to 89° (a default Humanoid's MaxSlopeAngle), while `explore pathfind` defaults to 45°. A slope between them is walkable in lint and `NoPath` in pathfind.
 - `script check` catches syntax errors and a few deprecated patterns, not `--!strict` type errors.
 - `playtest console since_seconds` has 1-second granularity; prefer `console clear:true` right before a run.
-- Burst VFX presets show nothing until emitted (`vfx emit`).
+- Burst VFX presets (explosion, hit, dust, confetti, light_flash) show nothing until emitted (`vfx emit`). Their emitters carry an `EmitCount` attribute, so scripts play them with `emitter:Emit(emitter:GetAttribute("EmitCount"))`.
+- `build lint` issues: `hover_gap` is a part, or a group of touching parts, 0.05–0.5 studs above a surface; an anchored structure higher than that with nothing holding it up is `floating`. Loose parts are unanchored parts nothing holds. The attribute `FloatsOnPurpose = true` (floating, hover gaps) or `OverlapsOnPurpose = true` (hidden, poke-through, clipping parts) on a part, or on a model or folder it is in, skips it; parts at Transparency 0.9 or more never count as overlaps. `shadow_lights` flags 5+ shadow-casting lights reaching one spot. The part budget counts all of Workspace even when `paths` is one zone: 5,000 parts for a small map, 20,000 for a large one.
+- `playtest walk`'s NPC jumps at the edge before each jump waypoint of its path.
 
 ## 11. Meshes (`mesh`)
 
@@ -173,7 +178,7 @@ Every write is one undo step.
 - **Playtests and live games** show unpublished mesh parts as boxes. `mesh publish` uploads the mesh as a Mesh asset so it shows everywhere. The asset belongs to the place's owner (the group, in a group place), uses the upload quota, and goes through moderation: **ask the user before every publish**. An edit after publishing shows only in Studio until the next publish (the edit's `warnings` say so; undo goes back to the published mesh).
 - **Budget:** 20,000 triangles (a quad counts 2) and 60,000 vertices per part. `subdivide` turns every face into quads: each level is 4× the triangles on quads and 6× on triangles (only the first level meets triangles). Split bigger models into several parts.
 - **Quads first.** Box, plane, torus, and the default (`kind: "quad"`) sphere are all quads. Triangles: cone tips (a default cone is all triangles), the centers of cylinder and cone caps, capsule and `kind: "uv"` sphere poles, wedge ends, and `kind: "ico"` spheres. `subdivide`, `inset`, `extrude`, and `smooth` behave best on quads. `triangulate` only when you need it.
-- **`where`** narrows an op; its keys combine (all must match): `sphere {center, radius}` with `falloff` (`smooth`, `sphere`, `root`, `sharp`, `linear`, `constant`) for a soft edge, `box {min, max}` (or `{center, size}`), `above`/`below` a height (`axis` for x or z), `side: "top"` (faces pointing that way within `angle`, default 45°; `"sides"` = walls), `normal: [x,y,z]`, `random: 0.3` (keep that share, `seed`), `blend` (studs of soft edge for box/above/below), `invert`.
+- **`where`** narrows an op; its keys combine (all must match): `sphere {center, radius}` with `falloff` (`smooth`, `sphere`, `root`, `sharp`, `linear`, `constant`) for a soft edge, `box {min, max}` (or `{center, size}`), `above`/`below` a height (`axis` for x or z), `side` (`top` +Y, `bottom` -Y, `front` -Z, `back` +Z, `right` +X, `left` -X: faces pointing that way within `angle`, default 45°; `"sides"` = walls; any other name is refused), `normal: [x,y,z]`, `random: 0.3` (keep that share, `seed`), `blend` (studs of soft edge for box/above/below), `invert`.
 - **Sculpt** with `stroke`: `points` in mesh space along the stroke, `radius`, `amount` in studs (or `strength` 0–1), `symmetry: "x"` for faces and bodies, `invert` to dig in. `grab` moves the area by `offset`.
 - **`mirror`** makes the mesh symmetric across `axis` = 0. `side` is the half that is kept: `"+"` (default) or `"-"`, never a `where` side name like `"left"`. `cut: false` adds a mirrored copy instead of replacing the other half.
 - **Color.** Vertex colors multiply the part's `Color`. The first color op (`paint`, `gradient`, `cavity`, `color_noise`, a colored `add`) copies the part's color into the vertex colors and sets the part white, so unpainted faces keep their look. `paint mode: "faces"` gives hard color regions (low-poly), `mode: "verts"` blends; `gradient`, `cavity` (dark crevices), and `color_noise` add depth.
