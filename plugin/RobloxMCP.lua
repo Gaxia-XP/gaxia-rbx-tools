@@ -4473,8 +4473,18 @@ handlers.build_lint = function(payload)
             hides[i] = block[i] and p.Transparency <= LINT.HIDE_ALPHA
                 and p.Material ~= Enum.Material.Glass and p.Material ~= Enum.Material.ForceField
         end
+        -- Is point p inside box b?
+        local function holds(b: any, p: Vector3): boolean
+            local q = p - b.c
+            return math.abs(q:Dot(b.ax[1])) <= b.h[1] + 1e-3 and math.abs(q:Dot(b.ax[2])) <= b.h[2] + 1e-3
+                and math.abs(q:Dot(b.ax[3])) <= b.h[3] + 1e-3
+        end
         local function vec(v: Vector3): string
-            return string.format("[%.2f, %.2f, %.2f]", v.X, v.Y, v.Z)
+            local function r2(x: number): number
+                local r = math.round(x * 100) / 100
+                return if r == 0 then 0 else r -- no "-0.00"
+            end
+            return string.format("[%.2f, %.2f, %.2f]", r2(v.X), r2(v.Y), r2(v.Z))
         end
 
         -- hidden_part: a visible part almost wholly inside opaque block parts.
@@ -4513,10 +4523,32 @@ handlers.build_lint = function(payload)
                 end
             end
         end
+        -- A face that lies on a hider's surface, looks different and isn't
+        -- pressed against anything shows (z_fighting names it).
+        local function showsAFace(i: number, list: { number }): boolean
+            for _, j in ipairs(list) do
+                if looksDifferent(parts[i], parts[j]) then
+                    for _, face in ipairs(coplanarFaces(boxes[i], boxes[j], LINT.PLANE_EPS)) do
+                        if face.area > LINT.MIN_AREA and not hidden(face, parts[i], parts[j]) then
+                            return true
+                        end
+                    end
+                end
+            end
+            return false
+        end
         local hiddenPart: { [number]: boolean } = {}
         for i = 1, n do
             local list = hidersOf[i]
             if not list then
+                continue
+            end
+            -- (cheap first: a part whose middle is out in the open shows)
+            local covered = false
+            for _, j in ipairs(list) do
+                covered = covered or holds(boxes[j], boxes[i].c)
+            end
+            if not covered then
                 continue
             end
             -- (a part in the same place as this one is a duplicate's or
@@ -4533,7 +4565,7 @@ handlers.build_lint = function(payload)
                 end
             end
             local share = insideShare(boxes[i], hb)
-            if main and share >= LINT.HIDDEN_SHARE and not working(parts[i]) then
+            if main and share >= LINT.HIDDEN_SHARE and not working(parts[i]) and not showsAFace(i, list) then
                 hiddenPart[i] = true
                 local more = if #hb > 1 then ` and {#hb - 1} more part(s)` else ""
                 report("hidden_part", parts[i], `{math.round(share * 100)}% inside {pathOf(parts[main])}{more}, so nobody sees it, yet it costs a part: delete it (instance delete); if it must stay, set the attribute OverlapsOnPurpose = true on it`)
@@ -4555,7 +4587,7 @@ handlers.build_lint = function(payload)
                 if other.Transparency <= LINT.HIDE_ALPHA then
                     -- (inside a block part's box exactly; other shapes are
                     -- given the benefit of the doubt)
-                    if not (k and block[k]) or insideShare(lintBox(CFrame.new(tip), Vector3.zero), { boxes[k] }) == 1 then
+                    if not (k and block[k]) or holds(boxes[k], tip) then
                         return true
                     end
                 end
@@ -4605,20 +4637,31 @@ handlers.build_lint = function(payload)
             end
             return found
         end
-        local sizeOf: { [Instance]: number } = {}
-        local function partCount(model: Instance): number
+        -- A structure's size: its part count, then the volume of its parts.
+        local sizeOf: { [Instance]: { number } } = {}
+        local function sizeOfModel(model: Instance): { number }
             local known = sizeOf[model]
             if known then
                 return known
             end
-            local count = 0
+            local count, volume = 0, 0
             for _, d in ipairs(model:GetDescendants()) do
                 if d:IsA("BasePart") then
                     count += 1
+                    volume += d.Size.X * d.Size.Y * d.Size.Z
                 end
             end
-            sizeOf[model] = count
-            return count
+            sizeOf[model] = { count, volume }
+            return sizeOf[model]
+        end
+        local function smaller(a: Instance, b: Instance): boolean
+            local sa, sb = sizeOfModel(a), sizeOfModel(b)
+            if sa[1] ~= sb[1] then
+                return sa[1] < sb[1]
+            elseif sa[2] ~= sb[2] then
+                return sa[2] < sb[2]
+            end
+            return pathOf(a) < pathOf(b)
         end
         local within = OverlapParams.new()
         within.FilterType = Enum.RaycastFilterType.Include
@@ -4662,7 +4705,7 @@ handlers.build_lint = function(payload)
             end
             local lo, hi = si, sj
             local flip = false
-            if partCount(sj) < partCount(si) or (partCount(sj) == partCount(si) and pathOf(sj) < pathOf(si)) then
+            if smaller(sj, si) then
                 lo, hi, flip = sj, si, true
             end
             local row = clips[lo] or {}
