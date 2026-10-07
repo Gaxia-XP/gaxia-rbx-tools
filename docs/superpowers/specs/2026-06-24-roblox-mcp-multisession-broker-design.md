@@ -132,7 +132,9 @@ async ensureBroker({ port, host="127.0.0.1", authToken, brandPrefix, sessionId }
   for (let i = 0; i < CONNECT_RETRIES; i++) {                   // 20×50ms ≈ 1s covers winner's listen-attach gap
     const client = await connect({ port, host, authToken, sessionId });  // validates GET /health (§3.3)
     if (client) return client;
-    await delay(CONNECT_BACKOFF_MS);
+    const again = await tryListenBroker({ port, host, authToken, brandPrefix }); // nobody answered: bind again
+    if (again.won) return connectLocal({ server: again.server, core: again.core, sessionId });
+    await delay(CONNECT_BACKOFF_MS / 2 + Math.random() * CONNECT_BACKOFF_MS); // jitter: two losers don't re-collide
   }
   // STEP C — port held by a half-bound/dying broker that never answered.
   spawnDetachedBroker({ port, host, authToken, brandPrefix });
@@ -143,6 +145,8 @@ async ensureBroker({ port, host="127.0.0.1", authToken, brandPrefix, sessionId }
 Critically, the **in-process leader's own `listen()` EADDRINUSE must NOT be `process.exit(1)`.** The broker/in-proc path uses a `createCommandQueue`-based server whose listen-error is surfaced to `ensureBroker` as "lost the race → fall through to STEP B", not the fatal exit hard-coded in today's `createBridge` (`http-bridge.mjs:206`). The fatal-exit behavior is retained **only** for `ROBLOX_MCP_MODE=inline`. [Concurrency-Important #4; Protocol-Important]
 
 Because STEP A binds directly, the close→rebind gap is gone and STEP B's race window shrinks to "winner bound but hasn't attached its request handler yet" — sub-millisecond and in-process.
+
+Losing the bind does not prove anyone kept the port. On Linux, libuv binds with `SO_REUSEADDR`, so two FEs binding at the same moment can both pass `bind()` and then both get `EADDRINUSE` from `listen()` (the kernel marks a socket listening before it validates the port). Then nobody owns the port. That is why STEP B binds again whenever no broker answers, instead of waiting a second and spawning a STEP C broker. Before this, two simultaneous FEs often ended as two clients of a detached broker on GitHub's Linux runners, and sometimes as two FATALs, when both detached brokers lost the same way.
 
 ### 3.3 Non-broker / older-broker port holder — tolerant detection [Backward-compat-Minor]
 `connect()` validates `GET /health`:
