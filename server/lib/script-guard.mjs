@@ -35,6 +35,7 @@ import {
   INDEXED, RECEIPT_SKILL, WARNINGS_CAP, assignedAt, assignsReceipt, clientPath, exprStart, lintBudgetMs, literalText, propertyWrites, receiptWrites, staticKey, stringNames,
   writeRuns,
 } from "./luau-lint.mjs";
+import { canonicalPaths } from "./path-args.mjs";
 import { APPROVE_CAPABILITIES } from "../tools.mjs";
 
 /** The capabilities `approve` may name (the tools' schema enum): each blocks a call until approved. */
@@ -643,12 +644,15 @@ function grepMatches(r) {
 
 // Warnings for sources that assign ProcessReceipt while another script (in
 // the place, or in this call) does too: one script_grep round trip. A hit at
-// the path of a script this call replaces is that script itself; instance
-// create and ui build always add a new script, so a hit at their path is
-// another owner.
+// the path of a script this call replaces is that script itself (a #id or [n]
+// path is compared by the canonical path the grep reports, one resolve_paths
+// round trip); instance create and ui build always add a new script, so a hit
+// at their path is another owner.
 async function receiptWarnings(receipts, send) {
   if (!receipts.length) return [];
-  const writing = new Set(receipts.filter((r) => r.replaces).map((r) => samePath(r.path)));
+  const canon = await canonicalPaths(receipts.filter((r) => r.replaces).map((r) => r.path), (paths) => send("resolve_paths", { paths }));
+  const at = (r) => samePath(canon.get(r.path) ?? r.path);
+  const writing = new Set(receipts.filter((r) => r.replaces).map(at));
   const others = new Map();
   let checked = false;
   try {
@@ -669,7 +673,7 @@ async function receiptWarnings(receipts, send) {
   receipts.forEach((r, i) => {
     const owners = [...others].map(([p, line]) => `${p}:${line}`);
     receipts.forEach((o, j) => {
-      if (j !== i && (samePath(o.path) !== samePath(r.path) || !o.replaces)) owners.push(`${o.path}:${o.line}`);
+      if (j !== i && (at(o) !== at(r) || !o.replaces)) owners.push(`${o.path}:${o.line}`);
     });
     const unique = [...new Set(owners)];
     if (unique.length) {

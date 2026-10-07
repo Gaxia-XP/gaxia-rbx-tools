@@ -166,3 +166,45 @@ test("the session map fills script edit's preview like an edit and never learns 
   assert.equal(m.size, 1);
   assert.ok(SCRIPT_HASH_COMMANDS.has("script_edit_preview"));
 });
+
+// studio-infra-02: results report canonical paths, so a write or edit by #id
+// (or by a [n] path written another way) looks its hash up under the canonical
+// path resolve_paths gives, and the read-before-write guard still applies.
+test("a write or edit by #id is filled from the hash remembered under its canonical path", async () => {
+  const m = createScriptHashes();
+  m.observe("read_script", {}, { path: "ServerScriptService.Main", hash: H1 }, "s");
+  const asked = [];
+  const resolve = async (paths) => {
+    asked.push(paths);
+    return { resolved: paths.map((p) => (p === "#i7-3fa9c1" ? { path: "ServerScriptService.Main", id: "i7-3fa9c1" } : { path: p, error: "not found", code: "not_found" })) };
+  };
+  const sent = [];
+  const plugin = async (payload) => {
+    sent.push(payload);
+    return { ok: false, errors: [{ index: 1, error: "source_conflict" }] };
+  };
+  await m.run("script_write", { items: [{ path: "#i7-3fa9c1", source: "y" }, { path: "ServerScriptService.Other", source: "z" }] }, "s", plugin, resolve);
+  assert.deepEqual(asked, [["#i7-3fa9c1"]], "only the #id path is resolved");
+  assert.deepEqual(sent[0].items[0], { path: "#i7-3fa9c1", source: "y", expected_hash: H1, expected_hash_source: "session" }, "the plugin still gets the id");
+  assert.equal(sent[0].items[1].expected_hash, undefined);
+  await m.run("script_edit", { path: "#i7-3fa9c1", edits: [] }, "s", async (p) => {
+    sent.push(p);
+    return { ok: true, path: "ServerScriptService.Main", hash: H2 };
+  }, resolve);
+  assert.equal(sent[1].expected_hash, H1);
+  assert.equal(m.lookup("s", "ServerScriptService.Main"), H2, "remembered under the canonical path the result reports");
+  // an id that doesn't resolve (or a plugin without resolve_paths) fills nothing, as before
+  await m.run("script_edit", { path: "#i9-3fa9c1", edits: [] }, "s", async (p) => {
+    sent.push(p);
+    return { error: "not found" };
+  }, async () => ({ error: "unknown command: resolve_paths" }));
+  assert.equal(sent[2].expected_hash, undefined);
+  // nothing to resolve: no round trip
+  asked.length = 0;
+  await m.run("script_edit", { path: "ServerScriptService.Main", edits: [] }, "s", async (p) => {
+    sent.push(p);
+    return { error: "x" };
+  }, resolve);
+  assert.deepEqual(asked, []);
+  assert.equal(sent[3].expected_hash, H2);
+});

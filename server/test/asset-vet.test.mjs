@@ -230,6 +230,21 @@ test("scan: a cursor this tool didn't return is a reject, and Studio is not call
   }
 });
 
+test("a scan on a plain path that matches several instances fails with the plugin's ambiguous_path and candidates", async () => {
+  const candidates = [
+    { path: "Workspace.Kit[1]", id: "#i1-3fa9c1", class: "Model", position: 1 },
+    { path: "Workspace.Kit[2]", id: "#i2-3fa9c1", class: "Model", position: 2 },
+  ];
+  const collect = () => ({ error: "ambiguous_path: Workspace.Kit matches 2 instances", code: "ambiguous_path", candidates });
+  const r = await runAssetScan({ path: "Workspace.Kit" }, studio(null, { collect }));
+  assert.equal(r.verdict, "reject");
+  assert.equal(r.code, "ambiguous_path");
+  assert.deepEqual(r.candidates, candidates);
+  // a failure without a code adds neither field
+  const plain = await runAssetScan({ path: "X" }, studio(null, { collect: () => ({ error: "path not found: X" }) }));
+  assert.equal("code" in plain || "candidates" in plain, false);
+});
+
 test("a failed scan collect is an error with a reject verdict", async () => {
   for (const collect of [() => ({ error: "path not found: X" }), () => null, () => ({ ok: true })]) {
     const r = await runAssetScan({ path: "X" }, studio(null, { collect }));

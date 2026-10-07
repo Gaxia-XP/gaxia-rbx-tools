@@ -627,6 +627,15 @@ test("failures fail closed: a failed collect, a bad cursor, a judge that times o
   assert.match(slow.error, /judge failed|extraction failed/);
 });
 
+test("an audit on a plain path that matches several kits fails closed with ambiguous_path and its candidates", async () => {
+  const candidates = [{ path: `${KIT}[1]`, id: "#i1-3fa9c1", class: "Model", position: 1 }, { path: `${KIT}[2]`, id: "#i2-3fa9c1", class: "Model", position: 2 }];
+  const { r } = await audit([], { collect: () => ({ error: `ambiguous_path: ${KIT} matches 2 instances`, code: "ambiguous_path", candidates }) });
+  assert.equal(r.verdict, "reject");
+  assert.equal(r.complete, false);
+  assert.equal(r.code, "ambiguous_path");
+  assert.deepEqual(r.candidates, candidates);
+});
+
 test("section caps keep the worst items and count the rest", async () => {
   const nodes = kit(Array.from({ length: SECTION_CAP + 10 }, (_, k) => ({ name: `L${k}`, source: "require(123456)\n" })));
   const { r } = await audit(nodes);

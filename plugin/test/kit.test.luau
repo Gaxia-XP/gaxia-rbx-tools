@@ -57,16 +57,6 @@ check("missing empty list", #kitMissing({}, function()
     return false
 end) == 0)
 
--- paths the kit hands back to Studio: a name with a dot (Blender's "Cube.001") goes in
--- brackets, so resolvePath reads the same names back
-check("join plain", kitJoin({ "Workspace", "Shop", "Sign" }) == "Workspace.Shop.Sign")
-local dotted = kitJoin({ "Workspace", "Shop", "Cube.001", "Sign" })
-check("join dotted", dotted == 'Workspace.Shop["Cube.001"].Sign', dotted)
-check("join dotted last", kitJoin({ "Workspace", "v1.2" }) == 'Workspace["v1.2"]')
-check("join quote", kitJoin({ "Workspace", 'say "hi".2' }) == "Workspace['say \"hi\".2']")
-local back = splitPath(dotted)
-check("join reads back", #back == 4 and back[3] == "Cube.001" and back[4] == "Sign", table.concat(back, "|"))
-
 -- a part's face, as server/lib/uikit/components/sign.mjs faceGeometry computes it:
 -- pos, CFrame:GetComponents' rotation (row-major), size; height = studs along the canvas's Y
 local function near3(a, b)

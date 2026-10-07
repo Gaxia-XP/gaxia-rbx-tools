@@ -39,9 +39,13 @@ Each tool is one discipline; `action` picks the operation. A call missing a para
 
 ## 2. Paths
 
-- Dotted from the DataModel: `Workspace.Map.Floor` (a leading `game.` is optional). The first segment can be any service.
-- Each segment is an exact, case-sensitive `FindFirstChild`, and the first match wins. Duplicate sibling names make the later ones unreachable: give every instance you'll address a unique name.
-- A name that contains a dot goes in brackets: `Workspace["v1.2"].Door` (or `['v1.2']`).
+- Dotted from the DataModel: `Workspace.Map.Floor` (a leading `game.` is optional). The first segment can be any service. Each segment is an exact, case-sensitive name.
+- Same-named siblings are numbered, 1-based in child order: `Workspace.M.Part[1]`, `Workspace.M.Part[2]`. Results number every one of them.
+- Quote a name that has a dot or a bracket, is empty, or starts with `#`: `Workspace["v1.2"].Door` (or `['v1.2']`), `Workspace["Cube.001"][2]`. A child literally named `Item[1]` wins over the index; `["Item"][1]` is the first `Item`. To make a new child whose name has brackets, quote it (`Workspace["Main[2]"]`): an unquoted `[n]` only picks an existing sibling. A name no quote can hold is given as a path from its `#id`.
+- Results that list instances give each one a session id: `instance create` / `clone`, `explore find` / `tree` / `inspect` / `selection`, `ui build`, `asset insert`, `build group` (an `id` field, an `ids` list beside a list of paths, or `#…` at the end of a tree line). Pass it anywhere a path goes: `#i3k-1a2b3c`, `#i3k-1a2b3c.Handle`, or as an Instance property value.
+- Use `#id` from results for writes; `Name[n]` and quoted names are accepted for reads and immediate follow-ups; `[n]` is positional and drifts when siblings change. An id lasts until the plugin reloads: renames, reparents and playtests keep it, and it writes nothing to the place.
+- A plain path that matches several siblings: a read uses the first and warns; a write fails with `ambiguous_path` and changes nothing (§13).
+- Two paths to one instance in one item are applied once, with a warning; two items that reach one instance both apply, in order, with a warning. Creating (nested children too), cloning without `name`, or moving next to a same-named sibling warns and renames nothing.
 - Tools return full paths. Reuse them verbatim.
 
 ## 3. Values
@@ -61,7 +65,7 @@ Every property value is converted to the property's real type, so JSON works eve
 | ColorSequence | a color, `[c1, c2, …]` (spread evenly), or `[[time, color], …]` |
 | Enum | the item name, case-insensitive (`"Neon"`, `"smoothplastic"`) |
 | Font | an `Enum.Font` name or `{family, weight, style}` |
-| Instance reference | a path; inside `instance create`, the name of a part in the same tree (`PrimaryPart: "Body"`); `""` clears it |
+| Instance reference | a path or `#id`; inside `instance create`, the name of a part in the same tree (`PrimaryPart: "Body"`); `""` clears it |
 | Asset property (`Image`, `SoundId`, `MeshId`, `TextureID`, `AnimationId`, …) | a bare number id becomes `rbxassetid://id` |
 
 - On a **Model**, `Position`, `Orientation`, `CFrame`, and `Scale` move or scale the whole model. Any Part or Model also takes `Pivot`.
@@ -223,6 +227,9 @@ Every write is one undo step, except `asset insert`: two (the insert, then the v
 |---|---|
 | `… missing \`x\`` / `unknown action` | The call was refused before Studio; the message lists what's needed or the valid actions. |
 | `path not found` / `not found: …` | `explore find`; check case and duplicate names. |
+| `ambiguous_path` + `candidates` | A plain path matched several same-named instances, so the write changed nothing. Retry with the `id` (`#…`) of the candidate you mean; its `path`, `class` and `position` tell them apart. |
+| `stale_id` | The id is from an earlier plugin load or from play mode. List the instance again (`explore find` or `tree`) for a current id. |
+| `id_detached` | The instance was deleted or left the place; nothing was done to it. If it is back (undo), list it again for a new id. |
 | `X.Prop: can't convert …` / `no property` | Fix the value per §3, or check the property name with `explore inspect properties=[…]`. |
 | `timeout` / `code: "TIMEOUT"` | `studio status`. If Studio is connected, the handler hung (often a `require` in Edit mode): change the approach, don't resend. |
 | `unknown command: …` + hint | The Studio plugin is older than the server. Run `roblox-mcp:setup` to reinstall it, then reload the plugin. |

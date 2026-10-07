@@ -143,6 +143,7 @@ do
         local p = pos + apply(mat(a), Vector3.new(b.X, b.Y, b.Z))
         return make(p.X, p.Y, p.Z, mul(mat(a), mat(b)), a.rx + b.rx, a.ry + b.ry, a.rz + b.rz)
     end
+    CF.__add = function(a, v) return make(a.X + v.X, a.Y + v.Y, a.Z + v.Z, mat(a), a.rx, a.ry, a.rz) end
     CF.__index = function(c, k)
         if k == "Position" then return Vector3.new(c.X, c.Y, c.Z) end
         return rawget(CF, k)
@@ -204,6 +205,8 @@ Enum = {
     FontWeight = makeEnum("FontWeight", { "Regular", "Bold" }),
     FontStyle = makeEnum("FontStyle", { "Normal", "Italic" }),
     PoseEasingStyle = makeEnum("PoseEasingStyle", { "Linear", "Constant", "Elastic", "Cubic", "Bounce", "CubicV2" }),
+    FinishRecordingOperation = makeEnum("FinishRecordingOperation", { "Commit", "Cancel" }),
+    ZIndexBehavior = makeEnum("ZIndexBehavior", { "Global", "Sibling" }),
 }
 local FT = class("Font")
 Font = {
@@ -762,5 +765,303 @@ do
             S[inst].refuse[prop] = true
         end
         return tree
+    end
+end
+
+-- An Instance tree for the path tests (paths.test.luau, helpers.test.luau):
+-- newMockTree() returns a DataModel holding Workspace, ServerStorage,
+-- StarterGui and ReplicatedStorage; a test installs it with `game =
+-- newMockTree()`. Children keep their order (a child parented later goes last,
+-- as in Roblox); instances fire Destroying, clone, and hold attributes, tags
+-- and a few properties per class; reading a property the class doesn't have
+-- errors, as in Roblox. Everything is inside one do block and newMockTree is a
+-- global, so the chunks that include this file get no extra locals.
+-- `studioId` is what the plugin cuts its session-id salt from.
+studioId = "3FA9C1D2-0000-4000-8000-00000000ABCD"
+do
+    local NONE = {} -- a property that holds nil (PrimaryPart before it is set)
+    local IS_A: { [string]: { string } } = {
+        DataModel = { "DataModel", "ServiceProvider" },
+        Workspace = { "Workspace", "WorldRoot", "Model", "PVInstance" },
+        ServerStorage = { "ServerStorage" },
+        StarterGui = { "StarterGui" },
+        ReplicatedStorage = { "ReplicatedStorage" },
+        Folder = { "Folder" },
+        Model = { "Model", "PVInstance" },
+        Part = { "Part", "BasePart", "PVInstance" },
+        Script = { "Script", "BaseScript", "LuaSourceContainer" },
+        ScreenGui = { "ScreenGui", "LayerCollector", "GuiBase2d" },
+        Frame = { "Frame", "GuiObject", "GuiBase2d" },
+        ObjectValue = { "ObjectValue", "ValueBase" },
+        WeldConstraint = { "WeldConstraint" },
+        LocalScript = { "LocalScript", "Script", "BaseScript", "LuaSourceContainer" },
+        Sound = { "Sound" },
+        StyleSheet = { "StyleSheet" },
+    }
+    local function defaults(className: string): { [string]: any }
+        local p: { [string]: any } = { Archivable = true }
+        if className == "Part" then
+            p.Position = Vector3.new(0, 0, 0)
+            p.Size = Vector3.new(4, 1, 2)
+            p.Transparency = 0
+            p.Anchored = false
+        elseif className == "Model" or className == "Workspace" then
+            p.PrimaryPart = NONE
+            if className == "Workspace" then
+                p.CurrentCamera = NONE
+            end
+        elseif className == "Frame" then
+            p.AbsolutePosition = Vector2.new(0, 0)
+            p.Visible = true
+            p.Size = UDim2.new(0, 100, 0, 100)
+            p.BackgroundTransparency = 0
+            p.LayoutOrder = 0
+        elseif className == "ScreenGui" then
+            p.Enabled = true
+            p.ResetOnSpawn = true
+            p.ZIndexBehavior = Enum.ZIndexBehavior.Global
+        elseif className == "ObjectValue" then
+            p.Value = NONE
+        elseif className == "WeldConstraint" then
+            p.Part0 = NONE
+            p.Part1 = NONE
+        elseif className == "Sound" then
+            p.SoundId = ""
+            p.Volume = 0.5
+            p.Looped = false
+        end
+        return p
+    end
+    local function signal(): any
+        local s: any = { list = {} }
+        function s:Connect(fn: (...any) -> ())
+            local c: any = { fn = fn, connected = true }
+            function c:Disconnect()
+                self.connected = false
+            end
+            table.insert(self.list, c)
+            return c
+        end
+        function s:Fire(...: any)
+            for _, c in ipairs(table.clone(self.list)) do
+                if c.connected then
+                    c.fn(...)
+                end
+            end
+        end
+        return s
+    end
+
+    local data: { [any]: any } = setmetatable({}, { __mode = "k" }) :: any
+    local methods: { [string]: any } = {}
+    local MT = {
+        __type = "Instance",
+        __index = function(self, key)
+            local d = data[self]
+            if key == "Name" or key == "ClassName" or key == "Parent" or key == "Destroying" then
+                return d[key]
+            end
+            if methods[key] then
+                return methods[key]
+            end
+            local v = d.props[key]
+            if v == nil then
+                error(`{key} is not a valid member of {d.ClassName} "{d.Name}"`, 2)
+            end
+            if v == NONE then
+                return nil
+            end
+            return v
+        end,
+        __newindex = function(self, key, value)
+            local d = data[self]
+            if key == "Name" then
+                d.Name = tostring(value)
+            elseif key == "Parent" then
+                if d.locked then
+                    error(`The Parent property of {d.Name} is locked`, 2)
+                end
+                local old = d.Parent
+                if old then
+                    local list = data[old].children
+                    local at = table.find(list, self)
+                    if at then
+                        table.remove(list, at)
+                    end
+                end
+                d.Parent = value
+                if value then
+                    table.insert(data[value].children, self)
+                end
+            elseif d.props[key] ~= nil then
+                d.props[key] = if value == nil then NONE else value
+            else
+                error(`{key} is not a valid member of {d.ClassName} "{d.Name}"`, 2)
+            end
+        end,
+        __tostring = function(self)
+            return data[self].Name
+        end,
+    }
+    local function newInstance(className: string, name: string?): any
+        local inst = setmetatable({}, MT)
+        data[inst] = {
+            ClassName = className, Name = name or className, Parent = nil, children = {},
+            props = defaults(className), attrs = {}, tags = {}, Destroying = signal(),
+        }
+        return inst
+    end
+
+    function methods.GetChildren(self)
+        return table.clone(data[self].children)
+    end
+    function methods.GetDescendants(self)
+        local out = {}
+        local function walk(node)
+            for _, c in ipairs(data[node].children) do
+                table.insert(out, c)
+                walk(c)
+            end
+        end
+        walk(self)
+        return out
+    end
+    function methods.FindFirstChild(self, name: string, recursive: boolean?)
+        for _, c in ipairs(data[self].children) do
+            if data[c].Name == name then
+                return c
+            end
+        end
+        if recursive then
+            for _, c in ipairs(data[self].children) do
+                local hit = methods.FindFirstChild(c, name, true)
+                if hit then
+                    return hit
+                end
+            end
+        end
+        return nil
+    end
+    function methods.FindFirstChildOfClass(self, className: string)
+        for _, c in ipairs(data[self].children) do
+            if data[c].ClassName == className then
+                return c
+            end
+        end
+        return nil
+    end
+    function methods.FindFirstAncestorWhichIsA(self, className: string)
+        local node = data[self].Parent
+        while node do
+            if methods.IsA(node, className) then
+                return node
+            end
+            node = data[node].Parent
+        end
+        return nil
+    end
+    function methods.IsA(self, className: string): boolean
+        local d = data[self]
+        return d.ClassName == className or className == "Instance" or table.find(IS_A[d.ClassName] or {}, className) ~= nil
+    end
+    function methods.IsDescendantOf(self, other): boolean
+        local node = data[self].Parent
+        while node do
+            if node == other then
+                return true
+            end
+            node = data[node].Parent
+        end
+        return false
+    end
+    function methods.GetFullName(self): string
+        local names = {}
+        local node = self
+        while node and data[node].ClassName ~= "DataModel" do
+            table.insert(names, 1, data[node].Name)
+            node = data[node].Parent
+        end
+        return table.concat(names, ".")
+    end
+    function methods.Destroy(self)
+        for _, d in ipairs(methods.GetDescendants(self)) do
+            data[d].Destroying:Fire()
+        end
+        data[self].Destroying:Fire()
+        self.Parent = nil
+        data[self].locked = true
+    end
+    function methods.Clone(self)
+        local d = data[self]
+        local copy = newInstance(d.ClassName, d.Name)
+        local cd = data[copy]
+        for k, v in pairs(d.props) do
+            cd.props[k] = v
+        end
+        for k, v in pairs(d.attrs) do
+            cd.attrs[k] = v
+        end
+        for _, c in ipairs(d.children) do
+            methods.Clone(c).Parent = copy
+        end
+        return copy
+    end
+    function methods.GetService(self, name: string)
+        for _, c in ipairs(data[self].children) do
+            if data[c].ClassName == name then
+                return c
+            end
+        end
+        error(`'{name}' is not a valid Service name`, 2)
+    end
+    function methods.GetAttribute(self, name: string)
+        return data[self].attrs[name]
+    end
+    function methods.SetAttribute(self, name: string, value: any)
+        data[self].attrs[name] = value
+    end
+    function methods.GetAttributes(self)
+        return table.clone(data[self].attrs)
+    end
+    function methods.AddTag(self, tag: string)
+        data[self].tags[tag] = true
+    end
+    function methods.RemoveTag(self, tag: string)
+        data[self].tags[tag] = nil
+    end
+    function methods.HasTag(self, tag: string): boolean
+        return data[self].tags[tag] == true
+    end
+    function methods.GetTags(self)
+        local out = {}
+        for t in pairs(data[self].tags) do
+            table.insert(out, t)
+        end
+        return out
+    end
+    function methods.GetPivot(self)
+        local p = data[self].props.Position
+        return CFrame.new(if p and p ~= NONE then p else Vector3.new(0, 0, 0))
+    end
+    function methods.PivotTo(self, cf)
+        if data[self].props.Position ~= nil then
+            data[self].props.Position = Vector3.new(cf.X, cf.Y, cf.Z)
+        end
+    end
+
+    Instance = {
+        new = function(className: string)
+            if not IS_A[className] then
+                error(`Unable to create an Instance of type "{className}"`, 2)
+            end
+            return newInstance(className)
+        end,
+    }
+    function newMockTree(): any
+        local dm = newInstance("DataModel", "game")
+        for _, service in ipairs({ "Workspace", "ServerStorage", "StarterGui", "ReplicatedStorage" }) do
+            newInstance(service).Parent = dm
+        end
+        return dm
     end
 end

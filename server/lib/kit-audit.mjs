@@ -29,7 +29,7 @@
 import { isMainThread, parentPort, workerData } from "node:worker_threads";
 import { RULES, analyze, callArgs, excerptOf, inWorker, judge, judgeBudgetMs, numberValue, words } from "./vet.mjs";
 import { OTHER_ID, PASS_SIGN, PRODUCT_SIGN, PURCHASE_CALL, checkScripts, idPosition, listItems, lookupUniverse, openCloudKey } from "./monetize.mjs";
-import { cursorOf, parseCursor } from "./asset-vet.mjs";
+import { cursorOf, parseCursor, pathProblem } from "./asset-vet.mjs";
 import { scanLures, withLures } from "./lures.mjs";
 import { toolTimeoutMs } from "./helpers.mjs";
 
@@ -927,9 +927,9 @@ const COLLECT = "asset_collect";
  */
 export async function runKitAudit(a, { send, judgeMs, env = process.env, fetchImpl, sectionCap = SECTION_CAP }) {
   // fail closed, as asset scan does: the judge's reject for a collect that failed
-  const failed = async (why) => {
+  const failed = async (why, r = null) => {
     const judged = await judge({ failed: why, root: a.path, nodes: [] }, { timeoutMs: judgeMs });
-    return { error: `asset kit_audit: ${why}`, path: a.path, complete: false, verdict: judged.verdict, counts: judged.counts };
+    return { error: `asset kit_audit: ${why}`, path: a.path, complete: false, verdict: judged.verdict, counts: judged.counts, ...pathProblem(r) };
   };
   let next = null;
   if (a.cursor !== undefined) {
@@ -945,7 +945,7 @@ export async function runKitAudit(a, { send, judgeMs, env = process.env, fetchIm
     const payload = { path: a.path, ...(next ? { cursor: next.cursor, mark: next.mark } : {}) };
     const r = await send(COLLECT, payload, toolTimeoutMs(COLLECT, payload));
     if (!r || typeof r !== "object" || r.error || !Array.isArray(r.nodes)) {
-      return failed(r && typeof r === "object" && r.error ? String(r.error) : "Studio returned no collector data");
+      return failed(r && typeof r === "object" && r.error ? String(r.error) : "Studio returned no collector data", r);
     }
     nodes.push(...r.nodes);
     root ??= r.root;

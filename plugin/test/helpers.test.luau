@@ -16,12 +16,19 @@ local function same(a, b)
     return true
 end
 
--- splitPath
-check("split dotted", same(splitPath("Workspace.Map.Floor"), { "Workspace", "Map", "Floor" }))
-check("split bracket dq", same(splitPath('Workspace["a.b"].c'), { "Workspace", "a.b", "c" }))
-check("split bracket sq", same(splitPath("Workspace['x.y']"), { "Workspace", "x.y" }))
-check("split bracket middle", same(splitPath('A["b.c"]["d"].e'), { "A", "b.c", "d", "e" }))
-check("split single", same(splitPath("Workspace"), { "Workspace" }))
+-- parsePath: the names in a path
+local function names(path)
+    local out = {}
+    for _, seg in ipairs(parsePath(path)) do
+        table.insert(out, seg.name)
+    end
+    return out
+end
+check("split dotted", same(names("Workspace.Map.Floor"), { "Workspace", "Map", "Floor" }))
+check("split bracket dq", same(names('Workspace["a.b"].c'), { "Workspace", "a.b", "c" }))
+check("split bracket sq", same(names("Workspace['x.y']"), { "Workspace", "x.y" }))
+check("split bracket middle", same(names('A["b.c"]["d"].e'), { "A", "b.c", "d", "e" }))
+check("split single", same(names("Workspace"), { "Workspace" }))
 
 -- colors
 local c = toColor3("#FF8800")
@@ -183,42 +190,82 @@ check("token alias", tokenValue("$Other", "Color3") == "$Other")
 check("token number", tokenValue(12, "number") == 12)
 check("token bad number", select(2, tokenValue("x", "number")) ~= nil)
 check("token plain string", tokenValue("Hello", nil) == "Hello")
--- distinctTargets: a small tree of mock instances. Car holds four Wheels, each
--- with a Script, so a path through Wheel only ever reaches the first one.
-local function node(name, parent)
-    local n = { Name = name, Parent = parent, children = {} }
-    function n:GetChildren() return table.clone(self.children) end
-    function n:GetFullName()
-        return if self.Parent ~= game then self.Parent:GetFullName() .. "." .. self.Name else self.Name
+-- pathOf and resolvePath: every node of a tree with duplicate, dotted,
+-- bracketed, literal "Item[1]", both-quote, empty and #-prefixed names
+-- resolves back from its path (the Instance tree is newMockTree, mocks.luau).
+do
+    game = newMockTree()
+    local ws = game:GetService("Workspace")
+    local function make(class, name, parent)
+        local inst = Instance.new(class)
+        inst.Name = name
+        inst.Parent = parent
+        return inst
     end
-    if parent ~= game then table.insert(parent.children, n) end
-    return n
-end
-local function has(list, text)
-    for _, s in ipairs(list) do
-        if string.find(s, text, 1, true) then return true end
+    local kit = make("Model", "Kit", ws)
+    local names = { "Part", "Part", "Part", "Part[2]", "Cube.001", "Cube.001", "a[b]", "]", "Item", "Item", "Item[1]", "Item[1]",
+        'say "hi" it\'s', 'it\'s "a.b"', 'x"]y.z', "", "", "#tag", "#tag.x", 'a"]b\']c' }
+    local made = {}
+    for _, name in ipairs(names) do
+        local m = make("Model", name, kit)
+        table.insert(made, m)
+        make("Part", "Part", m)
+        make("Part", "Part", m)
+        make("Part", name, m)
     end
-    return false
+    make("Model", "Kit", ws) -- a second Kit: the roots get [n] as well
+    local all = ws:GetDescendants()
+    local bad = {}
+    for _, inst in ipairs(all) do
+        local p = pathOf(inst)
+        if resolvePath(p) ~= inst then
+            table.insert(bad, tostring(p))
+        end
+    end
+    check("every path reads back to its instance", #bad == 0 and #all == 82, table.concat(bad, " | "))
+    check("path: every same-named sibling gets [n], 1-based", pathOf(kit) == "Workspace.Kit[1]" and pathOf(made[1]) == "Workspace.Kit[1].Part[1]" and pathOf(made[3]) == "Workspace.Kit[1].Part[3]", pathOf(made[3]))
+    check("path: [n] beside a sibling literally named Part[2] is quoted", pathOf(made[2]) == 'Workspace.Kit[1]["Part"][2]' and pathOf(made[4]) == 'Workspace.Kit[1]["Part[2]"]', pathOf(made[2]))
+    check("path: dotted name", pathOf(made[5]) == 'Workspace.Kit[1]["Cube.001"][1]', pathOf(made[5]))
+    check("path: literal Item[1] and Item", pathOf(made[9]) == 'Workspace.Kit[1]["Item"][1]' and pathOf(made[11]) == 'Workspace.Kit[1]["Item[1]"][1]', pathOf(made[11]))
+    check("path: a name with both quotes and no dot stays plain", pathOf(made[13]) == 'Workspace.Kit[1].say "hi" it\'s', pathOf(made[13]))
+    check("path: the quote the name doesn't use", pathOf(made[15]) == "Workspace.Kit[1]['x\"]y.z']", pathOf(made[15]))
+    check("path: empty and # names", pathOf(made[16]) == 'Workspace.Kit[1][""][1]' and pathOf(made[18]) == 'Workspace.Kit[1]["#tag"]', pathOf(made[18]))
+    check("path: a name no quote can hold starts its path at its id", string.match(pathOf(made[20]) :: string, "^#i%w+%-%w+$") ~= nil
+        and string.match(pathOf(made[20]:GetChildren()[1]) :: string, "^#i%w+%-%w+%.Part%[1%]$") ~= nil, pathOf(made[20]))
+    check("path: unique names stay plain", pathOf(made[7].Parent) == "Workspace.Kit[1]" and pathOf(ws) == "Workspace" and pathOf(game) == "game")
+    -- literal first: "Item[1]" is the child named so, not the first Item; "Part[1]" has no such child
+    check("resolve: a literal name wins over the index", resolvePath('Workspace.Kit[1]["Item[1]"][2]') == made[12] and resolvePath("Workspace.Kit[1].Part[1]") == made[1])
+    check("resolve: an index past the end is nothing", resolvePath("Workspace.Kit[1].Part[9]") == nil and resolvePath("Workspace.Kit[3]") == nil)
+    check("resolve: game. prefix and services", resolvePath("game.Workspace.Kit[2]") ~= nil and resolvePath("Workspace") == ws and resolvePath("") == game)
 end
-local ws = node("Workspace", game)
-local car = node("Car", ws)
-local firstScript
-for i = 1, 4 do
-    local script = node("Script", node("Wheel", car))
-    if i == 1 then firstScript = script end
+
+-- parsePath: [n] after a name or a quoted segment; #id leads a path only
+do
+    local s = parsePath("Workspace.M.Part[2]")
+    check("parse index", #s == 3 and s[3].name == "Part" and s[3].index == 2 and s[3].literal == "Part[2]")
+    s = parsePath('Workspace["a.b"][3].c')
+    check("parse quoted index", #s == 3 and s[2].name == "a.b" and s[2].index == 3 and s[2].literal == nil and s[3].name == "c")
+    s = parsePath("#i3k-3fa9c1.Handle")
+    check("parse id", #s == 2 and s[1].id == "i3k-3fa9c1" and s[2].name == "Handle")
+    s = parsePath("Workspace.#tag")
+    check("parse # later is a name", #s == 2 and s[2].id == nil and s[2].name == "#tag")
+    s = parsePath("#Hitbox.Weld")
+    check("parse a leading #name that isn't an id is a name", #s == 2 and s[1].id == nil and s[1].name == "#Hitbox")
 end
-local door = node("Door", car)
-local u, w = distinctTargets({ firstScript, firstScript, firstScript, firstScript })
-check("targets repeat once", #u == 1 and u[1] == firstScript, #u)
-check("targets repeat warned", has(w, "Workspace.Car.Wheel.Script: 4 paths"), table.concat(w, " | "))
-check("targets shared name warned", has(w, "Workspace.Car.Wheel: 4 siblings"), table.concat(w, " | "))
-check("targets shared name points on", has(w, "explore find") and has(w, "script run"), table.concat(w, " | "))
-check("targets two warnings", #w == 2, table.concat(w, " | "))
-u, w = distinctTargets({ car, door })
-check("targets distinct kept", #u == 2 and u[1] == car and u[2] == door, #u)
-check("targets distinct quiet", #w == 0, table.concat(w, " | "))
-u, w = distinctTargets({ firstScript, firstScript.Parent })
-check("targets shared name once", #u == 2 and #w == 1, table.concat(w, " | "))
+
+-- distinctTargets (generalised from instance delete): each instance once, a
+-- warning naming the paths that reached one instance
+do
+    local ws = game:GetService("Workspace")
+    local a, b = Instance.new("Part"), Instance.new("Part")
+    a.Name, b.Name = "A", "B"
+    a.Parent, b.Parent = ws, ws
+    local u, w = distinctTargets({ a, a, b }, { "Workspace.A", "#i1-3fa9c1", "Workspace.B" })
+    check("targets each once", #u == 2 and u[1] == a and u[2] == b, #u)
+    check("targets repeat warned", #w == 1 and string.find(w[1], "Workspace.A, #i1-3fa9c1: 2 paths reach one instance (Workspace.A)", 1, true) ~= nil, w[1])
+    u, w = distinctTargets({ a, b })
+    check("targets distinct quiet", #u == 2 and #w == 0, w[1])
+end
 -- ui lint spacing: rects {l, t, r, b} as drawn
 local function R(l, t, r, b) return { l = l, t = t, r = r, b = b } end
 local function grownBy(r, by) return R(r.l - by, r.t - by, r.r + by, r.b + by) end

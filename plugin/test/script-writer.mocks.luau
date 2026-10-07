@@ -79,6 +79,25 @@ local ScriptEditorService = {
 local function resolvePath(path: any): any
     return scripts[path]
 end
+-- The plugin's paths for these fakes are their full names; Address gets the
+-- real parentOfNew (run.mjs cuts it in after this file).
+local function pathOf(inst: any): string?
+    return if inst then inst:GetFullName() else nil
+end
+local Address: any = {}
+-- Instance.new for the script a write creates: its full name follows its parent's.
+local Instance = {
+    new = function(className: string): any
+        local s: any = { ClassName = className, Name = className, Source = "", open = false }
+        function s:IsA(class: string): boolean
+            return class == "LuaSourceContainer" or class == className
+        end
+        function s:GetFullName(): string
+            return (if self.Parent then self.Parent:GetFullName() .. "." else "") .. self.Name
+        end
+        return s
+    end,
+}
 local function withRecording(_name: string, fn: () -> any): any
     return fn()
 end
