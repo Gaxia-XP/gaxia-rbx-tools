@@ -224,8 +224,8 @@ You → Orchestrator (Claude Code) → ตกลงดีไซน์กับ�
 | Tool | Actions |
 |---|---|
 | `studio` | `status` · `list` · `attach` · `detach` |
-| `explore` | `overview` · `tree` · `inspect` · `find` · `selection` · `read_script` · `grep` · `raycast` · `region` · `pathfind` · `snapshot` · `diff` |
-| `instance` | `create` · `set` · `delete` · `clone` · `undo` · `redo` |
+| `explore` | `overview` · `tree` · `inspect` · `find` · `selection` · `read_script` · `grep` · `raycast` · `region` · `pathfind` · `snapshot` (`deep`: สำเนาที่ restore กลับได้) · `diff` |
+| `instance` | `create` · `set` · `delete` · `clone` · `undo` · `redo` · `restore` (ย้อนกลับไปที่ deep snapshot เป็น undo step เดียว) |
 | `build` | `align` · `drop` · `pivot` · `group` · `csg` · `weld` · `collision` · `voxels` · `scatter` · `lint` |
 | `terrain` | `fill` · `replace` · `clear` · `generate` |
 | `environment` | `apply` · `inspect` |

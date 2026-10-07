@@ -32,6 +32,7 @@ const CASES = {
     clone: [{ path: "Workspace.A", pattern: "grid", count_x: 3, count_z: 2 }, "plugin:instance_clone"],
     undo: [{ count: 2 }, "plugin:undo"],
     redo: [{}, "plugin:redo"],
+    restore: [{ snapshot: "before", paths: ["Workspace.Map"] }, "plugin:instance_restore"],
   },
   build: {
     align: [{ source: "Workspace.Lamp", target: "Workspace.Table", side: "+y" }, "plugin:build_align"],
@@ -246,6 +247,56 @@ test("incomplete calls fail fast with the missing parameter", () => {
     const d = translate(tool, args);
     assert.equal(d.kind, "error", `${tool} ${args.action} should fail`);
     assert.match(d.error, re, `${tool} ${args.action}`);
+  }
+});
+
+test("deep checkpoints: explore snapshot deep/list and instance restore reach the plugin", () => {
+  // The shallow snapshot payload is unchanged; deep and list only add to it.
+  assert.deepEqual(translate("explore", { action: "snapshot", snapshot: "a" }).payload, { root: "Workspace", name: "a", action: "snapshot" });
+  assert.deepEqual(translate("explore", { action: "snapshot", snapshot: "a", deep: false }).payload, { root: "Workspace", name: "a", action: "snapshot" });
+  assert.deepEqual(translate("explore", { action: "snapshot", snapshot: "a", root: "Lighting", deep: true }).payload,
+    { root: "Lighting", name: "a", action: "snapshot", deep: true });
+  assert.deepEqual(translate("explore", { action: "snapshot", deep: "true" }).payload, { root: "Workspace", name: "default", action: "snapshot", deep: true });
+  assert.deepEqual(translate("explore", { action: "snapshot", list: true, snapshot: "a", deep: true }).payload, { action: "list" });
+  assert.deepEqual(translate("explore", { action: "snapshot", list: "true" }).payload, { action: "list" });
+
+  assert.deepEqual(translate("instance", { action: "restore", snapshot: "a" }).payload, { snapshot: "a" });
+  assert.deepEqual(translate("instance", { action: "restore", snapshot: "a", paths: "Workspace.T.Part", dry_run: "true", force: false }).payload,
+    { snapshot: "a", paths: ["Workspace.T.Part"], dry_run: true });
+  assert.deepEqual(translate("instance", { action: "restore", snapshot: "a", paths: ["Workspace.T"], force: true, items: [{}] }).payload,
+    { snapshot: "a", paths: ["Workspace.T"], force: true }, "only restore fields reach the plugin");
+  // pre-playtest is all of Workspace: it takes a dry run, paths or force.
+  assert.deepEqual(translate("instance", { action: "restore", snapshot: "pre-playtest", dry_run: true }).payload, { snapshot: "pre-playtest", dry_run: true });
+  assert.deepEqual(translate("instance", { action: "restore", snapshot: "pre-playtest", paths: ["Workspace.T"] }).payload,
+    { snapshot: "pre-playtest", paths: ["Workspace.T"] });
+  assert.deepEqual(translate("instance", { action: "restore", snapshot: "pre-playtest", force: "true" }).payload, { snapshot: "pre-playtest", force: true });
+  assert.deepEqual(translate("instance", { action: "restore", snapshot: "pre-playtest", paths: ["Workspace"], dry_run: true }).payload,
+    { snapshot: "pre-playtest", paths: ["Workspace"], dry_run: true });
+  assert.deepEqual(translate("instance", { action: "restore", snapshot: "pre-playtest", paths: ["game.Workspace"], force: true }).payload,
+    { snapshot: "pre-playtest", paths: ["game.Workspace"], force: true });
+  // only a path naming all of Workspace counts: one that starts the same is narrower
+  assert.deepEqual(translate("instance", { action: "restore", snapshot: "pre-playtest", paths: ["Workspace.Map", "WorkspaceStuff"] }).payload,
+    { snapshot: "pre-playtest", paths: ["Workspace.Map", "WorkspaceStuff"] });
+
+  const fails = [
+    [{}, /instance restore: missing `snapshot`.*list:true/],
+    [{ snapshot: "" }, /missing `snapshot`/],
+    [{ snapshot: "a", paths: [] }, /paths must be a list of instance paths/],
+    [{ snapshot: "a", paths: ["Workspace.T", 5] }, /paths must be a list/],
+    [{ snapshot: "a", paths: [" "] }, /paths must be a list/],
+    [{ snapshot: "a", dry_run: "yes" }, /dry_run and force take true or false/],
+    [{ snapshot: "a", force: 1 }, /dry_run and force take true or false/],
+    [{ snapshot: "pre-playtest" }, /pre-playtest is all of Workspace.*dry_run:true.*force:true/],
+    [{ snapshot: "pre-playtest", dry_run: false, force: "false" }, /pre-playtest is all of Workspace/],
+    // a path naming all of Workspace (or the place) is the same as no paths
+    [{ snapshot: "pre-playtest", paths: ["Workspace"] }, /pre-playtest is all of Workspace \(so is a path naming Workspace\)/],
+    [{ snapshot: "pre-playtest", paths: ["Workspace.T", "game.Workspace"] }, /pre-playtest is all of Workspace/],
+    [{ snapshot: "pre-playtest", paths: "game" }, /pre-playtest is all of Workspace/],
+  ];
+  for (const [args, re] of fails) {
+    const d = translate("instance", { action: "restore", ...args });
+    assert.equal(d.kind, "error", JSON.stringify(args));
+    assert.match(d.error, re, JSON.stringify(args));
   }
 });
 

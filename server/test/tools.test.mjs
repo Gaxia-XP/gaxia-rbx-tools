@@ -111,6 +111,31 @@ test("build lint declares every argument its translator reads", () => {
   for (const k of read) assert.ok(Object.hasOwn(declared, k), `build lint reads undeclared \`${k}\``);
 });
 
+test("deep checkpoints: explore snapshot and instance restore declare every argument they read", () => {
+  for (const [tool, args] of [
+    ["explore", { action: "snapshot", snapshot: "a", root: "Workspace.T", deep: true }],
+    ["explore", { action: "snapshot", list: true }],
+    ["explore", { action: "diff", snapshot: "a" }],
+    ["instance", { action: "restore", snapshot: "a", paths: ["Workspace.T"], dry_run: true, force: false }],
+  ]) {
+    const declared = byName(tool).inputSchema.properties;
+    const read = new Set();
+    translate(tool, new Proxy(args, {
+      get(t, k) {
+        if (typeof k === "string") read.add(k);
+        return t[k];
+      },
+    }));
+    for (const k of read) assert.ok(Object.hasOwn(declared, k), `${tool} ${args.action} reads undeclared \`${k}\``);
+  }
+  // The skill rules the schema carries: a dry run first, the narrowest paths, force for a whole service.
+  const restore = byName("instance").description.split("\n").find((line) => line.startsWith("• restore:"));
+  assert.match(restore, /deep:true/);
+  assert.match(restore, /`dry_run` first.*narrowest `paths`.*`force`/);
+  assert.match(restore, /pre-playtest/);
+  assert.match(byName("explore").description, /`deep`:.*kept until plugin reload/);
+});
+
 test("playtest walk: runs from Edit mode in its own Run session with an R15 NPC", () => {
   const d = byName("playtest").description;
   const walk = d.split("\n").find((line) => line.startsWith("• walk:"));

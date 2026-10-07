@@ -93,6 +93,35 @@ test("asset insert returns collector data and the server judges it before any re
   assert.ok(release > 0 && vet.indexOf("await judge(") < release, "the judge runs before the release");
 });
 
+// studio-infra-01: deep checkpoints live in the plugin's memory; restore is one recording.
+test("deep checkpoints: restore is one recording that never undoes, and playtests take pre-playtest first", () => {
+  const start = lua.indexOf("\n-- checkpoints: explore snapshot");
+  const section = lua.slice(start, lua.indexOf("\nend -- checkpoints\n", start));
+  assert.ok(start > 0 && section.length > 1000, "the checkpoint section is missing");
+  assert.doesNotMatch(section.replace(/--.*$/gm, ""), /ChangeHistoryService|:Undo\(|TryBeginRecording|loadstring|require\(/);
+  assert.equal(section.match(/withRecording\(/g)?.length, 1, "restore writes inside exactly one recording");
+  assert.match(section, /local out = withRecording\(label, function\(\)\s+return checkpointApply\(cx, plan\)\s+end\)/);
+  // lib/actions.mjs sends these; the plugin reads them under the same names.
+  const restore = section.slice(section.indexOf("handlers.instance_restore = function"));
+  for (const field of ["payload.snapshot", "payload.paths", "payload.dry_run == true", "payload.force ~= true"]) assert.ok(restore.includes(field), field);
+  const diff = section.slice(section.indexOf("handlers.diff_workspace = function"), section.indexOf("handlers.instance_restore = function"));
+  for (const field of ['payload.action == "list"', "payload.deep == true", "payload.auto == true"]) assert.ok(diff.includes(field), field);
+  // Script writes go through the editor-aware writer, and report the hashes lib/script-hashes.mjs learns.
+  assert.match(section, /writeScriptSource\(l, function\(\)/);
+  assert.match(section, /table\.insert\(scripts, \{ path = path, hash = fnv1a\(r\.after\), previous_hash = fnv1a\(r\.before\) \}\)/);
+  // playtest start (play and run_server) and run snapshot Workspace before play starts; walk opts out.
+  const play = lua.slice(lua.indexOf("handlers.start_stop_play = function"), lua.indexOf("end -- callWithTimeout"));
+  for (const mode of ['mode == "start_play" then', 'mode == "run_server" then']) {
+    const branch = play.slice(play.indexOf(mode));
+    assert.ok(branch.indexOf("prePlaytestCheckpoint()") >= 0 && branch.indexOf("prePlaytestCheckpoint()") < branch.indexOf("callWithTimeout("), mode);
+  }
+  const run = lua.slice(lua.indexOf("handlers.run_script_in_play_mode = function"), lua.indexOf("handlers.get_console_output = function"));
+  assert.ok(run.indexOf("prePlaytestCheckpoint()") > 0 && run.indexOf("prePlaytestCheckpoint()") < run.indexOf("ExecutePlayModeAsync"));
+  assert.match(run, /payload\.checkpoint == false/);
+  assert.match(lua, /handlers\.npc_walk_path = function[\s\S]*?checkpoint = false,/);
+  assert.match(lua, /local function prePlaytestCheckpoint\(\)[\s\S]*?name = "pre-playtest", auto = true/);
+});
+
 test("the Studio plugin version matches the server version", () => {
   const plugin = lua.match(/local PLUGIN_VERSION = "([^"]+)"/)?.[1];
   const server = read("server/server.mjs").match(/const SERVER_VERSION = "([^"]+)"/)?.[1];

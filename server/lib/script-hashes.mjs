@@ -6,7 +6,7 @@
  * the script no longer has the expected hash, and reports
  * expected_hash_source: "session" when the hash came from here.
  *
- * Filled from read_script, write, edit and revert results; never from a
+ * Filled from read_script, write, edit, revert and instance restore results; never from a
  * conflict (that would let a blind retry through) or from script edit's
  * preview (script_edit_preview, lib/script-guard.mjs), which wrote nothing.
  * Bounded, oldest out first.
@@ -18,7 +18,7 @@
 import { normTarget } from "./dispatch-routing.mjs";
 
 /** The plugin commands the map fills or learns from. */
-export const SCRIPT_HASH_COMMANDS = new Set(["read_script", "script_write", "script_edit", "script_edit_preview", "script_revert"]);
+export const SCRIPT_HASH_COMMANDS = new Set(["read_script", "script_write", "script_edit", "script_edit_preview", "script_revert", "instance_restore"]);
 
 /**
  * The map's scope for a call: the id of the Studio the call goes to, so a
@@ -105,10 +105,13 @@ export function createScriptHashes(limit = 500) {
           remember(scope, result.path, result.hash);
           break;
         case "script_write":
-          for (const entry of Array.isArray(result.written) ? result.written : []) {
+        case "instance_restore": {
+          const list = command === "script_write" ? result.written : result.scripts;
+          for (const entry of Array.isArray(list) ? list : []) {
             if (entry && typeof entry === "object") remember(scope, entry.path, entry.hash);
           }
           break;
+        }
       }
     },
 

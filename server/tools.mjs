@@ -81,7 +81,7 @@ const EXPLORE = {
     "• raycast: `from` to `to` (or `direction` + `distance`).\n" +
     "• region: parts in a sphere (`center`, `radius`) or box (`min`, `max`).\n" +
     "• pathfind: PathfindingService route from `start` to `goal`. Rarely crosses jump gaps.\n" +
-    "• snapshot / diff: save the instance list under `root` as `snapshot`; diff (same `root`) lists instances added/removed since (not property changes).",
+    "• snapshot / diff: save `root`'s instance list as `snapshot`; diff (same `root`) lists instances added/removed since. `deep`: a full copy of `root` (max 20k instances; kept until plugin reload, playtests too): diff also lists moves and property, attribute, tag and Source changes, and `instance restore` goes back to it. `list`: the kept snapshots.",
   inputSchema: {
     type: "object",
     properties: {
@@ -116,6 +116,8 @@ const EXPLORE = {
       goal: nums("pathfind: goal [x,y,z]."),
       agent: obj("pathfind: {radius, height, can_jump, jump_height, max_slope}."),
       snapshot: str("snapshot/diff: name (default \"default\")."),
+      deep: bool("snapshot: copy values too, for diff and instance restore."),
+      list: bool("snapshot: list the kept snapshots instead."),
     },
     required: ["action"],
   },
@@ -131,16 +133,17 @@ const INSTANCE = {
     "• delete: `paths`.\n" +
     "• clone: copy `path` (the source stays). No `pattern`: one copy shifted by `offset`. linear: `count` copies, each `offset` further. grid: `count_x`×`count_z` cells `spacing_x`/`spacing_z` apart center to center (default: the source's size, edge to edge); the source is the first cell unless `origin` is set. radial: `count` copies on a circle of `radius` around `center`.\n" +
     "• undo / redo: step the change history `count` times. It is shared with other agents and the user: undo only your own last write, and only while nothing else is editing.\n" +
+    "• restore: put `snapshot` (explore snapshot deep:true) back as one undo step: patches changed instances, re-creates deleted ones, removes new ones, rewrites scripts. `dry_run` first, then the narrowest `paths`; a whole service (no `paths`, or a path naming it) needs `force`. playtest run/start save Workspace as `pre-playtest`.\n" +
     `${TRIPWIRE}\n` +
     VALUE_FORMATS,
   inputSchema: {
     type: "object",
     properties: {
-      action: action(["create", "set", "delete", "clone", "undo", "redo"]),
+      action: action(["create", "set", "delete", "clone", "undo", "redo", "restore"]),
       items: objs("create: specs. set: updates."),
       defaults: obj("create: {class, parent, properties} merged into each top-level item."),
       parent: str("create: default parent (Workspace). clone: the copies' parent (default: the source's)."),
-      paths: strs("delete: instance paths."),
+      paths: strs("delete: instance paths. restore: only these and what's under them."),
       path: str("clone: source path."),
       name: str("clone: copy name; {i} = copy number."),
       pattern: { type: "string", enum: ["linear", "grid", "radial"], description: "clone: omit for a single copy." },
@@ -154,6 +157,9 @@ const INSTANCE = {
       radius: num("clone radial: circle radius."),
       center: nums("clone radial: circle center (default: the source)."),
       rotate_to_face: bool("clone radial: face each copy toward the center."),
+      snapshot: str("restore: a deep snapshot's name."),
+      dry_run: bool("restore: report what would change, write nothing."),
+      force: bool("restore: allow a whole service root without paths."),
       approve: APPROVE,
     },
     required: ["action"],
