@@ -60,6 +60,7 @@ const CASES = {
     edit: [{ path: "ServerScriptService.Main", edits: [{ find: "1", replace: "2" }] }, "plugin:script_edit"],
     revert: [{ path: "ServerScriptService.Main", to_hash: "811c9dc5" }, "plugin:script_revert"],
     check: [{ source: "print(1)" }, "plugin:script_check"],
+    lint: [{}, "local:script_lint"],
     run: [{ code: "return 1" }, "plugin:run_luau"],
   },
   ui: {
@@ -206,6 +207,10 @@ test("incomplete calls fail fast with the missing parameter", () => {
     ["script", { action: "edit", path: "A", edits: [{ find: "a", replace: "b" }], expected_hash: "abc" }, /expected_hash must be an 8-hex-digit/],
     ["script", { action: "write", items: [{ path: "A", source: "x" }, { path: "B", source: "y", expected_hash: 5 }] }, /items\[1\]\.expected_hash must be/],
     ["script", { action: "write", items: [{ path: "A", source: "x" }], expected_hash: "811c9dc5" }, /put expected_hash on each item/],
+    ["script", { action: "lint", rules: ["remote"] }, /rules must be a list of remotes, receipts, data/],
+    ["script", { action: "lint", scope: "Workspace", paths: ["ServerScriptService"] }, /scope or paths, not both/],
+    ["script", { action: "lint", min_severity: "critical" }, /min_severity must be low, medium or high/],
+    ["script", { action: "lint", max_issues: 0 }, /max_issues must be a whole number/],
     ["ui", { action: "build" }, /missing `tree`/],
     ["ui", { action: "export" }, /missing `path`/],
     ["animation", { action: "rig", kind: "custom" }, /`root` and `joints`/],

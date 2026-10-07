@@ -130,6 +130,16 @@ export const chunks = {
       "planInsert", "assetOwned"].map(grab),
     read(join(here, "vet.test.luau")),
   ].join("\n"),
+  // script lint's feed: asset_collect with scripts_only on a fake instance tree (lintfeed.mocks.luau).
+  lintfeed: () => [
+    read(join(here, "lintfeed.mocks.luau")),
+    ...["pathOf", "readProp", "lfText", "readScriptSource"].map(grab), // shared helpers
+    ...["VET_BUDGET", "VET_MAX_NODES", "VET_SOURCE_CAP", "vetCut", "vetEscape", "vetString", "vetPath", "newVetCollect", "vetAddNode",
+      "LINT_ROOTS", "scriptRuns", "siblingOrdinal", "lintNode", "lintTargets", "collectScripts"].map(grab), // asset
+    "local collectScriptsOnly = collectScripts",
+    handler("asset_collect"),
+    read(join(here, "lintfeed.test.luau")),
+  ].join("\n"),
   // asset info and plugin info: the creator fields asset kit_audit compares, against a fake MarketplaceService and game.
   assetinfo: () => [read(join(here, "asset-info.mocks.luau")), ...["get_asset_info", "plugin_info"].map(handler), read(join(here, "asset-info.test.luau"))].join("\n"),
   // build lint: the scene checks' geometry, plain Luau.

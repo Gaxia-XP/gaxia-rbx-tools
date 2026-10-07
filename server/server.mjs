@@ -42,6 +42,7 @@ import { runMonetize, openCloudKey, missingKey } from "./lib/monetize.mjs";
 import { runUikit } from "./lib/uikit/index.mjs";
 import { runAssetInsert, runAssetScan } from "./lib/asset-vet.mjs";
 import { runKitAudit } from "./lib/kit-audit.mjs";
+import { runScriptLint } from "./lib/luau-lint.mjs";
 import { studioPlaceName, resolveCaptureTarget, captureWarning } from "./lib/screenshot-target.mjs";
 
 const SERVER_VERSION = "7.13.0";
@@ -449,6 +450,15 @@ async function opAssetVet(op, a, studioTarget) {
   return jsonResult(op === "asset_scan" ? await runAssetScan(a, { send }) : await runAssetInsert(a, { send }));
 }
 
+// script lint (lib/luau-lint.mjs): every page of the place's scripts comes
+// from the same Studio, and the rules run here, in a worker.
+async function opScriptLint(a, studioTarget) {
+  const pin = await pinnedSubmitter(studioTarget);
+  if (pin.error) return jsonResult(pin.error);
+  const send = async (command, payload, timeoutMs) => withHints(await pin.submit(command, payload, timeoutMs));
+  return jsonResult(await runScriptLint(a, { send }));
+}
+
 // The UI kit (lib/uikit). A build probes, builds and checks, so it pins one
 // Studio for all three; catalog never reaches Studio.
 async function opUikit(action, a, studioTarget) {
@@ -474,6 +484,7 @@ async function runLocal(op, a, rawArgs) {
     case "asset_scan":
     case "asset_kit_audit":
       return opAssetVet(op, a, studioTarget);
+    case "script_lint": return opScriptLint(a, studioTarget);
     case "asset_upload": return opAssetUpload(a, studioTarget);
     case "asset_import": return opAssetImport(a, studioTarget);
     case "anim_publish": return opAnimPublish(a, studioTarget);

@@ -231,6 +231,18 @@ const hashError = (act, field) => ({
   error: `script ${act}: ${field} must be an 8-hex-digit \`hash\` from explore read_script or a write result.`,
 });
 
+// script lint's arguments: what's wrong with them, or null.
+const LINT_FAMILIES = ["remotes", "receipts", "data"];
+function lintArgError(a) {
+  if (a.rules !== undefined && (!isList(a.rules) || a.rules.some((r) => !LINT_FAMILIES.includes(r)))) return `rules must be a list of ${LINT_FAMILIES.join(", ")}`;
+  if (a.scope !== undefined && (typeof a.scope !== "string" || !a.scope.trim())) return "scope must be an instance path";
+  if (a.paths !== undefined && (!isList(a.paths) || a.paths.some((p) => typeof p !== "string" || !p.trim()))) return "paths must be a list of instance paths";
+  if (a.scope !== undefined && a.paths !== undefined) return "pass scope or paths, not both";
+  if (a.min_severity !== undefined && !["low", "medium", "high"].includes(a.min_severity)) return "min_severity must be low, medium or high";
+  if (a.max_issues !== undefined && !(Number.isInteger(a.max_issues) && a.max_issues >= 1)) return "max_issues must be a whole number of at least 1";
+  return null;
+}
+
 function script(a) {
   switch (a.action) {
     case "write": {
@@ -256,6 +268,11 @@ function script(a) {
     case "check":
       if (!has(a.source) && !has(a.path)) return missing("script", "check", "`source` or `path`");
       return plugin("script_check", clean({ source: a.source, path: a.path }));
+    case "lint": {
+      const bad = lintArgError(a);
+      if (bad) return { kind: "error", error: `script lint: ${bad}` };
+      return local("script_lint", clean({ rules: a.rules, scope: a.scope, paths: a.paths, min_severity: a.min_severity, max_issues: a.max_issues }));
+    }
     case "run":
       if (!has(a.code)) return missing("script", "run", "`code`");
       return plugin("run_luau", { code: a.code });

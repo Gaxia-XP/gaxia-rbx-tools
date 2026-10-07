@@ -332,7 +332,7 @@ export function callArgs(code, open) {
 }
 
 // The previous token is an expression context, so an `if` there is an if-expression (no `end`).
-const EXPR_BEFORE = new Set(["=", "(", ",", "{", "[", "..", "+", "-", "*", "/", "%", "^", "==", "~=", "<", "<=", ">", ">=", "//", "#", "return", "and", "or", "not", "in"]);
+export const EXPR_BEFORE = new Set(["=", "(", ",", "{", "[", "..", "+", "-", "*", "/", "%", "^", "==", "~=", "<", "<=", ">", ">=", "//", "#", "return", "and", "or", "not", "in"]);
 
 // Index of the `end` that closes the function whose `function` keyword is at `at`.
 function functionEnd(code, at) {
@@ -373,7 +373,7 @@ function paramsAt(code, at) {
 }
 
 // A function starting at the `function` keyword: { params, from, to } (body token range).
-function functionAt(code, at) {
+export function functionAt(code, at) {
   const p = paramsAt(code, at);
   if (!p) return null;
   return { params: p.params, from: p.close + 1, to: functionEnd(code, at), line: code[at].line };
@@ -451,7 +451,7 @@ const endsExpr = (t) => t.type === "name" || t.type === "number" || (t.type === 
 // The token after the expression that starts at `from`: it runs to a "," or
 // ";" at bracket depth 0, a statement that follows it on the same line, or
 // the end of its line. A function expression's body is part of it.
-function exprEnd(code, from) {
+export function exprEnd(code, from) {
   let e = from;
   let depth = 0;
   let ifs = 0;
@@ -866,15 +866,27 @@ export function analyze(source, { strictRequire = false } = {}) {
   const defs = functionDefs(code);
   const handlers = [];
   const seenHandler = new Set();
+  // every binding, one per remote even when remotes share a function (script
+  // lint, lib/luau-lint.mjs): `recvEnd` is the token before `.OnServerEvent`,
+  // fn null when the handler isn't a function of this source
+  const remoteBindings = [];
   for (let k = 0; k < code.length; k++) {
     const t = code[k];
     if (t.type !== "name" || (t.value !== "OnServerEvent" && t.value !== "OnServerInvoke")) continue;
     let fn = null;
+    let bound = false;
     if (code[k + 1]?.value === ":" && /^(?:Connect|connect|Once|ConnectParallel)$/.test(code[k + 2]?.value ?? "") && code[k + 3]?.value === "(") {
       fn = handlerAt(code, k + 4, defs);
+      bound = true;
     } else if (code[k + 1]?.value === "=") {
       fn = handlerAt(code, k + 2, defs);
+      bound = true;
+    } else if (code[k + 1]?.value === "(" && code[k - 1]?.value === ".") {
+      // function Remote.OnServerInvoke(player, ...): only script lint reads it
+      const at = k - receiverOf(code, k - 2).length - 2;
+      if (code[at]?.type === "kw" && code[at].value === "function") remoteBindings.push({ k, event: t.value, line: t.line, recvEnd: k - 2, fn: functionAt(code, at) });
     }
+    if (bound && code[k - 1]?.value === ".") remoteBindings.push({ k, event: t.value, line: t.line, recvEnd: k - 2, fn });
     if (fn && !seenHandler.has(fn.from)) {
       seenHandler.add(fn.from);
       handlers.push({ ...fn, event: t.value, at: t.line });
@@ -894,7 +906,7 @@ export function analyze(source, { strictRequire = false } = {}) {
   return {
     source, all, code, views, strings, assigns, inTable, enclosing, parenOpen, aliasAt, declAt, binds, guards, scriptRebound, numberNames,
     valueNames, fieldNumbers, instanceNames, httpNames, containerNames, requireAliases, handlers, receipt, strictRequire, reboundRoots,
-    instanceOnly,
+    instanceOnly, defs, remoteBindings,
   };
 }
 

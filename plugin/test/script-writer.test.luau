@@ -163,6 +163,16 @@ E.Source, typed = "a = 1\nb = 2\nc = 3\nd = 4\n", false
 res = handlers.script_edit({ path = "Workspace.E", edits = { { find = "b = 2", replace = "b = 20" } }, expected_hash = fnv1a("a = 1\nb = 2\nc = 3\nd = 4\n") })
 check("with a hash the change is a conflict, not a merge", res.error == "source_conflict" and res.expected_hash_source == "argument" and E.Source == "t1 = 1\nt2 = 2\na = 1\nb = 2\nc = 3\nd = 4\n")
 
+-- edit warns like write: lintSource's lines on the written text, after the path
+reset()
+local L = fakeScript("Workspace.L", "local a = 1\nreturn a")
+table.insert(LINT_MOCK, "line 1: wait() is deprecated; use task.wait()")
+res = handlers.script_edit({ path = "Workspace.L", edits = { { find = "local a = 1", replace = "wait(1)\nlocal a = 1" } } })
+table.clear(LINT_MOCK)
+check("edit warns like write", res.ok and res.warnings ~= nil and #res.warnings == 1 and res.warnings[1] == "Workspace.L line 1: wait() is deprecated; use task.wait()", res.error or (res.warnings and res.warnings[1]))
+res = handlers.script_edit({ path = "Workspace.L", edits = { { find = "return a", replace = "return a + 1" } } })
+check("an edit with nothing to warn has no warnings", res.ok and res.warnings == nil, res.error)
+
 -- The callback gets .Source while the tab holds unsaved typing.
 reset()
 local O = fakeScript("Workspace.O", "local a = 1\nreturn a", true)
