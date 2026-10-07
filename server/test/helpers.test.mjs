@@ -140,6 +140,15 @@ test("toolTimeoutMs: run_script_in_play_mode -> timeout + 15s slack (clamped ≥
   assert.equal(toolTimeoutMs("run_script_in_play_mode", {}), 45_000); // default 30s + 15s
 });
 
+test("toolTimeoutMs: run_script_in_play_mode with client_code -> timeout + client_timeout + 15s slack", () => {
+  assert.equal(toolTimeoutMs("run_script_in_play_mode", { timeout: 30, client_code: "return 1" }), 60_000); // 30s + default 15s + 15s
+  assert.equal(toolTimeoutMs("run_script_in_play_mode", { timeout: 10, client_code: "return 1", client_timeout: 40 }), 65_000); // 10s + 40s + 15s
+  assert.equal(toolTimeoutMs("run_script_in_play_mode", { client_code: "return 1", client_timeout: 0 }), 60_000); // bad client_timeout → default 15s
+  // client_timeout alone (no client_code, or a blank one) adds nothing
+  assert.equal(toolTimeoutMs("run_script_in_play_mode", { timeout: 30, client_timeout: 40 }), 45_000);
+  assert.equal(toolTimeoutMs("run_script_in_play_mode", { timeout: 30, client_code: "  ", client_timeout: 40 }), 45_000);
+});
+
 test("toolTimeoutMs: npc_walk_path -> timeout + 15s Run-session margin + 15s slack", () => {
   // The plugin starts its own Run session and gives it timeout + 15s (start, rig, path).
   assert.equal(toolTimeoutMs("npc_walk_path", { timeout: 20 }), 50_000); // 20s + 15s + 15s

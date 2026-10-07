@@ -542,7 +542,10 @@ function payloadWrites(command, payload) {
 export function payloadSources(command, payload) {
   if (RUN_COMMANDS.has(command)) {
     const label = command === "run_luau" ? "script run" : "playtest run";
-    return { sources: typeof payload.code === "string" ? [{ path: label, source: payload.code, run: true }] : [], props: [], deep: false };
+    const sources = typeof payload.code === "string" ? [{ path: label, source: payload.code, run: true }] : [];
+    // playtest run's client_code (gameplay-03) is run code too
+    if (typeof payload.client_code === "string") sources.push({ path: `${label} client_code`, source: payload.client_code, run: true });
+    return { sources, props: [], deep: false };
   }
   if (command === "script_write") {
     const items = Array.isArray(payload.items) ? payload.items : [];

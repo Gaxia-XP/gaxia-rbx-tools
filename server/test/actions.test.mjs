@@ -244,6 +244,9 @@ test("incomplete calls fail fast with the missing parameter", () => {
     ["monetize", { action: "update", kind: "pass", id: 5, for_sale: "maybe" }, /for_sale must be true or false/],
     ["monetize", { action: "list", universe: "42/../x" }, /universe must be a whole number/],
     ["monetize", { action: "settings", server_size: 0 }, /server_size must be a whole number/],
+    ["playtest", { action: "run" }, /playtest run: missing `code` \(or `client_code`\)/],
+    ["playtest", { action: "run", code: "  ", client_code: "" }, /missing `code` \(or `client_code`\)/],
+    ["playtest", { action: "run", client_code: "return 1", mode: "run_server" }, /client_code needs a player, so mode start_play/],
     ["uikit", { action: "build" }, /missing `spec`/],
     ["uikit", { action: "build", spec: "{not json" }, /spec must be a component or a list of them/],
     ["uikit", { action: "retheme", path: "StarterGui.Shop" }, /`path` and `theme`/],
@@ -474,6 +477,27 @@ test("approve refuses names that are not capabilities", () => {
   for (const approve of ["network", "teleport", "receipt_owner", "Remote_Code", 1, { remote_code: true }, [["remote_code"]]]) {
     assert.equal(translate("script", { action: "run", code: "return 1", approve }).kind, "error", JSON.stringify(approve));
   }
+});
+
+test("playtest run: client_code and client_timeout_s reach the plugin; a server-only run is unchanged", () => {
+  assert.deepEqual(translate("playtest", { action: "run", code: "return 1" }).payload, { code: "return 1", timeout: 30, mode: "start_play" });
+  assert.deepEqual(translate("playtest", { action: "run", code: "return 1", client_timeout_s: 40 }).payload, { code: "return 1", timeout: 30, mode: "start_play" },
+    "client_timeout_s means nothing without client_code");
+  assert.deepEqual(translate("playtest", { action: "run", code: "return 1", client_code: "return 2" }).payload,
+    { code: "return 1", timeout: 30, mode: "start_play", client_code: "return 2", client_timeout: 15 });
+  assert.deepEqual(translate("playtest", { action: "run", client_code: "return 2", client_timeout_s: 40, timeout: 5, mode: "start_play" }).payload,
+    { timeout: 5, mode: "start_play", client_code: "return 2", client_timeout: 40 }, "client_code alone is a whole call");
+  // every argument the run translator reads is declared
+  const declared = TOOLS.find((t) => t.name === "playtest").inputSchema.properties;
+  const read = new Set();
+  translate("playtest", new Proxy({ action: "run", code: "return 1", client_code: "return 2" }, {
+    get(t, k) {
+      if (typeof k === "string") read.add(k);
+      return t[k];
+    },
+  }));
+  for (const k of read) assert.ok(Object.hasOwn(declared, k), `playtest run reads undeclared \`${k}\``);
+  assert.ok(read.has("client_timeout_s"));
 });
 
 test("script edit sends no dry_run of its own: only the guard asks for one", () => {
