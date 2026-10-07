@@ -164,7 +164,7 @@ export const COMPONENTS = {
       adornee: { type: "path", required: true },
       face: { type: "enum", values: ["Front", "Back", "Left", "Right", "Top", "Bottom"], default: "Front" },
       title: text({ role: "title", limit: 24, required: true }),
-      lines: { type: "lines", role: "body", max: 4, default: [] },
+      lines: { type: "lines", role: "body", max: 8, default: [] },
       read_distance: { type: "number", min: 4, max: 64, default: 16 },
       name: name("the SurfaceGui's name"),
     },

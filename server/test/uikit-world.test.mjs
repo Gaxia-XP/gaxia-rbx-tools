@@ -181,12 +181,16 @@ test("errors: a nameplate wider than 35% of the screen, a sign whose text won't 
   compileNameplate({ use: "Nameplate", adornee: "Workspace.Guard", title: "W".repeat(30), at: "spec" }, npc(0), kit);
   assert.equal(kit.errors[0]?.at, "spec.title");
   assert.match(kit.errors[0].fix, /shorten/);
-  const crowded = compile(compileSign, { use: "Sign", adornee: "Workspace.Board", title: "Rules", lines: ["No running", "No pushing", "No food", "Be kind"] }, board(), "after-hours");
+  // A sign reads from nearer, down to 6 studs and in two columns, before it asks for less text.
+  const crowded = compile(compileSign, { use: "Sign", adornee: "Workspace.Board", title: "Rules", lines: ["No running", "No pushing", "No food", "Be kind"] }, board([8, 1, 1]), "after-hours");
   assert.equal(crowded.kit.errors[0]?.at, "spec");
-  assert.match(crowded.kit.errors[0].problem, /^the Front face is 4 studs \(200 px\) tall and the text needs \d+ px read from 16 studs$/);
+  assert.match(crowded.kit.errors[0].problem, /^the Front face is 1 studs \(50 px\) tall and the text needs \d+ px read from 6 studs$/);
+  assert.deepEqual(crowded.kit.fixed, []);
   const narrow = makeKit(loadTheme("after-hours"));
-  compileSign({ use: "Sign", adornee: "Workspace.Board", face: "Front", title: "Welcome travellers", lines: [], read_distance: 16, at: "spec" }, board([4, 4, 1]), narrow);
-  assert.deepEqual(narrow.errors, [{ at: "spec.title", problem: '"Welcome travellers" is too wide for the Front face (4 studs) read from 16 studs', fix: "shorten it to at most 5 characters, or use a smaller read_distance" }]);
+  compileSign({ use: "Sign", adornee: "Workspace.Board", face: "Front", title: "Welcome travellers", lines: [], read_distance: 16, at: "spec" }, board([2, 4, 1]), narrow);
+  assert.equal(narrow.errors.length, 1);
+  assert.deepEqual([narrow.errors[0].at, narrow.errors[0].problem], ["spec.title", '"Welcome travellers" is too wide for the Front face (2 studs) read from 6 studs']);
+  assert.match(narrow.errors[0].fix, /^shorten it to at most \d+ characters$/);
 });
 
 test("the footprint guards a theme with bigger world text would reach", () => {
@@ -220,4 +224,39 @@ test("a marker's label is 22 px and its glyph 36 px, so it reads on a 1080p scre
     const glyph = compile(compileMarker, { use: "Marker", adornee: "Workspace.Shop", icon: "!" }, { ...board(), attach: "Workspace.Shop" }, th);
     assert.equal(glyph.nodes.find((n) => n.props.Text === "!").props.TextSize, 36, th);
   }
+});
+
+// Round 0: the kit asked models to shorten sign text ("Staff Notice" became "STAFF") and allowed 4 lines, so a
+// 7-item price list lost 3. Now a sign reads from nearer, down to 6 studs, and in two columns, before anything is cut.
+const NOTICE = { use: "Sign", adornee: "Workspace.Board", title: "Staff Notice", lines: ["Lock the back door", "Check cameras at 2 AM", "Never open crate 9", "Report all noises"] };
+const PRICES = { use: "Sign", adornee: "Workspace.Board", title: "Candy Shop", lines: ["Lollipop 5", "Gummy Bear 8", "Taffy 10", "Jawbreaker 12", "Cotton Candy 15", "Fudge 20", "Rock Candy 25"] };
+const textsOf = (out) => out.nodes.filter((n) => n.props.Text !== undefined).map((n) => n.props.Text);
+
+test("Sign: text too wide for the face at read_distance reads from nearer, down to 6 studs, and says so", () => {
+  for (const th of THEMES) {
+    const out = compile(compileSign, NOTICE, board([6, 4, 0.5]), th);
+    assert.deepEqual(out.kit.errors, [], th);
+    assert.match(out.kit.fixed.join(), /^Sign: reads from \d+(\.5)? studs so every line fits the Front face$/, th);
+    assert.ok(out.world.far < 16 && out.world.far >= 6 && out.world.maxDistance === 4 * out.world.far, th);
+    const up = (s) => (loadTheme(th).text.title.upper ? s.toUpperCase() : s);
+    assert.deepEqual(textsOf(out), [up(NOTICE.title), ...NOTICE.lines], th);
+    assert.deepEqual([inside(out), checkWorld([out.world])], [[], []], th);
+  }
+});
+
+test("Sign: up to 8 lines, in two columns when that keeps them bigger", () => {
+  for (const th of THEMES) {
+    const out = compile(compileSign, PRICES, board([6, 3, 2]), th);
+    assert.deepEqual(out.kit.errors, [], th);
+    assert.match(out.kit.fixed.join(), /^Sign: reads from \d+(\.5)? studs in two columns so every line fits the Front face$/, th);
+    assert.deepEqual(out.nodes.filter((n) => /^Column\d$/.test(n.name)).map((n) => n.name), ["Column1", "Column2"], th);
+    assert.deepEqual(textsOf(out).slice(1), PRICES.lines, th);
+    assert.deepEqual([inside(out), checkWorld([out.world])], [[], []], th);
+  }
+});
+
+test("Sign: its lines are in the text colour, as its title is (round 0: dim lines)", () => {
+  const t = loadTheme("candy-night");
+  const out = compile(compileSign, NOTICE, board([6, 4, 0.5]), "candy-night");
+  assert.equal(out.nodes.find((n) => n.props.Text === NOTICE.lines[0]).props.TextColor3, t.color.signText);
 });
