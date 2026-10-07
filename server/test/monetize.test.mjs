@@ -862,3 +862,48 @@ test("runMonetize check stops on a script search error", async () => {
   assert.match(r.error, /couldn't search the scripts: unknown command/);
   assert.equal(r.hint, "reinstall");
 });
+
+test("runMonetize check adds receipt_map from script lint's feed, and its id checks stay as they were", async () => {
+  // a handler for 1111111 and a prompt for 2222222: the prompted product no branch handles is unhandled
+  const handler = [
+    "local MarketplaceService = game:GetService(\"MarketplaceService\")",
+    "local COINS = 1111111",
+    "MarketplaceService.ProcessReceipt = function(receiptInfo)",
+    "\tif receiptInfo.ProductId ~= COINS then return Enum.ProductPurchaseDecision.NotProcessedYet end",
+    "\treturn Enum.ProductPurchaseDecision.PurchaseGranted",
+    "end",
+  ].join("\n");
+  const shop = "game:GetService(\"MarketplaceService\"):PromptProductPurchase(game:GetService(\"Players\").LocalPlayer, 2222222)";
+  const feed = {
+    ok: true, scripts_only: true, total: 2, cursor: null,
+    nodes: [
+      { path: "ServerScriptService.Receipts", class: "Script", runs: "server", source: handler },
+      { path: "StarterGui.Shop.Buy", class: "LocalScript", runs: "client", source: shop },
+    ],
+  };
+  const studio = fakeStudio();
+  const send = async (command, payload) => (command === "asset_collect" ? feed : studio.send(command, payload));
+  const roblox = fakeRoblox({ ...UNIVERSE_ROUTE, ...LISTS() });
+  const r = await runMonetize("check", {}, { send, fetchImpl: roblox.fetchImpl, env: ENV });
+  assert.deepEqual(r.receipt_map.unhandled, [2222222]);
+  assert.deepEqual(r.receipt_map.handled, [{ id: 1111111, script: "ServerScriptService.Receipts", line: 4 }]);
+  assert.deepEqual(r.receipt_map.prompted, [{ id: 2222222, script: "StarterGui.Shop.Buy", line: 1 }]);
+  assert.equal(r.receipt_map_note, undefined);
+
+  // an older plugin without the feed: the same id checks, no receipt_map, and a note saying why
+  const old = await runMonetize("check", {}, { send: fakeStudio().send, fetchImpl: roblox.fetchImpl, env: ENV });
+  assert.equal(old.receipt_map, undefined);
+  assert.match(old.receipt_map_note, /^No receipt_map: script lint: unknown command: asset_collect .*update it/);
+  const strip = ({ receipt_map: _m, receipt_map_note: _n, ...rest }) => rest;
+  assert.deepEqual(strip(r), strip(old));
+
+  // a scan stopped at its page limit before any ProcessReceipt was read: the prompt is unresolved, not unhandled
+  let pages = 0;
+  const stoppedSend = async (command, payload) => (command === "asset_collect"
+    ? { ok: true, scripts_only: true, total: 99, cursor: "next", mark: "m", nodes: pages++ === 0 ? [feed.nodes[1]] : [] }
+    : studio.send(command, payload));
+  const stopped = await runMonetize("check", {}, { send: stoppedSend, fetchImpl: roblox.fetchImpl, env: ENV });
+  assert.deepEqual(stopped.receipt_map.unhandled, []);
+  assert.deepEqual(stopped.receipt_map.unresolved, [2222222]);
+  assert.match(stopped.receipt_map_note, /before any ProcessReceipt was read.*unresolved/);
+});

@@ -6425,7 +6425,10 @@ handlers.script_edit = function(payload, preview: boolean?)
         -- The server's security check (security-04) judges the edited text
         -- against the text it edits, then sends the real edit with
         -- expected_hash = base_hash. Nothing is written or recorded here.
-        return { dry_run = true, path = path, source = source, base = base, base_hash = fnv1a(base :: string) }
+        -- class and run_context: script lint's write hook reads a LocalScript or a client RunContext as client code (gameplay-02).
+        local okCtx, ctx = readProp(inst, "RunContext")
+        local runContext = if okCtx and typeof(ctx) == "EnumItem" then ctx.Name else nil
+        return { dry_run = true, path = path, class = inst.ClassName, run_context = runContext, source = source, base = base, base_hash = fnv1a(base :: string) }
     end
     -- Line ranges count lines of the text read here, so they can't follow a change made while writing.
     local byLines = false

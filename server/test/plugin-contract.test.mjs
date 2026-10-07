@@ -42,7 +42,8 @@ test("the plugin reads the hash guard fields the server sends and reports the ha
   // lib/script-guard.mjs judges script edit's preview, then sends expected_hash = base_hash. The
   // preview is its own command, so a plugin that predates it answers "unknown command" and edits nothing.
   const edit = lua.slice(lua.indexOf("handlers.script_edit = function"), lua.indexOf("handlers.script_revert = function"));
-  assert.match(edit, /if preview == true then[\s\S]*?return \{ dry_run = true, path = path, source = source, base = base, base_hash = fnv1a\(base :: string\) \}/);
+  // class and run_context: script lint's write hook (gameplay-02) reads an edited LocalScript or client Script as client code
+  assert.match(edit, /if preview == true then[\s\S]*?return \{ dry_run = true, path = path, class = inst\.ClassName, run_context = runContext, source = source, base = base, base_hash = fnv1a\(base :: string\) \}/);
   assert.ok(edit.indexOf("preview == true") < edit.indexOf("writeScriptSource("), "the preview returns before anything is written");
   assert.match(edit, /handlers\.script_edit_preview = function\(payload\)\s+return \(handlers\.script_edit :: any\)\(payload, true\)\s+end/);
   assert.doesNotMatch(edit, /payload\.dry_run/, "only the separate command previews");
