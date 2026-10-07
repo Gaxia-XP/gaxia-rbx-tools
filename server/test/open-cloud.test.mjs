@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
-import { writeFileSync, rmSync } from "node:fs";
+import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { uploadAsset, pollOperation } from "../lib/open-cloud.mjs";
@@ -30,7 +30,10 @@ function mockCloud() {
 
 test("uploadAsset sends multipart + x-api-key and returns operationId", async () => {
   const m = await mockCloud();
-  const f = join(tmpdir(), "mcp-test.glb");
+  // A folder of its own: two suites running at once (two worktrees) must not
+  // share, or delete, each other's file.
+  const dir = mkdtempSync(join(tmpdir(), "mcp-open-cloud-"));
+  const f = join(dir, "mcp-test.glb");
   writeFileSync(f, Buffer.from([0x67, 0x6c, 0x54, 0x46])); // 'glTF' bytes
   try {
     const out = await uploadAsset({ apiKey: "KEY", creatorId: "2973404790", filePath: f, displayName: "T", baseUrl: `http://127.0.0.1:${m.port}` });
@@ -38,7 +41,7 @@ test("uploadAsset sends multipart + x-api-key and returns operationId", async ()
     assert.equal(m.sawApiKey, "KEY");
     assert.equal(m.sawMultipart, true);
   } finally {
-    m.srv.close(); rmSync(f, { force: true });
+    m.srv.close(); rmSync(dir, { recursive: true, force: true });
   }
 });
 
