@@ -128,11 +128,12 @@ export function makeSkin(theme) {
     },
     /**
      * A text of `role` in colour role `colorRole`, scaled to its box within the role's sizes;
-     * with `size`, a fixed TextSize instead (world GUIs, whose px are set by the kit).
+     * with `size`, a fixed TextSize instead (world GUIs, whose px are set by the kit); with `free`,
+     * scaled with no size limits (a billboard in studs, whose text shrinks with distance).
      */
-    text(role, colorRole, s, { align = "Center", size } = {}) {
+    text(role, colorRole, s, { align = "Center", size, free = false } = {}) {
       const r = theme.text[role];
-      const mods = size ? [] : [{ class: "UITextSizeConstraint", props: { MinTextSize: r.min, MaxTextSize: r.max } }];
+      const mods = size || free ? [] : [{ class: "UITextSizeConstraint", props: { MinTextSize: r.min, MaxTextSize: r.max } }];
       const px = skin.textStrokePx(role);
       if (px > 0) mods.push({ class: "UIStroke", props: { ApplyStrokeMode: "Contextual", Thickness: px, Color: C[theme.textStroke.color] } });
       const sizing = size ? { TextScaled: false, TextSize: size } : { TextScaled: true };

@@ -120,7 +120,9 @@ test("build: two nameplates side by side: the later one is raised before anythin
   assert.ok(studio.built.get("Workspace.B.Head.Nameplate").nodes[0].props.SizeOffset[1] > 1);
 });
 
-test("build: the live check's spec: the grid drops a column, the marker goes over the nameplate, the sign's range shortens", async () => {
+// A nameplate in studs draws small from far away, so neither the marker nor the sign covers it (P1: the marker was
+// raised over it and the sign's range shortened to 35). Raises are pinned by the side-by-side tests.
+test("build: the live check's spec: the grid drops a column, and the world GUIs need no repair", async () => {
   const studio = new FakeStudio({ targets: LIVE });
   const r = await run(studio, "build", { spec: LIVE_SPEC, theme: "after-hours" });
   assert.deepEqual(cmds(studio), ["kit_probe", "kit_build", "kit_check"]);
@@ -128,8 +130,6 @@ test("build: the live check's spec: the grid drops a column, the marker goes ove
   assert.deepEqual(r.made, ["StarterGui.Shop", "StarterGui.Menu", "StarterGui.HUD", "Workspace.KitGuard.Head.Nameplate", "Workspace.KitCrate.Big.Marker", "Workspace.KitBoard.Sign"]);
   assert.deepEqual(r.fixed, [
     "ItemGrid: 2 columns instead of 3, so every name fits",
-    "Workspace.KitCrate.Big.Marker: raised above Workspace.KitGuard.Head.Nameplate so they don't cover each other",
-    "Workspace.KitBoard.Sign: shows out to 35 studs, since it covered Workspace.KitGuard.Head.Nameplate from 40 studs",
   ]);
   assert.equal(r.tell_user, "Built Shop, Menu, HUD, Nameplate, Marker and Sign.");
 });
@@ -155,7 +155,8 @@ test("build: overlaps between world GUIs this build didn't make don't stop its P
 
 test("build: a nameplate beside a world GUI the kit didn't make is raised above it, whichever name sorts first", async () => {
   for (const other of ["Archer", "Zed"]) {
-    const tag = { path: `Workspace.${other}.Head.Tag`, class: "BillboardGui", kind: "Nameplate", anchor: [3, 6.5, 0], px: [120, 40], sizeOffset: [0, 0], maxDistance: 60, far: 60, alwaysOnTop: false, texts: [] };
+    // A tag in studs, as most games make them (a 120x40 px tag draws over 3 heights of a studs plate from 40 studs).
+    const tag = { path: `Workspace.${other}.Head.Tag`, class: "BillboardGui", kind: "Nameplate", anchor: [3, 6.5, 0], studs: [3, 1], sizeOffset: [0, 0], maxDistance: 60, far: 60, alwaysOnTop: false, texts: [] };
     const studio = new FakeStudio({ theme: "after-hours", targets: TARGETS, others: [tag] });
     const r = await run(studio, "build", { spec: { use: "Nameplate", adornee: "Workspace.Guard", title: "Guard" } });
     assert.equal(r.status, "PASS", `${other}: ${JSON.stringify(r)}`);

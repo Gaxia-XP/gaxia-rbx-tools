@@ -29,8 +29,9 @@ function compile(fn, spec, target, th) {
 // Lint's layout checks inside one world GUI (its own px: 4 px gaps and insets).
 function inside(out) {
   const root = out.nodes[0];
-  const canvas = root.class === "BillboardGui" ? { w: root.props.Size[1], h: root.props.Size[3] } : { w: out.world.canvas[0], h: out.world.canvas[1] };
-  const lay = layout(out.nodes, root.class === "BillboardGui" ? null : canvas);
+  const px = root.class === "BillboardGui" && !out.world.canvas;
+  const canvas = px ? { w: root.props.Size[1], h: root.props.Size[3] } : { w: out.world.canvas[0], h: out.world.canvas[1] };
+  const lay = layout(out.nodes, px ? null : canvas);
   return checkView(out.nodes, lay, canvas, { world: true, minGap: WORLD.gap, touch: 4 }).map((i) => `${i.code} ${i.id} ${i.detail}`);
 }
 
@@ -73,6 +74,19 @@ test("world_overlap: a near miss between neighbours counts; one behind the other
   assert.deepEqual(checkWorld([{ ...plate(0, "A"), maxDistance: 30 }, { ...plate(12, "B"), maxDistance: 30 }]), []);
 });
 
+test("world_text_small: a pixel billboard's text is judged at any distance, even with no MaxDistance (round 0 crash)", () => {
+  const g = { path: "W.B", class: "BillboardGui", anchor: [0, 5, 0], px: [100, 40], texts: [{ path: "W.B.T", px: 8 }] };
+  const issues = checkWorld([g]);
+  assert.deepEqual(issues.map((i) => i.code), ["world_no_limit", "world_text_small"]);
+  assert.match(issues[1].detail, /^8\.0 px at any distance/);
+});
+
+test("world_text_small: a billboard in studs reads at a quarter of its MaxDistance, as a sign does", () => {
+  const g = (studs) => ({ path: "W.B", class: "BillboardGui", anchor: [0, 5, 0], studs: [4, 2], maxDistance: 60, far: 60, texts: [{ path: "W.B.T", studs }] });
+  assert.deepEqual(checkWorld([g(studsFor(12, 15))]), []);
+  assert.deepEqual(checkWorld([g(studsFor(11, 15))]).map((i) => i.detail), ["11.0 px at 15 studs on 640x360; world text needs 12 px"]);
+});
+
 test("screenRect: a pixel billboard keeps its size at any distance; SizeOffset moves it by its own size", () => {
   const g = { class: "BillboardGui", anchor: [0, 0, 0], px: [100, 40], maxDistance: 60 };
   const cam = (d) => ({ pos: [0, 0, d], look: [0, 0, 0], fov: 70, w: 640, h: 360 });
@@ -89,16 +103,20 @@ test("screenRect: a pixel billboard keeps its size at any distance; SizeOffset m
 });
 
 for (const th of THEMES) {
-  test(`${th} Nameplate: a pixel BillboardGui 1.5 studs over the head, every property set, clean inside and in the world`, () => {
+  test(`${th} Nameplate: a BillboardGui in studs 1.5 studs over the head, every property set, clean inside and in the world`, () => {
     const out = compile(compileNameplate, COMPONENTS.Nameplate.example, npc(0), th);
     assert.deepEqual(out.kit.errors, []);
     const root = out.nodes[0];
     assert.equal(out.parent, "Workspace.Guard.Head");
     assert.deepEqual([root.class, root.name, root.props.AlwaysOnTop, root.props.MaxDistance, root.props.LightInfluence, root.props.ResetOnSpawn, root.props.ZIndexBehavior],
-      ["BillboardGui", "Nameplate", false, 60, 0, false, "Sibling"]);
+      ["BillboardGui", "Nameplate", false, 40, 0, false, "Sibling"]); // 40 studs (P1: 60), so its read distance is 10
     assert.deepEqual(root.props.StudsOffsetWorldSpace, [0, 2, 0]); // head top (5) + 1.5 - head centre (4.5)
-    assert.equal(root.props.Size[0], 0);
-    assert.ok(root.props.Size[1] <= 0.35 * 640 && root.props.Size[3] <= 0.15 * 360);
+    // Sized in studs (round 0: a pixel plate was 94 px wide on a 1080p screen 12 studs away); on 640x360 it is
+    // out.world.canvas px at its read distance, a quarter of its range, and fits the footprint there.
+    assert.ok(root.props.Size[0] > 0 && root.props.Size[2] > 0 && root.props.Size[1] === 0 && root.props.Size[3] === 0);
+    const [w, h] = out.world.canvas;
+    assert.ok(w <= 0.35 * 640 && h <= 0.15 * 360);
+    assert.ok(Math.abs(root.props.Size[0] - studsFor(w, 10)) < 0.01, `${root.props.Size[0]} studs for ${w} px at 10 studs`);
     assert.deepEqual(out.nodes.filter((n) => n.parent && isGuiObject(n) && n.attrs.GaxiaKit?.startsWith("Nameplate/")).map((n) => n.name), ["Plate", "Title", "Subtitle", "Health", "Track", "Fill"]);
     assert.deepEqual(out.nodes.find((n) => n.name === "Fill").props.Size, [0.75, 0, 1, 0]); // health 0.75
     assert.deepEqual(inside(out), []);
@@ -193,4 +211,13 @@ test("a long Candy title steps down to fit the phone screen, and says so", () =>
   assert.ok(out.nodes[0].props.Size[1] <= 224);
   assert.deepEqual(checkWorld([out.world]), []);
   assert.deepEqual(inside(out), []);
+});
+
+test("a marker's label is 22 px and its glyph 36 px, so it reads on a 1080p screen (round 0: EXIT was 33 px wide there)", () => {
+  for (const th of THEMES) {
+    const label = compile(compileMarker, { use: "Marker", adornee: "Workspace.Shop", label: "EXIT" }, { ...board(), attach: "Workspace.Shop" }, th);
+    assert.equal(label.nodes.find((n) => n.props.Text === "EXIT").props.TextSize, 22, th);
+    const glyph = compile(compileMarker, { use: "Marker", adornee: "Workspace.Shop", icon: "!" }, { ...board(), attach: "Workspace.Shop" }, th);
+    assert.equal(glyph.nodes.find((n) => n.props.Text === "!").props.TextSize, 36, th);
+  }
 });

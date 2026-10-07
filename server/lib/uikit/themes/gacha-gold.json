@@ -184,11 +184,11 @@
  "world": {
   "title": 16,
   "subtitle": 12,
-  "label": 14,
-  "glyph": 28,
+  "label": 22,
+  "glyph": 36,
   "pixelsPerStud": 50,
   "lightInfluence": 0,
-  "nameplateRange": 60,
+  "nameplateRange": 40,
   "markerRange": 200
  }
 }

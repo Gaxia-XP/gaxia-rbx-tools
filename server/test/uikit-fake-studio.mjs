@@ -4,6 +4,7 @@
 // stud sizes, TextSize as px (billboards) or studs (SurfaceGuis).
 import { checkScreenRoot } from "../lib/uikit/verify.mjs";
 import { faceGeometry } from "../lib/uikit/components/sign.mjs";
+import { layout } from "../lib/uikit/layout.mjs";
 
 export class FakeStudio {
   /**
@@ -90,10 +91,14 @@ export class FakeStudio {
     const texts = r.nodes.filter((n) => n.props.TextSize).map((n) => ({ path: `${r.container}.${n.id}`, size: n.props.TextSize }));
     if (root.class === "BillboardGui") {
       const o = root.props.StudsOffsetWorldSpace;
+      const [sx, ox, sy, oy] = root.props.Size;
+      // In studs, a scaled text is its box's share of the billboard's height, as the plugin measures it (100 px per stud here).
+      const boxes = sx || sy ? layout(r.nodes, { w: sx * 100, h: sy * 100 }).rects : null;
+      const scaled = boxes ? r.nodes.filter((n) => n.props.TextScaled).map((n) => ({ path: `${r.container}.${n.id}`, studs: (boxes.get(n.id).b - boxes.get(n.id).t) / 100 })) : [];
       return {
         path, class: "BillboardGui", anchor: [target.pos[0] + o[0], target.pos[1] + o[1], target.pos[2] + o[2]],
-        px: [root.props.Size[1], root.props.Size[3]], sizeOffset: root.props.SizeOffset, maxDistance: root.props.MaxDistance,
-        far: root.props.MaxDistance, alwaysOnTop: root.props.AlwaysOnTop, texts: texts.map((t) => ({ path: t.path, px: t.size })),
+        ...(boxes ? { studs: [sx, sy] } : { px: [ox, oy] }), sizeOffset: root.props.SizeOffset, maxDistance: root.props.MaxDistance,
+        far: root.props.MaxDistance, alwaysOnTop: root.props.AlwaysOnTop, texts: [...texts.map((t) => ({ path: t.path, px: t.size })), ...scaled],
         input: { has: false }, kit: true,
       };
     }

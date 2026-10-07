@@ -61,7 +61,8 @@ export function layout(nodes, screen) {
   const rects = new Map(), drawn = new Map(), text = new Map(), canvas = new Map();
 
   const root = nodes.find((n) => !n.parent);
-  const rootRect = root.class === "BillboardGui" ? rect(0, 0, root.props.Size[1], root.props.Size[3]) : rect(0, 0, screen.w, screen.h);
+  // A pixel billboard is its own Size; one in studs (or a SurfaceGui) is laid out on the canvas it is given.
+  const rootRect = root.class === "BillboardGui" && !screen ? rect(0, 0, root.props.Size[1], root.props.Size[3]) : rect(0, 0, screen.w, screen.h);
   rects.set(root.id, rootRect);
   drawn.set(root.id, null);
   placeChildren(root, rootRect, null);

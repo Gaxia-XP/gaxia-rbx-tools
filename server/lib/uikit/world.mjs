@@ -28,7 +28,8 @@ export const WORLD = Object.freeze({
   near: 16, // studs: GUIs whose anchors are this close are neighbours (farther ones line up from some angle anyway)
   depth: 0.25, // two GUIs are side by side for a camera when their depths differ by at most this share of the nearer
   footprint: { Nameplate: [0.35, 0.15], Marker: [0.2, 0.2] }, // of the 640x360 screen
-  range: { Nameplate: 60, Marker: 200 },
+  range: { Nameplate: 40, Marker: 200 },
+  read: 0.25, // a billboard sized in studs reads at this share of its MaxDistance, as a sign does (round 0)
 });
 
 const f0 = (n) => n.toFixed(0);
@@ -69,10 +70,10 @@ const sideBySide = (ra, rb) => Math.abs(ra.depth - rb.depth) <= WORLD.depth * Ma
  * by WORLD.gap from every sample camera around either. A neighbour nearer the
  * camera draws lower, so its own height isn't always enough.
  */
-export function raiseFor(a, b, { screen = WORLD.screen } = {}) {
+export function raiseFor(a, b, { screen = WORLD.screen, around = [a.anchor, b.anchor] } = {}) {
   let need = 0;
-  for (const g of [a, b]) {
-    for (const c of sampleCameras(g.anchor)) {
+  for (const at of around) {
+    for (const c of sampleCameras(at)) {
       const cam = { ...c, fov: FOV, w: screen.w, h: screen.h };
       const ra = screenRect(a, cam), rb = screenRect({ ...b, sizeOffset: [0, 0] }, cam);
       if (!ra || !rb || !sideBySide(ra, rb) || rb.r + WORLD.gap <= ra.l || ra.r + WORLD.gap <= rb.l) continue;
@@ -99,8 +100,11 @@ export function checkWorld(guis, { screen = WORLD.screen } = {}) {
       add("world_footprint", g.path, `${f0(g.px[0])}x${f0(g.px[1])} px covers more than ${fp[0] * 100}% x ${fp[1] * 100}% of a ${screen.w}x${screen.h} screen (${f0(fp[0] * screen.w)}x${f0(fp[1] * screen.h)} px)`);
     }
     for (const t of g.texts ?? []) {
-      const px = t.px ?? textPx(t.studs, g.far, screen.h);
-      if (px < WORLD.minPx - 1e-6) add("world_text_small", t.path, `${px.toFixed(1)} px at ${f0(g.far)} studs on ${screen.w}x${screen.h}; world text needs ${WORLD.minPx} px`);
+      // Pixel text keeps its size at any distance; text in studs reads at the GUI's far distance.
+      const far = g.class === "BillboardGui" ? g.far * WORLD.read : g.far;
+      const px = t.px ?? textPx(t.studs, far, screen.h);
+      const where = t.px !== undefined ? "at any distance" : `at ${f0(far)} studs`;
+      if (px < WORLD.minPx - 1e-6) add("world_text_small", t.path, `${px.toFixed(1)} px ${where} on ${screen.w}x${screen.h}; world text needs ${WORLD.minPx} px`);
     }
   }
   // Overlap, from cameras around every GUI.
