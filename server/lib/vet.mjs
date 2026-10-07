@@ -1130,8 +1130,8 @@ function callsIn(code, from, to) {
 // per-line regex on one line view of a tokenized source) or `test` (a JS
 // predicate). Predicates list any regex they use in `patterns`, so the
 // safe-regex test sees every one. A script test returns [{line, known_framework?}];
-// a string test returns a finding fragment or null; a structure test returns
-// true/false or a fragment; a tree test sees every node at once and returns
+// a string test returns a finding fragment or null; a structure test (node, path)
+// returns true/false or a fragment; a tree test sees every node at once and returns
 // [{node, ...fragment}].
 
 const URL_RE = /https?:\/\/[^\s"'`<>]+/i;
@@ -1329,6 +1329,11 @@ function idHits(ctx) {
 // A require hit as a rule hit: the rule's why, plus what feeds the argument.
 const requireFinding = (rule, h) => ({ line: h.line, known_framework: h.known_framework, why: h.bind ? `${rule.why} (${h.bind})` : undefined });
 
+/** The known framework a source requires by id (HD Admin, Kohl's Admin, Adonis), or null. */
+export function knownFrameworkIn(source) {
+  return requireHits(analyze(source)).find((h) => h.known_framework)?.known_framework ?? null;
+}
+
 // ── classes, for the rules that walk the tree ──
 // The collector sends ClassName only, so IsA is spelled out as class lists.
 
@@ -1379,6 +1384,13 @@ const SCRIPT_CLASSES = new Set(["Script", "LocalScript", "ModuleScript", "CoreSc
 const isScriptNode = (n) => SCRIPT_CLASSES.has(n.class) || typeof n.source === "string" || n.source_unreadable === true;
 // What a prop is seen by.
 const VISUAL = new Set([...BASE_PARTS, "Decal", "Texture", "SurfaceAppearance"]);
+// Roblox core instance names -> the paths where that instance really lives (core_name).
+const CORE_NAMES = new Map([
+  ["PlayerModule", /^(?:game\.)?(?:StarterPlayer\.StarterPlayerScripts|Players\.[^.]+\.PlayerScripts)\.PlayerModule$/],
+  ["ChatScript", /^(?:game\.)?(?:StarterPlayer\.StarterPlayerScripts|Players\.[^.]+\.PlayerScripts|Chat)\.ChatScript$/],
+  ["CoreGui", /^(?:game\.)?CoreGui$/],
+  ["RobloxGui", /^(?:game\.)?CoreGui\.RobloxGui$/],
+]);
 const CONTAINS_CAP = 10;
 // An attachment or bone on a part (or a bone in a rig) anchors effects,
 // billboards and prompts: a Folder or BillboardGui under one that holds no
@@ -2129,6 +2141,13 @@ export const RULES = [
       return false;
     },
   },
+  {
+    id: "core_name", severity: "low", kind: "structure", applies_to: "structure",
+    why: "named like a Roblox core instance (PlayerModule, ChatScript, CoreGui, RobloxGui) away from where that instance lives, so it can pass for Roblox's own code or UI",
+    fix: "read what it is; a PlayerModule or chat fork belongs in StarterPlayerScripts, and no asset holds Roblox's CoreGui",
+    patterns: [...CORE_NAMES.values()],
+    test: (n, path) => CORE_NAMES.has(n.name) && !CORE_NAMES.get(n.name).test(String(path ?? "")),
+  },
   // ── structure over the whole tree: test(nodes, {intent, partial}) -> [{node, ...}];
   // a hit may set a lower severity than the rule's ──
   {
@@ -2206,7 +2225,7 @@ export const RULE_IDS = new Set(RULES.map((r) => r.id));
 
 // ── judging ──────────────────────────────────────────────────────────────────
 
-const SEVERITY_RANK = { critical: 0, high: 1, medium: 2, low: 3 };
+export const SEVERITY_RANK = { critical: 0, high: 1, medium: 2, low: 3 };
 const URL_ANY = /https?:\/\/\S+/gi;
 
 /** At most 80 characters of `text` (whole code points), with urls replaced by <url>. */
@@ -2216,7 +2235,8 @@ export function excerptOf(text) {
   return chars.length <= 80 ? clean : `${chars.slice(0, 79).join("")}…`;
 }
 
-function finding(rule, node, path, line, extra = {}) {
+/** A finding of `rule` (a RULES entry, or one shaped like it) on `node` at `path`. */
+export function finding(rule, node, path, line, extra = {}) {
   const f = {
     node: node?.i ?? null,
     path,
@@ -2304,7 +2324,7 @@ function normalise(input) {
 }
 
 /** Paths for nodes: an explicit `path`, else `base` + name, else parent's path + name. */
-function pathsOf(nodes) {
+export function pathsOf(nodes) {
   const byI = new Map(nodes.map((n) => [n.i, n]));
   const memo = new Map();
   const pathOf = (n, guard = 0) => {
@@ -2351,7 +2371,7 @@ export function judgeSync(input, { mode = "scan", intent = "any" } = {}) {
       findings.push(...judgeStrings(n, path));
       for (const rule of RULES) {
         if (rule.applies_to !== "structure") continue;
-        const hit = rule.test(n);
+        const hit = rule.test(n, path);
         if (hit) findings.push(finding(rule, n, path, null, typeof hit === "object" ? hit : { excerpt: `${n.class} ${n.name}` }));
       }
     }

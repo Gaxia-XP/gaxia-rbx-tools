@@ -5,8 +5,11 @@
  * without auth; if Roblox refuses an anonymous call, the call is retried once
  * with ROBLOX_OPEN_CLOUD_API_KEY (scope creator-store-product:read). Results
  * keep only what picking an asset needs, plus a thumbnail URL for the visual
- * categories.
+ * categories. Store text is third-party: every result is marked untrusted, and
+ * each asset's name and description are scanned for lures (lib/lures.mjs),
+ * the description although the results leave it out.
  */
+import { assetSearchEnvelope } from "./lures.mjs";
 
 const SEARCH_URL = "https://apis.roblox.com/toolbox-service/v2/assets:search";
 const THUMBS_URL = "https://thumbnails.roblox.com/v1/assets";
@@ -112,7 +115,7 @@ async function thumbnails(ids, deps) {
 /**
  * @param {object} a  asset search args (query, category, sort, limit, page, free_only, verified_only, audio_type, duration)
  * @param {{fetchImpl?: Function, env?: object, timeoutMs?: number}} deps
- * @returns {Promise<object>} {category, total, next_page?, refine?, results[]} or {error}
+ * @returns {Promise<object>} {category, total, next_page?, refine?, results[], untrusted, notice, lures?} or {error}
  */
 export async function searchCreatorStore(a = {}, { fetchImpl = fetch, env = process.env, timeoutMs = TIMEOUT_MS } = {}) {
   const category = pick(a.category ?? "Model", CATEGORIES);
@@ -145,7 +148,8 @@ export async function searchCreatorStore(a = {}, { fetchImpl = fetch, env = proc
     return { error: `Creator Store search failed: HTTP ${r.status}${detail ? ` ${detail}` : ""}` };
   }
 
-  const results = (r.body.creatorStoreAssets || []).map(summarize);
+  const found = r.body.creatorStoreAssets || [];
+  const results = found.map(summarize);
   if (HAS_THUMBNAIL.has(category) && results.length) {
     const thumbs = await thumbnails(results.map((x) => x.id), deps);
     for (const x of results) {
@@ -158,5 +162,5 @@ export async function searchCreatorStore(a = {}, { fetchImpl = fetch, env = proc
   const facets = r.body.queryFacets && r.body.queryFacets.availableFacets;
   if (Array.isArray(facets) && facets.length) out.refine = facets;
   out.results = results;
-  return out;
+  return assetSearchEnvelope(out, found.map((x) => ({ name: x?.asset?.name, description: x?.asset?.description })));
 }
