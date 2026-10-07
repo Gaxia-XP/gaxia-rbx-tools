@@ -40,6 +40,7 @@ import { designFetch, designGenerate, designSketch, designList, designShow } fro
 import { searchCreatorStore } from "./lib/creator-store.mjs";
 import { runMonetize, openCloudKey, missingKey } from "./lib/monetize.mjs";
 import { runUikit } from "./lib/uikit/index.mjs";
+import { runUikitResolved } from "./lib/path-args.mjs";
 import { runAssetInsert, runAssetScan } from "./lib/asset-vet.mjs";
 import { withUntrusted } from "./lib/lures.mjs";
 import { runKitAudit } from "./lib/kit-audit.mjs";
@@ -461,13 +462,14 @@ async function opScriptLint(a, studioTarget) {
 }
 
 // The UI kit (lib/uikit). A build probes, builds and checks, so it pins one
-// Studio for all three; catalog never reaches Studio.
+// Studio for all three; catalog never reaches Studio. A #id or Name[n] path
+// argument is resolved to its canonical path first (lib/path-args.mjs).
 async function opUikit(action, a, studioTarget) {
   if (action === "catalog") return jsonResult(await runUikit(action, a, {}));
   const pin = await pinnedSubmitter(studioTarget);
   if (pin.error) return jsonResult(pin.error);
   const send = async (command, payload, timeoutMs) => withHints(await pin.submit(command, payload, timeoutMs));
-  return jsonResult(await runUikit(action, a, { send }));
+  return jsonResult(await runUikitResolved(action, a, { send }));
 }
 
 async function runLocal(op, a, rawArgs) {
@@ -521,7 +523,7 @@ const scriptHashes = createScriptHashes();
 async function runScriptAware(command, payload, studioTarget) {
   if (!SCRIPT_HASH_COMMANDS.has(command)) return runPlugin(command, payload, studioTarget);
   const scope = await scriptScope(studioTarget, SESSION_TARGET, resolveSessionTarget);
-  return scriptHashes.run(command, payload, scope, (sent) => runPlugin(command, sent, studioTarget));
+  return scriptHashes.run(command, payload, scope, (sent) => runPlugin(command, sent, studioTarget), (paths) => runPlugin("resolve_paths", { paths }, studioTarget));
 }
 
 // The capability tripwire (lib/script-guard.mjs). With elicitation the user

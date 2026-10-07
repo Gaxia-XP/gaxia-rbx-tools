@@ -63,6 +63,13 @@ function handler(name) {
   return h[0];
 }
 
+// One function of the addressing API, Address.name, up to its closing `end`.
+function addressFn(name) {
+  const f = new RegExp(`^function Address\\.${name}\\b[\\s\\S]*?^end\\n`, "m").exec(src);
+  if (!f) throw new Error(`Address.${name} not found in the plugin`);
+  return f[0];
+}
+
 // A Luau string literal: JSON's escapes are Luau's, except \uXXXX.
 function luaString(text) {
   const lit = JSON.stringify(text);
@@ -111,7 +118,7 @@ export const chunks = {
     ...["syntaxCheck", "LINT_RULES", "lintSource", "plainReplace", "countPlain"].map(grab), // script
     ...["B64", "B64_BYTES", "base64"].map(grab), // animation
     ...["planVoxels", "voxelBox"].map(grab), // build
-    ...["distinctTargets"].map(grab), // instance
+    ...["distinctTargets"].map(grab), // shared helpers
     ...["luminance", "contrastRatio", "TOKEN_REF", "tokenValue", "SPACING", "rectGap", "rectContains", "crowdedGap", "nearEdge", "paddingIssues", "strokeSpan", "siblingGap"].map(grab), // ui
     read(join(here, "helpers.test.luau")),
   ].join("\n"),
@@ -120,7 +127,7 @@ export const chunks = {
   // ui export: sheet inference, also plain Luau.
   export: () => [...EXPORT_HELPERS.map(grab), read(join(here, "export.test.luau"))].join("\n"),
   // uikit's kit ops: name suggestions and value comparison, also plain Luau.
-  kit: () => [...["splitPath", "kitDistance", "kitNear", "kitSame", "kitMissing", "kitJoin", "KIT_FACES", "kitFace"].map(grab), read(join(here, "kit.test.luau"))].join("\n"),
+  kit: () => [...["kitDistance", "kitNear", "kitSame", "kitMissing", "KIT_FACES", "kitFace"].map(grab), read(join(here, "kit.test.luau"))].join("\n"),
   // script hash guard: hash, CRLF, snapshot LRU, diffs, conflicts, whitespace matches, near misses.
   scriptguard: () => [
     ...["lineCount", "lfText", "fnv1a", "newSnapshotCache", "scriptSnapshots"].map(grab), // shared helpers
@@ -132,10 +139,11 @@ export const chunks = {
   // ScriptEditorService, clock and task library (script-writer.mocks.luau).
   scriptwriter: () => [
     read(join(here, "script-writer.mocks.luau")),
-    ...["pathOf", "listOf", "lineCount", "readProp", "lfText", "readScriptSource", "openInEditor", "fnv1a", "newSnapshotCache", "scriptSnapshots"].map(grab), // shared helpers
+    ...["listOf", "lineCount", "readProp", "lfText", "readScriptSource", "openInEditor", "fnv1a", "newSnapshotCache", "scriptSnapshots"].map(grab), // shared helpers
+    ...["parsePath", "needsQuote", "quoteName", "joinTexts", "joinSegments"].map(grab), addressFn("parentOfNew"), // path resolution
     ...["syntaxCheck", "contextLines", "SCRIPT_CLASSES", "plainReplace", "countPlain", "WRITE_SECONDS", "RETRY_DELAYS", "PERMISSION_HINT", "CONFLICT_HINT",
       "NEAR_SECONDS", "differingLines", "clip", "linesAround", "conflictResult", "unsavedConflict", "expectedOf", "squash", "indentOf", "blockLines",
-      "whitespaceMatches", "reindent", "boundedDistance", "nearLines", "applyEdits", "editTarget", "writeScriptSource", "recordWrite", "newScriptEntry"].map(grab), // script
+      "whitespaceMatches", "reindent", "boundedDistance", "nearLines", "applyEdits", "editTarget", "writeScriptSource", "recordWrite", "newScriptEntry", "scriptNamed"].map(grab), // script
     ...["script_write", "script_edit", "script_edit_preview", "script_revert"].map(handler),
     read(join(here, "script-writer.test.luau")),
   ].join("\n"),
@@ -152,6 +160,24 @@ export const chunks = {
     ...CHECKPOINT_PARTS.map(grab),
     ...["diff_workspace", "instance_restore"].map(handler),
     read(join(here, "checkpoint.test.luau")),
+  ].join("\n"),
+  // addressing (studio-infra-02): session ids, pathOf/resolvePath round trips, and
+  // the ambiguity rule in the handlers that write by path or by name (instance,
+  // script, ui build, kit, audio), against the Instance tree in mocks.luau.
+  paths: () => [
+    read(join(here, "mocks.luau")),
+    section("Path resolution", "instance: generic"), // + value coercion, withRecording, shared helpers, explore
+    ...["buildFromSpec", "mergeDefaults"].map(grab), // instance
+    ...["instance_create", "instance_set", "instance_delete", "instance_clone", "build_group"].map(handler),
+    grab("scriptNamed"), // script
+    ...["THEME_NAME", "themeContainer", "themeTokens", "SPEC_KEYS", "LOOK_PROPS", "SHORTHAND_KEYS", "isTextObject", "DESIGN_FOLDER", "findSheet",
+      "wrapScreen", "buildGui", "guiChild", "mergeGui", "pairClones"].map(grab), handler("ui_build"), // ui
+    ...["kitPathOf", "kitFind", "kitRel", "kitRoot", "KIT_META", "kitSame", "kitMissing", "kitEdits", "kitMake"].map(grab), // kit
+    ...["kit_build", "kit_retheme", "kit_check"].map(handler),
+    grab("animSaveEntry"), // animation
+    ...["SOUND_EFFECTS", "soundGroup", "addSoundEffects"].map(grab), handler("audio_create"), // audio
+    grab("READ_ONLY_COMMANDS"),
+    read(join(here, "paths.test.luau")),
   ].join("\n"),
   // asset vetting: the collector's caps, escape and budget, planInsert, ownership.
   vet: () => [

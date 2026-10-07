@@ -16,12 +16,29 @@ const handlers = new Set([...lua.matchAll(/^handlers\.(\w+)\s*=/gm)].map((m) => 
 
 test("every plugin command the server sends has a handler in the Studio plugin", () => {
   const src = read("server/lib/actions.mjs") + read("server/server.mjs") + read("server/lib/monetize.mjs") + read("server/lib/uikit/index.mjs")
-    + read("server/lib/asset-vet.mjs") + read("server/lib/script-guard.mjs");
+    + read("server/lib/asset-vet.mjs") + read("server/lib/script-guard.mjs") + read("server/lib/path-args.mjs");
   const commands = new Set([...src.matchAll(/(?:\bplugin|runPlugin|send|pin\.submit)\("(\w+)"|\bsend3\(send, "(\w+)"/g)].map((m) => m[1] ?? m[2]));
-  for (const c of ["asset_insert", "asset_release", "asset_collect"]) assert.ok(commands.has(c), `${c} is not found in the server sources`);
+  for (const c of ["asset_insert", "asset_release", "asset_collect", "resolve_paths"]) assert.ok(commands.has(c), `${c} is not found in the server sources`);
   assert.ok(commands.size > 60, `only found ${commands.size} commands`);
   const missing = [...commands].filter((c) => !handlers.has(c));
   assert.deepEqual(missing, []);
+});
+
+// studio-infra-02: executeCommand decides read vs write from one table. A name
+// there that no handler has would be a typo that makes a write command lenient.
+test("every read-only command in the plugin's READ_ONLY_COMMANDS is a handler, and the write commands are not listed", () => {
+  const table = /^local READ_ONLY_COMMANDS: \{ \[string\]: boolean \} = \{\n([\s\S]*?)^\}\n/m.exec(lua);
+  assert.ok(table, "READ_ONLY_COMMANDS not found");
+  const names = [...table[1].matchAll(/(\w+) = true/g)].map((m) => m[1]);
+  assert.ok(names.length > 20, `only ${names.length} read-only commands`);
+  assert.deepEqual(names.filter((n) => !handlers.has(n)), []);
+  // asset_collect feeds the vetting verdicts, and anim_preview makes an Animator: both fail on an ambiguous path
+  for (const w of ["instance_create", "instance_set", "instance_delete", "instance_clone", "script_write", "ui_build", "kit_build", "kit_retheme", "build_group", "asset_insert", "asset_release", "asset_collect", "anim_preview"]) {
+    assert.ok(handlers.has(w) && !names.includes(w), `${w} must be a write command`);
+  }
+  assert.match(lua, /return Address\.run\(not READ_ONLY_COMMANDS\[cmd\.type\], function\(\)/);
+  // the handler runs in its own thread, which must find this command's context (not a later one's)
+  assert.match(lua, /executeWithTimeout\(Address\.bind\(handler\), payload, timeoutS\)/);
 });
 
 test("the mesh tool's op list matches the plugin's MESH_OPS", async () => {

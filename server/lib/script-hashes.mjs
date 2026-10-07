@@ -16,6 +16,7 @@
  * another one passes its own expected_hash (skills/scripting §6).
  */
 import { normTarget } from "./dispatch-routing.mjs";
+import { canonicalPaths } from "./path-args.mjs";
 
 /** The plugin commands the map fills or learns from. */
 export const SCRIPT_HASH_COMMANDS = new Set(["read_script", "script_write", "script_edit", "script_edit_preview", "script_revert", "instance_restore"]);
@@ -68,28 +69,43 @@ export function createScriptHashes(limit = 500) {
 
   const lookup = (scope, path) => seen.get(key(scope, path));
 
-  // A field the call left empty gets the remembered hash.
-  function filled(target, path, scope) {
+  // A field the call left empty gets the remembered hash. `canon` maps a #id or
+  // [n] path to the canonical path results report, which the map is keyed by.
+  function filled(target, path, scope, canon) {
     if (given(target.expected_hash)) return target;
-    const hash = lookup(scope, path);
+    const hash = lookup(scope, canon?.get(path) ?? path);
     return hash ? { ...target, expected_hash: hash, expected_hash_source: "session" } : target;
   }
 
+  // The paths fill looks up for a call: the ones without their own expected_hash.
+  function wanted(command, payload) {
+    if (!payload || payload.force === true) return [];
+    if (command === "script_write") {
+      return (Array.isArray(payload.items) ? payload.items : [])
+        .filter((item) => item && typeof item === "object" && !given(item.expected_hash))
+        .map(itemPath);
+    }
+    return ["script_edit", "script_edit_preview", "script_revert"].includes(command) && !given(payload.expected_hash) ? [payload.path] : [];
+  }
+
   const map = {
-    /** The payload to send: expected_hash filled in where the call has none (never with force). */
-    fill(command, payload, scope) {
+    /**
+     * The payload to send: expected_hash filled in where the call has none (never with force).
+     * `canon` (canonicalPaths) maps the call's #id and [n] paths to the canonical ones.
+     */
+    fill(command, payload, scope, canon = null) {
       if (!payload || payload.force === true) return payload;
       switch (command) {
         case "script_write":
           if (!Array.isArray(payload.items)) return payload;
           return {
             ...payload,
-            items: payload.items.map((item) => (item && typeof item === "object" ? filled(item, itemPath(item), scope) : item)),
+            items: payload.items.map((item) => (item && typeof item === "object" ? filled(item, itemPath(item), scope, canon) : item)),
           };
         case "script_edit":
         case "script_edit_preview":
         case "script_revert":
-          return filled(payload, payload.path, scope);
+          return filled(payload, payload.path, scope, canon);
         default:
           return payload;
       }
@@ -115,9 +131,14 @@ export function createScriptHashes(limit = 500) {
       }
     },
 
-    /** Send a plugin call through the map: `send(payload)` gets the filled payload; its result is learned. */
-    async run(command, payload, scope, send) {
-      const sent = map.fill(command, payload, scope);
+    /**
+     * Send a plugin call through the map: `send(payload)` gets the filled payload; its result is learned.
+     * `resolve(paths)` (resolve_paths on the same Studio) first turns a #id or [n] path into the
+     * canonical path the hash was remembered under; without it those paths find nothing.
+     */
+    async run(command, payload, scope, send, resolve = null) {
+      const canon = resolve ? await canonicalPaths(wanted(command, payload), resolve) : null;
+      const sent = map.fill(command, payload, scope, canon);
       const result = await send(sent);
       map.observe(command, sent, result, scope);
       return result;

@@ -174,14 +174,37 @@ if RunService:IsRunning() and RunService:IsServer() then
 end
 
 -- ---------------------------------------------------------------------------
--- Path resolution: "game.Workspace.Foo", "Workspace.Foo", 'Workspace["a.b"]'
+-- Path resolution: "game.Workspace.Foo", "Workspace.Foo", 'Workspace["a.b"]',
+-- "Workspace.M.Part[2]" (the 2nd child named Part), "#i3k-1a2b3c" (a session id)
 -- ---------------------------------------------------------------------------
 
--- Split a dotted path into names. A segment written as ["..."] or ['...'] may
--- contain dots.
-local function splitPath(path: string): { string }
-    local parts = {}
-    local buf = {}
+-- Parse a path into segments {name, index?, literal?, id?}. A segment written
+-- as ["..."] or ['...'] may hold dots and brackets. [digits] right after a name
+-- or a quoted segment is an index: the n-th child of that name (1-based, in
+-- GetChildren order). A plain segment that ends in [digits] keeps its whole
+-- text as `literal`, so a child literally named "Item[1]" is tried first. A
+-- first segment in the id format (#i<counter>-<salt>) is a session id; any
+-- other #name is a name.
+local function parsePath(path: string): { any }
+    local segs: { any } = {}
+    local buf: { string } = {}
+    local function flush()
+        if #buf == 0 then
+            return
+        end
+        local text = table.concat(buf)
+        buf = {}
+        if #segs == 0 and string.match(text, "^#i%w+%-%w+$") then
+            table.insert(segs, { name = text, id = string.sub(text, 2) })
+            return
+        end
+        local base, digits = string.match(text, "^(.+)%[(%d+)%]$")
+        if base and digits then
+            table.insert(segs, { name = base, index = tonumber(digits), literal = text })
+        else
+            table.insert(segs, { name = text })
+        end
+    end
     local i, n = 1, #path
     while i <= n do
         local c = string.sub(path, i, i)
@@ -192,97 +215,464 @@ local function splitPath(path: string): { string }
                 table.insert(buf, string.sub(path, i))
                 break
             end
-            if #buf > 0 then
-                table.insert(parts, table.concat(buf))
-                buf = {}
-            end
-            table.insert(parts, string.sub(path, i + 2, close - 1))
+            flush()
+            local seg: any = { name = string.sub(path, i + 2, close - 1) }
             i = close + 2
+            local digits = string.match(path, "^%[(%d+)%]", i)
+            if digits then
+                seg.index = tonumber(digits)
+                i += #digits + 2
+            end
+            table.insert(segs, seg)
             if string.sub(path, i, i) == "." then
                 i += 1
             end
         elseif c == "." then
-            if #buf > 0 then
-                table.insert(parts, table.concat(buf))
-                buf = {}
-            end
+            flush()
             i += 1
         else
             table.insert(buf, c)
             i += 1
         end
     end
-    if #buf > 0 then
-        table.insert(parts, table.concat(buf))
-    end
-    return parts
+    flush()
+    return segs
 end
 
-local function resolvePath(path: any): Instance?
-    if typeof(path) == "Instance" then
+-- One resolver and one path writer for every tool. pathOf writes the path that
+-- reads back to the same instance: [n] on every one of several same-named
+-- siblings, and ["..."] around names with a dot or a bracket, empty names and
+-- names starting with #. resolvePath reads those, plus #id. When a plain
+-- segment matches several children, the command decides (Address.run, from
+-- executeCommand's READ_ONLY_COMMANDS): a read takes the first match and warns,
+-- a write fails with ambiguous_path and its candidates.
+local pathOf: (inst: Instance?) -> string?
+local resolvePath: (path: any) -> Instance?
+-- An instance reference given as text: relative to `context` first (a child
+-- path, then any descendant with that name), then as a full path or #id.
+local resolveRef: (raw: string, context: Instance?) -> Instance?
+-- The rest of the addressing API (session ids, warnings, the per-command run),
+-- in one table: the plugin is one function, which holds at most 200 locals.
+local Address: any = {}
+do
+
+-- A name that must be quoted to read back as one segment.
+local function needsQuote(name: string): boolean
+    return name == "" or string.find(name, "[%.%[%]]") ~= nil or string.sub(name, 1, 1) == "#"
+end
+
+-- ["name"] in the quote character the name doesn't contain. A name holding
+-- both gets the one it never follows with "]".
+local function quoteName(name: string): string
+    local q = '"'
+    if string.find(name, '"', 1, true) and (not string.find(name, "'", 1, true) or string.find(name, '"]', 1, true)) then
+        q = "'"
+    end
+    return `[{q}{name}{q}]`
+end
+
+-- Segment texts joined with dots; a quoted segment needs none before it.
+local function joinTexts(texts: { string }): string
+    local out = {}
+    for i, t in ipairs(texts) do
+        if i > 1 and string.sub(t, 1, 1) ~= "[" then
+            table.insert(out, ".")
+        end
+        table.insert(out, t)
+    end
+    return table.concat(out)
+end
+
+-- Parsed segments written back as a path that parses to the same segments.
+local function joinSegments(segs: { any }): string
+    local texts = {}
+    for _, seg in ipairs(segs) do
+        if seg.id then
+            table.insert(texts, "#" .. seg.id)
+        elseif seg.literal then
+            table.insert(texts, seg.literal)
+        elseif seg.index then
+            table.insert(texts, `{quoteName(seg.name)}[{seg.index}]`)
+        else
+            table.insert(texts, if needsQuote(seg.name) then quoteName(seg.name) else seg.name)
+        end
+    end
+    return joinTexts(texts)
+end
+
+local function base36(n: number): string
+    local digits = "0123456789abcdefghijklmnopqrstuvwxyz"
+    local out = ""
+    repeat
+        local d = n % 36
+        out = string.sub(digits, d + 1, d + 1) .. out
+        n = n // 36
+    until n == 0
+    return out
+end
+
+-- Session ids: "i" + a base-36 counter + "-" + this plugin load's salt. An id
+-- names its instance for the session (renames, reparents and playtests keep
+-- it) and writes nothing to the place. id -> instance is strong; instance ->
+-- id is weak-keyed and checked against it. An entry goes on Destroying, when
+-- it is found detached, or at the cap (the oldest detached ones first).
+local function newIdRegistry(salt: string, cap: number): any
+    local byId: { [string]: Instance } = {}
+    local idOfInst: { [Instance]: string } = setmetatable({}, { __mode = "k" }) :: any
+    local watch: { [string]: any } = {}
+    local order: { string } = {}
+    local count, minted = 0, 0
+    local function attached(inst: Instance): boolean
+        local ok, under = pcall(function()
+            return inst:IsDescendantOf(game)
+        end)
+        return ok and under == true
+    end
+    local function drop(id: string)
+        local inst = byId[id]
+        if not inst then
+            return
+        end
+        byId[id] = nil
+        count -= 1
+        if idOfInst[inst] == id then
+            idOfInst[inst] = nil
+        end
+        local conn = watch[id]
+        if conn then
+            watch[id] = nil
+            pcall(function()
+                conn:Disconnect()
+            end)
+        end
+    end
+    -- Forget dropped ids; at the cap, drop down to 90%: detached entries oldest
+    -- first, then the oldest of the rest.
+    local function trim()
+        local goal = if count >= cap then math.floor(cap * 0.9) else math.huge
+        for pass = 1, 2 do
+            local kept = {}
+            for _, id in ipairs(order) do
+                local inst = byId[id]
+                if inst and count > goal and (pass == 2 or not attached(inst)) then
+                    drop(id)
+                elseif inst then
+                    table.insert(kept, id)
+                end
+            end
+            order = kept
+            if count <= goal then
+                return
+            end
+        end
+    end
+    local reg: any = { salt = salt }
+    function reg.idOf(inst: Instance): string
+        local known = idOfInst[inst]
+        if known and byId[known] == inst then
+            return known
+        end
+        if count >= cap or #order >= cap * 2 then
+            trim()
+        end
+        minted += 1
+        local id = `i{base36(minted)}-{salt}`
+        byId[id] = inst
+        idOfInst[inst] = id
+        count += 1
+        table.insert(order, id)
+        pcall(function()
+            watch[id] = inst.Destroying:Connect(function()
+                drop(id)
+            end)
+        end)
+        return id
+    end
+    -- (instance) or (nil, "stale_id" | "id_detached" | "not_found").
+    function reg.resolve(token: string): (Instance?, string?)
+        local num, from = string.match(token, "^i(%w+)%-(%w+)$")
+        if not num or not from then
+            return nil, "not_found"
+        end
+        if from ~= salt then
+            return nil, "stale_id"
+        end
+        local inst: Instance? = byId[token]
+        if inst and not attached(inst) then
+            drop(token)
+            inst = nil
+        end
+        if inst then
+            return inst, nil
+        end
+        local n = tonumber(num, 36)
+        if n and n >= 1 and n <= minted then
+            return nil, "id_detached"
+        end
+        return nil, "not_found"
+    end
+    function reg.size(): number
+        return count
+    end
+    return reg
+end
+
+-- This plugin load's ids. The salt comes from the per-load studioId, so ids
+-- from an earlier load or from the play-mode DataModel's plugin are stale.
+local ids = newIdRegistry(string.lower(string.sub(studioId, 1, 6)), 50000)
+
+-- The command being run (Address.run): whether it may write, the warnings
+-- resolution adds to its result, an ambiguous write, and the pathOf memo.
+local current: any = nil
+-- The command each handler thread runs for (Address.bind). A thread that
+-- outlives its command (executeWithTimeout gave up on it) keeps that command's
+-- context, now `done`, instead of reading whichever command runs when it wakes.
+local byThread: { [thread]: any } = setmetatable({}, { __mode = "k" }) :: any
+local function ctxNow(): any
+    return byThread[coroutine.running()] or current
+end
+local AMBIGUOUS = setmetatable({}, {
+    __tostring = function()
+        return "ambiguous_path"
+    end,
+})
+local ID_HINTS = {
+    stale_id = "the id is from another plugin load or from play mode; list the instance again (explore find or tree) for a current id",
+    id_detached = "that instance was deleted or is no longer in the place (or its id expired); nothing was done to it",
+}
+
+local function warnOnce(ctx: any, text: string)
+    if ctx and not ctx.done and not ctx.said[text] then
+        ctx.said[text] = true
+        table.insert(ctx.warnings, text)
+    end
+end
+
+-- How `parent`'s children share names: byName[name] lists them in GetChildren
+-- order, pos[child] is the child's place in its list.
+local function nameIndex(parent: Instance): any
+    local byName: { [string]: { Instance } } = {}
+    local pos: { [Instance]: number } = {}
+    local nameOf: { [Instance]: string } = {}
+    for _, c in ipairs(parent:GetChildren()) do
+        local name = c.Name
+        local list = byName[name]
+        if not list then
+            list = {}
+            byName[name] = list
+        end
+        table.insert(list, c)
+        pos[c] = #list
+        nameOf[c] = name
+    end
+    return { byName = byName, pos = pos, nameOf = nameOf }
+end
+
+-- nameIndex(parent) from this command's memo, rebuilt when `child` isn't in
+-- it under its current name. Outside a command nothing is kept, and a write
+-- keeps nothing until it is done changing the tree (Address.resetMemo): until
+-- then each path reads the tree as it is.
+local function siblingsOf(parent: Instance, child: Instance?): any
+    local ctx = ctxNow()
+    local memo = ctx and (not ctx.write or ctx.frozen) and ctx.memo
+    local entry = memo and memo[parent]
+    if entry and (child == nil or entry.nameOf[child] == child.Name) then
+        return entry
+    end
+    entry = nameIndex(parent)
+    if memo then
+        memo[parent] = entry
+    end
+    return entry
+end
+
+-- The children of `parent` named `name`. A write reads the tree as it is now;
+-- a read may use the memo.
+local function childrenNamed(parent: Instance, name: string): { Instance }
+    local ctx = ctxNow()
+    if ctx and not ctx.write then
+        return siblingsOf(parent, nil).byName[name] or {}
+    end
+    local out = {}
+    for _, c in ipairs(parent:GetChildren()) do
+        if c.Name == name then
+            table.insert(out, c)
+        end
+    end
+    return out
+end
+
+local function computePath(inst: Instance): string
+    local texts: { string } = {}
+    local node: Instance = inst
+    while true do
+        local parent = node.Parent
+        local name = node.Name
+        if string.find(name, '"]', 1, true) and string.find(name, "']", 1, true) then
+            -- No quote can hold this name, so the path starts at its id.
+            table.insert(texts, 1, "#" .. ids.idOf(node))
+            break
+        end
+        local text = if needsQuote(name) then quoteName(name) else name
+        if parent then
+            local entry = siblingsOf(parent, node)
+            local same = entry.byName[name]
+            if same and #same > 1 then
+                local n = entry.pos[node]
+                -- "Item[2]" would read back as a sibling literally named so
+                if needsQuote(name) or entry.byName[`{name}[{n}]`] then
+                    text = `{quoteName(name)}[{n}]`
+                else
+                    text = `{name}[{n}]`
+                end
+            end
+        end
+        table.insert(texts, 1, text)
+        if not parent or parent == game then
+            break
+        end
+        node = parent
+    end
+    return joinTexts(texts)
+end
+
+pathOf = function(inst: Instance?): string?
+    if not inst then
+        return nil
+    end
+    if inst == game then
+        return "game"
+    end
+    local ok, path = pcall(computePath, inst)
+    if ok then
         return path
     end
-    if type(path) ~= "string" or path == "" then
-        return game
-    end
-    local node: Instance = game
-    local first = true
-    for _, part in ipairs(splitPath(path)) do
-        if first and (part == "game" or part == "Game") then
-            first = false
-            continue
+    local okFull, full = pcall(function()
+        return inst:GetFullName()
+    end)
+    return if okFull then full else inst.Name
+end
+
+-- Walk `segs` from `root` (default: game). Returns (instance) when every
+-- segment matched one child; (first match, ambiguity) when a plain segment
+-- matched several; (nil, problem) when one matched none.
+-- A problem is {code, at = the path up to that segment, matches?}.
+local function walkPath(segs: { any }, root: Instance?): (Instance?, any)
+    local node: Instance = root or game
+    local first = 1
+    local lead = segs[1]
+    if lead and lead.id then
+        local inst, code = ids.resolve(lead.id)
+        if not inst then
+            return nil, { code = code, at = "#" .. lead.id }
         end
-        first = false
+        node = inst
+        first = 2
+    elseif not root and lead and not lead.index and not lead.literal and (lead.name == "game" or lead.name == "Game") then
+        first = 2
+    end
+    local ambiguity: any = nil
+    for k = first, #segs do
+        local seg = segs[k]
         local nextNode: Instance? = nil
-        if node == game then
+        if node == game and not seg.index and not seg.id then
             local ok, svc = pcall(function()
-                return game:GetService(part)
+                return game:GetService(seg.name)
             end)
             if ok and svc then
                 nextNode = svc
             end
         end
         if not nextNode then
-            nextNode = node:FindFirstChild(part)
+            local matches: { Instance } = if seg.literal then childrenNamed(node, seg.literal) else {}
+            if #matches == 0 and not seg.id then
+                matches = childrenNamed(node, seg.name)
+                if seg.index then
+                    matches = { matches[seg.index] }
+                end
+            end
+            if #matches == 0 then
+                return nil, ambiguity or { code = "not_found", at = joinSegments(table.move(segs, 1, k, 1, {})) }
+            end
+            if #matches > 1 and not ambiguity then
+                ambiguity = { code = "ambiguous_path", at = joinSegments(table.move(segs, 1, k, 1, {})), matches = matches }
+            end
+            nextNode = matches[1]
         end
-        if not nextNode then
-            return nil
-        end
-        node = nextNode
+        node = nextNode :: Instance
     end
-    return node
+    return node, ambiguity
 end
 
-local function pathOf(inst: Instance?): string?
-    if not inst then
-        return nil
+local function resolveDetailed(path: any, root: Instance?): (Instance?, any)
+    if typeof(path) == "Instance" then
+        return path, nil
     end
-    local ok, full = pcall(function()
-        return inst:GetFullName()
-    end)
-    return ok and full or inst.Name
+    if type(path) ~= "string" or path == "" then
+        return root or game, nil
+    end
+    return walkPath(parsePath(path), root)
 end
 
--- Resolve a dotted path below `root` ("Body" or "Wheels.FL").
-local function resolveRelative(root: Instance, path: string): Instance?
-    local node: Instance = root
-    for _, part in ipairs(splitPath(path)) do
-        local nextNode = node:FindFirstChild(part)
-        if not nextNode then
-            return nil
+-- Apply the command's rule to a walk's outcome: a read takes the first match
+-- and warns; a write records the ambiguity and stops the command (Address.run
+-- turns that into ambiguous_path). Id problems resolve to nothing and are noted.
+local function settle(text: string, inst: Instance?, problem: any): Instance?
+    if not problem then
+        return inst
+    end
+    local ctx = ctxNow()
+    if problem.code == "ambiguous_path" then
+        -- A command already answered (it timed out) never guesses: its thread stops here.
+        if ctx and (ctx.write or ctx.done) then
+            if not ctx.ambiguous and not ctx.done then
+                ctx.ambiguous = { text = text, at = problem.at, matches = problem.matches }
+            end
+            error(AMBIGUOUS, 0)
         end
-        node = nextNode
+        if inst then
+            warnOnce(ctx, `{text}: {#problem.matches} instances match {problem.at}; used the first, {pathOf(inst)}. Pass #id or Name[n] for another`)
+        else
+            warnOnce(ctx, `{text}: {#problem.matches} instances match {problem.at}; only the first was searched. Pass #id or Name[n] for another`)
+        end
+        return inst
     end
-    return node
+    local hint = ID_HINTS[problem.code]
+    if ctx and hint then
+        if not ctx.idCode then
+            ctx.idCode = problem.code
+        end
+        warnOnce(ctx, `{text}: {problem.code}: {hint}`)
+    end
+    return nil
 end
 
--- Resolve an instance reference given as text: relative to `context` first
--- (a child path, then any descendant with that name), then as a full path.
-local function resolveRef(raw: string, context: Instance?): Instance?
-    if context then
-        local rel = resolveRelative(context, raw) or context:FindFirstChild(raw, true)
-        if rel then
-            return rel
+resolvePath = function(path: any): Instance?
+    local inst, problem = resolveDetailed(path)
+    return settle(tostring(path), inst, problem)
+end
+
+resolveRef = function(raw: string, context: Instance?): Instance?
+    if context and not string.match(raw, "^#i%w+%-%w+") then
+        local rel, problem = resolveDetailed(raw, context)
+        if rel or (problem and problem.code == "ambiguous_path") then
+            rel = settle(raw, rel, problem)
+            if rel then
+                return rel
+            end
+        end
+        local found = context:FindFirstChild(raw, true)
+        if found then
+            local all: { Instance } = {}
+            for _, d in ipairs(context:GetDescendants()) do
+                if d.Name == raw then
+                    table.insert(all, d)
+                end
+            end
+            if #all > 1 then
+                return settle(raw, found, { code = "ambiguous_path", at = `{raw} (inside {pathOf(context)})`, matches = all })
+            end
+            return found
         end
     end
     local abs = resolvePath(raw)
@@ -291,6 +681,222 @@ local function resolveRef(raw: string, context: Instance?): Instance?
     end
     return abs
 end
+
+local function round3(n: number): number
+    return math.round(n * 1000) / 1000
+end
+
+-- One of an ambiguous path's matches, as ambiguous_path lists them.
+local function candidateOf(inst: Instance): any
+    local out: any = { path = pathOf(inst), id = ids.idOf(inst), class = inst.ClassName }
+    local ok, pos = pcall(function(): any
+        if inst:IsA("BasePart") then
+            return (inst :: any).Position
+        elseif inst:IsA("PVInstance") then
+            return (inst :: any):GetPivot().Position
+        elseif inst:IsA("GuiBase2d") then
+            return (inst :: any).AbsolutePosition
+        end
+        return nil
+    end)
+    if ok and typeof(pos) == "Vector3" then
+        out.position = { round3(pos.X), round3(pos.Y), round3(pos.Z) }
+    elseif ok and typeof(pos) == "Vector2" then
+        out.position = { round3(pos.X), round3(pos.Y) }
+    end
+    return out
+end
+
+local function candidatesOf(matches: { Instance }): { any }
+    local out = {}
+    for k = 1, math.min(10, #matches) do
+        table.insert(out, candidateOf(matches[k]))
+    end
+    return out
+end
+
+-- The command's result with what resolution found: an ambiguous write becomes
+-- ambiguous_path; warnings are appended; an id problem gives a failed (or
+-- partly failed) call its code.
+local function finish(ctx: any, result: any): any
+    if type(result) ~= "table" then
+        result = { ok = true }
+    end
+    local amb = ctx.ambiguous
+    if amb then
+        ctx.memo = {} -- the write was undone
+        -- Matches this call made went with its undone recording: they are no candidates.
+        local live: { Instance } = {}
+        for _, m in ipairs(amb.matches) do
+            local ok, under = pcall(function()
+                return m:IsDescendantOf(game)
+            end)
+            if ok and under then
+                table.insert(live, m)
+            end
+        end
+        local n = #amb.matches
+        local outcome = if ctx.unrecorded
+            then "so the call stopped there; Studio gave it no undo recording to cancel, so what it changed before that point stays changed"
+            else "so nothing was changed"
+        return {
+            error = `ambiguous_path: {amb.at} matches {n} instances, {outcome}. Retry with the id (#id) or the path of the one you mean.`,
+            code = "ambiguous_path",
+            path = amb.text,
+            candidates = candidatesOf(live),
+            more = if #live > 10 then #live - 10 else nil,
+        }
+    end
+    if ctx.idCode and result.code == nil and (type(result.error) == "string" or result.ok == false) then
+        result.code = ctx.idCode
+    end
+    if #ctx.warnings > 0 then
+        local list = result.warnings
+        if list == nil then
+            result.warnings = ctx.warnings
+        elseif type(list) == "table" then
+            for _, w in ipairs(ctx.warnings) do
+                table.insert(list, w)
+            end
+        end
+    end
+    return result
+end
+
+-- Run one command. `write`: it may change the place, so an ambiguous plain
+-- path fails it (executeCommand decides this from READ_ONLY_COMMANDS).
+function Address.run(write: boolean, fn: () -> any): any
+    local saved = current
+    local ctx = { write = write, warnings = {}, said = {}, memo = {} }
+    current = ctx
+    local ok, result = pcall(fn)
+    if not ok then
+        result = { error = "handler crashed: " .. tostring(result) }
+    end
+    -- answered: a handler thread still running (timed out) can't change this result now
+    ctx.done = true
+    local done, out = pcall(finish, ctx, result)
+    current = saved
+    if not done then
+        error(out, 0)
+    end
+    return out
+end
+
+-- The session id of `inst` (minted the first time it is listed).
+function Address.idOf(inst: Instance): string
+    return ids.idOf(inst)
+end
+
+-- `handler`, bound to the running command: the thread that runs it resolves
+-- under that command's rule for as long as it runs (executeCommand).
+function Address.bind(handler: (any) -> any): (any) -> any
+    local ctx = current
+    return function(payload: any): any
+        byThread[coroutine.running()] = ctx
+        return handler(payload)
+    end
+end
+
+-- A warning for the running command's result (once per text).
+function Address.warn(text: string)
+    warnOnce(ctxNow(), text)
+end
+
+-- A write calls this once it is done changing the tree, before listing what it
+-- made: the sibling memo starts over and serves the paths from then on.
+function Address.resetMemo()
+    local ctx = ctxNow()
+    if ctx then
+        ctx.memo = {}
+        ctx.frozen = true
+    end
+end
+
+-- withRecording ran a failed write without an undo recording: an
+-- ambiguous_path then can't say that nothing was changed.
+function Address.unrecorded()
+    local ctx = ctxNow()
+    if ctx then
+        ctx.unrecorded = true
+    end
+end
+
+-- The one of `matches` (children of `parent` named `name`, found by a handler
+-- itself) to act on. Several follow the command's rule, as a path segment
+-- that matches several does: a read takes the first and warns, a write fails
+-- with ambiguous_path.
+function Address.pick(parent: Instance, name: string, matches: { Instance }): Instance?
+    if #matches <= 1 then
+        return matches[1]
+    end
+    local at = joinTexts({ pathOf(parent) :: string, if needsQuote(name) then quoteName(name) else name })
+    return settle(at, matches[1], { code = "ambiguous_path", at = at, matches = matches })
+end
+
+-- The instance at `rel` (a path pathOf wrote, below `root`), or nil; a plain
+-- segment that matches several takes the first, as FindFirstChild does. For a
+-- handler walking a tree it made itself (the UI kit's roots).
+function Address.find(root: Instance, rel: string): Instance?
+    if rel == "" then
+        return root
+    end
+    local inst = resolveDetailed(rel, root)
+    return inst
+end
+
+-- The path of a child named `name` under the path `base` (quoted as pathOf quotes).
+function Address.join(base: string?, name: string): string
+    local text = if needsQuote(name) then quoteName(name) else name
+    return if base then joinTexts({ base, text }) else text
+end
+
+-- resolve_paths: {path, id} for a path that resolves to one instance, else
+-- {path, error, code, candidates?}. Ambiguity is reported, never settled.
+function Address.describe(path: any): any
+    local text = tostring(path)
+    local inst, problem = resolveDetailed(path)
+    if problem and problem.code == "ambiguous_path" then
+        return {
+            path = text,
+            error = `{problem.at} matches {#problem.matches} instances`,
+            code = "ambiguous_path",
+            candidates = candidatesOf(problem.matches),
+        }
+    end
+    if not inst then
+        local code = if problem then problem.code else "not_found"
+        return { path = text, error = ID_HINTS[code] or "not found", code = code }
+    end
+    return { path = pathOf(inst), id = ids.idOf(inst) }
+end
+
+-- Where a new instance at `path` goes: (parent, name) from the path's last
+-- segment, or (nil, nil, why). The parent resolves like any path, so a name
+-- with a dot (Workspace["My.Folder"].Brain) works.
+function Address.parentOfNew(path: string): (Instance?, string?, string?)
+    local segs = parsePath(path)
+    local last = table.remove(segs)
+    if not last or last.id then
+        return nil, nil, `{path}: the last segment must be the new name`
+    end
+    if last.index then
+        -- [n] names an existing sibling (and drifts): a missing one is never a new name.
+        return nil, nil, `{path} doesn't exist, and [n] picks an existing sibling, so nothing was made: pass the #id of the one you mean, or quote a new name that has brackets (["{last.literal or last.name}"])`
+    end
+    local parentPath = joinSegments(segs)
+    local parent = if #segs > 0 then resolvePath(parentPath) else nil
+    if not parent then
+        return nil, nil, "parent not found: " .. parentPath
+    end
+    return parent, last.name, nil
+end
+
+-- Tests make their own registries (a small cap) and check the quoting.
+Address.newIdRegistry = newIdRegistry
+Address.ids = ids
+
+end -- path resolution
 
 local function r3(n: number): number
     return math.round(n * 1000) / 1000
@@ -865,7 +1471,7 @@ local function serializeValue(v: any): any
     elseif t == "EnumItem" then
         return v.Name
     elseif t == "Instance" then
-        return v:GetFullName()
+        return pathOf(v)
     elseif t == "NumberRange" then
         return { v.Min, v.Max }
     elseif t == "NumberSequence" then
@@ -922,6 +1528,9 @@ local function withRecording(name: string, fn: () -> any): any
     end
 
     if not success then
+        if not recordingId then
+            Address.unrecorded()
+        end
         error(result, 2)
     end
     return result
@@ -1016,18 +1625,93 @@ local function listOf(v: any): { any }
     return { v }
 end
 
--- Resolve many paths. Returns (found instances, missing paths).
-local function resolveMany(paths: any): ({ Instance }, { string })
-    local found, missing = {}, {}
+-- Each instance once, in first-seen order, and a warning for each one that two
+-- or more of the inputs reached (`labels`: the paths as given). A write applies
+-- to it once.
+local function distinctTargets(found: { Instance }, labels: { string }?): ({ Instance }, { string })
+    local unique: { Instance } = {}
+    local hits: { [Instance]: { string } } = {}
+    for i, inst in ipairs(found) do
+        local label = if labels then labels[i] else pathOf(inst) :: string
+        local seen = hits[inst]
+        if seen then
+            table.insert(seen, label)
+        else
+            hits[inst] = { label }
+            table.insert(unique, inst)
+        end
+    end
+    local warnings: { string } = {}
+    for _, inst in ipairs(unique) do
+        local seen = hits[inst]
+        if #seen > 1 then
+            table.insert(warnings, `{table.concat(seen, ", ")}: {#seen} paths reach one instance ({pathOf(inst)}), used once`)
+        end
+    end
+    return unique, warnings
+end
+
+-- Resolve many paths. Returns (found instances, each once; missing paths).
+-- Two paths to one instance add a warning to the result. With `repeats`, an
+-- instance listed twice stays twice (build scatter weights its templates so).
+local function resolveMany(paths: any, repeats: boolean?): ({ Instance }, { string })
+    local found, labels, missing = {}, {}, {}
     for _, p in ipairs(listOf(paths)) do
         local inst = if type(p) == "string" and p ~= "" then resolvePath(p) else nil
         if inst then
             table.insert(found, inst)
+            table.insert(labels, p)
         else
             table.insert(missing, tostring(p))
         end
     end
-    return found, missing
+    if repeats then
+        return found, missing
+    end
+    local unique, warnings = distinctTargets(found, labels)
+    for _, w in ipairs(warnings) do
+        Address.warn(w)
+    end
+    return unique, missing
+end
+
+-- A warning for each name that `insts` now share with a sibling: nothing is
+-- renamed, so ids are the way to tell them apart. Returns those of `insts`
+-- that share their name.
+local function warnDuplicates(insts: { Instance }): { Instance }
+    local counts: { [Instance]: { [string]: number } } = {}
+    local warned: { [Instance]: { [string]: boolean } } = {}
+    local shared: { Instance } = {}
+    for _, inst in ipairs(insts) do
+        local parent = inst.Parent
+        local name = inst.Name
+        if not parent then
+            continue
+        end
+        local names = counts[parent]
+        if not names then
+            local fresh: { [string]: number } = {}
+            for _, c in ipairs(parent:GetChildren()) do
+                fresh[c.Name] = (fresh[c.Name] or 0) + 1
+            end
+            counts[parent] = fresh
+            names = fresh
+        end
+        local n = (names :: { [string]: number })[name] or 0
+        if n > 1 then
+            table.insert(shared, inst)
+            local done = warned[parent]
+            if not done then
+                done = {}
+                warned[parent] = done
+            end
+            if not done[name] then
+                done[name] = true
+                Address.warn(`{pathOf(parent)}: {n} children are named "{name}"; address them by #id (from this result, or explore find) or rename them`)
+            end
+        end
+    end
+    return shared
 end
 
 local function v3list(v: Vector3): { number }
@@ -1862,7 +2546,7 @@ handlers.get_tree = function(payload)
             truncated = true
             return
         end
-        table.insert(lines, string.rep("  ", indent) .. label(inst))
+        table.insert(lines, `{string.rep("  ", indent)}{label(inst)} #{Address.idOf(inst)}`)
         if remaining <= 0 then
             local n = #inst:GetChildren()
             if n > 0 then
@@ -2017,7 +2701,7 @@ local function inspectOne(inst: Instance, only: { string }?): any
         end
     end
 
-    local out: any = { path = pathOf(inst), class = inst.ClassName, props = props, third_party = isThirdParty(inst) or nil }
+    local out: any = { path = pathOf(inst), id = Address.idOf(inst), class = inst.ClassName, props = props, third_party = isThirdParty(inst) or nil }
 
     local attrs = inst:GetAttributes()
     if next(attrs) ~= nil then
@@ -2155,7 +2839,7 @@ handlers.find = function(payload)
                 truncated = true
                 break
             end
-            table.insert(results, { path = pathOf(inst), class = inst.ClassName })
+            table.insert(results, { path = pathOf(inst), id = Address.idOf(inst), class = inst.ClassName })
         end
     end
     return { results = results, count = #results, truncated = truncated or nil }
@@ -2164,9 +2848,20 @@ end
 handlers.get_selection = function(_payload)
     local items = {}
     for _, item in ipairs(Selection:Get()) do
-        table.insert(items, { path = pathOf(item), class = item.ClassName })
+        table.insert(items, { path = pathOf(item), id = Address.idOf(item), class = item.ClassName })
     end
     return { selection = items, count = #items }
+end
+
+-- resolve_paths {paths}: each path's canonical form and id, or why it doesn't
+-- resolve to one instance. The server runs it before flows that compare paths
+-- as text (uikit), so "#id" and "Name[n]" reach them as the plugin writes paths.
+handlers.resolve_paths = function(payload)
+    local resolved = {}
+    for _, p in ipairs(listOf(payload.paths)) do
+        table.insert(resolved, Address.describe(p))
+    end
+    return { resolved = resolved }
 end
 
 handlers.read_script = function(payload)
@@ -2375,7 +3070,8 @@ do
 
 -- Build one spec (and its children) without parenting it. Reference
 -- properties are queued in `deferred` and set once the whole tree exists.
-local function buildFromSpec(spec: any, errors: { string }, deferred: { any }, counter: { n: number }, label: string): Instance?
+-- counter.kids, when given, collects every child built.
+local function buildFromSpec(spec: any, errors: { string }, deferred: { any }, counter: { n: number, kids: { Instance }? }, label: string): Instance?
     if type(spec) ~= "table" then
         table.insert(errors, `{label}: expected an object`)
         return nil
@@ -2408,6 +3104,9 @@ local function buildFromSpec(spec: any, errors: { string }, deferred: { any }, c
         local c = buildFromSpec(child, errors, deferred, counter, `{here}.children[{i}]`)
         if c then
             c.Parent = inst
+            if counter.kids then
+                table.insert(counter.kids, c)
+            end
         end
     end
     return inst
@@ -2443,10 +3142,15 @@ handlers.instance_create = function(payload)
         return { error = "items must be a non-empty list" }
     end
     local defaultParent = payload.parent or "Workspace"
+    -- Every parent first: an ambiguous one fails the call before anything is made.
+    for _, raw in ipairs(items) do
+        local spec = mergeDefaults(raw, payload.defaults)
+        resolvePath(if type(spec) == "table" and spec.parent then spec.parent else defaultParent)
+    end
     return withRecording("MCP instance create", function()
         local errors: { string } = {}
-        local created: { string } = {}
-        local counter = { n = 0 }
+        local made: { Instance } = {}
+        local counter = { n = 0, kids = {} }
         for i, raw in ipairs(items) do
             local spec = mergeDefaults(raw, payload.defaults)
             local label = if type(spec) == "table" and spec.name then tostring(spec.name) else `items[{i}]`
@@ -2464,14 +3168,44 @@ handlers.instance_create = function(payload)
                     inst.Parent = parent
                 end)
                 if okParent then
-                    table.insert(created, pathOf(inst) :: string)
+                    table.insert(made, inst)
                 else
                     table.insert(errors, `{label}: can't parent to {parentPath}: {perr}`)
                     inst:Destroy()
                 end
             end
         end
-        return withErrors({ created = created, count = counter.n }, errors)
+        -- Paths and ids once the tree is final: [n] counts the siblings made after each one.
+        Address.resetMemo()
+        local created: { string } = {}
+        local ids: { string } = {}
+        for _, inst in ipairs(made) do
+            table.insert(created, pathOf(inst) :: string)
+            table.insert(ids, Address.idOf(inst))
+        end
+        local all = table.clone(made)
+        local nested: { [Instance]: boolean } = {}
+        for _, c in ipairs(counter.kids) do
+            if c:IsDescendantOf(game) then
+                table.insert(all, c)
+                nested[c] = true
+            end
+        end
+        -- Nested children that share a name are listed too: their ids tell them apart.
+        local out: any = { created = created, ids = ids, count = counter.n }
+        local listed = 0
+        for _, c in ipairs(warnDuplicates(all)) do
+            if nested[c] then
+                if listed == 100 then
+                    out.note = "listed the first 100 nested instances that share a name; explore find lists the rest with ids"
+                    break
+                end
+                listed += 1
+                table.insert(created, pathOf(c) :: string)
+                table.insert(ids, Address.idOf(c))
+            end
+        end
+        return withErrors(out, errors)
     end)
 end
 
@@ -2480,9 +3214,24 @@ handlers.instance_set = function(payload)
     if type(items) ~= "table" or #items == 0 then
         return { error = "items must be a non-empty list" }
     end
+    -- Every target and new parent first: an ambiguous one fails the call before anything is written.
+    for _, item in ipairs(items) do
+        if type(item) == "table" then
+            for _, p in ipairs(listOf(item.paths or item.path)) do
+                if type(p) == "string" and p ~= "" then
+                    resolvePath(p)
+                end
+            end
+            if item.parent ~= nil then
+                resolvePath(item.parent)
+            end
+        end
+    end
     return withRecording("MCP instance set", function()
         local errors: { string } = {}
         local updated = 0
+        local moved: { Instance } = {}
+        local wrote: { [Instance]: string } = {} -- instance -> the label of the item that wrote it first
         for i, item in ipairs(items) do
             if type(item) ~= "table" then
                 table.insert(errors, `items[{i}]: expected an object`)
@@ -2501,13 +3250,31 @@ handlers.instance_set = function(payload)
                     continue
                 end
             end
+            local found: { Instance } = {}
+            local labels: { string } = {}
             for _, p in ipairs(targets) do
                 local inst = if type(p) == "string" and p ~= "" then resolvePath(p) else nil
-                if not inst then
+                if inst then
+                    table.insert(found, inst)
+                    table.insert(labels, tostring(p))
+                else
                     table.insert(errors, `not found: {p}`)
-                    continue
                 end
-                local label = tostring(p)
+            end
+            -- Two paths to one instance: written once.
+            local unique, repeats = distinctTargets(found, labels)
+            for _, w in ipairs(repeats) do
+                Address.warn(w)
+            end
+            for _, inst in ipairs(unique) do
+                local label = labels[table.find(found, inst) :: number]
+                local first = wrote[inst]
+                if first then
+                    Address.warn(`{first}, {label}: two items reach one instance ({pathOf(inst)}); both were applied, in order`)
+                else
+                    wrote[inst] = label
+                    updated += 1
+                end
                 applyProps(inst, item.properties or item.props, errors, label, inst, nil)
                 applyAttributes(inst, item.attributes, errors, label)
                 for _, name in ipairs(listOf(item.remove_attributes)) do
@@ -2516,6 +3283,7 @@ handlers.instance_set = function(payload)
                 applyTags(inst, item.tags_add, item.tags_remove)
                 if item.name ~= nil then
                     inst.Name = tostring(item.name)
+                    table.insert(moved, inst)
                 end
                 if newParent then
                     local ok, err = pcall(function()
@@ -2523,62 +3291,20 @@ handlers.instance_set = function(payload)
                     end)
                     if not ok then
                         table.insert(errors, `{label}: can't move: {err}`)
+                    elseif item.name == nil then
+                        table.insert(moved, inst)
                     end
                 end
-                updated += 1
             end
         end
+        warnDuplicates(moved)
         return withErrors({ updated = updated }, errors)
     end)
 end
 
--- Paths resolve with FindFirstChild, so of several same-named siblings only the
--- first is ever reached, and two paths can land on the same instance. Returns
--- each instance once, with warnings for repeats and for shared names on the way.
-local function distinctTargets(found: { Instance }): ({ Instance }, { string })
-    local unique: { Instance } = {}
-    local hits: { [Instance]: number } = {}
-    local warnings: { string } = {}
-    local checked: { [Instance]: boolean } = {}
-    local names: { [Instance]: { [string]: number } } = {} -- parent -> child name -> count
-    for _, inst in ipairs(found) do
-        hits[inst] = (hits[inst] or 0) + 1
-        if hits[inst] > 1 then
-            continue
-        end
-        table.insert(unique, inst)
-        local node = inst
-        while not checked[node] do
-            local parent = node.Parent
-            if not parent or parent == game then
-                break
-            end
-            checked[node] = true
-            if not names[parent] then
-                local counts: { [string]: number } = {}
-                for _, child in ipairs(parent:GetChildren()) do
-                    counts[child.Name] = (counts[child.Name] or 0) + 1
-                end
-                names[parent] = counts
-            end
-            local shared = names[parent][node.Name]
-            if shared > 1 then
-                table.insert(warnings, `{pathOf(node)}: {shared} siblings share this name and a path reaches only the first; explore find (root + class_name) lists them all, and a script run loop reaches each one`)
-            end
-            node = parent
-        end
-    end
-    for _, inst in ipairs(unique) do
-        if hits[inst] > 1 then
-            table.insert(warnings, `{pathOf(inst)}: {hits[inst]} paths resolved to this one instance, counted once`)
-        end
-    end
-    return unique, warnings
-end
-
 handlers.instance_delete = function(payload)
-    local found, missing = resolveMany(payload.paths)
-    local targets, warnings = distinctTargets(found)
+    -- resolveMany returns each instance once and warns about repeats
+    local targets, missing = resolveMany(payload.paths)
     return withRecording("MCP instance delete", function()
         local errors: { string } = {}
         local deleted = 0
@@ -2600,7 +3326,7 @@ handlers.instance_delete = function(payload)
         for _, p in ipairs(missing) do
             table.insert(errors, `not found: {p}`)
         end
-        return withErrors({ deleted = deleted, warnings = if #warnings > 0 then warnings else nil }, errors)
+        return withErrors({ deleted = deleted }, errors)
     end)
 end
 
@@ -2676,7 +3402,7 @@ handlers.instance_clone = function(payload)
     end
 
     return withRecording("MCP instance clone", function()
-        local paths = {}
+        local copies: { Instance } = {}
         local nameTemplate = payload.name
         for i, cf in ipairs(placements) do
             local copy = cloneOf(src)
@@ -2690,11 +3416,17 @@ handlers.instance_clone = function(payload)
                 (copy :: any):PivotTo(cf)
             end
             copy.Parent = parent
-            if #paths < 20 then
-                table.insert(paths, pathOf(copy))
-            end
+            table.insert(copies, copy)
         end
-        local out: any = { ok = true, count = #placements, paths = paths }
+        -- Paths once every copy is in: [n] counts the copies after each one.
+        Address.resetMemo()
+        local paths, ids = {}, {}
+        for k = 1, math.min(20, #copies) do
+            table.insert(paths, pathOf(copies[k]))
+            table.insert(ids, Address.idOf(copies[k]))
+        end
+        warnDuplicates(copies)
+        local out: any = { ok = true, count = #placements, paths = paths, ids = ids }
         if #placements > #paths then
             out.note = `showing the first {#paths} paths`
         end
@@ -4354,7 +5086,8 @@ handlers.build_group = function(payload)
             inst.Parent = container
         end
         container.Parent = parent
-        local out: any = { path = pathOf(container), count = #found }
+        local out: any = { path = pathOf(container), id = Address.idOf(container), count = #found }
+        warnDuplicates({ container })
         if className == "Model" and payload.primary then
             local primary = resolveRef(payload.primary, container)
             if primary and primary:IsA("BasePart") and primary:IsDescendantOf(container) then
@@ -4729,7 +5462,7 @@ end
 -- -- scatter ----------------------------------------------------------------
 
 handlers.build_scatter = function(payload)
-    local templates, missing = resolveMany(payload.templates)
+    local templates, missing = resolveMany(payload.templates, true)
     if #missing > 0 then
         return { error = "templates not found: " .. table.concat(missing, ", ") }
     end
@@ -7779,6 +8512,19 @@ local function newScriptEntry(s: Instance, src: string): any
     return { path = path, lines = lineCount(src), hash = hash, created = true }
 end
 
+-- The script a {parent, name} write replaces: the child of `parent` named
+-- `name` whose class is `className`, or nil (a new one is made). Several of
+-- them fail a write with ambiguous_path, as a path that matches several does.
+local function scriptNamed(parent: Instance, name: string, className: string): Instance?
+    local same: { Instance } = {}
+    for _, c in ipairs(parent:GetChildren()) do
+        if c.Name == name and c.ClassName == className then
+            table.insert(same, c)
+        end
+    end
+    return Address.pick(parent, name, same)
+end
+
 handlers.script_write = function(payload)
     local items = payload.items
     if type(items) ~= "table" or #items == 0 then
@@ -7787,6 +8533,23 @@ handlers.script_write = function(payload)
     local force = payload.force == true
     local callEnd = os.clock() + 25 -- inside the server's 30 s budget
     local pending: any = nil -- once the injection prompt blocks one write, skip waiting on the rest
+    -- Every target first: an ambiguous one fails the call before any script is written.
+    for _, item in ipairs(items) do
+        if type(item) ~= "table" then
+            continue
+        end
+        if type(item.path) == "string" and item.path ~= "" then
+            if not resolvePath(item.path) then
+                Address.parentOfNew(item.path)
+            end
+        else
+            local parent = resolvePath(item.parent or "ServerScriptService")
+            local className = item.type or "Script"
+            if parent and SCRIPT_CLASSES[className] then
+                scriptNamed(parent, tostring(item.name or className), className)
+            end
+        end
+    end
     return withRecording("MCP script write", function()
         local written = {}
         local errors = {}
@@ -7850,13 +8613,10 @@ handlers.script_write = function(payload)
             if type(item.path) == "string" and item.path ~= "" then
                 inst = resolvePath(item.path)
                 if not inst then
-                    -- Create it: the last path segment is the name.
-                    local parts = splitPath(item.path)
-                    local name = table.remove(parts)
-                    local parentPath = table.concat(parts, ".")
-                    local parent = if parentPath ~= "" then resolvePath(parentPath) else nil
+                    -- Create it: the last path segment is the name; the rest resolves as a path.
+                    local parent, name, why = Address.parentOfNew(item.path)
                     if not parent or not name then
-                        table.insert(errors, { index = i, path = item.path, error = "parent not found: " .. parentPath })
+                        table.insert(errors, { index = i, path = item.path, error = why })
                         continue
                     end
                     local className = item.type or "Script"
@@ -7891,8 +8651,8 @@ handlers.script_write = function(payload)
                     continue
                 end
                 local name = tostring(item.name or className)
-                local existing = parent:FindFirstChild(name)
-                if existing and existing:IsA("LuaSourceContainer") and existing.ClassName == className then
+                local existing = scriptNamed(parent, name, className)
+                if existing then
                     inst = existing
                     entry = overwrite(existing, src, item)
                 else
@@ -8460,7 +9220,7 @@ local DESIGN_FOLDER = "Design"
 
 -- A sheet name (ReplicatedStorage.Design, then anywhere in ReplicatedStorage) or a path.
 local function findSheet(ref: string): Instance?
-    if string.find(ref, "[%.%[]") then
+    if string.sub(ref, 1, 1) == "#" or string.find(ref, "[%.%[]") then
         local inst = resolvePath(ref)
         return if inst and inst:IsA("StyleSheet") then inst else nil
     end
@@ -8700,7 +9460,7 @@ local function mergeGui(inst: Instance, spec: any, tokens: { [string]: any }, er
             if built then
                 built.Parent = container
                 claimed[built] = true
-                table.insert(counter.added, pathOf(built) :: string)
+                table.insert(counter.added, built) -- its path once the build is done ([n] counts later siblings)
             end
             node = built
         end
@@ -8711,14 +9471,17 @@ local function mergeGui(inst: Instance, spec: any, tokens: { [string]: any }, er
             end
         end
     end
+    local drop: { Instance } = {}
     for _, c in ipairs(container:GetChildren()) do
         if c:IsA("GuiObject") and not claimed[c] then
-            if counter.prune then
-                table.insert(counter.pruned, pathOf(c) :: string)
-                c:Destroy()
-            else
-                table.insert(counter.extra, pathOf(c) :: string)
-            end
+            -- every path before anything goes, so each names the tree it was found in
+            table.insert(if counter.prune then counter.pruned else counter.extra, pathOf(c) :: string)
+            table.insert(drop, c)
+        end
+    end
+    if counter.prune then
+        for _, c in ipairs(drop) do
+            c:Destroy()
         end
     end
 end
@@ -8751,9 +9514,26 @@ handlers.ui_build = function(payload)
             return { error = `no StyleSheet "{tostring(payload.stylesheet)}"; create it with ui style first` }
         end
     end
+    -- merge and replace act on the parent's child of each spec's name: several
+    -- of them fail the call (ambiguous_path) before anything changes.
+    if merge or payload.replace then
+        for _, spec in ipairs(specs) do
+            if type(spec) == "table" and spec.name ~= nil then
+                local name = tostring(spec.name)
+                local same: { Instance } = {}
+                for _, c in ipairs(parent:GetChildren()) do
+                    if c.Name == name and (not merge or c:IsA("GuiObject") or c:IsA("LayerCollector") or c:IsA("Folder") or c:IsA("UIComponent")) then
+                        table.insert(same, c)
+                    end
+                end
+                Address.pick(parent, name, same)
+            end
+        end
+    end
     return withRecording("MCP ui build", function()
         local errors: { string } = {}
         local created: { string } = {}
+        local made: { Instance } = {}
         local merged: { string } = {}
         local counter = { n = 0, structure = structure, look = {}, updated = 0, added = {}, extra = {}, pruned = {}, prune = payload.prune == true }
         local claimed: { [Instance]: boolean } = {}
@@ -8806,10 +9586,21 @@ handlers.ui_build = function(payload)
                     link.Parent = inst
                 end
                 inst.Parent = parent
-                table.insert(created, pathOf(inst) :: string)
+                table.insert(made, inst)
             end
         end
-        local out: any = { created = created, count = counter.n }
+        Address.resetMemo()
+        local ids: { string } = {}
+        for _, inst in ipairs(made) do
+            table.insert(created, pathOf(inst) :: string)
+            table.insert(ids, Address.idOf(inst))
+        end
+        warnDuplicates(made)
+        local added: { string } = {}
+        for _, inst in ipairs(counter.added) do
+            table.insert(added, pathOf(inst) :: string)
+        end
+        local out: any = { created = created, ids = ids, count = counter.n }
         if structure then
             local warnings = {}
             if #counter.look > 0 then
@@ -8819,7 +9610,7 @@ handlers.ui_build = function(payload)
             if merge then
                 out.merged = merged
                 out.updated = counter.updated
-                out.added = if #counter.added > 0 then counter.added else nil
+                out.added = if #added > 0 then added else nil
                 out.pruned = if #counter.pruned > 0 then counter.pruned else nil
                 out.extra = if #counter.extra > 0 then counter.extra else nil
                 if #counter.extra > 0 then
@@ -9657,6 +10448,10 @@ handlers.ui_style = function(payload)
     if payload.rules ~= nil and (type(payload.rules) ~= "table" or (next(payload.rules) ~= nil and #payload.rules == 0)) then
         return { error = "rules must be a list of {selector, props, ...}" }
     end
+    if not existing and string.match(payload.sheet, "^#[^%.%[]*$") then
+        -- an id names a sheet that exists; it is never the name of a new one
+        return { error = `no StyleSheet at {payload.sheet}: pass the id of an existing sheet, or a name (or path) to create one` }
+    end
 
     local ctx: any = { errors = {}, warnings = {}, needs = {}, reports = {}, queries = {}, roots = {} }
     local sheet: Instance
@@ -9667,10 +10462,10 @@ handlers.ui_style = function(payload)
         else
             local parent: Instance?
             local name = payload.sheet
-            if string.find(name, "[%.%[]") then
-                local segs = splitPath(name)
-                name = table.remove(segs) :: string
-                parent = resolvePath(table.concat(segs, "."))
+            if string.sub(name, 1, 1) == "#" or string.find(name, "[%.%[]") then
+                local where, last = Address.parentOfNew(name)
+                parent = where
+                name = last or name
             else
                 local rs = game:GetService("ReplicatedStorage")
                 parent = rs:FindFirstChild(DESIGN_FOLDER)
@@ -10679,10 +11474,33 @@ end
 
 -- Clones of `sg` in CoreGui, one per screen, with the `Screen` root (or a
 -- wrapper around the GuiObjects) sized to it, once styles and layout settle.
+-- clone -> original for each node of `copy` (a Clone of `original`), pairing
+-- children in order; a subtree whose children don't line up is left out.
+local function pairClones(original: Instance, copy: Instance, map: { [Instance]: Instance })
+    map[copy] = original
+    local kept: { Instance } = {}
+    for _, c in ipairs(original:GetChildren()) do
+        if c.Archivable then
+            table.insert(kept, c)
+        end
+    end
+    local copies = copy:GetChildren()
+    if #copies ~= #kept then
+        return
+    end
+    for k, c in ipairs(copies) do
+        if c.Name == kept[k].Name and c.ClassName == kept[k].ClassName then
+            pairClones(kept[k], c, map)
+        end
+    end
+end
+
 local function virtualViews(sg: Instance, screens: { any }): { any }
     local views: { any } = {}
     for i, s in ipairs(screens) do
         local clone = sg:Clone()
+        local originals: { [Instance]: Instance } = {}
+        pairClones(sg, clone, originals)
         local root: Instance? = nil
         for _, c in ipairs(clone:GetChildren()) do
             if c:IsA("GuiObject") and (c:HasTag("Screen") or c.Name == "Screen") then
@@ -10709,7 +11527,7 @@ local function virtualViews(sg: Instance, screens: { any }): { any }
         r.Position = UDim2.fromOffset(100000 + i * 4000, 0);
         (clone :: any).Enabled = true
         clone.Parent = game:GetService("CoreGui")
-        table.insert(views, { screen = s, clone = clone, root = root, wrapped = wrapped })
+        table.insert(views, { screen = s, clone = clone, root = root, wrapped = wrapped, originals = originals })
     end
     -- Styles apply a few frames after the clones appear, and container queries after that.
     local last, stable, waited = -1, 0, 0
@@ -10858,9 +11676,14 @@ handlers.ui_lint = function(payload)
         local ok, err = pcall(function()
             views = virtualViews(sg, screens)
             for i, v in ipairs(views) do
-                local prefix, original = v.clone:GetFullName(), pathOf(sg) :: string
+                local prefix, original = pathOf(v.clone :: Instance) :: string, pathOf(sg) :: string
                 local function mapped(inst: Instance): string
-                    local p = original .. string.sub(inst:GetFullName(), #prefix + 1)
+                    -- the original's own path: its [n] counts its real siblings, not the clone's
+                    local twin = v.originals[inst]
+                    if twin then
+                        return pathOf(twin) :: string
+                    end
+                    local p = original .. string.sub(pathOf(inst) :: string, #prefix + 1)
                     return if v.wrapped then (string.gsub(p, "%.MCPVirtualScreen", "", 1)) else p
                 end
                 local view = { gui = sg, root = v.root, screen = Vector2.new(v.screen.size[1], v.screen.size[2]), origin = (v.root :: any).AbsolutePosition, names = i == 1 }
@@ -11944,47 +12767,37 @@ local function kitSame(a: any, b: any): boolean
     return true
 end
 
--- A path resolvePath reads back: names joined with dots, and a name that has a dot (Blender's
--- "Cube.001") in brackets. GetFullName doesn't bracket, so its paths to such parts don't resolve.
-local function kitJoin(names: { string }): string
-    local out = ""
-    for i, name in ipairs(names) do
-        if string.find(name, ".", 1, true) then
-            local q = if string.find(name, '"', 1, true) then "'" else '"'
-            out ..= `[{q}{name}{q}]`
-        else
-            out ..= (if i > 1 then "." else "") .. name
-        end
-    end
-    return out
-end
-
--- The names from the DataModel down to `inst`, services first.
-local function kitNames(inst: Instance): { string }
-    local names = {}
-    local node: Instance? = inst
-    while node and node ~= game do
-        table.insert(names, 1, node.Name)
-        node = node.Parent
-    end
-    return names
-end
-
--- `inst`'s path, as the kit hands paths back to Studio.
+-- `inst`'s path, as the kit hands paths back to Studio: the global pathOf, so
+-- [n], quoting and #id read back to the same instance and match resolve_paths.
 local function kitPathOf(inst: Instance): string
-    return kitJoin(kitNames(inst))
+    return pathOf(inst) :: string
 end
 
 -- Root attributes that aren't baked properties.
 local KIT_META = { GaxiaKit = true, GaxiaKit_Spec = true, GaxiaKit_Version = true, GaxiaKit_Theme = true, GaxiaKit_Nodes = true }
 
--- The instance at `rel` (dotted names) under `root`.
+-- The instance at `rel` under `root`: a kit node id ("Screen.Panel") or the
+-- rest of a kitPathOf path ("Screen.Slot[2]").
 local function kitFind(root: Instance, rel: string): Instance?
-    local node: Instance? = root
-    for _, name in ipairs(splitPath(rel)) do
-        node = if node then node:FindFirstChild(name) else nil
+    return Address.find(root, rel)
+end
+
+-- What of `path` (a kitPathOf path) is below `prefix` (its root's), without the dot.
+local function kitRel(path: string, prefix: string): string
+    local rest = string.sub(path, #prefix + 1)
+    return if string.sub(rest, 1, 1) == "." then string.sub(rest, 2) else rest
+end
+
+-- The kit root named `name` in `container`: nil when there is none; several
+-- fail the write with ambiguous_path rather than replace whichever comes first.
+local function kitRoot(container: Instance, name: string): Instance?
+    local same: { Instance } = {}
+    for _, c in ipairs(container:GetChildren()) do
+        if c.Name == name then
+            table.insert(same, c)
+        end
     end
-    return node
+    return Address.pick(container, name, same)
 end
 
 -- The paths in a root's node list (GaxiaKit_Nodes, parents first) that `has` doesn't find:
@@ -12076,11 +12889,9 @@ local function kitTarget(path: string): any
             end
         end
         local near = {}
-        local base = if parent and parent ~= game then kitNames(parent) else {}
+        local base = if parent and parent ~= game then kitPathOf(parent) else nil
         for _, n in ipairs(kitNear(string.match(path, "([^%.]+)$") or path, names)) do
-            local full = table.clone(base)
-            table.insert(full, n)
-            table.insert(near, kitJoin(full))
+            table.insert(near, Address.join(base, n))
         end
         return { path = path, found = false, near = near }
     end
@@ -12201,7 +13012,7 @@ handlers.kit_build = function(payload)
         if not container or container == game then
             return { error = `{r.container} doesn't exist` }
         end
-        local old = container:FindFirstChild(r.name)
+        local old = kitRoot(container, r.name)
         if old then
             local edits = kitEdits(old)
             if not (r.replace == true or (r.replace == "if-unedited" and #edits == 0)) then
@@ -12220,7 +13031,7 @@ handlers.kit_build = function(payload)
         local out = {}
         for i, r in ipairs(roots) do
             local container = resolvePath(r.container) :: Instance
-            local old = container:FindFirstChild(r.name)
+            local old = kitRoot(container, r.name)
             if old then
                 old.Parent = nil
             end
@@ -12241,7 +13052,7 @@ end
 handlers.kit_retheme = function(payload)
     local r = payload.root or {}
     local container = resolvePath(r.container)
-    local old = if container and container ~= game then container:FindFirstChild(r.name) else nil
+    local old = if container and container ~= game then kitRoot(container, r.name) else nil
     if not old or old:GetAttribute("GaxiaKit") == nil or old:GetAttribute("GaxiaKit_Spec") == nil then
         return { error = `{r.container}.{r.name} wasn't built by the kit` }
     end
@@ -12252,7 +13063,7 @@ handlers.kit_retheme = function(payload)
         local inst = kitMake(r.nodes)
         local kept, lost = {}, {}
         for _, e in ipairs(edits) do
-            local rel = string.sub(e.path, #prefix + 2)
+            local rel = kitRel(e.path, prefix)
             if e.prop == "(removed)" then
                 -- Deleted by hand: gone from the new tree too.
                 local twin = kitFind(inst, rel)
@@ -12505,7 +13316,8 @@ handlers.kit_check = function(payload)
     end
     local screen, checked = {}, 0
     for _, sg in ipairs(guis) do
-        local r = handlers.ui_lint({ path = kitPathOf(sg), screens = { "all" } })
+        -- the GUI itself: a path would reach the first of same-named GUIs
+        local r = handlers.ui_lint({ path = sg, screens = { "all" } })
         if r.error then
             return { error = `ui lint {kitPathOf(sg)}: {r.error}` }
         end
@@ -12862,11 +13674,23 @@ local function animSaveEntry(rig: Instance): Instance
         saves.Name = "RBX_ANIMSAVES"
         saves.Parent = ss
     end
+    -- This rig's entry; else one of its name that points at no rig in the place
+    -- (its rig was deleted). An entry of another live rig is never taken over,
+    -- even when that rig has the same name.
+    local orphan: ObjectValue? = nil
     for _, c in ipairs((saves :: Instance):GetChildren()) do
-        if c:IsA("ObjectValue") and (c.Value == rig or c.Name == rig.Name) then
-            c.Value = rig
-            return c
+        if c:IsA("ObjectValue") then
+            local v = (c :: ObjectValue).Value
+            if v == rig then
+                return c
+            elseif not orphan and c.Name == rig.Name and (v == nil or not v:IsDescendantOf(game)) then
+                orphan = c :: ObjectValue
+            end
         end
+    end
+    if orphan then
+        orphan.Value = rig
+        return orphan
     end
     local entry = Instance.new("ObjectValue")
     entry.Name = rig.Name
@@ -13910,7 +14734,8 @@ end
 handlers.audio_create = function(payload)
     return withRecording("MCP audio create", function()
         local errors: { string } = {}
-        local groups, sounds = {}, {}
+        local groups = {}
+        local sounds: { any } = {}
         for i, gs in ipairs(listOf(payload.groups)) do
             if type(gs) ~= "table" or type(gs.name) ~= "string" then
                 table.insert(errors, `groups[{i}]: needs name`)
@@ -13955,8 +14780,17 @@ handlers.audio_create = function(payload)
             addSoundEffects(s, item.effects, errors, label)
             s.Parent = parent
             local spatial = parent:IsA("BasePart") or parent:IsA("Attachment")
-            table.insert(sounds, { path = pathOf(s), spatial = spatial })
+            table.insert(sounds, { inst = s, spatial = spatial })
         end
+        -- Paths once every sound is in: [n] counts the sounds made after each one.
+        Address.resetMemo()
+        local made: { Instance } = {}
+        for _, entry in ipairs(sounds) do
+            table.insert(made, entry.inst)
+            entry.path = pathOf(entry.inst)
+            entry.inst = nil
+        end
+        warnDuplicates(made)
         return withErrors({ sounds = sounds, groups = groups }, errors)
     end)
 end
@@ -14484,9 +15318,11 @@ handlers.asset_insert = function(payload)
     end
 
     local paths: { string } = {}
+    local rootIds: { string } = {}
     local image: string? = nil
     for _, root in survivors do
         table.insert(paths, vetPath(root) :: string)
+        table.insert(rootIds, Address.idOf(root))
         if root:IsA("Decal") and (root :: Decal).Texture ~= "" then
             image = (vetEscape((root :: Decal).Texture))
         end
@@ -14509,6 +15345,7 @@ handlers.asset_insert = function(payload)
         target = vetPath(parent),
         token = token,
         inserted = paths,
+        ids = rootIds,
         image = image,
         removed = if next(removed) then removed else nil,
         removed_paths = if #removedPaths > 0 then removedPaths else nil,
@@ -14551,7 +15388,6 @@ handlers.asset_release = function(payload)
     end
     local verdict = tostring(payload.verdict or "")
     return withRecording("MCP asset release", function()
-        local paths: { string } = {}
         for _, root in roots do
             root:SetAttribute("VetVerdict", verdict)
             root:SetAttribute("MCP_InsertToken", nil)
@@ -14567,13 +15403,20 @@ handlers.asset_release = function(payload)
                     end
                 end
             end
+        end
+        -- paths once every root is in place: [n] counts the roots moved after each one
+        Address.resetMemo()
+        local paths: { string } = {}
+        local rootIds: { string } = {}
+        for _, root in roots do
             table.insert(paths, vetPath(root) :: string)
+            table.insert(rootIds, Address.idOf(root))
         end
         local folder = container :: Instance
         if target and string.sub(folder.Name, 1, 11) == "Quarantine_" and #folder:GetChildren() == 0 then
             folder:Destroy()
         end
-        return { ok = true, roots = paths, released = target ~= nil, verdict = verdict }
+        return { ok = true, roots = paths, ids = rootIds, released = target ~= nil, verdict = verdict }
     end)
 end
 
@@ -23331,6 +24174,26 @@ local function executeWithTimeout(handler, payload, timeoutS)
     return result
 end
 
+-- Commands that never change the place. In these, a plain path segment that
+-- matches several siblings resolves to the first with a warning; in every other
+-- command it fails the call with ambiguous_path and nothing is written.
+-- Strict on purpose although they write nothing lasting: asset_collect (a
+-- vetting verdict must cover the instance meant), anim_preview and anim_stop
+-- (they add an Animator when the rig has none), and ui_style / ui_theme, whose
+-- payload decides whether they read or write.
+local READ_ONLY_COMMANDS: { [string]: boolean } = {
+    plugin_info = true, workspace_overview = true, get_tree = true, inspect = true, find = true,
+    get_selection = true, resolve_paths = true, read_script = true, script_grep = true, raycast = true,
+    get_parts_in_region = true, find_path = true, diff_workspace = true, build_lint = true,
+    environment_inspect = true, script_check = true, script_edit_preview = true, ui_lint = true,
+    ui_inspect = true, kit_probe = true, kit_check = true, anim_info = true, anim_serialize = true,
+    anim_joints = true, audio_inspect = true, audio_preview = true, audio_stop = true, vfx_emit = true,
+    vfx_presets = true, get_asset_info = true, resolve_image_id = true, mesh_info = true,
+    set_camera = true, snapshot_camera = true, restore_camera = true, select_instance = true,
+    view_highlight = true, view_marker = true, view_clear = true, get_player_info = true,
+    get_console_output = true, profile_play_mode = true,
+}
+
 local function executeCommand(cmd)
     local handler = handlers[cmd.type]
     if not handler then
@@ -23341,7 +24204,9 @@ local function executeCommand(cmd)
     -- deadline); clamped so a bogus value can neither stall (too long) nor cut
     -- legitimate work (too short).
     local timeoutS = math.clamp(tonumber(payload.timeout_s) or HANDLER_TIMEOUT_S, 10, 3600)
-    return executeWithTimeout(handler, payload, timeoutS)
+    return Address.run(not READ_ONLY_COMMANDS[cmd.type], function()
+        return executeWithTimeout(Address.bind(handler), payload, timeoutS)
+    end)
 end
 
 -- Why a poll failed, in words the user can act on. `isError` is false for "no

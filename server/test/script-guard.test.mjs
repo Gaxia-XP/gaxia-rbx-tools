@@ -185,6 +185,26 @@ test("receipt_owner: a fan-out's matches all count, a service in another case is
   assert.match(created.result.guard_warnings[0].why, /serverScriptService\.Shop:2/);
 });
 
+test("receipt_owner: a write by #id or [n] is matched to the grep's path through resolve_paths", async () => {
+  const self = { matches: [{ path: "ServerScriptService.Shop[2]", line: 2, text: "MarketplaceService.ProcessReceipt = function(receipt)" }], count: 1 };
+  const canonical = { "#i7-3fa9c1": "ServerScriptService.Shop[2]", "ServerScriptService.Shop[2]": "ServerScriptService.Shop[2]" };
+  const resolve_paths = (p) => ({ resolved: p.paths.map((x) => (canonical[x] ? { path: canonical[x], id: "i7-3fa9c1" } : { path: x, error: "not found", code: "not_found" })) });
+  for (const path of ["#i7-3fa9c1", 'ServerScriptService["Shop"][2]']) {
+    const { result, calls } = await call("script", { action: "write", items: [{ path, source: SHOP }] }, { answers: { script_grep: self, resolve_paths } });
+    assert.equal(result.guard_warnings, undefined, `${path} is the script the grep found`);
+    assert.equal(calls.filter((c) => c.command === "resolve_paths").length, 1);
+  }
+  // the same script twice in one call, once by id and once by path, is one owner
+  const twice = await call("script", { action: "write", items: [{ path: "#i7-3fa9c1", source: SHOP }, { path: "ServerScriptService.Shop[2]", source: SHOP }] }, { answers: { script_grep: self, resolve_paths } });
+  assert.equal(twice.result.guard_warnings, undefined);
+  // an id the plugin can't resolve is compared as given, so the grep's hit is another owner
+  const stale = await call("script", { action: "write", items: [{ path: "#i9-3fa9c1", source: SHOP }] }, { answers: { script_grep: self, resolve_paths } });
+  assert.match(stale.result.guard_warnings[0].why, /ServerScriptService\.Shop\[2\]:2/);
+  // a plain path makes no resolve_paths call
+  const plain = await call("script", { action: "write", items: [{ path: "ServerScriptService.Shop", source: SHOP }] }, { answers: { script_grep: { matches: [], count: 0 }, resolve_paths } });
+  assert.equal(plain.calls.filter((c) => c.command === "resolve_paths").length, 0);
+});
+
 test("(g) instance set: HttpEnabled true is refused, HttpEnabled false and Sandboxed true are not", async () => {
   const on = await call("instance", { action: "set", items: [{ path: "HttpService", properties: { HttpEnabled: true } }] });
   assert.equal(on.result.error, "needs_user_approval");

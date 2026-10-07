@@ -24,7 +24,7 @@ const VALUE_FORMATS =
   "UDim2 [xScale,xOffset,yScale,yOffset] or {scale:[x,y]} / {offset:[x,y]} · UDim [scale,offset] · Vector2 [x,y] · " +
   "CFrame [x,y,z] or {position:[x,y,z], rotation:[rx,ry,rz] degrees} · NumberRange n or [min,max] · " +
   "NumberSequence n, [a,b] or [[time,value],...] · ColorSequence color, [c1,c2] or [[time,color],...] · " +
-  "enums by item name (\"Neon\") · Font by Enum.Font name or {family,weight,style} · Instance refs by path · " +
+  "enums by item name (\"Neon\") · Font by Enum.Font name or {family,weight,style} · Instance refs by path or #id · " +
   "asset properties (Image, SoundId, TextureID, MeshId, AnimationId) accept a bare number id.";
 // Other tools point at the full list, which `instance` carries in the same tool list.
 const SAME_VALUE_FORMATS = "Values use the same formats as `instance`.";
@@ -72,7 +72,7 @@ const STUDIO = {
 const EXPLORE = {
   name: "explore",
   description:
-    "Read-only. Paths start at a service: `Workspace.Map.Floor` (`game.` prefix optional; `[\"a.b\"]` for a name with a dot).\n" +
+    "Read-only. Paths start at a service: `Workspace.Map.Floor` (`game.` prefix optional; `[\"a.b\"]` for a name with a dot; `Part[2]` = the 2nd sibling named Part). Listed instances come with ids (`#i3k-1a2b3c`) that every tool takes as a path: use them for writes.\n" +
     "• overview: per-service counts, top-level children, all tags, Edit/Play mode. Start here.\n" +
     "• tree: hierarchy under `path` to `depth`.\n" +
     "• inspect: for each of `paths`: class, key properties (or only `properties`), attributes, tags, bounds, children summary; missing paths give exists:false.\n" +
@@ -130,8 +130,8 @@ const EXPLORE = {
 const INSTANCE = {
   name: "instance",
   description:
-    "Writes on any instance, plus undo/redo. Each write is one undo step; per-item failures come back in `errors` (the rest applies).\n" +
-    "• create: `items` = specs {class, name, parent?, properties{}, attributes{}, tags[], children[] (specs)}. References (PrimaryPart, Part0…) may name a part in the same tree. Returns the created paths.\n" +
+    "Writes on any instance, plus undo/redo. Each write is one undo step; per-item failures come back in `errors` (the rest applies). A plain path that matches several same-named siblings fails with `ambiguous_path` and its `candidates`, writing nothing: pass the `#id` of the one you mean.\n" +
+    "• create: `items` = specs {class, name, parent?, properties{}, attributes{}, tags[], children[] (specs)}. References (PrimaryPart, Part0…) may name a part in the same tree. Returns the created paths and their ids.\n" +
     "• set: `items` = {path | paths[], properties{}, attributes{}, remove_attributes[], tags_add[], tags_remove[], name? (rename), parent? (reparent)}. A Model also takes Position/Orientation/CFrame/Scale (moves or scales it whole). \"\" clears a reference. Non-primitive attribute values: {type:\"Color3\", value:\"#ff8800\"}.\n" +
     "• delete: `paths`.\n" +
     "• clone: copy `path` (the source stays). No `pattern`: one copy shifted by `offset`. linear: `count` copies, each `offset` further. grid: `count_x`×`count_z` cells `spacing_x`/`spacing_z` apart center to center (default: the source's size, edge to edge); the source is the first cell unless `origin` is set. radial: `count` copies on a circle of `radius` around `center`.\n" +

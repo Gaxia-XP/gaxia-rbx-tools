@@ -316,6 +316,36 @@ res = handlers.script_write({ items = { { path = "Workspace.P1", source = "p = 1
 check("write_pending names the text that may still land",
     res.errors[1].error == "write_pending" and res.errors[1].intended_hash == fnv1a("p = 10") and res.errors[2].error == "permission_pending" and P2.Source == "p = 2")
 
+-- A {path} write that creates the script: the parent resolves as a path, so a
+-- folder whose name has a dot is found (the old code re-joined the segments
+-- with "." and looked for Workspace.My.Folder).
+reset()
+local folder: any = { Name = "My.Folder", ClassName = "Folder" }
+function folder:GetFullName(): string
+    return 'Workspace["My.Folder"]'
+end
+scripts['Workspace["My.Folder"]'] = folder
+res = handlers.script_write({ items = { { path = 'Workspace["My.Folder"].Brain', source = "brain = 1" } } })
+local made = res.written and res.written[1]
+check("a script is created under a folder with a dot in its name",
+    res.ok == true and made and made.created == true and made.path == 'Workspace["My.Folder"].Brain', res.errors and res.errors[1] and res.errors[1].error)
+res = handlers.script_write({ items = { { path = "Workspace.Nowhere.Brain", source = "brain = 1" } } })
+check("a missing parent is named in the error", res.ok == false and res.errors[1].error == "parent not found: Workspace.Nowhere", res.errors and res.errors[1].error)
+
+-- [n] picks an existing sibling and drifts: a Main[2] that no longer resolves
+-- is never made as a new script named "Main[2]". A quoted name is a name.
+local ws: any = { Name = "Workspace", ClassName = "Workspace" }
+function ws:GetFullName(): string
+    return "Workspace"
+end
+scripts["Workspace"] = ws
+res = handlers.script_write({ items = { { path = "Workspace.Main[2]", source = "main = 2" }, { path = 'Workspace["Main"][3]', source = "main = 3" } } })
+check("a drifted Main[2] makes nothing", res.ok == false and #res.errors == 2 and (res.written == nil or #res.written == 0)
+    and string.find(res.errors[1].error, "[n] picks an existing sibling", 1, true) ~= nil and string.find(res.errors[2].error, "#id", 1, true) ~= nil, res.errors and res.errors[1].error)
+res = handlers.script_write({ items = { { path = 'Workspace["Main[2]"]', source = "main = 2" } } })
+made = res.written and res.written[1]
+check("a quoted name with brackets is made", res.ok == true and made and made.created == true and made.path == "Workspace.Main[2]", res.errors and res.errors[1].error)
+
 print(("%d passed, %d failed"):format(passed, failed))
 if failed > 0 then
     error("tests failed")

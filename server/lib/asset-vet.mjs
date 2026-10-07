@@ -36,6 +36,16 @@ function report(judged) {
 }
 
 const serious = (counts) => counts.critical + counts.high;
+
+/**
+ * The plugin's code and candidates when a collect failed on its path: a plain
+ * path that matches several instances fails (ambiguous_path), so a verdict
+ * never covers one of them while the agent means another.
+ */
+export function pathProblem(r) {
+  if (!r || typeof r !== "object" || typeof r.code !== "string") return {};
+  return { code: r.code, ...(Array.isArray(r.candidates) ? { candidates: r.candidates } : {}) };
+}
 const send3 = (send, command, payload) => send(command, payload, toolTimeoutMs(command, payload));
 
 /** asset insert {asset_id, parent?, scripts?, allow_live?, name?, uploaded?, retry?, intent?}. */
@@ -121,7 +131,7 @@ export async function runAssetScan(a, { send, judgeMs }) {
   if (!r || typeof r !== "object" || r.error || !Array.isArray(r.nodes)) {
     const why = r && typeof r === "object" && r.error ? r.error : "Studio returned no collector data";
     const judged = await judge({ failed: why, root: a.path, nodes: [] }, { timeoutMs: judgeMs });
-    return { error: `asset scan: ${why}`, path: a.path, ...report(judged) };
+    return { error: `asset scan: ${why}`, path: a.path, ...report(judged), ...pathProblem(r) };
   }
   // a page that isn't the whole subtree is `partial`: rules over the whole asset skip it
   const partial = a.cursor !== undefined || Boolean(r.cursor);
