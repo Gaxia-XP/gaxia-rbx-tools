@@ -687,7 +687,45 @@ function allowsOf(ctx) {
   return out;
 }
 
-const splitPath = (p) => (typeof p === "string" && p ? p.split(".").filter((s) => s !== "") : []);
+/**
+ * The names in a path as the plugin writes it (pathOf): dots between names,
+ * ["..."] or ['...'] around a name with a dot or a bracket, and [n] after a
+ * name that several siblings share. The [n] is dropped: a require names an
+ * instance by name, as FindFirstChild does, so names are what paths are
+ * compared by.
+ */
+function splitPath(p) {
+  if (typeof p !== "string" || !p) return [];
+  const out = [];
+  let buf = "";
+  const flush = () => {
+    if (buf) out.push(buf.replace(/\[\d+\]$/, ""));
+    buf = "";
+  };
+  for (let i = 0; i < p.length;) {
+    const q = p[i + 1];
+    if (p[i] === "[" && (q === '"' || q === "'")) {
+      const close = p.indexOf(`${q}]`, i + 2);
+      if (close < 0) {
+        buf += p.slice(i);
+        break;
+      }
+      flush();
+      out.push(p.slice(i + 2, close));
+      i = close + 2;
+      const index = /^\[\d+\]/.exec(p.slice(i));
+      if (index) i += index[0].length;
+    } else if (p[i] === ".") {
+      flush();
+      i += 1;
+    } else {
+      buf += p[i];
+      i += 1;
+    }
+  }
+  flush();
+  return out;
+}
 
 /** The lint context of one collected script. */
 function scriptCtx(node) {
@@ -2649,14 +2687,15 @@ function requiresOf(L) {
   return out;
 }
 
-/** The place's modules by path. */
+/** The place's modules by their names joined with dots, as a require names them (no quotes, no [n]). */
 function modulesOf(place) {
   if (!place.modules) {
     const byPath = new Map();
     for (const L of place.scripts) {
       if (!isModule(L)) continue;
-      if (!byPath.has(L.path)) byPath.set(L.path, []);
-      byPath.get(L.path).push(L);
+      const key = L.segments.join(".");
+      if (!byPath.has(key)) byPath.set(key, []);
+      byPath.get(key).push(L);
     }
     place.modules = byPath;
   }

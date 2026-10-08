@@ -646,11 +646,12 @@ function grepMatches(r) {
 // the place, or in this call) does too: one script_grep round trip. A hit at
 // the path of a script this call replaces is that script itself (a #id or [n]
 // path is compared by the canonical path the grep reports, one resolve_paths
-// round trip); instance create and ui build always add a new script, so a hit
-// at their path is another owner.
-async function receiptWarnings(receipts, send) {
+// round trip, or `known`: script write's, resolved once for the whole call);
+// instance create and ui build always add a new script, so a hit at their path
+// is another owner.
+async function receiptWarnings(receipts, send, known = null) {
   if (!receipts.length) return [];
-  const canon = await canonicalPaths(receipts.filter((r) => r.replaces).map((r) => r.path), (paths) => send("resolve_paths", { paths }));
+  const canon = known ?? await canonicalPaths(receipts.filter((r) => r.replaces).map((r) => r.path), (paths) => send("resolve_paths", { paths }));
   const at = (r) => samePath(canon.get(r.path) ?? r.path);
   const writing = new Set(receipts.filter((r) => r.replaces).map(at));
   const others = new Map();
@@ -749,8 +750,11 @@ export async function guardCall(command, payload, approve, { send, elicit = null
   if (deep) return { refuse: guardFailed(`the payload is nested more than ${MAX_DEPTH} levels deep`) };
   let out = { payload };
   const bases = [];
+  // script write's #id and [n] item paths, resolved once (one resolve_paths call):
+  // script lint's write hook and the ProcessReceipt check read the canonical paths
+  const canon = command === "script_write" ? await canonicalPaths(sources.map((s) => s.path), (paths) => send("resolve_paths", { paths })) : null;
   // what script lint's write hook reads: each written text (script edit's after the edit)
-  const lint = command === "script_write" ? lintItems(payload) : [];
+  const lint = command === "script_write" ? lintItems(payload, canon) : [];
   if (command === "script_edit") {
     const dry = await send("script_edit_preview", payload);
     const stop = previewStop(dry);
@@ -791,18 +795,23 @@ export async function guardCall(command, payload, approve, { send, elicit = null
     out.approved = decision.approved;
     out.approved_by = decision.approved_by;
   }
-  const warnings = [...warned, ...(await receiptWarnings(scan.receipts, send))].map(shape);
+  const warnings = [...warned, ...(await receiptWarnings(scan.receipts, send, canon))].map(shape);
   if (warnings.length) out.warnings = warnings;
   const linted = linting ? await linting : null;
   if (Array.isArray(linted?.result) && linted.result.length) out.lint = linted.result;
   return out;
 }
 
-// script write's items as script lint reads them: {path, source, type}.
-function lintItems(payload) {
+// script write's items as script lint reads them: {path, source, type}, a #id
+// or [n] path as the plugin resolved it (`canon`), so the lint reads where the
+// script runs and its warnings match the result's `written`.
+function lintItems(payload, canon) {
   const items = Array.isArray(payload.items) ? payload.items : [];
   return items.filter((item) => item && typeof item === "object" && typeof item.source === "string")
-    .map((item) => ({ path: normScriptPath(itemPath(item)), source: item.source, type: typeof item.type === "string" ? item.type : undefined }));
+    .map((item) => {
+      const path = normScriptPath(itemPath(item));
+      return { path: normScriptPath(canon?.get(path) ?? path), source: item.source, type: typeof item.type === "string" ? item.type : undefined };
+    });
 }
 
 // The lint warnings of the scripts a result says were written: every one

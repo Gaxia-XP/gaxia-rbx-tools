@@ -152,7 +152,8 @@ export const chunks = {
   checkpoint: () => [
     read(join(here, "mocks.luau")),
     "local tree = useInstanceTree()",
-    ...["splitPath", "resolvePath", "pathOf", "r3", "serializeValue", "withRecording", "PROP_RANK", "orderedKeys", "studioMode",
+    section("Path resolution", "Value coercion"), // pathOf, resolvePath and the session ids
+    ...["serializeValue", "withRecording", "PROP_RANK", "orderedKeys", "studioMode",
       "lineCount", "readProp", "lfText", "readScriptSource", "openInEditor", "fnv1a", "newSnapshotCache", "scriptSnapshots",
       "WRITE_SECONDS", "RETRY_DELAYS", "PERMISSION_HINT", "writeScriptSource"].map(grab), // shared helpers
     "local handlers: { [string]: (any) -> any } = {}",
@@ -188,7 +189,9 @@ export const chunks = {
   // script lint's feed: asset_collect with scripts_only on a fake instance tree (lintfeed.mocks.luau).
   lintfeed: () => [
     read(join(here, "lintfeed.mocks.luau")),
-    ...["pathOf", "readProp", "lfText", "readScriptSource"].map(grab), // shared helpers
+    'local studioId = "3FA9C1D2-0000-4000-8000-00000000ABCD"',
+    section("Path resolution", "Value coercion"), // pathOf, resolvePath and the session ids
+    ...["readProp", "lfText", "readScriptSource"].map(grab), // shared helpers
     ...["VET_BUDGET", "VET_MAX_NODES", "VET_SOURCE_CAP", "vetCut", "vetEscape", "vetString", "vetPath", "newVetCollect", "vetAddNode",
       "LINT_ROOTS", "scriptRuns", "siblingOrdinal", "lintNode", "lintTargets", "collectScripts"].map(grab), // asset
     "local collectScriptsOnly = collectScripts",

@@ -92,8 +92,9 @@ for _, path in { "ReplicatedStorage.Remotes.Buy", "ReplicatedStorage.Remotes.Mov
     check(`{path} is a remote node without a source`, n ~= nil and n.source == nil and n.runs == nil and n.source_unreadable == nil)
 end
 check("remote classes as they are", one("ReplicatedStorage.Remotes.Move").class == "UnreliableRemoteEvent" and one("ReplicatedStorage.Remotes.GetData").class == "RemoteFunction")
-local dups = byPath["ServerScriptService.Dup"]
-check("equal paths stay distinct by ordinal", dups ~= nil and #dups == 2 and dups[1].ordinal == 1 and dups[2].ordinal == 2)
+local dup1, dup2 = one("ServerScriptService.Dup[1]"), one("ServerScriptService.Dup[2]")
+check("same-named scripts get [n] paths, and keep their ordinal", byPath["ServerScriptService.Dup"] == nil and dup1 ~= nil and dup2 ~= nil
+    and dup1.ordinal == 1 and dup2.ordinal == 2)
 check("a unique name has no ordinal", one("ServerScriptService.Main").ordinal == nil)
 -- 15 scripts with one runs each, 2 Dup scripts, 3 remotes; no Part, Folder, Tool, BindableEvent or Players script
 check("every script and remote, nothing else", #r.nodes == 20 and r.total == 20, #r.nodes)
