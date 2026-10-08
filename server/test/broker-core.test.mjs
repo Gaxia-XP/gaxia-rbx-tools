@@ -50,6 +50,13 @@ function req(port, { method = "GET", path = "/", headers = {}, body } = {}) {
 }
 const j = (s) => JSON.parse(s);
 
+// Poll until cond() is true or the deadline passes. For requests fired without
+// await: a fixed sleep loses the race on a loaded machine.
+async function waitFor(cond, timeoutMs = 5_000) {
+  const end = Date.now() + timeoutMs;
+  while (!cond() && Date.now() < end) await new Promise((r) => setTimeout(r, 10));
+}
+
 // ── /health: role/proto, unguarded ───────────────────────────────────────
 test("GET /health -> {ok,role:'broker',proto:1,brokerId}, no token needed, no topology", async () => {
   const { port, close } = await startCore({ authToken: "s3cret" });
@@ -249,10 +256,11 @@ test("secret headers to /studio/poll log as [REDACTED]", async () => {
   console.error = (...a) => logs.push(a.join(" "));
   try {
     // Fire the poll but DON'T await it (empty queue → 10 s long-poll). The log
-    // line is emitted at request entry, before parking, so a short wait suffices.
+    // line is emitted at request entry, before parking, so wait for it to show up.
     req(port, { path: "/studio/poll", headers: { "x-studio-id": "5edac701", "x-mcp-token": "TOPSECRET", "x-api-key": "KEY123" } });
-    await new Promise((r) => setTimeout(r, 60));
-    const line = logs.find((l) => l.includes("/studio/poll"));
+    const find = () => logs.find((l) => l.includes("/studio/poll"));
+    await waitFor(find);
+    const line = find();
     assert.ok(line, "expected a log line for /studio/poll");
     assert.ok(!line.includes("TOPSECRET"), "x-mcp-token must be redacted");
     assert.ok(!line.includes("KEY123"), "x-api-key must be redacted");
@@ -273,7 +281,8 @@ test("x-studio-label-hex carries a UTF-8 label as hex; malformed ones are ignore
     poll("5a1e0002", "e0b8"); // a cut-off UTF-8 sequence
     poll("5a1e0003", "not hex");
     poll("5a1e0004", hex("ก".repeat(300) + " #5a1e")); // longer than any label the broker keeps
-    await new Promise((r) => setTimeout(r, 60));
+    const ids = ["5a1e0001", "5a1e0002", "5a1e0003", "5a1e0004"];
+    await waitFor(() => ids.every((id) => registry.getStudio(id)));
     assert.equal(registry.getStudio("5a1e0001").label, label);
     assert.equal(registry.getStudio("5a1e0002").label, "Studio"); // undecodable -> default, no crash
     assert.equal(registry.getStudio("5a1e0003").label, "Studio");
