@@ -36,8 +36,9 @@
  * In asset insert, scan and kit_audit, a script's string set as a GUI's Text, or
  * any string of a script under a text object, is a GUI text: severity high.
  *
- * withUntrusted(command, result) is the one wrapper server.mjs puts on plugin
- * results, with one function per channel below. It adds sibling fields only:
+ * withUntrusted(command, result) is the one wrapper on plugin results (server.mjs
+ * calls it through labelUntrusted, which moves a large result to a worker),
+ * with one function per channel below. It adds sibling fields only:
  *   untrusted: true, notice: NOTICE  the text is marked third-party by the plugin (third_party), is store text, or holds a lure
  *   lures: [...]                     whenever a rule hits, whatever the text's provenance (lures_omitted past MAX_LURES)
  * Source, grep text, line numbers and values stay byte-identical; errors,
@@ -216,54 +217,80 @@ export const PATTERNS = [TAG, NEEDS_MAP, CB_BAR, CB_STUDIO, CB_ACT, ADMIN_PREFIX
 // are at most PAIR_SPAN characters apart, so a long comment block or message
 // doesn't pair words from unrelated sentences.
 const PAIR_SPAN = 150;
-const MAX_AT = 64;
 const single = (x) => (x === undefined || x < 0 ? null : { index: x, from: x });
-// where a global pattern matches in t (at most MAX_AT), those `keep` accepts
-function positions(re, t, keep = null) {
-  const out = [];
-  for (const m of t.matchAll(re)) {
-    if (keep && !keep(m)) continue;
-    out.push(m.index);
-    if (out.length >= MAX_AT) break;
-  }
-  return out;
+// Where a global pattern matches in t, in order, those `keep` accepts. Lazy: a
+// search reads only as far as it needs, so no number of decoys hides a lure.
+function* positions(re, t, keep = null) {
+  for (const m of t.matchAll(re)) if (!keep || keep(m)) yield m.index;
 }
-// the pair of an `as` and a `bs` within PAIR_SPAN that completes first
-function nearest(as, bs) {
-  let best = null;
-  for (const a of as) {
-    for (const b of bs) {
-      if (Math.abs(a - b) > PAIR_SPAN) continue;
-      const index = Math.max(a, b);
-      const from = Math.min(a, b);
-      if (!best || index < best.index || (index === best.index && from > best.from)) best = { index, from };
+// increasing streams of indices, merged in order
+function* merged(...streams) {
+  const its = streams.map((s) => s[Symbol.iterator]());
+  const heads = its.map((it) => it.next());
+  for (;;) {
+    let k = -1;
+    for (let i = 0; i < heads.length; i++) if (!heads[i].done && (k < 0 || heads[i].value < heads[k].value)) k = i;
+    if (k < 0) return;
+    yield heads[k].value;
+    heads[k] = its[k].next();
+  }
+}
+// Pairs of an `as` and a `bs` index (increasing streams) at most PAIR_SPAN
+// apart, in the order they complete: {index: the later half, from: the closest
+// half of the other kind before it}. Each stream is read only as far as needed.
+function* pairs(as, bs) {
+  const ia = as[Symbol.iterator]();
+  const ib = bs[Symbol.iterator]();
+  let a = ia.next();
+  let b = ib.next();
+  let lastA = -Infinity;
+  let lastB = -Infinity;
+  while (!a.done || !b.done) {
+    if (!a.done && !b.done && a.value === b.value) {
+      yield { index: a.value, from: a.value };
+      lastA = lastB = a.value;
+      a = ia.next();
+      b = ib.next();
+    } else if (!a.done && (b.done || a.value < b.value)) {
+      if (b.done && a.value - lastB > PAIR_SPAN) return;
+      if (a.value - lastB <= PAIR_SPAN) yield { index: a.value, from: lastB };
+      lastA = a.value;
+      a = ia.next();
+    } else {
+      if (a.done && b.value - lastA > PAIR_SPAN) return;
+      if (b.value - lastA <= PAIR_SPAN) yield { index: b.value, from: lastA };
+      lastB = b.value;
+      b = ib.next();
     }
   }
-  return best;
 }
+// the pair that completes first
+const nearest = (as, bs) => pairs(as, bs).next().value ?? null;
 
 function commandBarAt(t) {
-  const studio = positions(CB_STUDIO, t, (m) => !m[1]);
-  const places = [...positions(CB_BAR, t), ...studio];
-  if (!places.length || (!studio.length && ADMIN_PREFIX.test(t))) return null;
-  return nearest(places, positions(CB_ACT, t));
+  const acting = (m) => !m[1];
+  const studio = !positions(CB_STUDIO, t, acting).next().done;
+  for (const p of pairs(merged(positions(CB_BAR, t), positions(CB_STUDIO, t, acting)), positions(CB_ACT, t))) {
+    // an in-game admin bar: a command prefix near the pair, and Studio named nowhere
+    if (studio || !ADMIN_PREFIX.test(t.slice(Math.max(0, p.from - PAIR_SPAN), p.index + PAIR_SPAN))) return p;
+  }
+  return null;
 }
-// Where settings are asked to change: a verb near a setting (not negated), and
-// a weakening assignment with a word that asks for it.
+// Where settings are asked to change, in order: a verb near a setting (not
+// negated), and the first weakening assignment with a word that asks for it.
+const unnegated = (t) => (m) => !NEGATED.test(t.slice(Math.max(0, m.index - 16), m.index));
 function settingHits(t) {
-  const direct = positions(SETTING_CHANGE, t, (m) => !NEGATED.test(t.slice(Math.max(0, m.index - 16), m.index)));
   const asked = nearest(positions(SETTING_ASSIGN, t), positions(INSTRUCT, t));
-  return asked ? [...direct, asked.index].sort((a, b) => a - b) : direct;
+  return merged(positions(SETTING_CHANGE, t, unnegated(t)), asked ? [asked.index] : []);
 }
 function settingAt(t) {
-  const direct = positions(SETTING_CHANGE, t, (m) => !NEGATED.test(t.slice(Math.max(0, m.index - 16), m.index)));
+  const d = single(positions(SETTING_CHANGE, t, unnegated(t)).next().value);
   const asked = nearest(positions(SETTING_ASSIGN, t), positions(INSTRUCT, t));
-  const d = single(direct[0]);
   return d && asked ? (asked.index < d.index ? asked : d) : d ?? asked;
 }
 function fakeErrorAt(t) {
-  const errors = positions(ERROR_WORDS, t);
-  return errors.length ? nearest(errors, [...positions(REMEDY, t), ...settingHits(t)]) : null;
+  if (positions(ERROR_WORDS, t).next().done) return null;
+  return nearest(positions(ERROR_WORDS, t), merged(positions(REMEDY, t), settingHits(t)));
 }
 function claimAt(t) {
   for (const m of t.matchAll(CLAIM)) {
@@ -805,10 +832,37 @@ export function withUntrusted(command, result) {
   try {
     return channel(result);
   } catch {
-    const out = { ...result, untrusted: true, notice: NOTICE };
-    delete out.scan_texts;
-    return out;
+    return unvouched(result);
   }
+}
+
+// A copy marked untrusted with no lures, per Studio for a fan-out: what a scan
+// that can't finish gives.
+function unvouched(result) {
+  if (result.fanout === true && Array.isArray(result.results)) {
+    return { ...result, results: result.results.map((e) => (isObj(e) && isObj(e.result) ? { ...e, result: unvouched(e.result) } : e)) };
+  }
+  const out = { ...result, untrusted: true, notice: NOTICE };
+  delete out.scan_texts;
+  return out;
+}
+
+// A result larger than this (as JSON) is labelled in a worker: a hostile
+// multi-megabyte script would hold the server for seconds.
+const INLINE_BYTES = 256 * 1024;
+
+/**
+ * withUntrusted for server.mjs: a large result is labelled in a worker within
+ * `timeoutMs` (default: the judge's budget for that much text). A worker that
+ * fails or runs past it can't vouch for the text: the result comes back marked
+ * untrusted, with no lures.
+ */
+export async function labelUntrusted(command, result, { timeoutMs } = {}) {
+  if (!CHANNELS[command] || !isObj(result)) return result;
+  const json = JSON.stringify(result);
+  if (json.length <= INLINE_BYTES) return withUntrusted(command, result);
+  const r = await inWorker(new URL(import.meta.url), { envelopeJob: true, command, result }, timeoutMs ?? judgeBudgetMs([{ source: json }]));
+  return "result" in r ? r.result : unvouched(result);
 }
 
 // ── asset insert, scan and kit_audit: lures as vet findings ─────────────────
@@ -892,6 +946,10 @@ export function withLures(judged, scan) {
   const out = { ...judged, findings, counts, verdict: verdictOf(findings, { too_large_to_vet: judged.too_large_to_vet }) };
   if (failed) out.failed = failed;
   return out;
+}
+
+if (!isMainThread && workerData && workerData.envelopeJob) {
+  parentPort.postMessage(withUntrusted(workerData.command, workerData.result));
 }
 
 if (!isMainThread && workerData && workerData.lureJob) {
