@@ -83,6 +83,7 @@
   "rarityMythic": "red"
  },
  "fonts": {
+  "display": "FredokaOne",
   "title": "FredokaOne",
   "body": "BuilderSansBold",
   "caption": "BuilderSansBold",
@@ -90,30 +91,41 @@
   "button": "FredokaOne"
  },
  "text": {
+  "display": {
+   "min": 14,
+   "max": 48,
+   "limit": 20,
+   "design": 20
+  },
   "title": {
    "min": 14,
    "max": 48,
-   "limit": 20
+   "limit": 20,
+   "design": 20
   },
   "body": {
    "min": 12,
    "max": 28,
-   "limit": 32
+   "limit": 32,
+   "design": 14
   },
   "caption": {
    "min": 11,
    "max": 22,
-   "limit": 32
+   "limit": 32,
+   "design": 12
   },
   "number": {
    "min": 12,
    "max": 36,
-   "limit": 8
+   "limit": 8,
+   "design": 14
   },
   "button": {
    "min": 12,
    "max": 32,
-   "limit": 12
+   "limit": 12,
+   "design": 16
   }
  },
  "button": {
@@ -149,6 +161,7 @@
  "textStroke": {
   "color": "outline",
   "px": {
+   "display": 2,
    "title": 2,
    "body": 1.5,
    "caption": 1.5,
@@ -180,6 +193,9 @@
   "l": 2.25,
   "panelPad": 2,
   "cardPad": 1.25
+ },
+ "layout": {
+  "windowGrow": 2.25
  },
  "world": {
   "title": 16,

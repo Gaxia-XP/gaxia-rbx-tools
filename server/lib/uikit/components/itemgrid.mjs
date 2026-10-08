@@ -9,7 +9,6 @@ import { addPiece, scaleOf, nameOf, padding, list, r5 } from "./kit.mjs";
 import { pascal } from "../nodes.mjs";
 import { Button } from "./button.mjs";
 import { rarityRole } from "../theme.mjs";
-import { WINDOW_GROW as GROW } from "../scale.mjs";
 import { emojiFor, isEmoji } from "../emoji.mjs";
 
 export const KEEP = 24;
@@ -121,7 +120,7 @@ export const ItemGrid = {
     });
     t.mod(grid, "UIAspectRatioConstraint", { AspectRatio: r5(c.w / c.h) });
     // In a full page the cards stop at the window cap, so a bigger screen fits more columns, centred (A2 §2).
-    t.mod(grid, "UISizeConstraint", { MinSize: [CARD_MIN, 0], ...(f.page ? { MaxSize: [r5(c.w * GROW), r5(c.h * GROW)] } : {}) });
+    t.mod(grid, "UISizeConstraint", { MinSize: [CARD_MIN, 0], ...(f.page ? { MaxSize: [r5(c.w * kit.grow), r5(c.h * kit.grow)] } : {}) });
     const ih = c.h - 2 * c.pad;
     m.items.forEach((it, i) => {
       const tier = kit.theme.rarity && it.rarity ? rarityRole(it.rarity) : null;

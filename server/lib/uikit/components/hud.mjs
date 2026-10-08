@@ -34,7 +34,7 @@ const ZONES = {
   right: { name: "Right", band: "right", ax: 1, ay: 1, align: "Right" },
   "bottom-center": { name: "BottomCenter", band: "bottom", ax: 0.5, ay: 1, align: "Center" },
 };
-const COLOR = { title: "hudText", body: "hudText", number: "hudText", caption: "hudTextDim" };
+const COLOR = { display: "hudText", title: "hudText", body: "hudText", number: "hudText", caption: "hudTextDim" };
 
 /** The instance name a HUD item gets: its `name`, else its text in PascalCase plus Label, Bar or Button. */
 export function itemName(n) {
@@ -42,10 +42,19 @@ export function itemName(n) {
   return nameOf(n, n.label, n.use, n.use);
 }
 
+/**
+ * The size a HUD Text of `role` is designed at. Zones stop at GROW while windows grow to the theme's windowGrow,
+ * so a display Text is designed that much bigger: at the cap it reads as large as a window's title.
+ */
+function hudSize(kit, role) {
+  const S = kit.size(role);
+  return role === "display" ? Math.min(kit.theme.text.display.max, (S * kit.grow) / GROW) : S;
+}
+
 /** A Text on a hud chip. */
 const HudText = {
   measure(n, kit, availW) {
-    const S = kit.size(n.role);
+    const S = hudSize(kit, n.role);
     const padX = Math.max(kit.sp.inset(kit.skin.textStrokePx(n.role)) + 0.25, 0.6 * S);
     const padY = kit.sp.inset(kit.skin.textStrokePx(n.role)) + 0.25;
     const room = availW - 2 * padX;

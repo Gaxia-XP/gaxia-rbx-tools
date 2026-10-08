@@ -3,7 +3,7 @@
  * Panel: its own ScreenGui with a Screen frame and a centred window holding a
  * header (title and close button), the After Hours rule, and a body for the
  * content. The window is laid out on the reference screen, locked to that
- * shape (UIAspectRatioConstraint) and stops at GROW times that size
+ * shape (UIAspectRatioConstraint) and stops at the theme's windowGrow times that size
  * (UISizeConstraint). A body taller than the window allows scrolls; an
  * ItemGrid takes what the other content leaves and scrolls its own cards.
  * A full page with an ItemGrid or a scrolling body fills the screen less a
@@ -11,7 +11,7 @@
  * scrolling body is drawn as a well in the track colour (A2 §2).
  */
 import { Tree, KIT_VERSION } from "../nodes.mjs";
-import { REF, WINDOW_GROW as GROW } from "../scale.mjs";
+import { REF } from "../scale.mjs";
 import { addPiece, scaleOf, padding, list, r5 } from "./kit.mjs";
 import { Text } from "./text.mjs";
 import { Button } from "./button.mjs";
@@ -24,19 +24,19 @@ import { Tabs } from "./tabs.mjs";
 export const CONTENT = { Text, Button, Bar, Group, ItemGrid, ListRow, Rows, Tabs };
 const WIDTH = { small: 0.5, medium: 0.7, large: 0.9 };
 const MAX_H = 0.9; // of the screen height
-const HEADER_H = 44;
+const HEADER_H = 44; // the header's least height; a title taller than that with its insets makes it taller
 const RULE_H = 2;
 const BAR = 6; // scroll bar thickness, px
 const WIDE = 100000; // a MaxSize side with no cap
 
 /**
- * Cap a box at GROW times its reference size; a UISizeConstraint it has gets the MaxSize. Below the cap the page
+ * Cap a box at `grow` times its reference size; a UISizeConstraint it has gets the MaxSize. Below the cap the page
  * scales evenly, and both sides reach the cap together, so the box keeps its shape without an aspect constraint.
  */
-function capBox(t, id, w, h) {
+function capBox(t, id, w, h, grow) {
   const sc = t.nodes.find((x) => x.parent === id && x.class === "UISizeConstraint");
-  if (sc) sc.props.MaxSize = [r5(w * GROW), r5(h * GROW)];
-  else t.mod(id, "UISizeConstraint", { MaxSize: [r5(w * GROW), r5(h * GROW)] });
+  if (sc) sc.props.MaxSize = [r5(w * grow), r5(h * grow)];
+  else t.mod(id, "UISizeConstraint", { MaxSize: [r5(w * grow), r5(h * grow)] });
 }
 
 /** The spec as the user gave it, without validate's bookkeeping. */
@@ -85,6 +85,7 @@ function trial(kit, f) {
  */
 export function compilePanel(n, kit) {
   const { theme, skin, sp } = kit;
+  const GROW = kit.grow;
   const spec = specJson(n);
   n = JSON.parse(JSON.stringify(n));
   onePrimary(n.content, kit, n.name);
@@ -106,7 +107,10 @@ export function compilePanel(n, kit) {
   const G = kit.gap("m", Math.max(kRows, closeK));
   const gB = kit.gap("l", kRows);
   const rule = theme.header.rule;
-  const headH = HEADER_H + (rule ? G + RULE_H : 0);
+  const S = kit.size("display");
+  // A quarter px over the least: Scale rounding in a page that fills must not take the close button under 44 px.
+  const headerH = Math.max(HEADER_H, kit.line(S) + 2 * sp.inset(skin.textStrokePx("display"))) + 0.25;
+  const headH = headerH + (rule ? G + RULE_H : 0);
   const bodyMax = maxH * REF.h - 2 * P - headH - G;
 
   // Body: natural height, a flexible ItemGrid, or a scrolling canvas.
@@ -176,29 +180,28 @@ export function compilePanel(n, kit) {
   list(t, panel, { vertical: true, gap: G, along: innerH, h: "Center", v: "Top" });
 
   // Header: the title on the left and the close button on the right (the title centred when there is none).
-  const header = addPiece(t, panel, "Frame", "Header", "Panel/Header", { Size: scaleOf(innerW, HEADER_H, innerW, innerH), LayoutOrder: 1 }, skin.clear());
-  if (fills) t.mod(header, "UISizeConstraint", { MaxSize: [WIDE, r5(HEADER_H * GROW)] });
+  const header = addPiece(t, panel, "Frame", "Header", "Panel/Header", { Size: scaleOf(innerW, headerH, innerW, innerH), LayoutOrder: 1 }, skin.clear());
+  if (fills) t.mod(header, "UISizeConstraint", { MaxSize: [WIDE, r5(headerH * GROW)] });
   const closeM = close ? Button.measure(close, kit, innerW) : null;
-  const S = kit.size("title");
   const titleRoom = close ? innerW - closeM.w - G : innerW;
   if (theme.header.fill) {
-    const padX = Math.max(sp.inset(skin.textStrokePx("title")), 0.6 * S);
-    const w = close ? Math.min(kit.width("title", n.title, S) + 2 * padX, titleRoom) : innerW;
-    if (!kit.fits("title", n.title, w - 2 * padX, S)) kit.error(`${n.at}.title`, `"${n.title}" is too wide for the title bar`, `shorten it to at most ${kit.maxChars("title", n.title, w - 2 * padX)} characters`);
-    const title = addPiece(t, header, "TextLabel", "Title", "Panel/Title", { Size: scaleOf(w, HEADER_H, innerW, HEADER_H), Position: [0, 0, 0.5, 0], AnchorPoint: [0, 0.5] },
-      skin.text("title", "text", n.title), skin.fill("header"));
-    if (fills) t.mod(title, "UIAspectRatioConstraint", { AspectRatio: r5(w / HEADER_H) });
+    const padX = Math.max(sp.inset(skin.textStrokePx("display")), 0.6 * S);
+    const w = close ? Math.min(kit.width("display", n.title, S) + 2 * padX, titleRoom) : innerW;
+    if (!kit.fits("display", n.title, w - 2 * padX, S)) kit.error(`${n.at}.title`, `"${n.title}" is too wide for the title bar`, `shorten it to at most ${kit.maxChars("display", n.title, w - 2 * padX)} characters`);
+    const title = addPiece(t, header, "TextLabel", "Title", "Panel/Title", { Size: scaleOf(w, headerH, innerW, headerH), Position: [0, 0, 0.5, 0], AnchorPoint: [0, 0.5] },
+      skin.text("display", "text", n.title), skin.fill("header"));
+    if (fills) t.mod(title, "UIAspectRatioConstraint", { AspectRatio: r5(w / headerH) });
     kit.from(title, `${n.at}.title`);
-    const v = (HEADER_H - kit.line(S)) / 2;
-    padding(t, title, { l: padX, r: padX, t: v, b: v }, w, HEADER_H);
+    const v = (headerH - kit.line(S)) / 2;
+    padding(t, title, { l: padX, r: padX, t: v, b: v }, w, headerH);
   } else {
-    if (!kit.fits("title", n.title, titleRoom, S)) kit.error(`${n.at}.title`, `"${n.title}" is too wide for the title bar`, `shorten it to at most ${kit.maxChars("title", n.title, titleRoom)} characters`);
-    kit.from(addPiece(t, header, "TextLabel", "Title", "Panel/Title", { Size: scaleOf(titleRoom, kit.line(S), innerW, HEADER_H), Position: [0, 0, 0.5, 0], AnchorPoint: [0, 0.5] },
-      skin.text("title", "text", n.title, { align: close ? "Left" : "Center" })), `${n.at}.title`);
+    if (!kit.fits("display", n.title, titleRoom, S)) kit.error(`${n.at}.title`, `"${n.title}" is too wide for the title bar`, `shorten it to at most ${kit.maxChars("display", n.title, titleRoom)} characters`);
+    kit.from(addPiece(t, header, "TextLabel", "Title", "Panel/Title", { Size: scaleOf(titleRoom, kit.line(S), innerW, headerH), Position: [0, 0, 0.5, 0], AnchorPoint: [0, 0.5] },
+      skin.text("display", "text", n.title, { align: close ? "Left" : "Center" })), `${n.at}.title`);
   }
   if (close) {
-    const id = Button.build(t, header, close, kit, { w: closeM.w, h: HEADER_H, pw: innerW, ph: HEADER_H, m: closeM, name: "Close", tag: "Panel/Close", place: { Position: [1, 0, 0, 0], AnchorPoint: [1, 0] } });
-    if (fills) t.mod(id, "UIAspectRatioConstraint", { AspectRatio: r5(closeM.w / HEADER_H) });
+    const id = Button.build(t, header, close, kit, { w: closeM.w, h: headerH, pw: innerW, ph: headerH, m: closeM, name: "Close", tag: "Panel/Close", place: { Position: [1, 0, 0, 0], AnchorPoint: [1, 0] } });
+    if (fills) t.mod(id, "UIAspectRatioConstraint", { AspectRatio: r5(closeM.w / headerH) });
   }
   if (rule) {
     const id = addPiece(t, panel, "Frame", "Rule", "Panel/Rule", { Size: scaleOf(innerW, RULE_H, innerW, innerH), LayoutOrder: 2 }, skin.fill("rule"));
@@ -225,7 +228,7 @@ export function compilePanel(n, kit) {
   n.content.forEach((c, i) => {
     const id = CONTENT[c.use].build(t, body, c, kit, { w: rows[i].w, h: heights[i], pw: bodyW, ph: along, order: i + 1, m: rows[i], page: fills });
     // In a page that fills, every component but the ItemGrid stops at GROW, centred by the body's list.
-    if (fills && id && c.use !== "ItemGrid") capBox(t, id, rows[i].w, heights[i]);
+    if (fills && id && c.use !== "ItemGrid") capBox(t, id, rows[i].w, heights[i], GROW);
   });
   return { root: n.name, nodes: t.nodes };
 }

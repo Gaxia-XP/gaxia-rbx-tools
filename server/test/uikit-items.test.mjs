@@ -106,7 +106,7 @@ for (const [label, theme] of [["after-hours", () => loadTheme("after-hours")], [
 
 test("a state chip too wide for a card takes the grid down a column, as a long name does", () => {
   const raw = structuredClone(loadTheme("after-hours").raw);
-  raw.text.caption = { ...raw.text.caption, min: 26, max: 30 }; // big captions: "EQUIPPED" outgrows a third of the window
+  raw.text.caption = { ...raw.text.caption, min: 26, max: 30, design: 26 }; // big captions: "EQUIPPED" outgrows a third of the window
   const t = themeOf(raw);
   const items = (state) => Array.from({ length: 6 }, (_, i) => ({ name: `Bow ${i}`, ...(i === 2 && state ? { state } : {}) }));
   const cols = (state) => [...build(shop(items(state)), t).kit.grids.values()][0].cols;

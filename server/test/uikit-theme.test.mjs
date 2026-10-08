@@ -46,7 +46,7 @@ test("Candy Night uses FredokaOne and BuilderSansBold, corners, a panel rim and 
   assert.deepEqual([...new Set(Object.values(t.font))].sort(), ["BuilderSansBold", "FredokaOne"]);
   assert.equal(t.corner.chip, "pill");
   assert.ok(t.stroke.panel.px > 0);
-  assert.deepEqual(t.textStroke.px, { title: 2, number: 2 });
+  assert.deepEqual(t.textStroke.px, { display: 2, title: 2, number: 2 });
   assert.deepEqual(t.face, { kind: "gloss", shade: 0.15 });
 });
 
@@ -64,7 +64,7 @@ test("Gacha Gold: near-black panels, gold, every label outlined in black, split 
   assert.equal(t.title, "Gacha Gold");
   assert.deepEqual([t.color.surface, t.color.raised, t.color.chip, t.color.outline, t.color.premium], ["#14141F", "#1E1E2E", "#0E0E16", "#000000", "#FFCF00"]);
   assert.deepEqual([...new Set(Object.values(t.font))].sort(), ["BuilderSansBold", "FredokaOne"]);
-  assert.deepEqual(t.textStroke, { color: "outline", px: { title: 2, body: 1.5, caption: 1.5, number: 2, button: 2 } });
+  assert.deepEqual(t.textStroke, { color: "outline", px: { display: 2, title: 2, body: 1.5, caption: 1.5, number: 2, button: 2 } });
   assert.deepEqual([t.face, t.rim, t.lip, t.frame], [{ kind: "split", shade: 0.15 }, { px: 2, shade: 0.12 }, { px: 3, shade: 0.35 }, [2, 3, 2]]);
   assert.deepEqual(t.rarity, { common: "#9AA3B8", uncommon: "#3BD16F", rare: "#00BEF9", epic: "#B65DFF", legendary: "#FFCF00", mythic: "#FF4D4D" });
   assert.deepEqual(t.corner, { panel: 12, card: 10, button: 10, chip: "pill", bar: "pill", world: 10, sign: 12, icon: 8 });
@@ -109,9 +109,9 @@ test("a stroke counts only when every text role that draws the pair has one, and
   raw.colors.slate = "#3A4442";
   raw.roles.text = "slate"; // slate on panel fails; title, body and number draw text on surface
   raw.roles.halo = "paper";
-  raw.textStroke = { color: "halo", px: { title: 2 } };
+  raw.textStroke = { color: "halo", px: { display: 2, title: 2 } };
   assert.ok(problemsAbout(raw, /^text on surface/).length === 1, checkTheme(raw).join(" | "));
-  raw.textStroke.px = { title: 2, body: 2, number: 2 };
+  raw.textStroke.px = { display: 2, title: 2, body: 2, number: 2 };
   raw.textStroke.color = "surface"; // slate against a panel-coloured stroke still fails
   assert.ok(problemsAbout(raw, /^text on surface/).length === 1, checkTheme(raw).join(" | "));
   raw.textStroke.color = "halo";
@@ -209,5 +209,32 @@ test("token edges: a face shade up to 0.5, a lip up to 8 px, a frame of 5 to 9 p
     "face: kind flat, split or gloss, shade 0 to 0.5",
     "lip: px 1 to 8, shade 0.2 to 0.5",
     "frame: [outer, colour, inner] px, each 0 to 6, 5 to 9 in total",
+  ]);
+});
+
+// Round 2, step 1: each theme designs its text at its DESIGN.md sizes and has a display role (Panel titles, big HUD text).
+test("every theme has a display role with a font, and every design size lies within its role's min and max", () => {
+  assert.ok(TEXT_ROLES.includes("display"));
+  for (const name of listThemes()) {
+    const t = loadTheme(name);
+    assert.ok(FONTS.includes(t.font.display), `${name} font display`);
+    for (const role of TEXT_ROLES) {
+      const r = t.text[role];
+      assert.equal(typeof r.design, "number", `${name} ${role} design`);
+      assert.ok(r.design >= r.min && r.design <= r.max, `${name} ${role}: ${r.design} outside ${r.min}..${r.max}`);
+    }
+    assert.ok(t.layout.windowGrow >= 1.6 && t.layout.windowGrow <= 3, `${name} windowGrow`);
+  }
+  assert.equal(loadTheme("after-hours").layout.windowGrow, 3);
+  assert.deepEqual(["candy-night", "gacha-gold"].map((n) => loadTheme(n).layout.windowGrow), [2.25, 2.25]);
+});
+
+test("checkTheme refuses a design size above max and a windowGrow over 3", () => {
+  const raw = afterHours();
+  raw.text.body.design = raw.text.body.max + 1;
+  raw.layout.windowGrow = 3.5;
+  assert.deepEqual(problemsAbout(raw, /design|windowGrow/), [
+    `text body: design ${raw.text.body.max + 1} is outside ${raw.text.body.min} to ${raw.text.body.max}`,
+    "layout.windowGrow: 1.6 to 3",
   ]);
 });

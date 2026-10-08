@@ -58,15 +58,21 @@ function drawnRects(nodes, screen) {
   return [...out.drawn.entries()].filter(([, r]) => r).map(([id, r]) => ({ id, r }));
 }
 
-// The two *full specs fill the left band of the P1 themes to the px; Gacha Gold outlines its bar labels,
-// which makes each bar 3 px taller, so there the kit reports the overflow instead (pinned below).
-const TIGHT = new Set(["gacha-gold:full", "gacha-gold:left_band_full"]);
+// The two *full specs filled the left band of the P1 themes to the px; Gacha Gold outlines its bar labels,
+// which makes each bar 3 px taller, so there the kit reports the overflow instead (pinned below). Since round 2's
+// step 1 the P1 themes' captions are designed at their DESIGN.md sizes and overflow too, until the bars of a zone
+// share one meter chip (round 2, step 10).
+const TIGHT = new Set(THEMES.flatMap((th) => [`${th}:full`, `${th}:left_band_full`]));
 
-test("gacha-gold HUD: a left band filled for the P1 themes overflows by the bars' outlines, and says where to move items", () => {
-  const theme = loadTheme("gacha-gold");
-  const kit = makeKit(theme);
-  compileHud(validate(SPECS.left_band_full, theme).nodes, kit);
-  assert.deepEqual(kit.errors, [{ at: "spec", problem: "the top-left and left zones hold 108 px of items and have room for 104 px", fix: "move some items to top-right or right, or into a Panel" }]);
+test("HUD: a left band of two bars and a button overflows by a few px in every theme, and says where to move items", () => {
+  for (const th of THEMES) {
+    const theme = loadTheme(th);
+    const kit = makeKit(theme);
+    compileHud(validate(SPECS.left_band_full, theme).nodes, kit);
+    assert.equal(kit.errors.length, 1, th);
+    assert.match(kit.errors[0].problem, /^the top-left and left zones hold 10[5-9] px of items and have room for 104 px$/, th);
+    assert.deepEqual([kit.errors[0].at, kit.errors[0].fix], ["spec", "move some items to top-right or right, or into a Panel"], th);
+  }
 });
 
 for (const th of THEMES) {
@@ -135,4 +141,16 @@ test("a zone that can't hold its items is an error that names the zones and wher
 test("one primary button on the HUD", () => {
   const out = build([{ use: "Button", label: "Play", style: "primary", zone: "right" }, { use: "Button", label: "Shop", style: "primary", zone: "top-right" }], "after-hours");
   assert.deepEqual(out.kit.fixed, ['HUD: "Shop" is secondary (one primary button per screen)']);
+});
+
+// Round 2, step 1: a display Text is the HUD's big title (a wave or night).
+test("a HUD Text with role display is at least 1.6x the box height of a title Text, in the same zone", () => {
+  for (const th of ["after-hours", "candy-night"]) {
+    const out = build([{ use: "Text", text: "Night 3", role: "display", zone: "top-center" }, { use: "Text", text: "Wave", role: "title", zone: "top-center" }], th);
+    assert.deepEqual(out.kit.errors, [], th);
+    const rects = layout(out.nodes, SCREENS[0]).rects;
+    const h = (name) => { const r = rects.get(out.nodes.find((n) => n.name === name).id); return r.b - r.t; };
+    assert.ok(h("Night3Label") >= 1.6 * h("WaveLabel"), `${th}: ${h("Night3Label")} vs ${h("WaveLabel")}`);
+    assert.deepEqual(checkScreenRoot(out.nodes).map((i) => `${i.code} ${i.id}`), [], th);
+  }
 });

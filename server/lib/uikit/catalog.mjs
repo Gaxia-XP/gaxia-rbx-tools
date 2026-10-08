@@ -22,7 +22,7 @@ export const COMPONENTS = {
     about: "A window: title bar, optional close button, and a body for its content. Makes its own ScreenGui.",
     slots: {
       name: { ...name("the ScreenGui's name"), required: true },
-      title: text({ role: "title", required: true }),
+      title: text({ role: "display", required: true }),
       close: { type: "bool", default: true },
       size: { type: "enum", values: ["small", "medium", "large", "full"], default: "medium" },
       backdrop: { type: "enum", values: ["none", "dim"], default: "none" },
@@ -125,10 +125,10 @@ export const COMPONENTS = {
   },
   Text: {
     where: "both",
-    about: "A line of text styled by its role. At the top level it goes on the HUD in a zone.",
+    about: "A line of text styled by its role; display is the biggest (a wave or night title). At the top level it goes on the HUD in a zone.",
     slots: {
       text: text({ roleFrom: "role", required: true }),
-      role: { type: "enum", values: ["title", "body", "caption", "number"], default: "body" },
+      role: { type: "enum", values: ["display", "title", "body", "caption", "number"], default: "body" },
       zone: { type: "zone", default: "top-center" },
       name: name("the text's name"),
     },

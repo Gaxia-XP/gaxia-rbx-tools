@@ -24,10 +24,10 @@ export const REQUIRED_ROLES = Object.freeze([
  * component draws. A pair may pass by its stroke only when every one of those text roles has one.
  */
 export const PAIRS = Object.freeze([
-  ["text", "surface", 4.5, ["title", "body", "number"]], ["textDim", "surface", 4.5, ["body", "caption"]],
-  ["text", "raised", 4.5, ["title", "body", "number"]], ["textDim", "raised", 4.5, ["body", "caption"]],
+  ["text", "surface", 4.5, ["display", "title", "body", "number"]], ["textDim", "surface", 4.5, ["body", "caption"]],
+  ["text", "raised", 4.5, ["display", "title", "body", "number"]], ["textDim", "raised", 4.5, ["body", "caption"]],
   ["onPrimary", "primary", 4.5, ["button"]], ["onSecondary", "secondary", 4.5, ["button"]], ["onDanger", "danger", 4.5, ["button"]],
-  ["chipText", "chip", 4.5, ["number", "caption"]], ["hudText", "hud", 4.5, ["title", "body", "number"]], ["hudTextDim", "hud", 4.5, ["caption"]],
+  ["chipText", "chip", 4.5, ["number", "caption"]], ["hudText", "hud", 4.5, ["display", "title", "body", "number"]], ["hudTextDim", "hud", 4.5, ["caption"]],
   ["worldText", "world", 4.5, ["title", "caption"]], ["worldTextDim", "world", 4.5, ["caption"]], ["signText", "sign", 4.5, ["title"]], ["signTextDim", "sign", 4.5, ["body"]],
   ["iconText", "icon", 4.5, ["title"]],
   ["health", "track", 3, []], ["energy", "track", 3, []], ["xp", "track", 3, []], ["custom", "track", 3, []],
@@ -44,7 +44,7 @@ const DEPTH_GROUND = { panel: "surface", card: "raised" }; // the colour role a 
 const STROKE_MIN = 1.5; // px: a thinner text stroke doesn't count toward contrast
 const STROKE_SHARE = 0.2; // a text stroke is at most this share of the role's smallest size
 
-export const TEXT_ROLES = Object.freeze(["title", "body", "caption", "number", "button"]);
+export const TEXT_ROLES = Object.freeze(["display", "title", "body", "caption", "number", "button"]);
 export const CORNER_PARTS = Object.freeze(["panel", "card", "button", "chip", "bar", "world", "sign", "icon"]);
 const HEX = /^#[0-9A-Fa-f]{6}$/;
 const within = (x, lo, hi) => typeof x === "number" && x >= lo && x <= hi;
@@ -85,7 +85,9 @@ export function checkTheme(raw) {
     if (!FONTS.includes(raw.fonts?.[role])) out.push(`font ${role}: ${raw.fonts?.[role]} has no width table (${FONTS.join(", ")})`);
     const t = raw.text?.[role];
     if (!t || !(t.min >= 11) || !(t.max > t.min) || !(t.limit > 0)) out.push(`text ${role}: needs min >= 11, max > min, limit > 0`);
+    else if (t.design !== undefined && !within(t.design, t.min, t.max)) out.push(`text ${role}: design ${t.design} is outside ${t.min} to ${t.max}`);
   }
+  if (raw.layout?.windowGrow !== undefined && !within(raw.layout.windowGrow, 1.6, 3)) out.push("layout.windowGrow: 1.6 to 3");
   const ts = raw.textStroke;
   const strokeOk = ts == null || (typeof ts === "object" && typeof ts.color === "string" && ts.px && typeof ts.px === "object" && !Array.isArray(ts.px));
   if (!strokeOk) out.push("textStroke: needs {color: <role>, px: {<text role>: px}}");
@@ -104,7 +106,7 @@ export function checkTheme(raw) {
   const m = faceAt(raw);
   const pairs = [
     ...PAIRS,
-    ...(raw.header?.fill ? [["text", "header", 4.5, ["title"]]] : []),
+    ...(raw.header?.fill ? [["text", "header", 4.5, ["display", "title"]]] : []),
     ...(raw.roles?.premium && raw.roles?.onPremium ? [["onPremium", "premium", 4.5, ["button"]]] : []),
     ...(tiers.length === RARITY.length ? tiers.map((r) => [r, "raised", 3, []]) : []), // a card's inner stroke, not text
   ];
@@ -180,7 +182,7 @@ export function themeOf(raw) {
     colors: raw.colors, color, font: raw.fonts, text: raw.text, button: raw.button, header: raw.header,
     corner: raw.corner, stroke: raw.stroke ?? {}, textStroke: raw.textStroke ?? null,
     face: raw.face ?? { kind: "flat", shade: 0 }, rim: raw.rim ?? null, lip: raw.lip ?? null, frame: raw.frame ?? null, depth: raw.depth ?? {},
-    rarity, premium: Boolean(raw.roles.premium),
+    rarity, premium: Boolean(raw.roles.premium), layout: raw.layout ?? {},
     primaryPerScreen: raw.primaryPerScreen ?? 1, spacing: raw.spacing, world: raw.world,
   });
 }

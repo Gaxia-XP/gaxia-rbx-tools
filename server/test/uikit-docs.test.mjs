@@ -98,3 +98,12 @@ test("the ui-kit skill asks for an emoji icon on each item, and its example item
   const items = example[0].content[0].items;
   assert.ok(items.every((it) => /\p{Extended_Pictographic}/u.test(it.icon ?? "")), JSON.stringify(items));
 });
+
+// Round 2, step 1: a display role for big text; Panel titles use it.
+test("the catalog offers role display for Text and gives Panel titles the display role", () => {
+  assert.ok(COMPONENTS.Text.slots.role.values.includes("display"));
+  assert.equal(COMPONENTS.Panel.slots.title.role, "display");
+  const text = describeCatalog(loadTheme("after-hours")).components.find((c) => c.use === "Text");
+  assert.match(text.slots.role, /\bdisplay\b/);
+  assert.match(text.about, /display/);
+});

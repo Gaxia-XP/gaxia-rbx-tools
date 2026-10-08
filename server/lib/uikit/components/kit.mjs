@@ -6,7 +6,7 @@
  * emit Scale (px over the parent's px), so a container grows like a picture;
  * scale.mjs shows the px hold on all seven screens.
  */
-import { refSpacing, GROW, DESIGN_TEXT } from "../scale.mjs";
+import { refSpacing, GROW, WINDOW_GROW, DESIGN_TEXT } from "../scale.mjs";
 import { makeSkin } from "../skin.mjs";
 import { textWidth, largestOneLine, MARGIN } from "../metrics.mjs";
 import { pascal } from "../nodes.mjs";
@@ -39,6 +39,7 @@ export function makeKit(theme, opts = {}) {
   const more = () => 1 + 0.25 * kit.boost; // each repair step adds a quarter to gaps and padding
   const kit = {
     theme, skin, sp, base, opts,
+    grow: theme.layout?.windowGrow ?? WINDOW_GROW, // the most a window or page grows past its reference size
     errors: [], leftOut: [], fixed: [],
     boost: 0, // spacing steps for the root being compiled (opts.spacing)
     origin: new Map(), // node id -> the spec path its text comes from
@@ -61,8 +62,8 @@ export function makeKit(theme, opts = {}) {
     pad: (step, k = 0) => Math.max(theme.spacing[step] * base, sp.inset(k) + GAP_SLACK) * more(),
     /** The height of a box that shows text of `size` px at that size. */
     line: (size) => size + LINE_SLACK,
-    /** The size a role's text is designed at. */
-    size: (role) => Math.min(theme.text[role].max, Math.max(theme.text[role].min, DESIGN_TEXT[role])),
+    /** The size a role's text is designed at: the theme's DESIGN.md size, within the role's sizes. */
+    size: (role) => Math.min(theme.text[role].max, Math.max(theme.text[role].min, theme.text[role].design ?? DESIGN_TEXT[role])),
     /** One line of `s` in `role` at `size`: its width with the fit margin, the glyph outline and a little slack. */
     width: (role, s, size) => textWidth(skin.label(role, s), theme.font[role], size) * MARGIN + 2 * skin.textStrokePx(role) + SLACK,
     /** Does `s` fit one line of a w x h box at the role's smallest size? */
@@ -100,7 +101,7 @@ export function list(t, id, { vertical = true, gap = 0, along = 1, h = "Center",
   });
 }
 
-export const TEXT_COLOR = { title: "text", body: "text", caption: "textDim", number: "text", button: "text" };
+export const TEXT_COLOR = { display: "text", title: "text", body: "text", caption: "textDim", number: "text", button: "text" };
 export const ON = { primary: "onPrimary", secondary: "onSecondary", danger: "onDanger", premium: "onPremium" };
 
 /**

@@ -116,7 +116,7 @@ test("describeCatalog: one entry per component with where it goes, its slots and
   assert.equal(panel.where, "top");
   assert.match(panel.slots.title, /text, at most 18 characters, required/);
   assert.deepEqual(c.themes, ["after-hours", "candy-night", "gacha-gold"]);
-  assert.ok(JSON.stringify(c).length < 6000, "the catalog stays small enough to read");
+  assert.ok(JSON.stringify(c).length < 6500, "the catalog stays small enough to read"); // round 2 moves component guidance here from the skill
 });
 
 test("an error's example matches where the node sits: inside content, a HUD example drops its zone", () => {

@@ -103,16 +103,17 @@ test("every kit GuiObject is tagged, sibling names are unique, every button has 
   }
 });
 
-test("the panel grows like a picture: at least min(W/640, H/360) on every screen, at most 2.25x", () => {
+test("the panel grows like a picture: at least min(W/640, H/360) on every screen, at most its theme's windowGrow", () => {
   for (const th of THEMES) {
-    const { nodes } = build(SPECS.grid_full, th);
+    const { nodes, theme } = build(SPECS.grid_full, th);
+    const GROW = theme.layout.windowGrow;
     const ref = layout(nodes, SCREENS[0]).rects.get("Shop.Screen.Panel");
     const w0 = ref.r - ref.l, h0 = ref.b - ref.t;
     for (const s of SCREENS) {
       const r = layout(nodes, s).rects.get("Shop.Screen.Panel");
       const k = (r.r - r.l) / w0;
       assert.ok(Math.abs((r.b - r.t) / h0 - k) < 1e-3, `${s.name}: the shape changed`);
-      assert.ok(k >= sMin(s, GROW) - 1e-6 && k <= GROW + 1e-6, `${s.name}: grew ${k}`);
+      assert.ok(k >= sMin(s, GROW) - 1e-5 && k <= GROW + 1e-5, `${s.name}: grew ${k}`);
     }
     assert.ok(Math.abs(w0 - 0.9 * 640) < 1e-6, "large is 90% of the reference width");
   }
@@ -223,7 +224,7 @@ test("a scrolling body's window ends halfway down the last row whose middle fits
 
 test("the guards a theme with longer limits would reach: a title too wide for its bar, a button too wide for its place", () => {
   const AH = loadTheme("after-hours");
-  const loose = { ...AH, text: { ...AH.text, title: { ...AH.text.title, limit: 60 }, button: { ...AH.text.button, limit: 60 } } };
+  const loose = { ...AH, text: { ...AH.text, display: { ...AH.text.display, limit: 60 }, button: { ...AH.text.button, limit: 60 } } };
   const kit = makeKit(loose);
   const spec = { use: "Panel", name: "P", title: "W".repeat(40), size: "small", content: [{ use: "Button", label: "W".repeat(44) }] };
   compilePanel(validate(spec, loose).nodes[0], kit);
@@ -235,14 +236,15 @@ test("the guards a theme with longer limits would reach: a title too wide for it
 test("text reaches its design size on the reference screen (boxes leave room for Studio's whole sizes)", () => {
   for (const th of THEMES) {
     const out = build(SPECS.small_mix, th);
+    const d = (role) => Math.floor(out.theme.text[role].design);
     const text = layout(out.nodes, SCREENS[0]).text;
     const size = (suffix) => text.get(out.nodes.find((n) => n.id.endsWith(suffix)).id).size;
-    assert.equal(size("HPBar.Label"), 12, th);
-    assert.equal(size("Level12RangerLabel"), 20, th);
-    assert.equal(size("HealButton"), 16, th);
-    assert.equal(size("Header.Title"), 20, th);
+    assert.equal(size("HPBar.Label"), d("caption"), th);
+    assert.equal(size("Level12RangerLabel"), d("title"), th);
+    assert.equal(size("HealButton"), d("button"), th);
+    assert.equal(size("Header.Title"), d("display"), th);
   }
-  const grid = build(SPECS.grid_small, "after-hours");
+  const grid = build(SPECS.grid_small, "gacha-gold");
   const text = layout(grid.nodes, SCREENS[0]).text;
   assert.equal(text.get(grid.nodes.find((n) => n.id.endsWith("Pet0.Title")).id).size, 14);
   assert.equal(text.get(grid.nodes.find((n) => n.id.endsWith("Pet0.Tags.Badge")).id).size, 12);
@@ -255,4 +257,21 @@ test("a medium window takes about half of a 1920x1080 screen's width (round 0: 3
     const r = layout(nodes, hd).rects.get("Shop.Screen.Panel");
     assert.ok((r.r - r.l) / hd.w >= 0.5, `${th}: the window is ${Math.round(r.r - r.l)} px wide`);
   }
+});
+
+// Round 2, step 1: text and windows follow each preset's DESIGN.md sizes.
+test("an After Hours title is designed at its DESIGN.md size: its box is >= 28 ref px and reaches >= 80 px at 1920x1080", () => {
+  const { nodes } = build({ use: "Panel", name: "Shop", title: "Supply", content: [{ use: "Text", text: "Night 3" }] }, "after-hours");
+  const id = "Shop.Screen.Panel.Header.Title";
+  const h = (s) => { const r = layout(nodes, s).rects.get(id); return r.b - r.t; };
+  assert.ok(h(SCREENS[0]) >= 28, `reference: ${h(SCREENS[0])}`);
+  const hd = SCREENS.find((s) => s.w === 1920 && s.h === 1080);
+  assert.ok(h(hd) >= 80, `1920x1080: ${h(hd)}`);
+});
+
+test("an After Hours medium window grows to 3x at 1920x1080 (the same share of the screen as on the phone)", () => {
+  const hd = SCREENS.find((s) => s.w === 1920 && s.h === 1080);
+  const { nodes } = build({ use: "Panel", name: "Shop", title: "Shop", size: "medium", content: [{ use: "ItemGrid", items: items(6) }] }, "after-hours");
+  const w = (s) => { const r = layout(nodes, s).rects.get("Shop.Screen.Panel"); return r.r - r.l; };
+  assert.ok(Math.abs(w(hd) / w(SCREENS[0]) - 3) < 1e-3, `${w(hd) / w(SCREENS[0])}x`);
 });

@@ -73,7 +73,7 @@ test("skin: text roles set font, colour, TextScaled and a size constraint; Candy
   assert.equal(t.props.Font, "SourceSansBold");
   assert.equal(t.props.TextColor3, "#E2EDEA");
   assert.equal(t.props.TextScaled, true);
-  assert.deepEqual(t.mods[0], { class: "UITextSizeConstraint", props: { MinTextSize: 14, MaxTextSize: 48 } });
+  assert.deepEqual(t.mods[0], { class: "UITextSizeConstraint", props: { MinTextSize: 14, MaxTextSize: 72 } }); // round 2: After Hours text can follow a window grown 3x
   assert.equal(cn.text("title", "text", "Armory").mods[1].props.ApplyStrokeMode, "Contextual");
   assert.equal(cn.text("body", "text", "Hi").mods.length, 1);
   assert.equal(ah.label("button", "buy"), "[ BUY ]");

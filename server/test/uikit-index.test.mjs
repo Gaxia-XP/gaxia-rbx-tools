@@ -136,7 +136,9 @@ test("build: the live check's spec: the grid drops a column, and the world GUIs 
 
 test("build: Studio's crowded on a kit GUI: one spacing step more per round, two at most, then kit_bug", async () => {
   const hit = [{ code: "crowded", path: "StarterGui.Shop.Screen.Panel.Header", screens: ["phone_small"], detail: "3 px from Rule as drawn; keep 4 px" }];
-  const studio = new FakeStudio({ theme: "after-hours", inject: [hit, hit, hit] });
+  // Gacha Gold: two spacing steps still leave its medium shop a row of cards (After Hours and Candy Night cards are
+  // taller at their DESIGN.md text sizes since round 2, so there the second step ends in a spec error).
+  const studio = new FakeStudio({ theme: "gacha-gold", inject: [hit, hit, hit] });
   const logs = [];
   const r = await runUikit("build", { spec: SHOP }, { send: studio.send, log: (m) => logs.push(m) });
   assert.equal(r.status, "NEEDS");

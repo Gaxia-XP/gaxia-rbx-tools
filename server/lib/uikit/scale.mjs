@@ -18,8 +18,8 @@ export const GROW = 1.6; // HUD zones stop growing at 1.6x their reference size 
 // Spacing is worked out at GROW, the smaller cap, so its minimums hold in both.
 export const WINDOW_GROW = 2.25;
 
-/** The text size (px) the kit designs each role at on the reference screen; boxes are sized so it fits. */
-export const DESIGN_TEXT = Object.freeze({ title: 20, body: 14, caption: 12, number: 14, button: 16 });
+/** The text size (px) the kit designs each role at on the reference screen when its theme gives no `design`; boxes are sized so it fits. */
+export const DESIGN_TEXT = Object.freeze({ display: 24, title: 20, body: 14, caption: 12, number: 14, button: 16 });
 
 /** The smallest factor a container grows by on `screen`, given a growth cap. */
 export function sMin(screen, cap = Infinity) {

@@ -55,6 +55,7 @@
   "rule": "paper"
  },
  "fonts": {
+  "display": "SourceSansBold",
   "title": "SourceSansBold",
   "body": "SourceSans",
   "caption": "SourceSans",
@@ -62,32 +63,44 @@
   "button": "RobotoMono"
  },
  "text": {
+  "display": {
+   "min": 14,
+   "max": 96,
+   "limit": 18,
+   "upper": true,
+   "design": 28
+  },
   "title": {
    "min": 14,
-   "max": 48,
+   "max": 72,
    "limit": 18,
-   "upper": true
+   "upper": true,
+   "design": 22
   },
   "body": {
    "min": 12,
-   "max": 28,
-   "limit": 32
+   "max": 64,
+   "limit": 32,
+   "design": 20
   },
   "caption": {
    "min": 11,
-   "max": 22,
-   "limit": 32
+   "max": 48,
+   "limit": 32,
+   "design": 15
   },
   "number": {
    "min": 12,
-   "max": 32,
-   "limit": 8
+   "max": 56,
+   "limit": 8,
+   "design": 18
   },
   "button": {
    "min": 12,
-   "max": 32,
+   "max": 64,
    "limit": 12,
-   "upper": true
+   "upper": true,
+   "design": 20
   }
  },
  "button": {
@@ -120,6 +133,9 @@
   "l": 2.25,
   "panelPad": 2,
   "cardPad": 1.25
+ },
+ "layout": {
+  "windowGrow": 3
  },
  "world": {
   "title": 16,
