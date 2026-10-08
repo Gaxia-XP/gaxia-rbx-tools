@@ -9,9 +9,10 @@
  * (UIAspectRatioConstraint) and stops at the theme's windowGrow times that
  * size (UISizeConstraint). A body taller than the window allows scrolls; an
  * ItemGrid takes what the other content leaves and scrolls its own cards.
- * A full page with an ItemGrid or a scrolling body fills the screen less a
- * margin, while its content stops at GROW, as in a window, and the ItemGrid or
- * scrolling body is drawn as a well in the track colour (A2 §2).
+ * A full page whose ItemGrid or body scrolls fills the screen less a margin,
+ * while its content stops at GROW, as in a window, and the ItemGrid or
+ * scrolling body is drawn as a well in the track colour (A2 §2); one whose
+ * items all show is the largest window, sized to its rows.
  */
 import { Tree, KIT_VERSION } from "../nodes.mjs";
 import { REF } from "../scale.mjs";
@@ -172,8 +173,13 @@ export function compilePanel(n, kit) {
     scroll = true;
     bodyW = innerW - 2 * (BAR + 2);
   }
-  // A full page fills the screen only when it has something to fill it with: an ItemGrid, or rows that scroll.
-  const fills = full && (gi >= 0 || scroll);
+  // A full page fills the screen only when it has something to fill it with: rows that scroll, or an ItemGrid with more
+  // whole rows than the largest window shows. A handful of items is the largest window, sized to its rows.
+  const overflows = () => {
+    const g = rows[gi];
+    return Boolean(g.fit?.(Math.max(bodyMax - (natural(rows) - g.h), g.minH)).scroll);
+  };
+  const fills = full && (scroll || (gi >= 0 && overflows()));
   rows = measureRows(bodyW);
   const heights = rows.map((m) => m.h);
   if (scroll) {

@@ -115,7 +115,7 @@ export const ItemGrid = {
       while (k < rows && rowsH(k + 1, card) <= free) k++;
       const used = Math.min(items.length, cols);
       return {
-        w: used * card.w + gx * (used - 1) + 2 * sb, h: rowsH(k, card), k: 0, shown: k, rows, tight: page && free < card.h,
+        w: used * card.w + gx * (used - 1) + 2 * sb, h: rowsH(k, card), k: 0, shown: k, rows, scroll: k < rows, tight: page && free < card.h,
         flex: true, minH, fit, card, cols, want, gx, sb, items,
       };
     };

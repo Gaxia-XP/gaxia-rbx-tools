@@ -78,7 +78,7 @@ test("a full page of rows fills the screen; its rows and their buttons stop at t
 test("a full shop's cards stop at the window growth, so a bigger screen shows more columns, centred, and the well takes the rest", () => {
   for (const th of THEMES) {
     const GROW = growOf(th);
-    const { nodes } = build(shop(24), th);
+    const { nodes } = build(shop(40), th);
     if (GRID_TAG(th) === "ItemGrid/Ledger") {
       // A ledger's columns stop at the window growth, centred in the well, and the well takes the rest.
       const ref = layout(nodes, REF), hd = layout(nodes, HD);
@@ -137,7 +137,7 @@ test("a page that fills is the reference page less its margin, on every screen, 
     // A Button after the rows, and Tabs over the grid, are where P1b's cut windows would shorten the page.
     const rowsAndButton = claimRows(7);
     rowsAndButton.content.push({ use: "Button", label: "Claim all", style: "secondary" });
-    for (const spec of [claimRows(8), rowsAndButton, shop(3), shop(24), tabbed(24)]) {
+    for (const spec of [claimRows(8), rowsAndButton, shop(40), shop(24), tabbed(24)]) { // round 2, step 7: a few items don't fill
       const { nodes, kit } = build(spec, th);
       const id = `${spec.name}.Screen.Panel`;
       const m = kit.gap("s");
@@ -183,7 +183,7 @@ test("in a page that fills, the area that fills is a well: a scrolling window dr
   // No top inset: AutomaticCanvasSize leaves a Scale UIPadding out of the canvas, so the grid's last row would be cut
   // (probe 2026-10-05). The content meets the well's top and bottom edges, which lint allows along the scroll axis.
   for (const th of THEMES) {
-    for (const [spec, tag] of [[shop(3), WELL_TAG(th)], [claimRows(8), "Panel/Body"]]) {
+    for (const [spec, tag] of [[shop(40), WELL_TAG(th)], [claimRows(8), "Panel/Body"]]) { // a page fills only when it scrolls (round 2, step 7)
       const { nodes, theme } = build(spec, th);
       const [well] = tagged(nodes, tag);
       // A card grid's well holds its scrolling window (round 2, step 5); a ledger or a body of rows is the window.
@@ -199,7 +199,7 @@ test("in a page that fills, the area that fills is a well: a scrolling window dr
 // Round 2, step 2: a pill corner on a big ScrollingFrame drew an oval behind Candy Night grids (dev-r1 D02).
 test("in a page that fills, the well's corner is the theme's card radius in px, never a Scale radius", () => {
   for (const th of THEMES) {
-    for (const [spec, tag] of [[shop(3), WELL_TAG(th)], [claimRows(8), "Panel/Body"]]) {
+    for (const [spec, tag] of [[shop(40), WELL_TAG(th)], [claimRows(8), "Panel/Body"]]) {
       const { nodes, theme } = build(spec, th);
       const [well] = tagged(nodes, tag);
       const corner = nodes.find((n) => n.parent === well.id && n.class === "UICorner");
@@ -233,3 +233,25 @@ for (const th of THEMES) {
     });
   }
 }
+
+// Round 2, step 7 (dev-r1 cause 3b): a full page with a handful of items left the lower half of the page empty.
+test("a full page with five items doesn't fill: its body ends under its cards (no more than one row gap of empty body below them) on every screen", () => {
+  for (const th of THEMES) {
+    const GROW = growOf(th);
+    const { nodes, kit } = build(shop(5), th);
+    assert.deepEqual(kit.errors, [], th);
+    const ref = layout(nodes, REF).rects.get("Shop.Screen.Panel");
+    for (const s of SCREENS) {
+      const out = layout(nodes, s);
+      const body = out.rects.get("Shop.Screen.Panel.Body");
+      const k = Math.min(s.w / REF.w, s.h / REF.h, GROW);
+      // The cards (or an After Hours ledger's rows and rules) as laid out; the lowest one's bottom.
+      const end = Math.max(...nodes.filter((n) => ["ItemGrid/Card", "ItemGrid/Row", "ItemGrid/Rule"].includes(n.attrs?.GaxiaKit)).map((n) => out.rects.get(n.id).b));
+      assert.ok(end <= body.b + 0.05 && body.b - end <= 13 * k + 0.05, `${th} ${s.name}: ${body.b - end} px of body under the last item`);
+      // The largest window: it grows like a picture, by at least the screen's factor and at most the theme's window growth.
+      const p = out.rects.get("Shop.Screen.Panel");
+      const g = (p.r - p.l) / (ref.r - ref.l);
+      assert.ok(near((p.b - p.t) / (ref.b - ref.t), g, 1e-3) && g >= k - 1e-5 && g <= GROW + 1e-5, `${th} ${s.name}: the page grew ${g}x`);
+    }
+  }
+});
