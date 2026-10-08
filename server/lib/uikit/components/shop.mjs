@@ -16,7 +16,7 @@ import { addPiece, scaleOf, nameOf, padding, list, r5 } from "./kit.mjs";
 import { pascal } from "../nodes.mjs";
 import { Button } from "./button.mjs";
 import { rarityRole } from "../theme.mjs";
-import { KEEP, ROW_GAP, ICON, GLYPH, CHIP_PAD, ASSET, LOCK, STATE_LABEL, priceOf, chips, down5 } from "./itemgrid.mjs";
+import { KEEP, ROW_GAP, ICON, GLYPH, CHIP_PAD, ASSET, LOCK, STATE_LABEL, priceOf, chips, down5, roomOf } from "./itemgrid.mjs";
 import { drawIcon, drawToken, glyphOf, tokensFor } from "./icon.mjs";
 
 const PANE = 0.34; // the detail pane's share of the content row (DESIGN.md: 34%)
@@ -108,11 +108,14 @@ export const Shop = {
     const minH = Math.max(card.fixedH + STAGE_MIN, paneMin);
     const need = Math.ceil(items.length / card.cols);
     /** The row in a room `roomH` px tall: as many whole rows as fit with a stage of at least STAGE_MIN, stages as big as the room allows. */
+    // Under the last whole row the grid keeps `room` px for the cards' shadow (itemgrid.mjs roomOf). It comes out of the
+    // stages, which may go up to room / k px under STAGE_MIN for it, so the room never costs a row.
+    const room = roomOf(kit);
     const fit = (roomH) => {
       const k = Math.min(need, Math.max(1, Math.floor((roomH + ROW_GAP) / (card.fixedH + STAGE_MIN + ROW_GAP))));
-      const stage = Math.max(STAGE_MIN, Math.min(card.inner, (roomH - (k - 1) * ROW_GAP) / k - card.fixedH));
+      const stage = Math.max(STAGE_MIN - room / k, Math.min(card.inner, (roomH - room - (k - 1) * ROW_GAP) / k - card.fixedH));
       const c = { ...card, stage, h: card.fixedH + stage };
-      const gridH = k * c.h + (k - 1) * ROW_GAP;
+      const gridH = k * c.h + (k - 1) * ROW_GAP + room;
       const h = Math.max(gridH, paneMin);
       return {
         w: availW, h, k: 0, flex: true, minH, fit, card: c, cols: c.cols, want: MAX_COLS, shown: k, rows: need, scroll: k < need,
@@ -134,19 +137,21 @@ export const Shop = {
     if (m.cols < MAX_COLS && !(kit.opts.cols?.[n.at] < MAX_COLS)) kit.fixed.push(`${name}: ${m.cols} column${m.cols > 1 ? "s" : ""} instead of ${MAX_COLS}, so every name fits`);
     const c = m.card;
     const k = m.shown;
+    const room = roomOf(kit);
     // The row is the grid's whole rows tall on every screen (cards Scale, row gaps Offset), unless the pane needs more.
     const byRows = m.gridH >= m.h;
     const row = addPiece(t, parent, "Frame", `${name}Row`, "Shop/Row", {
-      Size: byRows ? [r5(f.w / f.pw), 0, r5((k * c.h) / f.ph), (k - 1) * ROW_GAP] : scaleOf(f.w, m.h, f.pw, f.ph), LayoutOrder: f.order ?? 0,
+      Size: byRows ? [r5(f.w / f.pw), 0, r5((k * c.h + room) / f.ph), (k - 1) * ROW_GAP] : scaleOf(f.w, m.h, f.pw, f.ph), LayoutOrder: f.order ?? 0,
     }, kit.skin.clear());
     list(t, row, { vertical: false, gap: m.gC, along: f.w, h: "Left", v: "Top" });
     // Grid: the cards in whole rows, scrolling past them.
     const id = addPiece(t, row, "ScrollingFrame", name, "ItemGrid/ItemGrid", {
-      Size: [r5(m.gridW / f.w), 0, ...(byRows ? [1, 0] : [r5((k * c.h) / m.h), (k - 1) * ROW_GAP])], LayoutOrder: 1,
+      Size: [r5(m.gridW / f.w), 0, ...(byRows ? [1, 0] : [r5((k * c.h + room) / m.h), (k - 1) * ROW_GAP])], LayoutOrder: 1,
       BackgroundTransparency: 1, BorderSizePixel: 0, ScrollBarThickness: BAR, VerticalScrollBarInset: "None", ScrollingDirection: "Y",
       AutomaticCanvasSize: "Y", CanvasSize: [0, 0, 0, 0], ScrollBarImageColor3: kit.theme.color.textDim,
     });
-    padding(t, id, { r: m.sb }, m.gridW, m.gridH);
+    // The canvas ends with the same room under its last row (Scale of the window, like the room in it).
+    padding(t, id, { r: m.sb, b: room }, m.gridW, m.gridH);
     kit.grids.set(id, { at: n.at, cols: c.cols });
     const cw = m.gridW - m.sb;
     const grid = t.mod(id, "UIGridLayout", {

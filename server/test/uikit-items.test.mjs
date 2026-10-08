@@ -276,3 +276,27 @@ test("in a page that fills, the grid still ends under a whole row, centred in th
     }
   }
 });
+
+// Live look, round 2: a card's UIShadow draws below its box, and a window that ended exactly under a row clipped the
+// last row's shadow flat, so the row looked cut. Where cards cast a shadow, the window keeps room under its last whole
+// row (growing with the panel, less than a row gap, so the next row still starts below the window) and the canvas
+// ends with the same room.
+test("cards with a shadow: the window keeps room under its last whole row, and the canvas ends with it", async () => {
+  const { ROW_GAP } = await import("../lib/uikit/components/itemgrid.mjs");
+  const th = "candy-night";
+  assert.ok(loadTheme(th).depth.card?.shadow, "candy-night cards cast a shadow");
+  for (const size of ["small", "medium", "large"]) {
+    const { nodes } = build({ ...shop(goods(30)), size }, loadTheme(th));
+    const grid = nodes.find((n) => n.attrs?.GaxiaKit === "ItemGrid/ItemGrid");
+    const pad = nodes.find((n) => n.parent === grid.id && n.class === "UIPadding");
+    for (const s of SCREENS) {
+      const { cut, grid: g, out } = cutCards(nodes, s);
+      assert.deepEqual(cut, [], `${th} ${size} ${s.name}`);
+      const whole = nodes.filter((n) => n.attrs?.GaxiaKit === "ItemGrid/Card").map((n) => out.rects.get(n.id)).filter((r) => r.b <= g.b + 0.01);
+      const room = g.b - Math.max(...whole.map((r) => r.b));
+      assert.ok(room >= 4 && room < ROW_GAP, `${size} ${s.name}: ${room.toFixed(2)} px under the last whole row`);
+      const end = pad.props.PaddingBottom[0] * (g.b - g.t) + pad.props.PaddingBottom[1];
+      assert.ok(end >= 4 && end < ROW_GAP, `${size} ${s.name}: the canvas ends with ${end.toFixed(2)} px`);
+    }
+  }
+});

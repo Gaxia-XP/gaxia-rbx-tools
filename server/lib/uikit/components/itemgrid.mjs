@@ -66,8 +66,14 @@ function cardAt(cardW, items, n, kit) {
 /** Scale rounded down, so a row of cards that just fits its canvas can't lose a column to rounding. */
 export const down5 = (x) => Math.floor(x * 1e5) / 1e5;
 
-/** The height of k rows of cards. */
-const rowsH = (k, card) => k * card.h + Math.max(0, k - 1) * ROW_GAP;
+/**
+ * Reference px a window keeps under its last whole row where cards cast a shadow (theme depth.card.shadow), so the
+ * window doesn't cut the last row's shadow flat. Scale, so it grows with the panel (which stays balanced), and at most
+ * ROW_GAP - 1 px at the panel's largest (windowGrow), so the next row never shows in the window.
+ */
+export const roomOf = (kit) => (kit.theme.depth?.card?.shadow ? (ROW_GAP - 1) / kit.grow : 0);
+/** The height of k rows of cards, with `room` px under the last. */
+const rowsH = (k, card, room = 0) => k * card.h + Math.max(0, k - 1) * ROW_GAP + room;
 
 export const ItemGrid = {
   measure(n, kit, availW) {
@@ -105,16 +111,17 @@ export const ItemGrid = {
       return { w: availW, h: 0, k: 0, flex: true, minH: 0, failed: true };
     }
     const minH = options[0].card.h;
+    const under = roomOf(kit);
     /** The grid in a window at most `roomH` px tall (a page's well with `page`): the fewest columns that show every row, else the most; the window ends under a whole row. */
     const fit = (roomH, page = false) => {
       const free = roomH - (page ? 2 * kit.sp.inset() : 0); // in a well, the window keeps the touch inset from its rim
-      const { cols, card } = options.find((o) => rowsH(Math.ceil(items.length / o.cols), o.card) <= free) ?? options.at(-1);
+      const { cols, card } = options.find((o) => rowsH(Math.ceil(items.length / o.cols), o.card, under) <= free) ?? options.at(-1);
       const rows = Math.ceil(items.length / cols);
       let k = 1;
-      while (k < rows && rowsH(k + 1, card) <= free) k++;
+      while (k < rows && rowsH(k + 1, card, under) <= free) k++;
       const used = Math.min(items.length, cols);
       return {
-        w: used * card.w + gx * (used - 1) + 2 * sb, h: rowsH(k, card), k: 0, shown: k, rows, scroll: k < rows, tight: page && free < card.h,
+        w: used * card.w + gx * (used - 1) + 2 * sb, h: rowsH(k, card, under), k: 0, shown: k, rows, scroll: k < rows, tight: page && free < card.h,
         flex: true, minH, fit, card, cols, want, gx, sb, items,
       };
     };
@@ -138,7 +145,8 @@ export const ItemGrid = {
     // The window is m.shown whole rows on every screen: the cards grow with it (Scale) and the row gaps don't (Offset).
     const scroll = { BackgroundTransparency: 1, BorderSizePixel: 0, ScrollBarThickness: BAR, VerticalScrollBarInset: "None", ScrollingDirection: "Y",
       AutomaticCanvasSize: "Y", CanvasSize: [0, 0, 0, 0], ScrollBarImageColor3: kit.theme.color.textDim };
-    const rowsY = (ph) => [r5((m.shown * c.h) / ph), (m.shown - 1) * ROW_GAP];
+    const room = roomOf(kit);
+    const rowsY = (ph) => [r5((m.shown * c.h + room) / ph), (m.shown - 1) * ROW_GAP];
     let id;
     if (f.page && m.tight) {
       // A well too short for a row of cards and its inset is the scrolling window itself (as before round 2): the
@@ -151,11 +159,12 @@ export const ItemGrid = {
       const well = addPiece(t, parent, "Frame", `${name}Well`, "ItemGrid/Well", { Size: scaleOf(f.w, f.h, f.pw, f.ph), LayoutOrder: f.order ?? 0 }, kit.skin.fill("well"));
       t.mod(well, "UIFlexItem", { FlexMode: "Fill" });
       id = addPiece(t, well, "ScrollingFrame", name, "ItemGrid/ItemGrid", { Size: [1, 0, ...rowsY(f.h)], Position: [0.5, 0, 0.5, 0], AnchorPoint: [0.5, 0.5], ...scroll });
-      t.mod(id, "UISizeConstraint", { MaxSize: [WIDE, r5(m.shown * c.h * kit.grow + (m.shown - 1) * ROW_GAP)] });
+      t.mod(id, "UISizeConstraint", { MaxSize: [WIDE, r5((m.shown * c.h + room) * kit.grow + (m.shown - 1) * ROW_GAP)] });
     } else {
       id = addPiece(t, parent, "ScrollingFrame", name, "ItemGrid/ItemGrid", { Size: [r5(f.w / f.pw), 0, ...rowsY(f.ph)], LayoutOrder: f.order ?? 0, ...scroll });
     }
-    padding(t, id, { l: m.sb, r: m.sb }, f.w, f.h);
+    // The canvas ends with the same room under its last row (Scale of the window, like the room in it).
+    padding(t, id, { l: m.sb, r: m.sb, b: f.page && m.tight ? 0 : room }, f.w, f.page && m.tight ? f.h : m.h);
     kit.grids.set(id, { at: n.at, cols: m.cols });
     const cw = f.w - 2 * m.sb;
     const grid = t.mod(id, "UIGridLayout", {
