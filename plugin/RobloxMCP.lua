@@ -1319,8 +1319,11 @@ end
 local function prePlaytestCheckpoint(): (any) -> any
     local extra: { [string]: any } = {}
     if studioMode() == "edit" then
-        local r = handlers.diff_workspace({ action = "snapshot", deep = true, root = "Workspace", name = "pre-playtest", auto = true })
-        extra = if r.ok
+        -- a snapshot that throws must not keep the playtest from starting
+        local ok, r = pcall(handlers.diff_workspace, { action = "snapshot", deep = true, root = "Workspace", name = "pre-playtest", auto = true })
+        extra = if not ok
+            then { note = `no pre-playtest snapshot: {r}` }
+            elseif r.ok
             then { checkpoint = {
                 snapshot = "pre-playtest", count = r.count, ms = r.ms,
                 skipped = r.skipped, not_restorable = r.not_restorable, evicted = r.evicted,
@@ -3182,6 +3185,10 @@ local function checkpointMatch(s: any): any
         root = again
     end
     local cx: any = { s = s, root = root, live = {}, seen = {}, bin = {}, match = {}, claimed = {}, how = {}, hidden = {}, t = os.clock() }
+    local now = pathOf(root)
+    if now ~= s.path then
+        cx.note = `the snapshot's root moved from {s.path} to {now}: diff and restore work on it where it is now, and restore doesn't move it back`
+    end
     local function walkLive(parent: Instance)
         for _, l in parent:GetChildren() do
             if not cx.seen[l] and not checkpointSkips(l) and not s.skip[l] then
@@ -3653,7 +3660,7 @@ local function checkpointDiff(s: any): any
         return cx
     end
     local plan = checkpointPlan(cx, nil)
-    return checkpointReport(plan, { ok = true, snapshot = s.name, deep = true, root = pathOf(cx.root), ms = math.round((os.clock() - started) * 1000) })
+    return checkpointReport(plan, { ok = true, snapshot = s.name, deep = true, root = pathOf(cx.root), note = cx.note, ms = math.round((os.clock() - started) * 1000) })
 end
 
 -- Restore `plan`, inside the caller's recording, never through
@@ -4141,7 +4148,7 @@ handlers.instance_restore = function(payload)
     end
     if dry then
         local out = checkpointReport(plan, {
-            ok = #notes == 0, dry_run = true, snapshot = name, root = pathOf(cx.root),
+            ok = #notes == 0, dry_run = true, snapshot = name, root = pathOf(cx.root), note = cx.note,
             kept = plan.kept, patched = plan.patched, replaced = plan.replaced, recreated = plan.recreated, destroyed = plan.destroyed,
             errors = if #notes > 0 then notes else nil,
             hint = if plan.truncated
@@ -4164,6 +4171,7 @@ handlers.instance_restore = function(payload)
         end
     end
     out.snapshot = name
+    out.note = cx.note
     out.not_restorable = checkpointLost(plan.lost)
     out.not_restorable_hint = if #plan.lost > 0 then CP_MESH_HINT else nil
     out.undo = label

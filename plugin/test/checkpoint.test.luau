@@ -497,6 +497,15 @@ do
     res = prePlaytestCheckpoint()({ ok = true })
     check("pre-playtest: nothing during a playtest", res.ok and res.note == nil and res.checkpoint == nil and deepSnaps["pre-playtest"] == nil)
     tree.playing = false
+    -- a snapshot that throws doesn't keep the playtest from starting
+    local real = handlers.diff_workspace
+    handlers.diff_workspace = function(_payload: any): any
+        error("boom")
+    end
+    res = prePlaytestCheckpoint()({ ok = true })
+    handlers.diff_workspace = real
+    check("pre-playtest: a snapshot that throws is a note, and the playtest goes on", res.ok and res.checkpoint == nil
+        and has(res.note, "no pre-playtest snapshot: ") and has(res.note, "boom"), res.note)
 end
 
 -- review fixes ---------------------------------------------------------------
@@ -838,6 +847,24 @@ do
     check("a shallow snapshot over a deep one says so", r.ok and has(r.note, 'replaced the deep snapshot "same"') and deepSnaps.same == nil, r.note)
     r = handlers.diff_workspace({ action = "snapshot", root = "Workspace.T", name = "same" })
     check("a shallow one over a shallow one doesn't", r.ok and r.note == nil)
+end
+
+-- a snapshot root moved elsewhere: diff and restore say where it is now
+do
+    local f = fixture("MV")
+    snap("mv", "Workspace.MV")
+    local holder = tree.new("Folder", "Holder", ws)
+    f.T.Parent = holder
+    f.p1.Color = BLACK
+    r = diff("mv")
+    check("moved root: the diff says where the root is now", r.ok and has(r.note, "from Workspace.MV to Workspace.Holder.MV"), r.note)
+    r = handlers.instance_restore({ snapshot = "mv", dry_run = true })
+    check("moved root: so does the dry run", has(r.note, "from Workspace.MV to Workspace.Holder.MV"), r.note)
+    r = handlers.instance_restore({ snapshot = "mv" })
+    check("moved root: restore works on it where it is, and says so", r.ok and f.p1.Color == RED and f.T.Parent == holder
+        and has(r.note, "from Workspace.MV to Workspace.Holder.MV"), r.note)
+    holder:Destroy()
+    checkpointDrop("mv")
 end
 
 check("no restore ever undid", not string.find(recordings(), "undo", 1, true), recordings())
