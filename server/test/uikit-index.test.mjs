@@ -58,12 +58,12 @@ test("build: the first build in a place needs a theme; an invalid spec changes n
   assert.ok(!cmds(studio).includes("kit_build"));
 });
 
-test("build: items past 24 are left out and named, in the reply and in the sentence", async () => {
-  const items = Array.from({ length: 27 }, (_, i) => ({ name: `Item ${i + 1}` }));
+test("build: items past 48 are left out and named, in the reply and in the sentence", async () => {
+  const items = Array.from({ length: 51 }, (_, i) => ({ name: `Item ${i + 1}` })); // round 2, step 6: 48 kept (was 24)
   const r = await run(new FakeStudio({ theme: "candy-night" }), "build", { spec: { use: "Panel", name: "Shop", title: "Shop", content: [{ use: "ItemGrid", items }] } });
   assert.equal(r.status, "PASS");
-  assert.deepEqual(r.left_out, [{ what: "items 25-27 (Item 25, Item 26, Item 27)", why: "an ItemGrid holds at most 24 items" }]);
-  assert.equal(r.tell_user, "Built Shop; left out items 25-27 (Item 25, Item 26, Item 27).");
+  assert.deepEqual(r.left_out, [{ what: "items 49-51 (Item 49, Item 50, Item 51)", why: "an ItemGrid holds at most 48 items" }]);
+  assert.equal(r.tell_user, "Built Shop; left out items 49-51 (Item 49, Item 50, Item 51).");
 });
 
 test("build: a sleeping display answers WAIT_SCREEN, not PASS and not a failure", async () => {

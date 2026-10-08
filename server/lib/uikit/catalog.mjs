@@ -19,7 +19,7 @@ const text = (o) => ({ type: "text", ...o });
 export const COMPONENTS = {
   Panel: {
     where: "top",
-    about: "A window: title, optional subtitle line, optional close, and a body for its content. Makes its own ScreenGui. The theme places it and its buttons (After Hours: left, buttons in a footer at the bottom right).",
+    about: "A window: title, optional subtitle line, optional close, and a body for its content. Makes its own ScreenGui. The theme places it and its buttons (After Hours: left, buttons in a footer at the bottom right). One shop window per screen.",
     slots: {
       name: { ...name("the ScreenGui's name"), required: true },
       title: text({ role: "display", required: true }),
@@ -60,9 +60,9 @@ export const COMPONENTS = {
   },
   ItemGrid: {
     where: "inside",
-    about: "Every item of a shop (name, price, Buy button); scrolls when long. The theme lays them out: cards with icons, or After Hours' hairline list with a [ BUY ] tape per row. An item's rarity tints its card; its state is owned, equipped or locked.",
+    about: "Every item of a shop (name, price, Buy button), in one ItemGrid (it scrolls, up to 48). The theme lays them out: cards with icons, or After Hours' hairline list with a [ BUY ] tape per row. An item's rarity tints its card; its state is owned, equipped or locked.",
     slots: {
-      items: { type: "items", max: 100, keep: 24, required: true },
+      items: { type: "items", max: 100, keep: 48, required: true },
       buy: text({ role: "button", default: "Buy" }),
       name: name("the grid's name"),
     },

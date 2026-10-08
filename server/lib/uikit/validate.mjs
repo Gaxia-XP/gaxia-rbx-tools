@@ -44,6 +44,11 @@ export function validate(spec, theme) {
     const n = node(raw, list ? `spec[${i}]` : "spec", true);
     if (n) nodes.push(n);
   });
+  // One shop window per screen: a catalogue split over stacked Panels hides the lower one (round 2).
+  const shops = nodes.filter((n) => n.use === "Panel" && n.content?.some((c) => c.use === "ItemGrid"));
+  for (const s of shops.slice(1)) {
+    err(s.at, `a second shop window: ${shops[0].at} already holds an ItemGrid`, `one shop window per screen: put every item in the first Panel's ItemGrid (it scrolls, up to ${COMPONENTS.ItemGrid.slots.items.keep})`);
+  }
   return { nodes, errors };
 
   function text(v, here, limit, ex) {

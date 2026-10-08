@@ -70,7 +70,7 @@ test("the roblox-ui agent's kit-first list names list rows, tabs and dialogs", (
 
 test("the catalog shows an item's rarity and state", () => {
   const grid = describeCatalog(loadTheme("after-hours")).components.find((c) => c.use === "ItemGrid");
-  assert.equal(grid.slots.items, "list of {name, price, currency, icon, badge, rarity: common | uncommon | rare | epic | legendary | mythic, state: owned | equipped | locked}; past 24 are left out, required");
+  assert.equal(grid.slots.items, "list of {name, price, currency, icon, badge, rarity: common | uncommon | rare | epic | legendary | mythic, state: owned | equipped | locked}; past 48 are left out, required");
   assert.match(grid.about, /rarity/);
   assert.match(grid.about, /owned, equipped or locked/);
 });

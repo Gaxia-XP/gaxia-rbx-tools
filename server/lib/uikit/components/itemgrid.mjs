@@ -13,7 +13,7 @@ import { Button } from "./button.mjs";
 import { rarityRole } from "../theme.mjs";
 import { emojiFor, isEmoji } from "../emoji.mjs";
 
-export const KEEP = 24;
+export const KEEP = 48; // one shop window per screen holds every item (round 2); the rest are left out
 const ICON = 48; // icon tile side
 const GLYPH = 28; // glyph box height in the tile
 const EMOJI = 32; // an emoji's box height: a picture fills most of the tile and keeps 4 px clear of its sides, a letter sits in it

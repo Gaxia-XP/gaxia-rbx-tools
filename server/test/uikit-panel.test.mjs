@@ -139,13 +139,25 @@ test("a body taller than the window scrolls on a canvas; an ItemGrid scrolls its
   assert.equal(grid.props.AutomaticCanvasSize, "Y");
 });
 
-test("items past 24 are left out and named; Track, Fill and Label are always made; a Fill shows the value", () => {
-  const out = build(SPECS.grid_over, "after-hours");
-  assert.deepEqual(out.kit.leftOut, [{ what: "items 25-30 (Item 25, Item 26, Item 27, +3 more)", why: "an ItemGrid holds at most 24 items" }]);
-  assert.equal(out.nodes.filter((n) => ["ItemGrid/Card", "ItemGrid/Row"].includes(n.attrs?.GaxiaKit)).length, 24); // After Hours: ledger rows (round 2)
+test("items past 48 are left out and named; Track, Fill and Label are always made; a Fill shows the value", () => {
+  // Round 2, step 6: one shop window holds up to 48 items (was 24).
+  for (const th of THEMES) {
+    const out = build({ ...SPECS.grid_over, content: [{ use: "ItemGrid", items: items(52) }] }, th);
+    assert.deepEqual(out.kit.leftOut, [{ what: "items 49-52 (Item 49, Item 50, Item 51, +1 more)", why: "an ItemGrid holds at most 48 items" }], th);
+    assert.equal(out.nodes.filter((n) => ["ItemGrid/Card", "ItemGrid/Row"].includes(n.attrs?.GaxiaKit)).length, 48, th); // After Hours: ledger rows (round 2)
+  }
   const bars = build(SPECS.bars_column, "candy-night").nodes;
   for (const part of ["Label", "Track", "Fill"]) assert.equal(bars.filter((n) => n.attrs?.GaxiaKit === `Bar/${part}`).length, 4, part);
   assert.deepEqual(bars.find((n) => n.id.endsWith("HPBar.Meter.Fill")).props.Size, [0.2, 0, 1, 0]);
+});
+
+test("a 30-item grid builds every card", () => {
+  for (const th of THEMES) {
+    const out = build(SPECS.grid_over, th);
+    assert.deepEqual(out.kit.leftOut, [], th);
+    const names = out.nodes.filter((n) => n.attrs?.GaxiaKit === "ItemGrid/Name").map((n) => n.props.Text.toLowerCase());
+    assert.deepEqual(names, items(30).map((it) => it.name.toLowerCase()), th);
+  }
 });
 
 test("one primary button per screen: later primaries turn secondary and are reported", () => {

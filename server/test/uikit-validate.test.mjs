@@ -129,3 +129,19 @@ test("an error's example matches where the node sits: inside content, a HUD exam
   const misplaced = errorsOf({ use: "Panel", name: "P", title: "T", content: [{ use: "Nameplate", adornee: "Workspace.A", title: "A" }] });
   assert.deepEqual(misplaced[0].example, COMPONENTS.Nameplate.example);
 });
+
+// Round 2, step 6 (dev-r1 cause 9): a catalogue split over stacked shop windows hid the lower one.
+test("two Panels that both hold an ItemGrid are an error naming the second and the fix", () => {
+  const shop = (name, item) => ({ use: "Panel", name, title: name, content: [{ use: "ItemGrid", items: [{ name: item, price: 10 }] }] });
+  for (const theme of [AH, CN]) {
+    const errors = errorsOf([shop("Eggs", "Fire Egg"), { use: "Text", text: "Hatch!", zone: "top-center" }, shop("RareEggs", "Moon Egg")], theme);
+    assert.deepEqual(errors.map((e) => [e.at, e.problem, e.fix]), [[
+      "spec[2]", "a second shop window: spec[0] already holds an ItemGrid",
+      "one shop window per screen: put every item in the first Panel's ItemGrid (it scrolls, up to 48)",
+    ]], theme.name);
+  }
+  // A shop and a dialog, or two windows without items, stay allowed.
+  const dialog = { use: "Panel", name: "Leave", title: "Leave?", size: "small", content: [{ use: "Text", text: "Sure?" }] };
+  assert.deepEqual(errorsOf([shop("Eggs", "Fire Egg"), dialog]), []);
+  assert.deepEqual(errorsOf([dialog, { ...dialog, name: "Quit" }]), []);
+});
