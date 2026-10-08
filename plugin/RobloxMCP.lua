@@ -813,6 +813,27 @@ function Address.resetMemo()
     end
 end
 
+-- Run `fn`, which lists paths but changes nothing in the place, with the
+-- sibling memo on even inside a write (a deep snapshot's take, scope and
+-- plan): its pathOf calls share one index per parent instead of reading every
+-- ancestor's children again. The memo is dropped after, so the rest of the
+-- write reads the tree as it is.
+function Address.listing(fn: () -> ...any): ...any
+    local ctx = ctxNow()
+    if not ctx or not ctx.write or ctx.frozen then
+        return fn()
+    end
+    ctx.memo = {}
+    ctx.frozen = true
+    local result = table.pack(pcall(fn))
+    ctx.memo = {}
+    ctx.frozen = false
+    if not result[1] then
+        error(result[2], 0)
+    end
+    return table.unpack(result, 2, result.n)
+end
+
 -- withRecording ran a failed write without an undo recording: an
 -- ambiguous_path then can't say that nothing was changed.
 function Address.unrecorded()
@@ -849,6 +870,28 @@ end
 function Address.join(base: string?, name: string): string
     local text = if needsQuote(name) then quoteName(name) else name
     return if base then joinTexts({ base, text }) else text
+end
+
+-- `path` written as pathOf writes paths, without resolving its names: no
+-- leading game, quotes and [n] as pathOf puts them, and a leading #id as the
+-- path of its instance now (nil when the id names nothing). For a caller that
+-- compares a path with ones pathOf wrote before, when the instance may be gone
+-- (a deep snapshot's paths).
+function Address.canonical(path: string): string?
+    local segs = parsePath(path)
+    local lead = segs[1]
+    if lead and lead.id then
+        local inst = ids.resolve(lead.id)
+        if not inst then
+            return nil
+        end
+        table.remove(segs, 1)
+        local base = pathOf(inst) :: string
+        return if #segs > 0 then joinTexts({ base, joinSegments(segs) }) else base
+    elseif lead and not lead.index and not lead.literal and (lead.name == "game" or lead.name == "Game") then
+        table.remove(segs, 1)
+    end
+    return joinSegments(segs)
 end
 
 -- resolve_paths: {path, id} for a path that resolves to one instance, else
@@ -2003,7 +2046,10 @@ end
 local function prePlaytestCheckpoint(): (any) -> any
     local extra: { [string]: any } = {}
     if studioMode() == "edit" then
-        local r = handlers.diff_workspace({ action = "snapshot", deep = true, root = "Workspace", name = "pre-playtest", auto = true })
+        -- the snapshot changes nothing in the place: its paths share one sibling memo
+        local r = Address.listing(function()
+            return handlers.diff_workspace({ action = "snapshot", deep = true, root = "Workspace", name = "pre-playtest", auto = true })
+        end)
         extra = if r.ok
             then { checkpoint = {
                 snapshot = "pre-playtest", count = r.count, ms = r.ms,
@@ -3654,9 +3700,17 @@ local function checkpointMap(s: any, live: Instance, copy: Instance, cx: any): n
     return n
 end
 
--- Where bin copy `copy` was in the place when the snapshot was taken.
+-- Where bin copy `copy` was in the place when the snapshot was taken, as
+-- pathOf wrote it then: its top copy's path at the take (s.tops, so [n]
+-- counts the root's children as they were), then its path inside that copy.
 local function checkpointPath(s: any, copy: Instance): string
-    return `{s.path}.{copy:GetFullName()}`
+    local top = copy
+    while top.Parent do
+        top = top.Parent
+    end
+    local head = pathOf(top) :: string
+    local rest = string.sub(pathOf(copy) :: string, #head + 1)
+    return (s.tops[top] or `{s.path}.{head}`) .. rest
 end
 
 -- A reply's not_restorable: the paths, 20 at most, then "... +N more".
@@ -3771,7 +3825,7 @@ local function checkpointTake(name: string, root: Instance, auto: boolean?): any
     cpUse += 1
     local s: any = {
         name = name, root = root, path = pathOf(root), at = os.clock(), used = cpUse, count = 0,
-        clones = {}, toLive = {}, toClone = {}, cleared = {}, ext = {}, skip = {}, props = {},
+        clones = {}, tops = {}, toLive = {}, toClone = {}, cleared = {}, ext = {}, skip = {}, props = {},
         attrs = root:GetAttributes(), tags = CollectionService:GetTags(root),
     }
     local skipped = {}
@@ -3782,6 +3836,7 @@ local function checkpointTake(name: string, root: Instance, auto: boolean?): any
         end)
         if ok and copy then
             table.insert(s.clones, copy)
+            s.tops[copy] = pathOf(kid)
             s.count += checkpointMap(s, kid, copy, cx)
         else
             -- left out of diff and restore too, as non-Archivable instances are
@@ -4092,17 +4147,20 @@ local function checkpointShowDelta(cx: any, d: { any }): { [string]: any }
     return out
 end
 
--- `paths` as GetFullName writes them (a leading game dropped), and for each
--- whether it names `root` or one of its ancestors: all of the snapshot.
+-- `paths` as pathOf writes them, and for each whether it names `root` or one
+-- of its ancestors: all of the snapshot. A path that resolves in the place is
+-- its instance's path now, so #id and Name[n] work and a plain path that
+-- matches several instances follows the command's rule (restore, a write,
+-- fails with ambiguous_path); one that doesn't resolve (an instance deleted
+-- since the snapshot) is compared as written, quoted and indexed as pathOf
+-- would write it.
 local function checkpointWants(root: Instance, paths: { any }): ({ string }, { boolean })
     local want: { string } = {}
     local covers: { boolean } = {}
     for i, p in paths do
-        local parts = splitPath(tostring(p))
-        if parts[1] == "game" or parts[1] == "Game" then
-            table.remove(parts, 1)
-        end
-        local w = table.concat(parts, ".")
+        local text = tostring(p)
+        local inst = resolvePath(text)
+        local w = if inst == game then "" elseif inst then pathOf(inst) :: string else Address.canonical(text) or text
         want[i] = w
         covers[i] = w == ""
         local a: Instance? = root
@@ -4414,6 +4472,17 @@ local function checkpointApply(cx: any, plan: any): any
     local replaced, destroyed = 0, 0
     local callEnd = os.clock() + CP_SCRIPT_SECONDS
     local pending: string? = nil
+    -- Errors that name live instances wait until the replaced instances are
+    -- gone: a replacement shares its name with the instance it replaces until
+    -- then, so a path read in between would carry a [n] the place no longer has.
+    local waiting: { () -> string }? = {}
+    local function report(say: () -> string)
+        if waiting then
+            table.insert(waiting, say)
+        else
+            table.insert(errors, say())
+        end
+    end
 
     -- A new live copy of bin node `c` under `parent`. Copies of bin nodes that
     -- still have a live match are left out: those instances move in instead.
@@ -4439,7 +4508,9 @@ local function checkpointApply(cx: any, plan: any): any
         end)
         if not ok then
             new:Destroy()
-            table.insert(errors, `{checkpointPath(s, c)}: can't put it back under {pathOf(parent)}: {err}`)
+            report(function(): string
+                return `{checkpointPath(s, c)}: can't put it back under {pathOf(parent)}: {err}`
+            end)
             return nil
         end
         return new
@@ -4566,14 +4637,14 @@ local function checkpointApply(cx: any, plan: any): any
     -- What live-only `l` holds that restore must not destroy: an instance it
     -- leaves alone (`skip`), or one the snapshot has (`keep`, a move back
     -- that failed or wasn't asked for).
-    local function holding(l: Instance): (string?, string?)
+    local function holding(l: Instance): (Instance?, Instance?)
         for _, d in l:GetDescendants() do
             if checkpointSkips(d) or s.skip[d] then
-                return pathOf(d), nil
+                return d, nil
             end
             local dc = cx.claimed[d]
             if dc and cx.match[dc] == d then
-                return nil, pathOf(d)
+                return nil, d
             end
         end
         return nil, nil
@@ -4604,7 +4675,9 @@ local function checkpointApply(cx: any, plan: any): any
                 l.Parent = parent
             end)
             if not ok then
-                table.insert(errors, `{pathOf(l)}: can't move it back to {pathOf(parent)}: {err}`)
+                report(function(): string
+                    return `{pathOf(l)}: can't move it back to {pathOf(parent)}: {err}`
+                end)
             end
         end
         checkpointSlice(cx)
@@ -4613,10 +4686,14 @@ local function checkpointApply(cx: any, plan: any): any
         local holds, keeps = holding(l)
         checkpointSlice(cx)
         if holds then
-            table.insert(errors, `{pathOf(l)}: not removed, it holds {holds} (non-Archivable or an MCP folder)`)
+            report(function(): string
+                return `{pathOf(l)}: not removed, it holds {pathOf(holds)} (non-Archivable or an MCP folder)`
+            end)
             continue
         elseif keeps then
-            table.insert(errors, `{pathOf(l)}: not removed, it holds {keeps}, which the snapshot has`)
+            report(function(): string
+                return `{pathOf(l)}: not removed, it holds {pathOf(keeps)}, which the snapshot has`
+            end)
             continue
         end
         local n = 1 + #l:GetDescendants()
@@ -4627,7 +4704,9 @@ local function checkpointApply(cx: any, plan: any): any
         if ok then
             destroyed += n
         else
-            table.insert(errors, `{pathOf(l)}: {err}`)
+            report(function(): string
+                return `{pathOf(l)}: {err}`
+            end)
         end
     end
     for _, old in doomed do
@@ -4635,6 +4714,11 @@ local function checkpointApply(cx: any, plan: any): any
             old.Parent = nil
             old:Destroy()
         end)
+    end
+    local held = waiting :: { () -> string }
+    waiting = nil
+    for _, say in held do
+        table.insert(errors, say())
     end
     -- values: the root, then every pair and new instance, parents first
     if plan.rootDelta and not patch(nil, root) then
@@ -4865,8 +4949,11 @@ handlers.instance_restore = function(payload)
     if cx.error then
         return cx
     end
-    local scope = if paths then checkpointScope(cx, paths) else nil
-    local plan = checkpointPlan(cx, scope)
+    -- nothing in the place changes before checkpointApply: these paths share one sibling memo
+    local scope, plan = Address.listing(function()
+        local sc = if paths then checkpointScope(cx, paths) else nil
+        return sc, checkpointPlan(cx, sc)
+    end)
     local notes: { string } = if scope then scope.unknown() else {}
     for _, o in plan.notes do
         table.insert(notes, o)

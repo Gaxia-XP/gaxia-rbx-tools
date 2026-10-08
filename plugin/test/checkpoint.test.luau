@@ -153,7 +153,7 @@ f.S.Source = "print(2)\n" -- edit the script
 f.ref:Destroy() -- delete the ObjectValue
 r = diff("a")
 check("diff: exact counts", r.ok and r.deep and counts(r) == "+1 -1 >0 ~3", counts(r))
-check("diff: the added part", #r.added == 1 and r.added[1].path == "Workspace.T.Part" and r.added[1].class == "Part")
+check("diff: the added part", #r.added == 1 and r.added[1].path == "Workspace.T.Part[4]" and r.added[1].class == "Part")
 check("diff: the deleted ObjectValue", #r.removed == 1 and r.removed[1].path == "Workspace.T.Ref" and r.removed[1].class == "ObjectValue")
 check("diff: a move is exactly {CFrame}", keys(r.changed[1].props) == "CFrame" and r.changed[1].props.CFrame[1].position[2] == 1
     and r.changed[1].props.CFrame[2].position[2] == 6, keys(r.changed[1].props))
@@ -206,7 +206,7 @@ do
     local F = tree.new("Folder", "F", f.T)
     f.p1.Parent = F
     r = diff("a")
-    check("diff: a reparent is a move", counts(r) == "+1 -0 >1 ~0" and r.moved[1].path == "Workspace.T.F.Part" and r.moved[1].from == "Workspace.T.Part"
+    check("diff: a reparent is a move", counts(r) == "+1 -0 >1 ~0" and r.moved[1].path == "Workspace.T.F.Part" and r.moved[1].from == "Workspace.T.Part[1]"
         and r.added[1].path == "Workspace.T.F", counts(r))
     r = handlers.instance_restore({ snapshot = "a" })
     check("restore: moved back before the live-only folder goes", r.ok and f.p1.Parent == f.T and F.Parent == nil and not tree.state(f.p1).destroyed, r.errors and r.errors[1])
@@ -221,7 +221,7 @@ do
     r = diff("h")
     check("heuristic: matched by parent, class, name and order", counts(r) == "+0 -0 >0 ~2" and r.changed[1].matched == "heuristic"
         and keys(r.changed[1].props) == "Transparency", counts(r))
-    check("heuristic: a reference to the lost part shows", keys(r.changed[2].props) == "Value" and r.changed[2].props.Value[1] == "Workspace.H.Part")
+    check("heuristic: a reference to the lost part shows", keys(r.changed[2].props) == "Value" and r.changed[2].props.Value[1] == "Workspace.H.Part[3]")
     r = handlers.instance_restore({ snapshot = "h" })
     check("heuristic restore: patched, and the reference lands on the match", r.ok and again.Transparency == 0 and h.ref.Value == again and r.patched == 2,
         r.errors and r.errors[1])
@@ -838,6 +838,78 @@ do
     check("a shallow snapshot over a deep one says so", r.ok and has(r.note, 'replaced the deep snapshot "same"') and deepSnaps.same == nil, r.note)
     r = handlers.diff_workspace({ action = "snapshot", root = "Workspace.T", name = "same" })
     check("a shallow one over a shallow one doesn't", r.ok and r.note == nil)
+end
+
+-- addressing (studio-infra-02): restore paths by [n], #id and quoted names; a
+-- plain path that matches several fails a restore; snapshot paths carry [n]
+do
+    local f = fixture("N")
+    local rock = tree.new("Part", "Rock", f.T, { Color = RED })
+    local dotted = tree.new("Part", "Rock.001", f.T, { Color = RED })
+    snap("n", "Workspace.N")
+    f.p2.Color = BLACK
+    f.p3.Color = BLACK
+    rock.Color = BLACK
+    dotted.Color = BLACK
+    r = handlers.instance_restore({ snapshot = "n", paths = { "Workspace.N.Part[2]" } })
+    check("addressing: [n] restores that sibling only", r.ok and f.p2.Color == GREEN and f.p3.Color == BLACK, r.errors and r.errors[1])
+    r = handlers.instance_restore({ snapshot = "n", paths = { "#" .. Address.idOf(f.p3) } })
+    check("addressing: #id restores its instance", r.ok and f.p3.Color == BLUE, r.errors and r.errors[1])
+    r = handlers.instance_restore({ snapshot = "n", paths = { 'Workspace.N["Rock.001"]' } })
+    check("addressing: a quoted name with a dot restores that part only", r.ok and dotted.Color == RED and rock.Color == BLACK, r.errors and r.errors[1])
+    f.p1.Color = BLACK
+    local before = #tree.recordings
+    r = Address.run(true, function()
+        return handlers.instance_restore({ snapshot = "n", paths = { "Workspace.N.Part" } })
+    end)
+    check("addressing: a plain path that matches several fails the restore, unchanged", r.code == "ambiguous_path" and r.candidates and #r.candidates == 3
+        and f.p1.Color == BLACK and #tree.recordings == before, r.error)
+    f.p2:Destroy()
+    r = diff("n")
+    check("addressing: a deleted sibling shows at its [n] in the snapshot", #r.removed == 1 and r.removed[1].path == "Workspace.N.Part[2]",
+        r.removed[1] and r.removed[1].path)
+    r = handlers.instance_restore({ snapshot = "n", paths = { 'Workspace.N["Rock.001"]', "Workspace.N.Part[1]" } })
+    check("addressing: restore by paths after a delete", r.ok and f.p1.Color == RED and r.recreated == 0, r.errors and r.errors[1])
+    f.T:Destroy()
+    checkpointDrop("n")
+
+    -- Address.listing: one memo for the paths read inside it, none after it in a write
+    local twinA = tree.new("Part", "Twin", ws)
+    local twinB = tree.new("Part", "Twin", ws)
+    local inside, after
+    Address.run(true, function()
+        inside = Address.listing(function()
+            return pathOf(twinA)
+        end)
+        twinB:Destroy()
+        after = pathOf(twinA)
+        return { ok = true }
+    end)
+    check("addressing: listing's memo ends with it", inside == "Workspace.Twin[1]" and after == "Workspace.Twin", `{inside} / {after}`)
+    twinA:Destroy()
+    local res = Address.run(true, function()
+        return prePlaytestCheckpoint()({ ok = true })
+    end)
+    check("addressing: the pre-playtest snapshot inside a write", res.ok and res.checkpoint and res.checkpoint.snapshot == "pre-playtest", res.note or res.error)
+    checkpointDrop("pre-playtest")
+
+    -- an error that names a live instance is written once the replaced ones are
+    -- gone: P's replacement and the Folder P it replaces are twins until then
+    local TR = tree.new("Model", "TR", ws)
+    local P = tree.new("Model", "P", TR)
+    local holder = tree.new("Folder", "Holder", P)
+    tree.new("Part", "Gone", holder)
+    snap("tr", "Workspace.TR")
+    holder.Parent = tree.new("Folder", "P", TR)
+    P:Destroy()
+    holder:FindFirstChild("Gone"):Destroy()
+    tree.refuse(holder, "Children")
+    r = handlers.instance_restore({ snapshot = "tr" })
+    local all = table.concat(r.errors or {}, " | ")
+    check("addressing: a failed re-create names its parent without a passing [n]", r.replaced == 1
+        and has(all, "Workspace.TR.P.Holder.Gone: can't put it back under Workspace.TR.P.Holder: "), all)
+    TR:Destroy()
+    checkpointDrop("tr")
 end
 
 check("no restore ever undid", not string.find(recordings(), "undo", 1, true), recordings())

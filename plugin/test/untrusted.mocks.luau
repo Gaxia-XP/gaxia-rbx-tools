@@ -93,6 +93,8 @@ local function pathOf(inst: any): string?
     end
     return table.concat(parts, ".")
 end
+-- The one addressing call the code under test makes: inspectOne's session id.
+local Address = { idOf = function(_inst: any): string return "i1-test" end }
 local function resolvePath(path: any): any
     if type(path) ~= "string" then
         return nil

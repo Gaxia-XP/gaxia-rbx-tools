@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { DATA_RULES, RECEIPT_PARTIAL_NOTE, RECEIPT_SKILL, lintPlace, lintText, receiptMapFor, runScriptLint, writeWarnings } from "../lib/luau-lint.mjs";
+import { DATA_RULES, RECEIPT_PARTIAL_NOTE, RECEIPT_SKILL, clientPath, lintPlace, lintText, receiptMapFor, runScriptLint, writeWarnings } from "../lib/luau-lint.mjs";
 import { runGuardedCall } from "../lib/script-guard.mjs";
 import { translate } from "../lib/actions.mjs";
 import { skillExamples } from "../../plugin/test/skill-examples.mjs";
@@ -116,6 +116,27 @@ test("D2 for a module: required only by client code yes; by server code, or by n
   const both = lintPlace([shop, node("ServerScriptService.Main", "Script", "server", requirer), node("StarterPlayer.StarterPlayerScripts.Main", "LocalScript", "client", requirer)], ONLY);
   assert.deepEqual(at(both, "D2"), []);
   assert.equal(both.receipt_map.handlers[0].context, "shared");
+});
+
+test("module paths as the plugin writes them (studio-infra-02): quoted names and [n] are names to a require and to the client check", () => {
+  const shop = module('ReplicatedStorage["Shop.v2"].Receipts', "d2-shop");
+  const line = lineOf(shop.source, "MarketplaceService.ProcessReceipt =");
+  const requirer = "local Receipts = require(game:GetService(\"ReplicatedStorage\")[\"Shop.v2\"].Receipts)\nReceipts.start()";
+  const fromClient = lintPlace([shop, node("StarterPlayer.StarterPlayerScripts.Main", "LocalScript", "client", requirer)], ONLY);
+  assert.deepEqual(at(fromClient, "D2"), [['ReplicatedStorage["Shop.v2"].Receipts', line, "high"]]);
+  // script.Parent from a sibling whose own path carries [n]
+  const relative = "local Receipts = require(script.Parent.Receipts)\nReceipts.start()";
+  const viaRelative = lintPlace([shop, node('ReplicatedStorage["Shop.v2"].Client[2]', "LocalScript", "client", relative)], ONLY);
+  assert.deepEqual(at(viaRelative, "D2"), [['ReplicatedStorage["Shop.v2"].Receipts', line, "high"]]);
+  // two modules of one name: a require by that name reaches both, as when their paths were equal
+  const twin = (n) => ({ ...shop, path: `ReplicatedStorage.Shop.Receipts[${n}]` });
+  const plain = "local Receipts = require(game:GetService(\"ReplicatedStorage\").Shop.Receipts)\nReceipts.start()";
+  const twins = lintPlace([twin(1), twin(2), node("StarterPlayer.StarterPlayerScripts.Main", "LocalScript", "client", plain)], ONLY);
+  assert.deepEqual(at(twins, "D2"), [["ReplicatedStorage.Shop.Receipts[1]", line, "high"], ["ReplicatedStorage.Shop.Receipts[2]", line, "high"]]);
+  // a client container's child in quotes, or with [n], is still client code
+  assert.equal(clientPath('StarterGui["Shop.v2"].Buy'), true);
+  assert.equal(clientPath("StarterPlayer.StarterPlayerScripts.Main[2]"), true);
+  assert.equal(clientPath('ServerScriptService["StarterGui"].Buy'), false);
 });
 
 // ── D3: the PurchaseId recorded and saved ──

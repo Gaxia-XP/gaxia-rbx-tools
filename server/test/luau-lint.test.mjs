@@ -456,6 +456,24 @@ test("script write of the R3 fixture returns a warning containing R3, after the 
   assert.equal(clean.warnings, undefined);
 });
 
+test("a write by #id or [n] is linted under the path the plugin resolves it to (one resolve_paths call)", async () => {
+  const source = fixture("r3-settings.server.luau");
+  const canonical = { "#i7-3fa9c1": "ServerScriptService.Settings", "#i8-3fa9c1": "StarterPlayer.StarterPlayerScripts.Settings" };
+  const resolve_paths = (p) => ({ resolved: p.paths.map((x) => (canonical[x] ? { path: canonical[x], id: "i7-3fa9c1" } : { path: x, error: "not found", code: "not_found" })) });
+  const calls = [];
+  const answers = (written) => ({
+    resolve_paths: (p) => (calls.push(p.paths), resolve_paths(p)),
+    script_write: { ok: false, written, errors: [{ index: 2, error: "parent not found" }] },
+  });
+  // a partly failed write: the item the plugin lists as written gets its warning, under that path
+  const r = await call({ action: "write", items: [{ path: "#i7-3fa9c1", source }, { path: "ServerScriptService.Other", source }] }, answers([{ path: "ServerScriptService.Settings", hash: "0a1b2c3d" }]));
+  assert.deepEqual(r.warnings?.map((w) => w.slice(0, 41)), ["ServerScriptService.Settings R3 line 16: "]);
+  assert.deepEqual(calls, [["#i7-3fa9c1"]]);
+  // with no type given, a script the id names under a client container is linted as client code: no server-handler rule
+  const client = await call({ action: "write", items: [{ path: "#i8-3fa9c1", source }] }, { resolve_paths, script_write: { ok: true, written: [{ path: "StarterPlayer.StarterPlayerScripts.Settings" }] } });
+  assert.equal(client.warnings, undefined);
+});
+
 test("script edit warnings come from the dry run's post-edit source", async () => {
   const before = fixture("ok-allowlist.server.luau");
   const after = fixture("r3-settings.server.luau");

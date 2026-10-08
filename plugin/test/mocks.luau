@@ -221,7 +221,8 @@ game = setmetatable({ Name = "game" }, { __index = { GetService = function(_, n)
 -- ServerScriptService, ReplicatedStorage) and installs what the plugin code reads
 -- as globals: game, Instance, Content, the services and a task library whose wait
 -- only counts. It returns `tree`: tree.new(class, name, parent, props), tree.refuse(inst,
--- prop) (writes to that property of that instance fail; "Clone": its Clone fails),
+-- prop) (writes to that property of that instance fail; "Clone": its Clone fails;
+-- "Children": nothing can be parented under it),
 -- tree.state(inst), and the logs (tree.recordings, tree.waits, tree.reads: member reads). As in Studio, a CFrame
 -- write moves the parts welded to that part by an enabled WeldConstraint in the place
 -- (by the same offset), and a Position write moves only that part. Defined in a do
@@ -366,6 +367,9 @@ do
             local st = S[inst]
             if st.locked then
                 error(`The Parent property of {st.props.Name} is locked`)
+            end
+            if parent and S[parent].refuse.Children then
+                error(`{st.props.Name} can't be parented under {S[parent].props.Name}`)
             end
             local p = parent
             while p do
