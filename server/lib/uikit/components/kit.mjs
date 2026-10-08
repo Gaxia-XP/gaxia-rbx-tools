@@ -48,6 +48,13 @@ export function makeKit(theme, opts = {}) {
     error(at, problem, fix) {
       kit.errors.push({ at, problem, fix });
     },
+    /** A spec's icon, or undefined when the theme uses words (layout.icons false); then the build says so once. */
+    icon(v) {
+      if (v === undefined || theme.layout?.icons !== false) return v;
+      const note = `icons left out: ${theme.title} uses words`;
+      if (!kit.fixed.includes(note)) kit.fixed.push(note);
+      return undefined;
+    },
     /** Remember which spec path made node `id`'s text (fix.mjs names it in a NEEDS issue). */
     from(id, at, text) {
       kit.origin.set(id, at);

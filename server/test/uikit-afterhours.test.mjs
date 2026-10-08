@@ -248,3 +248,26 @@ test("After Hours tapes in a column keep their character-cut widths", () => {
   }
   assert.deepEqual(kit.fixed, []);
 });
+
+// Round 2, step 13 (DESIGN.md "Iconography: None"): After Hours uses words, so a spec's icons are left out (said once),
+// and a Marker with only an icon is a spec error asking for a label.
+test("After Hours leaves every icon out (buttons, rows, items, markers) and says so once", async () => {
+  const { compileMarker } = await import("../lib/uikit/components/marker.mjs");
+  const { nodes, kit } = build({ use: "Panel", name: "Jobs", title: "Jobs", content: [
+    { use: "ListRow", title: "Fix the fuse", icon: "⚡", value: "1/3" },
+    { use: "ListRow", title: "Find the key", icon: "🔑", value: "0/1" },
+    { use: "Button", label: "Go", icon: "!", style: "primary" }] });
+  assert.deepEqual(nodes.filter((n) => /\/(Glyph|Icon|IconHolder|Image|Token)$/.test(n.attrs?.GaxiaKit ?? "")).map((n) => n.id), []);
+  assert.ok(nodes.filter((n) => n.class === "TextButton").every((n) => !n.props.Text.includes("!")), "no glyph in a label");
+  assert.deepEqual(kit.fixed.filter((f) => /^icons left out/.test(f)), ["icons left out: After Hours uses words"]);
+  const shop = build({ use: "Panel", name: "Shop", title: "Supply", content: [{ use: "ItemGrid", items: [{ name: "Torch", icon: "🔥", price: 5, currency: "Coins" }] }] });
+  assert.ok(!shop.nodes.some((n) => /\/(Glyph|Icon|Image)$/.test(n.attrs?.GaxiaKit ?? "")));
+  const theme = loadTheme("after-hours");
+  const mk = makeKit(theme);
+  const board = { path: "Workspace.Shop", class: "Part", attach: "Workspace.Shop", pos: [0, 2, 0], rot: [1, 0, 0, 0, 1, 0, 0, 0, 1], size: [8, 4, 1], top: 4 };
+  const marker = compileMarker(validate({ use: "Marker", adornee: "Workspace.Shop", label: "EXIT", icon: "!" }, theme).nodes[0], board, mk);
+  assert.ok(!marker.nodes.some((n) => n.attrs?.GaxiaKit === "Marker/Glyph"));
+  assert.deepEqual(mk.fixed, ["icons left out: After Hours uses words"]);
+  const only = validate({ use: "Marker", adornee: "Workspace.Shop", icon: "!" }, theme).errors.map((e) => [e.at, e.problem, e.fix]);
+  assert.deepEqual(only, [["spec.icon", "After Hours markers need a label (icons are left out)", "give the Marker a label (8 characters at most)"]]);
+});

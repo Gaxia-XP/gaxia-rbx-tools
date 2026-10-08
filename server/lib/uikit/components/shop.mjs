@@ -16,8 +16,8 @@ import { addPiece, scaleOf, nameOf, padding, list, r5 } from "./kit.mjs";
 import { pascal } from "../nodes.mjs";
 import { Button } from "./button.mjs";
 import { rarityRole } from "../theme.mjs";
-import { emojiFor, isEmoji } from "../emoji.mjs";
-import { KEEP, ROW_GAP, ICON, GLYPH, EMOJI, CHIP_PAD, ASSET, LOCK, STATE_LABEL, priceOf, chips, down5 } from "./itemgrid.mjs";
+import { KEEP, ROW_GAP, ICON, GLYPH, CHIP_PAD, ASSET, LOCK, STATE_LABEL, priceOf, chips, down5 } from "./itemgrid.mjs";
+import { drawIcon, drawToken, glyphOf, tokensFor } from "./icon.mjs";
 
 const PANE = 0.34; // the detail pane's share of the content row (DESIGN.md: 34%)
 const MAX_COLS = 3; // card columns at the reference size (DESIGN.md: 3)
@@ -155,6 +155,7 @@ export const Shop = {
     });
     t.mod(grid, "UIAspectRatioConstraint", { AspectRatio: r5(c.w / c.h) });
     const ih = c.h - 2 * c.pad;
+    const tokens = tokensFor(m.items, kit);
     m.items.forEach((it, i) => {
       const tier = kit.theme.rarity && it.rarity ? rarityRole(it.rarity) : null;
       const card = addPiece(t, id, "Frame", pascal(it.name, "Item"), "ItemGrid/Card", { LayoutOrder: i + 1 },
@@ -162,14 +163,9 @@ export const Shop = {
       padding(t, card, { l: c.pad, r: c.pad, t: c.pad, b: c.pad }, c.w, c.h);
       list(t, card, { vertical: true, gap: c.gap, along: ih, h: "Center", v: "Top" });
       const locked = it.state === "locked";
-      const stage = addPiece(t, card, "Frame", "Icon", "ItemGrid/Icon", { Size: scaleOf(c.stage, c.stage, c.inner, ih), LayoutOrder: 1 }, kit.skin.fill("stage"));
-      if (it.icon && ASSET.test(it.icon) && !locked) {
-        addPiece(t, stage, "ImageLabel", "Image", "ItemGrid/Image", { Size: [0.8, 0, 0.8, 0], Position: [0.5, 0, 0.5, 0], AnchorPoint: [0.5, 0.5], Image: it.icon, ScaleType: "Fit", BackgroundTransparency: 1, BorderSizePixel: 0 });
-      } else {
-        const glyph = locked ? LOCK : it.icon ?? emojiFor(it.name) ?? Array.from(it.name)[0].toUpperCase();
-        const gh = isEmoji(glyph) && !locked ? EMOJI : GLYPH;
-        addPiece(t, stage, "TextLabel", "Glyph", "ItemGrid/Glyph", { Size: [1, 0, r5(gh / ICON), 0], Position: [0.5, 0, 0.5, 0], AnchorPoint: [0.5, 0.5] }, kit.skin.text("title", "iconText", glyph));
-      }
+      drawIcon(t, card, { Size: scaleOf(c.stage, c.stage, c.inner, ih), LayoutOrder: 1 }, c.stage, locked ? { ...it, icon: undefined } : it, kit,
+        { prefix: "ItemGrid", fill: kit.skin.fill("stage"), token: locked ? undefined : tokens.get(i), glyph: locked ? LOCK : undefined, glyphH: GLYPH / ICON, letter: locked,
+          room: c.pad - kit.sp.inset((kit.theme.stroke.card?.px ?? 2) + kit.skin.textStrokePx("title")) });
       kit.from(addPiece(t, card, "TextLabel", "Title", "ItemGrid/Name", { Size: scaleOf(c.inner, kit.line(c.sizes.name), c.inner, ih), LayoutOrder: 2 },
         kit.skin.text("title", locked ? "textDim" : "text", it.name)), `${n.at}.items[${i}].name`, it.name);
       if (!c.tags) return;
@@ -196,10 +192,12 @@ export const Shop = {
     t.mod(stage, "UIAspectRatioConstraint", { AspectRatio: 1 });
     const locked = it.state === "locked";
     const art = r5(Math.min(ART, 1 - (2 * (kit.sp.inset(2) + 0.25)) / p.stage)); // clear of the stage's rim
-    if (it.icon && ASSET.test(it.icon) && !locked) {
+    const token = locked ? undefined : tokens.get(m.sel);
+    if (token) drawToken(t, stage, token, p.stage, kit, "Shop");
+    else if (it.icon && ASSET.test(it.icon) && !locked) {
       addPiece(t, stage, "ImageLabel", "Image", "Shop/Image", { Size: [art, 0, art, 0], Position: [0.5, 0, 0.5, 0], AnchorPoint: [0.5, 0.5], Image: it.icon, ScaleType: "Fit", BackgroundTransparency: 1, BorderSizePixel: 0 });
     } else {
-      const glyph = locked ? LOCK : it.icon ?? emojiFor(it.name) ?? Array.from(it.name)[0].toUpperCase();
+      const glyph = locked ? LOCK : glyphOf(it);
       addPiece(t, stage, "TextLabel", "Glyph", "Shop/Glyph", { Size: [art, 0, art, 0], Position: [0.5, 0, 0.5, 0], AnchorPoint: [0.5, 0.5] }, kit.skin.text("display", "iconText", glyph));
     }
     let order = 2;

@@ -207,6 +207,7 @@ export function validate(spec, theme) {
     }
     later.forEach((f) => f());
     if (use === "Marker" && out.label === undefined && out.icon === undefined) err(at, "Marker needs label or icon", "add label (8 characters at most) or icon", ex);
+    else if (use === "Marker" && out.label === undefined && theme.layout?.icons === false) err(`${at}.icon`, `${theme.title} markers need a label (icons are left out)`, "give the Marker a label (8 characters at most)", ex);
     if (use === "Group" && Array.isArray(out.content) && out.content.some((c) => ["ItemGrid", "Group", "ListRow", "Tabs"].includes(c.use))) {
       err(`${at}.content`, "a Group holds Buttons, Bars and Texts only", "put the ItemGrid, Group, ListRow or Tabs in the Panel's content instead", ex);
     }

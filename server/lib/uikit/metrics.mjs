@@ -13,7 +13,7 @@ const TABLE = JSON.parse(readFileSync(new URL("./metrics/fonts.json", import.met
 export const FONTS = Object.freeze(Object.keys(TABLE.advance));
 export const MARGIN = 1.05;
 const OTHER = 0.6; // em per non-ASCII character
-const EMOJI = 0.91; // em per emoji, in every font
+export const EMOJI = 0.91; // em per emoji, in every font
 const PICTURE = /\p{Extended_Pictographic}/u;
 const NOTHING = new Set([0x200d, 0xfe0e, 0xfe0f]); // joiner, text and emoji presentation selectors
 

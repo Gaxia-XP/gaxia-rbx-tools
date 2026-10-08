@@ -14,6 +14,7 @@ const ASSET = /^rbxassetid:\/\//;
 
 export const ListRow = {
   measure(n, kit, availW) {
+    n = { ...n, icon: kit.icon(n.icon) };
     const action = n.action ? { use: "Button", label: n.action.label, style: n.action.style, at: `${n.at}.action` } : null;
     const pad = kit.pad("cardPad", action ? kit.skin.strokePx(action.style) : 0);
     const g = kit.gap("s", action ? kit.skin.strokePx(action.style) : 0);
@@ -38,6 +39,7 @@ export const ListRow = {
   },
   /** f: {w, h, pw, ph, order, m} */
   build(t, parent, n, kit, f) {
+    n = { ...n, icon: kit.icon(n.icon) };
     const m = f.m;
     const id = addPiece(t, parent, "Frame", nameOf(n, n.title, "Row", "Row"), "ListRow/Row", { Size: scaleOf(f.w, f.h, f.pw, f.ph), LayoutOrder: f.order ?? 0 }, kit.skin.fill("card", f.h));
     const ih = f.h - 2 * m.pad;

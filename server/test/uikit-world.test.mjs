@@ -135,7 +135,9 @@ for (const th of THEMES) {
     assert.ok(out.world.canvas[0] <= 128 && out.world.canvas[1] <= 72);
     assert.deepEqual(inside(out), []);
     assert.deepEqual(checkWorld([out.world]), []);
-    for (const spec of [{ use: "Marker", adornee: "Workspace.Shop", icon: "!" }, { use: "Marker", adornee: "Workspace.Shop", label: "EXIT" }]) {
+    // A Marker of only an icon is a spec error where the theme uses words (round 2, step 13).
+    const words = loadTheme(th).layout?.icons === false;
+    for (const spec of [{ use: "Marker", adornee: "Workspace.Shop", icon: "!" }, { use: "Marker", adornee: "Workspace.Shop", label: "EXIT" }].filter((x) => x.label || !words)) {
       const one = compile(compileMarker, spec, { ...board(), attach: "Workspace.Shop" }, th);
       assert.deepEqual([one.kit.errors, inside(one)], [[], []]);
     }
@@ -206,7 +208,9 @@ test("the footprint guards a theme with bigger world text would reach", () => {
   const stepped = compileMarker({ use: "Marker", adornee: "Workspace.Board", label: "TREASURE", at: "spec" }, board(), kit);
   assert.deepEqual([kit.errors, kit.fixed], [[], ["Marker: label at 30 px so the marker fits a phone screen"]]);
   assert.ok(stepped.world.canvas[0] <= 128);
-  kit = bigger({ glyph: 80 });
+  // After Hours leaves icons out since round 2, step 13, so the glyph case uses a theme with icons.
+  const GG = loadTheme("gacha-gold");
+  kit = makeKit({ ...GG, world: { ...GG.world, glyph: 80 } });
   compileMarker({ use: "Marker", adornee: "Workspace.Board", icon: "!", at: "spec" }, board(), kit);
   assert.deepEqual(kit.errors, [{ at: "spec", problem: "the marker is 91x91 px and may cover 128x72 px of a 640x360 screen", fix: "shorten the label, or drop the icon" }]);
 });
@@ -224,7 +228,8 @@ test("a long Candy title steps down to fit the phone screen, and says so", () =>
 // bigger nearer (it was those px at any distance).
 test("a marker's label is 22 px and its glyph 36 px at its read distance (round 0: EXIT was 33 px wide on 1080p)", () => {
   for (const th of THEMES) {
-    for (const [spec, text, px] of [[{ label: "EXIT" }, "EXIT", 22], [{ icon: "!" }, "!", 36]]) {
+    const words = loadTheme(th).layout?.icons === false; // no icons there (round 2, step 13)
+    for (const [spec, text, px] of [[{ label: "EXIT" }, "EXIT", 22], [{ icon: "!" }, "!", 36]].filter(([x]) => x.label || !words)) {
       const out = compile(compileMarker, { use: "Marker", adornee: "Workspace.Shop", ...spec }, { ...board(), attach: "Workspace.Shop" }, th);
       const node = out.nodes.find((n) => n.props.Text === text);
       const t = out.world.texts.find((x) => x.path.endsWith(node.id.slice(node.id.indexOf("."))));
@@ -304,7 +309,9 @@ test("a Marker is sized in studs: from 12 studs it is at least 150 px wide on 64
     const root = out.nodes[0];
     assert.ok(root.props.Size[0] > 0 && root.props.Size[2] > 0 && root.props.Size[1] === 0 && root.props.Size[3] === 0, `${th}: sized in studs`);
     const w = (d) => { const r = screenRect(out.world, camAt(out.world, d)); return r.r - r.l; };
-    assert.ok(w(12) >= 150 && w(40) >= 40, `${th}: ${w(12).toFixed(0)} px at 12 studs, ${w(40).toFixed(0)} px at 40`);
+    // Where the theme uses words the example's icon is left out (round 2, step 13): the label alone is about 3/4 as wide.
+    const k = loadTheme(th).layout?.icons === false ? 0.75 : 1;
+    assert.ok(w(12) >= 150 * k && w(40) >= 40 * k, `${th}: ${w(12).toFixed(0)} px at 12 studs, ${w(40).toFixed(0)} px at 40`);
     const bottom = out.world.anchor[1] - out.world.studs[1] / 2;
     assert.ok(bottom >= 4 && bottom - 4 <= 1, `${th}: its bottom is ${(bottom - 4).toFixed(2)} studs over the top`);
     assert.ok(Math.abs(root.props.StudsOffsetWorldSpace[1] - (out.world.anchor[1] - 2)) < 1e-3, th);

@@ -29,6 +29,7 @@ function chipOf(n, kit, G, L) {
 }
 
 export function compileMarker(n, target, kit) {
+  n = { ...n, icon: kit.icon(n.icon) };
   const { theme, skin } = kit;
   const G = theme.world.glyph;
   const name = n.name ?? "Marker";

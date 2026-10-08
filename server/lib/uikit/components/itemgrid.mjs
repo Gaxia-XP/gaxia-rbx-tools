@@ -11,12 +11,11 @@ import { addPiece, scaleOf, nameOf, padding, list, r5 } from "./kit.mjs";
 import { pascal } from "../nodes.mjs";
 import { Button } from "./button.mjs";
 import { rarityRole } from "../theme.mjs";
-import { emojiFor, isEmoji } from "../emoji.mjs";
+import { drawIcon, tokensFor } from "./icon.mjs";
 
 export const KEEP = 48; // one shop window per screen holds every item (round 2); the rest are left out
 export const ICON = 48; // icon tile side
 export const GLYPH = 28; // glyph box height in the tile
-export const EMOJI = 32; // an emoji's box height: a picture fills most of the tile and keeps 4 px clear of its sides, a letter sits in it
 export const CHIP_PAD = 6; // px left and right of a chip's text
 const CARD_MAX = 160; // the widest card on the reference screen
 const CARD_MIN = 96; // the narrowest
@@ -167,20 +166,15 @@ export const ItemGrid = {
     // In a full page the cards stop at the window cap, so a bigger screen fits more columns, centred (A2 §2).
     t.mod(grid, "UISizeConstraint", { MinSize: [CARD_MIN, 0], ...(f.page ? { MaxSize: [r5(c.w * kit.grow), r5(c.h * kit.grow)] } : {}) });
     const ih = c.h - 2 * c.pad;
+    const tokens = tokensFor(m.items, kit);
     m.items.forEach((it, i) => {
       const tier = kit.theme.rarity && it.rarity ? rarityRole(it.rarity) : null;
       const card = addPiece(t, id, "Frame", pascal(it.name, "Item"), "ItemGrid/Card", { LayoutOrder: i + 1 }, kit.skin.fill("card", c.h, { edge: tier ?? undefined }));
       padding(t, card, { l: c.pad, r: c.pad, t: c.pad, b: c.pad }, c.w, c.h);
       list(t, card, { vertical: true, gap: c.gap, along: ih, h: "Center", v: "Top" });
-      const icon = addPiece(t, card, "Frame", "Icon", "ItemGrid/Icon", { Size: scaleOf(ICON, ICON, c.inner, ih), LayoutOrder: 1 }, kit.skin.fill("icon"));
       const locked = it.state === "locked";
-      if (it.icon && ASSET.test(it.icon) && !locked) {
-        addPiece(t, icon, "ImageLabel", "Image", "ItemGrid/Image", { Size: [0.8, 0, 0.8, 0], Position: [0.5, 0, 0.5, 0], AnchorPoint: [0.5, 0.5], Image: it.icon, ScaleType: "Fit", BackgroundTransparency: 1, BorderSizePixel: 0 });
-      } else {
-        const glyph = locked ? LOCK : it.icon ?? emojiFor(it.name) ?? Array.from(it.name)[0].toUpperCase();
-        const gh = isEmoji(glyph) && !locked ? EMOJI : GLYPH;
-        addPiece(t, icon, "TextLabel", "Glyph", "ItemGrid/Glyph", { Size: [1, 0, r5(gh / ICON), 0], Position: [0.5, 0, 0.5, 0], AnchorPoint: [0.5, 0.5] }, kit.skin.text("title", "iconText", glyph));
-      }
+      drawIcon(t, card, { Size: scaleOf(ICON, ICON, c.inner, ih), LayoutOrder: 1 }, ICON, locked ? { ...it, icon: undefined } : it, kit,
+        { prefix: "ItemGrid", fill: kit.skin.fill("icon"), token: locked ? undefined : tokens.get(i), glyph: locked ? LOCK : undefined, glyphH: GLYPH / ICON, letter: locked });
       kit.from(addPiece(t, card, "TextLabel", "Title", "ItemGrid/Name", { Size: scaleOf(c.inner, kit.line(c.sizes.name), c.inner, ih), LayoutOrder: 2 }, kit.skin.text("title", locked ? "textDim" : "text", it.name)), `${n.at}.items[${i}].name`, it.name);
       if (c.tags) {
         const tags = addPiece(t, card, "Frame", "Tags", "ItemGrid/Tags", { Size: scaleOf(c.inner, c.chipH, c.inner, ih), LayoutOrder: 3 }, kit.skin.clear());

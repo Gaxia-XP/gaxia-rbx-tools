@@ -67,8 +67,9 @@ test("owned and equipped swap the Buy button for a chip; locked dims the name an
   const t = loadTheme("gacha-gold"); // Candy Night's cards have no Buy since round 2, step 9 (its case follows)
   const { nodes } = build(shop(ITEMS), t);
   const kinds = (name) => under(nodes, cardOf(nodes, name)).filter(isGuiObject).map((n) => n.attrs.GaxiaKit);
-  assert.deepEqual(kinds("IronSword"), ["ItemGrid/Icon", "ItemGrid/Name", "ItemGrid/Tags", "ItemGrid/Buy"]);
-  assert.deepEqual(kinds("Shield"), ["ItemGrid/Icon", "ItemGrid/Name", "ItemGrid/Tags", "ItemGrid/State"]);
+  // An emoji sits over its tile in a clear holder since round 2, step 13.
+  assert.deepEqual(kinds("IronSword"), ["ItemGrid/IconHolder", "ItemGrid/Name", "ItemGrid/Tags", "ItemGrid/Buy"]);
+  assert.deepEqual(kinds("Shield"), ["ItemGrid/IconHolder", "ItemGrid/Name", "ItemGrid/Tags", "ItemGrid/State"]);
   const state = (name) => under(nodes, cardOf(nodes, name)).find((n) => n.name === "State");
   assert.equal(state("Shield").props.Text, "OWNED");
   assert.equal(state("Bow").props.Text, "EQUIPPED");
@@ -84,7 +85,10 @@ test("a Candy Night card shows owned and equipped as a pill where its price was,
   const t = candyWithRarity();
   const { nodes } = build(shop(ITEMS), t);
   const kinds = (name) => under(nodes, cardOf(nodes, name)).filter(isGuiObject).map((n) => n.attrs.GaxiaKit);
-  for (const name of ["IronSword", "Shield", "Bow", "DragonAxe"]) assert.deepEqual(kinds(name), ["ItemGrid/Icon", "ItemGrid/Name", "ItemGrid/Tags"], name);
+  for (const name of ["IronSword", "Shield", "Bow", "DragonAxe"]) {
+    const icon = name === "DragonAxe" ? "ItemGrid/Icon" : "ItemGrid/IconHolder"; // the lock stays in its tile; an emoji sits over it
+    assert.deepEqual(kinds(name), [icon, "ItemGrid/Name", "ItemGrid/Tags"], name);
+  }
   const state = (name) => deepUnder(nodes, cardOf(nodes, name)).find((n) => n.attrs?.GaxiaKit === "ItemGrid/State");
   assert.deepEqual([state("Shield").props.Text, state("Bow").props.Text], ["OWNED", "EQUIPPED"]);
   assert.equal(state("Bow").props.TextColor3, t.color.chipText);
@@ -135,12 +139,70 @@ test("an item without an icon gets an emoji from its name, a letter when none ma
   assert.deepEqual(["Flashlight", "DirtEgg", "NightVision", "MedKit", "Zorb"].map(glyph), ["🔦", "🥚", "🥽", "🩹", "Z"]);
 });
 
-test("an emoji icon fills more of its tile than a letter", () => {
-  const t = loadTheme("candy-night"); // After Hours' ledger has no icons (round 2, step 4)
-  const { nodes } = build(shop([{ name: "Torch", icon: "🔥" }, { name: "Zorb" }]), t);
-  const glyph = (name) => deepUnder(nodes, cardOf(nodes, name)).find((n) => n.attrs?.GaxiaKit === "ItemGrid/Glyph");
-  assert.equal(glyph("Torch").props.Text, "🔥");
-  assert.ok(glyph("Torch").props.Size[2] > glyph("Zorb").props.Size[2], JSON.stringify([glyph("Torch").props.Size, glyph("Zorb").props.Size]));
+// Round 2, step 13 (dev-r1 cause 6): an emoji drew at about 0.4 of its tile. Its text box is 1.42 x the tile, drawn over
+// the tile in a clear holder (Studio draws an emoji at about 0.6 of its font size, so it fills about 0.85 of the tile).
+test("an emoji's text box is 1.42x its tile (less where its card leaves no room) and sits over it in a clear holder; the card passes every check on every screen", () => {
+  for (const th of ["gacha-gold", "candy-night"]) {
+    const t = loadTheme(th);
+    const { nodes } = build(shop([{ name: "Torch", icon: "🔥", price: 5, currency: "Coins" }, { name: "Zorb", price: 5, currency: "Coins" }]), t);
+    const holder = deepUnder(nodes, cardOf(nodes, "Torch")).find((n) => n.attrs?.GaxiaKit === "ItemGrid/IconHolder");
+    assert.equal(holder?.props.BackgroundTransparency, 1, th);
+    const kids = under(nodes, holder);
+    const tile = kids.find((n) => n.attrs?.GaxiaKit === "ItemGrid/Icon"), glyph = kids.find((n) => n.attrs?.GaxiaKit === "ItemGrid/Glyph");
+    assert.deepEqual([tile?.props.Size, glyph?.props.Text], [[1, 0, 1, 0], "🔥"], th);
+    const b = glyph.props.Size[0];
+    assert.deepEqual(glyph.props.Size, [b, 0, b, 0], th);
+    // Gacha Gold's tile has room around it. Candy Night's stage fills its card, so the box is as big as the card's padding
+    // lets the emoji's predicted ink (0.91 em wide) be.
+    assert.ok(th === "gacha-gold" ? b === 1.42 : b > 1 && b < 1.42, `${th}: box ${b}`);
+    assert.ok(kids.indexOf(glyph) > kids.indexOf(tile), `${th}: the emoji is drawn over its tile`);
+    // A letter stays inside its tile.
+    const letter = deepUnder(nodes, cardOf(nodes, "Zorb")).find((n) => n.attrs?.GaxiaKit === "ItemGrid/Glyph");
+    assert.equal(nodes.find((n) => n.id === letter.parent).attrs.GaxiaKit, "ItemGrid/Icon", th);
+    assert.deepEqual(checkScreenRoot(nodes).map((i) => `${i.code} ${i.id} [${i.screens}] ${i.detail}`), [], th);
+    assert.deepEqual(lintNotes(nodes), [], th);
+  }
+});
+
+// Round 2, step 13: four eggs drew four identical eggs. When three or more items of a grid would show the same emoji, each
+// gets a drawn token in one of the theme's swatch colours (a colour word in its name picks the nearest one).
+const EGGS = ["Fire Egg", "Ice Egg", "Leaf Egg", "Mystery Egg"].map((name) => ({ name, price: 100, currency: "Gems" }));
+test("four items with the same emoji get tokens in four different swatch colours; a colour word picks its swatch (Fire Egg is the red one)", () => {
+  const t = loadTheme("candy-night");
+  const { nodes } = build(shop(EGGS), t);
+  const parts = (name) => deepUnder(nodes, cardOf(nodes, name.replace(" ", "")));
+  const tokens = EGGS.map((e) => parts(e.name).find((n) => n.attrs?.GaxiaKit === "ItemGrid/Token"));
+  const colours = tokens.map((x) => x?.props.BackgroundColor3);
+  assert.equal(new Set(colours).size, 4, JSON.stringify(colours));
+  assert.equal(colours[0], t.colors.error.toUpperCase());
+  const own = new Set(Object.values(t.colors).map((c) => c.toUpperCase()));
+  assert.ok(colours.every((c) => own.has(c)), "theme colours only");
+  for (const [i, x] of tokens.entries()) {
+    const mods = nodes.filter((n) => n.parent === x.id);
+    assert.deepEqual(mods.find((n) => n.class === "UICorner")?.props.CornerRadius, [0.5, 0]);
+    assert.equal(mods.find((n) => n.class === "UIAspectRatioConstraint")?.props.AspectRatio, 0.78);
+    assert.ok(mods.some((n) => n.class === "UIGradient"), "lit from above");
+    assert.equal(mods.filter((n) => n.attrs?.GaxiaKit === "ItemGrid/Spot").length, 2);
+    assert.ok(!parts(EGGS[i].name).some((n) => n.attrs?.GaxiaKit === "ItemGrid/Glyph"), "no emoji under a token");
+  }
+  assert.deepEqual(checkScreenRoot(nodes).map((i) => `${i.code} ${i.id} [${i.screens}] ${i.detail}`), []);
+  assert.deepEqual(lintNotes(nodes), []);
+});
+
+test("two items with the same emoji keep the emoji", () => {
+  const { nodes } = build(shop([...EGGS.slice(0, 2), { name: "Flashlight", price: 5, currency: "Coins" }]), loadTheme("candy-night"));
+  assert.equal(nodes.filter((n) => n.attrs?.GaxiaKit === "ItemGrid/Token").length, 0);
+  assert.deepEqual(nodes.filter((n) => n.attrs?.GaxiaKit === "ItemGrid/Glyph").map((n) => n.props.Text), ["🥚", "🥚", "🔦"]);
+});
+
+// Round 2, step 13 (D04): Roblox draws some emoji (play and arrow symbols, keycaps, enclosed letters) on their own coloured
+// box, which clashes with a button's face: they are left out of Button labels and icons, and reported.
+test("a boxed emoji (a play symbol) is left out of a Button's label and reported", () => {
+  const { nodes, kit } = build({ use: "Panel", name: "Menu", title: "Menu", content: [
+    { use: "Button", label: "▶️ Play", style: "primary" }, { use: "Button", label: "Skip", icon: "⏩", style: "secondary" }] }, loadTheme("gacha-gold"));
+  assert.deepEqual(nodes.filter((n) => n.class === "TextButton" && n.attrs?.GaxiaKit === "Button/Button").map((n) => n.props.Text), ["Play", "Skip"]);
+  assert.deepEqual(kit.fixed.filter((f) => /draws it on its own box/.test(f)), [
+    'Button "▶️ Play": ▶️ left out (Roblox draws it on its own box)', 'Button "Skip": ⏩ left out (Roblox draws it on its own box)']);
 });
 
 test("the catalog offers an emoji as an item's icon, and its shop example gives each item one", async () => {

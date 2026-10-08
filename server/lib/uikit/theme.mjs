@@ -103,6 +103,8 @@ export function checkTheme(raw) {
   if (L.tabs === "segments" && !(hex("plain") && hex("onPlain") && hex("plainEdge"))) out.push("layout.tabs segments: the unselected tabs need the roles plain, onPlain and plainEdge");
   if (L.list != null && !["hairline", "cards"].includes(L.list)) out.push("layout.list: hairline or cards");
   if (L.sign != null && !["plain", "ledger", "board"].includes(L.sign)) out.push("layout.sign: plain, ledger or board");
+  if (L.icons != null && typeof L.icons !== "boolean") out.push("layout.icons: true or false (false: the theme uses words)");
+  if (raw.swatches != null && !(Array.isArray(raw.swatches) && raw.swatches.every((c) => HEX.test(colors[c] ?? "")))) out.push("swatches: a list of the theme's colour names (item tokens)");
   if (L.sign === "ledger" && !(hex("rule") && hex("hairline"))) out.push("layout.sign ledger: needs the roles rule (its tube) and hairline (its row rules)");
   if (L.sign === "board" && !hex("header")) out.push("layout.sign board: its title pill needs the role header");
   if ((L.shop === "ledger" || L.list === "hairline") && !hex("hairline")) out.push("a ledger (layout.shop ledger or layout.list hairline) needs the role hairline");
@@ -215,7 +217,7 @@ export function themeOf(raw) {
     colors: raw.colors, color, font: raw.fonts, text: raw.text, button: raw.button, header: raw.header,
     corner: raw.corner, stroke: raw.stroke ?? {}, textStroke: raw.textStroke ?? null,
     face: raw.face ?? { kind: "flat", shade: 0 }, rim: raw.rim ?? null, lip: raw.lip ?? null, frame: raw.frame ?? null, depth: raw.depth ?? {},
-    rarity, premium: Boolean(raw.roles.premium), layout: raw.layout ?? {}, format: raw.format ?? {},
+    rarity, premium: Boolean(raw.roles.premium), swatches: (raw.swatches ?? []).map((c) => raw.colors[c].toUpperCase()), layout: raw.layout ?? {}, format: raw.format ?? {},
     primaryPerScreen: raw.primaryPerScreen ?? 1, spacing: raw.spacing, world: raw.world,
   });
 }
