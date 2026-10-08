@@ -217,7 +217,7 @@ export function compilePanel(n, kit) {
       Size: scaleOf(innerW, bodyH, innerW, innerH), LayoutOrder: 3, BackgroundTransparency: 1, BorderSizePixel: 0,
       CanvasSize: [0, 0, r5(canvasH / innerH), 0], AutomaticCanvasSize: "None", ScrollBarThickness: BAR, VerticalScrollBarInset: "None",
       ScrollingDirection: "Y", ScrollBarImageColor3: theme.color.textDim,
-    }, ...(fills ? [skin.fill("track")] : [])); // in a page that fills, the scrolling body is a well (A2 §2)
+    }, ...(fills ? [skin.fill("well")] : [])); // in a page that fills, the scrolling body is a well (A2 §2)
     padding(t, body, { l: BAR + 2, r: BAR + 2 }, innerW, canvasH);
   } else {
     body = addPiece(t, panel, "Frame", "Body", "Panel/Body", { Size: scaleOf(innerW, bodyH, innerW, innerH), LayoutOrder: 3 }, skin.clear());

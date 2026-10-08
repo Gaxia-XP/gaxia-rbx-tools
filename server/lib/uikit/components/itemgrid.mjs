@@ -108,7 +108,7 @@ export const ItemGrid = {
       Size: scaleOf(f.w, f.h, f.pw, f.ph), LayoutOrder: f.order ?? 0, BackgroundTransparency: 1, BorderSizePixel: 0,
       ScrollBarThickness: BAR, VerticalScrollBarInset: "None", ScrollingDirection: "Y", AutomaticCanvasSize: "Y", CanvasSize: [0, 0, 0, 0],
       ScrollBarImageColor3: kit.theme.color.textDim,
-    }, ...(f.page ? [kit.skin.fill("track")] : [])); // in a full page, the grid is a well (A2 §2)
+    }, ...(f.page ? [kit.skin.fill("well")] : [])); // in a full page, the grid is a well (A2 §2)
     padding(t, id, { l: m.sb, r: m.sb }, f.w, f.h);
     // In a full page the grid takes the height the other content leaves (A2 §2).
     if (f.page) t.mod(id, "UIFlexItem", { FlexMode: "Fill" });

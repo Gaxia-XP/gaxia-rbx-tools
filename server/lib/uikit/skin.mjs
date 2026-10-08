@@ -16,6 +16,7 @@ const FILLS = {
   danger: { bg: "danger", corner: "button", stroke: "button", edge: "dangerEdge", gradient: true },
   premium: { bg: "premium", corner: "button", stroke: "button", edge: "premiumEdge", gradient: true },
   track: { bg: "track", corner: "bar" },
+  well: { bg: "track", corner: "card" }, // a page's scrolling area: a pill corner on a big box draws an oval
   health: { bg: "health", corner: "bar" },
   energy: { bg: "energy", corner: "bar" },
   xp: { bg: "xp", corner: "bar" },

@@ -173,6 +173,19 @@ test("in a page that fills, the area that fills is a well: a scrolling window dr
   }
 });
 
+// Round 2, step 2: a pill corner on a big ScrollingFrame drew an oval behind Candy Night grids (dev-r1 D02).
+test("in a page that fills, the well's corner is the theme's card radius in px, never a Scale radius", () => {
+  for (const th of THEMES) {
+    for (const [spec, tag] of [[shop(3), "ItemGrid/ItemGrid"], [claimRows(8), "Panel/Body"]]) {
+      const { nodes, theme } = build(spec, th);
+      const [well] = tagged(nodes, tag);
+      const corner = nodes.find((n) => n.parent === well.id && n.class === "UICorner");
+      if (theme.corner.card === 0) assert.equal(corner, undefined, `${th} ${tag}`);
+      else assert.deepEqual(corner?.props.CornerRadius, [0, theme.corner.card], `${th} ${tag}`);
+    }
+  }
+});
+
 test("a window's ItemGrid stays clear: only a page that fills draws a well", () => {
   const { nodes } = build({ ...shop(6), size: "large" });
   assert.equal(tagged(nodes, "ItemGrid/ItemGrid")[0].props.BackgroundTransparency, 1);
