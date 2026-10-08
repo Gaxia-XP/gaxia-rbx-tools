@@ -15,6 +15,7 @@ const FILLS = {
   secondary: { bg: "secondary", corner: "button", stroke: "button", edge: "secondaryEdge", gradient: true },
   danger: { bg: "danger", corner: "button", stroke: "button", edge: "dangerEdge", gradient: true },
   premium: { bg: "premium", corner: "button", stroke: "button", edge: "premiumEdge", gradient: true },
+  plain: { bg: "plain", corner: "button", stroke: "button", edge: "plainEdge", gradient: true }, // a grape button in a Candy Night panel
   track: { bg: "track", corner: "bar" },
   well: { bg: "track", corner: "card" }, // a page's scrolling area: a pill corner on a big box draws an oval
   health: { bg: "health", corner: "bar" },

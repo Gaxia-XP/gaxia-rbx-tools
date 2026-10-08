@@ -152,7 +152,10 @@
   },
   "footer": true,
   "shop": "ledger",
-  "list": "hairline"
+  "list": "hairline",
+  "buttons": {
+   "column": "fit"
+  }
  },
  "format": {
   "price": "pad4"

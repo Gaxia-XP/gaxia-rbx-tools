@@ -34,7 +34,7 @@ export const PAIRS = Object.freeze([
 ]);
 
 /** Button labels sit on a face the theme's UIGradient tints, text and stroke included (probe notes, A1). */
-const BUTTON_PAIRS = new Set(["onPrimary", "onSecondary", "onDanger", "onPremium"]);
+const BUTTON_PAIRS = new Set(["onPrimary", "onSecondary", "onDanger", "onPremium", "onPlain"]);
 
 /** Item rarity tiers, lowest first; a theme gives a colour role for each (rarityCommon, ...) or none. */
 export const RARITY = Object.freeze(["common", "uncommon", "rare", "epic", "legendary", "mythic"]);
@@ -101,6 +101,11 @@ export function checkTheme(raw) {
   if (L.list != null && !["hairline", "cards"].includes(L.list)) out.push("layout.list: hairline or cards");
   if ((L.shop === "ledger" || L.list === "hairline") && !hex("hairline")) out.push("a ledger (layout.shop ledger or layout.list hairline) needs the role hairline");
   if (raw.format?.price != null && raw.format.price !== "pad4") out.push("format.price: pad4, or leave it out for 1,200 Coins");
+  const B = L.buttons;
+  if (B != null && !(["fill", "fit"].includes(B.column) && Object.entries(B.inPanel ?? {}).every(([k, v]) => ["secondary", "danger"].includes(k) && v === "plain"))) {
+    out.push("layout.buttons: column fill or fit; inPanel maps secondary or danger to plain");
+  }
+  if (Object.keys(B?.inPanel ?? {}).length && !(hex("plain") && hex("onPlain") && hex("plainEdge"))) out.push("layout.buttons.inPanel: a plain button needs the roles plain, onPlain and plainEdge");
   const ts = raw.textStroke;
   const strokeOk = ts == null || (typeof ts === "object" && typeof ts.color === "string" && ts.px && typeof ts.px === "object" && !Array.isArray(ts.px));
   if (!strokeOk) out.push("textStroke: needs {color: <role>, px: {<text role>: px}}");
@@ -121,6 +126,7 @@ export function checkTheme(raw) {
     ...PAIRS,
     ...(raw.header?.fill ? [["text", "header", 4.5, ["display", "title"]]] : []),
     ...(raw.roles?.premium && raw.roles?.onPremium ? [["onPremium", "premium", 4.5, ["button"]]] : []),
+    ...(raw.roles?.plain && raw.roles?.onPlain ? [["onPlain", "plain", 4.5, ["button"]]] : []),
     ...(tiers.length === RARITY.length ? tiers.map((r) => [r, "raised", 3, []]) : []), // a card's inner stroke, not text
   ];
   for (const [fg, bg, need, roles] of pairs) {

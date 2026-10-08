@@ -1,7 +1,8 @@
 /**
  * server/lib/uikit/components/group.mjs
  * Group: a row or column of Buttons, Bars and Texts with a theme gap. In a
- * row, Buttons and Texts keep their natural width and Bars share what is left.
+ * row, Buttons and Texts keep their natural width and Bars share what is left;
+ * in a column, a theme may stretch every Button to the column's width.
  */
 import { addPiece, scaleOf, nameOf, list } from "./kit.mjs";
 import { Text } from "./text.mjs";
@@ -29,7 +30,12 @@ export const Group = {
       }
       return { w: availW, h: Math.max(0, ...ms.map((m) => m.h)), k, g, ms };
     }
-    ms = n.content.map((c) => ITEMS[c.use].measure(c, kit, availW));
+    // A theme that fills its columns (Candy Night, Gacha Gold) gives every Button the column's width: one stack.
+    const fill = kit.theme.layout.buttons?.column === "fill";
+    ms = n.content.map((c) => {
+      const m = ITEMS[c.use].measure(c, kit, availW);
+      return fill && c.use === "Button" ? { ...m, w: availW } : m;
+    });
     const k = Math.max(0, ...ms.map((m) => m.k));
     const g = kit.gap(n.gap, k);
     return { w: availW, h: ms.reduce((s, m) => s + m.h, 0) + g * (ms.length - 1), k, g, ms };

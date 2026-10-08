@@ -79,6 +79,29 @@ export function onePrimary(nodes, kit, where) {
   walk(nodes);
 }
 
+/**
+ * Inside a panel a theme may draw some button styles plain (Candy Night: secondary and danger are grape, keeping
+ * red for the close button and gold for prices); say so once per screen.
+ */
+function plainInPanel(nodes, kit, where) {
+  const map = kit.theme.layout.buttons?.inPanel ?? {};
+  const turned = [];
+  const walk = (list) => {
+    for (const c of list) {
+      const b = c.use === "Button" ? c : c.use === "ListRow" ? c.action : null;
+      if (b && map[b.style]) {
+        b.style = map[b.style];
+        turned.push(`"${b.label}"`);
+      }
+      if (c.content) walk(c.content);
+    }
+  };
+  walk(nodes);
+  if (!turned.length) return;
+  const names = turned.length > 1 ? `${turned.slice(0, -1).join(", ")} and ${turned.at(-1)} are` : `${turned[0]} is`;
+  kit.fixed.push(`${where}: ${names} plain (in a panel ${kit.theme.title} draws ${Object.keys(map).join(" and ")} buttons plain)`);
+}
+
 /** Lay out the body rows in a place `w` px wide, without keeping their errors. */
 function trial(kit, f) {
   const n = kit.errors.length;
@@ -98,6 +121,7 @@ export function compilePanel(n, kit) {
   const spec = specJson(n);
   n = JSON.parse(JSON.stringify(n));
   onePrimary(n.content, kit, n.name);
+  plainInPanel(n.content, kit, n.name);
   n.content = runsOfRows(n.content);
   const L = theme.layout;
   const C = contentOf(L);
@@ -132,7 +156,12 @@ export function compilePanel(n, kit) {
     tapes = [...moved.filter((b) => b.style !== "primary"), ...moved.filter((b) => b.style === "primary")];
   }
   const headClose = L.footer ? null : close; // the close button in the header
-  const measureRows = (w) => n.content.map((c) => C[c.use].measure(c, kit, w));
+  // A theme that fills its columns gives a Button in the body the body's width, as in a column Group.
+  const fillButtons = L.buttons?.column === "fill";
+  const measureRows = (w) => n.content.map((c) => {
+    const m = C[c.use].measure(c, kit, w);
+    return fillButtons && c.use === "Button" ? { ...m, w } : m;
+  });
   const probe = trial(kit, () => measureRows(W));
   const kRows = Math.max(0, ...probe.map((m) => m.k));
   const closeK = Math.max(0, ...[headClose, ...tapes].filter(Boolean).map((b) => skin.strokePx(b.style)));
@@ -247,11 +276,13 @@ export function compilePanel(n, kit) {
   const titleRoom = headClose ? innerW - closeM.w - G : innerW;
   if (theme.header.fill) {
     const padX = Math.max(sp.inset(skin.textStrokePx("display")), 0.6 * S);
-    const w = headClose ? Math.min(kit.width("display", n.title, S) + 2 * padX, titleRoom) : innerW;
+    // The band takes the title room, the title centred on it. It sits in a clear bar as wide as that room, so the band
+    // spans its container (a title bar: lint allows a narrow centred title there).
+    const w = titleRoom;
     if (!kit.fits("display", n.title, w - 2 * padX, S)) kit.error(`${n.at}.title`, `"${n.title}" is too wide for the title bar`, `shorten it to at most ${kit.maxChars("display", n.title, w - 2 * padX)} characters`);
-    const title = addPiece(t, header, "TextLabel", "Title", "Panel/Title", { Size: scaleOf(w, headerH, innerW, headerH), Position: [0, 0, 0.5, 0], AnchorPoint: [0, 0.5] },
-      skin.text("display", "text", n.title), skin.fill("header"));
-    if (fills) t.mod(title, "UIAspectRatioConstraint", { AspectRatio: r5(w / headerH) });
+    const bar = addPiece(t, header, "Frame", "TitleBar", "Panel/TitleBar", { Size: scaleOf(w, headerH, innerW, headerH), Position: [0, 0, 0.5, 0], AnchorPoint: [0, 0.5] }, skin.clear());
+    if (fills) t.mod(bar, "UIAspectRatioConstraint", { AspectRatio: r5(w / headerH) });
+    const title = addPiece(t, bar, "TextLabel", "Title", "Panel/Title", { Size: [1, 0, 1, 0] }, skin.text("display", "text", n.title), skin.fill("header"));
     kit.from(title, `${n.at}.title`);
     const v = (headerH - kit.line(S)) / 2;
     padding(t, title, { l: padX, r: padX, t: v, b: v }, w, headerH);

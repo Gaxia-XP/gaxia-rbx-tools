@@ -8,6 +8,7 @@ import { loadTheme } from "../lib/uikit/theme.mjs";
 import { validate } from "../lib/uikit/validate.mjs";
 import { checkScreenRoot, SCREENS } from "../lib/uikit/verify.mjs";
 import { layout } from "../lib/uikit/layout.mjs";
+import { Button } from "../lib/uikit/components/button.mjs";
 
 function build(spec, th = "after-hours") {
   const theme = loadTheme(th);
@@ -233,4 +234,17 @@ test("owned shows a residue OWNED chip instead of the tape; locked dims the labe
   const tape = locked.find((n) => n.attrs.GaxiaKit === "ItemGrid/State");
   assert.deepEqual([tape.class, tape.props.Text, tape.props.BackgroundColor3, tape.props.TextColor3, tape.props.AutoButtonColor], ["TextButton", "[ LOCKED ]", theme.color.chip, theme.color.textDim, false]);
   assert.deepEqual(checkScreenRoot(nodes).map((i) => `${i.code} ${i.id} ${i.detail}`), []);
+});
+
+// Round 2, step 8: Candy Night and Gacha Gold stretch a column of Buttons to the body; After Hours tapes are cut to length.
+test("After Hours tapes in a column keep their character-cut widths", () => {
+  const { nodes, kit } = build({ use: "Panel", name: "Pause", title: "Paused", content: [{ use: "Group", direction: "column", content: [
+    { use: "Button", label: "Resume", style: "primary" }, { use: "Button", label: "Settings" }, { use: "Button", label: "Quit", style: "danger" }] }, { use: "Text", text: "Night 3" }] });
+  const out = layout(nodes, REF);
+  for (const [name, label, style] of [["ResumeButton", "Resume", "primary"], ["SettingsButton", "Settings", "secondary"], ["QuitButton", "Quit", "danger"]]) {
+    const r = out.rects.get(nodes.find((n) => n.name === name).id);
+    const m = Button.measure({ use: "Button", label, style, at: "x" }, kit, 1000);
+    assert.ok(Math.abs(r.r - r.l - m.w) < 0.05, `${name}: ${r.r - r.l} px, its tape is ${m.w}`);
+  }
+  assert.deepEqual(kit.fixed, []);
 });

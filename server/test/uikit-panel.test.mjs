@@ -288,7 +288,7 @@ test("text reaches its design size on the reference screen (boxes leave room for
     assert.equal(size("HPBar.Label"), d("caption"), th);
     assert.equal(size("Level12RangerLabel"), d("title"), th);
     assert.equal(size("HealButton"), d("button"), th);
-    assert.equal(size("Header.Title"), d("display"), th);
+    assert.equal(text.get(out.nodes.find((n) => n.attrs?.GaxiaKit === "Panel/Title").id).size, d("display"), th); // in a title bar since round 2, step 8
   }
   const grid = build(SPECS.grid_small, "gacha-gold");
   const text = layout(grid.nodes, SCREENS[0]).text;
@@ -320,4 +320,60 @@ test("an After Hours medium window grows to 3x at 1920x1080 (the same share of t
   const { nodes } = build({ use: "Panel", name: "Shop", title: "Shop", size: "medium", content: [{ use: "ItemGrid", items: items(6) }] }, "after-hours");
   const w = (s) => { const r = layout(nodes, s).rects.get("Shop.Screen.Panel"); return r.r - r.l; };
   assert.ok(Math.abs(w(hd) / w(SCREENS[0]) - 3) < 1e-3, `${w(hd) / w(SCREENS[0])}x`);
+});
+
+// Round 2, step 8 (dev-r1 cause 7): Candy Night menu buttons of uneven widths in three colours, and a title pill
+// that left most of its header band empty.
+const MENU = { use: "Panel", name: "Pause", title: "Paused", content: [{ use: "Group", direction: "column", content: [
+  { use: "Button", label: "Resume", style: "primary" }, { use: "Button", label: "Settings" }, { use: "Button", label: "Quit", style: "danger" }] }] };
+
+test("a column of three Buttons in a Candy Night panel: all three are the same width, equal to the body's width", () => {
+  for (const th of ["candy-night", "gacha-gold"]) {
+    const { nodes, kit } = build(MENU, th);
+    assert.deepEqual(kit.errors, [], th);
+    for (const s of SCREENS) {
+      const out = layout(nodes, s);
+      const body = out.rects.get("Pause.Screen.Panel.Body");
+      const ws = ["ResumeButton", "SettingsButton", "QuitButton"].map((name) => { const r = out.rects.get(nodes.find((n) => n.name === name).id); return r.r - r.l; });
+      for (const w of ws) assert.ok(Math.abs(w - (body.r - body.l)) < 0.05, `${th} ${s.name}: ${ws.map((x) => x.toFixed(1))} in a ${(body.r - body.l).toFixed(1)} px body`);
+    }
+    // A Button straight in a Panel's content takes the body's width too.
+    const lone = build({ use: "Panel", name: "Daily", title: "Daily", content: [{ use: "Text", text: "Come back tomorrow" }, { use: "Button", label: "OK" }] }, th);
+    const out = layout(lone.nodes, SCREENS[0]);
+    const ok = out.rects.get(lone.nodes.find((n) => n.name === "OKButton").id), body = out.rects.get("Daily.Screen.Panel.Body");
+    assert.ok(Math.abs(ok.r - ok.l - (body.r - body.l)) < 0.05, `${th}: a lone Button is ${ok.r - ok.l} px in a ${body.r - body.l} px body`);
+  }
+});
+
+test("in a Candy Night panel a secondary and a danger Button are grape with an ink outline; the close stays red; the kit says so in fixed", () => {
+  const { nodes, kit, theme } = build(MENU, "candy-night");
+  const btn = (name) => nodes.find((n) => n.name === name);
+  const stroke = (b) => nodes.find((n) => n.parent === b.id && n.class === "UIStroke" && n.props.ApplyStrokeMode === "Border");
+  for (const name of ["SettingsButton", "QuitButton"]) {
+    assert.equal(btn(name).props.BackgroundColor3, theme.colors["surface-raised"], name);
+    assert.equal(btn(name).props.TextColor3, theme.colors["on-surface"], name);
+    assert.equal(stroke(btn(name)).props.Color, theme.colors.outline, name);
+    assert.ok(nodes.some((n) => n.parent === btn(name).id && n.class === "UIGradient"), `${name}: the button face and lip`);
+  }
+  assert.equal(btn("ResumeButton").props.BackgroundColor3, theme.colors.primary);
+  assert.equal(nodes.find((n) => n.attrs?.GaxiaKit === "Panel/Close").props.BackgroundColor3, theme.colors.error);
+  assert.deepEqual(kit.fixed, ['Pause: "Settings" and "Quit" are plain (in a panel Candy Night draws secondary and danger buttons plain)']);
+  // Gacha Gold keeps its colours.
+  const gg = build(MENU, "gacha-gold");
+  assert.equal(gg.nodes.find((n) => n.name === "QuitButton").props.BackgroundColor3, gg.theme.color.danger);
+  assert.deepEqual(gg.kit.fixed, []);
+});
+
+test("a Candy Night header band spans the title room: its right edge is one gap from the close button, and the title text is centred on it", () => {
+  const { nodes, kit } = build({ use: "Panel", name: "Pause", title: "Paused", content: [{ use: "Text", text: "Game paused" }] }, "candy-night");
+  const G = kit.gap("m", kit.skin.strokePx("danger"));
+  for (const s of SCREENS) {
+    const out = layout(nodes, s);
+    const band = out.rects.get("Pause.Screen.Panel.Header.TitleBar.Title"), close = out.rects.get(nodes.find((n) => n.attrs?.GaxiaKit === "Panel/Close").id);
+    const header = out.rects.get("Pause.Screen.Panel.Header");
+    const k = (header.r - header.l) / (layout(nodes, SCREENS[0]).rects.get("Pause.Screen.Panel.Header").r - layout(nodes, SCREENS[0]).rects.get("Pause.Screen.Panel.Header").l);
+    assert.ok(Math.abs(band.l - header.l) < 0.05 && Math.abs(close.l - band.r - G * k) < 0.05, `${s.name}: band ${band.l.toFixed(1)}-${band.r.toFixed(1)}, close at ${close.l.toFixed(1)}`);
+    const ink = out.text.get("Pause.Screen.Panel.Header.TitleBar.Title").ink;
+    assert.ok(Math.abs((ink.l + ink.r) / 2 - (band.l + band.r) / 2) < 0.05, `${s.name}: the title is off the band's centre`);
+  }
 });

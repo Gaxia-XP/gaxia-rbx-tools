@@ -85,6 +85,9 @@
   "premium": "secondary",
   "onPremium": "on-secondary",
   "premiumEdge": "secondary-outline",
+  "plain": "surface-raised",
+  "onPlain": "on-surface",
+  "plainEdge": "outline",
   "rarityCommon": "rarity-common",
   "rarityUncommon": "primary",
   "rarityRare": "rarity-rare",
@@ -207,7 +210,14 @@
   },
   "footer": false,
   "shop": "grid",
-  "list": "cards"
+  "list": "cards",
+  "buttons": {
+   "column": "fill",
+   "inPanel": {
+    "secondary": "plain",
+    "danger": "plain"
+   }
+  }
  },
  "world": {
   "title": 16,

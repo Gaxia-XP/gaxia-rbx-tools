@@ -24,7 +24,7 @@ export const Button = {
       }
       w = availW;
     }
-    return { w, h, k: kit.skin.strokePx(n.style), S, padX, icon, iconGap };
+    return { w, h, k: kit.skin.strokePx(n.style), S, padX, icon, iconGap, natural: w };
   },
   /** f: {w, h, pw, ph, order, m (the measure), name?, tag?} */
   build(t, parent, n, kit, f) {
@@ -34,12 +34,14 @@ export const Button = {
       kit.skin.text("button", ON[n.style], shown(n)),
       kit.skin.fill(n.style, f.h));
     const v = (f.h - kit.line(m.S)) / 2;
-    padding(t, id, { l: m.padX + m.icon + m.iconGap, r: m.padX, t: v, b: v }, f.w, f.h);
+    // A button stretched past its label's width (a column that fills) keeps its icon beside the label, both centred.
+    const extra = m.icon ? Math.max(0, f.w - m.natural) / 2 : 0;
+    padding(t, id, { l: extra + m.padX + m.icon + m.iconGap, r: extra + m.padX, t: v, b: v }, f.w, f.h);
     t.mod(id, "UISizeConstraint", { MinSize: [44, 44] });
     kit.from(id, `${n.at}.label`);
     if (m.icon) {
       // Children sit in the padded box, so the icon steps back into the left padding.
-      const cw = f.w - 2 * m.padX - m.icon - m.iconGap, ch = kit.line(m.S);
+      const cw = f.w - 2 * (extra + m.padX) - m.icon - m.iconGap, ch = kit.line(m.S);
       addPiece(t, id, "ImageLabel", "Icon", "Button/Icon", {
         Size: scaleOf(m.icon, m.icon, cw, ch), Position: [r5(-(m.icon + m.iconGap) / cw), 0, 0.5, 0], AnchorPoint: [0, 0.5],
         Image: n.icon, ScaleType: "Fit", BackgroundTransparency: 1, BorderSizePixel: 0,

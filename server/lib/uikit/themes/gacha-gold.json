@@ -205,7 +205,10 @@
   },
   "footer": false,
   "shop": "grid",
-  "list": "cards"
+  "list": "cards",
+  "buttons": {
+   "column": "fill"
+  }
  },
  "world": {
   "title": 16,
