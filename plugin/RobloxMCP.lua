@@ -5494,6 +5494,7 @@ local LINT_RULES = {
     { pattern = "Instance%.new%s*%(%s*[\"'][%w_]+[\"']%s*,", message = "Instance.new(class, parent) is slow; set Parent after the properties" },
     { pattern = "%f[%w_]getfenv%s*%(", message = "getfenv disables Luau optimizations" },
     { pattern = "%f[%w_]setfenv%s*%(", message = "setfenv disables Luau optimizations" },
+    { pattern = ":InvokeClient%s*%(", message = "InvokeClient: a client can hang the server; use a RemoteEvent" },
 }
 
 local function lintSource(source: string): { string }
@@ -6472,7 +6473,14 @@ handlers.script_edit = function(payload, preview: boolean?)
         out.around_last_edit = table.concat(snippet, "\n")
         out.syntax_error = info.syntax_error
         out.matched = info.matched
-        out.warnings = if r.warning then { r.warning } else nil
+        -- the same warnings as script_write: the write's own, then lintSource's on the new text
+        local warnings = if r.warning then { r.warning } else {}
+        for _, w in ipairs(lintSource(r.after)) do
+            if #warnings < 30 then
+                table.insert(warnings, `{path} {w}`)
+            end
+        end
+        out.warnings = if #warnings > 0 then warnings else nil
         out.note = if merged then "the script changed while writing; the edits were applied to its newer text" else nil
         return out
     end)
@@ -13039,6 +13047,185 @@ handlers.asset_release = function(payload)
     end)
 end
 
+-- -- script lint's feed (gameplay-01): asset_collect with scripts_only --
+-- Every script under the roots (path, class, where it runs, its text) and every
+-- remote, for the server's rules (server/lib/luau-lint.mjs), with a collect's
+-- budget, node cap, string escaping and paging. Nothing here judges the code.
+local collectScriptsOnly: (any) -> any
+do
+
+-- The roots when the call names none: script_grep's services and four more.
+local LINT_ROOTS = {
+    "Workspace", "ReplicatedStorage", "ServerScriptService", "ServerStorage", "StarterGui", "StarterPack", "StarterPlayer",
+    "Lighting", "SoundService", "ReplicatedFirst", "Teams", "Chat", "TextChatService",
+}
+
+-- Where a script runs: "module", "inert" (disabled, or where placementWarning
+-- says it can't run), "client" or "server", from its container, RunContext and Enabled.
+local function scriptRuns(inst: Instance): string
+    if inst:IsA("ModuleScript") then
+        return "module"
+    end
+    local okEnabled, enabled = readProp(inst, "Enabled")
+    if okEnabled and enabled == false then
+        return "inert"
+    end
+    local function under(name: string): boolean
+        local ok, svc = pcall(function()
+            return game:FindService(name)
+        end)
+        if not ok or not svc then
+            return false
+        end
+        return inst:IsDescendantOf(svc)
+    end
+    if inst:IsA("LocalScript") then
+        if under("ServerScriptService") or under("ServerStorage") or under("ReplicatedStorage") then
+            return "inert"
+        end
+        if under("Workspace") and not inst:FindFirstAncestorWhichIsA("Tool") then
+            return "inert"
+        end
+        return "client"
+    end
+    local okCtx, ctx = readProp(inst, "RunContext")
+    if okCtx and ctx == Enum.RunContext.Server then
+        return "server"
+    elseif okCtx and ctx == Enum.RunContext.Client then
+        return if under("ServerScriptService") or under("ServerStorage") then "inert" else "client"
+    end
+    if under("ReplicatedStorage") or under("ServerStorage") or under("StarterPlayer") or under("StarterGui") or under("ReplicatedFirst") or under("StarterPack") then
+        return "inert"
+    end
+    return "server"
+end
+
+-- The script's place among its siblings of the same name (1-based), or nil when the name is unique.
+local function siblingOrdinal(inst: Instance): number?
+    local parent = inst.Parent
+    if not parent then
+        return nil
+    end
+    local n, at = 0, nil
+    for _, sib in parent:GetChildren() do
+        if sib.Name == inst.Name then
+            n += 1
+            if sib == inst then
+                at = n
+            end
+        end
+    end
+    return if n > 1 then at else nil
+end
+
+-- One node: {i, class, path} for a remote; a script adds run_context, enabled,
+-- runs, script_id (MCP_ScriptId), ordinal and source, or source_unreadable;
+-- source_truncated and invalid_utf8 mark what the cap cut or escaped.
+local function lintNode(inst: Instance, i: number): any
+    local node: any = { i = i, class = inst.ClassName, path = vetPath(inst) }
+    if not inst:IsA("LuaSourceContainer") then
+        return node
+    end
+    local okCtx, ctx = readProp(inst, "RunContext")
+    node.run_context = if okCtx and typeof(ctx) == "EnumItem" then ctx.Name else nil
+    local okEnabled, enabled = readProp(inst, "Enabled")
+    node.enabled = if okEnabled and type(enabled) == "boolean" then enabled else nil
+    node.runs = scriptRuns(inst)
+    local id = inst:GetAttribute("MCP_ScriptId")
+    node.script_id = if type(id) == "number" then id elseif type(id) == "string" then (vetString(id, 64)) else nil
+    node.ordinal = siblingOrdinal(inst)
+    local src = readScriptSource(inst)
+    if src then
+        local text, cut, bad = vetString(src, VET_SOURCE_CAP)
+        node.source = text
+        node.source_truncated = if cut then true else nil
+        node.invalid_utf8 = if bad then true else nil
+    else
+        node.source_unreadable = true
+    end
+    return node
+end
+
+-- The scripts and remotes under the roots (payload.roots, else LINT_ROOTS),
+-- depth first and each once, and the roots that didn't resolve.
+local function lintTargets(payload: any): ({ Instance }, { string })
+    local roots: { Instance } = {}
+    local missing: { string } = {}
+    if type(payload.roots) == "table" and #payload.roots > 0 then
+        for _, p in payload.roots do
+            local inst = if type(p) == "string" then resolvePath(p) else nil
+            if inst and inst ~= game then
+                table.insert(roots, inst)
+            else
+                table.insert(missing, tostring(p))
+            end
+        end
+    else
+        for _, name in LINT_ROOTS do
+            local ok, svc = pcall(function()
+                return game:FindService(name)
+            end)
+            if ok and svc then
+                table.insert(roots, svc)
+            end
+        end
+    end
+    local list: { Instance } = {}
+    local seen: { [Instance]: boolean } = {}
+    for _, root in roots do
+        local all = root:GetDescendants()
+        table.insert(all, 1, root)
+        for _, inst in all do
+            if not seen[inst] and (inst:IsA("LuaSourceContainer") or inst:IsA("BaseRemoteEvent") or inst:IsA("RemoteFunction")) then
+                seen[inst] = true
+                table.insert(list, inst)
+            end
+        end
+    end
+    return list, missing
+end
+
+-- asset_collect {scripts_only: true, roots?, cursor?, mark?}: one page of the
+-- feed, paged by `cursor` and `mark` as a collect is.
+local function collectScripts(payload: any): any
+    local list, missing = lintTargets(payload)
+    local start = 1
+    if payload.cursor ~= nil then
+        local n = tonumber(payload.cursor)
+        local prev = if n and n == math.floor(n) and n >= 2 and n <= #list then list[n - 1] else nil
+        if not prev or type(payload.mark) ~= "string" or prev:GetDebugId() ~= payload.mark then
+            return { error = "the cursor doesn't match the place's scripts (they changed since the last page): lint again" }
+        end
+        start = n :: number
+    end
+    local c = newVetCollect(function(v: any): string
+        return HttpService:JSONEncode(v)
+    end, nil, VET_MAX_NODES)
+    local nextCursor: number? = nil
+    local i = start
+    while i <= #list do
+        local node = lintNode(list[i], i)
+        if not vetAddNode(c, node) then
+            if #c.nodes == 0 then
+                -- one script over the whole budget: send it unread, and go on after it
+                table.insert(c.nodes, {
+                    i = i, class = node.class, path = (vetCut(node.path or "", 1000)), runs = node.runs,
+                    source_unreadable = if node.runs then true else nil, truncated = true,
+                })
+                i += 1
+            end
+            nextCursor = if i <= #list then i else nil
+            break
+        end
+        i += 1
+    end
+    local mark = if nextCursor then list[nextCursor - 1]:GetDebugId() else nil
+    return { ok = true, scripts_only = true, nodes = c.nodes, total = #list, cursor = nextCursor, mark = mark, missing = if #missing > 0 then missing else nil }
+end
+
+collectScriptsOnly = collectScripts
+end
+
 -- asset_collect {path, cursor?, mark?}: collects the subtree at `path` in place
 -- for the judge, depth first. A page stops at the byte budget or the node cap;
 -- `cursor` is the index of the first node not sent (nil when done) and `mark`
@@ -13046,6 +13233,9 @@ end
 -- (the subtree changed) is an error. Nodes whose parent is in an earlier page
 -- carry `base`, their parent's path.
 handlers.asset_collect = function(payload)
+    if payload.scripts_only == true then
+        return collectScriptsOnly(payload)
+    end
     local root = resolvePath(payload.path)
     if not root then
         return { error = "path not found: " .. tostring(payload.path) }

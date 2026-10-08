@@ -20,12 +20,18 @@
  * it (the agent's own `approve` can't skip that dialog), and otherwise from the
  * call's `approve` list, which the agent may set only after the user agreed in
  * chat. A tripwire against accidents and injected instructions, not a sandbox.
+ *
+ * Beside the check, a worker of its own lints what script write and script
+ * edit write with script lint's single-file remote rules (lib/luau-lint.mjs,
+ * gameplay-01): the high issues come back in the result's `warnings`
+ * (withGuard), never blocking. A slow or failed lint only loses them.
  */
 import { isMainThread, parentPort, workerData } from "node:worker_threads";
 import {
   RULES, analyze, callArgs, closeOf, excerptOf, inWorker, judgeBudgetMs, numberValue, receiverOf, scriptFindings, stringBody, tokenize, unwrapped,
 } from "./vet.mjs";
 import { itemPath, normScriptPath } from "./script-hashes.mjs";
+import { WARNINGS_CAP, lintBudgetMs } from "./luau-lint.mjs";
 import { APPROVE_CAPABILITIES } from "../tools.mjs";
 
 /** The capabilities `approve` may name (the tools' schema enum): each blocks a call until approved. */
@@ -886,28 +892,34 @@ const shape = ({ capability, path, line, excerpt, why }) => ({ capability, path,
  * elicitation) and is null when the client can't or ROBLOX_MCP_ELICIT=0.
  * `label` names the call for the user ("script run"). Returns {refuse: result}
  * to return as is, or {payload} to send, with approved/approved_by when a
- * capability was approved and warnings for guard_warnings.
+ * capability was approved and warnings for guard_warnings. `judgeMs` and
+ * `lintMs` (tests) set the check's and the write lint's time budgets.
  *
  * script edit judges the edited text but blocks only on what the edit adds: a
  * finding the text it edited already had (same capability, line text and
  * reason) comes back as a warning instead.
  */
-export async function guardCall(command, payload, approve, { send, elicit = null, label = command, judgeMs, elicitMs = ELICIT_TIMEOUT_MS } = {}) {
+export async function guardCall(command, payload, approve, { send, elicit = null, label = command, judgeMs, lintMs, elicitMs = ELICIT_TIMEOUT_MS } = {}) {
   if (!GUARDED_COMMANDS.has(command) || !payload || typeof payload !== "object") return { payload };
   const { sources, props, deep } = payloadSources(command, payload);
   if (deep) return { refuse: guardFailed(`the payload is nested more than ${MAX_DEPTH} levels deep`) };
   let out = { payload };
   const bases = [];
+  // what script lint's write hook reads: each written text (script edit's after the edit)
+  const lint = command === "script_write" ? lintItems(payload) : [];
   if (command === "script_edit") {
     const dry = await send("script_edit_preview", payload);
     const stop = previewStop(dry);
     if (stop) return { refuse: stop };
     const path = normScriptPath(dry.path ?? payload.path);
     sources.push({ path, source: dry.source, run: false, replaces: true });
+    lint.push({ path, source: dry.source });
     if (typeof dry.base === "string") bases.push({ path, source: dry.base, run: false });
     // the text it edited, by hash: what Studio stores is exactly what was judged
     out = { payload: { path: payload.path, edits: payload.edits, force: payload.force === true, expected_hash: dry.base_hash } };
   }
+  // the lint runs beside the check, on its own budget: it can't time the check out
+  const linting = lint.length ? inWorker(new URL("./luau-lint.mjs", import.meta.url), { writeLintJob: true, sources: lint }, lintMs ?? lintBudgetMs(lint)) : null;
   let scan = { findings: [], warnings: [], receipts: [] };
   if (sources.length) {
     const r = await inWorker(new URL(import.meta.url), { guardJob: true, sources, bases }, judgeMs ?? judgeBudgetMs([...sources, ...bases]));
@@ -934,7 +946,25 @@ export async function guardCall(command, payload, approve, { send, elicit = null
   }
   const warnings = [...warned, ...(await receiptWarnings(scan.receipts, send))].map(shape);
   if (warnings.length) out.warnings = warnings;
+  const linted = linting ? await linting : null;
+  if (Array.isArray(linted?.result) && linted.result.length) out.lint = linted.result;
   return out;
+}
+
+// script write's items as script lint reads them: {path, source, type}.
+function lintItems(payload) {
+  const items = Array.isArray(payload.items) ? payload.items : [];
+  return items.filter((item) => item && typeof item === "object" && typeof item.source === "string")
+    .map((item) => ({ path: normScriptPath(itemPath(item)), source: item.source, type: typeof item.type === "string" ? item.type : undefined }));
+}
+
+// The lint warnings of the scripts a result says were written: every one
+// when the call succeeded, else those in `written` (script write).
+function lintFor(result, lint) {
+  if (result.error || !lint?.length) return [];
+  if (result.ok === true) return lint.map((l) => l.text);
+  const written = new Set((Array.isArray(result.written) ? result.written : []).map((w) => normScriptPath(String(w?.path ?? ""))));
+  return lint.filter((l) => written.has(l.path)).map((l) => l.text);
 }
 
 /**
@@ -957,15 +987,36 @@ export async function runGuardedCall(command, payload, approve, opts) {
   return withGuard(await opts.send(command, g.payload), g);
 }
 
-/** A plugin result with the guard's record added: approved, approved_by and guard_warnings. */
+// Script lint's warnings on the scripts `result` says were written, after
+// the plugin's own `warnings` (kept whole) up to the plugin's 30; the count
+// that didn't fit goes in warnings_omitted.
+function withLint(result, lintItems) {
+  if (!result || typeof result !== "object" || Array.isArray(result)) return result;
+  const lint = lintFor(result, lintItems);
+  if (!lint.length) return result;
+  const own = Array.isArray(result.warnings) ? result.warnings : [];
+  const room = Math.max(0, WARNINGS_CAP - own.length);
+  const out = { ...result, warnings: [...own, ...lint.slice(0, room)] };
+  if (lint.length > room) out.warnings_omitted = (Number(result.warnings_omitted) || 0) + lint.length - room;
+  return out;
+}
+
+/**
+ * A plugin result with the guard's record added: approved, approved_by and
+ * guard_warnings, and script lint's warnings on the written scripts (withLint;
+ * a fan-out's, on each Studio's result).
+ */
 export function withGuard(result, g) {
-  if (!result || typeof result !== "object" || Array.isArray(result) || (!g.approved && !g.warnings)) return result;
-  const out = { ...result };
+  if (!result || typeof result !== "object" || Array.isArray(result) || (!g.approved && !g.warnings && !g.lint)) return result;
+  let out = { ...result };
   if (g.approved) {
     out.approved = g.approved;
     out.approved_by = g.approved_by;
   }
   if (g.warnings) out.guard_warnings = g.warnings;
+  if (out.fanout === true && Array.isArray(out.results)) {
+    out.results = out.results.map((r) => (r && typeof r === "object" && "result" in r ? { ...r, result: withLint(r.result, g.lint) } : r));
+  } else out = withLint(out, g.lint);
   return out;
 }
 

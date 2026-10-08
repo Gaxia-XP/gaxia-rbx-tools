@@ -85,7 +85,9 @@ end
 local function placementWarning(_inst: any): string?
     return nil
 end
+-- what lintSource reports for any text: nothing unless a test fills it
+local LINT_MOCK: { string } = {}
 local function lintSource(_source: string): { string }
-    return {}
+    return table.clone(LINT_MOCK)
 end
 local handlers: { [string]: (any) -> any } = {}

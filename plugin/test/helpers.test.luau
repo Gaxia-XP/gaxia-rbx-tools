@@ -125,6 +125,8 @@ check("count plain", countPlain("(x)(x)", "(x)") == 2)
 local w = lintSource("wait(1)\ntask.wait(1)\nx:connect(f)\nlocal p = Instance.new(\"Part\", workspace)\n-- wait(2)\nspawn(f)")
 check("lint count", #w == 4, table.concat(w, " | "))
 check("lint no task.wait", not string.find(table.concat(w, "\n"), "line 2"))
+local wi = lintSource("local ok = Remote:InvokeClient(player)\nlocal r = Remote:InvokeServer()")
+check("lint InvokeClient (R9)", #wi == 1 and string.find(wi[1], "line 1: InvokeClient", 1, true) ~= nil, table.concat(wi, " | "))
 
 -- base64
 local function b64(s)

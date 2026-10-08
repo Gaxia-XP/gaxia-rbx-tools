@@ -22,7 +22,7 @@ Each tool is one discipline; `action` picks the operation. A call missing a para
 | `build` | `align`, `drop`, `pivot`, `group`, `csg`, `weld`, `collision`, `voxels`, `scatter`, `lint` |
 | `terrain` | `fill`, `replace`, `clear`, `generate` |
 | `environment` | `apply` (presets + overrides), `inspect` |
-| `script` | `write`, `edit`, `revert`, `check`, `run` |
+| `script` | `write`, `edit`, `revert`, `check`, `lint`, `run` |
 | `ui` | `build`, `style`, `theme`, `lint`, `inspect`, `export` |
 | `animation` | `rig`, `joints`, `create`, `preview`, `stop`, `info`, `publish` |
 | `vfx` | `create`, `emit`, `presets` |
@@ -157,6 +157,7 @@ Every write is one undo step, except `asset insert`: two (the insert, then the v
 - `explore pathfind` and `playtest walk` rarely route across jump gaps. `NoPath` on an obby isn't proof. A default character jumps ~7 studs up and ~8 across.
 - `build lint` paths climb slopes up to 89° (a default Humanoid's MaxSlopeAngle), while `explore pathfind` defaults to 45°. A slope between them is walkable in lint and `NoPath` in pathfind.
 - `script check` catches syntax errors and a few deprecated patterns, not `--!strict` type errors.
+- `script lint` reads every script in the place (or `scope` / `paths`) and checks the RemoteEvent and RemoteFunction handlers against the scripting skill's §4 rules R1–R9: unchecked argument types, keys into player data with no allow-list, numbers with no clamp or range, targets the client chose, no per-player cooldown, role checks only in client code, paid grants a client fires after a purchase prompt, `InvokeClient`. Each issue has its rule, script, line and a hint; R4, R6 and R8 are `heuristic`. It says "N issues found" and never that code is safe: a heuristic, not a proof. `unresolved_remotes` lists remotes it found no handler for (Knit, BridgeNet and similar wire them out of its sight); `summary.truncated` or `skipped` mean it didn't read everything. `-- lint-allow R3` on a line, or on the handler's first line, accepts that rule there. `script write` and `script edit` add the high issues of what they write to `warnings`, after the plugin's own (up to 30 in all; `warnings_omitted` counts the rest).
 - `instance set` refuses `Source` on an existing script: use `script write` or `script edit`, which don't overwrite unsaved or newer changes. `instance create` may still give a new script its `Source`.
 - `playtest console since_seconds` has 1-second granularity; prefer `console clear:true` right before a run.
 - Burst VFX presets (explosion, hit, dust, confetti, light_flash) show nothing until emitted (`vfx emit`). Their emitters carry an `EmitCount` attribute, so scripts play them with `emitter:Emit(emitter:GetAttribute("EmitCount"))`.

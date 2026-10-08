@@ -209,6 +209,68 @@ Every `OnServerEvent` / `OnServerInvoke` validates:
 
 Never trust client-side positions, prices, damage, or timers. Don't use RemoteFunctions server → client (a client can hang the server).
 
+A validated handler: typeof guards with early returns, an allow-list, a clamp and a per-player cooldown.
+
+```luau
+--!strict
+-- ServerScriptService.PotionShop
+const Players = game:GetService("Players")
+const ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+const BuyPotion = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("BuyPotion") :: RemoteEvent
+
+-- the only potions a client may name, and their prices
+const PRICES: { [string]: number } = table.freeze({ Speed = 25, Jump = 40 })
+const MAX_AMOUNT = 10
+const COOLDOWN = 0.5
+
+const lastBuy: { [Player]: number } = {}
+
+BuyPotion.OnServerEvent:Connect(function(player: Player, potion: unknown, amount: unknown)
+	-- rate: one request per COOLDOWN seconds
+	const now = os.clock()
+	const last = lastBuy[player]
+	if last and now - last < COOLDOWN then
+		return
+	end
+	lastBuy[player] = now
+
+	-- types, then the allow-list
+	if typeof(potion) ~= "string" then
+		return
+	end
+	if typeof(amount) ~= "number" or amount ~= amount then
+		return
+	end
+	const price = PRICES[potion]
+	if not price then
+		return
+	end
+	-- range: a whole number from 1 to MAX_AMOUNT
+	const count = math.clamp(math.floor(amount), 1, MAX_AMOUNT)
+
+	-- state: the player can pay
+	const leaderstats = player:FindFirstChild("leaderstats")
+	const coins = if leaderstats then leaderstats:FindFirstChild("Coins") else nil
+	if not coins or not coins:IsA("IntValue") then
+		return
+	end
+	const cost = price * count
+	if coins.Value < cost then
+		return
+	end
+	coins.Value -= cost
+	const owned = player:GetAttribute(`{potion}Potions`)
+	player:SetAttribute(`{potion}Potions`, (if typeof(owned) == "number" then owned else 0) + count)
+end)
+
+Players.PlayerRemoving:Connect(function(player: Player)
+	lastBuy[player] = nil
+end)
+```
+
+`script lint` checks every remote handler in the place against these rules (R1–R9: types, allow-lists, ranges, client-chosen targets, cooldowns, client-only role checks, paid grants without a receipt, InvokeClient). It reports "N issues found" with each rule's line, and `script write` / `script edit` warn on the high ones in what they write. It is a heuristic, not a proof: 0 issues doesn't mean the handler is safe. Where a finding is wrong for the code, `-- lint-allow R3` on that line (or the handler's first line) accepts it.
+
 ## 5. Data (DataStores)
 
 - Load on `PlayerAdded`, save on `PlayerRemoving` and in `game:BindToClose` (loop over players, `task.wait` for the saves).

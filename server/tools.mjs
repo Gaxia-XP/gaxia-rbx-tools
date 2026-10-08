@@ -290,17 +290,18 @@ const SCRIPT = {
   name: "script",
   description:
     "Write and run Luau (read/search scripts: explore tool: read_script, grep).\n" +
-    "• write: `items` = [{path, source, type?, expected_hash?}] (created if missing; type defaults to Script) or [{parent, name, type: Script|LocalScript|ModuleScript, source}]. Items failing the syntax check aren't written unless `force`. Warns on scripts that can't run where placed and on deprecated calls.\n" +
-    "• edit: patch `path` without resending it. `edits`, in order: {find, replace, all?} (exact text; must match once unless all) or {start_line, end_line, text} (end_line = start_line - 1 inserts; empty text deletes). Syntax-checked like write; returns the lines around the last edit.\n" +
+    "• write: `items` = [{path, source, type?, expected_hash?}] (created if missing; type defaults to Script) or [{parent, name, type: Script|LocalScript|ModuleScript, source}]. Items failing the syntax check aren't written unless `force`. Warns on scripts that can't run where placed, deprecated calls and lint's high issues.\n" +
+    "• edit: patch `path` without resending it. `edits`, in order: {find, replace, all?} (exact text; must match once unless all) or {start_line, end_line, text} (end_line = start_line - 1 inserts; empty text deletes). Syntax-checked and warned like write; returns the lines around the last edit.\n" +
     "• revert: put `path` back to `to_hash`, a text the plugin read or wrote this Studio session.\n" +
     "• check: syntax-check `source` or the script at `path`.\n" +
+    "• lint: check the place's remote handlers (R1-R9: unchecked types, keys or numbers, client-chosen targets, no cooldown, client-only role checks, paid grants without a receipt, InvokeClient). `scope`/`paths` narrow it; `-- lint-allow R3` on a line accepts one. Heuristic: \"N issues found\" never means safe.\n" +
     "• run: execute `code` in Edit mode. print() → output; `return x` or a lone expression → return_value as JSON (tables, Vector3s, Colors, Instances as paths). Code that never yields wedges Studio; requiring DataStore modules hangs (test those with playtest run).\n" +
     "Writes to an existing script are refused with source_conflict if it changed since you read it: read_script and writes return `hash`; pass it as `expected_hash` (default: the last hash this session saw).\n" +
     TRIPWIRE,
   inputSchema: {
     type: "object",
     properties: {
-      action: action(["write", "edit", "revert", "check", "run"]),
+      action: action(["write", "edit", "revert", "check", "lint", "run"]),
       items: objs("write: script specs."),
       path: str("edit/revert/check: script path."),
       edits: objs("edit: changes."),
@@ -309,6 +310,11 @@ const SCRIPT = {
       source: str("check: Luau source."),
       code: str("run: Luau."),
       force: bool("write/edit: write despite syntax errors or the session's hash (an expected_hash you pass still holds)."),
+      rules: { type: "array", items: { type: "string", enum: ["remotes", "receipts", "data"] }, description: "lint: rule families (default: all shipped)." },
+      scope: str("lint: subtree (default: the game services)."),
+      paths: strs("lint: subtrees."),
+      min_severity: { type: "string", enum: ["low", "medium", "high"], description: "lint: lowest severity listed." },
+      max_issues: num("lint: cap (default 200)."),
       approve: APPROVE,
     },
     required: ["action"],
