@@ -825,7 +825,7 @@ test("D3 reads the record where it is kept: pcall(store.Op, store, ...), a wrapp
   assert.match(d3[0].hint, /recorded but never checked/);
 });
 
-test("D7: a session table filled only after the load succeeded, or a safeToSave flag, guards the save; a table filled on failure too doesn't", () => {
+test("D7: a session table filled only after the load succeeded, or a safeToSave flag, guards the save (also when the save's local reuses a name); a table filled on failure too doesn't", () => {
   const head = ["local DataStoreService = game:GetService(\"DataStoreService\")", PLAYERS, "local dataStore = DataStoreService:GetDataStore(\"Coins\")"];
   const filledOnLoad = S("ServerScriptService.Data", ...head,
     "local sessionData = {}",
@@ -857,7 +857,24 @@ test("D7: a session table filled only after the load succeeded, or a safeToSave 
     "\tif not safeToSave[player] then return end",
     "\tpcall(function() dataStore:SetAsync(player.UserId, coinsOf[player]) end)",
     "end)");
-  for (const n of [filledOnLoad, safeToSave]) assert.deepEqual(at(lintPlace([n], ONLY), "D7"), [], n.source);
+  // the load's local and the save's are both `data`: the guard reads the save's
+  const reused = S("ServerScriptService.Data", ...head,
+    "local sessionData = {}",
+    "Players.PlayerAdded:Connect(function(player)",
+    "\tlocal ok, data = pcall(function() return dataStore:GetAsync(player.UserId) end)",
+    "\tif not ok then",
+    "\t\tplayer:Kick(\"Data failed to load\")",
+    "\t\treturn",
+    "\tend",
+    "\tsessionData[player] = data or { Coins = 0 }",
+    "end)",
+    "local function save(player)",
+    "\tlocal data = sessionData[player]",
+    "\tif not data then return false end",
+    "\treturn pcall(function() dataStore:UpdateAsync(player.UserId, function() return data end) end)",
+    "end",
+    "Players.PlayerRemoving:Connect(save)");
+  for (const n of [filledOnLoad, safeToSave, reused]) assert.deepEqual(at(lintPlace([n], ONLY), "D7"), [], n.source);
   const always = S("ServerScriptService.Data", ...head,
     "local sessionData = {}",
     "Players.PlayerAdded:Connect(function(player)",
