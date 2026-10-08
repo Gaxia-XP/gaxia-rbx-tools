@@ -128,7 +128,7 @@ async ensureBroker({ port, host="127.0.0.1", authToken, brandPrefix, sessionId }
   const { server, won, errno } = await tryListenBroker({ port, host, authToken, brandPrefix });
   if (won) return connectLocal({ server, core, sessionId });   // in-proc; submit() short-circuits, no loopback
   if (errno && errno !== "EADDRINUSE") throw fatal(errno);      // unexpected → fatal
-  // STEP B — lost the bind (EADDRINUSE): someone owns (or is mid-binding) the port.
+  // STEP B — lost the bind (EADDRINUSE): someone owns (or is mid-binding) the port, or, on Linux, both binds failed and nobody does.
   for (let i = 0; i < CONNECT_RETRIES; i++) {                   // 20×50ms ≈ 1s covers winner's listen-attach gap
     const client = await connect({ port, host, authToken, sessionId });  // validates GET /health (§3.3)
     if (client) return client;
@@ -484,8 +484,8 @@ Same `createBroker`/`createBrokerClient`/`createRegistry`/`createCommandQueue` o
 | # | Scenario | Handling |
 |---|---|---|
 | 1 | Single session + single studio, zero config | In-proc leader (direct bind); `maybeAutoPair` 1×1 silently; `via:"pair"` thereafter. One process. **Byte-identical + identical latency to today.** |
-| 2 | Two sessions start same ms | Kernel: exactly one `listening`/one `EADDRINUSE` on a **direct** bind. Winner→in-proc; loser→STEP B connect (1 s retry covers the listen-attach gap). |
-| 3 | Loser connects in the bind gap → ECONNREFUSED | STEP B retries 20×50 ms; else STEP C spawns detached + 2 s connect; only then fatal. |
+| 2 | Two sessions start same ms | Kernel: at most one `listening` on a **direct** bind; on Linux both can get `EADDRINUSE` (§3.2). Winner→in-proc; loser→STEP B connect (1 s retry covers the listen-attach gap), binding again whenever no broker answers. |
+| 3 | Loser connects in the bind gap → ECONNREFUSED | STEP B retries 20× (connect, then bind again, 25–75 ms jitter); else STEP C spawns detached + 2 s connect; only then fatal. |
 | 4 | Port held by an **unrelated** process | `/health` role/proto mismatch → FATAL exit 1. Never spawns on a different port. |
 | 4b | Port held by an **older same-family** server | `/health` `{ok:true}` w/o role/proto → clear "restart older server" error; no competitor spawned. |
 | 5 | In-proc leader's host session exits with other FEs attached (v1, no promotion) | Attached FEs hit ECONNREFUSED → re-election; a survivor re-elects. ~2–2.5 s blip. |

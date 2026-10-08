@@ -427,9 +427,13 @@ test("both FEs lose the bind and the port frees up — STEP B binds again, exact
   const elect = (sessionId) => ensureBroker({ port, host: "127.0.0.1", authToken: "", brandPrefix: "[t]", sessionId });
   const conns = [];
   try {
-    const both = Promise.all([elect("cccccccc-cccc-cccc-cccc-cccccccc0001"), elect("cccccccc-cccc-cccc-cccc-cccccccc0002")]);
+    // allSettled: when one FE throws, the other's in-proc server still gets closed below,
+    // or its listener would keep node --test from exiting.
+    const both = Promise.allSettled([elect("cccccccc-cccc-cccc-cccc-cccccccc0001"), elect("cccccccc-cccc-cccc-cccc-cccccccc0002")]);
     setTimeout(() => holder.close(), 150);
-    conns.push(...(await both));
+    const settled = await both;
+    for (const s of settled) if (s.status === "fulfilled") conns.push(s.value);
+    assert.deepEqual(settled.filter((s) => s.status === "rejected").map((s) => String(s.reason)), [], "both FEs elected without an error");
     const roles = conns.map((c) => c.role).sort();
     const seen = JSON.stringify(conns.map((c) => ({ role: c.role, brokerId: c.brokerId })));
     assert.deepEqual(roles, ["client", "inproc"], `one leader, one client (${seen})`);
