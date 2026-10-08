@@ -28,15 +28,22 @@ function section(from, to) {
 const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 // One declaration at column 0: a `local function` up to its closing `end`, or
-// a `local` value (a multi-line table up to its closing brace).
+// a `local` value (a multi-line table up to its closing brace, or a long
+// string up to its closing bracket).
 function grab(name) {
   const fn = new RegExp(`^local function ${escape(name)}\\b[\\s\\S]*?^end\\n`, "m").exec(src);
   if (fn) return fn[0];
   const value = new RegExp(`^local ${escape(name)}\\b[^\\n]*\\n`, "m").exec(src);
   if (!value) throw new Error(`${name} not found in the plugin`);
   const line = value[0];
-  if ((line.match(/\{/g) || []).length <= (line.match(/\}/g) || []).length) return line;
   const rest = src.slice(value.index + line.length);
+  const long = /\[(=*)\[\n$/.exec(line);
+  if (long) {
+    const close = rest.indexOf(`]${long[1]}]\n`);
+    if (close < 0) throw new Error(`end of ${name} not found`);
+    return line + rest.slice(0, close + long[1].length + 3);
+  }
+  if ((line.match(/\{/g) || []).length <= (line.match(/\}/g) || []).length) return line;
   const close = /^\}\)?\n/m.exec(rest);
   if (!close) throw new Error(`end of ${name} not found`);
   return line + rest.slice(0, close.index + close[0].length);
@@ -164,6 +171,19 @@ export const chunks = {
   ].join("\n"),
   // asset info and plugin info: the creator fields asset kit_audit compares, against a fake MarketplaceService and game.
   assetinfo: () => [read(join(here, "asset-info.mocks.luau")), ...["get_asset_info", "plugin_info"].map(handler), read(join(here, "asset-info.test.luau"))].join("\n"),
+  // playtest run client_code: the injected scripts' guards and channel, the safe encoder, leftover cleanup around a run,
+  // and the refusal while a test that playtest start began still runs.
+  clientrun: () => [
+    read(join(here, "client-run.mocks.luau")),
+    ...["playTestsStartedHere", "TEST_SCRIPT_NAME", "CLIENT_PREFIX", "CHAN_PREFIX", "clearRunLeftovers"].map(grab), // shared helpers
+    ...["callWithTimeout", "countedTest"].map(grab),
+    // the pre-playtest snapshot the handlers take first is tested in the checkpoint chunk
+    "local function prePlaytestCheckpoint(): (any) -> any return function(r: any): any return r end end",
+    handler("start_stop_play"),
+    ...["SAFE_TEXT_SOURCE", "SERVER_RUNNER_SOURCE", "CLIENT_RUNNER_SOURCE", "fillTemplate", "buildTestRunner", "buildClientRunner"].map(grab),
+    handler("run_script_in_play_mode"),
+    read(join(here, "client-run.test.luau")),
+  ].join("\n"),
   // build lint: the scene checks' geometry, plain Luau.
   scene: () => [read(join(here, "mocks.luau")), ...SCENE_HELPERS.map(grab), read(join(here, "scene.test.luau"))].join("\n"),
   // mesh kit: the geometry behind the mesh tool; the same chunk minus the mocks runs inside Studio.

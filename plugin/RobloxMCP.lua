@@ -1604,6 +1604,46 @@ local function writeScriptSource(s: Instance, computeNew: (string) -> (string?, 
     return { before = before, after = after, warning = warning }
 end
 
+-- Play tests that `playtest start` started from this copy of the plugin and
+-- that still run. This is the Edit copy, whose RunService:IsRunning() stays
+-- false during a test, so `playtest run` reads this to refuse a second test.
+local playTestsStartedHere = 0
+
+-- What `playtest run` injects (gameplay-03): the server runner, and with
+-- client_code a client runner `__MCP_Client_<nonce>` in StarterPlayerScripts
+-- and its channel `__MCP_Chan_<nonce>` in ReplicatedStorage.
+local TEST_SCRIPT_NAME = "MCPTestScript"
+local CLIENT_PREFIX = "__MCP_Client_"
+local CHAN_PREFIX = "__MCP_Chan_"
+
+-- Deletes what earlier runs left in the open place (a crash or a plugin
+-- reload mid-run, a copy saved mid-run); returns how many. `playtest run`
+-- calls it before and after each run, and `playtest start` before its test.
+local function clearRunLeftovers(): number
+    local removed = 0
+    for _, child in game:GetService("ServerScriptService"):GetChildren() do
+        if child.Name == TEST_SCRIPT_NAME then
+            child:Destroy()
+            removed += 1
+        end
+    end
+    local containers: { Instance } = { game:GetService("ReplicatedStorage") }
+    local starterScripts = game:GetService("StarterPlayer"):FindFirstChildOfClass("StarterPlayerScripts")
+    if starterScripts then
+        table.insert(containers, starterScripts)
+    end
+    for _, container in containers do
+        for _, child in container:GetChildren() do
+            local name = child.Name
+            if string.sub(name, 1, #CLIENT_PREFIX) == CLIENT_PREFIX or string.sub(name, 1, #CHAN_PREFIX) == CHAN_PREFIX then
+                child:Destroy()
+                removed += 1
+            end
+        end
+    end
+    return removed
+end
+
 -- ---------------------------------------------------------------------------
 -- explore: read-only views of the place
 -- ---------------------------------------------------------------------------
@@ -22660,16 +22700,36 @@ local function callWithTimeout(fn, timeout, timeoutResult)
     return result, timedOut
 end
 
+-- `start` (an Execute*ModeAsync call, which yields until the test ends) as a
+-- function that counts its test in playTestsStartedHere while it runs.
+local function countedTest(start: () -> any): () -> any
+    return function(): any
+        playTestsStartedHere += 1
+        local ok, r = pcall(start)
+        playTestsStartedHere -= 1
+        if not ok then
+            error(r, 0)
+        end
+        return r
+    end
+end
+
 handlers.start_stop_play = function(payload)
     local mode = tostring(payload.mode or "")
+
+    if (mode == "start_play" or mode == "run_server") and not RunService:IsRunning() then
+        -- What an interrupted `playtest run` left in the place (it stays inert
+        -- in this test, whose args carry no run nonce, but goes anyway)
+        clearRunLeftovers()
+    end
 
     if mode == "start_play" then
         local checkpoint = prePlaytestCheckpoint()
         -- ExecutePlayModeAsync yields until play ends; we fire-and-check with a
         -- short timeout to distinguish "started" from "already in play mode".
-        local _, timedOut = callWithTimeout(function()
+        local _, timedOut = callWithTimeout(countedTest(function()
             return StudioTestService:ExecutePlayModeAsync({})
-        end, 0.15, "Started play mode")
+        end), 0.15, "Started play mode")
         if not timedOut then
             return checkpoint({ result = "Already in play mode (or failed to start)" })
         end
@@ -22677,9 +22737,9 @@ handlers.start_stop_play = function(payload)
 
     elseif mode == "run_server" then
         local checkpoint = prePlaytestCheckpoint()
-        local _, timedOut = callWithTimeout(function()
+        local _, timedOut = callWithTimeout(countedTest(function()
             return StudioTestService:ExecuteRunModeAsync({})
-        end, 0.15, "Started run server mode")
+        end), 0.15, "Started run server mode")
         if not timedOut then
             return checkpoint({ result = "Already in run server mode (or failed to start)" })
         end
@@ -22701,16 +22761,116 @@ end -- callWithTimeout
 -- Wraps user code in a test runner that captures logs, honors a timeout,
 -- and calls StudioTestService:EndTest({...}) to surface results back to us.
 -- The return value of ExecutePlayModeAsync IS the table passed to EndTest.
+-- With client_code (gameplay-03), a LocalScript in StarterPlayerScripts runs
+-- a second body on the player's client and reports over a RemoteEvent that
+-- the runner makes at runtime; the report comes back as the result's `client`.
 -- ---------------------------------------------------------------------------
 do
-local function buildTestRunner(userCode: string, timeout: number): string
-    local ts = tostring(timeout)
-    return [[
+-- safeText(v, max), pasted into both injected scripts: `v` as short, valid
+-- UTF-8 text. At most `max` bytes, cut on a character boundary and never
+-- inside an escape; bytes that aren't UTF-8 shown as \xHH; NaN and inf
+-- spelled out; tables 3 levels deep.
+local SAFE_TEXT_SOURCE = [==[
+local function safeText(v, max)
+    local function show(x, depth)
+        local t = typeof(x)
+        if t == "number" then
+            if x ~= x then
+                return "nan"
+            elseif x == math.huge then
+                return "inf"
+            elseif x == -math.huge then
+                return "-inf"
+            end
+            return tostring(x)
+        elseif t == "string" then
+            local s = string.sub(x, 1, max + 1)
+            return if depth == 0 then s else string.format("%q", s)
+        elseif t == "Instance" then
+            return x:GetFullName()
+        elseif t == "table" then
+            if depth >= 3 then
+                return "{...}"
+            end
+            local parts = {}
+            local n = 0
+            for k, item in x do
+                n += 1
+                if n > 20 then
+                    table.insert(parts, "...")
+                    break
+                end
+                table.insert(parts, (if k == n then "" else "[" .. show(k, depth + 1) .. "]=") .. show(item, depth + 1))
+            end
+            return "{" .. table.concat(parts, ", ") .. "}"
+        end
+        return tostring(x)
+    end
+    local ok, s = pcall(show, v, 0)
+    if not ok or type(s) ~= "string" then
+        s = "<unprintable>"
+    end
+    -- Escapes only add bytes, so the first max + 1 are all that can show
+    s = string.sub(s, 1, max + 1)
+    if not utf8.len(s) then
+        local parts = {}
+        local i = 1
+        while i <= #s do
+            local n, bad = utf8.len(s, i)
+            if n or not bad then
+                table.insert(parts, string.sub(s, i))
+                break
+            end
+            table.insert(parts, string.sub(s, i, bad - 1))
+            table.insert(parts, string.format("\\x%02X", string.byte(s, bad)))
+            i = bad + 1
+        end
+        s = table.concat(parts)
+    end
+    if #s <= max then
+        return s
+    end
+    -- max - 3 bytes and "...": back to the start of the character holding
+    -- byte max - 2, or of a \xHH escape it would split
+    local cut = utf8.offset(s, 0, max - 2) or (max - 2)
+    for at = math.max(cut - 3, 1), cut - 1 do
+        if string.sub(s, at, at + 1) == "\\x" then
+            cut = at
+            break
+        end
+    end
+    return string.sub(s, 1, cut - 1) .. "..."
+end
+]==]
+
+-- The server runner (MCPTestScript). With CLIENT_TIMEOUT it also makes the
+-- channel and waits for the client's report until CLIENT_TIMEOUT s after its
+-- start. It stands down in a test that carries another run's nonce in its
+-- test args, and never runs in a published game. Test args without a nonce
+-- (or a GetTestArgs that fails) run as before: whether GetTestArgs hands a
+-- server Script our args is unconfirmed until live-test step 1b, and failing
+-- closed there would hang every `playtest run`.
+local SERVER_RUNNER_SOURCE = [==[
 local StudioTestService = game:GetService("StudioTestService")
 local LogService       = game:GetService("LogService")
 local RunService       = game:GetService("RunService")
 
-if not RunService:IsRunning() then return end
+if not RunService:IsStudio() or not RunService:IsRunning() then return end
+do
+    local argsOk, args = pcall(function() return StudioTestService:GetTestArgs() end)
+    if argsOk and type(args) == "table" and type(args.mcp_run) == "string"
+        and args.mcp_run ~= __RUN_NONCE__ then return end
+end
+
+-- The body comes before the runner's own locals, so a global it sets (say
+-- `finished = true`) can't overwrite them
+local __mcpBody = function()
+__BODY__
+end
+
+local TIMEOUT = __TIMEOUT__
+local RUN_NONCE = __RUN_NONCE__
+local CLIENT_TIMEOUT = __CLIENT_TIMEOUT__
 
 local TYPE_MAP = {
     [Enum.MessageType.MessageOutput]  = "output",
@@ -22718,6 +22878,8 @@ local TYPE_MAP = {
     [Enum.MessageType.MessageWarning] = "warning",
     [Enum.MessageType.MessageError]   = "error",
 }
+
+__SAFE_TEXT__
 
 local logs = {}
 local conn = LogService.MessageOut:Connect(function(msg, msgType)
@@ -22727,8 +22889,51 @@ end)
 
 local startTime = os.clock()
 local isTimeout = false
+local finished = false
+
+local channel = nil
+local clientReport = nil
+if CLIENT_TIMEOUT then
+    channel = Instance.new("RemoteEvent")
+    channel.Name = "__MCP_Chan_" .. RUN_NONCE
+    channel.OnServerEvent:Connect(function(_, report)
+        if clientReport ~= nil or type(report) ~= "table" then return end
+        local clientLogs = {}
+        if type(report.logs) == "table" then
+            for i, e in ipairs(report.logs) do
+                if i > 50 then break end
+                if type(e) == "table" then
+                    table.insert(clientLogs, { level = safeText(e.level, 20), message = safeText(e.message, 1000) })
+                end
+            end
+        end
+        clientReport = {
+            ok = report.ok == true,
+            value = if report.value ~= nil then safeText(report.value, 2000) else nil,
+            error = if report.error ~= nil then safeText(report.error, 2000) else nil,
+            logs = clientLogs,
+        }
+    end)
+    channel.Parent = game:GetService("ReplicatedStorage")
+end
+
+local function awaitClient()
+    if not channel then return nil end
+    while clientReport == nil and os.clock() - startTime < CLIENT_TIMEOUT do
+        task.wait(0.1)
+    end
+    channel:Destroy()
+    return clientReport or {
+        ok = false,
+        error = "no report from the client within " .. CLIENT_TIMEOUT .. " s (no character spawned, the body still running, or a syntax error in it)",
+        logs = {},
+    }
+end
 
 local function finish(ok, val)
+    if finished then return end
+    finished = true
+    local client = awaitClient()
     task.wait(0.05)
     conn:Disconnect()
     local errors = {}
@@ -22745,28 +22950,101 @@ local function finish(ok, val)
         errors     = errors,
         duration   = os.clock() - startTime,
         isTimeout  = isTimeout,
+        client     = client,
     })
 end
 
 task.spawn(function()
-    task.wait(]] .. ts .. [[)
+    task.wait(TIMEOUT)
+    if finished then return end
     isTimeout = true
-    finish(false, "timeout after ]] .. ts .. [[ seconds")
+    finish(false, "timeout after " .. TIMEOUT .. " seconds")
 end)
 
-local ok, result = pcall(function()
-]] .. userCode .. [[
-end)
+local ok, result = pcall(__mcpBody)
 finish(ok, result)
-]]
+]==]
+
+-- The client runner (__MCP_Client_<nonce> in StarterPlayerScripts). It does
+-- nothing outside a Studio test or unless its run's channel appears within
+-- 10 s, so a copy saved by accident stays inert in a published game.
+local CLIENT_RUNNER_SOURCE = [==[
+local RunService = game:GetService("RunService")
+if not RunService:IsStudio() then return end
+local Players = game:GetService("Players")
+
+-- The body comes before the runner's own locals, so a global it sets (say
+-- `channel = nil`) can't overwrite them
+local __mcpBody = function()
+__BODY__
 end
 
-local TEST_SCRIPT_NAME = "MCPTestScript"
+local channel = game:GetService("ReplicatedStorage"):WaitForChild("__MCP_Chan_" .. __NONCE__, 10)
+if not channel or not channel:IsA("RemoteEvent") then return end
+local LogService = game:GetService("LogService")
+
+__SAFE_TEXT__
+
+local player = Players.LocalPlayer
+if not player.Character then
+    player.CharacterAdded:Wait()
+end
+
+local logs = {}
+local conn = LogService.MessageOut:Connect(function(msg, msgType)
+    if #logs < 50 and string.sub(msg, 1, 5) ~= "[MCP]" then
+        table.insert(logs, { level = string.lower((string.gsub(msgType.Name, "^Message", ""))), message = safeText(msg, 1000) })
+    end
+end)
+
+local ok, result = pcall(__mcpBody)
+task.wait(0.05)
+conn:Disconnect()
+channel:FireServer({
+    ok = ok,
+    value = if ok then safeText(result, 2000) else nil,
+    error = if ok then nil else safeText(result, 2000),
+    logs = logs,
+})
+]==]
+
+-- `template` with each __KEY__ of `fields` replaced, then __BODY__ by `body`
+-- (last, so the body's own text is never touched).
+local function fillTemplate(template: string, fields: { [string]: string }, body: string): string
+    local text = template
+    for key, value in fields do
+        text = string.gsub(text, "__" .. key .. "__", function(): string
+            return value
+        end)
+    end
+    local at = string.find(text, "__BODY__", 1, true)
+    if not at then
+        return text
+    end
+    return string.sub(text, 1, at - 1) .. body .. string.sub(text, at + #"__BODY__")
+end
+
+-- The server runner of run `nonce`; with `clientTimeout` it also waits for
+-- that run's client runner.
+local function buildTestRunner(userCode: string, timeout: number, nonce: string, clientTimeout: number?): string
+    return fillTemplate(SERVER_RUNNER_SOURCE, {
+        TIMEOUT = tostring(timeout),
+        RUN_NONCE = string.format("%q", nonce),
+        CLIENT_TIMEOUT = if clientTimeout then tostring(clientTimeout) else "nil",
+        SAFE_TEXT = SAFE_TEXT_SOURCE,
+    }, userCode)
+end
+
+local function buildClientRunner(clientCode: string, nonce: string): string
+    return fillTemplate(CLIENT_RUNNER_SOURCE, { NONCE = string.format("%q", nonce), SAFE_TEXT = SAFE_TEXT_SOURCE }, clientCode)
+end
 
 handlers.run_script_in_play_mode = function(payload)
-    if type(payload.code) ~= "string" or payload.code == "" then
+    local clientCode = if type(payload.client_code) == "string" and payload.client_code ~= "" then payload.client_code else nil
+    if (type(payload.code) ~= "string" or payload.code == "") and not clientCode then
         return { error = "Missing 'code' argument" }
     end
+    local code = if type(payload.code) == "string" then payload.code else ""
 
     local timeout = (type(payload.timeout) == "number" and payload.timeout > 0)
         and payload.timeout or 30
@@ -22777,32 +23055,63 @@ handlers.run_script_in_play_mode = function(payload)
         end
         else prePlaytestCheckpoint()
 
-    -- Remove any leftover test script from a previous run
-    local sss = game:GetService("ServerScriptService")
-    local old = sss:FindFirstChild(TEST_SCRIPT_NAME)
-    if old then old:Destroy() end
+    if clientCode and runMode == "run_server" then
+        return { error = "client_code needs a player: use mode start_play, not run_server" }
+    end
+    -- A run starts its own test from the Edit copy of the plugin. That copy's
+    -- IsRunning() stays false during a test, so count the ones started here.
+    if RunService:IsRunning() or playTestsStartedHere > 0 then
+        return { error = "playtest run starts its own test from Edit mode, and a test is running: stop it (playtest stop), then call run again" }
+    end
+    local starterScripts = game:GetService("StarterPlayer"):FindFirstChildOfClass("StarterPlayerScripts")
+    if clientCode and not starterScripts then
+        return { error = "StarterPlayer has no StarterPlayerScripts to hold the client runner" }
+    end
 
-    -- Inject test runner
+    -- Remove any leftovers from a previous run
+    clearRunLeftovers()
+
+    -- Inject the test runner (and the client runner) with no undo entry; both
+    -- are removed again below. The run's nonce goes in the test args too: the
+    -- runner runs only in a test that carries it.
+    local nonce = HttpService:GenerateGUID(false)
+    local clientTimeout = nil
+    if clientCode then
+        clientTimeout = (type(payload.client_timeout) == "number" and payload.client_timeout > 0)
+            and payload.client_timeout or 15
+    end
     local testScript = Instance.new("Script")
     testScript.Name = TEST_SCRIPT_NAME
-    testScript.Source = buildTestRunner(payload.code, timeout)
-    testScript.Parent = sss
+    testScript.Archivable = true
+    testScript.Source = buildTestRunner(code, timeout, nonce, clientTimeout)
+    testScript.Parent = game:GetService("ServerScriptService")
+    if clientCode and starterScripts then
+        local clientScript = Instance.new("LocalScript")
+        clientScript.Name = CLIENT_PREFIX .. nonce
+        clientScript.Archivable = true
+        clientScript.Source = buildClientRunner(clientCode, nonce)
+        clientScript.Parent = starterScripts
+    end
 
     -- Start play; this yields until EndTest (or natural stop)
+    local testArgs = { mcp_run = nonce }
     local success, result = pcall(function()
         if runMode == "run_server" then
-            return StudioTestService:ExecuteRunModeAsync({})
+            return StudioTestService:ExecuteRunModeAsync(testArgs)
         else
-            return StudioTestService:ExecutePlayModeAsync({})
+            return StudioTestService:ExecutePlayModeAsync(testArgs)
         end
     end)
 
     -- Cleanup
-    local leftover = sss:FindFirstChild(TEST_SCRIPT_NAME)
-    if leftover then leftover:Destroy() end
+    clearRunLeftovers()
 
     if not success then
         return checkpoint({ error = "Play mode failed: " .. tostring(result) })
+    end
+    if clientCode and (type(result) ~= "table" or result.success == nil) then
+        -- EndTest({}) from a stop signal, or a test that was already running
+        return checkpoint({ error = "The play test ended without the runner's result, so client_code may not have run (a stop signal ended it, or another test was running). Run it again." })
     end
 
     -- result is the table passed to EndTest by the test runner

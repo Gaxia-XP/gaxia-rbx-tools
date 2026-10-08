@@ -500,9 +500,16 @@ function playtest(a) {
   switch (a.action) {
     case "start": return plugin("start_stop_play", { mode: a.mode ?? "start_play" });
     case "stop": return plugin("start_stop_play", { mode: "stop" });
-    case "run":
-      if (!has(a.code)) return missing("playtest", "run", "`code`");
-      return plugin("run_script_in_play_mode", { code: a.code, timeout: a.timeout ?? 30, mode: a.mode ?? "start_play" });
+    case "run": {
+      const client = has(a.client_code);
+      if (!has(a.code) && !client) return missing("playtest", "run", "`code` (or `client_code`)");
+      const mode = a.mode ?? "start_play";
+      if (client && mode === "run_server") return { kind: "error", error: "playtest run: client_code needs a player, so mode start_play (not run_server)." };
+      return plugin("run_script_in_play_mode", clean({
+        code: a.code, timeout: a.timeout ?? 30, mode,
+        client_code: client ? a.client_code : undefined, client_timeout: client ? a.client_timeout_s ?? 15 : undefined,
+      }));
+    }
     case "console":
       return plugin("get_console_output", clean({
         lines: a.lines ?? 30, channels: a.channels, since_seconds: a.since_seconds,

@@ -236,6 +236,28 @@ test("(j) playtest run with the lure's code is refused without approve, before P
   assert.equal(calls.length, 0);
 });
 
+test("playtest run's client_code is judged as run code too, before Play starts", async () => {
+  const { result, calls } = await call("playtest", { action: "run", code: "return 1", client_code: LURE });
+  assert.equal(result.error, "needs_user_approval");
+  assert.deepEqual(result.findings.map((f) => [f.capability, f.path, f.line]),
+    [["security_settings", "playtest run client_code", 2], ["asset_fetch", "playtest run client_code", 3]]);
+  assert.equal(calls.length, 0, "nothing reaches Studio");
+  // client_code alone, and a hit in each part
+  const alone = await call("playtest", { action: "run", client_code: "require(123456)" });
+  assert.deepEqual(alone.result.findings.map((f) => [f.capability, f.path]), [["remote_code", "playtest run client_code"]]);
+  const both = await call("playtest", { action: "run", code: "require(1234567)", client_code: "loadstring(game.Name)()" });
+  assert.deepEqual(both.result.findings.map((f) => [f.capability, f.path]).sort(), [["remote_code", "playtest run"], ["remote_code", "playtest run client_code"]]);
+  // the run code rules: a loadstring of a literal is judged by its text
+  const literal = await call("playtest", { action: "run", client_code: 'return loadstring("return 1")()' }, { answers: { run_script_in_play_mode: { success: true } } });
+  assert.equal(literal.result.success, true);
+  // approved: forwarded unchanged
+  const approved = await call("playtest", { action: "run", client_code: LURE, approve: ["security_settings", "asset_fetch"] }, { answers: { run_script_in_play_mode: { success: true } } });
+  assert.equal(approved.result.approved_by, "agent");
+  assert.equal(approved.sent.length, 1);
+  assert.deepEqual(approved.sent[0].payload, { timeout: 30, mode: "start_play", client_code: LURE, client_timeout: 15 });
+  assert.deepEqual(payloadSources("run_script_in_play_mode", approved.sent[0].payload).sources.map((s) => [s.path, s.run]), [["playtest run client_code", true]]);
+});
+
 // ── further cases ──
 
 test("instance create: a Source at any depth is judged, children and defaults included", async () => {

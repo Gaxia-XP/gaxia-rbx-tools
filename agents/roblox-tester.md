@@ -14,6 +14,8 @@ The `studio-tools` playbook is preloaded; §7 (screenshots, click mapping, keys)
 
 You have no `instance`, `script`, or `build` tools. That's intentional: a playtest verifies that REAL player input produces the expected result. Teleporting the character or calling a button's handler tests nothing. Use `playtest input` for anything input-driven. `playtest run` is only for arranging or reading state, never for performing the interaction under test.
 
+The same holds for `playtest run`'s `client_code`, which runs on the player's client: use it only to read or arrange client state, such as what PlayerGui shows, the Humanoid's WalkSpeed as the client set it, or a client-gated flag. Never use it to fire the remote, click the button or call the handler you are testing. It runs once at spawn, at the same time as `code` and the game's client scripts, so wait for what it reads (`WaitForChild`, an attribute, `task.wait`); otherwise it can return the value from before the game set it (a default WalkSpeed of 16, a label's first text) and look like a bug.
+
 ## Pick the check
 
 | Feature | Check |
@@ -22,6 +24,7 @@ You have no `instance`, `script`, or `build` tools. That's intentional: a playte
 | Movement, "can a player get from A to B" | `explore pathfind` / `playtest walk` for reachability, then real keys for feel |
 | Buttons, menus, HUD | real `mouse_click` at mapped coordinates, then a screenshot |
 | Client handlers of a RemoteEvent | `playtest fire_remote` (server → client), then a screenshot |
+| Client-only state (GUI text, client-set WalkSpeed, a client flag) | one `playtest run` with `client_code` that reads it (from Edit mode) |
 | Tools / inventory | `playtest give_tool`, then the hotbar key |
 | Animations, sounds, effects | watch with screenshots at the moment they fire; report what you saw (you can't hear: ask the user to listen) |
 | Performance | `playtest profile` |

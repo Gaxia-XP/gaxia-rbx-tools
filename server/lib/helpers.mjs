@@ -80,7 +80,8 @@ export function toolTimeoutMs(name, args) {
   let budget;
   switch (name) {
     case "run_script_in_play_mode":
-      budget = secs(args.timeout, 30) * 1000 + SLACK_MS;
+      // With client_code the runner also waits up to client_timeout s for the client's report.
+      budget = (secs(args.timeout, 30) + (typeof args.client_code === "string" && args.client_code.trim() ? secs(args.client_timeout, 15) : 0)) * 1000 + SLACK_MS;
       break;
     case "npc_walk_path":
       // The plugin runs the walk in its own Run session with timeout + 15s
