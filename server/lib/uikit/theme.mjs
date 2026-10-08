@@ -40,7 +40,7 @@ const BUTTON_PAIRS = new Set(["onPrimary", "onSecondary", "onDanger", "onPremium
 export const RARITY = Object.freeze(["common", "uncommon", "rare", "epic", "legendary", "mythic"]);
 export const rarityRole = (tier) => `rarity${tier[0].toUpperCase()}${tier.slice(1)}`;
 const FACES = ["flat", "split", "gloss"];
-const DEPTH_GROUND = { panel: "surface", card: "raised" }; // the colour role a lit surface stands in for
+const DEPTH_GROUND = { panel: "surface", card: "raised", sign: "sign", world: "world" }; // the colour role a lit surface stands in for
 const STROKE_MIN = 1.5; // px: a thinner text stroke doesn't count toward contrast
 const STROKE_SHARE = 0.2; // a text stroke is at most this share of the role's smallest size
 
@@ -102,6 +102,9 @@ export function checkTheme(raw) {
   if (L.tabs != null && !["text", "segments"].includes(L.tabs)) out.push("layout.tabs: text or segments");
   if (L.tabs === "segments" && !(hex("plain") && hex("onPlain") && hex("plainEdge"))) out.push("layout.tabs segments: the unselected tabs need the roles plain, onPlain and plainEdge");
   if (L.list != null && !["hairline", "cards"].includes(L.list)) out.push("layout.list: hairline or cards");
+  if (L.sign != null && !["plain", "ledger", "board"].includes(L.sign)) out.push("layout.sign: plain, ledger or board");
+  if (L.sign === "ledger" && !(hex("rule") && hex("hairline"))) out.push("layout.sign ledger: needs the roles rule (its tube) and hairline (its row rules)");
+  if (L.sign === "board" && !hex("header")) out.push("layout.sign board: its title pill needs the role header");
   if ((L.shop === "ledger" || L.list === "hairline") && !hex("hairline")) out.push("a ledger (layout.shop ledger or layout.list hairline) needs the role hairline");
   if (raw.format?.price != null && raw.format.price !== "pad4") out.push("format.price: pad4, or leave it out for 1,200 Coins");
   const B = L.buttons;
@@ -153,7 +156,7 @@ export function checkTheme(raw) {
     for (const [kind, d] of Object.entries(raw.depth)) {
       const ground = DEPTH_GROUND[kind];
       const sh = d?.shadow;
-      if (!ground) out.push(`depth ${kind}: panel or card`);
+      if (!ground) out.push(`depth ${kind}: panel, card, sign or world`);
       else if (!hex(d.top) || !within(d.shade, 0, 0.6)) out.push(`depth ${kind}: needs top (a role with a colour) and shade 0 to 0.6`);
       else if (sh != null && !(within(sh.offset, 0, 0.1) && within(sh.blur, 0, 0.2) && within(sh.transparency, 0, 1))) out.push(`depth ${kind}: shadow {offset 0 to 0.1, blur 0 to 0.2, transparency 0 to 1}`);
       else {

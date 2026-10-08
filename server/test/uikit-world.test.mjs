@@ -237,7 +237,12 @@ test("a marker's label is 22 px and its glyph 36 px at its read distance (round 
 // 7-item price list lost 3. Now a sign reads from nearer, down to 6 studs, and in two columns, before anything is cut.
 const NOTICE = { use: "Sign", adornee: "Workspace.Board", title: "Staff Notice", lines: ["Lock the back door", "Check cameras at 2 AM", "Never open crate 9", "Report all noises"] };
 const PRICES = { use: "Sign", adornee: "Workspace.Board", title: "Candy Shop", lines: ["Lollipop 5", "Gummy Bear 8", "Taffy 10", "Jawbreaker 12", "Cotton Candy 15", "Fudge 20", "Rock Candy 25"] };
-const textsOf = (out) => out.nodes.filter((n) => n.props.Text !== undefined).map((n) => n.props.Text);
+// The texts as written: a ledger's row indexes left out, a price list's name and price joined (round 2, step 12).
+const textsOf = (out) => out.nodes.filter((n) => n.props.Text !== undefined && n.attrs?.GaxiaKit !== "Sign/Index").reduce((all, n) => {
+  if (n.attrs?.GaxiaKit === "Sign/Price") all[all.length - 1] += ` ${n.props.Text}`;
+  else all.push(n.props.Text);
+  return all;
+}, []);
 
 test("Sign: text too wide for the face at read_distance reads from nearer, down to 6 studs, and says so", () => {
   for (const th of THEMES) {
@@ -255,7 +260,8 @@ test("Sign: up to 8 lines, in two columns when that keeps them bigger", () => {
   for (const th of THEMES) {
     const out = compile(compileSign, PRICES, board([6, 3, 2]), th);
     assert.deepEqual(out.kit.errors, [], th);
-    assert.match(out.kit.fixed.join(), /^Sign: reads from \d+(\.5)? studs in two columns so every line fits the Front face$/, th);
+    // Round 2, step 12: a board may also drop its price pills to fit (a second note).
+    assert.match(out.kit.fixed[0], /^Sign: reads from \d+(\.5)? studs in two columns so every line fits the Front face$/, th);
     assert.deepEqual(out.nodes.filter((n) => /^Column\d$/.test(n.name)).map((n) => n.name), ["Column1", "Column2"], th);
     assert.deepEqual(textsOf(out).slice(1), PRICES.lines, th);
     assert.deepEqual([inside(out), checkWorld([out.world])], [[], []], th);
@@ -327,5 +333,97 @@ test("a nameplate on a character Model's Head keeps its bottom 2.2 studs above t
     const part = compile(compileNameplate, { ...COMPONENTS.Nameplate.example, adornee: "Workspace.Board" }, board(), th);
     assert.ok(Math.abs(part.world.anchor[1] - (4 + 1.5)) < 1e-3, `${th}: ${part.world.anchor[1]}`);
     assert.deepEqual(part.nodes[0].props.StudsOffsetWorldSpace, [0, 3.5, 0], th); // top (4) + 1.5 - centre (2)
+  }
+});
+
+// Round 2, step 12 (dev-r1 cause 1d): every sign was the same plain board and a price list read as sentences. A sign takes
+// its preset's look (After Hours: a notice ledger; Candy Night: a board in its panel look), and when every line ends in a
+// number it draws each name and its price apart.
+const tag = (out, t) => out.nodes.filter((n) => n.attrs?.GaxiaKit === t);
+const canvasOf = (out) => layout(out.nodes, { w: out.world.canvas[0], h: out.world.canvas[1] }).rects;
+const RULES = { use: "Sign", adornee: "Workspace.Board", title: "Staff Rules", subtitle: "UNIT 07 / NIGHT", lines: ["Lock the back door", "Report all noises"] };
+const MENU = { use: "Sign", adornee: "Workspace.Board", title: "Candy Shop", lines: ["Lollipop 5", "Gummy Bear 8 Gems", "Taffy 10"] };
+
+test("an After Hours sign is a ledger: title left, subtitle in the mono dim font, a tube, each line with a two-digit index and a rule after it", () => {
+  const out = compile(compileSign, RULES, board([8, 4, 0.5]), "after-hours");
+  const t = out.theme;
+  assert.deepEqual(out.kit.errors, []);
+  const [title] = tag(out, "Sign/Title"), [sub] = tag(out, "Sign/Subtitle"), [tube] = tag(out, "Sign/Tube");
+  assert.deepEqual([title.props.Text, title.props.TextXAlignment], ["STAFF RULES", "Left"]);
+  assert.deepEqual([sub.props.Text, sub.props.Font, sub.props.TextColor3], ["UNIT 07 / NIGHT", t.font.number, t.color.signTextDim]);
+  assert.equal(tube.props.BackgroundColor3, t.colors.paper);
+  assert.deepEqual(tag(out, "Sign/Index").map((n) => [n.props.Text, n.props.Font, n.props.TextColor3]), [["01", t.font.number, t.color.signTextDim], ["02", t.font.number, t.color.signTextDim]]);
+  const lines = tag(out, "Sign/Line"), rules = tag(out, "Sign/Rule");
+  assert.deepEqual(lines.map((n) => [n.props.Text, n.props.TextXAlignment]), [["Lock the back door", "Left"], ["Report all noises", "Left"]]);
+  assert.deepEqual(rules.map((n) => n.props.BackgroundColor3), [t.colors.rule, t.colors.rule]);
+  const r = canvasOf(out);
+  assert.ok(r.get(title.id).b <= r.get(sub.id).t && r.get(sub.id).b <= r.get(tube.id).t && r.get(tube.id).b <= r.get(lines[0].id).t, "title, subtitle, tube, rows");
+  lines.forEach((l, i) => assert.ok(r.get(l.id).b <= r.get(rules[i].id).t && (i === 0 || r.get(rules[i - 1].id).b <= r.get(l.id).t), `row ${i + 1}: its rule below it`));
+  assert.ok(r.get(tag(out, "Sign/Index")[0].id).r <= r.get(lines[0].id).l, "the index left of its line");
+  assert.deepEqual([inside(out), checkWorld([out.world])], [[], []]);
+});
+
+test("a Candy sign has a rim stroke and its title on a header pill", () => {
+  const out = compile(compileSign, COMPONENTS.Sign.example, board(), "candy-night");
+  const t = out.theme;
+  assert.deepEqual(out.kit.errors, []);
+  const [b] = tag(out, "Sign/Board");
+  const stroke = out.nodes.find((n) => n.parent === b.id && n.class === "UIStroke");
+  assert.deepEqual([stroke?.props.BorderStrokePosition, stroke?.props.Color], ["Inner", t.colors.rim]);
+  assert.ok(out.nodes.some((n) => n.parent === b.id && n.class === "UIGradient"), "lit from above");
+  const [pill] = tag(out, "Sign/TitlePill"), [title] = tag(out, "Sign/Title");
+  assert.equal(pill?.props.BackgroundColor3, t.color.header);
+  assert.deepEqual(out.nodes.find((n) => n.parent === pill.id && n.class === "UICorner")?.props.CornerRadius, [0.5, 0]);
+  assert.equal(title.parent, pill.id);
+  assert.deepEqual([title.props.Font, title.props.TextColor3], [t.font.display, t.color.text]);
+  const r = canvasOf(out), p = r.get(pill.id);
+  assert.ok(Math.abs((p.l + p.r) / 2 - out.world.canvas[0] / 2) < 0.5, "the pill is centred");
+  assert.ok(tag(out, "Sign/Line").every((l) => r.get(l.id).t >= p.b), "the pill is at the top");
+  assert.deepEqual([inside(out), checkWorld([out.world])], [[], []]);
+});
+
+test("a sign whose every line ends in a number draws each name and its price apart (Candy: a gold pill; After Hours: a mono value right-aligned); one line without a number keeps every line as written", () => {
+  for (const th of ["candy-night", "after-hours"]) {
+    const out = compile(compileSign, MENU, board([8, 4, 0.5]), th);
+    const t = out.theme;
+    assert.deepEqual(out.kit.errors, [], th);
+    const names = tag(out, "Sign/Line"), prices = tag(out, "Sign/Price");
+    assert.deepEqual(names.map((n) => n.props.Text), ["Lollipop", "Gummy Bear", "Taffy"], th);
+    assert.deepEqual(prices.map((n) => n.props.Text), ["5", "8 Gems", "10"], th);
+    const r = canvasOf(out);
+    const box = (p) => r.get(th === "candy-night" ? p.parent : p.id);
+    names.forEach((n, i) => assert.ok(r.get(n.id).r <= box(prices[i]).l, `${th}: name ${i + 1} left of its price`));
+    assert.ok(Math.max(...prices.map((p) => box(p).r)) - Math.min(...prices.map((p) => box(p).r)) < 0.05, `${th}: the prices line up on the right`);
+    if (th === "candy-night") {
+      const pills = prices.map((p) => out.nodes.find((n) => n.id === p.parent));
+      assert.deepEqual(pills.map((p) => [p.attrs.GaxiaKit, p.props.BackgroundColor3]), Array(3).fill(["Sign/PricePill", t.color.chip]), th);
+      assert.deepEqual(prices.map((p) => p.props.TextColor3), Array(3).fill(t.color.chipText), th);
+    } else {
+      assert.deepEqual(prices.map((p) => [p.props.Font, p.props.TextXAlignment]), Array(3).fill([t.font.number, "Right"]), th);
+    }
+    assert.deepEqual([inside(out), checkWorld([out.world])], [[], []], th);
+    const mixed = compile(compileSign, { ...MENU, lines: [...MENU.lines, "Ask for samples"] }, board([8, 4, 0.5]), th);
+    assert.deepEqual(tag(mixed, "Sign/Price"), [], th);
+    assert.deepEqual(tag(mixed, "Sign/Line").map((n) => n.props.Text), [...MENU.lines, "Ask for samples"], th);
+  }
+});
+
+test("a Candy nameplate has a rim stroke and is lit from above", () => {
+  const out = compile(compileNameplate, COMPONENTS.Nameplate.example, npc(0), "candy-night");
+  const [plate] = tag(out, "Nameplate/Plate");
+  const stroke = out.nodes.find((n) => n.parent === plate.id && n.class === "UIStroke");
+  assert.deepEqual([stroke?.props.BorderStrokePosition, stroke?.props.Color], ["Inner", out.theme.colors.rim]);
+  assert.ok(out.nodes.some((n) => n.parent === plate.id && n.class === "UIGradient"), "lit from above");
+  assert.deepEqual([inside(out), checkWorld([out.world])], [[], []]);
+});
+
+test("8 price lines still fit a counter face in every theme (two columns, read from nearer), every check clean", () => {
+  const EIGHT = { ...PRICES, lines: [...PRICES.lines, "Toffee 30"] };
+  for (const th of THEMES) {
+    const out = compile(compileSign, EIGHT, board([6, 3, 2]), th);
+    assert.deepEqual(out.kit.errors, [], th);
+    assert.equal(tag(out, "Sign/Price").length, 8, th);
+    assert.equal(tag(out, "Sign/Column").length, 2, th);
+    assert.deepEqual([inside(out), checkWorld([out.world])], [[], []], th);
   }
 });

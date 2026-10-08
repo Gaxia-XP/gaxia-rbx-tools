@@ -6,6 +6,7 @@
   "license": "Gaxia Studio's own theme, built from values measured in the owner's reference study (screenshots 11, 15, 16, 18, 19); no asset, image or exact layout copied"
  },
  "deviations": [
+  "Signs are boards with a gold rim inside and the title on a header pill.",
   "Meter tracks draw a 1.5 px dim stroke inside, so a sunken track shows on the surface hud chip (1.05:1 without it).",
   "Frames, glows and icons in the references are images; here they are strokes, gradients and glyph tiles, so nothing is uploaded.",
   "No drop shadows or outer glows: they can't be read back for checks.",
@@ -161,6 +162,10 @@
   "bar": {
    "color": "textDim",
    "px": 1.5
+  },
+  "sign": {
+   "color": "panelEdge",
+   "px": 3
   }
  },
  "textStroke": {
@@ -200,6 +205,7 @@
   "cardPad": 1.25
  },
  "layout": {
+  "sign": "board",
   "windowGrow": 2.25,
   "panel": {
    "anchor": "center"

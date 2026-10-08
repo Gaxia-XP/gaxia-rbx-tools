@@ -42,7 +42,10 @@ function measurePlate(n, kit, T, S) {
   }
   const innerW = Math.max(...rows.map((r) => r.w));
   const innerH = rows.reduce((s, r) => s + r.h, 0) + rowGap(kit) * (rows.length - 1);
-  return { rows, W: Math.ceil(innerW + 2 * PAD), H: Math.ceil(innerH + 2 * PAD_Y) };
+  const rim = kit.skin.innerPx("world");
+  // Inside the plate's rim (stroke.world), if it draws one, the content keeps the 4 px touch inset.
+  const px = Math.max(PAD, WORLD.gap + rim), py = Math.max(PAD_Y, WORLD.gap + rim);
+  return { rows, px, py, W: Math.ceil(innerW + 2 * px), H: Math.ceil(innerH + 2 * py) };
 }
 
 export function compileNameplate(n, target, kit) {
@@ -55,7 +58,7 @@ export function compileNameplate(n, target, kit) {
   let T = theme.world.title, p = measurePlate(n, kit, T, S);
   while ((p.W > maxW || p.H > maxH) && T - 2 >= WORLD.minPx) p = measurePlate(n, kit, (T -= 2), S);
   if (T < theme.world.title && p.W <= maxW && p.H <= maxH) kit.fixed.push(`${name}: title at ${T} px so the nameplate fits a phone screen`);
-  const { rows, W, H } = p;
+  const { rows, px, py, W, H } = p;
   if (W > maxW) kit.error(`${n.at}.title`, `the nameplate is ${W} px wide and may cover ${maxW} px of a 640x360 screen`, "shorten the title or subtitle");
   if (H > maxH) kit.error(n.at, `the nameplate is ${H} px tall and may cover ${maxH} px of a 640x360 screen`, "drop the subtitle or the health bar");
 
@@ -72,8 +75,8 @@ export function compileNameplate(n, target, kit) {
   // The corner grows with the plate: its px at the read distance, as a share of the shorter side.
   for (const m of fill.mods) if (m.class === "UICorner" && m.props.CornerRadius[0] === 0) m.props.CornerRadius = [r5(m.props.CornerRadius[1] / Math.min(W, H)), 0];
   const plate = addPiece(t, name, "Frame", "Plate", "Nameplate/Plate", { Size: [1, 0, 1, 0] }, fill);
-  padding(t, plate, { l: PAD, r: PAD, t: PAD_Y, b: PAD_Y }, W, H);
-  const cw = W - 2 * PAD, ch = H - 2 * PAD_Y;
+  padding(t, plate, { l: px, r: px, t: py, b: py }, W, H);
+  const cw = W - 2 * px, ch = H - 2 * py;
   list(t, plate, { vertical: true, gap: rowGap(kit), along: ch, h: "Center", v: "Center" });
   const texts = [];
   rows.forEach((r, i) => {

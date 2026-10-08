@@ -23,8 +23,9 @@ const FILLS = {
   xp: { bg: "xp", corner: "bar" },
   custom: { bg: "custom", corner: "bar" },
   hud: { bg: "hud", corner: "chip" },
-  world: { bg: "world", corner: "world", stroke: "world" },
-  sign: { bg: "sign", corner: "sign", stroke: "sign" },
+  banner: { bg: "header", corner: "pill" }, // a sign's title on a header pill (Candy Night)
+  world: { bg: "world", corner: "world", stroke: "world", inner: true }, // a stroke.world rim inside the plate
+  sign: { bg: "sign", corner: "sign", stroke: "sign", inner: true }, // a stroke.sign rim inside the board
   icon: { bg: "icon", corner: "icon" },
   stage: { bg: "chip", corner: "icon" }, // a shop card's sunken icon stage (Candy Night)
   pane: { bg: "chip", corner: "card" }, // the shop's sunken detail pane; drawn with a rim edge
@@ -99,7 +100,7 @@ export function makeSkin(theme) {
       const f = FILLS[kind];
       if (!f) throw new Error(`no fill kind ${kind}`);
       const mods = [];
-      const c = theme.corner[f.corner];
+      const c = f.corner === "pill" ? "pill" : theme.corner[f.corner];
       if (c !== 0 && c !== undefined) mods.push({ class: "UICorner", props: { CornerRadius: c === "pill" ? [0.5, 0] : [0, c] } });
       if (kind === "panel" && theme.frame) {
         // Stacked Outer strokes draw the thicker behind (probes F, G): an outline ring, the edge colour, an outline inside.
@@ -128,6 +129,10 @@ export function makeSkin(theme) {
     /** The outer stroke a fill draws past its box, in px. */
     strokePx(kind) {
       return FILLS[kind]?.inner ? 0 : strokeOf(kind)?.px ?? 0;
+    },
+    /** The stroke a fill draws inside its box (a rim), in px: its content keeps clear of it. */
+    innerPx(kind) {
+      return FILLS[kind]?.inner ? strokeOf(kind)?.px ?? 0 : 0;
     },
     clear() {
       return { props: { BackgroundTransparency: 1, BorderSizePixel: 0 }, mods: [] };

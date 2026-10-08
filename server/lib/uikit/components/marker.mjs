@@ -23,8 +23,9 @@ function chipOf(n, kit, G, L) {
   if (n.label) parts.push({ kind: "label", w: kit.width("caption", n.label, L), h: kit.line(L), size: L });
   const innerW = parts.reduce((s, p) => s + p.w, 0) + GAP * (parts.length - 1);
   const innerH = Math.max(...parts.map((p) => p.h));
-  const H = Math.ceil(innerH + 2 * PAD);
-  return { parts, H, W: Math.max(H, Math.ceil(innerW + 2 * PAD)) };
+  const pad = Math.max(PAD, WORLD.gap + kit.skin.innerPx("world")); // the 4 px touch inset inside the chip's rim, if any
+  const H = Math.ceil(innerH + 2 * pad);
+  return { parts, pad, H, W: Math.max(H, Math.ceil(innerW + 2 * pad)) };
 }
 
 export function compileMarker(n, target, kit) {
@@ -37,7 +38,7 @@ export function compileMarker(n, target, kit) {
   let L = theme.world.label, c = chipOf(n, kit, G, L);
   while (c.W > maxW && n.label && L - 2 >= WORLD.minPx) c = chipOf(n, kit, G, (L -= 2));
   if (L < theme.world.label && c.W <= maxW) kit.fixed.push(`${name}: label at ${L} px so the marker fits a phone screen`);
-  const { parts, W, H } = c;
+  const { parts, pad, W, H } = c;
   if (W > maxW || H > maxH) kit.error(n.at, `the marker is ${W}x${H} px and may cover ${maxW}x${maxH} px of a 640x360 screen`, "shorten the label, or drop the icon");
 
   const raise = kit.opts.raise?.[n.at] ?? 0, range = kit.opts.range?.[n.at] ?? theme.world.markerRange;
@@ -51,8 +52,8 @@ export function compileMarker(n, target, kit) {
   // The corner grows with the chip: its px at the read distance, as a share of the shorter side.
   for (const m of fill.mods) if (m.class === "UICorner" && m.props.CornerRadius[0] === 0) m.props.CornerRadius = [r5(m.props.CornerRadius[1] / Math.min(W, H)), 0];
   const chip = addPiece(t, name, "Frame", "Chip", "Marker/Chip", { Size: [1, 0, 1, 0] }, fill);
-  padding(t, chip, { l: PAD, r: PAD, t: PAD, b: PAD }, W, H);
-  const cw = W - 2 * PAD, ch = H - 2 * PAD;
+  padding(t, chip, { l: pad, r: pad, t: pad, b: pad }, W, H);
+  const cw = W - 2 * pad, ch = H - 2 * pad;
   list(t, chip, { vertical: false, gap: GAP, along: cw, h: "Center", v: "Center" });
   const texts = [];
   parts.forEach((p, i) => {

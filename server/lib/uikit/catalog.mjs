@@ -161,11 +161,12 @@ export const COMPONENTS = {
   },
   Sign: {
     where: "world",
-    about: "Text on one face of a part (SurfaceGui), sized to be read from read_distance studs.",
+    about: "Text on a part's face, legible from read_distance studs.",
     slots: {
       adornee: { type: "path", required: true },
       face: { type: "enum", values: ["Front", "Back", "Left", "Right", "Top", "Bottom"], default: "Front" },
       title: text({ role: "title", limit: 24, required: true }),
+      subtitle: text({ role: "body", limit: 32 }),
       lines: { type: "lines", role: "body", max: 8, default: [] },
       read_distance: { type: "number", min: 4, max: 64, default: 16 },
       name: name("the SurfaceGui's name"),
