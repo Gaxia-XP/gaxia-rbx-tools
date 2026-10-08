@@ -937,6 +937,30 @@ do
         and has(all, "Workspace.TR.P.Holder.Gone: can't put it back under Workspace.TR.P.Holder: "), all)
     TR:Destroy()
     checkpointDrop("tr")
+
+    -- a re-created or replaced node gets back the id it had at snapshot time
+    -- (deep checkpoints spec §5)
+    local TI = tree.new("Model", "TI", ws)
+    local gone = tree.new("Part", "Gone", TI, { Color = RED })
+    local cut = tree.new("Part", "Cut", TI)
+    local stuck = tree.new("Part", "Stuck", TI, { Color = RED })
+    local plain = tree.new("Part", "Plain", TI)
+    local idGone, idCut, idStuck = Address.idOf(gone), Address.idOf(cut), Address.idOf(stuck)
+    snap("ti", "Workspace.TI")
+    gone:Destroy()
+    cut.Parent = nil -- as Studio's Delete does: out of the place, not destroyed
+    stuck.Color = BLACK
+    tree.refuse(stuck, "Color")
+    plain:Destroy()
+    r = handlers.instance_restore({ snapshot = "ti" })
+    local back, cutBack, swap, again = TI:FindFirstChild("Gone"), TI:FindFirstChild("Cut"), TI:FindFirstChild("Stuck"), TI:FindFirstChild("Plain")
+    check("addressing: a re-created node gets back its id", r.ok and back ~= nil and Address.ids.resolve(idGone) == back and Address.idOf(back) == idGone,
+        r.errors and r.errors[1])
+    check("addressing: so does one deleted out of the place", cutBack ~= nil and cutBack ~= cut and Address.ids.resolve(idCut) == cutBack)
+    check("addressing: a replaced node gets back its id", r.replaced == 1 and swap ~= stuck and Address.ids.resolve(idStuck) == swap)
+    check("addressing: a node with no id at snapshot time gets none", again ~= nil and Address.knownId(again) == nil)
+    TI:Destroy()
+    checkpointDrop("ti")
 end
 
 check("no restore ever undid", not string.find(recordings(), "undo", 1, true), recordings())
