@@ -10,9 +10,12 @@
  * plugin's script_grep) with the universe's products and passes. runMonetize is
  * the tool: it takes a `send` to the routed Studio for plugin_info (the
  * universe, when the call doesn't give one), script_grep, and read_script (check).
+ * check also adds receipt_map: script lint's receipts family over its feed
+ * (asset_collect scripts_only), the same module script lint runs.
  */
 import { readFile } from "node:fs/promises";
 import { basename } from "node:path";
+import { receiptMapFor } from "./luau-lint.mjs";
 
 const API = "https://apis.roblox.com";
 const TIMEOUT_MS = 20_000;
@@ -541,6 +544,14 @@ async function check(t, send, deps) {
       delete out.unknown_ids;
     }
     notes.push("The item lists stopped at 20 pages (1,000 items of a kind), so later items weren't checked, and ids not among them are listed as `unverified_ids`, not `unknown_ids`.");
+  }
+  // which prompted products the place's ProcessReceipt handles (gameplay-02); the id checks above don't depend on it
+  const receipts = await receiptMapFor({ send, lintMs: deps.lintMs });
+  if (receipts.error) out.receipt_map_note = `No receipt_map: ${receipts.error}${receipts.hint ? ` ${receipts.hint}` : ""}`;
+  else {
+    out.receipt_map = receipts.receipt_map;
+    if (receipts.partial) out.receipt_map_note = "The script scan stopped early, before any ProcessReceipt was read, so the prompted products are under receipt_map.unresolved, not unhandled: run script lint on ServerScriptService for the handler.";
+    else if (receipts.truncated) out.receipt_map_note = "The script scan stopped early, so receipt_map may miss handlers or prompts: run script lint on a narrower scope.";
   }
   if (notes.length) out.note = notes.join(" ");
   return out;

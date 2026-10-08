@@ -294,7 +294,7 @@ const SCRIPT = {
     "• edit: patch `path` without resending it. `edits`, in order: {find, replace, all?} (exact text; must match once unless all) or {start_line, end_line, text} (end_line = start_line - 1 inserts; empty text deletes). Syntax-checked and warned like write; returns the lines around the last edit.\n" +
     "• revert: put `path` back to `to_hash`, a text the plugin read or wrote this Studio session.\n" +
     "• check: syntax-check `source` or the script at `path`.\n" +
-    "• lint: check the place's remote handlers (R1-R9: unchecked types, keys or numbers, client-chosen targets, no cooldown, client-only role checks, paid grants without a receipt, InvokeClient). `scope`/`paths` narrow it; `-- lint-allow R3` on a line accepts one. Heuristic: \"N issues found\" never means safe.\n" +
+    "• lint: check the place's remote handlers (R1-R9: unchecked types, keys or numbers, client-chosen targets, no cooldown, client-only role checks, paid grants without a receipt, InvokeClient), receipts (D1-D4, D13: a second or client ProcessReceipt, no saved PurchaseId, default grants, unhandled products; receipt_map) and data saving (D6-D11: ordered stores, no loaded flag, BindToClose, no pcall, ReplicatedStorage, no session lock; datastores). `scope`/`paths` narrow it; `-- lint-allow R3` on a line accepts one. Heuristic: \"N issues found\" never means safe.\n" +
     "• run: execute `code` in Edit mode. print() → output; `return x` or a lone expression → return_value as JSON (tables, Vector3s, Colors, Instances as paths). Code that never yields wedges Studio; requiring DataStore modules hangs (test those with playtest run).\n" +
     "Writes to an existing script are refused with source_conflict if it changed since you read it: read_script and writes return `hash`; pass it as `expected_hash` (default: the last hash this session saw).\n" +
     TRIPWIRE,
@@ -711,7 +711,7 @@ const MONETIZE = {
     "• list: developer products and game passes (`kind` narrows): id, name, price, for_sale.\n" +
     "• create: `kind`, `name`, `price`; optional `description`, `icon`, `for_sale`. Returns the id: put it where the game reads it (script edit), then run `check`.\n" +
     "• update: `kind` + `id` + any of name, price, description, icon, for_sale. Nothing can be deleted; for_sale:false takes it off sale.\n" +
-    "• check: ids in the Studio place's scripts (place must be in `universe`) vs the universe: unknown ids, ids left at 0, on-sale items no script uses, used items off sale, product/pass mix-ups, price mismatches.\n" +
+    "• check: ids in the Studio place's scripts (place must be in `universe`) vs the universe: unknown ids, ids left at 0, on-sale items no script uses, used items off sale, product/pass mix-ups, price mismatches, and receipt_map (prompted products no ProcessReceipt branch handles).\n" +
     "• settings: the place's name and server_size; pass `server_size` to set it.",
   inputSchema: {
     type: "object",

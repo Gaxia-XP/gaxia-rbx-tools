@@ -271,13 +271,142 @@ end)
 
 `script lint` checks every remote handler in the place against these rules (R1–R9: types, allow-lists, ranges, client-chosen targets, cooldowns, client-only role checks, paid grants without a receipt, InvokeClient). It reports "N issues found" with each rule's line, and `script write` / `script edit` warn on the high ones in what they write. It is a heuristic, not a proof: 0 issues doesn't mean the handler is safe. Where a finding is wrong for the code, `-- lint-allow R3` on that line (or the handler's first line) accepts it.
 
-## 5. Data (DataStores)
+## 5. Data (DataStores) and purchases
 
-- Load on `PlayerAdded`, save on `PlayerRemoving` and in `game:BindToClose` (loop over players, `task.wait` for the saves).
+- Load on `PlayerAdded`, save on `PlayerRemoving` and in `game:BindToClose`.
+- **BindToClose waits for every save.** There is no `return` or `break` in its player loop: one player without data must not stop the others' saves. Saves started with `task.spawn` are counted, and the callback waits until the count is back to 0 (example below).
 - Wrap every call in `pcall`, retry with backoff, and never overwrite good data with defaults after a failed load (mark the session as unloaded instead).
 - `UpdateAsync` over `SetAsync` when values can race. Keep one key per player (`"Player_" .. userId`) with a versioned table.
+- **Session locking**: one server at a time owns a player's data. Use a ProfileStore-style session library, or write a lock field (`game.JobId` and a time) through `UpdateAsync` and refuse to load while another server holds it. Without a lock, a fast rejoin can load stale data, and the last save wins.
+- **An OrderedDataStore only as a mirror**: player state lives in a standard DataStore. An OrderedDataStore holds a copy written from it (`SetAsync`, read with `GetSortedAsync`) for leaderboards, never the only copy.
+- Keep data code in ServerScriptService or ServerStorage. ReplicatedStorage is copied to every client.
 - DataStores work in Studio only when the place is published and "Studio Access to API Services" is on; otherwise code must degrade gracefully (warn once, keep playing).
 - Never `require` DataStore modules from `script run` (Edit mode): it hangs. Test them with `playtest run`.
+
+Purchases go through `MarketplaceService.ProcessReceipt`, on the server only. A LocalScript's ProcessReceipt never runs, and currency a client adds is neither saved nor trusted.
+- **One ProcessReceipt per place.** Only the last assignment is kept, so a second script's assignment silently drops the first one's products. One server script owns it and dispatches every product id.
+- **PurchaseId dedupe, persisted before PurchaseGranted.** Record the PurchaseId in saved data in the same step as the grant: an `UpdateAsync` keyed by it, or the player's profile data, then save. Return `PurchaseGranted` only once that save succeeded. A table in memory forgets on a crash or a server hop, and Roblox retries receipts.
+- **NotProcessedYet on unknown products, failures and missing players.** A product id with no branch, a failed grant or save, and a player who left all return `NotProcessedYet`, so Roblox retries them. Never fall through to a default `PurchaseGranted`.
+
+The place's one receipt handler: a product table, the PurchaseId recorded through `UpdateAsync` together with the grant, and `NotProcessedYet` for everything else.
+
+```luau
+--!strict
+-- ServerScriptService.Receipts: the place's only ProcessReceipt. Each PurchaseId is
+-- recorded in the PurchaseHistory store by the same UpdateAsync that grants it.
+const MarketplaceService = game:GetService("MarketplaceService")
+const DataStoreService = game:GetService("DataStoreService")
+const Players = game:GetService("Players")
+
+const purchaseHistory = DataStoreService:GetDataStore("PurchaseHistory")
+
+-- product id -> its grant, which returns false when it can't grant now; an id missing here is never granted
+const PRODUCTS: { [number]: (Player) -> boolean } = table.freeze({
+	[123456] = function(player: Player): boolean
+		const leaderstats = player:FindFirstChild("leaderstats")
+		const coins = if leaderstats then leaderstats:FindFirstChild("Coins") else nil
+		if not coins or not coins:IsA("IntValue") then
+			return false
+		end
+		coins.Value += 100
+		return true
+	end,
+})
+
+--- Grants one receipt at most once, however often Roblox retries it. Yields (UpdateAsync).
+local function processReceipt(receiptInfo: { [string]: any }): Enum.ProductPurchaseDecision
+	const player = Players:GetPlayerByUserId(receiptInfo.PlayerId)
+	const grant = PRODUCTS[receiptInfo.ProductId]
+	if not player or not grant then
+		-- a player who left, or a product this place doesn't handle: Roblox retries it later
+		return Enum.ProductPurchaseDecision.NotProcessedYet
+	end
+	const key = `{receiptInfo.PlayerId}_{receiptInfo.PurchaseId}`
+	const ok, granted = pcall(function()
+		return purchaseHistory:UpdateAsync(key, function(alreadyGranted: boolean?): boolean?
+			if alreadyGranted then
+				return true
+			end
+			-- nil cancels the write, so a failed grant leaves no record and is retried
+			return if grant(player) then true else nil
+		end)
+	end)
+	if not ok or not granted then
+		return Enum.ProductPurchaseDecision.NotProcessedYet
+	end
+	return Enum.ProductPurchaseDecision.PurchaseGranted
+end
+
+MarketplaceService.ProcessReceipt = processReceipt
+```
+
+A shutdown save that waits for every player's save:
+
+```luau
+--!strict
+-- ServerScriptService.SaveOnClose: saves every loaded player when the server closes.
+-- Each save runs on its own thread; BindToClose returns only when all of them are done.
+const Players = game:GetService("Players")
+const DataStoreService = game:GetService("DataStoreService")
+
+const playerData = DataStoreService:GetDataStore("PlayerData")
+
+type SaveData = { coins: number }
+
+-- set once a player's data loaded; a player missing here is never saved over
+const loaded: { [Player]: SaveData } = {}
+
+--- Saves one player's data, retrying up to 3 times. Yields.
+local function save(player: Player)
+	const data = loaded[player]
+	if not data then
+		return
+	end
+	for attempt = 1, 3 do
+		const ok = pcall(function()
+			playerData:UpdateAsync(`Player_{player.UserId}`, function(): SaveData
+				return data
+			end)
+		end)
+		if ok then
+			return
+		end
+		task.wait(attempt)
+	end
+end
+
+game:BindToClose(function()
+	local pending = 0
+	for _, player in Players:GetPlayers() do
+		pending += 1
+		task.spawn(function()
+			save(player)
+			pending -= 1
+		end)
+	end
+	while pending > 0 do
+		task.wait()
+	end
+end)
+```
+
+`script lint` checks the place for these too. The receipts family covers:
+- D1: a second ProcessReceipt owner;
+- D2: receipts or currency in client code;
+- D3: no persisted PurchaseId;
+- D4: a default PurchaseGranted;
+- D13: a prompted product no branch handles;
+- R5.
+
+The data family covers:
+- D6: an OrderedDataStore as the main store;
+- D7: a save with no loaded flag;
+- D8: a BindToClose that returns early or doesn't wait;
+- D9: no pcall;
+- D10: data code in ReplicatedStorage;
+- D11: no session lock.
+
+Its `receipt_map` lists the handlers and which prompted ids they handle, and `datastores` lists every store. `script write` and `script edit` warn on D1, D2, D4 and D8 in what they write, and `monetize check` adds the `receipt_map`.
 
 ## 6. The loop: find → write → check → run
 

@@ -28,10 +28,13 @@
  */
 import { isMainThread, parentPort, workerData } from "node:worker_threads";
 import {
-  RULES, analyze, callArgs, closeOf, excerptOf, inWorker, judgeBudgetMs, numberValue, receiverOf, scriptFindings, stringBody, tokenize, unwrapped,
+  RULES, analyze, callArgs, closeOf, excerptOf, inWorker, judgeBudgetMs, numberValue, scriptFindings, stringBody, tokenize, unwrapped,
 } from "./vet.mjs";
 import { itemPath, normScriptPath } from "./script-hashes.mjs";
-import { WARNINGS_CAP, lintBudgetMs } from "./luau-lint.mjs";
+import {
+  INDEXED, RECEIPT_SKILL, WARNINGS_CAP, assignedAt, assignsReceipt, clientPath, exprStart, lintBudgetMs, literalText, propertyWrites, receiptWrites, staticKey, stringNames,
+  writeRuns,
+} from "./luau-lint.mjs";
 import { APPROVE_CAPABILITIES } from "../tools.mjs";
 
 /** The capabilities `approve` may name (the tools' schema enum): each blocks a call until approved. */
@@ -87,94 +90,10 @@ const SOURCE_WHY = "writes a script's text from a value built at runtime, so the
 
 const isOp = (t, v) => t?.type === "op" && t.value === v;
 const isKw = (t, v) => t?.type === "kw" && t.value === v;
-// a token that ends an expression, so a "[" after it indexes rather than opens
-// a table key (a string too: f"X"[k] indexes a call's result)
-const INDEXED = (t) => t && (t.type === "name" || t.type === "string" || isOp(t, ")") || isOp(t, "]"));
 // tokens that continue an expression after `false` / `true`
 const CONTINUES = new Set(["and", "or", "==", "~=", "..", "<", ">", "<=", ">=", "+", "-", "*", "/", "//", "%", "^", "::", ".", ":", "[", "(", "{"]);
-const ESCAPES = { n: "\n", t: "\t", r: "\r", a: "\x07", b: "\b", f: "\f", v: "\v", "\\": "\\", '"': '"', "'": "'", "`": "`", "{": "{", "\n": "\n" };
-// keywords a statement can follow: what may precede a target that starts one
-const STATEMENT_AFTER = new Set(["end", "do", "then", "else", "repeat", "break", "true", "false", "nil"]);
 // How deep a loadstring's text or a Source written by run code is followed.
 const MAX_NEST = 4;
-
-// The text a complete string literal token stands for, or null (an
-// interpolated piece, or an escape this doesn't decode).
-function literalText(t) {
-  if (t?.type !== "string") return null;
-  const v = t.value;
-  if (v[0] === "[") return stringBody(t).replace(/^\r?\n/, "");
-  const q = v[0];
-  if (v.length < 2 || v[v.length - 1] !== q || !(q === '"' || q === "'" || q === "`")) return null;
-  const body = stringBody(t);
-  let out = "";
-  for (let i = 0; i < body.length; i++) {
-    const c = body[i];
-    if (c !== "\\") {
-      out += c;
-      continue;
-    }
-    const e = body[i + 1];
-    if (e === undefined) return null;
-    if (e in ESCAPES) {
-      out += ESCAPES[e];
-      i++;
-    } else if (e === "x" && /^[0-9a-fA-F]{2}$/.test(body.slice(i + 2, i + 4))) {
-      out += String.fromCharCode(parseInt(body.slice(i + 2, i + 4), 16));
-      i += 3;
-    } else if (e >= "0" && e <= "9") {
-      let j = i + 1;
-      while (j < i + 4 && body[j] >= "0" && body[j] <= "9") j++;
-      out += String.fromCharCode(Number(body.slice(i + 1, j)) & 255);
-      i = j - 1;
-    } else if (e === "u" && body[i + 2] === "{") {
-      const close = body.indexOf("}", i + 3);
-      const cp = close > i + 3 ? parseInt(body.slice(i + 3, close), 16) : NaN;
-      if (!Number.isInteger(cp) || cp > 0x10ffff) return null;
-      out += String.fromCodePoint(cp);
-      i = close;
-    } else if (e === "z") {
-      i++;
-      while (i + 1 < body.length && /\s/.test(body[i + 1])) i++;
-    } else {
-      return null;
-    }
-  }
-  return out;
-}
-
-// The text of an index key made of string literals joined by `..` (in
-// brackets or not; a name in `names`, bound once to such text, counts), or null.
-function staticKey(toks, names = null) {
-  const parts = toks.filter((t) => !isOp(t, "(") && !isOp(t, ")"));
-  if (!parts.length || parts.length % 2 === 0) return null;
-  let out = "";
-  for (let i = 0; i < parts.length; i++) {
-    if (i % 2 === 1) {
-      if (!isOp(parts[i], "..")) return null;
-      continue;
-    }
-    const s = literalText(parts[i]) ?? (parts[i].type === "name" ? names?.get(parts[i].value) ?? null : null);
-    if (s === null) return null;
-    out += s;
-  }
-  return out;
-}
-
-// Names bound once to string literals (or `..` joins of them): name -> text.
-function stringNames(ctx) {
-  if (ctx.stringNames) return ctx.stringNames;
-  const out = new Map();
-  for (let round = 0; round < 2; round++) {
-    for (const a of ctx.assigns) {
-      if (a.field || a.to < a.from || ctx.binds.get(a.name) !== 1) continue;
-      const s = staticKey(ctx.code.slice(a.from, a.to + 1), out);
-      if (s !== null) out.set(a.name, s);
-    }
-  }
-  ctx.stringNames = out;
-  return out;
-}
 
 // The text of the value starting at `from` when it is only string literals
 // (or names bound to them) joined by `..`, else null.
@@ -209,56 +128,6 @@ function valueText(ctx, from) {
   return ends ? staticKey(parts, stringNames(ctx)) : null;
 }
 
-// Where the expression ending at `end` starts: its receiver chain, and the
-// callee of a call with a string argument (`game:GetService"HttpService"`).
-function exprStart(code, end) {
-  let start = end - receiverOf(code, end).length + 1;
-  for (let round = 0; round < 8 && code[start]?.type === "string" && (code[start - 1]?.type === "name" || isOp(code[start - 1], ")")); round++) {
-    start -= receiverOf(code, start - 1).length;
-  }
-  return start;
-}
-
-// How the expression starting at `start` sits in its statement: "single" (it
-// starts the statement), "multi" (a later target of `a, b.c = ...`) or "expr"
-// (inside an expression: a read).
-function targetContext(code, start) {
-  let p = start - 1;
-  let multi = false;
-  while (isOp(code[p], ",")) {
-    multi = true;
-    p = exprStart(code, p - 1) - 1;
-  }
-  const t = code[p];
-  const statement = !t || t.type === "name" || t.type === "number" || t.type === "string"
-    || (t.type === "op" && /^(?:\)|\]|\}|;)$/.test(t.value)) || (t.type === "kw" && STATEMENT_AFTER.has(t.value));
-  if (!statement) return "expr";
-  return multi ? "multi" : "single";
-}
-
-// For an assignment target that starts at `start` and ends before `after`: the
-// index of the value's first token, -2 when the value can't be tied to it (a
-// multiple assignment), or -1 when it isn't assigned (a read).
-function assignedAt(code, start, after) {
-  const where = targetContext(code, start);
-  if (where === "expr") return -1;
-  const t = code[after];
-  if (isOp(t, "=")) return where === "multi" ? -2 : after + 1;
-  if (!isOp(t, ",")) return -1;
-  let depth = 0;
-  for (let j = after + 1; j < code.length && j < after + 200; j++) {
-    const v = code[j];
-    if (v.type === "kw") return -1;
-    if (v.type !== "op") continue;
-    if (v.value === "(" || v.value === "[" || v.value === "{") depth++;
-    else if (v.value === ")" || v.value === "]" || v.value === "}") {
-      if (depth === 0) return -1;
-      depth--;
-    } else if (depth === 0 && v.value === "=") return -2;
-  }
-  return -1;
-}
-
 // true / false when the value at `at` is exactly that literal, else null.
 function literalValue(code, at) {
   const t = code[at];
@@ -266,39 +135,6 @@ function literalValue(code, at) {
   const next = code[at + 1];
   if (next && (next.type === "string" || CONTINUES.has(next.value))) return null;
   return t.value === "true";
-}
-
-// The assignment targets in `code` that name a property: {line, key, at} for
-// `x.Prop = v` and `x["Prop"] = v` (literal keys, `..` joins of them and names
-// bound to them included), `at` being the value's first token (-2 when it
-// can't be told). With `computedOn(receiver)`, a key that can't be read
-// (`x[k] = v`) counts too, as key null, when it returns true for x.
-function propertyWrites(ctx, wanted, computedOn = null) {
-  const { code } = ctx;
-  const out = [];
-  for (let k = 1; k < code.length; k++) {
-    const t = code[k];
-    let key = null;
-    let after = -1;
-    let start = -1;
-    let computed = false;
-    if (t.type === "name" && isOp(code[k - 1], ".")) {
-      key = t.value;
-      after = k + 1;
-      start = exprStart(code, k - 2);
-    } else if (isOp(t, "[") && INDEXED(code[k - 1])) {
-      const close = closeOf(code, k);
-      key = staticKey(code.slice(k + 1, close), stringNames(ctx));
-      after = close + 1;
-      start = exprStart(code, k - 1);
-      computed = key === null && computedOn !== null && computedOn(code.slice(start, k));
-    }
-    if (!computed && (key === null || !wanted(key))) continue;
-    const at = assignedAt(code, start, after);
-    if (at === -1 || (at === -2 && ctx.inTable[k])) continue;
-    out.push({ line: t.line, key, at });
-  }
-  return out;
 }
 
 // ── what the guard looks for in code ──
@@ -626,9 +462,11 @@ export function scanSources(sources) {
         if (u.text !== null) nest(u.text, u.line, "in the script text it writes", false);
         else add(findings, "remote_code", u.line, SOURCE_WHY);
       }
-    } else if (!s.at) {
-      for (const w of propertyWrites(ctx, (key) => key === "ProcessReceipt")) {
-        if (w.at >= 0) receipts.push({ path: s.path, line: w.line, excerpt: excerptOf(ctx.views.raw[w.line - 1] ?? ""), replaces: s.replaces === true });
+    } else if (!s.at && writeRuns(s) !== "client") {
+      // client code's ProcessReceipt never runs (a LocalScript, a client RunContext, a script
+      // under StarterGui or StarterPlayerScripts): that is D2 (the write lint), not a second owner
+      for (const w of receiptWrites(ctx)) {
+        receipts.push({ path: s.path, line: w.line, excerpt: excerptOf(ctx.views.raw[w.line - 1] ?? ""), replaces: s.replaces === true });
       }
     }
   }
@@ -709,7 +547,7 @@ export function payloadSources(command, payload) {
   if (command === "script_write") {
     const items = Array.isArray(payload.items) ? payload.items : [];
     const sources = items.filter((item) => item && typeof item === "object" && typeof item.source === "string")
-      .map((item) => ({ path: normScriptPath(itemPath(item)), source: item.source, run: false, replaces: true }));
+      .map((item) => ({ path: normScriptPath(itemPath(item)), source: item.source, run: false, replaces: true, type: typeof item.type === "string" ? item.type : undefined }));
     return { sources, props: [], deep: false };
   }
   return payloadWrites(command, payload);
@@ -784,11 +622,9 @@ async function approval(command, findings, approve, { elicit, label, elicitMs })
 }
 
 // ── receipt_owner ────────────────────────────────────────────────────────────
-
-// A grep line that assigns ProcessReceipt (comments and strings don't count).
-function assignsReceipt(text) {
-  return propertyWrites(analyze(String(text ?? "")), (key) => key === "ProcessReceipt").some((w) => w.at >= 0);
-}
+// script lint's D1 at write time: the warning names the rule, so the agent
+// sees one finding whichever of the two reports it.
+const D1_WHY = "D1 (receipt_owner): ";
 
 // A script path to compare: services match in any case ("workspace.Shop" is
 // the plugin's "Workspace.Shop"), names as written.
@@ -818,7 +654,8 @@ async function receiptWarnings(receipts, send) {
       checked = true;
       for (const m of matches) {
         const p = normScriptPath(m?.path);
-        if (!p || writing.has(samePath(p)) || others.has(p) || !assignsReceipt(m.text)) continue;
+        // a script under StarterGui or StarterPlayerScripts never replaces the server's handler (D2's case)
+        if (!p || writing.has(samePath(p)) || others.has(p) || clientPath(p) || !assignsReceipt(m.text)) continue;
         others.set(p, m.line);
       }
     }
@@ -833,9 +670,9 @@ async function receiptWarnings(receipts, send) {
     });
     const unique = [...new Set(owners)];
     if (unique.length) {
-      out.push({ ...r, capability: "receipt_owner", why: `assigns MarketplaceService.ProcessReceipt, and so does ${unique.slice(0, 3).join(", ")}: only the last one assigned is kept, so the others' purchases are never granted; keep one owner` });
+      out.push({ ...r, capability: "receipt_owner", why: `${D1_WHY}assigns MarketplaceService.ProcessReceipt, and so does ${unique.slice(0, 3).join(", ")}: only the last one assigned is kept, so the others' purchases are never granted; keep one owner (${RECEIPT_SKILL})${others.size ? ". The other scripts were found by a text search, which can't tell a disabled or template copy: script lint can" : ""}` });
     } else if (!checked) {
-      out.push({ ...r, capability: "receipt_owner", why: "assigns MarketplaceService.ProcessReceipt; other scripts couldn't be searched for a second owner (explore grep ProcessReceipt)" });
+      out.push({ ...r, capability: "receipt_owner", why: `${D1_WHY}assigns MarketplaceService.ProcessReceipt; other scripts couldn't be searched for a second owner (explore grep ProcessReceipt)` });
     }
   });
   return out;
@@ -912,8 +749,11 @@ export async function guardCall(command, payload, approve, { send, elicit = null
     const stop = previewStop(dry);
     if (stop) return { refuse: stop };
     const path = normScriptPath(dry.path ?? payload.path);
-    sources.push({ path, source: dry.source, run: false, replaces: true });
-    lint.push({ path, source: dry.source });
+    // the class and RunContext the preview names (a newer plugin): client code's ProcessReceipt is D2, not a second owner
+    const type = typeof dry.class === "string" ? dry.class : undefined;
+    const runContext = typeof dry.run_context === "string" ? dry.run_context : undefined;
+    sources.push({ path, source: dry.source, run: false, replaces: true, type, run_context: runContext });
+    lint.push({ path, source: dry.source, type, run_context: runContext });
     if (typeof dry.base === "string") bases.push({ path, source: dry.base, run: false });
     // the text it edited, by hash: what Studio stores is exactly what was judged
     out = { payload: { path: payload.path, edits: payload.edits, force: payload.force === true, expected_hash: dry.base_hash } };

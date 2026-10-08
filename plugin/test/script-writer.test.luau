@@ -205,6 +205,7 @@ local D = fakeScript("Workspace.D", "local m = script.Parent.Util\nreturn m")
 res = handlers.script_edit_preview({ path = "Workspace.D", edits = { { find = "script.Parent.Util", replace = "script.Parent.Other" } } })
 check("dry run returns the edited text, the text it edited and base_hash", res.dry_run == true and res.path == "Workspace.D" and res.source == "local m = script.Parent.Other\nreturn m"
     and res.base == "local m = script.Parent.Util\nreturn m" and res.base_hash == fnv1a("local m = script.Parent.Util\nreturn m") and res.hash == nil, res.error)
+check("dry run names the script's class, and no run_context for a script without one", res.class == "Script" and res.run_context == nil, res.class)
 check("dry run writes and records nothing", studio.calls == 0 and D.Source == "local m = script.Parent.Util\nreturn m" and #scriptSnapshots.hashes("Workspace.D") == 0)
 res = handlers.script_edit_preview({ path = "Workspace.D", expected_hash = "deadbeef", edits = { { find = "Util", replace = "Other" } } })
 check("dry run refuses a stale hash like the real edit", res.error == "source_conflict" and res.expected_hash == "deadbeef" and res.expected_hash_source == "argument" and studio.calls == 0, res.error)
