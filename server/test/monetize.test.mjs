@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { writeFileSync, rmSync } from "node:fs";
+import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import {
@@ -175,7 +175,10 @@ test("create product posts a multipart form and returns the new id", async () =>
 });
 
 test("create pass sends the icon file and reads gamePassId", async () => {
-  const icon = join(tmpdir(), "mcp-monetize-icon.png");
+  // A folder of its own: two suites running at once (two worktrees) must not
+  // share, or delete, each other's file.
+  const dir = mkdtempSync(join(tmpdir(), "mcp-monetize-"));
+  const icon = join(dir, "mcp-monetize-icon.png");
   writeFileSync(icon, Buffer.from([0x89, 0x50, 0x4e, 0x47]));
   try {
     const roblox = fakeRoblox({ [`POST ${PASSES_PATH}`]: () => json(PASS(3003, "VIP", 199)) });
@@ -187,7 +190,7 @@ test("create pass sends the icon file and reads gamePassId", async () => {
     assert.equal(file.name, "mcp-monetize-icon.png");
     assert.equal(file.type, "image/png");
   } finally {
-    rmSync(icon, { force: true });
+    rmSync(dir, { recursive: true, force: true });
   }
 });
 
