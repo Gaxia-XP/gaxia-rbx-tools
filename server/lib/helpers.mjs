@@ -130,6 +130,14 @@ export function toolTimeoutMs(name, args) {
       // Pathfinding from up to 3 spawns to 10 goals, and scenes of 20,000+ parts.
       budget = 120_000;
       break;
+    case "diff_workspace":
+      // A deep snapshot or diff walks up to 20,000 instances, yielding every few ms.
+      budget = 60_000;
+      break;
+    case "instance_restore":
+      // Up to 20,000 instances, plus script writes that may wait for the editor (90 s in all).
+      budget = 120_000;
+      break;
     case "terrain_generate":
       budget = 180_000;
       break;

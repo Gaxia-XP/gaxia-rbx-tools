@@ -151,8 +151,8 @@ Every tool takes an `action`. A call that's missing a parameter is refused befor
 | Tool | Actions |
 |---|---|
 | `studio` | `status` · `list` · `attach` · `detach` |
-| `explore` | `overview` · `tree` · `inspect` · `find` · `selection` · `read_script` · `grep` · `raycast` · `region` · `pathfind` · `snapshot` · `diff` |
-| `instance` | `create` · `set` · `delete` · `clone` · `undo` · `redo` |
+| `explore` | `overview` · `tree` · `inspect` · `find` · `selection` · `read_script` · `grep` · `raycast` · `region` · `pathfind` · `snapshot` (`deep`: a restorable copy) · `diff` |
+| `instance` | `create` · `set` · `delete` · `clone` · `undo` · `redo` · `restore` (back to a deep snapshot, as one undo step) |
 | `build` | `align` · `drop` · `pivot` · `group` · `csg` · `weld` · `collision` · `voxels` · `scatter` · `lint` |
 | `terrain` | `fill` · `replace` · `clear` · `generate` |
 | `environment` | `apply` · `inspect` |

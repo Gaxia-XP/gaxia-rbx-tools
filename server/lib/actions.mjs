@@ -18,6 +18,8 @@ import { actionsOf, APPROVE_CAPABILITIES, TOOLS } from "../tools.mjs";
 
 const has = (v) => v !== undefined && v !== null && !(typeof v === "string" && v.trim() === "");
 const isList = (v) => Array.isArray(v) && v.length > 0;
+// A yes/no flag: true/false, or "true"/"false" from clients that stringify. null when it's something else.
+const flag = (v) => (v === undefined || v === null ? false : v === true || v === "true" ? true : v === false || v === "false" ? false : null);
 
 function missing(tool, act, what, hint) {
   return { kind: "error", error: `${tool} ${act}: missing ${what}.${hint ? " " + hint : ""}` };
@@ -90,7 +92,10 @@ function explore(a) {
       if (!isList(a.start) || !isList(a.goal)) return missing("explore", "pathfind", "`start` and `goal`");
       return plugin("find_path", clean({ start: a.start, goal: a.goal, agent: a.agent }));
     case "snapshot":
-      return plugin("diff_workspace", { root: a.root ?? "Workspace", name: a.snapshot ?? "default", action: "snapshot" });
+      if (flag(a.list)) return plugin("diff_workspace", { action: "list" });
+      return plugin("diff_workspace", clean({
+        root: a.root ?? "Workspace", name: a.snapshot ?? "default", action: "snapshot", deep: flag(a.deep) ? true : undefined,
+      }));
     case "diff":
       return plugin("diff_workspace", { root: a.root ?? "Workspace", name: a.snapshot ?? "default", action: "compare" });
   }
@@ -100,6 +105,7 @@ function instance(a) {
   switch (a.action) {
     case "undo": return plugin("undo", { count: a.count ?? 1 });
     case "redo": return plugin("redo", { count: a.count ?? 1 });
+    case "restore": return restore(a);
     case "create":
       if (!isList(a.items)) return missing("instance", "create", "`items`", "Example: [{class:\"Part\", name:\"Floor\", properties:{Size:[20,1,20], Anchored:true}}]");
       return plugin("instance_create", clean({ items: a.items, parent: a.parent, defaults: a.defaults }));
@@ -121,6 +127,31 @@ function instance(a) {
         rotate_to_face: a.rotate_to_face,
       }));
   }
+}
+
+// instance restore (studio-infra-01): the live tree back to a deep snapshot.
+// The plugin refuses a whole service root without paths (or with a path
+// naming all of it) unless force is set; pre-playtest is always all of
+// Workspace, so that one is checked here too.
+const allOfWorkspace = (p) => {
+  const rest = p.trim().replace(/^game(\.|$)/i, "");
+  return rest === "" || rest === "Workspace";
+};
+function restore(a) {
+  if (!has(a.snapshot)) return missing("instance", "restore", "`snapshot` (a deep snapshot's name)", "explore snapshot list:true lists them.");
+  const paths = typeof a.paths === "string" ? [a.paths] : a.paths;
+  if (paths !== undefined && paths !== null && !(isList(paths) && paths.every((p) => typeof p === "string" && p.trim() !== ""))) {
+    return { kind: "error", error: "instance restore: paths must be a list of instance paths (leave it out for the whole snapshot)." };
+  }
+  const dry = flag(a.dry_run), force = flag(a.force);
+  if (dry === null || force === null) return { kind: "error", error: "instance restore: dry_run and force take true or false." };
+  if (String(a.snapshot) === "pre-playtest" && (!paths || paths.some(allOfWorkspace)) && !dry && !force) {
+    return {
+      kind: "error",
+      error: "instance restore: pre-playtest is all of Workspace (so is a path naming Workspace). Run it with dry_run:true first, then restore the narrowest paths (force:true only when the user wants all of Workspace back).",
+    };
+  }
+  return plugin("instance_restore", clean({ snapshot: String(a.snapshot), paths: paths ?? undefined, dry_run: dry || undefined, force: force || undefined }));
 }
 
 function build(a) {

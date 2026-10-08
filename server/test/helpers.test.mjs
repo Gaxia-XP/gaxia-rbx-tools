@@ -190,3 +190,8 @@ test("toolTimeoutMs: v7 long-running plugin commands get room to finish", () => 
 test("toolTimeoutMs: build lint gets 120 s (pathfinding and big scenes)", () => {
   assert.equal(toolTimeoutMs("build_lint", {}), 120_000);
 });
+
+test("toolTimeoutMs: deep snapshots and diffs get 60 s, a restore 120 s (it may wait on script writes)", () => {
+  assert.equal(toolTimeoutMs("diff_workspace", { action: "snapshot", deep: true }), 60_000);
+  assert.equal(toolTimeoutMs("instance_restore", { snapshot: "a" }), 120_000);
+});

@@ -70,6 +70,22 @@ test("the session map learns from edit and revert results, not from conflicts", 
   assert.equal(m.size, 1);
 });
 
+test("the session map learns the scripts an instance restore rewrote, not a dry run's", () => {
+  assert.ok(SCRIPT_HASH_COMMANDS.has("instance_restore"));
+  const m = createScriptHashes();
+  m.observe("read_script", {}, { path: "Workspace.T.S", hash: H1 }, "");
+  m.observe("instance_restore", { snapshot: "a", dry_run: true }, { ok: true, dry_run: true, scripts: [{ path: "Workspace.T.S", hash: H2 }] }, "");
+  assert.equal(m.lookup("", "Workspace.T.S"), H1, "a dry run wrote nothing");
+  m.observe("instance_restore", { snapshot: "a" }, {
+    ok: false, kept: 3, patched: 1,
+    scripts: [{ path: "Workspace.T.S", hash: H2, previous_hash: H1 }, { path: "Workspace.T.New", hash: H3, created: true }],
+    errors: ["Workspace.T.Other: permission_pending"],
+  }, "");
+  assert.equal(m.lookup("", "Workspace.T.S"), H2);
+  assert.equal(m.lookup("", "Workspace.T.New"), H3);
+  assert.equal(m.fill("instance_restore", { snapshot: "a" }, "").expected_hash, undefined, "restore sends no expected_hash of its own");
+});
+
 test("the session map keeps Studios apart and stays bounded", () => {
   const m = createScriptHashes(3);
   m.observe("read_script", {}, { path: "Workspace.S", hash: H1 }, "studio-a");

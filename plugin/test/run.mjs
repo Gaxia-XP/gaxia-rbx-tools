@@ -89,6 +89,14 @@ export const STYLE_HELPERS = ["COMPOUND_LISTS", "newCompound", "parseSelector", 
 export const EXPORT_HELPERS = ["tidyValue", "GENERIC_NAMES", "CLASS_WORDS", "PROP_WORDS", "GEOMETRY", "CLASS_COMPONENTS", "pascal", "roleTag", "valueKey", "inferSheet"];
 export const SCENE_HELPERS = ["LINT", "lintBox", "lintPairs", "boxesTouch", "clipHalf", "polyArea", "polyCentroid", "faceOverlapArea", "coplanarFaces", "dupKey", "lintGroups", "lintHeld", "footPoints", "hoverVerdict", "floatVerdict", "nameWords", "floatReason", "terrainProbes", "penetration", "pokeThrough", "insideShare", "goalTargets", "lintPoint", "lightStacks", "lintPick"];
 
+// The checkpoint section's declarations, in source order.
+export const CHECKPOINT_PARTS = ["CP_MAX_ONE", "CP_MAX_ALL", "CP_MAX_SNAPS", "CP_MAX_ENTRIES", "CP_SLICE", "CP_SCRIPT_SECONDS", "CP_PERSISTS",
+  "CP_LIFETIME", "CP_MESH_HINT", "CP_GONE", "CP_NIL", "CHECKPOINT_ALIASES", "cpProps", "checkpointProps", "checkpointSkips", "checkpointSlice",
+  "checkpointPivot", "checkpointClearContent", "checkpointExt", "checkpointMap", "checkpointPath", "checkpointLost", "deepSnaps", "shallowSnaps", "cpUse",
+  "checkpointDrop", "checkpointEvict", "checkpointTake", "checkpointList", "checkpointPairKids", "checkpointMatch", "checkpointTarget", "checkpointShow",
+  "checkpointSameTags", "checkpointDelta", "checkpointShowDelta", "checkpointWants", "checkpointScope", "checkpointPlan", "checkpointReport",
+  "checkpointDiff", "checkpointApply", "snapshotTree"];
+
 export const chunks = {
   helpers: () => [
     read(join(here, "mocks.luau")),
@@ -123,6 +131,20 @@ export const chunks = {
       "whitespaceMatches", "reindent", "boundedDistance", "nearLines", "applyEdits", "editTarget", "writeScriptSource", "recordWrite", "newScriptEntry"].map(grab), // script
     ...["script_write", "script_edit", "script_edit_preview", "script_revert"].map(handler),
     read(join(here, "script-writer.test.luau")),
+  ].join("\n"),
+  // deep checkpoints (studio-infra-01): explore snapshot deep, diff and instance
+  // restore against the Instance-tree mock in mocks.luau (useInstanceTree).
+  checkpoint: () => [
+    read(join(here, "mocks.luau")),
+    "local tree = useInstanceTree()",
+    ...["splitPath", "resolvePath", "pathOf", "r3", "serializeValue", "withRecording", "PROP_RANK", "orderedKeys", "studioMode",
+      "lineCount", "readProp", "lfText", "readScriptSource", "openInEditor", "fnv1a", "newSnapshotCache", "scriptSnapshots",
+      "WRITE_SECONDS", "RETRY_DELAYS", "PERMISSION_HINT", "writeScriptSource"].map(grab), // shared helpers
+    "local handlers: { [string]: (any) -> any } = {}",
+    grab("prePlaytestCheckpoint"),
+    ...CHECKPOINT_PARTS.map(grab),
+    ...["diff_workspace", "instance_restore"].map(handler),
+    read(join(here, "checkpoint.test.luau")),
   ].join("\n"),
   // asset vetting: the collector's caps, escape and budget, planInsert, ownership.
   vet: () => [

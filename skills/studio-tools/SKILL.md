@@ -17,8 +17,8 @@ Each tool is one discipline; `action` picks the operation. A call missing a para
 | Tool | Actions |
 |---|---|
 | `studio` | `status`, `list`, `attach`, `detach` (connection only; never changes the place) |
-| `explore` (read-only) | `overview`, `tree`, `inspect`, `find`, `selection`, `read_script`, `grep`, `raycast`, `region`, `pathfind`, `snapshot`, `diff` |
-| `instance` | `create`, `set`, `delete`, `clone`, `undo`, `redo` |
+| `explore` (read-only) | `overview`, `tree`, `inspect`, `find`, `selection`, `read_script`, `grep`, `raycast`, `region`, `pathfind`, `snapshot` (`deep`, `list`), `diff` |
+| `instance` | `create`, `set`, `delete`, `clone`, `undo`, `redo`, `restore` (back to a deep snapshot, §9) |
 | `build` | `align`, `drop`, `pivot`, `group`, `csg`, `weld`, `collision`, `voxels`, `scatter`, `lint` |
 | `terrain` | `fill`, `replace`, `clear`, `generate` |
 | `environment` | `apply` (presets + overrides), `inspect` |
@@ -85,7 +85,7 @@ Every property value is converted to the property's real type, so JSON works eve
 | Where in the code is Z? | `explore grep` | reading every script |
 | Part of a long script | `explore read_script` with `offset`/`limit` | whole-file reads |
 | Errors after a run | `playtest console channels=["Error","Warning"] lines=20` (+ `pattern`) | 50 unfiltered lines |
-| What changed? | `explore snapshot` before, `explore diff` after (added/removed only) | before/after trees |
+| What changed? | `explore snapshot deep:true` before, `explore diff` after (added, removed, moved, and property, attribute, tag and script changes; without `deep`: added/removed paths only) | before/after trees |
 
 `find` stops at `max_results` (50); `truncated: true` means narrow the query. Send independent reads together in one message.
 
@@ -133,7 +133,9 @@ Every write is one undo step, except `asset insert`: two (the insert, then the v
 ## 9. Sharing a Studio
 
 - Calls queue per Studio; parallel agents wait in line.
-- `instance undo/redo` step Studio's shared history, including other agents' and the user's edits. Only undo your own last write, and only when nothing else is editing. Otherwise fix forward.
+- `instance undo/redo` step Studio's shared history, including other agents' and the user's edits. Only undo your own last write, and only when nothing else is editing. Never use undo to go back further than that.
+- **Checkpoints.** Take a deep snapshot before each build phase: `explore snapshot deep:true root=<the narrowest instance that holds your work> snapshot=<a name of its own>` (a shallow `explore snapshot` under the same name replaces it, and the default name is shared). To go back, run `instance restore snapshot=<name> dry_run:true`, show the user what it would revert (other agents' and the user's changes under that root revert too), then restore the narrowest `paths`. A dry run lists at most 200 entries: with `truncated`, dry-run narrower `paths` until it's gone. A path covers what is under it in the snapshot and in the place now, so a renamed or moved instance is found by either path. A restore is one undo step; it patches changed instances in place (open script tabs survive), re-creates deleted ones, removes ones added since, and rewrites script text. An instance moved out of the root shows as moved and goes back; one moved in from elsewhere reads as added and is removed. A whole service root without `paths` (or with a path naming all of it) needs `force: true`, only when the user wants all of it back.
+- Deep snapshots live in the plugin's memory: they survive playtests, but a plugin reload (`sync-plugin.ps1` too), closing the place or restarting Studio drops them. At most 20,000 instances each (`too_large` lists the biggest children: snapshot one of them), 60,000 in all and 8 snapshots; the least recently used goes first. `explore snapshot list:true` lists them. `playtest run` and `playtest start` save Workspace as `pre-playtest` when it fits without pushing out one of your snapshots (otherwise the result has a `note`); each playtest replaces it.
 - Script writes are guarded by `hash`: pass the `hash` from `explore read_script` (or your last write) as `expected_hash`. A script someone else changed in the meantime is refused (`source_conflict`) instead of overwritten. Parallel agents share the session's remembered hash, so each passes the `hash` it read itself. To take back your own script change, use `script revert to_hash=<previous_hash>`; undo may not reach a script open in the editor.
 - Don't start Play while other agents edit the same Studio.
 - `view highlight` and `view marker` are debug-only (never saved with the place). `view clear` removes them; do it before you report done.
@@ -151,7 +153,7 @@ Every write is one undo step, except `asset insert`: two (the insert, then the v
 - `build weld` Motor6D joints keep the current placement (C0 is computed). WeldConstraints need unanchored parts to matter.
 - `build scatter` raycasts down from `max.y` to `min.y`: the y range must span the ground.
 - `terrain generate` over large areas takes a while (widened columns keep it under a few minutes).
-- `explore diff` compares paths and classes only; moves and recolors don't show. Snapshots live in plugin memory.
+- A shallow `explore snapshot` (no `deep`) keeps paths and classes only: its diff shows no moves or recolors, and same-name siblings count once. A deep snapshot never covers Terrain, the Workspace camera, `__MCP_*` folders or non-Archivable instances (none of them can be its root), and doesn't keep EditableMesh/EditableImage content (`not_restorable` lists those paths: run `mesh restore` on those parts). A diff entry with `matched: "heuristic"` was paired by parent, class and name, because the instance was deleted and made again.
 - `playtest fire_remote` fires server → client (or a BindableEvent). It can't imitate a client's `FireServer`.
 - `playtest move` takes a world-space direction.
 - `explore pathfind` and `playtest walk` rarely route across jump gaps. `NoPath` on an obby isn't proof. A default character jumps ~7 studs up and ~8 across.
@@ -234,6 +236,9 @@ Every write is one undo step, except `asset insert`: two (the insert, then the v
 | `out_of_time` from `script write` | Earlier items used up the call's time, so this one wasn't tried. Retry it on its own. |
 | `write_mismatch` | The script holds different text than was written. `explore read_script` and check it before writing again. |
 | `couldn't write through the script editor` | The script is open in an editor tab and Studio's editor refused the write; nothing was written. Retry, or ask the user to close the tab. |
+| `too_large` from `explore snapshot deep:true` | Nothing was copied. Snapshot one of `largest` (or a smaller root) instead. |
+| `force_required` from `instance restore` | The snapshot's root is a whole service, and no `paths` (or a path naming all of it) means all of it. Run `dry_run:true`, show the user what it reverts, then restore the narrowest `paths`. |
+| `no deep snapshot "<name>"` | The plugin reloaded or the snapshot was evicted (the hint says if it was shallow). `explore snapshot list:true`; there is no way back through it now. |
 | `not_cached` from `script revert` | The plugin only keeps the last 32 texts it read or wrote, until the plugin reloads or Studio closes. Pick one of `cached_hashes`, or write the text back with `script write`. |
 | `needs_user_approval` | The security check flagged the call; nothing was sent. Follow §14. With `declined: true` and `declined_by: "user"` the user said no in the dialog: don't retry, ask them what they want instead. `declined_by: "timeout"` or `"error"` means the dialog got no answer, which isn't a no: ask in chat; if the dialog can't be shown here, the user can set `ROBLOX_MCP_ELICIT=0` and restart the MCP server so `approve` is used. |
 | `guard_failed` | The security check couldn't finish, so nothing was sent. Split a big write into smaller calls, then repeat it. If the hint says the plugin is older than the server, update it (`roblox-mcp:setup`), reload it, and repeat the edit. A `script edit` with `studio_target: "all"` always fails: give each Studio its own call. |
