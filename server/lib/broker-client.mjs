@@ -8,7 +8,8 @@
  *    STEP A  try to BECOME the broker — build a registry + broker-core in-proc
  *            and bind it ourselves (we own .listen so EADDRINUSE is non-fatal).
  *    STEP B  EADDRINUSE -> connect to the running broker (validate GET /health,
- *            §3.3 tolerant older/stranger discrimination).
+ *            §3.3 tolerant older/stranger discrimination); while none answers,
+ *            bind again (both racers can lose the bind, see elect()).
  *    STEP C  port held by a half-bound/dying broker -> spawn a detached broker
  *            (§3.4 env ALLOWLIST) and connect-or-throw.
  *
@@ -463,6 +464,12 @@ function tryListenBroker({ port, host, authToken, brandPrefix }) {
   });
 }
 
+// No in-proc session API exists on broker-core; the leader drives its OWN
+// loopback port like a client, tagged role:"inproc" + exposing httpServer.
+function inprocConnection(won) {
+  return { role: "inproc", port: won.httpServer.address().port, httpServer: won.httpServer, brokerId: won.brokerId };
+}
+
 /**
  * The §3.2 election, STEP A → B → C. Resolves a connection
  * { role, port, httpServer, brokerId } — role "inproc" when we won the bind —
@@ -471,23 +478,26 @@ function tryListenBroker({ port, host, authToken, brandPrefix }) {
 async function elect({ port, host, authToken, brandPrefix }) {
   // STEP A — try to become the in-proc leader (direct bind of the real server).
   const a = await tryListenBroker({ port, host, authToken, brandPrefix });
-  if (a.won) {
-    // No in-proc session API exists on broker-core; the leader drives its OWN
-    // loopback port like a client, tagged role:"inproc" + exposing httpServer.
-    return { role: "inproc", port: a.httpServer.address().port, httpServer: a.httpServer, brokerId: a.brokerId };
-  }
+  if (a.won) return inprocConnection(a);
   if (a.errno && a.errno !== "EADDRINUSE") {
     throw new Error(`${brandPrefix} FATAL: cannot bind ${host}:${port}: ${a.errno}`);
   }
 
-  // STEP B — lost the bind: connect to whoever holds the port.
+  // STEP B — lost the bind: connect to whoever holds the port. While no broker
+  // answers, bind again: losing the bind does not mean anyone kept the port.
+  // The holder may have gone, and on Linux two FEs binding at once can BOTH
+  // lose (libuv sets SO_REUSEADDR, so both bind() calls pass, and the kernel
+  // can then refuse both listen() calls). The random backoff stops two such
+  // losers from colliding again on every retry.
   for (let i = 0; i < CONNECT_RETRIES; i++) {
     const c = await connect({ port, host, brandPrefix }); // may throw on "older"
     if (c && !c.__stranger) return c;
     if (c && c.__stranger && i >= CONNECT_RETRIES - 1) {
       throw new Error(`${brandPrefix} FATAL: ${host}:${port} is held by a non-broker process`);
     }
-    await delay(CONNECT_BACKOFF_MS);
+    const again = await tryListenBroker({ port, host, authToken, brandPrefix });
+    if (again.won) return inprocConnection(again);
+    await delay(CONNECT_BACKOFF_MS / 2 + Math.random() * CONNECT_BACKOFF_MS);
   }
 
   // STEP C — port held by a half-bound/dying broker that never answered: spawn

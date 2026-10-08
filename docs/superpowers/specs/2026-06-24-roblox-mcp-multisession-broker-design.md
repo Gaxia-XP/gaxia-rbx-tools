@@ -128,11 +128,13 @@ async ensureBroker({ port, host="127.0.0.1", authToken, brandPrefix, sessionId }
   const { server, won, errno } = await tryListenBroker({ port, host, authToken, brandPrefix });
   if (won) return connectLocal({ server, core, sessionId });   // in-proc; submit() short-circuits, no loopback
   if (errno && errno !== "EADDRINUSE") throw fatal(errno);      // unexpected → fatal
-  // STEP B — lost the bind (EADDRINUSE): someone owns (or is mid-binding) the port.
+  // STEP B — lost the bind (EADDRINUSE): someone owns (or is mid-binding) the port, or, on Linux, both binds failed and nobody does.
   for (let i = 0; i < CONNECT_RETRIES; i++) {                   // 20×50ms ≈ 1s covers winner's listen-attach gap
     const client = await connect({ port, host, authToken, sessionId });  // validates GET /health (§3.3)
     if (client) return client;
-    await delay(CONNECT_BACKOFF_MS);
+    const again = await tryListenBroker({ port, host, authToken, brandPrefix }); // nobody answered: bind again
+    if (again.won) return connectLocal({ server: again.server, core: again.core, sessionId });
+    await delay(CONNECT_BACKOFF_MS / 2 + Math.random() * CONNECT_BACKOFF_MS); // jitter: two losers don't re-collide
   }
   // STEP C — port held by a half-bound/dying broker that never answered.
   spawnDetachedBroker({ port, host, authToken, brandPrefix });
@@ -143,6 +145,8 @@ async ensureBroker({ port, host="127.0.0.1", authToken, brandPrefix, sessionId }
 Critically, the **in-process leader's own `listen()` EADDRINUSE must NOT be `process.exit(1)`.** The broker/in-proc path uses a `createCommandQueue`-based server whose listen-error is surfaced to `ensureBroker` as "lost the race → fall through to STEP B", not the fatal exit hard-coded in today's `createBridge` (`http-bridge.mjs:206`). The fatal-exit behavior is retained **only** for `ROBLOX_MCP_MODE=inline`. [Concurrency-Important #4; Protocol-Important]
 
 Because STEP A binds directly, the close→rebind gap is gone and STEP B's race window shrinks to "winner bound but hasn't attached its request handler yet" — sub-millisecond and in-process.
+
+Losing the bind does not prove anyone kept the port. On Linux, libuv binds with `SO_REUSEADDR`, so two FEs binding at the same moment can both pass `bind()` and then both get `EADDRINUSE` from `listen()` (the kernel marks a socket listening before it validates the port). Then nobody owns the port. That is why STEP B binds again whenever no broker answers, instead of waiting a second and spawning a STEP C broker. Before this, two simultaneous FEs often ended as two clients of a detached broker on GitHub's Linux runners, and sometimes as two FATALs, when both detached brokers lost the same way.
 
 ### 3.3 Non-broker / older-broker port holder — tolerant detection [Backward-compat-Minor]
 `connect()` validates `GET /health`:
@@ -480,8 +484,8 @@ Same `createBroker`/`createBrokerClient`/`createRegistry`/`createCommandQueue` o
 | # | Scenario | Handling |
 |---|---|---|
 | 1 | Single session + single studio, zero config | In-proc leader (direct bind); `maybeAutoPair` 1×1 silently; `via:"pair"` thereafter. One process. **Byte-identical + identical latency to today.** |
-| 2 | Two sessions start same ms | Kernel: exactly one `listening`/one `EADDRINUSE` on a **direct** bind. Winner→in-proc; loser→STEP B connect (1 s retry covers the listen-attach gap). |
-| 3 | Loser connects in the bind gap → ECONNREFUSED | STEP B retries 20×50 ms; else STEP C spawns detached + 2 s connect; only then fatal. |
+| 2 | Two sessions start same ms | Kernel: at most one `listening` on a **direct** bind; on Linux both can get `EADDRINUSE` (§3.2). Winner→in-proc; loser→STEP B connect (1 s retry covers the listen-attach gap), binding again whenever no broker answers. |
+| 3 | Loser connects in the bind gap → ECONNREFUSED | STEP B retries 20× (connect, then bind again, 25–75 ms jitter); else STEP C spawns detached + 2 s connect; only then fatal. |
 | 4 | Port held by an **unrelated** process | `/health` role/proto mismatch → FATAL exit 1. Never spawns on a different port. |
 | 4b | Port held by an **older same-family** server | `/health` `{ok:true}` w/o role/proto → clear "restart older server" error; no competitor spawned. |
 | 5 | In-proc leader's host session exits with other FEs attached (v1, no promotion) | Attached FEs hit ECONNREFUSED → re-election; a survivor re-elects. ~2–2.5 s blip. |

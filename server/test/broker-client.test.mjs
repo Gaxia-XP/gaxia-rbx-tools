@@ -22,6 +22,7 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
+import net from "node:net";
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -353,7 +354,7 @@ test("REQUIRED: two simultaneous FEs race the same port — exactly one leader, 
   `;
   const spawnChild = (port, sid) => {
     const p = spawn(process.execPath, ["--input-type=module", "-e", childScript, String(port), sid],
-      // IDLE_MS 0: a STEP C broker left by a missed try (below) exits ~5s after its racers do.
+      // IDLE_MS 0: a STEP C broker, if the race ends at one, exits ~5s after its racers do.
       { env: { ...process.env, LOCALAPPDATA: SANDBOX, ROBLOX_MCP_ALLOW_TOKENLESS: "1", ROBLOX_MCP_BROKER_IDLE_MS: "0" } });
     const child = { p, out: "", err: "" };
     p.stdout.setEncoding("utf8");
@@ -395,34 +396,53 @@ test("REQUIRED: two simultaneous FEs race the same port — exactly one leader, 
       for (const r of racers) if (r.p.exitCode === null) r.p.kill();
     }
   };
-  // Both racers can lose STEP A's bind: something else held the port as they
-  // raced, or, on Linux, both bind (libuv sets SO_REUSEADDR) and the kernel
-  // then refuses both listen() calls (it marks a socket listening before it
-  // checks the port). Nobody answers for STEP B's ~1s, and both meet at STEP C's
-  // detached broker: both "client", one brokerId, ~1.2s. GitHub's Node 24
-  // runners did that in about half the runs; it never happened locally. One
-  // broker still serves both, so race again on a fresh port; an election that
-  // never picks a leader still fails all three tries.
-  const missed = [];
-  let out;
-  for (;;) {
-    out = await race(await freePort());
-    const [x, y] = out.reports;
-    const noneWon = x?.role === "client" && y?.role === "client" && x.brokerId === y.brokerId;
-    if (!noneWon || missed.length === 2) break;
-    missed.push(out.reports);
-  }
-  const { reports, errs: [aErr, bErr] } = out;
+  // On Linux both racers can lose STEP A's bind (see elect's STEP B); the next
+  // test reproduces that outcome on demand.
+  const { reports, errs: [aErr, bErr] } = await race(await freePort());
   const roles = reports.map((r) => r?.role ?? null);
   const leaders = roles.filter((r) => r === "inproc").length;
   const clients = roles.filter((r) => r === "client").length;
-  const seen = `reports=${JSON.stringify(reports)}; missed=${JSON.stringify(missed)}`;
+  const seen = `reports=${JSON.stringify(reports)}`;
   assert.equal(leaders, 1, `exactly one leader (${seen}; a.err=${aErr} b.err=${bErr})`);
   assert.equal(clients, 1, `the other connected as a client (${seen})`);
   // Some other broker on the port would also turn a racer into a "client".
   const leader = reports.find((r) => r.role === "inproc");
   const client = reports.find((r) => r.role === "client");
   assert.equal(client.brokerId, leader.brokerId, `the client reached the leader's broker, not another one on the port (${seen})`);
+});
+
+// Both FEs can lose STEP A's bind and leave nobody on the port: on Linux, two
+// SO_REUSEADDR binds of one port can both pass bind() and then both fail
+// listen() with EADDRINUSE. A holder that lets go right after STEP A stands in
+// for that here. The port is free again, so an election must still pick one
+// in-proc leader, not wait for nobody and fall to STEP C's detached broker.
+test("both FEs lose the bind and the port frees up — STEP B binds again, exactly one leader", async () => {
+  const port = await freePort();
+  // Holds the port and resets every connection (no broker answers, and the RST
+  // leaves no TIME_WAIT on the port), until it closes 150ms in.
+  const holder = net.createServer((s) => s.resetAndDestroy());
+  await new Promise((r) => holder.listen(port, "127.0.0.1", r));
+  const savedIdle = process.env.ROBLOX_MCP_BROKER_IDLE_MS;
+  process.env.ROBLOX_MCP_BROKER_IDLE_MS = "0"; // a STEP C broker, if one is spawned, exits ~5s after its sessions
+  const elect = (sessionId) => ensureBroker({ port, host: "127.0.0.1", authToken: "", brandPrefix: "[t]", sessionId });
+  const conns = [];
+  try {
+    // allSettled: when one FE throws, the other's in-proc server still gets closed below,
+    // or its listener would keep node --test from exiting.
+    const both = Promise.allSettled([elect("cccccccc-cccc-cccc-cccc-cccccccc0001"), elect("cccccccc-cccc-cccc-cccc-cccccccc0002")]);
+    setTimeout(() => holder.close(), 150);
+    const settled = await both;
+    for (const s of settled) if (s.status === "fulfilled") conns.push(s.value);
+    assert.deepEqual(settled.filter((s) => s.status === "rejected").map((s) => String(s.reason)), [], "both FEs elected without an error");
+    const roles = conns.map((c) => c.role).sort();
+    const seen = JSON.stringify(conns.map((c) => ({ role: c.role, brokerId: c.brokerId })));
+    assert.deepEqual(roles, ["client", "inproc"], `one leader, one client (${seen})`);
+    assert.equal(conns[0].brokerId, conns[1].brokerId, `the client reached the leader's broker (${seen})`);
+  } finally {
+    for (const c of conns) { c.stopHeartbeat(); c.httpServer?.close(); }
+    holder.close();
+    if (savedIdle === undefined) delete process.env.ROBLOX_MCP_BROKER_IDLE_MS; else process.env.ROBLOX_MCP_BROKER_IDLE_MS = savedIdle;
+  }
 });
 
 // ───────────────────────────────────────────────────────────────────────────
