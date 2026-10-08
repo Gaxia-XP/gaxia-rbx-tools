@@ -411,6 +411,30 @@ local function newIdRegistry(salt: string, cap: number): any
         end
         return nil, "not_found"
     end
+    -- The id `inst` already has, or nil: it mints none.
+    function reg.known(inst: Instance): string?
+        local id = idOfInst[inst]
+        return if id and byId[id] == inst then id else nil
+    end
+    -- Give `inst` the id `id`, whose instance is gone. False when this load
+    -- never minted `id`, when its instance is still in the place, or when
+    -- `inst` is outside the place or already has an id.
+    function reg.rebind(id: string, inst: Instance): boolean
+        local _, code = reg.resolve(id)
+        if code ~= "id_detached" or reg.known(inst) or not attached(inst) then
+            return false
+        end
+        byId[id] = inst
+        idOfInst[inst] = id
+        count += 1
+        table.insert(order, id)
+        pcall(function()
+            watch[id] = inst.Destroying:Connect(function()
+                drop(id)
+            end)
+        end)
+        return true
+    end
     function reg.size(): number
         return count
     end
@@ -786,6 +810,17 @@ end
 -- The session id of `inst` (minted the first time it is listed).
 function Address.idOf(inst: Instance): string
     return ids.idOf(inst)
+end
+
+-- The session id `inst` already has, or nil: it mints none.
+function Address.knownId(inst: Instance): string?
+    return ids.known(inst)
+end
+
+-- Give `inst` the id `id` of an instance that is gone: a restore re-created
+-- or replaced it. False when `id` still names an instance or `inst` has an id.
+function Address.rebind(id: string, inst: Instance): boolean
+    return ids.rebind(id, inst)
 end
 
 -- `handler`, bound to the running command: the thread that runs it resolves
@@ -3651,6 +3686,7 @@ end
 local function checkpointMap(s: any, live: Instance, copy: Instance, cx: any): number
     s.toLive[copy] = live
     s.toClone[live] = copy
+    s.ids[copy] = Address.knownId(live)
     if live:IsA("LuaSourceContainer") then
         local text = readScriptSource(live)
         if text then
@@ -3825,7 +3861,7 @@ local function checkpointTake(name: string, root: Instance, auto: boolean?): any
     cpUse += 1
     local s: any = {
         name = name, root = root, path = pathOf(root), at = os.clock(), used = cpUse, count = 0,
-        clones = {}, tops = {}, toLive = {}, toClone = {}, cleared = {}, ext = {}, skip = {}, props = {},
+        clones = {}, tops = {}, toLive = {}, toClone = {}, ids = {}, cleared = {}, ext = {}, skip = {}, props = {},
         attrs = root:GetAttributes(), tags = CollectionService:GetTags(root),
     }
     local skipped = {}
@@ -4795,6 +4831,10 @@ local function checkpointApply(cx: any, plan: any): any
     local recreated, patched = 0, if plan.rootDelta then 1 else 0
     for b, n in made do
         recreated += 1
+        if s.ids[b] then
+            -- it answers to the id its instance had when the snapshot was taken
+            Address.rebind(s.ids[b], n)
+        end
         if n:IsA("LuaSourceContainer") then
             local okS, text = readProp(n, "Source")
             if okS and type(text) == "string" then

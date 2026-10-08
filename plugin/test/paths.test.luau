@@ -111,6 +111,31 @@ do
     check("cap: a new registry's ids carry its salt", string.match(first, "%-abc123$") ~= nil)
 end
 
+-- Rebind: a restore gives a re-created instance the id its old instance had.
+do
+    local box = make("Folder", "RebindBox", ws)
+    local reg = Address.newIdRegistry("abc123", 10)
+    local old = make("Part", "Old", box)
+    local id = reg.idOf(old)
+    local new = make("Part", "Old", box)
+    check("rebind: refused while the id's instance is in the place", reg.rebind(id, new) == false and reg.resolve(id) == old)
+    old:Destroy()
+    check("rebind: known mints none", reg.known(new) == nil and reg.size() == 0, reg.size())
+    check("rebind: a gone instance's id moves to the new one", reg.rebind(id, new) and reg.resolve(id) == new and reg.idOf(new) == id
+        and reg.known(new) == id and reg.size() == 1, reg.size())
+    local other = make("Part", "Other", box)
+    local idOther = reg.idOf(other)
+    other:Destroy()
+    check("rebind: refused for an instance that has an id", reg.rebind(idOther, new) == false and reg.resolve(id) == new)
+    check("rebind: refused for an instance outside the place", reg.rebind(idOther, make("Part", "Loose", nil)) == false)
+    local spare = make("Part", "Spare", box)
+    check("rebind: refused for an id this registry never minted", reg.rebind("i1-zzzzzz", spare) == false and reg.rebind("izz-abc123", spare) == false
+        and reg.known(spare) == nil)
+    new:Destroy()
+    check("rebind: the rebound id goes with its new instance", reg.resolve(id) == nil and reg.size() == 0, reg.size())
+    box:Destroy()
+end
+
 -- Ambiguity: a write fails with candidates and writes nothing; a read takes the first and warns.
 do
     local m = make("Model", "M", ws)
