@@ -28,6 +28,13 @@ test("the ui-kit skill fits 2,500 bytes, has numbered gates, and its examples ar
   }
 });
 
+test("the ui-kit skill asks for one ItemGrid per shop, one primary Button and display text for big titles", () => {
+  const skill = read("skills/ui-kit/SKILL.md");
+  assert.match(skill, /one ItemGrid/);
+  assert.match(skill, /`primary` Button/);
+  assert.match(skill, /role `display`/);
+});
+
 test("the roblox-ui agent can call uikit and preloads the ui-kit skill", () => {
   const agent = read("agents/roblox-ui.md");
   const front = agent.slice(0, agent.indexOf("\n---", 4));
