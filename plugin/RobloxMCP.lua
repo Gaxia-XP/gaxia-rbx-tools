@@ -23111,7 +23111,7 @@ handlers.run_script_in_play_mode = function(payload)
     end
     if clientCode and (type(result) ~= "table" or result.success == nil) then
         -- EndTest({}) from a stop signal, or a test that was already running
-        return { error = "The play test ended without the runner's result, so client_code may not have run (a stop signal ended it, or another test was running). Run it again." }
+        return checkpoint({ error = "The play test ended without the runner's result, so client_code may not have run (a stop signal ended it, or another test was running). Run it again." })
     end
 
     -- result is the table passed to EndTest by the test runner
