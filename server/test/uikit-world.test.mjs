@@ -381,6 +381,20 @@ test("an After Hours sign that is only a title is centred, with no tube", () => 
   assert.deepEqual([inside(out), checkWorld([out.world])], [[], []]);
 });
 
+// Dev round 2, D08-target-1: seven price lines that each began with an emoji didn't fit a 6 x 3 counter, the kit said
+// "use fewer lines", and the model packed the items into emoji-only lines, losing their names. A sign that doesn't fit
+// first drops the emoji at the start of its lines (and says so); the names stay.
+test("a sign that doesn't fit drops the emoji at the start of its lines before it asks for fewer lines", () => {
+  const lines = ["Lollipop 5", "Gummy Bear 8", "Taffy 10", "Jawbreaker 12", "Cotton Candy 15", "Fudge 20", "Rock Candy 25"];
+  const emoji = ["🍭", "🍬", "🍫", "💎", "☁️", "🍮", "💍"];
+  const spec = { use: "Sign", adornee: "Workspace.Board", face: "Front", title: "Price List", lines: lines.map((l, i) => `${emoji[i]} ${l}`) };
+  const out = compile(compileSign, spec, board([6, 3, 2]), "candy-night");
+  assert.deepEqual(out.kit.errors, []);
+  assert.deepEqual(tag(out, "Sign/Line").map((n) => n.props.Text), ["Lollipop", "Gummy Bear", "Taffy", "Jawbreaker", "Cotton Candy", "Fudge", "Rock Candy"]);
+  assert.ok(out.kit.fixed.some((f) => /emoji/.test(f)), JSON.stringify(out.kit.fixed));
+  assert.deepEqual([inside(out), checkWorld([out.world])], [[], []]);
+});
+
 test("a Candy sign has a rim stroke and its title on a header pill", () => {
   const out = compile(compileSign, COMPONENTS.Sign.example, board(), "candy-night");
   const t = out.theme;

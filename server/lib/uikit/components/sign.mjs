@@ -143,25 +143,41 @@ function planAt(d, cols, n, fw, fh, theme, kit, pills = true) {
   return { d, cols, pps, L, T, W, H, pad, gap, colGap, colW, perCol, problems, kind, ledger, board, prices, rim, lift, titleRole, pillX, tp, idxW, idxGap, priceW, priceWs, pp, pillH, priceGap, pilled, pillX2, nameW, ruleH, rowH, tubeH };
 }
 
+/** Emoji (with their variation selectors, joiners and skin tones) and spaces at the start of a line. */
+const LEAD_EMOJI = /^(?:[\p{Extended_Pictographic}\p{Emoji_Modifier}\u{FE0F}\u{200D}]|\s)+/u;
+
 export function compileSign(n, target, kit) {
   const { theme, skin } = kit;
+  const asked = n;
   const f = FACES[n.face];
   const fw = target.size[AXIS[f.canvas[0]]], fh = target.size[AXIS[f.canvas[1]]];
-  const lines = n.lines ?? [];
   // The largest read distance, down to READ_MIN, at which every line fits; two columns when one won't. A board's
   // price pills go only when no distance fits them.
-  let plan = null;
-  for (const pills of [true, false]) {
-    for (let d = n.read_distance; d >= Math.min(READ_MIN, n.read_distance) && !plan; d -= 0.5) {
-      for (const cols of lines.length >= 4 ? [1, 2] : [1]) {
-        const p = planAt(d, cols, n, fw, fh, theme, kit, pills);
-        if (!p.problems.length) {
-          plan = p;
-          break;
+  const search = (m) => {
+    const count = (m.lines ?? []).length;
+    for (const pills of [true, false]) {
+      for (let d = m.read_distance; d >= Math.min(READ_MIN, m.read_distance); d -= 0.5) {
+        for (const cols of count >= 4 ? [1, 2] : [1]) {
+          const p = planAt(d, cols, m, fw, fh, theme, kit, pills);
+          if (!p.problems.length) return p;
         }
       }
     }
+    return null;
+  };
+  let plan = search(n);
+  // A sign that doesn't fit first drops the emoji its lines start with (names and prices stay), before it asks for
+  // fewer lines: told to cut lines, a model packed items into emoji-only lines and lost their names.
+  const bare = (n.lines ?? []).map((s) => s.replace(LEAD_EMOJI, ""));
+  if (!plan && bare.some((s, i) => s !== n.lines[i] && s.trim())) {
+    const m = { ...n, lines: bare.map((s, i) => (s.trim() ? s : n.lines[i])) };
+    plan = search(m);
+    if (plan) {
+      kit.fixed.push(`${n.name ?? "Sign"}: the emoji at the start of its lines left out so every line fits the ${n.face} face`);
+      n = m;
+    }
   }
+  const lines = n.lines ?? [];
   const fitted = Boolean(plan);
   if (!plan) {
     plan = planAt(Math.min(READ_MIN, n.read_distance), 1, n, fw, fh, theme, kit);
@@ -177,7 +193,7 @@ export function compileSign(n, target, kit) {
   const t = new Tree("SurfaceGui", name, "Sign", worldRootProps("SurfaceGui", {
     Face: n.face, PixelsPerStud: pps, AlwaysOnTop: false, MaxDistance: range,
   }, theme));
-  Object.assign(t.get(name).attrs, { GaxiaKit_Spec: specJson(n), GaxiaKit_Version: KIT_VERSION, GaxiaKit_Theme: theme.name });
+  Object.assign(t.get(name).attrs, { GaxiaKit_Spec: specJson(asked), GaxiaKit_Version: KIT_VERSION, GaxiaKit_Theme: theme.name });
   const fill = skin.fill("sign");
   // A rim (stroke.sign) is in px of the screen at the read distance, where 12 px are L - 1 canvas px.
   for (const m of fill.mods) if (m.class === "UIStroke") m.props.Thickness = plan.rim;

@@ -66,7 +66,8 @@ export function nearEdge(box, inner, outer, d, touch, minGap, scroll = "") {
     if (s.clear >= 0) return s.clear < minGap ? `sits ${f0(s.clear)} px beside its ${s.name} edge (keep ${f0(minGap)} px)` : null;
   }
   for (const s of sides) {
-    if (!s.spans || s.inside >= touch) continue;
+    // Studio lays out in whole px; a layout's float noise (3.9976 px for 4) isn't a touch.
+    if (!s.spans || s.inside >= touch - 0.01) continue;
     if (s.inside >= 0) return `touches the ${s.name} edge from inside (${f0(s.inside)} px): keep ${f0(touch)} px inside, or break out by ${SPACING.breakOut * 100}% of its size`;
     if (s.past < SPACING.breakOut * s.size) {
       return `grazes the ${s.name} edge (${f0(s.past)} px past it, ${Math.floor((100 * s.past) / Math.max(s.size, 1))}% of its size): move it ${f0(touch)} px inside, or break out by ${SPACING.breakOut * 100}%`;
