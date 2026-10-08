@@ -370,6 +370,17 @@ test("an After Hours sign is a ledger: title left, subtitle in the mono dim font
   assert.deepEqual([inside(out), checkWorld([out.world])], [[], []]);
 });
 
+// Live look, round 2: an After Hours sign that is only a title ("EXIT") drew as a ledger with nothing in it: the title
+// at the left over a tube, on an empty face. With no subtitle and no lines it is centred and has no tube.
+test("an After Hours sign that is only a title is centred, with no tube", () => {
+  const out = compile(compileSign, { use: "Sign", adornee: "Workspace.Board", title: "Exit" }, board([4, 7, 0.5]), "after-hours");
+  assert.deepEqual(out.kit.errors, []);
+  const [title] = tag(out, "Sign/Title");
+  assert.deepEqual([title.props.Text, title.props.TextXAlignment], ["EXIT", "Center"]);
+  assert.deepEqual(tag(out, "Sign/Tube"), []);
+  assert.deepEqual([inside(out), checkWorld([out.world])], [[], []]);
+});
+
 test("a Candy sign has a rim stroke and its title on a header pill", () => {
   const out = compile(compileSign, COMPONENTS.Sign.example, board(), "candy-night");
   const t = out.theme;

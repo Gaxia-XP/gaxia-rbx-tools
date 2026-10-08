@@ -93,7 +93,8 @@ function planAt(d, cols, n, fw, fh, theme, kit, pills = true) {
     pps = Math.floor((pps * MAX_TEXT) / (T + 1));
   }
   const kind = theme.layout?.sign ?? "plain";
-  const ledger = kind === "ledger", board = kind === "board";
+  // A ledger with nothing under its title (no subtitle, no lines) is a plain sign: a title alone, centred, no tube.
+  const ledger = kind === "ledger" && Boolean(n.subtitle || n.lines?.length), board = kind === "board";
   const W = fw * pps, H = fh * pps;
   // Inside the board's rim (stroke.sign, in screen px at the read distance, where 12 px are L - 1 canvas px) the text
   // keeps the touch inset, its stroke included.
