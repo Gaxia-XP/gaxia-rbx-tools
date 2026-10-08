@@ -1644,6 +1644,72 @@ local function clearRunLeftovers(): number
     return removed
 end
 
+-- `s` cut to at most `cap` bytes, never inside a UTF-8 sequence; true when cut.
+local function vetCut(s: string, cap: number): (string, boolean)
+    if #s <= cap then
+        return s, false
+    end
+    local j = cap
+    local k = j
+    while k > 1 and k > j - 3 do
+        local b = string.byte(s, k)
+        if b < 0x80 or b >= 0xC0 then
+            break
+        end
+        k -= 1
+    end
+    local lead = string.byte(s, k)
+    local need = if lead >= 0xF0 then 4 elseif lead >= 0xE0 then 3 elseif lead >= 0xC0 then 2 else 1
+    if k + need - 1 > j then
+        j = k - 1
+    end
+    return string.sub(s, 1, j), true
+end
+
+-- `s` with every byte that isn't valid UTF-8 shown as \xHH, newlines kept so
+-- line numbers hold; true when anything was escaped.
+local function vetEscape(s: string): (string, boolean)
+    if utf8.len(s) then
+        return s, false
+    end
+    local parts = {}
+    local i = 1
+    while i <= #s do
+        local n, bad = utf8.len(s, i)
+        if n or not bad then
+            table.insert(parts, string.sub(s, i))
+            break
+        end
+        table.insert(parts, string.sub(s, i, bad - 1))
+        table.insert(parts, string.format("\\x%02X", string.byte(s, bad)))
+        i = bad + 1
+    end
+    return table.concat(parts), true
+end
+
+-- Bytes of a text the server scans for lures before any display cut (ui
+-- inspect texts, asset info's Description), sent when the payload asks (scan).
+local TEXT_SCAN_CAP = 4096
+
+-- The third-party mark (security-03): `inst` or an ancestor has the
+-- SourceAssetId attribute an asset insert stamps, or sits in a
+-- ServerStorage.Quarantine_<digits> folder. Never the native
+-- Instance.SourceAssetId property: it is hidden from plugins.
+local function isThirdParty(inst: Instance): boolean
+    local node: Instance? = inst
+    while node and node ~= game do
+        if node:GetAttribute("SourceAssetId") ~= nil then
+            return true
+        end
+        local parent = node.Parent
+        if parent and parent.ClassName == "ServerStorage" and string.match(node.Name, "^Quarantine_%d+$") then
+            return true
+        end
+        node = parent
+    end
+    return false
+end
+
 -- ---------------------------------------------------------------------------
 -- explore: read-only views of the place
 -- ---------------------------------------------------------------------------
@@ -1951,7 +2017,7 @@ local function inspectOne(inst: Instance, only: { string }?): any
         end
     end
 
-    local out: any = { path = pathOf(inst), class = inst.ClassName, props = props }
+    local out: any = { path = pathOf(inst), class = inst.ClassName, props = props, third_party = isThirdParty(inst) or nil }
 
     local attrs = inst:GetAttributes()
     if next(attrs) ~= nil then
@@ -2137,10 +2203,12 @@ handlers.read_script = function(payload)
         to_line = if offset or limit then endIdx else nil,
         hash = hash,
         open_in_editor = openInEditor(inst),
+        third_party = isThirdParty(inst) or nil,
     }
 end
 
 -- script_grep: plain-text (default) or Luau-pattern search across every script.
+-- Each hit says whether its script is third-party (isThirdParty).
 handlers.script_grep = function(payload)
     local pattern = payload.pattern
     if typeof(pattern) ~= "string" or pattern == "" then
@@ -2166,9 +2234,13 @@ handlers.script_grep = function(payload)
             if inst:IsA("LuaSourceContainer") then
                 local src = readScriptSource(inst)
                 if src then
+                    local thirdParty: boolean? = nil
                     for lineNo, line in ipairs(string.split(src, "\n")) do
                         if string.find(line, pattern, 1, plainText) then
-                            table.insert(matches, { path = pathOf(inst), line = lineNo, text = string.sub(line, 1, 200) })
+                            if thirdParty == nil then
+                                thirdParty = isThirdParty(inst)
+                            end
+                            table.insert(matches, { path = pathOf(inst), line = lineNo, text = string.sub(line, 1, 200), third_party = thirdParty or nil })
                             if #matches >= maxResults then
                                 truncated = true
                                 break
@@ -10914,12 +10986,31 @@ handlers.ui_inspect = function(payload)
         end
         return table.concat(parts, " ")
     end
+    -- The outline cuts texts at 40 characters, so a server that asks (scan)
+    -- gets them whole (up to TEXT_SCAN_CAP) in scan_texts for its lure scan,
+    -- and drops them after. Escaped, so a stray byte can't break the result.
+    local texts = {}
+    local thirdParty = false
+    local function note(inst: Instance)
+        thirdParty = thirdParty or isThirdParty(inst)
+        if payload.scan ~= true or not isTextObject(inst) then
+            return
+        end
+        local g = inst :: any
+        if g.Text ~= "" then
+            table.insert(texts, { path = pathOf(inst), field = "Text", text = (vetEscape((vetCut(g.Text, TEXT_SCAN_CAP)))) })
+        end
+        if inst:IsA("TextBox") and g.PlaceholderText ~= "" then
+            table.insert(texts, { path = pathOf(inst), field = "PlaceholderText", text = (vetEscape((vetCut(g.PlaceholderText, TEXT_SCAN_CAP)))) })
+        end
+    end
     local function walk(inst: Instance, depth: number)
         if #lines >= 250 then
             truncated = true
             return
         end
         table.insert(lines, string.rep("  ", depth) .. describe(inst))
+        note(inst)
         for _, c in ipairs(inst:GetChildren()) do
             if not c:IsA("UIComponent") then
                 walk(c, depth + 1)
@@ -10927,7 +11018,7 @@ handlers.ui_inspect = function(payload)
         end
     end
     walk(root, 0)
-    return { outline = table.concat(lines, "\n"), truncated = truncated or nil }
+    return { outline = table.concat(lines, "\n"), truncated = truncated or nil, scan_texts = if #texts > 0 then texts else nil, third_party = thirdParty or nil }
 end
 
 -- -- export -----------------------------------------------------------------
@@ -13941,7 +14032,8 @@ handlers.get_asset_info = function(payload)
         ok = true,
         id = id,
         name = info.Name,
-        description = if type(info.Description) == "string" then string.sub(info.Description, 1, 300) else nil,
+        -- whole (up to TEXT_SCAN_CAP) when the server asks (scan): it scans it for lures, then cuts it to 300 bytes
+        description = if type(info.Description) == "string" then (vetCut(info.Description, if payload.scan == true then TEXT_SCAN_CAP else 300)) else nil,
         creator = if info.Creator then info.Creator.Name else nil,
         -- "User" or "Group" and the user or group id, for comparing with plugin_info's
         creator_id = if info.Creator then info.Creator.CreatorTargetId else nil,
@@ -13969,49 +14061,6 @@ local SCRIPT_PARTS = {
     "LuaSourceContainer", "ProximityPrompt", "ClickDetector", "Sound",
     "BaseRemoteEvent", "RemoteFunction", "BindableEvent", "BindableFunction", "PackageLink",
 }
-
--- `s` cut to at most `cap` bytes, never inside a UTF-8 sequence; true when cut.
-local function vetCut(s: string, cap: number): (string, boolean)
-    if #s <= cap then
-        return s, false
-    end
-    local j = cap
-    local k = j
-    while k > 1 and k > j - 3 do
-        local b = string.byte(s, k)
-        if b < 0x80 or b >= 0xC0 then
-            break
-        end
-        k -= 1
-    end
-    local lead = string.byte(s, k)
-    local need = if lead >= 0xF0 then 4 elseif lead >= 0xE0 then 3 elseif lead >= 0xC0 then 2 else 1
-    if k + need - 1 > j then
-        j = k - 1
-    end
-    return string.sub(s, 1, j), true
-end
-
--- `s` with every byte that isn't valid UTF-8 shown as \xHH, newlines kept so
--- line numbers hold; true when anything was escaped.
-local function vetEscape(s: string): (string, boolean)
-    if utf8.len(s) then
-        return s, false
-    end
-    local parts = {}
-    local i = 1
-    while i <= #s do
-        local n, bad = utf8.len(s, i)
-        if n or not bad then
-            table.insert(parts, string.sub(s, i))
-            break
-        end
-        table.insert(parts, string.sub(s, i, bad - 1))
-        table.insert(parts, string.format("\\x%02X", string.byte(s, bad)))
-        i = bad + 1
-    end
-    return table.concat(parts), true
-end
 
 -- A string for the judge: capped, then escaped. Returns text, cut, escaped.
 local function vetString(s: string, cap: number): (string, boolean, boolean)
@@ -14073,6 +14122,8 @@ local function vetRecord(inst: Instance, i: number, parentI: number?, isRoot: bo
         elseif inst:IsA("GuiObject") then { "Text", "PlaceholderText" }
         elseif inst:IsA("BasePart") then { "Transparency", "CanCollide" }
         elseif inst:IsA("PackageLink") then { "AutoUpdate", "PackageId" }
+        elseif inst:IsA("ProximityPrompt") then { "ActionText", "ObjectText" }
+        elseif inst:IsA("Tool") then { "ToolTip" }
         else {}
     local props: { [string]: any } = {}
     for _, p in names do

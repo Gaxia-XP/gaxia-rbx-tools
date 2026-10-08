@@ -170,7 +170,17 @@ export const chunks = {
     read(join(here, "lintfeed.test.luau")),
   ].join("\n"),
   // asset info and plugin info: the creator fields asset kit_audit compares, against a fake MarketplaceService and game.
-  assetinfo: () => [read(join(here, "asset-info.mocks.luau")), ...["get_asset_info", "plugin_info"].map(handler), read(join(here, "asset-info.test.luau"))].join("\n"),
+  assetinfo: () => [read(join(here, "asset-info.mocks.luau")), ...["vetCut", "TEXT_SCAN_CAP"].map(grab), ...["get_asset_info", "plugin_info"].map(handler), read(join(here, "asset-info.test.luau"))].join("\n"),
+  // the third-party mark (security-03): a SourceAssetId attribute on the instance or an
+  // ancestor, or a ServerStorage.Quarantine_<digits> ancestor, against fake instances.
+  thirdparty: () => [read(join(here, "third-party.mocks.luau")), grab("isThirdParty"), read(join(here, "third-party.test.luau"))].join("\n"),
+  // the wiring of that mark and of ui inspect's scan_texts: the real handlers against a fake tree.
+  untrusted: () => [
+    read(join(here, "untrusted.mocks.luau")),
+    ...["vetCut", "vetEscape", "TEXT_SCAN_CAP", "isThirdParty", "fnv1a", "KEY_PROPS", "inspectOne"].map(grab),
+    ...["read_script", "script_grep", "ui_inspect"].map(handler),
+    read(join(here, "untrusted.test.luau")),
+  ].join("\n"),
   // playtest run client_code: the injected scripts' guards and channel, the safe encoder, leftover cleanup around a run,
   // and the refusal while a test that playtest start began still runs.
   clientrun: () => [

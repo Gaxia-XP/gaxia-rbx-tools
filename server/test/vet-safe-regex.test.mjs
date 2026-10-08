@@ -7,6 +7,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { RULES } from "../lib/vet.mjs";
+import { PATTERNS as LURE_PATTERNS } from "../lib/lures.mjs";
 
 // ── a small parser for the regex subset vet.mjs uses ──
 
@@ -301,5 +302,26 @@ test("every regex literal in lib/luau-lint.mjs is safe", () => {
     let re;
     assert.doesNotThrow(() => (re = new RegExp(body, flags)), `luau-lint.mjs:${line}: /${body}/${flags} is not a regex (scanner misread)`);
     assert.deepEqual(unsafeReasons(re), [], `luau-lint.mjs:${line}: /${body}/${flags}`);
+  }
+});
+
+test("every regex literal in lib/lures.mjs is safe", () => {
+  const js = readFileSync(new URL("../lib/lures.mjs", import.meta.url), "utf8");
+  const literals = regexLiterals(js);
+  assert.ok(literals.length >= 10, `only ${literals.length} regex literals found: the scanner is broken`);
+  for (const { body, flags, line } of literals) {
+    let re;
+    assert.doesNotThrow(() => (re = new RegExp(body, flags)), `lures.mjs:${line}: /${body}/${flags} is not a regex (scanner misread)`);
+    assert.deepEqual(unsafeReasons(re), [], `lures.mjs:${line}: /${body}/${flags}`);
+  }
+});
+
+// lures.mjs composes most of its rules from parts with new RegExp(), which the
+// literal scan above can't see; it exports the composed ones.
+test("every composed lure pattern is safe", () => {
+  assert.ok(LURE_PATTERNS.length >= 10, `only ${LURE_PATTERNS.length} lure patterns exported`);
+  for (const re of LURE_PATTERNS) {
+    assert.ok(re instanceof RegExp, String(re));
+    assert.deepEqual(unsafeReasons(re), [], `lures.mjs: ${re}`);
   }
 });

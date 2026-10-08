@@ -33,6 +33,19 @@ local missing = handlers.get_asset_info({ asset_id = 1111111 })
 check("failed lookup: an error", type(missing.error) == "string" and missing.creator_id == nil, missing.error)
 check("not a number: an error", type(handlers.get_asset_info({ asset_id = "abc" }).error) == "string")
 
+-- get_asset_info with scan: the whole Description up to 4 KB, for the server's lure scan (it cuts to 300 after)
+products[3456789] = { Name = "Long", AssetTypeId = 10, Description = string.rep("a", 600) .. " middle " .. string.rep("b", 5000) }
+local long = handlers.get_asset_info({ asset_id = 3456789, scan = true })
+check("long description: kept up to 4096 bytes", #long.description == 4096, #long.description)
+check("long description: text past 300 bytes kept", string.find(long.description, " middle ", 1, true) == 601)
+products[4567890] = { Name = "Wide", AssetTypeId = 10, Description = string.rep("é", 3000) }
+local wide = handlers.get_asset_info({ asset_id = 4567890, scan = true })
+check("long description: never cut inside a character", #wide.description == 4096 and utf8.len(wide.description) == 2048, #wide.description)
+-- without scan (a server older than the lure scan, or kit_audit's lookups): 300 bytes, as before
+check("no scan: 300 bytes", #handlers.get_asset_info({ asset_id = 3456789 }).description == 300)
+local narrow = handlers.get_asset_info({ asset_id = 4567890 }).description
+check("no scan: never cut inside a character", #narrow == 300 and utf8.len(narrow) == 150, #narrow)
+
 -- plugin_info: the open place's owner
 local unpublished = handlers.plugin_info({})
 check("unpublished: place 0, creator 0", unpublished.place_id == 0 and unpublished.creator_id == 0)

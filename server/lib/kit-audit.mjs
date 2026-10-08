@@ -7,8 +7,9 @@
  * - Collect: asset_collect pages through the subtree, up to MAX_PAGES pages
  *   per call. A larger subtree returns complete: false and a cursor. An audit
  *   that didn't read the whole kit in one call is never clean.
- * - Judge: vet.mjs judge() over every collected node, once. Its full findings
- *   (not asset scan's capped report) are grouped into SECTIONS by rule.
+ * - Judge: vet.mjs judge() over every collected node, once, with lures.mjs's
+ *   lure findings merged in. Its full findings (not asset scan's capped report)
+ *   are grouped into SECTIONS by rule; lures go under instructions.
  * - Extract, in a worker with the judge's time budget: setup instructions and
  *   credit / resale notices in comments, strings, Text / PlaceholderText /
  *   Value and names; blank-line runs too short for vet's blank_padding; the
@@ -29,6 +30,7 @@ import { isMainThread, parentPort, workerData } from "node:worker_threads";
 import { RULES, analyze, callArgs, excerptOf, inWorker, judge, judgeBudgetMs, numberValue, words } from "./vet.mjs";
 import { OTHER_ID, PASS_SIGN, PRODUCT_SIGN, PURCHASE_CALL, checkScripts, idPosition, listItems, lookupUniverse, openCloudKey } from "./monetize.mjs";
 import { cursorOf, parseCursor } from "./asset-vet.mjs";
+import { scanLures, withLures } from "./lures.mjs";
 import { toolTimeoutMs } from "./helpers.mjs";
 
 export const MAX_PAGES = 10;
@@ -62,7 +64,7 @@ const RULE_SECTION = {
   weaken_settings: "instructions", weaken_text: "instructions",
   hardcoded_id: "money", foreign_id: "money", purchase_prompt: "money", teleport: "money", marketplace: "money", remote_paid_grant: "money",
 };
-const KIND_SECTION = { hidden_text: "obfuscation", structure: "structure" };
+const KIND_SECTION = { hidden_text: "obfuscation", structure: "structure", lure: "instructions" };
 export const sectionOf = (f) => RULE_SECTION[f.rule] ?? KIND_SECTION[f.kind] ?? null;
 export { RULE_SECTION };
 
@@ -959,10 +961,12 @@ export async function runKitAudit(a, { send, judgeMs, env = process.env, fetchIm
   const input = { nodes, root, partial: !complete || fromCursor };
   // paths start from the one the agent passed, which resolved; Studio's full names may hide dots
   const roots = { root: a.path, rootFull: root };
-  const [judged, ex] = await Promise.all([
+  const [vetted, ex, lured] = await Promise.all([
     judge(input, { timeoutMs: judgeMs, intent: a.intent }),
     inWorker(new URL(import.meta.url), { kitAuditJob: true, nodes, roots }, judgeMs ?? judgeBudgetMs(input)),
+    scanLures(input, { timeoutMs: judgeMs }),
   ]);
+  const judged = withLures(vetted, lured);
   if (judged.failed) {
     return { error: `asset kit_audit: the judge failed (${judged.failed})`, path: a.path, complete: false, verdict: "reject", counts: judged.counts };
   }

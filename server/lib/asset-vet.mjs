@@ -14,10 +14,13 @@
  *   (`cursor`), and this judges the page.
  * Failures fail closed: a missing or broken collect is judged as a reject, and
  * an insert that errored after it may have placed the asset is a reject too.
+ * Lures in the collected text (lib/lures.mjs) join the judge's findings as
+ * lure_<kind>: medium, or high for GUI text.
  * Both take a `send(command, payload, timeoutMs)` to one pinned Studio, and
  * `judgeMs` (tests) to override the judge's time budget.
  */
 import { judge } from "./vet.mjs";
+import { scanLures, withLures } from "./lures.mjs";
 import { toolTimeoutMs } from "./helpers.mjs";
 
 export const MAX_FINDINGS = 50;
@@ -56,7 +59,9 @@ export async function runAssetInsert(a, { send, judgeMs }) {
     };
   }
   const { collect, token, release, ...rest } = r;
-  const judged = await judge(collect && Array.isArray(collect.nodes) ? collect : { failed: "the insert returned no collector data" }, { timeoutMs: judgeMs, intent: a.intent });
+  const input = collect && Array.isArray(collect.nodes) ? collect : { failed: "the insert returned no collector data" };
+  // lures in its text (lib/lures.mjs) are findings too, so they count in the verdict the release stamps
+  const judged = withLures(await judge(input, { timeoutMs: judgeMs, intent: a.intent }), await scanLures(input, { timeoutMs: judgeMs }));
   const out = { ...rest, ...report(judged) };
   if (r.placed === "none" || !token) return out;
 
@@ -120,7 +125,8 @@ export async function runAssetScan(a, { send, judgeMs }) {
   }
   // a page that isn't the whole subtree is `partial`: rules over the whole asset skip it
   const partial = a.cursor !== undefined || Boolean(r.cursor);
-  const judged = await judge({ nodes: r.nodes, root: r.root, partial }, { timeoutMs: judgeMs, intent: a.intent });
+  const input = { nodes: r.nodes, root: r.root, partial };
+  const judged = withLures(await judge(input, { timeoutMs: judgeMs, intent: a.intent }), await scanLures(input, { timeoutMs: judgeMs }));
   const out = { path: r.root, ...report(judged), nodes: judged.nodes, scripts: judged.scripts, total: r.total };
   if (r.cursor) {
     // the rest of the subtree is unread: never clean before the last page

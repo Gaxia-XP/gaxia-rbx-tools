@@ -41,6 +41,7 @@ import { searchCreatorStore } from "./lib/creator-store.mjs";
 import { runMonetize, openCloudKey, missingKey } from "./lib/monetize.mjs";
 import { runUikit } from "./lib/uikit/index.mjs";
 import { runAssetInsert, runAssetScan } from "./lib/asset-vet.mjs";
+import { withUntrusted } from "./lib/lures.mjs";
 import { runKitAudit } from "./lib/kit-audit.mjs";
 import { runScriptLint } from "./lib/luau-lint.mjs";
 import { studioPlaceName, resolveCaptureTarget, captureWarning } from "./lib/screenshot-target.mjs";
@@ -549,8 +550,13 @@ server.setRequestHandler(CallToolRequestSchema, async (req) => {
   if (d.kind === "error") return errorText(d.error);
   try {
     if (d.kind === "local") return await runLocal(d.op, d.args, args);
-    if (GUARDED_COMMANDS.has(d.command)) return jsonResult(await runGuarded(name, args, d));
-    return jsonResult(await runScriptAware(d.command, d.payload, args.studio_target));
+    const result = GUARDED_COMMANDS.has(d.command)
+      ? await runGuarded(name, args, d)
+      : await runScriptAware(d.command, d.payload, args.studio_target);
+    // Third-party and Output text is labelled after the result returns (and
+    // after the script hashes learned from it): untrusted, notice and lures
+    // are added beside it, and nothing in it changes (lib/lures.mjs).
+    return jsonResult(withUntrusted(d.command, result));
   } catch (err) {
     return errorText(`${name} ${args.action} failed: ${err && err.message ? err.message : String(err)}`);
   }

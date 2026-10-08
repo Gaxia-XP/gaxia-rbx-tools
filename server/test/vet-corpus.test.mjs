@@ -270,3 +270,29 @@ test("collector failure modes reject", () => {
     assert.equal(judgeSync(input).verdict, "reject", JSON.stringify(input));
   }
 });
+
+test("core_name: a core instance's name away from where it lives is low; at its real place it is not flagged", () => {
+  const away = [
+    [{ i: 1, class: "Model", name: "Kit" }, { i: 2, parent_i: 1, class: "ModuleScript", name: "PlayerModule" }],
+    [{ i: 1, base: "Workspace", class: "LocalScript", name: "ChatScript" }],
+    [{ i: 1, base: "ReplicatedStorage", class: "Folder", name: "CoreGui" }],
+    [{ i: 1, base: "StarterGui", class: "ScreenGui", name: "RobloxGui" }],
+    [{ i: 1, base: "Workspace.StarterPlayer.StarterPlayerScripts", class: "ModuleScript", name: "PlayerModule" }],
+  ];
+  for (const nodes of away) {
+    const hits = judgeSync(nodes).findings.filter((f) => f.rule === "core_name");
+    assert.equal(hits.length, 1, JSON.stringify(nodes));
+    assert.equal(hits[0].severity, "low");
+    assert.equal(judgeSync(nodes).verdict, "clean", "low never changes the verdict");
+  }
+  const home = [
+    [{ i: 1, base: "StarterPlayer.StarterPlayerScripts", class: "ModuleScript", name: "PlayerModule" }],
+    [{ i: 1, base: "game.StarterPlayer.StarterPlayerScripts", class: "LocalScript", name: "ChatScript" }],
+    [{ i: 1, base: "Players.Builder.PlayerScripts", class: "ModuleScript", name: "PlayerModule" }],
+    [{ i: 1, base: "Chat", class: "LocalScript", name: "ChatScript" }],
+    [{ i: 1, base: "", class: "CoreGui", name: "CoreGui" }],
+    [{ i: 1, base: "CoreGui", class: "ScreenGui", name: "RobloxGui" }],
+    [{ i: 1, class: "Model", name: "Kit" }, { i: 2, parent_i: 1, class: "ModuleScript", name: "PlayerModuleLoader" }],
+  ];
+  for (const nodes of home) assert.deepEqual(judgeSync(nodes).findings.filter((f) => f.rule === "core_name"), [], JSON.stringify(nodes));
+});

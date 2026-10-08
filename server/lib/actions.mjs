@@ -326,7 +326,8 @@ function ui(a) {
     case "lint": return plugin("ui_lint", clean({ path: a.path, screens: a.screens }));
     case "inspect":
       if (!has(a.path)) return missing("ui", "inspect", "`path`");
-      return plugin("ui_inspect", { path: a.path });
+      // scan: the full texts for the lure scan (lib/lures.mjs), which drops them after
+      return plugin("ui_inspect", { path: a.path, scan: true });
     case "export":
       if (!has(a.path)) return missing("ui", "export", "`path`", "a ScreenGui, e.g. StarterGui.Shop");
       return plugin("ui_export", clean({ path: a.path, sheet: a.sheet, apply: a.apply === true }));
@@ -414,7 +415,8 @@ function asset(a) {
       }));
     case "info":
       if (!has(a.asset_id)) return missing("asset", "info", "`asset_id`");
-      return plugin("get_asset_info", clean({ asset_id: a.asset_id, info_type: a.info_type }));
+      // scan: the whole description for the lure scan (lib/lures.mjs), which cuts it to 300 bytes after
+      return plugin("get_asset_info", clean({ asset_id: a.asset_id, info_type: a.info_type, scan: true }));
     case "insert":
       // lib/asset-vet.mjs: the plugin collects and applies `scripts`, the server judges
       if (!has(a.asset_id)) return missing("asset", "insert", "`asset_id`");

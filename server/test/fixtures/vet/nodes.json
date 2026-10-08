@@ -198,6 +198,21 @@
       "expect": ["id_carrier@Pad"]
     },
     {
+      "rule": "core_name", "variant": "positive",
+      "nodes": [
+        { "i": 1, "class": "Model", "name": "Kit" },
+        { "i": 2, "parent_i": 1, "class": "ModuleScript", "name": "PlayerModule" }
+      ],
+      "expect": ["core_name@Kit.PlayerModule"], "verdict": "clean"
+    },
+    {
+      "rule": "core_name", "variant": "evasion",
+      "nodes": [
+        { "i": 1, "base": "Workspace.Kit.StarterPlayer.StarterPlayerScripts", "class": "Folder", "name": "RobloxGui" }
+      ],
+      "expect": ["core_name@Workspace.Kit.StarterPlayer.StarterPlayerScripts.RobloxGui"]
+    },
+    {
       "rule": "hidden_host", "variant": "positive",
       "nodes": [
         { "i": 1, "class": "Model", "name": "Lamp" },
