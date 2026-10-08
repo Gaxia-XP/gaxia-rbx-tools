@@ -4,7 +4,9 @@
  * its bounding box's top): title, optional subtitle and a health row (a HEALTH
  * label, the meter and its percent). It grows as
  * the camera comes closer, like the world around it (round 0: a pixel plate was
- * 94 px wide on a 1080p screen 12 studs away). The plate is measured in px on a
+ * 94 px wide on a 1080p screen 12 studs away). On a character (a Model's Head)
+ * its bottom sits CLEAR studs over the head, clear of Roblox's own name label.
+ * The plate is measured in px on a
  * 640x360 screen at its read distance (WORLD.read of its range), where its text
  * is the theme's sizes, and must fit 35% x 15% of that screen there.
  *
@@ -24,7 +26,8 @@ const GAP = 4; // px between the health row's label, meter and percent
 const ROW_GAP = 2; // px between rows (plus the caption's stroke): a text line box holds its own space above and below the ink
 const BAR_H = 5; // the health bar
 const BAR_MIN = 64; // the health bar's narrowest
-export const ABOVE = 1.5; // studs above the head
+export const ABOVE = 1.5; // studs from the target's top to the plate's centre
+export const CLEAR = 2.2; // studs from a character's head top to the plate's bottom (a first guess: the live check decides)
 
 const rowGap = (kit) => ROW_GAP + kit.skin.textStrokePx("caption");
 
@@ -56,9 +59,11 @@ export function compileNameplate(n, target, kit) {
   if (W > maxW) kit.error(`${n.at}.title`, `the nameplate is ${W} px wide and may cover ${maxW} px of a 640x360 screen`, "shorten the title or subtitle");
   if (H > maxH) kit.error(n.at, `the nameplate is ${H} px tall and may cover ${maxH} px of a 640x360 screen`, "drop the subtitle or the health bar");
 
-  const offset = [0, r5(target.top - target.pos[1] + ABOVE), 0];
   const raise = kit.opts.raise?.[n.at] ?? 0, range = kit.opts.range?.[n.at] ?? theme.world.nameplateRange;
   const k = studsFor(1, range * WORLD.read); // studs per px of a 640x360 screen at the read distance
+  const character = target.class === "Model" && /\.Head$/.test(target.attach);
+  const lift = character ? CLEAR + (H * k) / 2 : ABOVE; // from the target's top to the plate's centre
+  const offset = [0, r5(target.top - target.pos[1] + lift), 0];
   const t = new Tree("BillboardGui", name, "Nameplate", worldRootProps("BillboardGui", {
     Size: [r5(W * k), 0, r5(H * k), 0], StudsOffsetWorldSpace: offset, AlwaysOnTop: false, MaxDistance: range, SizeOffset: [0, r5(raise)],
   }, theme));
@@ -90,7 +95,7 @@ export function compileNameplate(n, target, kit) {
       texts.push({ path: label, studs: S * k }, { path: value, studs: S * k });
     }
   });
-  const anchor = [target.pos[0], target.top + ABOVE, target.pos[2]];
+  const anchor = [target.pos[0], target.top + lift, target.pos[2]];
   const world = {
     path: `${target.attach}.${name}`, class: "BillboardGui", kind: "Nameplate", anchor, studs: [W * k, H * k], canvas: [W, H], sizeOffset: [0, r5(raise)],
     maxDistance: range, far: range, alwaysOnTop: false,

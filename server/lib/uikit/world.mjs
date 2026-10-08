@@ -28,8 +28,8 @@ export const WORLD = Object.freeze({
   near: 16, // studs: GUIs whose anchors are this close are neighbours (farther ones line up from some angle anyway)
   depth: 0.25, // two GUIs are side by side for a camera when their depths differ by at most this share of the nearer
   footprint: { Nameplate: [0.35, 0.15], Marker: [0.2, 0.2] }, // of the 640x360 screen
-  range: { Nameplate: 40, Marker: 200 },
-  read: 0.25, // a billboard sized in studs reads at this share of its MaxDistance, as a sign does (round 0)
+  range: { Nameplate: 80, Marker: 200 },
+  read: 0.125, // a billboard sized in studs reads at this share of its MaxDistance (round 2: a quarter cut nameplates off at 40 studs)
 });
 
 const f0 = (n) => n.toFixed(0);
@@ -127,7 +127,7 @@ export function checkWorld(guis, { screen = WORLD.screen } = {}) {
           if (seen.has(key)) continue;
           seen.add(key);
           const seenFrom = dist(cam.pos, g.anchor);
-          issues.push({ code: "world_overlap", path: a, other: b, distance: seenFrom, detail: `${d < 0 ? "overlaps" : `is ${d.toFixed(1)} px from`} ${b} seen from ${f0(seenFrom)} studs away; keep ${WORLD.gap} px` });
+          issues.push({ code: "world_overlap", path: a, other: b, distance: seenFrom, around: g.anchor, detail: `${d < 0 ? "overlaps" : `is ${d.toFixed(1)} px from`} ${b} seen from ${f0(seenFrom)} studs away; keep ${WORLD.gap} px` });
         }
       }
     }

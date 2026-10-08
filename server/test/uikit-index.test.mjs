@@ -122,9 +122,11 @@ test("build: two nameplates side by side: the later one is raised before anythin
   assert.ok(studio.built.get("Workspace.B.Head.Nameplate").nodes[0].props.SizeOffset[1] > 1);
 });
 
-// A nameplate in studs draws small from far away, so neither the marker nor the sign covers it (P1: the marker was
-// raised over it and the sign's range shortened to 35). Raises are pinned by the side-by-side tests.
-test("build: the live check's spec: the grid drops a column, and the world GUIs need no repair", async () => {
+// A nameplate in studs draws small from far away, so the sign doesn't cover it (P1: the marker was raised over it and
+// the sign's range shortened to 35). Since round 2, step 11 the marker is in studs too (bigger near, out to 200) and the
+// nameplate shows to 80, so from one camera by the sign the marker meets the nameplate: it is raised once, by the cameras
+// around all three (the nameplate keeps its range). Raises are pinned by the side-by-side tests.
+test("build: the live check's spec: the grid drops a column, and the marker is raised over the nameplate", async () => {
   const studio = new FakeStudio({ targets: LIVE });
   const r = await run(studio, "build", { spec: LIVE_SPEC, theme: "gacha-gold" });
   assert.deepEqual(cmds(studio), ["kit_probe", "kit_build", "kit_check"]);
@@ -132,7 +134,9 @@ test("build: the live check's spec: the grid drops a column, and the world GUIs 
   assert.deepEqual(r.made, ["StarterGui.Shop", "StarterGui.Menu", "StarterGui.HUD", "Workspace.KitGuard.Head.Nameplate", "Workspace.KitCrate.Big.Marker", "Workspace.KitBoard.Sign"]);
   assert.deepEqual(r.fixed, [
     "ItemGrid: 2 columns instead of 3, so every name fits",
+    "Workspace.KitCrate.Big.Marker: raised above Workspace.KitGuard.Head.Nameplate so they don't cover each other",
   ]);
+  assert.equal(studio.built.get("Workspace.KitGuard.Head.Nameplate").nodes[0].props.MaxDistance, 80);
   assert.equal(r.tell_user, "Built Shop, Menu, HUD, Nameplate, Marker and Sign.");
 });
 

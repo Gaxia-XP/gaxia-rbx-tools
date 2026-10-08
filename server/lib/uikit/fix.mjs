@@ -105,7 +105,9 @@ export function repair(findings, roots, kit, opts, { last = false, world = [] } 
         const besideLater = later === a ? f.other : f.path;
         // The neighbour as drawn: this build's, or as Studio measured it when the build didn't make it.
         const other = (later === a ? b : a)?.world ?? world.find((g) => g.path === besideLater);
-        const lift = other && later.world.class === "BillboardGui" ? raiseFor(other, later.world) + 0.02 : Infinity;
+        // Cameras around both, and around the GUI whose cameras saw the overlap (a third one nearby).
+        const around = other && [other.anchor, later.world.anchor, ...(f.around ? [f.around] : [])];
+        const lift = other && later.world.class === "BillboardGui" ? raiseFor(other, later.world, { around }) + 0.02 : Infinity;
         if (!last && lift <= MAX_RAISE && !(next.raise[later.at] > 0) && !moved.has(later.at)) {
           next.raise[later.at] = lift;
           fixed.push(`${later.path}: raised above ${besideLater} so they don't cover each other`);

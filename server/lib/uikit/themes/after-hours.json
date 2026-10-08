@@ -169,7 +169,7 @@
   "glyph": 36,
   "pixelsPerStud": 50,
   "lightInfluence": 0,
-  "nameplateRange": 40,
+  "nameplateRange": 80,
   "markerRange": 200
  }
 }

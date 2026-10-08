@@ -81,8 +81,8 @@ test("world_text_small: a pixel billboard's text is judged at any distance, even
   assert.match(issues[1].detail, /^8\.0 px at any distance/);
 });
 
-test("world_text_small: a billboard in studs reads at a quarter of its MaxDistance, as a sign does", () => {
-  const g = (studs) => ({ path: "W.B", class: "BillboardGui", anchor: [0, 5, 0], studs: [4, 2], maxDistance: 60, far: 60, texts: [{ path: "W.B.T", studs }] });
+test("world_text_small: a billboard in studs reads at an eighth of its MaxDistance (round 2, step 11: was a quarter)", () => {
+  const g = (studs) => ({ path: "W.B", class: "BillboardGui", anchor: [0, 5, 0], studs: [4, 2], maxDistance: 120, far: 120, texts: [{ path: "W.B.T", studs }] });
   assert.deepEqual(checkWorld([g(studsFor(12, 15))]), []);
   assert.deepEqual(checkWorld([g(studsFor(11, 15))]).map((i) => i.detail), ["11.0 px at 15 studs on 640x360; world text needs 12 px"]);
 });
@@ -109,10 +109,11 @@ for (const th of THEMES) {
     const root = out.nodes[0];
     assert.equal(out.parent, "Workspace.Guard.Head");
     assert.deepEqual([root.class, root.name, root.props.AlwaysOnTop, root.props.MaxDistance, root.props.LightInfluence, root.props.ResetOnSpawn, root.props.ZIndexBehavior],
-      ["BillboardGui", "Nameplate", false, 40, 0, false, "Sibling"]); // 40 studs (P1: 60), so its read distance is 10
-    assert.deepEqual(root.props.StudsOffsetWorldSpace, [0, 2, 0]); // head top (5) + 1.5 - head centre (4.5)
+      ["BillboardGui", "Nameplate", false, 80, 0, false, "Sibling"]); // 80 studs (round 2: 40), an eighth of it is its read distance, 10
+    // On a character's head its bottom sits 2.2 studs over the head top (5), clear of Roblox's name label (round 2, step 11).
+    assert.ok(Math.abs(root.props.StudsOffsetWorldSpace[1] - (5 + 2.2 + out.world.studs[1] / 2 - 4.5)) < 1e-4);
     // Sized in studs (round 0: a pixel plate was 94 px wide on a 1080p screen 12 studs away); on 640x360 it is
-    // out.world.canvas px at its read distance, a quarter of its range, and fits the footprint there.
+    // out.world.canvas px at its read distance, an eighth of its range, and fits the footprint there.
     assert.ok(root.props.Size[0] > 0 && root.props.Size[2] > 0 && root.props.Size[1] === 0 && root.props.Size[3] === 0);
     const [w, h] = out.world.canvas;
     assert.ok(w <= 0.35 * 640 && h <= 0.15 * 360);
@@ -129,8 +130,9 @@ for (const th of THEMES) {
     assert.deepEqual(out.kit.errors, []);
     const root = out.nodes[0];
     assert.deepEqual([root.props.AlwaysOnTop, root.props.MaxDistance], [true, 200]);
-    assert.deepEqual(root.props.StudsOffsetWorldSpace, [0, 5, 0]); // top (4) + 3 - centre (2)
-    assert.ok(root.props.Size[1] <= 128 && root.props.Size[3] <= 72);
+    // Round 2, step 11: in studs, its bottom 0.5 studs over the top (4); 128 x 72 px at its read distance at most.
+    assert.ok(Math.abs(root.props.StudsOffsetWorldSpace[1] - (4 + 0.5 + out.world.studs[1] / 2 - 2)) < 1e-4);
+    assert.ok(out.world.canvas[0] <= 128 && out.world.canvas[1] <= 72);
     assert.deepEqual(inside(out), []);
     assert.deepEqual(checkWorld([out.world]), []);
     for (const spec of [{ use: "Marker", adornee: "Workspace.Shop", icon: "!" }, { use: "Marker", adornee: "Workspace.Shop", label: "EXIT" }]) {
@@ -203,7 +205,7 @@ test("the footprint guards a theme with bigger world text would reach", () => {
   kit = bigger({ label: 40 });
   const stepped = compileMarker({ use: "Marker", adornee: "Workspace.Board", label: "TREASURE", at: "spec" }, board(), kit);
   assert.deepEqual([kit.errors, kit.fixed], [[], ["Marker: label at 30 px so the marker fits a phone screen"]]);
-  assert.ok(stepped.nodes[0].props.Size[1] <= 128);
+  assert.ok(stepped.world.canvas[0] <= 128);
   kit = bigger({ glyph: 80 });
   compileMarker({ use: "Marker", adornee: "Workspace.Board", icon: "!", at: "spec" }, board(), kit);
   assert.deepEqual(kit.errors, [{ at: "spec", problem: "the marker is 91x91 px and may cover 128x72 px of a 640x360 screen", fix: "shorten the label, or drop the icon" }]);
@@ -218,12 +220,16 @@ test("a long Candy title steps down to fit the phone screen, and says so", () =>
   assert.deepEqual(inside(out), []);
 });
 
-test("a marker's label is 22 px and its glyph 36 px, so it reads on a 1080p screen (round 0: EXIT was 33 px wide there)", () => {
+// Round 2, step 11: a marker is sized in studs, so its text is 22 px (label) and 36 px (glyph) at its read distance and
+// bigger nearer (it was those px at any distance).
+test("a marker's label is 22 px and its glyph 36 px at its read distance (round 0: EXIT was 33 px wide on 1080p)", () => {
   for (const th of THEMES) {
-    const label = compile(compileMarker, { use: "Marker", adornee: "Workspace.Shop", label: "EXIT" }, { ...board(), attach: "Workspace.Shop" }, th);
-    assert.equal(label.nodes.find((n) => n.props.Text === "EXIT").props.TextSize, 22, th);
-    const glyph = compile(compileMarker, { use: "Marker", adornee: "Workspace.Shop", icon: "!" }, { ...board(), attach: "Workspace.Shop" }, th);
-    assert.equal(glyph.nodes.find((n) => n.props.Text === "!").props.TextSize, 36, th);
+    for (const [spec, text, px] of [[{ label: "EXIT" }, "EXIT", 22], [{ icon: "!" }, "!", 36]]) {
+      const out = compile(compileMarker, { use: "Marker", adornee: "Workspace.Shop", ...spec }, { ...board(), attach: "Workspace.Shop" }, th);
+      const node = out.nodes.find((n) => n.props.Text === text);
+      const t = out.world.texts.find((x) => x.path.endsWith(node.id.slice(node.id.indexOf("."))));
+      assert.ok(Math.abs(textPx(t.studs, out.world.far * WORLD.read, 360) - px) < 1e-6, th);
+    }
   }
 });
 
@@ -276,5 +282,50 @@ test("a nameplate with health shows HEALTH, a track, a fill at the value and the
     assert.ok(w <= 0.35 * 640 && h <= 0.15 * 360, `${th}: ${w}x${h}`);
     assert.deepEqual(inside(out), [], th);
     assert.deepEqual(checkWorld([out.world]), [], th);
+  }
+});
+
+// Round 2, step 11 (dev-r1 cause 5): a pixel marker was a speck from afar and floated 3 studs over its target; a nameplate
+// vanished at 40 studs; a nameplate on a character covered Roblox's own name label. (A sign's longer range is blocked: the
+// plugin judges a sign's text at a quarter of its MaxDistance; see round2-tests.log, step 11.)
+const shopAt = { ...board(), path: "Workspace.Shop", attach: "Workspace.Shop" };
+const camAt = (g, d) => ({ pos: [g.anchor[0], g.anchor[1], g.anchor[2] - d], look: g.anchor, w: 640, h: 360 });
+
+test("a Marker is sized in studs: from 12 studs it is at least 150 px wide on 640x360 and from 40 studs at least 40 px; its bottom is within 1 stud of the target's top", () => {
+  for (const th of THEMES) {
+    const out = compile(compileMarker, COMPONENTS.Marker.example, shopAt, th);
+    assert.deepEqual(out.kit.errors, [], th);
+    const root = out.nodes[0];
+    assert.ok(root.props.Size[0] > 0 && root.props.Size[2] > 0 && root.props.Size[1] === 0 && root.props.Size[3] === 0, `${th}: sized in studs`);
+    const w = (d) => { const r = screenRect(out.world, camAt(out.world, d)); return r.r - r.l; };
+    assert.ok(w(12) >= 150 && w(40) >= 40, `${th}: ${w(12).toFixed(0)} px at 12 studs, ${w(40).toFixed(0)} px at 40`);
+    const bottom = out.world.anchor[1] - out.world.studs[1] / 2;
+    assert.ok(bottom >= 4 && bottom - 4 <= 1, `${th}: its bottom is ${(bottom - 4).toFixed(2)} studs over the top`);
+    assert.ok(Math.abs(root.props.StudsOffsetWorldSpace[1] - (out.world.anchor[1] - 2)) < 1e-3, th);
+    assert.deepEqual([root.props.AlwaysOnTop, root.props.MaxDistance], [true, 200], th);
+    assert.deepEqual([inside(out), checkWorld([out.world])], [[], []], th);
+  }
+});
+
+test("a nameplate shows from 80 studs and still reads at 10 (world_text_small passes; its studs size is unchanged)", () => {
+  for (const th of THEMES) {
+    const out = compile(compileNameplate, COMPONENTS.Nameplate.example, npc(0), th);
+    assert.equal(out.nodes[0].props.MaxDistance, 80, th);
+    assert.equal(out.world.far * WORLD.read, 10, th);
+    assert.ok(Math.abs(out.nodes[0].props.Size[0] - studsFor(out.world.canvas[0], 10)) < 0.01, th);
+    assert.ok(screenRect(out.world, camAt(out.world, 70)), `${th}: shows at 70 studs`);
+    assert.deepEqual(checkWorld([out.world]), [], th);
+  }
+});
+
+test("a nameplate on a character Model's Head keeps its bottom 2.2 studs above the head; on a plain part it stays 1.5 studs above", () => {
+  for (const th of THEMES) {
+    const head = compile(compileNameplate, COMPONENTS.Nameplate.example, npc(0), th);
+    const bottom = head.world.anchor[1] - head.world.studs[1] / 2;
+    assert.ok(Math.abs(bottom - (5 + 2.2)) < 1e-3, `${th}: its bottom is at ${bottom}`);
+    assert.ok(Math.abs(head.nodes[0].props.StudsOffsetWorldSpace[1] - (head.world.anchor[1] - 4.5)) < 1e-3, th);
+    const part = compile(compileNameplate, { ...COMPONENTS.Nameplate.example, adornee: "Workspace.Board" }, board(), th);
+    assert.ok(Math.abs(part.world.anchor[1] - (4 + 1.5)) < 1e-3, `${th}: ${part.world.anchor[1]}`);
+    assert.deepEqual(part.nodes[0].props.StudsOffsetWorldSpace, [0, 3.5, 0], th); // top (4) + 1.5 - centre (2)
   }
 });
