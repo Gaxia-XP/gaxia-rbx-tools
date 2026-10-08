@@ -238,3 +238,19 @@ test("checkTheme refuses a design size above max and a windowGrow over 3", () =>
     "layout.windowGrow: 1.6 to 3",
   ]);
 });
+
+// Round 2, step 3: the theme places its panels and buttons.
+test("checkTheme refuses a layout it can't place: an unknown anchor, a left panel past the screen, a bad header or footer", () => {
+  const raw = afterHours();
+  assert.deepEqual(problemsAbout(raw, /^layout/), []);
+  raw.layout.panel.width.large = 0.98; // 0.05 + 0.98 runs past the right edge
+  raw.layout.header = { align: "right", subtitle: "unit" };
+  raw.layout.footer = "yes";
+  assert.deepEqual(problemsAbout(raw, /^layout/), [
+    "layout.panel: anchor left or center; a left panel's x 0 to 0.5; widths (small, medium, large, shop) 0.2 to what the screen leaves",
+    "layout.header: align left or center, subtitle unit or caption",
+    "layout.footer: true or false",
+  ]);
+  raw.layout.panel = { anchor: "top" };
+  assert.equal(problemsAbout(raw, /^layout\.panel/).length, 1);
+});

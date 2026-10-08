@@ -87,7 +87,16 @@ export function checkTheme(raw) {
     if (!t || !(t.min >= 11) || !(t.max > t.min) || !(t.limit > 0)) out.push(`text ${role}: needs min >= 11, max > min, limit > 0`);
     else if (t.design !== undefined && !within(t.design, t.min, t.max)) out.push(`text ${role}: design ${t.design} is outside ${t.min} to ${t.max}`);
   }
-  if (raw.layout?.windowGrow !== undefined && !within(raw.layout.windowGrow, 1.6, 3)) out.push("layout.windowGrow: 1.6 to 3");
+  const L = raw.layout ?? {};
+  if (L.windowGrow !== undefined && !within(L.windowGrow, 1.6, 3)) out.push("layout.windowGrow: 1.6 to 3");
+  const LP = L.panel;
+  const widths = LP ? [...Object.values(LP.width ?? {}), ...(LP.shop === undefined ? [] : [LP.shop])] : [];
+  if (LP != null && !(["left", "center"].includes(LP.anchor) && (LP.anchor === "center" || within(LP.x, 0, 0.5))
+    && widths.every((w) => within(w, 0.2, 1 - (LP.x ?? 0) * (LP.anchor === "left" ? 1 : 2))))) {
+    out.push("layout.panel: anchor left or center; a left panel's x 0 to 0.5; widths (small, medium, large, shop) 0.2 to what the screen leaves");
+  }
+  if (L.header != null && !(["left", "center"].includes(L.header.align) && ["unit", "caption"].includes(L.header.subtitle))) out.push("layout.header: align left or center, subtitle unit or caption");
+  if (L.footer != null && typeof L.footer !== "boolean") out.push("layout.footer: true or false");
   const ts = raw.textStroke;
   const strokeOk = ts == null || (typeof ts === "object" && typeof ts.color === "string" && ts.px && typeof ts.px === "object" && !Array.isArray(ts.px));
   if (!strokeOk) out.push("textStroke: needs {color: <role>, px: {<text role>: px}}");

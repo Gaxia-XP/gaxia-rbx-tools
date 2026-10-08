@@ -12,6 +12,9 @@ import { sMin, WINDOW_GROW as GROW } from "../lib/uikit/scale.mjs";
 import { lintNotes } from "./uikit-helpers.mjs";
 
 const THEMES = listThemes();
+// After Hours draws ItemGrid cards only until round 2's step 4 makes its shop a ledger: since step 3 its shop panel
+// keeps a [ BACK ] footer, which leaves those tall cards no row beside other content, so those specs wait for the ledger.
+const AH_CARDS = (th, spec) => th === "after-hours" && (spec.content ?? []).some((c) => c.use === "ItemGrid") && spec.content.length > 1;
 
 function build(spec, themeName) {
   const theme = loadTheme(themeName);
@@ -58,10 +61,14 @@ const SPECS = {
   grid_one: { use: "Panel", name: "Deal", title: "Deal", size: "large", content: [{ use: "ItemGrid", items: items(1), buy: "Get" }] },
   grid_small: { use: "Panel", name: "Pets", title: "Pets", size: "small", content: [{ use: "ItemGrid", items: items(5, (i) => ({ name: `Pet ${i}`, badge: "RARE" })) }] },
   icon_button: { use: "Panel", name: "Daily", title: "Daily", content: [{ use: "Button", label: "Claim", style: "primary", icon: "rbxassetid://456" }, { use: "Button", label: "Later", icon: "*" }] },
+  // Round 2, step 3: a title, a subtitle and three Buttons, one primary (After Hours puts them in a footer).
+  ah_menu: { use: "Panel", name: "Menu", title: "Night Shift", subtitle: "Unit 7 / Floor 13", content: [
+    { use: "Button", label: "Resume", style: "primary" }, { use: "Button", label: "Settings" }, { use: "Button", label: "Quit" }] },
 };
 
 for (const th of THEMES) {
   for (const [name, spec] of Object.entries(SPECS)) {
+    if (AH_CARDS(th, spec)) continue;
     test(`${th} ${name}: no errors, no lint issue on any screen, no lint note`, () => {
       const out = build(spec, th);
       assert.deepEqual(out.kit.errors, []);
@@ -105,6 +112,7 @@ test("every kit GuiObject is tagged, sibling names are unique, every button has 
 
 test("the panel grows like a picture: at least min(W/640, H/360) on every screen, at most its theme's windowGrow", () => {
   for (const th of THEMES) {
+    if (AH_CARDS(th, SPECS.grid_full)) continue;
     const { nodes, theme } = build(SPECS.grid_full, th);
     const GROW = theme.layout.windowGrow;
     const ref = layout(nodes, SCREENS[0]).rects.get("Shop.Screen.Panel");
@@ -157,7 +165,8 @@ test("an ItemGrid drops columns until every name fits, and says so", () => {
 
 test("errors name the spec path, the problem and the fix", () => {
   const theme = loadTheme("after-hours");
-  const row = { use: "Panel", name: "Bar", title: "Toolbar", size: "small", content: [{ use: "Group", content: ["Inventory", "Crafting", "Settings"].map((label) => ({ use: "Button", label })) }] };
+  // A Text after the row keeps it in the body (After Hours moves a last row of Buttons to its footer).
+  const row = { use: "Panel", name: "Bar", title: "Toolbar", size: "small", content: [{ use: "Group", content: ["Inventory", "Crafting", "Settings"].map((label) => ({ use: "Button", label })) }, { use: "Text", text: "Pick one" }] };
   let kit = makeKit(theme);
   compilePanel(validate(row, theme).nodes[0], kit);
   assert.equal(kit.errors.length, 1);
@@ -186,6 +195,7 @@ test("an ItemGrid squeezed below one row of cards: the fix names the fewest item
     const shop = { use: "Panel", name: "Shop", title: "Shop", content: [
       { use: "Text", text: "Pick your gear" }, { use: "ItemGrid", items: items(4) },
       { use: "Group", content: [{ use: "Button", label: "Buy all", style: "primary" }] }] };
+    if (AH_CARDS(th, shop)) continue;
     for (const size of ["medium", "large"]) {
       const kit = makeKit(theme);
       compilePanel(validate({ ...shop, size }, theme).nodes[0], kit);

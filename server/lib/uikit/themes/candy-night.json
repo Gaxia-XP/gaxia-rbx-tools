@@ -197,7 +197,15 @@
   "cardPad": 1.25
  },
  "layout": {
-  "windowGrow": 2.25
+  "windowGrow": 2.25,
+  "panel": {
+   "anchor": "center"
+  },
+  "header": {
+   "align": "center",
+   "subtitle": "caption"
+  },
+  "footer": false
  },
  "world": {
   "title": 16,

@@ -7,11 +7,10 @@
   "license": "Gaxia Studio's own preset, adapted from Leonxlnx/taste-skill brutalist-skill (MIT, Copyright (c) 2026 Leonxlnx); see SOURCES.md and sources/LICENSE beside DESIGN.md"
  },
  "deviations": [
-  "Panels are centred modals sized by class (small, medium, large); the card's shop and menu blueprints use their own fixed layouts.",
+  "Panel widths keep the kit's small/medium/large classes (0.45/0.6/0.75; a shop 0.9) at the card's left 5% anchor.",
   "No tilt: every tape stays at Rotation 0 (the card tilts some tapes by 2 degrees).",
   "HUD bar fills use paper, aged, dim and rule instead of hazard, so the card's one-red-fill rule still holds when a red primary button shares the screen.",
   "Item grids are ink cards on the panel; the card's shop uses item rows.",
-  "Close is a [ BACK ] tape at the panel's top right; the card puts [ BACK ] in a footer.",
   "World GUIs (nameplates, markers, signs) are new: the card has no world UI. They use ink and panel fills with paper text."
  ],
  "colors": {
@@ -135,7 +134,22 @@
   "cardPad": 1.25
  },
  "layout": {
-  "windowGrow": 3
+  "windowGrow": 3,
+  "panel": {
+   "anchor": "left",
+   "x": 0.05,
+   "width": {
+    "small": 0.45,
+    "medium": 0.6,
+    "large": 0.75
+   },
+   "shop": 0.9
+  },
+  "header": {
+   "align": "left",
+   "subtitle": "unit"
+  },
+  "footer": true
  },
  "world": {
   "title": 16,

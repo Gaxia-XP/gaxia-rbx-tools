@@ -76,7 +76,7 @@ test("build: a sleeping display answers WAIT_SCREEN, not PASS and not a failure"
 
 test("build: Studio's text_overflow on a card takes one ItemGrid column off and rebuilds in place", async () => {
   const overflow = [{ code: "text_overflow", path: "StarterGui.Shop.Screen.Panel.Body.ItemGrid.IronSword.Title", screens: ["phone_small"], detail: '"Iron Sword" doesn\'t fit 100x14 px' }];
-  const studio = new FakeStudio({ theme: "after-hours", inject: [overflow] });
+  const studio = new FakeStudio({ theme: "gacha-gold", inject: [overflow] }); // After Hours' shop is a 0.9 panel since round 2
   const r = await run(studio, "build", { spec: SHOP });
   assert.deepEqual(cmds(studio), ["kit_probe", "kit_build", "kit_check", "kit_build", "kit_check"]);
   assert.equal(studio.calls[3].p.roots[0].replace, true);
@@ -99,13 +99,14 @@ test("build: when repairs run out, NEEDS says exactly what to shorten", async ()
 test("build: a finding Studio still reports on the last round reaches the reply, even when a repair is left", async () => {
   const on = (name) => [{ code: "text_overflow", path: `StarterGui.Shop.Screen.Panel.Body.ItemGrid.${name}.Title`, screens: ["phone_small"], detail: "doesn't fit" }];
   const big = { ...SHOP, size: "large", content: [{ use: "ItemGrid", items: [...SHOP.content[0].items, { name: "Potion", price: 15, currency: "Coins" }] }] };
-  const studio = new FakeStudio({ theme: "after-hours", inject: [on("IronSword"), on("IronSword"), on("IronSword")] });
+  // Gacha Gold: After Hours' shop is a 0.9 panel with a footer since round 2, where these cards have no room.
+  const studio = new FakeStudio({ theme: "gacha-gold", inject: [on("IronSword"), on("IronSword"), on("IronSword")] });
   const r = await run(studio, "build", { spec: big });
   assert.equal(cmds(studio).filter((c) => c === "kit_build").length, ROUNDS + 1);
   assert.equal(r.status, "NEEDS", JSON.stringify(r));
   assert.deepEqual(r.issues.map((i) => i.next), ['shorten spec.content[0].items[0].name ("Iron Sword") to at most 8 characters']);
   const crowded = [{ code: "crowded", path: "StarterGui.Shop.Screen.Panel.Header", screens: ["phone_small"], detail: "3 px from Rule as drawn; keep 4 px" }];
-  const mixed = await run(new FakeStudio({ theme: "after-hours", inject: [crowded, on("IronSword"), crowded] }), "build", { spec: SHOP });
+  const mixed = await run(new FakeStudio({ theme: "gacha-gold", inject: [crowded, on("IronSword"), crowded] }), "build", { spec: SHOP });
   assert.equal(mixed.status, "NEEDS", JSON.stringify(mixed));
   assert.deepEqual(mixed.issues.map((i) => i.code), ["kit_bug"]);
 });
@@ -124,7 +125,7 @@ test("build: two nameplates side by side: the later one is raised before anythin
 // raised over it and the sign's range shortened to 35). Raises are pinned by the side-by-side tests.
 test("build: the live check's spec: the grid drops a column, and the world GUIs need no repair", async () => {
   const studio = new FakeStudio({ targets: LIVE });
-  const r = await run(studio, "build", { spec: LIVE_SPEC, theme: "after-hours" });
+  const r = await run(studio, "build", { spec: LIVE_SPEC, theme: "gacha-gold" });
   assert.deepEqual(cmds(studio), ["kit_probe", "kit_build", "kit_check"]);
   assert.equal(r.status, "PASS", JSON.stringify(r.issues));
   assert.deepEqual(r.made, ["StarterGui.Shop", "StarterGui.Menu", "StarterGui.HUD", "Workspace.KitGuard.Head.Nameplate", "Workspace.KitCrate.Big.Marker", "Workspace.KitBoard.Sign"]);

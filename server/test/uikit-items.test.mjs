@@ -105,7 +105,7 @@ for (const [label, theme] of [["after-hours", () => loadTheme("after-hours")], [
 }
 
 test("a state chip too wide for a card takes the grid down a column, as a long name does", () => {
-  const raw = structuredClone(loadTheme("after-hours").raw);
+  const raw = structuredClone(loadTheme("gacha-gold").raw); // After Hours' shop is 0.9 wide since round 2 (step 3)
   raw.text.caption = { ...raw.text.caption, min: 26, max: 30, design: 26 }; // big captions: "EQUIPPED" outgrows a third of the window
   const t = themeOf(raw);
   const items = (state) => Array.from({ length: 6 }, (_, i) => ({ name: `Bow ${i}`, ...(i === 2 && state ? { state } : {}) }));

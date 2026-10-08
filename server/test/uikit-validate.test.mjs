@@ -55,7 +55,7 @@ test("an unknown key names the keys the component takes and shows an example", (
   const [e] = errorsOf({ use: "Panel", name: "Shop", title: "Shop", colour: "#ff0000" });
   assert.equal(e.at, "spec.colour");
   assert.match(e.problem, /Panel has no key "colour"/);
-  assert.match(e.fix, /name, title, close, size, backdrop, content/);
+  assert.match(e.fix, /name, title, subtitle, close, size, backdrop, content/);
   assert.equal(e.example.use, "Panel");
 });
 

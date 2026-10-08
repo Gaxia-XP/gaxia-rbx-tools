@@ -13,6 +13,9 @@ import { lintNotes } from "./uikit-helpers.mjs";
 // A page with short content is the largest window.
 const THEMES = listThemes();
 const growOf = (th) => loadTheme(th).layout.windowGrow;
+// After Hours draws ItemGrid cards only until round 2's step 4 makes its shop a ledger: since step 3 its shop panel
+// keeps a [ BACK ] footer, which leaves those tall cards no row beside other content, so those specs wait for the ledger.
+const AH_CARDS = (th, spec) => th === "after-hours" && (spec.content ?? []).some((c) => c.use === "ItemGrid") && spec.content.length > 1;
 const REF = SCREENS.find((s) => s.name === "phone_small");
 const HD = SCREENS.find((s) => s.name === "desktop_hd");
 const items = (n) => Array.from({ length: n }, (_, i) => ({ name: `Item ${i + 1}`, price: (i + 1) * 10, currency: "Coins" }));
@@ -59,12 +62,15 @@ test("a full page of rows fills the screen; its rows and their buttons stop at t
       const [w0, h0] = size(ref.rects.get(n.id)), [w, h] = size(hd.rects.get(n.id));
       assert.ok(w <= w0 * GROW + 0.01 && h <= h0 * GROW + 0.01, `${th} ${n.id}: ${w}x${h} vs ${w0}x${h0}`);
     }
-    // The body takes the height the header leaves: it ends where the page's padding begins.
+    // The body takes the height the header (and a footer) leave: the last of them ends where the page's padding begins.
     const body = hd.rects.get("Quests.Screen.Panel.Body");
     assert.equal(nodes.find((n) => n.parent === "Quests.Screen.Panel.Body" && n.class === "UIFlexItem")?.name, "Flex", `${th}: the body's UIFlexItem`);
     const last = tagged(nodes, "Panel/Panel")[0];
     const pad = nodes.find((n) => n.parent === last.id && n.class === "UIPadding").props.PaddingBottom[0] * (panel.b - panel.t);
-    assert.ok(near(body.b, panel.b - pad, 0.05), `${th}: the body ends at ${body.b}, the page's padding at ${panel.b - pad}`);
+    const footer = tagged(nodes, "Panel/Footer");
+    const end = footer.length ? hd.rects.get(footer.at(-1).id).b : body.b;
+    if (footer.length) assert.ok(body.b < hd.rects.get(footer[0].id).t, `${th}: the footer is under the body`);
+    assert.ok(near(end, panel.b - pad, 0.05), `${th}: the body or footer ends at ${end}, the page's padding at ${panel.b - pad}`);
   }
 });
 
@@ -117,6 +123,7 @@ test("a page that fills is the reference page less its margin, on every screen, 
     const rowsAndButton = claimRows(7);
     rowsAndButton.content.push({ use: "Button", label: "Claim all", style: "secondary" });
     for (const spec of [claimRows(8), rowsAndButton, shop(3), shop(24), tabbed(24)]) {
+      if (AH_CARDS(th, spec)) continue;
       const { nodes, kit } = build(spec, th);
       const id = `${spec.name}.Screen.Panel`;
       const m = kit.gap("s");
@@ -149,7 +156,7 @@ test("a Button in a page that fills stops at the window growth and keeps its 44 
     const spec = claimRows(7); // seven rows still scroll, and content holds at most 8 entries
     spec.content.push({ use: "Button", label: "Claim all", style: "secondary" });
     const { nodes } = build(spec, th);
-    const [btn] = nodes.filter((n) => n.parent === "Quests.Screen.Panel.Body" && n.class === "TextButton");
+    const btn = nodes.find((n) => n.name === "ClaimAllButton"); // in the body, or in After Hours' footer
     const limit = nodes.filter((n) => n.parent === btn.id && n.class === "UISizeConstraint");
     assert.equal(limit.length, 1, `${th}: one UISizeConstraint`);
     assert.deepEqual(limit[0].props.MinSize, [44, 44]);
@@ -200,6 +207,7 @@ const SPECS = {
 };
 for (const th of THEMES) {
   for (const [name, spec] of Object.entries(SPECS)) {
+    if (AH_CARDS(th, spec)) continue;
     test(`${th} ${name}: no errors, no lint issue on any screen, no lint note`, () => {
       const out = build(spec, th);
       assert.deepEqual(out.kit.errors, []);

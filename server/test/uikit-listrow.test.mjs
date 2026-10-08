@@ -85,7 +85,7 @@ test("a run of rows sits in one holder, the list gap apart: closer than other si
 });
 
 test("a title too wide for its row is an error that says how far to shorten it", () => {
-  const t = loadTheme("after-hours");
+  const t = loadTheme("gacha-gold"); // After Hours rows become a ledger in round 2 (its small panel is 0.45 wide since step 3)
   const spec = quests([{ ...ROW, title: "Defeat the Dragon King" }], "small");
   const v = validate(spec, t);
   const kit = makeKit(t);

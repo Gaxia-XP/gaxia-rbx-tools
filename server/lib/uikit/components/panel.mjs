@@ -1,10 +1,13 @@
 /**
  * server/lib/uikit/components/panel.mjs
- * Panel: its own ScreenGui with a Screen frame and a centred window holding a
- * header (title and close button), the After Hours rule, and a body for the
- * content. The window is laid out on the reference screen, locked to that
- * shape (UIAspectRatioConstraint) and stops at the theme's windowGrow times that size
- * (UISizeConstraint). A body taller than the window allows scrolls; an
+ * Panel: its own ScreenGui with a Screen frame and a window holding a header
+ * (title and close button), an optional subtitle line, the After Hours rule,
+ * and a body for the content. The theme's layout places the window (centred,
+ * or anchored left) and may put the close and the Buttons that end the
+ * content in a footer of tapes at the bottom right (After Hours). The window
+ * is laid out on the reference screen, locked to that shape
+ * (UIAspectRatioConstraint) and stops at the theme's windowGrow times that
+ * size (UISizeConstraint). A body taller than the window allows scrolls; an
  * ItemGrid takes what the other content leaves and scrolls its own cards.
  * A full page with an ItemGrid or a scrolling body fills the screen less a
  * margin, while its content stops at GROW, as in a window, and the ItemGrid or
@@ -25,7 +28,9 @@ export const CONTENT = { Text, Button, Bar, Group, ItemGrid, ListRow, Rows, Tabs
 const WIDTH = { small: 0.5, medium: 0.7, large: 0.9 };
 const MAX_H = 0.9; // of the screen height
 const HEADER_H = 44; // the header's least height; a title taller than that with its insets makes it taller
-const RULE_H = 2;
+const RULE_H = 2; // px on every screen (Offset): the After Hours tube
+const FOOTER_MAX = 6; // tapes a footer holds (After Hours DESIGN.md: at most 6, two to a row)
+const PAIR_CHARS = 21; // two tapes share a footer row when their labels total this many characters or fewer
 const BAR = 6; // scroll bar thickness, px
 const WIDE = 100000; // a MaxSize side with no cap
 
@@ -95,23 +100,62 @@ export function compilePanel(n, kit) {
   // its content stops at GROW; one with short content stops at GROW like a window (A2 §2).
   const full = n.size === "full";
   const margin = kit.gap("s");
-  const W = full ? REF.w - 2 * margin : WIDTH[n.size] * REF.w;
+  const L = theme.layout;
+  const LP = L.panel ?? {};
+  const shopW = n.content.some((c) => c.use === "ItemGrid") && LP.shop;
+  const W = full ? REF.w - 2 * margin : (shopW || LP.width?.[n.size] || WIDTH[n.size]) * REF.w;
+  const left = !full && LP.anchor === "left";
   const maxH = full ? (REF.h - 2 * margin) / REF.h : MAX_H;
   const close = n.close ? { use: "Button", label: theme.button.close.label, style: theme.button.close.style, at: `${n.at}.close` } : null;
+  // A footer (After Hours): the close and the Buttons that end the content (a run of Buttons, or a last row Group of
+  // Buttons) become tapes at the bottom right, the primary last. More than FOOTER_MAX stay in the body.
+  let tapes = [];
+  if (L.footer) {
+    let k = n.content.length;
+    while (k > 0 && n.content[k - 1].use === "Button") k--;
+    let trailing = n.content.slice(k), rest = n.content.slice(0, k);
+    const last = n.content.at(-1);
+    if (!trailing.length && last?.use === "Group" && last.direction === "row" && last.content.every((c) => c.use === "Button")) {
+      trailing = last.content;
+      rest = n.content.slice(0, -1);
+    }
+    const all = [...(close ? [close] : []), ...trailing];
+    if (all.length <= FOOTER_MAX) n.content = rest;
+    const moved = all.length <= FOOTER_MAX ? all : close ? [close] : [];
+    tapes = [...moved.filter((b) => b.style !== "primary"), ...moved.filter((b) => b.style === "primary")];
+  }
+  const headClose = L.footer ? null : close; // the close button in the header
   const measureRows = (w) => n.content.map((c) => CONTENT[c.use].measure(c, kit, w));
   const probe = trial(kit, () => measureRows(W));
   const kRows = Math.max(0, ...probe.map((m) => m.k));
-  const closeK = close ? skin.strokePx(close.style) : 0;
+  const closeK = Math.max(0, ...[headClose, ...tapes].filter(Boolean).map((b) => skin.strokePx(b.style)));
   const P = kit.pad("panelPad", Math.max(kRows, closeK));
   const innerW = W - 2 * P;
   const G = kit.gap("m", Math.max(kRows, closeK));
   const gB = kit.gap("l", kRows);
   const rule = theme.header.rule;
   const S = kit.size("display");
-  // A quarter px over the least: Scale rounding in a page that fills must not take the close button under 44 px.
-  const headerH = Math.max(HEADER_H, kit.line(S) + 2 * sp.inset(skin.textStrokePx("display"))) + 0.25;
-  const headH = headerH + (rule ? G + RULE_H : 0);
-  const bodyMax = maxH * REF.h - 2 * P - headH - G;
+  // A header that holds a button or a title band is at least 44 px, plus a quarter px so Scale rounding in a page that
+  // fills can't take the close button under 44 px; a bare title (After Hours, its close in the footer) is its line.
+  const headerH = headClose || theme.header.fill ? Math.max(HEADER_H, kit.line(S) + 2 * sp.inset(skin.textStrokePx("display"))) + 0.25 : kit.line(S);
+  const unit = L.header?.subtitle === "unit"; // After Hours: the subtitle is the unit id line, mono and in capitals
+  const subS = kit.size("caption");
+  const subText = n.subtitle === undefined ? null : unit ? String(n.subtitle).toUpperCase() : n.subtitle;
+  const subH = subText === null ? 0 : kit.line(subS);
+  const headH = headerH + (subH ? G + subH : 0) + (rule ? G + RULE_H : 0);
+  // Footer rows from the end, so the last row is the fullest and ends with the primary.
+  const gT = kit.gap("m", closeK);
+  const tm = tapes.map((b) => Button.measure(b, kit, innerW));
+  const chars = (b) => Array.from(b.label).length;
+  const footRows = [];
+  for (let i = tapes.length - 1; i >= 0; ) {
+    const pair = i > 0 && chars(tapes[i - 1]) + chars(tapes[i]) <= PAIR_CHARS && tm[i - 1].w + gT + tm[i].w <= innerW;
+    footRows.unshift(pair ? [i - 1, i] : [i]);
+    i -= pair ? 2 : 1;
+  }
+  const tapeH = Math.max(0, ...tm.map((m) => m.h)) + (tapes.length ? 0.25 : 0); // the header's quarter px, for the same reason
+  const footAdd = footRows.length ? G + footRows.length * tapeH + (footRows.length - 1) * G : 0;
+  const bodyMax = maxH * REF.h - 2 * P - headH - G - footAdd;
 
   // Body: natural height, a flexible ItemGrid, or a scrolling canvas.
   const natural = (ms) => ms.reduce((s, m) => s + m.h, 0) + gB * Math.max(0, ms.length - 1);
@@ -149,7 +193,7 @@ export function compilePanel(n, kit) {
         left += rows[i].h + gB;
       }
       // A full page is taller by the difference in margins; say so when that is enough.
-      const fullRoom = REF.h - 2 * margin - 2 * P - headH - G - others;
+      const fullRoom = REF.h - 2 * margin - 2 * P - headH - G - footAdd - others;
       const hint = !full && fullRoom >= rows[gi].minH ? 'use "size": "full", or ' : "";
       kit.error(`${n.at}.content`, `the other content leaves the ItemGrid ${Math.max(0, Math.floor(room))} px and a row of cards needs ${Math.ceil(rows[gi].minH)} px`, `${hint}move ${move.join(" and ")} to another Panel`);
     }
@@ -163,7 +207,7 @@ export function compilePanel(n, kit) {
     bodyH = natural(rows);
   }
   const hasBody = n.content.length > 0;
-  const innerH = headH + (hasBody ? G + bodyH : 0);
+  const innerH = headH + (hasBody ? G + bodyH : 0) + footAdd;
   const H = innerH + 2 * P;
 
   const t = new Tree("ScreenGui", n.name, "Panel", { ResetOnSpawn: false, ZIndexBehavior: "Sibling", ScreenInsets: "CoreUISafeInsets", DisplayOrder: 10, Enabled: true });
@@ -173,20 +217,22 @@ export function compilePanel(n, kit) {
     addPiece(t, screen, "Frame", "Backdrop", "Panel/Backdrop", { Size: [1, 0, 1, 0] },
       { props: { BackgroundColor3: theme.color.backdrop ?? theme.color.surface, BackgroundTransparency: 0.45, BorderSizePixel: 0 }, mods: [] });
   }
-  const panel = addPiece(t, screen, "Frame", "Panel", "Panel/Panel", { AnchorPoint: [0.5, 0.5], Position: [0.5, 0, 0.5, 0], Size: [r5(W / REF.w), 0, r5(maxH), 0] }, skin.fill("panel"));
+  const place = left ? { AnchorPoint: [0, 0.5], Position: [LP.x, 0, 0.5, 0] } : { AnchorPoint: [0.5, 0.5], Position: [0.5, 0, 0.5, 0] };
+  const panel = addPiece(t, screen, "Frame", "Panel", "Panel/Panel", { ...place, Size: [r5(W / REF.w), 0, r5(maxH), 0] }, skin.fill("panel"));
   t.mod(panel, "UIAspectRatioConstraint", { AspectRatio: r5(W / H) });
   if (!fills) t.mod(panel, "UISizeConstraint", { MaxSize: [r5(W * GROW), r5(H * GROW)] });
   padding(t, panel, { l: P, r: P, t: P, b: P }, W, H);
   list(t, panel, { vertical: true, gap: G, along: innerH, h: "Center", v: "Top" });
 
-  // Header: the title on the left and the close button on the right (the title centred when there is none).
+  // Header: the title on the left and the close button on the right (the title centred when there is none, unless the
+  // theme puts it on the left).
   const header = addPiece(t, panel, "Frame", "Header", "Panel/Header", { Size: scaleOf(innerW, headerH, innerW, innerH), LayoutOrder: 1 }, skin.clear());
   if (fills) t.mod(header, "UISizeConstraint", { MaxSize: [WIDE, r5(headerH * GROW)] });
-  const closeM = close ? Button.measure(close, kit, innerW) : null;
-  const titleRoom = close ? innerW - closeM.w - G : innerW;
+  const closeM = headClose ? Button.measure(headClose, kit, innerW) : null;
+  const titleRoom = headClose ? innerW - closeM.w - G : innerW;
   if (theme.header.fill) {
     const padX = Math.max(sp.inset(skin.textStrokePx("display")), 0.6 * S);
-    const w = close ? Math.min(kit.width("display", n.title, S) + 2 * padX, titleRoom) : innerW;
+    const w = headClose ? Math.min(kit.width("display", n.title, S) + 2 * padX, titleRoom) : innerW;
     if (!kit.fits("display", n.title, w - 2 * padX, S)) kit.error(`${n.at}.title`, `"${n.title}" is too wide for the title bar`, `shorten it to at most ${kit.maxChars("display", n.title, w - 2 * padX)} characters`);
     const title = addPiece(t, header, "TextLabel", "Title", "Panel/Title", { Size: scaleOf(w, headerH, innerW, headerH), Position: [0, 0, 0.5, 0], AnchorPoint: [0, 0.5] },
       skin.text("display", "text", n.title), skin.fill("header"));
@@ -197,38 +243,55 @@ export function compilePanel(n, kit) {
   } else {
     if (!kit.fits("display", n.title, titleRoom, S)) kit.error(`${n.at}.title`, `"${n.title}" is too wide for the title bar`, `shorten it to at most ${kit.maxChars("display", n.title, titleRoom)} characters`);
     kit.from(addPiece(t, header, "TextLabel", "Title", "Panel/Title", { Size: scaleOf(titleRoom, kit.line(S), innerW, headerH), Position: [0, 0, 0.5, 0], AnchorPoint: [0, 0.5] },
-      skin.text("display", "text", n.title, { align: close ? "Left" : "Center" })), `${n.at}.title`);
+      skin.text("display", "text", n.title, { align: headClose || L.header?.align === "left" ? "Left" : "Center" })), `${n.at}.title`);
   }
-  if (close) {
-    const id = Button.build(t, header, close, kit, { w: closeM.w, h: headerH, pw: innerW, ph: headerH, m: closeM, name: "Close", tag: "Panel/Close", place: { Position: [1, 0, 0, 0], AnchorPoint: [1, 0] } });
+  if (headClose) {
+    const id = Button.build(t, header, headClose, kit, { w: closeM.w, h: headerH, pw: innerW, ph: headerH, m: closeM, name: "Close", tag: "Panel/Close", place: { Position: [1, 0, 0, 0], AnchorPoint: [1, 0] } });
     if (fills) t.mod(id, "UIAspectRatioConstraint", { AspectRatio: r5(closeM.w / headerH) });
   }
-  if (rule) {
-    const id = addPiece(t, panel, "Frame", "Rule", "Panel/Rule", { Size: scaleOf(innerW, RULE_H, innerW, innerH), LayoutOrder: 2 }, skin.fill("rule"));
-    if (fills) t.mod(id, "UISizeConstraint", { MaxSize: [WIDE, r5(RULE_H * GROW)] });
+  if (subText !== null) {
+    const role = unit ? "number" : "caption"; // the font it is drawn in (a unit id fits at the number role's smallest size)
+    if (!kit.fits(role, subText, innerW, subS)) kit.error(`${n.at}.subtitle`, `"${n.subtitle}" is too wide for the panel`, `shorten it to at most ${kit.maxChars(role, subText, innerW)} characters`);
+    const id = addPiece(t, panel, "TextLabel", "Subtitle", "Panel/Subtitle", { Size: scaleOf(innerW, subH, innerW, innerH), LayoutOrder: 2 },
+      skin.text("caption", "textDim", subText, { align: unit ? "Left" : "Center" }), ...(unit ? [{ props: { Font: theme.font.number }, mods: [] }] : []));
+    if (fills) t.mod(id, "UISizeConstraint", { MaxSize: [WIDE, r5(subH * GROW)] });
+    kit.from(id, `${n.at}.subtitle`, n.subtitle);
   }
-  if (!hasBody) return { root: n.name, nodes: t.nodes };
-
+  if (rule) addPiece(t, panel, "Frame", "Rule", "Panel/Rule", { Size: [1, 0, 0, RULE_H], LayoutOrder: 3 }, skin.fill("rule"));
   // Body.
-  const along = scroll ? canvasH : bodyH;
-  let body;
-  if (scroll) {
-    body = addPiece(t, panel, "ScrollingFrame", "Body", "Panel/Body", {
-      Size: scaleOf(innerW, bodyH, innerW, innerH), LayoutOrder: 3, BackgroundTransparency: 1, BorderSizePixel: 0,
-      CanvasSize: [0, 0, r5(canvasH / innerH), 0], AutomaticCanvasSize: "None", ScrollBarThickness: BAR, VerticalScrollBarInset: "None",
-      ScrollingDirection: "Y", ScrollBarImageColor3: theme.color.textDim,
-    }, ...(fills ? [skin.fill("well")] : [])); // in a page that fills, the scrolling body is a well (A2 §2)
-    padding(t, body, { l: BAR + 2, r: BAR + 2 }, innerW, canvasH);
-  } else {
-    body = addPiece(t, panel, "Frame", "Body", "Panel/Body", { Size: scaleOf(innerW, bodyH, innerW, innerH), LayoutOrder: 3 }, skin.clear());
+  if (hasBody) {
+    const along = scroll ? canvasH : bodyH;
+    let body;
+    if (scroll) {
+      body = addPiece(t, panel, "ScrollingFrame", "Body", "Panel/Body", {
+        Size: scaleOf(innerW, bodyH, innerW, innerH), LayoutOrder: 4, BackgroundTransparency: 1, BorderSizePixel: 0,
+        CanvasSize: [0, 0, r5(canvasH / innerH), 0], AutomaticCanvasSize: "None", ScrollBarThickness: BAR, VerticalScrollBarInset: "None",
+        ScrollingDirection: "Y", ScrollBarImageColor3: theme.color.textDim,
+      }, ...(fills ? [skin.fill("well")] : [])); // in a page that fills, the scrolling body is a well (A2 §2)
+      padding(t, body, { l: BAR + 2, r: BAR + 2 }, innerW, canvasH);
+    } else {
+      body = addPiece(t, panel, "Frame", "Body", "Panel/Body", { Size: scaleOf(innerW, bodyH, innerW, innerH), LayoutOrder: 4 }, skin.clear());
+    }
+    // The body takes the height the capped header leaves.
+    if (fills) t.mod(body, "UIFlexItem", { FlexMode: "Fill" });
+    list(t, body, { vertical: true, gap: gB, along, h: "Center", v: "Top" });
+    n.content.forEach((c, i) => {
+      const id = CONTENT[c.use].build(t, body, c, kit, { w: rows[i].w, h: heights[i], pw: bodyW, ph: along, order: i + 1, m: rows[i], page: fills });
+      // In a page that fills, every component but the ItemGrid stops at GROW, centred by the body's list.
+      if (fills && id && c.use !== "ItemGrid") capBox(t, id, rows[i].w, heights[i], GROW);
+    });
   }
-  // The body takes the height the capped header leaves.
-  if (fills) t.mod(body, "UIFlexItem", { FlexMode: "Fill" });
-  list(t, body, { vertical: true, gap: gB, along, h: "Center", v: "Top" });
-  n.content.forEach((c, i) => {
-    const id = CONTENT[c.use].build(t, body, c, kit, { w: rows[i].w, h: heights[i], pw: bodyW, ph: along, order: i + 1, m: rows[i], page: fills });
-    // In a page that fills, every component but the ItemGrid stops at GROW, centred by the body's list.
-    if (fills && id && c.use !== "ItemGrid") capBox(t, id, rows[i].w, heights[i], GROW);
+  // Footer rows: tapes right-aligned, the primary last.
+  footRows.forEach((row, r) => {
+    const id = addPiece(t, panel, "Frame", r === 0 ? "Footer" : `Footer${r + 1}`, "Panel/Footer", { Size: scaleOf(innerW, tapeH, innerW, innerH), LayoutOrder: 5 + r }, skin.clear());
+    if (fills) t.mod(id, "UISizeConstraint", { MaxSize: [WIDE, r5(tapeH * GROW)] });
+    list(t, id, { vertical: false, gap: gT, along: innerW, h: "Right", v: "Center" });
+    row.forEach((i, j) => {
+      const b = tapes[i];
+      const named = b === close ? { name: "Close", tag: "Panel/Close" } : {};
+      const tape = Button.build(t, id, b, kit, { w: tm[i].w, h: tapeH, pw: innerW, ph: tapeH, order: j + 1, m: tm[i], ...named });
+      if (fills) t.mod(tape, "UIAspectRatioConstraint", { AspectRatio: r5(tm[i].w / tapeH) });
+    });
   });
   return { root: n.name, nodes: t.nodes };
 }
