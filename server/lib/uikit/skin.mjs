@@ -16,8 +16,8 @@ const FILLS = {
   danger: { bg: "danger", corner: "button", stroke: "button", edge: "dangerEdge", gradient: true },
   premium: { bg: "premium", corner: "button", stroke: "button", edge: "premiumEdge", gradient: true },
   plain: { bg: "plain", corner: "button", stroke: "button", edge: "plainEdge", gradient: true }, // a grape button in a Candy Night panel
-  track: { bg: "track", corner: "bar" },
-  well: { bg: "track", corner: "card" }, // a page's scrolling area: a pill corner on a big box draws an oval
+  track: { bg: "track", corner: "bar", stroke: "bar", inner: true }, // a theme's stroke.bar draws a rim inside the track
+  well: { bg: "well", corner: "card" }, // a page's scrolling area (role well, else track): a pill corner on a big box draws an oval
   health: { bg: "health", corner: "bar" },
   energy: { bg: "energy", corner: "bar" },
   xp: { bg: "xp", corner: "bar" },
@@ -113,7 +113,7 @@ export function makeSkin(theme) {
         mods.push({ class: "UIStroke", props: { ApplyStrokeMode: "Border", BorderStrokePosition: "Inner", Thickness: px, Color: C[edge] } });
       } else {
         const s = strokeOf(kind);
-        if (s) mods.push({ class: "UIStroke", props: { ApplyStrokeMode: "Border", Thickness: s.px, Color: s.color } });
+        if (s) mods.push({ class: "UIStroke", props: { ApplyStrokeMode: "Border", ...(f.inner ? { BorderStrokePosition: "Inner" } : {}), Thickness: s.px, Color: s.color } });
       }
       if (f.gradient && !(h > 0)) throw new Error(`fill ${kind} needs the button's height`);
       const lit = theme.depth[kind];
@@ -127,7 +127,7 @@ export function makeSkin(theme) {
     },
     /** The outer stroke a fill draws past its box, in px. */
     strokePx(kind) {
-      return strokeOf(kind)?.px ?? 0;
+      return FILLS[kind]?.inner ? 0 : strokeOf(kind)?.px ?? 0;
     },
     clear() {
       return { props: { BackgroundTransparency: 1, BorderSizePixel: 0 }, mods: [] };

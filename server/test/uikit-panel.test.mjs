@@ -385,3 +385,17 @@ test("a Candy Night header band spans the title room: its right edge is one gap 
     assert.ok(Math.abs((ink.l + ink.r) / 2 - (band.l + band.r) / 2) < 0.05, `${s.name}: the title is off the band's centre`);
   }
 });
+
+// Round 2, step 10: a meter shows its level.
+test("a Bar in a Panel writes its value as a percent right of its meter", () => {
+  for (const th of THEMES) {
+    const { nodes } = build(SPECS.bars_column, th);
+    const values = nodes.filter((n) => n.attrs?.GaxiaKit === "Bar/Value");
+    assert.deepEqual(values.map((n) => n.props.Text), ["20%", "40%", "60%", "80%"], th);
+    for (const s of SCREENS) {
+      const out = layout(nodes, s);
+      const meter = out.rects.get(nodes.find((n) => n.id.endsWith("HPBar.Meter")).id), value = out.rects.get(values[0].id);
+      assert.ok(meter.r <= value.l, `${th} ${s.name}: the value sits right of the meter`);
+    }
+  }
+});

@@ -8,15 +8,16 @@
  * picture (UIAspectRatioConstraint, capped at GROW); its position is a
  * fraction of the screen, so it keeps clear of those areas on every screen.
  *
- * Over the 3D world, text needs a backing: HUD Texts and Bars sit on "hud"
- * chips; Buttons are filled anyway.
+ * Over the 3D world, text needs a backing: HUD Texts sit on "hud" chips, and
+ * the Bars of a zone (each run of them) share one meter chip, a row per meter:
+ * label, meter (track and fill) and the value as a percent. Buttons are filled.
  */
 import { Tree, KIT_VERSION } from "../nodes.mjs";
 import { REF, GROW } from "../scale.mjs";
 import { addPiece, scaleOf, padding, list, r5, nameOf } from "./kit.mjs";
 import { Button } from "./button.mjs";
 import { specJson, onePrimary } from "./panel.mjs";
-import { METER_H, MIN_METER } from "./bar.mjs";
+import { METER_H, MIN_METER, percent } from "./bar.mjs";
 
 export const THUMB = Object.freeze({ r: 0.4, t: 1 / 3 }); // keep out: x under 0.40 and y past 1/3
 export const JUMP = Object.freeze({ l: 0.75, t: 0.55 }); // keep out: x past 0.75 and y past 0.55
@@ -72,33 +73,50 @@ const HudText = {
   },
 };
 
-/** A Bar on a hud chip: label, then the meter (Track and Fill). */
-const HudBar = {
+/**
+ * A run of Bars on one hud chip (After Hours DESIGN.md "MeterChip"): per Bar a row of its label, its meter (Track and
+ * Fill) and its value as a percent. The labels share a column and so do the values, so the meters line up.
+ */
+const HudMeters = {
   measure(n, kit, availW) {
     const S = kit.size("caption");
-    const pad = kit.sp.inset(kit.skin.textStrokePx("caption")) + 0.25;
+    const Sv = Math.max(S, kit.theme.text.number.min);
+    const pad = kit.sp.inset(Math.max(kit.skin.textStrokePx("caption"), kit.skin.textStrokePx("number"))) + 0.25;
     const padX = Math.max(pad, 0.5 * S);
-    const lw = kit.width("caption", n.label, S);
     const g = kit.gap("s");
-    const w = Math.min(availW, BAR_W);
-    if (lw + g + MIN_METER + 2 * padX > w) kit.error(`${n.at}.label`, `"${n.label}" leaves the bar no room for its meter`, "shorten the label");
-    return { w, h: Math.max(kit.line(S), METER_H) + 2 * pad, k: 0, S, pad, padX, lw, g };
+    const lw = Math.max(...n.bars.map((b) => kit.width("caption", b.label, S)));
+    const vw = kit.width("number", "100%", Sv);
+    const w = Math.min(availW, BAR_W + g + vw);
+    const mw = w - 2 * padX - lw - vw - 2 * g;
+    if (mw < MIN_METER) {
+      const b = n.bars.reduce((x, y) => (kit.width("caption", y.label, S) > kit.width("caption", x.label, S) ? y : x));
+      kit.error(`${b.at}.label`, `"${b.label}" leaves the bar no room for its meter`, "shorten the label");
+    }
+    const rowH = Math.max(kit.line(S), kit.line(Sv), METER_H);
+    const h = 2 * pad + n.bars.length * rowH + (n.bars.length - 1) * g;
+    return { w, h, k: 0, S, Sv, pad, padX, g, lw, vw, mw: Math.max(0, mw), rowH };
   },
   build(t, parent, n, kit, f) {
     const m = f.m;
-    const id = addPiece(t, parent, "Frame", itemName(n), "Bar/Bar", { Size: scaleOf(f.w, f.h, f.pw, f.ph), LayoutOrder: f.order }, kit.skin.fill("hud"));
+    const id = addPiece(t, parent, "Frame", n.name, "HUD/Meters", { Size: scaleOf(f.w, f.h, f.pw, f.ph), LayoutOrder: f.order }, kit.skin.fill("hud"));
     padding(t, id, { l: m.padX, r: m.padX, t: m.pad, b: m.pad }, f.w, f.h);
     const cw = f.w - 2 * m.padX, ch = f.h - 2 * m.pad;
-    kit.from(addPiece(t, id, "TextLabel", "Label", "Bar/Label", { Size: scaleOf(m.lw, kit.line(m.S), cw, ch), Position: [0, 0, 0.5, 0], AnchorPoint: [0, 0.5] },
-      kit.skin.text("caption", "hudTextDim", n.label, { align: "Left" })), `${n.at}.label`);
-    const meter = addPiece(t, id, "Frame", "Meter", "Bar/Meter", { Size: scaleOf(cw - m.lw - m.g, METER_H, cw, ch), Position: [1, 0, 0.5, 0], AnchorPoint: [1, 0.5] }, kit.skin.clear());
-    addPiece(t, meter, "Frame", "Track", "Bar/Track", { Size: [1, 0, 1, 0] }, kit.skin.fill("track"));
-    addPiece(t, meter, "Frame", "Fill", "Bar/Fill", { Size: [r5(n.value), 0, 1, 0] }, kit.skin.fill(n.kind));
+    list(t, id, { vertical: true, gap: m.g, along: ch, h: "Left", v: "Top" });
+    n.bars.forEach((b, i) => {
+      const row = addPiece(t, id, "Frame", itemName(b), "Bar/Bar", { Size: scaleOf(cw, m.rowH, cw, ch), LayoutOrder: i + 1 }, kit.skin.clear());
+      kit.from(addPiece(t, row, "TextLabel", "Label", "Bar/Label", { Size: scaleOf(m.lw, kit.line(m.S), cw, m.rowH), Position: [0, 0, 0.5, 0], AnchorPoint: [0, 0.5] },
+        kit.skin.text("caption", "hudTextDim", b.label, { align: "Left" })), `${b.at}.label`, b.label);
+      const meter = addPiece(t, row, "Frame", "Meter", "Bar/Meter", { Size: scaleOf(m.mw, METER_H, cw, m.rowH), Position: [r5((m.lw + m.g) / cw), 0, 0.5, 0], AnchorPoint: [0, 0.5] }, kit.skin.clear());
+      addPiece(t, meter, "Frame", "Track", "Bar/Track", { Size: [1, 0, 1, 0] }, kit.skin.fill("track"));
+      addPiece(t, meter, "Frame", "Fill", "Bar/Fill", { Size: [r5(b.value), 0, 1, 0] }, kit.skin.fill(b.kind));
+      kit.from(addPiece(t, row, "TextLabel", "Value", "Bar/Value", { Size: scaleOf(m.vw, kit.line(m.Sv), cw, m.rowH), Position: [1, 0, 0.5, 0], AnchorPoint: [1, 0.5] },
+        kit.skin.text("number", "hudText", percent(b.value), { align: "Right" })), `${b.at}.value`);
+    });
     return id;
   },
 };
 
-const ITEMS = { Text: HudText, Bar: HudBar, Button };
+const ITEMS = { Text: HudText, Meters: HudMeters, Button };
 
 /**
  * @param {object[]} items  validated top-level Bar, Button and Text nodes, each with a zone
@@ -114,13 +132,16 @@ export function compileHud(items, kit) {
   const gap = kit.gap("s"); // between two zones of a band
   const bandW = { left: SIDE_W * W - EDGE, right: SIDE_W * W - EDGE, center: CENTER_W * W, bottom: (JUMP.l - THUMB.r) * W - 2 * CLEAR };
 
-  // Stack each zone.
+  // Stack each zone; each run of Bars in it shares one meter chip.
   const zones = {};
   for (const n of items) {
-    const z = (zones[n.zone] ??= { key: n.zone, def: ZONES[n.zone], items: [] });
-    z.items.push({ n, m: ITEMS[n.use].measure(n, kit, bandW[ZONES[n.zone].band]) });
+    const z = (zones[n.zone] ??= { key: n.zone, def: ZONES[n.zone], items: [], runs: 0 });
+    const last = z.items.at(-1);
+    if (n.use === "Bar" && last?.n.use === "Meters") last.n.bars.push(n);
+    else z.items.push({ n: n.use === "Bar" ? { use: "Meters", name: `Meters${++z.runs > 1 ? z.runs : ""}`, bars: [n] } : n });
   }
   for (const z of Object.values(zones)) {
+    for (const x of z.items) x.m = ITEMS[x.n.use].measure(x.n, kit, bandW[z.def.band]);
     const k = Math.max(0, ...z.items.map((x) => x.m.k));
     z.gap = kit.gap("s", k);
     z.w = Math.max(...z.items.map((x) => x.m.w));
@@ -130,14 +151,21 @@ export function compileHud(items, kit) {
   // Each band's height, with the zones that share it.
   const h = (key) => zones[key]?.h ?? 0;
   const both = (a, b) => (zones[a] && zones[b] ? gap : 0);
-  const bands = [
-    [THUMB.t * H - CLEAR - EDGE, h("top-left") + h("left") + both("top-left", "left"), "the top-left and left zones hold", "top-right or right"],
-    [JUMP.t * H - CLEAR - EDGE, h("top-right") + h("right") + both("top-right", "right"), "the top-right and right zones hold", "top-left or left"],
-    [THUMB.t * H - CLEAR - EDGE, h("top-center"), "the top-center zone holds", "another zone"],
-    [(1 - JUMP.t) * H - CLEAR - EDGE, h("bottom-center"), "the bottom-center zone holds", "another zone"],
-  ];
-  for (const [have, need, what, other] of bands) {
-    if (need > have) kit.error("spec", `${what} ${Math.ceil(need)} px of items and have room for ${Math.floor(have)} px`, `move some items to ${other}, or into a Panel`);
+  const B = {
+    left: { have: THUMB.t * H - CLEAR - EDGE, need: h("top-left") + h("left") + both("top-left", "left"), what: "the top-left and left zones hold", to: "top-left or left" },
+    right: { have: JUMP.t * H - CLEAR - EDGE, need: h("top-right") + h("right") + both("top-right", "right"), what: "the top-right and right zones hold", to: "top-right or right" },
+    center: { have: THUMB.t * H - CLEAR - EDGE, need: h("top-center"), what: "the top-center zone holds", to: "top-center" },
+    bottom: { have: (1 - JUMP.t) * H - CLEAR - EDGE, need: h("bottom-center"), what: "the bottom-center zone holds", to: null },
+  };
+  // Where items can go: the band along the same top edge first (top-center for a side band), then the other side,
+  // each only when it has room for what overflows.
+  const NEXT = { left: ["center", "right"], right: ["center", "left"], center: ["left", "right"], bottom: [] };
+  for (const [key, b] of Object.entries(B)) {
+    if (b.need <= b.have) continue;
+    const over = b.need - b.have;
+    const to = NEXT[key].filter((o) => B[o].have - B[o].need >= over).map((o) => B[o].to);
+    const fix = key === "bottom" ? "move some items to another zone, or into a Panel" : to.length ? `move some items to ${to.join(", or to ")}, or into a Panel` : "move some items into a Panel";
+    kit.error("spec", `${b.what} ${Math.ceil(b.need)} px of items and have room for ${Math.floor(b.have)} px`, fix);
   }
 
   const t = new Tree("ScreenGui", "HUD", "HUD", { ResetOnSpawn: false, ZIndexBehavior: "Sibling", ScreenInsets: "CoreUISafeInsets", DisplayOrder: 0, Enabled: true });

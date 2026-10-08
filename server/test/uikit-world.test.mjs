@@ -117,7 +117,7 @@ for (const th of THEMES) {
     const [w, h] = out.world.canvas;
     assert.ok(w <= 0.35 * 640 && h <= 0.15 * 360);
     assert.ok(Math.abs(root.props.Size[0] - studsFor(w, 10)) < 0.01, `${root.props.Size[0]} studs for ${w} px at 10 studs`);
-    assert.deepEqual(out.nodes.filter((n) => n.parent && isGuiObject(n) && n.attrs.GaxiaKit?.startsWith("Nameplate/")).map((n) => n.name), ["Plate", "Title", "Subtitle", "Health", "Track", "Fill"]);
+    assert.deepEqual(out.nodes.filter((n) => n.parent && isGuiObject(n) && n.attrs.GaxiaKit?.startsWith("Nameplate/")).map((n) => n.name), ["Plate", "Title", "Subtitle", "Health", "Label", "Meter", "Track", "Fill", "Value"]);
     assert.deepEqual(out.nodes.find((n) => n.name === "Fill").props.Size, [0.75, 0, 1, 0]); // health 0.75
     assert.deepEqual(inside(out), []);
     assert.deepEqual(checkWorld([out.world]), []);
@@ -196,9 +196,10 @@ test("errors: a nameplate wider than 35% of the screen, a sign whose text won't 
 test("the footprint guards a theme with bigger world text would reach", () => {
   const AH = loadTheme("after-hours");
   const bigger = (world) => makeKit({ ...AH, world: { ...AH.world, ...world } });
-  let kit = bigger({ title: 40 });
+  // Round 2, step 10: a title too big for the footprint steps down (the height counts too), so a bigger subtitle trips it.
+  let kit = bigger({ title: 40, subtitle: 20 });
   compileNameplate({ use: "Nameplate", adornee: "Workspace.Guard", title: "Guard", subtitle: "Lv 12", health: 0.5, at: "spec" }, npc(0), kit);
-  assert.deepEqual(kit.errors, [{ at: "spec", problem: "the nameplate is 76 px tall and may cover 54 px of a 640x360 screen", fix: "drop the subtitle or the health bar" }]);
+  assert.deepEqual(kit.errors, [{ at: "spec", problem: "the nameplate is 66 px tall and may cover 54 px of a 640x360 screen", fix: "drop the subtitle or the health bar" }]);
   kit = bigger({ label: 40 });
   const stepped = compileMarker({ use: "Marker", adornee: "Workspace.Board", label: "TREASURE", at: "spec" }, board(), kit);
   assert.deepEqual([kit.errors, kit.fixed], [[], ["Marker: label at 30 px so the marker fits a phone screen"]]);
@@ -259,4 +260,21 @@ test("Sign: its lines are in the text colour, as its title is (round 0: dim line
   const t = loadTheme("candy-night");
   const out = compile(compileSign, NOTICE, board([6, 4, 0.5]), "candy-night");
   assert.equal(out.nodes.find((n) => n.props.Text === NOTICE.lines[0]).props.TextColor3, t.color.signText);
+});
+
+// Round 2, step 10 (dev-r1 D05): a nameplate's health showed no label and no level.
+test("a nameplate with health shows HEALTH, a track, a fill at the value and the percent, and stays within 35% x 15%", () => {
+  for (const th of THEMES) {
+    const out = compile(compileNameplate, { use: "Nameplate", adornee: "Workspace.Guard", title: "Guard", subtitle: "Lv 12", health: 0.6 }, npc(0), th);
+    assert.deepEqual(out.kit.errors, [], th);
+    const tag = (t) => out.nodes.find((n) => n.attrs?.GaxiaKit === t);
+    assert.equal(tag("Nameplate/HealthLabel")?.props.Text, "HEALTH", th);
+    assert.ok(tag("Nameplate/Track"), th);
+    assert.deepEqual(tag("Nameplate/Fill").props.Size, [0.6, 0, 1, 0], th);
+    assert.equal(tag("Nameplate/HealthValue")?.props.Text, "60%", th);
+    const [w, h] = out.world.canvas;
+    assert.ok(w <= 0.35 * 640 && h <= 0.15 * 360, `${th}: ${w}x${h}`);
+    assert.deepEqual(inside(out), [], th);
+    assert.deepEqual(checkWorld([out.world]), [], th);
+  }
 });

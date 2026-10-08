@@ -215,7 +215,7 @@ test("an After Hours ListRow run is a ledger too, its action a tape and its subt
   const first = under(nodes, rows[0].id);
   assert.equal(first.find((n) => n.attrs.GaxiaKit === "ListRow/Title").props.Text, "FIX THE FUSE BOX");
   const sub = first.find((n) => n.attrs.GaxiaKit === "ListRow/Subtitle");
-  assert.deepEqual([sub.props.Text, sub.props.TextColor3], ["Floor 2", theme.color.textDim]);
+  assert.deepEqual([sub.props.Text, sub.props.TextColor3], ["FLOOR 2", theme.color.textDim]); // DESIGN.md: captions are capitals (round 2, step 10)
   assert.equal(first.find((n) => n.attrs.GaxiaKit === "ListRow/Value").props.Font, "RobotoMono");
   const action = first.find((n) => n.attrs.GaxiaKit === "ListRow/Action");
   assert.deepEqual([action.class, action.props.Text], ["TextButton", "[ GO ]"]);

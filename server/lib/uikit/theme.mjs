@@ -120,6 +120,13 @@ export function checkTheme(raw) {
     }
   }
   const stroked = (roles) => strokeOk && ts && hex(ts.color) && roles.length > 0 && roles.every((r) => (ts.px[r] ?? 0) >= STROKE_MIN);
+  // A meter's track shows on its hud chip: by its own colour, or by the rim a stroke.bar draws inside it.
+  const bs = raw.stroke?.bar;
+  if (bs != null && !(hex(bs.color) && within(bs.px, 1, 3))) out.push("stroke.bar: {color: <role>, px: 1 to 3}");
+  if (hex("track") && hex("hud")) {
+    const r = contrast(hex("track"), hex("hud"));
+    if (r < 3 && !(bs && hex(bs.color) && contrast(hex(bs.color), hex("hud")) >= 3)) out.push(`track on hud: ${r.toFixed(2)} < 3 (pick a track that shows on the hud chip, or a stroke.bar colour that does)`);
+  }
   const premium = Boolean(raw.roles?.premium || raw.roles?.onPremium);
   if (premium && !(raw.roles?.premium && raw.roles?.onPremium)) out.push("roles premium and onPremium go together");
   const tiers = RARITY.map(rarityRole).filter((r) => raw.roles?.[r]);
@@ -198,6 +205,7 @@ export function themeOf(raw) {
   if (problems.length) throw new Error(`theme ${raw.name}: ${problems.join("; ")}`);
   const color = {};
   for (const [role, c] of Object.entries(raw.roles)) color[role] = raw.colors[c].toUpperCase();
+  color.well ??= color.track; // a page's scrolling area
   const rarity = raw.roles[rarityRole(RARITY[0])] ? Object.fromEntries(RARITY.map((t) => [t, color[rarityRole(t)]])) : null;
   return Object.freeze({
     name: raw.name, title: raw.title, raw, source: raw.source, deviations: raw.deviations,

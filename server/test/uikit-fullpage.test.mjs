@@ -194,7 +194,8 @@ test("in a page that fills, the area that fills is a well: a scrolling window dr
       const window = well.class === "Frame" ? nodes.find((n) => n.parent === well.id && n.class === "ScrollingFrame") : well;
       assert.equal(window?.class, "ScrollingFrame", `${th} ${tag}`);
       assert.equal(window.props.ScrollingDirection, "Y", `${th} ${tag}`);
-      assert.equal(well.props.BackgroundColor3, theme.color.track, `${th} ${tag}: the well's colour`);
+      // The role well, else track (round 2, step 10: After Hours' track is the rule grey; its well stays ink).
+      assert.equal(well.props.BackgroundColor3, theme.color.well, `${th} ${tag}: the well's colour`);
       assert.equal(well.props.BackgroundTransparency, 0, `${th} ${tag}: the well is drawn`);
     }
   }

@@ -6,6 +6,7 @@
   "license": "Gaxia Studio's own theme, built from values measured in the owner's reference study (screenshots 11, 15, 16, 18, 19); no asset, image or exact layout copied"
  },
  "deviations": [
+  "Meter tracks draw a 1.5 px dim stroke inside, so a sunken track shows on the surface hud chip (1.05:1 without it).",
   "Frames, glows and icons in the references are images; here they are strokes, gradients and glyph tiles, so nothing is uploaded.",
   "No drop shadows or outer glows: they can't be read back for checks.",
   "Buttons are flat-coloured faces split at 50% with a light rim and a dark lip; the references' bevels are images.",
@@ -156,6 +157,10 @@
   },
   "button": {
    "px": 2
+  },
+  "bar": {
+   "color": "textDim",
+   "px": 1.5
   }
  },
  "textStroke": {

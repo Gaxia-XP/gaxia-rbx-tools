@@ -48,7 +48,7 @@ export const COMPONENTS = {
   },
   Bar: {
     where: "both",
-    about: "A meter (track, fill, label). At the top level it goes on the HUD in a zone.",
+    about: "A meter (track, fill, label, percent). At the top level it goes on the HUD in a zone.",
     slots: {
       label: text({ role: "caption", limit: 10, required: true }),
       kind: { type: "enum", values: ["health", "energy", "xp", "custom"], default: "custom" },
@@ -138,7 +138,7 @@ export const COMPONENTS = {
   },
   Nameplate: {
     where: "world",
-    about: "A name tag above a model or part: title, optional subtitle and health bar.",
+    about: "A name tag above a model or part: title, optional subtitle and health meter.",
     slots: {
       adornee: { type: "path", required: true },
       title: text({ role: "title", limit: 20, required: true }),

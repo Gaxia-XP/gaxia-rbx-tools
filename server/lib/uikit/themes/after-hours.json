@@ -9,7 +9,7 @@
  "deviations": [
   "Panel widths keep the kit's small/medium/large classes (0.45/0.6/0.75; a shop 0.9) at the card's left 5% anchor.",
   "No tilt: every tape stays at Rotation 0 (the card tilts some tapes by 2 degrees).",
-  "HUD bar fills use paper, aged, dim and rule instead of hazard, so the card's one-red-fill rule still holds when a red primary button shares the screen.",
+  "Every meter fill is paper on a rule track; kinds differ by label only.",
   "Shops and lists are the card's ledger (rows split by hairlines); with two columns of items a row puts its value under the name, as a column has no room for name, value and tape on one line.",
   "World GUIs (nameplates, markers, signs) are new: the card has no world UI. They use ink and panel fills with paper text."
  ],
@@ -38,11 +38,12 @@
   "hud": "ink",
   "hudText": "paper",
   "hudTextDim": "dim",
-  "track": "ink",
+  "track": "rule",
+  "well": "ink",
   "health": "paper",
-  "energy": "aged",
-  "xp": "dim",
-  "custom": "rule",
+  "energy": "paper",
+  "xp": "paper",
+  "custom": "paper",
   "world": "ink",
   "worldText": "paper",
   "worldTextDim": "dim",
@@ -87,7 +88,8 @@
    "min": 11,
    "max": 48,
    "limit": 32,
-   "design": 15
+   "design": 15,
+   "upper": true
   },
   "number": {
    "min": 12,

@@ -6,6 +6,7 @@
   "license": "Gaxia Studio's own preset, written in Google's DESIGN.md format (Apache-2.0 format specification); no third-party look copied"
  },
  "deviations": [
+  "Meter tracks draw a 1.5 px rim stroke inside, so a sunken track shows on the surface hud chip (1.11:1 without it).",
   "Windows and cards are lit from above and drop a soft UIShadow (the owner's call after round 0, 2026-10-07: flat surfaces read as unfinished); the lit tops #3A2F8C and #4A3CAA are new colours.",
   "Icons without an uploaded asset are glyph tiles: the preset's icon set isn't uploaded.",
   "The detail pane is static: the first (or chosen) item is drawn selected; selecting needs a game script.",
@@ -172,6 +173,10 @@
   },
   "button": {
    "px": 2
+  },
+  "bar": {
+   "color": "panelEdge",
+   "px": 1.5
   }
  },
  "textStroke": {

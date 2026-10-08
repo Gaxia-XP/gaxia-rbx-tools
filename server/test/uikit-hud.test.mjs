@@ -58,20 +58,20 @@ function drawnRects(nodes, screen) {
   return [...out.drawn.entries()].filter(([, r]) => r).map(([id, r]) => ({ id, r }));
 }
 
-// The two *full specs filled the left band of the P1 themes to the px; Gacha Gold outlines its bar labels,
-// which makes each bar 3 px taller, so there the kit reports the overflow instead (pinned below). Since round 2's
-// step 1 the P1 themes' captions are designed at their DESIGN.md sizes and overflow too, until the bars of a zone
-// share one meter chip (round 2, step 10).
-const TIGHT = new Set(THEMES.flatMap((th) => [`${th}:full`, `${th}:left_band_full`]));
+// Round 2, step 10: the bars of a zone share one meter chip, so the *full specs fit the left band again in every theme
+// (step 1 had moved them here: the P1 themes' DESIGN.md caption sizes made each bar its own taller chip).
+const TIGHT = new Set();
 
-test("HUD: a left band of two bars and a button overflows by a few px in every theme, and says where to move items", () => {
+// Since round 2, step 10 two bars and a button fit the left band; a text and three buttons don't.
+test("HUD: a left band of a text and three buttons overflows in every theme, and says where to move items", () => {
+  const spec = [{ use: "Text", text: "Wave 3", zone: "top-left" }, ...["Shop", "Pets", "Quests"].map((label) => ({ use: "Button", label, zone: "left" }))];
   for (const th of THEMES) {
     const theme = loadTheme(th);
     const kit = makeKit(theme);
-    compileHud(validate(SPECS.left_band_full, theme).nodes, kit);
+    compileHud(validate(spec, theme).nodes, kit);
     assert.equal(kit.errors.length, 1, th);
-    assert.match(kit.errors[0].problem, /^the top-left and left zones hold 10[5-9] px of items and have room for 104 px$/, th);
-    assert.deepEqual([kit.errors[0].at, kit.errors[0].fix], ["spec", "move some items to top-right or right, or into a Panel"], th);
+    assert.match(kit.errors[0].problem, /^the top-left and left zones hold \d+ px of items and have room for 104 px$/, th);
+    assert.deepEqual([kit.errors[0].at, kit.errors[0].fix], ["spec", "move some items to top-center, or to top-right or right, or into a Panel"], th);
   }
 });
 
@@ -109,8 +109,9 @@ test("zones grow like pictures: at most 1.6x, and the HUD's Texts and Bars sit o
   const ref = layout(out.nodes, SCREENS[0]).rects.get("HUD.Screen.TopLeft");
   const big = layout(out.nodes, SCREENS.find((s) => s.name === "desktop_hd")).rects.get("HUD.Screen.TopLeft");
   assert.ok(Math.abs((big.r - big.l) / (ref.r - ref.l) - 1.6) < 1e-3);
-  const hp = out.nodes.find((n) => n.name === "HPBar");
-  assert.equal(hp.props.BackgroundColor3, out.theme.color.hud);
+  const meters = out.nodes.find((n) => n.attrs?.GaxiaKit === "HUD/Meters"); // round 2, step 10: the bars share one chip
+  assert.equal(meters.props.BackgroundColor3, out.theme.color.hud);
+  assert.equal(out.nodes.find((n) => n.name === "HPBar").parent, meters.id);
   const wave = out.nodes.find((n) => n.name === "Wave3Label");
   assert.deepEqual([wave.props.BackgroundColor3, wave.props.TextColor3], [out.theme.color.hud, out.theme.color.hudText]);
 });
@@ -153,4 +154,70 @@ test("a HUD Text with role display is at least 1.6x the box height of a title Te
     assert.ok(h("Night3Label") >= 1.6 * h("WaveLabel"), `${th}: ${h("Night3Label")} vs ${h("WaveLabel")}`);
     assert.deepEqual(checkScreenRoot(out.nodes).map((i) => `${i.code} ${i.id}`), [], th);
   }
+});
+
+// Round 2, step 10 (dev-r1 cause 4): D03's four stats split across the screen (four bar chips overflowed the top-left
+// band) and no meter showed its level. The Bars of a zone share one meter chip, and each meter shows its track, its fill
+// and the value as a percent.
+const FOUR = ["health", "energy", "xp", "custom"].map((kind, i) => ({ use: "Bar", label: ["HP", "Stamina", "XP", "Hunger"][i], kind, value: [0.6, 1, 0.05, 0.35][i], zone: "top-left" }));
+
+test("four Bars in top-left share one chip and fit the top-left band in every theme (no error)", () => {
+  for (const th of THEMES) {
+    const out = build(FOUR, th);
+    assert.deepEqual(out.kit.errors, [], th);
+    const chips = out.nodes.filter((n) => n.attrs?.GaxiaKit === "HUD/Meters");
+    assert.equal(chips.length, 1, th);
+    assert.equal(chips[0].props.BackgroundColor3, out.theme.color.hud, th);
+    assert.deepEqual(out.nodes.filter((n) => n.attrs?.GaxiaKit === "Bar/Bar").map((n) => n.parent), Array(4).fill(chips[0].id), th);
+    assert.deepEqual(checkScreenRoot(out.nodes).map((i) => `${i.code} ${i.id} [${i.screens}] ${i.detail}`), [], th);
+    assert.deepEqual(lintNotes(out.nodes), [], th);
+  }
+});
+
+test("each HUD meter shows a track, a fill whose width is the value, and the value as a percent", () => {
+  for (const th of THEMES) {
+    const out = build(FOUR, th);
+    for (const [i, bar] of FOUR.entries()) {
+      const row = out.nodes.find((n) => n.attrs?.GaxiaKit === "Bar/Bar" && n.name === `${bar.label}Bar`);
+      const part = (tag) => out.nodes.find((n) => n.id.startsWith(`${row.id}.`) && n.attrs?.GaxiaKit === tag);
+      assert.ok(part("Bar/Track"), `${th} ${bar.label}: a track`);
+      assert.deepEqual(part("Bar/Fill").props.Size, [bar.value, 0, 1, 0], `${th} ${bar.label}`);
+      assert.equal(part("Bar/Value").props.Text, `${Math.round(bar.value * 100)}%`, `${th} ${bar.label}`);
+      assert.equal(part("Bar/Value").props.TextColor3, out.theme.color.hudText, `${th} ${bar.label}`);
+      if (i === 0) {
+        const hd = layout(out.nodes, SCREENS.find((s) => s.w === 1920));
+        const [l, m, v] = ["Bar/Label", "Bar/Meter", "Bar/Value"].map((tag) => hd.rects.get(part(tag).id));
+        assert.ok(l.r <= m.l && m.r <= v.l, `${th}: label, meter, value left to right`);
+      }
+    }
+  }
+});
+
+test("an After Hours meter is a paper fill on a rule track; Candy's track has a rim stroke", () => {
+  const ah = build(FOUR, "after-hours");
+  const kinds = (out, tag) => out.nodes.filter((n) => n.attrs?.GaxiaKit === tag).map((n) => n.props.BackgroundColor3);
+  assert.deepEqual(kinds(ah, "Bar/Fill"), Array(4).fill(ah.theme.colors.paper));
+  assert.deepEqual(kinds(ah, "Bar/Track"), Array(4).fill(ah.theme.colors.rule));
+  const cn = build(FOUR, "candy-night");
+  const track = cn.nodes.find((n) => n.attrs?.GaxiaKit === "Bar/Track");
+  const stroke = cn.nodes.find((n) => n.parent === track.id && n.class === "UIStroke");
+  assert.deepEqual([stroke?.props.BorderStrokePosition, stroke?.props.Color], ["Inner", cn.theme.colors.rim]);
+});
+
+test("a theme whose track matches its hud chip is refused", async () => {
+  const { themeOf } = await import("../lib/uikit/theme.mjs");
+  const raw = structuredClone(loadTheme("candy-night").raw);
+  delete raw.stroke.bar;
+  assert.throws(() => themeOf(raw), /track on hud: 1\.11 < 3/);
+});
+
+test("a band that can't hold its items names a zone with room on the same top edge first, then the other side", () => {
+  const theme = loadTheme("after-hours");
+  const kit = makeKit(theme);
+  compileHud(validate(["A", "B", "C"].map((label) => ({ use: "Button", label, zone: "top-left" })), theme).nodes, kit);
+  assert.deepEqual(kit.errors.map((e) => e.fix), ["move some items to top-center, or to top-right or right, or into a Panel"]);
+  // With the top-center band full, only the other side is named.
+  const full = makeKit(theme);
+  compileHud(validate([...["A", "B", "C"].map((label) => ({ use: "Button", label, zone: "top-left" })), ...["D", "E"].map((label) => ({ use: "Button", label, zone: "top-center" }))], theme).nodes, full);
+  assert.deepEqual(full.errors.map((e) => e.fix), ["move some items to top-right or right, or into a Panel"]);
 });
