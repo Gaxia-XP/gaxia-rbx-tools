@@ -15,6 +15,8 @@ const THEMES = listThemes();
 const growOf = (th) => loadTheme(th).layout.windowGrow;
 // The ItemGrid's root: cards in a scrolling grid, or After Hours' hairline ledger (round 2, step 4).
 const GRID_TAG = (th) => (loadTheme(th).layout.shop === "ledger" ? "ItemGrid/Ledger" : "ItemGrid/ItemGrid");
+// What fills a page's body: the ledger itself, or (round 2, step 5) a well holding the cards' whole-row window.
+const WELL_TAG = (th) => (loadTheme(th).layout.shop === "ledger" ? "ItemGrid/Ledger" : "ItemGrid/Well");
 const REF = SCREENS.find((s) => s.name === "phone_small");
 const HD = SCREENS.find((s) => s.name === "desktop_hd");
 const items = (n) => Array.from({ length: n }, (_, i) => ({ name: `Item ${i + 1}`, price: (i + 1) * 10, currency: "Coins" }));
@@ -73,7 +75,7 @@ test("a full page of rows fills the screen; its rows and their buttons stop at t
   }
 });
 
-test("a full shop's cards stop at the window growth, so a bigger screen shows more columns, centred, and the grid takes the rest", () => {
+test("a full shop's cards stop at the window growth, so a bigger screen shows more columns, centred, and the well takes the rest", () => {
   for (const th of THEMES) {
     const GROW = growOf(th);
     const { nodes } = build(shop(24), th);
@@ -101,8 +103,10 @@ test("a full shop's cards stop at the window growth, so a bigger screen shows mo
     const row = cards.slice(0, cols(hd)).map((c) => hd.rects.get(c.id));
     const pad = nodes.find((n) => n.parent === tagged(nodes, "ItemGrid/ItemGrid")[0].id && n.class === "UIPadding").props.PaddingLeft[0] * (grid.r - grid.l);
     assert.ok(near(row[0].l - grid.l - pad, grid.r - pad - row.at(-1).r, 0.05), `${th}: the cards aren't centred`);
-    const body = hd.rects.get("Shop.Screen.Panel.Body");
-    assert.ok(near(grid.b, body.b, 0.05), `${th}: the grid ends at ${grid.b}, the body at ${body.b}`);
+    // Round 2, step 5: the well takes the rest; the grid's window inside it ends under a whole row of cards.
+    const body = hd.rects.get("Shop.Screen.Panel.Body"), well = hd.rects.get(tagged(nodes, "ItemGrid/Well")[0].id);
+    assert.ok(near(well.b, body.b, 0.05), `${th}: the well ends at ${well.b}, the body at ${body.b}`);
+    assert.ok(cards.every((c) => { const r = hd.rects.get(c.id); return r.b <= grid.b + 0.01 || r.t >= grid.b - 0.01; }), `${th}: a card is cut at ${grid.b}`);
   }
 });
 
@@ -179,11 +183,13 @@ test("in a page that fills, the area that fills is a well: a scrolling window dr
   // No top inset: AutomaticCanvasSize leaves a Scale UIPadding out of the canvas, so the grid's last row would be cut
   // (probe 2026-10-05). The content meets the well's top and bottom edges, which lint allows along the scroll axis.
   for (const th of THEMES) {
-    for (const [spec, tag] of [[shop(3), GRID_TAG(th)], [claimRows(8), "Panel/Body"]]) {
+    for (const [spec, tag] of [[shop(3), WELL_TAG(th)], [claimRows(8), "Panel/Body"]]) {
       const { nodes, theme } = build(spec, th);
       const [well] = tagged(nodes, tag);
-      assert.equal(well.class, "ScrollingFrame", `${th} ${tag}`);
-      assert.equal(well.props.ScrollingDirection, "Y", `${th} ${tag}`);
+      // A card grid's well holds its scrolling window (round 2, step 5); a ledger or a body of rows is the window.
+      const window = well.class === "Frame" ? nodes.find((n) => n.parent === well.id && n.class === "ScrollingFrame") : well;
+      assert.equal(window?.class, "ScrollingFrame", `${th} ${tag}`);
+      assert.equal(window.props.ScrollingDirection, "Y", `${th} ${tag}`);
       assert.equal(well.props.BackgroundColor3, theme.color.track, `${th} ${tag}: the well's colour`);
       assert.equal(well.props.BackgroundTransparency, 0, `${th} ${tag}: the well is drawn`);
     }
@@ -193,7 +199,7 @@ test("in a page that fills, the area that fills is a well: a scrolling window dr
 // Round 2, step 2: a pill corner on a big ScrollingFrame drew an oval behind Candy Night grids (dev-r1 D02).
 test("in a page that fills, the well's corner is the theme's card radius in px, never a Scale radius", () => {
   for (const th of THEMES) {
-    for (const [spec, tag] of [[shop(3), GRID_TAG(th)], [claimRows(8), "Panel/Body"]]) {
+    for (const [spec, tag] of [[shop(3), WELL_TAG(th)], [claimRows(8), "Panel/Body"]]) {
       const { nodes, theme } = build(spec, th);
       const [well] = tagged(nodes, tag);
       const corner = nodes.find((n) => n.parent === well.id && n.class === "UICorner");

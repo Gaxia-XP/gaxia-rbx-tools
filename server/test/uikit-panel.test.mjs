@@ -204,6 +204,19 @@ test("an ItemGrid squeezed below one row of cards: the fix names the fewest item
   }
 });
 
+// Found in round 2, step 1: an ItemGrid alone in its Panel, with no room, read "move  to another Panel".
+test("an ItemGrid alone and without room gets a fix that names a change, never an empty move", async () => {
+  const { themeOf } = await import("../lib/uikit/theme.mjs");
+  const raw = structuredClone(loadTheme("gacha-gold").raw);
+  const fixes = [60, 80].map((design) => {
+    raw.text.display = { ...raw.text.display, max: 96, design }; // a tall header leaves the grid less than a row
+    const theme = themeOf(raw), kit = makeKit(theme);
+    compilePanel(validate({ use: "Panel", name: "Shop", title: "Shop", subtitle: "Coins reset at dawn", content: [{ use: "ItemGrid", items: items(1) }] }, theme).nodes[0], kit);
+    return kit.errors.map((e) => e.fix);
+  });
+  assert.deepEqual(fixes, [['use "size": "full"'], ["remove the subtitle"]]);
+});
+
 test("an After Hours ledger squeezed below one row names the fewest items to move", () => {
   const theme = loadTheme("after-hours");
   const texts = ["Pick your gear", "Coins reset at dawn", "Lift leaves at 00:30", "Keep the lights on"].map((text) => ({ use: "Text", text }));

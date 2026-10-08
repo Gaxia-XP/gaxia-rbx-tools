@@ -2,8 +2,10 @@
  * server/lib/uikit/components/itemgrid.mjs
  * ItemGrid: item cards (icon tile, name, price and badge chips, Buy button)
  * in a scrolling grid. Columns are chosen on the reference screen so every
- * card's text fits; a UIAspectRatioConstraint under the grid keeps the cards'
- * shape as the panel grows. Items past KEEP are left out and reported.
+ * card's text fits and, for the room the panel gives, the fewest columns
+ * (widest cards) that show every row, else the most; the window ends under a
+ * whole row of cards. A UIAspectRatioConstraint under the grid keeps the
+ * cards' shape as the panel grows. Items past KEEP are left out and reported.
  */
 import { addPiece, scaleOf, nameOf, padding, list, r5 } from "./kit.mjs";
 import { pascal } from "../nodes.mjs";
@@ -19,6 +21,7 @@ const CHIP_PAD = 6; // px left and right of a chip's text
 const CARD_MAX = 160; // the widest card on the reference screen
 const CARD_MIN = 96; // the narrowest
 const BAR = 6; // scroll bar thickness, px on every screen
+const WIDE = 100000; // a MaxSize side with no cap
 // px between card rows. CellPadding Y can't be Scale on a canvas that grows with
 // its rows, so it holds the largest minimum gap (12 px at 1080p, plus 1) on every screen.
 export const ROW_GAP = 13;
@@ -61,36 +64,64 @@ function cardAt(cardW, items, n, kit) {
   return { w: cardW, h, pad, gap, inner, sizes, chipH, tags };
 }
 
+/** Scale rounded down, so a row of cards that just fits its canvas can't lose a column to rounding. */
+const down5 = (x) => Math.floor(x * 1e5) / 1e5;
+
+/** The height of k rows of cards. */
+const rowsH = (k, card) => k * card.h + Math.max(0, k - 1) * ROW_GAP;
+
 export const ItemGrid = {
   measure(n, kit, availW) {
     const items = n.items.slice(0, KEEP);
     const sb = BAR + 2; // canvas padding that keeps the bar off the cards
     const room = availW - 2 * sb;
     const gx = kit.gap("m");
-    const fits = Math.max(1, Math.ceil((room + gx) / (CARD_MAX + gx)));
-    const cap = kit.opts.cols?.[n.at]; // a repair: fewer columns than the last build
-    const want = cap ? Math.min(cap, fits) : fits;
-    let card = null, cols = want;
-    for (; cols >= 1; cols--) {
+    const at = (cols) => {
       const w = (room - gx * (cols - 1)) / cols;
-      if (w < CARD_MIN && cols > 1) continue;
-      card = cardAt(w, items, n, kit);
-      if (!card.misfit) break;
+      return w < CARD_MIN && cols > 1 ? null : { cols, card: cardAt(w, items, n, kit) };
+    };
+    // Cards from CARD_MAX wide (the fewest columns) down to CARD_MIN (the most) whose text fits.
+    const fewest = Math.max(1, Math.ceil((room + gx) / (CARD_MAX + gx)));
+    const most = Math.max(fewest, Math.floor((room + gx) / (CARD_MIN + gx)));
+    const cap = kit.opts.cols?.[n.at] ?? Infinity; // a repair: fewer columns than the last build
+    const want = Math.min(cap, fewest);
+    const options = [];
+    for (let cols = want; cols <= Math.min(cap, most); cols++) {
+      const o = at(cols);
+      if (!o || o.card.misfit) break;
+      options.push(o);
     }
-    if (!card || card.misfit) {
-      const m = card?.misfit ?? { at: n.at, what: "the cards" };
+    // No count from CARD_MAX down fits a name: fewer, wider columns.
+    let last = at(want);
+    for (let cols = want - 1; !options.length && cols >= 1; cols--) {
+      const o = at(cols);
+      if (!o) continue;
+      last = o;
+      if (!o.card.misfit) options.push(o);
+    }
+    if (!options.length) {
+      const m = last?.card.misfit ?? { at: n.at, what: "the cards" };
       const fix = m.role ? `shorten it to at most ${kit.maxChars(m.role, m.text, m.inner)} characters` : "shorten it";
       kit.error(m.at, `${m.what} doesn't fit a card even in one column (${Math.floor(room)} px)`, fix);
       return { w: availW, h: 0, k: 0, flex: true, minH: 0, failed: true };
     }
-    const used = Math.min(items.length, cols);
-    const rows = Math.ceil(items.length / cols);
-    return {
-      w: used * card.w + gx * (used - 1) + 2 * sb, h: rows * card.h + ROW_GAP * (rows - 1), k: 0,
-      flex: true, minH: card.h, card, cols, want, gx, sb, items,
+    const minH = options[0].card.h;
+    /** The grid in a window at most `roomH` px tall (a page's well with `page`): the fewest columns that show every row, else the most; the window ends under a whole row. */
+    const fit = (roomH, page = false) => {
+      const free = roomH - (page ? 2 * kit.sp.inset() : 0); // in a well, the window keeps the touch inset from its rim
+      const { cols, card } = options.find((o) => rowsH(Math.ceil(items.length / o.cols), o.card) <= free) ?? options.at(-1);
+      const rows = Math.ceil(items.length / cols);
+      let k = 1;
+      while (k < rows && rowsH(k + 1, card) <= free) k++;
+      const used = Math.min(items.length, cols);
+      return {
+        w: used * card.w + gx * (used - 1) + 2 * sb, h: rowsH(k, card), k: 0, shown: k, rows, tight: page && free < card.h,
+        flex: true, minH, fit, card, cols, want, gx, sb, items,
+      };
     };
+    return fit(Infinity);
   },
-  /** f: {w, h, pw, ph, order, m}; h may be under the measured height, and the grid then scrolls. */
+  /** f: {w, h, pw, ph, order, m, page}; m is what fit(room) gave the panel; in a page, h is the well's height. */
   build(t, parent, n, kit, f) {
     const m = f.m;
     const name = nameOf(n, undefined, "", "ItemGrid");
@@ -104,18 +135,32 @@ export const ItemGrid = {
     const unranked = kit.theme.rarity ? [] : m.items.filter((it) => it.rarity);
     if (unranked.length) kit.leftOut.push({ what: `the rarity of ${unranked.map((it) => `"${it.name}"`).join(", ")}`, why: `${kit.theme.title} has no rarity colours` });
     if (m.cols < m.want) kit.fixed.push(`${name}: ${m.cols} column${m.cols > 1 ? "s" : ""} instead of ${m.want}, so every name fits`);
-    const id = addPiece(t, parent, "ScrollingFrame", name, "ItemGrid/ItemGrid", {
-      Size: scaleOf(f.w, f.h, f.pw, f.ph), LayoutOrder: f.order ?? 0, BackgroundTransparency: 1, BorderSizePixel: 0,
-      ScrollBarThickness: BAR, VerticalScrollBarInset: "None", ScrollingDirection: "Y", AutomaticCanvasSize: "Y", CanvasSize: [0, 0, 0, 0],
-      ScrollBarImageColor3: kit.theme.color.textDim,
-    }, ...(f.page ? [kit.skin.fill("well")] : [])); // in a full page, the grid is a well (A2 §2)
+    const c = m.card;
+    // The window is m.shown whole rows on every screen: the cards grow with it (Scale) and the row gaps don't (Offset).
+    const scroll = { BackgroundTransparency: 1, BorderSizePixel: 0, ScrollBarThickness: BAR, VerticalScrollBarInset: "None", ScrollingDirection: "Y",
+      AutomaticCanvasSize: "Y", CanvasSize: [0, 0, 0, 0], ScrollBarImageColor3: kit.theme.color.textDim };
+    const rowsY = (ph) => [r5((m.shown * c.h) / ph), (m.shown - 1) * ROW_GAP];
+    let id;
+    if (f.page && m.tight) {
+      // A well too short for a row of cards and its inset is the scrolling window itself (as before round 2): the
+      // window's top and bottom may meet the cards, since they run under them.
+      id = addPiece(t, parent, "ScrollingFrame", name, "ItemGrid/ItemGrid", { Size: scaleOf(f.w, f.h, f.pw, f.ph), LayoutOrder: f.order ?? 0, ...scroll }, kit.skin.fill("well"));
+      t.mod(id, "UIFlexItem", { FlexMode: "Fill" });
+    } else if (f.page) {
+      // In a full page a well takes the height the other content leaves (A2 §2), and the window sits centred in it, its
+      // rows stopping at the theme's windowGrow with the cards, so the extra height of a big screen is the well's.
+      const well = addPiece(t, parent, "Frame", `${name}Well`, "ItemGrid/Well", { Size: scaleOf(f.w, f.h, f.pw, f.ph), LayoutOrder: f.order ?? 0 }, kit.skin.fill("well"));
+      t.mod(well, "UIFlexItem", { FlexMode: "Fill" });
+      id = addPiece(t, well, "ScrollingFrame", name, "ItemGrid/ItemGrid", { Size: [1, 0, ...rowsY(f.h)], Position: [0.5, 0, 0.5, 0], AnchorPoint: [0.5, 0.5], ...scroll });
+      t.mod(id, "UISizeConstraint", { MaxSize: [WIDE, r5(m.shown * c.h * kit.grow + (m.shown - 1) * ROW_GAP)] });
+    } else {
+      id = addPiece(t, parent, "ScrollingFrame", name, "ItemGrid/ItemGrid", { Size: [r5(f.w / f.pw), 0, ...rowsY(f.ph)], LayoutOrder: f.order ?? 0, ...scroll });
+    }
     padding(t, id, { l: m.sb, r: m.sb }, f.w, f.h);
-    // In a full page the grid takes the height the other content leaves (A2 §2).
-    if (f.page) t.mod(id, "UIFlexItem", { FlexMode: "Fill" });
     kit.grids.set(id, { at: n.at, cols: m.cols });
-    const cw = f.w - 2 * m.sb, c = m.card;
+    const cw = f.w - 2 * m.sb;
     const grid = t.mod(id, "UIGridLayout", {
-      CellSize: [r5(c.w / cw), 0, 0, 10000], CellPadding: [r5(m.gx / cw), 0, 0, ROW_GAP],
+      CellSize: [down5(c.w / cw), 0, 0, 10000], CellPadding: [down5(m.gx / cw), 0, 0, ROW_GAP],
       FillDirection: "Horizontal", SortOrder: "LayoutOrder", HorizontalAlignment: f.page ? "Center" : "Left", VerticalAlignment: "Top",
     });
     t.mod(grid, "UIAspectRatioConstraint", { AspectRatio: r5(c.w / c.h) });

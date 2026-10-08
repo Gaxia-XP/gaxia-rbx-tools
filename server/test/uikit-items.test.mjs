@@ -147,3 +147,58 @@ test("a card's name is in the theme's title font, the same weight as its price",
     assert.equal(name.props.Font, t.font.title, th);
   }
 });
+
+// Round 2, step 5 (dev-r1 cause 2): a grid's window shows whole rows of cards; its columns come from the item count.
+const { SCREENS } = await import("../lib/uikit/verify.mjs");
+const { layout } = await import("../lib/uikit/layout.mjs");
+const CARD_THEMES = ["gacha-gold", "candy-night"];
+const goods = (n) => Array.from({ length: n }, (_, i) => ({ name: `Lantern ${i + 1}`, price: 10 * (i + 1), currency: "Coins" }));
+/** Cards the grid window cuts on `s`: a card must be wholly inside the window or wholly below it. */
+function cutCards(nodes, s) {
+  const out = layout(nodes, s);
+  const grid = out.rects.get(nodes.find((n) => n.attrs?.GaxiaKit === "ItemGrid/ItemGrid").id);
+  const cards = nodes.filter((n) => n.attrs?.GaxiaKit === "ItemGrid/Card").map((n) => [n.name, out.rects.get(n.id)]);
+  const inside = (r) => r.l >= grid.l - 0.01 && r.r <= grid.r + 0.01 && r.t >= grid.t - 0.01 && r.b <= grid.b + 0.01;
+  return { cut: cards.filter(([, r]) => !inside(r) && r.t < grid.b - 0.01).map(([name, r]) => `${name} ${r.t.toFixed(1)}-${r.b.toFixed(1)} in ${grid.t.toFixed(1)}-${grid.b.toFixed(1)}`), shown: cards.filter(([, r]) => inside(r)).length, grid, out };
+}
+
+test("five items in a medium window: every card is whole on every screen; a large window picks columns so all five show", () => {
+  // A medium window has room for one row of cards (190 ref px tall in a 324 px window), so its second row scrolls whole.
+  for (const th of CARD_THEMES) {
+    for (const size of ["medium", "large"]) {
+      const five = ["Rope", "Fuse", "Lamp", "Flare", "Key"].map((name, i) => ({ name, price: 10 * (i + 1) })); // short chips: five cards fit a row
+      const { nodes, kit } = build({ ...shop(five), size }, loadTheme(th));
+      assert.deepEqual(kit.errors, [], th);
+      for (const s of SCREENS) {
+        const { cut, shown } = cutCards(nodes, s);
+        assert.deepEqual(cut, [], `${th} ${size} ${s.name}`);
+        if (size === "large") assert.equal(shown, 5, `${th} large ${s.name}: every item on screen`);
+      }
+    }
+  }
+});
+
+test("thirty items: the grid window ends exactly under a row of cards on every screen (no card is cut by the window)", () => {
+  for (const th of CARD_THEMES) {
+    for (const size of ["small", "medium", "large"]) {
+      const { nodes } = build({ ...shop(goods(30)), size }, loadTheme(th));
+      for (const s of SCREENS) assert.deepEqual(cutCards(nodes, s).cut, [], `${th} ${size} ${s.name}`);
+    }
+  }
+});
+
+test("in a page that fills, the grid still ends under a whole row, centred in the well that takes the rest", () => {
+  for (const th of CARD_THEMES) {
+    const { nodes } = build({ ...shop(goods(30)), size: "full" }, loadTheme(th));
+    const [well] = nodes.filter((n) => n.attrs?.GaxiaKit === "ItemGrid/Well");
+    assert.ok(well, `${th}: a well holds the grid`);
+    for (const s of SCREENS) {
+      const { cut, shown, grid, out } = cutCards(nodes, s);
+      assert.deepEqual(cut, [], `${th} ${s.name}`);
+      assert.ok(shown >= 1, `${th} ${s.name}: a whole row shows`);
+      const w = out.rects.get(well.id), body = out.rects.get("Shop.Screen.Panel.Body");
+      assert.ok(Math.abs(w.b - body.b) < 0.05, `${th} ${s.name}: the well ends at ${w.b}, the body at ${body.b}`);
+      assert.ok(Math.abs((grid.t - w.t) - (w.b - grid.b)) < 0.05, `${th} ${s.name}: the grid sits ${grid.t - w.t} / ${w.b - grid.b} px from the well's top / bottom`);
+    }
+  }
+});

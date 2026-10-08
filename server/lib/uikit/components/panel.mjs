@@ -20,7 +20,7 @@ import { Text } from "./text.mjs";
 import { Button } from "./button.mjs";
 import { Bar } from "./bar.mjs";
 import { Group } from "./group.mjs";
-import { ItemGrid, ROW_GAP } from "./itemgrid.mjs";
+import { ItemGrid } from "./itemgrid.mjs";
 import { ListRow, Rows, runsOfRows } from "./listrow.mjs";
 import { Ledger, LedgerRows } from "./ledger.mjs";
 import { Tabs } from "./tabs.mjs";
@@ -201,18 +201,15 @@ export function compilePanel(n, kit) {
       // A full page is taller by the difference in margins; say so when that is enough.
       const fullRoom = REF.h - 2 * margin - 2 * P - headH - G - footAdd - others;
       const hint = !full && fullRoom >= rows[gi].minH ? 'use "size": "full", or ' : "";
-      kit.error(`${n.at}.content`, `the other content leaves the ItemGrid ${Math.max(0, Math.floor(room))} px and ${rows[gi].fit ? "a row" : "a row of cards"} needs ${Math.ceil(rows[gi].minH)} px`, `${hint}move ${move.join(" and ")} to another Panel`);
+      // With nothing else in the body, the header takes the room: a full page, or no subtitle.
+      const fix = move.length ? `${hint}move ${move.join(" and ")} to another Panel` : hint || n.subtitle === undefined ? 'use "size": "full"' : "remove the subtitle";
+      kit.error(`${n.at}.content`, `the other content leaves the ItemGrid ${Math.max(0, Math.floor(room))} px and ${rows[gi].card ? "a row of cards" : "a row"} needs ${Math.ceil(rows[gi].minH)} px`, fix);
     }
+    // The grid (or ledger) picks its columns for the room and ends its window under a whole row; in a page that fills
+    // it takes the rest.
     if (rows[gi].fit) {
-      // A ledger picks its columns for the room and ends its window under a whole row.
       rows[gi] = rows[gi].fit(Math.max(room, rows[gi].minH), fills);
       heights[gi] = fills ? Math.max(room, rows[gi].minH) : rows[gi].h;
-    } else {
-      heights[gi] = fills ? Math.max(room, rows[gi].minH) : Math.min(rows[gi].h, Math.max(room, rows[gi].minH));
-      // A grid window that ends between two rows of cards leaves an empty strip; end it under the last whole row.
-      const card = rows[gi].card;
-      const into = card ? heights[gi] % (card.h + ROW_GAP) : 0;
-      if (!fills && card && heights[gi] < rows[gi].h && into > card.h) heights[gi] -= into - card.h;
     }
     bodyH = others + heights[gi];
   } else {
