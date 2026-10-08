@@ -13,9 +13,8 @@ import { lintNotes } from "./uikit-helpers.mjs";
 // A page with short content is the largest window.
 const THEMES = listThemes();
 const growOf = (th) => loadTheme(th).layout.windowGrow;
-// After Hours draws ItemGrid cards only until round 2's step 4 makes its shop a ledger: since step 3 its shop panel
-// keeps a [ BACK ] footer, which leaves those tall cards no row beside other content, so those specs wait for the ledger.
-const AH_CARDS = (th, spec) => th === "after-hours" && (spec.content ?? []).some((c) => c.use === "ItemGrid") && spec.content.length > 1;
+// The ItemGrid's root: cards in a scrolling grid, or After Hours' hairline ledger (round 2, step 4).
+const GRID_TAG = (th) => (loadTheme(th).layout.shop === "ledger" ? "ItemGrid/Ledger" : "ItemGrid/ItemGrid");
 const REF = SCREENS.find((s) => s.name === "phone_small");
 const HD = SCREENS.find((s) => s.name === "desktop_hd");
 const items = (n) => Array.from({ length: n }, (_, i) => ({ name: `Item ${i + 1}`, price: (i + 1) * 10, currency: "Coins" }));
@@ -78,6 +77,18 @@ test("a full shop's cards stop at the window growth, so a bigger screen shows mo
   for (const th of THEMES) {
     const GROW = growOf(th);
     const { nodes } = build(shop(24), th);
+    if (GRID_TAG(th) === "ItemGrid/Ledger") {
+      // A ledger's columns stop at the window growth, centred in the well, and the well takes the rest.
+      const ref = layout(nodes, REF), hd = layout(nodes, HD);
+      const cols = tagged(nodes, "ItemGrid/Column").map((c) => [size(ref.rects.get(c.id))[0], hd.rects.get(c.id)]);
+      for (const [w0, r] of cols) assert.ok(r.r - r.l <= w0 * GROW + 0.01, `${th}: a column is ${r.r - r.l} px wide, ${(r.r - r.l) / w0}x`);
+      const ledger = tagged(nodes, "ItemGrid/Ledger")[0];
+      const grid = hd.rects.get(ledger.id);
+      const pad = nodes.find((n) => n.parent === ledger.id && n.class === "UIPadding").props.PaddingLeft[0] * (grid.r - grid.l);
+      assert.ok(near(cols[0][1].l - grid.l - pad, grid.r - pad - cols.at(-1)[1].r, 0.05), `${th}: the columns aren't centred`);
+      assert.ok(near(grid.b, hd.rects.get("Shop.Screen.Panel.Body").b, 0.05), `${th}: the ledger ends at ${grid.b}`);
+      continue;
+    }
     const cards = tagged(nodes, "ItemGrid/Card");
     const cols = (out) => cards.filter((c) => near(out.rects.get(c.id).t, out.rects.get(cards[0].id).t)).length;
     const ref = layout(nodes, REF), hd = layout(nodes, HD);
@@ -123,7 +134,6 @@ test("a page that fills is the reference page less its margin, on every screen, 
     const rowsAndButton = claimRows(7);
     rowsAndButton.content.push({ use: "Button", label: "Claim all", style: "secondary" });
     for (const spec of [claimRows(8), rowsAndButton, shop(3), shop(24), tabbed(24)]) {
-      if (AH_CARDS(th, spec)) continue;
       const { nodes, kit } = build(spec, th);
       const id = `${spec.name}.Screen.Panel`;
       const m = kit.gap("s");
@@ -169,7 +179,7 @@ test("in a page that fills, the area that fills is a well: a scrolling window dr
   // No top inset: AutomaticCanvasSize leaves a Scale UIPadding out of the canvas, so the grid's last row would be cut
   // (probe 2026-10-05). The content meets the well's top and bottom edges, which lint allows along the scroll axis.
   for (const th of THEMES) {
-    for (const [spec, tag] of [[shop(3), "ItemGrid/ItemGrid"], [claimRows(8), "Panel/Body"]]) {
+    for (const [spec, tag] of [[shop(3), GRID_TAG(th)], [claimRows(8), "Panel/Body"]]) {
       const { nodes, theme } = build(spec, th);
       const [well] = tagged(nodes, tag);
       assert.equal(well.class, "ScrollingFrame", `${th} ${tag}`);
@@ -183,7 +193,7 @@ test("in a page that fills, the area that fills is a well: a scrolling window dr
 // Round 2, step 2: a pill corner on a big ScrollingFrame drew an oval behind Candy Night grids (dev-r1 D02).
 test("in a page that fills, the well's corner is the theme's card radius in px, never a Scale radius", () => {
   for (const th of THEMES) {
-    for (const [spec, tag] of [[shop(3), "ItemGrid/ItemGrid"], [claimRows(8), "Panel/Body"]]) {
+    for (const [spec, tag] of [[shop(3), GRID_TAG(th)], [claimRows(8), "Panel/Body"]]) {
       const { nodes, theme } = build(spec, th);
       const [well] = tagged(nodes, tag);
       const corner = nodes.find((n) => n.parent === well.id && n.class === "UICorner");
@@ -194,8 +204,10 @@ test("in a page that fills, the well's corner is the theme's card radius in px, 
 });
 
 test("a window's ItemGrid stays clear: only a page that fills draws a well", () => {
-  const { nodes } = build({ ...shop(6), size: "large" });
-  assert.equal(tagged(nodes, "ItemGrid/ItemGrid")[0].props.BackgroundTransparency, 1);
+  for (const th of THEMES) {
+    const { nodes } = build({ ...shop(6), size: "large" }, th);
+    assert.equal(tagged(nodes, GRID_TAG(th))[0].props.BackgroundTransparency, 1, th);
+  }
 });
 
 const SPECS = {
@@ -207,7 +219,6 @@ const SPECS = {
 };
 for (const th of THEMES) {
   for (const [name, spec] of Object.entries(SPECS)) {
-    if (AH_CARDS(th, spec)) continue;
     test(`${th} ${name}: no errors, no lint issue on any screen, no lint note`, () => {
       const out = build(spec, th);
       assert.deepEqual(out.kit.errors, []);

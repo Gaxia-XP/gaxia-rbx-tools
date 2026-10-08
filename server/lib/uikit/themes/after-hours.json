@@ -10,7 +10,7 @@
   "Panel widths keep the kit's small/medium/large classes (0.45/0.6/0.75; a shop 0.9) at the card's left 5% anchor.",
   "No tilt: every tape stays at Rotation 0 (the card tilts some tapes by 2 degrees).",
   "HUD bar fills use paper, aged, dim and rule instead of hazard, so the card's one-red-fill rule still holds when a red primary button shares the screen.",
-  "Item grids are ink cards on the panel; the card's shop uses item rows.",
+  "Shops and lists are the card's ledger (rows split by hairlines); with two columns of items a row puts its value under the name, as a column has no room for name, value and tape on one line.",
   "World GUIs (nameplates, markers, signs) are new: the card has no world UI. They use ink and panel fills with paper text."
  ],
  "colors": {
@@ -51,7 +51,8 @@
   "signTextDim": "dim",
   "icon": "aged",
   "iconText": "ink",
-  "rule": "paper"
+  "rule": "paper",
+  "hairline": "rule"
  },
  "fonts": {
   "display": "SourceSansBold",
@@ -149,7 +150,12 @@
    "align": "left",
    "subtitle": "unit"
   },
-  "footer": true
+  "footer": true,
+  "shop": "ledger",
+  "list": "hairline"
+ },
+ "format": {
+  "price": "pad4"
  },
  "world": {
   "title": 16,

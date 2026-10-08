@@ -88,7 +88,8 @@ test("build: Studio's text_overflow on a card takes one ItemGrid column off and 
 
 test("build: when repairs run out, NEEDS says exactly what to shorten", async () => {
   const on = (name) => [{ code: "text_overflow", path: `StarterGui.Shop.Screen.Panel.Body.ItemGrid.${name}.Title`, screens: ["phone_small"], detail: "doesn't fit" }];
-  const studio = new FakeStudio({ theme: "after-hours", inject: [on("IronSword"), on("IronSword"), on("IronSword"), on("IronSword")] });
+  // Gacha Gold: the column repairs run on cards (After Hours' shop is a ledger since round 2, step 4).
+  const studio = new FakeStudio({ theme: "gacha-gold", inject: [on("IronSword"), on("IronSword"), on("IronSword"), on("IronSword")] });
   const r = await run(studio, "build", { spec: SHOP });
   assert.equal(cmds(studio).filter((c) => c === "kit_build").length, ROUNDS + 1);
   assert.equal(r.status, "NEEDS");

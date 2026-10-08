@@ -203,7 +203,9 @@
    "align": "center",
    "subtitle": "caption"
   },
-  "footer": false
+  "footer": false,
+  "shop": "grid",
+  "list": "cards"
  },
  "world": {
   "title": 16,

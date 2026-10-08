@@ -26,6 +26,7 @@ const FILLS = {
   sign: { bg: "sign", corner: "sign", stroke: "sign" },
   icon: { bg: "icon", corner: "icon" },
   rule: { bg: "rule" },
+  hairline: { bg: "hairline" }, // the 1 px rule under each row of a ledger (After Hours)
 };
 
 const EPS = 0.001;

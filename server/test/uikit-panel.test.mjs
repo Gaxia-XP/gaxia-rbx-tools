@@ -12,9 +12,6 @@ import { sMin, WINDOW_GROW as GROW } from "../lib/uikit/scale.mjs";
 import { lintNotes } from "./uikit-helpers.mjs";
 
 const THEMES = listThemes();
-// After Hours draws ItemGrid cards only until round 2's step 4 makes its shop a ledger: since step 3 its shop panel
-// keeps a [ BACK ] footer, which leaves those tall cards no row beside other content, so those specs wait for the ledger.
-const AH_CARDS = (th, spec) => th === "after-hours" && (spec.content ?? []).some((c) => c.use === "ItemGrid") && spec.content.length > 1;
 
 function build(spec, themeName) {
   const theme = loadTheme(themeName);
@@ -64,11 +61,15 @@ const SPECS = {
   // Round 2, step 3: a title, a subtitle and three Buttons, one primary (After Hours puts them in a footer).
   ah_menu: { use: "Panel", name: "Menu", title: "Night Shift", subtitle: "Unit 7 / Floor 13", content: [
     { use: "Button", label: "Resume", style: "primary" }, { use: "Button", label: "Settings" }, { use: "Button", label: "Quit" }] },
+  // Round 2, step 4: shops of 5 and 12 items (an After Hours ledger in two columns; 12 scroll). No Button: in the card
+  // themes a medium shop with a subtitle and a Button has no room for a row of cards (one shop window is step 6).
+  ah_shop5: { use: "Panel", name: "Supply", title: "Supply", content: [{ use: "ItemGrid", items: items(5, (i) => ({ name: ["Lantern", "Rope", "Fuse", "Battery", "Med Kit"][i], price: (i + 1) * 10, currency: "Coins" })) }] },
+  ah_shop12: { use: "Panel", name: "Supply", title: "Supply", subtitle: "CR 0240 / Departs 00:30", content: [
+    { use: "ItemGrid", items: items(12, (i) => ({ name: `Flare ${i + 1}`, price: 5 * (i + 1), currency: "Coins", ...(i % 4 ? {} : { badge: "NEW" }), ...(i === 3 ? { state: "owned" } : {}) })) }] },
 };
 
 for (const th of THEMES) {
   for (const [name, spec] of Object.entries(SPECS)) {
-    if (AH_CARDS(th, spec)) continue;
     test(`${th} ${name}: no errors, no lint issue on any screen, no lint note`, () => {
       const out = build(spec, th);
       assert.deepEqual(out.kit.errors, []);
@@ -112,7 +113,6 @@ test("every kit GuiObject is tagged, sibling names are unique, every button has 
 
 test("the panel grows like a picture: at least min(W/640, H/360) on every screen, at most its theme's windowGrow", () => {
   for (const th of THEMES) {
-    if (AH_CARDS(th, SPECS.grid_full)) continue;
     const { nodes, theme } = build(SPECS.grid_full, th);
     const GROW = theme.layout.windowGrow;
     const ref = layout(nodes, SCREENS[0]).rects.get("Shop.Screen.Panel");
@@ -142,7 +142,7 @@ test("a body taller than the window scrolls on a canvas; an ItemGrid scrolls its
 test("items past 24 are left out and named; Track, Fill and Label are always made; a Fill shows the value", () => {
   const out = build(SPECS.grid_over, "after-hours");
   assert.deepEqual(out.kit.leftOut, [{ what: "items 25-30 (Item 25, Item 26, Item 27, +3 more)", why: "an ItemGrid holds at most 24 items" }]);
-  assert.equal(out.nodes.filter((n) => n.attrs?.GaxiaKit === "ItemGrid/Card").length, 24);
+  assert.equal(out.nodes.filter((n) => ["ItemGrid/Card", "ItemGrid/Row"].includes(n.attrs?.GaxiaKit)).length, 24); // After Hours: ledger rows (round 2)
   const bars = build(SPECS.bars_column, "candy-night").nodes;
   for (const part of ["Label", "Track", "Fill"]) assert.equal(bars.filter((n) => n.attrs?.GaxiaKit === `Bar/${part}`).length, 4, part);
   assert.deepEqual(bars.find((n) => n.id.endsWith("HPBar.Meter.Fill")).props.Size, [0.2, 0, 1, 0]);
@@ -190,18 +190,29 @@ test("errors name the spec path, the problem and the fix", () => {
 });
 
 test("an ItemGrid squeezed below one row of cards: the fix names the fewest items to move (size doesn't help)", () => {
-  for (const th of THEMES) {
+  // A ledger (After Hours since round 2, step 4) needs one row, not a card, so this shop fits it; its own case follows.
+  for (const th of THEMES.filter((x) => loadTheme(x).layout.shop !== "ledger")) {
     const theme = loadTheme(th);
     const shop = { use: "Panel", name: "Shop", title: "Shop", content: [
       { use: "Text", text: "Pick your gear" }, { use: "ItemGrid", items: items(4) },
       { use: "Group", content: [{ use: "Button", label: "Buy all", style: "primary" }] }] };
-    if (AH_CARDS(th, shop)) continue;
     for (const size of ["medium", "large"]) {
       const kit = makeKit(theme);
       compilePanel(validate({ ...shop, size }, theme).nodes[0], kit);
       assert.deepEqual(kit.errors.map((e) => [e.at, e.fix]), [["spec.content", "move spec.content[2] (Group) to another Panel"]], `${th} ${size}`);
     }
   }
+});
+
+test("an After Hours ledger squeezed below one row names the fewest items to move", () => {
+  const theme = loadTheme("after-hours");
+  const texts = ["Pick your gear", "Coins reset at dawn", "Lift leaves at 00:30", "Keep the lights on"].map((text) => ({ use: "Text", text }));
+  const kit = makeKit(theme);
+  compilePanel(validate({ use: "Panel", name: "Shop", title: "Shop", content: [...texts, { use: "ItemGrid", items: items(4) }] }, theme).nodes[0], kit);
+  assert.equal(kit.errors.length, 1, JSON.stringify(kit.errors));
+  assert.equal(kit.errors[0].at, "spec.content");
+  assert.match(kit.errors[0].problem, /^the other content leaves the ItemGrid \d+ px and a row needs \d+ px$/);
+  assert.match(kit.errors[0].fix, /move spec\.content\[0\] \(Text\) to another Panel$/);
 });
 
 test("in a row, a Bar takes what the other items and the gaps leave", () => {

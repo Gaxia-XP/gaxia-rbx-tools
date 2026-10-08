@@ -79,12 +79,8 @@ const SPECS = {
   full_rows: { use: "Panel", name: "Quests", title: "Quests", size: "full", content: Array.from({ length: 8 }, (_, i) => ({ use: "ListRow", title: `Quest ${i + 1}`, value: `${i}/8`, action: { label: "Go" } })) },
   dialog: COMPONENTS.Group.example,
 };
-// After Hours draws ItemGrid cards only until round 2's step 4 makes its shop a ledger: since step 3 its shop panel
-// keeps a [ BACK ] footer, which leaves those tall cards no row beside other content, so those specs wait for the ledger.
-const AH_CARDS = (th, spec) => th === "after-hours" && (spec.content ?? []).some((c) => c.use === "ItemGrid") && spec.content.length > 1;
 for (const th of THEMES) {
   for (const [name, spec] of Object.entries(SPECS)) {
-    if (AH_CARDS(th, spec)) continue;
     test(`${th} ${name}: no errors, no lint issue on any screen, no lint note`, () => {
       const out = build(spec, th);
       assert.deepEqual(out.kit.errors, []);

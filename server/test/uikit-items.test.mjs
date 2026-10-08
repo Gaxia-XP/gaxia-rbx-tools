@@ -80,7 +80,7 @@ test("owned and equipped swap the Buy button for a chip; locked dims the name an
 });
 
 test("a locked item with an image shows the lock instead", () => {
-  const t = loadTheme("after-hours");
+  const t = loadTheme("gacha-gold"); // After Hours draws a ledger since round 2 (step 4): no icons, a [ LOCKED ] tape
   const { nodes } = build(shop([{ name: "Crown", icon: "rbxassetid://77", state: "locked" }]), t);
   const crown = cardOf(nodes, "Crown");
   assert.deepEqual(deepUnder(nodes, crown).filter((n) => n.class === "ImageLabel"), []);
@@ -90,7 +90,8 @@ test("a locked item with an image shows the lock instead", () => {
 test("a theme without rarity colours leaves rarity out and says so", () => {
   const t = loadTheme("after-hours");
   const { nodes, kit } = build(shop(ITEMS), t);
-  assert.equal(under(nodes, cardOf(nodes, "IronSword")).find((n) => n.name === "Title").props.TextColor3, t.color.text);
+  const row = nodes.find((n) => n.attrs?.GaxiaKit === "ItemGrid/Row" && n.name === "IronSword"); // After Hours' ledger row (round 2, step 4)
+  assert.equal(deepUnder(nodes, row).find((n) => n.name === "Title").props.TextColor3, t.color.text);
   assert.deepEqual(kit.leftOut, [{ what: 'the rarity of "Iron Sword", "Bow", "Dragon Axe"', why: "After Hours has no rarity colours" }]);
 });
 
@@ -116,14 +117,14 @@ test("a state chip too wide for a card takes the grid down a column, as a long n
 // Tuning (P2 round 0): letter tiles read as placeholders to the judges. An item without an icon gets an
 // emoji from its name (Roblox draws colour emoji in Edit mode and in game), and a letter only when no word matches.
 test("an item without an icon gets an emoji from its name, a letter when none matches", () => {
-  const t = loadTheme("after-hours");
+  const t = loadTheme("candy-night"); // After Hours' ledger has no icons (round 2, step 4)
   const { nodes } = build(shop([{ name: "Flashlight" }, { name: "Dirt Egg" }, { name: "Night Vision" }, { name: "Med Kit" }, { name: "Zorb" }]), t);
   const glyph = (name) => deepUnder(nodes, cardOf(nodes, name)).find((n) => n.attrs?.GaxiaKit === "ItemGrid/Glyph").props.Text;
   assert.deepEqual(["Flashlight", "DirtEgg", "NightVision", "MedKit", "Zorb"].map(glyph), ["🔦", "🥚", "🥽", "🩹", "Z"]);
 });
 
 test("an emoji icon fills more of its tile than a letter", () => {
-  const t = loadTheme("after-hours");
+  const t = loadTheme("candy-night"); // After Hours' ledger has no icons (round 2, step 4)
   const { nodes } = build(shop([{ name: "Torch", icon: "🔥" }, { name: "Zorb" }]), t);
   const glyph = (name) => deepUnder(nodes, cardOf(nodes, name)).find((n) => n.attrs?.GaxiaKit === "ItemGrid/Glyph");
   assert.equal(glyph("Torch").props.Text, "🔥");
@@ -139,7 +140,7 @@ test("the catalog offers an emoji as an item's icon, and its shop example gives 
 });
 
 test("a card's name is in the theme's title font, the same weight as its price", () => {
-  for (const th of ["candy-night", "after-hours", "gacha-gold"]) {
+  for (const th of ["candy-night", "gacha-gold"]) { // After Hours draws a ledger, its names in the body font (round 2, step 4)
     const t = loadTheme(th);
     const { nodes } = build(shop([{ name: "Flashlight", price: 40, currency: "Coins" }]), t);
     const name = under(nodes, cardOf(nodes, "Flashlight")).find((n) => n.name === "Title");

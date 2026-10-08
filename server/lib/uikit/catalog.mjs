@@ -60,7 +60,7 @@ export const COMPONENTS = {
   },
   ItemGrid: {
     where: "inside",
-    about: "Item cards (icon, name, price, Buy button) in columns that fit the screen; scrolls when long. An item's rarity tints its card; its state is owned, equipped or locked.",
+    about: "Every item of a shop (name, price, Buy button); scrolls when long. The theme lays them out: cards with icons, or After Hours' hairline list with a [ BUY ] tape per row. An item's rarity tints its card; its state is owned, equipped or locked.",
     slots: {
       items: { type: "items", max: 100, keep: 24, required: true },
       buy: text({ role: "button", default: "Buy" }),
@@ -73,7 +73,7 @@ export const COMPONENTS = {
   },
   ListRow: {
     where: "inside",
-    about: "An outlined row: icon, title over subtitle, value, and an action button on the right. Rows in a run sit close together.",
+    about: "A row: title over subtitle, a value and an action on the right. Rows in a run sit close together; the theme draws them as cards (with the icon) or as a hairline list.",
     slots: {
       title: text({ role: "body", required: true }),
       subtitle: text({ role: "caption" }),

@@ -22,9 +22,12 @@ import { Bar } from "./bar.mjs";
 import { Group } from "./group.mjs";
 import { ItemGrid, ROW_GAP } from "./itemgrid.mjs";
 import { ListRow, Rows, runsOfRows } from "./listrow.mjs";
+import { Ledger, LedgerRows } from "./ledger.mjs";
 import { Tabs } from "./tabs.mjs";
 
 export const CONTENT = { Text, Button, Bar, Group, ItemGrid, ListRow, Rows, Tabs };
+/** The content table of a theme: After Hours draws its shop and its lists as a hairline ledger. */
+const contentOf = (L) => ({ ...CONTENT, ...(L.shop === "ledger" ? { ItemGrid: Ledger } : {}), ...(L.list === "hairline" ? { Rows: LedgerRows } : {}) });
 const WIDTH = { small: 0.5, medium: 0.7, large: 0.9 };
 const MAX_H = 0.9; // of the screen height
 const HEADER_H = 44; // the header's least height; a title taller than that with its insets makes it taller
@@ -95,12 +98,15 @@ export function compilePanel(n, kit) {
   n = JSON.parse(JSON.stringify(n));
   onePrimary(n.content, kit, n.name);
   n.content = runsOfRows(n.content);
+  const L = theme.layout;
+  const C = contentOf(L);
+  // In a hairline list a lone row is a run of one: it needs its rule.
+  if (L.list === "hairline") n.content = n.content.map((c) => (c.use === "ListRow" ? { use: "Rows", at: c.at, rows: [c] } : c));
 
   // A full page is the reference screen less a margin all round. One that fills grows without the cap (A1 §2.5) while
   // its content stops at GROW; one with short content stops at GROW like a window (A2 §2).
   const full = n.size === "full";
   const margin = kit.gap("s");
-  const L = theme.layout;
   const LP = L.panel ?? {};
   const shopW = n.content.some((c) => c.use === "ItemGrid") && LP.shop;
   const W = full ? REF.w - 2 * margin : (shopW || LP.width?.[n.size] || WIDTH[n.size]) * REF.w;
@@ -125,7 +131,7 @@ export function compilePanel(n, kit) {
     tapes = [...moved.filter((b) => b.style !== "primary"), ...moved.filter((b) => b.style === "primary")];
   }
   const headClose = L.footer ? null : close; // the close button in the header
-  const measureRows = (w) => n.content.map((c) => CONTENT[c.use].measure(c, kit, w));
+  const measureRows = (w) => n.content.map((c) => C[c.use].measure(c, kit, w));
   const probe = trial(kit, () => measureRows(W));
   const kRows = Math.max(0, ...probe.map((m) => m.k));
   const closeK = Math.max(0, ...[headClose, ...tapes].filter(Boolean).map((b) => skin.strokePx(b.style)));
@@ -195,13 +201,19 @@ export function compilePanel(n, kit) {
       // A full page is taller by the difference in margins; say so when that is enough.
       const fullRoom = REF.h - 2 * margin - 2 * P - headH - G - footAdd - others;
       const hint = !full && fullRoom >= rows[gi].minH ? 'use "size": "full", or ' : "";
-      kit.error(`${n.at}.content`, `the other content leaves the ItemGrid ${Math.max(0, Math.floor(room))} px and a row of cards needs ${Math.ceil(rows[gi].minH)} px`, `${hint}move ${move.join(" and ")} to another Panel`);
+      kit.error(`${n.at}.content`, `the other content leaves the ItemGrid ${Math.max(0, Math.floor(room))} px and ${rows[gi].fit ? "a row" : "a row of cards"} needs ${Math.ceil(rows[gi].minH)} px`, `${hint}move ${move.join(" and ")} to another Panel`);
     }
-    heights[gi] = fills ? Math.max(room, rows[gi].minH) : Math.min(rows[gi].h, Math.max(room, rows[gi].minH));
-    // A grid window that ends between two rows of cards leaves an empty strip; end it under the last whole row.
-    const card = rows[gi].card;
-    const into = card ? heights[gi] % (card.h + ROW_GAP) : 0;
-    if (!fills && card && heights[gi] < rows[gi].h && into > card.h) heights[gi] -= into - card.h;
+    if (rows[gi].fit) {
+      // A ledger picks its columns for the room and ends its window under a whole row.
+      rows[gi] = rows[gi].fit(Math.max(room, rows[gi].minH), fills);
+      heights[gi] = fills ? Math.max(room, rows[gi].minH) : rows[gi].h;
+    } else {
+      heights[gi] = fills ? Math.max(room, rows[gi].minH) : Math.min(rows[gi].h, Math.max(room, rows[gi].minH));
+      // A grid window that ends between two rows of cards leaves an empty strip; end it under the last whole row.
+      const card = rows[gi].card;
+      const into = card ? heights[gi] % (card.h + ROW_GAP) : 0;
+      if (!fills && card && heights[gi] < rows[gi].h && into > card.h) heights[gi] -= into - card.h;
+    }
     bodyH = others + heights[gi];
   } else {
     bodyH = natural(rows);
@@ -276,7 +288,7 @@ export function compilePanel(n, kit) {
     if (fills) t.mod(body, "UIFlexItem", { FlexMode: "Fill" });
     list(t, body, { vertical: true, gap: gB, along, h: "Center", v: "Top" });
     n.content.forEach((c, i) => {
-      const id = CONTENT[c.use].build(t, body, c, kit, { w: rows[i].w, h: heights[i], pw: bodyW, ph: along, order: i + 1, m: rows[i], page: fills });
+      const id = C[c.use].build(t, body, c, kit, { w: rows[i].w, h: heights[i], pw: bodyW, ph: along, order: i + 1, m: rows[i], page: fills });
       // In a page that fills, every component but the ItemGrid stops at GROW, centred by the body's list.
       if (fills && id && c.use !== "ItemGrid") capBox(t, id, rows[i].w, heights[i], GROW);
     });

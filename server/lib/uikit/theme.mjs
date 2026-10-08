@@ -97,6 +97,10 @@ export function checkTheme(raw) {
   }
   if (L.header != null && !(["left", "center"].includes(L.header.align) && ["unit", "caption"].includes(L.header.subtitle))) out.push("layout.header: align left or center, subtitle unit or caption");
   if (L.footer != null && typeof L.footer !== "boolean") out.push("layout.footer: true or false");
+  if (L.shop != null && !["ledger", "grid"].includes(L.shop)) out.push("layout.shop: ledger or grid");
+  if (L.list != null && !["hairline", "cards"].includes(L.list)) out.push("layout.list: hairline or cards");
+  if ((L.shop === "ledger" || L.list === "hairline") && !hex("hairline")) out.push("a ledger (layout.shop ledger or layout.list hairline) needs the role hairline");
+  if (raw.format?.price != null && raw.format.price !== "pad4") out.push("format.price: pad4, or leave it out for 1,200 Coins");
   const ts = raw.textStroke;
   const strokeOk = ts == null || (typeof ts === "object" && typeof ts.color === "string" && ts.px && typeof ts.px === "object" && !Array.isArray(ts.px));
   if (!strokeOk) out.push("textStroke: needs {color: <role>, px: {<text role>: px}}");
@@ -191,7 +195,7 @@ export function themeOf(raw) {
     colors: raw.colors, color, font: raw.fonts, text: raw.text, button: raw.button, header: raw.header,
     corner: raw.corner, stroke: raw.stroke ?? {}, textStroke: raw.textStroke ?? null,
     face: raw.face ?? { kind: "flat", shade: 0 }, rim: raw.rim ?? null, lip: raw.lip ?? null, frame: raw.frame ?? null, depth: raw.depth ?? {},
-    rarity, premium: Boolean(raw.roles.premium), layout: raw.layout ?? {},
+    rarity, premium: Boolean(raw.roles.premium), layout: raw.layout ?? {}, format: raw.format ?? {},
     primaryPerScreen: raw.primaryPerScreen ?? 1, spacing: raw.spacing, world: raw.world,
   });
 }

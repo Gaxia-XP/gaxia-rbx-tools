@@ -54,7 +54,7 @@ test("the catalog lists ListRow with its action slot", () => {
 });
 
 test("a row: raised fill, icon tile, title over subtitle, value, and an action with a 44 px floor", () => {
-  const { nodes, theme } = build(quests([ROW]));
+  const { nodes, theme } = build(quests([ROW]), "gacha-gold"); // After Hours draws a hairline ledger since round 2 (step 4)
   const [row] = byTag(nodes, "ListRow/Row");
   assert.equal(row.name, "DailyQuestRow");
   assert.equal(row.props.BackgroundColor3, theme.color.raised);
@@ -72,7 +72,7 @@ test("a row: raised fill, icon tile, title over subtitle, value, and an action w
 
 test("a run of rows sits in one holder, the list gap apart: closer than other siblings, never under the list minimum", () => {
   const rows = ["Daily Quest", "Weekly Quest", "Event Quest"].map((title) => ({ use: "ListRow", title, value: "1/3" }));
-  const { nodes } = build(quests([{ use: "Text", text: "Rewards reset at midnight" }, ...rows]));
+  const { nodes } = build(quests([{ use: "Text", text: "Rewards reset at midnight" }, ...rows]), "gacha-gold"); // After Hours: a ledger (step 4)
   const [holder] = byTag(nodes, "ListRow/Rows");
   assert.deepEqual(kids(nodes, holder).map((n) => n.name), ["DailyQuestRow", "WeeklyQuestRow", "EventQuestRow"]);
   for (const s of SCREENS) {

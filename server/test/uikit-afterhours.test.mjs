@@ -119,3 +119,118 @@ test("a Panel without close or trailing Buttons has no footer", () => {
   assert.equal(tagged(nodes, "Panel/Footer").length, 0);
   assert.equal(nodes.find((n) => n.name === "GoButton").parent, "Note.Screen.Panel.Body");
 });
+
+// Round 2, step 4: After Hours lists and shops are a hairline ledger (DESIGN.md signature move 4, "Row, Rule", "ItemRow").
+const goods = (n, f = () => ({})) => ["Lantern", "Rope", "Fuse", "Battery", "Med Kit", "Flare", "Chalk", "Radio", "Whistle", "Map", "Key", "Tape"]
+  .slice(0, n).map((name, i) => ({ name, price: (i + 1) * 10, currency: "Coins", ...f(i) }));
+const shopOf = (items) => ({ use: "Panel", name: "Shop", title: "Supply", content: [{ use: "ItemGrid", items }] });
+const under = (nodes, id) => nodes.filter((n) => n.id.startsWith(`${id}.`));
+const rowsOf = (nodes) => tagged(nodes, "ItemGrid/Row");
+const rowNamed = (nodes, name) => rowsOf(nodes).find((r) => r.name === name);
+
+test("an After Hours ItemGrid is a ledger: per item a clear row with the name, a RobotoMono value, a [ BUY ] tape, then a 1 px rule; no card fill and no icon tile", () => {
+  const { nodes, theme } = build(shopOf(goods(3, () => ({ icon: "🔦" }))));
+  const rows = rowsOf(nodes);
+  assert.equal(rows.length, 3);
+  assert.equal(tagged(nodes, "ItemGrid/Card").length + tagged(nodes, "ItemGrid/Icon").length, 0, "no cards, no icon tiles");
+  for (const row of rows) {
+    assert.equal(row.props.BackgroundTransparency, 1, `${row.id} is clear`);
+    assert.equal(nodes.filter((n) => n.parent === row.id && n.class === "UIStroke").length, 0);
+    const kids = under(nodes, row.id);
+    const name = kids.find((n) => n.attrs.GaxiaKit === "ItemGrid/Name");
+    const value = kids.find((n) => n.attrs.GaxiaKit === "ItemGrid/Value");
+    const buy = kids.find((n) => n.attrs.GaxiaKit === "ItemGrid/Buy");
+    assert.equal(name.props.Font, theme.font.body);
+    assert.equal(value.props.Font, "RobotoMono");
+    assert.deepEqual([buy.class, buy.props.Text, buy.props.BackgroundColor3], ["TextButton", "[ BUY ]", theme.color.secondary]);
+    // The rule right after the row, 1 px in the rule colour.
+    const rule = nodes.find((n) => n.parent === row.parent && n.attrs.GaxiaKit === "ItemGrid/Rule" && n.props.LayoutOrder === row.props.LayoutOrder + 1);
+    assert.deepEqual([rule.props.Size, rule.props.BackgroundColor3], [[1, 0, 0, 1], theme.colors.rule]);
+  }
+  assert.deepEqual(rows.map((r) => under(nodes, r.id).find((n) => n.attrs.GaxiaKit === "ItemGrid/Name").props.Text), ["LANTERN", "ROPE", "FUSE"]);
+  assert.deepEqual(checkScreenRoot(nodes).map((i) => `${i.code} ${i.id} ${i.detail}`), []);
+});
+
+test("a ledger value is the price zero-padded to 4 digits and the currency in capitals (40 Coins -> 0040 COINS)", () => {
+  const { nodes } = build(shopOf([{ name: "Lantern", price: 40, currency: "Coins" }, { name: "Rope", price: 12500, currency: "Gems" }, { name: "Fuse", price: 7 }]));
+  assert.deepEqual(tagged(nodes, "ItemGrid/Value").map((n) => n.props.Text), ["0040 COINS", "12500 GEMS", "0007"]);
+  // Elsewhere prices keep their grouping.
+  const gacha = build(shopOf([{ name: "Lantern", price: 1200, currency: "Coins" }]), "gacha-gold");
+  assert.equal(tagged(gacha.nodes, "ItemGrid/Price")[0].props.Text, "1,200 Coins");
+});
+
+// Every row lies inside the ledger's window or wholly below it (none is cut), on screen s.
+function wholeRows(nodes, s) {
+  const out = layout(nodes, s);
+  const [ledger] = tagged(nodes, "ItemGrid/Ledger");
+  const w = out.rects.get(ledger.id);
+  const rows = rowsOf(nodes).map((r) => out.rects.get(r.id));
+  for (const r of rows) assert.ok(r.b <= w.b + 1e-6 || r.t >= w.b - 1e-6, `${s.name}: a row is cut by the window (${r.t}-${r.b} vs ${w.b})`);
+  return { ledger, w, rows };
+}
+
+test("five items need two columns in a shop panel and all five rows are on screen with no scroll on every screen", () => {
+  const { nodes, kit } = build(shopOf(goods(5)));
+  const [ledger] = tagged(nodes, "ItemGrid/Ledger");
+  assert.notEqual(ledger.class, "ScrollingFrame");
+  assert.equal([...kit.grids.values()][0].cols, 2);
+  for (const s of SCREENS) {
+    const { w, rows } = wholeRows(nodes, s);
+    for (const r of rows) assert.ok(r.b <= w.b + 1e-6, `${s.name}: a row is below the window`);
+    assert.equal(new Set(rows.map((r) => Math.round(r.l))).size, 2, `${s.name}: two columns`);
+  }
+  // Filled down the first column: Lantern, Rope, Fuse, then Battery, Med Kit.
+  const rects = layout(nodes, REF).rects;
+  const x = (name) => rects.get(rowNamed(nodes, name).id).l;
+  assert.ok(x("Lantern") === x("Rope") && x("Rope") === x("Fuse") && x("Battery") > x("Fuse") && x("MedKit") === x("Battery"));
+  assert.deepEqual(checkScreenRoot(nodes).map((i) => `${i.code} ${i.id} ${i.detail}`), []);
+});
+
+test("twelve items scroll in two columns and the window ends under a whole row", () => {
+  const { nodes, kit } = build(shopOf(goods(12)));
+  const [ledger] = tagged(nodes, "ItemGrid/Ledger");
+  assert.equal(ledger.class, "ScrollingFrame");
+  assert.equal([...kit.grids.values()][0].cols, 2);
+  for (const s of SCREENS) {
+    const { w, rows } = wholeRows(nodes, s);
+    assert.ok(rows.some((r) => r.t >= w.b - 1e-6), `${s.name}: some rows wait below`);
+    // No empty strip: under the last whole row there is less than half a row before the window ends.
+    const shown = rows.filter((r) => r.b <= w.b + 1e-6);
+    const strip = w.b - Math.max(...shown.map((r) => r.b));
+    assert.ok(strip >= 0 && strip < (rows[0].b - rows[0].t) / 2, `${s.name}: ${strip} px under the last whole row`);
+  }
+  assert.deepEqual(checkScreenRoot(nodes).map((i) => `${i.code} ${i.id} ${i.detail}`), []);
+});
+
+test("an After Hours ListRow run is a ledger too, its action a tape and its subtitle the caption", () => {
+  const { nodes, theme } = build({ use: "Panel", name: "Jobs", title: "Jobs", content: [
+    { use: "ListRow", title: "Fix the fuse box", subtitle: "Floor 2", value: "1/3", action: { label: "Go" } },
+    { use: "ListRow", title: "Find the key", value: "0/1" }] });
+  const rows = tagged(nodes, "ListRow/Row");
+  assert.equal(rows.length, 2);
+  assert.ok(rows.every((r) => r.props.BackgroundTransparency === 1), "clear rows");
+  assert.equal(nodes.filter((n) => rows.some((r) => n.parent === r.id) && n.class === "UIStroke").length, 0);
+  assert.equal(tagged(nodes, "ListRow/Rule").length, 2);
+  const first = under(nodes, rows[0].id);
+  assert.equal(first.find((n) => n.attrs.GaxiaKit === "ListRow/Title").props.Text, "FIX THE FUSE BOX");
+  const sub = first.find((n) => n.attrs.GaxiaKit === "ListRow/Subtitle");
+  assert.deepEqual([sub.props.Text, sub.props.TextColor3], ["Floor 2", theme.color.textDim]);
+  assert.equal(first.find((n) => n.attrs.GaxiaKit === "ListRow/Value").props.Font, "RobotoMono");
+  const action = first.find((n) => n.attrs.GaxiaKit === "ListRow/Action");
+  assert.deepEqual([action.class, action.props.Text], ["TextButton", "[ GO ]"]);
+  assert.deepEqual(checkScreenRoot(nodes).map((i) => `${i.code} ${i.id} ${i.detail}`), []);
+});
+
+test("owned shows a residue OWNED chip instead of the tape; locked dims the label", () => {
+  const { nodes, theme } = build(shopOf([{ name: "Lantern", price: 40, state: "owned" }, { name: "Rope", price: 10, state: "locked" }, { name: "Fuse", price: 5 }]));
+  const row = (name) => under(nodes, rowNamed(nodes, name).id);
+  const owned = row("Lantern");
+  assert.equal(owned.filter((n) => n.attrs.GaxiaKit === "ItemGrid/Buy").length, 0);
+  const chip = owned.find((n) => n.attrs.GaxiaKit === "ItemGrid/State");
+  assert.deepEqual([chip.props.Text, chip.props.BackgroundColor3, chip.props.TextColor3], ["OWNED", theme.color.chip, theme.color.textDim]);
+  const locked = row("Rope");
+  assert.equal(locked.find((n) => n.attrs.GaxiaKit === "ItemGrid/Name").props.TextColor3, theme.color.textDim);
+  const tape = locked.find((n) => n.attrs.GaxiaKit === "ItemGrid/State");
+  assert.deepEqual([tape.class, tape.props.Text, tape.props.BackgroundColor3, tape.props.TextColor3, tape.props.AutoButtonColor], ["TextButton", "[ LOCKED ]", theme.color.chip, theme.color.textDim, false]);
+  assert.deepEqual(checkScreenRoot(nodes).map((i) => `${i.code} ${i.id} ${i.detail}`), []);
+});
