@@ -26,6 +26,9 @@ const FILLS = {
   world: { bg: "world", corner: "world", stroke: "world" },
   sign: { bg: "sign", corner: "sign", stroke: "sign" },
   icon: { bg: "icon", corner: "icon" },
+  stage: { bg: "chip", corner: "icon" }, // a shop card's sunken icon stage (Candy Night)
+  pane: { bg: "chip", corner: "card" }, // the shop's sunken detail pane; drawn with a rim edge
+  pill: { bg: "raised", corner: "chip" }, // a price or state pill on the sunken pane
   rule: { bg: "rule" },
   hairline: { bg: "hairline" }, // the 1 px rule under each row of a ledger (After Hours)
 };

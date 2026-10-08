@@ -66,6 +66,11 @@ const SPECS = {
   ah_shop5: { use: "Panel", name: "Supply", title: "Supply", content: [{ use: "ItemGrid", items: items(5, (i) => ({ name: ["Lantern", "Rope", "Fuse", "Battery", "Med Kit"][i], price: (i + 1) * 10, currency: "Coins" })) }] },
   ah_shop12: { use: "Panel", name: "Supply", title: "Supply", subtitle: "CR 0240 / Departs 00:30", content: [
     { use: "ItemGrid", items: items(12, (i) => ({ name: `Flare ${i + 1}`, price: 5 * (i + 1), currency: "Coins", ...(i % 4 ? {} : { badge: "NEW" }), ...(i === 3 ? { state: "owned" } : {}) })) }] },
+  // Round 2, step 9: the Candy Night shop modal (cards beside a detail pane), with rarity, states, tabs and a long catalogue.
+  cn_shop6: { use: "Panel", name: "Eggs", title: "Egg Shop", content: [{ use: "ItemGrid", selected: 2, items: items(6, (i) => ({ name: ["Lantern", "Rope", "Fuse", "Battery", "Med Kit", "Compass"][i], price: (i + 1) * 15, currency: "Gems" })) }] },
+  cn_shop30_rarity: { use: "Panel", name: "Eggs", title: "Egg Shop", size: "large", content: [{ use: "ItemGrid", selected: 4, items: items(30, (i) => ({
+    name: `Orb ${i + 1}`, price: 250 * (i + 1), currency: "Gems", rarity: ["common", "uncommon", "rare", "epic", "legendary", "mythic"][i % 6], ...(i === 3 ? { state: "locked" } : i === 5 ? { state: "owned" } : {}) })) }] },
+  cn_shop_tabs: { use: "Panel", name: "Eggs", title: "Egg Shop", size: "full", content: [{ use: "Tabs", tabs: ["Eggs", "Boosts", "Passes"] }, { use: "ItemGrid", items: items(9) }] },
 };
 
 for (const th of THEMES) {
@@ -123,7 +128,8 @@ test("the panel grows like a picture: at least min(W/640, H/360) on every screen
       assert.ok(Math.abs((r.b - r.t) / h0 - k) < 1e-3, `${s.name}: the shape changed`);
       assert.ok(k >= sMin(s, GROW) - 1e-5 && k <= GROW + 1e-5, `${s.name}: grew ${k}`);
     }
-    assert.ok(Math.abs(w0 - 0.9 * 640) < 1e-6, "large is 90% of the reference width");
+    // A shop takes its theme's shop width (Candy Night's shop modal is 82% since round 2, step 9), else large is 90%.
+    assert.ok(Math.abs(w0 - (theme.layout.panel?.shop ?? 0.9) * 640) < 0.01, `${th}: ${w0} px wide`);
   }
 });
 
@@ -169,7 +175,8 @@ test("one primary button per screen: later primaries turn secondary and are repo
 });
 
 test("an ItemGrid drops columns until every name fits, and says so", () => {
-  const out = build({ use: "Panel", name: "Shop", title: "Shop", content: [{ use: "ItemGrid", items: items(6, () => ({ name: "WWWWWWWWWWWWWWWWWWWW" })) }] }, "candy-night");
+  // Gacha Gold: Candy Night's detail pane can't hold a 20-W name (round 2, step 9; its columns are in uikit-candyshop).
+  const out = build({ use: "Panel", name: "Shop", title: "Shop", content: [{ use: "ItemGrid", items: items(6, () => ({ name: "WWWWWWWWWWWWWWWWWWWW" })) }] }, "gacha-gold");
   assert.deepEqual(out.kit.errors, []);
   assert.match(out.kit.fixed[0] ?? "", /^ItemGrid: \d columns? instead of 3, so every name fits$/);
   assert.deepEqual(checkScreenRoot(out.nodes).map((i) => i.code), []);
@@ -203,7 +210,8 @@ test("errors name the spec path, the problem and the fix", () => {
 
 test("an ItemGrid squeezed below one row of cards: the fix names the fewest items to move (size doesn't help)", () => {
   // A ledger (After Hours since round 2, step 4) needs one row, not a card, so this shop fits it; its own case follows.
-  for (const th of THEMES.filter((x) => loadTheme(x).layout.shop !== "ledger")) {
+  // Candy Night's shop cards have no Buy since round 2, step 9, so a row of them fits too.
+  for (const th of THEMES.filter((x) => (loadTheme(x).layout.shop ?? "grid") === "grid")) {
     const theme = loadTheme(th);
     const shop = { use: "Panel", name: "Shop", title: "Shop", content: [
       { use: "Text", text: "Pick your gear" }, { use: "ItemGrid", items: items(4) },

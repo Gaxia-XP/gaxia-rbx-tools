@@ -17,6 +17,9 @@ const growOf = (th) => loadTheme(th).layout.windowGrow;
 const GRID_TAG = (th) => (loadTheme(th).layout.shop === "ledger" ? "ItemGrid/Ledger" : "ItemGrid/ItemGrid");
 // What fills a page's body: the ledger itself, or (round 2, step 5) a well holding the cards' whole-row window.
 const WELL_TAG = (th) => (loadTheme(th).layout.shop === "ledger" ? "ItemGrid/Ledger" : "ItemGrid/Well");
+// A theme whose shop has a detail pane (Candy Night, round 2, step 9) draws a shop as its shop modal at any size: it
+// never fills a page.
+const PAGE_SHOP = (th) => loadTheme(th).layout.shop !== "detail";
 const REF = SCREENS.find((s) => s.name === "phone_small");
 const HD = SCREENS.find((s) => s.name === "desktop_hd");
 const items = (n) => Array.from({ length: n }, (_, i) => ({ name: `Item ${i + 1}`, price: (i + 1) * 10, currency: "Coins" }));
@@ -76,7 +79,7 @@ test("a full page of rows fills the screen; its rows and their buttons stop at t
 });
 
 test("a full shop's cards stop at the window growth, so a bigger screen shows more columns, centred, and the well takes the rest", () => {
-  for (const th of THEMES) {
+  for (const th of THEMES.filter(PAGE_SHOP)) {
     const GROW = growOf(th);
     const { nodes } = build(shop(40), th);
     if (GRID_TAG(th) === "ItemGrid/Ledger") {
@@ -137,7 +140,8 @@ test("a page that fills is the reference page less its margin, on every screen, 
     // A Button after the rows, and Tabs over the grid, are where P1b's cut windows would shorten the page.
     const rowsAndButton = claimRows(7);
     rowsAndButton.content.push({ use: "Button", label: "Claim all", style: "secondary" });
-    for (const spec of [claimRows(8), rowsAndButton, shop(40), shop(24), tabbed(24)]) { // round 2, step 7: a few items don't fill
+    const shops = PAGE_SHOP(th) ? [shop(40), shop(24), tabbed(24)] : [];
+    for (const spec of [claimRows(8), rowsAndButton, ...shops]) { // round 2, step 7: a few items don't fill
       const { nodes, kit } = build(spec, th);
       const id = `${spec.name}.Screen.Panel`;
       const m = kit.gap("s");
@@ -183,7 +187,7 @@ test("in a page that fills, the area that fills is a well: a scrolling window dr
   // No top inset: AutomaticCanvasSize leaves a Scale UIPadding out of the canvas, so the grid's last row would be cut
   // (probe 2026-10-05). The content meets the well's top and bottom edges, which lint allows along the scroll axis.
   for (const th of THEMES) {
-    for (const [spec, tag] of [[shop(40), WELL_TAG(th)], [claimRows(8), "Panel/Body"]]) { // a page fills only when it scrolls (round 2, step 7)
+    for (const [spec, tag] of [...(PAGE_SHOP(th) ? [[shop(40), WELL_TAG(th)]] : []), [claimRows(8), "Panel/Body"]]) { // a page fills only when it scrolls (round 2, step 7)
       const { nodes, theme } = build(spec, th);
       const [well] = tagged(nodes, tag);
       // A card grid's well holds its scrolling window (round 2, step 5); a ledger or a body of rows is the window.
@@ -199,7 +203,7 @@ test("in a page that fills, the area that fills is a well: a scrolling window dr
 // Round 2, step 2: a pill corner on a big ScrollingFrame drew an oval behind Candy Night grids (dev-r1 D02).
 test("in a page that fills, the well's corner is the theme's card radius in px, never a Scale radius", () => {
   for (const th of THEMES) {
-    for (const [spec, tag] of [[shop(40), WELL_TAG(th)], [claimRows(8), "Panel/Body"]]) {
+    for (const [spec, tag] of [...(PAGE_SHOP(th) ? [[shop(40), WELL_TAG(th)]] : []), [claimRows(8), "Panel/Body"]]) {
       const { nodes, theme } = build(spec, th);
       const [well] = tagged(nodes, tag);
       const corner = nodes.find((n) => n.parent === well.id && n.class === "UICorner");

@@ -33,7 +33,7 @@ test("Panel size takes full, and backdrop none or dim", () => {
 });
 
 test("a full page grows with the screen past 2.25x and fills a 16:9 screen less its margin", () => {
-  for (const th of THEMES) {
+  for (const th of THEMES.filter((x) => loadTheme(x).layout.shop !== "detail")) { // Candy Night's shop is its modal at any size (round 2, step 9)
     const { nodes, kit } = build(shop("full"), th);
     const w0 = layout(nodes, SCREENS[0]).rects.get("Shop.Screen.Panel");
     const margin = kit.gap("s");

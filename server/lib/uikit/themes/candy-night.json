@@ -8,7 +8,10 @@
  "deviations": [
   "Windows and cards are lit from above and drop a soft UIShadow (the owner's call after round 0, 2026-10-07: flat surfaces read as unfinished); the lit tops #3A2F8C and #4A3CAA are new colours.",
   "Icons without an uploaded asset are glyph tiles: the preset's icon set isn't uploaded.",
-  "Item cards carry a secondary (gold) Buy button; the preset keeps one lime Buy per screen in a detail panel.",
+  "The detail pane is static: the first (or chosen) item is drawn selected; selecting needs a game script.",
+  "Cards keep the item's name under the stage (the preset shows names only in the pane).",
+  "The shop modal is 82% x 93% of the phone screen (525 x 334 px) instead of 468 x 334 at aspect 1.4: three columns of cards then hold names of about 11 characters. Its padding is the kit's even panel padding, and its tab row has no restock timer.",
+  "The detail stage is the header colour with a rim, without the radial Spotlight gradient (not every engine build has a radial UIGradient), and the shop header has no gift emblem.",
   "World GUIs (nameplates, markers, signs) are new and use surface fills with white text.",
   "Corner radii are the preset's px values and don't scale with the screen.",
   "The bottom lip is a band of the button's own gradient (35% darker), not a separate darker frame.",
@@ -202,15 +205,18 @@
  "layout": {
   "windowGrow": 2.25,
   "panel": {
-   "anchor": "center"
+   "anchor": "center",
+   "shop": 0.82,
+   "shopHeight": 0.93
   },
   "header": {
    "align": "center",
    "subtitle": "caption"
   },
   "footer": false,
-  "shop": "grid",
+  "shop": "detail",
   "list": "cards",
+  "tabs": "segments",
   "buttons": {
    "column": "fill",
    "inPanel": {

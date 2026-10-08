@@ -213,6 +213,12 @@ export function validate(spec, theme) {
     if (use === "Panel" && Array.isArray(out.content)) {
       out.content.forEach((c, i) => i > 0 && c.use === "Tabs" && err(c.at, "Tabs go first in a Panel's content", "move the Tabs to the start of content", ex));
     }
+    if (use === "ItemGrid" && Array.isArray(out.items)) {
+      const len = Math.min(out.items.length, def.slots.items.keep);
+      if (!(Number.isInteger(out.selected) && out.selected >= 1 && out.selected <= len)) {
+        err(`${at}.selected`, `selected ${JSON.stringify(out.selected)} is not one of the ${len} items`, `use a whole number from 1 to ${len} (1 is the first item)`, ex);
+      }
+    }
     if (use === "Tabs" && Array.isArray(out.tabs)) {
       const len = out.tabs.length;
       if (!(Number.isInteger(out.selected) && out.selected >= 1 && out.selected <= len)) {

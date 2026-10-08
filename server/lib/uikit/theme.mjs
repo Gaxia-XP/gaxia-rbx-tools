@@ -91,13 +91,16 @@ export function checkTheme(raw) {
   if (L.windowGrow !== undefined && !within(L.windowGrow, 1.6, 3)) out.push("layout.windowGrow: 1.6 to 3");
   const LP = L.panel;
   const widths = LP ? [...Object.values(LP.width ?? {}), ...(LP.shop === undefined ? [] : [LP.shop])] : [];
+  if (LP?.shopHeight !== undefined && !within(LP.shopHeight, 0.5, 0.95)) out.push("layout.panel.shopHeight: 0.5 to 0.95 of the screen");
   if (LP != null && !(["left", "center"].includes(LP.anchor) && (LP.anchor === "center" || within(LP.x, 0, 0.5))
     && widths.every((w) => within(w, 0.2, 1 - (LP.x ?? 0) * (LP.anchor === "left" ? 1 : 2))))) {
     out.push("layout.panel: anchor left or center; a left panel's x 0 to 0.5; widths (small, medium, large, shop) 0.2 to what the screen leaves");
   }
   if (L.header != null && !(["left", "center"].includes(L.header.align) && ["unit", "caption"].includes(L.header.subtitle))) out.push("layout.header: align left or center, subtitle unit or caption");
   if (L.footer != null && typeof L.footer !== "boolean") out.push("layout.footer: true or false");
-  if (L.shop != null && !["ledger", "grid"].includes(L.shop)) out.push("layout.shop: ledger or grid");
+  if (L.shop != null && !["ledger", "grid", "detail"].includes(L.shop)) out.push("layout.shop: ledger, grid or detail");
+  if (L.tabs != null && !["text", "segments"].includes(L.tabs)) out.push("layout.tabs: text or segments");
+  if (L.tabs === "segments" && !(hex("plain") && hex("onPlain") && hex("plainEdge"))) out.push("layout.tabs segments: the unselected tabs need the roles plain, onPlain and plainEdge");
   if (L.list != null && !["hairline", "cards"].includes(L.list)) out.push("layout.list: hairline or cards");
   if ((L.shop === "ledger" || L.list === "hairline") && !hex("hairline")) out.push("a ledger (layout.shop ledger or layout.list hairline) needs the role hairline");
   if (raw.format?.price != null && raw.format.price !== "pad4") out.push("format.price: pad4, or leave it out for 1,200 Coins");

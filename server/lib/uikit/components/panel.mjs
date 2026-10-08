@@ -25,10 +25,11 @@ import { ItemGrid } from "./itemgrid.mjs";
 import { ListRow, Rows, runsOfRows } from "./listrow.mjs";
 import { Ledger, LedgerRows } from "./ledger.mjs";
 import { Tabs } from "./tabs.mjs";
+import { Shop } from "./shop.mjs";
 
 export const CONTENT = { Text, Button, Bar, Group, ItemGrid, ListRow, Rows, Tabs };
-/** The content table of a theme: After Hours draws its shop and its lists as a hairline ledger. */
-const contentOf = (L) => ({ ...CONTENT, ...(L.shop === "ledger" ? { ItemGrid: Ledger } : {}), ...(L.list === "hairline" ? { Rows: LedgerRows } : {}) });
+/** The content table of a theme: After Hours draws its shop and its lists as a hairline ledger; Candy Night its shop as cards beside a detail pane. */
+const contentOf = (L) => ({ ...CONTENT, ...(L.shop === "ledger" ? { ItemGrid: Ledger } : L.shop === "detail" ? { ItemGrid: Shop } : {}), ...(L.list === "hairline" ? { Rows: LedgerRows } : {}) });
 const WIDTH = { small: 0.5, medium: 0.7, large: 0.9 };
 const MAX_H = 0.9; // of the screen height
 const HEADER_H = 44; // the header's least height; a title taller than that with its insets makes it taller
@@ -55,10 +56,11 @@ export function specJson(n) {
 
 /**
  * Keep the first primary Button of a screen; later ones become secondary. A premium Button
- * becomes secondary in a theme without premium colours.
+ * becomes secondary in a theme without premium colours. With `taken`, the screen's primary is
+ * already drawn (a shop's detail pane Buy), so every primary here turns secondary.
  */
-export function onePrimary(nodes, kit, where) {
-  let seen = false;
+export function onePrimary(nodes, kit, where, taken = false) {
+  let seen = taken;
   const walk = (list) => {
     for (const c of list) {
       const b = c.use === "Button" ? c : c.use === "ListRow" ? c.action : null;
@@ -120,23 +122,26 @@ export function compilePanel(n, kit) {
   const GROW = kit.grow;
   const spec = specJson(n);
   n = JSON.parse(JSON.stringify(n));
-  onePrimary(n.content, kit, n.name);
+  const L = theme.layout;
+  // A theme whose shop has a detail pane draws a Panel holding an ItemGrid as its shop modal, whatever its size, and
+  // the pane's Buy is the screen's one primary.
+  const modal = L.shop === "detail" && n.content.some((c) => c.use === "ItemGrid");
+  onePrimary(n.content, kit, n.name, modal);
   plainInPanel(n.content, kit, n.name);
   n.content = runsOfRows(n.content);
-  const L = theme.layout;
   const C = contentOf(L);
   // In a hairline list a lone row is a run of one: it needs its rule.
   if (L.list === "hairline") n.content = n.content.map((c) => (c.use === "ListRow" ? { use: "Rows", at: c.at, rows: [c] } : c));
 
   // A full page is the reference screen less a margin all round. One that fills grows without the cap (A1 §2.5) while
   // its content stops at GROW; one with short content stops at GROW like a window (A2 §2).
-  const full = n.size === "full";
+  const full = n.size === "full" && !modal;
   const margin = kit.gap("s");
   const LP = L.panel ?? {};
   const shopW = n.content.some((c) => c.use === "ItemGrid") && LP.shop;
   const W = full ? REF.w - 2 * margin : (shopW || LP.width?.[n.size] || WIDTH[n.size]) * REF.w;
   const left = !full && LP.anchor === "left";
-  const maxH = full ? (REF.h - 2 * margin) / REF.h : MAX_H;
+  const maxH = full ? (REF.h - 2 * margin) / REF.h : modal ? LP.shopHeight ?? MAX_H : MAX_H;
   const close = n.close ? { use: "Button", label: theme.button.close.label, style: theme.button.close.style, at: `${n.at}.close` } : null;
   // A footer (After Hours): the close and the Buttons that end the content (a run of Buttons, or a last row Group of
   // Buttons) become tapes at the bottom right, the primary last. More than FOOTER_MAX stay in the body.

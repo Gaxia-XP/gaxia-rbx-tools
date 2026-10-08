@@ -51,7 +51,8 @@ test("rarity and state are item keys with fixed values", () => {
 
 test("a rarity card's inner stroke takes the tier's colour, and its name stays in the text colour (round 0: purple on purple)", () => {
   const t = candyWithRarity();
-  const { nodes, kit } = build(shop(ITEMS), t);
+  // Candy Night's selected card wears a white ring instead (round 2, step 9): select the locked axe.
+  const { nodes, kit } = build({ ...shop(ITEMS), content: [{ use: "ItemGrid", items: ITEMS, selected: 4 }] }, t);
   const card = cardOf(nodes, "IronSword");
   const stroke = under(nodes, card).filter((n) => n.class === "UIStroke");
   assert.deepEqual(stroke.map((s) => s.props), [{ ApplyStrokeMode: "Border", BorderStrokePosition: "Inner", Thickness: 2, Color: RARE.epic.toUpperCase() }]);
@@ -63,7 +64,7 @@ test("a rarity card's inner stroke takes the tier's colour, and its name stays i
 });
 
 test("owned and equipped swap the Buy button for a chip; locked dims the name and shows a lock", () => {
-  const t = candyWithRarity();
+  const t = loadTheme("gacha-gold"); // Candy Night's cards have no Buy since round 2, step 9 (its case follows)
   const { nodes } = build(shop(ITEMS), t);
   const kinds = (name) => under(nodes, cardOf(nodes, name)).filter(isGuiObject).map((n) => n.attrs.GaxiaKit);
   assert.deepEqual(kinds("IronSword"), ["ItemGrid/Icon", "ItemGrid/Name", "ItemGrid/Tags", "ItemGrid/Buy"]);
@@ -77,6 +78,17 @@ test("owned and equipped swap the Buy button for a chip; locked dims the name an
   assert.equal(under(nodes, axe).find((n) => n.name === "Title").props.TextColor3, t.color.textDim);
   assert.equal(deepUnder(nodes, axe).find((n) => n.attrs?.GaxiaKit === "ItemGrid/Glyph").props.Text, "🔒");
   assert.ok(under(nodes, axe).some((n) => n.name === "Buy"));
+});
+
+test("a Candy Night card shows owned and equipped as a pill where its price was, and no Buy", () => {
+  const t = candyWithRarity();
+  const { nodes } = build(shop(ITEMS), t);
+  const kinds = (name) => under(nodes, cardOf(nodes, name)).filter(isGuiObject).map((n) => n.attrs.GaxiaKit);
+  for (const name of ["IronSword", "Shield", "Bow", "DragonAxe"]) assert.deepEqual(kinds(name), ["ItemGrid/Icon", "ItemGrid/Name", "ItemGrid/Tags"], name);
+  const state = (name) => deepUnder(nodes, cardOf(nodes, name)).find((n) => n.attrs?.GaxiaKit === "ItemGrid/State");
+  assert.deepEqual([state("Shield").props.Text, state("Bow").props.Text], ["OWNED", "EQUIPPED"]);
+  assert.equal(state("Bow").props.TextColor3, t.color.chipText);
+  assert.equal(deepUnder(nodes, cardOf(nodes, "DragonAxe")).find((n) => n.attrs?.GaxiaKit === "ItemGrid/Glyph").props.Text, "🔒");
 });
 
 test("a locked item with an image shows the lock instead", () => {
@@ -188,7 +200,7 @@ test("thirty items: the grid window ends exactly under a row of cards on every s
 });
 
 test("in a page that fills, the grid still ends under a whole row, centred in the well that takes the rest", () => {
-  for (const th of CARD_THEMES) {
+  for (const th of ["gacha-gold"]) { // Candy Night's shop is its modal at any size (round 2, step 9)
     const { nodes } = build({ ...shop(goods(30)), size: "full" }, loadTheme(th));
     const [well] = nodes.filter((n) => n.attrs?.GaxiaKit === "ItemGrid/Well");
     assert.ok(well, `${th}: a well holds the grid`);

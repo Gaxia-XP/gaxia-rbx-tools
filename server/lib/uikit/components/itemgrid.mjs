@@ -14,10 +14,10 @@ import { rarityRole } from "../theme.mjs";
 import { emojiFor, isEmoji } from "../emoji.mjs";
 
 export const KEEP = 48; // one shop window per screen holds every item (round 2); the rest are left out
-const ICON = 48; // icon tile side
-const GLYPH = 28; // glyph box height in the tile
-const EMOJI = 32; // an emoji's box height: a picture fills most of the tile and keeps 4 px clear of its sides, a letter sits in it
-const CHIP_PAD = 6; // px left and right of a chip's text
+export const ICON = 48; // icon tile side
+export const GLYPH = 28; // glyph box height in the tile
+export const EMOJI = 32; // an emoji's box height: a picture fills most of the tile and keeps 4 px clear of its sides, a letter sits in it
+export const CHIP_PAD = 6; // px left and right of a chip's text
 const CARD_MAX = 160; // the widest card on the reference screen
 const CARD_MIN = 96; // the narrowest
 const BAR = 6; // scroll bar thickness, px on every screen
@@ -25,13 +25,13 @@ const WIDE = 100000; // a MaxSize side with no cap
 // px between card rows. CellPadding Y can't be Scale on a canvas that grows with
 // its rows, so it holds the largest minimum gap (12 px at 1080p, plus 1) on every screen.
 export const ROW_GAP = 13;
-const ASSET = /^rbxassetid:\/\//;
-const LOCK = "\u{1F512}";
-const STATE_LABEL = { owned: "OWNED", equipped: "EQUIPPED" };
+export const ASSET = /^rbxassetid:\/\//;
+export const LOCK = "\u{1F512}";
+export const STATE_LABEL = { owned: "OWNED", equipped: "EQUIPPED" };
 
-const priceOf = (it) => (it.price === undefined ? null : `${it.price.toLocaleString("en-US")}${it.currency ? ` ${it.currency}` : ""}`);
+export const priceOf = (it) => (it.price === undefined ? null : `${it.price.toLocaleString("en-US")}${it.currency ? ` ${it.currency}` : ""}`);
 
-function chips(it, kit, sizes) {
+export function chips(it, kit, sizes) {
   const out = [];
   const price = priceOf(it);
   if (price !== null) out.push({ name: "Price", tag: "ItemGrid/Price", role: "number", text: price, S: sizes.price, w: kit.width("number", price, sizes.price) + 2 * CHIP_PAD });
@@ -65,7 +65,7 @@ function cardAt(cardW, items, n, kit) {
 }
 
 /** Scale rounded down, so a row of cards that just fits its canvas can't lose a column to rounding. */
-const down5 = (x) => Math.floor(x * 1e5) / 1e5;
+export const down5 = (x) => Math.floor(x * 1e5) / 1e5;
 
 /** The height of k rows of cards. */
 const rowsH = (k, card) => k * card.h + Math.max(0, k - 1) * ROW_GAP;
