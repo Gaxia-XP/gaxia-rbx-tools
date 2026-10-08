@@ -11,8 +11,9 @@ A world is done when it plays right (reachable, readable paths, correct metrics)
 ## 1. References and moodboard first
 
 - Collect 3–6 images for the look (`design fetch`): games in the same genre, concept art, real places. Or generate a concept (`design generate` "top-down layout of a pirate cove, stylized") or sketch the layout (`design sketch shapes=[…]` as a top-down map with labeled zones).
-- Agree with the user on: **style** (blocky, low-poly, realistic), **palette** (3–5 main colors + accents), **time of day / mood** (→ an environment preset), **layout** (zones and the path through them).
+- Agree with the user on: **style** (classic stud / blocky, low-poly, cartoon / stylized, realistic), **palette** (3–5 main colors + accents), **time of day / mood** (→ an environment preset), **layout** (zones and the path through them).
 - Note the choices on the approved references so every later step can point to them.
+- Read `references/scene-principles.md` (composition, color and value, naturalness, lighting, genre fit, amateur tells) and the chosen style's guide: `references/style-classic-stud.md`, `references/style-low-poly.md` or `references/style-cartoon.md`. They set grid, edges, palette, materials and the lighting recipe. Realistic has no guide yet; use the principles alone.
 
 ## 2. Metrics (default character)
 
@@ -50,7 +51,7 @@ Obbies: first jumps 4–6 studs across, the hardest ~7–8; never beyond 8 witho
 | Ground | `terrain generate` (hills, bands, water), `terrain fill` (shapes; `Air` carves), `terrain replace` (paint paths and beaches) |
 | Mood | `environment apply preset=…` then overrides |
 
-Materials: pick from Roblox materials (`Wood`, `WoodPlanks`, `Slate`, `Brick`, `Cobblestone`, `Concrete`, `Metal`, `Grass`, `Sand`, `Neon` for glow). Keep 3–5 per zone.
+Materials: pick from Roblox materials (`Wood`, `WoodPlanks`, `Slate`, `Brick`, `Cobblestone`, `Concrete`, `Metal`, `Grass`, `Sand`, `Neon` for glow). Keep 3–5 per zone; the style guides narrow this (classic stud: Plastic or SmoothPlastic, Glass panes, Neon for hazards; low-poly: SmoothPlastic, Neon and Glass only as its guide allows; cartoon: SmoothPlastic plus 1–2 textured).
 
 ## 5. Terrain
 
@@ -91,6 +92,7 @@ ServerStorage/Assets/{Props, Templates}
 
 - Numbers first: `build lint` (with `goals`) for the whole scene, `explore inspect` bounds for sizes and gaps, `explore raycast` for "is there ground here", `explore pathfind` for one route.
 - Then pixels: `view camera preset=isometric target=<zone>` + `view screenshot`, one from the top, and one at player height from the spawn. Compare with the references (`design show`).
+- Grade the look with `references/review-rubric.md` (10 criteria, 1–5, from those three screenshots plus lint and `environment inspect`), and fix every criterion at 3 or below before reporting.
 - `view clear` before reporting.
 
 ## 10. Done checklist
@@ -101,3 +103,4 @@ ServerStorage/Assets/{Props, Templates}
 - [ ] Lighting preset applied and tuned.
 - [ ] Within the part budget; screenshots from the key angles taken.
 - [ ] `build lint` (with `goals`) reports nothing, or only issues that are on purpose.
+- [ ] Rubric verdict good (≥ 4.0), or the remaining fixes reported to the user.
