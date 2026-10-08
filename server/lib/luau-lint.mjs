@@ -2750,6 +2750,16 @@ function boundRange(L, name) {
   return a ? [a.from, a.to] : null;
 }
 
+// The range the name read at token `at` is bound to: its nearest binding before
+// `at` in a block around it, when that is an assignment with a value. [from, to], or null.
+function boundRangeAt(L, name, at) {
+  const { ctx, st } = L;
+  let decl = -1;
+  for (const [k, n] of ctx.declAt) if (n === name && decl < k && k < at && inRegion(st, st.regionOf[k], at)) decl = k;
+  const a = decl < 0 ? null : ctx.assigns.find((x) => x.at === decl && !x.field && x.to >= x.from);
+  return a ? [a.from, a.to] : null;
+}
+
 // What a module returns at its top level: the name (`return Shop`), or the expression's range (`return table.freeze({...})`).
 function returnedOf(L) {
   const { code, st } = L;
@@ -3895,8 +3905,8 @@ function loadFlagIn(L, a, b, depth = 0) {
     if (isName(t) && words(t.value).some((w) => LOADED_WORD.test(w))) return true;
     if (t.type === "string" && words(stringBody(t)).some((w) => LOADED_WORD.test(w))) return true;
     if (isName(t) && !member(code, k) && filledOnLoad(L, t.value)) return true;
-    // `local data = loaded[player]` ... `if not data`: the name's one binding says it
-    const r = depth === 0 && isName(t) && !member(code, k) ? boundRange(L, t.value) : null;
+    // `local data = loaded[player]` ... `if not data`: the binding the name reads says it
+    const r = depth === 0 && isName(t) && !member(code, k) ? boundRangeAt(L, t.value, k) ?? boundRange(L, t.value) : null;
     if (r && loadFlagIn(L, r[0], r[1], 1)) return true;
   }
   return false;
