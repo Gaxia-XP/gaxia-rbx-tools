@@ -34,17 +34,16 @@ test("two Panels of one build whose windows cover each other report window_overl
   assert.deepEqual(f.screens, SCREENS.map((s) => s.name));
 });
 
-test("the build replies NEEDS with window_overlap even though Studio's lint is clean", async () => {
+// Step 1 made this build NEEDS (the Actions window covered the grid); since step 2 the second Panel is a side panel.
+test("the H11 build whose windows overlapped now PASSes with the two windows side by side", async () => {
   const studio = new FakeStudio({ theme: "candy-night" });
   const r = await run(studio, { spec: H11_target1_b2.spec, theme: "candy-night" });
-  // Studio (the fake) lints each ScreenGui alone: it sees nothing wrong.
+  // Studio (the fake) lints each ScreenGui alone: it saw nothing wrong either way.
   const live = await studio.send("kit_check", { paths: r.made });
   assert.deepEqual(live.screen, []);
   assert.deepEqual(r.made, ["StarterGui.Inventory", "StarterGui.Actions"]);
-  assert.equal(r.status, "NEEDS");
-  assert.deepEqual(r.issues.map((i) => [i.code, i.path]), [["window_overlap", "StarterGui.Actions"]]);
-  assert.match(r.issues[0].say, /StarterGui\.Inventory/);
-  assert.match(r.issues[0].next, /one uikit build/);
+  assert.equal(r.status, "PASS", JSON.stringify(r.issues));
+  assert.deepEqual(checkScreenRoots([...studio.built.entries()].map(([path, x]) => ({ kind: "screen", path, nodes: x.nodes }))), []);
 });
 
 test("a Panel over the HUD is not an overlap", () => {

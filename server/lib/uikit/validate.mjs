@@ -44,6 +44,10 @@ export function validate(spec, theme) {
     const n = node(raw, list ? `spec[${i}]` : "spec", true);
     if (n) nodes.push(n);
   });
+  // Two windows sit side by side; a third has no room beside them.
+  for (const p of nodes.filter((n) => n.use === "Panel").slice(2)) {
+    err(p.at, "a third Panel: at most two windows in one build (they sit side by side)", "put its content in one of the first two Panels");
+  }
   // One shop window per screen: a catalogue split over stacked Panels hides the lower one (round 2).
   const shops = nodes.filter((n) => n.use === "Panel" && n.content?.some((c) => c.use === "ItemGrid"));
   for (const s of shops.slice(1)) {

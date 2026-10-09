@@ -126,19 +126,20 @@ test("build: two nameplates side by side: the later one is raised before anythin
 // the sign's range shortened to 35). Since round 2, step 11 the marker is in studs too (bigger near, out to 200) and the
 // nameplate shows to 80, so from one camera by the sign the marker meets the nameplate: it is raised once, by the cameras
 // around all three (the nameplate keeps its range). Raises are pinned by the side-by-side tests.
-test("build: the live check's spec: the grid drops a column, and the marker is raised over the nameplate", async () => {
+// Fix round 3, step 2: the Shop is a side panel beside the Menu, narrower, so its grid starts at 2 columns (it used to
+// drop from 3).
+test("build: the live check's spec: the shop and the menu side by side, and the marker is raised over the nameplate", async () => {
   const studio = new FakeStudio({ targets: LIVE });
   const r = await run(studio, "build", { spec: LIVE_SPEC, theme: "gacha-gold" });
   assert.deepEqual(cmds(studio), ["kit_probe", "kit_build", "kit_check"]);
-  // Fix round 3, step 1: both windows are centred, so the Menu covers the Shop; Studio's lint can't see it, the kit can.
-  assert.equal(r.status, "NEEDS");
-  assert.deepEqual(r.issues.map((i) => [i.code, i.path]), [["window_overlap", "StarterGui.Menu"]]);
+  // Fix round 3, step 2: the Shop and the Menu are side panels (step 1 found the Menu centred over the Shop).
+  assert.equal(r.status, "PASS", JSON.stringify(r.issues));
   assert.deepEqual(r.made, ["StarterGui.Shop", "StarterGui.Menu", "StarterGui.HUD", "Workspace.KitGuard.Head.Nameplate", "Workspace.KitCrate.Big.Marker", "Workspace.KitBoard.Sign"]);
   assert.deepEqual(r.fixed, [
-    "ItemGrid: 2 columns instead of 3, so every name fits",
     "Workspace.KitCrate.Big.Marker: raised above Workspace.KitGuard.Head.Nameplate so they don't cover each other",
   ]);
   assert.equal(studio.built.get("Workspace.KitGuard.Head.Nameplate").nodes[0].props.MaxDistance, 80);
+  assert.equal(r.tell_user, "Built Shop, Menu, HUD, Nameplate, Marker and Sign.");
 });
 
 test("build: Studio's crowded on a kit GUI: one spacing step more per round, two at most, then kit_bug", async () => {

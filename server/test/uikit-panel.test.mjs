@@ -4,7 +4,11 @@ import { compilePanel } from "../lib/uikit/components/panel.mjs";
 import { makeKit } from "../lib/uikit/components/kit.mjs";
 import { loadTheme, listThemes } from "../lib/uikit/theme.mjs";
 import { validate } from "../lib/uikit/validate.mjs";
-import { checkScreenRoot, SCREENS } from "../lib/uikit/verify.mjs";
+import { checkScreenRoot, checkScreenRoots, SCREENS } from "../lib/uikit/verify.mjs";
+import { compile } from "../lib/uikit/compile.mjs";
+import { runUikit } from "../lib/uikit/index.mjs";
+import { FakeStudio } from "./uikit-fake-studio.mjs";
+import { H11_target1_b0, H11_target1_b2 } from "./uikit-heldout-specs.mjs";
 import { layout, isGuiObject } from "../lib/uikit/layout.mjs";
 import { COMPONENTS } from "../lib/uikit/catalog.mjs";
 import { KIT_VERSION } from "../lib/uikit/nodes.mjs";
@@ -205,7 +209,7 @@ test("errors name the spec path, the problem and the fix", () => {
   compilePanel(validate(crowded, theme).nodes[0], kit);
   assert.equal(kit.errors[0]?.at, "spec.content");
   assert.match(kit.errors[0].problem, /leaves the ItemGrid/);
-  assert.match(kit.errors[0].fix, /^move spec\.content\[[0-3]\] \((Text|Button)\)( and spec\.content\[[0-3]\] \((Text|Button)\))* to another Panel$/);
+  assert.match(kit.errors[0].fix, /^move spec\.content\[[0-3]\] \((Text|Button)\)( and spec\.content\[[0-3]\] \((Text|Button)\))* to a second Panel; the kit puts it beside this one$/);
 });
 
 test("an ItemGrid squeezed below one row of cards: the fix names the fewest items to move (size doesn't help)", () => {
@@ -219,7 +223,7 @@ test("an ItemGrid squeezed below one row of cards: the fix names the fewest item
     for (const size of ["medium", "large"]) {
       const kit = makeKit(theme);
       compilePanel(validate({ ...shop, size }, theme).nodes[0], kit);
-      assert.deepEqual(kit.errors.map((e) => [e.at, e.fix]), [["spec.content", "move spec.content[2] (Group) to another Panel"]], `${th} ${size}`);
+      assert.deepEqual(kit.errors.map((e) => [e.at, e.fix]), [["spec.content", "move spec.content[2] (Group) to a second Panel; the kit puts it beside this one"]], `${th} ${size}`);
     }
   }
 });
@@ -245,7 +249,7 @@ test("an After Hours ledger squeezed below one row names the fewest items to mov
   assert.equal(kit.errors.length, 1, JSON.stringify(kit.errors));
   assert.equal(kit.errors[0].at, "spec.content");
   assert.match(kit.errors[0].problem, /^the other content leaves the ItemGrid \d+ px and a row needs \d+ px$/);
-  assert.match(kit.errors[0].fix, /move spec\.content\[0\] \(Text\) to another Panel$/);
+  assert.match(kit.errors[0].fix, /move spec\.content\[0\] \(Text\) to a second Panel; the kit puts it beside this one$/);
 });
 
 test("in a row, a Bar takes what the other items and the gaps leave", () => {
@@ -398,4 +402,68 @@ test("a Bar in a Panel writes its value as a percent right of its meter", () => 
       assert.ok(meter.r <= value.l, `${th} ${s.name}: the value sits right of the meter`);
     }
   }
+});
+
+// Fix round 3, step 2 (H11; owner ruling 2): a second Panel in one build is a side panel beside the first, never over it.
+function buildAll(spec, themeName) {
+  const theme = loadTheme(themeName);
+  const v = validate(spec, theme);
+  assert.deepEqual(v.errors, [], JSON.stringify(v.errors));
+  const { roots, kit } = compile(v.nodes, theme);
+  return { roots, kit };
+}
+const windowRect = (root, s) => {
+  const w = root.nodes.find((n) => n.attrs.GaxiaKit === "Panel/Panel");
+  const out = layout(root.nodes, s);
+  return out.drawn.get(w.id) ?? out.rects.get(w.id);
+};
+
+// Property loop: two Panels of one build, in every theme (a medium Panel with a Text and a row Group, a small one with two Buttons).
+const PAIRS = {
+  two_panels: [
+    { use: "Panel", name: "Quest", title: "Quests", content: [{ use: "Text", text: "Collect every coin" }, { use: "Group", content: [{ use: "Button", label: "Track", style: "primary" }, { use: "Button", label: "Skip" }] }] },
+    { use: "Panel", name: "Tools", title: "Tools", size: "small", close: false, content: [{ use: "Button", label: "Map" }, { use: "Button", label: "Bag" }] },
+  ],
+  h11_inventory_actions: H11_target1_b2.spec,
+};
+// Gacha Gold's shop cards are taller: H11's inventory has no room for a row of cards even alone (its own room error).
+const NOT_IN = { h11_inventory_actions: ["gacha-gold"] };
+for (const th of THEMES) {
+  for (const [name, spec] of Object.entries(PAIRS)) {
+    if (NOT_IN[name]?.includes(th)) continue;
+    test(`${th} ${name}: two Panels sit side by side, left then right, a gap apart, inside the screen, on every screen; no lint issue, no window_overlap`, () => {
+      const { roots, kit } = buildAll(spec, th);
+      assert.deepEqual(kit.errors, []);
+      assert.equal(roots.length, 2);
+      for (const r of roots) {
+        assert.deepEqual(checkScreenRoot(r.nodes).map((i) => `${i.code} ${i.id} [${i.screens}] ${i.detail}`), [], r.name);
+        assert.deepEqual(lintNotes(r.nodes), [], r.name);
+      }
+      assert.deepEqual(checkScreenRoots(roots), []);
+      for (const s of SCREENS) {
+        const [a, b] = roots.map((r) => windowRect(r, s));
+        const minGap = Math.max(4, (12 * s.h) / 1080);
+        assert.ok(b.l - a.r >= minGap, `${s.name}: ${b.l - a.r} px apart`);
+        for (const w of [a, b]) assert.ok(w.l >= 0 && w.r <= s.w && w.t >= 0 && w.b <= s.h, `${s.name}: ${JSON.stringify(w)}`);
+      }
+    });
+  }
+}
+
+test("a Panel's room error offers a second Panel beside it, never 'another Panel'", async () => {
+  // H11 target-1's first build: Studio's live check took one spacing step (near_edge on the pane's glyph), and the
+  // room error that followed said "move ... to another Panel"; the model's second window was then drawn over the first.
+  const glyph = [{ code: "near_edge", path: "StarterGui.Inventory.Screen.Panel.Body.ItemGridRow.DetailPane.Stage.Glyph", screens: ["phone_small"], detail: "Stage: touches the top edge from inside (3 px)" }];
+  const studio = new FakeStudio({ theme: "candy-night", inject: [glyph] });
+  const r = await runUikit("build", { spec: H11_target1_b0.spec, theme: "candy-night" }, { send: studio.send, log: () => {} });
+  const room = r.issues.filter((i) => /leaves the ItemGrid/.test(i.say));
+  assert.equal(room.length, 1, JSON.stringify(r.issues));
+  assert.doesNotMatch(room[0].next, /another Panel/);
+  assert.equal(room[0].next, "move spec[0].content[2] (Group) to a second Panel; the kit puts it beside this one");
+  // Done as told, the same content in two Panels of one build lays out cleanly.
+  const [inv] = H11_target1_b0.spec;
+  const split = [{ ...inv, content: inv.content.slice(0, 2) }, { use: "Panel", name: "Actions", title: "Actions", size: "small", close: false, content: [inv.content[2]] }];
+  const { roots, kit } = buildAll(split, "candy-night");
+  assert.deepEqual(kit.errors, []);
+  assert.deepEqual(checkScreenRoots(roots), []);
 });

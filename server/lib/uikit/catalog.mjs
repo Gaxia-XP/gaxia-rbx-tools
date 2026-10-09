@@ -19,7 +19,7 @@ const text = (o) => ({ type: "text", ...o });
 export const COMPONENTS = {
   Panel: {
     where: "top",
-    about: "A window: title, optional subtitle line, optional close, and a body for its content. Makes its own ScreenGui. The theme places it and its buttons (After Hours: left, buttons in a footer at the bottom right). One shop window per screen.",
+    about: "A window: title, optional subtitle line, optional close, and a body for its content. Makes its own ScreenGui. Two Panels in one build sit side by side. After Hours puts buttons in a footer at the bottom right. One shop window per screen.",
     slots: {
       name: { ...name("the ScreenGui's name"), required: true },
       title: text({ role: "display", required: true }),

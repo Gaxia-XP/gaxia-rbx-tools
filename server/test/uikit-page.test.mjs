@@ -95,7 +95,7 @@ test("an ItemGrid squeezed out of a window suggests a full page first", () => {
   const spec = { use: "Panel", name: "Shop", title: "Armory", content: [{ use: "Tabs", tabs: ["Weapons", "Armour"] }, { use: "ItemGrid", items: items(6) }] };
   const kit = makeKit(t);
   compilePanel(validate(spec, t).nodes[0], kit);
-  assert.deepEqual(kit.errors.map((e) => e.fix), ['use "size": "full", or move spec.content[0] (Tabs) to another Panel']);
+  assert.deepEqual(kit.errors.map((e) => e.fix), ['use "size": "full", or move spec.content[0] (Tabs) to a second Panel; the kit puts it beside this one']);
   const full = makeKit(t);
   compilePanel(validate({ ...spec, size: "full" }, t).nodes[0], full);
   assert.deepEqual(full.errors, []);

@@ -145,3 +145,12 @@ test("two Panels that both hold an ItemGrid are an error naming the second and t
   assert.deepEqual(errorsOf([shop("Eggs", "Fire Egg"), dialog]), []);
   assert.deepEqual(errorsOf([dialog, { ...dialog, name: "Quit" }]), []);
 });
+
+// Fix round 3, step 2: two Panels sit side by side; a third has no room beside them.
+test("a third top-level Panel is an error at the third: at most two windows side by side", () => {
+  const panel = (name) => ({ use: "Panel", name, title: name, size: "small", content: [{ use: "Text", text: "Hi" }] });
+  assert.deepEqual(errorsOf([panel("A"), panel("B")]), []);
+  assert.deepEqual(errorsOf([panel("A"), { use: "Bar", label: "HP" }, panel("B"), panel("C")]).map((e) => [e.at, e.problem, e.fix]), [
+    ["spec[3]", "a third Panel: at most two windows in one build (they sit side by side)", "put its content in one of the first two Panels"],
+  ]);
+});

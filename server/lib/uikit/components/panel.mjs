@@ -5,7 +5,8 @@
  * and a body for the content. The theme's layout places the window (centred,
  * or anchored left) and may put the close and the Buttons that end the
  * content in a footer of tapes at the bottom right (After Hours). The window
- * is laid out on the reference screen, locked to that shape
+ * is laid out on the reference screen (two Panels of one build in the slots
+ * compile.mjs gives them, side by side), locked to that shape
  * (UIAspectRatioConstraint) and stops at the theme's windowGrow times that
  * size (UISizeConstraint). A body taller than the window allows scrolls; an
  * ItemGrid takes what the other content leaves and scrolls its own cards.
@@ -104,6 +105,17 @@ function plainInPanel(nodes, kit, where) {
   kit.fixed.push(`${where}: ${names} plain (in a panel ${kit.theme.title} draws ${Object.keys(map).join(" and ")} buttons plain)`);
 }
 
+/** A Panel's width on the reference screen when it is laid out alone (compile.mjs fits two of them side by side). */
+export function panelWidth(n, kit) {
+  const L = kit.theme.layout, LP = L.panel ?? {};
+  const grid = n.content.some((c) => c.use === "ItemGrid");
+  if (n.size === "full" && !(L.shop === "detail" && grid)) return REF.w - 2 * kit.gap("s");
+  return ((grid && LP.shop) || LP.width?.[n.size] || WIDTH[n.size]) * REF.w;
+}
+
+/** The outer stroke a Panel's window draws past its box, in px. */
+export const windowStrokePx = (kit) => (kit.theme.frame ? kit.theme.frame[0] + kit.theme.frame[1] : kit.skin.strokePx("panel"));
+
 /** Lay out the body rows in a place `w` px wide, without keeping their errors. */
 function trial(kit, f) {
   const n = kit.errors.length;
@@ -115,9 +127,11 @@ function trial(kit, f) {
 /**
  * @param {object} n    a validated Panel node
  * @param {object} kit  makeKit(theme); errors, leftOut and fixed collect on it
+ * @param {{x: number, w: number, other: string}} [slot]  a side panel: its left edge and width on the reference screen, and
+ *   the spec path of the Panel beside it
  * @returns {{root: string, nodes: object[]}}
  */
-export function compilePanel(n, kit) {
+export function compilePanel(n, kit, slot = null) {
   const { theme, skin, sp } = kit;
   const GROW = kit.grow;
   const spec = specJson(n);
@@ -135,12 +149,12 @@ export function compilePanel(n, kit) {
 
   // A full page is the reference screen less a margin all round. One that fills grows without the cap (A1 §2.5) while
   // its content stops at GROW; one with short content stops at GROW like a window (A2 §2).
-  const full = n.size === "full" && !modal;
+  const full = n.size === "full" && !modal && !slot;
   const margin = kit.gap("s");
   const LP = L.panel ?? {};
   const shopW = n.content.some((c) => c.use === "ItemGrid") && LP.shop;
-  const W = full ? REF.w - 2 * margin : (shopW || LP.width?.[n.size] || WIDTH[n.size]) * REF.w;
-  const left = !full && LP.anchor === "left";
+  const W = slot ? slot.w : full ? REF.w - 2 * margin : (shopW || LP.width?.[n.size] || WIDTH[n.size]) * REF.w;
+  const left = !full && !slot && LP.anchor === "left";
   const maxH = full ? (REF.h - 2 * margin) / REF.h : modal ? LP.shopHeight ?? MAX_H : MAX_H;
   const close = n.close ? { use: "Button", label: theme.button.close.label, style: theme.button.close.style, at: `${n.at}.close` } : null;
   // A footer (After Hours): the close and the Buttons that end the content (a run of Buttons, or a last row Group of
@@ -242,7 +256,9 @@ export function compilePanel(n, kit) {
       const fullRoom = REF.h - 2 * margin - 2 * P - headH - G - footAdd - others;
       const hint = !full && fullRoom >= rows[gi].minH ? 'use "size": "full", or ' : "";
       // With nothing else in the body, the header takes the room: a full page, or no subtitle.
-      const fix = move.length ? `${hint}move ${move.join(" and ")} to another Panel` : hint || n.subtitle === undefined ? 'use "size": "full"' : "remove the subtitle";
+      // A Panel alone gets a second Panel beside it; a side panel already has its neighbour.
+      const where = slot ? `to ${slot.other} (the Panel beside this one)` : "to a second Panel; the kit puts it beside this one";
+      const fix = move.length ? `${hint}move ${move.join(" and ")} ${where}` : hint || n.subtitle === undefined ? 'use "size": "full"' : "remove the subtitle";
       kit.error(`${n.at}.content`, `the other content leaves the ItemGrid ${Math.max(0, Math.floor(room))} px and ${rows[gi].card ? "a row of cards" : "a row"} needs ${Math.ceil(rows[gi].minH)} px`, fix);
     }
     // The grid (or ledger) picks its columns for the room and ends its window under a whole row; in a page that fills
@@ -266,7 +282,9 @@ export function compilePanel(n, kit) {
     addPiece(t, screen, "Frame", "Backdrop", "Panel/Backdrop", { Size: [1, 0, 1, 0] },
       { props: { BackgroundColor3: theme.color.backdrop ?? theme.color.surface, BackgroundTransparency: 0.45, BorderSizePixel: 0 }, mods: [] });
   }
-  const place = left ? { AnchorPoint: [0, 0.5], Position: [LP.x, 0, 0.5, 0] } : { AnchorPoint: [0.5, 0.5], Position: [0.5, 0, 0.5, 0] };
+  // A side panel sits at its slot's left edge; its aspect lock and cap shrink it toward that edge, so two never meet.
+  const place = slot ? { AnchorPoint: [0, 0.5], Position: [r5(slot.x / REF.w), 0, 0.5, 0] }
+    : left ? { AnchorPoint: [0, 0.5], Position: [LP.x, 0, 0.5, 0] } : { AnchorPoint: [0.5, 0.5], Position: [0.5, 0, 0.5, 0] };
   const panel = addPiece(t, screen, "Frame", "Panel", "Panel/Panel", { ...place, Size: [r5(W / REF.w), 0, r5(maxH), 0] }, skin.fill("panel"));
   t.mod(panel, "UIAspectRatioConstraint", { AspectRatio: r5(W / H) });
   if (!fills) t.mod(panel, "UISizeConstraint", { MaxSize: [r5(W * GROW), r5(H * GROW)] });

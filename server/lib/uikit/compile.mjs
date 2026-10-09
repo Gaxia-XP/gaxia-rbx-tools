@@ -11,7 +11,8 @@
  *   {path, found: false, near: [paths of the closest names beside it]}
  */
 import { makeKit } from "./components/kit.mjs";
-import { compilePanel } from "./components/panel.mjs";
+import { compilePanel, panelWidth, windowStrokePx } from "./components/panel.mjs";
+import { REF } from "./scale.mjs";
 import { compileHud, itemName } from "./components/hud.mjs";
 import { compileNameplate } from "./components/nameplate.mjs";
 import { compileMarker } from "./components/marker.mjs";
@@ -29,6 +30,39 @@ export function mergeHud(existing, added) {
     else out.push(n);
   }
   return out;
+}
+
+/** The narrowest width (reference px, to 1 px) at which Panel `n` compiles without an error, or `w` if it errors there too. */
+function needWidth(n, kit, w) {
+  const ok = (x) => {
+    const k = makeKit(kit.theme, kit.opts);
+    k.boost = kit.opts.spacing?.[n.name] ?? 0;
+    compilePanel(n, k, { x: 0, w: x, other: "" });
+    return k.errors.length === 0;
+  };
+  if (!ok(w)) return w;
+  let lo = 0.25 * w, hi = w;
+  if (ok(lo)) return lo;
+  while (hi - lo > 1) {
+    const mid = (lo + hi) / 2;
+    if (ok(mid)) hi = mid;
+    else lo = mid;
+  }
+  return hi;
+}
+
+/**
+ * Two side panels' widths in `room` reference px: each its own width when both fit; else each keeps what its content
+ * needs and the rest is shared in proportion to what each would give up; when even the needs don't fit, both shrink alike.
+ */
+function sideWidths(panels, kit, room) {
+  const ws = panels.map((p) => panelWidth(p, kit));
+  const total = ws[0] + ws[1];
+  if (total <= room) return ws;
+  const needs = panels.map((p, i) => needWidth(p, kit, ws[i]));
+  const spare = room - needs[0] - needs[1], give = total - needs[0] - needs[1];
+  if (spare < 0 || give <= 0) return ws.map((w) => (w * room) / total);
+  return ws.map((w, i) => needs[i] + ((w - needs[i]) * spare) / give);
 }
 
 /**
@@ -49,9 +83,20 @@ export function compile(nodes, theme, { targets = new Map(), hud = null, replace
     taken.set(path, at);
   };
 
-  for (const n of nodes.filter((x) => x.use === "Panel")) {
+  // Two Panels of one build are side panels: left then right, a gap apart, scaled together to fit the reference width.
+  const panels = nodes.filter((x) => x.use === "Panel");
+  const slots = new Map();
+  if (panels.length === 2) {
+    spacing(null);
+    const margin = kit.gap("s"), between = kit.gap("m", windowStrokePx(kit));
+    const [w1, w2] = sideWidths(panels, kit, REF.w - 2 * margin - between);
+    const x1 = (REF.w - (w1 + between + w2)) / 2; // the pair is centred; at s < 1 that is the margin
+    slots.set(panels[0], { x: x1, w: w1, other: panels[1].at });
+    slots.set(panels[1], { x: x1 + w1 + between, w: w2, other: panels[0].at });
+  }
+  for (const n of panels) {
     spacing(n.name);
-    const out = compilePanel(n, kit);
+    const out = compilePanel(n, kit, slots.get(n));
     claim(`StarterGui.${out.root}`, n.at);
     roots.push({ kind: "screen", container: "StarterGui", name: out.root, path: `StarterGui.${out.root}`, replace, nodes: out.nodes });
   }
