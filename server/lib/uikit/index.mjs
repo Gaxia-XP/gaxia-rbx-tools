@@ -16,10 +16,10 @@ import { loadTheme, listThemes } from "./theme.mjs";
 import { describeCatalog } from "./catalog.mjs";
 import { compile, buildOps, HUD_USES } from "./compile.mjs";
 import { itemName } from "./components/hud.mjs";
-import { checkScreenRoot } from "./verify.mjs";
+import { checkScreenRoot, checkScreenRoots } from "./verify.mjs";
 import { checkWorld } from "./world.mjs";
 import { repair } from "./fix.mjs";
-import { reply, isFailing } from "./report.mjs";
+import { reply, isFailing, KIT_ONLY } from "./report.mjs";
 
 export const ROUNDS = 2;
 const WAIT = { probe: 30_000, build: 120_000, check: 120_000 };
@@ -96,12 +96,15 @@ function storedHud(json, added, theme, replace) {
   return issues.length ? { issues } : { hud };
 }
 
-/** What the kit's own predictors find on compiled roots (failing codes only). */
+const kitOnly = (i) => KIT_ONLY.includes(i.code);
+
+/** What the kit's own predictors find on compiled roots (failing codes only), kit-only rules across roots included. */
 function predict(roots) {
   const out = [];
   for (const r of roots.filter((x) => x.kind === "screen")) {
     for (const i of checkScreenRoot(r.nodes)) out.push({ code: i.code, path: `${r.container}.${i.id}`, screens: i.screens, detail: i.detail });
   }
+  out.push(...checkScreenRoots(roots));
   out.push(...checkWorld(roots.filter((x) => x.world).map((x) => x.world)));
   return out.filter((i) => isFailing(i.code));
 }
@@ -136,7 +139,9 @@ async function build(a, send, log) {
   for (let round = 0; ; round++) {
     const { roots, kit } = compile(v.nodes, theme, { targets, hud, replace: a.replace === true, opts });
     if (kit.errors.length) return reply({ made, fixed, issues: kit.errors.map(specIssue) });
-    const predicted = predict(roots);
+    const all = predict(roots);
+    // Studio never reports a kit-only finding and repair has nothing for one: it goes to the reply after the live round.
+    const predicted = all.filter((i) => !kitOnly(i)), only = all.filter(kitOnly);
     if (predicted.length && round < ROUNDS) {
       const r = repair(predicted, roots, kit, opts);
       if (r.changed) {
@@ -163,7 +168,7 @@ async function build(a, send, log) {
       fixed.push(...r.fixed);
       continue;
     }
-    const out = reply({ made, leftOut: kit.leftOut, fixed: notes, issues: r ? r.needs : [] });
+    const out = reply({ made, leftOut: kit.leftOut, fixed: notes, issues: [...(r ? r.needs : []), ...only] });
     const bugs = out.issues.filter((i) => i.code === "kit_bug");
     if (bugs.length) log(`[uikit] kit_bug ${JSON.stringify({ theme: theme.name, spec: a.spec, bugs })}`);
     return out;

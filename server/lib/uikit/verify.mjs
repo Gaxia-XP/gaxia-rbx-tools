@@ -299,6 +299,36 @@ export function checkView(nodes, out, screen, opts = {}) {
   return issues;
 }
 
+/** The window frame of a Panel root (its "Panel/Panel" node), or null for a root that has none (the HUD). */
+const windowOf = (nodes) => nodes.find((n) => n.attrs?.GaxiaKit === "Panel/Panel") ?? null;
+
+/**
+ * Kit-only: Studio's lint sees one ScreenGui at a time, so two windows of one build drawn over each other pass it.
+ * Lay each Panel root out on every screen and report window_overlap for each pair at the same DisplayOrder whose
+ * windows (box and outer stroke) sit closer than the spacing gap. The finding is on the later root and names the other.
+ * @param {object[]} roots  compiled roots ({kind, path, nodes})
+ */
+export function checkScreenRoots(roots, screens = SCREENS) {
+  const wins = roots.filter((r) => r.kind === "screen").map((r) => ({ r, w: windowOf(r.nodes), order: r.nodes[0].props.DisplayOrder ?? 0 })).filter((x) => x.w);
+  const byKey = new Map();
+  for (const s of screens) {
+    const minGap = Math.max(SPACING.floor, (SPACING.gap * s.h) / 1080);
+    const drawn = wins.map((x) => {
+      const out = layout(x.r.nodes, s);
+      return out.drawn.get(x.w.id) ?? out.rects.get(x.w.id);
+    });
+    for (let j = 1; j < wins.length; j++) {
+      for (let i = 0; i < j; i++) {
+        if (wins[i].order !== wins[j].order || gap(drawn[i], drawn[j]) >= minGap) continue;
+        const key = `${wins[j].r.path}|${wins[i].r.path}`;
+        if (!byKey.has(key)) byKey.set(key, { code: "window_overlap", path: wins[j].r.path, detail: `its window covers or crowds ${wins[i].r.path}'s window (both are shown at once)`, screens: [] });
+        byKey.get(key).screens.push(s.name);
+      }
+    }
+  }
+  return [...byKey.values()];
+}
+
 /** Lay a ScreenGui tree out on every screen and merge its issues, each listing the screens it shows on. */
 export function checkScreenRoot(nodes, screens = SCREENS) {
   const byKey = new Map();

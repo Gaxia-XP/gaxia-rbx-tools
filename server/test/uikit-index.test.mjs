@@ -130,14 +130,15 @@ test("build: the live check's spec: the grid drops a column, and the marker is r
   const studio = new FakeStudio({ targets: LIVE });
   const r = await run(studio, "build", { spec: LIVE_SPEC, theme: "gacha-gold" });
   assert.deepEqual(cmds(studio), ["kit_probe", "kit_build", "kit_check"]);
-  assert.equal(r.status, "PASS", JSON.stringify(r.issues));
+  // Fix round 3, step 1: both windows are centred, so the Menu covers the Shop; Studio's lint can't see it, the kit can.
+  assert.equal(r.status, "NEEDS");
+  assert.deepEqual(r.issues.map((i) => [i.code, i.path]), [["window_overlap", "StarterGui.Menu"]]);
   assert.deepEqual(r.made, ["StarterGui.Shop", "StarterGui.Menu", "StarterGui.HUD", "Workspace.KitGuard.Head.Nameplate", "Workspace.KitCrate.Big.Marker", "Workspace.KitBoard.Sign"]);
   assert.deepEqual(r.fixed, [
     "ItemGrid: 2 columns instead of 3, so every name fits",
     "Workspace.KitCrate.Big.Marker: raised above Workspace.KitGuard.Head.Nameplate so they don't cover each other",
   ]);
   assert.equal(studio.built.get("Workspace.KitGuard.Head.Nameplate").nodes[0].props.MaxDistance, 80);
-  assert.equal(r.tell_user, "Built Shop, Menu, HUD, Nameplate, Marker and Sign.");
 });
 
 test("build: Studio's crowded on a kit GUI: one spacing step more per round, two at most, then kit_bug", async () => {

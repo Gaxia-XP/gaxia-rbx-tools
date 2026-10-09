@@ -9,7 +9,9 @@ import { FAILING } from "./verify.mjs";
 
 export const MAX_ISSUES = 10;
 export const WORLD_FAILING = Object.freeze(["world_text_small", "world_overlap", "world_footprint", "world_input", "world_no_limit"]);
-const FAILS = new Set([...FAILING, ...WORLD_FAILING, "kit_bug", "spec_error", "exists", "no_theme", "studio"]);
+/** Findings only the kit can see (Studio's lint never reports them): repair has nothing for them, so they reach the reply. */
+export const KIT_ONLY = Object.freeze(["window_overlap"]);
+const FAILS = new Set([...FAILING, ...WORLD_FAILING, ...KIT_ONLY, "kit_bug", "spec_error", "exists", "no_theme", "studio"]);
 
 /** Does this finding stop a PASS? (Notes such as offset_size never do.) */
 export const isFailing = (code) => FAILS.has(code);
@@ -39,6 +41,7 @@ export function nextFor(issue) {
     case "world_footprint": return `shorten the text in ${p}, or lower its TextSize (not under 12)`;
     case "world_input": return `move ${p} into StarterGui and set its Adornee to the part`;
     case "world_no_limit": return `set ${p}.MaxDistance (60 for a nameplate, 200 for a marker)`;
+    case "window_overlap": return "build both Panels in one uikit build (the kit lays them side by side), or put their content in one Panel";
     default: return issue.next ?? `fix ${p}`;
   }
 }

@@ -12,7 +12,7 @@
  *                             MaxDistance of the lower-priority GUI (Marker over Nameplate over Sign)
  *   world_footprint, world_text_small   "shorten" (the compile already stepped the text down)
  */
-import { nextFor } from "./report.mjs";
+import { nextFor, KIT_ONLY } from "./report.mjs";
 import { WORLD, raiseFor } from "./world.mjs";
 
 export const MAX_SPACING = 2;
@@ -51,8 +51,8 @@ export function repair(findings, roots, kit, opts, { last = false, world = [] } 
   let changed = false;
   for (const f of findings) {
     const loc = locate(roots, f.path);
-    // An overlap names two GUIs, and either one may be this build's.
-    if (!loc && f.code !== "world_overlap") {
+    // An overlap names two GUIs, and either one may be this build's. A kit-only finding has no repair: it keeps its advice.
+    if ((!loc && f.code !== "world_overlap") || KIT_ONLY.includes(f.code)) {
       needs.push({ ...f, next: nextFor({ ...f, say: f.detail }) });
       continue;
     }
