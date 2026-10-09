@@ -10,6 +10,7 @@ import { validate } from "../lib/uikit/validate.mjs";
 import { checkScreenRoot, SCREENS, SPACING } from "../lib/uikit/verify.mjs";
 import { layout } from "../lib/uikit/layout.mjs";
 import { lintNotes } from "./uikit-helpers.mjs";
+import { H11_target1_b0 } from "./uikit-heldout-specs.mjs";
 
 const CN = "candy-night";
 function build(spec, th = CN) {
@@ -155,4 +156,64 @@ test("Gacha Gold keeps its cards with a Buy each (no detail pane)", () => {
   const { nodes } = build(shopOf(GOODS), "gacha-gold");
   assert.deepEqual(tagged(nodes, "Shop/Pane"), []);
   assert.equal(tagged(nodes, "ItemGrid/Buy").length, 6);
+});
+
+// Fix round 3, step 3 (H11; owner ruling 1): ItemGrid `each` puts a Button on every card (an inventory: Sell on each
+// pet), and a card with a state keeps its price beside the state chip.
+const PETS = H11_target1_b0.spec[0].content[1].items; // 8 pets, the first 3 equipped, Koala SHINY
+const sellShop = (extra = {}) => shopOf(PETS, { grid: { buy: "Sell", each: true }, title: "My Pets", ...extra });
+
+test("with each: true a Candy shop has no detail pane, the grid takes the content width, and every card holds a Button labelled with `buy` (Sell), an EQUIPPED card too", () => {
+  const { nodes } = build(sellShop());
+  assert.deepEqual(tagged(nodes, "Shop/Pane"), []);
+  const grid = tagged(nodes, "ItemGrid/ItemGrid")[0], row = tagged(nodes, "Shop/Row")[0];
+  assert.equal(grid.props.Size[0], 1);
+  const cards = tagged(nodes, "ItemGrid/Card");
+  assert.equal(cards.length, 8);
+  for (const c of cards) {
+    const sells = deepUnder(nodes, c).filter((n) => n.class === "TextButton");
+    assert.deepEqual(sells.map((b) => [b.name, b.props.Text]), [["Sell", "Sell"]], c.name);
+  }
+  assert.equal(nodes.filter((n) => n.class === "TextButton" && n.props.Text === "Sell").length, 8);
+  assert.deepEqual(tagged(nodes, "ItemGrid/Name").map((n) => n.props.Text), PETS.map((p) => p.name));
+  assert.ok(row);
+  const out = layout(nodes, HD);
+  for (const b of nodes.filter((n) => n.class === "TextButton")) {
+    const r = out.rects.get(b.id);
+    assert.ok(r.r - r.l >= 44 && r.b - r.t >= 44, b.id);
+  }
+});
+
+test("a card with a state shows its price chip beside the state chip, in pane mode and in each mode", () => {
+  for (const each of [false, true]) {
+    const { nodes } = build(shopOf(PETS, { grid: { buy: "Sell", each } }));
+    const puppy = tagged(nodes, "ItemGrid/Card").find((c) => c.name === "Puppy");
+    const tags = deepUnder(nodes, puppy).filter((n) => n.parent === `${puppy.id}.Tags` && n.class === "TextLabel");
+    assert.deepEqual(tags.map((n) => n.props.Text), ["50 Coins", "EQUIPPED"], `each ${each}`);
+    const koala = tagged(nodes, "ItemGrid/Card").find((c) => c.name === "Koala");
+    assert.deepEqual(deepUnder(nodes, koala).filter((n) => n.parent === `${koala.id}.Tags` && n.class === "TextLabel").map((n) => n.props.Text), ["500 Coins", "SHINY"], `each ${each}`);
+  }
+});
+
+test("with each: true no Button is primary on a card; a primary elsewhere in the Panel stays primary", () => {
+  const theme = loadTheme(CN);
+  const spec = { ...sellShop(), content: [...sellShop().content, { use: "Group", content: [{ use: "Button", label: "Equip Best", style: "primary" }] }] };
+  const { nodes, kit } = build(spec);
+  const primaries = nodes.filter((n) => n.class === "TextButton" && n.props.BackgroundColor3 === theme.color.primary);
+  assert.deepEqual(primaries.map((n) => n.props.Text), ["Equip Best"]);
+  assert.ok(!kit.fixed.some((f) => /Equip Best.*secondary/.test(f)), JSON.stringify(kit.fixed));
+  assert.ok(!kit.fixed.some((f) => /detail pane/.test(f)), JSON.stringify(kit.fixed));
+});
+
+test("each is ignored by After Hours (its ledger has a tape per row) and Gacha Gold (a Buy per card already); the reply doesn't mention it", () => {
+  for (const th of ["after-hours", "gacha-gold"]) {
+    const theme = loadTheme(th);
+    const plain = validate(shopOf(PETS, { grid: { buy: "Sell" }, title: "My Pets" }), theme), each = validate(sellShop(), theme);
+    const a = makeKit(theme), b = makeKit(theme);
+    const x = compilePanel(plain.nodes[0], a), y = compilePanel(each.nodes[0], b);
+    const strip = (nodes) => nodes.slice(1).map((n) => [n.id, n.props]);
+    assert.deepEqual(strip(y.nodes), strip(x.nodes), th);
+    assert.deepEqual(b.fixed, a.fixed, th);
+    assert.ok(!b.fixed.some((f) => /each/.test(f)), th);
+  }
 });

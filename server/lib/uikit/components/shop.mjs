@@ -11,12 +11,15 @@
  * script, so the pane is static. Columns: three while every card's text fits,
  * fewer when not; the stage grows or shrinks so the window holds as many whole
  * rows as the room allows (at least a STAGE_MIN stage each), and it scrolls.
+ * With `each` (an inventory) there is no pane: the grid takes the row and
+ * every card ends with its own `buy` Button (Locked for a locked item). A
+ * card's tags row is its price, then its state or badge.
  */
 import { addPiece, scaleOf, nameOf, padding, list, r5 } from "./kit.mjs";
 import { pascal } from "../nodes.mjs";
 import { Button } from "./button.mjs";
 import { rarityRole } from "../theme.mjs";
-import { KEEP, ROW_GAP, ICON, GLYPH, CHIP_PAD, ASSET, LOCK, STATE_LABEL, priceOf, chips, down5, roomOf } from "./itemgrid.mjs";
+import { KEEP, ROW_GAP, ICON, GLYPH, CHIP_PAD, ASSET, LOCK, STATE_LABEL, priceOf, tagChips, down5, roomOf } from "./itemgrid.mjs";
 import { drawIcon, drawToken, glyphOf, tokensFor } from "./icon.mjs";
 
 const PANE = 0.34; // the detail pane's share of the content row (DESIGN.md: 34%)
@@ -26,6 +29,13 @@ const ART = 0.85; // the pane's icon, a share of its stage (DESIGN.md)
 const BAR = 6; // scroll bar thickness, px
 
 const tierName = (r) => `${r[0].toUpperCase()}${r.slice(1)}`;
+const plainOf = (kit) => (kit.theme.color.plain ? "plain" : "secondary");
+
+/** The Button an `each` card ends with: the grid's `buy` (drawn as the theme draws a secondary Button in a panel), or Locked. */
+function actionOf(it, n, kit) {
+  if (it.state === "locked") return { use: "Button", label: "Locked", icon: LOCK, style: plainOf(kit), at: `${n.at}.items` };
+  return { use: "Button", label: n.buy, style: kit.theme.layout.buttons?.inPanel?.secondary ?? "secondary", at: `${n.at}.buy` };
+}
 
 /** The card at `cols` columns of a grid `cw` px wide (less its scroll bar), or the first thing that doesn't fit ({misfit}). */
 function cardAt(cols, cw, items, n, kit) {
@@ -41,14 +51,19 @@ function cardAt(cols, cw, items, n, kit) {
     if (!kit.fits("title", it.name, inner, sizes.name)) return { misfit: { at: `${n.at}.items[${i}].name`, what: `"${it.name}"`, role: "title", text: it.name, inner } };
     const st = STATE_LABEL[it.state];
     if (st && kit.width("caption", st, sizes.badge) + 2 * CHIP_PAD > inner) return { misfit: { at: `${n.at}.items[${i}].state`, what: `the "${st}" chip` } };
-    const cs = st ? [] : chips(it, kit, sizes);
-    if (cs.reduce((s, c) => s + c.w, 0) + gap * (cs.length - 1) > inner) return { misfit: { at: `${n.at}.items[${i}]`, what: `the price and badge of "${it.name}"` } };
+    const cs = tagChips(it, kit, sizes);
+    if (cs.reduce((s, c) => s + c.w, 0) + gap * (cs.length - 1) > inner) return { misfit: { at: `${n.at}.items[${i}]`, what: `the price and ${st ? "state" : "badge"} of "${it.name}"` } };
+    if (n.each) {
+      const b = actionOf(it, n, kit);
+      const padX = Math.max(kit.sp.inset(kit.skin.textStrokePx("button")), 0.75 * kit.size("button"));
+      if (kit.width("button", b.label, kit.size("button")) + 2 * padX > inner) return { misfit: { at: b.at, what: `the "${b.label}" button` } };
+    }
   }
   const ink = Math.max(kit.skin.textStrokePx("number"), kit.skin.textStrokePx("caption"));
   const chipH = kit.line(Math.max(sizes.price, sizes.badge)) + 2 * (kit.sp.inset(ink) + 0.25);
   const tags = items.some((it) => it.price !== undefined || it.badge || STATE_LABEL[it.state]);
-  // Without the stage: padding, the gap under the stage, the name and the tags row.
-  const fixedH = 2 * pad + gap + kit.line(sizes.name) + (tags ? gap + chipH : 0);
+  // Without the stage: padding, the gap under the stage, the name, the tags row and (each) the action row.
+  const fixedH = 2 * pad + gap + kit.line(sizes.name) + (tags ? gap + chipH : 0) + (n.each ? gap + kit.sp.target : 0);
   return { cols, w, pad, gap, gx, inner, sizes, chipH, tags, fixedH };
 }
 
@@ -85,8 +100,8 @@ export const Shop = {
   measure(n, kit, availW) {
     const items = n.items.slice(0, KEEP);
     const sb = BAR + 2; // the scroll bar's room on the grid's right
-    const gC = kit.gap("m"); // between the grid and the pane
-    const paneW = PANE * availW;
+    const gC = n.each ? 0 : kit.gap("m"); // between the grid and the pane
+    const paneW = n.each ? 0 : PANE * availW;
     const gridW = availW - paneW - gC;
     const cap = kit.opts.cols?.[n.at] ?? Infinity; // a repair: fewer columns than the last build
     const want = Math.min(cap, MAX_COLS);
@@ -103,8 +118,8 @@ export const Shop = {
       return { w: availW, h: 0, k: 0, flex: true, minH: 0, failed: true };
     }
     const sel = Math.min(n.selected ?? 1, items.length) - 1;
-    const pane = paneOf(items[sel], n, kit, paneW);
-    const paneMin = pane.fixedH + STAGE_MIN;
+    const pane = n.each ? null : paneOf(items[sel], n, kit, paneW);
+    const paneMin = pane ? pane.fixedH + STAGE_MIN : 0;
     const minH = Math.max(card.fixedH + STAGE_MIN, paneMin);
     const need = Math.ceil(items.length / card.cols);
     /** The row in a room `roomH` px tall: as many whole rows as fit with a stage of at least STAGE_MIN, stages as big as the room allows. */
@@ -119,7 +134,7 @@ export const Shop = {
       const h = Math.max(gridH, paneMin);
       return {
         w: availW, h, k: 0, flex: true, minH, fit, card: c, cols: c.cols, want: MAX_COLS, shown: k, rows: need, scroll: k < need,
-        gridH, gridW, paneW, gC, sb, items, sel, pane: { ...pane, stage: Math.min(pane.inner, h - pane.fixedH) },
+        gridH, gridW, paneW, gC, sb, items, sel, pane: pane && { ...pane, stage: Math.min(pane.inner, h - pane.fixedH) },
       };
     };
     return fit(Infinity);
@@ -163,8 +178,9 @@ export const Shop = {
     const tokens = tokensFor(m.items, kit);
     m.items.forEach((it, i) => {
       const tier = kit.theme.rarity && it.rarity ? rarityRole(it.rarity) : null;
+      const ring = !n.each && i === m.sel; // the selected card's white ring hides its rarity; an inventory selects nothing
       const card = addPiece(t, id, "Frame", pascal(it.name, "Item"), "ItemGrid/Card", { LayoutOrder: i + 1 },
-        kit.skin.fill("card", c.h, { edge: i === m.sel ? "text" : tier ?? undefined })); // the selected card's white ring hides its rarity
+        kit.skin.fill("card", c.h, { edge: ring ? "text" : tier ?? undefined }));
       padding(t, card, { l: c.pad, r: c.pad, t: c.pad, b: c.pad }, c.w, c.h);
       list(t, card, { vertical: true, gap: c.gap, along: ih, h: "Center", v: "Top" });
       const locked = it.state === "locked";
@@ -173,12 +189,18 @@ export const Shop = {
           room: c.pad - kit.sp.inset((kit.theme.stroke.card?.px ?? 2) + kit.skin.textStrokePx("title")) });
       kit.from(addPiece(t, card, "TextLabel", "Title", "ItemGrid/Name", { Size: scaleOf(c.inner, kit.line(c.sizes.name), c.inner, ih), LayoutOrder: 2 },
         kit.skin.text("title", locked ? "textDim" : "text", it.name)), `${n.at}.items[${i}].name`, it.name);
+      if (n.each) {
+        // The card's own action spans a clear row, so a short label in a full-width button reads as a bar (the lint's band rule).
+        const H = kit.sp.target;
+        const b = actionOf(it, n, kit);
+        const slot = addPiece(t, card, "Frame", "ActionRow", "ItemGrid/ActionRow", { Size: scaleOf(c.inner, H, c.inner, ih), LayoutOrder: 4 }, kit.skin.clear());
+        const bm = Button.measure(b, kit, c.inner);
+        Button.build(t, slot, b, kit, { w: c.inner, h: H, pw: c.inner, ph: H, m: { ...bm, natural: bm.w }, name: nameOf({}, b.label, "", "Buy"), tag: "ItemGrid/Buy" });
+      }
       if (!c.tags) return;
       const tags = addPiece(t, card, "Frame", "Tags", "ItemGrid/Tags", { Size: scaleOf(c.inner, c.chipH, c.inner, ih), LayoutOrder: 3 }, kit.skin.clear());
       list(t, tags, { vertical: false, gap: c.gap, along: c.inner, h: "Center", v: "Center" });
-      const st = STATE_LABEL[it.state];
-      const pills = st ? [{ name: "State", tag: "ItemGrid/State", role: "caption", text: st, S: c.sizes.badge, w: kit.width("caption", st, c.sizes.badge) + 2 * CHIP_PAD }] : chips(it, kit, c.sizes);
-      pills.forEach((ch, j) => {
+      tagChips(it, kit, c.sizes).forEach((ch, j) => {
         const chip = addPiece(t, tags, "TextLabel", ch.name, ch.tag, { Size: scaleOf(ch.w, c.chipH, c.inner, c.chipH), LayoutOrder: j + 1 },
           kit.skin.text(ch.role, "chipText", ch.text), kit.skin.fill("chip"));
         kit.from(chip, `${n.at}.items[${i}].${ch.name === "Price" ? "currency" : ch.name === "State" ? "state" : "badge"}`);
@@ -186,6 +208,7 @@ export const Shop = {
         padding(t, chip, { l: CHIP_PAD, r: CHIP_PAD, t: v, b: v }, ch.w, c.chipH);
       });
     });
+    if (n.each) return row;
     // Detail pane: the selected item, drawn the way a script would fill it.
     const p = m.pane;
     const it = m.items[m.sel];

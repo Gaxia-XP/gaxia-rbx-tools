@@ -75,6 +75,8 @@ const SPECS = {
   cn_shop30_rarity: { use: "Panel", name: "Eggs", title: "Egg Shop", size: "large", content: [{ use: "ItemGrid", selected: 4, items: items(30, (i) => ({
     name: `Orb ${i + 1}`, price: 250 * (i + 1), currency: "Gems", rarity: ["common", "uncommon", "rare", "epic", "legendary", "mythic"][i % 6], ...(i === 3 ? { state: "locked" } : i === 5 ? { state: "owned" } : {}) })) }] },
   cn_shop_tabs: { use: "Panel", name: "Eggs", title: "Egg Shop", size: "full", content: [{ use: "Tabs", tabs: ["Eggs", "Boosts", "Passes"] }, { use: "ItemGrid", items: items(9) }] },
+  // Fix round 3, step 3: H11's 8 pets (3 equipped, Koala SHINY) as an inventory with a Sell on each card.
+  cn_inventory_each: { use: "Panel", name: "Inventory", title: "My Pets", content: [{ use: "ItemGrid", buy: "Sell", each: true, items: H11_target1_b0.spec[0].content[1].items }] },
 };
 
 for (const th of THEMES) {

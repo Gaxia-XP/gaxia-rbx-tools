@@ -140,7 +140,8 @@ export function compilePanel(n, kit, slot = null) {
   // A theme whose shop has a detail pane draws a Panel holding an ItemGrid as its shop modal, whatever its size, and
   // the pane's Buy is the screen's one primary.
   const modal = L.shop === "detail" && n.content.some((c) => c.use === "ItemGrid");
-  onePrimary(n.content, kit, n.name, modal);
+  // An inventory (ItemGrid each) has no pane, so no Buy takes the screen's primary.
+  onePrimary(n.content, kit, n.name, modal && !n.content.some((c) => c.use === "ItemGrid" && c.each));
   plainInPanel(n.content, kit, n.name);
   n.content = runsOfRows(n.content);
   const C = contentOf(L);

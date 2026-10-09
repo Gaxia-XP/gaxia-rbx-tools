@@ -60,10 +60,11 @@ export const COMPONENTS = {
   },
   ItemGrid: {
     where: "inside",
-    about: "Every item of a shop, in one ItemGrid (it scrolls, up to 48). The theme lays them out: After Hours as a hairline list with a [ BUY ] tape per row; Candy Night as cards beside a detail pane with one Buy for the selected item (static: selecting needs a script). An item's rarity tints its card; its state is owned, equipped or locked.",
+    about: "Every item of a shop, in one ItemGrid (it scrolls, up to 48). After Hours: a hairline list, a [ BUY ] tape per row. Candy Night: cards beside a detail pane with one Buy for the selected item (static: selecting needs a script). each: true puts the buy button on every card (an inventory: Sell or Equip on each item). An item's rarity tints its card; its state is owned, equipped or locked.",
     slots: {
       items: { type: "items", max: 100, keep: 48, required: true },
       buy: text({ role: "button", default: "Buy" }),
+      each: { type: "bool", default: false },
       selected: { type: "tab", max: 48, default: 1 },
       name: name("the grid's name"),
     },

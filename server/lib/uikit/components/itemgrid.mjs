@@ -38,6 +38,14 @@ export function chips(it, kit, sizes) {
   return out;
 }
 
+/** A card's tags row: the price chip, then the state chip (owned, equipped) or else the badge. */
+export function tagChips(it, kit, sizes) {
+  const st = STATE_LABEL[it.state];
+  const cs = chips(it, kit, sizes);
+  if (!st) return cs;
+  return [...cs.filter((c) => c.name === "Price"), { name: "State", tag: "ItemGrid/State", role: "caption", text: st, S: sizes.badge, w: kit.width("caption", st, sizes.badge) + 2 * CHIP_PAD }];
+}
+
 /** The card's shape at width cardW, or the first thing that doesn't fit it ({misfit}). */
 function cardAt(cardW, items, n, kit) {
   const k = kit.skin.strokePx("secondary");
