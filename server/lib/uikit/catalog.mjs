@@ -7,7 +7,7 @@
  * where: "top" = top level only, "inside" = only in a content list,
  * "both" = either, "world" = top level, attached to a part or model.
  */
-import { listThemes, RARITY } from "./theme.mjs";
+import { listThemes, RARITY, BUTTON_COLORS } from "./theme.mjs";
 
 export const ZONES = Object.freeze(["top-left", "top-center", "top-right", "left", "right", "bottom-center"]);
 export const ITEM_STATES = Object.freeze(["owned", "equipped", "locked"]);
@@ -36,10 +36,11 @@ export const COMPONENTS = {
   },
   Button: {
     where: "both",
-    about: "A button. At the top level it goes on the HUD in a zone.",
+    about: "A button. At the top level it goes on the HUD in a zone. Set color only when the user names the button's colour.",
     slots: {
       label: text({ role: "button", required: true }),
       style: { type: "enum", values: ["primary", "secondary", "danger", "premium"], default: "secondary" },
+      color: { type: "enum", values: BUTTON_COLORS },
       icon: { type: "icon" },
       zone: { type: "zone", default: "bottom-center" },
       name: name("the button's name"),

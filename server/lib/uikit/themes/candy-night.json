@@ -6,6 +6,7 @@
   "license": "Gaxia Studio's own preset, written in Google's DESIGN.md format (Apache-2.0 format specification); no third-party look copied"
  },
  "deviations": [
+  "A button whose colour the user names keeps it inside a panel (drawn with the theme's nearest button colour).",
   "Three or more items of one grid with the same emoji get drawn tokens (capsules in the theme's own colours) instead of one picture repeated.",
   "Signs are boards in the panel look (lit from above, a rim inside, the title on a header pill) and nameplates and markers get the same rim and light; the preset has no sign or world plate.",
   "Meter tracks draw a 1.5 px rim stroke inside, so a sunken track shows on the surface hud chip (1.11:1 without it).",
@@ -237,6 +238,7 @@
   "list": "cards",
   "tabs": "segments",
   "buttons": {
+   "colors": {"red": "danger", "orange": "secondary", "yellow": "secondary", "gold": "secondary", "green": "primary", "lime": "primary", "purple": "plain"},
    "column": "fill",
    "inPanel": {
     "secondary": "plain",

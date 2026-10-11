@@ -218,6 +218,7 @@
   "shop": "grid",
   "list": "cards",
   "buttons": {
+   "colors": {"red": "danger", "green": "primary", "lime": "primary", "blue": "secondary", "gold": "premium", "yellow": "premium"},
    "column": "fill"
   }
  },

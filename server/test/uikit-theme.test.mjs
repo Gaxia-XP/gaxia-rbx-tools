@@ -254,3 +254,23 @@ test("checkTheme refuses a layout it can't place: an unknown anchor, a left pane
   raw.layout.panel = { anchor: "top" };
   assert.equal(problemsAbout(raw, /^layout\.panel/).length, 1);
 });
+
+// Fix round 3, step 4: a named button colour is drawn with a fill the theme already has, never a new hex (the bench's
+// G3 palette is the theme file's hexes plus DESIGN.md's).
+test("every colour word a theme maps resolves to a fill whose hexes are already in that theme file", async () => {
+  const { BUTTON_COLORS } = await import("../lib/uikit/theme.mjs");
+  for (const name of listThemes()) {
+    const t = loadTheme(name);
+    const map = t.layout.buttons?.colors ?? {};
+    assert.ok(Object.keys(map).length > 0, name);
+    const hexes = new Set(Object.values(t.raw.colors).map((h) => h.toUpperCase()));
+    const cap = (k) => `${k[0].toUpperCase()}${k.slice(1)}`;
+    for (const [word, kind] of Object.entries(map)) {
+      assert.ok(BUTTON_COLORS.includes(word), `${name} ${word}`);
+      for (const role of [kind, `on${cap(kind)}`]) assert.ok(hexes.has(t.color[role]), `${name} ${word} -> ${role} ${t.color[role]}`);
+    }
+  }
+  const raw = afterHours();
+  raw.layout.buttons = { ...raw.layout.buttons, colors: { red: "plain", teal: "primary" } };
+  assert.equal(problemsAbout(raw, /layout\.buttons\.colors/).length, 1);
+});

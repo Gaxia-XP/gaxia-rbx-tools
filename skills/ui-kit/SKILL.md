@@ -10,7 +10,7 @@ You pick components and write text. `uikit` sets every number, builds, checks an
 
 ## Gates
 
-1. **Catalog first.** Call `uikit catalog` once. Use only its components and slots. Never give a position, size, colour or font.
+1. **Catalog first.** Call `uikit catalog` once. Use only its components and slots. Never give a position, size or font; set `color` only to a colour the user names.
    - Give each item an `icon`: an emoji of the thing (🔦, 🥚). One shop: one ItemGrid.
    - A shop with tabs: a Panel with `"size": "full"`. A dialog: a small Panel with a Text and a Group of one or two Buttons.
 2. **Theme from DESIGN.md.** Use the theme the game's DESIGN.md names (`after-hours`, `candy-night` or `gacha-gold`). None named: ask the user. Pass `theme` on the place's first build.
@@ -41,7 +41,7 @@ Your last message: `tell_user` word for word, then `Fixed: <fixed, or none>. Ope
 
 | Thought | Instead |
 |---|---|
-| "I'll set this colour or size myself." | The theme decides. If it looks wrong, tell the user. |
+| "I'll set a size myself." | The theme decides. If it looks wrong, tell the user. |
 | "The `next` looks wrong." | Do it exactly: the kit measured it. |
-| "I'll patch it with `ui` or `instance`." | Hand edits get flagged and can be lost. Change the spec. |
-| "One more build will pass." | After 3 NEEDS replies, report the open issues instead. |
+| "I'll patch it with `ui` or `instance`." | Hand edits get flagged or lost. Change the spec. |
+| "One more build will pass." | After 3 NEEDS, report the open issues. |

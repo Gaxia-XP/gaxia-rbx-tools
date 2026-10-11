@@ -92,7 +92,7 @@ function plainInPanel(nodes, kit, where) {
   const walk = (list) => {
     for (const c of list) {
       const b = c.use === "Button" ? c : c.use === "ListRow" ? c.action : null;
-      if (b && map[b.style]) {
+      if (b && map[b.style] && !kit.theme.layout.buttons?.colors?.[b.color]) {
         b.style = map[b.style];
         turned.push(`"${b.label}"`);
       }

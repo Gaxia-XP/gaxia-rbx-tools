@@ -7,6 +7,7 @@
   "license": "Gaxia Studio's own preset, adapted from Leonxlnx/taste-skill brutalist-skill (MIT, Copyright (c) 2026 Leonxlnx); see SOURCES.md and sources/LICENSE beside DESIGN.md"
  },
  "deviations": [
+  "A button whose colour the user names is drawn with the theme's nearest tape: red is the hazard tape, even when it isn't the primary.",
   "Icons in a spec are left out (DESIGN.md: Iconography: None) and the build says so.",
   "Panel widths keep the kit's small/medium/large classes (0.45/0.6/0.75; a shop 0.9) at the card's left 5% anchor.",
   "No tilt: every tape stays at Rotation 0 (the card tilts some tapes by 2 degrees).",
@@ -159,6 +160,7 @@
   "shop": "ledger",
   "list": "hairline",
   "buttons": {
+   "colors": {"red": "primary", "white": "secondary", "grey": "secondary"},
    "column": "fit"
   }
  },

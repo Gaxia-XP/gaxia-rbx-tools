@@ -469,3 +469,50 @@ test("a Panel's room error offers a second Panel beside it, never 'another Panel
   assert.deepEqual(kit.errors, []);
   assert.deepEqual(checkScreenRoots(roots), []);
 });
+
+// Fix round 3, step 4 (H11; owner ruling 3): a colour the user names wins over the plain-in-panel rule, drawn with a
+// button colour already in the theme; when the theme has none for that word, the kit keeps the style and says so.
+const sellAll = (color, style = "danger") => ({ use: "Panel", name: "Pets", title: "My Pets", content: [
+  { use: "Text", text: "8/50 Pets" },
+  { use: "Group", content: [{ use: "Button", label: "Equip Best", style: "primary" }, { use: "Button", label: "Sell All", style, ...(color ? { color } : {}) }] }] });
+
+test("a Button with color red in a Candy panel draws the theme's red fill (#D42F48, the danger fill) and is not turned plain; fixed doesn't call it plain", () => {
+  const { nodes, kit, theme } = build(sellAll("red"), "candy-night");
+  const b = nodes.find((n) => n.name === "SellAllButton");
+  assert.equal(b.props.BackgroundColor3, "#D42F48");
+  assert.equal(b.props.BackgroundColor3, theme.colors.error);
+  assert.equal(b.props.TextColor3, theme.colors["on-error"]);
+  assert.equal(nodes.find((n) => n.name === "EquipBestButton").props.BackgroundColor3, theme.colors.primary);
+  assert.ok(!kit.fixed.some((f) => /Sell All.*plain/.test(f)), JSON.stringify(kit.fixed));
+  assert.deepEqual(checkScreenRoot(nodes), []);
+  // A secondary named red is red too: the colour changes the fill, not the style.
+  const sec = build(sellAll("red", "secondary"), "candy-night");
+  assert.equal(sec.nodes.find((n) => n.name === "SellAllButton").props.BackgroundColor3, theme.colors.error);
+});
+
+test("color blue in Candy Night: drawn by its style, and fixed says the theme has no blue button", () => {
+  const { nodes, kit, theme } = build(sellAll("blue"), "candy-night");
+  assert.equal(nodes.find((n) => n.name === "SellAllButton").props.BackgroundColor3, theme.colors["surface-raised"]);
+  assert.ok(kit.fixed.includes('Candy Night has no blue button; "Sell All" is drawn plain'), JSON.stringify(kit.fixed));
+});
+
+test("After Hours: color red on a secondary tape draws the hazard tape (the theme's one red); the style, and one primary per screen, stay", () => {
+  const theme = loadTheme("after-hours");
+  const { nodes, kit } = build({ use: "Panel", name: "Menu", title: "Menu", content: [
+    { use: "Button", label: "Resume", style: "primary" }, { use: "Button", label: "Abort", color: "red" }, { use: "Button", label: "Quit", style: "primary" }] }, "after-hours");
+  const fill = (label) => nodes.find((n) => n.class === "TextButton" && n.props.Text.includes(label.toUpperCase())).props.BackgroundColor3;
+  assert.equal(fill("Abort"), theme.colors.hazard);
+  assert.equal(fill("Resume"), theme.colors.hazard);
+  assert.equal(fill("Quit"), theme.colors.paper); // the second primary still turns secondary
+  assert.ok(kit.fixed.some((f) => /"Quit" is secondary/.test(f)), JSON.stringify(kit.fixed));
+  assert.deepEqual(checkScreenRoot(nodes), []);
+});
+
+test("a HUD Button with a named colour is drawn in it too (Gacha Gold gold is its premium fill)", async () => {
+  const { compile } = await import("../lib/uikit/compile.mjs");
+  const theme = loadTheme("gacha-gold");
+  const v = validate([{ use: "Button", label: "Shop", color: "gold", zone: "right" }], theme);
+  assert.deepEqual(v.errors, []);
+  const { roots } = compile(v.nodes, theme);
+  assert.equal(roots[0].nodes.find((n) => n.class === "TextButton").props.BackgroundColor3, theme.colors.gold);
+});

@@ -13,6 +13,9 @@ import { FONTS } from "./metrics.mjs";
 
 const DIR = new URL("./themes/", import.meta.url);
 
+/** The colour words a Button's `color` may name, and the button fills a theme maps them to (layout.buttons.colors). */
+export const BUTTON_COLORS = Object.freeze(["red", "orange", "yellow", "gold", "green", "lime", "blue", "purple", "pink", "white", "black", "grey"]);
+export const BUTTON_FILLS = Object.freeze(["primary", "secondary", "danger", "premium", "plain"]);
 export const REQUIRED_ROLES = Object.freeze([
   "surface", "raised", "text", "textDim", "primary", "onPrimary", "secondary", "onSecondary", "danger", "onDanger",
   "chip", "chipText", "hud", "hudText", "hudTextDim", "track", "health", "energy", "xp", "custom",
@@ -112,6 +115,11 @@ export function checkTheme(raw) {
   const B = L.buttons;
   if (B != null && !(["fill", "fit"].includes(B.column) && Object.entries(B.inPanel ?? {}).every(([k, v]) => ["secondary", "danger"].includes(k) && v === "plain"))) {
     out.push("layout.buttons: column fill or fit; inPanel maps secondary or danger to plain");
+  }
+  // A colour the user names is drawn with a button fill the theme already has (never a new hex).
+  const CB = B?.colors;
+  if (CB != null && !(typeof CB === "object" && Object.entries(CB).every(([w, k]) => BUTTON_COLORS.includes(w) && BUTTON_FILLS.includes(k) && hex(k) && hex(`on${k[0].toUpperCase()}${k.slice(1)}`)))) {
+    out.push(`layout.buttons.colors: maps colour words (${BUTTON_COLORS.join(", ")}) to a button fill the theme has (${BUTTON_FILLS.join(", ")})`);
   }
   if (Object.keys(B?.inPanel ?? {}).length && !(hex("plain") && hex("onPlain") && hex("plainEdge"))) out.push("layout.buttons.inPanel: a plain button needs the roles plain, onPlain and plainEdge");
   const ts = raw.textStroke;

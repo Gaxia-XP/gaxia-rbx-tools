@@ -16,6 +16,8 @@ function faceOf(n, kit) {
   return { label: label.text, icon: glyph.text || undefined, found: [...label.found, ...glyph.found] };
 }
 const shown = (f) => (f.icon && !ASSET.test(f.icon) ? `${f.icon} ${f.label}` : f.label);
+/** The fill a button is drawn with: the theme's button for the colour the user named, else its style's. */
+const fillOf = (n, kit) => kit.theme.layout.buttons?.colors?.[n.color] ?? n.style;
 
 export const Button = {
   measure(n, kit, availW) {
@@ -34,7 +36,7 @@ export const Button = {
       }
       w = availW;
     }
-    return { w, h, k: kit.skin.strokePx(n.style), S, padX, icon, iconGap, natural: w };
+    return { w, h, k: kit.skin.strokePx(fillOf(n, kit)), S, padX, icon, iconGap, natural: w };
   },
   /** f: {w, h, pw, ph, order, m (the measure), name?, tag?} */
   build(t, parent, n, kit, f) {
@@ -42,10 +44,14 @@ export const Button = {
     const face = faceOf(n, kit);
     const note = `Button "${n.label}": ${face.found.join(" ")} left out (Roblox draws it on its own box)`;
     if (face.found.length && !kit.fixed.includes(note)) kit.fixed.push(note);
+    const fill = fillOf(n, kit);
+    // A colour the theme has no button for: the style's colour, said once.
+    const missing = n.color && fill === n.style && !kit.theme.layout.buttons?.colors?.[n.color] ? `${kit.theme.title} has no ${n.color} button; "${n.label}" is drawn ${n.style}` : null;
+    if (missing && !kit.fixed.includes(missing)) kit.fixed.push(missing);
     const id = addPiece(t, parent, "TextButton", f.name ?? nameOf(n, n.label, "Button", "Button"), f.tag ?? "Button/Button",
       { Size: scaleOf(f.w, f.h, f.pw, f.ph), LayoutOrder: f.order ?? 0, AutoButtonColor: true, ...(f.place ?? {}) },
-      kit.skin.text("button", ON[n.style], shown(face)),
-      kit.skin.fill(n.style, f.h));
+      kit.skin.text("button", ON[fill], shown(face)),
+      kit.skin.fill(fill, f.h));
     const v = (f.h - kit.line(m.S)) / 2;
     // A button stretched past its label's width (a column that fills) keeps its icon beside the label, both centred.
     const extra = m.icon ? Math.max(0, f.w - m.natural) / 2 : 0;
