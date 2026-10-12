@@ -53,7 +53,8 @@ export function faceGeometry(target, face) {
   return { centre: toWorld(target.pos, target.rot, centre), normal, corners };
 }
 
-const READ_MIN = 6; // studs: the nearest a sign reads from before the kit asks for shorter text
+const READ_NEAR = 6; // studs: the nearest a sign reads from before it reads from nearer still or drops its lines' emoji
+const READ_MIN = 4; // studs: the nearest a sign reads from (12 px there); lines that still don't fit are left out
 
 // A price list: two lines or more, every one ending in a number, optionally followed by one word of at most 8 letters
 // ("Taffy 10", "Gummy Bear 8 Gems"). The rule is about the text's shape: the name and the price are drawn apart.
@@ -100,7 +101,7 @@ function planAt(d, cols, n, fw, fh, theme, kit, pills = true) {
   // keeps the touch inset, its stroke included.
   const rim = Math.round((kit.skin.innerPx("sign") * (L - 1)) / WORLD.minPx);
   const strokes = Math.max(...["title", "display", "body", "number"].map((r) => kit.skin.textStrokePx(r)));
-  const pad = Math.max(Math.ceil(0.4 * L), rim ? rim + WORLD.gap + strokes : 0), gap = ledger ? Math.max(WORLD.gap, Math.ceil(0.12 * L)) : Math.ceil(0.25 * L), colGap = L;
+  const pad = Math.max(Math.ceil(0.4 * L), rim ? rim + WORLD.gap + strokes : 0), gap = Math.max(WORLD.gap + 1, Math.ceil((ledger ? 0.12 : 0.25) * L)), colGap = L; // + 1: Scale rounding never draws it under
   const lines = n.lines ?? [];
   const prices = priceRows(lines);
   const room = W - 2 * pad, colW = (room - (cols - 1) * colGap) / cols;
@@ -151,12 +152,12 @@ export function compileSign(n, target, kit) {
   const asked = n;
   const f = FACES[n.face];
   const fw = target.size[AXIS[f.canvas[0]]], fh = target.size[AXIS[f.canvas[1]]];
-  // The largest read distance, down to READ_MIN, at which every line fits; two columns when one won't. A board's
-  // price pills go only when no distance fits them.
-  const search = (m) => {
+  // The largest read distance, down to `lo`, at which every line fits; two columns when one won't. A board's price
+  // pills go only when no distance fits them.
+  const search = (m, lo) => {
     const count = (m.lines ?? []).length;
     for (const pills of [true, false]) {
-      for (let d = m.read_distance; d >= Math.min(READ_MIN, m.read_distance); d -= 0.5) {
+      for (let d = m.read_distance; d >= Math.min(lo, m.read_distance); d -= 0.5) {
         for (const cols of count >= 4 ? [1, 2] : [1]) {
           const p = planAt(d, cols, m, fw, fh, theme, kit, pills);
           if (!p.problems.length) return p;
@@ -165,27 +166,43 @@ export function compileSign(n, target, kit) {
     }
     return null;
   };
-  let plan = search(n);
   // A sign that doesn't fit first drops the emoji its lines start with (names and prices stay), before it asks for
-  // fewer lines: told to cut lines, a model packed items into emoji-only lines and lost their names.
+  // fewer lines: told to cut lines, a model packed items into emoji-only lines and lost their names. Both are tried
+  // down to READ_NEAR first, then down to READ_MIN.
   const bare = (n.lines ?? []).map((s) => s.replace(LEAD_EMOJI, ""));
-  if (!plan && bare.some((s, i) => s !== n.lines[i] && s.trim())) {
-    const m = { ...n, lines: bare.map((s, i) => (s.trim() ? s : n.lines[i])) };
-    plan = search(m);
+  const stripped = bare.some((s, i) => s !== n.lines[i] && s.trim()) ? { ...n, lines: bare.map((s, i) => (s.trim() ? s : n.lines[i])) } : null;
+  let plan = null;
+  for (const lo of [READ_NEAR, READ_MIN]) {
+    plan = search(n, lo);
+    if (plan) break;
+    plan = stripped && search(stripped, lo);
     if (plan) {
       kit.fixed.push(`${n.name ?? "Sign"}: the emoji at the start of its lines left out so every line fits the ${n.face} face`);
+      n = stripped;
+      break;
+    }
+  }
+  // Lines that still don't fit go from the end, named in left_out (fix round 3: told "use fewer lines", models cut
+  // rules silently). Only a title (and subtitle) that doesn't fit on its own is an error.
+  let cut = false;
+  for (let k = (n.lines ?? []).length - 1; !plan && k >= 0; k--) {
+    const m = { ...n, lines: n.lines.slice(0, k) };
+    plan = search(m, READ_MIN);
+    if (plan) {
+      kit.leftOut.push({ what: `lines ${n.lines.slice(k).map((s) => `"${s}"`).join(", ")}`, why: `they don't fit the ${n.face} face` });
       n = m;
+      cut = true;
     }
   }
   const lines = n.lines ?? [];
   const fitted = Boolean(plan);
   if (!plan) {
-    plan = planAt(Math.min(READ_MIN, n.read_distance), 1, n, fw, fh, theme, kit);
+    plan = planAt(Math.min(READ_MIN, n.read_distance), 1, { ...n, lines: [] }, fw, fh, theme, kit);
     for (const e of plan.problems) kit.error(e.at, e.problem, e.fix);
   }
   const { d, cols, pps, L, T, W, H, pad, gap, colGap, colW, perCol, ledger, board, prices, rowH } = plan;
   if (fitted && (d < n.read_distance || cols > 1)) {
-    kit.fixed.push(`${n.name ?? "Sign"}: reads from ${d} studs${cols > 1 ? " in two columns" : ""} so every line fits the ${n.face} face`);
+    kit.fixed.push(`${n.name ?? "Sign"}: reads from ${d} studs${cols > 1 ? " in two columns" : ""} so ${cut ? "the rest fits" : "every line fits"} the ${n.face} face`);
   }
   if (fitted && board && prices && !plan.pilled) kit.fixed.push(`${n.name ?? "Sign"}: prices without their pills so every line fits the ${n.face} face`);
   const name = n.name ?? "Sign";
@@ -211,7 +228,8 @@ export function compileSign(n, target, kit) {
   // The title: a line (left in a ledger) or on a header pill.
   if (board) {
     // At least 55% of the board's width: a narrower pill over short lines leaves the board looking empty (and lopsided).
-    const tw = kit.width(plan.titleRole, n.title, T), ph = kit.line(T) + 2 * plan.tp, pw = Math.max(tw + 2 * plan.pillX, 0.55 * cw);
+    // Read from near (a small title), no wider than 1.8 times its title: a wide bar under half full is lopsided too.
+    const tw = kit.width(plan.titleRole, n.title, T), ph = kit.line(T) + 2 * plan.tp, pw = Math.max(tw + 2 * plan.pillX, Math.min(0.55 * cw, 1.8 * tw));
     const pill = addPiece(t, boardId, "Frame", "TitlePill", "Sign/TitlePill", { Size: scaleOf(pw, ph, cw, ch), LayoutOrder: order++ }, skin.fill("banner"));
     label(pill, "Title", "Sign/Title", { Size: scaleOf(tw, kit.line(T), pw, ph), Position: [0.5, 0, 0.5, 0], AnchorPoint: [0.5, 0.5] }, plan.titleRole, "text", n.title, T, "Center");
   } else {

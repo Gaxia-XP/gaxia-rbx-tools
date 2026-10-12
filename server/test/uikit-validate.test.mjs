@@ -87,10 +87,10 @@ test("enums list their values; numbers are range-checked", () => {
   assert.match(errorsOf({ use: "Panel", name: "A", title: "A", content: [{ use: "ItemGrid", items: [{ name: "X", price: "abc" }] }] })[0].problem, /price "abc" is not a number/);
 });
 
-test("required slots, the marker's label-or-icon rule, the sign's 8 lines", () => {
+test("required slots, the marker's label-or-icon rule, the sign's 12 lines (fix round 3, step 13: was 8)", () => {
   assert.match(errorsOf({ use: "Panel", name: "Shop" })[0].problem, /Panel needs title/);
   assert.match(errorsOf({ use: "Marker", adornee: "Workspace.Door" })[0].problem, /Marker needs label or icon/);
-  assert.match(errorsOf({ use: "Sign", adornee: "Workspace.Board", title: "Rules", lines: ["a", "b", "c", "d", "e", "f", "g", "h", "i"] })[0].problem, /lines has 9 entries; the most is 8/);
+  assert.match(errorsOf({ use: "Sign", adornee: "Workspace.Board", title: "Rules", lines: Array.from("abcdefghijklm") })[0].problem, /lines has 13 entries; the most is 12/);
 });
 
 test("a marker's label is 8 characters at most, an icon 1 or 2, and a Group holds no Group", () => {

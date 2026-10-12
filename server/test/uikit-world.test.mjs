@@ -16,7 +16,7 @@ import { compile as compileAll } from "../lib/uikit/compile.mjs";
 import { repair, MAX_RAISE } from "../lib/uikit/fix.mjs";
 import { runUikit } from "../lib/uikit/index.mjs";
 import { FakeStudio } from "./uikit-fake-studio.mjs";
-import { BENCH, H02_target1_b0, H02_target2_b0 } from "./uikit-heldout-specs.mjs";
+import { BENCH, H02_target1_b0, H02_target2_b0, H12_target2_b0 } from "./uikit-heldout-specs.mjs";
 
 const THEMES = listThemes();
 const I = [1, 0, 0, 0, 1, 0, 0, 0, 1];
@@ -193,15 +193,16 @@ test("errors: a nameplate wider than 35% of the screen, a sign whose text won't 
   compileNameplate({ use: "Nameplate", adornee: "Workspace.Guard", title: "W".repeat(30), at: "spec" }, npc(0), kit);
   assert.equal(kit.errors[0]?.at, "spec.title");
   assert.match(kit.errors[0].fix, /shorten/);
-  // A sign reads from nearer, down to 6 studs and in two columns, before it asks for less text.
+  // A sign reads from nearer, down to 4 studs and in two columns; lines that still don't fit are left out and named
+  // (fix round 3, step 13: they were an error, "use fewer lines"). Only a title that doesn't fit alone is an error.
   const crowded = compile(compileSign, { use: "Sign", adornee: "Workspace.Board", title: "Rules", lines: ["No running", "No pushing", "No food", "Be kind"] }, board([8, 1, 1]), "after-hours");
-  assert.equal(crowded.kit.errors[0]?.at, "spec");
-  assert.match(crowded.kit.errors[0].problem, /^the Front face is 1 studs \(50 px\) tall and the text needs \d+ px read from 6 studs$/);
-  assert.deepEqual(crowded.kit.fixed, []);
+  assert.deepEqual(crowded.kit.errors, []);
+  assert.deepEqual(crowded.kit.leftOut, [{ what: 'lines "No running", "No pushing", "No food", "Be kind"', why: "they don't fit the Front face" }]);
+  assert.deepEqual(crowded.kit.fixed, ["Sign: reads from 8.5 studs so the rest fits the Front face"]);
   const narrow = makeKit(loadTheme("after-hours"));
   compileSign({ use: "Sign", adornee: "Workspace.Board", face: "Front", title: "Welcome travellers", lines: [], read_distance: 16, at: "spec" }, board([2, 4, 1]), narrow);
   assert.equal(narrow.errors.length, 1);
-  assert.deepEqual([narrow.errors[0].at, narrow.errors[0].problem], ["spec.title", '"Welcome travellers" is too wide for the Front face (2 studs) read from 6 studs']);
+  assert.deepEqual([narrow.errors[0].at, narrow.errors[0].problem], ["spec.title", '"Welcome travellers" is too wide for the Front face (2 studs) read from 4 studs']);
   assert.match(narrow.errors[0].fix, /^shorten it to at most \d+ characters$/);
 });
 
@@ -569,4 +570,42 @@ test("checkWorld: a billboard raised so far it is off the top of a 640x360 scree
   const off = checkWorld([plate(12)]);
   assert.deepEqual(off.map((i) => i.code), ["world_hidden"]);
   assert.match(off[0].detail, /off the screen from 12 studs/);
+});
+
+// Fix round 3, step 13 (H12, held-out): a sign took 8 lines and read from 6 studs at the nearest, so ten night rules were
+// refused ("use fewer lines") and the models cut five of them or split them over Front and Back, with left_out empty.
+// Signs take 12 lines and read from 4 studs at the nearest; lines that still don't fit are left out and named.
+const RULES12 = ["Lock the front gate", "Keep every lamp on", "Never run in halls", "Ignore all knocking", "Count the mannequins", "Stay out of Room 9", "Keep your eyes down", "Never answer phones", "Do not feed the dogs", "Leave before 6 AM", "Sign the night log", "Wake the next guard"];
+
+test("H12 (ten rules, after-hours, NoticeBoard 6 x 4 studs, Front): every line is drawn, in two columns, read from 4 studs or more, and checkView is clean", () => {
+  const spec = H12_target2_b0.spec[0];
+  const out = compile(compileSign, spec, BENCH["Workspace.Bench.NoticeBoard"], H12_target2_b0.theme);
+  assert.deepEqual([out.kit.errors, out.kit.leftOut], [[], []]);
+  assert.deepEqual(tag(out, "Sign/Line").map((n) => n.props.Text), spec.lines);
+  assert.equal(tag(out, "Sign/Column").length, 2);
+  assert.ok(out.world.far >= 4, `read from ${out.world.far}`);
+  assert.deepEqual([inside(out), checkWorld([out.world])], [[], []]);
+});
+
+test("12 lines validate; 13 is an error naming 12", () => {
+  const AH = loadTheme("after-hours");
+  const sign = (n) => ({ use: "Sign", adornee: "Workspace.Board", title: "Rules", lines: Array.from({ length: n }, (_, i) => `Rule ${i + 1}`) });
+  assert.deepEqual(validate([sign(12)], AH).errors, []);
+  const errs = validate([sign(13)], AH).errors;
+  assert.equal(errs.length, 1);
+  assert.match(`${errs[0].problem} ${errs[0].fix}`, /the most is 12.*at most 12 lines/);
+});
+
+test("lines that don't fit even from 4 studs in two columns: the first that fit are drawn, the rest are in left_out by their text, and the build has no error", () => {
+  for (const th of THEMES) {
+    const out = compile(compileSign, { use: "Sign", adornee: "Workspace.Board", title: "Night Rules", lines: RULES12 }, board([6, 2, 0.5]), th);
+    assert.deepEqual(out.kit.errors, [], th);
+    const drawn = tag(out, "Sign/Line").map((n) => n.props.Text);
+    assert.ok(drawn.length >= 1 && drawn.length < RULES12.length, `${th}: ${drawn.length} drawn`);
+    assert.deepEqual(drawn, RULES12.slice(0, drawn.length), th);
+    const dropped = RULES12.slice(drawn.length);
+    assert.deepEqual(out.kit.leftOut, [{ what: `lines ${dropped.map((s) => `"${s}"`).join(", ")}`, why: "they don't fit the Front face" }], th);
+    assert.ok(out.world.far >= 4 && out.world.far < 6, `${th}: read from ${out.world.far}`);
+    assert.deepEqual([inside(out), checkWorld([out.world])], [[], []], th);
+  }
 });
