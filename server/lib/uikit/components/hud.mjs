@@ -4,9 +4,12 @@
  * Texts of a place. Each zone is a fixed place on the screen, clear of the
  * touch controls measured in Play (gaxia-ui .../after-hours/review/s9.md):
  * the thumbstick's drag area (x 0-0.40 below y 1/3) and the jump button
- * (x 0.75-1 below y 0.55). A zone stacks its items with gaps and grows like a
- * picture (UIAspectRatioConstraint, capped at GROW); its position is a
- * fraction of the screen, so it keeps clear of those areas on every screen.
+ * (x 0.75-1 below y 0.55). A zone stacks its items with gaps and, when they
+ * are taller than its band, flows them into columns side by side (in order);
+ * a top-left or top-right zone may widen to the other side's band edge while
+ * top-center holds nothing. It grows like a picture (UIAspectRatioConstraint,
+ * capped at GROW); its position is a fraction of the screen, so it keeps clear
+ * of those areas on every screen.
  *
  * Over the 3D world, text needs a backing: HUD Texts sit on "hud" chips, and
  * the Bars of a zone (each run of them) share one meter chip, a row per meter:
@@ -131,6 +134,10 @@ export function compileHud(items, kit) {
   const W = REF.w, H = REF.h;
   const gap = kit.gap("s"); // between two zones of a band
   const bandW = { left: SIDE_W * W - EDGE, right: SIDE_W * W - EDGE, center: CENTER_W * W, bottom: (JUMP.l - THUMB.r) * W - 2 * CLEAR };
+  const have = { left: THUMB.t * H - CLEAR - EDGE, right: JUMP.t * H - CLEAR - EDGE, center: THUMB.t * H - CLEAR - EDGE, bottom: (1 - JUMP.t) * H - CLEAR - EDGE };
+  // A top-left or top-right zone may reach the other side's band edge (a gap short of it when the other side's top zone is
+  // there) while top-center holds nothing; only one of them does.
+  const wideW = (key) => (1 - SIDE_W) * W - EDGE - (zones[key === "top-left" ? "top-right" : "top-left"] ? gap : 0);
 
   // Stack each zone; each run of Bars in it shares one meter chip.
   const zones = {};
@@ -140,28 +147,62 @@ export function compileHud(items, kit) {
     if (n.use === "Bar" && last?.n.use === "Meters") last.n.bars.push(n);
     else z.items.push({ n: n.use === "Bar" ? { use: "Meters", name: `Meters${++z.runs > 1 ? z.runs : ""}`, bars: [n] } : n });
   }
-  for (const z of Object.values(zones)) {
-    for (const x of z.items) x.m = ITEMS[x.n.use].measure(x.n, kit, bandW[z.def.band]);
+  /** Measure a zone's items for a band `bw` px wide and pack them in order into columns at most `cap` px tall. */
+  const pack = (z, bw, cap) => {
+    const was = kit.errors.length;
+    for (const x of z.items) x.m = ITEMS[x.n.use].measure(x.n, kit, bw);
+    z.errs = kit.errors.splice(was); // kept for the band the zone ends in: a narrow band's errors don't count in a wide one
     const k = Math.max(0, ...z.items.map((x) => x.m.k));
     z.gap = kit.gap("s", k);
-    z.w = Math.max(...z.items.map((x) => x.m.w));
-    z.h = z.items.reduce((s, x) => s + x.m.h, 0) + z.gap * (z.items.length - 1);
+    z.cols = [];
+    for (const x of z.items) {
+      const col = z.cols.at(-1);
+      if (col && col.h + z.gap + x.m.h <= cap) Object.assign(col, { items: [...col.items, x], h: col.h + z.gap + x.m.h, w: Math.max(col.w, x.m.w) });
+      else z.cols.push({ items: [x], h: x.m.h, w: x.m.w });
+    }
+    z.w = z.cols.reduce((s, c) => s + c.w, 0) + z.gap * (z.cols.length - 1);
+    z.h = Math.max(...z.cols.map((c) => c.h));
+    z.bw = bw;
+    z.stacked = z.items.reduce((s, x) => s + x.m.h, 0) + z.gap * (z.items.length - 1); // in one column
+    return z.w <= bw + 1e-9;
+  };
+  // Each band: its zones packed into columns; a lower zone (left, right) first, so the top zone gets what it leaves.
+  const BANDS = { left: ["top-left", "left"], right: ["top-right", "right"], center: ["top-center"], bottom: ["bottom-center"] };
+  const fits = {};
+  for (const [band, keys] of Object.entries(BANDS)) {
+    const [top, low] = keys.map((k) => zones[k]);
+    const room = (z, other) => (other ? have[band] - gap - Math.max(...other.items.map((x) => x.m?.h ?? 0)) : have[band]);
+    let ok = true;
+    if (low) {
+      const was = kit.errors.length;
+      if (top) for (const x of top.items) x.m = ITEMS[x.n.use].measure(x.n, kit, bandW[band]);
+      kit.errors.length = was;
+      ok = pack(low, bandW[band], room(low, top));
+    }
+    if (top) {
+      const cap = have[band] - (low ? gap + low.h : 0);
+      const wide = (top.key === "top-left" || top.key === "top-right") && !zones["top-center"] && !(top.key === "top-right" && zones["top-left"]?.bw > bandW.left);
+      ok = (pack(top, bandW[band], cap) || (wide && pack(top, wideW(top.key), cap))) && ok;
+    }
+    const used = (top?.h ?? 0) + (low?.h ?? 0) + (top && low ? gap : 0);
+    fits[band] = ok && used <= have[band] + 1e-9;
   }
+  for (const z of Object.values(zones)) kit.errors.push(...z.errs);
 
-  // Each band's height, with the zones that share it.
-  const h = (key) => zones[key]?.h ?? 0;
+  // Each band's height in one column per zone (what an error names), with the zones that share it.
+  const h = (key) => zones[key]?.stacked ?? 0;
   const both = (a, b) => (zones[a] && zones[b] ? gap : 0);
   const B = {
-    left: { have: THUMB.t * H - CLEAR - EDGE, need: h("top-left") + h("left") + both("top-left", "left"), what: "the top-left and left zones hold", to: "top-left or left" },
-    right: { have: JUMP.t * H - CLEAR - EDGE, need: h("top-right") + h("right") + both("top-right", "right"), what: "the top-right and right zones hold", to: "top-right or right" },
-    center: { have: THUMB.t * H - CLEAR - EDGE, need: h("top-center"), what: "the top-center zone holds", to: "top-center" },
-    bottom: { have: (1 - JUMP.t) * H - CLEAR - EDGE, need: h("bottom-center"), what: "the bottom-center zone holds", to: null },
+    left: { have: have.left, need: h("top-left") + h("left") + both("top-left", "left"), what: "the top-left and left zones hold", to: "top-left or left" },
+    right: { have: have.right, need: h("top-right") + h("right") + both("top-right", "right"), what: "the top-right and right zones hold", to: "top-right or right" },
+    center: { have: have.center, need: h("top-center"), what: "the top-center zone holds", to: "top-center" },
+    bottom: { have: have.bottom, need: h("bottom-center"), what: "the bottom-center zone holds", to: null },
   };
   // Where items can go: the band along the same top edge first (top-center for a side band), then the other side,
-  // each only when it has room for what overflows.
+  // each only when it has room for what overflows. The error fires only when no packing into columns fits.
   const NEXT = { left: ["center", "right"], right: ["center", "left"], center: ["left", "right"], bottom: [] };
   for (const [key, b] of Object.entries(B)) {
-    if (b.need <= b.have) continue;
+    if (fits[key]) continue;
     const over = b.need - b.have;
     const to = NEXT[key].filter((o) => B[o].have - B[o].need >= over).map((o) => B[o].to);
     const fix = key === "bottom" ? "move some items to another zone, or into a Panel" : to.length ? `move some items to ${to.join(", or to ")}, or into a Panel` : "move some items into a Panel";
@@ -184,8 +225,20 @@ export function compileHud(items, kit) {
     const zone = addPiece(t, screen, "Frame", d.name, "HUD/Zone", { AnchorPoint: [d.ax, d.ay], Position: [r5(x), 0, r5(y), 0], Size: [r5(z.w / W), 0, r5(z.h / H), 0] }, kit.skin.clear());
     t.mod(zone, "UIAspectRatioConstraint", { AspectRatio: r5(z.w / z.h) });
     t.mod(zone, "UISizeConstraint", { MaxSize: [r5(z.w * GROW), r5(z.h * GROW)] });
-    list(t, zone, { vertical: true, gap: z.gap, along: z.h, h: d.align, v: "Top" });
-    z.items.forEach(({ n, m }, i) => ITEMS[n.use].build(t, zone, n, kit, { w: m.w, h: m.h, pw: z.w, ph: z.h, order: i + 1, m }));
+    if (z.cols.length === 1) {
+      list(t, zone, { vertical: true, gap: z.gap, along: z.h, h: d.align, v: "Top" });
+      z.items.forEach(({ n, m }, i) => ITEMS[n.use].build(t, zone, n, kit, { w: m.w, h: m.h, pw: z.w, ph: z.h, order: i + 1, m }));
+      continue;
+    }
+    // Columns side by side, in order from the zone's own edge outward; each stacks its items as a one-column zone does.
+    const v = d.ay === 0 ? "Top" : "Bottom";
+    list(t, zone, { vertical: false, gap: z.gap, along: z.w, h: d.align, v });
+    let order = 0;
+    z.cols.forEach((c, j) => {
+      const col = addPiece(t, zone, "Frame", `Column${j + 1}`, "HUD/Column", { Size: scaleOf(c.w, c.h, z.w, z.h), LayoutOrder: d.ax === 1 ? z.cols.length - j : j + 1 }, kit.skin.clear());
+      list(t, col, { vertical: true, gap: z.gap, along: c.h, h: d.align, v: "Top" });
+      c.items.forEach(({ n, m }) => ITEMS[n.use].build(t, col, n, kit, { w: m.w, h: m.h, pw: c.w, ph: c.h, order: ++order, m }));
+    });
   }
   return { root: "HUD", nodes: t.nodes };
 }

@@ -50,6 +50,10 @@ const SPECS = {
   ],
   wide_bottom: [{ use: "Button", label: "Sprint Mode", style: "danger", zone: "bottom-center" }, { use: "Bar", label: "Stamina", kind: "energy", zone: "bottom-center" }],
   defaults: [{ use: "Bar", label: "HP" }, { use: "Button", label: "Menu" }, { use: "Text", text: "Round 1" }],
+  // Fix round 3, step 12: zones that flow into columns (three Buttons; H05's seven items, widening to the right band's edge).
+  columns_top_left: ["A", "B", "C"].map((label) => ({ use: "Button", label, zone: "top-left" })),
+  columns_right: [{ use: "Text", text: "Coins 120", zone: "top-right" }, ...["Bag", "Map", "Pet", "Gem"].map((label) => ({ use: "Button", label, zone: "right" }))],
+  h05_top_left: H05_target1_b0.spec,
 };
 
 // Every drawn rect, as lint sees it (box plus outer stroke), on one screen.
@@ -124,9 +128,15 @@ test("a wide bottom-center zone moves right of the thumbstick's area; a narrow o
   assert.equal(narrow.nodes.find((n) => n.name === "BottomCenter").props.Position[0], 0.5);
 });
 
+// Fix round 3, step 12: three short Buttons in top-left flow into two columns; three wide ones in left can't.
+const WIDE_LEFT = ["Inventory Bag", "Quest Book", "Trade Hub"].map((label) => ({ use: "Button", label, zone: "left" }));
+
 test("a zone that can't hold its items is an error that names the zones and where to move them", () => {
   const theme = loadTheme("after-hours");
-  const crowded = ["A", "B", "C"].map((label) => ({ use: "Button", label, zone: "top-left" }));
+  const short = build(["A", "B", "C"].map((label) => ({ use: "Button", label, zone: "top-left" })), "after-hours");
+  assert.deepEqual(short.kit.errors, []);
+  assert.equal(short.nodes.filter((n) => n.attrs?.GaxiaKit === "HUD/Column").length, 2);
+  const crowded = WIDE_LEFT;
   const kit = makeKit(theme);
   compileHud(validate(crowded, theme).nodes, kit);
   assert.equal(kit.errors.length, 1);
@@ -214,10 +224,49 @@ test("a theme whose track matches its hud chip is refused", async () => {
 test("a band that can't hold its items names a zone with room on the same top edge first, then the other side", () => {
   const theme = loadTheme("after-hours");
   const kit = makeKit(theme);
-  compileHud(validate(["A", "B", "C"].map((label) => ({ use: "Button", label, zone: "top-left" })), theme).nodes, kit);
+  compileHud(validate(WIDE_LEFT, theme).nodes, kit);
   assert.deepEqual(kit.errors.map((e) => e.fix), ["move some items to top-center, or to top-right or right, or into a Panel"]);
   // With the top-center band full, only the other side is named.
   const full = makeKit(theme);
-  compileHud(validate([...["A", "B", "C"].map((label) => ({ use: "Button", label, zone: "top-left" })), ...["D", "E"].map((label) => ({ use: "Button", label, zone: "top-center" }))], theme).nodes, full);
+  compileHud(validate([...WIDE_LEFT, ...["D", "E"].map((label) => ({ use: "Button", label, zone: "top-center" }))], theme).nodes, full);
   assert.deepEqual(full.errors.map((e) => e.fix), ["move some items to top-right or right, or into a Panel"]);
+});
+
+// Fix round 3, step 12 (H05 cause 4): a zone stacked its items in one column, so H05's seven top-left items needed 225 px
+// of a 104 px band and the error sent half of them to top-right. A zone now flows into columns inside its band, and a
+// top-left or top-right zone may widen to the other side's band edge while top-center holds nothing.
+import { H05_target1_b0 } from "./uikit-heldout-specs.mjs";
+
+test("H05 (three Bars, NIGHT 3, 02:14 AM, KEYS 2/5, a MAP Button, all top-left): no error; every item lies left of 0.66 of the screen and above 1/3 of its height, clear of the thumbstick and jump areas, on every screen", () => {
+  const out = build(H05_target1_b0.spec, "after-hours");
+  assert.deepEqual(out.kit.errors, []);
+  assert.deepEqual(out.nodes.filter((n) => n.attrs?.GaxiaKit === "HUD/Zone").map((n) => n.name), ["TopLeft"]);
+  for (const s of SCREENS) {
+    for (const { id, r } of drawnRects(out.nodes, s)) {
+      assert.ok(r.r <= 0.66 * s.w + 1e-6 && r.b <= s.h / 3 + 1e-6, `${s.name}: ${id} at ${JSON.stringify(r)}`);
+      assert.ok(!(r.l < THUMB.r * s.w && r.b > THUMB.t * s.h) && !(r.r > JUMP.l * s.w && r.b > JUMP.t * s.h), `${s.name}: ${id}`);
+    }
+  }
+  assert.deepEqual(checkScreenRoot(out.nodes).map((i) => `${i.code} ${i.id} [${i.screens}] ${i.detail}`), []);
+  assert.deepEqual(lintNotes(out.nodes), []);
+});
+
+test("with an item in top-center, the top-left band keeps its 0.34 width and an overflow still errors, naming top-left first", () => {
+  const theme = loadTheme("after-hours");
+  const kit = makeKit(theme);
+  compileHud(validate([...H05_target1_b0.spec, { use: "Text", text: "WAVE 1", zone: "top-center" }], theme).nodes, kit);
+  assert.equal(kit.errors.length, 1, JSON.stringify(kit.errors));
+  assert.match(kit.errors[0].problem, /^the top-left and left zones hold \d+ px of items and have room for 104 px$/);
+});
+
+test("a zone that fits in one column is built as today (no Column frames)", () => {
+  for (const th of THEMES) {
+    for (const spec of [SPECS.full, SPECS.right_band, FOUR]) {
+      const out = build(spec, th);
+      assert.deepEqual(out.nodes.filter((n) => n.attrs?.GaxiaKit === "HUD/Column").map((n) => n.id), [], th);
+      for (const z of out.nodes.filter((n) => n.attrs?.GaxiaKit === "HUD/Zone")) {
+        assert.equal(out.nodes.find((n) => n.parent === z.id && n.class === "UIListLayout").props.FillDirection, "Vertical", `${th} ${z.name}`);
+      }
+    }
+  }
 });
