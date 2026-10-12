@@ -110,7 +110,7 @@ function plainInPanel(nodes, kit, where) {
 export function panelWidth(n, kit) {
   const L = kit.theme.layout, LP = L.panel ?? {};
   const grid = n.content.some((c) => c.use === "ItemGrid");
-  if (n.size === "full" && !(L.shop === "detail" && grid)) return REF.w - 2 * kit.gap("s");
+  if (n.size === "full") return REF.w - 2 * kit.gap("s");
   return ((grid && LP.shop) || LP.width?.[n.size] || WIDTH[n.size]) * REF.w;
 }
 
@@ -138,8 +138,8 @@ export function compilePanel(n, kit, slot = null) {
   const spec = specJson(n);
   n = JSON.parse(JSON.stringify(n));
   const L = theme.layout;
-  // A theme whose shop has a detail pane draws a Panel holding an ItemGrid as its shop modal, whatever its size, and
-  // the pane's Buy is the screen's one primary.
+  // A theme whose shop has a detail pane draws a Panel holding an ItemGrid as its shop modal (at "size": "full" the full
+  // page's size, still a window: the Shop has no page path), and the pane's Buy is the screen's one primary.
   const modal = L.shop === "detail" && n.content.some((c) => c.use === "ItemGrid");
   // An inventory (ItemGrid each) has no pane, so no Buy takes the screen's primary.
   onePrimary(n.content, kit, n.name, modal && !n.content.some((c) => c.use === "ItemGrid" && c.each));
@@ -150,8 +150,8 @@ export function compilePanel(n, kit, slot = null) {
   if (L.list === "hairline") n.content = n.content.map((c) => (c.use === "ListRow" ? { use: "Rows", at: c.at, rows: [c] } : c));
 
   // A full page is the reference screen less a margin all round. One that fills grows without the cap (A1 §2.5) while
-  // its content stops at GROW; one with short content stops at GROW like a window (A2 §2).
-  const full = n.size === "full" && !modal && !slot;
+  // its content stops at GROW; one with short content stops at GROW like a window (A2 §2). A shop modal never fills.
+  const full = n.size === "full" && !slot;
   const margin = kit.gap("s");
   const LP = L.panel ?? {};
   const shopW = n.content.some((c) => c.use === "ItemGrid") && LP.shop;
@@ -254,7 +254,7 @@ export function compilePanel(n, kit, slot = null) {
     const g = rows[gi];
     return Boolean(g.fit?.(Math.max(bodyMax - (natural(rows) - g.h), g.minH)).scroll);
   };
-  const fills = full && (scroll || (gi >= 0 && overflows()));
+  const fills = full && !modal && (scroll || (gi >= 0 && overflows()));
   rows = measureRows(bodyW);
   const heights = rows.map((m) => m.h);
   if (scroll) {

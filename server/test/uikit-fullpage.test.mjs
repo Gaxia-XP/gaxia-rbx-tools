@@ -253,10 +253,53 @@ test("a full page with five items doesn't fill: its body ends under its cards (n
       // The cards (or an After Hours ledger's rows and rules) as laid out; the lowest one's bottom.
       const end = Math.max(...nodes.filter((n) => ["ItemGrid/Card", "ItemGrid/Row", "ItemGrid/Rule"].includes(n.attrs?.GaxiaKit)).map((n) => out.rects.get(n.id).b));
       assert.ok(end <= body.b + 0.05 && body.b - end <= 13 * k + 0.05, `${th} ${s.name}: ${body.b - end} px of body under the last item`);
-      // The largest window: it grows like a picture, by at least the screen's factor and at most the theme's window growth.
+      // The largest window: it grows like a picture, by at least the screen's factor and at most the theme's window growth
+      // (to 1e-4: a Candy shop at the full page's height is a rounded Scale tall on the reference screen, 0.002 px short).
       const p = out.rects.get("Shop.Screen.Panel");
       const g = (p.r - p.l) / (ref.r - ref.l);
-      assert.ok(near((p.b - p.t) / (ref.b - ref.t), g, 1e-3) && g >= k - 1e-5 && g <= GROW + 1e-5, `${th} ${s.name}: the page grew ${g}x`);
+      assert.ok(near((p.b - p.t) / (ref.b - ref.t), g, 1e-3) && g >= k - 1e-5 && g <= GROW + 1e-4, `${th} ${s.name}: the page grew ${g}x`);
     }
   }
+});
+
+// Fix round 3, step 9 (H03 target-2): a Candy Night shop (detail pane) ignored "size": "full" and stayed the 0.82 modal.
+// It is now the full page's width and height at most, still a window: the pane keeps 34%, the cap holds, nothing fills.
+import { H03_target2_b1 } from "./uikit-heldout-specs.mjs";
+
+const wholeCards = (nodes, s) => {
+  const out = layout(nodes, s);
+  const [grid] = tagged(nodes, "ItemGrid/ItemGrid");
+  const w = out.rects.get(grid.id);
+  return tagged(nodes, "ItemGrid/Card").map((c) => out.rects.get(c.id)).filter((r) => r.t >= w.t - 1e-6 && r.b <= w.b + 1e-6).length;
+};
+
+test("a full Candy shop is the full page wide (640 - 2 x margin ref px) and tall at most, with the pane at 34% and the window capped at windowGrow; it never fills (no UIFlexItem)", () => {
+  const { nodes, kit, theme } = build(H03_target2_b1.spec[0], "candy-night");
+  assert.deepEqual(kit.errors, []);
+  const m = kit.gap("s");
+  const id = "PetShop.Screen.Panel";
+  const p = layout(nodes, REF).rects.get(id);
+  assert.ok(near(p.r - p.l, REF.w - 2 * m, 0.05), `the window is ${p.r - p.l} px wide on the reference screen`);
+  assert.ok(p.b - p.t <= REF.h - 2 * m + 0.05, `the window is ${p.b - p.t} px tall`);
+  const cap = nodes.find((n) => n.parent === id && n.class === "UISizeConstraint");
+  assert.ok(cap, "the window keeps its UISizeConstraint");
+  const GROW = theme.layout.windowGrow;
+  assert.ok(near(cap.props.MaxSize[0], (REF.w - 2 * m) * GROW, 0.05), `MaxSize ${cap.props.MaxSize}`);
+  assert.deepEqual(nodes.filter((n) => n.class === "UIFlexItem").map((n) => n.id), []);
+  const [row] = tagged(nodes, "Shop/Row"), [pane] = tagged(nodes, "Shop/Pane");
+  for (const s of SCREENS) {
+    const out = layout(nodes, s);
+    const r = out.rects.get(row.id), q = out.rects.get(pane.id);
+    assert.ok(near((q.r - q.l) / (r.r - r.l), 0.34, 0.002), `${s.name}: the pane is ${(q.r - q.l) / (r.r - r.l)} of the row`);
+  }
+  assert.deepEqual(checkScreenRoot(nodes).map((i) => `${i.code} ${i.id} [${i.screens}] ${i.detail}`), []);
+  assert.deepEqual(lintNotes(nodes), []);
+});
+
+test("a full Candy shop shows at least as many whole cards as the modal for the same items, and is wider on the reference screen", () => {
+  const { size: _, ...modal } = H03_target2_b1.spec[0];
+  const full = build(H03_target2_b1.spec[0], "candy-night").nodes, win = build(modal, "candy-night").nodes;
+  for (const s of SCREENS) assert.ok(wholeCards(full, s) >= wholeCards(win, s), `${s.name}: ${wholeCards(full, s)} whole cards, the modal ${wholeCards(win, s)}`);
+  const fw = layout(full, REF).rects.get("PetShop.Screen.Panel"), mw = layout(win, REF).rects.get("PetShop.Screen.Panel");
+  assert.ok(fw.r - fw.l > mw.r - mw.l + 1, `full ${fw.r - fw.l} px, modal ${mw.r - mw.l} px`);
 });
