@@ -8,7 +8,7 @@ import { checkScreenRoot, checkScreenRoots, SCREENS } from "../lib/uikit/verify.
 import { compile } from "../lib/uikit/compile.mjs";
 import { runUikit } from "../lib/uikit/index.mjs";
 import { FakeStudio } from "./uikit-fake-studio.mjs";
-import { H11_target1_b0, H11_target1_b2 } from "./uikit-heldout-specs.mjs";
+import { H01_target1_b0, H11_target1_b0, H11_target1_b2 } from "./uikit-heldout-specs.mjs";
 import { layout, isGuiObject } from "../lib/uikit/layout.mjs";
 import { COMPONENTS } from "../lib/uikit/catalog.mjs";
 import { KIT_VERSION } from "../lib/uikit/nodes.mjs";
@@ -77,6 +77,8 @@ const SPECS = {
   cn_shop_tabs: { use: "Panel", name: "Eggs", title: "Egg Shop", size: "full", content: [{ use: "Tabs", tabs: ["Eggs", "Boosts", "Passes"] }, { use: "ItemGrid", items: items(9) }] },
   // Fix round 3, step 3: H11's 8 pets (3 equipped, Koala SHINY) as an inventory with a Sell on each card.
   cn_inventory_each: { use: "Panel", name: "Inventory", title: "My Pets", content: [{ use: "ItemGrid", buy: "Sell", each: true, items: H11_target1_b0.spec[0].content[1].items }] },
+  // Fix round 3, step 7: H01's 8 supplies, two with badges, a close and a dim backdrop (After Hours folds [ BACK ] into the header).
+  ah_shop8_badges: H01_target1_b0.spec[0],
 };
 
 for (const th of THEMES) {
@@ -245,13 +247,15 @@ test("an ItemGrid alone and without room gets a fix that names a change, never a
 
 test("an After Hours ledger squeezed below one row names the fewest items to move", () => {
   const theme = loadTheme("after-hours");
-  const texts = ["Pick your gear", "Coins reset at dawn", "Lift leaves at 00:30", "Keep the lights on"].map((text) => ({ use: "Text", text }));
+  // Fix round 3, step 7: a shop window may take 0.96 of the screen and fold [ BACK ] into its header, so four texts leave
+  // room for a row; six don't.
+  const texts = ["Pick your gear", "Coins reset at dawn", "Lift leaves at 00:30", "Keep the lights on", "Mind the gap", "Stay in the light"].map((text) => ({ use: "Text", text }));
   const kit = makeKit(theme);
   compilePanel(validate({ use: "Panel", name: "Shop", title: "Shop", content: [...texts, { use: "ItemGrid", items: items(4) }] }, theme).nodes[0], kit);
   assert.equal(kit.errors.length, 1, JSON.stringify(kit.errors));
   assert.equal(kit.errors[0].at, "spec.content");
   assert.match(kit.errors[0].problem, /^the other content leaves the ItemGrid \d+ px and a row needs \d+ px$/);
-  assert.match(kit.errors[0].fix, /move spec\.content\[0\] \(Text\) to a second Panel; the kit puts it beside this one$/);
+  assert.match(kit.errors[0].fix, /move spec\.content\[0\] \(Text\) and spec\.content\[1\] \(Text\) to a second Panel; the kit puts it beside this one$/);
 });
 
 test("in a row, a Bar takes what the other items and the gaps leave", () => {

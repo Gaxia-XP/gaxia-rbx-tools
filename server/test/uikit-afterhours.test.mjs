@@ -9,6 +9,7 @@ import { validate } from "../lib/uikit/validate.mjs";
 import { checkScreenRoot, SCREENS } from "../lib/uikit/verify.mjs";
 import { layout } from "../lib/uikit/layout.mjs";
 import { Button } from "../lib/uikit/components/button.mjs";
+import { H01_target1_b0 } from "./uikit-heldout-specs.mjs";
 
 function build(spec, th = "after-hours") {
   const theme = loadTheme(th);
@@ -246,7 +247,8 @@ test("After Hours tapes in a column keep their character-cut widths", () => {
     const m = Button.measure({ use: "Button", label, style, at: "x" }, kit, 1000);
     assert.ok(Math.abs(r.r - r.l - m.w) < 0.05, `${name}: ${r.r - r.l} px, its tape is ${m.w}`);
   }
-  assert.deepEqual(kit.fixed, []);
+  // Fix round 3, step 7: with [ BACK ] in a footer this body scrolled; the close now folds into the header.
+  assert.deepEqual(kit.fixed, ["Pause: [ BACK ] in the header, so the body shows without scrolling"]);
 });
 
 // Round 2, step 13 (DESIGN.md "Iconography: None"): After Hours uses words, so a spec's icons are left out (said once),
@@ -270,4 +272,44 @@ test("After Hours leaves every icon out (buttons, rows, items, markers) and says
   assert.deepEqual(mk.fixed, ["icons left out: After Hours uses words"]);
   const only = validate({ use: "Marker", adornee: "Workspace.Shop", icon: "!" }, theme).errors.map((e) => [e.at, e.problem, e.fix]);
   assert.deepEqual(only, [["spec.icon", "After Hours markers need a label (icons are left out)", "give the Marker a label (8 characters at most)"]]);
+});
+
+// Fix round 3, step 7 (H01, held-out): 8 supplies need 2 columns of 4 rows; the window showed 3 rows (6 of 8) because the
+// footer holding only [ BACK ] took a tape's height and a gap. When the close is alone in the footer and the list would
+// scroll, [ BACK ] sits at the header's right (a theme deviation) and a shop window may take 0.96 of the screen.
+test("H01 (8 items, after-hours): every ledger row is whole inside the body at scroll 0 on every screen (no row below the window), and the [ BACK ] tape is at the header's right", () => {
+  const { nodes, kit } = build(H01_target1_b0.spec[0]);
+  const [ledger] = tagged(nodes, "ItemGrid/Ledger");
+  assert.notEqual(ledger.class, "ScrollingFrame");
+  assert.equal([...kit.grids.values()][0].cols, 2);
+  assert.equal(tagged(nodes, "Panel/Footer").length, 0, "no footer");
+  const [close] = tagged(nodes, "Panel/Close");
+  const [header] = tagged(nodes, "Panel/Header");
+  assert.equal(close.parent, header.id);
+  assert.equal(close.props.Text, "[ BACK ]");
+  for (const s of SCREENS) {
+    const { w, rows } = wholeRows(nodes, s);
+    assert.equal(rows.length, 8);
+    for (const r of rows) assert.ok(r.b <= w.b + 1e-6, `${s.name}: a row is below the window`);
+    const rects = layout(nodes, s).rects, c = rects.get(close.id), h = rects.get(header.id), t = rects.get(tagged(nodes, "Panel/Title")[0].id);
+    assert.ok(Math.abs(c.r - h.r) < 0.5 && c.l >= t.r, `${s.name}: [ BACK ] at the header's right, after the title`);
+  }
+  assert.ok(kit.fixed.some((f) => /\[ BACK \] in the header/.test(f)), JSON.stringify(kit.fixed));
+  assert.deepEqual(checkScreenRoot(nodes).map((i) => `${i.code} ${i.id} [${i.screens}] ${i.detail}`), []);
+});
+
+test("a Panel whose footer holds more than the close keeps the footer", () => {
+  const { nodes } = build({ use: "Panel", name: "Shop", title: "Supply", close: true, content: [{ use: "ItemGrid", items: goods(12) }, { use: "Button", label: "Restock" }] });
+  const [close] = tagged(nodes, "Panel/Close");
+  assert.ok(tagged(nodes, "Panel/Footer").some((f) => f.id === close.parent), "[ BACK ] in the footer");
+  assert.deepEqual(checkScreenRoot(nodes).map((i) => `${i.code} ${i.id} ${i.detail}`), []);
+});
+
+test("a close-only footer stays a footer when the body doesn't scroll", () => {
+  for (const spec of [shopOf(goods(5)), { use: "Panel", name: "Note", title: "Note", content: [{ use: "Text", text: "Stay close" }] }]) {
+    const { nodes, kit } = build({ ...spec, close: true });
+    const [close] = tagged(nodes, "Panel/Close");
+    assert.ok(tagged(nodes, "Panel/Footer").some((f) => f.id === close.parent), `${spec.name}: [ BACK ] in the footer`);
+    assert.ok(!kit.fixed.some((f) => /BACK/.test(f)), spec.name);
+  }
 });

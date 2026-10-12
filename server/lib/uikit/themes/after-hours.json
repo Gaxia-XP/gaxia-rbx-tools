@@ -10,6 +10,7 @@
   "A button whose colour the user names is drawn with the theme's nearest tape: red is the hazard tape, even when it isn't the primary.",
   "Icons in a spec are left out (DESIGN.md: Iconography: None) and the build says so.",
   "Panel widths keep the kit's small/medium/large classes (0.45/0.6/0.75; a shop 0.9) at the card's left 5% anchor.",
+  "When [ BACK ] would sit alone in a footer and cost the list rows, it sits at the header's right; a shop window may then take 0.96 of the screen's height (other windows 0.9).",
   "No tilt: every tape stays at Rotation 0 (the card tilts some tapes by 2 degrees).",
   "Every meter fill is paper on a rule track; kinds differ by label only.",
   "Shops and lists are the card's ledger (rows split by hairlines); with two columns of items a row puts its value under the name, as a column has no room for name, value and tape on one line.",
@@ -150,7 +151,8 @@
     "medium": 0.6,
     "large": 0.75
    },
-   "shop": 0.9
+   "shop": 0.9,
+   "shopHeight": 0.96
   },
   "header": {
    "align": "left",

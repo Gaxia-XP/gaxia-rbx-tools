@@ -94,7 +94,7 @@ export function checkTheme(raw) {
   if (L.windowGrow !== undefined && !within(L.windowGrow, 1.6, 3)) out.push("layout.windowGrow: 1.6 to 3");
   const LP = L.panel;
   const widths = LP ? [...Object.values(LP.width ?? {}), ...(LP.shop === undefined ? [] : [LP.shop])] : [];
-  if (LP?.shopHeight !== undefined && !within(LP.shopHeight, 0.5, 0.95)) out.push("layout.panel.shopHeight: 0.5 to 0.95 of the screen");
+  if (LP?.shopHeight !== undefined && !within(LP.shopHeight, 0.5, 0.96)) out.push("layout.panel.shopHeight: 0.5 to 0.96 of the screen");
   if (LP != null && !(["left", "center"].includes(LP.anchor) && (LP.anchor === "center" || within(LP.x, 0, 0.5))
     && widths.every((w) => within(w, 0.2, 1 - (LP.x ?? 0) * (LP.anchor === "left" ? 1 : 2))))) {
     out.push("layout.panel: anchor left or center; a left panel's x 0 to 0.5; widths (small, medium, large, shop) 0.2 to what the screen leaves");

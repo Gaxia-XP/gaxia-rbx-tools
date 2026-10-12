@@ -90,13 +90,15 @@ export const Ledger = {
       if (page) scroll = true; // in a page that fills, the ledger is the scrolling well that takes the rest
       const rows = per(cols);
       const colH = stackH(rows, f.rowH, gL);
-      let h = colH;
+      let h = colH, k = rows;
       if (scroll) {
-        let k = 1;
+        k = 1;
         while (k + 1 < rows && stackH(k + 1, f.rowH, gL) <= room) k++;
         h = stackH(k, f.rowH, gL);
       }
-      return { ...base, fit, minH, form: f, cols, rows, colH, scroll, w: availW, h };
+      // The items whole in the window at scroll 0 (filled down the first column).
+      const shown = Array.from({ length: cols }, (_, c) => Math.min(k, Math.max(0, items.length - c * rows))).reduce((s, x) => s + x, 0);
+      return { ...base, fit, minH, form: f, cols, rows, colH, scroll, shown, w: availW, h };
     };
     return fit(Infinity);
   },

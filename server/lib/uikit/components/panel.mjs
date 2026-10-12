@@ -4,7 +4,8 @@
  * (title and close button), an optional subtitle line, the After Hours rule,
  * and a body for the content. The theme's layout places the window (centred,
  * or anchored left) and may put the close and the Buttons that end the
- * content in a footer of tapes at the bottom right (After Hours). The window
+ * content in a footer of tapes at the bottom right (After Hours; a close alone
+ * there sits at the header's right when the footer would hide rows). The window
  * is laid out on the reference screen (two Panels of one build in the slots
  * compile.mjs gives them, side by side), locked to that shape
  * (UIAspectRatioConstraint) and stops at the theme's windowGrow times that
@@ -156,7 +157,8 @@ export function compilePanel(n, kit, slot = null) {
   const shopW = n.content.some((c) => c.use === "ItemGrid") && LP.shop;
   const W = slot ? slot.w : full ? REF.w - 2 * margin : (shopW || LP.width?.[n.size] || WIDTH[n.size]) * REF.w;
   const left = !full && !slot && LP.anchor === "left";
-  const maxH = full ? (REF.h - 2 * margin) / REF.h : modal ? LP.shopHeight ?? MAX_H : MAX_H;
+  // A shop window may be taller than other windows (LP.shopHeight: Candy Night's modal, an After Hours ledger).
+  const maxH = full ? (REF.h - 2 * margin) / REF.h : shopW || modal ? LP.shopHeight ?? MAX_H : MAX_H;
   const close = n.close ? { use: "Button", label: theme.button.close.label, style: theme.button.close.style, at: `${n.at}.close` } : null;
   // A footer (After Hours): the close and the Buttons that end the content (a run of Buttons, or a last row Group of
   // Buttons) become tapes at the bottom right, the primary last. More than FOOTER_MAX stay in the body.
@@ -175,7 +177,7 @@ export function compilePanel(n, kit, slot = null) {
     const moved = all.length <= FOOTER_MAX ? all : close ? [close] : [];
     tapes = [...moved.filter((b) => b.style !== "primary"), ...moved.filter((b) => b.style === "primary")];
   }
-  const headClose = L.footer ? null : close; // the close button in the header
+  let headClose = L.footer ? null : close; // the close button in the header
   // A theme that fills its columns gives a Button in the body the body's width, as in a column Group.
   const fillButtons = L.buttons?.column === "fill";
   const measureRows = (w) => n.content.map((c) => {
@@ -191,30 +193,54 @@ export function compilePanel(n, kit, slot = null) {
   const gB = kit.gap("l", kRows);
   const rule = theme.header.rule;
   const S = kit.size("display");
-  // A header that holds a button or a title band is at least 44 px, plus a quarter px so Scale rounding in a page that
-  // fills can't take the close button under 44 px; a bare title (After Hours, its close in the footer) is its line.
-  const headerH = headClose || theme.header.fill ? Math.max(HEADER_H, kit.line(S) + 2 * sp.inset(skin.textStrokePx("display"))) + 0.25 : kit.line(S);
   const unit = L.header?.subtitle === "unit"; // After Hours: the subtitle is the unit id line, mono and in capitals
   const subS = kit.size("caption");
   const subText = n.subtitle === undefined ? null : unit ? String(n.subtitle).toUpperCase() : n.subtitle;
   const subH = subText === null ? 0 : kit.line(subS);
-  const headH = headerH + (subH ? G + subH : 0) + (rule ? G + RULE_H : 0);
-  // Footer rows from the end, so the last row is the fullest and ends with the primary.
   const gT = kit.gap("m", closeK);
-  const tm = tapes.map((b) => Button.measure(b, kit, innerW));
   const chars = (b) => Array.from(b.label).length;
-  const footRows = [];
-  for (let i = tapes.length - 1; i >= 0; ) {
-    const pair = i > 0 && chars(tapes[i - 1]) + chars(tapes[i]) <= PAIR_CHARS && tm[i - 1].w + gT + tm[i].w <= innerW;
-    footRows.unshift(pair ? [i - 1, i] : [i]);
-    i -= pair ? 2 : 1;
+  /** The header and footer for a close in the header (hc) and footer tapes (tp), and the body room they leave. */
+  const frame = (hc, tp) => {
+    // A header that holds a button or a title band is at least 44 px, plus a quarter px so Scale rounding in a page that
+    // fills can't take the close button under 44 px; a bare title (After Hours, its close in the footer) is its line.
+    const headerH = hc || theme.header.fill ? Math.max(HEADER_H, kit.line(S) + 2 * sp.inset(skin.textStrokePx("display"))) + 0.25 : kit.line(S);
+    const headH = headerH + (subH ? G + subH : 0) + (rule ? G + RULE_H : 0);
+    // Footer rows from the end, so the last row is the fullest and ends with the primary.
+    const tm = tp.map((b) => Button.measure(b, kit, innerW));
+    const footRows = [];
+    for (let i = tp.length - 1; i >= 0; ) {
+      const pair = i > 0 && chars(tp[i - 1]) + chars(tp[i]) <= PAIR_CHARS && tm[i - 1].w + gT + tm[i].w <= innerW;
+      footRows.unshift(pair ? [i - 1, i] : [i]);
+      i -= pair ? 2 : 1;
+    }
+    const tapeH = Math.max(0, ...tm.map((m) => m.h)) + (tp.length ? 0.25 : 0); // the header's quarter px, for the same reason
+    const footAdd = footRows.length ? G + footRows.length * tapeH + (footRows.length - 1) * G : 0;
+    return { headerH, headH, tm, footRows, tapeH, footAdd, bodyMax: maxH * REF.h - 2 * P - headH - G - footAdd };
+  };
+  const natural = (ms) => ms.reduce((s, m) => s + m.h, 0) + gB * Math.max(0, ms.length - 1);
+  /** How many items (an ItemGrid's) or content rows show whole at scroll 0 in a body `room` px tall (0: it scrolls). */
+  const shownIn = (room) => {
+    const ms = trial(kit, () => measureRows(innerW));
+    const g = ms.find((m, i) => n.content[i].use === "ItemGrid");
+    if (!g) return natural(ms) <= room ? ms.length : 0;
+    const left = room - (natural(ms) - g.h);
+    return g.fit && left >= g.minH ? g.fit(left).shown ?? 0 : 0;
+  };
+  let fr = frame(headClose, tapes);
+  // [ BACK ] alone in a footer costs the body a tape row: when that hides items, it sits at the header's right (a theme
+  // deviation from After Hours' footer rule).
+  if (close && tapes.length === 1 && tapes[0] === close) {
+    const folded = frame(close, []);
+    const [was, now] = [shownIn(fr.bodyMax), shownIn(folded.bodyMax)];
+    if (now > was) {
+      [fr, headClose, tapes] = [folded, close, []];
+      const what = shopW ? `${now} items show without scrolling (${was} with it in a footer)` : "the body shows without scrolling";
+      kit.fixed.push(`${n.name}: [ ${close.label} ] in the header, so ${what}`);
+    }
   }
-  const tapeH = Math.max(0, ...tm.map((m) => m.h)) + (tapes.length ? 0.25 : 0); // the header's quarter px, for the same reason
-  const footAdd = footRows.length ? G + footRows.length * tapeH + (footRows.length - 1) * G : 0;
-  const bodyMax = maxH * REF.h - 2 * P - headH - G - footAdd;
+  const { headerH, headH, tm, footRows, tapeH, footAdd, bodyMax } = fr;
 
   // Body: natural height, a flexible ItemGrid, or a scrolling canvas.
-  const natural = (ms) => ms.reduce((s, m) => s + m.h, 0) + gB * Math.max(0, ms.length - 1);
   let rows = trial(kit, () => measureRows(innerW));
   const gi = n.content.findIndex((c) => c.use === "ItemGrid");
   let scroll = false, bodyW = innerW, bodyH = natural(rows), canvasH = 0;
