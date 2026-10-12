@@ -62,16 +62,18 @@ export function tokensFor(items, kit) {
 }
 
 /** A token in colour `hex` in a square tile `side` ref px: it keeps the touch inset inside the tile; its spots sit
- * apart, their pair centred in it. */
+ * apart, their pair centred in it, and at least the kit's gap apart (12 px at 1080p) when the token is small. */
 export function drawToken(t, tile, hex, side, kit, prefix) {
   const k = r5(Math.min(0.8, 1 - (2 * (kit.sp.inset() + 0.25)) / side));
+  // The second spot's top: 0.28 of the token under the first spot's bottom (0.36), more on a token too small for that.
+  const y2 = r5(Math.min(0.8, Math.max(0.64, 0.36 + kit.sp.gap() / (k * side))));
   const cap = addPiece(t, tile, "Frame", "Token", `${prefix}/Token`, {
     Size: [r5(TOKEN_ASPECT * k), 0, k, 0], Position: [0.5, 0, 0.5, 0], AnchorPoint: [0.5, 0.5], BackgroundColor3: hex, BackgroundTransparency: 0, BorderSizePixel: 0,
   });
   t.mod(cap, "UIAspectRatioConstraint", { AspectRatio: TOKEN_ASPECT });
   t.mod(cap, "UICorner", { CornerRadius: [0.5, 0] });
   t.mod(cap, "UIGradient", { Color: [[0, WHITE], [1, tint(WHITE, 0.75)]], Rotation: 90 });
-  for (const [i, [x, y, w, h, a]] of [[0.22, 0.18, 0.3, 0.18, 0.35], [0.62, 0.64, 0.16, 0.1, 0.5]].entries()) {
+  for (const [i, [x, y, w, h, a]] of [[0.22, 0.18, 0.3, 0.18, 0.35], [0.62, y2, 0.16, 0.1, 0.5]].entries()) {
     const spot = addPiece(t, cap, "Frame", `Spot${i + 1}`, `${prefix}/Spot`, { Size: [w, 0, h, 0], Position: [x, 0, y, 0], BackgroundColor3: WHITE, BackgroundTransparency: a, BorderSizePixel: 0 });
     t.mod(spot, "UICorner", { CornerRadius: [0.5, 0] });
   }

@@ -237,7 +237,9 @@ test("H03 (30 pets, 4 LIMITED, candy-night): at least 2 columns (today 1), at le
     const { w, cards } = cardsIn(nodes, s);
     const whole = cards.filter(({ r }) => r.t >= w.t - 1e-6 && r.b <= w.b + 1e-6);
     assert.ok(whole.length >= 4, `${s.name}: ${whole.length} whole cards`);
-    for (const { c, r } of cards) assert.ok(r.b <= w.b + 1e-6 || r.t >= w.b - 1e-6, `${s.name}: ${c.name} is cut by the window`);
+    // A card at its grid's size cap may be cut: on a big screen the part row is the scroll cue (12b, 12c).
+    const capped = (r) => r.r - r.l >= (cellCap(nodes)?.[0] ?? Infinity) - 0.5;
+    for (const { c, r } of cards) assert.ok(r.b <= w.b + 1e-6 || r.t >= w.b - 1e-6 || capped(r), `${s.name}: ${c.name} is cut by the window`);
   }
   assert.deepEqual(checkScreenRoot(nodes).map((i) => `${i.code} ${i.id} [${i.screens}] ${i.detail}`), []);
   assert.deepEqual(lintNotes(nodes), []);
@@ -356,21 +358,21 @@ const rootsOf = (spec, th) => {
 };
 const thirty = Array.from({ length: 30 }, (_, i) => ({ name: `Item ${i + 1}`, price: (i + 1) * 10, currency: "Coins" }));
 
-test("H03 (30 pets, candy-night): 640x360 keeps its 4 whole cards and no screen shows fewer; a third column would need cards under GROW, so none is capped", () => {
+test("H03 (30 pets, candy-night): 640x360 keeps its 4 whole cards and no screen shows fewer (12c: the window grows for a third column at GROW, so the cards are capped)", () => {
   for (const spec of [H03_target1_b0.spec[0], H03_target2_b1.spec[0]]) {
     const { nodes } = build(spec);
     const n = Object.fromEntries(SCREENS.map((s) => [s.name, wholeIn(nodes, s)]));
     assert.equal(n.phone_small, 4, JSON.stringify(n));
     for (const s of SCREENS) assert.ok(n[s.name] >= n.phone_small, `${s.name}: ${JSON.stringify(n)}`);
-    assert.equal(cellCap(nodes), null);
+    assert.ok(cellCap(nodes));
   }
 });
 
-test("H11 (8 pets with a Sell on each card): 640x360 keeps its 3; 1920x1080 shows 4 whole cards (a fourth column)", () => {
+test("H11 (8 pets with a Sell on each card): 640x360 keeps its 3; 1920x1080 shows 5 whole cards (12b's fourth column, 12c's fifth)", () => {
   for (const x of [H11_target1_b0, H11_target2_b0]) {
     const { nodes } = build(x.spec[0]);
     const n = Object.fromEntries(SCREENS.map((s) => [s.name, wholeIn(nodes, s)]));
-    assert.deepEqual([n.phone_small, n.desktop_hd], [3, 4], JSON.stringify(n));
+    assert.deepEqual([n.phone_small, n.desktop_hd], [3, 5], JSON.stringify(n));
     for (const s of SCREENS) assert.ok(n[s.name] >= n.phone_small, `${s.name}: ${JSON.stringify(n)}`);
   }
 });
@@ -450,4 +452,33 @@ test("the detail pane's glyph is capped only at Roblox's 100 px and is predicted
   const [glyph] = tagged(nodes, "Shop/Glyph");
   assert.deepEqual(nodes.filter((n) => n.parent === glyph.id && n.class === "UITextSizeConstraint").map((n) => n.props.MaxTextSize), [100]);
   assert.equal(layout(nodes, HD).text.get(glyph.id).size, 100);
+});
+
+// Fix round 3, step 12c (owner 2026-10-12, "let windows grow larger on big screens"): 12b's cards stop at GROW, but the
+// window stopped at the theme's windowGrow (2.25x), so H03 still showed 4 whole cards at 1920x1080 and H11 4. A window
+// that holds a scrolling grid now grows past windowGrow on screens 1024 px and wider (a larger UISizeConstraint cap on
+// the window, laid out natively), as far as it takes to show the most whole cards it can within 90% of the screen
+// height; screens narrower than 1024 never reach either cap, so they are drawn as before.
+const perScreen = (nodes) => Object.fromEntries(SCREENS.map((s) => [s.name, wholeIn(nodes, s)]));
+
+test("12c: at 1920x1080 H03 shows 9-12 whole cards (was 4) and H11 more than 4; 640x360, 749x368 and VR keep theirs", () => {
+  for (const [x, phone, least] of [[H03_target1_b0, 4, 9], [H03_target2_b1, 4, 9], [H11_target1_b0, 3, 5], [H11_target2_b0, 3, 5]]) {
+    const n = perScreen(build(x.spec[0]).nodes);
+    for (const s of ["phone_small", "phone", "vr"]) assert.equal(n[s], phone, `${s}: ${JSON.stringify(n)}`);
+    assert.ok(n.desktop_hd >= least && n.desktop_hd <= 12, JSON.stringify(n));
+    for (const s of SCREENS) assert.ok(n[s.name] >= phone, `${s.name}: ${JSON.stringify(n)}`);
+  }
+});
+
+test("12c: a window that grows past windowGrow stays within 90% of the 1920x1080 screen's height and its own Scale width", () => {
+  for (const x of [H03_target1_b0, H03_target2_b1, H11_target1_b0]) {
+    const { nodes, root } = build(x.spec[0]);
+    const r = layout(nodes, HD).rects.get(`${root}.Screen.Panel`);
+    const panel = nodes.find((n) => n.id === `${root}.Screen.Panel`);
+    assert.ok(r.b - r.t <= 0.9 * HD.h + 0.5, `${root}: ${r.b - r.t} px tall`);
+    assert.ok(r.r - r.l <= panel.props.Size[0] * HD.w + 0.5, `${root}: ${r.r - r.l} px wide`);
+    const cap = nodes.find((n) => n.parent === panel.id && n.class === "UISizeConstraint").props.MaxSize;
+    const p0 = layout(nodes, PHONE).rects.get(panel.id);
+    assert.ok(cap[0] > (p0.r - p0.l) * loadTheme(CN).layout.windowGrow + 1, `${root}: the window cap ${cap} is past windowGrow`);
+  }
 });

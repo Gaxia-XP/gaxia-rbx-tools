@@ -12,7 +12,8 @@
  * is laid out on the reference screen (two Panels of one build in the slots
  * compile.mjs gives them, side by side), locked to that shape
  * (UIAspectRatioConstraint) and stops at the theme's windowGrow times that
- * size (UISizeConstraint). A body taller than the window allows scrolls; an
+ * size (UISizeConstraint), or more on a big screen when that shows more of
+ * its ItemGrid's cards (itemgrid.mjs cardCap). A body taller than the window allows scrolls; an
  * ItemGrid takes what the other content leaves and scrolls its own cards.
  * A full page whose ItemGrid or body scrolls fills the screen less a margin,
  * while its content stops at GROW, as in a window, and the ItemGrid or
@@ -418,8 +419,10 @@ export function compilePanel(n, kit, slot = null) {
     if (fills) t.mod(body, "UIFlexItem", { FlexMode: "Fill" });
     list(t, body, { vertical: true, gap: gB, along, h: "Center", v: "Top" });
     n.content.forEach((c, i) => {
-      // win: the window on the reference screen, for an ItemGrid whose cards stop growing before it does.
-      const id = C[c.use].build(t, body, c, kit, { w: rows[i].w, h: heights[i], pw: bodyW, ph: along, order: i + 1, m: rows[i], page: fills, win: fills ? null : { W, H, maxH } });
+      // win: the window on the reference screen, for an ItemGrid whose cards stop growing before it does; widen lets
+      // the window grow past windowGrow on big screens so they show more cards (12c).
+      const widen = (F) => capBox(t, panel, W, H, F);
+      const id = C[c.use].build(t, body, c, kit, { w: rows[i].w, h: heights[i], pw: bodyW, ph: along, order: i + 1, m: rows[i], page: fills, win: fills ? null : { W, H, maxH, widen } });
       // In a page that fills, every component but the ItemGrid stops at GROW, centred by the body's list.
       if (fills && id && c.use !== "ItemGrid") capBox(t, id, rows[i].w, heights[i], GROW);
     });

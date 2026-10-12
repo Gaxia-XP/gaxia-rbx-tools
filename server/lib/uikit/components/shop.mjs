@@ -16,7 +16,8 @@
  * takes more); the stage grows or shrinks so the window holds as many whole
  * rows as the room allows (at least a STAGE_MIN stage each), and it scrolls;
  * on screens 1024 px and wider the cards stop growing before the window does
- * (itemgrid.mjs cardCap), so more columns and rows show.
+ * and the window may grow past windowGrow (itemgrid.mjs cardCap), so more
+ * columns and rows show.
  * With `each` (an inventory) there is no pane: the grid takes the row and
  * every card ends with its own `buy` Button (Locked for a locked item). A
  * card's tags row is its price, then its state or badge.
@@ -205,8 +206,9 @@ export const Shop = {
     });
     t.mod(grid, "UIAspectRatioConstraint", { AspectRatio: r5(c.w / c.h) });
     // On big screens the cards stop growing before the window does, so it shows more of them.
-    const cap = cardCap({ cw, gx: c.gx, w: c.w, h: c.h, k, room, n: m.items.length }, f.win, kit);
-    if (cap) t.mod(grid, "UISizeConstraint", { MaxSize: [r5(c.w * cap), r5(c.h * cap)] });
+    const cc = cardCap({ cw, gx: c.gx, w: c.w, h: c.h, k, room, n: m.items.length }, f.win, kit);
+    if (cc?.window) f.win.widen(cc.window);
+    if (cc) t.mod(grid, "UISizeConstraint", { MaxSize: [r5(c.w * cc.card), r5(c.h * cc.card)] });
     const ih = c.h - 2 * c.pad;
     const tokens = tokensFor(m.items, kit);
     m.items.forEach((it, i) => {

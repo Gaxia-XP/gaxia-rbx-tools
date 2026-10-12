@@ -119,7 +119,10 @@ test("in a page that fills, the header stops at the window growth and the close 
     const { nodes } = build(shop(24), th);
     const ref = layout(nodes, REF), hd = layout(nodes, HD);
     const [, h0] = size(ref.rects.get("Shop.Screen.Panel.Header")), [, h] = size(hd.rects.get("Shop.Screen.Panel.Header"));
-    assert.ok(h <= h0 * GROW + 0.01, `${th}: the header is ${h} px tall, ${h / h0}x`);
+    // A shop modal never fills (Candy Night): it grows like a picture, past windowGrow on a big screen (12c).
+    const fills = nodes.some((n) => n.class === "UIFlexItem");
+    const [pw0] = size(ref.rects.get("Shop.Screen.Panel")), [pw] = size(hd.rects.get("Shop.Screen.Panel"));
+    assert.ok(h <= h0 * (fills ? GROW : pw / pw0) + 0.01, `${th}: the header is ${h} px tall, ${h / h0}x`);
     // The header and the rule run the page's width; the rule stops at 2.25x its height.
     const body = hd.rects.get("Shop.Screen.Panel.Body");
     assert.ok(near(size(hd.rects.get("Shop.Screen.Panel.Header"))[0], body.r - body.l, 0.05), `${th}: the header spans the page`);
@@ -273,7 +276,7 @@ const wholeCards = (nodes, s) => {
   return tagged(nodes, "ItemGrid/Card").map((c) => out.rects.get(c.id)).filter((r) => r.t >= w.t - 1e-6 && r.b <= w.b + 1e-6).length;
 };
 
-test("a full Candy shop is the full page wide (640 - 2 x margin ref px) and tall at most, with the pane at 34% and the window capped at windowGrow; it never fills (no UIFlexItem)", () => {
+test("a full Candy shop is the full page wide (640 - 2 x margin ref px) and tall at most, with the pane at 34% and the window capped at windowGrow or more (12c: it grows on big screens for more cards, within 90% of 1080); it never fills (no UIFlexItem)", () => {
   const { nodes, kit, theme } = build(H03_target2_b1.spec[0], "candy-night");
   assert.deepEqual(kit.errors, []);
   const m = kit.gap("s");
@@ -284,7 +287,9 @@ test("a full Candy shop is the full page wide (640 - 2 x margin ref px) and tall
   const cap = nodes.find((n) => n.parent === id && n.class === "UISizeConstraint");
   assert.ok(cap, "the window keeps its UISizeConstraint");
   const GROW = theme.layout.windowGrow;
-  assert.ok(near(cap.props.MaxSize[0], (REF.w - 2 * m) * GROW, 0.05), `MaxSize ${cap.props.MaxSize}`);
+  assert.ok(cap.props.MaxSize[0] >= (REF.w - 2 * m) * GROW - 0.05, `MaxSize ${cap.props.MaxSize}`);
+  const hd = layout(nodes, SCREENS.find((s) => s.name === "desktop_hd")).rects.get(id);
+  assert.ok(hd.b - hd.t <= 0.9 * 1080 + 0.5, `the window is ${hd.b - hd.t} px tall at 1920x1080`);
   assert.deepEqual(nodes.filter((n) => n.class === "UIFlexItem").map((n) => n.id), []);
   const [row] = tagged(nodes, "Shop/Row"), [pane] = tagged(nodes, "Shop/Pane");
   for (const s of SCREENS) {

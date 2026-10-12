@@ -130,7 +130,7 @@ test("every kit GuiObject is tagged, sibling names are unique, every button has 
   }
 });
 
-test("the panel grows like a picture: at least min(W/640, H/360) on every screen, at most its theme's windowGrow", () => {
+test("the panel grows like a picture: at least min(W/640, H/360) on every screen, at most its theme's windowGrow (on screens 1024 px and wider a window with a scrolling grid may grow past it, within 90% of the screen's height: 12c)", () => {
   for (const th of THEMES) {
     const { nodes, theme } = build(SPECS.grid_full, th);
     const GROW = theme.layout.windowGrow;
@@ -140,7 +140,8 @@ test("the panel grows like a picture: at least min(W/640, H/360) on every screen
       const r = layout(nodes, s).rects.get("Shop.Screen.Panel");
       const k = (r.r - r.l) / w0;
       assert.ok(Math.abs((r.b - r.t) / h0 - k) < 1e-3, `${s.name}: the shape changed`);
-      assert.ok(k >= sMin(s, GROW) - 1e-5 && k <= GROW + 1e-5, `${s.name}: grew ${k}`);
+      const most = s.w >= 1024 ? Math.max(GROW, (0.9 * s.h) / h0) : GROW;
+      assert.ok(k >= sMin(s, GROW) - 1e-5 && k <= most + 1e-5, `${s.name}: grew ${k}`);
     }
     // A shop takes its theme's shop width (Candy Night's shop modal is 82% since round 2, step 9), else large is 90%.
     assert.ok(Math.abs(w0 - (theme.layout.panel?.shop ?? 0.9) * 640) < 0.01, `${th}: ${w0} px wide`);

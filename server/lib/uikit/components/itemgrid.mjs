@@ -78,49 +78,71 @@ function cardAt(cardW, items, n, kit) {
 
 export const AIM = 12; // whole cards a scrolling grid aims to show at 1920x1080 (the baselines show about 12)
 const BIG_W = 1024; // screens narrower than this draw a grid as the picture of the reference screen
+const BIG_H = 0.9; // the most of the 1920x1080 screen's height a window that grows past windowGrow takes (12c)
 
 /**
  * How far a scrolling window's cards grow, as a factor of their reference size ("big screens show more", owner ruling
- * 2026-10-09). They grow with the window like a picture on every screen narrower than BIG_W, and stop growing before
- * the window does on bigger ones, so the window holds more columns (UIGridLayout fits them) and more rows; a part row
- * under the whole ones is then the scroll cue. The floor is never under GROW, the factor the kit works its spacing and
- * text minimums out at (scale.mjs), so a card that stops growing still keeps 12 px gaps at 1080p. Of the factors from
- * that floor up to the window's growth at 1920x1080, the largest whose 1920x1080 layout shows min(AIM, items) whole
- * cards (or as many as the floor shows), as long as the items still run past the window's bottom there.
+ * 2026-10-09), and how far the window itself grows. The cards grow with the window like a picture on every screen
+ * narrower than BIG_W, and stop growing before the window does on bigger ones, so the window holds more columns
+ * (UIGridLayout fits them) and more rows; a part row under the whole ones is then the scroll cue. The floor is never
+ * under GROW, the factor the kit works its spacing and text minimums out at (scale.mjs), so a card that stops growing
+ * still keeps 12 px gaps at 1080p. The window may grow past the theme's windowGrow (owner 2026-10-12, 12c), within its
+ * Scale size and BIG_H of the 1920x1080 screen's height, to the least factor at which cards at the floor show the most
+ * whole cards they can there (at most AIM); screens under BIG_W never reach either cap. Of the card factors from the
+ * floor up to the window's growth at 1920x1080, the largest whose 1920x1080 layout shows min(AIM, items) whole cards
+ * (or as many as the floor shows), as long as the items still run past the window's bottom there.
  * @param {{cw: number, gx: number, w: number, h: number, k: number, room: number, n: number}} g  on the reference screen:
  *   the grid's canvas width, its column gap (Scale), a card's size, the whole rows the window shows, the room under
  *   them, and the item count
- * @param {{W: number, H: number, maxH: number}|null} win  the window (its size, and its height cap as a share of the screen)
- * @returns {number|null}  the factor, or null when the cards grow with the window (nothing more would show)
+ * @param {{W: number, H: number, maxH: number, widen: function}|null} win  the window (its size, and its height cap as a
+ *   share of the screen; widen(F) sets its cap at F times its size)
+ * @returns {{card: number, window: number|null}|null}  the cards' factor and the window's when it grows past windowGrow,
+ *   or null when the cards grow with the window (nothing more would show)
  */
 export function cardCap(g, win, kit) {
   if (!win) return null;
-  const grow = (s) => Math.min(s.w / REF.w, (win.maxH * s.h) / win.H, kit.grow);
-  const floor = Math.max(GROW, ...SCREENS.filter((s) => s.w < BIG_W).map(grow));
-  const hd = grow(SCREENS.find((s) => s.name === "desktop_hd"));
-  /** The columns and whole rows of cards `c` times their reference size in the 1920x1080 window. */
-  const fit = (c) => {
+  const grow = (s, cap = kit.grow) => Math.min(s.w / REF.w, (win.maxH * s.h) / win.H, cap);
+  const floor = Math.max(GROW, ...SCREENS.filter((s) => s.w < BIG_W).map((s) => grow(s)));
+  const HD = SCREENS.find((s) => s.name === "desktop_hd");
+  /** The columns and whole rows of cards `c` times their reference size in the 1920x1080 window grown `hd` times. */
+  const fit = (c, hd) => {
     const card = Math.min(hd, c);
     const cols = Math.max(1, Math.floor((hd * g.cw + hd * g.gx) / (card * g.w + hd * g.gx) + 1e-9));
     const window = hd * (g.k * g.h + g.room) + (g.k - 1) * ROW_GAP;
     const rows = Math.max(1, Math.floor((window - hd * g.room + ROW_GAP) / (card * g.h + ROW_GAP) + 1e-9));
     return { cols, rows };
   };
-  const shown = (c) => { const { cols, rows } = fit(c); return Math.min(g.n, cols * rows); };
+  const shown = (c, hd) => { const { cols, rows } = fit(c, hd); return Math.min(g.n, cols * rows); };
+  /** The least x in [lo, hi] with ok(x), given ok(hi). */
+  const least = (lo, hi, ok) => {
+    for (let i = 0; i < 40; i++) {
+      const mid = (lo + hi) / 2;
+      if (ok(mid)) hi = mid;
+      else lo = mid;
+    }
+    return hi;
+  };
+  // The window: past windowGrow only as far as more cards show at the floor (a hair over the least such factor, so
+  // Scale rounding can't lose the column or row it was grown for).
+  let hd = grow(HD);
+  const top = grow(HD, (BIG_H * HD.h) / win.H);
+  const most = Math.min(AIM, shown(floor, top));
+  const big = top > hd + 1e-6 && most > shown(floor, hd) ? Math.min(top, least(hd, top, (x) => shown(floor, x) >= most) + 0.01) : null;
+  if (big) hd = big;
   if (hd <= floor + 1e-6) return null;
-  const target = Math.min(AIM, g.n, shown(floor));
-  if (shown(hd) >= target) return null;
+  const target = Math.min(AIM, g.n, shown(floor, hd));
+  if (shown(hd, hd) >= target) return null;
   let lo = floor, hi = hd; // shown(lo) reaches the target, shown(hi) doesn't
   for (let i = 0; i < 40; i++) {
     const mid = (lo + hi) / 2;
-    if (shown(mid) >= target) lo = mid;
+    if (shown(mid, hd) >= target) lo = mid;
     else hi = mid;
   }
   // The cards must still reach the window's bottom (a part row under the whole ones): a window whose items all show
   // with room to spare under them would sit lopsided, so it keeps cards that grow with it.
   const cap = Math.max(floor, lo - 1e-4);
-  const { cols, rows } = fit(cap);
-  return Math.ceil(g.n / cols) > rows ? cap : null;
+  const { cols, rows } = fit(cap, hd);
+  return Math.ceil(g.n / cols) > rows ? { card: cap, window: big } : null;
 }
 
 /** Scale rounded down, so a row of cards that just fits its canvas can't lose a column to rounding. */
@@ -234,7 +256,9 @@ export const ItemGrid = {
     t.mod(grid, "UIAspectRatioConstraint", { AspectRatio: r5(c.w / c.h) });
     // In a full page the cards stop at the window cap, so a bigger screen fits more columns, centred (A2 §2); in a
     // window that scrolls they stop sooner (cardCap), so a bigger screen shows more of them.
-    const cap = f.page ? kit.grow : cardCap({ cw, gx: m.gx, w: c.w, h: c.h, k: m.shown, room, n: m.items.length }, f.win, kit);
+    const cc = f.page ? null : cardCap({ cw, gx: m.gx, w: c.w, h: c.h, k: m.shown, room, n: m.items.length }, f.win, kit);
+    if (cc?.window) f.win.widen(cc.window);
+    const cap = f.page ? kit.grow : cc?.card;
     t.mod(grid, "UISizeConstraint", { MinSize: [CARD_MIN, 0], ...(cap ? { MaxSize: [r5(c.w * cap), r5(c.h * cap)] } : {}) });
     const ih = c.h - 2 * c.pad;
     const tokens = tokensFor(m.items, kit);
