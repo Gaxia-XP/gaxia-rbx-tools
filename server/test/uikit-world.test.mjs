@@ -72,12 +72,14 @@ test("world_overlap: two nameplates on neighbours overlap from some camera; far 
 
 test("world_overlap: a near miss between neighbours counts; one behind the other is ordinary depth", () => {
   const plate = (x, name) => ({ path: `W.${name}`, class: "BillboardGui", kind: "Nameplate", anchor: [x, 6.5, 0], px: [120, 40], maxDistance: 60, far: 60, alwaysOnTop: false, texts: [] });
-  // A near miss counts: 2 px apart from the closest camera that sees both (they show out to 25 studs).
-  const nearMiss = checkWorld([{ ...plate(0, "A"), maxDistance: 25 }, { ...plate(9.5, "B"), maxDistance: 25 }]);
+  // A near miss counts: 2 px apart from the closest camera that sees both (they show out to 25 studs; that short a range
+  // is world_hidden too since fix round 3, step 6, so only the overlaps are compared here).
+  const overlaps = (guis) => checkWorld(guis).filter((i) => i.code === "world_overlap");
+  const nearMiss = overlaps([{ ...plate(0, "A"), maxDistance: 25 }, { ...plate(9.5, "B"), maxDistance: 25 }]);
   assert.deepEqual(nearMiss.map((i) => i.code), ["world_overlap"]);
   assert.match(nearMiss[0].detail, /is 2\.1 px from W\.B/);
   // One behind the other is ordinary depth: neighbours 12 studs apart line up only from cameras along that line.
-  assert.deepEqual(checkWorld([{ ...plate(0, "A"), maxDistance: 30 }, { ...plate(12, "B"), maxDistance: 30 }]), []);
+  assert.deepEqual(overlaps([{ ...plate(0, "A"), maxDistance: 30 }, { ...plate(12, "B"), maxDistance: 30 }]), []);
 });
 
 test("world_text_small: a pixel billboard's text is judged at any distance, even with no MaxDistance (round 0 crash)", () => {
@@ -545,4 +547,26 @@ test("a nameplate and a marker keep their studs size when a repair shortens thei
     assert.equal(cut.nodes[0].props.MaxDistance, 40);
     assert.deepEqual(cut.nodes[0].props.Size, plain.nodes[0].props.Size);
   }
+});
+
+// Fix round 3, step 6 (H02, blind spot "world GUIs visible at 12 and 40 studs"): checkWorld judged only what is drawn, so a
+// tag cut to 10 studs passed. A billboard must show from 12 and from 40 studs. (A sign's range stays 4 x its read distance:
+// the plugin judges a sign's text at a quarter of its MaxDistance, so a longer one needs a plugin change.)
+test("checkWorld: a Nameplate with MaxDistance 30 is world_hidden ('not shown from 40 studs'); at 40 it is clean", () => {
+  const plate = (maxDistance) => ({ path: "W.A.Tag", class: "BillboardGui", kind: "Nameplate", anchor: [0, 6.5, 0], studs: [3, 1], sizeOffset: [0, 0], maxDistance, far: maxDistance, alwaysOnTop: false, texts: [] });
+  const hidden = checkWorld([plate(30)]);
+  assert.deepEqual(hidden.map((i) => [i.code, i.path]), [["world_hidden", "W.A.Tag"]]);
+  assert.match(hidden[0].detail, /^not shown from 40 studs \(MaxDistance 30\)/);
+  assert.deepEqual(checkWorld([plate(40)]), []);
+  // A sign's range is 4 x its read distance (the plugin judges its text at a quarter of it): a short one isn't hidden.
+  const sign = { path: "W.S", class: "SurfaceGui", kind: "Sign", anchor: [0, 0, -0.5], normal: [0, 0, -1], corners: [[-4, -2, -0.5], [4, -2, -0.5], [4, 2, -0.5], [-4, 2, -0.5]], maxDistance: 24, far: 6, texts: [] };
+  assert.deepEqual(checkWorld([sign]), []);
+});
+
+test("checkWorld: a billboard raised so far it is off the top of a 640x360 screen from a 12-stud camera aimed at its target is world_hidden", () => {
+  const plate = (sy) => ({ path: "W.A.Tag", class: "BillboardGui", kind: "Nameplate", anchor: [0, 6.5, 0], studs: [3, 1], sizeOffset: [0, sy], maxDistance: 80, far: 80, alwaysOnTop: false, texts: [] });
+  assert.deepEqual(checkWorld([plate(3)]), []);
+  const off = checkWorld([plate(12)]);
+  assert.deepEqual(off.map((i) => i.code), ["world_hidden"]);
+  assert.match(off[0].detail, /off the screen from 12 studs/);
 });

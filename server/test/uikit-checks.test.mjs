@@ -55,3 +55,13 @@ test("a Panel over the HUD is not an overlap", () => {
   assert.deepEqual(roots.map((r) => r.name), ["Menu", "HUD"]);
   assert.deepEqual(checkScreenRoots(roots), []);
 });
+
+// Fix round 3, step 6: a world GUI that doesn't show from 40 studs is a finding of uikit check too.
+test("uikit check on a world GUI with MaxDistance 10 replies NEEDS world_hidden", async () => {
+  const tag = { path: "Workspace.Guard.Head.Tag", class: "BillboardGui", kind: "Nameplate", anchor: [0, 7, 0], studs: [3, 1], sizeOffset: [0, 0], maxDistance: 10, far: 10, alwaysOnTop: false, texts: [], input: { has: false } };
+  const studio = new FakeStudio({ others: [tag] });
+  const r = await runUikit("check", { path: "Workspace.Guard.Head.Tag" }, { send: studio.send });
+  assert.equal(r.status, "NEEDS");
+  assert.deepEqual(r.issues.map((i) => [i.code, i.path]), [["world_hidden", "Workspace.Guard.Head.Tag"]]);
+  assert.match(r.issues[0].next, /MaxDistance to at least 40/);
+});

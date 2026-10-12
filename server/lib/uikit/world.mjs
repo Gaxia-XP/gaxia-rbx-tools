@@ -14,6 +14,10 @@
  * a SurfaceGui's face. far: the distance its text must read at (MaxDistance, or a
  * sign's read_distance). A text's height is px on screen (pixel billboards) or studs.
  *
+ * world_hidden: a billboard that doesn't show from both WORLD.views distances (MaxDistance under the far one, or drawn
+ * off a 640x360 screen from the near one, aimed at its anchor). A sign's range is 4 x its read distance and the plugin
+ * judges its text at a quarter of it, so signs aren't held to it.
+ *
  * Overlap is judged between neighbours (anchors within WORLD.near studs) seen
  * side by side (about the same depth from the camera), such as two NPCs next to
  * each other. One GUI well behind another is ordinary depth: the nearer one
@@ -31,6 +35,7 @@ export const WORLD = Object.freeze({
   range: { Nameplate: 80, Marker: 200 },
   read: 0.125, // a billboard sized in studs reads at this share of its MaxDistance (round 2: a quarter cut nameplates off at 40 studs)
   minRange: 40, // studs: no repair shows a world GUI out to less (fix round 3: H02's tags were cut to 10 studs, gone at 12)
+  views: [12, 40], // studs: a billboard shows from both (world_hidden); the bench's world captures stand there
 });
 
 const f0 = (n) => n.toFixed(0);
@@ -95,6 +100,13 @@ export function checkWorld(guis, { screen = WORLD.screen } = {}) {
     }
     if (g.input?.has && !(g.input.underPlayerGui && g.input.adornee)) {
       add("world_input", g.path, "it has buttons but players can't click it outside PlayerGui; put it in StarterGui with Adornee set to the part");
+    }
+    if (g.class === "BillboardGui" && g.maxDistance < WORLD.minRange) {
+      add("world_hidden", g.path, `not shown from ${WORLD.views[1]} studs (MaxDistance ${f0(g.maxDistance)})`);
+    } else if (g.class === "BillboardGui") {
+      const d = WORLD.views[0];
+      const r = screenRect(g, { pos: [g.anchor[0], g.anchor[1], g.anchor[2] + d], look: g.anchor, fov: FOV, w: screen.w, h: screen.h });
+      if (r && !(r.r > 0 && r.l < screen.w && r.b > 0 && r.t < screen.h)) add("world_hidden", g.path, `drawn off the screen from ${d} studs (SizeOffset ${(g.sizeOffset ?? [0, 0]).join(", ")})`);
     }
     const fp = WORLD.footprint[kind];
     if (fp && g.px && (g.px[0] > fp[0] * screen.w + 1e-6 || g.px[1] > fp[1] * screen.h + 1e-6)) {
