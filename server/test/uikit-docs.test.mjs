@@ -114,3 +114,20 @@ test("the catalog offers role display for Text and gives Panel titles the displa
   assert.match(text.slots.role, /\bdisplay\b/);
   assert.match(text.about, /display/);
 });
+
+// Fix round 3, step 15 (H10, H02 target-1, H09 target-1, held-out): "FREE" and "?" came as navy Nameplate plates, the "!"
+// over a quest giver as a second Nameplate, and a Panel's last Buttons as loose Buttons the body scrolled away.
+test("the Marker's about names a symbol or word floating over an object (!, ?, FREE, EXIT); the Nameplate's says it is a character's name tag", () => {
+  assert.match(COMPONENTS.Marker.about, /symbol or short word floating over an object/);
+  for (const w of ["!", "?", "FREE", "EXIT"]) assert.ok(COMPONENTS.Marker.about.includes(w), w);
+  assert.match(COMPONENTS.Nameplate.about, /^A character's name tag/);
+});
+
+test("the Group's about says the Buttons that end a window go in one row Group, last", () => {
+  assert.match(COMPONENTS.Group.about, /The Buttons that end a window go in one row Group, last\./);
+});
+
+test("the ItemGrid's about names `each` for inventories, and the Button's about names `color` only when the user names it", () => {
+  assert.match(COMPONENTS.ItemGrid.about, /each: true .*inventory/);
+  assert.match(COMPONENTS.Button.about, /Set color only when the user names/);
+});

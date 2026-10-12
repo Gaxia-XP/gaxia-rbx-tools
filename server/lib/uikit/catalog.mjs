@@ -111,7 +111,7 @@ export const COMPONENTS = {
   },
   Group: {
     where: "inside",
-    about: "A row or column of Buttons, Bars and Texts. A dialog is a small Panel with a Text and a row Group of one or two Buttons.",
+    about: "A row or column of Buttons, Bars and Texts. The Buttons that end a window go in one row Group, last. A dialog is a small Panel with a Text and a row Group of one or two Buttons.",
     slots: {
       direction: { type: "enum", values: ["row", "column"], default: "row" },
       gap: { type: "enum", values: ["s", "m", "l"], default: "m" },
@@ -140,7 +140,7 @@ export const COMPONENTS = {
   },
   Nameplate: {
     where: "world",
-    about: "A name tag above a model or part: title, optional subtitle and health meter.",
+    about: "A character's name tag above a model: title, optional subtitle and a HEALTH meter.",
     slots: {
       adornee: { type: "path", required: true },
       title: text({ role: "title", limit: 20, required: true }),
@@ -152,7 +152,7 @@ export const COMPONENTS = {
   },
   Marker: {
     where: "world",
-    about: "A short label or icon above a target, seen through walls from far away.",
+    about: "A big symbol or short word floating over an object, seen through walls from far away: !, ?, FREE, EXIT.",
     slots: {
       adornee: { type: "path", required: true },
       label: text({ role: "caption", limit: 8 }),
