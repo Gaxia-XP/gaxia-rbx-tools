@@ -309,3 +309,17 @@ test("cards with a shadow: the window keeps room under its last whole row, and t
     }
   }
 });
+
+// Fix round 3, step 16 (H03 cause 7, held-out): card glyphs were capped by the title role's max text size.
+test("a card glyph is not capped by the title role's max", () => {
+  for (const th of ["candy-night", "gacha-gold"]) {
+    const theme = loadTheme(th);
+    const { nodes } = build(shop([{ name: "Iron Sword", price: 120, currency: "Coins", icon: "🗡️" }, { name: "Qzx", price: 5, currency: "Coins" }, { name: "Dragon Axe", price: 900, currency: "Coins", state: "locked" }]), theme);
+    const glyphs = nodes.filter((n) => n.attrs?.GaxiaKit === "ItemGrid/Glyph");
+    assert.equal(glyphs.length, 3, th);
+    for (const g of glyphs) {
+      const cap = nodes.find((n) => n.parent === g.id && n.class === "UITextSizeConstraint");
+      assert.ok(!cap || cap.props.MaxTextSize >= 100, `${th} ${g.props.Text}: MaxTextSize ${cap?.props.MaxTextSize} (title max ${theme.text.title.max})`);
+    }
+  }
+});

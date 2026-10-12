@@ -26,7 +26,7 @@ import { pascal } from "../nodes.mjs";
 import { Button } from "./button.mjs";
 import { rarityRole } from "../theme.mjs";
 import { KEEP, ROW_GAP, ICON, GLYPH, CHIP_PAD, ASSET, LOCK, STATE_LABEL, priceOf, tagChips, down5, roomOf, cardCap } from "./itemgrid.mjs";
-import { drawIcon, drawToken, glyphOf, tokensFor } from "./icon.mjs";
+import { drawIcon, drawToken, glyphOf, glyphText, tokensFor } from "./icon.mjs";
 
 const PANE = 0.34; // the detail pane's share of the content row (DESIGN.md: 34%)
 const MAX_COLS = 3; // card columns at the reference size (DESIGN.md: 3)
@@ -273,7 +273,7 @@ export const Shop = {
       addPiece(t, stage, "ImageLabel", "Image", "Shop/Image", { Size: [art, 0, art, 0], Position: [0.5, 0, 0.5, 0], AnchorPoint: [0.5, 0.5], Image: it.icon, ScaleType: "Fit", BackgroundTransparency: 1, BorderSizePixel: 0 });
     } else {
       const glyph = locked ? LOCK : glyphOf(it);
-      addPiece(t, stage, "TextLabel", "Glyph", "Shop/Glyph", { Size: [art, 0, art, 0], Position: [0.5, 0, 0.5, 0], AnchorPoint: [0.5, 0.5] }, kit.skin.text("display", "iconText", glyph));
+      addPiece(t, stage, "TextLabel", "Glyph", "Shop/Glyph", { Size: [art, 0, art, 0], Position: [0.5, 0, 0.5, 0], AnchorPoint: [0.5, 0.5] }, glyphText(kit, "display", glyph));
     }
     let order = 2;
     kit.from(addPiece(t, pane, "TextLabel", "Title", "Shop/Name", { Size: scaleOf(p.inner, kit.line(p.S.name), p.inner, ph), LayoutOrder: order++ },

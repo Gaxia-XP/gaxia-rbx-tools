@@ -441,3 +441,13 @@ test("Gacha Gold: a 30-item shop window shows more whole cards at 1920x1080 than
     assert.deepEqual(checkScrollWindows(roots).map((i) => `${i.code} ${i.path} [${i.screens}]`), [], size);
   }
 });
+
+// Fix round 3, step 16 (H03 cause 7, held-out): the pane's glyph stopped at the display role's max (64 px) while the
+// stage grew to about 315 px at 1080p. Glyphs now grow to Roblox's TextScaled cap (100 px); a UIScale is a later step.
+// Its UITextSizeConstraint stays, at 100 (the plan said none: lint notes scaled text without one, scaled_text_unbounded).
+test("the detail pane's glyph is capped only at Roblox's 100 px and is predicted at 100 px at 1920x1080 (today 64)", () => {
+  const { nodes } = build(shopOf(GOODS.map((it, i) => ({ ...it, icon: ["🏮", "🪢", "🔥", "🩹", "🧭", "🗝️"][i] }))));
+  const [glyph] = tagged(nodes, "Shop/Glyph");
+  assert.deepEqual(nodes.filter((n) => n.parent === glyph.id && n.class === "UITextSizeConstraint").map((n) => n.props.MaxTextSize), [100]);
+  assert.equal(layout(nodes, HD).text.get(glyph.id).size, 100);
+});

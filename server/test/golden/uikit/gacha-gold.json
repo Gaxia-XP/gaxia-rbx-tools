@@ -9073,7 +9073,7 @@
      "parent": "Shop.Screen.Panel.Body.ItemGridWell.ItemGrid.Item1.Icon.Glyph",
      "props": {
       "MinTextSize": 14,
-      "MaxTextSize": 48
+      "MaxTextSize": 100
      }
     },
     {
@@ -9458,7 +9458,7 @@
      "parent": "Shop.Screen.Panel.Body.ItemGridWell.ItemGrid.Item2.Icon.Glyph",
      "props": {
       "MinTextSize": 14,
-      "MaxTextSize": 48
+      "MaxTextSize": 100
      }
     },
     {
@@ -9843,7 +9843,7 @@
      "parent": "Shop.Screen.Panel.Body.ItemGridWell.ItemGrid.Item3.Icon.Glyph",
      "props": {
       "MinTextSize": 14,
-      "MaxTextSize": 48
+      "MaxTextSize": 100
      }
     },
     {
@@ -10228,7 +10228,7 @@
      "parent": "Shop.Screen.Panel.Body.ItemGridWell.ItemGrid.Item4.Icon.Glyph",
      "props": {
       "MinTextSize": 14,
-      "MaxTextSize": 48
+      "MaxTextSize": 100
      }
     },
     {
@@ -10613,7 +10613,7 @@
      "parent": "Shop.Screen.Panel.Body.ItemGridWell.ItemGrid.Item5.Icon.Glyph",
      "props": {
       "MinTextSize": 14,
-      "MaxTextSize": 48
+      "MaxTextSize": 100
      }
     },
     {
@@ -10998,7 +10998,7 @@
      "parent": "Shop.Screen.Panel.Body.ItemGridWell.ItemGrid.Item6.Icon.Glyph",
      "props": {
       "MinTextSize": 14,
-      "MaxTextSize": 48
+      "MaxTextSize": 100
      }
     },
     {
@@ -11383,7 +11383,7 @@
      "parent": "Shop.Screen.Panel.Body.ItemGridWell.ItemGrid.Item7.Icon.Glyph",
      "props": {
       "MinTextSize": 14,
-      "MaxTextSize": 48
+      "MaxTextSize": 100
      }
     },
     {
@@ -11768,7 +11768,7 @@
      "parent": "Shop.Screen.Panel.Body.ItemGridWell.ItemGrid.Item8.Icon.Glyph",
      "props": {
       "MinTextSize": 14,
-      "MaxTextSize": 48
+      "MaxTextSize": 100
      }
     },
     {
@@ -12153,7 +12153,7 @@
      "parent": "Shop.Screen.Panel.Body.ItemGridWell.ItemGrid.Item9.Icon.Glyph",
      "props": {
       "MinTextSize": 14,
-      "MaxTextSize": 48
+      "MaxTextSize": 100
      }
     },
     {
@@ -12538,7 +12538,7 @@
      "parent": "Shop.Screen.Panel.Body.ItemGridWell.ItemGrid.Item10.Icon.Glyph",
      "props": {
       "MinTextSize": 14,
-      "MaxTextSize": 48
+      "MaxTextSize": 100
      }
     },
     {
@@ -12923,7 +12923,7 @@
      "parent": "Shop.Screen.Panel.Body.ItemGridWell.ItemGrid.Item11.Icon.Glyph",
      "props": {
       "MinTextSize": 14,
-      "MaxTextSize": 48
+      "MaxTextSize": 100
      }
     },
     {
@@ -13308,7 +13308,7 @@
      "parent": "Shop.Screen.Panel.Body.ItemGridWell.ItemGrid.Item12.Icon.Glyph",
      "props": {
       "MinTextSize": 14,
-      "MaxTextSize": 48
+      "MaxTextSize": 100
      }
     },
     {
@@ -13693,7 +13693,7 @@
      "parent": "Shop.Screen.Panel.Body.ItemGridWell.ItemGrid.Item13.Icon.Glyph",
      "props": {
       "MinTextSize": 14,
-      "MaxTextSize": 48
+      "MaxTextSize": 100
      }
     },
     {
@@ -14078,7 +14078,7 @@
      "parent": "Shop.Screen.Panel.Body.ItemGridWell.ItemGrid.Item14.Icon.Glyph",
      "props": {
       "MinTextSize": 14,
-      "MaxTextSize": 48
+      "MaxTextSize": 100
      }
     },
     {
@@ -14463,7 +14463,7 @@
      "parent": "Shop.Screen.Panel.Body.ItemGridWell.ItemGrid.Item15.Icon.Glyph",
      "props": {
       "MinTextSize": 14,
-      "MaxTextSize": 48
+      "MaxTextSize": 100
      }
     },
     {
@@ -14848,7 +14848,7 @@
      "parent": "Shop.Screen.Panel.Body.ItemGridWell.ItemGrid.Item16.Icon.Glyph",
      "props": {
       "MinTextSize": 14,
-      "MaxTextSize": 48
+      "MaxTextSize": 100
      }
     },
     {
@@ -15233,7 +15233,7 @@
      "parent": "Shop.Screen.Panel.Body.ItemGridWell.ItemGrid.Item17.Icon.Glyph",
      "props": {
       "MinTextSize": 14,
-      "MaxTextSize": 48
+      "MaxTextSize": 100
      }
     },
     {
@@ -15618,7 +15618,7 @@
      "parent": "Shop.Screen.Panel.Body.ItemGridWell.ItemGrid.Item18.Icon.Glyph",
      "props": {
       "MinTextSize": 14,
-      "MaxTextSize": 48
+      "MaxTextSize": 100
      }
     },
     {
@@ -16003,7 +16003,7 @@
      "parent": "Shop.Screen.Panel.Body.ItemGridWell.ItemGrid.Item19.Icon.Glyph",
      "props": {
       "MinTextSize": 14,
-      "MaxTextSize": 48
+      "MaxTextSize": 100
      }
     },
     {
@@ -16388,7 +16388,7 @@
      "parent": "Shop.Screen.Panel.Body.ItemGridWell.ItemGrid.Item20.Icon.Glyph",
      "props": {
       "MinTextSize": 14,
-      "MaxTextSize": 48
+      "MaxTextSize": 100
      }
     },
     {
@@ -16773,7 +16773,7 @@
      "parent": "Shop.Screen.Panel.Body.ItemGridWell.ItemGrid.Item21.Icon.Glyph",
      "props": {
       "MinTextSize": 14,
-      "MaxTextSize": 48
+      "MaxTextSize": 100
      }
     },
     {
@@ -17158,7 +17158,7 @@
      "parent": "Shop.Screen.Panel.Body.ItemGridWell.ItemGrid.Item22.Icon.Glyph",
      "props": {
       "MinTextSize": 14,
-      "MaxTextSize": 48
+      "MaxTextSize": 100
      }
     },
     {
@@ -17543,7 +17543,7 @@
      "parent": "Shop.Screen.Panel.Body.ItemGridWell.ItemGrid.Item23.Icon.Glyph",
      "props": {
       "MinTextSize": 14,
-      "MaxTextSize": 48
+      "MaxTextSize": 100
      }
     },
     {
@@ -17928,7 +17928,7 @@
      "parent": "Shop.Screen.Panel.Body.ItemGridWell.ItemGrid.Item24.Icon.Glyph",
      "props": {
       "MinTextSize": 14,
-      "MaxTextSize": 48
+      "MaxTextSize": 100
      }
     },
     {

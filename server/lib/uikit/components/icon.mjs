@@ -21,6 +21,17 @@ const TOKEN_ASPECT = 0.78; // a capsule a little taller than wide
 const ASSET = /^rbxassetid:\/\//;
 const WHITE = "#FFFFFF";
 
+/**
+ * A glyph's text in `role`, TextScaled up to Roblox's own cap (100 px) rather than the role's max, so it grows with its
+ * stage (fix round 3, H03: the pane's glyph stopped at 64 px). The constraint stays, at 100: lint notes scaled text
+ * without one.
+ */
+export function glyphText(kit, role, g) {
+  const text = kit.skin.text(role, "iconText", g);
+  text.mods = text.mods.map((m) => (m.class === "UITextSizeConstraint" ? { ...m, props: { ...m.props, MaxTextSize: 100 } } : m));
+  return text;
+}
+
 /** The glyph an item shows: its icon, an emoji from its name, else its first letter. */
 export const glyphOf = (it) => it.icon ?? emojiFor(it.name) ?? Array.from(it.name)[0].toUpperCase();
 
@@ -79,8 +90,7 @@ export function drawIcon(t, parent, place, side, it, kit, { prefix, fill, token,
     const holder = addPiece(t, parent, "Frame", "IconHolder", `${prefix}/IconHolder`, place, kit.skin.clear());
     const tile = addPiece(t, holder, "Frame", "Icon", `${prefix}/Icon`, { Size: [1, 0, 1, 0] }, fill);
     // Roblox draws scaled text at 100 at most, so that cap lets the emoji grow with its tile and still bounds it.
-    const text = kit.skin.text("title", "iconText", g);
-    text.mods = text.mods.map((m) => (m.class === "UITextSizeConstraint" ? { ...m, props: { ...m.props, MaxTextSize: 100 } } : m));
+    const text = glyphText(kit, "title", g);
     const box = r5(Math.min(EMOJI_BOX, (side + 2 * room) / (EMOJI_EM * side)));
     addPiece(t, holder, "TextLabel", "Glyph", `${prefix}/Glyph`, { Size: [box, 0, box, 0], Position: [0.5, 0, 0.5, 0], AnchorPoint: [0.5, 0.5] }, text);
     return tile;
@@ -91,7 +101,7 @@ export function drawIcon(t, parent, place, side, it, kit, { prefix, fill, token,
   } else if (token) {
     drawToken(t, tile, token, side, kit, prefix);
   } else {
-    addPiece(t, tile, "TextLabel", "Glyph", `${prefix}/Glyph`, { Size: [1, 0, r5(glyphH), 0], Position: [0.5, 0, 0.5, 0], AnchorPoint: [0.5, 0.5] }, kit.skin.text("title", "iconText", g));
+    addPiece(t, tile, "TextLabel", "Glyph", `${prefix}/Glyph`, { Size: [1, 0, r5(glyphH), 0], Position: [0.5, 0, 0.5, 0], AnchorPoint: [0.5, 0.5] }, glyphText(kit, "title", g));
   }
   return tile;
 }
