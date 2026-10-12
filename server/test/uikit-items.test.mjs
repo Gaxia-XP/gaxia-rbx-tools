@@ -227,16 +227,24 @@ const { SCREENS } = await import("../lib/uikit/verify.mjs");
 const { layout } = await import("../lib/uikit/layout.mjs");
 const CARD_THEMES = ["gacha-gold", "candy-night"];
 const goods = (n) => Array.from({ length: n }, (_, i) => ({ name: `Lantern ${i + 1}`, price: 10 * (i + 1), currency: "Coins" }));
-/** Cards the grid window cuts on `s`: a card must be wholly inside the window or wholly below it. */
+/**
+ * Cards the grid window cuts on `s`: a card must be wholly inside the window or wholly below it, unless it is at its
+ * cell's largest size (round 3, step 12b: cards that stopped growing so a big screen shows more, where a part row is
+ * the scroll cue). `capped` says the cards are at that size on `s`.
+ */
 function cutCards(nodes, s) {
   const out = layout(nodes, s);
-  const grid = out.rects.get(nodes.find((n) => n.attrs?.GaxiaKit === "ItemGrid/ItemGrid").id);
+  const gridNode = nodes.find((n) => n.attrs?.GaxiaKit === "ItemGrid/ItemGrid");
+  const grid = out.rects.get(gridNode.id);
+  const layoutNode = nodes.find((n) => n.parent === gridNode.id && n.class === "UIGridLayout");
+  const max = nodes.find((n) => n.parent === layoutNode?.id && n.class === "UISizeConstraint")?.props.MaxSize?.[0] ?? Infinity;
   const cards = nodes.filter((n) => n.attrs?.GaxiaKit === "ItemGrid/Card").map((n) => [n.name, out.rects.get(n.id)]);
+  const capped = cards.length > 0 && cards[0][1].r - cards[0][1].l >= max - 0.5;
   const inside = (r) => r.l >= grid.l - 0.01 && r.r <= grid.r + 0.01 && r.t >= grid.t - 0.01 && r.b <= grid.b + 0.01;
-  return { cut: cards.filter(([, r]) => !inside(r) && r.t < grid.b - 0.01).map(([name, r]) => `${name} ${r.t.toFixed(1)}-${r.b.toFixed(1)} in ${grid.t.toFixed(1)}-${grid.b.toFixed(1)}`), shown: cards.filter(([, r]) => inside(r)).length, grid, out };
+  return { cut: capped ? [] : cards.filter(([, r]) => !inside(r) && r.t < grid.b - 0.01).map(([name, r]) => `${name} ${r.t.toFixed(1)}-${r.b.toFixed(1)} in ${grid.t.toFixed(1)}-${grid.b.toFixed(1)}`), shown: cards.filter(([, r]) => inside(r)).length, grid, out, capped };
 }
 
-test("five items in a medium window: every card is whole on every screen; a large window picks columns so all five show", () => {
+test("five items in a medium window: every card is whole on every screen (cards that stopped growing aside); a large window picks columns so all five show", () => {
   // A medium window has room for one row of cards (190 ref px tall in a 324 px window), so its second row scrolls whole.
   for (const th of CARD_THEMES) {
     for (const size of ["medium", "large"]) {
@@ -252,7 +260,7 @@ test("five items in a medium window: every card is whole on every screen; a larg
   }
 });
 
-test("thirty items: the grid window ends exactly under a row of cards on every screen (no card is cut by the window)", () => {
+test("thirty items: the grid window ends exactly under a row of cards on every screen where they grow with it (no card is cut by the window)", () => {
   for (const th of CARD_THEMES) {
     for (const size of ["small", "medium", "large"]) {
       const { nodes } = build({ ...shop(goods(30)), size }, loadTheme(th));
@@ -290,11 +298,12 @@ test("cards with a shadow: the window keeps room under its last whole row, and t
     const grid = nodes.find((n) => n.attrs?.GaxiaKit === "ItemGrid/ItemGrid");
     const pad = nodes.find((n) => n.parent === grid.id && n.class === "UIPadding");
     for (const s of SCREENS) {
-      const { cut, grid: g, out } = cutCards(nodes, s);
+      const { cut, grid: g, out, capped } = cutCards(nodes, s);
       assert.deepEqual(cut, [], `${th} ${size} ${s.name}`);
       const whole = nodes.filter((n) => n.attrs?.GaxiaKit === "ItemGrid/Card").map((n) => out.rects.get(n.id)).filter((r) => r.b <= g.b + 0.01);
       const room = g.b - Math.max(...whole.map((r) => r.b));
-      assert.ok(room >= 4 && room < ROW_GAP, `${size} ${s.name}: ${room.toFixed(2)} px under the last whole row`);
+      // A part row of cards that stopped growing is the scroll cue (round 3, step 12b), so the room is only where they grow.
+      if (!capped) assert.ok(room >= 4 && room < ROW_GAP, `${size} ${s.name}: ${room.toFixed(2)} px under the last whole row`);
       const end = pad.props.PaddingBottom[0] * (g.b - g.t) + pad.props.PaddingBottom[1];
       assert.ok(end >= 4 && end < ROW_GAP, `${size} ${s.name}: the canvas ends with ${end.toFixed(2)} px`);
     }

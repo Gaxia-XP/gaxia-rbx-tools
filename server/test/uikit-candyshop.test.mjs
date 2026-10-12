@@ -324,3 +324,120 @@ test("the grid takes the column count that shows the most whole cards in its roo
     assert.ok(all.every((x) => x.shown < best.shown || x.cols <= best.cols), `room ${room}: a tie takes more columns: ${JSON.stringify([best, all])}`);
   }
 });
+
+// Fix round 3, step 12b (owner ruling 2026-10-09, "big screens show more"): the kit designs at 640x360 and grew everything
+// with the screen, so 1920x1080 showed the phone's few cards (H03 4 of 30, H11 3 of 8; the baseline shows ~12). Cards now
+// stop growing before the window does (a UISizeConstraint on the grid's cells, which Roblox lays out natively), so big
+// screens get more columns and rows; screens narrower than 1024 are drawn as before. A card never stops under GROW times
+// its 640x360 size: the kit works its gaps and text minimums out at GROW, so a smaller card would break the 12 px gaps at
+// 1080p. That floor leaves H03 at its 4: at 1.46x it got a third column (9 whole cards at 1920x1080), but its titles sat
+// 10 px from their tags.
+import { H03_target2_b1, H11_target2_b0 } from "./uikit-heldout-specs.mjs";
+import { checkScrollWindows } from "../lib/uikit/verify.mjs";
+import { GROW } from "../lib/uikit/scale.mjs";
+
+const PHONE = SCREENS.find((s) => s.name === "phone_small");
+const wholeIn = (nodes, s) => {
+  const { w, cards } = cardsIn(nodes, s);
+  return cards.filter(({ r }) => r.t >= w.t - 0.5 && r.b <= w.b + 0.5 && r.l >= w.l - 0.5 && r.r <= w.r + 0.5).length;
+};
+const cellCap = (nodes) => {
+  const grid = nodes.find((n) => n.class === "UIGridLayout");
+  return nodes.find((n) => n.parent === grid.id && n.class === "UISizeConstraint")?.props.MaxSize ?? null;
+};
+const rootsOf = (spec, th) => {
+  const theme = loadTheme(th);
+  const v = validate(spec, theme);
+  assert.deepEqual(v.errors, []);
+  const kit = makeKit(theme);
+  const out = compilePanel(v.nodes[0], kit);
+  assert.deepEqual(kit.errors, []);
+  return [{ kind: "screen", container: "StarterGui", path: `StarterGui.${out.root}`, nodes: out.nodes }];
+};
+const thirty = Array.from({ length: 30 }, (_, i) => ({ name: `Item ${i + 1}`, price: (i + 1) * 10, currency: "Coins" }));
+
+test("H03 (30 pets, candy-night): 640x360 keeps its 4 whole cards and no screen shows fewer; a third column would need cards under GROW, so none is capped", () => {
+  for (const spec of [H03_target1_b0.spec[0], H03_target2_b1.spec[0]]) {
+    const { nodes } = build(spec);
+    const n = Object.fromEntries(SCREENS.map((s) => [s.name, wholeIn(nodes, s)]));
+    assert.equal(n.phone_small, 4, JSON.stringify(n));
+    for (const s of SCREENS) assert.ok(n[s.name] >= n.phone_small, `${s.name}: ${JSON.stringify(n)}`);
+    assert.equal(cellCap(nodes), null);
+  }
+});
+
+test("H11 (8 pets with a Sell on each card): 640x360 keeps its 3; 1920x1080 shows 4 whole cards (a fourth column)", () => {
+  for (const x of [H11_target1_b0, H11_target2_b0]) {
+    const { nodes } = build(x.spec[0]);
+    const n = Object.fromEntries(SCREENS.map((s) => [s.name, wholeIn(nodes, s)]));
+    assert.deepEqual([n.phone_small, n.desktop_hd], [3, 4], JSON.stringify(n));
+    for (const s of SCREENS) assert.ok(n[s.name] >= n.phone_small, `${s.name}: ${JSON.stringify(n)}`);
+  }
+});
+
+test("cards stop growing before the window: an H11 card is drawn as before under 1024 px, at least GROW times its 640x360 size on bigger screens, and under the window's growth times it at 1920x1080", () => {
+  const { nodes, theme } = build(H11_target1_b0.spec[0]);
+  const [first] = tagged(nodes, "ItemGrid/Card");
+  const size = (s) => { const r = layout(nodes, s).rects.get(first.id); return r.r - r.l; };
+  const win = (s) => { const r = layout(nodes, s).rects.get("Inventory.Screen.Panel"); return r.r - r.l; };
+  const w0 = size(PHONE), p0 = win(PHONE);
+  for (const s of SCREENS) {
+    const g = win(s) / p0; // the window's growth on this screen
+    if (s.w < 1024) assert.ok(Math.abs(size(s) - w0 * g) < 0.05, `${s.name}: the card is ${size(s)} px, the picture ${w0 * g}`);
+    else assert.ok(size(s) >= Math.min(w0 * g, w0 * GROW) - 0.05 && size(s) <= w0 * g + 0.05, `${s.name}: the card is ${size(s)} px; ${w0} at 640x360, the window grew ${g}x`);
+  }
+  const hd = SCREENS.find((s) => s.name === "desktop_hd");
+  assert.ok(win(hd) / p0 > theme.layout.windowGrow - 0.01);
+  assert.ok(size(hd) < (w0 * win(hd)) / p0 - 1);
+});
+
+test("a capped card is never under GROW times its 640x360 size (the kit's gaps and text minimums hold at 1080p)", () => {
+  const cases = [[H11_target1_b0.spec[0], CN], [shopOf(thirty), CN], [shopOf(thirty), "gacha-gold"], [shopOf(thirty, { size: "large" }), "gacha-gold"]];
+  for (const [spec, th] of cases) {
+    const { nodes } = build(spec, th);
+    const cap = cellCap(nodes);
+    assert.ok(cap, `${th} ${spec.name}: capped`);
+    const [first] = tagged(nodes, "ItemGrid/Card");
+    const r = layout(nodes, PHONE).rects.get(first.id);
+    assert.ok(cap[0] >= GROW * (r.r - r.l) - 0.01 && cap[1] >= GROW * (r.b - r.t) - 0.01, `${th}: ${cap} for a ${r.r - r.l}x${r.b - r.t} card`);
+  }
+});
+
+test("a big screen's part row is the scroll cue of cards that stopped growing: no lint issue, no lint note, no scroll finding, on H03 and H11", () => {
+  for (const spec of [H03_target1_b0.spec[0], H03_target2_b1.spec[0], H11_target1_b0.spec[0]]) {
+    const roots = rootsOf(spec, CN);
+    assert.deepEqual(checkScreenRoot(roots[0].nodes).map((i) => `${i.code} ${i.id} [${i.screens}] ${i.detail}`), []);
+    assert.deepEqual(lintNotes(roots[0].nodes), []);
+    assert.deepEqual(checkScrollWindows(roots).map((i) => `${i.code} ${i.path} [${i.screens}]`), []);
+  }
+});
+
+test("a shop whose items all show at 1920x1080 is built as before: its cards have no size cap", () => {
+  assert.equal(cellCap(build(shopOf(GOODS)).nodes), null);
+  assert.equal(cellCap(build(shopOf(GOODS.slice(0, 3)), "gacha-gold").nodes), null);
+});
+
+test("a window whose items would all show above room to spare once capped keeps cards that grow (it would sit lopsided)", () => {
+  // Gacha Gold, large, 4 items held to 3 columns (a text repair): capped cards would put all 4 in one row at 1920x1080
+  // with about 160 px under it (the index test's build hit lopsided there).
+  const theme = loadTheme("gacha-gold");
+  const items = [{ name: "Iron Sword", price: 120, currency: "Coins" }, { name: "Shield", price: 80, currency: "Coins" }, { name: "Bow", price: 95, currency: "Coins" }, { name: "Potion", price: 15, currency: "Coins" }];
+  const v = validate({ use: "Panel", name: "Shop", title: "Armory", size: "large", content: [{ use: "ItemGrid", items }] }, theme);
+  const kit = makeKit(theme, { cols: { [v.nodes[0].content[0].at]: 3 } });
+  const out = compilePanel(v.nodes[0], kit);
+  assert.deepEqual(kit.errors, []);
+  assert.equal(cellCap(out.nodes), null);
+  assert.deepEqual(checkScreenRoot(out.nodes).filter((i) => i.code === "lopsided").map((i) => `${i.id} [${i.screens}] ${i.detail}`), []);
+});
+
+test("Gacha Gold: a 30-item shop window shows more whole cards at 1920x1080 than at 640x360, and as many as before at 640x360", () => {
+  for (const size of ["medium", "large"]) {
+    const roots = rootsOf({ use: "Panel", name: "Shop", title: "Armory", size, content: [{ use: "ItemGrid", items: thirty }] }, "gacha-gold");
+    const nodes = roots[0].nodes;
+    const n = Object.fromEntries(SCREENS.map((s) => [s.name, wholeIn(nodes, s)]));
+    assert.equal(n.phone_small, size === "medium" ? 3 : 5, JSON.stringify(n));
+    assert.ok(n.desktop_hd > n.phone_small, `${size}: ${JSON.stringify(n)}`);
+    assert.deepEqual(checkScreenRoot(nodes).map((i) => `${i.code} ${i.id} [${i.screens}] ${i.detail}`), [], size);
+    assert.deepEqual(checkScrollWindows(roots).map((i) => `${i.code} ${i.path} [${i.screens}]`), [], size);
+  }
+});

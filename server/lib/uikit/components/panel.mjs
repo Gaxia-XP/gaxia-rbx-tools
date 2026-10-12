@@ -418,7 +418,8 @@ export function compilePanel(n, kit, slot = null) {
     if (fills) t.mod(body, "UIFlexItem", { FlexMode: "Fill" });
     list(t, body, { vertical: true, gap: gB, along, h: "Center", v: "Top" });
     n.content.forEach((c, i) => {
-      const id = C[c.use].build(t, body, c, kit, { w: rows[i].w, h: heights[i], pw: bodyW, ph: along, order: i + 1, m: rows[i], page: fills });
+      // win: the window on the reference screen, for an ItemGrid whose cards stop growing before it does.
+      const id = C[c.use].build(t, body, c, kit, { w: rows[i].w, h: heights[i], pw: bodyW, ph: along, order: i + 1, m: rows[i], page: fills, win: fills ? null : { W, H, maxH } });
       // In a page that fills, every component but the ItemGrid stops at GROW, centred by the body's list.
       if (fills && id && c.use !== "ItemGrid") capBox(t, id, rows[i].w, heights[i], GROW);
     });

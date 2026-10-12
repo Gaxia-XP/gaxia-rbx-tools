@@ -340,7 +340,8 @@ const repeated = (n) => REPEATED.has(n.attrs?.GaxiaKit) || /^ListRow\//.test(n.a
  * whose drawn content (boxes and text ink) the window's bottom edge cuts (one wholly under it is fine: it scrolls; so is
  * a clear sliver of a row). A window that holds Buttons only is a menu that scrolls: its Buttons are its items. A window
  * that fills a page (UIFlexItem Fill: After Hours' ledger well) takes the rest, so a part row there is its scroll cue
- * (A2 §2), not a cut item.
+ * (A2 §2), not a cut item; so is a part row of cards at their grid's largest size (they stopped growing so a big screen
+ * shows more, 12b).
  * @param {object[]} roots  compiled roots ({kind, container, path, nodes})
  */
 export function checkScrollWindows(roots, screens = SCREENS) {
@@ -370,6 +371,12 @@ export function checkScrollWindows(roots, screens = SCREENS) {
     const kidsOf = new Map();
     for (const n of r.nodes) if (n.parent) kidsOf.set(n.parent, [...(kidsOf.get(n.parent) ?? []), n.id]);
     const fills = (sf) => r.nodes.some((m) => m.parent === sf && m.class === "UIFlexItem" && m.props.FlexMode === "Fill");
+    /** The largest width of a cell of the grid that lays out node `n`, or Infinity. */
+    const cellMax = (n) => {
+      const grid = r.nodes.find((m) => m.parent === n.parent && m.class === "UIGridLayout");
+      const sc = grid && r.nodes.find((m) => m.parent === grid.id && m.class === "UISizeConstraint");
+      return sc?.props.MaxSize?.[0] ?? Infinity;
+    };
     for (const s of screens) {
       const out = layout(r.nodes, s);
       /** What node `id` and its descendants draw: boxes (with their outer strokes) and text ink. */
@@ -389,7 +396,7 @@ export function checkScrollWindows(roots, screens = SCREENS) {
         if (BUTTONS.has(n.class) && !l.item && !menu.get(l.sf) && b.b > w.b + 0.5) {
           flag("scroll_hidden", b.t >= w.b - 0.5 ? `is under ${sf.name}'s window at scroll 0: the player can't see it without scrolling` : `is cut by ${sf.name}'s window at scroll 0 (${f0(b.b - w.b)} of ${f0(b.b - b.t)} px hidden)`);
         }
-        if (!REPEATED.has(n.attrs?.GaxiaKit) || fills(l.sf) || !(b.t < w.b - 0.5 && b.b > w.b + 0.5)) continue;
+        if (!REPEATED.has(n.attrs?.GaxiaKit) || fills(l.sf) || b.r - b.l >= cellMax(n) - 0.5 || !(b.t < w.b - 0.5 && b.b > w.b + 0.5)) continue;
         const d = ink(id);
         if (d && d.t < w.b - 0.5 && d.b > w.b + 0.5) flag("cut_item", `is cut by ${sf.name}'s window at scroll 0 (${f0(d.b - w.b)} of ${f0(d.b - d.t)} px of it hidden)`);
       }

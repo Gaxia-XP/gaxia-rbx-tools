@@ -14,7 +14,9 @@
  * keeps two lines for its name. Columns: of the counts (three down to one)
  * whose cards fit, the one that shows the most whole cards in the room (a tie
  * takes more); the stage grows or shrinks so the window holds as many whole
- * rows as the room allows (at least a STAGE_MIN stage each), and it scrolls.
+ * rows as the room allows (at least a STAGE_MIN stage each), and it scrolls;
+ * on screens 1024 px and wider the cards stop growing before the window does
+ * (itemgrid.mjs cardCap), so more columns and rows show.
  * With `each` (an inventory) there is no pane: the grid takes the row and
  * every card ends with its own `buy` Button (Locked for a locked item). A
  * card's tags row is its price, then its state or badge.
@@ -23,7 +25,7 @@ import { addPiece, scaleOf, nameOf, padding, list, r5 } from "./kit.mjs";
 import { pascal } from "../nodes.mjs";
 import { Button } from "./button.mjs";
 import { rarityRole } from "../theme.mjs";
-import { KEEP, ROW_GAP, ICON, GLYPH, CHIP_PAD, ASSET, LOCK, STATE_LABEL, priceOf, tagChips, down5, roomOf } from "./itemgrid.mjs";
+import { KEEP, ROW_GAP, ICON, GLYPH, CHIP_PAD, ASSET, LOCK, STATE_LABEL, priceOf, tagChips, down5, roomOf, cardCap } from "./itemgrid.mjs";
 import { drawIcon, drawToken, glyphOf, tokensFor } from "./icon.mjs";
 
 const PANE = 0.34; // the detail pane's share of the content row (DESIGN.md: 34%)
@@ -202,6 +204,9 @@ export const Shop = {
       FillDirection: "Horizontal", SortOrder: "LayoutOrder", HorizontalAlignment: "Left", VerticalAlignment: "Top",
     });
     t.mod(grid, "UIAspectRatioConstraint", { AspectRatio: r5(c.w / c.h) });
+    // On big screens the cards stop growing before the window does, so it shows more of them.
+    const cap = cardCap({ cw, gx: c.gx, w: c.w, h: c.h, k, room, n: m.items.length }, f.win, kit);
+    if (cap) t.mod(grid, "UISizeConstraint", { MaxSize: [r5(c.w * cap), r5(c.h * cap)] });
     const ih = c.h - 2 * c.pad;
     const tokens = tokensFor(m.items, kit);
     m.items.forEach((it, i) => {
