@@ -60,6 +60,7 @@ test("build: the first build in a place needs a theme; an invalid spec changes n
 });
 
 test("build: items past 48 are left out and named, in the reply and in the sentence", async () => {
+  resetSession(); // a new place: no "Shop" from an earlier test's build (fix round 3, step 18)
   const items = Array.from({ length: 51 }, (_, i) => ({ name: `Item ${i + 1}` })); // round 2, step 6: 48 kept (was 24)
   const r = await run(new FakeStudio({ theme: "candy-night" }), "build", { spec: { use: "Panel", name: "Shop", title: "Shop", content: [{ use: "ItemGrid", items }] } });
   assert.equal(r.status, "PASS");

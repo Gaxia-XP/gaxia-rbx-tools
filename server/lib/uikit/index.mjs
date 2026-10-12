@@ -20,17 +20,19 @@ import { checkScreenRoot, checkScreenRoots, checkScrollWindows } from "./verify.
 import { checkWorld } from "./world.mjs";
 import { repair } from "./fix.mjs";
 import { reply, isFailing, KIT_ONLY } from "./report.mjs";
+import { contentsOf, driftOf } from "./drift.mjs";
 
 export const ROUNDS = 2;
 const WAIT = { probe: 30_000, build: 120_000, check: 120_000 };
 
 // What this server process remembers between builds (fix round 3): the theme a build passed that validated (a build
-// that fails before kit_build stores none in the place; H05 spent two calls on no_theme). A theme passed, or one stored
-// in the place, wins over it.
-const session = { theme: null };
+// that fails before kit_build stores none in the place; H05 spent two calls on no_theme; a theme passed, or one stored
+// in the place, wins over it), and each root's last built spec, or its first asked one while none is built (drift.mjs).
+const session = { theme: null, roots: new Map() };
 /** Forget what earlier builds in this process left (tests). */
 export function resetSession() {
   session.theme = null;
+  session.roots.clear();
 }
 
 const specIssue = (e) => ({ code: "spec_error", path: e.at, say: e.problem, next: e.fix, ...(e.example ? { example: e.example } : {}) });
@@ -132,6 +134,10 @@ async function build(a, send, log) {
   if (a.spec === undefined || a.spec === null) {
     return reply({ issues: [{ code: "spec_error", path: "spec", say: "build needs a spec", next: 'pass spec: one component or a list, e.g. {"use": "Panel", "name": "Shop", "title": "Shop"} (uikit catalog lists them)' }] });
   }
+  // What this build drops or moves since the last build of the same root: named in the reply once something is built.
+  // A refused build is the baseline only for a root nothing was built for yet (H12: ten rules refused, then five).
+  const now = contentsOf(a.spec), drift = driftOf(session.roots, now);
+  for (const [k, r] of now) if (!session.roots.has(k)) session.roots.set(k, r);
   const probe = await send("kit_probe", { adornees: adorneesOf(a.spec) }, WAIT.probe);
   if (!probe || probe.error) return reply({ issues: [studioIssue(probe, "kit_probe")] });
   const remembered = !a.theme && !probe.theme && session.theme;
@@ -171,10 +177,11 @@ async function build(a, send, log) {
     if (!b.ok) return reply({ made, fixed, issues: (b.conflicts ?? []).map(conflictIssue) });
     made = b.made;
     for (const p of made) mine.add(p);
-    const notes = [...kit.fixed, ...fixed];
+    for (const [k, r] of now) session.roots.set(k, r);
+    const notes = [...kit.fixed, ...fixed, ...drift.fixed], leftOut = [...kit.leftOut, ...drift.leftOut];
     const c = await send("kit_check", { paths: made }, WAIT.check);
-    if (!c || c.error) return reply({ made, leftOut: kit.leftOut, fixed: notes, issues: [studioIssue(c, "kit_check")] });
-    if (c.asleep) return reply({ made, leftOut: kit.leftOut, fixed: notes, asleep: true });
+    if (!c || c.error) return reply({ made, leftOut, fixed: notes, issues: [studioIssue(c, "kit_check")] });
+    if (c.asleep) return reply({ made, leftOut, fixed: notes, asleep: true });
     const live = liveFindings(c, made, roots.filter((x) => x.world?.capPx).map((x) => x.world.path));
     // On the last round nothing is repaired: every failing finding reaches the reply.
     const r = live.length ? repair(live, roots, kit, opts, { last: round >= ROUNDS, world: c.world ?? [] }) : null;
@@ -183,7 +190,7 @@ async function build(a, send, log) {
       fixed.push(...r.fixed);
       continue;
     }
-    const out = reply({ made, leftOut: kit.leftOut, fixed: notes, issues: [...(r ? r.needs : []), ...only] });
+    const out = reply({ made, leftOut, fixed: notes, issues: [...(r ? r.needs : []), ...only] });
     const bugs = out.issues.filter((i) => i.code === "kit_bug");
     if (bugs.length) log(`[uikit] kit_bug ${JSON.stringify({ theme: theme.name, spec: a.spec, bugs })}`);
     return out;

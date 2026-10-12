@@ -5,9 +5,9 @@ import { loadTheme } from "../lib/uikit/theme.mjs";
 import { validate } from "../lib/uikit/validate.mjs";
 import { compile } from "../lib/uikit/compile.mjs";
 import { checkScreenRoots, SCREENS } from "../lib/uikit/verify.mjs";
-import { runUikit } from "../lib/uikit/index.mjs";
+import { runUikit, resetSession } from "../lib/uikit/index.mjs";
 import { FakeStudio } from "./uikit-fake-studio.mjs";
-import { H11_target1_b2 } from "./uikit-heldout-specs.mjs";
+import { BENCH, H05_target1_b0, H05_target1_b1, H11_target1_b0, H11_target1_b1, H11_target1_b2, H12_target2_b0, H12_target2_b2 } from "./uikit-heldout-specs.mjs";
 
 const rootsOf = ({ theme, spec }) => {
   const th = loadTheme(theme);
@@ -165,4 +165,68 @@ test("no catalog example, and no held-out build that compiles, earns scroll_hidd
       assert.deepEqual(checkScrollWindows(roots).map((i) => `${i.code} ${i.path} [${i.screens}]`), [], `${th} ${k}`);
     }
   }
+});
+
+// Fix round 3, step 18 (blind spot "the request overridden silently"): H12's rules dropped, H05's items moved out of
+// top-left and H11's lost Sell all reached the user as success. The reply now names what a rebuild dropped or moved since
+// the last build of the same root in this server process (refused builds included).
+const DROPPED = "dropped since the last build";
+
+test("H12: a 10-line build, then a 5-line build: left_out names the 5 lines dropped since the last build; a refused 13-line build counts too", async () => {
+  resetSession();
+  const studio = new FakeStudio({ targets: BENCH });
+  const ten = await run(studio, { spec: H12_target2_b0.spec, theme: "after-hours" });
+  assert.equal(ten.status, "PASS", JSON.stringify(ten.issues));
+  const five = await run(studio, { spec: H12_target2_b2.spec, replace: true });
+  assert.equal(five.status, "PASS", JSON.stringify(five.issues));
+  const gone = H12_target2_b0.spec[0].lines.filter((s) => !H12_target2_b2.spec[0].lines.includes(s));
+  assert.equal(gone.length, 5);
+  assert.deepEqual(five.left_out, [{ what: `lines ${gone.map((s) => `"${s}"`).join(", ")} from Sign on Workspace.Bench.NoticeBoard`, why: DROPPED }]);
+  assert.match(five.tell_user, /left out lines "Count the mannequins"/);
+  resetSession();
+  const thirteen = { ...H12_target2_b0.spec[0], lines: [...H12_target2_b0.spec[0].lines, "Sign the night log", "Wake the next guard", "Lock up at dawn"] };
+  const refused = await run(studio, { spec: [thirteen], theme: "after-hours" });
+  assert.deepEqual(refused.issues.map((i) => i.code), ["spec_error"]);
+  const after = await run(studio, { spec: H12_target2_b2.spec, replace: true });
+  assert.equal(after.left_out.length, 1);
+  assert.match(after.left_out[0].what, /^lines "Count the mannequins", .*"Lock up at dawn" from Sign/);
+});
+
+test("H05: an item moved from top-left to top-right since the last build is named in fixed", async () => {
+  resetSession();
+  const studio = new FakeStudio();
+  await run(studio, { spec: H05_target1_b0.spec, theme: "after-hours" });
+  const r = await run(studio, { spec: H05_target1_b1.spec, theme: "after-hours" });
+  for (const what of ['Text "02:14 AM"', 'Text "KEYS 2 / 5"', 'Button "MAP"']) {
+    assert.ok(r.fixed.includes(`${what} moved from top-left to top-right since the last build`), `${what}: ${JSON.stringify(r.fixed)}`);
+  }
+  assert.ok(!r.fixed.some((f) => /HEALTH/.test(f)), JSON.stringify(r.fixed));
+});
+
+test("an item removed from an ItemGrid since the last build is in left_out; a build with nothing removed adds nothing", async () => {
+  resetSession();
+  const shop = (items) => ({ use: "Panel", name: "Shop", title: "Armory", content: [{ use: "ItemGrid", items: items.map((name) => ({ name, price: 10, currency: "Coins" })) }, { use: "Group", content: [{ use: "Button", label: "Sell All", style: "danger" }] }] });
+  const studio = new FakeStudio({ theme: "candy-night" });
+  await run(studio, { spec: shop(["Sword", "Shield", "Bow"]) });
+  const same = await run(studio, { spec: shop(["Sword", "Shield", "Bow"]), replace: true });
+  assert.equal(same.status, "PASS", JSON.stringify(same.issues));
+  assert.deepEqual(same.left_out, []);
+  assert.ok(!same.fixed.some((f) => /since the last build/.test(f)), JSON.stringify(same.fixed));
+  const less = await run(studio, { spec: { ...shop(["Sword", "Bow"]), content: [shop(["Sword", "Bow"]).content[0]] }, replace: true });
+  assert.equal(less.status, "PASS", JSON.stringify(less.issues));
+  assert.deepEqual(less.left_out, [{ what: 'items "Shield" from Shop', why: DROPPED }, { what: 'buttons "Sell All" from Shop', why: DROPPED }]);
+});
+
+test("H11: Buttons moved to a second Panel since the last build are named in fixed, not left out; a refused build in between keeps the last built spec as the baseline, and moves are named only once something is built", async () => {
+  resetSession();
+  const studio = new FakeStudio({ targets: BENCH });
+  const first = await run(studio, { spec: H11_target1_b0.spec, theme: "candy-night" });
+  assert.equal(first.status, "PASS", JSON.stringify(first.issues));
+  const refused = await run(studio, { spec: H11_target1_b1.spec, theme: "candy-night", replace: true });
+  assert.deepEqual(refused.issues.map((i) => i.code), ["spec_error"]);
+  assert.ok(!refused.fixed.some((f) => /since the last build/.test(f)), JSON.stringify(refused.fixed));
+  const r = await run(studio, { spec: H11_target1_b2.spec, theme: "candy-night", replace: true });
+  assert.equal(r.status, "PASS", JSON.stringify(r.issues));
+  for (const b of ["Equip Best", "Sell All"]) assert.ok(r.fixed.includes(`Button "${b}" moved from Inventory to Actions since the last build`), JSON.stringify(r.fixed));
+  assert.ok(!r.left_out.some((l) => /since the last build/.test(l.why)), JSON.stringify(r.left_out));
 });
