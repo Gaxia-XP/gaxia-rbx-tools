@@ -21,7 +21,10 @@ import { SCREENS } from "../verify.mjs";
 export const KEEP = 48; // one shop window per screen holds every item (round 2); the rest are left out
 export const ICON = 48; // icon tile side
 export const GLYPH = 28; // glyph box height in the tile
-export const CHIP_PAD = 6; // px left and right of a chip's text
+export const CHIP_PAD = 6; // px a chip is wider than its text on either side
+// px the chip's padding keeps on either side: Studio measures a short caps word up to 4 px wider than the metric
+// table at 11-14 px ("LIMITED" 37 px against 33.9 at 11 px, 2026-10-12), so the text gets the other 2 px a side
+export const CHIP_INSET = 4;
 const CARD_MAX = 160; // the widest card on the reference screen
 const CARD_MIN = 96; // the narrowest
 const BAR = 6; // scroll bar thickness, px on every screen
@@ -279,7 +282,7 @@ export const ItemGrid = {
             kit.skin.text(ch.role, "chipText", ch.text), kit.skin.fill("chip"));
           kit.from(chip, `${n.at}.items[${i}].${ch.name === "Price" ? "currency" : "badge"}`);
           const v = (c.chipH - kit.line(ch.S)) / 2;
-          padding(t, chip, { l: CHIP_PAD, r: CHIP_PAD, t: v, b: v }, ch.w, c.chipH);
+          padding(t, chip, { l: CHIP_INSET, r: CHIP_INSET, t: v, b: v }, ch.w, c.chipH);
         });
       }
       const buy = { use: "Button", label: n.buy, style: "secondary", at: `${n.at}.buy` };
@@ -292,7 +295,7 @@ export const ItemGrid = {
           kit.skin.text("caption", "chipText", st), kit.skin.fill("chip"));
         kit.from(chip, `${n.at}.items[${i}].state`);
         const v = (bm.h - kit.line(c.sizes.badge)) / 2;
-        padding(t, chip, { l: CHIP_PAD, r: CHIP_PAD, t: v, b: v }, w, bm.h);
+        padding(t, chip, { l: CHIP_INSET, r: CHIP_INSET, t: v, b: v }, w, bm.h);
         return;
       }
       Button.build(t, card, buy, kit, { w: bm.w, h: bm.h, pw: c.inner, ph: ih, order: 4, m: bm, name: "Buy", tag: "ItemGrid/Buy" });

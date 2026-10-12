@@ -9,6 +9,7 @@ import { loadTheme } from "../lib/uikit/theme.mjs";
 import { validate } from "../lib/uikit/validate.mjs";
 import { checkScreenRoot, SCREENS, SPACING } from "../lib/uikit/verify.mjs";
 import { layout } from "../lib/uikit/layout.mjs";
+import { textWidth } from "../lib/uikit/metrics.mjs";
 import { lintNotes } from "./uikit-helpers.mjs";
 import { H03_target1_b0, H11_target1_b0 } from "./uikit-heldout-specs.mjs";
 import { Shop } from "../lib/uikit/components/shop.mjs";
@@ -243,6 +244,24 @@ test("H03 (30 pets, 4 LIMITED, candy-night): at least 2 columns (today 1), at le
   }
   assert.deepEqual(checkScreenRoot(nodes).map((i) => `${i.code} ${i.id} [${i.screens}] ${i.detail}`), []);
   assert.deepEqual(lintNotes(nodes), []);
+});
+
+// Studio measures "LIMITED" in BuilderSansBold at 11 px as 37 px against the metric table's 33.9 (2026-10-12); with 6 px of
+// padding a side the phone chip held 36 px, Studio called it text_overflow and the live repair dropped H03 to 1 column.
+test("H03: every tag chip leaves its text the 4 px Studio adds to the metric table, on every screen", () => {
+  const { nodes } = build(H03_target1_b0.spec[0]);
+  const chips = nodes.filter((n) => ["ItemGrid/Price", "ItemGrid/Badge"].includes(n.attrs?.GaxiaKit));
+  assert.ok(chips.length > 0);
+  for (const s of SCREENS) {
+    const out = layout(nodes, s);
+    for (const c of chips) {
+      const r = out.rects.get(c.id), t = out.text.get(c.id);
+      const pad = nodes.find((m) => m.parent === c.id && m.class === "UIPadding").props;
+      const inner = (r.r - r.l) * (1 - pad.PaddingLeft[0] - pad.PaddingRight[0]);
+      const need = textWidth(c.props.Text, c.props.Font, t.size) + 4;
+      assert.ok(inner >= need, `${s.name}: ${c.id} holds ${inner.toFixed(1)} px, "${c.props.Text}" needs ${need.toFixed(1)}`);
+    }
+  }
 });
 
 const LIMITED = { price: 1000, currency: "Gems", badge: "LIMITED" };

@@ -26,7 +26,7 @@ import { addPiece, scaleOf, nameOf, padding, list, r5 } from "./kit.mjs";
 import { pascal } from "../nodes.mjs";
 import { Button } from "./button.mjs";
 import { rarityRole } from "../theme.mjs";
-import { KEEP, ROW_GAP, ICON, GLYPH, CHIP_PAD, ASSET, LOCK, STATE_LABEL, priceOf, tagChips, down5, roomOf, cardCap } from "./itemgrid.mjs";
+import { KEEP, ROW_GAP, ICON, GLYPH, CHIP_PAD, CHIP_INSET, ASSET, LOCK, STATE_LABEL, priceOf, tagChips, down5, roomOf, cardCap } from "./itemgrid.mjs";
 import { drawIcon, drawToken, glyphOf, glyphText, tokensFor } from "./icon.mjs";
 
 const PANE = 0.34; // the detail pane's share of the content row (DESIGN.md: 34%)
@@ -254,7 +254,7 @@ export const Shop = {
           kit.skin.text(ch.role, "chipText", ch.text), kit.skin.fill("chip"));
         kit.from(chip, `${n.at}.items[${i}].${ch.name === "Price" ? "currency" : ch.name === "State" ? "state" : "badge"}`);
         const v = (c.chipH - kit.line(ch.S)) / 2;
-        padding(t, chip, { l: CHIP_PAD, r: CHIP_PAD, t: v, b: v }, ch.w, c.chipH);
+        padding(t, chip, { l: CHIP_INSET, r: CHIP_INSET, t: v, b: v }, ch.w, c.chipH);
       });
     });
     if (n.each) return row;
@@ -289,7 +289,7 @@ export const Shop = {
         kit.skin.text("number", "chipText", p.pill.text), kit.skin.fill("pill"));
       kit.from(pill, `${n.at}.items[${m.sel}].currency`);
       const v = (p.pill.h - kit.line(p.S.price)) / 2;
-      padding(t, pill, { l: CHIP_PAD, r: CHIP_PAD, t: v, b: v }, p.pill.w, p.pill.h);
+      padding(t, pill, { l: CHIP_INSET, r: CHIP_INSET, t: v, b: v }, p.pill.w, p.pill.h);
     }
     const H = kit.sp.target;
     if (p.st) {
@@ -299,7 +299,7 @@ export const Shop = {
         kit.skin.text("caption", "chipText", p.st), kit.skin.fill("pill"));
       kit.from(chip, `${n.at}.items[${m.sel}].state`);
       const v = (H - kit.line(p.S.cap)) / 2;
-      padding(t, chip, { l: CHIP_PAD, r: CHIP_PAD, t: v, b: v }, w, H);
+      padding(t, chip, { l: CHIP_INSET, r: CHIP_INSET, t: v, b: v }, w, H);
     } else {
       // The Buy spans its own clear row, so a short label in a full-width button reads as a bar (the lint's band rule).
       const slot = addPiece(t, pane, "Frame", "BuyRow", "Shop/BuyRow", { Size: scaleOf(p.inner, H, p.inner, ph), LayoutOrder: order++ }, kit.skin.clear());

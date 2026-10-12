@@ -693,8 +693,8 @@
      "name": "Pad",
      "parent": "Shop.Screen.Panel.Body.ItemGrid.IronSword.Tags.Price",
      "props": {
-      "PaddingLeft": [0.08343,0],
-      "PaddingRight": [0.08343,0],
+      "PaddingLeft": [0.05562,0],
+      "PaddingRight": [0.05562,0],
       "PaddingTop": [0.23148,0],
       "PaddingBottom": [0.23148,0]
      }
@@ -2743,8 +2743,8 @@
      "name": "Pad",
      "parent": "Shop.Screen.Panel.Body.ItemGrid.IronSword.Tags.Price",
      "props": {
-      "PaddingLeft": [0.08343,0],
-      "PaddingRight": [0.08343,0],
+      "PaddingLeft": [0.05562,0],
+      "PaddingRight": [0.05562,0],
       "PaddingTop": [0.23148,0],
       "PaddingBottom": [0.23148,0]
      }
@@ -3139,8 +3139,8 @@
      "name": "Pad",
      "parent": "Shop.Screen.Panel.Body.ItemGrid.Shield.Tags.Price",
      "props": {
-      "PaddingLeft": [0.09005,0],
-      "PaddingRight": [0.09005,0],
+      "PaddingLeft": [0.06004,0],
+      "PaddingRight": [0.06004,0],
       "PaddingTop": [0.23148,0],
       "PaddingBottom": [0.23148,0]
      }
@@ -9206,8 +9206,8 @@
      "name": "Pad",
      "parent": "Shop.Screen.Panel.Body.ItemGridWell.ItemGrid.Item1.Tags.Price",
      "props": {
-      "PaddingLeft": [0.09314,0],
-      "PaddingRight": [0.09314,0],
+      "PaddingLeft": [0.06209,0],
+      "PaddingRight": [0.06209,0],
       "PaddingTop": [0.23148,0],
       "PaddingBottom": [0.23148,0]
      }
@@ -9591,8 +9591,8 @@
      "name": "Pad",
      "parent": "Shop.Screen.Panel.Body.ItemGridWell.ItemGrid.Item2.Tags.Price",
      "props": {
-      "PaddingLeft": [0.08966,0],
-      "PaddingRight": [0.08966,0],
+      "PaddingLeft": [0.05977,0],
+      "PaddingRight": [0.05977,0],
       "PaddingTop": [0.23148,0],
       "PaddingBottom": [0.23148,0]
      }
@@ -9976,8 +9976,8 @@
      "name": "Pad",
      "parent": "Shop.Screen.Panel.Body.ItemGridWell.ItemGrid.Item3.Tags.Price",
      "props": {
-      "PaddingLeft": [0.08966,0],
-      "PaddingRight": [0.08966,0],
+      "PaddingLeft": [0.05977,0],
+      "PaddingRight": [0.05977,0],
       "PaddingTop": [0.23148,0],
       "PaddingBottom": [0.23148,0]
      }
@@ -10361,8 +10361,8 @@
      "name": "Pad",
      "parent": "Shop.Screen.Panel.Body.ItemGridWell.ItemGrid.Item4.Tags.Price",
      "props": {
-      "PaddingLeft": [0.09005,0],
-      "PaddingRight": [0.09005,0],
+      "PaddingLeft": [0.06004,0],
+      "PaddingRight": [0.06004,0],
       "PaddingTop": [0.23148,0],
       "PaddingBottom": [0.23148,0]
      }
@@ -10746,8 +10746,8 @@
      "name": "Pad",
      "parent": "Shop.Screen.Panel.Body.ItemGridWell.ItemGrid.Item5.Tags.Price",
      "props": {
-      "PaddingLeft": [0.09106,0],
-      "PaddingRight": [0.09106,0],
+      "PaddingLeft": [0.06071,0],
+      "PaddingRight": [0.06071,0],
       "PaddingTop": [0.23148,0],
       "PaddingBottom": [0.23148,0]
      }
@@ -11131,8 +11131,8 @@
      "name": "Pad",
      "parent": "Shop.Screen.Panel.Body.ItemGridWell.ItemGrid.Item6.Tags.Price",
      "props": {
-      "PaddingLeft": [0.09045,0],
-      "PaddingRight": [0.09045,0],
+      "PaddingLeft": [0.0603,0],
+      "PaddingRight": [0.0603,0],
       "PaddingTop": [0.23148,0],
       "PaddingBottom": [0.23148,0]
      }
@@ -11516,8 +11516,8 @@
      "name": "Pad",
      "parent": "Shop.Screen.Panel.Body.ItemGridWell.ItemGrid.Item7.Tags.Price",
      "props": {
-      "PaddingLeft": [0.09045,0],
-      "PaddingRight": [0.09045,0],
+      "PaddingLeft": [0.0603,0],
+      "PaddingRight": [0.0603,0],
       "PaddingTop": [0.23148,0],
       "PaddingBottom": [0.23148,0]
      }
@@ -11901,8 +11901,8 @@
      "name": "Pad",
      "parent": "Shop.Screen.Panel.Body.ItemGridWell.ItemGrid.Item8.Tags.Price",
      "props": {
-      "PaddingLeft": [0.09005,0],
-      "PaddingRight": [0.09005,0],
+      "PaddingLeft": [0.06004,0],
+      "PaddingRight": [0.06004,0],
       "PaddingTop": [0.23148,0],
       "PaddingBottom": [0.23148,0]
      }
@@ -12286,8 +12286,8 @@
      "name": "Pad",
      "parent": "Shop.Screen.Panel.Body.ItemGridWell.ItemGrid.Item9.Tags.Price",
      "props": {
-      "PaddingLeft": [0.09045,0],
-      "PaddingRight": [0.09045,0],
+      "PaddingLeft": [0.0603,0],
+      "PaddingRight": [0.0603,0],
       "PaddingTop": [0.23148,0],
       "PaddingBottom": [0.23148,0]
      }
@@ -12671,8 +12671,8 @@
      "name": "Pad",
      "parent": "Shop.Screen.Panel.Body.ItemGridWell.ItemGrid.Item10.Tags.Price",
      "props": {
-      "PaddingLeft": [0.08343,0],
-      "PaddingRight": [0.08343,0],
+      "PaddingLeft": [0.05562,0],
+      "PaddingRight": [0.05562,0],
       "PaddingTop": [0.23148,0],
       "PaddingBottom": [0.23148,0]
      }
@@ -13056,8 +13056,8 @@
      "name": "Pad",
      "parent": "Shop.Screen.Panel.Body.ItemGridWell.ItemGrid.Item11.Tags.Price",
      "props": {
-      "PaddingLeft": [0.08643,0],
-      "PaddingRight": [0.08643,0],
+      "PaddingLeft": [0.05762,0],
+      "PaddingRight": [0.05762,0],
       "PaddingTop": [0.23148,0],
       "PaddingBottom": [0.23148,0]
      }
@@ -13441,8 +13441,8 @@
      "name": "Pad",
      "parent": "Shop.Screen.Panel.Body.ItemGridWell.ItemGrid.Item12.Tags.Price",
      "props": {
-      "PaddingLeft": [0.08343,0],
-      "PaddingRight": [0.08343,0],
+      "PaddingLeft": [0.05562,0],
+      "PaddingRight": [0.05562,0],
       "PaddingTop": [0.23148,0],
       "PaddingBottom": [0.23148,0]
      }
@@ -13826,8 +13826,8 @@
      "name": "Pad",
      "parent": "Shop.Screen.Panel.Body.ItemGridWell.ItemGrid.Item13.Tags.Price",
      "props": {
-      "PaddingLeft": [0.08343,0],
-      "PaddingRight": [0.08343,0],
+      "PaddingLeft": [0.05562,0],
+      "PaddingRight": [0.05562,0],
       "PaddingTop": [0.23148,0],
       "PaddingBottom": [0.23148,0]
      }
@@ -14211,8 +14211,8 @@
      "name": "Pad",
      "parent": "Shop.Screen.Panel.Body.ItemGridWell.ItemGrid.Item14.Tags.Price",
      "props": {
-      "PaddingLeft": [0.08377,0],
-      "PaddingRight": [0.08377,0],
+      "PaddingLeft": [0.05585,0],
+      "PaddingRight": [0.05585,0],
       "PaddingTop": [0.23148,0],
       "PaddingBottom": [0.23148,0]
      }
@@ -14596,8 +14596,8 @@
      "name": "Pad",
      "parent": "Shop.Screen.Panel.Body.ItemGridWell.ItemGrid.Item15.Tags.Price",
      "props": {
-      "PaddingLeft": [0.08464,0],
-      "PaddingRight": [0.08464,0],
+      "PaddingLeft": [0.05643,0],
+      "PaddingRight": [0.05643,0],
       "PaddingTop": [0.23148,0],
       "PaddingBottom": [0.23148,0]
      }
@@ -14981,8 +14981,8 @@
      "name": "Pad",
      "parent": "Shop.Screen.Panel.Body.ItemGridWell.ItemGrid.Item16.Tags.Price",
      "props": {
-      "PaddingLeft": [0.08411,0],
-      "PaddingRight": [0.08411,0],
+      "PaddingLeft": [0.05608,0],
+      "PaddingRight": [0.05608,0],
       "PaddingTop": [0.23148,0],
       "PaddingBottom": [0.23148,0]
      }
@@ -15366,8 +15366,8 @@
      "name": "Pad",
      "parent": "Shop.Screen.Panel.Body.ItemGridWell.ItemGrid.Item17.Tags.Price",
      "props": {
-      "PaddingLeft": [0.08411,0],
-      "PaddingRight": [0.08411,0],
+      "PaddingLeft": [0.05608,0],
+      "PaddingRight": [0.05608,0],
       "PaddingTop": [0.23148,0],
       "PaddingBottom": [0.23148,0]
      }
@@ -15751,8 +15751,8 @@
      "name": "Pad",
      "parent": "Shop.Screen.Panel.Body.ItemGridWell.ItemGrid.Item18.Tags.Price",
      "props": {
-      "PaddingLeft": [0.08377,0],
-      "PaddingRight": [0.08377,0],
+      "PaddingLeft": [0.05585,0],
+      "PaddingRight": [0.05585,0],
       "PaddingTop": [0.23148,0],
       "PaddingBottom": [0.23148,0]
      }
@@ -16136,8 +16136,8 @@
      "name": "Pad",
      "parent": "Shop.Screen.Panel.Body.ItemGridWell.ItemGrid.Item19.Tags.Price",
      "props": {
-      "PaddingLeft": [0.08411,0],
-      "PaddingRight": [0.08411,0],
+      "PaddingLeft": [0.05608,0],
+      "PaddingRight": [0.05608,0],
       "PaddingTop": [0.23148,0],
       "PaddingBottom": [0.23148,0]
      }
@@ -16521,8 +16521,8 @@
      "name": "Pad",
      "parent": "Shop.Screen.Panel.Body.ItemGridWell.ItemGrid.Item20.Tags.Price",
      "props": {
-      "PaddingLeft": [0.08063,0],
-      "PaddingRight": [0.08063,0],
+      "PaddingLeft": [0.05375,0],
+      "PaddingRight": [0.05375,0],
       "PaddingTop": [0.23148,0],
       "PaddingBottom": [0.23148,0]
      }
@@ -16906,8 +16906,8 @@
      "name": "Pad",
      "parent": "Shop.Screen.Panel.Body.ItemGridWell.ItemGrid.Item21.Tags.Price",
      "props": {
-      "PaddingLeft": [0.08343,0],
-      "PaddingRight": [0.08343,0],
+      "PaddingLeft": [0.05562,0],
+      "PaddingRight": [0.05562,0],
       "PaddingTop": [0.23148,0],
       "PaddingBottom": [0.23148,0]
      }
@@ -17291,8 +17291,8 @@
      "name": "Pad",
      "parent": "Shop.Screen.Panel.Body.ItemGridWell.ItemGrid.Item22.Tags.Price",
      "props": {
-      "PaddingLeft": [0.08063,0],
-      "PaddingRight": [0.08063,0],
+      "PaddingLeft": [0.05375,0],
+      "PaddingRight": [0.05375,0],
       "PaddingTop": [0.23148,0],
       "PaddingBottom": [0.23148,0]
      }
@@ -17676,8 +17676,8 @@
      "name": "Pad",
      "parent": "Shop.Screen.Panel.Body.ItemGridWell.ItemGrid.Item23.Tags.Price",
      "props": {
-      "PaddingLeft": [0.08063,0],
-      "PaddingRight": [0.08063,0],
+      "PaddingLeft": [0.05375,0],
+      "PaddingRight": [0.05375,0],
       "PaddingTop": [0.23148,0],
       "PaddingBottom": [0.23148,0]
      }
@@ -18061,8 +18061,8 @@
      "name": "Pad",
      "parent": "Shop.Screen.Panel.Body.ItemGridWell.ItemGrid.Item24.Tags.Price",
      "props": {
-      "PaddingLeft": [0.08095,0],
-      "PaddingRight": [0.08095,0],
+      "PaddingLeft": [0.05396,0],
+      "PaddingRight": [0.05396,0],
       "PaddingTop": [0.23148,0],
       "PaddingBottom": [0.23148,0]
      }
