@@ -16,7 +16,7 @@ import { compile as compileAll } from "../lib/uikit/compile.mjs";
 import { repair, MAX_RAISE } from "../lib/uikit/fix.mjs";
 import { runUikit } from "../lib/uikit/index.mjs";
 import { FakeStudio } from "./uikit-fake-studio.mjs";
-import { BENCH, H02_target1_b0, H02_target2_b0, H08_target1_b0, H12_target2_b0 } from "./uikit-heldout-specs.mjs";
+import { BENCH, H02_target1_b0, H02_target2_b0, H08_target1_b0, H12_target1_b0, H12_target2_b0 } from "./uikit-heldout-specs.mjs";
 
 const THEMES = listThemes();
 const I = [1, 0, 0, 0, 1, 0, 0, 0, 1];
@@ -263,7 +263,8 @@ test("Sign: text too wide for the face at read_distance reads from nearer, down 
     const out = compile(compileSign, NOTICE, board([6, 4, 0.5]), th);
     assert.deepEqual(out.kit.errors, [], th);
     assert.match(out.kit.fixed.join(), /^Sign: reads from \d+(\.5)? studs so every line fits the Front face$/, th);
-    assert.ok(out.world.far < 16 && out.world.far >= 6 && out.world.maxDistance === 4 * out.world.far, th);
+    // 6b: the range is 4 x the read distance, and at least 60 studs.
+    assert.ok(out.world.far < 16 && out.world.far >= 6 && out.world.maxDistance === Math.max(4 * out.world.far, 60), th);
     const up = (s) => (loadTheme(th).text.title.upper ? s.toUpperCase() : s);
     assert.deepEqual(textsOf(out), [up(NOTICE.title), ...NOTICE.lines], th);
     assert.deepEqual([inside(out), checkWorld([out.world])], [[], []], th);
@@ -561,9 +562,6 @@ test("checkWorld: a Nameplate with MaxDistance 30 is world_hidden ('not shown fr
   assert.deepEqual(hidden.map((i) => [i.code, i.path]), [["world_hidden", "W.A.Tag"]]);
   assert.match(hidden[0].detail, /^not shown from 40 studs \(MaxDistance 30\)/);
   assert.deepEqual(checkWorld([plate(40)]), []);
-  // A sign's range is 4 x its read distance (the plugin judges its text at a quarter of it): a short one isn't hidden.
-  const sign = { path: "W.S", class: "SurfaceGui", kind: "Sign", anchor: [0, 0, -0.5], normal: [0, 0, -1], corners: [[-4, -2, -0.5], [4, -2, -0.5], [4, 2, -0.5], [-4, 2, -0.5]], maxDistance: 24, far: 6, texts: [] };
-  assert.deepEqual(checkWorld([sign]), []);
 });
 
 test("checkWorld: a billboard raised so far it is off the top of a 640x360 screen from a 12-stud camera aimed at its target is world_hidden", () => {
@@ -656,4 +654,47 @@ test("checkWorld: a studs Marker without a cap is world_close from 12 studs on 1
   assert.deepEqual(checkWorld([out.world], { close: true }), []);
   // Studio's descriptors don't report the cap, so live checks leave the rule out.
   assert.deepEqual(checkWorld([bare]), []);
+});
+
+// Fix round 3, step 6b (owner 2026-10-12: plugin fix approved): a sign showed out to 4 x its read distance only, because the
+// plugin judged a SurfaceGui's text at a quarter of its MaxDistance, so H12's notice board (read from 4-8 studs) was gone
+// at 16-32 studs. The kit now writes the read distance on the sign (GaxiaKit_ReadDistance), the plugin judges the text
+// there, and a sign shows out to at least 60 studs; world_hidden holds signs to 40 studs as it does billboards.
+const NOTICE_BOARD = BENCH["Workspace.Bench.NoticeBoard"];
+
+test("6b: a sign writes GaxiaKit_ReadDistance (the distance its text reads at) and shows out to at least 60 studs (H12: was 16-32)", () => {
+  for (const h of [H12_target2_b0, H12_target1_b0]) {
+    const out = compile(compileSign, h.spec[0], NOTICE_BOARD, h.theme);
+    assert.deepEqual(out.kit.errors, []);
+    const root = out.nodes[0];
+    assert.equal(root.attrs.GaxiaKit_ReadDistance, out.world.far);
+    assert.ok(out.world.far <= 8, `reads from ${out.world.far}`);
+    assert.equal(root.props.MaxDistance, 60);
+    assert.equal(out.world.maxDistance, 60);
+  }
+  // A far read keeps 4 x its read distance when that is more (the catalog example reads from 16 studs: 64).
+  const far = compile(compileSign, { use: "Sign", adornee: "Workspace.Board", title: "Exit", read_distance: 20 }, board(), "after-hours");
+  assert.deepEqual([far.nodes[0].props.MaxDistance, far.nodes[0].attrs.GaxiaKit_ReadDistance], [80, 20]);
+});
+
+test("6b: world_hidden holds signs too: MaxDistance 24 is 'not shown from 40 studs'; 40 and 0 (no limit) are clean", () => {
+  const sign = (maxDistance) => ({ path: "W.S", class: "SurfaceGui", kind: "Sign", anchor: [0, 0, -0.5], normal: [0, 0, -1], corners: [[-4, -2, -0.5], [4, -2, -0.5], [4, 2, -0.5], [-4, 2, -0.5]], maxDistance, far: 6, texts: [] });
+  const hidden = checkWorld([sign(24)]);
+  assert.deepEqual(hidden.map((i) => [i.code, i.path]), [["world_hidden", "W.S"]]);
+  assert.match(hidden[0].detail, /^not shown from 40 studs \(MaxDistance 24\)/);
+  assert.deepEqual(checkWorld([sign(40)]), []);
+  assert.deepEqual(checkWorld([sign(0)]), []);
+});
+
+test("6b: H12 built through a Studio that judges a sign's text at its GaxiaKit_ReadDistance PASSes; Studio reports MaxDistance 60 and far = the read distance, and checkWorld is clean", async () => {
+  for (const h of [H12_target2_b0, H12_target1_b0]) {
+    const studio = new FakeStudio({ targets: BENCH });
+    const r = await runUikit("build", { spec: h.spec, theme: h.theme }, { send: studio.send, log: () => {} });
+    assert.equal(r.status, "PASS", JSON.stringify(r));
+    const live = (await studio.send("kit_check", { paths: r.made })).world;
+    assert.equal(live.length, 1);
+    assert.equal(live[0].maxDistance, 60);
+    assert.ok(live[0].far <= 8, `far ${live[0].far}`);
+    assert.deepEqual(checkWorld(live), []);
+  }
 });

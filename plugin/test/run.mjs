@@ -98,7 +98,7 @@ export const chunks = {
   // ui export: sheet inference, also plain Luau.
   export: () => [...EXPORT_HELPERS.map(grab), read(join(here, "export.test.luau"))].join("\n"),
   // uikit's kit ops: name suggestions and value comparison, also plain Luau.
-  kit: () => [...["splitPath", "kitDistance", "kitNear", "kitSame", "kitMissing", "kitJoin", "KIT_FACES", "kitFace"].map(grab), read(join(here, "kit.test.luau"))].join("\n"),
+  kit: () => [...["splitPath", "kitDistance", "kitNear", "kitSame", "kitMissing", "kitJoin", "KIT_FACES", "kitFace", "kitSignFar", "kitScaledStuds"].map(grab), read(join(here, "kit.test.luau"))].join("\n"),
   // build lint: the scene checks' geometry, plain Luau.
   scene: () => [read(join(here, "mocks.luau")), ...SCENE_HELPERS.map(grab), read(join(here, "scene.test.luau"))].join("\n"),
   // mesh kit: the geometry behind the mesh tool; the same chunk minus the mocks runs inside Studio.

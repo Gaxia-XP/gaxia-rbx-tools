@@ -9479,6 +9479,27 @@ local function kitTextPx(t: any): number?
     return if h > 0 then h else nil
 end
 
+-- The distance a SurfaceGui's text must read at: the read distance the kit wrote on it
+-- (GaxiaKit_ReadDistance), never past its range, else a quarter of its MaxDistance (the kit's
+-- old Sign rule); nil when it has neither (MaxDistance 0 shows it at any distance).
+local function kitSignFar(maxDistance: number, readDistance: any): number?
+    if type(readDistance) == "number" and readDistance > 0 then
+        return if maxDistance > 0 then math.min(readDistance, maxDistance) else readDistance
+    end
+    return if maxDistance > 0 then maxDistance / 4 else nil
+end
+
+-- Studs of a scaled text `px` tall in a billboard `sy` studs tall and `billboardPx` px tall now.
+-- `box` is the billboard's child the text sits in ({px, scale, offset} of its height, and whether
+-- it has a UISizeConstraint): a kit marker's chip stops at its cap up close, so its text is
+-- measured against the chip (a Scale share of the billboard), whatever the edit camera's distance.
+local function kitScaledStuds(px: number, sy: number, billboardPx: number, box: any): number
+    if box and box.capped and box.offset == 0 and box.scale > 0 and box.px > 0 then
+        return px / box.px * box.scale * sy
+    end
+    return px / billboardPx * sy
+end
+
 -- A world GUI as server/lib/uikit/world.mjs judges it (its header lists the fields), or nil
 -- when it hangs on nothing in the world.
 local function kitWorld(g: Instance): any
@@ -9532,8 +9553,16 @@ local function kitWorld(g: Instance): any
             if px and (out.px or not (t :: any).TextScaled) then
                 table.insert(out.texts, { path = kitPathOf(t), px = px })
             elseif px and gui.AbsoluteSize.Y > 0 then
-                -- Scaled text in a billboard sized in studs grows with it.
-                table.insert(out.texts, { path = kitPathOf(t), studs = px / gui.AbsoluteSize.Y * s.Y.Scale })
+                -- Scaled text in a billboard sized in studs grows with it (or with a capped child).
+                local top: Instance = t
+                while top.Parent and top.Parent ~= g do
+                    top = top.Parent :: Instance
+                end
+                local b = top :: any
+                local box = if top:IsA("GuiObject")
+                    then { px = b.AbsoluteSize.Y, scale = b.Size.Y.Scale, offset = b.Size.Y.Offset, capped = top:FindFirstChildWhichIsA("UISizeConstraint") ~= nil }
+                    else nil
+                table.insert(out.texts, { path = kitPathOf(t), studs = kitScaledStuds(px, s.Y.Scale, gui.AbsoluteSize.Y, box) })
             end
         end
         return out
@@ -9545,9 +9574,7 @@ local function kitWorld(g: Instance): any
     local face = kitFace({ x, y, z }, { r00, r01, r02, r10, r11, r12, r20, r21, r22 }, { host.Size.X, host.Size.Y, host.Size.Z }, gui.Face.Name)
     out.anchor, out.normal, out.corners = face.centre, face.normal, face.corners
     out.maxDistance = gui.MaxDistance
-    if gui.MaxDistance > 0 then
-        out.far = gui.MaxDistance / 4 -- a sign reads at a quarter of its range (the kit's Sign rule)
-    end
+    out.far = kitSignFar(gui.MaxDistance, g:GetAttribute("GaxiaKit_ReadDistance"))
     local perStud = if gui.SizingMode == Enum.SurfaceGuiSizingMode.PixelsPerStud then gui.PixelsPerStud else gui.CanvasSize.Y / face.height
     for _, t in ipairs(texts) do
         local px = kitTextPx(t)

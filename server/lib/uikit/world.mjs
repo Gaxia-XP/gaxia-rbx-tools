@@ -13,11 +13,12 @@
  * px: a billboard sized in pixels; studs: one sized in studs (capPx: its content stops at that many px, centred);
  * corners and normal:
  * a SurfaceGui's face. far: the distance its text must read at (MaxDistance, or a
- * sign's read_distance). A text's height is px on screen (pixel billboards) or studs.
+ * sign's read_distance: the plugin reads the kit's GaxiaKit_ReadDistance, else takes a quarter of MaxDistance). A
+ * text's height is px on screen (pixel billboards) or studs.
  *
  * world_hidden: a billboard that doesn't show from both WORLD.views distances (MaxDistance under the far one, or drawn
- * off a 640x360 screen from the near one, aimed at its anchor). A sign's range is 4 x its read distance and the plugin
- * judges its text at a quarter of it, so signs aren't held to it.
+ * off a 640x360 screen from the near one, aimed at its anchor); a sign whose MaxDistance is under the far one (0 is no
+ * limit).
  *
  * world_close (opts.close, the kit's own descriptors only: Studio's don't report a cap): a billboard in studs drawn
  * bigger than its footprint share of a 1920x1080 screen from WORLD.close.d studs.
@@ -36,7 +37,7 @@ export const WORLD = Object.freeze({
   near: 16, // studs: GUIs whose anchors are this close are neighbours (farther ones line up from some angle anyway)
   depth: 0.25, // two GUIs are side by side for a camera when their depths differ by at most this share of the nearer
   footprint: { Nameplate: [0.35, 0.15], Marker: [0.2, 0.2] }, // of the 640x360 screen
-  range: { Nameplate: 80, Marker: 200 },
+  range: { Nameplate: 80, Marker: 200, Sign: 60 }, // a sign: at least this (4 x its read distance when more)
   read: 0.125, // a billboard sized in studs reads at this share of its MaxDistance (round 2: a quarter cut nameplates off at 40 studs)
   minRange: 40, // studs: no repair shows a world GUI out to less (fix round 3: H02's tags were cut to 10 studs, gone at 12)
   views: [12, 40], // studs: a billboard shows from both (world_hidden); the bench's world captures stand there
@@ -108,7 +109,7 @@ export function checkWorld(guis, { screen = WORLD.screen, close = false } = {}) 
     if (g.input?.has && !(g.input.underPlayerGui && g.input.adornee)) {
       add("world_input", g.path, "it has buttons but players can't click it outside PlayerGui; put it in StarterGui with Adornee set to the part");
     }
-    if (g.class === "BillboardGui" && g.maxDistance < WORLD.minRange) {
+    if ((g.class === "BillboardGui" || g.maxDistance > 0) && g.maxDistance < WORLD.minRange) {
       add("world_hidden", g.path, `not shown from ${WORLD.views[1]} studs (MaxDistance ${f0(g.maxDistance)})`);
     } else if (g.class === "BillboardGui") {
       const d = WORLD.views[0];

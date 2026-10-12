@@ -92,6 +92,31 @@ check("face turned front", sameFace(kitFace({ 0, 5, 0 }, turned, { 8, 4, 2 }, "F
 check("face turned right", sameFace(kitFace({ 0, 5, 0 }, turned, { 8, 4, 2 }, "Right"), { 0, 5, -4 }, { 0, 0, -1 }, { { -1, 3, -4 }, { -1, 7, -4 }, { 1, 7, -4 }, { 1, 3, -4 } }, 4))
 check("face unknown", kitFace({ 0, 0, 0 }, I, { 1, 1, 1 }, "Inside") == nil)
 
+
+-- a sign's text reads at the kit's read distance (GaxiaKit_ReadDistance) when the kit wrote one, never past its range;
+-- else at a quarter of its MaxDistance (the kit's old Sign rule); MaxDistance 0 with no read distance: nothing to judge
+check("sign far from read distance", kitSignFar(60, 5.5) == 5.5)
+check("sign far within range", kitSignFar(40, 64) == 40)
+check("sign far without a range limit", kitSignFar(0, 8) == 8)
+check("sign far without the attribute", kitSignFar(60, nil) == 15)
+check("sign far ignores a bad attribute", kitSignFar(64, "8") == 16 and kitSignFar(64, 0) == 16 and kitSignFar(64, -3) == 16)
+check("sign far no limit, no attribute", kitSignFar(0, nil) == nil)
+
+-- scaled text in a billboard sized in studs: its share of the box it scales with, times that box's studs. A kit marker's
+-- chip (the billboard's child, Scale 1) stops at its UISizeConstraint up close: the edit camera's distance can't shrink it
+local function near1(a, b)
+    return math.abs(a - b) < 1e-9
+end
+-- far camera: the chip isn't held, so chip and billboard agree (30 px of a 60 px chip in a 2-stud billboard: 1 stud)
+check("scaled studs uncapped", near1(kitScaledStuds(30, 2, 60, { px = 60, scale = 1, offset = 0, capped = true }), 1))
+-- close camera: the billboard is 600 px, the chip held at 180 px with its text 90 px: still 1 stud (was 90 / 600 x 2 = 0.3)
+check("scaled studs capped chip", near1(kitScaledStuds(90, 2, 600, { px = 180, scale = 1, offset = 0, capped = true }), 1))
+-- a box without a cap, or with an Offset height, is measured against the billboard as before
+check("scaled studs no cap", near1(kitScaledStuds(90, 2, 600, { px = 180, scale = 1, offset = 0, capped = false }), 0.3))
+check("scaled studs offset box", near1(kitScaledStuds(90, 2, 600, { px = 180, scale = 0, offset = 180, capped = true }), 0.3))
+check("scaled studs half-height chip", near1(kitScaledStuds(45, 2, 600, { px = 180, scale = 0.5, offset = 0, capped = true }), 0.25))
+check("scaled studs no box", near1(kitScaledStuds(90, 2, 600, nil), 0.3))
+
 local summary = ("%d passed, %d failed"):format(passed, failed)
 print(summary)
 if failed > 0 and not KIT_TESTS_RETURN then

@@ -3,7 +3,9 @@
  * Sign: a SurfaceGui on one face of a part, its canvas the face times
  * PixelsPerStud. Text is sized from read_distance so that it shows at least
  * 12 px on a 640x360 screen from there (0.75 studs at 16 studs); the title is
- * a step bigger. The sign shows out to 4 x read_distance. The theme's
+ * a step bigger. The sign shows out to 4 x read_distance, and at least
+ * WORLD.range.Sign studs; its read distance is written on it
+ * (GaxiaKit_ReadDistance), where the plugin judges its text. The theme's
  * layout.sign draws it plain, as a ledger or as a board (planAt).
  *
  * Canvas axes per face were measured in Studio (probe notes, World GUIs):
@@ -206,11 +208,12 @@ export function compileSign(n, target, kit) {
   }
   if (fitted && board && prices && !plan.pilled) kit.fixed.push(`${n.name ?? "Sign"}: prices without their pills so every line fits the ${n.face} face`);
   const name = n.name ?? "Sign";
-  const range = kit.opts.range?.[n.at] ?? 4 * d;
+  const range = kit.opts.range?.[n.at] ?? Math.max(4 * d, WORLD.range.Sign);
   const t = new Tree("SurfaceGui", name, "Sign", worldRootProps("SurfaceGui", {
     Face: n.face, PixelsPerStud: pps, AlwaysOnTop: false, MaxDistance: range,
   }, theme));
-  Object.assign(t.get(name).attrs, { GaxiaKit_Spec: specJson(asked), GaxiaKit_Version: KIT_VERSION, GaxiaKit_Theme: theme.name });
+  // GaxiaKit_ReadDistance: the plugin (kit_check) judges the sign's text there rather than at a quarter of its range.
+  Object.assign(t.get(name).attrs, { GaxiaKit_Spec: specJson(asked), GaxiaKit_Version: KIT_VERSION, GaxiaKit_Theme: theme.name, GaxiaKit_ReadDistance: d });
   const fill = skin.fill("sign");
   // A rim (stroke.sign) is in px of the screen at the read distance, where 12 px are L - 1 canvas px.
   for (const m of fill.mods) if (m.class === "UIStroke") m.props.Thickness = plan.rim;

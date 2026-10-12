@@ -105,7 +105,8 @@ export class FakeStudio {
     const g = faceGeometry(target, root.props.Face);
     return {
       path, class: "SurfaceGui", anchor: g.centre, normal: g.normal, corners: g.corners, maxDistance: root.props.MaxDistance,
-      far: root.props.MaxDistance / 4, alwaysOnTop: false, texts: texts.map((t) => ({ path: t.path, studs: t.size / root.props.PixelsPerStud })),
+      // As the plugin: the kit's read distance (GaxiaKit_ReadDistance) when it wrote one, else a quarter of the range.
+      far: root.attrs?.GaxiaKit_ReadDistance > 0 ? Math.min(root.attrs.GaxiaKit_ReadDistance, root.props.MaxDistance || Infinity) : root.props.MaxDistance / 4, alwaysOnTop: false, texts: texts.map((t) => ({ path: t.path, studs: t.size / root.props.PixelsPerStud })),
       input: { has: false }, kit: true,
     };
   }
