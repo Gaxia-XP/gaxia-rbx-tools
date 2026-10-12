@@ -8,7 +8,7 @@
  */
 import { refSpacing, GROW, WINDOW_GROW, DESIGN_TEXT } from "../scale.mjs";
 import { makeSkin } from "../skin.mjs";
-import { textWidth, largestOneLine, MARGIN } from "../metrics.mjs";
+import { textWidth, largestOneLine, wrapLines, MARGIN } from "../metrics.mjs";
 import { pascal } from "../nodes.mjs";
 
 const SLACK = 0.5; // px added to text boxes so rounding never lands a size exactly on its limit
@@ -75,6 +75,11 @@ export function makeKit(theme, opts = {}) {
     width: (role, s, size) => textWidth(skin.label(role, s), theme.font[role], size) * MARGIN + 2 * skin.textStrokePx(role) + SLACK,
     /** Does `s` fit one line of a w x h box at the role's smallest size? */
     fits: (role, s, w, h) => largestOneLine(skin.label(role, s), theme.font[role], w - 2 * skin.textStrokePx(role), h, { min: theme.text[role].min, max: theme.text[role].max }) !== null,
+    /** Does `s` fit a box `w` px wide in at most `lines` lines (TextWrapped, broken between words) at the role's smallest size? */
+    fitsLines(role, s, w, lines) {
+      const r = wrapLines(skin.label(role, s), theme.font[role], theme.text[role].min, w - 2 * skin.textStrokePx(role));
+      return r !== null && r.lines <= lines;
+    },
     /** The most characters of `s` that fit a box `w` px wide at the role's smallest size. */
     maxChars(role, s, w) {
       const chars = Array.from(String(s));

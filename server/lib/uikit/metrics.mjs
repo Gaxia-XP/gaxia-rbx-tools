@@ -36,6 +36,36 @@ export function oneLineFits(text, font, size, boxW, boxH) {
 }
 
 /**
+ * `text` broken greedily between words into lines at most `boxW` px wide (with MARGIN) at `size`: {lines, w} (w: the
+ * widest line), or null when a word alone is wider than the box (TextWrapped would break it mid-word).
+ */
+export function wrapLines(text, font, size, boxW) {
+  let lines = 0, w = 0, cur = null;
+  for (const word of String(text).split(" ").filter(Boolean)) {
+    const next = cur === null ? word : `${cur} ${word}`;
+    if (textWidth(next, font, size) * MARGIN <= boxW) cur = next;
+    else if (textWidth(word, font, size) * MARGIN <= boxW) {
+      w = Math.max(w, textWidth(cur, font, size));
+      [lines, cur] = [lines + 1, word];
+    } else return null;
+  }
+  if (cur !== null) [lines, w] = [lines + 1, Math.max(w, textWidth(cur, font, size))];
+  return { lines, w };
+}
+
+/**
+ * The size TextScaled reaches with TextWrapped in the box: the largest whole size, clamped to {min, max}, whose greedy
+ * word wrap stacks within the box's height; null below min. {size, lines, w}.
+ */
+export function largestWrapped(text, font, boxW, boxH, { min, max }) {
+  for (let s = Math.floor(Math.min(max, boxH) + 1e-6); s >= min; s--) {
+    const r = wrapLines(text, font, s, boxW);
+    if (r && r.lines * s <= boxH + 1e-6) return { size: s, ...r };
+  }
+  return null;
+}
+
+/**
  * The size TextScaled reaches on one line in the box, clamped to {min, max}; null below min.
  * Studio renders whole sizes, the largest that fits: a box 11.9998 px tall shows 11 px
  * text (probe P13). The 1e-6 absorbs float noise in boxes sized exactly.

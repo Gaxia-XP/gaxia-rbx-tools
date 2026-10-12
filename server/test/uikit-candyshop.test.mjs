@@ -10,7 +10,8 @@ import { validate } from "../lib/uikit/validate.mjs";
 import { checkScreenRoot, SCREENS, SPACING } from "../lib/uikit/verify.mjs";
 import { layout } from "../lib/uikit/layout.mjs";
 import { lintNotes } from "./uikit-helpers.mjs";
-import { H11_target1_b0 } from "./uikit-heldout-specs.mjs";
+import { H03_target1_b0, H11_target1_b0 } from "./uikit-heldout-specs.mjs";
+import { Shop } from "../lib/uikit/components/shop.mjs";
 
 const CN = "candy-night";
 function build(spec, th = CN) {
@@ -215,5 +216,111 @@ test("each is ignored by After Hours (its ledger has a tape per row) and Gacha G
     assert.deepEqual(strip(y.nodes), strip(x.nodes), th);
     assert.deepEqual(b.fixed, a.fixed, th);
     assert.ok(!b.fixed.some((f) => /each/.test(f)), th);
+  }
+});
+
+// Fix round 3, step 8 (H03, held-out): 30 pets showed in 1 column, 2 cards at a time. At 3 columns three names didn't fit
+// one line even at their smallest size; at 2 columns the price and LIMITED pills didn't share a line at their design
+// size. Tags now try their smallest size, then two lines; names two lines; and the grid takes the column count that
+// shows the most whole cards.
+const cardsIn = (nodes, s) => {
+  const out = layout(nodes, s);
+  const [grid] = tagged(nodes, "ItemGrid/ItemGrid");
+  const w = out.rects.get(grid.id);
+  return { out, w, cards: tagged(nodes, "ItemGrid/Card").map((c) => ({ c, r: out.rects.get(c.id) })) };
+};
+
+test("H03 (30 pets, 4 LIMITED, candy-night): at least 2 columns (today 1), at least 4 whole cards at scroll 0, and every shown card whole on every screen", () => {
+  const { nodes, kit } = build(H03_target1_b0.spec[0]);
+  assert.ok([...kit.grids.values()][0].cols >= 2, JSON.stringify([...kit.grids.values()]));
+  for (const s of SCREENS) {
+    const { w, cards } = cardsIn(nodes, s);
+    const whole = cards.filter(({ r }) => r.t >= w.t - 1e-6 && r.b <= w.b + 1e-6);
+    assert.ok(whole.length >= 4, `${s.name}: ${whole.length} whole cards`);
+    for (const { c, r } of cards) assert.ok(r.b <= w.b + 1e-6 || r.t >= w.b - 1e-6, `${s.name}: ${c.name} is cut by the window`);
+  }
+  assert.deepEqual(checkScreenRoot(nodes).map((i) => `${i.code} ${i.id} [${i.screens}] ${i.detail}`), []);
+  assert.deepEqual(lintNotes(nodes), []);
+});
+
+const LIMITED = { price: 1000, currency: "Gems", badge: "LIMITED" };
+const chipsOf = (nodes, card) => deepUnder(nodes, card).filter((n) => ["ItemGrid/Price", "ItemGrid/Badge"].includes(n.attrs?.GaxiaKit));
+
+test("a price and badge that don't share a line at the design size share it at the chips' min size before a column goes", () => {
+  // An inventory (no pane) at 3 columns: "1,000 Gems" and LIMITED are 151 px wide at their design size, 132 at their smallest.
+  const items = ["Lantern", "Rope", "Fuse", "Battery", "Med Kit", "Compass"].map((name) => ({ name, ...LIMITED }));
+  const { nodes, kit, theme } = build(shopOf(items, { grid: { buy: "Sell", each: true } }));
+  assert.equal([...kit.grids.values()][0].cols, 3);
+  const out = layout(nodes, SCREENS[0]);
+  for (const card of tagged(nodes, "ItemGrid/Card")) {
+    const chips = chipsOf(nodes, card);
+    assert.equal(chips.length, 2);
+    for (const ch of chips) {
+      const role = ch.attrs.GaxiaKit === "ItemGrid/Price" ? "number" : "caption";
+      const min = theme.text[role].min;
+      assert.equal(nodes.find((n) => n.parent === ch.id && n.class === "UITextSizeConstraint").props.MinTextSize, min);
+      // The pill is sized for its text at the smallest size, and the text shows at that size on the reference screen.
+      const r = out.rects.get(ch.id);
+      assert.ok(Math.abs(r.r - r.l - (kit.width(role, ch.props.Text, min) + 12)) < 0.05, `${ch.id}: ${r.r - r.l} px`);
+      assert.equal(out.text.get(ch.id).size, min, ch.id);
+    }
+    const [a, b] = chips.map((ch) => out.rects.get(ch.id));
+    assert.ok(Math.abs(a.t - b.t) < 1e-6, `${card.name}: one line`);
+  }
+  assert.deepEqual(checkScreenRoot(nodes).map((i) => `${i.code} ${i.id} [${i.screens}] ${i.detail}`), []);
+});
+
+test("tags that don't share a line even at min go on two lines in every card of the grid (cards keep one height)", () => {
+  // Three items: one row at 3 columns, two at 2, so both show all three and the tie takes 3 columns.
+  const items = [{ name: "Lantern", ...LIMITED }, { name: "Rope", price: 5, currency: "Coins" }, { name: "Fuse", ...LIMITED }];
+  const { nodes, kit } = build(shopOf(items));
+  assert.equal([...kit.grids.values()][0].cols, 3);
+  for (const s of SCREENS) {
+    const out = layout(nodes, s);
+    const cards = tagged(nodes, "ItemGrid/Card");
+    const tags = cards.map((c) => out.rects.get(deepUnder(nodes, c).find((n) => n.attrs?.GaxiaKit === "ItemGrid/Tags").id));
+    assert.ok(tags.every((t) => Math.abs(t.b - t.t - (tags[0].b - tags[0].t)) < 1e-6), `${s.name}: one tags height`);
+    // The badge over the price, the chips at the bottom: the price pills line up across the row.
+    for (const c of [cards[0], cards[2]]) {
+      const [p, b] = chipsOf(nodes, c).map((ch) => out.rects.get(ch.id));
+      assert.ok(p.t >= b.b - 1e-6, `${s.name}: ${c.name}: the price under the badge`);
+    }
+    const [p] = chipsOf(nodes, cards[1]).map((ch) => out.rects.get(ch.id));
+    const [p0] = chipsOf(nodes, cards[0]).map((ch) => out.rects.get(ch.id));
+    assert.ok(Math.abs(p.t - p0.t) < 1e-6, `${s.name}: the price pills line up across the row`);
+  }
+  assert.deepEqual(checkScreenRoot(nodes).map((i) => `${i.code} ${i.id} [${i.screens}] ${i.detail}`), []);
+});
+
+test("a name that doesn't fit one line at its min size wraps to two lines (TextWrapped), every card gets the two-line box, and the layout predicts no text_overflow", () => {
+  const items = [{ name: "Gummy Bear King", price: 75, currency: "Gems" }, { name: "Puppy", price: 50, currency: "Coins" }, { name: "Kitty", price: 50, currency: "Coins" }];
+  const { nodes, kit } = build(shopOf(items));
+  assert.equal([...kit.grids.values()][0].cols, 3);
+  const titles = tagged(nodes, "ItemGrid/Name");
+  const gummy = titles.find((n) => n.props.Text === "Gummy Bear King");
+  assert.equal(gummy.props.TextWrapped, true);
+  for (const s of SCREENS) {
+    const out = layout(nodes, s);
+    const t = out.text.get(gummy.id);
+    assert.ok(t.size !== null && t.ink.b - t.ink.t > 1.5 * t.size, `${s.name}: "Gummy Bear King" on two lines (${t.size} px)`);
+    // Every card keeps the two-line name room: the tags start at one height in each.
+    const tops = tagged(nodes, "ItemGrid/Tags").map((n) => out.rects.get(n.id).t);
+    assert.ok(tops.every((x) => Math.abs(x - tops[0]) < 1e-6), `${s.name}: tags at ${tops}`);
+  }
+  assert.deepEqual(checkScreenRoot(nodes).map((i) => `${i.code} ${i.id} [${i.screens}] ${i.detail}`), []);
+});
+
+test("the grid takes the column count that shows the most whole cards in its room (a tie takes more columns)", () => {
+  const theme = loadTheme(CN);
+  const n = validate(H03_target1_b0.spec, theme).nodes[0].content[0];
+  for (const room of [120, 160, 200, 240, 300]) {
+    const at = (cap) => {
+      const kit = makeKit(theme, cap ? { cols: { [n.at]: cap } } : {});
+      const f = Shop.measure(n, kit, 440).fit(room);
+      return { cols: f.cols, shown: Math.min(f.items.length, f.shown * f.cols) };
+    };
+    const best = at(null), all = [at(1), at(2), at(3)];
+    assert.ok(all.every((x) => best.shown >= x.shown), `room ${room}: ${JSON.stringify([best, all])}`);
+    assert.ok(all.every((x) => x.shown < best.shown || x.cols <= best.cols), `room ${room}: a tie takes more columns: ${JSON.stringify([best, all])}`);
   }
 });

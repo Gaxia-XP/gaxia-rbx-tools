@@ -8,8 +8,12 @@
  * The pane shows the selected item: its stage, name, rarity caption and the
  * screen's one primary Buy carrying the price (or the plain label under a gold
  * price pill when that is too long). Selecting another item needs a game
- * script, so the pane is static. Columns: three while every card's text fits,
- * fewer when not; the stage grows or shrinks so the window holds as many whole
+ * script, so the pane is static. A card's tags share a line at their design
+ * size, else at their smallest, else take two lines; a name that doesn't fit
+ * one line at its smallest wraps to two (TextWrapped), and then every card
+ * keeps two lines for its name. Columns: of the counts (three down to one)
+ * whose cards fit, the one that shows the most whole cards in the room (a tie
+ * takes more); the stage grows or shrinks so the window holds as many whole
  * rows as the room allows (at least a STAGE_MIN stage each), and it scrolls.
  * With `each` (an inventory) there is no pane: the grid takes the row and
  * every card ends with its own `buy` Button (Locked for a locked item). A
@@ -45,26 +49,43 @@ function cardAt(cols, cw, items, n, kit) {
   const gx = kit.gap("s");
   const w = (cw - gx * (cols - 1)) / cols;
   const inner = w - 2 * pad;
-  const sizes = { name: kit.size("title"), price: kit.size("caption"), badge: kit.size("caption") };
+  const design = { name: kit.size("title"), price: kit.size("caption"), badge: kit.size("caption") };
+  const least = { ...design, price: kit.theme.text.number.min, badge: kit.theme.text.caption.min }; // the chips' smallest sizes
   if (inner < STAGE_MIN) return { misfit: { at: n.at, what: "the cards" } };
+  const rowW = (it, s) => {
+    const cs = tagChips(it, kit, s);
+    return cs.reduce((x, c) => x + c.w, 0) + gap * (cs.length - 1);
+  };
+  // A name on one line at its smallest size, else on two (then every card keeps two lines for its name).
+  let nameLines = 1;
   for (const [i, it] of items.entries()) {
-    if (!kit.fits("title", it.name, inner, sizes.name)) return { misfit: { at: `${n.at}.items[${i}].name`, what: `"${it.name}"`, role: "title", text: it.name, inner } };
+    if (!kit.fits("title", it.name, inner, design.name)) {
+      if (!kit.fitsLines("title", it.name, inner, 2)) return { misfit: { at: `${n.at}.items[${i}].name`, what: `"${it.name}"`, role: "title", text: it.name, inner } };
+      nameLines = 2;
+    }
     const st = STATE_LABEL[it.state];
-    if (st && kit.width("caption", st, sizes.badge) + 2 * CHIP_PAD > inner) return { misfit: { at: `${n.at}.items[${i}].state`, what: `the "${st}" chip` } };
-    const cs = tagChips(it, kit, sizes);
-    if (cs.reduce((s, c) => s + c.w, 0) + gap * (cs.length - 1) > inner) return { misfit: { at: `${n.at}.items[${i}]`, what: `the price and ${st ? "state" : "badge"} of "${it.name}"` } };
+    if (st && kit.width("caption", st, least.badge) + 2 * CHIP_PAD > inner) return { misfit: { at: `${n.at}.items[${i}].state`, what: `the "${st}" chip` } };
+    // Each chip fits a line of its own at its smallest size, at least.
+    if (tagChips(it, kit, least).some((c) => c.w > inner)) return { misfit: { at: `${n.at}.items[${i}]`, what: `the price and ${st ? "state" : "badge"} of "${it.name}"` } };
     if (n.each) {
       const b = actionOf(it, n, kit);
       const padX = Math.max(kit.sp.inset(kit.skin.textStrokePx("button")), 0.75 * kit.size("button"));
       if (kit.width("button", b.label, kit.size("button")) + 2 * padX > inner) return { misfit: { at: b.at, what: `the "${b.label}" button` } };
     }
   }
+  // The tags (the price, then a badge or state) share a line at their design size, else at their smallest; else every
+  // card puts them on two lines, at the design size when each chip fits alone.
+  const oneLine = (s) => items.every((it) => rowW(it, s) <= inner);
+  const alone = (s) => items.every((it) => tagChips(it, kit, s).every((c) => c.w <= inner));
+  const tagLines = oneLine(design) || oneLine(least) ? 1 : 2;
+  const sizes = oneLine(design) || (tagLines === 2 && alone(design)) ? design : least;
   const ink = Math.max(kit.skin.textStrokePx("number"), kit.skin.textStrokePx("caption"));
   const chipH = kit.line(Math.max(sizes.price, sizes.badge)) + 2 * (kit.sp.inset(ink) + 0.25);
   const tags = items.some((it) => it.price !== undefined || it.badge || STATE_LABEL[it.state]);
-  // Without the stage: padding, the gap under the stage, the name, the tags row and (each) the action row.
-  const fixedH = 2 * pad + gap + kit.line(sizes.name) + (tags ? gap + chipH : 0) + (n.each ? gap + kit.sp.target : 0);
-  return { cols, w, pad, gap, gx, inner, sizes, chipH, tags, fixedH };
+  const nameH = nameLines * kit.line(sizes.name), tagsH = tagLines * chipH + (tagLines - 1) * gap;
+  // Without the stage: padding, the gap under the stage, the name, the tags and (each) the action row.
+  const fixedH = 2 * pad + gap + nameH + (tags ? gap + tagsH : 0) + (n.each ? gap + kit.sp.target : 0);
+  return { cols, w, pad, gap, gx, inner, sizes, chipH, tags, nameLines, nameH, tagLines, tagsH, fixedH };
 }
 
 /** The pane for item `it` in a pane `w` px wide: its rows without the stage, and what the Buy says. */
@@ -105,13 +126,15 @@ export const Shop = {
     const gridW = availW - paneW - gC;
     const cap = kit.opts.cols?.[n.at] ?? Infinity; // a repair: fewer columns than the last build
     const want = Math.min(cap, MAX_COLS);
-    let card = null, last = null;
-    for (let cols = want; cols >= 1 && !card; cols--) {
+    // Every column count whose cards fit, most first.
+    const cards = [];
+    let last = null;
+    for (let cols = want; cols >= 1; cols--) {
       const c = cardAt(cols, gridW - sb, items, n, kit);
       last = c;
-      if (!c.misfit) card = c;
+      if (!c.misfit) cards.push(c);
     }
-    if (!card) {
+    if (!cards.length) {
       const m = last.misfit;
       const fix = m.role ? `shorten it to at most ${kit.maxChars(m.role, m.text, m.inner)} characters` : "shorten it";
       kit.error(m.at, `${m.what} doesn't fit a card even in one column (${Math.floor(gridW - sb)} px)`, fix);
@@ -120,20 +143,25 @@ export const Shop = {
     const sel = Math.min(n.selected ?? 1, items.length) - 1;
     const pane = n.each ? null : paneOf(items[sel], n, kit, paneW);
     const paneMin = pane ? pane.fixedH + STAGE_MIN : 0;
-    const minH = Math.max(card.fixedH + STAGE_MIN, paneMin);
-    const need = Math.ceil(items.length / card.cols);
-    /** The row in a room `roomH` px tall: as many whole rows as fit with a stage of at least STAGE_MIN, stages as big as the room allows. */
+    const minH = Math.max(Math.min(...cards.map((c) => c.fixedH + STAGE_MIN)), paneMin);
     // Under the last whole row the grid keeps `room` px for the cards' shadow (itemgrid.mjs roomOf). It comes out of the
     // stages, which may go up to room / k px under STAGE_MIN for it, so the room never costs a row.
     const room = roomOf(kit);
+    /** Whole rows of `card` in a room `roomH` px tall (at least one), each with a stage of at least STAGE_MIN. */
+    const rowsIn = (card, roomH) => Math.min(Math.ceil(items.length / card.cols), Math.max(1, Math.floor((roomH + ROW_GAP) / (card.fixedH + STAGE_MIN + ROW_GAP))));
+    const shownBy = (card, roomH) => Math.min(items.length, rowsIn(card, roomH) * card.cols);
+    /** The row in a room `roomH` px tall: the columns that show the most whole cards (a tie takes more), as many whole rows as fit, stages as big as the room allows. */
     const fit = (roomH) => {
-      const k = Math.min(need, Math.max(1, Math.floor((roomH + ROW_GAP) / (card.fixedH + STAGE_MIN + ROW_GAP))));
+      const card = cards.reduce((a, b) => (shownBy(b, roomH) > shownBy(a, roomH) ? b : a));
+      const need = Math.ceil(items.length / card.cols);
+      const k = rowsIn(card, roomH);
       const stage = Math.max(STAGE_MIN - room / k, Math.min(card.inner, (roomH - room - (k - 1) * ROW_GAP) / k - card.fixedH));
       const c = { ...card, stage, h: card.fixedH + stage };
       const gridH = k * c.h + (k - 1) * ROW_GAP + room;
       const h = Math.max(gridH, paneMin);
       return {
         w: availW, h, k: 0, flex: true, minH, fit, card: c, cols: c.cols, want: MAX_COLS, shown: k, rows: need, scroll: k < need,
+        fewer: c.cols < cards[0].cols, // fewer columns than fit, so that more whole cards show
         gridH, gridW, paneW, gC, sb, items, sel, pane: pane && { ...pane, stage: Math.min(pane.inner, h - pane.fixedH) },
       };
     };
@@ -149,7 +177,7 @@ export const Shop = {
       kit.leftOut.push({ what: rest.length === 1 ? `item ${KEEP + 1} (${shown})` : `items ${KEEP + 1}-${n.items.length} (${shown})`, why: `an ItemGrid holds at most ${KEEP} items` });
     }
     if (m.failed) return null;
-    if (m.cols < MAX_COLS && !(kit.opts.cols?.[n.at] < MAX_COLS)) kit.fixed.push(`${name}: ${m.cols} column${m.cols > 1 ? "s" : ""} instead of ${MAX_COLS}, so every name fits`);
+    if (m.cols < MAX_COLS && !(kit.opts.cols?.[n.at] < MAX_COLS)) kit.fixed.push(`${name}: ${m.cols} column${m.cols > 1 ? "s" : ""} instead of ${MAX_COLS}, so ${m.fewer ? "more whole cards show" : "every name fits"}`);
     const c = m.card;
     const k = m.shown;
     const room = roomOf(kit);
@@ -187,8 +215,18 @@ export const Shop = {
       drawIcon(t, card, { Size: scaleOf(c.stage, c.stage, c.inner, ih), LayoutOrder: 1 }, c.stage, locked ? { ...it, icon: undefined } : it, kit,
         { prefix: "ItemGrid", fill: kit.skin.fill("stage"), token: locked ? undefined : tokens.get(i), glyph: locked ? LOCK : undefined, glyphH: GLYPH / ICON, letter: locked,
           room: c.pad - kit.sp.inset((kit.theme.stroke.card?.px ?? 2) + kit.skin.textStrokePx("title")) });
-      kit.from(addPiece(t, card, "TextLabel", "Title", "ItemGrid/Name", { Size: scaleOf(c.inner, kit.line(c.sizes.name), c.inner, ih), LayoutOrder: 2 },
-        kit.skin.text("title", locked ? "textDim" : "text", it.name)), `${n.at}.items[${i}].name`, it.name);
+      const line = kit.line(c.sizes.name);
+      if (c.nameLines === 1) {
+        kit.from(addPiece(t, card, "TextLabel", "Title", "ItemGrid/Name", { Size: scaleOf(c.inner, line, c.inner, ih), LayoutOrder: 2 },
+          kit.skin.text("title", locked ? "textDim" : "text", it.name)), `${n.at}.items[${i}].name`, it.name);
+      } else {
+        // Two lines for every name: one that needs them wraps in the whole slot; a short one keeps a line at its top, so it
+        // isn't scaled up to fill two.
+        const slot = addPiece(t, card, "Frame", "NameRow", "ItemGrid/NameRow", { Size: scaleOf(c.inner, c.nameH, c.inner, ih), LayoutOrder: 2 }, kit.skin.clear());
+        const wraps = !kit.fits("title", it.name, c.inner, c.sizes.name);
+        kit.from(addPiece(t, slot, "TextLabel", "Title", "ItemGrid/Name", { Size: wraps ? [1, 0, 1, 0] : scaleOf(c.inner, line, c.inner, c.nameH), ...(wraps ? { TextWrapped: true } : {}) },
+          kit.skin.text("title", locked ? "textDim" : "text", it.name)), `${n.at}.items[${i}].name`, it.name);
+      }
       if (n.each) {
         // The card's own action spans a clear row, so a short label in a full-width button reads as a bar (the lint's band rule).
         const H = kit.sp.target;
@@ -198,10 +236,14 @@ export const Shop = {
         Button.build(t, slot, b, kit, { w: c.inner, h: H, pw: c.inner, ph: H, m: { ...bm, natural: bm.w }, name: nameOf({}, b.label, "", "Buy"), tag: "ItemGrid/Buy" });
       }
       if (!c.tags) return;
-      const tags = addPiece(t, card, "Frame", "Tags", "ItemGrid/Tags", { Size: scaleOf(c.inner, c.chipH, c.inner, ih), LayoutOrder: 3 }, kit.skin.clear());
-      list(t, tags, { vertical: false, gap: c.gap, along: c.inner, h: "Center", v: "Center" });
-      tagChips(it, kit, c.sizes).forEach((ch, j) => {
-        const chip = addPiece(t, tags, "TextLabel", ch.name, ch.tag, { Size: scaleOf(ch.w, c.chipH, c.inner, c.chipH), LayoutOrder: j + 1 },
+      const tags = addPiece(t, card, "Frame", "Tags", "ItemGrid/Tags", { Size: scaleOf(c.inner, c.tagsH, c.inner, ih), LayoutOrder: 3 }, kit.skin.clear());
+      // On two lines the badge (or state) sits over the price and the chips keep to the bottom, so the price pills line up
+      // across a row and a card with a price alone has no empty strip under it.
+      const two = c.tagLines === 2;
+      if (two) list(t, tags, { vertical: true, gap: c.gap, along: c.tagsH, h: "Center", v: "Bottom" });
+      else list(t, tags, { vertical: false, gap: c.gap, along: c.inner, h: "Center", v: "Center" });
+      tagChips(it, kit, c.sizes).forEach((ch, j, all) => {
+        const chip = addPiece(t, tags, "TextLabel", ch.name, ch.tag, { Size: scaleOf(ch.w, c.chipH, c.inner, c.tagsH), LayoutOrder: two ? all.length - j : j + 1 },
           kit.skin.text(ch.role, "chipText", ch.text), kit.skin.fill("chip"));
         kit.from(chip, `${n.at}.items[${i}].${ch.name === "Price" ? "currency" : ch.name === "State" ? "state" : "badge"}`);
         const v = (c.chipH - kit.line(ch.S)) / 2;

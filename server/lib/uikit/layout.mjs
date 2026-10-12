@@ -17,7 +17,7 @@
  * UDim = [s, o], Vector2 = [x, y].
  */
 import { rect, grow } from "./geometry.mjs";
-import { textWidth, largestOneLine, MARGIN, FONTS } from "./metrics.mjs";
+import { textWidth, largestOneLine, largestWrapped, MARGIN, FONTS } from "./metrics.mjs";
 
 const MODIFIERS = new Set(["UIPadding", "UIListLayout", "UIGridLayout", "UIAspectRatioConstraint", "UISizeConstraint", "UITextSizeConstraint", "UICorner", "UIStroke", "UIGradient", "UIShadow", "UIFlexItem"]);
 const TEXT_CLASSES = new Set(["TextLabel", "TextButton", "TextBox"]);
@@ -105,13 +105,18 @@ export function layout(nodes, screen) {
       const cw = c.r - c.l, ch = c.b - c.t;
       const font = FONTS.includes(n.props.Font) ? n.props.Font : "SourceSansBold";
       const tsc = mod(n.id, "UITextSizeConstraint")?.props ?? {};
-      let size;
-      if (n.props.TextScaled) size = largestOneLine(n.props.Text, font, cw, ch, { min: tsc.MinTextSize ?? 1, max: tsc.MaxTextSize ?? DEFAULT_TEXT_MAX });
+      let size, wrapped = null;
+      const limits = { min: tsc.MinTextSize ?? 1, max: tsc.MaxTextSize ?? DEFAULT_TEXT_MAX };
+      if (n.props.TextScaled && n.props.TextWrapped) {
+        // Wrapped between words: the lines stack (a line is its size tall); the ink is the widest line.
+        wrapped = largestWrapped(n.props.Text, font, cw, ch, limits);
+        size = wrapped?.size ?? null;
+      } else if (n.props.TextScaled) size = largestOneLine(n.props.Text, font, cw, ch, limits);
       else {
         const ts = n.props.TextSize ?? 14;
         size = textWidth(n.props.Text, font, ts) * MARGIN <= cw && ts <= ch ? ts : null;
       }
-      const tw = Math.min(cw, size ? textWidth(n.props.Text, font, size) : cw), th = size ?? ch;
+      const tw = Math.min(cw, wrapped ? wrapped.w : size ? textWidth(n.props.Text, font, size) : cw), th = wrapped ? wrapped.lines * size : size ?? ch;
       const xa = n.props.TextXAlignment ?? "Center", ya = n.props.TextYAlignment ?? "Center";
       const x = xa === "Left" ? c.l : xa === "Right" ? c.r - tw : c.l + (cw - tw) / 2;
       const y = ya === "Top" ? c.t : ya === "Bottom" ? c.b - th : c.t + (ch - th) / 2;

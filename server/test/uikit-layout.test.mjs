@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { layout } from "../lib/uikit/layout.mjs";
+import { textWidth, MARGIN } from "../lib/uikit/metrics.mjs";
 
 // Tiny node builders. Ids are dotted paths, the root is a ScreenGui whose
 // Screen frame is sized to the screen (as lint's virtual screens do).
@@ -272,4 +273,33 @@ test("P15: a MaxSize under a grid caps every cell, so a wider frame fits more co
   const cells = (w) => { const out = layout(grid(w), { w: 1920, h: 1080 }); return [1, 2, 7].map((i) => at(out, `G.Screen.F.C${i}`)); };
   assert.deepEqual(cells(600), [[0, 0, 180, 240], [192, 0, 180, 240], [0, 492, 180, 240]]);
   assert.deepEqual(cells(1800), [[0, 0, 240, 320], [276, 0, 240, 320], [0, 326, 240, 320]]);
+});
+
+// Fix round 3, step 8: a card name that doesn't fit one line wraps to two (TextWrapped). Studio scales wrapped text to
+// the largest size whose lines, broken between words, fit the box; the predictor follows a greedy word wrap.
+test("a TextWrapped, TextScaled label takes the largest size whose greedy word wrap fits its box", () => {
+  const font = "FredokaOne", text = "Gummy Bear King";
+  const label = (name, extra) => ({ name, class: "TextLabel", props: { Size: [0, 85, 0, 40], Text: text, TextScaled: true, Font: font, ...extra }, children: [{ name: "C", class: "UITextSizeConstraint", props: { MinTextSize: 14, MaxTextSize: 40 } }] });
+  const nodes = screen([label("Wrap", { TextWrapped: true }), label("One", { Position: [0, 0, 0, 60] })]);
+  const out = layout(nodes, { w: 1000, h: 600 });
+  // The same rule, written out: lines broken between words, each within the box with the 5% margin, stacked within its height.
+  const lines = (s) => {
+    let n = 1, cur = "";
+    for (const w of text.split(" ")) {
+      const next = cur ? `${cur} ${w}` : w;
+      if (textWidth(next, font, s) * MARGIN <= 85) cur = next;
+      else if (textWidth(w, font, s) * MARGIN <= 85) [n, cur] = [n + 1, w];
+      else return Infinity;
+    }
+    return n;
+  };
+  let want = 40;
+  while (want >= 14 && lines(want) * want > 40) want--;
+  const wrap = out.text.get("G.Screen.Wrap");
+  assert.ok(want >= 14 && lines(want) === 2, `${want} px on ${lines(want)} lines`);
+  assert.equal(wrap.size, want);
+  assert.ok(Math.abs(wrap.ink.b - wrap.ink.t - 2 * want) < 1e-6, "two lines tall");
+  assert.ok(wrap.ink.r - wrap.ink.l <= 85 + 1e-6);
+  // On one line the same text doesn't reach the smallest size.
+  assert.equal(out.text.get("G.Screen.One").size, null);
 });
