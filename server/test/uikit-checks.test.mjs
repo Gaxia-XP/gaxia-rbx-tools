@@ -65,3 +65,104 @@ test("uikit check on a world GUI with MaxDistance 10 replies NEEDS world_hidden"
   assert.deepEqual(r.issues.map((i) => [i.code, i.path]), [["world_hidden", "Workspace.Guard.Head.Tag"]]);
   assert.match(r.issues[0].next, /MaxDistance to at least 40/);
 });
+
+// Fix round 3, step 11 (blind spot "content cut by a scroll window"): H09's hidden REVIVE, H01's 2 of 8, H03's 28 of 30 and
+// H11's 6 of 8 all passed: nothing under a ScrollingFrame's window was judged. Hand-built trees, laid out at 1920x1080.
+import { checkScrollWindows } from "../lib/uikit/verify.mjs";
+import { predict } from "../lib/uikit/index.mjs";
+import { reply } from "../lib/uikit/report.mjs";
+
+const HD = SCREENS.find((s) => s.name === "desktop_hd");
+/**
+ * A ScreenGui whose body is a ScrollingFrame window 595 px tall from y 319 at 1080p; kids: [name, class, top px, height px,
+ * tag?, parent?]. Frames are clear but a grid card (a filled box); the rest are drawn.
+ */
+function shape(kids) {
+  const node = (id, parent, cls, props, tag) => ({ id, parent, class: cls, name: id.split(".").at(-1), props, attrs: tag ? { GaxiaKit: tag } : {} });
+  const nodes = [
+    node("Shape", null, "ScreenGui", {}),
+    node("Shape.Screen", "Shape", "Frame", { Size: [1, 0, 1, 0], BackgroundTransparency: 1 }),
+    node("Shape.Screen.Body", "Shape.Screen", "ScrollingFrame", { Position: [0, 660, 0, 319], Size: [0, 600, 0, 595], CanvasSize: [0, 0, 0, 1200], AutomaticCanvasSize: "None", BackgroundTransparency: 1 }),
+  ];
+  for (const [name, cls, top, h, tag, parent = "Shape.Screen.Body"] of kids) {
+    const y = parent === "Shape.Screen.Body" ? top - 319 : 0;
+    nodes.push(node(`${parent}.${name}`, parent, cls, { Position: [0, 0, 0, y], Size: [0, 600, 0, h], BackgroundTransparency: cls === "Frame" && tag !== "ItemGrid/Card" ? 1 : 0, ...(cls === "Frame" ? {} : { Text: name }) }, tag));
+  }
+  return [{ kind: "screen", container: "StarterGui", path: "StarterGui.Shape", name: "Shape", nodes }];
+}
+const found = (roots) => checkScrollWindows(roots, [HD]).map((i) => [i.code, i.path]).sort();
+
+test("a TextButton under a ScrollingFrame, wholly or partly below the window at scroll 0, and not part of a repeated item (ItemGrid card, ledger row, ListRow), is scroll_hidden", () => {
+  const roots = shape([
+    ["Stats", "TextLabel", 330, 120],
+    ["Spectate", "TextButton", 500, 120], // whole in the window (319-914)
+    ["Lobby", "TextButton", 848, 132], // cut by the window's bottom
+    ["Revive", "TextButton", 1015, 132], // wholly under it
+    ["Quest", "Frame", 1200, 60, "ListRow/Row"], // a ListRow's action: a repeated item, it scrolls by design
+    ["Claim", "TextButton", 0, 44, "ListRow/Action", "Shape.Screen.Body.Quest"],
+  ]);
+  assert.deepEqual(found(roots), [["scroll_hidden", "StarterGui.Shape.Screen.Body.Lobby"], ["scroll_hidden", "StarterGui.Shape.Screen.Body.Revive"]]);
+  // A window of Buttons only is a menu that scrolls: its Buttons are its items.
+  assert.deepEqual(found(shape([["Play", "TextButton", 330, 120], ["Options", "TextButton", 848, 132], ["Quit", "TextButton", 1015, 132]])), []);
+});
+
+test("a grid card or ledger row cut by the window's edge (part shown) is cut_item; one wholly below is fine (it scrolls)", () => {
+  const roots = shape([
+    ["CardA", "Frame", 700, 150, "ItemGrid/Card"], // whole
+    ["CardB", "Frame", 860, 150, "ItemGrid/Card"], // cut
+    ["CardC", "Frame", 1030, 150, "ItemGrid/Card"], // wholly under the window
+    ["RowA", "Frame", 890, 50, "ItemGrid/Row"], // cut: its tape shows in part
+    ["Buy", "TextButton", 0, 50, "ItemGrid/Buy", "Shape.Screen.Body.RowA"],
+    ["RowB", "Frame", 905, 50, "ItemGrid/Row"], // cut, but what shows is a clear sliver: its text sits lower
+    ["Name", "TextLabel", 0, 30, "ItemGrid/Name", "Shape.Screen.Body.RowB"],
+  ]);
+  const name = roots[0].nodes.find((n) => n.name === "Name");
+  Object.assign(name.props, { Position: [0, 0, 0, 15], BackgroundTransparency: 1 });
+  assert.deepEqual(found(roots), [["cut_item", "StarterGui.Shape.Screen.Body.CardB"], ["cut_item", "StarterGui.Shape.Screen.Body.RowA"]]);
+  // A window that fills a page (A2 §2: After Hours' ledger well) takes the rest: its part row is the scroll cue.
+  const body = roots[0].nodes.find((n) => n.name === "Body");
+  roots[0].nodes.push({ id: "Shape.Screen.Body.Flex", parent: body.id, class: "UIFlexItem", name: "Flex", props: { FlexMode: "Fill" }, attrs: {} });
+  assert.deepEqual(found(roots), []);
+});
+
+test("a build whose tree has H09's shape replies NEEDS with scroll_hidden", () => {
+  // As 23780c3 laid H09 out at 1080p: the body window 319-914 px, LOBBY 848-980 (cut), REVIVE 1015-1147 (hidden).
+  const roots = shape([["NightReached", "TextLabel", 319, 120], ["Lobby", "TextButton", 848, 132], ["Revive", "TextButton", 1015, 132]]);
+  const kitOnly = predict(roots).filter((i) => ["scroll_hidden", "cut_item"].includes(i.code));
+  assert.deepEqual(kitOnly.map((i) => i.path).sort(), ["StarterGui.Shape.Screen.Body.Lobby", "StarterGui.Shape.Screen.Body.Revive"]);
+  assert.ok(kitOnly.every((i) => i.screens.includes("desktop_hd")), JSON.stringify(kitOnly));
+  const r = reply({ made: ["StarterGui.Shape"], issues: kitOnly });
+  assert.equal(r.status, "NEEDS");
+  assert.deepEqual(r.issues.map((i) => i.code), ["scroll_hidden", "scroll_hidden"]);
+  assert.match(r.issues[0].next, /out of the scrolling content/);
+});
+
+test("a build whose Button the scrolling body's window cuts in half (Studio's lint is clean) replies NEEDS with scroll_hidden", async () => {
+  const rows = (k, from) => Array.from({ length: k }, (_, i) => ({ use: "ListRow", title: `Quest ${from + i}`, value: "0/5" }));
+  const spec = [{ use: "Panel", name: "Quests", title: "Quests", content: [...rows(4, 1), { use: "Button", label: "Claim all" }, ...rows(1, 5)] }];
+  const studio = new FakeStudio({ theme: "candy-night" });
+  const r = await run(studio, { spec, theme: "candy-night" });
+  const live = await studio.send("kit_check", { paths: r.made });
+  assert.deepEqual(live.screen, []);
+  assert.equal(r.status, "NEEDS");
+  assert.deepEqual(r.issues.map((i) => [i.code, i.path]), [["scroll_hidden", "StarterGui.Quests.Screen.Panel.Body.ClaimAllButton"]]);
+  assert.match(r.issues[0].say, /cut by Body's window/);
+  assert.deepEqual(r.issues[0].screens, SCREENS.map((s) => s.name));
+});
+
+test("no catalog example, and no held-out build that compiles, earns scroll_hidden or cut_item in any theme", async () => {
+  const { describeCatalog } = await import("../lib/uikit/catalog.mjs");
+  const H = await import("./uikit-heldout-specs.mjs");
+  for (const th of ["after-hours", "candy-night", "gacha-gold"]) {
+    const theme = loadTheme(th);
+    const specs = Object.fromEntries(describeCatalog(theme).components.map((c) => [c.use, [c.example]]));
+    for (const [k, x] of Object.entries(H)) if (x.spec) specs[k] = x.spec;
+    for (const [k, spec] of Object.entries(specs)) {
+      const v = validate(spec, theme);
+      if (v.errors.length) continue;
+      const { roots, kit } = compile(v.nodes, theme, { targets: new Map(Object.entries(H.BENCH)) });
+      if (kit.errors.length) continue;
+      assert.deepEqual(checkScrollWindows(roots).map((i) => `${i.code} ${i.path} [${i.screens}]`), [], `${th} ${k}`);
+    }
+  }
+});

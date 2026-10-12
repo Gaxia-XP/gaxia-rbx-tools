@@ -329,6 +329,75 @@ export function checkScreenRoots(roots, screens = SCREENS) {
   return [...byKey.values()];
 }
 
+const BUTTONS = new Set(["TextButton", "ImageButton"]);
+const REPEATED = new Set(["ItemGrid/Card", "ItemGrid/Row"]); // a grid card or a ledger row: items that scroll by design
+const repeated = (n) => REPEATED.has(n.attrs?.GaxiaKit) || /^ListRow\//.test(n.attrs?.GaxiaKit ?? "");
+
+/**
+ * Kit-only: Studio's lint never judges what sits under a ScrollingFrame's window. Lay each screen root out on every
+ * screen, scrolled to the top, and per ScrollingFrame report scroll_hidden for a Button wholly or partly under the
+ * window (not part of a repeated item: a grid card, a ledger row, a ListRow) and cut_item for a grid card or ledger row
+ * whose drawn content (boxes and text ink) the window's bottom edge cuts (one wholly under it is fine: it scrolls; so is
+ * a clear sliver of a row). A window that holds Buttons only is a menu that scrolls: its Buttons are its items. A window
+ * that fills a page (UIFlexItem Fill: After Hours' ledger well) takes the rest, so a part row there is its scroll cue
+ * (A2 §2), not a cut item.
+ * @param {object[]} roots  compiled roots ({kind, container, path, nodes})
+ */
+export function checkScrollWindows(roots, screens = SCREENS) {
+  const byKey = new Map();
+  for (const r of roots.filter((x) => x.kind === "screen")) {
+    const byId = new Map(r.nodes.map((n) => [n.id, n]));
+    /** The ancestors of `id` up to its nearest ScrollingFrame: that frame, and whether one is a Button or a repeated item. */
+    const lineOf = (id) => {
+      let button = false, item = repeated(byId.get(id));
+      for (let p = byId.get(id).parent; p; p = byId.get(p)?.parent) {
+        const a = byId.get(p);
+        if (!a) break;
+        if (a.class === "ScrollingFrame") return { sf: p, button, item };
+        button ||= BUTTONS.has(a.class);
+        item ||= repeated(a);
+      }
+      return null;
+    };
+    const lines = new Map(r.nodes.filter(isGuiObject).map((n) => [n.id, lineOf(n.id)]).filter(([, l]) => l));
+    // A window that holds Buttons only (and the frames that lay them out) is a menu that scrolls.
+    const menu = new Map();
+    for (const [id, l] of lines) {
+      const n = byId.get(id);
+      if (!BUTTONS.has(n.class) && !l.button && n.class !== "Frame") menu.set(l.sf, false);
+      else if (!menu.has(l.sf)) menu.set(l.sf, true);
+    }
+    const kidsOf = new Map();
+    for (const n of r.nodes) if (n.parent) kidsOf.set(n.parent, [...(kidsOf.get(n.parent) ?? []), n.id]);
+    const fills = (sf) => r.nodes.some((m) => m.parent === sf && m.class === "UIFlexItem" && m.props.FlexMode === "Fill");
+    for (const s of screens) {
+      const out = layout(r.nodes, s);
+      /** What node `id` and its descendants draw: boxes (with their outer strokes) and text ink. */
+      const ink = (id) => [id, ...(kidsOf.get(id) ?? [])].reduce((acc, k) => {
+        if (k !== id) return union(acc, ink(k));
+        return union(union(acc, out.drawn.get(k) ?? null), out.text.get(k)?.ink ?? null);
+      }, null);
+      for (const [id, l] of lines) {
+        const n = byId.get(id), sf = byId.get(l.sf);
+        const w = out.rects.get(l.sf), b = out.rects.get(id);
+        if (!w || !b) continue;
+        const flag = (code, detail) => {
+          const key = `${code}|${id}`;
+          if (!byKey.has(key)) byKey.set(key, { code, path: `${r.container ?? "StarterGui"}.${id}`, detail, screens: [] });
+          byKey.get(key).screens.push(s.name);
+        };
+        if (BUTTONS.has(n.class) && !l.item && !menu.get(l.sf) && b.b > w.b + 0.5) {
+          flag("scroll_hidden", b.t >= w.b - 0.5 ? `is under ${sf.name}'s window at scroll 0: the player can't see it without scrolling` : `is cut by ${sf.name}'s window at scroll 0 (${f0(b.b - w.b)} of ${f0(b.b - b.t)} px hidden)`);
+        }
+        if (!REPEATED.has(n.attrs?.GaxiaKit) || fills(l.sf) || !(b.t < w.b - 0.5 && b.b > w.b + 0.5)) continue;
+        const d = ink(id);
+        if (d && d.t < w.b - 0.5 && d.b > w.b + 0.5) flag("cut_item", `is cut by ${sf.name}'s window at scroll 0 (${f0(d.b - w.b)} of ${f0(d.b - d.t)} px of it hidden)`);
+      }
+    }
+  }
+  return [...byKey.values()];
+}
+
 /** Lay a ScreenGui tree out on every screen and merge its issues, each listing the screens it shows on. */
 export function checkScreenRoot(nodes, screens = SCREENS) {
   const byKey = new Map();
