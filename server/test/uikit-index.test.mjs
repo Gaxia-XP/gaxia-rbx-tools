@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { runUikit, ROUNDS } from "../lib/uikit/index.mjs";
+import { runUikit, ROUNDS, resetSession } from "../lib/uikit/index.mjs";
 import { MAX_ISSUES } from "../lib/uikit/report.mjs";
 import { FakeStudio } from "./uikit-fake-studio.mjs";
 
@@ -46,6 +46,7 @@ test("build: probe, build, check, then PASS with what was made and one sentence 
 });
 
 test("build: the first build in a place needs a theme; an invalid spec changes nothing", async () => {
+  resetSession(); // no theme remembered from an earlier build in this process (fix round 3, step 17)
   const studio = new FakeStudio();
   const r = await run(studio, "build", { spec: SHOP });
   assert.equal(r.status, "NEEDS");
@@ -363,4 +364,36 @@ test("catalog: every component, or one in full, with the theme's limits", async 
   assert.equal(one.use, "ItemGrid");
   assert.equal(one.limits_for, "candy-night");
   assert.match((await run(new FakeStudio(), "catalog", { component: "Slider" })).error, /no component Slider/);
+});
+
+// Fix round 3, step 17 (H05, H12, held-out): H05-target-1's first build validated with a theme but failed at compile, so
+// the place stored no theme, the model left `theme` out of the retry and spent two calls on no_theme.
+const NARROW = { "Workspace.Post": { path: "Workspace.Post", found: true, class: "Part", isPart: true, attach: "Workspace.Post", pos: [0, 2, 0], rot: I, size: [2, 4, 1], top: 4 } };
+const TOO_WIDE = { use: "Sign", adornee: "Workspace.Post", title: "Welcome travellers" };
+
+test("a build that validates with theme after-hours but fails at compile, then a build with no theme: the second uses after-hours (no no_theme) and fixed says 'theme after-hours, from the last build'", async () => {
+  resetSession();
+  const studio = new FakeStudio({ targets: NARROW });
+  const first = await run(studio, "build", { spec: TOO_WIDE, theme: "after-hours" });
+  assert.deepEqual(first.issues.map((i) => [i.code, i.path]), [["spec_error", "spec.title"]]);
+  assert.ok(!cmds(studio).includes("kit_build"));
+  const second = await run(studio, "build", { spec: SHOP });
+  assert.equal(second.status, "PASS", JSON.stringify(second.issues));
+  assert.equal(studio.calls.find((c) => c.cmd === "kit_build").p.theme, "after-hours");
+  assert.ok(second.fixed.includes("theme after-hours, from the last build"), JSON.stringify(second.fixed));
+});
+
+test("a theme passed again wins; a theme stored in the place (probe.theme) wins over the remembered one", async () => {
+  resetSession();
+  await run(new FakeStudio({ targets: NARROW }), "build", { spec: TOO_WIDE, theme: "after-hours" });
+  const again = new FakeStudio();
+  const r = await run(again, "build", { spec: SHOP, theme: "candy-night" });
+  assert.equal(r.status, "PASS", JSON.stringify(r.issues));
+  assert.equal(again.calls.find((c) => c.cmd === "kit_build").p.theme, "candy-night");
+  assert.ok(!r.fixed.some((f) => /from the last build/.test(f)), JSON.stringify(r.fixed));
+  const stored = new FakeStudio({ theme: "gacha-gold" });
+  const s = await run(stored, "build", { spec: SHOP });
+  assert.equal(s.status, "PASS", JSON.stringify(s.issues));
+  assert.equal(stored.calls.find((c) => c.cmd === "kit_build").p.theme, "gacha-gold");
+  assert.ok(!s.fixed.some((f) => /from the last build/.test(f)), JSON.stringify(s.fixed));
 });

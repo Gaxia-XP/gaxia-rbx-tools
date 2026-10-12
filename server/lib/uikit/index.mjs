@@ -24,6 +24,15 @@ import { reply, isFailing, KIT_ONLY } from "./report.mjs";
 export const ROUNDS = 2;
 const WAIT = { probe: 30_000, build: 120_000, check: 120_000 };
 
+// What this server process remembers between builds (fix round 3): the theme a build passed that validated (a build
+// that fails before kit_build stores none in the place; H05 spent two calls on no_theme). A theme passed, or one stored
+// in the place, wins over it.
+const session = { theme: null };
+/** Forget what earlier builds in this process left (tests). */
+export function resetSession() {
+  session.theme = null;
+}
+
 const specIssue = (e) => ({ code: "spec_error", path: e.at, say: e.problem, next: e.fix, ...(e.example ? { example: e.example } : {}) });
 const studioIssue = (r, step) => ({ code: "studio", path: step, say: r?.error ?? `Studio didn't answer ${step}`, next: "check the connection with studio status, then call uikit again" });
 const within = (paths, p) => p && paths.some((m) => p === m || p.startsWith(`${m}.`));
@@ -125,10 +134,12 @@ async function build(a, send, log) {
   }
   const probe = await send("kit_probe", { adornees: adorneesOf(a.spec) }, WAIT.probe);
   if (!probe || probe.error) return reply({ issues: [studioIssue(probe, "kit_probe")] });
-  const { theme, issue } = themeOf(a.theme ?? probe.theme);
+  const remembered = !a.theme && !probe.theme && session.theme;
+  const { theme, issue } = themeOf(a.theme ?? probe.theme ?? session.theme);
   if (issue) return reply({ issues: [issue] });
   const v = validate(a.spec, theme);
   if (v.errors.length) return reply({ issues: v.errors.map(specIssue) });
+  if (a.theme) session.theme = theme.name;
   const targets = new Map((probe.targets ?? []).map((t) => [t.path, t]));
   // HUD items join the HUD already built, which this build then rebuilds.
   const added = v.nodes.filter((n) => HUD_USES.has(n.use));
@@ -139,7 +150,7 @@ async function build(a, send, log) {
     hud = s.hud;
   }
   let opts = {}, made = [];
-  const mine = new Set(), fixed = [];
+  const mine = new Set(), fixed = remembered ? [`theme ${theme.name}, from the last build`] : [];
   for (let round = 0; ; round++) {
     const { roots, kit } = compile(v.nodes, theme, { targets, hud, replace: a.replace === true, opts });
     if (kit.errors.length) return reply({ made, fixed, issues: kit.errors.map(specIssue) });
