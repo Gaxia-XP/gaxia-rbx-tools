@@ -48,7 +48,12 @@ function measurePlate(n, kit, T, S) {
   return { rows, px, py, W: Math.ceil(innerW + 2 * px), H: Math.ceil(innerH + 2 * py) };
 }
 
-export function compileNameplate(n, target, kit) {
+/**
+ * on: set when it stacks over another billboard on the same adornee (compile.mjs): it shares that one's anchor (`lift`
+ * studs over the target's top) and its bottom sits `from` studs over that anchor. SizeOffset places it, in its own
+ * heights, so the stack holds the same from every camera (both are sized in studs at the same depth).
+ */
+export function compileNameplate(n, target, kit, on) {
   const { theme, skin } = kit;
   const S = theme.world.subtitle;
   const name = n.name ?? "Nameplate";
@@ -62,10 +67,12 @@ export function compileNameplate(n, target, kit) {
   if (W > maxW) kit.error(`${n.at}.title`, `the nameplate is ${W} px wide and may cover ${maxW} px of a 640x360 screen`, "shorten the title or subtitle");
   if (H > maxH) kit.error(n.at, `the nameplate is ${H} px tall and may cover ${maxH} px of a 640x360 screen`, "drop the subtitle or the health bar");
 
-  const raise = kit.opts.raise?.[n.at] ?? 0, range = kit.opts.range?.[n.at] ?? theme.world.nameplateRange;
-  const k = studsFor(1, range * WORLD.read); // studs per px of a 640x360 screen at the read distance
+  const range = kit.opts.range?.[n.at] ?? theme.world.nameplateRange;
+  // Studs per px of a 640x360 screen at the theme range's read distance: a repaired (shorter) range sets only MaxDistance.
+  const k = studsFor(1, theme.world.nameplateRange * WORLD.read);
   const character = target.class === "Model" && /\.Head$/.test(target.attach);
-  const lift = character ? CLEAR + (H * k) / 2 : ABOVE; // from the target's top to the plate's centre
+  const lift = on ? on.lift : character ? CLEAR + (H * k) / 2 : ABOVE; // from the target's top to the anchor
+  const raise = on ? on.from / (H * k) + 0.5 : kit.opts.raise?.[n.at] ?? 0;
   const offset = [0, r5(target.top - target.pos[1] + lift), 0];
   const t = new Tree("BillboardGui", name, "Nameplate", worldRootProps("BillboardGui", {
     Size: [r5(W * k), 0, r5(H * k), 0], StudsOffsetWorldSpace: offset, AlwaysOnTop: false, MaxDistance: range, SizeOffset: [0, r5(raise)],

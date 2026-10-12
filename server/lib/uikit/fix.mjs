@@ -8,8 +8,9 @@
  * Repairs, tried in order:
  *   text_overflow             an ItemGrid one column fewer; else "shorten <spec path> to N characters"
  *   crowded, near_edge, lopsided   one more spacing step for the root (at most 2); else kit_bug
- *   world_overlap             raise the later-built GUI by its height and a gap; else shorten the
- *                             MaxDistance of the lower-priority GUI (Marker over Nameplate over Sign)
+ *   world_overlap             raise the later-built GUI by its height and a gap (again over another neighbour,
+ *                             within MAX_RAISE); else shorten the MaxDistance of the lower-priority GUI (Marker over
+ *                             Nameplate over Sign), never under WORLD.minRange; else "drop the subtitle", "shorten the title"
  *   world_footprint, world_text_small   "shorten" (the compile already stepped the text down)
  */
 import { nextFor, KIT_ONLY } from "./report.mjs";
@@ -100,32 +101,47 @@ export function repair(findings, roots, kit, opts, { last = false, world = [] } 
           needs.push({ ...f, next: nextFor({ ...f, say: f.detail }) });
           break;
         }
-        // The later-built of the two goes up by its height and a gap, once; after that the lower-priority one gives way.
+        // A billboard stacked over another on its adornee moves with its stack's bottom one (compile.mjs).
+        const bottom = (r) => (r.stack ? roots.find((x) => x.at === r.stack) ?? r : r);
+        // One of them already moved this round: the next round judges them again.
+        if (!last && ours.some((r) => moved.has(bottom(r).at))) break;
+        // The later-built of the two goes up (its stack with it) by its height and a gap, again over another neighbour while
+        // the total stays within MAX_RAISE; after that the lower-priority one gives way.
         const later = ours.reduce((x, y) => (roots.indexOf(y) > roots.indexOf(x) ? y : x));
+        const base = bottom(later);
         const besideLater = later === a ? f.other : f.path;
         // The neighbour as drawn: this build's, or as Studio measured it when the build didn't make it.
-        const other = (later === a ? b : a)?.world ?? world.find((g) => g.path === besideLater);
-        // Cameras around both, and around the GUI whose cameras saw the overlap (a third one nearby).
-        const around = other && [other.anchor, later.world.anchor, ...(f.around ? [f.around] : [])];
-        const lift = other && later.world.class === "BillboardGui" ? raiseFor(other, later.world, { around }) + 0.02 : Infinity;
-        if (!last && lift <= MAX_RAISE && !(next.raise[later.at] > 0) && !moved.has(later.at)) {
-          next.raise[later.at] = lift;
-          fixed.push(`${later.path}: raised above ${besideLater} so they don't cover each other`);
-          moved.add(later.at);
+        const otherRoot = later === a ? b : a;
+        const other = otherRoot?.world ?? world.find((g) => g.path === besideLater);
+        // Cameras around every GUI of this build and the neighbour, and around the GUI whose cameras saw the overlap.
+        const around = other && [other.anchor, ...roots.filter((r) => r.world).map((r) => r.world.anchor), ...(f.around ? [f.around] : [])];
+        const sameStack = otherRoot && bottom(otherRoot) === base;
+        // raiseFor gives the lift in the later one's heights from where it would be unraised; its stack's bottom goes up
+        // by as many studs (it holds no raise of its own when it is stacked).
+        const need = other && !sameStack && later.world.class === "BillboardGui" ? raiseFor(other, later.world, { around }) + 0.02 : Infinity;
+        const now = next.raise[base.at] ?? 0;
+        const lift = base === later ? need : now + (need * later.world.studs[1]) / base.world.studs[1];
+        if (!last && lift <= MAX_RAISE && lift > now) {
+          next.raise[base.at] = lift;
+          fixed.push(`${base.path}: raised above ${besideLater} so they don't cover each other`);
+          moved.add(base.at);
           changed = true;
           break;
         }
         const low = ours.reduce((x, y) => (PRIORITY[y.use] < PRIORITY[x.use] ? y : x));
         const besideLow = low === a ? f.other : f.path;
-        const limit = Math.max(10, Math.floor(f.distance) - 5);
-        if (!last && !moved.has(low.at) && !(next.range[low.at] <= limit)) {
+        // A shorter range only when it stays at WORLD.minRange or more: a tag gone from a player standing 12 studs away is worse.
+        const limit = Math.floor(f.distance) - 5;
+        if (!last && limit >= WORLD.minRange && !moved.has(low.at) && !(next.range[low.at] <= limit)) {
           next.range[low.at] = limit;
           fixed.push(`${low.path}: shows out to ${limit} studs, since it covered ${besideLow} from ${Math.floor(f.distance)} studs`);
           moved.add(low.at);
           changed = true;
           break;
         }
-        if (!moved.has(low.at)) needs.push({ code: f.code, path: low.path, say: f.detail, next: `move ${low.path} at least ${WORLD.near} studs away from ${besideLow}, or remove one of them` });
+        // The last resort is a change a UI job can make: less text, or one GUI fewer.
+        const { spec } = low;
+        if (!moved.has(low.at)) needs.push({ code: f.code, path: low.path, say: f.detail, next: spec?.subtitle ? `drop the subtitle of ${low.at}, or shorten its title` : spec?.title ? `shorten the title of ${low.at}, or remove it` : `remove ${low.at}` });
         break;
       }
       default: {

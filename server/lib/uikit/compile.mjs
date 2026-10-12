@@ -16,9 +16,13 @@ import { REF } from "./scale.mjs";
 import { compileHud, itemName } from "./components/hud.mjs";
 import { compileNameplate } from "./components/nameplate.mjs";
 import { compileMarker } from "./components/marker.mjs";
-import { compileSign } from "./components/sign.mjs";
+import { compileSign, studsFor } from "./components/sign.mjs";
+import { WORLD as SEEN } from "./world.mjs";
 
 const WORLD = { Nameplate: compileNameplate, Marker: compileMarker, Sign: compileSign };
+// Studs between two billboards stacked on one adornee: WORLD.gap px from the farthest sample camera (40 studs), with room
+// for one around a neighbour up to WORLD.near studs farther.
+export const STACK_GAP = studsFor(SEEN.gap, 40 + SEEN.near);
 export const HUD_USES = new Set(["Bar", "Button", "Text"]);
 
 /** Existing HUD items with this build's items merged in: same name replaces in place, new ones go last. */
@@ -71,7 +75,8 @@ function sideWidths(panels, kit, room) {
  * @param {{targets?: Map<string, object>, hud?: object[], replace?: boolean, opts?: object}} found
  *   targets: kit_probe's answers by adornee path; hud: the validated items of the HUD already built;
  *   opts: repairs from fix.mjs (makeKit)
- * @returns {{roots: object[], kit: object}} roots: {container, name, path, replace, nodes, kind, world?, at?}
+ * @returns {{roots: object[], kit: object}} roots: {container, name, path, replace, nodes, kind, world?, at?, use?, spec?, stack?}
+ *   stack: the spec path of the bottom billboard of the stack this one sits on (same adornee)
  */
 export function compile(nodes, theme, { targets = new Map(), hud = null, replace = false, opts = {} } = {}) {
   const kit = makeKit(theme, opts);
@@ -116,6 +121,9 @@ export function compile(nodes, theme, { targets = new Map(), hud = null, replace
     roots.push({ kind: "screen", container: "StarterGui", name: "HUD", path: "StarterGui.HUD", replace: replace || "if-unedited", nodes: out.nodes });
   }
 
+  // Billboards on one adornee stack in spec order: each one shares the first one's anchor and sits a gap over the top of
+  // the one before it. tops: adornee -> {lift (the shared anchor over the target's top), top (studs over it), stack}.
+  const tops = new Map();
   for (const n of nodes.filter((x) => WORLD[x.use])) {
     const target = targets.get(n.adornee);
     if (!target || !target.found) {
@@ -134,10 +142,13 @@ export function compile(nodes, theme, { targets = new Map(), hud = null, replace
       continue;
     }
     spacing(null);
-    const out = WORLD[n.use](n, target, kit);
+    const under = n.use !== "Sign" ? tops.get(n.adornee) : undefined;
+    const out = WORLD[n.use](n, target, kit, under && { lift: under.lift, from: under.top + STACK_GAP });
+    const w = out.world;
+    if (w.class === "BillboardGui") tops.set(n.adornee, { lift: w.anchor[1] - target.top, top: w.studs[1] * (0.5 + w.sizeOffset[1]), stack: under?.stack ?? n.at });
     const path = `${out.parent}.${out.root}`;
     claim(path, n.at);
-    roots.push({ kind: "world", container: out.parent, name: out.root, path, replace, nodes: out.nodes, world: out.world, at: n.at, use: n.use });
+    roots.push({ kind: "world", container: out.parent, name: out.root, path, replace, nodes: out.nodes, world: out.world, at: n.at, use: n.use, spec: n, ...(under ? { stack: under.stack } : {}) });
   }
   return { roots, kit };
 }

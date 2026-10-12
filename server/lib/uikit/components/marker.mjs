@@ -28,7 +28,12 @@ function chipOf(n, kit, G, L) {
   return { parts, pad, H, W: Math.max(H, Math.ceil(innerW + 2 * pad)) };
 }
 
-export function compileMarker(n, target, kit) {
+/**
+ * on: set when it stacks over another billboard on the same adornee (compile.mjs): it shares that one's anchor (`lift`
+ * studs over the target's top) and its bottom sits `from` studs over that anchor. SizeOffset places it, in its own
+ * heights, so the stack holds the same from every camera (both are sized in studs at the same depth).
+ */
+export function compileMarker(n, target, kit, on) {
   n = { ...n, icon: kit.icon(n.icon) };
   const { theme, skin } = kit;
   const G = theme.world.glyph;
@@ -42,9 +47,11 @@ export function compileMarker(n, target, kit) {
   const { parts, pad, W, H } = c;
   if (W > maxW || H > maxH) kit.error(n.at, `the marker is ${W}x${H} px and may cover ${maxW}x${maxH} px of a 640x360 screen`, "shorten the label, or drop the icon");
 
-  const raise = kit.opts.raise?.[n.at] ?? 0, range = kit.opts.range?.[n.at] ?? theme.world.markerRange;
-  const k = studsFor(1, range * WORLD.read); // studs per px of a 640x360 screen at the read distance
-  const lift = ABOVE + (H * k) / 2; // from the target's top to the marker's centre
+  const range = kit.opts.range?.[n.at] ?? theme.world.markerRange;
+  // Studs per px of a 640x360 screen at the theme range's read distance: a repaired (shorter) range sets only MaxDistance.
+  const k = studsFor(1, theme.world.markerRange * WORLD.read);
+  const lift = on ? on.lift : ABOVE + (H * k) / 2; // from the target's top to the anchor (alone: the marker's centre)
+  const raise = on ? on.from / (H * k) + 0.5 : kit.opts.raise?.[n.at] ?? 0;
   const t = new Tree("BillboardGui", name, "Marker", worldRootProps("BillboardGui", {
     Size: [r5(W * k), 0, r5(H * k), 0], StudsOffsetWorldSpace: [0, r5(target.top - target.pos[1] + lift), 0], AlwaysOnTop: true, MaxDistance: range, SizeOffset: [0, r5(raise)],
   }, theme));

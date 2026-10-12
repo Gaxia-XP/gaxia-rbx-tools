@@ -30,6 +30,7 @@ export const WORLD = Object.freeze({
   footprint: { Nameplate: [0.35, 0.15], Marker: [0.2, 0.2] }, // of the 640x360 screen
   range: { Nameplate: 80, Marker: 200 },
   read: 0.125, // a billboard sized in studs reads at this share of its MaxDistance (round 2: a quarter cut nameplates off at 40 studs)
+  minRange: 40, // studs: no repair shows a world GUI out to less (fix round 3: H02's tags were cut to 10 studs, gone at 12)
 });
 
 const f0 = (n) => n.toFixed(0);

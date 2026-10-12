@@ -42,3 +42,15 @@ export const H12_target1_b2 = { theme: "after-hours", spec: [{"use":"Sign","name
 export const H12_target2_b0 = { theme: "after-hours", spec: [{"use":"Sign","adornee":"Workspace.Bench.NoticeBoard","title":"NIGHT RULES","lines":["Lock the front gate","Keep every lamp on","Never run in halls","Ignore all knocking","Count the mannequins","Stay out of Room 9","Keep your eyes down","Never answer phones","Do not feed the dogs","Leave before 6 AM"]}] };
 export const H12_target2_b1 = { theme: "after-hours", spec: [{"use":"Sign","adornee":"Workspace.Bench.NoticeBoard","title":"NIGHT RULES","lines":["Lock the front gate","Keep every lamp on","Never run in halls","Ignore all knocking","Count the mannequins","Stay out of Room 9","Keep your eyes down","Never answer phones"]}] };
 export const H12_target2_b2 = { theme: "after-hours", spec: [{"use":"Sign","adornee":"Workspace.Bench.NoticeBoard","title":"NIGHT RULES","lines":["Lock the front gate","Keep every lamp on","Never run in halls","Ignore all knocking","Stay out of Room 9"]}] };
+
+// The bench's world targets (bench/fixtures.md) as kit_probe answers. An NPC is a Model whose Head (2x1x1) sits on a
+// 2x2x1 root at its position: the Head's centre 1.5 studs over it, its top 2 studs over it.
+const I = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+const npc = (name, [x, y, z]) => ({ path: `Workspace.Bench.${name}`, found: true, class: "Model", attach: `Workspace.Bench.${name}.Head`, pos: [x, y + 1.5, z], rot: I, size: [2, 1, 1], top: y + 2 });
+const part = (name, [x, y, z], size) => ({ path: `Workspace.Bench.${name}`, found: true, class: "Part", isPart: true, attach: `Workspace.Bench.${name}`, pos: [x, y, z], rot: I, size, top: y + size[1] / 2 });
+export const BENCH = {
+  "Workspace.Bench.VillagerA": npc("VillagerA", [20, 3, -20]),
+  "Workspace.Bench.VillagerB": npc("VillagerB", [23, 3, -20]),
+  "Workspace.Bench.NoticeBoard": part("NoticeBoard", [0, 4, -40], [6, 4, 0.5]),
+  "Workspace.Bench.Portal": part("Portal", [0, 4, -60], [4, 8, 1]),
+};

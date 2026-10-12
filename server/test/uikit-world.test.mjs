@@ -11,6 +11,12 @@ import { checkView } from "../lib/uikit/verify.mjs";
 import { layout, isGuiObject } from "../lib/uikit/layout.mjs";
 import { textPx } from "../lib/uikit/geometry.mjs";
 import { COMPONENTS } from "../lib/uikit/catalog.mjs";
+import { sampleCameras } from "../lib/uikit/geometry.mjs";
+import { compile as compileAll } from "../lib/uikit/compile.mjs";
+import { repair, MAX_RAISE } from "../lib/uikit/fix.mjs";
+import { runUikit } from "../lib/uikit/index.mjs";
+import { FakeStudio } from "./uikit-fake-studio.mjs";
+import { BENCH, H02_target1_b0, H02_target2_b0 } from "./uikit-heldout-specs.mjs";
 
 const THEMES = listThemes();
 const I = [1, 0, 0, 0, 1, 0, 0, 0, 1];
@@ -457,5 +463,86 @@ test("8 price lines still fit a counter face in every theme (two columns, read f
     assert.equal(tag(out, "Sign/Price").length, 8, th);
     assert.equal(tag(out, "Sign/Column").length, 2, th);
     assert.deepEqual([inside(out), checkWorld([out.world])], [[], []], th);
+  }
+});
+
+// Fix round 3, step 5 (H02, held-out): the kit's own repairs ended with "shows out to 10 studs", so the villagers' tags were
+// gone from the 12-stud camera and the plate shrank with its range; the "!" over Mayor Gumdrop was raised over VillagerA's tag
+// but not over its own adornee's tag. Billboards on one adornee now stack, no repair sets a range under 40 studs, and a
+// plate keeps its studs size whatever its range.
+const bench = (theme, spec) => {
+  const th = loadTheme(theme), v = validate(spec, th);
+  assert.deepEqual(v.errors, []);
+  return compileAll(v.nodes, th, { targets: new Map(Object.entries(BENCH)) });
+};
+const shows = (g, d) => {
+  const r = screenRect(g, { pos: [g.anchor[0], g.anchor[1], g.anchor[2] + d], look: g.anchor, fov: 70, w: 640, h: 360 });
+  return !!r && r.r > 0 && r.l < 640 && r.b > 0 && r.t < 360;
+};
+
+for (const [name, h] of [["H02 target-2 (two Nameplates and a Marker '!' on VillagerB, 3 studs apart)", H02_target2_b0], ["H02 target-1 (the '!' is a second Nameplate on VillagerB)", H02_target1_b0]]) {
+  test(`${name}: after the kit's own repairs no range is under 40, every GUI shows from 12 and 40 studs, and checkWorld is clean`, async () => {
+    const studio = new FakeStudio({ targets: BENCH });
+    const r = await runUikit("build", { spec: h.spec, theme: h.theme }, { send: studio.send, log: () => {} });
+    assert.equal(r.status, "PASS", JSON.stringify(r));
+    assert.ok(!r.fixed.some((f) => /shows out to/.test(f)), JSON.stringify(r.fixed));
+    const live = (await studio.send("kit_check", { paths: r.made })).world;
+    assert.equal(live.length, 3);
+    for (const g of live) {
+      assert.ok(g.maxDistance >= 40, `${g.path}: MaxDistance ${g.maxDistance}`);
+      assert.ok(shows(g, 12) && shows(g, 40), `${g.path} shows from 12 and 40 studs`);
+    }
+    assert.deepEqual(checkWorld(live), []);
+  });
+}
+
+test("a Marker or a second Nameplate on an adornee that already has a Nameplate sits above it: its bottom is at least WORLD.gap px over the plate's top from every sample camera", () => {
+  for (const h of [H02_target2_b0, H02_target1_b0]) {
+    const { roots, kit } = bench(h.theme, h.spec);
+    assert.deepEqual(kit.errors, []);
+    const onB = roots.filter((x) => x.container === "Workspace.Bench.VillagerB.Head").map((x) => x.world);
+    assert.equal(onB.length, 2);
+    const [plate, over] = onB;
+    for (const at of [plate.anchor, over.anchor]) {
+      for (const c of sampleCameras(at)) {
+        const cam = { ...c, fov: 70, w: 640, h: 360 };
+        const a = screenRect(plate, cam), b = screenRect(over, cam);
+        if (!a || !b) continue;
+        assert.ok(b.b + WORLD.gap <= a.t + 1e-6, `${over.path}: bottom ${b.b.toFixed(1)}, plate top ${a.t.toFixed(1)} from ${JSON.stringify(c.pos.map((x) => +x.toFixed(1)))}`);
+      }
+    }
+  }
+});
+
+test("repair never sets MaxDistance under 40: an overlap seen only from 10 studs ends as an issue whose next names a spec change, not a range", () => {
+  const spec = [
+    { use: "Nameplate", adornee: "Workspace.Bench.VillagerA", title: "Baker Bun", subtitle: "Sells Cupcakes and Pies" },
+    { use: "Nameplate", adornee: "Workspace.Bench.VillagerB", title: "Mayor Gumdrop", subtitle: "Gives Quests Every Day" },
+  ];
+  const { roots, kit } = bench("candy-night", spec);
+  const [a, b] = roots;
+  const finding = { code: "world_overlap", path: a.path, other: b.path, distance: 10, around: a.world.anchor, detail: "overlaps" };
+  // B was already raised as far as it goes: the range is the only repair left, and 10 - 5 studs is under the floor.
+  const r = repair([finding], roots, kit, { raise: { [b.at]: MAX_RAISE } });
+  assert.ok(Object.values(r.opts.range).every((x) => x >= 40), JSON.stringify(r.opts.range));
+  assert.equal(r.changed, false);
+  assert.deepEqual(r.needs.map((i) => [i.code, i.next]), [["world_overlap", "drop the subtitle of spec[0], or shorten its title"]]);
+  // A GUI with no subtitle: remove it.
+  const bare = bench("candy-night", [{ ...spec[0], subtitle: undefined }, spec[1]].map((x) => JSON.parse(JSON.stringify(x))));
+  const r2 = repair([{ ...finding, path: bare.roots[0].path, other: bare.roots[1].path }], bare.roots, bare.kit, { raise: { [bare.roots[1].at]: MAX_RAISE } });
+  assert.deepEqual(r2.needs.map((i) => i.next), ["shorten the title of spec[0], or remove it"]);
+  // Seen from 50 studs, the range repair still applies, at 45 studs.
+  const far = repair([{ ...finding, distance: 50 }], roots, kit, { raise: { [b.at]: MAX_RAISE } });
+  assert.deepEqual(Object.values(far.opts.range), [45]);
+});
+
+test("a nameplate and a marker keep their studs size when a repair shortens their range", () => {
+  for (const [fn, spec] of [[compileNameplate, COMPONENTS.Nameplate.example], [compileMarker, { use: "Marker", adornee: "Workspace.Shop", label: "EXIT" }]]) {
+    const theme = loadTheme("candy-night");
+    const n = validate(spec, theme).nodes[0];
+    const target = fn === compileNameplate ? npc(0) : shopAt;
+    const plain = fn(n, target, makeKit(theme)), cut = fn(n, target, makeKit(theme, { range: { [n.at]: 40 } }));
+    assert.equal(cut.nodes[0].props.MaxDistance, 40);
+    assert.deepEqual(cut.nodes[0].props.Size, plain.nodes[0].props.Size);
   }
 });
