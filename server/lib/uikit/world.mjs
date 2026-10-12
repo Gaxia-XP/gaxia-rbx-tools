@@ -7,16 +7,20 @@
  * construction; the same checks judge anyone's world GUIs in `uikit check`.
  *
  * A GUI is described by:
- *   {path, class, kind?, anchor:[x,y,z], px?:[w,h], studs?:[w,h], sizeOffset?:[x,y],
+ *   {path, class, kind?, anchor:[x,y,z], px?:[w,h], studs?:[w,h], capPx?:[w,h], sizeOffset?:[x,y],
  *    corners?:[[x,y,z]x4], normal?:[x,y,z], maxDistance, far, alwaysOnTop,
  *    texts:[{path, px?|studs?}], input?:{has, underPlayerGui, adornee}}
- * px: a billboard sized in pixels; studs: one sized in studs; corners and normal:
+ * px: a billboard sized in pixels; studs: one sized in studs (capPx: its content stops at that many px, centred);
+ * corners and normal:
  * a SurfaceGui's face. far: the distance its text must read at (MaxDistance, or a
  * sign's read_distance). A text's height is px on screen (pixel billboards) or studs.
  *
  * world_hidden: a billboard that doesn't show from both WORLD.views distances (MaxDistance under the far one, or drawn
  * off a 640x360 screen from the near one, aimed at its anchor). A sign's range is 4 x its read distance and the plugin
  * judges its text at a quarter of it, so signs aren't held to it.
+ *
+ * world_close (opts.close, the kit's own descriptors only: Studio's don't report a cap): a billboard in studs drawn
+ * bigger than its footprint share of a 1920x1080 screen from WORLD.close.d studs.
  *
  * Overlap is judged between neighbours (anchors within WORLD.near studs) seen
  * side by side (about the same depth from the camera), such as two NPCs next to
@@ -36,6 +40,7 @@ export const WORLD = Object.freeze({
   read: 0.125, // a billboard sized in studs reads at this share of its MaxDistance (round 2: a quarter cut nameplates off at 40 studs)
   minRange: 40, // studs: no repair shows a world GUI out to less (fix round 3: H02's tags were cut to 10 studs, gone at 12)
   views: [12, 40], // studs: a billboard shows from both (world_hidden); the bench's world captures stand there
+  close: { d: 12, screen: { w: 1920, h: 1080 } }, // world_close: a studs billboard seen from this near on this screen
 });
 
 const f0 = (n) => n.toFixed(0);
@@ -65,6 +70,8 @@ export function screenRect(g, cam) {
   }
   const [sx, sy] = g.sizeOffset ?? [0, 0];
   const x = c.x + sx * w, y = c.y - sy * h;
+  // A capped billboard's content stops at capPx, centred where the whole billboard is.
+  if (g.capPx) [w, h] = [Math.min(w, g.capPx[0]), Math.min(h, g.capPx[1])];
   return { l: x - w / 2, t: y - h / 2, r: x + w / 2, b: y + h / 2, depth: c.depth };
 }
 
@@ -90,7 +97,7 @@ export function raiseFor(a, b, { screen = WORLD.screen, around = [a.anchor, b.an
 }
 
 /** @returns {{code: string, path: string, detail: string}[]} */
-export function checkWorld(guis, { screen = WORLD.screen } = {}) {
+export function checkWorld(guis, { screen = WORLD.screen, close = false } = {}) {
   const issues = [];
   const add = (code, path, detail) => issues.push({ code, path, detail });
   for (const g of guis) {
@@ -109,6 +116,13 @@ export function checkWorld(guis, { screen = WORLD.screen } = {}) {
       if (r && !(r.r > 0 && r.l < screen.w && r.b > 0 && r.t < screen.h)) add("world_hidden", g.path, `drawn off the screen from ${d} studs (SizeOffset ${(g.sizeOffset ?? [0, 0]).join(", ")})`);
     }
     const fp = WORLD.footprint[kind];
+    if (close && fp && g.studs) {
+      const { d, screen: s } = WORLD.close;
+      const r = screenRect(g, { pos: [g.anchor[0], g.anchor[1], g.anchor[2] + d], look: g.anchor, fov: FOV, w: s.w, h: s.h });
+      if (r && (r.r - r.l > fp[0] * s.w + 1e-6 || r.b - r.t > fp[1] * s.h + 1e-6)) {
+        add("world_close", g.path, `${f0(r.r - r.l)}x${f0(r.b - r.t)} px from ${d} studs on ${s.w}x${s.h} covers more than ${fp[0] * 100}% x ${fp[1] * 100}% of the screen`);
+      }
+    }
     if (fp && g.px && (g.px[0] > fp[0] * screen.w + 1e-6 || g.px[1] > fp[1] * screen.h + 1e-6)) {
       add("world_footprint", g.path, `${f0(g.px[0])}x${f0(g.px[1])} px covers more than ${fp[0] * 100}% x ${fp[1] * 100}% of a ${screen.w}x${screen.h} screen (${f0(fp[0] * screen.w)}x${f0(fp[1] * screen.h)} px)`);
     }

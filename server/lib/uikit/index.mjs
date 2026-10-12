@@ -105,13 +105,17 @@ export function predict(roots) {
     for (const i of checkScreenRoot(r.nodes)) out.push({ code: i.code, path: `${r.container}.${i.id}`, screens: i.screens, detail: i.detail });
   }
   out.push(...checkScreenRoots(roots), ...checkScrollWindows(roots));
-  out.push(...checkWorld(roots.filter((x) => x.world).map((x) => x.world)));
+  out.push(...checkWorld(roots.filter((x) => x.world).map((x) => x.world), { close: true }));
   return out.filter((i) => isFailing(i.code));
 }
 
-/** Studio's findings on what this build made: screen lint, and world checks on every world GUI near ours. */
-function liveFindings(c, made) {
-  const world = checkWorld(c.world ?? []).filter((i) => within(made, i.path) || within(made, i.other));
+/**
+ * Studio's findings on what this build made: screen lint, and world checks on every world GUI near ours. A capped
+ * marker's scaled text is measured against the billboard at the edit camera's distance, where the cap may hold its chip
+ * small: its text size is the kit's prediction (from studs), not Studio's (`capped`: the world paths with a capPx).
+ */
+function liveFindings(c, made, capped = []) {
+  const world = checkWorld(c.world ?? []).filter((i) => (within(made, i.path) || within(made, i.other)) && !(i.code === "world_text_small" && within(capped, i.path)));
   return [...(c.screen ?? []), ...world].filter((i) => isFailing(i.code));
 }
 
@@ -160,7 +164,7 @@ async function build(a, send, log) {
     const c = await send("kit_check", { paths: made }, WAIT.check);
     if (!c || c.error) return reply({ made, leftOut: kit.leftOut, fixed: notes, issues: [studioIssue(c, "kit_check")] });
     if (c.asleep) return reply({ made, leftOut: kit.leftOut, fixed: notes, asleep: true });
-    const live = liveFindings(c, made);
+    const live = liveFindings(c, made, roots.filter((x) => x.world?.capPx).map((x) => x.world.path));
     // On the last round nothing is repaired: every failing finding reaches the reply.
     const r = live.length ? repair(live, roots, kit, opts, { last: round >= ROUNDS, world: c.world ?? [] }) : null;
     if (r?.changed) {
@@ -223,7 +227,7 @@ async function retheme(a, send) {
   const c = await send("kit_check", { paths: r.made }, WAIT.check);
   if (!c || c.error) return reply({ made: r.made, leftOut: kit.leftOut, issues: [studioIssue(c, "kit_check")], extra });
   if (c.asleep) return reply({ made: r.made, leftOut: kit.leftOut, asleep: true, extra });
-  const out = reply({ made: r.made, leftOut: kit.leftOut, fixed: kit.fixed, issues: liveFindings(c, r.made), extra });
+  const out = reply({ made: r.made, leftOut: kit.leftOut, fixed: kit.fixed, issues: liveFindings(c, r.made, root.world?.capPx ? [root.world.path] : []), extra });
   if (out.tell_user && lost.length) {
     const list = lost.slice(0, 5).map((e) => `${e.path}.${e.prop}`).join(", ");
     out.tell_user = out.tell_user.replace(/\.$/, `; dropped ${lost.length} hand edit${lost.length > 1 ? "s" : ""} ${theme.name} has no place for (${list}).`);

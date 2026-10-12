@@ -8145,6 +8145,8 @@
      "parent": "Marker",
      "props": {
       "Size": [1,0,1,0],
+      "AnchorPoint": [0.5,0.5],
+      "Position": [0.5,0,0.5,0],
       "BackgroundColor3": "#14141F",
       "BackgroundTransparency": 0,
       "BorderSizePixel": 0
@@ -8182,6 +8184,15 @@
       "SortOrder": "LayoutOrder",
       "HorizontalAlignment": "Center",
       "VerticalAlignment": "Center"
+     }
+    },
+    {
+     "id": "Marker.Chip.Limit",
+     "class": "UISizeConstraint",
+     "name": "Limit",
+     "parent": "Marker.Chip",
+     "props": {
+      "MaxSize": [246,141]
      }
     },
     {

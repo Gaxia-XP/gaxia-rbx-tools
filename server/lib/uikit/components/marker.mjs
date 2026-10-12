@@ -4,7 +4,8 @@
  * just above its target, and that shows through walls (AlwaysOnTop) out to 200
  * studs: a glyph, a short label, or both side by side on a world chip. It is
  * measured in px on a 640x360 screen at its read distance (WORLD.read of its
- * range), where it must fit 20% x 20% of that screen; nearer, it grows.
+ * range), where it must fit 20% x 20% of that screen; nearer, it grows, up to
+ * CAP x that size in px (a UISizeConstraint on its chip).
  */
 import { Tree, KIT_VERSION } from "../nodes.mjs";
 import { addPiece, scaleOf, padding, list, r5, worldRootProps } from "./kit.mjs";
@@ -16,6 +17,9 @@ const PAD = 5; // px around the chip's content
 const GAP = 6; // px between the glyph and the label
 const ASSET = /^rbxassetid:\/\//;
 export const ABOVE = 0.5; // studs from the target's top to the marker's bottom
+// The chip stops at this many times its 640x360 read size, in px: 1080 / 360, so on 1080p it never draws bigger than
+// at its read distance (fix round 3, H08: EXIT grew to 364 x 218 px from 12 studs).
+export const CAP = 3;
 
 function chipOf(n, kit, G, L) {
   const parts = [];
@@ -59,10 +63,11 @@ export function compileMarker(n, target, kit, on) {
   const fill = skin.fill("world");
   // The corner grows with the chip: its px at the read distance, as a share of the shorter side.
   for (const m of fill.mods) if (m.class === "UICorner" && m.props.CornerRadius[0] === 0) m.props.CornerRadius = [r5(m.props.CornerRadius[1] / Math.min(W, H)), 0];
-  const chip = addPiece(t, name, "Frame", "Chip", "Marker/Chip", { Size: [1, 0, 1, 0] }, fill);
+  const chip = addPiece(t, name, "Frame", "Chip", "Marker/Chip", { Size: [1, 0, 1, 0], AnchorPoint: [0.5, 0.5], Position: [0.5, 0, 0.5, 0] }, fill);
   padding(t, chip, { l: pad, r: pad, t: pad, b: pad }, W, H);
   const cw = W - 2 * pad, ch = H - 2 * pad;
   list(t, chip, { vertical: false, gap: GAP, along: cw, h: "Center", v: "Center" });
+  t.mod(chip, "UISizeConstraint", { MaxSize: [CAP * W, CAP * H] });
   const texts = [];
   parts.forEach((p, i) => {
     const place = { Size: scaleOf(p.w, p.h, cw, ch), LayoutOrder: i + 1 };
@@ -77,7 +82,7 @@ export function compileMarker(n, target, kit, on) {
     }
   });
   const world = {
-    path: `${target.attach}.${name}`, class: "BillboardGui", kind: "Marker", anchor: [target.pos[0], target.top + lift, target.pos[2]], studs: [W * k, H * k], canvas: [W, H], sizeOffset: [0, r5(raise)],
+    path: `${target.attach}.${name}`, class: "BillboardGui", kind: "Marker", anchor: [target.pos[0], target.top + lift, target.pos[2]], studs: [W * k, H * k], canvas: [W, H], capPx: [CAP * W, CAP * H], sizeOffset: [0, r5(raise)],
     maxDistance: range, far: range, alwaysOnTop: true,
     texts: texts.map((x) => ({ ...x, path: `${target.attach}.${x.path}` })), input: { has: false },
   };

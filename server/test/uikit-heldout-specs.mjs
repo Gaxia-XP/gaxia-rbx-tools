@@ -52,5 +52,7 @@ export const BENCH = {
   "Workspace.Bench.VillagerA": npc("VillagerA", [20, 3, -20]),
   "Workspace.Bench.VillagerB": npc("VillagerB", [23, 3, -20]),
   "Workspace.Bench.NoticeBoard": part("NoticeBoard", [0, 4, -40], [6, 4, 0.5]),
+  "Workspace.Bench.Chest": part("Chest", [12, 1, -40], [3, 2, 2]),
+  "Workspace.Bench.Crate": part("Crate", [-12, 1.5, -40], [3, 3, 3]),
   "Workspace.Bench.Portal": part("Portal", [0, 4, -60], [4, 8, 1]),
 };
