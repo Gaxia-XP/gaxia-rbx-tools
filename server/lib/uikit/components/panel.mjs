@@ -5,7 +5,10 @@
  * and a body for the content. The theme's layout places the window (centred,
  * or anchored left) and may put the close and the Buttons that end the
  * content in a footer of tapes at the bottom right (After Hours; a close alone
- * there sits at the header's right when the footer would hide rows). The window
+ * there sits at the header's right when the footer would hide rows). In the
+ * other themes the Buttons that end a body that scrolls leave it for a bar
+ * under it, so they never scroll out of view; a Button left under the body's
+ * window is an error. The window
  * is laid out on the reference screen (two Panels of one build in the slots
  * compile.mjs gives them, side by side), locked to that shape
  * (UIAspectRatioConstraint) and stops at the theme's windowGrow times that
@@ -117,6 +120,19 @@ export function panelWidth(n, kit) {
 /** The outer stroke a Panel's window draws past its box, in px. */
 export const windowStrokePx = (kit) => (kit.theme.frame ? kit.theme.frame[0] + kit.theme.frame[1] : kit.skin.strokePx("panel"));
 
+/** The Buttons that end the content: a run of Buttons, or a last Group (row or column) whose content is all Buttons. */
+function trailingOf(content) {
+  let k = content.length;
+  while (k > 0 && content[k - 1].use === "Button") k--;
+  if (k < content.length) return { rest: content.slice(0, k), buttons: content.slice(k), group: null };
+  const last = content.at(-1);
+  if (last?.use === "Group" && last.content.every((c) => c.use === "Button")) return { rest: content.slice(0, -1), buttons: last.content, group: last };
+  return { rest: content, buttons: [], group: null };
+}
+
+/** Is a content entry Buttons only (a Button, or a Group of them)? */
+const buttonsOnly = (c) => c.use === "Button" || (c.use === "Group" && c.content.every((x) => x.use === "Button"));
+
 /** Lay out the body rows in a place `w` px wide, without keeping their errors. */
 function trial(kit, f) {
   const n = kit.errors.length;
@@ -160,18 +176,11 @@ export function compilePanel(n, kit, slot = null) {
   // A shop window may be taller than other windows (LP.shopHeight: Candy Night's modal, an After Hours ledger).
   const maxH = full ? (REF.h - 2 * margin) / REF.h : shopW || modal ? LP.shopHeight ?? MAX_H : MAX_H;
   const close = n.close ? { use: "Button", label: theme.button.close.label, style: theme.button.close.style, at: `${n.at}.close` } : null;
-  // A footer (After Hours): the close and the Buttons that end the content (a run of Buttons, or a last row Group of
-  // Buttons) become tapes at the bottom right, the primary last. More than FOOTER_MAX stay in the body.
+  // A footer (After Hours): the close and the Buttons that end the content (a run of Buttons, or a last Group of
+  // Buttons, row or column) become tapes at the bottom right, the primary last. More than FOOTER_MAX stay in the body.
   let tapes = [];
   if (L.footer) {
-    let k = n.content.length;
-    while (k > 0 && n.content[k - 1].use === "Button") k--;
-    let trailing = n.content.slice(k), rest = n.content.slice(0, k);
-    const last = n.content.at(-1);
-    if (!trailing.length && last?.use === "Group" && last.direction === "row" && last.content.every((c) => c.use === "Button")) {
-      trailing = last.content;
-      rest = n.content.slice(0, -1);
-    }
+    const { rest, buttons: trailing } = trailingOf(n.content);
     const all = [...(close ? [close] : []), ...trailing];
     if (all.length <= FOOTER_MAX) n.content = rest;
     const moved = all.length <= FOOTER_MAX ? all : close ? [close] : [];
@@ -238,11 +247,34 @@ export function compilePanel(n, kit, slot = null) {
       kit.fixed.push(`${n.name}: [ ${close.label} ] in the header, so ${what}`);
     }
   }
-  const { headerH, headH, tm, footRows, tapeH, footAdd, bodyMax } = fr;
+  const { headerH, headH, tm, footRows, tapeH, footAdd } = fr;
+  let { bodyMax } = fr;
 
   // Body: natural height, a flexible ItemGrid, or a scrolling canvas.
   let rows = trial(kit, () => measureRows(innerW));
   const gi = n.content.findIndex((c) => c.use === "ItemGrid");
+  // Without a footer, the Buttons that end a body that scrolls sit in a bar under it (a row, centred, or the Group as
+  // the spec gave it), so they never scroll out of view; they stay when the bar would leave the body less than a touch
+  // target's height (a row, or the first entry when it is shorter).
+  let bar = null, barAdd = 0;
+  if (!L.footer && gi < 0 && natural(rows) > bodyMax) {
+    const tr = trailingOf(n.content);
+    const asBar = (direction) => {
+      const node = tr.group ? { ...tr.group, name: "Footer" } : { use: "Group", direction, gap: "m", align: "center", content: tr.buttons, at: tr.buttons[0].at, name: "Footer" };
+      const was = kit.errors.length;
+      const m = Group.measure(node, kit, innerW);
+      const ok = kit.errors.length === was;
+      kit.errors.length = was;
+      return ok ? { node, m } : null;
+    };
+    const b = tr.buttons.length && tr.rest.length ? (tr.group ? asBar() : asBar("row") ?? asBar("column")) : null;
+    if (b && Math.min(rows[0].h, kit.sp.target) <= bodyMax - G - b.m.h) {
+      [bar, barAdd] = [b, G + b.m.h];
+      n.content = tr.rest;
+      bodyMax -= barAdd;
+      rows = trial(kit, () => measureRows(innerW));
+    }
+  }
   let scroll = false, bodyW = innerW, bodyH = natural(rows), canvasH = 0;
   if (gi < 0 && bodyH > bodyMax) {
     scroll = true;
@@ -267,6 +299,20 @@ export function compilePanel(n, kit, slot = null) {
       y += m.h + gB;
     }
     bodyH = fills ? bodyMax : cut || bodyMax;
+    // A Button left in a body that scrolls must show at scroll 0 (a body of Buttons only is a menu that scrolls).
+    if (!n.content.every(buttonsOnly)) {
+      let y = 0;
+      rows.forEach((m, i) => {
+        const c = n.content[i];
+        const tops = c.use === "Button" ? [[c, y]] : c.use === "Group" && c.direction === "column"
+          ? c.content.map((x, j) => [x, y + m.ms.slice(0, j).reduce((s, q) => s + q.h + m.g, 0)])
+          : c.use === "Group" ? c.content.map((x) => [x, y]) : [];
+        for (const [b, top] of tops) {
+          if (b.use === "Button" && top >= bodyH - 0.01) kit.error(b.at, `"${b.label}" is under the scrolling body's window (${Math.floor(bodyH)} px tall), so it doesn't show until the player scrolls`, "move it to the end of the content");
+        }
+        y += m.h + gB;
+      });
+    }
   } else if (gi >= 0) {
     const others = natural(rows) - rows[gi].h;
     const room = bodyMax - others;
@@ -299,7 +345,7 @@ export function compilePanel(n, kit, slot = null) {
     bodyH = natural(rows);
   }
   const hasBody = n.content.length > 0;
-  const innerH = headH + (hasBody ? G + bodyH : 0) + footAdd;
+  const innerH = headH + (hasBody ? G + bodyH : 0) + barAdd + footAdd;
   const H = innerH + 2 * P;
 
   const t = new Tree("ScreenGui", n.name, "Panel", { ResetOnSpawn: false, ZIndexBehavior: "Sibling", ScreenInsets: "CoreUISafeInsets", DisplayOrder: 10, Enabled: true });
@@ -376,6 +422,11 @@ export function compilePanel(n, kit, slot = null) {
       // In a page that fills, every component but the ItemGrid stops at GROW, centred by the body's list.
       if (fills && id && c.use !== "ItemGrid") capBox(t, id, rows[i].w, heights[i], GROW);
     });
+  }
+  // The bar of Buttons under a body that scrolls (themes without a footer).
+  if (bar) {
+    const id = Group.build(t, panel, bar.node, kit, { w: innerW, h: bar.m.h, pw: innerW, ph: innerH, order: 5, m: bar.m });
+    if (fills) capBox(t, id, innerW, bar.m.h, GROW);
   }
   // Footer rows: tapes right-aligned, the primary last.
   footRows.forEach((row, r) => {

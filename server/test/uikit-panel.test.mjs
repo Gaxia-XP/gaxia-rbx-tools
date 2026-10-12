@@ -8,7 +8,7 @@ import { checkScreenRoot, checkScreenRoots, SCREENS } from "../lib/uikit/verify.
 import { compile } from "../lib/uikit/compile.mjs";
 import { runUikit } from "../lib/uikit/index.mjs";
 import { FakeStudio } from "./uikit-fake-studio.mjs";
-import { H01_target1_b0, H11_target1_b0, H11_target1_b2 } from "./uikit-heldout-specs.mjs";
+import { H01_target1_b0, H09_target1_b0, H11_target1_b0, H11_target1_b2 } from "./uikit-heldout-specs.mjs";
 import { layout, isGuiObject } from "../lib/uikit/layout.mjs";
 import { COMPONENTS } from "../lib/uikit/catalog.mjs";
 import { KIT_VERSION } from "../lib/uikit/nodes.mjs";
@@ -79,6 +79,12 @@ const SPECS = {
   cn_inventory_each: { use: "Panel", name: "Inventory", title: "My Pets", content: [{ use: "ItemGrid", buy: "Sell", each: true, items: H11_target1_b0.spec[0].content[1].items }] },
   // Fix round 3, step 7: H01's 8 supplies, two with badges, a close and a dim backdrop (After Hours folds [ BACK ] into the header).
   ah_shop8_badges: H01_target1_b0.spec[0],
+  // Fix round 3, step 10: H09's YOU DIED (three ListRows, then a column Group of three Buttons), and seven ListRows that
+  // scroll followed by a row Group of two Buttons.
+  ah_gameover_column: H09_target1_b0.spec[0],
+  cn_rows_then_buttons: { use: "Panel", name: "Results", title: "Results", content: [
+    ...Array.from({ length: 7 }, (_, i) => ({ use: "ListRow", title: `Round ${i + 1}`, value: `${(i + 1) * 10} pts` })),
+    { use: "Group", direction: "row", content: [{ use: "Button", label: "Play Again", style: "primary" }, { use: "Button", label: "Lobby" }] }] },
 };
 
 for (const th of THEMES) {
@@ -519,4 +525,60 @@ test("a HUD Button with a named colour is drawn in it too (Gacha Gold gold is it
   assert.deepEqual(v.errors, []);
   const { roots } = compile(v.nodes, theme);
   assert.equal(roots[0].nodes.find((n) => n.class === "TextButton").props.BackgroundColor3, theme.colors.gold);
+});
+
+// Fix round 3, step 10 (H09 cause 1): YOU DIED ended with a column Group of three Buttons; only a row Group went to the
+// footer, so the body scrolled and REVIVE (the primary) was hidden under it.
+const clips = (n) => n.class === "ScrollingFrame" || n.props.ClipsDescendants === true;
+/** Is node `id` wholly on the screen and inside every window that clips it? */
+function wholeOnScreen(nodes, out, s, id) {
+  const byId = new Map(nodes.map((n) => [n.id, n]));
+  const r = out.rects.get(id);
+  const inside = (a, b) => a.l >= b.l - 0.01 && a.t >= b.t - 0.01 && a.r <= b.r + 0.01 && a.b <= b.b + 0.01;
+  if (!inside(r, { l: 0, t: 0, r: s.w, b: s.h })) return false;
+  for (let a = byId.get(id).parent; a; a = byId.get(a)?.parent) if (byId.get(a) && clips(byId.get(a)) && !inside(r, out.rects.get(a))) return false;
+  return true;
+}
+
+test("H09 (after-hours, three ListRows then a column Group of three Buttons): every Button is whole on screen on every screen and the primary REVIVE is the last tape of the last footer row", () => {
+  const { nodes, kit } = build(H09_target1_b0.spec[0], "after-hours");
+  assert.deepEqual(kit.errors, []);
+  const buttons = nodes.filter((n) => n.class === "TextButton");
+  assert.equal(buttons.length, 3);
+  for (const s of SCREENS) {
+    const out = layout(nodes, s);
+    for (const b of buttons) assert.ok(wholeOnScreen(nodes, out, s, b.id), `${s.name}: ${b.id} isn't whole on screen`);
+  }
+  const footers = nodes.filter((n) => n.attrs?.GaxiaKit === "Panel/Footer");
+  const last = nodes.filter((n) => n.parent === footers.at(-1)?.id && n.class === "TextButton").sort((a, b) => a.props.LayoutOrder - b.props.LayoutOrder).at(-1);
+  assert.match(last?.props.Text ?? "", /REVIVE/);
+  assert.deepEqual(checkScreenRoot(nodes).map((i) => `${i.code} ${i.id} [${i.screens}] ${i.detail}`), []);
+});
+
+test("candy-night and gacha-gold: a scrolling body of 7 ListRows then a row Group of two Buttons: the Buttons sit under the scrolling body, whole, on every screen", () => {
+  for (const th of ["candy-night", "gacha-gold"]) {
+    const { nodes, kit } = build(SPECS.cn_rows_then_buttons, th);
+    assert.deepEqual(kit.errors, [], th);
+    const body = nodes.find((n) => n.attrs?.GaxiaKit === "Panel/Body");
+    assert.equal(body.class, "ScrollingFrame", `${th}: the body scrolls`);
+    const buttons = nodes.filter((n) => n.class === "TextButton" && n.attrs.GaxiaKit !== "Panel/Close");
+    assert.deepEqual(buttons.map((b) => b.props.Text), ["Play Again", "Lobby"], th);
+    for (const b of buttons) assert.ok(!b.id.startsWith(`${body.id}.`), `${th}: ${b.id} is in the scrolling body`);
+    for (const s of SCREENS) {
+      const out = layout(nodes, s);
+      for (const b of buttons) {
+        assert.ok(wholeOnScreen(nodes, out, s, b.id), `${th} ${s.name}: ${b.id} isn't whole on screen`);
+        assert.ok(out.rects.get(b.id).t >= out.rects.get(body.id).b, `${th} ${s.name}: ${b.id} isn't under the body`);
+      }
+    }
+  }
+});
+
+test("a Button in the middle of a scrolling body that falls under the window is a spec error naming it, with next 'move it to the end of the content'", () => {
+  for (const th of THEMES) {
+    const rows = (k, from) => Array.from({ length: k }, (_, i) => ({ use: "ListRow", title: `Quest ${from + i}`, value: "0/5" }));
+    const { kit } = build({ use: "Panel", name: "Quests", title: "Quests", content: [...rows(6, 1), { use: "Button", label: "Claim all" }, ...rows(1, 7)] }, th);
+    assert.deepEqual(kit.errors.map((e) => [e.at, e.fix]), [["spec.content[6]", "move it to the end of the content"]], th);
+    assert.match(kit.errors[0].problem, /"Claim all"/, th);
+  }
 });
