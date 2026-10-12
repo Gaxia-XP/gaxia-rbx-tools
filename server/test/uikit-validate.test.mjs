@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { COMPONENTS, ZONES, describeCatalog } from "../lib/uikit/catalog.mjs";
 import { validate } from "../lib/uikit/validate.mjs";
 import { loadTheme } from "../lib/uikit/theme.mjs";
+import { H03_target2_b0 } from "./uikit-heldout-specs.mjs";
 
 const AH = loadTheme("after-hours");
 const CN = loadTheme("candy-night");
@@ -154,4 +155,14 @@ test("a third top-level Panel is an error at the third: at most two windows side
   assert.deepEqual(errorsOf([panel("A"), { use: "Bar", label: "HP" }, panel("B"), panel("C")]).map((e) => [e.at, e.problem, e.fix]), [
     ["spec[3]", "a third Panel: at most two windows in one build (they sit side by side)", "put its content in one of the first two Panels"],
   ]);
+});
+
+// Fix round 3 (H03 target-2): "🐻‍❄️" (polar bear: a bear, a joiner, a snowflake and a selector) was refused as an icon,
+// since it is 4 code points; it is one glyph on screen. An icon is 1 or 2 glyphs (grapheme clusters).
+test("a joined emoji (🐻‍❄️) is accepted as an icon; three glyphs still aren't", () => {
+  const CN = loadTheme("candy-night");
+  assert.deepEqual(errorsOf(H03_target2_b0.spec, CN), []);
+  assert.deepEqual(errorsOf({ use: "Marker", adornee: "Workspace.Door", icon: "🐻‍❄️" }, CN), []);
+  assert.deepEqual(errorsOf({ use: "Marker", adornee: "Workspace.Door", icon: "🐻‍❄️🐻‍❄️" }, CN), []);
+  assert.match(errorsOf({ use: "Marker", adornee: "Workspace.Door", icon: "🐻🐻🐻" }, CN)[0].problem, /is neither a 1-2 character glyph nor an asset id/);
 });

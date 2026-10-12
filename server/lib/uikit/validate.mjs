@@ -15,6 +15,8 @@ const ITEM_FIELDS = { name: 20, price: null, currency: 8, icon: null, badge: 8, 
 const KEPT = { Screen: "the kit's Screen frame", HUD: "the kit's HUD" };
 
 const chars = (s) => Array.from(s).length;
+/** Glyphs as drawn: a joined emoji (a bear, a joiner and a snowflake) is one. */
+const glyphs = (s) => [...new Intl.Segmenter().segment(s)].length;
 const clone = (v) => (Array.isArray(v) ? [...v] : v);
 
 /** A component's example as it would appear here: inside content, a HUD example loses its zone. */
@@ -79,7 +81,7 @@ export function validate(spec, theme) {
   function icon(v, here, ex) {
     const m = ASSET.exec(String(v));
     if (m) return `rbxassetid://${m[1]}`;
-    if (typeof v === "string" && chars(v) >= 1 && chars(v) <= 2) return v;
+    if (typeof v === "string" && glyphs(v) >= 1 && glyphs(v) <= 2) return v;
     return err(here, `icon ${JSON.stringify(v)} is neither a 1-2 character glyph nor an asset id`, 'use a glyph like "!" or an id like "rbxassetid://123"', ex);
   }
 
