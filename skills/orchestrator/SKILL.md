@@ -36,6 +36,8 @@ When in doubt, don't pass `model`.
 
 ## Workflow
 
+Load `roblox-mcp:roblox-dev` too: the owner's playbook of lessons from real projects. Pass its relevant rules into briefs, and record new lessons in it.
+
 If the user hasn't picked a game yet ("what should I make", "what's trending", "is this idea good"), start with `/roblox-mcp:roblox-trends`; to turn a chosen concept into a design doc, balancing model, and pitch, use `/roblox-mcp:roblox-game-builder`. Come back here to build it.
 
 1. **Check the connection** (`studio status`; `blender_scene status` before Blender work). See [Connection check](#connection-check).
