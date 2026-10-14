@@ -1,0 +1,87 @@
+# Persistent custom meshes: Blender → Open Cloud → Studio
+
+Use this whenever a map needs smooth/organic props that must survive a Studio restart and work in live servers.
+
+## Why not the `mesh` tool / `asset import`
+- `mesh`-tool parts and `asset import` without an Open Cloud key are **EditableMesh, session-only**. After a Studio restart they become grey boxes, and live servers show boxes too. `mesh restore` only rebakes them for the current session.
+- `mesh publish` fails with "CreateAssetAsync and CreateAssetVersionAsync are not available yet". This is a platform limit, not a permissions problem.
+- The fix is to upload real Model assets through the Open Cloud Assets API. Make them **group-owned**: this Studio account gets "not authorized" on user-owned assets.
+
+- You can't reuse another creator's private pack meshes by id. `CreateMeshPartAsync` fails with "Failed to load mesh asset", and `AssetImportService` isn't available to plugins. Build your own mesh, or insert the pack's Model as-is.
+
+## One-time Open Cloud setup
+- **The user sets the env vars** with `setx`; the agent never sees the values. Variables:
+  - `ROBLOX_OPEN_CLOUD_API_KEY`
+  - `ROBLOX_OPEN_CLOUD_CREATOR_ID`
+  - `ROBLOX_OPEN_CLOUD_CREATOR_TYPE`: the literal `User` or `Group`
+- **Restart the Claude app fully** afterwards: the MCP server reads the env only at startup. Then check that each var is present (length only).
+- **A 403 "User not authenticated" usually means the key has empty scopes.** Add the Assets API (Read + Write) and an accepted IP to the key, then introspect it to confirm.
+- **The asset owner must match the place owner.** For a group-owned place, upload with `creationContext.creator.groupId`.
+- **Install Blender** with `winget install BlenderFoundation.Blender`, enable the Roblox MCP bridge add-on, then confirm `blender_scene status` reports `addonConnected`.
+
+## Pipeline
+1. **Build in Blender** (`blender_python`).
+   - Use smooth shading with 24–48 segments, plus `EDGE_SPLIT` at ~50–60° applied, so rims stay crisp.
+   - Use metaballs plus decimate for clouds and blobs.
+   - Keep each prop under ~6k tris (decimate if needed: FlowerBed went from 16.8k to 5.9k with ratio 0.35).
+   - `__import__` is blocked. Import modules normally, e.g. `from mathutils import Matrix`.
+   - Helpers must be redefined in every call. Useful ones: `revolve` (lathe with optional radius wobble), `sweep` (profile along a path), `tube`/`catmull`, `blob` (metaballs → mesh), `fit` (normalize to target dims), `join`, `crisp` (edge split).
+   - The bridge sandbox also blocks `open_mainfile` and `driver_namespace`. Use `bpy.data.libraries.load` to link data.
+   - **Metaball recipe**: threshold 0.6, stiffness 2–3.5, resolution ~0.07. The visible radius is about half the element radius, so oversize the elements.
+     - Bake with `new_from_object`, flatten the underside, then DECIMATE 0.4–0.5.
+   - **Before export**:
+     - `fit()` the model to the target dimensions;
+     - make sure small details aren't hidden inside the parent mesh (the teardrop shine was);
+     - check `use_smooth` survived the palette bake;
+     - run `blender_export check` (origin bottom-centre, one material);
+     - render iso and front views.
+2. **Save the .blend**. Use `bpy.ops.wm.save_as_mainfile(filepath=...)`: `save_mainfile` fails on a never-saved scene. in `models/<group>.blend`. It is the source of truth for later edits.
+3. **Palette bake**: `blender_material {"action":"palette","name":X}`. This turns flat colours into a small palette texture.
+4. **Export**: `blender_export {"action":"export","names":[X],"path":".../models/X.glb"}`.
+5. **Upload**: `bash upload.sh X Y ...`, which prints `<Name> <assetId> Approved`.
+   - The script POSTs to `https://apis.roblox.com/assets/v1/assets` with `assetType: Model` and `creationContext.creator.groupId`, then polls `operations/<id>` until `done`.
+   - The key comes only from the env var `ROBLOX_OPEN_CLOUD_API_KEY`. Never print it or put it in files.
+6. **Load in Studio**: `InsertService:LoadAsset(id)`. Take the MeshPart, name it `FR_<Name>`, set it Anchored with Color white, and stage it in `ServerStorage.Assets`.
+7. **Swap** each old part (below). Back up the originals to `ServerStorage.Assets.Unused.Old<Group>`.
+8. **Record** the id, the users, and any superseded ids in `models/asset-ids.md`.
+
+## Orientation
+- The Roblox import turns the model 180° about the vertical axis.
+- So Blender **−Y = Roblox front (−Z)**, and Blender **+X = Roblox −X**. Build fronts and doors facing Blender −Y.
+
+## Textures
+- `ContentProvider:PreloadAsync` right after upload usually reports `Failure`. That's normal: the texture renders after ~20–30 s.
+- If a part still renders **black or grey** after ~30 s, the texture asset is bad. This happened to LilyPad, GiantStump, CastleGate and TearStream. Fix:
+  1. Nudge the palette pixels (blue channel +2/255), then `img.update(); img.pack()`.
+  2. Save, re-export and re-upload.
+  3. Set the new `TextureID` on the placed parts. The MeshId can stay.
+- `MeshPart.Color` does NOT tint a textured mesh, and grey darkens it. Keep it white.
+  - For per-instance tints (water, chairs), clear `TextureID` and set `Color`.
+
+## Swap rules
+- Keep **world-bounds bottom, XZ centre and yaw**. Scale uniformly by height unless the old part was stretched (walls, pillars, islands), in which case use the exact old `Size`.
+- Copy `CanCollide/CanTouch/CanQuery/CastShadow`, every tag except `McpMesh`, and every attribute not starting with `McpMesh`.
+- **CollisionFidelity**: cloning the staged part or `ApplyMesh` resets fidelity. To keep `Box`/`Hull`/`Default`, create the part with `AssetService:CreateMeshPartAsync(meshId, {CollisionFidelity = old.CollisionFidelity})`, then set `TextureID`, `Size`, `CFrame` and `Material`.
+- Gameplay hazards keep their function colours. Decor gets no function colours.
+- After a group, scan Workspace for `CollectionService:HasTag(d,"McpMesh") or d:GetAttribute("McpMeshId")`. The goal is 0.
+
+```lua
+local new = AS:CreateMeshPartAsync(s.MeshId, {CollisionFidelity = old.CollisionFidelity})
+new.TextureID = s.TextureID; new.Size = old.Size; new.CFrame = old.CFrame
+new.Material = old.Material; new.Color = Color3.new(1,1,1); new.Anchored = true
+new.CanCollide, new.CanTouch, new.CanQuery, new.CastShadow = old.CanCollide, old.CanTouch, old.CanQuery, old.CastShadow
+for _, t in CS:GetTags(old) do if t ~= "McpMesh" then CS:AddTag(new, t) end end
+for k, v in old:GetAttributes() do if k:sub(1,7) ~= "McpMesh" then new:SetAttribute(k, v) end end
+new.Name = old.Name; new.Parent = old.Parent; old.Parent = backup
+```
+
+- Two ways to keep tags, attributes and welds:
+  - **Same bounds**: swap in place with `part:ApplyMesh(src)`, where `src` was made by `CreateMeshPartAsync` with the wanted fidelity. Then set `TextureID`, `Size` and `CFrame`.
+  - **Bounds change**: clone-swap as in the snippet above.
+- McpMesh colour attributes are `Color3`, not hex strings. Check with `typeof(v) == "Color3"` and convert with `:ToHex()`.
+- Move welded decor with `PivotTo` on the Model, never by setting `Position`.
+
+## Shortcuts
+- A flat sheet (water plane, slab) doesn't need a mesh: use a plain `Part`.
+- One white mesh can serve many tinted instances. SplashPool did this for two water basins.
+- When a new mesh overlaps a neighbouring prop (stump vs pine tree), fix the neighbour, e.g. shrink the tree into a sapling on top. Don't distort the hero mesh.

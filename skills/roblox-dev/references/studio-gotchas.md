@@ -1,0 +1,29 @@
+# Studio + roblox-mcp gotchas
+
+## Tool shapes and limits
+- **`script`** actions are `write`, `edit`, `check` and `run`.
+  - `write` takes `items:[{parent,name,type,source}]`.
+  - Read source with `explore read_script`.
+- **`script run`** has a 30 s timeout. Keep `task.wait` and loops well under it; split long jobs.
+- **Write batches**: keep each under ~60 instances. One huge batch stalled Studio and disconnected the plugin for 13 min. The user recovers it with Resume in the Roblox MCP panel.
+- **`mesh info` / `mesh restore`** outputs run past 50k chars, so scope them by path. `mesh edit` works only on `mesh`-tool parts.
+- **Playtests**:
+  - `playtest move` needs Play mode;
+  - only one `playtest run` at a time;
+  - `playtest walk` pathfinding needs static geometry, and a closed gate gives `NoPath`, so start past it.
+- **Screenshots go stale while the PC is locked** (frames from the PIN screen). If a view hasn't changed, ask the user to unlock.
+- **`studio_target`** routes calls to a second open Studio, e.g. a reference .rbxl.
+- **Ignorable / fallbacks**: `[VSC2RBX] ConnectFail` warnings are harmless. Without an image API key, `design generate` fails, so use `design fetch` or `design sketch`.
+
+## Engine/API traps
+- **Not writable from scripts**: `Lighting.Technology` and `Terrain.Decoration`. Ask the user to set them by hand.
+- `Terrain:ReadVoxels` errors with "Region is too large". Chunk the region.
+- Folders have no `GetBoundingBox`; group with Models.
+- `ParticleEmitter.EmitDirection` doesn't exist. `loadstring` is unavailable.
+- `PlayerGui` isn't readable from a server-side run.
+- `x:Method and y` without call parentheses is a compile error.
+- **CanQuery-false parts are invisible to Raycast and `GetPartBoundsInBox`**. This includes decor and EditableMesh/McpMesh parts. Set `CanQuery` true for the pass, then restore it, or use an AABB scan (see map-fixes.md).
+- **ZonePlus signals don't work with Trove**: Trove says "did not receive a signal", and they have no `:Once`. Connect to the signals directly and `trove:Add(zone)`.
+
+## Machine
+- On Windows use `py`, not `python`, which hits the Store stub. Use `py -I` for anything that reads downloaded data.

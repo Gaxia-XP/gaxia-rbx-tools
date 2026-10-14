@@ -1,0 +1,34 @@
+# Lessons log (newest at the bottom)
+
+Format: `YYYY-MM-DD [project] rule → why → how`. Fold stable techniques into `references/`.
+
+## Fable Runners (tales-runner), 2026-10-12 → 10-15
+
+- 2026-10-12 [tales-runner] **Check the name before locking it** → "Tales Runner", "Star Runner" and "Fable" each had a trademark or existing-title conflict → search Roblox titles and trademarks first.
+- 2026-10-12 [tales-runner] **Design gate first** → the owner picked style B with accent colours from A from three options → never build a new area before a style is chosen, then follow it.
+- 2026-10-13 [tales-runner] **Prototype = go/no-go only** → the owner: the prototype is test-and-throw-away → put effort into the fun-gate checklist, not polish.
+- 2026-10-13 [tales-runner] **Courses must be hard** → the first course was rejected as "for babies" → give every segment a real skill test.
+- 2026-10-13 [tales-runner] **No roblox-tester** → the owner plays it personally → smoke-test only.
+- 2026-10-13 [tales-runner] **Wave/blink phase follows the runner** → CP5→CP6 was impossible because platforms vanished on the wrong side → phase_i = −(i−1)·0.4.
+- 2026-10-13 [tales-runner] **No Touched for CFrame movers** → Pusher hits were missed → query a box every frame.
+- 2026-10-13 [tales-runner] **Pad zones from the world AABB** → a rotated cylinder's zone was 0.4 studs tall → use world bounds with a generous height.
+- 2026-10-13 [tales-runner] **Force default animations** → a custom swim pack broke the underwater section → zero the HumanoidDescription animation ids on CharacterAppearanceLoaded.
+- 2026-10-13 [tales-runner] **McpMesh is session-only** → after a restart, 558 parts were boxes and `mesh publish` is blocked by the platform → ship only real uploaded mesh assets (see persistent-meshes).
+- 2026-10-14 [tales-runner] **Race ≠ obby** → the real course was rejected as an obby → wide tracks, pads, forks, shortcuts, knockback instead of death.
+- 2026-10-14 [tales-runner] **Map first, no systems or UI** → the owner's phase rule → anchored movers plus the tag contract only.
+- 2026-10-14 [tales-runner] **No Terrain decor, and don't fake terrain with Models** → the owner's rule → bold low-poly shapes following the ref; Terrain only for swim water.
+- 2026-10-14 [tales-runner] **Open Cloud: group owner + scoped key + app restart** → user-owned assets got "not authorized", the first key had empty scopes, and the env was invisible until a restart → upload with a groupId, give the key Assets R/W, restart Claude.
+- 2026-10-14 [tales-runner] **Blender export is turned 180°** → chairs and the teapot faced backwards → model fronts at Blender −Y.
+- 2026-10-14 [tales-runner] **Smooth, not faceted** → clouds, caterpillar and mushrooms looked jagged → 24–48 segments, smooth shading, EDGE_SPLIT 50–60°, metaballs plus decimate.
+- 2026-10-14 [tales-runner] **MeshPart.Color must be white, and it can't tint a texture** → grey darkened everything and chairs couldn't be recoloured → white for textured parts; clear TextureID to tint.
+- 2026-10-14 [tales-runner] **ApplyMesh/clone resets CollisionFidelity** → track parts lost Box collision → `CreateMeshPartAsync(meshId, {CollisionFidelity = old})`.
+- 2026-10-14 [tales-runner] **Stuck black or grey texture** → CastleGate, LilyPad and GiantStump → nudge palette blue +2/255, re-upload, set the new TextureID.
+- 2026-10-14 [tales-runner] **Write batches ≤ 60, `script run` < 30 s** → a big batch disconnected the plugin for 13 min, and `task.wait(30)` timed out → chunk the work.
+- 2026-10-15 [tales-runner] **TearStream texture failed on first upload too** → it rendered grey → same nudge fix; expect it for about 1 in 10 uploads.
+- 2026-10-15 [tales-runner] **A flat water sheet doesn't need a mesh** → PoolSurface was 38×0.2×88 → use a plain Part. One white mesh tinted per instance (SplashPool) covers several basins.
+- 2026-10-15 [tales-runner] **Water must show above the ground** → TearStream was buried in grass → measure ground vs mesh first; flatten the slope (rotate) rather than just lifting it, so the stream head stays in its pool.
+- 2026-10-15 [tales-runner] **Water never flows uphill** → lifting only the end over a wall would reverse the flow → keep a small downhill slope; raise the connected pool (grow Size.Y, bottom fixed) and tell the owner.
+- 2026-10-15 [tales-runner] **Berms make raised channels look embedded** → the owner asked for grass under the trough → core Part plus two WedgeParts (identity wedge is high at +Z), copying the grass colour and flags.
+- 2026-10-15 [tales-runner] **Flowing water = flat scrolling Beams** → the owner wanted the stream to flow "like the waterfall" → clone the waterfall beams, attachments with Axis up, CurveSize 0, TextureLength scaled by width/16; add a scaled waterfall as a spout at the end.
+- 2026-10-15 [tales-runner] **Move linked effects with their surface** → raising a pool left the waterfall mist underwater → re-seat the Plunge part at the new water height.
+- 2026-10-15 [tales-runner] **Every lesson goes into this skill** → the owner's instruction → follow the "Keep this skill growing" section in SKILL.md.

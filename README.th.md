@@ -281,7 +281,7 @@ roblox-mcp/
 │   └── RobloxMCP.lua      ← Roblox Studio plugin
 ├── blender/                   ← Blender MCP server + add-on
 ├── agents/                    ← 8 subagents
-└── skills/                    ← orchestrator, studio-tools, ui-design, modeling, mesh-modeling, animation, audio-vfx, building, scripting, asset-vetting, blender-modeling, setup
+└── skills/                    ← orchestrator, studio-tools, ui-design, modeling, mesh-modeling, animation, audio-vfx, building, scripting, asset-vetting, blender-modeling, roblox-dev, setup
 ```
 
 ## เริ่มต้น
