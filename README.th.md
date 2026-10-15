@@ -1,6 +1,31 @@
-# Roblox MCP (v7.13.0)
+# Roblox MCP (v7.14.0)
 
 🇬🇧 [English README](README.md)
+
+### v7.14.0: ระบบความปลอดภัยของ asset และสคริปต์, `build lint` จับ part ซ้อนกัน, checkpoint ที่ย้อนกลับได้, skill `roblox-dev`
+- **ตรวจ asset (vetting):**
+  - ตัวตรวจทำงานใน Node มี 53 กฎ และถ้าตรวจไม่ได้จะถือว่าไม่ผ่าน (fail-closed)
+  - `asset insert` สแกนก่อนนำเข้าเพลส
+  - กฎใหม่ `hidden_host` จับสคริปต์ที่ซ่อนอยู่ใน effect หรือ Sky
+  - `asset kit_audit` ตรวจ kit แบบอ่านอย่างเดียว แล้วบอกแผนสร้างใหม่ (#66, #68, #69)
+- **ความปลอดภัย:**
+  - tripwire ตรวจความสามารถอันตรายในโค้ด Luau ที่ agent เขียน (#67)
+  - จับ lure แบบ "วางโค้ดใน Command Bar" และติดป้าย untrusted ให้ข้อความจากบุคคลที่สาม (#71)
+- **`script`:**
+  - อ่านจากบัฟเฟอร์ของ editor และเขียนแบบมี hash กันทับงานที่ยังไม่เซฟ พร้อม `script revert` (#65)
+  - lint remote ที่เชื่อข้อมูลจาก client (#73)
+  - lint ProcessReceipt และการเซฟข้อมูล (#75)
+- **`explore`/`instance`:** checkpoint แบบละเอียด, diff ระดับ property และ restore ที่ยังใช้ได้หลัง playtest (#72)
+- **`playtest run`:** เพิ่ม `client_code` สำหรับรันโค้ดฝั่ง client คู่กับฝั่ง server (#74)
+- **`build lint`:** เพิ่มประเภท `hidden_part`, `poke_through` และ model ที่ทะลุกัน (#62)
+- **skill:**
+  - `building` มี style guide (classic stud, low-poly, cartoon) และ rubric ไว้ตัดสินฉาก (#80)
+  - skill ใหม่ `roblox-dev` รวมบทเรียนจากโปรเจกต์จริง เช่น mesh ถาวรผ่าน Open Cloud, น้ำไหลด้วย Beam และกฎออกแบบด่านแข่ง orchestrator โหลด skill นี้ให้อัตโนมัติ (#82)
+- **อื่น ๆ:**
+  - คำอธิบาย tool schema สั้นลง 17% (#64)
+  - แก้ race ของ broker และเทสต์ที่บางครั้งผ่านบางครั้งไม่ผ่าน (#63, #70, #77, #78, #79)
+  - แก้ข้อย่อยจากการ review (#81)
+- **อัปเดตจาก v7.13.x:** อัปเดต plugin ของ Claude Code แล้วปิดทุก session จากนั้นรัน `/roblox-mcp:setup` แล้ว reload plugin ใน Studio
 
 ### v7.13.0 — `uikit` ได้หน้าตาแบบเกมจริงและหน้าเต็มจอ, `build lint` จับของที่ลอย
 - **ธีมใหม่ `gacha-gold`:** และ `candy-night` ได้ขอบล่างใต้ปุ่ม สีตาม rarity ปุ่ม premium สีทอง และตัวเลขมีขอบ ขอบตัวอักษรนับรวมในค่า contrast ด้วย (#58)
