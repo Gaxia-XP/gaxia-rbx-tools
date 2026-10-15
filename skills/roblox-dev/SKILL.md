@@ -28,6 +28,7 @@ This skill sits on top of the roblox-mcp plugin skills: orchestrator, building, 
 | Checkpoints, rank, moving obstacles, knockback, pads, animations, HUD | `references/gameplay-and-ui.md` |
 | Does it make sense? Sources and destinations of water, support, facing, scale, physics; checking a build before reporting | `references/plausibility.md` |
 | Tool limits, timeouts, API traps, CanQuery, ZonePlus+Trove, `py` | `references/studio-gotchas.md` |
+| Floating islands with organic outlines, curved fences with bridge gaps, Terrain water below the bank, lobby hubs, hiding the course behind a cloud ring, mangroves and boardwalks | `references/islands-and-hubs.md` |
 
 ## Keep this skill growing (required)
 The owner wants every lesson from Roblox work to end up here.

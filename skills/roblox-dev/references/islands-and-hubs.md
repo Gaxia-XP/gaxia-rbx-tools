@@ -1,0 +1,81 @@
+# Floating islands and lobby hubs
+
+These techniques come from Fable Runners Lobby V2 (2026-10-16). It is an archipelago of 9 floating islands, joined by rope bridges, inside a cloud ring that hides the race course.
+
+## Organic island outlines (not octagons)
+The owner rejected octagonal islands: "every island needs a random, irregular shape". Build each ground layer as a **fan of triangles** made from WedgeParts, using a seeded radius function.
+
+```lua
+-- r(θ) = Req * (1 + noise(θ)), with noise a seeded sum of sines, k = 1..6, about ±12–15 %
+local rng = Random.new(seed)
+local H, sum = {}, 0
+for k = 1, 6 do
+	local a = rng:NextNumber(0.5, 1) / k ^ 0.7
+	if k == 1 then a *= 0.5 end
+	table.insert(H, {k = k, a = a, p = rng:NextNumber(0, 2 * math.pi)})
+	sum += a
+end
+local function noise(t)
+	local s = 0
+	for _, h in H do s += h.a * math.sin(h.k * t + h.p) end
+	return math.clamp(amp * 1.4 * s / sum, -amp * 1.1, amp * 1.3)
+end
+
+-- One flat triangle as two WedgeParts (EgoMoose). The wedge's X size is the slab thickness.
+-- Put a, b, c at y = ytop - t/2.
+local function tri(parent, a, b, c, t)
+	local ab, ac, bc = b - a, c - a, c - b
+	local abd, acd, bcd = ab:Dot(ab), ac:Dot(ac), bc:Dot(bc)
+	if abd > acd and abd > bcd then c, a = a, c elseif acd > bcd and acd > abd then a, b = b, a end
+	ab, ac, bc = b - a, c - a, c - b
+	local right = ac:Cross(ab).Unit
+	local up = bc:Cross(right).Unit
+	local back = bc.Unit
+	local h = math.abs(ab:Dot(up))
+	local w1, w2 = Instance.new("WedgePart"), Instance.new("WedgePart")
+	w1.Size = Vector3.new(t, h, math.abs(ab:Dot(back)))
+	w1.CFrame = CFrame.fromMatrix((a + b) / 2, right, up, back)
+	w2.Size = Vector3.new(t, h, math.abs(ac:Dot(back)))
+	w2.CFrame = CFrame.fromMatrix((a + c) / 2, -right, up, -back)
+	-- set Anchored, Color, Material and Parent on w1 and w2
+end
+-- Layer: N points at θ_i = phase + i/N·2π, then tri(centre, P_i, P_i+1) for each i.
+```
+
+- **Point count:** N ≈ 2π·R/11, clamped to 24–64. The two top layers (grass + soil) share N and radii, so the soil never pokes out past the grass. Lower layers are scaled copies (`s = W_layer / W_top`) with about 0.55·N points and `CastShadow = false`.
+- **Pin the edge at every bridge mouth.** Fade the noise to 0 within `gapHalf + 8` studs of arc of the bridge end, smoothstepped over 30 studs, so bridges and paths don't move.
+- **Grow the edge to cover the props.** Take the 8 OBB corners of every ground-touching part, add 3 studs, keep the maximum per 1° bin, and use the maximum over each vertex's ±1-vertex span. The fence runs 1.5 studs inside the edge, so a 3-stud margin keeps it clear of the props.
+  - Exclude the island's own ground, fences, bridges, cloud ring and undersides. `p:IsDescendantOf(e)` is **false when p == e**. Underside MeshParts sat directly in the excluded list, were counted as props, and inflated every island to the underside's bounding box. Test `p == e or p:IsDescendantOf(e)`.
+- **Keep neighbours apart.** Shrink a vertex while it lies inside another island's outline + 8 studs (never below its prop requirement). Run 2 passes over all pairs.
+- **Ground with a hole (a lake island).** Use an annulus: for each i, triangles (I_i, O_i, O_i+1) and (I_i, O_i+1, I_i+1), with inner and outer outlines on the same angles.
+- **Undersides.** After reshaping, raycast for each island's smallest edge radius and scale the underside mesh in X/Z to fit inside it, minus 5. Otherwise its rim pokes out where the new outline is narrower.
+- **Cost.** 9 islands came to about 3,350 wedges. That's acceptable for a lobby; set CastShadow off on everything below the top layers.
+- **Archive, don't delete.** Move the old slab models to `ServerStorage.Assets.Unused.<Name>` before building, so a failed run can be restored. Keep a restore snippet ready.
+
+## Fences on a curved outline
+1. Sample the inset outline every 1 stud.
+2. Flag a sample as a gap when it is within `gapHalf` (8) studs sideways and 14 studs along of a bridge line.
+3. Split the outline into runs between gaps. Start iterating at a gap index so wrap-around is handled.
+4. Re-sample each run by arc length, placing posts every ≤ 5.5 studs, with straight rails between posts.
+5. Check: the number of runs equals the number of bridges.
+6. A probe confirms the gap: no rail within 6.4 studs sideways of a bridge end.
+
+## Terrain water that sits below the bank
+`FillBlock` and `FillCylinder` round water up to whole 4-stud voxels. A lake meant to top out at 99.6 rendered at **100.0**, flush with the grass, so there was no bank and the lily pads and boat were under water. Use `Terrain:WriteVoxels` on a 4-aligned region with partial occupancy in the top voxel layer. Occupancy 0.7 in the y 96–100 voxel gave a surface of 98.8. Always measure the surface: raycast with `IgnoreWater = false` and the Terrain include-filter, then seat floating props on the measured height.
+
+## Hiding a race course from a lobby
+- Put the lobby far away (about 6,000 studs) and surround it with a cloud ring. Rings are cheap: 106 clouds at R 450 in 5 rows.
+- **Verify with rays.** Set the cloud parts' `CanQuery = true` temporarily and use an include filter.
+  - From every island's centre and rim at eye height (106) and jump height (125), and from y 150 to 200, aim at ~40 course parts. Expect 0 leaks.
+  - Also cast a 360° fan at pitch −5..+5°. Rays at −12° and +10° pass under or over the ring into empty sky, which is fine.
+- Wrap the ray loop in `pcall` and restore `CanQuery` after it. A script error mid-test left the clouds queryable once.
+- An Edit camera at y 330 sees the course over the ring. Clamp the lobby camera's zoom in the game (M2).
+
+## Mangroves and boardwalks (low-poly recipes)
+- **Mangrove.** Put the hub at `max(ground + 3, waterTop + 1.4)`. Add 7 prop roots, each with 2 cylinder segments: hub → knee (2 out, +1.1 up) → foot (4.5–6.5 out, at the lake bed or the ground). Add a trunk of about 7.5, 3 branches, and 4 canopy balls. In-water trees root to the bed, so the roots show through the water.
+- **Boardwalk.**
+  - Planks 6 × 0.35 × 1.15 every 1.3 studs, with the deck about 1.5 above the water.
+  - Two stringers, and piles every 6 studs down to the bed.
+  - Rope rails stop at a centre platform. The platform has one side open for a moored boat, with a mooring rope from the bow to a pile.
+- **Rowboat.** Build it from slabs (`CFrame.lookAt` between two points): sides, a two-slab pointed bow, gunwales, seats and oars. Avoid WedgePart bows; it's easy to get the orientation wrong.
+- **Benches** face the view: the sitter looks out over the water, with the back toward the platform centre.
