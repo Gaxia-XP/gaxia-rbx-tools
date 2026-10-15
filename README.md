@@ -285,7 +285,8 @@ npm test
 CI also checks the Studio plugin. To run the same checks locally, install [Luau](https://github.com/luau-lang/luau/releases), [selene](https://github.com/Kampfkarren/selene/releases), and [luau-lsp](https://github.com/JohnnyMorganz/luau-lsp/releases) (the versions are pinned in `.github/workflows/ci.yml`):
 
 ```powershell
-luau-compile --null plugin/RobloxMCP.lua   # Luau allows 200 locals per function; only the compiler checks it
+luau-compile --null plugin/RobloxMCP.lua   # compiles the plugin
+node plugin/test/locals.mjs                     # live locals per function: Studio refuses more than 200
 node plugin/test/run.mjs                        # unit tests for the pure helpers
 cd plugin; selene generate-roblox-std; selene RobloxMCP.lua; cd ..
 node plugin/test/typecheck.mjs --defs <globalTypes.PluginSecurity.d.luau from luau-lsp>   # no new type diagnostics

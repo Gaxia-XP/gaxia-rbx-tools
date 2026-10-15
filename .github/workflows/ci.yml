@@ -66,10 +66,16 @@ jobs:
           chmod +x bin/*
           echo "${{ runner.temp }}/bin" >> "$GITHUB_PATH"
 
-      # Studio compiles the plugin as one chunk, and Luau allows 200 live locals
-      # per function. Type checkers don't enforce that; only the compiler does.
       - name: Compile
         run: luau-compile --null plugin/RobloxMCP.lua
+
+      # Studio compiles the plugin as one chunk, and Luau allows 200 live locals
+      # per function. luau-compile accepted 216 that Studio 0.743 rejected (v7.14.1
+      # never loaded), so count them directly.
+      - name: Live locals (Studio's 200 limit)
+        run: |
+          node plugin/test/locals.mjs --self-test
+          node plugin/test/locals.mjs
 
       - name: Unit tests
         run: node plugin/test/run.mjs
