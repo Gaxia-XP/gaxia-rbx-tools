@@ -11047,6 +11047,37 @@ end
 -- as one undo step, and puts back any value the sheet doesn't reproduce.
 do
 
+-- "buy_button 2" -> "BuyButton2": the ASCII words, each capitalised.
+local function pascal(s: string): string
+    local out = ""
+    for word in string.gmatch(s, "%w+") do
+        out ..= string.upper(string.sub(word, 1, 1)) .. string.sub(word, 2)
+    end
+    return out
+end
+
+-- A stable text for a JSON-like value (object keys sorted), to compare values.
+local function valueKey(v: any): string
+    if type(v) ~= "table" then
+        return type(v) .. ":" .. tostring(v)
+    end
+    local keys = {}
+    for k in pairs(v) do
+        table.insert(keys, k)
+    end
+    table.sort(keys, function(a, b)
+        return tostring(a) < tostring(b)
+    end)
+    local parts = {}
+    for _, k in ipairs(keys) do
+        table.insert(parts, tostring(k) .. "=" .. valueKey(v[k]))
+    end
+    return "{" .. table.concat(parts, ",") .. "}"
+end
+
+-- inferSheet's word tables and roleTag stay in its block: Luau allows 200 live locals per function.
+local inferSheet: (nodes: { any }) -> any
+do
 -- Names that say nothing about an element's role.
 local GENERIC_NAMES: { [string]: boolean } = {
     Frame = true, TextLabel = true, Label = true, TextButton = true, Button = true, TextBox = true, Input = true,
@@ -11075,15 +11106,6 @@ local CLASS_COMPONENTS: { [string]: boolean } = {
     UICorner = true, UIStroke = true, UIGradient = true, UIPadding = true, UITextSizeConstraint = true,
 }
 
--- "buy_button 2" -> "BuyButton2": the ASCII words, each capitalised.
-local function pascal(s: string): string
-    local out = ""
-    for word in string.gmatch(s, "%w+") do
-        out ..= string.upper(string.sub(word, 1, 1)) .. string.sub(word, 2)
-    end
-    return out
-end
-
 -- The tag an element's name suggests, without a trailing number ("Slot3" ->
 -- "Slot"); nil for generic, digit-first, and non-ASCII names.
 local function roleTag(name: string): string?
@@ -11094,25 +11116,6 @@ local function roleTag(name: string): string?
     return tag
 end
 
--- A stable text for a JSON-like value (object keys sorted), to compare values.
-local function valueKey(v: any): string
-    if type(v) ~= "table" then
-        return type(v) .. ":" .. tostring(v)
-    end
-    local keys = {}
-    for k in pairs(v) do
-        table.insert(keys, k)
-    end
-    table.sort(keys, function(a, b)
-        return tostring(a) < tostring(b)
-    end)
-    local parts = {}
-    for _, k in ipairs(keys) do
-        table.insert(parts, tostring(k) .. "=" .. valueKey(v[k]))
-    end
-    return "{" .. table.concat(parts, ",") .. "}"
-end
-
 -- Style rules for exported elements. `nodes` come parents first, each {class,
 -- name, parent = index, style = a GuiObject, unique = its name is used once,
 -- tags = tags it has, look = {Prop = json}, themed = {Prop = classic theme
@@ -11121,7 +11124,7 @@ end
 -- geometry aside), its role's (.Role, what same-named elements share), or its
 -- own (#Name, or .Role.RoleN). Colors used by two rules become tokens.
 -- Returns {tokens, rules, tags = {[index] = {tag, ...}}}.
-local function inferSheet(nodes: { any }): any
+function inferSheet(nodes: { any }): any
     local tokens: { [string]: any } = {}
     local rules: { any } = {}
     local tags: { [number]: { string } } = {}
@@ -11389,6 +11392,7 @@ local function inferSheet(nodes: { any }): any
     end
     return { tokens = tokens, rules = out, tags = tags }
 end
+end -- inferSheet
 
 -- Components a rule can supply as a ::pseudo-instance, with a prop that shows the pseudo exists.
 local EXPORT_COMPONENTS: { [string]: string } = {
@@ -11396,21 +11400,6 @@ local EXPORT_COMPONENTS: { [string]: string } = {
     UIGridLayout = "CellSize", UIAspectRatioConstraint = "AspectRatio", UISizeConstraint = "MinSize",
     UITextSizeConstraint = "MaxTextSize", UIGradient = "Rotation", UIScale = "Scale", UIFlexItem = "FlexMode",
 }
--- What stays on the instances: content, order, and behavior. A GuiObject's other saved props are its look.
-local EXPORT_KEEP: { [string]: boolean } = {
-    Text = true, RichText = true, MaxVisibleGraphemes = true, OpenTypeFeatures = true, PlaceholderText = true,
-    ClearTextOnFocus = true, MultiLine = true, ShowNativeInput = true, TextEditable = true, Image = true,
-    HoverImage = true, PressedImage = true, ImageRectOffset = true, ImageRectSize = true, LayoutOrder = true,
-    Visible = true, Active = true, Interactable = true, Selectable = true, Selected = true, SelectionOrder = true,
-    SelectionGroup = true, SelectionBehaviorUp = true, SelectionBehaviorDown = true, SelectionBehaviorLeft = true,
-    SelectionBehaviorRight = true, Modal = true, AutoLocalize = true, Draggable = true, CanvasPosition = true,
-    ScrollingEnabled = true, Video = true, Looped = true, Playing = true, Volume = true, TimePosition = true,
-    RollOffMaxDistance = true, RollOffMinDistance = true, RollOffMode = true,
-}
--- Where scripts that may look for a component live.
-local EXPORT_SCRIPT_SCAN = { "StarterGui", "StarterPlayer", "ReplicatedStorage", "ReplicatedFirst" }
-local exportProps: { [string]: { string } } = {}
-local exportDefaults: { [string]: { [string]: string } } = {}
 
 -- A property value as JSON without float noise (a Rect as [minX, minY, maxX, maxY]).
 local function exportValue(v: any): any
@@ -11419,6 +11408,11 @@ local function exportValue(v: any): any
     end
     return tidyValue(serializeValue(v))
 end
+
+local ownValues: (inst: Instance) -> { [string]: any }
+do
+local exportProps: { [string]: { string } } = {}
+local exportDefaults: { [string]: { [string]: string } } = {}
 
 -- A class's saved, writable, current props (Name, Capabilities, and references aside).
 local function exportPropNames(className: string): { string }
@@ -11457,7 +11451,7 @@ local function exportPropNames(className: string): { string }
 end
 
 -- The props that differ from a new instance's, as JSON.
-local function ownValues(inst: Instance): { [string]: any }
+function ownValues(inst: Instance): { [string]: any }
     local cls = inst.ClassName
     local defaults = exportDefaults[cls]
     if not defaults then
@@ -11486,6 +11480,7 @@ local function ownValues(inst: Instance): { [string]: any }
     end
     return out
 end
+end -- ownValues
 
 -- Classic builds remember tokens in theme_<Prop> attributes: {Prop = token}
 -- for the props whose value still is the token's (added to `own`).
@@ -11504,6 +11499,22 @@ local function themedProps(inst: Instance, own: { [string]: any }, themeValues: 
     end
     return if next(out) then out else nil
 end
+
+local exportCollect: (root: Instance) -> any
+do
+-- What stays on the instances: content, order, and behavior. A GuiObject's other saved props are its look.
+local EXPORT_KEEP: { [string]: boolean } = {
+    Text = true, RichText = true, MaxVisibleGraphemes = true, OpenTypeFeatures = true, PlaceholderText = true,
+    ClearTextOnFocus = true, MultiLine = true, ShowNativeInput = true, TextEditable = true, Image = true,
+    HoverImage = true, PressedImage = true, ImageRectOffset = true, ImageRectSize = true, LayoutOrder = true,
+    Visible = true, Active = true, Interactable = true, Selectable = true, Selected = true, SelectionOrder = true,
+    SelectionGroup = true, SelectionBehaviorUp = true, SelectionBehaviorDown = true, SelectionBehaviorLeft = true,
+    SelectionBehaviorRight = true, Modal = true, AutoLocalize = true, Draggable = true, CanvasPosition = true,
+    ScrollingEnabled = true, Video = true, Looped = true, Playing = true, Volume = true, TimePosition = true,
+    RollOffMaxDistance = true, RollOffMinDistance = true, RollOffMode = true,
+}
+-- Where scripts that may look for a component live.
+local EXPORT_SCRIPT_SCAN = { "StarterGui", "StarterPlayer", "ReplicatedStorage", "ReplicatedFirst" }
 
 -- A component's own props as JSON; a UICorner with four equal radii as CornerRadius.
 local function componentValues(c: Instance, themeValues: { [string]: any }): ({ [string]: any }, { [string]: string }?)
@@ -11534,7 +11545,7 @@ end
 -- The GUI under `root`, parents first, as inferSheet nodes, plus what the tree
 -- and apply need: the instances, the components rules will replace (comps),
 -- the ones that stay instances (kept), and what isn't GUI (outside).
-local function exportCollect(root: Instance): any
+function exportCollect(root: Instance): any
     local themeValues = themeTokens()
     local mentioned: { [string]: string } = {}
     for _, name in ipairs(EXPORT_SCRIPT_SCAN) do
@@ -11624,6 +11635,7 @@ local function exportCollect(root: Instance): any
     visit(root, nil)
     return data
 end
+end -- exportCollect
 
 -- The structure tree in ui build spec form: content props, tags, attributes, children.
 local function exportSpec(data: any, tags: { [number]: { string } }, i: number): any
