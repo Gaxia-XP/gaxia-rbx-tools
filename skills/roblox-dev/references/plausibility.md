@@ -76,11 +76,13 @@ for _, c in chairs do
   local t, d = nearest(tables, c.Position)
   if t and d < 20 then
     local to = (t.Position - c.Position) * Vector3.new(1, 0, 1)
-    if to.Magnitude > 0 and c.CFrame.LookVector:Dot(to.Unit) < 0.5 then print("faces away:", c:GetFullName()) end
+    if to.Magnitude > 0 and (c.CFrame.LookVector * FRONT):Dot(to.Unit) < 0.5 then print("faces away:", c:GetFullName()) end
   end
 end
 ```
 
 - **Water source check:** for every waterfall or stream, take its start point and look for a water part within about 3 studs at or above that height, using an AABB scan because water decor is `CanQuery = false`. No hit means no source.
-- **Ground contact:** raycast down from each prop's base with temporary CanQuery (see `map-fixes.md`). Flag gaps over 0.3 studs and burial deeper than 1 stud past its base.
+- **Ground contact:** raycast down from each prop's base with temporary CanQuery (see `map-fixes.md`). Use an **Include** filter with only the ground sets (terrain models, plateaus, course floors); an Exclude filter hits neighbouring canopies and leaves and gives false "floating" results. Flag gaps over 0.3 studs and burial deeper than 1 stud past its base.
+- **Every end of a strung or spanning prop:** for bunting, cables, ziplines, bridges and banners, raycast down at **each end post**, not just the middle. A bunting across a mesa can have both posts hanging past the edge over the valley. Shorten it (scale the long axis), or move it, so each post lands on ground. Every zipline pad needs a pillar to the ground, and every cable end needs a post or anchor.
+- **Clipping into sloped meshes:** an AABB overlap with a terrace or cliff mesh is only a hint, because their boxes are much bigger than their slopes. Confirm it with horizontal raycasts at several heights against that mesh (Include filter) to get the real face line. Then move the prop out along the face normal, by its radius plus about 1 stud. If the gap is too narrow (between a terrace and a cliff, for example), scale the prop down about its base.
 - **Facing at the camera:** for cards and signs, take the dot of the LookVector with the direction to the nearest track point. It should be negative when the front is −Z and faces the runner; check one known-good example first.
