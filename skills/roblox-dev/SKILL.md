@@ -24,7 +24,7 @@ This skill sits on top of the roblox-mcp plugin skills: orchestrator, building, 
 | Smooth or organic props, McpMesh → boxes after restart, Blender, Open Cloud upload, swapping meshes, textures black or grey | `references/persistent-meshes.md` |
 | Waterfalls, streams, flowing water, spouts, splash, Terrain-vs-Part water | `references/water-vfx.md` |
 | A prop buried or floating, measuring ground, raising or tilting, berms, finding what's inside an area | `references/map-fixes.md` |
-| Course and level design, colours, lighting, part budgets, route safety, the tag contract | `references/race-level-design.md` |
+| Course and level design, colours, lighting, part budgets, mobile performance (triangles, LOD, shadows, particles), route safety, the tag contract | `references/race-level-design.md` |
 | Checkpoints, rank, moving obstacles, knockback, pads, animations, HUD | `references/gameplay-and-ui.md` |
 | Does it make sense? Sources and destinations of water, support, facing, scale, physics; checking a build before reporting | `references/plausibility.md` |
 | Tool limits, timeouts, API traps, CanQuery, ZonePlus+Trove, `py` | `references/studio-gotchas.md` |
