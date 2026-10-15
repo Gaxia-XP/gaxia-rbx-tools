@@ -16,6 +16,7 @@ This skill sits on top of the roblox-mcp plugin skills: orchestrator, building, 
 6. **Never see secrets.** Keys live in env vars that the user sets. Check only that each is present (length), and never print the value.
 7. **Verify visually**: camera + screenshot after every visible change. Measure (raycasts or an AABB scan) before you move anything, and report the numbers.
 8. **Don't overreach silently.** When a fix forces a change the owner didn't ask for, make the change and say so plainly. Example: raising a pool so a stream connects.
+9. **Run the plausibility check before reporting any visible change**: where does it come from, where does it go, what holds it up, which way does it face, is it the right size, and does it obey its own physics. A waterfall with no source or a chair turned away from its table counts as a bug. See `references/plausibility.md`.
 
 ## References: read the one that matches the task
 | Task | File |
@@ -25,6 +26,7 @@ This skill sits on top of the roblox-mcp plugin skills: orchestrator, building, 
 | A prop buried or floating, measuring ground, raising or tilting, berms, finding what's inside an area | `references/map-fixes.md` |
 | Course and level design, colours, lighting, part budgets, route safety, the tag contract | `references/race-level-design.md` |
 | Checkpoints, rank, moving obstacles, knockback, pads, animations, HUD | `references/gameplay-and-ui.md` |
+| Does it make sense? Sources and destinations of water, support, facing, scale, physics; checking a build before reporting | `references/plausibility.md` |
 | Tool limits, timeouts, API traps, CanQuery, ZonePlus+Trove, `py` | `references/studio-gotchas.md` |
 
 ## Keep this skill growing (required)
