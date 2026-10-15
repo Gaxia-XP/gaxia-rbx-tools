@@ -42,6 +42,16 @@
   - under 3000 parts in total, decor 1500 or fewer;
   - decor is Anchored with CanCollide, CanTouch and CanQuery all false.
 
+## Mobile performance pass
+Part counts are rarely the problem: tales-runner had 2,254 parts and 62 unique meshes, and still carried about 2.3M triangles. Measure triangles first.
+- **Triangles per mesh:** read the exported `.glb` files. Indices count ÷ 3 per primitive gives the count, and a small `py -I` script with `struct` and `json` is enough. Multiply by the instance count per MeshId (group Workspace MeshParts by `MeshId`). Fix the biggest product first. Decor budget: a bush or tuft repeated 20+ times should be ≤ 2k triangles. 13k-triangle rose bushes × 40 cost more than every building combined.
+- **RenderFidelity:** `Precise` turns off LOD, which is common on Creator Store grass and rocks. Set decor to `Automatic`, and set heavy repeated decor to `Performance` until it is re-exported at low poly.
+- **CastShadow off** for grass, tiny mushrooms, lily pads, reeds, water sheets, invisible emitter anchors (Transparency ≥ 0.3), and anything under ~4 studs. Keep it on for trees, buildings and the course.
+- **Particles:** add up `Rate × mean Lifetime` per emitter. Big translucent mist with 4 s lifetimes at rate 71 kept ~280 live particles per waterfall; rate 30 looked the same.
+- **Off-course ground can be non-colliding** when a KillZone sits above the valley floor. Then the backdrop costs no collision, and players can't take shortcuts across it. Check this before you "fix" a cliff you can walk through.
+- Take a deep `explore snapshot` of `Workspace.Map` before the pass, so `instance restore` can undo it.
+- `Workspace.StreamingTargetRadius` and the other streaming radii throw "not a valid member" in plugin `script run`. Read them in the Properties panel.
+
 ## Route safety
 - **Corridor** = track width + 12 studs. Nothing above Y 15 inside it, and 40 studs of forward visibility.
 - **Verify with a ray grid.** Overhanging decor once blocked falls into the KillZone.
