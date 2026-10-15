@@ -8290,6 +8290,20 @@ local function applyThemedProps(inst: Instance, props: any, tokens: { [string]: 
     end
 end
 
+local SPEC_KEYS: { [string]: boolean } = {
+    class = true, className = true, ClassName = true, name = true, props = true, properties = true,
+    children = true, attributes = true, tags = true, corner = true, stroke = true, padding = true,
+    list = true, grid = true, aspect = true, text_size = true, gradient = true, size_constraint = true,
+    scale = true,
+}
+
+local function isTextObject(inst: Instance): boolean
+    return inst:IsA("TextLabel") or inst:IsA("TextButton") or inst:IsA("TextBox")
+end
+
+-- Helpers used only by applyShorthands live in their own block: Luau allows 200 live locals per function.
+local applyShorthands: (inst: Instance, spec: any, tokens: { [string]: any }, errors: { string }, label: string) -> ()
+do
 local function udimOf(v: any): UDim?
     if v == "full" or v == "pill" then
         return UDim.new(0.5, 0)
@@ -8312,17 +8326,6 @@ end
 local ALIGN_H = { left = Enum.HorizontalAlignment.Left, center = Enum.HorizontalAlignment.Center, right = Enum.HorizontalAlignment.Right }
 local ALIGN_V = { top = Enum.VerticalAlignment.Top, center = Enum.VerticalAlignment.Center, bottom = Enum.VerticalAlignment.Bottom }
 
-local SPEC_KEYS: { [string]: boolean } = {
-    class = true, className = true, ClassName = true, name = true, props = true, properties = true,
-    children = true, attributes = true, tags = true, corner = true, stroke = true, padding = true,
-    list = true, grid = true, aspect = true, text_size = true, gradient = true, size_constraint = true,
-    scale = true,
-}
-
-local function isTextObject(inst: Instance): boolean
-    return inst:IsA("TextLabel") or inst:IsA("TextButton") or inst:IsA("TextBox")
-end
-
 -- Add a helper child (UICorner, UIStroke, ...) and set its props with tokens.
 local function addHelper(parent: Instance, className: string, props: { [string]: any }, tokens: { [string]: any }, errors: { string }, label: string): Instance
     local helper = Instance.new(className)
@@ -8331,7 +8334,7 @@ local function addHelper(parent: Instance, className: string, props: { [string]:
     return helper
 end
 
-local function applyShorthands(inst: Instance, spec: any, tokens: { [string]: any }, errors: { string }, label: string)
+function applyShorthands(inst: Instance, spec: any, tokens: { [string]: any }, errors: { string }, label: string)
     if spec.corner ~= nil then
         local raw = spec.corner
         if type(raw) == "string" and string.sub(raw, 1, 1) == "$" then
@@ -8462,6 +8465,7 @@ local function applyShorthands(inst: Instance, spec: any, tokens: { [string]: an
         addHelper(inst, "UIScale", { Scale = spec.scale }, tokens, errors, label)
     end
 end
+end -- applyShorthands
 
 -- Style sheets live in ReplicatedStorage.Design, where Studio's Style Editor keeps them.
 local DESIGN_FOLDER = "Design"
@@ -9935,6 +9939,8 @@ end
 
 -- -- lint -------------------------------------------------------------------
 
+local contrastRatio: (a: Color3, b: Color3) -> number
+do
 local function luminance(c: Color3): number
     local function ch(x: number): number
         return if x <= 0.03928 then x / 12.92 else ((x + 0.055) / 1.055) ^ 2.4
@@ -9942,13 +9948,14 @@ local function luminance(c: Color3): number
     return 0.2126 * ch(c.R) + 0.7152 * ch(c.G) + 0.0722 * ch(c.B)
 end
 
-local function contrastRatio(a: Color3, b: Color3): number
+function contrastRatio(a: Color3, b: Color3): number
     local la, lb = luminance(a), luminance(b)
     if la < lb then
         la, lb = lb, la
     end
     return (la + 0.05) / (lb + 0.05)
 end
+end -- contrastRatio
 
 -- A property as the player sees it: the styled value when a rule sets it.
 local function styled(inst: Instance, prop: string): any
@@ -10011,6 +10018,8 @@ local function hex(c: Color3): string
     return serializeValue(c)
 end
 
+local spacingChecks: (view: any, add: (string, Instance, string?) -> ()) -> ()
+do
 -- Spacing is measured on what is drawn, not on the layout boxes: a Border UIStroke draws
 -- outside its box, text draws its glyphs inside TextBounds, a rotated element draws past its box.
 local SPACING = {
@@ -10157,7 +10166,7 @@ end
 -- The spacing checks on one laid-out view (see lintView): siblings closer than the minimum gap
 -- as drawn (`crowded`), edges that touch or graze a box they sit in (`near_edge`), and padding
 -- that leaves one side of a box empty or uneven (`lopsided`).
-local function spacingChecks(view: any, add: (string, Instance, string?) -> ())
+function spacingChecks(view: any, add: (string, Instance, string?) -> ())
     local screen: Vector2, origin: Vector2 = view.screen, view.origin
     local area = { l = origin.X, t = origin.Y, r = origin.X + screen.X, b = origin.Y + screen.Y }
     local minGap = math.max(SPACING.floor, SPACING.gap * screen.Y / 1080)
@@ -10417,7 +10426,7 @@ local function spacingChecks(view: any, add: (string, Instance, string?) -> ())
         end
     end
 end
-
+end -- spacingChecks
 
 -- Check the GuiObjects under view.root as laid out on a view.screen-sized
 -- screen whose top-left is view.origin. `add(code, inst, detail)` records.
@@ -11038,6 +11047,37 @@ end
 -- as one undo step, and puts back any value the sheet doesn't reproduce.
 do
 
+-- "buy_button 2" -> "BuyButton2": the ASCII words, each capitalised.
+local function pascal(s: string): string
+    local out = ""
+    for word in string.gmatch(s, "%w+") do
+        out ..= string.upper(string.sub(word, 1, 1)) .. string.sub(word, 2)
+    end
+    return out
+end
+
+-- A stable text for a JSON-like value (object keys sorted), to compare values.
+local function valueKey(v: any): string
+    if type(v) ~= "table" then
+        return type(v) .. ":" .. tostring(v)
+    end
+    local keys = {}
+    for k in pairs(v) do
+        table.insert(keys, k)
+    end
+    table.sort(keys, function(a, b)
+        return tostring(a) < tostring(b)
+    end)
+    local parts = {}
+    for _, k in ipairs(keys) do
+        table.insert(parts, tostring(k) .. "=" .. valueKey(v[k]))
+    end
+    return "{" .. table.concat(parts, ",") .. "}"
+end
+
+-- inferSheet's word tables and roleTag stay in its block: Luau allows 200 live locals per function.
+local inferSheet: (nodes: { any }) -> any
+do
 -- Names that say nothing about an element's role.
 local GENERIC_NAMES: { [string]: boolean } = {
     Frame = true, TextLabel = true, Label = true, TextButton = true, Button = true, TextBox = true, Input = true,
@@ -11066,15 +11106,6 @@ local CLASS_COMPONENTS: { [string]: boolean } = {
     UICorner = true, UIStroke = true, UIGradient = true, UIPadding = true, UITextSizeConstraint = true,
 }
 
--- "buy_button 2" -> "BuyButton2": the ASCII words, each capitalised.
-local function pascal(s: string): string
-    local out = ""
-    for word in string.gmatch(s, "%w+") do
-        out ..= string.upper(string.sub(word, 1, 1)) .. string.sub(word, 2)
-    end
-    return out
-end
-
 -- The tag an element's name suggests, without a trailing number ("Slot3" ->
 -- "Slot"); nil for generic, digit-first, and non-ASCII names.
 local function roleTag(name: string): string?
@@ -11085,25 +11116,6 @@ local function roleTag(name: string): string?
     return tag
 end
 
--- A stable text for a JSON-like value (object keys sorted), to compare values.
-local function valueKey(v: any): string
-    if type(v) ~= "table" then
-        return type(v) .. ":" .. tostring(v)
-    end
-    local keys = {}
-    for k in pairs(v) do
-        table.insert(keys, k)
-    end
-    table.sort(keys, function(a, b)
-        return tostring(a) < tostring(b)
-    end)
-    local parts = {}
-    for _, k in ipairs(keys) do
-        table.insert(parts, tostring(k) .. "=" .. valueKey(v[k]))
-    end
-    return "{" .. table.concat(parts, ",") .. "}"
-end
-
 -- Style rules for exported elements. `nodes` come parents first, each {class,
 -- name, parent = index, style = a GuiObject, unique = its name is used once,
 -- tags = tags it has, look = {Prop = json}, themed = {Prop = classic theme
@@ -11112,7 +11124,7 @@ end
 -- geometry aside), its role's (.Role, what same-named elements share), or its
 -- own (#Name, or .Role.RoleN). Colors used by two rules become tokens.
 -- Returns {tokens, rules, tags = {[index] = {tag, ...}}}.
-local function inferSheet(nodes: { any }): any
+function inferSheet(nodes: { any }): any
     local tokens: { [string]: any } = {}
     local rules: { any } = {}
     local tags: { [number]: { string } } = {}
@@ -11380,6 +11392,7 @@ local function inferSheet(nodes: { any }): any
     end
     return { tokens = tokens, rules = out, tags = tags }
 end
+end -- inferSheet
 
 -- Components a rule can supply as a ::pseudo-instance, with a prop that shows the pseudo exists.
 local EXPORT_COMPONENTS: { [string]: string } = {
@@ -11387,21 +11400,6 @@ local EXPORT_COMPONENTS: { [string]: string } = {
     UIGridLayout = "CellSize", UIAspectRatioConstraint = "AspectRatio", UISizeConstraint = "MinSize",
     UITextSizeConstraint = "MaxTextSize", UIGradient = "Rotation", UIScale = "Scale", UIFlexItem = "FlexMode",
 }
--- What stays on the instances: content, order, and behavior. A GuiObject's other saved props are its look.
-local EXPORT_KEEP: { [string]: boolean } = {
-    Text = true, RichText = true, MaxVisibleGraphemes = true, OpenTypeFeatures = true, PlaceholderText = true,
-    ClearTextOnFocus = true, MultiLine = true, ShowNativeInput = true, TextEditable = true, Image = true,
-    HoverImage = true, PressedImage = true, ImageRectOffset = true, ImageRectSize = true, LayoutOrder = true,
-    Visible = true, Active = true, Interactable = true, Selectable = true, Selected = true, SelectionOrder = true,
-    SelectionGroup = true, SelectionBehaviorUp = true, SelectionBehaviorDown = true, SelectionBehaviorLeft = true,
-    SelectionBehaviorRight = true, Modal = true, AutoLocalize = true, Draggable = true, CanvasPosition = true,
-    ScrollingEnabled = true, Video = true, Looped = true, Playing = true, Volume = true, TimePosition = true,
-    RollOffMaxDistance = true, RollOffMinDistance = true, RollOffMode = true,
-}
--- Where scripts that may look for a component live.
-local EXPORT_SCRIPT_SCAN = { "StarterGui", "StarterPlayer", "ReplicatedStorage", "ReplicatedFirst" }
-local exportProps: { [string]: { string } } = {}
-local exportDefaults: { [string]: { [string]: string } } = {}
 
 -- A property value as JSON without float noise (a Rect as [minX, minY, maxX, maxY]).
 local function exportValue(v: any): any
@@ -11410,6 +11408,11 @@ local function exportValue(v: any): any
     end
     return tidyValue(serializeValue(v))
 end
+
+local ownValues: (inst: Instance) -> { [string]: any }
+do
+local exportProps: { [string]: { string } } = {}
+local exportDefaults: { [string]: { [string]: string } } = {}
 
 -- A class's saved, writable, current props (Name, Capabilities, and references aside).
 local function exportPropNames(className: string): { string }
@@ -11448,7 +11451,7 @@ local function exportPropNames(className: string): { string }
 end
 
 -- The props that differ from a new instance's, as JSON.
-local function ownValues(inst: Instance): { [string]: any }
+function ownValues(inst: Instance): { [string]: any }
     local cls = inst.ClassName
     local defaults = exportDefaults[cls]
     if not defaults then
@@ -11477,6 +11480,7 @@ local function ownValues(inst: Instance): { [string]: any }
     end
     return out
 end
+end -- ownValues
 
 -- Classic builds remember tokens in theme_<Prop> attributes: {Prop = token}
 -- for the props whose value still is the token's (added to `own`).
@@ -11495,6 +11499,22 @@ local function themedProps(inst: Instance, own: { [string]: any }, themeValues: 
     end
     return if next(out) then out else nil
 end
+
+local exportCollect: (root: Instance) -> any
+do
+-- What stays on the instances: content, order, and behavior. A GuiObject's other saved props are its look.
+local EXPORT_KEEP: { [string]: boolean } = {
+    Text = true, RichText = true, MaxVisibleGraphemes = true, OpenTypeFeatures = true, PlaceholderText = true,
+    ClearTextOnFocus = true, MultiLine = true, ShowNativeInput = true, TextEditable = true, Image = true,
+    HoverImage = true, PressedImage = true, ImageRectOffset = true, ImageRectSize = true, LayoutOrder = true,
+    Visible = true, Active = true, Interactable = true, Selectable = true, Selected = true, SelectionOrder = true,
+    SelectionGroup = true, SelectionBehaviorUp = true, SelectionBehaviorDown = true, SelectionBehaviorLeft = true,
+    SelectionBehaviorRight = true, Modal = true, AutoLocalize = true, Draggable = true, CanvasPosition = true,
+    ScrollingEnabled = true, Video = true, Looped = true, Playing = true, Volume = true, TimePosition = true,
+    RollOffMaxDistance = true, RollOffMinDistance = true, RollOffMode = true,
+}
+-- Where scripts that may look for a component live.
+local EXPORT_SCRIPT_SCAN = { "StarterGui", "StarterPlayer", "ReplicatedStorage", "ReplicatedFirst" }
 
 -- A component's own props as JSON; a UICorner with four equal radii as CornerRadius.
 local function componentValues(c: Instance, themeValues: { [string]: any }): ({ [string]: any }, { [string]: string }?)
@@ -11525,7 +11545,7 @@ end
 -- The GUI under `root`, parents first, as inferSheet nodes, plus what the tree
 -- and apply need: the instances, the components rules will replace (comps),
 -- the ones that stay instances (kept), and what isn't GUI (outside).
-local function exportCollect(root: Instance): any
+function exportCollect(root: Instance): any
     local themeValues = themeTokens()
     local mentioned: { [string]: string } = {}
     for _, name in ipairs(EXPORT_SCRIPT_SCAN) do
@@ -11615,6 +11635,7 @@ local function exportCollect(root: Instance): any
     visit(root, nil)
     return data
 end
+end -- exportCollect
 
 -- The structure tree in ui build spec form: content props, tags, attributes, children.
 local function exportSpec(data: any, tags: { [number]: { string } }, i: number): any
