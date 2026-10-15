@@ -4,7 +4,11 @@
 
 **Read this BEFORE:** Setting keyframes, editing animation curves, or adding constraints.
 
-> **Roblox route check first.** Character animations for Roblox rigs (R15/R6, part rigs) are best made in Studio with the roblox `animation` tool (see the `animation` skill). Use Blender animation for skinned meshes: export FBX with `blender_export export format=fbx animation=true` and import it with Studio's 3D Importer (a manual step for the user). The EditableMesh route keeps static geometry only.
+> **Roblox route check first.**
+> - **R15 character animation in Blender** (the better tools: Graph Editor, IK, constraints): build the rig with `blender_animation armature template=r15` so the bone names match the R15 parts, key it, and export with `blender_export export format=fbx animation=true`. The user imports it on the rig with Studio's Animation Editor: ⋯ → Import → From FBX Animation (a manual step). Keys arrive baked on every frame, so finish the easing here. Key rotations only, except on the root, so the animation fits other body proportions.
+> - **In Studio** with the roblox `animation` tool (see the `animation` skill): no manual step, so agents can finish it alone. Good for quick poses, simple emotes and part rigs.
+> - **Skinned meshes**: export FBX the same way and import with Studio's 3D Importer (a manual step).
+> - Moving obstacles players touch are code, not animation. The EditableMesh route keeps static geometry only.
 
 > **Scripts in this file** run through `blender_python`. `bpy`, `bmesh`, `mathutils`, `math`, and `random` are ready, and imports are limited to Blender and standard math/data modules. Operators run from a timer, so wrap them in `bpy.context.temp_override(...)` as shown in the skill. Blender 5 moved keyframe curves into action layers; the `fcurves(action)` helper in the jump example works on 4.5 and 5.x.
 
