@@ -43,7 +43,7 @@ jobs:
     name: Studio plugin (compile, unit tests, lint, types)
     runs-on: ubuntu-latest
     env:
-      LUAU_VERSION: "0.739"
+      LUAU_VERSION: "0.742"
       SELENE_VERSION: "0.31.0"
       LUAU_LSP_VERSION: "1.70.0"
     steps:

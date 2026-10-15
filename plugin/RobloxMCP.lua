@@ -8290,6 +8290,20 @@ local function applyThemedProps(inst: Instance, props: any, tokens: { [string]: 
     end
 end
 
+local SPEC_KEYS: { [string]: boolean } = {
+    class = true, className = true, ClassName = true, name = true, props = true, properties = true,
+    children = true, attributes = true, tags = true, corner = true, stroke = true, padding = true,
+    list = true, grid = true, aspect = true, text_size = true, gradient = true, size_constraint = true,
+    scale = true,
+}
+
+local function isTextObject(inst: Instance): boolean
+    return inst:IsA("TextLabel") or inst:IsA("TextButton") or inst:IsA("TextBox")
+end
+
+-- Helpers used only by applyShorthands live in their own block: Luau allows 200 live locals per function.
+local applyShorthands: (inst: Instance, spec: any, tokens: { [string]: any }, errors: { string }, label: string) -> ()
+do
 local function udimOf(v: any): UDim?
     if v == "full" or v == "pill" then
         return UDim.new(0.5, 0)
@@ -8312,17 +8326,6 @@ end
 local ALIGN_H = { left = Enum.HorizontalAlignment.Left, center = Enum.HorizontalAlignment.Center, right = Enum.HorizontalAlignment.Right }
 local ALIGN_V = { top = Enum.VerticalAlignment.Top, center = Enum.VerticalAlignment.Center, bottom = Enum.VerticalAlignment.Bottom }
 
-local SPEC_KEYS: { [string]: boolean } = {
-    class = true, className = true, ClassName = true, name = true, props = true, properties = true,
-    children = true, attributes = true, tags = true, corner = true, stroke = true, padding = true,
-    list = true, grid = true, aspect = true, text_size = true, gradient = true, size_constraint = true,
-    scale = true,
-}
-
-local function isTextObject(inst: Instance): boolean
-    return inst:IsA("TextLabel") or inst:IsA("TextButton") or inst:IsA("TextBox")
-end
-
 -- Add a helper child (UICorner, UIStroke, ...) and set its props with tokens.
 local function addHelper(parent: Instance, className: string, props: { [string]: any }, tokens: { [string]: any }, errors: { string }, label: string): Instance
     local helper = Instance.new(className)
@@ -8331,7 +8334,7 @@ local function addHelper(parent: Instance, className: string, props: { [string]:
     return helper
 end
 
-local function applyShorthands(inst: Instance, spec: any, tokens: { [string]: any }, errors: { string }, label: string)
+function applyShorthands(inst: Instance, spec: any, tokens: { [string]: any }, errors: { string }, label: string)
     if spec.corner ~= nil then
         local raw = spec.corner
         if type(raw) == "string" and string.sub(raw, 1, 1) == "$" then
@@ -8462,6 +8465,7 @@ local function applyShorthands(inst: Instance, spec: any, tokens: { [string]: an
         addHelper(inst, "UIScale", { Scale = spec.scale }, tokens, errors, label)
     end
 end
+end -- applyShorthands
 
 -- Style sheets live in ReplicatedStorage.Design, where Studio's Style Editor keeps them.
 local DESIGN_FOLDER = "Design"
@@ -9935,6 +9939,8 @@ end
 
 -- -- lint -------------------------------------------------------------------
 
+local contrastRatio: (a: Color3, b: Color3) -> number
+do
 local function luminance(c: Color3): number
     local function ch(x: number): number
         return if x <= 0.03928 then x / 12.92 else ((x + 0.055) / 1.055) ^ 2.4
@@ -9942,13 +9948,14 @@ local function luminance(c: Color3): number
     return 0.2126 * ch(c.R) + 0.7152 * ch(c.G) + 0.0722 * ch(c.B)
 end
 
-local function contrastRatio(a: Color3, b: Color3): number
+function contrastRatio(a: Color3, b: Color3): number
     local la, lb = luminance(a), luminance(b)
     if la < lb then
         la, lb = lb, la
     end
     return (la + 0.05) / (lb + 0.05)
 end
+end -- contrastRatio
 
 -- A property as the player sees it: the styled value when a rule sets it.
 local function styled(inst: Instance, prop: string): any
@@ -10011,6 +10018,8 @@ local function hex(c: Color3): string
     return serializeValue(c)
 end
 
+local spacingChecks: (view: any, add: (string, Instance, string?) -> ()) -> ()
+do
 -- Spacing is measured on what is drawn, not on the layout boxes: a Border UIStroke draws
 -- outside its box, text draws its glyphs inside TextBounds, a rotated element draws past its box.
 local SPACING = {
@@ -10157,7 +10166,7 @@ end
 -- The spacing checks on one laid-out view (see lintView): siblings closer than the minimum gap
 -- as drawn (`crowded`), edges that touch or graze a box they sit in (`near_edge`), and padding
 -- that leaves one side of a box empty or uneven (`lopsided`).
-local function spacingChecks(view: any, add: (string, Instance, string?) -> ())
+function spacingChecks(view: any, add: (string, Instance, string?) -> ())
     local screen: Vector2, origin: Vector2 = view.screen, view.origin
     local area = { l = origin.X, t = origin.Y, r = origin.X + screen.X, b = origin.Y + screen.Y }
     local minGap = math.max(SPACING.floor, SPACING.gap * screen.Y / 1080)
@@ -10417,7 +10426,7 @@ local function spacingChecks(view: any, add: (string, Instance, string?) -> ())
         end
     end
 end
-
+end -- spacingChecks
 
 -- Check the GuiObjects under view.root as laid out on a view.screen-sized
 -- screen whose top-left is view.origin. `add(code, inst, detail)` records.
