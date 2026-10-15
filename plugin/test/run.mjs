@@ -27,8 +27,8 @@ function section(from, to) {
 
 const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-// One declaration at column 0: a `local function` up to its closing `end`, or
-// a `local` value (a multi-line table up to its closing brace, or a long
+// One declaration at column 0: a `local function` up to its closing `end`, a
+// forward-declared `local f: T` plus its `function f` body, or a `local` value (a multi-line table up to its closing brace, or a long
 // string up to its closing bracket).
 function grab(name) {
   const fn = new RegExp(`^local function ${escape(name)}\\b[\\s\\S]*?^end\\n`, "m").exec(src);
@@ -36,6 +36,9 @@ function grab(name) {
   const value = new RegExp(`^local ${escape(name)}\\b[^\\n]*\\n`, "m").exec(src);
   if (!value) throw new Error(`${name} not found in the plugin`);
   const line = value[0];
+  // A forward-declared function (`local f: T` ... `function f(...)` inside a do block).
+  const body = new RegExp(`^function ${escape(name)}\\b[\\s\\S]*?^end\\n`, "m").exec(src);
+  if (body) return line + body[0];
   const rest = src.slice(value.index + line.length);
   const long = /\[(=*)\[\n$/.exec(line);
   if (long) {
