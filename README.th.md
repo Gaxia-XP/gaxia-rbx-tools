@@ -1,6 +1,17 @@
-# Roblox MCP (v7.14.1)
+# Roblox MCP (v7.14.2)
 
 🇬🇧 [English README](README.md)
+
+### v7.14.2 — แก้ปัญหา Studio plugin ไม่ขึ้นใน Studio 0.743, ตัวนับตัวแปร local ใน CI, บทเรียนเกาะลอยฟ้า
+
+- **แก้ plugin หาย:** Studio 0.743 ไม่ยอมโหลด plugin 7.14.1 เพราะตัวแปร local ใน chunk เดียวกันพุ่งถึง 216 ตัว เกินเพดาน 200 (`Out of local registers ... exceeded limit 200`) เลยไม่ขึ้นในรายการ Plugins ตอนนี้ย้าย helper ที่มีฟังก์ชันเดียวใช้ไปไว้ใน `do` block ลดเหลือ 193 (#90)
+- **CI นับตัวแปร local:** เพิ่ม `plugin/test/locals.mjs` ที่นับตัวแปร local ที่ใช้อยู่พร้อมกันในแต่ละฟังก์ชัน ถ้าเกิน 200 CI จะ fail เพราะ `luau-compile` ปล่อยผ่านสิ่งที่ Studio ไม่ยอมรับ (#91)
+- **skill `roblox-dev`:** มี `references/islands-and-hubs.md` ใหม่
+  - เกาะรูปร่างอิสระที่สร้างจาก WedgePart และรั้วตามขอบโค้ง
+  - ทำให้ระดับน้ำ Terrain ต่ำกว่าตลิ่ง
+  - ใช้ ray ตรวจว่ามองไม่เห็นสนามแข่งจาก lobby
+  - สูตรต้นโกงกางและสะพานไม้ (#89)
+- **บทเรียนอื่น:** ตรวจความสมเหตุสมผลทั้งแมป (#87), ปรับประสิทธิภาพสำหรับมือถือ (#88), ลดโพลีโมเดลด้วย Blender แบบ headless และแปลงสี palette เป็น sRGB
 
 ### v7.14.1 — skill `roblox-dev`: ตรวจความสมเหตุสมผลก่อนส่งงาน
 
