@@ -76,6 +76,13 @@ themselves is in `ugc-items.md`.
   - give jumps some slack, e.g. `JumpExtra = 3`
 - After a test that pivots or teleports a character, unlock the account:
   `Admin.query(p, "Decide", {userId, decision="unlock", note})`.
+- **Admin self-reset** (owner wants a fresh save to test, 2026-10-17): `Admin.query(p, "ResetSelf")`
+  calls `DataService.ResetOnLeave(p)`, which flags the player and kicks after 1 s. The wipe runs
+  in `onPlayerRemoving` *after* the before-release hooks (so nothing they write survives), resets
+  `profile.Data` in place to the TEMPLATE (gcVersion current), then EndSession. Never wipe while the
+  session is live: other services still hold the data table. Game passes and the anti-cheat
+  store are untouched. Require DataService lazily inside Admin. Don't smoke-test it in a playtest
+  under the owner's account: with API access on, it wipes their real save.
 - **"ผมโดน flag อะไร" after the owner's Play:**
   1. Run `scripts/ac_read_flags.luau` on the Edit studio.
   2. Keep only records from this session (`unix`/`timeUtc`). Older ones are earlier agent tests.
