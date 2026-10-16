@@ -22,6 +22,16 @@ The owner's instruction (2026-10-16): work thoroughly and **don't skimp on check
 3. **Give 2–3 options** when the direction is open, and let the owner pick. Record the pick in the design doc.
 4. **Don't build until the owner says ผ่าน.** After a pass, change only what was asked: a tri cut must not change the silhouette.
 
+## 2a. Self-review before the gate (the owner's standard, 2026-10-16)
+The owner praised this loop and asked that the skill keep it. Before any compare sheet goes to the owner:
+1. **One tile per mesh** (front 3/4, backface culling on). Count the tiles against the model list.
+2. **Look at every tile yourself** and write a defect list: floating or detached parts, sheared or hidden stripes, inside-out shells, details off the surface, flat or thin silhouettes, wrong-material colours, gameplay colours.
+3. **Fix, rebuild, re-render the fixed meshes**, and look again. Repeat until the list is empty.
+4. **Kit renders**: assemble multi-part objects (rides, base + `_Glow`) in a layout and render them together; a glow piece alone hides how its base reads.
+5. **Old in-place shots** of every item group (save the owner's camera first, restore it after), then the compare sheet.
+6. **Numbers**: tris per mesh, copies and totals per zone; name the meshes the tri cut will hit.
+7. **Write it down**: the batch README lists the models, what each replaces, and the defects caught and fixed.
+
 ## 3. Modelling (Blender)
 - **Paths are absolute.** `render.filepath`, exporters and the `-- out/dir` argument of `blender -b --python` all get `"$PWD/…"` or a full path. Relative paths resolved against `C:\`.
 - **Model in Roblox local coordinates** (y up, front −Z), map with R(x,y,z) → B(x,−z,y), and paint faces on palette swatch centres. One shared palette PNG.
