@@ -1,0 +1,134 @@
+# Quality gates — how to check and fix
+
+Every gate below came from a real owner complaint. Run the ones that apply to what you touched.
+
+## 1. Z-fighting (flicker)
+
+**Between parts**
+- `build lint` reports `z_fighting` for **block parts only**. Read its note: it lists how many
+  wedges, cylinders, meshes and unions it skipped.
+- Run `scripts/zfight_parts.luau` with `script run` to cover the skipped ones.
+- Typical real hits:
+  - a decorative pad or wall whose top equals the platform top
+  - a glow cylinder whose cap equals a platform face
+  - stacked tower modules whose bottoms match the inner pillar's bottom
+  - neighbouring flat-topped rocks at the same height
+- Fix by moving one face out of the shared plane by at least 0.05–0.1 studs. Usually trim the
+  hidden part: shrink it along its axis and shift it half the amount so the other end stays put.
+  Or drop one rock of each pair by 0.08 studs.
+- Don't fix faces that nobody can see. Bottoms resting on an opaque floor and faces inside a
+  solid don't flicker on screen.
+
+**Inside one mesh**
+- Props sculpted from several `add` pieces, or exported from Blender, often have coplanar
+  overlapping faces between pieces.
+- Run `scripts/mesh_overlap_check.luau`. It reads the mesh with `CreateEditableMeshAsync`, which
+  works in Edit mode.
+- Fix with `mesh edit` plus the `scripts/mesh_recess_runop.luau` run op:
+  - Overlaps between pieces: the face of the smaller piece is pushed 0.03 mesh units inward (mesh
+    units follow the part's scale, so on a resized part this is not exactly 0.03 studs), and its
+    shared vertices move with it, so no cracks open.
+  - Overlaps inside one piece: the face gets its own vertices before it moves.
+- Re-check, then `mesh publish`, then `scripts/apply_mesh_copies.luau`.
+- The recess run op can find nothing when the overlapping quads are split along the other diagonal,
+  as with neighbouring feather blades built by a `run` op (2026-10-15). Fix those in the generator:
+  stagger the pieces 0.006–0.008 studs along their normal, or vary each piece's curve slightly.
+- Remaining hits on faces hidden inside another solid (e.g. a tower shell's inner wall inside its
+  pillar) are acceptable. Say so in the report.
+
+## 2. Flush joints
+- Where two parts meet, their outer faces line up. No lip, no overhang, no sliver, no gap.
+- Glass and translucent shells make overlaps very visible. Butt the panels: one panel runs full
+  length, the other stops at its inner face.
+- A glow column starts at the top of the pad it rises from. It must not pass through the pad.
+- An inset pad keeps its walk-on top height. Sink the body, or add a flush trim ring.
+- Never change tuned gameplay values to tidy a joint: platform tops, gaps between platforms,
+  launch vectors, updraft volumes. Adjust the decor instead.
+- Run `scripts/joint_check.luau` on the touched folders. It covers block parts only, and finds:
+  - `steps`: a part butts into another part's face but runs past that part's end by 1.5 studs or
+    less. Example: a lane wall 0.5 stud past the end of the wall it meets.
+  - `edgeOnly`: a wall's end touches the other wall only along an edge, exactly at that wall's
+    corner, which leaves an open notch.
+  - `partialInfo`: bigger overhangs. These are usually intentional, such as a ledge running into a
+    doorway. Look at them before changing anything.
+- **Fixing corners and T-junctions:**
+  - Extend the wall that should run through, so it covers the other wall's whole end.
+  - Example: a front wall meets a lane wall corner-to-corner. Extend the front wall by the lane
+    wall's thickness.
+  - Example: a lane wall sticks out past a short wall. Extend the short wall to the lane wall's
+    outer face.
+  - Extending a wall narrows the opening next to it by the same amount. Tell the owner if that
+    changes swim or walk widths (0.5–1 stud was OK on 2026-10-14).
+- An end face covered by two stacked walls (a Low wall plus a High wall) is fine. The script sums
+  the coverage on each face.
+- For hand checks, use `explore inspect` bounds. Meeting faces should match within 0.01 studs.
+
+## 3. Smooth sculpted shapes
+- Faceted low-poly organic shapes look "rough and strange" to this owner. Apply these ops:
+  `[{"op":"subdivide","levels":1,"smooth":true},{"op":"smooth","iterations":2,"factor":0.5,"keep_volume":true},{"op":"shade","smooth":true}]`
+- Triangles grow about 4×. A ~1k-triangle clump becomes ~4.2k.
+- Leave intentionally hard-edged pieces alone: crystals, jagged rocks, machinery.
+- Every edited published mesh shows as a **box** in Play until you republish it, so ask the owner
+  and `mesh publish` afterwards.
+
+## 4. Mesh publishing
+- `mesh publish` uploads the mesh as the place's owner: the group in a group-owned place, which is
+  what loads there; uploads owned by the user's account fail with "not authorized".
+- In a **user-owned** place (e.g. an "Assets" showcase place) whose meshes will end up in a group
+  game, upload them to the group yourself: see "A mesh-tool part to a group asset" in
+  `persistent-meshes.md`.
+- Editing one copy gives it its own mesh id. Fix and publish one part, then propagate it with
+  `apply_mesh_copies.luau`. Include the templates in ServerStorage.
+- Verify the result:
+  - every copy's MeshId points to the new asset id
+  - `mesh info` shows `published.current: true`
+
+## 5. UI
+- A full-screen ScreenGui (dim backdrop, modal, ad overlay, death or fall offer) sets
+  `IgnoreGuiInset = true`.
+- Keep interactive elements below Roblox's top bar, about 58 px.
+- An ad or modal disables input behind it: set `Interactable = false` on the root GuiObjects of
+  every other ScreenGui, and restore them on close. Also set the backdrop's `Active = true`.
+- Check with `ui lint screens=["all"]`, then `ui inspect` for pixel layout.
+
+## 6. Screenshots and Play state
+- A screenshot showing the HUD or a character means the owner is in Play. Your camera move does
+  nothing there, and your edits only appear in their next Play.
+- Take screenshots only from Edit mode, framed with `view camera preset=isometric target=<path>`.
+- With two Studios open, `view screenshot` (source studio) can capture the wrong window. It falls
+  back to "the Studio using the most memory", which may be the owner's Play session. Read the
+  `warning` and `window_title`. If they're wrong, use `source:"screen"` with a `region` over the right
+  viewport.
+- Wide-angle shots near the ground make upright props look tilted. Check `inspect` orientation
+  before you call something broken.
+
+## 7. Saving the place (when the owner says "เซฟให้ด้วย")
+- Use File > **Save to Roblox**. It saves without going live. Never use Publish (Alt+P), since
+  publishing needs the owner's OK.
+- The MCP has no save action, so use Windows-MCP:
+  1. `App switch` to the Studio window.
+  2. Click `File` at about (17,33).
+  3. Hover the item with a 0-click `Click` at about (137,279).
+  4. Take a screenshot and check that the tooltip reads "Save active document to Roblox".
+  5. Click it.
+- Do the click right after the hover. The Claude app takes focus back between tool calls and
+  closes the menu.
+- Verify by reading Studio's Output with UIAutomation. Look for `Saved new changes in "<place>" to
+  Roblox.` The tab title also loses its `@ <date time>` suffix.
+- If the Output panel is closed, grep the `%LOCALAPPDATA%\Roblox\logs\*_Studio_*_last.log` files for
+  `FLog::CreatorOutput] Saved` and compare its UTC time with now.
+  - Don't use `*Studio*`: it also matches `RobloxStudioInstaller_*.log`.
+  - Don't trust LastWriteTime: Studio's log can show a timestamp hours old while it is still being
+    written. Grep every Studio log.
+  - When you poll, wait for a `Saved` line whose timestamp is later than the click. An older save
+    in the same log stops the loop early, and the check looks like a failure (2026-10-15).
+  - If the owner is playing the Roblox client on the other monitor, File→Save still works. Leave
+    the game window alone: never click or press keys in it.
+- Before the hover, check the screenshot: the File menu must be open. If the pointer passes over
+  `Edit`, the Edit menu opens instead. Press Esc and start again, and never click blind.
+- If the File menu is still open after the Save click, the click didn't register: screenshot and
+  click Save to Roblox again (seen twice, 2026-10-16). At 100% scale it sits about 46 px right of
+  and 289 px below `File`.
+- The coordinates above assume Studio is on the main display. With a monitor left of the main one,
+  screenshots start at a negative x: screen x = image x × scale − that monitor's width. Hover first
+  and check the tooltip.

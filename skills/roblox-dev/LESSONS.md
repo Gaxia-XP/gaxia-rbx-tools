@@ -64,3 +64,22 @@ Format: `YYYY-MM-DD [project] rule → why → how`. Fold stable techniques into
 - 2026-10-16 [tales-runner] **Reshaping ground exposes hidden meshes** → the underside rock meshes' grass rims poked out where the new outline was narrower → raycast each island's smallest edge radius and scale the undersides to fit inside it.
 - 2026-10-16 [tales-runner] **No Blender MCP? Run Blender headless** → the add-on server failed to connect, but the rose re-export was approved → `blender.exe -b file.blend --python script.py -- args`: separate by material, Decimate COLLAPSE per part (no colour bleeding), join, palette-bake by hand, export GLB; render a workbench preview (old vs new side by side, camera fitted to bounds) before uploading. Roses went 13,310 → 1,998 tris with the same silhouette.
 - 2026-10-16 [tales-runner] **A hand-made palette needs linear→sRGB** → BSDF Base Color values are linear, so writing them straight into image pixels made the new roses visibly darker → convert each channel (c ≤ 0.0031308 ? 12.92c : 1.055c^(1/2.4) − 0.055) before `img.pixels`.
+
+## Free UGC Obby + AFK (obby-for-robux), 2026-10-13 → 10-16
+
+- 2026-10-13 [obby-for-robux] **Never promise Robux; rewards are the owner's own UGC** → policy risk and the owner's rule → points from AFK/obby time redeem UGC; no "Robux" in titles (references/obby-ugc-patterns.md).
+- 2026-10-13 [obby-for-robux] **Never ban; silently redeem-lock** → false positives on real players → a clear reason, an in-game appeal and admin-readable logs.
+- 2026-10-14 [obby-for-robux] **Decor is sculpted meshes, never a part on a part** → stacked Parts looked cheap → `mesh` tool or Blender; gameplay islands may be the sculpted mesh itself.
+- 2026-10-14 [obby-for-robux] **Smooth, not faceted, for `mesh` props too** → "rough and strange" → `subdivide {levels:1, smooth:true}`, `smooth {iterations:2, factor:0.5, keep_volume:true}`, `shade {smooth:true}`.
+- 2026-10-14 [obby-for-robux] **`build lint` z-fighting covers block parts only** → glow cylinders and stacked modules flickered → `scripts/zfight_parts.luau`, and `scripts/mesh_overlap_check.luau` inside meshes (references/quality-gates.md).
+- 2026-10-14 [obby-for-robux] **Joints must be flush** → a lane wall ran 0.5 stud past the wall it met → `scripts/joint_check.luau` (`steps`, `edgeOnly`); extend the wall that should run through.
+- 2026-10-15 [obby-for-robux] **Non-Required platforms are stepping stones for the anti-cheat** → a jump from a tall truss straight to the checkpoint gave a `CheckpointSkip` → credit them in the zone data; check with `scripts/ac_zone_probe.luau`.
+- 2026-10-15 [obby-for-robux] **Group-owned UGC still bills the uploader** → classic shirt upload blocked at 2 R$ → check the uploader's own balance before any Creator Hub upload.
+- 2026-10-15 [obby-for-robux] **`mesh` tool output is a mock-up, not sellable UGC** → the owner called vertex-coloured wings "low-grade" next to marketplace items → Blender with a texture (references/ugc-items.md).
+- 2026-10-15 [obby-for-robux] **Never set a worn Handle's CFrame** → the mannequin's UpperTorso and Head moved with it → unparent the Accessory, swap or move the Handle, reparent; compare HRP-relative CFrames before and after.
+- 2026-10-15 [obby-for-robux] **Feather close-ups** → lightning-shaped quills, moiré barbs, fin-like coverts and needle rim ends → 3 vertices per row, ~40 barb cycles, cup < 0, dome-capped rim.
+- 2026-10-16 [obby-for-robux] **CreateAssetAsync works from `script run` again** → a mesh and its texture uploaded to the group free, with no dialog → see persistent-meshes.md and ugc-items.md; a new image can render grey until Studio reopens.
+- 2026-10-16 [obby-for-robux] **A rigid accessory is capped at 4,000 triangles** → the wings were 9.3k → rebuild to the budget (3,928) instead of decimating at the end.
+- 2026-10-16 [obby-for-robux] **"Sell it, then give it away" doesn't work** → only Limiteds can be priced 0 and a game can't grant catalog items → explain the Free Limited per-copy fee; the owner kept the wings as an in-game showcase.
+- 2026-10-16 [obby-for-robux] **`mesh publish` uploads as the place's owner** → the showcase place is user-owned but the game is the group's → re-upload a mesh-tool part to the group from its stored source (persistent-meshes.md, "A mesh-tool part to a group asset").
+- 2026-10-16 [obby-for-robux] **A Save to Roblox click can miss** → the File menu stayed open twice → screenshot, click again, and confirm a `Saved new changes` log line newer than the click.
