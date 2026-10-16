@@ -50,6 +50,15 @@ Use open-source libraries rather than hand-rolled ones: Signal, Trove, Timer and
   - A Frame holding a UIListLayout can't take an overlay child, because the layout would place it as an item. Swap those Frames for ImageLabels tagged `Studs`: rule Image `$StudTile`, ScaleType Tile, TileSize 28 px, ImageTransparency 0.8.
   - Archive the old Frames (`OrigParent` attribute) and mark the new ImageLabels `SkinnedFrom = "Frame"`.
   - Buttons and pills have no layout, so give them a child ImageLabel `Studs` tagged `Overlay` instead (full size, ImageTransparency 0.86). Add a corner rule per parent class (`.Btn > .Overlay::UICorner`).
+  - **The parent's UIPadding pushes the overlay too**, so a "full size" overlay only covers the padded content box: a rail button with 0.55 top padding got studs on its bottom third. Cancel the padding with one rule per padded class.
+    - Content size is `1 - padL - padR` wide and `1 - padT - padB` high.
+    - Set `.Btn > .Overlay` Size = `(1/contentW, 1/contentH)` and Position = `(-padL/contentW, -padT/contentH)`.
+    - Check it: in `script run`, compare each overlay's AbsolutePosition and AbsoluteSize with its parent's. They should match within 1.5 px.
+    - Change a class's padding and its overlay rule together.
+  - After the overlay fix, a VR-only `near_edge` at 0 px on a `Studs` overlay is the overlay sitting exactly on its button face. It is a false positive.
+- **Row and title-bar widths must add up.** In a horizontal UIListLayout, the item scales plus `(n-1) × Padding` must fit in `1 - padL - padR`. A Boost row summed to 1.055 of a 0.94 box, so its last button hung past the edge (`near_edge`, then `lopsided` once trimmed).
+  - Give the text column a `::UIFlexItem` with FlexMode Fill. It takes the slack, and the close X lands on the right edge.
+  - A 3 px Border UIStroke draws outside the box. Leave about stroke + 4 px between a button and its bar's edge, and keep the 44 px touch floor in mind on phone_small.
 - **Image icons** are ImageLabels tagged `Icon` with a `UIAspectRatioConstraint`.
   - Give both Size scales non-zero values (FitWithinMaxSize). An X scale of 0 renders 0×0.
   - Upload icons and tiles group-owned (`vfx/upload_group.py`).
