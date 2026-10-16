@@ -112,6 +112,10 @@ themselves is in `ugc-items.md`.
           - `LobbyMusic2` = Monster Smile 117592050297049, both DistrokidOfficial (licensed)
           - `NightCrickets` = Crickets Night 3 9112764573, ProSoundEffects
         - The LocalScript `StarterPlayerScripts.LobbyAmbience` plays the crickets and a two-track playlist, fading both out (2 s) while `Mode == "Obby"`.
+        - VFX textures (2026-10-16): drawn with the `roblox-vfx-art` protex generators and uploaded under the group. The sources are in the game repo's `vfx/textures` (`pack.json`, `ids.json`).
+          - Image ids: firefly_glow 77140598475192, needle_twinkle 102206343218064 (4×4 OneShot), sugar_streak 110412433713908, dust_puff 120763277358314 (4×4), sugar_puff 113684586022213 (4×4), flash_halo 112311996754045, sugar_dot 95763333199029.
+          - Colour-baked sheets (firefly, puffs, flash) need emitter Color white. A streak is drawn along +X: use VelocityParallel, Squash 0, and Size ≈ half the visible length.
+          - The old values are in each emitter's `OrigTexture` / `OrigVFX` attributes. GroundMist keeps the soft smoke texture, because toon puffs read as cotton at 12–22 studs.
         - Music mute: `HUD.Screen.LeftRail.RailRow4.MusicButton` (Btn/Ghost/RailBtn/Round) plus the LocalScript `HUD.MusicToggle`, which sets `SoundService.Music.Volume` to 0 or its `FullVolume` attribute on the client. `Off` tag + "Muted" mean muted; the crickets (Ambience) stay. A muted group sits on top of the per-mode fades, so LobbyAmbience needs no change. A 4th rail row means re-fitting `#LeftRail` (aspect 175/340, MaxSize 175×340, rows 0.2059, padding 0.0588) and lowering it to Y 0.52, or `ui lint` reports it crowding TopCluster on the VR screen.
         - Fireflies come from `Map.Decor.LobbyFX` (four lawn boxes plus the AFK pavilion), using `sparkles_main.dds` at size 0.35–0.55, Brightness 2.5, colour E2FF3D→A8FF4A, raised above the GroundMist. Anything smaller vanishes in the mist, and a higher Brightness washes them white.
       - `Gameplay.Obby.ObbyStart` is skinned with `Skin.CheckpointPlaza` (ObbySkin-style swap: Name, tags and StageId 0 kept), with a rock in `PlatformRocks.Start`.

@@ -22,6 +22,7 @@
   - `playtest walk` pathfinding needs static geometry, and a closed gate gives `NoPath`, so start past it.
 - **Screenshots go stale while the PC is locked** (frames from the PIN screen). If a view hasn't changed, ask the user to unlock.
 - **`studio_target`** routes calls to a second open Studio, e.g. a reference .rbxl.
+- **`asset upload` uploads under the Open Cloud creator, which is a user account here**, not the group. The image id also can't be resolved ("User is not authorized"), and a user-owned private image won't load in a group place. For group-owned images, POST to Open Cloud `assets/v1/assets` with `creationContext.creator.groupId`, then read the Image id from the Decal's asset-delivery content. The game repo's `vfx/upload_group.py` does both (2026-10-16).
 - **`asset search` for sounds** needs `category: "Audio"`; a `type` argument is ignored and you get Models. Prefer the licensed creators (APMOfficial, DistrokidOfficial, ProSoundEffects), and confirm each id with `audio preview` (`loaded: true`, length).
 - **Ignorable / fallbacks**: `[VSC2RBX] ConnectFail` warnings are harmless. Without an image API key, `design generate` fails, so use `design fetch` or `design sketch`.
 
