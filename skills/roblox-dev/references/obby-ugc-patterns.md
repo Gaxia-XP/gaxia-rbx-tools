@@ -21,6 +21,19 @@ themselves is in `ugc-items.md`.
     Use `SortType=1&MaxPrice=0` for free limiteds. Leave about 3–5 s between calls to avoid HTTP 429.
   - Players want aesthetic items ("สวย หล่อ"), not game-themed props. Every publish costs Robux,
     so ask "would people really want this?" before proposing one.
+- Point bonuses (owner, 2026-10-16): small, additive, playtime only. No 2× buffs.
+  - +10% for group members:
+    - The HUD Join button calls `GroupService:PromptJoinAsync` inside a pcall.
+    - Then a throttled `CheckGroup` RemoteFunction re-reads membership on the server with `GetGroupsAsync`, falling back to `IsInGroup`. It retries once after 2 s.
+    - Never trust the client's prompt result.
+  - +10% for 10 minutes per rewarded ad.
+  - Carry bonus fractions per player. Otherwise +10% on 1 point/min floors to 0.
+  - Likes can't be verified by any API, so ask for one in a toast and never reward it.
+- Default redeem price 3000. Sort shop items by price, then by id, so equal prices keep a stable order.
+- Adding a HUD rail row:
+  - Re-fit the rail's StyleSheet: its AspectRatio/MaxSize hold exactly the old row count, so a new row hangs outside.
+  - A long label ("Join +10%") needs a full-row pill (`#X` Size [1,0,1,0] plus `::UIAspectRatioConstraint`). A 48 px round button overflows on phones.
+  - Check with `ui lint screens=["all"]`.
 
 ## Anti-cheat
 - Server only. Zones live as server data in ServerStorage, not as Workspace parts. No `Touched`.
