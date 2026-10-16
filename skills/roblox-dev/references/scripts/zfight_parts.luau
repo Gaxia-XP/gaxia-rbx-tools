@@ -5,6 +5,9 @@
 -- solid: real flicker unless one face is hidden (e.g. both bottoms resting on an opaque floor).
 -- meshCandidates: bounding-box faces of meshes; real only if that mesh has a flat face there
 -- (flat-topped rocks, slabs). Bottoms of props resting on the ground are not visible — ignore.
+-- Known bounding-box-only candidates in the obby: LaunchPadNN x LaunchPadNNTrim (the trim's top is a
+-- ring around the pad), Arch x RuneRing, ShopDeckPlanks x DeckRock. Check a new one by opening the mesh
+-- (AssetService:CreateEditableMeshAsync) and testing whether its faces really cover the other's face.
 local ROOTS = { workspace }            -- narrow to e.g. { workspace.Map, workspace.Gameplay }
 local MIN_AREA = 0.05                  -- sq studs
 local PLANE_TOL = 0.03                 -- studs
