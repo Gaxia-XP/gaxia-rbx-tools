@@ -65,3 +65,7 @@ Use open-source libraries rather than hand-rolled ones: Signal, Trove, Timer and
 - **Close buttons:**
   - A panel's close X becomes `.Danger` red.
   - An acknowledge button ("OK"/"Got it" on a lock/appeal notice) stays `.Ghost`.
+- **`screen_insets` on a modal** (an `IgnoreGuiInset` + DeviceSafeInsets GUI whose panel dodges the top bar with a hand-made `-58` px offset). Switch the GUI to `IgnoreGuiInset = false` + `ScreenInsets = CoreUISafeInsets`, as the HUD has, and drop the offset from the panel.
+  - Keep the dark backdrop full-bleed with an ID rule: Position `(0,0,0,-80)`, Size `(1,0,1,80)`. `ui lint` then reports `off_screen` on that backdrop only, which is intended.
+  - Bleed only a backdrop whose panel is a **sibling**. If the panel is its child (HUD `BoostDim > BoostPanel`), the bleed moves the panel and makes it bigger.
+  - Store `OrigScreenInsets`/`OrigIgnoreGuiInset` on the ScreenGui before you switch (2026-10-17).
