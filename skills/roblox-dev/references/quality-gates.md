@@ -90,6 +90,9 @@ Every gate below came from a real owner complaint. Run the ones that apply to wh
 - An ad or modal disables input behind it: set `Interactable = false` on the root GuiObjects of
   every other ScreenGui, and restore them on close. Also set the backdrop's `Active = true`.
 - Check with `ui lint screens=["all"]`, then `ui inspect` for pixel layout.
+- If `ui lint` reports every element as 0x0 while `AbsoluteSize` is real, its virtual layout broke (seen on 2026-10-16 with an old plugin). Instead:
+  - Measure the label with `TextService:GetTextBoundsAsync` at each screen's button size minus its padding.
+  - A `TextWrapped` set in a style rule may not resolve (`GetStyled` returns false). Set it on the instance.
 
 ## 6. Screenshots and Play state
 - A screenshot showing the HUD or a character means the owner is in Play. Your camera move does
