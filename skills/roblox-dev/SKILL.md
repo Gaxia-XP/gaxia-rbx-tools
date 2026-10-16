@@ -18,10 +18,13 @@ This skill sits on top of the roblox-mcp plugin skills: orchestrator, building, 
 8. **Don't overreach silently.** When a fix forces a change the owner didn't ask for, make the change and say so plainly. Example: raising a pool so a stream connects.
 9. **Run the plausibility check before reporting any visible change**: where does it come from, where does it go, what holds it up, which way does it face, is it the right size, and does it obey its own physics. A waterfall with no source or a chair turned away from its table counts as a bug. See `references/plausibility.md`.
 10. **Follow the production flow** (`references/production-flow.md`): gated phases with written pass criteria, `Placeholder = true` on blockout pieces, MAP-Design.md and a vertical slice before mass-producing models, production models in Blender (Studio part-builds are blockout only), and a fresh-context review of the systems plan before code.
+11. **Follow the working rules on every task** (`references/working-rules.md`): recall memory, read the matching references, turn the owner's lists and mid-turn messages into a checklist, gate the design, never delete without looking, verify (overlaps, lint, plausibility, screenshots, numbers), report, then record (commit, lessons, memory). The owner wants thoroughness over saving credits: never skip a check to save tokens; say so when a check can't run.
 
 ## References: read the one that matches the task
 | Task | File |
 |---|---|
+| **Every task**: start-up, reading the request, design gate, Blender rules, destructive actions, uploads, verification, report format, recording, definition of done | `references/working-rules.md` |
+| Replacing part-built zone art with uploaded meshes: staging, placing an inserted glTF Model, facing, FX kept, rides, glow tints, overlap sweep | `references/art-swap.md` |
 | Smooth or organic props, McpMesh → boxes after restart, Blender, Open Cloud upload, swapping meshes, textures black or grey | `references/persistent-meshes.md` |
 | Waterfalls, streams, flowing water, spouts, splash, Terrain-vs-Part water | `references/water-vfx.md` |
 | A prop buried or floating, measuring ground, raising or tilting, berms, finding what's inside an area | `references/map-fixes.md` |

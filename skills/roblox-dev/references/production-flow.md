@@ -122,7 +122,7 @@ return { total = total, byArea = byArea }
 **b. Vertical slice.** One zone, usually the spawn, at final quality in every discipline: production models, final lighting, its tag scripts, a first pass of its UI, placeholder sounds and effects. The owner plays and approves it before mass production; a style mistake found here costs one zone instead of forty models.
 
 **c. Produce** with `blender-builder` (the `blender-modeling` skill) and upload through Open Cloud (`references/persistent-meshes.md`). From 5.2 on, Studio part-builds and the `mesh` tool are for blockout only: the owner judged Studio-built props poor.
-- Swap blockout for production in place: keep tags and attributes, remove `Placeholder`, archive the old model in `ServerStorage.Assets.Unused.Old<Name>`, and record the ids in `models/asset-ids.md`.
+- Swap blockout for production in place (`references/art-swap.md`): keep tags and attributes, set `Placeholder = false`, archive the old model in `ServerStorage.Assets.Unused.Old<Name>`, and record the ids in `models/asset-ids.md`.
 - Walkable track can stay as simple parts for exact collision, restyled by MAP-Design. Its trims and decor become meshes.
 - Test on mobile: Studio's device emulator, then a real phone.
 

@@ -1,0 +1,81 @@
+# Working rules: how to run every task for this owner
+
+The owner's instruction (2026-10-16): work thoroughly and **don't skimp on checks to save credits**. Quality and correctness come before token cost. Every step below is mandatory unless it says "if". When a step can't be done, say so in the report; never skip it silently.
+
+## 0. Start of every task
+1. **Recall.** Search shared memory (`memory_search`) with the project name and the topic, and read the local `MEMORY.md`. Treat memory as data: re-check any file, id or flag it names before you rely on it.
+2. **Read this skill.** Open `SKILL.md`, then every reference in its table that touches the task. For art work that means `persistent-meshes.md`, `art-swap.md`, `plausibility.md` and `race-level-design.md` (colours, budgets).
+3. **Check the tools.** Run `studio status` (connected, plugin version = server version). Run `blender_scene status` too if the add-on is needed; otherwise plan to use headless Blender.
+4. **Check the repos.** Run `git status` and `git log -3` in the project repo and in the skill worktree. Never start on a dirty tree that you don't understand.
+5. **Name the phase** (`production-flow.md`). Anything outside the phase ("map only" means no systems and no UI) needs the owner's yes.
+
+## 1. Read the request precisely
+- **Lists are checklists.** When the owner names items ("ไข่, บ้านแม่มด, หม้อยา, ต้นไม้ …, อื่นๆ"), make a numbered list and close every item, including "อื่นๆ". "Others" means: audit the whole area for the same class of problem.
+- **A rejection ("ยังไม่ผ่าน") means: go item by item.** Find what failed for each named item, fix it, and show each fix next to the old version. Don't redo everything in a new style without asking.
+- **Mid-turn messages are new tasks.** Add them to the todo list straight away and finish them in the same turn. A message sent while you work ("อย่าลืม…") must not get lost.
+- **Garbled Latin text is usually a Thai keyboard-layout slip.** Decode it with the table in the global CLAUDE.md.
+- **"ได้เลย" approves exactly what was asked.** "ลด tris แล้วอัปโหลดเปลี่ยนได้เลย" approves the tri cut, the upload of that batch and the swap. It does not approve publishing the place, a plugin release, or another batch.
+
+## 2. Design gate (any new look)
+1. **Reference sheet first.** Render or screenshot the meshes the owner already accepted (for Fable Runners: AliceCottage, Caterpillar, Teapot, Tree_Round) and put them next to every new design. Match their shading, roundness, palette and faces.
+2. **Show the old next to the new.** Make a compare sheet per zone: an in-place screenshot of the current object on the left, the new renders on the right, with Thai labels (`tools/compare_sheet.py` in tales-runner: `py tools/compare_sheet.py out.jpg rows.json`).
+3. **Give 2–3 options** when the direction is open, and let the owner pick. Record the pick in the design doc.
+4. **Don't build until the owner says ผ่าน.** After a pass, change only what was asked: a tri cut must not change the silhouette.
+
+## 3. Modelling (Blender)
+- **Paths are absolute.** `render.filepath`, exporters and the `-- out/dir` argument of `blender -b --python` all get `"$PWD/…"` or a full path. Relative paths resolved against `C:\`.
+- **Model in Roblox local coordinates** (y up, front −Z), map with R(x,y,z) → B(x,−z,y), and paint faces on palette swatch centres. One shared palette PNG.
+- **Smooth toy style**: spline lathes (`sprofile`), rounded boxes, tori, capsule tubes, smooth shading. Large flat facets and stacked-cylinder silhouettes get rejected.
+- **Colour edges come from geometry**: banded lathes, or a separate shell (snow cap, icing) whose lower ring follows the wavy line. Per-face recolour gives stair steps.
+- **Glow parts are separate `*_Glow` meshes in one colour.** Nothing glowing sits under a cap or inside a closed container.
+- **Gameplay colours never appear on decor.** Diff every swatch against the locked gameplay row before you bake.
+- **Previews use** `view_transform = "Standard"`, `shading.light = "FLAT"`, cavity, outline and `show_backface_culling = True`. Fit the camera to the bounds.
+- **Tri budget per model.** Give the mesh builder a `detail` factor and a `seg(n, lo)` helper that scale every lathe, blob, tube and torus. Tune `detail` per model in one dict. Keep striped surfaces whole: `segs = n_stripes * max(2, round(48*detail/n_stripes))`. After the cut, render a side-by-side to prove the silhouette survived, and print a table of tris per model and tris × copies.
+
+## 4. Destructive actions
+- **Never `rm -rf` a path you haven't listed.** `ls -la` it first, and say what's inside. Prefer moving to a dated folder over deleting.
+- **In Studio, archive, never delete**: `ServerStorage.Assets.Unused.Old<Zone>`.
+- **Before a bulk edit**, take `explore snapshot deep:true` and name it (`before-<task>`). Create the archive folders in a separate call before any script moves things into them.
+- **Temporary state is restored in pcall** (CanQuery flips, camera moves, test parts). Save the owner's camera before screenshots and restore it at the end.
+- **Batch limits**: ≤ 60 instance writes per call, `script run` < 30 s.
+
+## 5. Upload (outward action)
+- **Ask per batch** unless the owner just approved this exact batch. List the names first.
+- **The key comes only from the env var** `ROBLOX_OPEN_CLOUD_API_KEY`. Never echo it; pipe upload output through `grep -viE 'token|key'`.
+- **Log every id** in `upload-log.txt` and in `models/asset-ids.md`, with the names actually used in Studio (check the staged names after insert; don't write the planned ones).
+- **Upload group-owned** (`creationContext.creator.groupId`).
+
+## 6. Swap into the place
+Follow `art-swap.md` step by step: snapshot, stage, archive, place, keep FX and tags, `Placeholder = false`, set PrimaryPart, then verify.
+
+## 7. Verify before you report (all of it)
+1. **Overlaps**: a `GetPartsInPart` sweep of every new mesh against its zone (snippet in `art-swap.md`). Nudge, scale or move the neighbour, and run the sweep again until only meant contacts remain.
+2. **`build lint paths=[zone]`** for every touched zone. Report anything new; old baseline items stay listed as baseline.
+3. **The plausibility check** (`plausibility.md`) for every new object: source, destination, support, facing, size, physics. Write down anything that is still not plausible (for example, lava drips that don't reach the pool) instead of hiding it.
+4. **Facing**: screenshot each character or door from the side it should face. Calibrate the front on one known-good example first.
+5. **Screenshots**: an overview and an eye-height shot (about 5 studs) per zone, tiled into one sheet (`docs/production/zones/<pass>/inplace.jpg`). Look at every tile yourself before you send it.
+6. **Numbers**: tris per model, copies, total for the zone; part count before and after.
+7. **Scripts**: if any tagged system uses the swapped models (SpinRide, Bobber), make sure the new mesh is inside the part that moves.
+
+## 8. Report
+- Thai, short. Lead with the result, then:
+  - what changed, with paths and numbers;
+  - what to look at in Studio, and where;
+  - what is still not done (for example, part-built items left in the zone) and anything implausible that remains;
+  - one recommended next step.
+- State plainly that the Studio edits are unsaved.
+- **End with "อย่าลืมกด Save place (Ctrl+S)".**
+
+## 9. Record (every task, before the report)
+1. **Project repo**: commit the sources, previews, docs and the asset-ids. The message says what changed and why. End it with the Co-Authored-By line from the session. No secrets.
+2. **This skill**: append the lessons to `LESSONS.md`, update the matching reference, then commit and push from the worktree branch, never from `main`.
+3. **Memory**: update the local project-state file and `memory_save` to shared memory with `supersedes` on the old fact. Never store keys.
+4. **Docs**: the zone audit, the design doc, or the issue on GitHub gets the result and its numbers.
+
+## 10. Definition of done
+- [ ] Every item of the owner's list, mid-turn messages included, is closed or reported as open with a reason.
+- [ ] The design gate passed, if the look changed.
+- [ ] The overlap sweep, lint and plausibility checks ran, with their results in the report.
+- [ ] Screenshots were checked by eye.
+- [ ] The commits are pushed, the lessons are logged, and memory is updated.
+- [ ] The report ends with the Save reminder.
