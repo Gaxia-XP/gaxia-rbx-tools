@@ -4,6 +4,9 @@
 -- same-facing, overlapping triangle pairs INSIDE the mesh (pieces that z-fight with each other).
 -- Works for in-session mesh-tool meshes and for published assets the place's creator owns.
 -- Set PATHS to specific parts, or leave empty to scan one copy of every distinct mesh in Workspace.
+-- Hidden hits to ignore: down-facing faces on the mesh's bottom plane (they rest on the ground) and
+-- overlaps buried inside another piece (plinth/rail ends inside a pillar, beam tops inside a roof slab).
+-- Exact duplicates show as the same pair count for every face direction at one spot: a piece built twice.
 local PATHS = {}                       -- e.g. { workspace.Map.Decor.Lobby.ParkBench01 }
 local MIN_AREA = 1e-3                  -- mesh units²
 
@@ -53,7 +56,7 @@ for _, part in list do
     local cr = (b - a):Cross(c - a)
     if cr.Magnitude > 1e-6 then
       local n = cr.Unit
-      local t ={a=a, b=b, c=c, n=n, d=n:Dot(a)}
+      local t ={a=a, b=b, c=c, n=n, d=n:Dot(a), mn=a:Min(b):Min(c), mx=a:Max(b):Max(c)}
       t.nk = string.format("%d,%d,%d", math.round(n.X * 100), math.round(n.Y * 100), math.round(n.Z * 100))
       t.dk = math.floor(t.d * 200 + 0.5)
       table.insert(tris, t)
@@ -70,7 +73,10 @@ for _, part in list do
       local b = buckets[t1.nk .. "|" .. (t1.dk + dd)] or {}
       for _, i2 in b do
         local t2 = tris[i2]
-        if i2 > i1 and t1.n:Dot(t2.n) > 0.9999 and math.abs(t1.d - t2.d) < 0.003 then
+        -- AABB prefilter first: a flat floor puts thousands of tiles in one plane bucket (timeout without it)
+        if i2 > i1 and t2.mn.X <= t1.mx.X + 1e-3 and t2.mx.X >= t1.mn.X - 1e-3 and t2.mn.Y <= t1.mx.Y + 1e-3 and t2.mx.Y >= t1.mn.Y - 1e-3
+          and t2.mn.Z <= t1.mx.Z + 1e-3 and t2.mx.Z >= t1.mn.Z - 1e-3
+          and t1.n:Dot(t2.n) > 0.9999 and math.abs(t1.d - t2.d) < 0.003 then
           local Q = {Vector2.new(t2.a:Dot(u), t2.a:Dot(v)), Vector2.new(t2.b:Dot(u), t2.b:Dot(v)), Vector2.new(t2.c:Dot(u), t2.c:Dot(v))}
           local ar = clip(P, Q)
           if ar > MIN_AREA then cnt += 1; tot += ar; at = at or t1.a end

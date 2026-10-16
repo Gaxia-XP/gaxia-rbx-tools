@@ -93,6 +93,10 @@ themselves is in `ugc-items.md`.
       - 48 clouds: a sea under the lobby floor (tops ≤ y −6), more up the sides and above the summit
       - Every piece keeps ≥ 25 + half from the ring (r 260). The Halloween Atmosphere (density 0.58, haze 2.8) hides anything past ~180 studs, so don't place backdrop farther out than r ≈ 400.
       - The v1 inner-ring decor went to `ServerStorage.Archive_ObbyV1.RingDecorV1`.
+    - **Lobby + AFK skin (2026-10-16).** Gameplay parts stay where they are and only go invisible (`Transparency 1`, old value in `OrigTransparency`, collision and CFrame untouched); a mesh skin sits on top at the same height:
+      - `Decor.Lobby.LobbyPlaza` over `Lobby.LobbyFloor` (ZoneData reads its CFrame/Size): grass at y −0.1, flagstone tops at y 0, an avenue from the spawn (−Z), a boulevard along X to the AFK and obby gates, a ring plaza (r 23.5), and a kerb rim.
+      - `Decor.AFKLounge.AFKPavilion` over `AFKZone` (the floor and 5 walls are now invisible colliders; AFK detection is still the ServerStorage box): a plank deck with its top at 0.2, a stone plinth and picket fence 6 tall matching the colliders, stone pillars, and a gable tent roof (eaves y 9, ridge 16.5) in purple/orange stripes. `AFKSign` hangs on the east gable at (−39.08, 11.9, 0).
+      - Sign canvases keep their names, since WorldSigns finds `Board`, `StockBoard` and `AFKSign` by name anywhere. Frames (`GateSignpost` ×2, `StockBoardFrame`) swallow the board ends by 0.02 and overlap the top and bottom by 0.02. The old grey posts are in `ServerStorage.Archive_LobbyV1`.
     - Rectangular islands (beams, alley, laser walkway) scale the cap per axis; rocks scale `(w, √(w·d), d)/base`. Laser gates get two `LaserPost` meshes at ±(GateWidth/2 + 0.45), pink stripe facing in.
 - Older v1 layout: about 12 platforms each, 5 per floor, 3 ring floors. Every hop needs a jump.
 - Gaps by difficulty:
