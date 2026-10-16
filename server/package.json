@@ -1,6 +1,6 @@
 {
   "name": "roblox-mcp-server",
-  "version": "7.14.2",
+  "version": "7.14.3",
   "type": "module",
   "private": true,
   "main": "server.mjs",
