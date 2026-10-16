@@ -5,6 +5,9 @@
   - `write` takes `items:[{parent,name,type,source}]`.
   - Read source with `explore read_script`.
 - **`script run`** has a 30 s timeout. Keep `task.wait` and loops well under it; split long jobs.
+  - A run that errors is rolled back whole: a half-done archive/build leaves nothing behind (2026-10-16). Do the one-time setup (archive, templates) in its own run, then the build.
+  - Setting `.Source` from a string built at runtime trips the `remote_code` approval. For a big generator, `script write` it once as a ModuleScript in ServerStorage and run `require(module:Clone())()` (the clone dodges the require cache after a rewrite).
+  - With an old plugin, `script edit` fails ("no script_edit_preview"): rewrite the whole file with `script write`.
 - **Write batches**: keep each under ~60 instances. One huge batch stalled Studio and disconnected the plugin for 13 min. The user recovers it with Resume in the Roblox MCP panel.
 - **`mesh info` / `mesh restore`** outputs run past 50k chars, so scope them by path. `mesh edit` works only on `mesh`-tool parts.
 - **Playtests**:
@@ -23,6 +26,7 @@
 - `PlayerGui` isn't readable from a server-side run.
 - `x:Method and y` without call parentheses is a compile error.
 - **CanQuery-false parts are invisible to Raycast and `GetPartBoundsInBox`**. This includes decor and EditableMesh/McpMesh parts. Set `CanQuery` true for the pass, then restore it, or use an AABB scan (see map-fixes.md).
+- **Tagged copies in ServerStorage are still returned by `CollectionService:GetTagged`.** Archives and templates of tagged gameplay parts (Checkpoint, KillBrick, PassStand...) get picked up by server services that don't filter on `IsDescendantOf(workspace)`. Strip the tags and keep them in an `ArchivedTags` attribute; templates get their tags back when cloned.
 - **ZonePlus signals don't work with Trove**: Trove says "did not receive a signal", and they have no `:Once`. Connect to the signals directly and `trove:Add(zone)`.
 
 ## Machine

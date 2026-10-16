@@ -73,7 +73,13 @@ themselves is in `ugc-items.md`.
     most about 1 ordinal.
 
 ## Obby layout
-- Long checkpoints: about 12 platforms each, 5 per floor, 3 ring floors. Every hop needs a jump.
+- **v2 layout (owner, 2026-10-16): 50 stages, 15 per ring lap, rebuilt from scratch.** A spiral of radius 260 rising 70 studs per lap; each stage is a 24° arc (~109 studs) of 4–9 pieces ending on a 16×16 `CheckpointPad` (plain Part, untagged) with the invisible `Checkpoint` trigger 0.9 under its top. Stage models carry `StageId`, `Zone` (= lap, 1–4), `Difficulty` (Easy 1–10, Medium 11–25, Hard 26–50), `Gen = "v2"`.
+  - Built by `ServerStorage.ObbyTemplates.ObbyGenerator` (run `require(...ObbyGenerator:Clone())()`). It clones the tagless templates beside it, fits each stage exactly between two pads by bisecting the gap fraction inside the difficulty's gap range, adds hops when too short, and drops the last feature when too long.
+  - Mechanics enter one at a time: tiles 4, conveyor 6, spinner 8, mover 12, updraft 16 (+10 rise, 8×13×8 volume 40% across the gap), launch 28 (LaunchVelocity solved for vy 70 to the landing pad's centre). A launch takes ~45 studs, so pair it with at most one short feature.
+  - A re-run destroys every `Gen=v2` stage **and the PassStands / ShopStalls placed inside them**. Copies sit in `ObbyTemplates.StageProps` (`PlacedIn` attribute); put them back after a re-run.
+  - Checkpoint points ramp 5 → 25 per stage (`GameConfig.Points.CheckpointByStage`, 750 total). AntiCheat `MinStageSeconds` dropped to 3/3/2.5 and `MaxPointsPerHour` rose to 1500 for the shorter stages.
+  - The 15 v1 stages, their PadRocks/Banners and the Water_ zones are in `ServerStorage.Archive_ObbyV1` (tags kept in `ArchivedTags`).
+- Older v1 layout: about 12 platforms each, 5 per floor, 3 ring floors. Every hop needs a jump.
 - Gaps by difficulty:
   - Easy: 4.5–6 studs
   - Medium: 6–7.5 studs
