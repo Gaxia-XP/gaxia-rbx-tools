@@ -87,6 +87,12 @@ themselves is in `ugc-items.md`.
     - Published 2026-10-16 (owner OK), 683 copies re-pointed with ApplyMesh. After a re-run of ObbySkin the new clones already carry the published MeshId.
     - **Checkpoint arches (owner pick "ซุ้มประตูโค้ง", built 2026-10-16).** `ObbyTemplates.ArchPlacer` (run after ObbySkin) puts `Skin.CheckpointArch` (stone arch from `art/blender/CheckpointArchV2.blend`, opening 11 wide × 14.7 high) on each pad's entry edge (pad-local z +6.6), medallion facing the arriving player, with a Neon `RuneRing` and an invisible `BannerFace` (Front toward the player) in `Map.Decor.CheckpointArches.CheckpointBanner_NN` (`StageId`), which WorldSigns fills with the stage number. Jack-o'-lanterns go in `Seasonal_Halloween.ArchPumpkins`. It skips anything that would overlap a PassStand/ShopStall.
       - Nothing collides: the last piece of 16 stages reaches past the opening, so solid pillars would catch diagonal jumps onto the pad. Check `|x|` of the last piece's corners in pad space before adding colliders to a gate.
+    - **Sky decor (2026-10-16).** `ObbyTemplates.SkyDecor` builds `Map.Decor.Sky`, with all pieces non-colliding and non-query:
+      - 6 wizard towers with Neon windows on islands at r ≈ 350
+      - 16 floating islands: 8 at r 290–330 + half, 8 inside at r 150–225, some with dead trees and graves in `Seasonal_Halloween.IslandProps`
+      - 48 clouds: a sea under the lobby floor (tops ≤ y −6), more up the sides and above the summit
+      - Every piece keeps ≥ 25 + half from the ring (r 260). The Halloween Atmosphere (density 0.58, haze 2.8) hides anything past ~180 studs, so don't place backdrop farther out than r ≈ 400.
+      - The v1 inner-ring decor went to `ServerStorage.Archive_ObbyV1.RingDecorV1`.
     - Rectangular islands (beams, alley, laser walkway) scale the cap per axis; rocks scale `(w, √(w·d), d)/base`. Laser gates get two `LaserPost` meshes at ±(GateWidth/2 + 0.45), pink stripe facing in.
 - Older v1 layout: about 12 platforms each, 5 per floor, 3 ring floors. Every hop needs a jump.
 - Gaps by difficulty:
