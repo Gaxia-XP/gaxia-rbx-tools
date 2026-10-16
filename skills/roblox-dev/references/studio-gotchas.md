@@ -8,7 +8,7 @@
 - **`script run`** has a 30 s timeout. Keep `task.wait` and loops well under it; split long jobs.
   - A run that errors is rolled back whole: a half-done archive/build leaves nothing behind (2026-10-16). Do the one-time setup (archive, templates) in its own run, then the build.
   - Setting `.Source` from a string built at runtime trips the `remote_code` approval. For a big generator, `script write` it once as a ModuleScript in ServerStorage and run `require(module:Clone())()` (the clone dodges the require cache after a rewrite).
-  - With an old plugin, `script edit` fails ("no script_edit_preview"): rewrite the whole file with `script write`. Then `require(module:Clone())` it in a `script run` and print a few keys, including any non-ASCII ones (→, ·, emoji), to prove the copy survived.
+  - With an old plugin, `script edit` fails ("no script_edit_preview"): rewrite the whole file with `script write`. Don't route around it with `ScriptEditorService:UpdateSourceAsync` in `script run`: that trips `remote_code`, and this owner declined it (2026-10-17). Then `require(module:Clone())` it in a `script run` and print a few keys, including any non-ASCII ones (→, ·, emoji), to prove the copy survived.
   - `ui build mode:"structure" merge` gives a new row LayoutOrder 0, so under `SortOrder.LayoutOrder` it jumps to the top. Set `LayoutOrder` after the build.
   - The `:Clone()` trick breaks a module that requires its siblings (`AntiCheat.ZoneData`: "Requested module experienced an error"). Require the original (unedited modules don't need the clone).
 - **Write batches**: keep each under ~60 instances. One huge batch stalled Studio and disconnected the plugin for 13 min. The user recovers it with Resume in the Roblox MCP panel.

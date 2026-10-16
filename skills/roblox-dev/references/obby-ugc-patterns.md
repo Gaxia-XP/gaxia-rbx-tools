@@ -203,6 +203,8 @@ themselves is in `ugc-items.md`.
   set. Their prompt, sign and rig then stream in whole.
 - Developer products: each `productHandlers` entry in ShopService returns whether it granted
   something. `false` means `NotProcessedYet`, and the receipt is retried on a later join.
+  The table is empty now: the owner dropped Skip Stage (2026-10-17). Don't propose stage skips.
+  `ProcessReceipt` stays bound for future products.
 - **Pass pedestals (owner, 2026-10-17):** each game pass sells from a pedestal with the item
   floating over it, for Robux or for points.
   - Contract: Model tagged `PassStand` (Atomic), attribute `FeaturedPass`; `Pedestal` (the lobby
@@ -223,8 +225,10 @@ themselves is in `ugc-items.md`.
   - Equip: set `MoveBuff` first, then WalkSpeed/JumpHeight (base × the anti-cheat's buff
     multiplier). Unequip: reset the speed now and `MoveBuff = "None"` 2 s later (token-guarded).
     On CharacterAdded reset `MoveBuff`.
-  - The anti-cheat multiplies the humanoid's own WalkSpeed by the buff again (28 × 1.75 allowed).
-    That is lenient, not wrong; don't "fix" it without the owner.
+  - Every anti-cheat check multiplies by `ctx.buff`, so `sampleOne` divides it back out:
+    `walkSpeed = max(humanoid.WalkSpeed, base * buff) / buff` (same for JumpHeight). Without it
+    the coil's own 28 got × 1.75 again (49 allowed; fixed with the owner's OK, 2026-10-17).
+    Any new buff that raises humanoid values needs no extra anti-cheat change.
   - Effects that every player should see (trail, sparkles, glow) go inside the Handle: they
     replicate with the equipped Tool and stop rendering in the Backpack.
   - Upright held item: `Tool.Grip = CFrame.new(0, gripY - Size.Y/2, 0) * CFrame.Angles(-90°, 0, 0)`.
