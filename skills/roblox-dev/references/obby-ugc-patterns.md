@@ -123,7 +123,7 @@ themselves is in `ugc-items.md`.
         - Music mute: `HUD.Screen.LeftRail.RailRow4.MusicButton` (Btn/Ghost/RailBtn/Round) plus the LocalScript `HUD.MusicToggle`, which sets `SoundService.Music.Volume` to 0 or its `FullVolume` attribute on the client. `Off` tag + "Muted" mean muted; the crickets (Ambience) stay. A muted group sits on top of the per-mode fades, so LobbyAmbience needs no change. A 4th rail row means re-fitting `#LeftRail` (aspect 175/340, MaxSize 175×340, rows 0.2059, padding 0.0588) and lowering it to Y 0.52, or `ui lint` reports it crowding TopCluster on the VR screen.
         - Fireflies come from `Map.Decor.LobbyFX` (four lawn boxes plus the AFK pavilion), using `sparkles_main.dds` at size 0.35–0.55, Brightness 2.5, colour E2FF3D→A8FF4A, raised above the GroundMist. Anything smaller vanishes in the mist, and a higher Brightness washes them white.
       - `Gameplay.Obby.ObbyStart` is skinned with `Skin.CheckpointPlaza` (ObbySkin-style swap: Name, tags and StageId 0 kept), with a rock in `PlatformRocks.Start`.
-      - Sign canvases keep their names, since WorldSigns finds `Board`, `StockBoard` and `AFKSign` by name anywhere. Frames (`GateSignpost` ×2, `StockBoardFrame`) swallow the board ends by 0.02 and overlap the top and bottom by 0.02. The old grey posts are in `ServerStorage.Archive_LobbyV1`.
+      - Sign canvases keep their names, and every sign surface carries the tag `WorldSign` (since 2026-10-17; streaming). WorldSigns takes the tagged parts and picks the sign type by name (`Board`, `StockBoard`, `AFKSign`, PassStand `Display`, `BannerFace`). A new sign part needs the tag. ArchPlacer tags the banners it builds. Frames (`GateSignpost` ×2, `StockBoardFrame`) swallow the board ends by 0.02 and overlap the top and bottom by 0.02. The old grey posts are in `ServerStorage.Archive_LobbyV1`.
     - Rectangular islands (beams, alley, laser walkway) scale the cap per axis; rocks scale `(w, √(w·d), d)/base`. Laser gates get two `LaserPost` meshes at ±(GateWidth/2 + 0.45), pink stripe facing in.
 - Older v1 layout: about 12 platforms each, 5 per floor, 3 ring floors. Every hop needs a jump.
 - Gaps by difficulty:
@@ -198,6 +198,11 @@ themselves is in `ugc-items.md`.
   - it contains a Part `ShopPrompt`
   - that Part holds a ProximityPrompt `OpenShop`
   - the shop controller opens the modal when this prompt triggers
+- The `ShopStall`, `PassStand` and `FeaturedDisplay` models (and the ShopStall template in
+  `ServerStorage.Assets.Props`) are `ModelStreamingMode = Atomic`, with `OrigModelStreamingMode`
+  set. Their prompt, sign and rig then stream in whole.
+- Developer products: each `productHandlers` entry in ShopService returns whether it granted
+  something. `false` means `NotProcessedYet`, and the receipt is retried on a later join.
 - An ad overlay disables all other GUIs (`Interactable = false`) while it plays.
 - Full-screen GUIs ignore the GUI inset.
 - Keep all UI strings in a UIStrings module so they can be localised.

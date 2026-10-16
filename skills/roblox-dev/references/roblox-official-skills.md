@@ -108,7 +108,9 @@ summary: when each one applies, what we took from it, and how it bends to the ow
   - **FAIL 3**: `ProgressService.SkipStage` returns `false` at the last stage, and the handler
     ignores it, so the receipt is Granted with no skip;
   - warning: the receipt record is written after the grant; a failed write is only warned about.
-  - Reported to the owner; the fix is money code and needs the owner's OK.
+  - Fixed the same day with the owner's OK: handlers return a boolean, and `false` returns
+    `NotProcessedYet`. The player is told "You're already on the last stage, so this skip wasn't
+    used." Re-run: one assigner, no `PromptProductPurchaseFinished`, every non-grant deferred.
 
 ## Streaming (from rbx-convert-to-streaming) — Free UGC Obby + AFK has `StreamingEnabled` ON
 - **Client-script checklist.** Apply it to every LocalScript that touches Workspace:
@@ -129,7 +131,10 @@ summary: when each one applies, what we took from it, and how it bends to the ow
   - Call `player:RequestStreamAroundAsync(target, 5)` first, every time.
   - Prefetch early, for example when a menu opens.
   - If the prefetch times out, move anyway.
-  - The anti-cheat grace window must cover the yield.
+  - Open the anti-cheat grace window after the yield, not before it. Re-check the character
+    first, since it may have died or respawned. Quality gate 10 has the order.
+  - Done in this game on 2026-10-17: a `prefetch` helper in ProgressService before spawn
+    placement, TravelTo and SkipStage. Ad respawn and the AFK rejoin go through spawn placement.
 - **ModelStreamingMode:**
   - Set it on templates; clones inherit it.
   - Atomic: interactive models (prompts, constraints, movers, PrimaryPart + 2 welds). Never mark a

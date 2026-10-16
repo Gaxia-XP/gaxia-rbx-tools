@@ -169,6 +169,10 @@ Every gate below came from a real owner complaint. Run the ones that apply to wh
   - no durable `PurchaseId` record;
   - more than one `ProcessReceipt` assignment.
 - Fixes are money code: show them to the owner first.
+- The fix pattern: every product handler returns a boolean, and `false` (nothing given, e.g. a
+  skip bought just before the last stage) returns `NotProcessedYet`, never `PurchaseGranted`.
+- `script lint rules:["receipts"]` runs these checks on a current plugin. An old plugin answers
+  "unknown command: asset_collect": grep by hand instead.
 - See `roblox-official-skills.md` for the full list, and for this game's first result.
 
 ## 10. Streaming-safe client code (when `Workspace.StreamingEnabled` is on)
@@ -176,6 +180,13 @@ Every gate below came from a real owner complaint. Run the ones that apply to wh
   - `GetTagged` paired with the Added and Removed signals;
   - world references guarded with `.Parent` checks;
   - no yields on the startup path;
-  - no workspace `DescendantAdded`.
-- Every server-side character move calls `RequestStreamAroundAsync(target, 5)` first, inside the
-  anti-cheat grace window.
+  - no workspace `DescendantAdded`. Tag the target parts instead, and add the tag in the
+    generator that builds them too, or a rebuild drops it.
+- Every server-side character move calls `pcall(player.RequestStreamAroundAsync, player, pos, 5)`
+  first. Order: prefetch, re-check that the character is still alive and the same, then
+  GraceTeleport, pivot, and OnRespawn.
+  - Don't open the grace window before the yield: it would blind the anti-cheat for up to 5 s.
+  - A paid or progress move (a skip) changes the stage after the yield, in one step with the
+    pivot. Otherwise the anti-cheat sees the new stage at the old spot.
+- Small interactive models (prompts, rigs, signs on a stand) get `ModelStreamingMode = Atomic`,
+  with the old value in `OrigModelStreamingMode`. Never use Atomic on a stage or a map folder.
