@@ -102,6 +102,13 @@ themselves is in `ugc-items.md`.
   - Checkpoint points ramp 5 → 25 per stage (`GameConfig.Points.CheckpointByStage`, 750 total). AntiCheat `MinStageSeconds` dropped to 3/3/2.5 and `MaxPointsPerHour` rose to 1500 for the shorter stages.
   - After the GC rescale (2026-10-17) checkpoints ramp 16 → 82 (2,450 total), and `MaxPointsPerHour` is 4500. The legit ceiling is about 3,230/h: obby 6/min × 1.5 = 540, plus all checkpoints, plus 3 ads × 80. Recompute it whenever a rate, bonus or reward changes.
   - The 15 v1 stages, their PadRocks/Banners and the Water_ zones are in `ServerStorage.Archive_ObbyV1` (tags kept in `ArchivedTags`).
+  - **v3 themed stages (owner 2026-10-17: "50 stages but all the same").** Owner picked: a theme per lap, ~8 new mechanics, a set-piece every 5 stages, routes that aren't straight; samples first. The generator only recombines 15 features on small identical tiles in a line, so variety comes from hand-built stages instead:
+    - `art/stage-v3/build_v3_stages.luau` (one `script run`) rebuilds Stage03–05 (lap 1 "Pumpkin Patch & Graveyard") from sculpted pieces in `ObbyTemplates.Skin3`: pumpkin-cap hops, a mushroom launch onto a hay stack, ghost stones, a graveyard **fork** (swinging axes on a stone walkway, or coffin lids on the easy side, both `Required=false`, rejoining on a hub), and a **giant pumpkin climb** (leaf ledges spiralling up, a lid summit, caps down). Keeps CheckpointPad, Checkpoint and PassStands; old pieces and PlatformRocks go to `ServerStorage.Archive_ObbyV2.<Stage>`. Stage models get `Gen = "v3"`, `Theme`, `OrigGen`, `OrigSignature`.
+    - ObbyGenerator keeps any stage left after it destroys the v2 ones and chains the next stage from its pad; ArchPlacer builds arches for v2 and v3; ObbySkin skips v3.
+    - The script prints every edge-to-edge gap and rise; keep them inside the difficulty's gap range (Easy samples: 2.2–5.8). Then the zone probe: a fork's branches are non-Required, so the stage's `n` drops to the trunk pieces.
+    - Decorative meshes that only look walkable (leaves, the giant pumpkin) are `CanCollide` off in `Map.Decor.StageArt.<Stage>`; invisible Parts under their walkable tops are the `ObbyPlatform`s. A mesh's bounding box would make an invisible wall under a leaf.
+    - Pieces laid along the ring curve: equal boxes placed end to end overlap at the inner corners (0.46 sq studs per joint on 6-long stones at r 255). Shorten them 2–3 % (5.85 for 6) or `zfight_parts` flags the coplanar tops.
+    - Clones of an unpublished mesh-tool part render in Edit (they share its source) but carry no `McpMeshAsset`, so `apply_mesh_copies.luau` (keyed by asset id) can't find them. After `mesh publish`, re-point them by `McpMeshId`: `copy:ApplyMesh(template)`, then restore Size/CFrame.
   - **Island skin (owner: "no dumb parts", 2026-10-16).** `ObbyTemplates.ObbySkin` (`require(...ObbySkin:Clone())(ids or nil)`) swaps each gameplay Part for a Blender mesh from `ObbyTemplates.Skin` with the same Name, CFrame, Size, flags, tags, attributes and children, and Box collision, so tops and the anti-cheat stay exact. The old Parts go to `ServerStorage.SkinBackup.<Stage>` (tags in `ArchivedTags`). Re-run it after the generator.
     - Islands: `CapS` (≤7 wide, designed at 5) / `CapL` (10), Sand, lap colours A8EDA0 / 9CC6FF / C9AEFF / FFBCDB (Sand darkens, so lighter than the floor colours). Pads: `CheckpointPlaza` (vertex-coloured flagstones + gold rim, Limestone). Tiles: `CrystalTile`, Glass, keeps colour and Transparency 0.2. Conveyors: `ConveyorBelt`, arrows point to local +Z, so only for `Speed < 0` and width 5. Movers keep their blue.
     - Rocks (`RockS1-3`, `RockL1-2`, Rock material) hang under islands and pads, top at the cap's centre height, in `Workspace.Map.Decor.PlatformRocks.<Stage>`: outside the stage models, because ProgressService unions every BasePart of a stage. CanCollide/CanQuery/CanTouch off; a mover's rock is unanchored, massless and welded.
@@ -216,6 +223,20 @@ themselves is in `ugc-items.md`.
 - The server opens a fall-grace window after contact (`BoostGraceSeconds`).
 - Cosmetics (VFX, sound, trajectory preview) live in a separate LocalScript. It hooks a Signal that
   the mechanics client fires.
+- A LaunchPad can sit on a sculpted piece: an invisible, non-colliding `LaunchPadNN` Part on its flat
+  top (the v3 mushroom). PadFXClient still draws its plate and arc there.
+
+## Mechanics (server-driven, HazardService)
+- KillBrick, Spinner (`RPM`), MovingPlatform / MovingHazard (`MoveOffset`, `MovePeriod`), Conveyor
+  (`Speed`), DisappearingTile (`OnTime`, `OffTime`) — see the v2 layout notes.
+- **Pendulum (2026-10-17):** tag `Pendulum` on an anchored part, attributes `SwingPivot` (Vector3,
+  world hinge), `SwingAxis` (Vector3, world), `SwingAngle` (degrees), `MovePeriod` (s per full swing),
+  optional `SwingPhase` (0–1). Swung with BulkMoveTo about the pivot; add `KillBrick` and CanCollide off
+  for a blade. The v3 axes hang 13.6 above the walkway (blade 0.69 above it), axis = ring tangent so
+  they sweep across the path, 40° / 3 s, the second at phase 0.5.
+- **GhostPlatform (2026-10-17, client cosmetic):** tag `GhostPlatform`. `GhostPlatformClient` fades the
+  part's LocalTransparencyModifier to 0.88 beyond 18 studs and to 0 within 7. Always solid; give it the
+  normal ObbyPlatform attributes.
 
 ## Shops and UI
 - There is no Shop button on the HUD. Shops are physical stalls:
