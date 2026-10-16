@@ -203,6 +203,32 @@ themselves is in `ugc-items.md`.
   set. Their prompt, sign and rig then stream in whole.
 - Developer products: each `productHandlers` entry in ShopService returns whether it granted
   something. `false` means `NotProcessedYet`, and the receipt is retried on a later join.
+- **Pass pedestals (owner, 2026-10-17):** each game pass sells from a pedestal with the item
+  floating over it, for Robux or for points.
+  - Contract: Model tagged `PassStand` (Atomic), attribute `FeaturedPass`; `Pedestal` (the lobby
+    PedestalMesh, already published, scaled) and a `GlowRing` in the item's colour;
+    `FloatingItem` (a clone of the Tool's Handle, anchored, tag `DecorSpin` with `SpinAxis = "Y"`,
+    `BobHeight`); `PromptPart` with `BuyPass` (E, Robux) and `BuyPoints` (F, hold 0.6 s,
+    `UIOffset` (0, 72) so the two prompts don't overlap); `Display`, an invisible plate above the
+    item tagged `WorldSign`, signed on both faces with the name and "49 R$ · 1,500 pts".
+  - Prompt texts come from the config at bind time (`GameConfig.PassPointPrices`, and the Robux
+    price from `GetProductInfo(id, Enum.InfoType.GamePass)`), never hard-coded in the world.
+  - Points path: throttle → distance → already owned (pass or `data.unlocks`) → `Spend` →
+    `data.unlocks[name] = true` → Save → give. Points unlocks are not Game Passes.
+  - Place it on the pad's free side, clear of the arch pumpkins (pad-local x 5.5, z −0.8,
+    4.4 wide here), and check it from the approach view.
+- **Held buff items (coils):** Tools in `ServerStorage.Tools.<name>` with attribute `CoilBuff`.
+  - Give to the Backpack now and to `StarterGear` for respawns. Watch the character's
+    ChildAdded/ChildRemoved on the server (an equip replicates), not per-clone events.
+  - Equip: set `MoveBuff` first, then WalkSpeed/JumpHeight (base × the anti-cheat's buff
+    multiplier). Unequip: reset the speed now and `MoveBuff = "None"` 2 s later (token-guarded).
+    On CharacterAdded reset `MoveBuff`.
+  - The anti-cheat multiplies the humanoid's own WalkSpeed by the buff again (28 × 1.75 allowed).
+    That is lenient, not wrong; don't "fix" it without the owner.
+  - Effects that every player should see (trail, sparkles, glow) go inside the Handle: they
+    replicate with the equipped Tool and stop rendering in the Backpack.
+  - Upright held item: `Tool.Grip = CFrame.new(0, gripY - Size.Y/2, 0) * CFrame.Angles(-90°, 0, 0)`.
+  - Colours the owner fixed: Speed = red, Gravity (key `JumpCoil`) = blue.
 - An ad overlay disables all other GUIs (`Interactable = false`) while it plays.
 - Full-screen GUIs ignore the GUI inset.
 - Keep all UI strings in a UIStrings module so they can be localised.

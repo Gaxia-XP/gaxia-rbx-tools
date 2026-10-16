@@ -4,6 +4,7 @@
 - **`script`** actions are `write`, `edit`, `check` and `run`.
   - `write` takes `items:[{parent,name,type,source}]`.
   - Read source with `explore read_script`.
+- **`script check`** takes one `path` per call; a `paths` list is refused ("missing `source` or `path`").
 - **`script run`** has a 30 s timeout. Keep `task.wait` and loops well under it; split long jobs.
   - A run that errors is rolled back whole: a half-done archive/build leaves nothing behind (2026-10-16). Do the one-time setup (archive, templates) in its own run, then the build.
   - Setting `.Source` from a string built at runtime trips the `remote_code` approval. For a big generator, `script write` it once as a ModuleScript in ServerStorage and run `require(module:Clone())()` (the clone dodges the require cache after a rewrite).
