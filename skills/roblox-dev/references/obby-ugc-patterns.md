@@ -117,3 +117,17 @@ themselves is in `ugc-items.md`.
   effects.
 - `playtest run` shares its VM with the server, so `require` works there. `script run` runs in
   Edit mode; never require DataStore modules from it.
+
+## Seasonal themes (Halloween 2026-10-16)
+- Follow the competitor's lead on seasons: a 🎃 tag in the title, then the look, then the item lineup. Ask the owner before changing the title, because it's a live game setting.
+- Make every seasonal change **reversible**:
+  - Back up the Lighting properties as attributes, plus clones of Sky, Atmosphere and the effects and the Terrain cloud settings, in `ServerStorage.Seasonal.Default`. Set `Seasonal.Active = "<season>"`.
+  - Seasonal props go in `Workspace.Map.Decor.Seasonal_<Season>`, tagged `Seasonal_<Season>`.
+  - When you change an existing part, store its original value in a `Seasonal_Orig<Prop>` attribute.
+- The owner picked spooky night:
+  - Lighting: ClockTime 21.5, Brightness 1.6, Ambient #2E2840, OutdoorAmbient #5A5585, ExposureCompensation 0.3.
+  - Atmosphere: Density 0.32, Offset 0.2, Color #5B4687, Decay #24163F, Haze 1.2, Glare 0.
+  - Sky: the default sky textures, StarCount 5000, MoonAngularSize 24.
+  - Effects: Bloom threshold 1.0 so Neon glows; SunRays off; ColorCorrection tint #EDE4FF.
+  - Street lamps get an orange PointLight (Range 18).
+  - Check on a phone-sized screenshot that platforms are still readable.
