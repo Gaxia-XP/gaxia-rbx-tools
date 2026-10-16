@@ -120,6 +120,11 @@ Every gate below came from a real owner complaint. Run the ones that apply to wh
   - Don't use `*Studio*`: it also matches `RobloxStudioInstaller_*.log`.
   - Don't trust LastWriteTime: Studio's log can show a timestamp hours old while it is still being
     written. Grep every Studio log.
+  - Each Studio window writes its own log. With two places open, the newest log may belong to the
+    other place, so match the place name in the `Saved new changes in "<place>"` line.
+  - To find the menu on a second monitor, use `view screenshot source="screen"` with a `region`
+    around the window's top-left (window coordinates can be negative). Save to Roblox is about
+    46 px right and 246 px down from File at 100% scaling.
   - When you poll, wait for a `Saved` line whose timestamp is later than the click. An older save
     in the same log stops the loop early, and the check looks like a failure (2026-10-15).
   - If the owner is playing the Roblox client on the other monitor, File→Save still works. Leave
