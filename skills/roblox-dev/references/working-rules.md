@@ -41,6 +41,10 @@ The owner praised this loop and asked that the skill keep it. Before any compare
 - **Gameplay colours never appear on decor.** Diff every swatch against the locked gameplay row before you bake.
 - **Previews use** `view_transform = "Standard"`, `shading.light = "FLAT"`, cavity, outline and `show_backface_culling = True`. Fit the camera to the bounds.
 - **Tri budget per model.** Give the mesh builder a `detail` factor and a `seg(n, lo)` helper that scale every lathe, blob, tube and torus. Tune `detail` per model in one dict. Keep striped surfaces whole: `segs = n_stripes * max(2, round(48*detail/n_stripes))`. After the cut, render a side-by-side to prove the silhouette survived, and print a table of tris per model and tris × copies.
+- **Open shells (boats, shoes, bowls)**: loft U-sections `(z, width, top, depth)` into an outer wall, an inner wall and a rim. Close the back end with a transom (`cap_start`), or the side walls stand up like a scoop: an open-heeled slipper read as a slide until the heel was capped. Check every shell from the side.
+- **Ribbed lathes next to features**: lobes centre at multiples of 360°/n. Put doors and windows on a lobe centre (no extra rotation); a lobe crease through the door looks broken.
+- **A cap that hugs a body** (moss on a rock, icing on a bun): build its own surface on the body's ellipsoid, ~6 % out, with a wavy lower ring and a last ring folded back inside. A scaled copy with `flat_bottom` grows a flat brim, because the clip flattens the lower half into a disc. Separate flat patches read as scattered leaves.
+- **Close-up cameras for small details** (a frog on a root, a mooring rope, flowers in a bush). Put the eye outside the object's spread; a camera inside the roots shows only roots.
 
 ## 4. Destructive actions
 - **Never `rm -rf` a path you haven't listed.** `ls -la` it first, and say what's inside. Prefer moving to a dated folder over deleting.
