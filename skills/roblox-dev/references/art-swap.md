@@ -73,3 +73,9 @@ end
 - Screenshots: overview and eye height per zone, tiled into `inplace.jpg`. Judge every Neon tint in these shots: Neon shifts hue (violet → pink/magenta, cyan → white), so deepen and re-shoot until it reads, and keep it off the locked gameplay colours. Restore the owner's camera.
 - List what in the zone is still part-built (in this pass: carousel horses, charred trees, obsidian cubes, torches, snowmen, the ferris wheel, kiosks, a popcorn cart). Those are the next batch, not forgotten work.
 - Commit the layout, ids, previews and doc update in the project repo; log the lessons here; remind the owner to save.
+
+## Re-skinning a mesh with the same geometry (texture or shading bake)
+When the new upload has the same bounds and origin as the mesh in place (a re-bake, a recolour), skip the placement maths: `target:ApplyMesh(stagedMeshPart)` swaps MeshId and TextureID and keeps name, CFrame, size, colour, collision flags, tags, attributes and children. Compare `MeshSize` of old and new first.
+- **ApplyMesh copies CollisionFidelity from the source.** Assigning `CollisionFidelity` from a script silently does nothing, so build the source with the fidelity you need: `AssetService:CreateMeshPartAsync(meshId, {CollisionFidelity = Enum.CollisionFidelity.Hull})`, then `ApplyMesh` from it.
+- Archive a copy of each old part before the swap; strip its tags (keep them in an `ArchivedTags` attribute) so tag-driven scripts don't pick up the archive.
+- Prove it with a deep snapshot diff: only TextureID should change.
