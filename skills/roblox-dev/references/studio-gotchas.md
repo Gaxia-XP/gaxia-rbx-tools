@@ -23,7 +23,16 @@
 - `PlayerGui` isn't readable from a server-side run.
 - `x:Method and y` without call parentheses is a compile error.
 - **CanQuery-false parts are invisible to Raycast and `GetPartBoundsInBox`**. This includes decor and EditableMesh/McpMesh parts. Set `CanQuery` true for the pass, then restore it, or use an AABB scan (see map-fixes.md).
+  - **CanQuery only takes effect when CanCollide is false.** An invisible collision wall (CanCollide true, CanQuery false) is still hit by raycasts and spatial queries. Keep such walls clear of ProximityPrompt line of sight, or set `RequiresLineOfSight = false` on the prompts.
 - **ZonePlus signals don't work with Trove**: Trove says "did not receive a signal", and they have no `:Once`. Connect to the signals directly and `trove:Add(zone)`.
+
+## Play tests and sync
+- **"Failed to start the test because a previous one is still in progress"** → Studio needs another 7–62 s after ExecutePlayModeAsync returns to stop a test (log: `[telemetryLog] State: PlaySoloIdle` … `State: PlaceIdle`). A test requested before `PlaceIdle` leaks its executor, never answers, and every later test is refused until the place is closed and reopened. `playtest stop` and `RunService:Stop()` don't clear it. Find the Studio's log by window title → pid (`for process '<pid>'` in `%LOCALAPPDATA%Robloxlogs*_Studio_*_last.log`) and start and finish every play test only at `PlaceIdle`. Run play tests one at a time per Studio (lock file).
+- **In a play-server DataModel `loadstring` is off**, so `script run` fails there; built-in handlers (inspect, instance) still work. End a stuck test from its own server with `StudioTestService:EndTest()` in a script you create there.
+- **Unattended Play Solo never shows client ProximityPrompts**, so `prompt:InputHoldBegin()` from a client does nothing. Give the game one server entry for interactions (e.g. `Interaction.Trigger(player, prompt)`) that `PromptTriggered` and tests both call.
+- **Rojo 7.7 builds `*.legacy.luau` and `*.local.luau` as ModuleScripts** named `X.legacy`/`X.local`, even with `emitLegacyScripts: false`. Use `.server.luau` / `.client.luau`; `init.*` turns its folder into the script.
+- **Studio's built-in Script Sync binds instances to files.** Deleting a bound script in Studio deletes the repo file, and rewriting the file recreates it as a Script with RunContext Client, not a LocalScript. Edit the file and let Script Sync mirror it.
+- **The owner edits Team Create places directly.** Before pushing repo → Studio after a break, pull and diff first (hash each script's Source, normalise CRLF); adopt the owner's edits in their own commit and never overwrite them.
 
 ## Machine
 - On Windows use `py`, not `python`, which hits the Store stub. Use `py -I` for anything that reads downloaded data.
