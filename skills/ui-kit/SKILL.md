@@ -1,6 +1,6 @@
 ---
 name: ui-kit
-description: Build Roblox GUIs with the uikit tool: shops, menus, HUD bars and buttons, nameplates, quest markers and signs. The kit sets every size, colour and font, then checks and repairs the result. Use it for any request its catalog covers.
+description: "Build Roblox GUIs with the uikit tool: shops, menus, HUD bars and buttons, nameplates, quest markers and signs. The kit sets every size, colour and font, then checks and repairs the result. Use it for any request its catalog covers."
 user-invocable: false
 ---
 
