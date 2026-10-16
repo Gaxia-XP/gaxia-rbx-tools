@@ -79,6 +79,18 @@ themselves is in `ugc-items.md`.
   - scale them uniformly so neighbour gaps hit the targets
   - never stack a pad part on top of an island
 
+## Lobby layout (owner: "random = messy", 2026-10-16)
+- Lay the lobby out on axes, never scattered with random yaw:
+  - a straight avenue from the spawn to a central plaza with a focal piece (the UGC display pedestal)
+  - a cross boulevard to the zones (AFK lounge on one side, the obby gate sign on the other)
+  - lamps in mirrored pairs with their arms over the path
+  - benches facing the plaza or the path
+  - trees in mirrored pairs
+  - the shop and its stock board side by side, facing the path
+- The spawn faces the plaza. Only organic props (flowers, trees) may keep a random yaw.
+- Before moving anything, take a deep `explore snapshot`, and store each moved item's old pivot as `OrigCFrame`. Signs, stalls and boards are found by name (WorldSigns, ShopController), so moving them is safe. Grep first.
+- For an overhead check, set the camera with `CFrame.lookAt(pos, target, Vector3.zAxis)` (straight down needs an explicit up). Turn fog, DoF and mist off for that shot only. `_G` is nil in `script run`, so keep the values to restore in the same call or hard-code them.
+
 ## Water stages
 - A tall L-shaped swim maze:
   - entry is an open well at the base
