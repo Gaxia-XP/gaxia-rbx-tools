@@ -46,7 +46,9 @@ For every swapped Model:
 - [ ] Glow meshes: clear TextureID, set the tint, Material Neon, CastShadow off, collision off. **Neon brightens colours**: pick a deeper tint than the target (lava #FF9A3C read as yellow; #FF6A1F read as lava).
 - [ ] Moving rides: put the new mesh **inside the part or model that moves** (`Carousel.Spinner`, `SwingRide.Spinner`). Otherwise it stays still while the ride spins. Hanging parts get `FloatsOnPurpose = true`.
 - [ ] Doors and characters: keep the old facing (rows of houses face each other; a clown faces the path).
-- [ ] Inserted MeshParts collide by themselves with CollisionFidelity Default. Don't add box colliders unless walk tests show a problem.
+- [ ] Inserted MeshParts collide by themselves with CollisionFidelity Default. Don't add box colliders unless walk tests show a problem. For arches and rings, raycast through the opening at walking heights to prove the hull didn't fill it.
+- [ ] Clumps of old parts (bush balls, gumdrop piles): replace one-for-one with each part's colour and size, so the clump and its colour mix survive.
+- [ ] Ride parts with rotational symmetry: turn the new part so its arms or bars match the old angles (a point at angle a lands at a − yaw), and keep the old seat or horse angles and headings.
 
 ## 4. Check overlaps
 New meshes are bigger or rounder than the boxes they replace. Sweep each new mesh against its zone, skipping the zone's ground layers:
@@ -68,6 +70,6 @@ end
 - Run the sweep again after every fix until only meant contacts remain. Then run `build lint paths=[zone]`.
 
 ## 5. Finish
-- Screenshots: overview and eye height per zone, tiled into `inplace.jpg`. Restore the owner's camera.
+- Screenshots: overview and eye height per zone, tiled into `inplace.jpg`. Judge every Neon tint in these shots: Neon shifts hue (violet → pink/magenta, cyan → white), so deepen and re-shoot until it reads, and keep it off the locked gameplay colours. Restore the owner's camera.
 - List what in the zone is still part-built (in this pass: carousel horses, charred trees, obsidian cubes, torches, snowmen, the ferris wheel, kiosks, a popcorn cart). Those are the next batch, not forgotten work.
 - Commit the layout, ids, previews and doc update in the project repo; log the lessons here; remind the owner to save.
