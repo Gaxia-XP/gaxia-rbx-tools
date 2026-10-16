@@ -1,6 +1,6 @@
 ---
 name: mesh-modeling
-description: Use before building or reshaping a prop or a creature with the `mesh` tool (rocks, trees, chests, crates, huts, wells, campfires, anything with a door, window, lid, roof, spots, or a ring of parts; dragons, animals, monsters, snakes, anything with a spine, limbs, wings, or a tail), and when a mesh prop comes out with floating or gapped pieces, parts facing the wrong way, details hidden or out of place, blotchy colors, or shapes that look like raw primitives. The roblox-builder agent preloads it.
+description: Use before building or reshaping a prop or a creature with the `mesh` tool (rocks, trees, chests, crates, huts, wells, campfires, anything with a door, window, lid, roof, spots, or a ring of parts; dragons, animals, monsters, snakes, anything with a spine, limbs, wings, or a tail), effects made with one-sided faces (cutaway rooms and dioramas, cartoon outlines, one-way walls, crystals), and when a mesh prop comes out with floating or gapped pieces, parts facing the wrong way, a prop you can see into, details hidden or out of place, blotchy colors, or shapes that look like raw primitives. The roblox-builder agent preloads it.
 user-invocable: false
 ---
 
@@ -9,6 +9,8 @@ user-invocable: false
 Build every prop from a written **build sheet** in **world coordinates**, then fix it by checking the preview against a fixed list. Every number comes from the rules and tables here or in [blueprints.md](blueprints.md), not from a guess. Tool mechanics are in `studio-tools` §11; the design gate and styles in `modeling`.
 
 **Creatures** (dragons, animals, monsters, characters, snakes: anything with a spine, a head, limbs, or wings) are built another way: Luau in a `run` op with the kit's creature functions (`kit.tube`, `kit.blob`, `kit.membrane`, …), from a tested snake, wolf, scorpion, or dragon. Read [creatures.md](creatures.md) before the first call.
+
+**Inside-out effects** (a room whose near walls vanish, a cartoon outline, a wall seen from one side only, a crystal with depth) come from faces turned around with `flip`: tested recipes and their rules are in [inside-out.md](inside-out.md).
 
 ## 1. Rules for every call
 
@@ -147,3 +149,4 @@ Look at the render (every view) and the result's `size`. Answer each with yes or
 | smooth balls where stones should be | spheres with the default detail | the stones pattern (section 5) |
 | glass, a label, or a window that doesn't show | painted with a `where` box inside the piece, or enclosed by its frame | a glass piece as the outer surface, the frame as bars (section 5) |
 | stacked balls merged into one blob | sunk far deeper than 15% | center y = top of the one below + 0.35 × its height (rule 4) |
+| a prop you can see into, showing the color of its far side | its faces wound inward (often mesh data typed by hand) | `{op: "flip"}` on those faces; check from two opposite sides ([inside-out.md](inside-out.md), rule 5) |
