@@ -44,6 +44,7 @@ The owner praised this loop and asked that the skill keep it. Before any compare
 - **Open shells (boats, shoes, bowls)**: loft U-sections `(z, width, top, depth)` into an outer wall, an inner wall and a rim. Close the back end with a transom (`cap_start`), or the side walls stand up like a scoop: an open-heeled slipper read as a slide until the heel was capped. Check every shell from the side.
 - **Ribbed lathes next to features**: lobes centre at multiples of 360°/n. Put doors and windows on a lobe centre (no extra rotation); a lobe crease through the door looks broken.
 - **A cap that hugs a body** (moss on a rock, icing on a bun): build its own surface on the body's ellipsoid, ~6 % out, with a wavy lower ring and a last ring folded back inside. A scaled copy with `flat_bottom` grows a flat brim, because the clip flattens the lower half into a disc. Separate flat patches read as scattered leaves.
+- **Detail floors hide cost.** Rounded boxes and ribbed lathes have minimum segment counts, so lowering `detail` stops cutting at some point. Check the tri table after every cut. For parts repeated many times (planks, fence pickets), drop to one chamfer step at low detail (`n=1`): 300 → 108 tris per plank, boardwalk 28.6k → 15.8k. Ribbed lathes keep ≥ 4 segments per lobe, rounded up to an even count; at 3 per lobe the ribs vanish.
 - **Close-up cameras for small details** (a frog on a root, a mooring rope, flowers in a bush). Put the eye outside the object's spread; a camera inside the roots shows only roots.
 
 ## 4. Destructive actions
@@ -61,6 +62,8 @@ The owner praised this loop and asked that the skill keep it. Before any compare
 
 ## 6. Swap into the place
 Follow `art-swap.md` step by step: snapshot, stage, archive, place, keep FX and tags, `Placeholder = false`, set PrimaryPart, then verify.
+- **A visual-only mesh over walkable parts** (boardwalk, deck, island top): keep the old walk parts as invisible colliders (Transparency 1, attribute `Collider = true`) and set the mesh's CanCollide off. Archive only the parts nobody stands on (stringers, trims). A mesh collision hull never matches a plank deck.
+- **One-for-one props change footprint.** A new bush or rock replaces an old ball but has a different shape, so run the overlap sweep after placing and push hits out radially from what they hit (9 bushes started inside pumpkins). Hull-box contacts that are clear on screen can stay; write them down.
 
 ## 7. Verify before you report (all of it)
 1. **Overlaps**: a `GetPartsInPart` sweep of every new mesh against its zone (snippet in `art-swap.md`). Nudge, scale or move the neighbour, and run the sweep again until only meant contacts remain.
