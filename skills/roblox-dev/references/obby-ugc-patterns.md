@@ -124,10 +124,13 @@ themselves is in `ugc-items.md`.
   - Back up the Lighting properties as attributes, plus clones of Sky, Atmosphere and the effects and the Terrain cloud settings, in `ServerStorage.Seasonal.Default`. Set `Seasonal.Active = "<season>"`.
   - Seasonal props go in `Workspace.Map.Decor.Seasonal_<Season>`, tagged `Seasonal_<Season>`.
   - When you change an existing part, store its original value in a `Seasonal_Orig<Prop>` attribute.
-- The owner picked spooky night:
-  - Lighting: ClockTime 21.5, Brightness 1.6, Ambient #2E2840, OutdoorAmbient #5A5585, ExposureCompensation 0.3.
-  - Atmosphere: Density 0.32, Offset 0.2, Color #5B4687, Decay #24163F, Haze 1.2, Glare 0.
+- The owner picked spooky night, then asked for thicker fog and blur past 25 studs:
+  - Lighting: ClockTime 21.5, Brightness 2.4, Ambient #4A4560, OutdoorAmbient #9A92BE, ExposureCompensation 0.5. The first pass (Brightness 1.6) was too dark and blue in the obby.
+  - Atmosphere: Density 0.58, Offset 0.3, Color #6E5A8C, Decay #2A2038, Haze 2.8, Glare 0.
+  - DepthOfField: FocusDistance 0, InFocusRadius 25, NearIntensity 0, FarIntensity 0.45. The radius counts from the camera, which sits 12–15 studs behind the character, so blur starts about 10 studs ahead of the player. Low-graphics clients may skip DoF.
+  - Ground mist: an invisible 150×1×150 Part with a Box-shaped ParticleEmitter (smoke texture, Rate 40, Size 12→22, transparency about 0.62–0.68 mid-life). At 0.8+ it was invisible.
   - Sky: the default sky textures, StarCount 5000, MoonAngularSize 24.
-  - Effects: Bloom threshold 1.0 so Neon glows; SunRays off; ColorCorrection tint #EDE4FF.
+  - Effects: Bloom threshold 1.0 so Neon glows; SunRays off; ColorCorrection tint #F2ECFF.
   - Street lamps get an orange PointLight (Range 18).
-  - Check on a phone-sized screenshot that platforms are still readable.
+  - Check on a screenshot from inside a stage that the next 2–3 platforms are still readable.
+- Screenshots in this place: the camera is `CameraType Fixed`, so `view camera` does nothing. Set `workspace.CurrentCamera.CFrame` with `script run`, then `view screenshot`. A Team Create place shows NetworkClient and a Player in Edit; check `RunService:IsEdit()` before deciding Play is running.
