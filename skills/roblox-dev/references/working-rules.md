@@ -31,6 +31,9 @@ The owner praised this loop and asked that the skill keep it. Before any compare
 5. **Old in-place shots** of every item group (save the owner's camera first, restore it after), then the compare sheet.
 6. **Numbers**: tris per mesh, copies and totals per zone; name the meshes the tri cut will hit.
 7. **Write it down**: the batch README lists the models, what each replaces, and the defects caught and fixed.
+8. **Measure, don't estimate.** Sizes in the README come from the GLB bounds (a 10-line Blender script), and counts of copies come from an `explore find` in the place. Islands built from measured rings came out 20–30 % wider than the old underside mesh suggested.
+9. **Audit locked colours on the texels.** Palette-textured meshes have no vertex colours, so sample each face's texel at its UV centroid and compare it with the locked row (±9/255), giving the share of area per mesh. Meshes older than the locked list carried safe #FFF0CC as wall colour on 11 decor meshes (castle, cottages, topiary pots). A texture-only recolour fixes them; render 3–4 swatch options on a context backdrop for the owner.
+10. **Kit context meshes:** a GLB with a baked node translation (the shared IslandUnderside has (60, 0, 0)) lands off-centre in a kit. Leave it out and judge it from the in-place shots instead.
 
 ## 3. Modelling (Blender)
 - **Paths are absolute.** `render.filepath`, exporters and the `-- out/dir` argument of `blender -b --python` all get `"$PWD/…"` or a full path. Relative paths resolved against `C:\`.
