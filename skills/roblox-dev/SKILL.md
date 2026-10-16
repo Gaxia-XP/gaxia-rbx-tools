@@ -35,6 +35,7 @@ This skill sits on top of the roblox-mcp plugin skills: orchestrator, building, 
 | Flicker (z-fighting), untidy joints, faceted shapes, mesh publish checks, UI inset, saving the place; check scripts in `references/scripts/` | `references/quality-gates.md` |
 | Obby + AFK + UGC-reward games: points economy, anti-cheat (redeem lock), gap table, water stages, LaunchPad/Updraft, shop stalls | `references/obby-ugc-patterns.md` |
 | Making UGC items: fees and limits, Blender accessories with textures, group uploads without Open Cloud, accessory handles, classic shirts/pants, backgrounds | `references/ugc-items.md` |
+| Roblox's own Assistant skills (rbx-*): which to load when, with Edit-mode adaptations; scene health and draw-call budgets, receipt audit, streaming-safe client code, Edit unit tests, device-simulator layout checks, analytics and config plans, logpoints, memory hygiene, API doc URLs | `references/roblox-official-skills.md` |
 | Floating islands with organic outlines, curved fences with bridge gaps, Terrain water below the bank, lobby hubs, hiding the course behind a cloud ring, mangroves and boardwalks | `references/islands-and-hubs.md` |
 
 ## Keep this skill growing (required)

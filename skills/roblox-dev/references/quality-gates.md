@@ -90,6 +90,11 @@ Every gate below came from a real owner complaint. Run the ones that apply to wh
 - An ad or modal disables input behind it: set `Interactable = false` on the root GuiObjects of
   every other ScreenGui, and restore them on close. Also set the backdrop's `Active = true`.
 - Check with `ui lint screens=["all"]`, then `ui inspect` for pixel layout.
+- On a HUD, shop or overlay change, also run the Device Simulator check from
+  `roblox-official-skills.md`:
+  - in Edit, read the notch insets and the orientation;
+  - flag anything over 2 px off-screen, `TextFits` false, or touch targets under 44 px;
+  - always end with `StopSimulationAsync`.
 - If `ui lint` reports every element as 0x0 while `AbsoluteSize` is real, its virtual layout broke (seen on 2026-10-16 with an old plugin). Instead:
   - Measure the label with `TextService:GetTextBoundsAsync` at each screen's button size minus its padding.
   - A `TextWrapped` set in a style rule may not resolve (`GetStyled` returns false). Set it on the instance.
@@ -140,3 +145,37 @@ Every gate below came from a real owner complaint. Run the ones that apply to wh
 - The coordinates above assume Studio is on the main display. With a monitor left of the main one,
   screenshots start at a negative x: screen x = image x × scale − that monitor's width. Hover first
   and check the tooltip.
+
+## 8. Rendering and memory health (mobile)
+- After a big world or decor pass, and on any "lag on phone" complaint, run
+  `scripts/scene_health.luau` in Edit. Set `SPOTS` to the busiest places.
+- **Budgets:**
+  - about 600 draw calls and 800k triangles, Shadows left out;
+  - fix draw calls first: one costs about 20k triangles;
+  - 50k+ instances means a slow join;
+  - more than 50 unparented instances means a leak.
+- Report the worst view's numbers, with the baseline beside them. Details are in
+  `roblox-official-skills.md`.
+
+## 9. Developer Product receipts
+- Run this gate on any change to product or pass code, and before launch. It is read-only.
+- Grep the receipt terms one at a time, and follow every grant into its module.
+- **FAIL** on any of these:
+  - a grant made from `PromptProductPurchaseFinished`;
+  - a failure path that returns `PurchaseGranted`;
+  - `PurchaseGranted` returned without proof the grant happened, e.g. a handler's `false` that is
+    ignored.
+- **Warn** on:
+  - no durable `PurchaseId` record;
+  - more than one `ProcessReceipt` assignment.
+- Fixes are money code: show them to the owner first.
+- See `roblox-official-skills.md` for the full list, and for this game's first result.
+
+## 10. Streaming-safe client code (when `Workspace.StreamingEnabled` is on)
+- Check every touched LocalScript against the streaming checklist in `roblox-official-skills.md`:
+  - `GetTagged` paired with the Added and Removed signals;
+  - world references guarded with `.Parent` checks;
+  - no yields on the startup path;
+  - no workspace `DescendantAdded`.
+- Every server-side character move calls `RequestStreamAroundAsync(target, 5)` first, inside the
+  anti-cheat grace window.

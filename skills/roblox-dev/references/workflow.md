@@ -85,8 +85,13 @@ write to separate trees.
 - Cosmetics run client-side and are driven by tags. Never change values the server or an
   anti-cheat reads.
 - Hook client events through a Signal or BindableEvent. Reuse the place's libraries.
-- **Exit:** `script check` passes on every touched script; `ui lint screens=["all"]` is clean if a
-  GUI was touched.
+- Pure logic changed (economy math, anti-cheat zones, schedules): add or run Edit-mode unit tests
+  written from the contract (`roblox-official-skills.md`). A failing case is a suspected bug to
+  report, not a test to loosen.
+- **Exit:**
+  - `script check` passes on every touched script;
+  - `ui lint screens=["all"]` is clean if a GUI was touched;
+  - the unit tests pass, or each failure is reported as a suspected bug.
 
 ## Step 5 — Quality gates (each that applies to the touched paths)
 **Capability:** `quality-gates.md` and `scripts/`. To run a script, read the file and pass its text
@@ -102,6 +107,10 @@ as `script run code=<text>`, or for the run op, `mesh edit ops=[{"op":"run","cod
    or is reported as "unpublished, box in Play".
 6. GUIs: full-screen ones set IgnoreGuiInset, and their buttons sit clear of the top bar.
 7. The plausibility check (`plausibility.md`) and one Edit-mode screenshot per milestone.
+8. After a big world pass: `scripts/scene_health.luau` (quality gate 8).
+9. If product or pass code was touched: the receipt gate (quality gate 9).
+10. If `StreamingEnabled` is on and LocalScripts or teleports were touched: the streaming checklist
+    (quality gate 10).
 - **Exit:** each gate's output captured, no new hits. A failure goes back to Step 3 or 4 within the
   loop bound.
 

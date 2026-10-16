@@ -27,6 +27,10 @@
 - **Ignorable / fallbacks**: `[VSC2RBX] ConnectFail` warnings are harmless. Without an image API key, `design generate` fails, so use `design fetch` or `design sketch`.
 
 ## Engine/API traps
+- **`SceneAnalysisService` answers in Edit** (2026-10-17): all six queries work from `script run`.
+  Triangle and draw-call counts come from the Edit camera. `scripts/scene_health.luau` uses this.
+- **A string `require` such as `require("@rbx/LibMP")` trips the `remote_code` guard** in `script run`.
+  Only require by instance path unless the owner approves.
 - **Not writable from scripts**: `Lighting.Technology` and `Terrain.Decoration`. Ask the user to set them by hand.
 - `Terrain:ReadVoxels` errors with "Region is too large". Chunk the region.
 - Folders have no `GetBoundingBox`; group with Models.

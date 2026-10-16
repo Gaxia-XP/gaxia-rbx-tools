@@ -87,3 +87,11 @@ Format: `YYYY-MM-DD [project] rule → why → how`. Fold stable techniques into
 - 2026-10-16 [obby-for-robux] **`script edit` refused: "plugin has no script_edit_preview"** (the Studio plugin is older than the server) and a `script run` that rewrites Source trips the remote_code guard → read the whole script and send it back with `script write`, then `script check`.
 - 2026-10-16 [obby-for-robux] **A faceless mannequin** from `Players:CreateHumanoidModelFromDescription` still shows a face: it is baked into `Head.TextureID` (plus a FaceControls child), not a `face` Decal → clear the Head's TextureID and remove FaceControls.
 - 2026-10-16 [obby-for-robux] **Windows-MCP sees no windows when the Claude app covers Studio** (`App switch` → "Invalid window handle") → File → Save to Roblox can't be clicked; ask the owner to save, and say so plainly.
+
+- 2026-10-17 — Before assuming a Roblox service needs Play, probe it in Edit with `pcall` →
+  Roblox's rbx-scene-analysis skill and our digest both said SceneAnalysis needs Play, but all six
+  queries answered from `script run` in Edit. Triangles and draw calls come from the Edit camera →
+  `scripts/scene_health.luau`, plus the verified list in `references/roblox-official-skills.md`.
+- 2026-10-17 — A purchase handler that returns `false` must not end in `PurchaseGranted` → the
+  receipt gate's first run found Free UGC Obby's paid skip Granted at the last stage with nothing
+  given → quality gate 9: judge the failure path, and a handler's return value is part of the grant.
