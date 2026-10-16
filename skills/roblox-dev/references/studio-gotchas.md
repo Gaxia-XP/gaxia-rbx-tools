@@ -40,6 +40,8 @@
 - `ParticleEmitter.EmitDirection` doesn't exist. `loadstring` is unavailable.
 - `PlayerGui` isn't readable from a server-side run.
 - `x:Method and y` without call parentheses is a compile error.
+- **Text stops at 100 px**: `TextScaled` and `TextSize` both cap there. On a SurfaceGui with a big canvas (800 px across a 2.4-stud medallion), the text can't grow past 1/8 of the board, whatever the StyleSheet or `UITextSizeConstraint` says. Shrink the canvas (`PixelsPerStud`) for small signs, and scale the stroke to match (2026-10-17: stage banner 800 → 150 px).
+- A StyleRule created from `script run` gets `Priority` 0 and loses to the sheet's numbered rules. Set `Priority` above the rule it should beat.
 - `CFrame.LookVector` points along local **−Z**. To push something along a part's local +Z (e.g. "away from the arch" in arch space), use `-LookVector`, or move in object space: `cf * CFrame.new(0, 0, d)`. Re-check the result in object space after the move.
 - **CanQuery-false parts are invisible to Raycast and `GetPartBoundsInBox`**. This includes decor and EditableMesh/McpMesh parts. Set `CanQuery` true for the pass, then restore it, or use an AABB scan (see map-fixes.md).
 - **Tagged copies in ServerStorage are still returned by `CollectionService:GetTagged`.** Archives and templates of tagged gameplay parts (Checkpoint, KillBrick, PassStand...) get picked up by server services that don't filter on `IsDescendantOf(workspace)`. Strip the tags and keep them in an `ArchivedTags` attribute; templates get their tags back when cloned.

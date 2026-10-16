@@ -100,8 +100,13 @@ Every gate below came from a real owner complaint. Run the ones that apply to wh
   - A `TextWrapped` set in a style rule may not resolve (`GetStyled` returns false). Set it on the instance.
 
 ## 6. Screenshots and Play state
-- A screenshot showing the HUD or a character means the owner is in Play. Your camera move does
-  nothing there, and your edits only appear in their next Play.
+- A screenshot showing a moving character means the owner is in Play. Your camera move does
+  nothing there, and your edits only appear in their next Play. The HUD alone proves nothing:
+  StarterGui also draws over the Edit viewport (seen 2026-10-17). Its design-time values
+  ("Stage 1", "1,250") are the giveaway.
+- Check decor from the **player's approach view**: the camera on the path, at eye height, about
+  20 studs out, looking along the way they walk. A prop behind a pillar or a post is hidden from
+  every player, even if an isometric shot shows it (2026-10-17: arch pumpkins behind the pillars).
 - Take screenshots only from Edit mode, framed with `view camera preset=isometric target=<path>`.
 - With two Studios open, `view screenshot` (source studio) can capture the wrong window. It falls
   back to "the Studio using the most memory", which may be the owner's Play session. Read the
