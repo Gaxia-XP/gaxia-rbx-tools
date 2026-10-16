@@ -40,3 +40,19 @@ Use open-source libraries rather than hand-rolled ones: Signal, Trove, Timer and
   - StyleSheets with a `Hidden` tag;
   - `ResetOnSpawn` off;
   - text capped at 100 px.
+
+## Restyling a whole game UI (stud GUI "Style G", 2026-10-17)
+- **Retheme through the tokens, not the instances.** Change the base sheet's token attributes, and remap rule colours (e.g. TextColor3 `$Iron`→`$Ink`) on every derived sheet.
+  - Store the old values first: `OrigTokensJSON` on the base sheet, and `OrigTextColor3`/`OrigBackgroundColor3` on each rule. Then the old look comes back in one run.
+  - Leave sheets with their own palette (AdSlides) alone.
+  - WorldSigns derive the same base, so the 3D signs recolour too. Tell the owner to check them in Play.
+- **Tiled studs on a surface:**
+  - A Frame holding a UIListLayout can't take an overlay child, because the layout would place it as an item. Swap those Frames for ImageLabels tagged `Studs`: rule Image `$StudTile`, ScaleType Tile, TileSize 28 px, ImageTransparency 0.8.
+  - Archive the old Frames (`OrigParent` attribute) and mark the new ImageLabels `SkinnedFrom = "Frame"`.
+  - Buttons and pills have no layout, so give them a child ImageLabel `Studs` tagged `Overlay` instead (full size, ImageTransparency 0.86). Add a corner rule per parent class (`.Btn > .Overlay::UICorner`).
+- **Image icons** are ImageLabels tagged `Icon` with a `UIAspectRatioConstraint`.
+  - Give both Size scales non-zero values (FitWithinMaxSize). An X scale of 0 renders 0×0.
+  - Upload icons and tiles group-owned (`vfx/upload_group.py`).
+- **Close buttons:**
+  - A panel's close X becomes `.Danger` red.
+  - An acknowledge button ("OK"/"Got it" on a lock/appeal notice) stays `.Ghost`.
