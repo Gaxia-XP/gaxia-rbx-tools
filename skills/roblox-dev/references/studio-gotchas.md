@@ -21,6 +21,7 @@
   - `playtest move` needs Play mode;
   - only one `playtest run` at a time;
   - `playtest walk` pathfinding needs static geometry, and a closed gate gives `NoPath`, so start past it.
+- **The computer-use `screenshot`/`zoom` can return a flat grey frame on this machine** (both monitors, 2026-10-17). Use Windows-MCP (`App` to switch windows, then `Screenshot`), or a full-resolution grab with `py -I -c "from PIL import ImageGrab; ImageGrab.grab(all_screens=True).save(p)"` and crop it.
 - **Screenshots go stale while the PC is locked** (frames from the PIN screen). If a view hasn't changed, ask the user to unlock.
 - **`studio_target`** routes calls to a second open Studio, e.g. a reference .rbxl.
 - **Is someone playing?** `RunService:IsRunning()` in `script run` answers for the Edit DataModel, so it says nothing about a Play session. In Team Create, the Edit DataModel's `Players` holds the editing owner, with no Character: that is not a Play session. A Play session shows up as a second studio with the same place label in `studio list` (2026-10-17).
@@ -43,6 +44,8 @@
 - `x:Method and y` without call parentheses is a compile error.
 - **Text stops at 100 px**: `TextScaled` and `TextSize` both cap there. On a SurfaceGui with a big canvas (800 px across a 2.4-stud medallion), the text can't grow past 1/8 of the board, whatever the StyleSheet or `UITextSizeConstraint` says. Shrink the canvas (`PixelsPerStud`) for small signs, and scale the stroke to match (2026-10-17: stage banner 800 → 150 px).
 - A StyleRule created from `script run` gets `Priority` 0 and loses to the sheet's numbered rules. Set `Priority` above the rule it should beat.
+- **`StyleRule:SetProperties(t)` replaces the rule's whole property set**, it doesn't merge. Calling it with only `{Size = …}` on an existing rule dropped its AnchorPoint/Position/colours; `ui lint` then showed 0×0 text and grey rows (2026-10-17). To change one value on an existing rule, use `SetProperty(name, value)` per key. Token refs are the string `"$Token"`.
+- `ui lint` takes `path` for the ScreenGui and `screens` for sizes (`["all"]`); a GUI path in `screens` is refused. A panel tagged `.Hidden` isn't measured, so drop the tag for the lint and put it back after.
 - `CFrame.LookVector` points along local **−Z**. To push something along a part's local +Z (e.g. "away from the arch" in arch space), use `-LookVector`, or move in object space: `cf * CFrame.new(0, 0, d)`. Re-check the result in object space after the move.
 - **CanQuery-false parts are invisible to Raycast and `GetPartBoundsInBox`**. This includes decor and EditableMesh/McpMesh parts. Set `CanQuery` true for the pass, then restore it, or use an AABB scan (see map-fixes.md).
 - **Tagged copies in ServerStorage are still returned by `CollectionService:GetTagged`.** Archives and templates of tagged gameplay parts (Checkpoint, KillBrick, PassStand...) get picked up by server services that don't filter on `IsDescendantOf(workspace)`. Strip the tags and keep them in an `ArchivedTags` attribute; templates get their tags back when cloned.

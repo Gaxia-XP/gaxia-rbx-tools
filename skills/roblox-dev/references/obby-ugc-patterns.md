@@ -29,7 +29,27 @@ themselves is in `ugc-items.md`.
   - +10% for 10 minutes per rewarded ad.
   - Carry bonus fractions per player. Otherwise +10% on 1 point/min floors to 0.
   - Likes can't be verified by any API, so ask for one in a toast and never reward it.
-- Default redeem price 3000. Sort shop items by price, then by id, so equal prices keep a stable order.
+  - +10% per Roblox friend in the same server, max +30% (owner, 2026-10-17). PointsService
+    builds a two-way friend map on join (`player:IsFriendsWith`, pcall) and publishes the
+    count as the player attribute `FriendBonus`. The HUD's Invite uses
+    `SocialService:CanSendGameInviteAsync` then `PromptGameInvite`. Inviting is never rewarded;
+    only friends actually playing count.
+- **Currency = Gaxia Coin (GC)** (owner, 2026-10-17). It is a Gaxia Studio currency that will
+  be earned in every studio game and spent only on items the studio picks.
+  - The code still says "points" (`data.points`, attribute `Points`, `PassPointPrices`); only
+    player-facing text says GC (`GameConfig.Currency.Name/Short/IconId`, the leaderstat "GC").
+  - Internal yardstick: 1 R$ = 100 GC. It is never shown, and GC never converts to Robux. The
+    coin icon must never look like Robux (no hexagon, no "R").
+  - A currency rescale migrates saved data once on load: a `gcVersion` field, multiplying
+    `points` and `afkToday` (×49/15 here). Rescale every config value and the anti-cheat rate
+    ceiling together.
+  - Phase 1 is local to this game; keep PointsService as the seam for a cross-game backend later.
+- Default redeem price 9,800 GC (was 3000 points before ×49/15). Sort shop items by price, then
+  by id, so equal prices keep a stable order.
+- **Multiplier panel:** a left-rail button shows the total ("x1.2") and opens `BoostDim/BoostPanel`
+  with one `.BoostRow` per bonus (Info, Status pill, Action button). The client mirrors the
+  server formula (`1 + group + ad + friends × FriendBonus`) from attributes only, and refreshes
+  every 1 s for the ad countdown.
 - Adding a HUD rail row:
   - Re-fit the rail's StyleSheet: its AspectRatio/MaxSize hold exactly the old row count, so a new row hangs outside.
   - A long label ("Join +10%") needs a full-row pill (`#X` Size [1,0,1,0] plus `::UIAspectRatioConstraint`). A 48 px round button overflows on phones.
@@ -80,6 +100,7 @@ themselves is in `ugc-items.md`.
   - **Wide pieces (≥10 across: rapids, grid, alley) face along the ring tangent and keep their neighbours within ±1.5 of the centre line**, else a neighbour offset sideways overlaps them (stages 31/43 did). Gate: OBB SAT between every pair of collidable stage parts; only `LaunchPadNN × LaunchPadNNTrim` may hit.
   - A re-run destroys every `Gen=v2` stage **and the PassStands / ShopStalls placed inside them**. In the same `script run`: move each tagged Model to `ServerStorage.PropsHold` with `HoldStage` and `PadRel = pad.CFrame:ToObjectSpace(pivot)`, run the generator and ObbySkin, then `PivotTo(newPad.CFrame * PadRel)` and parent it back.
   - Checkpoint points ramp 5 → 25 per stage (`GameConfig.Points.CheckpointByStage`, 750 total). AntiCheat `MinStageSeconds` dropped to 3/3/2.5 and `MaxPointsPerHour` rose to 1500 for the shorter stages.
+  - After the GC rescale (2026-10-17) checkpoints ramp 16 → 82 (2,450 total), and `MaxPointsPerHour` is 4500. The legit ceiling is about 3,230/h: obby 6/min × 1.5 = 540, plus all checkpoints, plus 3 ads × 80. Recompute it whenever a rate, bonus or reward changes.
   - The 15 v1 stages, their PadRocks/Banners and the Water_ zones are in `ServerStorage.Archive_ObbyV1` (tags kept in `ArchivedTags`).
   - **Island skin (owner: "no dumb parts", 2026-10-16).** `ObbyTemplates.ObbySkin` (`require(...ObbySkin:Clone())(ids or nil)`) swaps each gameplay Part for a Blender mesh from `ObbyTemplates.Skin` with the same Name, CFrame, Size, flags, tags, attributes and children, and Box collision, so tops and the anti-cheat stay exact. The old Parts go to `ServerStorage.SkinBackup.<Stage>` (tags in `ArchivedTags`). Re-run it after the generator.
     - Islands: `CapS` (≤7 wide, designed at 5) / `CapL` (10), Sand, lap colours A8EDA0 / 9CC6FF / C9AEFF / FFBCDB (Sand darkens, so lighter than the floor colours). Pads: `CheckpointPlaza` (vertex-coloured flagstones + gold rim, Limestone). Tiles: `CrystalTile`, Glass, keeps colour and Transparency 0.2. Conveyors: `ConveyorBelt`, arrows point to local +Z, so only for `Speed < 0` and width 5. Movers keep their blue.
@@ -212,7 +233,7 @@ themselves is in `ugc-items.md`.
     `FloatingItem` (a clone of the Tool's Handle, anchored, tag `DecorSpin` with `SpinAxis = "Y"`,
     `BobHeight`); `PromptPart` with `BuyPass` (E, Robux) and `BuyPoints` (F, hold 0.6 s,
     `UIOffset` (0, 72) so the two prompts don't overlap); `Display`, an invisible plate above the
-    item tagged `WorldSign`, signed on both faces with the name and "49 R$ · 1,500 pts".
+    item tagged `WorldSign`, signed on both faces with the name and "49 R$ · 4,900 GC" (was 1,500 pts before the GC rescale).
   - Prompt texts come from the config at bind time (`GameConfig.PassPointPrices`, and the Robux
     price from `GetProductInfo(id, Enum.InfoType.GamePass)`), never hard-coded in the world.
   - Points path: throttle → distance → already owned (pass or `data.unlocks`) → `Spend` →
