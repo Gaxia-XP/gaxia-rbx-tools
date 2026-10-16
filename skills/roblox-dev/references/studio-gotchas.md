@@ -8,6 +8,7 @@
   - A run that errors is rolled back whole: a half-done archive/build leaves nothing behind (2026-10-16). Do the one-time setup (archive, templates) in its own run, then the build.
   - Setting `.Source` from a string built at runtime trips the `remote_code` approval. For a big generator, `script write` it once as a ModuleScript in ServerStorage and run `require(module:Clone())()` (the clone dodges the require cache after a rewrite).
   - With an old plugin, `script edit` fails ("no script_edit_preview"): rewrite the whole file with `script write`.
+  - The `:Clone()` trick breaks a module that requires its siblings (`AntiCheat.ZoneData`: "Requested module experienced an error"). Require the original (unedited modules don't need the clone).
 - **Write batches**: keep each under ~60 instances. One huge batch stalled Studio and disconnected the plugin for 13 min. The user recovers it with Resume in the Roblox MCP panel.
 - **`mesh info` / `mesh restore`** outputs run past 50k chars, so scope them by path. `mesh edit` works only on `mesh`-tool parts.
 - **A `mesh` `run` op is sandboxed: `game` is nil**, so it can't `require` mesh data from a ModuleScript. Paste only the vertex list from Blender and rebuild the faces with loops (ring-bridge / lattice), which keeps each call small. A `:Clone()` of a mesh-tool MeshPart shows the mesh in Edit, so one template per shape is enough until publish.
