@@ -260,6 +260,13 @@ themselves is in `ugc-items.md`.
 - The `ShopStall`, `PassStand` and `FeaturedDisplay` models (and the ShopStall template in
   `ServerStorage.Assets.Props`) are `ModelStreamingMode = Atomic`, with `OrigModelStreamingMode`
   set. Their prompt, sign and rig then stream in whole.
+- **Re-skinning a stall (witch shop, 2026-10-17):** build the preview off-map
+  (`Workspace.ShopWorkshop`, ~(2120, 0, 120), its own ground outside the model) with the pivot at
+  ground level and the front facing -Z. Keep the contract above plus `SignText` (SignGui > Title)
+  and copy the live `OpenShop` prompt settings. Solid meshes only where players stand or bump
+  (deck, counter, back wall); crooked mesh posts get invisible block colliders; all decor has
+  CanCollide/CanQuery/CanTouch off. Show the owner screenshots before swapping; swap = PivotTo each
+  live pad, matching that stall's facing.
 - Developer products: each `productHandlers` entry in ShopService returns whether it granted
   something. `false` means `NotProcessedYet`, and the receipt is retried on a later join.
   The table is empty now: the owner dropped Skip Stage (2026-10-17). Don't propose stage skips.
