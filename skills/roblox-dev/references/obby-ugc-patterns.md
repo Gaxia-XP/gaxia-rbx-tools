@@ -83,6 +83,14 @@ themselves is in `ugc-items.md`.
 - Mode classification:
   - Use the core boxes to enter Obby mode, and the larger area boxes to stay in it.
   - Without that split, walking on the lobby floor flips the mode.
+- Never build mode or zone boxes from the AABB of `Model:GetBoundingBox()`.
+  - That box follows the model's pivot rotation. On rotated ring stages its AABB swelled 24–110 studs into the lobby.
+  - Example (2026-10-16): the owner was at stage 15 and was killed while jumping or sitting on a lobby bench.
+  - Union the parts' AABBs for the stay/fall area. Use one core box per part for entering Obby, since a curved stage's union still covers the ground inside the curve.
+  - Check: probe a grid over the lobby (y 3–15) against the core boxes and expect 0 hits.
+- To answer "ผมตายได้ไง" after the owner's Play:
+  - From `script run`, read DataStore `PlaySession_v1` key `u_<StudioService:GetUserId()>` (the SessionLog ring) and look at the last session's `fall`/`died` events (`pos`, `stage`, `t`).
+  - Then test which Obby boxes contain that position.
 - Fall kill happens below `floor − 25`. A player whose saved stage is high gets fall-killed if
   pivoted into lower areas, and that invalidates the test.
 - No bridge from the lobby to the obby: the HUD travel button reads "Play" in the Lobby and
