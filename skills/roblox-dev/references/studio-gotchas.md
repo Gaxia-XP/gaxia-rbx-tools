@@ -11,6 +11,7 @@
 - **Write batches**: keep each under ~60 instances. One huge batch stalled Studio and disconnected the plugin for 13 min. The user recovers it with Resume in the Roblox MCP panel.
 - **`mesh info` / `mesh restore`** outputs run past 50k chars, so scope them by path. `mesh edit` works only on `mesh`-tool parts.
 - **A `mesh` `run` op is sandboxed: `game` is nil**, so it can't `require` mesh data from a ModuleScript. Paste only the vertex list from Blender and rebuild the faces with loops (ring-bridge / lattice), which keeps each call small. A `:Clone()` of a mesh-tool MeshPart shows the mesh in Edit, so one template per shape is enough until publish.
+  - Publishing such a template gives *it* a new `McpMeshId` ("was a copy… now has its own mesh id"), while the clones keep the old id and stay boxes in Play. Map old id → template (from the rule that picked each template), then `ApplyMesh(template)`, restore Size/CFrame and CollisionFidelity, and copy the `McpMesh*` attributes. Check afterwards that no copy has an empty `MeshId`.
 - **Playtests**:
   - `playtest move` needs Play mode;
   - only one `playtest run` at a time;

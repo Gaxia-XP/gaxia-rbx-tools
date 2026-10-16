@@ -82,7 +82,7 @@ themselves is in `ugc-items.md`.
   - **Island skin (owner: "no dumb parts", 2026-10-16).** `ObbyTemplates.ObbySkin` (`require(...ObbySkin:Clone())(ids or nil)`) swaps each gameplay Part for a Blender mesh from `ObbyTemplates.Skin` with the same Name, CFrame, Size, flags, tags, attributes and children, and Box collision, so tops and the anti-cheat stay exact. The old Parts go to `ServerStorage.SkinBackup.<Stage>` (tags in `ArchivedTags`). Re-run it after the generator.
     - Islands: `CapS` (≤7 wide, designed at 5) / `CapL` (10), Sand, lap colours A8EDA0 / 9CC6FF / C9AEFF / FFBCDB (Sand darkens, so lighter than the floor colours). Pads: `CheckpointPlaza` (vertex-coloured flagstones + gold rim, Limestone). Tiles: `CrystalTile`, Glass, keeps colour and Transparency 0.2. Conveyors: `ConveyorBelt`, arrows point to local +Z, so only for `Speed < 0` and width 5. Movers keep their blue.
     - Rocks (`RockS1-3`, `RockL1-2`, Rock material) hang under islands and pads, top at the cap's centre height, in `Workspace.Map.Decor.PlatformRocks.<Stage>`: outside the stage models, because ProgressService unions every BasePart of a stage. CanCollide/CanQuery/CanTouch off; a mover's rock is unanchored, massless and welded.
-    - Unpublished, these are boxes in Play: publish the 10 templates (owner OK) and ApplyMesh the copies.
+    - Published 2026-10-16 (owner OK), 683 copies re-pointed with ApplyMesh. After a re-run of ObbySkin the new clones already carry the published MeshId.
 - Older v1 layout: about 12 platforms each, 5 per floor, 3 ring floors. Every hop needs a jump.
 - Gaps by difficulty:
   - Easy: 4.5–6 studs
