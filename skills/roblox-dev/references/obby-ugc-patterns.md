@@ -142,6 +142,13 @@ themselves is in `ugc-items.md`.
             - The trail strips are `line.strand_strip --axis v` (strands / ribbon).
           - **Beam/Trail texture axis (Studio check, 2026-10-17):** image **Y runs along the length**, and X runs across the width. A horizontal streak on a beam showed across it. Draw strips with `axis v`. Trails don't draw in Edit, so check a strip on a static Beam with the same TextureMode.
         - Music mute: `HUD.Screen.LeftRail.RailRow4.MusicButton` (Btn/Ghost/RailBtn/Round) plus the LocalScript `HUD.MusicToggle`, which sets `SoundService.Music.Volume` to 0 or its `FullVolume` attribute on the client. `Off` tag + "Muted" mean muted; the crickets (Ambience) stay. A muted group sits on top of the per-mode fades, so LobbyAmbience needs no change. A 4th rail row means re-fitting `#LeftRail` (aspect 175/340, MaxSize 175×340, rows 0.2059, padding 0.0588) and lowering it to Y 0.52, or `ui lint` reports it crowding TopCluster on the VR screen.
+        - Rail layout (owner, 2026-10-17):
+          - Row 1: Earn, wide.
+          - Row 2: Multiplier, wide.
+          - Row 3: GC pill.
+          - Row 4: AFK/Obby (`TravelButton`) next to Music.
+
+          To make a round rail button wide, copy every `#MultiplierButton…` rule under the new id at a higher Priority, so it beats `.RailBtn`. The copied rules set size, aspect 2.5, left padding 0.34, the icon on the left and the overlay. Moving a button between rows changes its path: update `HUDController`'s `child(rowN, …)` lookups, and `MusicToggle` too if Music moves.
         - Fireflies come from `Map.Decor.LobbyFX` (four lawn boxes plus the AFK pavilion), using `sparkles_main.dds` at size 0.35–0.55, Brightness 2.5, colour E2FF3D→A8FF4A, raised above the GroundMist. Anything smaller vanishes in the mist, and a higher Brightness washes them white.
       - `Gameplay.Obby.ObbyStart` is skinned with `Skin.CheckpointPlaza` (ObbySkin-style swap: Name, tags and StageId 0 kept), with a rock in `PlatformRocks.Start`.
       - Sign canvases keep their names, and every sign surface carries the tag `WorldSign` (since 2026-10-17; streaming). WorldSigns takes the tagged parts and picks the sign type by name (`Board`, `StockBoard`, `AFKSign`, PassStand `Display`, `BannerFace`). A new sign part needs the tag. ArchPlacer tags the banners it builds. Frames (`GateSignpost` ×2, `StockBoardFrame`) swallow the board ends by 0.02 and overlap the top and bottom by 0.02. The old grey posts are in `ServerStorage.Archive_LobbyV1`.
