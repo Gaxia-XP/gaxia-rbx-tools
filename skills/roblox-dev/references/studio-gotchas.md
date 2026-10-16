@@ -21,6 +21,7 @@
   - `playtest walk` pathfinding needs static geometry, and a closed gate gives `NoPath`, so start past it.
 - **Screenshots go stale while the PC is locked** (frames from the PIN screen). If a view hasn't changed, ask the user to unlock.
 - **`studio_target`** routes calls to a second open Studio, e.g. a reference .rbxl.
+- **`asset search` for sounds** needs `category: "Audio"`; a `type` argument is ignored and you get Models. Prefer the licensed creators (APMOfficial, DistrokidOfficial, ProSoundEffects), and confirm each id with `audio preview` (`loaded: true`, length).
 - **Ignorable / fallbacks**: `[VSC2RBX] ConnectFail` warnings are harmless. Without an image API key, `design generate` fails, so use `design fetch` or `design sketch`.
 
 ## Engine/API traps

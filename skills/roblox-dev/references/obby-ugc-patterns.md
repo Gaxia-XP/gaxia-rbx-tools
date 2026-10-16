@@ -105,6 +105,14 @@ themselves is in `ugc-items.md`.
         - an invisible `Trigger` box tagged `ObbyPortal`
 
         The LocalScript `StarterPlayerScripts.ObbyPortal` tests the HRP against the box every Heartbeat (a 10 Hz test can miss a 1.6-deep box) and calls the existing `TravelTo("Obby")`, with a 3 s cooldown and `UIBus.Toast` on failure. There is no new server code: the server already validates TravelTo for the HUD button, so a client trigger adds no attack surface. The OBBY sign moved beside the arch to (70, 6.5, −13.5) (`OrigCFrame` kept).
+      - **Lobby ambience (2026-10-16).**
+        - SoundGroups `SoundService.Music` (0.35) and `Ambience` (0.5).
+        - Templates in `ReplicatedStorage.Sounds`:
+          - `LobbyMusic1` = Pumpkin Moon Waltz (First Dance) 85253496844216
+          - `LobbyMusic2` = Monster Smile 117592050297049, both DistrokidOfficial (licensed)
+          - `NightCrickets` = Crickets Night 3 9112764573, ProSoundEffects
+        - The LocalScript `StarterPlayerScripts.LobbyAmbience` plays the crickets and a two-track playlist, fading both out (2 s) while `Mode == "Obby"`.
+        - Fireflies come from `Map.Decor.LobbyFX` (four lawn boxes plus the AFK pavilion), using `sparkles_main.dds` at size 0.35–0.55, Brightness 2.5, colour E2FF3D→A8FF4A, raised above the GroundMist. Anything smaller vanishes in the mist, and a higher Brightness washes them white.
       - `Gameplay.Obby.ObbyStart` is skinned with `Skin.CheckpointPlaza` (ObbySkin-style swap: Name, tags and StageId 0 kept), with a rock in `PlatformRocks.Start`.
       - Sign canvases keep their names, since WorldSigns finds `Board`, `StockBoard` and `AFKSign` by name anywhere. Frames (`GateSignpost` ×2, `StockBoardFrame`) swallow the board ends by 0.02 and overlap the top and bottom by 0.02. The old grey posts are in `ServerStorage.Archive_LobbyV1`.
     - Rectangular islands (beams, alley, laser walkway) scale the cap per axis; rocks scale `(w, √(w·d), d)/base`. Laser gates get two `LaserPost` meshes at ±(GateWidth/2 + 0.45), pink stripe facing in.
