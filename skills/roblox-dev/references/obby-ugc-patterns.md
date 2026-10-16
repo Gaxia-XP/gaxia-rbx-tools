@@ -88,6 +88,7 @@ themselves is in `ugc-items.md`.
   - trees in mirrored pairs
   - the shop and its stock board side by side, facing the path
 - The spawn faces the plaza. Only organic props (flowers, trees) may keep a random yaw.
+- Small seasonal props (pumpkins) go beside furniture, e.g. at a bench's end facing the same way as the bench, never as a cluster on the walkway. The owner rejected pumpkins flanking the plaza entrance.
 - Before moving anything, take a deep `explore snapshot`, and store each moved item's old pivot as `OrigCFrame`. Signs, stalls and boards are found by name (WorldSigns, ShopController), so moving them is safe. Grep first.
 - For an overhead check, set the camera with `CFrame.lookAt(pos, target, Vector3.zAxis)` (straight down needs an explicit up). Turn fog, DoF and mist off for that shot only. `_G` is nil in `script run`, so keep the values to restore in the same call or hard-code them.
 
