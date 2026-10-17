@@ -12,6 +12,12 @@ Learned on "Free UGC Obby + AFK" (project `obby-for-robux`, scripts under its `u
   - Upload: 80 R$ per submission, not refunded if moderation rejects it.
   - Back accessory publishing advance: 1,000 R$ non-limited (refunded through sales rebates),
     15,000 R$ paid limited. A Free Limited has no advance but a per-copy fee Roblox keeps.
+    - Creator Hub quoted the Back Free Limited at **100 R$ per unit** on 2026-10-17 (25 units = 2,500).
+    - For in-game rewards: turn off Sell in Marketplace, set Specific Experiences to the game, and
+      limit 1 copy per user. Otherwise bots take the free stock from the catalog.
+- Studio import uploads the mesh and texture under the *user*. Uploading the accessory as a *group* then
+  asks for "Make Open Use" on them (Contains Restricted Assets). Thumbnails are set before upload
+  (ThumbnailConfiguration) and can't be changed after.
   - Classic shirt or pants: 80 R$ upload plus 10 R$ advance.
   - Uploading a mesh or image only for use inside your own game (a showcase) is free.
 - Rigid accessory limits: at most **4,000 triangles**, texture at most 2048², Back bounds
