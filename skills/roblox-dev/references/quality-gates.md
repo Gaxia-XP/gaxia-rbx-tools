@@ -2,6 +2,10 @@
 
 Every gate below came from a real owner complaint. Run the ones that apply to what you touched.
 
+**Obby route decor:** after placing decor around route stages, run `scripts/route_clearance.luau`
+(set `STAGES`). It lists decor inside the jump space above every platform, across laps too. It uses
+AABBs because decor is CanQuery-false and a box query returns nothing.
+
 ## 1. Z-fighting (flicker)
 
 **Between parts**

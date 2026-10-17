@@ -364,9 +364,21 @@ themselves is in `ugc-items.md`.
   the batch publish, then one apply_mesh_copies run keyed by those ids moved all 19 copies.
   Rest of lap 4 (46/48/50, `build_v3_lap4b.luau`, owner look A): sky-graveyard islands (SkyGraveIsland, asset 96519851635793,
   grass at bottom + 10·scale, HauntedTree on top), builder-local `SLABFLIPs` (Flip tile on GraveSlab) and
-  `CRUMBLEs` on TowerLedge. A per-lap sky look is a client LocalScript (`BloodMoonSky`): Stage ≥ 45 +
-  Y > 212 + ring band 180–340 tweens Lighting/Atmosphere/ColorCorrection and shows a Neon moon riding
-  300 studs from the camera (Sky moon hidden), never a server Lighting change.
+  `CRUMBLEs` on TowerLedge. A per-area sky look is a client LocalScript (`BloodMoonSky`, moved to 61–70):
+  it tweens Lighting/Atmosphere/ColorCorrection and shows a Neon moon riding 300 studs from the camera
+  (Sky moon hidden), never a server Lighting change. Detect the area by position, never by the Stage
+  attribute: distance along the ring `s = (−atan2(z,x)·R) mod 2πR` between bounds, plus a Y floor and the
+  radius band 180–340. Bound it by continuous `s`, not by slot number: pads (16 wide, turned, corners
+  11 studs out) straddle slot edges, so a slot test lit pad 60's far half and missed pad 70's. Verify by
+  sampling the centre and 4 top corners of every pad and platform 1–70.
+- **Stages 51–70 (owner 2026-10-18: "สุสานบนฟ้า 51-60, พระจันทร์สีเลือด 61-70", all 20 at once):**
+  `extend_stages_51_70.luau` adds the stage models (pad top = baseline + 6, shop on n%10==0, PassStand on
+  n%10==5, arches); `GameConfig.STAGE_COUNT` and the checkpoint ramp, `GhostCatController.PAD_Y` follow.
+  `build_v3_lap45.luau` builds them with a `stage(n, sig, specsOf, decor)` helper whose `at(f)` ramps tops
+  pad to pad. Blood Moon pieces: `BloodStone` disc (round = w/2·0.88: the jagged rim is wider than the
+  flat top). `lowGravity` decor is carnival balloons; swap them in the builder (CrystalBall). Two DRY runs
+  landed all 20 at g 7.0–8.45. Quick estimate per chain: adding a free piece of depth d gives
+  g' ≈ (h·g − d)/(h + 1), with h the number of free hops; removing one is the reverse.
   Tuning trap hit again: lengthening a fixed `gap` (a bridge 12 → 15) LOWERED g 6.9 → 6.4; shorten it (9 → 7.4). A climb chain of 16 with lift + updraft needed deeper
   ledges (d 7) and w 7 jars to bring g from 9.2 to 7.4.
 - **GhostPlatform (2026-10-17, client cosmetic):** tag `GhostPlatform`. `GhostPlatformClient` fades the
