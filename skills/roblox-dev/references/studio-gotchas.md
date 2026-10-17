@@ -40,7 +40,7 @@
 ## Engine/API traps
 - **`SceneAnalysisService` answers in Edit** (2026-10-17): all six queries work from `script run`.
   Triangle and draw-call counts come from the Edit camera. `scripts/scene_health.luau` uses this.
-- **`require` of a ModuleScript just made with `script write` in ServerStorage failed in `script run`** ("Attempted to call require with invalid argument(s)", parented clone or not), while `ServerScriptService.AntiCheat.ZoneData` required fine in the same session (2026-10-17). `loadstring(module.Source)` trips the `remote_code` guard, which this owner declined. So paste a helper library above the body of each run (V3Kit: the kit, then `local K = {…}`, then the stages).
+- **"Attempted to call require with invalid argument(s)" means the instance isn't a ModuleScript.** V3Kit had been written as a plain `Script` (`script write` defaults `type` to Script), so every require failed for a day while ZoneData worked; check `ClassName` first. Fixed 2026-10-18: archived the Script, re-wrote it with `type: "ModuleScript"`, and a run now loads it with `local m = X:Clone(); m.Parent = game.ServerScriptService; local K = require(m); m:Destroy()`. `loadstring(module.Source)` trips the `remote_code` guard, which this owner declined.
 - **A string `require` such as `require("@rbx/LibMP")` trips the `remote_code` guard** in `script run`.
   Only require by instance path unless the owner approves.
 - **Not writable from scripts**: `Lighting.Technology` and `Terrain.Decoration`. Ask the user to set them by hand.
@@ -61,4 +61,3 @@
 ## Machine
 - On Windows use `py`, not `python`, which hits the Store stub. Use `py -I` for anything that reads downloaded data.
 - Never `python - <<EOF ... || py -` in the Bash tool: the Store stub waits on stdin and the call hangs until killed (twice, 2026-10-17). Use the Edit tool for file edits.
-- `script run` can't `require` a ServerStorage ModuleScript ("Attempted to call require with invalid argument(s)"), even a parented clone. Paste the module inline (`return {` → `local K = {`) ahead of the body.

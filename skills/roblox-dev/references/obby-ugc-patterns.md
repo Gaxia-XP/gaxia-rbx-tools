@@ -339,7 +339,13 @@ themselves is in `ugc-items.md`.
   - V3Kit: `DRUMs/CRATEs(lat, top, …)`, `CARDs(lat, top, on, off)` (2.5/1.5, never Required),
     `MINTs(lat, top, len)`, link `zipline` (`gap`, b lower than a; a TentPole stands 3.1 left of each
     end), `lowGravity(ctx, items, i, j, scale, head, pad)` after `route` (zone + BalloonBunch decor).
-    `build_v3_lap3.luau` built samples Stage31/35/40. Rectangular carnival meshes use `_rbox.luau`
+    `build_v3_lap3.luau` built samples Stage31/35/40, `build_v3_lap3b.luau` the rest (2026-10-18;
+    two dry runs to land every Hard chain at g 7.4–8.4). Tuning rules of thumb: a fixed `gap`
+    (ferry/zipline) eats free length, so a LONGER zipline makes g SMALLER; removing a piece adds
+    its depth plus one g back; a climb of 5+ in one hop is out for normal jumps (use lift/updraft/
+    low gravity). The stage folders are ~109 along, so 4–6 free pieces per chain. Lap 3 reuses lap-1
+    hazards (BoneBar spinner, SwingAxe, Cauldron updraft) and StripeCrate ferries/lifts via
+    `setStyle`. Rectangular carnival meshes use `_rbox.luau`
     (regular-grid rounded box, then a `weld` op): polar lathe grids smear stripes on rectangles.
 - **GhostPlatform (2026-10-17, client cosmetic):** tag `GhostPlatform`. `GhostPlatformClient` fades the
   part's LocalTransparencyModifier to 0.88 beyond 18 studs and to 0 within 7. Always solid; give it the
