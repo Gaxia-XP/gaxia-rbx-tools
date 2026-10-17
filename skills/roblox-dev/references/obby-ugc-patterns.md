@@ -236,6 +236,14 @@ themselves is in `ugc-items.md`.
   the mechanics client fires.
 - A LaunchPad can sit on a sculpted piece: an invisible, non-colliding `LaunchPadNN` Part on its flat
   top (the v3 mushroom). PadFXClient still draws its plate and arc there.
+- **Fair hazard hitbox (owner 2026-10-17: "my tail touched the kill brick, big avatars can't pass"):**
+  HazardService welds an invisible, massless, CanCollide-off `HazardHitbox` (2×5×1, a default R15
+  body, bottom on the feet via `HipHeight + root.Y/2`, R6 = 3; follows HipHeight changes, rebuilt if
+  removed) to every HumanoidRootPart. Kill bricks react only to a hit named `HazardHitbox`, and spinner
+  knocks bind `HazardHitbox.Touched` on the client: never `hit:FindFirstAncestorOfClass("Model")` on
+  any limb or accessory Handle, or avatar scale and tails decide who dies. Test in one `playtest run`
+  with the owner's avatar: sweep a thin KillBrick 1.6 behind the body and one above 5.6 (both must
+  live), then one through the centre (must die).
 - **Spinner knock (owner 2026-10-17: "push, don't kill", 60/40 approved):** tag `Spinner` + `RPM`,
   attributes `KnockSpeed` 60 and `KnockUp` 40 (studs/s), and **no** `KillBrick`. MechanicsClient flings
   on `Humanoid.Touched` (0.6 s per bar) along the bar's sweep at the HRP (`Y × r`, signed by RPM, as
