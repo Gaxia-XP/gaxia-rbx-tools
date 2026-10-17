@@ -40,3 +40,8 @@ Use open-source libraries rather than hand-rolled ones: Signal, Trove, Timer and
   - StyleSheets with a `Hidden` tag;
   - `ResetOnSpawn` off;
   - text capped at 100 px.
+
+## Progress indicators (Cooking Battle)
+- **A StyleLink with no StyleSheet leaves a GuiObject at 0×0.** The station ProgressBars were invisible until we checked `StyleLink.StyleSheet` first; if it is nil, set the size and colours in code.
+- **Radial ring in pure UI**: two half-width clip frames (ClipsDescendants), each holding a full-size circle with a UIStroke and a UIGradient whose Transparency is `{0,0},{0.5,0},{0.501,1},{1,1}`, so only half of the stroke shows. For progress p in 0..1, set the right half's rotation to `math.min(p, 0.5) * 360` and the left half's to `math.max(p, 0.5) * 360`.
+- **Carry the ring on the item, not the station.** A BillboardGui on the item follows it into the hand, onto another station and through the opponent mirror (two-team-arena.md). Measure its height offset while the item is still rigid (see the Motor6D note in studio-gotchas.md) and cache it as an attribute (`RingHeight`).
