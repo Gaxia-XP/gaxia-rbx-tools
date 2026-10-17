@@ -98,6 +98,9 @@ Learned on "Free UGC Obby + AFK" (project `obby-for-robux`, scripts under its `u
   `CreateEditableImageAsync(Content.fromAssetId(id))`, save, and have the owner reopen Studio.
 
 ## Accessory handles
+- When you build an Accessory by hand, leave the Handle's **Color at the default 163,162,165** and
+  **Massless = false**. The Studio upload validator rejects anything else ("Avatar Item Category
+  Errors", 2026-10-17); CanCollide, CanQuery and CanTouch = false passed.
 - Put a `BodyBackAttachment` on the Handle at the body point (mannequin local). Studio adds an
   `AccessoryRigidConstraint` by itself, so no extra weld is needed.
 - **To move or replace a worn Handle, never set its CFrame while worn.** It moves the whole
