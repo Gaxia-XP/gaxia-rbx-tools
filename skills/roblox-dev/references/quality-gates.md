@@ -119,6 +119,23 @@ AABBs because decor is CanQuery-false and a box query returns nothing.
   viewport.
 - Wide-angle shots near the ground make upright props look tilted. Check `inspect` orientation
   before you call something broken.
+- **Store media (icon / thumbnails / promo video)**, Edit mode only. Steps:
+  1. Prepare the scene, recording every original value:
+     - `StarterGui.ShowDevelopmentGui = false` hides the HUD from the viewport.
+     - `CoreGui.<plugin>.Enabled = false` hides plugin overlays such as "GaxiaCrewIsland Offline".
+     - Thin the fog: Atmosphere Density/Haze, with the originals saved in `PhotoOrig*` attributes.
+  2. Shoot with `view camera position/look_at`, then `view screenshot` with source studio. It
+     captures even when the Studio window is covered. `source:"screen"` grabs whatever window is on top.
+  3. Crop the 1936×1096 window capture to the 16:9 viewport, `crop=1376:774:88:230`. Check the
+     region on a contact sheet first.
+  4. Run ffmpeg:
+     - images: `scale=1920:1080:flags=lanczos`, light `eq`/`unsharp`, a dark band plus `drawtext`
+       with `ariblk.ttf`
+     - icon: a square crop scaled to 512
+     - video: `zoompan` + `xfade`, ending in `format=yuv420p`, since xfade outputs yuv444p, which
+       phones and the Creator Hub may reject
+  5. Restore every setting from step 1, then remove the `PhotoOrig*` attributes. Never write
+     "Robux" on the art.
 
 ## 7. Saving the place (when the owner says "เซฟให้ด้วย")
 - Use File > **Save to Roblox**. It saves without going live. Never use Publish (Alt+P), since
