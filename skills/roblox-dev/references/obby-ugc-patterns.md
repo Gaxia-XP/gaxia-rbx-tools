@@ -318,7 +318,7 @@ themselves is in `ugc-items.md`.
     side ledge, press and race back) and `mirror` (`gap`, optional `trick` ±1 = a magenta twin that
     returns to the stage's first piece), extra `patrol` = seconds per sweep. `build_v3_lap2b.luau`
     built Stage17-19, 21-24 (Medium) and 26-30 (Hard, g 7–8.5).
-- **Lap-3 "Haunted Carnival" mechanics (owner picked theme 2026-10-17; values proposed, awaiting OK):**
+- **Lap-3 "Haunted Carnival" mechanics (owner picked theme and approved all values below, 2026-10-17):**
   - `Zipline` on the cable Part: `ZipFrom`/`ZipTo` (Vector3, **6.3 above the platform tops** = standing
     HRP + the 3.2 hang; 3.5 left the rider's feet in the platform), `ZipSpeed` 32. MechanicsClient grabs
     within 4 studs of the column ZipFrom..ZipFrom−3.2 (a sphere alone missed small avatars), rides on a
