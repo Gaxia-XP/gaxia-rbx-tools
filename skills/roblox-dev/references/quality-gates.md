@@ -154,6 +154,15 @@ AABBs because decor is CanQuery-false and a box query returns nothing.
       stacked text-shadow on a `::before` layer.
     - Render with `chrome --headless=new --window-size=1920,1080 --virtual-time-budget=8000 --screenshot`.
     - Never mirror an avatar whose shirt has text on it.
+  - **Read every competitor thumbnail, not just the first one.** On a game page, collect each
+    `img` with naturalWidth ≥ 700 into a temporary grid overlay, screenshot it, then remove the
+    overlay. The free-UGC genre uses four formulas:
+    - one huge item, CLAIM + 👆, on a sunburst
+    - a neon item card with a "!" badge beside a giant close-up
+    - a before/after AFK split: a noob with an empty bar vs a drip avatar with a full bar
+    - "PLAY X FOR FREE UGC": item card → arrow → avatar
+  - Skip `despill` on cut-outs with yellow or green on them, such as the noob: it turns yellow
+    orange and green brown.
 
 ## 7. Saving the place (when the owner says "เซฟให้ด้วย")
 - Use File > **Save to Roblox**. It saves without going live. Never use Publish (Alt+P), since
