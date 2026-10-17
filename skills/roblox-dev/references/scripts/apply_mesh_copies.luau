@@ -3,6 +3,9 @@
 -- restores the copy's own Size/CFrame, and copies the McpMesh* attributes so the mesh tool
 -- treats them as sharing one source. One undo step.
 -- MAP: old asset id (the copies' McpMeshAsset attribute or MeshId number) -> fixed source part.
+-- Copies of a NEVER-published template have no asset id: key them by their McpMeshId string instead.
+-- Read that id BEFORE `mesh publish` (or from the unpublished copies after): publishing a template
+-- that was itself a clone gives the template a new McpMeshId, and the copies keep the old one.
 local MAP = {
   -- [94487593454940] = workspace.Map.Decor.Lobby.ParkBench01,
 }
@@ -21,12 +24,12 @@ for _, root in ROOTS do
     if d:IsA("MeshPart") then
       scanned += 1
       local id = assetIdOf(d)
-      local src = id and MAP[id]
+      local src = (id and MAP[id]) or MAP[d:GetAttribute("McpMeshId") or ""]
       if src and src ~= d then
-        local size, cf = d.Size, d.CFrame
+        local size, cf, piv = d.Size, d.CFrame, d.PivotOffset
         local ok, err = pcall(function() d:ApplyMesh(src) end)
         if ok then
-          d.Size = size; d.CFrame = cf
+          d.Size = size; d.CFrame = cf; d.PivotOffset = piv
           for k, v in src:GetAttributes() do if string.sub(k, 1, 7) == "McpMesh" then d:SetAttribute(k, v) end end
           done += 1; counts[src.Name] = (counts[src.Name] or 0) + 1
         else

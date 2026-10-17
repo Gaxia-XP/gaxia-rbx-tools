@@ -31,6 +31,9 @@
 - **`asset upload` uploads under the Open Cloud creator, which is a user account here**, not the group. The image id also can't be resolved ("User is not authorized"), and a user-owned private image won't load in a group place. For group-owned images, POST to Open Cloud `assets/v1/assets` with `creationContext.creator.groupId`, then read the Image id from the Decal's asset-delivery content. The game repo's `vfx/upload_group.py` does both (2026-10-16). To verify an upload from `script run`: `MarketplaceService:GetProductInfo(decalId).Creator.CreatorType == "Group"`, then `ContentProvider:PreloadAsync({imageLabel})` and read `IsLoaded` (GC coin icon, 2026-10-17).
 - **`asset search` for sounds** needs `category: "Audio"`; a `type` argument is ignored and you get Models. Prefer the licensed creators (APMOfficial, DistrokidOfficial, ProSoundEffects), and confirm each id with `audio preview` (`loaded: true`, length).
 - **Ignorable / fallbacks**: `[VSC2RBX] ConnectFail` warnings are harmless. Without an image API key, `design generate` fails, so use `design fetch` or `design sketch`.
+- `playtest run` serializes a flat return value only: a table holding nested tables came back as
+  `"table: 0x…"`, wasting the task's one Play. Return `table.concat(lines, "
+")` (or print) instead.
 
 ## Engine/API traps
 - **`SceneAnalysisService` answers in Edit** (2026-10-17): all six queries work from `script run`.
