@@ -362,7 +362,7 @@ themselves is in `ugc-items.md`.
   WitchTower (21.8 x 63.6, base 30–40 below the route so the hat brim sits near route level, lat ±30–46)
   and CrystalBall on a floating TowerLedge block. All five published 2026-10-18 (owner OK); read every template's McpMeshId before
   the batch publish, then one apply_mesh_copies run keyed by those ids moved all 19 copies.
-  Rest of lap 4 (46/48/50, `build_v3_lap4b.luau`, owner look A): sky-graveyard islands (SkyGraveIsland,
+  Rest of lap 4 (46/48/50, `build_v3_lap4b.luau`, owner look A): sky-graveyard islands (SkyGraveIsland, asset 96519851635793,
   grass at bottom + 10·scale, HauntedTree on top), builder-local `SLABFLIPs` (Flip tile on GraveSlab) and
   `CRUMBLEs` on TowerLedge. A per-lap sky look is a client LocalScript (`BloodMoonSky`): Stage ≥ 45 +
   Y > 212 + ring band 180–340 tweens Lighting/Atmosphere/ColorCorrection and shows a Neon moon riding
