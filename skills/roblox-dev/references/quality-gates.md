@@ -132,8 +132,8 @@ AABBs because decor is CanQuery-false and a box query returns nothing.
      - images: `scale=1920:1080:flags=lanczos`, light `eq`/`unsharp`, a dark band plus `drawtext`
        with `ariblk.ttf`
      - icon: a square crop scaled to 512
-     - video: `zoompan` + `xfade`, ending in `format=yuv420p`, since xfade outputs yuv444p, which
-       phones and the Creator Hub may reject
+     - no video made from stills: the owner rejected a zoompan slideshow as "just the pictures
+       replayed" (2026-10-18). A store video needs real gameplay footage, and only when asked.
   5. Restore every setting from step 1, then remove the `PhotoOrig*` attributes. Never write
      "Robux" on the art.
   - **Raw screenshots with a caption band FAIL with this owner** (2026-10-18). Match the top
