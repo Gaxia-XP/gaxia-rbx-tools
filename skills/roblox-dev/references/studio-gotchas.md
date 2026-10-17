@@ -32,8 +32,7 @@
 - **`asset search` for sounds** needs `category: "Audio"`; a `type` argument is ignored and you get Models. Prefer the licensed creators (APMOfficial, DistrokidOfficial, ProSoundEffects), and confirm each id with `audio preview` (`loaded: true`, length).
 - **Ignorable / fallbacks**: `[VSC2RBX] ConnectFail` warnings are harmless. Without an image API key, `design generate` fails, so use `design fetch` or `design sketch`.
 - `playtest run` serializes a flat return value only: a table holding nested tables came back as
-  `"table: 0x…"`, wasting the task's one Play. Return `table.concat(lines, "
-")` (or print) instead.
+  `"table: 0x…"`, wasting the task's one Play. Return one string built with `table.concat` (or print) instead.
 
 ## Engine/API traps
 - **`SceneAnalysisService` answers in Edit** (2026-10-17): all six queries work from `script run`.
