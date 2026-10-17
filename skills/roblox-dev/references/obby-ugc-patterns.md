@@ -44,7 +44,8 @@ themselves is in `ugc-items.md`.
     `points` and `afkToday` (×49/15 here). Rescale every config value and the anti-cheat rate
     ceiling together.
   - Phase 1 is local to this game; keep PointsService as the seam for a cross-game backend later.
-- Default redeem price 9,800 GC (was 3000 points before ×49/15). Sort shop items by price, then
+- Default redeem price 9,800 GC (was 3000 points before ×49/15). The Derpy Ghost Cat's test price
+  is 20,000 GC (owner, 2026-10-17): simulated house ads mint GC that earns no revenue. Sort shop items by price, then
   by id, so equal prices keep a stable order.
 - **Real UGC in the shop** (Derpy Ghost Cat, 2026-10-17): add a `GameConfig.Catalog` entry with the
   real assetId and an `InitialStock` equal to the Free Limited quantity.
