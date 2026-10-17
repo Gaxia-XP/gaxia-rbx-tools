@@ -61,7 +61,8 @@ Build it in Python against a small mesh kit, not by hand, so every rule above ca
 |---|---|---|
 | Turned: pots, bells, caps, stems, teardrops | Lathe from a hand-listed profile, one ring per visible bend | 12–16 around, 6–10 rows. Spline-smoothing the profile adds rings with low, even bends (rule 2) |
 | Leaning trunks, stumps | Ring stack: lathe rings with their own centres | 10 around |
-| Bushy masses: canopies, bushes, clouds | `cluster_canopy`, below | 24 × 12 for one tree; 14 × 8 for small clumps |
+| Bushy masses: canopies, bushes, round clouds | `cluster_canopy`, below | 24 × 12 for one tree; 14 × 8 for small clumps |
+| Wide flat-bottomed clouds (2.5 : 1 and wider) | Overlapping UV-ellipsoid lobes, each cut flat at the base, each with its own yaw | 12–14 around for domes, 9 for small puffs; ~660–720 tris for a 5-lobe cumulus. `cluster_canopy` flattens the bumps and crumples along the base here, and a base slab under the lobes reads as a ledge |
 | Small spheres | Icosphere, subdivisions 1–2 | A UV sphere reads as a disco ball |
 | Branches, twigs | Flat swept tube | 6 around branches, 5 around twigs |
 | Slits, cracks, carved faces | Octahedron lozenge (4 around, 2 rows) set into the surface | Painting whole faces reads as big blocks |
