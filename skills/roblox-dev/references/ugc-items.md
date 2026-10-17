@@ -17,6 +17,16 @@ Learned on "Free UGC Obby + AFK" (project `obby-for-robux`, scripts under its `u
 - Rigid accessory limits: at most **4,000 triangles**, texture at most 2048², Back bounds
   9.86 × 8.59 × 4.87 studs. Subdividing multiplies triangles by 4, so build smooth geometry to the
   budget from the start. The uploader must be ID-verified.
+- **Bounds are a placement box, not just a size.** Each box is centred on the attachment point
+  (create.roblox.com/docs/art/accessories/specifications); only the Back box is off-centre in depth
+  (Normal 1.623 front / 3.246 behind). Check the mesh extents *at its offset* against every body scale:
+  - Shoulder/Collar boxes are only about 2.6–3 wide (Slender 2.59 is the tightest), so a pet about
+    1.5 studs wide can only move about 0.5 stud from LeftCollarAttachment.
+  - For a pet that floats well clear of the head (owner's GhostCat, 2026-10-17), use a **Back**
+    accessory on BodyBackAttachment. Its box is about 8.6–10 wide, so the pet can sit about 3.5 studs
+    to the side.
+  - Pet renders on a stand-in avatar have shown placements that would fail the box. Run the
+    placement check before showing the owner.
 - Players want aesthetic items. Validate demand on the live catalog before building (queries in
   `obby-ugc-patterns.md`).
 
