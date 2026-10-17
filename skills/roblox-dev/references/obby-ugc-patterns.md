@@ -360,7 +360,8 @@ themselves is in `ugc-items.md`.
   spinner and SwingAxe. Builder-local specs: `JARs(lat, top, w)` (PotionJar, round, flat wax lid; size
   w x w/2 x w, round w/2 − 0.1) and `LEDGEs(lat, top, w, d)` (TowerLedge brick block, 1.8 tall). Decor:
   WitchTower (21.8 x 63.6, base 30–40 below the route so the hat brim sits near route level, lat ±30–46)
-  and CrystalBall on a floating TowerLedge block. A climb chain of 16 with lift + updraft needed deeper
+  and CrystalBall on a floating TowerLedge block. All five published 2026-10-18 (owner OK); read every template's McpMeshId before
+  the batch publish, then one apply_mesh_copies run keyed by those ids moved all 19 copies. A climb chain of 16 with lift + updraft needed deeper
   ledges (d 7) and w 7 jars to bring g from 9.2 to 7.4.
 - **GhostPlatform (2026-10-17, client cosmetic):** tag `GhostPlatform`. `GhostPlatformClient` fades the
   part's LocalTransparencyModifier to 0.88 beyond 18 studs and to 0 within 7. Always solid; give it the
