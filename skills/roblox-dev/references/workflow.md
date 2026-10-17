@@ -76,6 +76,9 @@ the owner's rules in SKILL.md. "Done" requires the Step 5 gates, with evidence.
 - Publish sculpted meshes after the owner's OK (ask once per turn, batching every mesh). An
   unpublished or edited mesh shows as a **box** in Play.
 - For a mesh shared by copies: edit and publish one, then run `scripts/apply_mesh_copies.luau`.
+- `mesh create` with `span` refuses `position`. For a multi-piece prop (a bone: shaft, flares, 4 knob
+  spheres) create a tiny sphere at the pivot, buried inside the first piece, and `add` every piece with
+  `span` / `position` in local studs. Keep the old part's size so re-pointed copies don't stretch.
 - Never move tuned gameplay parts (platform tops, gaps, launch values) to fix looks. Adjust decor.
 - **Exit:** paths and published asset ids returned, bounds re-inspected, a screenshot if Edit is free.
 
