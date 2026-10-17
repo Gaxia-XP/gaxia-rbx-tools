@@ -277,6 +277,31 @@ themselves is in `ugc-items.md`.
   optional `SwingPhase` (0–1). Swung with BulkMoveTo about the pivot; add `KillBrick` and CanCollide off
   for a blade. The v3 axes hang 13.6 above the walkway (blade 0.69 above it), axis = ring tangent so
   they sweep across the path, 40° / 3 s, the second at phase 0.5.
+- **Pendulum and patrol-ghost knock (owner 2026-10-17):** pendulums push instead of kill, like
+  spinners: `KnockSpeed` 60 / `KnockUp` 40, no `KillBrick`; MechanicsClient flings along
+  `SwingAxis × (blade − pivot)` (flat, toward the player's side). ZoneData sweeps the swing
+  (`swingSweep`, 8 poses a side) for the launcher and the corridor arc.
+- **Lap-2 mechanics (owner picked all four, 2026-10-17; `StageMechanicsService`, server 10 Hz
+  position checks, never Touched; `StageMechanicsFX` client):**
+  - `CrumblePlatform` (`CrumbleDelay` 0.5, `CrumbleRespawn` 3; state attr `CrumbleState`
+    Solid/Shaking/Fallen). Never Required. ZoneData treats it as dynamic (no safe point).
+  - `BridgeButton` (`BridgeId`, `BridgeSeconds` 6, writes `BridgeOpenUntil` server time) opens every
+    `TimedBridge` part with that `BridgeId` (closed = CanCollide off, Transparency 0.85). Planks are
+    non-Required ObbyPlatforms. A button must be an upright Block (standingOn uses local Y), not a
+    rotated Cylinder; CanCollide off so nobody trips on it.
+  - `MirrorPortal`: an entrance volume has `PortalTo`, an exit part has `PortalId` and its CFrame is
+    where the HRP lands (top + 3.1, facing on). GraceTeleport first, 1.5 s cooldown. ZoneData credits
+    the hop as skipAllow when both ends sit over Required platforms (`requiredUnder`, 4 studs, top
+    −1..8 below). Make the frame collidable so the player stops inside the trigger (10 Hz sampling).
+    Real glass Neon cyan `1FD8FF`, trick glass Neon magenta `A040FF`, Transparency 0.5 — ForceField
+    and pale tints were invisible on the painting.
+  - `PatrolGhost` + `MovingHazard` (GhostCat clone, CanCollide off, CanTouch on, `KnockSpeed` 60 /
+    `KnockUp` 40): HazardService moves it, MechanicsClient knocks away from it, ZoneData makes its
+    whole path a launcher. Movers have no phase: vary `MovePeriod` between ghosts.
+  - V3Kit: `CRUMBLEs(lat, top, w, d)`, links `bridge` (`gap`, optional `buttonSide` ±1 = plate on a
+    side ledge, press and race back) and `mirror` (`gap`, optional `trick` ±1 = a magenta twin that
+    returns to the stage's first piece), extra `patrol` = seconds per sweep. `build_v3_lap2b.luau`
+    built Stage17-19, 21-24 (Medium) and 26-30 (Hard, g 7–8.5).
 - **GhostPlatform (2026-10-17, client cosmetic):** tag `GhostPlatform`. `GhostPlatformClient` fades the
   part's LocalTransparencyModifier to 0.88 beyond 18 studs and to 0 within 7. Always solid; give it the
   normal ObbyPlatform attributes.
