@@ -35,6 +35,7 @@ This skill sits on top of the roblox-mcp plugin skills: orchestrator, building, 
 | Starting a game or a big area; phase gates and sign-off; the blockout and its Placeholder backlog; MAP-Design.md and UI-Design.md (templates in `templates/`); the vertical slice; systems plan and review; which tool animates what | `references/production-flow.md` |
 | Faceted meshes with baked soft edge lines (Soft Facet): when a mesh suits it, geometry rules, building or rebuilding it in code, the bake and its checks, triangle budget, the batch gate loop | `references/soft-facet.md` |
 | Floating islands with organic outlines, curved fences with bridge gaps, Terrain water below the bank, lobby hubs, hiding the course behind a cloud ring, mangroves and boardwalks | `references/islands-and-hubs.md` |
+| Two teams facing each other, cameras from opposite sides, point-symmetric layouts, mirroring the opponent's half on each client | `references/two-team-arena.md` |
 
 ## Keep this skill growing (required)
 The owner wants every lesson from Roblox work to end up here.
