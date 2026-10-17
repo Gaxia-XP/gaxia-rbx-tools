@@ -89,6 +89,10 @@ themselves is in `ugc-items.md`.
   3. Explain each one with `scripts/ac_zone_probe.luau`, setting `STAGE` to the flagged stage.
   4. Fix the detector or the zone data, never the tuned geometry.
   5. Re-run the probe to show the new allowance.
+  - A `Teleport` with a position near y −490 is a void fall, not a cheat: find what let the player
+    leave `Obby` mode before the fall kill (see Spinner knock below).
+  - The owner unlocks an account with Unlock + Reset score in the admin panel. An agent writes the
+    lock DataStore only with the owner's OK.
 - **Non-Required platforms are stepping stones** (fixed 2026-10-15). Example: Stage10 P18, a tall
   truss climbed from P17. The owner jumped from its top straight onto the checkpoint, skipping P19,
   and got a `CheckpointSkip` (observed 16, allowed 17).
@@ -253,6 +257,17 @@ themselves is in `ugc-items.md`.
   push always needs the anti-cheat side too: without it, a knocked player trips Speed/OutOfCorridor and
   gets silently redeem-locked. Check with `ZoneData.build()` before/after: Required/skip/exit must not
   change, only launchers (+1 per spinner) and the corridors of spinner stages.
+  - **A push also needs the fall kill to follow the player** (owner flagged + locked 2026-10-17): a
+    knock threw the owner sideways out of the stage's 8-stud Mode box, so ProgressService made them
+    `Lobby`, which has no fall kill. They fell ~570 studs into the void, and the fall speed
+    (> 60 studs per 15 Hz sample) tripped `Teleport`, which is never relaxed. Now `Obby` sticks while a
+    server raycast finds no ground under the feet (legs = HipHeight, R6 2, + 2 studs), so the
+    normal `floor − 25` kill fires. Any new way off the obby (push, fan, bounce) must end in a fall
+    kill well before ~230 studs of drop.
+- **Platforms lying on their side** (a Part `Cylinder` disc has its round faces on X): ZoneData now
+  re-frames them upright (`uprightBox`), because `standingOn` reads "top" along local Y and never saw a
+  player on Stage15's branch discs, so a normal climb was flagged as a `PlatformSkip`. After building
+  any stage, run `scripts/ac_zone_probe.luau`: its `unseen` list must be empty.
 
 ## Mechanics (server-driven, HazardService)
 - KillBrick, Spinner (`RPM`), MovingPlatform / MovingHazard (`MoveOffset`, `MovePeriod`), Conveyor

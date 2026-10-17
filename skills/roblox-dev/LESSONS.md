@@ -95,3 +95,9 @@ Format: `YYYY-MM-DD [project] rule → why → how`. Fold stable techniques into
 - 2026-10-17 — A purchase handler that returns `false` must not end in `PurchaseGranted` → the
   receipt gate's first run found Free UGC Obby's paid skip Granted at the last stage with nothing
   given → quality gate 9: judge the failure path, and a handler's return value is part of the grant.
+- 2026-10-17 — Turning a kill into a push needs the fall kill to follow the pushed player → a spinner
+  knock threw the owner out of the stage's Mode box (Lobby = no fall kill), the void fall read as a
+  Teleport and redeem-locked them → Obby mode sticks while airborne; obby-ugc-patterns "Spinner knock".
+- 2026-10-17 — A platform lying on its side has no local-Y top → Stage15's Cylinder discs were never
+  "stood on" and a normal climb was a PlatformSkip → ZoneData `uprightBox`; `ac_zone_probe.luau` now
+  lists `unseen` platforms (6 on the old code, 0 after).
