@@ -101,3 +101,9 @@ Format: `YYYY-MM-DD [project] rule → why → how`. Fold stable techniques into
 - 2026-10-17 — A platform lying on its side has no local-Y top → Stage15's Cylinder discs were never
   "stood on" and a normal climb was a PlatformSkip → ZoneData `uprightBox`; `ac_zone_probe.luau` now
   lists `unseen` platforms (6 on the old code, 0 after).
+- 2026-10-17 — A fixed-gap link (bridge, mirror, ferry) eats the stage's length → widening a mirror
+  gap to "raise g" lowered g instead (the ring stage is ~109 studs pad to pad) → tune with
+  `K.setDry(true)` first: fewer or smaller pieces raise g, longer fixed gaps lower it.
+- 2026-10-17 — `ServerStorage.ObbyTemplates.V3Kit` is a **Script**, not a ModuleScript → that is why
+  `require` failed in `script run` → paste the local V3Kit.luau (its `return {` → `local K = {`)
+  above the build body, and keep the Studio copy synced with `script write` for the command bar.
