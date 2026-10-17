@@ -80,6 +80,7 @@ themselves is in `ugc-items.md`.
   - Check with `ui lint screens=["all"]`.
 
 ## Anti-cheat
+- Raising an anti-cheat limit (e.g. `Config.Rate.MaxPointsPerHour`) is blocked by Claude Code's auto-mode classifier even with the owner's OK (2026-10-18). Don't work around it: give the owner the exact line and value to change in Studio, or ask them to allow the edit.
 - Server only. Zones live as server data in ServerStorage, not as Workspace parts. No `Touched`.
 - Detectors:
   - corridor and ceiling envelope
