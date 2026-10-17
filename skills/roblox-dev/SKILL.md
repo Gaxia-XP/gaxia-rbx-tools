@@ -33,6 +33,7 @@ This skill sits on top of the roblox-mcp plugin skills: orchestrator, building, 
 | Does it make sense? Sources and destinations of water, support, facing, scale, physics; checking a build before reporting | `references/plausibility.md` |
 | Tool limits, timeouts, API traps, CanQuery, ZonePlus+Trove, `py` | `references/studio-gotchas.md` |
 | Starting a game or a big area; phase gates and sign-off; the blockout and its Placeholder backlog; MAP-Design.md and UI-Design.md (templates in `templates/`); the vertical slice; systems plan and review; which tool animates what | `references/production-flow.md` |
+| Faceted meshes with baked soft edge lines (Soft Facet): when a mesh suits it, geometry rules, building or rebuilding it in code, the bake and its checks, triangle budget, the batch gate loop | `references/soft-facet.md` |
 | Floating islands with organic outlines, curved fences with bridge gaps, Terrain water below the bank, lobby hubs, hiding the course behind a cloud ring, mangroves and boardwalks | `references/islands-and-hubs.md` |
 
 ## Keep this skill growing (required)
