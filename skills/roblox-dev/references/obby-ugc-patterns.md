@@ -54,6 +54,13 @@ themselves is in `ugc-items.md`.
     counter and mark the owner's profile. Simulation is for assetId-0 placeholders only.
   - Shop cards show `rbxthumb://type=Asset&id=…&w=150&h=150` in `.CardImage` (placeholder: a dimmed
     coin). The lobby FeaturedMannequin wears the item as an anchored clone.
+  - `hidden = true` on a catalog entry drops it from GetShop, Redeem and the stock refresh (one
+    DataStore read per item); the assetId-0 placeholders are hidden for launch.
+- **GC economy analytics** (`ServerScriptService.Modules.EconomyLog`): `AnalyticsService:LogEconomyEvent`,
+  currency "GC". Sources from `PointsService.Award` after `SetPoints` (afk → TimedReward, obby /
+  checkpoint → Gameplay, ad → "RewardedAd"); sinks (Shop/<item id or coil>) only when the spend
+  commits, so a refunded redeem logs nothing. No-op in Studio; read it in Creator Dashboard >
+  Analytics > Economy to price the redeem (GC minted per R$ earned vs ~100 R$ per Free Limited copy).
 - **Multiplier panel:** a left-rail button shows the total ("x1.2") and opens `BoostDim/BoostPanel`
   with one `.BoostRow` per bonus (Info, Status pill, Action button). The client mirrors the
   server formula (`1 + group + ad + friends × FriendBonus`) from attributes only, and refreshes
