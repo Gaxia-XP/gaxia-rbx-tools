@@ -102,6 +102,7 @@ AABBs because decor is CanQuery-false and a box query returns nothing.
 - If `ui lint` reports every element as 0x0 while `AbsoluteSize` is real, its virtual layout broke (seen on 2026-10-16 with an old plugin). Instead:
   - Measure the label with `TextService:GetTextBoundsAsync` at each screen's button size minus its padding.
   - A `TextWrapped` set in a style rule may not resolve (`GetStyled` returns false). Set it on the instance.
+- **Nothing styled, even new elements (0x0, default grey `#A3A2A5`) while old GUIs look fine:** Studio is not rendering (its window on a sleeping/hidden display). Check with a `script run` counting `RenderStepped` for 1 s: 0 means sheets don't apply and `GetStyled` returns defaults, so `ui lint`/`inspect` are meaningless. Don't re-link sheets or rebuild; finish code, then re-run the UI gates once it renders (seen 2026-10-18).
 
 ## 6. Screenshots and Play state
 - A screenshot showing a moving character means the owner is in Play. Your camera move does

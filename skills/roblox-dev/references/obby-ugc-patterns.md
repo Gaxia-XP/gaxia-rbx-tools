@@ -193,6 +193,7 @@ themselves is in `ugc-items.md`.
           - Row 2: Multiplier, wide.
           - Row 3: GC pill.
           - Row 4: AFK/Obby (`TravelButton`) next to Music.
+          - Row 5 (2026-10-18): Gift and Daily (round, an `Emoji` label instead of the Icon, and a red `Badge` "!" shown when something can be claimed). Five rows: `#LeftRail` Size Y 0.8256, aspect 0.407, MaxSize 175×430, rows 0.1628, padding 0.0465 (each row keeps its old pixel height).
 
           To make a round rail button wide, copy every `#MultiplierButton…` rule under the new id at a higher Priority, so it beats `.RailBtn`. The copied rules set size, aspect 2.5, left padding 0.34, the icon on the left and the overlay. Moving a button between rows changes its path: update `HUDController`'s `child(rowN, …)` lookups, and `MusicToggle` too if Music moves.
         - Fireflies come from `Map.Decor.LobbyFX` (four lawn boxes plus the AFK pavilion), using `sparkles_main.dds` at size 0.35–0.55, Brightness 2.5, colour E2FF3D→A8FF4A, raised above the GroundMist. Anything smaller vanishes in the mist, and a higher Brightness washes them white.
@@ -440,6 +441,24 @@ themselves is in `ugc-items.md`.
 - An ad overlay disables all other GUIs (`Interactable = false`) while it plays.
 - Full-screen GUIs ignore the GUI inset.
 - Keep all UI strings in a UIStrings module so they can be localised.
+
+## Retention rewards (owner, 2026-10-18, after a 1000+ CCU competitor)
+- All paid in GC through `PointsService.Award(player, n, "gift"|"daily"|"quest")`, so the anti-cheat
+  rate check sees them. Never Robux, and no Robux "skip" buttons without a per-item owner OK.
+- Values live in `GameConfig.Rewards` (Gifts {minutes, gc} ×8, Daily ×7, Quest {minutes, gc}); the
+  rules in the shared `RewardsMath` (unit-tested), used by `RewardsService` and `RewardsController`.
+- Days are UTC day numbers (`os.time() // 86400`). Playtime counts every second a loaded player is in
+  the server (any mode) and is saved, so an auto-rejoin keeps it. A new day resets gifts and playtime.
+- Contract: RemoteFunction `ClaimReward(kind, index?)` -> `{ok, amount?, reason?}` (INVALID, NOT_READY,
+  RATE_LIMIT, NOT_YET, CLAIMED); player attributes `PlayToday` (synced every 5 s; the client counts
+  between syncs, capped), `GiftMask`, `QuestClaimed`, `DailyReady`, `DailyIndex`, `DailyStreak`.
+- UI: `StarterGui.Rewards` (sheet `Rewards`): `GiftPanel` / `DailyPanel`, one shown at a time by the
+  `Hidden` tag, cards tagged `Ready` / `Claimed` / `Locked` (+ `Big` on the last). HUD: `RailRow5`
+  Gift/Daily with `Badge`, `TopCluster.QuestBar` (`QuestFill` size set by script, `.Ready` tag).
+  The Daily panel opens itself on join when today's card is waiting.
+- **AFK auto-rejoin works in every mode** (owner 2026-10-18): `Player.Idled` ≥ 15 min →
+  `AFKRejoin` → same-server `TeleportAsync` with TeleportData `{returnTo = mode}`; Obby returns to
+  the saved checkpoint, AFK to the lounge. It only works in a live server, never in Studio.
 
 ## Libraries and code
 - Use ProfileStore for data, plus Signal, Trove and Timer. Write anti-cheat custom.
