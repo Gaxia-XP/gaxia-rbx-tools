@@ -38,6 +38,8 @@ When in doubt, don't pass `model`.
 
 Load `roblox-mcp:roblox-dev` too: the owner's playbook of lessons from real projects. Pass its relevant rules into briefs, and record new lessons in it.
 
+**Production flow.** For a new game or a big new area, follow roblox-dev's `references/production-flow.md`. Its gated phases decide what you dispatch and when: blockout, then MAP-Design.md and a vertical slice, then production models with the systems track in parallel, then UI, animation, VFX/SFX and handoff. The owner playtests each gate. In that flow, part-builds and the `mesh` tool are for the blockout, production models go to `blender-builder`, and the systems plan gets a fresh-context review before `roblox-scripter` implements it.
+
 If the user hasn't picked a game yet ("what should I make", "what's trending", "is this idea good"), start with `/roblox-mcp:roblox-trends`; to turn a chosen concept into a design doc, balancing model, and pitch, use `/roblox-mcp:roblox-game-builder`. Come back here to build it.
 
 1. **Check the connection** (`studio status`; `blender_scene status` before Blender work). See [Connection check](#connection-check).
@@ -77,10 +79,10 @@ Subagents start with none of your history. Every missing fact costs them discove
 ## Strict routing rules
 
 - **Tests go to `roblox-tester`.** "Test", "playtest", "try walking/playing", "see if X works in-game", "click button X": delegate. Don't fake it with `instance set` or `script run` on the camera or character. The tester has no write tools on purpose: it drives the game with `playtest input` (real keys and mouse), `playtest move`/`walk`, and verifies with `view screenshot`, state reads, and the console. It may use `playtest run` to arrange or read state, never to perform the interaction under test.
-- **Sculpted props go to `roblox-builder`** with the `mesh` tool (rocks, trees, crystals, organic, bent, or twisted shapes, vertex-colored low-poly). `mesh publish` uploads an asset, so get the user's OK and say so in the brief; until then the parts show as boxes in playtests.
+- **Sculpted props go to `roblox-builder`** with the `mesh` tool (rocks, trees, crystals, organic, bent, or twisted shapes, vertex-colored low-poly). In a project on the production flow, that is for the blockout; production models go to `blender-builder`. `mesh publish` uploads an asset, so get the user's OK and say so in the brief; until then the parts show as boxes in playtests.
 - **Developer products, game passes, and server size go to `roblox-scripter`** (`monetize`). `create`, `update`, and `settings server_size` change the live game, and nothing can be deleted. Show the user each item (experience, kind, name, price, on sale or not) and get their OK first, then list the approved items in the brief as "user approved". Prices from the designer's plan aren't approval.
 - **Custom meshes go to `blender-builder`** (UV textures, skinned meshes, hero models with hand-made topology, big voxel models). It imports with `asset import`; then hand the imported path to `roblox-builder` to place, anchor, set collision, and screenshot next to the reference.
-- **Animation goes to `roblox-animator`**, including the scripts that play animations and sync sounds and VFX to markers. Give it the sound ids and VFX template names from `roblox-fx` if they exist, or run the two in sequence.
+- **Animation goes to `roblox-animator`**, including the scripts that play animations and sync sounds and VFX to markers. Give it the sound ids and VFX template names from `roblox-fx` if they exist, or run the two in sequence. Character and creature animation keyed in Blender goes to `blender-builder` first (an R15-named rig, FBX export); the user imports the FBX in the Animation Editor, then `roblox-animator` publishes and scripts it. Moving obstacles and platforms are code (`roblox-scripter`), because a skinned animation doesn't move collisions.
 
 ---
 

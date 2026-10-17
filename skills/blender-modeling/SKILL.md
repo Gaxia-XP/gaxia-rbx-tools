@@ -67,7 +67,7 @@ Conventions: **1 Blender unit = 1 stud**, Z up, a model's front faces −Y (Blen
 - **Open Cloud** (`ROBLOX_OPEN_CLOUD_API_KEY` + `ROBLOX_OPEN_CLOUD_CREATOR_ID` set): uploads the file and inserts the asset with its materials and textures.
 - **EditableMesh** (no keys): rebuilds the first mesh in Studio as **geometry only** (no colors, textures, UVs, rig, or animation), from raw vertex positions (so apply transforms first), max 20k triangles / 60k vertices.
 
-Skinned meshes with animations go through FBX and Studio's 3D Importer, a manual step the user does.
+Skinned meshes with animations go through FBX and Studio's 3D Importer, a manual step the user does. An R15 character animation (bones named after the R15 parts) goes through FBX too, imported on the rig with the Animation Editor's ⋯ → Import → From FBX Animation, also by the user (`references/blender-animation.md`).
 
 The imported part is **not anchored** and sits at its raw position. Report that; `roblox-builder` places, anchors, sets collision, and screenshots it next to the reference.
 

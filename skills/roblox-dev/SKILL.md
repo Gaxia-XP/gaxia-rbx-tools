@@ -1,6 +1,6 @@
 ---
 name: roblox-dev
-description: "The owner's accumulated Roblox development playbook, learned on real projects (Fable Runners / tales-runner). Use for ANY Roblox Studio work with roblox-mcp or Blender. Covers building maps, race/obby courses, persistent custom meshes (Blender → Open Cloud → Studio), McpMesh boxes after restart, water/waterfall/stream VFX with Beams, fixing buried or overlapping props, race gameplay systems, HUD layout, and Studio/MCP gotchas. Also the place to RECORD new Roblox lessons. Thai triggers: ทำแมพ, ทำด่าน, โมเดล Blender, อัปโหลด mesh, น้ำตก, น้ำไหล, กล่องหลังรีสตาร์ท, บทเรียน Roblox."
+description: "The owner's accumulated Roblox development playbook, learned on real projects (Fable Runners / tales-runner). Use for ANY Roblox Studio work with roblox-mcp or Blender. Covers building maps, race/obby courses, persistent custom meshes (Blender → Open Cloud → Studio), McpMesh boxes after restart, water/waterfall/stream VFX with Beams, fixing buried or overlapping props, race gameplay systems, HUD layout, Studio/MCP gotchas, and the owner's gated production flow (blockout, Placeholder backlog, MAP-Design.md, vertical slice, systems review, UI-Design.md, which tool animates what). Also the place to RECORD new Roblox lessons. Thai triggers: ขั้นตอนทำเกม, เริ่มเกมใหม่, บล็อกเอาต์, ทำแมพ, ทำด่าน, โมเดล Blender, อัปโหลด mesh, น้ำตก, น้ำไหล, กล่องหลังรีสตาร์ท, บทเรียน Roblox."
 ---
 
 # roblox-dev: the owner's Roblox playbook
@@ -17,10 +17,14 @@ This skill sits on top of the roblox-mcp plugin skills: orchestrator, building, 
 7. **Verify visually**: camera + screenshot after every visible change. Measure (raycasts or an AABB scan) before you move anything, and report the numbers.
 8. **Don't overreach silently.** When a fix forces a change the owner didn't ask for, make the change and say so plainly. Example: raising a pool so a stream connects.
 9. **Run the plausibility check before reporting any visible change**: where does it come from, where does it go, what holds it up, which way does it face, is it the right size, and does it obey its own physics. A waterfall with no source or a chair turned away from its table counts as a bug. See `references/plausibility.md`.
+10. **Follow the production flow** (`references/production-flow.md`): gated phases with written pass criteria, `Placeholder = true` on blockout pieces, MAP-Design.md and a vertical slice before mass-producing models, production models in Blender (Studio part-builds are blockout only), and a fresh-context review of the systems plan before code.
+11. **Follow the working rules on every task** (`references/working-rules.md`): recall memory, read the matching references, turn the owner's lists and mid-turn messages into a checklist, gate the design, never delete without looking, verify (overlaps, lint, plausibility, screenshots, numbers), report, then record (commit, lessons, memory). The owner wants thoroughness over saving credits: never skip a check to save tokens; say so when a check can't run.
 
 ## References: read the one that matches the task
 | Task | File |
 |---|---|
+| **Every task**: start-up, reading the request, design gate, Blender rules, destructive actions, uploads, verification, report format, recording, definition of done | `references/working-rules.md` |
+| Replacing part-built zone art with uploaded meshes: staging, placing an inserted glTF Model, facing, FX kept, rides, glow tints, overlap sweep | `references/art-swap.md` |
 | Smooth or organic props, McpMesh → boxes after restart, Blender, Open Cloud upload, swapping meshes, textures black or grey | `references/persistent-meshes.md` |
 | Waterfalls, streams, flowing water, spouts, splash, Terrain-vs-Part water | `references/water-vfx.md` |
 | A prop buried or floating, measuring ground, raising or tilting, berms, finding what's inside an area | `references/map-fixes.md` |
@@ -28,13 +32,15 @@ This skill sits on top of the roblox-mcp plugin skills: orchestrator, building, 
 | Checkpoints, rank, moving obstacles, knockback, pads, animations, HUD | `references/gameplay-and-ui.md` |
 | Does it make sense? Sources and destinations of water, support, facing, scale, physics; checking a build before reporting | `references/plausibility.md` |
 | Tool limits, timeouts, API traps, CanQuery, ZonePlus+Trove, `py` | `references/studio-gotchas.md` |
+| Starting a game or a big area; phase gates and sign-off; the blockout and its Placeholder backlog; MAP-Design.md and UI-Design.md (templates in `templates/`); the vertical slice; systems plan and review; which tool animates what | `references/production-flow.md` |
+| Faceted meshes with baked soft edge lines (Soft Facet): when a mesh suits it, geometry rules, building or rebuilding it in code, the bake and its checks, triangle budget, the batch gate loop | `references/soft-facet.md` |
 | Floating islands with organic outlines, curved fences with bridge gaps, Terrain water below the bank, lobby hubs, hiding the course behind a cloud ring, mangroves and boardwalks | `references/islands-and-hubs.md` |
 | Two teams facing each other, cameras from opposite sides, point-symmetric layouts, mirroring the opponent's half on each client | `references/two-team-arena.md` |
 
 ## Keep this skill growing (required)
 The owner wants every lesson from Roblox work to end up here.
 - **When**: after each task, each correction from the owner ("ไม่ใช่", "แก้", a rejected result), and each new gotcha.
-- **Where**: the source of truth is `skills/roblox-dev/` in the Roblox-MCP repo (`Gaxia-XP/Roblox-MCP-v6`), not the installed plugin cache.
+- **Where**: the source of truth is `skills/roblox-dev/` in the Roblox-MCP repo (`Gaxia-XP/Roblox-MCP`), not the installed plugin cache.
   - Use the machine's local checkout, e.g. `C:\dev\Roblox\Roblox-MCP`. Work in a git worktree on a branch off `origin/main`, never on the checkout's `main`, which may be pinned to a release tag.
   - Commit, push and open a PR. Lessons reach other machines after the merge, a release, and a plugin update.
 - **What to change**:

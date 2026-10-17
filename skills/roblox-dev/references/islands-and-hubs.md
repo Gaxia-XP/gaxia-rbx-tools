@@ -79,3 +79,12 @@ end
   - Rope rails stop at a centre platform. The platform has one side open for a moored boat, with a mooring rope from the bow to a pile.
 - **Rowboat.** Build it from slabs (`CFrame.lookAt` between two points): sides, a two-slab pointed bow, gunwales, seats and oars. Avoid WedgePart bows; it's easy to get the orientation wrong.
 - **Benches** face the view: the sitter looks out over the water, with the back toward the platform centre.
+
+## Layered island ground from measured rings
+- **Measure the old layers** (radius every 7.5° around the centre, with the top and bottom y of each layer) into a profile JSON. Then upsample each ring to 3× with a *periodic* Catmull-Rom spline. It passes through every sample, so fences and bridges still meet the edge (≤ 0.2 sagitta between samples). A 48-point ring stays visibly faceted.
+- **Orient band faces by the profile edge**, not by the face centre. The outward normal is `rad·(−dy) + up·dr` for the edge (dr, dy). On flat ledges the centre test flips faces.
+- **No radial jitter on visible bands.** It creases the soil band. Jitter only the hidden strata.
+- **Taper strata inward** (R → L1 → L2), each darker than the one above, with a soft lip (+0.35) and cosine scallops (~9 studs apart) placed by arc length.
+- **Stacked layers** (a cake): build each layer only from the rings below the one above, or zero-height duplicates show as dark lines. A ledge takes the colour of the layer above it.
+- **One generic underside for every zone breaks plausibility.** A green grass band and bushes sat under the Snow and Volcano islands. Tint it per zone, or build the strata per zone.
+

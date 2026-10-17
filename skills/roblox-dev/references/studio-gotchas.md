@@ -40,4 +40,6 @@
 - **Place test characters by raycast, not a fixed offset.** A SafetyNet that kills falling characters killed one put at a fixed offset off the floor. Raycast down for the floor toward the area's centre, then call `Humanoid:MoveTo(root.Position)` to cancel any walk left over from the previous step.
 
 ## Machine
+- **Bash heredocs with mixed quotes break** (`unexpected EOF while looking for matching '`). Write patch scripts to `%TEMP%\*.py` with the Write tool and run them with `py`. In those scripts, use `assert old in s` before each replace, so a stale anchor fails loudly.
+- **Screenshots from `view screenshot`** are saved as `tool-results/mcp-plugin_roblox-mcp_roblox-blob-*.jpg` in the session folder. Crop them with PIL using `C:/` paths to build in-place sheets.
 - On Windows use `py`, not `python`, which hits the Store stub. Use `py -I` for anything that reads downloaded data.
