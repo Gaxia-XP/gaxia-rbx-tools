@@ -136,6 +136,24 @@ AABBs because decor is CanQuery-false and a box query returns nothing.
        phones and the Creator Hub may reject
   5. Restore every setting from step 1, then remove the `PhotoOrig*` attributes. Never write
      "Robux" on the art.
+  - **Raw screenshots with a caption band FAIL with this owner** (2026-10-18). Match the top
+    competitors' style:
+    - a big 3D outlined logo
+    - an avatar wearing the game's UGC
+    - an item card with a green CLAIM button
+    - vivid colors
+  - **Avatar cut-out:**
+    - Build the avatar with `Players:CreateHumanoidModelFromDescription` in Edit.
+    - Its joints are AnimationConstraints that don't solve in Edit: place each part with
+      `Att0.WorldCFrame * Att1.CFrame:Inverse()` and each accessory from its weld's C0/C1.
+    - Pose it by rotating limb chains about their rig attachments.
+    - Shoot it in front of Neon #00FF00 walls with Bloom/DOF off, then key it with
+      `colorkey=0x00FF00:0.30:0.08,despill=type=green`.
+  - **Compose:**
+    - Use HTML/CSS: Luckiest Guy text, a gradient via `background-clip:text`, and a stroke and
+      stacked text-shadow on a `::before` layer.
+    - Render with `chrome --headless=new --window-size=1920,1080 --virtual-time-budget=8000 --screenshot`.
+    - Never mirror an avatar whose shirt has text on it.
 
 ## 7. Saving the place (when the owner says "เซฟให้ด้วย")
 - Use File > **Save to Roblox**. It saves without going live. Never use Publish (Alt+P), since
