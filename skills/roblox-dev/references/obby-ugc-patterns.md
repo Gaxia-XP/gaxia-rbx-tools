@@ -355,6 +355,13 @@ themselves is in `ugc-items.md`.
     hazards (BoneBar spinner, SwingAxe, Cauldron updraft) and StripeCrate ferries/lifts via
     `setStyle`. Rectangular carnival meshes use `_rbox.luau`
     (regular-grid rounded box, then a `weld` op): polar lathe grids smear stripes on rectangles.
+- **Lap-4 "Witch's Tower" (owner picked the theme 2026-10-18; samples Stage47/49 by `build_v3_lap4.luau`):**
+  `setStyle({ferry="FlyingBroom" 3.4x1.2x8.6, lift="TowerLedge"})`, keeping the Cauldron updraft, BoneBar
+  spinner and SwingAxe. Builder-local specs: `JARs(lat, top, w)` (PotionJar, round, flat wax lid; size
+  w x w/2 x w, round w/2 − 0.1) and `LEDGEs(lat, top, w, d)` (TowerLedge brick block, 1.8 tall). Decor:
+  WitchTower (21.8 x 63.6, base 30–40 below the route so the hat brim sits near route level, lat ±30–46)
+  and CrystalBall on a floating TowerLedge block. A climb chain of 16 with lift + updraft needed deeper
+  ledges (d 7) and w 7 jars to bring g from 9.2 to 7.4.
 - **GhostPlatform (2026-10-17, client cosmetic):** tag `GhostPlatform`. `GhostPlatformClient` fades the
   part's LocalTransparencyModifier to 0.88 beyond 18 studs and to 0 within 7. Always solid; give it the
   normal ObbyPlatform attributes.
