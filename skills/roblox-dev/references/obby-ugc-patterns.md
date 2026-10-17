@@ -318,6 +318,24 @@ themselves is in `ugc-items.md`.
     side ledge, press and race back) and `mirror` (`gap`, optional `trick` ±1 = a magenta twin that
     returns to the stage's first piece), extra `patrol` = seconds per sweep. `build_v3_lap2b.luau`
     built Stage17-19, 21-24 (Medium) and 26-30 (Hard, g 7–8.5).
+- **Lap-3 "Haunted Carnival" mechanics (owner picked theme 2026-10-17; values proposed, awaiting OK):**
+  - `Zipline` on the cable Part: `ZipFrom`/`ZipTo` (Vector3, **6.3 above the platform tops** = standing
+    HRP + the 3.2 hang; 3.5 left the rider's feet in the platform), `ZipSpeed` 32. MechanicsClient grabs
+    within 4 studs of the column ZipFrom..ZipFrom−3.2 (a sphere alone missed small avatars), rides on a
+    LinearVelocity + AlignOrientation with PlatformStand, releases at min(ZipSpeed, 16) flat. ZoneData:
+    the segment is a launcher + corridor and credits the hop between the surfaces 4–9 below each end.
+  - `DisappearingTile` + `TileStyle="Flip"`: HazardService turns it 90° about local Z (0.25 s), never
+    fades; stores the flat pose in `OrigCFrame`, and ZoneData/ProgressService read it there.
+  - `Slippery` + `SlipAccel` 14: a client plane LinearVelocity ("SlipHold") smooths velocity, never above
+    WalkSpeed (a raw velocity write loses to the humanoid's ground control every step).
+  - `LowGravity` invisible volume + `GravityScale` 0.45: a client VectorForce mass·g·(1−GS). Physics
+    allows rise JumpHeight/GS and Hover/GS inside; ZoneData scales one-jump reach by 1/GS for platforms
+    standing inside. Jump ≈ 16 at 0.45, so 9-stud gaps with +5.6 rise stay comfortable.
+  - V3Kit: `DRUMs/CRATEs(lat, top, …)`, `CARDs(lat, top, on, off)` (2.5/1.5, never Required),
+    `MINTs(lat, top, len)`, link `zipline` (`gap`, b lower than a; a TentPole stands 3.1 left of each
+    end), `lowGravity(ctx, items, i, j, scale, head, pad)` after `route` (zone + BalloonBunch decor).
+    `build_v3_lap3.luau` built samples Stage31/35/40. Rectangular carnival meshes use `_rbox.luau`
+    (regular-grid rounded box, then a `weld` op): polar lathe grids smear stripes on rectangles.
 - **GhostPlatform (2026-10-17, client cosmetic):** tag `GhostPlatform`. `GhostPlatformClient` fades the
   part's LocalTransparencyModifier to 0.88 beyond 18 studs and to 0 within 7. Always solid; give it the
   normal ObbyPlatform attributes.

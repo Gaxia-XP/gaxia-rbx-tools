@@ -60,3 +60,5 @@
 
 ## Machine
 - On Windows use `py`, not `python`, which hits the Store stub. Use `py -I` for anything that reads downloaded data.
+- Never `python - <<EOF ... || py -` in the Bash tool: the Store stub waits on stdin and the call hangs until killed (twice, 2026-10-17). Use the Edit tool for file edits.
+- `script run` can't `require` a ServerStorage ModuleScript ("Attempted to call require with invalid argument(s)"), even a parented clone. Paste the module inline (`return {` → `local K = {`) ahead of the body.
