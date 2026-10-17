@@ -164,6 +164,10 @@ AABBs because decor is CanQuery-false and a box query returns nothing.
   - fix draw calls first: one costs about 20k triangles;
   - 50k+ instances means a slow join;
   - more than 50 unparented instances means a leak.
+- **Triangles over budget: check `RenderFidelity` first.** Mesh-tool parts come out `Precise`, which turns
+  off distance LOD. On this obby 1,704 Precise MeshParts gave 2.06M triangles from stage 62; setting
+  `Automatic` (old value in `OrigRenderFidelity`) cut it to 1.11M with no gameplay change (2026-10-18).
+  Set `Automatic` on new mesh parts. Wait ~1.5 s after each camera move before measuring, so LOD settles.
 - Report the worst view's numbers, with the baseline beside them. Details are in
   `roblox-official-skills.md`.
 
