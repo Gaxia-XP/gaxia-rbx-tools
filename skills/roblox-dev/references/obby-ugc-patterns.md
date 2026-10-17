@@ -57,6 +57,14 @@ themselves is in `ugc-items.md`.
     coin). The lobby FeaturedMannequin wears the item as an anchored clone.
   - `hidden = true` on a catalog entry drops it from GetShop, Redeem and the stock refresh (one
     DataStore read per item); the assetId-0 placeholders are hidden for launch.
+- **Goal pick** (owner 2026-10-18): each shop card has a round 🎯 `GoalButton` (inside `CardImage`,
+  tag `GoalBtn`, `.On` when picked; the card gets `.IsGoal`, gold stroke, badge "Goal"). It calls
+  RemoteFunction `SetGoal(itemId | "")`; ShopService accepts only shown, unredeemed catalog ids,
+  saves `data.goal` and sets the attribute `GoalItem`, and clears it when that item is redeemed.
+  The HUD `GoalBar` shows the picked item (tag "GOAL"), else the cheapest unredeemed one ("NEXT",
+  bar tag `.Auto`); at 100% it turns green (`.Ready`, "READY!"). It has a round item thumbnail,
+  name + %, a pink→gold gradient fill tweened on change, "have / price GC", and a shine sweep every
+  3 s (a script-made UIGradient, since the script animates its Offset). Old bar: `ServerStorage.Archive_UI`.
 - **GC economy analytics** (`ServerScriptService.Modules.EconomyLog`): `AnalyticsService:LogEconomyEvent`,
   currency "GC". Sources from `PointsService.Award` after `SetPoints` (afk → TimedReward, obby /
   checkpoint → Gameplay, ad → "RewardedAd"); sinks (Shop/<item id or coil>) only when the spend

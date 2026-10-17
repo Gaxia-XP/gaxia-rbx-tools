@@ -58,6 +58,12 @@
 - A StyleRule created from `script run` gets `Priority` 0 and loses to the sheet's numbered rules. Set `Priority` above the rule it should beat.
 - **`StyleRule:SetProperties(t)` replaces the rule's whole property set**, it doesn't merge. Calling it with only `{Size = …}` on an existing rule dropped its AnchorPoint/Position/colours; `ui lint` then showed 0×0 text and grey rows (2026-10-17). To change one value on an existing rule, use `SetProperty(name, value)` per key. Token refs are the string `"$Token"`.
 - `ui lint` takes `path` for the ScreenGui and `screens` for sizes (`["all"]`); a GUI path in `screens` is refused. A panel tagged `.Hidden` isn't measured, so drop the tag for the lint and put it back after.
+  - A `path` below the ScreenGui (a frame or card) returns `checked: 0` and no issues. That is not
+    a pass, so lint the whole ScreenGui (2026-10-18).
+  - A preview value set on an instance in Edit (fill size, texts) is flagged `rule_blocked` and
+    beats the sheet. Put it back with `inst:ResetPropertyToDefault("Size")` in `script run`.
+- A `UIAspectRatioConstraint` on a box with zero width (`Size [0,0,1.2,0]`) draws nothing with the default
+  `FitWithinMaxSize`. Give it a real box (`[0.3,0,1.3,0]`), so the constraint fits a square inside it.
 - `CFrame.LookVector` points along local **−Z**. To push something along a part's local +Z (e.g. "away from the arch" in arch space), use `-LookVector`, or move in object space: `cf * CFrame.new(0, 0, d)`. Re-check the result in object space after the move.
 - **CanQuery-false parts are invisible to Raycast and `GetPartBoundsInBox`**. This includes decor and EditableMesh/McpMesh parts. Set `CanQuery` true for the pass, then restore it, or use an AABB scan (see map-fixes.md).
 - **Tagged copies in ServerStorage are still returned by `CollectionService:GetTagged`.** Archives and templates of tagged gameplay parts (Checkpoint, KillBrick, PassStand...) get picked up by server services that don't filter on `IsDescendantOf(workspace)`. Strip the tags and keep them in an `ArchivedTags` attribute; templates get their tags back when cloned.
