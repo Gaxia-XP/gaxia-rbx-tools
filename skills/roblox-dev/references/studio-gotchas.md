@@ -44,6 +44,12 @@
 - **A string `require` such as `require("@rbx/LibMP")` trips the `remote_code` guard** in `script run`.
   Only require by instance path unless the owner approves.
 - **Not writable from scripts**: `Lighting.Technology` and `Terrain.Decoration`. Ask the user to set them by hand.
+- **"DepthOfField works sometimes"** has two causes (2026-10-18).
+  - Roblox switches post effects off at low graphics quality. With Automatic graphics, FPS dips
+    flip it on and off. Studio needs Quality Level 16 or higher to show it. No game code can force it.
+  - `FocusDistance 0` focuses on the camera. Zoomed in, nothing blurs; zoomed out, the player's own
+    character blurs. Fix: the client LocalScript `DepthOfFieldFocus` sets FocusDistance to the
+    camera→head distance each frame (smoothed).
 - `Terrain:ReadVoxels` errors with "Region is too large". Chunk the region.
   - "Remove the water/rock" with no matching part means terrain. Scan the map in 128×64×128 chunks at
     resolution 4, and print an X/Z grid per Y layer to see the shape. Before deleting, archive it:
