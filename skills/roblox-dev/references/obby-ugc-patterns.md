@@ -375,7 +375,7 @@ themselves is in `ugc-items.md`.
   `extend_stages_51_70.luau` adds the stage models (pad top = baseline + 6, shop on n%10==0, PassStand on
   n%10==5, arches); `GameConfig.STAGE_COUNT` and the checkpoint ramp, `GhostCatController.PAD_Y` follow.
   `build_v3_lap45.luau` builds them with a `stage(n, sig, specsOf, decor)` helper whose `at(f)` ramps tops
-  pad to pad. Blood Moon pieces: `BloodStone` disc (round = w/2·0.88: the jagged rim is wider than the
+  pad to pad. Blood Moon pieces: `BloodStone` disc (asset 117922736789126; round = w/2·0.88: the jagged rim is wider than the
   flat top). `lowGravity` decor is carnival balloons; swap them in the builder (CrystalBall). Two DRY runs
   landed all 20 at g 7.0–8.45. Quick estimate per chain: adding a free piece of depth d gives
   g' ≈ (h·g − d)/(h + 1), with h the number of free hops; removing one is the reverse.
