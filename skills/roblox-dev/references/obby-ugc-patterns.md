@@ -280,6 +280,11 @@ themselves is in `ugc-items.md`.
     server raycast finds no ground under the feet (legs = HipHeight, R6 2, + 2 studs), so the
     normal `floor − 25` kill fires. Any new way off the obby (push, fan, bounce) must end in a fall
     kill well before ~230 studs of drop.
+  - **That ray must exclude the character** (owner, same day: "knocked off, I respawned in the lobby"):
+    an unfiltered ray from the HRP hits the player's own LowerTorso (CanCollide, 0.6–1.0 below), so
+    `airborne` was always false and the fix did nothing. Every "is anything under the player" ray uses
+    `Exclude { character }`. Test such a probe on a clone of an R15 rig both standing and lifted 40 up
+    (any rig in the place, e.g. the lobby mannequin) — it must answer differently.
 - **Platforms lying on their side** (a Part `Cylinder` disc has its round faces on X): ZoneData now
   re-frames them upright (`uprightBox`), because `standingOn` reads "top" along local Y and never saw a
   player on Stage15's branch discs, so a normal climb was flagged as a `PlatformSkip`. After building
