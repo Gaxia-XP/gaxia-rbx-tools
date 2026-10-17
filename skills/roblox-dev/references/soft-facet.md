@@ -55,6 +55,7 @@ Build it in Python against a small mesh kit, not by hand, so every rule above ca
 - **Fit to the old bounds.** `MeshPart:ApplyMesh` keeps the part's Size, so exact bounds keep every part's fit, collider and children.
   - Fit scale is how far `normalise()` had to stretch the build.
   - Aim within ~3 %. Further off means the shape is wrong: reshape it. A pad 18 % short stretched to 1.22 and read wrong.
+  - Fit per axis. An old bound may come from spline overshoot, or new trim (a wider skirt) may widen the build: fit those axes naturally (centre only, scale 1) and list them in the builder. Otherwise the gameplay-relevant parts move (a gazebo's columns left the old collider circle at 1.2 % shrink).
   - Bend stats: `math.degrees(e.calc_face_angle(0))` over the edges that have two faces.
 
 | Shape | Piece | Settings that worked |
@@ -63,7 +64,9 @@ Build it in Python against a small mesh kit, not by hand, so every rule above ca
 | Leaning trunks, stumps | Ring stack: lathe rings with their own centres | 10 around |
 | Bushy masses: canopies, bushes, round clouds | `cluster_canopy`, below | 24 × 12 for one tree; 14 × 8 for small clumps |
 | Wide flat-bottomed clouds (2.5 : 1 and wider) | Overlapping UV-ellipsoid lobes, each cut flat at the base, each with its own yaw | 12–14 around for domes, 9 for small puffs; ~660–720 tris for a 5-lobe cumulus. `cluster_canopy` flattens the bumps and crumples along the base here, and a base slab under the lobes reads as a ledge |
-| Small spheres | Icosphere, subdivisions 1–2 | A UV sphere reads as a disco ball |
+| Small spheres | Icosphere: subdivision 1 below r 0.35, 2 above | A UV sphere reads as a disco ball; subdivision 1 on a big ball reads as a cut gem |
+| Frosting, drips under a roof or rim | One skirt band: a lathe whose bottom ring has 6 columns per drip (2 gap, shoulder, 2 tips, shoulder) | Separate drip blobs read as crystals. Hang the skirt outside any rim it should cover |
+| Snow drifts, flat-bottomed caps | Flat-bottom UV blob | ≥ 10 segments; 6 reads as arrowheads |
 | Branches, twigs | Flat swept tube | 6 around branches, 5 around twigs |
 | Slits, cracks, carved faces | Octahedron lozenge (4 around, 2 rows) set into the surface | Painting whole faces reads as big blocks |
 | Spots, sprinkles, eyes | Ray-cast the mesh built so far (BVHTree), then place a flattened ellipsoid on the hit | Turn the hit normal toward the ray, or the detail gets buried |
@@ -93,6 +96,7 @@ Bake script steps:
 | Hard toys | Defaults: ridge 0.35, valley 0.2, min-bend 2°, full 24°, min-face 10 px |
 | Ribbed shells | `--min-bend 12` |
 | Round and organic meshes (bushes, pines, canopies) | Dense preset `--min-bend 25 --ridge 0.2`. The full-strength bend must sit above min-bend: an upside-down fade range silently drew no lines on 33 approved bakes. The owner approved those lineless; their reproducible form is `--ridge 0 --valley 0` |
+| Long thin meshes (bridges, arches, trims, posts) and small multi-colour parts | **No bake.** Faces 1.7–4 px wide in the atlas get almost no lines (2–23 % qualified on 21 step-3 meshes), long faces streak, and the locked-colour guard mottles small gold parts. Upload the flat-shaded GLB on the shared palette texture (0 MB new memory). A lineless dense bake renders the same, so those can move to the shared texture too |
 
 Checks for every bake:
 - **Edges past min-bend** isn't near zero.
