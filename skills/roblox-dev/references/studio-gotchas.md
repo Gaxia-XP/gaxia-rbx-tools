@@ -45,6 +45,11 @@
   Only require by instance path unless the owner approves.
 - **Not writable from scripts**: `Lighting.Technology` and `Terrain.Decoration`. Ask the user to set them by hand.
 - `Terrain:ReadVoxels` errors with "Region is too large". Chunk the region.
+  - "Remove the water/rock" with no matching part means terrain. Scan the map in 128×64×128 chunks at
+    resolution 4, and print an X/Z grid per Y layer to see the shape. Before deleting, archive it:
+    `Terrain:CopyRegion(Region3int16)` (in voxel units, so studs/4) into `ServerStorage.Archive_Terrain`.
+    Then `ReplaceMaterial(region, 4, Water, Air)` and re-scan for 0 (2026-10-18: two floating L-shaped
+    leftovers).
 - Folders have no `GetBoundingBox`; group with Models.
 - `ParticleEmitter.EmitDirection` doesn't exist. `loadstring` is unavailable.
 - `PlayerGui` isn't readable from a server-side run.
