@@ -1,6 +1,31 @@
-# Roblox MCP (v7.14.3)
+# Roblox MCP (v7.14.4)
 
 🇬🇧 [English README](README.md)
+
+### v7.14.4 — skill `roblox-dev`: ขั้นตอนผลิตเกมแบบมี gate, สไตล์ Soft Facet, บทเรียน Cooking Battle
+
+- **ขั้นตอนผลิตเกม (`references/production-flow.md`):** แบ่งเป็นเฟสที่มี gate และเกณฑ์ผ่านเขียนไว้ชัด
+  - blockout ที่ติด `Placeholder = true`
+  - MAP-Design.md กับ vertical slice ก่อนผลิตโมเดลจำนวนมาก
+  - โมเดลจริงทำใน Blender
+  - ให้คนที่ไม่เห็นบริบทเดิมรีวิวแผน systems ก่อนเขียนโค้ด
+  - มีเทมเพลต `templates/MAP-Design.md` และ `templates/UI-Design.md`
+- **กฎการทำงานทุกงาน (`references/working-rules.md`):** เริ่มงาน, design gate, self-review ทีละ tile ก่อนส่ง gate, กฎ Blender, การลบและอัปโหลด, การตรวจก่อนรายงาน, การบันทึก และนิยามของงานเสร็จ
+- **ไฟล์ใหม่ `references/art-swap.md`:** เปลี่ยนงาน part-built เป็น mesh ที่อัปโหลด ครอบคลุม staging, ทิศหน้า, การเก็บ FX, เครื่องเล่น, สี glow และการกวาดหาชิ้นซ้อนกัน
+- **ไฟล์ใหม่ `references/soft-facet.md`:** สไตล์ mesh เหลี่ยมพร้อมเส้นขอบนุ่มที่ bake ลง texture
+  - กฎ geometry
+  - การปั้นในโค้ด (`cluster_canopy`, fit ให้พอดีกรอบเดิม)
+  - ขั้นตอน bake กับสิ่งที่ต้องเช็ก
+  - งบ triangle บนมือถือ
+  - ขั้นตอนต่อ batch
+- **ไฟล์ใหม่ `references/two-team-arena.md`:** สองทีมหันหน้าเข้าหากัน กล้องจากฝั่งตรงข้าม layout สมมาตรรอบจุด และสะท้อนฝั่งคู่แข่งบนแต่ละ client (#98)
+- **การเลือก route ของแอนิเมชัน:**
+  - แอนิเมชันตัวละคร R15 ทำใน Blender ได้ (ผู้ใช้ import ด้วย Animation Editor เอง)
+  - สิ่งกีดขวางที่ผู้เล่นแตะต้องทำเป็นโค้ด ไม่ใช่แอนิเมชัน
+  - orchestrator ส่งโมเดลจริงไปที่ `blender-builder` เมื่อโปรเจกต์ใช้ขั้นตอนผลิตเกม
+- **บทเรียนใหม่ใน `LESSONS.md`:**
+  - จาก Fable Runners ราว 120 ข้อ เช่น งบ triangle ต่อมุมกล้องด้วย `SceneTriangleCount`, งาน `script run` ยาวๆ ผ่าน `task.spawn`, ทดสอบ occluder ซ้ำใน Studio หลัง swap
+  - จาก Cooking Battle 22 ข้อ เช่น รอ PlaceIdle ระหว่าง playtest, CanQuery บนชิ้นที่ชนได้, Rojo, Script Sync, วงแหวน progress (#93, #98)
 
 ### v7.14.3 — skill `mesh-modeling`: เอฟเฟกต์ inside-out จากหน้าด้านเดียว
 
