@@ -20,7 +20,7 @@ Use this whenever a map needs smooth/organic props that must survive a Studio re
 - **Install Blender** with `winget install BlenderFoundation.Blender`, enable the Roblox MCP bridge add-on, then confirm `blender_scene status` reports `addonConnected`.
 
 ## Pipeline
-1. **Build in Blender** (`blender_python`).
+1. **Build in Blender** (`blender_python`; if the Blender MCP is not connected, run one script headless: `blender -b --factory-startup --python gen.py -- args`).
    - Use smooth shading with 24–48 segments, plus `EDGE_SPLIT` at ~50–60° applied, so rims stay crisp.
    - Use metaballs plus decimate for clouds and blobs.
    - Keep each prop under ~6k tris (decimate if needed: FlowerBed went from 16.8k to 5.9k with ratio 0.35).
