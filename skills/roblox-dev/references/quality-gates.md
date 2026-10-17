@@ -161,6 +161,9 @@ AABBs because decor is CanQuery-false and a box query returns nothing.
     - a neon item card with a "!" badge beside a giant close-up
     - a before/after AFK split: a noob with an empty bar vs a drip avatar with a full bar
     - "PLAY X FOR FREE UGC": item card → arrow → avatar
+  - **Store art wears the game's own UI kit.** Read the Design sheets (`.Studs`/`.Overlay` Image +
+    TileSize, the tokens, `.Btn` FontFace) and copy them into the composite: the same font, outline
+    color, and stud tile as an inline SVG over buttons, cards, pills and logo letters (owner 2026-10-18).
   - Skip `despill` on cut-outs with yellow or green on them, such as the noob: it turns yellow
     orange and green brown.
 
