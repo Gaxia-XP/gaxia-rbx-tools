@@ -164,6 +164,11 @@ AABBs because decor is CanQuery-false and a box query returns nothing.
   - **Store art wears the game's own UI kit.** Read the Design sheets (`.Studs`/`.Overlay` Image +
     TileSize, the tokens, `.Btn` FontFace) and copy them into the composite: the same font, outline
     color, and stud tile as an inline SVG over buttons, cards, pills and logo letters (owner 2026-10-18).
+  - **Badges and events:** badge icons are 512×512 and Roblox crops them to a circle, so keep the art inside it.
+    Render them on a transparent background (`--default-background-color=00000000`). Each experience
+    gets 5 free badges per day; each extra costs 100 R1 Award from player attributes in one server
+    script, with id 0 = skip. Don't edit Studio while the owner is publishing: write the code to
+    a file and insert it afterwards.
   - Skip `despill` on cut-outs with yellow or green on them, such as the noob: it turns yellow
     orange and green brown.
 
