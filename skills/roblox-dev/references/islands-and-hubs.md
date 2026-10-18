@@ -61,7 +61,7 @@ end
 6. A probe confirms the gap: no rail within 6.4 studs sideways of a bridge end.
 
 ## Terrain water that sits below the bank
-`FillBlock` and `FillCylinder` round water up to whole 4-stud voxels. A lake meant to top out at 99.6 rendered at **100.0**, flush with the grass, so there was no bank and the lily pads and boat were under water. Use `Terrain:WriteVoxels` on a 4-aligned region with partial occupancy in the top voxel layer. Occupancy 0.7 in the y 96–100 voxel gave a surface of 98.8. Always measure the surface: raycast with `IgnoreWater = false` and the Terrain include-filter, then seat floating props on the measured height.
+`FillBlock` and `FillCylinder` round water up to whole 4-stud voxels. A lake meant to top out at 99.6 rendered at **100.0**, flush with the grass, so there was no bank and the lily pads and boat were under water. Use `Terrain:WriteVoxels` on a 4-aligned region with partial occupancy in the top voxel layer. Occupancy 0.7 in the y 96–100 voxel gave a surface of 98.8. Always measure the surface: raycast with `IgnoreWater = false` and the Terrain include-filter, then seat floating props on the measured height. Water written over cells that already hold part-filled solid doesn't replace it; clear them to Air first (`terrain-meadows.md`).
 
 ## Hiding a race course from a lobby
 - Put the lobby far away (about 6,000 studs) and surround it with a cloud ring. Rings are cheap: 106 clouds at R 450 in 5 rows.

@@ -42,6 +42,7 @@ This skill sits on top of the roblox-mcp plugin skills: orchestrator, building, 
 | Obby + AFK + UGC-reward games: points economy, anti-cheat (redeem lock), gap table, water stages, LaunchPad/Updraft, shop stalls | `references/obby-ugc-patterns.md` |
 | Making UGC items: fees and limits, Blender accessories with textures, group uploads without Open Cloud, accessory handles, classic shirts/pants, backgrounds | `references/ugc-items.md` |
 | Roblox's own Assistant skills (rbx-*): which to load when, with Edit-mode adaptations; scene health and draw-call budgets, receipt audit, streaming-safe client code, Edit unit tests, device-simulator layout checks, analytics and config plans, logpoints, memory hygiene, API doc URLs | `references/roblox-official-skills.md` |
+| Terrain ground: flat Terrain grass and where its surface really sits (occupancy vs height), FillRegion vs FillBlock, Water over part-filled grass, wind grass (Decoration, GlobalWind), Ground under thin floors | `references/terrain-meadows.md` |
 | Side-view 2.5D games: asymmetric 1v4 chase (Wind-Up Panic), 2-player co-op obby (Polar Pals) | `references/side-view-games.md` |
 | Floating islands with organic outlines, curved fences with bridge gaps, Terrain water below the bank, lobby hubs, hiding the course behind a cloud ring, mangroves and boardwalks | `references/islands-and-hubs.md` |
 | Two teams facing each other, cameras from opposite sides, point-symmetric layouts, mirroring the opponent's half on each client | `references/two-team-arena.md` |

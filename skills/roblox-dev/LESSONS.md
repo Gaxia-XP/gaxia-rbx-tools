@@ -251,3 +251,9 @@ Format: `YYYY-MM-DD [project] rule → why → how`. Fold stable techniques into
 - 2026-10-17 — `ServerStorage.ObbyTemplates.V3Kit` is a **Script**, not a ModuleScript → that is why
   `require` failed in `script run` → paste the local V3Kit.luau (its `return {` → `local K = {`)
   above the build body, and keep the Studio copy synced with `script write` for the command bar.
+
+## Last Letter (last-letter), 2026-10-19
+
+- 2026-10-19 [last-letter] **A full top voxel puts the Terrain surface at +2, not at the cell top** → occupancy 1 in the -4..0 cell with air above rendered and raycast at y 2 and buried the meadow's 0.1–0.4-stud floor parts → give the top layer occupancy 0.5 for a surface at y 0; fill flat ground with `FillRegion` (whole grid-aligned cells), because `FillBlock`/`FillCylinder` also part-fill the cell above; after any `FillBlock` painting, `FillRegion(…, Air)` the layer above again (references/terrain-meadows.md).
+- 2026-10-19 [last-letter] **`WriteVoxels` Water over part-filled solid doesn't replace it** → restoring the pond over Grass 0.5 cells read back as Grass → write those cells as Air (occupancy 0) first, then a second `WriteVoxels` with Water.
+- 2026-10-19 [last-letter] **`Terrain.Decoration` (wind-grass blades) isn't scriptable** → an Edit-mode script got "not a valid member" → ask the owner to tick it in Properties; `workspace.GlobalWind` is scriptable. Paint Ground, not Grass, under thin floor parts so blades don't poke through them.
