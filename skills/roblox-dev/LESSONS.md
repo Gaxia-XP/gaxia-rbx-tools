@@ -251,3 +251,9 @@ Format: `YYYY-MM-DD [project] rule → why → how`. Fold stable techniques into
 - 2026-10-17 — `ServerStorage.ObbyTemplates.V3Kit` is a **Script**, not a ModuleScript → that is why
   `require` failed in `script run` → paste the local V3Kit.luau (its `return {` → `local K = {`)
   above the build body, and keep the Studio copy synced with `script write` for the command bar.
+- 2026-10-19 — No emoji on store art: draw icons as inline SVG in the UI-kit style → the owner
+  rejected the 👆 on thumb_01 ("อย่าใช้อิโมจิ ให้วาดเอง") → SVG helpers in the composite; see
+  quality-gates "Store media".
+- 2026-10-19 — Put real items before coming-soon items in the one client sort → six 9,800 "Soon"
+  items under a 20,000 real item hid it from the shop's first screen, the stock board and the auto-goal
+  → `UIBus.parseItems` sort key `assetId ~= 0` first (obby-ugc-patterns "Shops and UI").

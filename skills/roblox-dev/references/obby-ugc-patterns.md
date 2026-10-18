@@ -460,6 +460,13 @@ themselves is in `ugc-items.md`.
     replicate with the equipped Tool and stop rendering in the Backpack.
   - Upright held item: `Tool.Grip = CFrame.new(0, gripY - Size.Y/2, 0) * CFrame.Angles(-90°, 0, 0)`.
   - Colours the owner fixed: Speed = red, Gravity (key `JumpCoil`) = blue.
+- **Coming-soon catalog items (assetId 0) must sort after real ones** (2026-10-19). Adding six
+  9,800 "Soon" items under a 20,000 real item made every client list (`UIBus.parseItems`, sorted by
+  price) lead with items nobody could redeem. The real item became the 7th card, off-screen, it
+  dropped off the 5-row lobby stock board, and the HUD auto-goal pointed at a Soon item. Fix it in
+  the one shared sort with a first key `assetId ~= 0`, then price, then catalog order. Card pictures
+  for unuploaded items: `CatalogItem.image` (rbxassetid of an uploaded card PNG) between rbxthumb
+  and the placeholder, and the client parser must pass the field through, or it never arrives.
 - An ad overlay disables all other GUIs (`Interactable = false`) while it plays.
 - Full-screen GUIs ignore the GUI inset.
 - Keep all UI strings in a UIStrings module so they can be localised.

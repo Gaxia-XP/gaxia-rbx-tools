@@ -157,10 +157,18 @@ AABBs because decor is CanQuery-false and a box query returns nothing.
   - **Read every competitor thumbnail, not just the first one.** On a game page, collect each
     `img` with naturalWidth ≥ 700 into a temporary grid overlay, screenshot it, then remove the
     overlay. The free-UGC genre uses four formulas:
-    - one huge item, CLAIM + 👆, on a sunburst
+    - one huge item, CLAIM + a pointing-hand cursor, on a sunburst
     - a neon item card with a "!" badge beside a giant close-up
     - a before/after AFK split: a noob with an empty bar vs a drip avatar with a full bar
     - "PLAY X FOR FREE UGC": item card → arrow → avatar
+  - **No emoji on store art** (owner 2026-10-19: "อย่าใช้อิโมจิ ให้วาดเอง"). Draw every icon (tap hand,
+    sparkle, gift, pumpkin, trophy, calendar, arrow) as inline SVG in the UI-kit style: thick outline,
+    flat fill, a darker lower band, a white highlight. Keep them as helpers in the composite
+    (`svgHand()`, `svgSparkle()` ...), and grep the template for pictographs before rendering.
+    Reviewers count any emoji as a fail. If Edge is missing, Chrome renders the same.
+  - **Hero avatar holding a long item:** render the blade diagonal, away from the head and wings, so
+    it reads as a sword at 25% size. Held straight up from a fist aimed at the camera, a katana read
+    as an antenna (2026-10-19). Check the hero at about 350 px tall before composing.
   - **Store art wears the game's own UI kit.** Read the Design sheets (`.Studs`/`.Overlay` Image +
     TileSize, the tokens, `.Btn` FontFace) and copy them into the composite: the same font, outline
     color, and stud tile as an inline SVG over buttons, cards, pills and logo letters (owner 2026-10-18).
