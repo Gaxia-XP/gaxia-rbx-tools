@@ -169,6 +169,9 @@ AABBs because decor is CanQuery-false and a box query returns nothing.
     gets 5 free badges per day; each extra costs 100 R1 Award from player attributes in one server
     script, with id 0 = skip. Don't edit Studio while the owner is publishing: write the code to
     a file and insert it afterwards.
+    Creating badges through Open Cloud (`legacy-badges` POST) is blocked by the auto-mode classifier as
+    a transaction, even at expectedCost 0. Events need a key with `universe.event:write`, which the
+    env key lacks. Hand the owner the Creator Hub steps instead.
   - Skip `despill` on cut-outs with yellow or green on them, such as the noob: it turns yellow
     orange and green brown.
 
