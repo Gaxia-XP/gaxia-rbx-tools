@@ -150,3 +150,24 @@ Learned on "Free UGC Obby + AFK" (project `obby-for-robux`, scripts under its `u
   crisp mask leaves black outlines.
 - Avatar Backgrounds are pilot-only (DevForum, 2026-08): publishing needs an NDA and Plus, and the
   applications are closed. Make designs ready, but don't plan revenue from them yet.
+
+## Status effects for our UGC (glow, VFX, animation)
+- **On the catalog item itself:** only painted glow in the texture is free. Real emissive is a closed
+  pilot (ID + Roblox Plus, NDA). Particles, lights, sounds and scripts can't ship inside an accessory.
+  A rigid accessory has no hand attachment, so a "holdable" is a Waist item that doesn't follow the arm.
+- **In our games (owner pick 2026-10-19):** one drop-in folder `ReplicatedStorage.GaxiaCosmetics`
+  (Config, Effects, Server + Client Scripts with RunContext Server/Client, `Tools`), so it runs from
+  ReplicatedStorage and is shared to every group game as one **Package** (AutoUpdate on).
+  - Server reads `Humanoid:GetAppliedDescription():GetAccessories(true)`, sets the character attribute
+    `GaxFX = "item:variant,..."`; Client builds the effects locally for every character.
+  - Owners (`MarketplaceService:PlayerOwnsAsset`) of an item with `tool` get an in-game Tool from a
+    template MeshPart `Tools/<Template>_<variant>`; the slash uses a `toolanim` StringValue "Slash"
+    (the default Animate plays it) plus a Trail and `rbxasset://sounds/swordslash.wav`.
+  - Use only built-in textures (`rbxasset://textures/particles/sparkles_main.dds`, `smoke_main.dds`)
+    so the package needs no uploaded images. Text glyphs (Zzz, ♥) float up via BillboardGui tweens.
+  - Attach effects to **body** attachments (direct children of body parts); a recursive
+    `FindFirstChild` can land on an accessory Handle's attachment of the same name.
+  - Studio preview: a folder attribute `StudioPreview = "a,b"` gives every character those effects in
+    Studio Play only (`RunService:IsStudio()`), so the owner can look without owning anything.
+- **Blender agents:** pass absolute paths to `run.ps1`; a relative .blend path printed success but
+  wrote no renders. Briefs must forbid `python3` in shell pipes too (3 of 6 agents slipped once).
