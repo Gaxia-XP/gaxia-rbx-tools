@@ -111,6 +111,14 @@ Use open-source libraries rather than hand-rolled ones: Signal, Trove, Timer and
   bar under the goal bar reads as clutter. Make it a rail button: clone a styled `.RailBtn` (Gift),
   drop its Badge, emoji ⏱️, `Text` = the countdown or "Claim!", and fill the empty slot beside a lone
   button (Earn). Save the old `#QuestBar*` rules as JSON, archive the old bar, re-point the controller.
+- **Rail grid N per row** (owner 2026-10-18: 3 per row, the coin pill = 2 slots, beside Multiplier): it's
+  all sheet maths. Button scale `b` and gap `g` with `N·b + (N-1)·g < 1` (0.2865 / 0.0697 for 3×70 px +
+  2×17 px = 244), the pill `2b + g` with its aspect re-set, rail MaxSize/aspect/row height from rows×70 +
+  gaps. Scripts find buttons by row name (`child(rail, "RailRowN")`), so grep `RailRow` and re-point
+  every controller you moved a button out of; archive a row left empty. A wider rail hit the goal
+  stack on phone_small (`crowded` LeftRail↔TopCluster): trim the rail's width scale until it clears.
+  A narrower coin pill wrapped "1,250 / Gax" onto two lines: `TextWrapped = false` on the amount, and
+  measure the longest compact string at `MinTextSize` against the box.
 - **Don't show the AFK rate** (owner 2026-10-18, "afk ไม่ต้องบอก user ว่าได้เท่าไหร่ต่อ min"): the AFK bar says
   only "{today} / {cap} today".
 - **"Hazy" lighting** (owner 2026-10-18, "แสงในแมพฟุ้งมาก"): Bloom 0.9/28/1.0 → 0.35/16/1.5,
