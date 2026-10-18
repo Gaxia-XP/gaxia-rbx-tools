@@ -69,6 +69,21 @@ Use open-source libraries rather than hand-rolled ones: Signal, Trove, Timer and
   - Keep the dark backdrop full-bleed with an ID rule: Position `(0,0,0,-80)`, Size `(1,0,1,80)`. `ui lint` then reports `off_screen` on that backdrop only, which is intended.
   - When the panel is the backdrop's **child** (HUD `BoostDim > BoostPanel`), the bleed moves and grows it. Undo the bleed on the child (bleed `b`, height scale `h`): Position `(0.5,0,0.5,b/2)` and Size `(w,0,h,-round(h*b))`. Check with AbsolutePosition and AbsoluteSize before and after; they should be equal.
   - Store `OrigScreenInsets`/`OrigIgnoreGuiInset` on the ScreenGui before you switch (2026-10-17).
+- **"Tail" means a coil-style line, not particles** (owner 2026-10-18, lobby portal: "ต้องเป็นเส้นสวยๆ
+  เหมือนของ speed coil"). The first pass used particle streaks and was redone. Recipe = the coils'
+  `CoilTrail` (texture 98298125240763, Stretch, FaceCamera, Transparency 0.15→1, WidthScale 1→0.25,
+  2–3 stop gradient) on pooled attachment pairs (0.8 apart) a client LocalScript flies along paths:
+  `StarterPlayerScripts.PortalPullFX` + tag `PortalPullFX` (inward spirals, ~150° turn, progress^1.6,
+  9 comets, paused past 150 studs). In lavender fog LightEmission 1 washes the line out; 0.5 +
+  Brightness 2 read better. Trails only draw while moving: preview them in Edit with a throwaway
+  driven copy, then remove it.
+- **Big balances must fit** (owner asked 2026-10-18: "หลักหมื่นหรือหลักแสน+ ใส่พอดีไหม"). `.Display` text is
+  TextScaled with `MinTextSize` 14, so a long number doesn't shrink further: it overflows. Check it by
+  measuring, not by eye: `TextService:GetTextBoundsAsync` with `Font.fromEnum(Enum.Font.FredokaOne)`
+  (the label's own `FontFace` reads Legacy in Edit, since the sheet supplies it) against the label's box
+  at desktop size × the phone_small factor from `ui lint` panels (LeftRail 120/175). The HUD coin pill
+  (86×40, 59×27 on phone_small) fit "1,250 Gax" but not "98,765 Gax". Fix: `UIUtil.formatCompact`
+  (9,999 · 12.3K · 999K · 1.2M; the shop header passes `fullBelow` 1e6), unit-tested on a clone.
 - **A new panel from a styled one** (Rebirth from `BoostDim`, 2026-10-18): `#Id` rules match the
   instance Name, so a renamed clone loses its look. Clone the instances, then in one `script run`
   `:Clone()` each `#Boost…` StyleRule (and its `::UIListLayout`/`::UIPadding`/… rules) into the same

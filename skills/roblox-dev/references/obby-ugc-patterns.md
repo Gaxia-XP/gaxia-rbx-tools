@@ -28,6 +28,19 @@ themselves is in `ugc-items.md`.
     - Never trust the client's prompt result.
   - +10% for 10 minutes per rewarded ad.
   - Carry bonus fractions per player. Otherwise +10% on 1 point/min floors to 0.
+- **Playtime pays in small steps** (owner 2026-10-18: "ให้ User เห็นว่ามี Progress ตลอดเวลา"):
+  `Points.AFKPerMinute` / `ObbyPerMinute` (10) paid every `PlaytimeTickSeconds` (3 s). Carry the
+  playtime fraction per player and source too: 10/min is 0.5 per tick, so a whole Gax lands every
+  2nd tick (Edit-mode check: 20 ticks = exactly 10). Say so when a rate and a cadence don't divide.
+  - Frequent pays must be quiet: Notify kind `"float"` shows only the "+N" by the coin pill (no
+    toast). A toast per tick floods the stack.
+  - Frequent pays must not log one analytics event each: `EconomyLog` batches `afk`/`obby` per player
+    for 60 s (flush on leave). Roblox caps analytics events per server per minute.
+- **Currency rename** (GC -> "Gax", 2026-10-18) touchpoints: `GameConfig.Currency` (Name, Short =
+  leaderstats column), every UIStrings value, server `Notify` texts, `EconomyLog.CURRENCY`, Edit-
+  preview `Text` on GUI templates, `STORE_TEXT.md` and store art (`compose/thumbs.html`, re-render
+  only the layouts that show it). Code names (`points`, `GC_RATE`, `gcVersion`) stay. The anti-cheat
+  Config reason text is classifier-protected: leave it and tell the owner.
   - Likes can't be verified by any API, so ask for one in a toast and never reward it.
   - +10% per Roblox friend in the same server, max +30% (owner, 2026-10-17). PointsService
     builds a two-way friend map on join (`player:IsFriendsWith`, pcall) and publishes the
