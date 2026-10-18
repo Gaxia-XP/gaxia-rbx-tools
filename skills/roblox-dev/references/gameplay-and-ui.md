@@ -123,6 +123,13 @@ Use open-source libraries rather than hand-rolled ones: Signal, Trove, Timer and
   that opens the Gifts panel reads as a second Gift button. Before adding a HUD button, check that no
   existing one opens the same panel or counts the same playtime. Removing one = archive the button,
   drop its controller code and any helper it orphaned (`today()`), refill the grid, archive the empty row.
+- **Merge a button into a pill with a corner tag** (owner 2026-10-18: Gax pill = Multiplier button, "x1.0"
+  tilted 30° top-right): a pill with a `UIListLayout` can't hold a free badge (the layout places it).
+  Wrap it: a transparent `TextButton` slot takes the pill's size/aspect rules (`#CoinSlot`), the pill
+  goes inside at Size (1,1), and the badge is the slot's sibling-of-pill child (`#MultBadge`, tags
+  `Label`+`Pill`, Rotation 30, AnchorPoint 0.5, Position (0.93, 0.1), ZIndex 5, `.Active` → `$Success`).
+  `script run` is one recording: an error mid-script rolls back everything before it, so re-check
+  state and rerun the whole thing (a `SetProperties(nil)` killed the first try).
 - **Don't show the AFK rate** (owner 2026-10-18, "afk ไม่ต้องบอก user ว่าได้เท่าไหร่ต่อ min"): the AFK bar says
   only "{today} / {cap} today".
 - **"Hazy" lighting** (owner 2026-10-18, "แสงในแมพฟุ้งมาก"): Bloom 0.9/28/1.0 → 0.35/16/1.5,
