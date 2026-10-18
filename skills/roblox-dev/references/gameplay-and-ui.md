@@ -102,6 +102,10 @@ Use open-source libraries rather than hand-rolled ones: Signal, Trove, Timer and
   44 px buttons at y 12–56. In Edit they overlap the goal bar (no topbar pushes the HUD down there). The rest of the status (goal, quest, AFK)
   became one compact stack under the topbar; a `GuiButton` row keeps the 44 px touch floor, so size
   the stack so the rows' scales still sum under 1 on phone_small (360 px tall).
+- **Rail button to 1:1** (owner 2026-10-18, Multiplier): the round look lives in the shared `.RailBtn` rules;
+  the wide one came from six `#MultiplierButton` rules (size, aspect 2.5, padding, icon, text, overlay).
+  Save them as JSON on the sheet (`OrigRules_MultiplierWide_2026_10_18`) and remove them: the button
+  falls back to 70×70 with icon over text, and Rebirth slides into the rail beside it.
 - **Don't show the AFK rate** (owner 2026-10-18, "afk ไม่ต้องบอก user ว่าได้เท่าไหร่ต่อ min"): the AFK bar says
   only "{today} / {cap} today".
 - **"Hazy" lighting** (owner 2026-10-18, "แสงในแมพฟุ้งมาก"): Bloom 0.9/28/1.0 → 0.35/16/1.5,
