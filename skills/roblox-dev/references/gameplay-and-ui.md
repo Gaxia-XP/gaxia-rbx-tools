@@ -123,6 +123,14 @@ Use open-source libraries rather than hand-rolled ones: Signal, Trove, Timer and
   that opens the Gifts panel reads as a second Gift button. Before adding a HUD button, check that no
   existing one opens the same panel or counts the same playtime. Removing one = archive the button,
   drop its controller code and any helper it orphaned (`today()`), refill the grid, archive the empty row.
+- **Shop card polish** (owner 2026-10-19: "การ์ด UGC… ทำให้สวยกว่านี้ทั้งปุ่มตั้งเป้าหมายและป้าย soon"): the item
+  picture was 73 px in a 251×314 card, a flat "Soon" pill sat half off the picture, and the 🎯 goal button was a dark
+  circle stuck to its side. Fix in the sheet only: picture 0.26 → 0.36 of the card (Roomy 0.42) on a `$Shade`
+  showcase with a `$Primary` stroke; status badge = tilted ribbon (Rotation −12, AnchorPoint 0.5) over the
+  picture's top-left corner with an `$Iron` stroke, Soon = `$Pink`; goal button = white circle with an `$Iron`
+  stroke over the top-right corner (priority above `.Btn.Ghost`, own :Hover/:Press, On = `$Accent`). Take the
+  height from name/price/redeem so the list still sums < 1, and keep the stock line ≥ 0.09 or "123 left" overflows.
+  Preview states with throwaway card clones (Soon / Goal tags), screenshot, then destroy them and re-disable the GUI.
 - **Merge a button into a pill with a corner tag** (owner 2026-10-18: Gax pill = Multiplier button, "x1.0"
   tilted 30° top-right): a pill with a `UIListLayout` can't hold a free badge (the layout places it).
   Wrap it: a transparent `TextButton` slot takes the pill's size/aspect rules (`#CoinSlot`), the pill
