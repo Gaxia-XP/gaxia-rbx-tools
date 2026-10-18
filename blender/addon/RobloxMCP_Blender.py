@@ -9,7 +9,7 @@
 bl_info = {
     "name": "Roblox MCP Blender Bridge",
     "author": "Roblox MCP",
-    "version": (7, 14, 2),
+    "version": (7, 14, 4),
     "blender": (4, 5, 0),
     "location": "View3D > Sidebar > Roblox MCP",
     "description": "Bridge Blender to the Roblox MCP Blender server (port 8766).",
@@ -36,7 +36,7 @@ import bmesh
 import mathutils
 from mathutils import Euler, Matrix, Quaternion, Vector
 
-ADDON_VERSION = "7.14.2"
+ADDON_VERSION = "7.14.4"
 
 # -- Config ------------------------------------------------------------------
 PORT = int(os.environ.get("BLENDER_MCP_PORT", "8766"))

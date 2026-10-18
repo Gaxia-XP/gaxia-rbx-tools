@@ -20,7 +20,7 @@ Use this whenever a map needs smooth/organic props that must survive a Studio re
 - **Install Blender** with `winget install BlenderFoundation.Blender`, enable the Roblox MCP bridge add-on, then confirm `blender_scene status` reports `addonConnected`.
 
 ## Pipeline
-1. **Build in Blender** (`blender_python`).
+1. **Build in Blender** (`blender_python`; if the Blender MCP is not connected, run one script headless: `blender -b --factory-startup --python gen.py -- args`).
    - Use smooth shading with 24–48 segments, plus `EDGE_SPLIT` at ~50–60° applied, so rims stay crisp.
    - Use metaballs plus decimate for clouds and blobs.
    - Keep each prop under ~6k tris (decimate if needed: FlowerBed went from 16.8k to 5.9k with ratio 0.35).
@@ -58,7 +58,13 @@ Use this whenever a map needs smooth/organic props that must survive a Studio re
 - `MeshPart.Color` does NOT tint a textured mesh, and grey darkens it. Keep it white.
   - For per-instance tints (water, chairs), clear `TextureID` and set `Color`.
 
+## Triangle budget per model
+- Give the mesh builder a `detail` factor and a `seg(n, lo)` helper (`max(lo, round(n * detail))`) used by every lathe, blob, tube and torus, and keep the factors in one per-model dict. Fable Runners toy pass: witch hut 0.55 → 9.1k, ice palace 0.6 → 15.2k, spooky trees 0.5 → 2.0–2.4k (×34), pines 0.55 → 2.2–2.8k (×20). Segment scaling keeps the rings even and the palette UVs intact, which Decimate doesn't promise.
+- Keep repeated stripes whole: `segs = n_stripes * max(2, round(48 * detail / n_stripes))`, or the last stripe comes out thin.
+- Prove the silhouette survived with an old/new render pair, and print tris × copies per zone.
+
 ## Swap rules
+For whole zones of decor, follow `art-swap.md`. The rules below cover single parts.
 - Keep **world-bounds bottom, XZ centre and yaw**. Scale uniformly by height unless the old part was stretched (walls, pillars, islands), in which case use the exact old `Size`.
 - Copy `CanCollide/CanTouch/CanQuery/CastShadow`, every tag except `McpMesh`, and every attribute not starting with `McpMesh`.
 - **CollisionFidelity**: cloning the staged part or `ApplyMesh` resets fidelity. To keep `Box`/`Hull`/`Default`, create the part with `AssetService:CreateMeshPartAsync(meshId, {CollisionFidelity = old.CollisionFidelity})`, then set `TextureID`, `Size`, `CFrame` and `Material`.
