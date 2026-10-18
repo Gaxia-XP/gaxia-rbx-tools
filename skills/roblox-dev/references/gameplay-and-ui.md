@@ -105,7 +105,12 @@ Use open-source libraries rather than hand-rolled ones: Signal, Trove, Timer and
 - **Rail button to 1:1** (owner 2026-10-18, Multiplier): the round look lives in the shared `.RailBtn` rules;
   the wide one came from six `#MultiplierButton` rules (size, aspect 2.5, padding, icon, text, overlay).
   Save them as JSON on the sheet (`OrigRules_MultiplierWide_2026_10_18`) and remove them: the button
-  falls back to 70×70 with icon over text, and Rebirth slides into the rail beside it.
+  falls back to 70×70 with icon over text, and Rebirth slides into the rail beside it. Same for Earn
+  (`OrigRules_EarnWide_2026_10_18`); "Gax on top" = the coin row's `LayoutOrder` 0 in the rail.
+- **Timers off the middle of the screen** (owner 2026-10-18, "Play 45 Minutes… ไม่บังหรือรกจอ"): a quest
+  bar under the goal bar reads as clutter. Make it a rail button: clone a styled `.RailBtn` (Gift),
+  drop its Badge, emoji ⏱️, `Text` = the countdown or "Claim!", and fill the empty slot beside a lone
+  button (Earn). Save the old `#QuestBar*` rules as JSON, archive the old bar, re-point the controller.
 - **Don't show the AFK rate** (owner 2026-10-18, "afk ไม่ต้องบอก user ว่าได้เท่าไหร่ต่อ min"): the AFK bar says
   only "{today} / {cap} today".
 - **"Hazy" lighting** (owner 2026-10-18, "แสงในแมพฟุ้งมาก"): Bloom 0.9/28/1.0 → 0.35/16/1.5,
