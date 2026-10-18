@@ -4,26 +4,81 @@
 - **`script`** actions are `write`, `edit`, `check` and `run`.
   - `write` takes `items:[{parent,name,type,source}]`.
   - Read source with `explore read_script`.
+- **`script check`** takes one `path` per call; a `paths` list is refused ("missing `source` or `path`").
 - **`script run`** has a 30 s timeout. Keep `task.wait` and loops well under it; split long jobs.
+  - A run that errors is rolled back whole: a half-done archive/build leaves nothing behind (2026-10-16). Do the one-time setup (archive, templates) in its own run, then the build.
+  - Setting `.Source` from a string built at runtime trips the `remote_code` approval. For a big generator, `script write` it once as a ModuleScript in ServerStorage and run `require(module:Clone())()` (the clone dodges the require cache after a rewrite).
+  - Plugin 7.14.3+: `script edit` works with `edits: [{find, replace}]` (or `start_line/end_line/text`); a bare `find`/`replace` at the top level is refused. Keys `old`/`new` are refused too.
+  - A `find` that stops before a row's trailing `,` plus a `replace` that appends `-- comment` pushes the comma into the comment and breaks the table. Include the comma in `find`, and read `around_last_edit` after every edit.
+  - With an old plugin, `script edit` fails ("no script_edit_preview"): rewrite the whole file with `script write`. Don't route around it with `ScriptEditorService:UpdateSourceAsync` in `script run`: that trips `remote_code`, and this owner declined it (2026-10-17). Then `require(module:Clone())` it in a `script run` and print a few keys, including any non-ASCII ones (→, ·, emoji), to prove the copy survived.
+  - `ui build mode:"structure" merge` gives a new row LayoutOrder 0, so under `SortOrder.LayoutOrder` it jumps to the top. Set `LayoutOrder` after the build.
+  - `require` caches across `script run` calls for the whole Edit session: after rewriting a module, a plain `require` still returns the OLD code (2026-10-17: a ZoneData before/after diff showed no change). Clone it, parent the clone beside the original (so `script.Parent.Config` resolves), require the clone, then destroy it. The old "Requested module experienced an error" on a ZoneData clone came from the module itself, not the clone. Requiring the original on purpose gives you the pre-edit code for comparison.
+- **`instance create`** needs `items:[{class, name, properties?}]` plus `parent`; a bare `class`/`name` is refused.
+- **`script write` with a new path makes a `Script`** unless the item says `type: "LocalScript"` (that worked on plugin 7.14.3, 2026-10-18: `StarterGui.HUD.RebirthController`; check the class with `explore inspect` after). Without `type` (2026-10-18: a "LocalScript" in StarterPlayerScripts came out as a server Script; the write warned "Server Scripts only run in Workspace…"). Create the LocalScript with `instance create items=[{class:"LocalScript"}]` first, then write; a re-created path needs `expected_hash` = the new empty script's hash.
 - **Write batches**: keep each under ~60 instances. One huge batch stalled Studio and disconnected the plugin for 13 min. The user recovers it with Resume in the Roblox MCP panel.
 - **`mesh info` / `mesh restore`** outputs run past 50k chars, so scope them by path. `mesh edit` works only on `mesh`-tool parts.
+- **A `mesh` `run` op is sandboxed: `game` is nil**, so it can't `require` mesh data from a ModuleScript. Paste only the vertex list from Blender and rebuild the faces with loops (ring-bridge / lattice), which keeps each call small. `Random` is nil there too (use a small LCG). `kit.addFace` takes tris and quads only: fan anything bigger, or the n-gon is dropped (open edges). Its front face winds opposite to a naive ring loop: check one shot and use a `flip` op, or orient each face by a centroid/outward test.
+- **`kit.blob(m, at, size, …)` takes full extents (a diameter), `kit.tube` knot `w` is a radius** (2026-10-17: burls built with "radius" sizes came out half as wide, and twigs off their rim floated). A mesh-tool part's code origin is its pivot: `PivotOffset = −McpMeshCenter`, so place clones of a base-origin mesh (cauldron, tree) with `PivotTo`, not `CFrame`.
+  - **`PivotOffset` does not scale with `Size`** (2026-10-18): a resized clone placed with `PivotTo` lands off by the old half-height minus the new one (lap-3 BigTops floated 0.5–3.2 above their islands; scaled shrooms, poles and windows sit low). Place a resized piece by its centre (`CFrame`), or seat it afterwards on what holds it (bottom = holder top − 0.05).
+  - `script run` already wraps the call in a recording, so `ChangeHistoryService:TryBeginRecording` can return nil there: guard `if rec then FinishRecording` (an unguarded `FinishRecording(nil)` errors and rolls the whole run back).
+  - **A coloured moon** (2026-10-18 blood-moon preview): `Sky` has no moon tint, and a `ColorCorrection` tint strong enough to redden the moon floods the whole screen one colour. A Neon ball reads as a moon only within ~350 studs here: at 760 the Atmosphere (density 0.58, haze 2.8) washed it to a dull disc. Set `MoonAngularSize` 0 while it shows, and save every Lighting value you touch as an `Orig*` attribute first so the preview restores exactly.
+  - More kit traps (2026-10-17): `kit.faceNormal` is unnormalized, so `.Unit` it before any threshold test (a gear painted all brown); blobs scattered with `kit.rng` can land on the same spot and z-fight (12 pairs in a brazier), so place them on a fixed golden-angle spiral; a raycast hits a MeshPart's collision box/hull, not the rendered mesh, so prove a flat walkable top by casting against the triangles from `CreateEditableMeshAsync`.
+- **`asset import` with Open Cloud keys set uploads the .glb as a Model asset before inserting**: that is a publish, so ask first. On an old plugin the insert then fails ("unknown command: asset_insert"), leaving an orphan upload. Bring Blender meshes in through a `mesh` run op instead. A model made of parametric blocks (chamfered boxes, arc wedges, discs) is cheaper to regenerate in the run op from the Blender parameters than to paste (a 1.2k-vertex arch was 45 KB of data, 4 KB of code); orient each face by its centroid, or by a known outward normal for non-convex pieces. A `:Clone()` of a mesh-tool MeshPart shows the mesh in Edit, so one template per shape is enough until publish.
+  - A helper called once per wall/segment builds the shared corner pieces (pillars, posts) once per call: exact duplicate faces inside one mesh, which flicker. Key built pieces by position and skip repeats. `mesh_overlap_check` shows it as 4 pairs per face direction at the corners (2026-10-16).
+  - Publishing such a template gives *it* a new `McpMeshId` ("was a copy… now has its own mesh id"), while the clones keep the old id and stay boxes in Play. Map old id → template (from the rule that picked each template), then `ApplyMesh(template)`, restore Size/CFrame and CollisionFidelity, and copy the `McpMesh*` attributes. Check afterwards that no copy has an empty `MeshId`.
 - **Playtests**:
   - `playtest move` needs Play mode;
   - only one `playtest run` at a time;
   - `playtest walk` pathfinding needs static geometry, and a closed gate gives `NoPath`, so start past it.
+- **The computer-use `screenshot`/`zoom` can return a flat grey frame on this machine** (both monitors, 2026-10-17). Use Windows-MCP (`App` to switch windows, then `Screenshot`), or a full-resolution grab with `py -I -c "from PIL import ImageGrab; ImageGrab.grab(all_screens=True).save(p)"` and crop it.
 - **Screenshots go stale while the PC is locked** (frames from the PIN screen). If a view hasn't changed, ask the user to unlock.
 - **`studio_target`** routes calls to a second open Studio, e.g. a reference .rbxl.
+- **Is someone playing?** `RunService:IsRunning()` in `script run` answers for the Edit DataModel, so it says nothing about a Play session. In Team Create, the Edit DataModel's `Players` holds the editing owner, with no Character: that is not a Play session. A Play session shows up as a second studio with the same place label in `studio list` (2026-10-17).
+- **`playtest run` with `client_code` on an old plugin** started and stopped Play, but returned `[]`, with no value, logs or errors (2026-10-17). It still counts as the one smoke test. Next time, send server `code` only, and have the client side reported through a server-visible attribute.
+- **Streaming properties** (`StreamingIntegrityMode`, `StreamingMinRadius`, `StreamingTargetRadius`, `ModelStreamingBehavior`...) can't be read from `script run` ("not a valid member"). Only `StreamingEnabled` can. Ask the owner to read the others from the Properties panel.
+- **`asset upload` uploads under the Open Cloud creator, which is a user account here**, not the group. The image id also can't be resolved ("User is not authorized"), and a user-owned private image won't load in a group place. For group-owned images, POST to Open Cloud `assets/v1/assets` with `creationContext.creator.groupId`, then read the Image id from the Decal's asset-delivery content. The game repo's `vfx/upload_group.py` does both (2026-10-16). To verify an upload from `script run`: `MarketplaceService:GetProductInfo(decalId).Creator.CreatorType == "Group"`, then `ContentProvider:PreloadAsync({imageLabel})` and read `IsLoaded` (GC coin icon, 2026-10-17).
+- **`asset search` for sounds** needs `category: "Audio"`; a `type` argument is ignored and you get Models. Prefer the licensed creators (APMOfficial, DistrokidOfficial, ProSoundEffects), and confirm each id with `audio preview` (`loaded: true`, length).
 - **Ignorable / fallbacks**: `[VSC2RBX] ConnectFail` warnings are harmless. Without an image API key, `design generate` fails, so use `design fetch` or `design sketch`.
+- `playtest run` serializes a flat return value only: a table holding nested tables came back as
+  `"table: 0x…"`, wasting the task's one Play. Return one string built with `table.concat` (or print) instead.
 
 ## Engine/API traps
+- **`SceneAnalysisService` answers in Edit** (2026-10-17): all six queries work from `script run`.
+  Triangle and draw-call counts come from the Edit camera. `scripts/scene_health.luau` uses this.
+- **"Attempted to call require with invalid argument(s)" means the instance isn't a ModuleScript.** V3Kit had been written as a plain `Script` (`script write` defaults `type` to Script), so every require failed for a day while ZoneData worked; check `ClassName` first. Fixed 2026-10-18: archived the Script, re-wrote it with `type: "ModuleScript"`, and a run now loads it with `local m = X:Clone(); m.Parent = game.ServerScriptService; local K = require(m); m:Destroy()`. `loadstring(module.Source)` trips the `remote_code` guard, which this owner declined.
+- **A string `require` such as `require("@rbx/LibMP")` trips the `remote_code` guard** in `script run`.
+  Only require by instance path unless the owner approves.
 - **Not writable from scripts**: `Lighting.Technology` and `Terrain.Decoration`. Ask the user to set them by hand.
+- **"DepthOfField works sometimes"** has two causes (2026-10-18).
+  - Roblox switches post effects off at low graphics quality. With Automatic graphics, FPS dips
+    flip it on and off. Studio needs Quality Level 16 or higher to show it. No game code can force it.
+  - `FocusDistance 0` focuses on the camera. Zoomed in, nothing blurs; zoomed out, the player's own
+    character blurs. Fix: the client LocalScript `DepthOfFieldFocus` sets FocusDistance to the
+    camera→head distance each frame (smoothed).
 - `Terrain:ReadVoxels` errors with "Region is too large". Chunk the region.
+  - "Remove the water/rock" with no matching part means terrain. Scan the map in 128×64×128 chunks at
+    resolution 4, and print an X/Z grid per Y layer to see the shape. Before deleting, archive it:
+    `Terrain:CopyRegion(Region3int16)` (in voxel units, so studs/4) into `ServerStorage.Archive_Terrain`.
+    Then `ReplaceMaterial(region, 4, Water, Air)` and re-scan for 0 (2026-10-18: two floating L-shaped
+    leftovers).
 - Folders have no `GetBoundingBox`; group with Models.
 - `ParticleEmitter.EmitDirection` doesn't exist. `loadstring` is unavailable.
 - `PlayerGui` isn't readable from a server-side run.
 - `x:Method and y` without call parentheses is a compile error.
+- **Text stops at 100 px**: `TextScaled` and `TextSize` both cap there. On a SurfaceGui with a big canvas (800 px across a 2.4-stud medallion), the text can't grow past 1/8 of the board, whatever the StyleSheet or `UITextSizeConstraint` says. Shrink the canvas (`PixelsPerStud`) for small signs, and scale the stroke to match (2026-10-17: stage banner 800 → 150 px).
+- A StyleRule created from `script run` gets `Priority` 0 and loses to the sheet's numbered rules. Set `Priority` above the rule it should beat.
+- **`StyleRule:SetProperties(t)` replaces the rule's whole property set**, it doesn't merge. Calling it with only `{Size = …}` on an existing rule dropped its AnchorPoint/Position/colours; `ui lint` then showed 0×0 text and grey rows (2026-10-17). To change one value on an existing rule, use `SetProperty(name, value)` per key. Token refs are the string `"$Token"`.
+- `ui lint` takes `path` for the ScreenGui and `screens` for sizes (`["all"]`); a GUI path in `screens` is refused. A panel tagged `.Hidden` isn't measured, so drop the tag for the lint and put it back after.
+  - A `path` below the ScreenGui (a frame or card) returns `checked: 0` and no issues. That is not
+    a pass, so lint the whole ScreenGui (2026-10-18).
+  - A preview value set on an instance in Edit (fill size, texts) is flagged `rule_blocked` and
+    beats the sheet. Put it back with `inst:ResetPropertyToDefault("Size")` in `script run`.
+- A `UIAspectRatioConstraint` on a box with zero width (`Size [0,0,1.2,0]`) draws nothing with the default
+  `FitWithinMaxSize`. Give it a real box (`[0.3,0,1.3,0]`), so the constraint fits a square inside it.
+- `CFrame.LookVector` points along local **−Z**. To push something along a part's local +Z (e.g. "away from the arch" in arch space), use `-LookVector`, or move in object space: `cf * CFrame.new(0, 0, d)`. Re-check the result in object space after the move.
 - **CanQuery-false parts are invisible to Raycast and `GetPartBoundsInBox`**. This includes decor and EditableMesh/McpMesh parts. Set `CanQuery` true for the pass, then restore it, or use an AABB scan (see map-fixes.md).
   - **CanQuery only takes effect when CanCollide is false.** An invisible collision wall (CanCollide true, CanQuery false) is still hit by raycasts and spatial queries. Keep such walls clear of ProximityPrompt line of sight, or set `RequiresLineOfSight = false` on the prompts.
+- **Tagged copies in ServerStorage are still returned by `CollectionService:GetTagged`.** Archives and templates of tagged gameplay parts (Checkpoint, KillBrick, PassStand...) get picked up by server services that don't filter on `IsDescendantOf(workspace)`. Strip the tags and keep them in an `ArchivedTags` attribute; templates get their tags back when cloned.
 - **ZonePlus signals don't work with Trove**: Trove says "did not receive a signal", and they have no `:Once`. Connect to the signals directly and `trove:Add(zone)`.
 - **A joint attach lags by a frame for the other parts.** Right after a Motor6D or Weld attaches a model's root to the hand, the other parts' `CFrame` still read their old positions in that frame, so bounds measured then are wrong (a BillboardGui offset came out ~6 studs low). Measure while the model is still rigid and unmoved (e.g. in `SetModel`) and cache the result as an attribute.
 - **Instances renamed at runtime break name lookups.** Cooking Battle's `Stations.new` renames every station to `<Class>_<n>`, so a probe looking for "Kitchen sink" found nothing. Tests find stations by a stable attribute (`InteractionType`).
@@ -43,3 +98,4 @@
 - **Bash heredocs with mixed quotes break** (`unexpected EOF while looking for matching '`). Write patch scripts to `%TEMP%\*.py` with the Write tool and run them with `py`. In those scripts, use `assert old in s` before each replace, so a stale anchor fails loudly.
 - **Screenshots from `view screenshot`** are saved as `tool-results/mcp-plugin_roblox-mcp_roblox-blob-*.jpg` in the session folder. Crop them with PIL using `C:/` paths to build in-place sheets.
 - On Windows use `py`, not `python`, which hits the Store stub. Use `py -I` for anything that reads downloaded data.
+- Never `python - <<EOF ... || py -` in the Bash tool: the Store stub waits on stdin and the call hangs until killed (twice, 2026-10-17). Use the Edit tool for file edits.

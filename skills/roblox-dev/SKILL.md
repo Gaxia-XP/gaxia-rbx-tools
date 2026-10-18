@@ -1,6 +1,6 @@
 ---
 name: roblox-dev
-description: "The owner's accumulated Roblox development playbook, learned on real projects (Fable Runners / tales-runner). Use for ANY Roblox Studio work with roblox-mcp or Blender. Covers building maps, race/obby courses, persistent custom meshes (Blender → Open Cloud → Studio), McpMesh boxes after restart, water/waterfall/stream VFX with Beams, fixing buried or overlapping props, race gameplay systems, HUD layout, Studio/MCP gotchas, and the owner's gated production flow (blockout, Placeholder backlog, MAP-Design.md, vertical slice, systems review, UI-Design.md, which tool animates what). Also the place to RECORD new Roblox lessons. Thai triggers: ขั้นตอนทำเกม, เริ่มเกมใหม่, บล็อกเอาต์, ทำแมพ, ทำด่าน, โมเดล Blender, อัปโหลด mesh, น้ำตก, น้ำไหล, กล่องหลังรีสตาร์ท, บทเรียน Roblox."
+description: "The owner's accumulated Roblox development playbook, learned on real projects (Fable Runners / tales-runner, Free UGC Obby + AFK, Cooking Battle). Use for ANY Roblox Studio work with roblox-mcp or Blender. Covers the owner's gated production flow (blockout, Placeholder backlog, MAP-Design.md, vertical slice, systems review, UI-Design.md, which tool animates what), building maps, race/obby courses, persistent custom meshes (Blender → Open Cloud or CreateAssetAsync → Studio), McpMesh boxes after restart, water/waterfall/stream VFX with Beams, fixing buried or overlapping props, race and obby gameplay systems, anti-cheat, HUD layout, quality gates (z-fighting, flush joints, smooth meshes), making and pricing UGC items (accessories, classic clothing, in-game status effects), a step-by-step feature/defect workflow, and Studio/MCP gotchas. Also the place to RECORD new Roblox lessons. Thai triggers: ขั้นตอนทำเกม, เริ่มเกมใหม่, บล็อกเอาต์, ทำแมพ, ทำด่าน, โมเดล Blender, อัปโหลด mesh, น้ำตก, น้ำไหล, กล่องหลังรีสตาร์ท, กระพริบ, จุดต่อไม่ชิด, ทำ UGC, ปีก, เสื้อ classic, บทเรียน Roblox."
 ---
 
 # roblox-dev: the owner's Roblox playbook
@@ -19,6 +19,9 @@ This skill sits on top of the roblox-mcp plugin skills: orchestrator, building, 
 9. **Run the plausibility check before reporting any visible change**: where does it come from, where does it go, what holds it up, which way does it face, is it the right size, and does it obey its own physics. A waterfall with no source or a chair turned away from its table counts as a bug. See `references/plausibility.md`.
 10. **Follow the production flow** (`references/production-flow.md`): gated phases with written pass criteria, `Placeholder = true` on blockout pieces, MAP-Design.md and a vertical slice before mass-producing models, production models in Blender (Studio part-builds are blockout only), and a fresh-context review of the systems plan before code.
 11. **Follow the working rules on every task** (`references/working-rules.md`): recall memory, read the matching references, turn the owner's lists and mid-turn messages into a checklist, gate the design, never delete without looking, verify (overlaps, lint, plausibility, screenshots, numbers), report, then record (commit, lessons, memory). The owner wants thoroughness over saving credits: never skip a check to save tokens; say so when a check can't run.
+12. **Money and publishing need the owner's OK, item by item.** Never promise or give Robux. Ask before any upload, `mesh publish`, `monetize create/update`, UGC publish or other spending; quote the fee and check the balance first (`references/ugc-items.md`). Never Publish the game (Alt+P); save with File → Save to Roblox (`references/quality-gates.md` §7).
+13. **Quality bar.** Decor is sculpted meshes, never stacked basic Parts; shapes are smooth, not faceted; no z-fighting; joints are flush; full-screen GUIs set `IgnoreGuiInset`. Run the gates in `references/quality-gates.md` on what you touched before you call it done.
+14. **Leave the owner's game alone.** Never start Play while the owner is playing, and never click or type in their game window.
 
 ## References: read the one that matches the task
 | Task | File |
@@ -34,6 +37,12 @@ This skill sits on top of the roblox-mcp plugin skills: orchestrator, building, 
 | Tool limits, timeouts, API traps, CanQuery, ZonePlus+Trove, `py` | `references/studio-gotchas.md` |
 | Starting a game or a big area; phase gates and sign-off; the blockout and its Placeholder backlog; MAP-Design.md and UI-Design.md (templates in `templates/`); the vertical slice; systems plan and review; which tool animates what | `references/production-flow.md` |
 | Faceted meshes with baked soft edge lines (Soft Facet): when a mesh suits it, geometry rules, building or rebuilding it in code, the bake and its checks, triangle budget, the batch gate loop | `references/soft-facet.md` |
+| A full feature or defect pass: scout, design gate, briefs, build, code, gates, report | `references/workflow.md` |
+| Flicker (z-fighting), untidy joints, faceted shapes, mesh publish checks, UI inset, saving the place; check scripts in `references/scripts/` | `references/quality-gates.md` |
+| Obby + AFK + UGC-reward games: points economy, anti-cheat (redeem lock), gap table, water stages, LaunchPad/Updraft, shop stalls | `references/obby-ugc-patterns.md` |
+| Making UGC items: fees and limits, Blender accessories with textures, group uploads without Open Cloud, accessory handles, classic shirts/pants, backgrounds | `references/ugc-items.md` |
+| Roblox's own Assistant skills (rbx-*): which to load when, with Edit-mode adaptations; scene health and draw-call budgets, receipt audit, streaming-safe client code, Edit unit tests, device-simulator layout checks, analytics and config plans, logpoints, memory hygiene, API doc URLs | `references/roblox-official-skills.md` |
+| Side-view 2.5D games: asymmetric 1v4 chase (Wind-Up Panic), 2-player co-op obby (Polar Pals) | `references/side-view-games.md` |
 | Floating islands with organic outlines, curved fences with bridge gaps, Terrain water below the bank, lobby hubs, hiding the course behind a cloud ring, mangroves and boardwalks | `references/islands-and-hubs.md` |
 | Two teams facing each other, cameras from opposite sides, point-symmetric layouts, mirroring the opponent's half on each client | `references/two-team-arena.md` |
 
@@ -43,6 +52,7 @@ The owner wants every lesson from Roblox work to end up here.
 - **Where**: the source of truth is `skills/roblox-dev/` in the Roblox-MCP repo (`Gaxia-XP/Roblox-MCP`), not the installed plugin cache.
   - Use the machine's local checkout, e.g. `C:\dev\Roblox\Roblox-MCP`. Work in a git worktree on a branch off `origin/main`, never on the checkout's `main`, which may be pinned to a release tag.
   - Commit, push and open a PR. Lessons reach other machines after the merge, a release, and a plugin update.
+- **An owner complaint a gate missed**: add a check for it, as a script in `references/scripts/` or a step in `references/quality-gates.md`. Test it on the old (bad) geometry with throwaway unparented parts and on the fixed scene before relying on it. A false positive: tighten the script and note the legitimate case in its header.
 - **What to change**:
   1. Append a dated bullet to `LESSONS.md` in the form `rule → why (incident) → how`.
   2. If the lesson changes a technique, update the matching `references/*.md` too. Create a new reference file when a new topic appears, and add it to the table above.

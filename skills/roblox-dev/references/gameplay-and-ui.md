@@ -10,6 +10,12 @@
 ## Moving obstacles
 - **Clock**: run them on the client, deterministically from `workspace:GetServerTimeNow() % period`, all in one PreSimulation loop.
 - **Moving**: use `workspace:BulkMoveTo`, then set `AssemblyLinearVelocity` to the motion's derivative so riders get carried.
+- **Server-owned riders don't work.** An unanchored, server-owned platform held by an AlignPosition
+  (riders "by friction") did not carry players (owner 2026-10-18, "moving part ไม่พา character ไปด้วย"):
+  the character is simulated on its client. Fix used: the server moves the platform **anchored** on
+  `workspace:GetServerTimeNow()` (for the anti-cheat) and sets `MoveStart`; a client LocalScript
+  (`MovingPlatformsClient`) moves the same parts on the same clock in `PreSimulation` and sets
+  `AssemblyLinearVelocity` to the path's derivative. Keep the formula identical on both sides.
 - **Blink platforms** write only when their state changes.
 - **Wave/blink phase** must travel with the runner: phase for platform i = −(i−1)·Δ (Δ = 0.4). With the wrong sign, CP5→CP6 was impossible.
 - **Hits on CFrame-driven parts**: `Touched` is unreliable, so query a box (`GetPartBoundsInBox`) every frame.
@@ -40,6 +46,113 @@ Use open-source libraries rather than hand-rolled ones: Signal, Trove, Timer and
   - StyleSheets with a `Hidden` tag;
   - `ResetOnSpawn` off;
   - text capped at 100 px.
+
+## Restyling a whole game UI (stud GUI "Style G", 2026-10-17)
+- **Retheme through the tokens, not the instances.** Change the base sheet's token attributes, and remap rule colours (e.g. TextColor3 `$Iron`→`$Ink`) on every derived sheet.
+  - Store the old values first: `OrigTokensJSON` on the base sheet, and `OrigTextColor3`/`OrigBackgroundColor3` on each rule. Then the old look comes back in one run.
+  - Leave sheets with their own palette (AdSlides) alone.
+  - WorldSigns derive the same base, so the 3D signs recolour too. Tell the owner to check them in Play.
+- **Tiled studs on a surface:**
+  - A Frame holding a UIListLayout can't take an overlay child, because the layout would place it as an item. Swap those Frames for ImageLabels tagged `Studs`: rule Image `$StudTile`, ScaleType Tile, TileSize 28 px, ImageTransparency 0.8.
+  - Archive the old Frames (`OrigParent` attribute) and mark the new ImageLabels `SkinnedFrom = "Frame"`.
+  - Buttons and pills have no layout, so give them a child ImageLabel `Studs` tagged `Overlay` instead (full size, ImageTransparency 0.86). Add a corner rule per parent class (`.Btn > .Overlay::UICorner`).
+  - **The parent's UIPadding pushes the overlay too**, so a "full size" overlay only covers the padded content box: a rail button with 0.55 top padding got studs on its bottom third. Cancel the padding with one rule per padded class.
+    - Content size is `1 - padL - padR` wide and `1 - padT - padB` high.
+    - Set `.Btn > .Overlay` Size = `(1/contentW, 1/contentH)` and Position = `(-padL/contentW, -padT/contentH)`.
+    - Check it: in `script run`, compare each overlay's AbsolutePosition and AbsoluteSize with its parent's. They should match within 1.5 px.
+    - Change a class's padding and its overlay rule together.
+  - After the overlay fix, a VR-only `near_edge` at 0 px on a `Studs` overlay is the overlay sitting exactly on its button face. It is a false positive.
+- **Row and title-bar widths must add up.** In a horizontal UIListLayout, the item scales plus `(n-1) × Padding` must fit in `1 - padL - padR`. A Boost row summed to 1.055 of a 0.94 box, so its last button hung past the edge (`near_edge`, then `lopsided` once trimmed).
+  - Give the text column a `::UIFlexItem` with FlexMode Fill. It takes the slack, and the close X lands on the right edge.
+  - A 3 px Border UIStroke draws outside the box. Leave about stroke + 4 px between a button and its bar's edge, and keep the 44 px touch floor in mind on phone_small.
+- **Image icons** are ImageLabels tagged `Icon` with a `UIAspectRatioConstraint`.
+  - Give both Size scales non-zero values (FitWithinMaxSize). An X scale of 0 renders 0×0.
+  - Upload icons and tiles group-owned (`vfx/upload_group.py`).
+- **Close buttons:**
+  - A panel's close X becomes `.Danger` red.
+  - An acknowledge button ("OK"/"Got it" on a lock/appeal notice) stays `.Ghost`.
+- **`screen_insets` on a modal** (an `IgnoreGuiInset` + DeviceSafeInsets GUI whose panel dodges the top bar with a hand-made `-58` px offset). Switch the GUI to `IgnoreGuiInset = false` + `ScreenInsets = CoreUISafeInsets`, as the HUD has, and drop the offset from the panel.
+  - Keep the dark backdrop full-bleed with an ID rule: Position `(0,0,0,-80)`, Size `(1,0,1,80)`. `ui lint` then reports `off_screen` on that backdrop only, which is intended.
+  - When the panel is the backdrop's **child** (HUD `BoostDim > BoostPanel`), the bleed moves and grows it. Undo the bleed on the child (bleed `b`, height scale `h`): Position `(0.5,0,0.5,b/2)` and Size `(w,0,h,-round(h*b))`. Check with AbsolutePosition and AbsoluteSize before and after; they should be equal.
+  - Store `OrigScreenInsets`/`OrigIgnoreGuiInset` on the ScreenGui before you switch (2026-10-17).
+- **"Tail" means a coil-style line, not particles** (owner 2026-10-18, lobby portal: "ต้องเป็นเส้นสวยๆ
+  เหมือนของ speed coil"). The first pass used particle streaks and was redone. Recipe = the coils'
+  `CoilTrail` (texture 98298125240763, Stretch, FaceCamera, Transparency 0.15→1, WidthScale 1→0.25,
+  2–3 stop gradient) on pooled attachment pairs (0.8 apart) a client LocalScript flies along paths:
+  `StarterPlayerScripts.PortalPullFX` + tag `PortalPullFX` (inward spirals, ~150° turn, progress^1.6,
+  9 comets, paused past 150 studs). In lavender fog LightEmission 1 washes the line out; 0.5 +
+  Brightness 2 read better. Trails only draw while moving: preview them in Edit with a throwaway
+  driven copy, then remove it.
+- **Big balances must fit** (owner asked 2026-10-18: "หลักหมื่นหรือหลักแสน+ ใส่พอดีไหม"). `.Display` text is
+  TextScaled with `MinTextSize` 14, so a long number doesn't shrink further: it overflows. Check it by
+  measuring, not by eye: `TextService:GetTextBoundsAsync` with `Font.fromEnum(Enum.Font.FredokaOne)`
+  (the label's own `FontFace` reads Legacy in Edit, since the sheet supplies it) against the label's box
+  at desktop size × the phone_small factor from `ui lint` panels (LeftRail 120/175). The HUD coin pill
+  (86×40, 59×27 on phone_small) fit "1,250 Gax" but not "98,765 Gax". Fix: `UIUtil.formatCompact`
+  (9,999 · 12.3K · 999K · 1.2M; the shop header passes `fullBelow` 1e6), unit-tested on a clone.
+- **Status chips belong in the topbar row** (owner 2026-10-18: "UI รกบังจอ… Label status ควรขึ้นไปสุดจอ").
+  Move them to their own ScreenGui (+ a cloned `StyleLink`) with `ScreenInsets = DeviceSafeInsets`, pinned to
+  the topbar's height. Not `TopbarSafeInsets`: that strip starts after Roblox's left buttons, so the
+  chips centred ~110 px right of the stack below and the owner saw it at once ("เบี้ยว"). Check the
+  chip pair's centre equals the stack's and the screen's (AbsolutePosition) before calling it done. `ui lint` can't model the strip
+  (it lays the GUI out full-screen), and neither can Edit: there the strip is the whole screen, so a
+  full-size row with a centred list put the chips mid-screen and the owner bounced it ("ต้องขึ้นไปอยู่
+  ข้างบนสิ"). Pin the row: Size (1,1) + `UISizeConstraint` MaxSize (huge, 58), `UIPadding` top 12 /
+  bottom 2, list `VerticalAlignment Top`, chips height 1 capped at 150×44: they then match Roblox's
+  44 px buttons at y 12–56. In Edit they overlap the goal bar (no topbar pushes the HUD down there). The rest of the status (goal, quest, AFK)
+  became one compact stack under the topbar; a `GuiButton` row keeps the 44 px touch floor, so size
+  the stack so the rows' scales still sum under 1 on phone_small (360 px tall).
+- **Rail button to 1:1** (owner 2026-10-18, Multiplier): the round look lives in the shared `.RailBtn` rules;
+  the wide one came from six `#MultiplierButton` rules (size, aspect 2.5, padding, icon, text, overlay).
+  Save them as JSON on the sheet (`OrigRules_MultiplierWide_2026_10_18`) and remove them: the button
+  falls back to 70×70 with icon over text, and Rebirth slides into the rail beside it. Same for Earn
+  (`OrigRules_EarnWide_2026_10_18`); "Gax on top" = the coin row's `LayoutOrder` 0 in the rail.
+- **Timers off the middle of the screen** (owner 2026-10-18, "Play 45 Minutes… ไม่บังหรือรกจอ"): a quest
+  bar under the goal bar reads as clutter. Make it a rail button: clone a styled `.RailBtn` (Gift),
+  drop its Badge, emoji ⏱️, `Text` = the countdown or "Claim!", and fill the empty slot beside a lone
+  button (Earn). Save the old `#QuestBar*` rules as JSON, archive the old bar, re-point the controller.
+- **Rail grid N per row** (owner 2026-10-18: 3 per row, the coin pill = 2 slots, beside Multiplier): it's
+  all sheet maths. Button scale `b` and gap `g` with `N·b + (N-1)·g < 1` (0.2865 / 0.0697 for 3×70 px +
+  2×17 px = 244), the pill `2b + g` with its aspect re-set, rail MaxSize/aspect/row height from rows×70 +
+  gaps. Scripts find buttons by row name (`child(rail, "RailRowN")`), so grep `RailRow` and re-point
+  every controller you moved a button out of; archive a row left empty. A wider rail hit the goal
+  stack on phone_small (`crowded` LeftRail↔TopCluster): trim the rail's width scale until it clears.
+  A narrower coin pill wrapped "1,250 / Gax" onto two lines: `TextWrapped = false` on the amount, and
+  measure the longest compact string at `MinTextSize` against the box.
+- **One reward, one button** (owner 2026-10-18: "มีปุ่มซ้ำกับปุ่ม gift ลบมันทิ้งซะ"): a playtime-quest timer
+  that opens the Gifts panel reads as a second Gift button. Before adding a HUD button, check that no
+  existing one opens the same panel or counts the same playtime. Removing one = archive the button,
+  drop its controller code and any helper it orphaned (`today()`), refill the grid, archive the empty row.
+- **Shop card polish** (owner 2026-10-19: "การ์ด UGC… ทำให้สวยกว่านี้ทั้งปุ่มตั้งเป้าหมายและป้าย soon"): the item
+  picture was 73 px in a 251×314 card, a flat "Soon" pill sat half off the picture, and the 🎯 goal button was a dark
+  circle stuck to its side. Fix in the sheet only: picture 0.26 → 0.36 of the card (Roomy 0.42) on a `$Shade`
+  showcase with a `$Primary` stroke; status badge = small tilted tag (Rotation −8) with an `$Iron` stroke, Soon = `$Pink`; goal button =
+  white circle with an `$Iron` stroke. Owner follow-up: "Soon กับ Goal อย่าให้บัง UGC" — so both sit BESIDE the
+  picture, never on it: badge AnchorPoint (1,0) at Position (0,-4,0,3), goal AnchorPoint (0,0) at (1,4,0,0); size the
+  picture (0.31 on phones) so side space ≥ 44 px + gap and both stay inside the card. Verify with AbsolutePosition
+  gaps (badge right < picture left, goal left > picture right) (priority above `.Btn.Ghost`, own :Hover/:Press, On = `$Accent`). Take the
+  height from name/price/redeem so the list still sums < 1, and keep the stock line ≥ 0.09 or "123 left" overflows.
+  Preview states with throwaway card clones (Soon / Goal tags), screenshot, then destroy them and re-disable the GUI.
+- **Merge a button into a pill with a corner tag** (owner 2026-10-18: Gax pill = Multiplier button, "x1.0"
+  tilted 30° top-right): a pill with a `UIListLayout` can't hold a free badge (the layout places it).
+  Wrap it: a transparent `TextButton` slot takes the pill's size/aspect rules (`#CoinSlot`), the pill
+  goes inside at Size (1,1), and the badge is the pill's sibling (`#MultBadge`, tag `Label`, Rotation 30,
+  AnchorPoint 0.5, Position (0.93, 0.1), ZIndex 5). Owner wants no badge background: yellow text plus a
+  thick `::UIStroke` (Contextual, 3.5, `$Iron`); `.Active` turns the text `$Success`.
+  `script run` is one recording: an error mid-script rolls back everything before it, so re-check
+  state and rerun the whole thing (a `SetProperties(nil)` killed the first try).
+- **Don't show the AFK rate** (owner 2026-10-18, "afk ไม่ต้องบอก user ว่าได้เท่าไหร่ต่อ min"): the AFK bar says
+  only "{today} / {cap} today".
+- **"Hazy" lighting** (owner 2026-10-18, "แสงในแมพฟุ้งมาก"): Bloom 0.9/28/1.0 → 0.35/16/1.5,
+  Atmosphere Density 0.58 → 0.42 and Haze 2.8 → 1.2, DepthOfField FarIntensity 0.45 → 0.12, Exposure
+  0.5 → 0.2, ground-mist particles 40/s → 22/s and fainter. Old values in `Orig*` attributes.
+- **A new panel from a styled one** (Rebirth from `BoostDim`, 2026-10-18): `#Id` rules match the
+  instance Name, so a renamed clone loses its look. Clone the instances, then in one `script run`
+  `:Clone()` each `#Boost…` StyleRule (and its `::UIListLayout`/`::UIPadding`/… rules) into the same
+  sheet with the new selector; tokens like `$Primary` survive the clone. Copy class rules you need
+  at a different size (`.BoostRow` -> `#RebirthRow`) and drop the class tag, instead of fighting rule
+  priority. Keep shared classes (`.BoostInfo`, `.BoostStatus`, `.BoostAction`) as they are. Lint and
+  screenshot with the `Hidden` tag removed, then put it back.
 
 ## Progress indicators (Cooking Battle)
 - **A StyleLink with no StyleSheet leaves a GuiObject at 0×0.** The station ProgressBars were invisible until we checked `StyleLink.StyleSheet` first; if it is nil, set the size and colours in code.

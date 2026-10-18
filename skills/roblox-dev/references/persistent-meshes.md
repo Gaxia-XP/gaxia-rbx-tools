@@ -4,8 +4,8 @@ Use this whenever a map needs smooth/organic props that must survive a Studio re
 
 ## Why not the `mesh` tool / `asset import`
 - `mesh`-tool parts and `asset import` without an Open Cloud key are **EditableMesh, session-only**. After a Studio restart they become grey boxes, and live servers show boxes too. `mesh restore` only rebakes them for the current session.
-- `mesh publish` fails with "CreateAssetAsync and CreateAssetVersionAsync are not available yet". This is a platform limit, not a permissions problem.
-- The fix is to upload real Model assets through the Open Cloud Assets API. Make them **group-owned**: this Studio account gets "not authorized" on user-owned assets.
+- `mesh publish` failed on 2026-10-14 with "CreateAssetAsync and CreateAssetVersionAsync are not available yet". By 2026-10-16 `AssetService:CreateAssetAsync` worked from `script run` for Mesh and Image assets, owned by a group (see "A mesh-tool part to a group asset" below). If it fails again, fall back to the Open Cloud pipeline.
+- The Open Cloud fallback uploads real Model assets through the Assets API. Make them **group-owned**: this Studio account gets "not authorized" on user-owned assets in a group place.
 
 - You can't reuse another creator's private pack meshes by id. `CreateMeshPartAsync` fails with "Failed to load mesh asset", and `AssetImportService` isn't available to plugins. Build your own mesh, or insert the pack's Model as-is.
 
@@ -91,3 +91,32 @@ new.Name = old.Name; new.Parent = old.Parent; old.Parent = backup
 - A flat sheet (water plane, slab) doesn't need a mesh: use a plain `Part`.
 - One white mesh can serve many tinted instances. SplashPool did this for two water basins.
 - When a new mesh overlaps a neighbouring prop (stump vs pine tree), fix the neighbour, e.g. shrink the tree into a sapling on top. Don't distort the hero mesh.
+
+## A mesh-tool part to a group asset (no Open Cloud)
+`mesh publish` uploads as the place's owner. In a user-owned place (an "Assets" showcase place) whose
+meshes must also load in a group game, upload to the group yourself (2026-10-16, a 3,924-triangle
+wing mesh):
+1. `mesh restore` the part so it shows, and note `McpMeshId` on it.
+2. Read the source from `ServerStorage.McpMeshes[<McpMeshId>]`: its StringValues, joined in numeric
+   order, hold base64 of zstd JSON when the folder's `Format` attribute is `z1`
+   (`EncodingService:Base64Decode` → `DecompressBuffer(..., Enum.CompressionAlgorithm.Zstd)` →
+   `JSONDecode`). The JSON is `{v = flat xyz, f = [n, i1..in, ...] with 1-based quads and triangles,
+   c = hex colour per face corner, uv = per corner, smooth = degrees}`.
+3. Build an EditableMesh centred on the bounds: fan each face into triangles, skip zero-area ones,
+   add a colour per corner (`AddColor`/`SetFaceColors`) and normals averaged over the neighbouring
+   faces within the `smooth` angle (`AddNormal`/`SetFaceNormals`).
+4. `CreateAssetAsync(em, Enum.AssetType.Mesh, {Name, Description, CreatorId = groupId, CreatorType = Enum.AssetCreatorType.Group})`.
+5. `CreateMeshPartAsync(Content.fromAssetId(id), {CollisionFidelity = old.CollisionFidelity})`,
+   copy Size, Color, Material and flags, and swap it in. For a worn accessory Handle, follow
+   "Accessory handles" in `ugc-items.md` (unparent the Accessory first).
+- The shown mesh's `MeshContent` is `Opaque`, so you can't read its EditableMesh back; use the source.
+
+```lua
+local holder = ServerStorage.McpMeshes[part:GetAttribute("McpMeshId")]
+local chunks = holder:GetChildren()
+table.sort(chunks, function(a, b) return tonumber(a.Name) < tonumber(b.Name) end)
+local text = {}
+for i, sv in chunks do text[i] = sv.Value end
+local raw = EncodingService:Base64Decode(buffer.fromstring(table.concat(text)))
+local src = HttpService:JSONDecode(buffer.tostring(EncodingService:DecompressBuffer(raw, Enum.CompressionAlgorithm.Zstd)))
+```

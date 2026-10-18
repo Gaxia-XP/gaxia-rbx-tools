@@ -207,3 +207,47 @@ Format: `YYYY-MM-DD [project] rule → why → how`. Fold stable techniques into
 - 2026-10-17 [cooking-battle] **Find runtime-renamed instances by attribute** → `Stations.new` renames stations to `<Class>_<n>`, so lookups by edit-mode name failed → use `InteractionType` (studio-gotchas.md).
 - 2026-10-17 [cooking-battle] **Pathfinding can't start flush against an edge** → AgentRadius 1.5, root 0.53 studs from the platform edge after using the sink → `MoveTo` 2.5 studs inward and retry `ComputeAsync`.
 - 2026-10-17 [cooking-battle] **A timed-out scripted playtest leaves Studio in play** → twice the sync tool timed out with the session still running → ask the owner to press Stop (never close the place: unsaved edits), wait for `PlaceIdle`, then continue.
+
+
+## Free UGC Obby + AFK (obby-for-robux), 2026-10-13 → 10-16
+
+- 2026-10-13 [obby-for-robux] **Never promise Robux; rewards are the owner's own UGC** → policy risk and the owner's rule → points from AFK/obby time redeem UGC; no "Robux" in titles (references/obby-ugc-patterns.md).
+- 2026-10-13 [obby-for-robux] **Never ban; silently redeem-lock** → false positives on real players → a clear reason, an in-game appeal and admin-readable logs.
+- 2026-10-14 [obby-for-robux] **Decor is sculpted meshes, never a part on a part** → stacked Parts looked cheap → `mesh` tool or Blender; gameplay islands may be the sculpted mesh itself.
+- 2026-10-14 [obby-for-robux] **Smooth, not faceted, for `mesh` props too** → "rough and strange" → `subdivide {levels:1, smooth:true}`, `smooth {iterations:2, factor:0.5, keep_volume:true}`, `shade {smooth:true}`.
+- 2026-10-14 [obby-for-robux] **`build lint` z-fighting covers block parts only** → glow cylinders and stacked modules flickered → `scripts/zfight_parts.luau`, and `scripts/mesh_overlap_check.luau` inside meshes (references/quality-gates.md).
+- 2026-10-14 [obby-for-robux] **Joints must be flush** → a lane wall ran 0.5 stud past the wall it met → `scripts/joint_check.luau` (`steps`, `edgeOnly`); extend the wall that should run through.
+- 2026-10-15 [obby-for-robux] **Non-Required platforms are stepping stones for the anti-cheat** → a jump from a tall truss straight to the checkpoint gave a `CheckpointSkip` → credit them in the zone data; check with `scripts/ac_zone_probe.luau`.
+- 2026-10-15 [obby-for-robux] **Group-owned UGC still bills the uploader** → classic shirt upload blocked at 2 R$ → check the uploader's own balance before any Creator Hub upload.
+- 2026-10-15 [obby-for-robux] **`mesh` tool output is a mock-up, not sellable UGC** → the owner called vertex-coloured wings "low-grade" next to marketplace items → Blender with a texture (references/ugc-items.md).
+- 2026-10-15 [obby-for-robux] **Never set a worn Handle's CFrame** → the mannequin's UpperTorso and Head moved with it → unparent the Accessory, swap or move the Handle, reparent; compare HRP-relative CFrames before and after.
+- 2026-10-15 [obby-for-robux] **Feather close-ups** → lightning-shaped quills, moiré barbs, fin-like coverts and needle rim ends → 3 vertices per row, ~40 barb cycles, cup < 0, dome-capped rim.
+- 2026-10-16 [obby-for-robux] **CreateAssetAsync works from `script run` again** → a mesh and its texture uploaded to the group free, with no dialog → see persistent-meshes.md and ugc-items.md; a new image can render grey until Studio reopens.
+- 2026-10-16 [obby-for-robux] **A rigid accessory is capped at 4,000 triangles** → the wings were 9.3k → rebuild to the budget (3,928) instead of decimating at the end.
+- 2026-10-16 [obby-for-robux] **"Sell it, then give it away" doesn't work** → only Limiteds can be priced 0 and a game can't grant catalog items → explain the Free Limited per-copy fee; the owner kept the wings as an in-game showcase.
+- 2026-10-16 [obby-for-robux] **`mesh publish` uploads as the place's owner** → the showcase place is user-owned but the game is the group's → re-upload a mesh-tool part to the group from its stored source (persistent-meshes.md, "A mesh-tool part to a group asset").
+- 2026-10-16 [obby-for-robux] **A Save to Roblox click can miss** → the File menu stayed open twice → screenshot, click again, and confirm a `Saved new changes` log line newer than the click.
+- 2026-10-16 [obby-for-robux] **`mesh edit collision=…` unpublishes the part** → the published bench turned back into an unpublished source (box in Play) → restore it with `ApplyMesh(<published copy>)` plus the McpMesh* attributes; and setting `CollisionFidelity` from `script run` silently does nothing. Fix collision with invisible collider parts instead.
+- 2026-10-16 [obby-for-robux] **`script edit` refused: "plugin has no script_edit_preview"** (the Studio plugin is older than the server) and a `script run` that rewrites Source trips the remote_code guard → read the whole script and send it back with `script write`, then `script check`.
+- 2026-10-16 [obby-for-robux] **A faceless mannequin** from `Players:CreateHumanoidModelFromDescription` still shows a face: it is baked into `Head.TextureID` (plus a FaceControls child), not a `face` Decal → clear the Head's TextureID and remove FaceControls.
+- 2026-10-16 [obby-for-robux] **Windows-MCP sees no windows when the Claude app covers Studio** (`App switch` → "Invalid window handle") → File → Save to Roblox can't be clicked; ask the owner to save, and say so plainly.
+
+- 2026-10-17 — Before assuming a Roblox service needs Play, probe it in Edit with `pcall` →
+  Roblox's rbx-scene-analysis skill and our digest both said SceneAnalysis needs Play, but all six
+  queries answered from `script run` in Edit. Triangles and draw calls come from the Edit camera →
+  `scripts/scene_health.luau`, plus the verified list in `references/roblox-official-skills.md`.
+- 2026-10-17 — A purchase handler that returns `false` must not end in `PurchaseGranted` → the
+  receipt gate's first run found Free UGC Obby's paid skip Granted at the last stage with nothing
+  given → quality gate 9: judge the failure path, and a handler's return value is part of the grant.
+- 2026-10-17 — Turning a kill into a push needs the fall kill to follow the pushed player → a spinner
+  knock threw the owner out of the stage's Mode box (Lobby = no fall kill), the void fall read as a
+  Teleport and redeem-locked them → Obby mode sticks while airborne; obby-ugc-patterns "Spinner knock".
+- 2026-10-17 — A platform lying on its side has no local-Y top → Stage15's Cylinder discs were never
+  "stood on" and a normal climb was a PlatformSkip → ZoneData `uprightBox`; `ac_zone_probe.luau` now
+  lists `unseen` platforms (6 on the old code, 0 after).
+- 2026-10-17 — A fixed-gap link (bridge, mirror, ferry) eats the stage's length → widening a mirror
+  gap to "raise g" lowered g instead (the ring stage is ~109 studs pad to pad) → tune with
+  `K.setDry(true)` first: fewer or smaller pieces raise g, longer fixed gaps lower it.
+- 2026-10-17 — `ServerStorage.ObbyTemplates.V3Kit` is a **Script**, not a ModuleScript → that is why
+  `require` failed in `script run` → paste the local V3Kit.luau (its `return {` → `local K = {`)
+  above the build body, and keep the Studio copy synced with `script write` for the command bar.

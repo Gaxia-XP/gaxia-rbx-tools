@@ -1,0 +1,530 @@
+# Obby + AFK + UGC rewards: patterns this owner approved
+
+These come from "Free UGC Obby + AFK" (project `obby-for-robux`), a group-owned place. Reuse them as
+defaults on similar games, and confirm anything that touches money or policy. Making the UGC items
+themselves is in `ugc-items.md`.
+
+## Economy and policy
+- Points come from AFK playtime, obby playtime and checkpoints. Players redeem points for the
+  owner's own UGC.
+- Never promise or give Robux. Never put "Robux" in titles.
+- Ads are optional (eligibility needs about 2k monthly visitors). A rewarded ad can grant a
+  respawn at the fall spot. When the player dies in the obby, wait for their ad decision; there
+  is no auto-respawn.
+- `monetize create/update` needs the owner's explicit OK for each item.
+- **UGC rewards cost money per copy** (fees checked 2026-10-15):
+  - A game can't grant a catalog item; it can only prompt a purchase (`PromptPurchase`). Only a
+    Limited can be priced at 0, so giving an item free means publishing it as a Free Limited:
+    an 80 R$ upload plus a market-based fee per copy, shown in the Creator Dashboard.
+  - Plan a small stock, and run a demand test before uploading.
+  - Pick items by checking the live catalog: `catalog.roblox.com/v1/search/items/details?Category=11&SortType=2&SortAggregation=3&MinPrice=1`.
+    Use `SortType=1&MaxPrice=0` for free limiteds. Leave about 3–5 s between calls to avoid HTTP 429.
+  - Players want aesthetic items ("สวย หล่อ"), not game-themed props. Every publish costs Robux,
+    so ask "would people really want this?" before proposing one.
+- Point bonuses (owner, 2026-10-16): small, additive, playtime only. No 2× buffs.
+  - +10% for group members:
+    - The HUD Join button calls `GroupService:PromptJoinAsync` inside a pcall.
+    - Then a throttled `CheckGroup` RemoteFunction re-reads membership on the server with `GetGroupsAsync`, falling back to `IsInGroup`. It retries once after 2 s.
+    - Never trust the client's prompt result.
+  - +10% for 10 minutes per rewarded ad.
+  - Carry bonus fractions per player. Otherwise +10% on 1 point/min floors to 0.
+- **Playtime pays in small steps** (owner 2026-10-18: "ให้ User เห็นว่ามี Progress ตลอดเวลา"):
+  `Points.AFKPerMinute` / `ObbyPerMinute` (10) paid every `PlaytimeTickSeconds` (3 s). Carry the
+  playtime fraction per player and source too: 10/min is 0.5 per tick, so a whole Gax lands every
+  2nd tick (Edit-mode check: 20 ticks = exactly 10). Say so when a rate and a cadence don't divide;
+  the owner then picked 20/min (+1 every tick).
+- **Caps follow who is active and who pays** (owner 2026-10-18): AFK is capped (4,200/day), obby is
+  not (the player is active). Simulated ads earn the studio nothing, so cap them (Points ad 25 × 80 =
+  2,000 Gax/day); real ads (`ServerConfig.UseRobloxAds`) drop that cap in `AdService`
+  (`SIMULATED_ONLY_CAP`). Every rate/cap raise moves the legit hourly ceiling: recompute it and
+  hand the owner the new `MaxPointsPerHour` (the redeem-lock is silent).
+  - Frequent pays must be quiet: Notify kind `"float"` shows only the "+N" by the coin pill (no
+    toast). A toast per tick floods the stack.
+  - Frequent pays must not log one analytics event each: `EconomyLog` batches `afk`/`obby` per player
+    for 60 s (flush on leave). Roblox caps analytics events per server per minute.
+- **Currency rename** (GC -> "Gax", 2026-10-18) touchpoints: `GameConfig.Currency` (Name, Short =
+  leaderstats column), every UIStrings value, server `Notify` texts, `EconomyLog.CURRENCY`, Edit-
+  preview `Text` on GUI templates, `STORE_TEXT.md` and store art (`compose/thumbs.html`, re-render
+  only the layouts that show it). Code names (`points`, `GC_RATE`, `gcVersion`) stay. The anti-cheat
+  Config reason text is classifier-protected: leave it and tell the owner.
+  - Likes can't be verified by any API, so ask for one in a toast and never reward it.
+  - +10% per Roblox friend in the same server, max +30% (owner, 2026-10-17). PointsService
+    builds a two-way friend map on join (`player:IsFriendsWith`, pcall) and publishes the
+    count as the player attribute `FriendBonus`. The HUD's Invite uses
+    `SocialService:CanSendGameInviteAsync` then `PromptGameInvite`. Inviting is never rewarded;
+    only friends actually playing count.
+- **Currency = Gaxia Coin (GC)** (owner, 2026-10-17). It is a Gaxia Studio currency that will
+  be earned in every studio game and spent only on items the studio picks.
+  - The code still says "points" (`data.points`, attribute `Points`, `PassPointPrices`); only
+    player-facing text says GC (`GameConfig.Currency.Name/Short/IconId`, the leaderstat "GC").
+  - Internal yardstick: 1 R$ = 100 GC. It is never shown, and GC never converts to Robux. The
+    coin icon must never look like Robux (no hexagon, no "R").
+  - A currency rescale migrates saved data once on load: a `gcVersion` field, multiplying
+    `points` and `afkToday` (×49/15 here). Rescale every config value and the anti-cheat rate
+    ceiling together.
+  - Phase 1 is local to this game; keep PointsService as the seam for a cross-game backend later.
+- Default redeem price 9,800 GC (was 3000 points before ×49/15). The Derpy Ghost Cat's test price
+  is 20,000 GC (owner, 2026-10-17): simulated house ads mint GC that earns no revenue. Sort shop items by price, then
+  by id, so equal prices keep a stable order.
+- **Real UGC in the shop** (Derpy Ghost Cat, 2026-10-17): add a `GameConfig.Catalog` entry with the
+  real assetId and an `InitialStock` equal to the Free Limited quantity.
+  - ShopService treats it as available only when GetProductInfo `IsForSale` is true (cached 60 s).
+    It stays "coming soon" until the owner publishes it.
+  - In Studio a real item is never on sale: a test redeem would take a copy off the live `Stock_v1`
+    counter and mark the owner's profile. Simulation is for assetId-0 placeholders only.
+  - Shop cards show `rbxthumb://type=Asset&id=…&w=150&h=150` in `.CardImage` (placeholder: a dimmed
+    coin). The lobby FeaturedMannequin wears the item as an anchored clone.
+  - `hidden = true` on a catalog entry drops it from GetShop, Redeem and the stock refresh (one
+    DataStore read per item); the assetId-0 placeholders are hidden for launch.
+- **Goal pick** (owner 2026-10-18): each shop card has a round 🎯 `GoalButton` (inside `CardImage`,
+  tag `GoalBtn`, `.On` when picked; the card gets `.IsGoal`, gold stroke, badge "Goal"). It calls
+  RemoteFunction `SetGoal(itemId | "")`; ShopService accepts only shown, unredeemed catalog ids,
+  saves `data.goal` and sets the attribute `GoalItem`, and clears it when that item is redeemed.
+  The HUD `GoalBar` shows the picked item (tag "GOAL"), else the cheapest unredeemed one ("NEXT",
+  bar tag `.Auto`); at 100% it turns green (`.Ready`, "READY!"). It has a round item thumbnail,
+  name + %, a pink→gold gradient fill tweened on change, "have / price GC", and a shine sweep every
+  3 s (a script-made UIGradient, since the script animates its Offset). Old bar: `ServerStorage.Archive_UI`.
+- **GC economy analytics** (`ServerScriptService.Modules.EconomyLog`): `AnalyticsService:LogEconomyEvent`,
+  currency "GC". Sources from `PointsService.Award` after `SetPoints` (afk → TimedReward, obby /
+  checkpoint → Gameplay, ad → "RewardedAd"); sinks (Shop/<item id or coil>) only when the spend
+  commits, so a refunded redeem logs nothing. No-op in Studio; read it in Creator Dashboard >
+  Analytics > Economy to price the redeem (GC minted per R$ earned vs ~100 R$ per Free Limited copy).
+- **Multiplier panel:** a left-rail button shows the total ("x1.2") and opens `BoostDim/BoostPanel`
+  with one `.BoostRow` per bonus (Info, Status pill, Action button). The client mirrors the
+  server formula (`1 + group + ad + friends × FriendBonus`) from attributes only, and refreshes
+  every 1 s for the ad countdown.
+- Adding a HUD rail row:
+  - Re-fit the rail's StyleSheet: its AspectRatio/MaxSize hold exactly the old row count, so a new row hangs outside.
+  - A long label ("Join +10%") needs a full-row pill (`#X` Size [1,0,1,0] plus `::UIAspectRatioConstraint`). A 48 px round button overflows on phones.
+  - Check with `ui lint screens=["all"]`.
+
+## Anti-cheat
+- Raising an anti-cheat limit (e.g. `Config.Rate.MaxPointsPerHour`) is blocked by Claude Code's auto-mode classifier even with the owner's OK (2026-10-18). Don't work around it: give the owner the exact line and value to change in Studio, or ask them to allow the edit.
+- Server only. Zones live as server data in ServerStorage, not as Workspace parts. No `Touched`.
+- Detectors:
+  - corridor and ceiling envelope
+  - platform sequence
+  - physics plausibility
+  - rate
+- **Never ban.** On detection, silently apply a "redeem lock" with a clear reason and an in-game
+  appeal. Keep detailed logs that the admin panel can read.
+- Corridor bounds are built from parts tagged `ObbyPlatform` (attributes StageId, PlatformIndex,
+  Required) and from every other collidable part inside the stage model.
+- Put stage props (for example a shop stall) **inside** the stage model so the corridor covers
+  them.
+- Physics allowances read `LaunchPad.LaunchVelocity` and `Updraft.Strength`, so cosmetic work must
+  not change them.
+- To avoid false positives on normal play:
+  - add a take-off probe: if ground lies within the allowed jump plus the HRP stand height under
+    the player, reset the jump baseline
+  - give jumps some slack, e.g. `JumpExtra = 3`
+- After a test that pivots or teleports a character, unlock the account:
+  `Admin.query(p, "Decide", {userId, decision="unlock", note})`.
+- **Admin self-reset** (owner wants a fresh save to test, 2026-10-17): `Admin.query(p, "ResetSelf")`
+  calls `DataService.ResetOnLeave(p)`, which flags the player and kicks after 1 s. The wipe runs
+  in `onPlayerRemoving` *after* the before-release hooks (so nothing they write survives), resets
+  `profile.Data` in place to the TEMPLATE (gcVersion current), then EndSession. Never wipe while the
+  session is live: other services still hold the data table. Game passes and the anti-cheat
+  store are untouched. Require DataService lazily inside Admin. Don't smoke-test it in a playtest
+  under the owner's account: with API access on, it wipes their real save.
+- **"ผมโดน flag อะไร" after the owner's Play:**
+  1. Run `scripts/ac_read_flags.luau` on the Edit studio.
+  2. Keep only records from this session (`unix`/`timeUtc`). Older ones are earlier agent tests.
+  3. Explain each one with `scripts/ac_zone_probe.luau`, setting `STAGE` to the flagged stage.
+  4. Fix the detector or the zone data, never the tuned geometry.
+  5. Re-run the probe to show the new allowance.
+  - A `Teleport` with a position near y −490 is a void fall, not a cheat: find what let the player
+    leave `Obby` mode before the fall kill (see Spinner knock below).
+  - The owner unlocks an account with Unlock + Reset score in the admin panel. An agent writes the
+    lock DataStore only with the owner's OK.
+- **Non-Required platforms are stepping stones** (fixed 2026-10-15). Example: Stage10 P18, a tall
+  truss climbed from P17. The owner jumped from its top straight onto the checkpoint, skipping P19,
+  and got a `CheckpointSkip` (observed 16, allowed 17).
+  - `ZoneData.build` now credits any non-Required platform that comes after Required `a` (by
+    PlatformIndex).
+  - If it can reach Required `j`, that becomes `skipAllow`/`entrySkip`. If it can reach the
+    checkpoint, `exitNeed` drops to `a`.
+  - When you add a truss, ledge or side platform, run the probe and check that the change is at
+    most about 1 ordinal.
+
+## Obby layout
+- **v2 layout (owner, 2026-10-16): 50 stages, 15 per ring lap, rebuilt from scratch.** A spiral of radius 260 rising 70 studs per lap; each stage is a 24° arc (~109 studs) of 4–9 pieces ending on a 16×16 `CheckpointPad` (plain Part, untagged) with the invisible `Checkpoint` trigger 0.9 under its top. Stage models carry `StageId`, `Zone` (= lap, 1–4), `Difficulty` (Easy 1–10, Medium 11–25, Hard 26–50), `Gen = "v2"`.
+  - Built by `ServerStorage.ObbyTemplates.ObbyGenerator` (run `require(...ObbyGenerator:Clone())()`). It clones the tagless templates beside it, fits each stage exactly between two pads by bisecting the gap fraction inside the difficulty's gap range, adds hops when too short, and drops the last feature when too long.
+  - **Every stage has its own signature (owner: "หลากหลาย ไม่ซ้ำกัน", 2026-10-16).** `ObbyTemplates.ObbySchedule` lists 1–3 features per stage, no combination twice; the model's `Signature` attribute names them ("Twin X" for a feature listed twice). Check after each run: no `DROPPED` lines and no duplicate Signatures (a dropped feature can make two stages equal).
+  - Features, all on existing contracts: zigzag (hops at lat ±4.5), beams (9-long, 2.6/2.1/1.7 wide), stair (+2 rise), crumble (5 DisappearingTiles 3.6), crystal grid (3×3 tiles, the 0.5 s index stagger makes waves), treadmill (one Conveyor), rapids (three 5×14 belts across the path, pushing opposite ways), spinner, alley (26×10 walkway, two bars turning opposite ways), laser gates (Neon `KillBrick` + `MovingHazard`, CanCollide off, rising 5.5 from top+1 over 2.2–3.0 s; jump them low, walk under high), ferry mover, sliding stone (4×4 mover crossing the gap sideways, 12 travel), sky lift (5×5 mover rising 10 in the gap), updraft (+10 rise), launch (vy 70). A launch takes ~45 studs, so pair it with at most one short feature.
+  - **Wide pieces (≥10 across: rapids, grid, alley) face along the ring tangent and keep their neighbours within ±1.5 of the centre line**, else a neighbour offset sideways overlaps them (stages 31/43 did). Gate: OBB SAT between every pair of collidable stage parts; only `LaunchPadNN × LaunchPadNNTrim` may hit.
+  - A re-run destroys every `Gen=v2` stage **and the PassStands / ShopStalls placed inside them**. In the same `script run`: move each tagged Model to `ServerStorage.PropsHold` with `HoldStage` and `PadRel = pad.CFrame:ToObjectSpace(pivot)`, run the generator and ObbySkin, then `PivotTo(newPad.CFrame * PadRel)` and parent it back.
+  - Checkpoint points ramp 5 → 25 per stage (`GameConfig.Points.CheckpointByStage`, 750 total). AntiCheat `MinStageSeconds` dropped to 3/3/2.5 and `MaxPointsPerHour` rose to 1500 for the shorter stages.
+  - After the GC rescale (2026-10-17) checkpoints ramp 16 → 82 (2,450 total), and `MaxPointsPerHour` is 4500. The legit ceiling is about 3,230/h: obby 6/min × 1.5 = 540, plus all checkpoints, plus 3 ads × 80. Recompute it whenever a rate, bonus or reward changes.
+  - The 15 v1 stages, their PadRocks/Banners and the Water_ zones are in `ServerStorage.Archive_ObbyV1` (tags kept in `ArchivedTags`).
+  - **v3 themed stages (owner 2026-10-17: "50 stages but all the same").** Owner picked: a theme per lap, ~8 new mechanics, a set-piece every 5 stages, routes that aren't straight; samples first. The generator only recombines 15 features on small identical tiles in a line, so variety comes from hand-built stages instead:
+    - `art/stage-v3/build_v3_stages.luau` (one `script run`) rebuilds Stage03–05 (lap 1 "Pumpkin Patch & Graveyard") from sculpted pieces in `ObbyTemplates.Skin3`: pumpkin-cap hops, a mushroom launch onto a hay stack, ghost stones, a graveyard **fork** (swinging axes on a stone walkway, or coffin lids on the easy side, both `Required=false`, rejoining on a hub), and a **giant pumpkin climb** (leaf ledges spiralling up, a lid summit, caps down). Keeps CheckpointPad, Checkpoint and PassStands; old pieces and PlatformRocks go to `ServerStorage.Archive_ObbyV2.<Stage>`. Stage models get `Gen = "v3"`, `Theme`, `OrigGen`, `OrigSignature`.
+    - ObbyGenerator keeps any stage left after it destroys the v2 ones and chains the next stage from its pad; ArchPlacer builds arches for v2 and v3; ObbySkin skips v3.
+    - The script prints every edge-to-edge gap and rise; keep them inside the difficulty's gap range (Easy samples: 2.2–5.8). Then the zone probe: a fork's branches are non-Required, so the stage's `n` drops to the trunk pieces.
+    - Decorative meshes that only look walkable (leaves, the giant pumpkin) are `CanCollide` off in `Map.Decor.StageArt.<Stage>`; invisible Parts under their walkable tops are the `ObbyPlatform`s. A mesh's bounding box would make an invisible wall under a leaf.
+    - Pieces laid along the ring curve: equal boxes placed end to end overlap at the inner corners (0.46 sq studs per joint on 6-long stones at r 255). Shorten them 2–3 % (5.85 for 6) or `zfight_parts` flags the coplanar tops.
+    - **Lap 2 "Haunted Manor" samples (owner pick 2026-10-17):** `build_v3_lap2.luau` rebuilds Stage16 (Floating Library), 20 (Grand Staircase, ShopStall kept) and 25 (Clock Tower, PassStand kept) with `K.setStyle{…}` swapping the link/extra pieces (ferry FlyingRug, lift BookStack, spinner CandleBar, pendulum ClockPendulum with `pendulumTopHinge`, gate PortraitFrame between Candelabra posts) and new specs `BOOKs/BTILEs/TABLEs/STEPs/GEARs/KEYs` (KEYs = PianoKeys conveyor, Speed −6). A tower set-piece puts its ledges on a circle (r 11.5 around a 12-wide tower, 60° apart, +1.3 each) so no hop cuts a corner, with an invisible collider for the tower. Floating decor that looks standable (chairs) stays ≥ 19 studs off the route and well above it: next to a table it read as a platform with no collision. Published (owner OK): BookStack 86455855838112, RoundTable 133069950918168, FlyingRug 131776225487937, PianoKeys 119703084993874, CandleBar 111665192325738, PortraitFrame 126037368326254, Brazier 81728792212963, Candelabra 81062323799189, StairStep 140486175918565, ClockTower 139405851037319, GearLedge 131696972835552, ClockPendulum 108733953282965, FloatingChair 85985729573094, Chandelier 86708324315115, GothicWindow 88451061600802, GhostCat 72481003595116 (48 copies re-pointed by old McpMeshId).
+    - **Lap 1 rolled out (owner OK 2026-10-17):** `art/stage-v3/V3Kit.luau` + `build_v3_lap1.luau` rebuild Stage01, 02, 06–15. V3Kit is a hop solver: a stage is a list of piece specs (`CAPs/HAYs/SLABs/GHOSTs/TILEs/SHROOMs(lat, top, size)`), and the free pieces between two fixed ends get one flat edge-to-edge gap `g` (minus `max(0, rise − 1)` on rising hops), bisected so the last hop matches; it prints `g` per chain to check against Easy 4.5–6 / Medium 6–7.5. A spec with `link` + its own `gap` builds the mechanism in that gap before the piece (so PlatformIndex follows the route): `ferry` (CoffinLid mover from 1 stud off each edge, offset includes the rise), `slider` (4×4 crossing mid-gap, 12 travel, gap 12 so it can't be jumped), `lift` (5×5 between the two tops, gap 7), `updraft` (8×13×8 at 0.4 of the centre distance, Strength 40, a decor Cauldron under it), `launch` (LaunchPad on the launcher's top aimed at the next top centre; shroom → shroom chains relaunch on landing). Extras on a piece: `axe` (Pendulum, phase), `spinner` (BoneBar mesh, RPM), `gate` (neon `MovingHazard` bar +5.5 between two bone posts). Set-pieces with non-ring geometry (the Haunted Tree's burl ledges) are fixed items from `partItem(collider, radius)` with `top` set by hand, chained by two `route` calls.
+    - Reused only approved or v2 physics values, so no new owner OK was needed; the gates were zone probe (all stages build; launch chains allow skip ≤ 3), the OBB overlap scan (only intended overlaps), zfight (0) and one `playtest run` sampling every mover/spinner/pendulum/gate over 1.3 s.
+    - Clones of an unpublished mesh-tool part render in Edit (they share its source) but carry no `McpMeshAsset`, so `apply_mesh_copies.luau` (keyed by asset id) can't find them. `mesh publish` on the template also gives it a NEW `McpMeshId` ("it now has its own mesh id"), so the copies no longer match it by id either. Re-point them by the pair `McpMeshSize`+`McpMeshFaces` (unchanged by the publish): `copy:ApplyMesh(template)`, restore Size/CFrame/CanCollide/CanTouch/Transparency, copy the `McpMesh*` attributes. Published 2026-10-17 (owner OK): PumpkinCap 106849933901789, GraveSlab 90113846526050, HayBale 125241964125222, CoffinLid 92825838892369, BounceShroom 136701742626333, GhostStone 82891349295589, SwingAxe 134772472351047, LeafLedge 92507731297394, GiantPumpkin 102162372324636 (40 copies).
+  - **Island skin (owner: "no dumb parts", 2026-10-16).** `ObbyTemplates.ObbySkin` (`require(...ObbySkin:Clone())(ids or nil)`) swaps each gameplay Part for a Blender mesh from `ObbyTemplates.Skin` with the same Name, CFrame, Size, flags, tags, attributes and children, and Box collision, so tops and the anti-cheat stay exact. The old Parts go to `ServerStorage.SkinBackup.<Stage>` (tags in `ArchivedTags`). Re-run it after the generator.
+    - Islands: `CapS` (≤7 wide, designed at 5) / `CapL` (10), Sand, lap colours A8EDA0 / 9CC6FF / C9AEFF / FFBCDB (Sand darkens, so lighter than the floor colours). Pads: `CheckpointPlaza` (vertex-coloured flagstones + gold rim, Limestone). Tiles: `CrystalTile`, Glass, keeps colour and Transparency 0.2. Conveyors: `ConveyorBelt`, arrows point to local +Z, so only for `Speed < 0` and width 5. Movers keep their blue.
+    - Rocks (`RockS1-3`, `RockL1-2`, Rock material) hang under islands and pads, top at the cap's centre height, in `Workspace.Map.Decor.PlatformRocks.<Stage>`: outside the stage models, because ProgressService unions every BasePart of a stage. CanCollide/CanQuery/CanTouch off; a mover's rock is unanchored, massless and welded.
+    - Published 2026-10-16 (owner OK), 683 copies re-pointed with ApplyMesh. After a re-run of ObbySkin the new clones already carry the published MeshId.
+    - **Checkpoint arches (owner pick "ซุ้มประตูโค้ง", built 2026-10-16).** `ObbyTemplates.ArchPlacer` (run after ObbySkin) puts `Skin.CheckpointArch` (stone arch from `art/blender/CheckpointArchV2.blend`, opening 11 wide × 14.7 high) on each pad's entry edge (pad-local z +6.6), medallion facing the arriving player, with a Neon `RuneRing` and an invisible `BannerFace` (Front toward the player) in `Map.Decor.CheckpointArches.CheckpointBanner_NN` (`StageId`), which WorldSigns fills with the stage number only (owner 2026-10-17: no "STAGE" caption, the sheet hides `#StageCaption`; the banner canvas is 150 px because TextScaled stops at 100 px). Jack-o'-lanterns go in `Seasonal_Halloween.ArchPumpkins`, inside the opening at x ±3.6, z -2.9, scale 0.9 (owner: behind the pillars at x ±6.5 they were hidden from the arriving player). It skips anything that would overlap a PassStand/ShopStall.
+      - Nothing collides: the last piece of 16 stages reaches past the opening, so solid pillars would catch diagonal jumps onto the pad. Check `|x|` of the last piece's corners in pad space before adding colliders to a gate.
+    - **Sky decor (2026-10-16).** `ObbyTemplates.SkyDecor` builds `Map.Decor.Sky`, with all pieces non-colliding and non-query:
+      - 6 wizard towers with Neon windows on islands at r ≈ 350
+      - 16 floating islands: 8 at r 290–330 + half, 8 inside at r 150–225, some with dead trees and graves in `Seasonal_Halloween.IslandProps`
+      - 48 clouds: a sea under the lobby floor (tops ≤ y −6), more up the sides and above the summit
+      - Every piece keeps ≥ 25 + half from the ring (r 260). The Halloween Atmosphere (density 0.58, haze 2.8) hides anything past ~180 studs, so don't place backdrop farther out than r ≈ 400.
+      - The v1 inner-ring decor went to `ServerStorage.Archive_ObbyV1.RingDecorV1`.
+    - **Lobby + AFK skin (2026-10-16).** Gameplay parts stay where they are and only go invisible (`Transparency 1`, old value in `OrigTransparency`, collision and CFrame untouched); a mesh skin sits on top at the same height:
+      - `Decor.Lobby.LobbyPlaza` over `Lobby.LobbyFloor` (ZoneData reads its CFrame/Size): grass at y −0.1, flagstone tops at y 0, an avenue from the spawn (−Z), a boulevard along X to the AFK and obby gates, a ring plaza (r 23.5), and a kerb rim.
+      - *(Archived 2026-10-18 to `ServerStorage.Archive_AFKZone` with the AFK gate sign and the `AFKZone` data part, when the whole lobby became AFK. The boulevard to it now ends in grass.)*
+      - *Filled 2026-10-18 ("หาอะไรมาใส่หน่อย"): `Decor.Lobby.RebirthShrine` at (-56, 0, 0), the west twin of the portal, built only from clones of already-published meshes (SpawnDais 20×20, PedestalMesh, CrystalBall01, Brazier01 ×0.8 + Fire, HauntedTree, gravestones, JackOLantern_05, ParkBench01): nothing to publish or ask. The crystal's ProximityPrompt (tag `RebirthShrine`) opens the Rebirth panel through `ProximityPromptService.PromptTriggered` in `HUD.RebirthController` (streaming-safe, no server code). A dead end is a good home for a landmark that gives a new feature a place in the world. Benches: point the front (seat centre minus `BackCollider`) at the focus; the Seat LookVector agrees with it.*
+      - `Decor.AFKLounge.AFKPavilion` over `AFKZone` (the floor and 5 walls are now invisible colliders; AFK detection is still the ServerStorage box): a plank deck with its top at 0.2, a stone plinth and picket fence 6 tall matching the colliders, stone pillars, and a gable tent roof (eaves y 9, ridge 16.5) in purple/orange stripes. `AFKSign` hangs on the east gable at (−39.08, 11.9, 0).
+      - Pass stands and shop stalls: `Map.Decor.StandSkins` holds `StageNN_PassKiosk` (in the Display's frame: posts, a plank back, a striped roof, and a stone lectern on the now-invisible PromptPart) and `StageNN_ShopDeckPlanks` (on the invisible ShopDeck). It sits outside the stage models, so a generator re-run doesn't move it: re-pivot it to `Display.CFrame * (0, −2.5, 0)` and `ShopDeck.CFrame`. Stands sit 0.2 inside the pad edge, and Stage05's roof clears the arch pillar (its old StandBase is archived).
+      - `Decor.Lobby.SpawnDais` sits over `Lobby.LobbySpawn`, which is invisible along with its default Decal (old values in `OrigTransparency`). The dais is 12×12 with its top at 1.0 everywhere, matching the collider: never give a dais a lower tier inside the collider's footprint, or players hover above it.
+      - **Obby portal (owner request, 2026-10-16).** `Map.Lobby.ObbyPortal` holds:
+        - a `Skin.CheckpointArch` clone at (72, 0, 0) with its front toward the lobby, collidable with PreciseConvexDecomposition (raycasts confirmed the opening is clear and the pillars are solid)
+        - the RuneRing
+        - a Neon `Veil` mesh filling the opening, with sparkles and a PointLight
+        - an invisible `Trigger` box tagged `ObbyPortal`
+
+        The LocalScript `StarterPlayerScripts.ObbyPortal` tests the HRP against the box every Heartbeat (a 10 Hz test can miss a 1.6-deep box) and calls the existing `TravelTo("Obby")`, with a 3 s cooldown and `UIBus.Toast` on failure. There is no new server code: the server already validates TravelTo for the HUD button, so a client trigger adds no attack surface. The OBBY sign moved beside the arch to (70, 6.5, −13.5) (`OrigCFrame` kept).
+      - **Lobby ambience (2026-10-16).**
+        - SoundGroups `SoundService.Music` (0.35) and `Ambience` (0.5).
+        - Templates in `ReplicatedStorage.Sounds`:
+          - `LobbyMusic1` = Pumpkin Moon Waltz (First Dance) 85253496844216
+          - `LobbyMusic2` = Monster Smile 117592050297049, both DistrokidOfficial (licensed)
+          - `NightCrickets` = Crickets Night 3 9112764573, ProSoundEffects
+        - The LocalScript `StarterPlayerScripts.LobbyAmbience` plays the crickets and a two-track playlist, fading both out (2 s) while `Mode == "Obby"`.
+        - **Obby music (2026-10-17):** `ObbyMusic1` Halloween skeleton dance 132339469996629, `ObbyMusic2` Spooksville 74910520938989, `ObbyMusic3` Spooky cartoon music Pt. 3 101206861008794 (DistrokidOfficial, Volume 0.8, SoundGroup Music). LobbyAmbience keeps two playlists and crossfades (2 s) by `Mode`: "Obby" plays the obby list, everything else the lobby list; the silent list's track pauses and resumes; crickets only outside the obby.
+        - VFX textures (2026-10-16): drawn with the `roblox-vfx-art` protex generators and uploaded under the group. The sources are in the game repo's `vfx/textures` (`pack.json`, `ids.json`).
+          - Image ids: firefly_glow 77140598475192, needle_twinkle 102206343218064 (4×4 OneShot), sugar_streak 110412433713908, dust_puff 120763277358314 (4×4), sugar_puff 113684586022213 (4×4), flash_halo 112311996754045, sugar_dot 95763333199029.
+          - Colour-baked sheets (firefly, puffs, flash) need emitter Color white. A streak is drawn along +X: use VelocityParallel, Squash 0, and Size ≈ half the visible length.
+          - The old values are in each emitter's `OrigTexture` / `OrigVFX` attributes.
+          - Second batch (2026-10-17): ground_mist 127412286590584, launch_trail 98298125240763, swirl_trail 121318950115839.
+            - ground_mist is a soft fog drawn by the game repo's `vfx/gen_mist.py`, because protex has only toon puffs, which read as cotton at 12–22 studs. It is a 2×2 variant sheet: Grid2x2 Loop, FlipbookFramerate 0, FlipbookStartRandom. It fails protex's crisp-only rows (T1 edgeRise/solidCore) by design.
+            - The trail strips are `line.strand_strip --axis v` (strands / ribbon).
+          - **Beam/Trail texture axis (Studio check, 2026-10-17):** image **Y runs along the length**, and X runs across the width. A horizontal streak on a beam showed across it. Draw strips with `axis v`. Trails don't draw in Edit, so check a strip on a static Beam with the same TextureMode.
+        - Music mute: `HUD.Screen.LeftRail.RailRow4.MusicButton` (Btn/Ghost/RailBtn/Round) plus the LocalScript `HUD.MusicToggle`, which sets `SoundService.Music.Volume` to 0 or its `FullVolume` attribute on the client. `Off` tag + "Muted" mean muted; the crickets (Ambience) stay. A muted group sits on top of the per-mode fades, so LobbyAmbience needs no change. A 4th rail row means re-fitting `#LeftRail` (aspect 175/340, MaxSize 175×340, rows 0.2059, padding 0.0588) and lowering it to Y 0.52, or `ui lint` reports it crowding TopCluster on the VR screen.
+        - Rail layout (owner, 2026-10-17):
+          - Row 1: Earn, wide.
+          - Row 2: Multiplier, wide.
+          - Row 3: GC pill.
+          - Row 4: AFK/Obby (`TravelButton`) next to Music.
+          - Row 5 (2026-10-18): Gift and Daily (round, an `Emoji` label instead of the Icon, and a red `Badge` "!" shown when something can be claimed). Five rows: `#LeftRail` Size Y 0.8256, aspect 0.407, MaxSize 175×430, rows 0.1628, padding 0.0465 (each row keeps its old pixel height).
+
+          To make a round rail button wide, copy every `#MultiplierButton…` rule under the new id at a higher Priority, so it beats `.RailBtn`. The copied rules set size, aspect 2.5, left padding 0.34, the icon on the left and the overlay. Moving a button between rows changes its path: update `HUDController`'s `child(rowN, …)` lookups, and `MusicToggle` too if Music moves.
+        - Fireflies come from `Map.Decor.LobbyFX` (four lawn boxes plus the AFK pavilion), using `sparkles_main.dds` at size 0.35–0.55, Brightness 2.5, colour E2FF3D→A8FF4A, raised above the GroundMist. Anything smaller vanishes in the mist, and a higher Brightness washes them white.
+      - `Gameplay.Obby.ObbyStart` is skinned with `Skin.CheckpointPlaza` (ObbySkin-style swap: Name, tags and StageId 0 kept), with a rock in `PlatformRocks.Start`.
+      - Sign canvases keep their names, and every sign surface carries the tag `WorldSign` (since 2026-10-17; streaming). WorldSigns takes the tagged parts and picks the sign type by name (`Board`, `StockBoard`, `AFKSign`, PassStand `Display`, `BannerFace`). A new sign part needs the tag. ArchPlacer tags the banners it builds. Frames (`GateSignpost` ×2, `StockBoardFrame`) swallow the board ends by 0.02 and overlap the top and bottom by 0.02. The old grey posts are in `ServerStorage.Archive_LobbyV1`.
+    - Rectangular islands (beams, alley, laser walkway) scale the cap per axis; rocks scale `(w, √(w·d), d)/base`. Laser gates get two `LaserPost` meshes at ±(GateWidth/2 + 0.45), pink stripe facing in.
+- Older v1 layout: about 12 platforms each, 5 per floor, 3 ring floors. Every hop needs a jump.
+- Gaps by difficulty:
+  - Easy: 4.5–6 studs
+  - Medium: 6–7.5 studs
+  - Hard: 7–8.5 studs
+  - On a rising hop, subtract `max(0, rise − 1)` from the gap.
+- Keep the original values as `OrigSize` / `OrigCFrame` attributes whenever you resize something.
+- Mode classification:
+  - Use the core boxes to enter Obby mode, and the larger area boxes to stay in it.
+  - Without that split, walking on the lobby floor flips the mode.
+- Never build mode or zone boxes from the AABB of `Model:GetBoundingBox()`.
+  - That box follows the model's pivot rotation. On rotated ring stages its AABB swelled 24–110 studs into the lobby.
+  - Example (2026-10-16): the owner was at stage 15 and was killed while jumping or sitting on a lobby bench.
+  - Union the parts' AABBs for the stay/fall area. Use one core box per part for entering Obby, since a curved stage's union still covers the ground inside the curve.
+  - Check: probe a grid over the lobby (y 3–15) against the core boxes and expect 0 hits.
+- To answer "ผมตายได้ไง" after the owner's Play:
+  - From `script run`, read DataStore `PlaySession_v1` key `u_<StudioService:GetUserId()>` (the SessionLog ring) and look at the last session's `fall`/`died` events (`pos`, `stage`, `t`).
+  - Then test which Obby boxes contain that position.
+- Fall kill happens below `floor − 25`. A player whose saved stage is high gets fall-killed if
+  pivoted into lower areas, and that invalidates the test.
+- No bridge from the lobby to the obby: the HUD travel button reads "Play" in the Lobby and
+  teleports the player.
+- Ground islands are the platforms themselves:
+  - CanCollide on, Hull fidelity, carrying the pad's tags and attributes
+  - scale them uniformly so neighbour gaps hit the targets
+  - never stack a pad part on top of an island
+
+## Lobby layout (owner: "random = messy", 2026-10-16)
+- Lay the lobby out on axes, never scattered with random yaw:
+  - a straight avenue from the spawn to a central plaza with a focal piece (the UGC display pedestal)
+  - a cross boulevard to the zones (AFK lounge on one side, the obby gate sign on the other; the lounge was archived 2026-10-18)
+  - lamps in mirrored pairs with their arms over the path
+  - benches facing the plaza or the path
+  - trees in mirrored pairs
+  - the shop and its stock board side by side, facing the path
+- The spawn faces the plaza. Only organic props (flowers, trees) may keep a random yaw.
+- Benches seat two (owner, 2026-10-16):
+  - Scale the 6-stud mesh bench by 1.4. That gives about 7.6 studs between the armrests and a seat top about 2.1 studs high.
+  - Wrap it in a Model: `BenchMesh` (CanCollide off), plus `SeatLeft` and `SeatRight` (Seat, 3.7×0.4×2.2, invisible, CanCollide on, 0.05 above the slats, x = ±1.9), plus an invisible `BackCollider`.
+  - The mesh's Box collision made players stand on top of the bench.
+  - No script reads Seats, so sitting grants no AFK points.
+- Small seasonal props (pumpkins) go beside furniture, e.g. at a bench's end facing the same way as the bench, never as a cluster on the walkway. The owner rejected pumpkins flanking the plaza entrance.
+- Before moving anything, take a deep `explore snapshot`, and store each moved item's old pivot as `OrigCFrame`. Signs, stalls and boards are found by name (WorldSigns, ShopController), so moving them is safe. Grep first.
+- For an overhead check, set the camera with `CFrame.lookAt(pos, target, Vector3.zAxis)` (straight down needs an explicit up). Turn fog, DoF and mist off for that shot only. `_G` is nil in `script run`, so keep the values to restore in the same call or hard-code them.
+
+## Water stages
+- A tall L-shaped swim maze:
+  - entry is an open well at the base
+  - the base is a 3-lane serpentine
+  - the stem has 5 alternating shelves
+  - the exit is at the top
+- Use no kill bricks inside. The swim pose spreads the arms, so passages must be wide.
+- Air drains while the head is under a water zone's top (`AirSeconds` = 20).
+- Terrain water does not flow: fill it with `FillBlock`.
+
+## Mechanics (client-applied, server-trusted within limits)
+- **LaunchPad:** tag `LaunchPad`, attribute `LaunchVelocity` (Vector3). The client applies the
+  ballistic arc from the pad top.
+- **Updraft:** tag `Updraft`, an invisible volume, attribute `Strength` (rise in studs/s). The
+  client applies a Y-only LinearVelocity.
+- The server opens a fall-grace window after contact (`BoostGraceSeconds`).
+- Cosmetics (VFX, sound, trajectory preview) live in a separate LocalScript. It hooks a Signal that
+  the mechanics client fires.
+- A LaunchPad can sit on a sculpted piece: an invisible, non-colliding `LaunchPadNN` Part on its flat
+  top (the v3 mushroom). PadFXClient still draws its plate and arc there.
+- **Fair hazard hitbox (owner 2026-10-17: "my tail touched the kill brick, big avatars can't pass"):**
+  HazardService welds an invisible, massless, CanCollide-off `HazardHitbox` (2×5×1, a default R15
+  body, bottom on the feet via `HipHeight + root.Y/2`, R6 = 3; follows HipHeight changes, rebuilt if
+  removed) to every HumanoidRootPart. Kill bricks react only to a hit named `HazardHitbox`, and spinner
+  knocks bind `HazardHitbox.Touched` on the client: never `hit:FindFirstAncestorOfClass("Model")` on
+  any limb or accessory Handle, or avatar scale and tails decide who dies. Test in one `playtest run`
+  with the owner's avatar: sweep a thin KillBrick 1.6 behind the body and one above 5.6 (both must
+  live), then one through the centre (must die).
+- **Spinner knock (owner 2026-10-17: "push, don't kill", 60/40 approved):** tag `Spinner` + `RPM`,
+  attributes `KnockSpeed` 60 and `KnockUp` 40 (studs/s), and **no** `KillBrick`. MechanicsClient flings
+  on `Humanoid.Touched` (0.6 s per bar) along the bar's sweep at the HRP (`Y × r`, signed by RPM, as
+  HazardService turns it) + 0.5 outward, held 0.35 s by the launch LinearVelocity. ZoneData makes each
+  knock spinner a launcher (sweep + 2, `isPad`, so Speed +60 and rise v²/2g for 4 s) and grows the
+  corridor by the farthest arc any way from the sweep (±~45 studs). Turning a hazard from kill into a
+  push always needs the anti-cheat side too: without it, a knocked player trips Speed/OutOfCorridor and
+  gets silently redeem-locked. Check with `ZoneData.build()` before/after: Required/skip/exit must not
+  change, only launchers (+1 per spinner) and the corridors of spinner stages.
+  - **A push also needs the fall kill to follow the player** (owner flagged + locked 2026-10-17): a
+    knock threw the owner sideways out of the stage's 8-stud Mode box, so ProgressService made them
+    `Lobby`, which has no fall kill. They fell ~570 studs into the void, and the fall speed
+    (> 60 studs per 15 Hz sample) tripped `Teleport`, which is never relaxed. Now `Obby` sticks while a
+    server raycast finds no ground under the feet (legs = HipHeight, R6 2, + 2 studs), so the
+    normal `floor − 25` kill fires. Any new way off the obby (push, fan, bounce) must end in a fall
+    kill well before ~230 studs of drop.
+  - **That ray must exclude the character** (owner, same day: "knocked off, I respawned in the lobby"):
+    an unfiltered ray from the HRP hits the player's own LowerTorso (CanCollide, 0.6–1.0 below), so
+    `airborne` was always false and the fix did nothing. Every "is anything under the player" ray uses
+    `Exclude { character }`. Test such a probe on a clone of an R15 rig both standing and lifted 40 up
+    (any rig in the place, e.g. the lobby mannequin) — it must answer differently.
+- **Platforms lying on their side** (a Part `Cylinder` disc has its round faces on X): ZoneData now
+  re-frames them upright (`uprightBox`), because `standingOn` reads "top" along local Y and never saw a
+  player on Stage15's branch discs, so a normal climb was flagged as a `PlatformSkip`. After building
+  any stage, run `scripts/ac_zone_probe.luau`: its `unseen` list must be empty.
+
+## Mechanics (server-driven, HazardService)
+- KillBrick, Spinner (`RPM`), MovingPlatform / MovingHazard (`MoveOffset`, `MovePeriod`), Conveyor
+  (`Speed`), DisappearingTile (`OnTime`, `OffTime`) — see the v2 layout notes.
+- **Pendulum (2026-10-17):** tag `Pendulum` on an anchored part, attributes `SwingPivot` (Vector3,
+  world hinge), `SwingAxis` (Vector3, world), `SwingAngle` (degrees), `MovePeriod` (s per full swing),
+  optional `SwingPhase` (0–1). Swung with BulkMoveTo about the pivot; add `KillBrick` and CanCollide off
+  for a blade. The v3 axes hang 13.6 above the walkway (blade 0.69 above it), axis = ring tangent so
+  they sweep across the path, 40° / 3 s, the second at phase 0.5.
+- **Pendulum and patrol-ghost knock (owner 2026-10-17):** pendulums push instead of kill, like
+  spinners: `KnockSpeed` 60 / `KnockUp` 40, no `KillBrick`; MechanicsClient flings along
+  `SwingAxis × (blade − pivot)` (flat, toward the player's side). ZoneData sweeps the swing
+  (`swingSweep`, 8 poses a side) for the launcher and the corridor arc.
+- **Lap-2 mechanics (owner picked all four, 2026-10-17; `StageMechanicsService`, server 10 Hz
+  position checks, never Touched; `StageMechanicsFX` client):**
+  - `CrumblePlatform` (`CrumbleDelay` 0.5, `CrumbleRespawn` 3; state attr `CrumbleState`
+    Solid/Shaking/Fallen). Never Required. ZoneData treats it as dynamic (no safe point).
+  - `BridgeButton` (`BridgeId`, `BridgeSeconds` 6, writes `BridgeOpenUntil` server time) opens every
+    `TimedBridge` part with that `BridgeId` (closed = CanCollide off, Transparency 0.85). Planks are
+    non-Required ObbyPlatforms. A button must be an upright Block (standingOn uses local Y), not a
+    rotated Cylinder; CanCollide off so nobody trips on it.
+  - `MirrorPortal`: an entrance volume has `PortalTo`, an exit part has `PortalId` and its CFrame is
+    where the HRP lands (top + 3.1, facing on). GraceTeleport first, 1.5 s cooldown. ZoneData credits
+    the hop as skipAllow when both ends sit over Required platforms (`requiredUnder`, 4 studs, top
+    −1..8 below). Make the frame collidable so the player stops inside the trigger (10 Hz sampling).
+    Real glass Neon cyan `1FD8FF`, trick glass Neon magenta `A040FF`, Transparency 0.5 — ForceField
+    and pale tints were invisible on the painting.
+  - `PatrolGhost` + `MovingHazard` (GhostCat clone, CanCollide off, CanTouch on, `KnockSpeed` 60 /
+    `KnockUp` 40): HazardService moves it, MechanicsClient knocks away from it, ZoneData makes its
+    whole path a launcher. Movers have no phase: vary `MovePeriod` between ghosts.
+  - V3Kit: `CRUMBLEs(lat, top, w, d)`, links `bridge` (`gap`, optional `buttonSide` ±1 = plate on a
+    side ledge, press and race back) and `mirror` (`gap`, optional `trick` ±1 = a magenta twin that
+    returns to the stage's first piece), extra `patrol` = seconds per sweep. `build_v3_lap2b.luau`
+    built Stage17-19, 21-24 (Medium) and 26-30 (Hard, g 7–8.5).
+- **Lap-3 "Haunted Carnival" mechanics (owner picked theme and approved all values below, 2026-10-17):**
+  - `Zipline` on the cable Part: `ZipFrom`/`ZipTo` (Vector3, **6.3 above the platform tops** = standing
+    HRP + the 3.2 hang; 3.5 left the rider's feet in the platform), `ZipSpeed` 32. MechanicsClient grabs
+    within 4 studs of the column ZipFrom..ZipFrom−3.2 (a sphere alone missed small avatars), rides on a
+    LinearVelocity + AlignOrientation with PlatformStand, releases at min(ZipSpeed, 16) flat. ZoneData:
+    the segment is a launcher + corridor and credits the hop between the surfaces 4–9 below each end.
+  - `DisappearingTile` + `TileStyle="Flip"`: HazardService turns it 90° about local Z (0.25 s), never
+    fades; stores the flat pose in `OrigCFrame`, and ZoneData/ProgressService read it there.
+  - `Slippery` + `SlipAccel` 14: a client plane LinearVelocity ("SlipHold") smooths velocity, never above
+    WalkSpeed (a raw velocity write loses to the humanoid's ground control every step).
+  - `LowGravity` invisible volume + `GravityScale` 0.45: a client VectorForce mass·g·(1−GS). Physics
+    allows rise JumpHeight/GS and Hover/GS inside; ZoneData scales one-jump reach by 1/GS for platforms
+    standing inside. Jump ≈ 16 at 0.45, so 9-stud gaps with +5.6 rise stay comfortable.
+  - V3Kit: `DRUMs/CRATEs(lat, top, …)`, `CARDs(lat, top, on, off)` (2.5/1.5, never Required),
+    `MINTs(lat, top, len)`, link `zipline` (`gap`, b lower than a; a TentPole stands 3.1 left of each
+    end), `lowGravity(ctx, items, i, j, scale, head, pad)` after `route` (zone + BalloonBunch decor).
+    `build_v3_lap3.luau` built samples Stage31/35/40, `build_v3_lap3b.luau` the rest (2026-10-18;
+    two dry runs to land every Hard chain at g 7.4–8.4). Tuning rules of thumb: a fixed `gap`
+    (ferry/zipline) eats free length, so a LONGER zipline makes g SMALLER; removing a piece adds
+    its depth plus one g back; a climb of 5+ in one hop is out for normal jumps (use lift/updraft/
+    low gravity). The stage folders are ~109 along, so 4–6 free pieces per chain. Lap 3 reuses lap-1
+    hazards (BoneBar spinner, SwingAxe, Cauldron updraft) and StripeCrate ferries/lifts via
+    `setStyle`. Rectangular carnival meshes use `_rbox.luau`
+    (regular-grid rounded box, then a `weld` op): polar lathe grids smear stripes on rectangles.
+- **Lap-4 "Witch's Tower" (owner picked the theme 2026-10-18; samples Stage47/49 by `build_v3_lap4.luau`):**
+  `setStyle({ferry="FlyingBroom" 3.4x1.2x8.6, lift="TowerLedge"})`, keeping the Cauldron updraft, BoneBar
+  spinner and SwingAxe. Builder-local specs: `JARs(lat, top, w)` (PotionJar, round, flat wax lid; size
+  w x w/2 x w, round w/2 − 0.1) and `LEDGEs(lat, top, w, d)` (TowerLedge brick block, 1.8 tall). Decor:
+  WitchTower (21.8 x 63.6, base 30–40 below the route so the hat brim sits near route level, lat ±30–46)
+  and CrystalBall on a floating TowerLedge block. All five published 2026-10-18 (owner OK); read every template's McpMeshId before
+  the batch publish, then one apply_mesh_copies run keyed by those ids moved all 19 copies.
+  Rest of lap 4 (46/48/50, `build_v3_lap4b.luau`, owner look A): sky-graveyard islands (SkyGraveIsland, asset 96519851635793,
+  grass at bottom + 10·scale, HauntedTree on top), builder-local `SLABFLIPs` (Flip tile on GraveSlab) and
+  `CRUMBLEs` on TowerLedge. A per-area sky look is a client LocalScript (`BloodMoonSky`, moved to 61–70):
+  it tweens Lighting/Atmosphere/ColorCorrection and shows a Neon moon riding 300 studs from the camera
+  (Sky moon hidden), never a server Lighting change. Detect the area by position, never by the Stage
+  attribute: distance along the ring `s = (−atan2(z,x)·R) mod 2πR` between bounds, plus a Y floor and the
+  radius band 180–340. Bound it by continuous `s`, not by slot number: pads (16 wide, turned, corners
+  11 studs out) straddle slot edges, so a slot test lit pad 60's far half and missed pad 70's. Verify by
+  sampling the centre and 4 top corners of every pad and platform 1–70.
+- **Stages 51–70 (owner 2026-10-18: "สุสานบนฟ้า 51-60, พระจันทร์สีเลือด 61-70", all 20 at once):**
+  `extend_stages_51_70.luau` adds the stage models (pad top = baseline + 6, shop on n%10==0, PassStand on
+  n%10==5, arches); `GameConfig.STAGE_COUNT` and the checkpoint ramp, `GhostCatController.PAD_Y` follow.
+  `build_v3_lap45.luau` builds them with a `stage(n, sig, specsOf, decor)` helper whose `at(f)` ramps tops
+  pad to pad. Blood Moon pieces: `BloodStone` disc (asset 117922736789126; round = w/2·0.88: the jagged rim is wider than the
+  flat top). `lowGravity` decor is carnival balloons; swap them in the builder (CrystalBall). Two DRY runs
+  landed all 20 at g 7.0–8.45. Quick estimate per chain: adding a free piece of depth d gives
+  g' ≈ (h·g − d)/(h + 1), with h the number of free hops; removing one is the reverse.
+  Tuning trap hit again: lengthening a fixed `gap` (a bridge 12 → 15) LOWERED g 6.9 → 6.4; shorten it (9 → 7.4). A climb chain of 16 with lift + updraft needed deeper
+  ledges (d 7) and w 7 jars to bring g from 9.2 to 7.4.
+- **GhostPlatform (2026-10-17, client cosmetic):** tag `GhostPlatform`. `GhostPlatformClient` fades the
+  part's LocalTransparencyModifier to 0.88 beyond 18 studs and to 0 within 7. Always solid; give it the
+  normal ObbyPlatform attributes.
+
+## Shops and UI
+- There is no Shop button on the HUD. Shops are physical stalls:
+  - one in the lobby plaza
+  - one at every 10th stage, inside that stage model
+- Shop contract:
+  - the stall Model is tagged `ShopStall`
+  - it contains a Part `ShopPrompt`
+  - that Part holds a ProximityPrompt `OpenShop`
+  - the shop controller opens the modal when this prompt triggers
+- The `ShopStall`, `PassStand` and `FeaturedDisplay` models (and the ShopStall template in
+  `ServerStorage.Assets.Props`) are `ModelStreamingMode = Atomic`, with `OrigModelStreamingMode`
+  set. Their prompt, sign and rig then stream in whole.
+- **Re-skinning a stall (witch shop, 2026-10-17):** build the preview off-map
+  (`Workspace.ShopWorkshop`, ~(2120, 0, 120), its own ground outside the model) with the pivot at
+  ground level and the front facing -Z. Keep the contract above plus `SignText` (SignGui > Title)
+  and copy the live `OpenShop` prompt settings. Solid meshes only where players stand or bump
+  (deck, counter, back wall); crooked mesh posts get invisible block colliders; all decor has
+  CanCollide/CanQuery/CanTouch off. Show the owner screenshots before swapping; swap = PivotTo each
+  live pad, matching that stall's facing.
+- Developer products: each `productHandlers` entry in ShopService returns whether it granted
+  something. `false` means `NotProcessedYet`, and the receipt is retried on a later join.
+  The table is empty now: the owner dropped Skip Stage (2026-10-17). Don't propose stage skips.
+  `ProcessReceipt` stays bound for future products.
+- **Pass pedestals (owner, 2026-10-17):** each game pass sells from a pedestal with the item
+  floating over it, for Robux or for points.
+  - Contract: Model tagged `PassStand` (Atomic), attribute `FeaturedPass`; `Pedestal` (the lobby
+    PedestalMesh, already published, scaled) and a `GlowRing` in the item's colour;
+    `FloatingItem` (a clone of the Tool's Handle, anchored, tag `DecorSpin` with `SpinAxis = "Y"`,
+    `BobHeight`); `PromptPart` with `BuyPass` (E, Robux) and `BuyPoints` (F, hold 0.6 s,
+    `UIOffset` (0, 72) so the two prompts don't overlap); `Display`, an invisible plate above the
+    item tagged `WorldSign`, signed on both faces with the name and "49 R$ · 4,900 GC" (was 1,500 pts before the GC rescale).
+  - Prompt texts come from the config at bind time (`GameConfig.PassPointPrices`, and the Robux
+    price from `GetProductInfo(id, Enum.InfoType.GamePass)`), never hard-coded in the world.
+  - Points path: throttle → distance → already owned (pass or `data.unlocks`) → `Spend` →
+    `data.unlocks[name] = true` → Save → give. Points unlocks are not Game Passes.
+  - Place it on the pad's free side, clear of the arch pumpkins (pad-local x 5.5, z −0.8,
+    4.4 wide here), and check it from the approach view.
+- **Held buff items (coils):** Tools in `ServerStorage.Tools.<name>` with attribute `CoilBuff`.
+  - Give to the Backpack now and to `StarterGear` for respawns. Watch the character's
+    ChildAdded/ChildRemoved on the server (an equip replicates), not per-clone events.
+  - Equip: set `MoveBuff` first, then WalkSpeed/JumpHeight (base × the anti-cheat's buff
+    multiplier). Unequip: reset the speed now and `MoveBuff = "None"` 2 s later (token-guarded).
+    On CharacterAdded reset `MoveBuff`.
+  - **Swapping coils mid-air flagged HighJump** (owner 2026-10-17: Gravity → Speed while airborne, 13.99 seen vs 10.2 allowed): `MoveBuff` switched to the new coil at once, while the jump in flight came from the old one. ShopService now holds `MoveBuff = "CoilSwitch"` (Config.Buffs: the max of every coil, speed 1.75, jump 2) for 2 s whenever one coil replaces another, then sets the new name (token-guarded). Any per-buff limit needs the same grace on a switch, not only on unequip.
+  - Every anti-cheat check multiplies by `ctx.buff`, so `sampleOne` divides it back out:
+    `walkSpeed = max(humanoid.WalkSpeed, base * buff) / buff` (same for JumpHeight). Without it
+    the coil's own 28 got × 1.75 again (49 allowed; fixed with the owner's OK, 2026-10-17).
+    Any new buff that raises humanoid values needs no extra anti-cheat change.
+  - Effects that every player should see (trail, sparkles, glow) go inside the Handle: they
+    replicate with the equipped Tool and stop rendering in the Backpack.
+  - Upright held item: `Tool.Grip = CFrame.new(0, gripY - Size.Y/2, 0) * CFrame.Angles(-90°, 0, 0)`.
+  - Colours the owner fixed: Speed = red, Gravity (key `JumpCoil`) = blue.
+- An ad overlay disables all other GUIs (`Interactable = false`) while it plays.
+- Full-screen GUIs ignore the GUI inset.
+- Keep all UI strings in a UIStrings module so they can be localised.
+
+## Retention rewards (owner, 2026-10-18, after a 1000+ CCU competitor)
+- All paid in GC through `PointsService.Award(player, n, "gift"|"daily"|"quest")`, so the anti-cheat
+  rate check sees them. Never Robux, and no Robux "skip" buttons without a per-item owner OK.
+- Values live in `GameConfig.Rewards` (Gifts {minutes, gc} ×8, Daily ×7, Quest {minutes, gc}); the
+  rules in the shared `RewardsMath` (unit-tested), used by `RewardsService` and `RewardsController`.
+- Days are UTC day numbers (`os.time() // 86400`). Playtime counts every second a loaded player is in
+  the server (any mode) and is saved, so an auto-rejoin keeps it. A new day resets gifts and playtime.
+- Contract: RemoteFunction `ClaimReward(kind, index?)` -> `{ok, amount?, reason?}` (INVALID, NOT_READY,
+  RATE_LIMIT, NOT_YET, CLAIMED); player attributes `PlayToday` (synced every 5 s; the client counts
+  between syncs, capped), `GiftMask`, `QuestClaimed`, `DailyReady`, `DailyIndex`, `DailyStreak`.
+- UI: `StarterGui.Rewards` (sheet `Rewards`): `GiftPanel` / `DailyPanel`, one shown at a time by the
+  `Hidden` tag, cards tagged `Ready` / `Claimed` / `Locked` (+ `Big` on the last). HUD: `RailRow5`
+  Gift/Daily with `Badge`, `TopCluster.QuestBar` (`QuestFill` size set by script, `.Ready` tag).
+  The Daily panel opens itself on join when today's card is waiting.
+- **AFK auto-rejoin works in every mode** (owner 2026-10-18): `Player.Idled` ≥ 15 min →
+  `AFKRejoin` → same-server `TeleportAsync` with TeleportData `{returnTo = mode}`; Obby returns to
+  the saved checkpoint, AFK to the lobby spawn. It only works in a live server, never in Studio.
+
+## Lobby AFK + Rebirth (owner, 2026-10-18)
+- **The whole lobby is AFK.** `ProgressService.classify` returns `"Obby"` or `"AFK"`; `"Lobby"` only
+  exists between join and the first spawn (the DataService default). `TravelTo("AFK"|"Lobby")` both
+  go to `LobbySpawn` and set `AFK`. PointsService pays AFK GC by Mode alone, so no zone part is
+  needed. The lounge, gate sign and `AntiCheat.Zones.AFKZone` are in `ServerStorage.Archive_AFKZone`
+  (each with `OrigParent`).
+- **Every part in `ServerStorage.AntiCheat.Zones` is also an anti-cheat allowed area** (ZoneData reads
+  its `Kind` attribute, default `Safe`; `Water` only relaxes physics). Before archiving one, check the
+  region is still inside another allowed zone (here the `LobbyFloor` zone covers ±80 + margin).
+- **Rebirth** (24 h cooldown): `GameConfig.Rebirth {MinStage = 15, CooldownSeconds = 86400}`, remote
+  `Events.Rebirth` (RemoteFunction) -> `{ok, reason?, readyAt?}` (RATE_LIMIT, NOT_READY, STAGE,
+  COOLDOWN, UNAVAILABLE), data `rebirths` / `rebirthAt` (os.time), attributes `Rebirths` /
+  `RebirthAt`, leaderstats column `Rebirths`. It clears `stagesDone` (checkpoints pay again) and
+  nothing else: GC, MaxStage (badges), unlocks and redeems stay; no multiplier.
+  - Handler order: validate, `prefetch` (it yields: guard re-entry with a per-player flag and
+    re-check the character after), then `SetRebirth`, `SetStage(0)`, `GraceTeleport`, `PivotTo`,
+    Mode `Obby`, `OnRespawn(target, "Checkpoint")`, `Save`. The Stage drop makes the anti-cheat
+    `Sequence.adopt` it, and `OnRespawn` reads the Stage attribute synchronously: no anti-cheat edit.
+  - UI: `HUD.RebirthController` (LocalScript), rail button `RailRow2.RebirthButton` (emoji 🔄, `Badge`
+    when ready), panel `Screen.RebirthDim` (header, note, one row: status pill + action), a two-tap
+    confirm ("Sure?" within 4 s), and a 1 s refresh for the h:mm:ss countdown.
+  - Don't smoke-test it under the owner's account: with API access on it resets their real stage.
+
+## Libraries and code
+- Use ProfileStore for data, plus Signal, Trove and Timer. Write anti-cheat custom.
+- Code style: `--!strict`, typed, header comment per script, `const` where possible, pooled
+  effects.
+- `playtest run` shares its VM with the server, so `require` works there. `script run` runs in
+  Edit mode; never require DataStore modules from it.
+
+## Seasonal themes (Halloween 2026-10-16)
+- Follow the competitor's lead on seasons: a 🎃 tag in the title, then the look, then the item lineup. Ask the owner before changing the title, because it's a live game setting.
+- Make every seasonal change **reversible**:
+  - Back up the Lighting properties as attributes, plus clones of Sky, Atmosphere and the effects and the Terrain cloud settings, in `ServerStorage.Seasonal.Default`. Set `Seasonal.Active = "<season>"`.
+  - Seasonal props go in `Workspace.Map.Decor.Seasonal_<Season>`, tagged `Seasonal_<Season>`.
+  - When you change an existing part, store its original value in a `Seasonal_Orig<Prop>` attribute.
+- The owner picked spooky night, then asked for thicker fog and blur past 25 studs:
+  - Lighting: ClockTime 21.5, Brightness 2.4, Ambient #4A4560, OutdoorAmbient #9A92BE, ExposureCompensation 0.5. The first pass (Brightness 1.6) was too dark and blue in the obby.
+  - Atmosphere: Density 0.58, Offset 0.3, Color #6E5A8C, Decay #2A2038, Haze 2.8, Glare 0.
+  - DepthOfField: FocusDistance 0, InFocusRadius 25, NearIntensity 0, FarIntensity 0.45. The radius counts from the camera, which sits 12–15 studs behind the character, so blur starts about 10 studs ahead of the player. Low-graphics clients may skip DoF.
+  - Ground mist: an invisible 150×1×150 Part with a Box-shaped ParticleEmitter (smoke texture, Rate 40, Size 12→22, transparency about 0.62–0.68 mid-life). At 0.8+ it was invisible.
+  - Sky: the default sky textures, StarCount 5000, MoonAngularSize 24.
+  - Effects: Bloom threshold 1.0 so Neon glows; SunRays off; ColorCorrection tint #F2ECFF.
+  - Street lamps get an orange PointLight (Range 18).
+  - Check on a screenshot from inside a stage that the next 2–3 platforms are still readable.
+- Screenshots in this place: the camera is `CameraType Fixed`, so `view camera` does nothing. Set `workspace.CurrentCamera.CFrame` with `script run`, then `view screenshot`. A Team Create place shows NetworkClient and a Player in Edit; check `RunService:IsEdit()` before deciding Play is running.

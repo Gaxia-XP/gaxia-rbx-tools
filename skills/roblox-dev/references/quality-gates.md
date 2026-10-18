@@ -1,0 +1,261 @@
+# Quality gates — how to check and fix
+
+Every gate below came from a real owner complaint. Run the ones that apply to what you touched.
+
+**Obby route decor:** after placing decor around route stages, run `scripts/route_clearance.luau`
+(set `STAGES`). It lists decor inside the jump space above every platform, across laps too. It uses
+AABBs because decor is CanQuery-false and a box query returns nothing.
+
+## 1. Z-fighting (flicker)
+
+**Between parts**
+- `build lint` reports `z_fighting` for **block parts only**. Read its note: it lists how many
+  wedges, cylinders, meshes and unions it skipped.
+- Run `scripts/zfight_parts.luau` with `script run` to cover the skipped ones.
+- Typical real hits:
+  - a decorative pad or wall whose top equals the platform top
+  - a glow cylinder whose cap equals a platform face
+  - stacked tower modules whose bottoms match the inner pillar's bottom
+  - neighbouring flat-topped rocks at the same height
+- Fix by moving one face out of the shared plane by at least 0.05–0.1 studs. Usually trim the
+  hidden part: shrink it along its axis and shift it half the amount so the other end stays put.
+  Or drop one rock of each pair by 0.08 studs.
+- Don't fix faces that nobody can see. Bottoms resting on an opaque floor and faces inside a
+  solid don't flicker on screen.
+
+**Inside one mesh**
+- Props sculpted from several `add` pieces, or exported from Blender, often have coplanar
+  overlapping faces between pieces.
+- Run `scripts/mesh_overlap_check.luau`. It reads the mesh with `CreateEditableMeshAsync`, which
+  works in Edit mode.
+- Fix with `mesh edit` plus the `scripts/mesh_recess_runop.luau` run op:
+  - Overlaps between pieces: the face of the smaller piece is pushed 0.03 mesh units inward (mesh
+    units follow the part's scale, so on a resized part this is not exactly 0.03 studs), and its
+    shared vertices move with it, so no cracks open.
+  - Overlaps inside one piece: the face gets its own vertices before it moves.
+- Re-check, then `mesh publish`, then `scripts/apply_mesh_copies.luau`.
+- The recess run op can find nothing when the overlapping quads are split along the other diagonal,
+  as with neighbouring feather blades built by a `run` op (2026-10-15). Fix those in the generator:
+  stagger the pieces 0.006–0.008 studs along their normal, or vary each piece's curve slightly.
+- Remaining hits on faces hidden inside another solid (e.g. a tower shell's inner wall inside its
+  pillar) are acceptable. Say so in the report.
+
+## 2. Flush joints
+- Where two parts meet, their outer faces line up. No lip, no overhang, no sliver, no gap.
+- Glass and translucent shells make overlaps very visible. Butt the panels: one panel runs full
+  length, the other stops at its inner face.
+- A glow column starts at the top of the pad it rises from. It must not pass through the pad.
+- An inset pad keeps its walk-on top height. Sink the body, or add a flush trim ring.
+- Never change tuned gameplay values to tidy a joint: platform tops, gaps between platforms,
+  launch vectors, updraft volumes. Adjust the decor instead.
+- Run `scripts/joint_check.luau` on the touched folders. It covers block parts only, and finds:
+  - `steps`: a part butts into another part's face but runs past that part's end by 1.5 studs or
+    less. Example: a lane wall 0.5 stud past the end of the wall it meets.
+  - `edgeOnly`: a wall's end touches the other wall only along an edge, exactly at that wall's
+    corner, which leaves an open notch.
+  - `partialInfo`: bigger overhangs. These are usually intentional, such as a ledge running into a
+    doorway. Look at them before changing anything.
+- **Fixing corners and T-junctions:**
+  - Extend the wall that should run through, so it covers the other wall's whole end.
+  - Example: a front wall meets a lane wall corner-to-corner. Extend the front wall by the lane
+    wall's thickness.
+  - Example: a lane wall sticks out past a short wall. Extend the short wall to the lane wall's
+    outer face.
+  - Extending a wall narrows the opening next to it by the same amount. Tell the owner if that
+    changes swim or walk widths (0.5–1 stud was OK on 2026-10-14).
+- An end face covered by two stacked walls (a Low wall plus a High wall) is fine. The script sums
+  the coverage on each face.
+- For hand checks, use `explore inspect` bounds. Meeting faces should match within 0.01 studs.
+
+## 3. Smooth sculpted shapes
+- Faceted low-poly organic shapes look "rough and strange" to this owner. Apply these ops:
+  `[{"op":"subdivide","levels":1,"smooth":true},{"op":"smooth","iterations":2,"factor":0.5,"keep_volume":true},{"op":"shade","smooth":true}]`
+- Triangles grow about 4×. A ~1k-triangle clump becomes ~4.2k.
+- Leave intentionally hard-edged pieces alone: crystals, jagged rocks, machinery.
+- Every edited published mesh shows as a **box** in Play until you republish it, so ask the owner
+  and `mesh publish` afterwards.
+
+## 4. Mesh publishing
+- `mesh publish` uploads the mesh as the place's owner: the group in a group-owned place, which is
+  what loads there; uploads owned by the user's account fail with "not authorized".
+- In a **user-owned** place (e.g. an "Assets" showcase place) whose meshes will end up in a group
+  game, upload them to the group yourself: see "A mesh-tool part to a group asset" in
+  `persistent-meshes.md`.
+- Editing one copy gives it its own mesh id. Fix and publish one part, then propagate it with
+  `apply_mesh_copies.luau`. Include the templates in ServerStorage.
+- Verify the result:
+  - every copy's MeshId points to the new asset id
+  - `mesh info` shows `published.current: true`
+
+## 5. UI
+- A full-screen ScreenGui (dim backdrop, modal, ad overlay, death or fall offer) sets
+  `IgnoreGuiInset = true`.
+- Keep interactive elements below Roblox's top bar, about 58 px.
+- An ad or modal disables input behind it: set `Interactable = false` on the root GuiObjects of
+  every other ScreenGui, and restore them on close. Also set the backdrop's `Active = true`.
+- Check with `ui lint screens=["all"]`, then `ui inspect` for pixel layout.
+- On a HUD, shop or overlay change, also run the Device Simulator check from
+  `roblox-official-skills.md`:
+  - in Edit, read the notch insets and the orientation;
+  - flag anything over 2 px off-screen, `TextFits` false, or touch targets under 44 px;
+  - always end with `StopSimulationAsync`.
+- If `ui lint` reports every element as 0x0 while `AbsoluteSize` is real, its virtual layout broke (seen on 2026-10-16 with an old plugin). Instead:
+  - Measure the label with `TextService:GetTextBoundsAsync` at each screen's button size minus its padding.
+  - A `TextWrapped` set in a style rule may not resolve (`GetStyled` returns false). Set it on the instance.
+- **Nothing styled, even new elements (0x0, default grey `#A3A2A5`) while old GUIs look fine:** Studio is not rendering (its window on a sleeping/hidden display). Check with a `script run` counting `RenderStepped` for 1 s: 0 means sheets don't apply and `GetStyled` returns defaults, so `ui lint`/`inspect` are meaningless. Don't re-link sheets or rebuild; finish code, then re-run the UI gates once it renders (seen 2026-10-18).
+
+## 6. Screenshots and Play state
+- A screenshot showing a moving character means the owner is in Play. Your camera move does
+  nothing there, and your edits only appear in their next Play. The HUD alone proves nothing:
+  StarterGui also draws over the Edit viewport (seen 2026-10-17). Its design-time values
+  ("Stage 1", "1,250") are the giveaway.
+- Check decor from the **player's approach view**: the camera on the path, at eye height, about
+  20 studs out, looking along the way they walk. A prop behind a pillar or a post is hidden from
+  every player, even if an isometric shot shows it (2026-10-17: arch pumpkins behind the pillars).
+- Take screenshots only from Edit mode, framed with `view camera preset=isometric target=<path>`.
+- With two Studios open, `view screenshot` (source studio) can capture the wrong window. It falls
+  back to "the Studio using the most memory", which may be the owner's Play session. Read the
+  `warning` and `window_title`. If they're wrong, use `source:"screen"` with a `region` over the right
+  viewport.
+- Wide-angle shots near the ground make upright props look tilted. Check `inspect` orientation
+  before you call something broken.
+- **Store media (icon / thumbnails / promo video)**, Edit mode only. Steps:
+  1. Prepare the scene, recording every original value:
+     - `StarterGui.ShowDevelopmentGui = false` hides the HUD from the viewport.
+     - `CoreGui.<plugin>.Enabled = false` hides plugin overlays such as "GaxiaCrewIsland Offline".
+     - Thin the fog: Atmosphere Density/Haze, with the originals saved in `PhotoOrig*` attributes.
+  2. Shoot with `view camera position/look_at`, then `view screenshot` with source studio. It
+     captures even when the Studio window is covered. `source:"screen"` grabs whatever window is on top.
+  3. Crop the 1936×1096 window capture to the 16:9 viewport, `crop=1376:774:88:230`. Check the
+     region on a contact sheet first.
+  4. Run ffmpeg:
+     - images: `scale=1920:1080:flags=lanczos`, light `eq`/`unsharp`, a dark band plus `drawtext`
+       with `ariblk.ttf`
+     - icon: a square crop scaled to 512
+     - no video made from stills: the owner rejected a zoompan slideshow as "just the pictures
+       replayed" (2026-10-18). A store video needs real gameplay footage, and only when asked.
+  5. Restore every setting from step 1, then remove the `PhotoOrig*` attributes. Never write
+     "Robux" on the art.
+  - **Raw screenshots with a caption band FAIL with this owner** (2026-10-18). Match the top
+    competitors' style:
+    - a big 3D outlined logo
+    - an avatar wearing the game's UGC
+    - an item card with a green CLAIM button
+    - vivid colors
+  - **Avatar cut-out:**
+    - Build the avatar with `Players:CreateHumanoidModelFromDescription` in Edit.
+    - Its joints are AnimationConstraints that don't solve in Edit: place each part with
+      `Att0.WorldCFrame * Att1.CFrame:Inverse()` and each accessory from its weld's C0/C1.
+    - Pose it by rotating limb chains about their rig attachments.
+    - Shoot it in front of Neon #00FF00 walls with Bloom/DOF off, then key it with
+      `colorkey=0x00FF00:0.30:0.08,despill=type=green`.
+  - **Compose:**
+    - Use HTML/CSS: Luckiest Guy text, a gradient via `background-clip:text`, and a stroke and
+      stacked text-shadow on a `::before` layer.
+    - Render with `chrome --headless=new --window-size=1920,1080 --virtual-time-budget=8000 --screenshot`.
+    - Never mirror an avatar whose shirt has text on it.
+  - **Read every competitor thumbnail, not just the first one.** On a game page, collect each
+    `img` with naturalWidth ≥ 700 into a temporary grid overlay, screenshot it, then remove the
+    overlay. The free-UGC genre uses four formulas:
+    - one huge item, CLAIM + 👆, on a sunburst
+    - a neon item card with a "!" badge beside a giant close-up
+    - a before/after AFK split: a noob with an empty bar vs a drip avatar with a full bar
+    - "PLAY X FOR FREE UGC": item card → arrow → avatar
+  - **Store art wears the game's own UI kit.** Read the Design sheets (`.Studs`/`.Overlay` Image +
+    TileSize, the tokens, `.Btn` FontFace) and copy them into the composite: the same font, outline
+    color, and stud tile as an inline SVG over buttons, cards, pills and logo letters (owner 2026-10-18).
+  - **Badges and events:** badge icons are 512×512 and Roblox crops them to a circle, so keep the art inside it.
+    Render them on a transparent background (`--default-background-color=00000000`). Each experience
+    gets 5 free badges per day; each extra costs 100 R1 Award from player attributes in one server
+    script, with id 0 = skip. Don't edit Studio while the owner is publishing: write the code to
+    a file and insert it afterwards.
+    Creating badges through Open Cloud (`legacy-badges` POST) is blocked by the auto-mode classifier as
+    a transaction, even at expectedCost 0. Events need a key with `universe.event:write`, which the
+    env key lacks. Hand the owner the Creator Hub steps instead.
+  - Skip `despill` on cut-outs with yellow or green on them, such as the noob: it turns yellow
+    orange and green brown.
+
+## 7. Saving the place (when the owner says "เซฟให้ด้วย")
+- Use File > **Save to Roblox**. It saves without going live. Never use Publish (Alt+P), since
+  publishing needs the owner's OK.
+- The MCP has no save action, so use Windows-MCP:
+  1. `App switch` to the Studio window.
+  2. Click `File` at about (17,33).
+  3. Hover the item with a 0-click `Click` at about (137,279).
+  4. Take a screenshot and check that the tooltip reads "Save active document to Roblox".
+  5. Click it.
+- Do the click right after the hover. The Claude app takes focus back between tool calls and
+  closes the menu.
+- Verify by reading Studio's Output with UIAutomation. Look for `Saved new changes in "<place>" to
+  Roblox.` The tab title also loses its `@ <date time>` suffix.
+- If the Output panel is closed, grep the `%LOCALAPPDATA%\Roblox\logs\*_Studio_*_last.log` files for
+  `FLog::CreatorOutput] Saved` and compare its UTC time with now.
+  - Don't use `*Studio*`: it also matches `RobloxStudioInstaller_*.log`.
+  - Don't trust LastWriteTime: Studio's log can show a timestamp hours old while it is still being
+    written. Grep every Studio log.
+  - Each Studio window writes its own log. With two places open, the newest log may belong to the
+    other place, so match the place name in the `Saved new changes in "<place>"` line.
+  - To find the menu on a second monitor, use `view screenshot source="screen"` with a `region`
+    around the window's top-left (window coordinates can be negative). Save to Roblox is about
+    46 px right and 246 px down from File at 100% scaling.
+  - When you poll, wait for a `Saved` line whose timestamp is later than the click. An older save
+    in the same log stops the loop early, and the check looks like a failure (2026-10-15).
+  - If the owner is playing the Roblox client on the other monitor, File→Save still works. Leave
+    the game window alone: never click or press keys in it.
+- Before the hover, check the screenshot: the File menu must be open. If the pointer passes over
+  `Edit`, the Edit menu opens instead. Press Esc and start again, and never click blind.
+- If the File menu is still open after the Save click, the click didn't register: screenshot and
+  click Save to Roblox again (seen twice, 2026-10-16). At 100% scale it sits about 46 px right of
+  and 289 px below `File`.
+- The coordinates above assume Studio is on the main display. With a monitor left of the main one,
+  screenshots start at a negative x: screen x = image x × scale − that monitor's width. Hover first
+  and check the tooltip.
+
+## 8. Rendering and memory health (mobile)
+- After a big world or decor pass, and on any "lag on phone" complaint, run
+  `scripts/scene_health.luau` in Edit. Set `SPOTS` to the busiest places.
+- **Budgets:**
+  - about 600 draw calls and 800k triangles, Shadows left out;
+  - fix draw calls first: one costs about 20k triangles;
+  - 50k+ instances means a slow join;
+  - more than 50 unparented instances means a leak.
+- **Triangles over budget: check `RenderFidelity` first.** Mesh-tool parts come out `Precise`, which turns
+  off distance LOD. On this obby 1,704 Precise MeshParts gave 2.06M triangles from stage 62; setting
+  `Automatic` (old value in `OrigRenderFidelity`) cut it to 1.11M with no gameplay change (2026-10-18).
+  Set `Automatic` on new mesh parts. Wait ~1.5 s after each camera move before measuring, so LOD settles.
+- Report the worst view's numbers, with the baseline beside them. Details are in
+  `roblox-official-skills.md`.
+
+## 9. Developer Product receipts
+- Run this gate on any change to product or pass code, and before launch. It is read-only.
+- Grep the receipt terms one at a time, and follow every grant into its module.
+- **FAIL** on any of these:
+  - a grant made from `PromptProductPurchaseFinished`;
+  - a failure path that returns `PurchaseGranted`;
+  - `PurchaseGranted` returned without proof the grant happened, e.g. a handler's `false` that is
+    ignored.
+- **Warn** on:
+  - no durable `PurchaseId` record;
+  - more than one `ProcessReceipt` assignment.
+- Fixes are money code: show them to the owner first.
+- The fix pattern: every product handler returns a boolean, and `false` (nothing given, e.g. a
+  skip bought just before the last stage) returns `NotProcessedYet`, never `PurchaseGranted`.
+- `script lint rules:["receipts"]` runs these checks on a current plugin. An old plugin answers
+  "unknown command: asset_collect": grep by hand instead.
+- See `roblox-official-skills.md` for the full list, and for this game's first result.
+
+## 10. Streaming-safe client code (when `Workspace.StreamingEnabled` is on)
+- Check every touched LocalScript against the streaming checklist in `roblox-official-skills.md`:
+  - `GetTagged` paired with the Added and Removed signals;
+  - world references guarded with `.Parent` checks;
+  - no yields on the startup path;
+  - no workspace `DescendantAdded`. Tag the target parts instead, and add the tag in the
+    generator that builds them too, or a rebuild drops it.
+- Every server-side character move calls `pcall(player.RequestStreamAroundAsync, player, pos, 5)`
+  first. Order: prefetch, re-check that the character is still alive and the same, then
+  GraceTeleport, pivot, and OnRespawn.
+  - Don't open the grace window before the yield: it would blind the anti-cheat for up to 5 s.
+  - A paid or progress move (a skip) changes the stage after the yield, in one step with the
+    pivot. Otherwise the anti-cheat sees the new stage at the old spot.
+- Small interactive models (prompts, rigs, signs on a stand) get `ModelStreamingMode = Atomic`,
+  with the old value in `OrigModelStreamingMode`. Never use Atomic on a stage or a map folder.
