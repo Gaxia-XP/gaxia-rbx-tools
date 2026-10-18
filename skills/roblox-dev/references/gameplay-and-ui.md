@@ -10,6 +10,12 @@
 ## Moving obstacles
 - **Clock**: run them on the client, deterministically from `workspace:GetServerTimeNow() % period`, all in one PreSimulation loop.
 - **Moving**: use `workspace:BulkMoveTo`, then set `AssemblyLinearVelocity` to the motion's derivative so riders get carried.
+- **Server-owned riders don't work.** An unanchored, server-owned platform held by an AlignPosition
+  (riders "by friction") did not carry players (owner 2026-10-18, "moving part ไม่พา character ไปด้วย"):
+  the character is simulated on its client. Fix used: the server moves the platform **anchored** on
+  `workspace:GetServerTimeNow()` (for the anti-cheat) and sets `MoveStart`; a client LocalScript
+  (`MovingPlatformsClient`) moves the same parts on the same clock in `PreSimulation` and sets
+  `AssemblyLinearVelocity` to the path's derivative. Keep the formula identical on both sides.
 - **Blink platforms** write only when their state changes.
 - **Wave/blink phase** must travel with the runner: phase for platform i = −(i−1)·Δ (Δ = 0.4). With the wrong sign, CP5→CP6 was impossible.
 - **Hits on CFrame-driven parts**: `Touched` is unreliable, so query a box (`GetPartBoundsInBox`) every frame.
@@ -84,6 +90,16 @@ Use open-source libraries rather than hand-rolled ones: Signal, Trove, Timer and
   at desktop size × the phone_small factor from `ui lint` panels (LeftRail 120/175). The HUD coin pill
   (86×40, 59×27 on phone_small) fit "1,250 Gax" but not "98,765 Gax". Fix: `UIUtil.formatCompact`
   (9,999 · 12.3K · 999K · 1.2M; the shop header passes `fullBelow` 1e6), unit-tested on a clone.
+- **Status chips belong in the topbar row** (owner 2026-10-18: "UI รกบังจอ… Label status ควรขึ้นไปสุดจอ").
+  Move them to their own ScreenGui with `ScreenInsets = TopbarSafeInsets` (+ a cloned `StyleLink`);
+  Roblox fits that strip around its own buttons on every device. `ui lint` can't model the strip
+  (it lays the GUI out full-screen), so cap the chips with a `UISizeConstraint` (150×48) and an
+  aspect constraint, and say the real check is in Play. The rest of the status (goal, quest, AFK)
+  became one compact stack under the topbar; a `GuiButton` row keeps the 44 px touch floor, so size
+  the stack so the rows' scales still sum under 1 on phone_small (360 px tall).
+- **"Hazy" lighting** (owner 2026-10-18, "แสงในแมพฟุ้งมาก"): Bloom 0.9/28/1.0 → 0.35/16/1.5,
+  Atmosphere Density 0.58 → 0.42 and Haze 2.8 → 1.2, DepthOfField FarIntensity 0.45 → 0.12, Exposure
+  0.5 → 0.2, ground-mist particles 40/s → 22/s and fainter. Old values in `Orig*` attributes.
 - **A new panel from a styled one** (Rebirth from `BoostDim`, 2026-10-18): `#Id` rules match the
   instance Name, so a renamed clone loses its look. Clone the instances, then in one `script run`
   `:Clone()` each `#Boost…` StyleRule (and its `::UIListLayout`/`::UIPadding`/… rules) into the same
