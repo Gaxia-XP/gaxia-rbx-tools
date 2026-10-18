@@ -91,8 +91,10 @@ Use open-source libraries rather than hand-rolled ones: Signal, Trove, Timer and
   (86×40, 59×27 on phone_small) fit "1,250 Gax" but not "98,765 Gax". Fix: `UIUtil.formatCompact`
   (9,999 · 12.3K · 999K · 1.2M; the shop header passes `fullBelow` 1e6), unit-tested on a clone.
 - **Status chips belong in the topbar row** (owner 2026-10-18: "UI รกบังจอ… Label status ควรขึ้นไปสุดจอ").
-  Move them to their own ScreenGui with `ScreenInsets = TopbarSafeInsets` (+ a cloned `StyleLink`);
-  Roblox fits that strip around its own buttons on every device. `ui lint` can't model the strip
+  Move them to their own ScreenGui (+ a cloned `StyleLink`) with `ScreenInsets = DeviceSafeInsets`, pinned to
+  the topbar's height. Not `TopbarSafeInsets`: that strip starts after Roblox's left buttons, so the
+  chips centred ~110 px right of the stack below and the owner saw it at once ("เบี้ยว"). Check the
+  chip pair's centre equals the stack's and the screen's (AbsolutePosition) before calling it done. `ui lint` can't model the strip
   (it lays the GUI out full-screen), and neither can Edit: there the strip is the whole screen, so a
   full-size row with a centred list put the chips mid-screen and the owner bounced it ("ต้องขึ้นไปอยู่
   ข้างบนสิ"). Pin the row: Size (1,1) + `UISizeConstraint` MaxSize (huge, 58), `UIPadding` top 12 /
@@ -100,6 +102,8 @@ Use open-source libraries rather than hand-rolled ones: Signal, Trove, Timer and
   44 px buttons at y 12–56. In Edit they overlap the goal bar (no topbar pushes the HUD down there). The rest of the status (goal, quest, AFK)
   became one compact stack under the topbar; a `GuiButton` row keeps the 44 px touch floor, so size
   the stack so the rows' scales still sum under 1 on phone_small (360 px tall).
+- **Don't show the AFK rate** (owner 2026-10-18, "afk ไม่ต้องบอก user ว่าได้เท่าไหร่ต่อ min"): the AFK bar says
+  only "{today} / {cap} today".
 - **"Hazy" lighting** (owner 2026-10-18, "แสงในแมพฟุ้งมาก"): Bloom 0.9/28/1.0 → 0.35/16/1.5,
   Atmosphere Density 0.58 → 0.42 and Haze 2.8 → 1.2, DepthOfField FarIntensity 0.45 → 0.12, Exposure
   0.5 → 0.2, ground-mist particles 40/s → 22/s and fainter. Old values in `Orig*` attributes.
