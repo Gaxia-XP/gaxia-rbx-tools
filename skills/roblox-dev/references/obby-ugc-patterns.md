@@ -31,7 +31,13 @@ themselves is in `ugc-items.md`.
 - **Playtime pays in small steps** (owner 2026-10-18: "ให้ User เห็นว่ามี Progress ตลอดเวลา"):
   `Points.AFKPerMinute` / `ObbyPerMinute` (10) paid every `PlaytimeTickSeconds` (3 s). Carry the
   playtime fraction per player and source too: 10/min is 0.5 per tick, so a whole Gax lands every
-  2nd tick (Edit-mode check: 20 ticks = exactly 10). Say so when a rate and a cadence don't divide.
+  2nd tick (Edit-mode check: 20 ticks = exactly 10). Say so when a rate and a cadence don't divide;
+  the owner then picked 20/min (+1 every tick).
+- **Caps follow who is active and who pays** (owner 2026-10-18): AFK is capped (4,200/day), obby is
+  not (the player is active). Simulated ads earn the studio nothing, so cap them (Points ad 25 × 80 =
+  2,000 Gax/day); real ads (`ServerConfig.UseRobloxAds`) drop that cap in `AdService`
+  (`SIMULATED_ONLY_CAP`). Every rate/cap raise moves the legit hourly ceiling: recompute it and
+  hand the owner the new `MaxPointsPerHour` (the redeem-lock is silent).
   - Frequent pays must be quiet: Notify kind `"float"` shows only the "+N" by the coin pill (no
     toast). A toast per tick floods the stack.
   - Frequent pays must not log one analytics event each: `EconomyLog` batches `afk`/`obby` per player
