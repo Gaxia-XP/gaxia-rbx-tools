@@ -126,9 +126,11 @@ Use open-source libraries rather than hand-rolled ones: Signal, Trove, Timer and
 - **Shop card polish** (owner 2026-10-19: "การ์ด UGC… ทำให้สวยกว่านี้ทั้งปุ่มตั้งเป้าหมายและป้าย soon"): the item
   picture was 73 px in a 251×314 card, a flat "Soon" pill sat half off the picture, and the 🎯 goal button was a dark
   circle stuck to its side. Fix in the sheet only: picture 0.26 → 0.36 of the card (Roomy 0.42) on a `$Shade`
-  showcase with a `$Primary` stroke; status badge = tilted ribbon (Rotation −12, AnchorPoint 0.5) over the
-  picture's top-left corner with an `$Iron` stroke, Soon = `$Pink`; goal button = white circle with an `$Iron`
-  stroke over the top-right corner (priority above `.Btn.Ghost`, own :Hover/:Press, On = `$Accent`). Take the
+  showcase with a `$Primary` stroke; status badge = small tilted tag (Rotation −8) with an `$Iron` stroke, Soon = `$Pink`; goal button =
+  white circle with an `$Iron` stroke. Owner follow-up: "Soon กับ Goal อย่าให้บัง UGC" — so both sit BESIDE the
+  picture, never on it: badge AnchorPoint (1,0) at Position (0,-4,0,3), goal AnchorPoint (0,0) at (1,4,0,0); size the
+  picture (0.31 on phones) so side space ≥ 44 px + gap and both stay inside the card. Verify with AbsolutePosition
+  gaps (badge right < picture left, goal left > picture right) (priority above `.Btn.Ghost`, own :Hover/:Press, On = `$Accent`). Take the
   height from name/price/redeem so the list still sums < 1, and keep the stock line ≥ 0.09 or "123 left" overflows.
   Preview states with throwaway card clones (Soon / Goal tags), screenshot, then destroy them and re-disable the GUI.
 - **Merge a button into a pill with a corner tag** (owner 2026-10-18: Gax pill = Multiplier button, "x1.0"
