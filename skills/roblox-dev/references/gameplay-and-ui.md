@@ -158,3 +158,13 @@ Use open-source libraries rather than hand-rolled ones: Signal, Trove, Timer and
 - **A StyleLink with no StyleSheet leaves a GuiObject at 0×0.** The station ProgressBars were invisible until we checked `StyleLink.StyleSheet` first; if it is nil, set the size and colours in code.
 - **Radial ring in pure UI**: two half-width clip frames (ClipsDescendants), each holding a full-size circle with a UIStroke and a UIGradient whose Transparency is `{0,0},{0.5,0},{0.501,1},{1,1}`, so only half of the stroke shows. For progress p in 0..1, set the right half's rotation to `math.min(p, 0.5) * 360` and the left half's to `math.max(p, 0.5) * 360`.
 - **Carry the ring on the item, not the station.** A BillboardGui on the item follows it into the hand, onto another station and through the opponent mirror (two-team-arena.md). Measure its height offset while the item is still rigid (see the Motor6D note in studio-gotchas.md) and cache it as an attribute (`RingHeight`).
+
+## Mobile thumbstick and jump zones (obby-for-robux, 2026-10-19)
+- Source: PlayerModule `DynamicThumbstick` / `TouchJump` (Roblox-Client-Tracker). "Small screen" = min side ≤ 500 px.
+  - Dynamic stick touch zone (landscape): left 40 % of the width, bottom 2/3 of the height.
+  - Legacy resting stick (small): 74 px ring centred at (66, H−56) → y H−93..H−19.
+  - Ability controls (`AvatarAbilitiesInterface`): ring 74 px (120 with the scaled override), inset 64 → centre (101..124, H−101..H−124), top edge as high as **H−184**.
+  - Jump (small): legacy 70 px at (W−95, H−90); ability 72 px at (W−136, H−136).
+- So on a 749×381 phone keep buttons out of x < 300, y > ~200 (left) and x > W−140, y > H−140 (right).
+- **Pattern:** keep the PC layout; on `UserInputService.PreferredInput == Touch` the controller reparents the third rail row into a top-right `RightRail` and tags `LeftRail`/`RightRail`/`ToastStack` with `Touch`; `#LeftRail.Touch` rules switch to 2 rows (aspect 244/160, top-anchored at Y 0.2). Listen to `PreferredInput` changes. Other scripts that hold a row must find it with `Screen:FindFirstChild(row, true)` (wait on `DescendantAdded`), not a fixed parent path.
+- Not on PC: the desktop PlayerList (leaderboard) sits at the top-right, so a top-right rail would hide under it.
