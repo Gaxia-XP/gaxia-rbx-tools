@@ -93,8 +93,11 @@ Use open-source libraries rather than hand-rolled ones: Signal, Trove, Timer and
 - **Status chips belong in the topbar row** (owner 2026-10-18: "UI รกบังจอ… Label status ควรขึ้นไปสุดจอ").
   Move them to their own ScreenGui with `ScreenInsets = TopbarSafeInsets` (+ a cloned `StyleLink`);
   Roblox fits that strip around its own buttons on every device. `ui lint` can't model the strip
-  (it lays the GUI out full-screen), so cap the chips with a `UISizeConstraint` (150×48) and an
-  aspect constraint, and say the real check is in Play. The rest of the status (goal, quest, AFK)
+  (it lays the GUI out full-screen), and neither can Edit: there the strip is the whole screen, so a
+  full-size row with a centred list put the chips mid-screen and the owner bounced it ("ต้องขึ้นไปอยู่
+  ข้างบนสิ"). Pin the row: Size (1,1) + `UISizeConstraint` MaxSize (huge, 58), `UIPadding` top 12 /
+  bottom 2, list `VerticalAlignment Top`, chips height 1 capped at 150×44: they then match Roblox's
+  44 px buttons at y 12–56. In Edit they overlap the goal bar (no topbar pushes the HUD down there). The rest of the status (goal, quest, AFK)
   became one compact stack under the topbar; a `GuiButton` row keeps the 44 px touch floor, so size
   the stack so the rows' scales still sum under 1 on phone_small (360 px tall).
 - **"Hazy" lighting** (owner 2026-10-18, "แสงในแมพฟุ้งมาก"): Bloom 0.9/28/1.0 → 0.35/16/1.5,
