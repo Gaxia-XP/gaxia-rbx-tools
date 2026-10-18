@@ -69,3 +69,10 @@ Use open-source libraries rather than hand-rolled ones: Signal, Trove, Timer and
   - Keep the dark backdrop full-bleed with an ID rule: Position `(0,0,0,-80)`, Size `(1,0,1,80)`. `ui lint` then reports `off_screen` on that backdrop only, which is intended.
   - When the panel is the backdrop's **child** (HUD `BoostDim > BoostPanel`), the bleed moves and grows it. Undo the bleed on the child (bleed `b`, height scale `h`): Position `(0.5,0,0.5,b/2)` and Size `(w,0,h,-round(h*b))`. Check with AbsolutePosition and AbsoluteSize before and after; they should be equal.
   - Store `OrigScreenInsets`/`OrigIgnoreGuiInset` on the ScreenGui before you switch (2026-10-17).
+- **A new panel from a styled one** (Rebirth from `BoostDim`, 2026-10-18): `#Id` rules match the
+  instance Name, so a renamed clone loses its look. Clone the instances, then in one `script run`
+  `:Clone()` each `#Boost…` StyleRule (and its `::UIListLayout`/`::UIPadding`/… rules) into the same
+  sheet with the new selector; tokens like `$Primary` survive the clone. Copy class rules you need
+  at a different size (`.BoostRow` -> `#RebirthRow`) and drop the class tag, instead of fighting rule
+  priority. Keep shared classes (`.BoostInfo`, `.BoostStatus`, `.BoostAction`) as they are. Lint and
+  screenshot with the `Hidden` tag removed, then put it back.

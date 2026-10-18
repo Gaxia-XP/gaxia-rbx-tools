@@ -162,6 +162,7 @@ themselves is in `ugc-items.md`.
       - The v1 inner-ring decor went to `ServerStorage.Archive_ObbyV1.RingDecorV1`.
     - **Lobby + AFK skin (2026-10-16).** Gameplay parts stay where they are and only go invisible (`Transparency 1`, old value in `OrigTransparency`, collision and CFrame untouched); a mesh skin sits on top at the same height:
       - `Decor.Lobby.LobbyPlaza` over `Lobby.LobbyFloor` (ZoneData reads its CFrame/Size): grass at y −0.1, flagstone tops at y 0, an avenue from the spawn (−Z), a boulevard along X to the AFK and obby gates, a ring plaza (r 23.5), and a kerb rim.
+      - *(Archived 2026-10-18 to `ServerStorage.Archive_AFKZone` with the AFK gate sign and the `AFKZone` data part, when the whole lobby became AFK. The boulevard to it now ends in grass.)*
       - `Decor.AFKLounge.AFKPavilion` over `AFKZone` (the floor and 5 walls are now invisible colliders; AFK detection is still the ServerStorage box): a plank deck with its top at 0.2, a stone plinth and picket fence 6 tall matching the colliders, stone pillars, and a gable tent roof (eaves y 9, ridge 16.5) in purple/orange stripes. `AFKSign` hangs on the east gable at (−39.08, 11.9, 0).
       - Pass stands and shop stalls: `Map.Decor.StandSkins` holds `StageNN_PassKiosk` (in the Display's frame: posts, a plank back, a striped roof, and a stone lectern on the now-invisible PromptPart) and `StageNN_ShopDeckPlanks` (on the invisible ShopDeck). It sits outside the stage models, so a generator re-run doesn't move it: re-pivot it to `Display.CFrame * (0, −2.5, 0)` and `ShopDeck.CFrame`. Stands sit 0.2 inside the pad edge, and Stage05's roof clears the arch pillar (its old StandBase is archived).
       - `Decor.Lobby.SpawnDais` sits over `Lobby.LobbySpawn`, which is invisible along with its default Decal (old values in `OrigTransparency`). The dais is 12×12 with its top at 1.0 everywhere, matching the collider: never give a dais a lower tier inside the collider's footprint, or players hover above it.
@@ -231,7 +232,7 @@ themselves is in `ugc-items.md`.
 ## Lobby layout (owner: "random = messy", 2026-10-16)
 - Lay the lobby out on axes, never scattered with random yaw:
   - a straight avenue from the spawn to a central plaza with a focal piece (the UGC display pedestal)
-  - a cross boulevard to the zones (AFK lounge on one side, the obby gate sign on the other)
+  - a cross boulevard to the zones (AFK lounge on one side, the obby gate sign on the other; the lounge was archived 2026-10-18)
   - lamps in mirrored pairs with their arms over the path
   - benches facing the plaza or the path
   - trees in mirrored pairs
@@ -459,7 +460,30 @@ themselves is in `ugc-items.md`.
   The Daily panel opens itself on join when today's card is waiting.
 - **AFK auto-rejoin works in every mode** (owner 2026-10-18): `Player.Idled` ≥ 15 min →
   `AFKRejoin` → same-server `TeleportAsync` with TeleportData `{returnTo = mode}`; Obby returns to
-  the saved checkpoint, AFK to the lounge. It only works in a live server, never in Studio.
+  the saved checkpoint, AFK to the lobby spawn. It only works in a live server, never in Studio.
+
+## Lobby AFK + Rebirth (owner, 2026-10-18)
+- **The whole lobby is AFK.** `ProgressService.classify` returns `"Obby"` or `"AFK"`; `"Lobby"` only
+  exists between join and the first spawn (the DataService default). `TravelTo("AFK"|"Lobby")` both
+  go to `LobbySpawn` and set `AFK`. PointsService pays AFK GC by Mode alone, so no zone part is
+  needed. The lounge, gate sign and `AntiCheat.Zones.AFKZone` are in `ServerStorage.Archive_AFKZone`
+  (each with `OrigParent`).
+- **Every part in `ServerStorage.AntiCheat.Zones` is also an anti-cheat allowed area** (ZoneData reads
+  its `Kind` attribute, default `Safe`; `Water` only relaxes physics). Before archiving one, check the
+  region is still inside another allowed zone (here the `LobbyFloor` zone covers ±80 + margin).
+- **Rebirth** (24 h cooldown): `GameConfig.Rebirth {MinStage = 15, CooldownSeconds = 86400}`, remote
+  `Events.Rebirth` (RemoteFunction) -> `{ok, reason?, readyAt?}` (RATE_LIMIT, NOT_READY, STAGE,
+  COOLDOWN, UNAVAILABLE), data `rebirths` / `rebirthAt` (os.time), attributes `Rebirths` /
+  `RebirthAt`, leaderstats column `Rebirths`. It clears `stagesDone` (checkpoints pay again) and
+  nothing else: GC, MaxStage (badges), unlocks and redeems stay; no multiplier.
+  - Handler order: validate, `prefetch` (it yields: guard re-entry with a per-player flag and
+    re-check the character after), then `SetRebirth`, `SetStage(0)`, `GraceTeleport`, `PivotTo`,
+    Mode `Obby`, `OnRespawn(target, "Checkpoint")`, `Save`. The Stage drop makes the anti-cheat
+    `Sequence.adopt` it, and `OnRespawn` reads the Stage attribute synchronously: no anti-cheat edit.
+  - UI: `HUD.RebirthController` (LocalScript), rail button `RailRow2.RebirthButton` (emoji 🔄, `Badge`
+    when ready), panel `Screen.RebirthDim` (header, note, one row: status pill + action), a two-tap
+    confirm ("Sure?" within 4 s), and a 1 s refresh for the h:mm:ss countdown.
+  - Don't smoke-test it under the owner's account: with API access on it resets their real stage.
 
 ## Libraries and code
 - Use ProfileStore for data, plus Signal, Trove and Timer. Write anti-cheat custom.
