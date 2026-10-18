@@ -119,6 +119,10 @@ Use open-source libraries rather than hand-rolled ones: Signal, Trove, Timer and
   stack on phone_small (`crowded` LeftRail↔TopCluster): trim the rail's width scale until it clears.
   A narrower coin pill wrapped "1,250 / Gax" onto two lines: `TextWrapped = false` on the amount, and
   measure the longest compact string at `MinTextSize` against the box.
+- **One reward, one button** (owner 2026-10-18: "มีปุ่มซ้ำกับปุ่ม gift ลบมันทิ้งซะ"): a playtime-quest timer
+  that opens the Gifts panel reads as a second Gift button. Before adding a HUD button, check that no
+  existing one opens the same panel or counts the same playtime. Removing one = archive the button,
+  drop its controller code and any helper it orphaned (`today()`), refill the grid, archive the empty row.
 - **Don't show the AFK rate** (owner 2026-10-18, "afk ไม่ต้องบอก user ว่าได้เท่าไหร่ต่อ min"): the AFK bar says
   only "{today} / {cap} today".
 - **"Hazy" lighting** (owner 2026-10-18, "แสงในแมพฟุ้งมาก"): Bloom 0.9/28/1.0 → 0.35/16/1.5,
