@@ -4,7 +4,7 @@ This is the procedure from the Fable Runners toy pass (2026-10-16). 25 meshes we
 
 ## 1. Prepare
 1. **Snapshot**: `explore snapshot deep:true name="before-<pass>"` on the zones' root. It lives until the plugin reloads.
-2. **Stage**: `asset insert` each id into `ServerStorage.Assets` and name it `FR_<Name>`. Check that each one has one MeshPart, a TextureID (except glow meshes), and the expected size. Write the staged names into `asset-ids.md`.
+2. **Stage**: `asset insert` each id into `ServerStorage.Assets` and name it `FR_<Name>`. Check that each one has one MeshPart, a TextureID (except glow meshes), and the expected size. Write the staged names into `asset-ids.md`. Two traps: the MeshPart's `MeshId` is a new mesh asset, not the uploaded Model id, so find placed copies by the staged `MeshId` (and record both ids); and every upload gets an auto texture, the palette PNG as it was at upload. If the palette file is append-only, keep that auto texture rather than pointing the meshes at an older shared palette id, which may lack the newer swatches.
 3. **Archive folders**: create `ServerStorage.Assets.Unused.Old<Zone>` in a separate call before any move.
 4. **Measure each target first**: the old model's pivot, its world-bounds bottom, its height, and which way its door or face points. Write them into a table or `layout.json`; don't guess.
 
@@ -47,6 +47,8 @@ For every swapped Model:
 - [ ] Moving rides: put the new mesh **inside the part or model that moves** (`Carousel.Spinner`, `SwingRide.Spinner`). Otherwise it stays still while the ride spins. Hanging parts get `FloatsOnPurpose = true`.
 - [ ] Doors and characters: keep the old facing (rows of houses face each other; a clown faces the path).
 - [ ] Inserted MeshParts collide by themselves with CollisionFidelity Default. Don't add box colliders unless walk tests show a problem. For arches and rings, raycast through the opening at walking heights to prove the hull didn't fill it.
+- [ ] Walkable or solid structures (bridges, gazebos, gates, rails) whose mesh is visual only: keep **every** old walk and blocking part as an invisible collider (Transparency 1, CastShadow off, attribute `Collider = true`), posts and pillars included, and archive a visible copy. Archiving the posts lets players walk through the visual posts.
+- [ ] Signed gates: take the yaw from the sign (`Sign.CFrame.LookVector`), so the new beam lands under the sign you keep.
 - [ ] Clumps of old parts (bush balls, gumdrop piles): replace one-for-one with each part's colour and size, so the clump and its colour mix survive.
 - [ ] Ride parts with rotational symmetry: turn the new part so its arms or bars match the old angles (a point at angle a lands at a − yaw), and keep the old seat or horse angles and headings.
 
@@ -67,6 +69,8 @@ end
 ```
 - `GetPartsInPart` uses the mesh's collision (convex hull pieces for Default fidelity), so it reports contacts that look clear on screen. Screenshot each hit, then fix the real ones: push the neighbour out (pool 43 studs and nest 40 studs from the volcano centre), scale the hero down a little (volcano 0.92 → 0.85), or nudge by 0.1–0.5 studs (pines away from fences and snowmen). Write the visual-only ones in the report.
 - CanQuery-off parts are skipped by spatial queries. Turn CanQuery on for the candidates first, and restore it in pcall.
+- **Walk surfaces** over kept colliders: for each walk part, raycast down with an Include filter once onto the collider and once onto the visual mesh (CanQuery on in pcall) and compare the hit heights. Compare only the top-most part: a body under a cap reads as a false 0.6–0.8 gap. Aim for ≤ 0.25 studs.
+- **Colliders inside visuals**: cast side rays at each kept post or pillar from outside, onto the collider and onto the mesh; the collider face should not lead the visual face. A ray that **starts inside** a Default-fidelity hull piece hits nothing, so a "miss" from the inward side is an artefact, not a gap.
 - Run the sweep again after every fix until only meant contacts remain. Then run `build lint paths=[zone]`.
 
 ## 5. Finish

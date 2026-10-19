@@ -86,6 +86,7 @@ new.Name = old.Name; new.Parent = old.Parent; old.Parent = backup
   - **Bounds change**: clone-swap as in the snippet above.
 - McpMesh colour attributes are `Color3`, not hex strings. Check with `typeof(v) == "Color3"` and convert with `:ToHex()`.
 - Move welded decor with `PivotTo` on the Model, never by setting `Position`.
+- **Cut an uploaded mesh at its source, not with CSG.** `GeometryService:SubtractAsync` refuses Blender meshes that aren't closed ("CSG: Non-manifold mesh part (error -33)") and once returned a 0.08-stud scrap (2026-10-19, removing a pot's handles). Change the Blender source script, rebuild headless (`blender -b --factory-startup --python <script>`), upload, and swap in with the place's builder script, which archives the old models. Keep unused palette names in the palette so the texture cells don't shift.
 
 ## Shortcuts
 - A flat sheet (water plane, slab) doesn't need a mesh: use a plain `Part`.
