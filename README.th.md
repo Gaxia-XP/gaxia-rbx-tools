@@ -1,6 +1,17 @@
-# Roblox MCP (v7.14.6)
+# Roblox MCP (v7.14.7)
 
 🇬🇧 [English README](README.md)
+
+### v7.14.7 — skill `roblox-dev`: รวมบทเรียนทั้งหมดเข้า repo + บทเรียนจาก Cooking Battle
+
+- **รวมบทเรียน roblox-dev ทุกที่เข้า repo (#100):**
+  - 4 commit ที่ค้างอยู่บน `skill/production-flow`: ไม่ bake ขอบบน mesh ยาวบาง, เก็บ texture อัตโนมัติจากการอัปโหลด, ยิง ray เช็คพื้นเดินและ collider, จังหวะเส้นทาง Humanoid, gotcha ของ weld CFrame, อ่านค่า emitter ก่อนตัด particle
+  - บทเรียน Cooking Battle 15 ข้อจาก shared memory: Motor6D ที่ย้ายข้ามโมเดลไม่ทำงานฝั่ง client, CSG ไม่รับ mesh จาก Blender, PreloadAsync กับ id แบบ string ดึงได้แค่รูป, ความสูง avatar, CharacterAdded มาก่อนวางจุดเกิด, ฝาที่เปิดได้ต้องมีช่องจริง ฯลฯ
+  - หมวดใหม่ Last Letter: Studio จับคู่ผิด, long string ทิ้งบรรทัดแรก, push module ใหญ่, Jump ตอนนั่ง, พิมพ์โดยไม่มี TextBox
+- **collision แบบ Box สำหรับเคาน์เตอร์และตู้ (#108):** hull แบบ Default ลาดตามประตู ปุ่ม และฐาน จนผู้เล่นปีนขึ้นเคาน์เตอร์ได้ สคริปต์ตั้ง CollisionFidelity ไม่ได้ ให้ใช้ `instance set` ของ roblox-mcp (ลูกที่ชื่อซ้ำต้องเปลี่ยนชื่อชั่วคราวก่อน)
+- **หน้า mesh จาก Blender (#108):** สร้างหันหน้า −Y จะได้หน้าที่ +LookVector ใน Roblox วางด้วย `CFrame.lookAt(pos, pos + front)` แล้วพิสูจน์ด้วย probe clone ใน Workspace
+- **การจับคู่ `view` (#108):** อาจค้างอยู่กับ Studio ของโปรเจกต์อื่น แม้แต่ play server และ id ของ Studio เปลี่ยนหลังเปิดใหม่ ให้ `studio list` แล้ว `studio attach` ก่อนถ่ายภาพ
+- **CI (#106):** เหลือ 2 job บน Linux (Node 22) ให้พอกับโควตา Actions ฟรี ก่อน release ต้องรันเทสต์ server บน Windows ด้วย
 
 ### v7.14.6 — skill `scripting`: กฎเขียนโค้ดของเจ้าของ
 
