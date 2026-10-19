@@ -303,3 +303,7 @@ Format: `YYYY-MM-DD [project] rule → why → how`. Fold stable techniques into
 - 2026-10-19 — Headless-Chrome screenshots flake (unpainted dark tiles) → make the render script take
   two renders and accept only when they match pixel for pixel (media/compose/render.sh does; max 5
   tries); checking by eye missed n4's small corner tile.
+- 2026-10-19 — Prices printed on store art and on design-time UI text go stale → the thumbnails and the
+  GoalBar placeholder said 9,800 Gax after the owner's default became 20,000. When a price changes,
+  grep `thumbs.html`, Design.md, every TextLabel's `.Text` (one `script run` walk) and memory for the old
+  figure, and re-render only the layouts that show it.
