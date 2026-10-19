@@ -307,3 +307,7 @@ Format: `YYYY-MM-DD [project] rule → why → how`. Fold stable techniques into
   GoalBar placeholder said 9,800 Gax after the owner's default became 20,000. When a price changes,
   grep `thumbs.html`, Design.md, every TextLabel's `.Text` (one `script run` walk) and memory for the old
   figure, and re-render only the layouts that show it.
+- 2026-10-19 — A same-server rejoin (TeleportOptions.ServerInstanceId = game.JobId) fails when the player
+  is alone → the server empties and shuts down as they leave, and the client shows error 279 "No
+  response from server"; TeleportInitFailed never fires because the server-side init succeeded. Pick the
+  same server only when another player stays (one not mid-rejoin), else teleport to any public server.
