@@ -271,3 +271,6 @@ Format: `YYYY-MM-DD [project] rule → why → how`. Fold stable techniques into
 - 2026-10-19 — Don't trust ProfileStore alone to kick a second session quickly → the owner played
   in Studio Play and live at once, unkicked, data drifting (the key's ActiveSession = Studio, JobId "")
   → DataService lock watchdog (15 s GetAsync, newest join wins); obby-ugc-patterns "Libraries and code".
+- 2026-10-19 — Anything players can stand on must be queryable → the owner jumped around the lobby
+  and got 7 HighJump flags (11 vs 10.2) from benches, shrine braziers and a mannequin with CanQuery
+  off, which the anti-cheat ground probe can't see → `scripts/standable_noquery.luau` (61 → 0).

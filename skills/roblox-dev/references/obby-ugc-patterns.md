@@ -137,6 +137,11 @@ themselves is in `ugc-items.md`.
     leave `Obby` mode before the fall kill (see Spinner knock below).
   - The owner unlocks an account with Unlock + Reset score in the admin panel. An agent writes the
     lock DataStore only with the owner's OK.
+    Even with the OK, the auto-mode classifier blocks an agent UpdateAsync on `AC_State_v1`
+    ("Security Weaken", 2026-10-19): don't work around it; the owner clicks Unlock.
+  - HighJump / Hover in the lobby (Mode AFK/Lobby) whose peak is over decor: the player stood on a
+    part with CanCollide on and CanQuery off, invisible to the ground probe. Run
+    `scripts/standable_noquery.luau` (must return 0) and set CanQuery = true on what it lists.
 - **Non-Required platforms are stepping stones** (fixed 2026-10-15). Example: Stage10 P18, a tall
   truss climbed from P17. The owner jumped from its top straight onto the checkpoint, skipping P19,
   and got a `CheckpointSkip` (observed 16, allowed 17).
