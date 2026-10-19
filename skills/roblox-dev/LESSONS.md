@@ -288,3 +288,8 @@ Format: `YYYY-MM-DD [project] rule → why → how`. Fold stable techniques into
   Ears shop card meant digging the old card scripts (wrap.py, make.js) out of a subagent transcript
   → they now live in `ugc/shop_cards/tools/`. When a mesh changes, re-render its card and
   re-upload it with the owner's OK, then swap `GameConfig.Catalog[].image`.
+- 2026-10-19 — When a mesh changes, grep every place its art is used, not just the shop card → the
+  crown/kitten refit also touched three store thumbnails (n2/n3/n5) and a 2.7× "_hd" cut; find them with
+  `grep <slug> media/compose/thumbs.html`. Headless-Chrome thumbnail renders can leave a dark,
+  unpainted tile when a huge filtered `<img>` doesn't finish in the virtual-time budget (n2 came out
+  with a 640×60 dark bar in the corner); look at every render, and re-run to fix a flaked one.
