@@ -41,6 +41,8 @@ themselves is in `ugc-items.md`.
   - Raising a **daily** cap also raises the **hourly** peak: ads pace by cooldown, not by day (50 Points
     ads x 80 at a 20 s cooldown = 4,000 Gax in ~17 min, 2026-10-19). Check cooldown x cap against the
     rolling hour, and offer a GameConfig-only fix (a longer ad cooldown) beside the owner-side AC raise.
+    The owner picked the cooldown (2026-10-19: Points 144 s = 25/h). A long cooldown needs a countdown:
+    `StartAd` returns `wait` with COOLDOWN and the toast says "Next one in m:ss!", never a vague retry.
 - **Sale price** (owner 2026-10-19): a catalog item gets `wasPrice` (> `price`). The server charges
   `price` only; `GetShop` passes `wasPrice` (0 = none), `UIBus.parseItems` reads it, and the card shows
   a red `.CardBadge.Sale` "SALE" pill (above Soon/Goal, below Owned) plus `price.sale` RichText
