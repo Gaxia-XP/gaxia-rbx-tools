@@ -76,6 +76,15 @@ Learned on "Free UGC Obby + AFK" (project `obby-for-robux`, scripts under its `u
   heredocs here collapse `\\`. A script written by PowerShell `Set-Content -Encoding utf8` gets a
   BOM, so exec it with `open(..., encoding="utf-8-sig")`.
 
+### Hair (first try 2026-10-20, Xmas concepts)
+- Hair is the hardest procedural item. Round 1 came out 5-6.5/10. The failures were locks shaped as flat
+  "cards" or leaf "petals" (an artichoke rosette), a rolled "shelf" collar where the up-do met the hanging hair,
+  a blocky slab on the back, and bake smears across the strand grooves.
+- Brief locks as tapered, rounded clumps with staggered tips that overlap. Give the back view as much care as the
+  front. Budget 2+ critique and revise rounds, and show the owner both hero and back views side by side.
+- Ornaments (clips, toys, ice) are joined into the one Hair mesh, sunk 20-30% into a lock and sized like clips
+  (0.12-0.35 stud). Under 4k tris, roughly 750 go to ornaments.
+
 ## Blender mesh with UV texture into Studio
 **Preview, no upload (session only):**
 1. Export verts, faces and loop UVs from Blender to JSON. Map axes to Roblox as (−x, z, y),
