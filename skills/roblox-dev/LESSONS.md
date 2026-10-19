@@ -262,3 +262,6 @@ Format: `YYYY-MM-DD [project] rule → why → how`. Fold stable techniques into
   asset-delivery → Decal XML → Image id; e.g. obby `ugc/shop_cards/upload_cards.mjs`). To verify in
   Edit, `ContentProvider:PreloadAsync` in `script run` returns while still `Loading`: poll
   `GetAssetFetchStatus` with `task.wait` until it says `Success`.
+- 2026-10-19 — Overflowing card rows: Left-align, offset paddings, canvas sized from the card edges
+  → a centred row with scale paddings hid 2 cards on the left and cut the last one, and auto
+  canvas was 237 px short → gameplay-and-ui "Horizontal card rows".

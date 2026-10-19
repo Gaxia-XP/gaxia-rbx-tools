@@ -170,3 +170,18 @@ Use open-source libraries rather than hand-rolled ones: Signal, Trove, Timer and
 - Not on PC: the desktop PlayerList (leaderboard) sits at the top-right, so a top-right rail would hide under it.
 - **Rows of two, grouped by purpose** (owner 2026-10-19, replaced 3-per-row): Gax pill (full row) / Earn+Rebirth / Gift+Daily / AFK+Music. Rail 157×340 design units (button 70, gap 17, row gap 20): `.RailBtn` width 70/157, row padding 17/157, `.RailRow` height 70/340, `#CoinSlot` (1,1). On touch the left rail keeps the Gax rows (157×160) and the rewards + menu rows move to a 157×160 `RightRail`; toasts sit left of it (X 0.795, Y 0.38) so the lower half stays free for stick and jump.
 - Save every rail rule you replace as JSON on the sheet first (`OrigRules_<what>_<date>`) and look up moved buttons by name (`FindFirstChild(name, true)`), never by a row path.
+
+### Horizontal card rows in a ScrollingFrame (owner: "scroll จนสุดแล้วดูได้ทั้งหมดแค่นี้", 2026-10-19)
+- **Never centre an overflowing row.** With `HorizontalAlignment = Center` and more cards than fit,
+  the row spills off both ends and the left cards can't be scrolled to: the first two shop cards
+  were unreachable. Use `Left` alignment.
+- **No scale paddings inside a canvas.** A `UIListLayout.Padding` or `UIPadding` scale is a fraction
+  of the canvas, so `AutomaticCanvasSize X` came out short: 1,632 px for a 1,869 px row, and the last
+  card was cut. Use offset paddings.
+- **Size the canvas yourself.** After the cards render (`task.defer` + one frame, and again on
+  `AbsoluteSize` change), set `AutomaticCanvasSize = None` and
+  `CanvasSize = UDim2.fromOffset(maxCardRight + pad, 0)`. A Y scale here resized the
+  aspect-limited cards: Y 1 → 515 px tall, so 393 px cards instead of 251.
+- **Test it in Edit.** Clone the sample card up to 3, 7 and 9 cards, measure each card's right edge
+  against `AbsoluteCanvasSize`, then destroy the clones. Properties you set in `script run` write the
+  base value; `GetStyled(prop)` shows what the sheet applies.
