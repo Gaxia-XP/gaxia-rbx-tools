@@ -274,3 +274,8 @@ Format: `YYYY-MM-DD [project] rule → why → how`. Fold stable techniques into
 - 2026-10-19 — Anything players can stand on must be queryable → the owner jumped around the lobby
   and got 7 HighJump flags (11 vs 10.2) from benches, shrine braziers and a mannequin with CanQuery
   off, which the anti-cheat ground probe can't see → `scripts/standable_noquery.luau` (61 → 0).
+- 2026-10-19 — Decode a PlatformSkip into the hop it implies before calling it a cheat → Stage05
+  "9 vs 6" was a Jump Coil hop onto the pumpkin lid (owner: a coil perk → `skipAllowJump`), and
+  Stage25 "9 vs 3" was a plain jump P02 → P09 with rise 7.9 > SkipReachUp 7.5 → see "Real rise
+  reach" in obby-ugc-patterns. Loosening edits are classifier-blocked, so hand the owner a
+  `docs/patch-*.md`.

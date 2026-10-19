@@ -151,6 +151,17 @@ themselves is in `ugc-items.md`.
     checkpoint, `exitNeed` drops to `a`.
   - When you add a truss, ledge or side platform, run the probe and check that the change is at
     most about 1 ordinal.
+- **Jump buffs get their own allowance** (owner, 2026-10-19: "a Jump Coil shortcut is a perk").
+  `Platform.skipAllowJump` = the reach with the largest `Config.Buffs` jump (rise ×2, XZ ×√2), and
+  `Sequence` uses it while `ctx.buff.jump > 1`. Stage05: P04/P05 → the pumpkin lid P09.
+- **Real rise reach is above `SkipReachUp` 7.5.** The owner hopped Stage25 P02 → P09 (rise 7.9,
+  JumpHeight 7.2, no coil), skipping a whole gear lap: "9 vs 3" three times. A spiral whose lap
+  rise is ≤ ~8 next to a big base invites this.
+  - Before blaming a cheat, compute the rise and gap of the hop the flag implies (from
+    `seqOrdinal` to the ordinal reached).
+  - Raising the limit, or crediting the hop with an authored attribute (`ShortcutTo` =
+    PlatformIndex), is classifier-blocked ("Security Weaken"). Write the patch to
+    `docs/patch-*.md` with a verify one-liner, and the owner pastes it.
 
 ## Obby layout
 - **v2 layout (owner, 2026-10-16): 50 stages, 15 per ring lap, rebuilt from scratch.** A spiral of radius 260 rising 70 studs per lap; each stage is a 24° arc (~109 studs) of 4–9 pieces ending on a 16×16 `CheckpointPad` (plain Part, untagged) with the invisible `Checkpoint` trigger 0.9 under its top. Stage models carry `StageId`, `Zone` (= lap, 1–4), `Difficulty` (Easy 1–10, Medium 11–25, Hard 26–50), `Gen = "v2"`.
