@@ -514,6 +514,14 @@ themselves is in `ugc-items.md`.
 
 ## Libraries and code
 - Use ProfileStore for data, plus Signal, Trove and Timer. Write anti-cheat custom.
+- ProfileStore session lock: one account in two servers is only resolved by MessagingService
+  (`PS_<session>`, which did not reach between a Studio test and a live server, 2026-10-19) or the
+  300 s autosave, so both copies play on and the stale one is discarded. Add a lock watchdog in the
+  data service: every 15 s, uncached `GetAsync` of the key; `ForceLoadSession` from another server →
+  run the release hooks + `EndSession` (newest join wins); `ActiveSession` not this PlaceId/JobId/
+  `SessionLoadCount` → same release, ProfileStore refuses the stale write. Guard one read in flight
+  per profile and one release per profile. Studio Play with API access uses the REAL save and takes
+  the live lock. Read `MetaData` of the key in `script run` to see who holds it.
 - Code style: `--!strict`, typed, header comment per script, `const` where possible, pooled
   effects.
 - `playtest run` shares its VM with the server, so `require` works there. `script run` runs in

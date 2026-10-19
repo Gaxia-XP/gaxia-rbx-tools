@@ -268,3 +268,6 @@ Format: `YYYY-MM-DD [project] rule → why → how`. Fold stable techniques into
 - 2026-10-19 — A styled ScrollingFrame's canvas: the script owns CanvasSize and refits each frame until the
   cards are sized → the first fit ran before the sheet sized the cards (0 px wide), and the sheet's
   AutomaticCanvasSize rule overrode the script → see gameplay-and-ui "Horizontal card rows".
+- 2026-10-19 — Don't trust ProfileStore alone to kick a second session quickly → the owner played
+  in Studio Play and live at once, unkicked, data drifting (the key's ActiveSession = Studio, JobId "")
+  → DataService lock watchdog (15 s GetAsync, newest join wins); obby-ugc-patterns "Libraries and code".
