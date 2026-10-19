@@ -293,13 +293,13 @@ Format: `YYYY-MM-DD [project] rule → why → how`. Fold stable techniques into
   `grep <slug> media/compose/thumbs.html`. Headless-Chrome thumbnail renders can leave a dark,
   unpainted tile when a huge filtered `<img>` doesn't finish in the virtual-time budget (n2 came out
   with a 640×60 dark bar in the corner); look at every render, and re-run to fix a flaked one.
-- 2026-10-19 — Body-part icons (a tap hand): don't freehand coordinates; fan out designers + judges →
-  three solo attempts were rejected ("deformed", then "feels like a middle finger": a back-of-hand pose
-  with a lobe on BOTH sides of the raised finger reads as a middle finger). A workflow with 4 designers
-  on different poses (each rendering on a preview harness at 540 px upright and at 120-190 px rotated on
-  the CLAIM button, 4+ rounds), then 2 judges scoring from the PNGs, converged: both picked the
-  PALM-SIDE ☝ pose, with the index at the outer edge and the thumb with a nail folded across the curled fingers.
-  Then grep every layout using the icon, re-render them all, and recopy the store finals.
+- 2026-10-19 — Icons of real-world things (a tap hand): image-search the real icon genre first, show
+  the owner ONLY the icon → 4 freehand or emoji-based hands were rejected ("deformed", "middle finger",
+  and a judge-picked palm-side ☝ "ไม่ผ่าน", didn't pass). The owner: "don't only look at emoji, find click icons".
+  Google Images "click hand icon" and "tap hand icon game ui" showed the convention: a short thick index,
+  curled-finger tops stepping down, the thumb out with a V gap, a big round fist, often a WHITE GLOVE with a
+  rolled cuff (approved). Measure proportions from references, and present 2-3 numbered options as
+  big, real-size and on-button renders. Re-render the full art only after the owner says it passes.
 - 2026-10-19 — Headless-Chrome screenshots flake (unpainted dark tiles) → make the render script take
   two renders and accept only when they match pixel for pixel (media/compose/render.sh does; max 5
   tries); checking by eye missed n4's small corner tile.
