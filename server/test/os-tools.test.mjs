@@ -3,6 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
 import { studioWindowPicker, pickedWindow, captureStudioWindow, screenshotDiff } from "../os-tools.mjs";
 
 const b64 = (s) => Buffer.from(s, "utf8").toString("base64");
@@ -37,6 +38,32 @@ test("studioWindowPicker: enumerates windows by the place name from the environm
   assert.match(ps, /IsStudio\(h\)/, "only windows of a Roblox Studio process");
   assert.match(ps, /return \(exact\.Count > 0 \? exact : loose\)\.ToArray\(\)/, "exact titles win outright");
   assert.doesNotMatch(ps, /\$\{/, "no unfilled template slots");
+});
+
+test("studioWindowPicker: a local file's path title counts as the exact title", () => {
+  const ps = studioWindowPicker("W32");
+  assert.match(ps, /public static bool IsExact\(string t, string full\)/);
+  assert.match(ps, /if \(IsExact\(t, full\)\) \{ if \(IsStudio\(h\)\) exact\.Add\(h\); \}/);
+});
+
+// Runs the picker's C# in real PowerShell (Windows only): the title rules, not the window list.
+test("studioWindowPicker: IsExact title rules, compiled", { skip: process.platform !== "win32" }, () => {
+  const ps = studioWindowPicker("W32X");
+  const addType = ps.slice(ps.indexOf("Add-Type @\""), ps.indexOf("\"@") + 2);
+  const sep = String.fromCharCode(92);
+  const full = "Bench.rbxl - Roblox Studio";
+  const cases = [
+    [full, true],
+    [["C:", "dev", "q", full].join(sep), true],
+    ["/home/me/" + full, true],
+    ["MyBench.rbxl - Roblox Studio", false],
+    ["Bench.rbxl - Roblox Studio (2)", false],
+    ["", false],
+  ];
+  const lines = cases.map(([t], i) => `Write-Output ("R${i}=" + [W32X]::IsExact('${t.replace(/'/g, "''")}', '${full}'))`);
+  const r = spawnSync("powershell", ["-NoProfile", "-Command", `$ErrorActionPreference = 'Stop'\n${addType}\n${lines.join("\n")}`], { encoding: "utf8", windowsHide: true, timeout: 60_000 });
+  assert.equal(r.status, 0, r.stderr);
+  cases.forEach(([t, want], i) => assert.match(r.stdout, new RegExp(`R${i}=${want ? "True" : "False"}`), JSON.stringify(t)));
 });
 
 test("studioWindowPicker: falls back to the Studio process using the most memory", () => {

@@ -283,6 +283,15 @@ public static class ${cls} {
         catch { return false; }
     }
     public static string Kind = "none";
+    // A place opened from a local file is titled with the file's full path:
+    // "C:/dev/x/Name.rbxl - Roblox Studio" (with backslashes), while its place name is
+    // "Name.rbxl". That title ends in the exact title right after a path separator.
+    public static bool IsExact(string t, string full) {
+        if (t == full) return true;
+        if (t.Length <= full.Length || !t.EndsWith(full, StringComparison.Ordinal)) return false;
+        char sep = t[t.Length - full.Length - 1];
+        return sep == (char)92 || sep == '/';
+    }
     // The exact-title windows, else the prefix matches; in z-order (topmost first).
     public static IntPtr[] ForPlace(string place) {
         var exact = new List<IntPtr>();
@@ -291,7 +300,7 @@ public static class ${cls} {
         EnumWindows(delegate (IntPtr h, IntPtr l) {
             if (!IsWindowVisible(h)) return true;
             string t = Title(h);
-            if (t == full) { if (IsStudio(h)) exact.Add(h); }
+            if (IsExact(t, full)) { if (IsStudio(h)) exact.Add(h); }
             else if (t.StartsWith(place, StringComparison.Ordinal) && t.Contains("Roblox Studio") && IsStudio(h)) loose.Add(h);
             return true;
         }, IntPtr.Zero);
