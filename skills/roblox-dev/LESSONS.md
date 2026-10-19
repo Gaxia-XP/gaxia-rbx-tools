@@ -293,3 +293,8 @@ Format: `YYYY-MM-DD [project] rule → why → how`. Fold stable techniques into
   `grep <slug> media/compose/thumbs.html`. Headless-Chrome thumbnail renders can leave a dark,
   unpainted tile when a huge filtered `<img>` doesn't finish in the virtual-time budget (n2 came out
   with a 640×60 dark bar in the corner); look at every render, and re-run to fix a flaked one.
+- 2026-10-19 — Hand-drawn SVG icons: one smooth silhouette, compared at real size → the store-art tap
+  hand was built from stacked rounded rects (stair-step fist, stick thumb poking out) and the owner
+  called it weird. Redraw as ONE outline path (finger + fist bumps), add detail with short creases,
+  render 2–3 variants on a scratch page at 520 px and at the real 120–190 px, pick, then re-render
+  EVERY layout that uses the icon (`grep svgHand thumbs.html`) and recopy the store finals.
