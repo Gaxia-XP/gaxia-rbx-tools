@@ -284,3 +284,7 @@ Format: `YYYY-MM-DD [project] rule → why → how`. Fold stable techniques into
   envelope passed. Measured hair over the head top at the centre: p50 0.26, thick 0.41, max 0.53. A
   rigid item then floats 0.16–0.31 on a bald head, which is unavoidable, so show the owner bald/p50/thick
   renders. The Hat box (Slender 1.78 wide, 1.2 above) caps lift and tilt.
+- 2026-10-19 — Keep asset pipelines in the project, not the session scratchpad → refreshing the Cat
+  Ears shop card meant digging the old card scripts (wrap.py, make.js) out of a subagent transcript
+  → they now live in `ugc/shop_cards/tools/`. When a mesh changes, re-render its card and
+  re-upload it with the owner's OK, then swap `GameConfig.Catalog[].image`.
