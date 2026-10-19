@@ -178,9 +178,15 @@ Use open-source libraries rather than hand-rolled ones: Signal, Trove, Timer and
 - **No scale paddings inside a canvas.** A `UIListLayout.Padding` or `UIPadding` scale is a fraction
   of the canvas, so `AutomaticCanvasSize X` came out short: 1,632 px for a 1,869 px row, and the last
   card was cut. Use offset paddings.
-- **Size the canvas yourself.** After the cards render (`task.defer` + one frame, and again on
-  `AbsoluteSize` change), set `AutomaticCanvasSize = None` and
-  `CanvasSize = UDim2.fromOffset(maxCardRight + pad, 0)`. A Y scale here resized the
+- **Size the canvas yourself, and take CanvasSize out of the sheet.** Two traps showed up in the owner's Play
+  (2026-10-19). First, the sheet sizes freshly cloned cards several frames late: they are 0 wide for the
+  first 2+ frames, so a one-frame `task.defer` fit measured 106 px. Second, a sheet rule that
+  sets `AutomaticCanvasSize`/`CanvasSize` is re-applied after the script's value, which puts the short
+  automatic size back. Fix: the sheet keeps only Size/ScrollingDirection on the frame. After a render,
+  refit every frame (`AutomaticCanvasSize = None`,
+  `CanvasSize = UDim2.fromOffset(maxCardRight + pad, 0)`) until every card is wider than 0 and the
+  width has held for 3 frames, capped at 2 s. Card `AbsoluteSize` signals did not fire for the
+  style resize. A Y scale here resized the
   aspect-limited cards: Y 1 → 515 px tall, so 393 px cards instead of 251.
 - **Test it in Edit.** Clone the sample card up to 3, 7 and 9 cards, measure each card's right edge
   against `AbsoluteCanvasSize`, then destroy the clones. Properties you set in `script run` write the

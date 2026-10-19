@@ -265,3 +265,6 @@ Format: `YYYY-MM-DD [project] rule → why → how`. Fold stable techniques into
 - 2026-10-19 — Overflowing card rows: Left-align, offset paddings, canvas sized from the card edges
   → a centred row with scale paddings hid 2 cards on the left and cut the last one, and auto
   canvas was 237 px short → gameplay-and-ui "Horizontal card rows".
+- 2026-10-19 — A styled ScrollingFrame's canvas: the script owns CanvasSize and refits each frame until the
+  cards are sized → the first fit ran before the sheet sized the cards (0 px wide), and the sheet's
+  AutomaticCanvasSize rule overrode the script → see gameplay-and-ui "Horizontal card rows".
