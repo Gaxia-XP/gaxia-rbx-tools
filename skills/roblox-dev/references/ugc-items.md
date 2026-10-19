@@ -82,6 +82,13 @@ Learned on "Free UGC Obby + AFK" (project `obby-for-robux`, scripts under its `u
   a blocky slab on the back, and bake smears across the strand grooves.
 - Brief locks as tapered, rounded clumps with staggered tips that overlap. Give the back view as much care as the
   front. Budget 2+ critique and revise rounds, and show the owner both hero and back views side by side.
+- Judge hair only side by side with best-selling catalog thumbnails (`vs_refs.png`), never in a vacuum. Round-1
+  self-reports of "top-seller quality" were 5/10 against refs; the owner said "nobody would want it free".
+- Technique test (2026-10-20): Blender hair curves converted to mesh scored 3/10. Hand-authored layered strand cards
+  (bmesh, ~100+ tapered cards) reached 6/10 after 2 rounds and plateaued: a helmet dome, a stencilled sheen and a
+  straight hem. Treat ~6/10 as the procedural ceiling at 4k tris; offer the owner an artist or easier items.
+- Guard renders against empty frames (one test shipped an all-black 1024 catalog.png). Check the max pixel value
+  > 10 before judging.
 - Ornaments (clips, toys, ice) are joined into the one Hair mesh, sunk 20-30% into a lock and sized like clips
   (0.12-0.35 stud). Under 4k tris, roughly 750 go to ornaments.
 
