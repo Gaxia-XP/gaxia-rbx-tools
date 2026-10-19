@@ -1,6 +1,21 @@
-# Roblox MCP (v7.14.4)
+# Roblox MCP (v7.14.5)
 
 🇬🇧 [English README](README.md)
+
+### v7.14.5 — skill `roblox-dev`: playbook จากเกม Free UGC Obby + AFK
+
+- **ขั้นตอนทำ feature/แก้ defect (`references/workflow.md`):** Step 1–5 ตั้งแต่สำรวจ, design gate, brief, สร้าง, เขียนโค้ด, ผ่าน gate จนรายงาน งานจะ "เสร็จ" ได้ต้องผ่าน gate ของ Step 5 พร้อมหลักฐาน
+- **quality gates (`references/quality-gates.md`):** z-fighting, จุดต่อ flush, mesh ผิวเรียบ, การ publish mesh, UI inset, การเซฟ place พร้อมสคริปต์เช็กใน `references/scripts/` (เช่น `zfight_parts`, `joint_check`, `mesh_overlap_check`, `route_clearance`, `scene_health`)
+- **ไฟล์ใหม่ `references/obby-ugc-patterns.md`:** ระบบแต้ม, anti-cheat แบบล็อกการแลกรางวัล, ตารางระยะช่องว่าง, ด่านน้ำ, LaunchPad/Updraft, ร้านค้า
+- **ไฟล์ใหม่ `references/ugc-items.md`:** ค่าธรรมเนียมและข้อจำกัด, accessory จาก Blender พร้อม texture, อัปโหลดในนามกลุ่มโดยไม่ใช้ Open Cloud, handle ของ accessory, เสื้อ/กางเกง classic, พื้นหลัง
+- **ไฟล์ใหม่อื่นๆ:**
+  - `references/gameplay-and-ui.md`: ระบบแข่งแบบ server เป็นผู้ตัดสินและ HUD
+  - `references/side-view-games.md`: เกมมุมข้าง 2.5D (1v4 แบบไล่จับ, obby co-op 2 คน)
+  - `references/studio-gotchas.md`: รูปแบบและข้อจำกัดของ tool
+  - `references/roblox-official-skills.md`: ควรโหลดสกิล rbx-* ของ Roblox ตัวไหนเมื่อไร
+- **`persistent-meshes.md`:** CreateAssetAsync ใช้ได้อีกครั้ง และวิธีอัปโหลด part จาก `mesh` ใหม่ในนามกลุ่ม
+- **กฎใหม่ใน SKILL.md:** เงินและการ publish ต้องได้คำ OK ทีละรายการ, มาตรฐานคุณภาพ, ห้ามยุ่งกับเกมที่เจ้าของกำลังเล่น
+- **บทเรียนใหม่ใน `LESSONS.md`:** ธีมตามเทศกาล (แสงที่ย้อนได้ + ของตกแต่งติด tag), layout lobby ตามแกน, โบนัสกลุ่ม/โฆษณา +10%, ตัวสร้างด่านวงแหวน 50 ด่าน และอื่นๆ (#94)
 
 ### v7.14.4 — skill `roblox-dev`: ขั้นตอนผลิตเกมแบบมี gate, สไตล์ Soft Facet, บทเรียน Cooking Battle
 
