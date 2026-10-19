@@ -293,8 +293,13 @@ Format: `YYYY-MM-DD [project] rule → why → how`. Fold stable techniques into
   `grep <slug> media/compose/thumbs.html`. Headless-Chrome thumbnail renders can leave a dark,
   unpainted tile when a huge filtered `<img>` doesn't finish in the virtual-time budget (n2 came out
   with a 640×60 dark bar in the corner); look at every render, and re-run to fix a flaked one.
-- 2026-10-19 — Hand-drawn SVG icons: one smooth silhouette, compared at real size → the store-art tap
-  hand was built from stacked rounded rects (stair-step fist, stick thumb poking out) and the owner
-  called it weird. Redraw as ONE outline path (finger + fist bumps), add detail with short creases,
-  render 2–3 variants on a scratch page at 520 px and at the real 120–190 px, pick, then re-render
-  EVERY layout that uses the icon (`grep svgHand thumbs.html`) and recopy the store finals.
+- 2026-10-19 — Body-part icons (a tap hand): don't freehand coordinates; fan out designers + judges →
+  three solo attempts were rejected ("deformed", then "feels like a middle finger": a back-of-hand pose
+  with a lobe on BOTH sides of the raised finger reads as a middle finger). A workflow with 4 designers
+  on different poses (each rendering on a preview harness at 540 px upright and at 120-190 px rotated on
+  the CLAIM button, 4+ rounds), then 2 judges scoring from the PNGs, converged: both picked the
+  PALM-SIDE ☝ pose, with the index at the outer edge and the thumb with a nail folded across the curled fingers.
+  Then grep every layout using the icon, re-render them all, and recopy the store finals.
+- 2026-10-19 — Headless-Chrome screenshots flake (unpainted dark tiles) → make the render script take
+  two renders and accept only when they match pixel for pixel (media/compose/render.sh does; max 5
+  tries); checking by eye missed n4's small corner tile.
