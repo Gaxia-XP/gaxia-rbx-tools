@@ -257,3 +257,8 @@ Format: `YYYY-MM-DD [project] rule → why → how`. Fold stable techniques into
 - 2026-10-19 — Put real items before coming-soon items in the one client sort → six 9,800 "Soon"
   items under a 20,000 real item hid it from the shop's first screen, the stock board and the auto-goal
   → `UIBus.parseItems` sort key `assetId ~= 0` first (obby-ugc-patterns "Shops and UI").
+- 2026-10-19 — Group image uploads without python: port the Open Cloud Decal flow to node (fetch +
+  FormData: POST assets/v1/assets with creationContext.creator.groupId, poll operations, then
+  asset-delivery → Decal XML → Image id; e.g. obby `ugc/shop_cards/upload_cards.mjs`). To verify in
+  Edit, `ContentProvider:PreloadAsync` in `script run` returns while still `Loading`: poll
+  `GetAssetFetchStatus` with `task.wait` until it says `Success`.
