@@ -279,3 +279,8 @@ Format: `YYYY-MM-DD [project] rule → why → how`. Fold stable techniques into
   Stage25 "9 vs 3" was a plain jump P02 → P09 with rise 7.9 > SkipReachUp 7.5 → see "Real rise
   reach" in obby-ugc-patterns. Loosening edits are classifier-blocked, so hand the owner a
   `docs/patch-*.md`.
+- 2026-10-19 — Fit head UGC to the THICK hair envelope, not p50 → round 1 tuned to p50 and reviewers
+  failed all 3 items (thick hair buried the crown band, the ears and a kitten paw); round 2 at the thick
+  envelope passed. Measured hair over the head top at the centre: p50 0.26, thick 0.41, max 0.53. A
+  rigid item then floats 0.16–0.31 on a bald head, which is unavoidable, so show the owner bald/p50/thick
+  renders. The Hat box (Slender 1.78 wide, 1.2 above) caps lift and tilt.
