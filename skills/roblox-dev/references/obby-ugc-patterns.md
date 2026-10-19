@@ -162,6 +162,16 @@ themselves is in `ugc-items.md`.
   - Raising the limit, or crediting the hop with an authored attribute (`ShortcutTo` =
     PlatformIndex), is classifier-blocked ("Security Weaken"). Write the patch to
     `docs/patch-*.md` with a verify one-liner, and the owner pastes it.
+  - The owner instead chose to close it in the level (2026-10-19). `Stage25.ShortcutGuard` is a
+    clone of the published gear mesh, stood upright on P09's rim facing P02. Its centre is 2.5 out
+    from P09's centre and 2 above P09's top, so a jumper would need about 10+ studs of rise.
+    - It is not a platform: no ObbyPlatform tag, no Required / PlatformIndex attributes.
+    - It doesn't touch any tops or gaps, and the normal arrive and leave directions stay clear.
+    - Turn it 10° about its own face normal: placed exactly, its bounding-box side lands
+      coplanar with P09's side (a `zfight_parts` meshCandidate).
+- `script run` that does `require(folder:Clone().X)` can trip the `remote_code` guard ("requires
+  something that is not an Instance path"), and the owner declined it. Don't approve it. Skip the
+  ZoneData rebuild when the change adds no platform, or ask the owner to run the one-liner.
 
 ## Obby layout
 - **v2 layout (owner, 2026-10-16): 50 stages, 15 per ring lap, rebuilt from scratch.** A spiral of radius 260 rising 70 studs per lap; each stage is a 24° arc (~109 studs) of 4–9 pieces ending on a 16×16 `CheckpointPad` (plain Part, untagged) with the invisible `Checkpoint` trigger 0.9 under its top. Stage models carry `StageId`, `Zone` (= lap, 1–4), `Difficulty` (Easy 1–10, Medium 11–25, Hard 26–50), `Gen = "v2"`.
