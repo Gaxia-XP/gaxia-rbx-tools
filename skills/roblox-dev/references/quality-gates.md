@@ -166,6 +166,11 @@ AABBs because decor is CanQuery-false and a box query returns nothing.
     flat fill, a darker lower band, a white highlight. Keep them as helpers in the composite
     (`svgHand()`, `svgSparkle()` ...), and grep the template for pictographs before rendering.
     Reviewers count any emoji as a fail. If Edge is missing, Chrome renders the same.
+    The approved tap hand is a white cartoon glove with a rolled cuff (the game-UI tutorial hand), 2026-10-19.
+  - **No small numbers on store art** (owner 2026-10-19: "+20 Gax / MIN" looks tiny and puts players off).
+    Leave out earn rates, per-tick amounts and hours-needed, and use true claims with no number ("PLAY OR AFK!",
+    "EARN GAX WHILE AFK"). Big true numbers such as the item price stay. Never print a false figure, and
+    don't imply "unlimited" or "nonstop" when there's a cap.
   - **Hero avatar holding a long item:** render the blade diagonal, away from the head and wings, so
     it reads as a sword at 25% size. Held straight up from a fist aimed at the camera, a katana read
     as an antenna (2026-10-19). Check the hero at about 350 px tall before composing.
