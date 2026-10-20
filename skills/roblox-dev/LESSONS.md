@@ -322,3 +322,10 @@ Format: `YYYY-MM-DD [project] rule → why → how`. Fold stable techniques into
   process window title reads "Error". Don't click the dialog: tell the owner, prepare the code in a
   project file, wait in the background for the place title to come back (`tasklist //V`), re-attach to
   the NEW studio id, then check that the last unsaved edits survived before building on them.
+- 2026-10-21 — "Players join but leave fast" → read the place's own session log before advising:
+  in Edit, `DataStoreService:GetDataStore("PlaySession_v1")` `ListKeysAsync` + `GetAsync` (works
+  without Play), skip the owner's id and `studio` records, then look at seconds, the first 60 s of
+  events (mode/travel/cp/fall) and the last event before leaving. Sessions of exactly ~900 s are the
+  AFK auto-rejoin, not quits. Say how small the sample is, and that same-minute twin sessions may be
+  the owner's test accounts. `ListDataStoresAsync` shows which stores exist (an empty `Stock_v1` =
+  nobody has redeemed yet).
