@@ -191,3 +191,9 @@ Use open-source libraries rather than hand-rolled ones: Signal, Trove, Timer and
 - **Test it in Edit.** Clone the sample card up to 3, 7 and 9 cards, measure each card's right edge
   against `AbsoluteCanvasSize`, then destroy the clones. Properties you set in `script run` write the
   base value; `GetStyled(prop)` shows what the sheet applies.
+
+## Emoji → drawn UI icon (obby-for-robux, 2026-10-20)
+- Emoji render differently on each platform and break the owner's no-emoji rule. Draw the icon as an SVG in the game palette, using the sheet's Iron outline colour with a thick stroke so it reads at 44 px.
+- Render the option sheet with headless Chrome, showing each icon on the real button colours (Off and On) at 72 px and 44 px. Get one option approved, together with the upload OK.
+- Render the chosen icon to a transparent 512 PNG (`--default-background-color=00000000`). Upload it as a group Decal and resolve the image id: `art/ui-icons/upload_icons.mjs`, a copy of the shop-card uploader.
+- In the GUI, add an ImageLabel child to the button (structure only, plus a tag) and a sheet rule `.Btn > .Icon` with Size 1,1, ScaleType Fit and ZIndex above the button. Set the button's text string to "", and also fix every hint string that quoted the emoji.
