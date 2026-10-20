@@ -480,6 +480,15 @@ themselves is in `ugc-items.md`.
     `data.unlocks[name] = true` → Save → give. Points unlocks are not Game Passes.
   - Place it on the pad's free side, clear of the arch pumpkins (pad-local x 5.5, z −0.8,
     4.4 wide here), and check it from the approach view.
+  - **Touch, not prompts (owner, 2026-10-21):** the two ProximityPrompts are archived
+    (`ServerStorage.Archive_CoilPrompts`, `OrigParent`), `Pedestal.CanTouch = true`
+    (`OrigCanTouch`). The client `HUD.CoilController` opens a choice popup (`Screen.CoilDim`,
+    Robux row + Gax row) on a Pedestal touch by the local character, once per approach: the
+    stand re-arms after the player walks 8 studs away, and the popup closes beyond 14 or once
+    the coil Tool shows up in the Backpack. An owned coil gives a toast instead. Both buttons
+    call `BuyCoil(stand, "Robux" | "Gax")`; the server checks the tag, `IsDescendantOf(workspace)`,
+    the throttle and the distance to the Pedestal (14 + `PassPromptSlack`). Prices on the
+    popup come from `GameConfig` and the client's `GetProductInfo`, as on the sign.
 - **Held buff items (coils):** Tools in `ServerStorage.Tools.<name>` with attribute `CoilBuff`.
   - Give to the Backpack now and to `StarterGear` for respawns. Watch the character's
     ChildAdded/ChildRemoved on the server (an equip replicates), not per-clone events.
