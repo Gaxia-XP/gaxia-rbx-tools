@@ -313,6 +313,13 @@ themselves is in `ugc-items.md`.
 - Terrain water does not flow: fill it with `FillBlock`.
 
 ## Mechanics (client-applied, server-trusted within limits)
+- **Players pass through each other** (owner 2026-10-21): `PlayerCollisionService` registers a
+  `Players` collision group that doesn't collide with itself and puts every character BasePart in it
+  (`GetDescendants` + `DescendantAdded`, since accessories, real body parts and `HazardHitbox` arrive
+  after CharacterAdded). Only parts still in `Default` move, so a future special group is kept. Map and
+  hazards stay in `Default`, so `Players`-vs-`Default` collision and Touched (kill bricks on the
+  `HazardHitbox`) still work. Check in a `playtest run`: every character part reports `Players`.
+  Before adding it, grep `CollisionGroup` and list `GetRegisteredCollisionGroups()` for existing groups.
 - **LaunchPad:** tag `LaunchPad`, attribute `LaunchVelocity` (Vector3). The client applies the
   ballistic arc from the pad top.
 - **Updraft:** tag `Updraft`, an invisible volume, attribute `Strength` (rise in studs/s). The

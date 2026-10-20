@@ -317,3 +317,8 @@ Format: `YYYY-MM-DD [project] rule → why → how`. Fold stable techniques into
   is alone → the server empties and shuts down as they leave, and the client shows error 279 "No
   response from server"; TeleportInitFailed never fires because the server-side init succeeded. Pick the
   same server only when another player stays (one not mid-rejoin), else teleport to any public server.
+- 2026-10-21 — Studio can die mid-session with "Device removed (0x887a0005)" (the GPU dropped it) →
+  the plugin stops polling (`studio status`: pluginConnected false, msSinceLastPoll climbing) and the
+  process window title reads "Error". Don't click the dialog: tell the owner, prepare the code in a
+  project file, wait in the background for the place title to come back (`tasklist //V`), re-attach to
+  the NEW studio id, then check that the last unsaved edits survived before building on them.
