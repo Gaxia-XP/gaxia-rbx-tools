@@ -580,3 +580,9 @@ themselves is in `ugc-items.md`.
 - Screenshots in this place: the camera is `CameraType Fixed`, so `view camera` does nothing. Set `workspace.CurrentCamera.CFrame` with `script run`, then `view screenshot`. A Team Create place shows NetworkClient and a Player in Edit; check `RunService:IsEdit()` before deciding Play is running.
 
 - **Studio vs live sale state (2026-10-20):** showing every real item as "Soon" in Studio confused the owner after a Free Limited went live. Show the real IsForSale everywhere. Block only the Studio *redeem* of a real asset (code LIVE_ONLY), because Studio uses the live stock store. Keep InitialStock equal to the units published on Roblox (GetProductInfo Remaining / CollectiblesItemDetails.TotalQuantity).
+
+- **Redeem audit log (2026-10-20):** log every committed redeem: who, item, Gax paid, balance after, time. Write it in the purchase-settle path, after the grant is saved, never at prompt time.
+  - One DataStore key with an atomic UpdateAsync, holding the newest N entries plus all-time totals, is enough for Limited-sized drops.
+  - Expose it as a read-only admin action and a panel tab.
+  - Studio shares the live stores, so test only the read path; never write test entries.
+  - Check who is admin LIVE. A group-owned game has no "creator", so an empty AdminUserIds list means no admin outside Studio.
