@@ -288,6 +288,12 @@ Format: `YYYY-MM-DD [project] rule → why → how`. Fold stable techniques into
   Ears shop card meant digging the old card scripts (wrap.py, make.js) out of a subagent transcript
   → they now live in `ugc/shop_cards/tools/`. When a mesh changes, re-render its card and
   re-upload it with the owner's OK, then swap `GameConfig.Catalog[].image`.
+- 2026-10-21 — "Put the new UGC in the shop" before it is published means a Soon card: a
+  `GameConfig.Catalog` entry (assetId 0, DEFAULT_PRICE) plus `ServerConfig.InitialStock`, and a card
+  image. A flat sprite item (an aura) needs no Blender re-render: crop the item's own transparent
+  catalog render (`renders/catalog_rgba.png`) to its alpha bbox and pad it to 512 the same way as
+  `make.js`. Without `image` the card shows the placeholder, so ask for the free card upload in the
+  same turn. Then check each new image with `ContentProvider:PreloadAsync` (Success).
 - 2026-10-19 — When a mesh changes, grep every place its art is used, not just the shop card → the
   crown/kitten refit also touched three store thumbnails (n2/n3/n5) and a 2.7× "_hd" cut; find them with
   `grep <slug> media/compose/thumbs.html`. Headless-Chrome thumbnail renders can leave a dark,
