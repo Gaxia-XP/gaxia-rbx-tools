@@ -556,6 +556,28 @@ themselves is in `ugc-items.md`.
     confirm ("Sure?" within 4 s), and a 1 s refresh for the h:mm:ss countdown.
   - Don't smoke-test it under the owner's account: with API access on it resets their real stage.
 
+## Leaderboards + top-1 dancers (owner, 2026-10-21)
+- 3 lobby boards (`Workspace.Map.Lobby.Leaderboards.LB_*`, tag `Leaderboard`, attr `Board`) rotate
+  9 stats every 10 s, All-time + Weekly (Monday 00:00 UTC). Server `LeaderboardService` feeds
+  `ReplicatedStorage.Leaderboards` StringValues `<Stat>_All/_Week` (JSON `[{u,n,v}]`, top 25).
+- Ordered stores use a separate prefix in Studio (`LB_studio_v1_`): Studio Play hits the real
+  DataStores, so owner tests and admin awards would land on the public boards.
+- Redeem-locked players: remove their keys (`RemoveAsync`, budget-checked) the first time a flush
+  sees the lock, not just stop writing. Skip the leave write on a stale-session release.
+- Top-1 dancer: server `LeaderboardRigService` builds R15 rigs
+  (`GetHumanoidDescriptionFromUserIdAsync` + `CreateHumanoidModelFromDescription`, works in Edit
+  mode for a quick test) into `ReplicatedStorage.LeaderboardRigs`, scripts stripped, no collision.
+  Client `LeaderboardDancers` clones the rig for the stat each board shows (`ShownStat` /
+  `ShownPeriod` attributes on the SurfaceGui), centred 2.5 studs in front of the Frame (boards are
+  ~2 studs apart, no room at the side), HRP anchored at HipHeight + HRP.Size.Y/2.
+  - Swap only when the #1 userId changes; keep the dancer when the shown feed is empty.
+  - Preload the dance (`ContentProvider:PreloadAsync`) instead of judging `track.Length` after a
+    few seconds (a slow client reads 0 and drops a valid dance).
+- Donate products (1/5/25/50/100/500/1000 R$): `data.donated` for the board, plus
+  `GameConfig.Donate.GaxPerRobux` (120) Gax through `PointsService.Award(..., "purchase")`:
+  `purchase` is in `AntiCheat.Config.Rate.ExemptSources`, so a 120,000 Gax grant can't trip the
+  earn-rate lock. Any other source name would.
+
 ## Libraries and code
 - Use ProfileStore for data, plus Signal, Trove and Timer. Write anti-cheat custom.
 - ProfileStore session lock: one account in two servers is only resolved by MessagingService

@@ -274,6 +274,12 @@ AABBs because decor is CanQuery-false and a box query returns nothing.
 - Fixes are money code: show them to the owner first.
 - The fix pattern: every product handler returns a boolean, and `false` (nothing given, e.g. a
   skip bought just before the last stage) returns `NotProcessedYet`, never `PurchaseGranted`.
+- **PurchaseGranted only after the save landed** (2026-10-21; lint said 0 issues and missed it):
+  record the PurchaseId inside the ProfileStore data in the same step as the grant (capped list),
+  keep an in-memory `processing[PurchaseId]` guard, then wait for a confirmed save
+  (`profile:Save()` + `OnAfterSave`, id present in `LastSavedData`) before returning
+  `PurchaseGranted`; a fire-and-forget `Save` + `PurchaseGranted` loses paid grants on a crash or a
+  stale-session release. Write any extra receipt store after that.
 - `script lint rules:["receipts"]` runs these checks on a current plugin. An old plugin answers
   "unknown command: asset_collect": grep by hand instead.
 - See `roblox-official-skills.md` for the full list, and for this game's first result.
