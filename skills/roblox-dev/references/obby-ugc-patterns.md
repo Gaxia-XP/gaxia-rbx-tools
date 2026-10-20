@@ -613,6 +613,22 @@ themselves is in `ugc-items.md`.
   `NewPlayer`, instant +50 welcome on the first course checkpoint, AFK-cap toast pointing at the
   courses, `LogOnboardingFunnelStepEvent` steps 1-7.
 
+## Stage reveal (owner, 2026-10-21)
+- Every obby shows only checkpoints 1-2 (plus start pads); the obby being run also shows its
+  checkpoint -2..+2. Lobby/AFK = 1-2 everywhere. LocalScript `StageReveal` moves hidden stage
+  models and their decor into a client-only `ReplicatedStorage.HiddenStages` folder, so the server,
+  the anti-cheat zones and other players are untouched.
+- Don't hide with LocalTransparencyModifier here: GhostPlatformClient and StageMechanicsFX already
+  drive LTM on platforms, and particles, lights and GUIs would stay visible.
+- StreamingEnabled is on: a streamed-out instance gets parent nil and streams back in under its
+  server parent, so re-check on ChildAdded (via task.defer) and drop hidden entries whose parent
+  left the folder instead of restoring them.
+- Decor is mapped to stages by StageId attribute or by name (StageNN, StageNN_*, ArchPumpkin_NN*,
+  <Course>NN, Island_<Course>NN, GraveIsle_NN). New per-stage decor must follow one of these, or it
+  stays visible.
+- Test the window in Edit with a pure copy of the classifier over the real children (hidden counts
+  per scenario) instead of Play: Studio Play uses the live save.
+
 ## Libraries and code
 - Use ProfileStore for data, plus Signal, Trove and Timer. Write anti-cheat custom.
 - ProfileStore session lock: one account in two servers is only resolved by MessagingService
