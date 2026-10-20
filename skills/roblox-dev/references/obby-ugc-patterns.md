@@ -578,6 +578,15 @@ themselves is in `ugc-items.md`.
   `purchase` is in `AntiCheat.Config.Rate.ExemptSources`, so a 120,000 Gax grant can't trip the
   earn-rate lock. Any other source name would.
 
+## Redeem proof sign (owner, 2026-10-21)
+- A competitor's "redeem" only gave a chance to roll the item; the owner was furious. Our redeem
+  must always hand over the exact item (PromptPurchase of that asset): no spins, tickets or odds.
+- `Workspace.Map.Lobby.RedeemFeed` (tag `RedeemFeedBoard`, SE lawn facing the plaza) shows "REAL
+  ITEMS. NO SPINS." + the newest claims. `RedeemFeedService` keeps `ReplicatedStorage.RedeemFeed`
+  (JSON `[{d,m,a,t}]`, newest 8), seeds from `RedeemLog.list` (retried) and shares claims across
+  servers with MessagingService topic `RedeemFeed`. Asset id 0 (Studio-simulated) is never shown and
+  Studio never publishes. Use one `os.time()` for the log and the feed, so the dedupe key matches.
+
 ## Libraries and code
 - Use ProfileStore for data, plus Signal, Trove and Timer. Write anti-cheat custom.
 - ProfileStore session lock: one account in two servers is only resolved by MessagingService
