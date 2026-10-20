@@ -197,3 +197,10 @@ Use open-source libraries rather than hand-rolled ones: Signal, Trove, Timer and
 - Render the option sheet with headless Chrome, showing each icon on the real button colours (Off and On) at 72 px and 44 px. Get one option approved, together with the upload OK.
 - Render the chosen icon to a transparent 512 PNG (`--default-background-color=00000000`). Upload it as a group Decal and resolve the image id: `art/ui-icons/upload_icons.mjs`, a copy of the shop-card uploader.
 - In the GUI, add an ImageLabel child to the button (structure only, plus a tag) and a sheet rule `.Btn > .Icon` with Size 1,1, ScaleType Fit and ZIndex above the button. Set the button's text string to "", and also fix every hint string that quoted the emoji.
+
+## Overhead currency plate (obby-for-robux, 2026-10-20)
+- "Show each player's points over their head" is a client-only job. Every client clones one BillboardGui template per player into PlayerGui, adorned to the Head and sized in studs so it shrinks with distance. It reads the balance from a replicated player attribute, so the server sends nothing extra.
+- It replaces the Roblox name tag (Humanoid.DisplayDistanceType = None on the client), so the plate also shows the DisplayName.
+- Under StreamingEnabled, re-pick the Head and Humanoid on character.ChildAdded, and destroy the plate on CharacterRemoving and PlayerRemoving.
+- Move other overhead billboards (titles) above it so they don't overlap.
+- A styled template in ReplicatedStorage shows default grey in `ui inspect`, because it isn't rendered. Check GetStyled on a clone parented under StarterGui instead.
