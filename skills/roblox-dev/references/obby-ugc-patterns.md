@@ -578,3 +578,5 @@ themselves is in `ugc-items.md`.
   - Street lamps get an orange PointLight (Range 18).
   - Check on a screenshot from inside a stage that the next 2–3 platforms are still readable.
 - Screenshots in this place: the camera is `CameraType Fixed`, so `view camera` does nothing. Set `workspace.CurrentCamera.CFrame` with `script run`, then `view screenshot`. A Team Create place shows NetworkClient and a Player in Edit; check `RunService:IsEdit()` before deciding Play is running.
+
+- **Studio vs live sale state (2026-10-20):** showing every real item as "Soon" in Studio confused the owner after a Free Limited went live. Show the real IsForSale everywhere. Block only the Studio *redeem* of a real asset (code LIVE_ONLY), because Studio uses the live stock store. Keep InitialStock equal to the units published on Roblox (GetProductInfo Remaining / CollectiblesItemDetails.TotalQuantity).
