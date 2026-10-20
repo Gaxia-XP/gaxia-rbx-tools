@@ -594,6 +594,25 @@ themselves is in `ugc-items.md`.
   servers with MessagingService topic `RedeemFeed`. Asset id 0 (Studio-simulated) is never shown and
   Studio never publishes. Use one `os.time()` for the log and the feed, so the dedupe key matches.
 
+## Difficulty courses (owner, 2026-10-21)
+- 4 separate courses beside the classic obby, unlocked in order: Easy 15 stages (15 Gax/cp, +100
+  finish), Medium 15 (30, +250), Hard 20 (50, +500), Insane 20 (80, +1000). Paid once per stage
+  per Rebirth cycle; `cleared` is permanent. Config: `GameConfig.Courses` (base StageId 1000/2000/
+  3000/4000, zone 101-104, colour, centre 700 studs out on each axis).
+- Offset StageIds work with the anti-cheat with NO Config change, as long as every stage model is a
+  DIRECT child of `Workspace.Gameplay.Obby` (ProgressService and ZoneData only scan direct
+  children). The start pad (x000) is a Checkpoint; call OnCheckpoint only from x001 up.
+- Travel: GraceTeleport -> PivotTo -> Mode "Obby" -> OnRespawn(cf, "Warp") within 12 studs of the
+  checkpoint. The HUD "Obby" button goes to the last course, or the next uncleared one once it is
+  cleared; a brand-new player goes to Easy.
+- Course-only players must still be able to Rebirth: mirror the server rule on the client
+  (`CourseBonus` attribute) or the button stays greyed.
+- Builder kit `ServerStorage.ObbyTemplates.CourseKit` (V3Kit fork): its skip check is an AABB, so
+  diagonal hops read wider than they are; `measure()` has no mirror/zipline hop kind (false flags).
+- New-player funnel: START HERE billboard + Beam to the Easy portal, Daily popup held while
+  `NewPlayer`, instant +50 welcome on the first course checkpoint, AFK-cap toast pointing at the
+  courses, `LogOnboardingFunnelStepEvent` steps 1-7.
+
 ## Libraries and code
 - Use ProfileStore for data, plus Signal, Trove and Timer. Write anti-cheat custom.
 - ProfileStore session lock: one account in two servers is only resolved by MessagingService
