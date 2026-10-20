@@ -102,6 +102,12 @@ AABBs because decor is CanQuery-false and a box query returns nothing.
 - If `ui lint` reports every element as 0x0 while `AbsoluteSize` is real, its virtual layout broke (seen on 2026-10-16 with an old plugin). Instead:
   - Measure the label with `TextService:GetTextBoundsAsync` at each screen's button size minus its padding.
   - A `TextWrapped` set in a style rule may not resolve (`GetStyled` returns false). Set it on the instance.
+- **Modals on a landscape phone** (owner screenshot, 2026-10-20: the backpack hotbar and an Admin toggle covered the Daily Rewards cards and the X):
+  - `ui lint screens=["WxH"]` does not subtract the top bar or the notch insets. Lint with the area the GUI really gets, e.g. `756x344` and `667x317` for an iPhone in landscape with CoreUISafeInsets.
+  - The Roblox hotbar takes about 66 px at the bottom whenever the player holds tools. A modal stays clear of it: a short-screen tag set from `camera.ViewportSize.Y < 560`, plus a rule such as Size `[0.96,0,1,-84]` with Position `[0.5,0,0.5,-38]`.
+  - A grid of cards on a short screen becomes one row of tall cards, because the 44 px button floor overflows short cards.
+  - `UIGridLayout` can't make a cell span two columns. For a wide "Day 7" card, use `UIListLayout` with `Wraps=true`, `HorizontalAlignment=Center` and `VerticalFlex=SpaceEvenly`, and size the cards per tag.
+  - Any always-on overlay with a DisplayOrder above the modals (admin toggle, debug button) covers their close buttons. Give it a DisplayOrder below the modals.
 - **Nothing styled, even new elements (0x0, default grey `#A3A2A5`) while old GUIs look fine:** Studio is not rendering (its window on a sleeping/hidden display). Check with a `script run` counting `RenderStepped` for 1 s: 0 means sheets don't apply and `GetStyled` returns defaults, so `ui lint`/`inspect` are meaningless. Don't re-link sheets or rebuild; finish code, then re-run the UI gates once it renders (seen 2026-10-18).
 
 ## 6. Screenshots and Play state
