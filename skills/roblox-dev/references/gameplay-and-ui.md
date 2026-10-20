@@ -204,3 +204,8 @@ Use open-source libraries rather than hand-rolled ones: Signal, Trove, Timer and
 - Under StreamingEnabled, re-pick the Head and Humanoid on character.ChildAdded, and destroy the plate on CharacterRemoving and PlayerRemoving.
 - Move other overhead billboards (titles) above it so they don't overlap.
 - A styled template in ReplicatedStorage shows default grey in `ui inspect`, because it isn't rendered. Check GetStyled on a clone parented under StarterGui instead.
+
+## Auto-rejoin countdown (obby-for-robux, 2026-10-20)
+- A hidden feature isn't a selling point. Show auto-rejoin as an always-on HUD pill ("Auto Rejoin 14:59") that counts down to the idle threshold.
+- Count from the last input the client sees (UserInputService InputBegan and InputChanged cover keys, clicks, touch, mouse and sticks), and re-sync with `Player.Idled(idleSeconds)`.
+- Keep the pill display-only. Idled fires only about every 2 min, so the real trigger can lag the 0:00 shown by up to 2 min; at 0:00 show "soon..." instead of a negative time.
