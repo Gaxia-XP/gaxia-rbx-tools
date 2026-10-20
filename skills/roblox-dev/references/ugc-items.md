@@ -187,3 +187,20 @@ Learned on "Free UGC Obby + AFK" (project `obby-for-robux`, scripts under its `u
     Studio Play only (`RunService:IsStudio()`), so the owner can look without owning anything.
 - **Blender agents:** pass absolute paths to `run.ps1`; a relative .blend path printed success but
   wrote no renders. Briefs must forbid `python3` in shell pipes too (3 of 6 agents slipped once).
+
+## Flat-card auras and the glb → accessory path (2026-10-20)
+- An aura is 30-80 double-sided closed sprite cards (4 tris each) on one atlas, Shoulder type on NeckAttachment, built to fit the SLENDER box 6.05 × 3.39 × 2.88.
+  - Draw the sprites as SVG and render them with headless Chrome into a transparent atlas. They stay crisp at catalog size.
+  - A procedural critic against the refs plateaued at 7-7.5/10 after about 6 rounds. The missing piece was the refs' dense field of about 100 tiny twinkles.
+- Getting it into Studio without `asset import`:
+  - Upload the atlas as a Decal (resolve the image id) and the .glb as an Open Cloud **Model**. Both are free, group-owned and need no Open Use.
+  - Then run `asset insert` on the Model id, owned and clean.
+- Fix after the import:
+  - The importer sets **DoubleSided=true**. Turn it off: the cards' coplanar backs z-fight.
+  - It may add a SurfaceAppearance with **AlphaMode Overlay**, which shows the card squares. Use TextureID with the uploaded image instead.
+  - Set CastShadow false and Massless.
+- Origin:
+  - The glTF import keeps the Blender origin when the file has one, but a glb whose geometry is centred lands at 0.
+  - Set the Handle attachment to minus the mesh centre from the neck, measured from the build's own extents report.
+  - Axis map: Roblox = (-bx, bz, by), a 180° turn, not a mirror.
+- `AddAccessory` doesn't weld in Edit mode. For a preview, place the Handle at `neckAtt.WorldCFrame * att.CFrame:Inverse()`.
