@@ -83,6 +83,9 @@ Use open-source libraries rather than hand-rolled ones: Signal, Trove, Timer and
   9 comets, paused past 150 studs). In lavender fog LightEmission 1 washes the line out; 0.5 +
   Brightness 2 read better. Trails only draw while moving: preview them in Edit with a throwaway
   driven copy, then remove it.
+  **Every Trail made in code sets `FaceCamera = true`** (owner 2026-10-21: the course clear-reward
+  `CourseTrail`, top/bottom attachments on the HRP, was a vertical sheet that vanished seen from above).
+  Scan with `explore grep "Instance.new(\"Trail\")"` as well as the instance tree; a static scan misses them.
 - **Big balances must fit** (owner asked 2026-10-18: "หลักหมื่นหรือหลักแสน+ ใส่พอดีไหม"). `.Display` text is
   TextScaled with `MinTextSize` 14, so a long number doesn't shrink further: it overflows. Check it by
   measuring, not by eye: `TextService:GetTextBoundsAsync` with `Font.fromEnum(Enum.Font.FredokaOne)`
