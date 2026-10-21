@@ -310,3 +310,17 @@ Owner asked for a button that hides the UI. Pattern that keeps every controller 
   for it, with a timeout.
 - `ui lint` flags expected items here: `screen_insets` (a full-screen background) and the
   progress fill sitting at the track's left edge.
+
+## Feed row with an image mid-sentence (obby-for-robux redeem sign, 2026-10-21)
+The owner asked for "<avatar> Name got [item image] Item" instead of the item image at the left.
+- A TextLabel can't hold an inline image. Split the sentence into labels in a horizontal
+  `UIListLayout`, in this order:
+  1. name: AutomaticSize X, `UISizeConstraint` MaxSize ~200, TextTruncate
+  2. "got": its own label
+  3. a square ImageLabel: Y-dominant aspect constraint
+  4. item: `UIFlexItem` FlexMode Fill, TextTruncate
+- If "got" stays in the name label, a long name cuts it off.
+- Probe in Edit: clone the row template, remove `Hidden`, and fill the longest name and item. Every
+  label must end before the next column, and "got" must stay whole.
+- A person's picture needs their userId in the data. Add `u` to the entry. Keep old entries
+  readable: missing `u` becomes 0, and the row falls back to the item image.
