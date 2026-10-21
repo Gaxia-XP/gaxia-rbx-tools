@@ -202,6 +202,19 @@ themselves is in `ugc-items.md`.
     - It doesn't touch any tops or gaps, and the normal arrive and leave directions stay clear.
     - Turn it 10° about its own face normal: placed exactly, its bounding-box side lands
       coplanar with P09's side (a `zfight_parts` meshCandidate).
+  - **A stacked spiral can only be guarded on the sides nobody uses (2026-10-22).** P09–P12 sit
+    7.8 straight above P03–P06, so a player can rise beside the lower gear from ANY side of its
+    rim and step onto the upper one. The legit hop between neighbours (60° apart on radius r) is a
+    chord at distance r·cos30° from the axis, so it enters each gear 60° off the INWARD radial:
+    an inner guard sits ~0.9 studs from that line and would clip normal jumps. Only the outer rim
+    is free (Stage25: ShortcutGuard on P09, ShortcutGuard10/11 on P10/P11; P12's outer rim is the
+    exit to P13). Measure first: the guard corners' 2D distance to the prev→this and this→next
+    centre lines must be ≥ 2 (player half-width 1 + 1). The rest stays open, so the AC side needs
+    `SkipReachUp` ≥ the lap rise (owner hand-edit, 8.0).
+  - **Moving a PatrolGhost path:** HazardService starts from the part's CFrame, ZoneData's knock
+    launcher from the `MoveStart` attribute. Shift both by the same vector (keep `OrigMoveStart` /
+    `OrigCFrame`), then check the rebuilt launcher's centre equals `MoveStart + MoveOffset/2`.
+    Stage28's ghost moved +6 X off the P01→P02 landing (its knocks flung jumpers past Required P02).
 - `script run` that does `require(folder:Clone().X)` can trip the `remote_code` guard ("requires
   something that is not an Instance path"), and the owner declined it. Don't approve it. Skip the
   ZoneData rebuild when the change adds no platform, or ask the owner to run the one-liner.
@@ -271,6 +284,64 @@ themselves is in `ugc-items.md`.
     GetLockStatus/SubmitAppeal only when `doc.lockRefId` matches, and decide that before any store
     read. A per-session flag leaks a new lock after an unlock, and a read made only for locked
     players leaks the lock by response time.
+  - **A weight-0 detection must go to `shadow()`, not `record()`.** A scored weight 0 still adds its
+    family to the player's recent families, so it counts toward the "score ≥ 15 with 2 families"
+    lock (AntiCheatService.Report, 2026-10-22).
+  - **Lock only on a copy the server can prove (owner 2026-10-22).** A no-ticket purchase prompt
+    (an exploit, or the avatar inspect menu) is logged at weight 0. Only `PlayerOwnsAsset` = true with
+    no refunded ticket behind it reports UnauthorizedAcquire (weight 10).
+    - Redeem's "you already own it" silent mark launders a copy taken in this session. Gate it with
+      a join snapshot (`ownedAtJoin`: PlayerOwnsAsset per catalog asset, set only once every asset
+      was asked; Redeem answers BUSY until then). Owned at join → mark; got since → reconcile.
+    - Persist the no-ticket close in the save (`data.promptSeen[assetId] = os.time()`) before any
+      check, and re-check those at the next join: a player who leaves right after the close is
+      reported in their next session. Drop the entry once a final check says "not owned".
+    - Repeated closes restart the checks with a generation counter per asset; an older watcher
+      exits when the generation moved.
+    - Report before the next yield and only while `player.Parent == Players`: once they leave, the
+      anti-cheat context is gone and the Report does nothing, so keep promptSeen instead.
+  - **Redeem-then-cancel is a free lock probe** (the lock is checked last, a cancel refunds in
+    full). From the 3rd cancel in 24 h the next redeem waits 10 min, doubling to 6 h (TRY_LATER,
+    checked before the lock so a locked player gets the same answer). Note the cancel in `settle`'s
+    refund branch, in the same step as the refund, and only for a prompt that was really shown; a
+    purchase that lands late removes its cancel.
+  - **Removing a locked player from the leaderboards is a lock oracle.** Keep them on the boards
+    until the lock is `86400 + userId % 43200` s old. A player who leaves first goes into an ordered
+    `PendingHide` store (userId → due time) that any server sweeps every 300 s (players on the
+    sweeping server are left to their own flush). An unlocked player's entry is removed at their
+    first flush on a server (an admin may have unlocked them while they were away).
+  - **Review round 6 (2026-10-22) found 3 real bugs the unit tests passed:** the weight-0 family
+    above, the "already own" laundering, and a locked player who left before the lock was due
+    never being removed. Each one needed a cross-session or cross-yield trace, so give the review
+    lenses "the player leaves / rejoins / another server" scenarios explicitly.
+  - **Evidence that lasts across sessions needs its excuse saved with it (review round 7).** Once
+    `promptSeen` and the join snapshot carried across sessions, a refunded ticket that lived only
+    in the session became a false lock: an honest buy that showed up after a leave looked like a
+    no-ticket copy next session. Save the refund too (`data.refundSeen[assetId] = {at, price,
+    cancelAt}`), treat it as the refunded ticket in the reconcile (charge LATE, never report), and
+    forget it only after a not-owned check in a later session. Treat a refunded ticket's prompt
+    closing at any age as late (the Roblox prompt can stay open for minutes).
+  - **Reserve the stock before spending the currency.** Spend → yield (stock UpdateAsync) → ticket
+    lost the Gax when the player left during the yield: the leave hook had no ticket to refund.
+    Reserve (yields), check `DataService.IsSessionOpen`, then Spend and create the ticket with no
+    yield in between; release the stock on any failure.
+  - **A leave hook must refund before its first yield (review round 8).** ProfileStore can end
+    the session by itself while the hook yields (its BindToClose on a closing server, or a
+    MessagingService EndSession), and that save writes the spend without the refund. Refund the
+    live ticket first, then check ownership and charge an owned copy as LATE. For session ends
+    that skip the leave hook, connect `profile.OnLastSave` (fired synchronously before the save
+    reads `Data`; ProfileStore's Signal runs a listener in place until its first yield) and
+    refund there too (`DataService.OnLastSave`).
+  - **Count a background write for BindToClose before its first yield**, not just before the
+    write itself: a lookup that yields first (IsRedeemLocked) lets BindToClose return early.
+  - **A cached lock answer misses a lock set since the last flush.** Connect
+    `AntiCheatService.LockChanged` in Main (the guarded proxy has no signals) to the service that
+    must act on a lock (LeaderboardService.OnLock), and count its background writes in the counter
+    BindToClose waits on.
+  - **A no-ticket close can arrive before the save loads** (a server hop waits ~5 s on the old
+    session): wait for the data (`WaitForData`) instead of returning. And a watcher that stops at
+    its first "owned" answer loses the retry when the reconcile's own web call fails: keep
+    queueing until the item is redeemed.
 
 ## Obby layout
 - **v2 layout (owner, 2026-10-16): 50 stages, 15 per ring lap, rebuilt from scratch.** A spiral of radius 260 rising 70 studs per lap; each stage is a 24° arc (~109 studs) of 4–9 pieces ending on a 16×16 `CheckpointPad` (plain Part, untagged) with the invisible `Checkpoint` trigger 0.9 under its top. Stage models carry `StageId`, `Zone` (= lap, 1–4), `Difficulty` (Easy 1–10, Medium 11–25, Hard 26–50), `Gen = "v2"`.
