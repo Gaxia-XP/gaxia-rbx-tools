@@ -88,3 +88,20 @@ end
 - **Stacked layers** (a cake): build each layer only from the rings below the one above, or zero-height duplicates show as dark lines. A ledge takes the colour of the layer above it.
 - **One generic underside for every zone breaks plausibility.** A green grass band and bushes sat under the Snow and Volcano islands. Tint it per zone, or build the strata per zone.
 
+
+## Spreading a cramped lobby (obby-for-robux, 2026-10-21)
+Owner: "lobby แอร์อัด". A top view showed the centre packed (benches, lamps, a row of
+leaderboards across the plaza) while half the floor was empty. What worked, in one Edit pass:
+- Deep-snapshot `Workspace.Map` first (`explore snapshot deep:true`) so `instance restore` can undo it.
+- Scale the ground in X/Z only by S (1.4: 160 → 224): the invisible floor Part, the plaza mesh, the
+  island underside, ground mist, firefly emitter boxes (these also get their position × S).
+- Every other top-level item: pivot X/Z × S, same rotation, same size. Composed groups (a shrine,
+  a graveyard, a board row) move rigidly by their bbox-centre delta, or they pull apart.
+- Stamp `PreSpreadCFrame` (and `PreSpreadSize`) on what you move, only when not already set.
+- Then fix the real crowding by hand: the board row that walled off the plaza went to an arc on
+  the empty side, each board yawed so its `Screen` looks at the plaza centre.
+- Before scaling, grep for code that hardcodes lobby coordinates (here `GhostCatController`
+  LOBBY_MIN/MAX and avoid circles) and anything that reads the floor's size (the AC lobby zone
+  is built from `LobbyFloor`, so it grows by itself: no AntiCheat.Config edit).
+- Check: an XZ bbox overlap pass between top-level items (ignore flowers under tree canopies),
+  a down-raycast under each pivot to the floor, and `build lint` with spawn → portals/shop goals.
