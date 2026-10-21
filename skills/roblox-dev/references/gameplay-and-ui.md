@@ -262,3 +262,21 @@ Owner asked for a button that hides the UI. Pattern that keeps every controller 
 - Anything else that avoids the topbar strip (a centred goal bar that slides right of
   TopbarInset) must also clear the new button: find it by name and wait for it, since its gui
   may load after the HUD script.
+
+## Loading screen (obby-for-robux, 2026-10-21)
+- A LocalScript in ReplicatedFirst with its ScreenGui as a child. Parent the gui to PlayerGui,
+  then `ReplicatedFirst:RemoveDefaultLoadingScreen()`. Use IgnoreGuiInset and a DisplayOrder above
+  every game gui.
+- Fade a CanvasGroup's GroupTransparency, then destroy the gui.
+- Hard-code its text: ReplicatedStorage modules (UIStrings) may not exist yet.
+- Leave when all three are ready: `game:IsLoaded()`, the character, and the save (the server's
+  `DataReady` player attribute).
+- Timing: a minimum time so it never flashes, a Skip button after about 8 s, and a give-up
+  timeout so a slow save never traps the player.
+- Bar: `ContentProvider.RequestQueueSize` against its largest value seen while loading, then
+  fixed stages after that. Ease the drawn fill toward the target and hold it under 100 % until done.
+- Anything the player must SEE on spawn (a one-time camera turn, a toast) would play behind the
+  screen. Set a local `LoadingDone` player attribute when the screen is gone and make those wait
+  for it, with a timeout.
+- `ui lint` flags expected items here: `screen_insets` (a full-screen background) and the
+  progress fill sitting at the track's left edge.
