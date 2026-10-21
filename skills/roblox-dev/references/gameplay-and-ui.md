@@ -252,16 +252,28 @@ Use open-source libraries rather than hand-rolled ones: Signal, Trove, Timer and
 
 ## Hide-UI toggle (obby-for-robux, 2026-10-21)
 Owner asked for a button that hides the UI. Pattern that keeps every controller untouched:
-- Its own ScreenGui (`HideUI`, IgnoreGuiInset on, ScreenInsets None, DisplayOrder between the
-  modals and the ad overlay) with one round eye button placed from `GuiService.TopbarInset`
-  (right of Roblox's buttons, 44 px like them). With that inset setup its offsets are screen pixels.
-  `ui lint` then flags `screen_insets` and `offset_size`: expected for a topbar button, say so.
+- Its own ScreenGui (`HideUI`, DisplayOrder between the modals and the ad overlay) with one round
+  eye button. First version sat in the topbar from `GuiService.TopbarInset`; the owner moved it
+  (2026-10-21) between the top-right AFK bar and the Daily button: right-aligned with Daily, just
+  above its row, shrinking (44 to 30 px) to fit under the AFK bar. Give the gui the SAME inset
+  settings as the HUD it sits beside (IgnoreGuiInset off, CoreUISafeInsets) so the HUD's
+  AbsolutePositions are its own offsets; a bar from an IgnoreGuiInset gui needs
+  `- GuiService:GetGuiInset().Y`. Re-place on the anchors' AbsolutePosition/Size, the row's
+  AncestryChanged (touch moves it to another rail) and the AFK bar's Visible/Hidden tag.
+  `ui lint` flags `offset_size` on the script-sized button: expected, say so.
 - Hide = `Enabled = false` on the PlayerGui copies of StarterGui's ScreenGuis only (never Roblox's
   TouchGui), remembering each one's Enabled to restore it. Skip the ad overlay so a sim ad can't
   be hidden while it pays. Scripts keep running; Enabled beats every Visible/Hidden tag inside.
-- Anything else that avoids the topbar strip (a centred goal bar that slides right of
-  TopbarInset) must also clear the new button: find it by name and wait for it, since its gui
-  may load after the HUD script.
+- Put the button in a gap the HUD already leaves; then no other controller has to dodge it. The
+  topbar version forced the centred goal bar to find and clear it, and that coupling was removed.
+
+## World billboard strokes (obby-for-robux, 2026-10-21)
+- A BillboardGui sized in studs shrinks with distance, but a UIStroke in pixels does not: an 8 px
+  sign stroke looked like a huge dark outline from across the lobby ("stroke ของ dummy ใหญ่มาก").
+  Use `StrokeSizingMode = ScaledSize` (Thickness becomes a fraction of the parent's size, e.g.
+  0.04) via a tag rule (`.Sign.WorldScaled::UIStroke`) so screen signs keep their px stroke.
+- Stylesheet `::UIStroke` pseudo-instances are not children: FindFirstChildOfClass can't see them,
+  so check the rule in the sheet, not the instance tree.
 
 ## Loading screen (obby-for-robux, 2026-10-21)
 - A LocalScript in ReplicatedFirst with its ScreenGui as a child. Parent the gui to PlayerGui,
