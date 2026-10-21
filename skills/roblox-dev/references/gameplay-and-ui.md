@@ -227,6 +227,12 @@ Use open-source libraries rather than hand-rolled ones: Signal, Trove, Timer and
   - Take CanvasSize and AutomaticCanvasSize out of the rule (`StyleRule:SetProperty(name, nil)`).
   - Refit in code: `CanvasSize = UDim2.new(0, 0, 1, max(0, contentBottom + pad - frameHeight))`. The Y scale of 1 keeps the canvas at least frame-high, so rows never shrink.
   - Run the same settle loop.
+  - World boards too (2026-10-21 lobby leaderboards, SurfaceGui, "can't scroll"): 25 rows = 2,107 px, but the
+    automatic canvas was 724 px. Two more traps there: a ScrollingFrame left `Active = false` lets the wheel
+    zoom the camera, so set it true; and a board that rotates or resets `CanvasPosition` on a timer wipes the
+    player's scroll, so pause the rotation while `CanvasPosition` changes not from the script.
+  - Count shown rows by the `Hidden` tag, not `.Visible`: a sheet-driven Visible reads true on the instance.
+  - Search this file for the widget before building: the canvas trap was already written down here.
   - An Edit preview of a ScreenGui stays unstyled (every size 0x0) until Studio renders a frame. Take one `view screenshot` before you measure.
 - **Test it in Edit.** Clone the sample card up to 3, 7 and 9 cards, measure each card's right edge
   against `AbsoluteCanvasSize`, then destroy the clones. Properties you set in `script run` write the
