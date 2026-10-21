@@ -252,10 +252,13 @@ Use open-source libraries rather than hand-rolled ones: Signal, Trove, Timer and
 
 ## Hide-UI toggle (obby-for-robux, 2026-10-21)
 Owner asked for a button that hides the UI. Pattern that keeps every controller untouched:
-- Its own ScreenGui (`HideUI`, DisplayOrder between the modals and the ad overlay), so the button
-  survives hiding the HUD. Owner path (2026-10-21): topbar button, then squeezed between the AFK bar
+- Its own ScreenGui (`HideUI`, DisplayOrder 0, BELOW the HUD (1) and every modal), so the button
+  survives hiding the HUD. At 15 (above Shop 10 / Rewards 9) it floated over the open Shop (owner
+  2026-10-21): a standalone rail button must sit under the windows like the rail it joins. Owner path (2026-10-21): topbar button, then squeezed between the AFK bar
   and Daily, then "make it stud UI, somewhere easy to see". Final: a CLONE of a rail button (Daily,
-  minus emoji/badge, eye drawn with Frames in an `Icon` frame, label Hide/Show) with a StyleLink to
+  minus emoji/badge, label Hide/Show; icon = Style E eye images from `vfx/make_hide_icons.py`,
+  open / slashed swapped on `Icon.Image`; the first Frame-drawn eye looked plain next to the image
+  icons and the owner asked for a new one) with a StyleLink to
   the HUD sheet, placed as one more slot of the HUD's button grid: touch = left of Gift in the
   top-right rows, desktop = a new row under Travel. Measure the slot from the real buttons
   (gap = Daily.X - Gift right edge). A slot under the touch rows sat on the small-phone jump button
