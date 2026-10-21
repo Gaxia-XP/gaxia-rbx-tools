@@ -105,3 +105,23 @@ leaderboards across the plaza) while half the floor was empty. What worked, in o
   is built from `LobbyFloor`, so it grows by itself: no AntiCheat.Config edit).
 - Check: an XZ bbox overlap pass between top-level items (ignore flowers under tree canopies),
   a down-raycast under each pivot to the floor, and `build lint` with spawn → portals/shop goals.
+
+## Zones you can read at a glance (obby-for-robux, 2026-10-21)
+Owner: "จัดโซนให้ชัดเจน มองปุ๊บคือรู้เลยว่าโซนอะไร". Each zone gets the same three cues, in its own colour:
+- **Group first.** Move every item of one job into one nook (UGC: shop kiosk, stock board, claims
+  feed, featured mannequin) and archive the benches and lamps that sat in the way. Move a board and
+  its frame as a pair (keep their relative CFrame). Check which face a runtime screen uses
+  (WorldSigns puts StockBoardGui on `Front`) before you yaw it.
+- **A gate at the entrance:** a published arch mesh you already have (CheckpointArch × 1.3,
+  CanCollide/CanQuery/CanTouch off) facing the plaza, with a title plate (the kiosk SignBoard mesh)
+  and transparent text parts in front and behind: a big Creepster title in the zone colour plus a
+  small subtitle saying what is inside ("Shop - Try on - Claims"). A PointLight in the zone colour.
+  If the zone already has big arches (course portals), skip the gate and hang one long plate on
+  top of them instead, clear of each portal's own runtime name sign.
+- **A ground ring:** an invisible part (all collisions off) a little above the floor top, with a
+  `Top` SurfaceGui: one round Frame (UICorner 0.5, BackgroundTransparency ~0.86) plus a UIStroke
+  ring. Size the rings so they don't overlap each other or run off the floor.
+- No uploads needed. Keep it all in one folder (`Decor.Lobby.Zones/Zone_<Name>`) so it's easy to
+  tune. Add each gate and moved item to any client code that avoids lobby props (ghost cats).
+- Edit-mode screenshots can freeze (viewport shows a stale frame while the camera CFrame changes).
+  Don't click Studio to wake it: skip the screenshot gate with a note and verify by numbers.
