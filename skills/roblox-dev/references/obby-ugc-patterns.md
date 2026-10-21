@@ -756,3 +756,16 @@ themselves is in `ugc-items.md`.
   - Headshots: set `Image = "rbxthumb://type=AvatarHeadShot&id=<id>&w=150&h=150"`. It doesn't yield, so it is safe per list row (no GetUserThumbnailAsync loop).
   - Current balance in the detail view only: the online player's `Points` attribute ("live"), else one GetAsync on the ProfileStore store (opened with DataStoreOptions `SetExperimentalFeatures({v2=true})`, raw `.Data.<field>`, "last save"). Keep it out of list rows to save DataStore budget.
   - Edit-mode preview of a server-cloned panel: clone the ScreenGui into StarterGui, remove its Hidden tag, screenshot, destroy the clone.
+
+## Lobby showcase dummy + stock sign show the items (owner 2026-10-21)
+- The owner asked that the lobby dummy keep switching UGC and that the UGC SHOP sign show each item's picture.
+- **Dummy:** `FeaturedDisplay` cycles the shop's try-on models (`ReplicatedStorage.TryOn.Items`) on
+  the mannequin every 4 s, client-only.
+  - Each clone is placed at the matching attachment, anchored, and parented INSIDE the rig, so
+    the per-frame PivotTo spin carries it.
+  - The server's fixed accessory is unparented locally and put back when the display leaves.
+  - Compare items by `id`, not by table: every GetShop parse makes new tables.
+  - Check that every try-on Handle attachment exists on the rig: 10/10 did.
+- **Sign row picture:** use the shop card's rule (asset thumbnail, else `item.image`). Put an
+  ImageLabel inside the row TextLabel, anchored right at x = -10, and give the row a left
+  `UIPadding` (0.1). The padding shifts the children too, so the icon sits in the padding.
