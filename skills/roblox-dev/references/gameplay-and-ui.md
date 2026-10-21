@@ -249,3 +249,16 @@ Use open-source libraries rather than hand-rolled ones: Signal, Trove, Timer and
 - A hidden feature isn't a selling point. Show auto-rejoin as an always-on HUD pill ("Auto Rejoin 14:59") that counts down to the idle threshold.
 - Count from the last input the client sees (UserInputService InputBegan and InputChanged cover keys, clicks, touch, mouse and sticks), and re-sync with `Player.Idled(idleSeconds)`.
 - Keep the pill display-only. Idled fires only about every 2 min, so the real trigger can lag the 0:00 shown by up to 2 min; at 0:00 show "soon..." instead of a negative time.
+
+## Hide-UI toggle (obby-for-robux, 2026-10-21)
+Owner asked for a button that hides the UI. Pattern that keeps every controller untouched:
+- Its own ScreenGui (`HideUI`, IgnoreGuiInset on, ScreenInsets None, DisplayOrder between the
+  modals and the ad overlay) with one round eye button placed from `GuiService.TopbarInset`
+  (right of Roblox's buttons, 44 px like them). With that inset setup its offsets are screen pixels.
+  `ui lint` then flags `screen_insets` and `offset_size`: expected for a topbar button, say so.
+- Hide = `Enabled = false` on the PlayerGui copies of StarterGui's ScreenGuis only (never Roblox's
+  TouchGui), remembering each one's Enabled to restore it. Skip the ad overlay so a sim ad can't
+  be hidden while it pays. Scripts keep running; Enabled beats every Visible/Hidden tag inside.
+- Anything else that avoids the topbar strip (a centred goal bar that slides right of
+  TopbarInset) must also clear the new button: find it by name and wait for it, since its gui
+  may load after the HUD script.
