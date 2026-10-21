@@ -187,6 +187,12 @@ themselves is in `ugc-items.md`.
 - **Jump buffs get their own allowance** (owner, 2026-10-19: "a Jump Coil shortcut is a perk").
   `Platform.skipAllowJump` = the reach with the largest `Config.Buffs` jump (rise ×2, XZ ×√2), and
   `Sequence` uses it while `ctx.buff.jump > 1`. Stage05: P04/P05 → the pumpkin lid P09.
+- **Speed buffs need the same care** (owner playtest 2026-10-22, SpeedCoil ×1.75). `StageTooFast` uses a
+  flat `MinStageSeconds` per Difficulty, so a coil runs every course stage under it: Easy/Medium
+  checkpoints are 68 studs apart (2.4 s at 28 studs/s vs 3 s), Hard 52 (1.9 s vs 2.5). Ten flags
+  in 4 min (D4) plus one coil shortcut (D2: Stage25 P07 → P12, XZ 11.5, rise 6.5) is score 31
+  with two families, a lock. Owner lock AC-XTY31 had the same shape. Scale any time or reach
+  limit by the paid buff, and probe every spiral with the coil's speed, not just walk speed.
 - **Real rise reach is above `SkipReachUp` 7.5.** The owner hopped Stage25 P02 → P09 (rise 7.9,
   JumpHeight 7.2, no coil), skipping a whole gear lap: "9 vs 3" three times. A spiral whose lap
   rise is ≤ ~8 next to a big base invites this.
@@ -242,6 +248,10 @@ themselves is in `ugc-items.md`.
     LOCKED, or while the lock has an appeal. Otherwise a cheater could poll it to test cheats.
   - **Studio Play keeps detections local** (`LogStore.PERSIST_STUDIO_DETECTIONS = false`). Studio Play
     uses the real save, so an owner test flag would otherwise lock their real account (AC-XTY31).
+  - **Reading a finished Studio Play's flags:** `playtest console` on the Edit studio doesn't keep
+    the Play server's prints. Grep `%LOCALAPPDATA%/Roblox/logs/*_Studio_*_last.log` (the newest
+    big one) for `FLog::CreatorOutput] [AntiCheat] DETECT`. The owner's own lock never prints
+    `LOCK` again while the stored doc is already locked; judge by score and families yourself.
   - **Fail closed.** If Main can't require AntiCheatService outside Studio, every redeem is locked
     and an error is raised. LeaderboardService ignores an unknown lock answer (refId "" or
     `AC-UNAVAILABLE`) instead of storing it as "not locked".
