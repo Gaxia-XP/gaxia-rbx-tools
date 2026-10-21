@@ -197,7 +197,14 @@ Learned on "Free UGC Obby + AFK" (project `obby-for-robux`, scripts under its `u
   - Then run `asset insert` on the Model id, owned and clean.
 - Fix after the import:
   - The importer sets **DoubleSided=true**. Turn it off: the cards' coplanar backs z-fight.
-  - It may add a SurfaceAppearance with **AlphaMode Overlay**, which shows the card squares. Use TextureID with the uploaded image instead.
+  - Alpha cards need a SurfaceAppearance on the Handle with ColorMap set to the uploaded image and
+    **AlphaMode Transparency**. `script run` can set both.
+    - **Overlay** fills the see-through pixels with the part colour.
+    - **TextureID alone ignores alpha.** The dilated RGB shows as a square around every sprite.
+    - The owner saw this on the live try-on (2026-10-21). A side-by-side test on a dummy against a
+      coloured wall confirmed it.
+  - Before publishing any card or alpha item, look at it in Studio against a coloured backdrop.
+    A numeric fit check can't see squares.
   - Set CastShadow false and Massless.
 - Origin:
   - The glTF import keeps the Blender origin when the file has one, but a glb whose geometry is centred lands at 0.
