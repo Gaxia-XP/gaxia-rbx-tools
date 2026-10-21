@@ -100,10 +100,13 @@ Use open-source libraries rather than hand-rolled ones: Signal, Trove, Timer and
   - Arrows on the line, no image upload: draw a chevron as 4 rotated `Frame` bars (UICorner) in a
     `SurfaceGui` (Front face) on an invisible, non-query Part in the camera. Each arrow rides a pulse at
     the Bezier point above.
-  - Face each arrow square to the camera: `-Z` = toward the eye, and `+Y` = the tangent with its
-    toward-eye part removed. An arrow lying in the curve's plane goes edge-on in the usual behind-the-player
-    view, and was nearly invisible in the first preview (2026-10-21). Size: the owner found 2.4–3.6 studs
-    too small; now 3.4 → 5 studs (feet → target), not yet owner-confirmed.
+  - Lay each arrow on the floor: canvas `+Y` = the flat (XZ) tangent tilted up 30°, and the Front face (`-Z`)
+    looks up and back toward the player. Keep the arc low (`h = clamp(len·0.06, 0.5, 2)`). Two orientations
+    failed on 2026-10-21:
+    - lying in the curve's plane: edge-on from behind, nearly invisible
+    - square to the camera: the tangent projects onto "up the screen", and with a tall arc the owner read it as
+      "ชี้ขึ้นฟ้า" (pointing at the sky)
+  - Size: the owner found 2.4–3.6 studs too small; now 3.4 → 5 studs (feet → target), not yet owner-confirmed.
 - **Big balances must fit** (owner asked 2026-10-18: "หลักหมื่นหรือหลักแสน+ ใส่พอดีไหม"). `.Display` text is
   TextScaled with `MinTextSize` 14, so a long number doesn't shrink further: it overflows. Check it by
   measuring, not by eye: `TextService:GetTextBoundsAsync` with `Font.fromEnum(Enum.Font.FredokaOne)`
