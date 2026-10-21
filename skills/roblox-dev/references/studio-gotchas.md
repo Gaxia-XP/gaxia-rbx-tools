@@ -67,6 +67,15 @@
 - `PlayerGui` isn't readable from a server-side run.
 - `x:Method and y` without call parentheses is a compile error.
 - **Text stops at 100 px**: `TextScaled` and `TextSize` both cap there. On a SurfaceGui with a big canvas (800 px across a 2.4-stud medallion), the text can't grow past 1/8 of the board, whatever the StyleSheet or `UITextSizeConstraint` says. Shrink the canvas (`PixelsPerStud`) for small signs, and scale the stroke to match (2026-10-17: stage banner 800 → 150 px).
+- **Clickable SurfaceGui gets no clicks** (2026-10-21 leaderboards: "can't press anything"). Input reaches a SurfaceGui only when the mouse ray hits its Adornee first. Two things broke it:
+  - The adornee Screen part had `CanQuery = false`.
+  - The frame MeshPart around the recessed screen used `CollisionFidelity = Box`, so its hull sat 0.8 studs in front of the screen face.
+  - Check by raycasting from in front of the board toward points on the Screen face: every hit must be the Screen.
+  - Fix:
+    - Set the Screen's CanQuery to true.
+    - Turn the frame's CanCollide and CanQuery off, keeping Orig* attributes.
+    - Add invisible collider boxes that keep the old hull everywhere except in front of the screen: a back slab behind the screen face plus four border strips.
+  - CanQuery can be false only while CanCollide is false, so a collider can't be made click-through.
 - A StyleRule created from `script run` gets `Priority` 0 and loses to the sheet's numbered rules. Set `Priority` above the rule it should beat.
 - **`StyleRule:SetProperties(t)` replaces the rule's whole property set**, it doesn't merge. Calling it with only `{Size = …}` on an existing rule dropped its AnchorPoint/Position/colours; `ui lint` then showed 0×0 text and grey rows (2026-10-17). To change one value on an existing rule, use `SetProperty(name, value)` per key. Token refs are the string `"$Token"`.
 - `ui lint` takes `path` for the ScreenGui and `screens` for sizes (`["all"]`); a GUI path in `screens` is refused. A panel tagged `.Hidden` isn't measured, so drop the tag for the lint and put it back after.
