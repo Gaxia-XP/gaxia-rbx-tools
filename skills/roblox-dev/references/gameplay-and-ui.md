@@ -252,15 +252,17 @@ Use open-source libraries rather than hand-rolled ones: Signal, Trove, Timer and
 
 ## Hide-UI toggle (obby-for-robux, 2026-10-21)
 Owner asked for a button that hides the UI. Pattern that keeps every controller untouched:
-- Its own ScreenGui (`HideUI`, DisplayOrder between the modals and the ad overlay) with one round
-  eye button. First version sat in the topbar from `GuiService.TopbarInset`; the owner moved it
-  (2026-10-21) between the top-right AFK bar and the Daily button: right-aligned with Daily, just
-  above its row, shrinking (44 to 30 px) to fit under the AFK bar. Give the gui the SAME inset
-  settings as the HUD it sits beside (IgnoreGuiInset off, CoreUISafeInsets) so the HUD's
-  AbsolutePositions are its own offsets; a bar from an IgnoreGuiInset gui needs
-  `- GuiService:GetGuiInset().Y`. Re-place on the anchors' AbsolutePosition/Size, the row's
-  AncestryChanged (touch moves it to another rail) and the AFK bar's Visible/Hidden tag.
-  `ui lint` flags `offset_size` on the script-sized button: expected, say so.
+- Its own ScreenGui (`HideUI`, DisplayOrder between the modals and the ad overlay), so the button
+  survives hiding the HUD. Owner path (2026-10-21): topbar button, then squeezed between the AFK bar
+  and Daily, then "make it stud UI, somewhere easy to see". Final: a CLONE of a rail button (Daily,
+  minus emoji/badge, eye drawn with Frames in an `Icon` frame, label Hide/Show) with a StyleLink to
+  the HUD sheet, placed as one more slot of the HUD's button grid: touch = left of Gift in the
+  top-right rows, desktop = a new row under Travel. Measure the slot from the real buttons
+  (gap = Daily.X - Gift right edge). A slot under the touch rows sat on the small-phone jump button
+  (min side <= 500: 70 px at (1,-95, 1,-90)); check that before using any bottom-right slot.
+- Give that gui the HUD's inset settings (IgnoreGuiInset off, CoreUISafeInsets) so HUD
+  AbsolutePositions are its own. While hidden, don't re-place (the disabled HUD's sizes are stale).
+  `ui lint` flags `rule_blocked` / `offset_size` on the script-sized button: expected, say so.
 - Hide = `Enabled = false` on the PlayerGui copies of StarterGui's ScreenGuis only (never Roblox's
   TouchGui), remembering each one's Enabled to restore it. Skip the ad overlay so a sim ad can't
   be hidden while it pays. Scripts keep running; Enabled beats every Visible/Hidden tag inside.
