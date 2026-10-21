@@ -167,6 +167,10 @@ themselves is in `ugc-items.md`.
     - identical `position` for several players (lobby `0, 15.5, -40.01` = the old spawn centre):
       a character spawned onto another player's head on a crowded pad; fixed by players not
       colliding. Never treat a shared exact coordinate as a jump
+    - NOT a cause: the death respawn that appears at the lobby pad and is then pulled to the
+      checkpoint. CharacterAdded opens a 2 s grace, the lobby is a `Lobby` corridor zone (40 high),
+      and the pull runs GraceTeleport → PivotTo → OnRespawn (history reset). The prefetch can keep
+      the player in the lobby for up to 5 s on a slow phone, which is a UX issue, not a flag.
     - PointsRate: re-derive `MaxPointsPerHour` from ALL Award sources after any economy change
       (courses, finish bonuses, gifts, quest, ads 25/h × 80); 4500 fell below legit play at 9,890/h.
   - Reading other players' AC records is blocked by the auto-mode classifier as PII. Ask the owner
