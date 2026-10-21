@@ -324,3 +324,21 @@ The owner asked for "<avatar> Name got [item image] Item" instead of the item im
   label must end before the next column, and "got" must stay whole.
 - A person's picture needs their userId in the data. Add `u` to the entry. Keep old entries
   readable: missing `u` becomes 0, and the row falls back to the item image.
+
+## Day/night cycle (obby-for-robux, 2026-10-22)
+- **Client-only, one shared clock.** `ReplicatedStorage.Modules.DayNightMath.at(workspace:GetServerTimeNow())`
+  returns (night 0..1, ClockTime). Every player and every server agrees without remotes, and the
+  server and anti-cheat keep the place's own Lighting. A 1200 s cycle lines up with the wall clock
+  (UTC epoch): night :00-:10, dawn to :11:30, day to :18:30, dusk to :20, so the owner can tell
+  when to test.
+- **One writer of Lighting.** `DayNightCycle` lerps night (the place's saved look) → day → a zone
+  look. Other look scripts (BloodMoonSky) set a client attribute (`Lighting.BloodMoon`) instead
+  of tweening Lighting. Two scripts tweening the same properties fight, and a script that
+  snapshots "normal" at start restores a stale look.
+- **Preview before the owner picks:** back up Lighting and the camera into a ServerStorage
+  Configuration, apply each candidate, screenshot, restore, delete the backup. Midnight
+  (ClockTime 0) looked the same as the approved 21.5, so the night can sweep 19 → 5.
+- **Lamps:** toggle `Light.Enabled` at a random night level per lamp (0.15-0.85) so they switch
+  on one by one. Catch streamed-in lights with `DescendantAdded`. Skip characters,
+  hazard lights (PatrolGhost), script-owned lights (portals, cauldrons) and `DayNightIgnore`.
+  Update at 2 Hz while day or night holds and 20 Hz in transitions.

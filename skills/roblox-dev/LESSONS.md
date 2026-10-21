@@ -329,3 +329,4 @@ Format: `YYYY-MM-DD [project] rule → why → how`. Fold stable techniques into
   AFK auto-rejoin, not quits. Say how small the sample is, and that same-minute twin sessions may be
   the owner's test accounts. `ListDataStoresAsync` shows which stores exist (an empty `Stock_v1` =
   nobody has redeemed yet).
+- 2026-10-22: day/night is client-only with one Lighting writer → BloodMoonSky's own tweens would fight a cycle and restore a stale start snapshot → zone looks set a client attribute and DayNightCycle blends them (gameplay-and-ui.md "Day/night cycle").
