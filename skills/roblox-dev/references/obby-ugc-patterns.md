@@ -665,6 +665,17 @@ themselves is in `ugc-items.md`.
 - Decor is mapped to stages by StageId attribute or by name (StageNN, StageNN_*, ArchPumpkin_NN*,
   <Course>NN, Island_<Course>NN, GraveIsle_NN). New per-stage decor must follow one of these, or it
   stays visible.
+- **Hiding leaks** (owner 2026-10-21: "I can still see pieces of hidden stages"). The static decor scan was
+  clean; the leaks were things that live outside the stage model:
+  - client FX built in their own Workspace folder from tagged parts (PadFX plates and updraft streaks,
+    cauldron bubbles, light and loop, crumble debris copies, ghost cats around the classic Stage). Gate each
+    on `source:IsDescendantOf(workspace)`. Moving a part into ReplicatedStorage fires no tag-removed signal.
+  - scripts that drop their GUI or FX when the source leaves Workspace (WorldSigns banners) never get
+    them back: no tag-added signal on reparent. Rebuild them on `workspace.DescendantAdded` with `HasTag`.
+  - the engine's distant-model LOD stand-ins: set `Model.LevelOfDetail = Disabled` (keep
+    `OrigLevelOfDetail`) on every hideable stage and decor model. Re-run this after any course
+    rebuild, because new models come back as Automatic.
+  - Audit: `explore grep "Parent = workspace"` in StarterPlayerScripts, and check every result.
 - Reveal animation: only a checkpoint gained in the same obby animates (teleports/respawns show
   instantly). Fade LocalTransparencyModifier 1 -> the part's own value read at restore (so ghost
   platforms end at their faded look), a Highlight in the course colour fading out, and a sparkle
