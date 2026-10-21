@@ -193,6 +193,9 @@ themselves is in `ugc-items.md`.
   in 4 min (D4) plus one coil shortcut (D2: Stage25 P07 → P12, XZ 11.5, rise 6.5) is score 31
   with two families, a lock. Owner lock AC-XTY31 had the same shape. Scale any time or reach
   limit by the paid buff, and probe every spiral with the coil's speed, not just walk speed.
+  Fixed: `Rate.stageTooFast` divides the minimum by `ctx.buff.speed`. A stage model with
+  attribute `FreeOrder = true` (Stage25, owner: "cut even without a coil, don't flag it") gives
+  every Required platform full reach in ZoneData. `exitNeed` and the other families still apply.
 - **Real rise reach is above `SkipReachUp` 7.5.** The owner hopped Stage25 P02 → P09 (rise 7.9,
   JumpHeight 7.2, no coil), skipping a whole gear lap: "9 vs 3" three times. A spiral whose lap
   rise is ≤ ~8 next to a big base invites this.
