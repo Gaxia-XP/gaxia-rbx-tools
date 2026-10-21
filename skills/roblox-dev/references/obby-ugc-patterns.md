@@ -155,6 +155,20 @@ themselves is in `ugc-items.md`.
     in ~20 s at Speed ≈ 48 (2× the 24 allowance), then a PlatformSkip/CheckpointSkip straight to
     the last stage. Near-miss overshoots (HighJump 10.4-11.9 vs 10.2) on an old account are the
     false-positive pattern above. Check what it got: the `PlayerData_v1` `u_<id>` points/redeemed.
+  - **Reviewing appeals / "innocent players got flagged"** (2026-10-21, 6 accounts): group records
+    by `stageId` + `platformIndex` + `safe` across ALL flagged players. The same transition hit by
+    2+ unrelated players is the map, not a cheat. Then judge the appeal on the rest: no Speed /
+    Teleport / Hover and only map-shared or PointsRate flags = unlock. Map causes found:
+    - spiral stacks: a platform within ~8 studs straight above an earlier one (Stage25 P09 over P03,
+      +7.8) is climbable with air control, but `SkipReachUp` is 7.5 → lap-skip flag
+    - a knock hazard (PatrolGhost, Spinner) beside a Required platform flings players past it;
+      Sequence doesn't credit knock landings
+    - a button stone / side route that legitimately bypasses a Required platform (Stage18 P08)
+    - identical `position` for several players (lobby `0, 15.5, -40.01` = the old spawn centre):
+      a character spawned onto another player's head on a crowded pad; fixed by players not
+      colliding. Never treat a shared exact coordinate as a jump
+    - PointsRate: re-derive `MaxPointsPerHour` from ALL Award sources after any economy change
+      (courses, finish bonuses, gifts, quest, ads 25/h × 80); 4500 fell below legit play at 9,890/h.
   - Reading other players' AC records is blocked by the auto-mode classifier as PII. Ask the owner
     (admin panel, or their permission mode) instead of working around it.
 - **Non-Required platforms are stepping stones** (fixed 2026-10-15). Example: Stage10 P18, a tall
