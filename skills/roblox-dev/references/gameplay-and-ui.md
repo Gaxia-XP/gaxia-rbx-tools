@@ -274,6 +274,13 @@ Owner asked for a button that hides the UI. Pattern that keeps every controller 
   sign stroke looked like a huge dark outline from across the lobby ("stroke ของ dummy ใหญ่มาก").
   Use `StrokeSizingMode = ScaledSize` (Thickness becomes a fraction of the parent's size, e.g.
   0.04) via a tag rule (`.Sign.WorldScaled::UIStroke`) so screen signs keep their px stroke.
+- **Priority trap (cost a round, 2026-10-21):** the override rule was made with Priority 10 while
+  `.Sign::UIStroke` (Thickness 8) had 10003. Higher Priority wins, so the board got ScaledSize WITH
+  Thickness 8 = a stroke 8x the board, covering the shop. Before adding an override rule, list the
+  sheet (`ui style op=list`) and give it a Priority above every rule it must beat.
+- Also cap the board in px: `.Sign.WorldScaled::UISizeConstraint` MaxSize (200x90 for a 6x2.7-stud
+  board) plus AnchorPoint/Position 0.5 so the capped board stays centred; a studs billboard
+  otherwise grows without limit when you walk up to it.
 - Stylesheet `::UIStroke` pseudo-instances are not children: FindFirstChildOfClass can't see them,
   so check the rule in the sheet, not the instance tree.
 
