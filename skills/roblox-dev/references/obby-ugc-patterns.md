@@ -524,6 +524,22 @@ themselves is in `ugc-items.md`.
   the one shared sort with a first key `assetId ~= 0`, then price, then catalog order. Card pictures
   for unuploaded items: `CatalogItem.image` (rbxassetid of an uploaded card PNG) between rbxthumb
   and the placeholder, and the client parser must pass the field through, or it never arrives.
+- **Shop shows newest first (owner, 2026-10-21):** `CatalogItem.added` (YYYYMMDD) flows through
+  ShopService.GetShop and UIBus.parseItems. Only ShopController's render re-sorts (a cloned list:
+  `added` desc, then order, then id) and sets card LayoutOrder; the shared UIBus price sort stays,
+  because the HUD goal bar and FeaturedDisplay rely on it. Side effect: the only redeemable item
+  can land last, so say so when items get added.
+- **Try on + dummy (owner, 2026-10-21):** a card `TryButton` calls RemoteFunction `TryOn(id)`.
+  TryOnService clones `ReplicatedStorage.TryOn.Items.<id>` (an Accessory: Handle massless, no
+  collide/touch/query) onto the real character with `AddAccessory` for 60 s, visible to everyone.
+  Player attribute `TryOn` = the worn id, a token cancels the old timer, a respawn drops it, and the
+  same id again takes it off. Cosmetic effects read `GetAppliedDescription`, so a try-on never
+  triggers them. The shop's PreviewPane is a ViewportFrame with its own Camera (FOV 30) and a clone
+  of `TryOn.Dummy` (anchored R15). Place the accessory with
+  `handle.CFrame = dummyAttachment.WorldCFrame * handleAttachment.CFrame:Inverse()` and anchor it
+  (no welds in a ViewportFrame). Frame it by the bounding box (`dist = r / tan(FOV/2) * 1.1`) and
+  orbit on RenderStepped only while the shop is open. Items without a model show their card
+  picture instead, and their Try button gets tag `Off` plus a "coming soon" note.
 - An ad overlay disables all other GUIs (`Interactable = false`) while it plays.
 - Full-screen GUIs ignore the GUI inset.
 - Keep all UI strings in a UIStrings module so they can be localised.
