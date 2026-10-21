@@ -630,6 +630,11 @@ themselves is in `ugc-items.md`.
   instantly). Fade LocalTransparencyModifier 1 -> the part's own value read at restore (so ghost
   platforms end at their faded look), a Highlight in the course colour fading out, and a sparkle
   burst (built-in `rbxasset://textures/particles/sparkles_main.dds`) on the stage's Checkpoint part.
+- Fade-out (owner, 2026-10-21): a stage leaving the window fades LTM to 1 first and only then moves
+  to the hidden folder; after the move, put each part's own LTM back (also if it streamed out
+  mid-fade), or the next reveal/stream-in starts invisible. One running fade per instance: a new
+  fade cancels the old one and inherits its "own values". A leaving stage that comes back into the
+  window fades back in from its current values. The first pass and stream-ins hide instantly.
 - Test the window in Edit with a pure copy of the classifier over the real children (hidden counts
   per scenario) instead of Play: Studio Play uses the live save.
 
