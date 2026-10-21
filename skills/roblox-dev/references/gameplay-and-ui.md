@@ -103,7 +103,7 @@ Use open-source libraries rather than hand-rolled ones: Signal, Trove, Timer and
   - Face each arrow square to the camera: `-Z` = toward the eye, and `+Y` = the tangent with its
     toward-eye part removed. An arrow lying in the curve's plane goes edge-on in the usual behind-the-player
     view, and was nearly invisible in the first preview (2026-10-21). Size: the owner found 2.4–3.6 studs
-    too small and approved 3.4 → 5 studs (feet → target).
+    too small; now 3.4 → 5 studs (feet → target), not yet owner-confirmed.
 - **Big balances must fit** (owner asked 2026-10-18: "หลักหมื่นหรือหลักแสน+ ใส่พอดีไหม"). `.Display` text is
   TextScaled with `MinTextSize` 14, so a long number doesn't shrink further: it overflows. Check it by
   measuring, not by eye: `TextService:GetTextBoundsAsync` with `Font.fromEnum(Enum.Font.FredokaOne)`
