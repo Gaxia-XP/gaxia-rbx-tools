@@ -86,6 +86,17 @@ Use open-source libraries rather than hand-rolled ones: Signal, Trove, Timer and
   **Every Trail made in code sets `FaceCamera = true`** (owner 2026-10-21: the course clear-reward
   `CourseTrail`, top/bottom attachments on the HRP, was a vertical sheet that vanished seen from above).
   Scan with `explore grep "Instance.new(\"Trail\")"` as well as the instance tree; a static scan misses them.
+- **Guide beam to a target** (owner 2026-10-21: the new-player line to the Easy portal "ยังไม่ดีพอ"; it was a
+  straight, flat, untextured beam from the feet). Recipe in `StarterPlayerScripts.CoursePortals`:
+  - Show direction without a texture upload: rebuild the core Beam's `Transparency` and `Color` sequences
+    every frame as 3 bright bands travelling toward the target (each band = 3 keypoints; at most 20 per sequence).
+  - Arc it: both attachments get an up X axis (`CFrame.fromMatrix(p, Vector3.yAxis, Vector3.zAxis)`), then
+    `CurveSize0 = h`, `CurveSize1 = -h`. Bezier: P1 = A0 + A0.Axis·CurveSize0, P2 = A1 − A1.Axis·CurveSize1.
+  - Start it on the floor a few studs ahead of the feet (a raycast that excludes the character), add a wide
+    soft glow Beam, and fade both out near the target.
+  - Check where the spawn faces: this lobby's spawn looks away from the portals, so a line behind the player
+    is never seen. Turn the camera to the target once, 0.3 s after spawning (Custom camera keeps it).
+  - Preview it in Edit: build a throwaway copy, screenshot it from behind and from the side, then remove it.
 - **Big balances must fit** (owner asked 2026-10-18: "หลักหมื่นหรือหลักแสน+ ใส่พอดีไหม"). `.Display` text is
   TextScaled with `MinTextSize` 14, so a long number doesn't shrink further: it overflows. Check it by
   measuring, not by eye: `TextService:GetTextBoundsAsync` with `Font.fromEnum(Enum.Font.FredokaOne)`
