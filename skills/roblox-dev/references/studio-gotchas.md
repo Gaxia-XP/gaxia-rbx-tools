@@ -10,6 +10,13 @@
   - Setting `.Source` from a string built at runtime trips the `remote_code` approval. For a big generator, `script write` it once as a ModuleScript in ServerStorage and run `require(module:Clone())()` (the clone dodges the require cache after a rewrite).
   - Plugin 7.14.3+: `script edit` works with `edits: [{find, replace}]` (or `start_line/end_line/text`); a bare `find`/`replace` at the top level is refused. Keys `old`/`new` are refused too.
   - A `find` that stops before a row's trailing `,` plus a `replace` that appends `-- comment` pushes the comma into the comment and breaks the table. Include the comma in `find`, and read `around_last_edit` after every edit.
+  - **Big multi-file changes (2026-10-22: 13 scripts, one with 61 hunks)** use this pipeline:
+    1. Keep `orig/` and `new/` copies of each script locally.
+    2. Diff them with Python `difflib.SequenceMatcher(autojunk=False)` into `start_line/end_line/text` edits, ordered **bottom-up** so the original line numbers stay valid. An insert is `end_line = start_line - 1`; an empty `text` deletes. A hunk whose new text is only blank lines would delete, so widen it by one context line.
+    3. Apply the edits to `orig` locally, and assert the result == `new` before you send anything.
+    4. In `script run`, check that Studio's `#Source` and checksum (`h = (h*31 + byte) % 2147483647`) equal `orig`'s.
+    5. Send one `script edit` with `expected_hash`.
+    6. Re-checksum all files against `new/`, then run `script check` on each.
   - With an old plugin, `script edit` fails ("no script_edit_preview"): rewrite the whole file with `script write`. Don't route around it with `ScriptEditorService:UpdateSourceAsync` in `script run`: that trips `remote_code`, and this owner declined it (2026-10-17). Then `require(module:Clone())` it in a `script run` and print a few keys, including any non-ASCII ones (→, ·, emoji), to prove the copy survived.
   - `ui build mode:"structure" merge` gives a new row LayoutOrder 0, so under `SortOrder.LayoutOrder` it jumps to the top. Set `LayoutOrder` after the build.
   - `require` caches across `script run` calls for the whole Edit session: after rewriting a module, a plain `require` still returns the OLD code (2026-10-17: a ZoneData before/after diff showed no change). Clone it, parent the clone beside the original (so `script.Parent.Config` resolves), require the clone, then destroy it. The old "Requested module experienced an error" on a ZoneData clone came from the module itself, not the clone. Requiring the original on purpose gives you the pre-edit code for comparison.

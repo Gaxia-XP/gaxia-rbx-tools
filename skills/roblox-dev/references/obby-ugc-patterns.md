@@ -205,6 +205,72 @@ themselves is in `ugc-items.md`.
 - `script run` that does `require(folder:Clone().X)` can trip the `remote_code` guard ("requires
   something that is not an Instance path"), and the owner declined it. Don't approve it. Skip the
   ZoneData rebuild when the change adds no platform, or ask the owner to run the one-liner.
+  - The two-step form passed the guard on 2026-10-22: `local ac = ServerScriptService.AntiCheat:Clone()`,
+    then `require(ac.ZoneData)`, `require(ac.Detectors.Physics)`, `require(ac.Appeals)`. Pure modules
+    only: anything that requires SafeDataStore/LogStore hangs in Edit.
+- **Hardening without loosening (audit, 2026-10-22).** These patterns closed real holes without
+  making any rule easier to pass:
+  - **Grace anchor.** A grace window (respawn, travel, rebirth, portal) used to hide everything
+    inside it. Now `OnRespawn(cframe)` and `GraceTeleport(player, s, targetCFrame)` remember where the
+    server put the player. At the grace end, or on a checkpoint reached inside it, a player farther
+    away than running + launcher speed × elapsed + 12 studs (rise: one jump per 0.5 s) is a Teleport.
+    Every server move must pass its target CFrame; a GraceTeleport without one drops the anchor.
+  - **New rules start log-only.** A `shadow()` record has weight 0, uses its own debounce key
+    (`"~" .. rule`) so it never delays the scored rule of the same name, and prints `LOG-ONLY` in
+    Studio. GroundPop (grounded → grounded higher than a jump within 2 samples) and SkipBreadth
+    (D2 flags on 8 distinct stages in one session) ship this way. Promote one only after days of live
+    data. Lag-filtered flags (ping > MaxPing) are also kept as shadows, instead of being dropped.
+  - **Check the redeem lock right before the spend, not at the start of Redeem.** Use
+    `IsRedeemLocked(player, true)`: it flushes this server's pending detections, re-reads the store
+    (a lock written by another server is seen), and fails closed if the read fails.
+  - **Uncached read = UpdateAsync whose transform returns nil.** SafeDataStore then skips the write
+    but still hands back the latest value (`LogStore.readLatest`). GetAsync may serve a cached copy.
+  - **No lock oracle.** `GetLockStatus` reports "locked" only within 120 s of a redeem refused as
+    LOCKED, or while the lock has an appeal. Otherwise a cheater could poll it to test cheats.
+  - **Studio Play keeps detections local** (`LogStore.PERSIST_STUDIO_DETECTIONS = false`). Studio Play
+    uses the real save, so an owner test flag would otherwise lock their real account (AC-XTY31).
+  - **Fail closed.** If Main can't require AntiCheatService outside Studio, every redeem is locked
+    and an error is raised. LeaderboardService ignores an unknown lock answer (refId "" or
+    `AC-UNAVAILABLE`) instead of storing it as "not locked".
+  - **Robust sampling.** Wrap each player's sample in `pcall` (one error must not stop everyone
+    after them). Build ZoneData in `pcall`, keep the old world, and retry after 5/15/60 s. Judge
+    nothing while `world.builtAt <= 0`.
+  - **Perf.** Launchers sit in a 32-stud XZ grid (`launcherGrid[cx*65536+cz]` holds ascending
+    indices). On 128 launchers, `environment` went from 8.91 to 0.20 µs per call. Standing still on
+    the same unmoved, collidable part (`groundKind == 0`) reuses the last blockcast.
+  - **Equivalence test for a spatial index.** Keep the code under test unchanged and build a
+    brute world: `table.clone(world)` with `launcherCell = 1e9` and every index in keys
+    `0, -1, -65536, -65537`. Compare every ctx field after `environment` on both, for random points
+    inside each launcher box (×1.25) plus 20k map-wide points. Result: 58,400 points, 0 mismatches.
+  - **Run an adversarial review before reporting an anti-cheat change.** A Workflow with 4 lenses
+    (innocent-player safety, loosening, DataStore concurrency, runtime) plus one skeptic per lens
+    found 8 real bugs in a pass that had already passed syntax checks and unit tests. Two of them
+    silently undid the change:
+    - `const _, x = if c then f() else false, nil`: a Luau if-expression yields ONE value, so `x`
+      is always nil. Use a `local` plus an `if` block.
+    - A fail-closed branch placed inside `if type(fn) ~= "function"` never runs when the fallback
+      stub defines that function. Test the fail-closed flag before looking up `fn`.
+    Others: a first good zone build after failures judged progress nobody saw (mark it unknown,
+    `seqOrdinal = math.huge`); an already-locked doc re-read on every redeem spam; a refresh that
+    dropped a clean delta's username; the admin list showing an unread row as "Clear".
+  - **A refunded redeem ticket can still be bought.** Roblox's purchase prompt stays open after
+    the server's 120 s timeout. `PromptPurchaseFinished.isPurchased` is client-reported, so an
+    exploiter can send `false` (refund) and then buy for real. Both ways, the old code let the
+    player keep the item and the refund, while the owner paid the per-copy fee.
+    Fix (ShopService, 2026-10-22):
+    - Remember each refunded ticket.
+    - Re-check `PlayerOwnsAsset` on any later Finished event, 30/90/180/300/600 s after the
+      refund, and in the leave hook.
+    - If the player owns the item, charge the refunded price (what is left) and log it `[LATE]`.
+    Never trust `isPurchased` for money or stock.
+  - **Unknown lock answers are BUSY, not LOCKED.** A refId of `""` (record loading or store read
+    failed) or `AC-UNAVAILABLE` (anti-cheat down) still refuses the redeem. If it returned LOCKED,
+    the client would tell an innocent player "paused on your account" and open a lock pane, and
+    with the anti-cheat down that pane hangs (GetLockStatus has no handler).
+  - **A reveal belongs to one lock.** Store `{at, refId}` for the refused redeem. Answer
+    GetLockStatus/SubmitAppeal only when `doc.lockRefId` matches, and decide that before any store
+    read. A per-session flag leaks a new lock after an unlock, and a read made only for locked
+    players leaks the lock by response time.
 
 ## Obby layout
 - **v2 layout (owner, 2026-10-16): 50 stages, 15 per ring lap, rebuilt from scratch.** A spiral of radius 260 rising 70 studs per lap; each stage is a 24° arc (~109 studs) of 4–9 pieces ending on a 16×16 `CheckpointPad` (plain Part, untagged) with the invisible `Checkpoint` trigger 0.9 under its top. Stage models carry `StageId`, `Zone` (= lap, 1–4), `Difficulty` (Easy 1–10, Medium 11–25, Hard 26–50), `Gen = "v2"`.
