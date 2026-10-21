@@ -626,6 +626,10 @@ themselves is in `ugc-items.md`.
 - Decor is mapped to stages by StageId attribute or by name (StageNN, StageNN_*, ArchPumpkin_NN*,
   <Course>NN, Island_<Course>NN, GraveIsle_NN). New per-stage decor must follow one of these, or it
   stays visible.
+- Reveal animation: only a checkpoint gained in the same obby animates (teleports/respawns show
+  instantly). Fade LocalTransparencyModifier 1 -> the part's own value read at restore (so ghost
+  platforms end at their faded look), a Highlight in the course colour fading out, and a sparkle
+  burst (built-in `rbxasset://textures/particles/sparkles_main.dds`) on the stage's Checkpoint part.
 - Test the window in Edit with a pure copy of the classifier over the real children (hidden counts
   per scenario) instead of Play: Studio Play uses the live save.
 
