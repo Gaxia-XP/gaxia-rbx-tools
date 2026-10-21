@@ -203,4 +203,6 @@ Learned on "Free UGC Obby + AFK" (project `obby-for-robux`, scripts under its `u
   - The glTF import keeps the Blender origin when the file has one, but a glb whose geometry is centred lands at 0.
   - Set the Handle attachment to minus the mesh centre from the neck, measured from the build's own extents report.
   - Axis map: Roblox = (-bx, bz, by), a 180° turn, not a mirror.
+- Opaque meshes (batch-6 try-on, 2026-10-21): `ugc/upload_tryon.mjs <catalogId>` uploads texture + glb. The importer already set TextureID on a plain MeshPart (no SurfaceAppearance), sizes matched the README bounds exactly and rotation was 0, so the README Handle-local attachment positions worked as they are.
+  - Check the fit numerically in Edit: `Humanoid:AddAccessory` makes no weld outside Play, so compute `bodyAtt.WorldCFrame * handleAtt.CFrame:Inverse()` and compare the box to the body part (hat Ymin above the head top, wings Zmin behind the back).
 - `AddAccessory` doesn't weld in Edit mode. For a preview, place the Handle at `neckAtt.WorldCFrame * att.CFrame:Inverse()`.
