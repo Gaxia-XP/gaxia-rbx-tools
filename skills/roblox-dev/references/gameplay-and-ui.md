@@ -88,24 +88,35 @@ Use open-source libraries rather than hand-rolled ones: Signal, Trove, Timer and
   Scan with `explore grep "Instance.new(\"Trail\")"` as well as the instance tree; a static scan misses them.
 - **Guide beam to a target** (owner 2026-10-21: the new-player line to the Easy portal "ยังไม่ดีพอ"; it was a
   straight, flat, untextured beam from the feet). Recipe in `StarterPlayerScripts.CoursePortals`:
-  - Show direction without a texture upload: rebuild the core Beam's `Transparency` and `Color` sequences
-    every frame as 3 bright bands travelling toward the target (each band = 3 keypoints; at most 20 per sequence).
-  - Arc it: both attachments get an up X axis (`CFrame.fromMatrix(p, Vector3.yAxis, Vector3.zAxis)`), then
-    `CurveSize0 = h`, `CurveSize1 = -h`. Bezier: P1 = A0 + A0.Axis·CurveSize0, P2 = A1 − A1.Axis·CurveSize1.
-  - Start it on the floor a few studs ahead of the feet (a raycast that excludes the character), add a wide
-    soft glow Beam, and fade both out near the target.
+  - Follow the walkable path, not an arc (owner 2026-10-21: "โค้งไปตามทางที่เดินได้เหมือน Pathfinding"; an
+    upward arc read as "pointing at the sky"):
+    - `PathfindingService:CreatePath` + `ComputeAsync` on the client, on its own thread. It works in Edit
+      too, so you can preview it. Recompute after the player moves 3 studs; draw a straight line when no
+      path is found.
+    - Waypoint heights are the navmesh's guess (a spawn pad top read 1 stud low): raycast each one down
+      to the floor, then lift it 0.35 studs.
+    - Smooth the waypoints as Catmull-Rom with one Beam per segment. One Attachment per point, in
+      `workspace.Terrain`, with its X axis along the tangent T = (P[i+1] − P[i−1]) / 2. Then
+      `CurveSize0 = |T_i|/3` and `CurveSize1 = |T_i+1|/3`. Bezier: P1 = A0 + A0.Axis·CurveSize0,
+      P2 = A1 − A1.Axis·CurveSize1.
+    - Sample those Beziers into a polyline with lengths, so arrows can sit at a distance along the path.
+  - Line: thin (0.3 studs) plus a soft glow (1.1). The owner asked for it narrower than 0.7/2.4. The first
+    segment fades in, and everything fades out near the target.
   - Check where the spawn faces: this lobby's spawn looks away from the portals, so a line behind the player
     is never seen. Turn the camera to the target once, 0.3 s after spawning (Custom camera keeps it).
   - Preview it in Edit: build a throwaway copy, screenshot it from behind and from the side, then remove it.
+    Remove the Terrain attachments too.
   - Arrows on the line, no image upload: draw a chevron as 4 rotated `Frame` bars (UICorner) in a
-    `SurfaceGui` (Front face) on an invisible, non-query Part in the camera. Each arrow rides a pulse at
-    the Bezier point above.
+    `SurfaceGui` (Front face) on an invisible, non-query Part in the camera.
+    - Space them every 3.5 studs along the path. Flow them toward the target, keeping each arrow's place on
+      the path as the player walks. Start 2.5 studs ahead of the player. Pool up to 24.
+    - Thin stroke: the owner asked for thinner and more of them. The bars are 0.13 of the canvas (colour) and
+      0.06 (white); they were 0.27/0.14.
   - Lay each arrow on the floor: canvas `+Y` = the flat (XZ) tangent tilted up 30°, and the Front face (`-Z`)
-    looks up and back toward the player. Keep the arc low (`h = clamp(len·0.06, 0.5, 2)`). Two orientations
-    failed on 2026-10-21:
+    looks up and back toward the player. Two orientations failed on 2026-10-21:
     - lying in the curve's plane: edge-on from behind, nearly invisible
-    - square to the camera: the tangent projects onto "up the screen", and with a tall arc the owner read it as
-      "ชี้ขึ้นฟ้า" (pointing at the sky)
+    - square to the camera: the tangent projects onto "up the screen", and the owner read it as "ชี้ขึ้นฟ้า"
+      (pointing at the sky)
   - Size: the owner found 2.4–3.6 studs too small; now 3.4 → 5 studs (feet → target), not yet owner-confirmed.
 - **Big balances must fit** (owner asked 2026-10-18: "หลักหมื่นหรือหลักแสน+ ใส่พอดีไหม"). `.Display` text is
   TextScaled with `MinTextSize` 14, so a long number doesn't shrink further: it overflows. Check it by
