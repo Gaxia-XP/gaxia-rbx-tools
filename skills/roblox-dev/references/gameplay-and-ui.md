@@ -188,6 +188,11 @@ Use open-source libraries rather than hand-rolled ones: Signal, Trove, Timer and
   width has held for 3 frames, capped at 2 s. Card `AbsoluteSize` signals did not fire for the
   style resize. A Y scale here resized the
   aspect-limited cards: Y 1 → 515 px tall, so 393 px cards instead of 251.
+- **The same trap hits vertical lists** (2026-10-21 admin panel, "can't scroll down"). Rows are scale-sized and aspect-limited, and the sheet's `AutomaticCanvasSize Y` made a 790 px canvas for 9 rows of 147 px.
+  - Take CanvasSize and AutomaticCanvasSize out of the rule (`StyleRule:SetProperty(name, nil)`).
+  - Refit in code: `CanvasSize = UDim2.new(0, 0, 1, max(0, contentBottom + pad - frameHeight))`. The Y scale of 1 keeps the canvas at least frame-high, so rows never shrink.
+  - Run the same settle loop.
+  - An Edit preview of a ScreenGui stays unstyled (every size 0x0) until Studio renders a frame. Take one `view screenshot` before you measure.
 - **Test it in Edit.** Clone the sample card up to 3, 7 and 9 cards, measure each card's right edge
   against `AbsoluteCanvasSize`, then destroy the clones. Properties you set in `script run` write the
   base value; `GetStyled(prop)` shows what the sheet applies.
