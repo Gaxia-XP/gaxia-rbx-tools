@@ -683,3 +683,8 @@ themselves is in `ugc-items.md`.
   - Expose it as a read-only admin action and a panel tab.
   - Studio shares the live stores, so test only the read path; never write test entries.
   - Check who is admin LIVE. A group-owned game has no "creator", so an empty AdminUserIds list means no admin outside Studio.
+- **Admin panel avatars + current balance (2026-10-21):**
+  - "Next page doesn't work": count the data before touching the pager. 7 flagged users with PageSize 25 means Next is correctly off; label the last page ("Page 1 · 7 shown · last page") and fade the Off buttons so it doesn't read as broken.
+  - Headshots: set `Image = "rbxthumb://type=AvatarHeadShot&id=<id>&w=150&h=150"`. It doesn't yield, so it is safe per list row (no GetUserThumbnailAsync loop).
+  - Current balance in the detail view only: the online player's `Points` attribute ("live"), else one GetAsync on the ProfileStore store (opened with DataStoreOptions `SetExperimentalFeatures({v2=true})`, raw `.Data.<field>`, "last save"). Keep it out of list rows to save DataStore budget.
+  - Edit-mode preview of a server-cloned panel: clone the ScreenGui into StarterGui, remove its Hidden tag, screenshot, destroy the clone.
