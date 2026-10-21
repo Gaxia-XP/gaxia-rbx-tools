@@ -662,6 +662,12 @@ themselves is in `ugc-items.md`.
 - Travel: GraceTeleport -> PivotTo -> Mode "Obby" -> OnRespawn(cf, "Warp") within 12 studs of the
   checkpoint. The HUD "Obby" button goes to the last course, or the next uncleared one once it is
   cleared; a brand-new player goes to Easy.
+- **Spawn camera faces the way to play** (owner 2026-10-21): turning the HRP with PivotTo does not
+  turn the camera, which keeps its old yaw. After every server placement (spawn and `warp`),
+  fire `Events.SpawnFacing(target)`. The client `SpawnCamera` waits until the root is within 12
+  studs of the target (up to 1.5 s), then sets `Camera.CFrame` behind it along the flat LookVector
+  (the Custom camera keeps that yaw). Checkpoint CFrames face the next checkpoint: all 140 are within
+  45° of the next stage's first platform. Lobby spawns face -Z, toward the course portals.
 - Course-only players must still be able to Rebirth: mirror the server rule on the client
   (`CourseBonus` attribute) or the button stays greyed.
 - Builder kit `ServerStorage.ObbyTemplates.CourseKit` (V3Kit fork): its skip check is an AABB, so
