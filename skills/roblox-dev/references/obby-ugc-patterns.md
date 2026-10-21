@@ -151,6 +151,12 @@ themselves is in `ugc-items.md`.
   - HighJump / Hover in the lobby (Mode AFK/Lobby) whose peak is over decor: the player stood on a
     part with CanCollide on and CanQuery off, invisible to the ground probe. Run
     `scripts/standable_noquery.luau` (must return 0) and set CanQuery = true on what it lists.
+  - Real-cheat signature (first catch, AC-5NYHT, 2026-10-20): a first-join account climbing y 3 → 618
+    in ~20 s at Speed ≈ 48 (2× the 24 allowance), then a PlatformSkip/CheckpointSkip straight to
+    the last stage. Near-miss overshoots (HighJump 10.4-11.9 vs 10.2) on an old account are the
+    false-positive pattern above. Check what it got: the `PlayerData_v1` `u_<id>` points/redeemed.
+  - Reading other players' AC records is blocked by the auto-mode classifier as PII. Ask the owner
+    (admin panel, or their permission mode) instead of working around it.
 - **Non-Required platforms are stepping stones** (fixed 2026-10-15). Example: Stage10 P18, a tall
   truss climbed from P17. The owner jumped from its top straight onto the checkpoint, skipping P19,
   and got a `CheckpointSkip` (observed 16, allowed 17).
