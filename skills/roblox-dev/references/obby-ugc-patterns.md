@@ -418,6 +418,17 @@ themselves is in `ugc-items.md`.
     Find the stage from the owner's screenshot by the CP arch number they stand on (that pad belongs to
     HardNN; the hazard ahead is in Hard(NN+1)), and zipline poles with candles look like a gate. A guess
     from decor alone fixed the wrong stage once.
+    To keep the difficulty, put a timed hazard on the NEXT jump, which players can watch from a safe
+    landing. Hard19 got a clock Pendulum across the P02→pad gap:
+    - The blade plane is mid-gap, with SwingAxis set to the jump direction.
+    - The bottom sits under the take-off top, so nobody can jump under it.
+    - The top is above the jump apex.
+    - Sample the full swing against both platform boxes. Keep the clearance at least the hitbox
+      half-depth (0.5) plus some margin; Hard19 has 2.2.
+    - Work out the free window: blocked while L·sinθ < blade half width + 1. Hard19 is free for 0.95 s
+      of every 1.2 s with period 2.4.
+    - The CourseKit `axe` only hangs over a piece, so place a gap pendulum by hand and note it in the
+      builder.
   - `LowGravity` invisible volume + `GravityScale` 0.45: a client VectorForce mass·g·(1−GS). Physics
     allows rise JumpHeight/GS and Hover/GS inside; ZoneData scales one-jump reach by 1/GS for platforms
     standing inside. Jump ≈ 16 at 0.45, so 9-stud gaps with +5.6 rise stay comfortable.
