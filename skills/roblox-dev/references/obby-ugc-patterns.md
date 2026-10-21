@@ -412,9 +412,12 @@ themselves is in `ugc-items.md`.
     fades; stores the flat pose in `OrigCFrame`, and ZoneData/ProgressService read it there.
   - `Slippery` + `SlipAccel` 14: a client plane LinearVelocity ("SlipHold") smooths velocity, never above
     WalkSpeed (a raw velocity write loses to the humanoid's ground control every step).
-    Never put Slippery under a timed hazard (SpiritGate bar, sweeper): the slide carries players into it and they
-    cannot stop to wait for the gap. Owner reported Hard14 P02 "no way to win" (2026-10-21); the tag was removed
-    and OrigTags/OrigSlipAccel kept. Scan: any Slippery part whose top a KillBrick/MovingHazard crosses.
+    Never end a Zipline on a platform a Spinner sweeps: the release drops players into the bar with no
+    chance to time it and they get flung off every time. Owner reported Hard19 (2026-10-21); its spinner
+    was archived to ServerStorage.Archive_Hazards. Scan: any Spinner over the platform under a ZipTo.
+    Find the stage from the owner's screenshot by the CP arch number they stand on (that pad belongs to
+    HardNN; the hazard ahead is in Hard(NN+1)), and zipline poles with candles look like a gate. A guess
+    from decor alone fixed the wrong stage once.
   - `LowGravity` invisible volume + `GravityScale` 0.45: a client VectorForce mass·g·(1−GS). Physics
     allows rise JumpHeight/GS and Hover/GS inside; ZoneData scales one-jump reach by 1/GS for platforms
     standing inside. Jump ≈ 16 at 0.45, so 9-stud gaps with +5.6 rise stay comfortable.
