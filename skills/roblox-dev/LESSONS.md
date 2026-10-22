@@ -331,3 +331,5 @@ Format: `YYYY-MM-DD [project] rule → why → how`. Fold stable techniques into
   nobody has redeemed yet).
 - 2026-10-22: day/night is client-only with one Lighting writer → BloodMoonSky's own tweens would fight a cycle and restore a stale start snapshot → zone looks set a client attribute and DayNightCycle blends them (gameplay-and-ui.md "Day/night cycle").
 - 2026-10-22: collectible zones get farmed by alts and server hops → a review of Spirit Lake found the hunter count included idle alts and the Golden paid 25 on every server → count only recently-moving players, save the last full-pay cycle per player, fire the caught remote before destroying the replicated node (obby-ugc-patterns.md "Collectible hunt zone").
+- 2026-10-22: an Edit `script run` require() returned the old SpiritMath after an edit → modules are cached per instance → test a `:Clone()` of the module; never rewrite `.Source` in script run (blocked as remote code).
+- 2026-10-22: a leaderboard on a currency that players spend (spirits) would drop them on every offering → rank a lifetime counter (`spiritsCaught`), not the balance (obby-ugc-patterns.md "Collectible hunt zone").

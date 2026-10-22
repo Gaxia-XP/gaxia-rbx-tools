@@ -943,5 +943,24 @@ themselves is in `ugc-items.md`.
   the rate, not the cap.
 - **Portals by attribute.** `ObbyPortal` trigger with `Dest` = "Spirit" / "Lobby" →
   TravelTo; the server warps with GraceTeleport in AFK mode, so the anti-cheat sees no skip.
+- **Night-only supply pushes players back to the obby** (owner pass 2, 2026-10-22): spirits float
+  only while the day/night level is past halfway (`SpiritMath.isOut`), and a shared
+  `huntWindow(serverTime)` (bisection on DayNightMath once at load) feeds both the bottom-right
+  clock and the event popup's countdown, so the UI and the server never disagree.
+- **Second currency through the same redeem path.** `ShopService.Redeem(player, id, "spirits")`
+  pays `item.spiritPrice` from `data.spirits` with the same stock, lock and ticket; the ticket,
+  the refund record and a late purchase all carry `spirits = true`, so a cancel refunds spirits
+  and a late copy is charged in spirits, never Gax. Call it from a server-side ProximityPrompt
+  (no new remote).
+- **Leaderboard of a spend-down currency needs a lifetime counter** (`data.spiritsCaught`), or
+  every offering would drop the player down the board. A one-stat board reuses the lobby board:
+  clone the model (attribute `Board`) and the SurfaceGui, and hide the spare tabs.
+- **Before promising a reward in an invite popup, check the stock** (GetShop) and say
+  "Out of stock right now" if it is gone. Ghost Cat stock was 2.
+- **Scaling a greybox about its centre** (positions x2 in XZ, ground/lake/path lengths x2, props
+  unchanged) keeps every gap legal, but a new prop added in the gaps can hit an old one: the
+  extra lantern pair landed on the torii. Run an overlap sweep (`GetPartsInPart`) after.
+- **Required modules stay cached in Edit `script run`**: after editing a ModuleScript, test a
+  `:Clone()` of it, never by setting `.Source` (blocked as remote code).
 - Client-made glowing parts need `DayNightIgnore` on their lights, or the day/night lamp
   switch turns them off by day.
