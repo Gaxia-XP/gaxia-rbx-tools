@@ -318,11 +318,11 @@ themselves is in `ugc-items.md`.
     checked before the lock so a locked player gets the same answer). Note the cancel in `settle`'s
     refund branch, in the same step as the refund, and only for a prompt that was really shown; a
     purchase that lands late removes its cancel.
-  - **Removing a locked player from the leaderboards is a lock oracle.** Keep them on the boards
-    until the lock is `86400 + userId % 43200` s old. A player who leaves first goes into an ordered
-    `PendingHide` store (userId → due time) that any server sweeps every 300 s (players on the
-    sweeping server are left to their own flush). An unlocked player's entry is removed at their
-    first flush on a server (an admin may have unlocked them while they were away).
+  - **Removing a locked player from the leaderboards is a lock oracle.** Simplest: never remove
+    them (Free UGC Obby owner 2026-10-23: "show everyone, locked or not"; the lock only stops
+    redeems). If an owner does want them hidden, delay it (`86400 + userId % 43200` s after the
+    lock) and queue leavers in an ordered `PendingHide` store that any server sweeps; that path
+    took 3 review rounds of cross-yield bugs, so ask before building it.
   - **Review round 6 (2026-10-22) found 3 real bugs the unit tests passed:** the weight-0 family
     above, the "already own" laundering, and a locked player who left before the lock was due
     never being removed. Each one needed a cross-session or cross-yield trace, so give the review
@@ -349,7 +349,7 @@ themselves is in `ugc-items.md`.
     write itself: a lookup that yields first (IsRedeemLocked) lets BindToClose return early.
   - **A cached lock answer misses a lock set since the last flush.** Connect
     `AntiCheatService.LockChanged` in Main (the guarded proxy has no signals) to the service that
-    must act on a lock (LeaderboardService.OnLock), and count its background writes in the counter
+    must act on a lock (only if one does, e.g. a delayed leaderboard hide), and count its background writes in the counter
     BindToClose waits on.
   - **A no-ticket close can arrive before the save loads** (a server hop waits ~5 s on the old
     session): wait for the data (`WaitForData`) instead of returning. And a watcher that stops at
