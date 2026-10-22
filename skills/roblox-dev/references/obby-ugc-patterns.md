@@ -947,6 +947,8 @@ themselves is in `ugc-items.md`.
   only while the day/night level is past halfway (`SpiritMath.isOut`), and a shared
   `huntWindow(serverTime)` (bisection on DayNightMath once at load) feeds both the bottom-right
   clock and the event popup's countdown, so the UI and the server never disagree.
+  A toast fires on the out-edge (false -> true, never on the first render) for players away
+  from the zone: "Spirits are out!" pulls obby players over at nightfall.
 - **Second currency through the same redeem path.** `ShopService.Redeem(player, id, "spirits")`
   pays `item.spiritPrice` from `data.spirits` with the same stock, lock and ticket; the ticket,
   the refund record and a late purchase all carry `spirits = true`, so a cancel refunds spirits
