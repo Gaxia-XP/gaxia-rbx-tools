@@ -129,6 +129,8 @@ Every step comes from the owner's self-review standard (`working-rules.md` §2a)
 7. **After approval:**
    - Upload.
    - Upload each baked GLB as one group `Model` asset: its embedded `_Edge` texture comes along, so one upload gives the MeshId and the TextureID.
+   - The upload arrives **turned 180° about Y**: place it with `CFrame.Angles(0, math.pi, 0)` and check asymmetric pieces with a probe or a front shot (LESSONS 2026-10-22).
+   - Walkable curved meshes (arched bridges) stay visual-only. Players walk on invisible tangent boxes built from the same deck formula.
    - Swap by MeshId: archive the old parts, `ApplyMesh`, restore CFrame/Size. Set RenderFidelity to **Precise**: Automatic LOD speckles the atlas textures at distance (LESSONS 2026-10-22).
    - Walk-check the parts that collide.
    - Take after shots from the same cameras.
