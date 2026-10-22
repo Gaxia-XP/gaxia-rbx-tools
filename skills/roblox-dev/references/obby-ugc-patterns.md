@@ -919,3 +919,22 @@ themselves is in `ugc-items.md`.
 - **Sign row picture:** use the shop card's rule (asset thumbnail, else `item.image`). Put an
   ImageLabel inside the row TextLabel, anchored right at x = -10, and give the row a left
   `UIPadding` (0.1). The padding shifts the children too, so the icon sits in the padding.
+
+## Collectible hunt zone (Spirit Lake, obby-for-robux 2026-10-22)
+- **Second loop for newcomers.** The owner's review said there was "nothing besides the obby". A
+  small greybox zone came first (prototype gate), not a big world. Spirits float all day, more
+  at night, plus one Golden per night: a night-only spawn would show nothing to half of all
+  arrivals.
+- **Deterministic motion, no per-frame replication.** One Configuration per spirit (Home, Seed,
+  Kind, Born) in `ReplicatedStorage.SpiritState`. Server and client both evaluate
+  `SpiritMath.position(home, seed, kind, workspace:GetServerTimeNow())`. A catch is the
+  client's `CatchSpirit(id)`, accepted when the server-side root is within reach + 7 studs
+  slack. The first valid catch wins, the spirit is destroyed, and `SpiritCaught` is sent
+  to everyone.
+- **Tune rates with a greedy simulation in Edit** (16 studs/s hunter, the server tick logic
+  copied in). The first numbers gave 426/h against the 330 target, and the spawn interval set
+  the rate, not the cap.
+- **Portals by attribute.** `ObbyPortal` trigger with `Dest` = "Spirit" / "Lobby" →
+  TravelTo; the server warps with GraceTeleport in AFK mode, so the anti-cheat sees no skip.
+- Client-made glowing parts need `DayNightIgnore` on their lights, or the day/night lamp
+  switch turns them off by day.
