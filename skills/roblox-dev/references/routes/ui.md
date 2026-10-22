@@ -1,0 +1,38 @@
+# Lane: UI
+
+HUD, rail buttons, menus, shop and popup windows, toasts, in-world SurfaceGui signs and boards, phone and tablet layouts, and restyles ("make the UI prettier").
+
+## Intake (ask only what is still unknown)
+1. **Which screens or elements?** List what the request touches (e.g. left rail, Gax pill, goal bar, shop). If the owner says "all", confirm whether in-world boards and signs count too, because they share the sheet tokens.
+2. **Look:** keep the current style, or a new one? A new look goes through the design gate: 2–3 mockups, then the owner picks. Restyle example (2026-10-22): A candy colour per button / B night glass / C Halloween; the owner picked A.
+3. **Devices to prioritise:** phone first (the default for this owner), PC, or both. Ask only when the request is device-specific.
+
+Usually known already (don't ask):
+- English-only in-game text
+- the phone sizes to test
+- HUD placement rules (memory: phone-ui-scale)
+
+## Route deeper
+| The work is | Load | Read |
+|---|---|---|
+| New GUI or restyle with a StyleSheet | `roblox-mcp:ui-design` | `gameplay-and-ui.md` (HUD), `quality-gates.md` (UI inset) |
+| Quick kit GUI (signs, nameplates, simple bars) | `roblox-mcp:ui-kit` | — |
+| Phone, tablet or VR layout check | `rbx-device-simulator-lua` | `roblox-official-skills.md` (device layouts) |
+| Clicking UI in a running test | `rbx-virtual-input` | — (never in the owner's game window) |
+| In-world boards (leaderboards, stock signs) | `roblox-mcp:ui-design` | `studio-gotchas.md` (SurfaceGui raycast, CanQuery) |
+| A UI that needs new server data | this lane, then the systems lane | `systems.md` |
+| Icons or pictures that need uploading | the ugc-store lane, for the upload OK | `ugc-store.md` |
+
+## Plan and verify
+- **Plan line:** "Restyle X with sheet Y (ui-design); lint on all screens plus 600x262 / 666x285; Edit screenshot; nothing uploaded."
+- **Done when:**
+  - `ui lint screens=["all"]` shows no new issues, and each remaining one is explained;
+  - an Edit screenshot was taken, with Play not running;
+  - the old token and rule values are saved as `Orig*`;
+  - `look_by_eye` items are listed for the owner.
+
+## Known traps
+- A property set on an instance beats the sheet.
+- A derived sheet's `:Hover` loses to the own sheet's `#Name` rule.
+- A gloss Frame inside a UIListLayout parent joins the layout: use a `::UIGradient` there.
+- A UIGradient on a TextButton also tints its own label.

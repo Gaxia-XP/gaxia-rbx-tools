@@ -1,11 +1,35 @@
 ---
 name: roblox-dev
-description: "The owner's accumulated Roblox development playbook, learned on real projects (Fable Runners / tales-runner, Free UGC Obby + AFK, Cooking Battle). Use for ANY Roblox Studio work with roblox-mcp or Blender. Covers the owner's gated production flow (blockout, Placeholder backlog, MAP-Design.md, vertical slice, systems review, UI-Design.md, which tool animates what), building maps, race/obby courses, persistent custom meshes (Blender → Open Cloud or CreateAssetAsync → Studio), McpMesh boxes after restart, water/waterfall/stream VFX with Beams, fixing buried or overlapping props, race and obby gameplay systems, anti-cheat, HUD layout, quality gates (z-fighting, flush joints, smooth meshes), making and pricing UGC items (accessories, classic clothing, in-game status effects), a step-by-step feature/defect workflow, and Studio/MCP gotchas. Also the place to RECORD new Roblox lessons. Thai triggers: ขั้นตอนทำเกม, เริ่มเกมใหม่, บล็อกเอาต์, ทำแมพ, ทำด่าน, โมเดล Blender, อัปโหลด mesh, น้ำตก, น้ำไหล, กล่องหลังรีสตาร์ท, กระพริบ, จุดต่อไม่ชิด, ทำ UGC, ปีก, เสื้อ classic, บทเรียน Roblox."
+description: "The owner's accumulated Roblox development playbook, learned on real projects (Fable Runners / tales-runner, Free UGC Obby + AFK, Cooking Battle). Use for ANY Roblox Studio work with roblox-mcp or Blender: it is the entry point that routes each request to a lane (game design, world, models, UI, systems, motion/FX, UGC/store, fix/performance), asks only the missing questions, and then loads the matching plugin or rbx-* skill and references. Covers the owner's gated production flow (blockout, Placeholder backlog, MAP-Design.md, vertical slice, systems review, UI-Design.md, which tool animates what), building maps, race/obby courses, persistent custom meshes (Blender → Open Cloud or CreateAssetAsync → Studio), McpMesh boxes after restart, water/waterfall/stream VFX with Beams, fixing buried or overlapping props, race and obby gameplay systems, anti-cheat, HUD layout, quality gates (z-fighting, flush joints, smooth meshes), making and pricing UGC items (accessories, classic clothing, in-game status effects), a step-by-step feature/defect workflow, and Studio/MCP gotchas. Also the place to RECORD new Roblox lessons. Thai triggers: ขั้นตอนทำเกม, เริ่มเกมใหม่, บล็อกเอาต์, ทำแมพ, ทำด่าน, โมเดล Blender, อัปโหลด mesh, น้ำตก, น้ำไหล, กล่องหลังรีสตาร์ท, กระพริบ, จุดต่อไม่ชิด, ทำ UGC, ปีก, เสื้อ classic, บทเรียน Roblox, แต่ง ui, ทำปุ่ม, ทำหน้าต่าง, ทำโมเดล, Soft Facet, เหลี่ยมพาสเทล, ทำอนิเมชัน, ใส่เสียง, เอฟเฟกต์, ทำระบบ, เศรษฐกิจเกม, ตั้งราคา, game pass, บั๊ก, แลค, ทำ event, โซนใหม่."
 ---
 
 # roblox-dev: the owner's Roblox playbook
 
 This skill sits on top of the roblox-mcp plugin skills: orchestrator, building, modeling, blender-modeling, audio-vfx, scripting and ui-kit. Those skills cover the tools. This one covers **what this owner wants** and **what already broke once**. Read the matching reference before you act.
+
+## Route first: lane → intake → deeper skill
+This skill is the single entry point for Roblox work. It routes every request:
+1. **Pick one lane** from the table below.
+2. **Open the lane file.** It says what to ask the owner, but only what isn't known yet: at most 3 questions in one AskUserQuestion, with the recommended option first. Skip intake when the request is already specific.
+3. **Follow the lane's deeper route:** load the plugin or rbx-* skill it names, and read the references it names.
+4. **State a 2–4 line plan, then build.**
+
+Rules for all lanes are in `references/routes/README.md`:
+- one lane owns the task;
+- switch lanes out loud;
+- the design gate still applies;
+- the standing rules below beat any other skill.
+
+| Lane | Open | When the request is about |
+|---|---|---|
+| Game design | `references/routes/game-design.md` | a new game, zone, mode or event; retention; a feature spanning world + code + UI |
+| World | `references/routes/world.md` | maps, levels, obby stages, islands, lobby, terrain, lighting, water, prop placement |
+| Models | `references/routes/models.md` | props, creatures, meshes, Blender, Soft Facet, replacing blockout art, free models |
+| UI | `references/routes/ui.md` | HUD, buttons, menus, shop and popups, signs and boards, phone layout, restyles |
+| Systems | `references/routes/systems.md` | gameplay code, saves, economy, anti-cheat, receipts, analytics |
+| Motion and FX | `references/routes/motion-fx.md` | animation, rigs, emotes, sound, music, particles, VFX |
+| UGC and store | `references/routes/ugc-store.md` | UGC items, passes, products, prices, badges, icon, thumbnails |
+| Fix and performance | `references/routes/fix-perf.md` | bugs, errors, flicker, lag, memory, tests, reviews |
 
 ## Standing rules for working with this owner
 1. Reply in the user's language (usually Thai), directly. End each report with what changed, what to look at in Studio, one recommended next step, and **"อย่าลืมกด Save place (Ctrl+S)"**.
@@ -45,6 +69,7 @@ This skill sits on top of the roblox-mcp plugin skills: orchestrator, building, 
 | Side-view 2.5D games: asymmetric 1v4 chase (Wind-Up Panic), 2-player co-op obby (Polar Pals) | `references/side-view-games.md` |
 | Floating islands with organic outlines, curved fences with bridge gaps, Terrain water below the bank, lobby hubs, hiding the course behind a cloud ring, mangroves and boardwalks | `references/islands-and-hubs.md` |
 | Two teams facing each other, cameras from opposite sides, point-symmetric layouts, mirroring the opponent's half on each client | `references/two-team-arena.md` |
+| Routing: the lane files, intake questions, deeper routes, plan lines and done criteria | `references/routes/` |
 
 ## Keep this skill growing (required)
 The owner wants every lesson from Roblox work to end up here.
