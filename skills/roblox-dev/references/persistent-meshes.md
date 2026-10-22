@@ -48,6 +48,7 @@ Use this whenever a map needs smooth/organic props that must survive a Studio re
 ## Orientation
 - The Roblox import turns the model 180° about the vertical axis.
 - So Blender **−Y = Roblox front (−Z)**, and Blender **+X = Roblox −X**. Build fronts and doors facing Blender −Y.
+- The front is the MeshPart's **LookVector**, so place it with `CFrame.lookAt(pos, pos + front)`, not with `-front`. Prove it once on a probe clone in Workspace, raycasting from both sides (`Workspace:Raycast` doesn't see parts in ServerStorage). Assuming +Z turned 25 kitchen cabinets' doors away from the cooks (2026-10-19).
 
 ## Textures
 - `ContentProvider:PreloadAsync` right after upload usually reports `Failure`. That's normal: the texture renders after ~20–30 s.
@@ -68,6 +69,7 @@ For whole zones of decor, follow `art-swap.md`. The rules below cover single par
 - Keep **world-bounds bottom, XZ centre and yaw**. Scale uniformly by height unless the old part was stretched (walls, pillars, islands), in which case use the exact old `Size`.
 - Copy `CanCollide/CanTouch/CanQuery/CastShadow`, every tag except `McpMesh`, and every attribute not starting with `McpMesh`.
 - **CollisionFidelity**: cloning the staged part or `ApplyMesh` resets fidelity. To keep `Box`/`Hull`/`Default`, create the part with `AssetService:CreateMeshPartAsync(meshId, {CollisionFidelity = old.CollisionFidelity})`, then set `TextureID`, `Size`, `CFrame` and `Material`.
+- **Setting CollisionFidelity on a part that already exists**: a script's assignment is silently ignored (it reads back `Default`), but the roblox-mcp `instance set` tool sets it: `{"path": "...Station.Body", "properties": {"CollisionFidelity": "Box"}}`. The path must be unique, so give same-named siblings temporary names first (store the old name in an attribute) and restore them afterwards. Check with a read-back (2026-10-19, 25 kitchen stations).
 - Gameplay hazards keep their function colours. Decor gets no function colours.
 - After a group, scan Workspace for `CollectionService:HasTag(d,"McpMesh") or d:GetAttribute("McpMeshId")`. The goal is 0.
 
@@ -86,6 +88,7 @@ new.Name = old.Name; new.Parent = old.Parent; old.Parent = backup
   - **Bounds change**: clone-swap as in the snippet above.
 - McpMesh colour attributes are `Color3`, not hex strings. Check with `typeof(v) == "Color3"` and convert with `:ToHex()`.
 - Move welded decor with `PivotTo` on the Model, never by setting `Position`.
+- **Cut an uploaded mesh at its source, not with CSG.** `GeometryService:SubtractAsync` refuses Blender meshes that aren't closed ("CSG: Non-manifold mesh part (error -33)") and once returned a 0.08-stud scrap (2026-10-19, removing a pot's handles). Change the Blender source script, rebuild headless (`blender -b --factory-startup --python <script>`), upload, and swap in with the place's builder script, which archives the old models. Keep unused palette names in the palette so the texture cells don't shift.
 
 ## Shortcuts
 - A flat sheet (water plane, slab) doesn't need a mesh: use a plain `Part`.

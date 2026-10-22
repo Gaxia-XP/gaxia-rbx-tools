@@ -9,6 +9,8 @@
 - **3D and non-linear routes**: curves, sky and underwater sections. Orient the start slots toward CP1.
 - **Map first.** When the phase is "map only", build no systems and no UI. Leave movers anchored at their home positions and keep only the tag/attribute contract.
 
+- **Balance every fork: the safe route about 2–3 s slower, the fast route with real risk.** A slow route that costs 10+ s is dead content, and a fast route with no risk makes the choice trivial. Time both lines from the same start with a server-owned Humanoid walking `MoveTo` waypoints at race speed (launch pads with the same velocity formula as the pad script), and put a hazard the runner must beat on the fast line (e.g. a spinner bar on each landing cap, with the landing target on the near side of it).
+
 ## Physics-derived numbers
 - WalkSpeed 20 and JumpPower 50 give a ~6.4-stud apex and a ~10-stud flat jump.
 - Precision gaps are 5–6 studs. Check every spec number against this; one spec had a 9.1-stud teacup gap.

@@ -1,6 +1,40 @@
-# Roblox MCP (v7.14.4)
+# Roblox MCP (v7.14.7)
 
 🇬🇧 [English README](README.md)
+
+### v7.14.7 — skill `roblox-dev`: รวมบทเรียนทั้งหมดเข้า repo + บทเรียนจาก Cooking Battle
+
+- **รวมบทเรียน roblox-dev ทุกที่เข้า repo (#100):**
+  - 4 commit ที่ค้างอยู่บน `skill/production-flow`: ไม่ bake ขอบบน mesh ยาวบาง, เก็บ texture อัตโนมัติจากการอัปโหลด, ยิง ray เช็คพื้นเดินและ collider, จังหวะเส้นทาง Humanoid, gotcha ของ weld CFrame, อ่านค่า emitter ก่อนตัด particle
+  - บทเรียน Cooking Battle 15 ข้อจาก shared memory: Motor6D ที่ย้ายข้ามโมเดลไม่ทำงานฝั่ง client, CSG ไม่รับ mesh จาก Blender, PreloadAsync กับ id แบบ string ดึงได้แค่รูป, ความสูง avatar, CharacterAdded มาก่อนวางจุดเกิด, ฝาที่เปิดได้ต้องมีช่องจริง ฯลฯ
+  - หมวดใหม่ Last Letter: Studio จับคู่ผิด, long string ทิ้งบรรทัดแรก, push module ใหญ่, Jump ตอนนั่ง, พิมพ์โดยไม่มี TextBox
+- **collision แบบ Box สำหรับเคาน์เตอร์และตู้ (#108):** hull แบบ Default ลาดตามประตู ปุ่ม และฐาน จนผู้เล่นปีนขึ้นเคาน์เตอร์ได้ สคริปต์ตั้ง CollisionFidelity ไม่ได้ ให้ใช้ `instance set` ของ roblox-mcp (ลูกที่ชื่อซ้ำต้องเปลี่ยนชื่อชั่วคราวก่อน)
+- **หน้า mesh จาก Blender (#108):** สร้างหันหน้า −Y จะได้หน้าที่ +LookVector ใน Roblox วางด้วย `CFrame.lookAt(pos, pos + front)` แล้วพิสูจน์ด้วย probe clone ใน Workspace
+- **การจับคู่ `view` (#108):** อาจค้างอยู่กับ Studio ของโปรเจกต์อื่น แม้แต่ play server และ id ของ Studio เปลี่ยนหลังเปิดใหม่ ให้ `studio list` แล้ว `studio attach` ก่อนถ่ายภาพ
+- **CI (#106):** เหลือ 2 job บน Linux (Node 22) ให้พอกับโควตา Actions ฟรี ก่อน release ต้องรันเทสต์ server บน Windows ด้วย
+
+### v7.14.6 — skill `scripting`: กฎเขียนโค้ดของเจ้าของ
+
+- **buffer:** boolean จำนวนมาก (หลักร้อยขึ้นไป) อัดเหลือตัวละ 1 bit (0 = false, 1 = true) ด้วย `bit32`, number ใช้ชนิดที่เล็กที่สุดที่พอกับช่วงค่า, string เก็บด้วย `buffer.writestring` โดยมีความยาวนำหน้า ส่วนค่าเดี่ยวหรือ record เล็กยังใช้ค่าธรรมดา
+- **Library open source:** โซนใช้ ZonePlus, ข้อมูลผู้เล่นใช้ ProfileStore (Gaxia มีทั้งคู่) ล็อกเวอร์ชันที่ใช้, เช็ก license, อ่านโค้ดก่อนกด Play ครั้งแรก
+- **ตาราง:** สร้าง record ด้วย literal เดียว `{ health = 100 }` แทน `{}` แล้วค่อยใส่ field
+- **จัดเรียงโค้ด:** กลุ่มบรรทัดประกาศ (services, `require`, ค่าคงที่) จัด `=` ให้ตรงคอลัมน์ หรือเรียงบรรทัดตามความยาว (ยาวไปสั้นหรือสั้นไปยาว) แบบเดียวต่อกลุ่ม ไม่รัน StyLua ทับ ตัวอย่าง CoinSpinner จัด `=` ตรงกันแล้ว
+- **`const`:** ใช้ทุกที่ที่ค่าไม่เปลี่ยน เหตุผลแก้เป็นความปลอดภัย (คอมไพเลอร์กันการกำหนดค่าใหม่) ไม่ใช่ความเร็ว เพราะเร็วเท่า `local` ที่ไม่ถูกกำหนดใหม่ (#103)
+
+### v7.14.5 — skill `roblox-dev`: playbook จากเกม Free UGC Obby + AFK
+
+- **ขั้นตอนทำ feature/แก้ defect (`references/workflow.md`):** Step 1–5 ตั้งแต่สำรวจ, design gate, brief, สร้าง, เขียนโค้ด, ผ่าน gate จนรายงาน งานจะ "เสร็จ" ได้ต้องผ่าน gate ของ Step 5 พร้อมหลักฐาน
+- **quality gates (`references/quality-gates.md`):** z-fighting, จุดต่อ flush, mesh ผิวเรียบ, การ publish mesh, UI inset, การเซฟ place พร้อมสคริปต์เช็กใน `references/scripts/` (เช่น `zfight_parts`, `joint_check`, `mesh_overlap_check`, `route_clearance`, `scene_health`)
+- **ไฟล์ใหม่ `references/obby-ugc-patterns.md`:** ระบบแต้ม, anti-cheat แบบล็อกการแลกรางวัล, ตารางระยะช่องว่าง, ด่านน้ำ, LaunchPad/Updraft, ร้านค้า
+- **ไฟล์ใหม่ `references/ugc-items.md`:** ค่าธรรมเนียมและข้อจำกัด, accessory จาก Blender พร้อม texture, อัปโหลดในนามกลุ่มโดยไม่ใช้ Open Cloud, handle ของ accessory, เสื้อ/กางเกง classic, พื้นหลัง
+- **ไฟล์ใหม่อื่นๆ:**
+  - `references/gameplay-and-ui.md`: ระบบแข่งแบบ server เป็นผู้ตัดสินและ HUD
+  - `references/side-view-games.md`: เกมมุมข้าง 2.5D (1v4 แบบไล่จับ, obby co-op 2 คน)
+  - `references/studio-gotchas.md`: รูปแบบและข้อจำกัดของ tool
+  - `references/roblox-official-skills.md`: ควรโหลดสกิล rbx-* ของ Roblox ตัวไหนเมื่อไร
+- **`persistent-meshes.md`:** CreateAssetAsync ใช้ได้อีกครั้ง และวิธีอัปโหลด part จาก `mesh` ใหม่ในนามกลุ่ม
+- **กฎใหม่ใน SKILL.md:** เงินและการ publish ต้องได้คำ OK ทีละรายการ, มาตรฐานคุณภาพ, ห้ามยุ่งกับเกมที่เจ้าของกำลังเล่น
+- **บทเรียนใหม่ใน `LESSONS.md`:** ธีมตามเทศกาล (แสงที่ย้อนได้ + ของตกแต่งติด tag), layout lobby ตามแกน, โบนัสกลุ่ม/โฆษณา +10%, ตัวสร้างด่านวงแหวน 50 ด่าน และอื่นๆ (#94)
 
 ### v7.14.4 — skill `roblox-dev`: ขั้นตอนผลิตเกมแบบมี gate, สไตล์ Soft Facet, บทเรียน Cooking Battle
 

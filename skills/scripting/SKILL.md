@@ -51,15 +51,15 @@ Every script that ships in the user's game follows these rules. They rank: **cor
 Hot code (per frame, per projectile, per player per tick, loops over many instances) gets optimized hard; the cheap habits apply everywhere. Measure before and after anything non-trivial (`references/performance.md` → Measuring).
 
 **Declarations**
-- `const` for every binding that is never reassigned: services, cached instances, config values, frozen tables, the module table. The compiler rejects a reassignment and folds constant values. `local` only for what changes. If `script write` reports a syntax error at `const`, that Studio build predates it: use `local` for that script.
+- `const` for every binding that is never reassigned: services, cached instances, config values, frozen tables, the module table. The compiler rejects a reassignment, so the binding can't change by mistake. It runs no faster than a `local` that is never reassigned (Luau folds constant values for both); the gain is safety and intent. `local` only for what changes. If `script write` reports a syntax error at `const`, that Studio build predates it: use `local` for that script.
 - Cache what costs a lookup: services, instances found by path, `FindFirstChild` results, attributes read every frame. Don't cache builtins (`math.floor`, `table.insert`): Luau resolves and fast-calls them already.
 
 **Allocation and memory**
-- Size tables once: `table.create(n)` when the count is known (`table.create(n, 0)` to fill), and build a record with one literal holding all its fields. Never reserve "just in case" capacity.
+- Size tables once: `table.create(n)` when the count is known (`table.create(n, 0)` to fill), and build a record with one literal holding all its fields: `const enemy = { health = 100, target = nil }`, not `{}` followed by `enemy.health = 100`. The literal is sized for its fields up front, so the table never grows and rehashes while it is filled. Never reserve "just in case" capacity.
 - Reuse instead of re-creating: `table.clear` a scratch table and refill it; create `RaycastParams`, `OverlapParams`, and `TweenInfo` once per configuration; pool instances and effects that are created often (Gaxia `Pool`, or pre-cloned instances you rotate through).
 - Share, don't copy: pass references to read-only data, `table.freeze` it so sharing is safe, and copy (`table.clone`) only data you mutate.
 - Nothing allocates in hot paths: no closures, varargs, temporary tables, string building, or `Instance.new`/`Clone` per frame. `Vector3` math allocates nothing; `CFrame` math does.
-- `buffer` for large or dense data: grids, voxel maps, replays, packed network messages, save blobs, sized exactly with `buffer.create(bytes)`. Not for small records: a table is simpler and fast enough.
+- `buffer` for large or dense data: grids, voxel maps, replays, packed network messages, save blobs, sized exactly with `buffer.create(bytes)`. Many booleans (hundreds or more: visited cells, unlocked items, per-tile flags) pack one bit each, 0 = false and 1 = true, read and written with `bit32`; numbers go in the smallest type that holds their range (`writeu8`, `writei16`, `writef32`); strings go in with `buffer.writestring` behind a length. Not for single values or small records: one boolean, number, or string is cheapest as a plain value, and a buffer adds its own allocation and a read call per access.
 - Clean up: each `Connect` has a `Disconnect`, each created instance a `Destroy`, per-player and per-round state is cleared on leave and round end (Gaxia `Trove`/`Janitor` groups this). Caches keyed by instances use weak keys (`setmetatable({}, { __mode = "k" })`).
 - Build long strings with `table.concat` or a `buffer`, not `..` in a loop.
 
@@ -86,7 +86,7 @@ Don't hand-roll what a maintained library already does.
   - `const Gaxia = require(ReplicatedStorage.Gaxia_Packages.init)` (any side); `const GaxiaServer = require(ServerStorage.Gaxia_Packages_Server.init)` (server).
   - Shared: `Signal`, `Trove` / `Janitor` (cleanup), `Promise`, `Pool` (object pooling), `Scheduler` (`After`, `Every`, `Debounce`, `Throttle`), `Spring`, `Raycaster`, `Net`, `Serializer`, `Bench` (benchmarks), `Perf` (runtime monitor).
   - Server: `Data` (player data), `Economy`, `Cooldown`, `VFX` (pooled effects), `SFX`, and more. Check the package before writing your own.
-- **Well-known open source** otherwise: the libraries Gaxia bundles (sleitnick's Signal, Trove, Comm and Component; evaera's Promise). Say in your report which library you added and where.
+- **Well-known open source** otherwise, when one fits the job: zones with **ZonePlus**, player data with **ProfileStore** (Gaxia bundles both), and the other libraries Gaxia bundles (sleitnick's Signal, Trove, Comm and Component; evaera's Promise). Pin the version you add, check its license allows the use, and read its code before the first Play: free models and packages have hidden backdoors in the past. Say in your report which library you added, its version, and where.
 - If a feature would be much simpler or faster with Gaxia and the place doesn't have it, propose installing it (in your report) rather than rewriting it.
 
 ### 3.4 Improving the user's existing code
@@ -108,12 +108,12 @@ When you read the user's code and spot a clear performance win (allocation in a 
 -- ============================================================
 
 const CollectionService = game:GetService("CollectionService")
-const RunService = game:GetService("RunService")
+const RunService        = game:GetService("RunService")
 
-const COIN_TAG = "Coin"
-const SPIN_RATE = math.rad(90) -- radians per second
+const COIN_TAG   = "Coin"
+const SPIN_RATE  = math.rad(90) -- radians per second
 const BOB_HEIGHT = 0.4 -- studs
-const BOB_SPEED = math.pi -- radians per second: one bob every 2 s
+const BOB_SPEED  = math.pi -- radians per second: one bob every 2 s
 
 --- Public API of this module.
 export type CoinSpinner = {
@@ -196,6 +196,8 @@ const CoinSpinner: CoinSpinner = {
 
 return CoinSpinner
 ```
+
+Layout: a block of related one-line declarations (services, `require`s, constants) is laid out as one shape, in one of two ways. Either align the `=` in one column with spaces, as the example does, or order the lines by length, longest to shortest or shortest to longest. Keep one way per block. Don't run a formatter such as StyLua over these files: it undoes the alignment.
 
 The rest of the house style: `SCREAMING_SNAKE_CASE` constants; `game:GetService`, never `game.X`; `task.wait/spawn/delay`, never the deprecated globals; string interpolation for messages; generalized iteration (`for _, p in Players:GetPlayers()`); `WaitForChild` on the client for things that replicate in; `-- ── Section ──` separators past ~50 lines.
 
