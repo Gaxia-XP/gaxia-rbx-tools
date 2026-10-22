@@ -128,6 +128,7 @@ Every step comes from the owner's self-review standard (`working-rules.md` §2a)
    - Then the owner gate.
 7. **After approval:**
    - Upload.
-   - Swap by MeshId: archive the old parts, `ApplyMesh`, restore CFrame/Size/RenderFidelity.
+   - Upload each baked GLB as one group `Model` asset: its embedded `_Edge` texture comes along, so one upload gives the MeshId and the TextureID.
+   - Swap by MeshId: archive the old parts, `ApplyMesh`, restore CFrame/Size. Set RenderFidelity to **Precise**: Automatic LOD speckles the atlas textures at distance (LESSONS 2026-10-22).
    - Walk-check the parts that collide.
    - Take after shots from the same cameras.
