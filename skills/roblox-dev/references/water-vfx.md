@@ -48,3 +48,13 @@ Factor `k = newWidth / oldWidth`:
 
 ## Verifying
 - Screenshots can't show scroll direction. Ask the owner to press Play and confirm the flow direction. If it runs backwards, negate `TextureSpeed` or swap A0/A1.
+
+## Shallow wading water (clear, walk-through)
+For ponds and streams players walk through (owner 2026-10-23, Free UGC Obby lobby + Spirit Lake):
+- Three flat Soft Facet meshes cut from one outline polygon: **bed** (sand, opaque, Caustics Texture, floor + 0.15), **water** (light cyan `#38B6D6`, Transparency 0.5, Glint Texture, floor + 0.75), **foam** band (white, Transparency 0.25–0.5, water + 0.08). All `CanCollide/CanQuery/CanTouch/CastShadow = false`; players keep walking on the old floor collider.
+- Flat plane meshes upload with `Size.Y = 0.001`; a `Texture` on the MeshPart's Top face works for them. Clear `TextureID` on the plain ones and colour in Studio.
+- Lilies at water + 0.02 (bottom), koi fully under the surface (scale Y ~0.5, centre water − 0.3). Koi swim from a client script on anchored parts (circle attributes CX/CZ/R/Y/Phase/Speed; `CFrame.lookAt(pos, pos + tangent) * yaw180` for GLB uploads).
+- Ripples: an invisible flat Part per open-water area with a ripple-ring ParticleEmitter (`VelocityPerpendicular`, `EmissionDirection = Top`, `Speed = 0.01`, Size 0.4→4.5); keep areas off islands and shores.
+- Wading splash: see LESSONS 2026-10-23 (polygon test, never CanQuery on the water).
+- Flat flow ribbons on a stream: chain Beams along the centre line (A0 upstream), attachments `CFrame.fromMatrix(pos, Vector3.yAxis, Vector3.zAxis)`, `TextureMode = Wrap`, Transparency ~0.8 so the stream doesn't turn milky.
+- A waterfall off a floating island's edge: A0 Axis (−0.707, 0.707, 0) at the lip, `CurveSize0 = 8` so the arc clears the island's ledge (check the Bézier at t = 0.25 against the ledge height), A1 Axis up far below, `CurveSize1 = −3`, Transparency → 1 at the end plus a mist emitter so it dissolves into the clouds.
