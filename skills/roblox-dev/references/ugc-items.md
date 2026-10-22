@@ -76,6 +76,22 @@ Learned on "Free UGC Obby + AFK" (project `obby-for-robux`, scripts under its `u
   heredocs here collapse `\\`. A script written by PowerShell `Set-Content -Encoding utf8` gets a
   BOM, so exec it with `open(..., encoding="utf-8-sig")`.
 
+### Hair (first try 2026-10-20, Xmas concepts)
+- Hair is the hardest procedural item. Round 1 came out 5-6.5/10. The failures were locks shaped as flat
+  "cards" or leaf "petals" (an artichoke rosette), a rolled "shelf" collar where the up-do met the hanging hair,
+  a blocky slab on the back, and bake smears across the strand grooves.
+- Brief locks as tapered, rounded clumps with staggered tips that overlap. Give the back view as much care as the
+  front. Budget 2+ critique and revise rounds, and show the owner both hero and back views side by side.
+- Judge hair only side by side with best-selling catalog thumbnails (`vs_refs.png`), never in a vacuum. Round-1
+  self-reports of "top-seller quality" were 5/10 against refs; the owner said "nobody would want it free".
+- Technique test (2026-10-20): Blender hair curves converted to mesh scored 3/10. Hand-authored layered strand cards
+  (bmesh, ~100+ tapered cards) reached 6/10 after 2 rounds and plateaued: a helmet dome, a stencilled sheen and a
+  straight hem. Treat ~6/10 as the procedural ceiling at 4k tris; offer the owner an artist or easier items.
+- Guard renders against empty frames (one test shipped an all-black 1024 catalog.png). Check the max pixel value
+  > 10 before judging.
+- Ornaments (clips, toys, ice) are joined into the one Hair mesh, sunk 20-30% into a lock and sized like clips
+  (0.12-0.35 stud). Under 4k tris, roughly 750 go to ornaments.
+
 ## Blender mesh with UV texture into Studio
 **Preview, no upload (session only):**
 1. Export verts, faces and loop UVs from Blender to JSON. Map axes to Roblox as (−x, z, y),
@@ -171,3 +187,29 @@ Learned on "Free UGC Obby + AFK" (project `obby-for-robux`, scripts under its `u
     Studio Play only (`RunService:IsStudio()`), so the owner can look without owning anything.
 - **Blender agents:** pass absolute paths to `run.ps1`; a relative .blend path printed success but
   wrote no renders. Briefs must forbid `python3` in shell pipes too (3 of 6 agents slipped once).
+
+## Flat-card auras and the glb → accessory path (2026-10-20)
+- An aura is 30-80 double-sided closed sprite cards (4 tris each) on one atlas, Shoulder type on NeckAttachment, built to fit the SLENDER box 6.05 × 3.39 × 2.88.
+  - Draw the sprites as SVG and render them with headless Chrome into a transparent atlas. They stay crisp at catalog size.
+  - A procedural critic against the refs plateaued at 7-7.5/10 after about 6 rounds. The missing piece was the refs' dense field of about 100 tiny twinkles.
+- Getting it into Studio without `asset import`:
+  - Upload the atlas as a Decal (resolve the image id) and the .glb as an Open Cloud **Model**. Both are free, group-owned and need no Open Use.
+  - Then run `asset insert` on the Model id, owned and clean.
+- Fix after the import:
+  - The importer sets **DoubleSided=true**. Turn it off: the cards' coplanar backs z-fight.
+  - Alpha cards need a SurfaceAppearance on the Handle with ColorMap set to the uploaded image and
+    **AlphaMode Transparency**. `script run` can set both.
+    - **Overlay** fills the see-through pixels with the part colour.
+    - **TextureID alone ignores alpha.** The dilated RGB shows as a square around every sprite.
+    - The owner saw this on the live try-on (2026-10-21). A side-by-side test on a dummy against a
+      coloured wall confirmed it.
+  - Before publishing any card or alpha item, look at it in Studio against a coloured backdrop.
+    A numeric fit check can't see squares.
+  - Set CastShadow false and Massless.
+- Origin:
+  - The glTF import keeps the Blender origin when the file has one, but a glb whose geometry is centred lands at 0.
+  - Set the Handle attachment to minus the mesh centre from the neck, measured from the build's own extents report.
+  - Axis map: Roblox = (-bx, bz, by), a 180° turn, not a mirror.
+- Opaque meshes (batch-6 try-on, 2026-10-21): `ugc/upload_tryon.mjs <catalogId>` uploads texture + glb. The importer already set TextureID on a plain MeshPart (no SurfaceAppearance), sizes matched the README bounds exactly and rotation was 0, so the README Handle-local attachment positions worked as they are.
+  - Check the fit numerically in Edit: `Humanoid:AddAccessory` makes no weld outside Play, so compute `bodyAtt.WorldCFrame * handleAtt.CFrame:Inverse()` and compare the box to the body part (hat Ymin above the head top, wings Zmin behind the back).
+- `AddAccessory` doesn't weld in Edit mode. For a preview, place the Handle at `neckAtt.WorldCFrame * att.CFrame:Inverse()`.

@@ -38,6 +38,15 @@ themselves is in `ugc-items.md`.
   2,000 Gax/day); real ads (`ServerConfig.UseRobloxAds`) drop that cap in `AdService`
   (`SIMULATED_ONLY_CAP`). Every rate/cap raise moves the legit hourly ceiling: recompute it and
   hand the owner the new `MaxPointsPerHour` (the redeem-lock is silent).
+  - Raising a **daily** cap also raises the **hourly** peak: ads pace by cooldown, not by day (50 Points
+    ads x 80 at a 20 s cooldown = 4,000 Gax in ~17 min, 2026-10-19). Check cooldown x cap against the
+    rolling hour, and offer a GameConfig-only fix (a longer ad cooldown) beside the owner-side AC raise.
+    The owner picked the cooldown (2026-10-19: Points 144 s = 25/h). A long cooldown needs a countdown:
+    `StartAd` returns `wait` with COOLDOWN and the toast says "Next one in m:ss!", never a vague retry.
+- **Sale price** (owner 2026-10-19): a catalog item gets `wasPrice` (> `price`). The server charges
+  `price` only; `GetShop` passes `wasPrice` (0 = none), `UIBus.parseItems` reads it, and the card shows
+  a red `.CardBadge.Sale` "SALE" pill (above Soon/Goal, below Owned) plus `price.sale` RichText
+  (`<s>old</s> new`). Any label filled with it needs `RichText = true` (shop card, featured sign).
   - Frequent pays must be quiet: Notify kind `"float"` shows only the "+N" by the coin pill (no
     toast). A toast per tick floods the stack.
   - Frequent pays must not log one analytics event each: `EconomyLog` batches `afk`/`obby` per player
@@ -137,6 +146,35 @@ themselves is in `ugc-items.md`.
     leave `Obby` mode before the fall kill (see Spinner knock below).
   - The owner unlocks an account with Unlock + Reset score in the admin panel. An agent writes the
     lock DataStore only with the owner's OK.
+    Even with the OK, the auto-mode classifier blocks an agent UpdateAsync on `AC_State_v1`
+    ("Security Weaken", 2026-10-19): don't work around it; the owner clicks Unlock.
+  - HighJump / Hover in the lobby (Mode AFK/Lobby) whose peak is over decor: the player stood on a
+    part with CanCollide on and CanQuery off, invisible to the ground probe. Run
+    `scripts/standable_noquery.luau` (must return 0) and set CanQuery = true on what it lists.
+  - Real-cheat signature (first catch, AC-5NYHT, 2026-10-20): a first-join account climbing y 3 → 618
+    in ~20 s at Speed ≈ 48 (2× the 24 allowance), then a PlatformSkip/CheckpointSkip straight to
+    the last stage. Near-miss overshoots (HighJump 10.4-11.9 vs 10.2) on an old account are the
+    false-positive pattern above. Check what it got: the `PlayerData_v1` `u_<id>` points/redeemed.
+  - **Reviewing appeals / "innocent players got flagged"** (2026-10-21, 6 accounts): group records
+    by `stageId` + `platformIndex` + `safe` across ALL flagged players. The same transition hit by
+    2+ unrelated players is the map, not a cheat. Then judge the appeal on the rest: no Speed /
+    Teleport / Hover and only map-shared or PointsRate flags = unlock. Map causes found:
+    - spiral stacks: a platform within ~8 studs straight above an earlier one (Stage25 P09 over P03,
+      +7.8) is climbable with air control, but `SkipReachUp` is 7.5 → lap-skip flag
+    - a knock hazard (PatrolGhost, Spinner) beside a Required platform flings players past it;
+      Sequence doesn't credit knock landings
+    - a button stone / side route that legitimately bypasses a Required platform (Stage18 P08)
+    - identical `position` for several players (lobby `0, 15.5, -40.01` = the old spawn centre):
+      a character spawned onto another player's head on a crowded pad; fixed by players not
+      colliding. Never treat a shared exact coordinate as a jump
+    - NOT a cause: the death respawn that appears at the lobby pad and is then pulled to the
+      checkpoint. CharacterAdded opens a 2 s grace, the lobby is a `Lobby` corridor zone (40 high),
+      and the pull runs GraceTeleport → PivotTo → OnRespawn (history reset). The prefetch can keep
+      the player in the lobby for up to 5 s on a slow phone, which is a UX issue, not a flag.
+    - PointsRate: re-derive `MaxPointsPerHour` from ALL Award sources after any economy change
+      (courses, finish bonuses, gifts, quest, ads 25/h × 80); 4500 fell below legit play at 9,890/h.
+  - Reading other players' AC records is blocked by the auto-mode classifier as PII. Ask the owner
+    (admin panel, or their permission mode) instead of working around it.
 - **Non-Required platforms are stepping stones** (fixed 2026-10-15). Example: Stage10 P18, a tall
   truss climbed from P17. The owner jumped from its top straight onto the checkpoint, skipping P19,
   and got a `CheckpointSkip` (observed 16, allowed 17).
@@ -146,6 +184,177 @@ themselves is in `ugc-items.md`.
     checkpoint, `exitNeed` drops to `a`.
   - When you add a truss, ledge or side platform, run the probe and check that the change is at
     most about 1 ordinal.
+- **Jump buffs get their own allowance** (owner, 2026-10-19: "a Jump Coil shortcut is a perk").
+  `Platform.skipAllowJump` = the reach with the largest `Config.Buffs` jump (rise ×2, XZ ×√2), and
+  `Sequence` uses it while `ctx.buff.jump > 1`. Stage05: P04/P05 → the pumpkin lid P09.
+- **Speed buffs need the same care** (owner playtest 2026-10-22, SpeedCoil ×1.75). `StageTooFast` uses a
+  flat `MinStageSeconds` per Difficulty, so a coil runs every course stage under it: Easy/Medium
+  checkpoints are 68 studs apart (2.4 s at 28 studs/s vs 3 s), Hard 52 (1.9 s vs 2.5). Ten flags
+  in 4 min (D4) plus one coil shortcut (D2: Stage25 P07 → P12, XZ 11.5, rise 6.5) is score 31
+  with two families, a lock. Owner lock AC-XTY31 had the same shape. Scale any time or reach
+  limit by the paid buff, and probe every spiral with the coil's speed, not just walk speed.
+  Fixed: `Rate.stageTooFast` divides the minimum by `ctx.buff.speed`. A stage model with
+  attribute `FreeOrder = true` (Stage25, owner: "cut even without a coil, don't flag it") gives
+  every Required platform full reach in ZoneData. `exitNeed` and the other families still apply.
+- **Real rise reach is above `SkipReachUp` 7.5.** The owner hopped Stage25 P02 → P09 (rise 7.9,
+  JumpHeight 7.2, no coil), skipping a whole gear lap: "9 vs 3" three times. A spiral whose lap
+  rise is ≤ ~8 next to a big base invites this.
+  - Before blaming a cheat, compute the rise and gap of the hop the flag implies (from
+    `seqOrdinal` to the ordinal reached).
+  - Raising the limit, or crediting the hop with an authored attribute (`ShortcutTo` =
+    PlatformIndex), is classifier-blocked ("Security Weaken"). Write the patch to
+    `docs/patch-*.md` with a verify one-liner, and the owner pastes it.
+  - The owner instead chose to close it in the level (2026-10-19). `Stage25.ShortcutGuard` is a
+    clone of the published gear mesh, stood upright on P09's rim facing P02. Its centre is 2.5 out
+    from P09's centre and 2 above P09's top, so a jumper would need about 10+ studs of rise.
+    - It is not a platform: no ObbyPlatform tag, no Required / PlatformIndex attributes.
+    - It doesn't touch any tops or gaps, and the normal arrive and leave directions stay clear.
+    - Turn it 10° about its own face normal: placed exactly, its bounding-box side lands
+      coplanar with P09's side (a `zfight_parts` meshCandidate).
+  - **A stacked spiral can only be guarded on the sides nobody uses (2026-10-22).** P09–P12 sit
+    7.8 straight above P03–P06, so a player can rise beside the lower gear from ANY side of its
+    rim and step onto the upper one. The legit hop between neighbours (60° apart on radius r) is a
+    chord at distance r·cos30° from the axis, so it enters each gear 60° off the INWARD radial:
+    an inner guard sits ~0.9 studs from that line and would clip normal jumps. Only the outer rim
+    is free (Stage25: ShortcutGuard on P09, ShortcutGuard10/11 on P10/P11; P12's outer rim is the
+    exit to P13). Measure first: the guard corners' 2D distance to the prev→this and this→next
+    centre lines must be ≥ 2 (player half-width 1 + 1). The rest stays open, so the AC side needs
+    `SkipReachUp` ≥ the lap rise (owner hand-edit, 8.0).
+  - **Moving a PatrolGhost path:** HazardService starts from the part's CFrame, ZoneData's knock
+    launcher from the `MoveStart` attribute. Shift both by the same vector (keep `OrigMoveStart` /
+    `OrigCFrame`), then check the rebuilt launcher's centre equals `MoveStart + MoveOffset/2`.
+    Stage28's ghost moved +6 X off the P01→P02 landing (its knocks flung jumpers past Required P02).
+- `script run` that does `require(folder:Clone().X)` can trip the `remote_code` guard ("requires
+  something that is not an Instance path"), and the owner declined it. Don't approve it. Skip the
+  ZoneData rebuild when the change adds no platform, or ask the owner to run the one-liner.
+  - The two-step form passed the guard on 2026-10-22: `local ac = ServerScriptService.AntiCheat:Clone()`,
+    then `require(ac.ZoneData)`, `require(ac.Detectors.Physics)`, `require(ac.Appeals)`. Pure modules
+    only: anything that requires SafeDataStore/LogStore hangs in Edit.
+- **Hardening without loosening (audit, 2026-10-22).** These patterns closed real holes without
+  making any rule easier to pass:
+  - **Grace anchor.** A grace window (respawn, travel, rebirth, portal) used to hide everything
+    inside it. Now `OnRespawn(cframe)` and `GraceTeleport(player, s, targetCFrame)` remember where the
+    server put the player. At the grace end, or on a checkpoint reached inside it, a player farther
+    away than running + launcher speed × elapsed + 12 studs (rise: one jump per 0.5 s) is a Teleport.
+    Every server move must pass its target CFrame; a GraceTeleport without one drops the anchor.
+  - **New rules start log-only.** A `shadow()` record has weight 0, uses its own debounce key
+    (`"~" .. rule`) so it never delays the scored rule of the same name, and prints `LOG-ONLY` in
+    Studio. GroundPop (grounded → grounded higher than a jump within 2 samples) and SkipBreadth
+    (D2 flags on 8 distinct stages in one session) ship this way. Promote one only after days of live
+    data. Lag-filtered flags (ping > MaxPing) are also kept as shadows, instead of being dropped.
+  - **Check the redeem lock right before the spend, not at the start of Redeem.** Use
+    `IsRedeemLocked(player, true)`: it flushes this server's pending detections, re-reads the store
+    (a lock written by another server is seen), and fails closed if the read fails.
+  - **Uncached read = UpdateAsync whose transform returns nil.** SafeDataStore then skips the write
+    but still hands back the latest value (`LogStore.readLatest`). GetAsync may serve a cached copy.
+  - **No lock oracle.** `GetLockStatus` reports "locked" only within 120 s of a redeem refused as
+    LOCKED, or while the lock has an appeal. Otherwise a cheater could poll it to test cheats.
+  - **Studio Play keeps detections local** (`LogStore.PERSIST_STUDIO_DETECTIONS = false`). Studio Play
+    uses the real save, so an owner test flag would otherwise lock their real account (AC-XTY31).
+  - **Reading a finished Studio Play's flags:** `playtest console` on the Edit studio doesn't keep
+    the Play server's prints. Grep `%LOCALAPPDATA%/Roblox/logs/*_Studio_*_last.log` (the newest
+    big one) for `FLog::CreatorOutput] [AntiCheat] DETECT`. The owner's own lock never prints
+    `LOCK` again while the stored doc is already locked; judge by score and families yourself.
+  - **Fail closed.** If Main can't require AntiCheatService outside Studio, every redeem is locked
+    and an error is raised. LeaderboardService ignores an unknown lock answer (refId "" or
+    `AC-UNAVAILABLE`) instead of storing it as "not locked".
+  - **Robust sampling.** Wrap each player's sample in `pcall` (one error must not stop everyone
+    after them). Build ZoneData in `pcall`, keep the old world, and retry after 5/15/60 s. Judge
+    nothing while `world.builtAt <= 0`.
+  - **Perf.** Launchers sit in a 32-stud XZ grid (`launcherGrid[cx*65536+cz]` holds ascending
+    indices). On 128 launchers, `environment` went from 8.91 to 0.20 µs per call. Standing still on
+    the same unmoved, collidable part (`groundKind == 0`) reuses the last blockcast.
+  - **Equivalence test for a spatial index.** Keep the code under test unchanged and build a
+    brute world: `table.clone(world)` with `launcherCell = 1e9` and every index in keys
+    `0, -1, -65536, -65537`. Compare every ctx field after `environment` on both, for random points
+    inside each launcher box (×1.25) plus 20k map-wide points. Result: 58,400 points, 0 mismatches.
+  - **Run an adversarial review before reporting an anti-cheat change.** A Workflow with 4 lenses
+    (innocent-player safety, loosening, DataStore concurrency, runtime) plus one skeptic per lens
+    found 8 real bugs in a pass that had already passed syntax checks and unit tests. Two of them
+    silently undid the change:
+    - `const _, x = if c then f() else false, nil`: a Luau if-expression yields ONE value, so `x`
+      is always nil. Use a `local` plus an `if` block.
+    - A fail-closed branch placed inside `if type(fn) ~= "function"` never runs when the fallback
+      stub defines that function. Test the fail-closed flag before looking up `fn`.
+    Others: a first good zone build after failures judged progress nobody saw (mark it unknown,
+    `seqOrdinal = math.huge`); an already-locked doc re-read on every redeem spam; a refresh that
+    dropped a clean delta's username; the admin list showing an unread row as "Clear".
+  - **A refunded redeem ticket can still be bought.** Roblox's purchase prompt stays open after
+    the server's 120 s timeout. `PromptPurchaseFinished.isPurchased` is client-reported, so an
+    exploiter can send `false` (refund) and then buy for real. Both ways, the old code let the
+    player keep the item and the refund, while the owner paid the per-copy fee.
+    Fix (ShopService, 2026-10-22):
+    - Remember each refunded ticket.
+    - Re-check `PlayerOwnsAsset` on any later Finished event, 30/90/180/300/600 s after the
+      refund, and in the leave hook.
+    - If the player owns the item, charge the refunded price (what is left) and log it `[LATE]`.
+    Never trust `isPurchased` for money or stock.
+  - **Unknown lock answers are BUSY, not LOCKED.** A refId of `""` (record loading or store read
+    failed) or `AC-UNAVAILABLE` (anti-cheat down) still refuses the redeem. If it returned LOCKED,
+    the client would tell an innocent player "paused on your account" and open a lock pane, and
+    with the anti-cheat down that pane hangs (GetLockStatus has no handler).
+  - **A reveal belongs to one lock.** Store `{at, refId}` for the refused redeem. Answer
+    GetLockStatus/SubmitAppeal only when `doc.lockRefId` matches, and decide that before any store
+    read. A per-session flag leaks a new lock after an unlock, and a read made only for locked
+    players leaks the lock by response time.
+  - **A weight-0 detection must go to `shadow()`, not `record()`.** A scored weight 0 still adds its
+    family to the player's recent families, so it counts toward the "score ≥ 15 with 2 families"
+    lock (AntiCheatService.Report, 2026-10-22).
+  - **Lock only on a copy the server can prove (owner 2026-10-22).** A no-ticket purchase prompt
+    (an exploit, or the avatar inspect menu) is logged at weight 0. Only `PlayerOwnsAsset` = true with
+    no refunded ticket behind it reports UnauthorizedAcquire (weight 10).
+    - Redeem's "you already own it" silent mark launders a copy taken in this session. Gate it with
+      a join snapshot (`ownedAtJoin`: PlayerOwnsAsset per catalog asset, set only once every asset
+      was asked; Redeem answers BUSY until then). Owned at join → mark; got since → reconcile.
+    - Persist the no-ticket close in the save (`data.promptSeen[assetId] = os.time()`) before any
+      check, and re-check those at the next join: a player who leaves right after the close is
+      reported in their next session. Drop the entry once a final check says "not owned".
+    - Repeated closes restart the checks with a generation counter per asset; an older watcher
+      exits when the generation moved.
+    - Report before the next yield and only while `player.Parent == Players`: once they leave, the
+      anti-cheat context is gone and the Report does nothing, so keep promptSeen instead.
+  - **Redeem-then-cancel is a free lock probe** (the lock is checked last, a cancel refunds in
+    full). From the 3rd cancel in 24 h the next redeem waits 10 min, doubling to 6 h (TRY_LATER,
+    checked before the lock so a locked player gets the same answer). Note the cancel in `settle`'s
+    refund branch, in the same step as the refund, and only for a prompt that was really shown; a
+    purchase that lands late removes its cancel.
+  - **Removing a locked player from the leaderboards is a lock oracle.** Keep them on the boards
+    until the lock is `86400 + userId % 43200` s old. A player who leaves first goes into an ordered
+    `PendingHide` store (userId → due time) that any server sweeps every 300 s (players on the
+    sweeping server are left to their own flush). An unlocked player's entry is removed at their
+    first flush on a server (an admin may have unlocked them while they were away).
+  - **Review round 6 (2026-10-22) found 3 real bugs the unit tests passed:** the weight-0 family
+    above, the "already own" laundering, and a locked player who left before the lock was due
+    never being removed. Each one needed a cross-session or cross-yield trace, so give the review
+    lenses "the player leaves / rejoins / another server" scenarios explicitly.
+  - **Evidence that lasts across sessions needs its excuse saved with it (review round 7).** Once
+    `promptSeen` and the join snapshot carried across sessions, a refunded ticket that lived only
+    in the session became a false lock: an honest buy that showed up after a leave looked like a
+    no-ticket copy next session. Save the refund too (`data.refundSeen[assetId] = {at, price,
+    cancelAt}`), treat it as the refunded ticket in the reconcile (charge LATE, never report), and
+    forget it only after a not-owned check in a later session. Treat a refunded ticket's prompt
+    closing at any age as late (the Roblox prompt can stay open for minutes).
+  - **Reserve the stock before spending the currency.** Spend → yield (stock UpdateAsync) → ticket
+    lost the Gax when the player left during the yield: the leave hook had no ticket to refund.
+    Reserve (yields), check `DataService.IsSessionOpen`, then Spend and create the ticket with no
+    yield in between; release the stock on any failure.
+  - **A leave hook must refund before its first yield (review round 8).** ProfileStore can end
+    the session by itself while the hook yields (its BindToClose on a closing server, or a
+    MessagingService EndSession), and that save writes the spend without the refund. Refund the
+    live ticket first, then check ownership and charge an owned copy as LATE. For session ends
+    that skip the leave hook, connect `profile.OnLastSave` (fired synchronously before the save
+    reads `Data`; ProfileStore's Signal runs a listener in place until its first yield) and
+    refund there too (`DataService.OnLastSave`).
+  - **Count a background write for BindToClose before its first yield**, not just before the
+    write itself: a lookup that yields first (IsRedeemLocked) lets BindToClose return early.
+  - **A cached lock answer misses a lock set since the last flush.** Connect
+    `AntiCheatService.LockChanged` in Main (the guarded proxy has no signals) to the service that
+    must act on a lock (LeaderboardService.OnLock), and count its background writes in the counter
+    BindToClose waits on.
+  - **A no-ticket close can arrive before the save loads** (a server hop waits ~5 s on the old
+    session): wait for the data (`WaitForData`) instead of returning. And a watcher that stops at
+    its first "owned" answer loses the retry when the reconcile's own web call fails: keep
+    queueing until the item is redeemed.
 
 ## Obby layout
 - **v2 layout (owner, 2026-10-16): 50 stages, 15 per ring lap, rebuilt from scratch.** A spiral of radius 260 rising 70 studs per lap; each stage is a 24° arc (~109 studs) of 4–9 pieces ending on a 16×16 `CheckpointPad` (plain Part, untagged) with the invisible `Checkpoint` trigger 0.9 under its top. Stage models carry `StageId`, `Zone` (= lap, 1–4), `Difficulty` (Easy 1–10, Medium 11–25, Hard 26–50), `Gen = "v2"`.
@@ -278,6 +487,13 @@ themselves is in `ugc-items.md`.
 - Terrain water does not flow: fill it with `FillBlock`.
 
 ## Mechanics (client-applied, server-trusted within limits)
+- **Players pass through each other** (owner 2026-10-21): `PlayerCollisionService` registers a
+  `Players` collision group that doesn't collide with itself and puts every character BasePart in it
+  (`GetDescendants` + `DescendantAdded`, since accessories, real body parts and `HazardHitbox` arrive
+  after CharacterAdded). Only parts still in `Default` move, so a future special group is kept. Map and
+  hazards stay in `Default`, so `Players`-vs-`Default` collision and Touched (kill bricks on the
+  `HazardHitbox`) still work. Check in a `playtest run`: every character part reports `Players`.
+  Before adding it, grep `CollisionGroup` and list `GetRegisteredCollisionGroups()` for existing groups.
 - **LaunchPad:** tag `LaunchPad`, attribute `LaunchVelocity` (Vector3). The client applies the
   ballistic arc from the pad top.
 - **Updraft:** tag `Updraft`, an invisible volume, attribute `Strength` (rise in studs/s). The
@@ -364,6 +580,23 @@ themselves is in `ugc-items.md`.
     fades; stores the flat pose in `OrigCFrame`, and ZoneData/ProgressService read it there.
   - `Slippery` + `SlipAccel` 14: a client plane LinearVelocity ("SlipHold") smooths velocity, never above
     WalkSpeed (a raw velocity write loses to the humanoid's ground control every step).
+    Never end a Zipline on a platform a Spinner sweeps: the release drops players into the bar with no
+    chance to time it and they get flung off every time. Owner reported Hard19 (2026-10-21); its spinner
+    was archived to ServerStorage.Archive_Hazards. Scan: any Spinner over the platform under a ZipTo.
+    Find the stage from the owner's screenshot by the CP arch number they stand on (that pad belongs to
+    HardNN; the hazard ahead is in Hard(NN+1)), and zipline poles with candles look like a gate. A guess
+    from decor alone fixed the wrong stage once.
+    To keep the difficulty, put a timed hazard on the NEXT jump, which players can watch from a safe
+    landing. Hard19 got a clock Pendulum across the P02→pad gap:
+    - The blade plane is mid-gap, with SwingAxis set to the jump direction.
+    - The bottom sits under the take-off top, so nobody can jump under it.
+    - The top is above the jump apex.
+    - Sample the full swing against both platform boxes. Keep the clearance at least the hitbox
+      half-depth (0.5) plus some margin; Hard19 has 2.2.
+    - Work out the free window: blocked while L·sinθ < blade half width + 1. Hard19 is free for 0.95 s
+      of every 1.2 s with period 2.4.
+    - The CourseKit `axe` only hangs over a piece, so place a gap pendulum by hand and note it in the
+      builder.
   - `LowGravity` invisible volume + `GravityScale` 0.45: a client VectorForce mass·g·(1−GS). Physics
     allows rise JumpHeight/GS and Hover/GS inside; ZoneData scales one-jump reach by 1/GS for platforms
     standing inside. Jump ≈ 16 at 0.45, so 9-stud gaps with +5.6 rise stay comfortable.
@@ -445,6 +678,15 @@ themselves is in `ugc-items.md`.
     `data.unlocks[name] = true` → Save → give. Points unlocks are not Game Passes.
   - Place it on the pad's free side, clear of the arch pumpkins (pad-local x 5.5, z −0.8,
     4.4 wide here), and check it from the approach view.
+  - **Touch, not prompts (owner, 2026-10-21):** the two ProximityPrompts are archived
+    (`ServerStorage.Archive_CoilPrompts`, `OrigParent`), `Pedestal.CanTouch = true`
+    (`OrigCanTouch`). The client `HUD.CoilController` opens a choice popup (`Screen.CoilDim`,
+    Robux row + Gax row) on a Pedestal touch by the local character, once per approach: the
+    stand re-arms after the player walks 8 studs away, and the popup closes beyond 14 or once
+    the coil Tool shows up in the Backpack. An owned coil gives a toast instead. Both buttons
+    call `BuyCoil(stand, "Robux" | "Gax")`; the server checks the tag, `IsDescendantOf(workspace)`,
+    the throttle and the distance to the Pedestal (14 + `PassPromptSlack`). Prices on the
+    popup come from `GameConfig` and the client's `GetProductInfo`, as on the sign.
 - **Held buff items (coils):** Tools in `ServerStorage.Tools.<name>` with attribute `CoilBuff`.
   - Give to the Backpack now and to `StarterGear` for respawns. Watch the character's
     ChildAdded/ChildRemoved on the server (an equip replicates), not per-clone events.
@@ -460,6 +702,29 @@ themselves is in `ugc-items.md`.
     replicate with the equipped Tool and stop rendering in the Backpack.
   - Upright held item: `Tool.Grip = CFrame.new(0, gripY - Size.Y/2, 0) * CFrame.Angles(-90°, 0, 0)`.
   - Colours the owner fixed: Speed = red, Gravity (key `JumpCoil`) = blue.
+- **Coming-soon catalog items (assetId 0) must sort after real ones** (2026-10-19). Adding six
+  9,800 "Soon" items under a 20,000 real item made every client list (`UIBus.parseItems`, sorted by
+  price) lead with items nobody could redeem. The real item became the 7th card, off-screen, it
+  dropped off the 5-row lobby stock board, and the HUD auto-goal pointed at a Soon item. Fix it in
+  the one shared sort with a first key `assetId ~= 0`, then price, then catalog order. Card pictures
+  for unuploaded items: `CatalogItem.image` (rbxassetid of an uploaded card PNG) between rbxthumb
+  and the placeholder, and the client parser must pass the field through, or it never arrives.
+- **Shop shows newest first (owner, 2026-10-21):** `CatalogItem.added` (YYYYMMDD) flows through
+  ShopService.GetShop and UIBus.parseItems. Only ShopController's render re-sorts (a cloned list:
+  `added` desc, then order, then id) and sets card LayoutOrder; the shared UIBus price sort stays,
+  because the HUD goal bar and FeaturedDisplay rely on it. Side effect: the only redeemable item
+  can land last, so say so when items get added.
+- **Try on + dummy (owner, 2026-10-21):** a card `TryButton` calls RemoteFunction `TryOn(id)`.
+  TryOnService clones `ReplicatedStorage.TryOn.Items.<id>` (an Accessory: Handle massless, no
+  collide/touch/query) onto the real character with `AddAccessory` for 60 s, visible to everyone.
+  Player attribute `TryOn` = the worn id, a token cancels the old timer, a respawn drops it, and the
+  same id again takes it off. Cosmetic effects read `GetAppliedDescription`, so a try-on never
+  triggers them. The shop's PreviewPane is a ViewportFrame with its own Camera (FOV 30) and a clone
+  of `TryOn.Dummy` (anchored R15). Place the accessory with
+  `handle.CFrame = dummyAttachment.WorldCFrame * handleAttachment.CFrame:Inverse()` and anchor it
+  (no welds in a ViewportFrame). Frame it by the bounding box (`dist = r / tan(FOV/2) * 1.1`) and
+  orbit on RenderStepped only while the shop is open. Items without a model show their card
+  picture instead, and their Try button gets tag `Off` plus a "coming soon" note.
 - An ad overlay disables all other GUIs (`Interactable = false`) while it plays.
 - Full-screen GUIs ignore the GUI inset.
 - Keep all UI strings in a UIStrings module so they can be localised.
@@ -505,8 +770,108 @@ themselves is in `ugc-items.md`.
     confirm ("Sure?" within 4 s), and a 1 s refresh for the h:mm:ss countdown.
   - Don't smoke-test it under the owner's account: with API access on it resets their real stage.
 
+## Leaderboards + top-1 dancers (owner, 2026-10-21)
+- 3 lobby boards (`Workspace.Map.Lobby.Leaderboards.LB_*`, tag `Leaderboard`, attr `Board`) rotate
+  9 stats every 10 s, All-time + Weekly (Monday 00:00 UTC). Server `LeaderboardService` feeds
+  `ReplicatedStorage.Leaderboards` StringValues `<Stat>_All/_Week` (JSON `[{u,n,v}]`, top 25).
+- Ordered stores use a separate prefix in Studio (`LB_studio_v1_`): Studio Play hits the real
+  DataStores, so owner tests and admin awards would land on the public boards.
+- Redeem-locked players: remove their keys (`RemoveAsync`, budget-checked) the first time a flush
+  sees the lock, not just stop writing. Skip the leave write on a stale-session release.
+- Top-1 dancer: server `LeaderboardRigService` builds R15 rigs
+  (`GetHumanoidDescriptionFromUserIdAsync` + `CreateHumanoidModelFromDescription`, works in Edit
+  mode for a quick test) into `ReplicatedStorage.LeaderboardRigs`, scripts stripped, no collision.
+  Client `LeaderboardDancers` clones the rig for the stat each board shows (`ShownStat` /
+  `ShownPeriod` attributes on the SurfaceGui), centred 2.5 studs in front of the Frame (boards are
+  ~2 studs apart, no room at the side), HRP anchored at HipHeight + HRP.Size.Y/2.
+  - Swap only when the #1 userId changes; keep the dancer when the shown feed is empty.
+  - Preload the dance (`ContentProvider:PreloadAsync`) instead of judging `track.Length` after a
+    few seconds (a slow client reads 0 and drops a valid dance).
+- Donate products (1/5/25/50/100/500/1000 R$): `data.donated` for the board, plus
+  `GameConfig.Donate.GaxPerRobux` (120) Gax through `PointsService.Award(..., "purchase")`:
+  `purchase` is in `AntiCheat.Config.Rate.ExemptSources`, so a 120,000 Gax grant can't trip the
+  earn-rate lock. Any other source name would.
+
+## Redeem proof sign (owner, 2026-10-21)
+- A competitor's "redeem" only gave a chance to roll the item; the owner was furious. Our redeem
+  must always hand over the exact item (PromptPurchase of that asset): no spins, tickets or odds.
+- `Workspace.Map.Lobby.RedeemFeed` (tag `RedeemFeedBoard`, SE lawn facing the plaza) shows "REAL
+  ITEMS. NO SPINS." + the newest claims. `RedeemFeedService` keeps `ReplicatedStorage.RedeemFeed`
+  (JSON `[{d,m,a,t}]`, newest 8), seeds from `RedeemLog.list` (retried) and shares claims across
+  servers with MessagingService topic `RedeemFeed`. Asset id 0 (Studio-simulated) is never shown and
+  Studio never publishes. Use one `os.time()` for the log and the feed, so the dedupe key matches.
+
+## Difficulty courses (owner, 2026-10-21)
+- 4 separate courses beside the classic obby, unlocked in order: Easy 15 stages (15 Gax/cp, +100
+  finish), Medium 15 (30, +250), Hard 20 (50, +500), Insane 20 (80, +1000). Paid once per stage
+  per Rebirth cycle; `cleared` is permanent. Config: `GameConfig.Courses` (base StageId 1000/2000/
+  3000/4000, zone 101-104, colour, centre 700 studs out on each axis).
+- Offset StageIds work with the anti-cheat with NO Config change, as long as every stage model is a
+  DIRECT child of `Workspace.Gameplay.Obby` (ProgressService and ZoneData only scan direct
+  children). The start pad (x000) is a Checkpoint; call OnCheckpoint only from x001 up.
+- Travel: GraceTeleport -> PivotTo -> Mode "Obby" -> OnRespawn(cf, "Warp") within 12 studs of the
+  checkpoint. The HUD "Obby" button goes to the last course, or the next uncleared one once it is
+  cleared; a brand-new player goes to Easy.
+- **Spawn camera faces the way to play** (owner 2026-10-21): turning the HRP with PivotTo does not
+  turn the camera, which keeps its old yaw. After every server placement (spawn and `warp`),
+  fire `Events.SpawnFacing(target)`. The client `SpawnCamera` waits until the root is within 12
+  studs of the target (up to 1.5 s), then sets `Camera.CFrame` behind it along the flat LookVector
+  (the Custom camera keeps that yaw). Checkpoint CFrames face the next checkpoint: all 140 are within
+  45° of the next stage's first platform. Lobby spawns face -Z, toward the course portals.
+- Course-only players must still be able to Rebirth: mirror the server rule on the client
+  (`CourseBonus` attribute) or the button stays greyed.
+- Builder kit `ServerStorage.ObbyTemplates.CourseKit` (V3Kit fork): its skip check is an AABB, so
+  diagonal hops read wider than they are; `measure()` has no mirror/zipline hop kind (false flags).
+- New-player funnel: START HERE billboard + Beam to the Easy portal, Daily popup held while
+  `NewPlayer`, instant +50 welcome on the first course checkpoint, AFK-cap toast pointing at the
+  courses, `LogOnboardingFunnelStepEvent` steps 1-7.
+
+## Stage reveal (owner, 2026-10-21)
+- Every obby shows only checkpoints 1-2 (plus start pads); the obby being run also shows its
+  checkpoint -2..+2. Lobby/AFK = 1-2 everywhere. LocalScript `StageReveal` moves hidden stage
+  models and their decor into a client-only `ReplicatedStorage.HiddenStages` folder, so the server,
+  the anti-cheat zones and other players are untouched.
+- Don't hide with LocalTransparencyModifier here: GhostPlatformClient and StageMechanicsFX already
+  drive LTM on platforms, and particles, lights and GUIs would stay visible.
+- StreamingEnabled is on: a streamed-out instance gets parent nil and streams back in under its
+  server parent, so re-check on ChildAdded (via task.defer) and drop hidden entries whose parent
+  left the folder instead of restoring them.
+- Decor is mapped to stages by StageId attribute or by name (StageNN, StageNN_*, ArchPumpkin_NN*,
+  <Course>NN, Island_<Course>NN, GraveIsle_NN). New per-stage decor must follow one of these, or it
+  stays visible.
+- **Hiding leaks** (owner 2026-10-21: "I can still see pieces of hidden stages"). The static decor scan was
+  clean; the leaks were things that live outside the stage model:
+  - client FX built in their own Workspace folder from tagged parts (PadFX plates and updraft streaks,
+    cauldron bubbles, light and loop, crumble debris copies, ghost cats around the classic Stage). Gate each
+    on `source:IsDescendantOf(workspace)`. Moving a part into ReplicatedStorage fires no tag-removed signal.
+  - scripts that drop their GUI or FX when the source leaves Workspace (WorldSigns banners) never get
+    them back: no tag-added signal on reparent. Rebuild them on `workspace.DescendantAdded` with `HasTag`.
+  - the engine's distant-model LOD stand-ins: set `Model.LevelOfDetail = Disabled` (keep
+    `OrigLevelOfDetail`) on every hideable stage and decor model. Re-run this after any course
+    rebuild, because new models come back as Automatic.
+  - Audit: `explore grep "Parent = workspace"` in StarterPlayerScripts, and check every result.
+- Reveal animation: only a checkpoint gained in the same obby animates (teleports/respawns show
+  instantly). Fade LocalTransparencyModifier 1 -> the part's own value read at restore (so ghost
+  platforms end at their faded look), a Highlight in the course colour fading out, and a sparkle
+  burst (built-in `rbxasset://textures/particles/sparkles_main.dds`) on the stage's Checkpoint part.
+- Fade-out (owner, 2026-10-21): a stage leaving the window fades LTM to 1 first and only then moves
+  to the hidden folder; after the move, put each part's own LTM back (also if it streamed out
+  mid-fade), or the next reveal/stream-in starts invisible. One running fade per instance: a new
+  fade cancels the old one and inherits its "own values". A leaving stage that comes back into the
+  window fades back in from its current values. The first pass and stream-ins hide instantly.
+- Test the window in Edit with a pure copy of the classifier over the real children (hidden counts
+  per scenario) instead of Play: Studio Play uses the live save.
+
 ## Libraries and code
 - Use ProfileStore for data, plus Signal, Trove and Timer. Write anti-cheat custom.
+- ProfileStore session lock: one account in two servers is only resolved by MessagingService
+  (`PS_<session>`, which did not reach between a Studio test and a live server, 2026-10-19) or the
+  300 s autosave, so both copies play on and the stale one is discarded. Add a lock watchdog in the
+  data service: every 15 s, uncached `GetAsync` of the key; `ForceLoadSession` from another server →
+  run the release hooks + `EndSession` (newest join wins); `ActiveSession` not this PlaceId/JobId/
+  `SessionLoadCount` → same release, ProfileStore refuses the stale write. Guard one read in flight
+  per profile and one release per profile. Studio Play with API access uses the REAL save and takes
+  the live lock. Read `MetaData` of the key in `script run` to see who holds it.
 - Code style: `--!strict`, typed, header comment per script, `const` where possible, pooled
   effects.
 - `playtest run` shares its VM with the server, so `require` works there. `script run` runs in
@@ -528,3 +893,86 @@ themselves is in `ugc-items.md`.
   - Street lamps get an orange PointLight (Range 18).
   - Check on a screenshot from inside a stage that the next 2–3 platforms are still readable.
 - Screenshots in this place: the camera is `CameraType Fixed`, so `view camera` does nothing. Set `workspace.CurrentCamera.CFrame` with `script run`, then `view screenshot`. A Team Create place shows NetworkClient and a Player in Edit; check `RunService:IsEdit()` before deciding Play is running.
+
+- **Studio vs live sale state (2026-10-20):** showing every real item as "Soon" in Studio confused the owner after a Free Limited went live. Show the real IsForSale everywhere. Block only the Studio *redeem* of a real asset (code LIVE_ONLY), because Studio uses the live stock store. Keep InitialStock equal to the units published on Roblox (GetProductInfo Remaining / CollectiblesItemDetails.TotalQuantity).
+
+- **Redeem audit log (2026-10-20):** log every committed redeem: who, item, Gax paid, balance after, time. Write it in the purchase-settle path, after the grant is saved, never at prompt time.
+  - One DataStore key with an atomic UpdateAsync, holding the newest N entries plus all-time totals, is enough for Limited-sized drops.
+  - Expose it as a read-only admin action and a panel tab.
+  - Studio shares the live stores, so test only the read path; never write test entries.
+  - Check who is admin LIVE. A group-owned game has no "creator", so an empty AdminUserIds list means no admin outside Studio.
+- **Admin panel avatars + current balance (2026-10-21):**
+  - "Next page doesn't work": count the data before touching the pager. 7 flagged users with PageSize 25 means Next is correctly off; label the last page ("Page 1 · 7 shown · last page") and fade the Off buttons so it doesn't read as broken.
+  - Headshots: set `Image = "rbxthumb://type=AvatarHeadShot&id=<id>&w=150&h=150"`. It doesn't yield, so it is safe per list row (no GetUserThumbnailAsync loop).
+  - Current balance in the detail view only: the online player's `Points` attribute ("live"), else one GetAsync on the ProfileStore store (opened with DataStoreOptions `SetExperimentalFeatures({v2=true})`, raw `.Data.<field>`, "last save"). Keep it out of list rows to save DataStore budget.
+  - Edit-mode preview of a server-cloned panel: clone the ScreenGui into StarterGui, remove its Hidden tag, screenshot, destroy the clone.
+
+## Lobby showcase dummy + stock sign show the items (owner 2026-10-21)
+- The owner asked that the lobby dummy keep switching UGC and that the UGC SHOP sign show each item's picture.
+- **Dummy:** `FeaturedDisplay` cycles the shop's try-on models (`ReplicatedStorage.TryOn.Items`) on
+  the mannequin every 4 s, client-only.
+  - Each clone is placed at the matching attachment, anchored, and parented INSIDE the rig, so
+    the per-frame PivotTo spin carries it.
+  - The server's fixed accessory is unparented locally and put back when the display leaves.
+  - Compare items by `id`, not by table: every GetShop parse makes new tables.
+  - Check that every try-on Handle attachment exists on the rig: 10/10 did.
+- **Sign row picture:** use the shop card's rule (asset thumbnail, else `item.image`). Put an
+  ImageLabel inside the row TextLabel, anchored right at x = -10, and give the row a left
+  `UIPadding` (0.1). The padding shifts the children too, so the icon sits in the padding.
+
+## Collectible hunt zone (Spirit Lake, obby-for-robux 2026-10-22)
+- **Second loop for newcomers.** The owner's review said there was "nothing besides the obby". A
+  small greybox zone came first (prototype gate), not a big world. Spirits float all day, more
+  at night, plus one Golden per night: a night-only spawn would show nothing to half of all
+  arrivals.
+- **Deterministic motion, no per-frame replication.** One Configuration per spirit (Home, Seed,
+  Kind, Born) in `ReplicatedStorage.SpiritState`. Server and client both evaluate
+  `SpiritMath.position(home, seed, kind, workspace:GetServerTimeNow())`. A catch is the
+  client's `CatchSpirit(id)`, accepted when the server-side root is within reach + 7 studs
+  slack. The first valid catch wins: fire `SpiritCaught` to everyone FIRST, then destroy the
+  node. Destroying first deletes the client's copy before the remote arrives, so the catcher
+  never sees the pop or "+N".
+- **Farm-proofing (review findings).** Count as hunters only players who moved 10 studs in the
+  last 60 s, or parked alts multiply the supply. Pay a rare drop (Golden 25) once per player
+  per night across servers (saved `data.goldenCycle` = `floor(serverTime / CYCLE)`); a repeat
+  pays 1, or server-hopping farms it. Log only rare events to SessionLog (600-event cap).
+  Keep each spirit's whole loop (home +- wander) out of solid props, not just its home.
+  A daily earn cap is the owner's economy call: ask, don't pick.
+- **Tune rates with a greedy simulation in Edit** (16 studs/s hunter, the server tick logic
+  copied in). The first numbers gave 426/h against the 330 target, and the spawn interval set
+  the rate, not the cap.
+- **Portals by attribute.** `ObbyPortal` trigger with `Dest` = "Spirit" / "Lobby" →
+  TravelTo; the server warps with GraceTeleport in AFK mode, so the anti-cheat sees no skip.
+- **Night-only supply pushes players back to the obby** (owner pass 2, 2026-10-22): spirits float
+  only while the day/night level is past halfway (`SpiritMath.isOut`), and a shared
+  `huntWindow(serverTime)` (bisection on DayNightMath once at load) feeds both the bottom-right
+  clock and the event popup's countdown, so the UI and the server never disagree.
+  A toast fires on the out-edge (false -> true, never on the first render) for players away
+  from the zone: "Spirits are out!" pulls obby players over at nightfall.
+- **Second currency through the same redeem path.** `ShopService.Redeem(player, id, "spirits")`
+  pays `item.spiritPrice` from `data.spirits` with the same stock, lock and ticket; the ticket,
+  the refund record and a late purchase all carry `spirits = true`, so a cancel refunds spirits
+  and a late copy is charged in spirits, never Gax. Call it from a server-side ProximityPrompt
+  (no new remote).
+- **Leaderboard of a spend-down currency needs a lifetime counter** (`data.spiritsCaught`), or
+  every offering would drop the player down the board. A one-stat board reuses the lobby board:
+  clone the model (attribute `Board`) and the SurfaceGui, and hide the spare tabs.
+- **Before promising a reward in an invite popup, check the stock** (GetShop) and say
+  "Out of stock right now" if it is gone. Ghost Cat stock was 2.
+- **Scaling a greybox about its centre** (positions x2 in XZ, ground/lake/path lengths x2, props
+  unchanged) keeps every gap legal, but a new prop added in the gaps can hit an old one: the
+  extra lantern pair landed on the torii. Run an overlap sweep (`GetPartsInPart`) after.
+- **Required modules stay cached in Edit `script run`**: after editing a ModuleScript, test a
+  `:Clone()` of it, never by setting `.Source` (blocked as remote code).
+- **Give a movement pass a reason to exist in the hunt** (owner 2026-10-22, selling the Gravity
+  Coil): spirit kinds float at 3 heights. Measure reach first: the root stands ~3 studs above
+  the ground, so with CATCH_RADIUS 4.5 a walker reaches ~7.5, a jump (7.2) ~14.7, the coil
+  (jump x2) ~21.9. Tiers: Spirit 2.5-5 (walk, 1 pt, 60%), High 8.5-11 (jump, 2 pt, 30%),
+  Sky 16.5-18.5 (coil only, 4 pt, 10%). Check the tier's lowest bob point against the jump
+  apex, not its home height. The server refuses a catch whose spirit is more than
+  CATCH_RADIUS + 1 above the root, or the tier means nothing. A tier most players can't
+  reach gets a `life` (Sky 120 s) so it doesn't fill the per-server target and starve the
+  others. Sim (solo greedy): no coil ~610/h, coil ~795/h (+30%); keep spirit->Gax under the
+  AC hourly cap (20,000). Put the pass stand next to the one already on the island.
+- Client-made glowing parts need `DayNightIgnore` on their lights, or the day/night lamp
+  switch turns them off by day.

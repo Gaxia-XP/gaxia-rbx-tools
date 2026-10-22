@@ -83,6 +83,41 @@ Use open-source libraries rather than hand-rolled ones: Signal, Trove, Timer and
   9 comets, paused past 150 studs). In lavender fog LightEmission 1 washes the line out; 0.5 +
   Brightness 2 read better. Trails only draw while moving: preview them in Edit with a throwaway
   driven copy, then remove it.
+  **Every Trail made in code sets `FaceCamera = true`** (owner 2026-10-21: the course clear-reward
+  `CourseTrail`, top/bottom attachments on the HRP, was a vertical sheet that vanished seen from above).
+  Scan with `explore grep "Instance.new(\"Trail\")"` as well as the instance tree; a static scan misses them.
+- **Guide beam to a target** (owner 2026-10-21: the new-player line to the Easy portal "ยังไม่ดีพอ"; it was a
+  straight, flat, untextured beam from the feet). Recipe in `StarterPlayerScripts.CoursePortals`:
+  - Follow the walkable path, not an arc (owner 2026-10-21: "โค้งไปตามทางที่เดินได้เหมือน Pathfinding"; an
+    upward arc read as "pointing at the sky"):
+    - `PathfindingService:CreatePath` + `ComputeAsync` on the client, on its own thread. It works in Edit
+      too, so you can preview it. Recompute after the player moves 3 studs; draw a straight line when no
+      path is found.
+    - Waypoint heights are the navmesh's guess (a spawn pad top read 1 stud low): raycast each one down
+      to the floor, then lift it 0.35 studs.
+    - Smooth the waypoints as Catmull-Rom with one Beam per segment. One Attachment per point, in
+      `workspace.Terrain`, with its X axis along the tangent T = (P[i+1] − P[i−1]) / 2. Then
+      `CurveSize0 = |T_i|/3` and `CurveSize1 = |T_i+1|/3`. Bezier: P1 = A0 + A0.Axis·CurveSize0,
+      P2 = A1 − A1.Axis·CurveSize1.
+    - Sample those Beziers into a polyline with lengths, so arrows can sit at a distance along the path.
+  - Line: thin (0.3 studs) plus a soft glow (1.1). The owner asked for it narrower than 0.7/2.4. The first
+    segment fades in, and everything fades out near the target.
+  - Check where the spawn faces: this lobby's spawn looks away from the portals, so a line behind the player
+    is never seen. Turn the camera to the target once, 0.3 s after spawning (Custom camera keeps it).
+  - Preview it in Edit: build a throwaway copy, screenshot it from behind and from the side, then remove it.
+    Remove the Terrain attachments too.
+  - Arrows on the line, no image upload: draw a chevron as 4 rotated `Frame` bars (UICorner) in a
+    `SurfaceGui` (Front face) on an invisible, non-query Part in the camera.
+    - Space them every 3.5 studs along the path. Flow them toward the target, keeping each arrow's place on
+      the path as the player walks. Start 2.5 studs ahead of the player. Pool up to 24.
+    - Thin stroke: the owner asked for thinner and more of them. The bars are 0.13 of the canvas (colour) and
+      0.06 (white); they were 0.27/0.14.
+  - Lay each arrow on the floor: canvas `+Y` = the flat (XZ) tangent tilted up 30°, and the Front face (`-Z`)
+    looks up and back toward the player. Two orientations failed on 2026-10-21:
+    - lying in the curve's plane: edge-on from behind, nearly invisible
+    - square to the camera: the tangent projects onto "up the screen", and the owner read it as "ชี้ขึ้นฟ้า"
+      (pointing at the sky)
+  - Size: the owner found 2.4–3.6 studs too small; now 3.4 → 5 studs (feet → target), not yet owner-confirmed.
 - **Big balances must fit** (owner asked 2026-10-18: "หลักหมื่นหรือหลักแสน+ ใส่พอดีไหม"). `.Display` text is
   TextScaled with `MinTextSize` 14, so a long number doesn't shrink further: it overflows. Check it by
   measuring, not by eye: `TextService:GetTextBoundsAsync` with `Font.fromEnum(Enum.Font.FredokaOne)`
@@ -158,6 +193,170 @@ Use open-source libraries rather than hand-rolled ones: Signal, Trove, Timer and
 - **A StyleLink with no StyleSheet leaves a GuiObject at 0×0.** The station ProgressBars were invisible until we checked `StyleLink.StyleSheet` first; if it is nil, set the size and colours in code.
 - **Radial ring in pure UI**: two half-width clip frames (ClipsDescendants), each holding a full-size circle with a UIStroke and a UIGradient whose Transparency is `{0,0},{0.5,0},{0.501,1},{1,1}`, so only half of the stroke shows. For progress p in 0..1, set the right half's rotation to `math.min(p, 0.5) * 360` and the left half's to `math.max(p, 0.5) * 360`.
 - **Carry the ring on the item, not the station.** A BillboardGui on the item follows it into the hand, onto another station and through the opponent mirror (two-team-arena.md). Measure its height offset while the item is still rigid (see the Motor6D note in studio-gotchas.md) and cache it as an attribute (`RingHeight`).
+
+## Mobile thumbstick and jump zones (obby-for-robux, 2026-10-19)
+- Source: PlayerModule `DynamicThumbstick` / `TouchJump` (Roblox-Client-Tracker). "Small screen" = min side ≤ 500 px.
+  - Dynamic stick touch zone (landscape): left 40 % of the width, bottom 2/3 of the height.
+  - Legacy resting stick (small): 74 px ring centred at (66, H−56) → y H−93..H−19.
+  - Ability controls (`AvatarAbilitiesInterface`): ring 74 px (120 with the scaled override), inset 64 → centre (101..124, H−101..H−124), top edge as high as **H−184**.
+  - Jump (small): legacy 70 px at (W−95, H−90); ability 72 px at (W−136, H−136).
+- So on a 749×381 phone keep buttons out of x < 300, y > ~200 (left) and x > W−140, y > H−140 (right).
+- **Pattern:** keep the PC layout; on `UserInputService.PreferredInput == Touch` the controller reparents the third rail row into a top-right `RightRail` and tags `LeftRail`/`RightRail`/`ToastStack` with `Touch`; `#LeftRail.Touch` rules switch to 2 rows (aspect 244/160, top-anchored at Y 0.2). Listen to `PreferredInput` changes. Other scripts that hold a row must find it with `Screen:FindFirstChild(row, true)` (wait on `DescendantAdded`), not a fixed parent path.
+- Not on PC: the desktop PlayerList (leaderboard) sits at the top-right, so a top-right rail would hide under it.
+- **Rows of two, grouped by purpose** (owner 2026-10-19, replaced 3-per-row): Gax pill (full row) / Earn+Rebirth / Gift+Daily / AFK+Music. Rail 157×340 design units (button 70, gap 17, row gap 20): `.RailBtn` width 70/157, row padding 17/157, `.RailRow` height 70/340, `#CoinSlot` (1,1). On touch the left rail keeps the Gax rows (157×160) and the rewards + menu rows move to a 157×160 `RightRail`; toasts sit left of it (X 0.795, Y 0.38) so the lower half stays free for stick and jump.
+- Save every rail rule you replace as JSON on the sheet first (`OrigRules_<what>_<date>`) and look up moved buttons by name (`FindFirstChild(name, true)`), never by a row path.
+
+### Horizontal card rows in a ScrollingFrame (owner: "scroll จนสุดแล้วดูได้ทั้งหมดแค่นี้", 2026-10-19)
+- **Never centre an overflowing row.** With `HorizontalAlignment = Center` and more cards than fit,
+  the row spills off both ends and the left cards can't be scrolled to: the first two shop cards
+  were unreachable. Use `Left` alignment.
+- **No scale paddings inside a canvas.** A `UIListLayout.Padding` or `UIPadding` scale is a fraction
+  of the canvas, so `AutomaticCanvasSize X` came out short: 1,632 px for a 1,869 px row, and the last
+  card was cut. Use offset paddings.
+- **Size the canvas yourself, and take CanvasSize out of the sheet.** Two traps showed up in the owner's Play
+  (2026-10-19). First, the sheet sizes freshly cloned cards several frames late: they are 0 wide for the
+  first 2+ frames, so a one-frame `task.defer` fit measured 106 px. Second, a sheet rule that
+  sets `AutomaticCanvasSize`/`CanvasSize` is re-applied after the script's value, which puts the short
+  automatic size back. Fix: the sheet keeps only Size/ScrollingDirection on the frame. After a render,
+  refit every frame (`AutomaticCanvasSize = None`,
+  `CanvasSize = UDim2.fromOffset(maxCardRight + pad, 0)`) until every card is wider than 0 and the
+  width has held for 3 frames, capped at 2 s. Card `AbsoluteSize` signals did not fire for the
+  style resize. A Y scale here resized the
+  aspect-limited cards: Y 1 → 515 px tall, so 393 px cards instead of 251.
+- **The same trap hits vertical lists** (2026-10-21 admin panel, "can't scroll down"). Rows are scale-sized and aspect-limited, and the sheet's `AutomaticCanvasSize Y` made a 790 px canvas for 9 rows of 147 px.
+  - Take CanvasSize and AutomaticCanvasSize out of the rule (`StyleRule:SetProperty(name, nil)`).
+  - Refit in code: `CanvasSize = UDim2.new(0, 0, 1, max(0, contentBottom + pad - frameHeight))`. The Y scale of 1 keeps the canvas at least frame-high, so rows never shrink.
+  - Run the same settle loop.
+  - World boards too (2026-10-21 lobby leaderboards, SurfaceGui, "can't scroll"): 25 rows = 2,107 px, but the
+    automatic canvas was 724 px. Two more traps there: a ScrollingFrame left `Active = false` lets the wheel
+    zoom the camera, so set it true; and a board that rotates or resets `CanvasPosition` on a timer wipes the
+    player's scroll, so pause the rotation while `CanvasPosition` changes not from the script.
+  - Count shown rows by the `Hidden` tag, not `.Visible`: a sheet-driven Visible reads true on the instance.
+  - Search this file for the widget before building: the canvas trap was already written down here.
+  - An Edit preview of a ScreenGui stays unstyled (every size 0x0) until Studio renders a frame. Take one `view screenshot` before you measure.
+- **Test it in Edit.** Clone the sample card up to 3, 7 and 9 cards, measure each card's right edge
+  against `AbsoluteCanvasSize`, then destroy the clones. Properties you set in `script run` write the
+  base value; `GetStyled(prop)` shows what the sheet applies.
+
+## Emoji → drawn UI icon (obby-for-robux, 2026-10-20)
+- Emoji render differently on each platform and break the owner's no-emoji rule. Draw the icon as an SVG in the game palette, using the sheet's Iron outline colour with a thick stroke so it reads at 44 px.
+- Render the option sheet with headless Chrome, showing each icon on the real button colours (Off and On) at 72 px and 44 px. Get one option approved, together with the upload OK.
+- Render the chosen icon to a transparent 512 PNG (`--default-background-color=00000000`). Upload it as a group Decal and resolve the image id: `art/ui-icons/upload_icons.mjs`, a copy of the shop-card uploader.
+- In the GUI, add an ImageLabel child to the button (structure only, plus a tag) and a sheet rule `.Btn > .Icon` with Size 1,1, ScaleType Fit and ZIndex above the button. Set the button's text string to "", and also fix every hint string that quoted the emoji.
+
+## Overhead currency plate (obby-for-robux, 2026-10-20)
+- "Show each player's points over their head" is a client-only job. Every client clones one BillboardGui template per player into PlayerGui, adorned to the Head and sized in studs so it shrinks with distance. It reads the balance from a replicated player attribute, so the server sends nothing extra.
+- It replaces the Roblox name tag (Humanoid.DisplayDistanceType = None on the client), so the plate also shows the DisplayName.
+- Under StreamingEnabled, re-pick the Head and Humanoid on character.ChildAdded, and destroy the plate on CharacterRemoving and PlayerRemoving.
+- Move other overhead billboards (titles) above it so they don't overlap.
+- A styled template in ReplicatedStorage shows default grey in `ui inspect`, because it isn't rendered. Check GetStyled on a clone parented under StarterGui instead.
+
+## Auto-rejoin countdown (obby-for-robux, 2026-10-20)
+- A hidden feature isn't a selling point. Show auto-rejoin as an always-on HUD pill ("Auto Rejoin 14:59") that counts down to the idle threshold.
+- Count from the last input the client sees (UserInputService InputBegan and InputChanged cover keys, clicks, touch, mouse and sticks), and re-sync with `Player.Idled(idleSeconds)`.
+- Keep the pill display-only. Idled fires only about every 2 min, so the real trigger can lag the 0:00 shown by up to 2 min; at 0:00 show "soon..." instead of a negative time.
+
+## Hide-UI toggle (obby-for-robux, 2026-10-21)
+Owner asked for a button that hides the UI. Pattern that keeps every controller untouched:
+- Its own ScreenGui (`HideUI`, DisplayOrder 0, BELOW the HUD (1) and every modal), so the button
+  survives hiding the HUD. At 15 (above Shop 10 / Rewards 9) it floated over the open Shop (owner
+  2026-10-21): a standalone rail button must sit under the windows like the rail it joins. Owner path (2026-10-21): topbar button, then squeezed between the AFK bar
+  and Daily, then "make it stud UI, somewhere easy to see". Final: a CLONE of a rail button (Daily,
+  minus emoji/badge, label Hide/Show; icon = Style E eye images from `vfx/make_hide_icons.py`,
+  open / slashed swapped on `Icon.Image`; the first Frame-drawn eye looked plain next to the image
+  icons and the owner asked for a new one) with a StyleLink to
+  the HUD sheet, placed as one more slot of the HUD's button grid: touch = left of Gift in the
+  top-right rows, desktop = a new row under Travel. Measure the slot from the real buttons
+  (gap = Daily.X - Gift right edge). A slot under the touch rows sat on the small-phone jump button
+  (min side <= 500: 70 px at (1,-95, 1,-90)); check that before using any bottom-right slot.
+- Give that gui the HUD's inset settings (IgnoreGuiInset off, CoreUISafeInsets) so HUD
+  AbsolutePositions are its own. While hidden, don't re-place (the disabled HUD's sizes are stale).
+  `ui lint` flags `rule_blocked` / `offset_size` on the script-sized button: expected, say so.
+- Hide = `Enabled = false` on the PlayerGui copies of StarterGui's ScreenGuis only (never Roblox's
+  TouchGui), remembering each one's Enabled to restore it. Skip the ad overlay so a sim ad can't
+  be hidden while it pays. Scripts keep running; Enabled beats every Visible/Hidden tag inside.
+- Put the button in a gap the HUD already leaves; then no other controller has to dodge it. The
+  topbar version forced the centred goal bar to find and clear it, and that coupling was removed.
+
+## World billboard strokes (obby-for-robux, 2026-10-21)
+- A BillboardGui sized in studs shrinks with distance, but a UIStroke in pixels does not: an 8 px
+  sign stroke looked like a huge dark outline from across the lobby ("stroke ของ dummy ใหญ่มาก").
+  Use `StrokeSizingMode = ScaledSize` (Thickness becomes a fraction of the parent's size, e.g.
+  0.04) via a tag rule (`.Sign.WorldScaled::UIStroke`) so screen signs keep their px stroke.
+- **Priority trap (cost a round, 2026-10-21):** the override rule was made with Priority 10 while
+  `.Sign::UIStroke` (Thickness 8) had 10003. Higher Priority wins, so the board got ScaledSize WITH
+  Thickness 8 = a stroke 8x the board, covering the shop. Before adding an override rule, list the
+  sheet (`ui style op=list`) and give it a Priority above every rule it must beat.
+- Also cap the board in px: `.Sign.WorldScaled::UISizeConstraint` MaxSize (200x90 for a 6x2.7-stud
+  board) plus AnchorPoint/Position 0.5 so the capped board stays centred; a studs billboard
+  otherwise grows without limit when you walk up to it.
+- Stylesheet `::UIStroke` pseudo-instances are not children: FindFirstChildOfClass can't see them,
+  so check the rule in the sheet, not the instance tree.
+
+## Loading screen (obby-for-robux, 2026-10-21)
+- A LocalScript in ReplicatedFirst with its ScreenGui as a child. Parent the gui to PlayerGui,
+  then `ReplicatedFirst:RemoveDefaultLoadingScreen()`. Use IgnoreGuiInset and a DisplayOrder above
+  every game gui.
+- Fade a CanvasGroup's GroupTransparency, then destroy the gui.
+- Hard-code its text: ReplicatedStorage modules (UIStrings) may not exist yet.
+- Leave when all three are ready: `game:IsLoaded()`, the character, and the save (the server's
+  `DataReady` player attribute).
+- Timing: a minimum time so it never flashes, a Skip button after about 8 s, and a give-up
+  timeout so a slow save never traps the player.
+- Bar: `ContentProvider.RequestQueueSize` against its largest value seen while loading, then
+  fixed stages after that. Ease the drawn fill toward the target and hold it under 100 % until done.
+- Anything the player must SEE on spawn (a one-time camera turn, a toast) would play behind the
+  screen. Set a local `LoadingDone` player attribute when the screen is gone and make those wait
+  for it, with a timeout.
+- `ui lint` flags expected items here: `screen_insets` (a full-screen background) and the
+  progress fill sitting at the track's left edge.
+
+## Feed row with an image mid-sentence (obby-for-robux redeem sign, 2026-10-21)
+The owner asked for "<avatar> Name got [item image] Item" instead of the item image at the left.
+- A TextLabel can't hold an inline image. Split the sentence into labels in a horizontal
+  `UIListLayout`, in this order:
+  1. name: AutomaticSize X, `UISizeConstraint` MaxSize ~200, TextTruncate
+  2. "got": its own label
+  3. a square ImageLabel: Y-dominant aspect constraint
+  4. item: `UIFlexItem` FlexMode Fill, TextTruncate
+- If "got" stays in the name label, a long name cuts it off.
+- Probe in Edit: clone the row template, remove `Hidden`, and fill the longest name and item. Every
+  label must end before the next column, and "got" must stay whole.
+- A person's picture needs their userId in the data. Add `u` to the entry. Keep old entries
+  readable: missing `u` becomes 0, and the row falls back to the item image.
+
+## Day/night cycle (obby-for-robux, 2026-10-22)
+- **Client-only, one shared clock.** `ReplicatedStorage.Modules.DayNightMath.at(workspace:GetServerTimeNow())`
+  returns (night 0..1, ClockTime). Every player and every server agrees without remotes, and the
+  server and anti-cheat keep the place's own Lighting. A 1200 s cycle lines up with the wall clock
+  (UTC epoch): night :00-:10, dawn to :11:30, day to :18:30, dusk to :20, so the owner can tell
+  when to test.
+- **One writer of Lighting.** `DayNightCycle` lerps night (the place's saved look) → day → a zone
+  look. Other look scripts (BloodMoonSky) set a client attribute (`Lighting.BloodMoon`) instead
+  of tweening Lighting. Two scripts tweening the same properties fight, and a script that
+  snapshots "normal" at start restores a stale look.
+- **Preview before the owner picks:** back up Lighting and the camera into a ServerStorage
+  Configuration, apply each candidate, screenshot, restore, delete the backup. Midnight
+  (ClockTime 0) looked the same as the approved 21.5, so the night can sweep 19 → 5.
+- **Lamps:** toggle `Light.Enabled` at a random night level per lamp (0.15-0.85) so they switch
+  on one by one. Catch streamed-in lights with `DescendantAdded`. Skip characters,
+  hazard lights (PatrolGhost), script-owned lights (portals, cauldrons) and `DayNightIgnore`.
+  Update at 2 Hz while day or night holds and 20 Hz in transitions.
+
+## Custom hotbar / inventory (obby-for-robux 2026-10-22)
+- Owner gave a reference picture (dark rounded slots, key number top-left, a white "+" slot on
+  the ` key). Built as its own ScreenGui `Hotbar` + StyleSheet `Design.Hotbar`;
+  `HotbarController` turns Roblox's backpack off (`SetCoreGuiEnabled` retried until the core
+  scripts accept it), keeps tools in arrival order, binds 1-9 and ` with ContextActionService
+  (Pass while a TextBox has focus), equips with `Humanoid:EquipTool`.
+- Tool pictures without a TextureId: a ViewportFrame of the tool's parts, tilted 40 degrees and
+  framed by the largest extent, so a long coil fills the square like the reference icons.
+- Windows used to hide Roblox's hotbar through SetCoreGuiEnabled; now `UIUtil.setModal` sets the
+  LocalPlayer attribute `ModalOpen` and the hotbar hides itself.
+- **Instance-set properties beat StyleSheet rules**: `ui build` (structure) wrote LayoutOrder on
+  each child, so a sheet rule `#PlusSlot { LayoutOrder = 100 }` did nothing; set it on the
+  instance. Style FontFace values must be `Font.new(family, weight)` (a "family.json:Bold"
+  string fails to load).
 
 ## Characters and avatar height (Cooking Battle)
 Everyone plays at one height (5 studs) whatever their avatar.

@@ -102,7 +102,31 @@ AABBs because decor is CanQuery-false and a box query returns nothing.
 - If `ui lint` reports every element as 0x0 while `AbsoluteSize` is real, its virtual layout broke (seen on 2026-10-16 with an old plugin). Instead:
   - Measure the label with `TextService:GetTextBoundsAsync` at each screen's button size minus its padding.
   - A `TextWrapped` set in a style rule may not resolve (`GetStyled` returns false). Set it on the instance.
+- **Modals on a landscape phone** (owner screenshot, 2026-10-20: the backpack hotbar and an Admin toggle covered the Daily Rewards cards and the X):
+  - `ui lint screens=["WxH"]` does not subtract the top bar or the notch insets, so lint with the inset area the GUI really gets. CORRECTED 2026-10-20 after the 84 px hotbar offset broke the Shop on the owner's Android: use `750x344` (iPhone 17 Pro), `666x285` (a 20:9 Android, 2000x900 px), `640x302`, and `600x262` (worst case), plus `1920x1022` and `1024x710` for regressions. 756x344 and 667x317 were far too generous.
+  - Don't make room for the Roblox hotbar with a pixel offset. While any modal is open, hide it: `UIUtil.setModal(key, open)` calls SetCoreGuiEnabled(Backpack, false) and restores the player's state when the last modal closes. Then the Short rules use scale only: a full-height panel, e.g. Size [0.96,0,0.96,0] centred.
+  - The 44 px ToyBase button floor is a hidden pixel value. Make every button reach 44 from its own scale at the smallest screen, or leave room for the floor. Otherwise it grows, its wrapping list spills into a new column, and with HorizontalAlignment Center the first item is pushed out of the card. Use Left alignment and Wraps false where a spill is possible.
+  - lint misses wrap spills. Also prove containment: set the Screen frame to an offset size (666x285, 600x262), walk the children, and check that every absolute box lies inside its parent. Then restore.
+  - If lint returns all 0x0, Studio isn't rendering (the display is asleep). Report it and ask the owner to wake the screen. Don't change the machine's power state from an agent (one agent called SetThreadExecutionState on 2026-10-20).
+  - A grid of cards on a short screen becomes one row of tall cards, because the 44 px button floor overflows short cards.
+  - `UIGridLayout` can't make a cell span two columns. For a wide "Day 7" card, use `UIListLayout` with `Wraps=true`, `HorizontalAlignment=Center` and `VerticalFlex=SpaceEvenly`, and size the cards per tag.
+  - Put the short-screen switch in one shared helper. In this game it is `UIUtil.bindShort(frames)` in ReplicatedStorage.Modules.UIUtil. Each controller calls it once, and each sheet adds `.X.Short` rules. Lint the Short variant by adding the tags temporarily in Edit, then remove them all; `explore find tag=Short` must return 0.
+  - Parallel agents and `explore snapshot deep:true`: plugin memory keeps only a few deep snapshots, so each new one evicts the oldest. With 4 fixers and 4 verifiers, several baselines were gone before anyone diffed them (2026-10-20). Use one snapshot per GUI, diff right after editing, and keep verifiers from taking new snapshots.
+  - On a short layout, never put an overlay button (goal, favourite, badge) INSIDE the item picture: on a phone it covers the item (owner 2026-10-20). Put a smaller button (about 36 px, ShopPanel.Short) on the picture corner, half outside, so it covers only a sliver.
+  - Any always-on overlay with a DisplayOrder above the modals (admin toggle, debug button) covers their close buttons. Give it a DisplayOrder below the modals.
+  - Always-on HUD bars stacked in the screen centre (AFK bar, rejoin timer) cover the view on a phone (owner 2026-10-20). On Touch, move them to a corner. A style rule can't take a child out of its parent's `UIListLayout`, so add a static container, e.g. `HUDTop.TopRight`. The controller reparents into it inside its PreferredInput handler, and `#TopRight > #X` rules size the moved items. Check the width against the centred chips at 600x262. Drop redundant labels (the mode chip already says "AFK") instead of letting text fall under 10 px.
+  - A bar in the Roblox topbar row (an IgnoreGuiInset + DeviceSafeInsets ScreenGui, centred like HUDTop's goal bar) collides with the Roblox menu buttons on narrow phones. After layout, compare its left edge (icon included) with `GuiService.TopbarInset.Min.X`, and shift it right only by the shortfall. Re-run that check when TopbarInset or AbsoluteSize changes. Lint that GUI at full device heights (750x381, 666x300, 600x290), not the inset sizes, because it ignores the inset.
+  - A status pill on Touch goes left of the jump button. The default TouchGui JumpButton on a phone (min axis <= 500) is 70 px at (1,-95,1,-90), so put the pill at (1,-104,1,-24) with AnchorPoint (1,1).
+  - Removing a HUD element the owner no longer wants: grep its name AND its script variable first. Remove the controller's `WaitForChild` and uses before you move it to an archive folder, or the controller yields forever and the whole HUD goes dead. When the owner says "hide", set Visible=false and keep an Orig* attribute.
+  - `ui style` upserts by selector and MERGES props: a prop you leave out keeps its old value. To change a value, set it explicitly. An instance value (here `LayoutOrder=4` on the instance) overrides the rule, so match it.
+  - `ui style` with `remove: true` did not delete the rule (plugin 7.14.6, 2026-10-21): a dead `#ShopPanel.Short > #ItemScroll` kept matching after ItemScroll moved. Destroy the StyleRule instance in the sheet with `script run`, then lint. After you reparent a styled element, grep the sheet for selectors with `>` that name it. A new ViewportFrame made with `BackgroundTransparency = 1` blocks its sheet rule (`rule_blocked`), so reset the value to the default (0).
+  - A `#X::UISizeConstraint` / `#X::UIListLayout` rule does nothing when X already has a real child of that class. HUDTop.TopRight kept MaxSize INF, and lint showed it at 518x91 instead of 400x64 (2026-10-21). Use the pseudo rule only on frames with no such child; otherwise set the real child's props and drop the rule. Check the panel sizes in `ui lint` output against the MaxSize.
+  - Two bars sharing the topbar row (goal centred, AFK at the right): clamp the centred one from both sides. The shift is `max(TopbarInset.Min.X + gap - left, min(0, afkLeft - gap - right))`, so the Roblox buttons win a conflict. Re-run it when the side bar shows or hides, and give the side bar shorter texts on Short ("{today} / {cap}"). Check the widths at 600 wide.
+  - Sizing a modal by hand (when lint can't render): this HUD's `*Dim` frames are `H+80` tall at y −80, so a panel's scale is of `H+80`, not of the screen. At 600x262 a 0.86 panel is 294 px, taller than the screen. Keep a Short panel centred at y 0.61 with height ≤ 0.74 (Rebirth 0.72, the two-row coil popup 0.74), then check the 44 px buttons from the content box (panel minus its UIPadding).
+  - A new class-tag rule (`.CoilRow`) gets a specificity priority around 10xxx, which loses to the sheet's older class rules at 100xxx that set the same props. Give new class rules an explicit priority in the sheet's band, then scan the sheet for tied priorities (2026-10-21).
 - **Nothing styled, even new elements (0x0, default grey `#A3A2A5`) while old GUIs look fine:** Studio is not rendering (its window on a sleeping/hidden display). Check with a `script run` counting `RenderStepped` for 1 s: 0 means sheets don't apply and `GetStyled` returns defaults, so `ui lint`/`inspect` are meaningless. Don't re-link sheets or rebuild; finish code, then re-run the UI gates once it renders (seen 2026-10-18).
+  - Text still checks while it's stalled: `TextService:GetTextSize(text, size, font, Vector2.new(9999, 9999))` in `script run` gives real widths. Measure the worst-case row (a 20-char display name + the longest item name) against the hand-math box. Width estimates from average character width hid a cut item name on the redeem sign (2026-10-21).
+- **SurfaceGuis skip `ui lint`** ("lint checks ScreenGuis"): hand-math the canvas (studs x PixelsPerStud) and measure text with GetTextSize as above.
 
 ## 6. Screenshots and Play state
 - A screenshot showing a moving character means the owner is in Play. Your camera move does
@@ -157,10 +181,23 @@ AABBs because decor is CanQuery-false and a box query returns nothing.
   - **Read every competitor thumbnail, not just the first one.** On a game page, collect each
     `img` with naturalWidth ≥ 700 into a temporary grid overlay, screenshot it, then remove the
     overlay. The free-UGC genre uses four formulas:
-    - one huge item, CLAIM + 👆, on a sunburst
+    - one huge item, CLAIM + a pointing-hand cursor, on a sunburst
     - a neon item card with a "!" badge beside a giant close-up
     - a before/after AFK split: a noob with an empty bar vs a drip avatar with a full bar
     - "PLAY X FOR FREE UGC": item card → arrow → avatar
+  - **No emoji on store art** (owner 2026-10-19: "อย่าใช้อิโมจิ ให้วาดเอง"). Draw every icon (tap hand,
+    sparkle, gift, pumpkin, trophy, calendar, arrow) as inline SVG in the UI-kit style: thick outline,
+    flat fill, a darker lower band, a white highlight. Keep them as helpers in the composite
+    (`svgHand()`, `svgSparkle()` ...), and grep the template for pictographs before rendering.
+    Reviewers count any emoji as a fail. If Edge is missing, Chrome renders the same.
+    The approved tap hand is a white cartoon glove with a rolled cuff (the game-UI tutorial hand), 2026-10-19.
+  - **No small numbers on store art** (owner 2026-10-19: "+20 Gax / MIN" looks tiny and puts players off).
+    Leave out earn rates, per-tick amounts and hours-needed, and use true claims with no number ("PLAY OR AFK!",
+    "EARN GAX WHILE AFK"). Big true numbers such as the item price stay. Never print a false figure, and
+    don't imply "unlimited" or "nonstop" when there's a cap.
+  - **Hero avatar holding a long item:** render the blade diagonal, away from the head and wings, so
+    it reads as a sword at 25% size. Held straight up from a fist aimed at the camera, a katana read
+    as an antenna (2026-10-19). Check the hero at about 350 px tall before composing.
   - **Store art wears the game's own UI kit.** Read the Design sheets (`.Studs`/`.Overlay` Image +
     TileSize, the tokens, `.Btn` FontFace) and copy them into the composite: the same font, outline
     color, and stud tile as an inline SVG over buttons, cards, pills and logo letters (owner 2026-10-18).
@@ -240,6 +277,12 @@ AABBs because decor is CanQuery-false and a box query returns nothing.
 - Fixes are money code: show them to the owner first.
 - The fix pattern: every product handler returns a boolean, and `false` (nothing given, e.g. a
   skip bought just before the last stage) returns `NotProcessedYet`, never `PurchaseGranted`.
+- **PurchaseGranted only after the save landed** (2026-10-21; lint said 0 issues and missed it):
+  record the PurchaseId inside the ProfileStore data in the same step as the grant (capped list),
+  keep an in-memory `processing[PurchaseId]` guard, then wait for a confirmed save
+  (`profile:Save()` + `OnAfterSave`, id present in `LastSavedData`) before returning
+  `PurchaseGranted`; a fire-and-forget `Save` + `PurchaseGranted` loses paid grants on a crash or a
+  stale-session release. Write any extra receipt store after that.
 - `script lint rules:["receipts"]` runs these checks on a current plugin. An old plugin answers
   "unknown command: asset_collect": grep by hand instead.
 - See `roblox-official-skills.md` for the full list, and for this game's first result.

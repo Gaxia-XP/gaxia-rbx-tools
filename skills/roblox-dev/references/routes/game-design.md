@@ -1,0 +1,30 @@
+# Lane: Game design and big features
+
+A new game, a new zone or mode, an event, a retention fix, or any feature that spans world + systems + UI.
+
+## Intake (ask only what is still unknown)
+1. **Goal:** what problem does it solve (retention, monetisation, onboarding), and how will we know it worked? Name a metric or an observable behaviour.
+2. **Scope for this pass:** prototype (go/no-go, greybox, no polish), vertical slice, or production? Pick 2–3 options with the recommended one first.
+3. **Constraints:** budget for uploads, deadline (an event date), and things that must not change (physics, prices, published items).
+
+Then propose 2–3 concrete designs with trade-offs, and let the owner pick before building.
+
+## Route deeper
+| The work is | Load | Read |
+|---|---|---|
+| A new game concept, trend check, scoring | `roblox-mcp:roblox-trends` | — |
+| GDD, balancing model, pitch for a chosen concept | `roblox-mcp:roblox-game-builder` | — |
+| Phases, sign-off, blockout backlog, vertical slice | — | `production-flow.md`, `templates/MAP-Design.md`, `templates/UI-Design.md` |
+| A multi-part feature built by the agent team | `roblox-mcp:orchestrator` | `workflow.md` |
+| Obby / AFK / UGC-reward design rules | — | `obby-ugc-patterns.md` |
+| Timed or seasonal events (countdowns, date gates, night-only) | `roblox-mcp:scripting` | `obby-ugc-patterns.md` (night-only supply, shared server-time window: `workspace:GetServerTimeNow()`) |
+| Each part once planned | world / models / ui / systems / motion-fx lanes | that lane file |
+
+## Plan and verify
+- **Plan:** a short checklist with one lane per item, the order, and each item's done-criterion.
+  - Build the riskiest part first as a greybox.
+  - Hand each item to its lane. That lane runs its own intake only for what this plan left open.
+- **Done when:**
+  - every checklist item meets its criterion;
+  - first-pass numbers are labelled;
+  - the owner has a playtest list.

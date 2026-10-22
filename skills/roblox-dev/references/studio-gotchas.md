@@ -10,9 +10,18 @@
   - Setting `.Source` from a string built at runtime trips the `remote_code` approval. For a big generator, `script write` it once as a ModuleScript in ServerStorage and run `require(module:Clone())()` (the clone dodges the require cache after a rewrite).
   - Plugin 7.14.3+: `script edit` works with `edits: [{find, replace}]` (or `start_line/end_line/text`); a bare `find`/`replace` at the top level is refused. Keys `old`/`new` are refused too.
   - A `find` that stops before a row's trailing `,` plus a `replace` that appends `-- comment` pushes the comma into the comment and breaks the table. Include the comma in `find`, and read `around_last_edit` after every edit.
+  - **Big multi-file changes (2026-10-22: 13 scripts, one with 61 hunks)** use this pipeline:
+    1. Keep `orig/` and `new/` copies of each script locally.
+    2. Diff them with Python `difflib.SequenceMatcher(autojunk=False)` into `start_line/end_line/text` edits, ordered **bottom-up** so the original line numbers stay valid. An insert is `end_line = start_line - 1`; an empty `text` deletes. A hunk whose new text is only blank lines would delete, so widen it by one context line.
+    3. Apply the edits to `orig` locally, and assert the result == `new` before you send anything.
+    4. In `script run`, check that Studio's `#Source` and checksum (`h = (h*31 + byte) % 2147483647`) equal `orig`'s.
+    5. Send one `script edit` with `expected_hash`.
+    6. Re-checksum all files against `new/`, then run `script check` on each.
   - With an old plugin, `script edit` fails ("no script_edit_preview"): rewrite the whole file with `script write`. Don't route around it with `ScriptEditorService:UpdateSourceAsync` in `script run`: that trips `remote_code`, and this owner declined it (2026-10-17). Then `require(module:Clone())` it in a `script run` and print a few keys, including any non-ASCII ones (→, ·, emoji), to prove the copy survived.
   - `ui build mode:"structure" merge` gives a new row LayoutOrder 0, so under `SortOrder.LayoutOrder` it jumps to the top. Set `LayoutOrder` after the build.
   - `require` caches across `script run` calls for the whole Edit session: after rewriting a module, a plain `require` still returns the OLD code (2026-10-17: a ZoneData before/after diff showed no change). Clone it, parent the clone beside the original (so `script.Parent.Config` resolves), require the clone, then destroy it. The old "Requested module experienced an error" on a ZoneData clone came from the module itself, not the clone. Requiring the original on purpose gives you the pre-edit code for comparison.
+  - Plugin 7.14.6: there is no `script create`. Make the instance (`script run` Instance.new or `instance create`), then `script write items=[{path, source}]`; a top-level `path`/`source` is refused. `script check` takes one `path` per call (`paths` errors).
+  - `studio status` says `mode: "edit"` even while the owner is in Play: it reports the Edit DataModel. Before any screenshot, look for Client/Server tabs in a cheap check (or ask), because a screenshot during the owner's Play breaks the no-screenshot rule (2026-10-21). A test GUI cloned into StarterGui before the owner hits Play goes into their session, so remove test clones in the same `script run` that measures them.
 - **`instance create`** needs `items:[{class, name, properties?}]` plus `parent`; a bare `class`/`name` is refused.
 - **`script write` with a new path makes a `Script`** unless the item says `type: "LocalScript"` (that worked on plugin 7.14.3, 2026-10-18: `StarterGui.HUD.RebirthController`; check the class with `explore inspect` after). Without `type` (2026-10-18: a "LocalScript" in StarterPlayerScripts came out as a server Script; the write warned "Server Scripts only run in Workspace…"). Create the LocalScript with `instance create items=[{class:"LocalScript"}]` first, then write; a re-created path needs `expected_hash` = the new empty script's hash.
 - **Write batches**: keep each under ~60 instances. One huge batch stalled Studio and disconnected the plugin for 13 min. The user recovers it with Resume in the Roblox MCP panel.
@@ -32,6 +41,8 @@
   - `playtest walk` pathfinding needs static geometry, and a closed gate gives `NoPath`, so start past it.
 - **The computer-use `screenshot`/`zoom` can return a flat grey frame on this machine** (both monitors, 2026-10-17). Use Windows-MCP (`App` to switch windows, then `Screenshot`), or a full-resolution grab with `py -I -c "from PIL import ImageGrab; ImageGrab.grab(all_screens=True).save(p)"` and crop it.
 - **Screenshots go stale while the PC is locked** (frames from the PIN screen). If a view hasn't changed, ask the user to unlock.
+- **`studio status` says `mode: edit` even while the owner runs a LAN Client+Server test** in other windows, and `view screenshot` then grabs the owner's test client. Run `studio list` first; if a Client or Server studio is listed, the owner is playing: no camera moves, no screenshots (2026-10-21).
+  - A plain Play inside the same Studio window lists no extra studio (2026-10-22: `studio list` showed only the edit studio, `script run` said IsEdit, yet the window was in Play). Before a camera move, `view camera save=<name>`; if the shot shows the game HUD or `NetworkClient` in Explorer, Play is on: `restore` the camera, take no more shots, and say so in the report.
 - **`studio_target`** routes calls to a second open Studio, e.g. a reference .rbxl.
 - **Two Studios open: check the pairing first.** A resumed session was auto-paired to the wrong Studio (2026-10-18). Run `studio status` before writing and compare `studio_label` with the project's Studio; if wrong, `studio attach <id>` and pass `studio_target` on writes and playtests. `view screenshot` also falls back to "the Studio using the most memory" when the target window is hidden or minimised: check `warning` and `window_title` before trusting the image.
   The `view` tool can stay on another project's Studio, including a play server: a play test registers as its own live Studio in `studio list`, and Studio ids change after a restart (2026-10-19, screenshots came from a Word Chain playtest). Re-run `studio list` and `studio attach` the project's Edit Studio before screenshots.
@@ -69,6 +80,15 @@
 - `PlayerGui` isn't readable from a server-side run.
 - `x:Method and y` without call parentheses is a compile error.
 - **Text stops at 100 px**: `TextScaled` and `TextSize` both cap there. On a SurfaceGui with a big canvas (800 px across a 2.4-stud medallion), the text can't grow past 1/8 of the board, whatever the StyleSheet or `UITextSizeConstraint` says. Shrink the canvas (`PixelsPerStud`) for small signs, and scale the stroke to match (2026-10-17: stage banner 800 → 150 px).
+- **Clickable SurfaceGui gets no clicks** (2026-10-21 leaderboards: "can't press anything"). Input reaches a SurfaceGui only when the mouse ray hits its Adornee first. Two things broke it:
+  - The adornee Screen part had `CanQuery = false`.
+  - The frame MeshPart around the recessed screen used `CollisionFidelity = Box`, so its hull sat 0.8 studs in front of the screen face.
+  - Check by raycasting from in front of the board toward points on the Screen face: every hit must be the Screen.
+  - Fix:
+    - Set the Screen's CanQuery to true.
+    - Turn the frame's CanCollide and CanQuery off, keeping Orig* attributes.
+    - Add invisible collider boxes that keep the old hull everywhere except in front of the screen: a back slab behind the screen face plus four border strips.
+  - CanQuery can be false only while CanCollide is false, so a collider can't be made click-through.
 - A StyleRule created from `script run` gets `Priority` 0 and loses to the sheet's numbered rules. Set `Priority` above the rule it should beat.
 - **`StyleRule:SetProperties(t)` replaces the rule's whole property set**, it doesn't merge. Calling it with only `{Size = …}` on an existing rule dropped its AnchorPoint/Position/colours; `ui lint` then showed 0×0 text and grey rows (2026-10-17). To change one value on an existing rule, use `SetProperty(name, value)` per key. Token refs are the string `"$Token"`.
 - `ui lint` takes `path` for the ScreenGui and `screens` for sizes (`["all"]`); a GUI path in `screens` is refused. A panel tagged `.Hidden` isn't measured, so drop the tag for the lint and put it back after.
@@ -121,4 +141,6 @@ character:PivotTo(target)
 - **Bash heredocs with mixed quotes break** (`unexpected EOF while looking for matching '`). Write patch scripts to `%TEMP%\*.py` with the Write tool and run them with `py`. In those scripts, use `assert old in s` before each replace, so a stale anchor fails loudly.
 - **Screenshots from `view screenshot`** are saved as `tool-results/mcp-plugin_roblox-mcp_roblox-blob-*.jpg` in the session folder. Crop them with PIL using `C:/` paths to build in-place sheets.
 - On Windows use `py`, not `python`, which hits the Store stub. Use `py -I` for anything that reads downloaded data.
-- Never `python - <<EOF ... || py -` in the Bash tool: the Store stub waits on stdin and the call hangs until killed (twice, 2026-10-17). Use the Edit tool for file edits.
+- Never `python - <<EOF ... || py -` in the Bash tool: the Store stub waits on stdin and the call hangs until killed (twice, 2026-10-17). Use the Edit tool for file edits.- **A backgrounded or locked Studio stops styling and layout.** New StyleRules (even via `ui style`, "matched: 1") don't apply, fresh frames named like a styled ID stay 0×0, `AbsoluteSize` keeps old values, `ui inspect` shows a stale desktop size for every GUI, `ui lint` reports 0×0 / text_overflow everywhere, and screenshots repeat the same frame. Check a control GUI you didn't touch: if it is stale too, verify by maths, report it, and re-check when the owner brings Studio to the front. Never "fix" the rules because of it.
+
+- While Play runs, the Edit DataModel does not restyle: a new element under a StyleLink shows Size 0 and `GetStyled` returns the raw values, and `ui lint` reports off_screen/empty_image for it. Check `studio`/a screenshot for Play before trusting those numbers; verify styling in the next Play.

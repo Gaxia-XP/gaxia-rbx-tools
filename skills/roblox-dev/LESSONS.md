@@ -279,6 +279,102 @@ Format: `YYYY-MM-DD [project] rule → why → how`. Fold stable techniques into
 - 2026-10-17 — `ServerStorage.ObbyTemplates.V3Kit` is a **Script**, not a ModuleScript → that is why
   `require` failed in `script run` → paste the local V3Kit.luau (its `return {` → `local K = {`)
   above the build body, and keep the Studio copy synced with `script write` for the command bar.
+- 2026-10-19 — No emoji on store art: draw icons as inline SVG in the UI-kit style → the owner
+  rejected the 👆 on thumb_01 ("อย่าใช้อิโมจิ ให้วาดเอง") → SVG helpers in the composite; see
+  quality-gates "Store media".
+- 2026-10-19 — Put real items before coming-soon items in the one client sort → six 9,800 "Soon"
+  items under a 20,000 real item hid it from the shop's first screen, the stock board and the auto-goal
+  → `UIBus.parseItems` sort key `assetId ~= 0` first (obby-ugc-patterns "Shops and UI").
+- 2026-10-19 — Group image uploads without python: port the Open Cloud Decal flow to node (fetch +
+  FormData: POST assets/v1/assets with creationContext.creator.groupId, poll operations, then
+  asset-delivery → Decal XML → Image id; e.g. obby `ugc/shop_cards/upload_cards.mjs`). To verify in
+  Edit, `ContentProvider:PreloadAsync` in `script run` returns while still `Loading`: poll
+  `GetAssetFetchStatus` with `task.wait` until it says `Success`.
+- 2026-10-19 — Overflowing card rows: Left-align, offset paddings, canvas sized from the card edges
+  → a centred row with scale paddings hid 2 cards on the left and cut the last one, and auto
+  canvas was 237 px short → gameplay-and-ui "Horizontal card rows".
+- 2026-10-19 — A styled ScrollingFrame's canvas: the script owns CanvasSize and refits each frame until the
+  cards are sized → the first fit ran before the sheet sized the cards (0 px wide), and the sheet's
+  AutomaticCanvasSize rule overrode the script → see gameplay-and-ui "Horizontal card rows".
+- 2026-10-19 — Don't trust ProfileStore alone to kick a second session quickly → the owner played
+  in Studio Play and live at once, unkicked, data drifting (the key's ActiveSession = Studio, JobId "")
+  → DataService lock watchdog (15 s GetAsync, newest join wins); obby-ugc-patterns "Libraries and code".
+- 2026-10-19 — Anything players can stand on must be queryable → the owner jumped around the lobby
+  and got 7 HighJump flags (11 vs 10.2) from benches, shrine braziers and a mannequin with CanQuery
+  off, which the anti-cheat ground probe can't see → `scripts/standable_noquery.luau` (61 → 0).
+- 2026-10-19 — Decode a PlatformSkip into the hop it implies before calling it a cheat → Stage05
+  "9 vs 6" was a Jump Coil hop onto the pumpkin lid (owner: a coil perk → `skipAllowJump`), and
+  Stage25 "9 vs 3" was a plain jump P02 → P09 with rise 7.9 > SkipReachUp 7.5 → see "Real rise
+  reach" in obby-ugc-patterns. Loosening edits are classifier-blocked, so hand the owner a
+  `docs/patch-*.md`.
+- 2026-10-19 — Fit head UGC to the THICK hair envelope, not p50 → round 1 tuned to p50 and reviewers
+  failed all 3 items (thick hair buried the crown band, the ears and a kitten paw); round 2 at the thick
+  envelope passed. Measured hair over the head top at the centre: p50 0.26, thick 0.41, max 0.53. A
+  rigid item then floats 0.16–0.31 on a bald head, which is unavoidable, so show the owner bald/p50/thick
+  renders. The Hat box (Slender 1.78 wide, 1.2 above) caps lift and tilt.
+- 2026-10-19 — Keep asset pipelines in the project, not the session scratchpad → refreshing the Cat
+  Ears shop card meant digging the old card scripts (wrap.py, make.js) out of a subagent transcript
+  → they now live in `ugc/shop_cards/tools/`. When a mesh changes, re-render its card and
+  re-upload it with the owner's OK, then swap `GameConfig.Catalog[].image`.
+- 2026-10-21 — "Put the new UGC in the shop" before it is published means a Soon card: a
+  `GameConfig.Catalog` entry (assetId 0, DEFAULT_PRICE) plus `ServerConfig.InitialStock`, and a card
+  image. A flat sprite item (an aura) needs no Blender re-render: crop the item's own transparent
+  catalog render (`renders/catalog_rgba.png`) to its alpha bbox and pad it to 512 the same way as
+  `make.js`. Without `image` the card shows the placeholder, so ask for the free card upload in the
+  same turn. Then check each new image with `ContentProvider:PreloadAsync` (Success).
+- 2026-10-19 — When a mesh changes, grep every place its art is used, not just the shop card → the
+  crown/kitten refit also touched three store thumbnails (n2/n3/n5) and a 2.7× "_hd" cut; find them with
+  `grep <slug> media/compose/thumbs.html`. Headless-Chrome thumbnail renders can leave a dark,
+  unpainted tile when a huge filtered `<img>` doesn't finish in the virtual-time budget (n2 came out
+  with a 640×60 dark bar in the corner); look at every render, and re-run to fix a flaked one.
+- 2026-10-19 — Icons of real-world things (a tap hand): image-search the real icon genre first, show
+  the owner ONLY the icon → 4 freehand or emoji-based hands were rejected ("deformed", "middle finger",
+  and a judge-picked palm-side ☝ "ไม่ผ่าน", didn't pass). The owner: "don't only look at emoji, find click icons".
+  Google Images "click hand icon" and "tap hand icon game ui" showed the convention: a short thick index,
+  curled-finger tops stepping down, the thumb out with a V gap, a big round fist, often a WHITE GLOVE with a
+  rolled cuff (approved). Measure proportions from references, and present 2-3 numbered options as
+  big, real-size and on-button renders. Re-render the full art only after the owner says it passes.
+- 2026-10-19 — Headless-Chrome screenshots flake (unpainted dark tiles) → make the render script take
+  two renders and accept only when they match pixel for pixel (media/compose/render.sh does; max 5
+  tries); checking by eye missed n4's small corner tile.
+- 2026-10-19 — Prices printed on store art and on design-time UI text go stale → the thumbnails and the
+  GoalBar placeholder said 9,800 Gax after the owner's default became 20,000. When a price changes,
+  grep `thumbs.html`, Design.md, every TextLabel's `.Text` (one `script run` walk) and memory for the old
+  figure, and re-render only the layouts that show it.
+- 2026-10-19 — A same-server rejoin (TeleportOptions.ServerInstanceId = game.JobId) fails when the player
+  is alone → the server empties and shuts down as they leave, and the client shows error 279 "No
+  response from server"; TeleportInitFailed never fires because the server-side init succeeded. Pick the
+  same server only when another player stays (one not mid-rejoin), else teleport to any public server.
+- 2026-10-21 — Studio can die mid-session with "Device removed (0x887a0005)" (the GPU dropped it) →
+  the plugin stops polling (`studio status`: pluginConnected false, msSinceLastPoll climbing) and the
+  process window title reads "Error". Don't click the dialog: tell the owner, prepare the code in a
+  project file, wait in the background for the place title to come back (`tasklist //V`), re-attach to
+  the NEW studio id, then check that the last unsaved edits survived before building on them.
+- 2026-10-21 — "Players join but leave fast" → read the place's own session log before advising:
+  in Edit, `DataStoreService:GetDataStore("PlaySession_v1")` `ListKeysAsync` + `GetAsync` (works
+  without Play), skip the owner's id and `studio` records, then look at seconds, the first 60 s of
+  events (mode/travel/cp/fall) and the last event before leaving. Sessions of exactly ~900 s are the
+  AFK auto-rejoin, not quits. Say how small the sample is, and that same-minute twin sessions may be
+  the owner's test accounts. `ListDataStoresAsync` shows which stores exist (an empty `Stock_v1` =
+  nobody has redeemed yet).
+- 2026-10-22: day/night is client-only with one Lighting writer → BloodMoonSky's own tweens would fight a cycle and restore a stale start snapshot → zone looks set a client attribute and DayNightCycle blends them (gameplay-and-ui.md "Day/night cycle").
+- 2026-10-22: collectible zones get farmed by alts and server hops → a review of Spirit Lake found the hunter count included idle alts and the Golden paid 25 on every server → count only recently-moving players, save the last full-pay cycle per player, fire the caught remote before destroying the replicated node (obby-ugc-patterns.md "Collectible hunt zone").
+- 2026-10-22: an Edit `script run` require() returned the old SpiritMath after an edit → modules are cached per instance → test a `:Clone()` of the module; never rewrite `.Source` in script run (blocked as remote code).
+- 2026-10-22: a leaderboard on a currency that players spend (spirits) would drop them on every offering → rank a lifetime counter (`spiritsCaught`), not the balance (obby-ugc-patterns.md "Collectible hunt zone").
+- 2026-10-22: a StyleSheet rule could not move the hotbar "+" slot → `ui build` had set LayoutOrder on the instance, and instance-set props beat style rules → set such props on the instance or leave them unset; FontFace in a rule needs Font.new(family, weight) (gameplay-and-ui.md "Custom hotbar").
+- 2026-10-22: the owner sells a Gravity Coil, so the hunt needed a jump reason → spirits now float at walk/jump/coil heights measured from the root (ground+3) and CATCH_RADIUS, with a server height check and a short life on the coil-only tier (obby-ugc-patterns.md "Give a movement pass a reason").
+- 2026-10-22: owner "ui สีน้ำตาลธรรมดาๆไปหมดทุกอัน" → one brown Soft/Cream token set painted every button and panel the same → show 2-3 HUD style mockups first (owner picked candy: one colour per rail button), recolour shared tokens once (save the old ones as an `OrigTokens_*` token), give each rail button its own `#Name` colour. Gloss = a child Frame (white, 0.62 transparent, round), not a UIGradient: a gradient on a TextButton tints its own label too. Offset the gloss for the button's UIPadding, and never put it in a parent with a UIListLayout (it joins the layout). A derived sheet's :Hover loses to the own sheet's `#Name` colour, so hover/press = `::UIScale` 1.06/0.94. `ui lint` low_contrast on a colour emoji TextLabel is a false positive; pick backgrounds that contrast the emoji's own colours (red gift on teal, not orange).
+- 2026-10-22: gloss on a pill that has a UIListLayout (Gax pill) → a Gloss Frame child would join the layout → use `::UIGradient` (Rotation 90, light top keypoints stepping to the base at ~0.5) with BackgroundColor3 white; on a Frame/ImageLabel the gradient tints only its own background/image, not the children. A Gloss Frame under text siblings needs the text container one ZIndex higher.
+- 2026-10-22: a 1 R$ Donate earned the group nothing → creators get 70% rounded DOWN (1→0, 5→3, 25→17) → price small dev products where little is lost: 3 (2), 6 (4), multiples of 10 (exactly 70%). Grant from receipt `CurrencySpent` (config amount as fallback), and change prices on the website only AFTER the code that reads it is published, or the old live code pays the old amount.
+- 2026-10-22: owner wants one entry that routes every Roblox request ("งาน ui ก็ route ไป ui skill") and lanes that ask before going deeper → SKILL.md "Route first" + references/routes/<lane>.md (intake ≤3 questions, deeper skill + references, plan line, done criteria). A dry run of 6 owner-style requests routed all 6 right and found 11 gaps (wrong skill name, passes vs products, tweak vs design gate, lint sizes): dry-run new routing on real requests before shipping it.
+- 2026-10-22: a Soft Facet batch on a machine without the tales-runner checkout → `gh repo clone Gaxia-XP/tales-runner -- --depth 1` into the scratchpad and copy `fr_mesh.py` (repoint its palette path), `bake_edge_style.py`, `preview_game.py` into the batch folder; replace the bake's Fable Runners LOCKED colour list with the project's (or a no-op), or it weakens unrelated reds (161k torii texels). Grep every bake for its `BAKED` line: a syntax error in the bake script exits quietly and leaves the OLD bakes in place, which look fine. Hexagonal lathes: the target depth is 0.866 × width (across flats), or normalise stretches 15 %. Without upload OK, the in-place gate picture is a Blender scene built from positions read out of Studio (`render_inplace.py` in obby-for-robux art/softfacet/spiritlake-b1).
+- 2026-10-22 [obby-for-robux] **Never start on an unclear scope: ask, and ask again** → in an overnight run, "ทำแมพต่อเลย" didn't name a map. The agent picked Spirit Lake itself and wrote "ผมตีความเอง" in the report. The owner then made it a hard rule: ask until it is clear, and never start while it isn't → before the first change, close what / where / bounds / done (SKILL.md standing rule 15). Ask round after round until all four are known. In unattended runs, do only the clear parts and park the rest as questions in the report.
+- 2026-10-22 [obby-for-robux] **Soft Facet swap: one GLB = one Model upload, then RenderFidelity Precise** → baked GLBs embed their `_Edge` texture, so an Open Cloud `assetType: Model` upload (group creator, `Content-Type: model/gltf-binary`) gives a MeshPart with its MeshId and TextureID in one step. 7 uploads made all 14 assets (`tools/upload_models.py` in obby-for-robux art/softfacet/spiritlake-b1, with a sha256 registry). After the swap, a lantern 15 studs away rendered as black speckles. Automatic LOD breaks the many small atlas UV islands → set `RenderFidelity = Precise` on every Soft Facet MeshPart (it's cheap at ~33k tris). A texture that logged "Asset content representation is being generated" may need `TextureID = ""` then the id again after ~30 s. Trees whose canopy never collided: Hull MeshPart with CanCollide off, plus an invisible trunk-cylinder collider. A lantern light goes on an Attachment inside the fire box, because a Neon part behind opaque texture windows never shows.
+- 2026-10-22 [obby-for-robux] **A GLB Model upload arrives turned 180° about Y → place it with yaw 180°** → batch 1 (symmetric torii, lanterns, random-yaw trees) hid it. In batch 2 an arched bridge whose ends differ by 1 stud came out mirrored: the deck met the islet 1 stud low. A ray probe on a temporary PreciseConvexDecomposition copy showed the deck heights matched the design only when z was mirrored → `CFrame.new(anchor + boundsCentre) * CFrame.Angles(0, math.pi, 0)`. Check every asymmetric piece with a probe or a front shot before collision work. Building in true studs around a world anchor (no normalise) and logging the bounds makes placement exact: Size = bounds, centre = anchor + bounds centre. A walkable curved mesh stays visual-only (CanCollide/CanQuery off). The walking surface is invisible boxes laid tangent along the same formula (20 deck + 40 rail boxes, +0.2 overlap), max error 0.008 studs. Gameplay parts that scripts find by name (OfferingBox, CatAltar) keep their names on the new MeshPart, and the old part goes to ServerStorage.
+- 2026-10-22 [obby-for-robux] **Glowing windows on a textured Soft Facet mesh need a separate Neon pane** → a baked texture can't emit light, and a Neon part inside an opaque fire box never shows. Add a thin pane (0.04 thick, 0.03 out from the window face, slightly smaller than the window) as a child of the MeshPart, find the face from the builder's numbers (normalise scale × part scale), and tag it (`NightGlow`). The day/night LocalScript hides it by day with `LocalTransparencyModifier` and gives it the switch level of the first Light in its parent, so window and light turn on together. With StreamingEnabled the light can arrive after the pane, so `addLamp` re-pairs the panes under the light's BasePart.
+- 2026-10-22 [obby-for-robux] **Renaming a GUI child: grep every script for the old name, including names built from data** → the Donate buttons were renamed Donate1/5/25 → Donate3/6/30, but LeaderboardController built names as `Donate{amount}` from its own stale `DONATE_AMOUNTS` list. A plain grep for "Donate1" can't find a name built that way. Its `WaitForChild("Donate1")` waited forever, the script never reached the code that sets each SurfaceGui's Adornee, and all 4 leaderboards went black in the live game after the Publish → grep the prefix (`Donate{`) and any constant list that feeds it. In setup code, look up optional children with `FindFirstChild` + `warn`, so one missing button can't stall the rest of the script.
+- 2026-10-22 · `script lint` can time out for a whole session while other calls work → don't call it done unchecked (Free UGC Obby admin archive) → `require` each edited ModuleScript in a `script run` pcall to catch compile errors, and re-read edited LocalScripts in full; say in the report that lint could not run.
+
 
 ## Last Letter (last-letter), 2026-10-18 → 10-19
 
