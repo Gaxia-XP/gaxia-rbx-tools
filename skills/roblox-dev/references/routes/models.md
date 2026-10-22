@@ -10,6 +10,9 @@ Props, decor, creatures, buildings, vehicles; sculpted Studio meshes and Blender
    - parts for blockout only.
 3. **How many and where:** one hero prop, or a set to place across a zone? Is there a triangle budget for phones?
 
+Soft Facet always means a Blender build, a bake and a group upload (a Studio sculpt can't carry the baked edge texture), so skip the tool question and ask for the upload OK instead.
+Make-and-place requests stay in this lane; run the world lane's done checks on the placement (`world.md`).
+
 ## Route deeper
 | The work is | Load | Read |
 |---|---|---|

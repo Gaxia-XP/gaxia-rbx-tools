@@ -23,7 +23,9 @@ Everything here spends money or publishes, so every create, update, upload and p
 | Classic shirt or pants | — | `ugc-items.md` (classic clothing) |
 | Create or update products, passes, badges | `rbx-open-cloud-usage` (or the `monetize` tool) | `roblox-official-skills.md` |
 | Receipt handling for a product | the systems lane | `systems.md` |
-| Icon, thumbnails, short video | `media-use` | project memory (store thumbnail style, no small rates) |
+| Icon, thumbnails, short video | no dedicated skill: Studio screenshots or Blender renders | project memory (store thumbnail style, icon approval first, no small rates) |
+| Game pass: create or reprice | `monetize` tool / `rbx-open-cloud-usage` | this file |
+| Game pass effect (x2, coil, VIP perk) | the systems lane | `systems.md` (ownership: `UserOwnsGamePassAsync` + `PromptGamePassPurchaseFinished`, not ProcessReceipt) |
 | Shop UI | the ui lane | `ui.md` |
 
 ## Plan and verify
@@ -31,5 +33,5 @@ Everything here spends money or publishes, so every create, update, upload and p
 - **Done when:**
   - the change is visible in `monetize list` or the dashboard;
   - the config ids match;
-  - the receipt code grants from `CurrencySpent`;
+  - a developer product grants from receipt `CurrencySpent`; a game pass is checked with `UserOwnsGamePassAsync` and granted on `PromptGamePassPurchaseFinished`;
   - memory records the price and the reason.

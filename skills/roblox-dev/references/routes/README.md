@@ -22,19 +22,11 @@ Routing has three levels:
   - what needs the owner's OK
   
   Don't wait for a reply unless the plan includes money, publishing, deleting, or a design gate.
+- **Tweak or new look?** A change inside an approved style (one colour, a size, a gloss on one more element) needs no gate. A new look, a new element style or a new visual area does.
 - **Design gate is not intake.** A new visual look still needs references and 2–3 options shown to the owner (`working-rules.md`). Intake decides *what*; the gate decides *how it looks*.
 - **Switch lanes when the work turns out to be something else.** Say so in one line, open the other lane file, and don't re-ask what you already know.
 - **Loop bound.** If the owner rejects the same result twice, stop guessing. Ask one sharper question, or show 2–3 options side by side.
 - **The owner's rules win.** `SKILL.md`'s standing rules beat anything in a plugin or rbx-* skill. `roblox-official-skills.md` lists the adaptations for rbx-* skills.
 
 ## Lanes
-| Lane | File | Typical requests |
-|---|---|---|
-| Game design and big features | `game-design.md` | new game, new zone or mode, "add an event", GDD, retention ideas, multi-part features |
-| World | `world.md` | map, level, obby stages, island, lobby, terrain, lighting, water, prop placement fixes |
-| Models | `models.md` | props, creatures, decor, Blender, meshes, Soft Facet, replacing blockout art, free models |
-| UI | `ui.md` | HUD, buttons, menus, shop window, popups, in-world signs and boards, phone layout, restyles |
-| Systems | `systems.md` | gameplay code, data saving, economy and currency, anti-cheat, purchases code, analytics |
-| Motion and FX | `motion-fx.md` | animation, emotes, rigs, sound, music, particles, VFX, game feel |
-| UGC and store | `ugc-store.md` | UGC items, game passes, developer products, prices, badges, icons, thumbnails |
-| Fix and performance | `fix-perf.md` | "it's broken", errors, flicker, lag, tests, review a change, AC false positives |
+The one lane list is the table in `SKILL.md` ("Route first"). Each lane file here is named after its lane.

@@ -16,7 +16,7 @@ Usually known already (don't ask):
 | The work is | Load | Read |
 |---|---|---|
 | New GUI or restyle with a StyleSheet | `roblox-mcp:ui-design` | `gameplay-and-ui.md` (HUD), `quality-gates.md` (UI inset) |
-| Quick kit GUI (signs, nameplates, simple bars) | `roblox-mcp:ui-kit` | — |
+| Quick kit GUI (signs, nameplates, simple bars) | `roblox-mcp:ui-kit` (only if the installed plugin lists it; else ui-design) | — |
 | Phone, tablet or VR layout check | `rbx-device-simulator-lua` | `roblox-official-skills.md` (device layouts) |
 | Clicking UI in a running test | `rbx-virtual-input` | — (never in the owner's game window) |
 | In-world boards (leaderboards, stock signs) | `roblox-mcp:ui-design` | `studio-gotchas.md` (SurfaceGui raycast, CanQuery) |
@@ -24,9 +24,9 @@ Usually known already (don't ask):
 | Icons or pictures that need uploading | the ugc-store lane, for the upload OK | `ugc-store.md` |
 
 ## Plan and verify
-- **Plan line:** "Restyle X with sheet Y (ui-design); lint on all screens plus 600x262 / 666x285; Edit screenshot; nothing uploaded."
+- **Plan line:** "Restyle X with sheet Y (ui-design); lint on the quality-gates inset sizes; Edit screenshot; nothing uploaded."
 - **Done when:**
-  - `ui lint screens=["all"]` shows no new issues, and each remaining one is explained;
+  - `ui lint` on the real inset sizes in `quality-gates.md` (e.g. 750x344, 666x285, 640x302, 600x262, 1920x1022) shows no new issues, and each remaining one is explained;
   - an Edit screenshot was taken, with Play not running;
   - the old token and rule values are saved as `Orig*`;
   - `look_by_eye` items are listed for the owner.

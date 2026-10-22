@@ -29,7 +29,7 @@ Rules for all lanes are in `references/routes/README.md`:
 | Systems | `references/routes/systems.md` | gameplay code, saves, economy, anti-cheat, receipts, analytics |
 | Motion and FX | `references/routes/motion-fx.md` | animation, rigs, emotes, sound, music, particles, VFX |
 | UGC and store | `references/routes/ugc-store.md` | UGC items, passes, products, prices, badges, icon, thumbnails |
-| Fix and performance | `references/routes/fix-perf.md` | bugs, errors, flicker, lag, memory, tests, reviews |
+| Fix and performance | `references/routes/fix-perf.md` | bugs, errors, flicker, lag, memory, tests, reviews, anti-cheat false positives |
 
 ## Standing rules for working with this owner
 1. Reply in the user's language (usually Thai), directly. End each report with what changed, what to look at in Studio, one recommended next step, and **"อย่าลืมกด Save place (Ctrl+S)"**.

@@ -7,7 +7,7 @@ Something broken, errors in the output, flicker, lag or low FPS, memory growth, 
 2. **Device:** phone or PC, and Play in Studio or the live game. The live game may run an older Publish.
 3. **Urgency:** a hotfix now (smallest change), or a root-cause pass?
 
-Debugging order (debug-mantra):
+Debugging order (`9arm-skills:debug-mantra`):
 1. reproduce;
 2. trace the failing path;
 3. falsify the hypothesis;
@@ -23,7 +23,8 @@ Then fix.
 | Lag, draw calls, part and triangle budget | `rbx-scene-analysis`, `rbx-perf-profiling` | `race-level-design.md` (mobile performance) |
 | Memory growth | `rbx-luau-heap-profiling` | `roblox-official-skills.md` (memory hygiene) |
 | Unit tests in Edit | `rbx-unit-test` / `rbx-unit-test-testservice` | `roblox-official-skills.md` |
-| Review a plan or diff | `scrutinize` | `workflow.md` |
+| Review a plan or diff | `9arm-skills:scrutinize` | `workflow.md` |
+| Lag on a real phone or the live game | ask the owner for a Developer Console (F9) / MicroProfiler capture; `rbx-scene-analysis` in Edit meanwhile | `race-level-design.md` (mobile performance); rbx profilers need Play, and only when the owner isn't playing |
 | Anti-cheat flags a real player wrongly | the systems lane | `obby-ugc-patterns.md` (report AC loosening; don't apply it) |
 | API questions | `rbx-docs-search` | — |
 

@@ -17,6 +17,7 @@ Then propose 2–3 concrete designs with trade-offs, and let the owner pick befo
 | Phases, sign-off, blockout backlog, vertical slice | — | `production-flow.md`, `templates/MAP-Design.md`, `templates/UI-Design.md` |
 | A multi-part feature built by the agent team | `roblox-mcp:orchestrator` | `workflow.md` |
 | Obby / AFK / UGC-reward design rules | — | `obby-ugc-patterns.md` |
+| Timed or seasonal events (countdowns, date gates, night-only) | `roblox-mcp:scripting` | `obby-ugc-patterns.md` (night-only supply, shared server-time window: `workspace:GetServerTimeNow()`) |
 | Each part once planned | world / models / ui / systems / motion-fx lanes | that lane file |
 
 ## Plan and verify
