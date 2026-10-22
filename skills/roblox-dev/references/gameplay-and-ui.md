@@ -342,3 +342,18 @@ The owner asked for "<avatar> Name got [item image] Item" instead of the item im
   on one by one. Catch streamed-in lights with `DescendantAdded`. Skip characters,
   hazard lights (PatrolGhost), script-owned lights (portals, cauldrons) and `DayNightIgnore`.
   Update at 2 Hz while day or night holds and 20 Hz in transitions.
+
+## Custom hotbar / inventory (obby-for-robux 2026-10-22)
+- Owner gave a reference picture (dark rounded slots, key number top-left, a white "+" slot on
+  the ` key). Built as its own ScreenGui `Hotbar` + StyleSheet `Design.Hotbar`;
+  `HotbarController` turns Roblox's backpack off (`SetCoreGuiEnabled` retried until the core
+  scripts accept it), keeps tools in arrival order, binds 1-9 and ` with ContextActionService
+  (Pass while a TextBox has focus), equips with `Humanoid:EquipTool`.
+- Tool pictures without a TextureId: a ViewportFrame of the tool's parts, tilted 40 degrees and
+  framed by the largest extent, so a long coil fills the square like the reference icons.
+- Windows used to hide Roblox's hotbar through SetCoreGuiEnabled; now `UIUtil.setModal` sets the
+  LocalPlayer attribute `ModalOpen` and the hotbar hides itself.
+- **Instance-set properties beat StyleSheet rules**: `ui build` (structure) wrote LayoutOrder on
+  each child, so a sheet rule `#PlusSlot { LayoutOrder = 100 }` did nothing; set it on the
+  instance. Style FontFace values must be `Font.new(family, weight)` (a "family.json:Bold"
+  string fails to load).
