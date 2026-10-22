@@ -10,9 +10,10 @@ This skill sits on top of the roblox-mcp plugin skills: orchestrator, building, 
 ## Route first: lane → intake → deeper skill
 This skill is the single entry point for Roblox work. It routes every request:
 1. **Pick one lane** from the table below.
-2. **Open the lane file.** It says what to ask the owner, but only what isn't known yet: at most 3 questions in one AskUserQuestion, with the recommended option first. Skip intake when the request is already specific.
+2. **Open the lane file.** It says what to ask the owner, but only what isn't known yet: at most 3 questions per AskUserQuestion round, with the recommended option first. Skip intake only when the request passes the clarity check (standing rule 15).
 3. **Follow the lane's deeper route:** load the plugin or rbx-* skill it names, and read the references it names.
-4. **State a 2–4 line plan, then build.**
+4. **Still unclear after the answers? Ask another round.** Repeat until the clarity check passes. **Never start work on an unclear scope.**
+5. **State a 2–4 line plan, then build.**
 
 Rules for all lanes are in `references/routes/README.md`:
 - one lane owns the task;
@@ -46,6 +47,15 @@ Rules for all lanes are in `references/routes/README.md`:
 12. **Money and publishing need the owner's OK, item by item.** Never promise or give Robux. Ask before any upload, `mesh publish`, `monetize create/update`, UGC publish or other spending; quote the fee and check the balance first (`references/ugc-items.md`). Never Publish the game (Alt+P); save with File → Save to Roblox (`references/quality-gates.md` §7).
 13. **Quality bar.** Decor is sculpted meshes, never stacked basic Parts; shapes are smooth, not faceted; no z-fighting; joints are flush; full-screen GUIs set `IgnoreGuiInset`. Run the gates in `references/quality-gates.md` on what you touched before you call it done.
 14. **Leave the owner's game alone.** Never start Play while the owner is playing, and never click or type in their game window.
+15. **No work starts on an unclear scope (hard rule, owner 2026-10-22).** Before the first edit, build or file write, you must know all four:
+    - **What:** the deliverable;
+    - **Where:** which game, map, area, GUI or script;
+    - **Bounds:** what is out of scope and what must not change;
+    - **Done:** how the owner will judge it finished.
+    
+    Fill each one from the request, memory or the design docs. Ask the owner for anything still missing, and keep asking, round after round, until all four are clear. Never fill a gap with your own interpretation ("ผมตีความเอง" is a violation).
+    
+    **Unattended runs** (ship-it-and-shutdown, overnight): the owner can't answer. Do only the parts that are already clear. Park every unclear part as a written question in the report, and don't start it.
 
 ## References: read the one that matches the task
 | Task | File |

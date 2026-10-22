@@ -10,6 +10,11 @@ The owner's instruction (2026-10-16): work thoroughly and **don't skimp on check
 5. **Name the phase** (`production-flow.md`). Anything outside the phase ("map only" means no systems and no UI) needs the owner's yes.
 
 ## 1. Read the request precisely
+- **Unclear scope means ask, then ask again (hard rule, 2026-10-22).**
+  - Before the first change, the request must answer what, where, bounds and done (`SKILL.md` standing rule 15).
+  - If any of them is still open after memory and the docs, ask the owner. Keep asking in rounds until all four are closed.
+  - Don't start, and don't pick an interpretation yourself.
+  - In an unattended run, park the unclear part as a question in the report.
 - **Lists are checklists.** When the owner names items ("ไข่, บ้านแม่มด, หม้อยา, ต้นไม้ …, อื่นๆ"), make a numbered list and close every item, including "อื่นๆ". "Others" means: audit the whole area for the same class of problem.
 - **A rejection ("ยังไม่ผ่าน") means: go item by item.** Find what failed for each named item, fix it, and show each fix next to the old version. Don't redo everything in a new style without asking.
 - **Mid-turn messages are new tasks.** Add them to the todo list straight away and finish them in the same turn. A message sent while you work ("อย่าลืม…") must not get lost.

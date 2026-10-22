@@ -10,10 +10,11 @@ Routing has three levels:
 ## Rules for every lane
 - **One owner per task.** Pick the lane whose result is the deliverable. Example: "a shop that sells coils" is the ui lane when the ask is the window, and the systems lane when the ask is the purchase logic. A task that needs 3 or more lanes at once goes to the game-design lane (it plans and runs `roblox-mcp:orchestrator`).
 - **Recall before you ask.** Read project memory, the project's `CLAUDE.md`, MAP-Design.md and UI-Design.md first. Never ask what they already answer.
-- **Intake is short:**
-  - At most 3 questions, in one AskUserQuestion call.
+- **Ask until it is clear (hard rule).** Intake ends only when the clarity check in `SKILL.md` standing rule 15 passes: what, where, bounds and done are all known. If the answers leave a gap, or raise a new one, ask another round. Repeat as many rounds as it takes. **Never start building on a guess.**
+- **Each round is short:**
+  - At most 3 questions per AskUserQuestion call.
   - Each question has 2–4 concrete options, with the recommended one first and marked "(Recommended)".
-  - Skip intake when the request is already specific: a fix with a clear target, a number to change, a follow-up to the last task.
+  - Skip intake only when the request already passes the clarity check. Examples: a fix with a clear target, a number to change, a follow-up to the last task.
   - Ask in the owner's language.
 - **Say the plan in 2–4 lines before building:**
   - what you will make
