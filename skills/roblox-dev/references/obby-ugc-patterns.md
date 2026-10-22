@@ -929,8 +929,15 @@ themselves is in `ugc-items.md`.
   Kind, Born) in `ReplicatedStorage.SpiritState`. Server and client both evaluate
   `SpiritMath.position(home, seed, kind, workspace:GetServerTimeNow())`. A catch is the
   client's `CatchSpirit(id)`, accepted when the server-side root is within reach + 7 studs
-  slack. The first valid catch wins, the spirit is destroyed, and `SpiritCaught` is sent
-  to everyone.
+  slack. The first valid catch wins: fire `SpiritCaught` to everyone FIRST, then destroy the
+  node. Destroying first deletes the client's copy before the remote arrives, so the catcher
+  never sees the pop or "+N".
+- **Farm-proofing (review findings).** Count as hunters only players who moved 10 studs in the
+  last 60 s, or parked alts multiply the supply. Pay a rare drop (Golden 25) once per player
+  per night across servers (saved `data.goldenCycle` = `floor(serverTime / CYCLE)`); a repeat
+  pays 1, or server-hopping farms it. Log only rare events to SessionLog (600-event cap).
+  Keep each spirit's whole loop (home +- wander) out of solid props, not just its home.
+  A daily earn cap is the owner's economy call: ask, don't pick.
 - **Tune rates with a greedy simulation in Edit** (16 studs/s hunter, the server tick logic
   copied in). The first numbers gave 426/h against the 330 target, and the spawn interval set
   the rate, not the cap.

@@ -330,3 +330,4 @@ Format: `YYYY-MM-DD [project] rule → why → how`. Fold stable techniques into
   the owner's test accounts. `ListDataStoresAsync` shows which stores exist (an empty `Stock_v1` =
   nobody has redeemed yet).
 - 2026-10-22: day/night is client-only with one Lighting writer → BloodMoonSky's own tweens would fight a cycle and restore a stale start snapshot → zone looks set a client attribute and DayNightCycle blends them (gameplay-and-ui.md "Day/night cycle").
+- 2026-10-22: collectible zones get farmed by alts and server hops → a review of Spirit Lake found the hunter count included idle alts and the Golden paid 25 on every server → count only recently-moving players, save the last full-pay cycle per player, fire the caught remote before destroying the replicated node (obby-ugc-patterns.md "Collectible hunt zone").
