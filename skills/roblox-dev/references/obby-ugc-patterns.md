@@ -964,5 +964,15 @@ themselves is in `ugc-items.md`.
   extra lantern pair landed on the torii. Run an overlap sweep (`GetPartsInPart`) after.
 - **Required modules stay cached in Edit `script run`**: after editing a ModuleScript, test a
   `:Clone()` of it, never by setting `.Source` (blocked as remote code).
+- **Give a movement pass a reason to exist in the hunt** (owner 2026-10-22, selling the Gravity
+  Coil): spirit kinds float at 3 heights. Measure reach first: the root stands ~3 studs above
+  the ground, so with CATCH_RADIUS 4.5 a walker reaches ~7.5, a jump (7.2) ~14.7, the coil
+  (jump x2) ~21.9. Tiers: Spirit 2.5-5 (walk, 1 pt, 60%), High 8.5-11 (jump, 2 pt, 30%),
+  Sky 16.5-18.5 (coil only, 4 pt, 10%). Check the tier's lowest bob point against the jump
+  apex, not its home height. The server refuses a catch whose spirit is more than
+  CATCH_RADIUS + 1 above the root, or the tier means nothing. A tier most players can't
+  reach gets a `life` (Sky 120 s) so it doesn't fill the per-server target and starve the
+  others. Sim (solo greedy): no coil ~610/h, coil ~795/h (+30%); keep spirit->Gax under the
+  AC hourly cap (20,000). Put the pass stand next to the one already on the island.
 - Client-made glowing parts need `DayNightIgnore` on their lights, or the day/night lamp
   switch turns them off by day.
