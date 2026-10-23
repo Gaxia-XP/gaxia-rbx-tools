@@ -77,6 +77,8 @@ Learned on "Free UGC Obby + AFK" (project `obby-for-robux`, scripts under its `u
   BOM, so exec it with `open(..., encoding="utf-8-sig")`.
 
 ### Hair (first try 2026-10-20, Xmas concepts)
+- **Approved method (2026-10-23): `hair-ugc.md`** (A clumps + opaque cut cards, physics drape, dye; scripts in
+  `scripts/hair/`). The notes below are the first try that led to it.
 - Hair is the hardest procedural item. Round 1 came out 5-6.5/10. The failures were locks shaped as flat
   "cards" or leaf "petals" (an artichoke rosette), a rolled "shelf" collar where the up-do met the hanging hair,
   a blocky slab on the back, and bake smears across the strand grooves.
