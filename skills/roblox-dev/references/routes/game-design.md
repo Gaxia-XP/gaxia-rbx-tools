@@ -7,7 +7,7 @@ A new game, a new zone or mode, an event, a retention fix, or any feature that s
 2. **Scope for this pass:** prototype (go/no-go, greybox, no polish), vertical slice, or production? Pick 2–3 options with the recommended one first.
 3. **Constraints:** budget for uploads, deadline (an event date), and things that must not change (physics, prices, published items).
 
-Then propose 2–3 concrete designs with trade-offs, and let the owner pick before building.
+Then propose 2–3 concrete designs with trade-offs, and let the owner pick before building. For a redesign, a new mode or an economy, grill the details in rounds and record every answer (`README.md` "Grilling a design").
 
 ## Route deeper
 | The work is | Load | Read |
