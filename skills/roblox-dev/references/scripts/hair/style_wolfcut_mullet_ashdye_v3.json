@@ -1,0 +1,956 @@
+{
+ "name": "R4 A+C opaque + ASH-BLUE root dye + grey highlights (round 6 v3 colour option, texture only)",
+ "_doc": "Haircut definition shared by every technique. Angles: az 0 = front (face), +az = character's LEFT. Heights z are studs below the HairAttachment (head top = 0, head bottom = -1.2). Tables with mirror=true are symmetric in |az| (0..180).",
+ "hairline_z": {
+  "az": [
+   0,
+   25,
+   50,
+   80,
+   115,
+   150,
+   180
+  ],
+  "v": [
+   -0.14,
+   -0.2,
+   -0.36,
+   -0.62,
+   -0.9,
+   -1.04,
+   -1.08
+  ]
+ },
+ "cut_z": {
+  "az": [
+   0,
+   20,
+   45,
+   75,
+   105,
+   135,
+   165,
+   180
+  ],
+  "v": [
+   -0.62,
+   -0.64,
+   -0.72,
+   -0.86,
+   -0.98,
+   -1.08,
+   -1.16,
+   -1.18
+  ]
+ },
+ "cut_jitter": 0.1,
+ "sweep_deg": {
+  "az": [
+   -180,
+   -120,
+   -60,
+   -25,
+   0,
+   25,
+   60,
+   120,
+   180
+  ],
+  "v": [
+   0,
+   0,
+   -6,
+   -16,
+   -22,
+   -18,
+   -8,
+   0,
+   0
+  ]
+ },
+ "az_jitter_deg": 5,
+ "off_root": 0.03,
+ "off_min": 0.09,
+ "off_max": 0.17,
+ "off_jitter": 0.025,
+ "flare": 0.14,
+ "flick_side": 0.2,
+ "sheen_z": [
+  -0.08,
+  -0.62
+ ],
+ "spikes": [
+  {
+   "az": 180,
+   "s": 0.18,
+   "dir": [
+    0.1,
+    0.85,
+    0.35
+   ],
+   "len": 0.36,
+   "w": 1.0
+  },
+  {
+   "az": 150,
+   "s": 0.26,
+   "dir": [
+    0.6,
+    0.7,
+    0.25
+   ],
+   "len": 0.34,
+   "w": 1.0
+  },
+  {
+   "az": -150,
+   "s": 0.26,
+   "dir": [
+    -0.6,
+    0.65,
+    0.3
+   ],
+   "len": 0.32,
+   "w": 1.0
+  },
+  {
+   "az": 40,
+   "s": 0.22,
+   "dir": [
+    0.5,
+    -0.7,
+    0.3
+   ],
+   "len": 0.3,
+   "w": 1.0
+  },
+  {
+   "az": -30,
+   "s": 0.2,
+   "dir": [
+    -0.45,
+    -0.75,
+    0.3
+   ],
+   "len": 0.3,
+   "w": 0.9
+  }
+ ],
+ "colors": {
+  "under": [
+   0.14,
+   0.19,
+   0.26
+  ],
+  "root": [
+   0.02,
+   0.02,
+   0.024
+  ],
+  "base": [
+   0.1,
+   0.1,
+   0.115
+  ],
+  "tip": [
+   0.16,
+   0.16,
+   0.18
+  ],
+  "sheen": [
+   0.66,
+   0.67,
+   0.72
+  ],
+  "hi": [
+   0.42,
+   0.43,
+   0.47
+  ]
+ },
+ "tech": {
+  "clump": {
+   "width": [
+    0.13,
+    0.27
+   ],
+   "thick": 0.085,
+   "sides": 5,
+   "inner": 0.5,
+   "rings_min": 4,
+   "rings_max": 9,
+   "rings_per_stud": 9,
+   "spike_width": 0.13,
+   "rings": [
+    [
+     0.0,
+     4,
+     1.15,
+     0.22000000000000003,
+     0.6,
+     0.9
+    ],
+    [
+     0.18,
+     8,
+     1.1,
+     0.16,
+     0.65,
+     0.95
+    ],
+    [
+     0.36,
+     9,
+     1.05,
+     0.1,
+     0.65,
+     1.0
+    ],
+    [
+     0.54,
+     10,
+     1.1,
+     0.06,
+     0.85,
+     1.0
+    ],
+    [
+     0.72,
+     9,
+     1.15,
+     0.02,
+     1.0,
+     1.0
+    ]
+   ],
+   "spike_sides": 5,
+   "group_mult": 1.0,
+   "mullet_mult": 0.67,
+   "mullet_w": [
+    1.35,
+    1.0
+   ]
+  },
+  "strand": {
+   "width": [
+    0.075,
+    0.13
+   ],
+   "thick": 0.045,
+   "sides": 3,
+   "inner": 1.0,
+   "rings_min": 3,
+   "rings_max": 8,
+   "rings_per_stud": 7,
+   "spike_width": 0.09,
+   "rings": [
+    [
+     0.0,
+     6,
+     1.1,
+     0.24,
+     0.6,
+     0.9
+    ],
+    [
+     0.12,
+     12,
+     1.05,
+     0.19,
+     0.65,
+     0.95
+    ],
+    [
+     0.26,
+     18,
+     1.0,
+     0.13,
+     0.6,
+     0.95
+    ],
+    [
+     0.4,
+     22,
+     1.0,
+     0.1,
+     0.75,
+     1.0
+    ],
+    [
+     0.55,
+     24,
+     1.05,
+     0.06,
+     0.9,
+     1.0
+    ],
+    [
+     0.72,
+     22,
+     1.1,
+     0.03,
+     1.0,
+     1.0
+    ]
+   ],
+   "spike_sides": 3,
+   "group_mult": 2.0,
+   "physics": {
+    "converge": 0.45,
+    "clump_size": 3
+   },
+   "mullet_mult": 1.0
+  },
+  "card": {
+   "width": [
+    0.18,
+    0.26
+   ],
+   "across": 3,
+   "bulge": 0.25,
+   "rings_min": 4,
+   "rings_max": 8,
+   "rings_per_stud": 8,
+   "under_width": [
+    0.22,
+    0.3
+   ],
+   "under_thick": 0.06,
+   "spike_width": 0.09,
+   "rings": [
+    [
+     0.0,
+     4,
+     1.0,
+     0.18,
+     0.6,
+     0.9
+    ],
+    [
+     0.15,
+     8,
+     1.0,
+     0.15,
+     0.65,
+     0.95
+    ],
+    [
+     0.32,
+     11,
+     1.0,
+     0.1,
+     0.75,
+     1.0
+    ],
+    [
+     0.5,
+     13,
+     1.05,
+     0.08,
+     0.9,
+     1.0
+    ],
+    [
+     0.68,
+     12,
+     1.1,
+     0.05,
+     1.0,
+     1.0
+    ]
+   ],
+   "under_rings": [
+    [
+     0.0,
+     3,
+     1.0,
+     0.0,
+     1.0,
+     1.0
+    ],
+    [
+     0.3,
+     9,
+     1.0,
+     0.0,
+     1.0,
+     1.0
+    ]
+   ],
+   "group_mult": 1.0,
+   "physics": {
+    "converge": 0.3,
+    "clump_size": 2
+   },
+   "mullet_mult": 0.67
+  }
+ },
+ "texture": {
+  "clump": {
+   "streak_density": 10,
+   "streak_contrast": 1.2,
+   "streak_amt": 0.35,
+   "root_len": 0.25,
+   "tip_len": 0.4,
+   "underside": 0.42,
+   "sheen_w": 0.1,
+   "sheen_jag": 0.05,
+   "sheen_amt": 0.9,
+   "sheen_hard": false,
+   "ao_min": 0.35,
+   "ao_gamma": 1.5,
+   "ridge_amt": 0.5,
+   "ridge_w": 0.07,
+   "hi_amt": 0.75,
+   "hi_thresh": 0.62,
+   "hi_soft": 0.15,
+   "hi_density": 6,
+   "hi_floor": 0.35
+  },
+  "strand": {
+   "streak_density": 5,
+   "streak_contrast": 1.0,
+   "streak_amt": 0.3,
+   "root_len": 0.25,
+   "tip_len": 0.4,
+   "underside": 0.42,
+   "sheen_w": 0.1,
+   "sheen_jag": 0.06,
+   "sheen_amt": 0.9,
+   "sheen_hard": false,
+   "ao_min": 0.18,
+   "ao_gamma": 1.5,
+   "ridge_amt": 0.5,
+   "ridge_w": 0.07,
+   "hi_amt": 0.75,
+   "hi_thresh": 0.62,
+   "hi_soft": 0.15,
+   "hi_density": 6,
+   "hi_floor": 0.35
+  },
+  "card": {
+   "strands_per_card": 14,
+   "strand_hw": 0.06,
+   "len_min": 0.5,
+   "root_len": 0.25,
+   "sheen_w": 0.09,
+   "sheen_amt": 0.9,
+   "streak_density": 5,
+   "streak_contrast": 1.0,
+   "streak_amt": 0.3,
+   "tip_len": 0.3,
+   "underside": 0.6,
+   "sheen_jag": 0.06,
+   "sheen_hard": false,
+   "ao_min": 0.35,
+   "ao_gamma": 1.5,
+   "ridge_amt": 0.5
+  },
+  "_doc": "Per-recipe paint params. Round 5 adds grey highlights: hi_amt (strength toward colors.hi), hi_thresh/hi_soft (which share of a second strand field turns grey: higher = fewer strands), hi_density (highlight strands across a lock), hi_floor (strength on the lowest layers vs 1.0 on the top layer). sheen_z may be a list of heights: one sheen band where each lock crosses each height."
+ },
+ "whorl": {
+  "az": 180,
+  "s": 0.22
+ },
+ "gravity": 3.5,
+ "spike_off": 0.12,
+ "groups": [
+  {
+   "name": "fringe",
+   "az": [
+    -55,
+    50
+   ],
+   "s": [
+    0.3,
+    0.42
+   ],
+   "count": 10,
+   "tz": [
+    -0.62,
+    -0.8
+   ],
+   "w": 1.0,
+   "off": 0.13,
+   "len": [
+    1,
+    1
+   ],
+   "flare": 0.5,
+   "depth": 0.8
+  },
+  {
+   "name": "side_L",
+   "az": [
+    65,
+    115
+   ],
+   "s": [
+    0.42,
+    0.55
+   ],
+   "count": 4,
+   "tz": [
+    -0.82,
+    -0.95
+   ],
+   "w": 1.1,
+   "off": 0.06,
+   "len": [
+    1,
+    1
+   ],
+   "depth": 0.4
+  },
+  {
+   "name": "side_R",
+   "az": [
+    -115,
+    -65
+   ],
+   "s": [
+    0.42,
+    0.55
+   ],
+   "count": 4,
+   "tz": [
+    -0.82,
+    -0.95
+   ],
+   "w": 1.1,
+   "off": 0.06,
+   "len": [
+    1,
+    1
+   ],
+   "depth": 0.4
+  }
+ ],
+ "flick_start": 0.3,
+ "physics": {
+  "_doc": "Round-2 guide simulation (follow-the-leader relaxation, root->tip). Start pose = round-1 flared pose (start_flared). Each step: gravity pulls every free point down by gravity*grav_scale studs; each joint blends back toward its start bend with stiffness stiff_root*(1-t)^stiff_falloff + stiff_tip (t root->tip); segment lengths stay fixed; points are pushed out of the head proxy at their layer (collision_r = how far a lock may sag into the layer below). root_lift tilts the 2nd point off the scalp; wave_* = gentle S-curve; cross_frac/cross_deg = locks that cross neighbours; converge/clump_size = tips of neighbouring locks pulled together; tip_flick = small random flick after the sim; rand = per-lock spread of gravity/stiffness/lift; guard_rise = reject a lock whose tip rose (solver artefact). start_flare scales the round-1 tip flare/flick of the start pose. collision_round = edge rounding of the head proxy used by the sim (0.6 = dome top).",
+  "enabled": true,
+  "n": 16,
+  "steps": 150,
+  "gravity": 0.0008,
+  "stiff_root": 0.25,
+  "stiff_tip": 0.02,
+  "stiff_falloff": 1.2,
+  "collision_r": 0.08,
+  "root_lift": 0.1,
+  "spike_stiff": 1.0,
+  "spike_lift": 1.0,
+  "wave_amp": 0.03,
+  "wave_cycles": [
+   0.6,
+   1.4
+  ],
+  "cross_frac": 0.15,
+  "cross_deg": 22,
+  "converge": 0.0,
+  "clump_size": 3,
+  "tip_flick": 0.03,
+  "rand": {
+   "gravity": 0.3,
+   "stiff": 0.35,
+   "lift": 0.08
+  },
+  "guard_rise": 0.12,
+  "start_flared": true,
+  "start_flare": 0.5,
+  "collision_round": 0.58
+ },
+ "max_len": 2.8,
+ "mullet": {
+  "_doc": "Round 3 'rak sai' / wolf-cut mullet: top, fringe and sides keep the round-2 cut; the back grows long. outer_z = cut height of the outer crown locks at the back (blended in from |az| start_az to full_az); layers = number of stacked root rows on the occiput/nape (top row outermost + shortest, bottom row innermost + longest); layer_count = locks per row (x tech group_mult); back_z = cut height of the longest (bottom) row; layer_s = row positions (head profile s, top..bottom); layer_az = azimuth span of the rows (180 = back centre); layer_narrow = how much narrower the lower rows are; layer_w = width scale top..bottom row (thinner at the bottom); layer_off = layer offset off the head top..bottom row; layer_jitter = +- tip height spread.",
+  "enabled": true,
+  "outer_z": -1.42,
+  "back_z": -1.72,
+  "start_az": 110,
+  "full_az": 150,
+  "layers": 3,
+  "layer_count": 6,
+  "layer_s": [
+   0.62,
+   0.9
+  ],
+  "layer_az": [
+   130,
+   230
+  ],
+  "layer_narrow": 0.25,
+  "layer_w": [
+   1.0,
+   0.75
+  ],
+  "layer_off": [
+   0.11,
+   0.03
+  ],
+  "layer_jitter": 0.07,
+  "layer_flare": 0.3
+ },
+ "body_proxy": {
+  "_doc": "Round 3 collision / flow proxy for the long back: R15 neck capsule + rounded upper-torso box, smooth-unioned (blend) with the head column so locks drape from the occiput onto the nape and upper back. torso_top = shoulder line (studs below the HairAttachment); torso_half = half-size (x width, y depth, z height); neck_z = capsule z range; col_bottom = where the head column ends. Same numbers drive the grey dummy in render.py. rest_off / rest_keep / rest_z: between rest_z[0] and rest_z[1] each lock's layer offset blends down to rest_off + rest_keep*(its layer offset - rest_off), so the long back lies on the nape and upper back (layer order kept) instead of hanging off the skull. min_gap: after the sim every lock centre line is pushed at least this far out of the plain (unsmoothed) neck/torso.",
+  "enabled": true,
+  "torso_top": -1.25,
+  "torso_half": [
+   1.0,
+   0.5,
+   0.8
+  ],
+  "torso_round": 0.15,
+  "torso_y": 0.0,
+  "neck_z": [
+   -1.35,
+   -0.9
+  ],
+  "neck_r": 0.28,
+  "neck_y": 0.0,
+  "col_bottom": -1.2,
+  "blend": 0.3,
+  "rest_off": 0.045,
+  "rest_keep": 0.3,
+  "rest_z": [
+   -1.0,
+   -1.3
+  ],
+  "min_gap": 0.07
+ },
+ "hybrids": {
+  "_doc": "Round 4: --tech clump_card / strand_card [--variant alpha|opaque]. base = technique for the body/volume (built with its tech settings + base_over, budget_base tris); then a strand-card layer (tech.card + card_over, + opaque_over for the opaque variant, budget_cards tris) on top. Card layer keys: groups_only = which hand groups get cards (name prefixes), rings = crown-fluff card rings, off_add = extra layer offset over the base (keeps cards off the base surface), tz_floor = lowest card tip height (keeps the long back inside the Hair box), no_spikes, under_rings [] (the base is the under-volume). opaque_over.fingers = the opaque card is cut into n closed flat strand fingers (thick, sides, spread = fan-out at the tips, len_min = staggered finger lengths, tex = texture recipe). One atlas for both layers (alpha variant: cards carry the alpha).",
+  "clump_card": {
+   "base": "clump",
+   "budget_base": 2400,
+   "budget_cards": 1550,
+   "base_over": {
+    "rings": [
+     [
+      0.0,
+      3,
+      1.2,
+      0.22,
+      0.6,
+      0.9
+     ],
+     [
+      0.18,
+      6,
+      1.15,
+      0.16,
+      0.65,
+      0.95
+     ],
+     [
+      0.36,
+      7,
+      1.1,
+      0.1,
+      0.65,
+      1.0
+     ],
+     [
+      0.54,
+      7,
+      1.15,
+      0.06,
+      0.85,
+      1.0
+     ],
+     [
+      0.72,
+      7,
+      1.2,
+      0.02,
+      1.0,
+      1.0
+     ]
+    ],
+    "group_mult": 0.8,
+    "mullet_mult": 0.5,
+    "rings_min": 3
+   },
+   "card_over": {
+    "under_rings": [],
+    "no_spikes": true,
+    "off_add": 0.05,
+    "tz_floor": -1.74,
+    "rings_min": 3,
+    "rings_per_stud": 7,
+    "width": [
+     0.14,
+     0.22
+    ],
+    "groups_only": [
+     "fringe",
+     "side",
+     "mullet"
+    ],
+    "rings": [
+     [
+      0.0,
+      3,
+      1.0,
+      0.16,
+      0.4,
+      0.7
+     ],
+     [
+      0.2,
+      5,
+      1.0,
+      0.12,
+      0.5,
+      0.8
+     ],
+     [
+      0.42,
+      5,
+      1.0,
+      0.08,
+      0.7,
+      1.0
+     ],
+     [
+      0.62,
+      5,
+      1.05,
+      0.05,
+      0.9,
+      1.0
+     ]
+    ],
+    "group_mult": 1.3,
+    "mullet_mult": 1.0
+   },
+   "opaque_over": {
+    "fingers": {
+     "n": 3,
+     "thick": 0.014,
+     "sides": 3,
+     "spread": 0.6,
+     "len_min": 0.65,
+     "width_scale": 1.35,
+     "tex": "strand"
+    },
+    "rings": [
+     [
+      0.0,
+      2,
+      1.0,
+      0.16,
+      0.5,
+      0.8
+     ],
+     [
+      0.2,
+      3,
+      1.0,
+      0.12,
+      0.55,
+      0.85
+     ],
+     [
+      0.42,
+      4,
+      1.0,
+      0.08,
+      0.7,
+      1.0
+     ],
+     [
+      0.62,
+      4,
+      1.05,
+      0.05,
+      0.9,
+      1.0
+     ]
+    ],
+    "group_mult": 0.5,
+    "mullet_mult": 0.34
+   }
+  },
+  "strand_card": {
+   "base": "strand",
+   "budget_base": 2400,
+   "budget_cards": 1550,
+   "base_over": {
+    "rings": [
+     [
+      0.0,
+      4,
+      1.15,
+      0.24,
+      0.6,
+      0.9
+     ],
+     [
+      0.12,
+      8,
+      1.1,
+      0.19,
+      0.65,
+      0.95
+     ],
+     [
+      0.26,
+      12,
+      1.05,
+      0.13,
+      0.6,
+      0.95
+     ],
+     [
+      0.4,
+      14,
+      1.05,
+      0.1,
+      0.75,
+      1.0
+     ],
+     [
+      0.55,
+      15,
+      1.1,
+      0.06,
+      0.9,
+      1.0
+     ],
+     [
+      0.72,
+      14,
+      1.15,
+      0.03,
+      1.0,
+      1.0
+     ]
+    ],
+    "group_mult": 1.3,
+    "mullet_mult": 0.67,
+    "rings_min": 3
+   },
+   "card_over": {
+    "under_rings": [],
+    "no_spikes": true,
+    "off_add": 0.05,
+    "tz_floor": -1.74,
+    "rings_min": 3,
+    "rings_per_stud": 7,
+    "width": [
+     0.14,
+     0.22
+    ],
+    "groups_only": [
+     "fringe",
+     "side",
+     "mullet"
+    ],
+    "rings": [
+     [
+      0.0,
+      3,
+      1.0,
+      0.16,
+      0.4,
+      0.7
+     ],
+     [
+      0.2,
+      5,
+      1.0,
+      0.12,
+      0.5,
+      0.8
+     ],
+     [
+      0.42,
+      5,
+      1.0,
+      0.08,
+      0.7,
+      1.0
+     ],
+     [
+      0.62,
+      5,
+      1.05,
+      0.05,
+      0.9,
+      1.0
+     ]
+    ],
+    "group_mult": 1.3,
+    "mullet_mult": 1.0
+   },
+   "opaque_over": {
+    "fingers": {
+     "n": 3,
+     "thick": 0.014,
+     "sides": 3,
+     "spread": 0.6,
+     "len_min": 0.65,
+     "width_scale": 1.35,
+     "tex": "strand"
+    },
+    "rings": [
+     [
+      0.0,
+      2,
+      1.0,
+      0.16,
+      0.5,
+      0.8
+     ],
+     [
+      0.2,
+      3,
+      1.0,
+      0.12,
+      0.55,
+      0.85
+     ],
+     [
+      0.42,
+      4,
+      1.0,
+      0.08,
+      0.7,
+      1.0
+     ],
+     [
+      0.62,
+      4,
+      1.05,
+      0.05,
+      0.9,
+      1.0
+     ]
+    ],
+    "group_mult": 0.5,
+    "mullet_mult": 0.34
+   }
+  }
+ },
+ "_round6": "Geometry = round 4 exactly (this file is styles/messy_short_black_r4.json with only colors / sheen_z / texture changed).",
+ "dye": {
+  "_doc": "Reverse ombre (round 6): root colour at the ROOT fading to tip colour at the TIP along each lock (UV v, root 0 -> tip 1). fade_start / fade_end = where the fade begins / ends (fraction of lock length); streak_amt = strand streak strength on the dye; root_shadow / root_shadow_amt = thin dark band at the very root (keeps the parting readable). colors.under (scalp slab) should be a darkened root colour so gaps between locks don't show black.",
+  "enabled": true,
+  "root": [
+   0.5,
+   0.66,
+   0.88
+  ],
+  "tip": [
+   0.05,
+   0.05,
+   0.06
+  ],
+  "fade_start": 0.25,
+  "fade_end": 0.85,
+  "streak_amt": 0.3,
+  "root_shadow": 0.06,
+  "root_shadow_amt": 0.25
+ },
+ "_round6_ao": "ao_min 0.35 (was 0.18) in the dye variants so the baked AO doesn't swallow the light roots (texture only)."
+}
