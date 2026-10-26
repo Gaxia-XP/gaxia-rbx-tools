@@ -77,6 +77,8 @@ Learned on "Free UGC Obby + AFK" (project `obby-for-robux`, scripts under its `u
   BOM, so exec it with `open(..., encoding="utf-8-sig")`.
 
 ### Hair (first try 2026-10-20, Xmas concepts)
+- **Approved method (2026-10-23): `hair-ugc.md`** (A clumps + opaque cut cards, physics drape, dye; scripts in
+  `scripts/hair/`). The notes below are the first try that led to it.
 - Hair is the hardest procedural item. Round 1 came out 5-6.5/10. The failures were locks shaped as flat
   "cards" or leaf "petals" (an artichoke rosette), a rolled "shelf" collar where the up-do met the hanging hair,
   a blocky slab on the back, and bake smears across the strand grooves.
@@ -189,6 +191,8 @@ Learned on "Free UGC Obby + AFK" (project `obby-for-robux`, scripts under its `u
   wrote no renders. Briefs must forbid `python3` in shell pipes too (3 of 6 agents slipped once).
 
 ## Flat-card auras and the glb → accessory path (2026-10-20)
+- **Rendering-trick auras (approved 2026-10-23): `aura-ugc.md`** (flicker z-fight hearts + GAP003 fallback, inverted
+  see-through bubbles, half-flipped crystal wings; no alpha; scripts in `scripts/aura/`).
 - An aura is 30-80 double-sided closed sprite cards (4 tris each) on one atlas, Shoulder type on NeckAttachment, built to fit the SLENDER box 6.05 × 3.39 × 2.88.
   - Draw the sprites as SVG and render them with headless Chrome into a transparent atlas. They stay crisp at catalog size.
   - A procedural critic against the refs plateaued at 7-7.5/10 after about 6 rounds. The missing piece was the refs' dense field of about 100 tiny twinkles.
