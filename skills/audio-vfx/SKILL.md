@@ -10,7 +10,7 @@ Sound and effects are done when every cue on the agreed list plays at the right 
 
 ## 1. Start from a cue sheet
 
-Agree on the feel first (a reference game, "cozy", "punchy arcade"), then list every cue:
+Agree on the feel first (a reference game, "cozy", "punchy arcade"); for a pixel, 8-bit, retro or voxel game, read `references/style-pixel.md` (square pieces, palette colors, motion in steps, 8-bit sound cues). Then list every cue:
 
 | Cue | Trigger | Where | Sound | VFX |
 |---|---|---|---|---|

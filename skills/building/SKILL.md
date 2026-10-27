@@ -11,9 +11,9 @@ A world is done when it plays right (reachable, readable paths, correct metrics)
 ## 1. References and moodboard first
 
 - Collect 3–6 images for the look (`design fetch`): games in the same genre, concept art, real places. Or generate a concept (`design generate` "top-down layout of a pirate cove, stylized") or sketch the layout (`design sketch shapes=[…]` as a top-down map with labeled zones).
-- Agree with the user on: **style** (classic stud / blocky, low-poly, cartoon / stylized, realistic), **palette** (3–5 main colors + accents), **time of day / mood** (→ an environment preset), **layout** (zones and the path through them).
+- Agree with the user on: **style** (classic stud / blocky, low-poly, cartoon / stylized, pixel / voxel, realistic), **palette** (3–5 main colors + accents), **time of day / mood** (→ an environment preset), **layout** (zones and the path through them).
 - Note the choices on the approved references so every later step can point to them.
-- Read `references/scene-principles.md` (composition, color and value, naturalness, lighting, genre fit, amateur tells) and the chosen style's guide: `references/style-classic-stud.md`, `references/style-low-poly.md` or `references/style-cartoon.md`. They set grid, edges, palette, materials and the lighting recipe. Realistic has no guide yet; use the principles alone.
+- Read `references/scene-principles.md` (composition, color and value, naturalness, lighting, genre fit, amateur tells) and the chosen style's guide: `references/style-classic-stud.md`, `references/style-low-poly.md`, `references/style-cartoon.md` or `references/style-pixel.md`. They set grid, edges, palette, materials and the lighting recipe. Realistic has no guide yet; use the principles alone.
 
 ## 2. Metrics (default character)
 
