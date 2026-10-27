@@ -42,10 +42,11 @@ When you work from a brief with no user in the loop, follow the brief's referenc
 - Fake detail with color steps and a few bevelled edges, not geometry. Avoid long thin triangles.
 
 **Pixel / voxel**
-- Design it as pixel art first (`design sketch pixels`, 8–32 px per side, 4–16 colors, a darker outline color); the same rows then feed `build voxels` or `blender_model voxels` unchanged.
-- Upright sprites (`grid`) for items and signs; `layers` (horizontal slices, bottom up, top row = back) for 3D objects.
-- Voxel size sets the scale: a 16×16 sword at 0.25 studs is 4 studs long.
-- SmoothPlastic, no textures, hard edges. Keep the palette consistent across a set.
+- Design it as pixel art first (`design sketch pixels`, 5–32 px per side, 3–16 colors by model type (references/style-pixel.md §2), a darker outline color for upright sprites only); the same rows then feed `build voxels` or `blender_model voxels` unchanged.
+- Upright sprites (`grid`) for items (signs are building's); `layers` (horizontal slices, bottom up, top row = back) for 3D objects.
+- Voxel size sets the scale: a 6×20 sword at 0.25 studs is 5 studs long.
+- SmoothPlastic, no image textures except a voxel mesh's flat palette texture, hard edges. Keep the palette consistent across a set.
+- The full rules (voxel sizes, ramps, outlines, characters and accessories, item recipes, route budgets) are in [references/style-pixel.md](references/style-pixel.md); read it before any pixel or voxel model.
 
 **Stylized / cartoon**
 - Exaggerate proportions (big heads, chunky hands, thick legs), soft shapes.

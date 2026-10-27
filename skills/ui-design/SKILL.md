@@ -10,6 +10,8 @@ A UI is done when it matches an agreed design, reads clearly on every screen fro
 
 ## 1. Design gate: no invented looks
 
+For pixel / 8-bit / retro / voxel UI, read [style-pixel.md](references/style-pixel.md) for master ramp roles, screen-size art pixels, screen/world-space recipes and explicit Scale/TextScaled exceptions.
+
 Never build UI from your own taste. The look comes from exactly one of these, and you record which:
 
 1. **Web references.** Find 2–4 examples close to the request (the same genre of Roblox game, game UI galleries such as gameuidatabase.com, Dribbble/Behance game UI shots, or a site the user named). `design fetch url=…` saves them and shows them to you. Pick what to borrow: layout, shape language, palette, typography.
