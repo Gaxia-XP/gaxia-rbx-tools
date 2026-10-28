@@ -137,10 +137,10 @@ AABBs because decor is CanQuery-false and a box query returns nothing.
   20 studs out, looking along the way they walk. A prop behind a pillar or a post is hidden from
   every player, even if an isometric shot shows it (2026-10-17: arch pumpkins behind the pillars).
 - Take screenshots only from Edit mode, framed with `view camera preset=isometric target=<path>`.
-- With two Studios open, `view screenshot` (source studio) can capture the wrong window. It falls
-  back to "the Studio using the most memory", which may be the owner's Play session. Read the
-  `warning` and `window_title`. If they're wrong, use `source:"screen"` with a `region` over the right
-  viewport.
+- With two Studios open, `view screenshot` can capture the wrong window when it finds no window
+  for the target. It falls back to "the Studio using the most memory", which may be the owner's Play
+  session. Read the `warning` and `window_title`; if they're wrong, pass `studio_target` for the
+  right Studio.
 - Wide-angle shots near the ground make upright props look tilted. Check `inspect` orientation
   before you call something broken.
 - **Store media (icon / thumbnails / promo video)**, Edit mode only. Steps:
@@ -148,8 +148,8 @@ AABBs because decor is CanQuery-false and a box query returns nothing.
      - `StarterGui.ShowDevelopmentGui = false` hides the HUD from the viewport.
      - `CoreGui.<plugin>.Enabled = false` hides plugin overlays such as "GaxiaCrewIsland Offline".
      - Thin the fog: Atmosphere Density/Haze, with the originals saved in `PhotoOrig*` attributes.
-  2. Shoot with `view camera position/look_at`, then `view screenshot` with source studio. It
-     captures even when the Studio window is covered. `source:"screen"` grabs whatever window is on top.
+  2. Shoot with `view camera position/look_at`, then `view screenshot`. It captures only the
+     Studio window, even when the window is covered.
   3. Crop the 1936×1096 window capture to the 16:9 viewport, `crop=1376:774:88:230`. Check the
      region on a contact sheet first.
   4. Run ffmpeg:
@@ -232,8 +232,9 @@ AABBs because decor is CanQuery-false and a box query returns nothing.
     written. Grep every Studio log.
   - Each Studio window writes its own log. With two places open, the newest log may belong to the
     other place, so match the place name in the `Saved new changes in "<place>"` line.
-  - To find the menu on a second monitor, use `view screenshot source="screen"` with a `region`
-    around the window's top-left (window coordinates can be negative). Save to Roblox is about
+  - To find the menu on a second monitor, use `view screenshot` with a `region` around the
+    window's top-left (window coordinates can be negative). An open menu is its own window and
+    doesn't show in the capture. Save to Roblox is about
     46 px right and 246 px down from File at 100% scaling.
   - When you poll, wait for a `Saved` line whose timestamp is later than the click. An older save
     in the same log stops the loop early, and the check looks like a failure (2026-10-15).
