@@ -16,7 +16,7 @@ import { versionHint } from "../server/lib/version.mjs";
 import { BLENDER_TOOLS, validateBlenderCall, blenderTimeoutMs } from "./tools.mjs";
 import { toContent } from "./lib/result.mjs";
 
-const SERVER_VERSION = "7.14.7";
+const SERVER_VERSION = "7.14.8";
 // An add-on that doesn't know a command predates it.
 const ADDON_OUTDATED_HINT = versionHint("addon", undefined, SERVER_VERSION);
 
