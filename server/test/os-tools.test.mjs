@@ -116,9 +116,19 @@ test("captureStudioWindow: returns the captured window's title and rect", () => 
 
 // ── screenshotDiff ──
 
-test("screenshotDiff (studio): picks the window by place and reports its title", () => {
+test("captureStudioWindow: region crops the window capture, never the screen", () => {
+  const f = fakeSpawn({ status: 1 });
+  assert.throws(() => captureStudioWindow({ place: "DEV", region: { x: 100.7, y: "200; Remove-Item C:\\x", width: 50, height: 40 }, spawn: f.spawn }));
+  const s = f.calls[0].script;
+  assert.match(s, /\$cx = \[Math\]::Max\(0, 100 - \$rect\.Left\); \$cy = \[Math\]::Max\(0, 0 - \$rect\.Top\)/);
+  assert.match(s, /\$bitmap\.Clone\(/);
+  assert.ok(!s.includes("Remove-Item"));
+  assert.doesNotMatch(s, /CopyFromScreen/);
+});
+
+test("screenshotDiff: picks the window by place and reports its title", () => {
   const f = fakeSpawn({ stdout: `TITLE=${b64("DEV - Roblox Studio")}\nMATCHES=1\nWIDTH=10\nHEIGHT=10\nTOTAL=4\nDIFF=1\n` });
-  const r = screenshotDiff({ target: "studio", place: "DEV", delay_ms: 0, spawn: f.spawn });
+  const r = screenshotDiff({ place: "DEV", delay_ms: 0, spawn: f.spawn });
   assert.equal(f.calls[0].env.MCP_STUDIO_PLACE, "DEV");
   assert.match(f.calls[0].script, /\[W32D\]::ForPlace/);
   assert.equal(r.window_title, "DEV - Roblox Studio");
@@ -126,10 +136,9 @@ test("screenshotDiff (studio): picks the window by place and reports its title",
   assert.equal(r.percent_changed, 25);
 });
 
-test("screenshotDiff (screen): no window picking", () => {
+test("screenshotDiff never reads the screen", () => {
   const f = fakeSpawn({ stdout: "WIDTH=10\nHEIGHT=10\nTOTAL=4\nDIFF=0\n" });
-  const r = screenshotDiff({ target: "screen", place: "DEV", delay_ms: 0, spawn: f.spawn });
-  assert.equal(f.calls[0].env.MCP_STUDIO_PLACE, "");
-  assert.doesNotMatch(f.calls[0].script, /EnumWindows/);
-  assert.equal(r.window_title, null);
+  screenshotDiff({ delay_ms: 0, spawn: f.spawn });
+  assert.match(f.calls[0].script, /PrintWindow/);
+  assert.doesNotMatch(f.calls[0].script, /CopyFromScreen/);
 });

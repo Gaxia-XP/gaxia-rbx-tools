@@ -642,7 +642,7 @@ const VIEW = {
   name: "view",
   description:
     "See Studio and point at things.\n" +
-    "• screenshot: the targeted Studio's window (works unfocused) or the screen; the result's `note` maps image to screen pixels.\n" +
+    "• screenshot: the targeted Studio's window only, even unfocused or covered; the result's `note` maps image to screen pixels.\n" +
     "• diff: two shots `delay_seconds` apart and the % of pixels changed; shows if something moves by itself, not your last action's effect.\n" +
     "• camera: frame `target` from `preset`, or put it at `position` looking at `look_at`; `save` / `restore` a named camera. Moves the Edit camera (a play test's camera follows the character).\n" +
     "• select: select `paths` in Studio.\n" +
@@ -653,10 +653,9 @@ const VIEW = {
     type: "object",
     properties: {
       action: action(["screenshot", "diff", "camera", "select", "highlight", "marker", "clear"]),
-      source: { type: "string", enum: ["studio", "screen"], description: "screenshot/diff: Studio window (default) or the whole screen." },
       region: {
         type: "object",
-        description: "screenshot source screen: crop in screen pixels.",
+        description: "screenshot: crop of the Studio window, in screen pixels.",
         properties: { x: { type: "number" }, y: { type: "number" }, width: { type: "number" }, height: { type: "number" } },
       },
       max_width: num("screenshot: max image width (default 1280; don't raise it)."),

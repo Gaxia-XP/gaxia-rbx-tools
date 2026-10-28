@@ -1,8 +1,8 @@
 // server/os-tools.mjs — OS-level tools that bypass the Roblox plugin entirely.
 //   • simulateInputOS   — Win32 SendInput (keyboard + mouse)
-//   • screenshotDiff    — two-shot comparison (Studio window or full screen)
+//   • screenshotDiff    — two-shot comparison of the Studio window
 //   • captureStudioWindow — Win32 PrintWindow on Studio (the targeted place's window)
-//   • captureScreenshot — primary screen (or region) via CopyFromScreen
+// Captures never read the screen, so windows on top of Studio don't show.
 // All implemented via spawned PowerShell scripts. Self-contained — no shared
 // state with server.mjs.
 
@@ -356,15 +356,13 @@ function captureEnv(place) {
 // changed (sampled). Used to verify "did anything visibly happen?".
 // ---------------------------------------------------------------------------
 
-export function screenshotDiff({ delay_ms, delay_seconds = 1, threshold = 10, target = "screen", output_max_width = 0, place = null, spawn = spawnSync } = {}) {
+export function screenshotDiff({ delay_ms, delay_seconds = 1, threshold = 10, output_max_width = 0, place = null, spawn = spawnSync } = {}) {
   const tmp1 = join(tmpdir(), `mcp_diff1_${randomUUID()}.png`);
   const tmp2 = join(tmpdir(), `mcp_diff2_${randomUUID()}.png`);
-  const isStudio = target === "studio";
 
-  // Studio mode uses Win32 PrintWindow on the Studio window of `place` (works
-  // unfocused, ignores other apps/taskbar). Screen mode uses CopyFromScreen on the
-  // primary monitor (captures everything visible).
-  const captureSetup = isStudio ? `${studioWindowPicker("W32D")}
+  // Win32 PrintWindow on the Studio window of `place`: works unfocused and
+  // covered, and ignores other apps and the taskbar.
+  const captureSetup = `${studioWindowPicker("W32D")}
 if ([W32D]::IsIconic($hwnd)) {
     [W32D]::ShowWindow($hwnd, 9) | Out-Null
     Start-Sleep -Milliseconds 200
@@ -384,16 +382,6 @@ function Capture($path) {
     $bmp.Save($path, [System.Drawing.Imaging.ImageFormat]::Png)
     $bmp.Dispose()
     return @{ Width = $w; Height = $h }
-}
-` : `
-function Capture($path) {
-    $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-    $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
-    $g = [System.Drawing.Graphics]::FromImage($bmp)
-    $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
-    $bmp.Save($path, [System.Drawing.Imaging.ImageFormat]::Png)
-    $g.Dispose(); $bmp.Dispose()
-    return @{ Width = $b.Width; Height = $b.Height }
 }
 `;
 
@@ -443,10 +431,10 @@ Write-Output "TOTAL=$total"
 Write-Output "DIFF=$diff"
 `;
   const r = spawn("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", ps], {
-    encoding: "utf8", windowsHide: true, timeout: 60_000, env: captureEnv(isStudio ? place : null),
+    encoding: "utf8", windowsHide: true, timeout: 60_000, env: captureEnv(place),
   });
   if (r.status !== 0) throw new Error(`screenshot_diff failed: ${r.stderr || r.stdout}`);
-  const picked = isStudio ? pickedWindow(r.stdout) : { title: null, matches: 0, match: "none" };
+  const picked = pickedWindow(r.stdout);
   const meta = {};
   for (const line of (r.stdout || "").split(/\r?\n/)) {
     const m = line.match(/^(WIDTH|HEIGHT|TOTAL|DIFF)=(\d+)$/);
@@ -461,7 +449,6 @@ Write-Output "DIFF=$diff"
     width: meta.width, height: meta.height,
     pixels_sampled: meta.total, pixels_changed: meta.diff,
     percent_changed: Math.round(percent * 100) / 100,
-    target,
     window_title: picked.title,
     matches: picked.matches,
     match: picked.match,
@@ -470,7 +457,9 @@ Write-Output "DIFF=$diff"
 
 // Captures the Studio window of `place` (the place name of the targeted Studio),
 // or the fallback window when `place` is empty or no window matches.
-export function captureStudioWindow({ format = "jpeg", maxWidth = 1280, place = null, spawn = spawnSync } = {}) {
+// `region` {x, y, width, height} in screen pixels crops the window capture; the
+// part outside the window is cut off.
+export function captureStudioWindow({ format = "jpeg", maxWidth = 1280, place = null, region = null, spawn = spawnSync } = {}) {
   const ext = format === "png" ? "png" : "jpg";
   const fmtEnum = format === "png" ? "Png" : "Jpeg";
   const tmpFile = join(tmpdir(), `mcp_studio_${randomUUID()}.${ext}`);
@@ -478,6 +467,16 @@ export function captureStudioWindow({ format = "jpeg", maxWidth = 1280, place = 
   // SECURITY: maxWidth is interpolated into the PowerShell script — it MUST be a
   // plain integer or it becomes a command-injection sink. Never interpolate raw.
   const mw = Number.isFinite(Number(maxWidth)) ? Math.max(0, Math.trunc(Number(maxWidth))) : 1280;
+
+  // SECURITY: region fields are interpolated too; `| 0` keeps them integers.
+  const cropBlock = region ? `
+$cx = [Math]::Max(0, ${region.x | 0} - $rect.Left); $cy = [Math]::Max(0, ${region.y | 0} - $rect.Top)
+$cw = [Math]::Min(${region.width | 0}, $w - $cx); $ch = [Math]::Min(${region.height | 0}, $h - $cy)
+if ($cw -le 0 -or $ch -le 0) { $bitmap.Dispose(); Write-Error "region is outside the Studio window ($($rect.Left),$($rect.Top) $($w)x$($h))"; exit 1 }
+$crop = $bitmap.Clone((New-Object System.Drawing.Rectangle $cx, $cy, $cw, $ch), $bitmap.PixelFormat)
+$bitmap.Dispose(); $bitmap = $crop
+$rect.Left += $cx; $rect.Top += $cy; $w = $cw; $h = $ch
+` : "";
 
   const psScript = `
 $ErrorActionPreference = 'Stop'
@@ -506,7 +505,7 @@ $graphics.ReleaseHdc($hdc)
 $graphics.Dispose()
 
 if (-not $ok) { $bitmap.Dispose(); Write-Error "PrintWindow failed"; exit 1 }
-
+${cropBlock}
 # Optional resize
 $maxW = ${mw}
 if ($maxW -gt 0 -and $bitmap.Width -gt $maxW) {
@@ -551,86 +550,8 @@ Write-Output "TOP=$($rect.Top)"
     base64: data.toString("base64"),
     mimeType: format === "png" ? "image/png" : "image/jpeg",
     sizeBytes: data.length,
-    window: meta, // { width, height, left, top } of the Studio window
+    window: meta, // { width, height, left, top } of the Studio window, or of the region cut from it
     ...pickedWindow(result.stdout), // title: the captured window; matches/match: how it matched `place`
   };
 }
 
-// ---------------------------------------------------------------------------
-// Screenshot capture (OS-level, no plugin involvement)
-// Uses PowerShell + System.Drawing — built into Windows, no extra deps.
-// ---------------------------------------------------------------------------
-
-export function captureScreenshot({ format = "jpeg", maxWidth = 1280, region = null } = {}) {
-  const ext = format === "png" ? "png" : "jpg";
-  const fmtEnum = format === "png" ? "Png" : "Jpeg";
-  const tmpFile = join(tmpdir(), `mcp_screenshot_${randomUUID()}.${ext}`);
-  const pathEscaped = tmpFile.replace(/\\/g, "\\\\").replace(/'/g, "''");
-  // SECURITY: maxWidth is interpolated into the PowerShell script — coerce to a
-  // plain integer so it can never carry a command-injection payload.
-  const mw = Number.isFinite(Number(maxWidth)) ? Math.max(0, Math.trunc(Number(maxWidth))) : 1280;
-  const resizeBlock =
-    mw > 0
-      ? `if ($bitmap.Width -gt ${mw}) {
-           $ratio = ${mw} / $bitmap.Width;
-           $newH = [int]($bitmap.Height * $ratio);
-           $resized = New-Object System.Drawing.Bitmap $bitmap, ${mw}, $newH;
-           $resized.Save('${pathEscaped}', [System.Drawing.Imaging.ImageFormat]::${fmtEnum});
-           $resized.Dispose();
-         } else {
-           $bitmap.Save('${pathEscaped}', [System.Drawing.Imaging.ImageFormat]::${fmtEnum});
-         }`
-      : `$bitmap.Save('${pathEscaped}', [System.Drawing.Imaging.ImageFormat]::${fmtEnum});`;
-
-  // Region: { x, y, width, height } in screen pixels. If null → whole primary screen.
-  const regionBlock = region
-    ? `$srcX = ${region.x | 0}; $srcY = ${region.y | 0};
-       $regionW = ${region.width | 0}; $regionH = ${region.height | 0};
-       $capLeft = $srcX; $capTop = $srcY;
-       $bitmap = New-Object System.Drawing.Bitmap $regionW, $regionH;
-       $graphics = [System.Drawing.Graphics]::FromImage($bitmap);
-       $graphics.CopyFromScreen($srcX, $srcY, 0, 0, (New-Object System.Drawing.Size $regionW, $regionH));`
-    : `$bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds;
-       $capLeft = $bounds.X; $capTop = $bounds.Y;
-       $bitmap = New-Object System.Drawing.Bitmap $bounds.Width, $bounds.Height;
-       $graphics = [System.Drawing.Graphics]::FromImage($bitmap);
-       $graphics.CopyFromScreen($bounds.Location, [System.Drawing.Point]::Empty, $bounds.Size);`;
-
-  const psScript = `
-    Add-Type -AssemblyName System.Windows.Forms;
-    Add-Type -AssemblyName System.Drawing;
-    ${regionBlock}
-    ${resizeBlock}
-    Write-Output ("WIDTH=" + $bitmap.Width);
-    Write-Output ("HEIGHT=" + $bitmap.Height);
-    Write-Output ("LEFT=" + $capLeft);
-    Write-Output ("TOP=" + $capTop);
-    $graphics.Dispose();
-    $bitmap.Dispose();
-  `.replace(/\s+/g, " ").trim();
-
-  const result = spawnSync("powershell", ["-NoProfile", "-Command", psScript], {
-    encoding: "utf8",
-    windowsHide: true,
-  });
-
-  if (result.status !== 0) {
-    throw new Error(`PowerShell failed: ${result.stderr || result.stdout || "unknown"}`);
-  }
-
-  // Parse the captured rect so callers can map image pixels back to the screen.
-  const capture = {};
-  for (const line of (result.stdout || "").split(/\r?\n/)) {
-    const m = line.match(/^(WIDTH|HEIGHT|LEFT|TOP)=(-?\d+)$/);
-    if (m) capture[m[1].toLowerCase()] = Number(m[2]);
-  }
-
-  const data = readFileSync(tmpFile);
-  try { unlinkSync(tmpFile); } catch {}
-  return {
-    base64: data.toString("base64"),
-    mimeType: format === "png" ? "image/png" : "image/jpeg",
-    sizeBytes: data.length,
-    capture, // { width, height, left, top } of the captured screen area
-  };
-}
