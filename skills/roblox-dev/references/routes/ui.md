@@ -34,5 +34,5 @@ Usually known already (don't ask):
 ## Known traps
 - A property set on an instance beats the sheet.
 - A derived sheet's `:Hover` loses to the own sheet's `#Name` rule.
-- A gloss Frame inside a UIListLayout parent joins the layout: use a `::UIGradient` there.
+- **Never fake a reflection on a button** (owner hard rule 2026-11-01): no gloss/shine Frame, white top band, CSS `::after` highlight, or light-top UIGradient that imitates a reflection, in mockups or in Studio. Depth comes from the rim, outline and drop shadow; texture comes from the approved halftone (e.g. the checker tile with its top fade).
 - A UIGradient on a TextButton also tints its own label.
