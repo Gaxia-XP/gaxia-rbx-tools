@@ -78,9 +78,11 @@ Rules for all lanes are in `references/routes/README.md`:
 | Hair UGC at the owner-approved quality: best-seller research, style JSON, A clumps + opaque cut-card hybrid, physics drape on a head + neck/back proxy, mullet back, grey highlights and reverse-ombre dye, Hair box and contrast checks, what failed, knobs for new styles (scripts in `references/scripts/hair/`) | `references/hair-ugc.md` |
 | Aura UGC with rendering tricks at the owner-approved quality: flicker hearts (coplanar z-fight + GAP003 fallback), see-through bubbles (inverted shells), half-flipped crystal wings; DoubleSided=false handoff, bounds/hair/coplanar gates, upload risks (scripts in `references/scripts/aura/`) | `references/aura-ugc.md` |
 | Roblox's own Assistant skills (rbx-*): which to load when, with Edit-mode adaptations; scene health and draw-call budgets, receipt audit, streaming-safe client code, Edit unit tests, device-simulator layout checks, analytics and config plans, logpoints, memory hygiene, API doc URLs | `references/roblox-official-skills.md` |
+| Terrain ground: flat Terrain grass and where its surface really sits (occupancy vs height), FillRegion vs FillBlock, Water over part-filled grass, wind grass (Decoration, GlobalWind), Ground under thin floors | `references/terrain-meadows.md` |
 | Side-view 2.5D games: asymmetric 1v4 chase (Wind-Up Panic), 2-player co-op obby (Polar Pals) | `references/side-view-games.md` |
 | Floating islands with organic outlines, curved fences with bridge gaps, Terrain water below the bank, lobby hubs, hiding the course behind a cloud ring, mangroves and boardwalks | `references/islands-and-hubs.md` |
 | Two teams facing each other, cameras from opposite sides, point-symmetric layouts, mirroring the opponent's half on each client | `references/two-team-arena.md` |
+| Base-building + raid games (Boom Beach-style): grid and zones, one shared placement-rules module, ghost placing on touch and mouse, home island streaming, fleet from Landing Crafts (only the fallen retrained), ProfileStore release hooks, edge-to-edge ranges, flares, HQ indirect damage, smoke tests with API access on | `references/base-raid-games.md` |
 | Routing: the lane files, intake questions, deeper routes, plan lines and done criteria | `references/routes/` |
 
 ## Keep this skill growing (required)

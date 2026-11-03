@@ -14,6 +14,7 @@ Never work around anti-cheat loosening or edits to AntiCheat.Config: report them
 |---|---|---|
 | Any Luau system | `roblox-mcp:scripting` | `gameplay-and-ui.md`, `studio-gotchas.md` |
 | Obby / AFK / UGC-reward economy, redeem lock, anti-cheat | `roblox-mcp:scripting` | `obby-ugc-patterns.md` |
+| Base-building + raid: placement rules, home island, fleet, battle loot, ProfileStore release hooks | `roblox-mcp:scripting` | `base-raid-games.md` |
 | Developer products and receipts | `rbx-process-receipt-misuse` | `roblox-official-skills.md` (receipts) |
 | Streaming-safe client code | `rbx-convert-to-streaming` | `roblox-official-skills.md` (streaming) |
 | Input bindings | `rbx-input-action-system` | — |

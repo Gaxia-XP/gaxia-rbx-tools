@@ -22,6 +22,7 @@
   - `require` caches across `script run` calls for the whole Edit session: after rewriting a module, a plain `require` still returns the OLD code (2026-10-17: a ZoneData before/after diff showed no change). Clone it, parent the clone beside the original (so `script.Parent.Config` resolves), require the clone, then destroy it. The old "Requested module experienced an error" on a ZoneData clone came from the module itself, not the clone. Requiring the original on purpose gives you the pre-edit code for comparison.
   - Plugin 7.14.6: there is no `script create`. Make the instance (`script run` Instance.new or `instance create`), then `script write items=[{path, source}]`; a top-level `path`/`source` is refused. `script check` takes one `path` per call (`paths` errors).
   - `studio status` says `mode: "edit"` even while the owner is in Play: it reports the Edit DataModel. Before any screenshot, look for Client/Server tabs in a cheap check (or ask), because a screenshot during the owner's Play breaks the no-screenshot rule (2026-10-21). A test GUI cloned into StarterGui before the owner hits Play goes into their session, so remove test clones in the same `script run` that measures them.
+- **`explore grep` searches the whole place**: it ignores `path`, and a regex alternation `a|b` fails. Run one grep per word and filter the hits by path yourself (2026-10-26).
 - **`instance create`** needs `items:[{class, name, properties?}]` plus `parent`; a bare `class`/`name` is refused.
 - **`script write` with a new path makes a `Script`** unless the item says `type: "LocalScript"` (that worked on plugin 7.14.3, 2026-10-18: `StarterGui.HUD.RebirthController`; check the class with `explore inspect` after). Without `type` (2026-10-18: a "LocalScript" in StarterPlayerScripts came out as a server Script; the write warned "Server Scripts only run in Workspace…"). Create the LocalScript with `instance create items=[{class:"LocalScript"}]` first, then write; a re-created path needs `expected_hash` = the new empty script's hash.
 - **Write batches**: keep each under ~60 instances. One huge batch stalled Studio and disconnected the plugin for 13 min. The user recovers it with Resume in the Roblox MCP panel.
@@ -39,6 +40,8 @@
   - `playtest move` needs Play mode;
   - only one `playtest run` at a time;
   - `playtest walk` pathfinding needs static geometry, and a closed gate gives `NoPath`, so start past it.
+  - **A jump bot jumps with `hum:ChangeState(Enum.HumanoidStateType.Jumping)`**, never `Humanoid.Jump = true`: the ControlModule rewrites `Jump` from input every frame, so a Heartbeat `Jump = true` comes too late or not at all (2026-10-26: the Sweeper bot was hit in round 1 and the one smoke test only covered the OUT path).
+  - **The client half of `playtest run` comes back cut at ~2 KB.** Have the server `code` create a RemoteEvent (e.g. `ReplicatedStorage.SmokeLog`), have `client_code` `FireServer` each log line, collect them on the server and return them as one string (2026-10-26).
 - **The computer-use `screenshot`/`zoom` can return a flat grey frame on this machine** (both monitors, 2026-10-17). Use Windows-MCP (`App` to switch windows, then `Screenshot`), or a full-resolution grab with `py -I -c "from PIL import ImageGrab; ImageGrab.grab(all_screens=True).save(p)"` and crop it.
 - **Screenshots go stale while the PC is locked** (frames from the PIN screen). If a view hasn't changed, ask the user to unlock.
 - **`studio status` says `mode: edit` even while the owner runs a LAN Client+Server test** in other windows, and `view screenshot` then grabs the owner's test client. Run `studio list` first; if a Client or Server studio is listed, the owner is playing: no camera moves, no screenshots (2026-10-21).
@@ -55,6 +58,9 @@
 - **Ignorable / fallbacks**: `[VSC2RBX] ConnectFail` warnings are harmless. Without an image API key, `design generate` fails, so use `design fetch` or `design sketch`.
 - `playtest run` serializes a flat return value only: a table holding nested tables came back as
   `"table: 0x…"`, wasting the task's one Play. Return one string built with `table.concat` (or print) instead.
+  `HttpService:JSONEncode(t)` works too. The client half's string is cut off at about 2 KB, in the
+  stored transcript as well, so keep the client's return short (counts and flags, not dumps) and log
+  long details on the server (2026-10-26).
 
 ## Engine/API traps
 - **`SceneAnalysisService` answers in Edit** (2026-10-17): all six queries work from `script run`.
@@ -62,7 +68,7 @@
 - **"Attempted to call require with invalid argument(s)" means the instance isn't a ModuleScript.** V3Kit had been written as a plain `Script` (`script write` defaults `type` to Script), so every require failed for a day while ZoneData worked; check `ClassName` first. Fixed 2026-10-18: archived the Script, re-wrote it with `type: "ModuleScript"`, and a run now loads it with `local m = X:Clone(); m.Parent = game.ServerScriptService; local K = require(m); m:Destroy()`. `loadstring(module.Source)` trips the `remote_code` guard, which this owner declined.
 - **A string `require` such as `require("@rbx/LibMP")` trips the `remote_code` guard** in `script run`.
   Only require by instance path unless the owner approves.
-- **Not writable from scripts**: `Lighting.Technology` and `Terrain.Decoration`. Ask the user to set them by hand.
+- **Not writable from scripts**: `Lighting.Technology` and `Terrain.Decoration`. Ask the user to set them by hand. (`Terrain.Decoration` gives "not a valid member" in Edit; `workspace.GlobalWind` is scriptable. See `terrain-meadows.md`.)
 - **"DepthOfField works sometimes"** has two causes (2026-10-18).
   - Roblox switches post effects off at low graphics quality. With Automatic graphics, FPS dips
     flip it on and off. Studio needs Quality Level 16 or higher to show it. No game code can force it.
@@ -139,6 +145,7 @@ character:PivotTo(target)
 
 ## Machine
 - **Bash heredocs with mixed quotes break** (`unexpected EOF while looking for matching '`). Write patch scripts to `%TEMP%\*.py` with the Write tool and run them with `py`. In those scripts, use `assert old in s` before each replace, so a stale anchor fails loudly.
+- **A Studio window covered by another window doesn't redraw**: `view screenshot` and PrintWindow both return the last frame, and CopyFromScreen captures whatever is on top. To film a playtest, ask the owner first, then run `references/scripts/capture_studio_window.ps1 -Raise`. It brings the window to the top without focusing it and captures it by title with PrintWindow; afterwards put the window back where it was. Frames are timestamped so they can be matched to game events (2026-10-26).
 - **Screenshots from `view screenshot`** are saved as `tool-results/mcp-plugin_roblox-mcp_roblox-blob-*.jpg` in the session folder. Crop them with PIL using `C:/` paths to build in-place sheets.
 - On Windows use `py`, not `python`, which hits the Store stub. Use `py -I` for anything that reads downloaded data.
 - Never `python - <<EOF ... || py -` in the Bash tool: the Store stub waits on stdin and the call hangs until killed (twice, 2026-10-17). Use the Edit tool for file edits.- **A backgrounded or locked Studio stops styling and layout.** New StyleRules (even via `ui style`, "matched: 1") don't apply, fresh frames named like a styled ID stay 0×0, `AbsoluteSize` keeps old values, `ui inspect` shows a stale desktop size for every GUI, `ui lint` reports 0×0 / text_overflow everywhere, and screenshots repeat the same frame. Check a control GUI you didn't touch: if it is stale too, verify by maths, report it, and re-check when the owner brings Studio to the front. Never "fix" the rules because of it.
