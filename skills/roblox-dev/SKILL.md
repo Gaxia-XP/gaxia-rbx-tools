@@ -8,7 +8,7 @@ description: "The owner's accumulated Roblox development playbook, learned on re
 This skill sits on top of the roblox-mcp plugin skills: orchestrator, building, modeling, blender-modeling, audio-vfx, scripting and ui-kit. Those skills cover the tools. This one covers **what this owner wants** and **what already broke once**. Read the matching reference before you act.
 
 ## Route first: lane → intake → deeper skill
-This skill is the single entry point for Roblox work. It routes every request:
+This skill is the single entry point for Roblox work. It routes every request to build or change something in the game. A question, a log or data read, or an offline run (Lune training, simulation, analysis) needs no lane, intake or plan: answer it or do it directly, reading only the references it needs. Standing rule 15 still applies before any edit or file write.
 1. **Pick one lane** from the table below.
 2. **Open the lane file.** It says what to ask the owner, but only what isn't known yet: at most 3 questions per AskUserQuestion round, with the recommended option first. Skip intake only when the request passes the clarity check (standing rule 15).
 3. **Follow the lane's deeper route:** load the plugin or rbx-* skill it names, and read the references it names.
@@ -33,7 +33,7 @@ Rules for all lanes are in `references/routes/README.md`:
 | Fix and performance | `references/routes/fix-perf.md` | bugs, errors, flicker, lag, memory, tests, reviews, anti-cheat false positives |
 
 ## Standing rules for working with this owner
-1. Reply in the user's language (usually Thai), directly. End each report with what changed, what to look at in Studio, one recommended next step, and **"อย่าลืมกด Save place (Ctrl+S)"**.
+1. Reply in the user's language (usually Thai), directly. After a turn that changed the game or the project, end with what changed, what to look at in Studio (only if the place changed) and one recommended next step. A question, a log read or an offline run gets its answer directly, with no fixed closing. No fixed closing lines such as a save reminder (owner 2026-11-03).
 2. **The owner playtests personally.** Don't dispatch roblox-tester. At most one `playtest run` smoke test. Never start a playtest while another agent edits the same Studio.
 3. **Respect the phase.** "Map only" means no systems and no UI. A prototype only has to answer go/no-go, so skip polish.
 4. **Run a design gate before any new visual area**: references, then 2–3 options, then the owner picks. Afterwards, follow the ref style.
@@ -43,7 +43,7 @@ Rules for all lanes are in `references/routes/README.md`:
 8. **Don't overreach silently.** When a fix forces a change the owner didn't ask for, make the change and say so plainly. Example: raising a pool so a stream connects.
 9. **Run the plausibility check before reporting any visible change**: where does it come from, where does it go, what holds it up, which way does it face, is it the right size, and does it obey its own physics. A waterfall with no source or a chair turned away from its table counts as a bug. See `references/plausibility.md`.
 10. **Follow the production flow** (`references/production-flow.md`): gated phases with written pass criteria, `Placeholder = true` on blockout pieces, MAP-Design.md and a vertical slice before mass-producing models, production models in Blender (Studio part-builds are blockout only), and a fresh-context review of the systems plan before code.
-11. **Follow the working rules on every task** (`references/working-rules.md`): recall memory, read the matching references, turn the owner's lists and mid-turn messages into a checklist, gate the design, never delete without looking, verify (overlaps, lint, plausibility, screenshots, numbers), report, then record (commit, lessons, memory). The owner wants thoroughness over saving credits: never skip a check to save tokens; say so when a check can't run.
+11. **Follow the working rules on every task** (`references/working-rules.md`): recall memory, read the matching references, turn the owner's lists and mid-turn messages into a checklist, gate the design, never delete without looking. Then verify what the turn touched (overlaps, lint, plausibility, screenshots, numbers), report, and record (commit, lessons, memory) when the turn produced something to record. The owner wants thoroughness over saving credits: never skip an applicable check to save tokens; say so when one can't run. Checks that don't fit the turn (Studio checks on an offline Lune run, a log read or a question) are not run and get no report line.
 12. **Money and publishing need the owner's OK, item by item.** Never promise or give Robux. Ask before any upload, `mesh publish`, `monetize create/update`, UGC publish or other spending; quote the fee and check the balance first (`references/ugc-items.md`). Never Publish the game (Alt+P); save with File → Save to Roblox (`references/quality-gates.md` §7).
 13. **Quality bar.** Decor is sculpted meshes, never stacked basic Parts; shapes are smooth, not faceted; no z-fighting; joints are flush; full-screen GUIs set `IgnoreGuiInset`. Run the gates in `references/quality-gates.md` on what you touched before you call it done.
 14. **Leave the owner's game alone.** Never start Play while the owner is playing, and never click or type in their game window.
@@ -60,7 +60,7 @@ Rules for all lanes are in `references/routes/README.md`:
 ## References: read the one that matches the task
 | Task | File |
 |---|---|
-| **Every task**: start-up, reading the request, design gate, Blender rules, destructive actions, uploads, verification, report format, recording, definition of done | `references/working-rules.md` |
+| **Every task** (a question, log read or offline run uses only §0 recall, §1 and §8): start-up, reading the request, design gate, Blender rules, destructive actions, uploads, verification, report format, recording, definition of done | `references/working-rules.md` |
 | Replacing part-built zone art with uploaded meshes: staging, placing an inserted glTF Model, facing, FX kept, rides, glow tints, overlap sweep | `references/art-swap.md` |
 | Smooth or organic props, McpMesh → boxes after restart, Blender, Open Cloud upload, swapping meshes, textures black or grey | `references/persistent-meshes.md` |
 | Waterfalls, streams, flowing water, spouts, splash, Terrain-vs-Part water | `references/water-vfx.md` |
@@ -85,7 +85,7 @@ Rules for all lanes are in `references/routes/README.md`:
 
 ## Keep this skill growing (required)
 The owner wants every lesson from Roblox work to end up here.
-- **When**: after each task, each correction from the owner ("ไม่ใช่", "แก้", a rejected result), and each new gotcha.
+- **When**: after a task that taught something new: each correction from the owner ("ไม่ใช่", "แก้", a rejected result), each new gotcha, or a method that worked for the first time. A routine task with nothing new needs no entry and no PR.
 - **Where**: the source of truth is `skills/roblox-dev/` in the Roblox-MCP repo (`Gaxia-XP/Roblox-MCP`), not the installed plugin cache. It is the **only** copy: no roblox-dev in `~/.claude/skills`, Codex or Hermes skill folders, and no long-lived lesson branches. Every lesson reaches `main` by PR.
   - Use the machine's local checkout, e.g. `C:\dev\Roblox\Roblox-MCP`. Work in a git worktree on a branch off `origin/main`, never on the checkout's `main`, which may be pinned to a release tag.
   - Commit, push and open a PR. Lessons reach other machines after the merge, a release, and a plugin update.
