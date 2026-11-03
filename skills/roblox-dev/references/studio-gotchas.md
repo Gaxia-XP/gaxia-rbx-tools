@@ -55,6 +55,9 @@
 - **Ignorable / fallbacks**: `[VSC2RBX] ConnectFail` warnings are harmless. Without an image API key, `design generate` fails, so use `design fetch` or `design sketch`.
 - `playtest run` serializes a flat return value only: a table holding nested tables came back as
   `"table: 0x…"`, wasting the task's one Play. Return one string built with `table.concat` (or print) instead.
+  `HttpService:JSONEncode(t)` works too. The client half's string is cut off at about 2 KB, in the
+  stored transcript as well, so keep the client's return short (counts and flags, not dumps) and log
+  long details on the server (2026-10-26).
 
 ## Engine/API traps
 - **`SceneAnalysisService` answers in Edit** (2026-10-17): all six queries work from `script run`.
@@ -139,6 +142,7 @@ character:PivotTo(target)
 
 ## Machine
 - **Bash heredocs with mixed quotes break** (`unexpected EOF while looking for matching '`). Write patch scripts to `%TEMP%\*.py` with the Write tool and run them with `py`. In those scripts, use `assert old in s` before each replace, so a stale anchor fails loudly.
+- **A Studio window covered by another window doesn't redraw**: `view screenshot` and PrintWindow both return the last frame, and CopyFromScreen captures whatever is on top. To film a playtest, ask the owner first, then run `references/scripts/capture_studio_window.ps1 -Raise`. It brings the window to the top without focusing it and captures it by title with PrintWindow; afterwards put the window back where it was. Frames are timestamped so they can be matched to game events (2026-10-26).
 - **Screenshots from `view screenshot`** are saved as `tool-results/mcp-plugin_roblox-mcp_roblox-blob-*.jpg` in the session folder. Crop them with PIL using `C:/` paths to build in-place sheets.
 - On Windows use `py`, not `python`, which hits the Store stub. Use `py -I` for anything that reads downloaded data.
 - Never `python - <<EOF ... || py -` in the Bash tool: the Store stub waits on stdin and the call hangs until killed (twice, 2026-10-17). Use the Edit tool for file edits.- **A backgrounded or locked Studio stops styling and layout.** New StyleRules (even via `ui style`, "matched: 1") don't apply, fresh frames named like a styled ID stay 0×0, `AbsoluteSize` keeps old values, `ui inspect` shows a stale desktop size for every GUI, `ui lint` reports 0×0 / text_overflow everywhere, and screenshots repeat the same frame. Check a control GUI you didn't touch: if it is stale too, verify by maths, report it, and re-check when the owner brings Studio to the front. Never "fix" the rules because of it.
