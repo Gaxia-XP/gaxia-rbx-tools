@@ -974,5 +974,8 @@ themselves is in `ugc-items.md`.
   reach gets a `life` (Sky 120 s) so it doesn't fill the per-server target and starve the
   others. Sim (solo greedy): no coil ~610/h, coil ~795/h (+30%); keep spirit->Gax under the
   AC hourly cap (20,000). Put the pass stand next to the one already on the island.
+- **A mini game's "left the floor" height bound must cover the highest legit hop, sold passes included**:
+  root ~3 above the floor + Gravity Coil JumpHeight 14.4 = 17.4, so Sweeper uses FloorDyMax 18 (was 14,
+  which would have put every coil owner out mid-jump). Compute the bound from the pass, not from a plain jump.
 - Client-made glowing parts need `DayNightIgnore` on their lights, or the day/night lamp
   switch turns them off by day.
