@@ -62,7 +62,7 @@
 - **"Attempted to call require with invalid argument(s)" means the instance isn't a ModuleScript.** V3Kit had been written as a plain `Script` (`script write` defaults `type` to Script), so every require failed for a day while ZoneData worked; check `ClassName` first. Fixed 2026-10-18: archived the Script, re-wrote it with `type: "ModuleScript"`, and a run now loads it with `local m = X:Clone(); m.Parent = game.ServerScriptService; local K = require(m); m:Destroy()`. `loadstring(module.Source)` trips the `remote_code` guard, which this owner declined.
 - **A string `require` such as `require("@rbx/LibMP")` trips the `remote_code` guard** in `script run`.
   Only require by instance path unless the owner approves.
-- **Not writable from scripts**: `Lighting.Technology` and `Terrain.Decoration`. Ask the user to set them by hand.
+- **Not writable from scripts**: `Lighting.Technology` and `Terrain.Decoration`. Ask the user to set them by hand. (`Terrain.Decoration` gives "not a valid member" in Edit; `workspace.GlobalWind` is scriptable. See `terrain-meadows.md`.)
 - **"DepthOfField works sometimes"** has two causes (2026-10-18).
   - Roblox switches post effects off at low graphics quality. With Automatic graphics, FPS dips
     flip it on and off. Studio needs Quality Level 16 or higher to show it. No game code can force it.
