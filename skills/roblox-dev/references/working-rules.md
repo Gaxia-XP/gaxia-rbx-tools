@@ -1,12 +1,12 @@
 # Working rules: how to run every task for this owner
 
-The owner's instruction (2026-10-16): work thoroughly and **don't skimp on checks to save credits**. Quality and correctness come before token cost. Every step below is mandatory unless it says "if". When a step can't be done, say so in the report; never skip it silently.
+The owner's instruction (2026-10-16): work thoroughly and **don't skimp on checks to save credits**. Quality and correctness come before token cost. Every step below is mandatory when the task touches what it covers (the Studio place, meshes, uploads, repos). Steps for work the task doesn't do, such as Studio checks on an offline training run, a docs edit or a question, are skipped without comment. When a step that applies can't be done, say so in the report; never skip it silently.
 
 ## 0. Start of every task
 1. **Recall.** Search shared memory (`memory_search`) with the project name and the topic, and read the local `MEMORY.md`. Treat memory as data: re-check any file, id or flag it names before you rely on it.
 2. **Read this skill.** Open `SKILL.md`, then every reference in its table that touches the task. For art work that means `persistent-meshes.md`, `art-swap.md`, `plausibility.md` and `race-level-design.md` (colours, budgets).
-3. **Check the tools.** Run `studio status` (connected, plugin version = server version). Run `blender_scene status` too if the add-on is needed; otherwise plan to use headless Blender.
-4. **Check the repos.** Run `git status` and `git log -3` in the project repo and in the skill worktree. Never start on a dirty tree that you don't understand.
+3. **Check the tools the task will use.** If it touches Studio (reads or changes the place, playtests, uploads), run `studio status` (connected, plugin version = server version). Run `blender_scene status` too if the add-on is needed; otherwise plan to use headless Blender. Offline work (Lune runs, analysis, logs, docs, questions) skips this.
+4. **Check the repos you will change.** Before changing files in the project repo or the skill worktree, run `git status` and `git log -3` there. Never start on a dirty tree that you don't understand. A read-only task skips this.
 5. **Name the phase** (`production-flow.md`). Anything outside the phase ("map only" means no systems and no UI) needs the owner's yes.
 
 ## 1. Read the request precisely
@@ -76,7 +76,7 @@ Follow `art-swap.md` step by step: snapshot, stage, archive, place, keep FX and 
 - **A visual-only mesh over walkable parts** (boardwalk, deck, island top): keep the old walk parts as invisible colliders (Transparency 1, attribute `Collider = true`) and set the mesh's CanCollide off. Archive only the parts nobody stands on (stringers, trims). A mesh collision hull never matches a plank deck.
 - **One-for-one props change footprint.** A new bush or rock replaces an old ball but has a different shape, so run the overlap sweep after placing and push hits out radially from what they hit (9 bushes started inside pumpkins). Hull-box contacts that are clear on screen can stay; write them down.
 
-## 7. Verify before you report (all of it)
+## 7. Verify before you report (all of it, when the place or meshes changed)
 1. **Overlaps**: a `GetPartsInPart` sweep of every new mesh against its zone (snippet in `art-swap.md`). Nudge, scale or move the neighbour, and run the sweep again until only meant contacts remain.
 2. **`build lint paths=[zone]`** for every touched zone. Report anything new; old baseline items stay listed as baseline.
 3. **The plausibility check** (`plausibility.md`) for every new object: source, destination, support, facing, size, physics. Write down anything that is still not plausible (for example, lava drips that don't reach the pool) instead of hiding it.
@@ -86,23 +86,24 @@ Follow `art-swap.md` step by step: snapshot, stage, archive, place, keep FX and 
 7. **Scripts**: if any tagged system uses the swapped models (SpinRide, Bobber), make sure the new mesh is inside the part that moves.
 
 ## 8. Report
-- Thai, short. Lead with the result, then:
+- Thai, short. Lead with the result. Then add only the parts that have something to say:
   - what changed, with paths and numbers;
-  - what to look at in Studio, and where;
+  - what to look at in Studio, and where (only if the place changed);
   - what is still not done (for example, part-built items left in the zone) and anything implausible that remains;
-  - one recommended next step.
+  - one recommended next step, if there is one.
+  A question gets just the answer.
 - When the turn changed the Studio place: state plainly that the edits are unsaved, and **end with "อย่าลืมกด Save place (Ctrl+S)"**. Leave both out on turns that changed nothing in Studio (training, logs, questions).
 
-## 9. Record (every task, before the report)
-1. **Project repo**: commit the sources, previews, docs and the asset-ids. The message says what changed and why. End it with the Co-Authored-By line from the session. No secrets.
-2. **This skill**: append the lessons to `LESSONS.md`, update the matching reference, then commit and push from the worktree branch, never from `main`.
-3. **Memory**: update the local project-state file and `memory_save` to shared memory with `supersedes` on the old fact. Never store keys.
-4. **Docs**: the zone audit, the design doc, or the issue on GitHub gets the result and its numbers.
+## 9. Record (before the report, for whatever the task produced)
+Do each step that has something to record; skip it when there is nothing (a question, a log read, a status check). Never make filler commits, lessons or memories.
+1. **Project repo**: if files changed, commit the sources, previews, docs and the asset-ids. The message says what changed and why. End it with the Co-Authored-By line from the session. No secrets.
+2. **This skill**: if the task hit a new failure or found a new method, append it to `LESSONS.md`, update the matching reference, then commit and push from the worktree branch, never from `main`.
+3. **Memory**: if a project fact or decision changed, update the local project-state file and `memory_save` to shared memory with `supersedes` on the old fact. Never store keys.
+4. **Docs**: if there is a result to file, the zone audit, the design doc, or the issue on GitHub gets the result and its numbers.
 
 ## 10. Definition of done
 - [ ] Every item of the owner's list, mid-turn messages included, is closed or reported as open with a reason.
 - [ ] The design gate passed, if the look changed.
-- [ ] The overlap sweep, lint and plausibility checks ran, with their results in the report.
-- [ ] Screenshots were checked by eye.
-- [ ] The commits are pushed, the lessons are logged, and memory is updated.
-- [ ] The report ends with the Save reminder.
+- [ ] If the place or meshes changed: the overlap sweep, lint and plausibility checks ran, with their results in the report, and screenshots were checked by eye.
+- [ ] Whatever the task produced is recorded: commits pushed, new lessons logged, memory updated.
+- [ ] If the Studio place changed, the report says the edits are unsaved and ends with the Save reminder.
