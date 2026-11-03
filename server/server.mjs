@@ -35,7 +35,7 @@ import { createScriptHashes, scriptScope, SCRIPT_HASH_COMMANDS } from "./lib/scr
 import { elicitorFor, runGuardedCall, GUARDED_COMMANDS } from "./lib/script-guard.mjs";
 import { selectTools } from "./lib/toolsets.mjs";
 import { versionHint } from "./lib/version.mjs";
-import { simulateInputOS, screenshotDiff, captureStudioWindow, captureScreenshot } from "./os-tools.mjs";
+import { simulateInputOS, screenshotDiff, captureStudioWindow } from "./os-tools.mjs";
 import { designFetch, designGenerate, designSketch, designList, designShow } from "./lib/design.mjs";
 import { searchCreatorStore } from "./lib/creator-store.mjs";
 import { runMonetize, openCloudKey, missingKey } from "./lib/monetize.mjs";
@@ -46,7 +46,7 @@ import { runKitAudit } from "./lib/kit-audit.mjs";
 import { runScriptLint } from "./lib/luau-lint.mjs";
 import { studioPlaceName, resolveCaptureTarget, captureWarning } from "./lib/screenshot-target.mjs";
 
-const SERVER_VERSION = "7.14.7";
+const SERVER_VERSION = "7.14.9";
 
 // ---------------------------------------------------------------------------
 // HTTP bridge (Roblox plugin talks to this)
@@ -252,23 +252,12 @@ async function captureTarget(studioTarget) {
 async function opScreenshot(a, studioTarget) {
   const maxWidth = toInt(a.max_width, 1280, { max: 4096 });
   const format = a.format === "png" ? "png" : "jpeg";
-  if (a.source === "screen") {
-    const region = sanitizeRegion(a.region);
-    const shot = captureScreenshot({ format, maxWidth, region });
-    const capture = shot.capture || {};
-    const imageWidth = capture.width ? Math.min(capture.width, maxWidth || capture.width) : null;
-    const scale = capture.width && imageWidth ? +(capture.width / imageWidth).toFixed(4) : 1;
-    return {
-      content: [
-        { type: "text", text: JSON.stringify({ source: "screen", capture, image_width: imageWidth, scale, note: "screen_x = capture.left + x*scale, screen_y = capture.top + y*scale" }) },
-        { type: "image", data: shot.base64, mimeType: shot.mimeType },
-      ],
-    };
-  }
+  // Only the Studio window, never the screen, so windows on top don't show.
+  const region = sanitizeRegion(a.region);
   const t = await captureTarget(studioTarget);
   if (t.error) return jsonResult(t);
   const { label, place } = t;
-  const shot = captureStudioWindow({ format, maxWidth, place });
+  const shot = captureStudioWindow({ format, maxWidth, place, region });
   const w = shot.window || {};
   const imageWidth = w.width ? Math.min(w.width, maxWidth || w.width) : null;
   const scale = w.width && imageWidth ? +(w.width / imageWidth).toFixed(4) : 1;
@@ -284,18 +273,15 @@ async function opScreenshot(a, studioTarget) {
 }
 
 async function opScreenshotDiff(a, studioTarget) {
-  const target = a.source === "screen" ? "screen" : "studio";
   const threshold = toInt(a.threshold, 10, { min: 0, max: 765 });
   const delayMs = Math.round(Math.min(60, Math.max(0, Number(a.delay_seconds ?? 1) || 0)) * 1000);
-  const t = target === "studio" ? await captureTarget(studioTarget) : { label: null, place: null };
+  const t = await captureTarget(studioTarget);
   if (t.error) return jsonResult(t);
-  const r = screenshotDiff({ delay_ms: delayMs, threshold, target, output_max_width: 800, place: t.place });
-  let text = `Diff (${target}): ${r.percent_changed}% of ${r.pixels_sampled} sampled pixels changed over ${delayMs} ms (threshold ${threshold}, ${r.width}x${r.height}).`;
-  if (target === "studio") {
-    text += ` Window: ${JSON.stringify(r.window_title)}.`;
-    const warning = captureWarning({ label: t.label, code: t.code, title: r.window_title, matches: r.matches, match: r.match });
-    if (warning) text += ` Warning: ${warning}.`;
-  }
+  const r = screenshotDiff({ delay_ms: delayMs, threshold, output_max_width: 800, place: t.place });
+  let text = `Diff: ${r.percent_changed}% of ${r.pixels_sampled} sampled pixels changed over ${delayMs} ms (threshold ${threshold}, ${r.width}x${r.height}).`;
+  text += ` Window: ${JSON.stringify(r.window_title)}.`;
+  const warning = captureWarning({ label: t.label, code: t.code, title: r.window_title, matches: r.matches, match: r.match });
+  if (warning) text += ` Warning: ${warning}.`;
   return {
     content: [
       { type: "text", text: `${text} Images: before, after.` },

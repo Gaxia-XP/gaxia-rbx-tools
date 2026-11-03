@@ -99,7 +99,7 @@ Plugin **auto-connect เอง** เมื่อ Studio เปิด — ไม
 
 ตรวจที่ Output (View → Output):
 ```
-[Roblox MCP] Plugin v7.14.7 started - polling http://127.0.0.1:8765
+[Roblox MCP] Plugin v7.14.9 started - polling http://127.0.0.1:8765
 [Roblox MCP] Connected to http://127.0.0.1:8765
 ```
 
@@ -111,7 +111,7 @@ Plugin **auto-connect เอง** เมื่อ Studio เปิด — ไม
 ตรวจ MCP — พิมพ์ `/mcp` ใน Claude Code → ควรเห็น `roblox: connected`
 หรือสั่งให้ AI เรียก `studio` action `status`:
 ```json
-{ "pluginConnected": true, "ready": true, "serverVersion": "7.14.7", "plugin": { "version": "7.14.7", ... }, ... }
+{ "pluginConnected": true, "ready": true, "serverVersion": "7.14.9", "plugin": { "version": "7.14.9", ... }, ... }
 ```
 ถ้ามี `hint` บอกว่า plugin เก่ากว่า server → รัน `.\sync-plugin.ps1` (หรือ `/roblox-mcp:setup`) แล้ว reload plugin ใน Studio
 
@@ -157,7 +157,7 @@ Orchestrator จะ:
 | Plugin โหลดเก่า (ฟีเจอร์ใหม่ไม่ขึ้น, error `unknown command`, หรือ `studio status` มี `hint` ว่า plugin เก่ากว่า server) | รัน `.\sync-plugin.ps1` แล้ว reload plugin ใน Studio (Plugins tab → คลิกขวา MultiAIPlugin → Reload) หรือปิด/เปิด Studio |
 | ไม่เห็นกลุ่ม Roblox MCP ใน Studio | ไฟล์ `.lua` ไม่ได้อยู่ใน plugins folder → รัน sync-plugin.ps1 |
 | Plugin แสดง icon ไม่ได้ (Output มี warning) | ไม่กระทบการทำงาน — แค่ไอคอน |
-| ภาพ screenshot จับ taskbar/แอปอื่นปน | ใช้ `view screenshot` แบบ `source: "studio"` (ค่าเริ่มต้น) — จับเฉพาะหน้าต่าง Studio; `source: "screen"` จับทั้งจอ |
+| ภาพ screenshot จับ taskbar/แอปอื่นปน | `view screenshot` จับเฉพาะหน้าต่าง Studio เสมอ (แม้ถูกบัง) — ถ้าได้ Studio ผิดตัว ดู `warning` แล้วส่ง `studio_target` |
 | Server log `FATAL: ...already in use` | มี server.mjs อีกตัวยึดพอร์ต 8765 อยู่ — ปิดตัวเก่า หรือรันตัวใหม่ด้วย env `ROBLOX_MCP_PORT=<พอร์ตอื่น>` (ถ้าเปลี่ยนพอร์ต ต้องชี้ plugin ไปพอร์ตเดียวกันด้วย ไม่งั้นต่อไม่ติด) |
 
 ---

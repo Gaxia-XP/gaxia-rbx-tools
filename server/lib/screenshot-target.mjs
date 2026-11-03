@@ -1,7 +1,8 @@
 // Which Studio window a `view screenshot` / `view diff` captures. The broker
 // labels each Studio "<place name> #<first 4 chars of its studio id>" (plugin
 // setStudioLabel), and Studio titles a place's window "<place name> - Roblox
-// Studio", so the label of the Studio a call is routed to names its window.
+// Studio" (a local file: "<folder path>/<place name> - Roblox Studio"), so the
+// label of the Studio a call is routed to names its window.
 
 import { normTarget } from "./dispatch-routing.mjs";
 

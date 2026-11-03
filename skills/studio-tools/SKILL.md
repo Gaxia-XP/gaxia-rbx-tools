@@ -116,8 +116,8 @@ Every write is one undo step, except `asset insert`: two (the insert, then the v
 
 ## 7. Screenshots and input
 
-- `view screenshot` (source studio) captures only the window of the Studio the call targets, even unfocused; `window_title` names it, and `warning` says when that window wasn't found and another was captured. The result includes `window {left, top, width, height}` and `scale`: **screen_x = window.left + x·scale, screen_y = window.top + y·scale**. Clicking image pixels without scaling misses.
-- `source: "screen"` with a `region` crops the real screen (Studio must be visible) — the cheapest way to read one HUD label.
+- `view screenshot` captures only the window of the Studio the call targets, even unfocused or covered (never the screen); `window_title` names it, and `warning` says when that window wasn't found and another was captured. The result includes `window {left, top, width, height}` and `scale`: **screen_x = window.left + x·scale, screen_y = window.top + y·scale**. Clicking image pixels without scaling misses.
+- `region` (screen pixels) crops that window capture — the cheapest way to read one HUD label.
 - `view diff` shows whether something moves on its own (a spinner, a patrol). It can't show the effect of your last action: for that, screenshot, act, screenshot.
 - `playtest input` sends real OS keys and mouse (Windows). Keys: `A`–`Z`, `Zero`–`Nine`, `Space`, `Enter`, `Tab`, `Escape`, `Backspace`, `Delete`, `Left/Right` + `Shift/Control/Alt`, `Up/Down/Left/Right`, `F1`–`F12`. Max 120 s. Click the game viewport once before keys so they don't land in a panel. Right-drag turns the play camera.
 

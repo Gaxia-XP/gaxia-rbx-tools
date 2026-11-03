@@ -11,7 +11,7 @@ The add-on auto-starts polling on enable and on every Blender launch thereafter.
 ## Verify
 With `blender/server.mjs` running, call the `blender_scene` MCP tool with `action: "status"` —
 it should return `"addonConnected": true` and an `addon.version` equal to the server's
-`serverVersion` (7.14.7). A `hint` about an outdated add-on means this file must be
+`serverVersion` (7.14.9). A `hint` about an outdated add-on means this file must be
 re-synced and re-enabled.
 
 The server exposes 7 tools, each with an `action`: `blender_scene`, `blender_model`,
