@@ -92,7 +92,7 @@ Follow `art-swap.md` step by step: snapshot, stage, archive, place, keep FX and 
   - what is still not done (for example, part-built items left in the zone) and anything implausible that remains;
   - one recommended next step, if there is one.
   A question gets just the answer.
-- When the turn changed the Studio place: state plainly that the edits are unsaved, and **end with "อย่าลืมกด Save place (Ctrl+S)"**. Leave both out on turns that changed nothing in Studio (training, logs, questions).
+- No fixed closing line such as a save reminder (owner 2026-11-03).
 
 ## 9. Record (before the report, for whatever the task produced)
 Do each step that has something to record; skip it when there is nothing (a question, a log read, a status check). Never make filler commits, lessons or memories.
@@ -106,4 +106,3 @@ Do each step that has something to record; skip it when there is nothing (a ques
 - [ ] The design gate passed, if the look changed.
 - [ ] If the place or meshes changed: the overlap sweep, lint and plausibility checks ran, with their results in the report, and screenshots were checked by eye.
 - [ ] Whatever the task produced is recorded: commits pushed, new lessons logged, memory updated.
-- [ ] If the Studio place changed, the report says the edits are unsaved and ends with the Save reminder.
