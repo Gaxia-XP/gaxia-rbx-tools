@@ -91,8 +91,7 @@ Follow `art-swap.md` step by step: snapshot, stage, archive, place, keep FX and 
   - what to look at in Studio, and where;
   - what is still not done (for example, part-built items left in the zone) and anything implausible that remains;
   - one recommended next step.
-- State plainly that the Studio edits are unsaved.
-- **End with "อย่าลืมกด Save place (Ctrl+S)".**
+- When the turn changed the Studio place: state plainly that the edits are unsaved, and **end with "อย่าลืมกด Save place (Ctrl+S)"**. Leave both out on turns that changed nothing in Studio (training, logs, questions).
 
 ## 9. Record (every task, before the report)
 1. **Project repo**: commit the sources, previews, docs and the asset-ids. The message says what changed and why. End it with the Co-Authored-By line from the session. No secrets.

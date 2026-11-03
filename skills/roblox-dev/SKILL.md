@@ -33,7 +33,7 @@ Rules for all lanes are in `references/routes/README.md`:
 | Fix and performance | `references/routes/fix-perf.md` | bugs, errors, flicker, lag, memory, tests, reviews, anti-cheat false positives |
 
 ## Standing rules for working with this owner
-1. Reply in the user's language (usually Thai), directly. End each report with what changed, what to look at in Studio, one recommended next step, and **"อย่าลืมกด Save place (Ctrl+S)"**.
+1. Reply in the user's language (usually Thai), directly. End each report with what changed, what to look at in Studio and one recommended next step. Add **"อย่าลืมกด Save place (Ctrl+S)"** only when that turn changed the Studio place (owner 2026-11-03: not on every turn).
 2. **The owner playtests personally.** Don't dispatch roblox-tester. At most one `playtest run` smoke test. Never start a playtest while another agent edits the same Studio.
 3. **Respect the phase.** "Map only" means no systems and no UI. A prototype only has to answer go/no-go, so skip polish.
 4. **Run a design gate before any new visual area**: references, then 2–3 options, then the owner picks. Afterwards, follow the ref style.
