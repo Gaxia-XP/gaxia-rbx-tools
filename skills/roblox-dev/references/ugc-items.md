@@ -198,7 +198,7 @@ Learned on "Free UGC Obby + AFK" (project `obby-for-robux`, scripts under its `u
   - A procedural critic against the refs plateaued at 7-7.5/10 after about 6 rounds. The missing piece was the refs' dense field of about 100 tiny twinkles.
 - Getting it into Studio without `asset import`:
   - Upload the atlas as a Decal (resolve the image id) and the .glb as an Open Cloud **Model**. Both are free, group-owned and need no Open Use.
-  - Then run `asset insert` on the Model id, owned and clean.
+  - Then insert the Model id with `asset insert`: it is owned and clean.
 - Fix after the import:
   - The importer sets **DoubleSided=true**. Turn it off: the cards' coplanar backs z-fight.
   - Alpha cards need a SurfaceAppearance on the Handle with ColorMap set to the uploaded image and
