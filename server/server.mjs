@@ -19,7 +19,7 @@ import {
   ListToolsRequestSchema,
 } from "@modelcontextprotocol/sdk/types.js";
 import { createBridge } from "./lib/http-bridge.mjs";
-import { ensureBroker, loadOrMintMachineToken, loadOrMintSessionId, appendNotices } from "./lib/broker-client.mjs";
+import { ensureBroker, loadOrMintMachineToken, loadOrMintSessionId, appendNotices, createNoticeCollector, mergeBrokerNotice } from "./lib/broker-client.mjs";
 import { routeCall, normTarget } from "./lib/dispatch-routing.mjs";
 import { uploadAsset, pollOperation, openCloudCreds } from "./lib/open-cloud.mjs";
 import { tmpdir } from "node:os";
@@ -125,10 +125,18 @@ const bridge = BROKER_MODE
     })();
 
 const {
-  submit, submitTo, submitControl, fanoutSubmit, resolveSessionTarget, getStatus,
+  resolveSessionTarget, getStatus,
   listStudios, attachStudio, detachStudio, sessionStatus,
   joinStudio, renameSession, leasePaths, releaseLeases, who, drainNotices,
 } = bridge;
+
+// Every plugin result of one tool call gives its broker_notice lines to that
+// call (a composite call sends several commands); the final result shows them all.
+const callNotices = createNoticeCollector();
+const submit = callNotices.wrap(bridge.submit);
+const submitTo = callNotices.wrap(bridge.submitTo);
+const submitControl = callNotices.wrap(bridge.submitControl);
+const fanoutSubmit = callNotices.wrap(bridge.fanoutSubmit);
 
 // ---------------------------------------------------------------------------
 // MCP tools
@@ -232,9 +240,9 @@ async function opStatus(args) {
   const out = { ...status, serverVersion: SERVER_VERSION };
   const session = await sessionStatus();
   if (session && !session.code) out.session = session;
-  // Shared Studios are rarely idle, so ask whenever the plugin is connected,
-  // except during a playtest (the command loop waits for it to end).
-  if (status.pluginConnected && !status.play) {
+  // Only an idle Studio is asked: plugin_info would wait behind queued and
+  // running commands (minutes), and during a playtest the command loop waits.
+  if (status.ready && !status.play) {
     const info = await runPlugin("plugin_info", {}, args.studio_target, 8_000);
     if (info && !info.error) {
       out.plugin = info;
@@ -244,8 +252,10 @@ async function opStatus(args) {
       out.plugin = { error: info.error };
       out.hint = info.hint;
     }
-  } else if (status.pluginConnected) {
+  } else if (status.pluginConnected && status.play) {
     out.note = "A play test is running; mode not queried.";
+  } else if (status.pluginConnected) {
+    out.note = `Studio is busy (${status.queued || 0} queued, ${status.inFlight || 0} running); plugin not queried. studio who shows what is running.`;
   }
   return jsonResult(out);
 }
@@ -543,8 +553,12 @@ async function runGuarded(name, args, d) {
 }
 
 // Notices the broker queued for this session (other sessions' changes, lost
-// leases, a broker restart) ride the next tool result, once.
-server.setRequestHandler(CallToolRequestSchema, async (req) => appendNotices(await callTool(req), drainNotices()));
+// leases, a broker restart) ride the next tool result, once. The broker_notice
+// lines of every plugin result of this call are merged into its result.
+server.setRequestHandler(CallToolRequestSchema, async (req) => {
+  const [result, lines] = await callNotices.run(() => callTool(req));
+  return appendNotices(mergeBrokerNotice(result, lines), drainNotices());
+});
 
 async function callTool(req) {
   const { name, arguments: rawArgs = {} } = req.params;
@@ -575,24 +589,33 @@ async function callTool(req) {
 
 // ── Session teardown ──
 // An in-proc broker leader owns an httpServer with no free-running idle-reaper,
-// so it must not outlive THIS session. When the stdio transport ends, stop the
-// heartbeat and close the bound httpServer (if any) so the in-proc broker dies
-// with the session. A client session can become the leader later (it re-runs
-// the election when its broker dies), so bridge.httpServer is read here, at
-// teardown, not at startup. stopHeartbeat() also stops any further election.
+// so it must not outlive THIS session. When the stdio transport ends, leave the
+// broker (deregister: the other sessions see MEMBER_LEFT now and this
+// session's leases free at once; 500 ms cap), stop the heartbeat and close the
+// bound httpServer (if any) so the in-proc broker dies with the session. A
+// client session can become the leader later (it re-runs the election when its
+// broker dies), so bridge.httpServer is read here, at teardown, not at
+// startup. stopHeartbeat() also stops any further election.
 // Idempotent; safe in both modes.
-let teardownDone = false;
+let teardown = null;
 function teardownBridge() {
-  if (teardownDone) return;
-  teardownDone = true;
-  try { bridge.stopHeartbeat?.(); } catch {}
-  try { bridge.httpServer?.close?.(); } catch {}
+  if (!teardown) {
+    teardown = (async () => {
+      try { await bridge.deregister?.(); } catch {}
+      try { bridge.stopHeartbeat?.(); } catch {}
+      try { bridge.httpServer?.close?.(); } catch {}
+    })();
+  }
+  return teardown;
 }
+const exitAfterTeardown = () => { teardownBridge().finally(() => process.exit(0)); };
 
 const transport = new StdioServerTransport();
 // server.onclose is the SDK's public teardown hook — it fires when the stdio
-// transport closes (the host disconnects). Signals cover an external kill.
-server.onclose = teardownBridge;
-process.once("SIGINT", () => { teardownBridge(); process.exit(0); });
-process.once("SIGTERM", () => { teardownBridge(); process.exit(0); });
+// transport closes. The host closing stdin (it disconnects) and signals (an
+// external kill) end the process once teardown is done.
+server.onclose = () => { teardownBridge(); };
+process.once("SIGINT", exitAfterTeardown);
+process.once("SIGTERM", exitAfterTeardown);
+process.stdin.once("end", exitAfterTeardown);
 await server.connect(transport);

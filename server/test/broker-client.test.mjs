@@ -729,20 +729,30 @@ async function fakeBroker(state) {
       seen.push({ method: rq.method, url, body, headers: rq.headers });
       rs.setHeader("content-type", "application/json");
       const send = (j) => rs.end(JSON.stringify(j));
-      if (url === "/health") return send({ ok: true, role: "broker", proto: 1, brokerId: state.brokerId });
-      if (url === "/fe/register") return send({ ok: true, session_token: "st", brokerId: state.brokerId, label: body.label, tag: "a1b2c3" });
+      if (url === "/health") return send({ ok: true, role: "broker", proto: 1, brokerId: state.brokerId, features: state.features || ["shared-studio"] });
+      if (url === "/fe/register") return send({ ok: true, session_token: "st", brokerId: state.brokerId, label: body.label, tag: "a1b2c3", ...(state.created ? { created: true } : {}) });
       if (url === "/fe/heartbeat") {
+        if (state.hb401) { state.hb401 = false; rs.statusCode = 401; return send({ error: "unauthorized" }); }
         const notices = state.notices || [];
         state.notices = [];
-        return send({ ok: true, brokerId: state.brokerId, notices });
+        return send({ ok: true, brokerId: state.brokerId, notices, ...(state.hb || {}) });
       }
       if (url === "/session/submit") {
         if (state.hangSubmit) { state.onSubmit?.(); return undefined; } // never answers
+        if (state.resetSubmit) { rq.socket.destroy(); return undefined; } // the broker dies mid-command
         return send({ ok: true });
       }
-      if (url === "/session/join") return send({ ok: true, studio_id: "S1", role: "member" });
+      // studioGone: the studio has not polled the (new) broker yet.
+      const gone = () => send({ error: "UNKNOWN_TARGET", code: "UNKNOWN_TARGET" });
+      if (url === "/session/attach") {
+        if (state.studioGone) return gone();
+        if (state.attachBusy) return send({ error: "STUDIO_BUSY", code: "STUDIO_BUSY" });
+        return send({ ok: true, studio_id: body.target });
+      }
+      if (url === "/session/join") return state.studioGone ? gone() : send({ ok: true, studio_id: "S1", role: "member" });
       if (url === "/session/rename") return send({ ok: true, label: body.label, tag: "a1b2c3" });
       if (url === "/session/lease") {
+        if (state.studioGone) return gone();
         const taken = (state.taken || []).find((p) => body.paths.includes(p));
         if (taken) return send({ error: "LEASE_CONFLICT", code: "LEASE_CONFLICT", conflicts: [{ path: taken, held_by: { label: "Other", tag: "ffffff" }, lease_path: taken }] });
         return send({ ok: true, studio_id: "S1" });
@@ -877,6 +887,247 @@ test("after a broker restart the client replays name, join and leases, and queue
     await client.who();
     assert.deepEqual(fb.seen.slice(mark2).map((s) => s.url).filter((u) => u !== "/fe/heartbeat"), ["/fe/register", "/session/who"]);
     assert.deepEqual(client.drainNotices().map((n) => n.code), ["BROKER_RESTARTED"]);
+  } finally {
+    client.stopHeartbeat();
+    fb.close();
+  }
+});
+
+// ───────────────────────────────────────────────────────────────────────────
+// Review fixes (2026-11-09): thresholds + sweep (B1), broker feature flag (B8),
+// replay pending / owned / mirrored / after a drop (F1 F2 F3 F8), no resend (F4).
+// ───────────────────────────────────────────────────────────────────────────
+const { buildSpawnEnv } = mod;
+const sid = (n) => `5ee5ee00-0000-0000-0000-0000000001${String(n).padStart(2, "0")}`;
+const clientOn = (fb, n) => ensureBroker({ port: fb.port, host: "127.0.0.1", authToken: "", brandPrefix: "[t]", sessionId: sid(n) });
+const replayUrls = (fb, mark) => fb.seen.slice(mark).map((s) => s.url).filter((u) => u !== "/fe/heartbeat");
+
+test("B1: the spawn env carries ROBLOX_MCP_LEASE_IDLE_MS", () => {
+  const saved = process.env.ROBLOX_MCP_LEASE_IDLE_MS;
+  try {
+    process.env.ROBLOX_MCP_LEASE_IDLE_MS = "1234";
+    assert.equal(buildSpawnEnv({ port: 1, host: "127.0.0.1" }).ROBLOX_MCP_LEASE_IDLE_MS, "1234");
+    delete process.env.ROBLOX_MCP_LEASE_IDLE_MS;
+    assert.equal(buildSpawnEnv({ port: 1, host: "127.0.0.1" }).ROBLOX_MCP_LEASE_IDLE_MS, "");
+  } finally {
+    if (saved === undefined) delete process.env.ROBLOX_MCP_LEASE_IDLE_MS; else process.env.ROBLOX_MCP_LEASE_IDLE_MS = saved;
+  }
+});
+
+test("B1: the in-proc broker applies ROBLOX_MCP_LEASE_IDLE_MS and sweeps every 5 s until it closes", async () => {
+  const saved = process.env.ROBLOX_MCP_LEASE_IDLE_MS;
+  const realSetInterval = globalThis.setInterval, realClearInterval = globalThis.clearInterval;
+  const intervals = [];
+  const cleared = new Set();
+  globalThis.setInterval = (fn, ms, ...rest) => { const h = realSetInterval(fn, ms, ...rest); intervals.push({ fn, ms, h }); return h; };
+  globalThis.clearInterval = (h) => { cleared.add(h); return realClearInterval(h); };
+  process.env.ROBLOX_MCP_LEASE_IDLE_MS = "60";
+  const port = await freePort();
+  let client, poll;
+  try {
+    client = await ensureBroker({ port, host: "127.0.0.1", authToken: "", brandPrefix: "[t]", sessionId: sid(1) });
+    assert.equal(client.role, "inproc");
+    await client.register();
+    // One studio poll: the studio appears and the 1:1 auto-pair makes this session its owner.
+    poll = http.request({ host: "127.0.0.1", port, path: "/studio/poll", agent: false, headers: { "x-studio-id": "b1b1b1b10000400080000000000000b1", "x-studio-label": "B1" } });
+    poll.on("error", () => {});
+    poll.end();
+    let lease;
+    for (let i = 0; i < 100 && !(lease && lease.ok); i++) { await delayReal(20); lease = await client.leasePaths(["Workspace.A"], "b1"); }
+    assert.equal(lease.ok, true, JSON.stringify(lease));
+    await delayReal(150);
+    const w = await client.who();
+    assert.equal(w.leases.find((l) => l.path === "Workspace.A").live, false, "idle past 60 ms: the lease no longer blocks");
+
+    const sweep = intervals.find((i) => i.ms === 5_000);
+    assert.ok(sweep, "a 5 s sweep runs in the in-proc broker");
+    sweep.fn(); // one tick does not throw
+    client.stopHeartbeat();
+    const closed = new Promise((r) => client.httpServer.once("close", r));
+    poll.destroy();
+    client.httpServer.closeAllConnections();
+    client.httpServer.close();
+    await closed;
+    assert.ok(cleared.has(sweep.h), "closing the broker stops its sweep");
+  } finally {
+    globalThis.setInterval = realSetInterval;
+    globalThis.clearInterval = realClearInterval;
+    if (saved === undefined) delete process.env.ROBLOX_MCP_LEASE_IDLE_MS; else process.env.ROBLOX_MCP_LEASE_IDLE_MS = saved;
+    try { poll?.destroy(); client?.stopHeartbeat(); client?.httpServer?.close(); } catch {}
+  }
+});
+
+test("B8: a broker without the shared-studio feature: Shared Studio ops say BROKER_OUTDATED, status warns", async () => {
+  const state = { brokerId: "fb-b8", features: [] };
+  const fb = await fakeBroker(state);
+  const client = await clientOn(fb, 2);
+  try {
+    await client.register();
+    const mark = fb.seen.length;
+    for (const r of [await client.joinStudio("S1"), await client.renameSession("x"), await client.leasePaths(["Workspace.A"], "n"),
+      await client.releaseLeases(["Workspace.A"]), await client.who()]) {
+      assert.equal(r.code, "BROKER_OUTDATED");
+      assert.match(r.hint, /older roblox-mcp broker holds the port; close the old sessions or restart Claude Code/);
+    }
+    assert.deepEqual(replayUrls(fb, mark), [], "nothing was sent to the old broker");
+    assert.match((await client.getStatus()).warning, /older roblox-mcp broker/);
+  } finally {
+    client.stopHeartbeat();
+    fb.close();
+  }
+  const fb2 = await fakeBroker({ brokerId: "fb-b8b" });
+  const c2 = await clientOn(fb2, 3);
+  try {
+    assert.equal((await c2.getStatus()).warning, undefined, "a current broker: no warning");
+  } finally {
+    c2.stopHeartbeat();
+    fb2.close();
+  }
+});
+
+test("F4: a command whose connection resets is not resent: BROKER_RESTARTED, delivered unknown", async () => {
+  const state = { brokerId: "fb-f4", resetSubmit: true };
+  const fb = await fakeBroker(state);
+  const client = await clientOn(fb, 4);
+  try {
+    await client.register();
+    const r = await client.submit("set_properties", { items: [] }, 1_000);
+    assert.equal(r.code, "BROKER_RESTARTED");
+    assert.equal(r.delivered, "unknown");
+    assert.match(r.hint, /studio who \/ explore before retrying/);
+    assert.equal(fb.seen.filter((s) => s.url === "/session/submit").length, 1, "sent once, never resent");
+    const f = await client.fanoutSubmit("get_tree", {}, 1_000);
+    assert.equal(f.fanout, true);
+    assert.equal(f.code, "BROKER_RESTARTED");
+    // The client re-elected, so the next command goes through.
+    state.resetSubmit = false;
+    assert.equal((await client.submit("get_tree", {}, 1_000)).ok, true);
+  } finally {
+    client.stopHeartbeat();
+    fb.close();
+  }
+});
+
+test("F1: a replay whose studio is not back yet stays pending, retries on heartbeats, then gives up after 60 s", async () => {
+  const state = { brokerId: "fb-f1a" };
+  const fb = await fakeBroker(state);
+  const client = await clientOn(fb, 5);
+  try {
+    await client.register();
+    await client.joinStudio("Place1");
+    await client.leasePaths(["Workspace.A"], "hud");
+    client.drainNotices();
+    // Restart before the plugin polled the new broker.
+    state.brokerId = "fb-f1b";
+    state.studioGone = true;
+    await client.heartbeat();
+    await client.submit("get_tree", {}, 1_000); // not blocked by the pending replay
+    assert.deepEqual(client.drainNotices(), [], "nothing is reported while the studio may still come back");
+    // The plugin polls again: the next heartbeat finishes the replay.
+    state.studioGone = false;
+    const mark = fb.seen.length;
+    await client.heartbeat();
+    assert.deepEqual(replayUrls(fb, mark), ["/session/join", "/session/lease"]);
+    const notes = client.drainNotices();
+    assert.deepEqual(notes.map((n) => n.code), ["BROKER_RESTARTED"]);
+    assert.match(notes[0].message, /restored join S1, 1 lease/);
+
+    // Another restart, and the studio never comes back: after 60 s the replay fails.
+    state.brokerId = "fb-f1c";
+    state.studioGone = true;
+    mock.timers.enable({ apis: ["Date"], now: Date.now() });
+    try {
+      await client.heartbeat();
+      assert.deepEqual(client.drainNotices(), []);
+      mock.timers.tick(61_000);
+      await client.heartbeat();
+    } finally { mock.timers.reset(); }
+    const lost = client.drainNotices();
+    assert.deepEqual(lost.map((n) => n.code), ["BROKER_RESTARTED", "LEASE_LOST"]);
+    assert.match(lost[0].message, /could not restore join S1 \(UNKNOWN_TARGET\)/);
+    assert.equal(lost[1].path, "Workspace.A");
+  } finally {
+    client.stopHeartbeat();
+    fb.close();
+  }
+});
+
+test("F1: a self-detach while the replay waits cancels it", async () => {
+  const state = { brokerId: "fb-f1d" };
+  const fb = await fakeBroker(state);
+  const client = await clientOn(fb, 8);
+  try {
+    await client.register();
+    await client.joinStudio("Place1");
+    state.brokerId = "fb-f1e";
+    state.studioGone = true;
+    await client.heartbeat();
+    await client.detachStudio();
+    state.studioGone = false;
+    const mark = fb.seen.length;
+    await client.heartbeat();
+    assert.deepEqual(replayUrls(fb, mark), [], "nothing is rejoined after the session left");
+  } finally {
+    client.stopHeartbeat();
+    fb.close();
+  }
+});
+
+test("F2+F3: heartbeats mirror the broker (owned studio, pruned leases); a replay attaches the owned studio first", async () => {
+  const state = { brokerId: "fb-f2a" };
+  const fb = await fakeBroker(state);
+  const client = await clientOn(fb, 6);
+  try {
+    await client.register();
+    await client.leasePaths(["Workspace.A", "Workspace.B"], "arena");
+    // Auto-paired by the broker; Workspace.B was revoked there.
+    state.hb = { paired_studio_id: "S1", joined_studio_id: null, my_leases: [{ studio_id: "S1", path: "Workspace.A", note: "arena", live: true }] };
+    await client.heartbeat();
+    client.drainNotices();
+    state.hb = null;
+    state.brokerId = "fb-f2b";
+    const mark = fb.seen.length;
+    await client.heartbeat();
+    await client.submit("get_tree", {}, 1_000);
+    assert.deepEqual(replayUrls(fb, mark), ["/fe/register", "/session/attach", "/session/lease", "/session/submit"]);
+    const by = (u) => fb.seen.slice(mark).filter((s) => s.url === u).map((s) => s.body);
+    assert.equal(by("/session/attach")[0].target, "S1", "ownership is restored with attach, not join");
+    assert.deepEqual(by("/session/lease").map((b) => b.paths), [["Workspace.A"]], "the revoked lease is not replayed");
+    assert.match(client.drainNotices()[0].message, /restored pair S1, 1 lease/);
+
+    // Someone else took the studio meanwhile: stay as a member.
+    state.brokerId = "fb-f2c";
+    state.attachBusy = true;
+    const mark2 = fb.seen.length;
+    await client.heartbeat();
+    await client.who();
+    assert.deepEqual(replayUrls(fb, mark2), ["/fe/register", "/session/attach", "/session/join", "/session/lease", "/session/who"]);
+    assert.match(client.drainNotices()[0].message, /restored join S1, 1 lease\(s\); could not restore pair S1 \(STUDIO_BUSY\)/);
+  } finally {
+    client.stopHeartbeat();
+    fb.close();
+  }
+});
+
+test("F8: a re-register on the same broker that created the session anew replays join and leases", async () => {
+  const state = { brokerId: "fb-f8" };
+  const fb = await fakeBroker(state);
+  const client = await clientOn(fb, 7);
+  try {
+    await client.register();
+    await client.joinStudio("Place1");
+    await client.leasePaths(["Workspace.A"], "hud");
+    client.drainNotices();
+    // The broker dropped the session (missed heartbeats): its token is gone.
+    state.hb401 = true;
+    state.created = true;
+    const mark = fb.seen.length;
+    await client.heartbeat();
+    await client.who();
+    assert.deepEqual(replayUrls(fb, mark), ["/fe/register", "/session/join", "/session/lease", "/session/who"]);
+    const notes = client.drainNotices();
+    assert.deepEqual(notes.map((n) => n.code), ["BROKER_RESTARTED"]);
+    assert.match(notes[0].message, /had dropped this session; restored join S1, 1 lease/);
   } finally {
     client.stopHeartbeat();
     fb.close();
