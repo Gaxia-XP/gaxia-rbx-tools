@@ -10,7 +10,7 @@
 //
 // Needs `luau-lsp` on PATH (or LUAU_LSP=<path>). CI pins luau-lsp and the
 // definitions file to the same release (.github/workflows/ci.yml, job `plugin`).
-import { readFileSync, writeFileSync, existsSync } from "node:fs";
+import { readFileSync, writeFileSync, existsSync, readdirSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -75,3 +75,23 @@ if (added.length) {
 }
 console.log(`type check: no new diagnostics (${found.length} known)` +
   (fixed ? `; ${fixed} baseline entr${fixed === 1 ? "y is" : "ies are"} gone, run with --update to shrink the baseline` : ""));
+
+// The pathfinder core (plugin/pathfinder/*.luau, --!strict) has no baseline: any diagnostic there fails.
+const coreDir = join(here, "..", "pathfinder");
+const coreFiles = readdirSync(coreDir).filter((n) => n.endsWith(".luau")).sort().map((n) => join(coreDir, n));
+const c = spawnSync(
+  process.env.LUAU_LSP || "luau-lsp",
+  ["analyze", "--platform=roblox", `--definitions=@roblox=${defs}`, ...coreFiles],
+  { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
+);
+const coreFound = `${c.stdout}\n${c.stderr}`.replace(/\r\n/g, "\n").split("\n").filter((l) => /\(\d+,\d+\): \w+: /.test(l));
+if (c.error || (c.status !== 0 && coreFound.length === 0)) {
+  console.error(`luau-lsp failed on plugin/pathfinder without diagnostics:\n${c.error ? c.error.message : ""}${c.stdout}${c.stderr}`);
+  process.exit(2);
+}
+if (coreFound.length) {
+  console.error(`${coreFound.length} type diagnostic(s) in plugin/pathfinder:`);
+  for (const l of coreFound) console.error(`  ${l.trim()}`);
+  process.exit(1);
+}
+console.log(`type check: plugin/pathfinder clean (${coreFiles.length} files)`);

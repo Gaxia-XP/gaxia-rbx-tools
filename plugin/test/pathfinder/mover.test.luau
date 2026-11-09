@@ -1,0 +1,50 @@
+-- The character model (Mover.luau): settings, rig numbers from the facts note, the speed-dependent overhang.
+local H = require("./harness")
+local Mover = require("../../pathfinder/Mover")
+local Physics = require("../../pathfinder/Physics")
+local check, near = H.check, H.near
+
+local m = Mover.new({ overhang = 1.5, ledgeBonus = 0.5, bodyWidth = 2, bodyBottom = 2, bodyHeight = 5, stepHeight = 2 })
+
+-- the place's settings
+local jp = Mover.new({ useJumpPower = true, jumpPower = 50 })
+check("JumpPower 50 is the jump speed", near(jp.jumpSpeed, 50), jp.jumpSpeed)
+check("JumpPower 50 rises 6.371", near(Physics.rise(jp), 6.371), Physics.rise(jp))
+check("JumpPower 50 travels 8.155 flat", near(Physics.travel(jp, 0), 8.155), Physics.travel(jp, 0))
+check("WalkSpeed 24 travels 13.004 flat", near(Physics.travel(Mover.new({ walkSpeed = 24 }), 0), 13.004))
+check("gravity 98.1 travels 12.26 flat", near(Physics.travel(Mover.new({ gravity = 98.1 }), 0), 12.26))
+
+-- describe: the numbers echoed to the agent
+local d = Mover.describe(m)
+check("describe real limit", d.real_limit_flat == 10.2, d.real_limit_flat)
+check("describe crew line", d.crew_line_flat == 6.9, d.crew_line_flat)
+check("describe rig", d.rig == "R15", d.rig)
+check("describe jump height is the rise", d.jump_height == 7.2, d.jump_height)
+check("describe highest ledge is the real rise", d.highest_ledge == 7.7, d.highest_ledge)
+check("describe walk speed, gravity, step", d.walk_speed == 16 and d.gravity == 196.2 and d.step_height == 2)
+
+-- rigs (F4, F11)
+local r15 = Mover.new({})
+check("R15 body from RIGS", r15.bodyWidth == Mover.RIGS.R15.bodyWidth and r15.bodyWidth == 2.11, r15.bodyWidth)
+check("R15 body box", r15.bodyBottom == 1.98 and r15.bodyHeight == 4.0 and r15.stepHeight == 2.0 and r15.ledgeBonus == 1.8)
+check("R15 overhang at 16", near(r15.overhang, 2.58), r15.overhang)
+check("walkable slope is capped at 65 under MaxSlopeAngle 89", r15.maxSlope == 65, r15.maxSlope)
+check("air acceleration 100", r15.airAccel == 100, r15.airAccel)
+check("R15 real limit flat matches F11's 11.25", near(Physics.realLimit(r15, 0), 11.249), Physics.realLimit(r15, 0))
+local fast = Mover.new({ walkSpeed = 24 })
+check("R15 overhang at 24", near(fast.overhang, 4.50), fast.overhang)
+check("R15 real limit at 24 matches F11's 17.5", near(Physics.realLimit(fast, 0), 17.504), Physics.realLimit(fast, 0))
+check("R15 overhang at 20 is on the line", near(Mover.new({ walkSpeed = 20 }).overhang, 3.54), Mover.new({ walkSpeed = 20 }).overhang)
+check("overhang never below 0", Mover.new({ walkSpeed = 4 }).overhang == 0, Mover.new({ walkSpeed = 4 }).overhang)
+local r6 = Mover.new({ rig = "R6" })
+check("R6 rig", r6.rig == "R6" and r6.bodyHeight == 5 and r6.bodyWidth == 2 and r6.ledgeBonus == 3.6)
+check("R6 overhang at 16", near(r6.overhang, 2.08), r6.overhang)
+check("R6 overhang at 24", near(Mover.new({ rig = "R6", walkSpeed = 24 }).overhang, 4.00))
+
+-- explicit numbers win
+check("a given overhang stays constant", Mover.new({ overhang = 1.5, walkSpeed = 24 }).overhang == 1.5)
+check("a lower MaxSlopeAngle wins", Mover.new({ maxSlope = 30 }).maxSlope == 30)
+check("a given walk slope is used", Mover.new({ walkSlope = 50 }).maxSlope == 50)
+check("unset body numbers come from the rig", Mover.new({ rig = "R6", bodyWidth = 3 }).bodyHeight == 5)
+
+H.done()
