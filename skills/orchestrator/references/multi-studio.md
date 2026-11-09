@@ -7,7 +7,7 @@ A single session + single Studio **auto-pairs** with zero config. Read this only
 ## Inspect and control pairing
 
 - `studio list` — every studio + session + pairing (`origin:"auto"|"manual"`) + active claims.
-- `studio status` — the connection, the plugin version, this session's pairing and claims. In a shared Studio also `you`, `members`, `my_leases`, `play`.
+- `studio status` — the connection, the plugin version, this session's pairing and claims. In a shared Studio also `you`, `members`, `my_leases`, `play`. Not paired or joined yet: with one live Studio it shows that Studio with `origin: "unpaired"`, its `owner`, `members` and `shared`, and a `hint` (`studio join studio:"<label>"`); with several, `candidates` lists each one's `studio_id`, `label`, `owner` and `members`.
 - `studio attach { studio, claim? }` — manual pairing when auto-1:1 doesn't fire (≥2 studios or ≥2 sessions). `studio` is a studioId or studio label. `claim.mode`: `"soft"` (advisory, warns others) or `"exclusive"`.
 - `studio detach { studio? }` — drop this session's pairing or membership and release its claim and leases.
 - `studio join { studio }` — work in a Studio another session owns, as a member (below). On a Studio with no owner it pairs you.
@@ -15,7 +15,7 @@ A single session + single Studio **auto-pairs** with zero config. Read this only
 - `studio lease { paths, note? }` / `studio release { paths?, force? }` — reserve or free the subtrees you will change.
 - `studio who` — the owner, members, leases, running playtest, queue and the last changes in the Studio.
 
-Each Studio window gets a fresh `studio_id` per plugin load, so two windows on one machine are distinct studios. Each window's **Roblox MCP** panel (toolbar button) lets the user pick / switch / disconnect which session drives it.
+Each Studio window gets a fresh `studio_id` per plugin load, so two windows on one machine are distinct studios. Each window's **Roblox MCP** panel (toolbar button) lets the user pick / switch / disconnect which session drives it. **Disconnect** removes that session from the Studio entirely: it is no longer owner or member, and its leases, claim and playtest ownership there are freed.
 
 ## Route a single call
 
@@ -33,16 +33,18 @@ Without `studio_target`, a call goes to the studio pinned by `ROBLOX_MCP_TARGET`
 | `NO_TARGET` | Not paired, and auto-pairing is ambiguous | `studio list`, then `studio attach`, or the `hint`'s `studio join` when the only Studio has an owner |
 | `AMBIGUOUS_TARGET` | The target matched several studios (`candidates` lists them) | Use a studioId or a longer label |
 | `UNKNOWN_TARGET` | Nothing matched | `studio list` for the live ids and labels |
-| `PAIR_TARGET_GONE` | Your paired Studio closed or stopped polling | `studio attach` to another one |
-| `JOIN_TARGET_GONE` | The Studio you joined closed (`candidates` lists the live ones) | `studio join` one of them |
+| `PAIR_TARGET_GONE` | Your paired Studio closed or stopped polling (`candidates` lists the live ones) | `studio attach` to another one |
+| `JOIN_TARGET_GONE` | The Studio you joined closed or stopped polling (`candidates` lists the live ones) | `studio join` one of them |
 | `STUDIO_BUSY` | `studio attach` hit a Studio paired to another session | `studio join` it to work alongside the owner (below), or pick another Studio. `studio detach` with a `studio` force-frees one; use it only when the user asks. |
 | `STUDIO_LOCKED` | Another session holds an exclusive claim | Wait for the claim's TTL (at most 10 min) or use another Studio |
 | `STUDIO_STALE` | That Studio stopped polling (closed, frozen, or paused in its panel); nothing was sent | `studio status`; ask the user to check Studio or press **Resume** in the **Roblox MCP** panel |
 | `FANOUT_NOT_ALLOWED` | `studio_target: "all"` with a playtest start/run/stop or undo/redo | Send it to one Studio |
 | `QUEUE_TIMEOUT` (`delivered: false`) | It waited in the Studio's queue too long and never reached Studio; `busy_with` names what held the queue | Safe to send again once `studio who` shows the queue moving |
-| `TIMEOUT` with `delivered: true` | It reached Studio and may still finish | Check with `studio who` (`in_flight`, `recent`) or `explore` before you retry; never resend blindly |
+| `TIMEOUT` with `delivered: true` | It reached Studio and may still finish | Check with `studio who` (`in_flight`, `recent`) or `explore` before you retry; never resend blindly. While Studio may still run it, `in_flight` keeps it with `timed_out: true`; `recent` shows its real outcome when it ends, or `outcome unknown` when Studio never answered. |
 | `BROKER_TIMEOUT` (`delivered: "unknown"`) | The MCP server stopped waiting for the broker; the command may or may not have run | `studio who` before you retry |
-| `NO_BROKER` | The broker connection dropped | Rerun the tool |
+| `NO_BROKER` | The broker connection dropped | `studio who` / `studio status` first; resend only if the change is absent |
+| `BROKER_RESTARTED` (`delivered: "unknown"`) | The broker went away after the command was sent; it may or may not have reached Studio | `studio who` / `explore` to check whether the change landed before you retry |
+| `BROKER_OUTDATED` | An older roblox-mcp broker holds the port and has no Shared Studio, so `studio join`/`name`/`lease`/`release`/`who` can't work (`studio status` shows a warning) | Tell the user: close the old sessions or restart Claude Code |
 
 Studio also loads the plugin into a running play test. If a Play-only action reports Edit mode while a test runs, check `studio list` for the play session's studio and pass it as `studio_target`.
 
@@ -55,14 +57,16 @@ Two or more Claude Code sessions can work in the same Studio window. The session
 **Who is who.** Every session shows as a label and a tag, for example `roblox-mcp · Otter #a1b2c3`: in `status`, `list`, `who`, notices, errors (`held_by`), Studio's undo history and the plugin panel. The default label is `<folder> · <Handle>`, the Handle a word picked from your Claude Code session id; `studio name` or `ROBLOX_MCP_SESSION_NAME` replaces it, and a label another live session has gets ` 2`. The tag is the first 6 hex characters of the broker session id and never changes. The id is keyed by `CLAUDE_CODE_SESSION_ID` (Claude Code sets it), so two sessions in one folder are told apart and a resumed session keeps its id; without it, one per working folder. Subagents run through their parent's MCP server: they share its identity, leases and undo steps, so the orchestrator keeps them apart (separate roots, no undo or Play while siblings edit).
 
 **Flow.**
-1. `studio status`. When it shows `members` or `shared: true`, or `studio attach` returns `STUDIO_BUSY`, follow these steps. Not in that Studio yet: `studio join studio=<label or id>`.
+1. `studio status`. When it shows `members` or `shared: true`, or `origin: "unpaired"` with an `owner` and a join `hint`, or `studio attach` returns `STUDIO_BUSY`, follow these steps. Not in that Studio yet: `studio join studio=<label or id>`.
 2. `studio name name=<your task>` (for example `HUD UI`), so the others and the user can tell you apart.
 3. `studio who`: owner, members, leases (`held_by`, `note`, `idle_ms`), the running playtest, queue and the last 10 changes.
 4. `studio lease paths=[…] note=<what you are doing>` on the roots you will change, as narrow as your work: `StarterGui.HUD`, not `StarterGui`. All or nothing; at most 32. A lease lasts 10 minutes without a write under it (`ROBLOX_MCP_LEASE_IDLE_MS`); a write under it or leasing it again refreshes it.
 5. Work. A write outside your leases goes through with the notice `UNLEASED_WRITE`: lease that root. `script run` code can change anything; in a shared Studio its result lists the others' leases as `FOREIGN_LEASES`: keep your code out of them.
 6. `studio release` (no `paths` = all of yours) when done; `studio detach` leaves the Studio.
 
-**Notices.** Results in a shared Studio carry `broker_notice`: what other sessions changed since your last call, `PLAYTEST_RUNNING`, `UNLEASED_WRITE`, `FOREIGN_LEASES`, `TARGETING_SHARED_STUDIO`. The next result after an event carries `notices`: `MEMBER_JOINED`, `MEMBER_LEFT`, `PAIR_TAKEN` (you are a member now), `PAIR_FREED`, `STUDIO_GONE`, `LEASE_REVOKED`, `LEASE_BROKEN`, `BROKER_RESTARTED`, `LEASE_LOST`. Read both. When one names a path you are working in, run `studio who` and read it again before your next write there. After `LEASE_LOST`, `LEASE_REVOKED` or `LEASE_BROKEN`, lease again before you write.
+**Notices.** Results in a shared Studio carry `broker_notice`: what other sessions changed since your last call, `PLAYTEST_RUNNING`, `UNLEASED_WRITE`, `FOREIGN_LEASES`, `TARGETING_SHARED_STUDIO`. The next result after an event carries `notices`: `MEMBER_JOINED`, `MEMBER_LEFT`, `PAIR_TAKEN` (you are a member now), `PAIR_FREED`, `STUDIO_GONE`, `LEASE_REVOKED`, `LEASE_BROKEN`, `BROKER_RESTARTED`, `LEASE_LOST`. Read both. When one names a path you are working in, run `studio who` and read it again before your next write there. After `LEASE_LOST`, `LEASE_REVOKED` or `LEASE_BROKEN`, lease again before you write. `studio who` lists in `recent` another session's command whose outcome is unknown (it timed out and Studio never answered): check the path it names before you build on it.
+
+**Broker restarts.** When the session hosting the broker exits, another session hosts a new one. Your MCP server then restores your label, the Studio you own (as its owner again), the Studio you joined and your leases by itself; while that Studio hasn't reconnected yet it keeps retrying for up to 60 s. `BROKER_RESTARTED` lists what it restored, and `LEASE_LOST` (or `BROKER_RESTARTED` naming what it could not restore) means part of it failed: `studio who`, then join or lease again. Playtest ownership is not restored.
 
 **Rules.**
 - Start a playtest only when `studio who` shows no `play`. Only the session that started a test can stop it or start another (`PLAYTEST_OWNED`). Others' edits during a test go to the Edit place, and the test doesn't see them.
@@ -95,7 +99,7 @@ These env vars are read when the MCP server starts, so set them in the shell tha
 | `ROBLOX_MCP_TARGET` | Pin one studio (by id/label) for ALL of this session's calls |
 | `ROBLOX_MCP_TOOLSETS` | Expose only some tools: tool names (`studio`, `explore`, `instance`, `build`, `terrain`, `environment`, `script`, `ui`, `animation`, `vfx`, `audio`, `asset`, `mesh`, `playtest`, `view`, `design`, `monetize`) or presets (`core` = studio, explore, instance, script, view, playtest; `world` = + build, terrain, environment, asset, mesh; `art` = + ui, animation, vfx, audio, asset, mesh, design), comma-separated. Default `all`; `studio` is always on. |
 | `ROBLOX_MCP_SESSION_NAME` | Overrides this session's display label (default `<folder> · <Handle>`) |
-| `ROBLOX_MCP_LEASE_IDLE_MS` | A lease lapses after this long without a write under it (default `600000`, 10 min). Read by the broker, so set it in the shell of the session that hosts it. |
+| `ROBLOX_MCP_LEASE_IDLE_MS` | A lease lapses after this long without a write under it (default `600000`, 10 min). Set it in the shell that starts Claude Code: any session may end up hosting the broker, and whichever hosts it applies it. |
 | `ROBLOX_MCP_REQUIRE_EXPLICIT_PAIR` | `=1` disables auto-1:1 pairing; sessions must call `studio attach` |
 | `ROBLOX_MCP_BROKER_IDLE_MS` | Broker self-exits after this long fully idle (default `90000`) |
 | `ROBLOX_MCP_ALLOW_TOKENLESS` | `=1` opts out of the machine-token default |
@@ -109,4 +113,4 @@ These env vars are read when the MCP server starts, so set them in the shell tha
 
 `BLENDER_WORKSPACE_DIR` is read by the Blender add-on, not the MCP server, so set it in Blender's environment. It is the root for relative export paths (default `%LOCALAPPDATA%/Roblox-MCP/blender`).
 
-Health probe: `GET http://127.0.0.1:8765/health` returns `{ ok, role:"broker", proto:1, brokerId }`.
+Health probe: `GET http://127.0.0.1:8765/health` returns `{ ok, role:"broker", proto:1, brokerId, features:["shared-studio"] }`. A broker without `"shared-studio"` is an older one: Shared Studio actions return `BROKER_OUTDATED` until it exits.
