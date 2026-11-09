@@ -5,6 +5,7 @@
 -- only the missing slices (its span grows). Water ends a column for good.
 local World = require("./World")
 local Mover = require("./Mover")
+local Geometry = require("./Geometry")
 
 type World = World.World
 type Ref = World.Ref
@@ -77,12 +78,62 @@ function Surfaces.scan(
 	local cell = scan.area.cell
 	local walkable = math.cos(math.rad(m.maxSlope)) - 1e-6
 	-- the body's box starts just above a step: a riser no higher than a step beside the spot is under the body
-	-- (the character steps up it), not in its way
+	-- (the character steps up it), not in its way. On a slope it starts above the slope's highest point under
+	-- it, whichever way the slope faces
 	local clearBottom = math.max(m.bodyBottom, m.stepHeight) + 0.05
 	local clearHeight = m.bodyHeight - clearBottom
 	local clearSize = vector.create(m.bodyWidth, clearHeight, m.bodyWidth)
+	local function clearAbove(x: number, py: number, z: number, normal: vector): Ref?
+		local bottom = clearBottom
+		if normal.y < 0.999 then
+			bottom = math.min(math.max(bottom, Geometry.slopeRise(normal, m.bodyWidth / 2) + 0.05), m.bodyHeight - 0.5)
+		end
+		if bottom == clearBottom then
+			return world:clear(vector.create(x, py + clearBottom + clearHeight / 2, z), clearSize)
+		end
+		return world:clear(
+			vector.create(x, py + (bottom + m.bodyHeight) / 2, z),
+			vector.create(m.bodyWidth, m.bodyHeight - bottom, m.bodyWidth)
+		)
+	end
 	local hazardHeight = m.bodyHeight + 0.05
 	local hazardSize = vector.create(m.bodyWidth, hazardHeight, m.bodyWidth)
+
+	-- A walkable floor hit at (x, z): a new spot, unless a kill part touches the body there (or lies on, or
+	-- flush with, the floor: it takes the spot) or the body isn't clear above it.
+	local function spotAt(hit: World.Hit, x: number, z: number, col: number, row: number): number?
+		local py = hit.position.y
+		local hazard = world:hazardAt(vector.create(x, py - 0.05 + hazardHeight / 2, z), hazardSize)
+		if hazard then
+			if hazard ~= hit.ref then
+				local seen = scan.pairSeen[hit.ref]
+				if not seen then
+					seen = {}
+					scan.pairSeen[hit.ref] = seen
+				end
+				if not seen[hazard] then
+					seen[hazard] = true
+					table.insert(scan.hazardPairs, { floor = hit.ref, hazard = hazard })
+				end
+			end
+			return nil
+		end
+		if clearAbove(x, py, z, hit.normal) ~= nil then
+			return nil
+		end
+		local id = #scan.spots + 1
+		scan.spots[id] = {
+			id = id,
+			pos = hit.position,
+			normal = hit.normal,
+			ref = hit.ref,
+			col = col,
+			row = row,
+			course = isCourse(hit.ref),
+		}
+		table.insert(added, id)
+		return id
+	end
 
 	-- Cast one column from `top` down to `bottom`: the new spot ids (top first), and whether water ended it.
 	local function castSlice(x: number, z: number, col: number, row: number, top: number, bottom: number): ({ number }, boolean)
@@ -104,34 +155,9 @@ function Surfaces.scan(
 			if keep and hit.normal.y >= walkable and not keep(hit.ref) then
 				scan.skipped += 1
 			elseif hit.normal.y >= walkable then
-				local py = hit.position.y
-				-- a kill part touching the body, or lying on (or flush with) the floor, takes the spot
-				local hazard = world:hazardAt(vector.create(x, py - 0.05 + hazardHeight / 2, z), hazardSize)
-				if hazard then
-					if hazard ~= hit.ref then
-						local seen = scan.pairSeen[hit.ref]
-						if not seen then
-							seen = {}
-							scan.pairSeen[hit.ref] = seen
-						end
-						if not seen[hazard] then
-							seen[hazard] = true
-							table.insert(scan.hazardPairs, { floor = hit.ref, hazard = hazard })
-						end
-					end
-				elseif world:clear(vector.create(x, py + clearBottom + clearHeight / 2, z), clearSize) == nil then
-					local id = #scan.spots + 1
-					scan.spots[id] = {
-						id = id,
-						pos = hit.position,
-						normal = hit.normal,
-						ref = hit.ref,
-						col = col,
-						row = row,
-						course = isCourse(hit.ref),
-					}
+				local id = spotAt(hit, x, z, col, row)
+				if id then
 					table.insert(ids, id)
-					table.insert(added, id)
 				end
 			end
 			y = hit.position.y - 0.05
@@ -184,6 +210,42 @@ function Surfaces.scan(
 				if sinceYield >= YIELD_EVERY then
 					sinceYield = 0
 					world:yield()
+				end
+			end
+		end
+	end
+
+	-- Floors narrower than two cells (beams): a column's centre can miss them, so each is also cast along its
+	-- top's centre line, a point per cell of its length, into the columns the points fall in.
+	for _, t in world:thinFloors(area.min, area.max, 2 * cell) do
+		if not keep or keep(t.ref) then
+			local line = t.to - t.from
+			local n = math.max(1, math.ceil(vector.magnitude(Geometry.flat(line)) / cell))
+			for i = 0, n do
+				local p = t.from + line * (i / n)
+				local col, row = math.floor(p.x / cell), math.floor(p.z / cell)
+				local ids = scan.columns[Surfaces.key(col, row)]
+				if ids and col >= c0 and col <= c1 and row >= r0 and row <= r1 and p.y >= yLo and p.y <= yHi then
+					local hit = world:castDown(vector.create(p.x, p.y + 0.5, p.z), 1)
+					local known = false
+					for _, id in ids do
+						local s = scan.spots[id]
+						known = known or (hit ~= nil and s.ref == hit.ref and math.abs(s.pos.y - hit.position.y) < 0.1)
+					end
+					if hit and hit.ref == t.ref and not hit.water and hit.normal.y >= walkable and not known then
+						local id = spotAt(hit, p.x, p.z, col, row)
+						if id then
+							-- top first
+							local at = #ids + 1
+							for k, other in ids do
+								if scan.spots[other].pos.y < hit.position.y then
+									at = k
+									break
+								end
+							end
+							table.insert(ids, at, id)
+						end
+					end
 				end
 			end
 		end

@@ -26,9 +26,8 @@ export type Options = {
 	goal: vector?, -- the heuristic: flat distance to it, less goalRadius, over walkSpeed (none: 0)
 	goalRadius: number?,
 	expand: ((id: number) -> boolean)?, -- runs before a spot's edges are read; true when it scanned
+	floorOk: ((ref: any) -> boolean)?, -- the floors a jump's edges count (Arc.check); none: every floor
 }
-
-local YIELD_POPS = 256
 
 -- `base` is the cost before the edge (with any off-course extra), so a verified edge re-prices it.
 type Entry = { f: number, g: number, base: number, state: number, prev: number, edge: Edge? }
@@ -119,7 +118,7 @@ function Search.run(
 			return ok
 		end
 		stats.checked += 1
-		local v = Arc.check(world, m, graph.scan, edge)
+		local v = Arc.check(world, m, graph.scan, edge, opts.floorOk)
 		if v then
 			local row = passed[edge.from] or {}
 			passed[edge.from] = row
@@ -181,19 +180,16 @@ function Search.run(
 		end
 	end
 
-	local pops = 0
 	while true do
 		local e = pop(heap)
 		if not e then
 			break
 		end
-		pops += 1
-		if pops % YIELD_POPS == 0 then
-			world:yield()
-			if world:now() > opts.deadline then
-				stats.stopped = "time"
-				return nil, stats, reached
-			end
+		-- every pop: one may check a jump (dozens of casts); the world's yield waits a frame only when it's due
+		world:yield()
+		if world:now() > opts.deadline then
+			stats.stopped = "time"
+			return nil, stats, reached
 		end
 		if not settled[e.state] then
 			local edge = e.edge

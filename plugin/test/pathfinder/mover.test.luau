@@ -36,6 +36,10 @@ check("R15 overhang at 24", near(fast.overhang, 4.50), fast.overhang)
 check("R15 real limit at 24 matches F11's 17.5", near(Physics.realLimit(fast, 0), 17.504), Physics.realLimit(fast, 0))
 check("R15 overhang at 20 is on the line", near(Mover.new({ walkSpeed = 20 }).overhang, 3.54), Mover.new({ walkSpeed = 20 }).overhang)
 check("overhang never below 0", Mover.new({ walkSpeed = 4 }).overhang == 0, Mover.new({ walkSpeed = 4 }).overhang)
+-- above 24 the line isn't measured (final review I8): the overhang stays at the 24 value, so a fast
+-- character's limit isn't stretched by a guess
+check("R15 overhang above 24 stays at the 24 value", near(Mover.new({ walkSpeed = 50 }).overhang, 4.50), Mover.new({ walkSpeed = 50 }).overhang)
+check("R6 overhang above 24 stays at the 24 value", near(Mover.new({ rig = "R6", walkSpeed = 40 }).overhang, 4.00))
 local r6 = Mover.new({ rig = "R6" })
 check("R6 rig", r6.rig == "R6" and r6.bodyHeight == 5 and r6.bodyWidth == 2 and r6.ledgeBonus == 3.6)
 check("R6 overhang at 16", near(r6.overhang, 2.08), r6.overhang)

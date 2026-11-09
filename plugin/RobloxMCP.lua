@@ -2401,7 +2401,7 @@ type EdgeKind = Graph.EdgeKind
 local Arc = {}
 
 export type Why = {
-	kind: "far" | "high" | "blocked" | "hazard",
+	kind: "far" | "high" | "blocked" | "hazard" | "nojump",
 	gap: number?,
 	dh: number?,
 	limit: number?,
@@ -2418,14 +2418,18 @@ local PROBE = vector.create(0.1, 0.1, 0.1)
 -- Does the floor continue at height y0 under (x, z)? The probe sits stepHeight + 0.5 above y0: inside a
 -- solid there means a wall (a cast from inside would pass through it), else the floor below must be within
 -- stepHeight of y0, with no hazard touching a body standing there (Surfaces' hazard box: a kill strip
--- lying on the floor ends it).
-local function floorAt(world: World, m: Mover, x: number, z: number, y0: number): boolean
+-- lying on the floor ends it). `floorOk`, when given, says which refs count as floor (the course-first pass:
+-- the course's, so a floor off the course doesn't bridge a gap on it).
+local function floorAt(world: World, m: Mover, x: number, z: number, y0: number, floorOk: ((Ref) -> boolean)?): boolean
 	local origin = vector.create(x, y0 + m.stepHeight + 0.5, z)
 	if world:clear(origin, PROBE) ~= nil then
 		return false
 	end
 	local hit = world:castDown(origin, 2 * m.stepHeight + 0.5)
 	if hit == nil or hit.water or math.abs(hit.position.y - y0) > m.stepHeight then
+		return false
+	end
+	if floorOk and not floorOk(hit.ref) then
 		return false
 	end
 	local height = m.bodyHeight + 0.05
@@ -2435,12 +2439,20 @@ end
 
 -- The last point from p along u (at most `limit` studs) where the floor continues at y0, to EDGE_BISECT,
 -- and whether the floor ended within the limit (false: it runs on at least as far as the other spot).
-local function edgeFrom(world: World, m: Mover, p: vector, u: vector, limit: number, y0: number): (vector, boolean)
+local function edgeFrom(
+	world: World,
+	m: Mover,
+	p: vector,
+	u: vector,
+	limit: number,
+	y0: number,
+	floorOk: ((Ref) -> boolean)?
+): (vector, boolean)
 	local good, bad = 0, nil :: number?
 	local d = EDGE_STEP
 	while bad == nil and good < limit do
 		d = math.min(d, limit)
-		if floorAt(world, m, p.x + u.x * d, p.z + u.z * d, y0) then
+		if floorAt(world, m, p.x + u.x * d, p.z + u.z * d, y0, floorOk) then
 			good = d
 			d += EDGE_STEP
 		else
@@ -2451,7 +2463,7 @@ local function edgeFrom(world: World, m: Mover, p: vector, u: vector, limit: num
 		local hi = bad
 		while hi - good > EDGE_BISECT do
 			local mid = (good + hi) / 2
-			if floorAt(world, m, p.x + u.x * mid, p.z + u.z * mid, y0) then
+			if floorAt(world, m, p.x + u.x * mid, p.z + u.z * mid, y0, floorOk) then
 				good = mid
 			else
 				hi = mid
@@ -2472,10 +2484,16 @@ end
 
 -- The take-off edge e1 (where a's floor ends toward b), the landing edge e2 (where b's floor ends toward a),
 -- the gap between them along the jump, and whether each floor ended before reaching the other spot.
-function Arc.edges(world: World, m: Mover, a: Spot, b: Spot): (vector, vector, number, boolean, boolean)
+function Arc.edges(
+	world: World,
+	m: Mover,
+	a: Spot,
+	b: Spot,
+	floorOk: ((Ref) -> boolean)?
+): (vector, vector, number, boolean, boolean)
 	local u, dist = toward(a, b)
-	local e1, ended1 = edgeFrom(world, m, a.pos, u, dist, a.pos.y)
-	local e2, ended2 = edgeFrom(world, m, b.pos, -u, dist, b.pos.y)
+	local e1, ended1 = edgeFrom(world, m, a.pos, u, dist, a.pos.y, floorOk)
+	local e2, ended2 = edgeFrom(world, m, b.pos, -u, dist, b.pos.y, floorOk)
 	return e1, e2, math.max(0, vector.dot(Geometry.flat(e2 - e1), u)), ended1, ended2
 end
 
@@ -2654,7 +2672,15 @@ local function attempt(
 	elseif D > 1e-6 then
 		dir = Geometry.flat(L - T) / D
 	end
-	local ignore = { a.ref, b.ref }
+	-- A plain block floor may be grazed (a ledge's side, as the real character lands it). Any other ref is many
+	-- shapes at once (Terrain, a union, a mesh): ignoring it would ignore its walls on the way too.
+	local ignore = {}
+	if world:isBox(a.ref) then
+		table.insert(ignore, a.ref)
+	end
+	if b.ref ~= a.ref and world:isBox(b.ref) then
+		table.insert(ignore, b.ref)
+	end
 	-- a Blockcast misses what it starts inside (F10), so the start box is checked on its own
 	local start = world:clear(bodyCenter(m, T, a.pos.y), vector.create(m.bodyWidth, m.bodyHeight - m.bodyBottom, m.bodyWidth), ignore)
 	if start ~= nil then
@@ -2682,11 +2708,18 @@ local function attempt(
 end
 
 -- Less than a body width of floor past the landing edge?
-local function narrowLanding(world: World, m: Mover, e2: vector, u: vector, y0: number): boolean
+local function narrowLanding(
+	world: World,
+	m: Mover,
+	e2: vector,
+	u: vector,
+	y0: number,
+	floorOk: ((Ref) -> boolean)?
+): boolean
 	local length = 0
 	for k = 1, 12 do
 		local d = 0.25 * k
-		if not floorAt(world, m, e2.x + u.x * d, e2.z + u.z * d, y0) then
+		if not floorAt(world, m, e2.x + u.x * d, e2.z + u.z * d, y0, floorOk) then
 			break
 		end
 		length = d
@@ -2694,11 +2727,19 @@ local function narrowLanding(world: World, m: Mover, e2: vector, u: vector, y0: 
 	return length < m.bodyWidth
 end
 
--- Verify a candidate edge: a verified jump or drop with its band and cost, or nil and why not.
-function Arc.check(world: World, m: Mover, scan: Scan, edge: Edge): (Edge?, Why?)
+-- Verify a candidate edge: a verified jump or drop with its band and cost, or nil and why not. `floorOk`,
+-- when given, says which floors count (besides the two the jump leaves and lands on).
+function Arc.check(world: World, m: Mover, scan: Scan, edge: Edge, floorOk: ((Ref) -> boolean)?): (Edge?, Why?)
 	local a, b = scan.spots[edge.from], scan.spots[edge.to]
 	local dh = b.pos.y - a.pos.y
-	local e1, e2, gap, ended1, ended2 = Arc.edges(world, m, a, b)
+	local onFloor: ((Ref) -> boolean)? = nil
+	if floorOk then
+		local only = floorOk
+		onFloor = function(ref: Ref): boolean
+			return ref == a.ref or ref == b.ref or only(ref)
+		end
+	end
+	local e1, e2, gap, ended1, ended2 = Arc.edges(world, m, a, b, onFloor)
 	-- The sweeps ignore both floors (grazing a ledge's side is how the real character lands it), so a floor
 	-- that runs on over the other spot is checked here: going up, b's floor overhead; going down, a's floor
 	-- under the feet. The body would pass through it.
@@ -2715,6 +2756,10 @@ function Arc.check(world: World, m: Mover, scan: Scan, edge: Edge): (Edge?, Why?
 		if dropLimit and gap <= dropLimit then
 			kind, v0 = "drop", 0
 		end
+	end
+	if kind == "jump" and v0 <= 0 then
+		-- jumping is off (JumpPower or JumpHeight 0): only a walk-off drop crosses
+		return nil, { kind = "nojump", gap = gap, dh = dh }
 	end
 	local try = attempt(world, m, a, b, e1, e2, u, gap, dh, v0)
 	local low, under = nil, nil
@@ -2755,7 +2800,7 @@ function Arc.check(world: World, m: Mover, scan: Scan, edge: Edge): (Edge?, Why?
 	if low then
 		risk += 0.5
 	end
-	if narrowLanding(world, m, e2, u, b.pos.y) then
+	if narrowLanding(world, m, e2, u, b.pos.y, onFloor) then
 		risk += 1
 	end
 	local L = try.L or b.pos
@@ -2961,6 +3006,12 @@ end
 
 function Geometry.flat(v: vector): vector
 	return vector.create(v.x, 0, v.z)
+end
+
+-- How far a surface with this (upward) normal rises above a point on it at the highest corner of the
+-- axis-aligned square of half-width `half` around the point: where a body box over a slope meets the slope.
+function Geometry.slopeRise(normal: vector, half: number): number
+	return half * (math.abs(normal.x) + math.abs(normal.z)) / math.max(normal.y, 0.05)
 end
 
 return Geometry
@@ -3287,6 +3338,83 @@ function Hazards.scriptKills(source: string): boolean
 		or string.find(source, ":BreakJoints%s*%(") ~= nil
 end
 
+-- What a pad does to the character on touch: a push, a speed or jump change, a teleport.
+local PADS = {
+	"Velocity%s*=[^=]",
+	":ApplyImpulse%s*%(",
+	"WalkSpeed%s*=[^=]",
+	"JumpPower%s*=[^=]",
+	"JumpHeight%s*=[^=]",
+	"%.CFrame%s*=[^=]",
+	":PivotTo%s*%(",
+	":MoveTo%s*%(",
+}
+-- A part moved over and over: a loop or a frame event, and a CFrame, Position or pivot set.
+local LOOPS = {
+	"%f[%w]while%s",
+	"%f[%w]repeat%s",
+	"%f[%w]for%s",
+	"Heartbeat",
+	"RenderStepped",
+	"Stepped",
+	"Simulation",
+}
+local MOVES = {
+	"%.CFrame%s*[%*%+%-]?=[^=]",
+	"%.Position%s*[%+%-]?=[^=]",
+	"%.Orientation%s*[%+%-]?=[^=]",
+	":PivotTo%s*%(",
+	"SetPrimaryPartCFrame",
+}
+
+local function any(source: string, patterns: { string }): boolean
+	for _, p in patterns do
+		if string.find(source, p) then
+			return true
+		end
+	end
+	return false
+end
+
+-- `CanCollide =` set to anything but true (not a `==` test): the part may stop being a floor.
+local function dropsCollision(source: string): boolean
+	local from = 1
+	while true do
+		local _, last = string.find(source, "CanCollide%s*=", from)
+		if not last then
+			return false
+		end
+		if not string.find(source, "^=", last + 1) and not string.find(source, "^%s*true", last + 1) then
+			return true
+		end
+		from = last + 1
+	end
+end
+
+-- What a part's script makes it that Edit mode can't judge (spec 8.3, 8.7), as the item's "<what> isn't
+-- planned yet": a pad (on touch: a push, a speed or jump change, a teleport), a part that comes and goes
+-- (CanCollide set off or toggled; destroyed or unanchored on touch), a part that moves (tweened, or moved in a
+-- loop). `collides`: the part is CanCollide; one that isn't is no floor, so only its pad counts.
+function Hazards.unjudgedKind(source: string, collides: boolean): string?
+	local touched = string.find(source, "%.Touched") ~= nil
+	if touched and any(source, PADS) then
+		return "using pads"
+	end
+	if not collides then
+		return nil
+	end
+	if
+		dropsCollision(source)
+		or (touched and (string.find(source, ":Destroy%s*%(") ~= nil or string.find(source, "Anchored%s*=%s*false") ~= nil))
+	then
+		return "timing vanishing parts"
+	end
+	if string.find(source, "TweenService") or (any(source, LOOPS) and any(source, MOVES)) then
+		return "riding moving parts"
+	end
+	return nil
+end
+
 export type Facts = { name: string, folders: { string }, attribute: boolean, tags: { string }, scripts: { string } }
 
 function Hazards.isHazard(f: Facts): boolean
@@ -3410,9 +3538,10 @@ function Mover.new(s: Settings?): Mover
 		then o.jumpPower or d.jumpPower
 		else math.sqrt(2 * gravity * (o.jumpHeight or d.jumpHeight))
 	local walkSpeed = o.walkSpeed or d.walkSpeed
-	-- the overhang grows with speed (F11): the line through the two measured points, never below 0
+	-- the overhang grows with speed (F11): the line through the two measured points, never below 0, and held
+	-- at the 24 value above 24 (not measured there: a guess would stretch a fast character's limit)
 	local overhang = o.overhang
-		or math.max(0, r.overhang.at16 + (r.overhang.at24 - r.overhang.at16) * (walkSpeed - 16) / 8)
+		or math.max(0, r.overhang.at16 + (r.overhang.at24 - r.overhang.at16) * (math.min(walkSpeed, 24) - 16) / 8)
 	return {
 		walkSpeed = walkSpeed,
 		jumpSpeed = jumpSpeed,
@@ -3529,15 +3658,17 @@ end
 -- One pass of the plan. The course-first pass scans only the course's floors, except in the chunks around the
 -- start (an off-course start walks onto the course freely), and its search never leaves the course once on
 -- it. It returns nil when the full pass must answer: no route while it turned floors down or held floors off
--- the course, or no floor at the start or under the goal.
+-- the course (with the course's blocker, the full pass's `courseBlocker`), or no floor at the start or under
+-- the goal.
 local function attempt(
 	world: World,
 	m: Mover,
 	req: Request,
 	t0: number,
 	deadline: number,
-	courseFirst: boolean
-): Result?
+	courseFirst: boolean,
+	courseBlocker: Blocker?
+): (Result?, Blocker?)
 	local cell = math.min(1, m.bodyWidth / 2)
 	local realRise = Physics.realRise(m)
 	-- the scan around a spot covers every jump candidate's reach before the search reads its (cached) jumps
@@ -3714,12 +3845,15 @@ local function attempt(
 	end
 
 	-- the blocker: failed candidate jumps out of the reached spots (1.5 x reach, scanned first), the 50 whose
-	-- landing is nearest the goal checked, the smallest excess over the limits reported
+	-- landing is nearest the goal checked, the smallest excess over the limits reported. Course only, a spot of
+	-- the same walk region counts too (walking to it may need a floor off the course), and only the course's
+	-- floors count at the edges
 	local function blocker(reached: { [number]: boolean }, courseOnly: boolean): Blocker
 		local wide = 1.5 * g.reach
 		local from: { number } = {}
 		for id in reached do
-			if g.border[id] then
+			-- course only, a walk link onto a floor off the course doesn't count, so any reached spot may jump
+			if g.border[id] or courseOnly then
 				table.insert(from, id)
 			end
 		end
@@ -3738,6 +3872,7 @@ local function attempt(
 		local nearestFor: { [number]: { a: number, d: number } } = {}
 		local span = math.ceil(wide / cell)
 		for _, id in from do
+			world:yield() -- each spot reads a few thousand columns
 			local a = spots[id]
 			local home = Graph.region(g, id)
 			for dc = -span, span do
@@ -3746,14 +3881,14 @@ local function attempt(
 					if column then
 						for _, j in column do
 							local b = spots[j]
-							if not reached[j] and (b.course or not courseOnly) and Graph.region(g, j) ~= home then
+							if not reached[j] and (if courseOnly then b.course else Graph.region(g, j) ~= home) then
 								local dh = b.pos.y - a.pos.y
 								local d = flat(a.pos, b.pos)
 								if
 									dh >= -Graph.MAX_DROP
 									and d >= 0.5 * cell
 									and d <= wide
-									and (dh > m.stepHeight or Graph.offEdge(g, id, j))
+									and (dh > m.stepHeight or courseOnly or Graph.offEdge(g, id, j))
 								then
 									local cur = nearestFor[j]
 									if cur == nil or d < cur.d then
@@ -3773,18 +3908,22 @@ local function attempt(
 		table.sort(list, function(x, y)
 			return x.toGoal < y.toGoal
 		end)
+		-- the pick: the failed jump into the landing region nearest the goal (the gap that separates it, not a dead
+		-- end beside the way), and in that region the smallest excess over the limits (list is nearest first)
 		local pickEdge: Edge? = nil
 		local pickWhy: Why? = nil
-		local pickExcess, pickD = math.huge, math.huge
+		local pickExcess, pickRegion = math.huge, 0
 		for k = 1, math.min(BLOCKER_CHECKS, #list) do
 			local c = list[k]
 			local edge: Edge = { from = c.a, to = c.b, kind = "jump", cost = 0, verified = false }
 			checked += 1
-			local ok, why = Arc.check(world, m, s, edge)
+			world:yield() -- a check is dozens of casts; past the deadline the checks still run (50 at most)
+			local ok, why = Arc.check(world, m, s, edge, if courseOnly then isCourse else nil)
 			if ok == nil and why ~= nil then
 				local excess = if why.kind == "far" or why.kind == "high" then (why.percent or 100) - 100 else 0
-				if excess < pickExcess or (excess == pickExcess and c.toGoal < pickD) then
-					pickEdge, pickWhy, pickExcess, pickD = edge, why, excess, c.toGoal
+				local region = Graph.region(g, c.b)
+				if pickEdge == nil or (region == pickRegion and excess < pickExcess) then
+					pickEdge, pickWhy, pickExcess, pickRegion = edge, why, excess, region
 				end
 			end
 		end
@@ -3815,6 +3954,7 @@ local function attempt(
 		offCourseStud = OFF_COURSE_STUD,
 		deadline = deadline,
 		courseOnly = courseFirst,
+		floorOk = if courseFirst then isCourse else nil,
 		goal = goalP,
 		goalRadius = if goalBox then vector.magnitude(goalBox.size) / 2 + 0.5 + m.bodyWidth / 2 else 3,
 		expand = function(id: number): boolean
@@ -3824,13 +3964,14 @@ local function attempt(
 	local path, stats, reached = Search.run(world, m, g, starts, isGoal, opts)
 	checked += stats.checked
 	if courseFirst and not path and not stats.stopped then
-		-- no route on the course: the full pass answers, unless it would search this very graph
+		-- no route on the course: the full pass answers, unless it would search this very graph. The course's
+		-- blocker goes with it, for when the full pass runs out of time
 		if s.skipped > 0 then
-			return nil
+			return nil, blocker(reached, true)
 		end
 		for _, spot in spots do
 			if not spot.course then
-				return nil
+				return nil, blocker(reached, true)
 			end
 		end
 	end
@@ -3845,6 +3986,7 @@ local function attempt(
 		if #leaves > 0 then
 			local onlyOpts = table.clone(opts)
 			onlyOpts.courseOnly = true
+			onlyOpts.floorOk = isCourse
 			local path2, stats2, reached2 = Search.run(world, m, g, starts, isGoal, onlyOpts)
 			checked += stats2.checked
 			local why = if path2
@@ -3857,6 +3999,8 @@ local function attempt(
 		end
 	elseif not stats.stopped then
 		found = blocker(reached, false)
+	else
+		found = courseBlocker -- no route on the course, and the way off it ran out of time
 	end
 
 	local r = finish(path ~= nil)
@@ -3887,13 +4031,16 @@ function Pathfinder.plan(world: World, m: Mover, req: Request): Result
 	for _, root in req.courseRoots do
 		everything = everything or #root <= 1
 	end
+	local courseBlocker: Blocker? = nil
 	if not everything then
-		local r = attempt(world, m, req, t0, deadline, true)
+		local r, b = attempt(world, m, req, t0, deadline, true, nil)
 		if r then
 			return r
 		end
+		courseBlocker = b
 	end
-	return attempt(world, m, req, t0, deadline, false) :: Result
+	local r = attempt(world, m, req, t0, deadline, false, courseBlocker)
+	return r :: Result
 end
 
 return Pathfinder
@@ -3983,8 +4130,9 @@ return Physics
 -- The World interface over the open place in Studio: Raycast, Blockcast and GetPartsInPart with the character's
 -- collision group, ReadVoxels for Terrain clearance (overlap calls never return Terrain, F10), and one pass over
 -- Workspace at `new` for the hazards (Hazards.isHazard) and the things M1 can't judge (trusses, prompts, clicks,
--- moving parts). A `vector` is a Vector3 at run time (F0), so values go to the engine as they are; the `:: any`
--- casts are for the type checker only, which keeps the two types apart.
+-- moving parts, and by their scripts pads, parts that come and go, moved parts: Hazards.unjudgedKind). A
+-- `vector` is a Vector3 at run time (F0), so values go to the engine as they are; the `:: any` casts are for
+-- the type checker only, which keeps the two types apart.
 local World = require("./World")
 local Geometry = require("./Geometry")
 local Hazards = require("./Hazards")
@@ -4146,6 +4294,18 @@ function RobloxWorld.new(opts: Options): World
 				local at: Attachment? = c.Attachment1 or c.Attachment0
 				addItem(d, if at then at.WorldPosition :: any else nil, "riding moving parts")
 			end
+		elseif d:IsA("LuaSourceContainer") then
+			-- a script under a part or model: listed under its parent's name, at the parent
+			local parent = d.Parent
+			local ok, source = pcall(function()
+				return (d :: any).Source
+			end)
+			if parent and ok and type(source) == "string" then
+				local what = Hazards.unjudgedKind(source, not parent:IsA("BasePart") or (parent :: BasePart).CanCollide)
+				if what then
+					addItem(parent, placeOf(d), what)
+				end
+			end
 		end
 		if i % 256 == 0 then
 			pause()
@@ -4278,6 +4438,34 @@ function RobloxWorld.new(opts: Options): World
 		return i
 	end
 
+	-- Parts whose bounds meet the box (GetPartBoundsInBox: never Terrain); the cast along the line checks that
+	-- the top is really there (a mesh's or union's bounds aren't its shape).
+	local thin = OverlapParams.new()
+	thin.CollisionGroup = opts.group
+	thin.RespectCanCollide = true
+	local function thinFloors(_: World, min: vector, max: vector, width: number): { World.Thin }
+		local out = {}
+		local parts = workspace:GetPartBoundsInBox(CFrame.new(((min + max) * 0.5) :: any), (max - min) :: any, thin)
+		for _, p in parts do
+			local cf, s = p.CFrame, p.Size
+			local up = cf.UpVector
+			if math.abs(up.Y) >= 0.9 and math.min(s.X, s.Z) < width then
+				local axis, long = cf.RightVector, s.X
+				if s.Z > s.X then
+					axis, long = cf.LookVector, s.Z
+				end
+				local top = cf.Position + up * (s.Y / 2 * math.sign(up.Y))
+				local half = math.max(0, long / 2 - 0.05)
+				table.insert(out, { ref = p, from = (top - axis * half) :: any, to = (top + axis * half) :: any })
+			end
+		end
+		return out
+	end
+
+	local function isBox(_: World, ref: Ref): boolean
+		return typeof(ref) == "Instance" and ref:IsA("Part") and (ref :: Part).Shape == Enum.PartType.Block
+	end
+
 	local function unjudged(_: World, min: vector, max: vector): { string }
 		local out = {}
 		local more = 0
@@ -4302,7 +4490,9 @@ function RobloxWorld.new(opts: Options): World
 		sweep = sweep,
 		clear = clear,
 		hazardAt = hazardAt,
+		thinFloors = thinFloors,
 		info = info,
+		isBox = isBox,
 		unjudged = unjudged,
 		now = function(_: World): number
 			return os.clock()
@@ -4479,6 +4669,14 @@ function Route.blocker(world: World, m: Mover, scan: Scan, edge: Edge, why: Why)
 		reason = string.format("%s -> %s is %.1f studs up, the highest ledge is %.1f", A, B, why.dh or 0, Physics.realRise(m))
 	elseif why.kind == "blocked" then
 		reason = string.format("%s -> %s: the jump is blocked by %s", A, B, Route.name(world, why.by))
+	elseif why.kind == "nojump" then
+		reason = string.format(
+			"%s -> %s is %.1f studs across and %.1f up, and the character can't jump (its jump height is 0)",
+			A,
+			B,
+			why.gap or 0,
+			why.dh or 0
+		)
 	else
 		reason = string.format("%s -> %s: the jump passes through the hazard %s", A, B, Route.name(world, why.by))
 	end
@@ -4496,12 +4694,19 @@ end
 function Route.summary(r: Result): string
 	if r.stopped == "time" then
 		local a = r.stats.area
-		return string.format(
-			"Stopped after %.1f s without finding a route (searched %.0f x %.0f studs).",
-			r.stats.ms / 1000,
-			a[3] - a[1],
-			a[4] - a[2]
-		)
+		local after = string.format("%.1f s", r.stats.ms / 1000)
+		local area = string.format("searched %.0f x %.0f studs", a[3] - a[1], a[4] - a[2])
+		if r.blocker then
+			-- the course-first pass found no route on the course; the full pass ran out of time off it
+			return string.format(
+				"Not reachable on the course (plan only): %s. A way off the course wasn't searched to the end "
+					.. "(stopped after %s, %s).",
+				r.blocker.reason,
+				after,
+				area
+			)
+		end
+		return string.format("Stopped after %s without finding a route (%s).", after, area)
 	end
 	local s
 	if r.reachable then
@@ -4575,9 +4780,8 @@ export type Options = {
 	goal: vector?, -- the heuristic: flat distance to it, less goalRadius, over walkSpeed (none: 0)
 	goalRadius: number?,
 	expand: ((id: number) -> boolean)?, -- runs before a spot's edges are read; true when it scanned
+	floorOk: ((ref: any) -> boolean)?, -- the floors a jump's edges count (Arc.check); none: every floor
 }
-
-local YIELD_POPS = 256
 
 -- `base` is the cost before the edge (with any off-course extra), so a verified edge re-prices it.
 type Entry = { f: number, g: number, base: number, state: number, prev: number, edge: Edge? }
@@ -4668,7 +4872,7 @@ function Search.run(
 			return ok
 		end
 		stats.checked += 1
-		local v = Arc.check(world, m, graph.scan, edge)
+		local v = Arc.check(world, m, graph.scan, edge, opts.floorOk)
 		if v then
 			local row = passed[edge.from] or {}
 			passed[edge.from] = row
@@ -4730,19 +4934,16 @@ function Search.run(
 		end
 	end
 
-	local pops = 0
 	while true do
 		local e = pop(heap)
 		if not e then
 			break
 		end
-		pops += 1
-		if pops % YIELD_POPS == 0 then
-			world:yield()
-			if world:now() > opts.deadline then
-				stats.stopped = "time"
-				return nil, stats, reached
-			end
+		-- every pop: one may check a jump (dozens of casts); the world's yield waits a frame only when it's due
+		world:yield()
+		if world:now() > opts.deadline then
+			stats.stopped = "time"
+			return nil, stats, reached
 		end
 		if not settled[e.state] then
 			local edge = e.edge
@@ -4799,6 +5000,7 @@ return Search
 -- only the missing slices (its span grows). Water ends a column for good.
 local World = require("./World")
 local Mover = require("./Mover")
+local Geometry = require("./Geometry")
 
 type World = World.World
 type Ref = World.Ref
@@ -4871,12 +5073,62 @@ function Surfaces.scan(
 	local cell = scan.area.cell
 	local walkable = math.cos(math.rad(m.maxSlope)) - 1e-6
 	-- the body's box starts just above a step: a riser no higher than a step beside the spot is under the body
-	-- (the character steps up it), not in its way
+	-- (the character steps up it), not in its way. On a slope it starts above the slope's highest point under
+	-- it, whichever way the slope faces
 	local clearBottom = math.max(m.bodyBottom, m.stepHeight) + 0.05
 	local clearHeight = m.bodyHeight - clearBottom
 	local clearSize = vector.create(m.bodyWidth, clearHeight, m.bodyWidth)
+	local function clearAbove(x: number, py: number, z: number, normal: vector): Ref?
+		local bottom = clearBottom
+		if normal.y < 0.999 then
+			bottom = math.min(math.max(bottom, Geometry.slopeRise(normal, m.bodyWidth / 2) + 0.05), m.bodyHeight - 0.5)
+		end
+		if bottom == clearBottom then
+			return world:clear(vector.create(x, py + clearBottom + clearHeight / 2, z), clearSize)
+		end
+		return world:clear(
+			vector.create(x, py + (bottom + m.bodyHeight) / 2, z),
+			vector.create(m.bodyWidth, m.bodyHeight - bottom, m.bodyWidth)
+		)
+	end
 	local hazardHeight = m.bodyHeight + 0.05
 	local hazardSize = vector.create(m.bodyWidth, hazardHeight, m.bodyWidth)
+
+	-- A walkable floor hit at (x, z): a new spot, unless a kill part touches the body there (or lies on, or
+	-- flush with, the floor: it takes the spot) or the body isn't clear above it.
+	local function spotAt(hit: World.Hit, x: number, z: number, col: number, row: number): number?
+		local py = hit.position.y
+		local hazard = world:hazardAt(vector.create(x, py - 0.05 + hazardHeight / 2, z), hazardSize)
+		if hazard then
+			if hazard ~= hit.ref then
+				local seen = scan.pairSeen[hit.ref]
+				if not seen then
+					seen = {}
+					scan.pairSeen[hit.ref] = seen
+				end
+				if not seen[hazard] then
+					seen[hazard] = true
+					table.insert(scan.hazardPairs, { floor = hit.ref, hazard = hazard })
+				end
+			end
+			return nil
+		end
+		if clearAbove(x, py, z, hit.normal) ~= nil then
+			return nil
+		end
+		local id = #scan.spots + 1
+		scan.spots[id] = {
+			id = id,
+			pos = hit.position,
+			normal = hit.normal,
+			ref = hit.ref,
+			col = col,
+			row = row,
+			course = isCourse(hit.ref),
+		}
+		table.insert(added, id)
+		return id
+	end
 
 	-- Cast one column from `top` down to `bottom`: the new spot ids (top first), and whether water ended it.
 	local function castSlice(x: number, z: number, col: number, row: number, top: number, bottom: number): ({ number }, boolean)
@@ -4898,34 +5150,9 @@ function Surfaces.scan(
 			if keep and hit.normal.y >= walkable and not keep(hit.ref) then
 				scan.skipped += 1
 			elseif hit.normal.y >= walkable then
-				local py = hit.position.y
-				-- a kill part touching the body, or lying on (or flush with) the floor, takes the spot
-				local hazard = world:hazardAt(vector.create(x, py - 0.05 + hazardHeight / 2, z), hazardSize)
-				if hazard then
-					if hazard ~= hit.ref then
-						local seen = scan.pairSeen[hit.ref]
-						if not seen then
-							seen = {}
-							scan.pairSeen[hit.ref] = seen
-						end
-						if not seen[hazard] then
-							seen[hazard] = true
-							table.insert(scan.hazardPairs, { floor = hit.ref, hazard = hazard })
-						end
-					end
-				elseif world:clear(vector.create(x, py + clearBottom + clearHeight / 2, z), clearSize) == nil then
-					local id = #scan.spots + 1
-					scan.spots[id] = {
-						id = id,
-						pos = hit.position,
-						normal = hit.normal,
-						ref = hit.ref,
-						col = col,
-						row = row,
-						course = isCourse(hit.ref),
-					}
+				local id = spotAt(hit, x, z, col, row)
+				if id then
 					table.insert(ids, id)
-					table.insert(added, id)
 				end
 			end
 			y = hit.position.y - 0.05
@@ -4982,6 +5209,42 @@ function Surfaces.scan(
 			end
 		end
 	end
+
+	-- Floors narrower than two cells (beams): a column's centre can miss them, so each is also cast along its
+	-- top's centre line, a point per cell of its length, into the columns the points fall in.
+	for _, t in world:thinFloors(area.min, area.max, 2 * cell) do
+		if not keep or keep(t.ref) then
+			local line = t.to - t.from
+			local n = math.max(1, math.ceil(vector.magnitude(Geometry.flat(line)) / cell))
+			for i = 0, n do
+				local p = t.from + line * (i / n)
+				local col, row = math.floor(p.x / cell), math.floor(p.z / cell)
+				local ids = scan.columns[Surfaces.key(col, row)]
+				if ids and col >= c0 and col <= c1 and row >= r0 and row <= r1 and p.y >= yLo and p.y <= yHi then
+					local hit = world:castDown(vector.create(p.x, p.y + 0.5, p.z), 1)
+					local known = false
+					for _, id in ids do
+						local s = scan.spots[id]
+						known = known or (hit ~= nil and s.ref == hit.ref and math.abs(s.pos.y - hit.position.y) < 0.1)
+					end
+					if hit and hit.ref == t.ref and not hit.water and hit.normal.y >= walkable and not known then
+						local id = spotAt(hit, p.x, p.z, col, row)
+						if id then
+							-- top first
+							local at = #ids + 1
+							for k, other in ids do
+								if scan.spots[other].pos.y < hit.position.y then
+									at = k
+									break
+								end
+							end
+							table.insert(ids, at, id)
+						end
+					end
+				end
+			end
+		end
+	end
 	return scan
 end
 
@@ -4995,6 +5258,7 @@ return Surfaces
 export type Ref = any -- a part (BasePart, Terrain, or a FakeWorld part)
 export type Hit = { position: vector, normal: vector, ref: Ref, water: boolean }
 export type Info = { path: string, name: string, ancestry: { string } }
+export type Thin = { ref: Ref, from: vector, to: vector } -- the centre line of a thin floor's top, end to end
 
 export type World = {
 	-- the first solid (or water) surface straight down from origin within depth; skips parts origin is inside
@@ -5005,7 +5269,13 @@ export type World = {
 	clear: (self: World, center: vector, size: vector, ignore: { Ref }?) -> Ref?,
 	-- the first hazard (kill part) overlapping the box, solid or not
 	hazardAt: (self: World, center: vector, size: vector) -> Ref?,
+	-- solid upright floors narrower than `width` (their short horizontal side) touching the box: a column's
+	-- centre can miss them, so they are also cast along their centre line
+	thinFloors: (self: World, min: vector, max: vector, width: number) -> { Thin },
 	info: (self: World, ref: Ref) -> Info,
+	-- a plain Block part, whose collision is its box: a jump may graze it. Terrain, unions, meshes and other
+	-- shapes are one ref over many shapes, so ignoring one would ignore its walls too
+	isBox: (self: World, ref: Ref) -> boolean,
 	-- things in the area the planner can't judge yet (climbing, prompts, moving parts)
 	unjudged: (self: World, min: vector, max: vector) -> { string },
 	now: (self: World) -> number,

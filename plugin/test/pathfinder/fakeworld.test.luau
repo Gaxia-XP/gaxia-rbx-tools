@@ -69,5 +69,40 @@ c:yield()
 check("castDown, sweep and clear count as casts", c.casts == 3, c.casts)
 check("each cast adds tick to the clock", near(c:now(), 1.5), c:now())
 check("yield is counted", c.yields == 1, c.yields)
+check("yield keeps the longest stretch of the clock between yields", near(c.maxGap, 1.5), c.maxGap)
+
+-- one ref made of several boxes (Terrain, a union): queries answer with the owner, and ignoring the owner
+-- ignores every box of it (as FilterDescendantsInstances = { Terrain } does). isBox: only a plain Block part
+local t = FakeWorld.new()
+local terr = t:add({ path = "Workspace.Terrain", center = v(-5, 0, 0), size = v(4, 1, 4), shape = "Terrain" })
+t:add({ path = "Workspace.Terrain", center = v(0, 5, 0), size = v(2, 10, 4), of = terr })
+hit = t:castDown(v(0, 20, 0), 30)
+check("a box of a compound ref answers with its owner", hit ~= nil and hit.ref == terr, hit and hit.ref.path)
+check("clear answers with the owner", t:clear(v(0, 5, 0), v(1, 1, 1)) == terr)
+local swept = t:sweep(v(-3, 5, 0), v(1, 1, 1), v(6, 0, 0))
+check("sweep answers with the owner", swept ~= nil and swept.ref == terr)
+check(
+	"ignoring the owner ignores all its boxes",
+	t:clear(v(0, 5, 0), v(1, 1, 1), { terr }) == nil and t:sweep(v(-3, 5, 0), v(1, 1, 1), v(6, 0, 0), { terr }) == nil
+)
+local plain = t:add({ path = "Workspace.Block", center = v(10, 0, 0), size = v(4, 1, 4) })
+local mesh = t:add({ path = "Workspace.Mesh", center = v(20, 0, 0), size = v(4, 1, 4), shape = "Mesh" })
+check("isBox: a plain part is a box; a compound or a shaped one isn't", t:isBox(plain) and not t:isBox(terr) and not t:isBox(mesh))
+
+-- thin floors: an upright box narrower than the width, whose bounds meet the area, gives its top's centre line
+local tf = FakeWorld.new()
+local beam = tf:add({ path = "Workspace.Beam", center = v(0, 0, 1), size = v(10, 1, 0.6) })
+tf:add({ path = "Workspace.Floor", center = v(0, -5, 0), size = v(10, 1, 10) })
+local thins = tf:thinFloors(v(-20, -20, -20), v(20, 20, 20), 2)
+check(
+	"thinFloors: only the beam, its top's centre line end to end less 0.05",
+	#thins == 1
+		and thins[1].ref == beam
+		and near(thins[1].from.y, 0.5)
+		and near(math.abs(thins[1].to.x - thins[1].from.x), 9.9)
+		and near(thins[1].from.z, 1),
+	#thins
+)
+check("thinFloors: none outside the area", #tf:thinFloors(v(30, -20, -20), v(40, 20, 20), 2) == 0)
 
 H.done()

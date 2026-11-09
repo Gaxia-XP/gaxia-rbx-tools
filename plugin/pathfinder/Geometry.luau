@@ -139,4 +139,10 @@ function Geometry.flat(v: vector): vector
 	return vector.create(v.x, 0, v.z)
 end
 
+-- How far a surface with this (upward) normal rises above a point on it at the highest corner of the
+-- axis-aligned square of half-width `half` around the point: where a body box over a slope meets the slope.
+function Geometry.slopeRise(normal: vector, half: number): number
+	return half * (math.abs(normal.x) + math.abs(normal.z)) / math.max(normal.y, 0.05)
+end
+
 return Geometry

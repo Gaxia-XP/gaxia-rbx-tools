@@ -160,6 +160,14 @@ function Route.blocker(world: World, m: Mover, scan: Scan, edge: Edge, why: Why)
 		reason = string.format("%s -> %s is %.1f studs up, the highest ledge is %.1f", A, B, why.dh or 0, Physics.realRise(m))
 	elseif why.kind == "blocked" then
 		reason = string.format("%s -> %s: the jump is blocked by %s", A, B, Route.name(world, why.by))
+	elseif why.kind == "nojump" then
+		reason = string.format(
+			"%s -> %s is %.1f studs across and %.1f up, and the character can't jump (its jump height is 0)",
+			A,
+			B,
+			why.gap or 0,
+			why.dh or 0
+		)
 	else
 		reason = string.format("%s -> %s: the jump passes through the hazard %s", A, B, Route.name(world, why.by))
 	end
@@ -177,12 +185,19 @@ end
 function Route.summary(r: Result): string
 	if r.stopped == "time" then
 		local a = r.stats.area
-		return string.format(
-			"Stopped after %.1f s without finding a route (searched %.0f x %.0f studs).",
-			r.stats.ms / 1000,
-			a[3] - a[1],
-			a[4] - a[2]
-		)
+		local after = string.format("%.1f s", r.stats.ms / 1000)
+		local area = string.format("searched %.0f x %.0f studs", a[3] - a[1], a[4] - a[2])
+		if r.blocker then
+			-- the course-first pass found no route on the course; the full pass ran out of time off it
+			return string.format(
+				"Not reachable on the course (plan only): %s. A way off the course wasn't searched to the end "
+					.. "(stopped after %s, %s).",
+				r.blocker.reason,
+				after,
+				area
+			)
+		end
+		return string.format("Stopped after %s without finding a route (%s).", after, area)
 	end
 	local s
 	if r.reachable then

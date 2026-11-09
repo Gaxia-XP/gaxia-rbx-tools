@@ -20,6 +20,8 @@ function FakeWorld.new()
 		tick = 0,
 		clock = 0,
 		yields = 0,
+		lastYield = 0, -- the clock at the last yield
+		maxGap = 0, -- the longest stretch of the clock between two yields (from 0 to the first one too)
 		casts = 0,
 		unjudgedList = {},
 	}, FakeWorld)
@@ -36,7 +38,9 @@ local function extent(b)
 	)
 end
 
--- spec = { path, center, size, yaw?, pitch?, roll?, collide? (true), hazard?, group? ("Default"), water? }
+-- spec = { path, center, size, yaw?, pitch?, roll?, collide? (true), hazard?, group? ("Default"), water?,
+--   shape? ("Block"; anything else, such as "Terrain" or "Mesh", is a shape whose box isn't its collision),
+--   of? (a part: this box is more of that part's ref, as Terrain or a union is one ref of many shapes) }
 function FakeWorld:add(spec)
 	local ancestry = {}
 	for name in string.gmatch(spec.path, "[^%.]+") do
@@ -55,9 +59,24 @@ function FakeWorld:add(spec)
 		hazard = spec.hazard == true,
 		group = spec.group or "Default",
 		water = spec.water == true,
+		shape = spec.shape or "Block",
+		owner = spec.of, -- queries answer with the owner, and ignoring the owner ignores this box
 	}
+	if spec.of then
+		spec.of.compound = true
+	end
 	table.insert(self.parts, part)
 	return part
+end
+
+-- The ref a box answers as.
+local function refOf(part)
+	return part.owner or part
+end
+
+-- A plain Block part: its collision is its box, so a jump may graze it (Arc ignores such floors).
+function FakeWorld:isBox(ref): boolean
+	return ref.shape == "Block" and not ref.compound
 end
 
 function FakeWorld:solid(part): boolean
@@ -76,7 +95,7 @@ end
 local function ignored(ignore, part): boolean
 	if ignore then
 		for _, r in ignore do
-			if r == part then
+			if r == part or r == part.owner then
 				return true
 			end
 		end
@@ -145,7 +164,7 @@ function FakeWorld:castDown(origin, depth)
 	if not best then
 		return nil
 	end
-	return { position = origin + travel * bestT, normal = bestN, ref = best, water = best.water }
+	return { position = origin + travel * bestT, normal = bestN, ref = refOf(best), water = best.water }
 end
 
 function FakeWorld:sweep(center, size, travel, ignore)
@@ -169,7 +188,7 @@ function FakeWorld:sweep(center, size, travel, ignore)
 		local c = center + travel * (i / n)
 		local p = firstOverlap(self, c, size, ignore, isSolid, near)
 		if p then
-			return { position = c, normal = -travel / len, ref = p, water = false }
+			return { position = c, normal = -travel / len, ref = refOf(p), water = false }
 		end
 	end
 	return nil
@@ -177,11 +196,34 @@ end
 
 function FakeWorld:clear(center, size, ignore)
 	cost(self)
-	return firstOverlap(self, center, size, ignore, isSolid)
+	local p = firstOverlap(self, center, size, ignore, isSolid)
+	return p and refOf(p)
 end
 
 function FakeWorld:hazardAt(center, size)
-	return firstOverlap(self, center, size, nil, isHazard)
+	local p = firstOverlap(self, center, size, nil, isHazard)
+	return p and refOf(p)
+end
+
+-- Solid upright boxes narrower than `width` (their short horizontal side) whose bounds meet the box: the centre
+-- line of each one's top, end to end less 0.05. Not a cast (like hazardAt).
+function FakeWorld:thinFloors(min, max, width)
+	local out = {}
+	for _, p in self.parts do
+		local b = p.box
+		if self:solid(p) and math.abs(b.up.y) >= 0.9 and boundsMeet(p, min, max) then
+			local axis, long = b.right, b.size.x
+			if b.size.z > b.size.x then
+				axis, long = b.back, b.size.z
+			end
+			if math.min(b.size.x, b.size.z) < width then
+				local top = b.center + b.up * (b.size.y / 2 * (if b.up.y > 0 then 1 else -1))
+				local half = math.max(0, long / 2 - 0.05)
+				table.insert(out, { ref = refOf(p), from = top - axis * half, to = top + axis * half })
+			end
+		end
+	end
+	return out
 end
 
 function FakeWorld:info(ref)
@@ -198,6 +240,8 @@ end
 
 function FakeWorld:yield()
 	self.yields += 1
+	self.maxGap = math.max(self.maxGap, self.clock - self.lastYield)
+	self.lastYield = self.clock
 end
 
 return FakeWorld

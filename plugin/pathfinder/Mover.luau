@@ -94,9 +94,10 @@ function Mover.new(s: Settings?): Mover
 		then o.jumpPower or d.jumpPower
 		else math.sqrt(2 * gravity * (o.jumpHeight or d.jumpHeight))
 	local walkSpeed = o.walkSpeed or d.walkSpeed
-	-- the overhang grows with speed (F11): the line through the two measured points, never below 0
+	-- the overhang grows with speed (F11): the line through the two measured points, never below 0, and held
+	-- at the 24 value above 24 (not measured there: a guess would stretch a fast character's limit)
 	local overhang = o.overhang
-		or math.max(0, r.overhang.at16 + (r.overhang.at24 - r.overhang.at16) * (walkSpeed - 16) / 8)
+		or math.max(0, r.overhang.at16 + (r.overhang.at24 - r.overhang.at16) * (math.min(walkSpeed, 24) - 16) / 8)
 	return {
 		walkSpeed = walkSpeed,
 		jumpSpeed = jumpSpeed,

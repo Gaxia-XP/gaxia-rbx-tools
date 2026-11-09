@@ -21,7 +21,7 @@ type EdgeKind = Graph.EdgeKind
 local Arc = {}
 
 export type Why = {
-	kind: "far" | "high" | "blocked" | "hazard",
+	kind: "far" | "high" | "blocked" | "hazard" | "nojump",
 	gap: number?,
 	dh: number?,
 	limit: number?,
@@ -38,14 +38,18 @@ local PROBE = vector.create(0.1, 0.1, 0.1)
 -- Does the floor continue at height y0 under (x, z)? The probe sits stepHeight + 0.5 above y0: inside a
 -- solid there means a wall (a cast from inside would pass through it), else the floor below must be within
 -- stepHeight of y0, with no hazard touching a body standing there (Surfaces' hazard box: a kill strip
--- lying on the floor ends it).
-local function floorAt(world: World, m: Mover, x: number, z: number, y0: number): boolean
+-- lying on the floor ends it). `floorOk`, when given, says which refs count as floor (the course-first pass:
+-- the course's, so a floor off the course doesn't bridge a gap on it).
+local function floorAt(world: World, m: Mover, x: number, z: number, y0: number, floorOk: ((Ref) -> boolean)?): boolean
 	local origin = vector.create(x, y0 + m.stepHeight + 0.5, z)
 	if world:clear(origin, PROBE) ~= nil then
 		return false
 	end
 	local hit = world:castDown(origin, 2 * m.stepHeight + 0.5)
 	if hit == nil or hit.water or math.abs(hit.position.y - y0) > m.stepHeight then
+		return false
+	end
+	if floorOk and not floorOk(hit.ref) then
 		return false
 	end
 	local height = m.bodyHeight + 0.05
@@ -55,12 +59,20 @@ end
 
 -- The last point from p along u (at most `limit` studs) where the floor continues at y0, to EDGE_BISECT,
 -- and whether the floor ended within the limit (false: it runs on at least as far as the other spot).
-local function edgeFrom(world: World, m: Mover, p: vector, u: vector, limit: number, y0: number): (vector, boolean)
+local function edgeFrom(
+	world: World,
+	m: Mover,
+	p: vector,
+	u: vector,
+	limit: number,
+	y0: number,
+	floorOk: ((Ref) -> boolean)?
+): (vector, boolean)
 	local good, bad = 0, nil :: number?
 	local d = EDGE_STEP
 	while bad == nil and good < limit do
 		d = math.min(d, limit)
-		if floorAt(world, m, p.x + u.x * d, p.z + u.z * d, y0) then
+		if floorAt(world, m, p.x + u.x * d, p.z + u.z * d, y0, floorOk) then
 			good = d
 			d += EDGE_STEP
 		else
@@ -71,7 +83,7 @@ local function edgeFrom(world: World, m: Mover, p: vector, u: vector, limit: num
 		local hi = bad
 		while hi - good > EDGE_BISECT do
 			local mid = (good + hi) / 2
-			if floorAt(world, m, p.x + u.x * mid, p.z + u.z * mid, y0) then
+			if floorAt(world, m, p.x + u.x * mid, p.z + u.z * mid, y0, floorOk) then
 				good = mid
 			else
 				hi = mid
@@ -92,10 +104,16 @@ end
 
 -- The take-off edge e1 (where a's floor ends toward b), the landing edge e2 (where b's floor ends toward a),
 -- the gap between them along the jump, and whether each floor ended before reaching the other spot.
-function Arc.edges(world: World, m: Mover, a: Spot, b: Spot): (vector, vector, number, boolean, boolean)
+function Arc.edges(
+	world: World,
+	m: Mover,
+	a: Spot,
+	b: Spot,
+	floorOk: ((Ref) -> boolean)?
+): (vector, vector, number, boolean, boolean)
 	local u, dist = toward(a, b)
-	local e1, ended1 = edgeFrom(world, m, a.pos, u, dist, a.pos.y)
-	local e2, ended2 = edgeFrom(world, m, b.pos, -u, dist, b.pos.y)
+	local e1, ended1 = edgeFrom(world, m, a.pos, u, dist, a.pos.y, floorOk)
+	local e2, ended2 = edgeFrom(world, m, b.pos, -u, dist, b.pos.y, floorOk)
 	return e1, e2, math.max(0, vector.dot(Geometry.flat(e2 - e1), u)), ended1, ended2
 end
 
@@ -274,7 +292,15 @@ local function attempt(
 	elseif D > 1e-6 then
 		dir = Geometry.flat(L - T) / D
 	end
-	local ignore = { a.ref, b.ref }
+	-- A plain block floor may be grazed (a ledge's side, as the real character lands it). Any other ref is many
+	-- shapes at once (Terrain, a union, a mesh): ignoring it would ignore its walls on the way too.
+	local ignore = {}
+	if world:isBox(a.ref) then
+		table.insert(ignore, a.ref)
+	end
+	if b.ref ~= a.ref and world:isBox(b.ref) then
+		table.insert(ignore, b.ref)
+	end
 	-- a Blockcast misses what it starts inside (F10), so the start box is checked on its own
 	local start = world:clear(bodyCenter(m, T, a.pos.y), vector.create(m.bodyWidth, m.bodyHeight - m.bodyBottom, m.bodyWidth), ignore)
 	if start ~= nil then
@@ -302,11 +328,18 @@ local function attempt(
 end
 
 -- Less than a body width of floor past the landing edge?
-local function narrowLanding(world: World, m: Mover, e2: vector, u: vector, y0: number): boolean
+local function narrowLanding(
+	world: World,
+	m: Mover,
+	e2: vector,
+	u: vector,
+	y0: number,
+	floorOk: ((Ref) -> boolean)?
+): boolean
 	local length = 0
 	for k = 1, 12 do
 		local d = 0.25 * k
-		if not floorAt(world, m, e2.x + u.x * d, e2.z + u.z * d, y0) then
+		if not floorAt(world, m, e2.x + u.x * d, e2.z + u.z * d, y0, floorOk) then
 			break
 		end
 		length = d
@@ -314,11 +347,19 @@ local function narrowLanding(world: World, m: Mover, e2: vector, u: vector, y0: 
 	return length < m.bodyWidth
 end
 
--- Verify a candidate edge: a verified jump or drop with its band and cost, or nil and why not.
-function Arc.check(world: World, m: Mover, scan: Scan, edge: Edge): (Edge?, Why?)
+-- Verify a candidate edge: a verified jump or drop with its band and cost, or nil and why not. `floorOk`,
+-- when given, says which floors count (besides the two the jump leaves and lands on).
+function Arc.check(world: World, m: Mover, scan: Scan, edge: Edge, floorOk: ((Ref) -> boolean)?): (Edge?, Why?)
 	local a, b = scan.spots[edge.from], scan.spots[edge.to]
 	local dh = b.pos.y - a.pos.y
-	local e1, e2, gap, ended1, ended2 = Arc.edges(world, m, a, b)
+	local onFloor: ((Ref) -> boolean)? = nil
+	if floorOk then
+		local only = floorOk
+		onFloor = function(ref: Ref): boolean
+			return ref == a.ref or ref == b.ref or only(ref)
+		end
+	end
+	local e1, e2, gap, ended1, ended2 = Arc.edges(world, m, a, b, onFloor)
 	-- The sweeps ignore both floors (grazing a ledge's side is how the real character lands it), so a floor
 	-- that runs on over the other spot is checked here: going up, b's floor overhead; going down, a's floor
 	-- under the feet. The body would pass through it.
@@ -335,6 +376,10 @@ function Arc.check(world: World, m: Mover, scan: Scan, edge: Edge): (Edge?, Why?
 		if dropLimit and gap <= dropLimit then
 			kind, v0 = "drop", 0
 		end
+	end
+	if kind == "jump" and v0 <= 0 then
+		-- jumping is off (JumpPower or JumpHeight 0): only a walk-off drop crosses
+		return nil, { kind = "nojump", gap = gap, dh = dh }
 	end
 	local try = attempt(world, m, a, b, e1, e2, u, gap, dh, v0)
 	local low, under = nil, nil
@@ -375,7 +420,7 @@ function Arc.check(world: World, m: Mover, scan: Scan, edge: Edge): (Edge?, Why?
 	if low then
 		risk += 0.5
 	end
-	if narrowLanding(world, m, e2, u, b.pos.y) then
+	if narrowLanding(world, m, e2, u, b.pos.y, onFloor) then
 		risk += 1
 	end
 	local L = try.L or b.pos

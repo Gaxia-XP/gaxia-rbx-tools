@@ -2,8 +2,9 @@
 -- The World interface over the open place in Studio: Raycast, Blockcast and GetPartsInPart with the character's
 -- collision group, ReadVoxels for Terrain clearance (overlap calls never return Terrain, F10), and one pass over
 -- Workspace at `new` for the hazards (Hazards.isHazard) and the things M1 can't judge (trusses, prompts, clicks,
--- moving parts). A `vector` is a Vector3 at run time (F0), so values go to the engine as they are; the `:: any`
--- casts are for the type checker only, which keeps the two types apart.
+-- moving parts, and by their scripts pads, parts that come and go, moved parts: Hazards.unjudgedKind). A
+-- `vector` is a Vector3 at run time (F0), so values go to the engine as they are; the `:: any` casts are for
+-- the type checker only, which keeps the two types apart.
 local World = require("./World")
 local Geometry = require("./Geometry")
 local Hazards = require("./Hazards")
@@ -165,6 +166,18 @@ function RobloxWorld.new(opts: Options): World
 				local at: Attachment? = c.Attachment1 or c.Attachment0
 				addItem(d, if at then at.WorldPosition :: any else nil, "riding moving parts")
 			end
+		elseif d:IsA("LuaSourceContainer") then
+			-- a script under a part or model: listed under its parent's name, at the parent
+			local parent = d.Parent
+			local ok, source = pcall(function()
+				return (d :: any).Source
+			end)
+			if parent and ok and type(source) == "string" then
+				local what = Hazards.unjudgedKind(source, not parent:IsA("BasePart") or (parent :: BasePart).CanCollide)
+				if what then
+					addItem(parent, placeOf(d), what)
+				end
+			end
 		end
 		if i % 256 == 0 then
 			pause()
@@ -297,6 +310,34 @@ function RobloxWorld.new(opts: Options): World
 		return i
 	end
 
+	-- Parts whose bounds meet the box (GetPartBoundsInBox: never Terrain); the cast along the line checks that
+	-- the top is really there (a mesh's or union's bounds aren't its shape).
+	local thin = OverlapParams.new()
+	thin.CollisionGroup = opts.group
+	thin.RespectCanCollide = true
+	local function thinFloors(_: World, min: vector, max: vector, width: number): { World.Thin }
+		local out = {}
+		local parts = workspace:GetPartBoundsInBox(CFrame.new(((min + max) * 0.5) :: any), (max - min) :: any, thin)
+		for _, p in parts do
+			local cf, s = p.CFrame, p.Size
+			local up = cf.UpVector
+			if math.abs(up.Y) >= 0.9 and math.min(s.X, s.Z) < width then
+				local axis, long = cf.RightVector, s.X
+				if s.Z > s.X then
+					axis, long = cf.LookVector, s.Z
+				end
+				local top = cf.Position + up * (s.Y / 2 * math.sign(up.Y))
+				local half = math.max(0, long / 2 - 0.05)
+				table.insert(out, { ref = p, from = (top - axis * half) :: any, to = (top + axis * half) :: any })
+			end
+		end
+		return out
+	end
+
+	local function isBox(_: World, ref: Ref): boolean
+		return typeof(ref) == "Instance" and ref:IsA("Part") and (ref :: Part).Shape == Enum.PartType.Block
+	end
+
 	local function unjudged(_: World, min: vector, max: vector): { string }
 		local out = {}
 		local more = 0
@@ -321,7 +362,9 @@ function RobloxWorld.new(opts: Options): World
 		sweep = sweep,
 		clear = clear,
 		hazardAt = hazardAt,
+		thinFloors = thinFloors,
 		info = info,
+		isBox = isBox,
 		unjudged = unjudged,
 		now = function(_: World): number
 			return os.clock()

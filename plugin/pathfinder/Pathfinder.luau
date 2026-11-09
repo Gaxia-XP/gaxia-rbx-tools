@@ -77,15 +77,17 @@ end
 -- One pass of the plan. The course-first pass scans only the course's floors, except in the chunks around the
 -- start (an off-course start walks onto the course freely), and its search never leaves the course once on
 -- it. It returns nil when the full pass must answer: no route while it turned floors down or held floors off
--- the course, or no floor at the start or under the goal.
+-- the course (with the course's blocker, the full pass's `courseBlocker`), or no floor at the start or under
+-- the goal.
 local function attempt(
 	world: World,
 	m: Mover,
 	req: Request,
 	t0: number,
 	deadline: number,
-	courseFirst: boolean
-): Result?
+	courseFirst: boolean,
+	courseBlocker: Blocker?
+): (Result?, Blocker?)
 	local cell = math.min(1, m.bodyWidth / 2)
 	local realRise = Physics.realRise(m)
 	-- the scan around a spot covers every jump candidate's reach before the search reads its (cached) jumps
@@ -262,12 +264,15 @@ local function attempt(
 	end
 
 	-- the blocker: failed candidate jumps out of the reached spots (1.5 x reach, scanned first), the 50 whose
-	-- landing is nearest the goal checked, the smallest excess over the limits reported
+	-- landing is nearest the goal checked, the smallest excess over the limits reported. Course only, a spot of
+	-- the same walk region counts too (walking to it may need a floor off the course), and only the course's
+	-- floors count at the edges
 	local function blocker(reached: { [number]: boolean }, courseOnly: boolean): Blocker
 		local wide = 1.5 * g.reach
 		local from: { number } = {}
 		for id in reached do
-			if g.border[id] then
+			-- course only, a walk link onto a floor off the course doesn't count, so any reached spot may jump
+			if g.border[id] or courseOnly then
 				table.insert(from, id)
 			end
 		end
@@ -286,6 +291,7 @@ local function attempt(
 		local nearestFor: { [number]: { a: number, d: number } } = {}
 		local span = math.ceil(wide / cell)
 		for _, id in from do
+			world:yield() -- each spot reads a few thousand columns
 			local a = spots[id]
 			local home = Graph.region(g, id)
 			for dc = -span, span do
@@ -294,14 +300,14 @@ local function attempt(
 					if column then
 						for _, j in column do
 							local b = spots[j]
-							if not reached[j] and (b.course or not courseOnly) and Graph.region(g, j) ~= home then
+							if not reached[j] and (if courseOnly then b.course else Graph.region(g, j) ~= home) then
 								local dh = b.pos.y - a.pos.y
 								local d = flat(a.pos, b.pos)
 								if
 									dh >= -Graph.MAX_DROP
 									and d >= 0.5 * cell
 									and d <= wide
-									and (dh > m.stepHeight or Graph.offEdge(g, id, j))
+									and (dh > m.stepHeight or courseOnly or Graph.offEdge(g, id, j))
 								then
 									local cur = nearestFor[j]
 									if cur == nil or d < cur.d then
@@ -321,18 +327,22 @@ local function attempt(
 		table.sort(list, function(x, y)
 			return x.toGoal < y.toGoal
 		end)
+		-- the pick: the failed jump into the landing region nearest the goal (the gap that separates it, not a dead
+		-- end beside the way), and in that region the smallest excess over the limits (list is nearest first)
 		local pickEdge: Edge? = nil
 		local pickWhy: Why? = nil
-		local pickExcess, pickD = math.huge, math.huge
+		local pickExcess, pickRegion = math.huge, 0
 		for k = 1, math.min(BLOCKER_CHECKS, #list) do
 			local c = list[k]
 			local edge: Edge = { from = c.a, to = c.b, kind = "jump", cost = 0, verified = false }
 			checked += 1
-			local ok, why = Arc.check(world, m, s, edge)
+			world:yield() -- a check is dozens of casts; past the deadline the checks still run (50 at most)
+			local ok, why = Arc.check(world, m, s, edge, if courseOnly then isCourse else nil)
 			if ok == nil and why ~= nil then
 				local excess = if why.kind == "far" or why.kind == "high" then (why.percent or 100) - 100 else 0
-				if excess < pickExcess or (excess == pickExcess and c.toGoal < pickD) then
-					pickEdge, pickWhy, pickExcess, pickD = edge, why, excess, c.toGoal
+				local region = Graph.region(g, c.b)
+				if pickEdge == nil or (region == pickRegion and excess < pickExcess) then
+					pickEdge, pickWhy, pickExcess, pickRegion = edge, why, excess, region
 				end
 			end
 		end
@@ -363,6 +373,7 @@ local function attempt(
 		offCourseStud = OFF_COURSE_STUD,
 		deadline = deadline,
 		courseOnly = courseFirst,
+		floorOk = if courseFirst then isCourse else nil,
 		goal = goalP,
 		goalRadius = if goalBox then vector.magnitude(goalBox.size) / 2 + 0.5 + m.bodyWidth / 2 else 3,
 		expand = function(id: number): boolean
@@ -372,13 +383,14 @@ local function attempt(
 	local path, stats, reached = Search.run(world, m, g, starts, isGoal, opts)
 	checked += stats.checked
 	if courseFirst and not path and not stats.stopped then
-		-- no route on the course: the full pass answers, unless it would search this very graph
+		-- no route on the course: the full pass answers, unless it would search this very graph. The course's
+		-- blocker goes with it, for when the full pass runs out of time
 		if s.skipped > 0 then
-			return nil
+			return nil, blocker(reached, true)
 		end
 		for _, spot in spots do
 			if not spot.course then
-				return nil
+				return nil, blocker(reached, true)
 			end
 		end
 	end
@@ -393,6 +405,7 @@ local function attempt(
 		if #leaves > 0 then
 			local onlyOpts = table.clone(opts)
 			onlyOpts.courseOnly = true
+			onlyOpts.floorOk = isCourse
 			local path2, stats2, reached2 = Search.run(world, m, g, starts, isGoal, onlyOpts)
 			checked += stats2.checked
 			local why = if path2
@@ -405,6 +418,8 @@ local function attempt(
 		end
 	elseif not stats.stopped then
 		found = blocker(reached, false)
+	else
+		found = courseBlocker -- no route on the course, and the way off it ran out of time
 	end
 
 	local r = finish(path ~= nil)
@@ -435,13 +450,16 @@ function Pathfinder.plan(world: World, m: Mover, req: Request): Result
 	for _, root in req.courseRoots do
 		everything = everything or #root <= 1
 	end
+	local courseBlocker: Blocker? = nil
 	if not everything then
-		local r = attempt(world, m, req, t0, deadline, true)
+		local r, b = attempt(world, m, req, t0, deadline, true, nil)
 		if r then
 			return r
 		end
+		courseBlocker = b
 	end
-	return attempt(world, m, req, t0, deadline, false) :: Result
+	local r = attempt(world, m, req, t0, deadline, false, courseBlocker)
+	return r :: Result
 end
 
 return Pathfinder

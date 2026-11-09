@@ -50,6 +50,12 @@ end
 local function show(r)
 	return r.summary
 end
+-- p turned `yaw` degrees about y (FakeWorld's yaw)
+local function turn(p: vector, yaw: number): vector
+	local a = math.rad(yaw)
+	local c, s = math.cos(a), math.sin(a)
+	return v(c * p.x + s * p.z, p.y, -s * p.x + c * p.z)
+end
 
 -- A 6 x 1 x 6 at (-3, 0, 0) (top 0.5, far edge x = 0); B the same, `gap` on and `dh` up. Start on A, goal B.
 local function gapCourse(gap, dh, extra)
@@ -94,6 +100,15 @@ check("a 13.0 gap at gravity 98.1: reachable", r.reachable, show(r))
 r = gapPlan(13.0)
 check("a 13.0 gap at gravity 196.2: not reachable", not r.reachable, show(r))
 
+-- jumping off (JumpHeight 0; final review): a gap at the same height needs a jump (with no jump its airtime
+-- is 0, which flew the arc on NaN positions), so even a 1.2 gap (under the overhang) isn't reachable, and the
+-- blocker says why; a walk-off drop still works
+local noJump = mover({ jumpHeight = 0 })
+r = gapPlan(1.2, 0, { mover = noJump })
+check("jumping off: a 1.2 gap is not reachable", not r.reachable and has(r.summary, "can't jump"), show(r))
+r = gapPlan(2.0, -10, { mover = noJump })
+check("jumping off: a walk-off drop of 10 still works", r.reachable and count(r, "drop") == 1, show(r))
+
 -- step-ups (a gap of 1)
 for _, pct in { 70, 90, 100 } do
 	r = gapPlan(1.0, RISE * pct / 100)
@@ -118,6 +133,64 @@ w:add({ path = "Workspace.Obby.Ledge", center = v(8, 55, 0), size = v(12, 1, 6) 
 w:add({ path = "Workspace.Obby.Floor", center = v(66, 0, 0), size = v(68, 1, 6) })
 r = plan(w, { start = v(4, 55.5, 0), goal = v(95, 0.5, 0) })
 check("a long jump 55 down into a chunk not yet scanned: reachable with 1 jump", r.reachable and count(r, "jump") == 1, show(r))
+
+-- the blocker is the gap that separates the goal (final review I6): P1 -> P2 is fine, P2 -> P3 (the goal) is
+-- 110 %, and beside P2 a ledge sits behind a glass wall (a dead end). The blocked side jump doesn't win
+for _, side in { false, true } do
+	local bw = FakeWorld.new()
+	bw:add({ path = "Workspace.Obby.P1", center = v(-3, 0, 0), size = v(6, 1, 6) })
+	bw:add({ path = "Workspace.Obby.P2", center = v(9, 0, 0), size = v(6, 1, 6) })
+	local P3 = bw:add({ path = "Workspace.Obby.P3", center = v(12 + LIMIT * 1.1 + 3, 0, 0), size = v(6, 1, 6) })
+	if side then
+		bw:add({ path = "Workspace.Obby.Side", center = v(14, 0, 9), size = v(6, 1, 6) })
+		bw:add({ path = "Workspace.Obby.Glass", center = v(12, 10, 4.5), size = v(14, 20, 1) })
+	end
+	r = plan(bw, { start = v(-3, 0.5, 0), goal = P3 })
+	check(
+		`the blocker is P2 -> P3 at 110%{if side then ", not the walled-off side ledge" else ""}`,
+		not r.reachable and r.blocker ~= nil and has(r.blocker.reason, "Obby.P2 -> Obby.P3 is ") and has(r.blocker.reason, "studs across"),
+		show(r)
+	)
+end
+
+-- a walkway off the course bridges a gap the course can't jump (final review I3): P1 -> P2 is 12 across
+-- (the real limit is 10.2), with Workspace.Decor.Walkway between them. The route walks the walkway and says
+-- it leaves the course there because of the 12 gap, whether the walkway lies in the start's chunks or far
+-- from the start (where the course-first pass doesn't scan floors off the course)
+for _, far in { false, true } do
+	local ww = FakeWorld.new()
+	local x0 = if far then 40 else 0 -- P1's far edge
+	ww:add({ path = "Workspace.Obby.P1", center = v(x0 - 4 - (if far then 16 else 0), 0, 0), size = v(if far then 40 else 8, 1, 8) })
+	ww:add({ path = "Workspace.Decor.Walkway", center = v(x0 + 6, 0, 0), size = v(12, 1, 8) })
+	local P2 = ww:add({ path = "Workspace.Obby.P2", center = v(x0 + 16, 0, 0), size = v(8, 1, 8) })
+	r = plan(ww, { start = v(x0 - (if far then 38 else 6), 0.5, 0), goal = P2 })
+	local leave = r.off_course[1]
+	check(
+		`a walkway off the course over a 12 gap ({if far then "far from" else "near"} the start): leaves the course there, because of the gap`,
+		r.reachable
+			and #r.off_course == 1
+			and leave.at == "Decor.Walkway"
+			and has(leave.reason, "Obby.P1 -> Obby.P2 is 12.0 studs across"),
+		show(r)
+	)
+end
+
+-- a floor's own ref between take-off and landing (final review C1): Terrain floors A and B 4 apart, with a
+-- ridge 30 high between them that is Terrain too. A query ignores all of a ref at once, so a jump may ignore
+-- the floors it leaves and lands on only when they are plain blocks
+local function terrainPair(ridge: boolean)
+	local tw = FakeWorld.new()
+	local ta = tw:add({ path = "Workspace.Terrain", center = v(-11, -2, 0), size = v(18, 4, 12), shape = "Terrain" })
+	if ridge then
+		tw:add({ path = "Workspace.Terrain", center = v(0, 13, 0), size = v(4, 34, 12), of = ta })
+	end
+	tw:add({ path = "Workspace.Terrain", center = v(11, -2, 0), size = v(18, 4, 12), of = ta })
+	return plan(tw, { start = v(-15, 0, 0), goal = v(15, 0, 0), roots = { { "Workspace" } } })
+end
+r = terrainPair(true)
+check("a Terrain ridge between two Terrain floors blocks the jump", not r.reachable, show(r))
+r = terrainPair(false)
+check("... with open air between them, the jump from Terrain to Terrain passes", r.reachable and count(r, "jump") == 1, show(r))
 
 -- course first (Task 13's big map): an obby of 20 platforms 30 above a ground, the course its folder. The
 -- route stays on the obby, and the ground is scanned only around the start (where an off-course start
@@ -164,6 +237,18 @@ for k = 1, 4 do
 end
 r = plan(w, { start = v(0.5, 0.5, 0.5), goal = v(corner[5].x - 0.5, 0.5, 0.5) })
 check("a zigzag of beams at +-45 deg: reachable", r.reachable, show(r))
+-- beams narrower than a cell off the column centres (final review I5): a 30-long beam between two platforms,
+-- 0.6 or 0.8 wide on z = 1.0 (no column centre on it), and 0.6 wide turned 30 deg
+for _, case in { { 0.6, 0 }, { 0.8, 0 }, { 0.6, 30 } } do
+	local width, yaw = case[1], case[2]
+	w = FakeWorld.new()
+	w:add({ path = "Workspace.Obby.A", center = v(-20, 0, 1), size = v(10, 1, 10) })
+	local d = turn(v(15, 0, 0), yaw)
+	w:add({ path = "Workspace.Obby.Beam", center = v(-15, 0, 1) + d, size = v(30, 1, width), yaw = yaw })
+	local B = w:add({ path = "Workspace.Obby.B", center = v(-15, 0, 1) + d * 2 + turn(v(5, 0, 0), yaw), size = v(10, 1, 10), yaw = yaw })
+	r = plan(w, { start = v(-20, 0.5, 1), goal = B })
+	check(`a beam {width} wide off the column centres, turned {yaw} deg: walked across`, r.reachable and count(r, "jump") == 0, show(r))
+end
 
 -- a spiral tower: 12 platforms of 6 x 6, each turned 30 deg, rising 3, edge gaps about 4 (centres 10 apart)
 w = FakeWorld.new()
@@ -290,28 +375,46 @@ end
 check("a 110% gap over water: not reachable, water not judged", not r.reachable and water, show(r))
 check("... the summary says so", has(r.summary, " Not judged in Edit mode: "), show(r))
 
--- steep (Review Focus 4): a ramp up to a platform 12 above the floor
-local function rampCourse(pitch)
+-- steep (Review Focus 4): a ramp up to a platform 12 above the floor, the whole course turned `yaw` about y;
+-- o.gap puts a gap between the ramp's top and the platform, o.shape makes the ramp a non-block shape
+local function rampCourse(pitch, yaw, o)
+	yaw = yaw or 0
 	local rw = FakeWorld.new()
-	rw:add({ path = "Workspace.Obby.Floor", center = v(-10, 0, 0), size = v(40, 1, 6) })
+	rw:add({ path = "Workspace.Obby.Floor", center = turn(v(-10, 0, 0), yaw), size = v(40, 1, 6), yaw = yaw })
 	local th = math.rad(pitch)
 	local len = 12 / math.sin(th)
 	local x1 = 10 -- the ramp's top end and the platform's near edge
 	rw:add({
 		path = "Workspace.Obby.Ramp",
-		center = v(x1 + 0.5 * math.sin(th) - len / 2 * math.cos(th), 6.5 - 0.5 * math.cos(th), 0),
+		center = turn(v(x1 + 0.5 * math.sin(th) - len / 2 * math.cos(th), 6.5 - 0.5 * math.cos(th), 0), yaw),
 		size = v(len, 1, 6),
+		yaw = yaw,
 		roll = pitch,
+		shape = o and o.shape,
 	})
-	local top = rw:add({ path = "Workspace.Obby.Top", center = v(x1 + 3, 12, 0), size = v(6, 1, 6) })
-	return rw, top
+	local gap = o and o.gap or 0
+	local top = rw:add({ path = "Workspace.Obby.Top", center = turn(v(x1 + gap + 3, 12, 0), yaw), size = v(6, 1, 6), yaw = yaw })
+	return rw, top, turn(v(-25, 0.5, 0), yaw)
 end
-local rw, top = rampCourse(70)
-r = plan(rw, { start = v(-25, 0.5, 0), goal = top })
+local rw, top, from = rampCourse(70)
+r = plan(rw, { start = from, goal = top })
 check("a 70 deg ramp up 12: not reachable, studs up", not r.reachable and has(r.summary, "studs up"), show(r))
-rw, top = rampCourse(60)
-r = plan(rw, { start = v(-25, 0.5, 0), goal = top })
-check("a 60 deg ramp up 12: reachable", r.reachable, show(r))
+rw, top, from = rampCourse(70, 45)
+r = plan(rw, { start = from, goal = top })
+check("a 70 deg ramp turned 45 deg: not reachable", not r.reachable, show(r))
+-- the walkable slope is 65 deg (F4) whichever way the ramp faces (final review I4: the clearance box's uphill
+-- corner cut into diagonal ramps from about 54 deg)
+for _, pitch in { 56, 60, 64 } do
+	for _, yaw in { 0, 45 } do
+		rw, top, from = rampCourse(pitch, yaw)
+		r = plan(rw, { start = from, goal = top })
+		check(`a {pitch} deg ramp up 12, turned {yaw} deg: reachable`, r.reachable, show(r))
+	end
+end
+-- a jump off the top of a ramp that isn't a block (a WedgePart: never ignored), 3 across to the platform
+rw, top, from = rampCourse(60, 45, { gap = 3, shape = "Wedge" })
+r = plan(rw, { start = from, goal = top })
+check("a jump off the top of a 60 deg Wedge turned 45 deg: reachable with 1 jump", r.reachable and count(r, "jump") == 1, show(r))
 
 -- a tower: a 30-high wall between start and goal, steps of 2 up one side and down the other
 w = FakeWorld.new()
@@ -349,6 +452,39 @@ local flag = w:add({ path = "Workspace.Obby.Flag", center = v(0, 41, 0), size = 
 r = plan(w, { start = v(-140, 0.5, -140), goal = flag, budget = 0.5 })
 check("time: stopped", r.stopped == "time" and has(r.summary, "Stopped after"), show(r))
 check("time: it yielded", w.yields > 0, w.yields)
+-- time off the course (final review I2): an obby of 4 platforms over a wide ground, the last gap 110 %. The
+-- course-first pass finds no route on the course (at about 2.6 s on this clock); the full pass, which scans
+-- the ground too, runs out of time. The answer keeps the course's blocker and says the way off the course
+-- wasn't searched to the end
+do
+	w = FakeWorld.new()
+	w.tick = 1e-4
+	local x = 0
+	local last
+	for k = 1, 4 do
+		last = w:add({ path = `Workspace.Obby.P{k}`, center = v(x, 0, 0), size = v(8, 1, 8) })
+		x += 8 + (if k == 3 then LIMIT * 1.1 else 6)
+	end
+	w:add({ path = "Workspace.Ground", center = v(x / 2, -32, 0), size = v(x + 200, 4, 200) })
+	r = plan(w, { start = v(0, 0.5, 0), goal = last, budget = 8 })
+	check("time off the course: stopped, not reachable", r.stopped == "time" and not r.reachable, show(r))
+	check(
+		"... the course's blocker is kept",
+		r.blocker ~= nil and has(r.blocker.reason, "Obby.P3 -> Obby.P4 is 11.2 studs across"),
+		r.blocker and r.blocker.reason
+	)
+	check(
+		"... the summary says so, and that the way off the course wasn't searched to the end",
+		has(r.summary, "Not reachable on the course (plan only): Obby.P3 -> Obby.P4 is 11.2 studs across")
+			and has(r.summary, "A way off the course wasn't searched to the end"),
+		show(r)
+	)
+	-- yields (final review I1): the work between two yields stays short, so Studio keeps drawing. On this
+	-- clock (0.1 ms a cast) no stretch passes 0.05 s (500 casts): the searches' jump checks, the course-first
+	-- pass's blocker and the end of the plan included
+	local stretch = math.max(w.maxGap, w.clock - w.lastYield)
+	check("yields: no stretch between yields passes 500 casts", stretch < 0.05, string.format("%.3f s", stretch))
+end
 
 -- the result holds no vectors
 r = gapPlan(6.0)
