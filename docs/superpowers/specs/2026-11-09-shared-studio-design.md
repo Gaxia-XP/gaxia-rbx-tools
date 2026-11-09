@@ -57,8 +57,8 @@ One helper `endRole(sessionId, studioId, reason)` used by every transition, so n
 
 - `join(sessionId, target)`: resolves like `pair`. If the studio has no owner → behaves as `pair` (role owner). Else: if the caller is paired to a **different** studio, dissolve that pair (full leave there; returns `detached_from`); leave any previous joined studio; add to `members`; set `joinedStudioId`. Joining the studio you own → `{ok, role:"owner"}`. Returns `{ ok, studio_id, label, role, you:{label,tag}, owner:{label,tag}|null, members:[…] }`. Notice `MEMBER_JOINED` to the others.
 - **Full leave** (self `detach`, `/fe/deregister`, pairing a different studio, `join` elsewhere): release the caller's leases on that studio, clear `play` it holds, release its claim, remove membership/pair, notice `MEMBER_LEFT` to the others.
-- **Steal** (panel `pairStudioToSession`, or `attach` by a session to a studio whose owner is gone): the former owner is **demoted to member** (`origin:"demoted"`, keeps leases and play), gets notice `PAIR_TAKEN`. The new owner is removed from `members`.
-- **Panel disconnect** (`unpairStudio`): the former owner is demoted to member (same as steal).
+- **Panel pick** (`pairStudioToSession`) is a hand-over: the former owner does a full leave and gets `PAIR_TAKEN` naming the new owner (`label #tag`, "picked in the Studio panel"); the picked session gets `PAIR_GIVEN`. **Attach** by a session to a studio whose owner is not live demotes that owner to member (`origin:"demoted"`, keeps leases and play) with `PAIR_TAKEN`. The new owner is removed from `members`. (Revised after the final review: demoting on a panel pick left a solo user in shared mode.)
+- **Panel disconnect** (`unpairStudio`): full leave of the former owner (`PAIR_FREED`).
 - **Force free** (`detach {studio}` = `detachStudio`): unchanged semantics (owner kicked) plus: that studio's leases and play cleared, all members get `PAIR_FREED`.
 - **Studio drop** (tick) and **reassign** (`maybeReassign`): members/owner get `STUDIO_GONE {label}`; `joinedStudioId` cleared; leases/play/journal removed. broker-core `sweep` deletes per-studio maps (cmdQueues, ctrlQueues, recentConns, reassignAt, journal) for dropped ids.
 - **Session drop** (tick): full leave everywhere (fixes the leaked-claim bug).
@@ -80,12 +80,13 @@ One helper `endRole(sessionId, studioId, reason)` used by every transition, so n
 `gate(sessionId, studioId, type, payload, t)` runs in `/session/submit` for normal **and** `control:true` submissions and inside `fanoutSubmit`. It first runs the existing `enqueueGate`. It uses `classify(type, payload)` from `server/lib/effects.mjs` (§3.4):
 
 - `read` → pass.
-- Studio not polled for `PLUGIN_STALE_MS` and nothing delivered in flight → `STUDIO_STALE` immediately (no 2-minute queue wait).
+- Studio not polled for `STUDIO_STALE_GATE_MS` (30 s, longer than a long-poll gap plus a short Studio hitch) and nothing delivered in flight → `STUDIO_STALE` immediately, reads included. Control submissions (`playtest stop`) are never refused this way. A command enqueued while the studio has not polled for `PLUGIN_STALE_MS` gets no 120 s queue grace.
 - `write`/`undo` → for each path: blocked by a live foreign lease → `LEASED {path, held_by:{label,tag}, lease_path, note, idle_ms, hint:"work elsewhere, or ask the user to free it (studio release force:true)"}`. A live foreign whole-place lease blocks every write. On pass: refresh the caller's own covering leases; in a shared studio, a write not covered by any lease of yours adds notice `UNLEASED_WRITE` (once per top-level segment pair per session); `run_luau`-style code (`paths:[]`, `code:true`) in a shared studio adds `FOREIGN_LEASES: [paths]`.
 - `play_start`/`play_run` → `PLAYTEST_OWNED {held_by, since}` when `play.sessionId` is another live session. Else, only when `play` is null, set `play = {sessionId, kind, since, prev:null}`. If the command ends in `QUEUE_TIMEOUT`, an error result, or a result whose text starts with `Already in play mode` → restore `play` to `prev`. `play_run` result arrives → clear (unless a poll says a test still runs). Delivered `TIMEOUT` → keep; poll reconciliation clears.
 - `play_stop` → `PLAYTEST_OWNED` when another live session holds `play`. Passing and caller holds it (or `play.sessionId` null) → clear `play` at enqueue (control commands have no result).
 - During a test held by P, a `write` from another session passes with notice `PLAYTEST_RUNNING` ("<label #tag> is running a playtest; this edit went to the Edit place").
-- `target:"all"` with `play_*` or `undo` → `FANOUT_NOT_ALLOWED`.
+- `play_act` (commands that act on a running test: `give_tool`, `fire_remote`, `humanoid_move`, console `clear:true`) → `PLAYTEST_OWNED` when another live session holds `play`; otherwise passes with no lease check.
+- `target:"all"` with `play_start`/`play_stop`/`play_run` or `undo` → `FANOUT_NOT_ALLOWED`.
 - **Play reconciliation**: the plugin sends `x-studio-play: 0|1` on command polls (1 when `playTestsStartedHere > 0` or a test is detectably running). Poll with `1` and `play` null → `play = {sessionId:null, kind:"start", since:t}` (user started it). Poll with `0` more than 3 s after `play.since` → clear. With no header ever seen from that studio (old plugin), a 15-minute backstop from `since` applies.
 
 Gate notes go to the result as `broker_notice` (array of strings), added only when the result is a plain object without that key.
@@ -142,7 +143,8 @@ New actions (all `local`): `join {studio}`, `name {name}`, `lease {paths, note?}
 ### 6.3 Timeouts and broker restarts
 
 - broker-client HTTP timeout for `submit`, `submitTo`, `submitControl`, `fanoutSubmit` = `2*timeoutMs + 130_000`. A client-side timeout returns `{code:"BROKER_TIMEOUT", delivered:"unknown", hint:"check studio who before retrying"}` — never "rerun the tool".
-- broker-client remembers its join target, its granted lease paths/notes and its chosen name (from its own successful calls). After a re-register on a new brokerId it replays name → join → lease, then queues notice `BROKER_RESTARTED` (and `LEASE_LOST {path, held_by}` for any lease that now conflicts).
+- broker-client mirrors broker truth from each heartbeat (`paired_studio_id`, `joined_studio_id`, live `my_leases`). After a re-register on a new brokerId, or one that returned `created:true`, it replays name → owned studio (`attach`) → joined studio (`join`) → leases, each with `replay:true` and `was_shared`. A replayed join never takes the owner slot; `was_shared` restores the shared linger. While Studio has not reconnected the replay stays pending (retried each heartbeat, up to 60 s); `BROKER_RESTARTED` is queued when it starts and routing errors carry a restart hint meanwhile. `LEASE_LOST {path, held_by}` for any lease that now conflicts.
+- A submit is never resent after the connection drops mid-request (`BROKER_RESTARTED`, `delivered:"unknown"`); a 401 re-registers once and resends. `/health` advertises `features:["shared-studio"]`; an older broker gives `BROKER_OUTDATED`.
 
 ## 7. Plugin (`plugin/RobloxMCP.lua`)
 
