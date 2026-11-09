@@ -30,7 +30,7 @@ test("every command the server sends has an entry", () => {
 
 // One realistic call per tool action.
 const SAMPLES = {
-  studio: { status: {}, list: {}, attach: { studio: "abc" }, detach: {} },
+  studio: { status: {}, list: {}, attach: { studio: "abc" }, detach: {}, join: { studio: "abc" }, name: { name: "HUD UI" }, lease: { paths: ["Workspace.Map"] }, release: {}, who: {} },
   explore: {
     overview: {}, tree: { path: "Workspace" }, inspect: { paths: ["Workspace.A"] }, find: { name: "Coin" }, selection: {},
     read_script: { path: "ServerScriptService.Main" }, grep: { pattern: "Touched" }, raycast: { from: [0, 10, 0], direction: [0, -1, 0] },
