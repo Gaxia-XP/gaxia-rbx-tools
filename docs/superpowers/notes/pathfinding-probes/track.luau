@@ -40,12 +40,12 @@ end
 block(group("Runway"), "PF_Runway", Vector3.new(200, 1, 20), CFrame.new(-200, 0.5, 0))
 local runway = { start = P(-290, 1, 0), dir = { 1, 0, 0 }, length = 190 }
 
--- Gaps: edge to edge 8.0 to 16.0 in 0.25 steps, platforms 100 studs up so a miss falls clear.
+-- Gaps: edge to edge 8.0 to 20.0 in 0.25 steps, platforms 100 studs up so a miss falls clear.
 -- Near platforms are 26 long so a 20-stud run-up fits; the take-off edge is x = 100.
 local gapsG = group("Gaps")
 local gaps = {}
 local GAP_TOP = 100
-for i = 0, 32 do
+for i = 0, 48 do
 	local w = 8 + i * 0.25
 	local z = -480 + i * 30
 	block(gapsG, "PF_GapNear_" .. i, Vector3.new(26, 1, 20), CFrame.new(87, GAP_TOP - 0.5, z))
@@ -64,10 +64,10 @@ for i = 0, 10 do
 	table.insert(steps, { height = h, start = P(190, 0, z), face = P(200, 0, z), dir = { 1, 0, 0 } })
 end
 
--- Ledges: 6.8 to 8.4 high (0.2 steps), faces at x = 200, a 6-stud run-up from x = 194.
+-- Ledges: 6.8 to 14.4 high (0.2 steps), faces at x = 200, a 6-stud run-up from x = 194.
 local ledgesG = group("Ledges")
 local ledges = {}
-for i = 0, 8 do
+for i = 0, 38 do
 	local h = math.round((6.8 + i * 0.2) * 10) / 10
 	local z = 100 + i * 20
 	block(ledgesG, "PF_Ledge_" .. i, Vector3.new(10, h, 10), CFrame.new(205, h / 2, z)):SetAttribute("Height", h)
@@ -79,7 +79,7 @@ local wedgesG = group("Wedges")
 local wedges = {}
 local rayParams = RaycastParams.new()
 rayParams.FilterType = Enum.RaycastFilterType.Include
-for i, angle in { 45, 60, 75, 85, 89 } do
+for i, angle in { 45, 60, 65, 70, 75, 85, 89 } do
 	local h = 8
 	local L = h / math.tan(math.rad(angle))
 	local z = -300 + (i - 1) * 30
