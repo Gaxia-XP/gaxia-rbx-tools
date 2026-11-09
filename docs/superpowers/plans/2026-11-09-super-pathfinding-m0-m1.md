@@ -19,13 +19,13 @@
 ## Global Constraints
 
 **Jump bands** (spec §8.2):
-- The real limit (100 %) is the centre's travel plus the measured overhang, edge to edge.
+- The real limit (100 %) is the centre's travel plus the measured overhang, edge to edge. The overhang grows with WalkSpeed (R15: 2.58 at 16, 4.50 at 24; F11).
 - The Crew line is 80 % of the centre's travel: 6.9 studs flat at the defaults.
 - safe ≤ Crew line < hard ≤ real limit < impossible.
 - Heights: the Crew line is 80 % of the rise; the real limit is rise + the measured ledge bonus.
 
 **Values:**
-- Defaults: WalkSpeed 16, JumpHeight 7.2, JumpPower 50 (when UseJumpPower), gravity 196.2, MaxSlopeAngle 89.
+- Defaults: WalkSpeed 16, JumpHeight 7.2, JumpPower 50 (when UseJumpPower), gravity 196.2, MaxSlopeAngle 89. The character walks up 65° at most, whatever MaxSlopeAngle says (F4).
 - Hazard rules (Crew's, spec §8.3): a name containing kill, lava, spike, hazard or laser (any case); an ancestor folder whose whole name is a kill brick(s) / kill part(s) / hazard(s) / lava / laser(s) / spike(s) form; the attribute `GaxiaHazard`; a child Script whose source has `.Touched` plus `Health = 0`, `:TakeDamage(` or `:BreakJoints(`.
 - Course rule (owner): stay on the course; leave it only when there is no other way, and say where and why.
   - The course is the top-level Folder or Model under Workspace that holds the goal; `course` (a path or a list of paths) overrides it; `"Workspace"` means everything.
@@ -53,7 +53,7 @@
 1. **A long plan on a big map must not freeze Studio.** The core calls `world:yield()` at least every 64 columns and every 256 search pops, and stops at its deadline with "Stopped after … s". Tests: Task 8 (yield count) and Task 10 (time budget).
 2. **A start or goal with no floor, or a goal that is a trigger.** A CanCollide-off finish volume counts as reached when the body overlaps it. A floating goal says "Nothing walkable touches the goal …". A start inside a wall says "No floor at the start …". Tests: Task 10.
 3. **Water among the course.** M1 doesn't swim, so a column ends at the water's surface (no floors on the lake bed), and the answer names the water as not judged. Tests: Task 8 and Task 10.
-4. **Collidable parts with CanQuery off**, which spatial queries can't see. The answer lists them under `unseen`. Tests: Task 6 (FakeWorld), Task 10, and the bench in Task 13.
+4. **Slopes between 65° and MaxSlopeAngle.** MaxSlopeAngle defaults to 89, but the character can't walk up 70° (F4), so the walkable limit is the smaller of the two, and a 70° ramp is not a floor. Tests: Task 5 (Mover), Task 8 (a 70° ramp has no spots), Task 10 (a ramp course), and the bench course `steep_ramp` in Task 13. (This item replaced "collidable parts with CanQuery off", which can't happen: Roblox ignores CanQuery while CanCollide is on, F10. The bench keeps a `canquery_bridge` course to show it.)
 5. **The place's own character settings:** CharacterWalkSpeed, UseJumpPower / JumpPower, and a StarterCharacter (R6 or scaled). They are read and echoed in `mover`. Tests: Task 5 (Mover) and the bench course `starterplayer_speed` in Task 13.
 
 ---
@@ -254,16 +254,21 @@ export type Settings = {
 	walkSpeed: number?, jumpHeight: number?, jumpPower: number?, useJumpPower: boolean?,
 	gravity: number?, maxSlope: number?, rig: Rig?,
 	bodyWidth: number?, bodyBottom: number?, bodyHeight: number?,
-	stepHeight: number?, overhang: number?, ledgeBonus: number?,
+	stepHeight: number?, overhang: number?, ledgeBonus: number?, walkSlope: number?, airAccel: number?,
 }
 export type Mover = {
 	walkSpeed: number, jumpSpeed: number, gravity: number, maxSlope: number, rig: Rig,
 	bodyWidth: number, bodyBottom: number, bodyHeight: number,
-	stepHeight: number, overhang: number, ledgeBonus: number,
+	stepHeight: number, overhang: number, ledgeBonus: number, airAccel: number,
 }
-Mover.DEFAULTS -- { walkSpeed = 16, jumpHeight = 7.2, jumpPower = 50, useJumpPower = false, gravity = 196.2, maxSlope = 89 }
-Mover.RIGS     -- { R15 = {...}, R6 = {...} }: bodyWidth, bodyBottom, bodyHeight, stepHeight, overhang, ledgeBonus from the facts note
-function Mover.new(s: Settings?): Mover        -- jumpSpeed = jumpPower if useJumpPower else sqrt(2*g*jumpHeight); unset body numbers from RIGS[rig or "R15"]
+-- maxSlope is the walkable limit: min(the place's MaxSlopeAngle, walkSlope) (F4)
+Mover.DEFAULTS -- { walkSpeed = 16, jumpHeight = 7.2, jumpPower = 50, useJumpPower = false, gravity = 196.2, maxSlope = 89, airAccel = 100 }
+Mover.RIGS     -- from the facts note (F4, F11):
+--   R15 = { bodyWidth = 2.11, bodyBottom = 1.98, bodyHeight = 4.0, stepHeight = 2.0, overhang = { at16 = 2.58, at24 = 4.50 }, ledgeBonus = 1.8, walkSlope = 65 }
+--   R6  = { bodyWidth = 2.0, bodyBottom = 2.0, bodyHeight = 5.0, stepHeight = 2.0, overhang = { at16 = 2.08, at24 = 4.00 }, ledgeBonus = 3.6, walkSlope = 65 }
+function Mover.new(s: Settings?): Mover
+-- jumpSpeed = jumpPower if useJumpPower else sqrt(2*g*jumpHeight); unset body numbers from RIGS[rig or "R15"];
+-- a rig's overhang is the line through at16 and at24 taken at walkSpeed, never below 0; a number given in s.overhang stays as given
 function Mover.describe(m: Mover): { [string]: number | string }
 -- keys: walk_speed, jump_height (= rise), gravity, rig, real_limit_flat, crew_line_flat, highest_ledge, step_height; numbers to 1 decimal
 
@@ -300,10 +305,15 @@ local m = Mover.new({ overhang = 1.5, ledgeBonus = 0.5, bodyWidth = 2, bodyBotto
 -- Mover.new({ gravity = 98.1 }): travel(0) 12.26
 -- Mover.describe(m): real_limit_flat == 10.2, crew_line_flat == 6.9, rig == "R15"
 -- Mover.new({}).bodyWidth == Mover.RIGS.R15.bodyWidth   (RIGS filled from the facts note)
+-- Mover.new({}): overhang 2.58, maxSlope 65, airAccel 100, realLimit(0) 11.249 (F11 measured 11.25)
+-- Mover.new({ walkSpeed = 24 }): overhang 4.50, realLimit(0) 17.504 (F11: 17.5);   walkSpeed 20: overhang 3.54
+-- Mover.new({ rig = "R6" }): overhang 2.08, bodyHeight 5;   Mover.new({ rig = "R6", walkSpeed = 24 }).overhang == 4.00
+-- Mover.new({ walkSpeed = 4 }).overhang == 0 (the line would go below 0)
+-- Mover.new({ overhang = 1.5, walkSpeed = 24 }).overhang == 1.5;   Mover.new({ maxSlope = 30 }).maxSlope == 30
 ```
 
 - [ ] **Step 2: Run** `node plugin/test/run.mjs`. Expected: the existing chunks pass, and `pathfinder/physics.test.luau` fails ("module not found").
-- [ ] **Step 3: Implement** `Physics.luau` and `Mover.luau` with the signatures above. Copy `Mover.RIGS` from the facts note (F4, F11). If F11 marked the overhang as speed-dependent, store `overhang` as `{ at16, at24 }` and resolve it to a number in `Mover.new` by linear fit, and add a test for 24.
+- [ ] **Step 3: Implement** `Physics.luau` and `Mover.luau` with the signatures above. `Mover.RIGS` holds the numbers in the Interfaces block (the facts note, F4 and F11). F11 found the overhang speed-dependent, so a rig's `overhang` is `{ at16, at24 }`, resolved in `Mover.new` as the Interfaces comment says.
 - [ ] **Step 4: Run.** `node plugin/test/run.mjs` → every chunk and every pathfinder file prints `N passed, 0 failed`, exit 0. `luau-compile --null plugin/pathfinder/*.luau` → no output. `node plugin/test/typecheck.mjs --defs <defs>` → passes. `selene RobloxMCP.lua pathfinder` (from `plugin/`) → 0 errors.
 - [ ] **Step 5: Commit** (`pathfinder: physics and mover core with CLI tests`).
 
@@ -337,7 +347,6 @@ export type World = {
 	clear: (self: World, center: vector, size: vector, ignore: { Ref }?) -> Ref?,  -- first solid overlapping, nil = clear
 	hazardAt: (self: World, center: vector, size: vector) -> Ref?,
 	info: (self: World, ref: Ref) -> Info,
-	unseen: (self: World, min: vector, max: vector) -> { string },
 	unjudged: (self: World, min: vector, max: vector) -> { string },
 	now: (self: World) -> number,
 	yield: (self: World) -> (),
@@ -346,16 +355,15 @@ export type World = {
 -- FakeWorld.luau (tests only): FakeWorld.new() returns a World with fields
 --   group = "Default", noCollide = {} (key "A|B" with names sorted), tick = 0, clock = 0, yields = 0, casts = 0, unjudgedList = {}
 -- FakeWorld:add(spec): Ref, spec = { path: string, center: vector, size: vector, yaw: number?, pitch: number?, roll: number?,
---   collide: boolean? (default true), query: boolean? (default true), hazard: boolean?, group: string?, water: boolean? }
+--   collide: boolean? (default true), hazard: boolean?, group: string?, water: boolean? }
 ```
 
 FakeWorld's semantics, which mimic Roblox's:
-- A part counts as **solid** when `collide`, `query` and its group collides with `world.group`.
+- A part counts as **solid** when `collide` and its group collides with `world.group`. There is no `query` flag: Roblox ignores CanQuery while CanCollide is on (F10), so every collidable part is seen.
 - **castDown:** the first solid or water part along the ray. It skips parts that contain the origin and parts not marked `water` that aren't solid. `Hit.water` is true for water parts.
 - **sweep:** steps of 0.05 along `travel`; returns the first solid part not in `ignore` that overlaps, as a `Hit` at that step.
 - **clear:** the first such overlap.
-- **hazardAt:** the first `hazard` part that overlaps, whatever its `collide` and `query`.
-- **unseen:** the paths of parts that are `collide` but not `query`, inside the area.
+- **hazardAt:** the first `hazard` part that overlaps, whatever its `collide`.
 - **now / yield:** `castDown`, `sweep` and `clear` each add `tick` to `clock` and count `casts`; `now()` returns `clock`; `yield()` counts `yields`.
 
 - [ ] **Step 1: Write the failing tests.**
@@ -366,12 +374,11 @@ FakeWorld's semantics, which mimic Roblox's:
     - a box pitched 30° → its top normal is `(0, 0.866, ±0.5)`.
   - fakeworld:
     - two stacked boxes: `castDown` from above hits the upper one; from just inside the upper one's top, it hits the lower one;
-    - `collide = false` and `query = false` parts are skipped;
+    - `collide = false` parts are skipped;
     - a part in group `Ghost` with `noCollide["Default|Ghost"] = true` is skipped;
     - a water box is hit with `water == true`;
     - `sweep` stops at a wall; `clear` finds the wall and is nil away from it;
-    - `hazardAt` finds a non-colliding hazard;
-    - `unseen` lists the `query = false` part.
+    - `hazardAt` finds a non-colliding hazard.
 - [ ] **Step 2: Run** `node plugin/test/run.mjs`. Expected: the new files fail.
 - [ ] **Step 3: Implement** `Geometry.luau` (the SAT and slab-ray methods) and `FakeWorld.luau` as specified. `World.luau` holds the types only.
 - [ ] **Step 4: Run.** Everything passes; compile, typecheck and selene are clean.
@@ -435,16 +442,19 @@ export type Spot = { id: number, pos: vector, normal: vector, ref: Ref, col: num
 export type Scan = {
 	area: Area, spots: { Spot },
 	columns: { [number]: { number } },               -- Surfaces.key(col, row) -> spot ids, top first
+	spans: { [number]: { number } },                 -- key -> { lo, hi }: the y already cast in that column
+	added: { number },                               -- the spot ids the last scan call added (Graph.grow takes them)
 	water: { vector }, hazardPairs: { { floor: Ref, hazard: Ref } },
 }
-function Surfaces.key(col: number, row: number): number   -- col * 65536 + row (col, row >= 0)
+function Surfaces.key(col: number, row: number): number   -- (col + 2^20) * 2^21 + (row + 2^20)  (pre-flight ruling)
 function Surfaces.scan(world: World, m: Mover, area: Area, isCourse: (Ref) -> boolean, prev: Scan?): Scan
+-- merges `area` into prev (any area, any side); `Scan.area` becomes the bounding box of everything scanned
 ```
 
 The rules:
-1. **The grid:** the origin is floored to a multiple of `cell`, so a grown area shares its columns with `prev`. Columns already in `prev` are reused, not cast again. Column centres sit at `origin + (i + 0.5) · cell`.
-2. **Casting a column:** `castDown` from `area.max.y`, with depth `area.max.y − area.min.y`.
-   - A water hit records the point and ends the column.
+1. **The grid is absolute** (pre-flight ruling): column `(col, row)` covers `x ∈ [col · cell, (col + 1) · cell)` and the same in z, so any area shares its columns with `prev`. Columns already in `prev` are reused, not cast again. Column centres sit at `(col + 0.5) · cell`.
+2. **Casting a column:** only the parts of `[area.min.y, area.max.y]` outside the column's span are cast (Task 4 ruling: a later scan may reach higher or lower). For each missing slice, `castDown` from its top with its depth; spots found above the old span go before the old ones in `columns`, spots below go after.
+   - A water hit records the point and ends the column: nothing below it is cast, now or later.
    - A hit is walkable when `normal.y ≥ cos(maxSlope) − 1e-6`.
    - After each hit, cast again from `hit.position.y − 0.05`, up to 8 surfaces per column.
 3. **A spot:** at a walkable hit, the clearance box runs from `pos.y + bodyBottom` to `pos.y + bodyHeight`, with a `bodyWidth` square footprint. The hazard box runs from `pos.y − 0.05` to `pos.y + bodyHeight`, same footprint.
@@ -457,12 +467,14 @@ The rules:
   - A bridge 9 studs above the floor → 2 spots in each column under it.
   - A ceiling whose bottom is 4 studs above the floor top → no spots under it.
   - A slope pitched 30° → spots; the same with `maxSlope = 20` → none.
+  - **Steep (Review Focus 4):** a ramp pitched 70° → no spots on it with the test mover (its `maxSlope` is 65 after Task 5); pitched 60° → spots.
   - A 2 × 1 × 2 kill brick lying on the floor → the spots within reach of it are gone, and `hazardPairs` holds one pair.
   - A hazard flush with half the floor's top → no spot whose footprint reaches over the hazard (the hazard half plus 1 stud); spots farther away remain.
   - `collide = false` "fake floor" → no spots on it.
   - A `Ghost` wall the character's group doesn't collide with → spots beside it remain.
   - **Water (Review Focus 3):** a water box over a floor → `water` has points, and there are no spots on the floor below.
-  - **Growth:** scan area A, then a larger B with `prev = A`; `world.casts` grows only by the new columns' casts.
+  - **Growth:** scan area A, then a larger B with `prev = A`; `world.casts` grows only by the new columns' casts. The same when B extends A toward −x and −z.
+  - **Spans:** scan a floor's columns over y `[−10, 20]`, then over `[−10, 60]` with a platform at 40 → only the slice `[20, 60]` is cast, and the platform's spots come before the floor's in their columns.
   - **Yields (Review Focus 1):** a 100 × 100 area → `world.yields ≥ 150`.
 - [ ] **Step 2: Run.** Expected: fails.
 - [ ] **Step 3: Implement** `Surfaces.luau`.
@@ -485,8 +497,13 @@ export type Edge = {
 	from: number, to: number, kind: EdgeKind, cost: number, verified: boolean,
 	gap: number?, dh: number?, band: Band?, percent: number?, low: number?, under: Ref?,
 }
-export type Graph = { scan: Scan, region: { number }, border: { [number]: boolean }, walk: { { Edge } }, jumps: { { Edge } } }
-function Graph.build(scan: Scan, m: Mover): Graph
+export type Graph = { scan: Scan, m: Mover, parent: { number }, border: { [number]: boolean }, walk: { { Edge } }, jumps: { [number]: { Edge } } }
+-- The graph grows with the scan (pre-flight ruling: scanning is on demand):
+function Graph.new(scan: Scan, m: Mover): Graph          -- empty
+function Graph.grow(g: Graph, ids: { number })           -- the new spots' walk edges (both ways, old spots too), region unions, borders re-marked around them
+function Graph.region(g: Graph, id: number): number      -- union-find root
+function Graph.jumpsFrom(g: Graph, id: number): { Edge } -- the spot's jump candidates (rules below), built on the first call and cached
+function Graph.build(scan: Scan, m: Mover): Graph        -- new + grow(every spot), for tests and small areas
 export type Why = { kind: "far" | "high" | "blocked" | "hazard", gap: number?, dh: number?, limit: number?, percent: number?, by: Ref? }
 function Arc.edges(world: World, m: Mover, a: Spot, b: Spot): (vector, vector, number) -- take-off edge e1, landing edge e2, gap
 function Arc.check(world: World, m: Mover, scan: Scan, edge: Edge): (Edge?, Why?)
@@ -514,8 +531,8 @@ Constants: `JUMP_SETUP = 0.3` s, `MAX_DROP = 60`, `LOWER = {0.75, 0.55, 0.40}`, 
    - The flight time `t_f` is `airtime(dh, v0)`, or `v0/g` in the ledge zone. `D = |flat(L − T)|`.
    - If `D / t_f > walkSpeed`, use `T = e1 + (overhang/2)u` and `L = e2 − (overhang/2)u` instead.
 5. **Horizontal profiles,** tried in order until one is clear:
-   - constant speed `D / t_f`;
-   - full `walkSpeed` during `[t_s, t_s + D / walkSpeed]` and still otherwise, for `t_s ∈ {0, s/3, 2s/3, s}` with `s = t_f − D / walkSpeed`.
+   - constant speed `D / t_f` (on the ground the speed is set at once, F2, so the run-up can match it);
+   - still, then `walkSpeed`, then still: a window starting at `t_s ∈ {0, s/3, 2s/3, s}`, where `s` is the latest start that still covers `D` by `t_f`. In the air the speed ramps at `m.airAccel` (F3: about 0.15 s to reach or lose 16) instead of jumping, except at `t = 0`, where a running take-off already has `walkSpeed`. The window's length is solved so the profile covers `D`; a profile that can't is skipped.
 6. **The arc:** feet height `a.y + v0·t − g·t²/2` (ending at `b.y`). The body box is the spot box from Task 8. Every `ARC_DT`:
    - `world:sweep(box_i, box_{i+1} − box_i, {a.ref, b.ref})`: a solid blocks the profile;
    - `world:hazardAt` on the hazard box: a hazard gives `Why{kind = "hazard", by}`.
@@ -570,7 +587,7 @@ export type Result = {
 	reachable: boolean, plan_only: boolean, summary: string,
 	moves: { Move }, hardest: Move?, hard: { Move },
 	off_course: { { at: string, reason: string } }, blocker: Blocker?,
-	hazards_on_floors: { { floor: string, hazard: string } }, unjudged: { string }, unseen: { string },
+	hazards_on_floors: { { floor: string, hazard: string } }, unjudged: { string },
 	mover: { [string]: number | string },
 	stats: { spots: number, regions: number, checked: number, ms: number, area: { number } },
 	stopped: string?,
@@ -587,14 +604,18 @@ function Pathfinder.plan(world: World, m: Mover, req: Request): Result
 - Every 256 pops: `world:yield()`. If `world:now() > deadline`, set `stats.stopped = "time"` and return.
 
 **Pathfinder.plan rules:**
-1. **The first area:** the flat bounding box of the start and goal points, widened by `realLimit(0) + 8`. In y, from `min − MAX_DROP` to `max + realRise + bodyHeight + 4`. The cell is the facts note's `cell`, capped at `bodyWidth / 2`.
+1. **Scanning on demand** (pre-flight ruling), in 16-stud chunks:
+   - First the chunks within `realLimit(0) + 8` (flat) of the start and of the goal. Then, before the search expands a spot, the chunks within `realLimit(0) + 8` of it; `Graph.grow` takes their new spots.
+   - In y, each of these scans runs from its point's y − `MAX_DROP` to its y + `realRise + bodyHeight + 4`. A column cast before over a smaller span is extended by the missing slices only (`Scan.spans`, Task 8), so a route can climb a tower taller than both the start and the goal (Task 4 ruling).
+   - No chunk lies outside the start/goal flat box widened by 1,024 studs.
+   - The cell is `min(1, bodyWidth / 2)` (F10: cell 1).
 2. **Starts and goals:**
    - Start spots: for a box, spots whose body box overlaps the box widened by 1, nearest to its top centre first; for a point, the nearest spot within 4 flat and 8 vertical.
    - The goal test: for a box, the body box overlaps it widened by 0.5 (so CanCollide-off triggers count); for a point, flat ≤ 3 and |dy| ≤ 6.
-3. **Growing:** scan, build the graph, search. If nothing is found and a reached spot lies within `realLimit(0) + 2` of the area's flat border, grow that side by 64 studs (at most 6 times, at most 1,024 studs per side) and repeat. The deadline is `now + (budgetSeconds or 20)`.
+3. **One search** over the growing graph (the pre-flight ruling replaced "grow 64 studs, up to 6 times"). The deadline is `now + (budgetSeconds or 20)`.
 4. **A route that leaves the course:** run `Search` again with `courseOnly`, and use its blocker sentence as the reason: `"<blocker>, so the route leaves the course at <part>"`.
-5. **No route:** the blocker comes from candidate jumps out of the reached spots, searched within 1.5 × reach. Check the 50 whose landing is nearest the goal with `Arc.check`, and report the one with the smallest excess.
-6. **Unjudged items:** `world:unjudged(area)`, plus `"Terrain water (swimming isn't planned yet)"` when `scan.water` isn't empty. `unseen` is `world:unseen(area)`. Moves are capped at 200, with the last one saying how many more there are.
+5. **No route:** the blocker comes from candidate jumps out of the reached spots, searched within 1.5 × reach (scan those chunks first). Check the 50 whose landing is nearest the goal with `Arc.check`, and report the one with the smallest excess.
+6. **Unjudged items:** `world:unjudged(area)`, plus `"Terrain water (swimming isn't planned yet)"` when `scan.water` isn't empty. Moves are capped at 200, with the last one saying how many more there are.
 
 **Exact sentences** (numbers to 1 decimal, percent as a whole number):
 - `Reachable (plan only): {n} moves, {j} jumps, hardest {A} -> {B} ({gap} of {limit} studs, {pct}%, {band}).`
@@ -608,7 +629,6 @@ function Pathfinder.plan(world: World, m: Mover, req: Request): Result
 - Suffixes, in this order, when they apply:
   - ` Leaves the course {k} time(s): {reason}; ...`
   - ` Not judged in Edit mode: {items}.`
-  - ` Can't see {n} collidable part(s) with CanQuery off: {paths}.`
 - Instead of the above:
   - `No floor at the start: nothing walkable within 4 studs beside and 8 above or below {start}.`
   - `Nothing walkable touches the goal {goal}.`
@@ -646,7 +666,9 @@ function Pathfinder.plan(world: World, m: Mover, req: Request): Result
   | Starting on `Workspace.Lobby` and walking onto the obby | `off_course` empty |
   | The goal directly in Workspace, roots `{{"Workspace"}}` | reachable over the Baseplate; `off_course` empty |
   | **Water (Review Focus 3):** a 110 % gap over a water box | not reachable; `unjudged` contains `water` |
-  | **Unseen (Review Focus 4):** a `query = false` bridge | not reachable; `unseen` contains `Workspace.Obby.Bridge` |
+  | **Steep (Review Focus 4):** a ramp pitched 70° up to a platform 12 above the floor | not reachable; contains `studs up` |
+  | The same ramp pitched 60° | reachable |
+  | **A tower:** start and goal on the floor, a 30-high wall between them, steps of 2 up one side and down the other | reachable |
   | **Goals (Review Focus 2):** a `collide = false` 6 × 8 × 6 trigger over the finish | reachable |
   | A goal box floating 20 up with nothing under it | not reachable; summary contains `Nothing walkable touches the goal` |
   | A start inside a wall | summary contains `No floor at the start` |
@@ -680,18 +702,17 @@ handlers.route_plan
 **RobloxWorld:**
 - One pass over the Workspace descendants at `new` collects:
   - **hazards**, by `Hazards.isHazard`. The facts are the name, ancestor Folder names, the `GaxiaHazard` attribute, CollectionService tags, and the `Source` of child scripts read with `pcall`. `opts.hazards` replaces this list.
-  - **unseen:** BaseParts that are CanCollide but not CanQuery;
   - **unjudged:**
     - TrussParts ("climbing isn't planned yet");
     - ProximityPrompts and ClickDetectors;
     - moving parts: an anchored part with a linear or angular velocity over 0.01, or a Hinge or Prismatic constraint with a Motor or Servo actuator.
 - **The queries:**
   - `castDown`: `workspace:Raycast` with `CollisionGroup = opts.group`, `RespectCanCollide = true`, `IgnoreWater = false`. `water` means the hit's Material is Water.
-  - `sweep`: `workspace:Blockcast`.
-  - `clear`: per the facts note's "clear method". Terrain is checked by `ReadVoxels`: any solid voxel with occupancy ≥ 0.5 means not clear, with `workspace.Terrain` as the ref.
+  - `sweep`: `workspace:Blockcast`. A Blockcast misses a part or Terrain it starts inside (F10); Arc only sweeps on from boxes already found clear, so this holds.
+  - `clear`: `workspace:GetPartsInPart` with one template Part kept at Parent nil, resized and moved per call, and OverlapParams with the group and `RespectCanCollide = true` (F10: exact on turned boxes, wedges and balls, where `GetPartBoundsInBox` disagreed on up to 23 in 100). Overlap calls never return Terrain, so Terrain is checked by `ReadVoxels`: any solid voxel with occupancy ≥ 0.5 means not clear, with `workspace.Terrain` as the ref.
   - `hazardAt`: `Geometry.overlaps` against the hazard boxes in a 16-stud spatial hash.
   - `info`: names from `game` down. `now` is `os.clock`. `yield` calls `task.wait()` when more than 0.03 s have passed since the last yield.
-  - Vectors are converted at the boundary only if the note says "convert vectors: yes".
+  - The core's vectors go to `Raycast`, `Blockcast` and CFrames as they are: a `vector` is a Vector3 (F0), so nothing is converted.
 
 **embed.mjs:**
 - Reads `plugin/pathfinder/*.luau`, sorted, with CRLF turned into LF.
@@ -702,7 +723,7 @@ handlers.route_plan
 - `--check` writes nothing. It exits 1 with `pathfinder sources in RobloxMCP.lua are stale: run node plugin/pathfinder/embed.mjs` when they differ.
 
 **The plugin section** sits under a banner `-- pathfinder: explore route over the core in plugin/pathfinder (embedded below)`. Its block-top locals are `PATHFINDER_SOURCES`, `pathfinder`, `loadPathfinder`, `targetOf` and `moverSettings`. `handlers.route_plan` does this:
-1. **Load:** `loadPathfinder()` first destroys any `RobloxMCP_Pathfinder` folder a previous plugin load left behind (a hot reload would otherwise pile them up). It then makes a Folder `RobloxMCP_Pathfinder` with one ModuleScript per source, `require%("%./(%w+)"%)` rewritten to `require(script.Parent.%1)`, under the facts note's loader parent. It caches the result for the plugin session.
+1. **Load:** `loadPathfinder()` first destroys any `RobloxMCP_Pathfinder` folder a previous plugin load left behind (a hot reload would otherwise pile them up). It then makes a Folder `RobloxMCP_Pathfinder` with one ModuleScript per source, `require%("%./(%w+)"%)` rewritten to `require(script.Parent.%1)`, under CoreGui (F0c). It caches the result for the plugin session.
 2. **The goal:** `targetOf(payload.goal)`. A path becomes a box: a BasePart's `CFrame` and `Size`, or a Model's `GetBoundingBox()`, with its ancestry. A list `[x,y,z]` becomes a point. Otherwise → `{ error = "route: goal not found: <value>" }`.
 3. **The start:** `payload.start`, or the first SpawnLocation (`workspace:FindFirstChildWhichIsA("SpawnLocation", true)`). With neither → `{ error = "route: no SpawnLocation in Workspace; pass start" }`.
 4. **The course:**
@@ -801,15 +822,16 @@ handlers.route_plan
 **courses.luau** (`script run` code):
 - Rebuilds `Workspace.PF_Bench`. Each course is a Folder holding `Start` and `Goal` parts, with attributes:
   - `Expect` = `reachable` | `impossible` | `off_course`;
-  - optional `Band`, `Blocker` (names), `Unseen` (a name), `Agent` (JSON), `Course` (a path).
-- Sizes come from the facts note's constants at the top of the file (`OVERHANG`, `LEDGE`, `STEP`, and the travel formula).
+  - optional `Band`, `Blocker` (names), `Agent` (JSON), `Course` (a path).
+- Sizes come from the facts note's constants at the top of the file (`OVERHANG16 = 2.58`, `OVERHANG24 = 4.50`, `LEDGE = 1.8`, `STEP = 2.0`, `WALKSLOPE = 65`, and the travel formula).
 - It returns the course list as JSON.
 
 **The courses, M1's static set from spec §9:**
 - items 1–7: gaps (with agent speed and gravity variants), step-ups, a drop, a beam, a zigzag, a spiral, ceilings, hazards;
 - shapes: a union with a hole, a Terrain platform, and a MeshPart from `AssetService:CreateMeshPartAsync` with any public mesh that loads. If none loads, record it as skipped;
 - item 13: leaving the course over the Baseplate and over water. Over water, M1 expects `impossible` plus the water note;
-- `unseen_bridge`: a CanQuery-off bridge (Review Focus 4);
+- `steep_ramp` (Review Focus 4): a 70° wedge up to a platform 12 above, under MaxSlopeAngle 89; expected `impossible`;
+- `canquery_bridge`: a bridge with CanCollide on and CanQuery off over a gap too wide to jump; expected `reachable` (F10: Roblox ignores CanQuery while CanCollide is on);
 - `trigger_goal` and `floating_goal` (Review Focus 2);
 - `starterplayer_speed` (Review Focus 5): sets `StarterPlayer.CharacterWalkSpeed = 24`, routes a 24-only gap with no agent, then restores the old value.
 
@@ -821,7 +843,7 @@ handlers.route_plan
 - `script run` courses.luau, then `explore snapshot root=Workspace snapshot=pf-pre`.
 - For each course, calls `explore route` and the baseline `explore pathfind` (Start → Goal positions).
 - **Leftovers (spec §9):** after the last route, `explore diff snapshot=pf-pre` must list nothing added or removed. Restoring `starterplayer_speed`'s setting is the course's own job.
-- Compares the result with `Expect`, `Blocker` and `Unseen`, and records `stats.ms`.
+- Compares the result with `Expect` and `Blocker`, and records `stats.ms`.
 - Writes a Markdown table (course · expected · got · pass · ms · pathfind) plus totals, and exits 1 on any mismatch.
 - On exit: stop the server, and delete the session file it minted in `SESSION_DIR`.
 
