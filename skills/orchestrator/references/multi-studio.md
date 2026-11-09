@@ -82,6 +82,7 @@ Two or more Claude Code sessions can work in the same Studio window. The session
 | `NOT_A_MEMBER` | `studio lease` in a Studio you haven't joined | `studio join`, then lease |
 | `PLAYTEST_OWNED` | Another session's test is running (`held_by`, `since`) | Don't start, run or stop tests. Keep editing, or wait until `studio who` shows no `play`. |
 | `UNDO_NOT_YOURS` / `REDO_NOT_YOURS` | The next step belongs to someone else (`newest_step`); `undone` counts your steps undone before it | Stop undoing. Fix forward with a new write, or `script revert` for a script. |
+| `RECORDING_BUSY` | A command that timed out still holds an open undo step in this Studio, so your write would have been recorded under its name; nothing was changed | `studio who` to see what is still running, wait for it to finish, then send the write again. |
 
 ## Auth
 

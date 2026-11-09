@@ -36,18 +36,11 @@ import { fileURLToPath } from "node:url";
 // graph (parity with the broker's logging surface); the FE client logs nothing
 // secret itself, so it is re-exported for callers that need it.
 import { redactHeaders, watchdogBudget } from "./http-bridge.mjs";
-import * as registryLib from "./registry.mjs";
+import { createRegistry, thresholdsFromEnv } from "./registry.mjs";
 import { createBrokerCore } from "./broker-core.mjs";
 
 export { redactHeaders };
 
-const { createRegistry } = registryLib;
-// C1: registry.mjs owns thresholdsFromEnv; this fallback applies the same rule
-// (ROBLOX_MCP_LEASE_IDLE_MS, a positive integer) where it is not there yet.
-const thresholdsFromEnv = registryLib.thresholdsFromEnv || ((env = process.env) => {
-  const v = Number(env.ROBLOX_MCP_LEASE_IDLE_MS);
-  return Number.isInteger(v) && v > 0 ? { LEASE_IDLE_MS: v } : {};
-});
 
 // ── Paths (stable per-user dir, NOT os.tmpdir()) ──
 function appDataRoot() {

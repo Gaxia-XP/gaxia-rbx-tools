@@ -175,17 +175,22 @@ do
     check("command poll: x-studio-play 1 while running", net.gets[1].headers["x-studio-play"] == "1")
     fakePlaying = false
 
-    -- a test the user started: the Server copy's fresh MultiAI_PlayRunning time
-    settings.MultiAI_PlayRunning = os.time() - 2
+    -- a test the user started: the Server copy's fresh "<time>|<place>" in MultiAI_PlayRunning
+    local here = "0:Place1"
+    settings.MultiAI_PlayRunning = `{os.time() - 2}|{here}`
     check("x-studio-play 1 while MultiAI_PlayRunning is fresh", requestHeaders(true)["x-studio-play"] == "1")
-    settings.MultiAI_PlayRunning = os.time() - 10
+    settings.MultiAI_PlayRunning = `{os.time() - 10}|{here}`
     check("x-studio-play 1 at exactly 10 s old", requestHeaders(true)["x-studio-play"] == "1")
-    settings.MultiAI_PlayRunning = os.time() - 11
+    settings.MultiAI_PlayRunning = `{os.time() - 11}|{here}`
     check("x-studio-play 0 once MultiAI_PlayRunning is older than 10 s", requestHeaders(true)["x-studio-play"] == "0")
+    settings.MultiAI_PlayRunning = `{os.time() - 2}|0:OtherPlace`
+    check("x-studio-play 0 for a test in another window's place", requestHeaders(true)["x-studio-play"] == "0")
     settings.MultiAI_PlayRunning = false
     check("x-studio-play 0 once MultiAI_PlayRunning is cleared", requestHeaders(true)["x-studio-play"] == "0")
     settings.MultiAI_PlayRunning = "junk"
-    check("x-studio-play 0 for a non-number MultiAI_PlayRunning", requestHeaders(true)["x-studio-play"] == "0")
+    check("x-studio-play 0 for a malformed MultiAI_PlayRunning", requestHeaders(true)["x-studio-play"] == "0")
+    settings.MultiAI_PlayRunning = os.time()
+    check("x-studio-play 0 for the old bare-number form", requestHeaders(true)["x-studio-play"] == "0")
     settings.MultiAI_PlayRunning = nil
 
     -- control loop: a session on a control command never reaches the handler
@@ -226,11 +231,12 @@ do
     check("the Server copy starts its loops", #spawned == 2, #spawned)
     coroutine.resume(spawned[1])
     local first = settings.MultiAI_PlayRunning
-    check("the Server copy writes the time at once", type(first) == "number" and math.abs(first - os.time()) <= 1, first)
+    local t0, place0 = string.match(if type(first) == "string" then first else "", "^(%d+)|(.*)$")
+    check("the Server copy writes the time and place at once", t0 ~= nil and math.abs(tonumber(t0) :: number - os.time()) <= 1 and place0 == "0:Place1", first)
     check("the Server copy refreshes every 3 s", waits[1] == 3, waits[1])
     settings.MultiAI_PlayRunning = 0
     coroutine.resume(spawned[1])
-    check("the next tick refreshes the time", type(settings.MultiAI_PlayRunning) == "number" and settings.MultiAI_PlayRunning > 0)
+    check("the next tick refreshes the time", type(settings.MultiAI_PlayRunning) == "string" and string.match(settings.MultiAI_PlayRunning, "^%d+|") ~= nil)
     check("the Server copy clears it on close", #unloading == 1, #unloading)
     for _, fn in unloading do
         fn()

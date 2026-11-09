@@ -4,6 +4,7 @@
 -- task.wait ends a loop (errors "STOP_LOOP") once the poll queue is empty.
 local studioId = "studio-1"
 local studioLabel = "Place1"
+local game = { PlaceId = 0, Name = "Place1" }
 local AUTH_TOKEN = ""
 local SERVER_URL = "http://127.0.0.1:8765"
 local POLL_INTERVAL, RETRY_INTERVAL, PAUSED_INTERVAL, CONTROL_POLL_INTERVAL = 0.5, 2, 1, 0.25

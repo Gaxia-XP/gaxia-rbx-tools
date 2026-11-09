@@ -142,8 +142,8 @@ local playTestsStartedHere = 0
 -- x-mcp-token only when AUTH_TOKEN is configured. Command polls always carry the
 -- label, so a restarted broker learns it on its first poll, and x-studio-play
 -- ("1" while a test runs), so the broker knows when play ends. A test the user
--- started is seen through the "MultiAI_PlayRunning" time the play-mode Server copy
--- keeps fresh (see the play-mode server context below); older than 10 s means the
+-- started is seen through the "MultiAI_PlayRunning" time (and place) the play-mode
+-- Server copy keeps fresh (see the play-mode server context below); older than 10 s means the
 -- test is over. HttpService refuses a
 -- header value with non-ASCII bytes or "%" (and the whole request with it), so a
 -- name outside a plain character set travels as hex-encoded UTF-8 instead.
@@ -155,8 +155,11 @@ local function requestHeaders(includeLabel: boolean?): { [string]: string }
     if includeLabel then
         local playing = playTestsStartedHere > 0 or RunService:IsRunning()
         if not playing then
-            local ok, at = pcall(function() return plugin:GetSetting("MultiAI_PlayRunning") end)
-            playing = ok and type(at) == "number" and os.time() - at <= 10
+            -- "<time>|<place>": the setting is shared by every Studio window, so only
+            -- a test of this window's place counts.
+            local ok, val = pcall(function() return plugin:GetSetting("MultiAI_PlayRunning") end)
+            local at, place = string.match(if ok and type(val) == "string" then val else "", "^(%d+)|(.*)$")
+            playing = at ~= nil and place == `{game.PlaceId}:{game.Name}` and os.time() - (tonumber(at) or 0) <= 10
         end
         headers["x-studio-play"] = if playing then "1" else "0"
         if string.find(studioLabel, "^[%w %.#%-]*$") then
@@ -182,7 +185,7 @@ end
 if RunService:IsRunning() and RunService:IsServer() then
     task.spawn(function()
         while true do
-            pcall(function() plugin:SetSetting("MultiAI_PlayRunning", os.time()) end)
+            pcall(function() plugin:SetSetting("MultiAI_PlayRunning", `{os.time()}|{game.PlaceId}:{game.Name}`) end)
             task.wait(3)
         end
     end)
