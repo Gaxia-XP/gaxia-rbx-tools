@@ -70,6 +70,11 @@ const NOTICE_CAP = 20;
 const SWEEP_TICK_MS = 5_000;       // the in-proc broker's sweep, as broker.mjs's reaper tick
 const REPLAY_WAIT_MS = 60_000;     // a replay waits this long for its studio to poll again
 const REPLAY_WAIT_CODES = new Set(["UNKNOWN_TARGET", "NO_TARGET", "STUDIO_STALE"]); // the studio is not back yet
+// While a replay waits, these errors mean "not restored yet", not "gone".
+const REPLAY_HINT_CODES = new Set([...REPLAY_WAIT_CODES, "JOIN_TARGET_GONE"]);
+const REPLAY_HINT = "the broker just restarted; your role and leases are restored when Studio reconnects (up to 60 s)";
+// Notices that mean another session works in this session's studio.
+const SHARED_NOTICES = new Set(["MEMBER_JOINED", "MEMBER_LEFT", "PAIR_TAKEN", "PAIR_GIVEN", "LEASE_REVOKED", "LEASE_BROKEN"]);
 const SHARED_STUDIO = "shared-studio"; // GET /health features: the broker has Shared Studio
 const OUTDATED_HINT = "an older roblox-mcp broker holds the port; close the old sessions or restart Claude Code";
 
@@ -371,9 +376,27 @@ function makeRemoteClient({ port, host, authToken, sessionId, brokerId, httpServ
   let epoch = 0;                 // bumped by each local change: an older heartbeat answer doesn't overwrite it
   let pending = null;            // the replay still to finish (its studio may not be back yet)
   let replaying = null;          // the in-flight replay attempt; public calls wait for it
+  let reregistering = null;      // the in-flight re-register after a 401, shared by concurrent calls
+  // studio id -> { label, shared }: the last label and shared flag a status,
+  // join, who or heartbeat result (or a notice) showed. A replay sends
+  // was_shared from it, so the broker keeps the shared linger (K2).
+  const seenStudios = new Map();
+  const noteStudio = (id, label, shared) => {
+    if (typeof id !== "string" || !id) return;
+    const s = seenStudios.get(id) || { label: null, shared: false };
+    if (typeof label === "string" && label) s.label = label;
+    if (typeof shared === "boolean") s.shared = shared;
+    seenStudios.set(id, s);
+  };
+  const wasShared = (id) => !!(id && seenStudios.get(id)?.shared);
+  const studioName = (id) => seenStudios.get(id)?.label || id;
+  const myStudio = () => owned || (joined && joined.target) || null;
   const notices = [];
   const pushNotices = (list) => {
-    for (const n of list) notices.push(n);
+    for (const n of list) {
+      notices.push(n);
+      if (n && SHARED_NOTICES.has(n.code)) noteStudio(myStudio(), null, true);
+    }
     if (notices.length > NOTICE_CAP) notices.splice(0, notices.length - NOTICE_CAP);
   };
   const baseHeaders = () => {
@@ -426,9 +449,29 @@ function makeRemoteClient({ port, host, authToken, sessionId, brokerId, httpServ
     pending = {
       since: Date.now(), reason, pairedNow, epoch,
       owned: base.owned, joined: base.joined, leases: base.leases,
-      restoredOwned: null, restoredJoined: null, kept: [], done: [], lost: [], leaseLost: [],
+      want: { owned: base.owned, joined: base.joined, leases: base.leases.length },
+      restoredOwned: null, restoredJoined: null, kept: [], done: [], lost: [], leaseLost: [], announced: false,
     };
     kickReplay();
+  }
+  // The first attempt found the studio not back yet: say so now, not in 60 s.
+  function announceWait() {
+    const p = pending;
+    if (!p || p.announced) return;
+    p.announced = true;
+    const { owned: o, joined: m, leases: n } = p.want;
+    const what = [];
+    if (o) what.push(`owner of ${studioName(o)}`);
+    if (m && m !== o) what.push(`member of ${studioName(m)}`);
+    if (n) what.push(`${n} lease(s)`);
+    const message = (p.reason === "restarted" ? "the Studio broker restarted" : "the Studio broker had dropped this session") +
+      `; restoring: ${what.join(", ") || "your session"}; waiting for Studio to reconnect`;
+    pushNotices([{ t: Date.now(), code: "BROKER_RESTARTED", message }]);
+  }
+  // A result that says the studio is missing while a replay waits gets the reason.
+  function replayHint(j) {
+    if (!pending || !j || typeof j !== "object" || !REPLAY_HINT_CODES.has(j.code)) return j;
+    return { ...j, hint: typeof j.hint === "string" && j.hint ? `${j.hint}; ${REPLAY_HINT}` : REPLAY_HINT };
   }
   // An explicit join, attach or detach while a replay waits wins over it.
   function dropPendingRole() {
@@ -436,7 +479,7 @@ function makeRemoteClient({ port, host, authToken, sessionId, brokerId, httpServ
   }
   function kickReplay() {
     if (replaying || !pending) return replaying;
-    const p = replay().catch(() => {}).finally(() => { if (replaying === p) replaying = null; });
+    const p = replay().then(announceWait).catch(() => {}).finally(() => { if (replaying === p) replaying = null; });
     replaying = p;
     return p;
   }
@@ -448,8 +491,12 @@ function makeRemoteClient({ port, host, authToken, sessionId, brokerId, httpServ
       .then((r) => r.json, () => null);
     const notBack = (j) => !expired && !!j && REPLAY_WAIT_CODES.has(j.code);
     const why = (j) => (j && j.code) || "no answer";
+    // replay:true: a replayed join never takes an owner-less studio, so the
+    // former owner's attach (sent first) gets it back (K2). was_shared keeps
+    // the 10-minute shared linger the old broker had.
+    const role = (target) => ({ target, replay: true, was_shared: wasShared(target) });
     if (p.owned) {
-      const j = p.pairedNow === p.owned ? { ok: true } : await send("/session/attach", { target: p.owned });
+      const j = p.pairedNow === p.owned && !wasShared(p.owned) ? { ok: true } : await send("/session/attach", role(p.owned));
       if (notBack(j)) return;
       if (j && j.ok) {
         p.done.push(`pair ${p.owned}`);
@@ -462,7 +509,7 @@ function makeRemoteClient({ port, host, authToken, sessionId, brokerId, httpServ
       p.owned = null;
     }
     if (p.joined) {
-      const j = await send("/session/join", { target: p.joined });
+      const j = await send("/session/join", role(p.joined));
       if (notBack(j)) return;
       if (j && j.ok) {
         const studio = j.studio_id || p.joined;
@@ -497,7 +544,7 @@ function makeRemoteClient({ port, host, authToken, sessionId, brokerId, httpServ
     const message = (p.reason === "restarted" ? "the Studio broker restarted" : "the Studio broker had dropped this session") +
       (done.length ? `; restored ${done.join(", ")}` : "") +
       (p.lost.length ? `; could not restore ${p.lost.join(", ")}` : "") +
-      (p.reason === "restarted" ? "; playtest ownership and other sessions' state were reset" : "");
+      (p.reason === "restarted" ? "; playtest ownership and other sessions' state were reset; undo protection (undo only your own steps) resumes once the sessions rejoin" : "");
     pushNotices([{ t: Date.now(), code: "BROKER_RESTARTED", message }, ...p.leaseLost]);
   }
 
@@ -535,6 +582,10 @@ function makeRemoteClient({ port, host, authToken, sessionId, brokerId, httpServ
   // `internal` (the replay itself) skips waiting for a replay in progress.
   // `once` (a command): after a reset the broker may already have it, so it is
   // never resent; only a refused connection (never sent) is retried.
+  // A 401 means this broker does not know the session (another process took
+  // the port, or it dropped us): register once (that starts the replay on a
+  // new broker), then resend. Safe for `once`: 401 is answered before queueing.
+  // While a replay waits, a "studio missing" error says why (REPLAY_HINT).
   async function call(build, { internal = false, once = false } = {}) {
     const seen = generation;
     const send = async () => {
@@ -544,17 +595,30 @@ function makeRemoteClient({ port, host, authToken, sessionId, brokerId, httpServ
         throw err;
       }
     };
+    const attempt = async () => {
+      const r = await send();
+      if (r.status !== 401) return r;
+      try { await reregister(); } catch { return r; }
+      if (!internal && replaying) await replaying;
+      return send();
+    };
+    let r;
     try {
       if (!internal && replaying) await replaying;
       await ensureRegistered();
-      return await send();
+      r = await attempt();
     } catch (err) {
       if (!BROKER_GONE.has(err && err.code)) throw err;
       if (err.maybeDelivered) { await recover(seen).catch(() => {}); throw err; }
       await recover(seen);
       if (!internal && replaying) await replaying;
-      return send();
+      r = await attempt();
     }
+    return internal ? r : { ...r, json: replayHint(r.json) };
+  }
+  function reregister() {
+    if (!reregistering) reregistering = register().finally(() => { reregistering = null; });
+    return reregistering;
   }
 
   // Mirror the broker's truth (C3/C4): a heartbeat names this session's owned
@@ -562,13 +626,15 @@ function makeRemoteClient({ port, host, authToken, sessionId, brokerId, httpServ
   function mirror(j) {
     if ("paired_studio_id" in j) owned = j.paired_studio_id || null;
     if ("joined_studio_id" in j) joined = j.joined_studio_id ? { target: j.joined_studio_id } : null;
-    if (Array.isArray(j.my_leases)) leases = j.my_leases.map((l) => ({ path: l.path, note: l.note, studio: l.studio_id || null }));
+    // Only live leases (K1): a lapsed one no longer blocks anyone and is not replayed.
+    if (Array.isArray(j.my_leases)) leases = j.my_leases.filter((l) => l.live !== false).map((l) => ({ path: l.path, note: l.note, studio: l.studio_id || null }));
+    if (typeof j.shared === "boolean") noteStudio(myStudio(), null, j.shared);
   }
 
   async function heartbeat() {
     const seenEpoch = epoch;
+    // call() re-registers on a 401 (the broker dropped this session) and resends.
     const r = await call(() => ({ method: "POST", path: "/fe/heartbeat", headers: baseHeaders(), body: { session_id: sessionId } }));
-    if (r.status === 401) { await register(); return heartbeat(); }
     const j = r.json;
     if (j && Array.isArray(j.notices)) pushNotices(j.notices);
     if (j && j.brokerId && j.brokerId !== currentBrokerId) await register();
@@ -640,6 +706,7 @@ function makeRemoteClient({ port, host, authToken, sessionId, brokerId, httpServ
     if (r.json == null) {
       return { pluginConnected: false, msSinceLastPoll: null, queued: 0, inFlight: 0, ready: false, paired: false, error: "broker connection lost", code: "NO_BROKER" };
     }
+    noteStudio(r.json.studio_id, r.json.studio_label, r.json.shared);
     return r.json;
   }
   // studio status: a broker without Shared Studio says so.
@@ -667,6 +734,7 @@ function makeRemoteClient({ port, host, authToken, sessionId, brokerId, httpServ
       epoch++;
       dropPendingRole();
       owned = r.studio_id;
+      noteStudio(r.studio_id, r.label, r.shared);
       // Pairing a different studio leaves the joined one (and its leases).
       if (joined && r.studio_id !== joined.target) {
         joined = null;
@@ -689,6 +757,7 @@ function makeRemoteClient({ port, host, authToken, sessionId, brokerId, httpServ
       epoch++;
       dropPendingRole();
       const studio = r.studio_id || target;
+      noteStudio(studio, r.label, r.shared);
       if (!joined || joined.target !== studio) leases = leases.filter((l) => l.studio === studio);
       // Joining an owner-less studio makes this session its owner.
       if (r.role === "owner") { owned = studio; joined = null; }
@@ -736,6 +805,7 @@ function makeRemoteClient({ port, host, authToken, sessionId, brokerId, httpServ
     if (!sharedStudio) return outdated();
     const q = target ? `?target=${encodeURIComponent(target)}` : "";
     const r = await call(() => ({ path: `/session/who${q}`, headers: baseHeaders() })).catch(() => ({ json: null }));
+    if (r.json) noteStudio(r.json.studio_id, r.json.label, r.json.shared);
     return r.json == null ? { error: "broker connection lost", code: "NO_BROKER" } : r.json;
   };
   // Notices buffered from heartbeats and replays; the caller shows them once.

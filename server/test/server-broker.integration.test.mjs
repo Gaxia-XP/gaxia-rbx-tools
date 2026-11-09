@@ -125,6 +125,29 @@ test("F7: broker_notice lines of every plugin result of a composite call reach i
   assert.deepEqual(r.broker_notice, ["Other #ffffff: set Workspace.A", "Other #ffffff: set Workspace.B"]);
 });
 
+test("G7: studio status skips plugin_info only during a `run` test, not a started one (or a lingering flag)", async () => {
+  state.submit = (b) => (b.type === "plugin_info" ? { version: "0.0.0-test" } : { ok: true });
+  state.status = { ...state.status, ready: true, queued: 0, inFlight: 0, play: { held_by: null, kind: "start", since: 1, running_ms: 900_000 } };
+  const before = submits("plugin_info").length;
+  const started = await callTool("studio", { action: "status" });
+  assert.equal(submits("plugin_info").length, before + 1, "a started test does not block the command loop");
+  assert.equal(started.plugin.version, "0.0.0-test");
+
+  state.status = { ...state.status, play: { held_by: { label: "a · Otter", tag: "a1b2c3" }, kind: "run", since: 1, running_ms: 5_000 } };
+  const run = await callTool("studio", { action: "status" });
+  assert.equal(submits("plugin_info").length, before + 1, "a run test blocks it: not asked");
+  assert.equal(run.plugin, undefined);
+  assert.match(run.note, /A play test is running/);
+  state.status = { ...state.status, play: null };
+});
+
+test("G10: studio status shows the owner the broker names, also to a member", async () => {
+  state.status = { ...state.status, origin: "joined", you: { label: "b · Lynx", tag: "b2c3d4", role: "member" }, owner: { label: "a · Otter", tag: "a1b2c3" } };
+  const s = await callTool("studio", { action: "status" });
+  assert.deepEqual(s.owner, { label: "a · Otter", tag: "a1b2c3" });
+  assert.equal(s.you.role, "member");
+});
+
 test("F6: closing stdin deregisters from the broker before the process exits", async () => {
   const exited = new Promise((r) => child.once("exit", r));
   child.stdin.end();

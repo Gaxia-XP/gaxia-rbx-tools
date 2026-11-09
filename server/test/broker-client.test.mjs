@@ -740,6 +740,8 @@ async function fakeBroker(state) {
       if (url === "/session/submit") {
         if (state.hangSubmit) { state.onSubmit?.(); return undefined; } // never answers
         if (state.resetSubmit) { rq.socket.destroy(); return undefined; } // the broker dies mid-command
+        if (state.submit401 > 0) { state.submit401--; rs.statusCode = 401; return send({ error: "unauthorized" }); } // a broker that does not know the session
+        if (state.submitReply) return send(state.submitReply);
         return send({ ok: true });
       }
       // studioGone: the studio has not polled the (new) broker yet.
@@ -749,7 +751,7 @@ async function fakeBroker(state) {
         if (state.attachBusy) return send({ error: "STUDIO_BUSY", code: "STUDIO_BUSY" });
         return send({ ok: true, studio_id: body.target });
       }
-      if (url === "/session/join") return state.studioGone ? gone() : send({ ok: true, studio_id: "S1", role: "member" });
+      if (url === "/session/join") return state.studioGone ? gone() : send({ ok: true, studio_id: "S1", role: "member", ...(state.joinExtra || {}) });
       if (url === "/session/rename") return send({ ok: true, label: body.label, tag: "a1b2c3" });
       if (url === "/session/lease") {
         if (state.studioGone) return gone();
@@ -1022,7 +1024,9 @@ test("F1: a replay whose studio is not back yet stays pending, retries on heartb
     state.studioGone = true;
     await client.heartbeat();
     await client.submit("get_tree", {}, 1_000); // not blocked by the pending replay
-    assert.deepEqual(client.drainNotices(), [], "nothing is reported while the studio may still come back");
+    const waiting = client.drainNotices();
+    assert.deepEqual(waiting.map((n) => n.code), ["BROKER_RESTARTED"], "the wait is reported at once (G11)");
+    assert.match(waiting[0].message, /restarted; restoring: member of S1, 1 lease\(s\); waiting for Studio to reconnect$/);
     // The plugin polls again: the next heartbeat finishes the replay.
     state.studioGone = false;
     const mark = fb.seen.length;
@@ -1038,7 +1042,8 @@ test("F1: a replay whose studio is not back yet stays pending, retries on heartb
     mock.timers.enable({ apis: ["Date"], now: Date.now() });
     try {
       await client.heartbeat();
-      assert.deepEqual(client.drainNotices(), []);
+      await client.who(); // waits for the first replay attempt
+      assert.deepEqual(client.drainNotices().map((n) => n.code), ["BROKER_RESTARTED"], "waiting");
       mock.timers.tick(61_000);
       await client.heartbeat();
     } finally { mock.timers.reset(); }
@@ -1128,6 +1133,135 @@ test("F8: a re-register on the same broker that created the session anew replays
     const notes = client.drainNotices();
     assert.deepEqual(notes.map((n) => n.code), ["BROKER_RESTARTED"]);
     assert.match(notes[0].message, /had dropped this session; restored join S1, 1 lease/);
+  } finally {
+    client.stopHeartbeat();
+    fb.close();
+  }
+});
+
+// ───────────────────────────────────────────────────────────────────────────
+// Review fixes 2 (2026-11-09): replay roles (G2, G9), live leases only (G4),
+// 401 re-register (G8), the replay wait is visible (G11).
+// ───────────────────────────────────────────────────────────────────────────
+
+test("G2+G9: a replay sends replay:true and was_shared, attach first; the notice says undo protection resumes", async () => {
+  const state = { brokerId: "fb-g2a" };
+  const fb = await fakeBroker(state);
+  const owner = await clientOn(fb, 10);
+  const member = await clientOn(fb, 11);
+  const solo = await clientOn(fb, 12);
+  try {
+    await owner.register();
+    await owner.attachStudio("S1");
+    state.notices = [{ t: 1, code: "MEMBER_JOINED", message: "x #ffffff joined S1" }];
+    await owner.heartbeat(); // a notice showed S1 shared
+    await member.register();
+    state.joinExtra = { label: "Place1", shared: true };
+    await member.joinStudio("Place1"); // the join result showed it shared
+    await solo.register();
+    await solo.attachStudio("S2"); // never seen shared
+    for (const c of [owner, member, solo]) c.drainNotices();
+
+    state.brokerId = "fb-g2b";
+    const mark = fb.seen.length;
+    for (const c of [owner, member, solo]) { await c.heartbeat(); await c.who(); }
+    const bodies = (u) => fb.seen.slice(mark).filter((s) => s.url === u).map((s) => s.body);
+    const pick = (b) => ({ target: b.target, replay: b.replay, was_shared: b.was_shared });
+    assert.deepEqual(bodies("/session/attach").map(pick), [
+      { target: "S1", replay: true, was_shared: true },
+      { target: "S2", replay: true, was_shared: false },
+    ]);
+    assert.deepEqual(bodies("/session/join").map(pick), [{ target: "S1", replay: true, was_shared: true }]);
+    const note = owner.drainNotices().find((n) => n.code === "BROKER_RESTARTED");
+    assert.match(note.message, /restored pair S1/);
+    assert.match(note.message, /undo protection \(undo only your own steps\) resumes once the sessions rejoin/);
+  } finally {
+    for (const c of [owner, member, solo]) c.stopHeartbeat();
+    fb.close();
+  }
+});
+
+test("G4: heartbeats mirror only live leases, so a lapsed lease is not replayed", async () => {
+  const state = { brokerId: "fb-g4a" };
+  const fb = await fakeBroker(state);
+  const client = await clientOn(fb, 13);
+  try {
+    await client.register();
+    await client.joinStudio("Place1");
+    state.hb = { paired_studio_id: null, joined_studio_id: "S1", my_leases: [
+      { studio_id: "S1", path: "Workspace.A", note: "a", live: true },
+      { studio_id: "S1", path: "Workspace.B", note: "b", live: false },
+    ] };
+    await client.heartbeat();
+    client.drainNotices();
+    state.hb = null;
+    state.brokerId = "fb-g4b";
+    const mark = fb.seen.length;
+    await client.heartbeat();
+    await client.who();
+    const leased = fb.seen.slice(mark).filter((s) => s.url === "/session/lease").map((s) => s.body.paths);
+    assert.deepEqual(leased, [["Workspace.A"]], "the lapsed Workspace.B lease does not come back");
+    assert.match(client.drainNotices()[0].message, /restored join S1, 1 lease\(s\)/);
+  } finally {
+    client.stopHeartbeat();
+    fb.close();
+  }
+});
+
+test("G8: a 401 from a broker that took the port re-registers once, starts the replay, then resends", async () => {
+  const state = { brokerId: "fb-g8a" };
+  const fb = await fakeBroker(state);
+  const client = await clientOn(fb, 14);
+  try {
+    await client.register();
+    await client.joinStudio("Place1");
+    client.drainNotices();
+    // Another process took the port: it has a new brokerId and no record of this session.
+    state.brokerId = "fb-g8b";
+    state.submit401 = true;
+    const mark = fb.seen.length;
+    const r = await client.submit("set_properties", { items: [] }, 1_000);
+    assert.equal(r.ok, true, JSON.stringify(r));
+    assert.deepEqual(replayUrls(fb, mark), ["/session/submit", "/fe/register", "/session/join", "/session/submit"]);
+    const notes = client.drainNotices();
+    assert.deepEqual(notes.map((n) => n.code), ["BROKER_RESTARTED"]);
+    assert.match(notes[0].message, /restarted; restored join S1/);
+    // A 401 that persists is returned after one re-register (no loop).
+    state.submit401 = 2;
+    const mark2 = fb.seen.length;
+    assert.equal((await client.submit("get_tree", {}, 1_000)).error, "unauthorized");
+    assert.deepEqual(replayUrls(fb, mark2), ["/session/submit", "/fe/register", "/session/submit"]);
+  } finally {
+    client.stopHeartbeat();
+    fb.close();
+  }
+});
+
+test("G11: while a replay waits, studio-missing errors say the broker restarted", async () => {
+  const state = { brokerId: "fb-g11a" };
+  const fb = await fakeBroker(state);
+  const client = await clientOn(fb, 15);
+  try {
+    await client.register();
+    state.joinExtra = { label: "Place1" };
+    await client.joinStudio("Place1");
+    await client.leasePaths(["Workspace.A"], "hud");
+    client.drainNotices();
+    state.brokerId = "fb-g11b";
+    state.studioGone = true;
+    state.submitReply = { error: "no studio", code: "NO_TARGET", hint: 'studio join studio:"x"' };
+    await client.heartbeat();
+    const r = await client.submit("get_tree", {}, 1_000);
+    assert.equal(r.code, "NO_TARGET");
+    assert.equal(r.hint, 'studio join studio:"x"; the broker just restarted; your role and leases are restored when Studio reconnects (up to 60 s)');
+    const notes = client.drainNotices();
+    assert.deepEqual(notes.map((n) => n.code), ["BROKER_RESTARTED"]);
+    assert.equal(notes[0].message, "the Studio broker restarted; restoring: member of Place1, 1 lease(s); waiting for Studio to reconnect");
+    // Once the replay is done, the same error has no such hint.
+    state.studioGone = false;
+    await client.heartbeat();
+    state.submitReply = { error: "no studio", code: "NO_TARGET" };
+    assert.equal((await client.submit("get_tree", {}, 1_000)).hint, undefined);
   } finally {
     client.stopHeartbeat();
     fb.close();
