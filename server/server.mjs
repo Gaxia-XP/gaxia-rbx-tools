@@ -19,7 +19,7 @@ import {
   ListToolsRequestSchema,
 } from "@modelcontextprotocol/sdk/types.js";
 import { createBridge } from "./lib/http-bridge.mjs";
-import { ensureBroker, loadOrMintMachineToken, loadOrMintSessionId } from "./lib/broker-client.mjs";
+import { ensureBroker, loadOrMintMachineToken, loadOrMintSessionId, appendNotices } from "./lib/broker-client.mjs";
 import { routeCall, normTarget } from "./lib/dispatch-routing.mjs";
 import { uploadAsset, pollOperation, openCloudCreds } from "./lib/open-cloud.mjs";
 import { tmpdir } from "node:os";
@@ -58,9 +58,9 @@ const HTTP_PORT = (() => {
 })();
 
 // ── Session identity + per-session studio pin ──
-// A session is identified by its working directory (per-cwd, persisted by the
-// broker-client helper). Reusing the id on MCP restart preserves an established
-// pairing; different worktrees → different cwd → different sessions.
+// A session is identified by its Claude Code session (CLAUDE_CODE_SESSION_ID),
+// else its working directory; the id is persisted by the broker-client helper.
+// Reusing the id on MCP restart preserves an established pairing.
 const SESSION_ID = loadOrMintSessionId();
 
 // Optional per-session studio pin (mode-2 convenience). Empty → null. Read by the
@@ -114,6 +114,12 @@ const bridge = BROKER_MODE
         attachStudio: async () => noBroker("attach_studio"),
         detachStudio: async () => noBroker("detach_studio"),
         sessionStatus: async () => noBroker("session_status"),
+        joinStudio: async () => noBroker("studio join"),
+        renameSession: async () => noBroker("studio name"),
+        leasePaths: async () => noBroker("studio lease"),
+        releaseLeases: async () => noBroker("studio release"),
+        who: async () => noBroker("studio who"),
+        drainNotices: () => [],
         stopHeartbeat: () => {},
       };
     })();
@@ -121,6 +127,7 @@ const bridge = BROKER_MODE
 const {
   submit, submitTo, submitControl, fanoutSubmit, resolveSessionTarget, getStatus,
   listStudios, attachStudio, detachStudio, sessionStatus,
+  joinStudio, renameSession, leasePaths, releaseLeases, who, drainNotices,
 } = bridge;
 
 // ---------------------------------------------------------------------------
@@ -225,7 +232,9 @@ async function opStatus(args) {
   const out = { ...status, serverVersion: SERVER_VERSION };
   const session = await sessionStatus();
   if (session && !session.code) out.session = session;
-  if (status.pluginConnected && status.ready) {
+  // Shared Studios are rarely idle, so ask whenever the plugin is connected,
+  // except during a playtest (the command loop waits for it to end).
+  if (status.pluginConnected && !status.play) {
     const info = await runPlugin("plugin_info", {}, args.studio_target, 8_000);
     if (info && !info.error) {
       out.plugin = info;
@@ -236,7 +245,7 @@ async function opStatus(args) {
       out.hint = info.hint;
     }
   } else if (status.pluginConnected) {
-    out.note = "The plugin is busy (a command or play test is running); mode not queried.";
+    out.note = "A play test is running; mode not queried.";
   }
   return jsonResult(out);
 }
@@ -456,6 +465,9 @@ async function opUikit(action, a, studioTarget) {
   return jsonResult(await runUikit(action, a, { send }));
 }
 
+// The studio a lease/release/who call names: `studio_target`, else ROBLOX_MCP_TARGET.
+const sessionTarget = (studioTarget) => normTarget(studioTarget) ?? SESSION_TARGET ?? undefined;
+
 async function runLocal(op, a, rawArgs) {
   const studioTarget = rawArgs.studio_target;
   switch (op) {
@@ -463,6 +475,11 @@ async function runLocal(op, a, rawArgs) {
     case "list_studios": return jsonResult(await listStudios());
     case "attach_studio": return jsonResult(await attachStudio(a.target, a.claim));
     case "detach_studio": return jsonResult(await detachStudio(a.target));
+    case "studio_join": return jsonResult(await joinStudio(a.target));
+    case "studio_name": return jsonResult(await renameSession(a.name));
+    case "studio_lease": return jsonResult(await leasePaths(a.paths, a.note, sessionTarget(studioTarget)));
+    case "studio_release": return jsonResult(await releaseLeases(a.paths, a.force, sessionTarget(studioTarget)));
+    case "studio_who": return jsonResult(await who(sessionTarget(studioTarget)));
     case "screenshot": return opScreenshot(a, studioTarget);
     case "screenshot_diff": return opScreenshotDiff(a, studioTarget);
     case "input": return jsonResult(simulateInputOS(a.actions ?? []));
@@ -525,7 +542,11 @@ async function runGuarded(name, args, d) {
   });
 }
 
-server.setRequestHandler(CallToolRequestSchema, async (req) => {
+// Notices the broker queued for this session (other sessions' changes, lost
+// leases, a broker restart) ride the next tool result, once.
+server.setRequestHandler(CallToolRequestSchema, async (req) => appendNotices(await callTool(req), drainNotices()));
+
+async function callTool(req) {
   const { name, arguments: rawArgs = {} } = req.params;
   if (!TOOL_NAMES.has(name)) return errorText(`unknown tool: ${name}`);
   if (!ENABLED_TOOL_NAMES.has(name)) {
@@ -546,7 +567,7 @@ server.setRequestHandler(CallToolRequestSchema, async (req) => {
   } catch (err) {
     return errorText(`${name} ${args.action} failed: ${err && err.message ? err.message : String(err)}`);
   }
-});
+}
 
 // ---------------------------------------------------------------------------
 // Connect MCP transport
