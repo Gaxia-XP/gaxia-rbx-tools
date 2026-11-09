@@ -147,7 +147,7 @@ export const chunks = {
   checkpoint: () => [
     read(join(here, "mocks.luau")),
     "local tree = useInstanceTree()",
-    ...["splitPath", "resolvePath", "pathOf", "r3", "serializeValue", "withRecording", "PROP_RANK", "orderedKeys", "studioMode",
+    ...["splitPath", "resolvePath", "pathOf", "r3", "serializeValue", "sessionByThread", "withRecording", "PROP_RANK", "orderedKeys", "studioMode",
       "lineCount", "readProp", "lfText", "readScriptSource", "openInEditor", "fnv1a", "newSnapshotCache", "scriptSnapshots",
       "WRITE_SECONDS", "RETRY_DELAYS", "PERMISSION_HINT", "writeScriptSource"].map(grab), // shared helpers
     "local handlers: { [string]: (any) -> any } = {}",
@@ -196,6 +196,16 @@ export const chunks = {
     ...["SAFE_TEXT_SOURCE", "SERVER_RUNNER_SOURCE", "CLIENT_RUNNER_SOURCE", "fillTemplate", "buildTestRunner", "buildClientRunner"].map(grab),
     handler("run_script_in_play_mode"),
     read(join(here, "client-run.test.luau")),
+  ].join("\n"),
+  // Shared Studio: the session a command runs as (command loop only), its undo
+  // step prefix, undo/redo over own steps only, and the x-studio-play header.
+  session: () => [
+    read(join(here, "session.mocks.luau")),
+    ...["playTestsStartedHere", "requestHeaders", "sessionByThread", "withRecording"].map(grab),
+    "local handlers: { [string]: (any) -> any } = {}",
+    ...["undo", "redo"].map(handler),
+    ...["HANDLER_TIMEOUT_S", "WATCHDOG_POLL_S", "executeWithTimeout", "executeCommand", "postResult", "loop", "controlLoop"].map(grab),
+    read(join(here, "session.test.luau")),
   ].join("\n"),
   // build lint: the scene checks' geometry, plain Luau.
   scene: () => [read(join(here, "mocks.luau")), ...SCENE_HELPERS.map(grab), read(join(here, "scene.test.luau"))].join("\n"),
