@@ -295,3 +295,420 @@ test("unpairStudio drops the studio's pairing on both sides", () => {
   assert.equal(u2.detached, false);
   assert.equal(u2.former_session_id, null);
 });
+
+// ── Shared Studio (2026-11-09 spec §2a, §3) ──
+const A = "aaaaaaaa-1111-4000-8000-000000000001";
+const B = "bbbbbbbb-2222-4000-8000-000000000002";
+const C = "cccccccc-3333-4000-8000-000000000003";
+
+// Studio "Game" owned by A ("HUD UI"), B ("Map") joined; all live at clk.t.
+function sharedStudio() {
+  const clk = makeClock();
+  const reg = createRegistry({ now: clk.now });
+  reg.upsertStudio({ studioId: "stud-1", label: "Game", connId: 1 }, clk.now());
+  reg.upsertSession({ sessionId: A, label: "HUD UI", pid: 1 }, clk.now());
+  reg.upsertSession({ sessionId: B, label: "Map", pid: 2 }, clk.now());
+  assert.equal(reg.pair(A, "stud-1", clk.now()).ok, true);
+  assert.equal(reg.join(B, "stud-1", clk.now()).role, "member");
+  reg.drainNotices(A); reg.drainNotices(B);
+  // advance the clock keeping the studio and both sessions alive
+  clk.adv = (ms) => { clk.t += ms; reg.touchStudio("stud-1", clk.t); reg.touchSession(A, clk.t); reg.touchSession(B, clk.t); };
+  return { clk, reg };
+}
+const codes = (reg, sid) => reg.drainNotices(sid).map((n) => n.code);
+const write = (path) => ["instance_set", { items: [{ path, properties: { Anchored: true } }] }];
+const del = (path) => ["instance_delete", { paths: [path] }];
+
+test("identity: tag is the first 6 id chars; live labels stay unique; rename cleans, cuts to 40, re-uniques", () => {
+  const clk = makeClock();
+  const reg = createRegistry({ now: clk.now });
+  const a = reg.upsertSession({ sessionId: A, label: "roblox-mcp · Otter", pid: 1 }, clk.now());
+  assert.equal(a.tag, "aaaaaa");
+  const b = reg.upsertSession({ sessionId: B, label: "roblox-mcp · Otter", pid: 2 }, clk.now());
+  assert.equal(b.label, "roblox-mcp · Otter 2");
+  const c = reg.upsertSession({ sessionId: C, label: "roblox-mcp · Otter", pid: 3 }, clk.now());
+  assert.equal(c.label, "roblox-mcp · Otter 3");
+  // re-registering with its own label keeps it
+  assert.equal(reg.upsertSession({ sessionId: A, label: "roblox-mcp · Otter" }, clk.now()).label, "roblox-mcp · Otter");
+
+  const r = reg.renameSession(B, "  HUD\x07 UI  ", clk.now());
+  assert.deepEqual(r, { ok: true, label: "HUD UI", tag: "bbbbbb" });
+  assert.equal(reg.renameSession(C, "HUD UI", clk.now()).label, "HUD UI 2");
+  assert.equal(reg.renameSession(C, "x".repeat(60), clk.now()).label, "x".repeat(40));
+  assert.equal(reg.renameSession(C, " \x01 ", clk.now()).code, "BAD_REQUEST");
+  assert.equal(reg.renameSession("ghost", "n", clk.now()).code, "UNKNOWN_SESSION");
+
+  // a label held only by a session that went stale is free again
+  clk.t += DEFAULT_THRESHOLDS.SESSION_STALE_MS + 1;
+  reg.touchSession(C, clk.now());
+  assert.equal(reg.renameSession(C, "HUD UI", clk.now()).label, "HUD UI");
+
+  // tag collision among live sessions -> a fresh id with a free tag
+  assert.equal(reg.tagTaken("cccccc00-9999", clk.now()), true);
+  assert.equal(reg.tagTaken(A, clk.now()), false); // stale A never blocks, and self never does
+  const fresh = reg.freeSessionId(clk.now());
+  assert.equal(reg.tagTaken(fresh, clk.now()), false);
+});
+
+test("join: owner-less studio makes you owner; else member + MEMBER_JOINED; your own studio stays owner", () => {
+  const clk = makeClock();
+  const reg = createRegistry({ now: clk.now });
+  reg.upsertStudio({ studioId: "stud-1", label: "Game", connId: 1 }, clk.now());
+  reg.upsertSession({ sessionId: A, label: "HUD UI", pid: 1 }, clk.now());
+  reg.upsertSession({ sessionId: B, label: "Map", pid: 2 }, clk.now());
+
+  const first = reg.join(A, "Game", clk.now());
+  assert.equal(first.role, "owner");
+  assert.equal(reg.getStudio("stud-1").pairedSessionId, A);
+
+  const second = reg.join(B, "Game", clk.now());
+  assert.equal(second.ok, true);
+  assert.equal(second.role, "member");
+  assert.deepEqual(second.you, { label: "Map", tag: "bbbbbb" });
+  assert.deepEqual(second.owner, { label: "HUD UI", tag: "aaaaaa" });
+  assert.equal(second.members.length, 1);
+  assert.equal(second.shared, true);
+  assert.equal(reg.getSession(B).joinedStudioId, "stud-1");
+  assert.deepEqual(codes(reg, A), ["MEMBER_JOINED"]);
+  assert.equal(reg.isShared("stud-1", clk.now()), true);
+
+  assert.equal(reg.join(A, "stud-1", clk.now()).role, "owner");
+  assert.equal(reg.join(B, "nope", clk.now()).code, "UNKNOWN_TARGET");
+
+  // targetless calls of the member resolve to the joined studio
+  const sel = reg.resolveTarget(B, undefined, clk.now());
+  assert.equal(sel.studioId, "stud-1");
+  assert.equal(sel.via, "join");
+});
+
+test("join elsewhere dissolves your pair there (full leave: leases, play, claim; MEMBER_LEFT)", () => {
+  const { clk, reg } = sharedStudio();
+  reg.upsertStudio({ studioId: "stud-2", label: "Other", connId: 2 }, clk.now());
+  reg.upsertSession({ sessionId: C, label: "Third", pid: 3 }, clk.now());
+  reg.pair(C, "stud-2", clk.now());
+  assert.equal(reg.acquireLeases(A, "stud-1", ["Workspace.UI"], "", clk.now()).ok, true);
+  reg.acquireClaim(A, "stud-1", { mode: "soft" }, clk.now());
+
+  const r = reg.join(A, "Other", clk.now());
+  assert.equal(r.role, "member");
+  assert.equal(r.detached_from, "stud-1");
+  const st1 = reg.getStudio("stud-1");
+  assert.equal(st1.pairedSessionId, null);
+  assert.equal(st1.leases.size, 0);
+  assert.equal(st1.claim, null);
+  assert.deepEqual(codes(reg, B), ["MEMBER_LEFT"]);
+  assert.equal(reg.getSession(A).joinedStudioId, "stud-2");
+});
+
+test("steal (panel pick) demotes the former owner to member; it keeps leases and play; PAIR_TAKEN", () => {
+  const { clk, reg } = sharedStudio();
+  reg.upsertSession({ sessionId: C, label: "Third", pid: 3 }, clk.now());
+  reg.acquireLeases(A, "stud-1", ["Workspace.UI"], "hud", clk.now());
+  reg.gate(A, "stud-1", "start_stop_play", { mode: "start_play" }, clk.now(), { cmdId: "c1" });
+
+  reg.pairStudioToSession("stud-1", C, clk.now());
+  const st = reg.getStudio("stud-1");
+  assert.equal(st.pairedSessionId, C);
+  assert.equal(st.members.get(A).origin, "demoted");
+  assert.equal(reg.getSession(A).joinedStudioId, "stud-1");
+  assert.equal(st.leases.size, 1);
+  assert.equal(st.play.sessionId, A);
+  assert.ok(codes(reg, A).includes("PAIR_TAKEN"));
+
+  // a member taking the owner slot leaves the member list
+  reg.pairStudioToSession("stud-1", B, clk.now());
+  assert.equal(st.pairedSessionId, B);
+  assert.equal(st.members.has(B), false);
+  assert.equal(st.members.get(C).origin, "demoted");
+  assert.equal(reg.getSession(B).joinedStudioId, null);
+
+  // panel disconnect demotes too
+  reg.unpairStudio("stud-1", clk.now());
+  assert.equal(st.pairedSessionId, null);
+  assert.equal(st.members.get(B).origin, "demoted");
+});
+
+test("pair to a studio whose owner is gone replaces it; a live owner still gets STUDIO_BUSY with the join hint", () => {
+  const { clk, reg } = sharedStudio();
+  reg.upsertSession({ sessionId: C, label: "Third", pid: 3 }, clk.now());
+  const busy = reg.pair(C, "stud-1", clk.now());
+  assert.equal(busy.code, "STUDIO_BUSY");
+  assert.match(busy.hint, /studio join/);
+  assert.equal(busy.occupiedBy.tag, "aaaaaa");
+
+  clk.t += DEFAULT_THRESHOLDS.SESSION_STALE_MS + 1; // A stops heartbeating
+  reg.touchSession(C, clk.now()); reg.touchStudio("stud-1", clk.now());
+  assert.equal(reg.attach(C, "stud-1", undefined, clk.now()).ok, true);
+  assert.equal(reg.getStudio("stud-1").pairedSessionId, C);
+  assert.equal(reg.getStudio("stud-1").members.get(A).origin, "demoted");
+});
+
+test("detach / deregister is a full leave: leases, play, claim, membership; others get MEMBER_LEFT", () => {
+  const { clk, reg } = sharedStudio();
+  reg.acquireLeases(B, "stud-1", ["Workspace.Map"], "", clk.now());
+  reg.gate(B, "stud-1", "start_stop_play", { mode: "start_play" }, clk.now(), { cmdId: "c1" });
+  reg.acquireClaim(B, "stud-1", { mode: "soft" }, clk.now());
+
+  const r = reg.detach(B, clk.now());
+  assert.equal(r.detached, true);
+  assert.equal(r.released_claim, true);
+  assert.equal(r.studio_id, "stud-1");
+  const st = reg.getStudio("stud-1");
+  assert.equal(st.members.size, 0);
+  assert.equal(st.leases.size, 0);
+  assert.equal(st.play, null);
+  assert.equal(reg.getSession(B).joinedStudioId, null);
+  assert.deepEqual(codes(reg, A), ["MEMBER_LEFT"]);
+  assert.equal(reg.resolveTarget(B, undefined, clk.now()).code, "NO_TARGET");
+});
+
+test("force free (detachStudio) kicks the owner, clears leases and play, tells members PAIR_FREED", () => {
+  const { clk, reg } = sharedStudio();
+  reg.acquireLeases(A, "stud-1", ["Workspace.UI"], "", clk.now());
+  reg.gate(A, "stud-1", "start_stop_play", { mode: "start_play" }, clk.now(), { cmdId: "c1" });
+  reg.upsertSession({ sessionId: C, label: "Admin", pid: 3 }, clk.now());
+  const r = reg.detachStudio(C, "stud-1", clk.now());
+  assert.equal(r.freed.former_session_id, A);
+  const st = reg.getStudio("stud-1");
+  assert.equal(st.pairedSessionId, null);
+  assert.equal(st.leases.size, 0);
+  assert.equal(st.play, null);
+  assert.deepEqual(codes(reg, A), ["PAIR_FREED"]);
+  assert.deepEqual(codes(reg, B), ["PAIR_FREED"]);
+  assert.equal(reg.join(B, "stud-1", clk.now()).role, "owner"); // the next join takes the free slot
+});
+
+test("studio drop: owner and members get STUDIO_GONE and lose the role; session drop releases its claim", () => {
+  const { clk, reg } = sharedStudio();
+  clk.t += DEFAULT_THRESHOLDS.STUDIO_DROP_MS + 1;
+  reg.touchSession(A, clk.now()); reg.touchSession(B, clk.now());
+  const out = reg.tick(clk.now());
+  assert.deepEqual(out.droppedStudios, ["stud-1"]);
+  assert.deepEqual(codes(reg, A), ["STUDIO_GONE"]);
+  assert.deepEqual(codes(reg, B), ["STUDIO_GONE"]);
+  assert.equal(reg.getSession(A).pairedStudioId, null);
+  assert.equal(reg.getSession(B).joinedStudioId, null);
+
+  // leaked-claim bug: a dropped session's claim used to outlive it
+  reg.upsertStudio({ studioId: "stud-2", label: "Two", connId: 2 }, clk.now());
+  reg.acquireClaim(B, "stud-2", { mode: "exclusive" }, clk.now());
+  clk.t += DEFAULT_THRESHOLDS.SESSION_DROP_MS + 1;
+  reg.touchStudio("stud-2", clk.now()); reg.touchSession(A, clk.now());
+  reg.tick(clk.now());
+  assert.equal(reg.getSession(B), null);
+  assert.equal(reg.getStudio("stud-2").claim, null);
+});
+
+test("JOIN_TARGET_GONE when the joined record is missing; NO_TARGET lists owners/members and hints studio join", () => {
+  const { clk, reg } = sharedStudio();
+  reg.getSession(B).joinedStudioId = "gone-studio";
+  assert.equal(reg.resolveTarget(B, undefined, clk.now()).code, "JOIN_TARGET_GONE");
+  reg.getSession(B).joinedStudioId = "stud-1";
+
+  reg.upsertStudio({ studioId: "stud-2", label: "Empty", connId: 2 }, clk.now());
+  reg.upsertSession({ sessionId: C, label: "Third", pid: 3 }, clk.now());
+  const none = reg.resolveTarget(C, undefined, clk.now());
+  assert.equal(none.code, "NO_TARGET");
+  assert.equal(none.hint, 'studio join studio:"Game"');
+  const game = none.candidates.find((c) => c.studioId === "stud-1");
+  assert.deepEqual(game.owner, { label: "HUD UI", tag: "aaaaaa" });
+  assert.deepEqual(game.members, [{ label: "Map", tag: "bbbbbb" }]);
+
+  // explicit target into a shared studio you are not part of: a notice, not an error
+  const ex = reg.resolveTarget(C, "Game", clk.now());
+  assert.equal(ex.ok, true);
+  assert.match(ex.notice, /^TARGETING_SHARED_STUDIO/);
+  assert.equal(reg.resolveTarget(A, "Game", clk.now()).notice, undefined);
+});
+
+test("lease matrix: prefix blocks, sibling passes, ancestor passes unless destructive, whole place blocks all", () => {
+  const { clk, reg } = sharedStudio();
+  assert.equal(reg.acquireLeases(A, "stud-1", ["game.Workspace.Map"], "building the map", clk.now()).ok, true);
+  const g = (sid, [type, payload]) => reg.gate(sid, "stud-1", type, payload, clk.now());
+
+  const blocked = g(B, write("Workspace.Map.Tower"));
+  assert.equal(blocked.code, "LEASED");
+  assert.deepEqual(blocked.held_by, { label: "HUD UI", tag: "aaaaaa" });
+  assert.equal(blocked.lease_path, "game.Workspace.Map");
+  assert.equal(blocked.note, "building the map");
+  assert.match(blocked.hint, /release force:true/);
+  assert.equal(g(B, write("Workspace.Mapping")).ok, true);              // sibling: segments, not strings
+  assert.equal(g(B, write("Workspace")).ok, true);                      // ancestor, not destructive
+  assert.equal(g(B, del("Workspace")).code, "LEASED");                  // ancestor, destructive
+  assert.equal(g(B, ["get_tree", { path: "Workspace.Map" }]).ok, true); // reads never blocked
+  assert.equal(g(A, write("Workspace.Map.Tower")).ok, true);            // the holder writes freely
+  assert.equal(g(B, ["run_luau", { code: "print(1)" }]).ok, true);      // code passes a path lease...
+
+  assert.equal(reg.acquireLeases(B, "stud-1", ["game"], "", clk.now()).code, "LEASE_CONFLICT");
+  assert.deepEqual(reg.releaseLeases(A, "stud-1", undefined, false, clk.now()).released, ["game.Workspace.Map"]);
+  assert.equal(reg.acquireLeases(B, "stud-1", ["game"], "", clk.now()).ok, true);
+  assert.equal(g(A, write("ServerStorage.X")).code, "LEASED");          // whole place blocks every write
+  assert.equal(g(A, ["run_luau", { code: "print(1)" }]).code, "LEASED"); // ...code too
+  assert.equal(g(A, ["undo", {}]).code, "LEASED");
+});
+
+test("leases: conflict, membership, limit, idle expiry, revoke of an idle holder, force release", () => {
+  const { clk, reg } = sharedStudio();
+  reg.acquireLeases(A, "stud-1", ["Workspace.Map"], "", clk.now());
+  const conflict = reg.acquireLeases(B, "stud-1", ["Workspace.Map.Tower", "Lighting"], "", clk.now());
+  assert.equal(conflict.code, "LEASE_CONFLICT");
+  assert.equal(conflict.conflicts.length, 1);
+  assert.equal(conflict.conflicts[0].lease_path, "Workspace.Map");
+  assert.equal(reg.getStudio("stud-1").leases.size, 1); // all-or-nothing: Lighting not granted
+
+  reg.upsertSession({ sessionId: C, label: "Third", pid: 3 }, clk.now());
+  const nm = reg.acquireLeases(C, "stud-1", ["Lighting"], "", clk.now());
+  assert.equal(nm.code, "NOT_A_MEMBER");
+  assert.equal(nm.hint, 'studio join studio:"Game"');
+  assert.equal(reg.acquireLeases(B, "stud-1", [], "", clk.now()).code, "BAD_REQUEST");
+  const many = Array.from({ length: 33 }, (_, i) => `ServerStorage.P${i}`);
+  assert.equal(reg.acquireLeases(B, "stud-1", many, "", clk.now()).code, "LEASE_LIMIT");
+  // re-leasing your own path refreshes it (no duplicate)
+  assert.equal(reg.acquireLeases(A, "stud-1", ["game.Workspace.Map"], "again", clk.now()).leases.length, 1);
+
+  // a write under your lease keeps it alive; idle past LEASE_IDLE_MS it stops blocking
+  clk.adv(DEFAULT_THRESHOLDS.LEASE_IDLE_MS - 1_000);
+  reg.gate(A, "stud-1", ...write("Workspace.Map.Wall"), clk.now());
+  clk.adv(5_000);
+  assert.equal(reg.gate(B, "stud-1", ...write("Workspace.Map.Wall"), clk.now()).code, "LEASED");
+  clk.adv(DEFAULT_THRESHOLDS.LEASE_IDLE_MS);
+  assert.equal(reg.gate(B, "stud-1", ...write("Workspace.Map.Wall"), clk.now()).ok, true);
+  // ...and an overlapping acquire revokes it
+  assert.equal(reg.acquireLeases(B, "stud-1", ["Workspace"], "", clk.now()).ok, true);
+  assert.deepEqual(codes(reg, A), ["LEASE_REVOKED"]);
+
+  // force release of another session's lease, exact path only
+  assert.deepEqual(reg.releaseLeases(A, "stud-1", ["Workspace"], false, clk.now()).released, []);
+  assert.deepEqual(reg.releaseLeases(A, "stud-1", ["Workspace"], true, clk.now()).released, ["Workspace"]);
+  assert.deepEqual(codes(reg, B), ["LEASE_BROKEN"]);
+});
+
+test("a lease of a holder that went stale is not live", () => {
+  const { clk, reg } = sharedStudio();
+  reg.acquireLeases(A, "stud-1", ["Workspace.Map"], "", clk.now());
+  clk.t += DEFAULT_THRESHOLDS.SESSION_STALE_MS + 1;
+  reg.touchStudio("stud-1", clk.now()); reg.touchSession(B, clk.now());
+  assert.equal(reg.gate(B, "stud-1", ...write("Workspace.Map.Wall"), clk.now()).ok, true);
+});
+
+test("gate notices: UNLEASED_WRITE once per area, FOREIGN_LEASES for code; none when not shared", () => {
+  const { clk, reg } = sharedStudio();
+  reg.acquireLeases(A, "stud-1", ["Workspace.UI"], "", clk.now());
+  const first = reg.gate(B, "stud-1", ...write("Workspace.Map.A"), clk.now());
+  assert.match(first.notices[0], /^UNLEASED_WRITE: Workspace.Map.A/);
+  assert.deepEqual(reg.gate(B, "stud-1", ...write("Workspace.Map.B"), clk.now()).notices, []);
+  assert.equal(reg.gate(B, "stud-1", ...write("Workspace.Props.C"), clk.now()).notices.length, 1);
+  const code = reg.gate(B, "stud-1", "run_luau", { code: "x" }, clk.now());
+  assert.match(code.notices[0], /^FOREIGN_LEASES: Workspace.UI \(HUD UI #aaaaaa\)/);
+
+  // solo (never shared): no notices
+  const clk2 = makeClock();
+  const solo = createRegistry({ now: clk2.now });
+  solo.upsertStudio({ studioId: "s", label: "S", connId: 1 }, clk2.now());
+  solo.upsertSession({ sessionId: A, pid: 1 }, clk2.now());
+  solo.pair(A, "s", clk2.now());
+  assert.deepEqual(solo.gate(A, "s", ...write("Workspace.X"), clk2.now()).notices, []);
+  assert.equal(solo.isShared("s", clk2.now()), false);
+});
+
+test("isShared lingers 10 min after the last two-session moment", () => {
+  const { clk, reg } = sharedStudio();
+  reg.detach(B, clk.now());
+  assert.equal(reg.isShared("stud-1", clk.now()), true);
+  clk.adv(DEFAULT_THRESHOLDS.SHARED_LINGER_MS);
+  assert.equal(reg.isShared("stud-1", clk.now()), false);
+});
+
+test("gate: STUDIO_STALE for a write to a studio that stopped polling (unless a command is delivered)", () => {
+  const { clk, reg } = sharedStudio();
+  clk.t += DEFAULT_THRESHOLDS.PLUGIN_STALE_MS;
+  assert.equal(reg.gate(A, "stud-1", ...write("Workspace.X"), clk.now()).code, "STUDIO_STALE");
+  assert.equal(reg.gate(A, "stud-1", ...write("Workspace.X"), clk.now(), { hasInFlight: () => true }).ok, true);
+  assert.equal(reg.gate(A, "stud-1", "get_tree", {}, clk.now()).ok, true);
+});
+
+test("play: one owner; another's start/run/stop refused; holder's stop clears; others' writes get PLAYTEST_RUNNING", () => {
+  const { clk, reg } = sharedStudio();
+  const start = reg.gate(A, "stud-1", "start_stop_play", { mode: "start_play" }, clk.now(), { cmdId: "c1" });
+  assert.equal(start.playSet, true);
+  reg.settlePlay("stud-1", "c1", "ok", clk.now());
+
+  for (const [type, payload] of [["start_stop_play", { mode: "start_play" }], ["run_script_in_play_mode", {}],
+    ["start_stop_play", { mode: "stop" }], ["__stop_play", {}]]) {
+    const r = reg.gate(B, "stud-1", type, payload, clk.now());
+    assert.equal(r.code, "PLAYTEST_OWNED", type);
+    assert.deepEqual(r.held_by, { label: "HUD UI", tag: "aaaaaa" });
+  }
+  const w = reg.gate(B, "stud-1", ...write("Workspace.Map"), clk.now());
+  assert.ok(w.notices.some((n) => n.startsWith("PLAYTEST_RUNNING: HUD UI #aaaaaa")));
+
+  assert.equal(reg.gate(A, "stud-1", "__stop_play", {}, clk.now()).ok, true); // control-path stop by the holder
+  assert.equal(reg.getStudio("stud-1").play, null);
+  assert.equal(reg.gate(B, "stud-1", "start_stop_play", { mode: "start_play" }, clk.now(), { cmdId: "c2" }).playSet, true);
+});
+
+test("play rollback: a failed start restores the previous state; a run clears on its result; delivered timeout keeps it", () => {
+  const { clk, reg } = sharedStudio();
+  reg.gate(A, "stud-1", "start_stop_play", { mode: "start_play" }, clk.now(), { cmdId: "c1" });
+  reg.settlePlay("stud-1", "c1", "fail", clk.now());
+  assert.equal(reg.getStudio("stud-1").play, null);
+
+  reg.gate(A, "stud-1", "run_script_in_play_mode", {}, clk.now(), { cmdId: "c2" });
+  assert.equal(reg.getStudio("stud-1").play.kind, "run");
+  reg.settlePlay("stud-1", "c2", "ok", clk.now());
+  assert.equal(reg.getStudio("stud-1").play, null);
+
+  reg.gate(A, "stud-1", "start_stop_play", { mode: "start_play" }, clk.now(), { cmdId: "c3" });
+  reg.settlePlay("stud-1", "c3", "timeout", clk.now());
+  assert.equal(reg.getStudio("stud-1").play.sessionId, A);
+  clk.adv(3_001);
+  reg.reconcilePlay("stud-1", "0", clk.now());
+  assert.equal(reg.getStudio("stud-1").play, null);
+
+  // fan-out never carries play or undo
+  assert.equal(reg.gate(A, "stud-1", "start_stop_play", { mode: "start_play" }, clk.now(), { fanout: true }).code, "FANOUT_NOT_ALLOWED");
+  assert.equal(reg.gate(A, "stud-1", "undo", {}, clk.now(), { fanout: true }).code, "FANOUT_NOT_ALLOWED");
+});
+
+test("play reconciliation: header 1 records a user test; 0 clears after 3 s, not while a start is pending; 15 min backstop without header", () => {
+  const { clk, reg } = sharedStudio();
+  const st = reg.getStudio("stud-1");
+  reg.reconcilePlay("stud-1", "1", clk.now());
+  assert.equal(st.play.sessionId, null);
+  // owner unknown: nobody gets PLAYTEST_OWNED
+  assert.equal(reg.gate(B, "stud-1", "run_script_in_play_mode", {}, clk.now()).ok, true);
+  reg.reconcilePlay("stud-1", "0", clk.now() + 1_000);
+  assert.ok(st.play, "within 3 s of since");
+  reg.reconcilePlay("stud-1", "0", clk.now() + 3_001);
+  assert.equal(st.play, null);
+
+  reg.gate(A, "stud-1", "start_stop_play", { mode: "start_play" }, clk.now(), { cmdId: "c1" });
+  reg.reconcilePlay("stud-1", "0", clk.now() + 10_000); // the start is still queued
+  assert.equal(st.play.sessionId, A);
+
+  const clk2 = makeClock();
+  const old = createRegistry({ now: clk2.now });
+  old.upsertStudio({ studioId: "s", label: "S", connId: 1 }, clk2.now());
+  old.upsertSession({ sessionId: A, pid: 1 }, clk2.now());
+  old.pair(A, "s", clk2.now());
+  old.gate(A, "s", "start_stop_play", { mode: "start_play" }, clk2.now(), { cmdId: "c1" });
+  old.settlePlay("s", "c1", "ok", clk2.now());
+  assert.equal(old.snapshot(clk2.now()).studios[0].play.held_by.tag, "aaaaaa");
+  clk2.t += DEFAULT_THRESHOLDS.PLAY_BACKSTOP_MS;
+  assert.equal(old.snapshot(clk2.now()).studios[0].play, null);
+});
+
+test("snapshot carries owner, members, leases, play, shared and session tag/joinedStudioId", () => {
+  const { clk, reg } = sharedStudio();
+  reg.acquireLeases(B, "stud-1", ["Workspace.Map"], "map", clk.now());
+  const snap = reg.snapshot(clk.now());
+  const st = snap.studios[0];
+  assert.deepEqual(st.owner, { label: "HUD UI", tag: "aaaaaa" });
+  assert.equal(st.members[0].label, "Map");
+  assert.equal(st.leases[0].path, "Workspace.Map");
+  assert.equal(st.shared, true);
+  assert.equal(st.play, null);
+  const b = snap.sessions.find((s) => s.sessionId === B);
+  assert.equal(b.tag, "bbbbbb");
+  assert.equal(b.joinedStudioId, "stud-1");
+});
