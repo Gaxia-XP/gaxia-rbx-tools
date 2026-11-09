@@ -150,7 +150,7 @@ Every tool takes an `action`. A call that's missing a parameter is refused befor
 
 | Tool | Actions |
 |---|---|
-| `studio` | `status` · `list` · `attach` · `detach` |
+| `studio` | `status` · `list` · `attach` · `detach` · `join` · `name` · `lease` · `release` · `who` |
 | `explore` | `overview` · `tree` · `inspect` · `find` · `selection` · `read_script` · `grep` · `raycast` · `region` · `pathfind` · `snapshot` (`deep`: a restorable copy) · `diff` |
 | `instance` | `create` · `set` · `delete` · `clone` · `undo` · `redo` · `restore` (back to a deep snapshot, as one undo step) |
 | `build` | `align` · `drop` · `pivot` · `group` · `csg` · `weld` · `collision` · `voxels` · `scatter` · `lint` |
@@ -197,6 +197,8 @@ v7 replaces the 85 single-purpose tools with the ones above. Reinstall the Studi
 ## Multi-Studio sessions
 
 The server runs a small broker on `127.0.0.1:8765` by default. Every MCP session (for example, two Claude Code windows in different worktrees) registers with it, and each open Studio registers through the plugin. Sessions pair 1:1 with Studios automatically. Use `studio list`, `studio attach`, and `studio detach` to see or change who is driving which Studio, and `studio attach` with a `soft` or `exclusive` claim to reserve one. Any Studio tool takes `studio_target` to route one call.
+
+Several sessions can also share one Studio: the others `studio join` it, `studio lease` the parts of the place they will change (another session's write there is refused), and see each other with `studio who`. Undo only steps back your own session's changes, and only the session that started a playtest can stop it.
 
 To run the old single-session bridge instead, set `ROBLOX_MCP_MODE=inline`.
 
