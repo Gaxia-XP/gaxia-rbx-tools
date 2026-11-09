@@ -74,7 +74,7 @@
 - **"Attempted to call require with invalid argument(s)" means the instance isn't a ModuleScript.** V3Kit had been written as a plain `Script` (`script write` defaults `type` to Script), so every require failed for a day while ZoneData worked; check `ClassName` first. Fixed 2026-10-18: archived the Script, re-wrote it with `type: "ModuleScript"`, and a run now loads it with `local m = X:Clone(); m.Parent = game.ServerScriptService; local K = require(m); m:Destroy()`. `loadstring(module.Source)` trips the `remote_code` guard, which this owner declined.
 - **A string `require` such as `require("@rbx/LibMP")` trips the `remote_code` guard** in `script run`.
   Only require by instance path unless the owner approves.
-  New text in `script edit`/`write` that requires a call result or a variable (`require(x:WaitForChild("M"))`) is refused the same way: wait first, then require by path (`require(ReplicatedStorage.HvM.Sfx)`) (2026-11-08).
+  New text in `script edit`/`write` whose require the check can't trace to an Instance is refused the same way. `require(x:WaitForChild("M"))` passes when `x` is a service, `script`, `game`, `workspace` or a local set from a lookup on one, but not when `x` is a parameter, another call's result or named `shared` (the HvM case, 2026-11-08). Wait first, then require by path (`require(ReplicatedStorage.HvM.Sfx)`).
 - **Not writable from scripts**: `Lighting.Technology` and `Terrain.Decoration`. Ask the user to set them by hand. (`Terrain.Decoration` gives "not a valid member" in Edit; `workspace.GlobalWind` is scriptable. See `terrain-meadows.md`.)
 - **"DepthOfField works sometimes"** has two causes (2026-10-18).
   - Roblox switches post effects off at low graphics quality. With Automatic graphics, FPS dips
