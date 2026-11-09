@@ -372,7 +372,7 @@ export function createBrokerCore({
   }
   async function fanoutSubmit(type, payload, timeoutMs, t, sessionId) {
     const effect = classify(type, payload).effect;
-    if (effect.startsWith("play_") || effect === "undo")
+    if ((effect.startsWith("play_") && effect !== "play_act") || effect === "undo")
       return { error: "FANOUT_NOT_ALLOWED", code: "FANOUT_NOT_ALLOWED", message: `${type} cannot go to every studio at once; pass one studio_target` };
     const ids = liveStudioIds(t);
     const results = await Promise.all(ids.map(async (sid) => {
@@ -566,8 +566,10 @@ export function createBrokerCore({
         // A timed-out command's late result: its caller already has TIMEOUT; only the journal learns the outcome.
         if (handler.timedOut) console.error(`late result for ${id}, op completed plugin-side after its timeout`);
         const failed = !parsed || typeof parsed !== "object" || !!parsed.error || parsed.ok === false;
+        // The plugin's own watchdog gave up on it (code TIMEOUT / timed_out): it may still have run.
+        const unknown = !!parsed && typeof parsed === "object" && (parsed.timed_out === true || parsed.code === "TIMEOUT");
         if (handler.playSet) registry.settlePlay(handler.studioId, id, playFailed(parsed) ? "fail" : "ok", now());
-        record(handler, !failed);
+        record(handler, unknown ? null : !failed);
         handler.resolve(parsed);
         return sendJson(res, 200, { ok: true });
       }
@@ -631,7 +633,7 @@ export function createBrokerCore({
         sendJson(res, 200, {
           ok: true, brokerId, paired_studio_id: existingStudio(sess?.pairedStudioId), origin: null,
           joined_studio_id: existingStudio(sess?.joinedStudioId),
-          my_leases: registry.leasesOfSession(b.session_id),
+          my_leases: registry.leasesOfSession(b.session_id, t),
           notices: registry.drainNotices(b.session_id),
         });
       });
@@ -679,7 +681,7 @@ export function createBrokerCore({
         // Shared Studio gate (§3.3), after the exclusive-claim gate it runs first.
         // Runs for control:true too (a __stop_play from a non-holder is refused).
         const id = randomUUID();
-        const gate = registry.gate(b.session_id, studioId, b.type, b.payload, t, { hasInFlight, cmdId: b.control === true ? null : id });
+        const gate = registry.gate(b.session_id, studioId, b.type, b.payload, t, { hasInFlight, cmdId: b.control === true ? null : id, control: b.control === true });
         if (gate.error) return sendJson(res, 200, gate);
         const notes = [...preNotes, ...gate.notices];
 
@@ -740,7 +742,7 @@ export function createBrokerCore({
       const you = view ? view.you : { ...registry.who(sid), role: null };
       sendJson(res, 200, {
         ...base, session_id: sid, session_label: sess?.label, origin, you,
-        ...(view && origin === "unpaired" ? { owner: view.owner } : {}),
+        ...(view ? { owner: view.owner } : {}),
         members: view ? view.members : [],
         my_leases: view ? view.leases.filter((l) => l.mine) : [],
         play: view ? view.play : null,
@@ -766,7 +768,8 @@ export function createBrokerCore({
     if (req.method === "POST" && p === "/session/join") {
       readJson(req, res, (b) => {
         if (!sessionTokenOk(req, b.session_id)) return sendJson(res, 401, { error: "unauthorized" });
-        const r = registry.join(b.session_id, b.target, t);
+        // replay / was_shared (K2): a front end restoring its role after a broker restart.
+        const r = registry.join(b.session_id, b.target, t, { replay: b.replay === true, wasShared: b.was_shared === true });
         if (r.ok) ensureCursor(b.session_id, r.studio_id);
         sendJson(res, 200, r);
       });
@@ -806,7 +809,7 @@ export function createBrokerCore({
     if (req.method === "POST" && (p === "/session/pair" || p === "/session/attach")) {
       readJson(req, res, (b) => {
         if (!sessionTokenOk(req, b.session_id)) return sendJson(res, 401, { error: "unauthorized" });
-        sendJson(res, 200, registry.attach(b.session_id, b.target, b.claim, t));
+        sendJson(res, 200, registry.attach(b.session_id, b.target, b.claim, t, { replay: b.replay === true, wasShared: b.was_shared === true }));
       });
       return true;
     }

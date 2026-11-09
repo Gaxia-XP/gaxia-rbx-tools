@@ -2,7 +2,7 @@
  * server/lib/effects.mjs
  * What a plugin command does to the place, for the Shared Studio gate
  * (registry.mjs, broker-core.mjs): classify(type, payload) ->
- *   { effect: "read"|"write"|"play_start"|"play_stop"|"play_run"|"undo",
+ *   { effect: "read"|"write"|"play_start"|"play_stop"|"play_run"|"play_act"|"undo",
  *     paths: string[], destructive: boolean, code: boolean }
  *
  * One entry per plugin handler (test/effects.test.mjs checks every
@@ -187,8 +187,9 @@ const READ = { effect: "read" };
 // `root` is where a destructive write with no path lands (default the whole place).
 const write = (paths = generic, destructive = false, root = "game") => ({ effect: "write", paths, destructive, root });
 const fixed = (...roots) => () => roots;
-// Writes only to the running test's DataModel, which is thrown away: no edit-place path.
-const PLAY_ONLY = write(fixed());
+// Acts on the running test (its DataModel is thrown away): no edit-place path; only
+// the session that holds play may do it in a shared Studio.
+const PLAY_ACT = { effect: "play_act" };
 
 const EFFECTS = {
   // internal and meta
@@ -337,12 +338,12 @@ const EFFECTS = {
   run_script_in_play_mode: { effect: "play_run" },
   npc_walk_path: { effect: "play_run" },
   create_humanoid_model: write((p) => [child(p.parent ?? "Workspace", p.name ?? "NPC")]),
-  give_tool: PLAY_ONLY,
-  fire_remote: PLAY_ONLY,
-  humanoid_move: PLAY_ONLY,
+  give_tool: PLAY_ACT,
+  fire_remote: PLAY_ACT,
+  humanoid_move: PLAY_ACT,
   get_player_info: READ,
   profile_play_mode: READ,
-  get_console_output: READ,
+  get_console_output: { effect: (p) => (p.clear === true ? "play_act" : "read") }, // clear wipes the test's output
 };
 
 /** The handler names with an entry (the coverage test compares them with the plugin's). */

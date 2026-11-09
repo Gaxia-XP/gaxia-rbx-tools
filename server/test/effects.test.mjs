@@ -119,9 +119,6 @@ const SAMPLES = {
   uikit: { catalog: {}, build: { spec: [] }, check: { path: "StarterGui.HUD" }, retheme: { path: "StarterGui.HUD", theme: "dark" } },
 };
 
-// Plugin writes that only touch the running test's DataModel: no edit-place path.
-const PLAY_ONLY = new Set(["playtest move", "playtest give_tool", "playtest fire_remote"]);
-
 test("the samples cover every tool action", () => {
   for (const t of TOOLS) {
     for (const action of actionsOf(t.name)) assert.ok(SAMPLES[t.name]?.[action], `no sample for ${t.name} ${action}`);
@@ -136,7 +133,7 @@ test("every plugin write a tool action sends names the paths it writes", () => {
       assert.notEqual(out.kind, "error", `${t.name} ${action}: ${out.error}`);
       if (out.kind !== "plugin") continue;
       const c = classify(out.command, out.payload);
-      if (c.effect !== "write" || c.code || PLAY_ONLY.has(`${t.name} ${action}`)) continue;
+      if (c.effect !== "write" || c.code) continue;
       writes++;
       assert.ok(c.paths.length > 0, `${t.name} ${action} (${out.command}) has no paths`);
     }
@@ -313,4 +310,15 @@ test("paths round-trip through splitPath, dotted names included", () => {
   assert.deepEqual(c.paths, ['Workspace["Map.v2"]["a.b"]']);
   assert.deepEqual(splitPath(c.paths[0]), ["Workspace", "Map.v2", "a.b"]);
   assert.deepEqual(classify("instance_delete", { paths: ["game.Workspace.A", "Workspace.A"] }).paths, ["Workspace.A"]);
+});
+
+test("G12/K3: commands that act on a running test are play_act; console clear too, a plain console read stays a read", () => {
+  const act = { effect: "play_act", paths: [], destructive: false, code: false };
+  assert.deepEqual(pluginCall("playtest", { action: "give_tool", ...SAMPLES.playtest.give_tool }), act);
+  assert.deepEqual(pluginCall("playtest", { action: "fire_remote", ...SAMPLES.playtest.fire_remote }), act);
+  assert.deepEqual(pluginCall("playtest", { action: "move", ...SAMPLES.playtest.move }), act);
+  assert.deepEqual(pluginCall("playtest", { action: "console", clear: true }), act);
+  assert.equal(pluginCall("playtest", { action: "console" }).effect, "read");
+  assert.equal(pluginCall("playtest", { action: "player" }).effect, "read");
+  assert.equal(classify("humanoid_move", { direction: [1, 0, 0] }).effect, "play_act");
 });

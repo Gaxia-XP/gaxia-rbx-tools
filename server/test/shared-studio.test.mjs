@@ -381,7 +381,7 @@ test("STUDIO_STALE answers at once; sweep forgets the per-studio maps of a dropp
   try {
     await ctx.roundTrip(A, "instance_set", setPart("Workspace.A"));
     assert.ok(ctx.core._internals.journals.has(STUDIO));
-    ctx.clock.adv(13_000);
+    ctx.clock.adv(30_000);
     const stale = await ctx.submit(A, "instance_set", setPart("Workspace.B"));
     assert.equal(stale.json.code, "STUDIO_STALE");
     assert.equal(ctx.pending().length, 0);
@@ -434,7 +434,7 @@ test("C3: register says created:true for a new record; heartbeat returns paired/
     const hb = await ctx.post(B, "/fe/heartbeat", {});
     assert.equal(hb.json.paired_studio_id, null);
     assert.equal(hb.json.joined_studio_id, STUDIO);
-    assert.deepEqual(hb.json.my_leases, [{ studio_id: STUDIO, path: "Workspace.Map", note: "map" }]);
+    assert.deepEqual(hb.json.my_leases, [{ studio_id: STUDIO, path: "Workspace.Map", note: "map", live: true }]);
     const ha = await ctx.post(A, "/fe/heartbeat", {});
     assert.equal(ha.json.paired_studio_id, STUDIO);
     assert.equal(ha.json.joined_studio_id, null);
@@ -445,7 +445,7 @@ test("C3: register says created:true for a new record; heartbeat returns paired/
 test("B5: a read to a Studio that stopped polling answers STUDIO_STALE at once; a non-live studio gets no queue grace", async () => {
   const ctx = await sharedBroker();
   try {
-    ctx.clock.adv(13_000);
+    ctx.clock.adv(30_000);
     const r = await ctx.submit(A, "get_tree", { path: "Workspace" });
     assert.equal(r.json.code, "STUDIO_STALE");
     assert.equal(ctx.pending().length, 0);
@@ -520,5 +520,96 @@ test("B6: the panel's Disconnect is a full leave (leases, membership); the sessi
     assert.equal(hb.json.joined_studio_id, null);
     const s = await ctx.get(A, `/session/${A}/status`);
     assert.equal(s.json.origin, "unpaired");
+  } finally { ctx.close(); }
+});
+
+test("G1: a plugin result its own watchdog cut (code TIMEOUT or timed_out:true) is journaled as outcome unknown", async () => {
+  const ctx = await sharedBroker();
+  try {
+    await ctx.post(B, "/session/join", { target: "Game" });
+    const a = await ctx.roundTrip(B, "instance_set", setPart("Workspace.Map.A"), { error: "timed out after 30s", code: "TIMEOUT" });
+    assert.equal(a.res.code, "TIMEOUT");
+    await ctx.roundTrip(B, "instance_set", setPart("Workspace.Map.B"), { ok: true, timed_out: true });
+    await ctx.roundTrip(B, "instance_set", setPart("Workspace.Map.C"), { error: "boom" });
+    const entries = ctx.core._internals.journals.get(STUDIO).entries;
+    assert.deepEqual(entries.slice(-3).map((x) => x.ok), [null, null, false]);
+  } finally { ctx.close(); }
+});
+
+test("G6/K5: a call 15 s after the last poll is queued, not refused; a control stop is never STUDIO_STALE", async () => {
+  const ctx = await sharedBroker();
+  try {
+    ctx.clock.adv(15_000);
+    const p = ctx.submit(A, "get_tree", {});
+    await waitFor(() => ctx.pending().length > 0);
+    assert.equal(ctx.pending().length, 1, "queued for the Studio to pick up when it polls again");
+    const cmd = (await ctx.poll()).json;
+    await ctx.result(cmd.id, { ok: true, tree: [] });
+    assert.equal((await p).json.ok, true);
+
+    ctx.clock.adv(60_000); // long gone quiet
+    assert.equal((await ctx.submit(A, "get_tree", {})).json.code, "STUDIO_STALE");
+    const stop = await ctx.submit(A, "__stop_play", {}, { control: true });
+    assert.equal(stop.json.ok, true);
+    assert.equal(stop.json.control, true);
+    assert.equal(ctx.core._internals.ctrlQueue(STUDIO).pending.at(-1).type, "__stop_play");
+  } finally { ctx.close(); }
+});
+
+test("G10/K4: status names the owner for every origin; play carries kind; heartbeat my_leases say live (K1)", async () => {
+  const ctx = await sharedBroker();
+  try {
+    await ctx.post(B, "/session/join", { target: "Game" });
+    await ctx.roundTrip(A, "start_stop_play", { mode: "start_play" }, { result: "Play mode started" });
+    const sb = await ctx.get(B, `/session/${B}/status`);
+    assert.equal(sb.json.origin, "joined");
+    assert.deepEqual(sb.json.owner, { label: "HUD UI", tag: "aaaaaa" });
+    assert.equal(sb.json.play.kind, "start");
+    assert.deepEqual(sb.json.play.held_by, { label: "HUD UI", tag: "aaaaaa" });
+    const sa = await ctx.get(A, `/session/${A}/status`);
+    assert.equal(sa.json.origin, "paired");
+    assert.deepEqual(sa.json.owner, { label: "HUD UI", tag: "aaaaaa" });
+
+    await ctx.post(B, "/session/lease", { paths: ["Workspace.Map"], note: "map" });
+    ctx.clock.adv(600_000);
+    ctx.registry.touchStudio(STUDIO, ctx.clock.read());
+    const hb = await ctx.post(B, "/fe/heartbeat", {});
+    assert.deepEqual(hb.json.my_leases, [{ studio_id: STUDIO, path: "Workspace.Map", note: "map", live: false }]);
+  } finally { ctx.close(); }
+});
+
+test("G2/G9/K2: /session/join and /session/attach take replay and was_shared", async () => {
+  const ctx = await startCore();
+  try {
+    ctx.registry.upsertStudio({ studioId: STUDIO, label: "Game", connId: 1 }, ctx.clock.read());
+    const tokens = {};
+    for (const [sid, label, pid] of [[B, "Map", 102], [A, "HUD UI", 101]]) {
+      const r = await req(ctx.port, { method: "POST", path: "/fe/register", body: { session_id: sid, kind: "roblox", label, pid, cwd: "C:\\p" } });
+      tokens[sid] = r.json.session_token;
+    }
+    const post = (sid, path, body) => req(ctx.port, { method: "POST", path, headers: { "x-session-token": tokens[sid] }, body: { session_id: sid, ...body } });
+    // B registered first: the new broker auto-paired it; its replayed join gives that up
+    const j = await post(B, "/session/join", { target: STUDIO, replay: true, was_shared: true });
+    assert.equal(j.json.role, "member");
+    assert.equal(j.json.owner, null);
+    assert.equal(j.json.shared, true, "was_shared keeps the linger");
+    const a = await post(A, "/session/attach", { target: STUDIO, replay: true, was_shared: true });
+    assert.equal(a.json.ok, true);
+    assert.equal(ctx.registry.getStudio(STUDIO).pairedSessionId, A);
+    assert.equal(ctx.registry.roleIn(B, STUDIO), "member");
+  } finally { ctx.close(); }
+});
+
+test("G12/K3: give_tool by a non-holder is refused with PLAYTEST_OWNED; console clear too; a plain console read passes", async () => {
+  const ctx = await sharedBroker();
+  try {
+    await ctx.post(B, "/session/join", { target: "Game" });
+    await ctx.roundTrip(A, "start_stop_play", { mode: "start_play" }, { result: "Play mode started" });
+    assert.equal((await ctx.submit(B, "give_tool", { tool: "ServerStorage.Sword" })).json.code, "PLAYTEST_OWNED");
+    assert.equal((await ctx.submit(B, "get_console_output", { clear: true })).json.code, "PLAYTEST_OWNED");
+    const { res } = await ctx.roundTrip(B, "get_console_output", { lines: 5 }, { ok: true, lines: [] });
+    assert.equal(res.ok, true);
+    const own = await ctx.roundTrip(A, "give_tool", { tool: "ServerStorage.Sword" }, { ok: true });
+    assert.equal(own.res.broker_notice, undefined);
   } finally { ctx.close(); }
 });
