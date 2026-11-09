@@ -39,7 +39,7 @@ export type Graph = {
 	jumps: { [number]: { Edge } },
 	dirs: { number }, -- per spot: a bit per direction (of 8) with a walk neighbour
 	ledge: { [number]: boolean }, -- a spot with a ledge within a jump above it in a neighbouring column
-	reach: number, -- the widest jump candidate distance (the real limit 60 down, plus 1)
+	reach: number, -- the widest jump candidate distance (the real limit 60 down, plus 2 cells)
 }
 
 Graph.JUMP_SETUP = 0.3 -- seconds added to a jump's cost for lining up the take-off
@@ -49,6 +49,12 @@ local NEAREST_PER_REGION = 3
 -- The 8 neighbouring columns, around the circle: the opposite of direction d is ((d + 3) % 8) + 1.
 local DIRS = { { 1, 0 }, { 1, 1 }, { 0, 1 }, { -1, 1 }, { -1, 0 }, { -1, -1 }, { 0, -1 }, { 1, -1 } }
 local ALL_DIRS = 255
+
+-- The widest jump candidate distance: the real limit MAX_DROP down, plus 2 cells (a rim spot sits up to a
+-- cell from its edge on each side).
+function Graph.reachOf(m: Mover, cell: number): number
+	return (Physics.realLimit(m, -Graph.MAX_DROP) or 0) + 2 * cell
+end
 
 function Graph.new(scan: Scan, m: Mover): Graph
 	return {
@@ -60,7 +66,7 @@ function Graph.new(scan: Scan, m: Mover): Graph
 		jumps = {},
 		dirs = {},
 		ledge = {},
-		reach = (Physics.realLimit(m, -Graph.MAX_DROP) or 0) + 1,
+		reach = Graph.reachOf(m, scan.area.cell),
 	}
 end
 
@@ -164,10 +170,15 @@ local function offEdge(dirs: number, a: Spot, b: Spot): boolean
 	return not bit32.btest(dirs, bit32.lshift(1, k))
 end
 
+function Graph.offEdge(g: Graph, from: number, to: number): boolean
+	return offEdge(g.dirs[from], g.scan.spots[from], g.scan.spots[to])
+end
+
 -- Jump candidates from a border spot: spots of other regions within reach (the real limit at their height
--- difference plus 1, between MAX_DROP down and the real rise up), the 3 nearest per region, with an
--- optimistic cost. A candidate no higher than a step must lie off a's floor (offEdge); a higher one may lie
--- any way. Arc.check verifies them when the search reaches them.
+-- difference plus 2 cells, since a rim spot sits up to a cell from its edge on each side; between MAX_DROP
+-- down and the real rise up), the 3 nearest per region, with an optimistic cost. A candidate no higher
+-- than a step must lie off a's floor (offEdge); a higher one may lie any way. Arc.check verifies them when
+-- the search reaches them.
 function Graph.jumpsFrom(g: Graph, id: number): { Edge }
 	local cached = g.jumps[id]
 	if cached then
@@ -201,7 +212,7 @@ function Graph.jumpsFrom(g: Graph, id: number): { Edge }
 							if
 								dist >= 0.5 * cell
 								and limit
-								and dist <= limit + 1
+								and dist <= limit + 2 * cell
 								and (dh > m.stepHeight or offEdge(dirs, a, b))
 							then
 								local list = byRegion[r]

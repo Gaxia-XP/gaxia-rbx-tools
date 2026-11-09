@@ -65,7 +65,10 @@ function Surfaces.scan(world: World, m: Mover, area: Area, isCourse: (Ref) -> bo
 	local added = scan.added
 	local cell = scan.area.cell
 	local walkable = math.cos(math.rad(m.maxSlope)) - 1e-6
-	local clearHeight = m.bodyHeight - m.bodyBottom
+	-- the body's box starts just above a step: a riser no higher than a step beside the spot is under the body
+	-- (the character steps up it), not in its way
+	local clearBottom = math.max(m.bodyBottom, m.stepHeight) + 0.05
+	local clearHeight = m.bodyHeight - clearBottom
 	local clearSize = vector.create(m.bodyWidth, clearHeight, m.bodyWidth)
 	local hazardHeight = m.bodyHeight + 0.05
 	local hazardSize = vector.create(m.bodyWidth, hazardHeight, m.bodyWidth)
@@ -103,7 +106,7 @@ function Surfaces.scan(world: World, m: Mover, area: Area, isCourse: (Ref) -> bo
 							table.insert(scan.hazardPairs, { floor = hit.ref, hazard = hazard })
 						end
 					end
-				elseif world:clear(vector.create(x, py + m.bodyBottom + clearHeight / 2, z), clearSize) == nil then
+				elseif world:clear(vector.create(x, py + clearBottom + clearHeight / 2, z), clearSize) == nil then
 					local id = #scan.spots + 1
 					scan.spots[id] = {
 						id = id,

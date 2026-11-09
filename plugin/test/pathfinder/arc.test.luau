@@ -123,6 +123,16 @@ check("hurdle: the wall is the gap", near(gap, 3, 0.2), gap)
 e, why = jump(w, s, a, b)
 check("hurdle: jumped with a profile other than constant speed", e ~= nil and (e.profile or 1) > 1, e and e.profile or (why and why.kind))
 
+-- a kill strip lying across a floor ends the floor a body half-width before it: the take-off and landing
+-- edges keep the body off it, so the gap is the strip plus a body width
+w = FakeWorld.new()
+w:add({ path = "Workspace.Obby.Bridge", center = v(0, 0, 0), size = v(30, 1, 6) })
+w:add({ path = "Workspace.Obby.KillStrip", center = v(0, 0.6, 0), size = v(3, 0.2, 6), hazard = true })
+s = scanAll(w)
+a, b = nearest(s, v(-3.5, 0.5, 0.5)), nearest(s, v(3.5, 0.5, 0.5))
+e1, e2, gap = Arc.edges(w, m, a, b)
+check("a kill strip 3 long: the gap is 3 plus a body width", near(gap, 5, 0.12), gap)
+
 -- through a floor: down from a bridge to the floor right under it, or up into a shelf from under it
 w = FakeWorld.new()
 w:add({ path = "Workspace.Obby.Floor", center = v(-4.5, 0, 0), size = v(11, 1, 6) })
@@ -190,6 +200,22 @@ local toEast = intoRegion(g, a.id, Graph.region(g, nearest(s, v(6.5, 0.5, 0.5)).
 local toWest = intoRegion(g, a.id, Graph.region(g, nearest(s, v(-6.5, 0.5, 0.5)).id))
 check("from the +x rim: candidates to the platform ahead", toEast > 0, toEast)
 check("from the +x rim: none back over the platform", toWest == 0, toWest)
+
+-- a 99.6% gap between platforms off the column grid: each rim spot sits nearly a cell from its edge, so the
+-- spots are about gap + 2 apart, and the candidate still exists
+w = FakeWorld.new()
+w:add({ path = "Workspace.Obby.A", center = v(-2.55, 0, 0), size = v(6, 1, 6) })
+w:add({ path = "Workspace.Obby.B", center = v(13.55, 0, 0), size = v(6, 1, 6) })
+s = scanAll(w)
+g = Graph.build(s, m)
+a = nearest(s, v(-0.5, 0.5, 0.5))
+local nearB, offGrid = intoRegion(g, a.id, Graph.region(g, nearest(s, v(11.5, 0.5, 0.5)).id))
+check("a 99.6% gap off the grid: a candidate", nearB > 0, nearB)
+e, why = nil, nil
+if offGrid then
+	e, why = Arc.check(w, m, s, offGrid)
+end
+check("a 99.6% gap off the grid: verified, hard", e ~= nil and e.band == "hard", e and e.percent or (why and why.kind))
 
 -- open floors: a drop from a platform 20 above the middle of a 40 x 40 floor lands inside the floor (its rim
 -- is out of reach), and a shelf floating 6.5 above the floor (with headroom under it) is jumped onto from

@@ -37,14 +37,20 @@ local PROBE = vector.create(0.1, 0.1, 0.1)
 
 -- Does the floor continue at height y0 under (x, z)? The probe sits stepHeight + 0.5 above y0: inside a
 -- solid there means a wall (a cast from inside would pass through it), else the floor below must be within
--- stepHeight of y0.
+-- stepHeight of y0, with no hazard touching a body standing there (Surfaces' hazard box: a kill strip
+-- lying on the floor ends it).
 local function floorAt(world: World, m: Mover, x: number, z: number, y0: number): boolean
 	local origin = vector.create(x, y0 + m.stepHeight + 0.5, z)
 	if world:clear(origin, PROBE) ~= nil then
 		return false
 	end
 	local hit = world:castDown(origin, 2 * m.stepHeight + 0.5)
-	return hit ~= nil and not hit.water and math.abs(hit.position.y - y0) <= m.stepHeight
+	if hit == nil or hit.water or math.abs(hit.position.y - y0) > m.stepHeight then
+		return false
+	end
+	local height = m.bodyHeight + 0.05
+	return world:hazardAt(vector.create(x, y0 - 0.05 + height / 2, z), vector.create(m.bodyWidth, height, m.bodyWidth))
+		== nil
 end
 
 -- The last point from p along u (at most `limit` studs) where the floor continues at y0, to EDGE_BISECT,

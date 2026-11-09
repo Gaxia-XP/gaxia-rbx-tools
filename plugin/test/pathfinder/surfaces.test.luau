@@ -59,6 +59,19 @@ w:add({ path = "Workspace.Obby.Ceiling", center = v(0, 5, 0), size = v(10, 1, 10
 s = scanOf(w, A)
 check("a ceiling 4 above: no spots under it", at(s, 0.5) == 0 and at(s, 5.5) == 100, `{at(s, 0.5)} {at(s, 5.5)}`)
 
+-- a step exactly as high as the body's bottom (2): it touches the clearance box's bottom, and the floor
+-- spots right before it stay (the character walks up it)
+w = floorWorld()
+w:add({ path = "Workspace.Obby.Step", center = v(3, 1.5, 0), size = v(4, 2, 10) })
+s = scanOf(w, A)
+local before = 0
+for _, spot in s.spots do
+	if near(spot.pos.x, 0.5) and near(spot.pos.y, 0.5) then
+		before += 1
+	end
+end
+check("a 2-stud step: the floor spots right before it stay", before == 10, before)
+
 -- slopes
 local function ramp(pitch, mover)
 	local rw = FakeWorld.new()
