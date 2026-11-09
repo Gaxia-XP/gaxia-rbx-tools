@@ -119,6 +119,33 @@ w:add({ path = "Workspace.Obby.Floor", center = v(66, 0, 0), size = v(68, 1, 6) 
 r = plan(w, { start = v(4, 55.5, 0), goal = v(95, 0.5, 0) })
 check("a long jump 55 down into a chunk not yet scanned: reachable with 1 jump", r.reachable and count(r, "jump") == 1, show(r))
 
+-- course first (Task 13's big map): an obby of 20 platforms 30 above a ground, the course its folder. The
+-- route stays on the obby, and the ground is scanned only around the start (where an off-course start
+-- would need it), not under the whole obby: about 1,300 obby spots and 3,800 ground spots, against
+-- 21,000 when the ground under every platform is scanned
+w = FakeWorld.new()
+w:add({ path = "Workspace.Ground", center = v(140, -32, 0), size = v(400, 4, 60) })
+local lastP
+for k = 1, 20 do
+	lastP = w:add({ path = `Workspace.Obby.P{k}`, center = v(14 * (k - 1), 0, 0), size = v(8, 1, 8) })
+end
+r = plan(w, { start = v(0, 0.5, 0), goal = lastP })
+check("an obby 30 above a ground: reachable on the course with 19 jumps", r.reachable and #r.off_course == 0 and count(r, "jump") == 19, show(r))
+check("... the ground under the obby isn't scanned", r.stats.spots < 8000, r.stats.spots)
+
+-- a route longer than the list's cap of 200 moves (Task 13's big map): 102 beams 8 x 1 x 1 in a line with 6
+-- gaps, so each beam is a walk and a jump. The list stops at 200 (the last says how many more); the summary
+-- counts every move
+w = FakeWorld.new()
+local lastBeam
+for k = 1, 102 do
+	lastBeam = w:add({ path = `Workspace.Obby.B{k}`, center = v(14 * (k - 1), 0, 0), size = v(8, 1, 1) })
+end
+r = plan(w, { start = v(0, 0.5, 0), goal = lastBeam })
+local total, jumps = string.match(r.summary, "^Reachable %(plan only%): (%d+) moves, (%d+) jumps")
+check("a route of 101 jumps: the list stops at 200 moves", r.reachable and #r.moves == 200 and has(r.moves[200].to, "more moves"), #r.moves)
+check("... the summary counts every move: 101 jumps, over 200 moves", jumps == "101" and (tonumber(total) or 0) > 200, show(r))
+
 -- beams
 w = FakeWorld.new()
 w:add({ path = "Workspace.Obby.Beam", center = v(0, 0, 0.5), size = v(30, 1, 1) })

@@ -23,6 +23,7 @@ export type Scan = {
 	water: { vector },
 	hazardPairs: { { floor: Ref, hazard: Ref } },
 	pairSeen: { [Ref]: { [Ref]: boolean } },
+	skipped: number, -- floors a scan's `keep` turned down (they hold no spots)
 }
 
 local OFFSET = 2 ^ 20
@@ -40,7 +41,16 @@ local function cells(lo: number, hi: number, cell: number): (number, number)
 	return first, math.max(first, math.ceil(hi / cell) - 1)
 end
 
-function Surfaces.scan(world: World, m: Mover, area: Area, isCourse: (Ref) -> boolean, prev: Scan?): Scan
+-- `keep`, when given, picks the floors that become spots (the others are cast through and counted in
+-- `skipped`): the course-first pass keeps only the course's floors outside the start's chunks.
+function Surfaces.scan(
+	world: World,
+	m: Mover,
+	area: Area,
+	isCourse: (Ref) -> boolean,
+	prev: Scan?,
+	keep: ((Ref) -> boolean)?
+): Scan
 	local scan: Scan
 	if prev then
 		scan = prev
@@ -59,6 +69,7 @@ function Surfaces.scan(world: World, m: Mover, area: Area, isCourse: (Ref) -> bo
 			water = {},
 			hazardPairs = {},
 			pairSeen = {},
+			skipped = 0,
 		}
 	end
 	scan.added = {}
@@ -90,7 +101,9 @@ function Surfaces.scan(world: World, m: Mover, area: Area, isCourse: (Ref) -> bo
 				table.insert(scan.water, hit.position)
 				return ids, true
 			end
-			if hit.normal.y >= walkable then
+			if keep and hit.normal.y >= walkable and not keep(hit.ref) then
+				scan.skipped += 1
+			elseif hit.normal.y >= walkable then
 				local py = hit.position.y
 				-- a kill part touching the body, or lying on (or flush with) the floor, takes the spot
 				local hazard = world:hazardAt(vector.create(x, py - 0.05 + hazardHeight / 2, z), hazardSize)

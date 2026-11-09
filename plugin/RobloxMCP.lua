@@ -3526,9 +3526,18 @@ local function label(world: World, t: Target): string
 	return if p then string.format("(%.1f, %.1f, %.1f)", p.x, p.y, p.z) else "the box"
 end
 
-function Pathfinder.plan(world: World, m: Mover, req: Request): Result
-	local t0 = world:now()
-	local deadline = t0 + (req.budgetSeconds or 20)
+-- One pass of the plan. The course-first pass scans only the course's floors, except in the chunks around the
+-- start (an off-course start walks onto the course freely), and its search never leaves the course once on
+-- it. It returns nil when the full pass must answer: no route while it turned floors down or held floors off
+-- the course, or no floor at the start or under the goal.
+local function attempt(
+	world: World,
+	m: Mover,
+	req: Request,
+	t0: number,
+	deadline: number,
+	courseFirst: boolean
+): Result?
 	local cell = math.min(1, m.bodyWidth / 2)
 	local realRise = Physics.realRise(m)
 	-- the scan around a spot covers every jump candidate's reach before the search reads its (cached) jumps
@@ -3551,6 +3560,8 @@ function Pathfinder.plan(world: World, m: Mover, req: Request): Result
 	local scan: Scan? = nil
 	local graph: Graph? = nil
 	local chunks: { [number]: { number } } = {}
+	local startChunks: { [number]: boolean } = {} -- every floor in them is scanned, also in the course-first pass
+	local markStart = true
 	local function scanAround(p: vector, radius: number): boolean
 		local yLo, yHi = p.y - Graph.MAX_DROP, p.y + realRise + m.bodyHeight + 4
 		local did = false
@@ -3559,6 +3570,9 @@ function Pathfinder.plan(world: World, m: Mover, req: Request): Result
 				local x0, z0 = cx * CHUNK, cz * CHUNK
 				if x0 + CHUNK > lo.x and x0 < hi.x and z0 + CHUNK > lo.z and z0 < hi.z then
 					local key = Surfaces.key(cx, cz)
+					if markStart then
+						startChunks[key] = true
+					end
 					local span = chunks[key]
 					if span == nil or yLo < span[1] or yHi > span[2] then
 						local area = {
@@ -3566,7 +3580,8 @@ function Pathfinder.plan(world: World, m: Mover, req: Request): Result
 							max = vector.create(x0 + CHUNK, yHi, z0 + CHUNK),
 							cell = cell,
 						}
-						local s = Surfaces.scan(world, m, area, isCourse, scan)
+						local keep = if courseFirst and not startChunks[key] then isCourse else nil
+						local s = Surfaces.scan(world, m, area, isCourse, scan, keep)
 						local g = graph or Graph.new(s, m)
 						scan, graph = s, g
 						Graph.grow(g, s.added)
@@ -3579,6 +3594,7 @@ function Pathfinder.plan(world: World, m: Mover, req: Request): Result
 		return did
 	end
 	scanAround(startP, around)
+	markStart = false
 	scanAround(goalP, around)
 	local s = scan :: Scan
 	local g = graph :: Graph
@@ -3655,6 +3671,9 @@ function Pathfinder.plan(world: World, m: Mover, req: Request): Result
 		end
 	end
 	if #starts == 0 then
+		if courseFirst then
+			return nil
+		end
 		local r = finish(false)
 		r.summary = "No floor at the start: nothing walkable within 4 studs beside and 8 above or below "
 			.. label(world, req.start)
@@ -3686,6 +3705,9 @@ function Pathfinder.plan(world: World, m: Mover, req: Request): Result
 		end
 	end
 	if not touched then
+		if courseFirst then
+			return nil
+		end
 		local r = finish(false)
 		r.summary = "Nothing walkable touches the goal " .. label(world, req.goal) .. "."
 		return r
@@ -3792,7 +3814,7 @@ function Pathfinder.plan(world: World, m: Mover, req: Request): Result
 		offCourse = OFF_COURSE,
 		offCourseStud = OFF_COURSE_STUD,
 		deadline = deadline,
-		courseOnly = false,
+		courseOnly = courseFirst,
 		goal = goalP,
 		goalRadius = if goalBox then vector.magnitude(goalBox.size) / 2 + 0.5 + m.bodyWidth / 2 else 3,
 		expand = function(id: number): boolean
@@ -3801,6 +3823,17 @@ function Pathfinder.plan(world: World, m: Mover, req: Request): Result
 	}
 	local path, stats, reached = Search.run(world, m, g, starts, isGoal, opts)
 	checked += stats.checked
+	if courseFirst and not path and not stats.stopped then
+		-- no route on the course: the full pass answers, unless it would search this very graph
+		if s.skipped > 0 then
+			return nil
+		end
+		for _, spot in spots do
+			if not spot.course then
+				return nil
+			end
+		end
+	end
 
 	local moves: { Move } = {}
 	local leaves: { string } = {}
@@ -3831,6 +3864,8 @@ function Pathfinder.plan(world: World, m: Mover, req: Request): Result
 	r.blocker = found
 	r.off_course = offCourse
 	r.hardest, r.hard = Route.hardest(moves)
+	r.moves = moves
+	r.summary = Route.summary(r) -- counts every move, so it comes before the list is cut
 	if #moves > MAX_MOVES then
 		local more = #moves - (MAX_MOVES - 1)
 		for k = #moves, MAX_MOVES, -1 do
@@ -3838,9 +3873,27 @@ function Pathfinder.plan(world: World, m: Mover, req: Request): Result
 		end
 		table.insert(moves, { kind = "walk", from = "...", to = string.format("(%d more moves)", more), studs = 0 })
 	end
-	r.moves = moves
-	r.summary = Route.summary(r)
 	return r
+end
+
+-- Course first (owner's rule: leave the course only when there is no other way). A pass over the course's
+-- floors alone finds a route that stays on it without scanning the floors around it (the Baseplate under
+-- an obby); the full pass, which may leave the course at a price, runs when that finds none. A course that
+-- is all of Workspace takes the full pass only.
+function Pathfinder.plan(world: World, m: Mover, req: Request): Result
+	local t0 = world:now()
+	local deadline = t0 + (req.budgetSeconds or 20)
+	local everything = false
+	for _, root in req.courseRoots do
+		everything = everything or #root <= 1
+	end
+	if not everything then
+		local r = attempt(world, m, req, t0, deadline, true)
+		if r then
+			return r
+		end
+	end
+	return attempt(world, m, req, t0, deadline, false) :: Result
 end
 
 return Pathfinder
@@ -4764,6 +4817,7 @@ export type Scan = {
 	water: { vector },
 	hazardPairs: { { floor: Ref, hazard: Ref } },
 	pairSeen: { [Ref]: { [Ref]: boolean } },
+	skipped: number, -- floors a scan's `keep` turned down (they hold no spots)
 }
 
 local OFFSET = 2 ^ 20
@@ -4781,7 +4835,16 @@ local function cells(lo: number, hi: number, cell: number): (number, number)
 	return first, math.max(first, math.ceil(hi / cell) - 1)
 end
 
-function Surfaces.scan(world: World, m: Mover, area: Area, isCourse: (Ref) -> boolean, prev: Scan?): Scan
+-- `keep`, when given, picks the floors that become spots (the others are cast through and counted in
+-- `skipped`): the course-first pass keeps only the course's floors outside the start's chunks.
+function Surfaces.scan(
+	world: World,
+	m: Mover,
+	area: Area,
+	isCourse: (Ref) -> boolean,
+	prev: Scan?,
+	keep: ((Ref) -> boolean)?
+): Scan
 	local scan: Scan
 	if prev then
 		scan = prev
@@ -4800,6 +4863,7 @@ function Surfaces.scan(world: World, m: Mover, area: Area, isCourse: (Ref) -> bo
 			water = {},
 			hazardPairs = {},
 			pairSeen = {},
+			skipped = 0,
 		}
 	end
 	scan.added = {}
@@ -4831,7 +4895,9 @@ function Surfaces.scan(world: World, m: Mover, area: Area, isCourse: (Ref) -> bo
 				table.insert(scan.water, hit.position)
 				return ids, true
 			end
-			if hit.normal.y >= walkable then
+			if keep and hit.normal.y >= walkable and not keep(hit.ref) then
+				scan.skipped += 1
+			elseif hit.normal.y >= walkable then
 				local py = hit.position.y
 				-- a kill part touching the body, or lying on (or flush with) the floor, takes the spot
 				local hazard = world:hazardAt(vector.create(x, py - 0.05 + hazardHeight / 2, z), hazardSize)

@@ -84,8 +84,7 @@ local function ignored(ignore, part): boolean
 	return false
 end
 
--- Bounds first, then the exact oriented test.
-local function touches(part, box, lo, hi): boolean
+local function boundsMeet(part, lo, hi): boolean
 	local plo, phi = part.lo, part.hi
 	if lo.x > phi.x + 1e-6 or hi.x < plo.x - 1e-6 then
 		return false
@@ -96,14 +95,20 @@ local function touches(part, box, lo, hi): boolean
 	if lo.z > phi.z + 1e-6 or hi.z < plo.z - 1e-6 then
 		return false
 	end
-	return Geometry.overlaps(box, part.box)
+	return true
 end
 
-local function firstOverlap(self, center, size, ignore, want)
+-- Bounds first, then the exact oriented test.
+local function touches(part, box, lo, hi): boolean
+	return boundsMeet(part, lo, hi) and Geometry.overlaps(box, part.box)
+end
+
+-- `parts` (default: every part) keeps the world's order, so the first overlap is the same part either way.
+local function firstOverlap(self, center, size, ignore, want, parts)
 	local box = Geometry.box(center, size)
 	local half = size * 0.5
 	local lo, hi = center - half, center + half
-	for _, p in self.parts do
+	for _, p in parts or self.parts do
 		if want(self, p) and not ignored(ignore, p) and touches(p, box, lo, hi) then
 			return p
 		end
@@ -149,10 +154,20 @@ function FakeWorld:sweep(center, size, travel, ignore)
 	if len == 0 then
 		return nil
 	end
+	-- every step's box lies inside the box around the whole sweep, so only the parts that box meets can hit
+	local half = size * 0.5
+	local lo = vector.min(center, center + travel) - half
+	local hi = vector.max(center, center + travel) + half
+	local near = {}
+	for _, p in self.parts do
+		if boundsMeet(p, lo, hi) then
+			table.insert(near, p)
+		end
+	end
 	local n = math.max(1, math.ceil(len / 0.05))
 	for i = 1, n do
 		local c = center + travel * (i / n)
-		local p = firstOverlap(self, c, size, ignore, isSolid)
+		local p = firstOverlap(self, c, size, ignore, isSolid, near)
 		if p then
 			return { position = c, normal = -travel / len, ref = p, water = false }
 		end
