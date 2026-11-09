@@ -47,3 +47,28 @@ test("D3: detection, timed-out commands, JOIN_TARGET_GONE, panel Disconnect and 
   assert.match(MULTI, /features:\["shared-studio"\]/);
   assert.match(TOOLS, /`in_flight` keeps it with `timed_out: true`/);
 });
+
+test("D4: play_act, STUDIO_STALE threshold, panel hand-over, PAIR_TAKEN/PAIR_GIVEN, restart replay", () => {
+  // K3: acting on another session's running test is refused.
+  assert.match(row(MULTI, "PLAYTEST_OWNED"), /`move`, `give_tool`, `fire_remote`, `console clear:true`/);
+  assert.match(MULTI, /act on it: `playtest move`, `give_tool`, `fire_remote` and `console clear:true` \(`PLAYTEST_OWNED`\)/);
+  assert.match(TOOLS, /`move`, `give_tool`, `fire_remote` and `console clear:true` in it \(`PLAYTEST_OWNED`\)/);
+  // K5: about 30 s without polls; the control-plane stop never gets STUDIO_STALE.
+  const stale = row(MULTI, "STUDIO_STALE");
+  assert.match(stale, /about 30 s/);
+  assert.match(stale, /`playtest stop` is never refused this way/);
+  assert.match(TOOLS, /`STUDIO_STALE` means no poll for about 30 s; `playtest stop` never gets it/);
+  // G5: a panel pick hands the window over.
+  assert.match(MULTI, /Picking another session hands the window over: the old owner leaves it/);
+  // G13: PAIR_TAKEN names the new owner and how; PAIR_GIVEN to the new owner.
+  assert.match(MULTI, /`PAIR_TAKEN` \(names the new owner as `label #tag` and how: picked in the Studio panel[^)]*`studio attach`, so you are a member now\)/);
+  assert.match(MULTI, /`PAIR_GIVEN` \(you now own the Studio, picked in its panel\)/);
+  assert.doesNotMatch(MULTI, /`PAIR_TAKEN` \(you are a member now\)/);
+  // G11: BROKER_RESTARTED when the replay starts; routing errors carry a restart hint meanwhile.
+  assert.match(MULTI, /`BROKER_RESTARTED` arrives as soon as the restore starts/);
+  assert.match(MULTI, /`NO_TARGET`, `UNKNOWN_TARGET`, `STUDIO_STALE` and `JOIN_TARGET_GONE` carry a restart hint/);
+  assert.match(row(MULTI, "NO_TARGET"), /the broker just restarted/);
+  assert.match(TOOLS, /hint `the broker just restarted`: wait up to 60 s/);
+  // G9/K2: the owner stays owner across a restart; undo protection carries over.
+  assert.match(MULTI, /\*\*Broker restarts\.\*\*[^\n]*owner gets its Studio back as owner even when a member reconnects first, and undo protection carries over/);
+});
