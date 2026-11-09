@@ -21,7 +21,7 @@ The same holds for `playtest run`'s `client_code`, which runs on the player's cl
 | Feature | Check |
 |---|---|
 | Pure server logic (leaderstats, rewards, damage math) | one `playtest run` with assertions returning a summary |
-| Movement, "can a player get from A to B" | `explore pathfind` / `playtest walk` for reachability, then real keys for feel |
+| Movement, "can a player get from A to B" | `explore route` (plans the jumps with the real numbers and names the first impossible gap), then `playtest walk`, then real keys for feel |
 | Buttons, menus, HUD | real `mouse_click` at mapped coordinates, then a screenshot |
 | Client handlers of a RemoteEvent | `playtest fire_remote` (server → client), then a screenshot |
 | Client-only state (GUI text, client-set WalkSpeed, a client flag) | one `playtest run` with `client_code` that reads it (from Edit mode) |
@@ -29,7 +29,7 @@ The same holds for `playtest run`'s `client_code`, which runs on the player's cl
 | Animations, sounds, effects | watch with screenshots at the moment they fire; report what you saw (you can't hear: ask the user to listen) |
 | Performance | `playtest profile` |
 
-`pathfind`/`walk` rarely route across jump gaps: a `NoPath` on an obby means "try real input", not "broken".
+`explore pathfind` and `playtest walk` (not `explore route`) rarely route across jump gaps: a `NoPath` from them on an obby means "try `explore route` or real input", not "broken".
 
 `playtest walk` starts its own Run session with an R15 NPC, so call it in Edit mode: before `playtest start` or after `playtest stop`. It errors while a test is running.
 

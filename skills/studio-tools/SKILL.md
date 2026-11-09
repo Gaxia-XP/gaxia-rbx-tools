@@ -17,7 +17,7 @@ Each tool is one discipline; `action` picks the operation. A call missing a para
 | Tool | Actions |
 |---|---|
 | `studio` | `status`, `list`, `attach`, `detach` (connection only; never changes the place) |
-| `explore` (read-only) | `overview`, `tree`, `inspect`, `find`, `selection`, `read_script`, `grep`, `raycast`, `region`, `pathfind`, `snapshot` (`deep`, `list`), `diff` |
+| `explore` (read-only) | `overview`, `tree`, `inspect`, `find`, `selection`, `read_script`, `grep`, `raycast`, `region`, `pathfind`, `route`, `snapshot` (`deep`, `list`), `diff` |
 | `instance` | `create`, `set`, `delete`, `clone`, `undo`, `redo`, `restore` (back to a deep snapshot, §9) |
 | `build` | `align`, `drop`, `pivot`, `group`, `csg`, `weld`, `collision`, `voxels`, `scatter`, `lint` |
 | `terrain` | `fill`, `replace`, `clear`, `generate` |
@@ -80,7 +80,7 @@ Every property value is converted to the property's real type, so JSON works eve
 | Specific properties | `explore inspect properties=[…]` | the default set |
 | Size, edges, gaps | the `bounds` from `inspect` (true extent, rotation-aware) | Position ± Size/2 by hand |
 | What's under or near a point | `explore raycast` / `explore region` | a screenshot |
-| Can a character walk from A to B? | `explore pathfind` (Edit mode) | a playtest |
+| Can a character walk from A to B? | `explore route` (Edit mode) first: it plans the jumps with the character's own numbers and names the first impossible gap | a playtest |
 | Is anything in this zone hovering, floating, loose, flickering, duplicated, hidden, poking through, clipping, or out of reach? | `build lint paths=[zone]` (with `goals`) | screenshots from every angle |
 | Where in the code is Z? | `explore grep` | reading every script |
 | Part of a long script | `explore read_script` with `offset`/`limit` | whole-file reads |

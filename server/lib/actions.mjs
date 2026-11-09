@@ -91,6 +91,13 @@ function explore(a) {
     case "pathfind":
       if (!isList(a.start) || !isList(a.goal)) return missing("explore", "pathfind", "`start` and `goal`");
       return plugin("find_path", clean({ start: a.start, goal: a.goal, agent: a.agent }));
+    case "route": {
+      // The goal is a path, or a point [x, y, z].
+      const goal = a.goal;
+      const point = Array.isArray(goal) && goal.length === 3 && goal.every((n) => typeof n === "number" && Number.isFinite(n));
+      if (!point && !(typeof goal === "string" && goal.trim() !== "")) return missing("explore", "route", "`goal`");
+      return plugin("route_plan", clean({ goal, start: a.start, course: a.course, agent: a.agent }));
+    }
     case "snapshot":
       if (flag(a.list)) return plugin("diff_workspace", { action: "list" });
       return plugin("diff_workspace", clean({

@@ -146,3 +146,16 @@ test("playtest walk: runs from Edit mode in its own Run session with an R15 NPC"
   // walk is not one of the actions that need a running play test
   assert.doesNotMatch(d, /player, move, walk,/);
 });
+
+test("explore route declares every argument its translator reads", () => {
+  const declared = byName("explore").inputSchema.properties;
+  const read = new Set();
+  const d = translate("explore", new Proxy({ action: "route", goal: "Workspace.Obby.Finish", start: [0, 5, 0], course: "Workspace.Obby", agent: { walk_speed: 24 } }, {
+    get(t, k) {
+      if (typeof k === "string") read.add(k);
+      return t[k];
+    },
+  }));
+  assert.equal(d.command, "route_plan");
+  for (const k of read) assert.ok(Object.hasOwn(declared, k), `explore route reads undeclared \`${k}\``);
+});

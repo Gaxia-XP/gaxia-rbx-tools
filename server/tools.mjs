@@ -83,12 +83,13 @@ const EXPLORE = {
     "• raycast: `from` to `to` (or `direction` + `distance`).\n" +
     "• region: parts in a sphere (`center`, `radius`) or box (`min`, `max`).\n" +
     "• pathfind: PathfindingService route from `start` to `goal`. Rarely crosses jump gaps.\n" +
+    "• route: plan only, Edit or Play. Plans the walk from `start` (path or [x,y,z]; default the first SpawnLocation) to `goal` with the character's own moves (walk, step, drop, jump with air steering) and numbers (StarterPlayer, Gravity; `agent` {walk_speed, jump_power, jump_height, gravity, rig} for what-ifs) on the real collision shapes. Stays on `course` (default: the Workspace folder holding the goal) unless there is no other way. Returns reachable, each jump's margin, or the first blocker with numbers. Doesn't climb, swim or judge moving things yet.\n" +
     "• snapshot / diff: save `root`'s instance list as `snapshot`; diff (same `root`) lists instances added/removed since. `deep`: a full copy of `root` (max 20k instances; kept until plugin reload, playtests too): diff also lists moves and property, attribute, tag and Source changes, and `instance restore` goes back to it. `list`: the kept snapshots.\n" +
     UNTRUSTED,
   inputSchema: {
     type: "object",
     properties: {
-      action: action(["overview", "tree", "inspect", "find", "selection", "read_script", "grep", "raycast", "region", "pathfind", "snapshot", "diff"]),
+      action: action(["overview", "tree", "inspect", "find", "selection", "read_script", "grep", "raycast", "region", "pathfind", "route", "snapshot", "diff"]),
       path: str("tree/read_script: instance path."),
       paths: strs("inspect: instance paths."),
       depth: num("tree: levels (1-6, default 2)."),
@@ -115,9 +116,10 @@ const EXPLORE = {
       radius: num("region: sphere radius."),
       min: nums("region: box min corner [x,y,z]."),
       max: nums("region: box max corner [x,y,z]."),
-      start: nums("pathfind: start [x,y,z]."),
-      goal: nums("pathfind: goal [x,y,z]."),
-      agent: obj("pathfind: {radius, height, can_jump, jump_height, max_slope}."),
+      start: anyValue("pathfind: [x,y,z]. route: a path or [x,y,z] (default: the first SpawnLocation)."),
+      goal: anyValue("pathfind: [x,y,z]. route: a path or [x,y,z]."),
+      course: anyValue("route: path or list of paths whose floors are the course; \"Workspace\" = any route."),
+      agent: obj("pathfind: {radius, height, can_jump, jump_height, max_slope}. route: what-if {walk_speed, jump_power, jump_height, gravity}; rig \"R6\" for an R6 game."),
       snapshot: str("snapshot/diff: name (default \"default\")."),
       deep: bool("snapshot: copy values too, for diff and instance restore."),
       list: bool("snapshot: list the kept snapshots instead."),

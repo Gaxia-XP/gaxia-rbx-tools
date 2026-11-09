@@ -90,7 +90,7 @@ ServerStorage/Assets/{Props, Templates}
 
 ## 9. Verify
 
-- Numbers first: `build lint` (with `goals`) for the whole scene, `explore inspect` bounds for sizes and gaps, `explore raycast` for "is there ground here", `explore pathfind` for one route.
+- Numbers first: `build lint` (with `goals`) for the whole scene, `explore inspect` bounds for sizes and gaps, `explore raycast` for "is there ground here", `explore route` for one route (it plans the jumps).
 - Then pixels: `view camera preset=isometric target=<zone>` + `view screenshot`, one from the top, and one at player height from the spawn. Compare with the references (`design show`).
 - Grade the look with `references/review-rubric.md` (10 criteria, 1–5, from those three screenshots plus lint and `environment inspect`), and fix every criterion at 3 or below before reporting.
 - `view clear` before reporting.

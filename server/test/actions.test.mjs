@@ -22,6 +22,7 @@ const CASES = {
     raycast: [{ from: [0, 10, 0], direction: [0, -1, 0] }, "plugin:raycast"],
     region: [{ center: [0, 0, 0], radius: 10 }, "plugin:get_parts_in_region"],
     pathfind: [{ start: [0, 0, 0], goal: [10, 0, 0] }, "plugin:find_path"],
+    route: [{ goal: "Workspace.Obby.Finish" }, "plugin:route_plan"],
     snapshot: [{}, "plugin:diff_workspace"],
     diff: [{}, "plugin:diff_workspace"],
   },
@@ -503,4 +504,19 @@ test("playtest run: client_code and client_timeout_s reach the plugin; a server-
 test("script edit sends no dry_run of its own: only the guard asks for one", () => {
   const d = translate("script", { action: "edit", path: "A", edits: [{ find: "a", replace: "b" }], dry_run: true });
   assert.deepEqual(d.payload, { path: "A", edits: [{ find: "a", replace: "b" }], force: false });
+});
+
+test("explore route: the goal (a path or [x,y,z]) and its options reach the plugin; no goal fails fast", () => {
+  assert.deepEqual(translate("explore", { action: "route", goal: "Workspace.Obby.Finish" }),
+    { kind: "plugin", command: "route_plan", payload: { goal: "Workspace.Obby.Finish" } });
+  assert.deepEqual(
+    translate("explore", { action: "route", goal: [1, 2, 3], start: "Workspace.Lobby.Spawn", course: ["Workspace.Obby"], agent: { walk_speed: 24 } }).payload,
+    { goal: [1, 2, 3], start: "Workspace.Lobby.Spawn", course: ["Workspace.Obby"], agent: { walk_speed: 24 } },
+  );
+  for (const goal of [undefined, [], "  ", [1, 2], ["a", "b", "c"], { x: 1 }]) {
+    assert.deepEqual(translate("explore", { action: "route", goal }), { kind: "error", error: "explore route: missing `goal`." });
+  }
+  // pathfind is unchanged
+  assert.deepEqual(translate("explore", { action: "pathfind", start: [0, 0, 0], goal: [10, 0, 0], agent: { radius: 2 } }),
+    { kind: "plugin", command: "find_path", payload: { start: [0, 0, 0], goal: [10, 0, 0], agent: { radius: 2 } } });
 });

@@ -204,3 +204,7 @@ test("toolTimeoutMs: deep snapshots and diffs get 60 s, a restore 120 s (it may 
   assert.equal(toolTimeoutMs("diff_workspace", { action: "snapshot", deep: true }), 60_000);
   assert.equal(toolTimeoutMs("instance_restore", { snapshot: "a" }), 120_000);
 });
+
+test("toolTimeoutMs: route_plan -> the plan's 60 s ceiling + 15s slack", () => {
+  assert.equal(toolTimeoutMs("route_plan", {}), 75_000);
+});

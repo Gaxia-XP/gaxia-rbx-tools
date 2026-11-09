@@ -99,6 +99,10 @@ export function toolTimeoutMs(name, args) {
     case "anim_preview":
       budget = secs(args.play_seconds, 0) * 1000 + 30_000;
       break;
+    case "route_plan":
+      // The plan stops itself at the plugin's timeout_s less 15 s, at most 45 s (scans and checks included).
+      budget = 60_000 + SLACK_MS;
+      break;
     case "audio_preview":
       // Waits for the sound to load (up to 10 s) before starting playback.
       budget = 10_000 + SLACK_MS;
