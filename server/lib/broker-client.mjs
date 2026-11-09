@@ -28,6 +28,7 @@
 import http from "node:http";
 import { spawn } from "node:child_process";
 import { randomUUID, randomBytes, createHash } from "node:crypto";
+import { AsyncLocalStorage } from "node:async_hooks";
 import { existsSync, mkdirSync, readFileSync, writeFileSync, openSync } from "node:fs";
 import { join, dirname, basename } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -35,10 +36,18 @@ import { fileURLToPath } from "node:url";
 // graph (parity with the broker's logging surface); the FE client logs nothing
 // secret itself, so it is re-exported for callers that need it.
 import { redactHeaders, watchdogBudget } from "./http-bridge.mjs";
-import { createRegistry } from "./registry.mjs";
+import * as registryLib from "./registry.mjs";
 import { createBrokerCore } from "./broker-core.mjs";
 
 export { redactHeaders };
+
+const { createRegistry } = registryLib;
+// C1: registry.mjs owns thresholdsFromEnv; this fallback applies the same rule
+// (ROBLOX_MCP_LEASE_IDLE_MS, a positive integer) where it is not there yet.
+const thresholdsFromEnv = registryLib.thresholdsFromEnv || ((env = process.env) => {
+  const v = Number(env.ROBLOX_MCP_LEASE_IDLE_MS);
+  return Number.isInteger(v) && v > 0 ? { LEASE_IDLE_MS: v } : {};
+});
 
 // ── Paths (stable per-user dir, NOT os.tmpdir()) ──
 function appDataRoot() {
@@ -65,6 +74,11 @@ const REELECT_JITTER_MS = 250;     // random 0–250ms before a re-election, so 
 const BROKER_GONE = new Set(["ECONNREFUSED", "ECONNRESET"]); // the broker died, not just slow
 const HTTP_TIMEOUT = "HTTP_TIMEOUT";
 const NOTICE_CAP = 20;
+const SWEEP_TICK_MS = 5_000;       // the in-proc broker's sweep, as broker.mjs's reaper tick
+const REPLAY_WAIT_MS = 60_000;     // a replay waits this long for its studio to poll again
+const REPLAY_WAIT_CODES = new Set(["UNKNOWN_TARGET", "NO_TARGET", "STUDIO_STALE"]); // the studio is not back yet
+const SHARED_STUDIO = "shared-studio"; // GET /health features: the broker has Shared Studio
+const OUTDATED_HINT = "an older roblox-mcp broker holds the port; close the old sessions or restart Claude Code";
 
 const delay = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -74,6 +88,12 @@ export const submitHttpTimeout = (timeoutMs) => 2 * timeoutMs + 130_000;
 // A failed command round-trip. A client-side timeout may still run in Studio,
 // so it never says "rerun".
 function submitFailure(err) {
+  if (err && err.maybeDelivered) {
+    return {
+      error: "the broker connection broke after the command was sent; it may have run in Studio",
+      code: "BROKER_RESTARTED", delivered: "unknown", hint: "check studio who / explore before retrying",
+    };
+  }
   if (err && err.code === HTTP_TIMEOUT) {
     return {
       error: "the broker did not answer in time; the command may still be running in Studio",
@@ -110,6 +130,50 @@ export function appendNotices(result, notices) {
     }
   }
   return { ...result, content: [...content, { type: "text", text: JSON.stringify({ notices: [...new Set(lines)] }) }] };
+}
+
+/**
+ * The broker_notice lines of every plugin result one tool call gets (a composite
+ * call sends several commands; the broker advances the D8 cursor on each).
+ * wrap(fn) wraps a bridge submit function; run(fn) runs one tool call and
+ * resolves [result, lines].
+ */
+export function createNoticeCollector() {
+  const store = new AsyncLocalStorage();
+  return {
+    run: async (fn) => {
+      const lines = [];
+      const result = await store.run(lines, fn);
+      return [result, lines];
+    },
+    wrap: (fn) => async (...args) => {
+      const r = await fn(...args);
+      const lines = store.getStore();
+      if (lines && r && Array.isArray(r.broker_notice)) lines.push(...r.broker_notice);
+      return r;
+    },
+  };
+}
+
+/**
+ * Merge broker_notice lines into an MCP tool result: a JSON-object text result
+ * gets them in its `broker_notice` (deduped with the lines already there),
+ * anything else a trailing text block. Unchanged when there are none.
+ */
+export function mergeBrokerNotice(result, lines) {
+  if (!lines || lines.length === 0 || !result) return result;
+  const content = Array.isArray(result.content) ? result.content : [];
+  const first = content[0];
+  if (first && first.type === "text") {
+    let v = null;
+    try { v = JSON.parse(first.text); } catch { v = null; }
+    if (v && typeof v === "object" && !Array.isArray(v)) {
+      const prev = Array.isArray(v.broker_notice) ? v.broker_notice : [];
+      v.broker_notice = [...new Set([...lines, ...prev])];
+      return { ...result, content: [{ ...first, text: JSON.stringify(v) }, ...content.slice(1)] };
+    }
+  }
+  return { ...result, content: [...content, { type: "text", text: JSON.stringify({ broker_notice: [...new Set(lines)] }) }] };
 }
 
 // ── Persisted session_id ──
@@ -238,7 +302,8 @@ async function probeHealth({ port, host }) {
   if (r.status !== 200 || !r.json) return { kind: "stranger" };
   // A real broker: { ok:true, role:"broker", proto:1, brokerId }.
   if (r.json.ok === true && r.json.role === "broker" && r.json.proto === 1) {
-    return { kind: "broker", brokerId: r.json.brokerId };
+    const features = Array.isArray(r.json.features) ? r.json.features : [];
+    return { kind: "broker", brokerId: r.json.brokerId, sharedStudio: features.includes(SHARED_STUDIO) };
   }
   // An OLDER same-family inline bridge: { ok:true, queued, inFlight } — no role/proto.
   if (r.json.ok === true && r.json.role === undefined && r.json.proto === undefined
@@ -251,7 +316,7 @@ async function probeHealth({ port, host }) {
 /** STEP B/C connect: returns a CLIENT connection, an {__stranger} sentinel, or null. */
 async function connect({ port, host, brandPrefix }) {
   const probe = await probeHealth({ port, host });
-  if (probe.kind === "broker") return { role: "client", port, httpServer: null, brokerId: probe.brokerId };
+  if (probe.kind === "broker") return { role: "client", port, httpServer: null, brokerId: probe.brokerId, sharedStudio: probe.sharedStudio };
   if (probe.kind === "older") throw new Error(`${brandPrefix} an older/incompatible MCP server holds ${host}:${port} — restart it to upgrade`);
   if (probe.kind === "stranger") return { __stranger: true }; // caller decides fatal after retry window
   return null; // unreachable — retry
@@ -270,6 +335,7 @@ export function buildSpawnEnv({ port, host, authToken, idleMs } = {}) {
     MCP_BROKER_ROLE: "spawned",
     ROBLOX_MCP_TOKEN: authToken || "",
     ROBLOX_MCP_BROKER_IDLE_MS: idleMs !== undefined ? String(idleMs) : (process.env.ROBLOX_MCP_BROKER_IDLE_MS ?? ""),
+    ROBLOX_MCP_LEASE_IDLE_MS: process.env.ROBLOX_MCP_LEASE_IDLE_MS ?? "",
   };
 }
 
@@ -294,20 +360,24 @@ function spawnDetachedBroker({ port, host, authToken }) {
 // (there is no in-proc session API on the real broker-core).
 // port / httpServer / role / brokerId change when a re-election moves this
 // session to a new broker (or makes it the leader).
-function makeRemoteClient({ port, host, authToken, sessionId, brokerId, httpServer = null, role = "client", reelect = null }) {
+function makeRemoteClient({ port, host, authToken, sessionId, brokerId, httpServer = null, role = "client", reelect = null, sharedStudio = true }) {
   let sessionToken = "";
   let currentBrokerId = brokerId;
   let stopped = false;   // set by stopHeartbeat(): a session in teardown must not re-elect
   let generation = 0;    // bumped per re-election, so a late failure doesn't elect twice
   let recovering = null; // the in-flight re-election, shared by concurrent callers
   const cwd = process.cwd();
-  // Shared-Studio state this session set up, replayed on a new broker (§6.3).
+  // Shared-Studio state, replayed on a new broker or after the broker dropped
+  // this session (§6.3). Heartbeats mirror the broker's truth into it.
   let registeredBrokerId = null; // broker of the last successful register
   let myLabel = null, myTag = null;
   let chosenName = null;         // from studio name
+  let owned = null;              // studio id this session is paired to (owns)
   let joined = null;             // { target } from studio join
   let leases = [];               // [{ path, note, studio }] from studio lease
-  let replaying = null;          // the in-flight replay; public calls wait for it
+  let epoch = 0;                 // bumped by each local change: an older heartbeat answer doesn't overwrite it
+  let pending = null;            // the replay still to finish (its studio may not be back yet)
+  let replaying = null;          // the in-flight replay attempt; public calls wait for it
   const notices = [];
   const pushNotices = (list) => {
     for (const n of list) notices.push(n);
@@ -341,45 +411,101 @@ function makeRemoteClient({ port, host, authToken, sessionId, brokerId, httpServ
     currentBrokerId = r.json.brokerId || currentBrokerId;
     if (typeof r.json.label === "string") myLabel = r.json.label;
     if (typeof r.json.tag === "string") myTag = r.json.tag;
-    // A new broker lost our join and leases: restore them before the next call.
-    // The name rode this register's label.
-    if (registeredBrokerId && currentBrokerId !== registeredBrokerId) {
-      const p = replay().catch(() => {}).finally(() => { if (replaying === p) replaying = null; });
-      replaying = p;
-    }
+    // A new broker, or this one after it dropped the session (created:true),
+    // lost our pair, join and leases: restore them before the next call. The
+    // name rode this register's label.
+    const restarted = !!registeredBrokerId && currentBrokerId !== registeredBrokerId;
+    const dropped = !restarted && !!registeredBrokerId && r.json.created === true && !!(owned || joined || leases.length || pending);
+    if (restarted || dropped) startReplay(restarted ? "restarted" : "dropped", r.json.paired_studio_id || null);
+    else if (r.json.paired_studio_id) owned = r.json.paired_studio_id;
     registeredBrokerId = currentBrokerId;
     return r.json;
   }
 
+  // Replay order: owned studio (attach), joined studio, leases. A studio the
+  // broker doesn't know yet (its plugin hasn't polled) keeps the replay
+  // pending; each heartbeat retries it, for up to REPLAY_WAIT_MS.
+  function startReplay(reason, pairedNow) {
+    // Another restart mid-replay starts over from everything the last one wanted.
+    const base = pending
+      ? { owned: pending.owned || pending.restoredOwned, joined: pending.joined || pending.restoredJoined, leases: [...pending.kept, ...pending.leases] }
+      : { owned, joined: joined && joined.target, leases: leases.slice() };
+    pending = {
+      since: Date.now(), reason, pairedNow, epoch,
+      owned: base.owned, joined: base.joined, leases: base.leases,
+      restoredOwned: null, restoredJoined: null, kept: [], done: [], lost: [], leaseLost: [],
+    };
+    kickReplay();
+  }
+  // An explicit join, attach or detach while a replay waits wins over it.
+  function dropPendingRole() {
+    if (pending) pending.owned = pending.joined = null;
+  }
+  function kickReplay() {
+    if (replaying || !pending) return replaying;
+    const p = replay().catch(() => {}).finally(() => { if (replaying === p) replaying = null; });
+    replaying = p;
+    return p;
+  }
+
   async function replay() {
-    const done = [];
-    const lost = [];
-    if (chosenName) done.push(`name "${myLabel || chosenName}"`);
-    if (joined) {
-      const r = await call(() => ({ method: "POST", path: "/session/join", headers: baseHeaders(), body: { session_id: sessionId, target: joined.target } }), true)
-        .catch(() => ({ json: null }));
-      if (r.json && r.json.ok) done.push(`join ${joined.target}`);
-      else lost.push(`join ${joined.target} (${(r.json && r.json.code) || "no answer"})`);
+    const p = pending;
+    const expired = Date.now() - p.since >= REPLAY_WAIT_MS;
+    const send = (path, body) => call(() => ({ method: "POST", path, headers: baseHeaders(), body: { session_id: sessionId, ...body } }), { internal: true })
+      .then((r) => r.json, () => null);
+    const notBack = (j) => !expired && !!j && REPLAY_WAIT_CODES.has(j.code);
+    const why = (j) => (j && j.code) || "no answer";
+    if (p.owned) {
+      const j = p.pairedNow === p.owned ? { ok: true } : await send("/session/attach", { target: p.owned });
+      if (notBack(j)) return;
+      if (j && j.ok) {
+        p.done.push(`pair ${p.owned}`);
+        p.restoredOwned = p.owned;
+      } else {
+        p.lost.push(`pair ${p.owned} (${why(j)})`);
+        // Another session owns it now: keep working there as a member.
+        if (j && j.code === "STUDIO_BUSY" && !p.joined) p.joined = p.owned;
+      }
+      p.owned = null;
     }
-    const kept = [];
-    const leaseLost = [];
-    for (const l of leases) {
-      const r = await call(() => ({
-        method: "POST", path: "/session/lease", headers: baseHeaders(),
-        body: { session_id: sessionId, target: l.studio || undefined, paths: [l.path], note: l.note },
-      }), true).catch(() => ({ json: null }));
-      if (r.json && r.json.ok) { kept.push(l); continue; }
-      const c = r.json && Array.isArray(r.json.conflicts) ? r.json.conflicts[0] : null;
-      const held = c && c.held_by ? `${c.held_by.label} #${c.held_by.tag}` : (r.json && r.json.code) || "no answer";
-      leaseLost.push({ t: Date.now(), code: "LEASE_LOST", path: l.path, held_by: c ? c.held_by : null, message: `${l.path} (now ${held})` });
+    if (p.joined) {
+      const j = await send("/session/join", { target: p.joined });
+      if (notBack(j)) return;
+      if (j && j.ok) {
+        const studio = j.studio_id || p.joined;
+        p.done.push(`join ${studio}`);
+        if (j.role === "owner") p.restoredOwned = studio;
+        else p.restoredJoined = studio;
+      } else p.lost.push(`join ${p.joined} (${why(j)})`);
+      p.joined = null;
     }
-    leases = kept;
-    if (kept.length) done.push(`${kept.length} lease(s)`);
-    const message = "the Studio broker restarted" +
+    const waiting = [];
+    for (const l of p.leases) {
+      const j = await send("/session/lease", { target: l.studio || undefined, paths: [l.path], note: l.note });
+      if (notBack(j)) { waiting.push(l); continue; }
+      if (j && j.ok) { p.kept.push(l); continue; }
+      const c = j && Array.isArray(j.conflicts) ? j.conflicts[0] : null;
+      const held = c && c.held_by ? `${c.held_by.label} #${c.held_by.tag}` : why(j);
+      p.leaseLost.push({ t: Date.now(), code: "LEASE_LOST", path: l.path, held_by: c ? c.held_by : null, message: `${l.path} (now ${held})` });
+    }
+    p.leases = waiting;
+    if (waiting.length) return;
+    // Done: the restored state is this session's now, unless a call changed it
+    // meanwhile (the next heartbeat mirrors the broker then).
+    if (pending === p) pending = null;
+    if (p.epoch === epoch) {
+      owned = p.restoredOwned;
+      joined = p.restoredJoined ? { target: p.restoredJoined } : null;
+      leases = p.kept;
+    }
+    epoch++;
+    const done = [...(chosenName ? [`name "${myLabel || chosenName}"`] : []), ...p.done];
+    if (p.kept.length) done.push(`${p.kept.length} lease(s)`);
+    const message = (p.reason === "restarted" ? "the Studio broker restarted" : "the Studio broker had dropped this session") +
       (done.length ? `; restored ${done.join(", ")}` : "") +
-      (lost.length ? `; could not restore ${lost.join(", ")}` : "") +
-      "; playtest ownership and other sessions' state were reset";
-    pushNotices([{ t: Date.now(), code: "BROKER_RESTARTED", message }, ...leaseLost]);
+      (p.lost.length ? `; could not restore ${p.lost.join(", ")}` : "") +
+      (p.reason === "restarted" ? "; playtest ownership and other sessions' state were reset" : "");
+    pushNotices([{ t: Date.now(), code: "BROKER_RESTARTED", message }, ...p.leaseLost]);
   }
 
   // Lazily register before the first token-gated call so callers can `submit`
@@ -402,6 +528,7 @@ function makeRemoteClient({ port, host, authToken, sessionId, brokerId, httpServ
       const next = await reelect();
       ({ port, httpServer, role } = next);
       currentBrokerId = next.brokerId;
+      sharedStudio = next.sharedStudio !== false;
       sessionToken = "";
       generation++;
       await register();
@@ -413,26 +540,48 @@ function makeRemoteClient({ port, host, authToken, sessionId, brokerId, httpServ
   // called per attempt, so a retry carries the new port, token, and session id.
   // A broker that is gone (refused or reset) triggers one re-election + retry.
   // `internal` (the replay itself) skips waiting for a replay in progress.
-  async function call(build, internal = false) {
+  // `once` (a command): after a reset the broker may already have it, so it is
+  // never resent; only a refused connection (never sent) is retried.
+  async function call(build, { internal = false, once = false } = {}) {
     const seen = generation;
+    const send = async () => {
+      try { return await httpJson({ port, host, ...build() }); }
+      catch (err) {
+        if (once && err && err.code === "ECONNRESET") err.maybeDelivered = true;
+        throw err;
+      }
+    };
     try {
       if (!internal && replaying) await replaying;
       await ensureRegistered();
-      return await httpJson({ port, host, ...build() });
+      return await send();
     } catch (err) {
       if (!BROKER_GONE.has(err && err.code)) throw err;
+      if (err.maybeDelivered) { await recover(seen).catch(() => {}); throw err; }
       await recover(seen);
       if (!internal && replaying) await replaying;
-      return httpJson({ port, host, ...build() });
+      return send();
     }
   }
 
+  // Mirror the broker's truth (C3/C4): a heartbeat names this session's owned
+  // and joined studio and all its leases.
+  function mirror(j) {
+    if ("paired_studio_id" in j) owned = j.paired_studio_id || null;
+    if ("joined_studio_id" in j) joined = j.joined_studio_id ? { target: j.joined_studio_id } : null;
+    if (Array.isArray(j.my_leases)) leases = j.my_leases.map((l) => ({ path: l.path, note: l.note, studio: l.studio_id || null }));
+  }
+
   async function heartbeat() {
+    const seenEpoch = epoch;
     const r = await call(() => ({ method: "POST", path: "/fe/heartbeat", headers: baseHeaders(), body: { session_id: sessionId } }));
     if (r.status === 401) { await register(); return heartbeat(); }
-    if (r.json && Array.isArray(r.json.notices)) pushNotices(r.json.notices);
-    if (r.json && r.json.brokerId && r.json.brokerId !== currentBrokerId) { await register(); }
-    return r.json || { ok: false };
+    const j = r.json;
+    if (j && Array.isArray(j.notices)) pushNotices(j.notices);
+    if (j && j.brokerId && j.brokerId !== currentBrokerId) await register();
+    else if (pending) await kickReplay();
+    else if (j && j.ok && !replaying && seenEpoch === epoch) mirror(j);
+    return j || { ok: false };
   }
 
   // One command round-trip to /session/submit (submit, submitTo, submitControl).
@@ -442,7 +591,7 @@ function makeRemoteClient({ port, host, authToken, sessionId, brokerId, httpServ
         method: "POST", path: "/session/submit", headers: baseHeaders(),
         body: { session_id: sessionId, ...body, timeout_ms: timeoutMs },
         timeoutMs: submitHttpTimeout(timeoutMs),
-      }));
+      }), { once: true });
       return r.json == null ? submitFailure(null) : r.json;
     } catch (err) {
       return submitFailure(err);
@@ -476,7 +625,7 @@ function makeRemoteClient({ port, host, authToken, sessionId, brokerId, httpServ
   async function fanoutSubmit(type, payload, timeoutMs = 30_000) {
     payload = watchdogBudget(payload, timeoutMs); // anti-wedge (see http-bridge.watchdogBudget)
     const r = await submitBody({ type, payload, target: "all" }, timeoutMs);
-    if (r.code === "NO_BROKER" || r.code === "BROKER_TIMEOUT") return { fanout: true, results: [], ok: 0, failed: 0, ...r };
+    if (r.code === "NO_BROKER" || r.code === "BROKER_TIMEOUT" || r.code === "BROKER_RESTARTED") return { fanout: true, results: [], ok: 0, failed: 0, ...r };
     return r;
   }
 
@@ -491,7 +640,7 @@ function makeRemoteClient({ port, host, authToken, sessionId, brokerId, httpServ
     return r.json;
   }
 
-  async function getStatus() {
+  async function sessionStatus() {
     const r = await call(() => ({
       path: `/session/${encodeURIComponent(sessionId)}/status`, headers: baseHeaders(),
     })).catch(() => ({ json: null }));
@@ -500,6 +649,12 @@ function makeRemoteClient({ port, host, authToken, sessionId, brokerId, httpServ
     }
     return r.json;
   }
+  // studio status: a broker without Shared Studio says so.
+  async function getStatus() {
+    const r = await sessionStatus();
+    return sharedStudio ? r : { ...r, warning: `${OUTDATED_HINT} (it has no Shared Studio: studio join, name, lease, release and who are unavailable)` };
+  }
+  const outdated = () => ({ error: "the broker on this port predates Shared Studio", code: "BROKER_OUTDATED", hint: OUTDATED_HINT });
 
   async function deregister() {
     if (!sessionToken) return { ok: true };
@@ -515,10 +670,15 @@ function makeRemoteClient({ port, host, authToken, sessionId, brokerId, httpServ
   };
   const attachStudio = async (target, claim) => {
     const r = (await call(() => ({ method: "POST", path: "/session/attach", headers: baseHeaders(), body: { session_id: sessionId, target, claim } }))).json;
-    // Pairing a different studio leaves the joined one (and its leases).
-    if (r && r.ok && joined && r.studio_id && r.studio_id !== joined.target) {
-      joined = null;
-      leases = leases.filter((l) => l.studio === r.studio_id);
+    if (r && r.ok && r.studio_id) {
+      epoch++;
+      dropPendingRole();
+      owned = r.studio_id;
+      // Pairing a different studio leaves the joined one (and its leases).
+      if (joined && r.studio_id !== joined.target) {
+        joined = null;
+        leases = leases.filter((l) => l.studio === r.studio_id);
+      }
     }
     return r;
   };
@@ -530,15 +690,24 @@ function makeRemoteClient({ port, host, authToken, sessionId, brokerId, httpServ
     return r.json == null ? { error: "broker connection lost", code: "NO_BROKER" } : r.json;
   };
   const joinStudio = async (target) => {
+    if (!sharedStudio) return outdated();
     const r = await post("/session/join", { target });
     if (r.ok) {
+      epoch++;
+      dropPendingRole();
       const studio = r.studio_id || target;
       if (!joined || joined.target !== studio) leases = leases.filter((l) => l.studio === studio);
-      joined = { target: studio };
+      // Joining an owner-less studio makes this session its owner.
+      if (r.role === "owner") { owned = studio; joined = null; }
+      else {
+        joined = { target: studio };
+        if (owned && owned !== studio) owned = null;
+      }
     }
     return r;
   };
   const renameSession = async (name) => {
+    if (!sharedStudio) return outdated();
     const r = await post("/session/rename", { label: name });
     if (r.ok) {
       chosenName = name;
@@ -548,8 +717,10 @@ function makeRemoteClient({ port, host, authToken, sessionId, brokerId, httpServ
     return r;
   };
   const leasePaths = async (paths, note, target) => {
+    if (!sharedStudio) return outdated();
     const r = await post("/session/lease", { target: target || undefined, paths, note });
     if (r.ok) {
+      epoch++;
       const studio = r.studio_id || target || (joined && joined.target) || null;
       for (const path of paths) {
         leases = leases.filter((l) => !(l.path === path && l.studio === studio));
@@ -559,14 +730,17 @@ function makeRemoteClient({ port, host, authToken, sessionId, brokerId, httpServ
     return r;
   };
   const releaseLeases = async (paths, force, target) => {
+    if (!sharedStudio) return outdated();
     const r = await post("/session/release", { target: target || undefined, paths, force: force || undefined });
     if (r.ok) {
+      epoch++;
       if (Array.isArray(r.released)) leases = leases.filter((l) => !r.released.includes(l.path));
       else if (!paths) leases = [];
     }
     return r;
   };
   const who = async (target) => {
+    if (!sharedStudio) return outdated();
     const q = target ? `?target=${encodeURIComponent(target)}` : "";
     const r = await call(() => ({ path: `/session/who${q}`, headers: baseHeaders() })).catch(() => ({ json: null }));
     return r.json == null ? { error: "broker connection lost", code: "NO_BROKER" } : r.json;
@@ -585,7 +759,7 @@ function makeRemoteClient({ port, host, authToken, sessionId, brokerId, httpServ
     if (!t) {
       // Self-detach also leaves a joined studio (the broker does a full leave).
       const r = (await call(() => ({ method: "POST", path: "/session/unpair", headers: baseHeaders(), body: { session_id: sessionId } }))).json;
-      if (r && r.ok) { joined = null; leases = []; }
+      if (r && r.ok) { epoch++; pending = null; owned = null; joined = null; leases = []; }
       return r;
     }
     const resolved = await resolveSessionTarget(t);
@@ -597,7 +771,6 @@ function makeRemoteClient({ port, host, authToken, sessionId, brokerId, httpServ
       body: { session_id: sessionId, studio_id: studioId },
     }))).json;
   };
-  const sessionStatus = async () => getStatus();
 
   // Free-running heartbeat timer (§3.6.1) — independent of the MCP request cycle.
   const hbTimer = setInterval(() => { heartbeat().catch(() => {}); }, FE_HEARTBEAT_MS);
@@ -630,7 +803,7 @@ function tryListenBroker({ port, host, authToken, brandPrefix }) {
       const v = Number(process.env.ROBLOX_MCP_BROKER_IDLE_MS);
       return Number.isInteger(v) && v >= 0 ? v : 90_000;
     })();
-    const registry = createRegistry({ now: Date.now, thresholds: {}, requireExplicitPair });
+    const registry = createRegistry({ now: Date.now, thresholds: thresholdsFromEnv(), requireExplicitPair });
     const core = createBrokerCore({ registry, now: Date.now, authToken, brandPrefix, idleReapMs });
     const { httpServer } = core;
     const onError = (err) => {
@@ -639,6 +812,12 @@ function tryListenBroker({ port, host, authToken, brandPrefix }) {
     };
     const onListen = () => {
       httpServer.removeListener("error", onError);
+      // Studio polls tick the registry too, but nothing else would expire a
+      // stale studio or a gone session while no plugin polls. No reaping:
+      // the in-proc broker closes with its session.
+      const sweeper = setInterval(() => { try { core.sweep(Date.now()); } catch { /* next tick */ } }, SWEEP_TICK_MS);
+      sweeper.unref?.();
+      httpServer.once("close", () => clearInterval(sweeper));
       resolve({ won: true, httpServer, core, brokerId: core.brokerId });
     };
     httpServer.once("error", onError);
@@ -650,7 +829,7 @@ function tryListenBroker({ port, host, authToken, brandPrefix }) {
 // No in-proc session API exists on broker-core; the leader drives its OWN
 // loopback port like a client, tagged role:"inproc" + exposing httpServer.
 function inprocConnection(won) {
-  return { role: "inproc", port: won.httpServer.address().port, httpServer: won.httpServer, brokerId: won.brokerId };
+  return { role: "inproc", port: won.httpServer.address().port, httpServer: won.httpServer, brokerId: won.brokerId, sharedStudio: true };
 }
 
 /**
