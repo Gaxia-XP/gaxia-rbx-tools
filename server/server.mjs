@@ -241,8 +241,10 @@ async function opStatus(args) {
   const session = await sessionStatus();
   if (session && !session.code) out.session = session;
   // Only an idle Studio is asked: plugin_info would wait behind queued and
-  // running commands (minutes), and during a playtest the command loop waits.
-  if (status.ready && !status.play) {
+  // running commands (minutes). A `run` test blocks the command loop; a started
+  // test (or a play flag an old plugin left after a manual Stop) does not.
+  const running = !!(status.play && status.play.kind === "run");
+  if (status.ready && !running) {
     const info = await runPlugin("plugin_info", {}, args.studio_target, 8_000);
     if (info && !info.error) {
       out.plugin = info;
@@ -252,7 +254,7 @@ async function opStatus(args) {
       out.plugin = { error: info.error };
       out.hint = info.hint;
     }
-  } else if (status.pluginConnected && status.play) {
+  } else if (status.pluginConnected && running) {
     out.note = "A play test is running; mode not queried.";
   } else if (status.pluginConnected) {
     out.note = `Studio is busy (${status.queued || 0} queued, ${status.inFlight || 0} running); plugin not queried. studio who shows what is running.`;

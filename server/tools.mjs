@@ -45,7 +45,7 @@ const STUDIO = {
   name: "studio",
   description:
     "Connection and multi-Studio pairing; never changes the place.\n" +
-    "• status: plugin connection, queue and version, this session's pairing and role, Edit/Play mode unless a playtest runs. Call first, before long tasks, and after a timeout.\n" +
+    "• status: plugin connection, queue and version, this session's pairing and role, the owner, Edit/Play mode unless a `playtest run` test runs. Call first, before long tasks, and after a timeout.\n" +
     "• list: all Studio windows and sessions, with pairings and claims.\n" +
     "• attach: pair this session to `studio` (optional `claim`).\n" +
     "• detach: drop this session's pairing and leave a joined Studio (no `studio`), or force-free another session's `studio` (only when the user asks).\n" +
