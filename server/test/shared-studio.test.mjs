@@ -20,7 +20,7 @@ function startCore(opts = {}) {
   let t = 1_000_000;
   const clock = { read: () => t, adv: (d) => (t += d) };
   const registry = createRegistry({ now: clock.read, thresholds: {} });
-  const core = createBrokerCore({ registry, now: clock.read, brandPrefix: "[shared]", queueGraceMs: opts.queueGraceMs ?? 120_000 });
+  const core = createBrokerCore({ registry, now: clock.read, brandPrefix: "[shared]", queueGraceMs: opts.queueGraceMs ?? 120_000, lateResultMs: opts.lateResultMs ?? 35_000 });
   return new Promise((resolve) => {
     core.httpServer.listen(0, "127.0.0.1", () => {
       resolve({ port: core.httpServer.address().port, core, registry, clock, close: () => core.httpServer.close() });
@@ -236,7 +236,7 @@ test("round-robin: one session's burst does not starve another", async () => {
   } finally { ctx.close(); }
 });
 
-test("timeouts: QUEUE_TIMEOUT (never delivered) and delivered TIMEOUT (delivered:true, journaled)", async () => {
+test("timeouts: QUEUE_TIMEOUT (never delivered) and delivered TIMEOUT (delivered:true, kept until its late result)", async () => {
   const ctx = await sharedBroker({ queueGraceMs: 50 });
   try {
     await ctx.post(B, "/session/join", { target: "Game" });
@@ -249,7 +249,7 @@ test("timeouts: QUEUE_TIMEOUT (never delivered) and delivered TIMEOUT (delivered
 
     const p = ctx.submit(A, "instance_set", setPart("Workspace.B"), { timeout_ms: 1_000 });
     await waitFor(() => ctx.pending().length > 0);
-    await ctx.poll(); // delivered, never answered
+    const late = (await ctx.poll()).json; // delivered, not answered in time
     // queued behind it, a second command times out in the queue and names the busy one
     const q2 = await ctx.submit(B, "get_tree", {}, { timeout_ms: 20 });
     assert.equal(q2.json.code, "QUEUE_TIMEOUT");
@@ -259,9 +259,50 @@ test("timeouts: QUEUE_TIMEOUT (never delivered) and delivered TIMEOUT (delivered
     assert.equal(d.code, "TIMEOUT");
     assert.equal(d.delivered, true);
     assert.match(d.error, /reached Studio and may still finish/);
+    // B3: the plugin may still finish it: kept, shown in who, counted for liveness, not journaled yet
+    assert.equal(ctx.core.inFlight.get(late.id).timedOut, true);
+    assert.equal(ctx.core._internals.countInFlight(STUDIO), 1);
+    const who = await ctx.get(B, "/session/who");
+    assert.equal(who.json.in_flight[0].type, "instance_set");
+    assert.equal(who.json.in_flight[0].timed_out, true);
+    assert.equal(ctx.core._internals.journals.get(STUDIO), undefined);
+    // the late result journals the real outcome
+    await ctx.result(late.id, { ok: true });
+    assert.equal(ctx.core.inFlight.size, 0);
     const entries = ctx.core._internals.journals.get(STUDIO).entries;
-    assert.equal(entries.at(-1).ok, false);
+    assert.equal(entries.at(-1).ok, true);
     assert.deepEqual(entries.at(-1).paths, ["Workspace.B"]);
+  } finally { ctx.close(); }
+});
+
+test("B3: a timed-out command with no late result is journaled as outcome unknown", async () => {
+  const ctx = await sharedBroker({ lateResultMs: 50 });
+  try {
+    await ctx.post(B, "/session/join", { target: "Game" });
+    await ctx.roundTrip(A, "get_tree", {}); // A's cursor
+    const p = ctx.submit(B, "instance_set", setPart("Workspace.Map.Wall"), { timeout_ms: 50 });
+    await waitFor(() => ctx.pending().length > 0);
+    const cmd = (await ctx.poll()).json;
+    assert.equal((await p).json.code, "TIMEOUT");
+    await waitFor(() => ctx.core.inFlight.size === 0);
+    assert.equal(ctx.core.inFlight.size, 0);
+    const entries = ctx.core._internals.journals.get(STUDIO).entries;
+    assert.equal(entries.at(-1).ok, null);
+    const who = await ctx.get(A, "/session/who");
+    assert.equal(who.json.recent.at(-1).ok, null);
+    await ctx.roundTrip(B, "instance_set", setPart("Workspace.Map.Door"));
+    const { res } = await ctx.roundTrip(A, "get_tree", {});
+    assert.deepEqual(res.broker_notice, ["Map #bbbbbb instance_set Workspace.Map.Door"]);
+    // an unknown outcome reads as such in a D8 line
+    const p2 = ctx.submit(B, "instance_set", setPart("Workspace.Map.Roof"), { timeout_ms: 50 });
+    await waitFor(() => ctx.pending().length > 0);
+    await ctx.poll();
+    await p2;
+    await waitFor(() => ctx.core.inFlight.size === 0);
+    const { res: r2 } = await ctx.roundTrip(A, "get_tree", {});
+    assert.deepEqual(r2.broker_notice, ["Map #bbbbbb instance_set Workspace.Map.Roof (outcome unknown)"]);
+    // a result after the expiry is only logged
+    await ctx.result(cmd.id, { ok: true });
   } finally { ctx.close(); }
 });
 
@@ -317,7 +358,12 @@ test("play over HTTP: 'Already in play mode' rolls back; x-studio-play reconcile
     assert.equal(st.play, null);
     assert.equal(ctx.core._internals.ctrlQueue(STUDIO).pending[0].session.id, A);
 
-    // the plugin says a test runs (the user pressed Play): owner unknown
+    // right after A's stop a 1 is Studio still ending A's test (C5): ignored
+    await ctx.roundTrip(B, "get_tree", {}, { ok: true }, { "x-studio-play": "1" });
+    assert.equal(st.play, null);
+    // later the plugin says a test runs (the user pressed Play): owner unknown
+    ctx.clock.adv(5_001);
+    ctx.registry.touchStudio(STUDIO, ctx.clock.read());
     await ctx.roundTrip(B, "get_tree", {}, { ok: true }, { "x-studio-play": "1" });
     assert.equal(st.play.sessionId, null);
     ctx.clock.adv(3_001);
@@ -345,5 +391,134 @@ test("STUDIO_STALE answers at once; sweep forgets the per-studio maps of a dropp
     assert.equal(ctx.registry.getStudio(STUDIO), null);
     assert.equal(ctx.core._internals.journals.has(STUDIO), false);
     assert.equal(ctx.core._internals.cmdQueues.has(STUDIO), false);
+  } finally { ctx.close(); }
+});
+
+test("B2: status of a session with no role shows the one live Studio (owner, members, join hint), or the candidates", async () => {
+  const ctx = await sharedBroker();
+  try {
+    const sb = await ctx.get(B, `/session/${B}/status`);
+    assert.equal(sb.json.origin, "unpaired");
+    assert.equal(sb.json.studio_id, STUDIO);
+    assert.equal(sb.json.studio_label, "Game");
+    assert.equal(sb.json.pluginConnected, true);
+    assert.deepEqual(sb.json.owner, { label: "HUD UI", tag: "aaaaaa" });
+    assert.deepEqual(sb.json.members, []);
+    assert.equal(sb.json.shared, false);
+    assert.deepEqual(sb.json.you, { label: "Map", tag: "bbbbbb", role: null });
+    assert.equal(sb.json.hint, 'studio join studio:"Game"');
+
+    ctx.registry.upsertStudio({ studioId: "5a5a0002", label: "Other", connId: 2 }, ctx.clock.read());
+    const two = await ctx.get(B, `/session/${B}/status`);
+    assert.equal(two.json.origin, "unpaired");
+    assert.equal(two.json.pluginConnected, false);
+    assert.equal(two.json.studio_id, undefined);
+    assert.deepEqual(two.json.candidates.map((c) => [c.studio_id, c.label]), [[STUDIO, "Game"], ["5a5a0002", "Other"]]);
+    assert.deepEqual(two.json.candidates[0].owner, { label: "HUD UI", tag: "aaaaaa" });
+    assert.deepEqual(two.json.candidates[0].members, []);
+    assert.equal(two.json.candidates[1].owner, null);
+  } finally { ctx.close(); }
+});
+
+test("C3: register says created:true for a new record; heartbeat returns paired/joined studio and all my leases", async () => {
+  const ctx = await sharedBroker();
+  try {
+    const C = "cccccccc-3333-4000-8000-000000000003";
+    const first = await ctx.register(C, "Third", 103);
+    assert.equal(first.json.created, true);
+    const again = await ctx.register(C, "Third", 103);
+    assert.equal(again.json.created, undefined, "the broker already knew it");
+
+    await ctx.post(B, "/session/join", { target: "Game" });
+    await ctx.post(B, "/session/lease", { paths: ["Workspace.Map"], note: "map" });
+    const hb = await ctx.post(B, "/fe/heartbeat", {});
+    assert.equal(hb.json.paired_studio_id, null);
+    assert.equal(hb.json.joined_studio_id, STUDIO);
+    assert.deepEqual(hb.json.my_leases, [{ studio_id: STUDIO, path: "Workspace.Map", note: "map" }]);
+    const ha = await ctx.post(A, "/fe/heartbeat", {});
+    assert.equal(ha.json.paired_studio_id, STUDIO);
+    assert.equal(ha.json.joined_studio_id, null);
+    assert.deepEqual(ha.json.my_leases, []);
+  } finally { ctx.close(); }
+});
+
+test("B5: a read to a Studio that stopped polling answers STUDIO_STALE at once; a non-live studio gets no queue grace", async () => {
+  const ctx = await sharedBroker();
+  try {
+    ctx.clock.adv(13_000);
+    const r = await ctx.submit(A, "get_tree", { path: "Workspace" });
+    assert.equal(r.json.code, "STUDIO_STALE");
+    assert.equal(ctx.pending().length, 0);
+    // enqueued anyway (no gate): only the call's own timeout, not + 120 s
+    const t0 = Date.now();
+    const q = await ctx.core.enqueueToStudio({ id: STUDIO, queue: ctx.core._internals.cmdQueue(STUDIO) }, "get_tree", {}, 30);
+    assert.equal(q.code, "QUEUE_TIMEOUT");
+    assert.match(q.error, /waited 30ms/);
+    assert.ok(Date.now() - t0 < 5_000);
+  } finally { ctx.close(); }
+});
+
+test("B5: the broker ticks on its own while listening, so a closed Studio drops with no poll", async () => {
+  let t = 1_000_000;
+  const registry = createRegistry({ now: () => t, thresholds: {} });
+  const core = createBrokerCore({ registry, now: () => t, brandPrefix: "[shared]", sweepMs: 20 });
+  await new Promise((r) => core.httpServer.listen(0, "127.0.0.1", r));
+  try {
+    registry.upsertStudio({ studioId: STUDIO, label: "Game", connId: 1 }, t);
+    t += 121_000;
+    await waitFor(() => registry.getStudio(STUDIO) === null);
+    assert.equal(registry.getStudio(STUDIO), null);
+  } finally { core.httpServer.close(); }
+});
+
+test("B9: journal seq is broker-wide, so a cursor survives a studio's journal being reset", async () => {
+  const ctx = await sharedBroker();
+  try {
+    await ctx.post(B, "/session/join", { target: "Game" });
+    for (let i = 0; i < 3; i++) await ctx.roundTrip(B, "instance_set", setPart(`Workspace.P${i}`));
+    await ctx.roundTrip(A, "get_tree", {}); // A's cursor: at the head
+    const before = ctx.core._internals.journals.get(STUDIO).entries.at(-1).seq;
+    ctx.core._internals.maybeReassign(STUDIO, ctx.clock.read()); // contested split: journal dropped, B loses its role
+    assert.equal(ctx.core._internals.journals.has(STUDIO), false);
+    await ctx.post(B, "/session/join", { target: "Game" });
+    await ctx.roundTrip(B, "instance_set", setPart("Workspace.After"));
+    assert.ok(ctx.core._internals.journals.get(STUDIO).entries[0].seq > before, "never reset");
+    const { res } = await ctx.roundTrip(A, "get_tree", {});
+    assert.deepEqual(res.broker_notice, ["Map #bbbbbb instance_set Workspace.After"]);
+  } finally { ctx.close(); }
+});
+
+test("E1: the D8 cursor starts when a session gets its role, not at its first command", async () => {
+  const ctx = await sharedBroker();
+  try {
+    // A was auto-paired at register and has sent nothing yet.
+    await ctx.post(B, "/session/join", { target: "Game" });
+    await ctx.roundTrip(B, "instance_set", setPart("Workspace.Lobby.Sign"));
+    const { res } = await ctx.roundTrip(A, "instance_set", setPart("Workspace.Map.Floor"));
+    assert.deepEqual((res.broker_notice || []).filter((n) => n.startsWith("Map #")), ["Map #bbbbbb instance_set Workspace.Lobby.Sign"]);
+    // who: a missing cursor starts at the head (nothing unseen yet)
+    const C = "cccccccc-3333-4000-8000-000000000003";
+    await ctx.register(C, "Third", 103);
+    assert.equal((await ctx.get(C, "/session/who?target=Game")).json.unseen, 0);
+  } finally { ctx.close(); }
+});
+
+test("B6: the panel's Disconnect is a full leave (leases, membership); the session gets PAIR_FREED", async () => {
+  const ctx = await sharedBroker();
+  try {
+    await ctx.post(B, "/session/join", { target: "Game" });
+    await ctx.post(A, "/session/lease", { paths: ["Workspace.Hud"] });
+    const r = await req(ctx.port, { method: "POST", path: "/studio/pair", headers: { "x-studio-id": STUDIO }, body: { session_id: null } });
+    assert.equal(r.json.former_session_id, A);
+    const st = ctx.registry.getStudio(STUDIO);
+    assert.equal(st.pairedSessionId, null);
+    assert.equal(st.members.has(A), false);
+    assert.equal(st.leases.size, 0);
+    const hb = await ctx.post(A, "/fe/heartbeat", {});
+    assert.ok(hb.json.notices.some((n) => n.code === "PAIR_FREED"), JSON.stringify(hb.json.notices));
+    assert.equal(hb.json.paired_studio_id, null);
+    assert.equal(hb.json.joined_studio_id, null);
+    const s = await ctx.get(A, `/session/${A}/status`);
+    assert.equal(s.json.origin, "unpaired");
   } finally { ctx.close(); }
 });

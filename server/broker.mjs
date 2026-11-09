@@ -6,7 +6,7 @@
  * FE, or bound in-proc by the election winner. Zero MCP SDK; node builtins +
  * lib helpers only. EADDRINUSE (race loser) => exit 0; other errors => exit 1.
  */
-import { createRegistry } from "./lib/registry.mjs";
+import { createRegistry, thresholdsFromEnv } from "./lib/registry.mjs";
 import { createBrokerCore } from "./lib/broker-core.mjs";
 import { loadOrMintMachineToken } from "./lib/broker-client.mjs";
 
@@ -23,11 +23,6 @@ const IDLE_REAP_MS = (() => {
 })();
 // C6: the broker is the consumer that supplies requireExplicitPair from env.
 const REQUIRE_EXPLICIT_PAIR = process.env.ROBLOX_MCP_REQUIRE_EXPLICIT_PAIR === "1";
-// Shared Studio: a lease unused this long stops blocking others (default 10 min).
-const LEASE_IDLE_MS = (() => {
-  const v = Number(process.env.ROBLOX_MCP_LEASE_IDLE_MS);
-  return Number.isInteger(v) && v > 0 ? v : undefined;
-})();
 
 // ── machine token (§2.7, C4) ──
 // Single source of truth: delegate to broker-client's loadOrMintMachineToken so
@@ -37,7 +32,8 @@ const LEASE_IDLE_MS = (() => {
 const authToken = loadOrMintMachineToken();
 const registry = createRegistry({
   now: Date.now,
-  thresholds: LEASE_IDLE_MS ? { LEASE_IDLE_MS } : {},
+  // Shared Studio: ROBLOX_MCP_LEASE_IDLE_MS, a lease unused this long stops blocking others (default 10 min).
+  thresholds: thresholdsFromEnv(),
   requireExplicitPair: REQUIRE_EXPLICIT_PAIR,
 });
 const core = createBrokerCore({

@@ -5,7 +5,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createRegistry, DEFAULT_THRESHOLDS } from "../lib/registry.mjs";
+import { createRegistry, DEFAULT_THRESHOLDS, thresholdsFromEnv } from "../lib/registry.mjs";
 
 // A controllable clock: tests advance `clock.t` and pass clock.now to the registry.
 function makeClock(start = 1_000_000) {
@@ -202,11 +202,100 @@ test("tick drops a stale studio but NOT one with an in-flight command; unpairs o
   assert.ok(reg.getStudio("stud-1"), "studio still present");
   assert.equal(reg.getSession("sess-1").pairedStudioId, "stud-1", "pair survives");
 
-  // now no in-flight -> it drops and the pair dissolves.
+  // now no in-flight -> it drops and the pair dissolves; the session keeps the
+  // gone id so resolveTarget can say PAIR_TARGET_GONE (B4).
   out = reg.tick(clk.now(), { hasInFlight: () => false });
   assert.deepEqual(out.droppedStudios, ["stud-1"]);
   assert.equal(reg.getStudio("stud-1"), null, "dropped");
-  assert.equal(reg.getSession("sess-1").pairedStudioId, null, "session unpaired on drop");
+  assert.deepEqual(reg.snapshot(clk.now()).pairs, [], "the pair is gone");
+  assert.equal(reg.getSession("sess-1").pairedStudioId, "stud-1", "the session still points at it");
+  assert.equal(reg.resolveTarget("sess-1", undefined, clk.now()).code, "PAIR_TARGET_GONE");
+});
+
+test("B4: a gone studio gives PAIR_/JOIN_TARGET_GONE with candidates until the next join/attach/detach", () => {
+  const clk = makeClock();
+  const reg = createRegistry({ now: clk.now });
+  reg.upsertStudio({ studioId: "stud-1", label: "Game", connId: 1 }, clk.now());
+  reg.upsertSession({ sessionId: "owner-1", label: "Own", pid: 1 }, clk.now());
+  reg.upsertSession({ sessionId: "member-1", label: "Mem", pid: 2 }, clk.now());
+  assert.equal(reg.pair("owner-1", "stud-1", clk.now()).ok, true);
+  assert.equal(reg.join("member-1", "stud-1", clk.now()).role, "member");
+
+  clk.t += DEFAULT_THRESHOLDS.STUDIO_DROP_MS + 1;
+  reg.touchSession("owner-1", clk.now()); reg.touchSession("member-1", clk.now());
+  reg.upsertStudio({ studioId: "stud-2", label: "Other", connId: 2 }, clk.now());
+  reg.tick(clk.now());
+  assert.equal(reg.getStudio("stud-1"), null);
+
+  const p = reg.resolveTarget("owner-1", undefined, clk.now());
+  assert.equal(p.code, "PAIR_TARGET_GONE");
+  assert.deepEqual(p.candidates.map((c) => c.studioId), ["stud-2"]);
+  const j = reg.resolveTarget("member-1", undefined, clk.now());
+  assert.equal(j.code, "JOIN_TARGET_GONE");
+  assert.deepEqual(j.candidates.map((c) => c.studioId), ["stud-2"]);
+
+  // the next join / detach clears it (no detached_from for a gone studio)
+  const r = reg.join("member-1", "Other", clk.now());
+  assert.equal(r.ok, true);
+  assert.equal(r.detached_from, undefined);
+  assert.equal(reg.getSession("member-1").joinedStudioId, null, "join of an unowned studio made it the owner");
+  assert.equal(reg.getSession("member-1").pairedStudioId, "stud-2");
+  assert.equal(reg.detach("owner-1", clk.now()).detached, true);
+  assert.equal(reg.getSession("owner-1").pairedStudioId, null);
+  assert.equal(reg.resolveTarget("owner-1", undefined, clk.now()).code, "NO_TARGET");
+});
+
+test("B4: the same studio id coming back restores the roles of sessions that still point at it", () => {
+  const clk = makeClock();
+  const reg = createRegistry({ now: clk.now });
+  reg.upsertStudio({ studioId: "stud-1", label: "Game", connId: 1 }, clk.now());
+  reg.upsertSession({ sessionId: "owner-1", label: "Own", pid: 1 }, clk.now());
+  reg.upsertSession({ sessionId: "member-1", label: "Mem", pid: 2 }, clk.now());
+  reg.pair("owner-1", "stud-1", clk.now());
+  reg.join("member-1", "stud-1", clk.now());
+  clk.t += DEFAULT_THRESHOLDS.STUDIO_DROP_MS + 1;
+  reg.touchSession("owner-1", clk.now()); reg.touchSession("member-1", clk.now());
+  reg.tick(clk.now());
+  reg.upsertStudio({ studioId: "stud-1", label: "Game", connId: 3 }, clk.now()); // the paused window polls again
+  const st = reg.getStudio("stud-1");
+  assert.equal(st.pairedSessionId, "owner-1");
+  assert.equal(st.members.get("member-1").origin, "restored");
+  assert.equal(reg.resolveTarget("owner-1", undefined, clk.now()).via, "pair");
+  assert.equal(reg.resolveTarget("member-1", undefined, clk.now()).via, "join");
+});
+
+test("B4: a solo session whose studio is gone auto-pairs with the next lone studio", () => {
+  const clk = makeClock();
+  const reg = createRegistry({ now: clk.now });
+  reg.upsertStudio({ studioId: "stud-1", connId: 1 }, clk.now());
+  reg.upsertSession({ sessionId: "sess-1", pid: 1 }, clk.now());
+  assert.ok(reg.maybeAutoPair(clk.now()));
+  clk.t += DEFAULT_THRESHOLDS.STUDIO_DROP_MS + 1;
+  reg.touchSession("sess-1", clk.now());
+  reg.tick(clk.now());
+  reg.upsertStudio({ studioId: "stud-2", connId: 2 }, clk.now()); // Studio restarted: a fresh id
+  const sel = reg.resolveTarget("sess-1", undefined, clk.now());
+  assert.equal(sel.ok, true);
+  assert.equal(sel.studioId, "stud-2");
+  assert.equal(reg.getSession("sess-1").pairedStudioId, "stud-2");
+});
+
+test("B1: thresholdsFromEnv reads ROBLOX_MCP_LEASE_IDLE_MS (a positive integer) and the registry applies it", () => {
+  assert.deepEqual(thresholdsFromEnv({ ROBLOX_MCP_LEASE_IDLE_MS: "120000" }), { LEASE_IDLE_MS: 120_000 });
+  for (const v of [undefined, "", "0", "-5", "1.5", "abc"]) assert.deepEqual(thresholdsFromEnv({ ROBLOX_MCP_LEASE_IDLE_MS: v }), {}, String(v));
+  const clk = makeClock();
+  const reg = createRegistry({ now: clk.now, thresholds: thresholdsFromEnv({ ROBLOX_MCP_LEASE_IDLE_MS: "1000" }) });
+  reg.upsertStudio({ studioId: "stud-1", label: "Game", connId: 1 }, clk.now());
+  reg.upsertSession({ sessionId: "aaaaaaaa-1", pid: 1 }, clk.now());
+  reg.upsertSession({ sessionId: "bbbbbbbb-2", pid: 2 }, clk.now());
+  reg.pair("aaaaaaaa-1", "stud-1", clk.now());
+  reg.join("bbbbbbbb-2", "stud-1", clk.now());
+  reg.acquireLeases("aaaaaaaa-1", "stud-1", ["Workspace.Map"], "", clk.now());
+  const w = ["instance_set", { items: [{ path: "Workspace.Map.Wall", properties: { Anchored: true } }] }];
+  assert.equal(reg.gate("bbbbbbbb-2", "stud-1", ...w, clk.now()).code, "LEASED");
+  clk.t += 1_001;
+  reg.touchStudio("stud-1", clk.now()); reg.touchSession("aaaaaaaa-1", clk.now());
+  assert.equal(reg.gate("bbbbbbbb-2", "stud-1", ...w, clk.now()).ok, true, "idle past 1 s: the lease no longer blocks");
 });
 
 // ── C6: requireExplicitPair option ──
@@ -422,10 +511,20 @@ test("steal (panel pick) demotes the former owner to member; it keeps leases and
   assert.equal(st.members.get(C).origin, "demoted");
   assert.equal(reg.getSession(B).joinedStudioId, null);
 
-  // panel disconnect demotes too
+  // panel disconnect is a full leave (B6): no member role, no leases, no play
+  reg.acquireLeases(B, "stud-1", ["Workspace.Map"], "", clk.now());
+  codes(reg, B);
   reg.unpairStudio("stud-1", clk.now());
   assert.equal(st.pairedSessionId, null);
-  assert.equal(st.members.get(B).origin, "demoted");
+  assert.equal(st.members.has(B), false);
+  assert.equal(reg.getSession(B).pairedStudioId, null);
+  assert.equal(reg.getSession(B).joinedStudioId, null);
+  assert.equal([...st.leases.values()].some((l) => l.sessionId === B), false);
+  assert.deepEqual(codes(reg, B), ["PAIR_FREED"]);
+  assert.ok(codes(reg, C).includes("MEMBER_LEFT"));
+  assert.equal(reg.gate(B, "stud-1", "instance_set", { items: [{ path: "Workspace.X", properties: {} }] }, clk.now()).ok, true,
+    "an explicit target still works, but B no longer drives it by default");
+  assert.equal(reg.resolveTarget(B, undefined, clk.now()).code, "NO_TARGET");
 });
 
 test("pair to a studio whose owner is gone replaces it; a live owner still gets STUDIO_BUSY with the join hint", () => {
@@ -486,8 +585,8 @@ test("studio drop: owner and members get STUDIO_GONE and lose the role; session 
   assert.deepEqual(out.droppedStudios, ["stud-1"]);
   assert.deepEqual(codes(reg, A), ["STUDIO_GONE"]);
   assert.deepEqual(codes(reg, B), ["STUDIO_GONE"]);
-  assert.equal(reg.getSession(A).pairedStudioId, null);
-  assert.equal(reg.getSession(B).joinedStudioId, null);
+  assert.equal(reg.resolveTarget(A, undefined, clk.now()).code, "PAIR_TARGET_GONE");
+  assert.equal(reg.resolveTarget(B, undefined, clk.now()).code, "JOIN_TARGET_GONE");
 
   // leaked-claim bug: a dropped session's claim used to outlive it
   reg.upsertStudio({ studioId: "stud-2", label: "Two", connId: 2 }, clk.now());
@@ -619,12 +718,57 @@ test("isShared lingers 10 min after the last two-session moment", () => {
   assert.equal(reg.isShared("stud-1", clk.now()), false);
 });
 
-test("gate: STUDIO_STALE for a write to a studio that stopped polling (unless a command is delivered)", () => {
+test("gate: STUDIO_STALE for a write or a read to a studio that stopped polling (unless a command is delivered)", () => {
   const { clk, reg } = sharedStudio();
   clk.t += DEFAULT_THRESHOLDS.PLUGIN_STALE_MS;
   assert.equal(reg.gate(A, "stud-1", ...write("Workspace.X"), clk.now()).code, "STUDIO_STALE");
   assert.equal(reg.gate(A, "stud-1", ...write("Workspace.X"), clk.now(), { hasInFlight: () => true }).ok, true);
-  assert.equal(reg.gate(A, "stud-1", "get_tree", {}, clk.now()).ok, true);
+  // B5: reads too, so a solo session does not wait out timeout + 120 s
+  assert.equal(reg.gate(A, "stud-1", "get_tree", {}, clk.now()).code, "STUDIO_STALE");
+  assert.equal(reg.gate(A, "stud-1", "get_tree", {}, clk.now(), { hasInFlight: () => true }).ok, true);
+});
+
+test("C5: after a session's stop, x-studio-play: 1 is ignored until a 0 or 5 s; ownerless play is taken by the next starter", () => {
+  const { clk, reg } = sharedStudio();
+  const st = reg.getStudio("stud-1");
+  reg.gate(A, "stud-1", "start_stop_play", { mode: "start_play" }, clk.now(), { cmdId: "c1" });
+  reg.settlePlay("stud-1", "c1", "ok", clk.now());
+  assert.equal(reg.gate(A, "stud-1", "__stop_play", {}, clk.now()).ok, true);
+  assert.equal(st.play, null);
+  reg.reconcilePlay("stud-1", "1", clk.now() + 1_000); // Studio still tearing the test down
+  assert.equal(st.play, null, "a late 1 does not re-create an ownerless play");
+  const b = reg.gate(B, "stud-1", "start_stop_play", { mode: "start_play" }, clk.now() + 1_500, { cmdId: "c2" });
+  assert.equal(b.playSet, true);
+  assert.equal(st.play.sessionId, B);
+  assert.equal(reg.gate(A, "stud-1", "__stop_play", {}, clk.now() + 1_600).code, "PLAYTEST_OWNED");
+
+  // a 0 ends the grace; 5 s end it too
+  reg.gate(B, "stud-1", "__stop_play", {}, clk.now() + 2_000);
+  reg.reconcilePlay("stud-1", "0", clk.now() + 2_100);
+  reg.reconcilePlay("stud-1", "1", clk.now() + 2_200);
+  assert.equal(st.play.sessionId, null, "after a 0, a 1 is a new (user) test");
+  st.play = null;
+  reg.gate(B, "stud-1", "__stop_play", {}, clk.now() + 3_000);
+  reg.reconcilePlay("stud-1", "1", clk.now() + 3_000 + DEFAULT_THRESHOLDS.PLAY_STOP_GRACE_MS);
+  assert.equal(st.play.sessionId, null, "5 s after the stop a 1 counts again");
+
+  // ownerless play (the user pressed Play): the next session's start/run takes it
+  const run = reg.gate(A, "stud-1", "run_script_in_play_mode", {}, clk.now() + 9_000, { cmdId: "c3" });
+  assert.equal(run.playSet, true);
+  assert.equal(st.play.sessionId, A);
+  reg.settlePlay("stud-1", "c3", "fail", clk.now() + 9_100);
+  assert.equal(st.play.sessionId, null, "a failed take restores the ownerless play");
+});
+
+test("B7: a lease below blocks mesh restore force/no paths and ui theme writes", () => {
+  const { clk, reg } = sharedStudio();
+  reg.acquireLeases(A, "stud-1", ["Workspace.House"], "", clk.now());
+  assert.equal(reg.gate(B, "stud-1", "mesh_restore", { force: true }, clk.now()).code, "LEASED");
+  assert.equal(reg.gate(B, "stud-1", "mesh_restore", {}, clk.now()).code, "LEASED");
+  assert.equal(reg.gate(B, "stud-1", "mesh_restore", { paths: ["Workspace.Rock"] }, clk.now()).ok, true);
+  reg.acquireLeases(A, "stud-1", ["StarterGui.HUD"], "", clk.now());
+  assert.equal(reg.gate(B, "stud-1", "ui_theme", { theme: { Primary: "#ff0000" } }, clk.now()).code, "LEASED");
+  assert.equal(reg.gate(B, "stud-1", "ui_theme", {}, clk.now()).ok, true, "reading the theme is not blocked");
 });
 
 test("play: one owner; another's start/run/stop refused; holder's stop clears; others' writes get PLAYTEST_RUNNING", () => {

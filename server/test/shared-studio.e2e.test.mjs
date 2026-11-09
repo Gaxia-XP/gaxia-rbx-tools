@@ -349,9 +349,7 @@ test("D8: A's next result names B's change (A has sent a command before)", async
   } finally { ctx.close(); }
 });
 
-test("D8: A leases, B writes elsewhere, A's next result names B's change (A's first command)", {
-  todo: "product bug: the D8 cursor is created only on submit/join, so the auto-paired owner whose first command comes after B's change never sees it",
-}, async () => {
+test("D8: A leases, B writes elsewhere, A's next result names B's change (A's first command)", async () => {
   const ctx = await setup();
   try {
     const { A, B } = ctx;
@@ -423,9 +421,7 @@ test("playtest: B can't start or stop (control path) A's test; B's write passes 
   } finally { ctx.close(); }
 });
 
-test("playtest: after A stops, a poll still saying 1 must not leave B's next test unprotected", {
-  todo: "product bug: a command poll with x-studio-play: 1 that lands after the holder's stop (Studio still tearing the test down) re-creates play with no owner; B's next start is then not recorded and A can stop B's test",
-}, async () => {
+test("playtest: after A stops, a poll still saying 1 must not leave B's next test unprotected", async () => {
   const ctx = await setup();
   try {
     const { A, B, plugin } = ctx;

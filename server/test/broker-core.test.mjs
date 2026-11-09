@@ -69,6 +69,7 @@ test("GET /health -> {ok,role:'broker',proto:1,brokerId}, no token needed, no to
     assert.equal(b.proto, 1);
     assert.equal(typeof b.brokerId, "string");
     assert.ok(b.brokerId.length >= 16);
+    assert.deepEqual(b.features, ["shared-studio"]); // C2: a client of an older broker warns BROKER_OUTDATED
     assert.equal("sessions" in b, false); // no reconnaissance counts
     assert.equal("studios" in b, false);
     assert.equal("draining" in b, false);

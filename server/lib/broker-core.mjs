@@ -29,6 +29,8 @@ import { classify } from "./effects.mjs";
 
 // ── Constants (spec §3.6 authoritative table) ──
 const QUEUE_GRACE_MS = 120_000; // queue-wait budget on top of the call's own timeout (Shared Studio D6)
+const LATE_RESULT_MS = 35_000;  // a delivered command that timed out is kept this long for its late result
+const SWEEP_MS = 5_000;         // registry tick while listening (the in-proc broker has no reaper loop)
 const JOURNAL_CAP = 200;
 const NOTICE_LINES = 5;
 const PLUGIN_STALE_MS = 12_000;
@@ -38,6 +40,7 @@ const CONTROL_POLL_TIMEOUT_MS = 10_000;
 const CONTESTED_WINDOW_MS = 3_000; // two distinct connIds within this → contested
 const REASSIGN_COOLDOWN_MS = 30_000; // contested self-heal: one reassign per episode (§5)
 const PROTO = 1;
+const FEATURES = Object.freeze(["shared-studio"]);
 const LEGACY_STUDIO_ID = "legacy:default";
 const LEGACY_SESSION_ID = "session:legacy";
 const ID_RE = /^[0-9a-fA-F:\-]{8,64}$/;
@@ -62,6 +65,8 @@ export function createBrokerCore({
   bodyTimeoutMs = 30_000,
   pidAlive = processAlive,
   queueGraceMs = QUEUE_GRACE_MS,
+  lateResultMs = LATE_RESULT_MS,
+  sweepMs = SWEEP_MS,
 } = {}) {
   if (!registry) throw new TypeError("createBrokerCore requires a registry");
   const brokerId = randomUUID();
@@ -71,8 +76,9 @@ export function createBrokerCore({
   let connSeq = 0;
 
   // broker-global in-flight: id -> { resolve, timeout, studioId, sessionId, type,
-  // effect, paths, enqueuedAt, deliveredAt, timeoutMs, playSet, orphaned }.
-  // Queued commands are in it too (deliveredAt null).
+  // effect, paths, enqueuedAt, deliveredAt, timeoutMs, playSet, orphaned, timedOut }.
+  // Queued commands are in it too (deliveredAt null). A delivered command that
+  // timed out stays (timedOut) until its late result or lateResultMs.
   const inFlight = new Map();
   // per-studio command + control queues, keyed by studioId
   const cmdQueues = new Map();
@@ -81,8 +87,10 @@ export function createBrokerCore({
   const recentConns = new Map();
   // contested self-heal: last auto-__assign_studio_id per studioId (cooldown guard)
   const reassignAt = new Map();
-  // per-studio journal of finished non-read commands: id -> { seq, entries[] } (D8)
+  // per-studio journal of finished non-read commands: id -> { entries[] } (D8).
+  // seq is broker-wide and never reset, so cursors stay valid when a journal is dropped.
   const journals = new Map();
+  let journalSeq = 0;
 
   function cmdQueue(studioId) {
     let q = cmdQueues.get(studioId);
@@ -110,8 +118,15 @@ export function createBrokerCore({
     e.deliveredAt = now();
     e.timeout = setTimeout(() => {
       if (inFlight.get(cmd.id) !== e) return;
-      inFlight.delete(cmd.id);
-      record(e, false);
+      // The plugin may still finish it: keep the entry (who shows it, the studio
+      // stays live) until the late result, else journal it as outcome unknown.
+      e.timedOut = true;
+      e.timeout = setTimeout(() => {
+        if (inFlight.get(cmd.id) !== e) return;
+        inFlight.delete(cmd.id);
+        record(e, null);
+      }, lateResultMs);
+      e.timeout.unref?.();
       if (e.playSet) registry.settlePlay(e.studioId, cmd.id, "timeout", now());
       e.resolve({
         error: `timeout after ${e.timeoutMs}ms: ${e.type} reached Studio and may still finish; check studio who / explore before retrying`,
@@ -125,35 +140,45 @@ export function createBrokerCore({
     const out = [];
     for (const e of inFlight.values()) {
       if (e.studioId !== studioId || e.deliveredAt == null) continue;
-      out.push({ type: e.type, session: e.sessionId ? registry.who(e.sessionId) : null, running_ms: t - e.deliveredAt });
+      out.push({ type: e.type, session: e.sessionId ? registry.who(e.sessionId) : null, running_ms: t - e.deliveredAt, ...(e.timedOut ? { timed_out: true } : {}) });
     }
     return out.sort((a, b) => b.running_ms - a.running_ms);
   }
 
   // ── journal + D8 notices ──
+  // ok: true, false, or null (timed out and no result came: outcome unknown).
   function record(e, ok) {
     if (!e.sessionId || !e.effect || e.effect === "read") return;
+    syncCursors(); // a role gained since the last entry starts before this one
     let j = journals.get(e.studioId);
-    if (!j) { j = { seq: 0, entries: [] }; journals.set(e.studioId, j); }
+    if (!j) { j = { entries: [] }; journals.set(e.studioId, j); }
     const w = registry.who(e.sessionId);
-    j.entries.push({ seq: ++j.seq, t: now(), session: { id: e.sessionId, label: w.label, tag: w.tag }, type: e.type, effect: e.effect, paths: e.paths, ok });
+    j.entries.push({ seq: ++journalSeq, t: now(), session: { id: e.sessionId, label: w.label, tag: w.tag }, type: e.type, effect: e.effect, paths: e.paths, ok });
     if (j.entries.length > JOURNAL_CAP) j.entries.shift();
   }
-  const journalHead = (studioId) => journals.get(studioId)?.seq ?? 0;
+  const journalHead = () => journalSeq;
   function ensureCursor(sessionId, studioId) {
     const s = registry.getSession(sessionId);
-    if (s && s.cursor && !s.cursor.has(studioId)) s.cursor.set(studioId, journalHead(studioId));
+    if (s && s.cursor && !s.cursor.has(studioId)) s.cursor.set(studioId, journalHead());
+  }
+  // A session's cursor in a studio starts when it gains a role there (pair,
+  // attach, auto-pair, panel pair, join). Roles change only inside the registry
+  // and the journal grows only in record(), so seeding missing cursors right
+  // before each entry is the same as seeding them at the role change.
+  function syncCursors() {
+    for (const { sessionId, studioId } of registry.roleHolders()) ensureCursor(sessionId, studioId);
   }
   const othersSince = (sessionId, studioId, seq) =>
     (journals.get(studioId)?.entries || []).filter((x) => x.seq > seq && x.session.id !== sessionId);
+  const outcomeNote = (ok) => (ok === null ? " (outcome unknown)" : ok ? "" : " (failed)");
   const journalLine = (x) =>
-    `${x.session.label} #${x.session.tag} ${x.type}${x.paths.length ? ` ${x.paths.slice(0, 3).join(", ")}` : ""}${x.ok ? "" : " (failed)"}`;
+    `${x.session.label} #${x.session.tag} ${x.type}${x.paths.length ? ` ${x.paths.slice(0, 3).join(", ")}` : ""}${outcomeNote(x.ok)}`;
   // What other sessions finished since this session's cursor; advances the cursor.
   function journalNotices(sessionId, studioId, t) {
     const s = registry.getSession(sessionId);
     if (!s || !s.cursor) return [];
     const cur = s.cursor.get(studioId);
-    s.cursor.set(studioId, journalHead(studioId));
+    s.cursor.set(studioId, journalHead());
     if (cur === undefined || !registry.isShared(studioId, t)) return [];
     const fresh = othersSince(sessionId, studioId, cur);
     const lines = fresh.slice(-NOTICE_LINES).map(journalLine);
@@ -306,6 +331,11 @@ export function createBrokerCore({
       effect: meta.effect || null, paths: meta.paths || [], enqueuedAt: t, deliveredAt: null,
       timeoutMs, playSet: !!meta.playSet,
     };
+    // The queue grace is for a live Studio busy with others' commands; one that
+    // does not poll gets only the call's own timeout.
+    const st = registry.getStudio(studio.id);
+    const live = !!st && (t - st.lastPollAt < PLUGIN_STALE_MS || hasInFlight(studio.id));
+    const grace = live ? queueGraceMs : 0;
     e.timeout = setTimeout(() => {
       if (inFlight.get(id) !== e) return;
       inFlight.delete(id);
@@ -313,12 +343,12 @@ export function createBrokerCore({
       if (e.playSet) registry.settlePlay(studio.id, id, "fail", now());
       const busy = runningOn(studio.id, now())[0] || null;
       resolve({
-        error: `${type} waited ${timeoutMs + queueGraceMs}ms in the queue of studio ${studio.id} and never reached Studio`
+        error: `${type} waited ${timeoutMs + grace}ms in the queue of studio ${studio.id} and never reached Studio`
           + (busy ? `; Studio is busy with ${busy.type}${busy.session ? ` from ${busy.session.label} #${busy.session.tag}` : ""} (${busy.running_ms}ms)` : "; is the plugin connected?")
           + ". Nothing ran, so it is safe to retry.",
         code: "QUEUE_TIMEOUT", delivered: false, busy_with: busy,
       });
-    }, timeoutMs + queueGraceMs);
+    }, timeoutMs + grace);
     inFlight.set(id, e);
     studio.queue.deliverOrQueue(cmd);
     return { id, promise };
@@ -401,10 +431,11 @@ export function createBrokerCore({
       row.pending++;
       bySession.set(key, row);
     }
+    ensureCursor(sessionId, studioId);
     const s = registry.getSession(sessionId);
     const cur = s && s.cursor ? s.cursor.get(studioId) ?? 0 : 0;
     const unseen = othersSince(sessionId, studioId, cur).length;
-    if (s && s.cursor) s.cursor.set(studioId, journalHead(studioId));
+    if (s && s.cursor) s.cursor.set(studioId, journalHead());
     const recent = (journals.get(studioId)?.entries || []).slice(-10)
       .map((x) => ({ seq: x.seq, t: x.t, session: { label: x.session.label, tag: x.session.tag }, type: x.type, effect: x.effect, paths: x.paths, ok: x.ok }));
     return {
@@ -532,6 +563,8 @@ export function createBrokerCore({
         }
         clearTimeout(handler.timeout);
         inFlight.delete(id);
+        // A timed-out command's late result: its caller already has TIMEOUT; only the journal learns the outcome.
+        if (handler.timedOut) console.error(`late result for ${id}, op completed plugin-side after its timeout`);
         const failed = !parsed || typeof parsed !== "object" || !!parsed.error || parsed.ok === false;
         if (handler.playSet) registry.settlePlay(handler.studioId, id, playFailed(parsed) ? "fail" : "ok", now());
         record(handler, !failed);
@@ -548,6 +581,8 @@ export function createBrokerCore({
   function sessionTokenOk(req, sessionId) {
     return registry.validateSessionToken(sessionId, (req.headers["x-session-token"] || "").toString());
   }
+  // A session's studio id while that studio exists (a gone one stays on the session for resolveTarget).
+  const existingStudio = (id) => (id && registry.getStudio(id) ? id : null);
 
   function handleSessionPlane(req, res, url, p) {
     const t = now();
@@ -566,6 +601,8 @@ export function createBrokerCore({
         if (registry.tagTaken(b.session_id, t)) {
           return sendJson(res, 409, { error: "session tag in use by another live session", suggested: registry.freeSessionId(t) });
         }
+        // created: this broker had no record of the session (new broker, or it was dropped).
+        const created = !registry.getSession(b.session_id);
         registry.upsertSession({
           sessionId: b.session_id, kind: b.kind, label: b.label, pid: b.pid, cwd: b.cwd,
         }, t);
@@ -576,8 +613,9 @@ export function createBrokerCore({
         idleSince = 0;
         sendJson(res, 200, {
           ok: true, brokerId, session_token: token,
-          paired_studio_id: sess?.pairedStudioId || null,
+          paired_studio_id: existingStudio(sess?.pairedStudioId),
           origin: null, label: sess?.label, tag: sess?.tag,
+          ...(created ? { created: true } : {}),
         });
       });
       return true;
@@ -589,8 +627,11 @@ export function createBrokerCore({
         registry.touchSession(b.session_id, t);
         idleSince = 0;
         const sess = registry.getSession(b.session_id);
+        // The front end mirrors these (C3/C4): its roles and leases on this broker.
         sendJson(res, 200, {
-          ok: true, brokerId, paired_studio_id: sess?.pairedStudioId || null, origin: null,
+          ok: true, brokerId, paired_studio_id: existingStudio(sess?.pairedStudioId), origin: null,
+          joined_studio_id: existingStudio(sess?.joinedStudioId),
+          my_leases: registry.leasesOfSession(b.session_id),
           notices: registry.drainNotices(b.session_id),
         });
       });
@@ -677,8 +718,21 @@ export function createBrokerCore({
       const sess = registry.getSession(sid);
       // The studio resolveTarget would pick without a target: pair, then join. No notices drained.
       let targetId = null, origin = "unpaired";
-      if (sess?.pairedStudioId) { targetId = sess.pairedStudioId; origin = "paired"; }
-      else if (sess?.joinedStudioId) { targetId = sess.joinedStudioId; origin = "joined"; }
+      const extra = {};
+      if (existingStudio(sess?.pairedStudioId)) { targetId = sess.pairedStudioId; origin = "paired"; }
+      else if (existingStudio(sess?.joinedStudioId)) { targetId = sess.joinedStudioId; origin = "joined"; }
+      else {
+        if (sess?.pairedStudioId || sess?.joinedStudioId) extra.note = `the studio you ${sess.pairedStudioId ? "owned" : "joined"} is gone (its Studio closed)`;
+        // No role: show the Studio a second session would share, so it can tell it is there.
+        const live = registry.snapshot(t).studios.filter((s) => s.live);
+        if (live.length === 1) {
+          targetId = live[0].studioId;
+          extra.hint = `studio join studio:"${live[0].label}"`;
+        } else if (live.length > 1) {
+          extra.candidates = live.map((s) => ({ studio_id: s.studioId, label: s.label, owner: s.owner, members: s.members.map(({ label, tag }) => ({ label, tag })) }));
+          extra.hint = 'studio join studio:"<label>" (or studio attach for one nobody owns)';
+        }
+      }
       const base = targetId
         ? getStudioStatus(targetId, t)
         : { pluginConnected: false, msSinceLastPoll: null, queued: 0, inFlight: 0, ready: false, paired: false };
@@ -686,10 +740,12 @@ export function createBrokerCore({
       const you = view ? view.you : { ...registry.who(sid), role: null };
       sendJson(res, 200, {
         ...base, session_id: sid, session_label: sess?.label, origin, you,
+        ...(view && origin === "unpaired" ? { owner: view.owner } : {}),
         members: view ? view.members : [],
         my_leases: view ? view.leases.filter((l) => l.mine) : [],
         play: view ? view.play : null,
         shared: view ? view.shared : false,
+        ...extra,
       });
       return true;
     }
@@ -730,6 +786,7 @@ export function createBrokerCore({
         if (!sessionTokenOk(req, b.session_id)) return sendJson(res, 401, { error: "unauthorized" });
         const sel = registry.resolveTarget(b.session_id, b.target, t);
         if (sel.error) return sendJson(res, 200, sel);
+        if (p === "/session/lease") ensureCursor(b.session_id, sel.studioId);
         sendJson(res, 200, p === "/session/lease"
           ? registry.acquireLeases(b.session_id, sel.studioId, b.paths, b.note, t)
           : registry.releaseLeases(b.session_id, sel.studioId, b.paths, b.force === true, t));
@@ -838,8 +895,9 @@ export function createBrokerCore({
     }
 
     if (req.method === "GET" && p === "/health") {
-      // §4.1: unauthenticated, NO topology counts (no reconnaissance).
-      return sendJson(res, 200, { ok: true, role: "broker", proto: PROTO, brokerId });
+      // §4.1: unauthenticated, NO topology counts (no reconnaissance). features: what
+      // this broker build supports beyond proto (a client of an older broker warns).
+      return sendJson(res, 200, { ok: true, role: "broker", proto: PROTO, brokerId, features: FEATURES });
     }
 
     return dispatch(req, res, url, p);
@@ -848,10 +906,18 @@ export function createBrokerCore({
   // host allowlist rebuilt on listen (port 0 → ephemeral). Until then, the
   // server hasn't accepted connections, so __hosts is populated before any req.
   httpServer.__hosts = null;
+  // Drops (studios, sessions) need a tick even when no plugin polls; broker.mjs
+  // also sweeps for its idle reap, the in-proc broker only has this.
+  let sweepTimer = null;
   httpServer.on("listening", () => {
     const real = httpServer.address().port;
     httpServer.__hosts = makeHostSet("127.0.0.1", real);
+    if (!sweepTimer && sweepMs > 0) {
+      sweepTimer = setInterval(() => runTick(now()), sweepMs);
+      sweepTimer.unref?.();
+    }
   });
+  httpServer.on("close", () => { clearInterval(sweepTimer); sweepTimer = null; });
   attachClientError(httpServer);
 
   return {

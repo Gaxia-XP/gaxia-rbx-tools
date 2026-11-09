@@ -259,6 +259,15 @@ test("destructive writes", () => {
   assert.equal(classify("kit_build", { roots: [{ container: "StarterGui", name: "HUD", replace: true }] }).destructive, true);
   // a destructive command with no path is the whole place
   assert.deepEqual(classify("instance_delete", {}).paths, ["game"]);
+  // B7: writes that change what is below their paths count as destructive (a lease below blocks them)
+  assert.deepEqual(d("mesh", { action: "restore" }), { effect: "write", paths: ["game"], destructive: true, code: false });
+  assert.equal(d("mesh", { action: "restore", paths: ["Workspace.Rock"], force: true }).destructive, true);
+  assert.equal(d("mesh", { action: "restore", ...SAMPLES.mesh.restore }).destructive, false);
+  assert.deepEqual(d("ui", { action: "theme", ...SAMPLES.ui.theme }),
+    { effect: "write", paths: ["ReplicatedStorage", "StarterGui"], destructive: true, code: false });
+  assert.equal(d("ui", { action: "export", ...SAMPLES.ui.export }).destructive, true);
+  assert.equal(d("build", { action: "weld", ...SAMPLES.build.weld }).destructive, true);
+  assert.equal(d("build", { action: "collision", ...SAMPLES.build.collision }).destructive, true);
 });
 
 test("unknown commands are writes to what the generic extractor finds", () => {

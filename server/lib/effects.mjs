@@ -235,8 +235,10 @@ const EFFECTS = {
     const paths = pathsArg(p);
     return paths.length && given(p.name) ? [...paths, child(parentOf(paths[0]), p.name)] : paths;
   }, (p) => p.keep_originals !== true),
-  build_weld: write((p) => [p.root, ...listOf(p.paths)].filter(given)),
-  build_collision: write((p) => (given(p.group) ? pathsArg(p) : [])), // rules alone: place-wide collision groups
+  // Destructive also marks writes that change what is below their paths (a model's
+  // welds, every part's group, every GUI's look): a lease below blocks them too.
+  build_weld: write((p) => [p.root, ...listOf(p.paths)].filter(given), true),
+  build_collision: write((p) => (given(p.group) ? pathsArg(p) : []), (p) => given(p.group)), // rules alone: place-wide collision groups
   build_voxels: write((p) => [under(p.parent ?? "Workspace", p.name)]),
   build_scatter: write((p) => [norm(p.parent ?? "Workspace.Scatter")]),
   build_lint: READ,
@@ -263,6 +265,7 @@ const EFFECTS = {
   ui_theme: {
     effect: (p) => (obj(p.theme) && Object.keys(p.theme).length > 0 ? "write" : "read"),
     paths: fixed("ReplicatedStorage", "StarterGui"), // the UITheme config, and every GUI it restyles
+    destructive: true,
   },
   ui_style: {
     effect: (p) => (given(p.sheet) && styleWrites(p) ? "write" : "read"),
@@ -274,6 +277,7 @@ const EFFECTS = {
   ui_export: {
     effect: (p) => (p.apply === true ? "write" : "read"),
     paths: (p) => [...pathArg(p), given(p.sheet) ? sheetPath(p.sheet) : "ReplicatedStorage.Design"],
+    destructive: true, // moves the looks of the GUI objects below path onto the sheet
   },
 
   // uikit (lib/uikit)
@@ -316,7 +320,7 @@ const EFFECTS = {
   mesh_restore: write((p) => {
     const paths = [...pathArg(p), ...pathsArg(p)];
     return paths.length ? paths : ["game"]; // no paths: every mesh-tool part in the place
-  }),
+  }, (p) => p.force === true || (!given(p.path) && pathsArg(p).length === 0)),
   mesh_publish: write(pathArg),
 
   // view: editor state (camera, selection, markers), shared by everyone

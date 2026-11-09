@@ -19,11 +19,18 @@ export const DEFAULT_THRESHOLDS = Object.freeze({
   CLAIM_TTL_DEFAULT_MS: 60_000,
   CLAIM_TTL_MIN_MS: 5_000,
   CLAIM_TTL_MAX_MS: 600_000,
-  LEASE_IDLE_MS: 600_000,     // env ROBLOX_MCP_LEASE_IDLE_MS (broker.mjs)
+  LEASE_IDLE_MS: 600_000,     // env ROBLOX_MCP_LEASE_IDLE_MS (thresholdsFromEnv)
   SHARED_LINGER_MS: 600_000,  // a studio counts as shared this long after the last 2-session moment
   PLAY_CLEAR_MS: 3_000,       // an x-studio-play: 0 poll this long after play.since clears it
   PLAY_BACKSTOP_MS: 900_000,  // old plugin (no play header): play clears this long after since
+  PLAY_STOP_GRACE_MS: 5_000,  // after a session's stop, x-studio-play: 1 is ignored this long (or until a 0)
 });
+
+/** Thresholds a broker takes from its environment: ROBLOX_MCP_LEASE_IDLE_MS (a positive integer). */
+export function thresholdsFromEnv(env = process.env) {
+  const v = Number(env.ROBLOX_MCP_LEASE_IDLE_MS);
+  return Number.isInteger(v) && v > 0 ? { LEASE_IDLE_MS: v } : {};
+}
 
 const ID_RE = /^[0-9a-fA-F:\-]{8,64}$/;
 const NOTICE_CAP = 20;
@@ -126,9 +133,17 @@ export function createRegistry({
         lastPollAt: t, pairedSessionId: null, legacy, contested: false,
         claim: null, state: "live", queue: queueFactory(studioId),
         members: new Map(), leases: new Map(), play: null, lastSharedAt: -Infinity,
-        playHeaderSeen: false, playSeen: false,
+        playHeaderSeen: false, playSeen: false, playStoppedAt: null,
       };
       studios.set(studioId, st);
+      // The same id is back (a paused window, the legacy id): sessions whose
+      // studio went away still point at it, so they get their role back.
+      for (const s of sessions.values()) {
+        if (s.pairedStudioId === studioId && !st.pairedSessionId) {
+          st.pairedSessionId = s.sessionId;
+          pairs.set(s.sessionId, { sessionId: s.sessionId, studioId, boundAt: t, origin: "restored" });
+        } else if (s.joinedStudioId === studioId) st.members.set(s.sessionId, { sessionId: s.sessionId, joinedAt: t, origin: "restored" });
+      }
     } else {
       st.lastPollAt = t; st.state = "live";
       if (label !== undefined) st.label = cleanLabel(label, "Studio");
@@ -247,7 +262,8 @@ export function createRegistry({
   //   "leave"  full leave: leases, play, claim, pair/membership; MEMBER_LEFT to the others
   //   "demote" owner -> member (keeps leases and play); PAIR_TAKEN to it
   //   "kick"   owner loses the pair (force free); PAIR_FREED to it
-  //   "gone"   the studio is gone; STUDIO_GONE to it
+  //   "gone"   the studio is gone; STUDIO_GONE to it. The session keeps pointing
+  //            at it (resolveTarget: PAIR_/JOIN_TARGET_GONE) until its next join/attach/detach.
   function endRole(sessionId, studioId, reason, t, message) {
     const s = sessions.get(sessionId), st = studios.get(studioId);
     if (!st) {
@@ -270,9 +286,9 @@ export function createRegistry({
       notify(sessionId, "PAIR_FREED", message || `${st.label} was freed; you are no longer its owner`, t);
       return true;
     }
-    if (s) { s.cursor.delete(studioId); if (s.joinedStudioId === studioId) s.joinedStudioId = null; }
+    if (s) { s.cursor.delete(studioId); if (reason !== "gone" && s.joinedStudioId === studioId) s.joinedStudioId = null; }
     if (reason === "gone") {
-      if (st.pairedSessionId === sessionId) dissolvePair(sessionId);
+      if (st.pairedSessionId === sessionId) { st.pairedSessionId = null; pairs.delete(sessionId); }
       st.members.delete(sessionId);
       if (role) notify(sessionId, "STUDIO_GONE", message || `Studio ${st.label} is gone`, t);
       return role !== null;
@@ -293,7 +309,7 @@ export function createRegistry({
     let detached_from = null;
     const hadRole = roleIn(sessionId, st) !== null;
     if (s.pairedStudioId && s.pairedStudioId !== studioId) {
-      detached_from = s.pairedStudioId;
+      if (studios.has(s.pairedStudioId)) detached_from = s.pairedStudioId;
       endRole(sessionId, s.pairedStudioId, "leave", t);
     }
     if (s.joinedStudioId && s.joinedStudioId !== studioId) endRole(sessionId, s.joinedStudioId, "leave", t);
@@ -367,8 +383,8 @@ export function createRegistry({
     // Already paired to each other — idempotent.
     if (S.pairedStudioId === T.studioId && T.pairedSessionId === S.sessionId)
       return null;
-    // Not paired yet (the only 1×1 case that matters).
-    if (S.pairedStudioId === null && T.pairedSessionId === null && !T.contested) {
+    // Not paired yet (the only 1×1 case that matters); a pair to a gone studio counts as none.
+    if ((S.pairedStudioId === null || !studios.has(S.pairedStudioId)) && T.pairedSessionId === null && !T.contested) {
       const { pr } = takeOwnership(S.sessionId, T.studioId, t, "auto");
       return pr;
     }
@@ -407,7 +423,7 @@ export function createRegistry({
       detached_from = p.detached_from ?? null;
     } else if (st.pairedSessionId !== sessionId) {
       if (s.pairedStudioId && s.pairedStudioId !== st.studioId) {
-        detached_from = s.pairedStudioId;
+        if (studios.has(s.pairedStudioId)) detached_from = s.pairedStudioId;
         endRole(sessionId, s.pairedStudioId, "leave", t);
       }
       if (s.joinedStudioId && s.joinedStudioId !== st.studioId) endRole(sessionId, s.joinedStudioId, "leave", t);
@@ -537,12 +553,16 @@ export function createRegistry({
     return { ok: true, pair: pr, ...(detached_from ? { detached_from } : {}) };
   }
 
-  // Panel "disconnect": the owner is demoted to a member (like a steal).
+  // Panel "disconnect": the owner leaves the studio fully (leases, play, claim);
+  // only a steal by another session demotes it to a member.
   function unpairStudio(studioId, t = now()) {
     const st = studios.get(studioId);
     if (!st) return err("UNKNOWN_TARGET", `no studio ${studioId}`);
     const former = st.pairedSessionId;
-    if (former) endRole(former, studioId, "demote", t, `the Studio panel of ${st.label} disconnected you; you stay in it as a member`);
+    if (former) {
+      endRole(former, studioId, "leave", t);
+      notify(former, "PAIR_FREED", `the Studio panel of ${st.label} disconnected you; you no longer work in it`, t);
+    }
     return { ok: true, detached: former !== null, former_session_id: former || null };
   }
 
@@ -559,15 +579,19 @@ export function createRegistry({
       return out;
     }
     const sess = sessions.get(sessionId);
+    // A gone studio: the 1x1 auto-pair still applies, else a typed error with the candidates.
+    const goneRetry = () => { const a = maybeAutoPair(t); return a && a.sessionId === sessionId ? { ok: true, studioId: a.studioId, via: "auto" } : null; };
     if (sess && sess.pairedStudioId) {
       const st = studios.get(sess.pairedStudioId);
       if (st) return { ok: true, studioId: st.studioId, via: "pair", studioState: st.state };
-      return err("PAIR_TARGET_GONE", "your paired studio is gone", { candidates: candidateList(t) });
+      return goneRetry() || err("PAIR_TARGET_GONE", "your paired studio is gone (its Studio closed)",
+        { candidates: candidateList(t), hint: "studio attach or studio join another studio, or studio detach" });
     }
     if (sess && sess.joinedStudioId) {
       const st = studios.get(sess.joinedStudioId);
       if (st) return { ok: true, studioId: st.studioId, via: "join", studioState: st.state };
-      return err("JOIN_TARGET_GONE", "the studio you joined is gone", { candidates: candidateList(t) });
+      return goneRetry() || err("JOIN_TARGET_GONE", "the studio you joined is gone (its Studio closed)",
+        { candidates: candidateList(t), hint: "studio join another studio, or studio detach" });
     }
     const auto = maybeAutoPair(t);
     if (auto && auto.sessionId === sessionId) return { ok: true, studioId: auto.studioId, via: "auto" };
@@ -658,6 +682,9 @@ export function createRegistry({
     const st = studios.get(studioId);
     if (!st || (header !== "0" && header !== "1")) return;
     st.playHeaderSeen = true;
+    // A session just stopped the test: a 1 is Studio still tearing it down, not a new test.
+    if (header === "0") st.playStoppedAt = null;
+    else if (!st.play && st.playStoppedAt != null && t - st.playStoppedAt < TH.PLAY_STOP_GRACE_MS) return;
     st.playSeen = header === "1";
     if (header === "1" && !st.play) st.play = { sessionId: null, kind: "start", since: t, prev: null, cmdId: null };
     else if (header === "0" && st.play && !st.play.cmdId && t - st.play.since > TH.PLAY_CLEAR_MS) st.play = null;
@@ -686,11 +713,12 @@ export function createRegistry({
     const out = { ok: true, effect: c.effect, paths: c.paths, notices: [], playSet: false };
     if (fanout && (c.effect.startsWith("play_") || c.effect === "undo"))
       return err("FANOUT_NOT_ALLOWED", `${type} cannot go to every studio at once; pass one studio_target`);
-    if (c.effect === "read") return out;
+    // Reads too: a command to a Studio that does not poll would only wait out its queue budget.
     const idle = t - st.lastPollAt;
     if (idle >= TH.PLUGIN_STALE_MS && !hasInFlight(studioId))
       return err("STUDIO_STALE", `${st.label} has not polled for ${Math.round(idle / 1000)} s: its Studio plugin is not running (window closed, paused, or busy)`,
         { studio_id: studioId, label: st.label, ms_since_last_poll: idle });
+    if (c.effect === "read") return out;
 
     const play = currentPlay(st, t);
     const playHolder = play && play.sessionId && play.sessionId !== sessionId && liveSession(play.sessionId, t) ? play.sessionId : null;
@@ -698,8 +726,9 @@ export function createRegistry({
       { held_by: who(playHolder), since: play.since });
     if (c.effect === "play_start" || c.effect === "play_run") {
       if (playHolder) return owned();
-      // Free, or held by a session that is gone: take it (prev restores it on failure).
-      if (!play || (play.sessionId && play.sessionId !== sessionId)) {
+      // Free, ownerless (started in Studio), or held by a session that is gone:
+      // take it (prev restores it on failure).
+      if (!play || play.sessionId !== sessionId) {
         st.play = { sessionId, kind: c.effect === "play_run" ? "run" : "start", since: t, prev: play, cmdId };
         out.playSet = true;
       }
@@ -708,6 +737,7 @@ export function createRegistry({
     if (c.effect === "play_stop") {
       if (playHolder) return owned();
       st.play = null; // control commands have no result: clear at enqueue
+      st.playStoppedAt = t;
       return out;
     }
 
@@ -763,7 +793,11 @@ export function createRegistry({
     if (!st) return;
     const msg = `Studio ${st.label} was split in two (two windows shared its id); check studio status`;
     if (st.pairedSessionId) notify(st.pairedSessionId, "STUDIO_GONE", msg, t);
-    for (const id of [...st.members.keys()]) endRole(id, studioId, "gone", t, msg);
+    for (const id of [...st.members.keys()]) {
+      endRole(id, studioId, "gone", t, msg);
+      const m = sessions.get(id);
+      if (m && m.joinedStudioId === studioId) m.joinedStudioId = null; // the studio is still there
+    }
     st.leases.clear();
     st.play = null;
   }
@@ -861,10 +895,25 @@ export function createRegistry({
     };
   }
 
+  // Every (session, studio) role of studios that exist (broker-core seeds D8 cursors from it).
+  function roleHolders() {
+    const out = [];
+    for (const st of studios.values()) for (const sessionId of roleIds(st)) out.push({ sessionId, studioId: st.studioId });
+    return out;
+  }
+
+  // All leases a session holds, live or not, in every studio (the heartbeat's my_leases).
+  function leasesOfSession(sessionId) {
+    const out = [];
+    for (const st of studios.values()) for (const l of leasesOf(sessionId, st)) out.push({ studio_id: st.studioId, path: l.path, note: l.note });
+    return out;
+  }
+
   return {
     // accessors
     getSession: (id) => sessions.get(id) || null,
     getStudio: (id) => studios.get(id) || null,
+    roleHolders, leasesOfSession,
     // lifecycle
     upsertSession, upsertStudio, touchSession, touchStudio,
     mintSessionToken, validateSessionToken,
