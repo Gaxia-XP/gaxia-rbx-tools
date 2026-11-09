@@ -19,12 +19,13 @@
  * BROKER_TOKEN_PATH constants resolve inside the sandbox — the real per-user
  * Roblox-MCP dir is never touched.
  */
-import { test, before, after } from "node:test";
+import { test, before, after, mock } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
 import net from "node:net";
 import { spawn } from "node:child_process";
-import { mkdtempSync, rmSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, existsSync, readFileSync, writeFileSync, readdirSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -35,6 +36,9 @@ const SANDBOX = mkdtempSync(join(tmpdir(), "rbxmcp-bc-"));
 process.env.LOCALAPPDATA = SANDBOX;
 // Make sure no stray token from the real env forces auth in the election tests.
 delete process.env.ROBLOX_MCP_TOKEN;
+// Tests run inside Claude Code: per-cwd ids are the default here.
+delete process.env.CLAUDE_CODE_SESSION_ID;
+delete process.env.ROBLOX_MCP_SESSION_NAME;
 process.env.ROBLOX_MCP_ALLOW_TOKENLESS = "1"; // tokenless election in tests
 
 const mod = await import("../lib/broker-client.mjs");
@@ -51,6 +55,9 @@ const CLIENT_URL = new URL("../lib/broker-client.mjs", import.meta.url).href;
 after(() => { try { rmSync(SANDBOX, { recursive: true, force: true }); } catch {} });
 
 // ── helpers ──────────────────────────────────────────────────────────────
+// A real-clock delay (captured before any test mocks setTimeout).
+const realSetTimeout = setTimeout;
+const delayReal = (ms) => new Promise((r) => realSetTimeout(r, ms));
 // GET /health JSON from a port.
 function getHealth(port) {
   return new Promise((resolve, reject) => {
@@ -652,4 +659,226 @@ test("watchdog transport injection: submit/submitTo/fanoutSubmit budget payload.
     assert.equal(seen[4].target, "all");
     assert.equal(seen[5].payload.timeout_s, undefined); // control path untouched
   } finally { fake.close(); }
+});
+
+// ───────────────────────────────────────────────────────────────────────────
+// Shared Studio (spec 2026-11-09 §2a, §6): identity, session ops, notices,
+// HTTP budget, BROKER_TIMEOUT, replay after a broker restart.
+// ───────────────────────────────────────────────────────────────────────────
+const { defaultLabel, HANDLES, appendNotices, submitHttpTimeout, rewriteSessionId } = mod;
+
+test("loadOrMintSessionId: keyed by CLAUDE_CODE_SESSION_ID when set, per-cwd otherwise", () => {
+  const a = loadOrMintSessionId("C:/fake/shared", "cs-session-one");
+  const b = loadOrMintSessionId("C:/fake/shared", "cs-session-two");
+  const a2 = loadOrMintSessionId("C:/fake/elsewhere", "cs-session-one");
+  assert.notEqual(a, b, "two Claude sessions in one folder get different ids");
+  assert.equal(a, a2, "one Claude session keeps its id across folders");
+  const files = readdirSync(SESSION_DIR);
+  const csFile = `session-cs-${createHash("sha256").update("cs-session-one").digest("hex").slice(0, 16)}.json`;
+  assert.ok(files.includes(csFile), `persisted as ${csFile}`);
+  // Unset (or blank) keeps the old per-cwd file.
+  const c = loadOrMintSessionId("C:/fake/shared", "");
+  assert.equal(loadOrMintSessionId("C:/fake/shared", "  "), c);
+  assert.notEqual(c, a);
+  // A 409 `suggested` id rewrites the same keyed file.
+  rewriteSessionId("C:/fake/shared", "11111111-2222-3333-4444-555555555555", "cs-session-two");
+  assert.equal(loadOrMintSessionId("C:/fake/shared", "cs-session-two"), "11111111-2222-3333-4444-555555555555");
+});
+
+test("defaultLabel: '<folder> · <Handle>' from a fixed ASCII list; ROBLOX_MCP_SESSION_NAME overrides", () => {
+  assert.equal(HANDLES.length, 64);
+  assert.equal(new Set(HANDLES).size, 64);
+  for (const h of HANDLES) assert.match(h, /^[A-Z][a-z]+$/);
+  const one = defaultLabel({ cwd: "C:/dev/roblox-mcp", csId: "cs-1", sessionId: "s-1", name: "" });
+  assert.match(one, /^roblox-mcp \u00b7 [A-Z][a-z]+$/);
+  assert.ok(HANDLES.includes(one.split(" \u00b7 ")[1]));
+  assert.equal(defaultLabel({ cwd: "C:/x/roblox-mcp", csId: "cs-1", sessionId: "other", name: "" }), one, "handle follows the Claude session id");
+  const handles = new Set(Array.from({ length: 40 }, (_, i) => defaultLabel({ cwd: "/p", csId: "", sessionId: `sid-${i}`, name: "" })));
+  assert.ok(handles.size > 10, "without CLAUDE_CODE_SESSION_ID the broker session id picks the handle");
+  assert.equal(defaultLabel({ cwd: "/p", csId: "cs-1", name: "  HUD UI " }), "HUD UI");
+});
+
+test("submitHttpTimeout: 2*timeoutMs + 130000", () => {
+  assert.equal(submitHttpTimeout(30_000), 190_000);
+  assert.equal(submitHttpTimeout(0), 130_000);
+});
+
+test("appendNotices: merges into a JSON object result once, else a trailing text block", () => {
+  const r = { content: [{ type: "text", text: JSON.stringify({ ok: true, notices: ["A: x"] }) }] };
+  const out = appendNotices(r, [{ code: "A", message: "x" }, { code: "B", message: "y" }, "C"]);
+  assert.deepEqual(JSON.parse(out.content[0].text), { ok: true, notices: ["A: x", "B: y", "C"] });
+  assert.equal(appendNotices(r, []), r, "no notices leaves the result untouched");
+  const err = { content: [{ type: "text", text: "boom" }], isError: true };
+  const out2 = appendNotices(err, [{ code: "B", message: "y" }]);
+  assert.equal(out2.isError, true);
+  assert.equal(out2.content[0].text, "boom");
+  assert.deepEqual(JSON.parse(out2.content[1].text), { notices: ["B: y"] });
+  const img = { content: [{ type: "text", text: "[1,2]" }, { type: "image", data: "x", mimeType: "image/png" }] };
+  assert.equal(appendNotices(img, ["N"]).content.length, 3, "an array result keeps its blocks and gains one");
+});
+
+// A fake broker that records every request; `state` steers its answers.
+async function fakeBroker(state) {
+  const seen = [];
+  const server = http.createServer((rq, rs) => {
+    let data = "";
+    rq.on("data", (c) => (data += c));
+    rq.on("end", () => {
+      const body = data ? JSON.parse(data) : null;
+      const url = rq.url;
+      seen.push({ method: rq.method, url, body, headers: rq.headers });
+      rs.setHeader("content-type", "application/json");
+      const send = (j) => rs.end(JSON.stringify(j));
+      if (url === "/health") return send({ ok: true, role: "broker", proto: 1, brokerId: state.brokerId });
+      if (url === "/fe/register") return send({ ok: true, session_token: "st", brokerId: state.brokerId, label: body.label, tag: "a1b2c3" });
+      if (url === "/fe/heartbeat") {
+        const notices = state.notices || [];
+        state.notices = [];
+        return send({ ok: true, brokerId: state.brokerId, notices });
+      }
+      if (url === "/session/submit") {
+        if (state.hangSubmit) { state.onSubmit?.(); return undefined; } // never answers
+        return send({ ok: true });
+      }
+      if (url === "/session/join") return send({ ok: true, studio_id: "S1", role: "member" });
+      if (url === "/session/rename") return send({ ok: true, label: body.label, tag: "a1b2c3" });
+      if (url === "/session/lease") {
+        const taken = (state.taken || []).find((p) => body.paths.includes(p));
+        if (taken) return send({ error: "LEASE_CONFLICT", code: "LEASE_CONFLICT", conflicts: [{ path: taken, held_by: { label: "Other", tag: "ffffff" }, lease_path: taken }] });
+        return send({ ok: true, studio_id: "S1" });
+      }
+      if (url === "/session/release") return send({ ok: true, released: body.paths || [] });
+      if (url === "/session/unpair") return send({ ok: true });
+      if (url.startsWith("/session/who")) return send({ studio_id: "S1", you: { label: "x", tag: "a1b2c3", role: "member" } });
+      return send({ ok: true });
+    });
+  });
+  const port = await freePort();
+  await new Promise((r) => server.listen(port, "127.0.0.1", r));
+  return { port, seen, close: () => { server.closeAllConnections(); server.close(); } };
+}
+
+test("shared-Studio ops hit the session plane; register's label and tag are kept", async () => {
+  const state = { brokerId: "fb-1" };
+  const fb = await fakeBroker(state);
+  const client = await ensureBroker({ port: fb.port, host: "127.0.0.1", authToken: "", brandPrefix: "[t]", sessionId: "5ee5ee00-0000-0000-0000-000000000001" });
+  try {
+    await client.register();
+    const reg = fb.seen.find((s) => s.url === "/fe/register");
+    assert.match(reg.body.label, / \u00b7 [A-Z][a-z]+$/, "default label is '<folder> · <Handle>'");
+    assert.equal(client.tag, "a1b2c3");
+    assert.equal(client.label, reg.body.label);
+
+    assert.equal((await client.joinStudio("Place1")).role, "member");
+    assert.equal((await client.renameSession("HUD UI")).label, "HUD UI");
+    assert.equal(client.label, "HUD UI");
+    assert.equal((await client.leasePaths(["Workspace.A"], "arena", undefined)).ok, true);
+    assert.deepEqual((await client.releaseLeases(["Workspace.A"], true, "S1")).released, ["Workspace.A"]);
+    assert.equal((await client.who("Place 1")).you.role, "member");
+    const by = (u) => fb.seen.find((s) => s.url.startsWith(u));
+    assert.deepEqual(by("/session/join").body, { session_id: client.sessionId, target: "Place1" });
+    assert.deepEqual(by("/session/rename").body, { session_id: client.sessionId, label: "HUD UI" });
+    assert.deepEqual(by("/session/lease").body, { session_id: client.sessionId, paths: ["Workspace.A"], note: "arena" });
+    assert.deepEqual(by("/session/release").body, { session_id: client.sessionId, target: "S1", paths: ["Workspace.A"], force: true });
+    const w = by("/session/who");
+    assert.equal(w.method, "GET");
+    assert.equal(w.url, "/session/who?target=Place%201");
+    assert.equal(w.headers["x-session-id"], client.sessionId);
+  } finally {
+    client.stopHeartbeat();
+    fb.close();
+  }
+});
+
+test("heartbeat notices are buffered (cap 20) and drained once", async () => {
+  const state = { brokerId: "fb-2" };
+  const fb = await fakeBroker(state);
+  const client = await ensureBroker({ port: fb.port, host: "127.0.0.1", authToken: "", brandPrefix: "[t]", sessionId: "5ee5ee00-0000-0000-0000-000000000002" });
+  try {
+    state.notices = [{ t: 1, code: "MEMBER_JOINED", message: "HUD UI #a1b2c3 joined" }];
+    await client.heartbeat();
+    assert.deepEqual(client.drainNotices().map((n) => n.code), ["MEMBER_JOINED"]);
+    assert.deepEqual(client.drainNotices(), []);
+    state.notices = Array.from({ length: 25 }, (_, i) => ({ t: i, code: `N${i}`, message: "m" }));
+    await client.heartbeat();
+    const got = client.drainNotices();
+    assert.equal(got.length, 20);
+    assert.equal(got[0].code, "N5", "the oldest are dropped");
+  } finally {
+    client.stopHeartbeat();
+    fb.close();
+  }
+});
+
+test("a client-side submit timeout is BROKER_TIMEOUT, delivered unknown, never 'rerun'", async () => {
+  const state = { brokerId: "fb-3", hangSubmit: true };
+  const fb = await fakeBroker(state);
+  const client = await ensureBroker({ port: fb.port, host: "127.0.0.1", authToken: "", brandPrefix: "[t]", sessionId: "5ee5ee00-0000-0000-0000-000000000003" });
+  await client.register();
+  const arrived = new Promise((r) => { state.onSubmit = r; });
+  mock.timers.enable({ apis: ["setTimeout"] });
+  try {
+    let settled = false;
+    const p = client.submit("get_tree", {}, 1_000).then((r) => { settled = true; return r; });
+    await arrived;
+    mock.timers.tick(submitHttpTimeout(1_000) - 1);
+    await delayReal(50);
+    assert.equal(settled, false, "still waiting just before 2*timeout + 130 s");
+    mock.timers.tick(1);
+    const r = await p;
+    assert.equal(r.code, "BROKER_TIMEOUT");
+    assert.equal(r.delivered, "unknown");
+    assert.match(r.hint, /studio who/);
+    assert.doesNotMatch(JSON.stringify(r), /rerun/i);
+  } finally {
+    mock.timers.reset();
+    client.stopHeartbeat();
+    fb.close();
+  }
+});
+
+test("after a broker restart the client replays name, join and leases, and queues notices", async () => {
+  const state = { brokerId: "fb-4a" };
+  const fb = await fakeBroker(state);
+  const client = await ensureBroker({ port: fb.port, host: "127.0.0.1", authToken: "", brandPrefix: "[t]", sessionId: "5ee5ee00-0000-0000-0000-000000000004" });
+  try {
+    await client.register();
+    await client.renameSession("HUD UI");
+    await client.joinStudio("Place1");
+    await client.leasePaths(["Workspace.A", "Workspace.B"], "hud", undefined);
+    client.drainNotices();
+
+    // The broker restarts; Workspace.B is now someone else's.
+    state.brokerId = "fb-4b";
+    state.taken = ["Workspace.B"];
+    const mark = fb.seen.length;
+    await client.heartbeat();
+    await client.submit("get_tree", {}, 1_000); // waits for the replay
+    const after = fb.seen.slice(mark).map((s) => s.url);
+    assert.deepEqual(after.filter((u) => u !== "/fe/heartbeat"),
+      ["/fe/register", "/session/join", "/session/lease", "/session/lease", "/session/submit"]);
+    const reg = fb.seen.slice(mark).find((s) => s.url === "/fe/register");
+    assert.equal(reg.body.label, "HUD UI", "the chosen name rides the new register");
+    const join = fb.seen.slice(mark).find((s) => s.url === "/session/join");
+    assert.equal(join.body.target, "S1", "rejoins the studio the broker resolved");
+    const leases = fb.seen.slice(mark).filter((s) => s.url === "/session/lease").map((s) => s.body);
+    assert.deepEqual(leases.map((b) => [b.paths, b.note, b.target]), [[["Workspace.A"], "hud", "S1"], [["Workspace.B"], "hud", "S1"]]);
+    const notes = client.drainNotices();
+    assert.deepEqual(notes.map((n) => n.code), ["BROKER_RESTARTED", "LEASE_LOST"]);
+    assert.match(notes[0].message, /restored name "HUD UI", join S1, 1 lease/);
+    assert.equal(notes[1].path, "Workspace.B");
+    assert.deepEqual(notes[1].held_by, { label: "Other", tag: "ffffff" });
+
+    // Self-detach leaves: the next restart has nothing to rejoin.
+    await client.detachStudio();
+    state.brokerId = "fb-4c";
+    const mark2 = fb.seen.length;
+    await client.heartbeat();
+    await client.who();
+    assert.deepEqual(fb.seen.slice(mark2).map((s) => s.url).filter((u) => u !== "/fe/heartbeat"), ["/fe/register", "/session/who"]);
+    assert.deepEqual(client.drainNotices().map((n) => n.code), ["BROKER_RESTARTED"]);
+  } finally {
+    client.stopHeartbeat();
+    fb.close();
+  }
 });

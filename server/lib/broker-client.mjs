@@ -29,7 +29,7 @@ import http from "node:http";
 import { spawn } from "node:child_process";
 import { randomUUID, randomBytes, createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync, openSync } from "node:fs";
-import { join, dirname } from "node:path";
+import { join, dirname, basename } from "node:path";
 import { fileURLToPath } from "node:url";
 // redactHeaders is imported to keep the Task-1 lib in this file's dependency
 // graph (parity with the broker's logging surface); the FE client logs nothing
@@ -63,19 +63,88 @@ const HEALTH_TIMEOUT_MS = 1_500;
 const FE_HEARTBEAT_MS = 10_000;    // §3.6 free-running cadence
 const REELECT_JITTER_MS = 250;     // random 0–250ms before a re-election, so orphans don't stampede
 const BROKER_GONE = new Set(["ECONNREFUSED", "ECONNRESET"]); // the broker died, not just slow
+const HTTP_TIMEOUT = "HTTP_TIMEOUT";
+const NOTICE_CAP = 20;
 
 const delay = (ms) => new Promise((r) => setTimeout(r, ms));
 
-// ── Per-cwd, persisted session_id ──
-// %LOCALAPPDATA%/Roblox-MCP/sessions/session-<sha256(cwd).16>.json
-function sessionFileFor(cwd) {
-  const key = createHash("sha256").update(cwd).digest("hex").slice(0, 16);
-  return join(SESSION_DIR, `session-${key}.json`);
+// HTTP budget for a command: queue wait + delivery + slack (spec §6.3).
+export const submitHttpTimeout = (timeoutMs) => 2 * timeoutMs + 130_000;
+
+// A failed command round-trip. A client-side timeout may still run in Studio,
+// so it never says "rerun".
+function submitFailure(err) {
+  if (err && err.code === HTTP_TIMEOUT) {
+    return {
+      error: "the broker did not answer in time; the command may still be running in Studio",
+      code: "BROKER_TIMEOUT", delivered: "unknown", hint: "check studio who before retrying",
+    };
+  }
+  return { error: "broker connection lost; check studio status before retrying", code: "NO_BROKER" };
 }
 
-export function loadOrMintSessionId(cwd = process.cwd()) {
+// ── Notices (spec §6.2) ──
+const noticeText = (n) => {
+  if (typeof n === "string") return n;
+  if (!n || typeof n !== "object") return String(n);
+  return n.message ? `${n.code}: ${n.message}` : String(n.code);
+};
+
+/**
+ * Append buffered notices to an MCP tool result: a JSON-object text result gets
+ * a `notices` key (concat + dedupe with an existing one), anything else gets a
+ * trailing text block. Returns the result unchanged when there are none.
+ */
+export function appendNotices(result, notices) {
+  if (!notices || notices.length === 0 || !result) return result;
+  const lines = notices.map(noticeText);
+  const content = Array.isArray(result.content) ? result.content : [];
+  const first = content[0];
+  if (first && first.type === "text") {
+    let v = null;
+    try { v = JSON.parse(first.text); } catch { v = null; }
+    if (v && typeof v === "object" && !Array.isArray(v)) {
+      const prev = v.notices === undefined ? [] : Array.isArray(v.notices) ? v.notices.map(noticeText) : [noticeText(v.notices)];
+      v.notices = [...new Set([...prev, ...lines])];
+      return { ...result, content: [{ ...first, text: JSON.stringify(v) }, ...content.slice(1)] };
+    }
+  }
+  return { ...result, content: [...content, { type: "text", text: JSON.stringify({ notices: [...new Set(lines)] }) }] };
+}
+
+// ── Persisted session_id ──
+// Keyed by the Claude Code session when CLAUDE_CODE_SESSION_ID is set
+// (session-cs-<sha256(id).16>.json), so two sessions in one folder differ;
+// otherwise per cwd (session-<sha256(cwd).16>.json).
+const sha16 = (s) => createHash("sha256").update(s).digest("hex").slice(0, 16);
+const claudeSessionId = (v = process.env.CLAUDE_CODE_SESSION_ID) => (typeof v === "string" ? v.trim() : "");
+function sessionFileFor(cwd, csId) {
+  const id = claudeSessionId(csId);
+  return join(SESSION_DIR, id ? `session-cs-${sha16(id)}.json` : `session-${sha16(cwd)}.json`);
+}
+
+// Default session label: "<folder> · <Handle>", the handle hashed from the
+// Claude Code session id (else the broker session id).
+export const HANDLES = [
+  "Otter", "Badger", "Falcon", "Heron", "Lynx", "Marten", "Panda", "Raven",
+  "Seal", "Tiger", "Walrus", "Yak", "Zebra", "Bison", "Camel", "Dingo",
+  "Eagle", "Ferret", "Gecko", "Hare", "Ibis", "Jackal", "Koala", "Lemur",
+  "Moose", "Newt", "Ocelot", "Puffin", "Quail", "Robin", "Shrew", "Toucan",
+  "Viper", "Wombat", "Fox", "Owl", "Crane", "Swan", "Wolf", "Bear",
+  "Hawk", "Mole", "Mink", "Orca", "Puma", "Kiwi", "Llama", "Gull",
+  "Finch", "Stork", "Tapir", "Okapi", "Egret", "Dove", "Lark", "Wren",
+  "Crow", "Frog", "Toad", "Crab", "Squid", "Eel", "Moth", "Bee",
+];
+export function defaultLabel({ cwd = process.cwd(), csId = claudeSessionId(), sessionId = "", name = process.env.ROBLOX_MCP_SESSION_NAME } = {}) {
+  if (typeof name === "string" && name.trim()) return name.trim();
+  const seed = claudeSessionId(csId) || sessionId;
+  const handle = HANDLES[createHash("sha256").update(seed).digest().readUInt32BE(0) % HANDLES.length];
+  return `${basename(cwd) || cwd} · ${handle}`;
+}
+
+export function loadOrMintSessionId(cwd = process.cwd(), csId = claudeSessionId()) {
   if (!existsSync(SESSION_DIR)) mkdirSync(SESSION_DIR, { recursive: true });
-  const file = sessionFileFor(cwd);
+  const file = sessionFileFor(cwd, csId);
   if (existsSync(file)) {
     try {
       const j = JSON.parse(readFileSync(file, "utf8"));
@@ -90,9 +159,9 @@ export function loadOrMintSessionId(cwd = process.cwd()) {
 }
 
 /** Rewrite the persisted id (used when the broker hands back a `suggested` id on 409). */
-export function rewriteSessionId(cwd, session_id) {
+export function rewriteSessionId(cwd, session_id, csId = claudeSessionId()) {
   if (!existsSync(SESSION_DIR)) mkdirSync(SESSION_DIR, { recursive: true });
-  const file = sessionFileFor(cwd);
+  const file = sessionFileFor(cwd, csId);
   try {
     writeFileSync(file, JSON.stringify({ session_id, created: new Date().toISOString(), cwd }), { mode: 0o600 });
   } catch { /* best-effort */ }
@@ -144,7 +213,11 @@ function httpJson({ port, host, method = "GET", path, headers = {}, body, timeou
         });
       }
     );
-    const t = setTimeout(() => { req.destroy(new Error("http timeout")); }, timeoutMs);
+    const t = setTimeout(() => {
+      const e = new Error("http timeout");
+      e.code = HTTP_TIMEOUT;
+      req.destroy(e);
+    }, timeoutMs);
     req.on("close", () => clearTimeout(t));
     req.on("error", reject);
     if (payload !== undefined) req.write(payload);
@@ -228,6 +301,18 @@ function makeRemoteClient({ port, host, authToken, sessionId, brokerId, httpServ
   let generation = 0;    // bumped per re-election, so a late failure doesn't elect twice
   let recovering = null; // the in-flight re-election, shared by concurrent callers
   const cwd = process.cwd();
+  // Shared-Studio state this session set up, replayed on a new broker (§6.3).
+  let registeredBrokerId = null; // broker of the last successful register
+  let myLabel = null, myTag = null;
+  let chosenName = null;         // from studio name
+  let joined = null;             // { target } from studio join
+  let leases = [];               // [{ path, note, studio }] from studio lease
+  let replaying = null;          // the in-flight replay; public calls wait for it
+  const notices = [];
+  const pushNotices = (list) => {
+    for (const n of list) notices.push(n);
+    if (notices.length > NOTICE_CAP) notices.splice(0, notices.length - NOTICE_CAP);
+  };
   const baseHeaders = () => {
     const h = {};
     if (authToken) h["x-mcp-token"] = authToken;
@@ -241,7 +326,7 @@ function makeRemoteClient({ port, host, authToken, sessionId, brokerId, httpServ
       port, host, method: "POST", path: "/fe/register", headers: baseHeaders(),
       body: {
         session_id: sessionId, kind: "roblox",
-        label: process.env.ROBLOX_MCP_SESSION_NAME || cwd, pid: process.pid, cwd,
+        label: chosenName || defaultLabel({ cwd, sessionId }), pid: process.pid, cwd,
         target: process.env.ROBLOX_MCP_TARGET || undefined,
       },
     });
@@ -254,7 +339,47 @@ function makeRemoteClient({ port, host, authToken, sessionId, brokerId, httpServ
     if (!r.json || r.json.ok !== true) throw new Error(`register failed: ${r.status} ${r.raw}`);
     sessionToken = r.json.session_token || "";
     currentBrokerId = r.json.brokerId || currentBrokerId;
+    if (typeof r.json.label === "string") myLabel = r.json.label;
+    if (typeof r.json.tag === "string") myTag = r.json.tag;
+    // A new broker lost our join and leases: restore them before the next call.
+    // The name rode this register's label.
+    if (registeredBrokerId && currentBrokerId !== registeredBrokerId) {
+      const p = replay().catch(() => {}).finally(() => { if (replaying === p) replaying = null; });
+      replaying = p;
+    }
+    registeredBrokerId = currentBrokerId;
     return r.json;
+  }
+
+  async function replay() {
+    const done = [];
+    const lost = [];
+    if (chosenName) done.push(`name "${myLabel || chosenName}"`);
+    if (joined) {
+      const r = await call(() => ({ method: "POST", path: "/session/join", headers: baseHeaders(), body: { session_id: sessionId, target: joined.target } }), true)
+        .catch(() => ({ json: null }));
+      if (r.json && r.json.ok) done.push(`join ${joined.target}`);
+      else lost.push(`join ${joined.target} (${(r.json && r.json.code) || "no answer"})`);
+    }
+    const kept = [];
+    const leaseLost = [];
+    for (const l of leases) {
+      const r = await call(() => ({
+        method: "POST", path: "/session/lease", headers: baseHeaders(),
+        body: { session_id: sessionId, target: l.studio || undefined, paths: [l.path], note: l.note },
+      }), true).catch(() => ({ json: null }));
+      if (r.json && r.json.ok) { kept.push(l); continue; }
+      const c = r.json && Array.isArray(r.json.conflicts) ? r.json.conflicts[0] : null;
+      const held = c && c.held_by ? `${c.held_by.label} #${c.held_by.tag}` : (r.json && r.json.code) || "no answer";
+      leaseLost.push({ t: Date.now(), code: "LEASE_LOST", path: l.path, held_by: c ? c.held_by : null, message: `${l.path} (now ${held})` });
+    }
+    leases = kept;
+    if (kept.length) done.push(`${kept.length} lease(s)`);
+    const message = "the Studio broker restarted" +
+      (done.length ? `; restored ${done.join(", ")}` : "") +
+      (lost.length ? `; could not restore ${lost.join(", ")}` : "") +
+      "; playtest ownership and other sessions' state were reset";
+    pushNotices([{ t: Date.now(), code: "BROKER_RESTARTED", message }, ...leaseLost]);
   }
 
   // Lazily register before the first token-gated call so callers can `submit`
@@ -287,14 +412,17 @@ function makeRemoteClient({ port, host, authToken, sessionId, brokerId, httpServ
   // One session-plane round-trip. `build` returns the request options and is
   // called per attempt, so a retry carries the new port, token, and session id.
   // A broker that is gone (refused or reset) triggers one re-election + retry.
-  async function call(build) {
+  // `internal` (the replay itself) skips waiting for a replay in progress.
+  async function call(build, internal = false) {
     const seen = generation;
     try {
+      if (!internal && replaying) await replaying;
       await ensureRegistered();
       return await httpJson({ port, host, ...build() });
     } catch (err) {
       if (!BROKER_GONE.has(err && err.code)) throw err;
       await recover(seen);
+      if (!internal && replaying) await replaying;
       return httpJson({ port, host, ...build() });
     }
   }
@@ -302,30 +430,33 @@ function makeRemoteClient({ port, host, authToken, sessionId, brokerId, httpServ
   async function heartbeat() {
     const r = await call(() => ({ method: "POST", path: "/fe/heartbeat", headers: baseHeaders(), body: { session_id: sessionId } }));
     if (r.status === 401) { await register(); return heartbeat(); }
+    if (r.json && Array.isArray(r.json.notices)) pushNotices(r.json.notices);
     if (r.json && r.json.brokerId && r.json.brokerId !== currentBrokerId) { await register(); }
     return r.json || { ok: false };
   }
 
+  // One command round-trip to /session/submit (submit, submitTo, submitControl).
+  async function submitBody(body, timeoutMs) {
+    try {
+      const r = await call(() => ({
+        method: "POST", path: "/session/submit", headers: baseHeaders(),
+        body: { session_id: sessionId, ...body, timeout_ms: timeoutMs },
+        timeoutMs: submitHttpTimeout(timeoutMs),
+      }));
+      return r.json == null ? submitFailure(null) : r.json;
+    } catch (err) {
+      return submitFailure(err);
+    }
+  }
+
   async function submitTo(studioId, type, payload, timeoutMs = 30_000) {
     payload = watchdogBudget(payload, timeoutMs); // anti-wedge (see http-bridge.watchdogBudget)
-    const r = await call(() => ({
-      method: "POST", path: "/session/submit", headers: baseHeaders(),
-      body: { session_id: sessionId, type, payload, target: studioId, timeout_ms: timeoutMs },
-      timeoutMs: timeoutMs + 5_000,
-    })).catch(() => ({ json: null }));
-    if (r.json == null) return { error: "broker connection lost — retried; rerun the tool", code: "NO_BROKER" };
-    return r.json;
+    return submitBody({ type, payload, target: studioId }, timeoutMs);
   }
 
   async function submit(type, payload, timeoutMs = 30_000) {
     payload = watchdogBudget(payload, timeoutMs); // anti-wedge (see http-bridge.watchdogBudget)
-    const r = await call(() => ({
-      method: "POST", path: "/session/submit", headers: baseHeaders(),
-      body: { session_id: sessionId, type, payload, timeout_ms: timeoutMs },
-      timeoutMs: timeoutMs + 5_000,
-    })).catch(() => ({ json: null }));
-    if (r.json == null) return { error: "broker connection lost — retried; rerun the tool", code: "NO_BROKER" };
-    return r.json;
+    return submitBody({ type, payload }, timeoutMs);
   }
 
   // ── Control queue (C3) — start_stop_play{stop} → __stop_play, non-blocking ──
@@ -338,25 +469,15 @@ function makeRemoteClient({ port, host, authToken, sessionId, brokerId, httpServ
   // commands (__stop_play/__assign_studio_id) run in the plugin's control loop,
   // whose handlers are non-yielding one-liners and are never watched.
   async function submitControl(target, type, payload, timeoutMs = 30_000) {
-    const r = await call(() => ({
-      method: "POST", path: "/session/submit", headers: baseHeaders(),
-      body: { session_id: sessionId, type, payload, target: target || undefined, control: true, timeout_ms: timeoutMs },
-      timeoutMs: timeoutMs + 5_000,
-    })).catch(() => ({ json: null }));
-    if (r.json == null) return { error: "broker connection lost — retried; rerun the tool", code: "NO_BROKER" };
-    return r.json;
+    return submitBody({ type, payload, target: target || undefined, control: true }, timeoutMs);
   }
 
   // ── Fan-out (target:"all") — broker-core resolves { fanout, results, ok, failed } ──
   async function fanoutSubmit(type, payload, timeoutMs = 30_000) {
     payload = watchdogBudget(payload, timeoutMs); // anti-wedge (see http-bridge.watchdogBudget)
-    const r = await call(() => ({
-      method: "POST", path: "/session/submit", headers: baseHeaders(),
-      body: { session_id: sessionId, type, payload, target: "all", timeout_ms: timeoutMs },
-      timeoutMs: timeoutMs + 5_000,
-    })).catch(() => ({ json: null }));
-    if (r.json == null) return { fanout: true, results: [], ok: 0, failed: 0, error: "broker connection lost", code: "NO_BROKER" };
-    return r.json;
+    const r = await submitBody({ type, payload, target: "all" }, timeoutMs);
+    if (r.code === "NO_BROKER" || r.code === "BROKER_TIMEOUT") return { fanout: true, results: [], ok: 0, failed: 0, ...r };
+    return r;
   }
 
   // ── Resolve one studio for the caller (used to PIN a composite mesh build) ──
@@ -393,8 +514,65 @@ function makeRemoteClient({ port, host, authToken, sessionId, brokerId, httpServ
     return (await call(() => ({ path: "/session/list", headers: baseHeaders() })).catch(() => ({ json: {} }))).json || {};
   };
   const attachStudio = async (target, claim) => {
-    return (await call(() => ({ method: "POST", path: "/session/attach", headers: baseHeaders(), body: { session_id: sessionId, target, claim } }))).json;
+    const r = (await call(() => ({ method: "POST", path: "/session/attach", headers: baseHeaders(), body: { session_id: sessionId, target, claim } }))).json;
+    // Pairing a different studio leaves the joined one (and its leases).
+    if (r && r.ok && joined && r.studio_id && r.studio_id !== joined.target) {
+      joined = null;
+      leases = leases.filter((l) => l.studio === r.studio_id);
+    }
+    return r;
   };
+
+  // ── Shared Studio (spec §6.1): join, name, lease, release, who ──
+  const post = async (path, body) => {
+    const r = await call(() => ({ method: "POST", path, headers: baseHeaders(), body: { session_id: sessionId, ...body } }))
+      .catch(() => ({ json: null }));
+    return r.json == null ? { error: "broker connection lost", code: "NO_BROKER" } : r.json;
+  };
+  const joinStudio = async (target) => {
+    const r = await post("/session/join", { target });
+    if (r.ok) {
+      const studio = r.studio_id || target;
+      if (!joined || joined.target !== studio) leases = leases.filter((l) => l.studio === studio);
+      joined = { target: studio };
+    }
+    return r;
+  };
+  const renameSession = async (name) => {
+    const r = await post("/session/rename", { label: name });
+    if (r.ok) {
+      chosenName = name;
+      if (typeof r.label === "string") myLabel = r.label;
+      if (typeof r.tag === "string") myTag = r.tag;
+    }
+    return r;
+  };
+  const leasePaths = async (paths, note, target) => {
+    const r = await post("/session/lease", { target: target || undefined, paths, note });
+    if (r.ok) {
+      const studio = r.studio_id || target || (joined && joined.target) || null;
+      for (const path of paths) {
+        leases = leases.filter((l) => !(l.path === path && l.studio === studio));
+        leases.push({ path, note, studio });
+      }
+    }
+    return r;
+  };
+  const releaseLeases = async (paths, force, target) => {
+    const r = await post("/session/release", { target: target || undefined, paths, force: force || undefined });
+    if (r.ok) {
+      if (Array.isArray(r.released)) leases = leases.filter((l) => !r.released.includes(l.path));
+      else if (!paths) leases = [];
+    }
+    return r;
+  };
+  const who = async (target) => {
+    const q = target ? `?target=${encodeURIComponent(target)}` : "";
+    const r = await call(() => ({ path: `/session/who${q}`, headers: baseHeaders() })).catch(() => ({ json: null }));
+    return r.json == null ? { error: "broker connection lost", code: "NO_BROKER" } : r.json;
+  };
+  // Notices buffered from heartbeats and replays; the caller shows them once.
+  const drainNotices = () => notices.splice(0, notices.length);
   // detach_studio: documented two-form semantics.
   //   no target  → self-unpair (drop THIS session's own pair) via /session/unpair.
   //   has target → admin steal: force-free the named studio even if it is paired
@@ -405,7 +583,10 @@ function makeRemoteClient({ port, host, authToken, sessionId, brokerId, httpServ
   const detachStudio = async (target) => {
     const t = typeof target === "string" ? target.trim() : "";
     if (!t) {
-      return (await call(() => ({ method: "POST", path: "/session/unpair", headers: baseHeaders(), body: { session_id: sessionId } }))).json;
+      // Self-detach also leaves a joined studio (the broker does a full leave).
+      const r = (await call(() => ({ method: "POST", path: "/session/unpair", headers: baseHeaders(), body: { session_id: sessionId } }))).json;
+      if (r && r.ok) { joined = null; leases = []; }
+      return r;
     }
     const resolved = await resolveSessionTarget(t);
     if (resolved && resolved.error) return resolved; // surface UNKNOWN/AMBIGUOUS_TARGET verbatim
@@ -425,9 +606,11 @@ function makeRemoteClient({ port, host, authToken, sessionId, brokerId, httpServ
   return {
     // Getters: a re-election can change all three (see recover()).
     get role() { return role; }, get brokerId() { return currentBrokerId; }, get httpServer() { return httpServer; },
+    get sessionId() { return sessionId; }, get label() { return myLabel; }, get tag() { return myTag; },
     submit, submitTo, submitControl, fanoutSubmit, resolveSessionTarget,
     getStatus, register, heartbeat, deregister,
     listStudios, attachStudio, detachStudio, sessionStatus,
+    joinStudio, renameSession, leasePaths, releaseLeases, who, drainNotices,
     // Session teardown: stop heartbeating and never re-elect again, so a
     // closing session can't bind a fresh in-proc broker on its way out.
     stopHeartbeat: () => { stopped = true; clearInterval(hbTimer); },
