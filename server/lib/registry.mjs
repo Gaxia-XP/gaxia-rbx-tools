@@ -4,8 +4,11 @@
  * No I/O, no sockets, no real clock — time is injected via now(). Imports only
  * node:crypto. broker-core.mjs wires HTTP endpoints around this; the registry
  * holds ALL pairing/claim/resolution logic. See design spec §5–§6.
+ * Shared Studio (2026-11-09 spec §2a, §3): members, leases, play ownership,
+ * notices and the write gate.
  */
 import { randomUUID } from "node:crypto";
+import { classify, splitPath, isPrefix } from "./effects.mjs";
 
 // ── Thresholds (spec §3.6 authoritative table) ──
 export const DEFAULT_THRESHOLDS = Object.freeze({
@@ -16,9 +19,16 @@ export const DEFAULT_THRESHOLDS = Object.freeze({
   CLAIM_TTL_DEFAULT_MS: 60_000,
   CLAIM_TTL_MIN_MS: 5_000,
   CLAIM_TTL_MAX_MS: 600_000,
+  LEASE_IDLE_MS: 600_000,     // env ROBLOX_MCP_LEASE_IDLE_MS (broker.mjs)
+  SHARED_LINGER_MS: 600_000,  // a studio counts as shared this long after the last 2-session moment
+  PLAY_CLEAR_MS: 3_000,       // an x-studio-play: 0 poll this long after play.since clears it
+  PLAY_BACKSTOP_MS: 900_000,  // old plugin (no play header): play clears this long after since
 });
 
 const ID_RE = /^[0-9a-fA-F:\-]{8,64}$/;
+const NOTICE_CAP = 20;
+const LEASE_MAX = 32;
+const NAME_MAX = 40;
 
 // ── Label hygiene (spec §2.8): strip control chars, truncate to 80 ──
 function cleanLabel(raw, fallback = "Studio") {
@@ -31,6 +41,18 @@ function cleanLabel(raw, fallback = "Studio") {
 function err(code, message, extra = {}) {
   return { error: code, code, message, ...extra };
 }
+
+/** Short display tag of a session: first 6 chars of its id, dashes removed (spec §2a.2). */
+export function tagOf(sessionId) {
+  return String(sessionId ?? "").replace(/-/g, "").slice(0, 6).toLowerCase();
+}
+
+/** "label #tag" for messages. */
+export function nameOf(who) {
+  return who ? `${who.label} #${who.tag}` : "(unknown)";
+}
+
+const sameSegs = (a, b) => a.length === b.length && isPrefix(a, b);
 
 export function createRegistry({
   now,
@@ -48,20 +70,51 @@ export function createRegistry({
   /** @type {Map<string, number>} */ const tokenPids = new Map(); // sessionId -> pid
 
   // ── Sessions / studios ──
+  // Live labels stay unique (spec §2a.4): a label another live session has gets " 2", " 3", ...
+  function uniqueLabel(base, sessionId, t) {
+    const taken = new Set();
+    for (const o of sessions.values()) if (o.sessionId !== sessionId && sessionLive(o, t)) taken.add(o.label);
+    if (!taken.has(base)) return base;
+    for (let n = 2; ; n++) if (!taken.has(`${base} ${n}`)) return `${base} ${n}`;
+  }
+
   function upsertSession({ sessionId, kind = "mcp", label, cwd = "", pid = 0 }, t = now()) {
     let s = sessions.get(sessionId);
     if (!s) {
       s = {
-        sessionId, sessionToken: null, label: cleanLabel(label, "Session"), cwd, pid,
+        sessionId, sessionToken: null, label: uniqueLabel(cleanLabel(label, "Session"), sessionId, t), cwd, pid,
         kind, firstSeenAt: t, lastSeenAt: t, pairedStudioId: null, state: "live",
+        tag: tagOf(sessionId), joinedStudioId: null, notices: [], cursor: new Map(), unleasedSeen: new Set(),
       };
       sessions.set(sessionId, s);
     } else {
       s.lastSeenAt = t; s.state = "live";
-      if (label !== undefined) s.label = cleanLabel(label, "Session");
+      if (label !== undefined) s.label = uniqueLabel(cleanLabel(label, "Session"), sessionId, t);
       if (pid) s.pid = pid;
     }
     return s;
+  }
+
+  // Tag collision with another live session (1 in 16M): register answers 409 + a fresh id.
+  function tagTaken(sessionId, t = now()) {
+    const tag = tagOf(sessionId);
+    for (const o of sessions.values()) if (o.sessionId !== sessionId && o.tag === tag && sessionLive(o, t)) return true;
+    return false;
+  }
+  function freeSessionId(t = now()) {
+    for (;;) { const id = randomUUID(); if (!tagTaken(id, t)) return id; }
+  }
+
+  // studio name: cleaned, at most 40 chars (the start kept), unique among live sessions.
+  function renameSession(sessionId, label, t = now()) {
+    const s = sessions.get(sessionId);
+    if (!s) return err("UNKNOWN_SESSION", `no session ${sessionId}`);
+    // eslint-disable-next-line no-control-regex
+    const base = typeof label === "string" ? label.replace(/[\x00-\x1F\x7F]/g, "").trim().slice(0, NAME_MAX).trim() : "";
+    if (!base) return err("BAD_REQUEST", "name must be a non-empty string");
+    touchSession(sessionId, t);
+    s.label = uniqueLabel(base, sessionId, t);
+    return { ok: true, label: s.label, tag: s.tag };
   }
 
   function upsertStudio({ studioId, label, placeId = 0, connId, legacy = false }, t = now()) {
@@ -72,6 +125,8 @@ export function createRegistry({
         connIds: new Set(connId == null ? [] : [connId]),
         lastPollAt: t, pairedSessionId: null, legacy, contested: false,
         claim: null, state: "live", queue: queueFactory(studioId),
+        members: new Map(), leases: new Map(), play: null, lastSharedAt: -Infinity,
+        playHeaderSeen: false, playSeen: false,
       };
       studios.set(studioId, st);
     } else {
@@ -152,6 +207,109 @@ export function createRegistry({
     return studioId;
   }
 
+  // ── Shared Studio roles (spec §3.1): owner = the pair, members = joiners ──
+  function who(sessionId) {
+    const s = sessions.get(sessionId);
+    return s ? { label: s.label, tag: s.tag } : { label: "(gone)", tag: tagOf(sessionId) };
+  }
+  const liveSession = (sessionId, t) => { const s = sessions.get(sessionId); return !!s && sessionLive(s, t); };
+  function roleIn(sessionId, st) {
+    if (!st) return null;
+    if (st.pairedSessionId === sessionId) return "owner";
+    return st.members.has(sessionId) ? "member" : null;
+  }
+  const roleIds = (st) => [...(st.pairedSessionId ? [st.pairedSessionId] : []), ...st.members.keys()];
+
+  // owner + live members >= 2, or that was true less than SHARED_LINGER_MS ago.
+  function isShared(studio, t = now()) {
+    const st = typeof studio === "string" ? studios.get(studio) : studio;
+    if (!st) return false;
+    const n = roleIds(st).filter((id) => liveSession(id, t)).length;
+    if (n >= 2) { st.lastSharedAt = t; return true; }
+    return t - st.lastSharedAt < TH.SHARED_LINGER_MS;
+  }
+
+  function notify(sessionId, code, message, t) {
+    const s = sessions.get(sessionId);
+    if (!s) return;
+    s.notices.push({ t, code, message });
+    if (s.notices.length > NOTICE_CAP) s.notices.splice(0, s.notices.length - NOTICE_CAP);
+  }
+  function notifyStudio(st, exceptId, code, message, t) {
+    for (const id of roleIds(st)) if (id !== exceptId) notify(id, code, message, t);
+  }
+  function drainNotices(sessionId) {
+    const s = sessions.get(sessionId);
+    return s ? s.notices.splice(0) : [];
+  }
+
+  // Every role transition goes through here so nothing dangles. reason:
+  //   "leave"  full leave: leases, play, claim, pair/membership; MEMBER_LEFT to the others
+  //   "demote" owner -> member (keeps leases and play); PAIR_TAKEN to it
+  //   "kick"   owner loses the pair (force free); PAIR_FREED to it
+  //   "gone"   the studio is gone; STUDIO_GONE to it
+  function endRole(sessionId, studioId, reason, t, message) {
+    const s = sessions.get(sessionId), st = studios.get(studioId);
+    if (!st) {
+      if (s && s.joinedStudioId === studioId) s.joinedStudioId = null;
+      if (s && s.pairedStudioId === studioId) dissolvePair(sessionId);
+      return false;
+    }
+    const role = roleIn(sessionId, st);
+    if (reason === "demote") {
+      if (role !== "owner") return false;
+      dissolvePair(sessionId);
+      st.members.set(sessionId, { sessionId, joinedAt: t, origin: "demoted" });
+      if (s) s.joinedStudioId = studioId;
+      notify(sessionId, "PAIR_TAKEN", message || `another session now owns ${st.label}; you stay in it as a member`, t);
+      return true;
+    }
+    if (reason === "kick") {
+      if (role !== "owner") return false;
+      dissolvePair(sessionId);
+      notify(sessionId, "PAIR_FREED", message || `${st.label} was freed; you are no longer its owner`, t);
+      return true;
+    }
+    if (s) { s.cursor.delete(studioId); if (s.joinedStudioId === studioId) s.joinedStudioId = null; }
+    if (reason === "gone") {
+      if (st.pairedSessionId === sessionId) dissolvePair(sessionId);
+      st.members.delete(sessionId);
+      if (role) notify(sessionId, "STUDIO_GONE", message || `Studio ${st.label} is gone`, t);
+      return role !== null;
+    }
+    // full leave
+    for (const [id, l] of st.leases) if (l.sessionId === sessionId) st.leases.delete(id);
+    if (st.play && st.play.sessionId === sessionId) st.play = null;
+    releaseClaim(sessionId, studioId, t);
+    if (st.pairedSessionId === sessionId) dissolvePair(sessionId);
+    st.members.delete(sessionId);
+    if (role) notifyStudio(st, sessionId, "MEMBER_LEFT", `${nameOf(who(sessionId))} left ${st.label}`, t);
+    return role !== null;
+  }
+
+  // Make sessionId the owner of studioId: leave its other studio, demote a former owner.
+  function takeOwnership(sessionId, studioId, t, origin) {
+    const s = sessions.get(sessionId), st = studios.get(studioId);
+    let detached_from = null;
+    const hadRole = roleIn(sessionId, st) !== null;
+    if (s.pairedStudioId && s.pairedStudioId !== studioId) {
+      detached_from = s.pairedStudioId;
+      endRole(sessionId, s.pairedStudioId, "leave", t);
+    }
+    if (s.joinedStudioId && s.joinedStudioId !== studioId) endRole(sessionId, s.joinedStudioId, "leave", t);
+    if (st.pairedSessionId && st.pairedSessionId !== sessionId) endRole(st.pairedSessionId, studioId, "demote", t);
+    st.members.delete(sessionId);
+    if (s.joinedStudioId === studioId) s.joinedStudioId = null;
+    const { pr } = bindPair(sessionId, studioId, t, origin);
+    if (!hadRole) notifyStudio(st, sessionId, "MEMBER_JOINED", `${nameOf(who(sessionId))} now owns ${st.label}`, t);
+    isShared(st, t);
+    return { pr, detached_from };
+  }
+
+  function memberList(st, t) {
+    return [...st.members.values()].map((m) => ({ ...who(m.sessionId), origin: m.origin, live: liveSession(m.sessionId, t) }));
+  }
+
   // ── Target resolution (spec §5.6): id > exact label > ci-substring ──
   function liveStudioList(t) {
     const out = [];
@@ -160,7 +318,11 @@ export function createRegistry({
   }
 
   function candidateList(t) {
-    return liveStudioList(t).map((st) => ({ studioId: st.studioId, label: st.label }));
+    return liveStudioList(t).map((st) => ({
+      studioId: st.studioId, label: st.label,
+      owner: st.pairedSessionId ? who(st.pairedSessionId) : null,
+      members: [...st.members.keys()].map(who),
+    }));
   }
 
   function resolveStudioRef(ref, t = now()) {
@@ -207,7 +369,7 @@ export function createRegistry({
       return null;
     // Not paired yet (the only 1×1 case that matters).
     if (S.pairedStudioId === null && T.pairedSessionId === null && !T.contested) {
-      const { pr } = bindPair(S.sessionId, T.studioId, t, "auto");
+      const { pr } = takeOwnership(S.sessionId, T.studioId, t, "auto");
       return pr;
     }
     return null;
@@ -220,13 +382,47 @@ export function createRegistry({
     const r = resolveStudioRef(target, t);
     if (r.error) return r;
     const st = studios.get(r.studioId);
-    if (st.pairedSessionId && st.pairedSessionId !== sessionId) {
+    // A live owner keeps it; an owner that is gone is replaced (demoted to member).
+    if (st.pairedSessionId && st.pairedSessionId !== sessionId && liveSession(st.pairedSessionId, t)) {
       const occ = sessions.get(st.pairedSessionId);
       return err("STUDIO_BUSY", `studio ${st.studioId} is paired to another session`,
-        { occupiedBy: { sessionId: st.pairedSessionId, label: occ ? occ.label : null } });
+        { occupiedBy: { sessionId: st.pairedSessionId, label: occ ? occ.label : null, tag: occ ? occ.tag : null },
+          hint: "use studio join to work in it alongside the owner" });
     }
-    const { pr, detached_from } = bindPair(sessionId, r.studioId, t, "manual");
+    const { pr, detached_from } = takeOwnership(sessionId, r.studioId, t, "manual");
     return { ok: true, pair: pr, ...(detached_from ? { detached_from } : {}) };
+  }
+
+  // Work in a studio next to its owner (spec §3.1). No owner -> become it.
+  function join(sessionId, target, t = now()) {
+    if (!sessions.get(sessionId)) upsertSession({ sessionId }, t);
+    touchSession(sessionId, t);
+    const r = resolveStudioRef(target, t);
+    if (r.error) return r;
+    const st = studios.get(r.studioId), s = sessions.get(sessionId);
+    let detached_from = null;
+    if (!st.pairedSessionId) {
+      const p = pair(sessionId, st.studioId, t);
+      if (p.error) return p;
+      detached_from = p.detached_from ?? null;
+    } else if (st.pairedSessionId !== sessionId) {
+      if (s.pairedStudioId && s.pairedStudioId !== st.studioId) {
+        detached_from = s.pairedStudioId;
+        endRole(sessionId, s.pairedStudioId, "leave", t);
+      }
+      if (s.joinedStudioId && s.joinedStudioId !== st.studioId) endRole(sessionId, s.joinedStudioId, "leave", t);
+      if (!st.members.has(sessionId)) {
+        st.members.set(sessionId, { sessionId, joinedAt: t, origin: "join" });
+        notifyStudio(st, sessionId, "MEMBER_JOINED", `${nameOf(who(sessionId))} joined ${st.label}`, t);
+      }
+      s.joinedStudioId = st.studioId;
+    }
+    const shared = isShared(st, t);
+    return {
+      ok: true, studio_id: st.studioId, label: st.label, role: roleIn(sessionId, st), shared,
+      you: who(sessionId), owner: st.pairedSessionId ? who(st.pairedSessionId) : null,
+      members: memberList(st, t), ...(detached_from ? { detached_from } : {}),
+    };
   }
 
   // ── Claims (spec §6.2): at most one active claim per studio; lazy TTL expiry ──
@@ -299,26 +495,31 @@ export function createRegistry({
     return out;
   }
 
+  // Full leave of the caller's studio (owned or joined). target is advisory.
   function unpair(sessionId, target, t = now()) {
-    // target is advisory for self-unpair; we always drop the caller's own pair.
-    const released = releaseClaim(sessionId, sessions.get(sessionId)?.pairedStudioId, t).released;
-    const studioId = dissolvePair(sessionId);
-    return { ok: true, detached: studioId != null, released_claim: released, studio_id: studioId };
+    const s = sessions.get(sessionId);
+    const ids = [s?.pairedStudioId, s?.joinedStudioId].filter(Boolean);
+    let released = false;
+    for (const id of ids) {
+      if (releaseClaim(sessionId, id, t).released) released = true;
+      endRole(sessionId, id, "leave", t);
+    }
+    return { ok: true, detached: ids.length > 0, released_claim: released, studio_id: ids[0] ?? null };
   }
 
   function detach(sessionId, t = now()) { return unpair(sessionId, undefined, t); }
 
+  // Force free (admin): the owner is kicked, leases and play are cleared, members told.
   function detachStudio(sessionId, studioId, t = now()) {
     const st = studios.get(studioId);
     if (!st) return err("UNKNOWN_TARGET", `no studio ${studioId}`);
     const former = st.pairedSessionId;
-    if (former) {
-      const fs = sessions.get(former);
-      if (fs) fs.pairedStudioId = null;
-      pairs.delete(former);
-      st.pairedSessionId = null;
-    }
+    const msg = `${st.label} was freed by ${nameOf(who(sessionId))}`;
+    if (former) endRole(former, studioId, "kick", t, msg);
     if (st.claim) st.claim = null; // admin steal frees the claim too
+    st.leases.clear();
+    st.play = null;
+    for (const id of st.members.keys()) if (id !== sessionId) notify(id, "PAIR_FREED", msg, t);
     return { ok: true, freed: { studio_id: studioId, former_session_id: former || null } };
   }
 
@@ -332,27 +533,30 @@ export function createRegistry({
     if (!studios.get(studioId)) return err("UNKNOWN_TARGET", `no studio ${studioId}`);
     if (!sessions.get(sessionId)) return err("UNKNOWN_SESSION", `no session ${sessionId}`);
     touchSession(sessionId, t);
-    const { pr, detached_from } = bindPair(sessionId, studioId, t, "studio");
+    const { pr, detached_from } = takeOwnership(sessionId, studioId, t, "studio");
     return { ok: true, pair: pr, ...(detached_from ? { detached_from } : {}) };
   }
 
-  // Drop this studio's current pairing (panel "disconnect"). Reuses dissolvePair
-  // on the studio's paired session so both sides + the pairs cache clear.
+  // Panel "disconnect": the owner is demoted to a member (like a steal).
   function unpairStudio(studioId, t = now()) {
     const st = studios.get(studioId);
     if (!st) return err("UNKNOWN_TARGET", `no studio ${studioId}`);
     const former = st.pairedSessionId;
-    if (former) dissolvePair(former);
+    if (former) endRole(former, studioId, "demote", t, `the Studio panel of ${st.label} disconnected you; you stay in it as a member`);
     return { ok: true, detached: former !== null, former_session_id: former || null };
   }
 
-  // ── resolveTarget (spec §5.4): explicit > bound > auto > NO_TARGET ──
+  // ── resolveTarget (spec §5.4): explicit > pair > joined > auto > NO_TARGET ──
   function resolveTarget(sessionId, explicitTarget, t = now()) {
     touchSession(sessionId, t);
     if (explicitTarget != null && explicitTarget !== "") {
       const r = resolveStudioRef(explicitTarget, t);
       if (r.error) return r;
-      return { ok: true, studioId: r.studioId, via: "explicit", warnIfOwnedByOther: true };
+      const out = { ok: true, studioId: r.studioId, via: "explicit", warnIfOwnedByOther: true };
+      const st = studios.get(r.studioId);
+      if (roleIn(sessionId, st) === null && isShared(st, t))
+        out.notice = `TARGETING_SHARED_STUDIO: ${st.label} is shared by other sessions and you have not joined it (studio who shows them)`;
+      return out;
     }
     const sess = sessions.get(sessionId);
     if (sess && sess.pairedStudioId) {
@@ -360,10 +564,208 @@ export function createRegistry({
       if (st) return { ok: true, studioId: st.studioId, via: "pair", studioState: st.state };
       return err("PAIR_TARGET_GONE", "your paired studio is gone", { candidates: candidateList(t) });
     }
+    if (sess && sess.joinedStudioId) {
+      const st = studios.get(sess.joinedStudioId);
+      if (st) return { ok: true, studioId: st.studioId, via: "join", studioState: st.state };
+      return err("JOIN_TARGET_GONE", "the studio you joined is gone", { candidates: candidateList(t) });
+    }
     const auto = maybeAutoPair(t);
     if (auto && auto.sessionId === sessionId) return { ok: true, studioId: auto.studioId, via: "auto" };
-    return err("NO_TARGET", "no studio is paired and auto-pair is ambiguous",
-      { candidates: candidateList(t), hint: "call attach_studio or pass an explicit target" });
+    const candidates = candidateList(t);
+    const owned = candidates.filter((c) => c.owner);
+    return err("NO_TARGET", "no studio is paired and auto-pair is ambiguous", {
+      candidates,
+      hint: owned.length === 1
+        ? `studio join studio:"${owned[0].label}"`
+        : "use studio attach (or studio join for a studio another session owns), or pass studio_target",
+    });
+  }
+
+  // ── Leases (spec §3.2) ──
+  function leaseLive(l, t) {
+    return liveSession(l.sessionId, t) && t - l.lastUsedAt < TH.LEASE_IDLE_MS;
+  }
+  const leaseView = (l, t) => ({ path: l.path, held_by: who(l.sessionId), note: l.note, idle_ms: t - l.lastUsedAt });
+  const leasesOf = (sessionId, st) => [...st.leases.values()].filter((l) => l.sessionId === sessionId);
+  const cleanNote = (n) => (typeof n === "string" ? cleanLabel(n, "").slice(0, 120) : "");
+
+  function acquireLeases(sessionId, studioId, paths, note, t = now()) {
+    const st = studios.get(studioId);
+    if (!st) return err("UNKNOWN_TARGET", `no studio ${studioId}`);
+    if (roleIn(sessionId, st) === null)
+      return err("NOT_A_MEMBER", `you are not the owner or a member of ${st.label}`, { hint: `studio join studio:"${st.label}"` });
+    if (!Array.isArray(paths) || paths.length === 0 || !paths.every((p) => typeof p === "string" && p.trim() !== ""))
+      return err("BAD_REQUEST", "paths must be a non-empty list of instance paths");
+    const wanted = [];
+    for (const p of paths) {
+      const segs = splitPath(p);
+      if (!wanted.some((w) => sameSegs(w.segs, segs))) wanted.push({ path: p.trim(), segs });
+    }
+    const conflicts = [], stale = new Set();
+    for (const w of wanted) for (const l of st.leases.values()) {
+      if (l.sessionId === sessionId || !(isPrefix(l.segs, w.segs) || isPrefix(w.segs, l.segs))) continue;
+      if (leaseLive(l, t)) conflicts.push({ path: w.path, held_by: who(l.sessionId), lease_path: l.path, note: l.note, idle_ms: t - l.lastUsedAt });
+      else stale.add(l);
+    }
+    if (conflicts.length)
+      return err("LEASE_CONFLICT", `${conflicts.length} path(s) overlap another session's lease`, { conflicts });
+    const mine = leasesOf(sessionId, st);
+    const added = wanted.filter((w) => !mine.some((l) => sameSegs(l.segs, w.segs)));
+    if (mine.length + added.length > LEASE_MAX)
+      return err("LEASE_LIMIT", `at most ${LEASE_MAX} leases per session in one studio; release some first`);
+    for (const l of stale) {
+      st.leases.delete(l.leaseId);
+      notify(l.sessionId, "LEASE_REVOKED", `your idle lease on ${l.path} in ${st.label} went to ${nameOf(who(sessionId))}`, t);
+    }
+    for (const l of mine) if (wanted.some((w) => sameSegs(l.segs, w.segs))) {
+      l.lastUsedAt = t;
+      if (note !== undefined) l.note = cleanNote(note);
+    }
+    for (const w of added) {
+      const leaseId = randomUUID();
+      st.leases.set(leaseId, { leaseId, sessionId, path: w.path, segs: w.segs, note: cleanNote(note), acquiredAt: t, lastUsedAt: t });
+    }
+    return { ok: true, studio_id: st.studioId, label: st.label, leases: leasesOf(sessionId, st).map((l) => leaseView(l, t)) };
+  }
+
+  // No paths: all of yours. force: also another session's lease on exactly those paths.
+  function releaseLeases(sessionId, studioId, paths, force = false, t = now()) {
+    const st = studios.get(studioId);
+    if (!st) return err("UNKNOWN_TARGET", `no studio ${studioId}`);
+    const only = Array.isArray(paths) && paths.length > 0 ? paths.map(splitPath) : null;
+    const released = [];
+    for (const l of [...st.leases.values()]) {
+      if (only && !only.some((segs) => sameSegs(segs, l.segs))) continue;
+      if (l.sessionId !== sessionId) {
+        if (!(force === true && only)) continue;
+        notify(l.sessionId, "LEASE_BROKEN", `${nameOf(who(sessionId))} released your lease on ${l.path} in ${st.label}`, t);
+      }
+      st.leases.delete(l.leaseId);
+      released.push(l.path);
+    }
+    return { ok: true, released };
+  }
+
+  // ── Play ownership (spec §3.3) ──
+  function currentPlay(st, t) {
+    if (st.play && !st.playHeaderSeen && t - st.play.since >= TH.PLAY_BACKSTOP_MS) st.play = null;
+    return st.play;
+  }
+  const playView = (p, t) => (p ? { held_by: p.sessionId ? who(p.sessionId) : null, kind: p.kind, since: p.since, running_ms: t - p.since } : null);
+
+  // x-studio-play on a command poll: "1" = a test runs, "0" = none. Absent = old plugin.
+  function reconcilePlay(studioId, header, t = now()) {
+    const st = studios.get(studioId);
+    if (!st || (header !== "0" && header !== "1")) return;
+    st.playHeaderSeen = true;
+    st.playSeen = header === "1";
+    if (header === "1" && !st.play) st.play = { sessionId: null, kind: "start", since: t, prev: null, cmdId: null };
+    else if (header === "0" && st.play && !st.play.cmdId && t - st.play.since > TH.PLAY_CLEAR_MS) st.play = null;
+  }
+
+  // The play command cmdId finished. outcome: "fail" (error, "Already in ... mode",
+  // queue timeout, client abort) restores the previous play; "ok"; "timeout" (delivered).
+  function settlePlay(studioId, cmdId, outcome, t = now()) {
+    const st = studios.get(studioId);
+    if (!st || !st.play || !cmdId || st.play.cmdId !== cmdId) return;
+    if (outcome === "fail") { st.play = st.play.prev || null; return; }
+    if (outcome === "ok" && st.play.kind === "run" && !st.playSeen) { st.play = null; return; }
+    st.play.cmdId = null;
+    st.play.prev = null;
+    if (outcome === "ok") st.play.since = t;
+  }
+
+  // ── The gate (spec §3.3): runs before every enqueue (normal, control, fan-out) ──
+  // Returns an error envelope, or { ok, effect, paths, notices[], playSet }.
+  function gate(sessionId, studioId, type, payload, t = now(), { hasInFlight = () => false, fanout = false, cmdId = null } = {}) {
+    const g = enqueueGate(sessionId, studioId, t);
+    if (g.error) return g;
+    const st = studios.get(studioId);
+    if (!st) return err("UNKNOWN_TARGET", `no studio ${studioId}`);
+    const c = classify(type, payload);
+    const out = { ok: true, effect: c.effect, paths: c.paths, notices: [], playSet: false };
+    if (fanout && (c.effect.startsWith("play_") || c.effect === "undo"))
+      return err("FANOUT_NOT_ALLOWED", `${type} cannot go to every studio at once; pass one studio_target`);
+    if (c.effect === "read") return out;
+    const idle = t - st.lastPollAt;
+    if (idle >= TH.PLUGIN_STALE_MS && !hasInFlight(studioId))
+      return err("STUDIO_STALE", `${st.label} has not polled for ${Math.round(idle / 1000)} s: its Studio plugin is not running (window closed, paused, or busy)`,
+        { studio_id: studioId, label: st.label, ms_since_last_poll: idle });
+
+    const play = currentPlay(st, t);
+    const playHolder = play && play.sessionId && play.sessionId !== sessionId && liveSession(play.sessionId, t) ? play.sessionId : null;
+    const owned = () => err("PLAYTEST_OWNED", `${nameOf(who(playHolder))} is running a playtest in ${st.label}`,
+      { held_by: who(playHolder), since: play.since });
+    if (c.effect === "play_start" || c.effect === "play_run") {
+      if (playHolder) return owned();
+      // Free, or held by a session that is gone: take it (prev restores it on failure).
+      if (!play || (play.sessionId && play.sessionId !== sessionId)) {
+        st.play = { sessionId, kind: c.effect === "play_run" ? "run" : "start", since: t, prev: play, cmdId };
+        out.playSet = true;
+      }
+      return out;
+    }
+    if (c.effect === "play_stop") {
+      if (playHolder) return owned();
+      st.play = null; // control commands have no result: clear at enqueue
+      return out;
+    }
+
+    // write / undo: a live foreign lease at or above a path blocks it (destructive: also below).
+    const targets = c.paths.map((p) => ({ path: p, segs: splitPath(p) }));
+    for (const l of st.leases.values()) {
+      if (l.sessionId === sessionId || !leaseLive(l, t)) continue;
+      const hit = l.segs.length === 0 ? { path: targets[0]?.path ?? "game" }
+        : targets.find((w) => isPrefix(l.segs, w.segs) || (c.destructive && isPrefix(w.segs, l.segs)));
+      if (hit) return err("LEASED", `${hit.path} is leased by ${nameOf(who(l.sessionId))} (${l.path})`, {
+        path: hit.path, held_by: who(l.sessionId), lease_path: l.path, note: l.note, idle_ms: t - l.lastUsedAt,
+        hint: "work elsewhere, or ask the user to free it (studio release force:true)",
+      });
+    }
+    const shared = isShared(st, t);
+    const s = sessions.get(sessionId);
+    for (const w of targets) {
+      let covered = false;
+      for (const l of st.leases.values()) if (l.sessionId === sessionId && isPrefix(l.segs, w.segs)) { l.lastUsedAt = t; covered = true; }
+      if (covered || !shared || !s) continue;
+      const key = `${studioId}|${w.segs.slice(0, 2).join(".")}`;
+      if (s.unleasedSeen.has(key)) continue;
+      s.unleasedSeen.add(key);
+      out.notices.push(`UNLEASED_WRITE: ${w.path} is not under a lease of yours; lease what you change in a shared Studio (studio lease)`);
+    }
+    if (c.code && shared) {
+      const foreign = [...st.leases.values()].filter((l) => l.sessionId !== sessionId && leaseLive(l, t));
+      if (foreign.length) out.notices.push(`FOREIGN_LEASES: ${foreign.map((l) => `${l.path} (${nameOf(who(l.sessionId))})`).join(", ")}; leave them alone`);
+    }
+    if (c.effect === "write" && playHolder)
+      out.notices.push(`PLAYTEST_RUNNING: ${nameOf(who(playHolder))} is running a playtest; this edit went to the Edit place`);
+    return out;
+  }
+
+  // Owner, members, leases, play of one studio, from sessionId's point of view.
+  function studioView(studioId, sessionId, t = now()) {
+    const st = studios.get(studioId);
+    if (!st) return null;
+    return {
+      studio_id: st.studioId, label: st.label, shared: isShared(st, t),
+      you: { ...who(sessionId), role: roleIn(sessionId, st) },
+      owner: st.pairedSessionId ? who(st.pairedSessionId) : null,
+      members: memberList(st, t),
+      leases: [...st.leases.values()].map((l) => ({ ...leaseView(l, t), live: leaseLive(l, t), mine: l.sessionId === sessionId })),
+      play: playView(currentPlay(st, t), t),
+    };
+  }
+
+  // Contested studio got split (__assign_studio_id): roles other than the owner,
+  // leases and play no longer mean anything there.
+  function resetStudio(studioId, t = now()) {
+    const st = studios.get(studioId);
+    if (!st) return;
+    const msg = `Studio ${st.label} was split in two (two windows shared its id); check studio status`;
+    if (st.pairedSessionId) notify(st.pairedSessionId, "STUDIO_GONE", msg, t);
+    for (const id of [...st.members.keys()]) endRole(id, studioId, "gone", t, msg);
+    st.leases.clear();
+    st.play = null;
   }
 
   // ── Atomic legacy→real upgrade (spec §2.5) ──
@@ -391,6 +793,10 @@ export function createRegistry({
       if (pr) pr.studioId = newId;
     }
     if (st.claim) st.claim.studioId = newId;
+    for (const id of st.members.keys()) {
+      const m = sessions.get(id);
+      if (m) m.joinedStudioId = newId;
+    }
     return { ok: true, studio: st };
   }
 
@@ -408,7 +814,7 @@ export function createRegistry({
       }
       const idle = t - st.lastPollAt;
       if (idle >= TH.STUDIO_DROP_MS) {
-        if (st.pairedSessionId) dissolvePair(st.pairedSessionId);
+        for (const id of roleIds(st)) endRole(id, st.studioId, "gone", t);
         studios.delete(st.studioId);
         droppedStudios.push(st.studioId);
       } else if (idle >= TH.PLUGIN_STALE_MS) {
@@ -418,6 +824,8 @@ export function createRegistry({
     for (const s of [...sessions.values()]) {
       const idle = t - s.lastSeenAt;
       if (idle >= TH.SESSION_DROP_MS) {
+        // full leave everywhere: roles, leases, play, claims (also on studios it only targeted)
+        for (const st of studios.values()) endRole(s.sessionId, st.studioId, "leave", t);
         dissolvePair(s.sessionId);
         sessions.delete(s.sessionId);
         tokens.delete(s.sessionId);
@@ -438,10 +846,15 @@ export function createRegistry({
         pairedSessionId: st.pairedSessionId, state: st.state,
         live: studioLive(st, t, () => false),
         claim: getActiveClaim(st.studioId, t),
+        owner: st.pairedSessionId ? who(st.pairedSessionId) : null,
+        members: memberList(st, t),
+        leases: [...st.leases.values()].map((l) => leaseView(l, t)),
+        play: playView(currentPlay(st, t), t),
+        shared: isShared(st, t),
       })),
       sessions: [...sessions.values()].map((s) => ({
-        sessionId: s.sessionId, label: s.label, pid: s.pid, kind: s.kind,
-        pairedStudioId: s.pairedStudioId, state: s.state, live: sessionLive(s, t),
+        sessionId: s.sessionId, label: s.label, tag: s.tag, pid: s.pid, kind: s.kind,
+        pairedStudioId: s.pairedStudioId, joinedStudioId: s.joinedStudioId, state: s.state, live: sessionLive(s, t),
       })),
       pairs: [...pairs.values()].map((p) => ({ ...p })),
       claims: [...studios.values()].map((st) => getActiveClaim(st.studioId, t)).filter(Boolean),
@@ -455,10 +868,15 @@ export function createRegistry({
     // lifecycle
     upsertSession, upsertStudio, touchSession, touchStudio,
     mintSessionToken, validateSessionToken,
+    // identity
+    renameSession, tagTaken, freeSessionId, who,
     // resolution
     resolveStudioRef, resolveTarget, maybeAutoPair,
     // pairing
     pair, unpair, attach, detach, detachStudio, pairStudioToSession, unpairStudio,
+    // shared studio
+    join, isShared, roleIn: (sessionId, studioId) => roleIn(sessionId, studios.get(studioId)),
+    drainNotices, acquireLeases, releaseLeases, gate, reconcilePlay, settlePlay, studioView, resetStudio,
     // claims
     acquireClaim, releaseClaim, getActiveClaim, enqueueGate,
     // advanced

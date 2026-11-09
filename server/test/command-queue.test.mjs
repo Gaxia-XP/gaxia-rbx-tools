@@ -114,3 +114,48 @@ test("deliverOrQueue: skips a dead-but-non-throwing waiter and delivers to the n
   assert.equal(live.delivered, cmd); // skipped deadSilent, delivered to live
   assert.equal(q.pending.length, 0);
 });
+
+// ── Shared Studio D7: take() round-robin + onDeliver ──
+const c = (id, sid) => ({ id, type: "x", payload: {}, ...(sid ? { session: { id: sid } } : {}) });
+// take() the next command and report it delivered, like the broker's poll does.
+const drain = (q) => { const out = []; let x; while ((x = q.take())) { q.delivered(x); out.push(x.id); } return out; };
+
+test("take(): commands without a session stay plain FIFO", () => {
+  const q = createCommandQueue();
+  for (const id of ["a", "b", "c"]) q.deliverOrQueue(c(id));
+  assert.deepEqual(drain(q), ["a", "b", "c"]);
+  assert.equal(q.take(), undefined);
+});
+
+test("take(): round-robin across sessions, order within a session kept", () => {
+  const q = createCommandQueue();
+  for (const [id, sid] of [["a1", "A"], ["a2", "A"], ["a3", "A"], ["b1", "B"], ["b2", "B"], ["c1", "C"]]) q.deliverOrQueue(c(id, sid));
+  assert.deepEqual(drain(q), ["a1", "b1", "c1", "a2", "b2", "a3"]);
+});
+
+test("take(): a command re-queued at the front stays ahead of its session's later commands", () => {
+  const q = createCommandQueue();
+  q.deliverOrQueue(c("a2", "A"));
+  q.deliverOrQueue(c("b1", "B"));
+  q.parkWaiter(() => { throw new Error("dead socket"); }, makeReq(), () => {});
+  q.deliverOrQueue(c("a1", "A")); // delivery threw -> front of pending
+  assert.deepEqual(drain(q), ["a1", "b1", "a2"]);
+});
+
+test("onDeliver fires only after a successful delivery (waiter true, or delivered() after take)", () => {
+  const seen = [];
+  const q = createCommandQueue({ onDeliver: (cmd) => seen.push(cmd.id) });
+  q.deliverOrQueue(c("queued", "A"));
+  assert.deepEqual(seen, []);
+  const x = q.take();
+  assert.deepEqual(seen, [], "take() alone is not a delivery");
+  q.delivered(x);
+  assert.deepEqual(seen, ["queued"]);
+  q.parkWaiter(() => false, makeReq(), () => {});            // dead, silent
+  q.parkWaiter(() => { throw new Error("x"); }, makeReq(), () => {}); // dead, throws
+  q.deliverOrQueue(c("requeued", "A"));
+  assert.deepEqual(seen, ["queued"]);
+  q.parkWaiter(() => true, makeReq(), () => {});
+  q.deliverOrQueue(c("live", "B"));
+  assert.deepEqual(seen, ["queued", "live"]);
+});

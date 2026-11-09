@@ -12,7 +12,7 @@
  *   - redactHeaders(headers)
  *   - readBody(req, res, onComplete, { maxBodyBytes, bodyTimeoutMs })
  *   - attachClientError(httpServer)
- *   - createCommandQueue() -> { pending, waiters, deliverOrQueue, removePending, parkWaiter }
+ *   - createCommandQueue({ onDeliver }) -> { pending, waiters, deliverOrQueue, removePending, parkWaiter, take, delivered }
  * The injected registry (Task 2) owns ALL pairing/claim/resolution logic.
  */
 import http from "node:http";
@@ -25,8 +25,12 @@ import {
   attachClientError,
   createCommandQueue,
 } from "./http-bridge.mjs";
+import { classify } from "./effects.mjs";
 
 // ── Constants (spec §3.6 authoritative table) ──
+const QUEUE_GRACE_MS = 120_000; // queue-wait budget on top of the call's own timeout (Shared Studio D6)
+const JOURNAL_CAP = 200;
+const NOTICE_LINES = 5;
 const PLUGIN_STALE_MS = 12_000;
 const DRAIN_CEILING_MS = 60_000;
 const POLL_TIMEOUT_MS = 10_000;
@@ -57,6 +61,7 @@ export function createBrokerCore({
   maxBodyBytes = 8 * 1024 * 1024,
   bodyTimeoutMs = 30_000,
   pidAlive = processAlive,
+  queueGraceMs = QUEUE_GRACE_MS,
 } = {}) {
   if (!registry) throw new TypeError("createBrokerCore requires a registry");
   const brokerId = randomUUID();
@@ -65,7 +70,9 @@ export function createBrokerCore({
   let idleSince = 0;
   let connSeq = 0;
 
-  // broker-global in-flight: id -> { resolve, timeout, studioId }
+  // broker-global in-flight: id -> { resolve, timeout, studioId, sessionId, type,
+  // effect, paths, enqueuedAt, deliveredAt, timeoutMs, playSet, orphaned }.
+  // Queued commands are in it too (deliveredAt null).
   const inFlight = new Map();
   // per-studio command + control queues, keyed by studioId
   const cmdQueues = new Map();
@@ -74,10 +81,12 @@ export function createBrokerCore({
   const recentConns = new Map();
   // contested self-heal: last auto-__assign_studio_id per studioId (cooldown guard)
   const reassignAt = new Map();
+  // per-studio journal of finished non-read commands: id -> { seq, entries[] } (D8)
+  const journals = new Map();
 
   function cmdQueue(studioId) {
     let q = cmdQueues.get(studioId);
-    if (!q) { q = createCommandQueue(); cmdQueues.set(studioId, q); }
+    if (!q) { q = createCommandQueue({ onDeliver: onDelivered }); cmdQueues.set(studioId, q); }
     return q;
   }
   function ctrlQueue(studioId) {
@@ -85,12 +94,90 @@ export function createBrokerCore({
     if (!q) { q = createCommandQueue(); ctrlQueues.set(studioId, q); }
     return q;
   }
+  // Delivered commands only: a queued one does not keep a studio alive.
   function countInFlight(studioId) {
     let n = 0;
-    for (const v of inFlight.values()) if (v.studioId === studioId) n++;
+    for (const v of inFlight.values()) if (v.studioId === studioId && v.deliveredAt != null) n++;
     return n;
   }
   function hasInFlight(studioId) { return countInFlight(studioId) > 0; }
+
+  // The queue-wait timer gives way to the call's own timeout once the plugin has the command.
+  function onDelivered(cmd) {
+    const e = inFlight.get(cmd.id);
+    if (!e || e.deliveredAt != null) return;
+    clearTimeout(e.timeout);
+    e.deliveredAt = now();
+    e.timeout = setTimeout(() => {
+      if (inFlight.get(cmd.id) !== e) return;
+      inFlight.delete(cmd.id);
+      record(e, false);
+      if (e.playSet) registry.settlePlay(e.studioId, cmd.id, "timeout", now());
+      e.resolve({
+        error: `timeout after ${e.timeoutMs}ms: ${e.type} reached Studio and may still finish; check studio who / explore before retrying`,
+        code: "TIMEOUT", delivered: true,
+      });
+    }, e.timeoutMs);
+  }
+
+  // The oldest delivered command of a studio, for QUEUE_TIMEOUT and who.
+  function runningOn(studioId, t) {
+    const out = [];
+    for (const e of inFlight.values()) {
+      if (e.studioId !== studioId || e.deliveredAt == null) continue;
+      out.push({ type: e.type, session: e.sessionId ? registry.who(e.sessionId) : null, running_ms: t - e.deliveredAt });
+    }
+    return out.sort((a, b) => b.running_ms - a.running_ms);
+  }
+
+  // ── journal + D8 notices ──
+  function record(e, ok) {
+    if (!e.sessionId || !e.effect || e.effect === "read") return;
+    let j = journals.get(e.studioId);
+    if (!j) { j = { seq: 0, entries: [] }; journals.set(e.studioId, j); }
+    const w = registry.who(e.sessionId);
+    j.entries.push({ seq: ++j.seq, t: now(), session: { id: e.sessionId, label: w.label, tag: w.tag }, type: e.type, effect: e.effect, paths: e.paths, ok });
+    if (j.entries.length > JOURNAL_CAP) j.entries.shift();
+  }
+  const journalHead = (studioId) => journals.get(studioId)?.seq ?? 0;
+  function ensureCursor(sessionId, studioId) {
+    const s = registry.getSession(sessionId);
+    if (s && s.cursor && !s.cursor.has(studioId)) s.cursor.set(studioId, journalHead(studioId));
+  }
+  const othersSince = (sessionId, studioId, seq) =>
+    (journals.get(studioId)?.entries || []).filter((x) => x.seq > seq && x.session.id !== sessionId);
+  const journalLine = (x) =>
+    `${x.session.label} #${x.session.tag} ${x.type}${x.paths.length ? ` ${x.paths.slice(0, 3).join(", ")}` : ""}${x.ok ? "" : " (failed)"}`;
+  // What other sessions finished since this session's cursor; advances the cursor.
+  function journalNotices(sessionId, studioId, t) {
+    const s = registry.getSession(sessionId);
+    if (!s || !s.cursor) return [];
+    const cur = s.cursor.get(studioId);
+    s.cursor.set(studioId, journalHead(studioId));
+    if (cur === undefined || !registry.isShared(studioId, t)) return [];
+    const fresh = othersSince(sessionId, studioId, cur);
+    const lines = fresh.slice(-NOTICE_LINES).map(journalLine);
+    if (fresh.length > NOTICE_LINES) lines.push(`and ${fresh.length - NOTICE_LINES} more (studio who)`);
+    return lines;
+  }
+  // Gate notes + D8 lines go on a plain-object result as broker_notice.
+  function decorate(result, sessionId, studioId, notes) {
+    const lines = [...notes, ...(sessionId ? journalNotices(sessionId, studioId, now()) : [])];
+    if (lines.length && result && typeof result === "object" && !Array.isArray(result) && !("broker_notice" in result))
+      result.broker_notice = lines;
+    return result;
+  }
+  function sessionEnvelope(sessionId, studioId, t) {
+    const w = registry.who(sessionId);
+    return { id: sessionId, label: w.label, tag: w.tag, shared: registry.isShared(studioId, t) };
+  }
+  // "Already in play mode (or failed to start)" is a start that did not take.
+  function playFailed(r) {
+    if (!r || typeof r !== "object") return true;
+    if (r.error) return true;
+    const text = typeof r.result === "string" ? r.result : typeof r.text === "string" ? r.text : "";
+    return /^Already in (play|run server) mode/.test(text);
+  }
 
   // ── logging / responses (§2.8: redactHeaders on EVERY new endpoint's log) ──
   function logLine(req) {
@@ -198,29 +285,52 @@ export function createBrokerCore({
     reassignAt.set(studioId, t);
     const fresh = randomUUID().replace(/-/g, "");
     enqueueControl(studioId, "__assign_studio_id", { studio_id: fresh });
+    registry.resetStudio(studioId, t);
+    journals.delete(studioId);
     return fresh;
   }
 
-  // ── enqueue (§4.3) ──
-  function enqueueToStudio(studio, type, payload, timeoutMs) {
-    return new Promise((resolve) => {
-      const id = randomUUID();
-      const cmd = { id, type, payload };
-      const timeout = setTimeout(() => {
-        inFlight.delete(id);
-        studio.queue.removePending(id);
-        resolve({
-          error: `timeout after ${timeoutMs}ms — ${brandPrefix} studio ${studio.id} busy (queued:${studio.queue.pending.length}, inFlight:${countInFlight(studio.id)}) — is the plugin connected?`,
-          code: "TIMEOUT",
-        });
-      }, timeoutMs);
-      inFlight.set(id, { resolve, timeout, studioId: studio.id });
-      studio.queue.deliverOrQueue(cmd);
-    });
+  // ── enqueue (§4.3; Shared Studio §4) ──
+  // Two timers: queue wait (timeoutMs + queueGraceMs) -> QUEUE_TIMEOUT delivered:false,
+  // then from delivery timeoutMs -> TIMEOUT delivered:true (see onDelivered).
+  // meta: { id, sessionId, effect, paths, playSet }. Returns { id, promise }.
+  function enqueue(studio, type, payload, timeoutMs, meta = {}) {
+    const id = meta.id || randomUUID();
+    const t = now();
+    const cmd = { id, type, payload };
+    if (meta.sessionId) cmd.session = sessionEnvelope(meta.sessionId, studio.id, t);
+    let resolve;
+    const promise = new Promise((r) => { resolve = r; });
+    const e = {
+      resolve, timeout: null, studioId: studio.id, sessionId: meta.sessionId || null, type,
+      effect: meta.effect || null, paths: meta.paths || [], enqueuedAt: t, deliveredAt: null,
+      timeoutMs, playSet: !!meta.playSet,
+    };
+    e.timeout = setTimeout(() => {
+      if (inFlight.get(id) !== e) return;
+      inFlight.delete(id);
+      studio.queue.removePending(id);
+      if (e.playSet) registry.settlePlay(studio.id, id, "fail", now());
+      const busy = runningOn(studio.id, now())[0] || null;
+      resolve({
+        error: `${type} waited ${timeoutMs + queueGraceMs}ms in the queue of studio ${studio.id} and never reached Studio`
+          + (busy ? `; Studio is busy with ${busy.type}${busy.session ? ` from ${busy.session.label} #${busy.session.tag}` : ""} (${busy.running_ms}ms)` : "; is the plugin connected?")
+          + ". Nothing ran, so it is safe to retry.",
+        code: "QUEUE_TIMEOUT", delivered: false, busy_with: busy,
+      });
+    }, timeoutMs + queueGraceMs);
+    inFlight.set(id, e);
+    studio.queue.deliverOrQueue(cmd);
+    return { id, promise };
   }
-  function enqueueControl(studioId, type, payload) {
+  function enqueueToStudio(studio, type, payload, timeoutMs, meta) {
+    return enqueue(studio, type, payload, timeoutMs, meta).promise;
+  }
+  function enqueueControl(studioId, type, payload, sessionId) {
     const id = randomUUID();
-    ctrlQueue(studioId).deliverOrQueue({ id, type, payload });
+    const cmd = { id, type, payload };
+    if (sessionId) cmd.session = sessionEnvelope(sessionId, studioId, now());
+    ctrlQueue(studioId).deliverOrQueue(cmd);
     return id;
   }
 
@@ -231,19 +341,27 @@ export function createBrokerCore({
       .map((s) => s.studioId);
   }
   async function fanoutSubmit(type, payload, timeoutMs, t, sessionId) {
+    const effect = classify(type, payload).effect;
+    if (effect.startsWith("play_") || effect === "undo")
+      return { error: "FANOUT_NOT_ALLOWED", code: "FANOUT_NOT_ALLOWED", message: `${type} cannot go to every studio at once; pass one studio_target` };
     const ids = liveStudioIds(t);
     const results = await Promise.all(ids.map(async (sid) => {
       const st = registry.getStudio(sid);
       // §6.2: an exclusive claim rejects a non-holder's data command "incl. via
       // per-call target" — and target:"all" IS a per-call target. Apply the SAME
-      // gate the non-fanout path runs; a studio locked by ANOTHER session is
-      // reported (STUDIO_LOCKED) and NOT enqueued, so it receives no command.
-      const gate = registry.enqueueGate(sessionId, sid, t);
+      // gate the non-fanout path runs (claim, leases, play); a studio it refuses
+      // is reported (e.g. STUDIO_LOCKED, LEASED) and NOT enqueued.
+      const id = randomUUID();
+      const gate = registry.gate(sessionId, sid, type, payload, t, { hasInFlight, fanout: true, cmdId: id });
       if (gate && gate.error) return { studioId: sid, label: st ? st.label : null, result: gate };
       const studio = { id: sid, queue: cmdQueue(sid) };
+      if (sessionId) ensureCursor(sessionId, sid);
       let result;
-      try { result = await enqueueToStudio(studio, type, payload, timeoutMs); }
-      catch (e) { result = { error: String(e && e.message || e), code: "FANOUT_ERROR" }; }
+      try {
+        result = await enqueueToStudio(studio, type, payload, timeoutMs,
+          { id, sessionId, effect: gate.effect, paths: gate.paths, playSet: gate.playSet });
+        result = decorate(result, sessionId, sid, gate.notices);
+      } catch (e) { result = { error: String(e && e.message || e), code: "FANOUT_ERROR" }; }
       return { studioId: sid, label: st ? st.label : null, result };
     }));
     const failed = results.filter((r) => r.result && r.result.error).length;
@@ -272,14 +390,48 @@ export function createBrokerCore({
     };
   }
 
+  // GET /session/who: who works in the studio and what is going on; advances the caller's cursor.
+  function whoView(sessionId, studioId, t) {
+    const view = registry.studioView(studioId, sessionId, t);
+    if (!view) return { error: "UNKNOWN_TARGET", code: "UNKNOWN_TARGET", message: `no studio ${studioId}` };
+    const bySession = new Map();
+    for (const cmd of cmdQueue(studioId).pending) {
+      const key = cmd.session ? cmd.session.id : "";
+      const row = bySession.get(key) || { label: cmd.session ? cmd.session.label : "(no session)", tag: cmd.session ? cmd.session.tag : "", pending: 0 };
+      row.pending++;
+      bySession.set(key, row);
+    }
+    const s = registry.getSession(sessionId);
+    const cur = s && s.cursor ? s.cursor.get(studioId) ?? 0 : 0;
+    const unseen = othersSince(sessionId, studioId, cur).length;
+    if (s && s.cursor) s.cursor.set(studioId, journalHead(studioId));
+    const recent = (journals.get(studioId)?.entries || []).slice(-10)
+      .map((x) => ({ seq: x.seq, t: x.t, session: { label: x.session.label, tag: x.session.tag }, type: x.type, effect: x.effect, paths: x.paths, ok: x.ok }));
+    return {
+      ...view,
+      leases: view.leases.map(({ path, held_by, note, idle_ms, live }) => ({ path, held_by, note, idle_ms, live })),
+      queue: { by_session: [...bySession.values()] },
+      in_flight: runningOn(studioId, t),
+      recent, unseen,
+    };
+  }
+
   function getSnapshot() {
     return { brokerId, draining, ...registry.snapshot(now()) };
   }
 
   // ── sweep / idle (§3.6) ──
+  // registry.tick plus forgetting the per-studio maps of dropped studios.
+  function runTick(t) {
+    const out = registry.tick(t, { hasInFlight });
+    for (const id of out.droppedStudios) {
+      cmdQueues.delete(id); ctrlQueues.delete(id); recentConns.delete(id); reassignAt.delete(id); journals.delete(id);
+    }
+    return out;
+  }
   function sweep(t) {
     // Pass the in-flight keepalive so an in-flight studio is never dropped (§3.6).
-    registry.tick(t, { hasInFlight });
+    runTick(t);
     const snap = registry.snapshot(t);
     const liveStudios = snap.studios.filter((s) => s.live || hasInFlight(s.studioId));
     const liveSessions = snap.sessions.filter((s) => s.live);
@@ -322,7 +474,7 @@ export function createBrokerCore({
     const legacy = studioId === LEGACY_STUDIO_ID;
     registry.upsertStudio({ studioId, label: studioLabelFrom(req), connId, legacy }, t);
     registry.touchStudio(studioId, t, connId);
-    registry.tick(t, { hasInFlight });
+    runTick(t);
     registry.maybeAutoPair(t);
 
     if (isControl) {
@@ -332,9 +484,13 @@ export function createBrokerCore({
       // runs both a command loop AND a control loop; counting the control poll
       // would falsely mark every single-window studio contested).
       const cq = ctrlQueue(studioId);
-      if (cq.pending.length > 0) return sendJson(res, 200, cq.pending.shift());
+      if (cq.pending.length > 0) { const cmd = cq.take(); sendJson(res, 200, cmd); cq.delivered(cmd); return; }
       return parkPoll(cq, req, res, CONTROL_POLL_TIMEOUT_MS);
     }
+
+    // Play reconciliation (Shared Studio §3.3): x-studio-play rides command polls.
+    const playHeader = req.headers["x-studio-play"];
+    if (playHeader !== undefined) registry.reconcilePlay(studioId, String(playHeader).trim(), t);
 
     // Command poll: this connId is active for the life of the poll.
     const contested = noteConn(studioId, connId);
@@ -348,7 +504,13 @@ export function createBrokerCore({
     if (draining) { releaseConn(studioId, connId); return sendJson(res, 200, {}); }   // §3.6: stop new dequeues
 
     const q = cmdQueue(studioId);
-    if (q.pending.length > 0) { releaseConn(studioId, connId); return sendJson(res, 200, q.pending.shift()); }
+    if (q.pending.length > 0) {
+      releaseConn(studioId, connId);
+      const cmd = q.take();
+      sendJson(res, 200, cmd);
+      q.delivered(cmd);
+      return;
+    }
     return parkPoll(q, req, res, POLL_TIMEOUT_MS, () => releaseConn(studioId, connId));
   }
 
@@ -370,6 +532,9 @@ export function createBrokerCore({
         }
         clearTimeout(handler.timeout);
         inFlight.delete(id);
+        const failed = !parsed || typeof parsed !== "object" || !!parsed.error || parsed.ok === false;
+        if (handler.playSet) registry.settlePlay(handler.studioId, id, playFailed(parsed) ? "fail" : "ok", now());
+        record(handler, !failed);
         handler.resolve(parsed);
         return sendJson(res, 200, { ok: true });
       }
@@ -395,7 +560,11 @@ export function createBrokerCore({
         const held = registry.getSession(b.session_id);
         if (held && held.state !== "dropped" && Number.isInteger(held.pid) && held.pid > 0
           && Number.isInteger(b.pid) && b.pid !== held.pid && pidAlive(held.pid)) {
-          return sendJson(res, 409, { error: "session id in use by another process", suggested: randomUUID() });
+          return sendJson(res, 409, { error: "session id in use by another process", suggested: registry.freeSessionId(t) });
+        }
+        // Its tag (first 6 id chars) is another live session's: re-mint (spec §2a.2).
+        if (registry.tagTaken(b.session_id, t)) {
+          return sendJson(res, 409, { error: "session tag in use by another live session", suggested: registry.freeSessionId(t) });
         }
         registry.upsertSession({
           sessionId: b.session_id, kind: b.kind, label: b.label, pid: b.pid, cwd: b.cwd,
@@ -408,7 +577,7 @@ export function createBrokerCore({
         sendJson(res, 200, {
           ok: true, brokerId, session_token: token,
           paired_studio_id: sess?.pairedStudioId || null,
-          origin: null,
+          origin: null, label: sess?.label, tag: sess?.tag,
         });
       });
       return true;
@@ -420,7 +589,10 @@ export function createBrokerCore({
         registry.touchSession(b.session_id, t);
         idleSince = 0;
         const sess = registry.getSession(b.session_id);
-        sendJson(res, 200, { ok: true, brokerId, paired_studio_id: sess?.pairedStudioId || null, origin: null });
+        sendJson(res, 200, {
+          ok: true, brokerId, paired_studio_id: sess?.pairedStudioId || null, origin: null,
+          notices: registry.drainNotices(b.session_id),
+        });
       });
       return true;
     }
@@ -461,19 +633,40 @@ export function createBrokerCore({
         const sel = registry.resolveTarget(b.session_id, b.target, t);
         if (sel.error) return sendJson(res, 200, sel); // typed error as a normal tool result
         const studioId = sel.studioId;
+        const preNotes = sel.notice ? [sel.notice] : [];
+
+        // Shared Studio gate (§3.3), after the exclusive-claim gate it runs first.
+        // Runs for control:true too (a __stop_play from a non-holder is refused).
+        const id = randomUUID();
+        const gate = registry.gate(b.session_id, studioId, b.type, b.payload, t, { hasInFlight, cmdId: b.control === true ? null : id });
+        if (gate.error) return sendJson(res, 200, gate);
+        const notes = [...preNotes, ...gate.notices];
 
         // C5.2: control:true → route onto the control queue (non-blocking).
         if (b.control === true) {
-          enqueueControl(studioId, b.type, b.payload);
-          return sendJson(res, 200, { ok: true, control: true, studio_id: studioId });
+          enqueueControl(studioId, b.type, b.payload, b.session_id);
+          return sendJson(res, 200, { ok: true, control: true, studio_id: studioId, ...(notes.length ? { broker_notice: notes } : {}) });
         }
 
-        // exclusive-claim gate (§6.2) — never blocks control-plane calls.
-        const gate = registry.enqueueGate(b.session_id, studioId, t);
-        if (gate.error) return sendJson(res, 200, gate);
-
+        ensureCursor(b.session_id, studioId);
         const studio = { id: studioId, queue: cmdQueue(studioId) };
-        enqueueToStudio(studio, b.type, b.payload, b.timeout_ms || 30_000).then((r) => sendJson(res, 200, r));
+        const { promise } = enqueue(studio, b.type, b.payload, b.timeout_ms || 30_000,
+          { id, sessionId: b.session_id, effect: gate.effect, paths: gate.paths, playSet: gate.playSet });
+        // The caller hung up: a queued command is withdrawn (it never runs); a
+        // delivered one is left to finish (orphaned).
+        let answered = false;
+        res.on("close", () => {
+          if (answered) return;
+          const e = inFlight.get(id);
+          if (!e) return;
+          if (e.deliveredAt == null) {
+            clearTimeout(e.timeout);
+            inFlight.delete(id);
+            studio.queue.removePending(id);
+            if (e.playSet) registry.settlePlay(studioId, id, "fail", now());
+          } else e.orphaned = true;
+        });
+        promise.then((r) => { answered = true; sendJson(res, 200, decorate(r, b.session_id, studioId, notes)); });
       });
       return true;
     }
@@ -482,11 +675,22 @@ export function createBrokerCore({
       const sid = decodeURIComponent(p.split("/")[2]);
       if (!sessionTokenOk(req, sid)) { sendJson(res, 401, { error: "unauthorized" }); return true; }
       const sess = registry.getSession(sid);
-      const targetId = sess?.pairedStudioId;
+      // The studio resolveTarget would pick without a target: pair, then join. No notices drained.
+      let targetId = null, origin = "unpaired";
+      if (sess?.pairedStudioId) { targetId = sess.pairedStudioId; origin = "paired"; }
+      else if (sess?.joinedStudioId) { targetId = sess.joinedStudioId; origin = "joined"; }
       const base = targetId
         ? getStudioStatus(targetId, t)
         : { pluginConnected: false, msSinceLastPoll: null, queued: 0, inFlight: 0, ready: false, paired: false };
-      sendJson(res, 200, { ...base, session_id: sid, session_label: sess?.label, origin: targetId ? "paired" : "unpaired" });
+      const view = targetId ? registry.studioView(targetId, sid, t) : null;
+      const you = view ? view.you : { ...registry.who(sid), role: null };
+      sendJson(res, 200, {
+        ...base, session_id: sid, session_label: sess?.label, origin, you,
+        members: view ? view.members : [],
+        my_leases: view ? view.leases.filter((l) => l.mine) : [],
+        play: view ? view.play : null,
+        shared: view ? view.shared : false,
+      });
       return true;
     }
 
@@ -497,8 +701,48 @@ export function createBrokerCore({
       const you = registry.getSession(sid);
       sendJson(res, 200, {
         studios: snap.studios, sessions: snap.sessions, pairs: snap.pairs,
-        you: { session_id: sid, paired_studio_id: you?.pairedStudioId || null },
+        you: { session_id: sid, paired_studio_id: you?.pairedStudioId || null, joined_studio_id: you?.joinedStudioId || null, label: you?.label, tag: you?.tag },
       });
+      return true;
+    }
+
+    // ── Shared Studio (spec §5) ──
+    if (req.method === "POST" && p === "/session/join") {
+      readJson(req, res, (b) => {
+        if (!sessionTokenOk(req, b.session_id)) return sendJson(res, 401, { error: "unauthorized" });
+        const r = registry.join(b.session_id, b.target, t);
+        if (r.ok) ensureCursor(b.session_id, r.studio_id);
+        sendJson(res, 200, r);
+      });
+      return true;
+    }
+
+    if (req.method === "POST" && p === "/session/rename") {
+      readJson(req, res, (b) => {
+        if (!sessionTokenOk(req, b.session_id)) return sendJson(res, 401, { error: "unauthorized" });
+        sendJson(res, 200, registry.renameSession(b.session_id, b.label, t));
+      });
+      return true;
+    }
+
+    if (req.method === "POST" && (p === "/session/lease" || p === "/session/release")) {
+      readJson(req, res, (b) => {
+        if (!sessionTokenOk(req, b.session_id)) return sendJson(res, 401, { error: "unauthorized" });
+        const sel = registry.resolveTarget(b.session_id, b.target, t);
+        if (sel.error) return sendJson(res, 200, sel);
+        sendJson(res, 200, p === "/session/lease"
+          ? registry.acquireLeases(b.session_id, sel.studioId, b.paths, b.note, t)
+          : registry.releaseLeases(b.session_id, sel.studioId, b.paths, b.force === true, t));
+      });
+      return true;
+    }
+
+    if (req.method === "GET" && p === "/session/who") {
+      const sid = (req.headers["x-session-id"] || "").toString();
+      if (!sessionTokenOk(req, sid)) { sendJson(res, 401, { error: "unauthorized" }); return true; }
+      const sel = registry.resolveTarget(sid, url.searchParams.get("target") || undefined, t);
+      if (sel.error) { sendJson(res, 200, sel); return true; }
+      sendJson(res, 200, whoView(sid, sel.studioId, t));
       return true;
     }
 
@@ -557,9 +801,11 @@ export function createBrokerCore({
         sessions: snap.sessions
           .filter((s) => s.live)
           .map((s) => ({
-            session_id: s.sessionId, label: s.label,
+            session_id: s.sessionId, label: s.label, tag: s.tag,
             paired_studio_id: s.pairedStudioId ?? null, live: s.live,
+            role: registry.roleIn(s.sessionId, studioId),
           })),
+        members: you ? [...you.members.keys()].map((id) => ({ session_id: id, ...registry.who(id) })) : [],
       });
       return;
     }
@@ -613,7 +859,7 @@ export function createBrokerCore({
     enqueueToStudio, enqueueControl, beginShutdown, sweep,
     getSnapshot, getStudioStatus,
     // exposed for the entry / tests:
-    _internals: { cmdQueue, ctrlQueue, noteConn, maybeReassign, countInFlight, hasInFlight, drainExpired, isDraining: () => draining, fanoutSubmit },
+    _internals: { cmdQueue, ctrlQueue, noteConn, maybeReassign, countInFlight, hasInFlight, drainExpired, isDraining: () => draining, fanoutSubmit, journals, cmdQueues, runTick },
     LEGACY_STUDIO_ID, LEGACY_SESSION_ID,
   };
 }
