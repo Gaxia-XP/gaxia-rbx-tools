@@ -175,6 +175,19 @@ do
     check("command poll: x-studio-play 1 while running", net.gets[1].headers["x-studio-play"] == "1")
     fakePlaying = false
 
+    -- a test the user started: the Server copy's fresh MultiAI_PlayRunning time
+    settings.MultiAI_PlayRunning = os.time() - 2
+    check("x-studio-play 1 while MultiAI_PlayRunning is fresh", requestHeaders(true)["x-studio-play"] == "1")
+    settings.MultiAI_PlayRunning = os.time() - 10
+    check("x-studio-play 1 at exactly 10 s old", requestHeaders(true)["x-studio-play"] == "1")
+    settings.MultiAI_PlayRunning = os.time() - 11
+    check("x-studio-play 0 once MultiAI_PlayRunning is older than 10 s", requestHeaders(true)["x-studio-play"] == "0")
+    settings.MultiAI_PlayRunning = false
+    check("x-studio-play 0 once MultiAI_PlayRunning is cleared", requestHeaders(true)["x-studio-play"] == "0")
+    settings.MultiAI_PlayRunning = "junk"
+    check("x-studio-play 0 for a non-number MultiAI_PlayRunning", requestHeaders(true)["x-studio-play"] == "0")
+    settings.MultiAI_PlayRunning = nil
+
     -- control loop: a session on a control command never reaches the handler
     table.clear(net.gets)
     table.clear(net.posts)
@@ -185,6 +198,97 @@ do
     check("control loop: the command runs with no session", net.posts[1] and net.posts[1].result.label == "none", net.posts[1] and net.posts[1].result.label)
     check("control poll carries no x-studio-play", net.gets[1] and net.gets[1].headers["x-studio-play"] == nil)
     check("control loop: the poller thread has no session", sessionByThread[coroutine.running()] == nil)
+end
+
+-- the play-mode Server copy keeps MultiAI_PlayRunning fresh ----------------------
+do
+    local spawned: { thread } = {}
+    local waits: { number } = {}
+    local realSpawn, realWait = task.spawn, task.wait
+    task.spawn = function(fn: (...any) -> ...any, ...: any): thread
+        local co = coroutine.create(fn)
+        table.insert(spawned, co)
+        return co
+    end
+    task.wait = function(t: number?): number
+        table.insert(waits, t or 0)
+        return coroutine.yield()
+    end
+
+    table.clear(settings)
+    table.clear(unloading)
+    fakePlaying, fakeServer = false, false
+    startServerCopy()
+    check("the Edit copy starts no Server copy loops", #spawned == 0 and #unloading == 0, #spawned)
+
+    fakePlaying, fakeServer = true, true
+    startServerCopy()
+    check("the Server copy starts its loops", #spawned == 2, #spawned)
+    coroutine.resume(spawned[1])
+    local first = settings.MultiAI_PlayRunning
+    check("the Server copy writes the time at once", type(first) == "number" and math.abs(first - os.time()) <= 1, first)
+    check("the Server copy refreshes every 3 s", waits[1] == 3, waits[1])
+    settings.MultiAI_PlayRunning = 0
+    coroutine.resume(spawned[1])
+    check("the next tick refreshes the time", type(settings.MultiAI_PlayRunning) == "number" and settings.MultiAI_PlayRunning > 0)
+    check("the Server copy clears it on close", #unloading == 1, #unloading)
+    for _, fn in unloading do
+        fn()
+    end
+    check("cleared on close", settings.MultiAI_PlayRunning == false, settings.MultiAI_PlayRunning)
+
+    task.spawn, task.wait = realSpawn, realWait
+    fakePlaying, fakeServer = false, false
+    table.clear(settings)
+end
+
+-- RECORDING_BUSY: a recording this command did not open --------------------------
+do
+    table.clear(history.begun)
+    reset({})
+    local ran = false
+    history.busy = true
+    local r = as(HUD, function()
+        return withRecording("MCP instance set", function()
+            ran = true
+            return { ok = true }
+        end)
+    end)
+    check("shared: a foreign open recording refuses the write", r.code == "RECORDING_BUSY" and not ran, r.error)
+    check("shared: RECORDING_BUSY says what to do", type(r.error) == "string" and string.find(r.error, "studio who", 1, true) ~= nil, r.error)
+
+    ran = false
+    r = as(SOLO, function()
+        return withRecording("MCP instance set", function()
+            ran = true
+            return { ok = true }
+        end)
+    end)
+    check("solo session: still runs unrecorded", ran and r.ok == true and r.code == nil, r.code)
+    ran = false
+    r = as(nil, function()
+        return withRecording("MCP instance set", function()
+            ran = true
+            return { ok = true }
+        end)
+    end)
+    check("no session: still runs unrecorded", ran and r.ok == true, r.code)
+    history.busy = false
+
+    -- the command's own open step: a nested call runs inside it
+    r = as(HUD, function()
+        return withRecording("MCP outer", function()
+            history.busy = true -- Studio refuses a second recording while ours is open
+            local inner = withRecording("MCP inner", function()
+                return { ok = true }
+            end)
+            history.busy = false
+            return inner
+        end)
+    end)
+    check("shared: a nested call inside its own step runs", r.ok == true and r.code == nil, r.error)
+    check("shared: the own-step mark is cleared after", HUD.recording == nil)
+    check("shared: one step recorded", names(history.undo) == "[HUD UI #a1b2c3] MCP outer", names(history.undo))
 end
 
 print(`{passed} passed, {failed} failed`)

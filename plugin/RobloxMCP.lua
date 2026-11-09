@@ -141,7 +141,10 @@ local playTestsStartedHere = 0
 -- __assign_studio_id reassignment is reflected on the very next poll). Adds
 -- x-mcp-token only when AUTH_TOKEN is configured. Command polls always carry the
 -- label, so a restarted broker learns it on its first poll, and x-studio-play
--- ("1" while a test runs), so the broker knows when play ends. HttpService refuses a
+-- ("1" while a test runs), so the broker knows when play ends. A test the user
+-- started is seen through the "MultiAI_PlayRunning" time the play-mode Server copy
+-- keeps fresh (see the play-mode server context below); older than 10 s means the
+-- test is over. HttpService refuses a
 -- header value with non-ASCII bytes or "%" (and the whole request with it), so a
 -- name outside a plain character set travels as hex-encoded UTF-8 instead.
 local function requestHeaders(includeLabel: boolean?): { [string]: string }
@@ -150,7 +153,12 @@ local function requestHeaders(includeLabel: boolean?): { [string]: string }
         headers["x-mcp-token"] = AUTH_TOKEN
     end
     if includeLabel then
-        headers["x-studio-play"] = if playTestsStartedHere > 0 or RunService:IsRunning() then "1" else "0"
+        local playing = playTestsStartedHere > 0 or RunService:IsRunning()
+        if not playing then
+            local ok, at = pcall(function() return plugin:GetSetting("MultiAI_PlayRunning") end)
+            playing = ok and type(at) == "number" and os.time() - at <= 10
+        end
+        headers["x-studio-play"] = if playing then "1" else "0"
         if string.find(studioLabel, "^[%w %.#%-]*$") then
             headers["x-studio-label"] = studioLabel
         else
@@ -167,8 +175,20 @@ end
 -- When ExecutePlayModeAsync is running, only plugin code in the Server context
 -- can call EndTest to terminate it. We poll a plugin setting as a cross-context
 -- signal (plugin:SetSetting persists across edit <-> play boundaries).
+-- The same channel runs the other way: this copy keeps "MultiAI_PlayRunning" set to
+-- the time (refreshed every 3 s, cleared when the test closes), so the Edit copy's
+-- x-studio-play also reports a test the user started from Studio's own buttons.
 -- ---------------------------------------------------------------------------
 if RunService:IsRunning() and RunService:IsServer() then
+    task.spawn(function()
+        while true do
+            pcall(function() plugin:SetSetting("MultiAI_PlayRunning", os.time()) end)
+            task.wait(3)
+        end
+    end)
+    plugin.Unloading:Connect(function()
+        pcall(function() plugin:SetSetting("MultiAI_PlayRunning", false) end)
+    end)
     task.spawn(function()
         while task.wait(0.5) do
             local ok, val = pcall(function() return plugin:GetSetting(MCP_STOP_SIGNAL_KEY) end)
@@ -923,9 +943,28 @@ local function withRecording(name: string, fn: () -> any): any
     pcall(function()
         recordingId = ChangeHistoryService:TryBeginRecording(name, name)
     end)
+    -- In a shared Studio a recording this command did not open (one a timed-out
+    -- command still holds) would take these writes into its step, under that
+    -- session's name: refuse instead of writing unrecorded. session.recording
+    -- marks the command's own open step, so nested calls still run inside it.
+    if not recordingId and session and session.shared == true and not session.recording then
+        local okBusy, busy = pcall(function()
+            return ChangeHistoryService:IsRecordingInProgress()
+        end)
+        if okBusy and busy then
+            error("RECORDING_BUSY: another command's undo step is still open in this Studio (a command that timed out may still be running). Nothing was changed; check studio who, wait for it to finish, then retry.", 0)
+        end
+    end
+    local own = recordingId ~= nil and session ~= nil and not session.recording
+    if own then
+        session.recording = true
+    end
 
     local success, result = pcall(fn)
 
+    if own then
+        session.recording = nil
+    end
     if recordingId then
         pcall(function()
             local op
@@ -23370,7 +23409,7 @@ local WATCHDOG_POLL_S = 0.05
 local function executeWithTimeout(handler, payload, timeoutS, session: any?)
     local done = false
     local result = nil
-    local function finish(r)
+    local function finish(r: any)
         if done then return end
         done = true
         result = r
@@ -23380,7 +23419,9 @@ local function executeWithTimeout(handler, payload, timeoutS, session: any?)
             sessionByThread[coroutine.running()] = session
         end
         local ok, r = pcall(handler, payload)
-        if not ok then
+        if not ok and string.find(tostring(r), "RECORDING_BUSY", 1, true) then
+            finish({ error = tostring(r), code = "RECORDING_BUSY" })
+        elseif not ok then
             finish({ error = "handler crashed: " .. tostring(r) })
         elseif type(r) ~= "table" then
             finish({ ok = true })

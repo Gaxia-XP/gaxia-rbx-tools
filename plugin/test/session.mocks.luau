@@ -14,19 +14,49 @@ local Enum: any = {
     HttpContentType = { ApplicationJson = { Name = "ApplicationJson" } },
 }
 
-local fakePlaying = false
+local fakePlaying, fakeServer = false, false
 local RunService = {
     IsRunning = function(_self: any): boolean
         return fakePlaying
     end,
+    IsServer = function(_self: any): boolean
+        return fakeServer
+    end,
 }
 
--- history.undo / history.redo: step names, newest last.
-local history = { undo = {} :: { string }, redo = {} :: { string }, begun = {} :: { string }, canCalls = 0 }
+-- plugin settings (user-global in Studio) and the Unloading signal's handlers.
+local unloading: { () -> () } = {}
+local settings: { [string]: any } = {}
+local plugin = {
+    GetSetting = function(_self: any, key: string): any
+        return settings[key]
+    end,
+    SetSetting = function(_self: any, key: string, value: any)
+        settings[key] = value
+    end,
+    Unloading = {
+        Connect = function(_self: any, fn: () -> ())
+            table.insert(unloading, fn)
+        end,
+    },
+}
+local StudioTestService = {
+    EndTest = function(_self: any, _args: any) end,
+}
+
+-- history.undo / history.redo: step names, newest last. history.busy: another
+-- recording is open, so TryBeginRecording refuses.
+local history = { undo = {} :: { string }, redo = {} :: { string }, begun = {} :: { string }, canCalls = 0, busy = false }
 local ChangeHistoryService = {
-    TryBeginRecording = function(_self: any, name: string, _display: string?): number
+    TryBeginRecording = function(_self: any, name: string, _display: string?): number?
+        if history.busy then
+            return nil
+        end
         table.insert(history.begun, name)
         return #history.begun
+    end,
+    IsRecordingInProgress = function(_self: any): boolean
+        return history.busy
     end,
     FinishRecording = function(_self: any, id: number, op: any)
         if op.Name == "Commit" then

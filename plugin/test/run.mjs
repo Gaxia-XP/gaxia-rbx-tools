@@ -202,6 +202,11 @@ export const chunks = {
   session: () => [
     read(join(here, "session.mocks.luau")),
     ...["playTestsStartedHere", "requestHeaders", "sessionByThread", "withRecording"].map(grab),
+    // the play-mode Server copy's top-level block, run on demand
+    grab("MCP_STOP_SIGNAL_KEY"),
+    "local function startServerCopy()",
+    section("Play-mode server context", "Path resolution"),
+    "end",
     "local handlers: { [string]: (any) -> any } = {}",
     ...["undo", "redo"].map(handler),
     ...["HANDLER_TIMEOUT_S", "WATCHDOG_POLL_S", "executeWithTimeout", "executeCommand", "postResult", "loop", "controlLoop"].map(grab),
