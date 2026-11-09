@@ -125,3 +125,9 @@ Owner: "จัดโซนให้ชัดเจน มองปุ๊บค�
   tune. Add each gate and moved item to any client code that avoids lobby props (ghost cats).
 - Edit-mode screenshots can freeze (viewport shows a stale frame while the camera CFrame changes).
   Don't click Studio to wake it: skip the screenshot gate with a note and verify by numbers.
+
+## A closed lobby room (cooking-battle, 2026-11-08)
+Owner rule for a hub room: "Lobby ต้องมีฉากบังล้อมรอบ ให้มองหรือเดินออกไปข้างนอกไม่ได้ตาม roblox style" (a closed room: no seeing or walking outside).
+- No Metal or Glass inside: they reflect the outdoor skybox, which reads as sky or a hole in a closed room. A window pane works as SmoothPlastic at Transparency 0.15 over a painted backdrop.
+- Prove it with rays, not screenshots: take a grid of eye points over the walkable area at three heights (5 = eye, 12 = the top of a jump, 45 = the fully zoomed-out camera) and cast ~288 rays from each, with `RaycastParams` Include = {the room model}. A ray that hits nothing escapes: a leak. Turn CanQuery on for the shell's CanQuery-false parts during the run and restore them in a `pcall` (cooking-battle `tools/lobby/check_enclosure.luau`: 72 eyes, 20,736 rays, 0 leaks).
+- Cap `StarterPlayer.CameraMaxZoomDistance` (45 there), so the camera never has to leave the room.

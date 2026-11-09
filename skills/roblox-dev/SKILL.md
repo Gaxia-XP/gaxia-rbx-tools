@@ -83,6 +83,7 @@ Rules for all lanes are in `references/routes/README.md`:
 | Floating islands with organic outlines, curved fences with bridge gaps, Terrain water below the bank, lobby hubs, hiding the course behind a cloud ring, mangroves and boardwalks | `references/islands-and-hubs.md` |
 | Two teams facing each other, cameras from opposite sides, point-symmetric layouts, mirroring the opponent's half on each client | `references/two-team-arena.md` |
 | Base-building + raid games (Boom Beach-style): grid and zones, one shared placement-rules module, ghost placing on touch and mouse, home island streaming, fleet from Landing Crafts (only the fallen retrained), ProfileStore release hooks, edge-to-edge ranges, flares, HQ indirect damage, smoke tests with API access on | `references/base-raid-games.md` |
+| Offline sims and bot AI: running Studio modules in Lune, worker pools, bit-exact Studio ↔ Lune parity, anchoring a GA on its champion, Expert Iteration, weight transplant, frame time of AI caches, training displays, Edit-mode balance sims | `references/lune-sims-and-bot-ai.md` |
 | Routing: the lane files, intake questions, deeper routes, plan lines and done criteria | `references/routes/` |
 
 ## Keep this skill growing (required)

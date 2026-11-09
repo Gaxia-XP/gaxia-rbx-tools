@@ -2,6 +2,7 @@
 -- Finds coplanar, same-facing, overlapping faces BETWEEN parts in Workspace, including the
 -- shapes `build lint` skips (cylinder caps, wedge faces, mesh/union bounding boxes) and exact
 -- duplicates. Returns { solid = {...}, meshCandidates = {...}, duplicates = {...} }.
+-- Each instance pair is reported once; same-named parts are separate hits (lines may repeat a name).
 -- solid: real flicker unless one face is hidden (e.g. both bottoms resting on an opaque floor).
 -- meshCandidates: bounding-box faces of meshes; real only if that mesh has a flat face there
 -- (flat-topped rocks, slabs). Bottoms of props resting on the ground are not visible — ignore.
@@ -104,9 +105,12 @@ for i, f in faces do
         local u = (math.abs(f.n.Y) < 0.9) and f.n:Cross(Vector3.yAxis).Unit or f.n:Cross(Vector3.xAxis).Unit
         local v = f.n:Cross(u)
         local a = math.abs(area(clip(to2(f.poly, u, v), to2(g.poly, u, v))))
-        local pk = f.part:GetFullName() .. "|" .. g.part:GetFullName()
-        if a > MIN_AREA and not seen[pk] then
-          seen[pk] = true
+        -- dedupe by the instance pair, never by GetFullName: same-named siblings (110 bands all
+        -- named "Ground") collapsed into one reported hit (dragon-city 2026-10-26: 1 shown, 88 real)
+        local fs, gs = seen[f.part], seen[g.part]
+        if a > MIN_AREA and not (fs and fs[g.part]) and not (gs and gs[f.part]) then
+          if not fs then fs = {}; seen[f.part] = fs end
+          fs[g.part] = true
           local line = string.format("%s [%s] ~ %s [%s] area=%.2f n=%.0f,%.0f,%.0f", f.part:GetFullName(), f.kind, g.part:GetFullName(), g.kind, a, f.n.X, f.n.Y, f.n.Z)
           table.insert((f.kind == "mesh" or g.kind == "mesh") and meshC or solid, line)
         end

@@ -22,6 +22,15 @@ AABBs because decor is CanQuery-false and a box query returns nothing.
   Or drop one rock of each pair by 0.08 studs.
 - Don't fix faces that nobody can see. Bottoms resting on an opaque floor and faces inside a
   solid don't flicker on screen.
+- A bridge, ramp or deck that rests a few studs onto a floor with the same top height z-fights over
+  the overlap. Butt it against the floor's edge instead (length = the gap): an end face pressed on an
+  edge face faces the other way and never flickers (dragon-city 2026-10-26).
+- Geometry a server script builds at runtime can't be gated in Edit. In one `playtest run`, render
+  test copies of every stage combination through the real render function, run the gate logic on
+  them, and prove the gate on the old geometry with an unparented `:Clone()` resized to the old size.
+  Screenshots don't show z-fight flicker (one side wins each frame): trust the numbers.
+- `zfight_parts.luau` reports each instance pair once (since 2026-11-09). Before that it deduped by
+  `GetFullName`, so 110 bands named "Ground" showed as 1 hit instead of 88 pairs.
 
 **Inside one mesh**
 - Props sculpted from several `add` pieces, or exported from Blender, often have coplanar
@@ -66,6 +75,10 @@ AABBs because decor is CanQuery-false and a box query returns nothing.
 - An end face covered by two stacked walls (a Low wall plus a High wall) is fine. The script sums
   the coverage on each face.
 - For hand checks, use `explore inspect` bounds. Meeting faces should match within 0.01 studs.
+- **CSG Unions made with a Negate** can keep collision where the render has no faces: raycasts and
+  frame checks passed while the moon showed through a chamfered floor (human-vs-machine 2026-10-26).
+  Screenshot unions from above, and rebuild them from plain pieces (boxes and WedgeParts) without a
+  Negate, with CollisionFidelity PreciseConvexDecomposition.
 
 ## 3. Smooth sculpted shapes
 - Faceted low-poly organic shapes look "rough and strange" to this owner. Apply these ops:
@@ -94,6 +107,7 @@ AABBs because decor is CanQuery-false and a box query returns nothing.
 - An ad or modal disables input behind it: set `Interactable = false` on the root GuiObjects of
   every other ScreenGui, and restore them on close. Also set the backdrop's `Active = true`.
 - Check with `ui lint screens=["all"]`, then `ui inspect` for pixel layout.
+- After a UI build, list every element with a `UIAspectRatioConstraint` whose `AbsoluteSize` is 0 while its parent has a size. A zero scale on the free axis draws nothing under the default FitWithinMaxSize: the popup snow-cap drips were invisible from launch until 2026-11-09.
 - On a HUD, shop or overlay change, also run the Device Simulator check from
   `roblox-official-skills.md`:
   - in Edit, read the notch insets and the orientation;
@@ -111,7 +125,7 @@ AABBs because decor is CanQuery-false and a box query returns nothing.
   - A grid of cards on a short screen becomes one row of tall cards, because the 44 px button floor overflows short cards.
   - `UIGridLayout` can't make a cell span two columns. For a wide "Day 7" card, use `UIListLayout` with `Wraps=true`, `HorizontalAlignment=Center` and `VerticalFlex=SpaceEvenly`, and size the cards per tag.
   - Put the short-screen switch in one shared helper. In this game it is `UIUtil.bindShort(frames)` in ReplicatedStorage.Modules.UIUtil. Each controller calls it once, and each sheet adds `.X.Short` rules. Lint the Short variant by adding the tags temporarily in Edit, then remove them all; `explore find tag=Short` must return 0.
-  - Parallel agents and `explore snapshot deep:true`: plugin memory keeps only a few deep snapshots, so each new one evicts the oldest. With 4 fixers and 4 verifiers, several baselines were gone before anyone diffed them (2026-10-20). Use one snapshot per GUI, diff right after editing, and keep verifiers from taking new snapshots.
+  - Parallel agents and `explore snapshot deep:true`: plugin memory keeps only a few deep snapshots, so each new one evicts the oldest. With 4 fixers and 4 verifiers, several baselines were gone before anyone diffed them (2026-10-20). Use one snapshot per GUI, diff right after editing, and keep verifiers from taking new snapshots. The plugin keeps 8 deep snapshots (LRU), shared by every agent on that Studio: run `explore snapshot list:true` first and snapshot one narrow root (2026-11-09: two new snapshots evicted another session's rollback points).
   - On a short layout, never put an overlay button (goal, favourite, badge) INSIDE the item picture: on a phone it covers the item (owner 2026-10-20). Put a smaller button (about 36 px, ShopPanel.Short) on the picture corner, half outside, so it covers only a sliver.
   - Any always-on overlay with a DisplayOrder above the modals (admin toggle, debug button) covers their close buttons. Give it a DisplayOrder below the modals.
   - Always-on HUD bars stacked in the screen centre (AFK bar, rejoin timer) cover the view on a phone (owner 2026-10-20). On Touch, move them to a corner. A style rule can't take a child out of its parent's `UIListLayout`, so add a static container, e.g. `HUDTop.TopRight`. The controller reparents into it inside its PreferredInput handler, and `#TopRight > #X` rules size the moved items. Check the width against the centred chips at 600x262. Drop redundant labels (the mode chip already says "AFK") instead of letting text fall under 10 px.
@@ -145,7 +159,7 @@ AABBs because decor is CanQuery-false and a box query returns nothing.
   before you call something broken.
 - **Store media (icon / thumbnails / promo video)**, Edit mode only. Steps:
   1. Prepare the scene, recording every original value:
-     - `StarterGui.ShowDevelopmentGui = false` hides the HUD from the viewport.
+     - `StarterGui.ShowDevelopmentGui = false` hides the HUD from the viewport. Save the old value in an attribute and restore it after the shots.
      - `CoreGui.<plugin>.Enabled = false` hides plugin overlays such as "GaxiaCrewIsland Offline".
      - Thin the fog: Atmosphere Density/Haze, with the originals saved in `PhotoOrig*` attributes.
   2. Shoot with `view camera position/look_at`, then `view screenshot`. It captures only the
@@ -211,6 +225,20 @@ AABBs because decor is CanQuery-false and a box query returns nothing.
     env key lacks. Hand the owner the Creator Hub steps instead.
   - Skip `despill` on cut-outs with yellow or green on them, such as the noob: it turns yellow
     orange and green brown.
+- **Sightlines to a key screen or sign** (obby-for-robux 2026-11-09: a spec checked from a "spawn eye"
+  passed, while the built arch hid most of the castle screen from the spawn camera):
+  - Check from the real third-person camera. It sits `zoom` (default 12.5; players use 8–20+) behind
+    the focus (root + 1.5) at the pitch the spawn script sets. Raycast a grid of points on the target
+    from zoom 8, 12.5 and 20 and three avatar heights.
+  - Work out where the target lands in the frame: % from the top = (1 − tan(angle above the look) /
+    tan(FOV / 2)) / 2, with the vertical FOV 70. At pitch −19° the castle screen sat 1.5–12% from the
+    top, under the HUD's top row; a level camera put it at 28–38%.
+  - A camera that looks up past the player puts the head over the target unless it also yaws ~12°.
+    Measure with a temporary R15 dummy (`Players:CreateHumanoidModelFromDescription` works in Edit;
+    anchor it and hide its name), and remove it after.
+- Raycasts hit a MeshPart's collision hull, not the visible mesh, so never centre art from a raycast
+  mask (a sign title came out at X 0.54 from a hull bulge): centre by design and confirm with a
+  screenshot (2026-11-09).
 
 ## 7. Saving the place (when the owner says "เซฟให้ด้วย")
 - Use File > **Save to Roblox**. It saves without going live. Never use Publish (Alt+P), since
@@ -303,3 +331,17 @@ AABBs because decor is CanQuery-false and a box query returns nothing.
     pivot. Otherwise the anti-cheat sees the new stage at the old spot.
 - Small interactive models (prompts, rigs, signs on a stand) get `ModelStreamingMode = Atomic`,
   with the old value in `OrigModelStreamingMode`. Never use Atomic on a stage or a map folder.
+- **Never bind a streamed model's parts with a one-shot `WaitForChild(name, timeout)`.** A non-atomic
+  Model and its tag reach the client at join, but its parts only when streaming sends them
+  (StreamingMinRadius first; nothing past StreamingTargetRadius). LeaderboardDancers waited 10 + 10 s
+  from join, warned and never retried, so the #1 dancers were missing all session (2026-11-09).
+  - Bind with a `tryBind()` (FindFirstChild + IsA checks) called once and again on
+    `model.ChildAdded` (and `PlayerGui.ChildAdded` for its GUI); keep those connections per model and
+    disconnect them on bind or untag.
+  - When a streamed board or station moves (a lobby cleanup put these boards past StreamingMinRadius),
+    re-check the client scripts that wait for its parts.
+- **Styled GUIs inside streamed models get their StyleSheet rules one Heartbeat after they arrive.**
+  A `GetStyled` read in the arrival frame (right after `WaitForChild` returns) shows defaults (Size
+  {0,0}) and looks like a styling failure. `task.wait()` before reading, and poll per Heartbeat when
+  measuring (Play check 2026-11-09: the MELTING FLOORS title, 5 Color Block screens and a non-Atomic
+  control).
