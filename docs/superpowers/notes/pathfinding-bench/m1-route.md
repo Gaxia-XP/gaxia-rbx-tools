@@ -62,6 +62,15 @@ Course plan times: slowest 1088 ms (limit 2,000), median 89 ms. big_map: 8589 ms
 
 **Leftovers:** `explore diff` against `pf-pre` after the last route: 0 added, 0 removed.
 
+## After the final-review fixes (305aef1)
+
+Run 4, 2026-11-09 ~12:50-13:05 UTC, same command, same place, with the machine's CPU at 81-100 % (other Studio windows busy):
+
+- **Answers:** every course's answer is the same as in the table above (expected, got and pathfind columns identical, 49 of 49), and the same work: big_map 14,490 spots, 201 regions, 5,730 checked, 397 moves, 199 jumps. Leftovers: none.
+- **Time:** 48 of 49 pass; big_map 17,486 ms against its 10,000 ms gate, small courses' median 98 ms (slowest 1,646 ms, limit 2,000).
+- **Under the same load, the code before the fixes is as slow:** A/B runs alternating dev copies of the plugin: e9bba80 (this table's code, 8,589 ms when the machine was quiet) 16,955 and 17,198 ms; 305aef1 17,486 and 17,931 ms (+3 to 4 %); medians 86-93 ms against 93-98 ms. One more run of 305aef1 with the yield gate patched from 0.03 to 0.25 s (the dev copy only) took 20,067 ms, so more frequent waits are not the cost.
+- **So the 10 s gate is not verified for 305aef1:** it waits for a run on a quiet machine. The answers are.
+
 ## Courses
 
 - **gap_60** (gap 6.44, 60% of the real limit 10.73) "Reachable (plan only): 1 moves, 1 jumps, hardest PF_Bench.gap_60.A -> PF_Bench.gap_60.B (6.5 of 10.7 studs, 60%, safe)." call 112 ms; spots 72, regions 2, checked 18 pathfind Success (4 waypoints)
