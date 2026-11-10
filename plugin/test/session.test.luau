@@ -260,8 +260,29 @@ do
             return { ok = true }
         end)
     end)
-    check("shared: a foreign open recording refuses the write", r.code == "RECORDING_BUSY" and not ran, r.error)
+    check("shared: a recording this plugin does not hold lets the write run unrecorded", ran and r.ok == true and r.code == nil, r.code)
+    history.busy = false
+
+    -- another command of this plugin still has its step open
+    ran = false
+    as(HUD, function()
+        return withRecording("MCP slow", function()
+            history.busy = true -- Studio refuses a second recording while that one is open
+            r = as(MAP, function()
+                return withRecording("MCP instance set", function()
+                    ran = true
+                    return { ok = true }
+                end)
+            end)
+            history.busy = false
+            return { ok = true }
+        end)
+    end)
+    check("shared: another command's open step refuses the write", r.code == "RECORDING_BUSY" and not ran, r.error)
     check("shared: RECORDING_BUSY says what to do", type(r.error) == "string" and string.find(r.error, "studio who", 1, true) ~= nil, r.error)
+    check("shared: no step is left marked open", next(openRecordings) == nil)
+    reset({})
+    history.busy = true
 
     ran = false
     r = as(SOLO, function()

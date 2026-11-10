@@ -937,6 +937,9 @@ end
 -- runs; executeWithTimeout sets it for command-loop commands only.
 local sessionByThread: { [thread]: any } = setmetatable({}, { __mode = "k" }) :: any
 
+-- The undo steps this plugin has open (recording id -> true).
+local openRecordings: { [any]: boolean } = {}
+
 local function withRecording(name: string, fn: () -> any): any
     local session = sessionByThread[coroutine.running()]
     if session then
@@ -946,21 +949,24 @@ local function withRecording(name: string, fn: () -> any): any
     pcall(function()
         recordingId = ChangeHistoryService:TryBeginRecording(name, name)
     end)
-    -- In a shared Studio a recording this command did not open (one a timed-out
-    -- command still holds) would take these writes into its step, under that
-    -- session's name: refuse instead of writing unrecorded. session.recording
-    -- marks the command's own open step, so nested calls still run inside it.
+    -- In a shared Studio a step another command of this plugin still has open
+    -- (one that timed out and is still running) would take these writes into
+    -- it, under that session's name: refuse instead of writing unrecorded.
+    -- session.recording marks the command's own open step, so nested calls
+    -- still run inside it. A recording this plugin does not hold (another
+    -- plugin's, or one left open by a plugin reload) can't be waited out: the
+    -- write runs unrecorded, as it does for a solo session.
     if not recordingId and session and session.shared == true and not session.recording then
-        local okBusy, busy = pcall(function()
-            return ChangeHistoryService:IsRecordingInProgress()
-        end)
-        if okBusy and busy then
+        if next(openRecordings) ~= nil then
             error("RECORDING_BUSY: another command's undo step is still open in this Studio (a command that timed out may still be running). Nothing was changed; check studio who, wait for it to finish, then retry.", 0)
         end
     end
     local own = recordingId ~= nil and session ~= nil and not session.recording
     if own then
         session.recording = true
+    end
+    if recordingId then
+        openRecordings[recordingId] = true
     end
 
     local success, result = pcall(fn)
@@ -969,6 +975,7 @@ local function withRecording(name: string, fn: () -> any): any
         session.recording = nil
     end
     if recordingId then
+        openRecordings[recordingId] = nil
         pcall(function()
             local op
             if success then
@@ -985,6 +992,16 @@ local function withRecording(name: string, fn: () -> any): any
     end
     return result
 end
+
+-- A reload kills the command threads; a step one of them had open would stay
+-- open until Studio restarts and refuse every later recording. Cancel them.
+plugin.Unloading:Connect(function()
+    for recordingId in openRecordings do
+        pcall(function()
+            ChangeHistoryService:FinishRecording(recordingId, Enum.FinishRecordingOperation.Cancel)
+        end)
+    end
+end)
 
 -- ---------------------------------------------------------------------------
 -- Command handlers

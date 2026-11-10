@@ -147,7 +147,7 @@ export const chunks = {
   checkpoint: () => [
     read(join(here, "mocks.luau")),
     "local tree = useInstanceTree()",
-    ...["splitPath", "resolvePath", "pathOf", "r3", "serializeValue", "sessionByThread", "withRecording", "PROP_RANK", "orderedKeys", "studioMode",
+    ...["splitPath", "resolvePath", "pathOf", "r3", "serializeValue", "sessionByThread", "openRecordings", "withRecording", "PROP_RANK", "orderedKeys", "studioMode",
       "lineCount", "readProp", "lfText", "readScriptSource", "openInEditor", "fnv1a", "newSnapshotCache", "scriptSnapshots",
       "WRITE_SECONDS", "RETRY_DELAYS", "PERMISSION_HINT", "writeScriptSource"].map(grab), // shared helpers
     "local handlers: { [string]: (any) -> any } = {}",
@@ -201,7 +201,7 @@ export const chunks = {
   // step prefix, undo/redo over own steps only, and the x-studio-play header.
   session: () => [
     read(join(here, "session.mocks.luau")),
-    ...["playTestsStartedHere", "requestHeaders", "sessionByThread", "withRecording"].map(grab),
+    ...["playTestsStartedHere", "requestHeaders", "sessionByThread", "openRecordings", "withRecording"].map(grab),
     // the play-mode Server copy's top-level block, run on demand
     grab("MCP_STOP_SIGNAL_KEY"),
     "local function startServerCopy()",
