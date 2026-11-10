@@ -23602,7 +23602,7 @@ end
 -- ---------------------------------------------------------------------------
 -- Roblox MCP dock panel
 -- Status with Pause/Resume, the AI sessions this window can pair with (click a
--- session to pair via POST /studio/pair; click the paired one to disconnect),
+-- session to connect it via POST /studio/pair; click a connected one to disconnect),
 -- and recent commands. Colors follow the Studio theme. While the panel is open
 -- and connected, GET /studio/sessions refreshes the list every
 -- SESSIONS_POLL_INTERVAL; rows are updated in place, not rebuilt.
@@ -23825,7 +23825,7 @@ end
 
 sectionHeading(1, "AI SESSIONS")
 local sessionsHint = note(2)
-sessionsHint.Text = "Click a session to let it drive this window. Click it again to disconnect."
+sessionsHint.Text = "Click a session to connect it to this window; several can be connected. Click a connected one to disconnect it."
 local sessionsList = list(3, 6)
 local sessionsNote = note(4)
 
@@ -23879,13 +23879,11 @@ type SessionRow = {
 local sessionRows: { [string]: SessionRow } = {}
 local pairedSessionId: string? = nil
 
--- POST /studio/pair binds this window to `sessionId`, or unpairs it when nil.
-local function pairTo(sessionId: string?)
+-- POST /studio/pair connects `sessionId` to this window (beside the ones already
+-- connected), or with `leave` disconnects it.
+local function pairTo(sessionId: string, leave: boolean)
     task.spawn(function()
-        -- nil = disconnect. In Luau `{ session_id = nil }` drops the key and encodes
-        -- to "[]", which the broker reads as a MISSING field (not a disconnect). Send
-        -- an explicit JSON null so POST /studio/pair routes to unpairStudio.
-        local payload = if sessionId == nil then '{"session_id":null}' else HttpService:JSONEncode({ session_id = sessionId })
+        local payload = HttpService:JSONEncode({ session_id = sessionId, leave = if leave then true else nil })
         pcall(function()
             HttpService:PostAsync(SERVER_URL .. "/studio/pair", payload, Enum.HttpContentType.ApplicationJson, false, requestHeaders(false))
         end)
@@ -23955,7 +23953,7 @@ local function sessionRow(id: string): SessionRow
         paintSessionRow(row)
     end)
     button.Activated:Connect(function()
-        pairTo(if pairedSessionId == id then nil else id)
+        pairTo(id, row.active)
     end)
     button.Parent = sessionsList
     sessionRows[id] = row
@@ -23990,11 +23988,10 @@ local function renderSessions(data: any?)
         seen[id] = true
         local row = sessionRow(id)
         local name, path = sessionName(tostring(session.label or id))
-        row.active = pairedSessionId == id
+        row.active = pairedSessionId == id or session.role ~= nil or members[id] == true
         row.inUse = not row.active and session.paired_studio_id ~= nil
         row.name.Text = if session.tag then `{name} #{session.tag}` else name
         row.detail.Text = if row.inUse then "In use by another Studio window"
-            elseif not row.active and (session.role == "member" or members[id]) then "Also working in this window"
             else path or (if type(session.cwd) == "string" and session.cwd ~= "" then session.cwd else "AI session")
         row.button.LayoutOrder = i
         paintSessionRow(row)

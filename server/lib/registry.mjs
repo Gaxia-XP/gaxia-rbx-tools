@@ -306,8 +306,9 @@ export function createRegistry({
   }
 
   // Make sessionId the owner of studioId: leave its other studio. A former owner is
-  // demoted to member by a session's attach (origin "manual", it was not live); a
-  // panel pick ("studio") or auto-pair hands the studio over: the former owner leaves fully.
+  // demoted to member by a session's attach (origin "manual", it was not live); an
+  // auto-pair hands the studio over: the former owner leaves fully. (A panel pick
+  // never reaches here with a former owner: pairStudioToSession joins instead.)
   function takeOwnership(sessionId, studioId, t, origin) {
     const s = sessions.get(sessionId), st = studios.get(studioId);
     let detached_from = null;
@@ -571,28 +572,38 @@ export function createRegistry({
 
   // ── Studio-initiated pairing (plugin dock panel) ──
   // The plugin (a studio) chooses its session. Unlike pair() — session-initiated,
-  // refuses a busy studio with STUDIO_BUSY — picking from the panel ALWAYS switches:
-  // a hand-over, the former owner leaves fully (PAIR_TAKEN names the new one) and
-  // the picked session is told (PAIR_GIVEN). A session paired to another window
-  // leaves that one (that window falls back to its picker). origin "studio"
+  // refuses a busy studio with STUDIO_BUSY — picking from the panel always connects:
+  // the first session picked owns the window, each later one is added beside it
+  // as a member (as studio join), and the picked session is told (PAIR_GIVEN).
+  // Nobody is replaced; the panel's Disconnect removes one session. A session
+  // working in another window leaves that one (it falls back to its picker). origin "studio"
   // surfaces in list_studios pairs alongside "auto"/"manual".
   function pairStudioToSession(studioId, sessionId, t = now()) {
     const st = studios.get(studioId);
     if (!st) return err("UNKNOWN_TARGET", `no studio ${studioId}`);
     if (!sessions.get(sessionId)) return err("UNKNOWN_SESSION", `no session ${sessionId}`);
     touchSession(sessionId, t);
+    // The window already has an owner: the picked session is added beside it.
+    const owner = st.pairedSessionId;
+    if (owner && owner !== sessionId) {
+      const had = st.members.has(sessionId);
+      const r = join(sessionId, studioId, t);
+      if (r.error) return r;
+      if (!had) notify(sessionId, "PAIR_GIVEN", `you now work in ${st.label} beside ${nameOf(who(owner))}, added in the Studio panel`, t);
+      return { ok: true, role: "member", ...(r.detached_from ? { detached_from: r.detached_from } : {}) };
+    }
     const given = st.pairedSessionId !== sessionId;
     const { pr, detached_from } = takeOwnership(sessionId, studioId, t, "studio");
     if (given) notify(sessionId, "PAIR_GIVEN", `you now own ${st.label}, picked in the Studio panel`, t);
     return { ok: true, pair: pr, ...(detached_from ? { detached_from } : {}) };
   }
 
-  // Panel "disconnect": the owner leaves the studio fully (leases, play, claim),
-  // as on a panel pick; only a session's attach over a non-live owner demotes it.
-  function unpairStudio(studioId, t = now()) {
+  // Panel "disconnect": that session (the owner when none is named) leaves the
+  // studio fully (leases, play, claim). The others stay.
+  function unpairStudio(studioId, t = now(), sessionId = null) {
     const st = studios.get(studioId);
     if (!st) return err("UNKNOWN_TARGET", `no studio ${studioId}`);
-    const former = st.pairedSessionId;
+    const former = sessionId === null ? st.pairedSessionId : (roleIn(sessionId, st) ? sessionId : null);
     if (former) {
       endRole(former, studioId, "leave", t);
       notify(former, "PAIR_FREED", `the Studio panel of ${st.label} disconnected you; you no longer work in it`, t);

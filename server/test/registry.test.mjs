@@ -318,7 +318,7 @@ test("requireExplicitPair:true prevents auto-1:1; default false still auto-pairs
   assert.equal(p.origin, "auto");
 });
 
-test("pairStudioToSession binds studio→session (origin 'studio') and switches", () => {
+test("pairStudioToSession binds studio to session (origin 'studio'); a second pick joins beside it", () => {
   const clk = makeClock();
   const reg = createRegistry({ now: clk.now });
   reg.upsertSession({ sessionId: "sess-1", pid: 1 }, clk.now());
@@ -333,13 +333,14 @@ test("pairStudioToSession binds studio→session (origin 'studio') and switches"
   assert.equal(reg.getStudio("stud-1").pairedSessionId, "sess-1");
   assert.equal(reg.getSession("sess-1").pairedStudioId, "stud-1");
 
-  // Switch this window to sess-2 → sess-1 is detached on the studio side.
+  // Connect sess-2 too: sess-1 stays the owner, sess-2 is a member.
   const r2 = reg.pairStudioToSession("stud-1", "sess-2", clk.now());
   assert.equal(r2.ok, true);
-  assert.equal(reg.getStudio("stud-1").pairedSessionId, "sess-2");
-  assert.equal(reg.getSession("sess-2").pairedStudioId, "stud-1");
-  assert.equal(reg.getSession("sess-1").pairedStudioId, null);
-  assert.equal(r2.detached_from, undefined); // switch: sess-2 had no prior studio, so no detached_from
+  assert.equal(r2.role, "member");
+  assert.equal(reg.getStudio("stud-1").pairedSessionId, "sess-1");
+  assert.equal(reg.getSession("sess-2").joinedStudioId, "stud-1");
+  assert.equal(reg.getSession("sess-1").pairedStudioId, "stud-1");
+  assert.equal(r2.detached_from, undefined); // sess-2 had no prior studio
 });
 
 test("pairStudioToSession steals a session held by another studio; reports detached_from", () => {
@@ -489,61 +490,74 @@ test("join elsewhere dissolves your pair there (full leave: leases, play, claim;
   assert.equal(reg.getSession(A).joinedStudioId, "stud-2");
 });
 
-test("G5/G13: a panel pick is a hand-over: the former owner leaves fully (PAIR_TAKEN names the new owner), the picked one gets PAIR_GIVEN", () => {
+test("G5/G13: a panel pick connects without replacing: the picked session joins beside the owner (PAIR_GIVEN); Disconnect removes one session", () => {
   const { clk, reg } = sharedStudio();
   reg.upsertSession({ sessionId: C, label: "Third", pid: 3 }, clk.now());
   reg.acquireLeases(A, "stud-1", ["Workspace.UI"], "hud", clk.now());
   reg.gate(A, "stud-1", "start_stop_play", { mode: "start_play" }, clk.now(), { cmdId: "c1" });
 
-  reg.pairStudioToSession("stud-1", C, clk.now());
+  const r = reg.pairStudioToSession("stud-1", C, clk.now());
+  assert.equal(r.ok, true);
+  assert.equal(r.role, "member");
   const st = reg.getStudio("stud-1");
-  assert.equal(st.pairedSessionId, C);
-  assert.equal(st.members.has(A), false, "not demoted to member");
-  assert.equal(reg.getSession(A).pairedStudioId, null);
-  assert.equal(reg.getSession(A).joinedStudioId, null);
-  assert.equal(st.leases.size, 0);
-  assert.equal(st.play, null);
-  const taken = reg.drainNotices(A).find((n) => n.code === "PAIR_TAKEN");
-  assert.match(taken.message, /^Third #cccccc now owns Game \(picked in the Studio panel\); you no longer work in it$/);
+  assert.equal(st.pairedSessionId, A, "the owner is not replaced");
+  assert.equal(st.members.has(C), true);
+  assert.equal(st.members.has(B), true);
+  assert.equal(reg.getSession(C).joinedStudioId, "stud-1");
+  assert.equal(st.leases.size, 1, "the owner keeps its lease");
+  assert.notEqual(st.play, null, "and its playtest");
+  assert.equal(codes(reg, A).includes("PAIR_TAKEN"), false);
   const given = reg.drainNotices(C).filter((n) => n.code === "PAIR_GIVEN");
-  assert.deepEqual(given.map((n) => n.message), ["you now own Game, picked in the Studio panel"]);
+  assert.deepEqual(given.map((n) => n.message), ["you now work in Game beside HUD UI #aaaaaa, added in the Studio panel"]);
+  assert.equal(reg.resolveTarget(C, undefined, clk.now()).studioId, "stud-1", "C drives the window by default");
 
-  // a member taking the owner slot leaves the member list
-  reg.pairStudioToSession("stud-1", B, clk.now());
-  assert.equal(st.pairedSessionId, B);
-  assert.equal(st.members.has(B), false);
-  assert.equal(st.members.has(C), false);
-  assert.equal(reg.getSession(B).joinedStudioId, null);
-  assert.ok(codes(reg, C).includes("PAIR_TAKEN"));
-  assert.ok(codes(reg, B).includes("PAIR_GIVEN"));
-  // picking the owner again tells nobody anything
-  reg.pairStudioToSession("stud-1", B, clk.now());
-  assert.deepEqual(codes(reg, B), []);
+  // picking a connected session again changes nothing and tells nobody
+  reg.drainNotices(A); reg.drainNotices(B);
+  reg.pairStudioToSession("stud-1", C, clk.now());
+  reg.pairStudioToSession("stud-1", A, clk.now());
+  assert.equal(st.pairedSessionId, A);
+  assert.deepEqual(codes(reg, C), []);
+  assert.deepEqual(codes(reg, A), []);
 
-  // G5: a solo user switching sessions in the panel is not left in shared mode
+  // a window with no owner: the first pick owns it, the second joins
   const clk2 = makeClock();
   const solo = createRegistry({ now: clk2.now });
   solo.upsertStudio({ studioId: "s", label: "S", connId: 1 }, clk2.now());
   solo.upsertSession({ sessionId: A, pid: 1 }, clk2.now());
   solo.upsertSession({ sessionId: B, pid: 2 }, clk2.now());
-  solo.pairStudioToSession("s", A, clk2.now());
+  assert.equal(solo.pairStudioToSession("s", A, clk2.now()).pair.origin, "studio");
+  assert.deepEqual(codes(solo, A), ["PAIR_GIVEN"]);
   solo.pairStudioToSession("s", B, clk2.now());
-  assert.equal(solo.getStudio("s").members.size, 0);
-  assert.equal(solo.isShared("s", clk2.now()), false);
+  assert.equal(solo.getStudio("s").pairedSessionId, A);
+  assert.equal(solo.getStudio("s").members.has(B), true);
+  assert.equal(solo.isShared("s", clk2.now()), true);
 
-  // panel disconnect is a full leave (B6): no member role, no leases, no play
-  reg.acquireLeases(B, "stud-1", ["Workspace.Map"], "", clk.now());
-  codes(reg, B);
-  reg.unpairStudio("stud-1", clk.now());
+  // Disconnect on a member's row: that session leaves fully, the others stay
+  reg.acquireLeases(C, "stud-1", ["Workspace.Map"], "", clk.now());
+  codes(reg, C);
+  const off = reg.unpairStudio("stud-1", clk.now(), C);
+  assert.equal(off.detached, true);
+  assert.equal(off.former_session_id, C);
+  assert.equal(st.members.has(C), false);
+  assert.equal(reg.getSession(C).joinedStudioId, null);
+  assert.equal([...st.leases.values()].some((l) => l.sessionId === C), false);
+  assert.deepEqual(codes(reg, C), ["PAIR_FREED"]);
+  assert.equal(st.pairedSessionId, A);
+  assert.equal(st.members.has(B), true);
+  assert.equal(reg.unpairStudio("stud-1", clk.now(), C).detached, false, "a session that is not connected");
+
+  // Disconnect on the owner's row (or no session named): a full leave (B6)
+  reg.unpairStudio("stud-1", clk.now(), A);
   assert.equal(st.pairedSessionId, null);
-  assert.equal(st.members.has(B), false);
-  assert.equal(reg.getSession(B).pairedStudioId, null);
-  assert.equal(reg.getSession(B).joinedStudioId, null);
-  assert.equal([...st.leases.values()].some((l) => l.sessionId === B), false);
-  assert.deepEqual(codes(reg, B), ["PAIR_FREED"]);
-  assert.equal(reg.gate(B, "stud-1", "instance_set", { items: [{ path: "Workspace.X", properties: {} }] }, clk.now()).ok, true,
-    "an explicit target still works, but B no longer drives it by default");
-  assert.equal(reg.resolveTarget(B, undefined, clk.now()).code, "NO_TARGET");
+  assert.equal(st.members.has(A), false);
+  assert.equal(reg.getSession(A).pairedStudioId, null);
+  assert.equal([...st.leases.values()].some((l) => l.sessionId === A), false);
+  assert.equal(st.play, null);
+  assert.ok(codes(reg, A).includes("PAIR_FREED"));
+  assert.equal(reg.gate(A, "stud-1", "instance_set", { items: [{ path: "Workspace.X", properties: {} }] }, clk.now()).ok, true,
+    "an explicit target still works, but A no longer drives it by default");
+  assert.equal(reg.resolveTarget(A, undefined, clk.now()).code, "NO_TARGET");
+  assert.equal(st.members.has(B), true, "the member stays");
 });
 
 test("pair to a studio whose owner is gone replaces it; a live owner still gets STUDIO_BUSY with the join hint", () => {

@@ -42,13 +42,13 @@ test("D3: detection, timed-out commands, JOIN_TARGET_GONE, panel Disconnect and 
   assert.match(row(MULTI, "TIMEOUT"), /timed_out: true/);
   assert.match(row(MULTI, "TIMEOUT"), /outcome unknown/);
   assert.match(row(MULTI, "JOIN_TARGET_GONE"), /candidates/);
-  assert.match(MULTI, /\*\*Disconnect\*\* removes that session from the Studio entirely/);
+  assert.match(MULTI, /\*\*Disconnect\*\* on a session removes that session from the Studio entirely/);
   assert.match(MULTI, /\*\*Broker restarts\.\*\*[^\n]*up to 60 s/);
   assert.match(MULTI, /features:\["shared-studio"\]/);
   assert.match(TOOLS, /`in_flight` keeps it with `timed_out: true`/);
 });
 
-test("D4: play_act, STUDIO_STALE threshold, panel hand-over, PAIR_TAKEN/PAIR_GIVEN, restart replay", () => {
+test("D4: play_act, STUDIO_STALE threshold, panel connect, PAIR_TAKEN/PAIR_GIVEN, restart replay", () => {
   // K3: acting on another session's running test is refused.
   assert.match(row(MULTI, "PLAYTEST_OWNED"), /`move`, `give_tool`, `fire_remote`, `console clear:true`/);
   assert.match(MULTI, /act on it: `playtest move`, `give_tool`, `fire_remote` and `console clear:true` \(`PLAYTEST_OWNED`\)/);
@@ -58,11 +58,12 @@ test("D4: play_act, STUDIO_STALE threshold, panel hand-over, PAIR_TAKEN/PAIR_GIV
   assert.match(stale, /about 30 s/);
   assert.match(stale, /`playtest stop` is never refused this way/);
   assert.match(TOOLS, /`STUDIO_STALE` means no poll for about 30 s; `playtest stop` never gets it/);
-  // G5: a panel pick hands the window over.
-  assert.match(MULTI, /Picking another session hands the window over: the old owner leaves it/);
+  // G5: a panel pick adds the session beside the owner; nobody is replaced.
+  assert.match(MULTI, /\*\*Connect\*\* on another one adds it beside the owner as a member/);
+  assert.match(MULTI, /several can be connected at once and nobody is replaced/);
   // G13: PAIR_TAKEN names the new owner and how; PAIR_GIVEN to the new owner.
-  assert.match(MULTI, /`PAIR_TAKEN` \(names the new owner as `label #tag` and how: picked in the Studio panel[^)]*`studio attach`, so you are a member now\)/);
-  assert.match(MULTI, /`PAIR_GIVEN` \(you now own the Studio, picked in its panel\)/);
+  assert.match(MULTI, /`PAIR_TAKEN` \(names the new owner as `label #tag` and how: `studio attach`, so you are a member now[^)]*\)/);
+  assert.match(MULTI, /`PAIR_GIVEN` \(the user connected you in the Studio's panel: as its owner, or as a member beside the owner it names\)/);
   assert.doesNotMatch(MULTI, /`PAIR_TAKEN` \(you are a member now\)/);
   // G11: BROKER_RESTARTED when the replay starts; routing errors carry a restart hint meanwhile.
   assert.match(MULTI, /`BROKER_RESTARTED` arrives as soon as the restore starts/);

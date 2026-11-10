@@ -873,6 +873,7 @@ export function createBrokerCore({
       return readJson(req, res, (b) => {
         const studioId = studioIdFrom(req);
         if (b.session_id === null) return sendJson(res, 200, registry.unpairStudio(studioId, now()));
+        if (b.leave === true) return sendJson(res, 200, registry.unpairStudio(studioId, now(), String(b.session_id)));
         sendJson(res, 200, registry.pairStudioToSession(studioId, b.session_id, now()));
       });
     }

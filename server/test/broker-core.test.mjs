@@ -496,7 +496,7 @@ test("GET /studio/sessions: live sessions + you.paired_session_id; 401 without t
   } finally { close(); }
 });
 
-test("POST /studio/pair binds, switches, unpairs (session_id:null), errors on unknown", async () => {
+test("POST /studio/pair connects, adds a second session, disconnects one (leave:true) or the owner (session_id:null), errors on unknown", async () => {
   const { port, registry, close } = await startCore({ authToken: "s3cret" });
   const H = { "x-studio-id": "5701d001", "x-mcp-token": "s3cret" };
   try {
@@ -512,10 +512,18 @@ test("POST /studio/pair binds, switches, unpairs (session_id:null), errors on un
     assert.equal(j(pair.body).ok, true);
     assert.equal(registry.getStudio("5701d001").pairedSessionId, "sess-A");
 
-    const sw = await req(port, { method: "POST", path: "/studio/pair", headers: H, body: JSON.stringify({ session_id: "sess-B" }) });
-    assert.equal(j(sw.body).ok, true);
-    assert.equal(registry.getStudio("5701d001").pairedSessionId, "sess-B");
-    assert.equal(registry.getSession("sess-A").pairedStudioId, null);
+    const add = await req(port, { method: "POST", path: "/studio/pair", headers: H, body: JSON.stringify({ session_id: "sess-B" }) });
+    assert.equal(j(add.body).role, "member");
+    assert.equal(registry.getStudio("5701d001").pairedSessionId, "sess-A");
+    assert.equal(registry.getStudio("5701d001").members.has("sess-B"), true);
+    // The panel sees both as connected.
+    const list = j((await req(port, { path: "/studio/sessions", headers: H })).body);
+    assert.deepEqual(list.sessions.map((s) => [s.session_id, s.role]).sort(), [["sess-A", "owner"], ["sess-B", "member"]]);
+
+    const off = await req(port, { method: "POST", path: "/studio/pair", headers: H, body: JSON.stringify({ session_id: "sess-B", leave: true }) });
+    assert.equal(j(off.body).former_session_id, "sess-B");
+    assert.equal(registry.getStudio("5701d001").members.has("sess-B"), false);
+    assert.equal(registry.getStudio("5701d001").pairedSessionId, "sess-A");
 
     const un = await req(port, { method: "POST", path: "/studio/pair", headers: H, body: JSON.stringify({ session_id: null }) });
     assert.equal(j(un.body).detached, true);
