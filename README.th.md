@@ -1,6 +1,23 @@
-# Roblox MCP (v7.14.9)
+# Roblox MCP (v7.15.0)
 
 🇬🇧 [English README](README.md)
+
+### v7.15.0 — หลาย AI session ทำงานใน Studio เดียวกัน + panel แบบ Run Console
+
+- **Shared Studio (#132):** Claude Code หลาย session ทำงานในหน้าต่าง Studio เดียวกันได้ โดยไม่เขียนทับ ไม่ undo งาน และไม่หยุด playtest ของกันและกัน
+  - **เจ้าของกับสมาชิก:** session แรกที่เชื่อมเป็นเจ้าของหน้าต่าง ตัวอื่นเข้าร่วมด้วย `studio join` หรือให้ผู้ใช้กด Connect ใน panel
+  - **จองพื้นที่:** `studio lease` จอง subtree ที่จะแก้ การเขียนของ session อื่นในส่วนนั้นถูกปฏิเสธ (`LEASED`) ส่วนการอ่านไม่ถูกกัน การจองหมดอายุเองหลังไม่ใช้ 10 นาที (`ROBLOX_MCP_LEASE_IDLE_MS`) และ `studio release` คืนพื้นที่
+  - **Playtest และ undo:** เฉพาะ session ที่เริ่ม playtest เท่านั้นที่หยุดหรือสั่งงานในนั้นได้ (`PLAYTEST_OWNED`) และ undo ย้อนเฉพาะงานของ session ตัวเอง
+  - **รู้ว่าใครทำอะไร:** ผลลัพธ์ทุกคำสั่งใน Studio ที่ใช้ร่วมกันมี `broker_notice` บอกว่า session อื่นแก้อะไรไป และ `studio who` แสดงเจ้าของ สมาชิก การจอง และคำสั่งล่าสุด
+  - **คิวและ timeout:** คิวสลับกันระหว่าง session และ timeout นับจากตอนคำสั่งถึง Studio ไม่ใช่ตอนเข้าคิว
+  - **Broker รีสตาร์ต:** แต่ละ session ได้หน้าต่าง สถานะสมาชิก และการจองคืนเองภายใน 60 วินาที
+- **แยก session ออกจากกันได้ (#132):** แต่ละ session แสดงเป็นชื่อ session ของ Claude Code (ชื่อที่เห็นในแอปหรือที่ตั้งด้วย `/rename`) ตามด้วย `#tag` 6 ตัว แทนชื่อโฟลเดอร์ จึงแยกหลาย session ในโฟลเดอร์เดียวกันได้ ถ้ายังไม่มีชื่อจะแสดงเป็น `<โฟลเดอร์> · <Handle>` และ `studio name` ตั้งชื่อเองได้
+- **Panel แบบ Run Console (#131):** panel ใน Studio ออกแบบใหม่ มีป้ายสถานะ ปุ่ม Pause/Resume แถบคำสั่งที่กำลังรันพร้อมเวลา และรายการ Activity ที่กางอ่าน error ทั้งข้อความได้ แต่ละคำสั่งบอกว่า session ไหนส่งมา
+- **เชื่อมหลาย session จาก panel (#132, #136):** Connect เพิ่ม session เข้ามาคู่กับตัวที่เชื่อมอยู่ ไม่สลับแทนที่ ส่วน Disconnect ถอดทีละ session และ session ที่ถูกถอดจะเข้าหน้าต่างนั้นไม่ได้อีกจนกว่าจะกด Connect ให้ใหม่ (`PANEL_DISCONNECTED`) เมื่อเจ้าของออก สมาชิกที่เข้ามาก่อนขึ้นเป็นเจ้าของแทน
+- **`studio` มี action ใหม่ (#132):** `join`, `name`, `lease`, `release`, `who`
+- **แก้:** `claim.ttl_ms` ของ `studio attach` ไม่เคยถูกนำไปใช้ ตอนนี้ใช้ค่าที่ส่งมาแล้ว (#132)
+- **skill `roblox-dev`:** บทเรียน 6 ชุดจาก Last Letter, base-battle, Sweeper และการถ่าย playtest (#128), กฎห้ามทำเงาสะท้อนปลอมบนปุ่ม (#129), บทเรียน HUD halftone และการย้ายร้าน UGC เข้า Studio (#130)
+- **อัปเดตจาก v7.14.9:** ต้องติดตั้ง Studio plugin ใหม่ (`/roblox-mcp:setup` หรือ `.\sync-plugin.ps1`) แล้ว Reload plugin ในทุกหน้าต่าง Studio ตอนที่ไม่มีคำสั่งกำลังรัน จากนั้นปิด Claude Code ทุก session เพื่อให้ broker ตัวเก่าปล่อยพอร์ต ถ้า broker ยังเป็นรุ่นเก่า action ใหม่จะตอบ `BROKER_OUTDATED` ส่วน add-on ของ Blender เปลี่ยนแค่เลขเวอร์ชัน
 
 ### v7.14.9 — `roblox-dev`: เลิกกฎพิธีกรรม + ไม่มีบรรทัด "Save place" แล้ว
 
