@@ -24338,6 +24338,11 @@ end
 -- folder name, with the full path beside or under it.
 local function sessionName(label: string): (string, string?)
     local separators = "/" .. string.char(92)
+    -- Only a full path is split: a session's title may hold a slash too.
+    local first = string.sub(label, 1, 1)
+    if first ~= "/" and first ~= string.char(92) and string.match(label, "^%a:[" .. separators .. "]") == nil then
+        return label, nil
+    end
     local base = string.match(label, "([^" .. separators .. "]+)[" .. separators .. "]*$")
     if base and base ~= label then return base, label end
     return label, nil

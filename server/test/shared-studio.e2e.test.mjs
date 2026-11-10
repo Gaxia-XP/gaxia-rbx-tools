@@ -483,7 +483,7 @@ test("A closes (deregister): its leases are released, B is told and can lease an
 
     const w = await tool(B, "studio", { action: "who" });
     assert.deepEqual(w.leases, [], JSON.stringify(w.leases));
-    assert.equal(w.owner, null);
+    assert.equal(w.owner.tag, B.tag, "the remaining member owns the Studio now");
     await B.heartbeat();
     const left = B.drainNotices().find((n) => n.code === "MEMBER_LEFT");
     assert.ok(left && left.message.includes(nameOf(A)), JSON.stringify(left));
