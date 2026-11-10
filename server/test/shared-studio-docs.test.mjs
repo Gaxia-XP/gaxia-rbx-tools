@@ -63,7 +63,9 @@ test("D4: play_act, STUDIO_STALE threshold, panel connect, PAIR_TAKEN/PAIR_GIVEN
   assert.match(MULTI, /several can be connected at once and nobody is replaced/);
   // G13: PAIR_TAKEN names the new owner and how; PAIR_GIVEN to the new owner.
   assert.match(MULTI, /`PAIR_TAKEN` \(names the new owner as `label #tag` and how: `studio attach`, so you are a member now[^)]*\)/);
-  assert.match(MULTI, /`PAIR_GIVEN` \(the user connected you in the Studio's panel: as its owner, or as a member beside the owner it names\)/);
+  assert.match(MULTI, /`PAIR_GIVEN` \(the user connected you in the Studio's panel: as its owner, or as a member beside the owner it names; or the owner left and you, the first member, own it now\)/);
+  assert.match(row(MULTI, "PANEL_DISCONNECTED"), /Only their Connect on this session/);
+  assert.match(MULTI, /the member who joined first becomes the owner/);
   assert.doesNotMatch(MULTI, /`PAIR_TAKEN` \(you are a member now\)/);
   // G11: BROKER_RESTARTED when the replay starts; routing errors carry a restart hint meanwhile.
   assert.match(MULTI, /`BROKER_RESTARTED` arrives as soon as the restore starts/);

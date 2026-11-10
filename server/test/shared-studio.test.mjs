@@ -511,7 +511,7 @@ test("B6: the panel's Disconnect is a full leave (leases, membership); the sessi
     const r = await req(ctx.port, { method: "POST", path: "/studio/pair", headers: { "x-studio-id": STUDIO }, body: { session_id: null } });
     assert.equal(r.json.former_session_id, A);
     const st = ctx.registry.getStudio(STUDIO);
-    assert.equal(st.pairedSessionId, null);
+    assert.equal(st.pairedSessionId, B, "the member who stayed owns the window now");
     assert.equal(st.members.has(A), false);
     assert.equal(st.leases.size, 0);
     const hb = await ctx.post(A, "/fe/heartbeat", {});

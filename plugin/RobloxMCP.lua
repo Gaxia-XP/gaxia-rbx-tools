@@ -23982,6 +23982,11 @@ end
 local PATH_SEPARATORS = "/" .. string.char(92)
 
 local function sessionName(label: string): (string, string?)
+    -- Only a full path is split: a session's title may hold a slash too.
+    local first = string.sub(label, 1, 1)
+    if first ~= "/" and first ~= string.char(92) and string.match(label, "^%a:[" .. PATH_SEPARATORS .. "]") == nil then
+        return label, nil
+    end
     local base = string.match(label, "([^" .. PATH_SEPARATORS .. "]+)[" .. PATH_SEPARATORS .. "]*$")
     if base and base ~= label then return base, label end
     return label, nil
