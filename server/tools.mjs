@@ -45,15 +45,25 @@ const STUDIO = {
   name: "studio",
   description:
     "Connection and multi-Studio pairing; never changes the place.\n" +
-    "• status: plugin connection, queue and version, this session's pairing, Edit/Play mode if the plugin is idle. Call first, before long tasks, and after a timeout.\n" +
+    "• status: plugin connection, queue and version, this session's pairing and role, the owner, Edit/Play mode unless a `playtest run` test runs. Call first, before long tasks, and after a timeout.\n" +
     "• list: all Studio windows and sessions, with pairings and claims.\n" +
     "• attach: pair this session to `studio` (optional `claim`).\n" +
-    "• detach: drop this session's pairing (no `studio`), or force-free another session's `studio` (only when the user asks).",
+    "• detach: drop this session's pairing and leave a joined Studio (no `studio`), or force-free another session's `studio` (only when the user asks).\n" +
+    "Shared Studio (several sessions in one window):\n" +
+    "• join: work in `studio` alongside its owner.\n" +
+    "• name: set this session's display `name`; use your task.\n" +
+    "• lease: reserve instance `paths` (subtrees, optional `note`) so other sessions can't write there. Reads are never blocked.\n" +
+    "• release: free your leases (`paths`, default all); `force:true` frees another session's (only when the user asks).\n" +
+    "• who: sessions, leases, playtest, queue and recent changes in this Studio.",
   inputSchema: {
     type: "object",
     properties: {
-      action: action(["status", "list", "attach", "detach"]),
-      studio: str("attach/detach: studioId or label."),
+      action: action(["status", "list", "attach", "detach", "join", "name", "lease", "release", "who"]),
+      studio: str("attach/detach/join: studioId or label."),
+      name: str("name: label shown to other sessions (max 40 chars)."),
+      paths: strs("lease/release: instance paths, e.g. Workspace.Arena."),
+      note: str("lease: what you're doing there."),
+      force: bool("release: free another session's lease."),
       claim: {
         type: "object",
         description: "attach: concurrency claim (requires `mode`).",

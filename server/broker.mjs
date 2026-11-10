@@ -6,7 +6,7 @@
  * FE, or bound in-proc by the election winner. Zero MCP SDK; node builtins +
  * lib helpers only. EADDRINUSE (race loser) => exit 0; other errors => exit 1.
  */
-import { createRegistry } from "./lib/registry.mjs";
+import { createRegistry, thresholdsFromEnv } from "./lib/registry.mjs";
 import { createBrokerCore } from "./lib/broker-core.mjs";
 import { loadOrMintMachineToken } from "./lib/broker-client.mjs";
 
@@ -32,7 +32,8 @@ const REQUIRE_EXPLICIT_PAIR = process.env.ROBLOX_MCP_REQUIRE_EXPLICIT_PAIR === "
 const authToken = loadOrMintMachineToken();
 const registry = createRegistry({
   now: Date.now,
-  thresholds: {},
+  // Shared Studio: ROBLOX_MCP_LEASE_IDLE_MS, a lease unused this long stops blocking others (default 10 min).
+  thresholds: thresholdsFromEnv(),
   requireExplicitPair: REQUIRE_EXPLICIT_PAIR,
 });
 const core = createBrokerCore({
