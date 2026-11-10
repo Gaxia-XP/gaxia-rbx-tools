@@ -131,11 +131,20 @@ refreshStudioLabel()
 -- `x-mcp-token` header on every /poll and /result request.
 local AUTH_TOKEN = ""
 
+-- Play tests that `playtest start` started from this copy of the plugin and
+-- that still run. This is the Edit copy, whose RunService:IsRunning() stays
+-- false during a test, so `playtest run` reads this to refuse a second test.
+local playTestsStartedHere = 0
+
 -- Header table for every broker request. ALWAYS carries x-studio-id (re-reading
 -- the LIVE studioId upvalue on each call - never a load-time capture, so an
 -- __assign_studio_id reassignment is reflected on the very next poll). Adds
 -- x-mcp-token only when AUTH_TOKEN is configured. Command polls always carry the
--- label, so a restarted broker learns it on its first poll. HttpService refuses a
+-- label, so a restarted broker learns it on its first poll, and x-studio-play
+-- ("1" while a test runs), so the broker knows when play ends. A test the user
+-- started is seen through the "MultiAI_PlayRunning" time (and place) the play-mode
+-- Server copy keeps fresh (see the play-mode server context below); older than 10 s means the
+-- test is over. HttpService refuses a
 -- header value with non-ASCII bytes or "%" (and the whole request with it), so a
 -- name outside a plain character set travels as hex-encoded UTF-8 instead.
 local function requestHeaders(includeLabel: boolean?): { [string]: string }
@@ -144,6 +153,15 @@ local function requestHeaders(includeLabel: boolean?): { [string]: string }
         headers["x-mcp-token"] = AUTH_TOKEN
     end
     if includeLabel then
+        local playing = playTestsStartedHere > 0 or RunService:IsRunning()
+        if not playing then
+            -- "<time>|<place>": the setting is shared by every Studio window, so only
+            -- a test of this window's place counts.
+            local ok, val = pcall(function() return plugin:GetSetting("MultiAI_PlayRunning") end)
+            local at, place = string.match(if ok and type(val) == "string" then val else "", "^(%d+)|(.*)$")
+            playing = at ~= nil and place == `{game.PlaceId}:{game.Name}` and os.time() - (tonumber(at) or 0) <= 10
+        end
+        headers["x-studio-play"] = if playing then "1" else "0"
         if string.find(studioLabel, "^[%w %.#%-]*$") then
             headers["x-studio-label"] = studioLabel
         else
@@ -160,8 +178,20 @@ end
 -- When ExecutePlayModeAsync is running, only plugin code in the Server context
 -- can call EndTest to terminate it. We poll a plugin setting as a cross-context
 -- signal (plugin:SetSetting persists across edit <-> play boundaries).
+-- The same channel runs the other way: this copy keeps "MultiAI_PlayRunning" set to
+-- the time (refreshed every 3 s, cleared when the test closes), so the Edit copy's
+-- x-studio-play also reports a test the user started from Studio's own buttons.
 -- ---------------------------------------------------------------------------
 if RunService:IsRunning() and RunService:IsServer() then
+    task.spawn(function()
+        while true do
+            pcall(function() plugin:SetSetting("MultiAI_PlayRunning", `{os.time()}|{game.PlaceId}:{game.Name}`) end)
+            task.wait(3)
+        end
+    end)
+    plugin.Unloading:Connect(function()
+        pcall(function() plugin:SetSetting("MultiAI_PlayRunning", false) end)
+    end)
     task.spawn(function()
         while task.wait(0.5) do
             local ok, val = pcall(function() return plugin:GetSetting(MCP_STOP_SIGNAL_KEY) end)
@@ -899,17 +929,53 @@ end
 -- between Begin and Finish become ONE undo step. SetWaypoint alone does NOT
 -- reliably register changes on the undo stack (especially for run_luau).
 -- If `fn` throws, the recording is cancelled, which reverts its changes.
+-- A command from a broker session names its steps "[label #tag] name", so a
+-- shared Studio's undo can tell whose step is whose.
 -- ---------------------------------------------------------------------------
 
+-- The broker `session` ({ id, label, tag, shared }) of the command each thread
+-- runs; executeWithTimeout sets it for command-loop commands only.
+local sessionByThread: { [thread]: any } = setmetatable({}, { __mode = "k" }) :: any
+
+-- The undo steps this plugin has open (recording id -> true).
+local openRecordings: { [any]: boolean } = {}
+
 local function withRecording(name: string, fn: () -> any): any
+    local session = sessionByThread[coroutine.running()]
+    if session then
+        name = "[" .. tostring(session.label) .. " #" .. tostring(session.tag) .. "] " .. name
+    end
     local recordingId
     pcall(function()
         recordingId = ChangeHistoryService:TryBeginRecording(name, name)
     end)
+    -- In a shared Studio a step another command of this plugin still has open
+    -- (one that timed out and is still running) would take these writes into
+    -- it, under that session's name: refuse instead of writing unrecorded.
+    -- session.recording marks the command's own open step, so nested calls
+    -- still run inside it. A recording this plugin does not hold (another
+    -- plugin's, or one left open by a plugin reload) can't be waited out: the
+    -- write runs unrecorded, as it does for a solo session.
+    if not recordingId and session and session.shared == true and not session.recording then
+        if next(openRecordings) ~= nil then
+            error("RECORDING_BUSY: another command's undo step is still open in this Studio (a command that timed out may still be running). Nothing was changed; check studio who, wait for it to finish, then retry.", 0)
+        end
+    end
+    local own = recordingId ~= nil and session ~= nil and not session.recording
+    if own then
+        session.recording = true
+    end
+    if recordingId then
+        openRecordings[recordingId] = true
+    end
 
     local success, result = pcall(fn)
 
+    if own then
+        session.recording = nil
+    end
     if recordingId then
+        openRecordings[recordingId] = nil
         pcall(function()
             local op
             if success then
@@ -926,6 +992,16 @@ local function withRecording(name: string, fn: () -> any): any
     end
     return result
 end
+
+-- A reload kills the command threads; a step one of them had open would stay
+-- open until Studio restarts and refuse every later recording. Cancel them.
+plugin.Unloading:Connect(function()
+    for recordingId in openRecordings do
+        pcall(function()
+            ChangeHistoryService:FinishRecording(recordingId, Enum.FinishRecordingOperation.Cancel)
+        end)
+    end
+end)
 
 -- ---------------------------------------------------------------------------
 -- Command handlers
@@ -968,11 +1044,26 @@ handlers.__stop_play = function(_payload)
 end
 
 -- -- Undo / redo (Studio's history is shared by every agent and the user) --
+-- In a shared Studio a session steps back only over its own "[label #tag]"
+-- steps: it stops at the first step that is someone else's.
 
 handlers.undo = function(payload)
     local count = math.clamp(math.floor(tonumber(payload.count) or 1), 1, 50)
+    local session = sessionByThread[coroutine.running()]
+    local mine = if session and session.shared then " #" .. tostring(session.tag) .. "] " else nil
     local done = 0
     for _ = 1, count do
+        if mine then
+            local ok, can, step = pcall(function()
+                return ChangeHistoryService:GetCanUndo()
+            end)
+            if not ok or not can then
+                break
+            end
+            if not string.find(tostring(step), mine, 1, true) then
+                return { undone = done, error = "UNDO_NOT_YOURS", code = "UNDO_NOT_YOURS", newest_step = step }
+            end
+        end
         if not pcall(function()
             ChangeHistoryService:Undo()
         end) then
@@ -985,8 +1076,21 @@ end
 
 handlers.redo = function(payload)
     local count = math.clamp(math.floor(tonumber(payload.count) or 1), 1, 50)
+    local session = sessionByThread[coroutine.running()]
+    local mine = if session and session.shared then " #" .. tostring(session.tag) .. "] " else nil
     local done = 0
     for _ = 1, count do
+        if mine then
+            local ok, can, step = pcall(function()
+                return ChangeHistoryService:GetCanRedo()
+            end)
+            if not ok or not can then
+                break
+            end
+            if not string.find(tostring(step), mine, 1, true) then
+                return { redone = done, error = "REDO_NOT_YOURS", code = "REDO_NOT_YOURS", newest_step = step }
+            end
+        end
         if not pcall(function()
             ChangeHistoryService:Redo()
         end) then
@@ -1606,11 +1710,6 @@ local function writeScriptSource(s: Instance, computeNew: (string) -> (string?, 
     end
     return { before = before, after = after, warning = warning }
 end
-
--- Play tests that `playtest start` started from this copy of the plugin and
--- that still run. This is the Edit copy, whose RunService:IsRunning() stays
--- false during a test, so `playtest run` reads this to refuse a second test.
-local playTestsStartedHere = 0
 
 -- What `playtest run` injects (gameplay-03): the server runner, and with
 -- client_code a client runner `__MCP_Client_<nonce>` in StarterPlayerScripts
@@ -23302,13 +23401,15 @@ end
 -- Recent commands for the panel's activity list, newest last.
 local ACTIVITY_LIMIT = 30
 -- `expanded` is set by the panel when the user opens an error to read all of it.
-local activity: { { tool: string, seconds: number, err: string?, at: number, expanded: boolean? } } = {}
+local activity: { { tool: string, seconds: number, err: string?, at: number, who: string?, expanded: boolean? } } = {}
 local activityVersion = 0
--- The command running now (os.clock() start), for the panel's Running strip; nil when idle.
-local runningCommand: { tool: string, startedAt: number }? = nil
+-- The command running now (os.clock() start, sender "label #tag"), for the
+-- panel's Running strip; nil when idle.
+local runningCommand: { tool: string, startedAt: number, who: string? }? = nil
 
-local function noteActivity(tool: string, seconds: number, err: string?)
-    table.insert(activity, { tool = tool, seconds = seconds, err = err, at = os.time() })
+-- `who` is the "label #tag" of the session that sent the command, if any.
+local function noteActivity(tool: string, seconds: number, err: string?, who: string?)
+    table.insert(activity, { tool = tool, seconds = seconds, err = err, at = os.time(), who = who })
     if #activity > ACTIVITY_LIMIT then table.remove(activity, 1) end
     activityVersion += 1
 end
@@ -23329,17 +23430,22 @@ end
 local HANDLER_TIMEOUT_S = 600 -- fallback when a command carries no timeout_s
 local WATCHDOG_POLL_S = 0.05
 
-local function executeWithTimeout(handler, payload, timeoutS)
+local function executeWithTimeout(handler, payload, timeoutS, session: any?)
     local done = false
     local result = nil
-    local function finish(r)
+    local function finish(r: any)
         if done then return end
         done = true
         result = r
     end
     task.spawn(function()
+        if type(session) == "table" then
+            sessionByThread[coroutine.running()] = session
+        end
         local ok, r = pcall(handler, payload)
-        if not ok then
+        if not ok and string.find(tostring(r), "RECORDING_BUSY", 1, true) then
+            finish({ error = tostring(r), code = "RECORDING_BUSY" })
+        elseif not ok then
             finish({ error = "handler crashed: " .. tostring(r) })
         elseif type(r) ~= "table" then
             finish({ ok = true })
@@ -23363,7 +23469,9 @@ local function executeWithTimeout(handler, payload, timeoutS)
     return result
 end
 
-local function executeCommand(cmd)
+-- `session` is the command's broker session; only the command loop passes it,
+-- so a control command never acts as a session.
+local function executeCommand(cmd, session: any?)
     local handler = handlers[cmd.type]
     if not handler then
         return { error = "unknown command: " .. tostring(cmd.type) }
@@ -23373,7 +23481,7 @@ local function executeCommand(cmd)
     -- deadline); clamped so a bogus value can neither stall (too long) nor cut
     -- legitimate work (too short).
     local timeoutS = math.clamp(tonumber(payload.timeout_s) or HANDLER_TIMEOUT_S, 10, 3600)
-    return executeWithTimeout(handler, payload, timeoutS)
+    return executeWithTimeout(handler, payload, timeoutS, session)
 end
 
 -- Why a poll failed, in words the user can act on. `isError` is false for "no
@@ -23447,8 +23555,13 @@ local function loop()
                 local ranAt = os.clock()
                 local result
                 if running then
-                    runningCommand = { tool = tostring(cmd.type), startedAt = ranAt }
-                    result = executeCommand(cmd)
+                    local sender = cmd.session
+                    runningCommand = {
+                        tool = tostring(cmd.type),
+                        startedAt = ranAt,
+                        who = if type(sender) == "table" and sender.label ~= nil then `{sender.label} #{sender.tag}` else nil,
+                    }
+                    result = executeCommand(cmd, cmd.session)
                     runningCommand = nil
                 else
                     -- Paused while this poll was in flight: answer, don't act.
@@ -23461,7 +23574,9 @@ local function loop()
                     problem = `result not delivered: {tostring(postErr)}`
                     warn(`[Roblox MCP] {cmd.type}: {problem}`)
                 end
-                noteActivity(tostring(cmd.type), seconds, problem)
+                local session = cmd.session
+                local who = if type(session) == "table" and session.label ~= nil then `{session.label} #{session.tag}` else nil
+                noteActivity(tostring(cmd.type), seconds, problem, who)
                 -- No wait: fetch the next queued command right away.
             elseif os.clock() - startedAt < 1 then
                 -- A quick empty reply rather than a long-poll timeout: don't spin.
@@ -23516,9 +23631,9 @@ end
 -- Roblox MCP dock panel ("Run Console" design)
 -- A header (status pill, Live dot, Pause/Resume, this window's label and why it
 -- is not connected), a Running strip while a command runs, the AI sessions this
--- window can pair with (the one driving it is a card; click a session to pair
--- via POST /studio/pair, click the card to disconnect), and recent commands on
--- a timeline rail (failed ones open into an error card). Colors follow the
+-- window can connect (several at once; connected ones are cards; click a session
+-- to connect it via POST /studio/pair, click a card to disconnect that one), and
+-- recent commands on a timeline rail (failed ones open into an error card). Colors follow the
 -- Studio theme. While the panel is open and connected, GET /studio/sessions
 -- refreshes the list every SESSIONS_POLL_INTERVAL; rows are updated in place.
 -- ---------------------------------------------------------------------------
@@ -23886,7 +24001,7 @@ end
 
 ui.sessionsCount = sectionHead(1, "SESSIONS")
 ui.sessionsHint = note(2)
-ui.sessionsHint.Text = "Pick a session to let it drive this window."
+ui.sessionsHint.Text = "Click a session to connect it. Several can work in this window at once."
 ui.sessionsList = newFrame(content, UDim2.fromScale(1, 0))
 ui.sessionsList.AutomaticSize = Enum.AutomaticSize.Y
 ui.sessionsList.LayoutOrder = 3
@@ -24003,7 +24118,8 @@ local function renderRunning()
     end
     if current then
         local tool = richEscape(current.tool)
-        ui.runTool.Text = if running then tool else `{tool} {richColor("finishing", palette.dim)}`
+        local suffix = if not running then "finishing" elseif current.who then richEscape(current.who) else nil
+        ui.runTool.Text = if suffix then `{tool} {richColor(suffix, palette.dim)}` else tool
         local seconds = os.clock() - current.startedAt
         ui.runElapsed.Text = if seconds < 60 then `{string.format("%.1f", seconds)}{richColor(" s", palette.dim)}`
             else `{math.floor(seconds / 60)}m {math.floor(seconds % 60)}{richColor("s", palette.dim)}`
@@ -24011,7 +24127,7 @@ local function renderRunning()
 end
 
 -- -- AI sessions --
--- The session driving this window is a card; the others are compact rows.
+-- Sessions connected to this window are cards; the others are compact rows.
 type SessionRow = {
     id: string,
     name: string,
@@ -24140,16 +24256,14 @@ function paintSessionRow(row: SessionRow)
 end
 end
 
--- POST /studio/pair binds this window to `sessionId`, or unpairs it when nil.
-local function pairTo(row: SessionRow, sessionId: string?)
+-- POST /studio/pair connects the row's session to this window (beside the ones
+-- already connected), or with `leave` disconnects it.
+local function pairTo(row: SessionRow, leave: boolean)
     pending = { id = row.id }
     paintSessionRow(row)
     local mine = pending
     task.spawn(function()
-        -- nil = disconnect. In Luau `{ session_id = nil }` drops the key and encodes
-        -- to "[]", which the broker reads as a MISSING field (not a disconnect). Send
-        -- an explicit JSON null so POST /studio/pair routes to unpairStudio.
-        local payload = if sessionId == nil then '{"session_id":null}' else HttpService:JSONEncode({ session_id = sessionId })
+        local payload = HttpService:JSONEncode({ session_id = row.id, leave = if leave then true else nil })
         pcall(function()
             HttpService:PostAsync(SERVER_URL .. "/studio/pair", payload, Enum.HttpContentType.ApplicationJson, false, requestHeaders(false))
         end)
@@ -24210,7 +24324,7 @@ local function sessionRow(id: string): SessionRow
     end)
     button.Activated:Connect(function()
         if pending then return end -- one pairing change at a time
-        pairTo(row, if pairedSessionId == id then nil else id)
+        pairTo(row, row.active)
     end)
     button:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
         if button.AbsoluteSize.X > 0 then paintSessionRow(row) end
@@ -24240,15 +24354,27 @@ local function renderSessions(data: any?, askedAt: number?)
     end
     local sessions = if data then data.sessions or {} else {}
     pairedSessionId = if data and data.you then data.you.paired_session_id else nil
+    -- Sessions working in this window beside its owner (Shared Studio): a
+    -- session's role, or the reply's members list (ids or { session_id }).
+    local members: { [string]: boolean } = {}
+    if data and type(data.members) == "table" then
+        for _, m in data.members do
+            members[tostring(if type(m) == "table" then m.session_id else m)] = true
+        end
+    end
     local seen: { [string]: boolean } = {}
+    local anyActive = false
     for i, session in sessions do
         local id = tostring(session.session_id)
         seen[id] = true
         local row = sessionRow(id)
-        row.name, row.path = sessionName(tostring(session.label or id))
-        row.active = pairedSessionId == id
+        local name, path = sessionName(tostring(session.label or id))
+        row.name = if session.tag then `{name} #{session.tag}` else name
+        row.path = path or (if type(session.cwd) == "string" and session.cwd ~= "" then session.cwd else nil)
+        row.active = pairedSessionId == id or session.role ~= nil or members[id] == true
         row.inUse = not row.active and session.paired_studio_id ~= nil
-        row.button.LayoutOrder = if row.active then 0 else i
+        anyActive = anyActive or row.active
+        row.button.LayoutOrder = if row.active then i - 1000 else i -- connected first
         paintSessionRow(row)
     end
     for id, row in sessionRows do
@@ -24258,7 +24384,7 @@ local function renderSessions(data: any?, askedAt: number?)
         end
     end
     ui.sessionsCount.Text = if #sessions > 0 then tostring(#sessions) else ""
-    ui.sessionsHint.Visible = #sessions > 0 and pairedSessionId == nil
+    ui.sessionsHint.Visible = #sessions > 0 and not anyActive
     ui.sessionsEmpty.Visible = #sessions == 0
     ui.sessionsEmpty.Text = if not running then "Paused. Resume to see AI sessions."
         elseif not connected then "AI sessions show up once an MCP server is running."
@@ -24435,7 +24561,9 @@ function renderActivity()
             row.failMark.Visible = failed
             row.failMark.TextColor3 = palette.red
             row.title.TextColor3 = palette.text
-            row.title.Text = `{richEscape(entry.tool)} {richColor(`\u{B7} {formatDuration(entry.seconds)}`, palette.dim)}`
+            -- who sent it ("label #tag"), when a broker session did
+            local who = if entry.who then `{entry.who} \u{B7} ` else ""
+            row.title.Text = `{richEscape(entry.tool)} {richColor(richEscape(who) .. formatDuration(entry.seconds), palette.dim)}`
             local t = os.date("*t", entry.at)
             row.time.TextColor3 = palette.sub
             row.time.Text = `{string.format("%02d:%02d", t.hour, t.min)}{richColor(string.format(":%02d", t.sec), palette.dim)}`

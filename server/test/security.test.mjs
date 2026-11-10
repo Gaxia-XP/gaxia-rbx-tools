@@ -11,7 +11,7 @@
  *         and DOES contain the required keys.
  *   4:    redactHeaders on /session/submit (non-parking): x-mcp-token / x-api-key
  *         log as [REDACTED]; non-secret headers stay visible.
- *   5:    minimal /health body is exactly {ok,role,proto,brokerId} — no topology.
+ *   5:    minimal /health body is exactly {ok,role,proto,brokerId,features} — no topology.
  *   6:    non-loopback Host -> 403 forbidden host.
  *   7:    C4 machine-token file lifecycle: created on first loadOrMintMachineToken(),
  *         reused (same value) on the second call.
@@ -255,8 +255,8 @@ test("redaction on /session/submit (non-parking): x-mcp-token / x-api-key log as
   }
 });
 
-// ── Test 5: minimal /health body is exactly {ok,role,proto,brokerId} — no topology counts ──
-test("minimal /health: body is exactly {ok,role,proto,brokerId} — no session/studio counts", async () => {
+// ── Test 5: minimal /health body is exactly {ok,role,proto,brokerId,features} — no topology counts ──
+test("minimal /health: body is exactly {ok,role,proto,brokerId,features} — no session/studio counts", async () => {
   const { port, close } = await startBroker();
   try {
     const res = await req(port, { path: "/health" });
@@ -273,8 +273,9 @@ test("minimal /health: body is exactly {ok,role,proto,brokerId} — no session/s
     assert.equal("draining" in h, false, "/health leaked draining state");
     assert.equal("queued" in h, false, "/health leaked queue depth");
     assert.equal("inFlight" in h, false, "/health leaked inFlight count");
-    // Exactly the 4 keys, nothing else.
-    assert.deepEqual(Object.keys(h).sort(), ["brokerId", "ok", "proto", "role"]);
+    // Exactly these keys, nothing else (features: what the build supports, no topology).
+    assert.deepEqual(Object.keys(h).sort(), ["brokerId", "features", "ok", "proto", "role"]);
+    assert.deepEqual(h.features, ["shared-studio"]);
   } finally {
     close();
   }

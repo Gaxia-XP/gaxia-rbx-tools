@@ -43,6 +43,7 @@ Load `roblox-mcp:roblox-dev` too: the owner's playbook of lessons from real proj
 If the user hasn't picked a game yet ("what should I make", "what's trending", "is this idea good"), start with `/roblox-mcp:roblox-trends`; to turn a chosen concept into a design doc, balancing model, and pitch, use `/roblox-mcp:roblox-game-builder`. Come back here to build it.
 
 1. **Check the connection** (`studio status`; `blender_scene status` before Blender work). See [Connection check](#connection-check).
+   - **Other sessions in this Studio** (`studio status` shows `members` or `shared: true`): follow "Several sessions in one Studio" in `references/multi-studio.md` before dispatching: name this session after the task, `studio who`, and lease the roots the plan writes. Your subagents share this session's identity, leases and undo steps: lease for them, keep them on separate roots, and tell them in the brief which roots other sessions hold.
 2. **Plan.** Invoke `roblox-designer`. It scouts the place, gathers references, and returns a plan with **Design**, **Contracts**, and one brief per build step. Skip it for small, fully specified edits.
 3. **Design gate** (below). Agree on the look with the user before anything visual is built.
 4. **Snapshot** (optional): `explore snapshot` if you want a change report later.
@@ -139,7 +140,7 @@ The Studio plugin **auto-connects** when Studio opens. `studio status` returns `
 - `hint` about an outdated plugin: run `roblox-mcp:setup` (it reinstalls the plugin), then reload the plugin in Studio.
 - A `timeout`: call `studio status`. Not connected → make sure Studio is open (it reconnects within ~1 s); ask the user to open the **Roblox MCP** panel (toolbar button), which says why (a token mismatch, for example) and has **Resume** if polling was paused; or run setup. Connected but a call timed out → the handler hung (often a DataStore `require` in Edit mode); change the approach instead of resending.
 - `tool not enabled`: the user limited tools with `ROBLOX_MCP_TOOLSETS`. Don't rebuild it with `script run`; tell them which tool to add (`references/multi-studio.md`).
-- `NO_TARGET` / `AMBIGUOUS_TARGET` with several Studios or sessions: `references/multi-studio.md`, then `studio list` / `studio attach`.
+- `NO_TARGET` / `AMBIGUOUS_TARGET` with several Studios or sessions: `references/multi-studio.md`, then `studio list` / `studio attach`. `STUDIO_BUSY`: `studio join` to share that Studio with its owner.
 
 ### Blender
 

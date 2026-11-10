@@ -195,6 +195,6 @@ test("the tester agent can't write to the place", async () => {
   // Playtests act through real input. These tools read the place, run a play
   // session (discarded on stop), or draw debug visuals that are never saved.
   assert.deepEqual([...tools].sort(), ["explore", "playtest", "studio", "view"]);
-  // `studio` is connection-only: undo/redo would step everyone's shared history.
-  assert.deepEqual([...actionsOf("studio")].sort(), ["attach", "detach", "list", "status"]);
+  // `studio` is connection and coordination only: undo/redo would step everyone's shared history.
+  assert.deepEqual([...actionsOf("studio")].sort(), ["attach", "detach", "join", "lease", "list", "name", "release", "status", "who"]);
 });
