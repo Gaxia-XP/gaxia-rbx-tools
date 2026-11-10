@@ -10,6 +10,11 @@ const CASES = {
     list: [{}, "local:list_studios"],
     attach: [{ studio: "abc" }, "local:attach_studio"],
     detach: [{}, "local:detach_studio"],
+    join: [{ studio: "abc" }, "local:studio_join"],
+    name: [{ name: "HUD UI" }, "local:studio_name"],
+    lease: [{ paths: ["Workspace.Arena"] }, "local:studio_lease"],
+    release: [{}, "local:studio_release"],
+    who: [{}, "local:studio_who"],
   },
   explore: {
     overview: [{}, "plugin:workspace_overview"],
@@ -234,6 +239,12 @@ test("incomplete calls fail fast with the missing parameter", () => {
     ["view", { action: "marker", label: "x" }, /`position` or `target`/],
     ["design", { action: "sketch" }, /`pixels`/],
     ["studio", { action: "attach" }, /`studio`/],
+    ["studio", { action: "join" }, /studio join: missing `studio`/],
+    ["studio", { action: "name", name: "  " }, /studio name: missing `name`/],
+    ["studio", { action: "lease" }, /studio lease: missing `paths`/],
+    ["studio", { action: "lease", paths: [] }, /studio lease: missing `paths`/],
+    ["studio", { action: "release", force: true }, /`paths` with force:true/],
+    ["studio", { action: "release", force: "yes" }, /force must be true or false/],
     ["monetize", { action: "create", name: "X", price: 5 }, /`kind` \(product\|pass\) and `name`/],
     ["monetize", { action: "create", kind: "product", name: "X" }, /missing `price`.*for_sale: false/],
     ["monetize", { action: "update", kind: "pass" }, /`kind` \(product\|pass\) and `id`/],
@@ -519,4 +530,18 @@ test("explore route: the goal (a path or [x,y,z]) and its options reach the plug
   // pathfind is unchanged
   assert.deepEqual(translate("explore", { action: "pathfind", start: [0, 0, 0], goal: [10, 0, 0], agent: { radius: 2 } }),
     { kind: "plugin", command: "find_path", payload: { start: [0, 0, 0], goal: [10, 0, 0], agent: { radius: 2 } } });
+});
+
+test("studio: shared-Studio args and the claim ttl_ms -> ttlMs mapping", () => {
+  assert.deepEqual(translate("studio", { action: "join", studio: "Place1" }), { kind: "local", op: "studio_join", args: { target: "Place1" } });
+  assert.deepEqual(translate("studio", { action: "name", name: " HUD UI " }), { kind: "local", op: "studio_name", args: { name: "HUD UI" } });
+  assert.deepEqual(translate("studio", { action: "lease", paths: "Workspace.Arena", note: "arena" }),
+    { kind: "local", op: "studio_lease", args: { paths: ["Workspace.Arena"], note: "arena" } });
+  assert.deepEqual(translate("studio", { action: "release" }), { kind: "local", op: "studio_release", args: {} });
+  assert.deepEqual(translate("studio", { action: "release", paths: ["Workspace.A"], force: "true" }),
+    { kind: "local", op: "studio_release", args: { paths: ["Workspace.A"], force: true } });
+  assert.deepEqual(translate("studio", { action: "attach", studio: "abc", claim: { mode: "exclusive", ttl_ms: 90_000 } }).args.claim,
+    { mode: "exclusive", ttlMs: 90_000 });
+  assert.deepEqual(translate("studio", { action: "attach", studio: "abc", claim: { mode: "soft" } }).args.claim, { mode: "soft" });
+  assert.equal(translate("studio", { action: "attach", studio: "abc" }).args.claim, undefined);
 });

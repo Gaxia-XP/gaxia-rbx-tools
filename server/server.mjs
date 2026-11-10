@@ -19,7 +19,7 @@ import {
   ListToolsRequestSchema,
 } from "@modelcontextprotocol/sdk/types.js";
 import { createBridge } from "./lib/http-bridge.mjs";
-import { ensureBroker, loadOrMintMachineToken, loadOrMintSessionId } from "./lib/broker-client.mjs";
+import { ensureBroker, loadOrMintMachineToken, loadOrMintSessionId, appendNotices, createNoticeCollector, mergeBrokerNotice } from "./lib/broker-client.mjs";
 import { routeCall, normTarget } from "./lib/dispatch-routing.mjs";
 import { uploadAsset, pollOperation, openCloudCreds } from "./lib/open-cloud.mjs";
 import { tmpdir } from "node:os";
@@ -58,9 +58,9 @@ const HTTP_PORT = (() => {
 })();
 
 // ── Session identity + per-session studio pin ──
-// A session is identified by its working directory (per-cwd, persisted by the
-// broker-client helper). Reusing the id on MCP restart preserves an established
-// pairing; different worktrees → different cwd → different sessions.
+// A session is identified by its Claude Code session (CLAUDE_CODE_SESSION_ID),
+// else its working directory; the id is persisted by the broker-client helper.
+// Reusing the id on MCP restart preserves an established pairing.
 const SESSION_ID = loadOrMintSessionId();
 
 // Optional per-session studio pin (mode-2 convenience). Empty → null. Read by the
@@ -114,14 +114,29 @@ const bridge = BROKER_MODE
         attachStudio: async () => noBroker("attach_studio"),
         detachStudio: async () => noBroker("detach_studio"),
         sessionStatus: async () => noBroker("session_status"),
+        joinStudio: async () => noBroker("studio join"),
+        renameSession: async () => noBroker("studio name"),
+        leasePaths: async () => noBroker("studio lease"),
+        releaseLeases: async () => noBroker("studio release"),
+        who: async () => noBroker("studio who"),
+        drainNotices: () => [],
         stopHeartbeat: () => {},
       };
     })();
 
 const {
-  submit, submitTo, submitControl, fanoutSubmit, resolveSessionTarget, getStatus,
+  resolveSessionTarget, getStatus,
   listStudios, attachStudio, detachStudio, sessionStatus,
+  joinStudio, renameSession, leasePaths, releaseLeases, who, drainNotices,
 } = bridge;
+
+// Every plugin result of one tool call gives its broker_notice lines to that
+// call (a composite call sends several commands); the final result shows them all.
+const callNotices = createNoticeCollector();
+const submit = callNotices.wrap(bridge.submit);
+const submitTo = callNotices.wrap(bridge.submitTo);
+const submitControl = callNotices.wrap(bridge.submitControl);
+const fanoutSubmit = callNotices.wrap(bridge.fanoutSubmit);
 
 // ---------------------------------------------------------------------------
 // MCP tools
@@ -225,7 +240,11 @@ async function opStatus(args) {
   const out = { ...status, serverVersion: SERVER_VERSION };
   const session = await sessionStatus();
   if (session && !session.code) out.session = session;
-  if (status.pluginConnected && status.ready) {
+  // Only an idle Studio is asked: plugin_info would wait behind queued and
+  // running commands (minutes). A `run` test blocks the command loop; a started
+  // test (or a play flag an old plugin left after a manual Stop) does not.
+  const running = !!(status.play && status.play.kind === "run");
+  if (status.ready && !running) {
     const info = await runPlugin("plugin_info", {}, args.studio_target, 8_000);
     if (info && !info.error) {
       out.plugin = info;
@@ -235,8 +254,10 @@ async function opStatus(args) {
       out.plugin = { error: info.error };
       out.hint = info.hint;
     }
+  } else if (status.pluginConnected && running) {
+    out.note = "A play test is running; mode not queried.";
   } else if (status.pluginConnected) {
-    out.note = "The plugin is busy (a command or play test is running); mode not queried.";
+    out.note = `Studio is busy (${status.queued || 0} queued, ${status.inFlight || 0} running); plugin not queried. studio who shows what is running.`;
   }
   return jsonResult(out);
 }
@@ -456,6 +477,9 @@ async function opUikit(action, a, studioTarget) {
   return jsonResult(await runUikit(action, a, { send }));
 }
 
+// The studio a lease/release/who call names: `studio_target`, else ROBLOX_MCP_TARGET.
+const sessionTarget = (studioTarget) => normTarget(studioTarget) ?? SESSION_TARGET ?? undefined;
+
 async function runLocal(op, a, rawArgs) {
   const studioTarget = rawArgs.studio_target;
   switch (op) {
@@ -463,6 +487,11 @@ async function runLocal(op, a, rawArgs) {
     case "list_studios": return jsonResult(await listStudios());
     case "attach_studio": return jsonResult(await attachStudio(a.target, a.claim));
     case "detach_studio": return jsonResult(await detachStudio(a.target));
+    case "studio_join": return jsonResult(await joinStudio(a.target));
+    case "studio_name": return jsonResult(await renameSession(a.name));
+    case "studio_lease": return jsonResult(await leasePaths(a.paths, a.note, sessionTarget(studioTarget)));
+    case "studio_release": return jsonResult(await releaseLeases(a.paths, a.force, sessionTarget(studioTarget)));
+    case "studio_who": return jsonResult(await who(sessionTarget(studioTarget)));
     case "screenshot": return opScreenshot(a, studioTarget);
     case "screenshot_diff": return opScreenshotDiff(a, studioTarget);
     case "input": return jsonResult(simulateInputOS(a.actions ?? []));
@@ -525,7 +554,15 @@ async function runGuarded(name, args, d) {
   });
 }
 
+// Notices the broker queued for this session (other sessions' changes, lost
+// leases, a broker restart) ride the next tool result, once. The broker_notice
+// lines of every plugin result of this call are merged into its result.
 server.setRequestHandler(CallToolRequestSchema, async (req) => {
+  const [result, lines] = await callNotices.run(() => callTool(req));
+  return appendNotices(mergeBrokerNotice(result, lines), drainNotices());
+});
+
+async function callTool(req) {
   const { name, arguments: rawArgs = {} } = req.params;
   if (!TOOL_NAMES.has(name)) return errorText(`unknown tool: ${name}`);
   if (!ENABLED_TOOL_NAMES.has(name)) {
@@ -546,7 +583,7 @@ server.setRequestHandler(CallToolRequestSchema, async (req) => {
   } catch (err) {
     return errorText(`${name} ${args.action} failed: ${err && err.message ? err.message : String(err)}`);
   }
-});
+}
 
 // ---------------------------------------------------------------------------
 // Connect MCP transport
@@ -554,24 +591,33 @@ server.setRequestHandler(CallToolRequestSchema, async (req) => {
 
 // ── Session teardown ──
 // An in-proc broker leader owns an httpServer with no free-running idle-reaper,
-// so it must not outlive THIS session. When the stdio transport ends, stop the
-// heartbeat and close the bound httpServer (if any) so the in-proc broker dies
-// with the session. A client session can become the leader later (it re-runs
-// the election when its broker dies), so bridge.httpServer is read here, at
-// teardown, not at startup. stopHeartbeat() also stops any further election.
+// so it must not outlive THIS session. When the stdio transport ends, leave the
+// broker (deregister: the other sessions see MEMBER_LEFT now and this
+// session's leases free at once; 500 ms cap), stop the heartbeat and close the
+// bound httpServer (if any) so the in-proc broker dies with the session. A
+// client session can become the leader later (it re-runs the election when its
+// broker dies), so bridge.httpServer is read here, at teardown, not at
+// startup. stopHeartbeat() also stops any further election.
 // Idempotent; safe in both modes.
-let teardownDone = false;
+let teardown = null;
 function teardownBridge() {
-  if (teardownDone) return;
-  teardownDone = true;
-  try { bridge.stopHeartbeat?.(); } catch {}
-  try { bridge.httpServer?.close?.(); } catch {}
+  if (!teardown) {
+    teardown = (async () => {
+      try { await bridge.deregister?.(); } catch {}
+      try { bridge.stopHeartbeat?.(); } catch {}
+      try { bridge.httpServer?.close?.(); } catch {}
+    })();
+  }
+  return teardown;
 }
+const exitAfterTeardown = () => { teardownBridge().finally(() => process.exit(0)); };
 
 const transport = new StdioServerTransport();
 // server.onclose is the SDK's public teardown hook — it fires when the stdio
-// transport closes (the host disconnects). Signals cover an external kill.
-server.onclose = teardownBridge;
-process.once("SIGINT", () => { teardownBridge(); process.exit(0); });
-process.once("SIGTERM", () => { teardownBridge(); process.exit(0); });
+// transport closes. The host closing stdin (it disconnects) and signals (an
+// external kill) end the process once teardown is done.
+server.onclose = () => { teardownBridge(); };
+process.once("SIGINT", exitAfterTeardown);
+process.once("SIGTERM", exitAfterTeardown);
+process.stdin.once("end", exitAfterTeardown);
 await server.connect(transport);

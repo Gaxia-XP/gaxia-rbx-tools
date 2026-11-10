@@ -159,3 +159,27 @@ test("explore route declares every argument its translator reads", () => {
   assert.equal(d.command, "route_plan");
   for (const k of read) assert.ok(Object.hasOwn(declared, k), `explore route reads undeclared \`${k}\``);
 });
+
+test("studio declares every argument its translator reads, within its schema budget", () => {
+  const studio = byName("studio");
+  const declared = studio.inputSchema.properties;
+  for (const args of [
+    { action: "attach", studio: "a", claim: { mode: "soft" } },
+    { action: "join", studio: "a" },
+    { action: "name", name: "HUD UI" },
+    { action: "lease", paths: ["Workspace.A"], note: "n" },
+    { action: "release", paths: ["Workspace.A"], force: true },
+    { action: "who" },
+  ]) {
+    const read = new Set();
+    translate("studio", new Proxy(args, {
+      get(t, k) {
+        if (typeof k === "string") read.add(k);
+        return t[k];
+      },
+    }));
+    for (const k of read) assert.ok(Object.hasOwn(declared, k), `studio ${args.action} reads undeclared \`${k}\``);
+  }
+  // Shared Studio (2026-11-09) added ~1,200 characters to a ~1,200-character tool.
+  assert.ok(JSON.stringify(studio).length < 2_400, `studio schema is ${JSON.stringify(studio).length} chars`);
+});

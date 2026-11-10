@@ -43,9 +43,35 @@ function studio(a) {
     case "list": return local("list_studios", {});
     case "attach":
       if (!has(a.studio)) return missing("studio", "attach", "`studio` (a studioId or label from studio list)");
-      return local("attach_studio", { target: a.studio, claim: a.claim });
+      return local("attach_studio", { target: a.studio, claim: claimArg(a.claim) });
     case "detach": return local("detach_studio", { target: a.studio });
+    case "join":
+      if (!has(a.studio)) return missing("studio", "join", "`studio` (a studioId or label from studio list)");
+      return local("studio_join", { target: a.studio });
+    case "name":
+      if (!has(a.name)) return missing("studio", "name", "`name`");
+      return local("studio_name", { name: String(a.name).trim() });
+    case "lease": {
+      const paths = typeof a.paths === "string" && has(a.paths) ? [a.paths] : a.paths;
+      if (!isList(paths)) return missing("studio", "lease", "`paths` (instance paths to reserve)");
+      return local("studio_lease", clean({ paths, note: has(a.note) ? a.note : undefined }));
+    }
+    case "release": {
+      const force = flag(a.force);
+      if (force === null) return { kind: "error", error: "studio release: force must be true or false." };
+      const paths = typeof a.paths === "string" && has(a.paths) ? [a.paths] : isList(a.paths) ? a.paths : undefined;
+      if (force && !paths) return missing("studio", "release", "`paths` with force:true (the leases to free)");
+      return local("studio_release", clean({ paths, force: force || undefined }));
+    }
+    case "who": return local("studio_who", {});
   }
+}
+
+// The broker's claim takes ttlMs; the schema says ttl_ms.
+function claimArg(c) {
+  if (!c || typeof c !== "object" || Array.isArray(c)) return c;
+  const { ttl_ms, ...rest } = c;
+  return ttl_ms === undefined ? rest : { ...rest, ttlMs: ttl_ms };
 }
 
 function explore(a) {

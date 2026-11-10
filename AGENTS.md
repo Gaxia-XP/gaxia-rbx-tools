@@ -8,7 +8,7 @@ The orchestrator guide lives in one place, shared with the Claude Code plugin:
 
 **Before any Roblox game work, read `skills/orchestrator/SKILL.md` and follow it.** It covers the team, the workflow, tool-routing rules, quality standards, and connection checks. **Before calling Studio tools, read `skills/studio-tools/SKILL.md`.** It covers the value formats each tool accepts, the cheapest tool per job, play-mode rules, gotchas, and error fixes. On demand:
 - `skills/orchestrator/references/tools.md` — catalog of the 18 `roblox` and 7 `blender` MCP tools and every `action`
-- `skills/orchestrator/references/multi-studio.md` — several Studio windows / sessions, auth, env vars
+- `skills/orchestrator/references/multi-studio.md` — several Studio windows / sessions, several sessions in one Studio, auth, env vars
 - discipline skills — `skills/ui-design/`, `skills/modeling/`, `skills/animation/`, `skills/audio-vfx/`, `skills/building/`, `skills/scripting/` (design gate, techniques, standards per discipline)
 - `skills/asset-vetting/SKILL.md` — pass/fail gates for Creator Store assets (looks, budgets, licensing, the scripts inside)
 - `skills/blender-modeling/SKILL.md` — rules for Blender work
