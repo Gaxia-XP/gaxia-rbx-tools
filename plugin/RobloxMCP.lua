@@ -23995,7 +23995,7 @@ local function renderSessions(data: any?)
         row.name.Text = if session.tag then `{name} #{session.tag}` else name
         row.detail.Text = if row.inUse then "In use by another Studio window"
             elseif not row.active and (session.role == "member" or members[id]) then "Also working in this window"
-            else path or "AI session"
+            else path or (if type(session.cwd) == "string" and session.cwd ~= "" then session.cwd else "AI session")
         row.button.LayoutOrder = i
         paintSessionRow(row)
     end

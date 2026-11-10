@@ -475,7 +475,7 @@ test("GET /studio/sessions: live sessions + you.paired_session_id; 401 without t
   const { port, registry, close } = await startCore({ authToken: "s3cret" });
   try {
     registry.upsertStudio({ studioId: "5701d001", label: "Win", connId: 1, legacy: false });
-    registry.upsertSession({ sessionId: "sess-A", label: "repoA", pid: 1 });
+    registry.upsertSession({ sessionId: "sess-A", label: "repoA", pid: 1, cwd: "C:/dev/repoA" });
     registry.upsertSession({ sessionId: "sess-B", label: "repoB", pid: 2 });
 
     const noTok = await req(port, { path: "/studio/sessions", headers: { "x-studio-id": "5701d001" } });
@@ -490,6 +490,7 @@ test("GET /studio/sessions: live sessions + you.paired_session_id; 401 without t
     assert.equal(b.sessions.length, 2);
     const a = b.sessions.find((s) => s.session_id === "sess-A");
     assert.equal(a.label, "repoA");
+    assert.equal(a.cwd, "C:/dev/repoA", "the panel shows the folder under the name");
     assert.equal(a.paired_studio_id, null);
     assert.equal(a.live, true);
   } finally { close(); }

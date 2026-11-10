@@ -15,7 +15,7 @@ import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
 import { createHash } from "node:crypto";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, mkdirSync, appendFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, basename } from "node:path";
 import { freePort } from "./free-port.mjs";
@@ -24,8 +24,12 @@ const SANDBOX = mkdtempSync(join(tmpdir(), "rbxmcp-e2e-"));
 const savedEnv = {
   LOCALAPPDATA: process.env.LOCALAPPDATA,
   CLAUDE_CODE_SESSION_ID: process.env.CLAUDE_CODE_SESSION_ID,
+  CLAUDE_CONFIG_DIR: process.env.CLAUDE_CONFIG_DIR,
 };
 process.env.LOCALAPPDATA = SANDBOX;
+// Session titles are read from here, not from the real ~/.claude.
+const CLAUDE_DIR = join(SANDBOX, "claude");
+process.env.CLAUDE_CONFIG_DIR = CLAUDE_DIR;
 delete process.env.ROBLOX_MCP_TOKEN;
 delete process.env.ROBLOX_MCP_TARGET;
 delete process.env.ROBLOX_MCP_SESSION_NAME;
@@ -489,5 +493,43 @@ test("A closes (deregister): its leases are released, B is told and can lease an
     assert.equal(plugin.received.at(-1).session.id, B.sessionId);
     const l = await tool(B, "studio", { action: "lease", paths: ["Workspace.Map"] });
     assert.equal(l.ok, true, JSON.stringify(l));
+  } finally { ctx.close(); }
+});
+
+// Claude Code appends a custom-title line to the session's transcript when the session is titled.
+function setTitle(csId, title) {
+  const dir = join(CLAUDE_DIR, "projects", "C--some-project");
+  mkdirSync(dir, { recursive: true });
+  appendFileSync(join(dir, `${csId}.jsonl`), JSON.stringify({ type: "custom-title", customTitle: title, sessionId: csId }) + String.fromCharCode(10));
+}
+
+test("a session's label follows its Claude Code title; studio name wins over it", async () => {
+  const ctx = await setup({ join: false });
+  try {
+    const { A, B } = ctx;
+    const folderLabel = A.label;
+    setTitle(ctx.csA, "HUD rework");
+    await A.heartbeat();
+    assert.equal(A.label, "HUD rework", "titled after register: the next heartbeat renames");
+    assert.equal(ctx.registry.who(A.sessionId).label, "HUD rework");
+    assert.notEqual(A.label, folderLabel);
+    await B.heartbeat();
+    assert.match(B.label, / \u00b7 /, "an untitled session keeps folder + handle");
+
+    setTitle(ctx.csA, "Shop UI");
+    await A.heartbeat();
+    assert.equal(A.label, "Shop UI", "retitled: the label follows");
+
+    const named = await tool(A, "studio", { action: "name", name: "Builder" });
+    assert.equal(named.label, "Builder");
+    setTitle(ctx.csA, "Something else");
+    await A.heartbeat();
+    assert.equal(A.label, "Builder", "studio name is not overwritten by a later title");
+
+    // A session that already has a title registers with it.
+    const csC = "cs-e2e-c-" + Math.random().toString(16).slice(2);
+    setTitle(csC, "Map lighting");
+    const C = await connectAs(ctx.port, csC);
+    try { assert.equal(C.label, "Map lighting"); } finally { C.stopHeartbeat(); }
   } finally { ctx.close(); }
 });

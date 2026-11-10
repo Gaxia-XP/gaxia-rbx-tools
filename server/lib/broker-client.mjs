@@ -29,7 +29,8 @@ import http from "node:http";
 import { spawn } from "node:child_process";
 import { randomUUID, randomBytes, createHash } from "node:crypto";
 import { AsyncLocalStorage } from "node:async_hooks";
-import { existsSync, mkdirSync, readFileSync, writeFileSync, openSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync, openSync, readdirSync, readSync, closeSync, fstatSync } from "node:fs";
+import { homedir } from "node:os";
 import { join, dirname, basename } from "node:path";
 import { fileURLToPath } from "node:url";
 // redactHeaders is imported to keep the Task-1 lib in this file's dependency
@@ -185,8 +186,54 @@ function sessionFileFor(cwd, csId) {
   return join(SESSION_DIR, id ? `session-cs-${sha16(id)}.json` : `session-${sha16(cwd)}.json`);
 }
 
-// Default session label: "<folder> · <Handle>", the handle hashed from the
-// Claude Code session id (else the broker session id).
+// The Claude Code session's title (the name its app or /rename shows), or "".
+// Claude Code appends {"type":"custom-title","customTitle":...} lines to the
+// session's transcript, <config>/projects/<project>/<session id>.jsonl; the
+// last one in the file's tail is the current title. The format is Claude
+// Code's own, so anything unexpected reads as "no title". `cache` keeps the
+// transcript's path and the last title found, for a tail that holds none.
+const TITLE_TAIL_BYTES = 1024 * 1024;
+const titleCache = new Map(); // Claude session id -> { file, title }
+export function sessionTitle({ csId = claudeSessionId(), configDir = process.env.CLAUDE_CONFIG_DIR || join(homedir(), ".claude"), cache = titleCache } = {}) {
+  const id = claudeSessionId(csId);
+  if (!/^[A-Za-z0-9_-]{8,}$/.test(id)) return "";
+  const key = `${configDir}|${id}`;
+  const known = cache.get(key) || { file: null, title: "" };
+  try {
+    if (!known.file || !existsSync(known.file)) {
+      known.file = null;
+      const projects = join(configDir, "projects");
+      for (const d of readdirSync(projects, { withFileTypes: true })) {
+        const file = join(projects, d.name, `${id}.jsonl`);
+        if (d.isDirectory() && existsSync(file)) { known.file = file; break; }
+      }
+    }
+    if (known.file) {
+      const fd = openSync(known.file, "r");
+      try {
+        const size = fstatSync(fd).size, len = Math.min(size, TITLE_TAIL_BYTES);
+        const buf = Buffer.alloc(len);
+        readSync(fd, buf, 0, len, size - len);
+        const lines = buf.toString("utf8").split("\n");
+        for (let i = lines.length - 1; i >= 0; i--) {
+          if (!lines[i].includes('"custom-title"')) continue;
+          let j = null;
+          try { j = JSON.parse(lines[i]); } catch { /* a line cut by the tail */ }
+          if (j && j.type === "custom-title" && typeof j.customTitle === "string" && j.customTitle.trim()) {
+            known.title = j.customTitle.trim();
+            break;
+          }
+        }
+      } finally { closeSync(fd); }
+    }
+  } catch { /* unreadable: keep the last title */ }
+  cache.set(key, known);
+  return known.title;
+}
+
+// Default session label: the Claude Code session's title when it has one,
+// else "<folder> · <Handle>", the handle hashed from the Claude Code session
+// id (else the broker session id).
 export const HANDLES = [
   "Otter", "Badger", "Falcon", "Heron", "Lynx", "Marten", "Panda", "Raven",
   "Seal", "Tiger", "Walrus", "Yak", "Zebra", "Bison", "Camel", "Dingo",
@@ -197,8 +244,9 @@ export const HANDLES = [
   "Finch", "Stork", "Tapir", "Okapi", "Egret", "Dove", "Lark", "Wren",
   "Crow", "Frog", "Toad", "Crab", "Squid", "Eel", "Moth", "Bee",
 ];
-export function defaultLabel({ cwd = process.cwd(), csId = claudeSessionId(), sessionId = "", name = process.env.ROBLOX_MCP_SESSION_NAME } = {}) {
+export function defaultLabel({ cwd = process.cwd(), csId = claudeSessionId(), sessionId = "", name = process.env.ROBLOX_MCP_SESSION_NAME, title = sessionTitle({ csId }) } = {}) {
   if (typeof name === "string" && name.trim()) return name.trim();
+  if (typeof title === "string" && title.trim()) return title.trim();
   const seed = claudeSessionId(csId) || sessionId;
   const handle = HANDLES[createHash("sha256").update(seed).digest().readUInt32BE(0) % HANDLES.length];
   return `${basename(cwd) || cwd} · ${handle}`;
@@ -365,11 +413,13 @@ function makeRemoteClient({ port, host, authToken, sessionId, brokerId, httpServ
   let generation = 0;    // bumped per re-election, so a late failure doesn't elect twice
   let recovering = null; // the in-flight re-election, shared by concurrent callers
   const cwd = process.cwd();
+  const csId = claudeSessionId(); // fixed for this client's life: its labels follow this Claude Code session
   // Shared-Studio state, replayed on a new broker or after the broker dropped
   // this session (§6.3). Heartbeats mirror the broker's truth into it.
   let registeredBrokerId = null; // broker of the last successful register
   let myLabel = null, myTag = null;
   let chosenName = null;         // from studio name
+  let autoLabel = null;          // the default label last sent; a heartbeat renames when the session's title changes
   let owned = null;              // studio id this session is paired to (owns)
   let joined = null;             // { target } from studio join
   let leases = [];               // [{ path, note, studio }] from studio lease
@@ -412,7 +462,7 @@ function makeRemoteClient({ port, host, authToken, sessionId, brokerId, httpServ
       port, host, method: "POST", path: "/fe/register", headers: baseHeaders(),
       body: {
         session_id: sessionId, kind: "roblox",
-        label: chosenName || defaultLabel({ cwd, sessionId }), pid: process.pid, cwd,
+        label: chosenName || (autoLabel = defaultLabel({ cwd, csId, sessionId })), pid: process.pid, cwd,
         target: process.env.ROBLOX_MCP_TARGET || undefined,
       },
     });
@@ -631,6 +681,19 @@ function makeRemoteClient({ port, host, authToken, sessionId, brokerId, httpServ
     if (typeof j.shared === "boolean") noteStudio(myStudio(), null, j.shared);
   }
 
+  // The session was titled or retitled since its label was sent: rename it,
+  // unless studio name chose the label.
+  async function followTitle() {
+    if (chosenName || !sharedStudio) return;
+    const want = defaultLabel({ cwd, csId, sessionId });
+    if (want === autoLabel) return;
+    const r = await post("/session/rename", { label: want });
+    if (!r.ok || chosenName) return;
+    autoLabel = want;
+    if (typeof r.label === "string") myLabel = r.label;
+    if (typeof r.tag === "string") myTag = r.tag;
+  }
+
   async function heartbeat() {
     const seenEpoch = epoch;
     // call() re-registers on a 401 (the broker dropped this session) and resends.
@@ -640,6 +703,7 @@ function makeRemoteClient({ port, host, authToken, sessionId, brokerId, httpServ
     if (j && j.brokerId && j.brokerId !== currentBrokerId) await register();
     else if (pending) await kickReplay();
     else if (j && j.ok && !replaying && seenEpoch === epoch) mirror(j);
+    if (j && j.ok) await followTitle();
     return j || { ok: false };
   }
 

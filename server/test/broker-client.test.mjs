@@ -24,7 +24,7 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import net from "node:net";
 import { spawn } from "node:child_process";
-import { mkdtempSync, rmSync, existsSync, readFileSync, writeFileSync, readdirSync } from "node:fs";
+import { mkdtempSync, rmSync, existsSync, readFileSync, writeFileSync, readdirSync, mkdirSync, appendFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -1266,4 +1266,35 @@ test("G11: while a replay waits, studio-missing errors say the broker restarted"
     client.stopHeartbeat();
     fb.close();
   }
+});
+
+test("sessionTitle: the last custom-title in the session's transcript; '' when there is none", () => {
+  const { sessionTitle } = mod;
+  const NL = String.fromCharCode(10);
+  const configDir = mkdtempSync(join(tmpdir(), "rbxmcp-title-"));
+  try {
+    const cache = new Map();
+    assert.equal(sessionTitle({ csId: "cs-title-0001", configDir, cache }), "", "no projects folder");
+    const dir = join(configDir, "projects", "C--proj");
+    mkdirSync(dir, { recursive: true });
+    const file = join(dir, "cs-title-0001.jsonl");
+    writeFileSync(file, JSON.stringify({ type: "user", message: "hi" }) + NL);
+    assert.equal(sessionTitle({ csId: "cs-title-0001", configDir, cache }), "", "no title yet");
+    appendFileSync(file, JSON.stringify({ type: "custom-title", customTitle: "First" }) + NL + JSON.stringify({ type: "custom-title", customTitle: "  Second  " }) + NL);
+    assert.equal(sessionTitle({ csId: "cs-title-0001", configDir, cache }), "Second");
+    // A user message that only mentions the marker is not a title.
+    appendFileSync(file, JSON.stringify({ type: "user", message: 'say "custom-title"', customTitle: "Fake" }) + NL + "{not json" + NL);
+    assert.equal(sessionTitle({ csId: "cs-title-0001", configDir, cache }), "Second");
+    // A tail with no title line keeps the last one found.
+    appendFileSync(file, "x".repeat(1100 * 1024) + NL);
+    assert.equal(sessionTitle({ csId: "cs-title-0001", configDir, cache }), "Second");
+    assert.equal(sessionTitle({ csId: "../../etc", configDir, cache }), "", "an id that is not a plain token is not used as a path");
+    assert.equal(sessionTitle({ csId: "", configDir, cache }), "");
+  } finally { rmSync(configDir, { recursive: true, force: true }); }
+});
+
+test("defaultLabel: ROBLOX_MCP_SESSION_NAME, then the session title, then folder + handle", () => {
+  assert.equal(defaultLabel({ cwd: "/p", csId: "cs-1", name: "", title: " Shop UI " }), "Shop UI");
+  assert.equal(defaultLabel({ cwd: "/p", csId: "cs-1", name: "Env", title: "Shop UI" }), "Env");
+  assert.match(defaultLabel({ cwd: "/p", csId: "cs-1", name: "", title: "" }), /^p \u00b7 [A-Z][a-z]+$/);
 });

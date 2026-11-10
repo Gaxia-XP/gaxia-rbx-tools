@@ -925,7 +925,7 @@ export function createRegistry({
         shared: isShared(st, t),
       })),
       sessions: [...sessions.values()].map((s) => ({
-        sessionId: s.sessionId, label: s.label, tag: s.tag, pid: s.pid, kind: s.kind,
+        sessionId: s.sessionId, label: s.label, tag: s.tag, pid: s.pid, kind: s.kind, cwd: s.cwd,
         pairedStudioId: s.pairedStudioId, joinedStudioId: s.joinedStudioId, state: s.state, live: sessionLive(s, t),
       })),
       pairs: [...pairs.values()].map((p) => ({ ...p })),

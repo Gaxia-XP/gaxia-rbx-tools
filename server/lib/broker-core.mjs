@@ -861,7 +861,7 @@ export function createBrokerCore({
         sessions: snap.sessions
           .filter((s) => s.live)
           .map((s) => ({
-            session_id: s.sessionId, label: s.label, tag: s.tag,
+            session_id: s.sessionId, label: s.label, tag: s.tag, cwd: s.cwd || null,
             paired_studio_id: s.pairedStudioId ?? null, live: s.live,
             role: registry.roleIn(s.sessionId, studioId),
           })),
