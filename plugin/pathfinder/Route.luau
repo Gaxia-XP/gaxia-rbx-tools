@@ -1,0 +1,243 @@
+--!strict
+-- Route reports (plan only): a path's moves (walk edges merged into one move per run on or off the course),
+-- the hardest and the hard moves, the blocker sentences, and the summary sentence. Numbers are to 1
+-- decimal, percents whole. Parts are named by their path without "Workspace.".
+local World = require("./World")
+local Mover = require("./Mover")
+local Physics = require("./Physics")
+local Surfaces = require("./Surfaces")
+local Graph = require("./Graph")
+local Arc = require("./Arc")
+
+type World = World.World
+type Ref = World.Ref
+type Mover = Mover.Mover
+type Band = Physics.Band
+type Scan = Surfaces.Scan
+type Edge = Graph.Edge
+type Why = Arc.Why
+
+local Route = {}
+
+export type Move = {
+	kind: "walk" | "jump" | "drop",
+	from: string,
+	to: string,
+	studs: number, -- walked distance, or the gap edge to edge
+	dh: number?,
+	percent: number?,
+	band: Band?,
+	limit: number?, -- the real limit for this jump's height and take-off speed
+	low: string?, -- a lower jump: what it ducks under, and the share of the jump's height used
+	off_course: boolean?,
+}
+export type Blocker = {
+	from: string,
+	to: string,
+	reason: string,
+	gap: number?,
+	dh: number?,
+	limit: number?,
+	percent: number?,
+}
+export type Result = {
+	reachable: boolean,
+	plan_only: boolean,
+	summary: string,
+	moves: { Move },
+	hardest: Move?,
+	hard: { Move },
+	off_course: { { at: string, reason: string } },
+	blocker: Blocker?,
+	hazards_on_floors: { { floor: string, hazard: string } },
+	unjudged: { string },
+	mover: { [string]: number | string },
+	stats: { spots: number, regions: number, checked: number, ms: number, area: { number } },
+	stopped: string?,
+}
+
+local function round1(x: number): number
+	return math.round(x * 10) / 10
+end
+
+function Route.name(world: World, ref: Ref?): string
+	if ref == nil then
+		return "something"
+	end
+	return (string.gsub(world:info(ref).path, "^Workspace%.", ""))
+end
+
+-- The moves of a path that starts `entered` (on the course), and the parts where it leaves the course.
+function Route.moves(world: World, m: Mover, scan: Scan, edges: { Edge }, entered: boolean): ({ Move }, { string })
+	local spots = scan.spots
+	local moves: { Move } = {}
+	local leaves: { string } = {}
+	local run: Move? = nil
+	local wasOff = false
+	for _, e in edges do
+		local a, b = spots[e.from], spots[e.to]
+		local off = entered and not b.course
+		entered = entered or b.course
+		if off and not wasOff then
+			table.insert(leaves, Route.name(world, b.ref))
+		end
+		wasOff = off
+		if e.kind == "walk" then
+			local dx, dz = b.pos.x - a.pos.x, b.pos.z - a.pos.z
+			local d = math.sqrt(dx * dx + dz * dz)
+			if run and (run.off_course == true) == off then
+				run.to = Route.name(world, b.ref)
+				run.studs += d
+			else
+				local walk: Move = {
+					kind = "walk",
+					from = Route.name(world, a.ref),
+					to = Route.name(world, b.ref),
+					studs = d,
+					off_course = if off then true else nil,
+				}
+				run = walk
+				table.insert(moves, walk)
+			end
+		else
+			run = nil
+			local dh = e.dh or (b.pos.y - a.pos.y)
+			local v0 = if e.kind == "drop" then 0 else m.jumpSpeed * math.sqrt(e.low or 1)
+			local low = e.low
+			table.insert(moves, {
+				kind = e.kind,
+				from = Route.name(world, a.ref),
+				to = Route.name(world, b.ref),
+				studs = e.gap or 0,
+				dh = round1(dh),
+				percent = math.round(e.percent or 0),
+				band = e.band,
+				limit = round1(Physics.realLimit(m, dh, v0) or 0),
+				low = if low then string.format("%s (%d%%)", Route.name(world, e.under), math.round(low * 100)) else nil,
+				off_course = if off then true else nil,
+			})
+		end
+	end
+	for _, mv in moves do
+		mv.studs = round1(mv.studs)
+	end
+	return moves, leaves
+end
+
+-- The hardest jump or drop (highest percent), and every hard one.
+function Route.hardest(moves: { Move }): (Move?, { Move })
+	local hardest: Move? = nil
+	local hard: { Move } = {}
+	for _, mv in moves do
+		if mv.kind ~= "walk" then
+			if hardest == nil or (mv.percent or 0) > (hardest.percent or 0) then
+				hardest = mv
+			end
+			if mv.band == "hard" then
+				table.insert(hard, mv)
+			end
+		end
+	end
+	return hardest, hard
+end
+
+-- A failed candidate as a blocker sentence.
+function Route.blocker(world: World, m: Mover, scan: Scan, edge: Edge, why: Why): Blocker
+	local A = Route.name(world, scan.spots[edge.from].ref)
+	local B = Route.name(world, scan.spots[edge.to].ref)
+	local reason
+	if why.kind == "far" then
+		reason = string.format(
+			"%s -> %s is %.1f studs across, the real limit is %.1f (%.1f is safe): %d%%",
+			A,
+			B,
+			why.gap or 0,
+			why.limit or 0,
+			Physics.crewLine(m, why.dh or 0) or 0,
+			math.round(why.percent or 0)
+		)
+	elseif why.kind == "high" then
+		reason = string.format("%s -> %s is %.1f studs up, the highest ledge is %.1f", A, B, why.dh or 0, Physics.realRise(m))
+	elseif why.kind == "blocked" then
+		reason = string.format("%s -> %s: the jump is blocked by %s", A, B, Route.name(world, why.by))
+	elseif why.kind == "nojump" then
+		reason = string.format(
+			"%s -> %s is %.1f studs across and %.1f up, and the character can't jump (its jump height is 0)",
+			A,
+			B,
+			why.gap or 0,
+			why.dh or 0
+		)
+	else
+		reason = string.format("%s -> %s: the jump passes through the hazard %s", A, B, Route.name(world, why.by))
+	end
+	return {
+		from = A,
+		to = B,
+		reason = reason,
+		gap = if why.gap then round1(why.gap) else nil,
+		dh = if why.dh then round1(why.dh) else nil,
+		limit = if why.limit then round1(why.limit) else nil,
+		percent = if why.percent then math.round(why.percent) else nil,
+	}
+end
+
+function Route.summary(r: Result): string
+	if r.stopped == "time" then
+		local a = r.stats.area
+		local after = string.format("%.1f s", r.stats.ms / 1000)
+		local area = string.format("searched %.0f x %.0f studs", a[3] - a[1], a[4] - a[2])
+		if r.blocker then
+			-- the course-first pass found no route on the course; the full pass ran out of time off it
+			return string.format(
+				"Not reachable on the course (plan only): %s. A way off the course wasn't searched to the end "
+					.. "(stopped after %s, %s).",
+				r.blocker.reason,
+				after,
+				area
+			)
+		end
+		return string.format("Stopped after %s without finding a route (%s).", after, area)
+	end
+	local s
+	if r.reachable then
+		local jumps = 0
+		for _, mv in r.moves do
+			if mv.kind == "jump" then
+				jumps += 1
+			end
+		end
+		local hm = r.hardest
+		if jumps == 0 or hm == nil then
+			s = string.format("Reachable (plan only): %d moves, no jumps.", #r.moves)
+		else
+			s = string.format(
+				"Reachable (plan only): %d moves, %d jumps, hardest %s -> %s (%.1f of %.1f studs, %d%%, %s).",
+				#r.moves,
+				jumps,
+				hm.from,
+				hm.to,
+				hm.studs,
+				hm.limit or 0,
+				hm.percent or 0,
+				hm.band or "safe"
+			)
+		end
+	else
+		s = string.format("Not reachable (plan only): %s.", if r.blocker then r.blocker.reason else "no route")
+	end
+	local k = #r.off_course
+	if k > 0 then
+		local reasons = {}
+		for _, oc in r.off_course do
+			table.insert(reasons, oc.reason)
+		end
+		s ..= string.format(" Leaves the course %d %s: %s.", k, if k == 1 then "time" else "times", table.concat(reasons, "; "))
+	end
+	if #r.unjudged > 0 then
+		s ..= string.format(" Not judged in Edit mode: %s.", table.concat(r.unjudged, ", "))
+	end
+	return s
+end
+
+return Route

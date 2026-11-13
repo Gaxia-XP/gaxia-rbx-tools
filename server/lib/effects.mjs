@@ -210,6 +210,7 @@ const EFFECTS = {
   raycast: READ,
   get_parts_in_region: READ,
   find_path: READ,
+  route_plan: READ, // plan only: spatial queries and script reads, nothing created
   diff_workspace: READ, // snapshots live in plugin memory
 
   // instance

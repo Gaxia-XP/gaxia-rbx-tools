@@ -65,7 +65,13 @@ jobs:
           echo "${{ runner.temp }}/bin" >> "$GITHUB_PATH"
 
       - name: Compile
-        run: luau-compile --null plugin/RobloxMCP.lua
+        run: |
+          luau-compile --null plugin/RobloxMCP.lua
+          luau-compile --null plugin/pathfinder/*.luau
+
+      # The pathfinder core runs in Studio from the copy embedded in RobloxMCP.lua; it must match plugin/pathfinder.
+      - name: Pathfinder sources embedded
+        run: node plugin/pathfinder/embed.mjs --check
 
       # Studio compiles the plugin as one chunk, and Luau allows 200 live locals
       # per function. luau-compile accepted 216 that Studio 0.743 rejected (v7.14.1
@@ -82,7 +88,7 @@ jobs:
         working-directory: plugin
         run: |
           selene generate-roblox-std
-          selene RobloxMCP.lua
+          selene RobloxMCP.lua pathfinder
 
       - name: Type check (no new diagnostics)
         run: node plugin/test/typecheck.mjs --defs "${{ runner.temp }}/globalTypes.d.luau"

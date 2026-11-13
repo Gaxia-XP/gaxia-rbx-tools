@@ -34,7 +34,8 @@ const SAMPLES = {
   explore: {
     overview: {}, tree: { path: "Workspace" }, inspect: { paths: ["Workspace.A"] }, find: { name: "Coin" }, selection: {},
     read_script: { path: "ServerScriptService.Main" }, grep: { pattern: "Touched" }, raycast: { from: [0, 10, 0], direction: [0, -1, 0] },
-    region: { center: [0, 0, 0], radius: 10 }, pathfind: { start: [0, 0, 0], goal: [10, 0, 0] }, snapshot: { deep: true }, diff: {},
+    region: { center: [0, 0, 0], radius: 10 }, pathfind: { start: [0, 0, 0], goal: [10, 0, 0] },
+    route: { goal: "Workspace.Obby.Finish" }, snapshot: { deep: true }, diff: {},
   },
   instance: {
     create: { items: [{ class: "Part", name: "Floor" }, { class: "Folder", name: "Props", parent: "Workspace.Map" }] },
@@ -194,7 +195,7 @@ test("payloads local ops send name their paths", () => {
 });
 
 test("reads are reads, with no paths", () => {
-  for (const [tool, action] of [["explore", "tree"], ["explore", "read_script"], ["explore", "grep"], ["explore", "find"], ["explore", "raycast"],
+  for (const [tool, action] of [["explore", "tree"], ["explore", "read_script"], ["explore", "grep"], ["explore", "find"], ["explore", "raycast"], ["explore", "route"],
     ["explore", "snapshot"], ["build", "lint"], ["ui", "lint"], ["ui", "inspect"], ["script", "check"], ["playtest", "console"],
     ["view", "camera"], ["view", "select"], ["view", "clear"], ["environment", "inspect"], ["mesh", "info"]]) {
     assert.deepEqual(pluginCall(tool, { action, ...SAMPLES[tool][action] }), { effect: "read", paths: [], destructive: false, code: false }, `${tool} ${action}`);

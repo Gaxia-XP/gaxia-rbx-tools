@@ -1,0 +1,622 @@
+-- PF_Bench: the M1 proving ground, spec section 9's static courses for `explore route` (plan only).
+-- Run it with `script run` in the scratch place PF-Bench (Edit mode). It rebuilds Workspace.PF_Bench (and the
+-- terrain its courses use) and returns the course list as JSON for server/bench/route-bench.mjs.
+-- Each course is a Folder holding a `Start` and a `Goal` part, with the attribute Expect (reachable |
+-- impossible | off_course) and, when set: Band (the hardest move's band), Blocker (comma-separated words the
+-- summary or the blocker must contain), Agent (JSON what-ifs), Course (a path), Unjudged (a word an `unjudged`
+-- item must contain) and MaxMs (default 2000).
+-- Sizes come from the M0 facts note (docs/superpowers/notes/2026-11-09-pathfinding-facts.md, F4 and F11) and
+-- the place's own numbers (StarterPlayer, Workspace.Gravity), never from the planner's code.
+
+local HttpService = game:GetService("HttpService")
+local StarterPlayer = game:GetService("StarterPlayer")
+local PhysicsService = game:GetService("PhysicsService")
+local AssetService = game:GetService("AssetService")
+
+-- R15, from the facts note
+local OVERHANG16 = 2.58 -- F11: edge overhang at WalkSpeed 16
+local OVERHANG24 = 4.50 -- F11: at WalkSpeed 24; linear in WalkSpeed, never below 0
+local LEDGE = 1.8 -- F11: highest ledge landed above the apex
+local STEP = 2.0 -- F4: highest step walked
+local WALKSLOPE = 65 -- F4: steepest slope walked
+
+local ROOT_NAME = "PF_Bench"
+local LOOSE_GOAL = "PF_BenchGoal" -- goal_in_workspace's goal, directly in Workspace
+local GHOST = "PFGhost" -- a collision group that doesn't collide with Default
+local TOP = 200 -- every course floor's top: the Baseplate's top (0) is past the planner's 60-stud drop
+local SLOT = 152 -- course spacing, a multiple of 4 so terrain voxels line up with the origins
+local COLUMNS = 6
+local ORIGIN_X, ORIGIN_Z = -912, -912 -- slot 0; the M0 probes (PF_Probe) and their terrain lie at x >= -300
+-- Box-like meshes for mesh_platform; the first that loads is used (a built-in mesh, then R15's UpperTorso).
+local MESHES = { "rbxasset://fonts/torso.mesh", "rbxassetid://7430071038" }
+
+local GREY = Color3.fromRGB(163, 162, 165)
+local RED = Color3.fromRGB(255, 60, 60)
+local GREEN = Color3.fromRGB(70, 200, 90)
+local BLUE = Color3.fromRGB(80, 140, 255)
+
+-- the place's numbers
+local BASE = {
+	walk = StarterPlayer.CharacterWalkSpeed,
+	usePower = StarterPlayer.CharacterUseJumpPower,
+	power = StarterPlayer.CharacterJumpPower,
+	height = StarterPlayer.CharacterJumpHeight,
+	gravity = workspace.Gravity,
+}
+
+-- The R15 character's limits with an agent's what-ifs (the keys `explore route` takes in `agent`).
+local function numbers(agent)
+	local a = agent or {}
+	local walk = a.walk_speed or BASE.walk
+	local g = a.gravity or BASE.gravity
+	local usePower, power, height = BASE.usePower, BASE.power, BASE.height
+	if a.jump_power then
+		usePower, power = true, a.jump_power
+	end
+	if a.jump_height then
+		usePower, height = false, a.jump_height
+	end
+	local v0 = if usePower then power else math.sqrt(2 * g * height)
+	local overhang = math.max(0, OVERHANG16 + (OVERHANG24 - OVERHANG16) * (walk - 16) / 8)
+	-- the travel formula: the centre's travel to land dh up, t = (v0 + sqrt(v0^2 - 2 g dh)) / g
+	local function travel(dh)
+		return walk * (v0 + math.sqrt(v0 * v0 - 2 * g * dh)) / g
+	end
+	local rise = v0 * v0 / (2 * g)
+	return {
+		walk = walk,
+		limit = travel(0) + overhang, -- the real limit, edge to edge
+		crew = 0.8 * travel(0), -- the Crew line
+		crewAt = function(dh)
+			return 0.8 * travel(dh)
+		end,
+		rise = rise,
+		realRise = rise + LEDGE,
+	}
+end
+local N0 = numbers(nil)
+
+-- Rebuild the folder and clear the terrain under the whole course grid.
+for _, name in { ROOT_NAME, LOOSE_GOAL } do
+	local old = workspace:FindFirstChild(name)
+	if old then
+		old:Destroy()
+	end
+end
+local root = Instance.new("Folder")
+root.Name = ROOT_NAME
+root.Parent = workspace
+local gridMin = Vector3.new(ORIGIN_X - SLOT / 2, TOP - 28, ORIGIN_Z - SLOT / 2)
+local gridMax = Vector3.new(ORIGIN_X + SLOT * (COLUMNS - 0.5), TOP + 40, ORIGIN_Z + SLOT * 8.5)
+workspace.Terrain:FillBlock(CFrame.new((gridMin + gridMax) / 2), gridMax - gridMin, Enum.Material.Air)
+if not PhysicsService:IsCollisionGroupRegistered(GHOST) then
+	PhysicsService:RegisterCollisionGroup(GHOST)
+end
+PhysicsService:CollisionGroupSetCollidable(GHOST, "Default", false)
+
+local courses = {}
+
+-- A course folder at its slot (or spec.origin), with its attributes; returns { o, folder, rec }.
+local function course(name, spec)
+	local i = #courses
+	local o = spec.origin or Vector3.new(ORIGIN_X + SLOT * (i % COLUMNS), TOP, ORIGIN_Z + SLOT * (i // COLUMNS))
+	local folder = Instance.new("Folder")
+	folder.Name = name
+	folder:SetAttribute("Expect", spec.expect)
+	folder:SetAttribute("Band", spec.band)
+	folder:SetAttribute("Blocker", spec.blocker)
+	folder:SetAttribute("Agent", if spec.agent then HttpService:JSONEncode(spec.agent) else nil)
+	folder:SetAttribute("Course", spec.course)
+	folder:SetAttribute("Unjudged", spec.unjudged)
+	folder:SetAttribute("MaxMs", spec.maxMs)
+	folder.Parent = root
+	local rec = {
+		name = name,
+		expect = spec.expect,
+		band = spec.band,
+		blocker = spec.blocker,
+		agent = spec.agent,
+		course = spec.course,
+		unjudged = spec.unjudged,
+		max_ms = spec.maxMs or 2000,
+		setup = spec.setup,
+		teardown = spec.teardown,
+		note = spec.note,
+		start = `Workspace.{ROOT_NAME}.{name}.Start`,
+		goal = spec.goal or `Workspace.{ROOT_NAME}.{name}.Goal`,
+	}
+	table.insert(courses, rec)
+	return { o = o, folder = folder, rec = rec }
+end
+
+-- An anchored part: `center` relative to the course origin (or props.cf), props set as given.
+local function block(c, name, center, size, props, parent)
+	local p = props or {}
+	local part = Instance.new(p.class or "Part")
+	part.Name = name
+	part.Anchored = true
+	part.Size = size
+	part.CFrame = p.cf or CFrame.new(c.o + center)
+	part.Material = Enum.Material.SmoothPlastic
+	part.Color = GREY
+	for k, v in p do
+		if k ~= "class" and k ~= "cf" then
+			(part :: any)[k] = v
+		end
+	end
+	part.Parent = parent or c.folder
+	return part
+end
+
+-- A Start or Goal marker lying on the floor whose top is at `at` (relative): 4 x 0.2 x 4, not collidable.
+local function pad(c, name, at, parent)
+	return block(c, name, at + Vector3.new(0, 0.1, 0), Vector3.new(4, 0.2, 4), {
+		CanCollide = false,
+		CanQuery = false,
+		CanTouch = false,
+		Transparency = 0.3,
+		Material = Enum.Material.Neon,
+		Color = if name == "Start" then GREEN else RED,
+	}, parent)
+end
+
+-- A (6 x 1 x 6, far edge at the origin, top at TOP) and B the same, `gap` on and `dh` up. Start on A, Goal
+-- on B unless noGoal.
+local function gapCourse(c, gap, dh, noGoal)
+	local up = dh or 0
+	block(c, "A", Vector3.new(-3, -0.5, 0), Vector3.new(6, 1, 6))
+	block(c, "B", Vector3.new(gap + 3, up - 0.5, 0), Vector3.new(6, 1, 6))
+	pad(c, "Start", Vector3.new(-3, 0, 0))
+	if not noGoal then
+		pad(c, "Goal", Vector3.new(gap + 3, up, 0))
+	end
+end
+
+local function pctOf(gap, n)
+	return math.round(100 * gap / n.limit)
+end
+local function bandOf(gap, dh, n)
+	return if dh <= 0.8 * n.rise and gap <= n.crewAt(dh) then "safe" else "hard"
+end
+
+-- 1. flat gaps at the place's numbers
+for _, pct in { 60, 75, 85, 95, 105, 110 } do
+	local gap = N0.limit * pct / 100
+	local over = pct > 100
+	local c = course(`gap_{pct}`, {
+		expect = if over then "impossible" else "reachable",
+		band = if over then nil else bandOf(gap, 0, N0),
+		blocker = if over then "studs across" else nil,
+		note = string.format("gap %.2f, %d%% of the real limit %.2f", gap, pct, N0.limit),
+	})
+	gapCourse(c, gap)
+end
+do
+	local gap = N0.crew - 0.1
+	local c = course("gap_crew", {
+		expect = "reachable",
+		band = "safe",
+		note = string.format("gap %.2f, 0.1 under the Crew line %.2f", gap, N0.crew),
+	})
+	gapCourse(c, gap)
+end
+
+-- 2. the same gaps at other numbers (agent what-ifs): 90 % reachable, 110 % impossible
+for _, v in {
+	{ "walk10", { walk_speed = 10 } },
+	{ "walk24", { walk_speed = 24 } },
+	{ "jump5", { jump_height = 5 } },
+	{ "jump10", { jump_height = 10 } },
+	{ "power50", { jump_power = 50 } },
+	{ "gravity98", { gravity = 98.1 } },
+} do
+	local n = numbers(v[2])
+	for _, pct in { 90, 110 } do
+		local gap = n.limit * pct / 100
+		local over = pct > 100
+		local c = course(`{v[1]}_{pct}`, {
+			expect = if over then "impossible" else "reachable",
+			band = if over then nil else bandOf(gap, 0, n),
+			blocker = if over then "studs across" else nil,
+			agent = v[2],
+			note = string.format("gap %.2f, %d%% of the real limit %.2f (%s)", gap, pct, n.limit, HttpService:JSONEncode(v[2])),
+		})
+		gapCourse(c, gap)
+	end
+end
+
+-- 3. step-ups (a gap of 1) and a drop onto a narrow platform
+for _, pct in { 70, 90, 100, 110 } do
+	local dh = N0.realRise * pct / 100
+	if pct == 100 then
+		dh -= 0.01 -- part positions are float32: right at the limit, not a hair over it
+	end
+	local over = pct > 100
+	local c = course(`step_{pct}`, {
+		expect = if over then "impossible" else "reachable",
+		band = if over then nil else bandOf(1, dh, N0),
+		blocker = if over then "studs up" else nil,
+		note = string.format("1 across, %.2f up: %d%% of the highest ledge %.2f", dh, pct, N0.realRise),
+	})
+	gapCourse(c, 1, dh)
+end
+do
+	local c = course("drop_20", { expect = "reachable", note = "a drop 20 down onto a 2 x 2 platform 3 out" })
+	block(c, "A", Vector3.new(-3, -0.5, 0), Vector3.new(6, 1, 6))
+	block(c, "Low", Vector3.new(4, -20.5, 0), Vector3.new(2, 1, 2))
+	pad(c, "Start", Vector3.new(-3, 0, 0))
+	pad(c, "Goal", Vector3.new(4, -20, 0))
+end
+
+-- 4. a 1-wide beam, a zigzag of beams, a spiral tower of turned platforms
+do
+	local c = course("beam_1", { expect = "reachable", note = "a beam 1 wide and 30 long" })
+	block(c, "Beam", Vector3.new(0, -0.5, 0.5), Vector3.new(30, 1, 1))
+	pad(c, "Start", Vector3.new(-14.5, 0, 0.5))
+	pad(c, "Goal", Vector3.new(14.5, 0, 0.5))
+end
+do
+	local c = course("zigzag", { expect = "reachable", note = "4 beams 1 wide, turned +-45 deg, end to end" })
+	local corner = { Vector3.zero }
+	for k = 1, 4 do
+		local p = corner[k]
+		corner[k + 1] = Vector3.new(p.X + 7.0711, 0, if k % 2 == 1 then 7.0711 else 0)
+	end
+	for k = 1, 4 do
+		local mid = (corner[k] + corner[k + 1]) / 2
+		local yaw = if k % 2 == 1 then -45 else 45 -- local X along the beam
+		block(c, `Zig{k}`, nil, Vector3.new(11, 1, 1), {
+			cf = CFrame.new(c.o + mid - Vector3.new(0, 0.5, 0)) * CFrame.Angles(0, math.rad(yaw), 0),
+		})
+	end
+	pad(c, "Start", Vector3.new(0.5, 0, 0.5))
+	pad(c, "Goal", Vector3.new(corner[5].X - 0.5, 0, 0.5))
+end
+do
+	local c = course("spiral", {
+		expect = "reachable",
+		note = "12 platforms 6 x 6 round an axis, each turned 30 deg and 3 higher (edge gaps about 4)",
+	})
+	for k = 0, 11 do
+		local a = math.rad(30 * k)
+		block(c, `Step{k}`, nil, Vector3.new(6, 1, 6), {
+			cf = CFrame.new(c.o + Vector3.new(19.32 * math.cos(a), 3 * k - 0.5, 19.32 * math.sin(a)))
+				* CFrame.Angles(0, -a, 0),
+		})
+	end
+	local a11 = math.rad(330)
+	pad(c, "Start", Vector3.new(19.32, 0, 0))
+	pad(c, "Goal", Vector3.new(19.32 * math.cos(a11), 33, 19.32 * math.sin(a11)))
+end
+
+-- 5. a ceiling over a jump (a lower jump fits under it) and one too low
+do
+	local c = course("ceiling_low_jump", {
+		expect = "reachable",
+		note = "a 6 gap under a beam whose underside is 9 above the floors (a full jump's head reaches 11.2)",
+	})
+	gapCourse(c, 6)
+	block(c, "Beam", Vector3.new(3, 9.5, 0), Vector3.new(6, 1, 10))
+end
+do
+	local c = course("ceiling_too_low", {
+		expect = "impossible",
+		blocker = "Ceiling",
+		note = "a 6 gap under a block 27 tall whose underside is 3 above the floors",
+	})
+	gapCourse(c, 6)
+	block(c, "Ceiling", Vector3.new(3, 16.5, 0), Vector3.new(6, 27, 10))
+end
+
+-- 6. hazards
+local KILL_SOURCE = [[
+script.Parent.Touched:Connect(function(hit)
+	local humanoid = hit.Parent and hit.Parent:FindFirstChildOfClass("Humanoid")
+	if humanoid then
+		humanoid.Health = 0
+	end
+end)
+]]
+local function bridge(c)
+	block(c, "A", Vector3.new(-5, -0.5, 0), Vector3.new(10, 1, 6))
+	block(c, "B", Vector3.new(45, -0.5, 0), Vector3.new(10, 1, 6))
+	pad(c, "Start", Vector3.new(-5, 0, 0))
+	pad(c, "Goal", Vector3.new(45, 0, 0))
+end
+do
+	local c = course("kill_brick", {
+		expect = "impossible",
+		blocker = "studs across",
+		note = "a kill brick 14 long across the whole bridge (14 > the real limit)",
+	})
+	bridge(c)
+	block(c, "Bridge", Vector3.new(20, -0.5, 0), Vector3.new(40, 1, 6))
+	block(c, "KillStrip", Vector3.new(20, 0.1, 0), Vector3.new(14, 0.2, 6), { Color = RED, Material = Enum.Material.Neon })
+end
+do
+	local c = course("kill_half", { expect = "reachable", note = "the same kill brick on half the bridge's width" })
+	bridge(c)
+	block(c, "Bridge", Vector3.new(20, -0.5, 0), Vector3.new(40, 1, 6))
+	block(c, "KillStrip", Vector3.new(20, 0.1, 1.5), Vector3.new(14, 0.2, 3), { Color = RED, Material = Enum.Material.Neon })
+end
+do
+	local c = course("kill_flush", {
+		expect = "reachable",
+		note = "half the bridge's top is a panel flush with it that kills on touch (a script, no hazard name)",
+	})
+	bridge(c)
+	block(c, "Bridge", Vector3.new(20, -0.5, -1.5), Vector3.new(40, 1, 3))
+	local panel = block(c, "Panel", Vector3.new(20, -0.5, 1.5), Vector3.new(40, 1, 3), { Color = RED })
+	local kill = Instance.new("Script")
+	kill.Name = "Kill"
+	kill.Source = KILL_SOURCE
+	kill.Parent = panel
+end
+do
+	-- not "laser": a folder named laser (the whole name) makes every part in it a hazard (spec 8.3)
+	local c = course("laser_gap", {
+		expect = "impossible",
+		blocker = "Laser",
+		note = "a 6 gap with a CanCollide-off laser 3 to 4 above the floors across it",
+	})
+	gapCourse(c, 6)
+	block(c, "Laser", Vector3.new(3, 3.5, 0), Vector3.new(6, 1, 10), {
+		CanCollide = false,
+		Transparency = 0.3,
+		Color = RED,
+		Material = Enum.Material.Neon,
+	})
+end
+do
+	local gap = N0.limit * 1.1
+	local c = course("fake_floor", {
+		expect = "impossible",
+		blocker = "studs across",
+		note = string.format("a CanCollide-off floor across a %.2f gap (110%%)", gap),
+	})
+	gapCourse(c, gap)
+	block(c, "FakeFloor", Vector3.new(gap / 2, -0.5, 0), Vector3.new(gap, 1, 6), { CanCollide = false })
+end
+do
+	local c = course("ghost_wall", {
+		expect = "reachable",
+		note = `a wall 10 tall across a corridor, in the group {GHOST} that doesn't collide with Default`,
+	})
+	block(c, "Corridor", Vector3.new(0, -0.5, 0), Vector3.new(30, 1, 6))
+	block(c, "GhostWall", Vector3.new(0, 5, 0), Vector3.new(1, 10, 6), { CollisionGroup = GHOST, Transparency = 0.5, Color = BLUE })
+	pad(c, "Start", Vector3.new(-13, 0, 0))
+	pad(c, "Goal", Vector3.new(13, 0, 0))
+end
+
+-- 7. shapes: a union with a hole, a Terrain platform, a MeshPart platform
+do
+	local c = course("union_hole", {
+		expect = "impossible",
+		blocker = "studs across",
+		note = "one union: a slab 40 long with a 14-stud hole across its middle",
+	})
+	local slab = block(c, "SlabPart", Vector3.new(20, -0.5, 0), Vector3.new(40, 1, 6))
+	local hole = block(c, "HolePart", Vector3.new(20, -0.5, 0), Vector3.new(14, 3, 8))
+	local ok, union = pcall(function()
+		return slab:SubtractAsync({ hole })
+	end)
+	slab:Destroy()
+	hole:Destroy()
+	if ok and union then
+		union.Name = "Slab"
+		union.Anchored = true
+		union.UsePartColor = true
+		union.Parent = c.folder
+		pad(c, "Start", Vector3.new(3, 0, 0))
+		pad(c, "Goal", Vector3.new(37, 0, 0))
+	else
+		c.rec.skip = "SubtractAsync failed: " .. tostring(union)
+	end
+end
+do
+	local gap = N0.limit * 0.75
+	local c = course("terrain_platform", {
+		expect = "reachable",
+		course = "Workspace",
+		note = string.format("a %.2f gap (75%%) from a part onto a Rock terrain block 12 x 4 x 8", gap),
+	})
+	-- voxel-aligned: x from the origin to +12, y from TOP - 4 to TOP, z +-4
+	workspace.Terrain:FillBlock(CFrame.new(c.o + Vector3.new(6, -2, 0)), Vector3.new(12, 4, 8), Enum.Material.Rock)
+	block(c, "A", Vector3.new(-gap - 4, -0.5, 0), Vector3.new(8, 1, 8))
+	pad(c, "Start", Vector3.new(-gap - 4, 0, 0))
+	pad(c, "Goal", Vector3.new(6, 0, 0))
+end
+do
+	local gap = N0.limit * 0.5
+	local c = course("mesh_platform", {
+		expect = "reachable",
+		note = string.format("a %.2f gap (50%%) from a part onto a MeshPart 12 x 2 x 8", gap),
+	})
+	local mesh, used, why = nil, nil, {}
+	for _, id in MESHES do
+		local ok, mp = pcall(function()
+			return AssetService:CreateMeshPartAsync(id)
+		end)
+		if ok and mp then
+			mesh, used = mp, id
+			break
+		end
+		table.insert(why, `{id}: {mp}`)
+	end
+	if mesh then
+		mesh.Name = "Mesh"
+		mesh.Anchored = true
+		mesh.Size = Vector3.new(12, 2, 8)
+		mesh.CFrame = CFrame.new(c.o + Vector3.new(6, -1, 0))
+		mesh.Parent = c.folder
+		c.rec.note ..= ` ({used})`
+		block(c, "A", Vector3.new(-gap - 4, -0.5, 0), Vector3.new(8, 1, 8))
+		pad(c, "Start", Vector3.new(-gap - 4, 0, 0))
+		pad(c, "Goal", Vector3.new(6, 0, 0))
+	else
+		c.rec.skip = "no mesh loaded (" .. table.concat(why, "; ") .. ")"
+	end
+end
+
+-- 13. leaving the course: P1 -> P2 (75 %) -> P3 (`pct`) in an Obby folder, over a Baseplate 5 below or not
+local function obby(c, pct, baseplate)
+	local folder = Instance.new("Folder")
+	folder.Name = "Obby"
+	folder.Parent = c.folder
+	local g1 = N0.limit * 0.75
+	local g2 = N0.limit * pct / 100
+	block(c, "P1", Vector3.new(-3, -0.5, 0), Vector3.new(6, 1, 6), nil, folder)
+	block(c, "P2", Vector3.new(g1 + 3, -0.5, 0), Vector3.new(6, 1, 6), nil, folder)
+	block(c, "P3", Vector3.new(g1 + 6 + g2 + 3, -0.5, 0), Vector3.new(6, 1, 6), nil, folder)
+	if baseplate then
+		block(c, "Baseplate", Vector3.new(30, -5.5, 0), Vector3.new(120, 1, 60))
+	end
+	pad(c, "Start", Vector3.new(-3, 0, 0))
+	pad(c, "Goal", Vector3.new(g1 + g2 + 9, 0, 0))
+	return g1, g2
+end
+do
+	local c = course("off_baseplate", {
+		expect = "off_course",
+		course = `Workspace.{ROOT_NAME}.off_baseplate.Obby`,
+		blocker = "Leaves the course 1 time,Baseplate",
+		note = "an obby over a Baseplate 5 below, with one gap at 110%",
+	})
+	obby(c, 110, true)
+end
+do
+	local c = course("off_water", {
+		expect = "impossible",
+		course = `Workspace.{ROOT_NAME}.off_water.Obby`,
+		blocker = "studs across",
+		unjudged = "water",
+		note = "the same obby over Terrain water 4 below (M1 doesn't swim)",
+	})
+	local g1, g2 = obby(c, 110, false)
+	-- water under the 110 % gap (P2's far edge to P3's near edge), voxel-aligned, its top 4 below the floors
+	local function snap(x, up)
+		return 4 * (if up then math.ceil(x / 4) else math.floor(x / 4))
+	end
+	local lo = Vector3.new(snap(c.o.X + g1 + 6 - 4, false), TOP - 12, snap(c.o.Z - 8, false))
+	local hi = Vector3.new(snap(c.o.X + g1 + 6 + g2 + 4, true), TOP - 4, snap(c.o.Z + 8, true))
+	workspace.Terrain:FillBlock(CFrame.new((lo + hi) / 2), hi - lo, Enum.Material.Water)
+end
+do
+	local c = course("obby_possible", {
+		expect = "reachable",
+		course = `Workspace.{ROOT_NAME}.obby_possible.Obby`,
+		note = "the same obby over a Baseplate with every gap at 75%",
+	})
+	obby(c, 75, true)
+end
+do
+	-- on the real Baseplate (top 0), away from the slots and the M0 probes; the goal is directly in Workspace
+	local o = Vector3.new(-960, 0, 960)
+	local c = course("goal_in_workspace", {
+		expect = "reachable",
+		origin = o,
+		goal = `Workspace.{LOOSE_GOAL}`,
+		note = "a walk of 40 on the Baseplate to a goal placed directly in Workspace (any route counts)",
+	})
+	pad(c, "Start", Vector3.new(0, 0, 0))
+	pad(c, LOOSE_GOAL, Vector3.new(40, 0, 0), workspace)
+end
+
+-- Review Focus: a slope past the walkable limit, CanQuery, goals, the place's own WalkSpeed
+local function ramp(c, pitch)
+	local depth = 12 / math.tan(math.rad(pitch))
+	block(c, "Floor", Vector3.new(-15, -0.5, 0), Vector3.new(30, 1, 6))
+	-- a wedge rises toward its local +Z: turned so it rises toward +X, its high side at x = 0
+	block(c, "Ramp", nil, Vector3.new(6, 12, depth), {
+		class = "WedgePart",
+		cf = CFrame.new(c.o + Vector3.new(-depth / 2, 6, 0)) * CFrame.Angles(0, math.rad(90), 0),
+	})
+	block(c, "Top", Vector3.new(3, 11.5, 0), Vector3.new(6, 1, 6))
+	pad(c, "Start", Vector3.new(-25, 0, 0))
+	pad(c, "Goal", Vector3.new(3, 12, 0))
+end
+do
+	local c = course("steep_ramp", {
+		expect = "impossible",
+		blocker = "studs up",
+		note = `a 70 deg wedge up to a platform 12 above (MaxSlopeAngle {StarterPlayer.CharacterMaxSlopeAngle}, walkable {WALKSLOPE})`,
+	})
+	ramp(c, 70)
+end
+do
+	local c = course("ramp_60", { expect = "reachable", note = "the same with a 60 deg wedge" })
+	ramp(c, 60)
+end
+do
+	local c = course("canquery_bridge", {
+		expect = "reachable",
+		note = "a 16 gap with a bridge, CanCollide on and CanQuery off (F10: still solid to queries)",
+	})
+	gapCourse(c, 16)
+	block(c, "Bridge", Vector3.new(8, -0.5, 0), Vector3.new(16, 1, 6), { CanQuery = false })
+end
+do
+	local c = course("trigger_goal", {
+		expect = "reachable",
+		note = "the goal is a CanCollide-off box 6 x 8 x 6 standing on B",
+	})
+	gapCourse(c, 6, 0, true)
+	block(c, "Goal", Vector3.new(9, 4, 0), Vector3.new(6, 8, 6), { CanCollide = false, Transparency = 0.7, Color = RED })
+end
+do
+	local c = course("floating_goal", {
+		expect = "impossible",
+		blocker = "Nothing walkable touches the goal",
+		note = "the goal floats 20 up over nothing",
+	})
+	gapCourse(c, 6, 0, true)
+	block(c, "Goal", Vector3.new(30, 20, 0), Vector3.new(4, 1, 4), { CanCollide = false, Color = RED })
+end
+do
+	local n24 = numbers({ walk_speed = 24 })
+	local gap = n24.limit * 0.85
+	local c = course("starterplayer_speed", {
+		expect = "reachable",
+		setup = 'local sp = game:GetService("StarterPlayer") local old = sp.CharacterWalkSpeed sp.CharacterWalkSpeed = 24 return old',
+		teardown = 'game:GetService("StarterPlayer").CharacterWalkSpeed = $OLD',
+		note = string.format(
+			"StarterPlayer.CharacterWalkSpeed 24 (restored after), no agent: a %.2f gap, %d%% at 24, %d%% at %g",
+			gap,
+			pctOf(gap, n24),
+			pctOf(gap, N0),
+			N0.walk
+		),
+	})
+	gapCourse(c, gap)
+end
+
+-- start and goal positions, for the baseline `explore pathfind`
+local function find(path)
+	local inst = game
+	for name in string.gmatch(path, "[^%.]+") do
+		inst = if inst == game then workspace else inst:FindFirstChild(name)
+		if inst == nil then
+			return nil
+		end
+	end
+	return inst
+end
+for _, rec in courses do
+	local s, g = find(rec.start), find(rec.goal)
+	if s and g then
+		rec.start_pos = { math.round(s.Position.X * 100) / 100, math.round(s.Position.Y * 100) / 100, math.round(s.Position.Z * 100) / 100 }
+		rec.goal_pos = { math.round(g.Position.X * 100) / 100, math.round(g.Position.Y * 100) / 100, math.round(g.Position.Z * 100) / 100 }
+	end
+end
+root:SetAttribute("Numbers", string.format(
+	"walk %g, jump %s, gravity %g; R15: real limit %.2f flat, Crew line %.2f, highest ledge %.2f, step %g, walkable slope %g",
+	BASE.walk,
+	if BASE.usePower then `power {BASE.power}` else `height {BASE.height}`,
+	BASE.gravity,
+	N0.limit,
+	N0.crew,
+	N0.realRise,
+	STEP,
+	WALKSLOPE
+))
+return HttpService:JSONEncode(courses)
