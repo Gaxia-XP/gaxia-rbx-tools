@@ -89,6 +89,15 @@ end
 local r = gapPlan(6.9)
 check("a gap at the Crew line: safe", r.reachable and r.hardest ~= nil and r.hardest.band == "safe", show(r))
 check("the summary names the hardest jump", has(r.summary, "Reachable (plan only): ") and has(r.summary, "hardest Obby.A -> Obby.B ("), show(r))
+-- names can repeat in a level, so a jump and a blocker say where their two spots are
+local function spots(x, gap)
+	local f, t = x and x.from_at, x and x.to_at
+	return f ~= nil and t ~= nil and #f == 3 and #t == 3 and t[1] - f[1] >= gap and near(f[2], t[2], 0.5)
+end
+check("a jump says where it takes off and lands", spots(r.hardest, 6.9), show(r))
+check("a walk has no spots", r.moves[1].kind == "walk" and r.moves[1].from_at == nil, show(r))
+r = gapPlan(LIMIT * 1.1)
+check("a blocker says where its two spots are", spots(r.blocker, LIMIT * 1.1), show(r))
 
 -- speed-true: the walk speed and the gravity move the limit
 r = gapPlan(12.0, 0, { mover = mover({ walkSpeed = 24 }) })

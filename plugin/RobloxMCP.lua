@@ -4819,11 +4819,15 @@ export type Move = {
 	limit: number?, -- the real limit for this jump's height and take-off speed
 	low: string?, -- a lower jump: what it ducks under, and the share of the jump's height used
 	off_course: boolean?,
+	from_at: { number }?, -- a jump's or a drop's take-off and landing spots, { x, y, z }: names can repeat
+	to_at: { number }?,
 }
 export type Blocker = {
 	from: string,
 	to: string,
 	reason: string,
+	from_at: { number }?, -- the two spots, { x, y, z }: names can repeat
+	to_at: { number }?,
 	gap: number?,
 	dh: number?,
 	limit: number?,
@@ -4847,6 +4851,10 @@ export type Result = {
 
 local function round1(x: number): number
 	return math.round(x * 10) / 10
+end
+
+local function at(p: vector): { number }
+	return { round1(p.x), round1(p.y), round1(p.z) }
 end
 
 function Route.name(world: World, ref: Ref?): string
@@ -4904,6 +4912,8 @@ function Route.moves(world: World, m: Mover, scan: Scan, edges: { Edge }, entere
 				limit = round1(Physics.realLimit(m, dh, v0) or 0),
 				low = if low then string.format("%s (%d%%)", Route.name(world, e.under), math.round(low * 100)) else nil,
 				off_course = if off then true else nil,
+				from_at = at(a.pos),
+				to_at = at(b.pos),
 			})
 		end
 	end
@@ -4964,6 +4974,8 @@ function Route.blocker(world: World, m: Mover, scan: Scan, edge: Edge, why: Why)
 		from = A,
 		to = B,
 		reason = reason,
+		from_at = at(scan.spots[edge.from].pos),
+		to_at = at(scan.spots[edge.to].pos),
 		gap = if why.gap then round1(why.gap) else nil,
 		dh = if why.dh then round1(why.dh) else nil,
 		limit = if why.limit then round1(why.limit) else nil,
