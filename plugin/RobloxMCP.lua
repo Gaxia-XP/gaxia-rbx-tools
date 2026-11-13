@@ -39,7 +39,7 @@ end)
 
 -- Must match the MCP server's version (server/server.mjs SERVER_VERSION); the
 -- server's studio status reports a mismatch as "plugin outdated".
-local PLUGIN_VERSION = "7.14.9"
+local PLUGIN_VERSION = "7.15.0"
 
 local SERVER_URL = "http://127.0.0.1:8765"
 local POLL_INTERVAL = 0.5
@@ -26521,8 +26521,12 @@ end
 
 -- Recent commands for the panel's activity list, newest last.
 local ACTIVITY_LIMIT = 30
-local activity: { { tool: string, seconds: number, err: string?, at: number, who: string? } } = {}
+-- `expanded` is set by the panel when the user opens an error to read all of it.
+local activity: { { tool: string, seconds: number, err: string?, at: number, who: string?, expanded: boolean? } } = {}
 local activityVersion = 0
+-- The command running now (os.clock() start, sender "label #tag"), for the
+-- panel's Running strip; nil when idle.
+local runningCommand: { tool: string, startedAt: number, who: string? }? = nil
 
 -- `who` is the "label #tag" of the session that sent the command, if any.
 local function noteActivity(tool: string, seconds: number, err: string?, who: string?)
@@ -26672,7 +26676,14 @@ local function loop()
                 local ranAt = os.clock()
                 local result
                 if running then
+                    local sender = cmd.session
+                    runningCommand = {
+                        tool = tostring(cmd.type),
+                        startedAt = ranAt,
+                        who = if type(sender) == "table" and sender.label ~= nil then `{sender.label} #{sender.tag}` else nil,
+                    }
                     result = executeCommand(cmd, cmd.session)
+                    runningCommand = nil
                 else
                     -- Paused while this poll was in flight: answer, don't act.
                     result = { error = "Paused in this Studio window - press Resume in the Roblox MCP panel, then retry.", code = "PAUSED" }
@@ -26738,15 +26749,18 @@ local function controlLoop()
 end
 
 -- ---------------------------------------------------------------------------
--- Roblox MCP dock panel
--- Status with Pause/Resume, the AI sessions this window can pair with (click a
--- session to connect it via POST /studio/pair; click a connected one to disconnect),
--- and recent commands. Colors follow the Studio theme. While the panel is open
--- and connected, GET /studio/sessions refreshes the list every
--- SESSIONS_POLL_INTERVAL; rows are updated in place, not rebuilt.
+-- Roblox MCP dock panel ("Run Console" design)
+-- A header (status pill, Live dot, Pause/Resume, this window's label and why it
+-- is not connected), a Running strip while a command runs, the AI sessions this
+-- window can connect (several at once; connected ones are cards; click a session
+-- to connect it via POST /studio/pair, click a card to disconnect that one), and
+-- recent commands on a timeline rail (failed ones open into an error card). Colors follow the
+-- Studio theme. While the panel is open and connected, GET /studio/sessions
+-- refreshes the list every SESSIONS_POLL_INTERVAL; rows are updated in place.
 -- ---------------------------------------------------------------------------
 -- The panel is a do ... end block like the tool sections (Luau's 200-local
--- limit); these are the names the code after it needs.
+-- limit; the chunk can peak inside this block, so widgets live in the `ui`
+-- table); these are the names the code after it needs.
 local panel: DockWidgetPluginGui
 local pauseButton: TextButton
 local sessionsDueAt = 0 -- os.clock() time of the next /studio/sessions fetch
@@ -26761,18 +26775,19 @@ local PANEL_TICK = 0.25
 -- position. It opens on first use; after that Studio restores whether it was open.
 panel = plugin:CreateDockWidgetPluginGui(
     "MultiAISessionPicker",
-    DockWidgetPluginGuiInfo.new(Enum.InitialDockState.Right, true, false, 300, 440, 240, 320)
+    DockWidgetPluginGuiInfo.new(Enum.InitialDockState.Right, true, false, 300, 480, 240, 320)
 )
 panel.Title = `Roblox MCP v{PLUGIN_VERSION}`
 panel.Name = "RobloxMCPPanel"
 
--- Theme colors, re-read when the Studio theme changes. Status colors are picked
--- per light/dark background so they stay readable on both.
-local function themeColor(name: string, modifier: string?, fallback: Color3): Color3
+-- Theme colors, re-read when the Studio theme changes. Text colors come from
+-- the Studio theme; surfaces are mixed from its background, and the status hues
+-- are fixed per light/dark so they stay readable on both.
+local function themeColor(name: string, fallback: Color3): Color3
     local ok, color = pcall(function()
         return (settings() :: any).Studio.Theme:GetColor(
             (Enum.StudioStyleGuideColor :: any)[name],
-            (Enum.StudioStyleGuideModifier :: any)[modifier or "Default"]
+            Enum.StudioStyleGuideModifier.Default
         )
     end)
     return if ok and typeof(color) == "Color3" then color else fallback
@@ -26781,21 +26796,25 @@ end
 local palette: { [string]: Color3 } = {}
 
 local function readPalette()
-    local bg = themeColor("MainBackground", nil, Color3.fromRGB(46, 46, 46))
+    local bg = themeColor("MainBackground", Color3.fromRGB(46, 46, 46))
     local dark = bg.R * 0.299 + bg.G * 0.587 + bg.B * 0.114 < 0.5
+    local white, black = Color3.new(1, 1, 1), Color3.new(0, 0, 0)
+    local surface = if dark then bg else bg:Lerp(black, 0.03)
+    local blue = if dark then Color3.fromRGB(68, 147, 248) else Color3.fromRGB(9, 105, 218)
     palette = {
-        bg = bg,
-        text = themeColor("MainText", nil, Color3.fromRGB(204, 204, 204)),
-        dim = themeColor("DimmedText", nil, Color3.fromRGB(136, 136, 136)),
-        border = themeColor("Border", nil, Color3.fromRGB(34, 34, 34)),
-        card = themeColor("Button", nil, Color3.fromRGB(60, 60, 60)),
-        cardHover = themeColor("Button", "Hover", Color3.fromRGB(70, 70, 70)),
-        buttonText = themeColor("ButtonText", nil, Color3.fromRGB(204, 204, 204)),
-        accent = themeColor("MainButton", nil, Color3.fromRGB(0, 162, 255)),
-        accentText = themeColor("DialogMainButtonText", nil, Color3.fromRGB(255, 255, 255)),
-        error = themeColor("ErrorText", nil, Color3.fromRGB(255, 68, 68)),
-        ok = if dark then Color3.fromRGB(63, 185, 80) else Color3.fromRGB(26, 127, 55),
-        warn = if dark then Color3.fromRGB(210, 153, 34) else Color3.fromRGB(154, 103, 0),
+        surface = surface,
+        raised = if dark then bg:Lerp(white, 0.05) else bg,
+        hover = if dark then bg:Lerp(white, 0.08) else bg:Lerp(black, 0.06),
+        stroke = if dark then bg:Lerp(white, 0.13) else Color3.fromRGB(216, 222, 228),
+        text = themeColor("MainText", Color3.fromRGB(230, 230, 230)),
+        sub = themeColor("SubText", Color3.fromRGB(170, 170, 170)),
+        dim = themeColor("DimmedText", Color3.fromRGB(125, 125, 125)),
+        blue = blue,
+        green = if dark then Color3.fromRGB(63, 185, 80) else Color3.fromRGB(26, 127, 55),
+        amber = if dark then Color3.fromRGB(210, 153, 34) else Color3.fromRGB(154, 103, 0),
+        red = if dark then Color3.fromRGB(248, 81, 73) else Color3.fromRGB(207, 34, 46),
+        blueTint = surface:Lerp(blue, 0.12),
+        white = white,
     }
 end
 readPalette()
@@ -26809,9 +26828,10 @@ local function paint(instance: Instance, property: string, key: string)
     target[property] = palette[key]
 end
 
-local function newLabel(parent: Instance, textSize: number, font: Enum.Font): TextLabel
+local function newLabel(parent: Instance?, textSize: number, font: Enum.Font): TextLabel
     local label = Instance.new("TextLabel")
     label.BackgroundTransparency = 1
+    label.BorderSizePixel = 0
     label.Font = font
     label.TextSize = textSize
     label.TextXAlignment = Enum.TextXAlignment.Left
@@ -26819,6 +26839,15 @@ local function newLabel(parent: Instance, textSize: number, font: Enum.Font): Te
     label.Text = ""
     label.Parent = parent
     return label
+end
+
+local function newFrame(parent: Instance?, size: UDim2): Frame
+    local frame = Instance.new("Frame")
+    frame.BackgroundTransparency = 1
+    frame.BorderSizePixel = 0
+    frame.Size = size
+    frame.Parent = parent
+    return frame
 end
 
 local function newCorner(parent: Instance, radius: number)
@@ -26835,109 +26864,253 @@ local function newStroke(parent: Instance): UIStroke
     return stroke
 end
 
-local root = Instance.new("Frame")
-root.Size = UDim2.fromScale(1, 1)
-root.BorderSizePixel = 0
-root.Parent = panel
-paint(root, "BackgroundColor3", "bg")
+local function newPadding(parent: Instance, top: number, right: number, bottom: number, left: number)
+    local padding = Instance.new("UIPadding")
+    padding.PaddingTop = UDim.new(0, top)
+    padding.PaddingRight = UDim.new(0, right)
+    padding.PaddingBottom = UDim.new(0, bottom)
+    padding.PaddingLeft = UDim.new(0, left)
+    padding.Parent = parent
+end
 
--- Status header: state, Pause/Resume, this window's label, and why it is not connected.
-local header = Instance.new("Frame")
-header.BackgroundTransparency = 1
-header.Size = UDim2.fromScale(1, 0)
-header.AutomaticSize = Enum.AutomaticSize.Y
-header.Parent = root
+-- A list layout: vertical unless `horizontal`, children in LayoutOrder.
+local function newList(parent: Instance, spacing: number, horizontal: boolean?): UIListLayout
+    local layout = Instance.new("UIListLayout")
+    layout.SortOrder = Enum.SortOrder.LayoutOrder
+    layout.Padding = UDim.new(0, spacing)
+    if horizontal then
+        layout.FillDirection = Enum.FillDirection.Horizontal
+        layout.VerticalAlignment = Enum.VerticalAlignment.Center
+    end
+    layout.Parent = parent
+    return layout
+end
 
-local statusDot = Instance.new("Frame")
-statusDot.Size = UDim2.fromOffset(10, 10)
-statusDot.Position = UDim2.fromOffset(12, 18)
-statusDot.BorderSizePixel = 0
-statusDot.Parent = header
-newCorner(statusDot, 5)
+-- A small round dot.
+local function newDot(parent: Instance, size: number): Frame
+    local dot = newFrame(parent, UDim2.fromOffset(size, size))
+    dot.BackgroundTransparency = 0
+    newCorner(dot, math.ceil(size / 2))
+    return dot
+end
 
-local statusTitle = newLabel(header, 17, Enum.Font.BuilderSansBold)
-statusTitle.Position = UDim2.fromOffset(30, 10)
-statusTitle.Size = UDim2.new(1, -130, 0, 26)
-paint(statusTitle, "TextColor3", "text")
+-- Width in pixels of one line of `text`.
+local function textWidth(text: string, size: number, font: Enum.Font): number
+    return math.ceil(game:GetService("TextService"):GetTextSize(text, size, font, Vector2.new(4000, 100)).X)
+end
 
-pauseButton = Instance.new("TextButton")
-pauseButton.AnchorPoint = Vector2.new(1, 0)
-pauseButton.Position = UDim2.new(1, -12, 0, 10)
-pauseButton.Size = UDim2.fromOffset(88, 26)
-pauseButton.Font = Enum.Font.BuilderSansMedium
-pauseButton.TextSize = 14
-pauseButton.Text = "Pause"
-pauseButton.Parent = header
-newCorner(pauseButton, 6)
-paint(pauseButton, "BackgroundColor3", "card")
-paint(pauseButton, "TextColor3", "buttonText")
-paint(newStroke(pauseButton), "Color", "border")
+-- RichText helpers: escape the markup characters; wrap text in a color.
+local function richEscape(text: string): string
+    return (string.gsub(text, "[&<>\"']", {
+        ["&"] = "&amp;", ["<"] = "&lt;", [">"] = "&gt;", ['"'] = "&quot;", ["'"] = "&apos;",
+    }))
+end
 
-local windowLabel = newLabel(header, 13, Enum.Font.BuilderSans)
-windowLabel.Position = UDim2.fromOffset(12, 42)
-windowLabel.Size = UDim2.new(1, -24, 0, 18)
-paint(windowLabel, "TextColor3", "dim")
+local function richColor(text: string, color: Color3): string
+    return `<font color="#{color:ToHex()}">{text}</font>`
+end
 
-local reasonLabel = newLabel(header, 13, Enum.Font.BuilderSans)
-reasonLabel.Position = UDim2.fromOffset(12, 64)
-reasonLabel.Size = UDim2.new(1, -24, 0, 0)
-reasonLabel.AutomaticSize = Enum.AutomaticSize.Y
-reasonLabel.TextWrapped = true
-reasonLabel.TextTruncate = Enum.TextTruncate.None
-reasonLabel.Visible = false
+-- Widgets the render functions update, by name.
+local ui: { [string]: any } = {}
 
-local headerPadding = Instance.new("UIPadding")
-headerPadding.PaddingBottom = UDim.new(0, 12)
-headerPadding.Parent = header
+ui.root = newFrame(panel, UDim2.fromScale(1, 1))
+ui.root.BackgroundTransparency = 0
+paint(ui.root, "BackgroundColor3", "surface")
 
-local divider = Instance.new("Frame")
-divider.Size = UDim2.new(1, 0, 0, 1)
-divider.BorderSizePixel = 0
-divider.Parent = root
-paint(divider, "BackgroundColor3", "border")
+-- -- Top: header, window label, reason, Running strip (fixed; the rest scrolls) --
+local top = newFrame(ui.root, UDim2.fromScale(1, 0))
+top.AutomaticSize = Enum.AutomaticSize.Y
+newPadding(top, 10, 10, 0, 10)
+newList(top, 6)
 
+do
+    local header = newFrame(top, UDim2.new(1, 0, 0, 28))
+    header.LayoutOrder = 1
+
+    -- Status pill: a dot and the state in capitals, tinted with the state's hue.
+    local pill = newFrame(header, UDim2.fromOffset(0, 20))
+    pill.AnchorPoint = Vector2.new(0, 0.5)
+    pill.Position = UDim2.fromScale(0, 0.5)
+    pill.AutomaticSize = Enum.AutomaticSize.X
+    pill.BackgroundTransparency = 0
+    newCorner(pill, 4)
+    newPadding(pill, 0, 7, 0, 7)
+    newList(pill, 5, true)
+    ui.pill = pill
+    ui.pillStroke = newStroke(pill)
+    ui.pillDot = newDot(pill, 6)
+    ui.pillDotStroke = newStroke(ui.pillDot)
+    ui.pillText = newLabel(pill, 10, Enum.Font.BuilderSansBold)
+    ui.pillText.LayoutOrder = 1
+    ui.pillText.Size = UDim2.fromScale(0, 1)
+    ui.pillText.AutomaticSize = Enum.AutomaticSize.X
+    ui.pillText.TextTruncate = Enum.TextTruncate.None
+
+    -- Right side: the Live dot and Pause/Resume.
+    local right = newFrame(header, UDim2.fromScale(0, 1))
+    right.AnchorPoint = Vector2.new(1, 0)
+    right.Position = UDim2.fromScale(1, 0)
+    right.AutomaticSize = Enum.AutomaticSize.X
+    local rightLayout = newList(right, 8, true)
+    rightLayout.HorizontalAlignment = Enum.HorizontalAlignment.Right
+
+    local live = newFrame(right, UDim2.fromScale(0, 1))
+    live.AutomaticSize = Enum.AutomaticSize.X
+    newList(live, 5, true)
+    ui.liveDot = newDot(live, 6)
+    ui.livePulse = game:GetService("TweenService"):Create(
+        ui.liveDot,
+        TweenInfo.new(0.9, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true),
+        { BackgroundTransparency = 0.65 }
+    )
+    ui.liveText = newLabel(live, 11, Enum.Font.BuilderSans)
+    ui.liveText.LayoutOrder = 1
+    ui.liveText.Size = UDim2.fromScale(0, 1)
+    ui.liveText.AutomaticSize = Enum.AutomaticSize.X
+    ui.liveText.TextTruncate = Enum.TextTruncate.None
+    paint(ui.liveText, "TextColor3", "sub")
+
+    -- Pause is a square icon button (two bars); Resume is a filled blue button.
+    pauseButton = Instance.new("TextButton")
+    pauseButton.LayoutOrder = 1
+    pauseButton.Size = UDim2.fromOffset(24, 24)
+    pauseButton.AutomaticSize = Enum.AutomaticSize.X
+    pauseButton.AutoButtonColor = false
+    pauseButton.BorderSizePixel = 0
+    pauseButton.Text = ""
+    pauseButton.Parent = right
+    newCorner(pauseButton, 6)
+    ui.pausePadding = Instance.new("UIPadding")
+    ui.pausePadding.Parent = pauseButton
+    ui.pauseStroke = newStroke(pauseButton)
+    local pauseLayout = newList(pauseButton, 0, true)
+    pauseLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+    ui.pauseBars = newFrame(pauseButton, UDim2.fromOffset(8, 10))
+    ui.pauseBarLeft = newFrame(ui.pauseBars, UDim2.fromOffset(3, 10))
+    ui.pauseBarLeft.BackgroundTransparency = 0
+    ui.pauseBarRight = newFrame(ui.pauseBars, UDim2.fromOffset(3, 10))
+    ui.pauseBarRight.Position = UDim2.fromOffset(5, 0)
+    ui.pauseBarRight.BackgroundTransparency = 0
+    ui.pauseLabel = newLabel(pauseButton, 12, Enum.Font.BuilderSansBold)
+    ui.pauseLabel.LayoutOrder = 1
+    ui.pauseLabel.Size = UDim2.fromOffset(0, 24)
+    ui.pauseLabel.AutomaticSize = Enum.AutomaticSize.X
+    ui.pauseLabel.TextTruncate = Enum.TextTruncate.None
+    ui.pauseLabel.Text = "Resume"
+    pauseButton.MouseEnter:Connect(function() ui.pauseHover = true; ui.renderPause() end)
+    pauseButton.MouseLeave:Connect(function() ui.pauseHover = false; ui.renderPause() end)
+
+    ui.window = newLabel(top, 11, Enum.Font.BuilderSans)
+    ui.window.LayoutOrder = 2
+    ui.window.Size = UDim2.new(1, 0, 0, 14)
+    paint(ui.window, "TextColor3", "dim")
+
+    ui.reason = newLabel(top, 11, Enum.Font.BuilderSans)
+    ui.reason.LayoutOrder = 3
+    ui.reason.Size = UDim2.fromScale(1, 0)
+    ui.reason.AutomaticSize = Enum.AutomaticSize.Y
+    ui.reason.TextWrapped = true
+    ui.reason.TextTruncate = Enum.TextTruncate.None
+end
+
+-- Running strip: a spinner, the command running now, and how long it has run.
+do
+    local strip = newFrame(top, UDim2.new(1, 0, 0, 28))
+    strip.BackgroundTransparency = 0
+    strip.LayoutOrder = 4
+    strip.Visible = false
+    newCorner(strip, 4)
+    paint(strip, "BackgroundColor3", "blueTint")
+    ui.run = strip
+    local bar = newFrame(strip, UDim2.new(0, 2, 1, 0))
+    bar.BackgroundTransparency = 0
+    newCorner(bar, 1)
+    paint(bar, "BackgroundColor3", "blue")
+
+    -- The spinner is a ring whose stroke gradient is bright on one half; turning
+    -- the gradient turns the bright arc.
+    local ring = newFrame(strip, UDim2.fromOffset(12, 12))
+    ring.AnchorPoint = Vector2.new(0, 0.5)
+    ring.Position = UDim2.new(0, 11, 0.5, 0)
+    newCorner(ring, 6)
+    local ringStroke = newStroke(ring)
+    ringStroke.Thickness = 2
+    paint(ringStroke, "Color", "blue")
+    local arc = Instance.new("UIGradient")
+    arc.Transparency = NumberSequence.new({
+        NumberSequenceKeypoint.new(0, 0),
+        NumberSequenceKeypoint.new(0.5, 0),
+        NumberSequenceKeypoint.new(0.501, 0.8),
+        NumberSequenceKeypoint.new(1, 0.8),
+    })
+    arc.Parent = ringStroke
+    ui.runArc = arc
+    ui.runSpin = game:GetService("TweenService"):Create(
+        arc,
+        TweenInfo.new(0.9, Enum.EasingStyle.Linear, Enum.EasingDirection.In, -1, false),
+        { Rotation = 360 }
+    )
+
+    ui.runTool = newLabel(strip, 12, Enum.Font.BuilderSansBold)
+    ui.runTool.Position = UDim2.fromOffset(31, 0)
+    ui.runTool.Size = UDim2.new(1, -96, 1, 0)
+    ui.runTool.RichText = true
+    paint(ui.runTool, "TextColor3", "text")
+
+    ui.runElapsed = newLabel(strip, 12, Enum.Font.BuilderSans)
+    ui.runElapsed.AnchorPoint = Vector2.new(1, 0)
+    ui.runElapsed.Position = UDim2.new(1, -10, 0, 0)
+    ui.runElapsed.Size = UDim2.new(0, 56, 1, 0)
+    ui.runElapsed.TextXAlignment = Enum.TextXAlignment.Right
+    ui.runElapsed.RichText = true
+    paint(ui.runElapsed, "TextColor3", "text")
+end
+
+-- -- Scrolling content: sessions and activity --
 local content = Instance.new("ScrollingFrame")
 content.BackgroundTransparency = 1
 content.BorderSizePixel = 0
-content.ScrollBarThickness = 6
+content.ScrollBarThickness = 4
 content.ScrollingDirection = Enum.ScrollingDirection.Y
 content.CanvasSize = UDim2.new()
 content.AutomaticCanvasSize = Enum.AutomaticSize.Y
-content.Parent = root
+content.Parent = ui.root
 paint(content, "ScrollBarImageColor3", "dim")
+newList(content, 6)
+newPadding(content, 10, 10, 12, 10)
 
-local contentLayout = Instance.new("UIListLayout")
-contentLayout.SortOrder = Enum.SortOrder.LayoutOrder
-contentLayout.Padding = UDim.new(0, 8)
-contentLayout.Parent = content
-
-local contentPadding = Instance.new("UIPadding")
-contentPadding.PaddingLeft = UDim.new(0, 12)
-contentPadding.PaddingRight = UDim.new(0, 12)
-contentPadding.PaddingTop = UDim.new(0, 12)
-contentPadding.PaddingBottom = UDim.new(0, 12)
-contentPadding.Parent = content
-
--- Keep the scrolling content right under the header, whose height follows the reason.
-local function layoutContent()
-    local height = header.AbsoluteSize.Y
-    divider.Position = UDim2.fromOffset(0, height)
-    content.Position = UDim2.fromOffset(0, height + 1)
-    content.Size = UDim2.new(1, 0, 1, -(height + 1))
+-- Keep the scrolling content right under the top, whose height follows the status.
+do
+    local function layoutContent()
+        local height = top.AbsoluteSize.Y
+        content.Position = UDim2.fromOffset(0, height)
+        content.Size = UDim2.new(1, 0, 1, -height)
+    end
+    top:GetPropertyChangedSignal("AbsoluteSize"):Connect(layoutContent)
+    layoutContent()
 end
-header:GetPropertyChangedSignal("AbsoluteSize"):Connect(layoutContent)
-layoutContent()
 
-local function sectionHeading(order: number, text: string)
-    local heading = newLabel(content, 12, Enum.Font.BuilderSansBold)
-    heading.LayoutOrder = order
-    heading.Size = UDim2.new(1, 0, 0, 16)
+-- A section heading in small capitals; returns the label on its right.
+local function sectionHead(order: number, text: string): TextLabel
+    local row = newFrame(content, UDim2.new(1, 0, 0, 22))
+    row.LayoutOrder = order
+    local heading = newLabel(row, 10, Enum.Font.BuilderSansBold)
+    heading.Size = UDim2.fromScale(0.6, 1)
+    heading.TextYAlignment = Enum.TextYAlignment.Bottom
     heading.Text = text
     paint(heading, "TextColor3", "dim")
+    local right = newLabel(row, 11, Enum.Font.BuilderSansMedium)
+    right.AnchorPoint = Vector2.new(1, 0)
+    right.Position = UDim2.fromScale(1, 0)
+    right.Size = UDim2.fromScale(0.4, 1)
+    right.TextXAlignment = Enum.TextXAlignment.Right
+    right.TextYAlignment = Enum.TextYAlignment.Bottom
+    paint(right, "TextColor3", "blue")
+    return right
 end
 
 local function note(order: number): TextLabel
-    local label = newLabel(content, 13, Enum.Font.BuilderSans)
+    local label = newLabel(content, 12, Enum.Font.BuilderSans)
     label.LayoutOrder = order
     label.Size = UDim2.fromScale(1, 0)
     label.AutomaticSize = Enum.AutomaticSize.Y
@@ -26947,66 +27120,146 @@ local function note(order: number): TextLabel
     return label
 end
 
-local function list(order: number, spacing: number): Frame
-    local frame = Instance.new("Frame")
-    frame.BackgroundTransparency = 1
-    frame.Size = UDim2.fromScale(1, 0)
-    frame.AutomaticSize = Enum.AutomaticSize.Y
-    frame.LayoutOrder = order
-    frame.Parent = content
-    local layout = Instance.new("UIListLayout")
-    layout.SortOrder = Enum.SortOrder.LayoutOrder
-    layout.Padding = UDim.new(0, spacing)
-    layout.Parent = frame
-    return frame
+ui.sessionsCount = sectionHead(1, "SESSIONS")
+ui.sessionsHint = note(2)
+ui.sessionsHint.Text = "Click a session to connect it. Several can work in this window at once."
+ui.sessionsList = newFrame(content, UDim2.fromScale(1, 0))
+ui.sessionsList.AutomaticSize = Enum.AutomaticSize.Y
+ui.sessionsList.LayoutOrder = 3
+newList(ui.sessionsList, 2)
+ui.sessionsEmpty = note(4)
+
+newFrame(content, UDim2.new(1, 0, 0, 6)).LayoutOrder = 5
+
+do
+    local clearLabel = sectionHead(6, "ACTIVITY")
+    clearLabel.Text = "Clear"
+    local clear = Instance.new("TextButton")
+    clear.BackgroundTransparency = 1
+    clear.Text = ""
+    clear.Size = UDim2.fromScale(1, 1)
+    clear.Parent = clearLabel
+    clear.Activated:Connect(function()
+        table.clear(activity)
+        activityVersion += 1
+    end)
+    ui.clear = clearLabel
+
+    -- The rail: a vertical line behind the round badges of the activity rows.
+    local wrap = newFrame(content, UDim2.fromScale(1, 0))
+    wrap.AutomaticSize = Enum.AutomaticSize.Y
+    wrap.LayoutOrder = 7
+    ui.railLine = newFrame(wrap, UDim2.new(0, 1, 1, -14))
+    ui.railLine.Position = UDim2.fromOffset(9, 7)
+    ui.railLine.BackgroundTransparency = 0
+    paint(ui.railLine, "BackgroundColor3", "stroke")
+    ui.activityList = newFrame(wrap, UDim2.fromScale(1, 0))
+    ui.activityList.AutomaticSize = Enum.AutomaticSize.Y
+    newPadding(ui.activityList, 0, 0, 0, 24)
+    newList(ui.activityList, 6)
+    ui.activityEmpty = note(8)
+    ui.activityEmpty.Text = "Commands from your AI client show up here."
 end
 
-sectionHeading(1, "AI SESSIONS")
-local sessionsHint = note(2)
-sessionsHint.Text = "Click a session to connect it to this window; several can be connected. Click a connected one to disconnect it."
-local sessionsList = list(3, 6)
-local sessionsNote = note(4)
+-- -- Header and Running strip --
+-- Set by fetchSessions: true when the server answered that it has no session
+-- list (an inline, single-session server). Read by renderStatus.
+local sessionsShown = { inline = false }
 
-local gap = Instance.new("Frame")
-gap.BackgroundTransparency = 1
-gap.Size = UDim2.new(1, 0, 0, 4)
-gap.LayoutOrder = 5
-gap.Parent = content
-
-sectionHeading(6, "RECENT COMMANDS")
-local activityList = list(7, 2)
-local activityNote = note(8)
-activityNote.Text = "Commands from your AI client show up here."
-
--- -- Status --
-local STATUS_TITLES = {
-    stopped = "Paused",
-    connecting = "Connecting...",
-    waiting = "Waiting for an AI client",
-    connected = "Connected",
-    disconnected = "Not connected",
+local renderStatus: () -> ()
+do
+-- Pill text and hue per state; `ring` draws the dot as an outline.
+local STATES: { [string]: { text: string, hue: string, ring: boolean? } } = {
+    connected = { text = "CONNECTED", hue = "green" },
+    connecting = { text = "CONNECTING", hue = "amber", ring = true },
+    waiting = { text = "WAITING", hue = "amber", ring = true },
+    disconnected = { text = "OFFLINE", hue = "red" },
+    stopped = { text = "PAUSED", hue = "dim" },
 }
 
-local function renderStatus()
-    statusDot.BackgroundColor3 = if statusState == "connected" then palette.ok
-        elseif statusState == "disconnected" then palette.error
-        elseif statusState == "stopped" then palette.dim
-        else palette.warn
-    statusTitle.Text = STATUS_TITLES[statusState] or statusState
-    pauseButton.Text = if running then "Pause" else "Resume"
-    windowLabel.Text = `This window: {studioLabel}`
-    local reason = if statusState == "stopped" then "AI clients can't use this window until you resume." else statusReason
-    reasonLabel.Visible = reason ~= nil
-    reasonLabel.Text = reason or ""
-    reasonLabel.TextColor3 = if statusState == "disconnected" then palette.error else palette.dim
+function ui.renderPause()
+    local hover = ui.pauseHover == true
+    ui.pauseBars.Visible = running
+    ui.pauseLabel.Visible = not running
+    ui.pausePadding.PaddingLeft = UDim.new(0, if running then 0 else 10)
+    ui.pausePadding.PaddingRight = UDim.new(0, if running then 0 else 10)
+    pauseButton.BackgroundColor3 = if not running then palette.blue elseif hover then palette.hover else palette.raised
+    ui.pauseStroke.Color = if running then palette.stroke else palette.blue
+    ui.pauseBarLeft.BackgroundColor3 = palette.sub
+    ui.pauseBarRight.BackgroundColor3 = palette.sub
+    ui.pauseLabel.TextColor3 = palette.white
+    pauseButton.BackgroundTransparency = if not running and hover then 0.15 else 0
+end
+
+function renderStatus()
+    local state = STATES[statusState] or STATES.waiting
+    local hue = palette[state.hue]
+    ui.pill.BackgroundColor3 = palette.surface:Lerp(hue, 0.15)
+    ui.pillStroke.Color = palette.surface:Lerp(hue, 0.45)
+    ui.pillText.Text = state.text
+    ui.pillText.TextColor3 = hue
+    ui.pillDot.BackgroundTransparency = if state.ring then 1 else 0
+    ui.pillDot.BackgroundColor3 = hue
+    ui.pillDotStroke.Enabled = state.ring == true
+    ui.pillDotStroke.Color = hue
+
+    local live = statusState == "connected"
+    ui.liveText.Text = if live then "Live" elseif statusState == "stopped" then "Paused" else "Idle"
+    ui.liveDot.BackgroundColor3 = if live then palette.green else palette.dim
+    if live ~= (ui.livePlaying == true) then
+        ui.livePlaying = live
+        ui.liveDot.BackgroundTransparency = 0
+        if live then ui.livePulse:Play() else ui.livePulse:Cancel() end
+    end
+    ui.renderPause()
+
+    ui.window.Text = `This window \u{B7} {studioLabel}`
+    local reason = if statusState == "stopped" then "AI clients can't use this window until you resume."
+        elseif statusState == "connected" and sessionsShown.inline then "Single-session server: every AI request comes to this window."
+        else statusReason
+    ui.reason.Visible = reason ~= nil
+    ui.reason.Text = reason or ""
+    ui.reason.TextColor3 = if statusState == "disconnected" then palette.red else palette.sub
+end
+end
+
+-- The Running strip; called every panel tick so the time keeps moving. A
+-- command started before Pause still runs to the end, so it shows as finishing.
+local function renderRunning()
+    local current = runningCommand
+    local show = current ~= nil
+    if show ~= ui.run.Visible then
+        ui.run.Visible = show
+        if show then
+            ui.runArc.Rotation = 0
+            ui.runSpin:Play()
+        else
+            ui.runSpin:Cancel()
+        end
+    end
+    if current then
+        local tool = richEscape(current.tool)
+        local suffix = if not running then "finishing" elseif current.who then richEscape(current.who) else nil
+        ui.runTool.Text = if suffix then `{tool} {richColor(suffix, palette.dim)}` else tool
+        local seconds = os.clock() - current.startedAt
+        ui.runElapsed.Text = if seconds < 60 then `{string.format("%.1f", seconds)}{richColor(" s", palette.dim)}`
+            else `{math.floor(seconds / 60)}m {math.floor(seconds % 60)}{richColor("s", palette.dim)}`
+    end
 end
 
 -- -- AI sessions --
+-- Sessions connected to this window are cards; the others are compact rows.
 type SessionRow = {
+    id: string,
+    name: string,
+    path: string?,
     button: TextButton,
     stroke: UIStroke,
-    name: TextLabel,
-    detail: TextLabel,
+    tile: TextLabel,
+    badge: Frame,
+    badgeStroke: UIStroke,
+    nameLabel: TextLabel,
+    pathLabel: TextLabel,
     chip: TextLabel,
     chipStroke: UIStroke,
     active: boolean,
@@ -27016,66 +27269,166 @@ type SessionRow = {
 
 local sessionRows: { [string]: SessionRow } = {}
 local pairedSessionId: string? = nil
+-- The row waiting on a POST /studio/pair. `settledAt` is the os.clock() time the
+-- POST returned; the first session list asked for after that clears it.
+local pending: { id: string, settledAt: number? }? = nil
 
--- POST /studio/pair connects `sessionId` to this window (beside the ones already
--- connected), or with `leave` disconnects it.
-local function pairTo(sessionId: string, leave: boolean)
+local paintSessionRow: (row: SessionRow) -> ()
+do
+-- Tile colors with white letters, one per session (picked from its label).
+local TILE_COLORS = {
+    Color3.fromRGB(217, 130, 43), Color3.fromRGB(122, 92, 214), Color3.fromRGB(43, 158, 107),
+    Color3.fromRGB(194, 71, 122), Color3.fromRGB(59, 130, 196), Color3.fromRGB(138, 109, 59),
+    Color3.fromRGB(64, 148, 148), Color3.fromRGB(181, 84, 58),
+}
+
+function paintSessionRow(row: SessionRow)
+    local waiting = pending ~= nil and pending.id == row.id
+    local width = row.button.AbsoluteSize.X
+    if width <= 0 then width = math.max(ui.sessionsList.AbsoluteSize.X, 200) end
+    local hash = 0
+    for index = 1, #row.id do hash = (hash * 31 + string.byte(row.id, index)) % 65521 end
+    row.tile.BackgroundColor3 = TILE_COLORS[hash % #TILE_COLORS + 1]
+    row.tile.Text = string.upper(string.match(row.name, utf8.charpattern) or "?")
+    row.nameLabel.Text = row.name
+    row.nameLabel.TextColor3 = palette.text
+    row.pathLabel.TextColor3 = palette.dim
+
+    -- chip: text, size, font, text color, fill (nil = none), outline (nil = none)
+    local text: string, size: number, font: Enum.Font, color: Color3, fill: Color3?, outline: Color3?
+    if row.active then
+        if waiting then
+            text, color, outline = "DISCONNECTING", palette.dim, palette.stroke
+        elseif row.hovered then
+            text, color, outline = "DISCONNECT", palette.red, palette.raised:Lerp(palette.red, 0.5)
+        else
+            text, color, outline = "THIS WINDOW", palette.blue, palette.raised:Lerp(palette.blue, 0.5)
+        end
+        size, font = 9, Enum.Font.BuilderSansBold
+    elseif waiting then
+        text, size, font, color = "Connecting...", 11, Enum.Font.BuilderSansMedium, palette.amber
+    elseif row.inUse then
+        text, size, font, color, fill = "In use \u{B7} Take over", 11, Enum.Font.BuilderSans, palette.sub, palette.hover
+        if width < 270 then text = "Take over" end
+    else
+        text, size, font, color = "Connect", 11, Enum.Font.BuilderSansMedium, palette.text
+        outline = palette.stroke
+        fill = if row.hovered then palette.raised else nil
+    end
+    local chipWidth = textWidth(text, size, font) + (if fill or outline then 16 else 2)
+    row.chip.Text = text
+    row.chip.TextSize = size
+    row.chip.Font = font
+    row.chip.TextColor3 = color
+    row.chip.BackgroundTransparency = if fill then 0 else 1
+    row.chip.BackgroundColor3 = fill or palette.surface
+    row.chip.Size = UDim2.fromOffset(chipWidth, if row.active then 18 else 22)
+    row.chipStroke.Enabled = outline ~= nil
+    row.chipStroke.Color = outline or palette.stroke
+
+    -- Corner badge on the tile: green = driving here, amber = connecting, grey = in use.
+    local badge = if row.active then palette.green elseif waiting then palette.amber elseif row.inUse then palette.dim else nil
+    row.badge.Visible = badge ~= nil
+    row.badge.BackgroundColor3 = badge or palette.dim
+    row.badgeStroke.Color = if row.active then palette.raised else palette.surface
+
+    if row.active then
+        -- Card: 22 px tile, name over path, tag on the right.
+        row.button.Size = UDim2.new(1, 0, 0, 50)
+        row.button.BackgroundTransparency = 0
+        row.button.BackgroundColor3 = palette.raised
+        row.stroke.Enabled = true
+        row.stroke.Color = palette.blue
+        row.tile.Size = UDim2.fromOffset(22, 22)
+        row.tile.Position = UDim2.new(0, 10, 0.5, 0)
+        row.tile.TextSize = 11
+        local textWidthLeft = width - 40 - chipWidth - 18
+        row.nameLabel.Font = Enum.Font.BuilderSansBold
+        row.nameLabel.TextSize = 13
+        row.nameLabel.Position = UDim2.fromOffset(40, 8)
+        row.nameLabel.Size = UDim2.fromOffset(textWidthLeft, 18)
+        row.pathLabel.Visible = true
+        row.pathLabel.Text = row.path or "AI session"
+        row.pathLabel.Position = UDim2.fromOffset(40, 27)
+        row.pathLabel.Size = UDim2.fromOffset(textWidthLeft, 14)
+        row.chip.Position = UDim2.new(1, -10, 0.5, 0)
+    else
+        -- Row: 18 px tile, name then path on one line, action on the right.
+        row.button.Size = UDim2.new(1, 0, 0, 30)
+        row.button.BackgroundTransparency = if row.hovered then 0 else 1
+        row.button.BackgroundColor3 = palette.hover
+        row.stroke.Enabled = false
+        row.tile.Size = UDim2.fromOffset(18, 18)
+        row.tile.Position = UDim2.new(0, 4, 0.5, 0)
+        row.tile.TextSize = 10
+        local available = width - 30 - chipWidth - 10
+        local nameWidth = math.min(textWidth(row.name, 12, Enum.Font.BuilderSansMedium) + 2, math.max(available * 0.6, 60))
+        row.nameLabel.Font = Enum.Font.BuilderSansMedium
+        row.nameLabel.TextSize = 12
+        row.nameLabel.Position = UDim2.fromOffset(30, 7)
+        row.nameLabel.Size = UDim2.fromOffset(nameWidth, 16)
+        local pathWidth = available - nameWidth - 6
+        row.pathLabel.Visible = pathWidth >= 30 and row.path ~= nil
+        row.pathLabel.Text = row.path or ""
+        row.pathLabel.Position = UDim2.fromOffset(30 + nameWidth + 6, 8)
+        row.pathLabel.Size = UDim2.fromOffset(pathWidth, 14)
+        row.chip.Position = UDim2.new(1, -4, 0.5, 0)
+    end
+end
+end
+
+-- POST /studio/pair connects the row's session to this window (beside the ones
+-- already connected), or with `leave` disconnects it.
+local function pairTo(row: SessionRow, leave: boolean)
+    pending = { id = row.id }
+    paintSessionRow(row)
+    local mine = pending
     task.spawn(function()
-        local payload = HttpService:JSONEncode({ session_id = sessionId, leave = if leave then true else nil })
+        local payload = HttpService:JSONEncode({ session_id = row.id, leave = if leave then true else nil })
         pcall(function()
             HttpService:PostAsync(SERVER_URL .. "/studio/pair", payload, Enum.HttpContentType.ApplicationJson, false, requestHeaders(false))
         end)
+        if pending == mine and mine then mine.settledAt = os.clock() end
         sessionsDueAt = 0 -- show the new pairing on the next panel tick
     end)
-end
-
-local function paintSessionRow(row: SessionRow)
-    row.button.BackgroundColor3 = if row.hovered then palette.cardHover else palette.card
-    row.stroke.Color = if row.active then palette.accent else palette.border
-    row.stroke.Thickness = if row.active then 2 else 1
-    row.name.TextColor3 = palette.text
-    row.detail.TextColor3 = palette.dim
-    if row.active then
-        row.chip.Text = "Connected"
-        row.chip.BackgroundTransparency = 0
-        row.chip.BackgroundColor3 = palette.accent
-        row.chip.TextColor3 = palette.accentText
-        row.chipStroke.Enabled = false
-    else
-        row.chip.Text = if row.inUse then "Take over" else "Connect"
-        row.chip.BackgroundTransparency = 1
-        row.chip.TextColor3 = if row.inUse then palette.dim else palette.accent
-        row.chipStroke.Enabled = true
-        row.chipStroke.Color = if row.inUse then palette.border else palette.accent
-    end
 end
 
 local function sessionRow(id: string): SessionRow
     local existing = sessionRows[id]
     if existing then return existing end
     local button = Instance.new("TextButton")
-    button.Size = UDim2.new(1, 0, 0, 52)
     button.AutoButtonColor = false
     button.BorderSizePixel = 0
     button.Text = ""
-    newCorner(button, 8)
-    local name = newLabel(button, 15, Enum.Font.BuilderSansMedium)
-    name.Position = UDim2.fromOffset(12, 8)
-    name.Size = UDim2.new(1, -120, 0, 18)
-    local detail = newLabel(button, 12, Enum.Font.BuilderSans)
-    detail.Position = UDim2.fromOffset(12, 28)
-    detail.Size = UDim2.new(1, -120, 0, 16)
-    local chip = newLabel(button, 13, Enum.Font.BuilderSansMedium)
+    newCorner(button, 6)
+    local tile = newLabel(button, 10, Enum.Font.BuilderSansBold)
+    tile.AnchorPoint = Vector2.new(0, 0.5)
+    tile.BackgroundTransparency = 0
+    tile.TextXAlignment = Enum.TextXAlignment.Center
+    tile.TextTruncate = Enum.TextTruncate.None
+    tile.TextColor3 = Color3.new(1, 1, 1)
+    newCorner(tile, 5)
+    local badge = newDot(tile, 8)
+    badge.AnchorPoint = Vector2.new(0.5, 0.5)
+    badge.Position = UDim2.fromScale(1, 1)
+    local badgeStroke = newStroke(badge)
+    badgeStroke.Thickness = 2
+    local chip = newLabel(button, 11, Enum.Font.BuilderSansMedium)
     chip.AnchorPoint = Vector2.new(1, 0.5)
-    chip.Position = UDim2.new(1, -12, 0.5, 0)
-    chip.Size = UDim2.fromOffset(92, 26)
     chip.TextXAlignment = Enum.TextXAlignment.Center
-    newCorner(chip, 13)
+    chip.TextTruncate = Enum.TextTruncate.None
+    newCorner(chip, 4)
     local row: SessionRow = {
+        id = id,
+        name = id,
+        path = nil,
         button = button,
         stroke = newStroke(button),
-        name = name,
-        detail = detail,
+        tile = tile,
+        badge = badge,
+        badgeStroke = badgeStroke,
+        nameLabel = newLabel(button, 12, Enum.Font.BuilderSansMedium),
+        pathLabel = newLabel(button, 11, Enum.Font.BuilderSans),
         chip = chip,
         chipStroke = newStroke(chip),
         active = false,
@@ -27091,25 +27444,40 @@ local function sessionRow(id: string): SessionRow
         paintSessionRow(row)
     end)
     button.Activated:Connect(function()
-        pairTo(id, row.active)
+        if pending then return end -- one pairing change at a time
+        pairTo(row, row.active)
     end)
-    button.Parent = sessionsList
+    button:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
+        if button.AbsoluteSize.X > 0 then paintSessionRow(row) end
+    end)
+    button.Parent = ui.sessionsList
     sessionRows[id] = row
     return row
 end
 
 -- Session labels default to the MCP server's working directory: show the
--- folder name, with the full path underneath.
-local PATH_SEPARATORS = "/" .. string.char(92)
-
+-- folder name, with the full path beside or under it.
 local function sessionName(label: string): (string, string?)
-    local base = string.match(label, "([^" .. PATH_SEPARATORS .. "]+)[" .. PATH_SEPARATORS .. "]*$")
+    local separators = "/" .. string.char(92)
+    -- Only a full path is split: a session's title may hold a slash too.
+    local first = string.sub(label, 1, 1)
+    if first ~= "/" and first ~= string.char(92) and string.match(label, "^%a:[" .. separators .. "]") == nil then
+        return label, nil
+    end
+    local base = string.match(label, "([^" .. separators .. "]+)[" .. separators .. "]*$")
     if base and base ~= label then return base, label end
     return label, nil
 end
 
--- `data` is a GET /studio/sessions reply, or nil while not connected.
-local function renderSessions(data: any?)
+-- `data` is a GET /studio/sessions reply, or nil while not connected (or from
+-- an inline server). `askedAt` is when it was requested, for `pending`.
+local function renderSessions(data: any?, askedAt: number?)
+    -- Settled by a list asked for after the POST returned, or dropped when there
+    -- is no list (not connected) to settle it.
+    local settledAt = pending and pending.settledAt
+    if pending and (data == nil or (settledAt and askedAt and askedAt >= settledAt)) then
+        pending = nil
+    end
     local sessions = if data then data.sessions or {} else {}
     pairedSessionId = if data and data.you then data.you.paired_session_id else nil
     -- Sessions working in this window beside its owner (Shared Studio): a
@@ -27121,17 +27489,18 @@ local function renderSessions(data: any?)
         end
     end
     local seen: { [string]: boolean } = {}
+    local anyActive = false
     for i, session in sessions do
         local id = tostring(session.session_id)
         seen[id] = true
         local row = sessionRow(id)
         local name, path = sessionName(tostring(session.label or id))
+        row.name = if session.tag then `{name} #{session.tag}` else name
+        row.path = path or (if type(session.cwd) == "string" and session.cwd ~= "" then session.cwd else nil)
         row.active = pairedSessionId == id or session.role ~= nil or members[id] == true
         row.inUse = not row.active and session.paired_studio_id ~= nil
-        row.name.Text = if session.tag then `{name} #{session.tag}` else name
-        row.detail.Text = if row.inUse then "In use by another Studio window"
-            else path or (if type(session.cwd) == "string" and session.cwd ~= "" then session.cwd else "AI session")
-        row.button.LayoutOrder = i
+        anyActive = anyActive or row.active
+        row.button.LayoutOrder = if row.active then i - 1000 else i -- connected first
         paintSessionRow(row)
     end
     for id, row in sessionRows do
@@ -27140,15 +27509,17 @@ local function renderSessions(data: any?)
             sessionRows[id] = nil
         end
     end
-    sessionsHint.Visible = #sessions > 0
-    sessionsNote.Visible = #sessions == 0
-    sessionsNote.Text = if not running then "Paused. Resume to see AI sessions."
-        elseif not connected then "Not connected to an MCP server yet."
+    ui.sessionsCount.Text = if #sessions > 0 then tostring(#sessions) else ""
+    ui.sessionsHint.Visible = #sessions > 0 and not anyActive
+    ui.sessionsEmpty.Visible = #sessions == 0
+    ui.sessionsEmpty.Text = if not running then "Paused. Resume to see AI sessions."
+        elseif not connected then "AI sessions show up once an MCP server is running."
         elseif data == nil then "This MCP server runs in single-session (inline) mode, so there are no sessions to pick."
         else "No AI clients yet. Open one that has roblox-mcp and it shows up here."
 end
 
 local function fetchSessions()
+    local askedAt = os.clock()
     local ok, response = pcall(function()
         return HttpService:GetAsync(SERVER_URL .. "/studio/sessions", true, requestHeaders(false))
     end)
@@ -27156,51 +27527,136 @@ local function fetchSessions()
     if ok and response and response ~= "" then
         pcall(function() decoded = HttpService:JSONDecode(response) end)
     end
+    local inline = not ok and string.find(tostring(response), "404", 1, true) ~= nil
     if type(decoded) == "table" and decoded.ok then
-        renderSessions(decoded)
-    elseif not ok and string.find(tostring(response), "404", 1, true) then
+        renderSessions(decoded, askedAt)
+    elseif inline then
         renderSessions(nil) -- an inline-mode server has no session list
+    end
+    if inline ~= sessionsShown.inline then
+        sessionsShown.inline = inline
+        statusVersion += 1
     end
 end
 
--- -- Recent commands --
-type ActivityRow = { frame: Frame, dot: Frame, tool: TextLabel, meta: TextLabel, err: TextLabel }
+-- -- Activity --
+type ActivityRow = {
+    frame: Frame,
+    badge: Frame,
+    badgeStroke: UIStroke,
+    okMark: Frame,
+    failMark: TextLabel,
+    title: TextLabel,
+    time: TextLabel,
+    card: Frame,
+    errText: TextBox,
+    toggle: TextButton,
+    entry: any,
+    overflows: boolean,
+}
 
 local activityRows: { ActivityRow } = {}
 
 local function activityRow(index: number): ActivityRow
     local existing = activityRows[index]
     if existing then return existing end
-    local frame = Instance.new("Frame")
-    frame.BackgroundTransparency = 1
-    frame.Size = UDim2.fromScale(1, 0)
+    local frame = newFrame(nil, UDim2.fromScale(1, 0))
     frame.AutomaticSize = Enum.AutomaticSize.Y
     frame.LayoutOrder = index
-    local dot = Instance.new("Frame")
-    dot.Size = UDim2.fromOffset(6, 6)
-    dot.Position = UDim2.fromOffset(2, 8)
-    dot.BorderSizePixel = 0
-    dot.Parent = frame
-    newCorner(dot, 3)
-    local tool = newLabel(frame, 14, Enum.Font.BuilderSansMedium)
-    tool.Position = UDim2.fromOffset(16, 0)
-    tool.Size = UDim2.new(1, -130, 0, 22)
-    local meta = newLabel(frame, 12, Enum.Font.BuilderSans)
-    meta.AnchorPoint = Vector2.new(1, 0)
-    meta.Position = UDim2.fromScale(1, 0)
-    meta.Size = UDim2.fromOffset(112, 22)
-    meta.TextXAlignment = Enum.TextXAlignment.Right
-    local err = newLabel(frame, 12, Enum.Font.BuilderSans)
-    err.Position = UDim2.fromOffset(16, 22)
-    err.Size = UDim2.new(1, -16, 0, 0)
-    err.AutomaticSize = Enum.AutomaticSize.Y
-    err.TextWrapped = true
-    err.TextTruncate = Enum.TextTruncate.None
-    frame.Parent = activityList
-    local row = { frame = frame, dot = dot, tool = tool, meta = meta, err = err }
+    newList(frame, 4)
+    local line = newFrame(frame, UDim2.new(1, 0, 0, 20))
+
+    -- The badge on the rail: a small dot when it worked, "!" when it failed.
+    local badge = newDot(line, 18)
+    badge.AnchorPoint = Vector2.new(0, 0.5)
+    badge.Position = UDim2.new(0, -24, 0.5, 0)
+    local badgeStroke = newStroke(badge)
+    local okMark = newDot(badge, 6)
+    okMark.AnchorPoint = Vector2.new(0.5, 0.5)
+    okMark.Position = UDim2.fromScale(0.5, 0.5)
+    local failMark = newLabel(badge, 12, Enum.Font.BuilderSansBold)
+    failMark.Size = UDim2.fromScale(1, 1)
+    failMark.TextXAlignment = Enum.TextXAlignment.Center
+    failMark.TextTruncate = Enum.TextTruncate.None
+    failMark.Text = "!"
+
+    local title = newLabel(line, 12, Enum.Font.BuilderSansBold)
+    title.Size = UDim2.new(1, -64, 1, 0)
+    title.RichText = true
+    local time = newLabel(line, 11, Enum.Font.BuilderSans)
+    time.AnchorPoint = Vector2.new(1, 0)
+    time.Position = UDim2.fromScale(1, 0)
+    time.Size = UDim2.new(0, 60, 1, 0)
+    time.TextXAlignment = Enum.TextXAlignment.Right
+    time.RichText = true
+
+    -- The error card: a red bar on the left; the text can be selected and copied.
+    local card = newFrame(frame, UDim2.fromScale(1, 0))
+    card.AutomaticSize = Enum.AutomaticSize.Y
+    card.LayoutOrder = 1
+    card.BackgroundTransparency = 0
+    newCorner(card, 6)
+    local cardStroke = newStroke(card)
+    paint(card, "BackgroundColor3", "raised")
+    paint(cardStroke, "Color", "stroke")
+    local bar = newFrame(card, UDim2.new(0, 2, 1, 0))
+    bar.BackgroundTransparency = 0
+    newCorner(bar, 1)
+    paint(bar, "BackgroundColor3", "red")
+    local body = newFrame(card, UDim2.fromScale(1, 0))
+    body.AutomaticSize = Enum.AutomaticSize.Y
+    newPadding(body, 6, 8, 6, 10)
+    newList(body, 3)
+    local errText = Instance.new("TextBox")
+    errText.BackgroundTransparency = 1
+    errText.BorderSizePixel = 0
+    errText.TextEditable = false
+    errText.ClearTextOnFocus = false
+    errText.Font = Enum.Font.BuilderSans
+    errText.TextSize = 11
+    errText.TextWrapped = true
+    errText.TextXAlignment = Enum.TextXAlignment.Left
+    errText.TextYAlignment = Enum.TextYAlignment.Top
+    errText.Size = UDim2.fromScale(1, 0)
+    errText.Parent = body
+    paint(errText, "TextColor3", "text")
+    local toggle = Instance.new("TextButton")
+    toggle.LayoutOrder = 1
+    toggle.BackgroundTransparency = 1
+    toggle.Font = Enum.Font.BuilderSansMedium
+    toggle.TextSize = 11
+    toggle.Size = UDim2.fromOffset(0, 14)
+    toggle.AutomaticSize = Enum.AutomaticSize.X
+    toggle.Parent = body
+    paint(toggle, "TextColor3", "blue")
+
+    frame.Parent = ui.activityList
+    local row: ActivityRow = {
+        frame = frame, badge = badge, badgeStroke = badgeStroke, okMark = okMark, failMark = failMark,
+        title = title, time = time, card = card, errText = errText, toggle = toggle,
+        entry = nil, overflows = false,
+    }
+    -- While the user selects an error to copy, the list holds still (see panelLoop).
+    errText.Focused:Connect(function() ui.errorFocused = true end)
+    errText.FocusLost:Connect(function()
+        ui.errorFocused = false
+        activityVersion += 1
+    end)
+    toggle.Activated:Connect(function()
+        local entry = row.entry
+        if entry then
+            entry.expanded = not entry.expanded
+            activityVersion += 1
+        end
+    end)
     activityRows[index] = row
     return row
 end
+
+local renderActivity: () -> ()
+do
+local ERROR_TEXT_LIMIT = 4000 -- characters shown when an error is opened
+local CLAMP_LINES = 3
 
 local function formatDuration(seconds: number): string
     if seconds < 1 then return `{math.round(seconds * 1000)} ms` end
@@ -27209,34 +27665,60 @@ local function formatDuration(seconds: number): string
     return `{math.floor(seconds / 60)}m {math.floor(seconds % 60)}s`
 end
 
-local function clockTime(at: number): string
-    local t = os.date("*t", at)
-    return string.format("%02d:%02d:%02d", t.hour, t.min, t.sec)
-end
-
--- Newest first, in a fixed pool of rows: only text and colors change.
-local function renderActivity()
+-- Newest first, in a fixed pool of rows: only text, colors and sizes change.
+function renderActivity()
     local count = #activity
+    local textService = game:GetService("TextService")
+    local listWidth = ui.activityList.AbsoluteSize.X
+    -- the error text width: the list minus the rail column and the card padding
+    local textWidthAvailable = math.max((if listWidth > 0 then listWidth else 240) - 24 - 18, 40)
+    local lineHeight = textService:GetTextSize("A", 11, Enum.Font.BuilderSans, Vector2.new(1e4, 1e4)).Y
     for index = 1, math.max(count, #activityRows) do
         local entry = activity[count - index + 1]
         if entry then
             local row = activityRow(index)
+            row.entry = entry
             row.frame.Visible = true
-            row.dot.BackgroundColor3 = if entry.err then palette.error else palette.ok
-            row.tool.Text = if entry.who then `{entry.tool} - {entry.who}` else entry.tool
-            row.tool.TextColor3 = palette.text
-            row.meta.Text = `{formatDuration(entry.seconds)}   {clockTime(entry.at)}`
-            row.meta.TextColor3 = palette.dim
-            local err = entry.err or ""
-            if #err > 200 then err = string.sub(err, 1, 200) .. "..." end
-            row.err.Visible = entry.err ~= nil
-            row.err.Text = err
-            row.err.TextColor3 = palette.error
+            local failed = entry.err ~= nil
+            row.badge.BackgroundColor3 = palette.surface
+            row.badgeStroke.Color = if failed then palette.red else palette.stroke
+            row.okMark.Visible = not failed
+            row.okMark.BackgroundColor3 = palette.sub
+            row.failMark.Visible = failed
+            row.failMark.TextColor3 = palette.red
+            row.title.TextColor3 = palette.text
+            -- who sent it ("label #tag"), when a broker session did
+            local who = if entry.who then `{entry.who} \u{B7} ` else ""
+            row.title.Text = `{richEscape(entry.tool)} {richColor(richEscape(who) .. formatDuration(entry.seconds), palette.dim)}`
+            local t = os.date("*t", entry.at)
+            row.time.TextColor3 = palette.sub
+            row.time.Text = `{string.format("%02d:%02d", t.hour, t.min)}{richColor(string.format(":%02d", t.sec), palette.dim)}`
+            row.card.Visible = failed
+            row.overflows = false
+            if entry.err then
+                local err = entry.err
+                if #err > ERROR_TEXT_LIMIT then err = string.sub(err, 1, ERROR_TEXT_LIMIT) .. "..." end
+                local full = textService:GetTextSize(err, 11, Enum.Font.BuilderSans, Vector2.new(textWidthAvailable, 1e5)).Y
+                local overflows = full > lineHeight * CLAMP_LINES + 1
+                local collapsed = overflows and entry.expanded ~= true
+                row.overflows = overflows
+                row.errText.Text = err
+                row.errText.AutomaticSize = if collapsed then Enum.AutomaticSize.None else Enum.AutomaticSize.Y
+                row.errText.Size = UDim2.new(1, 0, 0, if collapsed then lineHeight * CLAMP_LINES else 0)
+                row.errText.TextTruncate = if collapsed then Enum.TextTruncate.AtEnd else Enum.TextTruncate.None
+                row.toggle.Visible = overflows
+                row.toggle.Text = if collapsed then "Show all" else "Show less"
+            end
         else
-            activityRows[index].frame.Visible = false
+            local row = activityRows[index]
+            row.frame.Visible = false
+            row.entry = nil
         end
     end
-    activityNote.Visible = count == 0
+    ui.activityEmpty.Visible = count == 0
+    ui.railLine.Visible = count > 0
+    ui.clear.Visible = count > 0
+end
 end
 
 local function applyTheme()
@@ -27257,6 +27739,7 @@ end)
 -- Redraws only what changed, and only while the panel is open.
 function panelLoop()
     local shownStatus, shownActivity = -1, -1
+    local shownWidth = 0
     local lastError: string? = nil
     while true do
         if panel.Enabled then
@@ -27270,8 +27753,13 @@ function panelLoop()
                     shownStatus = statusVersion
                     renderStatus()
                 end
-                if activityVersion ~= shownActivity then
+                renderRunning()
+                -- error cards measure their text, so a resized panel redraws them;
+                -- rows shift on every new command, so wait while an error is selected
+                local width = ui.activityList.AbsoluteSize.X
+                if (activityVersion ~= shownActivity or width ~= shownWidth) and not ui.errorFocused then
                     shownActivity = activityVersion
+                    shownWidth = width
                     renderActivity()
                 end
             end)
@@ -27279,6 +27767,9 @@ function panelLoop()
                 lastError = tostring(err)
                 warn(`[Roblox MCP] panel: {err}`)
             end
+        elseif ui.run.Visible then
+            ui.run.Visible = false
+            ui.runSpin:Cancel()
         end
         task.wait(PANEL_TICK)
     end

@@ -134,6 +134,7 @@ export function createRegistry({
         lastPollAt: t, pairedSessionId: null, legacy, contested: false,
         claim: null, state: "live", queue: queueFactory(studioId),
         members: new Map(), leases: new Map(), play: null, lastSharedAt: -Infinity,
+        blocked: new Set(), // sessions the user disconnected in this window's panel
         playHeaderSeen: false, playSeen: false, playStoppedAt: null,
       };
       studios.set(studioId, st);
@@ -305,6 +306,31 @@ export function createRegistry({
     return role !== null;
   }
 
+  // The owner left and members remain: the member who joined first (and is live)
+  // becomes the owner, so the window is never left with members and no owner.
+  function promoteMember(st, t) {
+    if (!st || st.pairedSessionId) return null;
+    let next = null;
+    for (const m of st.members.values()) {
+      if (liveSession(m.sessionId, t) && (!next || m.joinedAt < next.joinedAt)) next = m;
+    }
+    if (!next) return null;
+    st.members.delete(next.sessionId);
+    const s = sessions.get(next.sessionId);
+    if (s.joinedStudioId === st.studioId) s.joinedStudioId = null;
+    bindPair(next.sessionId, st.studioId, t, "promoted");
+    notify(next.sessionId, "PAIR_GIVEN", `you now own ${st.label}: its owner left`, t);
+    return next.sessionId;
+  }
+
+  // The user disconnected this session in the window's panel: it stays out until
+  // they click Connect on it there. No tool call of its own lets it back in.
+  function panelBlocked(sessionId, st) {
+    if (!st || !st.blocked.has(sessionId)) return null;
+    return err("PANEL_DISCONNECTED", `the user disconnected this session from ${st.label} in its Studio panel`,
+      { studio_id: st.studioId, hint: "ask the user to click Connect on this session in that Studio's Roblox MCP panel" });
+  }
+
   // Make sessionId the owner of studioId: leave its other studio. A former owner is
   // demoted to member by a session's attach (origin "manual", it was not live); an
   // auto-pair hands the studio over: the former owner leaves fully. (A panel pick
@@ -314,8 +340,10 @@ export function createRegistry({
     let detached_from = null;
     const hadRole = roleIn(sessionId, st) !== null;
     if (s.pairedStudioId && s.pairedStudioId !== studioId) {
-      if (studios.has(s.pairedStudioId)) detached_from = s.pairedStudioId;
+      const old = studios.get(s.pairedStudioId);
+      if (old) detached_from = s.pairedStudioId;
       endRole(sessionId, s.pairedStudioId, "leave", t);
+      promoteMember(old, t);
     }
     if (s.joinedStudioId && s.joinedStudioId !== studioId) endRole(sessionId, s.joinedStudioId, "leave", t);
     const former = st.pairedSessionId && st.pairedSessionId !== sessionId ? st.pairedSessionId : null;
@@ -401,6 +429,7 @@ export function createRegistry({
       return null;
     // A replayed member waits for the former owner's own replay (K2).
     if (T.members.get(S.sessionId)?.origin === "replay") return null;
+    if (T.blocked.has(S.sessionId)) return null; // the user disconnected it in the panel
     // Not paired yet (the only 1×1 case that matters); a pair to a gone studio
     // counts as none, and so does an owner that is not live.
     if ((S.pairedStudioId === null || !studios.has(S.pairedStudioId))
@@ -420,6 +449,8 @@ export function createRegistry({
     const r = resolveStudioRef(target, t);
     if (r.error) return r;
     const st = studios.get(r.studioId);
+    const blockedPair = panelBlocked(sessionId, st);
+    if (blockedPair) return blockedPair;
     // A live owner keeps it; an owner that is gone is replaced (demoted to member).
     if (st.pairedSessionId && st.pairedSessionId !== sessionId && liveSession(st.pairedSessionId, t)
       && !(replay && pairs.get(st.pairedSessionId)?.origin === "auto")) {
@@ -443,6 +474,8 @@ export function createRegistry({
     const r = resolveStudioRef(target, t);
     if (r.error) return r;
     const st = studios.get(r.studioId), s = sessions.get(sessionId);
+    const blockedJoin = panelBlocked(sessionId, st);
+    if (blockedJoin) return blockedJoin;
     let detached_from = null;
     if (replay && st.pairedSessionId === sessionId && pairs.get(sessionId)?.origin === "auto") dissolvePair(sessionId);
     if (!st.pairedSessionId && !replay) {
@@ -451,8 +484,10 @@ export function createRegistry({
       detached_from = p.detached_from ?? null;
     } else if (st.pairedSessionId !== sessionId) {
       if (s.pairedStudioId && s.pairedStudioId !== st.studioId) {
-        if (studios.has(s.pairedStudioId)) detached_from = s.pairedStudioId;
+        const old = studios.get(s.pairedStudioId);
+        if (old) detached_from = s.pairedStudioId;
         endRole(sessionId, s.pairedStudioId, "leave", t);
+        promoteMember(old, t);
       }
       if (s.joinedStudioId && s.joinedStudioId !== st.studioId) endRole(sessionId, s.joinedStudioId, "leave", t);
       if (!st.members.has(sessionId)) {
@@ -550,6 +585,7 @@ export function createRegistry({
     for (const id of ids) {
       if (releaseClaim(sessionId, id, t).released) released = true;
       endRole(sessionId, id, "leave", t);
+      promoteMember(studios.get(id), t);
     }
     return { ok: true, detached: ids.length > 0, released_claim: released, studio_id: ids[0] ?? null };
   }
@@ -583,6 +619,7 @@ export function createRegistry({
     if (!st) return err("UNKNOWN_TARGET", `no studio ${studioId}`);
     if (!sessions.get(sessionId)) return err("UNKNOWN_SESSION", `no session ${sessionId}`);
     touchSession(sessionId, t);
+    st.blocked.delete(sessionId);
     // The window already has an owner: the picked session is added beside it.
     const owner = st.pairedSessionId;
     if (owner && owner !== sessionId) {
@@ -604,9 +641,14 @@ export function createRegistry({
     const st = studios.get(studioId);
     if (!st) return err("UNKNOWN_TARGET", `no studio ${studioId}`);
     const former = sessionId === null ? st.pairedSessionId : (roleIn(sessionId, st) ? sessionId : null);
+    // Named or not, the session stays out until the user connects it again:
+    // without this, auto-pair or its own studio_target would bring it straight back.
+    const kept = former || (sessionId !== null && sessions.has(sessionId) ? sessionId : null);
+    if (kept) st.blocked.add(kept);
     if (former) {
       endRole(former, studioId, "leave", t);
-      notify(former, "PAIR_FREED", `the Studio panel of ${st.label} disconnected you; you no longer work in it`, t);
+      notify(former, "PAIR_FREED", `the Studio panel of ${st.label} disconnected you; you no longer work in it until the user connects you there again`, t);
+      promoteMember(st, t);
     }
     return { ok: true, detached: former !== null, former_session_id: former || null };
   }
@@ -617,8 +659,10 @@ export function createRegistry({
     if (explicitTarget != null && explicitTarget !== "") {
       const r = resolveStudioRef(explicitTarget, t);
       if (r.error) return r;
-      const out = { ok: true, studioId: r.studioId, via: "explicit", warnIfOwnedByOther: true };
       const st = studios.get(r.studioId);
+      const blockedTarget = panelBlocked(sessionId, st);
+      if (blockedTarget) return blockedTarget;
+      const out = { ok: true, studioId: r.studioId, via: "explicit", warnIfOwnedByOther: true };
       if (roleIn(sessionId, st) === null && isShared(st, t))
         out.notice = `TARGETING_SHARED_STUDIO: ${st.label} is shared by other sessions and you have not joined it (studio who shows them)`;
       return out;
@@ -908,7 +952,11 @@ export function createRegistry({
       const idle = t - s.lastSeenAt;
       if (idle >= TH.SESSION_DROP_MS) {
         // full leave everywhere: roles, leases, play, claims (also on studios it only targeted)
-        for (const st of studios.values()) endRole(s.sessionId, st.studioId, "leave", t);
+        for (const st of studios.values()) {
+          endRole(s.sessionId, st.studioId, "leave", t);
+          st.blocked.delete(s.sessionId);
+          promoteMember(st, t);
+        }
         dissolvePair(s.sessionId);
         sessions.delete(s.sessionId);
         tokens.delete(s.sessionId);

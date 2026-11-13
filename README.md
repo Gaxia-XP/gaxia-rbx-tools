@@ -3,7 +3,7 @@
 [![CI](https://github.com/Gaxia-XP/Roblox-MCP/actions/workflows/ci.yml/badge.svg)](https://github.com/Gaxia-XP/Roblox-MCP/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![MCP tools](https://img.shields.io/badge/MCP%20tools-17%20%2B%207%20Blender-8A2BE2)
-![Version](https://img.shields.io/badge/version-7.14.9-green)
+![Version](https://img.shields.io/badge/version-7.15.0-green)
 
 **An MCP server + Roblox Studio plugin that lets AI agents design, build, script, animate, playtest, and visually verify Roblox games.**
 
@@ -114,7 +114,7 @@ Other MCP clients:
 Open Studio. The plugin connects automatically, and the Output window should show:
 
 ```
-[Roblox MCP] Plugin v7.14.9 started - polling http://127.0.0.1:8765
+[Roblox MCP] Plugin v7.15.0 started - polling http://127.0.0.1:8765
 [Roblox MCP] Connected to http://127.0.0.1:8765
 ```
 
@@ -198,7 +198,7 @@ v7 replaces the 85 single-purpose tools with the ones above. Reinstall the Studi
 
 The server runs a small broker on `127.0.0.1:8765` by default. Every MCP session (for example, two Claude Code windows in different worktrees) registers with it, and each open Studio registers through the plugin. Sessions pair 1:1 with Studios automatically. Use `studio list`, `studio attach`, and `studio detach` to see or change who is driving which Studio, and `studio attach` with a `soft` or `exclusive` claim to reserve one. Any Studio tool takes `studio_target` to route one call.
 
-Several sessions can also share one Studio: the others `studio join` it, `studio lease` the parts of the place they will change (another session's write there is refused), and see each other with `studio who`. Undo only steps back your own session's changes, and only the session that started a playtest can stop it or act in it. Picking another session in a Studio window's panel hands that window over. Before it joins, a second session's `studio status` already shows the Studio's owner and members with a `studio join` hint. If the broker restarts (the session hosting it exited), each session gets its Studio, membership and leases back by itself; the owner stays owner even when a member reconnects first. The lease idle time, `ROBLOX_MCP_LEASE_IDLE_MS`, goes in the shell that starts Claude Code, since any session may host the broker.
+Several sessions can also share one Studio: the others `studio join` it, `studio lease` the parts of the place they will change (another session's write there is refused), and see each other with `studio who`. Undo only steps back your own session's changes, and only the session that started a playtest can stop it or act in it. In a Studio window's panel, Connect adds a session beside the ones already connected and Disconnect removes one; a disconnected session stays out until you connect it again. Before it joins, a second session's `studio status` already shows the Studio's owner and members with a `studio join` hint. If the broker restarts (the session hosting it exited), each session gets its Studio, membership and leases back by itself; the owner stays owner even when a member reconnects first. The lease idle time, `ROBLOX_MCP_LEASE_IDLE_MS`, goes in the shell that starts Claude Code, since any session may host the broker.
 
 To run the old single-session bridge instead, set `ROBLOX_MCP_MODE=inline`.
 

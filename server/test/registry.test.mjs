@@ -483,10 +483,11 @@ test("join elsewhere dissolves your pair there (full leave: leases, play, claim;
   assert.equal(r.role, "member");
   assert.equal(r.detached_from, "stud-1");
   const st1 = reg.getStudio("stud-1");
-  assert.equal(st1.pairedSessionId, null);
+  assert.equal(st1.pairedSessionId, B, "the member left behind owns it now");
+  assert.equal(st1.members.has(B), false);
   assert.equal(st1.leases.size, 0);
   assert.equal(st1.claim, null);
-  assert.deepEqual(codes(reg, B), ["MEMBER_LEFT"]);
+  assert.deepEqual(codes(reg, B), ["MEMBER_LEFT", "PAIR_GIVEN"]);
   assert.equal(reg.getSession(A).joinedStudioId, "stud-2");
 });
 
@@ -547,17 +548,83 @@ test("G5/G13: a panel pick connects without replacing: the picked session joins 
   assert.equal(reg.unpairStudio("stud-1", clk.now(), C).detached, false, "a session that is not connected");
 
   // Disconnect on the owner's row (or no session named): a full leave (B6)
+  codes(reg, B);
   reg.unpairStudio("stud-1", clk.now(), A);
-  assert.equal(st.pairedSessionId, null);
   assert.equal(st.members.has(A), false);
   assert.equal(reg.getSession(A).pairedStudioId, null);
   assert.equal([...st.leases.values()].some((l) => l.sessionId === A), false);
   assert.equal(st.play, null);
   assert.ok(codes(reg, A).includes("PAIR_FREED"));
-  assert.equal(reg.gate(A, "stud-1", "instance_set", { items: [{ path: "Workspace.X", properties: {} }] }, clk.now()).ok, true,
-    "an explicit target still works, but A no longer drives it by default");
   assert.equal(reg.resolveTarget(A, undefined, clk.now()).code, "NO_TARGET");
-  assert.equal(st.members.has(B), true, "the member stays");
+  // the member who joined first takes the owner's place
+  assert.equal(st.pairedSessionId, B);
+  assert.equal(st.members.has(B), false);
+  assert.equal(reg.getSession(B).pairedStudioId, "stud-1");
+  assert.equal(reg.getSession(B).joinedStudioId, null);
+  assert.deepEqual(codes(reg, B), ["MEMBER_LEFT", "PAIR_GIVEN"]);
+});
+
+test("a session the panel disconnected stays out until the panel connects it again", () => {
+  const { clk, reg } = sharedStudio();
+  reg.unpairStudio("stud-1", clk.now(), B);
+  const st = reg.getStudio("stud-1");
+  assert.equal(st.members.has(B), false);
+  for (const r of [
+    reg.resolveTarget(B, "stud-1", clk.now()),
+    reg.resolveTarget(B, "Game", clk.now()),
+    reg.join(B, "stud-1", clk.now()),
+    reg.pair(B, "stud-1", clk.now()),
+    reg.attach(B, "stud-1", undefined, clk.now()),
+  ]) {
+    assert.equal(r.code, "PANEL_DISCONNECTED", JSON.stringify(r));
+    assert.match(r.hint, /click Connect/);
+  }
+  assert.equal(reg.roleIn(B, "stud-1"), null);
+  assert.equal(reg.resolveTarget(A, undefined, clk.now()).studioId, "stud-1", "the others are not affected");
+
+  // alone with the window, it is still not auto-paired back
+  reg.unpairStudio("stud-1", clk.now(), A);
+  clk.t += 60 * 60_000; // A is long gone
+  reg.touchStudio("stud-1", clk.t); reg.touchSession(B, clk.t);
+  reg.tick(clk.t);
+  assert.ok(!reg.getSession(A), "A was dropped");
+  assert.equal(reg.maybeAutoPair(clk.t), null);
+  assert.equal(reg.resolveTarget(B, undefined, clk.t).code, "NO_TARGET");
+
+  // the user's Connect lets it back in
+  assert.equal(reg.pairStudioToSession("stud-1", B, clk.t).ok, true);
+  assert.equal(st.pairedSessionId, B);
+  assert.equal(reg.resolveTarget(B, undefined, clk.t).studioId, "stud-1");
+
+  // disconnecting a session that is only targeting the window blocks it too
+  reg.upsertSession({ sessionId: C, label: "Third", pid: 3 }, clk.t);
+  assert.equal(reg.resolveTarget(C, "stud-1", clk.t).ok, true);
+  assert.equal(reg.unpairStudio("stud-1", clk.t, C).detached, false);
+  assert.equal(reg.resolveTarget(C, "stud-1", clk.t).code, "PANEL_DISCONNECTED");
+});
+
+test("the owner leaves on its own: the first live member is promoted; a takeover promotes nobody", () => {
+  const { clk, reg } = sharedStudio();
+  reg.upsertSession({ sessionId: C, label: "Third", pid: 3 }, clk.now());
+  clk.adv(1000);
+  reg.touchSession(C, clk.now());
+  reg.join(C, "stud-1", clk.now());
+  const st = reg.getStudio("stud-1");
+  codes(reg, B); codes(reg, C);
+
+  reg.detach(A, clk.now());
+  assert.equal(st.pairedSessionId, B, "B joined before C");
+  assert.equal(st.members.has(C), true);
+  assert.ok(codes(reg, B).includes("PAIR_GIVEN"));
+  assert.equal(codes(reg, C).includes("PAIR_GIVEN"), false);
+  assert.equal(reg.snapshot(clk.now()).pairs.find((p) => p.sessionId === B).origin, "promoted");
+
+  // the last one out leaves the window with no owner
+  reg.detach(B, clk.now());
+  assert.equal(st.pairedSessionId, C);
+  reg.detach(C, clk.now());
+  assert.equal(st.pairedSessionId, null);
+  assert.equal(st.members.size, 0);
 });
 
 test("pair to a studio whose owner is gone replaces it; a live owner still gets STUDIO_BUSY with the join hint", () => {
