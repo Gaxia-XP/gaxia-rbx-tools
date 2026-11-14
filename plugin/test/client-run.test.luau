@@ -627,6 +627,128 @@ do
     check("start that fails: not counted", playTestsStartedHere == 0, playTestsStartedHere)
 end
 
+-- ── route_walk (playtest walk): the package, its cleanup, the handler's refusals and its answer ──
+
+do
+    local old = plant(place.rs, "Folder", "__MCP_Pkg_abc")
+    local near = plant(place.rs, "Folder", "MCP_Pkg_x")
+    local removed = clearRunLeftovers()
+    check("clearRunLeftovers removes a package left in ReplicatedStorage", removed == 1 and old.destroyed == true and near.destroyed == nil, removed)
+    near:Destroy()
+end
+
+do
+    local goalPart = fakeInstance("BasePart", "Finish")
+    local pkg = walkPackage("__MCP_Pkg_t", { runs = {} }, { Goal1 = goalPart })
+    local function child(a: string, b: string): any
+        local folder = pkg:FindFirstChild(a)
+        return folder and folder:FindFirstChild(b)
+    end
+    check("package: in ReplicatedStorage, archivable", pkg.Parent == place.rs and pkg.Archivable == true and pkg.Name == "__MCP_Pkg_t")
+    check("package: holds both libraries as archivable ModuleScripts", child("pathfinder", "A") and child("pathfinder", "B") and child("follower", "Follow")
+        and child("follower", "Client").ClassName == "ModuleScript" and child("follower", "Client").Archivable == true and pkg:FindFirstChild("follower").Archivable == true)
+    check("package: a core require is rewritten", child("pathfinder", "A").Source == "return require(script.Parent.B)", child("pathfinder", "A").Source)
+    check("package: the follower's requires are rewritten, to the core too",
+        child("follower", "Client").Source == "local P = require(script.Parent.Parent.pathfinder.A)\nlocal F = require(script.Parent.Follow)\nreturn 1", child("follower", "Client").Source)
+    check("package: a ref is an archivable ObjectValue", child("refs", "Goal1").ClassName == "ObjectValue" and child("refs", "Goal1").Value == goalPart and child("refs", "Goal1").Archivable == true)
+    check("package: the request is a StringValue", pkg:FindFirstChild("Request").ClassName == "StringValue" and HttpService:JSONDecode(pkg:FindFirstChild("Request").Value).runs ~= nil)
+    pkg:Destroy()
+end
+
+do
+    -- inject runs after the run's first cleanup, so what it places is there during the test and gone after it
+    local during: any = nil
+    studio.play = function(): any
+        during = place.rs:FindFirstChild("__MCP_Pkg_inj") ~= nil
+        return { success = true, value = "1" }
+    end
+    plant(place.rs, "Folder", "__MCP_Pkg_OLD")
+    handlers.run_script_in_play_mode({ code = "return 1", inject = function()
+        plant(place.rs, "Folder", "__MCP_Pkg_inj")
+    end })
+    check("inject runs after the first cleanup, so the package survives it", during == true)
+    check("... and the cleanup after the run removes it", #place.rs:GetChildren() == 0, table.concat(names(place.rs), ","))
+end
+
+do
+    walkPlace["Workspace.Obby.Finish"] = fakeInstance("BasePart", "Finish")
+    walkPlace["Workspace.Obby"] = fakeInstance("Folder", "Obby")
+    local played = 0
+    studio.play = function(): any
+        played += 1
+        return { success = true, value = "1" }
+    end
+    local r = handlers.route_walk({ goal = "Workspace.Obby.Finish", timeout = 400 })
+    check("a timeout of 400 is refused", r.error == "walk: timeout is 1 to 300 s", r.error)
+    check("a timeout of 0 is refused", handlers.route_walk({ goal = "Workspace.Obby.Finish", timeout = 0 }).error == "walk: timeout is 1 to 300 s")
+    r = handlers.route_walk({ goal = "Workspace.Nope" })
+    check("a goal that isn't a part, a model or a point is refused", r.error == "walk: goal not found: Workspace.Nope", r.error)
+    check("a folder is not a goal", handlers.route_walk({ goal = "Workspace.Obby" }).error == "walk: goal not found: Workspace.Obby")
+    check("a start that isn't there is refused", handlers.route_walk({ goal = "Workspace.Obby.Finish", start = "Workspace.Gone" }).error == "walk: start not found: Workspace.Gone")
+    check("a course that isn't there is refused", handlers.route_walk({ goal = "Workspace.Obby.Finish", course = "Workspace.Gone" }).error == "walk: course path not found: Workspace.Gone")
+    check("no refusal starts a test", played == 0, played)
+end
+
+do
+    -- one run: the package during the test, the timeouts, the report as the answer
+    local killer = fakeInstance("BasePart", "Killer")
+    plant(killer, "LuaSourceContainer", "Kill").Source = "kill"
+    local plain = fakeInstance("BasePart", "Plain")
+    plant(plain, "LuaSourceContainer", "Spin").Source = "spin"
+    table.insert(walkHazards, killer)
+    table.insert(walkHazards, plain)
+    local during: any = nil
+    studio.play = function(): any
+        local pkg = nil
+        for _, c in place.rs:GetChildren() do
+            if string.sub(c.Name, 1, 10) == "__MCP_Pkg_" then
+                pkg = c
+            end
+        end
+        local runner = place.sss:FindFirstChild("MCPTestScript")
+        local client = nil
+        for _, c in place.sps:GetChildren() do
+            if string.sub(c.Name, 1, #CLIENT_PREFIX) == CLIENT_PREFIX then
+                client = c
+            end
+        end
+        during = { pkg = pkg, runner = runner, client = client, request = pkg and HttpService:JSONDecode(pkg:FindFirstChild("Request").Value) }
+        return { success = true, value = HttpService:JSONEncode({ reports = { { reached = true, followed = true, summary = "Reached Obby.Finish in 3.0 s: 1 moves, no jumps." } } }), client = { ok = true, value = "ok", logs = {} } }
+    end
+    local r = handlers.route_walk({ goal = "Workspace.Obby.Finish", start = { 1, 2, 3 }, course = "Workspace.Obby" })
+    check("walk: the report is the answer", r.reached == true and r.summary == "Reached Obby.Finish in 3.0 s: 1 moves, no jumps.", r.error)
+    check("walk: the package was in the place during the test", during and during.pkg ~= nil and during.pkg:FindFirstChild("follower") ~= nil)
+    local run = during and during.request and during.request.runs[1]
+    check("walk: the request names the goal by a ref and the start by its point", run and run.goal.ref == "Goal1" and run.goal.name == "Workspace.Obby.Finish" and run.start.point[1] == 1 and run.start.point[3] == 3 and run.timeout == 60)
+    check("walk: the course is a list of refs", run and type(run.course) == "table" and run.course[1] == "Course1_1")
+    local refs = during and during.pkg and during.pkg:FindFirstChild("refs")
+    check("walk: the refs point at the instances", refs and refs:FindFirstChild("Goal1").Value == walkPlace["Workspace.Obby.Finish"] and refs:FindFirstChild("Course1_1").Value == walkPlace["Workspace.Obby"])
+    check("walk: only the part a script reveals as a hazard is handed over", refs and refs:FindFirstChild("Hazard1").Value == killer and refs:FindFirstChild("Hazard2") == nil)
+    check("walk: the server's timeout covers the run, the client's a little more", during and string.find(during.runner.Source, "local TIMEOUT = 105", 1, true) ~= nil and string.find(during.runner.Source, "local CLIENT_TIMEOUT = 115", 1, true) ~= nil)
+    check("walk: the server code and the client code name the package", during and string.find(during.runner.Source, string.format("%q", during.pkg.Name), 1, true) ~= nil and string.find(during.client.Source, string.format("%q", during.pkg.Name), 1, true) ~= nil)
+    check("walk: nothing of the run is left", #place.rs:GetChildren() == 0 and #place.sss:GetChildren() == 0, table.concat(names(place.rs), ","))
+
+    -- several runs (the bench): a list comes back
+    studio.play = function(): any
+        return { success = true, value = HttpService:JSONEncode({ reports = { { reached = true }, { reached = false } } }) }
+    end
+    r = handlers.route_walk({ runs = { { goal = "Workspace.Obby.Finish", timeout = 10 }, { goal = { 4, 5, 6 }, timeout = 20, agent = { walk_speed = 24 }, plan_agent = { walk_speed = 30 } } } })
+    check("walk: runs give a list of reports", r.runs ~= nil and #r.runs == 2 and r.runs[1].reached == true and r.runs[2].reached == false, r.error)
+
+    -- a run that fails, and one that returns no report
+    studio.play = function(): any
+        return { success = false, error = "boom" }
+    end
+    check("walk: a failed run says so", handlers.route_walk({ goal = "Workspace.Obby.Finish" }).error == "walk: the run failed: boom")
+    studio.play = function(): any
+        return { success = true, value = "not json" }
+    end
+    check("walk: a run without a report says so", handlers.route_walk({ goal = "Workspace.Obby.Finish" }).error == "walk: the run returned no report")
+    RunService.running = true
+    check("walk: refused while a test runs, as run is", string.find(handlers.route_walk({ goal = "Workspace.Obby.Finish" }).error or "", "a test is running", 1, true) ~= nil)
+    RunService.running = false
+end
+
 print(("%d passed, %d failed"):format(passed, failed))
 if failed > 0 then
     error("tests failed")

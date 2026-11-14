@@ -195,6 +195,18 @@ export const chunks = {
     handler("start_stop_play"),
     ...["SAFE_TEXT_SOURCE", "SERVER_RUNNER_SOURCE", "CLIENT_RUNNER_SOURCE", "fillTemplate", "buildTestRunner", "buildClientRunner"].map(grab),
     handler("run_script_in_play_mode"),
+    // route_walk (the followed run): two tiny libraries stand in for the embedded sources, and the place's paths
+    // for resolvePath
+    'local PATHFINDER_SOURCES: { [string]: string } = { A = \'return require("./B")\', B = "return 1" }',
+    'local FOLLOWER_SOURCES: { [string]: string } = { Client = \'local P = require("../pathfinder/A")\\nlocal F = require("./Follow")\\nreturn 1\', Follow = "return 2" }',
+    "local walkPlace: { [string]: any } = {}",
+    "local walkHazards: { any } = {}",
+    "local workspace: any = { GetDescendants = function() return walkHazards end }",
+    "local function loadPathfinder(): any return { Hazards = { isHazard = function(facts: any): boolean return #facts.scripts > 0 and facts.scripts[1] == 'kill' end } } end",
+    "local function resolvePath(path: string): any return walkPlace[path] end",
+    "local function vec3FromList3(t: any): any return if type(t) == 'table' and #t == 3 then { X = t[1], Y = t[2], Z = t[3] } else nil end",
+    ...["WALK_SERVER_SOURCE", "walkPackage"].map(grab),
+    handler("route_walk"),
     read(join(here, "client-run.test.luau")),
   ].join("\n"),
   // Shared Studio: the session a command runs as (command loop only), its undo

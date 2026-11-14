@@ -15,9 +15,7 @@ const pluginFile = join(here, "..", "RobloxMCP.lua");
 // require("../pathfinder/Name"). The plugin rewrites both to script.Parent paths.
 const BLOCKS = [
   { label: "pathfinder", folder: "plugin/pathfinder", dir: here, name: "PATHFINDER_SOURCES", marker: "PATHFINDER SOURCES", core: null },
-  // `later`: the plugin gets this block with its first use (the followed run's handler). Until then its
-  // sources are only checked here.
-  { label: "follower", folder: "plugin/follower", dir: join(here, "..", "follower"), name: "FOLLOWER_SOURCES", marker: "FOLLOWER SOURCES", core: here, later: true },
+  { label: "follower", folder: "plugin/follower", dir: join(here, "..", "follower"), name: "FOLLOWER_SOURCES", marker: "FOLLOWER SOURCES", core: here },
 ];
 
 function fail(message) {
@@ -73,10 +71,6 @@ for (const b of BLOCKS) {
   const begin = lf.indexOf(`${BEGIN}\n`);
   const end = begin < 0 ? -1 : lf.indexOf(`\n${END}`, begin);
   const sources = readSources(b);
-  if ((begin < 0 || end < 0) && b.later) {
-    console.log(`${b.label} sources: ${sources.length} checked; RobloxMCP.lua has no block for them yet`);
-    continue;
-  }
   if (begin < 0 || end < 0) fail(`plugin/RobloxMCP.lua has no "${BEGIN}" ... "${END}" lines`);
   const endOfBlock = end + 1 + END.length;
   const lines = [BEGIN, `local ${b.name}: { [string]: string } = {`];

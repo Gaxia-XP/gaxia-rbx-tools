@@ -112,11 +112,24 @@ local task = {
     wait = function(_t: number?) end,
 }
 
+-- JSONEncode keeps the value and answers a token; JSONDecode gives the value of a token back.
 local guids = 0
+local jsonValues: { any } = {}
 local HttpService = {
     GenerateGUID = function(_self: any, _braces: boolean): string
         guids += 1
         return "GUID-" .. guids
+    end,
+    JSONEncode = function(_self: any, value: any): string
+        table.insert(jsonValues, value)
+        return "json:" .. #jsonValues
+    end,
+    JSONDecode = function(_self: any, text: string): any
+        local value = jsonValues[tonumber(string.sub(text, 6)) or 0]
+        if value == nil then
+            error("not JSON: " .. tostring(text))
+        end
+        return value
     end,
 }
 

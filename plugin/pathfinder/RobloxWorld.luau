@@ -19,7 +19,9 @@ local CollectionService = game:GetService("CollectionService")
 
 local RobloxWorld = {}
 
-export type Options = { group: string, hazards: { BasePart }? }
+-- hazards: more hazard parts than the scan finds (a Play client can't read the scripts that reveal some);
+-- ignore: instances no cast sees (the player's own character); yieldAfter: seconds of work between yields.
+export type Options = { group: string, hazards: { BasePart }?, ignore: { Instance }?, yieldAfter: number? }
 
 local CELL = 16 -- the hazard hash's cell, studs
 local YIELD_AFTER = 0.03 -- seconds of work between task.wait()s
@@ -112,8 +114,10 @@ end
 
 function RobloxWorld.new(opts: Options): World
 	local lastYield = os.clock()
+	local yieldAfter = opts.yieldAfter or YIELD_AFTER
+	local unseen: { Instance } = opts.ignore or {}
 	local function pause()
-		if os.clock() - lastYield > YIELD_AFTER then
+		if os.clock() - lastYield > yieldAfter then
 			task.wait()
 			lastYield = os.clock()
 		end
@@ -145,7 +149,7 @@ function RobloxWorld.new(opts: Options): World
 	end
 	for i, d in workspace:GetDescendants() do
 		if d:IsA("BasePart") then
-			if not opts.hazards and Hazards.isHazard(factsOf(d)) then
+			if Hazards.isHazard(factsOf(d)) then
 				addHazard(d)
 			end
 			if d:IsA("TrussPart") then
@@ -194,6 +198,7 @@ function RobloxWorld.new(opts: Options): World
 	down.CollisionGroup = opts.group
 	down.RespectCanCollide = true
 	down.IgnoreWater = false
+	down.FilterDescendantsInstances = unseen
 	local swept = RaycastParams.new()
 	swept.CollisionGroup = opts.group
 	swept.RespectCanCollide = true
@@ -213,6 +218,16 @@ function RobloxWorld.new(opts: Options): World
 	local seen: { [Hazard]: number } = {}
 	local stamp = 0
 
+	-- a call's own ignore list with the world's `unseen` added
+	local function without(ignore: { Ref }?): { Instance }
+		if not ignore or #ignore == 0 then
+			return unseen
+		end
+		local list = table.clone(unseen)
+		table.move(ignore :: any, 1, #ignore, #list + 1, list)
+		return list
+	end
+
 	local function castDown(_: World, origin: vector, depth: number): Hit?
 		local r = workspace:Raycast(origin :: any, vector.create(0, -depth, 0) :: any, down)
 		if not r then
@@ -226,7 +241,7 @@ function RobloxWorld.new(opts: Options): World
 		if vector.magnitude(travel) < 1e-6 then
 			return nil
 		end
-		swept.FilterDescendantsInstances = (ignore or {}) :: any
+		swept.FilterDescendantsInstances = without(ignore)
 		local r = workspace:Blockcast(CFrame.new(center :: any), size :: any, travel :: any, swept)
 		if not r then
 			return nil
@@ -239,7 +254,7 @@ function RobloxWorld.new(opts: Options): World
 	local function clear(_: World, center: vector, size: vector, ignore: { Ref }?): Ref?
 		template.Size = size :: any
 		template.CFrame = CFrame.new(center :: any)
-		overlap.FilterDescendantsInstances = (ignore or {}) :: any
+		overlap.FilterDescendantsInstances = without(ignore)
 		local parts = workspace:GetPartsInPart(template, overlap)
 		if parts[1] then
 			return parts[1]
