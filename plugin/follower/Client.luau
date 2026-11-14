@@ -72,7 +72,7 @@ local function withOverrides(settings: Mover.Settings, agent: any): Mover.Settin
 	return s :: any
 end
 
-local function one(pkg: Instance, run: any): { [string]: any }
+local function one(pkg: Instance, run: any, index: number): { [string]: any }
 	local refs = pkg:FindFirstChild("refs") :: Instance
 	local player = Players.LocalPlayer
 	local character = player.Character
@@ -174,39 +174,56 @@ local function one(pkg: Instance, run: any): { [string]: any }
 		end
 	end)
 
-	local follow = Follow.new(track, m, { timeout = timeout, goal = goalPoint, goalRadius = radius })
-	local dt = 0
-	while true do
-		local alive = root.Parent ~= nil and humanoid.Parent ~= nil
-		local state = humanoid:GetState()
-		local obs: Follow.Obs = {
-			pos = (root.Position - Vector3.new(0, standing, 0)) :: any,
-			vel = root.AssemblyLinearVelocity :: any,
-			-- FloorMaterial lags a take-off by a frame or two; the state doesn't
-			grounded = humanoid.FloorMaterial ~= Enum.Material.Air and state ~= Enum.HumanoidStateType.Jumping and state ~= Enum.HumanoidStateType.Freefall,
-			health = if alive then humanoid.Health else 0,
-		}
-		local cmd = Follow.step(follow, obs, dt)
-		if Follow.outcome(follow) or not alive then
-			break
+	local follow = Follow.new(track, m, { timeout = timeout, goal = goalPoint, goalRadius = radius, goalBox = box })
+	-- the drive loop; whatever happens in it, the character is stopped and the controls come back
+	local drove, failure = pcall(function()
+		local dt = 0
+		while true do
+			-- the server has moved on to another run (its wait for this one ended): stop driving
+			if pkg:GetAttribute("Go") ~= index then
+				break
+			end
+			local alive = root.Parent ~= nil and humanoid.Parent ~= nil
+			local state = humanoid:GetState()
+			local obs: Follow.Obs = {
+				pos = (root.Position - Vector3.new(0, standing, 0)) :: any,
+				vel = root.AssemblyLinearVelocity :: any,
+				-- FloorMaterial lags a take-off by a frame or two; the state doesn't
+				grounded = humanoid.FloorMaterial ~= Enum.Material.Air and state ~= Enum.HumanoidStateType.Jumping and state ~= Enum.HumanoidStateType.Freefall,
+				health = if alive then humanoid.Health else 0,
+			}
+			local cmd = Follow.step(follow, obs, dt)
+			if Follow.outcome(follow) or not alive then
+				break
+			end
+			humanoid:Move(cmd.move :: any, false)
+			if cmd.jump then
+				humanoid:ChangeState(Enum.HumanoidStateType.Jumping)
+			end
+			dt = RunService.Heartbeat:Wait()
 		end
-		humanoid:Move(cmd.move :: any, false)
-		if cmd.jump then
-			humanoid:ChangeState(Enum.HumanoidStateType.Jumping)
+	end)
+	pcall(function()
+		if humanoid.Parent ~= nil then
+			humanoid:Move(Vector3.zero, false)
 		end
-		dt = RunService.Heartbeat:Wait()
-	end
-	if humanoid.Parent ~= nil then
-		humanoid:Move(Vector3.zero, false)
-	end
-	if controls then
-		pcall(function()
+		if controls then
 			controls:Enable()
-		end)
+		end
+	end)
+	if not drove then
+		error(failure, 0)
 	end
 
+	local at = (root.Position - Vector3.new(0, standing, 0)) :: any
+	local gone = root.Parent == nil or humanoid.Parent == nil
 	local outcome: Follow.Outcome = Follow.outcome(follow)
-		or { result = "died", segment = follow.seg, at = (root.Position - Vector3.new(0, standing, 0)) :: any, detail = "the character was removed" }
+		or {
+			result = if gone then "died" else "timeout",
+			segment = follow.seg,
+			at = at,
+			detail = if gone then "the character was removed" else "the run's server stopped waiting for it",
+		}
 	local now = used
 	local again = if humanoid.Parent ~= nil then Live.read(character) else nil
 	if again then
@@ -225,15 +242,19 @@ function Client.run(pkg: Instance)
 	local request = HttpService:JSONDecode(requestValue.Value)
 	for i, run in request.runs do
 		local t0 = os.clock()
-		while pkg:GetAttribute("Go") ~= i do
+		-- the server's go for this run, or for a later one (it made this run's report itself: skip it)
+		while (tonumber(pkg:GetAttribute("Go")) or 0) < i do
 			if os.clock() - t0 > GO_WAIT or pkg.Parent == nil then
 				return
 			end
 			task.wait(0.05)
 		end
+		if pkg:GetAttribute("Go") ~= i then
+			continue
+		end
 		local ok, report = xpcall(one, function(err: any): string
 			return tostring(err) .. "\n" .. debug.traceback()
-		end, pkg, run)
+		end, pkg, run, i)
 		if not ok then
 			report = { reached = false, followed = false, summary = "The follower failed: " .. string.sub(tostring(report), 1, 600), error = "follower_error" }
 		end

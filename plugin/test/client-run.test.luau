@@ -724,7 +724,8 @@ do
     local refs = during and during.pkg and during.pkg:FindFirstChild("refs")
     check("walk: the refs point at the instances", refs and refs:FindFirstChild("Goal1").Value == walkPlace["Workspace.Obby.Finish"] and refs:FindFirstChild("Course1_1").Value == walkPlace["Workspace.Obby"])
     check("walk: only the part a script reveals as a hazard is handed over", refs and refs:FindFirstChild("Hazard1").Value == killer and refs:FindFirstChild("Hazard2") == nil)
-    check("walk: the server's timeout covers the run, the client's a little more", during and string.find(during.runner.Source, "local TIMEOUT = 105", 1, true) ~= nil and string.find(during.runner.Source, "local CLIENT_TIMEOUT = 115", 1, true) ~= nil)
+    check("walk: the server's timeout covers the run, the client's a little more", during and string.find(during.runner.Source, "local TIMEOUT = 125", 1, true) ~= nil and string.find(during.runner.Source, "local CLIENT_TIMEOUT = 135", 1, true) ~= nil)
+    check("walk: the server waits for the plan as well as the run", during and string.find(during.runner.Source, "math.min(20, timeout / 3)", 1, true) ~= nil)
     check("walk: the server code and the client code name the package", during and string.find(during.runner.Source, string.format("%q", during.pkg.Name), 1, true) ~= nil and string.find(during.client.Source, string.format("%q", during.pkg.Name), 1, true) ~= nil)
     check("walk: nothing of the run is left", #place.rs:GetChildren() == 0 and #place.sss:GetChildren() == 0, table.concat(names(place.rs), ","))
 

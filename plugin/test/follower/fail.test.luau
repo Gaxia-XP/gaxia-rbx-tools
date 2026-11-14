@@ -67,6 +67,50 @@ do
 	check("... the log's last entry died", run.log[#run.log] ~= nil and run.log[#run.log].result == "died")
 end
 
+-- final review 1 and 2: an up-jump that falls back onto the take-off floor. B is 1 stud on and 5 up, the goal a
+-- point at its far end; in the world of the run a low slab over the take-off cuts the jump short. The failed
+-- move is the jump, not the walk after it, and the run is not "reached"
+do
+	local function build(run)
+		local w = Sim.world()
+		w:add({ path = "Workspace.Obby.A", center = v(-6, 0, 0), size = v(12, 1, 6) })
+		local B = w:add({ path = "Workspace.Obby.B", center = v(1 + 6, 5, 0), size = v(12, 1, 6) })
+		if run then
+			w:add({ path = "Workspace.Obby.Lid", center = v(-3, 0.5 + m.bodyHeight + 2 + 0.5, 0), size = v(6, 1, 6) })
+		end
+		return w, B
+	end
+	local planned, B = build(false)
+	local _ = B
+	local r, track, goal, radius = Sim.plan(planned, { start = v(-8, 0.5, 0), goal = v(11, 5.5, 0) })
+	assert(r.reachable and track and #track == 3, r.summary)
+	local world = build(true)
+	local run = Sim.run(world, track, v(-8, 0.5, 0), goal, radius, { seed = 1 })
+	local o = run.outcome
+	check("an up-jump that falls back: not reached", o ~= nil and o.result ~= "reached", o and o.result)
+	check("... it is the jump that failed, with where it came down", o ~= nil and o.result == "fell" and o.segment == 2 and o.at.y < 1, o and `{o.result} {o.segment}`)
+	check("... and the detail says it landed under the planned landing", o ~= nil and string.find(o.detail or "", "under the planned landing", 1, true) ~= nil, o and o.detail)
+	check("... the log's last entry is the jump, fell", run.log[#run.log] ~= nil and run.log[#run.log].segment == 2 and run.log[#run.log].result == "fell")
+end
+
+-- final review 1: "reached" is the planner's own rule (the standing body overlaps the goal's box), not a flat
+-- distance: under a goal 6 studs overhead the character is not at it
+do
+	local w = Sim.world()
+	w:add({ path = "Workspace.Obby.Floor", center = v(0, 0, 0), size = v(20, 1, 20) })
+	local high = w:add({ path = "Workspace.Obby.High", center = v(0, 12, 0), size = v(8, 1, 8) })
+	local goal = high.box.center + high.box.up * 0.5
+	local run = Sim.run(w, {}, v(0, 0.5, 0), goal, 6, { seed = 1, timeout = 1, goalBox = high.box })
+	check("standing under a goal 6 studs overhead is not reached", run.outcome ~= nil and run.outcome.result ~= "reached", run.outcome and run.outcome.result)
+	local onIt = Sim.run(w, {}, v(0, 12.5, 0), goal, 6, { seed = 1, timeout = 1, goalBox = high.box })
+	check("standing on it is", onIt.outcome ~= nil and onIt.outcome.result == "reached" and onIt.time == 0, onIt.outcome and onIt.outcome.result)
+	-- a point goal: within 3 studs flat and 6 up or down, as the planner counts it
+	local near = Sim.run(w, {}, v(2, 0.5, 0), v(0, 0.5, 0), 3, { seed = 1, timeout = 1, goalBox = false })
+	local below = Sim.run(w, {}, v(0, 0.5, 0), v(0, 9, 0), 3, { seed = 1, timeout = 1, goalBox = false })
+	check("a point goal 2 studs away on the same floor is reached", near.outcome ~= nil and near.outcome.result == "reached")
+	check("a point goal 8.5 studs overhead is not", below.outcome ~= nil and below.outcome.result ~= "reached", below.outcome and below.outcome.result)
+end
+
 -- a timeout
 do
 	local w = Sim.world()

@@ -103,6 +103,27 @@ w, s, a, b = underBeam(6.0)
 e, why = jump(w, s, a, b)
 check("a beam 9.5 over a 6.0 gap: too far under it", e == nil and why ~= nil and why.kind == "far" and why.under == beam, why and why.kind)
 check("... with the limit under the beam", why ~= nil and why.limit ~= nil and why.limit < 4 and (why.percent or 0) > 150, why and why.limit)
+-- final review 6: an up-jump under a ceiling that cuts it short below the landing: 5 up, but a lid over the
+-- take-off leaves a rise of 3 (the body top, 5, meets an underside 8 over the floor). It must not be made
+do
+	local lid
+	w, s, a, b = gapCourse(2, 5, function(cw)
+		lid = cw:add({ path = "Workspace.Obby.Lid", center = v(-2, 9, 0), size = v(6, 1, 10) })
+	end)
+	e, why = jump(w, s, a, b)
+	check("an up-jump cut short below its landing isn't made", e == nil and why ~= nil, e and e.cap)
+	check("... it is blocked by the lid", why ~= nil and why.kind == "blocked" and why.by == lid, why and why.kind)
+end
+-- ... and the same with a lid that ends just past the take-off: after the bounce the body is free, and already
+-- under the landing's height
+do
+	local lid
+	w, s, a, b = gapCourse(2, 5, function(cw)
+		lid = cw:add({ path = "Workspace.Obby.Lid", center = v(-2.4, 9, 0), size = v(5.2, 1, 10) })
+	end)
+	e, why = jump(w, s, a, b)
+	check("a short lid over the take-off: the up-jump still isn't made", e == nil and why ~= nil and why.kind == "blocked" and why.by == lid, e and `made, cap {e.cap}` or (why and why.kind))
+end
 -- a wall's side met while rising is not a ceiling: blocked
 local wall
 w, s, a, b = gapCourse(6.0, 0, function(cw)

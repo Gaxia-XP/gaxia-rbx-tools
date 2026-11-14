@@ -21,6 +21,7 @@
 -- ("stuck"); or the timeout has passed ("timeout"). The outcome carries the segment and the spot.
 local Route = require("../pathfinder/Route")
 local Mover = require("../pathfinder/Mover")
+local Geometry = require("../pathfinder/Geometry")
 
 type Track = Route.Track
 type Segment = Route.Segment
@@ -48,8 +49,18 @@ export type SegmentLog = {
 	miss: number?, -- a jump or a drop: the flat distance from the planned landing
 }
 -- frame: the expected frame time (default 0.03 s, a background Studio); lag: the frames between a jump's command
--- and the jump (default 0: in Studio ChangeState(Jumping) jumps at once)
-export type Options = { timeout: number, goal: vector, goalRadius: number, frame: number?, lag: number? }
+-- and the jump (default 0: in Studio ChangeState(Jumping) jumps at once). goal: the point to walk to at the end;
+-- goalBox: the goal's box, when it is a part or a model. The character is at the goal by the planner's own rule:
+-- its standing body overlaps the box widened by half a stud, or, for a point, it stands within goalRadius beside
+-- it and 6 studs above or below.
+export type Options = {
+	timeout: number,
+	goal: vector,
+	goalRadius: number,
+	goalBox: Geometry.Box?,
+	frame: number?,
+	lag: number?,
+}
 
 type Leg = { a: vector, dir: vector, len: number } -- flat
 type Phase = "walk" | "run" | "launch" | "air" | "settle" | "final"
@@ -74,6 +85,7 @@ export type Follow = {
 	speed: number?, -- the horizontal speed then
 	miss: number?,
 	wasAir: boolean, -- the character has been seen off the ground on this jump or drop
+	lastPoint: vector?, -- where the track ends: the spot the planner found at the goal
 	anchor: vector?, -- where the character last was a stud from its previous anchor, and when
 	anchorT: number,
 	log: { SegmentLog },
@@ -87,6 +99,7 @@ local APPROACH = 2 -- studs before a take-off walked at the jump's planned speed
 local ALIGNED = 0.75 -- a jump is commanded only this close to its line
 local FELL = 3 -- studs under the segment's lowest floor
 local STUCK = 3 -- seconds without a stud of movement
+local LANDED = 1.5 -- a landing this far above or below the planned one is a failed jump
 local FRAMES = 45 -- the frames the longest recent frame is taken from (about 1.5 s)
 local FRAMES_MIN = 12 -- before this many frames, the longest is assumed (2.5 expected frames)
 local STILL: Cmd = { move = vector.zero, jump = false }
@@ -139,7 +152,8 @@ end
 
 -- The magnitude for the last studs before a take-off: the jump's planned speed, never under half speed.
 local function approach(m: Mover, s: Segment): number
-	if flatOut(s) then
+	-- a jump under a ceiling is planned at full speed up to the ceiling (Arc)
+	if flatOut(s) or s.cap ~= nil then
 		return 1
 	end
 	return math.clamp((s.speed or m.walkSpeed) / m.walkSpeed, 0.5, 1)
@@ -190,11 +204,17 @@ function Follow.new(track: Track, m: Mover, opts: Options): Follow
 		speed = nil,
 		miss = nil,
 		wasAir = false,
+		lastPoint = nil,
 		anchor = nil,
 		anchorT = 0,
 		log = {},
 		out = nil,
 	}
+	local tail = track[#track]
+	if tail then
+		local points = tail.points
+		f.lastPoint = if points then points[#points] else tail.to
+	end
 	enter(f)
 	return f
 end
@@ -382,22 +402,44 @@ local function air(f: Follow, s: Segment, obs: Obs, dt: number): Cmd?
 	return { move = want / m.walkSpeed, jump = false }
 end
 
--- All segments done: walk to the goal's point; "reached" when standing within its radius.
+-- Is the character at the goal? The planner's rule for a spot (Pathfinder's isGoal).
+local function atGoal(f: Follow, obs: Obs): boolean
+	local m, box = f.m, f.opts.goalBox
+	if box then
+		local body = Geometry.box(
+			vector.create(obs.pos.x, obs.pos.y + m.bodyHeight / 2, obs.pos.z),
+			vector.create(m.bodyWidth, m.bodyHeight, m.bodyWidth)
+		)
+		local wide = Geometry.fromAxes(box.center, box.size + vector.create(1, 1, 1), box.right, box.up, box.back)
+		return Geometry.overlaps(body, wide)
+	end
+	local goal = f.opts.goal
+	return vector.magnitude(flat(goal) - flat(obs.pos)) <= f.opts.goalRadius and math.abs(obs.pos.y - goal.y) <= 6
+end
+
+-- All segments done: "reached" when standing at the goal. Until then walk to where the track ends (the spot
+-- the planner found at the goal), in steps no longer than what is left, and only from there to the goal's point.
 local function final(f: Follow, obs: Obs): Cmd
-	local to = flat(f.opts.goal) - flat(obs.pos)
-	local dist = vector.magnitude(to)
-	if obs.grounded and dist <= f.opts.goalRadius then
+	if obs.grounded and atGoal(f, obs) then
 		f.out = { result = "reached", segment = #f.track, at = obs.pos }
 		return STILL
 	end
-	return { move = unit(to) * (if dist < 1 then 0.5 else 1), jump = false }
+	local last = f.lastPoint
+	local to = flat(f.opts.goal) - flat(obs.pos)
+	if last and vector.magnitude(flat(last) - flat(obs.pos)) > 0.03 then
+		to = flat(last) - flat(obs.pos)
+	end
+	local dist = vector.magnitude(to)
+	return { move = unit(to) * math.clamp(dist / (f.m.walkSpeed * f.worst), 0.05, 1), jump = false }
 end
 
 -- The lowest floor of the segment the character is on (the goal's height once every segment is done).
-local function lowest(f: Follow): number
+local function lowest(f: Follow, obs_y: number): number
 	local s = f.track[f.seg]
 	if s == nil then
-		return f.opts.goal.y
+		-- past the last segment: the floor the track ends on (a goal may hang over it)
+		local last = f.lastPoint
+		return if last then last.y else obs_y
 	end
 	local low = math.huge
 	local points = s.points
@@ -410,7 +452,7 @@ local function lowest(f: Follow): number
 	if from and to then
 		low = math.min(low, from.y, to.y)
 	end
-	return if low == math.huge then f.opts.goal.y else low
+	return if low == math.huge then obs_y else low
 end
 
 -- Ends the run: the outcome, and the segment's entry in the log.
@@ -435,8 +477,8 @@ local function watch(f: Follow, obs: Obs): boolean
 		fail(f, "died", obs, "its health is 0")
 	elseif f.t >= f.opts.timeout then
 		fail(f, "timeout", obs, string.format("the %g s timeout passed", f.opts.timeout))
-	elseif obs.pos.y < lowest(f) - FELL then
-		fail(f, "fell", obs, string.format("%.1f studs under the floor", lowest(f) - obs.pos.y))
+	elseif obs.pos.y < lowest(f, obs.pos.y) - FELL then
+		fail(f, "fell", obs, string.format("%.1f studs under the floor", lowest(f, obs.pos.y) - obs.pos.y))
 	else
 		local anchor = f.anchor
 		if anchor == nil or vector.magnitude(obs.pos - anchor) >= 1 then
@@ -495,7 +537,14 @@ function Follow.step(f: Follow, obs: Obs, dt: number): Cmd
 			if cmd then
 				return cmd
 			end
-			-- landed: stand still for this frame, then go on
+			-- landed: on the planned floor, or the jump failed (it fell back, or came down on another floor)
+			local landing = s.to
+			if landing and math.abs(obs.pos.y - landing.y) > LANDED then
+				local d = obs.pos.y - landing.y
+				fail(f, "fell", obs, string.format("landed %.1f studs %s the planned landing", math.abs(d), if d < 0 then "under" else "over"))
+				return STILL
+			end
+			-- stand still for this frame, then go on
 			f.phase = "settle"
 			return STILL
 		else

@@ -202,6 +202,24 @@ is20(
 	end)
 )
 
+-- a jump under a ceiling is run up at full speed, as its plan assumes (final review, minor): with steady frames
+-- the last grounded frames before the edge are at 16
+do
+	local w, o = gapCourse(0.7 * Physics.realLimitCapped(m, 0, 4.78), 0, function(cw)
+		cw:add({ path = "Workspace.Obby.Slab", center = v(0, 0.5 + m.bodyHeight + 4.78 + 0.5, 0), size = v(16, 1, 6) })
+	end)()
+	o.frame = 0.02
+	local run = Sim.go(w, o)
+	local fastest = 0
+	for _, smp in run.samples do
+		if smp.grounded and smp.pos.x > -2 and smp.pos.x < 0.2 then
+			fastest = math.max(fastest, vector.magnitude(v(smp.vel.x, 0, smp.vel.z)))
+		end
+	end
+	check("a jump under a ceiling: reached with steady frames", run.outcome ~= nil and run.outcome.result == "reached", run.outcome and run.outcome.result)
+	check("... run up at full speed", fastest >= 15.9, fastest)
+end
+
 -- three jumps in a row with turns
 is20("three jumps in a row with turns: 20 of 20", function()
 	local w = Sim.world()

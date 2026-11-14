@@ -27,17 +27,20 @@ function Sim.plan(w, o)
 		courseRoots = o.roots or { { "Workspace", "Obby" } },
 	})
 	local goalPoint, radius
+	Sim.lastGoalBox = nil
 	if type(o.goal) == "vector" then
 		goalPoint, radius = o.goal, 3
 	else
 		local box = o.goal.box
+		Sim.lastGoalBox = box
 		goalPoint = box.center + box.up * (box.size.y / 2)
 		radius = vector.magnitude(box.size) / 2 + 0.5 + m.bodyWidth / 2
 	end
 	return r, track, goalPoint, radius
 end
 
--- Follows `track` from `start` (a point at the feet). o = { seed?, timeout?, mover?, lag? (frames between a jump's
+-- Follows `track` from `start` (a point at the feet); the goal's box is the last Sim.plan's unless o.goalBox says
+-- otherwise (false: none). o = { seed?, timeout?, mover?, lag? (frames between a jump's
 -- command and the jump, for the body and the follower both; default 0), groundLag? (frames the body still says
 -- it stands after a take-off), frame? (every frame this long, instead of the seeded 20 to 76 ms), frames? ({ lo, hi }:
 -- seeded frames spread evenly between the two), before? (called with the
@@ -49,7 +52,11 @@ function Sim.run(w, track, start, goalPoint, radius, o)
 	local body = FakeBody.new(w, m, start, o.seed or 1)
 	body.lag = o.lag or 0
 	body.groundLag = o.groundLag or 0
-	local f = Follow.new(track, m, { timeout = o.timeout or 60, goal = goalPoint, goalRadius = radius, lag = o.lag })
+	local goalBox = o.goalBox
+	if goalBox == nil then
+		goalBox = Sim.lastGoalBox
+	end
+	local f = Follow.new(track, m, { timeout = o.timeout or 60, goal = goalPoint, goalRadius = radius, goalBox = goalBox or nil, lag = o.lag })
 	local t, dt = 0, 0
 	local samples = {}
 	local outcome = nil

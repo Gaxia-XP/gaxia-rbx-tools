@@ -379,6 +379,10 @@ local function attemptCapped(
 		local nfeet = feet + vy * dt - 0.5 * g * dt * dt
 		local nh = if cap then math.min(V, h + m.airAccel * dt) else h
 		local nreach = reach + (h + nh) / 2 * dt
+		if nvy < 0 and feet < land then
+			-- cut short below the landing: it can only fall from here
+			return { status = "solid", by = under }
+		end
 		local landed = nvy < 0 and nfeet <= land
 		if landed then
 			local f = math.clamp((feet - land) / math.max(1e-6, feet - nfeet), 0, 1)
