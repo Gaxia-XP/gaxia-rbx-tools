@@ -495,6 +495,36 @@ do
 	check("yields: no stretch between yields passes 500 casts", stretch < 0.05, string.format("%.3f s", stretch))
 end
 
+-- Crew live check 2026-11-13: pads lying on a floor outside the course. The start spots include the floor beside
+-- the Start pad, so the route walked the floor to the goal and never counted as leaving the course. A start that
+-- is a course part has entered the course
+do
+	local pw = FakeWorld.new()
+	pw:add({ path = "Workspace.Baseplate", center = v(20, -0.5, 0), size = v(120, 1, 60) })
+	local padA = pw:add({ path = "Workspace.Obby.Start", center = v(0, 0.5, 0), size = v(8, 1, 8) })
+	local padB = pw:add({ path = "Workspace.Obby.Finish", center = v(40, 0.5, 0), size = v(8, 1, 8) })
+	r = plan(pw, { start = padA, goal = padB })
+	check("pads on a floor off the course: reachable", r.reachable, show(r))
+	check("... and the walk over the floor leaves the course", #r.off_course == 1 and r.off_course[1].at == "Baseplate", show(r))
+end
+
+-- Crew live check 2026-11-13: once the course itself has a blocker, the way off the course gets 5 s of its own,
+-- not the rest of the budget (a crew asks again after every fix). The world of "time off the course", budget 40
+do
+	w = FakeWorld.new()
+	w.tick = 1e-4
+	local x = 0
+	local last
+	for k = 1, 4 do
+		last = w:add({ path = `Workspace.Obby.P{k}`, center = v(x, 0, 0), size = v(8, 1, 8) })
+		x += 8 + (if k == 3 then LIMIT * 1.1 else 6)
+	end
+	w:add({ path = "Workspace.Ground", center = v(x / 2, -32, 0), size = v(x + 200, 4, 200) })
+	r = plan(w, { start = v(0, 0.5, 0), goal = last, budget = 40 })
+	check("a blocked course: the way off it stops after its own 5 s", r.stopped == "time" and w.clock < 12, string.format("%.1f s; %s", w.clock, show(r)))
+	check("... and keeps the course blocker", r.blocker ~= nil and has(r.blocker.reason, "Obby.P3 -> Obby.P4"), show(r))
+end
+
 -- the result holds no vectors
 r = gapPlan(6.0)
 local function noVectors(x, depth)

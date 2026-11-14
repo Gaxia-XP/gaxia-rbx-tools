@@ -3716,6 +3716,7 @@ local CHUNK = 16
 local LIMIT_BOX = 1024 -- no chunk lies farther than this outside the start/goal flat box
 local OFF_COURSE = 1000
 local OFF_COURSE_STUD = 10
+local OFF_COURSE_SECONDS = 5 -- the search for a way off a course that has a blocker of its own
 local BLOCKER_FROM = 256 -- the reached border spots nearest the goal whose jumps can be the blocker
 local BLOCKER_CHECKS = 50
 local MAX_MOVES = 200
@@ -4048,11 +4049,14 @@ local function attempt(
 		}
 	end
 
+	-- a start that is a course part has entered the course, whichever floor beside it the route begins on
+	local startEntered = req.start.ref ~= nil and isCourse(req.start.ref)
 	local opts: Search.Options = {
 		offCourse = OFF_COURSE,
 		offCourseStud = OFF_COURSE_STUD,
 		deadline = deadline,
 		courseOnly = courseFirst,
+		entered = startEntered,
 		floorOk = if courseFirst then isCourse else nil,
 		goal = goalP,
 		goalRadius = if goalBox then vector.magnitude(goalBox.size) / 2 + 0.5 + m.bodyWidth / 2 else 3,
@@ -4081,7 +4085,7 @@ local function attempt(
 	local found: Blocker? = nil
 	if path then
 		local first = if #path.edges > 0 then path.edges[1].from else starts[1]
-		moves, leaves = Route.moves(world, m, s, path.edges, spots[first].course)
+		moves, leaves = Route.moves(world, m, s, path.edges, startEntered or spots[first].course)
 		if #leaves > 0 then
 			local onlyOpts = table.clone(opts)
 			onlyOpts.courseOnly = true
@@ -4137,6 +4141,10 @@ function Pathfinder.plan(world: World, m: Mover, req: Request): Result
 			return r
 		end
 		courseBlocker = b
+	end
+	if courseBlocker then
+		-- the course has its answer; the way off it gets a short time of its own, not the rest of the budget
+		deadline = math.min(deadline, world:now() + OFF_COURSE_SECONDS)
 	end
 	local r = attempt(world, m, req, t0, deadline, false, courseBlocker)
 	return r :: Result
@@ -5069,6 +5077,7 @@ export type Options = {
 	offCourseStud: number,
 	deadline: number,
 	courseOnly: boolean,
+	entered: boolean?, -- the start is a course part: the route has entered the course before its first step
 	goal: vector?, -- the heuristic: flat distance to it, less goalRadius, over walkSpeed (none: 0)
 	goalRadius: number?,
 	expand: ((id: number) -> boolean)?, -- runs before a spot's edges are read; true when it scanned
@@ -5219,7 +5228,7 @@ function Search.run(
 	end
 
 	for _, s in starts do
-		local state = s * 2 + (if spots[s].course then 1 else 0)
+		local state = s * 2 + (if opts.entered or spots[s].course then 1 else 0)
 		if best[state] == nil then
 			best[state] = 0
 			push(heap, { f = h(s), g = 0, base = 0, state = state, prev = 0, edge = nil })
