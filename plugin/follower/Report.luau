@@ -82,7 +82,7 @@ local function base(plan: Route.Result?): { [string]: any }
 end
 
 -- The report of a run the follower made. `time` is the run's seconds; `used` and `now` are the character's
--- numbers at the plan and at the end.
+-- numbers at the plan and at the end; `frames` the frame times it ran at (Follow.frames).
 function Report.followed(
 	plan: Route.Result,
 	outcome: Follow.Outcome,
@@ -90,9 +90,14 @@ function Report.followed(
 	time: number,
 	used: Numbers,
 	now: Numbers,
-	goalName: string
+	goalName: string,
+	frames: { min: number, mean: number, max: number }?
 ): { [string]: any }
 	local rep = base(plan)
+	if frames then
+		-- the frames the run was driven at: a jump's take-off can only be as exact as a frame is short
+		rep.frame_ms = { min = math.round(frames.min * 1000), mean = math.round(frames.mean * 1000), max = math.round(frames.max * 1000) }
+	end
 	local reached = outcome.result == "reached"
 	rep.reached, rep.followed, rep.time_s = reached, true, round1(time)
 	rep.character = used

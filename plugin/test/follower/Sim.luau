@@ -39,9 +39,10 @@ end
 
 -- Follows `track` from `start` (a point at the feet). o = { seed?, timeout?, mover?, lag? (frames between a jump's
 -- command and the jump, for the body and the follower both; default 0), groundLag? (frames the body still says
--- it stands after a take-off), frame? (every frame this long, instead of the seeded 20 to 76 ms), before? (called with the
+-- it stands after a take-off), frame? (every frame this long, instead of the seeded 20 to 76 ms), frames? ({ lo, hi }:
+-- seeded frames spread evenly between the two), before? (called with the
 -- body, the follow and the elapsed time before every frame), cap? (simulated seconds, default 120) }.
--- Returns { outcome?, time, log, body, samples = { { t, pos, vel, grounded, floor } }, follow }.
+-- Returns { outcome?, time, log, body, samples = { { t, pos, vel, grounded, floor, move } }, follow }.
 function Sim.run(w, track, start, goalPoint, radius, o)
 	o = o or {}
 	local m = o.mover or Sim.m
@@ -57,13 +58,19 @@ function Sim.run(w, track, start, goalPoint, radius, o)
 			o.before(body, f, t)
 		end
 		local obs = FakeBody.obs(body)
-		table.insert(samples, { t = t, pos = obs.pos, vel = obs.vel, grounded = obs.grounded, floor = FakeBody.standingOn(body) })
+		local sample = { t = t, pos = obs.pos, vel = obs.vel, grounded = obs.grounded, floor = FakeBody.standingOn(body), move = nil }
+		table.insert(samples, sample)
 		local cmd = Follow.step(f, obs, dt)
+		sample.move = cmd.move
 		outcome = Follow.outcome(f)
 		if outcome then
 			break
 		end
 		dt = o.frame or FakeBody.frame(body)
+		if o.frames then
+			-- frames spread evenly between two lengths (a steadier machine than the default's 20 to 76 ms)
+			dt = o.frames[1] + (o.frames[2] - o.frames[1]) * ((dt - 0.020) / 0.056) ^ (1 / 3)
+		end
 		FakeBody.apply(body, cmd, dt)
 		t += dt
 	end

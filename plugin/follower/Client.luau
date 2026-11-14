@@ -212,7 +212,7 @@ local function one(pkg: Instance, run: any): { [string]: any }
 	if again then
 		now = numbers(Mover.new(again))
 	end
-	return Report.followed(plan, outcome, Follow.log(follow), follow.t, used, now, goalName)
+	return Report.followed(plan, outcome, Follow.log(follow), follow.t, used, now, goalName, Follow.frames(follow))
 end
 
 -- Runs every run of the package's request in order, each after the server's go, and sends each report.

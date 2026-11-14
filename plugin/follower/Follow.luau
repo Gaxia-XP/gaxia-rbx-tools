@@ -7,9 +7,12 @@
 -- the leg, slower before a sharp turn and, before a take-off, at the jump's planned speed.
 --
 -- A jump: run up along the line through the take-off point. The best take-offs have the centre 0 to 0.5 studs
--- past the edge, and the body stands to 0.75 (F11); a frame carries it 0.3 to 1.2 studs at WalkSpeed 16. So
--- the last frames before the edge are walked no faster than keeps the longest frame seen lately inside that
--- window, and the jump is commanded on the first frame inside it. In the air, steer at the speed that reaches
+-- past the edge, where the body still stands (to 0.75 at WalkSpeed 16, farther when faster: F11). A frame
+-- carries it 0.3 to 1.2 studs at WalkSpeed 16, so the jump is commanded on the first frame inside that window,
+-- and the frames before it are sized to end inside it: when recent frames are even enough, one frame is
+-- walked slower so that the last one, at full speed, lands in the window (a take-off at full speed); when
+-- they are not, the last frames are walked no faster than keeps the longest of them inside it. A jump at the
+-- limit is run and flown flat out. An up-jump onto a floor close ahead leaves before the body is under it. In the air, steer at the speed that reaches
 -- the landing point in the planned time left, so a short jump brakes and a long one runs flat out; stand
 -- still for a frame after landing. A drop is the same without the jump.
 --
@@ -62,6 +65,7 @@ export type Follow = {
 	t: number, -- seconds since the first step
 	segT: number, -- when the current segment began
 	worst: number, -- the longest of the last FRAMES frames (2.5 expected frames until a few have been seen)
+	best: number, -- the shortest of them (half an expected frame until then)
 	frames: { number },
 	frameAt: number,
 	airT: number, -- seconds in the air on this jump or drop
@@ -80,8 +84,6 @@ local LOOK = 1.0 -- how far ahead on a leg the walk aims
 local REACH = 0.35 -- a leg's end counts as reached this close to it
 local TURN = 0.9 -- legs whose directions' dot is under this meet at a sharp turn
 local APPROACH = 2 -- studs before a take-off walked at the jump's planned speed
-local TAKEOFF_MIN = 0 -- the centre's offset past the edge a take-off is wanted between (F11: 0 to 0.5 is best,
-local TAKEOFF_MAX = 0.6 -- and the body stands to 0.75)
 local ALIGNED = 0.75 -- a jump is commanded only this close to its line
 local FELL = 3 -- studs under the segment's lowest floor
 local STUCK = 3 -- seconds without a stud of movement
@@ -120,8 +122,16 @@ local function legsOf(points: { vector }): { Leg }
 	return legs
 end
 
+-- The centre's offsets past the take-off edge a jump is wanted between, at a run-up of `speed`: 0 to 0.6 up to
+-- WalkSpeed 16, where the body stands to 0.75; at 24 it stands to 1.69 and jumps from 0.5 on go farthest (F11).
+local function takeoffWindow(speed: number): (number, number)
+	local over = math.max(0, speed - 16)
+	return 0.0625 * over, 0.6 + 0.106 * over
+end
+
 -- A jump the planner put at the limit: its take-off point lies past the floor's edge and its landing point
--- short of the other one (the body's overhang, F11). It is run and flown flat out, and lands by the body's reach.
+-- short of the other one (the body's overhang, F11). It is run and flown flat out, and lands by the body's
+-- reach.
 local function flatOut(s: Segment): boolean
 	local from, edge, dir = s.from, s.edge, s.dir
 	return from ~= nil and edge ~= nil and dir ~= nil and vector.dot(flat(from) - flat(edge), dir) > 0.05
@@ -171,6 +181,7 @@ function Follow.new(track: Track, m: Mover, opts: Options): Follow
 		segT = 0,
 		-- until frames have been seen, expect one 2.5 times the usual (M0: 76 ms against 30)
 		worst = frame * 2.5,
+		best = frame * 0.5,
 		frames = {},
 		frameAt = 0,
 		airT = 0,
@@ -194,6 +205,18 @@ end
 
 function Follow.log(f: Follow): { SegmentLog }
 	return f.log
+end
+
+-- The shortest, mean and longest of the recent frames, in seconds; nil before any frame.
+function Follow.frames(f: Follow): { min: number, mean: number, max: number }?
+	if #f.frames == 0 then
+		return nil
+	end
+	local sum = 0
+	for _, dt in f.frames do
+		sum += dt
+	end
+	return { min = math.min(table.unpack(f.frames)), mean = sum / #f.frames, max = math.max(table.unpack(f.frames)) }
 end
 
 -- One step along a walk segment: the command, or nil when the segment is done.
@@ -265,14 +288,38 @@ local function runUp(f: Follow, s: Segment, obs: Obs): Cmd
 	-- TAKEOFF_MAX; command the jump on the first frame from which it happens past TAKEOFF_MIN.
 	local lag = f.opts.lag or 0
 	local lagMax, lagMin = lag * f.worst, lag * f.frame * 0.6
-	local room = math.max(0, TAKEOFF_MAX - off)
+	local tmin, tmax = takeoffWindow(speed)
+	-- An up-jump onto a floor close ahead: the body must leave before it is under that floor or against its
+	-- face (it would meet it rising, F12). The planner's landing point lies 0.75 inside the landing edge.
+	local from, to, edge = s.from, s.to, s.edge
+	if (s.dh or 0) > 0.5 and from and to and edge and vector.dot(flat(from) - flat(edge), dir) <= 0.05 then
+		local near = vector.dot(flat(to) - flat(edge), dir) - 0.75 - m.bodyWidth / 2 - 0.1
+		if near < tmax then
+			tmax = near
+			tmin = math.min(tmin, tmax - 0.5)
+			-- and the frame it jumps on must not carry it there either
+			speed = math.min(speed, math.max(0, near - off) / f.worst)
+		end
+	end
+	local room = math.max(0, tmax - off)
 	local walkAt = math.min(speed, room / (f.worst + lagMax))
-	if off + walkAt * lagMin >= TAKEOFF_MIN then
+	if off + walkAt * lagMin >= tmin then
 		f.phase = "launch"
 		f.launchT = f.t
 		-- with no lag the jump is now and takes this frame's speed; with one, walk the lag inside the window
 		local now = if lagMax > 0 then math.min(speed, room / lagMax) else speed
 		return { move = steer * (now / m.walkSpeed), jump = true }
+	end
+	if lag == 0 then
+		-- The launch pad: the offsets from which one frame at full speed ends inside the window, whatever
+		-- its length among the recent ones. On it, run flat out; before it, walk no faster than ends on it;
+		-- with frames too uneven for a pad (or past it), keep the longest frame inside the window.
+		local lo, hi = tmin - speed * f.best, tmax - speed * f.worst
+		if lo <= hi and off >= lo and off <= hi then
+			walkAt = speed
+		elseif lo <= hi and off < lo then
+			walkAt = math.min(speed, (hi - off) / f.worst)
+		end
 	end
 	return { move = steer * (walkAt / m.walkSpeed), jump = false }
 end
@@ -309,6 +356,20 @@ local function air(f: Follow, s: Segment, obs: Obs, dt: number): Cmd?
 	if obs.grounded and math.abs(obs.vel.y) <= 2 and f.airT > 0.05 and (f.wasAir or f.airT > (s.airtime or 0) + 0.3) then
 		f.miss = vector.magnitude(to - flat(obs.pos))
 		return nil
+	end
+	-- An up-jump onto a floor close ahead: rise in front of it, and move over it once the body's box is above
+	-- its top (earlier, the body would slide under it or rub its face).
+	local edge = s.edge
+	if (s.dh or 0) > 0.5 and edge and not flatOut(s) then
+		local here = flat(obs.pos)
+		local off = vector.dot(here - flat(edge), dir)
+		local hold = vector.dot(to - flat(edge), dir) - 0.75 - m.bodyWidth / 2 - 0.05
+		local landing = s.to
+		if landing and obs.pos.y < landing.y - m.bodyBottom + 0.15 then
+			local back = math.clamp((hold - off) / math.max(f.worst, 1e-3), -m.walkSpeed, m.walkSpeed)
+			return { move = dir * (back / m.walkSpeed), jump = false }
+		end
+		return { move = unit(to - here), jump = false }
 	end
 	-- a jump at the limit lands by the body's reach, short of its landing point: don't brake for it
 	local aim = if flatOut(s) then to + dir * 4 else to
@@ -401,6 +462,7 @@ function Follow.step(f: Follow, obs: Obs, dt: number): Cmd
 		if #f.frames >= FRAMES_MIN then
 			-- a third over the longest seen: the next long frame may be longer still
 			f.worst = math.max(f.frame, 1.3 * math.max(table.unpack(f.frames)))
+			f.best = math.max(0.004, 0.8 * math.min(table.unpack(f.frames)))
 		else
 			f.worst = math.max(f.worst, dt)
 		end

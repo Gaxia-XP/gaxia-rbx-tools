@@ -73,6 +73,8 @@ do
 	local rep = Report.followed(p, reached(p), done(p), 41.2, NUM, NUM, "Obby.Finish")
 	check("reached", rep.summary == "Reached Obby.Finish in 41.2 s: 23 moves, 9 jumps, hardest Stage4.B -> Stage4.C (9.2 of 10.1 studs, 91%, hard).", rep.summary)
 	check("... reached and followed are true, with the time", rep.reached == true and rep.followed == true and rep.time_s == 41.2)
+	local timed = Report.followed(p, reached(p), done(p), 41.2, NUM, NUM, "Obby.Finish", { min = 0.0161, mean = 0.0294, max = 0.0761 })
+	check("... the frames it ran at, in ms", timed.frame_ms ~= nil and timed.frame_ms.min == 16 and timed.frame_ms.mean == 29 and timed.frame_ms.max == 76 and rep.frame_ms == nil)
 	check("... every move done is listed with its result and miss", #rep.moves == 23 and rep.moves[2].result == "done" and rep.moves[2].miss == 0.4 and rep.moves[1].miss == nil, #rep.moves)
 	check("... no failed move, nothing changed, the character's numbers", rep.failed == nil and #rep.changed == 0 and rep.character.walk_speed == 16)
 end

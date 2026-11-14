@@ -5,6 +5,7 @@
 local H = require("../pathfinder/harness")
 local Sim = require("./Sim")
 local Physics = require("../../pathfinder/Physics")
+local Mover = require("../../pathfinder/Mover")
 local check = H.check
 local v = vector.create
 
@@ -101,6 +102,61 @@ do
 	check("steady frames: the 95 % gap is reached", run.outcome ~= nil and run.outcome.result == "reached", run.outcome and run.outcome.result)
 	check("... taking off at full speed", speed >= 15.9, speed)
 	check("... 0 to 0.7 past the edge", off ~= nil and off >= 0 and off <= 0.7, off)
+end
+
+-- frames that vary a little (16 to 33 ms): a frame before the edge is walked slower so that the last one, at full
+-- speed, ends inside the window; every take-off is at full speed
+do
+	local slowest, lo, hi, n = math.huge, math.huge, -math.huge, 0
+	for _, run in runs(gapCourse(LIMIT * 0.95), 20, { frames = { 0.016, 0.033 } }) do
+		n += if run.outcome and run.outcome.result == "reached" then 1 else 0
+		for _, entry in run.log do
+			if entry.takeoff then
+				slowest, lo, hi = math.min(slowest, entry.speed or 0), math.min(lo, entry.takeoff), math.max(hi, entry.takeoff)
+			end
+		end
+	end
+	check("frames of 16 to 33 ms: the 95 % gap, 20 of 20", n == 20, n)
+	check("... every take-off at full speed", slowest >= 15.9, slowest)
+	check("... 0 to 0.7 past the edge", lo >= -0.01 and hi <= 0.7, `{lo} {hi}`)
+end
+
+-- at WalkSpeed 24 the best take-offs are 0.5 to 1.7 past the edge, where the body still stands (F11: 17.5 from
+-- there, 15.25 to 16 from the edge itself)
+do
+	local fast = Mover.new({ walkSpeed = 24 })
+	local limit24 = Physics.realLimit(fast, 0)
+	local n, lo, hi, slowest = 0, math.huge, -math.huge, math.huge
+	for _, run in runs(gapCourse(limit24 * 0.9), 20, { mover = fast, frames = { 0.016, 0.033 } }) do
+		n += if run.outcome and run.outcome.result == "reached" then 1 else 0
+		for _, entry in run.log do
+			if entry.takeoff then
+				lo, hi, slowest = math.min(lo, entry.takeoff), math.max(hi, entry.takeoff), math.min(slowest, entry.speed or 0)
+			end
+		end
+	end
+	check("WalkSpeed 24, a gap at 90 %: 20 of 20", n == 20, n)
+	check("... taking off 0.5 to 1.6 past the edge", lo >= 0.49 and hi <= 1.6, `{lo} {hi}`)
+	check("... at full speed", slowest >= 23.9, slowest)
+	n = 0
+	for _, run in runs(gapCourse(limit24 * 0.9), 20, { mover = fast }) do
+		n += if run.outcome and run.outcome.result == "reached" then 1 else 0
+	end
+	check("WalkSpeed 24, a gap at 90 %, frames of 20 to 76 ms: 20 of 20", n == 20, n)
+end
+
+-- a ledge 1 stud across, a slab at 90 % of the rise: the take-off is early enough that the body is not under
+-- the slab when it rises (it would meet it from below, F12)
+do
+	local all, latest = 0, -math.huge
+	for _, run in runs(gapCourse(1, Physics.rise(m) * 0.9), 20) do
+		all += if run.outcome and run.outcome.result == "reached" then 1 else 0
+		for _, entry in run.log do
+			latest = math.max(latest, entry.takeoff or -math.huge)
+		end
+	end
+	check("a ledge 1 across at 90 % of the rise: 20 of 20", all == 20, all)
+	check("... every take-off leaves the body clear of the ledge (1 - half the body - 0.1 before it)", latest <= 1 - m.bodyWidth / 2 - 0.1 + 0.01, latest)
 end
 
 -- a body that says it stands for 2 frames after a take-off isn't taken as landed: the landing is where planned

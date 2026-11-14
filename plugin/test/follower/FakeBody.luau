@@ -6,11 +6,12 @@
 --     still stands then (else it is lost: `lostJumps`). A command given in the air does nothing (`airJumps`);
 --   * with `groundLag = n` it still says it stands for n frames after a take-off (FloorMaterial lags);
 --   * it stays grounded while a floor lies under a point within 0.75 studs of its centre, so it can take off
---     up to 0.75 past an edge and not from 1.0 (F11);
+--     up to 0.75 past an edge and not from 1.0; faster than WalkSpeed 16 that reach grows, to 1.69 at 24 (F11);
 --   * it steps up 2.0 by walking (the mover's stepHeight) and stops at more (F4);
 --   * in the air its horizontal speed moves toward the move at the mover's air acceleration (F3);
---   * it lands on a floor whose top its feet cross when the floor lies within (overhang - 0.2) studs ahead of its
---     centre, and ends up standing there: the measured overhang is how far the real character reaches (F11);
+--   * it lands on a floor whose top its feet cross when the floor lies within (overhang + 0.55 - that reach)
+--     studs ahead of its centre, and ends up standing there: the measured overhang is how far the real
+--     character reaches, take-off and landing together (F11);
 --   * a ceiling stops its rise, bounces it down at 0.4 of the speed it hit with and leaves 0.125 of its
 --     horizontal speed (F12); a wall stops its horizontal move;
 --   * touching a hazard sets its health to 0.
@@ -35,6 +36,11 @@ local PROBES = {
 	v(-0.53, 0, 0.53),
 	v(-0.53, 0, -0.53),
 }
+
+-- how far past an edge the centre still stands: 0.75, growing with the speed over 16 to 1.69 at 24 (F11)
+local function groundReach(m): number
+	return GROUND_REACH + 0.1175 * math.max(0, m.walkSpeed - 16)
+end
 
 function FakeBody.new(world, m, pos, seed)
 	return setmetatable({
@@ -134,8 +140,9 @@ local function step(b, cmd, h: number)
 			else
 				-- no floor under the centre: does one still lie within reach at this height?
 				local held = nil
+				local scale = groundReach(m) / GROUND_REACH
 				for _, p in PROBES do
-					held = held or floorAt(b, x + p.x, z + p.z, pos.y, 0.2, 0.3)
+					held = held or floorAt(b, x + p.x * scale, z + p.z * scale, pos.y, 0.2, 0.3)
 				end
 				if not clearBody(b, x, pos.y, z, true) then
 					b.vel = v(0, 0, 0)
@@ -183,7 +190,7 @@ local function step(b, cmd, h: number)
 	end
 	if feet1 < feet0 then
 		-- a floor whose top the feet cross, under the centre or within reach ahead of it
-		local reach = math.max(0, m.overhang - 0.2)
+		local reach = math.max(0, m.overhang + 0.55 - groundReach(m))
 		local ahead = if vector.magnitude(hv) > 1e-6 then hv / vector.magnitude(hv) else b.facing
 		local s = 0
 		while true do

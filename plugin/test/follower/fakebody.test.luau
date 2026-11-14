@@ -97,6 +97,34 @@ check("... and not 12.0", jumpFrom(course(12.0), 0.2).landedOn ~= "Workspace.Obb
 check("a 6-stud gap is cleared with room", jumpFrom(course(6), 0.2).landedOn == "Workspace.Obby.B")
 check("no jump once the centre is 1.0 past the edge", jumpFrom(course(6), 1.0).jumped == false)
 
+-- F11 at WalkSpeed 24: the body still stands 1.69 past the edge (0.75 at 16), and clears 17.5
+do
+	local fast = Mover.new({ walkSpeed = 24 })
+	local function standsAt(x)
+		local w = course(40)
+		local b = FakeBody.new(w, fast, v(-2, 0.5, 0), 1)
+		for _ = 1, 400 do
+			if FakeBody.obs(b).pos.x >= x or not FakeBody.obs(b).grounded then
+				break
+			end
+			FakeBody.apply(b, { move = FWD, jump = false }, 0.002)
+		end
+		return FakeBody.obs(b).grounded
+	end
+	check("at WalkSpeed 24 it still stands 1.6 past the edge", standsAt(1.6))
+	check("... and not 1.8 past it", not standsAt(1.8))
+	check("at WalkSpeed 16 it does not stand 0.9 past the edge", (function()
+		local b = FakeBody.new(course(40), m, v(-2, 0.5, 0), 1)
+		for _ = 1, 400 do
+			if FakeBody.obs(b).pos.x >= 0.9 or not FakeBody.obs(b).grounded then
+				break
+			end
+			FakeBody.apply(b, { move = FWD, jump = false }, 0.002)
+		end
+		return not FakeBody.obs(b).grounded
+	end)())
+end
+
 -- F4: steps
 do
 	local function stepUp(h)
