@@ -124,7 +124,7 @@ Today `Arc.check` retries a blocked jump at `v0 * sqrt(f)` for `f` in `LOWER`. T
 ```lua
 -- physics.test.luau (default mover: JumpHeight 7.2, gravity 196.2; v0 = 53.15)
 local t = Physics.airtimeCapped(m, 0, 5.4) -- the ceiling leaves 75 % of the rise
-check("capped airtime at 75 %: up at full speed, down from rest", math.abs(t - 0.382) < 0.004, t)
+check("capped airtime at 75 %: up at full speed, down from rest", math.abs(t - 0.370) < 0.004, t)
 check("an uncapped jump's airtime is the plain one", math.abs(Physics.airtimeCapped(m, 0, 7.2) - Physics.airtime(m, 0)) < 1e-6)
 check("a landing above the cap is impossible", Physics.airtimeCapped(m, 6, 5.4) == nil)
 check("the capped limit is shorter than the plain one", Physics.realLimitCapped(m, 0, 5.4) < Physics.realLimit(m, 0))
@@ -474,7 +474,7 @@ git commit -m "feat(follower): the followed run's report and its sentences"
   - `handlers.run_script_in_play_mode` takes an internal `inject: (() -> ())?`, called right after its first `clearRunLeftovers()`. `clearRunLeftovers` also removes ReplicatedStorage children named `__MCP_Pkg_...`.
 
 How one run goes:
-1. Edit side (`route_walk`): resolve `goal`, `start`, `course` as `route_plan` does; refuse a `timeout` outside 1 to 300 (default 60); collect the hazards only scripts reveal with the Edit-mode reader.
+1. Edit side (`route_walk`): the `pre-playtest` checkpoint and the "a test is running" refusal come with `run_script_in_play_mode`, which it calls. Resolve `goal`, `start`, `course` as `route_plan` does; refuse a `timeout` outside 1 to 300 (default 60); collect the hazards only scripts reveal with the Edit-mode reader.
 2. `inject` builds `ReplicatedStorage.__MCP_Pkg_<nonce>`: Folders `pathfinder` and `follower` (ModuleScripts from the embedded sources, requires rewritten to `script.Parent.Name` and `script.Parent.Parent.pathfinder.Name`), `refs` (ObjectValues: `Goal`, `Start`, `Course1..n`, `Hazard1..n`), and a StringValue `Request` (JSON: points, timeout, agent, plan_agent).
 3. The run's server code waits up to 15 s for the player's character; places it standing on `start` when given; applies `agent` (bench: WalkSpeed, JumpHeight or JumpPower on the Humanoid, `Workspace.Gravity`); asks for the area around the goal with `RequestStreamAroundAsync`; creates the RemoteEvent `Report` in the package; signals the client; waits `timeout + 20` s for the report; returns it.
 4. The client (`client_code` is one line: `require(pkg.follower.Client).run(pkg)`): `Live.read`; a ControllerManager ends with `Report.notAttempted("controller")`; a `Goal` ref that is nil ends with `goal_not_loaded`; `RobloxWorld.new({ group, hazards, ignore = { character }, yieldAfter = 0.008 })`; `Pathfinder.plan` with a budget of `min(20, timeout / 3)` s (with `plan_agent`'s numbers when given, else the live ones); not reachable ends with `not_reachable`; the default controls off (`PlayerModule:GetControls():Disable()`); each `RunService.PreSimulation` frame: `Obs` from the root, `Follow.step`, `Humanoid:Move(cmd.move)`, the jump; on the outcome, `Live.read` again for `changed`, `Report.followed`, sent in one RemoteEvent call as JSON.
@@ -511,8 +511,8 @@ git commit -m "feat(plugin): route_walk runs the planner and the follower on the
 ### Task 10: `playtest walk` on the server
 
 **Files:**
-- Modify: `server/lib/actions.mjs` (the `walk` case, near line 560), `server/lib/effects.mjs`, `server/lib/helpers.mjs` (the timeout budgets), `server/tools.mjs` (the playtest tool's text and schema)
-- Test: `server/test/actions.test.mjs`, `server/test/tools.test.mjs`
+- Modify: `server/lib/actions.mjs` (the `walk` case, near line 560), `server/lib/effects.mjs`, `server/lib/helpers.mjs` (`toolTimeoutMs`), `server/tools.mjs` (the playtest tool's text and schema)
+- Test: `server/test/actions.test.mjs`, `server/test/helpers.test.mjs`, `server/test/effects.test.mjs`, `server/test/tools.test.mjs`
 
 **Interfaces:**
 - Consumes: `route_walk`'s payload (Task 9).
@@ -521,29 +521,36 @@ git commit -m "feat(plugin): route_walk runs the planner and the follower on the
 - [ ] **Step 1: Write the failing tests**
 
 ```js
-test("playtest walk sends route_walk with a path goal, default timeout 60", async () => {
-  assert.deepEqual(await sent("playtest", { action: "walk", goal: "Workspace.Obby.Finish" }), ["route_walk", { goal: "Workspace.Obby.Finish", timeout: 60 }]);
+// actions.test.mjs: in CASES.playtest, the walk entry becomes
+walk: [{ goal: "Workspace.Obby.Finish" }, "plugin:route_walk"],
+
+test("playtest walk: a path goal, default timeout 60", () => {
+  assert.deepEqual(translate("playtest", { action: "walk", goal: "Workspace.Obby.Finish" }), { kind: "plugin", command: "route_walk", payload: { goal: "Workspace.Obby.Finish", timeout: 60 } });
 });
-test("engine npc keeps the old walk", async () => {
-  assert.deepEqual(await sent("playtest", { action: "walk", engine: "npc", start: [0, 3, 0], goal: [9, 3, 0] }), ["npc_walk_path", { start: [0, 3, 0], goal: [9, 3, 0], timeout: 30 }]);
+test("playtest walk: engine npc keeps the old walk", () => {
+  assert.deepEqual(translate("playtest", { action: "walk", engine: "npc", start: [0, 3, 0], goal: [9, 3, 0] }), { kind: "plugin", command: "npc_walk_path", payload: { start: [0, 3, 0], goal: [9, 3, 0], timeout: 30 } });
 });
-test("walk without a goal names what is missing", async () => {
-  assert.match(await errorOf("playtest", { action: "walk" }), /walk.*`goal`/);
+test("playtest walk: bench arguments pass only with ROBLOX_MCP_BENCH=1", () => {
+  assert.equal("runs" in translate("playtest", { action: "walk", goal: "Workspace.A", runs: [] }).payload, false);
 });
-test("bench arguments pass only with ROBLOX_MCP_BENCH=1", async () => {
-  assert.equal("runs" in (await sent("playtest", { action: "walk", goal: "Workspace.A", runs: [] }))[1], false);
+
+// helpers.test.mjs
+test("toolTimeoutMs: route_walk -> timeout + 45 s (start, spawn, plan, report) + 15 s slack", () => {
+  assert.equal(toolTimeoutMs("route_walk", { timeout: 60 }), 120_000);
+  assert.equal(toolTimeoutMs("route_walk", {}), 120_000);
 });
-test("route_walk's HTTP budget covers the timeout, the start and the report", () => {
-  assert.equal(budgetOf("route_walk", { timeout: 60 }), (60 + 45) * 1000 + SLACK_MS);
-});
+
+// effects.test.mjs
+assert.deepEqual(classify("route_walk", { goal: "Workspace.A" }).effect, "play_run");
 ```
 
+A `walk` with no `goal` answers the way a missing argument does today (`missing("playtest", "walk", "`goal`")`); add its case beside the file's other missing-argument cases.
 `tools.test.mjs` already holds the budgets ("tool descriptions stay within a sane size budget"): it must still pass.
 
 - [ ] **Step 2: Run to make sure they fail**
 
-Run (from `server/`): `node --test test/actions.test.mjs`
-Expected: FAIL: `walk` asks for `start` and `goal`.
+Run (from `server/`): `node --test test/actions.test.mjs test/helpers.test.mjs test/effects.test.mjs`
+Expected: FAIL: `walk` goes to `npc_walk_path`; `route_walk` has no budget and no effect.
 
 - [ ] **Step 3: Implement.** `effects.mjs`: `route_walk: { effect: "play_run" }`. The walk line of the playtest description is rewritten in place to say: Edit mode only; the real player character in its own Play test; plans, then follows with walk, step, drop and jump; returns `reached`, the sentence, each move's result, the failed move with its spot; doesn't climb, swim or use moving things yet (`engine: "npc"` for the old PathfindingService walk).
 
