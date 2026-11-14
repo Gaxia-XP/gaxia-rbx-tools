@@ -6072,10 +6072,12 @@ local function one(pkg: Instance, run: any): { [string]: any }
 	local dt = 0
 	while true do
 		local alive = root.Parent ~= nil and humanoid.Parent ~= nil
+		local state = humanoid:GetState()
 		local obs: Follow.Obs = {
 			pos = (root.Position - Vector3.new(0, standing, 0)) :: any,
 			vel = root.AssemblyLinearVelocity :: any,
-			grounded = humanoid.FloorMaterial ~= Enum.Material.Air,
+			-- FloorMaterial lags a take-off by a frame or two; the state doesn't
+			grounded = humanoid.FloorMaterial ~= Enum.Material.Air and state ~= Enum.HumanoidStateType.Jumping and state ~= Enum.HumanoidStateType.Freefall,
 			health = if alive then humanoid.Health else 0,
 		}
 		local cmd = Follow.step(follow, obs, dt)
@@ -6144,11 +6146,12 @@ return Client
 -- A walk segment is followed leg by leg (its points with the straight runs joined), aiming a little ahead on
 -- the leg, slower before a sharp turn and, before a take-off, at the jump's planned speed.
 --
--- A jump: run up along the line through the take-off point; command the jump early enough that the longest
--- frame seen lately can't carry the centre past where it still stands (a jump takes effect a frame after its
--- command, M0), slowing that last frame if it must; in the air, steer at the speed that reaches the landing
--- point in the planned time left, so a short jump brakes and a long one runs flat out; stand still for a frame
--- after landing. A drop is the same without the jump.
+-- A jump: run up along the line through the take-off point. The best take-offs have the centre 0 to 0.5 studs
+-- past the edge, and the body stands to 0.75 (F11); a frame carries it 0.3 to 1.2 studs at WalkSpeed 16. So
+-- the last frames before the edge are walked no faster than keeps the longest frame seen lately inside that
+-- window, and the jump is commanded on the first frame inside it. In the air, steer at the speed that reaches
+-- the landing point in the planned time left, so a short jump brakes and a long one runs flat out; stand
+-- still for a frame after landing. A drop is the same without the jump.
 --
 -- A run ends when the character stands at the goal ("reached"), or: its health is 0 ("died"); it is more than
 -- FELL studs under the segment's lowest floor ("fell"); it has moved less than a stud in STUCK seconds
@@ -6178,10 +6181,11 @@ export type SegmentLog = {
 	result: "done" | "fell" | "stuck" | "died" | "timeout",
 	time: number,
 	takeoff: number?, -- a jump: the centre's offset past the take-off edge on the jump's frame
+	speed: number?, -- ... and its horizontal speed then
 	miss: number?, -- a jump or a drop: the flat distance from the planned landing
 }
--- frame: the expected frame time (default 0.03 s, a background Studio); lag: the frames between a jump command
--- and the jump (default 1, M0)
+-- frame: the expected frame time (default 0.03 s, a background Studio); lag: the frames between a jump's command
+-- and the jump (default 0: in Studio ChangeState(Jumping) jumps at once)
 export type Options = { timeout: number, goal: vector, goalRadius: number, frame: number?, lag: number? }
 
 type Leg = { a: vector, dir: vector, len: number } -- flat
@@ -6197,11 +6201,15 @@ export type Follow = {
 	leg: number,
 	t: number, -- seconds since the first step
 	segT: number, -- when the current segment began
-	worst: number, -- the longest frame seen lately
+	worst: number, -- the longest of the last FRAMES frames (2.5 expected frames until a few have been seen)
+	frames: { number },
+	frameAt: number,
 	airT: number, -- seconds in the air on this jump or drop
 	launchT: number, -- when the jump was commanded
 	takeoff: number?, -- the centre's offset past the edge, last seen standing after the command
+	speed: number?, -- the horizontal speed then
 	miss: number?,
+	wasAir: boolean, -- the character has been seen off the ground on this jump or drop
 	anchor: vector?, -- where the character last was a stud from its previous anchor, and when
 	anchorT: number,
 	log: { SegmentLog },
@@ -6212,10 +6220,13 @@ local LOOK = 1.0 -- how far ahead on a leg the walk aims
 local REACH = 0.35 -- a leg's end counts as reached this close to it
 local TURN = 0.9 -- legs whose directions' dot is under this meet at a sharp turn
 local APPROACH = 2 -- studs before a take-off walked at the jump's planned speed
-local TAKEOFF_MAX = 0.6 -- the centre's offset past the edge a take-off must not pass (it stands to 0.75, F11)
+local TAKEOFF_MIN = 0 -- the centre's offset past the edge a take-off is wanted between (F11: 0 to 0.5 is best,
+local TAKEOFF_MAX = 0.6 -- and the body stands to 0.75)
 local ALIGNED = 0.75 -- a jump is commanded only this close to its line
 local FELL = 3 -- studs under the segment's lowest floor
 local STUCK = 3 -- seconds without a stud of movement
+local FRAMES = 45 -- the frames the longest recent frame is taken from (about 1.5 s)
+local FRAMES_MIN = 12 -- before this many frames, the longest is assumed (2.5 expected frames)
 local STILL: Cmd = { move = vector.zero, jump = false }
 
 local function flat(p: vector): vector
@@ -6275,7 +6286,7 @@ local function enter(f: Follow)
 		f.leg = 1
 	else
 		f.phase = "run"
-		f.airT, f.takeoff, f.miss = 0, nil, nil
+		f.airT, f.takeoff, f.miss, f.wasAir = 0, nil, nil, false
 	end
 end
 
@@ -6300,10 +6311,14 @@ function Follow.new(track: Track, m: Mover, opts: Options): Follow
 		segT = 0,
 		-- until frames have been seen, expect one 2.5 times the usual (M0: 76 ms against 30)
 		worst = frame * 2.5,
+		frames = {},
+		frameAt = 0,
 		airT = 0,
 		launchT = 0,
 		takeoff = nil,
+		speed = nil,
 		miss = nil,
+		wasAir = false,
 		anchor = nil,
 		anchorT = 0,
 		log = {},
@@ -6374,7 +6389,7 @@ local function runUp(f: Follow, s: Segment, obs: Obs): Cmd
 		f.phase = "air"
 		return { move = dir * approach(m, s), jump = false }
 	end
-	f.takeoff = off
+	f.takeoff, f.speed = off, vector.magnitude(flat(obs.vel))
 	if vector.magnitude(lateral) > ALIGNED then
 		-- beside the line: go to a point on it a stud behind the take-off first
 		local to = flat(s.from or obs.pos) - dir - here
@@ -6385,16 +6400,21 @@ local function runUp(f: Follow, s: Segment, obs: Obs): Cmd
 	if s.kind == "drop" then
 		return { move = steer * (speed / m.walkSpeed), jump = false }
 	end
-	-- the jump takes effect `lag` frames on: command it when one more frame like the longest lately could
-	-- carry the centre past TAKEOFF_MAX, and walk that frame no faster than keeps it inside
-	local ahead = f.worst * (f.opts.lag or 1)
-	if off + speed * ahead >= TAKEOFF_MAX then
-		local now = math.clamp((TAKEOFF_MAX - off) / math.max(ahead, 1e-3), 0, speed)
+	-- The jump happens `lag` frames after its command: between lagMin and lagMax seconds on. Walk no faster
+	-- than lets one more frame like the longest lately, and that lag after it, keep the centre inside
+	-- TAKEOFF_MAX; command the jump on the first frame from which it happens past TAKEOFF_MIN.
+	local lag = f.opts.lag or 0
+	local lagMax, lagMin = lag * f.worst, lag * f.frame * 0.6
+	local room = math.max(0, TAKEOFF_MAX - off)
+	local walkAt = math.min(speed, room / (f.worst + lagMax))
+	if off + walkAt * lagMin >= TAKEOFF_MIN then
 		f.phase = "launch"
 		f.launchT = f.t
+		-- with no lag the jump is now and takes this frame's speed; with one, walk the lag inside the window
+		local now = if lagMax > 0 then math.min(speed, room / lagMax) else speed
 		return { move = steer * (now / m.walkSpeed), jump = true }
 	end
-	return { move = steer * (speed / m.walkSpeed), jump = false }
+	return { move = steer * (walkAt / m.walkSpeed), jump = false }
 end
 
 -- Between the jump's command and the jump: hold the heading at the jump's speed, because the jump happens at
@@ -6403,12 +6423,13 @@ end
 local function launch(f: Follow, s: Segment, obs: Obs): Cmd
 	local m = f.m
 	local dir = s.dir or vector.create(1, 0, 0)
-	if not obs.grounded then
+	-- off the ground, or rising while the floor signal still says it stands (FloorMaterial lags a take-off)
+	if not obs.grounded or obs.vel.y > 2 then
 		f.phase = "air"
 		return { move = dir, jump = false }
 	end
 	local off = vector.dot(flat(obs.pos) - flat(s.edge or s.from or obs.pos), dir)
-	f.takeoff = off
+	f.takeoff, f.speed = off, vector.magnitude(flat(obs.vel))
 	local again = f.t - f.launchT > 3 * f.frame
 	if again then
 		f.launchT = f.t
@@ -6422,7 +6443,10 @@ local function air(f: Follow, s: Segment, obs: Obs, dt: number): Cmd?
 	f.airT += dt
 	local dir = s.dir or vector.create(1, 0, 0)
 	local to = flat(s.to or obs.pos)
-	if obs.grounded and f.airT > 0.05 then
+	-- landed: standing and no longer moving up or down, after having been off the ground (or, if the floor
+	-- signal never dropped, well past the planned airtime)
+	f.wasAir = f.wasAir or not obs.grounded
+	if obs.grounded and math.abs(obs.vel.y) <= 2 and f.airT > 0.05 and (f.wasAir or f.airT > (s.airtime or 0) + 0.3) then
 		f.miss = vector.magnitude(to - flat(obs.pos))
 		return nil
 	end
@@ -6478,6 +6502,7 @@ local function fail(f: Follow, result: "fell" | "stuck" | "died" | "timeout", ob
 			result = result,
 			time = f.t - f.segT,
 			takeoff = if s.kind == "jump" then f.takeoff else nil,
+			speed = if s.kind == "jump" then f.speed else nil,
 		})
 	end
 	f.out = { result = result, segment = math.min(f.seg, #f.track), at = obs.pos, detail = detail }
@@ -6509,7 +6534,17 @@ function Follow.step(f: Follow, obs: Obs, dt: number): Cmd
 		return STILL
 	end
 	f.t += dt
-	f.worst = math.max(f.frame, dt, f.worst - 0.0005)
+	-- the longest of the last FRAMES frames: on a steady machine nothing is slowed for frames that don't come
+	if dt > 0 then
+		f.frameAt = f.frameAt % FRAMES + 1
+		f.frames[f.frameAt] = dt
+		if #f.frames >= FRAMES_MIN then
+			-- a third over the longest seen: the next long frame may be longer still
+			f.worst = math.max(f.frame, 1.3 * math.max(table.unpack(f.frames)))
+		else
+			f.worst = math.max(f.worst, dt)
+		end
+	end
 	-- standing at the goal counts before any watcher (the goal may be the first thing reached)
 	if f.track[f.seg] ~= nil and watch(f, obs) then
 		return STILL
@@ -6548,6 +6583,7 @@ function Follow.step(f: Follow, obs: Obs, dt: number): Cmd
 				result = "done",
 				time = f.t - f.segT,
 				takeoff = if s.kind == "jump" then f.takeoff else nil,
+				speed = if s.kind == "jump" then f.speed else nil,
 				miss = f.miss,
 			})
 		end
@@ -6748,6 +6784,9 @@ function Report.followed(
 			band = if mv then mv.band else nil,
 			result = entry.result,
 			miss = if entry.miss then round1(entry.miss) else nil,
+			-- a jump: the centre's offset past the take-off edge when it jumped (the best take-offs are 0 to 0.5, F11)
+			takeoff = if entry.takeoff then math.round(entry.takeoff * 100) / 100 else nil,
+			takeoff_speed = if entry.speed then round1(entry.speed) else nil,
 		})
 	end
 	rep.moves = moves
@@ -6785,6 +6824,7 @@ function Report.followed(
 		result = outcome.result,
 		at = at,
 		detail = outcome.detail,
+		takeoff = if last and last.takeoff then math.round(last.takeoff * 100) / 100 else nil,
 	}
 	return rep
 end

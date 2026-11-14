@@ -87,10 +87,12 @@ end
 -- fell on a jump; died on a walk
 do
 	local p = plan({ walk("Obby.A", "Obby.B", 4), jump("Obby.B", "Obby.C", 9.2, 10.1, 91, "hard"), walk("Obby.C", "Obby.D", 6) })
-	local log = { { segment = 1, move = 1, result = "done", time = 1 }, { segment = 2, move = 2, result = "fell", time = 2, takeoff = 0.3 } }
+	local log = { { segment = 1, move = 1, result = "done", time = 1 }, { segment = 2, move = 2, result = "fell", time = 2, takeoff = 0.3, speed = 12.34 } }
 	local repF = Report.followed(p, { result = "fell", segment = 2, at = v(31.46, 20.5, 2.04), detail = "5.0 studs under the floor" }, log, 12.3, NUM, NUM, "Obby.Finish")
 	check("fell", repF.summary == "Not reached: fell at Obby.B -> Obby.C (jump, 9.2 of 10.1 studs, 91%) after 12.3 s, at 31.5, 20.5, 2.0.", repF.summary)
 	check("... not reached, but followed", repF.reached == false and repF.followed == true)
+	check("... a jump's take-off speed is in its move", repF.moves[2].takeoff_speed == 12.3, repF.moves[2].takeoff_speed)
+	check("... a jump's take-off offset is in its move and in the failed move", repF.moves[2].takeoff == 0.3 and repF.failed.takeoff == 0.3 and repF.moves[1].takeoff == nil, repF.moves[2].takeoff)
 	check("... the failed move with its spot and detail", repF.failed ~= nil and repF.failed.move == 2 and repF.failed.kind == "jump" and repF.failed.result == "fell" and repF.failed.at[1] == 31.5 and repF.failed.at[3] == 2 and repF.failed.detail == "5.0 studs under the floor")
 	check("... the moves tried, the last one failed", #repF.moves == 2 and repF.moves[2].result == "fell")
 	local log3 = { log[1], { segment = 2, move = 2, result = "done", time = 1, miss = 0.2 }, { segment = 3, move = 3, result = "died", time = 3 } }

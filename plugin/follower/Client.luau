@@ -178,10 +178,12 @@ local function one(pkg: Instance, run: any): { [string]: any }
 	local dt = 0
 	while true do
 		local alive = root.Parent ~= nil and humanoid.Parent ~= nil
+		local state = humanoid:GetState()
 		local obs: Follow.Obs = {
 			pos = (root.Position - Vector3.new(0, standing, 0)) :: any,
 			vel = root.AssemblyLinearVelocity :: any,
-			grounded = humanoid.FloorMaterial ~= Enum.Material.Air,
+			-- FloorMaterial lags a take-off by a frame or two; the state doesn't
+			grounded = humanoid.FloorMaterial ~= Enum.Material.Air and state ~= Enum.HumanoidStateType.Jumping and state ~= Enum.HumanoidStateType.Freefall,
 			health = if alive then humanoid.Health else 0,
 		}
 		local cmd = Follow.step(follow, obs, dt)

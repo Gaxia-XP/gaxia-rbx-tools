@@ -1,5 +1,7 @@
 -- Follow jumps, drops and reaches the goal (plugin/follower/Follow.luau): 20 seeded runs a course, frames of 20
--- to 76 ms, a jump that takes effect a frame after its command.
+-- to 76 ms. A jump takes effect at once, as in Studio (M2a Task 11); the courses near the limit run again with a
+-- jump that takes effect a frame after its command, and with a body that still says it stands for 2 frames
+-- after a take-off (FloorMaterial lags).
 local H = require("../pathfinder/harness")
 local Sim = require("./Sim")
 local Physics = require("../../pathfinder/Physics")
@@ -21,18 +23,21 @@ local function gapCourse(gap, dh, extra)
 		return w, { start = v(-8, 0.5, 0), goal = B }
 	end
 end
-local function runs(course, n)
+local function runs(course, n, extra)
 	local out = {}
 	for seed = 1, n or 20 do
 		local w, o = course()
 		o.seed = seed
+		for k, x in extra or {} do
+			o[k] = x
+		end
 		table.insert(out, Sim.go(w, o))
 	end
 	return out
 end
-local function reached(course)
+local function reached(course, extra)
 	local n, why = 0, nil
-	for _, run in runs(course) do
+	for _, run in runs(course, 20, extra) do
 		if run.outcome and run.outcome.result == "reached" then
 			n += 1
 		else
@@ -41,8 +46,8 @@ local function reached(course)
 	end
 	return n, why
 end
-local function is20(name, course)
-	local n, why = reached(course)
+local function is20(name, course, extra)
+	local n, why = reached(course, extra)
 	check(name, n == 20, `{n} of 20; {why}`)
 end
 
@@ -50,9 +55,15 @@ for _, pct in { 60, 75, 85, 90 } do
 	is20(`a flat gap at {pct} %: 20 of 20 runs land and reach the goal`, gapCourse(LIMIT * pct / 100))
 end
 
--- the take-off: the centre's offset past the edge when the jump happens. A jump takes effect a frame after
--- its command and a frame is 20 to 76 ms, so the follower commands early: never past 0.7 (the body would
--- no longer stand), and no more than 0.75 before the edge
+for _, pct in { 85, 90 } do
+	is20(`a flat gap at {pct} %, a jump a frame after its command: 20 of 20`, gapCourse(LIMIT * pct / 100), { lag = 1 })
+	is20(`a flat gap at {pct} %, a body that says it stands 2 frames after take-off: 20 of 20`, gapCourse(LIMIT * pct / 100), { groundLag = 2 })
+end
+is20("a flat gap at 95 %: 20 of 20 when the jump takes effect at once", gapCourse(LIMIT * 0.95))
+
+-- the take-off: the centre's offset past the edge when the jump happens. The best take-offs are 0 to 0.5 past
+-- the edge and the body stands to 0.75 (F11). A frame is 20 to 76 ms (0.3 to 1.2 studs at 16), so the follower
+-- slows the last frame before the edge to land its next one inside the window
 do
 	local lo, hi, n = math.huge, -math.huge, 0
 	for _, run in runs(gapCourse(LIMIT * 0.9)) do
@@ -63,7 +74,44 @@ do
 		end
 	end
 	check("at 90 % every jump's take-off is logged", n == 20, n)
-	check("... between -0.75 and +0.7 past the edge", lo >= -0.75 and hi <= 0.7, `{lo} {hi}`)
+	check("... between -0.05 and +0.7 past the edge", lo >= -0.05 and hi <= 0.7, `{lo} {hi}`)
+	lo, hi = math.huge, -math.huge
+	for _, run in runs(gapCourse(LIMIT * 0.9), 20, { lag = 1 }) do
+		for _, entry in run.log do
+			if entry.takeoff then
+				lo, hi = math.min(lo, entry.takeoff), math.max(hi, entry.takeoff)
+			end
+		end
+	end
+	check("... and with a jump a frame after its command, between -0.5 and +0.7", lo >= -0.5 and hi <= 0.7, `{lo} {hi}`)
+end
+
+-- with steady frames (20 ms each) nothing needs slowing: the take-off is at full speed, inside the window
+do
+	local w, o = gapCourse(LIMIT * 0.95)()
+	o.frame = 0.02
+	local run = Sim.go(w, o)
+	local speed, off = 0, nil
+	for i = 2, #run.samples do
+		if run.samples[i - 1].grounded and not run.samples[i].grounded then
+			speed, off = vector.magnitude(v(run.samples[i - 1].vel.x, 0, run.samples[i - 1].vel.z)), run.samples[i - 1].pos.x
+			break
+		end
+	end
+	check("steady frames: the 95 % gap is reached", run.outcome ~= nil and run.outcome.result == "reached", run.outcome and run.outcome.result)
+	check("... taking off at full speed", speed >= 15.9, speed)
+	check("... 0 to 0.7 past the edge", off ~= nil and off >= 0 and off <= 0.7, off)
+end
+
+-- a body that says it stands for 2 frames after a take-off isn't taken as landed: the landing is where planned
+do
+	local worst = 0
+	for _, run in runs(gapCourse(LIMIT * 0.6), 20, { groundLag = 2 }) do
+		for _, entry in run.log do
+			worst = math.max(worst, entry.miss or 0)
+		end
+	end
+	check("with a lagging floor signal the landing is still within 2 studs of the plan", worst <= 2, worst)
 end
 
 is20("a ledge at 90 % of the rise: 20 of 20", gapCourse(3, Physics.rise(m) * 0.9))

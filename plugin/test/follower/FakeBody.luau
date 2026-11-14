@@ -1,9 +1,10 @@
 -- FakeBody: a character for the follower's CLI tests. It moves on a FakeWorld the way M0 and M2a measured the
 -- real one (docs/superpowers/notes/2026-11-09-pathfinding-facts.md):
 --   * on the ground its speed is WalkSpeed x the move's magnitude, from the first frame, and 0 with no move (F2);
---   * a jump command takes effect at the start of the next frame (M0: a jump trigger lags a frame), and only
---     if the body is grounded then, at the mover's jump speed (F3); a command given in the air does nothing (it
---     is counted in `airJumps`), and one the body left the ground before is lost (`lostJumps`);
+--   * a jump command takes effect at once when the body is grounded, at the mover's jump speed (F3; seen in
+--     Studio in M2a Task 11). With `lag = 1` it takes effect at the start of the next frame instead, if the body
+--     still stands then (else it is lost: `lostJumps`). A command given in the air does nothing (`airJumps`);
+--   * with `groundLag = n` it still says it stands for n frames after a take-off (FloorMaterial lags);
 --   * it stays grounded while a floor lies under a point within 0.75 studs of its centre, so it can take off
 --     up to 0.75 past an edge and not from 1.0 (F11);
 --   * it steps up 2.0 by walking (the mover's stepHeight) and stops at more (F4);
@@ -49,6 +50,9 @@ function FakeBody.new(world, m, pos, seed)
 		airJumps = 0,
 		lostJumps = 0,
 		pending = false,
+		lag = 0,
+		groundLag = 0,
+		sinceTakeoff = math.huge,
 		floor = nil,
 		facing = v(1, 0, 0),
 	}, FakeBody)
@@ -67,7 +71,7 @@ function FakeBody.frame(b): number
 end
 
 function FakeBody.obs(b)
-	return { pos = b.pos, vel = b.vel, grounded = b.grounded, health = b.health }
+	return { pos = b.pos, vel = b.vel, grounded = b.grounded or b.sinceTakeoff <= b.groundLag, health = b.health }
 end
 
 -- The path of the floor it stands on; nil in the air.
@@ -206,19 +210,22 @@ end
 
 -- Moves the body by one frame of `dt` seconds under `cmd` ({ move, jump }).
 function FakeBody.apply(b, cmd, dt: number)
-	-- the jump commanded on the frame before happens now, if the body still stands
+	-- with a lag, the jump commanded on the frame before happens now, if the body still stands
 	local jumpNow = b.pending and b.grounded and b.health > 0
 	if b.pending and not jumpNow then
 		b.lostJumps += 1
 	end
 	b.pending = false
 	if cmd.jump then
-		if b.grounded and not jumpNow then
+		if not b.grounded or jumpNow then
+			b.airJumps += 1
+		elseif b.lag > 0 then
 			b.pending = true
 		else
-			b.airJumps += 1
+			jumpNow = b.health > 0
 		end
 	end
+	b.sinceTakeoff = if jumpNow then 1 else b.sinceTakeoff + 1
 	local t = 0
 	local first = true
 	while t < dt - 1e-9 do

@@ -55,10 +55,24 @@ end
 -- F3: a jump rises JumpHeight and takes the formula's airtime
 do
 	local b = FakeBody.new(course(6), m, v(-6, 0.5, 0), 1)
-	-- the jump happens on the frame after its command
+	-- with lag 1 the jump happens on the frame after its command; with lag 0 (the default, as Studio) at once
+	b.lag = 1
 	FakeBody.apply(b, { move = v(0, 0, 0), jump = true }, 0.01)
-	check("a jump takes effect a frame after its command", FakeBody.obs(b).grounded and b.jumps == 0)
+	check("lag 1: a jump takes effect a frame after its command", FakeBody.obs(b).grounded and b.jumps == 0)
 	FakeBody.apply(b, STILL, 0.01)
+	do
+		local c = FakeBody.new(course(6), m, v(-6, 0.5, 0), 1)
+		FakeBody.apply(c, { move = v(0, 0, 0), jump = true }, 0.01)
+		check("lag 0: a jump takes effect at once", c.jumps == 1 and not FakeBody.obs(c).grounded)
+		local d = FakeBody.new(course(6), m, v(-6, 0.5, 0), 1)
+		d.groundLag = 2
+		FakeBody.apply(d, { move = v(0, 0, 0), jump = true }, 0.01)
+		local first = FakeBody.obs(d).grounded
+		FakeBody.apply(d, STILL, 0.01)
+		local second = FakeBody.obs(d).grounded
+		FakeBody.apply(d, STILL, 0.01)
+		check("groundLag 2: it still says it stands for 2 frames after the take-off", first and second and not FakeBody.obs(d).grounded and FakeBody.obs(d).vel.y > 0)
+	end
 	local top, t = 0, 0.01
 	while not FakeBody.obs(b).grounded and t < 3 do
 		FakeBody.apply(b, STILL, 0.01)
@@ -69,6 +83,7 @@ do
 	check("... in 0.54 s", near(t, 0.542, 0.02), t)
 	check("a jump command in the air does nothing, and is counted", (function()
 		local c = FakeBody.new(course(6), m, v(-6, 0.5, 0), 1)
+		c.lag = 1
 		FakeBody.apply(c, { move = v(0, 0, 0), jump = true }, 0.01)
 		FakeBody.apply(c, { move = v(0, 0, 0), jump = true }, 0.01)
 		FakeBody.apply(c, { move = v(0, 0, 0), jump = true }, 0.01)

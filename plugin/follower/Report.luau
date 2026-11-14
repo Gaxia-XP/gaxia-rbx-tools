@@ -114,6 +114,9 @@ function Report.followed(
 			band = if mv then mv.band else nil,
 			result = entry.result,
 			miss = if entry.miss then round1(entry.miss) else nil,
+			-- a jump: the centre's offset past the take-off edge when it jumped (the best take-offs are 0 to 0.5, F11)
+			takeoff = if entry.takeoff then math.round(entry.takeoff * 100) / 100 else nil,
+			takeoff_speed = if entry.speed then round1(entry.speed) else nil,
 		})
 	end
 	rep.moves = moves
@@ -151,6 +154,7 @@ function Report.followed(
 		result = outcome.result,
 		at = at,
 		detail = outcome.detail,
+		takeoff = if last and last.takeoff then math.round(last.takeoff * 100) / 100 else nil,
 	}
 	return rep
 end

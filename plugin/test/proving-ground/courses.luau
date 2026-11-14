@@ -56,7 +56,8 @@ local function numbers(agent)
 	if a.jump_height then
 		usePower, height = false, a.jump_height
 	end
-	local v0 = if usePower then power else math.sqrt(2 * g * height)
+	-- with UseJumpPower the take-off speed is 1.058 x JumpPower + 0.5 (F13)
+	local v0 = if usePower then (if power > 0 then 1.058 * power + 0.5 else 0) else math.sqrt(2 * g * height)
 	local overhang = math.max(0, OVERHANG16 + (OVERHANG24 - OVERHANG16) * (walk - 16) / 8)
 	-- the travel formula: the centre's travel to land dh up, t = (v0 + sqrt(v0^2 - 2 g dh)) / g
 	local function travel(dh)
@@ -289,14 +290,25 @@ do
 	pad(c, "Goal", Vector3.new(19.32 * math.cos(a11), 33, 19.32 * math.sin(a11)))
 end
 
--- 5. a ceiling over a jump (a lower jump fits under it) and one too low
+-- 5. a ceiling over a jump: the full jump is cut short under it (F12: the rise stops at the clearance, 9 less
+-- the body's 4, the body bounces down and loses most of its speed), so a short gap is made and a 6 gap is
+-- not; and a ceiling too low for any jump
 do
 	local c = course("ceiling_low_jump", {
 		expect = "reachable",
-		note = "a 6 gap under a beam whose underside is 9 above the floors (a full jump's head reaches 11.2)",
+		note = "a 2.5 gap under a beam whose underside is 9 above the floors: the jump is cut short at a rise of 5",
+	})
+	gapCourse(c, 2.5)
+	block(c, "Beam", Vector3.new(1.25, 9.5, 0), Vector3.new(8.5, 1, 10))
+end
+do
+	local c = course("ceiling_cut_short", {
+		expect = "impossible",
+		blocker = "under",
+		note = "a 6 gap under the same beam: too far for a jump cut short",
 	})
 	gapCourse(c, 6)
-	block(c, "Beam", Vector3.new(3, 9.5, 0), Vector3.new(6, 1, 10))
+	block(c, "Beam", Vector3.new(3, 9.5, 0), Vector3.new(12, 1, 10))
 end
 do
 	local c = course("ceiling_too_low", {

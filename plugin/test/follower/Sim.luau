@@ -37,14 +37,18 @@ function Sim.plan(w, o)
 	return r, track, goalPoint, radius
 end
 
--- Follows `track` from `start` (a point at the feet). o = { seed?, timeout?, mover?, before? (called with the
+-- Follows `track` from `start` (a point at the feet). o = { seed?, timeout?, mover?, lag? (frames between a jump's
+-- command and the jump, for the body and the follower both; default 0), groundLag? (frames the body still says
+-- it stands after a take-off), frame? (every frame this long, instead of the seeded 20 to 76 ms), before? (called with the
 -- body, the follow and the elapsed time before every frame), cap? (simulated seconds, default 120) }.
 -- Returns { outcome?, time, log, body, samples = { { t, pos, vel, grounded, floor } }, follow }.
 function Sim.run(w, track, start, goalPoint, radius, o)
 	o = o or {}
 	local m = o.mover or Sim.m
 	local body = FakeBody.new(w, m, start, o.seed or 1)
-	local f = Follow.new(track, m, { timeout = o.timeout or 60, goal = goalPoint, goalRadius = radius })
+	body.lag = o.lag or 0
+	body.groundLag = o.groundLag or 0
+	local f = Follow.new(track, m, { timeout = o.timeout or 60, goal = goalPoint, goalRadius = radius, lag = o.lag })
 	local t, dt = 0, 0
 	local samples = {}
 	local outcome = nil
@@ -59,7 +63,7 @@ function Sim.run(w, track, start, goalPoint, radius, o)
 		if outcome then
 			break
 		end
-		dt = FakeBody.frame(body)
+		dt = o.frame or FakeBody.frame(body)
 		FakeBody.apply(body, cmd, dt)
 		t += dt
 	end

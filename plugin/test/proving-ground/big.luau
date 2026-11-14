@@ -30,8 +30,9 @@ local HOUSE_COLORS = {
 -- the real limit, flat (the travel formula at dh = 0, plus the overhang)
 local walk = StarterPlayer.CharacterWalkSpeed
 local g = workspace.Gravity
+-- with UseJumpPower the take-off speed is 1.058 x JumpPower + 0.5 (F13)
 local v0 = if StarterPlayer.CharacterUseJumpPower
-	then StarterPlayer.CharacterJumpPower
+	then 1.058 * StarterPlayer.CharacterJumpPower + 0.5
 	else math.sqrt(2 * g * StarterPlayer.CharacterJumpHeight)
 local limit = walk * 2 * v0 / g + math.max(0, OVERHANG16 + (OVERHANG24 - OVERHANG16) * (walk - 16) / 8)
 
