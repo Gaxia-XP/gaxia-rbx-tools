@@ -11,6 +11,10 @@
 -- command, M0), slowing that last frame if it must; in the air, steer at the speed that reaches the landing
 -- point in the planned time left, so a short jump brakes and a long one runs flat out; stand still for a frame
 -- after landing. A drop is the same without the jump.
+--
+-- A run ends when the character stands at the goal ("reached"), or: its health is 0 ("died"); it is more than
+-- FELL studs under the segment's lowest floor ("fell"); it has moved less than a stud in STUCK seconds
+-- ("stuck"); or the timeout has passed ("timeout"). The outcome carries the segment and the spot.
 local Route = require("../pathfinder/Route")
 local Mover = require("../pathfinder/Mover")
 
@@ -60,6 +64,8 @@ export type Follow = {
 	launchT: number, -- when the jump was commanded
 	takeoff: number?, -- the centre's offset past the edge, last seen standing after the command
 	miss: number?,
+	anchor: vector?, -- where the character last was a stud from its previous anchor, and when
+	anchorT: number,
 	log: { SegmentLog },
 	out: Outcome?,
 }
@@ -70,6 +76,8 @@ local TURN = 0.9 -- legs whose directions' dot is under this meet at a sharp tur
 local APPROACH = 2 -- studs before a take-off walked at the jump's planned speed
 local TAKEOFF_MAX = 0.6 -- the centre's offset past the edge a take-off must not pass (it stands to 0.75, F11)
 local ALIGNED = 0.75 -- a jump is commanded only this close to its line
+local FELL = 3 -- studs under the segment's lowest floor
+local STUCK = 3 -- seconds without a stud of movement
 local STILL: Cmd = { move = vector.zero, jump = false }
 
 local function flat(p: vector): vector
@@ -158,6 +166,8 @@ function Follow.new(track: Track, m: Mover, opts: Options): Follow
 		launchT = 0,
 		takeoff = nil,
 		miss = nil,
+		anchor = nil,
+		anchorT = 0,
 		log = {},
 		out = nil,
 	}
@@ -300,6 +310,57 @@ local function final(f: Follow, obs: Obs): Cmd
 	return { move = unit(to) * (if dist < 1 then 0.5 else 1), jump = false }
 end
 
+-- The lowest floor of the segment the character is on (the goal's height once every segment is done).
+local function lowest(f: Follow): number
+	local s = f.track[f.seg]
+	if s == nil then
+		return f.opts.goal.y
+	end
+	local low = math.huge
+	for _, p in s.points or {} do
+		low = math.min(low, p.y)
+	end
+	local from, to = s.from, s.to
+	if from and to then
+		low = math.min(low, from.y, to.y)
+	end
+	return if low == math.huge then f.opts.goal.y else low
+end
+
+-- Ends the run: the outcome, and the segment's entry in the log.
+local function fail(f: Follow, result: "fell" | "stuck" | "died" | "timeout", obs: Obs, detail: string)
+	local s = f.track[f.seg]
+	if s then
+		table.insert(f.log, {
+			segment = f.seg,
+			move = s.move,
+			result = result,
+			time = f.t - f.segT,
+			takeoff = if s.kind == "jump" then f.takeoff else nil,
+		})
+	end
+	f.out = { result = result, segment = math.min(f.seg, #f.track), at = obs.pos, detail = detail }
+end
+
+-- The watchers; true when one ended the run.
+local function watch(f: Follow, obs: Obs): boolean
+	if obs.health <= 0 then
+		fail(f, "died", obs, "its health is 0")
+	elseif f.t >= f.opts.timeout then
+		fail(f, "timeout", obs, string.format("the %g s timeout passed", f.opts.timeout))
+	elseif obs.pos.y < lowest(f) - FELL then
+		fail(f, "fell", obs, string.format("%.1f studs under the floor", lowest(f) - obs.pos.y))
+	else
+		local anchor = f.anchor
+		if anchor == nil or vector.magnitude(obs.pos - anchor) >= 1 then
+			f.anchor, f.anchorT = obs.pos, f.t
+		elseif f.t - f.anchorT >= STUCK then
+			fail(f, "stuck", obs, string.format("less than a stud of movement in %d s", STUCK))
+		end
+	end
+	return f.out ~= nil
+end
+
 -- One frame: what the controls should do, given what the character is doing. `dt` is the time since the
 -- previous step (0 on the first).
 function Follow.step(f: Follow, obs: Obs, dt: number): Cmd
@@ -308,11 +369,19 @@ function Follow.step(f: Follow, obs: Obs, dt: number): Cmd
 	end
 	f.t += dt
 	f.worst = math.max(f.frame, dt, f.worst - 0.0005)
+	-- standing at the goal counts before any watcher (the goal may be the first thing reached)
+	if f.track[f.seg] ~= nil and watch(f, obs) then
+		return STILL
+	end
 	-- a segment may end on the frame the next one's first command is due, so loop over those
 	for _ = 1, #f.track + 1 do
 		local s = f.track[f.seg]
 		if f.phase == "final" or s == nil then
-			return final(f, obs)
+			local cmd = final(f, obs)
+			if f.out == nil then
+				watch(f, obs)
+			end
+			return if f.out then STILL else cmd
 		elseif f.phase == "walk" then
 			local cmd = walk(f, obs)
 			if cmd then
