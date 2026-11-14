@@ -6,7 +6,7 @@
 local Physics = {}
 
 -- The numbers Physics reads. Mover.Mover has all of them (types are structural, so no require).
-type M = { walkSpeed: number, jumpSpeed: number, gravity: number, overhang: number, ledgeBonus: number }
+type M = { walkSpeed: number, jumpSpeed: number, gravity: number, overhang: number, ledgeBonus: number, airAccel: number }
 
 export type Band = "safe" | "hard" | "impossible"
 
@@ -46,6 +46,66 @@ function Physics.realLimit(m: M, dh: number, v0: number?): number?
 	end
 	local t = Physics.airtime(m, dh, v) or v / m.gravity
 	return m.walkSpeed * t + m.overhang
+end
+
+-- A jump under a ceiling (F12). The character jumps at full speed; when its body top meets the ceiling, after a
+-- rise of `cap`, the rise stops, the body bounces down at CEILING_BOUNCE of the speed it hit with, and it keeps
+-- CEILING_KEEP of its horizontal speed, which then builds up again at the air acceleration.
+Physics.CEILING_BOUNCE = 0.4
+Physics.CEILING_KEEP = 0.125
+Physics.CAPPED_MARGIN = 0.25 -- the body's centre lands this far past the landing edge
+
+-- The time to the ceiling and the fall time after it, to land dh higher; nil when dh is above the cap.
+local function cappedTimes(m: M, dh: number, cap: number, v: number): (number?, number?)
+	if dh > cap then
+		return nil, nil
+	end
+	local c = math.max(cap, 0)
+	local hit = math.sqrt(math.max(0, v * v - 2 * m.gravity * c))
+	local down = Physics.CEILING_BOUNCE * hit
+	return (v - hit) / m.gravity, (-down + math.sqrt(down * down + 2 * m.gravity * (c - dh))) / m.gravity
+end
+
+-- Time in the air under a ceiling that stops the rise at `cap`; the plain airtime when the cap is no lower
+-- than the apex.
+function Physics.airtimeCapped(m: M, dh: number, cap: number, v0: number?): number?
+	local v = v0 or m.jumpSpeed
+	if cap >= Physics.rise(m, v) then
+		return Physics.airtime(m, dh, v)
+	end
+	local up, fall = cappedTimes(m, dh, cap, v)
+	return if up and fall then up + fall else nil
+end
+
+-- How far the centre goes under that ceiling with a running take-off: walkSpeed up to the ceiling, then from
+-- CEILING_KEEP of it back toward walkSpeed.
+function Physics.travelCapped(m: M, dh: number, cap: number, v0: number?): number?
+	local v = v0 or m.jumpSpeed
+	if cap >= Physics.rise(m, v) then
+		return Physics.travel(m, dh, v)
+	end
+	local up, fall = cappedTimes(m, dh, cap, v)
+	if not up or not fall then
+		return nil
+	end
+	local V = m.walkSpeed
+	local kept = Physics.CEILING_KEEP * V
+	local ramp = (V - kept) / m.airAccel
+	local after = if fall >= ramp
+		then kept * ramp + 0.5 * m.airAccel * ramp * ramp + V * (fall - ramp)
+		else kept * fall + 0.5 * m.airAccel * fall * fall
+	return V * up + after
+end
+
+-- The widest gap cleared under that ceiling, edge to edge: the take-off with the centre at the edge, the
+-- landing CAPPED_MARGIN past the other one.
+function Physics.realLimitCapped(m: M, dh: number, cap: number, v0: number?): number?
+	local v = v0 or m.jumpSpeed
+	if cap >= Physics.rise(m, v) then
+		return Physics.realLimit(m, dh, v)
+	end
+	local d = Physics.travelCapped(m, dh, cap, v)
+	return if d then math.max(0, d - Physics.CAPPED_MARGIN) else nil
 end
 
 -- Crew's safe line: 80 % of the centre's travel; nil when the jump can't reach dh.

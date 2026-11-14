@@ -2481,7 +2481,8 @@ local PATHFINDER_SOURCES: { [string]: string } = {
 -- Jump checks: does the real character make a candidate jump (or walk-off drop)? The take-off and landing
 -- edges are measured on the floors, the jump is judged against the real limits (Physics), and the body box
 -- is flown along the arc under a few horizontal speed profiles, sweeping for solids and touching for hazards.
--- A jump every profile of which hits a solid is retried lower (less height) to duck under it.
+-- A jump every profile of which hits a solid is flown again as what the real character does under a ceiling
+-- (F12): the full jump, cut short where the body top meets it.
 local World = require("./World")
 local Mover = require("./Mover")
 local Physics = require("./Physics")
@@ -2506,9 +2507,10 @@ export type Why = {
 	limit: number?,
 	percent: number?,
 	by: Ref?,
+	under: Ref?, -- far: the ceiling that cut the jump short
+	cap: number?, -- ... and the rise it left
 }
 
-local LOWER = { 0.75, 0.55, 0.40 } -- fractions of the jump's height energy (v0 * sqrt(f))
 local ARC_DT = 0.02
 local EDGE_STEP = 0.25
 local EDGE_BISECT = 0.05
@@ -2730,6 +2732,9 @@ type Try = {
 	tf: number?,
 	v0: number?,
 	L: vector?,
+	cap: number?, -- a jump cut short under a ceiling: the rise it got, what it met, and its limit edge to edge
+	under: Ref?,
+	limit: number?,
 }
 
 -- One jump speed v0: the limits (steps 3), the take-off and landing points (4), then the profiles (5, 6).
@@ -2806,6 +2811,109 @@ local function attempt(
 	return { status = "solid", by = solid }
 end
 
+-- The full jump under a ceiling (F12), flown step by step at a running take-off: up at v0 until the body top
+-- meets a surface it can still slide along (a ceiling; anything else is a wall and blocks), then the bounce
+-- down with most of the horizontal speed lost and building up again. The centre takes off at the edge and
+-- must come down CAPPED_MARGIN past the landing edge; past that point it holds (it brakes in the air).
+local function attemptCapped(
+	world: World,
+	m: Mover,
+	a: Spot,
+	b: Spot,
+	e1: vector,
+	e2: vector,
+	u: vector,
+	gap: number,
+	dh: number,
+	v0: number
+): Try
+	local size = vector.create(m.bodyWidth, m.bodyHeight - m.bodyBottom, m.bodyWidth)
+	local hsize = vector.create(m.bodyWidth, m.bodyHeight + 0.05, m.bodyWidth)
+	local T = firstClear(world, m, { e1, e1 - u * 0.25 }, a.pos, a.pos.y)
+	local L = e2 + u * Physics.CAPPED_MARGIN
+	local D = vector.magnitude(Geometry.flat(L - T))
+	local dir = u
+	if vector.dot(Geometry.flat(L - T), u) <= 0 then
+		D = 0
+	elseif D > 1e-6 then
+		dir = Geometry.flat(L - T) / D
+	end
+	local ignore = {}
+	if world:isBox(a.ref) then
+		table.insert(ignore, a.ref)
+	end
+	if b.ref ~= a.ref and world:isBox(b.ref) then
+		table.insert(ignore, b.ref)
+	end
+	local feet0, land = a.pos.y, a.pos.y + dh
+	local g, V = m.gravity, m.walkSpeed
+	local feet, vy, h, reach, t = feet0, v0, V, 0, 0
+	local cap: number? = nil
+	local under: Ref? = nil
+	local prev = bodyCenter(m, T, feet0)
+	for _ = 1, 600 do
+		local dt = ARC_DT
+		local nvy = vy - g * dt
+		local nfeet = feet + vy * dt - 0.5 * g * dt * dt
+		local nh = if cap then math.min(V, h + m.airAccel * dt) else h
+		local nreach = reach + (h + nh) / 2 * dt
+		local landed = nvy < 0 and nfeet <= land
+		if landed then
+			local f = math.clamp((feet - land) / math.max(1e-6, feet - nfeet), 0, 1)
+			nfeet, nreach, dt = land, reach + (nreach - reach) * f, dt * f
+		end
+		local p = T + dir * math.min(D, nreach)
+		local c = bodyCenter(m, p, nfeet)
+		local hit = world:sweep(prev, size, c - prev, ignore)
+		if hit then
+			local flatStep = vector.create(c.x - prev.x, 0, c.z - prev.z)
+			local slides = vector.magnitude(flatStep) < 1e-6 or world:sweep(prev, size, flatStep, ignore) == nil
+			if cap ~= nil or vy <= 0 or not slides then
+				return { status = "solid", by = hit.ref }
+			end
+			-- the ceiling: how much of this step's rise is free, to 0.05
+			local lo, hi = 0, nfeet - feet
+			local at = T + dir * math.min(D, reach)
+			while hi - lo > 0.05 do
+				local mid = (lo + hi) / 2
+				if world:clear(bodyCenter(m, at, feet + mid), size, ignore) == nil then
+					lo = mid
+				else
+					hi = mid
+				end
+			end
+			local part = lo / math.max(1e-6, nfeet - feet)
+			cap, under = feet + lo - feet0, hit.ref
+			vy = -Physics.CEILING_BOUNCE * math.max(0, vy - g * dt * part)
+			reach += h * dt * part
+			h *= Physics.CEILING_KEEP
+			feet += lo
+			t += dt * part
+			prev = bodyCenter(m, T + dir * math.min(D, reach), feet)
+		else
+			local hz = world:hazardAt(hazardCenter(m, p, nfeet), hsize)
+			if hz then
+				return { status = "hazard", by = hz }
+			end
+			feet, vy, h, reach, t, prev = nfeet, nvy, nh, nreach, t + dt, c
+			if landed then
+				break
+			end
+		end
+	end
+	if cap == nil or under == nil or feet > land + 1e-6 then
+		return { status = "solid", by = under }
+	end
+	local limit = math.max(0, gap + (reach - D))
+	if reach + 1e-6 < D then
+		return {
+			status = "why",
+			why = { kind = "far", gap = gap, dh = dh, limit = limit, percent = 100 * gap / math.max(limit, 1e-6), under = under, cap = cap },
+		}
+	end
+	return { status = "ok", tf = t, v0 = v0, L = L, cap = cap, under = under, limit = limit }
+end
+
 -- Less than a body width of floor past the landing edge?
 local function narrowLanding(
 	world: World,
@@ -2861,21 +2969,12 @@ function Arc.check(world: World, m: Mover, scan: Scan, edge: Edge, floorOk: ((Re
 		return nil, { kind = "nojump", gap = gap, dh = dh }
 	end
 	local try = attempt(world, m, a, b, e1, e2, u, gap, dh, v0)
-	local low, under = nil, nil
 	if try.status == "solid" and kind == "jump" then
 		local blocker = try.by
-		local lower: Try? = nil
-		for _, f in LOWER do
-			local t = attempt(world, m, a, b, e1, e2, u, gap, dh, v0 * math.sqrt(f))
-			if t.status == "ok" then
-				lower, low, under = t, f, blocker
-				break
-			end
+		try = attemptCapped(world, m, a, b, e1, e2, u, gap, dh, v0)
+		if try.status == "solid" then
+			return nil, { kind = "blocked", by = try.by or blocker }
 		end
-		if not lower then
-			return nil, { kind = "blocked", by = blocker }
-		end
-		try = lower
 	end
 	if try.status == "why" then
 		return nil, try.why
@@ -2887,8 +2986,20 @@ function Arc.check(world: World, m: Mover, scan: Scan, edge: Edge, floorOk: ((Re
 	local used = try.v0 or v0
 	local tf = try.tf or 0
 	local band: Physics.Band, percent: number = Physics.band(m, gap, dh, used)
+	local low: number? = nil
+	local cap, capLimit = try.cap, try.limit
 	local risk = 0
-	if band == "hard" then
+	if cap and capLimit then
+		-- under a ceiling the limit is the cut-short jump's; the Crew line stays 80 % of it
+		low = cap / Physics.rise(m, used)
+		percent = 100 * gap / math.max(capLimit, 1e-6)
+		if percent <= 80 then
+			band = "safe"
+		else
+			band = "hard"
+			risk += 1 + 4 * (percent - 80) / 20
+		end
+	elseif band == "hard" then
 		local crew = Physics.crewLine(m, dh, used)
 		local limit = Physics.realLimit(m, dh, used) or 1
 		local crewPct = if crew
@@ -2921,7 +3032,8 @@ function Arc.check(world: World, m: Mover, scan: Scan, edge: Edge, floorOk: ((Re
 		band = band,
 		percent = percent,
 		low = low,
-		under = under,
+		cap = cap,
+		under = try.under,
 		profile = try.profile,
 	}
 	return out, nil
@@ -3144,7 +3256,8 @@ export type Edge = {
 	dh: number?,
 	band: Band?,
 	percent: number?,
-	low: number?, -- a lower jump: the fraction of the jump's height energy used
+	low: number?, -- a jump cut short under a ceiling: the share of the jump's rise it gets
+	cap: number?, -- ... and that rise in studs (F12)
 	under: Ref?, -- what a lower jump ducks under
 	profile: number?, -- the horizontal profile that cleared: 1 constant speed, 2-5 a speed window (Arc)
 }
@@ -3633,8 +3746,10 @@ function Mover.new(s: Settings?): Mover
 	if useJumpPower == nil then
 		useJumpPower = d.useJumpPower
 	end
+	-- with UseJumpPower the take-off speed is 1.058 x JumpPower + 0.5 (F13): JumpPower 50 jumps like JumpHeight 7.2
+	local power = o.jumpPower or d.jumpPower
 	local jumpSpeed = if useJumpPower
-		then o.jumpPower or d.jumpPower
+		then (if power > 0 then 1.058 * power + 0.5 else 0)
 		else math.sqrt(2 * gravity * (o.jumpHeight or d.jumpHeight))
 	local walkSpeed = o.walkSpeed or d.walkSpeed
 	-- the overhang grows with speed (F11): the line through the two measured points, never below 0, and held
@@ -4199,7 +4314,7 @@ return Pathfinder
 local Physics = {}
 
 -- The numbers Physics reads. Mover.Mover has all of them (types are structural, so no require).
-type M = { walkSpeed: number, jumpSpeed: number, gravity: number, overhang: number, ledgeBonus: number }
+type M = { walkSpeed: number, jumpSpeed: number, gravity: number, overhang: number, ledgeBonus: number, airAccel: number }
 
 export type Band = "safe" | "hard" | "impossible"
 
@@ -4239,6 +4354,66 @@ function Physics.realLimit(m: M, dh: number, v0: number?): number?
 	end
 	local t = Physics.airtime(m, dh, v) or v / m.gravity
 	return m.walkSpeed * t + m.overhang
+end
+
+-- A jump under a ceiling (F12). The character jumps at full speed; when its body top meets the ceiling, after a
+-- rise of `cap`, the rise stops, the body bounces down at CEILING_BOUNCE of the speed it hit with, and it keeps
+-- CEILING_KEEP of its horizontal speed, which then builds up again at the air acceleration.
+Physics.CEILING_BOUNCE = 0.4
+Physics.CEILING_KEEP = 0.125
+Physics.CAPPED_MARGIN = 0.25 -- the body's centre lands this far past the landing edge
+
+-- The time to the ceiling and the fall time after it, to land dh higher; nil when dh is above the cap.
+local function cappedTimes(m: M, dh: number, cap: number, v: number): (number?, number?)
+	if dh > cap then
+		return nil, nil
+	end
+	local c = math.max(cap, 0)
+	local hit = math.sqrt(math.max(0, v * v - 2 * m.gravity * c))
+	local down = Physics.CEILING_BOUNCE * hit
+	return (v - hit) / m.gravity, (-down + math.sqrt(down * down + 2 * m.gravity * (c - dh))) / m.gravity
+end
+
+-- Time in the air under a ceiling that stops the rise at `cap`; the plain airtime when the cap is no lower
+-- than the apex.
+function Physics.airtimeCapped(m: M, dh: number, cap: number, v0: number?): number?
+	local v = v0 or m.jumpSpeed
+	if cap >= Physics.rise(m, v) then
+		return Physics.airtime(m, dh, v)
+	end
+	local up, fall = cappedTimes(m, dh, cap, v)
+	return if up and fall then up + fall else nil
+end
+
+-- How far the centre goes under that ceiling with a running take-off: walkSpeed up to the ceiling, then from
+-- CEILING_KEEP of it back toward walkSpeed.
+function Physics.travelCapped(m: M, dh: number, cap: number, v0: number?): number?
+	local v = v0 or m.jumpSpeed
+	if cap >= Physics.rise(m, v) then
+		return Physics.travel(m, dh, v)
+	end
+	local up, fall = cappedTimes(m, dh, cap, v)
+	if not up or not fall then
+		return nil
+	end
+	local V = m.walkSpeed
+	local kept = Physics.CEILING_KEEP * V
+	local ramp = (V - kept) / m.airAccel
+	local after = if fall >= ramp
+		then kept * ramp + 0.5 * m.airAccel * ramp * ramp + V * (fall - ramp)
+		else kept * fall + 0.5 * m.airAccel * fall * fall
+	return V * up + after
+end
+
+-- The widest gap cleared under that ceiling, edge to edge: the take-off with the centre at the edge, the
+-- landing CAPPED_MARGIN past the other one.
+function Physics.realLimitCapped(m: M, dh: number, cap: number, v0: number?): number?
+	local v = v0 or m.jumpSpeed
+	if cap >= Physics.rise(m, v) then
+		return Physics.realLimit(m, dh, v)
+	end
+	local d = Physics.travelCapped(m, dh, cap, v)
+	return if d then math.max(0, d - Physics.CAPPED_MARGIN) else nil
 end
 
 -- Crew's safe line: 80 % of the centre's travel; nil when the jump can't reach dh.
@@ -4863,7 +5038,7 @@ export type Move = {
 	percent: number?,
 	band: Band?,
 	limit: number?, -- the real limit for this jump's height and take-off speed
-	low: string?, -- a lower jump: what it ducks under, and the share of the jump's height used
+	low: string?, -- a jump cut short under a ceiling: what it meets, and the share of the jump's rise it gets
 	off_course: boolean?,
 	from_at: { number }?, -- a jump's or a drop's take-off and landing spots, { x, y, z }: names can repeat
 	to_at: { number }?,
@@ -4945,7 +5120,8 @@ function Route.moves(world: World, m: Mover, scan: Scan, edges: { Edge }, entere
 		else
 			run = nil
 			local dh = e.dh or (b.pos.y - a.pos.y)
-			local v0 = if e.kind == "drop" then 0 else m.jumpSpeed * math.sqrt(e.low or 1)
+			local v0 = if e.kind == "drop" then 0 else m.jumpSpeed
+			local cap = e.cap
 			local low = e.low
 			table.insert(moves, {
 				kind = e.kind,
@@ -4955,7 +5131,7 @@ function Route.moves(world: World, m: Mover, scan: Scan, edges: { Edge }, entere
 				dh = round1(dh),
 				percent = math.round(e.percent or 0),
 				band = e.band,
-				limit = round1(Physics.realLimit(m, dh, v0) or 0),
+				limit = round1((if cap then Physics.realLimitCapped(m, dh, cap) else Physics.realLimit(m, dh, v0)) or 0),
 				low = if low then string.format("%s (%d%%)", Route.name(world, e.under), math.round(low * 100)) else nil,
 				off_course = if off then true else nil,
 				from_at = at(a.pos),
@@ -4991,7 +5167,18 @@ function Route.blocker(world: World, m: Mover, scan: Scan, edge: Edge, why: Why)
 	local A = Route.name(world, scan.spots[edge.from].ref)
 	local B = Route.name(world, scan.spots[edge.to].ref)
 	local reason
-	if why.kind == "far" then
+	if why.kind == "far" and why.under ~= nil then
+		reason = string.format(
+			"%s -> %s is %.1f studs across, and under %s (a jump cut short at %.1f up) the real limit is %.1f: %d%%",
+			A,
+			B,
+			why.gap or 0,
+			Route.name(world, why.under),
+			why.cap or 0,
+			why.limit or 0,
+			math.round(why.percent or 0)
+		)
+	elseif why.kind == "far" then
 		reason = string.format(
 			"%s -> %s is %.1f studs across, the real limit is %.1f (%.1f is safe): %d%%",
 			A,

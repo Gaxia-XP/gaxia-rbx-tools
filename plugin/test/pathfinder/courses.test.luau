@@ -275,18 +275,26 @@ end
 r = plan(w, { start = v(19.32, 0.5, 0), goal = tops[11] })
 check("a spiral tower: reachable with 11 jumps", r.reachable and count(r, "jump") == 11, show(r))
 
--- a beam over a 6 gap: 9.5 above (Task 9 ruling) a lower jump ducks under it; a block whose underside is 3
--- above blocks every jump (a thin beam 3 above is a platform: the route jumps onto it and walks across)
-r = gapPlan(6.0, 0, {
-	extra = function(cw)
-		cw:add({ path = "Workspace.Obby.Beam", center = v(3, 10.5, 0), size = v(6, 1, 10) })
-	end,
-})
+-- a beam whose underside is 9.5 over the tops (F12): the jump under it is cut short at a rise of 4.5, so 2.5
+-- across is made and 6.0 is not; a block whose underside is 3 above blocks every jump (a thin beam 3 above
+-- is a platform: the route jumps onto it and walks across)
+local function beamPlan(gap)
+	return gapPlan(gap, 0, {
+		extra = function(cw)
+			cw:add({ path = "Workspace.Obby.Beam", center = v(gap / 2, 10.5, 0), size = v(gap + 8, 1, 10) })
+		end,
+	})
+end
+r = beamPlan(2.5)
 local lowMove = false
 for _, mv in r.moves do
-	lowMove = lowMove or mv.low ~= nil
+	lowMove = lowMove or (mv.low ~= nil and has(mv.low, "Obby.Beam"))
 end
-check("a beam 9.5 over a 6 gap: reachable with a lower jump", r.reachable and lowMove, show(r))
+check("a beam 9.5 over a 2.5 gap: reachable, cut short under it", r.reachable and lowMove, show(r))
+check("... its move gives the limit under the beam", r.hardest ~= nil and r.hardest.limit < 4 and r.hardest.percent > 60, r.hardest and r.hardest.limit)
+r = beamPlan(6.0)
+check("a beam 9.5 over a 6.0 gap: not reachable", not r.reachable, show(r))
+check("... the blocker gives the limit under the beam", r.blocker ~= nil and (r.blocker.limit or 99) < 4 and has(r.blocker.reason, "under Obby.Beam"), r.blocker and r.blocker.reason)
 r = gapPlan(6.0, 0, {
 	extra = function(cw)
 		cw:add({ path = "Workspace.Obby.Beam", center = v(3, 17, 0), size = v(6, 27, 10) })

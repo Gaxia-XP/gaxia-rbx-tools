@@ -25,6 +25,27 @@ check("real limit in the ledge zone uses the apex time", near(Physics.realLimit(
 check("real rise", near(Physics.realRise(m), 7.7), Physics.realRise(m))
 check("no real limit above the real rise", Physics.realLimit(m, 8.0) == nil)
 
+-- a jump under a ceiling (F12): the rise stops at the clearance `cap`, the body bounces down at 0.4 of the speed
+-- it hit with and keeps 0.125 of its horizontal speed, which builds up again at the air acceleration
+check("capped airtime, cap 5.4: 0.322 s", near(Physics.airtimeCapped(m, 0, 5.4), 0.3221, 0.001), Physics.airtimeCapped(m, 0, 5.4))
+check("a cap at or over the rise is the plain jump", near(Physics.airtimeCapped(m, 0, 7.2), Physics.airtime(m, 0), 1e-6) and near(Physics.airtimeCapped(m, 0, 9), Physics.airtime(m, 0), 1e-6))
+check("no capped airtime to a landing above the cap", Physics.airtimeCapped(m, 6, 5.4) == nil)
+check("capped limit, cap 5.4: 3.92 studs edge to edge", near(Physics.realLimitCapped(m, 0, 5.4), 3.923, 0.01), Physics.realLimitCapped(m, 0, 5.4))
+check("a cap over the rise leaves the plain limit", near(Physics.realLimitCapped(m, 0, 9), Physics.realLimit(m, 0), 1e-6))
+check("no capped limit to a landing above the cap", Physics.realLimitCapped(m, 6, 5.4) == nil)
+-- against F12's measurements (R15, WalkSpeed 16, JumpPower 50): airtime within 0.03 s, and the centre's travel
+-- never over the shortest measured one and at least 0.8 of it
+do
+	local jp = Mover.new({ useJumpPower = true, jumpPower = 50 })
+	for _, row in { { 4.78, 0.27, 3.88 }, { 3.50, 0.20, 2.52 }, { 2.55, 0.14, 1.81 } } do
+		local cap, air, travel = row[1], row[2], row[3]
+		local t = Physics.airtimeCapped(jp, 0, cap)
+		check(`F12, clearance {cap}: airtime {air}`, t ~= nil and math.abs(t - air) <= 0.03, t)
+		local d = Physics.travelCapped(jp, 0, cap)
+		check(`F12, clearance {cap}: travel between 0.8 x and 1 x {travel}`, d ~= nil and d <= travel and d >= 0.8 * travel, d)
+	end
+end
+
 local function band(gap: number, dh: number, v0: number?): (string, number)
 	local b, pct = Physics.band(m, gap, dh, v0)
 	return b, math.round(pct)

@@ -26,7 +26,8 @@ export type Edge = {
 	dh: number?,
 	band: Band?,
 	percent: number?,
-	low: number?, -- a lower jump: the fraction of the jump's height energy used
+	low: number?, -- a jump cut short under a ceiling: the share of the jump's rise it gets
+	cap: number?, -- ... and that rise in studs (F12)
 	under: Ref?, -- what a lower jump ducks under
 	profile: number?, -- the horizontal profile that cleared: 1 constant speed, 2-5 a speed window (Arc)
 }

@@ -90,8 +90,10 @@ function Mover.new(s: Settings?): Mover
 	if useJumpPower == nil then
 		useJumpPower = d.useJumpPower
 	end
+	-- with UseJumpPower the take-off speed is 1.058 x JumpPower + 0.5 (F13): JumpPower 50 jumps like JumpHeight 7.2
+	local power = o.jumpPower or d.jumpPower
 	local jumpSpeed = if useJumpPower
-		then o.jumpPower or d.jumpPower
+		then (if power > 0 then 1.058 * power + 0.5 else 0)
 		else math.sqrt(2 * gravity * (o.jumpHeight or d.jumpHeight))
 	local walkSpeed = o.walkSpeed or d.walkSpeed
 	-- the overhang grows with speed (F11): the line through the two measured points, never below 0, and held

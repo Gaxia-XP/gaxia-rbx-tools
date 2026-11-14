@@ -86,14 +86,30 @@ a, b = nearest(s, v(-0.5, 0.5, 0.5)), nearest(s, v(3.5, -19.5, 0.5))
 e, why = jump(w, s, a, b)
 check("a drop 20 down onto a small platform", e ~= nil and e.kind == "drop" and near(e.dh, -20), e and e.kind or (why and why.kind))
 
--- a beam spanning the gap: high enough for a lower jump, or too low for any
+-- a beam spanning the gap, its underside 9.5 over the tops: the body top (5) meets it after a rise of 4.5.
+-- The jump is the full jump cut short there (F12): 2.5 across is made, 6.0 is too far under it
 local beam
+local function underBeam(gap)
+	return gapCourse(gap, 0, function(cw)
+		beam = cw:add({ path = "Workspace.Obby.Beam", center = v(gap / 2, 10.5, 0), size = v(gap + 8, 1, 10) })
+	end)
+end
+w, s, a, b = underBeam(2.5)
+e, why = jump(w, s, a, b)
+check("a beam 9.5 over a 2.5 gap: a jump cut short under it", e ~= nil and e.low ~= nil and e.under == beam, e and e.low or (why and why.kind))
+check("... its cap is the clearance, 4.5", e ~= nil and near(e.cap, 4.5, 0.1) and near(e.low, 4.5 / 7.2, 0.02), e and e.cap)
+check("a jump cut short costs more", e ~= nil and e.cost > (jump(gapCourse(2.5)) or { cost = math.huge }).cost)
+w, s, a, b = underBeam(6.0)
+e, why = jump(w, s, a, b)
+check("a beam 9.5 over a 6.0 gap: too far under it", e == nil and why ~= nil and why.kind == "far" and why.under == beam, why and why.kind)
+check("... with the limit under the beam", why ~= nil and why.limit ~= nil and why.limit < 4 and (why.percent or 0) > 150, why and why.limit)
+-- a wall's side met while rising is not a ceiling: blocked
+local wall
 w, s, a, b = gapCourse(6.0, 0, function(cw)
-	beam = cw:add({ path = "Workspace.Obby.Beam", center = v(3, 10.5, 0), size = v(6, 1, 10) })
+	wall = cw:add({ path = "Workspace.Obby.Wall", center = v(3, 9, 0), size = v(1, 12, 10) })
 end)
 e, why = jump(w, s, a, b)
-check("a beam 9.5 over the gap: a lower jump under it", e ~= nil and e.low ~= nil and e.under == beam, e and e.low or (why and why.kind))
-check("a lower jump costs more", e ~= nil and e.cost > (jump(gapCourse(6.0)) or { cost = math.huge }).cost)
+check("a wall across the gap from 3 up: blocked, not cut short", e == nil and why ~= nil and why.kind == "blocked" and why.by == wall, why and why.kind)
 w, s, a, b = gapCourse(6.0, 0, function(cw)
 	beam = cw:add({ path = "Workspace.Obby.Beam", center = v(3, 4, 0), size = v(6, 1, 10) })
 end)

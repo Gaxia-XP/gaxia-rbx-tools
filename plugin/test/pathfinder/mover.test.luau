@@ -8,9 +8,15 @@ local m = Mover.new({ overhang = 1.5, ledgeBonus = 0.5, bodyWidth = 2, bodyBotto
 
 -- the place's settings
 local jp = Mover.new({ useJumpPower = true, jumpPower = 50 })
-check("JumpPower 50 is the jump speed", near(jp.jumpSpeed, 50), jp.jumpSpeed)
-check("JumpPower 50 rises 6.371", near(Physics.rise(jp), 6.371), Physics.rise(jp))
-check("JumpPower 50 travels 8.155 flat", near(Physics.travel(jp, 0), 8.155), Physics.travel(jp, 0))
+-- F13: with UseJumpPower the take-off speed is 1.058 x JumpPower + 0.5 (JumpPower 50 jumps like JumpHeight 7.2)
+check("JumpPower 50 takes off at 53.4", near(jp.jumpSpeed, 53.4), jp.jumpSpeed)
+check("JumpPower 50 rises 7.27 (measured 7.27)", near(Physics.rise(jp), 7.267, 0.005), Physics.rise(jp))
+for _, row in { { 30, 2.64 }, { 75, 16.25 }, { 100, 28.85 } } do
+	local rise = Physics.rise(Mover.new({ useJumpPower = true, jumpPower = row[1] }))
+	check(`JumpPower {row[1]} rises {row[2]} (F13), within 1 %`, math.abs(rise - row[2]) <= 0.01 * row[2], rise)
+end
+check("JumpPower 0 can't jump", Mover.new({ useJumpPower = true, jumpPower = 0 }).jumpSpeed == 0)
+check("JumpPower 50 travels 8.709 flat", near(Physics.travel(jp, 0), 8.709), Physics.travel(jp, 0))
 check("WalkSpeed 24 travels 13.004 flat", near(Physics.travel(Mover.new({ walkSpeed = 24 }), 0), 13.004))
 check("gravity 98.1 travels 12.26 flat", near(Physics.travel(Mover.new({ gravity = 98.1 }), 0), 12.26))
 

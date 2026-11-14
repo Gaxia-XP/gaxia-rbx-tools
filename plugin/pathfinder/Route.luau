@@ -28,7 +28,7 @@ export type Move = {
 	percent: number?,
 	band: Band?,
 	limit: number?, -- the real limit for this jump's height and take-off speed
-	low: string?, -- a lower jump: what it ducks under, and the share of the jump's height used
+	low: string?, -- a jump cut short under a ceiling: what it meets, and the share of the jump's rise it gets
 	off_course: boolean?,
 	from_at: { number }?, -- a jump's or a drop's take-off and landing spots, { x, y, z }: names can repeat
 	to_at: { number }?,
@@ -110,7 +110,8 @@ function Route.moves(world: World, m: Mover, scan: Scan, edges: { Edge }, entere
 		else
 			run = nil
 			local dh = e.dh or (b.pos.y - a.pos.y)
-			local v0 = if e.kind == "drop" then 0 else m.jumpSpeed * math.sqrt(e.low or 1)
+			local v0 = if e.kind == "drop" then 0 else m.jumpSpeed
+			local cap = e.cap
 			local low = e.low
 			table.insert(moves, {
 				kind = e.kind,
@@ -120,7 +121,7 @@ function Route.moves(world: World, m: Mover, scan: Scan, edges: { Edge }, entere
 				dh = round1(dh),
 				percent = math.round(e.percent or 0),
 				band = e.band,
-				limit = round1(Physics.realLimit(m, dh, v0) or 0),
+				limit = round1((if cap then Physics.realLimitCapped(m, dh, cap) else Physics.realLimit(m, dh, v0)) or 0),
 				low = if low then string.format("%s (%d%%)", Route.name(world, e.under), math.round(low * 100)) else nil,
 				off_course = if off then true else nil,
 				from_at = at(a.pos),
@@ -156,7 +157,18 @@ function Route.blocker(world: World, m: Mover, scan: Scan, edge: Edge, why: Why)
 	local A = Route.name(world, scan.spots[edge.from].ref)
 	local B = Route.name(world, scan.spots[edge.to].ref)
 	local reason
-	if why.kind == "far" then
+	if why.kind == "far" and why.under ~= nil then
+		reason = string.format(
+			"%s -> %s is %.1f studs across, and under %s (a jump cut short at %.1f up) the real limit is %.1f: %d%%",
+			A,
+			B,
+			why.gap or 0,
+			Route.name(world, why.under),
+			why.cap or 0,
+			why.limit or 0,
+			math.round(why.percent or 0)
+		)
+	elseif why.kind == "far" then
 		reason = string.format(
 			"%s -> %s is %.1f studs across, the real limit is %.1f (%.1f is safe): %d%%",
 			A,
