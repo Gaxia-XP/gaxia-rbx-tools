@@ -68,9 +68,11 @@ jobs:
         run: |
           luau-compile --null plugin/RobloxMCP.lua
           luau-compile --null plugin/pathfinder/*.luau
+          luau-compile --null plugin/follower/*.luau
 
-      # The pathfinder core runs in Studio from the copy embedded in RobloxMCP.lua; it must match plugin/pathfinder.
-      - name: Pathfinder sources embedded
+      # The pathfinder core and the follower run in Studio from the copies embedded in RobloxMCP.lua; they must
+      # match plugin/pathfinder and plugin/follower.
+      - name: Pathfinder and follower sources embedded
         run: node plugin/pathfinder/embed.mjs --check
 
       # Studio compiles the plugin as one chunk, and Luau allows 200 live locals
@@ -88,7 +90,7 @@ jobs:
         working-directory: plugin
         run: |
           selene generate-roblox-std
-          selene RobloxMCP.lua pathfinder
+          selene RobloxMCP.lua pathfinder follower
 
       - name: Type check (no new diagnostics)
         run: node plugin/test/typecheck.mjs --defs "${{ runner.temp }}/globalTypes.d.luau"

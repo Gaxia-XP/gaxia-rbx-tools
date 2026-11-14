@@ -247,17 +247,20 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
       process.stderr.write(r.stderr);
       if (r.status !== 0) status = r.status ?? 1;
     }
-    // The pathfinder core (plugin/pathfinder) is plain Luau modules: its tests require them directly.
-    const pfTests = join(here, "pathfinder");
-    for (const name of readdirSync(pfTests).filter((n) => n.endsWith(".test.luau")).sort()) {
-      const r = spawnSync(process.env.LUAU || "luau", [join(pfTests, name)], { encoding: "utf8" });
-      if (r.error) {
-        console.error(`couldn't run luau (${r.error.message}); install it or set LUAU=<path>`);
-        process.exit(1);
+    // The pathfinder core (plugin/pathfinder) and the follower (plugin/follower) are plain Luau modules: their
+    // tests require them directly.
+    for (const lib of ["pathfinder", "follower"]) {
+      const tests = join(here, lib);
+      for (const name of readdirSync(tests).filter((n) => n.endsWith(".test.luau")).sort()) {
+        const r = spawnSync(process.env.LUAU || "luau", [join(tests, name)], { encoding: "utf8" });
+        if (r.error) {
+          console.error(`couldn't run luau (${r.error.message}); install it or set LUAU=<path>`);
+          process.exit(1);
+        }
+        process.stdout.write(`${lib}/${name}: ${r.stdout}`);
+        process.stderr.write(r.stderr);
+        if (r.status !== 0) status = r.status ?? 1;
       }
-      process.stdout.write(`pathfinder/${name}: ${r.stdout}`);
-      process.stderr.write(r.stderr);
-      if (r.status !== 0) status = r.status ?? 1;
     }
   } finally {
     rmSync(dir, { recursive: true, force: true });
