@@ -317,8 +317,11 @@ local function lowest(f: Follow): number
 		return f.opts.goal.y
 	end
 	local low = math.huge
-	for _, p in s.points or {} do
-		low = math.min(low, p.y)
+	local points = s.points
+	if points then
+		for _, p in points do
+			low = math.min(low, p.y)
+		end
 	end
 	local from, to = s.from, s.to
 	if from and to then
