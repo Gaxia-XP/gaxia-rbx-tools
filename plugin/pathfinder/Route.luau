@@ -33,6 +33,21 @@ export type Move = {
 	from_at: { number }?, -- a jump's or a drop's take-off and landing spots, { x, y, z }: names can repeat
 	to_at: { number }?,
 }
+-- The plan's geometry for a follower: one segment per move, in order.
+export type Segment = {
+	kind: "walk" | "jump" | "drop",
+	move: number, -- the index of this segment's move in Result.moves
+	points: { vector }?, -- walk: the spots walked, in order, at floor height
+	from: vector?, -- jump, drop: the take-off point (the body's centre, at floor height)
+	to: vector?, -- the landing point
+	edge: vector?, -- the point on the take-off floor's edge the jump leaves from
+	dir: vector?, -- unit, flat: from the take-off toward the landing
+	dh: number?,
+	airtime: number?, -- the planned time in the air
+	speed: number?, -- the planned mean horizontal speed in the air
+	cap: number?, -- a jump under a ceiling: the rise before it
+}
+export type Track = { Segment }
 export type Blocker = {
 	from: string,
 	to: string,
@@ -76,9 +91,17 @@ function Route.name(world: World, ref: Ref?): string
 end
 
 -- The moves of a path that starts `entered` (on the course), and the parts where it leaves the course.
-function Route.moves(world: World, m: Mover, scan: Scan, edges: { Edge }, entered: boolean): ({ Move }, { string })
+function Route.moves(
+	world: World,
+	m: Mover,
+	scan: Scan,
+	edges: { Edge },
+	entered: boolean
+): ({ Move }, { string }, Track)
 	local spots = scan.spots
 	local moves: { Move } = {}
+	local track: Track = {}
+	local walked: { vector }? = nil
 	local leaves: { string } = {}
 	local run: Move? = nil
 	local wasOff = false
@@ -93,9 +116,10 @@ function Route.moves(world: World, m: Mover, scan: Scan, edges: { Edge }, entere
 		if e.kind == "walk" then
 			local dx, dz = b.pos.x - a.pos.x, b.pos.z - a.pos.z
 			local d = math.sqrt(dx * dx + dz * dz)
-			if run and (run.off_course == true) == off then
+			if run and walked and (run.off_course == true) == off then
 				run.to = Route.name(world, b.ref)
 				run.studs += d
+				table.insert(walked, b.pos)
 			else
 				local walk: Move = {
 					kind = "walk",
@@ -106,6 +130,9 @@ function Route.moves(world: World, m: Mover, scan: Scan, edges: { Edge }, entere
 				}
 				run = walk
 				table.insert(moves, walk)
+				local points = { a.pos, b.pos }
+				walked = points
+				table.insert(track, { kind = "walk", move = #moves, points = points })
 			end
 		else
 			run = nil
@@ -127,12 +154,28 @@ function Route.moves(world: World, m: Mover, scan: Scan, edges: { Edge }, entere
 				from_at = at(a.pos),
 				to_at = at(b.pos),
 			})
+			local T, L = e.T or a.pos, e.L or b.pos
+			local across = vector.create(L.x - T.x, 0, L.z - T.z)
+			local D = vector.magnitude(across)
+			local tf = e.tf or 0
+			table.insert(track, {
+				kind = e.kind,
+				move = #moves,
+				from = T,
+				to = L,
+				edge = e.e1 or a.pos,
+				dir = if D > 1e-6 then across / D else vector.create(1, 0, 0),
+				dh = dh,
+				airtime = tf,
+				speed = if tf > 0 then D / tf else 0,
+				cap = e.cap,
+			})
 		end
 	end
 	for _, mv in moves do
 		mv.studs = round1(mv.studs)
 	end
-	return moves, leaves
+	return moves, leaves, track
 end
 
 -- The hardest jump or drop (highest percent), and every hard one.

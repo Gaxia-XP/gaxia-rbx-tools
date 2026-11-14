@@ -253,6 +253,7 @@ type Try = {
 	tf: number?,
 	v0: number?,
 	L: vector?,
+	T: vector?,
 	cap: number?, -- a jump cut short under a ceiling: the rise it got, what it met, and its limit edge to edge
 	under: Ref?,
 	limit: number?,
@@ -319,7 +320,7 @@ local function attempt(
 	for _, prof in profiles(D, tf, m.walkSpeed, m.airAccel) do
 		local result, by = fly(world, m, ignore, T, dir, a.pos.y, v0, tf, prof)
 		if result == "clear" then
-			return { status = "ok", profile = prof.index, tf = tf, v0 = v0, L = L }
+			return { status = "ok", profile = prof.index, tf = tf, v0 = v0, L = L, T = T }
 		elseif result == "solid" then
 			solid = solid or by
 		else
@@ -432,7 +433,7 @@ local function attemptCapped(
 			why = { kind = "far", gap = gap, dh = dh, limit = limit, percent = 100 * gap / math.max(limit, 1e-6), under = under, cap = cap },
 		}
 	end
-	return { status = "ok", tf = t, v0 = v0, L = L, cap = cap, under = under, limit = limit }
+	return { status = "ok", tf = t, v0 = v0, L = L, T = T, cap = cap, under = under, limit = limit }
 end
 
 -- Less than a body width of floor past the landing edge?
@@ -556,6 +557,10 @@ function Arc.check(world: World, m: Mover, scan: Scan, edge: Edge, floorOk: ((Re
 		cap = cap,
 		under = try.under,
 		profile = try.profile,
+		T = try.T or a.pos,
+		L = L,
+		e1 = e1,
+		tf = tf,
 	}
 	return out, nil
 end

@@ -30,6 +30,10 @@ export type Edge = {
 	cap: number?, -- ... and that rise in studs (F12)
 	under: Ref?, -- what a lower jump ducks under
 	profile: number?, -- the horizontal profile that cleared: 1 constant speed, 2-5 a speed window (Arc)
+	T: vector?, -- a verified jump or drop: the take-off and landing points (the body's centre, at floor height),
+	L: vector?, -- the point on the take-off floor's edge it leaves from, and its time in the air
+	e1: vector?,
+	tf: number?,
 }
 export type Graph = {
 	scan: Scan,

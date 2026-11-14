@@ -2732,6 +2732,7 @@ type Try = {
 	tf: number?,
 	v0: number?,
 	L: vector?,
+	T: vector?,
 	cap: number?, -- a jump cut short under a ceiling: the rise it got, what it met, and its limit edge to edge
 	under: Ref?,
 	limit: number?,
@@ -2798,7 +2799,7 @@ local function attempt(
 	for _, prof in profiles(D, tf, m.walkSpeed, m.airAccel) do
 		local result, by = fly(world, m, ignore, T, dir, a.pos.y, v0, tf, prof)
 		if result == "clear" then
-			return { status = "ok", profile = prof.index, tf = tf, v0 = v0, L = L }
+			return { status = "ok", profile = prof.index, tf = tf, v0 = v0, L = L, T = T }
 		elseif result == "solid" then
 			solid = solid or by
 		else
@@ -2911,7 +2912,7 @@ local function attemptCapped(
 			why = { kind = "far", gap = gap, dh = dh, limit = limit, percent = 100 * gap / math.max(limit, 1e-6), under = under, cap = cap },
 		}
 	end
-	return { status = "ok", tf = t, v0 = v0, L = L, cap = cap, under = under, limit = limit }
+	return { status = "ok", tf = t, v0 = v0, L = L, T = T, cap = cap, under = under, limit = limit }
 end
 
 -- Less than a body width of floor past the landing edge?
@@ -3035,6 +3036,10 @@ function Arc.check(world: World, m: Mover, scan: Scan, edge: Edge, floorOk: ((Re
 		cap = cap,
 		under = try.under,
 		profile = try.profile,
+		T = try.T or a.pos,
+		L = L,
+		e1 = e1,
+		tf = tf,
 	}
 	return out, nil
 end
@@ -3260,6 +3265,10 @@ export type Edge = {
 	cap: number?, -- ... and that rise in studs (F12)
 	under: Ref?, -- what a lower jump ducks under
 	profile: number?, -- the horizontal profile that cleared: 1 constant speed, 2-5 a speed window (Arc)
+	T: vector?, -- a verified jump or drop: the take-off and landing points (the body's centre, at floor height),
+	L: vector?, -- the point on the take-off floor's edge it leaves from, and its time in the air
+	e1: vector?,
+	tf: number?,
 }
 export type Graph = {
 	scan: Scan,
@@ -3826,6 +3835,7 @@ local Pathfinder = {}
 export type Target = { point: vector?, box: Box?, ref: Ref? }
 export type Request = { start: Target, goal: Target, courseRoots: { { string } }, budgetSeconds: number? }
 export type Result = Route.Result
+export type Track = Route.Track
 
 local CHUNK = 16
 local LIMIT_BOX = 1024 -- no chunk lies farther than this outside the start/goal flat box
@@ -3884,7 +3894,7 @@ local function attempt(
 	deadline: number,
 	courseFirst: boolean,
 	courseBlocker: Blocker?
-): (Result?, Blocker?)
+): (Result?, Blocker?, Track?)
 	local cell = math.min(1, m.bodyWidth / 2)
 	local realRise = Physics.realRise(m)
 	-- the scan around a spot covers every jump candidate's reach before the search reads its (cached) jumps
@@ -4234,11 +4244,12 @@ local function attempt(
 
 	local moves: { Move } = {}
 	local leaves: { string } = {}
+	local track: Track? = nil
 	local offCourse: { { at: string, reason: string } } = {}
 	local found: Blocker? = nil
 	if path then
 		local first = if #path.edges > 0 then path.edges[1].from else starts[1]
-		moves, leaves = Route.moves(world, m, s, path.edges, startEntered or spots[first].course)
+		moves, leaves, track = Route.moves(world, m, s, path.edges, startEntered or spots[first].course)
 		if #leaves > 0 then
 			local onlyOpts = table.clone(opts)
 			onlyOpts.courseOnly = true
@@ -4273,14 +4284,15 @@ local function attempt(
 		end
 		table.insert(moves, { kind = "walk", from = "...", to = string.format("(%d more moves)", more), studs = 0 })
 	end
-	return r
+	return r, nil, track
 end
 
 -- Course first (owner's rule: leave the course only when there is no other way). A pass over the course's
 -- floors alone finds a route that stays on it without scanning the floors around it (the Baseplate under
 -- an obby); the full pass, which may leave the course at a price, runs when that finds none. A course that
 -- is all of Workspace takes the full pass only.
-function Pathfinder.plan(world: World, m: Mover, req: Request): Result
+-- The second value is the route's track (Route.Track) for a follower; nil when the route isn't reachable.
+function Pathfinder.plan(world: World, m: Mover, req: Request): (Result, Track?)
 	local t0 = world:now()
 	local deadline = t0 + (req.budgetSeconds or 20)
 	local everything = false
@@ -4289,9 +4301,9 @@ function Pathfinder.plan(world: World, m: Mover, req: Request): Result
 	end
 	local courseBlocker: Blocker? = nil
 	if not everything then
-		local r, b = attempt(world, m, req, t0, deadline, true, nil)
+		local r, b, track = attempt(world, m, req, t0, deadline, true, nil)
 		if r then
-			return r
+			return r, track
 		end
 		courseBlocker = b
 	end
@@ -4299,8 +4311,8 @@ function Pathfinder.plan(world: World, m: Mover, req: Request): Result
 		-- the course has its answer; the way off it gets a short time of its own, not the rest of the budget
 		deadline = math.min(deadline, world:now() + OFF_COURSE_SECONDS)
 	end
-	local r = attempt(world, m, req, t0, deadline, false, courseBlocker)
-	return r :: Result
+	local r, _, track = attempt(world, m, req, t0, deadline, false, courseBlocker)
+	return r :: Result, track
 end
 
 return Pathfinder
@@ -4575,9 +4587,9 @@ function Place.settings(agent: { [string]: any }?): (Mover.Settings, string)
 	return s :: any, group
 end
 
--- The plan-only route (Pathfinder.plan) or { error }. The start defaults to the first SpawnLocation; the course
+-- The plan-only route (Pathfinder.plan) or { error }, and the route's track when it is reachable. The start defaults to the first SpawnLocation; the course
 -- defaults to the goal's top-level Folder or Model under Workspace ("Workspace" = all of it).
-function Place.plan(req: PlanRequest): Pathfinder.Result | { error: string }
+function Place.plan(req: PlanRequest): (Pathfinder.Result | { error: string }, Pathfinder.Track?)
 	local goal, goalAncestry = Place.target(req.goal)
 	if not goal then
 		return { error = "route: goal is not a part, a model or a point" }
@@ -5043,6 +5055,21 @@ export type Move = {
 	from_at: { number }?, -- a jump's or a drop's take-off and landing spots, { x, y, z }: names can repeat
 	to_at: { number }?,
 }
+-- The plan's geometry for a follower: one segment per move, in order.
+export type Segment = {
+	kind: "walk" | "jump" | "drop",
+	move: number, -- the index of this segment's move in Result.moves
+	points: { vector }?, -- walk: the spots walked, in order, at floor height
+	from: vector?, -- jump, drop: the take-off point (the body's centre, at floor height)
+	to: vector?, -- the landing point
+	edge: vector?, -- the point on the take-off floor's edge the jump leaves from
+	dir: vector?, -- unit, flat: from the take-off toward the landing
+	dh: number?,
+	airtime: number?, -- the planned time in the air
+	speed: number?, -- the planned mean horizontal speed in the air
+	cap: number?, -- a jump under a ceiling: the rise before it
+}
+export type Track = { Segment }
 export type Blocker = {
 	from: string,
 	to: string,
@@ -5086,9 +5113,17 @@ function Route.name(world: World, ref: Ref?): string
 end
 
 -- The moves of a path that starts `entered` (on the course), and the parts where it leaves the course.
-function Route.moves(world: World, m: Mover, scan: Scan, edges: { Edge }, entered: boolean): ({ Move }, { string })
+function Route.moves(
+	world: World,
+	m: Mover,
+	scan: Scan,
+	edges: { Edge },
+	entered: boolean
+): ({ Move }, { string }, Track)
 	local spots = scan.spots
 	local moves: { Move } = {}
+	local track: Track = {}
+	local walked: { vector }? = nil
 	local leaves: { string } = {}
 	local run: Move? = nil
 	local wasOff = false
@@ -5103,9 +5138,10 @@ function Route.moves(world: World, m: Mover, scan: Scan, edges: { Edge }, entere
 		if e.kind == "walk" then
 			local dx, dz = b.pos.x - a.pos.x, b.pos.z - a.pos.z
 			local d = math.sqrt(dx * dx + dz * dz)
-			if run and (run.off_course == true) == off then
+			if run and walked and (run.off_course == true) == off then
 				run.to = Route.name(world, b.ref)
 				run.studs += d
+				table.insert(walked, b.pos)
 			else
 				local walk: Move = {
 					kind = "walk",
@@ -5116,6 +5152,9 @@ function Route.moves(world: World, m: Mover, scan: Scan, edges: { Edge }, entere
 				}
 				run = walk
 				table.insert(moves, walk)
+				local points = { a.pos, b.pos }
+				walked = points
+				table.insert(track, { kind = "walk", move = #moves, points = points })
 			end
 		else
 			run = nil
@@ -5137,12 +5176,28 @@ function Route.moves(world: World, m: Mover, scan: Scan, edges: { Edge }, entere
 				from_at = at(a.pos),
 				to_at = at(b.pos),
 			})
+			local T, L = e.T or a.pos, e.L or b.pos
+			local across = vector.create(L.x - T.x, 0, L.z - T.z)
+			local D = vector.magnitude(across)
+			local tf = e.tf or 0
+			table.insert(track, {
+				kind = e.kind,
+				move = #moves,
+				from = T,
+				to = L,
+				edge = e.e1 or a.pos,
+				dir = if D > 1e-6 then across / D else vector.create(1, 0, 0),
+				dh = dh,
+				airtime = tf,
+				speed = if tf > 0 then D / tf else 0,
+				cap = e.cap,
+			})
 		end
 	end
 	for _, mv in moves do
 		mv.studs = round1(mv.studs)
 	end
-	return moves, leaves
+	return moves, leaves, track
 end
 
 -- The hardest jump or drop (highest percent), and every hard one.

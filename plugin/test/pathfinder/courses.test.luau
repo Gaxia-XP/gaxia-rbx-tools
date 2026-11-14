@@ -551,6 +551,74 @@ do
 	check("... and the blocker is the gap, not the floor past it", r.blocker ~= nil and r.blocker.to == "Obby.Far", r.blocker and r.blocker.reason)
 end
 
+-- the track (M2a): the plan's geometry for a follower, as the plan's second value
+do
+	local function flatOf(p: vector): vector
+		return v(p.x, 0, p.z)
+	end
+	local tw, tP3 = obby(75)
+	local tr, track = plan(tw, { start = v(-3, 0.5, 0), goal = tP3 })
+	check("a reachable plan returns a track", tr.reachable and track ~= nil and #track > 0, show(tr))
+	local named, meet, insets, lengths, jumps = true, 0, true, true, 0
+	local last: vector? = nil
+	for _, s in track or {} do
+		local mv = tr.moves[s.move]
+		named = named and mv ~= nil and mv.kind == s.kind
+		local first, final
+		if s.kind == "walk" then
+			first, final = s.points[1], s.points[#s.points]
+		else
+			jumps += 1
+			first, final = s.from, s.to
+			-- the centre takes off up to 0.75 inside the edge, or up to half the overhang past it
+			local inset = vector.dot(s.edge - s.from, s.dir)
+			insets = insets and inset >= -(m.overhang / 2) - 0.01 and inset <= 0.76
+			lengths = lengths and math.abs(vector.magnitude(flatOf(s.to - s.from)) - s.speed * s.airtime) < 0.05 and s.airtime > 0
+		end
+		if last then
+			meet = math.max(meet, vector.magnitude(first - last))
+		end
+		last = final
+	end
+	check("every segment names a move of the result, of its kind", named)
+	check("the track has the route's 2 jumps", jumps == 2 and count(tr, "jump") == 2, jumps)
+	check("consecutive segments meet within 1.5 studs", meet <= 1.5, meet)
+	check("a jump takes off at its floor's edge", insets)
+	check("a jump's airtime and speed give its length", lengths)
+	check("the result still holds no vectors", (function()
+		local function clean(x, depth)
+			if type(x) == "vector" then
+				return false
+			end
+			if type(x) == "table" and depth < 8 then
+				for _, y in x do
+					if not clean(y, depth + 1) then
+						return false
+					end
+				end
+			end
+			return true
+		end
+		return clean(tr, 0)
+	end)())
+	local gw, base = gapCourse(LIMIT * 1.1)
+	local r4, none = plan(gw, base)
+	check("no track for a route that isn't reachable", not r4.reachable and none == nil)
+	local sw, sbase = gapCourse(6.0)
+	local r5, same = plan(sw, { start = v(-3, 0.5, 0), goal = v(-2, 0.5, 0) })
+	check("a goal beside the start: an empty track, not nil", r5.reachable and same ~= nil and #same <= 1, show(r5))
+	-- a jump cut short under a ceiling carries its cap
+	local bw, bbase = gapCourse(2.5, 0, function(cw)
+		cw:add({ path = "Workspace.Obby.Beam", center = v(1.25, 10.5, 0), size = v(10.5, 1, 10) })
+	end)
+	local r6, capped = plan(bw, bbase)
+	local cap = nil
+	for _, s in capped or {} do
+		cap = cap or s.cap
+	end
+	check("a jump under a ceiling carries its cap in the track", r6.reachable and cap ~= nil and near(cap, 4.5, 0.1), cap)
+end
+
 -- the result holds no vectors
 r = gapPlan(6.0)
 local function noVectors(x, depth)

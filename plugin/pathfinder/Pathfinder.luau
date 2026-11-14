@@ -31,6 +31,7 @@ local Pathfinder = {}
 export type Target = { point: vector?, box: Box?, ref: Ref? }
 export type Request = { start: Target, goal: Target, courseRoots: { { string } }, budgetSeconds: number? }
 export type Result = Route.Result
+export type Track = Route.Track
 
 local CHUNK = 16
 local LIMIT_BOX = 1024 -- no chunk lies farther than this outside the start/goal flat box
@@ -89,7 +90,7 @@ local function attempt(
 	deadline: number,
 	courseFirst: boolean,
 	courseBlocker: Blocker?
-): (Result?, Blocker?)
+): (Result?, Blocker?, Track?)
 	local cell = math.min(1, m.bodyWidth / 2)
 	local realRise = Physics.realRise(m)
 	-- the scan around a spot covers every jump candidate's reach before the search reads its (cached) jumps
@@ -439,11 +440,12 @@ local function attempt(
 
 	local moves: { Move } = {}
 	local leaves: { string } = {}
+	local track: Track? = nil
 	local offCourse: { { at: string, reason: string } } = {}
 	local found: Blocker? = nil
 	if path then
 		local first = if #path.edges > 0 then path.edges[1].from else starts[1]
-		moves, leaves = Route.moves(world, m, s, path.edges, startEntered or spots[first].course)
+		moves, leaves, track = Route.moves(world, m, s, path.edges, startEntered or spots[first].course)
 		if #leaves > 0 then
 			local onlyOpts = table.clone(opts)
 			onlyOpts.courseOnly = true
@@ -478,14 +480,15 @@ local function attempt(
 		end
 		table.insert(moves, { kind = "walk", from = "...", to = string.format("(%d more moves)", more), studs = 0 })
 	end
-	return r
+	return r, nil, track
 end
 
 -- Course first (owner's rule: leave the course only when there is no other way). A pass over the course's
 -- floors alone finds a route that stays on it without scanning the floors around it (the Baseplate under
 -- an obby); the full pass, which may leave the course at a price, runs when that finds none. A course that
 -- is all of Workspace takes the full pass only.
-function Pathfinder.plan(world: World, m: Mover, req: Request): Result
+-- The second value is the route's track (Route.Track) for a follower; nil when the route isn't reachable.
+function Pathfinder.plan(world: World, m: Mover, req: Request): (Result, Track?)
 	local t0 = world:now()
 	local deadline = t0 + (req.budgetSeconds or 20)
 	local everything = false
@@ -494,9 +497,9 @@ function Pathfinder.plan(world: World, m: Mover, req: Request): Result
 	end
 	local courseBlocker: Blocker? = nil
 	if not everything then
-		local r, b = attempt(world, m, req, t0, deadline, true, nil)
+		local r, b, track = attempt(world, m, req, t0, deadline, true, nil)
 		if r then
-			return r
+			return r, track
 		end
 		courseBlocker = b
 	end
@@ -504,8 +507,8 @@ function Pathfinder.plan(world: World, m: Mover, req: Request): Result
 		-- the course has its answer; the way off it gets a short time of its own, not the rest of the budget
 		deadline = math.min(deadline, world:now() + OFF_COURSE_SECONDS)
 	end
-	local r = attempt(world, m, req, t0, deadline, false, courseBlocker)
-	return r :: Result
+	local r, _, track = attempt(world, m, req, t0, deadline, false, courseBlocker)
+	return r :: Result, track
 end
 
 return Pathfinder
