@@ -588,7 +588,7 @@ const PLAYTEST = {
     "• input: real OS keyboard/mouse (Windows), max 120 s. x/y are screen pixels, not screenshot pixels (use view's scale).\n" +
     "• player: live state of `player`: health, walk speed, position, velocity, leaderstats.\n" +
     "• move: Humanoid:Move the player (or `npc`) in world `direction`.\n" +
-    "• walk: check a course is walkable without keys. Call it in Edit mode (errors during a test): in its own Run session an R15 NPC walks a PathfindingService path `start` → `goal` within `timeout`, then stops. Returns `reached`, waypoint counts, `final_position`.\n" +
+    "• walk: follow a route with the player's character. Call it in Edit mode (errors during a test): in its own Play test it plans `start` (default: where the game spawns it) → `goal` on `course` as explore route does, then drives the character (walk, step, drop, jump) within `timeout`. Returns `reached`, `summary`, each move's result, a failed move's spot. It doesn't climb, swim or ride moving things yet: `engine: \"npc\"` runs the old PathfindingService NPC walk.\n" +
     "• npc: spawn a character (`user_id` avatar) at `position`.\n" +
     "• give_tool: copy the Tool at `tool` into the player's `destination`.\n" +
     "• fire_remote: fire `remote` with `args`, server → client (or a BindableEvent); it can't imitate a client's FireServer.\n" +
@@ -603,7 +603,7 @@ const PLAYTEST = {
       code: str("run: Luau server function body; `return x` → value."),
       client_code: str("run: LocalScript function body, run once at spawn alongside `code` and the game's scripts: wait for what it reads."),
       client_timeout_s: num("run: max seconds from the start for client_code's report (default 15)."),
-      timeout: num("run/walk: max seconds (default 30)."),
+      timeout: num("run/walk: max seconds (default 30; walk 60, at most 300)."),
       lines: num("console: entries (default 30)."),
       channels: { type: "array", items: { type: "string", enum: ["Output", "Info", "Warning", "Error"] }, description: "console: channels to include." },
       since_seconds: num("console: only the last N seconds."),
@@ -634,8 +634,10 @@ const PLAYTEST = {
       direction: nums("move: world direction [x,y,z]."),
       duration: num("move/profile: seconds (default 1 / 3)."),
       jump: bool("move: jump at the start."),
-      start: nums("walk: NPC start [x,y,z]."),
-      goal: nums("walk: goal [x,y,z]."),
+      start: anyValue("walk: a path or [x,y,z] to place the character at first."),
+      goal: anyValue("walk: a path or [x,y,z]."),
+      course: anyValue("walk: path or list of paths whose floors are the course; \"Workspace\" = any route."),
+      engine: { type: "string", enum: ["npc"], description: "walk: the old NPC walk; `start` and `goal` are [x,y,z]." },
       user_id: num("npc: avatar user id (default: a plain dummy)."),
       name: str("npc: model name."),
       position: nums("npc: spawn position [x,y,z]."),

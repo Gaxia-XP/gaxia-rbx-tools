@@ -149,6 +149,14 @@ test("toolTimeoutMs: run_script_in_play_mode with client_code -> timeout + clien
   assert.equal(toolTimeoutMs("run_script_in_play_mode", { timeout: 30, client_code: "  ", client_timeout: 40 }), 45_000);
 });
 
+test("toolTimeoutMs: route_walk -> timeout + 45 s (the test's start, the spawn, the plan, the report) + 15 s slack", () => {
+  assert.equal(toolTimeoutMs("route_walk", { timeout: 60 }), 120_000);
+  assert.equal(toolTimeoutMs("route_walk", {}), 120_000);
+  assert.equal(toolTimeoutMs("route_walk", { timeout: 300 }), 360_000);
+  // the bench: every run's timeout and its setup
+  assert.equal(toolTimeoutMs("route_walk", { runs: [{ timeout: 20 }, {}] }), (20 + 25 + 60 + 25 + 20) * 1000 + 15_000);
+});
+
 test("toolTimeoutMs: npc_walk_path -> timeout + 15s Run-session margin + 15s slack", () => {
   // The plugin starts its own Run session and gives it timeout + 15s (start, rig, path).
   assert.equal(toolTimeoutMs("npc_walk_path", { timeout: 20 }), 50_000); // 20s + 15s + 15s

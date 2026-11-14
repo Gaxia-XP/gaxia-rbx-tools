@@ -88,6 +88,11 @@ export function toolTimeoutMs(name, args) {
       // (session start, R15 rig build, path compute) before the transport slack.
       budget = (secs(args.timeout, 30) + 15) * 1000 + SLACK_MS;
       break;
+    case "route_walk":
+      // The plugin's own Play test: each run's timeout and 25 s of setup (the test's start, the spawn, the
+      // plan), then 20 s for the report.
+      budget = ((Array.isArray(args.runs) && args.runs.length ? args.runs : [args]).reduce((sum, run) => sum + secs(run?.timeout, 60) + 25, 0) + 20) * 1000 + SLACK_MS;
+      break;
     case "profile_play_mode":
       budget = secs(args.duration, 10) * 1000 + SLACK_MS;
       break;

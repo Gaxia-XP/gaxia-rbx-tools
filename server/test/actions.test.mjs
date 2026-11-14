@@ -122,7 +122,7 @@ const CASES = {
     input: [{ actions: [{ type: "wait", duration: 1 }] }, "local:input"],
     player: [{}, "plugin:get_player_info"],
     move: [{ direction: [0, 0, -1] }, "plugin:humanoid_move"],
-    walk: [{ start: [0, 0, 0], goal: [5, 0, 0] }, "plugin:npc_walk_path"],
+    walk: [{ goal: "Workspace.Obby.Finish" }, "plugin:route_walk"],
     npc: [{}, "plugin:create_humanoid_model"],
     give_tool: [{ tool: "ServerStorage.Sword" }, "plugin:give_tool"],
     fire_remote: [{ remote: "ReplicatedStorage.Ping" }, "plugin:fire_remote"],
@@ -515,6 +515,37 @@ test("playtest run: client_code and client_timeout_s reach the plugin; a server-
 test("script edit sends no dry_run of its own: only the guard asks for one", () => {
   const d = translate("script", { action: "edit", path: "A", edits: [{ find: "a", replace: "b" }], dry_run: true });
   assert.deepEqual(d.payload, { path: "A", edits: [{ find: "a", replace: "b" }], force: false });
+});
+
+test("playtest walk: the followed run by default, a path or [x,y,z] goal, timeout 60", () => {
+  assert.deepEqual(translate("playtest", { action: "walk", goal: "Workspace.Obby.Finish" }),
+    { kind: "plugin", command: "route_walk", payload: { goal: "Workspace.Obby.Finish", timeout: 60 } });
+  assert.deepEqual(
+    translate("playtest", { action: "walk", goal: [1, 2, 3], start: "Workspace.Lobby.Spawn", course: ["Workspace.Obby"], timeout: 120 }).payload,
+    { goal: [1, 2, 3], start: "Workspace.Lobby.Spawn", course: ["Workspace.Obby"], timeout: 120 },
+  );
+  assert.equal(translate("playtest", { action: "walk" }).kind, "error");
+  assert.match(translate("playtest", { action: "walk" }).error, /walk.*`goal`/);
+});
+
+test("playtest walk: engine npc keeps the old walk, with its own arguments", () => {
+  assert.deepEqual(translate("playtest", { action: "walk", engine: "npc", start: [0, 3, 0], goal: [9, 3, 0] }),
+    { kind: "plugin", command: "npc_walk_path", payload: { start: [0, 3, 0], goal: [9, 3, 0], timeout: 30 } });
+  assert.match(translate("playtest", { action: "walk", engine: "npc", goal: [9, 3, 0] }).error, /`start` and `goal`/);
+});
+
+test("playtest walk: the bench's arguments pass only with ROBLOX_MCP_BENCH=1", () => {
+  const args = { action: "walk", goal: "Workspace.A", runs: [{ goal: "Workspace.A" }], agent: { walk_speed: 24 }, plan_agent: { walk_speed: 30 } };
+  const before = process.env.ROBLOX_MCP_BENCH;
+  try {
+    delete process.env.ROBLOX_MCP_BENCH;
+    assert.deepEqual(translate("playtest", args).payload, { goal: "Workspace.A", timeout: 60 });
+    process.env.ROBLOX_MCP_BENCH = "1";
+    assert.deepEqual(translate("playtest", args).payload, { goal: "Workspace.A", timeout: 60, runs: args.runs, agent: args.agent, plan_agent: args.plan_agent });
+  } finally {
+    if (before === undefined) delete process.env.ROBLOX_MCP_BENCH;
+    else process.env.ROBLOX_MCP_BENCH = before;
+  }
 });
 
 test("explore route: the goal (a path or [x,y,z]) and its options reach the plugin; no goal fails fast", () => {
