@@ -525,6 +525,24 @@ do
 	check("... and keeps the course blocker", r.blocker ~= nil and has(r.blocker.reason, "Obby.P3 -> Obby.P4"), show(r))
 end
 
+-- Demo 2026-11-14: Easy -> Far is the gap too wide (120 %), and High, past Far and 5 up, is also within the
+-- blocker scan. The blocker named Easy -> High (the landing nearest the goal), so a reader fixed the wrong gap.
+-- It names the gap with the smallest excess among the floors ahead
+do
+	local bw = FakeWorld.new()
+	local x = 0
+	bw:add({ path = "Workspace.Obby.Easy", center = v(x, 0, 0), size = v(8, 1, 8) })
+	x += 4 + LIMIT * 1.2 + 4
+	bw:add({ path = "Workspace.Obby.Far", center = v(x, 0, 0), size = v(8, 1, 8) })
+	x += 4 + 4 + 3
+	bw:add({ path = "Workspace.Obby.High", center = v(x, 5, 0), size = v(6, 1, 8) })
+	x += 3 + 4 + 4
+	local fin = bw:add({ path = "Workspace.Obby.Finish", center = v(x, 5, 0), size = v(8, 1, 8) })
+	r = plan(bw, { start = v(0, 0.5, 0), goal = fin })
+	check("a gap too wide before a higher floor: not reachable", not r.reachable, show(r))
+	check("... and the blocker is the gap, not the floor past it", r.blocker ~= nil and r.blocker.to == "Obby.Far", r.blocker and r.blocker.reason)
+end
+
 -- the result holds no vectors
 r = gapPlan(6.0)
 local function noVectors(x, depth)
