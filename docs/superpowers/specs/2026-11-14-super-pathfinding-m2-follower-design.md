@@ -1,6 +1,6 @@
 # Super pathfinding M2: the follower
 
-Date: 2026-11-14. Status: the short design was approved by the owner in chat on 2026-11-14; this written document, with the builder check's answers, waits for the owner's approval.
+Date: 2026-11-14. Status: approved by the owner on 2026-11-14 (the short design in chat, then this written document with the builder check's answers: "อนุมัติ เขียนแผน").
 
 This is an addendum to the approved whole-feature design,
 `2026-11-09-super-pathfinding-design.md` (called "the parent" below). The parent stays the authority: its goals,
