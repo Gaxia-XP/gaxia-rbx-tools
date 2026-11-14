@@ -1,8 +1,9 @@
 -- FakeBody: a character for the follower's CLI tests. It moves on a FakeWorld the way M0 and M2a measured the
 -- real one (docs/superpowers/notes/2026-11-09-pathfinding-facts.md):
 --   * on the ground its speed is WalkSpeed x the move's magnitude, from the first frame, and 0 with no move (F2);
---   * a jump command jumps only when it is grounded, at the mover's jump speed (F3); one in the air does nothing
---     (it is counted in `airJumps`);
+--   * a jump command takes effect at the start of the next frame (M0: a jump trigger lags a frame), and only
+--     if the body is grounded then, at the mover's jump speed (F3); a command given in the air does nothing (it
+--     is counted in `airJumps`), and one the body left the ground before is lost (`lostJumps`);
 --   * it stays grounded while a floor lies under a point within 0.75 studs of its centre, so it can take off
 --     up to 0.75 past an edge and not from 1.0 (F11);
 --   * it steps up 2.0 by walking (the mover's stepHeight) and stops at more (F4);
@@ -46,6 +47,8 @@ function FakeBody.new(world, m, pos, seed)
 		hitch = nil,
 		jumps = 0,
 		airJumps = 0,
+		lostJumps = 0,
+		pending = false,
 		floor = nil,
 		facing = v(1, 0, 0),
 	}, FakeBody)
@@ -143,8 +146,6 @@ local function step(b, cmd, h: number)
 			end
 			return
 		end
-	elseif cmd.jump then
-		b.airJumps += 1
 	end
 	-- in the air
 	local hv = v(b.vel.x, 0, b.vel.z)
@@ -205,13 +206,25 @@ end
 
 -- Moves the body by one frame of `dt` seconds under `cmd` ({ move, jump }).
 function FakeBody.apply(b, cmd, dt: number)
+	-- the jump commanded on the frame before happens now, if the body still stands
+	local jumpNow = b.pending and b.grounded and b.health > 0
+	if b.pending and not jumpNow then
+		b.lostJumps += 1
+	end
+	b.pending = false
+	if cmd.jump then
+		if b.grounded and not jumpNow then
+			b.pending = true
+		else
+			b.airJumps += 1
+		end
+	end
 	local t = 0
 	local first = true
 	while t < dt - 1e-9 do
 		local h = math.min(SUB, dt - t)
 		t += h
-		-- a jump is one command, not one per substep
-		step(b, if first then cmd else { move = cmd.move, jump = false }, h)
+		step(b, { move = cmd.move, jump = first and jumpNow }, h)
 		first = false
 	end
 end

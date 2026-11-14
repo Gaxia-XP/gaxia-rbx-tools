@@ -55,7 +55,10 @@ end
 -- F3: a jump rises JumpHeight and takes the formula's airtime
 do
 	local b = FakeBody.new(course(6), m, v(-6, 0.5, 0), 1)
+	-- the jump happens on the frame after its command
 	FakeBody.apply(b, { move = v(0, 0, 0), jump = true }, 0.01)
+	check("a jump takes effect a frame after its command", FakeBody.obs(b).grounded and b.jumps == 0)
+	FakeBody.apply(b, STILL, 0.01)
 	local top, t = 0, 0.01
 	while not FakeBody.obs(b).grounded and t < 3 do
 		FakeBody.apply(b, STILL, 0.01)
@@ -68,7 +71,8 @@ do
 		local c = FakeBody.new(course(6), m, v(-6, 0.5, 0), 1)
 		FakeBody.apply(c, { move = v(0, 0, 0), jump = true }, 0.01)
 		FakeBody.apply(c, { move = v(0, 0, 0), jump = true }, 0.01)
-		return c.jumps == 1 and c.airJumps == 1
+		FakeBody.apply(c, { move = v(0, 0, 0), jump = true }, 0.01)
+		return c.jumps == 1 and c.airJumps == 2
 	end)())
 end
 
@@ -105,6 +109,7 @@ do
 	end
 	local x0 = FakeBody.obs(b).pos.x
 	FakeBody.apply(b, { move = FWD, jump = true }, 0.01)
+	FakeBody.apply(b, { move = FWD, jump = false }, 0.01)
 	local t, top = 0.01, 0
 	while not FakeBody.obs(b).grounded and t < 3 do
 		FakeBody.apply(b, { move = FWD, jump = false }, 0.01)
