@@ -1,0 +1,183 @@
+--!strict
+-- A followed run's report: one plain sentence first, then small structured details (design 7). It is built
+-- from the plan (Route.Result), the follower's outcome and its log, and holds no vectors.
+local Route = require("../pathfinder/Route")
+local Follow = require("./Follow")
+
+local Report = {}
+
+-- The character's numbers the plan used, and the same read again when the run ended.
+export type Numbers = { walk_speed: number, jump_height: number, gravity: number, rig: string }
+
+local MAX_MOVES = 60
+
+local function round1(x: number): number
+	return math.round(x * 10) / 10
+end
+
+local function spot(p: vector): { number }
+	return { round1(p.x), round1(p.y), round1(p.z) }
+end
+
+-- A move in the words of the plan's own summary: "A -> B (jump, 9.2 of 10.1 studs, 91%)" or "A -> B (walk)".
+local function named(mv: Route.Move): string
+	if mv.kind == "walk" then
+		return string.format("%s -> %s (walk)", mv.from, mv.to)
+	end
+	return string.format("%s -> %s (%s, %.1f of %.1f studs, %d%%)", mv.from, mv.to, mv.kind, mv.studs, mv.limit or 0, mv.percent or 0)
+end
+
+-- What the plan said of the route: its moves, its jumps, the hardest one.
+local function routeText(plan: Route.Result): string
+	local jumps = 0
+	for _, mv in plan.moves do
+		if mv.kind == "jump" then
+			jumps += 1
+		end
+	end
+	local hm = plan.hardest
+	if jumps == 0 or hm == nil then
+		return string.format("%d moves, no jumps", #plan.moves)
+	end
+	return string.format(
+		"%d moves, %d jumps, hardest %s -> %s (%.1f of %.1f studs, %d%%, %s)",
+		#plan.moves,
+		jumps,
+		hm.from,
+		hm.to,
+		hm.studs,
+		hm.limit or 0,
+		hm.percent or 0,
+		hm.band or "safe"
+	)
+end
+
+-- The numbers that differ between the plan's and the run's end, as sentences.
+local function changedOf(used: Numbers, now: Numbers): { string }
+	local out: { string } = {}
+	local function number(label: string, a: number, b: number)
+		if math.abs(a - b) > 0.05 then
+			table.insert(out, string.format("%s %g -> %g; re-planning comes with M2b", label, round1(a), round1(b)))
+		end
+	end
+	number("WalkSpeed", used.walk_speed, now.walk_speed)
+	number("JumpHeight", used.jump_height, now.jump_height)
+	number("Gravity", used.gravity, now.gravity)
+	if used.rig ~= now.rig then
+		table.insert(out, string.format("Rig %s -> %s; re-planning comes with M2b", used.rig, now.rig))
+	end
+	return out
+end
+
+local function base(plan: Route.Result?): { [string]: any }
+	return {
+		plan = if plan then { summary = plan.summary, reachable = plan.reachable } else nil,
+		left_course = if plan then plan.off_course else {},
+		hazards_on_floors = if plan then plan.hazards_on_floors else {},
+		unjudged = if plan then plan.unjudged else {},
+		-- what this run could not judge or do: the plan's unjudged things (climbing, moving parts, prompts)
+		limits = if plan then table.clone(plan.unjudged) else {},
+		changed = {},
+	}
+end
+
+-- The report of a run the follower made. `time` is the run's seconds; `used` and `now` are the character's
+-- numbers at the plan and at the end.
+function Report.followed(
+	plan: Route.Result,
+	outcome: Follow.Outcome,
+	log: { Follow.SegmentLog },
+	time: number,
+	used: Numbers,
+	now: Numbers,
+	goalName: string
+): { [string]: any }
+	local rep = base(plan)
+	local reached = outcome.result == "reached"
+	rep.reached, rep.followed, rep.time_s = reached, true, round1(time)
+	rep.character = used
+	rep.changed = changedOf(used, now)
+
+	local moves: { { [string]: any } } = {}
+	for i, entry in log do
+		if i > MAX_MOVES then
+			table.insert(moves, { kind = "walk", from = "...", to = string.format("(%d more moves)", #log - MAX_MOVES), studs = 0 })
+			break
+		end
+		local mv = plan.moves[entry.move]
+		table.insert(moves, {
+			kind = if mv then mv.kind else "walk",
+			from = if mv then mv.from else "...",
+			to = if mv then mv.to else "...",
+			studs = if mv then mv.studs else 0,
+			percent = if mv then mv.percent else nil,
+			band = if mv then mv.band else nil,
+			result = entry.result,
+			miss = if entry.miss then round1(entry.miss) else nil,
+		})
+	end
+	rep.moves = moves
+
+	local at = spot(outcome.at)
+	if reached then
+		rep.summary = string.format("Reached %s in %.1f s: %s.", goalName, time, routeText(plan))
+		local k = #plan.off_course
+		if k > 0 then
+			local reasons = {}
+			for _, oc in plan.off_course do
+				table.insert(reasons, oc.reason)
+			end
+			rep.summary ..= string.format(" Left the course %d %s: %s.", k, if k == 1 then "time" else "times", table.concat(reasons, "; "))
+		end
+		return rep
+	end
+	local last = log[#log]
+	local mv = if last and last.result ~= "done" then plan.moves[last.move] else nil
+	local where = if mv then "at " .. named(mv) else "before " .. goalName
+	rep.summary = string.format(
+		"Not reached: %s %s after %.1f s, at %.1f, %.1f, %.1f.",
+		outcome.result,
+		where,
+		time,
+		at[1],
+		at[2],
+		at[3]
+	)
+	rep.failed = {
+		move = if last and last.result ~= "done" then last.move else nil,
+		kind = if mv then mv.kind else nil,
+		from = if mv then mv.from else nil,
+		to = if mv then mv.to else nil,
+		result = outcome.result,
+		at = at,
+		detail = outcome.detail,
+	}
+	return rep
+end
+
+-- The report of a run that was not made, and why.
+function Report.notAttempted(
+	why: "not_reachable" | "controller" | "no_character" | "goal_not_loaded" | "stopped",
+	plan: Route.Result?,
+	goalName: string
+): { [string]: any }
+	local rep = base(plan)
+	rep.reached, rep.followed = false, false
+	if why == "not_reachable" then
+		local blocker = if plan then plan.blocker else nil
+		rep.summary = if blocker
+			then string.format("Not reachable, so not attempted: %s.", blocker.reason)
+			else "Not reachable, so not attempted: " .. (if plan then plan.summary else "no route.")
+	elseif why == "stopped" then
+		rep.summary = "Not attempted: " .. (if plan then plan.summary else "the plan stopped before it had a route.")
+	elseif why == "controller" then
+		rep.summary = "Not attempted: unsupported character controller (ControllerManager)."
+	elseif why == "no_character" then
+		rep.summary = "Not attempted: no character within 15 s."
+	else
+		rep.summary = string.format("Not attempted: %s isn't loaded on the client (streaming).", goalName)
+	end
+	return rep
+end
+
+return Report

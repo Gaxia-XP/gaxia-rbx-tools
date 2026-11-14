@@ -1,0 +1,152 @@
+-- The followed run's report and its sentences (plugin/follower/Report.luau).
+local H = require("../pathfinder/harness")
+local Report = require("../../follower/Report")
+local check = H.check
+local v = vector.create
+
+local NUM = { walk_speed = 16, jump_height = 7.2, gravity = 196.2, rig = "R15" }
+local function walk(from, to, studs, off)
+	return { kind = "walk", from = from, to = to, studs = studs, off_course = off }
+end
+local function jump(from, to, studs, limit, percent, band)
+	return { kind = "jump", from = from, to = to, studs = studs, dh = 0, limit = limit, percent = percent, band = band }
+end
+local function plan(moves, over)
+	local hardest = nil
+	for _, mv in moves do
+		if mv.kind ~= "walk" and (hardest == nil or mv.percent > hardest.percent) then
+			hardest = mv
+		end
+	end
+	local r = {
+		reachable = true,
+		plan_only = true,
+		summary = "Reachable (plan only): ...",
+		moves = moves,
+		hardest = hardest,
+		hard = {},
+		off_course = {},
+		hazards_on_floors = {},
+		unjudged = {},
+		mover = {},
+		stats = { spots = 1, regions = 1, checked = 0, ms = 1, area = { 0, 0, 1, 1 } },
+	}
+	for k, x in over or {} do
+		r[k] = x
+	end
+	return r
+end
+-- a log that did every move of the plan
+local function done(p)
+	local log = {}
+	for i, mv in p.moves do
+		table.insert(log, { segment = i, move = i, result = "done", time = 1, miss = if mv.kind == "walk" then nil else 0.42 })
+	end
+	return log
+end
+local function reached(p)
+	return { result = "reached", segment = #p.moves, at = v(0, 0, 0) }
+end
+-- characters of a table as JSON would spell it, near enough to judge a size
+local function size(x): number
+	if type(x) == "table" then
+		local n = 2
+		for k, y in x do
+			n += (if type(k) == "string" then #k + 3 else 0) + size(y) + 1
+		end
+		return n
+	end
+	return #tostring(x) + (if type(x) == "string" then 2 else 0)
+end
+
+-- reached: 23 moves, 9 jumps
+do
+	local moves = {}
+	for i = 1, 9 do
+		table.insert(moves, walk("Stage" .. i .. ".A", "Stage" .. i .. ".B", 5))
+		table.insert(moves, if i == 4 then jump("Stage4.B", "Stage4.C", 9.2, 10.1, 91, "hard") else jump("S.A", "S.B", 5, 10.1, 50, "safe"))
+	end
+	for _ = 1, 5 do
+		table.insert(moves, walk("Obby.X", "Obby.Finish", 3))
+	end
+	local p = plan(moves)
+	local rep = Report.followed(p, reached(p), done(p), 41.2, NUM, NUM, "Obby.Finish")
+	check("reached", rep.summary == "Reached Obby.Finish in 41.2 s: 23 moves, 9 jumps, hardest Stage4.B -> Stage4.C (9.2 of 10.1 studs, 91%, hard).", rep.summary)
+	check("... reached and followed are true, with the time", rep.reached == true and rep.followed == true and rep.time_s == 41.2)
+	check("... every move done is listed with its result and miss", #rep.moves == 23 and rep.moves[2].result == "done" and rep.moves[2].miss == 0.4 and rep.moves[1].miss == nil, #rep.moves)
+	check("... no failed move, nothing changed, the character's numbers", rep.failed == nil and #rep.changed == 0 and rep.character.walk_speed == 16)
+end
+
+-- Review Focus 2: no moves
+do
+	local p = plan({})
+	local rep = Report.followed(p, { result = "reached", segment = 0, at = v(0, 0.5, 0) }, {}, 0, NUM, NUM, "Obby.Start")
+	check("reached with no jumps (Review Focus 2)", rep.summary == "Reached Obby.Start in 0.0 s: 0 moves, no jumps.", rep.summary)
+end
+
+-- fell on a jump; died on a walk
+do
+	local p = plan({ walk("Obby.A", "Obby.B", 4), jump("Obby.B", "Obby.C", 9.2, 10.1, 91, "hard"), walk("Obby.C", "Obby.D", 6) })
+	local log = { { segment = 1, move = 1, result = "done", time = 1 }, { segment = 2, move = 2, result = "fell", time = 2, takeoff = 0.3 } }
+	local repF = Report.followed(p, { result = "fell", segment = 2, at = v(31.46, 20.5, 2.04), detail = "5.0 studs under the floor" }, log, 12.3, NUM, NUM, "Obby.Finish")
+	check("fell", repF.summary == "Not reached: fell at Obby.B -> Obby.C (jump, 9.2 of 10.1 studs, 91%) after 12.3 s, at 31.5, 20.5, 2.0.", repF.summary)
+	check("... not reached, but followed", repF.reached == false and repF.followed == true)
+	check("... the failed move with its spot and detail", repF.failed ~= nil and repF.failed.move == 2 and repF.failed.kind == "jump" and repF.failed.result == "fell" and repF.failed.at[1] == 31.5 and repF.failed.at[3] == 2 and repF.failed.detail == "5.0 studs under the floor")
+	check("... the moves tried, the last one failed", #repF.moves == 2 and repF.moves[2].result == "fell")
+	local log3 = { log[1], { segment = 2, move = 2, result = "done", time = 1, miss = 0.2 }, { segment = 3, move = 3, result = "died", time = 3 } }
+	local repD = Report.followed(p, { result = "died", segment = 3, at = v(44, 20.5, 2), detail = "its health is 0" }, log3, 20.1, NUM, NUM, "Obby.Finish")
+	check("died (Review Focus 5)", repD.summary == "Not reached: died at Obby.C -> Obby.D (walk) after 20.1 s, at 44.0, 20.5, 2.0.", repD.summary)
+	-- a failure after the last segment: no move to name
+	local repS = Report.followed(p, { result = "stuck", segment = 3, at = v(50, 20.5, 2), detail = "x" }, done(p), 30, NUM, NUM, "Obby.Finish")
+	check("stuck after the last move names the goal", repS.summary == "Not reached: stuck before Obby.Finish after 30.0 s, at 50.0, 20.5, 2.0.", repS.summary)
+end
+
+-- not attempted
+do
+	local reason = "Obby.B -> Obby.C is 11.2 studs across, the real limit is 10.2 (6.9 is safe): 110%"
+	local p = plan({}, { reachable = false, summary = "Not reachable (plan only): " .. reason .. ".", blocker = { from = "Obby.B", to = "Obby.C", reason = reason } })
+	local repN = Report.notAttempted("not_reachable", p, "Obby.Finish")
+	check("not reachable is not attempted", repN.summary == "Not reachable, so not attempted: " .. reason .. ".", repN.summary)
+	check("... not followed, not reached, with the plan", repN.followed == false and repN.reached == false and repN.plan.reachable == false and repN.plan.summary == p.summary)
+	check("controller", Report.notAttempted("controller", nil, "Obby.Finish").summary == "Not attempted: unsupported character controller (ControllerManager).")
+	check("no character (Review Focus 4)", Report.notAttempted("no_character", nil, "Obby.Finish").summary == "Not attempted: no character within 15 s.")
+	check("goal not loaded (Review Focus 4)", Report.notAttempted("goal_not_loaded", nil, "Obby.Finish").summary == "Not attempted: Obby.Finish isn't loaded on the client (streaming).")
+	local stopped = plan({}, { reachable = false, stopped = "time", summary = "Stopped after 20.0 s without finding a route (searched 300 x 300 studs)." })
+	check("a plan that ran out of time", Report.notAttempted("stopped", stopped, "Obby.Finish").summary == "Not attempted: " .. stopped.summary, Report.notAttempted("stopped", stopped, "Obby.Finish").summary)
+end
+
+-- leaving the course, changed numbers, limits
+do
+	local p = plan({ walk("Obby.A", "Baseplate", 20, true), walk("Baseplate", "Obby.Finish", 5) }, {
+		off_course = { { at = "Baseplate", reason = "Obby.A -> Obby.B is 12.0 studs across, so the route leaves the course at Baseplate" } },
+		unjudged = { "Obby.Ladder (climbing isn't planned yet)" },
+		hazards_on_floors = { { floor = "Obby.Trap", hazard = "Obby.Kill" } },
+	})
+	local repL = Report.followed(p, reached(p), done(p), 5, NUM, NUM, "Obby.Finish")
+	check("a route that left the course says so after the first sentence", string.find(repL.summary, " Left the course 1 time: Obby.A -> Obby.B is 12.0 studs across", 1, true) ~= nil, repL.summary)
+	check("... and lists where", #repL.left_course == 1 and repL.left_course[1].at == "Baseplate")
+	check("a thing the plan couldn't judge is a limit", repL.limits[1] == "Obby.Ladder (climbing isn't planned yet)" and #repL.unjudged == 1)
+	check("hazards on floors are passed on", repL.hazards_on_floors[1].hazard == "Obby.Kill")
+	local now = { walk_speed = 20, jump_height = 7.2, gravity = 98.1, rig = "R15" }
+	local repC = Report.followed(p, reached(p), done(p), 5, NUM, now, "Obby.Finish")
+	check("numbers that changed are listed (Review Focus 3)", repC.changed[1] == "WalkSpeed 16 -> 20; re-planning comes with M2b", repC.changed[1])
+	check("... each of them", #repC.changed == 2 and repC.changed[2] == "Gravity 196.2 -> 98.1; re-planning comes with M2b", repC.changed[2])
+end
+
+-- size
+do
+	local moves = {}
+	for i = 1, 80 do
+		table.insert(moves, if i % 2 == 0 then jump("Workspace.Obby.Stage" .. i .. ".PlatformA", "Workspace.Obby.Stage" .. i .. ".PlatformB", 6, 10.1, 60, "safe") else walk("Workspace.Obby.Stage" .. i .. ".PlatformA", "Workspace.Obby.Stage" .. i .. ".PlatformB", 4))
+	end
+	local p = plan(moves)
+	local rep80 = Report.followed(p, reached(p), done(p), 99, NUM, NUM, "Obby.Finish")
+	check("80 moves are cut at 60, with the count", #rep80.moves == 61 and rep80.moves[61].to == "(20 more moves)", #rep80.moves)
+	check("the report is under 20,000 characters", size(rep80) < 20000, size(rep80))
+	-- a track segment whose move the plan's own cut dropped
+	local short = plan({ walk("A", "B", 1) })
+	local repX = Report.followed(short, reached(short), { { segment = 1, move = 1, result = "done", time = 1 }, { segment = 2, move = 7, result = "done", time = 1 } }, 3, NUM, NUM, "G")
+	check("a move past the plan's list is still an entry", #repX.moves == 2 and repX.moves[2].result == "done")
+end
+
+H.done()
