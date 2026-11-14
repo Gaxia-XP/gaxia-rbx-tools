@@ -1,0 +1,230 @@
+# Super pathfinding M2: the follower
+
+Date: 2026-11-14. Status: the short design was approved by the owner in chat on 2026-11-14; this written document, with the builder check's answers, waits for the owner's approval.
+
+This is an addendum to the approved whole-feature design,
+`2026-11-09-super-pathfinding-design.md` (called "the parent" below). The parent stays the authority: its goals,
+non-goals, anti-goals and constraints all hold. This document narrows milestone M2, records what has been learned
+since the parent was written, and settles the choices the parent left open for M2. Where the two disagree, the
+parent wins, except for the items under "Calls made here", which the owner approved with this document.
+
+## 1. Why
+
+M1 gave agents a plan: `explore route` says whether a course can be finished, with every jump's margin or the first
+blocker. A plan is a claim. The parent's bar is that a real playtest character gets there under its own physics,
+and only a followed run may say "reached" (parent §6, "false confidence"). On 2026-11-14 the owner watched a live
+plan-only demo and asked for the next step: the real character running the route.
+
+## 2. What M2 is
+
+`playtest walk`, upgraded: it starts its own Play test with the real player character, plans a route to the goal,
+and drives the character along it with the calls the default controls make. It handles the moves M1 plans: walk,
+step up, drop, and jump with air steering (including the lower jump under a ceiling). It re-plans when the character
+leaves the plan or its numbers change, keeps going after a death from wherever the game respawns it, learns hazards
+it touches, and reports what happened with the spot, the parts, the move and the numbers.
+
+Not in M2: climbing, swimming (M3), moving things, pads (M4), doors, buttons and trying unknowns (M5), the agents'
+docs, the version bump and the real map copy (M6). When a route needs one of these, the report says so by name.
+
+## 3. What has changed since the parent
+
+- **M0 facts** (`docs/superpowers/notes/2026-11-09-pathfinding-facts.md`, "For M2"):
+  - The `playtest run` client runner (a LocalScript, no plugin security) drives the character: `Humanoid:Move`,
+    `ChangeState`, and placing it with `PivotTo` all worked there. It survives a respawn.
+  - A client runner's own report is cut at 2,000 characters. A long report goes through a RemoteEvent to the run's
+    server code, whose return arrives whole.
+  - No hang on a death was reproduced (parent §11 item 1).
+  - A background Studio ran Heartbeat at about 34 FPS (worst frame 76 ms). At WalkSpeed 16 a jump triggered on the
+    current position lags 0.5 to 1.2 studs. The follower triggers on the predicted position (position plus velocity
+    times the expected frame time).
+  - Air steering ramps at 100 to 150 studs/s².
+  - Characters on a ControllerManager are driven through `MovingDirection`, not `Humanoid:Move`. M2 reports
+    "unsupported character controller" for them (parent §5).
+- **M1 as built** (v7.16.0, then PR Gaxia-XP/Roblox-MCP#139): the core is 14 Luau modules in `plugin/pathfinder/`,
+  embedded in the plugin by `plugin/pathfinder/embed.mjs`. `Place.plan(req)` plans from Instances; jump and drop moves
+  and blockers carry their two spots (`from_at`, `to_at`). The Studio bench is `server/bench/route-bench.mjs` in the
+  scratch place PF-Bench (49 courses, all pass).
+- **Gaxia Crew bundles the core.** The parent listed a Crew port as a non-goal; on 2026-11-13 the owner asked for
+  the plan-only part in Crew anyway (Gaxia-XP/gaxia-crew#205). Crew's builder bundles every `.luau` file in
+  `plugin/pathfinder/` and refuses a bundle over 90,000 bytes; the bundle is 81,659 bytes today. This is a new
+  constraint on where M2's code lives (§6).
+
+- **The lower jump under a ceiling is not proven.** M1 plans it as a jump with a smaller take-off speed
+  (`Arc.luau`, `v0 * sqrt(f)`). The default controls cannot jump softer: a real character jumps at full speed, its
+  head meets the ceiling, and it falls from there. That arc has less airtime than the planned one (about a fifth
+  less when the ceiling cuts the jump to 75 % of its height), so a plan that says "reachable, low under X" may be
+  too generous today. M0 did not measure this. M2a measures it first (§8).
+
+## 4. Goals, non-goals, anti-goals
+
+All of the parent's §4 to §6 hold. The ones M2 is judged by:
+
+- A real playtest character reaches the goal on every proving-ground course the M1 moves can finish, at the rates
+  in §8.
+- Every number the follower uses is the character's own at that moment, read from the live Humanoid and Workspace,
+  not from StarterPlayer.
+- The report names what happened. "Reached" is said only for a followed run that ended at the goal.
+- No faking: no teleport past a move, no CFrame or velocity writes during the run, no edits to the place. Placing
+  the character at `start` before the clock starts is the one exception.
+- A pass that left the course, died and respawned past a hard part, or bounced is named as that.
+- Nothing is left in the place after a run.
+- It never takes the owner's mouse or keyboard, and works with Studio in the background.
+
+## 5. Approaches
+
+Where the planner and the follower run during the Play test:
+
+| | Approach | Trade-off |
+|---|---|---|
+| **A (picked)** | Both run in the player's client, in the run's client runner. | M0 proved the runner drives the character and survives respawns. A re-plan is a local call, so the character need not stop for a round trip. The core must be put into the place for the test and removed after it. |
+| B | The plugin plans (as `explore route` does) and sends the plan to a client follower. | No core in the place. Every re-plan is a round trip through the server, and the plugin plans on the server's view of the world, not the client's (streaming). Rejected: the parent wants re-plans that don't stall the character. |
+| C | A copy of the plugin runs in the play client. | It would have virtual input, which a ClickDetector click needs (M5). It needs the dev plugin and is the most complex host. Rejected for M2: nothing in M2 needs virtual input. M5 can revisit it. |
+
+The owner handed the how to the builder and approved A.
+
+## 6. How it works
+
+**Host.** `playtest walk` starts a Play test the way `playtest run` does and injects a client runner. The core and
+the follower go into the place as ModuleScripts for the test only, with no undo entry, and are removed when the test
+ends, as the runner itself is. The `pre-playtest` checkpoint is taken as today.
+
+**Code layout.** The follower is its own plain-Luau library beside the core, in a folder of its own (for example
+`plugin/follower/`), so Crew's plan-only bundle does not grow. It needs an embed block of its own in the plugin:
+`embed.mjs` today accepts only `require("./Name")` inside `plugin/pathfinder/`, and the plugin loads the core under
+CoreGui, which a LocalScript cannot reach. For a run, the core and the follower are placed where the client can
+require them (for example ReplicatedStorage), and the run's cleanup removes them. The core's public surface that
+Crew uses (`Place.plan`, the Route result) does not change shape in M2; additions are allowed. Each addition to the
+core is measured with Crew's bundle builder before it is kept: past 90,000 bytes it moves to the follower's folder.
+
+**The world in Play.** The same `RobloxWorld` reader runs on the client, with three differences from Edit mode:
+- it leaves the player's own character out of every cast and overlap (today the downward cast has no filter);
+- the hazards that only a script reveals are found by the plugin in Edit mode, before the test starts, and handed
+  to the client as a list (`RobloxWorld.new`'s `hazards` option), because a client cannot read server scripts
+  (parent §8.3);
+- on a streamed map the parent's rule holds: the area along the route is requested (the run's server code can
+  call `RequestStreamAroundAsync`), space not yet received is unknown, and what never arrives is reported as a
+  limit.
+
+While the character is moving, the reader's work between yields follows the parent's budget (about 8 ms a frame),
+not the 30 ms it uses in Edit mode.
+
+**The character's numbers.** Read from the live Humanoid each time a plan is made: WalkSpeed, JumpPower or
+JumpHeight (by UseJumpPower), HipHeight, the slope limit, the rig and scale, the body's collision box and collision
+group, and Workspace.Gravity. This is a second source beside `Place.settings`, which reads StarterPlayer for Edit
+mode. A change in any of them during the run triggers a re-plan with the new numbers (parent goal 2, M2b).
+
+**Following.** The default controls are switched off for the run. Each frame the follower calls `Humanoid:Move`
+toward the plan and compares position and velocity with it.
+- Walk and step: steer along the path; a smaller magnitude for the last studs before a take-off mark.
+- Jump: run up, trigger the jump on the predicted position at the take-off mark, steer in the air toward the landing
+  spot in a closed loop that respects the measured air-steering ramp, brake if it would land long, then settle.
+- Jump under a ceiling: the same full jump; the ceiling cuts it short. The follower never jumps softer by changing
+  the character's numbers or its velocity. The planner's lower-arc model is corrected to what M2a measures (§8), so
+  the plan and the run describe the same arc.
+- Drop: walk off the edge, steer to the landing spot.
+
+**Watchers** (parent §8.6): deaths (the run goes on from the respawn, re-planned and counted), falls below the
+move's lowest floor, stuck (no progress for a few seconds), health loss (the part touched becomes a learned hazard
+for the rest of the run), and the Humanoid state log (a "pass" that swam or climbed where it should have jumped is
+flagged).
+
+**Retries and re-plans.** A failed move is retried up to 2 times with what was learned, then the run goes around it
+or ends with the report. Re-plans are counted and capped. While the character moves, planning yields between frames
+(about 8 ms of work per frame); a big re-plan first stops the character on safe ground.
+
+**Budget.** `timeout`, default 60 s, at most 300 s.
+
+**The report's way back.** The follower's report goes through a RemoteEvent of its own to the run's server code,
+whose return arrives whole. It does not use the client runner's own channel, which cuts a value at 2,000 characters.
+
+## 7. What the agent calls
+
+`playtest walk { goal, start?, course?, timeout? }` (parent §8.7). `goal` takes a path, `[x,y,z]`, or a list of
+them followed in order. If `start` is given the character is placed there first; otherwise it starts where the
+game spawns it.
+
+The answer leads with one plain sentence, then small structured details: reached or not, the time, each move done
+with its result and margin, every death, fall and stuck spot (spot, part, move, numbers), each place it left the
+course and why, the re-plans, the character's measured numbers against the place's settings, the hazards it learned,
+and the limits it hit (streaming gaps, things M2 does not do yet).
+
+The old NPC walk stays callable until M6 (§9, call 2).
+
+## 8. Two slices, and done when
+
+Each slice is its own branch and PR, merged and synced only on the owner's word.
+
+| Slice | What | Done when |
+|---|---|---|
+| **M2a** | First, a probe in PF-Bench: what a full jump does under a ceiling (airtime, reach, where it lands), and the planner's lower-arc model corrected to it, with the plan-only bench run again. Then the host, the follower for walk, step, drop and jump, the report, the bench in followed mode, the comparison with the old walk. One plan per run, on the numbers read from the live Humanoid and M0's measured constants; a move that fails ends the run with the report. | The ceiling facts are in the facts note and the plan-only bench still passes on the corrected model. On the static courses M1's moves can finish: the followed-run targets below are met; leftovers none; the old walk's table is in the PR. |
+| **M2b** | Re-plans (left the plan, numbers changed, a failed move), retries, deaths and respawns, falls, stuck, learned hazards, the state-log flags, a list of goals. Measuring on the real character (parent §8.2): the short jump in place at the start, and the model refreshed by every move, with the measured numbers in the report. | A number changed mid-run by the bench (call 8) is followed by a re-plan, and the run agrees with that new plan: it clears a gap only the new numbers allow, and reports a gap they no longer allow instead of trying it. A death on a learned hazard is followed by a route around it or a report that names it. The targets below still hold. |
+
+Targets (parent §9, the rows M2 owns), measured on the dev PC with the bench in the scratch place PF-Bench:
+
+- **Followed runs, 5 per course:** on every course at or under 90 % of the real limit, at least 4 of 5 runs reach
+  the goal, and at least 95 % of all those runs together do. Courses at 90 to 100 % are reported with their rate,
+  not gated.
+- **The real limit is real:** in a bench-only "try anyway" mode, at most 1 of 5 runs reaches the goal on the 105 %
+  courses and none on the 110 % courses.
+- **Speed-true:** at each WalkSpeed, JumpHeight and gravity variant the followed runs agree with the plan.
+- **Against the old tool:** every course the NPC walk clears, the follower clears; the table shows how many more.
+- **Leftovers:** none after any run (`explore snapshot` and `diff`).
+- **Courses:** the parent's kinds 1 to 7 and 13 (flat gaps, the same gaps at other numbers, step-ups and drops,
+  beams and turns, ceilings, hazards, shapes, leaving the course). Kinds 8 to 12 wait for M3 to M5.
+
+## 9. Calls made here (approved with this document)
+
+1. **Approach A** (§5).
+2. **The old walk stays until M6.** The parent says the upgraded walk replaces the NPC walk. The NPC walk can climb
+   a TrussPart; the follower cannot until M3. So through M2 to M5 the new follower is what `playtest walk` does by
+   default, and the old one stays reachable through an option on the same action. The bench needs the old handler
+   as its baseline in any case. M6 removes the option.
+3. **Two slices** (§8).
+4. **Built on PR #139.** M2 branches from `refactor/pathfinder-place`; that PR should be merged before M2a's PR.
+5. **No route overlay.** Drawing the planned route in the 3D view (as in the 2026-11-14 demo) is not part of M2:
+   in a followed run the character itself is what is seen.
+6. **The bench may run several courses in one Play test**, as long as each run places the character at its start
+   and sets that course's numbers before its clock starts. A single `playtest walk` call still starts its own test.
+   Five runs of each course, one test each, would spend most of the bench's time starting and stopping Studio.
+7. **The bench sets a course's numbers on the live Humanoid** (and Workspace.Gravity) before the clock starts. This
+   is setup, like placing the character. The follower then reads them as it reads any character's.
+
+8. **Mid-run number changes on the bench are written by the bench**, not by a course script: at a marked floor the
+   harness sets the live Humanoid's WalkSpeed or JumpHeight. Speed pads that do this by themselves are M4.
+9. **The follower is a library of its own**, outside the core's folder (§6). The parent's §8.1 put the follower's
+   controllers in the core; the split keeps Crew's plan-only bundle small. Both stay plain Luau that an NPC could
+   use later (parent goal 6).
+10. **ControllerManager characters are reported as "unsupported character controller" in M2.** M0 found they are
+    driven through `MovingDirection`, a different call from the default controls', so the parent's §5 applies.
+11. **A jump under a ceiling is the character's own full jump** (§6), and the planner is corrected to the
+    measurement. If the corrected model turns a bench course from reachable to impossible, the course's expected
+    answer changes with it, and the PR says so.
+
+Raised by the builder check (2026-11-14, a fresh reviewer) and settled above: the ceiling jump (11), mid-run changes
+(8), script-judged hazards, streaming, the character in the reader's casts, the embed and the module location, the
+report's channel, the start-of-run measurement (M2b), and Crew's bundle cap (§6).
+
+## 10. Left to the builder
+
+- Module names and layout within §6; how the modules reach the place and leave it; the runner's wiring.
+- The follower's control law: the look-ahead, the approach speed, the air-steering controller, the settle rule, the
+  deviation tolerance that triggers a re-plan, the stuck timer, the re-plan cap.
+- The report's JSON shape within §7 and the tool's size limits; the option's name for the old walk; how the tool
+  description pays for its new text.
+- How the bench drives followed runs (an extension of `route-bench.mjs` or a second script) and how "try anyway"
+  is switched on for the bench only.
+- The bench's respawn points: its courses float far above the Baseplate spawn, so a course that tests a death
+  needs a spawn of its own (for example the player's RespawnLocation set in setup), or no route back exists.
+- The `goal` schema: a path, `[x,y,z]`, or a list of them; a list of three numbers is one point.
+- Where a retry starts after a fall.
+- R6: M0 found R6 lands ledges by climbing the face. Whether M2 follows R6 ledges that way or reports them is the
+  builder's call on the bench's numbers.
+
+## 11. Constraints carried over
+
+- ASCII-only plugin and core sources; live locals in the plugin at or under 200 (193 today); the type-check baseline
+  does not grow; selene clean; `embed.mjs --check` passes.
+- Studio work happens only in the scratch place PF-Bench, never in the owner's places. The bench's server runs on
+  its own port, never the shared broker's. The dev copy of the plugin is installed only after the owner's OK each
+  time, because it loads into every open Studio window.
+- No push, PR, merge, release or plugin sync without the owner's word.
