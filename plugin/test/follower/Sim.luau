@@ -1,0 +1,88 @@
+-- Runs a Follow on a FakeBody until it has an outcome (the follower's CLI tests).
+local FakeWorld = require("../pathfinder/FakeWorld")
+local Mover = require("../../pathfinder/Mover")
+local Pathfinder = require("../../pathfinder/Pathfinder")
+local Follow = require("../../follower/Follow")
+local FakeBody = require("./FakeBody")
+local v = vector.create
+
+local Sim = {}
+
+Sim.m = Mover.new()
+
+local function target(t)
+	if type(t) == "vector" then
+		return { point = t }
+	end
+	return { box = t.box, ref = t }
+end
+
+-- Plans on `w` with the real core. o = { start, goal, roots?, mover? }: a point or a FakeWorld part each.
+-- Returns the result, the track, the goal's point and its radius (as Pathfinder judges "at the goal").
+function Sim.plan(w, o)
+	local m = o.mover or Sim.m
+	local r, track = Pathfinder.plan(w, m, {
+		start = target(o.start),
+		goal = target(o.goal),
+		courseRoots = o.roots or { { "Workspace", "Obby" } },
+	})
+	local goalPoint, radius
+	if type(o.goal) == "vector" then
+		goalPoint, radius = o.goal, 3
+	else
+		local box = o.goal.box
+		goalPoint = box.center + box.up * (box.size.y / 2)
+		radius = vector.magnitude(box.size) / 2 + 0.5 + m.bodyWidth / 2
+	end
+	return r, track, goalPoint, radius
+end
+
+-- Follows `track` from `start` (a point at the feet). o = { seed?, timeout?, mover?, before? (called with the
+-- body, the follow and the elapsed time before every frame), cap? (simulated seconds, default 120) }.
+-- Returns { outcome?, time, log, body, samples = { { t, pos, vel, grounded, floor } }, follow }.
+function Sim.run(w, track, start, goalPoint, radius, o)
+	o = o or {}
+	local m = o.mover or Sim.m
+	local body = FakeBody.new(w, m, start, o.seed or 1)
+	local f = Follow.new(track, m, { timeout = o.timeout or 60, goal = goalPoint, goalRadius = radius })
+	local t, dt = 0, 0
+	local samples = {}
+	local outcome = nil
+	while t < (o.cap or 120) do
+		if o.before then
+			o.before(body, f, t)
+		end
+		local obs = FakeBody.obs(body)
+		table.insert(samples, { t = t, pos = obs.pos, vel = obs.vel, grounded = obs.grounded, floor = FakeBody.standingOn(body) })
+		local cmd = Follow.step(f, obs, dt)
+		outcome = Follow.outcome(f)
+		if outcome then
+			break
+		end
+		dt = FakeBody.frame(body)
+		FakeBody.apply(body, cmd, dt)
+		t += dt
+	end
+	return { outcome = outcome, time = t, log = Follow.log(f), body = body, samples = samples, follow = f }
+end
+
+-- Plan, then follow from the plan's start. Returns Sim.run's table with `plan` added.
+function Sim.go(w, o)
+	local r, track, goalPoint, radius = Sim.plan(w, o)
+	if not r.reachable or not track then
+		return { plan = r, outcome = nil, time = 0, log = {}, samples = {} }
+	end
+	local start = o.start
+	if type(start) ~= "vector" then
+		start = start.box.center + start.box.up * (start.box.size.y / 2)
+	end
+	local out = Sim.run(w, track, start, goalPoint, radius, o)
+	out.plan, out.track = r, track
+	return out
+end
+
+function Sim.world()
+	return FakeWorld.new()
+end
+
+return Sim
