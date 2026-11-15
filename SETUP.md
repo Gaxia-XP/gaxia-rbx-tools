@@ -99,7 +99,7 @@ Plugin **auto-connect เอง** เมื่อ Studio เปิด — ไม
 
 ตรวจที่ Output (View → Output):
 ```
-[Roblox MCP] Plugin v7.16.3 started - polling http://127.0.0.1:8765
+[Roblox MCP] Plugin v7.17.0 started - polling http://127.0.0.1:8765
 [Roblox MCP] Connected to http://127.0.0.1:8765
 ```
 
@@ -111,7 +111,7 @@ Plugin **auto-connect เอง** เมื่อ Studio เปิด — ไม
 ตรวจ MCP — พิมพ์ `/mcp` ใน Claude Code → ควรเห็น `roblox: connected`
 หรือสั่งให้ AI เรียก `studio` action `status`:
 ```json
-{ "pluginConnected": true, "ready": true, "serverVersion": "7.16.3", "plugin": { "version": "7.16.3", ... }, ... }
+{ "pluginConnected": true, "ready": true, "serverVersion": "7.17.0", "plugin": { "version": "7.17.0", ... }, ... }
 ```
 ถ้ามี `hint` บอกว่า plugin เก่ากว่า server → รัน `.\sync-plugin.ps1` (หรือ `/roblox-mcp:setup`) แล้ว reload plugin ใน Studio
 
