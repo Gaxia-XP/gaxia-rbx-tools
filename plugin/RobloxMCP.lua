@@ -2514,9 +2514,13 @@ export type Why = {
 	by: Ref?,
 	under: Ref?, -- far: the ceiling that cut the jump short
 	cap: number?, -- ... and the rise it left
+	ledge: Physics.Ledge?, -- high: the landing edge's shape, when it was read (above the apex)
 }
 
 local ARC_DT = 0.02
+local LEDGE_INSET = 0.35 -- behind the landing edge's face: where the column under it is read
+local LEDGE_PROBE = vector.create(0.6, 0.05, 0.6)
+local LEDGE_DEPTH = 6 -- how far under the top the column is read (a climb's scan reaches about 4.8, F15)
 local EDGE_STEP = 0.25
 local EDGE_BISECT = 0.05
 local PROBE = vector.create(0.1, 0.1, 0.1)
@@ -2601,6 +2605,60 @@ function Arc.edges(
 	local e1, ended1 = edgeFrom(world, m, a.pos, u, dist, a.pos.y, floorOk)
 	local e2, ended2 = edgeFrom(world, m, b.pos, -u, dist, b.pos.y, floorOk)
 	return e1, e2, math.max(0, vector.dot(Geometry.flat(e2 - e1), u)), ended1, ended2
+end
+
+-- Is the column at c solid `depth` under `top`?
+local function solidAt(world: World, c: vector, top: number, depth: number): boolean
+	return world:clear(vector.create(c.x, top - depth, c.z), LEDGE_PROBE) ~= nil
+end
+
+-- Is the column at c free of solids from d0 to d1 under `top`?
+local function airBetween(world: World, c: vector, top: number, d0: number, d1: number): boolean
+	if d1 - d0 <= 0.05 then
+		return true
+	end
+	return world:clear(vector.create(c.x, top - (d0 + d1) / 2, c.z), vector.create(LEDGE_PROBE.x, d1 - d0, LEDGE_PROBE.z)) == nil
+end
+
+-- The shape of the landing edge e2 (its top at `top`), jumped at along u from a floor at `floor` (F15), and
+-- a thin slab's thickness (to 0.05, never more than it is). The column just behind the face is read from the
+-- top down to the take-off floor, at most LEDGE_DEPTH:
+--   thin   solid for at most LEDGE_THIN_MAX, then nothing but air;
+--   wall   solid for LEDGE_WALL_MIN or more, and nothing but air under its first air;
+--   other  everything else: a thicker slab, a slab with something solid under it, an edge with no flat top.
+function Arc.ledge(world: World, e2: vector, u: vector, top: number, floor: number): (Physics.Ledge, number?)
+	local c = e2 + u * LEDGE_INSET
+	local deep = math.min(LEDGE_DEPTH, top - floor - 0.1)
+	local thinMax, wallMin = Physics.LEDGE_THIN_MAX, Physics.LEDGE_WALL_MIN
+	if not solidAt(world, c, top, 0.05) then
+		return "other", nil
+	end
+	if not solidAt(world, c, top, thinMax + 0.05) then
+		local lo, hi = 0.05, thinMax + 0.05
+		while hi - lo > 0.05 do
+			local mid = (lo + hi) / 2
+			if solidAt(world, c, top, mid) then
+				lo = mid
+			else
+				hi = mid
+			end
+		end
+		if airBetween(world, c, top, hi + 0.05, deep) then
+			return "thin", lo
+		end
+		return "other", nil
+	end
+	if not solidAt(world, c, top, wallMin) then
+		return "other", nil
+	end
+	local d = wallMin + 0.5
+	while d < deep do
+		if not solidAt(world, c, top, d) then
+			return if airBetween(world, c, top, d + 0.05, deep) then "wall" else "other", nil
+		end
+		d += 0.5
+	end
+	return "wall", nil
 end
 
 local function bodyCenter(m: Mover, p: vector, feet: number): vector
@@ -2741,6 +2799,8 @@ type Try = {
 	cap: number?, -- a jump cut short under a ceiling: the rise it got, what it met, and its limit edge to edge
 	under: Ref?,
 	limit: number?,
+	ledge: Physics.Ledge?, -- above the apex: the landing edge's shape and its bonus over the apex (F15)
+	bonus: number?,
 }
 
 -- One jump speed v0: the limits (steps 3), the take-off and landing points (4), then the profiles (5, 6).
@@ -2756,13 +2816,22 @@ local function attempt(
 	dh: number,
 	v0: number
 ): Try
-	local realRise = Physics.realRise(m, v0)
-	if dh > realRise then
-		return { status = "why", why = { kind = "high", dh = dh, limit = realRise, percent = 100 * dh / realRise } }
+	-- above the apex the landing edge's shape decides how high it can be (F15)
+	local shape: Physics.Ledge? = nil
+	local bonus: number? = nil
+	local close = gap <= Physics.LEDGE_CLOSE
+	if dh > Physics.rise(m, v0) and m.ledgeThin ~= nil and m.ledgeOther ~= nil then
+		local thick
+		shape, thick = Arc.ledge(world, e2, u, b.pos.y, a.pos.y)
+		bonus = Physics.ledgeBonus(m, shape :: Physics.Ledge, thick, close)
 	end
-	local limit = Physics.realLimit(m, dh, v0) or 0
+	local realRise = Physics.realRise(m, v0, bonus)
+	if dh > realRise then
+		return { status = "why", why = { kind = "high", gap = gap, dh = dh, limit = realRise, percent = 100 * dh / realRise, ledge = shape } }
+	end
+	local limit = Physics.realLimit(m, dh, v0, bonus) or 0
 	if gap > limit then
-		local _, percent = Physics.band(m, gap, dh, v0)
+		local _, percent = Physics.band(m, gap, dh, v0, bonus)
 		return { status = "why", why = { kind = "far", gap = gap, dh = dh, limit = limit, percent = percent } }
 	end
 	local tf = Physics.airtime(m, dh, v0) or v0 / m.gravity
@@ -2800,11 +2869,22 @@ local function attempt(
 	if hz ~= nil then
 		return { status = "hazard", by = hz }
 	end
+	if shape == "thin" and close then
+		-- a climb goes higher than the jump's arc: the body's box in front of the face, from the apex up to
+		-- where it stands level with the ledge, must be free
+		local p = e2 - u * half
+		local lo = a.pos.y + Physics.rise(m, v0) + m.bodyBottom
+		local hi = b.pos.y + m.bodyHeight
+		local way = world:clear(vector.create(p.x, (lo + hi) / 2, p.z), vector.create(m.bodyWidth, hi - lo, m.bodyWidth), ignore)
+		if way ~= nil then
+			return { status = "solid", by = way }
+		end
+	end
 	local solid, hazard = nil, nil
 	for _, prof in profiles(D, tf, m.walkSpeed, m.airAccel) do
 		local result, by = fly(world, m, ignore, T, dir, a.pos.y, v0, tf, prof)
 		if result == "clear" then
-			return { status = "ok", profile = prof.index, tf = tf, v0 = v0, L = L, T = T }
+			return { status = "ok", profile = prof.index, tf = tf, v0 = v0, L = L, T = T, ledge = shape, bonus = bonus }
 		elseif result == "solid" then
 			solid = solid or by
 		else
@@ -2995,7 +3075,8 @@ function Arc.check(world: World, m: Mover, scan: Scan, edge: Edge, floorOk: ((Re
 	end
 	local used = try.v0 or v0
 	local tf = try.tf or 0
-	local band: Physics.Band, percent: number = Physics.band(m, gap, dh, used)
+	local bonus = try.bonus
+	local band: Physics.Band, percent: number = Physics.band(m, gap, dh, used, bonus)
 	local low: number? = nil
 	local cap, capLimit = try.cap, try.limit
 	local risk = 0
@@ -3011,10 +3092,10 @@ function Arc.check(world: World, m: Mover, scan: Scan, edge: Edge, floorOk: ((Re
 		end
 	elseif band == "hard" then
 		local crew = Physics.crewLine(m, dh, used)
-		local limit = Physics.realLimit(m, dh, used) or 1
+		local limit = Physics.realLimit(m, dh, used, bonus) or 1
 		local crewPct = if crew
 			then 100 * crew / limit
-			else 100 * 0.8 * Physics.rise(m, used) / Physics.realRise(m, used)
+			else 100 * 0.8 * Physics.rise(m, used) / Physics.realRise(m, used, bonus)
 		risk += 1 + 4 * math.max(0, percent - crewPct) / math.max(1e-6, 100 - crewPct)
 	end
 	if low then
@@ -3045,6 +3126,8 @@ function Arc.check(world: World, m: Mover, scan: Scan, edge: Edge, floorOk: ((Re
 		cap = cap,
 		under = try.under,
 		profile = try.profile,
+		ledge = try.ledge,
+		bonus = bonus,
 		T = try.T or a.pos,
 		L = L,
 		e1 = e1,
@@ -3274,6 +3357,8 @@ export type Edge = {
 	cap: number?, -- ... and that rise in studs (F12)
 	under: Ref?, -- what a lower jump ducks under
 	profile: number?, -- the horizontal profile that cleared: 1 constant speed, 2-5 a speed window (Arc)
+	ledge: Physics.Ledge?, -- a jump above the apex: the landing edge's shape, and its bonus over the apex (F15)
+	bonus: number?,
 	T: vector?, -- a verified jump or drop: the take-off and landing points (the body's centre, at floor height),
 	L: vector?, -- the point on the take-off floor's edge it leaves from, and its time in the air
 	e1: vector?,
@@ -3361,7 +3446,7 @@ end
 -- neighbouring column (the floor beside or under a floating platform: where a jump onto it starts).
 function Graph.grow(g: Graph, ids: { number })
 	local scan, m = g.scan, g.m
-	local realRise = Physics.realRise(m)
+	local realRise = Physics.maxRise(m)
 	local isNew: { [number]: boolean } = {}
 	for _, id in ids do
 		isNew[id] = true
@@ -3441,7 +3526,9 @@ function Graph.jumpsFrom(g: Graph, id: number): { Edge }
 	local scan, m = g.scan, g.m
 	local a = scan.spots[id]
 	local home = Graph.region(g, id)
-	local realRise = Physics.realRise(m)
+	-- a wall's ledge at any distance; higher ones (a thin slab's climb, F15) only next to the floor
+	local realRise, maxRise = Physics.realRise(m), Physics.maxRise(m)
+	local most = maxRise - Physics.rise(m)
 	local cell = scan.area.cell
 	local span = math.ceil(g.reach / cell)
 	local dirs = g.dirs[id]
@@ -3455,9 +3542,12 @@ function Graph.jumpsFrom(g: Graph, id: number): { Edge }
 					if r ~= home then
 						local b = scan.spots[j]
 						local dh = b.pos.y - a.pos.y
-						if dh >= -Graph.MAX_DROP and dh <= realRise then
+						if dh >= -Graph.MAX_DROP and dh <= maxRise then
 							local dist = flatDistance(a, b)
-							local limit = Physics.realLimit(m, dh)
+							local limit = if dh <= realRise
+								then Physics.realLimit(m, dh)
+								elseif dist <= Physics.LEDGE_CLOSE + 2 * cell then Physics.realLimit(m, dh, nil, most)
+								else nil
 							if
 								dist >= 0.5 * cell
 								and limit
@@ -3694,6 +3784,8 @@ export type Settings = {
 	stepHeight: number?,
 	overhang: number?,
 	ledgeBonus: number?,
+	ledgeThin: number?,
+	ledgeOther: number?,
 	walkSlope: number?,
 	airAccel: number?,
 }
@@ -3708,7 +3800,9 @@ export type Mover = {
 	bodyHeight: number,
 	stepHeight: number,
 	overhang: number,
-	ledgeBonus: number,
+	ledgeBonus: number, -- over the apex: the highest ledge got over (a wall; every shape when the two below are nil)
+	ledgeThin: number?, -- ... a thin slab climbed by its edge, plus its thickness (F15)
+	ledgeOther: number?, -- ... any other edge, reached from a step back
 	airAccel: number,
 }
 type RigNumbers = {
@@ -3718,6 +3812,8 @@ type RigNumbers = {
 	stepHeight: number,
 	overhang: { at16: number, at24: number },
 	ledgeBonus: number,
+	ledgeThin: number?,
+	ledgeOther: number?,
 	walkSlope: number,
 }
 
@@ -3733,6 +3829,8 @@ Mover.DEFAULTS = {
 
 -- Collision box over the floor (bodyBottom..bodyHeight, bodyWidth square), highest step walked, the edge
 -- overhang at WalkSpeed 16 and 24, the ledge bonus over the apex, and the steepest slope walked (F4, F11).
+-- R15's ledges were measured by shape (F15): 1.8 for a wall, 2.5 plus its thickness for a thin slab, 1.2 for any
+-- other edge. R6 has the one number M0 measured.
 Mover.RIGS = {
 	R15 = {
 		bodyWidth = 2.11,
@@ -3741,6 +3839,8 @@ Mover.RIGS = {
 		stepHeight = 2.0,
 		overhang = { at16 = 2.58, at24 = 4.50 },
 		ledgeBonus = 1.8,
+		ledgeThin = 2.5,
+		ledgeOther = 1.2,
 		walkSlope = 65,
 	} :: RigNumbers,
 	R6 = {
@@ -3786,6 +3886,9 @@ function Mover.new(s: Settings?): Mover
 		stepHeight = o.stepHeight or r.stepHeight,
 		overhang = overhang,
 		ledgeBonus = o.ledgeBonus or r.ledgeBonus,
+		-- a caller that gives one ledgeBonus means one limit for every shape
+		ledgeThin = if o.ledgeThin ~= nil then o.ledgeThin elseif o.ledgeBonus == nil then r.ledgeThin else nil,
+		ledgeOther = if o.ledgeOther ~= nil then o.ledgeOther elseif o.ledgeBonus == nil then r.ledgeOther else nil,
 		airAccel = o.airAccel or d.airAccel,
 	}
 end
@@ -3796,9 +3899,10 @@ end
 
 -- The numbers echoed to the agent in a route's `mover`, to 1 decimal.
 function Mover.describe(m: Mover): { [string]: number | string }
-	return {
+	local rise = Physics.rise(m)
+	local out: { [string]: number | string } = {
 		walk_speed = round1(m.walkSpeed),
-		jump_height = round1(Physics.rise(m)),
+		jump_height = round1(rise),
 		gravity = round1(m.gravity),
 		rig = m.rig,
 		real_limit_flat = round1(Physics.realLimit(m, 0) or 0),
@@ -3806,6 +3910,13 @@ function Mover.describe(m: Mover): { [string]: number | string }
 		highest_ledge = round1(Physics.realRise(m)),
 		step_height = round1(m.stepHeight),
 	}
+	-- by shape (F15): a thin slab next to the floor (plus its thickness, to 1.2), a slab 1.2 to 2.75 thick
+	local thin, other = m.ledgeThin, m.ledgeOther
+	if thin and other then
+		out.highest_ledge_thin_slab = round1(rise + thin)
+		out.highest_ledge_thick_slab = round1(rise + other)
+	end
+	return out
 end
 
 return Mover
@@ -3905,7 +4016,7 @@ local function attempt(
 	courseBlocker: Blocker?
 ): (Result?, Blocker?, Track?)
 	local cell = math.min(1, m.bodyWidth / 2)
-	local realRise = Physics.realRise(m)
+	local realRise = Physics.maxRise(m)
 	-- the scan around a spot covers every jump candidate's reach before the search reads its (cached) jumps
 	local around = math.max((Physics.realLimit(m, 0) or 0) + 8, Graph.reachOf(m, cell))
 	local roots = req.courseRoots
@@ -4335,7 +4446,16 @@ return Pathfinder
 local Physics = {}
 
 -- The numbers Physics reads. Mover.Mover has all of them (types are structural, so no require).
-type M = { walkSpeed: number, jumpSpeed: number, gravity: number, overhang: number, ledgeBonus: number, airAccel: number }
+type M = {
+	walkSpeed: number,
+	jumpSpeed: number,
+	gravity: number,
+	overhang: number,
+	ledgeBonus: number,
+	ledgeThin: number?,
+	ledgeOther: number?,
+	airAccel: number,
+}
 
 export type Band = "safe" | "hard" | "impossible"
 
@@ -4361,16 +4481,49 @@ function Physics.travel(m: M, dh: number, v0: number?): number?
 	return if t then m.walkSpeed * t else nil
 end
 
--- The highest ledge the real character lands: the apex plus the measured ledge bonus.
-function Physics.realRise(m: M, v0: number?): number
-	return Physics.rise(m, v0) + m.ledgeBonus
+-- A landing edge's shape, read above the apex (F14, F15): a thin slab (at most LEDGE_THIN_MAX thick, free air
+-- under it) is climbed by its edge, a wall (solid for LEDGE_WALL_MIN or more) is got over, and any other edge
+-- traps a character that faces it, so it is reached only from a step back.
+export type Ledge = "thin" | "wall" | "other"
+Physics.LEDGE_THIN_MAX = 1.2
+Physics.LEDGE_WALL_MIN = 2.75
+Physics.LEDGE_CLOSE = 1.5 -- edge to edge: the thin slab's climb was measured next to the edge, not in flight
+
+-- The bonus over the apex for a landing edge of that shape (F15); `thick` is a thin slab's thickness, `close`
+-- says the ledge is at most LEDGE_CLOSE away. A mover with one ledge number (R6, or one given a ledgeBonus alone)
+-- has that one for every shape.
+function Physics.ledgeBonus(m: M, shape: Ledge, thick: number?, close: boolean): number
+	local thin, other = m.ledgeThin, m.ledgeOther
+	if thin == nil or other == nil then
+		return m.ledgeBonus
+	elseif shape == "thin" then
+		return if close then thin + math.min(thick or 0, Physics.LEDGE_THIN_MAX) else m.ledgeBonus
+	elseif shape == "other" then
+		return other
+	end
+	return m.ledgeBonus
+end
+
+-- The highest ledge the real character lands: the apex plus a ledge bonus (the mover's own, a wall's, unless
+-- the landing edge's is given).
+function Physics.realRise(m: M, v0: number?, bonus: number?): number
+	return Physics.rise(m, v0) + (bonus or m.ledgeBonus)
+end
+
+-- The highest ledge of any shape: what the candidate search and the scan reach up to.
+function Physics.maxRise(m: M, v0: number?): number
+	local most = m.ledgeBonus
+	if m.ledgeThin and m.ledgeOther then
+		most = math.max(most, m.ledgeThin + Physics.LEDGE_THIN_MAX, m.ledgeOther)
+	end
+	return Physics.rise(m, v0) + most
 end
 
 -- The widest gap the real character clears, edge to edge; nil above the real rise.
 -- Between the apex and the real rise (the ledge zone) the time is the apex time v0 / g.
-function Physics.realLimit(m: M, dh: number, v0: number?): number?
+function Physics.realLimit(m: M, dh: number, v0: number?, bonus: number?): number?
 	local v = v0 or m.jumpSpeed
-	if dh > Physics.realRise(m, v) then
+	if dh > Physics.realRise(m, v, bonus) then
 		return nil
 	end
 	local t = Physics.airtime(m, dh, v) or v / m.gravity
@@ -4444,10 +4597,10 @@ function Physics.crewLine(m: M, dh: number, v0: number?): number?
 end
 
 -- The band of a jump `gap` across (edge to edge) and `dh` up, and how close it comes to the limit in percent.
-function Physics.band(m: M, gap: number, dh: number, v0: number?): (Band, number)
+function Physics.band(m: M, gap: number, dh: number, v0: number?, bonus: number?): (Band, number)
 	local v = v0 or m.jumpSpeed
-	local realRise = Physics.realRise(m, v)
-	local limit = Physics.realLimit(m, dh, v)
+	local realRise = Physics.realRise(m, v, bonus)
+	local limit = Physics.realLimit(m, dh, v, bonus)
 	local percent
 	if limit then
 		percent = 100 * math.max(gap / limit, if dh > 0 then dh / realRise else 0)
@@ -5075,6 +5228,7 @@ export type Move = {
 	band: Band?,
 	limit: number?, -- the real limit for this jump's height and take-off speed
 	low: string?, -- a jump cut short under a ceiling: what it meets, and the share of the jump's rise it gets
+	ledge: Physics.Ledge?, -- a jump above the apex: the landing edge's shape (F15)
 	off_course: boolean?,
 	from_at: { number }?, -- a jump's or a drop's take-off and landing spots, { x, y, z }: names can repeat
 	to_at: { number }?,
@@ -5092,6 +5246,7 @@ export type Segment = {
 	airtime: number?, -- the planned time in the air
 	speed: number?, -- the planned mean horizontal speed in the air
 	cap: number?, -- a jump under a ceiling: the rise before it
+	ledge: Physics.Ledge?, -- a jump above the apex: the landing edge's shape (F15)
 }
 export type Track = { Segment }
 export type Blocker = {
@@ -5194,8 +5349,9 @@ function Route.moves(
 				dh = round1(dh),
 				percent = math.round(e.percent or 0),
 				band = e.band,
-				limit = round1((if cap then Physics.realLimitCapped(m, dh, cap) else Physics.realLimit(m, dh, v0)) or 0),
+				limit = round1((if cap then Physics.realLimitCapped(m, dh, cap) else Physics.realLimit(m, dh, v0, e.bonus)) or 0),
 				low = if low then string.format("%s (%d%%)", Route.name(world, e.under), math.round(low * 100)) else nil,
+				ledge = e.ledge,
 				off_course = if off then true else nil,
 				from_at = at(a.pos),
 				to_at = at(b.pos),
@@ -5215,6 +5371,7 @@ function Route.moves(
 				airtime = tf,
 				speed = if tf > 0 then D / tf else 0,
 				cap = e.cap,
+				ledge = e.ledge,
 			})
 		end
 	end
@@ -5268,7 +5425,16 @@ function Route.blocker(world: World, m: Mover, scan: Scan, edge: Edge, why: Why)
 			math.round(why.percent or 0)
 		)
 	elseif why.kind == "high" then
-		reason = string.format("%s -> %s is %.1f studs up, the highest ledge is %.1f", A, B, why.dh or 0, Physics.realRise(m))
+		-- the limit of the landing edge's shape (F15), and what the shape is when that says why
+		local shape = ""
+		if why.ledge == "thin" then
+			shape = if (why.gap or 0) > Physics.LEDGE_CLOSE
+				then " (a thin slab is climbed higher only from next to it)"
+				else " (a thin slab, climbed by its edge)"
+		elseif why.ledge == "other" then
+			shape = " (an edge of this shape isn't climbed)"
+		end
+		reason = string.format("%s -> %s is %.1f studs up, the highest ledge is %.1f%s", A, B, why.dh or 0, why.limit or Physics.realRise(m), shape)
 	elseif why.kind == "blocked" then
 		reason = string.format("%s -> %s: the jump is blocked by %s", A, B, Route.name(world, why.by))
 	elseif why.kind == "nojump" then
