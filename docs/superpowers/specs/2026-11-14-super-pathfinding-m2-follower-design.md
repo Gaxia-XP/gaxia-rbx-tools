@@ -275,7 +275,7 @@ it); the Crew bundle (it is rebuilt only on the owner's word, and this core is l
 
 - the follower took off 0.0 to 0.24 studs past the edge, often after a slowed frame, at 7.5 to 16 studs/s. A
   jump keeps the speed the body has, and near the limit a jump has about half a stud to spare;
-- the planner's limit grew with WalkSpeed four times too fast (M0 measured it with take-offs that frame lag had
+- the planner's limit grew with WalkSpeed three times too fast (M0 measured it with take-offs that frame lag had
   put past where the body stands): at 24 the 90 % course was a gap the character lands 6 times in 10;
 - a Play test's first second has frames of 60 to 140 ms, and a take-off can't be placed with those.
 
