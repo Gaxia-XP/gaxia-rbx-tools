@@ -339,7 +339,7 @@ local function attempt(
 	if dh > Physics.rise(m, v0) and m.ledgeThin ~= nil and m.ledgeOther ~= nil then
 		local thick
 		shape, thick = Arc.ledge(world, e2, u, b.pos.y, a.pos.y)
-		bonus = Physics.ledgeBonus(m, shape :: Physics.Ledge, thick, close)
+		bonus = Physics.ledgeBonus(m, shape :: Physics.Ledge, thick)
 	end
 	-- A close edge that isn't climbed is jumped at from a step back (F15), where there must be a floor to
 	-- stand on; with none it is reached only to the apex.
@@ -398,7 +398,7 @@ local function attempt(
 	if hz ~= nil then
 		return { status = "hazard", by = hz }
 	end
-	if shape == "thin" and close then
+	if shape == "thin" then
 		-- a climb goes higher than the jump's arc: the body's box in front of the face, from the apex up to
 		-- where it stands level with the ledge, must be free
 		local p = e2 - u * half

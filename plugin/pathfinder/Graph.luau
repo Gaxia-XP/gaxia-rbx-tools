@@ -199,8 +199,8 @@ function Graph.jumpsFrom(g: Graph, id: number): { Edge }
 	local scan, m = g.scan, g.m
 	local a = scan.spots[id]
 	local home = Graph.region(g, id)
-	-- a wall's ledge at any distance; higher ones (a thin slab's climb, F15) only next to the floor
-	local realRise, maxRise = Physics.realRise(m), Physics.maxRise(m)
+	-- up to the highest ledge of any shape (a thin slab's climb, F15): Arc reads the shape
+	local maxRise = Physics.maxRise(m)
 	local most = maxRise - Physics.rise(m)
 	local cell = scan.area.cell
 	local span = math.ceil(g.reach / cell)
@@ -217,10 +217,7 @@ function Graph.jumpsFrom(g: Graph, id: number): { Edge }
 						local dh = b.pos.y - a.pos.y
 						if dh >= -Graph.MAX_DROP and dh <= maxRise then
 							local dist = flatDistance(a, b)
-							local limit = if dh <= realRise
-								then Physics.realLimit(m, dh)
-								elseif dist <= Physics.LEDGE_CLOSE + 2 * cell then Physics.realLimit(m, dh, nil, most)
-								else nil
+							local limit = Physics.realLimit(m, dh, nil, most)
 							if
 								dist >= 0.5 * cell
 								and limit

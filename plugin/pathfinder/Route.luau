@@ -231,9 +231,7 @@ function Route.blocker(world: World, m: Mover, scan: Scan, edge: Edge, why: Why)
 		-- the limit of the landing edge's shape (F15), and what the shape is when that says why
 		local shape = ""
 		if why.ledge == "thin" then
-			shape = if (why.gap or 0) > Physics.LEDGE_CLOSE
-				then " (a thin slab is climbed higher only from next to it)"
-				else " (a thin slab, climbed by its edge)"
+			shape = " (a thin slab, climbed by its edge)"
 		elseif why.ledge == "other" then
 			shape = " (an edge of this shape isn't climbed)"
 		end

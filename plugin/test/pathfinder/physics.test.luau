@@ -77,17 +77,16 @@ do
 	shape, pct = Physics.band(m, 1, 8.0)
 	check("... and impossible with the mover's own", shape == "impossible", shape)
 end
--- the bonus of a landing edge by its shape (F15): a thin slab's grows with its thickness, to 1.2, when it is
--- close; a mover with one ledgeBonus (R6, the test mover) has that one for every shape
+-- the bonus of a landing edge by its shape (F15): a thin slab's grows with its thickness, to 1.2; a mover with
+-- one ledgeBonus (R6, the test mover) has that one for every shape
 do
 	local r15 = Mover.new({})
-	check("R15, a wall: 1.8", Physics.ledgeBonus(r15, "wall", nil, true) == 1.8)
-	check("R15, a close thin slab 1 thick: 2.5 + 1", near(Physics.ledgeBonus(r15, "thin", 1, true), 3.5), Physics.ledgeBonus(r15, "thin", 1, true))
-	check("R15, a close thin slab 0.4 thick: 2.5 + 0.4", near(Physics.ledgeBonus(r15, "thin", 0.4, true), 2.9))
-	check("R15, a far thin slab: the wall's", Physics.ledgeBonus(r15, "thin", 1, false) == 1.8)
-	check("R15, any other edge: 1.2", Physics.ledgeBonus(r15, "other", nil, true) == 1.2 and Physics.ledgeBonus(r15, "other", nil, false) == 1.2)
-	check("the test mover has one bonus", Physics.ledgeBonus(m, "thin", 1, true) == 0.5 and Physics.ledgeBonus(m, "other", nil, true) == 0.5)
-	check("R6 has one bonus", Physics.ledgeBonus(Mover.new({ rig = "R6" }), "thin", 1, true) == 3.6)
+	check("R15, a wall: 1.8", Physics.ledgeBonus(r15, "wall") == 1.8)
+	check("R15, a thin slab 1 thick: 2.5 + 1", near(Physics.ledgeBonus(r15, "thin", 1), 3.5), Physics.ledgeBonus(r15, "thin", 1))
+	check("R15, a thin slab 0.4 thick: 2.5 + 0.4", near(Physics.ledgeBonus(r15, "thin", 0.4), 2.9))
+	check("R15, any other edge: 1.2", Physics.ledgeBonus(r15, "other") == 1.2)
+	check("the test mover has one bonus", Physics.ledgeBonus(m, "thin", 1) == 0.5 and Physics.ledgeBonus(m, "other") == 0.5)
+	check("R6 has one bonus", Physics.ledgeBonus(Mover.new({ rig = "R6" }), "thin", 1) == 3.6)
 	check("the highest rise of any shape: R15 rise + 2.5 + 1.2", near(Physics.maxRise(r15), Physics.rise(r15) + 3.7), Physics.maxRise(r15))
 	check("... and the test mover's real rise", near(Physics.maxRise(m), 7.7), Physics.maxRise(m))
 end

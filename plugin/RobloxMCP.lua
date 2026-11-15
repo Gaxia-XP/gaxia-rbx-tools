@@ -2823,7 +2823,7 @@ local function attempt(
 	if dh > Physics.rise(m, v0) and m.ledgeThin ~= nil and m.ledgeOther ~= nil then
 		local thick
 		shape, thick = Arc.ledge(world, e2, u, b.pos.y, a.pos.y)
-		bonus = Physics.ledgeBonus(m, shape :: Physics.Ledge, thick, close)
+		bonus = Physics.ledgeBonus(m, shape :: Physics.Ledge, thick)
 	end
 	-- A close edge that isn't climbed is jumped at from a step back (F15), where there must be a floor to
 	-- stand on; with none it is reached only to the apex.
@@ -2882,7 +2882,7 @@ local function attempt(
 	if hz ~= nil then
 		return { status = "hazard", by = hz }
 	end
-	if shape == "thin" and close then
+	if shape == "thin" then
 		-- a climb goes higher than the jump's arc: the body's box in front of the face, from the apex up to
 		-- where it stands level with the ledge, must be free
 		local p = e2 - u * half
@@ -3539,8 +3539,8 @@ function Graph.jumpsFrom(g: Graph, id: number): { Edge }
 	local scan, m = g.scan, g.m
 	local a = scan.spots[id]
 	local home = Graph.region(g, id)
-	-- a wall's ledge at any distance; higher ones (a thin slab's climb, F15) only next to the floor
-	local realRise, maxRise = Physics.realRise(m), Physics.maxRise(m)
+	-- up to the highest ledge of any shape (a thin slab's climb, F15): Arc reads the shape
+	local maxRise = Physics.maxRise(m)
 	local most = maxRise - Physics.rise(m)
 	local cell = scan.area.cell
 	local span = math.ceil(g.reach / cell)
@@ -3557,10 +3557,7 @@ function Graph.jumpsFrom(g: Graph, id: number): { Edge }
 						local dh = b.pos.y - a.pos.y
 						if dh >= -Graph.MAX_DROP and dh <= maxRise then
 							local dist = flatDistance(a, b)
-							local limit = if dh <= realRise
-								then Physics.realLimit(m, dh)
-								elseif dist <= Physics.LEDGE_CLOSE + 2 * cell then Physics.realLimit(m, dh, nil, most)
-								else nil
+							local limit = Physics.realLimit(m, dh, nil, most)
 							if
 								dist >= 0.5 * cell
 								and limit
@@ -4500,20 +4497,20 @@ end
 export type Ledge = "thin" | "wall" | "other"
 Physics.LEDGE_THIN_MAX = 1.2
 Physics.LEDGE_WALL_MIN = 2.75
-Physics.LEDGE_CLOSE = 1.5 -- edge to edge: the thin slab's climb was measured next to the edge, not in flight
 -- An edge that isn't climbed traps a character that faces it from under 1.3 studs (Climbing starts by itself and
--- hangs), so a close one is jumped at from a step back: the take-off this far before its face.
+-- hangs). One at most LEDGE_CLOSE away (edge to edge), where the jump would rise in front of it, is jumped at
+-- from a step back: the take-off LEDGE_STAND before its face. A farther one is reached in flight.
+Physics.LEDGE_CLOSE = 1.5
 Physics.LEDGE_STAND = 2.05
 
--- The bonus over the apex for a landing edge of that shape (F15); `thick` is a thin slab's thickness, `close`
--- says the ledge is at most LEDGE_CLOSE away. A mover with one ledge number (R6, or one given a ledgeBonus alone)
--- has that one for every shape.
-function Physics.ledgeBonus(m: M, shape: Ledge, thick: number?, close: boolean): number
+-- The bonus over the apex for a landing edge of that shape (F15); `thick` is a thin slab's thickness. A mover
+-- with one ledge number (R6, or one given a ledgeBonus alone) has that one for every shape.
+function Physics.ledgeBonus(m: M, shape: Ledge, thick: number?): number
 	local thin, other = m.ledgeThin, m.ledgeOther
 	if thin == nil or other == nil then
 		return m.ledgeBonus
 	elseif shape == "thin" then
-		return if close then thin + math.min(thick or 0, Physics.LEDGE_THIN_MAX) else m.ledgeBonus
+		return thin + math.min(thick or 0, Physics.LEDGE_THIN_MAX)
 	elseif shape == "other" then
 		return other
 	end
@@ -5446,9 +5443,7 @@ function Route.blocker(world: World, m: Mover, scan: Scan, edge: Edge, why: Why)
 		-- the limit of the landing edge's shape (F15), and what the shape is when that says why
 		local shape = ""
 		if why.ledge == "thin" then
-			shape = if (why.gap or 0) > Physics.LEDGE_CLOSE
-				then " (a thin slab is climbed higher only from next to it)"
-				else " (a thin slab, climbed by its edge)"
+			shape = " (a thin slab, climbed by its edge)"
 		elseif why.ledge == "other" then
 			shape = " (an edge of this shape isn't climbed)"
 		end

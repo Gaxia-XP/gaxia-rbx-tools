@@ -240,9 +240,9 @@ shape it must not face.
 
 | shape of the landing edge | test (the column just behind the face, by `world:clear`) | highest ledge | follower |
 |---|---|---|---|
-| thin slab | solid for at most 1.2 under the top, then free air down to the take-off floor (or 6 under the top) | rise + 2.5 + its thickness, when the ledge is close (edge to edge at most 1.5); else as a wall | faces the edge, pushes once its top is over the ledge's top (F14) |
+| thin slab | solid for at most 1.2 under the top, then free air down to the take-off floor (or 6 under the top) | rise + 2.5 + its thickness | faces the edge, pushes once its top is over the ledge's top (F14) |
 | wall | solid for 2.75 or more under the top, and nothing but air under the first air | rise + 1.8 (unchanged) | the same |
-| other | everything else: 1.2 to 2.75 thick, a thin slab with something solid under it, a column that could not be read | rise + 1.2 | close: stands back 1.7 from the face and moves in once its feet are within 1.85 under the top; far: the flight as today |
+| other | everything else: 1.2 to 2.75 thick, a thin slab with something solid under it, a column that could not be read | rise + 1.2 | close (edge to edge at most 1.5): takes off 2.05 before the face, holds 1.5 before it and moves in once its feet are within 1.85 under the top; far: the flight as today |
 
 **Calls made here.**
 
@@ -250,8 +250,9 @@ shape it must not face.
    (F15's data agree with it at JumpPower 30, 50 and 75, so it stays).
 2. The shape is read only above the apex. At or under it every shape is reached today (F15: slabs 1.6 to 2.5
    thick 3 of 3 up to 7.5), so those plans and runs do not change.
-3. A thin slab farther than 1.5 studs gets the wall's limit: the climb was measured standing next to the edge,
-   not arriving in flight. Raising it waits for a measurement.
+3. A thin slab has its limit at any distance the jump reaches. (First it was only for a close ledge; then the
+   follower, on a build without that rule, reached 1-thick slabs 3, 5 and 6.5 studs away at 9.5, 10 and 10.5 up,
+   3 of 3 each.)
 4. R6 keeps its one number (3.6, M0) for every shape: F15 is R15 only.
 5. A climb goes higher than the jump's arc, so for a thin slab the planner also checks that the body's box is
    free from the apex up to the ledge in front of the face.
@@ -261,6 +262,8 @@ shape it must not face.
 8. The proving ground's step courses are 1-thick slabs: they become 70, 90, 100 and 110 % of the thin limit, and
    wall and thick-slab courses are added beside them.
 
-**Not in this change.** R6 by shape; thin slabs reached in flight; walls with a slot under a thin lip below the
-apex (they are "other" above it); a retake when the take-off floor is too short to stand back on; the Crew
-bundle (it is rebuilt only on the owner's word, and this core is larger).
+9. A close edge that isn't climbed needs a floor to stand on 2.05 before its face; with none it is reached only
+   to the apex.
+
+**Not in this change.** R6 by shape; walls with a slot under a thin lip below the apex (they are "other" above
+it); the Crew bundle (it is rebuilt only on the owner's word, and this core is larger).

@@ -331,9 +331,9 @@ do
 	made("a thin slab over the take-off floor, 10.5 up: climbed", 1, 10.5, 1, "thin", 98, function(w2)
 		w2:add({ path = "Workspace.Obby.Floor", center = v(6, 0, 0), size = v(12, 1, 6) })
 	end)
-	-- the climb was measured next to the edge: a thin slab farther than 1.5 has the wall's limit
-	high("a thin slab 3 away, 9.5 up: the wall's limit", 3, 9.5, 1, "thin", 9.0)
-	made("... 8.8 up is made", 3, 8.8, 1, "thin", 98)
+	-- a thin slab is climbed from a jump that arrives in flight too (F15: measured 3, 5 and 6.5 studs away)
+	made("a thin slab 3 away, 10.5 up: climbed, 98%", 3, 10.5, 1, "thin", 98)
+	high("... 11 up: too high, the highest is 10.7", 3, 11, 1, "thin", 10.7)
 	-- the climb goes higher than the jump's arc: a beam over the take-off, under the ledge's top + the body, blocks it
 	do
 		local e2, why2 = ledgeCourse(1, 10.5, 1, function(w2, top)
