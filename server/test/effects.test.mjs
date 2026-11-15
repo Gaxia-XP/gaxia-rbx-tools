@@ -55,6 +55,7 @@ const SAMPLES = {
     collision: { paths: ["Workspace.Ghost"], group: "Ghosts" },
     voxels: { grid: ["RR"], palette: { R: "#ff0000" } },
     scatter: { templates: ["ServerStorage.Tree"], count: 20, min: [-50, 100, -50], max: [50, -10, 50] },
+    texture: { paths: ["Workspace.Map"], tile: 4 },
     lint: { paths: ["Workspace.Map"] },
   },
   terrain: {
@@ -251,6 +252,8 @@ test("destructive writes", () => {
   assert.equal(d("terrain", { action: "fill", ...SAMPLES.terrain.fill }).destructive, false);
   assert.equal(d("build", { action: "csg", ...SAMPLES.build.csg }).destructive, true);
   assert.equal(d("build", { action: "csg", paths: ["Workspace.A", "Workspace.B"], mode: "union", keep: ["originals"] }).destructive, false);
+  // texture adds and replaces Textures on every part below its paths
+  assert.deepEqual(d("build", { action: "texture", ...SAMPLES.build.texture }), { effect: "write", paths: ["Workspace.Map"], destructive: true, code: false });
   assert.equal(d("build", { action: "group", ...SAMPLES.build.group }).destructive, true);
   assert.equal(d("mesh", { action: "create", from: "Workspace.Rock", replace: true, shape: "box" }).destructive, true);
   assert.equal(d("environment", { action: "apply", remove: ["Bloom"] }).destructive, true);

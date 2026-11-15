@@ -22,7 +22,7 @@ Roblox Studio ships a [built-in MCP server](https://create.roblox.com/docs/studi
 Roblox MCP is for when you want the agent to do more of the work itself, in every discipline:
 
 - **Design first.** The `design` tool pulls references from the web, generates concept images (OpenAI or Gemini), and draws wireframes and pixel art locally. The agents agree the look with you before building UI, models, or maps.
-- **World building.** Nested instance specs, smart value conversion (hex colors, UDim2, CFrames, sequences, enums), align/drop/pivot on parts and models, CSG, welds, collision groups, pixel/voxel art, scatter on terrain, noise terrain generation, and lighting presets.
+- **World building.** Nested instance specs, smart value conversion (hex colors, UDim2, CFrames, sequences, enums), align/drop/pivot on parts and models, CSG, welds, collision groups, pixel/voxel art, scatter on terrain, tiling grid textures on parts, noise terrain generation, and lighting presets.
 - **Mesh modeling in Studio.** The `mesh` tool builds and sculpts MeshParts with EditableMesh: quad primitives, sculpt brushes (draw, crease, grab, inflate, …), deformers (twist, bend, taper, noise), extrude and inset, subdivision, mirror, vertex colors, UVs, and custom Luau. The editable source is saved with the place, every call is one undo step, and `mesh publish` uploads the result so it shows in live games.
 - **UI that holds up.** Styled like the web: a StyleSheet holds the tokens and rules (sizes, colors, fonts, hover states, container queries) and the GUI tree holds only structure, so one rule restyles every screen. `ui lint` lays the UI out on phone, tablet, desktop, and VR sizes and catches overflowing text, low contrast, tiny buttons, off-screen and overlapping elements, and style rules that don't apply. `ui export` moves an existing GUI onto a sheet in place, and checks that nothing on screen changed.
 - **Animation end to end.** Build R15/R6 or custom Motor6D rigs, author KeyframeSequences with easing and sync markers, preview poses in Edit mode, and publish through Open Cloud.
@@ -153,7 +153,7 @@ Every tool takes an `action`. A call that's missing a parameter is refused befor
 | `studio` | `status` · `list` · `attach` · `detach` · `join` · `name` · `lease` · `release` · `who` |
 | `explore` | `overview` · `tree` · `inspect` · `find` · `selection` · `read_script` · `grep` · `raycast` · `region` · `pathfind` · `route` · `snapshot` (`deep`: a restorable copy) · `diff` |
 | `instance` | `create` · `set` · `delete` · `clone` · `undo` · `redo` · `restore` (back to a deep snapshot, as one undo step) |
-| `build` | `align` · `drop` · `pivot` · `group` · `csg` · `weld` · `collision` · `voxels` · `scatter` · `lint` |
+| `build` | `align` · `drop` · `pivot` · `group` · `csg` · `weld` · `collision` · `voxels` · `scatter` · `texture` · `lint` |
 | `terrain` | `fill` · `replace` · `clear` · `generate` |
 | `environment` | `apply` · `inspect` |
 | `script` | `write` · `edit` · `revert` · `check` · `lint` · `run` |

@@ -243,6 +243,7 @@ const EFFECTS = {
   build_collision: write((p) => (given(p.group) ? pathsArg(p) : []), (p) => given(p.group)), // rules alone: place-wide collision groups
   build_voxels: write((p) => [under(p.parent ?? "Workspace", p.name)]),
   build_scatter: write((p) => [norm(p.parent ?? "Workspace.Scatter")]),
+  build_texture: write(pathsArg, true), // adds or removes Textures on every part below the paths
   build_lint: READ,
 
   // terrain and lighting

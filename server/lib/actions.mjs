@@ -229,6 +229,12 @@ function build(a) {
         spacing: a.spacing, scale_range: a.scale_range, random_rotation: a.random_rotation ?? true,
         align_normal: a.align_normal, max_slope: a.max_slope, surfaces: a.surfaces, parent: a.parent,
       }));
+    case "texture":
+      if (!isList(a.paths)) return missing("build", "texture", "`paths`");
+      return plugin("build_texture", clean({
+        paths: a.paths, image: a.image, tile: a.tile, layout: a.layout, faces: a.faces, color: a.color,
+        transparency: a.transparency, name: a.name, publish: a.publish === true ? true : undefined, remove: a.remove === true ? true : undefined,
+      }));
     case "lint": {
       // A bare string is one entry. An empty `paths` is refused: dropping it
       // would quietly check all of Workspace, other agents' zones included.
