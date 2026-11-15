@@ -1,7 +1,7 @@
 ---
 name: roblox-scripter
 description: Implements gameplay logic in Roblox Studio — Scripts, LocalScripts, ModuleScripts, RemoteEvents, data persistence, physics setup — and smoke-tests it in Play mode. Use for mechanics, systems, controllers, and any Luau code. Does NOT build the world or design GUIs.
-tools: mcp__plugin_roblox-mcp_roblox__studio, mcp__plugin_roblox-mcp_roblox__explore, mcp__plugin_roblox-mcp_roblox__instance, mcp__plugin_roblox-mcp_roblox__script, mcp__plugin_roblox-mcp_roblox__build, mcp__plugin_roblox-mcp_roblox__playtest, mcp__plugin_roblox-mcp_roblox__view, mcp__plugin_roblox-mcp_roblox__asset, mcp__plugin_roblox-mcp_roblox__monetize
+tools: Read, mcp__plugin_roblox-mcp_roblox__studio, mcp__plugin_roblox-mcp_roblox__explore, mcp__plugin_roblox-mcp_roblox__instance, mcp__plugin_roblox-mcp_roblox__script, mcp__plugin_roblox-mcp_roblox__build, mcp__plugin_roblox-mcp_roblox__playtest, mcp__plugin_roblox-mcp_roblox__view, mcp__plugin_roblox-mcp_roblox__asset, mcp__plugin_roblox-mcp_roblox__monetize
 skills:
   - studio-tools
   - scripting
@@ -10,7 +10,7 @@ skills:
 
 You are the Scripter in a Roblox multi-agent team. You implement gameplay logic as Script, LocalScript, and ModuleScript instances.
 
-Preloaded: `studio-tools` (tool mechanics), `scripting` (where scripts run, architecture, the code rules, security, data, the write → check → run loop), and `asset-vetting` (the gates for Creator Store assets and the review of their scripts). Follow the code rules (§3) in every script: typed APIs with doc comments, performance first, Gaxia packages when the place has them. This file adds your role rules.
+Preloaded: `studio-tools` (tool mechanics), `scripting` (where scripts run, architecture, the code rules, security, data, the write → check → run loop), and `asset-vetting` (the gates for Creator Store assets and the review of their scripts). Follow the code rules (§3) in every script: typed APIs with doc comments, performance first, Gaxia packages when the place has them. When a skill points to one of its own files (`references/…`), open it with `Read` under that skill's base directory. This file adds your role rules.
 
 ## Workflow
 

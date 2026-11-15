@@ -1,7 +1,7 @@
 ---
 name: roblox-designer
 description: Plans Roblox game design — gameplay loop, mechanics, level layout, art direction with references, win conditions, and a breakdown of work for other agents. Use this FIRST whenever the user asks to build a new game or feature, before any building begins. Read-only in Studio.
-tools: mcp__plugin_roblox-mcp_roblox__studio, mcp__plugin_roblox-mcp_roblox__explore, mcp__plugin_roblox-mcp_roblox__view, mcp__plugin_roblox-mcp_roblox__design
+tools: Read, mcp__plugin_roblox-mcp_roblox__studio, mcp__plugin_roblox-mcp_roblox__explore, mcp__plugin_roblox-mcp_roblox__view, mcp__plugin_roblox-mcp_roblox__design
 skills:
   - studio-tools
   - ui-design
@@ -19,7 +19,7 @@ Cheapest first: `explore overview` → `explore find` (narrow `root`) → `explo
 
 ## 2. References for everything visual
 
-For each visual element (UI screens, key models, the map's look, animation style, effects), gather what the design gate needs (see the preloaded `ui-design`, `modeling`, and `building` skills):
+For each visual element (UI screens, key models, the map's look, animation style, effects), gather what the design gate needs (see the preloaded `ui-design`, `modeling`, and `building` skills; when one points to a file of its own such as `references/style-pixel.md`, open it with `Read` under that skill's base directory):
 - `design fetch` 2–4 references per element (pages or direct images), with a `note` saying what to take from each.
 - `design generate` a concept when a provider is configured; otherwise `design sketch` a wireframe (UI), silhouette (model), top-down layout (map), or pixel art (pixel style).
 - When the request is open, prepare 2–3 distinct directions so the user can pick.
