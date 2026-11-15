@@ -178,6 +178,10 @@ AABBs because decor is CanQuery-false and a box query returns nothing.
       stacked text-shadow on a `::before` layer.
     - Render with `chrome --headless=new --window-size=1920,1080 --virtual-time-budget=8000 --screenshot`.
     - Never mirror an avatar whose shirt has text on it.
+    - A render that exits at once with code 21 and writes no file means an earlier headless Chrome
+      that hung still holds the `--user-data-dir`: Chrome hands the request to that process and quits.
+      Kill only the chrome.exe processes whose command line contains that profile folder (never the
+      user's own browser), then render again.
   - **Read every competitor thumbnail, not just the first one.** On a game page, collect each
     `img` with naturalWidth ≥ 700 into a temporary grid overlay, screenshot it, then remove the
     overlay. The free-UGC genre uses four formulas:
@@ -201,6 +205,16 @@ AABBs because decor is CanQuery-false and a box query returns nothing.
   - **Store art wears the game's own UI kit.** Read the Design sheets (`.Studs`/`.Overlay` Image +
     TileSize, the tokens, `.Btn` FontFace) and copy them into the composite: the same font, outline
     color, and stud tile as an inline SVG over buttons, cards, pills and logo letters (owner 2026-10-18).
+  - **Real game content, or none** (owner 2026-11-15: "ภาพ mini game ทั้งหมดไม่ผ่าน", all the mini game
+    pictures fail). Quick SVG stand-ins for the game's own places (clip-art tiles and block figures for
+    three mini game arenas) failed wherever they appeared, and the owner chose to cut them rather than
+    redraw them. Show the real thing (a Studio capture or a Blender render of the real model) or leave it
+    out. A drawn symbol that carries a claim (a crossed prize wheel for "NO SPINS") goes through the
+    single-element gate first: 2-3 numbered options alone and big, then onto the art.
+  - **A see-through-by-angle item on a hero avatar** (aura-ugc.md C, half flip): render it with backface
+    culling ON and from the side where it reads solid (from behind, azimuth about 155°). From the front it is
+    nearly invisible in game, and a render without culling shows violet inner faces no player ever sees, so
+    a front shot misrepresents the item either way.
   - **Badges and events:** badge icons are 512×512 and Roblox crops them to a circle, so keep the art inside it.
     Render them on a transparent background (`--default-background-color=00000000`). Each experience
     gets 5 free badges per day; each extra costs 100 R1 Award from player attributes in one server
