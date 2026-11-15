@@ -341,6 +341,19 @@ local function attempt(
 		shape, thick = Arc.ledge(world, e2, u, b.pos.y, a.pos.y)
 		bonus = Physics.ledgeBonus(m, shape :: Physics.Ledge, thick, close)
 	end
+	-- A close edge that isn't climbed is jumped at from a step back (F15), where there must be a floor to
+	-- stand on; with none it is reached only to the apex.
+	local stand: vector? = nil
+	if shape == "other" and close then
+		local back = e2 - u * Physics.LEDGE_STAND
+		local at = vector.create(back.x, a.pos.y, back.z)
+		local size = vector.create(m.bodyWidth, m.bodyHeight - m.bodyBottom, m.bodyWidth)
+		if floorAt(world, m, at.x, at.z, a.pos.y) and world:clear(bodyCenter(m, at, a.pos.y), size) == nil then
+			stand = at
+		else
+			bonus = 0
+		end
+	end
 	local realRise = Physics.realRise(m, v0, bonus)
 	if dh > realRise then
 		return { status = "why", why = { kind = "high", gap = gap, dh = dh, limit = realRise, percent = 100 * dh / realRise, ledge = shape } }
@@ -352,7 +365,7 @@ local function attempt(
 	end
 	local tf = Physics.airtime(m, dh, v0) or v0 / m.gravity
 	local half = m.bodyWidth / 2 + 0.05
-	local T = firstClear(world, m, { e1 - u * 0.25, e1 - u * half }, a.pos, a.pos.y)
+	local T = stand or firstClear(world, m, { e1 - u * 0.25, e1 - u * half }, a.pos, a.pos.y)
 	local L = firstClear(world, m, { e2 + u * 0.75, e2 + u * half }, b.pos, b.pos.y)
 	local D = vector.magnitude(Geometry.flat(L - T))
 	if D / tf > m.walkSpeed then

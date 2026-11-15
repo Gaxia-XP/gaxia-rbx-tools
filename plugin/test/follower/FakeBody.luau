@@ -13,11 +13,18 @@
 --     studs ahead of its centre, and ends up standing there: the measured overhang is how far the real
 --     character reaches, take-off and landing together (F11). That reach was measured at full speed and is
 --     scaled by the body's horizontal speed: a body hanging still in front of a ledge doesn't land on it;
---   * in the air, at up to 8.5 studs/s and heading for (or commanded toward) a floor's edge at most 1.15 ahead
---     of its centre whose top is 1.63 to 3.6 over its feet, it climbs (F14): no horizontal speed, 0.7 x
---     WalkSpeed straight up while the command points at the edge, and it lets go when the command doesn't.
---     With its feet 1.63 under the top the climb ends: it leaves upward at 0.6 x WalkSpeed, and a top at most
---     0.4 ahead of its centre and 2.0 over its feet then takes it up to stand (measured at 1.52);
+--   * in the air, at up to 8.5 studs/s and facing a slab's edge at most 1.2 ahead of its centre, it starts to
+--     climb when the slab's bottom is 0.6 to 2.6 over its feet and its top at most 4.0, with or without a
+--     command (F14, F15): the jump's rise is gone. A slab to 1.3 thick it then climbs, with no horizontal speed
+--     and 0.7 x WalkSpeed straight up, while the command points at the edge, until its feet are 0.6 under the
+--     slab's bottom; it leaves upward at 0.6 x WalkSpeed. On a slab 1.3 to 2.75 thick it hangs. With no
+--     command at the edge it slides down at 3.5 studs/s and after 0.08 s lets go and falls. A slab 2.75 thick
+--     or more is a wall: no climb;
+--   * a floor's top at most 0.4 ahead of its centre and 2.0 over its feet takes it up to stand there (the
+--     legs find it: measured at 1.52 after a climb). A body that comes down with its box on a floor's edge
+--     slides on over it while it is pushed that way (the engine gets over a wall to the rise + 1.8, F15; here
+--     the box has to clear the top, at 1.98);
+--   * its facing follows a command over half magnitude, else its horizontal speed over 1 stud/s;
 --   * a ceiling stops its rise, bounces it down at 0.4 of the speed it hit with and leaves 0.125 of its
 --     horizontal speed (F12); a wall stops its horizontal move;
 --   * touching a hazard sets its health to 0.
@@ -31,10 +38,14 @@ FakeBody.__index = FakeBody
 local SUB = 0.005
 local GROUND_REACH = 0.75
 local BOUNCE, KEEP = 0.4, 0.125
--- climbing a ledge's edge (F14)
-local CLIMB_REACH, CLIMB_TOP, CLIMB_END = 1.15, 3.6, 1.63
+-- climbing a ledge's edge (F14, F15)
+local CLIMB_REACH = 1.2 -- the face at most this far ahead of the centre
+local CLIMB_BOTTOM, CLIMB_TOP = 2.6, 4.0 -- the slab's bottom and top at most this far over the feet as it starts
+local CLIMB_THIN, CLIMB_WALL = 1.3, 2.75 -- a slab to this thick is climbed; from this thick it is no rung
+local CLIMB_END = 0.6 -- the climb ends with the feet this far under the slab's bottom
 local CLIMB_SPEED, CLIMB_LEAVE, CLIMB_FASTEST = 0.7, 0.6, 8.5
-local CATCH_REACH, CATCH_DOWN = 0.4, 2.0
+local CLIMB_SLIDE, CLIMB_GRACE = 3.5, 0.08 -- with no push it slides down this fast, for this long, and lets go (F14)
+local CATCH_REACH, CATCH_DOWN = 0.4, 2.0 -- a top this far ahead of the centre and over the feet takes the body up
 local PROBES = {
 	v(0, 0, 0),
 	v(GROUND_REACH, 0, 0),
@@ -70,8 +81,8 @@ function FakeBody.new(world, m, pos, seed)
 		groundLag = 0,
 		sinceTakeoff = math.huge,
 		floor = nil,
-		climb = nil, -- { top, dir }: climbing an edge
-		topped = nil, -- ... and after the climb, until it stands or falls under it
+		climb = nil, -- { top, bottom, thin, dir }: climbing an edge, or hanging on one
+		noClimb = false, -- it let go of an edge: no new climb until it stands
 		climbs = 0,
 		facing = v(1, 0, 0),
 	}, FakeBody)
@@ -118,15 +129,21 @@ local function floorAt(b, x: number, z: number, feet: number, up: number, down: 
 	return nil
 end
 
--- The edge a body in the air climbs: a floor's top CLIMB_END to CLIMB_TOP over the feet, at most CLIMB_REACH
--- ahead of the centre along `dir`.
+-- The slab's edge a body in the air starts to climb: at most CLIMB_REACH ahead of the centre along `dir`, its
+-- top at most CLIMB_TOP and its bottom CLIMB_END to CLIMB_BOTTOM over the feet, under CLIMB_WALL thick.
 local function rung(b, dir)
 	local pos = b.pos
 	local d = 0.25
 	while true do
 		local hit = b.world:castDown(v(pos.x + dir.x * d, pos.y + CLIMB_TOP, pos.z + dir.z * d), CLIMB_TOP - CLIMB_END)
 		if hit and not hit.water then
-			return { top = hit.position.y, dir = dir }
+			local box = hit.ref.box
+			local thick = if box and math.abs(box.up.y) > 0.99 then box.size.y else math.huge
+			local bottom = hit.position.y - thick
+			if thick < CLIMB_WALL and bottom - pos.y > CLIMB_END and bottom - pos.y <= CLIMB_BOTTOM then
+				return { top = hit.position.y, bottom = bottom, thin = thick <= CLIMB_THIN, dir = dir, idle = 0 }
+			end
+			return nil
 		end
 		if d >= CLIMB_REACH then
 			return nil
@@ -148,12 +165,17 @@ local function step(b, cmd, h: number)
 	local move = v(cmd.move.x, 0, cmd.move.z)
 	local mag = math.min(1, vector.magnitude(move))
 	local dir = if mag > 1e-6 then move / vector.magnitude(move) else v(0, 0, 0)
-	if mag > 1e-6 then
+	-- it turns to a command over half magnitude (a small correction doesn't turn it)
+	if mag > 0.5 then
 		b.facing = dir
 	end
 	local target = dir * (m.walkSpeed * mag)
 	local pos = b.pos
 	if b.grounded then
+		b.noClimb = false
+		if mag <= 0.5 and mag > 0.07 then
+			b.facing = dir -- walking: it faces the way it goes
+		end
 		if cmd.jump then
 			b.vel = v(target.x, m.jumpSpeed, target.z)
 			b.grounded = false
@@ -190,23 +212,32 @@ local function step(b, cmd, h: number)
 	end
 	-- in the air
 	local hv = v(b.vel.x, 0, b.vel.z)
+	if mag <= 0.5 and vector.magnitude(hv) > 1 then
+		b.facing = hv / vector.magnitude(hv)
+	end
 	local climb = b.climb
 	if climb then
-		if vector.dot(dir * mag, climb.dir) > 0.1 and pos.y < climb.top - CLIMB_END then
+		local pushing = vector.dot(dir * mag, climb.dir) > 0.1
+		if pushing and climb.thin and pos.y < climb.bottom - CLIMB_END then
 			b.pos, b.vel = v(pos.x, pos.y + CLIMB_SPEED * m.walkSpeed * h, pos.z), v(0, CLIMB_SPEED * m.walkSpeed, 0)
 			return
+		elseif pushing and not climb.thin then
+			b.vel = v(0, 0, 0) -- a slab too thick to climb: it hangs
+			return
+		elseif not pushing and climb.idle + h <= CLIMB_GRACE then
+			climb.idle += h
+			b.pos, b.vel = v(pos.x, pos.y - CLIMB_SLIDE * h, pos.z), v(0, -CLIMB_SLIDE, 0)
+			return
 		end
-		b.climb = nil
-		if pos.y >= climb.top - CLIMB_END then
-			b.topped = climb
+		b.climb, b.noClimb = nil, true
+		if climb.thin and pos.y >= climb.bottom - CLIMB_END then
 			b.vel = v(0, CLIMB_LEAVE * m.walkSpeed, 0)
 		else
 			b.vel = v(0, 0, 0) -- let go
 		end
 		hv = v(0, 0, 0)
-	elseif b.topped == nil and vector.magnitude(hv) <= CLIMB_FASTEST then
-		local heading = if mag > 0.1 then dir elseif vector.magnitude(hv) > 0.5 then hv / vector.magnitude(hv) else nil
-		local found = if heading then rung(b, heading) else nil
+	elseif not b.noClimb and vector.magnitude(hv) <= CLIMB_FASTEST then
+		local found = rung(b, b.facing)
 		if found then
 			b.climb = found
 			b.climbs += 1
@@ -214,21 +245,21 @@ local function step(b, cmd, h: number)
 			return
 		end
 	end
-	local topped = b.topped
-	if topped then
-		-- after a climb: a top just ahead takes the body up
+	-- a top just ahead and a little over the feet takes the body up: the legs find it
+	do
+		local heading = if mag > 0.1 then dir elseif vector.magnitude(hv) > 0.5 then hv / vector.magnitude(hv) else b.facing
 		local d = 0
 		while d <= CATCH_REACH + 1e-6 do
-			local px, pz = pos.x + topped.dir.x * d, pos.z + topped.dir.z * d
+			local px, pz = pos.x + heading.x * d, pos.z + heading.z * d
 			local hit = floorAt(b, px, pz, pos.y, CATCH_DOWN, 0.01)
-			if hit and hit.position.y > pos.y and clearBody(b, px, hit.position.y, pz) then
-				b.pos, b.vel, b.grounded, b.floor, b.topped = v(px, hit.position.y, pz), v(hv.x, 0, hv.z), true, hit.ref, nil
+			if hit and hit.position.y > pos.y + 0.01 and clearBody(b, px, hit.position.y, pz) then
+				b.pos, b.vel, b.grounded, b.floor = v(px, hit.position.y, pz), v(hv.x, 0, hv.z), true, hit.ref
+				if touchesHazard(b) then
+					b.health = 0
+				end
 				return
 			end
 			d += 0.1
-		end
-		if pos.y < topped.top - CATCH_DOWN - 1 then
-			b.topped = nil
 		end
 	end
 	local diff = target - hv
@@ -253,6 +284,9 @@ local function step(b, cmd, h: number)
 			-- a wall
 			x, z = b.pos.x, b.pos.z
 			hv = v(0, 0, 0)
+		elseif mag > 0.1 and vy0 <= 0 and clearBody(b, x, feet0, z) then
+			-- its box has come down on a floor's edge: pushed on, it slides over it
+			feet1, vy = feet0, 0
 		else
 			x, z, feet1 = b.pos.x, b.pos.z, feet0
 			hv = v(0, 0, 0)
@@ -268,7 +302,7 @@ local function step(b, cmd, h: number)
 			local px, pz = x + ahead.x * s, z + ahead.z * s
 			local hit = floorAt(b, px, pz, feet0, 0.02, feet0 - feet1 + 0.02)
 			if hit and clearBody(b, px, hit.position.y, pz) then
-				b.pos, b.vel, b.grounded, b.floor, b.topped = v(px, hit.position.y, pz), v(hv.x, 0, hv.z), true, hit.ref, nil
+				b.pos, b.vel, b.grounded, b.floor = v(px, hit.position.y, pz), v(hv.x, 0, hv.z), true, hit.ref
 				if touchesHazard(b) then
 					b.health = 0
 				end

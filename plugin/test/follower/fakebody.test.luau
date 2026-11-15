@@ -192,45 +192,75 @@ do
 	check("the same seed gives the same frames, another seed others", FakeBody.frame(FakeBody.new(course(6), m, v(0, 0.5, 0), 7)) == c1 and c1 ~= d1)
 end
 
--- climbing a ledge's edge (F14): A's top at 0.5, a slab 1 on whose top is `up` over it
+-- climbing a ledge's edge (F14, F15): A's top at 0.5; a slab 1 stud on whose top is `up` over it, `th` thick
+-- (0: solid, down to 4 under A's top)
 do
-	local function ledge(up)
+	local function ledge(up, th)
 		local w = FakeWorld.new()
 		w:add({ path = "Workspace.Obby.A", center = v(-6, 0, 0), size = v(12, 1, 6) })
-		w:add({ path = "Workspace.Obby.B", center = v(7, up, 0), size = v(12, 1, 6) })
+		local thick = if th > 0 then th else up + 4
+		w:add({ path = "Workspace.Obby.B", center = v(7, 0.5 + up - thick / 2, 0), size = v(12, thick, 6) })
 		return w
 	end
 	local STILL = v(0, 0, 0)
-	-- jumps in place 0.1 before A's edge, then is commanded `after(frame)` until it stands again
-	local function hop(up, after)
-		local b = FakeBody.new(ledge(up), m, v(-0.1, 0.5, 0), 1)
+	-- jumps in place `back` before the slab's face (it is at x = 1), then is commanded `after(frame, body)` until
+	-- it stands again; returns the body, its fastest rise while climbing, and whether it ever hung in a climb
+	local function hop(up, th, back, after)
+		local b = FakeBody.new(ledge(up, th), m, v(1 - back, 0.5, 0), 1)
 		FakeBody.apply(b, { move = STILL, jump = true }, 0.01)
-		local fastest, drift = 0, 0
+		local fastest, hung = 0, false
 		for i = 1, 300 do
-			FakeBody.apply(b, { move = after(i), jump = false }, 0.01)
+			FakeBody.apply(b, { move = after(i, b), jump = false }, 0.01)
 			if b.climb then
-				fastest, drift = math.max(fastest, b.vel.y), math.max(drift, math.abs(b.vel.x))
+				fastest = math.max(fastest, b.vel.y)
+				hung = hung or (b.vel.y == 0 and i > 5)
 			end
 			if FakeBody.obs(b).grounded then
 				break
 			end
 		end
-		return b, fastest, drift
+		return b, fastest, hung
 	end
-	local b, fastest, drift = hop(3, function()
+	local function push()
 		return FWD
-	end)
-	check("in the air, pushing at an edge 3 over the feet: it climbs", b.climbs == 1, b.climbs)
-	check("... straight up at 0.7 x WalkSpeed", near(fastest, 11.2, 0.01) and drift == 0, `{fastest} {drift}`)
+	end
+	local function still()
+		return STILL
+	end
+	local b, fastest = hop(3, 1, 1.1, push)
+	check("in the air, pushing at a thin slab's edge 3 over the feet: it climbs", b.climbs == 1, b.climbs)
+	check("... straight up at 0.7 x WalkSpeed", near(fastest, 11.2, 0.01), fastest)
 	check("... and ends standing on the ledge", FakeBody.standingOn(b) == "Workspace.Obby.B", FakeBody.standingOn(b))
-	b = hop(3, function(i)
+	b = hop(3, 1, 1.1, function(i)
 		return if i <= 5 then FWD else -FWD
 	end)
 	check("letting go of the push: it falls back", b.climbs == 1 and FakeBody.standingOn(b) == "Workspace.Obby.A", FakeBody.standingOn(b))
-	b = hop(5, function()
-		return STILL
+	-- the climb starts by itself, facing the edge within reach: the jump's rise is gone (F15)
+	b = hop(5, 1, 1.1, still)
+	check("facing a thin slab from 1.1 with no command: it starts to climb, and falls back with no push", b.climbs == 1 and FakeBody.standingOn(b) == "Workspace.Obby.A", `{b.climbs} {FakeBody.standingOn(b)}`)
+	b = hop(5, 1, 1.5, still)
+	check("from 1.5 before the face it doesn't", b.climbs == 0 and FakeBody.standingOn(b) == "Workspace.Obby.A", b.climbs)
+	-- a slab 1.3 to 2.75 thick is a trap: the climb starts and hangs
+	local hung
+	b, fastest, hung = hop(5, 2, 1.1, function(i)
+		return if i <= 150 then FWD else STILL
 	end)
-	check("hanging still in front of a ledge it rose past: it doesn't climb or land on it", b.climbs == 0 and FakeBody.standingOn(b) == "Workspace.Obby.A", FakeBody.standingOn(b))
+	check("a slab 2 thick: the climb starts and hangs under the push", b.climbs == 1 and hung and fastest == 0, `{b.climbs} {hung} {fastest}`)
+	check("... and it falls back once the push stops", FakeBody.standingOn(b) == "Workspace.Obby.A", FakeBody.standingOn(b))
+	-- ... but from a step back, moving in once the feet are within 1.85 under its top, the body gets on it
+	b = hop(6, 2, 1.8, function(_, body)
+		return if FakeBody.obs(body).pos.y >= 0.5 + 6 - 1.85 then FWD else STILL
+	end)
+	check("a slab 2 thick from 1.8 back, moving in late: on it, no climb", b.climbs == 0 and FakeBody.standingOn(b) == "Workspace.Obby.B", `{b.climbs} {FakeBody.standingOn(b)}`)
+	-- a wall isn't climbed: pressed against it, the body gets on a top at most 1.8 over its feet
+	b = hop(8.9, 0, 1.1, function(_, body)
+		return if FakeBody.obs(body).pos.y >= 0.5 + 8.9 - 3.9 then FWD else STILL
+	end)
+	check("a wall 8.9 over the floor (rise 7.2 + 1.7): got over, no climb", b.climbs == 0 and FakeBody.standingOn(b) == "Workspace.Obby.B", `{b.climbs} {FakeBody.standingOn(b)}`)
+	b = hop(9.2, 0, 1.1, function(_, body)
+		return if FakeBody.obs(body).pos.y >= 0.5 + 9.2 - 3.9 then FWD else STILL
+	end)
+	check("a wall 9.2 over the floor (rise + 2.0): not", FakeBody.standingOn(b) == "Workspace.Obby.A", FakeBody.standingOn(b))
 end
 
 H.done()

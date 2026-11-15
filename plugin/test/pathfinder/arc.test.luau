@@ -358,4 +358,24 @@ do
 	check("R6, a slab 2 thick 10 up: made by its one limit (10.8), no shape", e2 ~= nil and e2.ledge == nil, e2 and e2.ledge or (why2 and why2.kind))
 end
 
+-- an edge that isn't climbed is jumped at from a step back (F15: it traps a character that faces it from under
+-- 1.3 studs): the take-off is 2.05 before the face, and with no floor to stand on there the edge is reached
+-- only to the apex
+do
+	local r15 = Mover.new({})
+	local function thick(aLong, dh)
+		local w2 = FakeWorld.new()
+		w2:add({ path = "Workspace.Obby.A", center = v(-aLong / 2, 0, 0), size = v(aLong, 1, 6) })
+		w2:add({ path = "Workspace.Obby.B", center = v(4, 0.5 + dh - 1, 0), size = v(6, 2, 6) })
+		local s2 = Surfaces.scan(w2, r15, { min = v(-14, -40, -8), max = v(30, 40, 8), cell = 1 }, always)
+		return Arc.check(w2, r15, s2, { from = nearest(s2, v(-0.5, 0.5, 0.5)).id, to = nearest(s2, v(1.5, 0.5 + dh, 0.5)).id, kind = "jump", cost = 0, verified = false })
+	end
+	local e2, why2 = thick(6, 8)
+	check("a slab 2 thick 8 up: the take-off is 2.05 before its face", e2 ~= nil and e2.T ~= nil and near(e2.T.x, 1 - 2.05, 0.06), e2 and e2.T or (why2 and why2.kind))
+	e2, why2 = thick(1, 8)
+	check("... with no floor to stand back on: only to the apex (7.2)", e2 == nil and why2 ~= nil and why2.kind == "high" and why2.ledge == "other" and near(why2.limit, 7.2, 0.01), e2 and "made" or (why2 and `{why2.kind} {why2.limit}`))
+	e2, why2 = thick(1, 7)
+	check("... and under the apex it is jumped at as before", e2 ~= nil and e2.ledge == nil, e2 and e2.ledge or (why2 and why2.kind))
+end
+
 H.done()

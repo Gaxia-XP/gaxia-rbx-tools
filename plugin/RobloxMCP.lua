@@ -2825,6 +2825,19 @@ local function attempt(
 		shape, thick = Arc.ledge(world, e2, u, b.pos.y, a.pos.y)
 		bonus = Physics.ledgeBonus(m, shape :: Physics.Ledge, thick, close)
 	end
+	-- A close edge that isn't climbed is jumped at from a step back (F15), where there must be a floor to
+	-- stand on; with none it is reached only to the apex.
+	local stand: vector? = nil
+	if shape == "other" and close then
+		local back = e2 - u * Physics.LEDGE_STAND
+		local at = vector.create(back.x, a.pos.y, back.z)
+		local size = vector.create(m.bodyWidth, m.bodyHeight - m.bodyBottom, m.bodyWidth)
+		if floorAt(world, m, at.x, at.z, a.pos.y) and world:clear(bodyCenter(m, at, a.pos.y), size) == nil then
+			stand = at
+		else
+			bonus = 0
+		end
+	end
 	local realRise = Physics.realRise(m, v0, bonus)
 	if dh > realRise then
 		return { status = "why", why = { kind = "high", gap = gap, dh = dh, limit = realRise, percent = 100 * dh / realRise, ledge = shape } }
@@ -2836,7 +2849,7 @@ local function attempt(
 	end
 	local tf = Physics.airtime(m, dh, v0) or v0 / m.gravity
 	local half = m.bodyWidth / 2 + 0.05
-	local T = firstClear(world, m, { e1 - u * 0.25, e1 - u * half }, a.pos, a.pos.y)
+	local T = stand or firstClear(world, m, { e1 - u * 0.25, e1 - u * half }, a.pos, a.pos.y)
 	local L = firstClear(world, m, { e2 + u * 0.75, e2 + u * half }, b.pos, b.pos.y)
 	local D = vector.magnitude(Geometry.flat(L - T))
 	if D / tf > m.walkSpeed then
@@ -4488,6 +4501,9 @@ export type Ledge = "thin" | "wall" | "other"
 Physics.LEDGE_THIN_MAX = 1.2
 Physics.LEDGE_WALL_MIN = 2.75
 Physics.LEDGE_CLOSE = 1.5 -- edge to edge: the thin slab's climb was measured next to the edge, not in flight
+-- An edge that isn't climbed traps a character that faces it from under 1.3 studs (Climbing starts by itself and
+-- hangs), so a close one is jumped at from a step back: the take-off this far before its face.
+Physics.LEDGE_STAND = 2.05
 
 -- The bonus over the apex for a landing edge of that shape (F15); `thick` is a thin slab's thickness, `close`
 -- says the ledge is at most LEDGE_CLOSE away. A mover with one ledge number (R6, or one given a ledgeBonus alone)
@@ -5243,6 +5259,7 @@ export type Segment = {
 	edge: vector?, -- the point on the take-off floor's edge the jump leaves from
 	dir: vector?, -- unit, flat: from the take-off toward the landing
 	dh: number?,
+	gap: number?, -- edge to edge
 	airtime: number?, -- the planned time in the air
 	speed: number?, -- the planned mean horizontal speed in the air
 	cap: number?, -- a jump under a ceiling: the rise before it
@@ -5368,6 +5385,7 @@ function Route.moves(
 				edge = e.e1 or a.pos,
 				dir = if D > 1e-6 then across / D else vector.create(1, 0, 0),
 				dh = dh,
+				gap = e.gap,
 				airtime = tf,
 				speed = if tf > 0 then D / tf else 0,
 				cap = e.cap,
@@ -6353,6 +6371,7 @@ return Client
 local Route = require("../pathfinder/Route")
 local Mover = require("../pathfinder/Mover")
 local Geometry = require("../pathfinder/Geometry")
+local Physics = require("../pathfinder/Physics")
 
 type Track = Route.Track
 type Segment = Route.Segment
@@ -6416,6 +6435,7 @@ export type Follow = {
 	speed: number?, -- the horizontal speed then
 	miss: number?,
 	wasAir: boolean, -- the character has been seen off the ground on this jump or drop
+	pushed: boolean, -- an up-jump: it has started to push at the ledge's edge (it never waits again)
 	lastPoint: vector?, -- where the track ends: the spot the planner found at the goal
 	anchor: vector?, -- where the character last was a stud from its previous anchor, and when
 	anchorT: number,
@@ -6433,6 +6453,11 @@ local STUCK = 3 -- seconds without a stud of movement
 local LANDED = 1.5 -- a landing this far above or below the planned one is a failed jump
 local FRAMES = 45 -- the frames the longest recent frame is taken from (about 1.5 s)
 local FRAMES_MIN = 12 -- before this many frames, the longest is assumed (2.5 expected frames)
+-- An edge that isn't climbed (F15: a slab 1.3 to 2.75 thick, a thin one with something solid under it) traps a
+-- character that faces it from under 1.3 studs. A close one is jumped at from a step back:
+local STAND_TAKEOFF = 1.8 -- the latest take-off's distance before its face,
+local STAND_HOLD = 1.5 -- where the body holds while it rises,
+local STAND_UNDER = 1.85 -- and how far under the edge's top its feet are when it moves in.
 local STILL: Cmd = { move = vector.zero, jump = false }
 
 local function flat(p: vector): vector
@@ -6481,6 +6506,11 @@ local function flatOut(s: Segment): boolean
 	return from ~= nil and edge ~= nil and dir ~= nil and vector.dot(flat(from) - flat(edge), dir) > 0.05
 end
 
+-- An up-jump at a close edge that isn't climbed: taken from a step back.
+local function standsBack(s: Segment): boolean
+	return s.ledge == "other" and (s.gap or math.huge) <= Physics.LEDGE_CLOSE
+end
+
 -- The magnitude for the last studs before a take-off: the jump's planned speed, never under half speed.
 local function approach(m: Mover, s: Segment): number
 	-- a jump under a ceiling is planned at full speed up to the ceiling (Arc)
@@ -6501,7 +6531,7 @@ local function enter(f: Follow)
 		f.leg = 1
 	else
 		f.phase = "run"
-		f.airT, f.takeoff, f.miss, f.wasAir = 0, nil, nil, false
+		f.airT, f.takeoff, f.miss, f.wasAir, f.pushed = 0, nil, nil, false, false
 	end
 end
 
@@ -6535,6 +6565,7 @@ function Follow.new(track: Track, m: Mover, opts: Options): Follow
 		speed = nil,
 		miss = nil,
 		wasAir = false,
+		pushed = false,
 		lastPoint = nil,
 		anchor = nil,
 		anchorT = 0,
@@ -6644,12 +6675,21 @@ local function runUp(f: Follow, s: Segment, obs: Obs): Cmd
 	-- face (it would meet it rising, F12). The planner's landing point lies 0.75 inside the landing edge.
 	local from, to, edge = s.from, s.to, s.edge
 	if (s.dh or 0) > 0.5 and from and to and edge and vector.dot(flat(from) - flat(edge), dir) <= 0.05 then
-		local near = vector.dot(flat(to) - flat(edge), dir) - 0.75 - m.bodyWidth / 2 - 0.1
+		local gap = s.gap or (vector.dot(flat(to) - flat(edge), dir) - 0.75)
+		local near = gap - (if standsBack(s) then STAND_TAKEOFF else m.bodyWidth / 2 + 0.1)
 		if near < tmax then
 			tmax = near
 			tmin = math.min(tmin, tmax - 0.5)
-			-- and the frame it jumps on must not carry it there either
-			speed = math.min(speed, math.max(0, near - off) / f.worst)
+			if off > tmax + 0.05 then
+				-- too close to the ledge to take off: back along the line first
+				local back = flat(edge) + dir * (tmax - 0.2) - here
+				return { move = unit(back) * 0.5, jump = false }
+			end
+			-- and the frame it jumps on, with the drift after it (its speed then dies away at the air
+			-- acceleration), must not carry it there either: v w + v^2 / (2 a) <= the room left
+			local room = math.max(0, near - off)
+			local w, acc = f.worst, m.airAccel
+			speed = math.min(speed, acc * (math.sqrt(w * w + 2 * room / acc) - w))
 		end
 	end
 	local room = math.max(0, tmax - off)
@@ -6718,12 +6758,20 @@ local function air(f: Follow, s: Segment, obs: Obs, dt: number): Cmd?
 	if (s.dh or 0) > 0.5 and edge and not flatOut(s) then
 		local here = flat(obs.pos)
 		local off = vector.dot(here - flat(edge), dir)
-		local hold = vector.dot(to - flat(edge), dir) - 0.75 - m.bodyWidth / 2 - 0.05
+		local gap = s.gap or (vector.dot(to - flat(edge), dir) - 0.75)
+		local stand = standsBack(s)
+		local hold = gap - (if stand then STAND_HOLD else m.bodyWidth / 2 + 0.05)
 		local landing = s.to
-		if landing and obs.pos.y + m.bodyHeight < landing.y + 0.1 then
+		-- it waits for its top to be over the floor's top; at an edge that isn't climbed, out of that edge's
+		-- reach and until its feet are nearly level with the top
+		local wait = not f.pushed
+			and landing ~= nil
+			and (if stand then obs.pos.y < landing.y - STAND_UNDER else obs.pos.y + m.bodyHeight < landing.y + 0.1)
+		if wait then
 			local back = math.clamp((hold - off) / math.max(f.worst, 1e-3), -m.walkSpeed, 0)
 			return { move = dir * (back / m.walkSpeed), jump = false }
 		end
+		f.pushed = true
 		return { move = unit(to - here), jump = false }
 	end
 	-- a jump at the limit lands by the body's reach, short of its landing point: don't brake for it

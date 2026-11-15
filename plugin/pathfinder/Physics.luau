@@ -48,6 +48,9 @@ export type Ledge = "thin" | "wall" | "other"
 Physics.LEDGE_THIN_MAX = 1.2
 Physics.LEDGE_WALL_MIN = 2.75
 Physics.LEDGE_CLOSE = 1.5 -- edge to edge: the thin slab's climb was measured next to the edge, not in flight
+-- An edge that isn't climbed traps a character that faces it from under 1.3 studs (Climbing starts by itself and
+-- hangs), so a close one is jumped at from a step back: the take-off this far before its face.
+Physics.LEDGE_STAND = 2.05
 
 -- The bonus over the apex for a landing edge of that shape (F15); `thick` is a thin slab's thickness, `close`
 -- says the ledge is at most LEDGE_CLOSE away. A mover with one ledge number (R6, or one given a ledgeBonus alone)

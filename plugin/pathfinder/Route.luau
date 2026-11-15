@@ -44,6 +44,7 @@ export type Segment = {
 	edge: vector?, -- the point on the take-off floor's edge the jump leaves from
 	dir: vector?, -- unit, flat: from the take-off toward the landing
 	dh: number?,
+	gap: number?, -- edge to edge
 	airtime: number?, -- the planned time in the air
 	speed: number?, -- the planned mean horizontal speed in the air
 	cap: number?, -- a jump under a ceiling: the rise before it
@@ -169,6 +170,7 @@ function Route.moves(
 				edge = e.e1 or a.pos,
 				dir = if D > 1e-6 then across / D else vector.create(1, 0, 0),
 				dh = dh,
+				gap = e.gap,
 				airtime = tf,
 				speed = if tf > 0 then D / tf else 0,
 				cap = e.cap,

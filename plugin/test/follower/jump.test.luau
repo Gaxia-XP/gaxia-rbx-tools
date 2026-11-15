@@ -171,6 +171,44 @@ for _, pct in { 70, 90, 100 } do
 	check(`a ledge 1 across at {pct} % of the highest ledge: 20 of 20`, n == 20, `{n} reached, {climbed} climbed`)
 end
 
+-- ledges by shape (F15), 1 across, with R15's own numbers (a wall 9.0, a thin slab 9.7 + its thickness, any
+-- other edge 8.4). B is `th` thick (0: solid, down to 4 under A's top); the goal is a point on top of it
+do
+	local function ledgeCourse(dh, th, startX)
+		return function()
+			local w = Sim.world()
+			w:add({ path = "Workspace.Obby.A", center = v(-6, 0, 0), size = v(12, 1, 6) })
+			local thick = if th > 0 then th else dh + 4
+			w:add({ path = "Workspace.Obby.B", center = v(1 + 6, 0.5 + dh - thick / 2, 0), size = v(12, thick, 6) })
+			return w, { start = v(startX or -8, 0.5, 0), goal = v(1 + 5, 0.5 + dh, 0) }
+		end
+	end
+	local function count(course)
+		local n, climbed, why = 0, 0, nil
+		for _, run in runs(course, 20) do
+			local o = run.outcome
+			if o and o.result == "reached" then
+				n += 1
+			else
+				why = why or (if o then `{o.result}: {o.detail}` else `no run: {run.plan and run.plan.summary}`)
+			end
+			climbed += if run.body and run.body.climbs > 0 then 1 else 0
+		end
+		return n, climbed, why
+	end
+	local n, climbed, why = count(ledgeCourse(10.5, 1))
+	check("a thin slab 10.5 up (98 % of the 10.7 it is climbed to): 20 of 20, by its edge", n == 20 and climbed == 20, `{n} reached, {climbed} climbed; {why}`)
+	n, climbed, why = count(ledgeCourse(8.6, 0))
+	check("a wall 8.6 up (96 % of 9.0): 20 of 20, no climb", n == 20 and climbed == 0, `{n} reached, {climbed} climbed; {why}`)
+	n, climbed, why = count(ledgeCourse(8.0, 2))
+	check("a slab 2 thick 8.0 up (95 % of 8.4): 20 of 20 from a step back, no climb", n == 20 and climbed == 0, `{n} reached, {climbed} climbed; {why}`)
+	n, climbed, why = count(ledgeCourse(7.6, 1.6))
+	check("a slab 1.6 thick 7.6 up (90 %): 20 of 20", n == 20 and climbed == 0, `{n} reached, {climbed} climbed; {why}`)
+	-- it stands too close to the edge when the jump begins: it steps back to the take-off first
+	n, climbed, why = count(ledgeCourse(8.0, 2, -0.6))
+	check("... starting 0.6 before the edge: it steps back first, 20 of 20", n == 20 and climbed == 0, `{n} reached, {climbed} climbed; {why}`)
+end
+
 -- a body that says it stands for 2 frames after a take-off isn't taken as landed: the landing is where planned
 do
 	local worst = 0
