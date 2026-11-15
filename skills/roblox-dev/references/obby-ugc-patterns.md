@@ -1010,6 +1010,14 @@ themselves is in `ugc-items.md`.
     - an `xpcall` around the check.
   - Live servers skip ids of 0.
   - Studio prints instead of awarding, ids of 0 included, so the rules can be checked before the badges exist.
+  - Log one line when the script starts (`running (live: awards badges)`) and one per live award (`<name> got <Key> (<id>)`); failures warn.
+    - Before these lines, a success printed nothing. After a publish, "no badge" then looked the same as "not running".
+- **Checking a live award (2026-11-16):**
+  - Have the owner read F9 → Log → Server in the live game, filtered on `BadgeAwarder`.
+  - The docs promise only that the badge shows at once in the player's Inventory → Badges, not a popup.
+  - Don't take the public numbers as proof. `statistics.awardedCount` and the games API `playing` read 0 for minutes while the owner said they were in the game.
+    - After the republish with the log lines, `welcome` went from 0 to 1.
+  - `badges.roblox.com/v1/users/<id>/badges/awarded-dates` answers 403 without a login.
   - Cast the save to a local type that lists only the fields read (`DataService.GetData(player) :: Save?`). The script then type-checks even where the module's types don't resolve.
 - **Check what a stat really counts before a badge uses it.**
   - obby-for-robux `data.wins` holds old obby finishes as well as mini game wins.
