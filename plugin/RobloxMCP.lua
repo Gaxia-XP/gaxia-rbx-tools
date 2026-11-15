@@ -8089,6 +8089,306 @@ handlers.build_scatter = function(payload)
     end)
 end
 
+-- -- texture ----------------------------------------------------------------
+-- A tiling Texture on the faces of parts: the built-in grid tile (white on
+-- transparent, a thin line on the tile seam and a brighter plus at each corner,
+-- so the part's Color shows through) or any tiling image the place can load.
+-- The tile's pixels and the layout are plain Luau (the unit tests run them).
+
+local TEXTURE = {
+    SIZE = 512, -- px of the built-in tile
+    HALF_LINE = 3, -- px: the seam line is 6 px wide across two tiles
+    LINE_ALPHA = 0.55,
+    HALF_PLUS = 7, -- px: the corner plus is 14 px thick
+    ARM = 58, -- px: each arm of the plus, from the corner
+    MIN_FACE = 1.2, -- studs: a face smaller than this both ways gets no texture [Choice]
+    MAX_TEXTURES = 6000, -- per call [Choice]
+    NAME = "GridTexture",
+}
+local TEXTURE_FACES = { "Top", "Bottom", "Front", "Back", "Left", "Right" }
+
+-- Alpha (0..255) of the built-in grid tile at pixel (x, y); the colour is white everywhere.
+local function gridTileAlpha(x: number, y: number): number
+    local size = TEXTURE.SIZE
+    local dx = math.min(x + 0.5, size - (x + 0.5)) -- distance to the nearest tile seam
+    local dy = math.min(y + 0.5, size - (y + 0.5))
+    local line = TEXTURE.LINE_ALPHA * math.clamp(TEXTURE.HALF_LINE - math.min(dx, dy) + 0.5, 0, 1)
+    local plus = math.max(
+        math.clamp(TEXTURE.HALF_PLUS - dy + 0.5, 0, 1) * math.clamp(TEXTURE.ARM - dx + 0.5, 0, 1),
+        math.clamp(TEXTURE.HALF_PLUS - dx + 0.5, 0, 1) * math.clamp(TEXTURE.ARM - dy + 0.5, 0, 1)
+    )
+    return math.floor(math.max(line, plus) * 255 + 0.5)
+end
+
+-- The part's size along a face's U and V: Top/Bottom X, Z; Front/Back X, Y; Left/Right Z, Y.
+local function textureFaceSize(size: Vector3, face: string): (number, number)
+    if face == "Top" or face == "Bottom" then
+        return size.X, size.Z
+    elseif face == "Front" or face == "Back" then
+        return size.X, size.Y
+    end
+    return size.Z, size.Y
+end
+
+-- Offset that centres square tiles on a face `s` studs long. A Texture's tile
+-- lines sit at k * tile - offset from the face corner. Of "a line on the
+-- centre" and "a tile on the centre" it takes the one that leaves the bigger
+-- piece at both ends.
+local function textureCentre(s: number, tile: number): number
+    local onLine = (s / 2) % tile
+    local onTile = (s / 2 + tile / 2) % tile
+    if onLine < 1e-3 then
+        onLine = tile
+    end
+    if onTile < 1e-3 then
+        onTile = tile
+    end
+    return if onLine >= onTile then (-s / 2) % tile else (-s / 2 + tile / 2) % tile
+end
+
+-- StudsPerTileU, OffsetStudsU, StudsPerTileV, OffsetStudsV for a face su x sv studs.
+-- "centered": square tiles of `tile` studs, the same piece at both ends.
+-- "fit": whole tiles from edge to edge, so tile lines lie on the face's edges;
+-- an axis whose tile would be under 0.6 of the other's takes the other's
+-- tile, centred on a tile (a thin face gets no squeezed tiles).
+local function textureLayout(su: number, sv: number, tile: number, layout: string): (number, number, number, number)
+    if layout ~= "fit" then
+        return tile, textureCentre(su, tile), tile, textureCentre(sv, tile)
+    end
+    local tu = su / math.max(1, math.round(su / tile))
+    local tv = sv / math.max(1, math.round(sv / tile))
+    local ou, ov = 0, 0
+    if tu < 0.6 * tv then
+        tu = tv
+        ou = (-su / 2 + tu / 2) % tu
+    elseif tv < 0.6 * tu then
+        tv = tu
+        ov = (-sv / 2 + tv / 2) % tv
+    end
+    return tu, ou, tv, ov
+end
+
+local gridTile: any = nil -- the built-in tile as an EditableImage, drawn once per plugin session
+
+local function gridTileImage(): (any, string?)
+    if gridTile then
+        return gridTile, nil
+    end
+    local size = TEXTURE.SIZE
+    local ok, img = pcall(function()
+        return (AssetService :: any):CreateEditableImage({ Size = Vector2.new(size, size) })
+    end)
+    if not ok or not img then
+        return nil, "CreateEditableImage failed: " .. tostring(img)
+    end
+    local pixels = buffer.create(size * size * 4)
+    buffer.fill(pixels, 0, 255)
+    for y = 0, size - 1 do
+        for x = 0, size - 1 do
+            buffer.writeu8(pixels, (y * size + x) * 4 + 3, gridTileAlpha(x, y))
+        end
+    end
+    img:WritePixelsBuffer(Vector2.zero, Vector2.new(size, size), pixels)
+    gridTile = img
+    return img, nil
+end
+
+-- Uploads the built-in tile as an Image asset (moderated, owned by the place's
+-- creator, so the place can load it). Returns its content id.
+local function publishGridTile(name: string): (string?, string?)
+    local img, err = gridTileImage()
+    if not img then
+        return nil, err
+    end
+    local params: { [string]: any } = {
+        Name = string.sub(name, 1, 50),
+        Description = "Grid tile made with the Roblox-MCP build texture action",
+    }
+    if game.CreatorType == Enum.CreatorType.Group and game.CreatorId ~= 0 then
+        params.CreatorId = game.CreatorId
+        params.CreatorType = Enum.AssetCreatorType.Group
+    end
+    local ok, result, assetId = pcall(function()
+        return AssetService:CreateAssetAsync(img, Enum.AssetType.Image, params)
+    end)
+    if not ok then
+        return nil, "CreateAssetAsync failed: " .. tostring(result)
+    end
+    if result ~= Enum.CreateAssetResult.Success then
+        return nil, `upload failed: {result} {assetId}`
+    end
+    return "rbxassetid://" .. tostring(assetId), nil
+end
+
+handlers.build_texture = function(payload)
+    local roots, missing = resolveMany(payload.paths)
+    if #missing > 0 then
+        return { error = "not found: " .. table.concat(missing, ", ") }
+    end
+    local name: string = if type(payload.name) == "string" and payload.name ~= "" then payload.name else TEXTURE.NAME
+    local tile = math.clamp(tonumber(payload.tile) or 4, 0.5, 64)
+    local layout = if payload.layout == "fit" then "fit" else "centered"
+    local faces: { string } = {}
+    if isList(payload.faces) then
+        for _, f in ipairs(payload.faces) do
+            local known: string? = nil
+            for _, face in ipairs(TEXTURE_FACES) do
+                if string.lower(face) == string.lower(tostring(f)) then
+                    known = face
+                end
+            end
+            if not known then
+                return { error = `unknown face {tostring(f)}: use Top, Bottom, Front, Back, Left, Right` }
+            end
+            table.insert(faces, known)
+        end
+    else
+        faces = { "Top", "Front", "Back", "Left", "Right" }
+    end
+    local color: Color3? = nil
+    if payload.color ~= nil then
+        color = toColor3(payload.color)
+        if not color then
+            return { error = "color must be a hex string, a color name or [r,g,b]" }
+        end
+    end
+    local transparency = math.clamp(tonumber(payload.transparency) or 0, 0, 1)
+
+    -- every part at or under the paths, once
+    local parts: { BasePart } = {}
+    local seen: { [Instance]: boolean } = {}
+    for _, root in ipairs(roots) do
+        local found = root:GetDescendants()
+        table.insert(found, 1, root)
+        for _, inst in ipairs(found) do
+            if inst:IsA("BasePart") and not inst:IsA("Terrain") and not seen[inst] then
+                seen[inst] = true
+                table.insert(parts, inst)
+            end
+        end
+    end
+    if #parts == 0 then
+        return { error = "no parts at or under `paths`" }
+    end
+
+    if payload.remove == true then
+        return withRecording("MCP build texture", function()
+            local removed = 0
+            for _, part in ipairs(parts) do
+                for _, child in ipairs(part:GetChildren()) do
+                    if child:IsA("Texture") and child.Name == name then
+                        child:Destroy()
+                        removed += 1
+                    end
+                end
+            end
+            return { ok = true, removed = removed, parts = #parts, name = name }
+        end)
+    end
+    if #parts * #faces > TEXTURE.MAX_TEXTURES then
+        return { error = `{#parts} parts x {#faces} faces is over {TEXTURE.MAX_TEXTURES} textures in one call: narrow paths or pass fewer faces` }
+    end
+
+    -- the image: an asset the caller names, the built-in tile uploaded now, or
+    -- the built-in tile as a session-only preview
+    local contentId: string? = nil
+    if payload.image ~= nil then
+        local v = payload.image
+        contentId = assetUrl(if type(v) == "string" then (string.match(v, "^rbxassetid://(%d+)$") or v) else v)
+        if not contentId then
+            return { error = "image must be an asset id: 123 or rbxassetid://123" }
+        end
+    end
+    local previewImage: any = nil
+    local published = false
+    if not contentId then
+        if payload.publish == true then
+            local id, err = publishGridTile(name)
+            if not id then
+                return { error = err }
+            end
+            contentId = id
+            published = true
+        else
+            local img, err = gridTileImage()
+            if not img then
+                return { error = err }
+            end
+            previewImage = img
+        end
+    end
+
+    return withRecording("MCP build texture", function()
+        local made, textured = 0, 0
+        local skipped = { see_through = 0, not_a_block = 0, too_small = 0 }
+        for _, part in ipairs(parts) do
+            for _, child in ipairs(part:GetChildren()) do
+                if child:IsA("Texture") and child.Name == name then
+                    child:Destroy()
+                end
+            end
+            if part.Transparency > 0 then
+                skipped.see_through += 1
+                continue
+            end
+            if part:IsA("Part") and (part :: Part).Shape ~= Enum.PartType.Block then
+                skipped.not_a_block += 1
+                continue
+            end
+            local size = part.Size
+            local wedge = part:IsA("WedgePart") -- its slope is the Top face
+            local before = made
+            for _, face in ipairs(faces) do
+                local su, sv = textureFaceSize(size, face)
+                if (su < TEXTURE.MIN_FACE and sv < TEXTURE.MIN_FACE) or (wedge and face == "Front") then
+                    continue
+                end
+                local tu, ou, tv, ov = textureLayout(su, sv, tile, layout)
+                local texture = Instance.new("Texture")
+                texture.Name = name
+                texture.Face = (Enum.NormalId :: any)[face]
+                texture.StudsPerTileU = tu
+                texture.StudsPerTileV = tv
+                texture.OffsetStudsU = ou
+                texture.OffsetStudsV = ov
+                texture.Transparency = transparency
+                if color then
+                    texture.Color3 = color
+                end
+                if previewImage then
+                    (texture :: any).TextureContent = (Content :: any).fromObject(previewImage)
+                    texture.Archivable = false -- an EditableImage is not saved with the place
+                else
+                    texture.Texture = contentId :: string
+                end
+                texture.Parent = part
+                made += 1
+            end
+            if made > before then
+                textured += 1
+            else
+                skipped.too_small += 1
+            end
+        end
+        for k, v in pairs(skipped) do
+            if v == 0 then
+                skipped[k] = nil
+            end
+        end
+        local out: any = { ok = made > 0, textures = made, parts = textured, tile = tile, layout = layout, name = name, skipped = skipped }
+        if previewImage then
+            out.preview = true
+            out.note = "preview only: the tile is drawn in this Studio session and is not saved with the place. To keep it, ask the user, then run again with publish:true (uploads the tile as an Image owned by the place's creator), or with `image`."
+        else
+            out.image = contentId
+            if published then
+                out.note = "uploaded. A new image can take a while to show (moderation); pass image:" .. tostring(contentId) .. " in later calls instead of publishing again."
+            end
+        end
+        return out
+    end)
+end
+
 -- -- lint -------------------------------------------------------------------
 -- Read-only checks of a 3D scene. The geometry below is plain Luau (the unit
 -- tests run it with datatype mocks); build_lint feeds it the place's parts and

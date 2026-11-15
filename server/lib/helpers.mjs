@@ -111,6 +111,7 @@ export function toolTimeoutMs(name, args) {
     case "asset_collect":
     case "resolve_image_id":
     case "build_scatter":
+    case "build_texture":
     case "instance_create":
     case "ui_build":
       // Network loads (avatars, assets) and big batches.

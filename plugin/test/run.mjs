@@ -214,6 +214,12 @@ export const chunks = {
   ].join("\n"),
   // build lint: the scene checks' geometry, plain Luau.
   scene: () => [read(join(here, "mocks.luau")), ...SCENE_HELPERS.map(grab), read(join(here, "scene.test.luau"))].join("\n"),
+  // build texture: the built-in grid tile's pixels and the tile layout, plain Luau.
+  texture: () => [
+    read(join(here, "mocks.luau")),
+    ...["TEXTURE", "gridTileAlpha", "textureFaceSize", "textureCentre", "textureLayout"].map(grab),
+    read(join(here, "texture.test.luau")),
+  ].join("\n"),
   // mesh kit: the geometry behind the mesh tool; the same chunk minus the mocks runs inside Studio.
   mesh: () => [read(join(here, "mocks.luau")), section("Mesh kit", "Mesh handlers"), read(join(here, "mesh.test.luau"))].join("\n"),
   // creature examples: each runs through the plugin's own `run` op, then the

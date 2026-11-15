@@ -46,6 +46,7 @@ Obbies: first jumps 4–6 studs across, the hardest ~7–8; never beyond 8 witho
 | Rotating and facing | `build pivot rotation|rotate|look_at` |
 | Windows, doors, arches | `build csg mode=subtract` |
 | Pixel art, voxel props | `build voxels` |
+| A prototype-grid look on blocks, walls and floors (part colours stay) | `build texture paths=[…] tile=4`; `tile=8` on surfaces 40+ studs long; `layout=fit` puts tile lines on every block edge |
 | Trees, rocks, grass tufts, debris | `build scatter templates=[…] surfaces=["Grass"] spacing max_slope scale_range` |
 | Custom meshes | the modeling skill (Blender) |
 | Ground | `terrain generate` (hills, bands, water), `terrain fill` (shapes; `Air` carves), `terrain replace` (paint paths and beaches) |

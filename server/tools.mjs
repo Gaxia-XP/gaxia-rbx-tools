@@ -195,23 +195,24 @@ const BUILD = {
     "• collision: put `paths` in collision `group`, and/or set `rules` for which groups collide.\n" +
     "• voxels: pixel/voxel art from `grid` or `layers` + `palette`. Equal neighbors merge into one part.\n" +
     "• scatter: place `count` random clones of `templates` on surfaces in the `min`..`max` box, raycasting down from max y to min y.\n" +
+    "• texture: lay a tiling Texture on the faces of every part at or under `paths`. Without `image` it is the built-in grid tile (white lines and corner pluses; the part's Color shows through), drawn as a preview that is not saved; `publish` uploads that tile as an Image owned by the place's creator and keeps it (ask the user first). `layout` centered = square tiles of `tile` studs, the same piece at both ends of a face; fit = whole tiles from edge to edge. Textures named `name` are replaced; `remove` only takes them off.\n" +
     "• lint: read-only check of `paths` for hover gaps, floating structures, loose and duplicate parts, z-fighting, hidden, poking and clipping parts, stacked shadow lights, the part budget (all of Workspace), and walking paths from each SpawnLocation (or `start`) to `goals`. Each issue says its fix.",
   inputSchema: {
     type: "object",
     properties: {
-      action: action(["align", "drop", "pivot", "group", "csg", "weld", "collision", "voxels", "scatter", "lint"]),
+      action: action(["align", "drop", "pivot", "group", "csg", "weld", "collision", "voxels", "scatter", "texture", "lint"]),
       source: str("align: BasePart or Model to move."),
       target: str("align: Part/Model/Folder to align against."),
       side: { type: "string", enum: ["+x", "-x", "+y", "-y", "+z", "-z"], description: "align: side of the target." },
       gap: num("align: studs between the two (default 0)."),
       keep: strs("align: axes where the source stays put, e.g. [\"y\"]. csg: [\"originals\"] keeps the input parts."),
-      paths: strs("Instance paths. lint: what to check (default Workspace)."),
+      paths: strs("Instance paths. lint: what to check (default Workspace). texture: parts, or Models/Folders whose parts all get it."),
       position: nums("pivot: new pivot position [x,y,z]."),
       rotation: nums("pivot: new rotation [rx,ry,rz] degrees."),
       look_at: nums("pivot: point to face [x,y,z]."),
       offset: nums("pivot: move by [dx,dy,dz]."),
       rotate: nums("pivot: turn by [rx,ry,rz] degrees."),
-      name: str("group/csg/voxels: name of the new instance."),
+      name: str("group/csg/voxels: name of the new instance. texture: name of the Textures (default GridTexture)."),
       parent: str("group/voxels/scatter: parent path."),
       class: { type: "string", enum: ["Model", "Folder"], description: "group: container class." },
       primary: str("group: path of the PrimaryPart."),
@@ -237,6 +238,14 @@ const BUILD = {
       align_normal: bool("scatter: tilt to the surface normal."),
       max_slope: num("scatter: skip surfaces steeper than this (degrees)."),
       surfaces: strs("scatter: only land on these materials (e.g. Grass, LeafyGrass)."),
+      image: str("texture: a tiling image the place can load, \"rbxassetid://123\" or \"123\" (default: the built-in grid tile)."),
+      tile: num("texture: studs per tile (default 4; 8 reads calmer on walls and floors 40+ studs long)."),
+      layout: { type: "string", enum: ["centered", "fit"], description: "texture: how tiles sit on a face (default centered)." },
+      faces: strs("texture: faces to cover, from Top, Bottom, Front, Back, Left, Right (default: all but Bottom)."),
+      color: str("texture: tint of the image, \"#RRGGBB\" (default white)."),
+      transparency: num("texture: 0-1 (default 0)."),
+      publish: bool("texture: upload the built-in tile and use the uploaded image, so it is saved with the place. Ask the user first."),
+      remove: bool("texture: only remove the Textures named `name`."),
       goals: strs("lint: parts to stand on, models or folders to reach, or \"x,y,z\" points."),
       start: str("lint: walk from this path or \"x,y,z\" instead of each SpawnLocation."),
     },

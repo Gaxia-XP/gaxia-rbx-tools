@@ -50,6 +50,7 @@ const CASES = {
     collision: [{ paths: ["Workspace.Ghost"], group: "Ghosts" }, "plugin:build_collision"],
     voxels: [{ grid: ["RR"], palette: { R: "#ff0000" } }, "plugin:build_voxels"],
     scatter: [{ templates: ["ServerStorage.Tree"], count: 20, min: [-50, 100, -50], max: [50, -10, 50] }, "plugin:build_scatter"],
+    texture: [{ paths: ["Workspace.Map"], tile: 4, layout: "centered" }, "plugin:build_texture"],
     lint: [{}, "plugin:build_lint"],
   },
   terrain: {

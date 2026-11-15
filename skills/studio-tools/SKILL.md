@@ -19,7 +19,7 @@ Each tool is one discipline; `action` picks the operation. A call missing a para
 | `studio` | `status`, `list`, `attach`, `detach`, `join`, `name`, `lease`, `release`, `who` (connection and sharing only; never changes the place) |
 | `explore` (read-only) | `overview`, `tree`, `inspect`, `find`, `selection`, `read_script`, `grep`, `raycast`, `region`, `pathfind`, `route`, `snapshot` (`deep`, `list`), `diff` |
 | `instance` | `create`, `set`, `delete`, `clone`, `undo`, `redo`, `restore` (back to a deep snapshot, §9) |
-| `build` | `align`, `drop`, `pivot`, `group`, `csg`, `weld`, `collision`, `voxels`, `scatter`, `lint` |
+| `build` | `align`, `drop`, `pivot`, `group`, `csg`, `weld`, `collision`, `voxels`, `scatter`, `texture`, `lint` |
 | `terrain` | `fill`, `replace`, `clear`, `generate` |
 | `environment` | `apply` (presets + overrides), `inspect` |
 | `script` | `write`, `edit`, `revert`, `check`, `lint`, `run` |
@@ -98,6 +98,7 @@ Every property value is converted to the property's real type, so JSON works eve
 | Repeats in a line, grid, or circle | `instance clone pattern=linear|grid|radial` |
 | Pixel art, voxel sprites | `build voxels` (equal neighbors merge into one part) |
 | Trees, rocks, props over terrain | `build scatter` |
+| A grid (or any tiling image) on walls, floors and blocks | `build texture paths=[…]` |
 | Several scripts | `script write items=[…]` |
 | A whole screen of UI | one `ui style` with every rule, then one `ui build mode="structure" tree=…` |
 | Changes to that screen | the same `ui build` with `merge: true` (matches children by name) |
@@ -155,6 +156,7 @@ Every write is one undo step, except `asset insert`: two (the insert, then the v
 - `build csg` takes Parts and Unions only (not MeshParts). The union replaces the inputs unless `keep: ["originals"]`.
 - `build weld` Motor6D joints keep the current placement (C0 is computed). WeldConstraints need unanchored parts to matter.
 - `build scatter` raycasts down from `max.y` to `min.y`: the y range must span the ground.
+- `build texture` without `image` is a preview: the grid tile is drawn in this Studio session and is not saved with the place. Show it, ask the user, then run it again with `publish: true` (uploads the tile as an Image owned by the place's creator and returns `image`); pass that `image` in later calls. It skips see-through parts, balls and cylinders. A game that builds parts while it runs needs its own script to add the Textures: the tool only reaches parts that exist in Edit.
 - `terrain generate` over large areas takes a while (widened columns keep it under a few minutes).
 - A shallow `explore snapshot` (no `deep`) keeps paths and classes only: its diff shows no moves or recolors, and same-name siblings count once. A deep snapshot never covers Terrain, the Workspace camera, `__MCP_*` folders or non-Archivable instances (none of them can be its root), and doesn't keep EditableMesh/EditableImage content (`not_restorable` lists those paths: run `mesh restore` on those parts). A diff entry with `matched: "heuristic"` was paired by parent, class and name, because the instance was deleted and made again.
 - `playtest fire_remote` fires server → client (or a BindableEvent). It can't imitate a client's `FireServer`.
