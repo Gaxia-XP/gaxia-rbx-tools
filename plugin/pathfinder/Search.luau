@@ -23,6 +23,7 @@ export type Options = {
 	offCourseStud: number,
 	deadline: number,
 	courseOnly: boolean,
+	entered: boolean?, -- the start is a course part: the route has entered the course before its first step
 	goal: vector?, -- the heuristic: flat distance to it, less goalRadius, over walkSpeed (none: 0)
 	goalRadius: number?,
 	expand: ((id: number) -> boolean)?, -- runs before a spot's edges are read; true when it scanned
@@ -173,7 +174,7 @@ function Search.run(
 	end
 
 	for _, s in starts do
-		local state = s * 2 + (if spots[s].course then 1 else 0)
+		local state = s * 2 + (if opts.entered or spots[s].course then 1 else 0)
 		if best[state] == nil then
 			best[state] = 0
 			push(heap, { f = h(s), g = 0, base = 0, state = state, prev = 0, edge = nil })

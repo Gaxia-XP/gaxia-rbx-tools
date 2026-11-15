@@ -3716,8 +3716,10 @@ local CHUNK = 16
 local LIMIT_BOX = 1024 -- no chunk lies farther than this outside the start/goal flat box
 local OFF_COURSE = 1000
 local OFF_COURSE_STUD = 10
+local OFF_COURSE_SECONDS = 5 -- the search for a way off a course that has a blocker of its own
 local BLOCKER_FROM = 256 -- the reached border spots nearest the goal whose jumps can be the blocker
 local BLOCKER_CHECKS = 50
+local BLOCKER_PER_REGION = 6 -- the shortest gaps into one landing region that are checked
 local MAX_MOVES = 200
 
 local function round1(x: number): number
@@ -4000,31 +4002,68 @@ local function attempt(
 				end
 			end
 		end
-		local list: { { a: number, b: number, toGoal: number } } = {}
-		for j, c in nearestFor do
-			table.insert(list, { a = c.a, b = j, toGoal = vector.magnitude(spots[j].pos - goalP) })
+		-- the candidates by landing region, the shortest gaps into each first: every region within reach gets
+		-- its checks, regions nearest the goal first
+		local frontier = math.huge
+		for id in reached do
+			frontier = math.min(frontier, vector.magnitude(spots[id].pos - goalP))
 		end
-		table.sort(list, function(x, y)
-			return x.toGoal < y.toGoal
+		type Cand = { a: number, b: number, d: number }
+		local byRegion: { [number]: { toGoal: number, list: { Cand } } } = {}
+		local regions: { number } = {}
+		for j, c in nearestFor do
+			local region = Graph.region(g, j)
+			local row = byRegion[region]
+			if not row then
+				row = { toGoal = math.huge, list = {} }
+				byRegion[region] = row
+				table.insert(regions, region)
+			end
+			row.toGoal = math.min(row.toGoal, vector.magnitude(spots[j].pos - goalP))
+			table.insert(row.list, { a = c.a, b = j, d = c.d })
+		end
+		table.sort(regions, function(x, y)
+			return byRegion[x].toGoal < byRegion[y].toGoal
 		end)
 		-- the pick: the failed jump into the landing region nearest the goal (the gap that separates it, not a dead
-		-- end beside the way), and in that region the smallest excess over the limits (list is nearest first)
+		-- end beside the way), and in that region the smallest excess over the limits. A floor before that region
+		-- (ahead of everything reached, a shorter gap away) whose jump is only too far or too high by less wins:
+		-- it is the next step, and the region past it was never the jump to make
 		local pickEdge: Edge? = nil
 		local pickWhy: Why? = nil
-		local pickExcess, pickRegion = math.huge, 0
-		for k = 1, math.min(BLOCKER_CHECKS, #list) do
-			local c = list[k]
-			local edge: Edge = { from = c.a, to = c.b, kind = "jump", cost = 0, verified = false }
-			checked += 1
-			world:yield() -- a check is dozens of casts; past the deadline the checks still run (50 at most)
-			local ok, why = Arc.check(world, m, s, edge, if courseOnly then isCourse else nil)
-			if ok == nil and why ~= nil then
-				local excess = if why.kind == "far" or why.kind == "high" then (why.percent or 100) - 100 else 0
-				local region = Graph.region(g, c.b)
-				if pickEdge == nil or (region == pickRegion and excess < pickExcess) then
-					pickEdge, pickWhy, pickExcess, pickRegion = edge, why, excess, region
+		local pickExcess, pickRegion, pickD = math.huge, 0, math.huge
+		local stepEdge: Edge? = nil
+		local stepWhy: Why? = nil
+		local stepExcess, stepD = math.huge, math.huge
+		local left = BLOCKER_CHECKS
+		for _, region in regions do
+			local row = byRegion[region]
+			table.sort(row.list, function(x, y)
+				return x.d < y.d
+			end)
+			for k = 1, math.min(BLOCKER_PER_REGION, #row.list, left) do
+				local c = row.list[k]
+				local edge: Edge = { from = c.a, to = c.b, kind = "jump", cost = 0, verified = false }
+				checked += 1
+				left -= 1
+				world:yield() -- a check is dozens of casts; past the deadline the checks still run (50 at most)
+				local ok, why = Arc.check(world, m, s, edge, if courseOnly then isCourse else nil)
+				if ok == nil and why ~= nil then
+					local gap = why.kind == "far" or why.kind == "high"
+					local excess = if gap then (why.percent or 100) - 100 else 0
+					if pickEdge == nil or (region == pickRegion and excess < pickExcess) then
+						pickEdge, pickWhy, pickExcess, pickRegion, pickD = edge, why, excess, region, math.min(pickD, c.d)
+					elseif region ~= pickRegion and gap and row.toGoal < frontier and excess < stepExcess then
+						stepEdge, stepWhy, stepExcess, stepD = edge, why, excess, c.d
+					end
 				end
 			end
+			if left <= 0 then
+				break
+			end
+		end
+		if stepEdge and stepExcess < pickExcess and stepD < pickD then
+			pickEdge, pickWhy = stepEdge, stepWhy
 		end
 		if pickEdge and pickWhy then
 			return Route.blocker(world, m, s, pickEdge, pickWhy)
@@ -4048,11 +4087,14 @@ local function attempt(
 		}
 	end
 
+	-- a start that is a course part has entered the course, whichever floor beside it the route begins on
+	local startEntered = req.start.ref ~= nil and isCourse(req.start.ref)
 	local opts: Search.Options = {
 		offCourse = OFF_COURSE,
 		offCourseStud = OFF_COURSE_STUD,
 		deadline = deadline,
 		courseOnly = courseFirst,
+		entered = startEntered,
 		floorOk = if courseFirst then isCourse else nil,
 		goal = goalP,
 		goalRadius = if goalBox then vector.magnitude(goalBox.size) / 2 + 0.5 + m.bodyWidth / 2 else 3,
@@ -4081,7 +4123,7 @@ local function attempt(
 	local found: Blocker? = nil
 	if path then
 		local first = if #path.edges > 0 then path.edges[1].from else starts[1]
-		moves, leaves = Route.moves(world, m, s, path.edges, spots[first].course)
+		moves, leaves = Route.moves(world, m, s, path.edges, startEntered or spots[first].course)
 		if #leaves > 0 then
 			local onlyOpts = table.clone(opts)
 			onlyOpts.courseOnly = true
@@ -4137,6 +4179,10 @@ function Pathfinder.plan(world: World, m: Mover, req: Request): Result
 			return r
 		end
 		courseBlocker = b
+	end
+	if courseBlocker then
+		-- the course has its answer; the way off it gets a short time of its own, not the rest of the budget
+		deadline = math.min(deadline, world:now() + OFF_COURSE_SECONDS)
 	end
 	local r = attempt(world, m, req, t0, deadline, false, courseBlocker)
 	return r :: Result
@@ -4223,6 +4269,187 @@ function Physics.band(m: M, gap: number, dh: number, v0: number?): (Band, number
 end
 
 return Physics
+]],
+    ["Place"] = [[
+--!strict
+-- The open place as a route request: a route end (an Instance or a point) as a Target, the character's numbers
+-- from StarterPlayer, Workspace and a StarterCharacter, the default start and course, and the plan itself. The
+-- caller resolves its own paths to Instances first; nothing here reads a path.
+local Geometry = require("./Geometry")
+local RobloxWorld = require("./RobloxWorld")
+local Course = require("./Course")
+local Mover = require("./Mover")
+local Pathfinder = require("./Pathfinder")
+
+local Place = {}
+
+export type PlanRequest = {
+	goal: Instance | Vector3,
+	start: (Instance | Vector3)?,
+	course: ({ Instance } | "Workspace")?,
+	agent: { [string]: any }?,
+	timeoutSeconds: number?,
+}
+
+-- A route end: a BasePart's CFrame and Size or a Model's bounding box as its box, the instance as its ref, and its
+-- ancestry; a Vector3 -> a point. nil when it is neither.
+function Place.target(value: Instance | Vector3): (Pathfinder.Target?, { string }?)
+	if typeof(value) == "Vector3" then
+		return { point = value :: any }, nil
+	end
+	local inst = value :: Instance
+	local cf: CFrame, size: Vector3
+	if inst:IsA("BasePart") then
+		cf, size = inst.CFrame, inst.Size
+	elseif inst:IsA("Model") then
+		local model = inst
+		local ok, c, s = pcall(function()
+			return model:GetBoundingBox()
+		end)
+		if not ok then
+			return nil, nil
+		end
+		cf, size = c, s
+	else
+		return nil, nil
+	end
+	local box = Geometry.fromAxes(
+		cf.Position :: any,
+		size :: any,
+		cf.RightVector :: any,
+		cf.UpVector :: any,
+		-cf.LookVector :: any
+	)
+	return { box = box, ref = inst :: any }, RobloxWorld.ancestry(inst)
+end
+
+-- The character's numbers: StarterPlayer's character settings and Workspace.Gravity; a StarterCharacter's rig
+-- and the box of the parts that collide in play over its feet; then the agent's overrides. Also the collision
+-- group the character moves in.
+function Place.settings(agent: { [string]: any }?): (Mover.Settings, string)
+	local StarterPlayer = game:GetService("StarterPlayer")
+	local s: { [string]: any } = {
+		walkSpeed = StarterPlayer.CharacterWalkSpeed,
+		useJumpPower = StarterPlayer.CharacterUseJumpPower,
+		jumpPower = StarterPlayer.CharacterJumpPower,
+		jumpHeight = StarterPlayer.CharacterJumpHeight,
+		maxSlope = StarterPlayer.CharacterMaxSlopeAngle,
+		gravity = workspace.Gravity,
+	}
+	local group = "Default"
+	local character = StarterPlayer:FindFirstChild("StarterCharacter")
+	local humanoid = if character then character:FindFirstChildOfClass("Humanoid") else nil
+	local root = if character then character:FindFirstChild("HumanoidRootPart") else nil
+	if character and humanoid and root and root:IsA("BasePart") then
+		local frame = root.CFrame
+		local r6 = humanoid.RigType == Enum.HumanoidRigType.R6
+		s.rig = r6 and "R6" or "R15"
+		group = root.CollisionGroup
+		-- In play the Humanoid keeps the standard limbs (and an R15 head) from colliding (F4), whatever their
+		-- CanCollide says in Edit mode; the feet are the lowest point of any part. The box is in the root's frame.
+		local limbs = r6 and "|Left Arm|Right Arm|Left Leg|Right Leg|"
+			or "|Head|LeftUpperArm|LeftLowerArm|LeftHand|RightUpperArm|RightLowerArm|RightHand|LeftUpperLeg|LeftLowerLeg|LeftFoot|RightUpperLeg|RightLowerLeg|RightFoot|"
+		local feet = math.huge
+		local lo = Vector3.one * math.huge
+		local hi = Vector3.one * -math.huge
+		for _, part in character:GetDescendants() do
+			if part:IsA("BasePart") then
+				local collides = part.CanCollide and not string.find(limbs, "|" .. part.Name .. "|", 1, true)
+				local half = part.Size / 2
+				for i = 0, 7 do
+					local sx, sy, sz = i % 2 * 2 - 1, (i // 2) % 2 * 2 - 1, (i // 4) * 2 - 1
+					local corner = Vector3.new(sx * half.X, sy * half.Y, sz * half.Z)
+					local p = frame:PointToObjectSpace(part.CFrame:PointToWorldSpace(corner))
+					feet = math.min(feet, p.Y)
+					if collides then
+						lo = Vector3.new(math.min(lo.X, p.X), math.min(lo.Y, p.Y), math.min(lo.Z, p.Z))
+						hi = Vector3.new(math.max(hi.X, p.X), math.max(hi.Y, p.Y), math.max(hi.Z, p.Z))
+					end
+				end
+			end
+		end
+		if hi.Y > lo.Y then
+			s.bodyWidth = math.max(hi.X - lo.X, hi.Z - lo.Z)
+			s.bodyBottom = lo.Y - feet
+			s.bodyHeight = hi.Y - feet
+		end
+	end
+	if agent then
+		local walkSpeed, jumpPower, jumpHeight, gravity =
+			tonumber(agent.walk_speed), tonumber(agent.jump_power), tonumber(agent.jump_height), tonumber(agent.gravity)
+		if walkSpeed then
+			s.walkSpeed = walkSpeed
+		end
+		if jumpPower then
+			s.jumpPower = jumpPower
+			s.useJumpPower = true
+		end
+		if jumpHeight then
+			s.jumpHeight = jumpHeight
+			s.useJumpPower = false
+		end
+		if gravity then
+			s.gravity = gravity
+		end
+		-- the place's avatar type (Game Settings) can't be read by a plugin, so an R6 game without a
+		-- StarterCharacter is planned as R15 unless the agent says rig = "R6"
+		if agent.rig == "R6" or agent.rig == "R15" then
+			s.rig = agent.rig
+		end
+	end
+	return s :: any, group
+end
+
+-- The plan-only route (Pathfinder.plan) or { error }. The start defaults to the first SpawnLocation; the course
+-- defaults to the goal's top-level Folder or Model under Workspace ("Workspace" = all of it).
+function Place.plan(req: PlanRequest): Pathfinder.Result | { error: string }
+	local goal, goalAncestry = Place.target(req.goal)
+	if not goal then
+		return { error = "route: goal is not a part, a model or a point" }
+	end
+	local start: Pathfinder.Target?
+	if req.start ~= nil then
+		start = Place.target(req.start)
+		if not start then
+			return { error = "route: start is not a part, a model or a point" }
+		end
+	else
+		local spawn = workspace:FindFirstChildWhichIsA("SpawnLocation", true)
+		if not spawn then
+			return { error = "route: no SpawnLocation in Workspace; pass start" }
+		end
+		start = Place.target(spawn)
+	end
+	if not start then
+		return { error = "route: start is not a part, a model or a point" }
+	end
+	local roots: { { string } }
+	local course = req.course
+	if course == nil then
+		local top: Instance? = nil
+		if goalAncestry and goalAncestry[2] then
+			top = workspace:FindFirstChild(goalAncestry[2])
+		end
+		roots = Course.defaultRoots(goalAncestry, top ~= nil and (top:IsA("Folder") or top:IsA("Model")))
+	elseif course == "Workspace" then
+		roots = { { "Workspace" } }
+	else
+		roots = {}
+		for _, inst in course :: { Instance } do
+			table.insert(roots, RobloxWorld.ancestry(inst))
+		end
+	end
+	local settings, group = Place.settings(req.agent)
+	local world = RobloxWorld.new({ group = group })
+	return Pathfinder.plan(world, Mover.new(settings), {
+		start = start,
+		goal = goal,
+		courseRoots = roots,
+		budgetSeconds = math.clamp((req.timeoutSeconds or 60) - 15, 5, 45),
+	})
+end
+
+return Place
 ]],
     ["RobloxWorld"] = [[
 --!strict
@@ -4638,11 +4865,15 @@ export type Move = {
 	limit: number?, -- the real limit for this jump's height and take-off speed
 	low: string?, -- a lower jump: what it ducks under, and the share of the jump's height used
 	off_course: boolean?,
+	from_at: { number }?, -- a jump's or a drop's take-off and landing spots, { x, y, z }: names can repeat
+	to_at: { number }?,
 }
 export type Blocker = {
 	from: string,
 	to: string,
 	reason: string,
+	from_at: { number }?, -- the two spots, { x, y, z }: names can repeat
+	to_at: { number }?,
 	gap: number?,
 	dh: number?,
 	limit: number?,
@@ -4666,6 +4897,10 @@ export type Result = {
 
 local function round1(x: number): number
 	return math.round(x * 10) / 10
+end
+
+local function at(p: vector): { number }
+	return { round1(p.x), round1(p.y), round1(p.z) }
 end
 
 function Route.name(world: World, ref: Ref?): string
@@ -4723,6 +4958,8 @@ function Route.moves(world: World, m: Mover, scan: Scan, edges: { Edge }, entere
 				limit = round1(Physics.realLimit(m, dh, v0) or 0),
 				low = if low then string.format("%s (%d%%)", Route.name(world, e.under), math.round(low * 100)) else nil,
 				off_course = if off then true else nil,
+				from_at = at(a.pos),
+				to_at = at(b.pos),
 			})
 		end
 	end
@@ -4783,6 +5020,8 @@ function Route.blocker(world: World, m: Mover, scan: Scan, edge: Edge, why: Why)
 		from = A,
 		to = B,
 		reason = reason,
+		from_at = at(scan.spots[edge.from].pos),
+		to_at = at(scan.spots[edge.to].pos),
 		gap = if why.gap then round1(why.gap) else nil,
 		dh = if why.dh then round1(why.dh) else nil,
 		limit = if why.limit then round1(why.limit) else nil,
@@ -4876,6 +5115,7 @@ export type Options = {
 	offCourseStud: number,
 	deadline: number,
 	courseOnly: boolean,
+	entered: boolean?, -- the start is a course part: the route has entered the course before its first step
 	goal: vector?, -- the heuristic: flat distance to it, less goalRadius, over walkSpeed (none: 0)
 	goalRadius: number?,
 	expand: ((id: number) -> boolean)?, -- runs before a spot's edges are read; true when it scanned
@@ -5026,7 +5266,7 @@ function Search.run(
 	end
 
 	for _, s in starts do
-		local state = s * 2 + (if spots[s].course then 1 else 0)
+		local state = s * 2 + (if opts.entered or spots[s].course then 1 else 0)
 		if best[state] == nil then
 			best[state] = 0
 			push(heap, { f = h(s), g = 0, base = 0, state = state, prev = 0, edge = nil })
@@ -5419,119 +5659,10 @@ local function loadPathfinder(): { [string]: any }
     return modules
 end
 
--- A route end: a path (or an Instance) -> its box (a BasePart's CFrame and Size, or a Model's bounding box), the
--- instance as its ref, and its ancestry; [x, y, z] -> a point. nil when it is neither.
-local function targetOf(value: any): (any, { string }?)
-    local pf = loadPathfinder()
-    if type(value) == "table" then
-        local p = vec3FromList3(value)
-        if p then
-            return { point = p }, nil
-        end
-        return nil, nil
-    end
-    local inst = if typeof(value) == "Instance" then value
-        elseif type(value) == "string" and value ~= "" then resolvePath(value)
-        else nil
-    local cf: CFrame, size: Vector3
-    if inst and inst:IsA("BasePart") then
-        cf, size = inst.CFrame, inst.Size
-    elseif inst and inst:IsA("Model") then
-        local model = inst
-        local ok, c, s = pcall(function()
-            return model:GetBoundingBox()
-        end)
-        if not ok then
-            return nil, nil
-        end
-        cf, size = c, s
-    else
-        return nil, nil
-    end
-    local box = pf.Geometry.fromAxes(cf.Position, size, cf.RightVector, cf.UpVector, -cf.LookVector)
-    return { box = box, ref = inst }, pf.RobloxWorld.ancestry(inst)
-end
-
--- The character's numbers: StarterPlayer's character settings and Workspace.Gravity; a StarterCharacter's rig
--- and the box of the parts that collide in play over its feet; then the agent's overrides. Also the collision
--- group the character moves in.
-local function moverSettings(agent: any): ({ [string]: any }, string)
-    local StarterPlayer = game:GetService("StarterPlayer")
-    local s: { [string]: any } = {
-        walkSpeed = StarterPlayer.CharacterWalkSpeed,
-        useJumpPower = StarterPlayer.CharacterUseJumpPower,
-        jumpPower = StarterPlayer.CharacterJumpPower,
-        jumpHeight = StarterPlayer.CharacterJumpHeight,
-        maxSlope = StarterPlayer.CharacterMaxSlopeAngle,
-        gravity = workspace.Gravity,
-    }
-    local group = "Default"
-    local character = StarterPlayer:FindFirstChild("StarterCharacter")
-    local humanoid = if character then character:FindFirstChildOfClass("Humanoid") else nil
-    local root = if character then character:FindFirstChild("HumanoidRootPart") else nil
-    if character and humanoid and root and root:IsA("BasePart") then
-        local frame = root.CFrame
-        local r6 = humanoid.RigType == Enum.HumanoidRigType.R6
-        s.rig = r6 and "R6" or "R15"
-        group = root.CollisionGroup
-        -- In play the Humanoid keeps the standard limbs (and an R15 head) from colliding (F4), whatever their
-        -- CanCollide says in Edit mode; the feet are the lowest point of any part. The box is in the root's frame.
-        local limbs = r6 and "|Left Arm|Right Arm|Left Leg|Right Leg|"
-            or "|Head|LeftUpperArm|LeftLowerArm|LeftHand|RightUpperArm|RightLowerArm|RightHand|LeftUpperLeg|LeftLowerLeg|LeftFoot|RightUpperLeg|RightLowerLeg|RightFoot|"
-        local feet = math.huge
-        local lo = Vector3.one * math.huge
-        local hi = Vector3.one * -math.huge
-        for _, part in character:GetDescendants() do
-            if part:IsA("BasePart") then
-                local collides = part.CanCollide and not string.find(limbs, "|" .. part.Name .. "|", 1, true)
-                local half = part.Size / 2
-                for i = 0, 7 do
-                    local sx, sy, sz = i % 2 * 2 - 1, (i // 2) % 2 * 2 - 1, (i // 4) * 2 - 1
-                    local corner = Vector3.new(sx * half.X, sy * half.Y, sz * half.Z)
-                    local p = frame:PointToObjectSpace(part.CFrame:PointToWorldSpace(corner))
-                    feet = math.min(feet, p.Y)
-                    if collides then
-                        lo = Vector3.new(math.min(lo.X, p.X), math.min(lo.Y, p.Y), math.min(lo.Z, p.Z))
-                        hi = Vector3.new(math.max(hi.X, p.X), math.max(hi.Y, p.Y), math.max(hi.Z, p.Z))
-                    end
-                end
-            end
-        end
-        if hi.Y > lo.Y then
-            s.bodyWidth = math.max(hi.X - lo.X, hi.Z - lo.Z)
-            s.bodyBottom = lo.Y - feet
-            s.bodyHeight = hi.Y - feet
-        end
-    end
-    if type(agent) == "table" then
-        local walkSpeed, jumpPower, jumpHeight, gravity =
-            tonumber(agent.walk_speed), tonumber(agent.jump_power), tonumber(agent.jump_height), tonumber(agent.gravity)
-        if walkSpeed then
-            s.walkSpeed = walkSpeed
-        end
-        if jumpPower then
-            s.jumpPower = jumpPower
-            s.useJumpPower = true
-        end
-        if jumpHeight then
-            s.jumpHeight = jumpHeight
-            s.useJumpPower = false
-        end
-        if gravity then
-            s.gravity = gravity
-        end
-        -- the place's avatar type (Game Settings) can't be read by a plugin, so an R6 game without a
-        -- StarterCharacter is planned as R15 unless the agent says rig = "R6"
-        if agent.rig == "R6" or agent.rig == "R15" then
-            s.rig = agent.rig
-        end
-    end
-    return s, group
-end
-
--- route_plan: payload = { goal, start?, course?, agent?, timeout_s? } -> the plan-only route (Pathfinder.plan) or
+-- route_plan: payload = { goal, start?, course?, agent?, timeout_s? } -> the plan-only route (Place.plan) or
 -- { error }. The goal and start are paths or [x, y, z]; the start defaults to the first SpawnLocation; the course
--- defaults to the goal's top-level Folder or Model under Workspace ("Workspace" = all of it).
+-- defaults to the goal's top-level Folder or Model under Workspace ("Workspace" = all of it). Paths are resolved
+-- here; the place is read in the core (plugin/pathfinder/Place.luau).
 handlers.route_plan = function(payload)
     local pf = loadPathfinder()
     local function shown(v: any): string
@@ -5543,50 +5674,46 @@ handlers.route_plan = function(payload)
         end
         return tostring(v)
     end
-    local goal, goalAncestry = targetOf(payload.goal)
+    -- a path -> its BasePart or Model; [x, y, z] -> a Vector3; nil when it is neither
+    local function endOf(value: any): any
+        if type(value) == "table" then
+            return vec3FromList3(value)
+        end
+        local inst = if type(value) == "string" and value ~= "" then resolvePath(value) else nil
+        if inst and (inst:IsA("BasePart") or inst:IsA("Model")) then
+            return inst
+        end
+        return nil
+    end
+    local goal = endOf(payload.goal)
     if not goal then
         return { error = "route: goal not found: " .. shown(payload.goal) }
     end
-    local start
+    local start = nil
     if payload.start ~= nil then
-        start = targetOf(payload.start)
+        start = endOf(payload.start)
         if not start then
             return { error = "route: start not found: " .. shown(payload.start) }
         end
-    else
-        local spawn = workspace:FindFirstChildWhichIsA("SpawnLocation", true)
-        if not spawn then
-            return { error = "route: no SpawnLocation in Workspace; pass start" }
-        end
-        start = targetOf(spawn)
     end
-    local roots
-    local course = payload.course
-    if course == nil then
-        local top: Instance? = nil
-        if goalAncestry and goalAncestry[2] then
-            top = workspace:FindFirstChild(goalAncestry[2])
-        end
-        roots = pf.Course.defaultRoots(goalAncestry, top ~= nil and (top:IsA("Folder") or top:IsA("Model")))
-    elseif course == "Workspace" then
-        roots = { { "Workspace" } }
-    else
-        roots = {}
+    local course: any = payload.course
+    if course ~= nil and course ~= "Workspace" then
+        local roots = {}
         for _, path in (type(course) == "table" and course or { course }) do
             local inst = if type(path) == "string" and path ~= "" then resolvePath(path) else nil
             if not inst or inst == game then
                 return { error = "route: course path not found: " .. shown(path) }
             end
-            table.insert(roots, pf.RobloxWorld.ancestry(inst))
+            table.insert(roots, inst)
         end
+        course = roots
     end
-    local settings, group = moverSettings(payload.agent)
-    local world = pf.RobloxWorld.new({ group = group })
-    return pf.Pathfinder.plan(world, pf.Mover.new(settings), {
-        start = start,
+    return pf.Place.plan({
         goal = goal,
-        courseRoots = roots,
-        budgetSeconds = math.clamp((tonumber(payload.timeout_s) or 60) - 15, 5, 45),
+        start = start,
+        course = course,
+        agent = if type(payload.agent) == "table" then payload.agent else nil,
+        timeoutSeconds = tonumber(payload.timeout_s),
     })
 end
 end -- pathfinder

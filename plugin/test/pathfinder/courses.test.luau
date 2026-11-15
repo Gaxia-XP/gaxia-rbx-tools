@@ -89,6 +89,15 @@ end
 local r = gapPlan(6.9)
 check("a gap at the Crew line: safe", r.reachable and r.hardest ~= nil and r.hardest.band == "safe", show(r))
 check("the summary names the hardest jump", has(r.summary, "Reachable (plan only): ") and has(r.summary, "hardest Obby.A -> Obby.B ("), show(r))
+-- names can repeat in a level, so a jump and a blocker say where their two spots are
+local function spots(x, gap)
+	local f, t = x and x.from_at, x and x.to_at
+	return f ~= nil and t ~= nil and #f == 3 and #t == 3 and t[1] - f[1] >= gap and near(f[2], t[2], 0.5)
+end
+check("a jump says where it takes off and lands", spots(r.hardest, 6.9), show(r))
+check("a walk has no spots", r.moves[1].kind == "walk" and r.moves[1].from_at == nil, show(r))
+r = gapPlan(LIMIT * 1.1)
+check("a blocker says where its two spots are", spots(r.blocker, LIMIT * 1.1), show(r))
 
 -- speed-true: the walk speed and the gravity move the limit
 r = gapPlan(12.0, 0, { mover = mover({ walkSpeed = 24 }) })
@@ -484,6 +493,54 @@ do
 	-- pass's blocker and the end of the plan included
 	local stretch = math.max(w.maxGap, w.clock - w.lastYield)
 	check("yields: no stretch between yields passes 500 casts", stretch < 0.05, string.format("%.3f s", stretch))
+end
+
+-- Crew live check 2026-11-13: pads lying on a floor outside the course. The start spots include the floor beside
+-- the Start pad, so the route walked the floor to the goal and never counted as leaving the course. A start that
+-- is a course part has entered the course
+do
+	local pw = FakeWorld.new()
+	pw:add({ path = "Workspace.Baseplate", center = v(20, -0.5, 0), size = v(120, 1, 60) })
+	local padA = pw:add({ path = "Workspace.Obby.Start", center = v(0, 0.5, 0), size = v(8, 1, 8) })
+	local padB = pw:add({ path = "Workspace.Obby.Finish", center = v(40, 0.5, 0), size = v(8, 1, 8) })
+	r = plan(pw, { start = padA, goal = padB })
+	check("pads on a floor off the course: reachable", r.reachable, show(r))
+	check("... and the walk over the floor leaves the course", #r.off_course == 1 and r.off_course[1].at == "Baseplate", show(r))
+end
+
+-- Crew live check 2026-11-13: once the course itself has a blocker, the way off the course gets 5 s of its own,
+-- not the rest of the budget (a crew asks again after every fix). The world of "time off the course", budget 40
+do
+	w = FakeWorld.new()
+	w.tick = 1e-4
+	local x = 0
+	local last
+	for k = 1, 4 do
+		last = w:add({ path = `Workspace.Obby.P{k}`, center = v(x, 0, 0), size = v(8, 1, 8) })
+		x += 8 + (if k == 3 then LIMIT * 1.1 else 6)
+	end
+	w:add({ path = "Workspace.Ground", center = v(x / 2, -32, 0), size = v(x + 200, 4, 200) })
+	r = plan(w, { start = v(0, 0.5, 0), goal = last, budget = 40 })
+	check("a blocked course: the way off it stops after its own 5 s", r.stopped == "time" and w.clock < 12, string.format("%.1f s; %s", w.clock, show(r)))
+	check("... and keeps the course blocker", r.blocker ~= nil and has(r.blocker.reason, "Obby.P3 -> Obby.P4"), show(r))
+end
+
+-- Demo 2026-11-14: Easy -> Far is the gap too wide (120 %), and High, past Far and 5 up, is also within the
+-- blocker scan. The blocker named Easy -> High (the landing nearest the goal), so a reader fixed the wrong gap.
+-- It names the gap with the smallest excess among the floors ahead
+do
+	local bw = FakeWorld.new()
+	local x = 0
+	bw:add({ path = "Workspace.Obby.Easy", center = v(x, 0, 0), size = v(8, 1, 8) })
+	x += 4 + LIMIT * 1.2 + 4
+	bw:add({ path = "Workspace.Obby.Far", center = v(x, 0, 0), size = v(8, 1, 8) })
+	x += 4 + 4 + 3
+	bw:add({ path = "Workspace.Obby.High", center = v(x, 5, 0), size = v(6, 1, 8) })
+	x += 3 + 4 + 4
+	local fin = bw:add({ path = "Workspace.Obby.Finish", center = v(x, 5, 0), size = v(8, 1, 8) })
+	r = plan(bw, { start = v(0, 0.5, 0), goal = fin })
+	check("a gap too wide before a higher floor: not reachable", not r.reachable, show(r))
+	check("... and the blocker is the gap, not the floor past it", r.blocker ~= nil and r.blocker.to == "Obby.Far", r.blocker and r.blocker.reason)
 end
 
 -- the result holds no vectors

@@ -36,8 +36,10 @@ local CHUNK = 16
 local LIMIT_BOX = 1024 -- no chunk lies farther than this outside the start/goal flat box
 local OFF_COURSE = 1000
 local OFF_COURSE_STUD = 10
+local OFF_COURSE_SECONDS = 5 -- the search for a way off a course that has a blocker of its own
 local BLOCKER_FROM = 256 -- the reached border spots nearest the goal whose jumps can be the blocker
 local BLOCKER_CHECKS = 50
+local BLOCKER_PER_REGION = 6 -- the shortest gaps into one landing region that are checked
 local MAX_MOVES = 200
 
 local function round1(x: number): number
@@ -320,31 +322,68 @@ local function attempt(
 				end
 			end
 		end
-		local list: { { a: number, b: number, toGoal: number } } = {}
-		for j, c in nearestFor do
-			table.insert(list, { a = c.a, b = j, toGoal = vector.magnitude(spots[j].pos - goalP) })
+		-- the candidates by landing region, the shortest gaps into each first: every region within reach gets
+		-- its checks, regions nearest the goal first
+		local frontier = math.huge
+		for id in reached do
+			frontier = math.min(frontier, vector.magnitude(spots[id].pos - goalP))
 		end
-		table.sort(list, function(x, y)
-			return x.toGoal < y.toGoal
+		type Cand = { a: number, b: number, d: number }
+		local byRegion: { [number]: { toGoal: number, list: { Cand } } } = {}
+		local regions: { number } = {}
+		for j, c in nearestFor do
+			local region = Graph.region(g, j)
+			local row = byRegion[region]
+			if not row then
+				row = { toGoal = math.huge, list = {} }
+				byRegion[region] = row
+				table.insert(regions, region)
+			end
+			row.toGoal = math.min(row.toGoal, vector.magnitude(spots[j].pos - goalP))
+			table.insert(row.list, { a = c.a, b = j, d = c.d })
+		end
+		table.sort(regions, function(x, y)
+			return byRegion[x].toGoal < byRegion[y].toGoal
 		end)
 		-- the pick: the failed jump into the landing region nearest the goal (the gap that separates it, not a dead
-		-- end beside the way), and in that region the smallest excess over the limits (list is nearest first)
+		-- end beside the way), and in that region the smallest excess over the limits. A floor before that region
+		-- (ahead of everything reached, a shorter gap away) whose jump is only too far or too high by less wins:
+		-- it is the next step, and the region past it was never the jump to make
 		local pickEdge: Edge? = nil
 		local pickWhy: Why? = nil
-		local pickExcess, pickRegion = math.huge, 0
-		for k = 1, math.min(BLOCKER_CHECKS, #list) do
-			local c = list[k]
-			local edge: Edge = { from = c.a, to = c.b, kind = "jump", cost = 0, verified = false }
-			checked += 1
-			world:yield() -- a check is dozens of casts; past the deadline the checks still run (50 at most)
-			local ok, why = Arc.check(world, m, s, edge, if courseOnly then isCourse else nil)
-			if ok == nil and why ~= nil then
-				local excess = if why.kind == "far" or why.kind == "high" then (why.percent or 100) - 100 else 0
-				local region = Graph.region(g, c.b)
-				if pickEdge == nil or (region == pickRegion and excess < pickExcess) then
-					pickEdge, pickWhy, pickExcess, pickRegion = edge, why, excess, region
+		local pickExcess, pickRegion, pickD = math.huge, 0, math.huge
+		local stepEdge: Edge? = nil
+		local stepWhy: Why? = nil
+		local stepExcess, stepD = math.huge, math.huge
+		local left = BLOCKER_CHECKS
+		for _, region in regions do
+			local row = byRegion[region]
+			table.sort(row.list, function(x, y)
+				return x.d < y.d
+			end)
+			for k = 1, math.min(BLOCKER_PER_REGION, #row.list, left) do
+				local c = row.list[k]
+				local edge: Edge = { from = c.a, to = c.b, kind = "jump", cost = 0, verified = false }
+				checked += 1
+				left -= 1
+				world:yield() -- a check is dozens of casts; past the deadline the checks still run (50 at most)
+				local ok, why = Arc.check(world, m, s, edge, if courseOnly then isCourse else nil)
+				if ok == nil and why ~= nil then
+					local gap = why.kind == "far" or why.kind == "high"
+					local excess = if gap then (why.percent or 100) - 100 else 0
+					if pickEdge == nil or (region == pickRegion and excess < pickExcess) then
+						pickEdge, pickWhy, pickExcess, pickRegion, pickD = edge, why, excess, region, math.min(pickD, c.d)
+					elseif region ~= pickRegion and gap and row.toGoal < frontier and excess < stepExcess then
+						stepEdge, stepWhy, stepExcess, stepD = edge, why, excess, c.d
+					end
 				end
 			end
+			if left <= 0 then
+				break
+			end
+		end
+		if stepEdge and stepExcess < pickExcess and stepD < pickD then
+			pickEdge, pickWhy = stepEdge, stepWhy
 		end
 		if pickEdge and pickWhy then
 			return Route.blocker(world, m, s, pickEdge, pickWhy)
@@ -368,11 +407,14 @@ local function attempt(
 		}
 	end
 
+	-- a start that is a course part has entered the course, whichever floor beside it the route begins on
+	local startEntered = req.start.ref ~= nil and isCourse(req.start.ref)
 	local opts: Search.Options = {
 		offCourse = OFF_COURSE,
 		offCourseStud = OFF_COURSE_STUD,
 		deadline = deadline,
 		courseOnly = courseFirst,
+		entered = startEntered,
 		floorOk = if courseFirst then isCourse else nil,
 		goal = goalP,
 		goalRadius = if goalBox then vector.magnitude(goalBox.size) / 2 + 0.5 + m.bodyWidth / 2 else 3,
@@ -401,7 +443,7 @@ local function attempt(
 	local found: Blocker? = nil
 	if path then
 		local first = if #path.edges > 0 then path.edges[1].from else starts[1]
-		moves, leaves = Route.moves(world, m, s, path.edges, spots[first].course)
+		moves, leaves = Route.moves(world, m, s, path.edges, startEntered or spots[first].course)
 		if #leaves > 0 then
 			local onlyOpts = table.clone(opts)
 			onlyOpts.courseOnly = true
@@ -457,6 +499,10 @@ function Pathfinder.plan(world: World, m: Mover, req: Request): Result
 			return r
 		end
 		courseBlocker = b
+	end
+	if courseBlocker then
+		-- the course has its answer; the way off it gets a short time of its own, not the rest of the budget
+		deadline = math.min(deadline, world:now() + OFF_COURSE_SECONDS)
 	end
 	local r = attempt(world, m, req, t0, deadline, false, courseBlocker)
 	return r :: Result
