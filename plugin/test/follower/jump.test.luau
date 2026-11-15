@@ -159,6 +159,18 @@ do
 	check("... every take-off leaves the body clear of the ledge (1 - half the body - 0.1 before it)", latest <= 1 - m.bodyWidth / 2 - 0.1 + 0.01, latest)
 end
 
+-- the bench's step courses: a slab 1 across at 70, 90 and 100 % of the highest ledge. The character rises in
+-- front of it and, once its top is over the slab's top, pushes at the edge and climbs it (F14); it never backs
+-- off an edge it is climbing
+for _, pct in { 70, 90, 100 } do
+	local n, climbed = 0, 0
+	for _, run in runs(gapCourse(1, Physics.realRise(m) * pct / 100 - 0.01), 20) do
+		n += if run.outcome and run.outcome.result == "reached" then 1 else 0
+		climbed += if run.body and run.body.climbs > 0 then 1 else 0
+	end
+	check(`a ledge 1 across at {pct} % of the highest ledge: 20 of 20`, n == 20, `{n} reached, {climbed} climbed`)
+end
+
 -- a body that says it stands for 2 frames after a take-off isn't taken as landed: the landing is where planned
 do
 	local worst = 0

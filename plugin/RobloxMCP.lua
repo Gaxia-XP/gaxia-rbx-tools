@@ -6518,7 +6518,9 @@ local function launch(f: Follow, s: Segment, obs: Obs): Cmd
 	-- off the ground, or rising while the floor signal still says it stands (FloorMaterial lags a take-off)
 	if not obs.grounded or obs.vel.y > 2 then
 		f.phase = "air"
-		return { move = dir, jump = false }
+		-- an up-jump rises in front of its floor first (air): a frame of full speed here could carry it under
+		local up = (s.dh or 0) > 0.5 and s.edge ~= nil and not flatOut(s)
+		return { move = if up then vector.zero else dir, jump = false }
 	end
 	local off = vector.dot(flat(obs.pos) - flat(s.edge or s.from or obs.pos), dir)
 	f.takeoff, f.speed = off, vector.magnitude(flat(obs.vel))
@@ -6542,16 +6544,18 @@ local function air(f: Follow, s: Segment, obs: Obs, dt: number): Cmd?
 		f.miss = vector.magnitude(to - flat(obs.pos))
 		return nil
 	end
-	-- An up-jump onto a floor close ahead: rise in front of it, and move over it once the body's box is above
-	-- its top (earlier, the body would slide under it or rub its face).
+	-- An up-jump onto a floor close ahead: rise in front of it without going under it, and once the body's top
+	-- is over the floor's top push at its edge. The Humanoid climbs an edge it pushes at (F14: straight up at
+	-- 0.7 x WalkSpeed, then onto the floor), and lets go of it when the push stops: so from here on the
+	-- command never points away from the edge.
 	local edge = s.edge
 	if (s.dh or 0) > 0.5 and edge and not flatOut(s) then
 		local here = flat(obs.pos)
 		local off = vector.dot(here - flat(edge), dir)
 		local hold = vector.dot(to - flat(edge), dir) - 0.75 - m.bodyWidth / 2 - 0.05
 		local landing = s.to
-		if landing and obs.pos.y < landing.y - m.bodyBottom + 0.15 then
-			local back = math.clamp((hold - off) / math.max(f.worst, 1e-3), -m.walkSpeed, m.walkSpeed)
+		if landing and obs.pos.y + m.bodyHeight < landing.y + 0.1 then
+			local back = math.clamp((hold - off) / math.max(f.worst, 1e-3), -m.walkSpeed, 0)
 			return { move = dir * (back / m.walkSpeed), jump = false }
 		end
 		return { move = unit(to - here), jump = false }
