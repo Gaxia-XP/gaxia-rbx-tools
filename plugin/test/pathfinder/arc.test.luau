@@ -378,4 +378,24 @@ do
 	check("... and under the apex it is jumped at as before", e2 ~= nil and e2.ledge == nil, e2 and e2.ledge or (why2 and why2.kind))
 end
 
+-- a ledge that hangs over the floor it is jumped from (the take-off floor runs on under it): the jump leaves from
+-- in front of the ledge's face, so the face is its take-off edge, and above the apex the take-off point is where
+-- the body rises clear of it (half the body and 0.35 before the face)
+do
+	local r15 = Mover.new({})
+	local function floating(dh)
+		local w2 = FakeWorld.new()
+		w2:add({ path = "Workspace.Obby.Floor", center = v(0, 0, 0), size = v(30, 1, 6) })
+		w2:add({ path = "Workspace.Obby.B", center = v(4, 0.5 + dh - 0.5, 0), size = v(6, 1, 6) })
+		local s2 = Surfaces.scan(w2, r15, { min = v(-14, -40, -8), max = v(30, 40, 8), cell = 1 }, always)
+		return Arc.check(w2, r15, s2, { from = nearest(s2, v(-0.5, 0.5, 0.5)).id, to = nearest(s2, v(1.5, 0.5 + dh, 0.5)).id, kind = "jump", cost = 0, verified = false })
+	end
+	local e2, why2 = floating(10)
+	check("a thin slab 10 over the floor it is jumped from: made, a thin slab's ledge", e2 ~= nil and e2.ledge == "thin", e2 and e2.ledge or (why2 and why2.kind))
+	check("... its take-off edge is under the slab's face, the gap 0", e2 ~= nil and e2.e1 ~= nil and near(e2.e1.x, 1, 0.06) and near(e2.gap, 0, 0.01), e2 and `{e2.e1} {e2.gap}`)
+	check("... and the take-off point is 1.4 before the face", e2 ~= nil and e2.T ~= nil and near(e2.T.x, 1 - 1.405, 0.06), e2 and e2.T)
+	e2, why2 = floating(5)
+	check("the same 5 up (under the apex): the edge is the face too", e2 ~= nil and e2.e1 ~= nil and near(e2.e1.x, 1, 0.06) and e2.ledge == nil, e2 and `{e2.e1} {e2.ledge}` or (why2 and why2.kind))
+end
+
 H.done()

@@ -258,6 +258,20 @@ for _, shape in { { "step", N0.thinRise, 1, "a slab 1 thick" }, { "wall", N0.rea
 	end
 end
 do
+	-- a thin slab floating over the floor it is jumped from (the floor runs on under it), at 90 % of the thin
+	-- slab's limit: the jump leaves from in front of the slab's face and climbs its edge (F15)
+	local dh = N0.thinRise * 0.9
+	local c = course("float_90", {
+		expect = "reachable",
+		band = bandOf(0, dh, N0),
+		note = string.format("a slab 1 thick floating %.2f over the floor it is jumped from: 90%% of %.2f", dh, N0.thinRise),
+	})
+	block(c, "A", Vector3.new(3, -0.5, 0), Vector3.new(30, 1, 6))
+	block(c, "B", Vector3.new(4, dh - 0.5, 0), Vector3.new(6, 1, 6))
+	pad(c, "Start", Vector3.new(-3, 0, 0))
+	pad(c, "Goal", Vector3.new(4, dh, 0))
+end
+do
 	local c = course("drop_20", { expect = "reachable", note = "a drop 20 down onto a 2 x 2 platform 3 out" })
 	block(c, "A", Vector3.new(-3, -0.5, 0), Vector3.new(6, 1, 6))
 	block(c, "Low", Vector3.new(4, -20.5, 0), Vector3.new(2, 1, 2))
@@ -315,7 +329,8 @@ do
 		note = "a 2.5 gap under a beam whose underside is 9 above the floors: the jump is cut short at a rise of 5",
 	})
 	gapCourse(c, 2.5)
-	block(c, "Beam", Vector3.new(1.25, 9.5, 0), Vector3.new(8.5, 1, 10))
+	-- the beam is 3 thick: its top (12 up) is no ledge the character gets onto (a 1-thick beam would be climbed, F15)
+	block(c, "Beam", Vector3.new(1.25, 10.5, 0), Vector3.new(8.5, 3, 10))
 end
 do
 	local c = course("ceiling_cut_short", {
@@ -324,7 +339,7 @@ do
 		note = "a 6 gap under the same beam: too far for a jump cut short",
 	})
 	gapCourse(c, 6)
-	block(c, "Beam", Vector3.new(3, 9.5, 0), Vector3.new(12, 1, 10))
+	block(c, "Beam", Vector3.new(3, 10.5, 0), Vector3.new(12, 3, 10))
 end
 do
 	local c = course("ceiling_too_low", {

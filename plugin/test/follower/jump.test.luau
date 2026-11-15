@@ -209,6 +209,32 @@ do
 	check("... starting 0.6 before the edge: it steps back first, 20 of 20", n == 20 and climbed == 0, `{n} reached, {climbed} climbed; {why}`)
 end
 
+-- a thin slab that floats over the floor it is jumped from (the floor runs on under it), 10 up: the take-off is
+-- in front of its face, wherever the run begins
+do
+	local function floating(startX)
+		return function()
+			local w = Sim.world()
+			w:add({ path = "Workspace.Obby.Floor", center = v(0, 0, 0), size = v(30, 1, 6) })
+			w:add({ path = "Workspace.Obby.B", center = v(1 + 6, 0.5 + 10 - 0.5, 0), size = v(12, 1, 6) })
+			return w, { start = v(startX, 0.5, 0), goal = v(1 + 5, 0.5 + 10, 0) }
+		end
+	end
+	for _, startX in { -8, 0.8 } do
+		local n, climbed, why = 0, 0, nil
+		for _, run in runs(floating(startX), 20) do
+			local o = run.outcome
+			if o and o.result == "reached" then
+				n += 1
+			else
+				why = why or (if o then `{o.result}: {o.detail}` else `no run: {run.plan and run.plan.summary}`)
+			end
+			climbed += if run.body and run.body.climbs > 0 then 1 else 0
+		end
+		check(`a thin slab floating 10 over the floor, the run from x = {startX}: 20 of 20, by its edge`, n == 20 and climbed == 20, `{n} reached, {climbed} climbed; {why}`)
+	end
+end
+
 -- a body that says it stands for 2 frames after a take-off isn't taken as landed: the landing is where planned
 do
 	local worst = 0

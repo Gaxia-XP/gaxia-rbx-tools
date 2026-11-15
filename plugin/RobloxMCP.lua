@@ -2849,7 +2849,17 @@ local function attempt(
 	end
 	local tf = Physics.airtime(m, dh, v0) or v0 / m.gravity
 	local half = m.bodyWidth / 2 + 0.05
-	local T = stand or firstClear(world, m, { e1 - u * 0.25, e1 - u * half }, a.pos, a.pos.y)
+	local from: vector? = stand
+	if from == nil and shape ~= nil and close then
+		-- above the apex the body rises in front of the ledge's face: it takes off where its box is clear of it
+		local front = e2 - u * (half + 0.3)
+		local at = vector.create(front.x, a.pos.y, front.z)
+		local size = vector.create(m.bodyWidth, m.bodyHeight - m.bodyBottom, m.bodyWidth)
+		if floorAt(world, m, at.x, at.z, a.pos.y) and world:clear(bodyCenter(m, at, a.pos.y), size) == nil then
+			from = at
+		end
+	end
+	local T: vector = from or firstClear(world, m, { e1 - u * 0.25, e1 - u * half }, a.pos, a.pos.y)
 	local L = firstClear(world, m, { e2 + u * 0.75, e2 + u * half }, b.pos, b.pos.y)
 	local D = vector.magnitude(Geometry.flat(L - T))
 	if D / tf > m.walkSpeed then
@@ -3057,6 +3067,12 @@ function Arc.check(world: World, m: Mover, scan: Scan, edge: Edge, floorOk: ((Re
 		return nil, { kind = "blocked", by = b.ref }
 	elseif dh < -m.stepHeight and not ended1 then
 		return nil, { kind = "blocked", by = a.ref }
+	end
+	if dh > m.stepHeight and not ended1 then
+		-- b's floor hangs over a's, which runs on under it: the jump leaves from in front of b's face, so the
+		-- face is its take-off edge (from under the ledge the body would meet it rising)
+		e1 = vector.create(e2.x, a.pos.y, e2.z)
+		gap = 0
 	end
 	local u = toward(a, b)
 	local kind: EdgeKind = "jump"
