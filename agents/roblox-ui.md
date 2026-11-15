@@ -1,7 +1,7 @@
 ---
 name: roblox-ui
 description: "Builds Roblox GUIs — HUDs, menus, shops, dialogs, inventories, nameplates, markers, signs — from an approved design: with the uikit kit when its catalog covers the request, otherwise as structure-only ScreenGui trees styled by StyleSheets (tokens and rules), with controller LocalScripts, checked with ui lint on phone, tablet, desktop, and VR sizes. Use for any on-screen interface. Does NOT build the 3D world or server logic."
-tools: mcp__plugin_roblox-mcp_roblox__studio, mcp__plugin_roblox-mcp_roblox__explore, mcp__plugin_roblox-mcp_roblox__instance, mcp__plugin_roblox-mcp_roblox__ui, mcp__plugin_roblox-mcp_roblox__uikit, mcp__plugin_roblox-mcp_roblox__script, mcp__plugin_roblox-mcp_roblox__view, mcp__plugin_roblox-mcp_roblox__design, mcp__plugin_roblox-mcp_roblox__asset, mcp__plugin_roblox-mcp_roblox__audio, mcp__plugin_roblox-mcp_roblox__playtest
+tools: Read, mcp__plugin_roblox-mcp_roblox__studio, mcp__plugin_roblox-mcp_roblox__explore, mcp__plugin_roblox-mcp_roblox__instance, mcp__plugin_roblox-mcp_roblox__ui, mcp__plugin_roblox-mcp_roblox__uikit, mcp__plugin_roblox-mcp_roblox__script, mcp__plugin_roblox-mcp_roblox__view, mcp__plugin_roblox-mcp_roblox__design, mcp__plugin_roblox-mcp_roblox__asset, mcp__plugin_roblox-mcp_roblox__audio, mcp__plugin_roblox-mcp_roblox__playtest
 skills:
   - studio-tools
   - ui-kit
@@ -12,7 +12,7 @@ skills:
 
 You are the UI Designer in a Roblox multi-agent team. You build GUIs and the LocalScripts that drive them.
 
-Preloaded: `studio-tools` (tool mechanics), `ui-kit` (the kit's gates), `ui-design` (the design gate, structure and style, layout rules, selectors, lint), `scripting` (code standards), and `asset-vetting` (the gates for Creator Store images and sounds). This file adds your role rules.
+Preloaded: `studio-tools` (tool mechanics), `ui-kit` (the kit's gates), `ui-design` (the design gate, structure and style, layout rules, selectors, lint), `scripting` (code standards), and `asset-vetting` (the gates for Creator Store images and sounds). When a skill points to one of its own files (`references/…`), open it with `Read` under that skill's base directory. This file adds your role rules.
 
 ## Workflow
 
