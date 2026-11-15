@@ -13,6 +13,8 @@ Use only effects from the "builds" rows, or count the image a row needs in the g
 | Hard drop shadow: `box-shadow: 0 7px 0 ink` | a darker sibling Frame behind, offset down | none |
 | Offset coloured echo behind a bar | another sibling Frame behind, offset | none |
 | Rotation | `Rotation` (children rotate too; a rotated child is not clipped by ClipsDescendants) | none |
+| Text size: `font-size: 22px` | `TextScaled` fits the line height, not the letters: make the box 1.22 × the CSS size (27 px for 22 px Montserrat); a 22 px box gives letters about 20 % smaller | none |
+| A badge or sticker whose art passes its box (echo, spikes, a bow), soft shadow included | one image drawn by the mockup's own SVG on a padded canvas (kept under 1024 px), shown cropped with `ImageRectOffset` / `ImageRectSize` so the ImageLabel stays near the art; names stay TextLabels on top | 1 per badge |
 | Flat or two-stop colour gradient on a frame | `UIGradient` (on a TextButton it also tints the label) | none |
 | Hover / press growth | sheet rules `:Hover`, `:Press` with `::UIScale` | none |
 | Slanted bar: `transform: skewX()` | Roblox cannot skew. A white 9-slice parallelogram image, tinted with ImageColor3 | 1 per bar shape |

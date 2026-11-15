@@ -191,6 +191,12 @@ summary: when each one applies, what we took from it, and how it bends to the ow
     `StopSimulationAsync()`.
   - Never call `SetScalingModeAsync`; it persists.
   - The setters error during Play.
+  - `SetOrientationAsync` errors ("orientation can only be set on mobile devices") while a desktop
+    device is active: `SetDeviceAsync(phone)` first, then the orientation (2026-11-10).
+  - In Edit under the simulator `Camera.ViewportSize` is the SAFE AREA (iPhone 17 Pro landscape
+    749×381, not 874×402); a full-screen `ScreenInsets = None` frame measured 873×401 at (−62, −20).
+    In Play the core origin sits 78 px below the None origin (20 notch + 58 top bar) while
+    `GetGuiInset` says 58. Measure in one coordinate space.
 
 ## Analytics and configs (rbx-instrument-analytics, rbx-configs-experimentation)
 - **Analytics:**

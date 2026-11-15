@@ -62,6 +62,10 @@
   stored transcript as well, so keep the client's return short (counts and flags, not dumps) and log
   long details on the server (2026-10-26).
 - **`view screenshot` `region` is in screen pixels**: `window.left + x`, `window.top + y` from the previous shot's `window` (both can be negative on a second monitor). A region in window pixels is refused ("region is outside the Studio window"). **`view camera` with `save` only saves** the current view: `position` and `look_at` in the same call are ignored, so save first and move in the next call (2026-11-15).
+- **The `script` tool's `hash` is FNV-1a 32-bit of the source** (2026-11-15). Hash a local LF copy the same way and compare it with `read_script`'s `hash` for a byte-equality check, or pass it as `expected_hash`, without re-exporting.
+- **`explore inspect` on a folder with big string attributes dumps every one of them** (2026-11-15): pass `properties`, or read single attributes with `script run`.
+- **A `studio attach` claim lasts 60 s whatever `ttl_ms` asks** (2026-11-10): renew it during long tasks.
+- **Big `client_code`** (2026-11-10): pasted inline, a phone-fit check cost about 50k tokens. Write it as a temporary ModuleScript (`script write`, then `script edit` chunks with `force: true`), check it byte-identical, and send a 5-line `client_code` that `WaitForChild`s and `require`s it; archive the module afterwards. Setting a Script's `Source` from a runtime string instead trips `remote_code`.
 
 ## Engine/API traps
 - **`SceneAnalysisService` answers in Edit** (2026-10-17): all six queries work from `script run`.
@@ -69,6 +73,7 @@
 - **"Attempted to call require with invalid argument(s)" means the instance isn't a ModuleScript.** V3Kit had been written as a plain `Script` (`script write` defaults `type` to Script), so every require failed for a day while ZoneData worked; check `ClassName` first. Fixed 2026-10-18: archived the Script, re-wrote it with `type: "ModuleScript"`, and a run now loads it with `local m = X:Clone(); m.Parent = game.ServerScriptService; local K = require(m); m:Destroy()`. `loadstring(module.Source)` trips the `remote_code` guard, which this owner declined.
 - **A string `require` such as `require("@rbx/LibMP")` trips the `remote_code` guard** in `script run`.
   Only require by instance path unless the owner approves.
+- **`require(x:Clone())` written inline trips `remote_code` too** (2026-11-15). To run an edited builder ModuleScript: in one `script run`, clone it under a fixed name, `require(game.ServerStorage.Assets.Tools.<Name>_run)()` by its literal path, then destroy the clone.
 - **Not writable from scripts**: `Lighting.Technology` and `Terrain.Decoration`. Ask the user to set them by hand. (`Terrain.Decoration` gives "not a valid member" in Edit; `workspace.GlobalWind` is scriptable. See `terrain-meadows.md`.)
 - **"DepthOfField works sometimes"** has two causes (2026-10-18).
   - Roblox switches post effects off at low graphics quality. With Automatic graphics, FPS dips
