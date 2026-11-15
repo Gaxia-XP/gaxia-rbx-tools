@@ -993,6 +993,13 @@ themselves is in `ugc-items.md`.
   - Each game gets 5 free badges "in a 24-hour period (GMT)"; each extra one costs 100 Robux.
   - Open Cloud badge creation hit the transaction classifier (2026-10-18), so agents can't create them.
   - Plan the creation order across days so nothing is paid.
+- **Check each id the owner sends before it goes into code:**
+  - GET `https://badges.roblox.com/v1/badges/<id>` (public, no key). Check:
+    - `awardingUniverse.id` is the game's universe;
+    - `enabled` is true;
+    - `name` matches the slot it goes into.
+  - The owner may type names differently from the plan. The 2026-11-15 set came in lowercase with empty descriptions.
+  - Say so, and point to the planned text so the owner can paste it in Creator Hub (Engagement → Badges).
 - **Awarder pattern:** one standalone server Script that only reads the save, so no other service changes.
   - When it checks: every 10 s, plus once when `DataReady` flips.
   - Each check calls `DataService.GetData(player)` and tests each rule, e.g. wins ≥ 1/10/50, daily streak ≥ 7, a counted tower climb, all hidden gifts found, any redeem.
@@ -1017,6 +1024,9 @@ themselves is in `ugc-items.md`.
   ```
 
   - Patch the poll interval down.
+  - Let the test set every badge id itself:
+    - gsub each entry with `"\t" .. key .. " = %d+,"` and assert exactly one match.
+    - Patching only the `= 0` placeholders broke the test once the real ids went in.
   - Assert award calls, owned badges skipped, retries, players who leave, and the Studio print path.
   - Template: obby-for-robux `media/badges/BadgeAwarder.test.luau`, 14 checks.
 - **Art:**
