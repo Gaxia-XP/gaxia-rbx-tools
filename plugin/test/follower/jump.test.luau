@@ -235,6 +235,32 @@ do
 	end
 end
 
+-- a slab that floats with its underside at the body's top (4.0 over the floor it is jumped from, like the
+-- proving ground's off_baseplate): a body with any part under it doesn't rise (F16), so the take-off is clear of
+-- it from every side, also when the run comes at it from the side
+do
+	local function low(start)
+		return function()
+			local w = Sim.world()
+			w:add({ path = "Workspace.Obby.Floor", center = v(0, 0, 0), size = v(40, 1, 16) })
+			w:add({ path = "Workspace.Obby.B", center = v(1 + 3, 0.5 + 5 - 0.5, 0), size = v(6, 1, 6) })
+			return w, { start = start, goal = v(1 + 3, 0.5 + 5, 0) }
+		end
+	end
+	for _, start in { v(-6, 0.5, 0), v(-5, 0.5, -5), v(0.4, 0.5, -5.5), v(3, 0.5, 6) } do
+		local n, why = 0, nil
+		for _, run in runs(low(start), 20) do
+			local o = run.outcome
+			if o and o.result == "reached" then
+				n += 1
+			else
+				why = why or (if o then `{o.result}: {o.detail}` else `no run: {run.plan and run.plan.summary}`)
+			end
+		end
+		check(`a slab 5 over the floor (underside at the body's top), the run from {start}: 20 of 20`, n == 20, `{n} reached; {why}`)
+	end
+end
+
 -- a body that says it stands for 2 frames after a take-off isn't taken as landed: the landing is where planned
 do
 	local worst = 0

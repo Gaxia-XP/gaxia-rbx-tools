@@ -106,9 +106,10 @@ local FRAMES = 45 -- the frames the longest recent frame is taken from (about 1.
 local FRAMES_MIN = 12 -- before this many frames, the longest is assumed (2.5 expected frames)
 -- An edge that isn't climbed (F15: a slab 1.3 to 2.75 thick, a thin one with something solid under it) traps a
 -- character that faces it from under 1.3 studs. A close one is jumped at from a step back:
-local STAND_TAKEOFF = 1.8 -- the latest take-off's distance before its face,
-local STAND_HOLD = 1.5 -- where the body holds while it rises,
+local STAND_TAKEOFF = 1.8 -- the latest take-off's distance before its face (the planner's point, when it gives one),
+local STAND_HOLD = 1.5 -- where the body holds while it rises (0.3 past the planner's point),
 local STAND_UNDER = 1.85 -- and how far under the edge's top its feet are when it moves in.
+local ALIGNED_CLOSE = 0.25 -- a jump that rises in front of a ledge is commanded only this close to its line
 local STILL: Cmd = { move = vector.zero, jump = false }
 
 local function flat(p: vector): vector
@@ -306,7 +307,7 @@ local function runUp(f: Follow, s: Segment, obs: Obs): Cmd
 		return { move = dir * approach(m, s), jump = false }
 	end
 	f.takeoff, f.speed = off, vector.magnitude(flat(obs.vel))
-	if vector.magnitude(lateral) > ALIGNED then
+	if vector.magnitude(lateral) > (if s.clear then ALIGNED_CLOSE else ALIGNED) then
 		-- beside the line: go to a point on it a stud behind the take-off first
 		local to = flat(s.from or obs.pos) - dir - here
 		return { move = unit(to) * (if vector.magnitude(to) < 1 then 0.5 else 1), jump = false }
@@ -327,7 +328,11 @@ local function runUp(f: Follow, s: Segment, obs: Obs): Cmd
 	local from, to, edge = s.from, s.to, s.edge
 	if (s.dh or 0) > 0.5 and from and to and edge and vector.dot(flat(from) - flat(edge), dir) <= 0.05 then
 		local gap = s.gap or (vector.dot(flat(to) - flat(edge), dir) - 0.75)
-		local near = gap - (if standsBack(s) then STAND_TAKEOFF else m.bodyWidth / 2 + 0.1)
+		-- the planner's take-off point is clear of the ledge on every side (a body with a shoulder under a
+		-- ledge doesn't rise, F16): the latest point to leave from. Without one, by the gap.
+		local near = if s.clear
+			then vector.dot(flat(from) - flat(edge), dir)
+			else gap - (if standsBack(s) then STAND_TAKEOFF else m.bodyWidth / 2 + 0.1)
 		if near < tmax then
 			tmax = near
 			tmin = math.min(tmin, tmax - 0.5)
@@ -411,7 +416,10 @@ local function air(f: Follow, s: Segment, obs: Obs, dt: number): Cmd?
 		local off = vector.dot(here - flat(edge), dir)
 		local gap = s.gap or (vector.dot(to - flat(edge), dir) - 0.75)
 		local stand = standsBack(s)
-		local hold = gap - (if stand then STAND_HOLD else m.bodyWidth / 2 + 0.05)
+		local from = s.from
+		local hold = if s.clear and from
+			then vector.dot(flat(from) - flat(edge), dir) + (if stand then STAND_TAKEOFF - STAND_HOLD else 0.05)
+			else gap - (if stand then STAND_HOLD else m.bodyWidth / 2 + 0.05)
 		local landing = s.to
 		-- it waits for its top to be over the floor's top; at an edge that isn't climbed, out of that edge's
 		-- reach and until its feet are nearly level with the top

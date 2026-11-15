@@ -32,6 +32,7 @@ export type Edge = {
 	profile: number?, -- the horizontal profile that cleared: 1 constant speed, 2-5 a speed window (Arc)
 	ledge: Physics.Ledge?, -- a jump above the apex: the landing edge's shape, and its bonus over the apex (F15)
 	bonus: number?,
+	clear: boolean?, -- a close up-jump: T is clear of the ledge on every side (the follower takes off there)
 	T: vector?, -- a verified jump or drop: the take-off and landing points (the body's centre, at floor height),
 	L: vector?, -- the point on the take-off floor's edge it leaves from, and its time in the air
 	e1: vector?,

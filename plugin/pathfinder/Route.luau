@@ -49,6 +49,7 @@ export type Segment = {
 	speed: number?, -- the planned mean horizontal speed in the air
 	cap: number?, -- a jump under a ceiling: the rise before it
 	ledge: Physics.Ledge?, -- a jump above the apex: the landing edge's shape (F15)
+	clear: boolean?, -- a close up-jump: `from` is clear of the ledge on every side, the latest point to take off
 }
 export type Track = { Segment }
 export type Blocker = {
@@ -175,6 +176,7 @@ function Route.moves(
 				speed = if tf > 0 then D / tf else 0,
 				cap = e.cap,
 				ledge = e.ledge,
+				clear = e.clear,
 			})
 		end
 	end

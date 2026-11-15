@@ -2787,6 +2787,26 @@ local function firstClear(world: World, m: Mover, points: { vector }, fallback: 
 	return fallback
 end
 
+-- Where a close up-jump leaves from: back along the jump from the ledge's face (from `start` before it, in
+-- quarter studs), the first point with floor to stand on (and a little behind it) and a column the body's
+-- height up to the ledge's top, `clear` to each side, free of anything. A body with any part under a ledge
+-- doesn't rise at all (F16), so the column is square: the body may stand there turned any way.
+local function takeoff(world: World, m: Mover, a: Spot, e2: vector, u: vector, top: number, start: number, clear: number): vector?
+	local lo, hi = a.pos.y + m.bodyBottom, math.max(top, a.pos.y + m.bodyHeight)
+	for k = 0, 8 do
+		local p = e2 - u * (start + 0.25 * k)
+		local at = vector.create(p.x, a.pos.y, p.z)
+		if
+			floorAt(world, m, at.x, at.z, a.pos.y)
+			and floorAt(world, m, at.x - u.x * 0.3, at.z - u.z * 0.3, a.pos.y)
+			and world:clear(vector.create(at.x, (lo + hi) / 2, at.z), vector.create(2 * clear, hi - lo, 2 * clear)) == nil
+		then
+			return at
+		end
+	end
+	return nil
+end
+
 type Try = {
 	status: "ok" | "why" | "solid" | "hazard",
 	why: Why?,
@@ -2801,6 +2821,7 @@ type Try = {
 	limit: number?,
 	ledge: Physics.Ledge?, -- above the apex: the landing edge's shape and its bonus over the apex (F15)
 	bonus: number?,
+	clear: boolean?, -- T is a take-off point clear of the ledge on every side
 }
 
 -- One jump speed v0: the limits (steps 3), the take-off and landing points (4), then the profiles (5, 6).
@@ -2825,17 +2846,19 @@ local function attempt(
 		shape, thick = Arc.ledge(world, e2, u, b.pos.y, a.pos.y)
 		bonus = Physics.ledgeBonus(m, shape :: Physics.Ledge, thick)
 	end
-	-- A close edge that isn't climbed is jumped at from a step back (F15), where there must be a floor to
-	-- stand on; with none it is reached only to the apex.
-	local stand: vector? = nil
-	if shape == "other" and close then
-		local back = e2 - u * Physics.LEDGE_STAND
-		local at = vector.create(back.x, a.pos.y, back.z)
-		local size = vector.create(m.bodyWidth, m.bodyHeight - m.bodyBottom, m.bodyWidth)
-		if floorAt(world, m, at.x, at.z, a.pos.y) and world:clear(bodyCenter(m, at, a.pos.y), size) == nil then
-			stand = at
+	-- A close up-jump rises in front of the ledge: it leaves from a point clear of the ledge on every side. An
+	-- edge that isn't climbed is jumped at from a step back (F15); with no such point it is reached only to
+	-- the apex.
+	local half = m.bodyWidth / 2 + 0.05
+	local clearAt: vector? = nil
+	if dh > m.stepHeight and close then
+		if shape == "other" then
+			clearAt = takeoff(world, m, a, e2, u, b.pos.y, Physics.LEDGE_STAND, Physics.LEDGE_STAND_CLEAR)
+			if clearAt == nil then
+				bonus = 0
+			end
 		else
-			bonus = 0
+			clearAt = takeoff(world, m, a, e2, u, b.pos.y, half + 0.05, half)
 		end
 	end
 	local realRise = Physics.realRise(m, v0, bonus)
@@ -2848,18 +2871,7 @@ local function attempt(
 		return { status = "why", why = { kind = "far", gap = gap, dh = dh, limit = limit, percent = percent } }
 	end
 	local tf = Physics.airtime(m, dh, v0) or v0 / m.gravity
-	local half = m.bodyWidth / 2 + 0.05
-	local from: vector? = stand
-	if from == nil and shape ~= nil and close then
-		-- above the apex the body rises in front of the ledge's face: it takes off where its box is clear of it
-		local front = e2 - u * (half + 0.3)
-		local at = vector.create(front.x, a.pos.y, front.z)
-		local size = vector.create(m.bodyWidth, m.bodyHeight - m.bodyBottom, m.bodyWidth)
-		if floorAt(world, m, at.x, at.z, a.pos.y) and world:clear(bodyCenter(m, at, a.pos.y), size) == nil then
-			from = at
-		end
-	end
-	local T: vector = from or firstClear(world, m, { e1 - u * 0.25, e1 - u * half }, a.pos, a.pos.y)
+	local T: vector = clearAt or firstClear(world, m, { e1 - u * 0.25, e1 - u * half }, a.pos, a.pos.y)
 	local L = firstClear(world, m, { e2 + u * 0.75, e2 + u * half }, b.pos, b.pos.y)
 	local D = vector.magnitude(Geometry.flat(L - T))
 	if D / tf > m.walkSpeed then
@@ -2895,7 +2907,7 @@ local function attempt(
 	if shape == "thin" then
 		-- a climb goes higher than the jump's arc: the body's box in front of the face, from the apex up to
 		-- where it stands level with the ledge, must be free
-		local p = e2 - u * half
+		local p = clearAt or (e2 - u * half)
 		local lo = a.pos.y + Physics.rise(m, v0) + m.bodyBottom
 		local hi = b.pos.y + m.bodyHeight
 		local way = world:clear(vector.create(p.x, (lo + hi) / 2, p.z), vector.create(m.bodyWidth, hi - lo, m.bodyWidth), ignore)
@@ -2907,7 +2919,7 @@ local function attempt(
 	for _, prof in profiles(D, tf, m.walkSpeed, m.airAccel) do
 		local result, by = fly(world, m, ignore, T, dir, a.pos.y, v0, tf, prof)
 		if result == "clear" then
-			return { status = "ok", profile = prof.index, tf = tf, v0 = v0, L = L, T = T, ledge = shape, bonus = bonus }
+			return { status = "ok", profile = prof.index, tf = tf, v0 = v0, L = L, T = T, ledge = shape, bonus = bonus, clear = clearAt ~= nil }
 		elseif result == "solid" then
 			solid = solid or by
 		else
@@ -3157,6 +3169,7 @@ function Arc.check(world: World, m: Mover, scan: Scan, edge: Edge, floorOk: ((Re
 		profile = try.profile,
 		ledge = try.ledge,
 		bonus = bonus,
+		clear = if try.clear then true else nil,
 		T = try.T or a.pos,
 		L = L,
 		e1 = e1,
@@ -3388,6 +3401,7 @@ export type Edge = {
 	profile: number?, -- the horizontal profile that cleared: 1 constant speed, 2-5 a speed window (Arc)
 	ledge: Physics.Ledge?, -- a jump above the apex: the landing edge's shape, and its bonus over the apex (F15)
 	bonus: number?,
+	clear: boolean?, -- a close up-jump: T is clear of the ledge on every side (the follower takes off there)
 	T: vector?, -- a verified jump or drop: the take-off and landing points (the body's centre, at floor height),
 	L: vector?, -- the point on the take-off floor's edge it leaves from, and its time in the air
 	e1: vector?,
@@ -4513,11 +4527,13 @@ end
 export type Ledge = "thin" | "wall" | "other"
 Physics.LEDGE_THIN_MAX = 1.2
 Physics.LEDGE_WALL_MIN = 2.75
--- An edge that isn't climbed traps a character that faces it from under 1.3 studs (Climbing starts by itself and
--- hangs). One at most LEDGE_CLOSE away (edge to edge), where the jump would rise in front of it, is jumped at
--- from a step back: the take-off LEDGE_STAND before its face. A farther one is reached in flight.
+-- A ledge at most LEDGE_CLOSE away (edge to edge) is one the jump rises in front of. An edge that isn't climbed
+-- traps a character that faces it from under 1.3 studs (Climbing starts by itself and hangs), so a close one
+-- is jumped at from a step back: the take-off LEDGE_STAND or more before its face, with LEDGE_STAND_CLEAR free
+-- of it on every side. A farther one is reached in flight.
 Physics.LEDGE_CLOSE = 1.5
-Physics.LEDGE_STAND = 2.05
+Physics.LEDGE_STAND = 1.8
+Physics.LEDGE_STAND_CLEAR = 1.75
 
 -- The bonus over the apex for a landing edge of that shape (F15); `thick` is a thin slab's thickness. A mover
 -- with one ledge number (R6, or one given a ledgeBonus alone) has that one for every shape.
@@ -5277,6 +5293,7 @@ export type Segment = {
 	speed: number?, -- the planned mean horizontal speed in the air
 	cap: number?, -- a jump under a ceiling: the rise before it
 	ledge: Physics.Ledge?, -- a jump above the apex: the landing edge's shape (F15)
+	clear: boolean?, -- a close up-jump: `from` is clear of the ledge on every side, the latest point to take off
 }
 export type Track = { Segment }
 export type Blocker = {
@@ -5403,6 +5420,7 @@ function Route.moves(
 				speed = if tf > 0 then D / tf else 0,
 				cap = e.cap,
 				ledge = e.ledge,
+				clear = e.clear,
 			})
 		end
 	end
@@ -6466,9 +6484,10 @@ local FRAMES = 45 -- the frames the longest recent frame is taken from (about 1.
 local FRAMES_MIN = 12 -- before this many frames, the longest is assumed (2.5 expected frames)
 -- An edge that isn't climbed (F15: a slab 1.3 to 2.75 thick, a thin one with something solid under it) traps a
 -- character that faces it from under 1.3 studs. A close one is jumped at from a step back:
-local STAND_TAKEOFF = 1.8 -- the latest take-off's distance before its face,
-local STAND_HOLD = 1.5 -- where the body holds while it rises,
+local STAND_TAKEOFF = 1.8 -- the latest take-off's distance before its face (the planner's point, when it gives one),
+local STAND_HOLD = 1.5 -- where the body holds while it rises (0.3 past the planner's point),
 local STAND_UNDER = 1.85 -- and how far under the edge's top its feet are when it moves in.
+local ALIGNED_CLOSE = 0.25 -- a jump that rises in front of a ledge is commanded only this close to its line
 local STILL: Cmd = { move = vector.zero, jump = false }
 
 local function flat(p: vector): vector
@@ -6666,7 +6685,7 @@ local function runUp(f: Follow, s: Segment, obs: Obs): Cmd
 		return { move = dir * approach(m, s), jump = false }
 	end
 	f.takeoff, f.speed = off, vector.magnitude(flat(obs.vel))
-	if vector.magnitude(lateral) > ALIGNED then
+	if vector.magnitude(lateral) > (if s.clear then ALIGNED_CLOSE else ALIGNED) then
 		-- beside the line: go to a point on it a stud behind the take-off first
 		local to = flat(s.from or obs.pos) - dir - here
 		return { move = unit(to) * (if vector.magnitude(to) < 1 then 0.5 else 1), jump = false }
@@ -6687,7 +6706,11 @@ local function runUp(f: Follow, s: Segment, obs: Obs): Cmd
 	local from, to, edge = s.from, s.to, s.edge
 	if (s.dh or 0) > 0.5 and from and to and edge and vector.dot(flat(from) - flat(edge), dir) <= 0.05 then
 		local gap = s.gap or (vector.dot(flat(to) - flat(edge), dir) - 0.75)
-		local near = gap - (if standsBack(s) then STAND_TAKEOFF else m.bodyWidth / 2 + 0.1)
+		-- the planner's take-off point is clear of the ledge on every side (a body with a shoulder under a
+		-- ledge doesn't rise, F16): the latest point to leave from. Without one, by the gap.
+		local near = if s.clear
+			then vector.dot(flat(from) - flat(edge), dir)
+			else gap - (if standsBack(s) then STAND_TAKEOFF else m.bodyWidth / 2 + 0.1)
 		if near < tmax then
 			tmax = near
 			tmin = math.min(tmin, tmax - 0.5)
@@ -6771,7 +6794,10 @@ local function air(f: Follow, s: Segment, obs: Obs, dt: number): Cmd?
 		local off = vector.dot(here - flat(edge), dir)
 		local gap = s.gap or (vector.dot(to - flat(edge), dir) - 0.75)
 		local stand = standsBack(s)
-		local hold = gap - (if stand then STAND_HOLD else m.bodyWidth / 2 + 0.05)
+		local from = s.from
+		local hold = if s.clear and from
+			then vector.dot(flat(from) - flat(edge), dir) + (if stand then STAND_TAKEOFF - STAND_HOLD else 0.05)
+			else gap - (if stand then STAND_HOLD else m.bodyWidth / 2 + 0.05)
 		local landing = s.to
 		-- it waits for its top to be over the floor's top; at an edge that isn't climbed, out of that edge's
 		-- reach and until its feet are nearly level with the top

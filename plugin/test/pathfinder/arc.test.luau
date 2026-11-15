@@ -359,7 +359,7 @@ do
 end
 
 -- an edge that isn't climbed is jumped at from a step back (F15: it traps a character that faces it from under
--- 1.3 studs): the take-off is 2.05 before the face, and with no floor to stand on there the edge is reached
+-- 1.3 studs): the take-off is 1.8 before the face, and with no floor to stand on there the edge is reached
 -- only to the apex
 do
 	local r15 = Mover.new({})
@@ -371,7 +371,7 @@ do
 		return Arc.check(w2, r15, s2, { from = nearest(s2, v(-0.5, 0.5, 0.5)).id, to = nearest(s2, v(1.5, 0.5 + dh, 0.5)).id, kind = "jump", cost = 0, verified = false })
 	end
 	local e2, why2 = thick(6, 8)
-	check("a slab 2 thick 8 up: the take-off is 2.05 before its face", e2 ~= nil and e2.T ~= nil and near(e2.T.x, 1 - 2.05, 0.06), e2 and e2.T or (why2 and why2.kind))
+	check("a slab 2 thick 8 up: the take-off is 1.8 before its face", e2 ~= nil and e2.T ~= nil and near(e2.T.x, 1 - 1.8, 0.06) and e2.clear == true, e2 and e2.T or (why2 and why2.kind))
 	e2, why2 = thick(1, 8)
 	check("... with no floor to stand back on: only to the apex (7.2)", e2 == nil and why2 ~= nil and why2.kind == "high" and why2.ledge == "other" and near(why2.limit, 7.2, 0.01), e2 and "made" or (why2 and `{why2.kind} {why2.limit}`))
 	e2, why2 = thick(1, 7)
@@ -393,9 +393,31 @@ do
 	local e2, why2 = floating(10)
 	check("a thin slab 10 over the floor it is jumped from: made, a thin slab's ledge", e2 ~= nil and e2.ledge == "thin", e2 and e2.ledge or (why2 and why2.kind))
 	check("... its take-off edge is under the slab's face, the gap 0", e2 ~= nil and e2.e1 ~= nil and near(e2.e1.x, 1, 0.06) and near(e2.gap, 0, 0.01), e2 and `{e2.e1} {e2.gap}`)
-	check("... and the take-off point is 1.4 before the face", e2 ~= nil and e2.T ~= nil and near(e2.T.x, 1 - 1.405, 0.06), e2 and e2.T)
+	check("... and the take-off point is half the body and 0.1 before the face", e2 ~= nil and e2.T ~= nil and near(e2.T.x, 1 - 1.155, 0.06) and e2.clear == true, e2 and e2.T)
 	e2, why2 = floating(5)
 	check("the same 5 up (under the apex): the edge is the face too", e2 ~= nil and e2.e1 ~= nil and near(e2.e1.x, 1, 0.06) and e2.ledge == nil, e2 and `{e2.e1} {e2.ledge}` or (why2 and why2.kind))
+end
+
+-- A close up-jump leaves from where the body's box is clear of the ledge in every direction, not only along the
+-- jump: a body with a shoulder under the ledge doesn't rise at all (F16). Here the jump is diagonal to the
+-- slab's face (it is at x = 1): the take-off point's box (half the body + 0.05) ends before the face.
+do
+	local r15 = Mover.new({})
+	local function diagonal(dh, th)
+		local w2 = FakeWorld.new()
+		w2:add({ path = "Workspace.Obby.Floor", center = v(0, 0, 0), size = v(30, 1, 14) })
+		w2:add({ path = "Workspace.Obby.B", center = v(4, 0.5 + dh - th / 2, 0), size = v(6, th, 6) })
+		local s2 = Surfaces.scan(w2, r15, { min = v(-14, -40, -8), max = v(30, 40, 8), cell = 1 }, always)
+		local a2, b2 = nearest(s2, v(-0.5, 0.5, -1.5)), nearest(s2, v(1.5, 0.5 + dh, 1.5))
+		return Arc.check(w2, r15, s2, { from = a2.id, to = b2.id, kind = "jump", cost = 0, verified = false })
+	end
+	local half = r15.bodyWidth / 2 + 0.05
+	local e2, why2 = diagonal(5, 1)
+	check("a diagonal jump at a slab 5 over the floor: made", e2 ~= nil and e2.T ~= nil, why2 and why2.kind)
+	check("... its take-off point's box ends before the slab's face", e2 ~= nil and e2.T ~= nil and e2.T.x + half <= 1.001, e2 and e2.T)
+	check("... and the edge says the follower takes off there", e2 ~= nil and e2.clear == true, e2 and e2.clear)
+	e2, why2 = diagonal(8, 2)
+	check("a diagonal jump at a slab 2 thick 8 up: the take-off keeps 1.75 clear of it", e2 ~= nil and e2.T ~= nil and e2.clear == true and e2.T.x + 1.75 <= 1.001, e2 and e2.T or (why2 and why2.kind))
 end
 
 H.done()
