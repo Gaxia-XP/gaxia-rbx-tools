@@ -29,6 +29,7 @@ export type Move = {
 	band: Band?,
 	limit: number?, -- the real limit for this jump's height and take-off speed
 	low: string?, -- a jump cut short under a ceiling: what it meets, and the share of the jump's rise it gets
+	ledge: Physics.Ledge?, -- a jump above the apex: the landing edge's shape (F15)
 	off_course: boolean?,
 	from_at: { number }?, -- a jump's or a drop's take-off and landing spots, { x, y, z }: names can repeat
 	to_at: { number }?,
@@ -46,6 +47,7 @@ export type Segment = {
 	airtime: number?, -- the planned time in the air
 	speed: number?, -- the planned mean horizontal speed in the air
 	cap: number?, -- a jump under a ceiling: the rise before it
+	ledge: Physics.Ledge?, -- a jump above the apex: the landing edge's shape (F15)
 }
 export type Track = { Segment }
 export type Blocker = {
@@ -148,8 +150,9 @@ function Route.moves(
 				dh = round1(dh),
 				percent = math.round(e.percent or 0),
 				band = e.band,
-				limit = round1((if cap then Physics.realLimitCapped(m, dh, cap) else Physics.realLimit(m, dh, v0)) or 0),
+				limit = round1((if cap then Physics.realLimitCapped(m, dh, cap) else Physics.realLimit(m, dh, v0, e.bonus)) or 0),
 				low = if low then string.format("%s (%d%%)", Route.name(world, e.under), math.round(low * 100)) else nil,
+				ledge = e.ledge,
 				off_course = if off then true else nil,
 				from_at = at(a.pos),
 				to_at = at(b.pos),
@@ -169,6 +172,7 @@ function Route.moves(
 				airtime = tf,
 				speed = if tf > 0 then D / tf else 0,
 				cap = e.cap,
+				ledge = e.ledge,
 			})
 		end
 	end
@@ -222,7 +226,16 @@ function Route.blocker(world: World, m: Mover, scan: Scan, edge: Edge, why: Why)
 			math.round(why.percent or 0)
 		)
 	elseif why.kind == "high" then
-		reason = string.format("%s -> %s is %.1f studs up, the highest ledge is %.1f", A, B, why.dh or 0, Physics.realRise(m))
+		-- the limit of the landing edge's shape (F15), and what the shape is when that says why
+		local shape = ""
+		if why.ledge == "thin" then
+			shape = if (why.gap or 0) > Physics.LEDGE_CLOSE
+				then " (a thin slab is climbed higher only from next to it)"
+				else " (a thin slab, climbed by its edge)"
+		elseif why.ledge == "other" then
+			shape = " (an edge of this shape isn't climbed)"
+		end
+		reason = string.format("%s -> %s is %.1f studs up, the highest ledge is %.1f%s", A, B, why.dh or 0, why.limit or Physics.realRise(m), shape)
 	elseif why.kind == "blocked" then
 		reason = string.format("%s -> %s: the jump is blocked by %s", A, B, Route.name(world, why.by))
 	elseif why.kind == "nojump" then

@@ -30,6 +30,8 @@ export type Edge = {
 	cap: number?, -- ... and that rise in studs (F12)
 	under: Ref?, -- what a lower jump ducks under
 	profile: number?, -- the horizontal profile that cleared: 1 constant speed, 2-5 a speed window (Arc)
+	ledge: Physics.Ledge?, -- a jump above the apex: the landing edge's shape, and its bonus over the apex (F15)
+	bonus: number?,
 	T: vector?, -- a verified jump or drop: the take-off and landing points (the body's centre, at floor height),
 	L: vector?, -- the point on the take-off floor's edge it leaves from, and its time in the air
 	e1: vector?,
@@ -117,7 +119,7 @@ end
 -- neighbouring column (the floor beside or under a floating platform: where a jump onto it starts).
 function Graph.grow(g: Graph, ids: { number })
 	local scan, m = g.scan, g.m
-	local realRise = Physics.realRise(m)
+	local realRise = Physics.maxRise(m)
 	local isNew: { [number]: boolean } = {}
 	for _, id in ids do
 		isNew[id] = true
@@ -197,7 +199,9 @@ function Graph.jumpsFrom(g: Graph, id: number): { Edge }
 	local scan, m = g.scan, g.m
 	local a = scan.spots[id]
 	local home = Graph.region(g, id)
-	local realRise = Physics.realRise(m)
+	-- a wall's ledge at any distance; higher ones (a thin slab's climb, F15) only next to the floor
+	local realRise, maxRise = Physics.realRise(m), Physics.maxRise(m)
+	local most = maxRise - Physics.rise(m)
 	local cell = scan.area.cell
 	local span = math.ceil(g.reach / cell)
 	local dirs = g.dirs[id]
@@ -211,9 +215,12 @@ function Graph.jumpsFrom(g: Graph, id: number): { Edge }
 					if r ~= home then
 						local b = scan.spots[j]
 						local dh = b.pos.y - a.pos.y
-						if dh >= -Graph.MAX_DROP and dh <= realRise then
+						if dh >= -Graph.MAX_DROP and dh <= maxRise then
 							local dist = flatDistance(a, b)
-							local limit = Physics.realLimit(m, dh)
+							local limit = if dh <= realRise
+								then Physics.realLimit(m, dh)
+								elseif dist <= Physics.LEDGE_CLOSE + 2 * cell then Physics.realLimit(m, dh, nil, most)
+								else nil
 							if
 								dist >= 0.5 * cell
 								and limit

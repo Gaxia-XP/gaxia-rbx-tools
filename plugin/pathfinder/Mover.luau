@@ -20,6 +20,8 @@ export type Settings = {
 	stepHeight: number?,
 	overhang: number?,
 	ledgeBonus: number?,
+	ledgeThin: number?,
+	ledgeOther: number?,
 	walkSlope: number?,
 	airAccel: number?,
 }
@@ -34,7 +36,9 @@ export type Mover = {
 	bodyHeight: number,
 	stepHeight: number,
 	overhang: number,
-	ledgeBonus: number,
+	ledgeBonus: number, -- over the apex: the highest ledge got over (a wall; every shape when the two below are nil)
+	ledgeThin: number?, -- ... a thin slab climbed by its edge, plus its thickness (F15)
+	ledgeOther: number?, -- ... any other edge, reached from a step back
 	airAccel: number,
 }
 type RigNumbers = {
@@ -44,6 +48,8 @@ type RigNumbers = {
 	stepHeight: number,
 	overhang: { at16: number, at24: number },
 	ledgeBonus: number,
+	ledgeThin: number?,
+	ledgeOther: number?,
 	walkSlope: number,
 }
 
@@ -59,6 +65,8 @@ Mover.DEFAULTS = {
 
 -- Collision box over the floor (bodyBottom..bodyHeight, bodyWidth square), highest step walked, the edge
 -- overhang at WalkSpeed 16 and 24, the ledge bonus over the apex, and the steepest slope walked (F4, F11).
+-- R15's ledges were measured by shape (F15): 1.8 for a wall, 2.5 plus its thickness for a thin slab, 1.2 for any
+-- other edge. R6 has the one number M0 measured.
 Mover.RIGS = {
 	R15 = {
 		bodyWidth = 2.11,
@@ -67,6 +75,8 @@ Mover.RIGS = {
 		stepHeight = 2.0,
 		overhang = { at16 = 2.58, at24 = 4.50 },
 		ledgeBonus = 1.8,
+		ledgeThin = 2.5,
+		ledgeOther = 1.2,
 		walkSlope = 65,
 	} :: RigNumbers,
 	R6 = {
@@ -112,6 +122,9 @@ function Mover.new(s: Settings?): Mover
 		stepHeight = o.stepHeight or r.stepHeight,
 		overhang = overhang,
 		ledgeBonus = o.ledgeBonus or r.ledgeBonus,
+		-- a caller that gives one ledgeBonus means one limit for every shape
+		ledgeThin = if o.ledgeThin ~= nil then o.ledgeThin elseif o.ledgeBonus == nil then r.ledgeThin else nil,
+		ledgeOther = if o.ledgeOther ~= nil then o.ledgeOther elseif o.ledgeBonus == nil then r.ledgeOther else nil,
 		airAccel = o.airAccel or d.airAccel,
 	}
 end
@@ -122,9 +135,10 @@ end
 
 -- The numbers echoed to the agent in a route's `mover`, to 1 decimal.
 function Mover.describe(m: Mover): { [string]: number | string }
-	return {
+	local rise = Physics.rise(m)
+	local out: { [string]: number | string } = {
 		walk_speed = round1(m.walkSpeed),
-		jump_height = round1(Physics.rise(m)),
+		jump_height = round1(rise),
 		gravity = round1(m.gravity),
 		rig = m.rig,
 		real_limit_flat = round1(Physics.realLimit(m, 0) or 0),
@@ -132,6 +146,13 @@ function Mover.describe(m: Mover): { [string]: number | string }
 		highest_ledge = round1(Physics.realRise(m)),
 		step_height = round1(m.stepHeight),
 	}
+	-- by shape (F15): a thin slab next to the floor (plus its thickness, to 1.2), a slab 1.2 to 2.75 thick
+	local thin, other = m.ledgeThin, m.ledgeOther
+	if thin and other then
+		out.highest_ledge_thin_slab = round1(rise + thin)
+		out.highest_ledge_thick_slab = round1(rise + other)
+	end
+	return out
 end
 
 return Mover

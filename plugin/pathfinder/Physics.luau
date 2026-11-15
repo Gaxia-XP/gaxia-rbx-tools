@@ -6,7 +6,16 @@
 local Physics = {}
 
 -- The numbers Physics reads. Mover.Mover has all of them (types are structural, so no require).
-type M = { walkSpeed: number, jumpSpeed: number, gravity: number, overhang: number, ledgeBonus: number, airAccel: number }
+type M = {
+	walkSpeed: number,
+	jumpSpeed: number,
+	gravity: number,
+	overhang: number,
+	ledgeBonus: number,
+	ledgeThin: number?,
+	ledgeOther: number?,
+	airAccel: number,
+}
 
 export type Band = "safe" | "hard" | "impossible"
 
@@ -32,16 +41,49 @@ function Physics.travel(m: M, dh: number, v0: number?): number?
 	return if t then m.walkSpeed * t else nil
 end
 
--- The highest ledge the real character lands: the apex plus the measured ledge bonus.
-function Physics.realRise(m: M, v0: number?): number
-	return Physics.rise(m, v0) + m.ledgeBonus
+-- A landing edge's shape, read above the apex (F14, F15): a thin slab (at most LEDGE_THIN_MAX thick, free air
+-- under it) is climbed by its edge, a wall (solid for LEDGE_WALL_MIN or more) is got over, and any other edge
+-- traps a character that faces it, so it is reached only from a step back.
+export type Ledge = "thin" | "wall" | "other"
+Physics.LEDGE_THIN_MAX = 1.2
+Physics.LEDGE_WALL_MIN = 2.75
+Physics.LEDGE_CLOSE = 1.5 -- edge to edge: the thin slab's climb was measured next to the edge, not in flight
+
+-- The bonus over the apex for a landing edge of that shape (F15); `thick` is a thin slab's thickness, `close`
+-- says the ledge is at most LEDGE_CLOSE away. A mover with one ledge number (R6, or one given a ledgeBonus alone)
+-- has that one for every shape.
+function Physics.ledgeBonus(m: M, shape: Ledge, thick: number?, close: boolean): number
+	local thin, other = m.ledgeThin, m.ledgeOther
+	if thin == nil or other == nil then
+		return m.ledgeBonus
+	elseif shape == "thin" then
+		return if close then thin + math.min(thick or 0, Physics.LEDGE_THIN_MAX) else m.ledgeBonus
+	elseif shape == "other" then
+		return other
+	end
+	return m.ledgeBonus
+end
+
+-- The highest ledge the real character lands: the apex plus a ledge bonus (the mover's own, a wall's, unless
+-- the landing edge's is given).
+function Physics.realRise(m: M, v0: number?, bonus: number?): number
+	return Physics.rise(m, v0) + (bonus or m.ledgeBonus)
+end
+
+-- The highest ledge of any shape: what the candidate search and the scan reach up to.
+function Physics.maxRise(m: M, v0: number?): number
+	local most = m.ledgeBonus
+	if m.ledgeThin and m.ledgeOther then
+		most = math.max(most, m.ledgeThin + Physics.LEDGE_THIN_MAX, m.ledgeOther)
+	end
+	return Physics.rise(m, v0) + most
 end
 
 -- The widest gap the real character clears, edge to edge; nil above the real rise.
 -- Between the apex and the real rise (the ledge zone) the time is the apex time v0 / g.
-function Physics.realLimit(m: M, dh: number, v0: number?): number?
+function Physics.realLimit(m: M, dh: number, v0: number?, bonus: number?): number?
 	local v = v0 or m.jumpSpeed
-	if dh > Physics.realRise(m, v) then
+	if dh > Physics.realRise(m, v, bonus) then
 		return nil
 	end
 	local t = Physics.airtime(m, dh, v) or v / m.gravity
@@ -115,10 +157,10 @@ function Physics.crewLine(m: M, dh: number, v0: number?): number?
 end
 
 -- The band of a jump `gap` across (edge to edge) and `dh` up, and how close it comes to the limit in percent.
-function Physics.band(m: M, gap: number, dh: number, v0: number?): (Band, number)
+function Physics.band(m: M, gap: number, dh: number, v0: number?, bonus: number?): (Band, number)
 	local v = v0 or m.jumpSpeed
-	local realRise = Physics.realRise(m, v)
-	local limit = Physics.realLimit(m, dh, v)
+	local realRise = Physics.realRise(m, v, bonus)
+	local limit = Physics.realLimit(m, dh, v, bonus)
 	local percent
 	if limit then
 		percent = 100 * math.max(gap / limit, if dh > 0 then dh / realRise else 0)

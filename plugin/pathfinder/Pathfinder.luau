@@ -92,7 +92,7 @@ local function attempt(
 	courseBlocker: Blocker?
 ): (Result?, Blocker?, Track?)
 	local cell = math.min(1, m.bodyWidth / 2)
-	local realRise = Physics.realRise(m)
+	local realRise = Physics.maxRise(m)
 	-- the scan around a spot covers every jump candidate's reach before the search reads its (cached) jumps
 	local around = math.max((Physics.realLimit(m, 0) or 0) + 8, Graph.reachOf(m, cell))
 	local roots = req.courseRoots

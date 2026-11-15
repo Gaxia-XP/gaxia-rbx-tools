@@ -57,4 +57,16 @@ check("a lower MaxSlopeAngle wins", Mover.new({ maxSlope = 30 }).maxSlope == 30)
 check("a given walk slope is used", Mover.new({ walkSlope = 50 }).maxSlope == 50)
 check("unset body numbers come from the rig", Mover.new({ rig = "R6", bodyWidth = 3 }).bodyHeight == 5)
 
+-- ledges by shape (F15): R15 has the three numbers, R6 and a mover given one ledgeBonus have one
+do
+	local r15s = Mover.new({})
+	check("R15 ledges by shape: wall 1.8, thin 2.5, other 1.2", r15s.ledgeBonus == 1.8 and r15s.ledgeThin == 2.5 and r15s.ledgeOther == 1.2)
+	check("R6 has one ledge number", Mover.new({ rig = "R6" }).ledgeThin == nil and Mover.new({ rig = "R6" }).ledgeOther == nil)
+	check("a mover given a ledgeBonus has one ledge number", m.ledgeThin == nil and m.ledgeOther == nil)
+	check("... unless it is given the others too", Mover.new({ ledgeBonus = 1, ledgeThin = 2, ledgeOther = 0.5 }).ledgeThin == 2)
+	local ds = Mover.describe(r15s)
+	check("describe names the thin and the thick slab's ledges", ds.highest_ledge == 9 and ds.highest_ledge_thin_slab == 9.7 and ds.highest_ledge_thick_slab == 8.4, `{ds.highest_ledge} {ds.highest_ledge_thin_slab} {ds.highest_ledge_thick_slab}`)
+	check("... and only the one when there is one", Mover.describe(m).highest_ledge_thin_slab == nil)
+end
+
 H.done()

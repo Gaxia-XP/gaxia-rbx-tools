@@ -637,4 +637,47 @@ end
 check("the result holds no vectors", noVectors(r, 0))
 check("the result echoes the mover", r.mover.real_limit_flat == 10.2 and r.plan_only == true)
 
+-- ledges by shape (F15), with R15's own numbers (JumpHeight 7.2): a wall 9.0, a thin slab 9.7 + its thickness
+-- from next to it, any other edge 8.4. B's face is `gap` on, its top `dh` over A's, `th` thick (0: solid)
+do
+	local r15 = Mover.new({})
+	local function ledgePlan(gap, dh, th)
+		local w = FakeWorld.new()
+		w:add({ path = "Workspace.Obby.A", center = v(-3, 0, 0), size = v(6, 1, 6) })
+		local top = 0.5 + dh
+		local thick = if th > 0 then th else dh + 4
+		w:add({ path = "Workspace.Obby.B", center = v(gap + 3, top - thick / 2, 0), size = v(6, thick, 6) })
+		-- the goal is a point on top of B (a body next to a wall would touch B itself)
+		local res, track = plan(w, { start = v(-3, 0.5, 0), goal = v(gap + 4, top, 0), mover = r15 })
+		local jump, seg = nil, nil
+		for _, mv in res.moves or {} do
+			if mv.kind == "jump" then
+				jump = mv
+			end
+		end
+		for _, s in track or {} do
+			if s.kind == "jump" then
+				seg = s
+			end
+		end
+		return res, jump, seg
+	end
+	local res, jump, seg = ledgePlan(1, 10.5, 1)
+	check("a thin slab 10.5 up, next to the floor: reachable", res.reachable, show(res))
+	check("... its jump is a thin slab's ledge, 98% of the 10.7 it is climbed to", jump ~= nil and jump.ledge == "thin" and jump.percent == 98, jump and `{jump.ledge} {jump.percent}`)
+	check("... and the track tells the follower", seg ~= nil and seg.ledge == "thin", seg and seg.ledge)
+	res = ledgePlan(1, 11, 1)
+	check("a thin slab 11 up: not reachable, 10.7 is the highest", not res.reachable and has(res.summary, "11.0 studs up, the highest ledge is 10.7 (a thin slab, climbed by its edge)"), show(res))
+	res = ledgePlan(3, 9.5, 1)
+	check("a thin slab 9.5 up and 3 away: not reachable, 9.0 from that far", not res.reachable and has(res.summary, "the highest ledge is 9.0 (a thin slab is climbed higher only from next to it)"), show(res))
+	res = ledgePlan(1, 9.2, 0)
+	check("a wall 9.2 up: not reachable, the highest ledge is 9.0", not res.reachable and has(res.summary, "the highest ledge is 9.0") and not has(res.summary, "slab") and not has(res.summary, "shape"), show(res))
+	res = ledgePlan(1, 8.6, 2)
+	check("a slab 2 thick 8.6 up: not reachable, 8.4 for an edge of that shape", not res.reachable and has(res.summary, "the highest ledge is 8.4 (an edge of this shape isn't climbed)"), show(res))
+	res, jump, seg = ledgePlan(1, 8.3, 2)
+	check("a slab 2 thick 8.3 up: reachable, 99%, and the track says other", res.reachable and jump ~= nil and jump.percent == 99 and seg ~= nil and seg.ledge == "other", show(res))
+	res, jump, seg = ledgePlan(1, 6, 2)
+	check("under the apex: no shape in the move or the track", res.reachable and jump ~= nil and jump.ledge == nil and seg ~= nil and seg.ledge == nil, show(res))
+end
+
 H.done()

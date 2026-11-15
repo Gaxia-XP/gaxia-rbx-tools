@@ -286,4 +286,76 @@ if best then
 end
 check("a shelf over an open floor: the jump is verified", e ~= nil and e.kind == "jump", e and e.kind or (why and why.kind))
 
+-- ledges by shape (F15), with R15's own numbers (JumpHeight 7.2: a wall 9.0, a thin slab 9.7 + its thickness,
+-- any other edge 8.4). A's top is at 0.5 and its far edge at x = 0; B's face is `gap` on, its top `dh` over A's,
+-- and it is `th` thick (0: solid, down to 4 under A's top).
+do
+	local r15 = Mover.new({})
+	local function ledgeCourse(gap, dh, th, extra)
+		local w2 = FakeWorld.new()
+		w2:add({ path = "Workspace.Obby.A", center = v(-3, 0, 0), size = v(6, 1, 6) })
+		local top = 0.5 + dh
+		local thick = if th > 0 then th else dh + 4
+		w2:add({ path = "Workspace.Obby.B", center = v(gap + 3, top - thick / 2, 0), size = v(6, thick, 6) })
+		if extra then
+			extra(w2, top)
+		end
+		local s2 = Surfaces.scan(w2, r15, { min = v(-14, -40, -8), max = v(30, 40, 8), cell = 1 }, always)
+		local a2 = nearest(s2, v(-0.5, 0.5, 0.5))
+		local b2 = nearest(s2, v(gap + 0.5, top, 0.5))
+		return Arc.check(w2, r15, s2, { from = a2.id, to = b2.id, kind = "jump", cost = 0, verified = false })
+	end
+	local function made(label, gap, dh, th, shape, pct, extra)
+		local e2, why2 = ledgeCourse(gap, dh, th, extra)
+		check(label, e2 ~= nil and e2.ledge == shape and near(e2.percent, pct, 1), e2 and `{e2.ledge} {e2.percent}` or (why2 and `{why2.kind} {why2.limit}`))
+	end
+	local function high(label, gap, dh, th, shape, limit, extra)
+		local e2, why2 = ledgeCourse(gap, dh, th, extra)
+		check(label, e2 == nil and why2 ~= nil and why2.kind == "high" and why2.ledge == shape and near(why2.limit, limit, 0.06), e2 and `made {e2.ledge}` or (why2 and `{why2.kind} {why2.ledge} {why2.limit}`))
+	end
+	made("a thin slab 1 thick, 10.5 up: climbed, 98% of 10.7", 1, 10.5, 1, "thin", 98)
+	high("... 11 up: too high, the highest is 10.7", 1, 11, 1, "thin", 10.7)
+	made("a thin slab 0.5 thick, 10 up: 98% of 10.2", 1, 10, 0.5, "thin", 98)
+	high("... 10.4 up: too high, the highest is 10.2", 1, 10.4, 0.5, "thin", 10.2)
+	made("a wall (solid), 8.9 up: 99% of 9.0", 1, 8.9, 0, "wall", 99)
+	high("... 9.2 up: too high, the highest is 9.0", 1, 9.2, 0, "wall", 9.0)
+	made("a slab 4 thick over a pit, 8.9 up: a wall", 1, 8.9, 4, "wall", 99)
+	made("a slab 2 thick, 8.3 up: any other edge, 99% of 8.4", 1, 8.3, 2, "other", 99)
+	high("... 8.6 up: too high, the highest is 8.4", 1, 8.6, 2, "other", 8.4)
+	high("a slab 1.4 thick, 9 up: not a thin one", 1, 9, 1.4, "other", 8.4)
+	-- a thin slab with a solid block 2 under it (flush with its face) traps: any other edge
+	high("a thin slab with a block 2 under it, 10 up: not climbed", 1, 10, 1, "other", 8.4, function(w2, top)
+		w2:add({ path = "Workspace.Obby.U", center = v(4, (top - 3 - 4) / 2, 0), size = v(6, top - 3 + 4, 6) })
+	end)
+	-- ... but the take-off floor running on under it is no such block
+	made("a thin slab over the take-off floor, 10.5 up: climbed", 1, 10.5, 1, "thin", 98, function(w2)
+		w2:add({ path = "Workspace.Obby.Floor", center = v(6, 0, 0), size = v(12, 1, 6) })
+	end)
+	-- the climb was measured next to the edge: a thin slab farther than 1.5 has the wall's limit
+	high("a thin slab 3 away, 9.5 up: the wall's limit", 3, 9.5, 1, "thin", 9.0)
+	made("... 8.8 up is made", 3, 8.8, 1, "thin", 98)
+	-- the climb goes higher than the jump's arc: a beam over the take-off, under the ledge's top + the body, blocks it
+	do
+		local e2, why2 = ledgeCourse(1, 10.5, 1, function(w2, top)
+			w2:add({ path = "Workspace.Obby.Beam", center = v(-1, top + 2, 0), size = v(4, 1, 6) })
+		end)
+		check("a beam in the way of the climb blocks a thin slab's jump", e2 == nil and why2 ~= nil and why2.kind == "blocked", e2 and "made" or (why2 and why2.kind))
+	end
+	-- at or under the apex the shape isn't read
+	do
+		local e2 = ledgeCourse(1, 6, 2)
+		check("under the apex a ledge has no shape", e2 ~= nil and e2.ledge == nil, e2 and e2.ledge)
+	end
+end
+-- a mover with one ledge number (R6): no shapes
+do
+	local r6 = Mover.new({ rig = "R6" })
+	local w2 = FakeWorld.new()
+	w2:add({ path = "Workspace.Obby.A", center = v(-3, 0, 0), size = v(6, 1, 6) })
+	w2:add({ path = "Workspace.Obby.B", center = v(4, 9.5, 0), size = v(6, 2, 6) })
+	local s2 = Surfaces.scan(w2, r6, { min = v(-14, -40, -8), max = v(30, 40, 8), cell = 1 }, always)
+	local e2, why2 = Arc.check(w2, r6, s2, { from = nearest(s2, v(-0.5, 0.5, 0.5)).id, to = nearest(s2, v(1.5, 10.5, 0.5)).id, kind = "jump", cost = 0, verified = false })
+	check("R6, a slab 2 thick 10 up: made by its one limit (10.8), no shape", e2 ~= nil and e2.ledge == nil, e2 and e2.ledge or (why2 and why2.kind))
+end
+
 H.done()
