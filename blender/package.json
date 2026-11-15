@@ -1,6 +1,6 @@
 {
   "name": "blender-roblox-mcp-server",
-  "version": "7.16.3",
+  "version": "7.17.0",
   "type": "module",
   "private": true,
   "main": "server.mjs",
