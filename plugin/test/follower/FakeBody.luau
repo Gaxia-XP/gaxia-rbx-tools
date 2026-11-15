@@ -1,18 +1,23 @@
 -- FakeBody: a character for the follower's CLI tests. It moves on a FakeWorld the way M0 and M2a measured the
 -- real one (docs/superpowers/notes/2026-11-09-pathfinding-facts.md):
---   * on the ground its speed is WalkSpeed x the move's magnitude, from the first frame, and 0 with no move (F2);
+--   * on the ground its speed goes to WalkSpeed x the move's magnitude, and to 0 with no move, at 600 studs/s^2
+--     (F2 saw it there "on the first frame", of 30 ms; F17 measured the rate);
 --   * a jump command takes effect at once when the body is grounded, at the mover's jump speed (F3; seen in
---     Studio in M2a Task 11). With `lag = 1` it takes effect at the start of the next frame instead, if the body
---     still stands then (else it is lost: `lostJumps`). A command given in the air does nothing (`airJumps`);
+--     Studio in M2a Task 11), and keeps the body's own horizontal speed: the command's speed comes in the air
+--     (F17). With `lag = 1` it takes effect at the start of the next frame instead, if the body still stands
+--     then (else it is lost: `lostJumps`). A command given in the air does nothing (`airJumps`): the real
+--     ChangeState(Jumping) would jump there too, which a player can't, so the follower must not;
 --   * with `groundLag = n` it still says it stands for n frames after a take-off (FloorMaterial lags);
---   * it stays grounded while a floor lies under a point within 0.75 studs of its centre, so it can take off
---     up to 0.75 past an edge and not from 1.0; faster than WalkSpeed 16 that reach grows, to 1.69 at 24 (F11);
+--   * it stays grounded while a floor lies under a point within 0.5 studs of its centre, at every speed, so it
+--     can take off up to 0.5 past an edge and not from 0.6 (F17; M0's larger numbers were frame lag);
 --   * it steps up 2.0 by walking (the mover's stepHeight) and stops at more (F4);
 --   * in the air its horizontal speed moves toward the move at the mover's air acceleration (F3);
---   * it lands on a floor whose top its feet cross when the floor lies within (overhang + 0.55 - that reach)
---     studs ahead of its centre, and ends up standing there: the measured overhang is how far the real
---     character reaches, take-off and landing together (F11). That reach was measured at full speed and is
---     scaled by the body's horizontal speed: a body hanging still in front of a ledge doesn't land on it;
+--   * it lands on a floor whose top its feet cross under its centre. Coming down at a run (over 8.5 studs/s) it
+--     also gets onto a floor whose edge is at most 0.85 ahead of its centre while its feet are at most 1.9 under
+--     that floor's top: what the real character landed every time (F17). The real one also lands some jumps
+--     past that, less and less often up to the planner's limit (it hits the floor's corner and drops, or is
+--     lifted on, or climbs the edge); the fake lands none of them: falling at more than half its jump speed
+--     at a run, it stops at the floor's face and climbs nothing on the way down;
 --   * in the air, at up to 8.5 studs/s and facing a slab's edge at most 1.2 ahead of its centre, it starts to
 --     climb when the slab's bottom is 0.6 to 2.6 over its feet and its top at most 4.0, with or without a
 --     command (F14, F15): the jump's rise is gone. A slab to 1.3 thick it then climbs, with no horizontal speed
@@ -20,8 +25,8 @@
 --     slab's bottom; it leaves upward at 0.6 x WalkSpeed. On a slab 1.3 to 2.75 thick it hangs. With no
 --     command at the edge it slides down at 3.5 studs/s and after 0.08 s lets go and falls. A slab 2.75 thick
 --     or more is a wall: no climb;
---   * a floor's top at most 0.4 ahead of its centre and 2.0 over its feet takes it up to stand there (the
---     legs find it: measured at 1.52 after a climb). A body that comes down with its box on a floor's edge
+--   * slower than that, a floor's top at most 0.4 ahead of its centre and 2.0 over its feet takes it up to
+--     stand there (the legs find it: measured at 1.52 after a climb). A body that comes down with its box on a floor's edge
 --     slides on over it while it is pushed that way (the engine gets over a wall to the rise + 1.8, F15; here
 --     the box has to clear the top, at 1.98);
 --   * its facing follows a command over half magnitude, else its horizontal speed over 1 stud/s;
@@ -36,7 +41,8 @@ local FakeBody = {}
 FakeBody.__index = FakeBody
 
 local SUB = 0.005
-local GROUND_REACH = 0.75
+local GROUND_REACH = 0.5 -- the centre stands this far past an edge (F17)
+local GROUND_ACCEL = 600 -- studs/s^2 on the ground (F17)
 local BOUNCE, KEEP = 0.4, 0.125
 -- climbing a ledge's edge (F14, F15)
 local CLIMB_REACH = 1.2 -- the face at most this far ahead of the centre
@@ -46,21 +52,24 @@ local CLIMB_END = 0.6 -- the climb ends with the feet this far under the slab's 
 local CLIMB_SPEED, CLIMB_LEAVE, CLIMB_FASTEST = 0.7, 0.6, 8.5
 local CLIMB_SLIDE, CLIMB_GRACE = 3.5, 0.08 -- with no push it slides down this fast, for this long, and lets go (F14)
 local CATCH_REACH, CATCH_DOWN = 0.4, 2.0 -- a top this far ahead of the centre and over the feet takes the body up
+local LAND_REACH, LAND_DOWN = 0.85, 1.9 -- ... and this far when it comes at a run (F17)
 local PROBES = {
 	v(0, 0, 0),
 	v(GROUND_REACH, 0, 0),
 	v(-GROUND_REACH, 0, 0),
 	v(0, 0, GROUND_REACH),
 	v(0, 0, -GROUND_REACH),
-	v(0.53, 0, 0.53),
-	v(0.53, 0, -0.53),
-	v(-0.53, 0, 0.53),
-	v(-0.53, 0, -0.53),
+	v(0.35, 0, 0.35),
+	v(0.35, 0, -0.35),
+	v(-0.35, 0, 0.35),
+	v(-0.35, 0, -0.35),
 }
 
--- how far past an edge the centre still stands: 0.75, growing with the speed over 16 to 1.69 at 24 (F11)
-local function groundReach(m): number
-	return GROUND_REACH + 0.1175 * math.max(0, m.walkSpeed - 16)
+-- `from` moved toward `to` by at most `most`
+local function toward(from, to, most: number)
+	local diff = to - from
+	local len = vector.magnitude(diff)
+	return if len > most then from + diff / len * most else to
 end
 
 function FakeBody.new(world, m, pos, seed)
@@ -177,31 +186,32 @@ local function step(b, cmd, h: number)
 			b.facing = dir -- walking: it faces the way it goes
 		end
 		if cmd.jump then
-			b.vel = v(target.x, m.jumpSpeed, target.z)
+			-- the jump keeps the speed the body has (F17)
+			b.vel = v(b.vel.x, m.jumpSpeed, b.vel.z)
 			b.grounded = false
 			b.jumps += 1
 		else
-			local x, z = pos.x + target.x * h, pos.z + target.z * h
+			local walk = toward(v(b.vel.x, 0, b.vel.z), target, GROUND_ACCEL * h)
+			local x, z = pos.x + walk.x * h, pos.z + walk.z * h
 			local under = floorAt(b, x, z, pos.y, m.stepHeight + 0.01, m.stepHeight + 0.01)
 			if under then
 				if clearBody(b, x, under.position.y, z, true) then
-					b.pos, b.floor, b.vel = v(x, under.position.y, z), under.ref, target
+					b.pos, b.floor, b.vel = v(x, under.position.y, z), under.ref, walk
 				else
 					b.vel = v(0, 0, 0)
 				end
 			else
 				-- no floor under the centre: does one still lie within reach at this height?
 				local held = nil
-				local scale = groundReach(m) / GROUND_REACH
 				for _, p in PROBES do
-					held = held or floorAt(b, x + p.x * scale, z + p.z * scale, pos.y, 0.2, 0.3)
+					held = held or floorAt(b, x + p.x, z + p.z, pos.y, 0.2, 0.3)
 				end
 				if not clearBody(b, x, pos.y, z, true) then
 					b.vel = v(0, 0, 0)
 				elseif held then
-					b.pos, b.vel = v(x, pos.y, z), target
+					b.pos, b.vel = v(x, pos.y, z), walk
 				else
-					b.pos, b.vel, b.grounded, b.floor = v(x, pos.y, z), target, false, nil
+					b.pos, b.vel, b.grounded, b.floor = v(x, pos.y, z), walk, false, nil
 				end
 			end
 			if touchesHazard(b) then
@@ -245,13 +255,17 @@ local function step(b, cmd, h: number)
 			return
 		end
 	end
-	-- a top just ahead and a little over the feet takes the body up: the legs find it
+	-- a top just ahead and a little over the feet takes the body up: the legs find it. At a run they reach
+	-- farther (F17)
+	local running = vector.magnitude(hv) > CLIMB_FASTEST
 	do
+		local reach = if running then LAND_REACH else CATCH_REACH
+		local down = if running then LAND_DOWN else CATCH_DOWN
 		local heading = if mag > 0.1 then dir elseif vector.magnitude(hv) > 0.5 then hv / vector.magnitude(hv) else b.facing
 		local d = 0
-		while d <= CATCH_REACH + 1e-6 do
+		while true do
 			local px, pz = pos.x + heading.x * d, pos.z + heading.z * d
-			local hit = floorAt(b, px, pz, pos.y, CATCH_DOWN, 0.01)
+			local hit = floorAt(b, px, pz, pos.y, down, 0.01)
 			if hit and hit.position.y > pos.y + 0.01 and clearBody(b, px, hit.position.y, pz) then
 				b.pos, b.vel, b.grounded, b.floor = v(px, hit.position.y, pz), v(hv.x, 0, hv.z), true, hit.ref
 				if touchesHazard(b) then
@@ -259,7 +273,10 @@ local function step(b, cmd, h: number)
 				end
 				return
 			end
-			d += 0.1
+			if d >= reach then
+				break
+			end
+			d = math.min(reach, d + 0.1)
 		end
 	end
 	local diff = target - hv
@@ -275,6 +292,8 @@ local function step(b, cmd, h: number)
 	local feet1 = feet0 + vy0 * h - 0.5 * m.gravity * h * h
 	local x, z = b.pos.x + hv.x * h, b.pos.z + hv.z * h
 	if not clearBody(b, x, feet1, z) then
+		-- coming down fast at a run, short of the reach it lands from (F17)
+		local missed = running and vy0 < -0.5 * m.jumpSpeed
 		if vy0 > 0 and clearBody(b, x, feet0, z) then
 			-- a ceiling (F12)
 			vy = -BOUNCE * vy0
@@ -284,6 +303,17 @@ local function step(b, cmd, h: number)
 			-- a wall
 			x, z = b.pos.x, b.pos.z
 			hv = v(0, 0, 0)
+			b.noClimb = b.noClimb or missed
+		elseif missed then
+			-- its box is over the floor's edge: back in front of the face, where it drops
+			local ahead = hv / vector.magnitude(hv)
+			local back = 0
+			repeat
+				back += 0.05
+				x, z = b.pos.x - ahead.x * back, b.pos.z - ahead.z * back
+			until back >= 2 or clearBody(b, x, feet1, z)
+			hv = v(0, 0, 0)
+			b.noClimb = true
 		elseif mag > 0.1 and vy0 <= 0 and clearBody(b, x, feet0, z) then
 			-- its box has come down on a floor's edge: pushed on, it slides over it
 			feet1, vy = feet0, 0
@@ -294,24 +324,14 @@ local function step(b, cmd, h: number)
 		end
 	end
 	if feet1 < feet0 then
-		-- a floor whose top the feet cross, under the centre or within reach ahead of it
-		local reach = math.max(0, m.overhang + 0.55 - groundReach(m)) * math.min(1, vector.magnitude(hv) / m.walkSpeed)
-		local ahead = if vector.magnitude(hv) > 1e-6 then hv / vector.magnitude(hv) else b.facing
-		local s = 0
-		while true do
-			local px, pz = x + ahead.x * s, z + ahead.z * s
-			local hit = floorAt(b, px, pz, feet0, 0.02, feet0 - feet1 + 0.02)
-			if hit and clearBody(b, px, hit.position.y, pz) then
-				b.pos, b.vel, b.grounded, b.floor = v(px, hit.position.y, pz), v(hv.x, 0, hv.z), true, hit.ref
-				if touchesHazard(b) then
-					b.health = 0
-				end
-				return
+		-- a floor whose top the feet cross under the centre
+		local hit = floorAt(b, x, z, feet0, 0.02, feet0 - feet1 + 0.02)
+		if hit and clearBody(b, x, hit.position.y, z) then
+			b.pos, b.vel, b.grounded, b.floor = v(x, hit.position.y, z), v(hv.x, 0, hv.z), true, hit.ref
+			if touchesHazard(b) then
+				b.health = 0
 			end
-			if s >= reach then
-				break
-			end
-			s = math.min(reach, s + 0.25)
+			return
 		end
 	end
 	b.pos, b.vel = v(x, feet1, z), v(hv.x, vy, hv.z)

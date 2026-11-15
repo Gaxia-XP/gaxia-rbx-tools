@@ -21,18 +21,19 @@ local function course(gap, extra)
 	end
 	return w
 end
--- run along +x from x = -8 and jump on the first 10 ms frame with the centre `offset` past A's edge
-local function jumpFrom(w, offset)
-	local b = FakeBody.new(w, m, v(-8, 0.5, 0), 1)
+-- run along +x from x = -8 and jump on the first frame (10 ms, or `dt`) with the centre `offset` past A's edge
+local function jumpFrom(w, offset, mover, dt)
+	local b = FakeBody.new(w, mover or m, v(-8, 0.5, 0), 1)
+	local h = dt or 0.01
 	local t, air = 0, 0
 	while t < 6 do
 		local o = FakeBody.obs(b)
 		local jump = b.jumps == 0 and o.grounded and o.pos.x >= offset
-		FakeBody.apply(b, { move = FWD, jump = jump }, 0.01)
-		t += 0.01
+		FakeBody.apply(b, { move = FWD, jump = jump }, h)
+		t += h
 		o = FakeBody.obs(b)
 		if b.jumps > 0 and not o.grounded then
-			air += 0.01
+			air += h
 		end
 		if (b.jumps > 0 and o.grounded) or o.pos.y < -20 then
 			break
@@ -41,15 +42,35 @@ local function jumpFrom(w, offset)
 	return { landedOn = FakeBody.standingOn(b), jumped = b.jumps > 0, air = air, x = FakeBody.obs(b).pos.x }
 end
 
--- F2: ground speed is WalkSpeed x magnitude from the first frame
+-- F2, F17: ground speed is WalkSpeed x magnitude, and changes at about 600 studs/s^2 (so within a 30 ms frame)
 do
 	local b = FakeBody.new(course(6), m, v(-10, 0.5, 0), 1)
 	FakeBody.apply(b, { move = FWD * 0.5, jump = false }, 0.02)
 	check("ground speed follows the magnitude", near(vector.magnitude(FakeBody.obs(b).vel), 8), vector.magnitude(FakeBody.obs(b).vel))
 	FakeBody.apply(b, { move = FWD, jump = false }, 0.02)
-	check("... and is WalkSpeed at magnitude 1, at once", near(vector.magnitude(FakeBody.obs(b).vel), 16))
+	check("... and is WalkSpeed at magnitude 1, within a frame", near(vector.magnitude(FakeBody.obs(b).vel), 16))
+	FakeBody.apply(b, STILL, 0.01)
+	check("... it slows at 600 studs/s^2: 10 studs/s are left after 10 ms", near(vector.magnitude(FakeBody.obs(b).vel), 10, 0.01), vector.magnitude(FakeBody.obs(b).vel))
 	FakeBody.apply(b, STILL, 0.02)
-	check("... and stops at once", near(vector.magnitude(FakeBody.obs(b).vel), 0))
+	check("... and it stands within 30 ms", near(vector.magnitude(FakeBody.obs(b).vel), 0))
+	local c = FakeBody.new(course(6), m, v(-10, 0.5, 0), 1)
+	FakeBody.apply(c, { move = FWD, jump = false }, 0.01)
+	check("from rest, 10 ms of full command give 6 studs/s", near(vector.magnitude(FakeBody.obs(c).vel), 6, 0.01), vector.magnitude(FakeBody.obs(c).vel))
+end
+
+-- F17: a jump keeps the body's own horizontal speed; the command's speed comes in the air, at the air acceleration
+do
+	local b = FakeBody.new(course(40), m, v(-6, 0.5, 0), 1)
+	for _ = 1, 10 do
+		FakeBody.apply(b, { move = FWD * 0.5, jump = false }, 0.01)
+	end
+	FakeBody.apply(b, { move = FWD, jump = true }, 0.01)
+	local vx = FakeBody.obs(b).vel.x
+	check("a jump after a walk at half speed leaves at half speed (plus a frame of air acceleration)", vx >= 8 and vx <= 8 + m.airAccel * 0.01 + 0.01, vx)
+	for _ = 1, 10 do
+		FakeBody.apply(b, { move = FWD, jump = false }, 0.01)
+	end
+	check("... and reaches the full speed in the air", near(FakeBody.obs(b).vel.x, 16), FakeBody.obs(b).vel.x)
 end
 
 -- F3: a jump rises JumpHeight and takes the formula's airtime
@@ -91,19 +112,25 @@ do
 	end)())
 end
 
--- F11: at WalkSpeed 16 the largest gap cleared was 11.25 (11.5 failed 3 times); no jump 1.0 past the edge
-check("a running jump from the edge clears 11.25", jumpFrom(course(11.25), 0.2).landedOn == "Workspace.Obby.B")
-check("... and not 12.0", jumpFrom(course(12.0), 0.2).landedOn ~= "Workspace.Obby.B")
+-- F17: taken at full speed about 0.4 past the edge, the real character landed a gap of 10.5 every time (7.0 at
+-- WalkSpeed 10, 15.0 at 24, 20.0 at 32), missed some from 10.8 on and all from 11.7. The fake lands what the real
+-- one landed every time: a far floor whose edge is within 0.85 ahead of its centre while its feet are at most 1.9
+-- under that floor's top
+check("a running jump from 0.4 past the edge clears 10.3", jumpFrom(course(10.3), 0.4, m, 0.002).landedOn == "Workspace.Obby.B")
+check("... and not 10.8", jumpFrom(course(10.8), 0.4, m, 0.002).landedOn ~= "Workspace.Obby.B")
+for _, case in { { 10, 6.85, 7.4 }, { 24, 14.9, 15.5 }, { 32, 19.5, 20.6 } } do
+	local mover = Mover.new({ walkSpeed = case[1] })
+	check(`at WalkSpeed {case[1]} it clears {case[2]}`, jumpFrom(course(case[2]), 0.4, mover, 0.002).landedOn == "Workspace.Obby.B")
+	check(`... and not {case[3]}`, jumpFrom(course(case[3]), 0.4, mover, 0.002).landedOn ~= "Workspace.Obby.B")
+end
 check("a 6-stud gap is cleared with room", jumpFrom(course(6), 0.2).landedOn == "Workspace.Obby.B")
 check("no jump once the centre is 1.0 past the edge", jumpFrom(course(6), 1.0).jumped == false)
 
--- F11 at WalkSpeed 24: the body still stands 1.69 past the edge (0.75 at 16), and clears 17.5
+-- F17: the body stands until its centre is about 0.5 past an edge, at every speed
 do
-	local fast = Mover.new({ walkSpeed = 24 })
-	local function standsAt(x)
-		local w = course(40)
-		local b = FakeBody.new(w, fast, v(-2, 0.5, 0), 1)
-		for _ = 1, 400 do
+	local function standsAt(mover, x)
+		local b = FakeBody.new(course(40), mover, v(-2, 0.5, 0), 1)
+		for _ = 1, 1000 do
 			if FakeBody.obs(b).pos.x >= x or not FakeBody.obs(b).grounded then
 				break
 			end
@@ -111,18 +138,11 @@ do
 		end
 		return FakeBody.obs(b).grounded
 	end
-	check("at WalkSpeed 24 it still stands 1.6 past the edge", standsAt(1.6))
-	check("... and not 1.8 past it", not standsAt(1.8))
-	check("at WalkSpeed 16 it does not stand 0.9 past the edge", (function()
-		local b = FakeBody.new(course(40), m, v(-2, 0.5, 0), 1)
-		for _ = 1, 400 do
-			if FakeBody.obs(b).pos.x >= 0.9 or not FakeBody.obs(b).grounded then
-				break
-			end
-			FakeBody.apply(b, { move = FWD, jump = false }, 0.002)
-		end
-		return not FakeBody.obs(b).grounded
-	end)())
+	local fast = Mover.new({ walkSpeed = 24 })
+	check("at WalkSpeed 16 it still stands 0.45 past the edge", standsAt(m, 0.45))
+	check("... and not 0.6 past it", not standsAt(m, 0.6))
+	check("at WalkSpeed 24 it still stands 0.45 past the edge", standsAt(fast, 0.45))
+	check("... and not 0.6 past it", not standsAt(fast, 0.6))
 end
 
 -- F4: steps

@@ -14,7 +14,7 @@ local OBBY_TOP = 130
 local PARTS = 5000 -- the map's part budget
 local CORRIDOR = 25 -- no house closer than this to the obby's line
 local HOUSE_CHANCE = 0.75 -- per lot: two lots in each 60 x 60 block (streets 10 wide)
-local OVERHANG16, OVERHANG24 = 2.58, 4.50 -- facts note F11 (R15)
+local OVERHANG16, OVERHANG24 = 2.58, 3.22 -- facts note F11, F17 (R15)
 
 local GREY = Color3.fromRGB(163, 162, 165)
 local RED = Color3.fromRGB(255, 60, 60)
@@ -34,7 +34,7 @@ local g = workspace.Gravity
 local v0 = if StarterPlayer.CharacterUseJumpPower
 	then 1.058 * StarterPlayer.CharacterJumpPower + 0.5
 	else math.sqrt(2 * g * StarterPlayer.CharacterJumpHeight)
-local limit = walk * 2 * v0 / g + math.max(0, OVERHANG16 + (OVERHANG24 - OVERHANG16) * (walk - 16) / 8)
+local limit = walk * 2 * v0 / g + OVERHANG16 + (OVERHANG24 - OVERHANG16) * (math.min(walk, 32) - 16) / 8
 
 local root = workspace:FindFirstChild("PF_Bench")
 if not root then

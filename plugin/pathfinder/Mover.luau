@@ -65,6 +65,8 @@ Mover.DEFAULTS = {
 
 -- Collision box over the floor (bodyBottom..bodyHeight, bodyWidth square), highest step walked, the edge
 -- overhang at WalkSpeed 16 and 24, the ledge bonus over the apex, and the steepest slope walked (F4, F11).
+-- The overhang at 24 is F17's: jumps taken while the body stands, at WalkSpeed 10 to 32 (M0's 4.50 had its
+-- take-offs past that point, by frame lag). R6 was measured at 16 only and takes R15's slope.
 -- R15's ledges were measured by shape (F15): 1.8 for a wall, 2.5 plus its thickness for a thin slab, 1.2 for any
 -- other edge. R6 has the one number M0 measured.
 Mover.RIGS = {
@@ -73,7 +75,7 @@ Mover.RIGS = {
 		bodyBottom = 1.98,
 		bodyHeight = 4.0,
 		stepHeight = 2.0,
-		overhang = { at16 = 2.58, at24 = 4.50 },
+		overhang = { at16 = 2.58, at24 = 3.22 },
 		ledgeBonus = 1.8,
 		ledgeThin = 2.5,
 		ledgeOther = 1.2,
@@ -84,7 +86,7 @@ Mover.RIGS = {
 		bodyBottom = 2.0,
 		bodyHeight = 5.0,
 		stepHeight = 2.0,
-		overhang = { at16 = 2.08, at24 = 4.00 },
+		overhang = { at16 = 2.08, at24 = 2.72 },
 		ledgeBonus = 3.6,
 		walkSlope = 65,
 	} :: RigNumbers,
@@ -106,10 +108,10 @@ function Mover.new(s: Settings?): Mover
 		then (if power > 0 then 1.058 * power + 0.5 else 0)
 		else math.sqrt(2 * gravity * (o.jumpHeight or d.jumpHeight))
 	local walkSpeed = o.walkSpeed or d.walkSpeed
-	-- the overhang grows with speed (F11): the line through the two measured points, never below 0, and held
-	-- at the 24 value above 24 (not measured there: a guess would stretch a fast character's limit)
-	local overhang = o.overhang
-		or math.max(0, r.overhang.at16 + (r.overhang.at24 - r.overhang.at16) * (math.min(walkSpeed, 24) - 16) / 8)
+	-- the overhang grows a little with speed (F17: measured from WalkSpeed 10 to 32): the line through its values
+	-- at 16 and 24, held at the 32 value above 32 (not measured there: a guess would stretch a fast character's
+	-- limit)
+	local overhang = o.overhang or r.overhang.at16 + (r.overhang.at24 - r.overhang.at16) * (math.min(walkSpeed, 32) - 16) / 8
 	return {
 		walkSpeed = walkSpeed,
 		jumpSpeed = jumpSpeed,

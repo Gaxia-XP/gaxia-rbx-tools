@@ -24,6 +24,7 @@ local Client = {}
 
 local GO_WAIT = 90 -- seconds a run waits for the server's go
 local YIELD_AFTER = 0.008 -- seconds of planning between yields while the game runs
+local EVEN_WAIT = 2 -- seconds a run waits for frames that come evenly before it drives
 
 local function numbers(m: Mover.Mover): Report.Numbers
 	local d = Mover.describe(m)
@@ -177,6 +178,13 @@ local function one(pkg: Instance, run: any, index: number): { [string]: any }
 	local follow = Follow.new(track, m, { timeout = timeout, goal = goalPoint, goalRadius = radius, goalBox = box })
 	-- the drive loop; whatever happens in it, the character is stopped and the controls come back
 	local drove, failure = pcall(function()
+		-- a Play test's first moments stutter (long frames while the place loads), and a take-off can't be placed
+		-- with frames like that: the drive starts once they come evenly, or after EVEN_WAIT seconds
+		local seen: { number } = {}
+		local w0 = os.clock()
+		while not Follow.even(seen) and os.clock() - w0 < EVEN_WAIT and pkg:GetAttribute("Go") == index do
+			table.insert(seen, RunService.Heartbeat:Wait())
+		end
 		local dt = 0
 		while true do
 			-- the server has moved on to another run (its wait for this one ended): stop driving

@@ -48,7 +48,8 @@ do
 end
 
 -- a zigzag on a beam 1 stud wide, 3 turns; how far off the track it gets is measured on the beams (the start
--- stands half a stud beside the first spot)
+-- stands half a stud beside the first spot). Its centre stays over the beam: half a stud (the walk carries on a
+-- little through a turn: the ground changes its speed at about 600 studs/s^2, F17)
 do
 	local w = Sim.world()
 	w:add({ path = "Workspace.Obby.Start", center = v(-3, 0, 0), size = v(6, 1, 6) })
@@ -61,7 +62,7 @@ do
 		local run = Sim.go(w, { start = v(-3, 0.5, 0), goal = goal, seed = seed })
 		local o = run.outcome
 		check(`a zigzag on a 1-stud beam, seed {seed}: reached`, o ~= nil and o.result == "reached", o and o.result or run.plan.summary)
-		check(`... seed {seed}: never more than 0.4 off the track`, run.track ~= nil and maxOff(run, "%.B%d$") <= 0.4, run.track and maxOff(run, "%.B%d$"))
+		check(`... seed {seed}: never more than 0.5 off the track`, run.track ~= nil and maxOff(run, "%.B%d$") <= 0.5, run.track and maxOff(run, "%.B%d$"))
 	end
 end
 
@@ -92,6 +93,26 @@ do
 	check("the approach to a short jump is sampled", n >= 3, n)
 	check("... it never drops under half speed", lo >= 8, lo)
 	check("... and comes down toward the planned speed", hi <= 16.01 and lo <= 12, `{lo} {hi}`)
+end
+
+-- Follow.even: have the last frames come evenly? A Play test's first moments stutter, and a take-off can't be
+-- placed with frames like that (F17): the drive waits for eight frames in a row, none longer than 1.6 x their
+-- median
+do
+	local Follow = require("../../follower/Follow")
+	local steady = { 0.008, 0.007, 0.009, 0.008, 0.011, 0.006, 0.008, 0.009 }
+	check("eight frames of 6 to 11 ms come evenly", Follow.even(steady))
+	check("seven frames are too few to tell", not Follow.even({ 0.008, 0.008, 0.008, 0.008, 0.008, 0.008, 0.008 }))
+	local stutter = table.clone(steady)
+	stutter[8] = 0.06
+	check("a frame of 60 ms at the end: not evenly", not Follow.even(stutter))
+	for _ = 1, 7 do
+		table.insert(stutter, 0.008)
+	end
+	check("... nor seven good frames after it", not Follow.even(stutter))
+	table.insert(stutter, 0.008)
+	check("... but eight good frames after it", Follow.even(stutter))
+	check("steady frames of 30 ms come evenly too", Follow.even({ 0.03, 0.031, 0.029, 0.03, 0.033, 0.03, 0.028, 0.03 }))
 end
 
 H.done()

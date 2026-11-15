@@ -15,7 +15,7 @@ local AssetService = game:GetService("AssetService")
 
 -- R15, from the facts note
 local OVERHANG16 = 2.58 -- F11: edge overhang at WalkSpeed 16
-local OVERHANG24 = 4.50 -- F11: at WalkSpeed 24; linear in WalkSpeed, never below 0
+local OVERHANG24 = 3.22 -- F17: at WalkSpeed 24; linear in WalkSpeed from 10 to 32, held at the 32 value above
 local LEDGE = 1.8 -- F11, F15: the highest wall (solid, or a slab 2.75 thick or more) got over, above the apex
 local LEDGE_THIN = 2.5 -- F15: a slab to 1.2 thick, climbed by its edge: above the apex, plus its thickness
 local LEDGE_OTHER = 1.2 -- F15: any other edge (a slab 1.2 to 2.75 thick), jumped at from a step back
@@ -60,7 +60,7 @@ local function numbers(agent)
 	end
 	-- with UseJumpPower the take-off speed is 1.058 x JumpPower + 0.5 (F13)
 	local v0 = if usePower then (if power > 0 then 1.058 * power + 0.5 else 0) else math.sqrt(2 * g * height)
-	local overhang = math.max(0, OVERHANG16 + (OVERHANG24 - OVERHANG16) * (walk - 16) / 8)
+	local overhang = OVERHANG16 + (OVERHANG24 - OVERHANG16) * (math.min(walk, 32) - 16) / 8
 	-- the travel formula: the centre's travel to land dh up, t = (v0 + sqrt(v0^2 - 2 g dh)) / g
 	local function travel(dh)
 		return walk * (v0 + math.sqrt(v0 * v0 - 2 * g * dh)) / g

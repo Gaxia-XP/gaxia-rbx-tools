@@ -52,44 +52,60 @@ local function is20(name, course, extra)
 	check(name, n == 20, `{n} of 20; {why}`)
 end
 
+-- Frames. The bench's Studio runs at 6 to 11 ms a frame (M2a: mean 8 to 9 ms) with a longer one now and then;
+-- the seeded default is M0's background Studio, 20 to 76 ms. A body stands only half a stud past an edge (F17)
+-- and a default frame carries it 0.3 to 1.2 studs at WalkSpeed 16: with those frames a take-off can't be placed,
+-- and the gaps near the limit can't be promised.
+local SHORT = { frames = { 0.006, 0.011 } }
+local function with(a, b)
+	local out = table.clone(a)
+	for k, x in b do
+		out[k] = x
+	end
+	return out
+end
+-- the take-offs of a course's 20 runs: reached, the lowest and highest offset past the edge, the slowest speed
+local function takeoffs(course, extra)
+	local n, lo, hi, slowest, count = 0, math.huge, -math.huge, math.huge, 0
+	for _, run in runs(course, 20, extra) do
+		n += if run.outcome and run.outcome.result == "reached" then 1 else 0
+		for _, entry in run.log do
+			if entry.takeoff then
+				lo, hi, slowest, count = math.min(lo, entry.takeoff), math.max(hi, entry.takeoff), math.min(slowest, entry.speed or 0), count + 1
+			end
+		end
+	end
+	return n, lo, hi, slowest, count
+end
+
 for _, pct in { 60, 75, 85, 90 } do
-	is20(`a flat gap at {pct} %: 20 of 20 runs land and reach the goal`, gapCourse(LIMIT * pct / 100))
+	is20(`a flat gap at {pct} %, frames of 6 to 11 ms: 20 of 20 runs land and reach the goal`, gapCourse(LIMIT * pct / 100), SHORT)
 end
-
+for _, pct in { 60, 75 } do
+	is20(`a flat gap at {pct} %, frames of 20 to 76 ms: 20 of 20`, gapCourse(LIMIT * pct / 100))
+end
 for _, pct in { 85, 90 } do
-	is20(`a flat gap at {pct} %, a jump a frame after its command: 20 of 20`, gapCourse(LIMIT * pct / 100), { lag = 1 })
-	is20(`a flat gap at {pct} %, a body that says it stands 2 frames after take-off: 20 of 20`, gapCourse(LIMIT * pct / 100), { groundLag = 2 })
-end
-is20("a flat gap at 95 %: 20 of 20 when the jump takes effect at once", gapCourse(LIMIT * 0.95))
-
--- the take-off: the centre's offset past the edge when the jump happens. The best take-offs are 0 to 0.5 past
--- the edge and the body stands to 0.75 (F11). A frame is 20 to 76 ms (0.3 to 1.2 studs at 16), so the follower
--- slows the last frame before the edge to land its next one inside the window
-do
-	local lo, hi, n = math.huge, -math.huge, 0
-	for _, run in runs(gapCourse(LIMIT * 0.9)) do
-		for _, entry in run.log do
-			if entry.takeoff then
-				lo, hi, n = math.min(lo, entry.takeoff), math.max(hi, entry.takeoff), n + 1
-			end
-		end
-	end
-	check("at 90 % every jump's take-off is logged", n == 20, n)
-	check("... between -0.05 and +0.7 past the edge", lo >= -0.05 and hi <= 0.7, `{lo} {hi}`)
-	lo, hi = math.huge, -math.huge
-	for _, run in runs(gapCourse(LIMIT * 0.9), 20, { lag = 1 }) do
-		for _, entry in run.log do
-			if entry.takeoff then
-				lo, hi = math.min(lo, entry.takeoff), math.max(hi, entry.takeoff)
-			end
-		end
-	end
-	check("... and with a jump a frame after its command, between -0.5 and +0.7", lo >= -0.5 and hi <= 0.7, `{lo} {hi}`)
+	is20(`a flat gap at {pct} %, a jump a frame after its command: 20 of 20`, gapCourse(LIMIT * pct / 100), with(SHORT, { lag = 1 }))
+	is20(`a flat gap at {pct} %, a body that says it stands 2 frames after take-off: 20 of 20`, gapCourse(LIMIT * pct / 100), with(SHORT, { groundLag = 2 }))
 end
 
--- with steady frames (20 ms each) nothing needs slowing: the take-off is at full speed, inside the window
+-- The take-off of a jump near the limit (F17): a jump keeps the speed the body has and counts from where the
+-- centre leaves, and the body stands to 0.5 past the edge. So the run is flat out, and the jump is commanded on
+-- the first frame from which one more frame could carry the centre past where it stands
 do
-	local w, o = gapCourse(LIMIT * 0.95)()
+	local n, lo, hi, slowest, count = takeoffs(gapCourse(LIMIT * 0.9), SHORT)
+	check("at 90 % every jump's take-off is logged", count == 20, count)
+	check("... between 0.2 and 0.5 past the edge", lo >= 0.2 and hi <= 0.5, `{lo} {hi}`)
+	check("... at full speed", slowest >= 15.9, slowest)
+	check("... and all 20 reach the goal", n == 20, n)
+	-- a jump a frame after its command is walked into the window instead
+	n, lo, hi = takeoffs(gapCourse(LIMIT * 0.9), with(SHORT, { lag = 1 }))
+	check("... with a jump a frame after its command, between -0.2 and +0.5", lo >= -0.2 and hi <= 0.5, `{lo} {hi}`)
+end
+
+-- steady frames of 20 ms (0.32 studs each at WalkSpeed 16): still at full speed, and past the edge
+do
+	local w, o = gapCourse(LIMIT * 0.9)()
 	o.frame = 0.02
 	local run = Sim.go(w, o)
 	local speed, off = 0, nil
@@ -99,50 +115,35 @@ do
 			break
 		end
 	end
-	check("steady frames: the 95 % gap is reached", run.outcome ~= nil and run.outcome.result == "reached", run.outcome and run.outcome.result)
+	check("steady frames of 20 ms: the 90 % gap is reached", run.outcome ~= nil and run.outcome.result == "reached", run.outcome and run.outcome.result)
 	check("... taking off at full speed", speed >= 15.9, speed)
-	check("... 0 to 0.7 past the edge", off ~= nil and off >= 0 and off <= 0.7, off)
+	check("... 0.1 to 0.5 past the edge", off ~= nil and off >= 0.1 and off <= 0.5, off)
 end
 
--- frames that vary a little (16 to 33 ms): a frame before the edge is walked slower so that the last one, at full
--- speed, ends inside the window; every take-off is at full speed
+-- a long frame during the run-up (a hitch of 60 ms, a stud before the edge) changes nothing: one hitch is not
+-- what frames usually are
 do
-	local slowest, lo, hi, n = math.huge, math.huge, -math.huge, 0
-	for _, run in runs(gapCourse(LIMIT * 0.95), 20, { frames = { 0.016, 0.033 } }) do
-		n += if run.outcome and run.outcome.result == "reached" then 1 else 0
-		for _, entry in run.log do
-			if entry.takeoff then
-				slowest, lo, hi = math.min(slowest, entry.speed or 0), math.min(lo, entry.takeoff), math.max(hi, entry.takeoff)
+	local n, lo, hi, slowest = takeoffs(gapCourse(LIMIT * 0.9), with(SHORT, {
+		before = function(body)
+			if body.pos.x >= -2.2 and body.pos.x < -1.9 and not body.hitched then
+				body.hitched = true
+				body.hitch = 0.06
 			end
-		end
-	end
-	check("frames of 16 to 33 ms: the 95 % gap, 20 of 20", n == 20, n)
-	check("... every take-off at full speed", slowest >= 15.9, slowest)
-	check("... 0 to 0.7 past the edge", lo >= -0.01 and hi <= 0.7, `{lo} {hi}`)
+		end,
+	}))
+	check("a hitch of 60 ms in the run-up: the 90 % gap, 20 of 20", n == 20, n)
+	check("... the take-offs still 0.2 to 0.5 past the edge, at full speed", lo >= 0.2 and hi <= 0.5 and slowest >= 15.9, `{lo} {hi} {slowest}`)
 end
 
--- at WalkSpeed 24 the best take-offs are 0.5 to 1.7 past the edge, where the body still stands (F11: 17.5 from
--- there, 15.25 to 16 from the edge itself)
-do
-	local fast = Mover.new({ walkSpeed = 24 })
-	local limit24 = Physics.realLimit(fast, 0)
-	local n, lo, hi, slowest = 0, math.huge, -math.huge, math.huge
-	for _, run in runs(gapCourse(limit24 * 0.9), 20, { mover = fast, frames = { 0.016, 0.033 } }) do
-		n += if run.outcome and run.outcome.result == "reached" then 1 else 0
-		for _, entry in run.log do
-			if entry.takeoff then
-				lo, hi, slowest = math.min(lo, entry.takeoff), math.max(hi, entry.takeoff), math.min(slowest, entry.speed or 0)
-			end
-		end
-	end
-	check("WalkSpeed 24, a gap at 90 %: 20 of 20", n == 20, n)
-	check("... taking off 0.5 to 1.6 past the edge", lo >= 0.49 and hi <= 1.6, `{lo} {hi}`)
-	check("... at full speed", slowest >= 23.9, slowest)
-	n = 0
-	for _, run in runs(gapCourse(limit24 * 0.9), 20, { mover = fast }) do
-		n += if run.outcome and run.outcome.result == "reached" then 1 else 0
-	end
-	check("WalkSpeed 24, a gap at 90 %, frames of 20 to 76 ms: 20 of 20", n == 20, n)
+-- other speeds (F17: the body stands to 0.5 past the edge at every speed, and the limit grows with the speed
+-- far less than M0 had it)
+for _, walk in { 10, 24, 32 } do
+	local mover = Mover.new({ walkSpeed = walk })
+	local limit = Physics.realLimit(mover, 0)
+	local n, lo, hi, slowest = takeoffs(gapCourse(limit * 0.9), with(SHORT, { mover = mover }))
+	check(`WalkSpeed {walk}, a gap at 90 %: 20 of 20`, n == 20, n)
+	check(`... taking off 0 to 0.5 past the edge`, lo >= 0 and hi <= 0.5, `{lo} {hi}`)
+	check(`... at full speed`, slowest >= walk - 0.1, slowest)
 end
 
 -- a ledge 1 stud across, a slab at 90 % of the rise: the take-off is early enough that the body is not under

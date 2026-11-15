@@ -38,18 +38,22 @@ check("walkable slope is capped at 65 under MaxSlopeAngle 89", r15.maxSlope == 6
 check("air acceleration 100", r15.airAccel == 100, r15.airAccel)
 check("R15 real limit flat matches F11's 11.25", near(Physics.realLimit(r15, 0), 11.249), Physics.realLimit(r15, 0))
 local fast = Mover.new({ walkSpeed = 24 })
-check("R15 overhang at 24", near(fast.overhang, 4.50), fast.overhang)
-check("R15 real limit at 24 matches F11's 17.5", near(Physics.realLimit(fast, 0), 17.504), Physics.realLimit(fast, 0))
-check("R15 overhang at 20 is on the line", near(Mover.new({ walkSpeed = 20 }).overhang, 3.54), Mover.new({ walkSpeed = 20 }).overhang)
-check("overhang never below 0", Mover.new({ walkSpeed = 4 }).overhang == 0, Mover.new({ walkSpeed = 4 }).overhang)
--- above 24 the line isn't measured (final review I8): the overhang stays at the 24 value, so a fast
+-- F17: jumps taken while the body stands land every time to 15.0 at WalkSpeed 24 and never from 16.6 (M0's 17.5
+-- had its take-offs past where the body stands, by frame lag)
+check("R15 overhang at 24", near(fast.overhang, 3.22), fast.overhang)
+check("R15 real limit at 24 lies between F17's 15.0 (every time) and 16.6 (never)", near(Physics.realLimit(fast, 0), 16.224), Physics.realLimit(fast, 0))
+check("R15 overhang at 20 is on the line", near(Mover.new({ walkSpeed = 20 }).overhang, 2.90), Mover.new({ walkSpeed = 20 }).overhang)
+check("R15 overhang at 10 is on the line", near(Mover.new({ walkSpeed = 10 }).overhang, 2.10), Mover.new({ walkSpeed = 10 }).overhang)
+check("R15 real limit at 10 lies between F17's 7.0 (every time) and 8.2 (never)", near(Physics.realLimit(Mover.new({ walkSpeed = 10 }), 0), 7.518), Physics.realLimit(Mover.new({ walkSpeed = 10 }), 0))
+check("R15 overhang at 32, the fastest measured", near(Mover.new({ walkSpeed = 32 }).overhang, 3.86), Mover.new({ walkSpeed = 32 }).overhang)
+-- above 32 the line isn't measured (final review I8): the overhang stays at the 32 value, so a fast
 -- character's limit isn't stretched by a guess
-check("R15 overhang above 24 stays at the 24 value", near(Mover.new({ walkSpeed = 50 }).overhang, 4.50), Mover.new({ walkSpeed = 50 }).overhang)
-check("R6 overhang above 24 stays at the 24 value", near(Mover.new({ rig = "R6", walkSpeed = 40 }).overhang, 4.00))
+check("R15 overhang above 32 stays at the 32 value", near(Mover.new({ walkSpeed = 50 }).overhang, 3.86), Mover.new({ walkSpeed = 50 }).overhang)
+check("R6 overhang above 32 stays at the 32 value", near(Mover.new({ rig = "R6", walkSpeed = 40 }).overhang, 3.36))
 local r6 = Mover.new({ rig = "R6" })
 check("R6 rig", r6.rig == "R6" and r6.bodyHeight == 5 and r6.bodyWidth == 2 and r6.ledgeBonus == 3.6)
 check("R6 overhang at 16", near(r6.overhang, 2.08), r6.overhang)
-check("R6 overhang at 24", near(Mover.new({ rig = "R6", walkSpeed = 24 }).overhang, 4.00))
+check("R6 overhang at 24 (R15's slope: R6 was measured at 16 only)", near(Mover.new({ rig = "R6", walkSpeed = 24 }).overhang, 2.72))
 
 -- explicit numbers win
 check("a given overhang stays constant", Mover.new({ overhang = 1.5, walkSpeed = 24 }).overhang == 1.5)

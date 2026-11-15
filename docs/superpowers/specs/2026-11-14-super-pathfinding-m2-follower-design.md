@@ -267,3 +267,39 @@ shape it must not face.
 
 **Not in this change.** R6 by shape; walls with a slot under a thin lip below the apex (they are "other" above
 it); the Crew bundle (it is rebuilt only on the owner's word, and this core is larger).
+
+## 13. Flat gaps near the limit (added 2026-11-16, on the owner's "แก้ gate A/C ก่อน")
+
+**Why.** Gates A and C kept failing on flat gaps at 90 % of the limit (jump10_90, power50_90, walk24_90: 0 to
+5 of 5 from bench to bench). Frame traces and a probe (F17) showed three causes, none of them the "fell" line:
+
+- the follower took off 0.0 to 0.24 studs past the edge, often after a slowed frame, at 7.5 to 16 studs/s. A
+  jump keeps the speed the body has, and near the limit a jump has about half a stud to spare;
+- the planner's limit grew with WalkSpeed four times too fast (M0 measured it with take-offs that frame lag had
+  put past where the body stands): at 24 the 90 % course was a gap the character lands 6 times in 10;
+- a Play test's first second has frames of 60 to 140 ms, and a take-off can't be placed with those.
+
+**What changes.**
+
+1. The body stands with its centre to 0.5 past an edge at every speed (the follower's window was 0.6 at 16 and
+   1.45 at 24). The window of an ordinary jump ends 0.05 short of that.
+2. A jump near the limit (the planner's take-off point lies past the edge) is run flat out and commanded on the
+   first frame from which one more long frame could carry the centre past 0.5. A long frame is 1.25 x the frame
+   only one in ten of the recent ones outlasts. This holds while that is 25 ms or less; with longer frames the
+   older sizing stays, which gives the speed back within a frame.
+3. No jump is commanded while the body still moves away from its landing (after a step back to the take-off):
+   it would drift on in the air.
+4. Before it drives, a run waits until eight frames in a row come evenly (none longer than 1.6 x their median),
+   2 s at most.
+5. The planner's overhang is 2.58 + 0.08 x (WalkSpeed - 16) from WalkSpeed 10 to 32, held at the 32 value above
+   (it was + 0.24, held from 24): R15 3.22 at 24, R6 2.72 by the same slope. The limit at WalkSpeed 16 does not
+   change.
+6. The fake body of the follower's tests follows the measurements: it stands to 0.5, a jump keeps its speed, the
+   ground changes it at 600 studs/s^2, and a gap is landed only as the real character landed it every time.
+   Tests of gaps at 85 and 90 % run at the bench's frames (6 to 11 ms); with the 20 to 76 ms frames of M0's
+   background Studio the gaps to 75 % are promised.
+
+**Not in this change.** Gaps over 90 % (95 % is landed 6 to 8 times in 10 with the best take-off: the limit is
+where the character lands a few in ten). R6, and WalkSpeed under 10 or over 32, are not measured. A jump near
+the limit begun from a standstill at the edge has no run-up. Frames of 12 to 40 ms lose about half a stud at the
+take-off whatever the rule: the 90 % gaps are not promised there.
