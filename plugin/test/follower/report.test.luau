@@ -98,6 +98,20 @@ do
 	check("... the failed move with its spot and detail", repF.failed ~= nil and repF.failed.move == 2 and repF.failed.kind == "jump" and repF.failed.result == "fell" and repF.failed.at[1] == 31.5 and repF.failed.at[3] == 2 and repF.failed.detail == "5.0 studs under the floor")
 	check("... the moves tried, the last one failed", #repF.moves == 2 and repF.moves[2].result == "fell")
 	local log3 = { log[1], { segment = 2, move = 2, result = "done", time = 1, miss = 0.2 }, { segment = 3, move = 3, result = "died", time = 3 } }
+	-- a jump the body walked off before it could be commanded (a long frame): the summary and the details say so,
+	-- so that the fall isn't read as the route's fault
+	local repW = Report.followed(
+		p,
+		{ result = "fell", segment = 2, at = v(31.46, 20.5, 2.04), detail = "5.0 studs under the floor; it walked off the take-off edge before the jump could be commanded (a frame of 60 ms)", walkedOff = 0.06 },
+		log,
+		12.3,
+		NUM,
+		NUM,
+		"Obby.Finish"
+	)
+	check("a walk-off: the summary says the body walked off before the jump, and on what frame", string.find(repW.summary, "It walked off the take-off edge before the jump could be commanded: a frame of 60 ms", 1, true) ~= nil, repW.summary)
+	check("... and the details carry the frame", repW.failed.walked_off_ms == 60, repW.failed.walked_off_ms)
+	check("... a fall without it has neither", repF.failed.walked_off_ms == nil and string.find(repF.summary, "walked off", 1, true) == nil, repF.summary)
 	local repD = Report.followed(p, { result = "died", segment = 3, at = v(44, 20.5, 2), detail = "its health is 0" }, log3, 20.1, NUM, NUM, "Obby.Finish")
 	check("died (Review Focus 5)", repD.summary == "Not reached: died at Obby.C -> Obby.D (walk) after 20.1 s, at 44.0, 20.5, 2.0.", repD.summary)
 	-- a failure after the last segment: no move to name

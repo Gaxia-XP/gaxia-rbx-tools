@@ -44,7 +44,10 @@ end
 -- command and the jump, for the body and the follower both; default 0), groundLag? (frames the body still says
 -- it stands after a take-off), frame? (every frame this long, instead of the seeded 20 to 76 ms), frames? ({ lo, hi }:
 -- seeded frames spread evenly between the two), before? (called with the
--- body, the follow and the elapsed time before every frame), cap? (simulated seconds, default 120) }.
+-- body, the follow and the elapsed time before every frame), after? (called with the body and the frame's length
+-- once it has run), warm? (frame lengths the follower has seen before its first step, as the client's wait gives
+-- it), cap? (simulated seconds, default 120) }. A `hitch` set on the body is the next frame's length as it is,
+-- whatever `frame` or `frames` say.
 -- Returns { outcome?, time, log, body, samples = { { t, pos, vel, grounded, floor, move } }, follow }.
 function Sim.run(w, track, start, goalPoint, radius, o)
 	o = o or {}
@@ -56,7 +59,7 @@ function Sim.run(w, track, start, goalPoint, radius, o)
 	if goalBox == nil then
 		goalBox = Sim.lastGoalBox
 	end
-	local f = Follow.new(track, m, { timeout = o.timeout or 60, goal = goalPoint, goalRadius = radius, goalBox = goalBox or nil, lag = o.lag })
+	local f = Follow.new(track, m, { timeout = o.timeout or 60, goal = goalPoint, goalRadius = radius, goalBox = goalBox or nil, lag = o.lag, frames = o.warm })
 	local t, dt = 0, 0
 	local samples = {}
 	local outcome = nil
@@ -73,12 +76,19 @@ function Sim.run(w, track, start, goalPoint, radius, o)
 		if outcome then
 			break
 		end
+		local hitch = body.hitch
 		dt = o.frame or FakeBody.frame(body)
-		if o.frames then
+		if hitch then
+			body.hitch = nil
+			dt = hitch
+		elseif o.frames then
 			-- frames spread evenly between two lengths (a steadier machine than the default's 20 to 76 ms)
 			dt = o.frames[1] + (o.frames[2] - o.frames[1]) * ((dt - 0.020) / 0.056) ^ (1 / 3)
 		end
 		FakeBody.apply(body, cmd, dt)
+		if o.after then
+			o.after(body, dt)
+		end
 		t += dt
 	end
 	return { outcome = outcome, time = t, log = Follow.log(f), body = body, samples = samples, follow = f }

@@ -48,8 +48,9 @@ do
 end
 
 -- a zigzag on a beam 1 stud wide, 3 turns; how far off the track it gets is measured on the beams (the start
--- stands half a stud beside the first spot). Its centre stays over the beam: half a stud (the walk carries on a
--- little through a turn: the ground changes its speed at about 600 studs/s^2, F17)
+-- stands half a stud beside the first spot). The bound is the beam's half width; these five seeds stay within
+-- 0.45 (the walk carries on a little through a turn: the ground changes its speed at about 600 studs/s^2, F17,
+-- and the turn's slow-down doesn't count that yet: other seeds reach 0.65 with these long frames)
 do
 	local w = Sim.world()
 	w:add({ path = "Workspace.Obby.Start", center = v(-3, 0, 0), size = v(6, 1, 6) })

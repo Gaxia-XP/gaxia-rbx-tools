@@ -45,6 +45,9 @@ check("R15 real limit at 24 lies between F17's 15.0 (every time) and 16.6 (never
 check("R15 overhang at 20 is on the line", near(Mover.new({ walkSpeed = 20 }).overhang, 2.90), Mover.new({ walkSpeed = 20 }).overhang)
 check("R15 overhang at 10 is on the line", near(Mover.new({ walkSpeed = 10 }).overhang, 2.10), Mover.new({ walkSpeed = 10 }).overhang)
 check("R15 real limit at 10 lies between F17's 7.0 (every time) and 8.2 (never)", near(Physics.realLimit(Mover.new({ walkSpeed = 10 }), 0), 7.518), Physics.realLimit(Mover.new({ walkSpeed = 10 }), 0))
+-- a character that can't move reaches nothing (review of the F17 round: the line alone gave it 1.3 studs)
+check("WalkSpeed 0: no overhang", Mover.new({ walkSpeed = 0 }).overhang == 0, Mover.new({ walkSpeed = 0 }).overhang)
+check("WalkSpeed 0: a flat limit of 0", Physics.realLimit(Mover.new({ walkSpeed = 0 }), 0) == 0, Physics.realLimit(Mover.new({ walkSpeed = 0 }), 0))
 check("R15 overhang at 32, the fastest measured", near(Mover.new({ walkSpeed = 32 }).overhang, 3.86), Mover.new({ walkSpeed = 32 }).overhang)
 -- above 32 the line isn't measured (final review I8): the overhang stays at the 32 value, so a fast
 -- character's limit isn't stretched by a guess

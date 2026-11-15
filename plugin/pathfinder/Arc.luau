@@ -392,9 +392,11 @@ local function attempt(
 	local L = firstClear(world, m, { e2 + u * 0.75, e2 + u * half }, b.pos, b.pos.y)
 	local D = vector.magnitude(Geometry.flat(L - T))
 	if D / tf > m.walkSpeed then
-		-- near the limit the body hangs over both edges (the measured overhang)
-		T = e1 + u * (m.overhang / 2)
-		L = e2 - u * (m.overhang / 2)
+		-- near the limit the body hangs over both edges (the measured overhang); over a gap narrower than that, by
+		-- as much as leaves the landing ahead of the take-off
+		local over = math.min(m.overhang, math.max(0, gap - 0.1)) / 2
+		T = e1 + u * over
+		L = e2 - u * over
 		D = vector.magnitude(Geometry.flat(L - T))
 	end
 	local dir = u

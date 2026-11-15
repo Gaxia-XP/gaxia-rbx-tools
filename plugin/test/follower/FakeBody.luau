@@ -14,7 +14,8 @@
 --   * in the air its horizontal speed moves toward the move at the mover's air acceleration (F3);
 --   * it lands on a floor whose top its feet cross under its centre. Coming down at a run (over 8.5 studs/s) it
 --     also gets onto a floor whose edge is at most 0.85 ahead of its centre while its feet are at most 1.9 under
---     that floor's top: what the real character landed every time (F17). The real one also lands some jumps
+--     that floor's top: the rule fitted to the widest gap the real character landed 5 of 5 at each speed
+--     (F17 e: at WalkSpeed 16 that gap, 10.5, was landed 14 of 15 over all runs). The real one also lands some jumps
 --     past that, less and less often up to the planner's limit (it hits the floor's corner and drops, or is
 --     lifted on, or climbs the edge); the fake lands none of them: falling at more than half its jump speed
 --     at a run, it stops at the floor's face and climbs nothing on the way down;
@@ -33,6 +34,12 @@
 --   * a ceiling stops its rise, bounces it down at 0.4 of the speed it hit with and leaves 0.125 of its
 --     horizontal speed (F12); a wall stops its horizontal move;
 --   * touching a hazard sets its health to 0.
+-- Not measured, and kinder here than a measurement might be: a body slower than 8.5 studs/s keeps the 0.4 / 2.0
+-- catch and slides over an edge its box comes down on (so at a WalkSpeed under 8.5 it lands gaps F17 would not);
+-- the run's 0.85 / 1.9 landing also holds while it rises and for a far floor above or below (F17 measured flat
+-- gaps coming down). The real standing signal can stay true past the edge (F17 a: seen 0.8 to 2.1 studs past it,
+-- most likely after a long frame), and a jump commanded then leaves from the air: the fake's signal is always the
+-- true one.
 -- pos is the point under its centre at the feet. Frames come from a seeded generator: 20 to 76 ms, about 30 a
 -- second (a background Studio, M0); `hitch` makes the next frame that long, once.
 local v = vector.create
@@ -305,22 +312,27 @@ local function step(b, cmd, h: number)
 			hv = v(0, 0, 0)
 			b.noClimb = b.noClimb or missed
 		elseif missed then
-			-- its box is over the floor's edge: back in front of the face, where it drops
+			-- its box is over the floor's edge: back in front of the face, where it drops; with no clear place
+			-- behind it either (a slot narrower than the body), it comes to rest on the edges
 			local ahead = hv / vector.magnitude(hv)
 			local back = 0
 			repeat
 				back += 0.05
 				x, z = b.pos.x - ahead.x * back, b.pos.z - ahead.z * back
 			until back >= 2 or clearBody(b, x, feet1, z)
+			if not clearBody(b, x, feet1, z) then
+				x, z, feet1, vy = b.pos.x, b.pos.z, feet0, 0
+			end
 			hv = v(0, 0, 0)
 			b.noClimb = true
 		elseif mag > 0.1 and vy0 <= 0 and clearBody(b, x, feet0, z) then
 			-- its box has come down on a floor's edge: pushed on, it slides over it
 			feet1, vy = feet0, 0
 		else
+			-- held where it is (its box rests on something): it neither moves nor falls
 			x, z, feet1 = b.pos.x, b.pos.z, feet0
 			hv = v(0, 0, 0)
-			vy = math.min(vy, 0)
+			vy = 0
 		end
 	end
 	if feet1 < feet0 then

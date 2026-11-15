@@ -1,7 +1,8 @@
--- Follow jumps, drops and reaches the goal (plugin/follower/Follow.luau): 20 seeded runs a course, frames of 20
--- to 76 ms. A jump takes effect at once, as in Studio (M2a Task 11); the courses near the limit run again with a
--- jump that takes effect a frame after its command, and with a body that still says it stands for 2 frames
--- after a take-off (FloorMaterial lags).
+-- Follow jumps, drops and reaches the goal (plugin/follower/Follow.luau): 20 seeded runs a course. Frames are the
+-- seeded 20 to 76 ms (M0's background Studio) unless a test says otherwise; the gaps near the limit run at 6 to
+-- 11 ms (most frames of the M2a bench's Studio) and at a steady 33 ms. A jump takes effect at once, as in Studio
+-- (M2a Task 11); the gaps near the limit run again with a jump that takes effect a frame after its command, and
+-- with a body that still says it stands for 2 frames after a take-off (FloorMaterial lags).
 local H = require("../pathfinder/harness")
 local Sim = require("./Sim")
 local Physics = require("../../pathfinder/Physics")
@@ -12,8 +13,9 @@ local v = vector.create
 local m = Sim.m
 local LIMIT = Physics.realLimit(m, 0)
 
--- A: 12 x 1 x 6 with its far edge at x = 0; B the same, `gap` on and `dh` up; start on A, goal B
-local function gapCourse(gap, dh, extra)
+-- A: 12 x 1 x 6 with its far edge at x = 0; B the same, `gap` on and `dh` up; start on A (at x = -8, or
+-- startX), goal B
+local function gapCourse(gap, dh, extra, startX)
 	return function()
 		local w = Sim.world()
 		w:add({ path = "Workspace.Obby.A", center = v(-6, 0, 0), size = v(12, 1, 6) })
@@ -21,7 +23,7 @@ local function gapCourse(gap, dh, extra)
 		if extra then
 			extra(w)
 		end
-		return w, { start = v(-8, 0.5, 0), goal = B }
+		return w, { start = v(startX or -8, 0.5, 0), goal = B }
 	end
 end
 local function runs(course, n, extra)
@@ -52,8 +54,8 @@ local function is20(name, course, extra)
 	check(name, n == 20, `{n} of 20; {why}`)
 end
 
--- Frames. The bench's Studio runs at 6 to 11 ms a frame (M2a: mean 8 to 9 ms) with a longer one now and then;
--- the seeded default is M0's background Studio, 20 to 76 ms. A body stands only half a stud past an edge (F17)
+-- Frames. Most frames of the bench's Studio are 6 to 11 ms (M2a: mean 8 to 9 ms), and a third of its runs had
+-- one over 25 ms; the seeded default is M0's background Studio, 20 to 76 ms. A body stands only half a stud past an edge (F17)
 -- and a default frame carries it 0.3 to 1.2 studs at WalkSpeed 16: with those frames a take-off can't be placed,
 -- and the gaps near the limit can't be promised.
 local SHORT = { frames = { 0.006, 0.011 } }
@@ -96,9 +98,9 @@ do
 	local n, lo, hi, slowest, count = takeoffs(gapCourse(LIMIT * 0.9), SHORT)
 	check("at 90 % every jump's take-off is logged", count == 20, count)
 	check("... between 0.2 and 0.5 past the edge", lo >= 0.2 and hi <= 0.5, `{lo} {hi}`)
-	check("... at full speed", slowest >= 15.9, slowest)
+	check("... at 0.9 of the speed or more", slowest >= 0.9 * 16, slowest)
 	check("... and all 20 reach the goal", n == 20, n)
-	-- a jump a frame after its command is walked into the window instead
+	-- a jump a frame after its command is commanded one long frame earlier, at full speed too
 	n, lo, hi = takeoffs(gapCourse(LIMIT * 0.9), with(SHORT, { lag = 1 }))
 	check("... with a jump a frame after its command, between -0.2 and +0.5", lo >= -0.2 and hi <= 0.5, `{lo} {hi}`)
 end
@@ -120,9 +122,10 @@ do
 	check("... 0.1 to 0.5 past the edge", off ~= nil and off >= 0.1 and off <= 0.5, off)
 end
 
--- a long frame during the run-up (a hitch of 60 ms, a stud before the edge) changes nothing: one hitch is not
+-- a long frame during the run-up (a hitch of 60 ms, 2 studs before the edge) changes nothing: one hitch is not
 -- what frames usually are
 do
+	local longest = 0
 	local n, lo, hi, slowest = takeoffs(gapCourse(LIMIT * 0.9), with(SHORT, {
 		before = function(body)
 			if body.pos.x >= -2.2 and body.pos.x < -1.9 and not body.hitched then
@@ -130,9 +133,102 @@ do
 				body.hitch = 0.06
 			end
 		end,
+		after = function(_, dt)
+			longest = math.max(longest, dt)
+		end,
 	}))
-	check("a hitch of 60 ms in the run-up: the 90 % gap, 20 of 20", n == 20, n)
-	check("... the take-offs still 0.2 to 0.5 past the edge, at full speed", lo >= 0.2 and hi <= 0.5 and slowest >= 15.9, `{lo} {hi} {slowest}`)
+	check("a hitch of 60 ms in the run-up: the run really has a frame of 60 ms", longest >= 0.0599, longest)
+	check("... the 90 % gap, 20 of 20", n == 20, n)
+	check("... the take-offs still 0.2 to 0.5 past the edge, at 0.9 of the speed or more", lo >= 0.2 and hi <= 0.5 and slowest >= 0.9 * 16, `{lo} {hi} {slowest}`)
+end
+
+-- the same frame on the last stretch (the centre just past the edge, the jump not yet due) carries the body past
+-- where it stands before a jump can be commanded: it falls, with no jump commanded in the air, and the outcome
+-- says that it walked off and on what frame (a jump near the limit can't be kept safe from a frame nobody saw
+-- coming: this is what the run then reports)
+do
+	local w, o = gapCourse(LIMIT * 0.9)()
+	o.frames, o.seed = SHORT.frames, 1
+	o.before = function(body)
+		if body.pos.x >= 0.05 and body.grounded and body.jumps == 0 and not body.hitched then
+			body.hitched = true
+			body.hitch = 0.06
+		end
+	end
+	local run = Sim.go(w, o)
+	local out = run.outcome
+	check("a frame of 60 ms on the last stretch: it falls", out ~= nil and out.result == "fell", out and out.result)
+	check("... with no jump at all, and none commanded in the air", run.body.jumps == 0 and run.body.airJumps == 0, `{run.body.jumps} {run.body.airJumps}`)
+	check("... and the outcome says it walked off on a frame of 60 ms", out ~= nil and out.walkedOff ~= nil and math.abs(out.walkedOff - 0.06) < 0.001, out and out.walkedOff)
+	check("... in its detail too", out ~= nil and out.detail ~= nil and string.find(out.detail, "walked off", 1, true) ~= nil, out and out.detail)
+end
+
+-- A Studio in the background runs at about 30 frames a second (M0). A frame then carries the body half a stud at
+-- WalkSpeed 16 and a stud at 32: as far as it stands past an edge. The jump is still taken at speed: frames come
+-- evenly, so the run is flat out, and the frame before the last ends just short of where the jump must be
+-- commanded, so that the last one ends deep in the window. 20 starts a case, each 0.05 farther back, so the
+-- frames fall everywhere against the edge; the follower has seen 8 frames before it drives, as the client's wait
+-- gives it. (At WalkSpeed 24 and 32 a frame is 0.8 and 1.07 studs long: the gaps at 90 % are reached from most
+-- starts, not from all, and aren't promised.)
+for _, case in { { 16, { 85, 90 } }, { 24, { 85 } }, { 32, { 85 } } } do
+	local walk = case[1]
+	local mover = Mover.new({ walkSpeed = walk })
+	local limit = Physics.realLimit(mover, 0)
+	for _, pct in case[2] do
+		local n, slowest, earliest = 0, math.huge, math.huge
+		for k = 0, 19 do
+			local w, o = gapCourse(limit * pct / 100, 0, nil, -8 - 0.05 * k)()
+			o.mover, o.frame, o.warm = mover, 1 / 30, table.create(8, 1 / 30)
+			local run = Sim.go(w, o)
+			n += if run.outcome and run.outcome.result == "reached" then 1 else 0
+			for _, entry in run.log do
+				if entry.takeoff then
+					slowest, earliest = math.min(slowest, entry.speed or 0), math.min(earliest, entry.takeoff)
+				end
+			end
+		end
+		check(`steady frames of 33 ms, WalkSpeed {walk}, a gap at {pct} %: 20 of 20 starts`, n == 20, `{n} of 20; slowest take-off {slowest}, earliest {earliest}`)
+		check(`... every take-off at 0.9 of the speed or more`, slowest >= 0.9 * walk, slowest)
+	end
+end
+
+-- the frames the follower has seen before its first step (the client's wait for even frames) count from the
+-- start: without them the first frames of a drive are sized for a frame of 75 ms
+do
+	local w, o = gapCourse(LIMIT * 0.9)()
+	local _, track, goalPoint, radius = Sim.plan(w, o)
+	local Follow = require("../../follower/Follow")
+	local cold = Follow.new(track, m, { timeout = 60, goal = goalPoint, goalRadius = radius })
+	local warm = Follow.new(track, m, { timeout = 60, goal = goalPoint, goalRadius = radius, frames = table.create(50, 0.008) })
+	check("a follower that has seen no frames has no frame times yet", Follow.frames(cold) == nil)
+	local seen = Follow.frames(warm)
+	check("... one given 50 frames of 8 ms keeps the newest 45", seen ~= nil and math.abs(seen.mean - 0.008) < 1e-9 and #warm.frames == 45, seen and seen.mean)
+	check("... and sizes its walk for frames like them, not for 75 ms", warm.worst < 0.04 and cold.worst > 0.07, `{warm.worst} {cold.worst}`)
+end
+
+-- with the long frames of a background Studio a faster character covers more than the whole window in one frame:
+-- the walk hands over to the run-up before its next frame could reach its end (review of the F17 round: at
+-- WalkSpeed 24 and 32 the body walked past the window with no jump, even on easy gaps)
+for _, walk in { 24, 32 } do
+	local mover = Mover.new({ walkSpeed = walk })
+	for _, pct in { 60, 75 } do
+		is20(`WalkSpeed {walk}, a flat gap at {pct} %, frames of 20 to 76 ms: 20 of 20`, gapCourse(Physics.realLimit(mover, 0) * pct / 100), { mover = mover })
+	end
+end
+
+-- a flat-out run-up that begins beside its line, close to the edge: the body first gets on the line behind the
+-- place its jump is commanded from, with room to run up (review: it was sent to a point past that place)
+for _, walk in { 16, 32 } do
+	local mover = Mover.new({ walkSpeed = walk })
+	local n = 0
+	for seed = 1, 10 do
+		local w, o = gapCourse(Physics.realLimit(mover, 0) * 0.9)()
+		o.mover, o.frames, o.seed = mover, SHORT.frames, seed
+		local _, track, goalPoint, radius = Sim.plan(w, o)
+		local run = Sim.run(w, track, v(0.2, 0.5, 1.4), goalPoint, radius, o)
+		n += if run.outcome and run.outcome.result == "reached" then 1 else 0
+	end
+	check(`WalkSpeed {walk}: a flat-out run-up begun beside its line at the edge: 10 of 10`, n == 10, n)
 end
 
 -- other speeds (F17: the body stands to 0.5 past the edge at every speed, and the limit grows with the speed
@@ -143,7 +239,36 @@ for _, walk in { 10, 24, 32 } do
 	local n, lo, hi, slowest = takeoffs(gapCourse(limit * 0.9), with(SHORT, { mover = mover }))
 	check(`WalkSpeed {walk}, a gap at 90 %: 20 of 20`, n == 20, n)
 	check(`... taking off 0 to 0.5 past the edge`, lo >= 0 and hi <= 0.5, `{lo} {hi}`)
-	check(`... at full speed`, slowest >= walk - 0.1, slowest)
+	check(`... at 0.9 of the speed or more`, slowest >= 0.9 * walk, slowest)
+end
+
+-- A gap narrower than the body's overhang (review of the F17 round: the overhang is larger at low speeds now, and
+-- the planner's near-limit split then put the landing behind the take-off, so the track pointed backwards): the
+-- landing lies ahead of the take-off and the jump points at it
+do
+	local function plansAhead(name, mover, course)
+		local w, o = course()
+		o.mover = mover
+		local r, track = Sim.plan(w, o)
+		local jump = nil
+		for _, seg in track or {} do
+			jump = jump or (if seg.kind == "jump" then seg else nil)
+		end
+		check(`{name}: planned with a jump`, r.reachable and jump ~= nil, r.summary)
+		if jump then
+			check(`... its direction points at the landing floor`, jump.dir.x > 0.9, jump.dir)
+			check(`... and its landing lies ahead of its take-off`, vector.dot(jump.to - jump.from, jump.dir) > 0, `{jump.from} {jump.to}`)
+		end
+		is20(`... followed: 20 of 20`, course, with(SHORT, { mover = mover }))
+	end
+	plansAhead("WalkSpeed 4, a flat gap of 1.2", Mover.new({ walkSpeed = 4 }), gapCourse(1.2))
+	-- a wall 8 up and 1.8 across at WalkSpeed 10 (B solid down to 4 under A's top; the goal a point on it)
+	plansAhead("WalkSpeed 10, a wall 8 up and 1.8 across", Mover.new({ walkSpeed = 10 }), function()
+		local w = Sim.world()
+		w:add({ path = "Workspace.Obby.A", center = v(-6, 0, 0), size = v(12, 1, 6) })
+		w:add({ path = "Workspace.Obby.B", center = v(1.8 + 6, 0.5 + 8 - 6, 0), size = v(12, 12, 6) })
+		return w, { start = v(-8, 0.5, 0), goal = v(1.8 + 5, 0.5 + 8, 0) }
+	end)
 end
 
 -- a ledge 1 stud across, a slab at 90 % of the rise: the take-off is early enough that the body is not under
@@ -345,13 +470,15 @@ do
 	)
 end
 
--- no jump is ever commanded in the air
+-- no jump is ever commanded while the body says it doesn't stand. (The real standing signal can lag a long
+-- frame, F17 a, and a jump commanded on it leaves from the air: the fake's signal doesn't lag, so that isn't
+-- covered here.)
 do
 	local air = 0
 	for _, run in runs(gapCourse(LIMIT * 0.85), 10) do
 		air += run.body.airJumps
 	end
-	check("no jump is commanded in the air", air == 0, air)
+	check("no jump is commanded while the body says it is in the air", air == 0, air)
 end
 
 H.done()

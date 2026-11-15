@@ -175,16 +175,17 @@ local function one(pkg: Instance, run: any, index: number): { [string]: any }
 		end
 	end)
 
-	local follow = Follow.new(track, m, { timeout = timeout, goal = goalPoint, goalRadius = radius, goalBox = box })
+	-- A Play test's first moments stutter (long frames while the place loads), and a take-off can't be placed
+	-- with frames like that: the drive starts once they come evenly, or after EVEN_WAIT seconds. The follower
+	-- starts with the frames seen meanwhile, so its first take-off is sized from them.
+	local seen: { number } = {}
+	local w0 = os.clock()
+	while not Follow.even(seen) and os.clock() - w0 < EVEN_WAIT and pkg:GetAttribute("Go") == index do
+		table.insert(seen, RunService.Heartbeat:Wait())
+	end
+	local follow = Follow.new(track, m, { timeout = timeout, goal = goalPoint, goalRadius = radius, goalBox = box, frames = seen })
 	-- the drive loop; whatever happens in it, the character is stopped and the controls come back
 	local drove, failure = pcall(function()
-		-- a Play test's first moments stutter (long frames while the place loads), and a take-off can't be placed
-		-- with frames like that: the drive starts once they come evenly, or after EVEN_WAIT seconds
-		local seen: { number } = {}
-		local w0 = os.clock()
-		while not Follow.even(seen) and os.clock() - w0 < EVEN_WAIT and pkg:GetAttribute("Go") == index do
-			table.insert(seen, RunService.Heartbeat:Wait())
-		end
 		local dt = 0
 		while true do
 			-- the server has moved on to another run (its wait for this one ended): stop driving

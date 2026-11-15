@@ -268,38 +268,102 @@ shape it must not face.
 **Not in this change.** R6 by shape; walls with a slot under a thin lip below the apex (they are "other" above
 it); the Crew bundle (it is rebuilt only on the owner's word, and this core is larger).
 
-## 13. Flat gaps near the limit (added 2026-11-16, on the owner's "แก้ gate A/C ก่อน")
+## 13. Flat gaps near the limit (added 2026-11-16, on the owner's "แก้ gate A/C ก่อน"; reworked the same day after the independent review the owner asked for)
 
 **Why.** Gates A and C kept failing on flat gaps at 90 % of the limit (jump10_90, power50_90, walk24_90: 0 to
 5 of 5 from bench to bench). Frame traces and a probe (F17) showed three causes, none of them the "fell" line:
 
 - the follower took off 0.0 to 0.24 studs past the edge, often after a slowed frame, at 7.5 to 16 studs/s. A
   jump keeps the speed the body has, and near the limit a jump has about half a stud to spare;
-- the planner's limit grew with WalkSpeed three times too fast (M0 measured it with take-offs that frame lag had
-  put past where the body stands): at 24 the 90 % course was a gap the character lands 6 times in 10;
+- the planner's limit grew too fast with WalkSpeed: by 0.24 studs a stud/s, where the probe allows 0.041 to
+  0.095 (M0 measured it with take-offs that frame lag had put past where the body stands). At 24 the 90 %
+  course was a gap of 15.81, which the probe landed in 2 and in 4 tries of 5;
 - a Play test's first second has frames of 60 to 140 ms, and a take-off can't be placed with those.
+
+An independent review of the first version of this change (five readers and four checkers; 37 findings, all
+confirmed) then found that it failed where frames are long but even (a steady 30 FPS), that the planner put a
+backward jump over a gap narrower than the overhang, and that several numbers were stated more firmly than the
+logs give them. This section describes the change as reworked. The facts note's F17 has the numbers as taken
+again from the logs.
 
 **What changes.**
 
-1. The body stands with its centre to 0.5 past an edge at every speed (the follower's window was 0.6 at 16 and
-   1.45 at 24). The window of an ordinary jump ends 0.05 short of that.
-2. A jump near the limit (the planner's take-off point lies past the edge) is run flat out and commanded on the
-   first frame from which one more long frame could carry the centre past 0.5. A long frame is 1.25 x the frame
-   only one in ten of the recent ones outlasts. This holds while that is 25 ms or less; with longer frames the
-   older sizing stays, which gives the speed back within a frame.
-3. No jump is commanded while the body still moves away from its landing (after a step back to the take-off):
-   it would drift on in the air.
-4. Before it drives, a run waits until eight frames in a row come evenly (none longer than 1.6 x their median),
-   2 s at most.
-5. The planner's overhang is 2.58 + 0.08 x (WalkSpeed - 16) from WalkSpeed 10 to 32, held at the 32 value above
-   (it was + 0.24, held from 24): R15 3.22 at 24, R6 2.72 by the same slope. The limit at WalkSpeed 16 does not
-   change.
-6. The fake body of the follower's tests follows the measurements: it stands to 0.5, a jump keeps its speed, the
-   ground changes it at 600 studs/s^2, and a gap is landed only as the real character landed it every time.
-   Tests of gaps at 85 and 90 % run at the bench's frames (6 to 11 ms); with the 20 to 76 ms frames of M0's
-   background Studio the gaps to 75 % are promised.
+1. The body stands with its centre to 0.5 past an edge at every speed measured (10, 16 and 24; the follower's
+   window was 0.6 at 16 and 1.45 at 24). The window of an ordinary jump ends 0.05 short of that.
+2. A jump near the limit (the planner's take-off point lies past the edge) needs every stud. Which rule sizes
+   its run is decided once for the jump, as soon as eight frames have been seen:
+   - *Frames come evenly* (the frame only one in ten outlasts is at most 1.6 x the median): the run is flat out
+     and the jump is commanded on the first frame from which one more long frame could carry the centre past
+     0.5. A long frame is that one-in-ten frame plus as much again as it lies over the median (a tenth at
+     least). When one usual frame carries the body 0.375 studs or more (a steady 30 FPS from WalkSpeed 12,
+     60 FPS from 23), the frame before the last is walked a little slower, so that it ends just short of that
+     point and the last one, at full speed again, ends deep in the window. It is slowed only as much as a frame
+     wins back (the ground changes the speed at 500 studs/s^2 or more).
+   - *Frames don't* (a background Studio's 20 to 76 ms): the older sizing stays. It keeps the longest recent
+     frame inside the window, at the price of speed, and now counts the distance braking takes. A body too
+     fast to be kept inside even by braking jumps at once, a little early and at speed, rather than walk past
+     the edge.
+3. A walk hands over to the run-up of the jump after it as soon as one more frame could carry the body to the
+   walk's end. With long frames a fast body walked through the whole window between two of them and never got
+   a jump command.
+4. No jump is commanded while the body still moves away from its landing (after a step back to the take-off):
+   it would drift on in the air. A run-up begun beside its line first goes to a point far enough behind the
+   edge to be at full speed again there.
+5. Before it drives, a run waits until eight frames in a row come evenly (none longer than 1.6 x their median),
+   2 s at most, and the follower starts with the frames seen in that wait: its first take-off is sized from
+   them.
+6. A run that walks off the take-off edge before its jump could be commanded says so: the summary names the
+   frame that carried it past where it stands, and `failed.walked_off_ms` holds it.
+7. The planner's overhang is 2.58 + 0.08 x (WalkSpeed - 16) from WalkSpeed 10 to 32, held at the 32 value above
+   (it was + 0.24, held from 24): R15 3.22 at 24, R6 2.72 by the same slope. 0.08 is a pick inside the range
+   the probe allows. The limit at WalkSpeed 16 does not change. Under 10 the line is followed down, and a
+   WalkSpeed of 0 or less has no overhang (such a character reaches nothing). Near the limit the take-off and
+   landing points lie half the overhang past each edge; over a gap narrower than the overhang, only as far as
+   leaves the landing ahead of the take-off (the plan's jump pointed backwards there).
+8. The fake body of the follower's tests follows the measurements: it stands to 0.5, a jump keeps its speed, the
+   ground changes it at 600 studs/s^2, and a gap is landed by the rule fitted to the widest gaps the real
+   character landed 5 of 5. Its standing signal never goes stale, and under 8.5 studs/s, for a rising body and
+   for a higher or lower far floor it keeps kinder rules that were not measured (its header says so). A test
+   holds the planner's overhang numbers equal in the three places they are written by hand.
 
-**Not in this change.** Gaps over 90 % (95 % is landed 6 to 8 times in 10 with the best take-off: the limit is
-where the character lands a few in ten). R6, and WalkSpeed under 10 or over 32, are not measured. A jump near
-the limit begun from a standstill at the edge has no run-up. Frames of 12 to 40 ms lose about half a stud at the
-take-off whatever the rule: the 90 % gaps are not promised there.
+**What is promised, and how far it was checked.** In Studio the first version (ef22980) passed gates A, B and
+C: every followed course 5 of 5, and in a 10-run repeat of the 18 gap courses 89 of 90 at 75 to 90 % and 0 of
+80 over the limit. Most frames of those runs were 6 to 11 ms; a third of the runs had a frame over 25 ms. The
+rework has been run on the fake body only: it is not verified in Studio until the bench is run again. On the
+fake body, flat gaps at 60, 75, 85 and 90 % of the limit, runs reached of 40, at WalkSpeed 16 / 24 / 32:
+
+| Frames | 60 % | 75 % | 85 % | 90 % |
+|---|---|---|---|---|
+| 6 to 11 ms | 40 / 40 / 40 | 40 / 40 / 40 | 40 / 40 / 40 | 40 / 40 / 40 |
+| steady 16.7 ms | 40 / 40 / 40 | 40 / 40 / 40 | 40 / 40 / 40 | 40 / 40 / 38 |
+| steady 33.3 ms | 40 / 40 / 40 | 40 / 40 / 40 | 40 / 40 / 40 | 40 / 31 / 24 |
+| 10 to 25 ms | 40 / 40 / 40 | 40 / 40 / 40 | 40 / 40 / 40 | 34 / 19 / 18 |
+| 12 to 40 ms | 40 / 40 / 40 | 40 / 40 / 40 | 39 / 37 / 26 | 8 / 6 / 6 |
+| 20 to 76 ms | 40 / 40 / 40 | 40 / 39 / 39 | 29 / 14 / 18 | 3 / 5 / 5 |
+
+So gaps to 75 % are promised at every frame rate tried (39 of 40 at worst). Gaps at 85 % are promised with
+steady frames or frames of 25 ms or less. Gaps at 90 % are promised with frames of 11 ms or less, with a steady
+60 FPS, and with a steady 30 FPS at WalkSpeed 16 only. The first version reached 0 of 40 at 90 % (17 at 85 %)
+with a steady 33.3 ms at WalkSpeed 24, and 27 of 40 at 75 % with 20 to 76 ms at WalkSpeed 32. The price of the
+rework: with 20 to 76 ms at WalkSpeed 16 the 85 % gap went from 38 to 29 of 40.
+
+**Not in this change.**
+
+- Gaps over 90 %. From 90 to 94 % of the limit the probe landed 49 of 50 tries, and over 94 to 100 % 48 of 80:
+  near 100 % the character lands a few in ten. The limit is not the widest gap it always clears, as the
+  parent's section 8 words it. Plans still call that whole zone "hard", the same word as a jump at 65 %.
+  Whether to name it apart is the owner's call: it changes what Crew is told.
+- The overhang was measured on flat gaps only, and it moves every other limit with it: up-jumps, ledges,
+  down-jumps and drops. At WalkSpeed 10 a ledge-zone limit is about 1 stud longer than before, at 24 about 1.3
+  shorter. The bench's ledge courses run at WalkSpeed 16, where nothing changed.
+- R6, and WalkSpeed under 10 or over 32, are not measured.
+- A jump commanded on a stale standing signal. In some probe tries the signal was still true 0.8 to 2.1 studs
+  past the edge, and a jump commanded there happens in the air (2 of 40 runs of the first version, both
+  reached). The follower has no guard by geometry against it: no measurement says where a player's own jump
+  still fires.
+- A failed jump's report names the walk-off when there was one. It does not name the frame rate as a likely
+  cause of other misses near the limit; `frame_ms` is in the report for that.
+- A jump near the limit begun from a standstill at the edge has no run-up.
+- These numbers were picked by hand or tuned on the fake body, not measured: eight frames and 1.6 x for
+  "evenly", the long frame's margin, the 0.375-stud threshold and the pace of the shortened frame, the 2 s
+  wait, the tolerance of 1 stud/s for "still moving away", and the window's 0.05 margin.

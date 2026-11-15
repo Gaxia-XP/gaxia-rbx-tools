@@ -11,8 +11,8 @@
 -- the first frame inside that window, and the frames before it are sized to end inside it: when recent frames
 -- are even enough, one frame is walked slower so that the last one, at full speed, lands in the window; when
 -- they are not, the last frames are walked no faster than keeps the longest of them inside it. A jump near the
--- limit needs every stud: with frames short enough it is run flat out and commanded as late as the body still
--- stands, and it is flown flat out. An up-jump onto a floor close ahead leaves before the body is under it. In the air, steer at the speed that reaches
+-- limit needs every stud: it is run flat out and commanded as late as the body still stands, and it is flown
+-- flat out. An up-jump onto a floor close ahead leaves before the body is under it. In the air, steer at the speed that reaches
 -- the landing point in the planned time left, so a short jump brakes and a long one runs flat out; stand
 -- still for a frame after landing. A drop is the same without the jump.
 --
@@ -39,6 +39,9 @@ export type Outcome = {
 	segment: number,
 	at: vector,
 	detail: string?,
+	-- a jump whose body left its floor before the jump could be commanded: the length of the frame that carried it
+	-- off, in seconds
+	walkedOff: number?,
 }
 export type SegmentLog = {
 	segment: number,
@@ -61,6 +64,7 @@ export type Options = {
 	goalBox: Geometry.Box?,
 	frame: number?,
 	lag: number?,
+	frames: { number }?, -- the frames seen just before the first step (the client's wait for even frames)
 }
 
 type Leg = { a: vector, dir: vector, len: number } -- flat
@@ -86,6 +90,9 @@ export type Follow = {
 	speed: number?, -- the horizontal speed then
 	miss: number?,
 	wasAir: boolean, -- the character has been seen off the ground on this jump or drop
+	dt: number, -- the length of the frame before this step
+	walkedOff: number?, -- a jump: the frame that carried the body off its floor before the jump was commanded
+	flat: boolean?, -- a jump near the limit: run flat out (frames came evenly when it was decided); nil: not decided
 	pushed: boolean, -- an up-jump: it has started to push at the ledge's edge (it never waits again)
 	lastPoint: vector?, -- where the track ends: the spot the planner found at the goal
 	anchor: vector?, -- where the character last was a stud from its previous anchor, and when
@@ -111,7 +118,9 @@ local STAND_HOLD = 1.5 -- where the body holds while it rises (0.3 past the plan
 local STAND_UNDER = 1.85 -- and how far under the edge's top its feet are when it moves in.
 local ALIGNED_CLOSE = 0.25 -- a jump that rises in front of a ledge is commanded only this close to its line
 local STAND = 0.5 -- the body still stands with its centre this far past an edge, at every speed (F17)
-local FLAT_FRAME = 0.025 -- a jump near the limit is run flat out when a long frame is at most this (seconds)
+local GROUND_ACCEL = 500 -- studs/s^2: the least the ground changes the body's speed by (F17 saw 500 to 750)
+local EVEN_FRAMES = 8 -- the frames it takes to tell whether frames come evenly
+local EVEN = 1.6 -- they do when the frame only one in ten outlasts is at most this many usual frames
 local STILL: Cmd = { move = vector.zero, jump = false }
 
 local function flat(p: vector): vector
@@ -145,16 +154,41 @@ local function legsOf(points: { vector }): { Leg }
 	return legs
 end
 
--- A long frame as frames usually are lately: 1.25 x the frame that only one in ten of the recent ones outlasts
--- (a rare hitch doesn't count). Before three frames have been seen: 2.5 x the expected frame.
-local function usualFrame(f: Follow): number
+-- The usual frame lately, a long one, and whether frames come evenly. The usual one is the median of the recent
+-- frames. A long one is the frame only one in ten of them outlasts, plus as much again as that lies over the
+-- usual one (and a tenth at least): a rare hitch is in neither. They come evenly when that frame is at most 1.6 x
+-- the usual one. Before three frames have been seen: the expected frame, 2.5 x it, and not evenly.
+local function usualFrames(f: Follow): (number, number, boolean)
 	local n = #f.frames
 	if n < 3 then
-		return 2.5 * f.frame
+		return f.frame, 2.5 * f.frame, false
 	end
 	local sorted = table.clone(f.frames)
 	table.sort(sorted)
-	return 1.25 * sorted[math.ceil(0.9 * n)]
+	local usual, often = sorted[(n + 1) // 2], sorted[math.ceil(0.9 * n)]
+	return usual, math.max(1.1 * often, 2 * often - usual), often <= EVEN * usual
+end
+
+-- The longest and the shortest frame to size a walk for, from the recent frames: a third over the longest seen
+-- (the next long frame may be longer still), never under the expected frame; 0.8 x the shortest.
+local function measure(f: Follow)
+	if #f.frames >= FRAMES_MIN then
+		f.worst = math.max(f.frame, 1.3 * math.max(table.unpack(f.frames)))
+		f.best = math.max(0.004, 0.8 * math.min(table.unpack(f.frames)))
+	elseif #f.frames > 0 then
+		f.worst = math.max(f.worst, math.max(table.unpack(f.frames)))
+	end
+end
+
+-- The fastest the body may be told to walk so that a frame of `span` seconds ends within `room` studs, when it
+-- moves at `now` studs/s. The ground changes its speed at GROUND_ACCEL or more (F17), so slowing down takes
+-- distance too: room = pace x span + (now - pace)^2 / (2 x GROUND_ACCEL).
+local function paced(now: number, room: number, span: number): number
+	if now * span <= room then
+		return room / span
+	end
+	local most = GROUND_ACCEL * span
+	return math.max(0, now - (most - math.sqrt(math.max(0, most * most - 2 * GROUND_ACCEL * (now * span - room)))))
 end
 
 -- A jump the planner put at the limit: its take-off point lies past the floor's edge and its landing point
@@ -190,7 +224,7 @@ local function enter(f: Follow)
 		f.leg = 1
 	else
 		f.phase = "run"
-		f.airT, f.takeoff, f.miss, f.wasAir, f.pushed = 0, nil, nil, false, false
+		f.airT, f.takeoff, f.miss, f.wasAir, f.pushed, f.walkedOff, f.flat = 0, nil, nil, false, false, nil, nil
 	end
 end
 
@@ -224,6 +258,9 @@ function Follow.new(track: Track, m: Mover, opts: Options): Follow
 		speed = nil,
 		miss = nil,
 		wasAir = false,
+		dt = 0,
+		walkedOff = nil,
+		flat = nil,
 		pushed = false,
 		lastPoint = nil,
 		anchor = nil,
@@ -236,6 +273,13 @@ function Follow.new(track: Track, m: Mover, opts: Options): Follow
 		local points = tail.points
 		f.lastPoint = if points then points[#points] else tail.to
 	end
+	-- the newest of the frames seen before the first step: the take-off of a first jump is sized from them
+	local seen = opts.frames or {}
+	for i = math.max(1, #seen - FRAMES + 1), #seen do
+		table.insert(f.frames, seen[i])
+	end
+	f.frameAt = #f.frames
+	measure(f)
 	enter(f)
 	return f
 end
@@ -264,12 +308,12 @@ end
 -- moments stutter, and a take-off can't be placed with frames like that (F17): the drive waits for this.
 function Follow.even(frames: { number }): boolean
 	local n = #frames
-	if n < 8 then
+	if n < EVEN_FRAMES then
 		return false
 	end
-	local last = table.move(frames, n - 7, n, 1, {})
+	local last = table.move(frames, n - EVEN_FRAMES + 1, n, 1, {})
 	table.sort(last)
-	return last[8] <= 1.6 * (last[4] + last[5]) / 2
+	return last[EVEN_FRAMES] <= EVEN * (last[EVEN_FRAMES // 2] + last[EVEN_FRAMES // 2 + 1]) / 2
 end
 
 -- One step along a walk segment: the command, or nil when the segment is done.
@@ -289,6 +333,20 @@ local function walk(f: Follow, obs: Obs): Cmd?
 	if nextLeg == nil and u >= leg.len - REACH then
 		return nil
 	end
+	-- Before a jump, the run-up takes over as soon as one more frame could carry the body to this walk's end (and
+	-- the body is by the jump's line): the run-up's frames are sized for the take-off, a walk's are not, and with
+	-- long frames a fast body would walk through the whole take-off window between two of them.
+	local after = f.track[f.seg + 1]
+	if nextLeg == nil and after and after.kind == "jump" then
+		local from, dir = after.from, after.dir
+		local speed = math.max(vector.magnitude(flat(obs.vel)), f.m.walkSpeed * approach(f.m, after))
+		if from and dir and leg.len - u <= REACH + speed * f.worst then
+			local rel = here - flat(from)
+			if vector.magnitude(rel - dir * vector.dot(rel, dir)) <= (if after.clear then ALIGNED_CLOSE else ALIGNED) then
+				return nil
+			end
+		end
+	end
 	-- aim LOOK ahead on the leg, running on into the next one
 	local along = math.max(u, 0) + LOOK
 	local aim = leg.a + leg.dir * math.min(along, leg.len)
@@ -302,11 +360,8 @@ local function walk(f: Follow, obs: Obs): Cmd?
 			-- a sharp turn: at most a quarter stud a frame
 			mag = math.clamp(0.25 / (f.m.walkSpeed * f.worst), 0.3, 1)
 		end
-	else
-		local after = f.track[f.seg + 1]
-		if after and after.kind ~= "walk" and left < APPROACH then
-			mag = approach(f.m, after)
-		end
+	elseif after and after.kind ~= "walk" and left < APPROACH then
+		mag = approach(f.m, after)
 	end
 	return { move = unit(aim - here) * mag, jump = false }
 end
@@ -321,46 +376,81 @@ local function runUp(f: Follow, s: Segment, obs: Obs): Cmd
 	local lateral = rel - dir * vector.dot(rel, dir)
 	local off = vector.dot(here - flat(s.edge or s.from or obs.pos), dir)
 	if not obs.grounded then
-		-- off the edge: a drop's fall, or a jump that had no time to be commanded
+		-- off the edge: a drop's fall, or a jump that had no time to be commanded (the outcome then says so, and
+		-- on what frame)
 		f.phase = "air"
+		if s.kind == "jump" then
+			f.walkedOff = f.dt
+		end
 		return { move = dir * approach(m, s), jump = false }
 	end
 	f.takeoff, f.speed = off, vector.magnitude(flat(obs.vel))
+	local speed = m.walkSpeed * approach(m, s)
+	local lag = f.opts.lag or 0
+	-- A jump near the limit needs every stud. It keeps the speed the body has and counts from where the centre
+	-- leaves (F17). So, when frames come evenly, its run is flat out, and it is commanded on the first frame from
+	-- which one more long frame (and the lag's) could carry the centre past where it still stands: from `launchAt`
+	-- on. With uneven frames no frame can be relied on to end there: the older sizing below keeps the longest of
+	-- them inside the window, at the price of speed. Which it is, is decided once for a jump, as soon as enough
+	-- frames have been seen (a change of rule on the last studs would cost the take-off its speed).
+	local limitJump = s.kind == "jump" and flatOut(s)
+	local usual, long = 0, 0
+	if limitJump then
+		local even
+		usual, long, even = usualFrames(f)
+		if f.flat == nil and #f.frames >= EVEN_FRAMES then
+			f.flat = even
+		end
+	end
+	local flatly = limitJump and f.flat == true
+	local launchAt = STAND - speed * long * (1 + lag)
 	if vector.magnitude(lateral) > (if s.clear then ALIGNED_CLOSE else ALIGNED) then
-		-- beside the line: go to a point on it a stud behind the take-off first
-		local to = flat(s.from or obs.pos) - dir - here
+		-- beside the line: go to a point on it a stud behind the take-off first; for a jump near the limit (its
+		-- take-off point lies past the edge), a stud behind the edge and where it is commanded from, and the
+		-- distance it takes to be at full speed again
+		local fromOff = vector.dot(flat(s.from or obs.pos) - flat(s.edge or s.from or obs.pos), dir)
+		local behind = fromOff - 1
+		if limitJump then
+			behind = math.min(0, if flatly then launchAt else 0) - 1 - speed * speed / (2 * GROUND_ACCEL)
+		end
+		local to = flat(s.from or obs.pos) + dir * (behind - fromOff) - here
 		return { move = unit(to) * (if vector.magnitude(to) < 1 then 0.5 else 1), jump = false }
 	end
-	local speed = m.walkSpeed * approach(m, s)
 	local steer = unit(dir * 1.5 - lateral)
 	if s.kind == "drop" then
 		return { move = steer * (speed / m.walkSpeed), jump = false }
 	end
-	local lag = f.opts.lag or 0
 	-- A jump keeps the speed the body has (F17). One that still moves away from its landing (it stepped back to
 	-- the take-off) would drift on in the air: it is turned around on the ground first.
-	local turned = vector.dot(flat(obs.vel), dir) >= -1
-	if flatOut(s) then
-		-- A jump near the limit needs every stud. It keeps the speed the body has (on the ground that changes at
-		-- about 600 studs/s^2: a frame walked slowly costs the take-off its speed) and counts from where the
-		-- centre leaves (F17). So with short frames (the bench's Studio: 6 to 11 ms) the run is flat out, and the
-		-- jump is commanded on the first frame from which one more long frame (and the lag's) could carry the
-		-- centre past where it still stands. Longer frames give the speed back within one (a frame of 20 ms: 12
-		-- studs/s), and are sized as below.
-		local long = usualFrame(f)
-		if long <= FLAT_FRAME then
-			if off >= STAND - speed * long * (1 + lag) and turned then
-				f.phase = "launch"
-				f.launchT = f.t
-			end
-			return { move = steer, jump = f.phase == "launch" }
+	local now = vector.dot(flat(obs.vel), dir)
+	local turned = now >= -1
+	if flatly then
+		if off >= launchAt and turned then
+			f.phase = "launch"
+			f.launchT = f.t
+			return { move = steer, jump = true }
 		end
+		-- With frames that carry the body most of the window's width each (a background Studio's), the frame before
+		-- the last ends just short of `launchAt` when it can (sized for a long frame, so it never passes it): the
+		-- last one, at full speed again, then ends deep in the window. It is walked only as slowly as a short frame
+		-- wins back (the ground gives the speed back at 500 studs/s^2 or more). Shorter frames end close enough to
+		-- the edge as they are.
+		local walkAt = speed
+		local room = launchAt - 0.1 * usual * speed - off
+		-- (not when even braking through the whole frame would carry it past that point: it then runs on)
+		local least = now * long - GROUND_ACCEL * long * long / 2
+		if lag == 0 and usual * speed >= 0.75 * STAND and room > 0.25 * usual * speed and least <= room then
+			local slow = paced(now, room, long)
+			if slow < speed and slow >= 0.9 * speed - GROUND_ACCEL * 0.8 * usual then
+				walkAt = slow
+			end
+		end
+		return { move = steer * (walkAt / m.walkSpeed), jump = false }
 	end
 	-- The jump happens `lag` frames after its command: between lagMin and lagMax seconds on. Walk no faster
 	-- than lets one more frame like the longest lately, and that lag after it, keep the centre inside the
-	-- window; command the jump on the first frame from which it happens inside it. The window ends 0.05 short of
-	-- where the body still stands: the walk slows at only about 600 studs/s^2 (from full speed to half takes
-	-- 0.05 studs more than at once).
+	-- window (slowing down takes distance too: `paced`); command the jump on the first frame from which it
+	-- happens inside it. The window ends 0.05 short of where the body still stands.
 	local lagMax, lagMin = lag * f.worst, lag * f.frame * 0.6
 	local tmin, tmax = 0, STAND - 0.05
 	-- An up-jump onto a floor close ahead: the body must leave before it is under that floor or against its
@@ -389,13 +479,18 @@ local function runUp(f: Follow, s: Segment, obs: Obs): Cmd
 		end
 	end
 	local room = math.max(0, tmax - off)
-	local walkAt = math.min(speed, room / (f.worst + lagMax))
-	if off + walkAt * lagMin >= tmin and turned then
+	local span = f.worst + lagMax
+	local walkAt = math.min(speed, paced(math.max(0, now), room, span))
+	-- a body too fast to be kept inside the window even by braking through a long frame jumps now, a little
+	-- before the edge at speed, rather than walk past it (not at a close ledge: it would drift under it)
+	local brake = math.min(now, GROUND_ACCEL * span)
+	local runaway = tmax == STAND - 0.05 and lag == 0 and off + now * span - brake * span + brake * brake / (2 * GROUND_ACCEL) > STAND
+	if (off + walkAt * lagMin >= tmin or runaway) and turned then
 		f.phase = "launch"
 		f.launchT = f.t
 		-- with no lag the jump is now; with one, walk the lag inside the window
-		local now = if lagMax > 0 then math.min(speed, room / lagMax) else speed
-		return { move = steer * (now / m.walkSpeed), jump = true }
+		local during = if lagMax > 0 then math.min(speed, room / lagMax) else speed
+		return { move = steer * (during / m.walkSpeed), jump = true }
 	end
 	if lag == 0 then
 		-- The launch pad: the offsets from which one frame at full speed ends inside the window, whatever
@@ -405,7 +500,7 @@ local function runUp(f: Follow, s: Segment, obs: Obs): Cmd
 		if lo <= hi and off >= lo and off <= hi then
 			walkAt = speed
 		elseif lo <= hi and off < lo then
-			walkAt = math.min(speed, (hi - off) / f.worst)
+			walkAt = math.min(speed, paced(math.max(0, now), hi - off, f.worst))
 		end
 	end
 	return { move = steer * (walkAt / m.walkSpeed), jump = false }
@@ -550,7 +645,11 @@ local function fail(f: Follow, result: "fell" | "stuck" | "died" | "timeout", ob
 			speed = if s.kind == "jump" then f.speed else nil,
 		})
 	end
-	f.out = { result = result, segment = math.min(f.seg, #f.track), at = obs.pos, detail = detail }
+	local walkedOff = if s and s.kind == "jump" and result == "fell" then f.walkedOff else nil
+	if walkedOff then
+		detail ..= string.format("; it walked off the take-off edge before the jump could be commanded (a frame of %d ms)", math.round(walkedOff * 1000))
+	end
+	f.out = { result = result, segment = math.min(f.seg, #f.track), at = obs.pos, detail = detail, walkedOff = walkedOff }
 end
 
 -- The watchers; true when one ended the run.
@@ -579,17 +678,12 @@ function Follow.step(f: Follow, obs: Obs, dt: number): Cmd
 		return STILL
 	end
 	f.t += dt
+	f.dt = dt
 	-- the longest of the last FRAMES frames: on a steady machine nothing is slowed for frames that don't come
 	if dt > 0 then
 		f.frameAt = f.frameAt % FRAMES + 1
 		f.frames[f.frameAt] = dt
-		if #f.frames >= FRAMES_MIN then
-			-- a third over the longest seen: the next long frame may be longer still
-			f.worst = math.max(f.frame, 1.3 * math.max(table.unpack(f.frames)))
-			f.best = math.max(0.004, 0.8 * math.min(table.unpack(f.frames)))
-		else
-			f.worst = math.max(f.worst, dt)
-		end
+		measure(f)
 	end
 	-- standing at the goal counts before any watcher (the goal may be the first thing reached)
 	if f.track[f.seg] ~= nil and watch(f, obs) then

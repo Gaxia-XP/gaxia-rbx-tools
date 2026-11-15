@@ -168,6 +168,11 @@ function Route.moves(
 			end
 			local across = vector.create(L.x - T.x, 0, L.z - T.z)
 			local D = vector.magnitude(across)
+			-- the jump points from its take-off at its landing; with the two at one place (a jump in place), or the
+			-- landing not ahead, toward the landing spot, as Arc flew it
+			local ahead = vector.create(b.pos.x - a.pos.x, 0, b.pos.z - a.pos.z)
+			local far = vector.magnitude(ahead)
+			ahead = if far > 1e-6 then ahead / far else vector.create(1, 0, 0)
 			local tf = e.tf or 0
 			table.insert(track, {
 				kind = e.kind,
@@ -175,7 +180,7 @@ function Route.moves(
 				from = T,
 				to = L,
 				edge = e.e1 or a.pos,
-				dir = if D > 1e-6 then across / D else vector.create(1, 0, 0),
+				dir = if D > 1e-6 and vector.dot(across, ahead) > 0 then across / D else ahead,
 				dh = dh,
 				gap = e.gap,
 				airtime = tf,

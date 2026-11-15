@@ -119,7 +119,7 @@ function Report.followed(
 			band = if mv then mv.band else nil,
 			result = entry.result,
 			miss = if entry.miss then round1(entry.miss) else nil,
-			-- a jump: the centre's offset past the take-off edge when it jumped (the best take-offs are 0 to 0.5, F11)
+			-- a jump: the centre's offset past the take-off edge when it jumped (the body stands to 0.5 past it, F17)
 			takeoff = if entry.takeoff then math.round(entry.takeoff * 100) / 100 else nil,
 			takeoff_speed = if entry.speed then round1(entry.speed) else nil,
 		})
@@ -151,6 +151,14 @@ function Report.followed(
 		at[2],
 		at[3]
 	)
+	-- a jump the body walked off before it could be commanded: a long frame's doing, not the route's
+	local walkedOff = outcome.walkedOff
+	if walkedOff then
+		rep.summary ..= string.format(
+			" It walked off the take-off edge before the jump could be commanded: a frame of %d ms carried it past where it stands.",
+			math.round(walkedOff * 1000)
+		)
+	end
 	rep.failed = {
 		move = if last and last.result ~= "done" then last.move else nil,
 		kind = if mv then mv.kind else nil,
@@ -160,6 +168,7 @@ function Report.followed(
 		at = at,
 		detail = outcome.detail,
 		takeoff = if last and last.takeoff then math.round(last.takeoff * 100) / 100 else nil,
+		walked_off_ms = if walkedOff then math.round(walkedOff * 1000) else nil,
 	}
 	return rep
 end
