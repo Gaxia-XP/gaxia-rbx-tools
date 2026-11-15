@@ -1,0 +1,84 @@
+---
+name: mocking-up-game-ui
+description: "Use when a game UI needs a new look and no design is approved yet: the owner sends a reference screenshot (\"อยากได้ UI ประมาณนี้\", \"UI style like this\"), calls the UI bland or asks for a restyle (\"จืด\", \"แต่ง UI ให้สวย\", \"ออกแบบ UI\"), asks to push a picked concept further (\"อัปเกรดให้สุดกว่านี้\", \"more wow\"), or a new HUD, menu, shop or popup is about to be built in Roblox Studio or another engine. Also for: UI concept, mockup, design gate, option sheet, ทำ mockup."
+---
+
+# Mocking Up Game UI
+
+## Overview
+Show the look before building it. The owner picks from **2–3 HTML mockups of the game's real HUD**, rendered to PNG over a real game screenshot.
+
+Mock up in HTML, not in the engine. HTML draws custom shapes, icons and textures in minutes, with nothing uploaded and nothing changed in the game. A preview built in the engine can only use what is already uploaded, so it comes out as recoloured rectangles: the "bland" restyle owners reject.
+
+**Applies when** the owner asks for a new look, even if an older style was approved last week: the request reopens the gate. The live UI stays untouched until the pick.
+
+**Not for:** a fix inside an approved style (spacing, a broken label, wiring). Build that directly.
+
+## The gate package
+Every round ends by sending exactly this, then waiting for the answer:
+
+1. **Images**, each a 1280×720 PNG with a one-line caption naming it.
+   - First round: 2–3 options, one image each, showing the main HUD with one panel open over it, as the game looks with a menu open.
+   - Upgrade round ("this one, but more"): 3 screens of the picked option: the main HUD, the busiest panel, the peak moment (in play or the result).
+2. **A table**: option or screen · the look in a few words · what moves in the layout.
+3. **Your recommendation**, one line with the reason.
+4. **What a yes commits to**: the images that must be uploaded (count and kinds), which screens are in scope, anything you added that the game doesn't show today, any owner rule the reference breaks and how you kept the rule.
+5. **One question**: which option. On an upgrade round: build it as shown, or adjust.
+
+The PNGs and their HTML sources live together in the project beside earlier mockups (default `docs/ui-concepts/`), lettered on from the last round: after A–C come D, E, F; an upgrade of F is F2. Give the PNG paths in the message, and send the files too when the harness has a file-sending tool.
+
+## Steps
+1. **Collect constraints.** The owner's standing UI rules, the current UI spec (every element and state), and every earlier mockup: note which looks lost. The current style is the one being left, so it is not an option.
+2. **Read the reference as traits**: type, shapes, colour roles, depth, texture, layout, icon treatment. Take traits. The mockup shows this game's own elements, texts, numbers and icons; a feature the game lacks (XP bar, offer banner) stays out. **No reference?** The looks come from the game: each option is a different theme taken from its world or fiction (a lab game's UI as lab paperwork, an obby's stage counter as a checkpoint flag).
+3. **Backdrop.** A real in-game view with the current HUD hidden: `py scripts/backdrop.py shot.png bg.jpg`. Hiding the HUD in Roblox Studio and cropping its overlays: `css-to-roblox.md`.
+4. **Choose options that differ on a named axis**. With a reference: closest to it / keeps today's layout / pushes further. Without one: three different themes. If an option resembles a look that lost before, replace it. If the reference itself resembles a lost look, follow the reference, leave out that look's signature devices, and say so in the table.
+5. **Write each option as one HTML page** sharing one CSS and one JS file. Start from `example/` (copy the folder). Draw only what the engine can build: read `css-to-roblox.md` before using an effect. Recipes: `html-recipes.md`.
+6. **Render**: `py scripts/render.py <folder>` (run `--help` for sizes and transparent output).
+7. **Review loop.** Open every PNG. Write the defect list. Fix, re-render, look again, until the list is empty:
+   - text cut off, or running under a neighbour
+   - an element hidden behind another (a digit under a bar)
+   - the caption covering UI
+   - an edge that almost touches another edge
+   - too small on a phone, which shows the page at half size: text under 28 px or a button under 88 px in the mockup
+   - UI in the bottom corners of an in-play screen (thumbstick, jump button)
+   - an effect the engine can't build
+   - a feature the game doesn't have
+   - a button with a fake reflection, or anything else the owner banned
+8. **Send the gate package.** Build nothing in the game until the owner answers.
+9. **After a yes to the exact screens shown** ("this one, but more" is not that yes): record the pick in the project's UI design doc. Render the kit images from the mockup's own HTML and SVG with `render.py --transparent`: white wherever the engine applies a colour, ink outlines baked into icons. Get the upload OK for that list, then build with the engine's UI skill (Roblox: roblox-mcp:ui-design).
+
+## Making it land (and the recipe for "more")
+A timid restyle changes colours and adds an outline. Each option uses at least four of these levers; an upgrade round adds more and names them in the table.
+
+| Lever | Example |
+|---|---|
+| Hero element | the countdown number three times the size of its label, breaking out of its bar |
+| Layered depth | inner rim + ink outline + hard offset shadow + a coloured echo behind |
+| Break-outs | title plates, badges and icons that cross their container's edge on purpose |
+| Texture | stripes inside bars, halftone fading from a panel corner |
+| Angle | slanted bars, stickers tilted a few degrees, alternating card tilts |
+| Colour roles | one colour per destination or team, kept everywhere it appears |
+| Real data | values the game already has but hides (team score beside the timer); flag each as an addition |
+| World tie-in | a motif from the game's world or fiction repeated in the UI |
+| State coverage | lobby, an open panel, in play, a result banner |
+
+Three options that share one look and differ only in button position count as one option.
+
+## Quick reference
+Paths here are relative to this skill's folder; pass absolute paths on the command line. `py` is the Windows launcher: use `python3` elsewhere. The scripts need Pillow and Chrome, Chromium or Edge.
+
+| Need | Use |
+|---|---|
+| Starting point | copy `example/` (`lobby.html`, `style.css`, `kit.js`, `bg.jpg`; its render is `lobby.jpg`) |
+| Several renders on one labelled sheet | `py scripts/sheet.py out.jpg --row "A ..." a.png --row "B ..." b.png` |
+| Can the engine build it? Fonts, backdrop | `css-to-roblox.md` |
+| Outlined text, gradient text, slanted bars, icons, bursts, render traps | `html-recipes.md` |
+
+## Common mistakes
+| Mistake | Fix |
+|---|---|
+| One option with a yes/no question | A no costs a whole round. Send 2–3. |
+| Sending renders unseen | Defects show only in the PNG. Run the review loop. |
+| A grey or blank backdrop | The UI is judged against the game's colours. Use a real view. |
+| Lorem ipsum, invented features | Real element names, real numbers, real states. |
+| Relative paths after `cd` | Pass absolute paths to the scripts and to the browser. |

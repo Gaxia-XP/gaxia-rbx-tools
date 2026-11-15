@@ -309,7 +309,7 @@ claude plugin validate C:\dev\roblox-mcp
 .mcp.json        plugin MCP servers (started through launch.mjs)
 launch.mjs       installs a server's npm dependencies on first start, then runs it
 agents/          Claude Code subagents
-skills/          Claude Code skills (orchestrator, studio-tools, discipline skills, mesh-modeling, asset-vetting, roblox-dev, setup, blender-modeling)
+skills/          Claude Code skills (orchestrator, studio-tools, discipline skills, mesh-modeling, asset-vetting, roblox-dev, mocking-up-game-ui, setup, blender-modeling)
 server/          MCP server, broker, tool schemas (tools.mjs), action translator (lib/actions.mjs), design board, tests
 plugin/          RobloxMCP.lua (the Studio side), selene config, Luau unit tests and type-check baseline
 blender/         Blender MCP server + add-on

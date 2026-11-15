@@ -17,6 +17,8 @@ Never build UI from your own taste. The look comes from exactly one of these, an
 1. **Web references.** Find 2–4 examples close to the request (the same genre of Roblox game, game UI galleries such as gameuidatabase.com, Dribbble/Behance game UI shots, or a site the user named). `design fetch url=…` saves them and shows them to you. Pick what to borrow: layout, shape language, palette, typography.
 2. **The user's direction.** Draw a quick wireframe with `design sketch shapes=[…]` (boxes + labels at the real aspect ratio, e.g. 1280×720), or a mockup with `design generate` when an image provider is configured, and show it.
 
+For a new look or a restyle of a whole HUD, the session that talks to the user mocks it up first with the `mocking-up-game-ui` skill: 2–3 HTML mockups of the real HUD, and the user picks one.
+
 Then **ask the user to approve** (or pick between two options) before building. Save the decision as the `note` on the reference ("approved: dark glass panels, gold accents"). If the user already gave a clear design (an image, a Figma export, a detailed spec), that is the reference: save it with `design fetch` or note it and continue.
 
 When you can't reach the user (a subagent with a fixed brief), follow the references in the brief exactly and list any choice you had to make yourself in your report.

@@ -1,0 +1,118 @@
+/* Worked example: one option of a HUD mockup (arcade style). Copy this folder, then change tokens,
+   shapes and content. Stage is 1280x720; everything is absolutely placed in px. */
+html, body { margin:0; width:1280px; height:720px; overflow:hidden; background:#222; }
+.stage { position:relative; width:1280px; height:720px; overflow:hidden; }
+/* caption naming the option: put it where no UI sits, and check it after every render */
+.label { position:absolute; right:14px; bottom:10px; font:700 13px/1 Arial, sans-serif; color:#fff;
+  background:rgba(0,0,0,.55); padding:6px 10px; border-radius:6px; letter-spacing:.5px; }
+* { box-sizing:border-box; }
+:root { --ink:#0A1030; --blue:#2F7BFF; --blueL:#8CC4FF; --blueD:#1B45C0; --cyan:#59DBFF; --gold:#FFC93C; --gold2:#FF9A1F;
+  --pink:#FF5FB7; --green:#4FD67A; --red:#FF4438; --violet:#8B5CFF; --orange:#FF8A3C; --navy:#0E1642; --navy2:#17235C; }
+.bg2 { position:absolute; inset:0; background:url(bg.jpg) center/cover; }
+.t { font-family:'Montserrat','Arial Black',sans-serif; font-style:italic; font-weight:900; color:#fff;
+  -webkit-text-stroke:var(--sw,6px) var(--ink); paint-order:stroke fill; line-height:1; white-space:nowrap; }
+
+/* bars and buttons */
+.slab { position:absolute; border-radius:var(--r,12px); background:var(--bgc,var(--blue)); border:3px solid var(--rimc,var(--blueL));
+  outline:4px solid var(--ink); box-shadow:0 7px 0 var(--ink); display:flex; align-items:center; justify-content:center; gap:12px; }
+.dark { --bgc:rgba(10,16,48,.92); --rimc:rgba(120,160,255,.45); }
+.pill { --r:999px; }
+.low { box-shadow:0 4px 0 var(--ink); }
+.sk { transform:skewX(-9deg); }
+.sk > .un { transform:skewX(9deg); display:flex; align-items:center; gap:12px; }
+.stripes::before { content:""; position:absolute; inset:0; border-radius:calc(var(--r,12px) - 3px);
+  background:repeating-linear-gradient(90deg, rgba(255,255,255,.10) 0 16px, transparent 16px 32px); pointer-events:none; }
+.echo { box-shadow:0 7px 0 var(--ink), 9px 15px 0 var(--echo,var(--pink)), 9px 15px 0 4px var(--ink); }
+
+/* gold headline text: ink stroke layer + gradient fill layer */
+.g { position:relative; display:inline-block; font:italic 900 var(--fs,60px)/1 'Montserrat','Arial Black',sans-serif; white-space:nowrap;
+  filter:drop-shadow(0 5px 0 var(--ink)); }
+.g > span { padding:0 .14em 0 .04em; display:block; }
+.g .s { color:var(--ink); -webkit-text-stroke:var(--gs,10px) var(--ink); }
+.g .f { position:absolute; left:0; top:0; background:var(--gf,linear-gradient(#FFF3B0 12%, #FFC93C 50%, #FF9A1F 88%));
+  -webkit-background-clip:text; background-clip:text; color:transparent; }
+
+.coin { width:36px; height:36px; border-radius:50%; background:var(--gold); border:3px solid var(--ink); display:grid; place-items:center;
+  font:italic 900 20px 'Montserrat'; color:var(--ink); flex:none; box-shadow:inset 0 0 0 3px #FFE58A; }
+.coin.big { width:56px; height:56px; font-size:30px; border-width:4px; box-shadow:inset 0 0 0 4px #FFE58A, 0 5px 0 var(--ink); }
+.coin.sm { width:22px; height:22px; font-size:12px; border-width:2px; box-shadow:none; }
+.badge { position:absolute; min-width:32px; height:32px; border-radius:16px; background:var(--red); border:3px solid var(--ink);
+  display:grid; place-items:center; font:italic 900 18px 'Montserrat'; color:#fff; z-index:3; box-shadow:0 3px 0 var(--ink); }
+.key { position:absolute; background:#fff; border:3px solid var(--ink); border-radius:8px; font:italic 900 20px 'Montserrat';
+  color:var(--ink); padding:1px 11px; box-shadow:0 4px 0 var(--ink); }
+i[data-icon] { display:block; line-height:0; flex:none; }
+.glyph { filter:drop-shadow(2.5px 0 0 var(--ink)) drop-shadow(-2.5px 0 0 var(--ink)) drop-shadow(0 2.5px 0 var(--ink)) drop-shadow(0 -2.5px 0 var(--ink)); }
+.plus { position:absolute; width:14px; height:14px; opacity:.55;
+  background:linear-gradient(#9FC3FF,#9FC3FF) center/100% 3px no-repeat, linear-gradient(#9FC3FF,#9FC3FF) center/3px 100% no-repeat; }
+
+/* sticker nav */
+.nav { position:absolute; left:0; right:0; bottom:10px; display:flex; justify-content:center; gap:34px; }
+.navi { position:relative; width:158px; display:flex; flex-direction:column; align-items:center; }
+.burst { position:relative; width:118px; height:118px; filter:drop-shadow(0 6px 0 var(--ink)); transform:rotate(var(--rot,-5deg)); }
+.burst > b { position:absolute; display:block; }
+.burst > .b0 { inset:0; background:var(--ink); }
+.burst > .b1 { inset:5px; background:#fff; }
+.burst > .b2 { inset:11px; background:var(--c); }
+.burst > .b3 { inset:11px; background-image:radial-gradient(rgba(255,255,255,.5) 30%, transparent 32%); background-size:8px 8px;
+  -webkit-mask:linear-gradient(330deg,#000,transparent 55%); mask:linear-gradient(330deg,#000,transparent 55%); }
+.burst > i { position:absolute; left:50%; top:50%; transform:translate(-50%,-52%) rotate(calc(var(--rot,-5deg) * -1.6)); }
+.tab { position:relative; margin-top:-16px; height:34px; padding:0 16px; border-radius:8px; background:var(--ink); border:3px solid var(--c);
+  transform:skewX(-9deg); display:grid; place-items:center; z-index:2; box-shadow:0 4px 0 var(--ink); }
+.tab span { font:italic 900 19px 'Montserrat'; color:#fff; transform:skewX(9deg); white-space:nowrap; }
+
+/* panels */
+.panel { position:absolute; border-radius:18px; background:rgba(10,16,48,.93); border:3px solid rgba(120,160,255,.5);
+  outline:4px solid var(--ink); box-shadow:0 8px 0 var(--ink); }
+.panel > .ht { position:absolute; inset:0; border-radius:15px; background-image:radial-gradient(rgba(120,170,255,.4) 30%, transparent 32%);
+  background-size:9px 9px; -webkit-mask:linear-gradient(315deg,#000,transparent 42%); mask:linear-gradient(315deg,#000,transparent 42%); }
+.plate { position:absolute; left:18px; top:-24px; height:46px; padding:0 20px; --r:10px; --bgc:var(--pc,var(--gold)); --rimc:rgba(255,255,255,.7); }
+.plate .un { font:italic 900 24px 'Montserrat'; color:var(--ink); white-space:nowrap; }
+.x { right:-13px; top:-13px; width:42px; height:42px; --bgc:var(--red); --rimc:#FFB3AD; --r:11px; box-shadow:0 4px 0 var(--ink); transform:rotate(6deg); }
+
+/* quest rows */
+.qc { position:relative; margin:0 14px 10px; height:68px; border-radius:12px; background:var(--navy2); border:2px solid #2C3F96;
+  display:flex; align-items:center; gap:11px; padding:0 12px 0 10px; }
+.qc .ic { width:44px; height:44px; border-radius:11px; border:3px solid var(--ink); display:grid; place-items:center; flex:none;
+  transform:rotate(-6deg); box-shadow:0 3px 0 var(--ink); background:var(--c); }
+.qc .ic img { width:30px; }
+.qc .mid { flex:1; min-width:0; }
+.qt { font:italic 800 15px 'Montserrat'; color:#fff; white-space:nowrap; }
+.qt b { color:var(--cyan); font-weight:800; }
+.bar { height:16px; margin-top:7px; border-radius:8px; background:#060A22; border:2px solid var(--ink); overflow:hidden; }
+.bar i { display:block; height:100%; border-radius:6px; background:repeating-linear-gradient(115deg, #59DBFF 0 9px, #9BEBFF 9px 18px); }
+.bl { display:flex; align-items:center; gap:8px; margin-top:6px; }
+.bl .bar { flex:1; margin-top:0; }
+.bl b { font:italic 900 14px 'Montserrat'; color:var(--cyan); }
+.rw { display:flex; align-items:center; gap:4px; font:italic 900 18px 'Montserrat'; color:var(--gold); flex:none; }
+.qc.done { background:#11403C; border-color:var(--green); }
+.claim { position:relative; height:28px; margin-top:5px; --bgc:var(--green); --rimc:#C8F7D6; --r:8px; box-shadow:0 4px 0 var(--ink); outline-width:3px; }
+
+/* skill cards */
+.cards { position:absolute; left:0; right:0; display:flex; justify-content:center; gap:22px; }
+.card { position:relative; width:142px; height:196px; border-radius:14px; background:var(--c); border:3px solid rgba(255,255,255,.6);
+  outline:4px solid var(--ink); box-shadow:0 8px 0 var(--ink); transform:rotate(var(--rot,0deg)); }
+.card .ht { position:absolute; inset:0; border-radius:11px; background-image:radial-gradient(rgba(255,255,255,.45) 30%, transparent 32%);
+  background-size:8px 8px; -webkit-mask:linear-gradient(0deg,#000,transparent 60%); mask:linear-gradient(0deg,#000,transparent 60%); }
+.card .gl { position:absolute; left:50%; top:10px; width:108px; transform:translateX(-50%) rotate(-5deg); }
+.card .no { position:absolute; left:-11px; top:-11px; width:36px; height:36px; border-radius:10px; background:var(--ink); border:3px solid #fff;
+  color:#fff; font:italic 900 19px 'Montserrat'; display:grid; place-items:center; transform:rotate(-9deg); z-index:3; }
+.card .nm { position:absolute; left:-7px; right:-7px; bottom:14px; height:38px; background:var(--ink); border:3px solid #fff; transform:skewX(-9deg);
+  border-radius:8px; display:grid; place-items:center; }
+.card .nm span { font:italic 900 16px 'Montserrat'; color:#fff; transform:skewX(9deg); white-space:nowrap; }
+.card.eq { transform:translateY(-24px) rotate(-3deg) scale(1.08); border-color:var(--gold); box-shadow:0 8px 0 var(--ink), 0 0 0 9px var(--gold), 0 0 0 13px var(--ink), 0 21px 0 9px var(--ink); z-index:4; }
+.ribbon { position:absolute; right:-26px; top:-20px; height:30px; padding:0 12px; --bgc:var(--gold); --rimc:#FFF0B0; --r:7px; transform:rotate(9deg);
+  box-shadow:0 4px 0 var(--ink); outline-width:3px; z-index:5; }
+.ribbon span { font:italic 900 15px 'Montserrat'; color:var(--ink); }
+.card.lock { --c:#2A3260; border-color:rgba(160,175,230,.45); }
+.card.lock .gl { opacity:.28; filter:grayscale(1); }
+.card.lock .lk { position:absolute; left:50%; top:34px; transform:translateX(-50%) rotate(-6deg); }
+.price { position:absolute; left:50%; top:104px; transform:translateX(-50%) rotate(-5deg); height:34px; padding:0 12px 0 6px; --bgc:var(--gold); --rimc:#FFF0B0;
+  --r:9px; gap:6px; box-shadow:0 4px 0 var(--ink); outline-width:3px; white-space:nowrap; z-index:3; }
+.price span { font:italic 900 18px 'Montserrat'; color:var(--ink); }
+.passive { position:absolute; right:-18px; top:86px; height:26px; padding:0 9px; --bgc:#fff; --rimc:#fff; --r:6px; transform:rotate(9deg); box-shadow:0 3px 0 var(--ink);
+  outline-width:3px; z-index:3; }
+.passive span { font:italic 900 13px 'Montserrat'; color:var(--ink); }
+
+/* confetti blocks (results) */
+.cf { position:absolute; border:3px solid var(--ink); border-radius:4px; box-shadow:0 4px 0 var(--ink); }
+.label { z-index:20; }
