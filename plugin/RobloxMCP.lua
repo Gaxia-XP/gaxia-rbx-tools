@@ -2791,7 +2791,7 @@ end
 -- quarter studs), the first point with floor to stand on (and a little behind it) and a column the body's
 -- height up to the ledge's top, `clear` to each side, free of anything. A body with any part under a ledge
 -- doesn't rise at all (F16), so the column is square: the body may stand there turned any way.
-local function takeoff(world: World, m: Mover, a: Spot, e2: vector, u: vector, top: number, start: number, clear: number): vector?
+local function clearPoint(world: World, m: Mover, a: Spot, e2: vector, u: vector, top: number, start: number, clear: number): vector?
 	local lo, hi = a.pos.y + m.bodyBottom, math.max(top, a.pos.y + m.bodyHeight)
 	for k = 0, 8 do
 		local p = e2 - u * (start + 0.25 * k)
@@ -2846,19 +2846,15 @@ local function attempt(
 		shape, thick = Arc.ledge(world, e2, u, b.pos.y, a.pos.y)
 		bonus = Physics.ledgeBonus(m, shape :: Physics.Ledge, thick)
 	end
-	-- A close up-jump rises in front of the ledge: it leaves from a point clear of the ledge on every side. An
-	-- edge that isn't climbed is jumped at from a step back (F15); with no such point it is reached only to
-	-- the apex.
+	-- A close edge that isn't climbed is jumped at from a step back, clear of it on every side (F15); with no
+	-- such point it is reached only to the apex. (The other close up-jumps get their clear take-off point
+	-- when a route uses them: Arc.takeoff.)
 	local half = m.bodyWidth / 2 + 0.05
 	local clearAt: vector? = nil
-	if dh > m.stepHeight and close then
-		if shape == "other" then
-			clearAt = takeoff(world, m, a, e2, u, b.pos.y, Physics.LEDGE_STAND, Physics.LEDGE_STAND_CLEAR)
-			if clearAt == nil then
-				bonus = 0
-			end
-		else
-			clearAt = takeoff(world, m, a, e2, u, b.pos.y, half + 0.05, half)
+	if shape == "other" and dh > m.stepHeight and close then
+		clearAt = clearPoint(world, m, a, e2, u, b.pos.y, Physics.LEDGE_STAND, Physics.LEDGE_STAND_CLEAR)
+		if clearAt == nil then
+			bonus = 0
 		end
 	end
 	local realRise = Physics.realRise(m, v0, bonus)
@@ -2872,6 +2868,11 @@ local function attempt(
 	end
 	local tf = Physics.airtime(m, dh, v0) or v0 / m.gravity
 	local T: vector = clearAt or firstClear(world, m, { e1 - u * 0.25, e1 - u * half }, a.pos, a.pos.y)
+	if clearAt == nil and T == a.pos and dh > m.stepHeight and close then
+		-- neither point by the edge is clear (the ledge hangs low over the take-off floor): the nearest point back
+		-- along the jump that is, not the spot itself, which may lie far back and make the jump look like a long one
+		T = clearPoint(world, m, a, e2, u, b.pos.y, half + 0.05, half) or T
+	end
 	local L = firstClear(world, m, { e2 + u * 0.75, e2 + u * half }, b.pos, b.pos.y)
 	local D = vector.magnitude(Geometry.flat(L - T))
 	if D / tf > m.walkSpeed then
@@ -3170,12 +3171,26 @@ function Arc.check(world: World, m: Mover, scan: Scan, edge: Edge, floorOk: ((Re
 		ledge = try.ledge,
 		bonus = bonus,
 		clear = if try.clear then true else nil,
+		e2 = e2,
 		T = try.T or a.pos,
 		L = L,
 		e1 = e1,
 		tf = tf,
 	}
 	return out, nil
+end
+
+-- The take-off point of a verified close up-jump, for a route that uses it: clear of the ledge on every side
+-- (a body with any part under a ledge doesn't rise, F16). nil when the jump isn't one that rises in front of
+-- its ledge, when the check already chose its point (an edge that isn't climbed), or when there is no such
+-- point (the jump then leaves from the edge's own T).
+function Arc.takeoff(world: World, m: Mover, a: Spot, b: Spot, edge: Edge): vector?
+	local e2 = edge.e2
+	if edge.kind ~= "jump" or edge.clear or e2 == nil or (edge.dh or 0) <= m.stepHeight or (edge.gap or math.huge) > Physics.LEDGE_CLOSE then
+		return nil
+	end
+	local half = m.bodyWidth / 2 + 0.05
+	return clearPoint(world, m, a, e2, (toward(a, b)), b.pos.y, half + 0.05, half)
 end
 
 return Arc
@@ -3401,7 +3416,8 @@ export type Edge = {
 	profile: number?, -- the horizontal profile that cleared: 1 constant speed, 2-5 a speed window (Arc)
 	ledge: Physics.Ledge?, -- a jump above the apex: the landing edge's shape, and its bonus over the apex (F15)
 	bonus: number?,
-	clear: boolean?, -- a close up-jump: T is clear of the ledge on every side (the follower takes off there)
+	clear: boolean?, -- a close up-jump at an edge that isn't climbed: T is clear of the ledge on every side
+	e2: vector?, -- a verified jump or drop: the point on the landing floor's edge it arrives over
 	T: vector?, -- a verified jump or drop: the take-off and landing points (the body's centre, at floor height),
 	L: vector?, -- the point on the take-off floor's edge it leaves from, and its time in the air
 	e1: vector?,
@@ -5404,6 +5420,12 @@ function Route.moves(
 				to_at = at(b.pos),
 			})
 			local T, L = e.T or a.pos, e.L or b.pos
+			-- a close up-jump leaves from a point clear of its ledge on every side
+			local clear = e.clear
+			local front = Arc.takeoff(world, m, a, b, e)
+			if front then
+				T, clear = front, true
+			end
 			local across = vector.create(L.x - T.x, 0, L.z - T.z)
 			local D = vector.magnitude(across)
 			local tf = e.tf or 0
@@ -5420,7 +5442,7 @@ function Route.moves(
 				speed = if tf > 0 then D / tf else 0,
 				cap = e.cap,
 				ledge = e.ledge,
-				clear = e.clear,
+				clear = clear,
 			})
 		end
 	end

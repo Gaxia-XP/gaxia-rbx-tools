@@ -388,12 +388,15 @@ do
 		w2:add({ path = "Workspace.Obby.Floor", center = v(0, 0, 0), size = v(30, 1, 6) })
 		w2:add({ path = "Workspace.Obby.B", center = v(4, 0.5 + dh - 0.5, 0), size = v(6, 1, 6) })
 		local s2 = Surfaces.scan(w2, r15, { min = v(-14, -40, -8), max = v(30, 40, 8), cell = 1 }, always)
-		return Arc.check(w2, r15, s2, { from = nearest(s2, v(-0.5, 0.5, 0.5)).id, to = nearest(s2, v(1.5, 0.5 + dh, 0.5)).id, kind = "jump", cost = 0, verified = false })
+		local a2, b2 = nearest(s2, v(-0.5, 0.5, 0.5)), nearest(s2, v(1.5, 0.5 + dh, 0.5))
+		local e, why = Arc.check(w2, r15, s2, { from = a2.id, to = b2.id, kind = "jump", cost = 0, verified = false })
+		-- the take-off point clear of the ledge is found for the jumps of a route, not for every candidate
+		return e, why, e and Arc.takeoff(w2, r15, a2, b2, e)
 	end
-	local e2, why2 = floating(10)
+	local e2, why2, at2 = floating(10)
 	check("a thin slab 10 over the floor it is jumped from: made, a thin slab's ledge", e2 ~= nil and e2.ledge == "thin", e2 and e2.ledge or (why2 and why2.kind))
 	check("... its take-off edge is under the slab's face, the gap 0", e2 ~= nil and e2.e1 ~= nil and near(e2.e1.x, 1, 0.06) and near(e2.gap, 0, 0.01), e2 and `{e2.e1} {e2.gap}`)
-	check("... and the take-off point is half the body and 0.1 before the face", e2 ~= nil and e2.T ~= nil and near(e2.T.x, 1 - 1.155, 0.06) and e2.clear == true, e2 and e2.T)
+	check("... and the route's take-off point is half the body and 0.1 before the face", at2 ~= nil and near(at2.x, 1 - 1.155, 0.06), at2)
 	e2, why2 = floating(5)
 	check("the same 5 up (under the apex): the edge is the face too", e2 ~= nil and e2.e1 ~= nil and near(e2.e1.x, 1, 0.06) and e2.ledge == nil, e2 and `{e2.e1} {e2.ledge}` or (why2 and why2.kind))
 end
@@ -409,13 +412,14 @@ do
 		w2:add({ path = "Workspace.Obby.B", center = v(4, 0.5 + dh - th / 2, 0), size = v(6, th, 6) })
 		local s2 = Surfaces.scan(w2, r15, { min = v(-14, -40, -8), max = v(30, 40, 8), cell = 1 }, always)
 		local a2, b2 = nearest(s2, v(-0.5, 0.5, -1.5)), nearest(s2, v(1.5, 0.5 + dh, 1.5))
-		return Arc.check(w2, r15, s2, { from = a2.id, to = b2.id, kind = "jump", cost = 0, verified = false })
+		local e, why = Arc.check(w2, r15, s2, { from = a2.id, to = b2.id, kind = "jump", cost = 0, verified = false })
+		return e, why, e and Arc.takeoff(w2, r15, a2, b2, e)
 	end
 	local half = r15.bodyWidth / 2 + 0.05
-	local e2, why2 = diagonal(5, 1)
+	local e2, why2, at2 = diagonal(5, 1)
 	check("a diagonal jump at a slab 5 over the floor: made", e2 ~= nil and e2.T ~= nil, why2 and why2.kind)
-	check("... its take-off point's box ends before the slab's face", e2 ~= nil and e2.T ~= nil and e2.T.x + half <= 1.001, e2 and e2.T)
-	check("... and the edge says the follower takes off there", e2 ~= nil and e2.clear == true, e2 and e2.clear)
+	check("... the route's take-off point's box ends before the slab's face", at2 ~= nil and at2.x + half <= 1.001, at2)
+	check("... and the check itself doesn't look for it (it is found for a route's jumps)", e2 ~= nil and e2.clear == nil, e2 and e2.clear)
 	e2, why2 = diagonal(8, 2)
 	check("a diagonal jump at a slab 2 thick 8 up: the take-off keeps 1.75 clear of it", e2 ~= nil and e2.T ~= nil and e2.clear == true and e2.T.x + 1.75 <= 1.001, e2 and e2.T or (why2 and why2.kind))
 end

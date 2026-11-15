@@ -666,6 +666,7 @@ do
 	check("a thin slab 10.5 up, next to the floor: reachable", res.reachable, show(res))
 	check("... its jump is a thin slab's ledge, 98% of the 10.7 it is climbed to", jump ~= nil and jump.ledge == "thin" and jump.percent == 98, jump and `{jump.ledge} {jump.percent}`)
 	check("... and the track tells the follower", seg ~= nil and seg.ledge == "thin", seg and seg.ledge)
+	check("... with a take-off point clear of the slab (its box ends before the face at x = 1)", seg ~= nil and seg.clear == true and seg.from ~= nil and seg.from.x + r15.bodyWidth / 2 + 0.05 <= 1.001, seg and `{seg.clear} {seg.from}`)
 	res = ledgePlan(1, 11, 1)
 	check("a thin slab 11 up: not reachable, 10.7 is the highest", not res.reachable and has(res.summary, "11.0 studs up, the highest ledge is 10.7 (a thin slab, climbed by its edge)"), show(res))
 	res, jump = ledgePlan(3, 10, 1)

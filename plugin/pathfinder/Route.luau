@@ -160,6 +160,12 @@ function Route.moves(
 				to_at = at(b.pos),
 			})
 			local T, L = e.T or a.pos, e.L or b.pos
+			-- a close up-jump leaves from a point clear of its ledge on every side
+			local clear = e.clear
+			local front = Arc.takeoff(world, m, a, b, e)
+			if front then
+				T, clear = front, true
+			end
 			local across = vector.create(L.x - T.x, 0, L.z - T.z)
 			local D = vector.magnitude(across)
 			local tf = e.tf or 0
@@ -176,7 +182,7 @@ function Route.moves(
 				speed = if tf > 0 then D / tf else 0,
 				cap = e.cap,
 				ledge = e.ledge,
-				clear = e.clear,
+				clear = clear,
 			})
 		end
 	end
