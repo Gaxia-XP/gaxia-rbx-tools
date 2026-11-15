@@ -1,6 +1,13 @@
-# Roblox MCP (v7.16.2)
+# Roblox MCP (v7.16.3)
 
 🇬🇧 [English README](README.md)
+
+### v7.16.3 — agent ที่เหลือเปิดไฟล์อ้างอิงของ skill ได้
+
+- **`roblox-designer`, `roblox-animator`, `roblox-ui`, `roblox-scripter` ได้เครื่องมือ `Read` (#147):** skill ที่ agent เหล่านี้โหลดมาชี้ไปที่ไฟล์ของตัวเอง เช่น คู่มือสไตล์ และ `references/performance.md` แต่ agent ไม่มี `Read` จึงเปิดไฟล์ไม่ได้ รุ่นนี้เพิ่ม `Read` ในรายการเครื่องมือ แบบเดียวกับ `roblox-fx` ใน v7.16.2
+- **เนื้อหา agent (#147):** เพิ่มหนึ่งประโยคต่อตัว บอกให้เปิดไฟล์ที่ skill ชี้ไป ใต้ base directory ของ skill นั้น
+- **`roblox-tester` ไม่เปลี่ยน:** skill เดียวของมันไม่มีไฟล์ประกอบ
+- **อัปเดตจาก v7.16.2:** เปลี่ยนเฉพาะไฟล์ agent กับเลขเวอร์ชัน ไม่ต้องติดตั้ง Studio plugin หรือ add-on ของ Blender ใหม่
 
 ### v7.16.2 — agent `roblox-fx` เปิดไฟล์อ้างอิงของ skill ได้
 

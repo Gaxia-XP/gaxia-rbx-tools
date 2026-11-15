@@ -46,7 +46,7 @@ import { runKitAudit } from "./lib/kit-audit.mjs";
 import { runScriptLint } from "./lib/luau-lint.mjs";
 import { studioPlaceName, resolveCaptureTarget, captureWarning } from "./lib/screenshot-target.mjs";
 
-const SERVER_VERSION = "7.16.2";
+const SERVER_VERSION = "7.16.3";
 
 // ---------------------------------------------------------------------------
 // HTTP bridge (Roblox plugin talks to this)
