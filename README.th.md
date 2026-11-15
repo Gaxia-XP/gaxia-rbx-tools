@@ -1,6 +1,12 @@
-# Roblox MCP (v7.16.1)
+# Roblox MCP (v7.16.2)
 
 🇬🇧 [English README](README.md)
+
+### v7.16.2 — agent `roblox-fx` เปิดไฟล์อ้างอิงของ skill ได้
+
+- **`roblox-fx` ได้เครื่องมือ `Read` (#144):** skill `audio-vfx` ชี้ไปที่ `references/style-pixel.md` และ `references/style-anime.md` แต่ agent ตัวนี้ไม่มี `Read` จึงเปิดไฟล์ไม่ได้ รุ่นนี้เพิ่ม `Read` ในรายการเครื่องมือ แบบเดียวกับ `roblox-builder`
+- **ขั้น Cue sheet (#144):** บอกให้เปิดไฟล์สไตล์ที่ตรงกับงานก่อน เมื่อเป็นเกมแนว pixel หรือ retro หรือเอฟเฟกต์ต่อสู้แนวอนิเมะ
+- **อัปเดตจาก v7.16.1:** เปลี่ยนเฉพาะไฟล์ agent กับเลขเวอร์ชัน ไม่ต้องติดตั้ง Studio plugin หรือ add-on ของ Blender ใหม่
 
 ### v7.16.1 — skill `audio-vfx`: คู่มือเอฟเฟกต์ต่อสู้แนวอนิเมะ
 
