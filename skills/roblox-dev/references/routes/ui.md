@@ -15,6 +15,7 @@ Usually known already (don't ask):
 ## Route deeper
 | The work is | Load | Read |
 |---|---|---|
+| A new look or a restyle, before anything is built (a reference screenshot, "bland", "more wow") | `roblox-mcp:mocking-up-game-ui` | — |
 | New GUI or restyle with a StyleSheet | `roblox-mcp:ui-design` | `gameplay-and-ui.md` (HUD), `quality-gates.md` (UI inset) |
 | Quick kit GUI (signs, nameplates, simple bars) | `roblox-mcp:ui-kit` (only if the installed plugin lists it; else ui-design) | — |
 | Phone, tablet or VR layout check | `rbx-device-simulator-lua` | `roblox-official-skills.md` (device layouts) |
