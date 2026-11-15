@@ -1026,3 +1026,6 @@ themselves is in `ugc-items.md`.
   - Review the whole set in one sheet, and each badge at ~150 px on light and dark backgrounds.
   - Put frame decoration (snow, bulbs) on the rim. A snow cap inside the disc sat behind tall symbols and read as torn paper.
   - Give each tier its own silhouette, not just a new number: trophy "1", trophy "10" in a laurel, crown "50".
+  - Draw an in-game object from its approved mockup or model, never from its name.
+    - The first Tower Top (a thick striped column with clouds) read as a lighthouse, and the owner sent it back.
+    - The redraw from the tower mockup (look A: thin candy cane pole, disc platforms round it, gold star) passed.
