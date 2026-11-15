@@ -8,8 +8,8 @@
 //   '{"cases":[{"gap":1,"th":1,"h":10},{"gap":1,"th":0,"h":9,"under":true}],"tries":2}'
 // With --follow: the real follower on the same ledges. The ledges are built in Edit under Workspace.PF_Ledge
 // (each case a folder with a Start and a Goal pad), `playtest walk` runs every case `runs` times (default 3)
-// with the plan made at JumpPower `plan_power` (default 65: the planner then allows ledges to 14 studs)
-// while the character keeps its own numbers, and the folder is removed again.
+// with the plan made at JumpPower `plan_power` (default 65: the planner then allows ledges to 14 studs; 0: the
+// planner's own numbers) while the character keeps its own numbers, and the folder is removed again.
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -35,7 +35,7 @@ const withArgs = (file, args) => {
   if (!line.test(text)) throw new Error(`${file}: no ARGS line`);
   return text.replace(line, () => `local ARGS: { [string]: any } = ${lua(args)}`);
 };
-const label = (c) => `gap ${c.gap} ${c.th > 0 ? `slab ${c.th}` : "solid"}${c.under ? " over the floor" : ""} h ${c.h}`;
+const label = (c) => `gap ${c.gap} ${c.th > 0 ? `slab ${c.th}` : "solid"}${c.air !== undefined ? ` air ${c.air}` : ""}${c.under ? " over the floor" : ""} h ${c.h}`;
 
 const FOLLOW_BUILD = `
 local ARGS = __ARGS__
@@ -69,6 +69,10 @@ for i, c in ARGS.cases do
 	end
 	local thick = if c.th > 0 then c.th else c.h + 4
 	part(f, "B", Vector3.new(c.gap + 5, TOP + c.h - thick / 2, z), Vector3.new(10, thick, 8))
+	if c.air then
+		local tall = c.h - thick - c.air + 4
+		part(f, "U", Vector3.new(c.gap + 5, TOP - 4 + tall / 2, z), Vector3.new(10, tall, 8))
+	end
 	part(f, "Start", Vector3.new(-4, TOP + 0.1, z), Vector3.new(4, 0.2, 4), true)
 	part(f, "Goal", Vector3.new(c.gap + 5, TOP + c.h + 0.1, z), Vector3.new(4, 0.2, 4), true)
 end
@@ -114,7 +118,7 @@ try {
       const list = [];
       spec.cases.forEach((c, i) => {
         const base = `Workspace.PF_Ledge.L${i + 1}`;
-        for (let k = 0; k < runs; k++) list.push({ goal: `${base}.Goal`, start: `${base}.Start`, course: base, timeout: 12, agent: {}, plan_agent: { jump_power: power } });
+        for (let k = 0; k < runs; k++) list.push({ goal: `${base}.Goal`, start: `${base}.Start`, course: base, timeout: 12, agent: {}, ...(power > 0 ? { plan_agent: { jump_power: power } } : {}) });
       });
       const res = await bench.call("playtest", { action: "walk", goal: list[0].goal, runs: list }, (list.length * 60 + 80) * 1000);
       if (res.error || !Array.isArray(res.runs)) {

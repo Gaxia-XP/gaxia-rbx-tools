@@ -1,7 +1,7 @@
 -- F15 (the highest ledge reached by climbing its edge) (pathfinding M2a, after the final bench).
 -- `playtest run` on PF-Bench: ledge-track.luau as `code`, this file as client_code, client_timeout 100,
 -- timeout 130. ledge.mjs writes the ARGS line into both files and runs the pair.
--- ARGS: cases = { { gap, th, h, under?, push?, dist? } } (the track's lanes, at most 14 a run; a case's own
+-- ARGS: cases = { { gap, th, h, under?, air?, push?, dist? } } (the track's lanes, at most 14 a run; a case's own
 -- push or dist replaces the run's), and optionally
 --   tries      tries a case (2);
 --   dist       the centre's distance before the ledge's face at the jump (1.12, where F14 saw the climb start);

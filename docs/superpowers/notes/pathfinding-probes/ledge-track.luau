@@ -5,7 +5,8 @@
 --   A     the take-off floor, 12 x 1 x 8, top at y = 600, far edge at x = 0 (with `under`: 30 long, so it
 --         runs on under the ledge and there is no pit);
 --   B     the ledge, 10 long: its face at x = gap, its top `h` over the take-off floor, `th` studs thick
---         (th = 0: solid, down to 4 under the take-off floor);
+--         (th = 0: solid, down to 4 under the take-off floor); with `air`, a solid block of the same footprint
+--         lies that far under the slab (U), down to 4 under the take-off floor;
 --   Net   a floor 8 under the take-off floor that catches a fall.
 local ARGS: { [string]: any } = { cases = { { gap = 1, th = 1, h = 10 } } }
 
@@ -33,6 +34,10 @@ for i, c in ARGS.cases do
 	end
 	local thick = if c.th > 0 then c.th else c.h + 4
 	part("B" .. i, Vector3.new(c.gap + 5, TOP + c.h - thick / 2, z), Vector3.new(10, thick, 8))
+	if c.air then
+		local tall = c.h - thick - c.air + 4
+		part("U" .. i, Vector3.new(c.gap + 5, TOP - 4 + tall / 2, z), Vector3.new(10, tall, 8))
+	end
 	part("Net" .. i, Vector3.new(3, TOP - 8.5, z), Vector3.new(40, 1, 12))
 end
 folder:SetAttribute("Cases", #ARGS.cases)
