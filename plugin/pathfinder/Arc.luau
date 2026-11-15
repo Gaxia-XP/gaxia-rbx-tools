@@ -35,7 +35,7 @@ export type Why = {
 
 local ARC_DT = 0.02
 local LEDGE_INSET = 0.35 -- behind the landing edge's face: where the column under it is read
-local LEDGE_PROBE = vector.create(0.6, 0.05, 0.6)
+local LEDGE_PROBE = vector.create(0.6, 0.02, 0.6)
 local LEDGE_DEPTH = 6 -- how far under the top the column is read (a climb's scan reaches about 4.8, F15)
 local EDGE_STEP = 0.25
 local EDGE_BISECT = 0.05
@@ -137,7 +137,7 @@ local function airBetween(world: World, c: vector, top: number, d0: number, d1: 
 end
 
 -- The shape of the landing edge e2 (its top at `top`), jumped at along u from a floor at `floor` (F15), and
--- a thin slab's thickness (to 0.05, never more than it is). The column just behind the face is read from the
+-- a thin slab's thickness (to 0.01). The column just behind the face is read from the
 -- top down to the take-off floor, at most LEDGE_DEPTH:
 --   thin   solid for at most LEDGE_THIN_MAX, then nothing but air;
 --   wall   solid for LEDGE_WALL_MIN or more, and nothing but air under its first air;
@@ -151,7 +151,7 @@ function Arc.ledge(world: World, e2: vector, u: vector, top: number, floor: numb
 	end
 	if not solidAt(world, c, top, thinMax + 0.05) then
 		local lo, hi = 0.05, thinMax + 0.05
-		while hi - lo > 0.05 do
+		while hi - lo > 0.02 do
 			local mid = (lo + hi) / 2
 			if solidAt(world, c, top, mid) then
 				lo = mid

@@ -16,7 +16,9 @@ local AssetService = game:GetService("AssetService")
 -- R15, from the facts note
 local OVERHANG16 = 2.58 -- F11: edge overhang at WalkSpeed 16
 local OVERHANG24 = 4.50 -- F11: at WalkSpeed 24; linear in WalkSpeed, never below 0
-local LEDGE = 1.8 -- F11: highest ledge landed above the apex
+local LEDGE = 1.8 -- F11, F15: the highest wall (solid, or a slab 2.75 thick or more) got over, above the apex
+local LEDGE_THIN = 2.5 -- F15: a slab to 1.2 thick, climbed by its edge: above the apex, plus its thickness
+local LEDGE_OTHER = 1.2 -- F15: any other edge (a slab 1.2 to 2.75 thick), jumped at from a step back
 local STEP = 2.0 -- F4: highest step walked
 local WALKSLOPE = 65 -- F4: steepest slope walked
 
@@ -73,6 +75,8 @@ local function numbers(agent)
 		end,
 		rise = rise,
 		realRise = rise + LEDGE,
+		thinRise = rise + LEDGE_THIN + 1, -- the courses' slabs are 1 thick
+		otherRise = rise + LEDGE_OTHER,
 	}
 end
 local N0 = numbers(nil)
@@ -226,20 +230,32 @@ for _, v in {
 	end
 end
 
--- 3. step-ups (a gap of 1) and a drop onto a narrow platform
-for _, pct in { 70, 90, 100, 110 } do
-	local dh = N0.realRise * pct / 100
-	if pct == 100 then
-		dh -= 0.01 -- part positions are float32: right at the limit, not a hair over it
+-- 3. step-ups (a gap of 1) by the ledge's shape (F15), each against its own limit: a slab 1 thick (climbed by
+-- its edge), a wall (solid, down to 4 under the take-off floor) and a slab 2 thick (jumped at from a step
+-- back); and a drop onto a narrow platform
+for _, shape in { { "step", N0.thinRise, 1, "a slab 1 thick" }, { "wall", N0.realRise, 0, "a wall" }, { "thick", N0.otherRise, 2, "a slab 2 thick" } } do
+	local name, highest, th, what = shape[1], shape[2], shape[3], shape[4]
+	for _, pct in if name == "step" then { 70, 90, 100, 110 } else { 90, 100, 110 } do
+		local dh = highest * pct / 100
+		if pct == 100 then
+			dh -= 0.03 -- right at the limit, not a hair over it (float32 positions; a slab's thickness is read to 0.01)
+		end
+		local over = pct > 100
+		local c = course(`{name}_{pct}`, {
+			expect = if over then "impossible" else "reachable",
+			band = if over then nil else bandOf(1, dh, N0),
+			blocker = if over then "studs up" else nil,
+			note = string.format("%s 1 across, %.2f up: %d%% of its highest ledge %.2f", what, dh, pct, highest),
+		})
+		block(c, "A", Vector3.new(-3, -0.5, 0), Vector3.new(6, 1, 6))
+		if th > 0 then
+			block(c, "B", Vector3.new(4, dh - th / 2, 0), Vector3.new(6, th, 6))
+		else
+			block(c, "B", Vector3.new(4, (dh - 4) / 2, 0), Vector3.new(6, dh + 4, 6))
+		end
+		pad(c, "Start", Vector3.new(-3, 0, 0))
+		pad(c, "Goal", Vector3.new(4, dh, 0))
 	end
-	local over = pct > 100
-	local c = course(`step_{pct}`, {
-		expect = if over then "impossible" else "reachable",
-		band = if over then nil else bandOf(1, dh, N0),
-		blocker = if over then "studs up" else nil,
-		note = string.format("1 across, %.2f up: %d%% of the highest ledge %.2f", dh, pct, N0.realRise),
-	})
-	gapCourse(c, 1, dh)
 end
 do
 	local c = course("drop_20", { expect = "reachable", note = "a drop 20 down onto a 2 x 2 platform 3 out" })
@@ -621,13 +637,15 @@ for _, rec in courses do
 	end
 end
 root:SetAttribute("Numbers", string.format(
-	"walk %g, jump %s, gravity %g; R15: real limit %.2f flat, Crew line %.2f, highest ledge %.2f, step %g, walkable slope %g",
+	"walk %g, jump %s, gravity %g; R15: real limit %.2f flat, Crew line %.2f, highest ledge %.2f (a slab 1 thick %.2f, 2 thick %.2f), step %g, walkable slope %g",
 	BASE.walk,
 	if BASE.usePower then `power {BASE.power}` else `height {BASE.height}`,
 	BASE.gravity,
 	N0.limit,
 	N0.crew,
 	N0.realRise,
+	N0.thinRise,
+	N0.otherRise,
 	STEP,
 	WALKSLOPE
 ))
