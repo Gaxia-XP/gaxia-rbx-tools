@@ -29,7 +29,7 @@ Rules for all lanes are in `references/routes/README.md`:
 | UI | `references/routes/ui.md` | HUD, buttons, menus, shop and popups, signs and boards, phone layout, restyles |
 | Systems | `references/routes/systems.md` | gameplay code, saves, economy, anti-cheat, receipts, analytics |
 | Motion and FX | `references/routes/motion-fx.md` | animation, rigs, emotes, sound, music, particles, VFX |
-| UGC and store | `references/routes/ugc-store.md` | UGC items, passes, products, prices, badges, icon, thumbnails |
+| UGC and store | `references/routes/ugc-store.md` | UGC items, passes, products, prices, badges, icon, thumbnails, content rating questionnaire |
 | Fix and performance | `references/routes/fix-perf.md` | bugs, errors, flicker, lag, memory, tests, reviews, anti-cheat false positives |
 
 ## Standing rules for working with this owner
@@ -83,6 +83,7 @@ Rules for all lanes are in `references/routes/README.md`:
 | Floating islands with organic outlines, curved fences with bridge gaps, Terrain water below the bank, lobby hubs, hiding the course behind a cloud ring, mangroves and boardwalks | `references/islands-and-hubs.md` |
 | Two teams facing each other, cameras from opposite sides, point-symmetric layouts, mirroring the opponent's half on each client | `references/two-team-arena.md` |
 | Base-building + raid games (Boom Beach-style): grid and zones, one shared placement-rules module, ghost placing on touch and mouse, home island streaming, fleet from Landing Crafts (only the fallen retrained), ProfileStore release hooks, edge-to-edge ranges, flares, HQ indirect damage, smoke tests with API access on | `references/base-raid-games.md` |
+| Content Ratings Questionnaire: read-only Studio checks per question (camera, weapons, blood particles, text and links, sounds, gambling decor, image creators, purchases, chat), usual answers, gotchas (snowball = Direct violence, hangout words, background-music autoplay, Free Limited resale, disabled scripts in the published build), Preview and "re-answer when" | `references/content-rating.md` |
 | Routing: the lane files, intake questions, deeper routes, plan lines and done criteria | `references/routes/` |
 
 ## Keep this skill growing (required)

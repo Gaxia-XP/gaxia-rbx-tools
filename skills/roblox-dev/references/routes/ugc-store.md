@@ -1,6 +1,6 @@
 # Lane: UGC and store
 
-UGC accessories and classic clothing, game passes, developer products and prices, badges, the game icon and thumbnails, and store copy.
+UGC accessories and classic clothing, game passes, developer products and prices, badges, the game icon and thumbnails, store copy, and the Content Ratings Questionnaire.
 
 Everything here spends money or publishes, so every create, update, upload and publish needs the owner's OK, item by item. Quote the fee and check the balance first.
 
@@ -27,6 +27,7 @@ Everything here spends money or publishes, so every create, update, upload and p
 | Game pass: create or reprice | `monetize` tool / `rbx-open-cloud-usage` | this file |
 | Game pass effect (x2, coil, VIP perk) | the systems lane | `systems.md` (ownership: `UserOwnsGamePassAsync` + `PromptGamePassPurchaseFinished`, not ProcessReceipt) |
 | Shop UI | the ui lane | `ui.md` |
+| Content Ratings Questionnaire (IARC + Roblox questions, maturity label, "Not Compliant" tag): draft the answers from read-only checks | — (the owner submits in Creator Hub) | `../content-rating.md` |
 
 ## Plan and verify
 - **Plan line:** "Create X at P R$ (group gets G); needs your OK: [list]; after OK, update + verify with `monetize list`."
