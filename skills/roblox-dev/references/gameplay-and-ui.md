@@ -381,3 +381,20 @@ Everyone plays at one height (5 studs) whatever their avatar.
 - **A count drawn on top of images needs its own child label**: with ZIndexBehavior Sibling a child always draws above its parent, so a TextLabel badge cannot sit on top of its burst images; make the badge an ImageLabel with the burst and a child TextLabel for the number, and write that child's Text.
 - **Hide-by-tag helpers leave `Visible` true**: layout code must test `Visible and not HasTag("Hidden")` (obby-for-robux, 2026-11-10: a band shifted by −73 / −270 px).
 - **A draw every player sees the same** (the round roll): the server picks the results and replicates them in one attribute with a server-time start and per-slot spin times; each client draws the spin as a pure function of `workspace:GetServerTimeNow()`, so late joiners see the rest and nothing drifts with ping.
+
+## Billboards and builder re-runs (human-vs-machine, 2026-11-16)
+- Stack a billboard over an existing name tag with the same offset property the tag uses. `StudsOffset`
+  runs along the camera's up, so the order holds at any pitch; a world-space offset is foreshortened
+  and crossed the tag from about 21° camera pitch.
+- A billboard enlarged with distance grows from its lower edge: add half the extra height to the offset.
+- `BillboardGui.AbsoluteSize` and `GetStyled` are sensible only after the gui has been drawn.
+- A coloured shadow copy of a word shows only if its offset beats the word's outline (stroke 0.11 × height:
+  12 px on 110 px, so a 12.8 px offset leaves 0.7 px).
+- Before re-running a GUI + StyleSheet builder, serialize what it makes, run it, serialize again and return
+  only the differences, all in one `script run`. Per instance: path with a sibling index, ClassName, sorted
+  tags, Text/Image/Visible/LayoutOrder, attributes. Per StyleRule: `Selector`, `Priority // 1000` (the
+  ordinal part shifts after any removed rule) and sorted `GetProperties()`. Don't rely on `explore diff`
+  for destroyed-and-recreated trees. Clear tokens the builder no longer sets with `SetAttribute(name, nil)`.
+- `ui lint` on a runtime-only state: snapshot `StarterGui.<Gui>` (`explore snapshot deep:true`), set the
+  runtime Visible/tags/texts there, lint the WHOLE ScreenGui path (a sub-path lint checked 0 elements),
+  then `instance restore` (dry_run first) and confirm an empty `explore diff`.
