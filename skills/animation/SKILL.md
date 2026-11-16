@@ -126,8 +126,15 @@ Keep the pelvis low enough that `|v| < L1 + L2`: a wider stance needs the pelvis
 1. **Block**: key poses only, `easing: "Constant"`. For each key time: `animation preview rig=… animation=… time=t`, `view camera preset=front target=<rig>`, `view screenshot`; also check `right` for depth. Fix poses until each reads on its own.
 2. **Spline**: switch to smooth easing, add breakdowns and overlap.
 3. **Watch**: `animation preview play_seconds=<length>`; screenshot at a few `time`s through the motion to confirm arcs.
-4. `animation stop` restores the rest pose. `animation info` confirms times, markers, loop, priority.
-5. **Publish**: `animation publish animation=<KeyframeSequence>` uploads through Open Cloud and returns `rbxassetid://…`. Without keys it opens Studio's publish dialog; ask the user for the id when they finish.
+4. **Generated keys** (from a script or an offline generator): the generator's own preview shares its sign assumptions, so check the real rig.
+   - In a `script run`: `KeyframeSequenceProvider:RegisterKeyframeSequence(ks)`, then `animator:LoadAnimation(anim)` and `track:Play(0, 1, 0)`.
+   - For each sample, set `track.TimePosition = t`, call `animator:StepAnimations(0)`, and read `hrp.CFrame:ToObjectSpace(part.CFrame)` for every part.
+   - A match with the generator's FK within about 0.001 stud means the signs, the rig and the sequence agree.
+   - After publishing, run the same read on the `rbxassetid://` id.
+5. `animation stop` restores the rest pose. `animation info` confirms times, markers, loop, priority.
+6. **Publish**: `animation publish animation=<KeyframeSequence>` uploads through Open Cloud and returns `rbxassetid://…`. Without keys it opens Studio's publish dialog; ask the user for the id when they finish.
+   - The upload belongs to the Open Cloud key's creator. A clip owned by someone other than the game's owner won't play there (for example a user key for a group game).
+   - For a group game, publish from a `script run` with `AssetService:CreateAssetAsync(ks, Enum.AssetType.Animation, {Name, Description, CreatorId = groupId, CreatorType = Enum.AssetCreatorType.Group})`. It returns the result and the id.
 
 Saved sequences live in `ServerStorage.RBX_ANIMSAVES.<rig>`, where Studio's Animation Editor opens them for hand-polishing.
 

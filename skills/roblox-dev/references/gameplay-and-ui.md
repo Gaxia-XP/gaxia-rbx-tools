@@ -35,6 +35,13 @@ player.CharacterAppearanceLoaded:Connect(function(char)
 end)
 ```
 
+## Rotating dances on display NPCs (obby-for-robux leaderboard dancers, 2026-11-16)
+Each board's #1 dances in front of it; the owner wanted every board on a different dance, changing every ~10 s.
+- Make one `Animation` per dance and `ContentProvider:PreloadAsync` each once, for every board together. When one arrives, give it to the dancers that have no dance yet.
+- Each dancer loads its own tracks on demand and caches them per dance. Pick a downloaded dance that no other board is dancing and this board isn't dancing now, and prefer one other than its previous dance.
+- Switch after a whole number of loops: 3 × 4 s = 12 s, so the switch lands on a loop end. Crossfade with `old:Stop(0.4)` and `new:Play(0.4)`.
+- Chain the next switch with `task.delay`, guarded by the slot's swap token, so the timer of a replaced or unbound dancer dies. A LoadAnimation failure drops that dance from the pool and tries another.
+
 ## Libraries
 Use open-source libraries rather than hand-rolled ones: Signal, Trove, Timer and ZonePlus, plus ProfileStore when data arrives. Record the choices in `docs/packages.md`.
 
