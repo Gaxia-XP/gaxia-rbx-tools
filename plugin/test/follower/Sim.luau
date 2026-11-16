@@ -46,8 +46,8 @@ end
 -- seeded frames spread evenly between the two), before? (called with the
 -- body, the follow and the elapsed time before every frame), after? (called with the body and the frame's length
 -- once it has run), warm? (frame lengths the follower has seen before its first step, as the client's wait gives
--- it), cap? (simulated seconds, default 120) }. A `hitch` set on the body is the next frame's length as it is,
--- whatever `frame` or `frames` say.
+-- it), cap? (seconds of frames, default 120; the body simulates 1/15 s of a frame at most, F18) }. A `hitch` set
+-- on the body is the next frame's length as it is, whatever `frame` or `frames` say.
 -- Returns { outcome?, time, log, body, samples = { { t, pos, vel, grounded, floor, move } }, follow }.
 function Sim.run(w, track, start, goalPoint, radius, o)
 	o = o or {}

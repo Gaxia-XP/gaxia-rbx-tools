@@ -4,14 +4,26 @@
 --     (F2 saw it there "on the first frame", of 30 ms). The rate is a pick: the real ground moved the speed at
 --     125 to 930 studs/s^2, more the farther off the command (F17 c), so a real body can brake more slowly than
 --     this one, and than the follower's 500;
---   * a jump command takes effect at once when the body is grounded, at the mover's jump speed (F3; seen in
---     Studio in M2a Task 11), and keeps the body's own horizontal speed: the command's speed comes in the air
+--   * a jump command takes effect at once when the body is seen standing, wherever a frame has carried it
+--     (F18: ChangeState(Jumping) on such a step was taken every time, as far as 1.11 past an edge; with a long
+--     frame right after a command given more than 0.34 past it there are 2 tries; farther out the fake carries
+--     the rule on unmeasured), at the mover's jump speed (F3; seen in Studio in M2a Task 11), and keeps the
+--     body's own horizontal speed: the command's speed comes in the air
 --     (F17). With `lag = 1` it takes effect at the start of the next frame instead, if the body still stands
 --     then (else it is lost: `lostJumps`). A command given in the air does nothing (`airJumps`): the real
 --     ChangeState(Jumping) would jump there too, which a player can't, so the follower must not;
---   * with `groundLag = n` it still says it stands for n frames after a take-off (FloorMaterial lags);
---   * it stays grounded while a floor lies under a point within 0.5 studs of its centre, at every speed, so it
---     can take off up to 0.5 past an edge and not from 0.6 (F17; M0's larger numbers were frame lag);
+--   * with `groundLag = n` it still says it stands for n frames after a take-off (a stress mode: in F18's probe
+--     the step after every jump already read as in the air);
+--   * a frame simulates at most 1/15 s, however long it took, so it moves the body WalkSpeed / 15 studs at
+--     most (F18);
+--   * whether it stands through a frame is decided as the frame begins (F18): with a floor under a point within
+--     0.34 studs of its centre then, it stands through the whole frame, and is seen standing at its end wherever
+--     that is, past an edge too, at the height it had; with none, it falls through the whole frame. So, running
+--     off an edge, it is last seen standing more than 0.34 past it, by a frame's travel at most. (Measured: every
+--     frame begun 0.34 or less past the edge kept the body standing, every one begun 0.42 or more dropped it,
+--     and between them it went by speed: the fake drops from 0.34 on, never kinder than the measurement. But
+--     long frames that began past the edge and within 0.34 were seen at WalkSpeed 10 and 16 only: at higher
+--     speeds the fake carries the rule on unmeasured);
 --   * it steps up 2.0 by walking (the mover's stepHeight) and stops at more (F4);
 --   * in the air its horizontal speed moves toward the move at the mover's air acceleration (F3);
 --   * it lands on a floor whose top its feet cross under its centre. Coming down at a run (over 8.5 studs/s) it
@@ -40,9 +52,12 @@
 -- Not measured, and kinder here than a measurement might be: a body slower than 8.5 studs/s keeps the 0.4 / 2.0
 -- catch and slides over an edge its box comes down on (so at a WalkSpeed under 8.5 it lands gaps F17 would not);
 -- the run's 0.85 / 1.9 landing also holds while it rises and for a far floor above or below (F17 measured flat
--- gaps coming down). The real standing signal can stay true past the edge (F17 a: seen 0.8 to 2.1 studs past it,
--- after a long frame or by a signal that lags: the probe can't tell which), and a jump commanded then leaves from
--- the air: the fake's signal is always the true one.
+-- gaps coming down). After a long frame the real engine catches up a little in the frames that follow (a short
+-- frame then simulated up to 15 ms more than its length, half of them 6.5 ms or more, F18); the fake does not.
+-- A body carried over a slot by a frame it stands through goes on standing on the far floor, and steps onto
+-- one up to a step (2.0) higher or lower as a walk would; one dropped over a slot is taken up by the far
+-- floor's edge when the catch reaches it; and a body that lands in the middle of a frame is held for the rest
+-- of that frame, past the floor's far edge too. None of these was measured.
 -- pos is the point under its centre at the feet. Frames come from a seeded generator: 20 to 76 ms, about 30 a
 -- second (a background Studio, M0); `hitch` makes the next frame that long, once.
 local v = vector.create
@@ -51,7 +66,8 @@ local FakeBody = {}
 FakeBody.__index = FakeBody
 
 local SUB = 0.005
-local GROUND_REACH = 0.5 -- the centre stands this far past an edge (F17)
+local FRAME_CAP = 1 / 15 -- a frame simulates at most this long (F18)
+local GROUND_REACH = 0.34 -- a frame that begins with a floor this near the centre is stood through (F18)
 local GROUND_ACCEL = 600 -- studs/s^2 on the ground (F17)
 local BOUNCE, KEEP = 0.4, 0.125
 -- climbing a ledge's edge (F14, F15)
@@ -63,17 +79,11 @@ local CLIMB_SPEED, CLIMB_LEAVE, CLIMB_FASTEST = 0.7, 0.6, 8.5
 local CLIMB_SLIDE, CLIMB_GRACE = 3.5, 0.08 -- with no push it slides down this fast, for this long, and lets go (F14)
 local CATCH_REACH, CATCH_DOWN = 0.4, 2.0 -- a top this far ahead of the centre and over the feet takes the body up
 local LAND_REACH, LAND_DOWN = 0.85, 1.9 -- ... and this far when it comes at a run (F17)
-local PROBES = {
-	v(0, 0, 0),
-	v(GROUND_REACH, 0, 0),
-	v(-GROUND_REACH, 0, 0),
-	v(0, 0, GROUND_REACH),
-	v(0, 0, -GROUND_REACH),
-	v(0.35, 0, 0.35),
-	v(0.35, 0, -0.35),
-	v(-0.35, 0, 0.35),
-	v(-0.35, 0, -0.35),
-}
+-- where a floor is looked for: under the centre and under a ring around it (the reach is the same every way)
+local PROBES = { v(0, 0, 0) }
+for i = 0, 15 do
+	table.insert(PROBES, v(GROUND_REACH * math.cos(i * math.pi / 8), 0, GROUND_REACH * math.sin(i * math.pi / 8)))
+end
 
 -- `from` moved toward `to` by at most `most`
 local function toward(from, to, most: number)
@@ -89,6 +99,7 @@ function FakeBody.new(world, m, pos, seed)
 		pos = pos,
 		vel = v(0, 0, 0),
 		grounded = true,
+		held = true, -- it stands through the frame being simulated (decided as the frame began, F18)
 		health = 100,
 		seed = math.max(1, math.floor(seed or 1)),
 		hitch = nil,
@@ -212,17 +223,13 @@ local function step(b, cmd, h: number)
 					b.vel = v(0, 0, 0)
 				end
 			else
-				-- no floor under the centre: does one still lie within reach at this height?
-				local held = nil
-				for _, p in PROBES do
-					held = held or floorAt(b, x + p.x, z + p.z, pos.y, 0.2, 0.3)
-				end
+				-- no floor under the centre: it stands on to the frame's end, at this height (FakeBody.apply has
+				-- dropped a body whose frame began with no floor within reach; one that landed during this frame is
+				-- held here too)
 				if not clearBody(b, x, pos.y, z, true) then
 					b.vel = v(0, 0, 0)
-				elseif held then
-					b.pos, b.vel = v(x, pos.y, z), walk
 				else
-					b.pos, b.vel, b.grounded, b.floor = v(x, pos.y, z), walk, false, nil
+					b.pos, b.vel = v(x, pos.y, z), walk
 				end
 			end
 			if touchesHazard(b) then
@@ -357,8 +364,20 @@ local function step(b, cmd, h: number)
 	end
 end
 
--- Moves the body by one frame of `dt` seconds under `cmd` ({ move, jump }).
+-- Does a floor lie under a point within reach of the centre, at the feet's height?
+local function withinReach(b): boolean
+	local pos = b.pos
+	for _, p in PROBES do
+		if floorAt(b, pos.x + p.x, pos.z + p.z, pos.y, 0.2, 0.3) then
+			return true
+		end
+	end
+	return false
+end
+
+-- Moves the body by one frame of `dt` seconds under `cmd` ({ move, jump }). The frame simulates 1/15 s at most.
 function FakeBody.apply(b, cmd, dt: number)
+	dt = math.min(dt, FRAME_CAP)
 	-- with a lag, the jump commanded on the frame before happens now, if the body still stands
 	local jumpNow = b.pending and b.grounded and b.health > 0
 	if b.pending and not jumpNow then
@@ -375,6 +394,12 @@ function FakeBody.apply(b, cmd, dt: number)
 		end
 	end
 	b.sinceTakeoff = if jumpNow then 1 else b.sinceTakeoff + 1
+	-- standing is decided here, for the whole frame (F18): a body that stands with no floor within reach (a
+	-- frame carried it there) falls from now on, unless it jumps
+	b.held = b.grounded and withinReach(b)
+	if b.grounded and not b.held and not jumpNow then
+		b.grounded, b.floor = false, nil
+	end
 	local t = 0
 	local first = true
 	while t < dt - 1e-9 do

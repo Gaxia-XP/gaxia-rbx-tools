@@ -270,6 +270,11 @@ it); the Crew bundle (it is rebuilt only on the owner's word, and this core is l
 
 ## 13. Flat gaps near the limit (added 2026-11-16, on the owner's "แก้ gate A/C ก่อน"; reworked the same day after the independent review the owner asked for, and twice more after the checks of the rework)
 
+> Since section 14 (2026-11-16) the follower's take-off rules are section 14's: rules 1 and 2 below and the
+> fake body's "stands to 0.5" in rule 8 are replaced there, after the Studio bench of this section's last
+> version failed its gates. The planner's part (rule 7), rules 3 to 6 and the numbers of this section stand as
+> the record of what was built and measured then.
+
 **Why.** Gates A and C kept failing on flat gaps at 90 % of the limit (jump10_90, power50_90, walk24_90: 0 to
 5 of 5 from bench to bench). Frame traces and a probe (F17) showed three causes, none of them the "fell" line:
 
@@ -486,3 +491,246 @@ are the courses whose frames turn long, which its two-frames rule won.)
   fake (F17 c saw 125 to 930, by how far off the command is), half the speed across the line for "along its
   line", the 2 s wait, the tolerance of 1 stud/s for "still moving away", and the window's 0.05 margin. The
   pace floor uses the planner's 100 studs/s^2 for the air (F3 measured 76 to 146).
+
+## 14. Take-offs by what a frame does to a standing body (added 2026-11-16, on the owner's "แก้เลย", after the Studio bench of section 13's rules failed its gates)
+
+**Why.** The Studio bench was run again on section 13's last version (932a5a9), as that section said it had to
+be. It failed: gate A (jump10_90 2 of 5, power50_90 2 of 5, off_baseplate 3 of 5; 148 of the 160 gated runs
+reached) and gate C; gate B passed (0 of 40 over the limit). The machine was loaded that day (CPU about 80 %
+of 12 threads, four to six other Studio windows): the longest frame was 50 ms or more in 111 of 215 runs,
+against 29 of 220 in the bench the first version (ef22980) had passed. Five of the 12 misses were runs with no
+character within 15 s, not falls.
+
+A control on the same machine, the dev copy alternated between the two versions with a frame trace, 100 runs
+each on five courses: 932a5a9 reached 87, fell in 10 and did not attempt 3; ef22980 reached 78, fell in 21 and
+did not attempt 1. So under that load the rework is not shown to be worse than the first version overall. It
+is not shown to be better either: most of the difference in falls is one of the four rounds, where the first
+version's block also had the heavier frames, and on jump10_90 the rework fell as often (4 of 19 against 3 of
+20). Neither lands gaps at 90 % every time. No run was made on a quiet machine: a regression there is not
+ruled out.
+
+The traces show how each version lost its jumps. ef22980 braked for the longest frame it had seen and took off
+slowly (19 of its 21 falls at 1.1 to 10.1 studs/s). 932a5a9 jumped before the edge at WalkSpeed 24 (4 falls,
+0.64 to 1.2 studs before it), took off slowly (4), and fell twice at full speed. Both held the body back for
+the same reason: a long frame might carry it past 0.5 studs, "where it still stands" (section 13, rule 1).
+
+A probe (F18) then measured what a long frame does to a standing body, on that loaded machine:
+
+- A frame simulates 1/15 s at most. However long it took, it moved the body WalkSpeed / 15 studs at most.
+- Whether the body stands through a frame is decided as the frame begins. Seen standing 0.34 studs or less
+  past the edge, it stood through the next frame every time (92 of 92; 34 of those frames lasted 60 ms or
+  more), and ended it standing on nothing, as far as 2.13 studs past the edge at WalkSpeed 32. Seen 0.42 or
+  more past the edge, it was in the air a frame later every time (93 of 93).
+- A jump by ChangeState(Jumping), the follower's way, commanded on a step that sees the body standing, was
+  taken every time (3 of 3 in the probe, and all 196 traced runs of the control; the farthest 1.11 past the
+  edge).
+
+So "it stands to 0.5" was a misreading: the last step that sees the body standing lies 0.40 or more past the
+edge, by a frame's travel at most. A flat take-off needs no frame to end at a given place, and nothing has to
+be braked for one. The braking and the early jumps cost what they were meant to save.
+
+What F18 does not have: of the 34 long frames that the body stood through, 20 began at the edge or before it,
+7 up to 0.2 past it and 7 from 0.2 to 0.34 past it, and those 14 were all at WalkSpeed 10 and 16. At WalkSpeed
+24 and 32 no long frame was seen to begin past the edge and inside 0.34 (of the seven long frames at those
+speeds six began at the edge or before it, and one 2.13 past it, which dropped the body). And a jump commanded
+more than 0.34 past the edge with a long frame right after it was tried twice. The rules below lean on both.
+
+**What changes.**
+
+1. Rules 1 and 2 of section 13 go. Where only the edge limits a take-off (every jump but an up-jump with a
+   latest point to leave from, rule 3 below), there is no far end to command the jump before, and no frame is
+   braked for: the jump is commanded on the first step that sees the body at the edge or past it (the edge, as
+   before, not the planner's take-off point, which lies a quarter stud before it for such a jump).
+   A jump near the limit (the planner's take-off point lies past the edge) is run flat out and commanded on
+   the first step that sees the body standing 0.3 studs or more past the edge. 0.3 is inside the 0.34 from
+   which every measured frame was stood through: by F18 a step that sees the body nearer than that is followed
+   by one that sees it standing. The take-off then lies between 0.3 and 0.3 plus one frame's travel past the
+   edge (at most WalkSpeed / 15: 1.07 studs at 16, 1.6 at 24, 2.13 at 32), at full speed.
+   Gone with them: telling short and even frames from long uneven ones, the launch point one long frame
+   before 0.5, the 0.8 of the speed a flat-out jump waited for, the shortened frame before the last, and the
+   early jump of a body that would have to slow more than the air gives back.
+2. A body seen standing 0.3 or more past the edge, and not moving back, is jumped there and then even when it
+   is beside its line (it came out of a sharp turn, or began by the edge): the jump keeps its speed and is
+   steered in the air, and the other way is to walk off. Not for an up-jump.
+3. An up-jump (more than half a stud up, from a take-off point at the edge or before it) keeps a latest point
+   to leave from, before its ledge, and the frames before it are still walked no faster than keeps the longest
+   recent frame short of that point. Where that point lies nearer the edge than 0.45, the rules for a floor
+   close ahead apply as before (the jump rises in front of the ledge, a body too close steps back first, and
+   the speed is held so that the frame it jumps on and the drift after it don't carry it under the floor).
+   0.45 was the far end of section 13's window: the same up-jumps get these rules as before.
+4. In the air the time is counted as the body is moved: 1/15 s a frame at most. A jump near the limit aims
+   three quarters of a stud inside its landing edge, where an ordinary jump's landing point lies (it aimed 4
+   studs past its landing point: never braked). Taken from where it was planned to, that is farther than the
+   body gets, and it flies flat out as before. Taken later, after a long frame carried the body past the edge
+   first, it brakes for a landing that is small. Without this a late take-off flew over a landing 1.6 deep
+   (14, 4, 15 and 0 runs of 20 in the four cases the tests have; 20 each with it).
+5. With a jump a frame after its command (the fake's test mode; in Studio a jump is at once), the command is
+   given on the first step from which a frame like the longest lately would carry the body to its take-off
+   point.
+6. Kept from section 13: a walk hands over to the run-up as soon as one more frame could carry the body to its
+   end (rule 3); no jump while the body still moves away from its landing, and a run-up to a jump near the
+   limit begun beside its line first goes behind the edge (rule 4); the wait for eight even frames before a
+   run (rule 5); the walk-off report (rule 6; its sentence still says a frame "carried it past where it
+   stands", and the frame it names is the one the body was seen off its floor on, which by F18 is the frame
+   after the one that carried it there); the planner's overhang and take-off points (rule 7). Nothing in the
+   planner changes here.
+7. The fake body of the follower's tests (replacing "stands to 0.5" in rule 8): a frame simulates 1/15 s at
+   most; whether the body stands through a frame is decided once, as the frame begins, by a floor within 0.34
+   of its centre (probed under the centre and at 16 points around it); a body that is held keeps its height
+   for the whole frame wherever that carries it, and one that is not falls from the frame's first instant; a
+   jump commanded on a step that sees it standing is taken. It drops at 0.34, the near end of the band where
+   Studio went either way (0.34 to 0.42). Where it goes past the measurement, its header says so: it holds at
+   every WalkSpeed and takes a jump however far a frame has carried the body; a held body that crosses a gap
+   steps onto a far floor up to 2.0 higher or lower, as a walk would; a body that lands in the middle of a
+   frame is held for the rest of it, past the floor's far edge too; and it does not model the few ms (up to
+   15) that a short frame after a long one simulates over its own length. Its standing signal still never
+   goes stale.
+
+The longest recent frame that an up-jump is paced for is not cut to 1/15 s, though a frame moves the body no
+longer than that. Cut, a close up-jump onto a thick slab approached faster and hung on the edge on the fake;
+the only Studio runs of those shapes had slow approaches (below), so the slower pace stays until that is
+measured.
+
+**What was checked, and what it does not show.** Nothing in this section has run in Studio. The tests were
+written first: 21 checks failed against section 13's rules on the new fake body and pass now. The follower's
+five test files hold 297 checks (jump 141, fake body 77, walk 24, failures 23, report 32).
+
+The three versions side by side on the fake body as it is now, 20 runs a course (the first two columns are
+section 13's first and last version; its table was counted on the fake that stood to 0.5):
+
+| Courses | Courses x frames | First version (ef22980) | Section 13's last (932a5a9) | This version |
+|---|---|---|---|---|
+| Flat gaps (WalkSpeed 16 to 32 from two starts, 10 from one), and a gap 6 across and 4 up | 165 | 2685 | 2918 | 3300 |
+| Start-up frames before the wait's even ones | 108 | 1800 | 2120 | 2160 |
+| A sharp turn into the jump | 90 | 1468 | 1670 | 1775 |
+| Frames that change on the last studs | 48 | 638 | 661 | 960 |
+| A run begun beside its line | 36 | 423 | 606 | 717 |
+| Two gaps in a row | 36 | 573 | 656 | 720 |
+| One long frame, or two in a row, among short ones | 60 | 1167 | 1180 | 1200 |
+| Walls, slabs and drops | 54 | 1005 | 1004 | 1015 |
+| A jump a frame after its command | 12 | 220 | 216 | 240 |
+| Section 13's courses | 609 | 9979 | 11031 | 12087 |
+| Landings 1.6, 2.5 and 4 deep behind gaps at 60 to 80 % (WalkSpeed 16 and 32) | 72 | 1330 | 1177 | 1440 |
+| Gaps at 60 to 90 % with frames of 20 to 300 ms, and with one frame in eight of 60 to 400 ms | 24 | 330 | 259 | 480 |
+| All | 705 | 11639 | 12467 | 14007 |
+
+This version misses 93 runs of 14,100: 65 on the slabs (the up-jumps onto thick slabs of section 13's last
+part; the other two versions miss 66 and 65 there), 25 after a sharp turn and 3 begun beside the line. Course
+by course it is behind another version in 3 of the 705, by one run of 20 each (a sharp turn and a start beside
+the line at WalkSpeed 32 with frames of 20 to 76 ms, and a slab 2 thick). These are counts on a fake body that
+holds as F18 measured: they say the rules do what they were written to do there, and no more than that. The
+review below found courses outside this grid where this version is behind.
+
+The control's frames, replayed. The 157 traced runs of flat gaps from the control gave their real frame
+sequences to the fake body, on a copy of the bench's gap course. The first version reached 128 (33 take-offs
+under 0.95 of the speed), section 13's last version 132 (20 jumps before the edge), this version 157 (none
+before the edge, none slow, no walk-off). This shows where and how fast each version takes off under frames
+that Studio really produced. It shows nothing about the physics: the fake supplies the standing, the jump and
+the landing.
+
+What if the hold is weaker than measured? The new rules lean on long frames that begin past the edge being
+stood through; the old ones did not, and F18 has such frames at WalkSpeed 10 and 16 only (above). A fake body
+whose long frames (60 ms or more) are stood through only when they begin with a floor within H of the centre,
+on 324 of the courses (6,480 runs):
+
+| H | First version | Section 13's last | This version | This version's walk-offs |
+|---|---|---|---|---|
+| 0.2 | 5324 | 5386 | 6400 | 80 |
+| 0.1 | 5322 | 5386 | 6369 | 111 |
+| 0 (only under the centre) | 5309 | 5378 | 6327 | 153 |
+
+So even if a long frame is stood through only when it begins before the edge, this version reaches more runs
+in all than the other two. Course by course it is then behind another version in 18, 27 and 29 of the 324 (H
+0.2, 0.1 and 0), by up to 4 runs of 20, most of them courses with frames of 20 to 300 ms or the loaded
+machine's. And it walks off the edge in 153 runs where section 13's last version does in 9: that is the bet
+this change makes, and the fake cannot settle it.
+
+**This passes no gate.** The fake body was rebuilt from F18 and the rules were written from F18: on the fake
+they cannot walk off a straight edge, by construction. A design critique before the change (three readers; 28
+findings) said so first, and it is why the probes below come before these rules count as verified. The change
+is committed locally with this caveat and goes no further until they have run.
+
+**What the review of the change found** (four independent readers of the diff, each finding checked by a
+sceptic: 30 findings, 26 confirmed, 3 refuted, 1 unclear). The numbers and wording it corrected are corrected
+above and in the facts note. Two findings are courses where this version is behind section 13's last on the
+fake body. Neither is fixed here:
+
+- *A take-off edge that is not square to the jump's line.* The follower measures how far past the edge the
+  body is along the jump's line, from one point of the edge. Beside its line at a slanted edge, the real edge
+  is nearer than that. Section 13's braking brought the body to the edge slowly and hid this. With an edge
+  turned 40 degrees, a gap at 50 %, WalkSpeed 32 and steady frames of 62 to 67 ms the body arrives 0.7 to 1
+  stud beside its line and is not commanded in time: 0 of 20 against 20 of 20 (two starts); with frames of 55
+  to 76 ms 15 against 20; with 20 to 76 ms 19 against 18. Over the reviewer's sweeps of slanted edges: 1658
+  against 1698 runs on 90 courses, and 5621 against 5657 on 324 courses with long frames (behind in 16
+  courses, ahead in 6). The fix is to know the real edge under the body: the planner giving the edge's
+  direction with each jump, or the client reading the floor under the character. That is a change of its own.
+- *A jump planned under a low ceiling that ends over the gap.* The plan counts on the ceiling to cut the jump
+  short. A take-off a frame's travel late can be past the ceiling's end: the body then jumps its full height,
+  flies longer than planned, and the air phase, which steers by the planned time, overshoots or drifts off
+  the landing. On 288 ceiling courses (WalkSpeed 16, 24 and 32; the ceiling 3.5 and 4.78 over the head; gaps
+  at 70 and 90 % of the limit under it; the ceiling ending 1, 1.5, 2 or 8 studs past the edge; six kinds of
+  frames; 20 runs each) section 13's last version reaches 5003 runs and this version 5195, but single courses
+  go either way by all 20 runs: at WalkSpeed 32 with the ceiling 3.5 over the head, a gap at 70 % and the
+  ceiling ending 1.5 past the edge, steady frames of 60 and 67 ms give 0 of 20 against 20; the ceiling ending
+  1 past the edge with frames of 60 ms gives 20 against 0. Giving such jumps section 13's window and early
+  jump back was tried: 5209 runs, the same courses traded the other way (behind this version in 8 of the 288,
+  by up to 20 runs). It was not taken. What would help is an air phase that copes with a flight longer than
+  planned, or a plan that knows where its ceiling ends.
+
+Smaller things it confirmed, left as they are: with a jump a frame after its command (the fake's test mode
+only) one long frame among the last 45 makes the command come a hitch's travel early (1339 against 1530 runs
+on 180 courses with one hitch); the launch of rule 2 also fires for a body that stands still 0.3 or more past
+the edge beside its line on a floor that runs on there, which needs a start off the plan; in both versions an
+up-jump that the fake lands within one frame of 1/15 s is jumped a second time; and nothing in the tests
+pins the 0.45 of rule 3, while rule 2 and the pacing of an up-jump are each held by one check.
+
+**To verify in Studio** (needs the owner's word: the dev copy of the plugin loads into every open Studio
+window, and the machine must have no other load):
+
+- *Probe A, the hold where it was not measured.* The standing probe (`standprobe.luau`) at WalkSpeed 24 and 32
+  with a burnt frame of 60 ms or more beginning 0.0 to 0.34 past the edge (and at 16 beginning 0.25), 20 kept
+  tries a speed. Pass: every such frame leaves the body standing.
+- *Probe B, the jump after a late command.* ChangeState(Jumping) commanded 0.45 past the edge with a burnt
+  frame right after it, at WalkSpeed 16, 24 and 32, and 0.6 past it at 32, 8 tries each. Pass: every jump
+  rises (7.0 studs or more).
+- *Probe C, the rule itself.* The gap-jump probe with a burnt frame half a stud before the edge, on gaps at
+  90 %, on a quiet machine.
+- *The control.* This version (N), the first version (E) and section 13's last (P) in counterbalanced order (a
+  Latin square over six rounds, or one bench build that carries all three and picks one a run), 20 runs each
+  for N and E on walk24_90, jump10_90, power50_90, walk10_90, jump5_90, gravity98_90, starterplayer_speed and
+  gap_85. Every step's frame time is logged, with the host's CPU load and the number of Studio processes.
+  Judged on quiet runs only (no frame over 34 ms from a second before the take-off to the landing, a median of
+  17 ms or less).
+- *Mechanism checks, no tolerance.* No walk-off. Every flat-out take-off at 0.95 of the WalkSpeed or more, and
+  between 0.3 and 0.3 + WalkSpeed / 15 + 0.05 past the edge. No jump near the limit before the edge.
+- *Two courses the review asks for:* a gap behind a take-off edge turned 40 degrees, and a jump under a
+  ceiling that ends 1 to 2 studs past the edge, both at WalkSpeed 24 or 32, N against P.
+- *The change is dropped* if probe A or B fails, or if N falls in 5 runs of 160 more than E.
+- Then the full bench, gates A to C, as section 8 has them.
+
+**Not in this change.**
+
+- Everything section 13 lists that this section does not name stays as it says: gaps over 90 %, the overhang
+  on other shapes, R6, WalkSpeed under 10 and over 32, the standing signal that drops for a frame.
+- Gaps at 85 and 90 % with long uneven frames. On the fake they are landed now, because the fake holds as F18
+  measured. In Studio under load the same take-off rule in a probe landed 26 of 30 gaps at 90 % (every jump
+  rose; the four misses were at the far edge): a gap at 90 % is not landed every time on a loaded machine by
+  any take-off.
+- A jump near the limit begun from a standstill at the edge still has no run-up, in every version. Seen
+  standing 0.3 or more past the edge it is commanded at once, at about no speed, and falls; a step back first
+  would land it.
+- A kill strip that lies on a floor which runs on under it. The planner's edge is where the body's box first
+  touches the strip, and every version dies there on nearly every run (0 or 1 of 8 on the fake). At WalkSpeed
+  32 with long frames section 13's early jumps saved a few (3 or 4 of 8); this version saves none. The bench
+  has no such course.
+- Up-jumps onto slabs 1.3 to 2.75 thick close ahead (section 13's last part): unchanged, and still open. A
+  Studio probe of 71 such jumps reached 71, but only 26 were shapes the fake fails, and 24 of those took off at
+  4.9 studs/s or less: whether the real body hangs there after a fast take-off with short frames is not
+  measured.
+- No bench course runs at WalkSpeed 32, where the latest take-offs are (0.3 to 2.43 past the edge), and the
+  WalkSpeed-24 courses start 3 studs before the edge.
+- The follower's tests have gap cases with frames of 20 to 300 ms, and the grid has frames over 76 ms in its
+  start-up, hitch, small-landing and loaded groups (to 400 ms). Frames like the loaded bench's (to 650 ms)
+  reach the rules only through the replay above, which is not in the repo's suite.
+- Picked, not measured: 0.3 for the take-off (anything up to 0.34 fits F18, and later keeps more of the gap),
+  0.45 for a ledge close ahead (carried over), 0.75 for the aim inside the landing edge.

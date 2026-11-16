@@ -42,6 +42,22 @@ local function jumpFrom(w, offset, mover, dt)
 	return { landedOn = FakeBody.standingOn(b), jumped = b.jumps > 0, air = air, x = FakeBody.obs(b).pos.x }
 end
 
+-- at full speed along +x, seen standing with its centre `offset` past A's edge (a frame carried it there, F18):
+-- jump on that step
+local function jumpAt(w, offset, mover)
+	local mv = mover or m
+	local b = FakeBody.new(w, mv, v(offset, 0.5, 0), 1)
+	b.vel = v(mv.walkSpeed, 0, 0)
+	FakeBody.apply(b, { move = FWD, jump = true }, 0.002)
+	assert(b.jumps == 1, "jumpAt: the jump was not taken")
+	local t = 0
+	while t < 6 and not FakeBody.obs(b).grounded and FakeBody.obs(b).pos.y > -20 do
+		FakeBody.apply(b, { move = FWD, jump = false }, 0.002)
+		t += 0.002
+	end
+	return { landedOn = FakeBody.standingOn(b), jumped = b.jumps > 0 }
+end
+
 -- F2, F17: ground speed is WalkSpeed x magnitude, and changes at about 600 studs/s^2 (so within a 30 ms frame)
 do
 	local b = FakeBody.new(course(6), m, v(-10, 0.5, 0), 1)
@@ -118,39 +134,133 @@ end
 -- 20.0: a far floor whose edge is within 0.85 ahead of its centre while its feet are at most 1.9 under that
 -- floor's top
 -- (each "not" is a width F17 landed in fewer tries: a fake made kinder than that fails here)
-check("a running jump from 0.4 past the edge clears 10.3", jumpFrom(course(10.3), 0.4, m, 0.002).landedOn == "Workspace.Obby.B")
-check("... and not 10.8", jumpFrom(course(10.8), 0.4, m, 0.002).landedOn ~= "Workspace.Obby.B")
+check("a running jump from 0.4 past the edge clears 10.3", jumpAt(course(10.3), 0.4, m).landedOn == "Workspace.Obby.B")
+check("... and not 10.8", jumpAt(course(10.8), 0.4, m).landedOn ~= "Workspace.Obby.B")
 for _, case in { { 10, 6.85, 7.3 }, { 24, 14.9, 15.4 }, { 32, 19.5, 20.5 } } do
 	local mover = Mover.new({ walkSpeed = case[1] })
-	check(`at WalkSpeed {case[1]} it clears {case[2]}`, jumpFrom(course(case[2]), 0.4, mover, 0.002).landedOn == "Workspace.Obby.B")
-	check(`... and not {case[3]}`, jumpFrom(course(case[3]), 0.4, mover, 0.002).landedOn ~= "Workspace.Obby.B")
+	check(`at WalkSpeed {case[1]} it clears {case[2]}`, jumpAt(course(case[2]), 0.4, mover).landedOn == "Workspace.Obby.B")
+	check(`... and not {case[3]}`, jumpAt(course(case[3]), 0.4, mover).landedOn ~= "Workspace.Obby.B")
 end
 -- JumpHeight 10 (F17: 11.6 landed 4 of 4, 12.0 3 of 4, 12.4 2 of 4)
 do
 	local high = Mover.new({ jumpHeight = 10 })
-	check("with JumpHeight 10 it clears 11.6", jumpFrom(course(11.6), 0.4, high, 0.002).landedOn == "Workspace.Obby.B")
-	check("... and not 12.4", jumpFrom(course(12.4), 0.4, high, 0.002).landedOn ~= "Workspace.Obby.B")
+	check("with JumpHeight 10 it clears 11.6", jumpAt(course(11.6), 0.4, high).landedOn == "Workspace.Obby.B")
+	check("... and not 12.4", jumpAt(course(12.4), 0.4, high).landedOn ~= "Workspace.Obby.B")
 end
 check("a 6-stud gap is cleared with room", jumpFrom(course(6), 0.2).landedOn == "Workspace.Obby.B")
-check("no jump once the centre is 1.0 past the edge", jumpFrom(course(6), 1.0).jumped == false)
+check("run off the edge with frames of 10 ms, no jump is taken 1.0 past it: it no longer stands there", jumpFrom(course(6), 1.0).jumped == false)
 
--- F17: the body stands until its centre is about 0.5 past an edge, at every speed
+-- F18: a frame simulates at most 1/15 s; whether the body stands through a frame is decided as the frame begins
+-- (a floor within 0.34 of its centre then), and a jump commanded on a step that sees it standing is taken
 do
-	local function standsAt(mover, x)
-		local b = FakeBody.new(course(40), mover, v(-2, 0.5, 0), 1)
-		for _ = 1, 1000 do
-			if FakeBody.obs(b).pos.x >= x or not FakeBody.obs(b).grounded then
+	-- a floor 12 x 1 x 12 with its top at 0.5 and its far edge at x = 0; nothing beyond it
+	local function ledge()
+		local w = FakeWorld.new()
+		w:add({ path = "Workspace.Obby.A", center = v(-6, 0, 0), size = v(12, 1, 12) })
+		return w
+	end
+	-- a body at full speed along +x, standing with its centre x past the edge
+	local function runningAt(x: number, mover)
+		local b = FakeBody.new(ledge(), mover or m, v(x, 0.5, 0), 1)
+		b.vel = v((mover or m).walkSpeed, 0, 0)
+		return b
+	end
+	-- run off the edge from x = -4 with frames of `dt`, no jump: where it was last seen standing, and where the
+	-- step before that was; `hitch`: one frame of hitch.dt on the first step at hitch.at or past it
+	local function runOff(mover, dt: number, hitch: { at: number, dt: number }?)
+		local b = FakeBody.new(ledge(), mover, v(-4, 0.5, 0), 1)
+		local last, before = nil, nil
+		local hitched = false
+		for _ = 1, 4000 do
+			local o = FakeBody.obs(b)
+			if not o.grounded then
 				break
 			end
-			FakeBody.apply(b, { move = FWD, jump = false }, 0.002)
+			before, last = last, o.pos.x
+			local h = dt
+			if hitch and not hitched and o.pos.x >= hitch.at then
+				h, hitched = hitch.dt, true
+			end
+			FakeBody.apply(b, { move = FWD, jump = false }, h)
 		end
-		return FakeBody.obs(b).grounded
+		return last, before
 	end
-	local fast = Mover.new({ walkSpeed = 24 })
-	check("at WalkSpeed 16 it still stands 0.45 past the edge", standsAt(m, 0.45))
-	check("... and not 0.56 past it", not standsAt(m, 0.56))
-	check("at WalkSpeed 24 it still stands 0.45 past the edge", standsAt(fast, 0.45))
-	check("... and not 0.56 past it", not standsAt(fast, 0.56))
+
+	local b = runningAt(-8)
+	FakeBody.apply(b, { move = FWD, jump = false }, 0.2)
+	check("a frame of 200 ms moves a running body WalkSpeed / 15, not farther", near(FakeBody.obs(b).pos.x, -8 + 16 / 15, 0.01), FakeBody.obs(b).pos.x)
+	b = runningAt(-8, Mover.new({ walkSpeed = 32 }))
+	FakeBody.apply(b, { move = FWD, jump = false }, 0.649)
+	check("... at WalkSpeed 32 a frame of 649 ms moves it 2.13", near(FakeBody.obs(b).pos.x, -8 + 32 / 15, 0.01), FakeBody.obs(b).pos.x)
+	b = runningAt(-8)
+	FakeBody.apply(b, { move = FWD, jump = false }, 0.05)
+	check("... and a frame of 50 ms its own length", near(FakeBody.obs(b).pos.x, -8 + 0.8, 0.01), FakeBody.obs(b).pos.x)
+
+	b = runningAt(0.3)
+	FakeBody.apply(b, { move = FWD, jump = false }, 0.1)
+	local o = FakeBody.obs(b)
+	check("seen standing 0.3 past the edge, it still stands after a frame of 100 ms", o.grounded, o.pos)
+	check("... 1.07 studs on, at the floor's height, with no vertical speed", near(o.pos.x, 0.3 + 16 / 15, 0.01) and near(o.pos.y, 0.5, 0.001) and o.vel.y == 0, `{o.pos} {o.vel}`)
+	FakeBody.apply(b, { move = FWD, jump = false }, 0.012)
+	o = FakeBody.obs(b)
+	check("... and is in the air a frame later, falling since that frame began", not o.grounded and near(o.vel.y, -m.gravity * 0.012, 0.3), `{o.grounded} {o.vel}`)
+
+	b = runningAt(0.45)
+	FakeBody.apply(b, { move = FWD, jump = false }, 0.02)
+	o = FakeBody.obs(b)
+	check("seen standing 0.45 past the edge, it is in the air after the next frame", not o.grounded, o.pos)
+	check("... having fallen through all of it", near(o.vel.y, -m.gravity * 0.02, 0.3) and o.pos.y < 0.5 - 0.02, `{o.pos} {o.vel}`)
+	b = runningAt(0.45)
+	FakeBody.apply(b, { move = FWD, jump = false }, 0.3)
+	o = FakeBody.obs(b)
+	check("... and through 1/15 s of a frame of 300 ms", near(o.vel.y, -m.gravity / 15, 0.3) and near(o.pos.y, 0.5 - 0.5 * m.gravity / 225, 0.05), `{o.pos} {o.vel}`)
+	-- (the next two go past what F18 measured: no long frame was seen to begin past the edge at WalkSpeed 24 or
+	-- 32, and no jump farther past an edge than 1.11. They pin the fake's rule, which the follower's tests lean on)
+	b = runningAt(0.3, Mover.new({ walkSpeed = 32 }))
+	FakeBody.apply(b, { move = FWD, jump = false }, 0.13)
+	check("at WalkSpeed 32 a long frame that begins 0.3 past the edge leaves it standing 2.43 past it", FakeBody.obs(b).grounded and near(FakeBody.obs(b).pos.x, 0.3 + 32 / 15, 0.01), FakeBody.obs(b).pos)
+
+	b = runningAt(0.3)
+	FakeBody.apply(b, { move = FWD, jump = false }, 0.09) -- carried to 1.37 past the edge, standing
+	local x = FakeBody.obs(b).pos.x
+	FakeBody.apply(b, { move = FWD, jump = true }, 0.008)
+	o = FakeBody.obs(b)
+	check("a jump commanded on a step that sees it standing 1.37 past the edge is taken", b.jumps == 1 and b.airJumps == 0 and o.vel.y > 0.8 * m.jumpSpeed, `{b.jumps} {b.airJumps} {o.vel}`)
+	check("... from there, at the speed it had", near(o.pos.x, x + 16 * 0.008, 0.01) and near(o.vel.x, 16, 0.01), `{x} {o.pos} {o.vel}`)
+	b = runningAt(0.45)
+	FakeBody.apply(b, { move = FWD, jump = false }, 0.01) -- dropped
+	FakeBody.apply(b, { move = FWD, jump = true }, 0.01)
+	check("a jump commanded once it is in the air does nothing", b.jumps == 0 and b.airJumps == 1, `{b.jumps} {b.airJumps}`)
+
+	-- running off an edge (F17 a, F18): the last step seen standing lies past the reach, by a frame at most
+	for _, case in { { 10, 0.008 }, { 16, 0.008 }, { 24, 0.008 }, { 32, 0.008 }, { 16, 0.002 }, { 16, 0.016 } } do
+		local last, before = runOff(Mover.new({ walkSpeed = case[1] }), case[2])
+		check(
+			`running off an edge at WalkSpeed {case[1]} with frames of {case[2] * 1000} ms: last seen standing over 0.34 past it, by a frame at most`,
+			last ~= nil and last > 0.34 and last <= 0.34 + case[1] * case[2] + 0.01,
+			last
+		)
+		check("... and the step before it 0.34 or less past it", before ~= nil and before <= 0.34 + 1e-6, before)
+	end
+	local last, before = runOff(m, 0.008, { at = 0.2, dt = 0.15 })
+	check("a frame of 150 ms that begins 0.2 to 0.33 past the edge: last seen standing a whole 1/15 s on", last ~= nil and before ~= nil and near(last, before + 16 / 15, 0.01) and before >= 0.2 and before <= 0.33, `{before} {last}`)
+	last, before = runOff(m, 0.008, { at = -0.3, dt = 0.649 })
+	check("a frame of 649 ms that begins before the edge: last seen standing 1.07 on, no farther", last ~= nil and before ~= nil and near(last, before + 16 / 15, 0.01), `{before} {last}`)
+
+	-- at an angle, by a corner of its floor: the reach is the same every way (not measured in Studio: F18's runs
+	-- were straight, off a long edge)
+	local turned = v(math.cos(math.rad(22.5)), 0, math.sin(math.rad(22.5)))
+	b = FakeBody.new(ledge(), m, v(-2, 0.5, 5.95 - 2 * math.tan(math.rad(22.5))), 1)
+	last = nil
+	for _ = 1, 400 do
+		o = FakeBody.obs(b)
+		if not o.grounded then
+			break
+		end
+		last = o.pos.x
+		FakeBody.apply(b, { move = turned, jump = false }, 0.008)
+	end
+	check("running off an edge at 22.5 degrees, by its floor's corner: still seen standing 0.3 past the edge", last ~= nil and last >= 0.3, last)
 end
 
 -- a body that comes down fast at a run with its box over a slot narrower than itself (two floors a stud apart,

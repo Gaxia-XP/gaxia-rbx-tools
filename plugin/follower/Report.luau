@@ -119,7 +119,7 @@ function Report.followed(
 			band = if mv then mv.band else nil,
 			result = entry.result,
 			miss = if entry.miss then round1(entry.miss) else nil,
-			-- a jump: the centre's offset past the take-off edge when it jumped (the body stands to 0.5 past it, F17)
+			-- a jump: the centre's offset past the take-off edge when it jumped (F18 has how far past it a body stands)
 			takeoff = if entry.takeoff then math.round(entry.takeoff * 100) / 100 else nil,
 			takeoff_speed = if entry.speed then round1(entry.speed) else nil,
 		})
