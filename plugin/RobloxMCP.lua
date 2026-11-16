@@ -26904,16 +26904,24 @@ end -- run_script_in_play_mode
 -- The plugin starts polling on load. The toolbar button's icon shows the live
 -- state; clicking it shows/hides the panel, which holds Pause/Resume, the AI
 -- sessions this window can pair with, and recent commands.
+-- The panel is Edit-mode only. A playtest loads the plugin again in its own
+-- DataModels (RunService:IsRunning() is true there from load; the Edit copy's
+-- stays false during a test). Those copies keep polling, since agents reach the
+-- play session through them, but build no toolbar button and no panel. Studio
+-- hides the Edit copy's panel while the test runs and shows it again on Stop.
 -- ---------------------------------------------------------------------------
 
-local toolbar = plugin:CreateToolbar("Roblox MCP")
+local hasPanel = not RunService:IsRunning()
 
-local statusButton = toolbar:CreateButton(
-    "Roblox MCP",
-    "Show or hide the Roblox MCP panel: connection, AI sessions and recent commands.",
-    "rbxassetid://83497326633061"
-)
-statusButton.ClickableWhenViewportHidden = true
+local statusButton: PluginToolbarButton
+if hasPanel then
+    statusButton = plugin:CreateToolbar("Roblox MCP"):CreateButton(
+        "Roblox MCP",
+        "Show or hide the Roblox MCP panel: connection, AI sessions and recent commands.",
+        "rbxassetid://83497326633061"
+    )
+    statusButton.ClickableWhenViewportHidden = true
+end
 
 local running = false
 local connected = false
@@ -26943,7 +26951,9 @@ local function setStatusVisual(state: string, reason: string?)
     statusReason = reason
     statusVersion += 1
     local icon = STATE_ICONS[state] or ICON_STOPPED
-    pcall(function() statusButton.Icon = icon end)
+    if statusButton then
+        pcall(function() statusButton.Icon = icon end)
+    end
 end
 
 -- Recent commands for the panel's activity list, newest last.
@@ -27185,15 +27195,17 @@ end
 -- Studio theme. While the panel is open and connected, GET /studio/sessions
 -- refreshes the list every SESSIONS_POLL_INTERVAL; rows are updated in place.
 -- ---------------------------------------------------------------------------
--- The panel is a do ... end block like the tool sections (Luau's 200-local
--- limit; the chunk can peak inside this block, so widgets live in the `ui`
--- table); these are the names the code after it needs.
+-- The panel is an `if hasPanel then ... end` block, scoped like the tool
+-- sections' do blocks (Luau's 200-local limit; the chunk can peak inside this
+-- block, so widgets live in the `ui` table); these are the names the code after
+-- it needs. A playtest's copies of the plugin skip the block, so panel,
+-- pauseButton and panelLoop stay nil there.
 local panel: DockWidgetPluginGui
 local pauseButton: TextButton
 local sessionsDueAt = 0 -- os.clock() time of the next /studio/sessions fetch
 local panelThread: thread? = nil
 local panelLoop: () -> ()
-do
+if hasPanel then
 local SESSIONS_POLL_INTERVAL = 1.5
 local PANEL_TICK = 0.25
 
@@ -28215,7 +28227,7 @@ local function startPolling()
     end
     if not alive(connectionThread) then connectionThread = task.spawn(loop) end
     if not alive(controlThread) then controlThread = task.spawn(controlLoop) end
-    if not alive(panelThread) then panelThread = task.spawn(panelLoop) end
+    if hasPanel and not alive(panelThread) then panelThread = task.spawn(panelLoop) end
 end
 
 local function stopPolling()
@@ -28226,18 +28238,20 @@ local function stopPolling()
     print("[Roblox MCP] Paused")
 end
 
-statusButton.Click:Connect(function()
-    panel.Enabled = not panel.Enabled
-end)
-panel:GetPropertyChangedSignal("Enabled"):Connect(function()
+if hasPanel then
+    statusButton.Click:Connect(function()
+        panel.Enabled = not panel.Enabled
+    end)
+    panel:GetPropertyChangedSignal("Enabled"):Connect(function()
+        statusButton:SetActive(panel.Enabled)
+        sessionsDueAt = 0 -- fresh sessions as soon as the panel opens
+    end)
     statusButton:SetActive(panel.Enabled)
-    sessionsDueAt = 0 -- fresh sessions as soon as the panel opens
-end)
-statusButton:SetActive(panel.Enabled)
 
-pauseButton.Activated:Connect(function()
-    if running then stopPolling() else startPolling() end
-end)
+    pauseButton.Activated:Connect(function()
+        if running then stopPolling() else startPolling() end
+    end)
+end
 
 -- -- Auto-start polling when the plugin loads --
 startPolling()

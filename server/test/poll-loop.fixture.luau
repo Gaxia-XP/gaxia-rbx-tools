@@ -57,7 +57,8 @@ local function newPlugin(fake, label)
  local function noteActivity(tool, seconds, err) table.insert(activity, {tool=tool, seconds=seconds, err=err}) end
  local function print(...) table.insert(messages, table.concat({...}, ' ')) end
  local function warn(...) table.insert(messages, table.concat({...}, ' ')) end
- local function panelLoop() end
+ local hasPanel = true
+local function panelLoop() end
  local handlers = {
   echo=function() table.insert(ran, 'echo') return {ok=true} end,
   bad=function() table.insert(ran, 'bad') return {value=string.char(255)} end,

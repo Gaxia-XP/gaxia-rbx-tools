@@ -16,7 +16,7 @@ function block(start, end) {
 const source = [
   block('local function requestHeaders(', '-- ---------------------------------------------------------------------------\n-- Play-mode server context'),
   block('local HANDLER_TIMEOUT_S', '-- ---------------------------------------------------------------------------\n-- Roblox MCP dock panel'),
-  block('local function startPolling()', 'statusButton.Click:Connect'),
+  block('local function startPolling()', '\nif hasPanel then\n    statusButton.Click:Connect'),
 ].join('\n');
 assert.equal(fixture.split('SOURCE_BLOCK').length, 2, 'Fixture must contain one insertion point');
 process.stdout.write(fixture.replace('SOURCE_BLOCK', () => source));

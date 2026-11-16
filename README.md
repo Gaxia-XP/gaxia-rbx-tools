@@ -118,7 +118,7 @@ Open Studio. The plugin connects automatically, and the Output window should sho
 [Roblox MCP] Connected to http://127.0.0.1:8765
 ```
 
-The **Roblox MCP** toolbar button opens the plugin's panel: connection status with Pause/Resume, the AI sessions that can drive this window, and recent commands.
+The **Roblox MCP** toolbar button opens the plugin's panel: connection status with Pause/Resume, the AI sessions that can drive this window, and recent commands. The panel shows in Edit mode only: a playtest hides it, and it comes back when you stop.
 
 Then ask your agent to call the `studio` tool with `action: "status"`. It should report `"pluginConnected": true` and a plugin version matching `serverVersion`.
 
