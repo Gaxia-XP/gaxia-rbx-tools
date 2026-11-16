@@ -112,7 +112,7 @@ do
 	end)())
 end
 
--- F17: the real character, taking off at full speed 0.4 past the edge or later (0.63 or later at WalkSpeed 32),
+-- F17: the real character, taking off at full speed 0.32 to 0.63 past the edge or later (0.40 at WalkSpeed 16),
 -- landed a gap of 10.5 in 14 of 15 tries (10.2 in 10 of 10; 7.0 at WalkSpeed 10, 15.0 at 24 and 20.0 at 32 in
 -- every try), 10.8 in 17 of 20, and none from 11.7. The fake lands by the rule fitted to 7.0, 10.5, 15.0 and
 -- 20.0: a far floor whose edge is within 0.85 ahead of its centre while its feet are at most 1.9 under that
@@ -187,6 +187,20 @@ do
 		end
 	end
 	check("a body that missed over a slot is not lifted onto the far floor afterwards", #lifted == 0, table.concat(lifted, "; "))
+end
+-- ... nor does a push slide it along inside the far floor (it glided the floor's whole length, 2 studs under its
+-- top, and dropped off its far end): it stays where it came to rest
+do
+	local w = FakeWorld.new()
+	w:add({ path = "Workspace.Obby.C1", center = v(4, -5, 0), size = v(4, 1, 12) })
+	w:add({ path = "Workspace.Obby.C2", center = v(13.5, -5, 0), size = v(13, 1, 12) })
+	local b = FakeBody.new(w, m, v(6.6, -4.5 - 1.92, 0), 1)
+	b.grounded, b.vel = false, v(16, -40, 0)
+	for _ = 1, 100 do
+		FakeBody.apply(b, { move = FWD, jump = false }, 0.01)
+	end
+	local o = FakeBody.obs(b)
+	check("a body that missed over a slot, pushed on, stays where it came to rest", o.pos.x < 7.6 and not o.grounded, `{o.pos} {o.grounded}`)
 end
 
 -- F4: steps

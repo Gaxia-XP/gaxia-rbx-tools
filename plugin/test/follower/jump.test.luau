@@ -214,8 +214,9 @@ for _, case in { { 16, { 85, 90 } }, { 24, { 85 } }, { 32, { 85 } } } do
 end
 
 -- with a jump a frame after its command (the fake's test mode) the lag doubles a long frame: flat out only on
--- short frames, and the older sizing with long even ones (flat out it left 0.1 before the edge to 0.4 past it,
--- and 6 of 20 starts fell)
+-- short frames, and the older sizing with long even ones (flat out it left 0.1 to 0.4 past the edge, and 6 of 20
+-- starts fell). Above WalkSpeed 16 neither way lands these gaps with long frames and a lag, and none is promised:
+-- in Studio a jump is at once.
 do
 	local mover = Mover.new({ walkSpeed = 10 })
 	local limit = Physics.realLimit(mover, 0)
@@ -320,31 +321,42 @@ end
 -- review: with the start-up frames kept, the first jump was crawled into and fell). The bench's layout: the run
 -- starts 3 studs before the edge.
 do
+	-- 40 starts a case, each 0.025 studs farther back and with its own seed: with steady frames a fixed start would
+	-- be one run 40 times
 	local function afterStutter(walk, pct, frame, extra)
 		local mover = Mover.new({ walkSpeed = walk })
-		local warm = { 0.14, 0.06 }
-		for _ = 1, 8 do
-			table.insert(warm, frame)
+		local limit = Physics.realLimit(mover, 0)
+		local n, slowest = 0, math.huge
+		for k = 0, 39 do
+			local w, o = gapCourse(limit * pct / 100, 0, nil, -3 - 0.025 * k)()
+			o.mover, o.seed, o.warm = mover, k + 1, { 0.14, 0.06 }
+			for _ = 1, 8 do
+				table.insert(o.warm, frame)
+			end
+			for key, x in extra do
+				o[key] = x
+			end
+			local run = Sim.go(w, o)
+			n += if run.outcome and run.outcome.result == "reached" then 1 else 0
+			for _, entry in run.log do
+				if entry.takeoff then
+					slowest = math.min(slowest, entry.speed or 0)
+				end
+			end
 		end
-		return takeoffs(gapCourse(Physics.realLimit(mover, 0) * pct / 100, 0, nil, -3), with(extra, { mover = mover, warm = warm }))
+		return n, slowest
 	end
-	local n, _, _, slowest = afterStutter(16, 90, 0.0085, SHORT)
-	check("after 2 start-up frames and 8 even ones, frames of 6 to 11 ms, a gap at 90 % begun 3 studs back: 20 of 20", n == 20, n)
+	local n, slowest = afterStutter(16, 90, 0.0085, SHORT)
+	check("after 2 start-up frames and 8 even ones, frames of 6 to 11 ms, a gap at 90 % begun 3 to 4 studs back: 40 of 40 starts", n == 40, n)
 	check("... every take-off at full speed", slowest >= 15.9, slowest)
-	n, _, _, slowest = afterStutter(16, 85, 1 / 60, { frame = 1 / 60 })
-	check("... a steady 60 frames a second, a gap at 85 %: 20 of 20", n == 20, n)
+	n, slowest = afterStutter(16, 85, 1 / 60, { frame = 1 / 60 })
+	check("... a steady 60 frames a second, a gap at 85 %: 40 of 40 starts", n == 40, n)
 	check("... every take-off at full speed", slowest >= 15.9, slowest)
-	n, _, _, slowest = afterStutter(32, 75, 1 / 60, { frame = 1 / 60 })
-	check("... WalkSpeed 32, a steady 60 frames a second, a gap at 75 %: 20 of 20", n == 20, n)
-	check("... every take-off at 0.8 of the speed or more", slowest >= 0.8 * 32, slowest)
-end
-
--- frames the wait calls even are even for the take-off too (the two used different medians): four frames of 6 ms
--- and four of 10 end the wait, and the jump near the limit is still run flat out
-do
-	local n, _, _, slowest = takeoffs(gapCourse(LIMIT * 0.9, 0, nil, -3), with(SHORT, { warm = { 0.006, 0.01, 0.006, 0.01, 0.006, 0.01, 0.006, 0.01 } }))
-	check("after a wait that ended on frames of 6 and 10 ms, a gap at 90 %: 20 of 20", n == 20, n)
-	check("... every take-off at full speed", slowest >= 15.9, slowest)
+	-- (an ordinary jump: while the longest frame is still the assumed 75 ms it is taken about a stud before the
+	-- edge, at 0.75 of the speed or more; with the start-up frames kept it was 0.54)
+	n, slowest = afterStutter(32, 75, 1 / 60, { frame = 1 / 60 })
+	check("... WalkSpeed 32, a steady 60 frames a second, a gap at 75 %: 40 of 40 starts", n == 40, n)
+	check("... every take-off at 0.7 of the speed or more", slowest >= 0.7 * 32, slowest)
 end
 
 -- the rule for a jump near the limit is not frozen on a run's first frames: begun beside its line with no frames
@@ -368,19 +380,20 @@ do
 	local mover = Mover.new({ walkSpeed = 24 })
 	local gap = Physics.realLimit(mover, 0) * 0.75
 	local n = 0
-	for seed = 1, 10 do
+	-- (10 starts along the strip: with even frames one start would be one run 10 times)
+	for k = 0, 9 do
 		local w = Sim.world()
 		w:add({ path = "Workspace.Obby.A", center = v(-1, 0, -4.5), size = v(2, 1, 11) })
 		local B = w:add({ path = "Workspace.Obby.B", center = v(gap + 6, 0, 0), size = v(12, 1, 6) })
-		local run = Sim.go(w, { start = v(-1, 0.5, -9), goal = B, mover = mover, seed = seed, frame = 1 / 20, warm = table.create(8, 1 / 20) })
+		local run = Sim.go(w, { start = v(-1, 0.5, -9 - 0.05 * k), goal = B, mover = mover, frame = 1 / 20, warm = table.create(8, 1 / 20) })
 		n += if run.outcome and run.outcome.result == "reached" then 1 else 0
 	end
-	check("WalkSpeed 24, even frames of 50 ms, a sharp turn into a gap at 75 %: 10 of 10", n == 10, n)
+	check("WalkSpeed 24, even frames of 50 ms, a sharp turn into a gap at 75 %: 10 of 10 starts", n == 10, n)
 end
 
--- frames that turn short on the last studs (a Studio window brought to the front): the long frames seen before
--- still count for a while, and the run-up must not crawl for frames that no longer come (the second check: an
--- ordinary jump was entered at 5 studs/s and fell)
+-- frames that turn short 2 to 3 studs before the edge (a Studio window brought to the front): the long frames
+-- seen before still count for a while, and the run-up must not crawl for frames that no longer come (the second
+-- check: an ordinary jump was entered at 5 studs/s and fell)
 do
 	local mover = Mover.new({ walkSpeed = 32 })
 	local course = gapCourse(Physics.realLimit(mover, 0) * 0.75)
@@ -404,6 +417,7 @@ do
 		end
 	end
 	check("WalkSpeed 32, a gap at 75 %, frames of 20 to 76 ms that turn to 17 ms 3 studs before the edge: 20 of 20", n == 20, `{n} of 20; slowest take-off {slowest}`)
+	check("... every take-off at 0.7 of the speed or more", slowest >= 0.7 * 32, slowest)
 end
 
 -- ... and a body sized for long frames jumps early, at speed, only while it moves along its line: one that still
@@ -411,55 +425,63 @@ end
 do
 	local mover = Mover.new({ walkSpeed = 32 })
 	local n = 0
-	for seed = 1, 10 do
+	-- (10 starts: with even frames one start would be one run 10 times)
+	for k = 0, 9 do
 		local w, o = gapCourse(Physics.realLimit(mover, 0) * 0.75)()
-		o.mover, o.seed, o.frame, o.warm = mover, seed, 1 / 30, table.create(8, 1 / 30)
+		o.mover, o.frame, o.warm = mover, 1 / 30, table.create(8, 1 / 30)
 		local _, track, goalPoint, radius = Sim.plan(w, o)
-		local run = Sim.run(w, track, v(-2, 0.5, 2), goalPoint, radius, o)
+		local run = Sim.run(w, track, v(-2 - 0.025 * k, 0.5, 2), goalPoint, radius, o)
 		n += if run.outcome and run.outcome.result == "reached" then 1 else 0
 	end
-	check("WalkSpeed 32, even frames of 33 ms, a gap at 75 % begun beside its line 2 studs back: 10 of 10", n == 10, n)
+	check("WalkSpeed 32, even frames of 33 ms, a gap at 75 % begun beside its line 2 studs back: 10 of 10 starts", n == 10, n)
 end
 
--- frames that turn long on the last stud (a Studio window that went to the background): one long frame is a
--- hitch, two in a row are what frames have become, and the take-off is sized for them at once. Most runs still
--- land a gap at 75 % (without that, 3 of 20: the rest walked off the edge on a frame of up to 76 ms)
+-- Two long frames in a row among short ones, a stud or two before a gap at 90 %, are hitches like one: the
+-- take-off is still placed for the short frames. (The second fix pass read two in a row as frames that had turned
+-- long, and jumped at once, up to 0.9 studs early: 0 and 6 of 20 here. Frames that really do turn long on the last
+-- stud walk the body off the edge more often than not, in every version: nothing tells the two apart in time.)
 do
-	local n = 0
-	for seed = 1, 20 do
-		local w, o = gapCourse(LIMIT * 0.75)()
-		o.seed, o.frames = seed, SHORT.frames
-		local switched = false
-		o.before = function(body)
-			if not switched and body.pos.x >= -1 then
-				switched = true
-				o.frames = nil
-			end
+	local function doubleHitch(walk, long, at)
+		local mover = Mover.new({ walkSpeed = walk })
+		local n = takeoffs(gapCourse(Physics.realLimit(mover, 0) * 0.9), with(SHORT, {
+			mover = mover,
+			warm = table.create(8, 0.0085),
+			before = function(body)
+				if body.pos.x >= at and (body.hitches or 0) < 2 then
+					body.hitches = (body.hitches or 0) + 1
+					body.hitch = long
+				end
+			end,
+		}))
+		return n
+	end
+	local n = doubleHitch(24, 0.033, -2)
+	check("two frames of 33 ms in a row 2 studs before the edge, WalkSpeed 24, a gap at 90 %: 20 of 20", n == 20, n)
+	n = doubleHitch(16, 0.025, -0.8)
+	check("two frames of 25 ms in a row 0.8 studs before the edge, WalkSpeed 16, a gap at 90 %: 20 of 20", n == 20, n)
+end
+
+-- Frames the wait calls even are even for the take-off's rule too, whether it has seen an odd or an even number
+-- of them (the two took their median differently, and with an odd count the rule flipped from frame to frame):
+-- they alternate between 30 and 50 ms, and the gap at 85 % is still run flat out
+do
+	local w, o = gapCourse(LIMIT * 0.85)()
+	local _, track, goalPoint, radius = Sim.plan(w, o)
+	local Follow = require("../../follower/Follow")
+	-- On the jump's line 0.3 before the edge, at full speed, with 9, 10, 11 and 12 frames seen: flat out the jump
+	-- is commanded there (one more long frame, 60 ms, could carry the body past where it stands); the older
+	-- sizing would walk on to the edge first.
+	local jumped = {}
+	for count = 9, 12 do
+		local f = Follow.new(track, m, { timeout = 60, goal = goalPoint, goalRadius = radius, frames = { 0.03, 0.05, 0.03, 0.05, 0.03, 0.05, 0.03, 0.05 } })
+		for i = 9, count - 1 do
+			Follow.step(f, { pos = v(-6, 0.5, -0.5), vel = v(16, 0, 0), grounded = true, health = 100 }, if i % 2 == 1 then 0.03 else 0.05)
 		end
-		local run = Sim.go(w, o)
-		n += if run.outcome and run.outcome.result == "reached" then 1 else 0
+		local cmd = Follow.step(f, { pos = v(-0.3, 0.5, -0.5), vel = v(16, 0, 0), grounded = true, health = 100 }, if count % 2 == 1 then 0.03 else 0.05)
+		table.insert(jumped, tostring(cmd.jump))
 	end
-	check("frames of 6 to 11 ms that turn to 20 to 76 ms a stud before the edge, a gap at 75 %: 12 of 20 or more", n >= 12, n)
+	check("frames that alternate between 30 and 50 ms: with 9, 10, 11 and 12 seen the jump is commanded as flat out each time", table.concat(jumped, " ") == "true true true true", table.concat(jumped, " "))
 end
-
--- ... and two long frames in a row that were only a double hitch are forgotten with the next short frame (kept
--- for four frames, they cost a gap at 90 % at WalkSpeed 32 every run)
-do
-	local mover = Mover.new({ walkSpeed = 32 })
-	local n = takeoffs(gapCourse(Physics.realLimit(mover, 0) * 0.9), with(SHORT, {
-		mover = mover,
-		before = function(body)
-			if body.pos.x >= -3 and (body.hitches or 0) < 2 then
-				body.hitches = (body.hitches or 0) + 1
-				body.hitch = 0.03
-			end
-		end,
-	}))
-	check("two frames of 30 ms in a row 3 studs before the edge, WalkSpeed 32, a gap at 90 %: 20 of 20", n == 20, n)
-end
-
--- frames the wait calls even are even for the take-off's rule too (the two took their median differently): they
--- alternate between 30 and 50 ms, and the gap at 85 % is still run flat out
 do
 	local n, slowest = 0, math.huge
 	for k = 0, 9 do

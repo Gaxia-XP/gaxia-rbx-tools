@@ -268,7 +268,7 @@ shape it must not face.
 **Not in this change.** R6 by shape; walls with a slot under a thin lip below the apex (they are "other" above
 it); the Crew bundle (it is rebuilt only on the owner's word, and this core is larger).
 
-## 13. Flat gaps near the limit (added 2026-11-16, on the owner's "แก้ gate A/C ก่อน"; reworked the same day after the independent review the owner asked for, and again after the check of that rework)
+## 13. Flat gaps near the limit (added 2026-11-16, on the owner's "แก้ gate A/C ก่อน"; reworked the same day after the independent review the owner asked for, and twice more after the checks of the rework)
 
 **Why.** Gates A and C kept failing on flat gaps at 90 % of the limit (jump10_90, power50_90, walk24_90: 0 to
 5 of 5 from bench to bench). Frame traces and a probe (F17) showed three causes, none of them the "fell" line:
@@ -280,7 +280,7 @@ it); the Crew bundle (it is rebuilt only on the owner's word, and this core is l
   course was a gap of 15.81, which the probe landed in 2 and in 4 tries of 5;
 - a Play test's first second has frames of 60 to 140 ms, and a take-off can't be placed with those.
 
-The first version of this change (ef22980) passed the bench in Studio. Two rounds of independent review
+The first version of this change (ef22980) passed the bench in Studio. Three rounds of independent review
 followed, before anything was pushed:
 
 - A review of the first version (five readers and four checkers; 37 findings, all confirmed) found that it
@@ -292,10 +292,15 @@ followed, before anything was pushed:
   that the rework itself broke three things the first version did: the first jump after a Play test's start-up
   frames, a sharp turn into a jump with long even frames, and a run whose frames turn short on the last studs.
   It also found that the planner still mis-planned up-jumps close ahead at a low WalkSpeed, and more numbers
-  that the logs don't give.
+  that the logs don't give. A second fix pass followed (1aacd85).
+- A check of the second fix pass (the same shape; 25 findings, 24 confirmed, none critical) confirmed its fixes
+  and both tables below, and found one more thing of its own making: a rule that read two long frames in a row
+  as frames that had turned long, which cost gaps at 90 % after a double hitch. That rule is gone. It also
+  found, in all versions, that slabs 1.5 to 2 thick close ahead are planned and not completed on the fake body
+  (the last part of this section).
 
-This section describes the change after both. The second and third versions have run on the Luau CLI and the
-fake body only. The facts note's F17 has the numbers as taken again from the logs.
+This section describes the change after all three. Every version after the first has run on the Luau CLI and
+the fake body only. The facts note's F17 has the numbers as taken again from the logs.
 
 **What changes.**
 
@@ -305,25 +310,27 @@ fake body only. The facts note's F17 has the numbers as taken again from the log
    its run is asked on every frame, from all the frames seen by then (the rework decided it once, from the
    first eight: the noisiest estimate, kept for the whole jump):
    - *Frames are short* (1.25 x the frame only one in ten outlasts is at most 25 ms: the bench's Studio, a
-     steady 60 FPS; the first version's rule) *or come evenly* (that frame is at most 1.6 x the median: a
+     steady 60 FPS; the first version's rule) *or come evenly* (that frame is at most 1.6 x the usual one: a
      steady 30 FPS). The run is flat out, and the jump is commanded on the first frame from which one more
      long frame could carry the centre past 0.5, when the body has 0.8 of its speed along its line or more. A
      body at that point without the speed (it still turns onto the line, or began by the edge) is left to the
-     other rule for that frame. A long frame is the one-in-ten frame plus as much again as it lies over the
-     median (a tenth at least). One long frame is a hitch and doesn't count; two in a row are what frames
-     have become (a Studio window that went to the background) and count at once. When one
-     usual frame carries the body 0.375 studs or more (at a steady 30 FPS from WalkSpeed 11.25, at 60 FPS from
-     22.5), the frame before the last is walked a little slower, so that it ends just short of the launch point
-     and the last one, at full speed again, ends deep in the window; only when braking can end it there, and
-     only as slowly as a frame wins back.
+     other rule for that frame. The usual frame is the middle of the recent ones (the mean of the two middle
+     ones, or of the two beside the middle one), and a long frame is the one-in-ten frame plus as much again as
+     it lies over the usual one (a tenth at least): a hitch, or two in a row, is in neither. When one usual
+     frame carries the body 0.375 studs or more (at a steady 30 FPS from WalkSpeed 11.25, at 60 FPS from 22.5),
+     the frame before the last is walked a little slower, so that it ends just short of the launch point and
+     the last one, at full speed again, ends deep in the window; only when braking can end it there, and only
+     as slowly as a frame wins back.
    - *Frames are long and uneven* (a background Studio's 20 to 76 ms): the older sizing. It walks no faster
      than keeps the longest recent frame inside the window, counting the distance braking takes. That costs
-     speed, and the air gives speed back only at about 100 studs/s^2 (F3): slowing by a stud/s keeps one
-     long frame's length in studs of the window, and costs the jump (speed - pace) / 100 studs. So under the
-     pace `speed - 100 x the long frame` slowing costs more reach than it keeps, and from there the body jumps
-     at once, before the window, at the speed it has, while it moves along its line. Without that rule a fast
-     body with long frames walked through the window, and a body sized for long frames that no longer came
-     crawled to the edge at 5 studs/s.
+     speed, and the air gives speed back only at about 100 studs/s^2 (F3): slowing by a stud/s keeps that
+     frame's length in studs of the window, and costs the jump (speed - pace) / 100 studs. So under the pace
+     `speed - 100 x the longest recent frame` slowing costs more reach than it keeps, and from there the body
+     jumps at once, before the window, at the speed it has. Only while it moves along its line, and only for a
+     jump that does not rise onto its floor (one that does must leave from where it was planned to, or it
+     meets the floor's face). The longest recent frame is 1.3 x the longest of the last 45, and 30 ms at
+     least. Without that rule a fast body with long frames walked through the window, and a body sized for
+     long frames that no longer came crawled to the edge at 5 studs/s.
 
    With a jump a frame after its command (the fake's test mode) the run is flat out only on short frames.
 3. A walk hands over to the run-up of the jump after it as soon as one more frame could carry the body to the
@@ -333,11 +340,12 @@ fake body only. The facts note's F17 has the numbers as taken again from the log
    it would drift on in the air. A run-up to a jump near the limit begun beside its line first goes to a point
    far enough behind the edge to be at full speed again there.
 5. Before it drives, a run waits until eight frames in a row come evenly (none longer than 1.6 x their median),
-   2 s at most. The follower starts with those eight frames, so a first jump near the limit is sized from them.
-   The frames before them were the start-up's: the rework kept them too, and the first jump was then crawled
-   into and fell. The eight count for the longest frame as well only when the wait needed no more than them. A
-   stretch that had to be waited for is the evenest of many: the longest frame then stays the assumed 75 ms
-   until 12 frames of the drive have been seen, as in the first version.
+   2 s at most. The follower starts with the newest eight frames of that wait (the stretch that ended it, or
+   its last frames when it timed out), so a first jump near the limit is sized from them. The rework kept the
+   frames before them too, the start-up's, and the first jump was then crawled into and fell. The eight count
+   for the longest frame as well only when the wait needed no more than them. A stretch that had to be waited
+   for is the evenest of many: the longest frame then stays the assumed 75 ms (or the longest of the eight, if
+   that is longer) until 12 frames of the drive have been seen, as in the first version.
 6. A run that walks off the take-off edge before its jump could be commanded says so: the summary names the
    frame that carried it past where it stands, and `failed.walked_off_ms` holds it. A body seen off the ground
    before the edge has not walked off it, and its fall is not put down to a frame.
@@ -351,22 +359,27 @@ fake body only. The facts note's F17 has the numbers as taken again from the log
    take-off point: it keeps its own take-off point, clear of the face, and its landing point on the floor.
    Those two points need more than the walk speed only at a WalkSpeed of about 15 or less: of 552 plans swept
    (WalkSpeed 4 to 32, gaps, walls, slabs, drops) 78 changed, all at WalkSpeed 4 to 10, and none at 12 or over.
-8. The fake body of the follower's tests follows the measurements: it stands to 0.5, a jump keeps its speed, the
-   ground changes it at 600 studs/s^2, and a gap is landed by a rule with two fitted constants, through the
-   widest gaps the real character landed in every try at WalkSpeed 10, 24 and 32 and a gap it landed 14 of 15
-   at 16. A body that missed by that rule is not taken up onto the floor afterwards. Its standing signal never
-   goes stale, and under 8.5 studs/s, for a rising body and for a higher or lower far floor it keeps kinder
-   rules that were not measured (its header says so). A test holds the planner's overhang numbers equal in the
-   three places they are written by hand.
+8. The fake body of the follower's tests is built on the measurements: it stands to 0.5, a jump keeps its
+   speed, and a gap is landed by a rule with two fitted constants, through the widest gaps the real character
+   landed in every try at WalkSpeed 10, 24 and 32 and a gap it landed 14 of 15 at 16. A body that missed by
+   that rule is not taken up onto the floor afterwards. Where it is not measured, its header says so: its
+   ground changes the speed at 600 studs/s^2, one value picked inside the 125 to 930 the traces show and never
+   under the follower's 500, so a real body can brake more slowly than the fake's; its standing signal never
+   goes stale, and is probed at 9 points, which at the corner of a turned platform can call a body off its
+   floor that is within half a stud of it; and under 8.5 studs/s, for a rising body and for a higher or lower
+   far floor it keeps kinder rules. A test holds the planner's overhang numbers equal in the three places they
+   are written by hand.
 
 **What was checked, and what it shows.** In Studio the first version (ef22980) passed gates A, B and C: every
 followed course 5 of 5, and in a 10-run repeat of the 18 gap courses 89 of 90 at 75 to 90 % and 0 of 80 over
-the limit. Most frames of those runs were 6 to 11 ms; a third of the runs had a frame over 25 ms. No Studio run
-has had a usual frame of 16 ms or more, and no Studio run has used the second or the third version: the bench
-has to be run again before either counts as verified.
+the limit. Most frames of those runs were 6 to 11 ms; a third of the runs had a frame over 25 ms. The logs hold
+each run's shortest, mean and longest frame only, and some runs had a mean of 15 to 19 ms: a usual frame of 16
+ms or more is not ruled out. No Studio run has used any version after the first: the bench has to be run again
+before any of them counts as verified.
 
 On the fake body, flat gaps at 60, 75, 85 and 90 % of the limit, runs reached of 40 (40 seeds, each start a
-little farther back; every run begins as the client begins it, after its wait for even frames), at WalkSpeed
+little farther back; every run begins after a wait for eight even frames of its own kind, as a later run of a
+Play test begins; the first run, with start-up frames before them, is in the second table), at WalkSpeed
 16 / 24 / 32. This version, and the first version in brackets where it differs:
 
 | Frames | 60 % | 75 % | 85 % | 90 % |
@@ -374,8 +387,8 @@ little farther back; every run begins as the client begins it, after its wait fo
 | 6 to 11 ms | 40 / 40 / 40 | 40 / 40 / 40 | 40 / 40 / 40 | 40 / 40 / 40 |
 | steady 16.7 ms | 40 / 40 / 40 | 40 / 40 / 40 | 40 / 40 / 40 | 40 / 40 / 38 (40 / 36 / 32) |
 | steady 33.3 ms | 40 / 40 / 40 | 40 / 40 / 40 (40 / 40 / 33) | 40 / 40 / 40 (40 / 17 / 9) | 40 / 31 / 24 (38 / 0 / 9) |
-| 10 to 25 ms | 40 / 40 / 40 | 40 / 40 / 40 | 40 / 40 / 40 (40 / 40 / 36) | 33 / 15 / 21 (16 / 34 / 23) |
-| 12 to 40 ms | 40 / 40 / 40 | 40 / 40 / 40 (40 / 40 / 38) | 40 / 40 / 39 (40 / 39 / 25) | 6 / 6 / 4 (17 / 12 / 8) |
+| 10 to 25 ms | 40 / 40 / 40 | 40 / 40 / 40 | 40 / 40 / 40 (40 / 40 / 36) | 33 / 15 / 19 (16 / 34 / 23) |
+| 12 to 40 ms | 40 / 40 / 40 | 40 / 40 / 40 (40 / 40 / 38) | 40 / 40 / 39 (40 / 39 / 25) | 5 / 7 / 4 (17 / 12 / 8) |
 | 20 to 76 ms | 40 / 40 / 40 (40 / 40 / 35) | 40 / 39 / 40 (40 / 38 / 27) | 40 / 36 / 31 (38 / 18 / 18) | 4 / 3 / 5 (6 / 6 / 6) |
 
 On the fake, then: gaps to 75 % were reached in every run but one (39 of 40 with 20 to 76 ms at WalkSpeed
@@ -383,38 +396,39 @@ On the fake, then: gaps to 75 % were reached in every run but one (39 of 40 with
 with the longer uneven ones, where the first version reached 18 at WalkSpeed 24 and 32. Gaps at 90 % were
 reached 40 of 40 with frames of 11 ms or less, with a steady 60 FPS at WalkSpeed 16 and 24 (38 at 32), and with
 a steady 30 FPS at WalkSpeed 16 only (31 and 24 at 24 and 32: one frame there carries the body 0.8 and 1.07
-studs, more than the 0.5 it stands on). With uneven frames over 11 ms a 90 % gap is a lottery in every version,
-3 to 33 of 40. The first version's slow take-off inside the window does better there in some cells (12 to 40
-ms: 17 / 12 / 8 against 6 / 6 / 4; 10 to 25 ms at WalkSpeed 24: 34 against 15) and worse in others (10 to 25 ms
-at WalkSpeed 16: 16 against 33). These are counts on the fake body, not promises for Studio.
+studs, more than the 0.5 it stands on). With uneven frames over 11 ms a 90 % gap is a lottery: 3 to 33 of 40 in
+this version, 6 to 34 in the first. The first version's slow take-off inside the window does better there in
+some cells (12 to 40 ms: 17 / 12 / 8 against 5 / 7 / 4; 10 to 25 ms at WalkSpeed 24: 34 against 15) and worse
+in others (10 to 25 ms at WalkSpeed 16: 16 against 33). These are counts on the fake body, not promises for
+Studio.
 
-The three versions were also run side by side on 609 courses, 20 runs each (flat gaps from two starts,
-start-up frames before the wait's even ones, a sharp turn into the jump, frames that change on the last studs,
-a run begun beside its line, two gaps in a row, one or two long frames among short ones, up-jumps and drops, a
-jump a frame after its command). Runs reached, of 20 a course:
+The first version, the rework and this version were also run side by side on 609 courses, 20 runs each. Runs
+reached, of 20 a course:
 
 | Courses | Courses x frames | First version (ef22980) | Rework (18fc86a) | This version |
 |---|---|---|---|---|
-| Flat gaps from two starts, and a gap 6 across and 4 up | 165 | 2670 | 2888 | 2968 |
+| Flat gaps (WalkSpeed 16 to 32 from two starts, 10 from one), and a gap 6 across and 4 up | 165 | 2670 | 2888 | 2972 |
 | Start-up frames before the wait's even ones | 108 | 1800 | 905 | 2120 |
 | A sharp turn into the jump | 90 | 1425 | 1528 | 1667 |
-| Frames that change on the last studs | 48 | 498 | 460 | 544 |
-| A run begun beside its line | 36 | 421 | 587 | 607 |
-| Two gaps in a row | 36 | 512 | 598 | 661 |
+| Frames that change on the last studs | 48 | 498 | 460 | 527 |
+| A run begun beside its line | 36 | 421 | 587 | 608 |
+| Two gaps in a row | 36 | 512 | 598 | 659 |
 | One long frame, or two in a row, among short ones | 60 | 881 | 889 | 919 |
 | Walls, slabs and drops | 54 | 1013 | 1014 | 1012 |
 | A jump a frame after its command | 12 | 220 | 220 | 220 |
-| All | 609 | 9440 | 9089 | 10718 |
+| All | 609 | 9440 | 9089 | 10704 |
 
 This version reaches the most runs in every group but one: on the walls, slabs and drops it reaches 1012 of
 1080 against 1013 and 1014, and 100 runs a course showed no difference there (the up-jump onto a slab 2 thick:
 with frames of 6 to 11 ms 100, 94 and 95 of 100 at WalkSpeed 10, 16 and 32 for the first version and for this
-one alike; with 20 to 76 ms 97, 96 and 90 against 97, 95 and 89). Course by course it is behind
-the first version in 24 of the 609 and behind the rework in 14. Those are gaps at 85 and 90 % with frames over
-11 ms that don't come evenly, frames that turn long on the last studs, two frames of 60 ms in a row right at
-the edge, and the two slab courses above. Twenty-one of the 24 differ by 1 to 3 runs of 20; the largest are 11
-against 3 (a 90 % gap with 12 to 40 ms at WalkSpeed 16; from the other start it is 0 against 4), 16 against 9
-and 7 against 2. The first version is behind this one in 120 courses.
+one alike; with 20 to 76 ms 97, 96 and 90 against 97, 95 and 89). Course by course it is behind the first
+version in 29 of the 609 and behind the rework in 6. Those are gaps at 85 and 90 % with frames over 11 ms that
+don't come evenly (three of them after a sharp turn, one begun beside its line), frames that turn long on the
+last studs, two frames of 60 ms in a row right at the edge, and the two slab courses above. Twenty-seven of the
+29 differ by 1 to 3 runs of 20; the two largest are 11 against 5 and 16 against 10 (gaps at 90 % with 12 to 40
+ms at WalkSpeed 16 and with 10 to 25 ms at 24; from the other start those are 0 against 4 and 1 against 12).
+The first version is behind this one in 115 courses. (The second fix pass reached 10718: the 14 runs between
+are the courses whose frames turn long, which its two-frames rule won.)
 
 **Not in this change.**
 
@@ -422,19 +436,37 @@ and 7 against 2. The first version is behind this one in 120 courses.
   near 100 % the character lands a few in ten. The limit is not the widest gap it always clears, as the
   parent's section 8 words it. Plans still call that whole zone "hard", the same word as a jump at 65 %.
   Whether to name it apart is the owner's call: it changes what Crew is told.
-- Gaps at 85 and 90 % with frames longer than 11 ms that don't come evenly. The table has them: no rule lands
-  them every time, and which rule lands more depends on the speed. At WalkSpeed 16 the first version's slow
-  take-off inside the window landed some 90 % gaps that the flat-out run now misses (12 to 40 ms: 11 against 2
-  of 20 from one start, 0 against 4 from another).
-- Frames that turn long on the last stud. Two long frames have to be seen first, and a frame of 76 ms carries a
-  WalkSpeed-16 body 1.2 studs: most runs still land a gap at 75 % (14 of 20), not all. Two frames of 60 ms in a
-  row 0.8 studs before the edge carry the body off whatever the rule (1 of 20; the first version 3).
+- Gaps at 85 and 90 % with frames longer than 11 ms that don't come evenly. The tables have them: no rule lands
+  them every time, and which rule lands more depends on the speed and on where the run began. At WalkSpeed
+  16 and 24 the first version's slow take-off inside the window landed some 90 % gaps that the flat-out run
+  now misses (12 to 40 ms at 16: 11 against 5 of 20 from one start, 0 against 4 from the other; 10 to 25 ms at
+  24: 16 against 10, and 1 against 12).
+- Frames that turn long on the last studs (a Studio window that went to the background). Nothing reads that in
+  time: with frames of 6 to 11 ms that turn to 20 to 76 ms a stud before a gap at 75 %, 3 runs of 20 land and 17 walk
+  off the edge on a frame of up to 76 ms (the first version 4, the rework 3); 3 studs before it, 12 land. A rule that read two long frames in a row as that change landed 14 of 20 there, and
+  jumped up to 0.9 studs early after two hitches in a row (0 and 6 of 20 where 20 land without it); it was
+  taken out again.
+- Up-jumps onto an edge that isn't climbed (a slab 1.3 to 2.75 thick) that the planner does not give its step
+  back: a slab whose top is below the jump's apex, or one more than 1.5 across. On the fake the body rises
+  within the edge's reach and hangs there. With frames of 6 to 11 ms, of 450 plans called reachable at
+  WalkSpeed 16 (walls and slabs 0.5 to 3 thick, 6 to 9 up, 0.6 to 2.5 across) 41 were not completed every time
+  and 25 in 2 runs of 10 or fewer, all of them slabs 1.5 and 2 thick (30, 37 and 48 at WalkSpeed 20, 24 and
+  32); a slab 1.5 thick, 6 up and 0.6 across reached 0 of 20, and 20 of 20 with 20 to 76 ms. The same in all
+  versions, and at every WalkSpeed from 4 up. The Studio bench has no such course: its thick slabs are above
+  the apex and get the step back, where F15 measured the trap. Whether the real character hangs on a lower
+  slab needs a probe in Studio. An up-jump from a step back onto a slab 2 thick, 7 up and 1 across, also
+  fails with steady frames of 33 ms in every version (0 of 100; 94 to 100 with 6 to 11 ms).
 - The overhang was measured on flat gaps only, and it moves every other limit with it: up-jumps, ledges,
   down-jumps and drops. At WalkSpeed 10 a ledge-zone limit is about 1 stud longer than before, at 24 about 1.3
   shorter. The bench's ledge courses run at WalkSpeed 16, where nothing changed.
-- R6, and WalkSpeed under 10 or over 32, are not measured. At WalkSpeed 10 and under, some up-jumps onto an
-  edge that isn't climbed are still planned and not completed on the fake: a slab 2 thick 8.0 up at WalkSpeed
-  4 and 6 (0 of 10), and one 1.8 across at WalkSpeed 10 (2 of 10). They failed before this change too.
+- R6, and WalkSpeed under 10 or over 32, are not measured. On the fake, rule 7's change to close up-jumps is
+  better or equal for R15 from WalkSpeed 4 up (of 738 changed plans in the checker's sweeps 447 better, 283
+  equal, 8 mixed, none worse); at WalkSpeed 2 and 3, 11 of 210 changed plans got worse (far up-jumps that
+  needed the split: 20 of 20 before, 0 now), and for R6, which has no step back, 8 of 240 at WalkSpeed 4 to 8
+  (close slabs at WalkSpeed 6 that the rework's plan happened to land). At WalkSpeed 40 with 20 to 76 ms
+  frames two zig-zag courses reach 2 and 1 runs of 20 fewer than with the rework's "runaway" jump. At
+  WalkSpeed 16 a slab 2 thick, 8.0 up and 1.8 or 2.0 across (95 % of its limit) is reached less often since
+  the rework than by the first version (0 and 3 of 20 with frames of 6 to 11 ms against 5 and 7).
 - A jump commanded on a stale standing signal. In some probe tries the signal was still true 0.8 to 2.1 studs
   past the edge, and a jump commanded there happens in the air (2 of 40 runs of the first version, both
   reached). The follower has no guard by geometry against it: no measurement says where a player's own jump
@@ -446,12 +478,11 @@ and 7 against 2. The first version is behind this one in 120 courses.
 - A failed jump's report names the walk-off when there was one. It does not name the frame rate as a likely
   cause of other misses near the limit; `frame_ms` is in the report for that.
 - A jump near the limit begun from a standstill at the edge has no run-up.
-- An up-jump from a step back onto an edge that isn't climbed (a slab 2 thick, 7 up and 1 across) is not
-  completed with steady frames of 33 ms in any of the three versions (0 of 100 on the fake at WalkSpeed 10, 16
-  and 32, where frames of 6 to 11 ms give 94 to 100 and 20 to 76 ms 89 to 97). Not looked into here.
+- With a jump a frame after its command (the fake's test mode) and long frames, gaps at 90 % are landed at
+  WalkSpeed 10 and mostly at 16, and not above (the rework's flat-out run landed some at 24 to 50).
 - These numbers were picked by hand or tuned on the fake body, not measured: eight frames and 1.6 x for
-  "evenly", 25 ms for "short", the long frame's margin, "two in a row", 0.8 of the speed for a flat-out
-  jump, the 0.375-stud threshold and the pace of the shortened frame, 500 studs/s^2 for the ground (F17 c saw
-  125 to 930, by how far off the command is), half the speed across the line for "along its line", the 2 s
-  wait, the tolerance of 1 stud/s for "still moving away", and the window's 0.05 margin. The pace floor uses
-  the planner's 100 studs/s^2 for the air (F3 measured 76 to 146).
+  "evenly", 25 ms for "short", the long frame's margin, 0.8 of the speed for a flat-out jump, the 0.375-stud
+  threshold and the pace of the shortened frame, 500 studs/s^2 for the ground in the follower and 600 in the
+  fake (F17 c saw 125 to 930, by how far off the command is), half the speed across the line for "along its
+  line", the 2 s wait, the tolerance of 1 stud/s for "still moving away", and the window's 0.05 margin. The
+  pace floor uses the planner's 100 studs/s^2 for the air (F3 measured 76 to 146).

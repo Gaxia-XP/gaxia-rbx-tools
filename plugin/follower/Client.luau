@@ -177,8 +177,8 @@ local function one(pkg: Instance, run: any, index: number): { [string]: any }
 
 	-- A Play test's first moments stutter (long frames while the place loads), and a take-off can't be placed
 	-- with frames like that: the drive starts once they come evenly, or after EVEN_WAIT seconds. The follower
-	-- is given the frames seen meanwhile: it keeps the ones that ended the wait (the start-up's don't come
-	-- again), and sizes its first take-off from them.
+	-- is given the frames seen meanwhile: it keeps the newest of them, the ones that ended the wait (the
+	-- start-up's don't come again), and sizes its first take-off from them.
 	local seen: { number } = {}
 	local w0 = os.clock()
 	while not Follow.even(seen) and os.clock() - w0 < EVEN_WAIT and pkg:GetAttribute("Go") == index do

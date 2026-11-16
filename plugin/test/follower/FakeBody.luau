@@ -1,7 +1,9 @@
 -- FakeBody: a character for the follower's CLI tests. It moves on a FakeWorld the way M0 and M2a measured the
 -- real one (docs/superpowers/notes/2026-11-09-pathfinding-facts.md):
 --   * on the ground its speed goes to WalkSpeed x the move's magnitude, and to 0 with no move, at 600 studs/s^2
---     (F2 saw it there "on the first frame", of 30 ms; F17 measured the rate);
+--     (F2 saw it there "on the first frame", of 30 ms). The rate is a pick: the real ground moved the speed at
+--     125 to 930 studs/s^2, more the farther off the command (F17 c), so a real body can brake more slowly than
+--     this one, and than the follower's 500;
 --   * a jump command takes effect at once when the body is grounded, at the mover's jump speed (F3; seen in
 --     Studio in M2a Task 11), and keeps the body's own horizontal speed: the command's speed comes in the air
 --     (F17). With `lag = 1` it takes effect at the start of the next frame instead, if the body still stands
@@ -327,8 +329,9 @@ local function step(b, cmd, h: number)
 			end
 			hv = v(0, 0, 0)
 			b.noClimb, b.missed = true, true
-		elseif mag > 0.1 and vy0 <= 0 and clearBody(b, x, feet0, z) then
-			-- its box has come down on a floor's edge: pushed on, it slides over it
+		elseif mag > 0.1 and vy0 <= 0 and not b.missed and clearBody(b, x, feet0, z) then
+			-- its box has come down on a floor's edge: pushed on, it slides over it (not a body that missed: it
+			-- stays where it came to rest)
 			feet1, vy = feet0, 0
 		else
 			-- held where it is (its box rests on something): it neither moves nor falls
