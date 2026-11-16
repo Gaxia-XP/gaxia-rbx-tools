@@ -112,11 +112,12 @@ do
 	end)())
 end
 
--- F17: taken at full speed about 0.4 past the edge, the real character landed a gap of 10.5 in 14 of 15 tries
--- (10.2 in 10 of 10; 7.0 at WalkSpeed 10, 15.0 at 24 and 20.0 at 32 in every try), missed some from 10.8 on and
--- all from 11.7. The fake lands by the rule fitted to those widths: a far floor whose edge is within 0.85 ahead
--- of its centre while its feet are at most 1.9 under that floor's top
--- (each "not" is the next width F17 tried, landed in clearly fewer tries: a fake made kinder than that fails here)
+-- F17: the real character, taking off at full speed 0.4 past the edge or later (0.63 or later at WalkSpeed 32),
+-- landed a gap of 10.5 in 14 of 15 tries (10.2 in 10 of 10; 7.0 at WalkSpeed 10, 15.0 at 24 and 20.0 at 32 in
+-- every try), 10.8 in 17 of 20, and none from 11.7. The fake lands by the rule fitted to 7.0, 10.5, 15.0 and
+-- 20.0: a far floor whose edge is within 0.85 ahead of its centre while its feet are at most 1.9 under that
+-- floor's top
+-- (each "not" is a width F17 landed in fewer tries: a fake made kinder than that fails here)
 check("a running jump from 0.4 past the edge clears 10.3", jumpFrom(course(10.3), 0.4, m, 0.002).landedOn == "Workspace.Obby.B")
 check("... and not 10.8", jumpFrom(course(10.8), 0.4, m, 0.002).landedOn ~= "Workspace.Obby.B")
 for _, case in { { 10, 6.85, 7.3 }, { 24, 14.9, 15.4 }, { 32, 19.5, 20.5 } } do
@@ -124,7 +125,7 @@ for _, case in { { 10, 6.85, 7.3 }, { 24, 14.9, 15.4 }, { 32, 19.5, 20.5 } } do
 	check(`at WalkSpeed {case[1]} it clears {case[2]}`, jumpFrom(course(case[2]), 0.4, mover, 0.002).landedOn == "Workspace.Obby.B")
 	check(`... and not {case[3]}`, jumpFrom(course(case[3]), 0.4, mover, 0.002).landedOn ~= "Workspace.Obby.B")
 end
--- JumpHeight 10 (F17: 11.6 landed 4 of 4, 12.4 2 of 4)
+-- JumpHeight 10 (F17: 11.6 landed 4 of 4, 12.0 3 of 4, 12.4 2 of 4)
 do
 	local high = Mover.new({ jumpHeight = 10 })
 	check("with JumpHeight 10 it clears 11.6", jumpFrom(course(11.6), 0.4, high, 0.002).landedOn == "Workspace.Obby.B")
@@ -166,6 +167,26 @@ do
 	end
 	local o = FakeBody.obs(b)
 	check("a body wedged over a slot, not pushed, rests there with no speed", math.abs(o.vel.y) < 1 and o.pos.x > 5.4 and o.pos.x < 7.6 and o.pos.y > -6.6, `{o.pos} {o.vel}`)
+end
+-- ... and it has missed: its legs don't find the far floor from there afterwards (the second check of the review:
+-- from a little farther on, the slow catch lifted a body that had missed by the run's rule onto the far floor)
+do
+	local lifted = {}
+	for _, at in { { 6.6, 1.92 }, { 6.7, 1.98 }, { 6.9, 1.92 }, { 6.9, 1.98 } } do
+		local w = FakeWorld.new()
+		w:add({ path = "Workspace.Obby.C1", center = v(4, -5, 0), size = v(4, 1, 12) })
+		w:add({ path = "Workspace.Obby.C2", center = v(13.5, -5, 0), size = v(13, 1, 12) })
+		local b = FakeBody.new(w, m, v(at[1], -4.5 - at[2], 0), 1)
+		b.grounded, b.vel = false, v(16, -40, 0)
+		for _ = 1, 100 do
+			FakeBody.apply(b, STILL, 0.01)
+		end
+		local o = FakeBody.obs(b)
+		if o.grounded and o.pos.y > -4.6 then
+			table.insert(lifted, string.format("from %.1f, %.2f under: at %.2f, %.2f", at[1], at[2], o.pos.x, o.pos.y))
+		end
+	end
+	check("a body that missed over a slot is not lifted onto the far floor afterwards", #lifted == 0, table.concat(lifted, "; "))
 end
 
 -- F4: steps

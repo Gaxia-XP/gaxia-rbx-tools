@@ -395,9 +395,15 @@ local function attempt(
 		-- near the limit the body hangs over both edges (the measured overhang); over a gap narrower than that, by
 		-- as much as leaves the landing ahead of the take-off
 		local over = math.min(m.overhang, math.max(0, gap - 0.1)) / 2
-		T = e1 + u * over
-		L = e2 - u * over
-		D = vector.magnitude(Geometry.flat(L - T))
+		-- Not onto a floor that stands in front of the body: from that take-off point an up-jump close ahead would
+		-- have the body against its face (it doesn't rise there, F16) and its landing point in front of the face.
+		-- It rises in front of the floor from its own take-off point and lands on the floor (F12, F14); at a low
+		-- WalkSpeed those two points need more than the walk speed, and the jump is flown at the walk speed.
+		if dh <= m.stepHeight or (not close and over + half < gap) then
+			T = e1 + u * over
+			L = e2 - u * over
+			D = vector.magnitude(Geometry.flat(L - T))
+		end
 	end
 	local dir = u
 	if vector.dot(Geometry.flat(L - T), u) <= 0 then

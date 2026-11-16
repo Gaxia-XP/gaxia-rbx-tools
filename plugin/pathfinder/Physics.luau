@@ -168,7 +168,9 @@ function Physics.band(m: M, gap: number, dh: number, v0: number?, bonus: number?
 	local limit = Physics.realLimit(m, dh, v, bonus)
 	local percent
 	if limit then
-		percent = 100 * math.max(gap / limit, if dh > 0 then dh / realRise else 0)
+		-- (a limit of 0: a character that can't move. Any gap is past it, 999 %, and no gap is none of it)
+		local share = if limit > 0 then gap / limit elseif gap > 0 then 9.99 else 0
+		percent = 100 * math.max(share, if dh > 0 then dh / realRise else 0)
 	else
 		percent = 100 * dh / realRise
 	end

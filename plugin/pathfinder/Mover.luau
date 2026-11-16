@@ -65,9 +65,10 @@ Mover.DEFAULTS = {
 
 -- Collision box over the floor (bodyBottom..bodyHeight, bodyWidth square), highest step walked, the edge
 -- overhang at WalkSpeed 16 and 24, the ledge bonus over the apex, and the steepest slope walked (F4, F11).
--- The overhang at 24 is F17's: from jumps taken while the body stands, at WalkSpeed 10 to 32, a slope of 0.08 a
--- stud/s picked inside the 0.041 to 0.095 they allow (M0's 4.50 had its take-offs past that point, by frame
--- lag). R6 was measured at 16 only and takes R15's slope.
+-- The overhang at 24 is F17's: from jumps commanded while the standing signal was true, at WalkSpeed 10 to 32,
+-- by each case's earliest take-off: a slope of 0.08 a stud/s picked inside the 0.041 to 0.095 they allow (M0's
+-- 4.50 had its take-offs up to 1.69 past the edge, by frame lag). R6 was measured at 16 only and takes R15's
+-- slope.
 -- R15's ledges were measured by shape (F15): 1.8 for a wall, 2.5 plus its thickness for a thin slab, 1.2 for any
 -- other edge. R6 has the one number M0 measured.
 Mover.RIGS = {
@@ -112,7 +113,7 @@ function Mover.new(s: Settings?): Mover
 	-- the overhang grows a little with speed (F17: measured from WalkSpeed 10 to 32): the line through its values
 	-- at 16 and 24, held at the 32 value above 32 (not measured there: a guess would stretch a fast character's
 	-- limit) and followed down under 10 (not measured either: there the line gives less than the 10 value). A
-	-- character that can't move reaches nothing.
+	-- WalkSpeed of 0 or less has none (the line alone would give a character that can't move 1.3 studs).
 	local overhang = o.overhang
 		or (if walkSpeed > 0 then r.overhang.at16 + (r.overhang.at24 - r.overhang.at16) * (math.min(walkSpeed, 32) - 16) / 8 else 0)
 	return {

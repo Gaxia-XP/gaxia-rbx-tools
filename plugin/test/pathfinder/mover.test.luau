@@ -48,6 +48,16 @@ check("R15 real limit at 10 lies between F17's 7.0 (every time) and 8.2 (never)"
 -- a character that can't move reaches nothing (review of the F17 round: the line alone gave it 1.3 studs)
 check("WalkSpeed 0: no overhang", Mover.new({ walkSpeed = 0 }).overhang == 0, Mover.new({ walkSpeed = 0 }).overhang)
 check("WalkSpeed 0: a flat limit of 0", Physics.realLimit(Mover.new({ walkSpeed = 0 }), 0) == 0, Physics.realLimit(Mover.new({ walkSpeed = 0 }), 0))
+-- ... and its percents can be printed (the second check: 100 x gap / 0 was rounded to -9223372036854775808 %)
+do
+	local still = Mover.new({ walkSpeed = 0 })
+	local band, percent = Physics.band(still, 1.2, 0)
+	check("WalkSpeed 0: a gap of 1.2 is impossible, at 999 %", band == "impossible" and percent == 999, `{band} {percent}`)
+	band, percent = Physics.band(still, 0, 0)
+	check("WalkSpeed 0: no gap is 0 % of its limit", percent == 0, `{band} {percent}`)
+	band, percent = Physics.band(still, 0, 6)
+	check("WalkSpeed 0: a ledge straight up is judged by its rise alone", percent > 0 and percent < 200, `{band} {percent}`)
+end
 check("R15 overhang at 32, the fastest measured", near(Mover.new({ walkSpeed = 32 }).overhang, 3.86), Mover.new({ walkSpeed = 32 }).overhang)
 -- above 32 the line isn't measured (final review I8): the overhang stays at the 32 value, so a fast
 -- character's limit isn't stretched by a guess

@@ -14,11 +14,12 @@
 --   * in the air its horizontal speed moves toward the move at the mover's air acceleration (F3);
 --   * it lands on a floor whose top its feet cross under its centre. Coming down at a run (over 8.5 studs/s) it
 --     also gets onto a floor whose edge is at most 0.85 ahead of its centre while its feet are at most 1.9 under
---     that floor's top: the rule fitted to the widest gap the real character landed 5 of 5 at each speed
---     (F17 e: at WalkSpeed 16 that gap, 10.5, was landed 14 of 15 over all runs). The real one also lands some jumps
---     past that, less and less often up to the planner's limit (it hits the floor's corner and drops, or is
---     lifted on, or climbs the edge); the fake lands none of them: falling at more than half its jump speed
---     at a run, it stops at the floor's face and climbs nothing on the way down;
+--     that floor's top: a rule with two fitted constants, through the widest gaps the real character landed in
+--     every try at WalkSpeed 10, 24 and 32 and a gap it landed 14 of 15 at 16 (10.5; F17 e). The real one also
+--     lands some jumps past that, less and less often up to the planner's limit (it hits the floor's corner and
+--     drops, or is lifted on, or climbs the edge); the fake lands none of them: falling at more than half its
+--     jump speed at a run, it stops at the floor's face, climbs nothing on the way down, and its legs don't find
+--     that floor afterwards either;
 --   * in the air, at up to 8.5 studs/s and facing a slab's edge at most 1.2 ahead of its centre, it starts to
 --     climb when the slab's bottom is 0.6 to 2.6 over its feet and its top at most 4.0, with or without a
 --     command (F14, F15): the jump's rise is gone. A slab to 1.3 thick it then climbs, with no horizontal speed
@@ -38,8 +39,8 @@
 -- catch and slides over an edge its box comes down on (so at a WalkSpeed under 8.5 it lands gaps F17 would not);
 -- the run's 0.85 / 1.9 landing also holds while it rises and for a far floor above or below (F17 measured flat
 -- gaps coming down). The real standing signal can stay true past the edge (F17 a: seen 0.8 to 2.1 studs past it,
--- most likely after a long frame), and a jump commanded then leaves from the air: the fake's signal is always the
--- true one.
+-- after a long frame or by a signal that lags: the probe can't tell which), and a jump commanded then leaves from
+-- the air: the fake's signal is always the true one.
 -- pos is the point under its centre at the feet. Frames come from a seeded generator: 20 to 76 ms, about 30 a
 -- second (a background Studio, M0); `hitch` makes the next frame that long, once.
 local v = vector.create
@@ -99,6 +100,7 @@ function FakeBody.new(world, m, pos, seed)
 		floor = nil,
 		climb = nil, -- { top, bottom, thin, dir }: climbing an edge, or hanging on one
 		noClimb = false, -- it let go of an edge: no new climb until it stands
+		missed = false, -- it came down short of a floor at a run: nothing takes it up onto one until it stands
 		climbs = 0,
 		facing = v(1, 0, 0),
 	}, FakeBody)
@@ -188,7 +190,7 @@ local function step(b, cmd, h: number)
 	local target = dir * (m.walkSpeed * mag)
 	local pos = b.pos
 	if b.grounded then
-		b.noClimb = false
+		b.noClimb, b.missed = false, false
 		if mag <= 0.5 and mag > 0.07 then
 			b.facing = dir -- walking: it faces the way it goes
 		end
@@ -265,7 +267,7 @@ local function step(b, cmd, h: number)
 	-- a top just ahead and a little over the feet takes the body up: the legs find it. At a run they reach
 	-- farther (F17)
 	local running = vector.magnitude(hv) > CLIMB_FASTEST
-	do
+	if not b.missed then
 		local reach = if running then LAND_REACH else CATCH_REACH
 		local down = if running then LAND_DOWN else CATCH_DOWN
 		local heading = if mag > 0.1 then dir elseif vector.magnitude(hv) > 0.5 then hv / vector.magnitude(hv) else b.facing
@@ -310,7 +312,7 @@ local function step(b, cmd, h: number)
 			-- a wall
 			x, z = b.pos.x, b.pos.z
 			hv = v(0, 0, 0)
-			b.noClimb = b.noClimb or missed
+			b.noClimb, b.missed = b.noClimb or missed, b.missed or missed
 		elseif missed then
 			-- its box is over the floor's edge: back in front of the face, where it drops; with no clear place
 			-- behind it either (a slot narrower than the body), it comes to rest on the edges
@@ -324,7 +326,7 @@ local function step(b, cmd, h: number)
 				x, z, feet1, vy = b.pos.x, b.pos.z, feet0, 0
 			end
 			hv = v(0, 0, 0)
-			b.noClimb = true
+			b.noClimb, b.missed = true, true
 		elseif mag > 0.1 and vy0 <= 0 and clearBody(b, x, feet0, z) then
 			-- its box has come down on a floor's edge: pushed on, it slides over it
 			feet1, vy = feet0, 0
