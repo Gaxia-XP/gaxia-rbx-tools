@@ -54,7 +54,7 @@ On a landscape phone these are covered or awkward. Keep buttons and info out of 
 | Top bar | top ~58 px of the full screen | Roblox menu, chat, (left) and leaderboard (right, PC) |
 | Notch / cut-out | one side, 30-50 px | device; a Core gui is already inside it |
 | Bottom inset | bottom ~20 px | gesture bar; a Core gui stops above it |
-| Thumbstick | the drawn stick about (29..103, H-93..H-19) px: keep (0..130, H-100..H) free. Its touch area is the left 40 %, lower 2/3: a button there still works (it wins the touch), but that spot can't start a move, so keep the menu small there | movement |
+| Thumbstick | the drawn stick about (29..103, H-93..H-19) px: keep (0..130, H-93..H) free plus a few px of margin. Its touch area is the left 40 %, lower 2/3: a button there still works (it wins the touch), but that spot can't start a move, so keep the menu small there | movement |
 | Jump | about (W-130..W-60, H-125..H-55) px; keep (W-140.., H-140..) free | jumping |
 | Centre | the middle third | the game itself: no always-on bars there on a phone |
 

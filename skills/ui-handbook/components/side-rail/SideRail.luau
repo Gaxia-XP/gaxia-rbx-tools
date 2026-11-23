@@ -43,6 +43,8 @@ export type Style = {
 	edge: number, -- distance from the screen side, as a share of the parent's width
 	centerY: number, -- vertical centre of the left rail (0..1)
 	touchMargin: number, -- touch: gap under the top bar and above the thumbstick, as a share of the parent's height
+	touchSpace: number, -- touch: gap between stacked rows (pills, pills -> buttons), as a share of the parent's height
+	minTouchSpacePx: number, -- and at least this many px (shrinks only when the phone is too short for it)
 	touchTopY: number, -- top of the right rail on touch (0..1)
 	corner: number, -- corner radius, as a share of the button
 	stroke: Color3,
@@ -74,12 +76,14 @@ SideRail.DEFAULT_STYLE = {
 	shortButtonHeight = 0.15, -- ~46 px on a 800x360 phone; the floor below covers smaller ones
 	minButtonPx = 44, -- a 600x262 phone has a ~183 px Core height: 0.15 alone would give 27 px
 	headerPill = 0.4,
-	minHeaderPx = 22,
-	gap = 0.2,
+	minHeaderPx = 20,
+	gap = 0.28, -- room for a badge breaking out of the button below
 	perRow = 2,
 	edge = 0.012,
 	centerY = 0.5,
 	touchMargin = 0.03,
+	touchSpace = 0.04,
+	minTouchSpacePx = 10,
 	touchTopY = 0.16,
 	corner = 0.22,
 	stroke = Color3.fromRGB(30, 24, 40),
@@ -301,7 +305,7 @@ function SideRail.new(spec: Spec): SideRail
 		if which == "jump" then
 			return parentH - (if small then 140 else 230)
 		end
-		return parentH - (if small then 100 else 190)
+		return parentH - (if small then 93 else 190)
 	end
 
 	-- the left block: the header (currency) on top, the buttons under it. PC: centred at centerY.
@@ -316,35 +320,52 @@ function SideRail.new(spec: Spec): SideRail
 		local f, list = headerFrame, headerList
 		local n = if spec.header then #spec.header else 0
 		local gap = btn * style.gap
-		local margin = math.max(6, parentH * style.touchMargin)
+		local margin = math.max(4, parentH * style.touchMargin)
 		local pill = math.max(btn * style.headerPill, style.minHeaderPx)
-		local pillGap = math.max(gap / 2, pill * 0.3) -- room for icons that break out of the pills
 		local itemW = math.max(railW, pill * 4) -- room for "999,999"
-		local railTail = if railH > 0 then (if f then gap else 0) + railH else 0
-		local headerH = if f then n * pill + (n - 1) * pillGap else 0
+		local badgeRoom = if f and railH > 0 then btn * 0.12 else 0 -- a badge breaks out of a button's top
 		local bandTop = margin
 		local bandBottom = if touch then controlTop("stick", parentH) - margin else parentH - margin
-		local row = touch and f ~= nil and headerH + railTail > bandBottom - bandTop
-		if row then
-			headerH = pill
+		local bandH = bandBottom - bandTop
+		-- the space between stacked rows (pills, pills -> buttons): PC keeps its proportions; a phone
+		-- gets a px gap that reads as separate rows, shrunk only when the band is too short for it
+		local space = if touch
+			then math.max(style.minTouchSpacePx, parentH * style.touchSpace)
+			else math.max(gap / 2, pill * 0.3)
+		local function gaps(isRow: boolean): number
+			if not f then
+				return 0
+			end
+			return (if isRow then 0 else n - 1) + (if railH > 0 then 1 else 0)
 		end
-		local blockH = headerH + railTail
+		local row = false
+		local content = (if f then n * pill else 0) + railH
+		if touch and f and content + badgeRoom + gaps(false) * space > bandH then
+			row = true -- a stack doesn't fit: the pills go side by side
+			content = pill + railH
+		end
+		if touch and gaps(row) > 0 and content + badgeRoom + gaps(row) * space > bandH then
+			space = math.max(4, (bandH - content - badgeRoom) / gaps(row))
+		end
+		local headerH = if f then (if row then pill else n * pill + (n - 1) * space) else 0
+		local railGap = if f and railH > 0 then (if touch then space else gap) + badgeRoom else 0
+		local blockH = headerH + railGap + railH
 		local top = if touch
-			then bandTop + math.max(0, (bandBottom - bandTop - blockH) / 2)
+			then bandTop + math.max(0, (bandH - blockH) / 2)
 			else style.centerY * parentH - blockH / 2
 		if f and list then
 			f.Visible = f:GetAttribute("HiddenWhileModal") ~= true
 			list.FillDirection = if row then Enum.FillDirection.Horizontal else Enum.FillDirection.Vertical
-			list.Padding = UDim.new(0, pillGap)
+			list.Padding = UDim.new(0, space)
 			for _, item in spec.header :: { GuiObject } do
 				item.Size = UDim2.fromOffset(itemW, pill)
 			end
 			f.AnchorPoint = Vector2.new(0, 0)
 			f.Position = UDim2.new(style.edge, 0, 0, top)
-			f.Size = UDim2.fromOffset(if row then n * itemW + (n - 1) * pillGap else itemW, headerH)
+			f.Size = UDim2.fromOffset(if row then n * itemW + (n - 1) * space else itemW, headerH)
 		end
 		left.AnchorPoint = Vector2.new(0, 0)
-		left.Position = UDim2.new(style.edge, 0, 0, top + headerH + (if f then gap else 0))
+		left.Position = UDim2.new(style.edge, 0, 0, top + headerH + railGap)
 	end
 
 	local self = {} :: any

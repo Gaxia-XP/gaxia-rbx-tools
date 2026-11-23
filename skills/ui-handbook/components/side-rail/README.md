@@ -18,14 +18,15 @@ simulators (left side, mid-height), never in the top centre of the play view.
 
 `buttons = { { id, label?, icon?, color?, onClick } }`. `style` overrides any of
 `SideRail.DEFAULT_STYLE`: `buttonHeight` (share of screen height, default 0.105), `shortButtonHeight` (0.15), `gap`, `perRow`,
-`edge`, `centerY`, `touchMargin` (touch: the gap under the top bar and above the thumbstick, 0.03 of the height, at least 6 px), `minButtonPx` (44), `touchTopY`, `corner`, colours, `font`,
-`headerPill` (a header item's height as a share of one button, 0.4) and `minHeaderPx` (22).
+`edge`, `centerY`, `touchMargin` (touch: the gap under the top bar and above the thumbstick, 0.03 of the height, at least 4 px), `touchSpace` / `minTouchSpacePx` (touch: the gap between stacked rows, 0.04 of the height, at least 10 px; shrinks only on a phone too short for it), `minButtonPx` (44), `touchTopY`, `corner`, colours, `font`,
+`headerPill` (a header item's height as a share of one button, 0.4) and `minHeaderPx` (20).
 
 `header = { pill1, pill2 }`: GuiObjects you build and theme (icon + number); SideRail sets their Size
 (the rail's width, at least 4 pills wide for "999,999") and stacks them. On PC the header + buttons
 block is centred at `centerY`; on touch it is centred in the free band between Roblox's top bar and
-the thumbstick, with `touchMargin` at both ends, so it never presses against either. Pills are spaced
-30 % of their height apart, room for an icon that breaks out of the pill. Where a stack doesn't fit
+the thumbstick, with `touchMargin` at both ends, so it never presses against either. On a phone the pills,
+and the pills and the buttons, are `touchSpace` apart (plus room for a badge breaking out of a button),
+so they read as separate rows instead of one stuck-together column. Where a stack doesn't fit
 in the band (two currencies on a 600x262 phone), the pills go side by side in one row.
 
 ## Use cases

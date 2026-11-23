@@ -78,10 +78,11 @@ end
 -- (PlayerModule: "small" = the short screen side <= 500 px). Coordinates are in the Core area.
 local function estimatedKeepOut(size: Vector2): { Rect }
 	local w, h = size.X, size.Y
-	-- the drawn controls plus a margin (the stick rests about (29..103, h-93..h-19) on a small screen)
+	-- the drawn controls (the stick rests about (29..103, h-93..h-19) on a small screen); layouts add
+	-- their own margin
 	if math.min(w, h) <= 500 then
 		return {
-			{ name = "Thumbstick", min = Vector2.new(0, h - 100), max = Vector2.new(130, h) },
+			{ name = "Thumbstick", min = Vector2.new(0, h - 93), max = Vector2.new(130, h) },
 			{ name = "Jump", min = Vector2.new(w - 140, h - 140), max = Vector2.new(w, h) },
 		}
 	end
