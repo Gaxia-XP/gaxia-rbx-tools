@@ -42,7 +42,7 @@ export type Style = {
 	perRow: number,
 	edge: number, -- distance from the screen side, as a share of the parent's width
 	centerY: number, -- vertical centre of the left rail (0..1)
-	touchCenterY: number, -- the same on touch: higher, so the rail's bottom stays above the drawn thumbstick
+	touchMargin: number, -- touch: gap under the top bar and above the thumbstick, as a share of the parent's height
 	touchTopY: number, -- top of the right rail on touch (0..1)
 	corner: number, -- corner radius, as a share of the button
 	stroke: Color3,
@@ -71,15 +71,15 @@ local SideRail = {}
 
 SideRail.DEFAULT_STYLE = {
 	buttonHeight = 0.105,
-	shortButtonHeight = 0.17, -- ~51 px on a 800x360 phone; the floor below covers smaller ones
-	minButtonPx = 44, -- a 600x262 phone has a ~183 px Core height: 0.17 alone would give 31 px
-	headerPill = 0.42,
-	minHeaderPx = 24,
+	shortButtonHeight = 0.15, -- ~46 px on a 800x360 phone; the floor below covers smaller ones
+	minButtonPx = 44, -- a 600x262 phone has a ~183 px Core height: 0.15 alone would give 27 px
+	headerPill = 0.4,
+	minHeaderPx = 22,
 	gap = 0.2,
 	perRow = 2,
 	edge = 0.012,
 	centerY = 0.5,
-	touchCenterY = 0.33, -- one 44 px row on a 183 px Core height ends at 82 px; the stick's keep-out starts at 83
+	touchMargin = 0.03,
 	touchTopY = 0.16,
 	corner = 0.22,
 	stroke = Color3.fromRGB(30, 24, 40),
@@ -257,7 +257,7 @@ function SideRail.new(spec: Spec): SideRail
 	end
 
 	-- returns one button's height and the rail's height and width, in px (0 when empty)
-	local function shape(frame: Frame, grid: UIGridLayout, aspect: UIAspectRatioConstraint, count: number, anchorX: number, posX: number, posY: number, anchorY: number): (number, number, number)
+	local function shape(frame: Frame, grid: UIGridLayout, aspect: UIAspectRatioConstraint, count: number, anchorX: number, posX: number, posY: number, anchorY: number, perRow: number?): (number, number, number)
 		-- WindowStack.hideWhileModal marks what it hid: a relayout must not show it again
 		frame.Visible = count > 0 and frame:GetAttribute("HiddenWhileModal") ~= true
 		local parentH = spec.parent.AbsoluteSize.Y
@@ -268,8 +268,9 @@ function SideRail.new(spec: Spec): SideRail
 		if count == 0 then
 			return share * parentH, 0, 0
 		end
-		local cols = math.min(style.perRow, count)
-		local rows = math.ceil(count / style.perRow)
+		local per = perRow or style.perRow
+		local cols = math.min(per, count)
+		local rows = math.ceil(count / per)
 		local g = style.gap
 		local w = cols + (cols - 1) * g -- in button units
 		local h = rows + (rows - 1) * g
@@ -283,41 +284,67 @@ function SideRail.new(spec: Spec): SideRail
 		return share * parentH, railH, railH * w / h
 	end
 
-	-- the header above the left rail: one block, centred on PC; on touch the rail's bottom stays
-	-- where it was (above the thumbstick) and the header grows upward
-	local function placeHeader(touch: boolean, btn: number, railH: number, railW: number): ()
-		local f = headerFrame
-		local list = headerList
+	-- px from the parent's top to the top of a touch control: "stick" (the drawn thumbstick) or "jump"
+	local function controlTop(which: "stick" | "jump", parentH: number): number
+		if SafeArea then
+			local origin = spec.parent.AbsolutePosition.Y
+			for _, r in SafeArea.get():touchKeepOut() do
+				local isStick = r.name == "Thumbstick" or r.name == "ThumbstickFrame"
+				local isJump = r.name == "Jump" or r.name == "JumpButton"
+				if (which == "stick" and isStick) or (which == "jump" and isJump) then
+					return r.min.Y - origin
+				end
+			end
+		end
+		local size = spec.parent.AbsoluteSize
+		local small = math.min(size.X, size.Y) <= 500
+		if which == "jump" then
+			return parentH - (if small then 140 else 230)
+		end
+		return parentH - (if small then 100 else 190)
+	end
+
+	-- the left block: the header (currency) on top, the buttons under it. PC: centred at centerY.
+	-- Touch: centred in the free band between the top bar and the thumbstick, with a margin at both
+	-- ends so nothing touches Roblox's buttons or the stick. If a stacked header doesn't fit there (a
+	-- short phone with two currencies), its pills go side by side in one row.
+	local function placeLeft(touch: boolean, btn: number, railH: number, railW: number): ()
 		local parentH = spec.parent.AbsoluteSize.Y
-		if not f or not list or parentH <= 0 then
+		if parentH <= 0 then
 			return
 		end
-		f.Visible = f:GetAttribute("HiddenWhileModal") ~= true
-		local n = #(spec.header :: { GuiObject })
+		local f, list = headerFrame, headerList
+		local n = if spec.header then #spec.header else 0
 		local gap = btn * style.gap
+		local margin = math.max(6, parentH * style.touchMargin)
 		local pill = math.max(btn * style.headerPill, style.minHeaderPx)
+		local pillGap = math.max(gap / 2, pill * 0.3) -- room for icons that break out of the pills
 		local itemW = math.max(railW, pill * 4) -- room for "999,999"
-		local centre = (if touch then style.touchCenterY else style.centerY) * parentH
-		local railTail = if railH > 0 then gap + railH else 0
-		local headerH = n * pill + (n - 1) * gap / 2
-		-- on touch the rail's bottom stays above the thumbstick; if a stack doesn't fit above it (a
-		-- short phone with two currencies), the pills go side by side in one row instead
-		local row = touch and centre + railH / 2 - (headerH + railTail) < gap / 2
+		local railTail = if railH > 0 then (if f then gap else 0) + railH else 0
+		local headerH = if f then n * pill + (n - 1) * pillGap else 0
+		local bandTop = margin
+		local bandBottom = if touch then controlTop("stick", parentH) - margin else parentH - margin
+		local row = touch and f ~= nil and headerH + railTail > bandBottom - bandTop
 		if row then
 			headerH = pill
 		end
 		local blockH = headerH + railTail
-		local top = if touch then math.max(gap / 2, centre + railH / 2 - blockH) else centre - blockH / 2
-		list.FillDirection = if row then Enum.FillDirection.Horizontal else Enum.FillDirection.Vertical
-		list.Padding = UDim.new(0, gap / 2)
-		for _, item in spec.header :: { GuiObject } do
-			item.Size = UDim2.fromOffset(itemW, pill)
+		local top = if touch
+			then bandTop + math.max(0, (bandBottom - bandTop - blockH) / 2)
+			else style.centerY * parentH - blockH / 2
+		if f and list then
+			f.Visible = f:GetAttribute("HiddenWhileModal") ~= true
+			list.FillDirection = if row then Enum.FillDirection.Horizontal else Enum.FillDirection.Vertical
+			list.Padding = UDim.new(0, pillGap)
+			for _, item in spec.header :: { GuiObject } do
+				item.Size = UDim2.fromOffset(itemW, pill)
+			end
+			f.AnchorPoint = Vector2.new(0, 0)
+			f.Position = UDim2.new(style.edge, 0, 0, top)
+			f.Size = UDim2.fromOffset(if row then n * itemW + (n - 1) * pillGap else itemW, headerH)
 		end
-		f.AnchorPoint = Vector2.new(0, 0)
-		f.Position = UDim2.new(style.edge, 0, 0, top)
-		f.Size = UDim2.fromOffset(if row then n * itemW + (n - 1) * gap / 2 else itemW, headerH)
 		left.AnchorPoint = Vector2.new(0, 0)
-		left.Position = UDim2.new(style.edge, 0, 0, top + headerH + gap)
+		left.Position = UDim2.new(style.edge, 0, 0, top + headerH + (if f then gap else 0))
 	end
 
 	local self = {} :: any
@@ -333,9 +360,20 @@ function SideRail.new(spec: Spec): SideRail
 		for i, id in order do
 			buttons[id].Parent = if i <= keep then left else right
 		end
-		local btn, railH, railW = shape(left, leftGrid, leftAspect, keep, 0, style.edge, if touch then style.touchCenterY else style.centerY, 0.5)
-		placeHeader(touch, btn, railH, railW)
-		shape(right, rightGrid, rightAspect, #order - keep, 1, 1 - style.edge, style.touchTopY, 0)
+		local btn, railH, railW = shape(left, leftGrid, leftAspect, keep, 0, style.edge, style.centerY, 0.5)
+		placeLeft(touch, btn, railH, railW)
+		-- the right rail (touch only) must end above the jump button: as many rows as fit there, the
+		-- rest go sideways
+		local rightCount = #order - keep
+		local perRight = style.perRow
+		local parentH = spec.parent.AbsoluteSize.Y
+		if touch and rightCount > 0 and parentH > 0 then
+			local g = style.gap
+			local room = controlTop("jump", parentH) - math.max(6, parentH * style.touchMargin) - style.touchTopY * parentH
+			local maxRows = math.max(1, math.floor((room + btn * g) / (btn * (1 + g))))
+			perRight = math.max(perRight, math.ceil(rightCount / maxRows))
+		end
+		shape(right, rightGrid, rightAspect, rightCount, 1, 1 - style.edge, style.touchTopY, 0, perRight)
 	end
 
 	function self.button(_: SideRail, id: string): TextButton?

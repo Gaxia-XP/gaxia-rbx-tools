@@ -17,15 +17,16 @@ simulators (left side, mid-height), never in the top centre of the play view.
 | `rail:destroy()` | — |
 
 `buttons = { { id, label?, icon?, color?, onClick } }`. `style` overrides any of
-`SideRail.DEFAULT_STYLE`: `buttonHeight` (share of screen height, default 0.105), `shortButtonHeight` (0.17), `gap`, `perRow`,
-`edge`, `centerY`, `touchCenterY` (the left rail on touch: 0.33, above the drawn thumbstick), `minButtonPx` (44), `touchTopY`, `corner`, colours, `font`,
-`headerPill` (a header item's height as a share of one button, 0.42) and `minHeaderPx` (24).
+`SideRail.DEFAULT_STYLE`: `buttonHeight` (share of screen height, default 0.105), `shortButtonHeight` (0.15), `gap`, `perRow`,
+`edge`, `centerY`, `touchMargin` (touch: the gap under the top bar and above the thumbstick, 0.03 of the height, at least 6 px), `minButtonPx` (44), `touchTopY`, `corner`, colours, `font`,
+`headerPill` (a header item's height as a share of one button, 0.4) and `minHeaderPx` (22).
 
 `header = { pill1, pill2 }`: GuiObjects you build and theme (icon + number); SideRail sets their Size
 (the rail's width, at least 4 pills wide for "999,999") and stacks them. On PC the header + buttons
-block is centred at `centerY`; on touch the buttons keep their place above the thumbstick and the
-header grows upward. Where a stack doesn't fit above the buttons (two currencies on a 600x262 phone),
-the pills go side by side in one row.
+block is centred at `centerY`; on touch it is centred in the free band between Roblox's top bar and
+the thumbstick, with `touchMargin` at both ends, so it never presses against either. Pills are spaced
+30 % of their height apart, room for an icon that breaks out of the pill. Where a stack doesn't fit
+in the band (two currencies on a 600x262 phone), the pills go side by side in one row.
 
 ## Use cases
 
@@ -37,8 +38,7 @@ the pills go side by side in one row.
 
 Change `DEFAULT_STYLE` once, or replace `makeButton` with your own template (keep `Face` for the press
 squash and `Badge` for `setBadge`). Buttons are `buttonHeight` (0.105) of the screen height, and
-`shortButtonHeight` (0.17) on short screens, and never under `minButtonPx` (44 px): a 600x262 phone has
+`shortButtonHeight` (0.15) on short screens, and never under `minButtonPx` (44 px): a 600x262 phone has
 only ~183 px under the top bar. On a phone, fewer buttons on the left (`touchKeep`; one row by
-default on short screens) beats smaller ones. With 6+ buttons on the smallest phone, the right
-rail can reach the jump button: keep the menu to 4 buttons there, or check with
-`SafeArea:fitsOutside(button)`.
+default on short screens) beats smaller ones. On touch the right rail takes as many rows as fit
+above the jump button and lays the rest sideways, so it never reaches the jump button.

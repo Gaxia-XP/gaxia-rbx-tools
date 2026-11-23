@@ -63,8 +63,8 @@ local function currencyPill(name: string, icon: string): (Frame, TextLabel)
 	image.Name = "Icon"
 	image.BackgroundTransparency = 1
 	image.Image = icon
-	image.SizeConstraint = Enum.SizeConstraint.RelativeYY -- a square 1.3x the pill's height
-	image.Size = UDim2.fromScale(1.3, 1.3)
+	image.SizeConstraint = Enum.SizeConstraint.RelativeYY -- a square 1.15x the pill's height
+	image.Size = UDim2.fromScale(1.15, 1.15)
 	image.AnchorPoint = Vector2.new(0.5, 0.5)
 	image.Position = UDim2.fromScale(0.06, 0.5)
 	image.Parent = pill
