@@ -9,7 +9,7 @@
 bl_info = {
     "name": "Roblox MCP Blender Bridge",
     "author": "Roblox MCP",
-    "version": (7, 18, 1),
+    "version": (7, 19, 0),
     "blender": (4, 5, 0),
     "location": "View3D > Sidebar > Roblox MCP",
     "description": "Bridge Blender to the Roblox MCP Blender server (port 8766).",
