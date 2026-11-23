@@ -36,7 +36,7 @@ import bmesh
 import mathutils
 from mathutils import Euler, Matrix, Quaternion, Vector
 
-ADDON_VERSION = "7.18.1"
+ADDON_VERSION = "7.19.0"
 
 # -- Config ------------------------------------------------------------------
 PORT = int(os.environ.get("BLENDER_MCP_PORT", "8766"))
