@@ -6,15 +6,18 @@
 return {
 	-- Title shown on the panel.
 	Name = "Admin",
+	-- The yellow line under the Cards window: your game or studio name. "" hides it.
+	Credit = "Admin Panel",
 
 	-- Keys (Enum.KeyCode names). The on-screen launcher button always works too.
 	PanelKey = "F2",
 	CommandKey = "Semicolon",
 
-	-- How the staff UI is laid out: "Palette" | "Window" | "Guided". Staff can switch it live.
-	Layout = "Palette",
-	-- Look (a ui/Theme preset): "Bubble" | "Cartoon" | "Clean" | "Neon". Staff can switch it live.
-	Theme = "Bubble",
+	-- How the staff UI is laid out: "Cards" | "Palette" | "Window" | "Guided". Staff can switch it live.
+	Layout = "Cards",
+	-- Look of the lists and of the other layouts (a ui/Theme preset): "Studs" | "Cartoon" | "Clean" |
+	-- "Neon". Staff can switch it live. The Cards window and the poll always use the block look.
+	Theme = "Studs",
 
 	-- Players in a Studio test are Owner. Has no effect in a published server.
 	StudioIsOwner = true,

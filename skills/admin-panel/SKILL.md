@@ -1,6 +1,6 @@
 ---
 name: admin-panel
-description: "Game-neutral staff / admin panel kit for any Roblox game: roles and permissions, 30 commands (kick, ban, warn, freeze, teleport, announce, countdown, poll, give currency, events...), a command bar, three switchable layouts and four themes, no uploaded assets. Installed with one call (script install kit admin-panel) and customized through one Settings file, a data Adapter and a CustomCommands folder. Use when a game needs an admin panel, moderation tools, staff commands, a dev/test console, an event host panel, or when changing an installed AdminPanel. Thai triggers: admin panel, แผงแอดมิน, ระบบแอดมิน, คำสั่งแอดมิน, แบนผู้เล่น, เตะผู้เล่น, ประกาศทั้งเซิร์ฟ, ให้เงินผู้เล่น, ยศแอดมิน, เครื่องมือผู้ดูแล."
+description: "Game-neutral staff / admin panel kit for any Roblox game: roles and permissions, 30 commands (kick, ban, warn, freeze, teleport, announce, countdown, poll, give currency, events...), a card-grid panel plus three other switchable layouts, an on-screen poll, announcement bands and event cards, no uploaded assets needed. Installed with one call (script install kit admin-panel) and customized through one Settings file, a data Adapter and a CustomCommands folder. Use when a game needs an admin panel, moderation tools, staff commands, a dev/test console, an event host panel, or when changing an installed AdminPanel. Thai triggers: admin panel, แผงแอดมิน, ระบบแอดมิน, คำสั่งแอดมิน, แบนผู้เล่น, เตะผู้เล่น, ประกาศทั้งเซิร์ฟ, ให้เงินผู้เล่น, ยศแอดมิน, เครื่องมือผู้ดูแล."
 user-invocable: true
 ---
 
@@ -15,9 +15,10 @@ It runs as installed; a game makes it its own by editing three places, never the
 script install kit="admin-panel"
 ```
 
-This puts `ServerScriptService.AdminPanel` in the place (27 scripts). An existing copy is refused:
+This puts `ServerScriptService.AdminPanel` in the place (30 scripts). An existing copy is refused:
 ask the user before `force: true` (it overwrites the kit's own scripts; scripts they added stay).
-Then press Play: the place creator, and anyone in a Studio test, is Owner. Click `>_` or press F2.
+Then press Play: the place creator, and anyone in a Studio test, is Owner. Click the square on the
+right edge of the screen or press F2.
 
 Keep one copy per place, and don't rename the folder's children: the scripts find each other by path.
 
@@ -31,9 +32,9 @@ Keep one copy per place, and don't rename the folder's children: the scripts fin
 | `Commands/` | built-ins: Moderation, Comms, Data, Fun | a built-in must go (delete its file) or behave differently (register the same name) |
 | `Api` | the door for the game's code: register commands and events, ask "is this player staff?", open the panel | read-only |
 | `Core/` | Permissions, Registry (the one place a command is checked and run), Logs, Host, Events, Polls | don't, unless the rule itself must change |
-| `Client/Staff` | the staff UI: `Entry` (command line logic), `Pages` (lists and cards), `State`, and the layouts `Palette`, `Window`, `Guided` | a new layout or page |
-| `Client/Player` | what every player sees: announcement, countdown, poll, notices | the game wants its own banners |
-| `Client/ui` | `Theme` (three looks, from ui-handbook) and `Kit` (the small builders) | a new look |
+| `Client/Staff` | the staff UI: `State`, the default layout `Cards` (a grid of command cards, a page per command, Players / Logs / Settings pages), and the layouts `Palette`, `Window`, `Guided` with their `Entry` (command line logic) and `Pages` | a new layout or page |
+| `Client/Player` | what every player sees: announcement, countdown and notice bands, the poll, a card per running event | the game wants its own banners |
+| `Client/ui` | `Blocks` (the studded-block look of the Cards window and the poll), `Icons` (one picture per command, and the stud tile), `Theme` (looks of the other layouts, from ui-handbook) and `Kit` (the small builders) | a new look, or your own icons |
 
 ## Customize, in the order games need it
 
@@ -60,8 +61,9 @@ Whole setups by genre, and what to delete for a smaller panel: `guide/use-cases.
   typed text to anyone else must do the same.
 - **Money and bans are the owner's call.** Don't raise `Limits.MaxAmount`, add currency commands or
   change who may `ban` / `role` without asking.
-- **No uploaded assets.** Icons are text chips, avatars are Roblox thumbnails, sounds ship with
-  Roblox. Keep it that way so the kit installs anywhere.
+- **It must work with no uploaded assets.** Icons are emoji until `Client/ui/Icons` is given image
+  ids, avatars are Roblox thumbnails, sounds ship with Roblox. Keep that fallback so the kit
+  installs anywhere; an upload is the owner's call.
 
 Before shipping: `guide/security.md` (the checklist) and a two-player test, since rank rules can't be
 seen alone.

@@ -234,8 +234,8 @@ function Pages.server(parent: Instance, props: Kit.Props, rebuild: () -> ()): Sc
 			end
 		end
 	end
-	choice("LAYOUT", { "Palette", "Window", "Guided" }, "layout")
-	choice("THEME", { "Bubble", "Cartoon", "Clean", "Neon" }, "theme")
+	choice("LAYOUT", { "Cards", "Palette", "Window", "Guided" }, "layout")
+	choice("THEME", { "Studs", "Cartoon", "Clean", "Neon" }, "theme")
 	Kit.label(scroll, "YOU", 17, { Dim = true, LayoutOrder = nextOrder() })
 	Kit.label(scroll, `{State.hello.role} · {#State.hello.commands} commands · {#State.players} online`, 19, { LayoutOrder = nextOrder() })
 	Kit.label(scroll, `{State.hello.panelKey} panel · {State.hello.commandKey} command bar`, 17, { Dim = true, LayoutOrder = nextOrder() })

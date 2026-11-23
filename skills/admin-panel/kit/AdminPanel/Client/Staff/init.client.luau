@@ -2,7 +2,7 @@
 -- Staff (LocalScript) — AdminPanel
 -- The staff UI. The Loader clones it (with its modules) only into staff members' PlayerGui.
 -- It asks the server who you are and what you may run, then builds the layout picked in Settings
--- ("Palette" | "Window" | "Guided"); Server page > Layout / Theme switches it live.
+-- ("Cards" | "Palette" | "Window" | "Guided"); Server page > Layout / Theme switches it live.
 -- Your own client code can drive it: PlayerGui.AdminPanelStaff.Control:Fire({ open = true })
 -- (also: bar = "kick ", layout = "Window", theme = "Clean"); the server does the same with Api.openPanel.
 
@@ -26,6 +26,7 @@ export type Layout = {
 }
 
 local LAYOUTS: { [string]: { build: (stage: Frame, rebuild: () -> ()) -> Layout } } = {
+	Cards = require(script:WaitForChild("Cards")) :: any,
 	Palette = require(script:WaitForChild("Palette")) :: any,
 	Window = require(script:WaitForChild("Window")) :: any,
 	Guided = require(script:WaitForChild("Guided")) :: any,
@@ -45,7 +46,7 @@ local function build(open: boolean): ()
 	State.unlistenAll()
 	Kit.clear(stage)
 	pcall(Theme.use, State.prefs.theme)
-	local module = LAYOUTS[State.prefs.layout] or LAYOUTS.Palette
+	local module = LAYOUTS[State.prefs.layout] or LAYOUTS.Cards
 	local made = module.build(stage, function()
 		task.defer(build, true)
 	end)
@@ -97,14 +98,13 @@ pushRemote.OnClientEvent:Connect(function(payload: unknown)
 	end
 end)
 
-local panelKey = key(State.hello.panelKey)
 local commandKey = key(State.hello.commandKey)
 
 UserInputService.InputBegan:Connect(function(input: InputObject, processed: boolean)
 	if processed or not current or input.UserInputType ~= Enum.UserInputType.Keyboard then
 		return
 	end
-	if input.KeyCode == panelKey then
+	if input.KeyCode == key(State.prefs.panelKey) then -- Settings page can change it
 		current.togglePanel()
 	elseif input.KeyCode == commandKey then
 		current.openBar()

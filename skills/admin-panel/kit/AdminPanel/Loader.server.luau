@@ -127,6 +127,7 @@ queryRemote.OnServerInvoke = function(player: Player, what: unknown): any
 			theme = Settings.Theme,
 			panelKey = Settings.PanelKey,
 			commandKey = Settings.CommandKey,
+			credit = Settings.Credit,
 		}
 	elseif what == "players" then
 		return playerList()

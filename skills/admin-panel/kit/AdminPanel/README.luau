@@ -3,11 +3,11 @@ ADMIN PANEL: quick start
 
 1. Keep this whole "AdminPanel" folder in ServerScriptService. Nothing else to place.
 2. Press Play. The place creator (and anyone testing in Studio) is Owner.
-3. In game: click the >_ button or press F2 for the panel, ; for the command bar.
+3. In game: click the square on the right edge or press F2 for the panel, ; for the command bar.
 4. Give your team access in Settings > Roles (user ids, or a group rank), or in game: role <player> <role>.
 
 Make it yours (one file each)
-- Settings            keys, default layout ("Palette" | "Window" | "Guided"), theme ("Bubble" | "Cartoon" |
+- Settings            keys, default layout ("Cards" | "Palette" | "Window" | "Guided"), theme ("Studs" | "Cartoon" |
                       "Clean" | "Neon"), roles and permissions, limits, sounds.
 - Adapter             how give / set / item / data / resetdata reach YOUR save system. The default uses
                       leaderstats and Tools in ServerStorage.AdminTools. Replace only what you need:
@@ -21,7 +21,9 @@ Make it yours (one file each)
 - Commands            the built-in ones (Moderation, Comms, Data, Fun). Delete a file to drop its commands,
                       or register a command with the same name to replace one.
 - Client/ui/Theme     the four looks. Copy a preset, change its colours and font, name it in Settings.Theme.
-- Client/Staff        the staff UI. Palette, Window and Guided are three layouts over the same parts
+- Client/ui/Icons     the pictures: an image id or an emoji per command, and the stud tile.
+- Client/ui/Blocks    the block look (window, coloured block, heavy outlined text) of Cards and the poll.
+- Client/Staff        the staff UI. Cards, Palette, Window and Guided are four layouts over the same parts
                       (Entry = the command line logic, Pages = lists and cards, State = server data).
                       Add your own layout: a module with build(stage, rebuild) that returns
                       { destroy, isOpen, togglePanel, openBar }, listed in Staff's LAYOUTS.

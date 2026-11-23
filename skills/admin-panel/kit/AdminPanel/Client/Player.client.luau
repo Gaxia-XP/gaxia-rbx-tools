@@ -1,8 +1,8 @@
 --!strict
 -- Player (LocalScript) — AdminPanel
 -- Runs for every player (the Loader clones it into PlayerGui.AdminPanelPlayer). Draws what staff
--- send to players: announcements, countdown and notices as fading bands, the poll, sounds, and the
--- spectate camera.
+-- send to players: announcements, countdown and notices as fading bands, the poll, a card per
+-- running event, sounds, and the spectate camera.
 -- Local code shows a notice with PlayerGui.AdminPanelPlayer.Notice:Fire(text, "info"|"good"|"bad"|"warn").
 
 local Players = game:GetService("Players")
@@ -13,6 +13,8 @@ local TweenService = game:GetService("TweenService")
 local gui = script.Parent :: ScreenGui
 local shared = ReplicatedStorage:WaitForChild("AdminPanel")
 local ui = script.Parent:WaitForChild("ui")
+local Blocks = require(ui:WaitForChild("Blocks"))
+local Icons = require(ui:WaitForChild("Icons"))
 local Kit = require(ui:WaitForChild("Kit"))
 local Theme = require(ui:WaitForChild("Theme"))
 
@@ -214,16 +216,59 @@ local function countdown(payload: Payload): ()
 	end)
 end
 
--- ── Poll ──────────────────────────────────────────────────────────────
 
-type Poll = { id: number, frame: Frame, title: TextLabel, buttons: { TextButton }, options: { string } }
+-- ── Poll ──────────────────────────────────────────────────────────────
+-- Top centre, no window: the question, a row of red option buttons, the time left, and one bar
+-- split by the share of votes (the count sits in each part). Announcements move down while it shows.
+
+type Poll = { id: number, frame: Frame, timer: TextLabel, buttons: { Frame }, parts: { Frame }, counts: { TextLabel } }
+
+local POLL = Vector2.new(512, 102)
+local OPTION = Color3.fromRGB(255, 0, 0)
+local CHOSEN = Color3.fromRGB(0, 200, 0)
+local PASSED = Color3.fromRGB(110, 110, 110)
+local SHARES = { Color3.fromRGB(0, 255, 0), Color3.fromRGB(255, 0, 0), Color3.fromRGB(0, 170, 255), Color3.fromRGB(255, 200, 0) }
 
 local poll: Poll? = nil
+
+-- a flat coloured block with a black border, and heavy outlined text over it
+local function slab(parent: Instance, props: Kit.Props, color: Color3, text: string): (Frame, TextLabel)
+	local frame: Frame = Kit.new("Frame", props)
+	frame.BackgroundColor3 = color
+	frame.BorderSizePixel = 0
+	Kit.stroke(frame, INK, 3)
+	local label = Blocks.text(frame, text, { Size = UDim2.new(1, -8, 0.84, 0), Position = UDim2.new(0, 4, 0.08, 0) })
+	frame.Parent = parent
+	return frame, label
+end
+
+local function placeAnnouncements(): ()
+	announceStack.Position = UDim2.fromOffset((Kit.STAGE.X - BAND_WIDTH) / 2, if poll then 116 else 80)
+end
 
 local function closePoll(target: Poll): ()
 	target.frame:Destroy()
 	if poll == target then
 		poll = nil
+		placeAnnouncements()
+	end
+end
+
+-- sizes the parts of the bar by each option's share of the votes (equal parts before any vote)
+local function share(target: Poll, counts: { number }): ()
+	local total = 0
+	for index = 1, #target.parts do
+		total += counts[index] or 0
+	end
+	local x = 0
+	for index, part in target.parts do
+		local count = counts[index] or 0
+		local width = if total == 0 then 1 / #target.parts else count / total
+		part.Position = UDim2.fromScale(x, 0)
+		part.Size = UDim2.fromScale(width, 1)
+		part.Visible = width > 0
+		target.counts[index].Text = tostring(count)
+		x += width
 	end
 end
 
@@ -232,33 +277,52 @@ local function showPoll(payload: Payload): ()
 		closePoll(poll)
 	end
 	local options: { string } = payload.options
-	local frame = Kit.surface(stage, { Name = "Poll", Size = UDim2.fromOffset(356, 108 + #options * 68), Position = UDim2.fromOffset(900, 180), ZIndex = 20 })
-	local title = Kit.label(frame, "POLL", 17, { Position = UDim2.fromOffset(20, 10), Size = UDim2.new(1, -40, 0, 24), Dim = true })
-	Kit.label(frame, tostring(payload.question), 22, {
-		Position = UDim2.fromOffset(20, 36),
-		Size = UDim2.new(1, -40, 0, 56),
-		TextWrapped = true,
-		TextYAlignment = Enum.TextYAlignment.Top,
+	local frame: Frame = Kit.new("Frame", {
+		Name = "Poll",
+		Size = UDim2.fromOffset(POLL.X, POLL.Y),
+		Position = UDim2.fromOffset((Kit.STAGE.X - POLL.X) / 2, 6), -- between the top bar's two button groups
+		BackgroundTransparency = 1,
+		ZIndex = 20,
+		Parent = stage,
 	})
-	local made: Poll = { id = payload.id, frame = frame, title = title, buttons = {}, options = options }
+	Blocks.text(frame, tostring(payload.question), { Name = "Question", Size = UDim2.new(1, 0, 0, 28) })
+	local row: Frame = Kit.new("Frame", { Name = "Options", Size = UDim2.new(0.9, 0, 0, 30), Position = UDim2.new(0.05, 0, 0, 30), BackgroundTransparency = 1, Parent = frame }, {
+		Kit.new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Center, Padding = UDim.new(0.03, 0), SortOrder = Enum.SortOrder.LayoutOrder }),
+	})
+	local timer = Blocks.text(frame, "", { Name = "Timer", Size = UDim2.new(1, 0, 0, 16), Position = UDim2.fromOffset(0, 62) })
+	local bar: Frame = Kit.new("Frame", { Name = "Votes", Size = UDim2.new(1, 0, 0, 24), Position = UDim2.fromOffset(0, 78), BackgroundTransparency = 1, Parent = frame })
+	local made: Poll = { id = payload.id, frame = frame, timer = timer, buttons = {}, parts = {}, counts = {} }
 	local voted = false
+	local width = (1 - 0.03 * (#options - 1)) / #options
 	for index, option in options do
-		local button: TextButton
-		button = Kit.button(frame, option, 22, { Size = UDim2.fromOffset(316, 56), Position = UDim2.fromOffset(20, 100 + (index - 1) * 68) }, function()
+		local button = slab(row, { Name = option, Size = UDim2.fromScale(width, 1), LayoutOrder = index }, OPTION, option)
+		Kit.hit(button, function()
 			if voted then
 				return
 			end
 			voted = true
 			voteRemote:FireServer(made.id, index)
-			for _, other in made.buttons do
-				if other ~= button then
-					Theme.surface(other, Theme.get().muted)
-				end
+			for other, block in made.buttons do
+				block.BackgroundColor3 = if other == index then CHOSEN else PASSED
 			end
 		end)
+		local part, count = slab(bar, { Name = option }, SHARES[(index - 1) % #SHARES + 1], "0")
 		table.insert(made.buttons, button)
+		table.insert(made.parts, part)
+		table.insert(made.counts, count)
 	end
+	share(made, {})
 	poll = made
+	placeAnnouncements()
+	task.spawn(function()
+		for remaining = math.floor(tonumber(payload.seconds) or 30), 1, -1 do
+			if poll ~= made or not timer.Parent then
+				return
+			end
+			timer.Text = `{remaining}s`
+			task.wait(1)
+		end
+	end)
 end
 
 local function pollCounts(payload: Payload, ended: boolean): ()
@@ -266,13 +330,58 @@ local function pollCounts(payload: Payload, ended: boolean): ()
 	if not target or target.id ~= payload.id then
 		return
 	end
-	for index, button in target.buttons do
-		button.Text = `{target.options[index]}  ·  {payload.counts[index] or 0}`
-	end
+	share(target, payload.counts)
 	if ended then
-		target.title.Text = "POLL · ended"
+		target.timer.Text = "Poll ended"
 		task.delay(6, closePoll, target)
 	end
+end
+
+-- ── Events: a card per running event, bottom right ─────────────────────────────────────
+-- A round picture (ui/Icons, by the event's name), the name above it and the time left below it.
+
+local eventRow: Frame = Kit.new("Frame", {
+	Name = "Events",
+	Size = UDim2.fromOffset(600, 94),
+	Position = UDim2.fromOffset(Kit.STAGE.X - 612, Kit.STAGE.Y - 102),
+	BackgroundTransparency = 1,
+	ZIndex = 20,
+	Parent = stage,
+}, {
+	Kit.new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Right, Padding = UDim.new(0, 10), SortOrder = Enum.SortOrder.LayoutOrder }),
+})
+local eventCards: { [string]: Frame } = {}
+
+local function endEvent(name: string): ()
+	local card = eventCards[name]
+	if card then
+		eventCards[name] = nil
+		card:Destroy()
+	end
+end
+
+local function showEvent(payload: Payload): ()
+	local name = tostring(payload.name)
+	endEvent(name)
+	local card: Frame = Kit.new("Frame", { Name = name, Size = UDim2.fromOffset(84, 94), BackgroundTransparency = 1, LayoutOrder = nextOrder(), Parent = eventRow })
+	local disc = Blocks.block(card, { Name = "Picture", Size = UDim2.fromOffset(60, 60), Position = UDim2.fromOffset(12, 18) }, Blocks.RED)
+	Kit.corner(disc, 30)
+	Icons.icon(disc, if Icons.MAP[name] then name else "event", { Size = UDim2.fromScale(0.7, 0.7), Position = UDim2.fromScale(0.15, 0.15) })
+	Blocks.text(card, string.upper(string.sub(name, 1, 1)) .. string.sub(name, 2), { Name = "Name", Size = UDim2.new(1, 0, 0, 22), ZIndex = 4 })
+	local timer = Blocks.text(card, "", { Name = "Timer", Size = UDim2.new(1, 0, 0, 22), Position = UDim2.fromOffset(0, 72), ZIndex = 4 })
+	eventCards[name] = card
+	task.spawn(function()
+		for remaining = math.floor(tonumber(payload.seconds) or 0), 1, -1 do
+			if not timer.Parent then
+				return
+			end
+			timer.Text = `{remaining}s`
+			task.wait(1)
+		end
+		if eventCards[name] == card then
+			endEvent(name)
+		end
+	end)
 end
 
 -- ── Sound and spectate ─────────────────────────────────────────────────
@@ -312,6 +421,10 @@ local handlers: { [string]: (Payload) -> () } = {
 	end,
 	pollEnd = function(payload: Payload)
 		pollCounts(payload, true)
+	end,
+	event = showEvent,
+	eventEnd = function(payload: Payload)
+		endEvent(tostring(payload.name))
 	end,
 	sound = playSound,
 	spectate = spectate,

@@ -9,7 +9,7 @@
 -- Drop in: ReplicatedStorage/<your folder>/Theme. SideRail, CardGrid, Toast and Panel use it when it
 -- is there; without it they stay plain.
 --
---   Theme.use("Cartoon")                -- before building anything: "Bubble" | "Cartoon" | "Clean" | "Neon"
+--   Theme.use("Cartoon")                -- before building anything: "Studs" | "Cartoon" | "Clean" | "Neon"
 --   Theme.surface(frame, Color3...)     -- fill + outline + tone + lip + shadow on any Frame/button
 --   Theme.text(label, "title")          -- font, colour and outline by role
 --
@@ -51,34 +51,34 @@ local function family(name: string, weight: Enum.FontWeight?): Font
 end
 
 Theme.PRESETS = {
-	-- AdminPanel's own look (not in ui-handbook): chunky white text with a black outline on black
-	-- see-through panels with no border, the same language as the announcement bands.
-	Bubble = {
-		name = "Bubble",
-		font = family("FredokaOne", Enum.FontWeight.Regular),
+	-- AdminPanel's own look (not in ui-handbook), to go with ui/Blocks: heavy white text with a
+	-- black outline on black see-through panels with a black border and square corners.
+	Studs = {
+		name = "Studs",
+		font = family("SourceSansPro", Enum.FontWeight.Heavy),
 		text = Color3.new(1, 1, 1),
 		textOnColor = Color3.new(1, 1, 1),
 		textOutline = Color3.new(0, 0, 0),
 		panel = Color3.new(0, 0, 0),
 		header = Color3.new(0, 0, 0),
-		card = Color3.fromRGB(70, 70, 78),
-		accent = Color3.fromRGB(48, 150, 255),
+		card = Color3.fromRGB(38, 140, 252),
+		accent = Color3.fromRGB(40, 196, 48),
 		good = Color3.fromRGB(64, 190, 84),
 		bad = Color3.fromRGB(240, 82, 92),
 		warn = Color3.fromRGB(240, 170, 40),
 		muted = Color3.fromRGB(110, 110, 120),
 		outline = Color3.new(0, 0, 0),
-		outlinePx = 0,
-		outlineAlpha = 1,
+		outlinePx = 3,
+		outlineAlpha = 0,
 		shadow = Color3.new(0, 0, 0),
 		shadowAlpha = 1,
 		shadowPx = 0,
 		shadowBlur = 0,
 		tone = 0,
 		lip = 0,
-		corner = 22,
-		alpha = 0.4,
-		ink = 0.11,
+		corner = 0,
+		alpha = 0.5,
+		ink = 0.12,
 	} :: Tokens,
 	Cartoon = {
 		name = "Cartoon",

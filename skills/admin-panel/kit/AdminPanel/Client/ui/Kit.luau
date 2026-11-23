@@ -132,7 +132,7 @@ function Kit.flat(parent: Instance, props: Props, fill: Color3?, bordered: boole
 	else
 		frame.BackgroundTransparency = 1
 	end
-	Kit.corner(frame, if soft then 16 else 12)
+	Kit.corner(frame, if soft then math.min(16, Theme.get().corner) else 12)
 	if bordered and not soft then
 		Kit.stroke(frame, Kit.line(), 2)
 	end

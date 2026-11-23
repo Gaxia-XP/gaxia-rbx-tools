@@ -3,6 +3,8 @@
 -- Server-wide timed events ("night", "lowgravity"...). An event is a start function that returns its
 -- own cleanup. Add yours with Api.registerEvent.
 
+local Host = require(script.Parent.Host)
+
 export type Start = () -> () -> ()
 
 local Events = {}
@@ -34,6 +36,7 @@ function Events.stop(name: string): boolean
 	end
 	running[name] = nil
 	task.spawn(entry.cleanup)
+	Host.push({ kind = "eventEnd", name = name })
 	return true
 end
 
@@ -48,6 +51,7 @@ function Events.start(name: string, seconds: number): boolean
 	nextToken += 1
 	local token = nextToken
 	running[key] = { cleanup = start(), token = token }
+	Host.push({ kind = "event", name = key, seconds = seconds }) -- players see a card with a timer
 	task.delay(seconds, function()
 		local entry = running[key]
 		if entry and entry.token == token then

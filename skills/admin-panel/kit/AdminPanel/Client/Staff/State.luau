@@ -25,13 +25,16 @@ export type Hello = {
 	theme: string,
 	panelKey: string,
 	commandKey: string,
+	credit: string?,
 }
 
 local State = {
 	hello = (nil :: any) :: Hello,
 	players = {} :: { Args.PlayerInfo },
 	byName = {} :: { [string]: Command },
-	prefs = { layout = "Palette", theme = "Neon" },
+	-- what this staff member picked this session: layout and theme, and for the Cards layout the
+	-- card colour, the window transparency and the key that opens the panel
+	prefs = { layout = "Cards", theme = "Studs", color = "Blue", transparency = 0.5, panelKey = "" },
 }
 
 local listeners: { () -> () } = {}
@@ -135,6 +138,7 @@ function State.init(): boolean
 	State.players = hello.players
 	State.prefs.layout = hello.layout
 	State.prefs.theme = hello.theme
+	State.prefs.panelKey = hello.panelKey
 	for _, def in hello.commands do
 		State.byName[def.name] = def
 	end

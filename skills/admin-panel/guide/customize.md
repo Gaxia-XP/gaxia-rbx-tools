@@ -142,11 +142,18 @@ an economy change: ask the owner.
 
 ## 5. Look and layout
 
-- `Settings.Layout`: `"Palette"` (command palette + a small drawer; fastest with a keyboard),
+- `Settings.Layout`: `"Cards"` (the default: one window with a grid of command cards; a card opens
+  that command's page of bars to fill; Players, Logs and Settings are cards too), `"Palette"` (command palette + a small drawer; fastest with a keyboard),
   `"Window"` (one window, command cards on the right; easiest to browse), `"Guided"` (the command
-  split into slots you fill by tapping; best on phones). Staff can switch on the Server page; the
-  setting is the default.
-- `Settings.Theme`: `"Bubble"` (the default: chunky outlined text on see-through panels), `"Cartoon"`, `"Clean"`, `"Neon"`. A game's own look: copy a preset in
+  split into slots you fill by tapping; best on phones). Staff can switch on the Settings page (Cards) or the Server
+  page (the others); the setting is the default.
+- The Cards window, the poll and the event cards use `Client/ui/Blocks`: block colours are the
+  `ColorSequence`s at its top, and `Blocks.THEMES` is the list staff pick a card colour from.
+  `Settings.Credit` is the yellow line under the window.
+- Icons: `Client/ui/Icons`. `Icons.MAP` gives each command (and page, and event) an emoji or an
+  image id (`"rbxassetid://..."`); `Icons.STUDS` is a white seamless tile laid over every block.
+  A new command gets an icon by adding its name there.
+- `Settings.Theme` (the other layouts): `"Studs"` (the default: chunky outlined text on see-through panels), `"Cartoon"`, `"Clean"`, `"Neon"`. A game's own look: copy a preset in
   `Client/ui/Theme`, change its tokens (font, colours, outline, shadow, corner), give it a new name
   and put that name in Settings. Depth stays on UIStroke / UIGradient / UIShadow; no shine bands.
 - Category colours and the chip text: `CATEGORIES` in `Client/ui/Kit`.
