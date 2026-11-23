@@ -273,6 +273,36 @@ function WindowStack.bindBackKey(extraKey: Enum.KeyCode?): () -> ()
 	end
 end
 
+--- Hides `objects` (GuiObjects: Visible, ScreenGuis: Enabled) while any modal window is open and
+--- shows them again after: the action button under the windows, a hotbar, a bottom bar, and on a
+--- phone the side menu (the window needs the room). Only what this hid is shown again, so an object
+--- your own code hid stays hidden. Returns a function that stops it.
+--- `when` (optional) is asked on every change, e.g. `function() return SafeArea.get():isShort() end`
+--- to hide the side menu on phones only (asking once at build time reads the screen before it is measured).
+function WindowStack.hideWhileModal(objects: { Instance }, when: (() -> boolean)?): () -> ()
+	local hidden: { [Instance]: boolean } = {}
+	local function apply(): ()
+		local modal = anyModal() and (when == nil or when())
+		for _, o in objects do
+			local shown = if o:IsA("LayerCollector") then o.Enabled elseif o:IsA("GuiObject") then o.Visible else false
+			if modal and shown then
+				hidden[o] = true
+				o:SetAttribute("HiddenWhileModal", true) -- layout code (SideRail) leaves it hidden
+				setShown(o, false)
+			elseif not modal and hidden[o] then
+				hidden[o] = nil
+				o:SetAttribute("HiddenWhileModal", nil)
+				setShown(o, true)
+			end
+		end
+	end
+	local connection = changedEvent.Event:Connect(apply)
+	apply()
+	return function()
+		connection:Disconnect()
+	end
+end
+
 --- Fires after any window opens or closes.
 function WindowStack.onChanged(callback: () -> ()): RBXScriptConnection
 	return changedEvent.Event:Connect(callback)

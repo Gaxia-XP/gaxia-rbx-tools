@@ -4,7 +4,7 @@
 
 | Screen | Why |
 |---|---|
-| 600x262 (after insets) / a 20:9 Android phone like Galaxy A06 (800x360 landscape) | worst case: short, narrow, notch, bottom inset |
+| 600x262 full screen (only ~600x183 under the top bar) / a 20:9 Android phone like Galaxy A06 (800x360 landscape) | worst case: short, narrow, notch, bottom inset |
 | iPhone with a Dynamic Island (e.g. iPhone 17 Pro, landscape) | side inset on one side |
 | iPad / 4:3 tablet | wide panels look sparse; text far away |
 | 1920x1080 | regressions on PC |
@@ -46,7 +46,7 @@ sim:StopSimulationAsync()                              -- always restore
 ## Quick checks in Edit
 
 - Containment: walk a window's descendants and check every AbsolutePosition/AbsoluteSize box lies in
-  its parent at 600x262 (set the root to an offset size, check, restore).
+  its parent at the smallest Core size, ~600x183 (set the root to an offset size, check, restore).
 - Data rules: run the client's categorise function on fake rows (owned, sold out, coming soon, sale)
   and print the tab each lands in; only the rows you meant to change may change.
 - An Edit preview of a ScreenGui stays unstyled (0x0) until Studio renders a frame: take one

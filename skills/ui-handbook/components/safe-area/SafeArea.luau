@@ -14,10 +14,12 @@
 --   area:isShort()                                     -- true on landscape phones (height < 560 px)
 --   area:touchKeepOut()                                -- rects the thumbstick / jump button cover
 --   SafeArea.sinkToBottom(screenGui, frame)            -- slide a bottom bar into the bottom inset
+--   SafeArea.dockTopBar(chip, "Center")                -- put a round timer chip IN Roblox's top bar row
 --
 -- All rects are in one absolute space: the space every ScreenGui's AbsolutePosition uses, so you can
 -- subtract them from any gui's AbsolutePosition/AbsoluteSize.
 
+local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
 
@@ -27,6 +29,7 @@ export type Insets = { top: number, bottom: number, left: number, right: number 
 
 export type SafeArea = {
 	rect: (self: SafeArea, mode: Mode?) -> (Vector2, Vector2),
+	topBar: (self: SafeArea) -> (Vector2, Vector2),
 	insets: (self: SafeArea, mode: Mode?) -> Insets,
 	isShort: (self: SafeArea, threshold: number?) -> boolean,
 	isTouch: (self: SafeArea) -> boolean,
@@ -75,14 +78,16 @@ end
 -- (PlayerModule: "small" = the short screen side <= 500 px). Coordinates are in the Core area.
 local function estimatedKeepOut(size: Vector2): { Rect }
 	local w, h = size.X, size.Y
+	-- the drawn controls (the stick rests about (29..103, h-93..h-19) on a small screen); layouts add
+	-- their own margin
 	if math.min(w, h) <= 500 then
 		return {
-			{ name = "Thumbstick", min = Vector2.new(0, h - 184), max = Vector2.new(math.min(w * 0.4, 300), h) },
+			{ name = "Thumbstick", min = Vector2.new(0, h - 93), max = Vector2.new(130, h) },
 			{ name = "Jump", min = Vector2.new(w - 140, h - 140), max = Vector2.new(w, h) },
 		}
 	end
 	return {
-		{ name = "Thumbstick", min = Vector2.new(0, h - 260), max = Vector2.new(math.min(w * 0.4, 360), h) },
+		{ name = "Thumbstick", min = Vector2.new(0, h - 190), max = Vector2.new(220, h) },
 		{ name = "Jump", min = Vector2.new(w - 210, h - 230), max = Vector2.new(w, h) },
 	}
 end
@@ -134,6 +139,13 @@ function SafeArea.get(): SafeArea
 		return area.AbsolutePosition, area.AbsoluteSize
 	end
 
+	--- The free part of Roblox's top bar row (between its left buttons and its right ones), in the
+	--- Full area's px: GuiService.TopbarInset. Size 0 before Roblox has laid the top bar out.
+	function self.topBar(_: SafeArea): (Vector2, Vector2)
+		local r = GuiService.TopbarInset
+		return r.Min, r.Max - r.Min
+	end
+
 	--- How far `mode`'s area sits inside the full screen on each side, in px.
 	function self.insets(_: SafeArea, mode: Mode?): Insets
 		local area = areaOf(mode or "Device")
@@ -164,23 +176,30 @@ function SafeArea.get(): SafeArea
 		local touchGui = playerGui:FindFirstChild("TouchGui")
 		local frame = touchGui and touchGui:FindFirstChild("TouchControlFrame")
 		local found: { Rect } = {}
-		if frame then
-			for _, child in frame:GetChildren() do
-				if child:IsA("GuiObject") and child.Visible and child.AbsoluteSize.X > 0 then
-					table.insert(found, rectOf(child.Name, child))
-				end
-			end
-		end
-		if #found > 0 then
-			return found
-		end
 		local pos, size = this:rect("Core")
-		local list = estimatedKeepOut(size)
-		for _, r in list do
+		local estimate = estimatedKeepOut(size)
+		for _, r in estimate do
 			r.min += pos
 			r.max += pos
 		end
-		return list
+		local hasStick = false
+		if frame then
+			for _, child in frame:GetChildren() do
+				-- DynamicThumbstickFrame is the touch AREA (left 40 %), not the drawn stick: buttons on
+				-- top of it win the touch, so it is no keep-out; the drawn stick is estimated below
+				if child:IsA("GuiObject") and child.Visible and child.AbsoluteSize.X > 0 and child.Name ~= "DynamicThumbstickFrame" then
+					table.insert(found, rectOf(child.Name, child))
+					hasStick = hasStick or child.Name == "ThumbstickFrame"
+				end
+			end
+		end
+		if #found == 0 then
+			return estimate
+		end
+		if not hasStick then
+			table.insert(found, estimate[1])
+		end
+		return found
 	end
 
 	--- True when `guiObject` does not overlap any of `rects` (default: the touch controls).
@@ -230,6 +249,40 @@ function SafeArea.sinkToBottom(gui: ScreenGui, frame: GuiObject): () -> ()
 			c:Disconnect()
 		end
 		frame.Position = base
+	end
+end
+
+--- Keeps `frame` inside Roblox's top bar row, beside its menu buttons: the place for a small round
+--- status (timer, round number, players left) that would otherwise drop into the play view below the
+--- bar. Currency doesn't go here: it stacks above the side menu (SideRail `header`).
+--- `frame`'s ScreenGui must be Full (`IgnoreGuiInset = true`, `ScreenInsets = None`) and its parent
+--- full-size. Sets the height to 80 % of the bar and the position; keeps the width you gave it.
+--- `align` "Left" (default: right after Roblox's buttons), "Center" or "Right". Returns a stop function.
+function SafeArea.dockTopBar(frame: GuiObject, align: ("Left" | "Center" | "Right")?): () -> ()
+	local side = align or "Left"
+	local function apply(): ()
+		local r = GuiService.TopbarInset
+		local h = r.Max.Y - r.Min.Y
+		if h <= 0 then
+			return -- not laid out yet; the property signal brings us back
+		end
+		-- TopbarInset's X is already in AbsolutePosition space, its Y counts from the screen top: a Full
+		-- gui's origin is above the Core origin (e.g. y -78 on a phone). Measured on a 600x262 phone and
+		-- a Galaxy A06 (notch: Full x -47), Studio 2026-11.
+		local parent = frame.Parent
+		local fullPos = SafeArea.get():rect("Full")
+		local parentPos = if parent and parent:IsA("GuiBase2d") then parent.AbsolutePosition else Vector2.zero
+		local origin = Vector2.new(parentPos.X, parentPos.Y - fullPos.Y)
+		local pad = math.floor(h * 0.1)
+		local x = if side == "Center" then (r.Min.X + r.Max.X) / 2 elseif side == "Right" then r.Max.X - pad else r.Min.X + pad
+		frame.AnchorPoint = Vector2.new(if side == "Center" then 0.5 elseif side == "Right" then 1 else 0, 0.5)
+		frame.Position = UDim2.fromOffset(math.floor(x - origin.X), math.floor((r.Min.Y + r.Max.Y) / 2 - origin.Y))
+		frame.Size = UDim2.new(frame.Size.X.Scale, frame.Size.X.Offset, 0, math.floor(h * 0.8))
+	end
+	local c = GuiService:GetPropertyChangedSignal("TopbarInset"):Connect(apply)
+	apply()
+	return function()
+		c:Disconnect()
 	end
 end
 

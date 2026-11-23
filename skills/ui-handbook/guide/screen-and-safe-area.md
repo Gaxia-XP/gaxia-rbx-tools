@@ -26,6 +26,22 @@ shared space, so you can subtract one area from another (SafeArea does this).
 | **Core** (default) | `CoreUISafeInsets`, `IgnoreGuiInset = false` | HUDs, menus, windows. Below the Roblox top bar, inside the notch |
 | **Device** | `DeviceSafeInsets`, `IgnoreGuiInset = true` | a bar that shares the top bar's row; GUIs whose px must equal `Camera.ViewportSize` px (aim reticles: the viewport counts device-safe px) |
 
+### When to ignore the top bar inset
+
+Roblox's top bar row (its menu, chat and backpack buttons) is about 58 px tall on a phone. A Core gui
+starts *under* it, so a currency pill at the top of a Core gui sits ~60 px down in the play view, and
+on a landscape phone (180-300 px of Core height) that is over the character's head. The free part of
+that row is `GuiService.TopbarInset` (between Roblox's left and right buttons):
+
+- **Put there:** a small round status: a round timer, round number, players left.
+  `SafeArea.dockTopBar(chip, "Left" | "Center" | "Right")` in a Full gui.
+- **Not there, and not at the top centre either: currency.** Currency pills go on the left, stacked
+  directly above the side menu as one block (SideRail `header`), mid-height: the place players know
+  from popular simulators, and out of the play view.
+- **Never there:** buttons people press often (the row is crowded on phones), anything wider than
+  the free part, anything under Roblox's own buttons.
+- **Full screen (ignore every inset):** backdrops, fades, flashes, loading screens.
+
 `ClipToDeviceSafeArea` (default true) clips what draws outside the device-safe area. Turn it off
 only for a gui you deliberately push into an inset (the bottom bar below).
 
@@ -38,7 +54,7 @@ On a landscape phone these are covered or awkward. Keep buttons and info out of 
 | Top bar | top ~58 px of the full screen | Roblox menu, chat, (left) and leaderboard (right, PC) |
 | Notch / cut-out | one side, 30-50 px | device; a Core gui is already inside it |
 | Bottom inset | bottom ~20 px | gesture bar; a Core gui stops above it |
-| Thumbstick | left 40 % of the width, lower half; the drawn stick about (29..103, H-93..H-19) px, ability ring up to H-184 | movement |
+| Thumbstick | the drawn stick about (29..103, H-93..H-19) px: keep (0..130, H-93..H) free plus a few px of margin. Its touch area is the left 40 %, lower 2/3: a button there still works (it wins the touch), but that spot can't start a move, so keep the menu small there | movement |
 | Jump | about (W-130..W-60, H-125..H-55) px; keep (W-140.., H-140..) free | jumping |
 | Centre | the middle third | the game itself: no always-on bars there on a phone |
 
@@ -51,14 +67,14 @@ On a landscape phone these are covered or awkward. Keep buttons and info out of 
 
 ## Short screens
 
-A landscape phone is about 330-430 px tall. Treat full height under ~560 px as "short":
+A landscape phone is about 260-430 px tall, and the Core area under the top bar about 180-370 px. Treat full height under ~560 px as "short":
 `SafeArea.bindShort(frames)` tags them `Short`, and `.X.Short` style rules (or your code) switch to the
 short layout: windows nearly full height, one row of cards, fewer always-on bars.
 
 ## Touch targets
 
 - 44 px is the floor on the smallest phone. Reach it from the element's own Scale on the smallest
-  screen (600x262 after insets); a `MinSize` floor that kicks in can push a wrapping row into a new
+  screen (a 600x262 phone leaves ~183 px of height under the top bar); a `MinSize` floor that kicks in can push a wrapping row into a new
   line or out of its card.
 - Leave a stroke's width + 4 px between a button and its container's edge: a Border `UIStroke` draws
   outside the box.

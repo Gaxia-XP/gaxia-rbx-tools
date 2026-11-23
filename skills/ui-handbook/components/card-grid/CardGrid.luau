@@ -36,6 +36,17 @@ export type Spec<T> = {
 	columns: number?, -- pages mode (default 3)
 	rows: number?, -- pages mode (default 1)
 	emptyText: string?,
+	-- called with the px height the cards need at the current width (after every layout): pass it to
+	-- Panel:fitHeight so a window with few cards is not a big empty box
+	onContentHeight: ((px: number) -> ())?,
+}
+
+-- sizes you can change after creation (e.g. bigger cards on PC, smaller on a phone): grid:setOptions
+export type Options = {
+	cardAspect: number?,
+	minCardWidth: number?,
+	columns: number?,
+	rows: number?,
 }
 
 export type CardGrid<T> = {
@@ -45,6 +56,7 @@ export type CardGrid<T> = {
 	relayout: (self: CardGrid<T>) -> (),
 	cardOf: (self: CardGrid<T>, key: string) -> GuiButton?,
 	setPage: (self: CardGrid<T>, page: number) -> (),
+	setOptions: (self: CardGrid<T>, options: Options) -> (),
 	pageCount: (self: CardGrid<T>) -> number,
 	destroy: (self: CardGrid<T>) -> (),
 }
@@ -62,6 +74,7 @@ local function sibling(name: string): any?
 end
 
 local Motion = sibling("Motion")
+local Theme = sibling("Theme")
 
 local function text(name: string, parent: Instance, pos: UDim2, size: UDim2): TextLabel
 	local t = Instance.new("TextLabel")
@@ -76,20 +89,39 @@ local function text(name: string, parent: Instance, pos: UDim2, size: UDim2): Te
 	return t
 end
 
+-- The default card without a picture (render left Image empty): title and footer take the whole card
+-- instead of leaving the picture's slot empty.
+local function fitDefaultCard(card: GuiButton): ()
+	local image = card:FindFirstChild("Image")
+	local title = card:FindFirstChild("Title")
+	local footer = card:FindFirstChild("Footer")
+	if not (image and image:IsA("ImageLabel") and title and title:IsA("TextLabel") and footer and footer:IsA("TextLabel")) then
+		return
+	end
+	local hasPicture = image.Image ~= "" or #image:GetChildren() > 0
+	image.Visible = hasPicture
+	title.Position = if hasPicture then UDim2.fromScale(0.06, 0.66) else UDim2.fromScale(0.06, 0.18)
+	title.Size = if hasPicture then UDim2.fromScale(0.88, 0.14) else UDim2.fromScale(0.88, 0.26)
+	footer.Position = if hasPicture then UDim2.fromScale(0.06, 0.82) else UDim2.fromScale(0.06, 0.56)
+	footer.Size = if hasPicture then UDim2.fromScale(0.88, 0.13) else UDim2.fromScale(0.88, 0.24)
+end
+
 --- The default card: Image (top 64 %), Title, Footer. Restyle it, or pass your own `build`.
 function CardGrid.defaultCard(): TextButton
 	local card = Instance.new("TextButton")
 	card.Text = ""
 	card.AutoButtonColor = false
 	card.BackgroundColor3 = Color3.fromRGB(44, 40, 62)
-	local corner = Instance.new("UICorner")
-	corner.CornerRadius = UDim.new(0.08, 0)
-	corner.Parent = card
-	local stroke = Instance.new("UIStroke")
-	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-	stroke.Color = Color3.fromRGB(20, 18, 30)
-	stroke.Thickness = 2
-	stroke.Parent = card
+	if not Theme then -- the plain look; Theme brings its own corner and outline
+		local corner = Instance.new("UICorner")
+		corner.CornerRadius = UDim.new(0.08, 0)
+		corner.Parent = card
+		local stroke = Instance.new("UIStroke")
+		stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+		stroke.Color = Color3.fromRGB(20, 18, 30)
+		stroke.Thickness = 2
+		stroke.Parent = card
+	end
 	local image = Instance.new("ImageLabel")
 	image.Name = "Image"
 	image.BackgroundTransparency = 1
@@ -100,12 +132,22 @@ function CardGrid.defaultCard(): TextButton
 	text("Title", card, UDim2.fromScale(0.06, 0.66), UDim2.fromScale(0.88, 0.14))
 	local footer = text("Footer", card, UDim2.fromScale(0.06, 0.82), UDim2.fromScale(0.88, 0.13))
 	footer.TextColor3 = Color3.fromRGB(255, 214, 102)
+	if Theme then
+		local t = Theme.get()
+		Theme.surface(card, t.card)
+		Theme.text(card:FindFirstChild("Title") :: TextLabel, "body")
+		Theme.text(footer, "body")
+		footer.TextColor3 = t.accent
+	end
 	return card
 end
 
 function CardGrid.new<T>(spec: Spec<T>): CardGrid<T>
 	local mode = spec.mode or "grid"
 	local aspect = spec.cardAspect or 0.78
+	local minCardWidth = spec.minCardWidth or 120
+	local columns = spec.columns or 3
+	local rows = spec.rows or 1
 	local gap = spec.gap or 10
 	local items: { T } = {}
 	local filter: ((T) -> boolean)? = nil
@@ -171,6 +213,7 @@ function CardGrid.new<T>(spec: Spec<T>): CardGrid<T>
 		b.TextScaled = true
 		b.TextColor3 = Color3.new(1, 1, 1)
 		b.BackgroundColor3 = Color3.fromRGB(44, 40, 62)
+		b.AutoButtonColor = false
 		b.AnchorPoint = Vector2.new(0.5, 0.5)
 		b.Position = UDim2.fromScale(x, 0.45)
 		b.Size = UDim2.fromScale(0.06, 0.12)
@@ -182,6 +225,10 @@ function CardGrid.new<T>(spec: Spec<T>): CardGrid<T>
 		local floor = Instance.new("UISizeConstraint")
 		floor.MinSize = Vector2.new(44, 44) -- touch floor
 		floor.Parent = b
+		if Theme then
+			Theme.surface(b, Theme.get().accent)
+			Theme.text(b, "button", Theme.get().accent)
+		end
 		b.Parent = spec.parent
 		return b
 	end
@@ -204,8 +251,10 @@ function CardGrid.new<T>(spec: Spec<T>): CardGrid<T>
 		dots = d
 	end
 
+	local fitRows = rows -- pages mode: the rows that fit the view at a readable size (relayout)
+
 	local function perPage(): number
-		return (spec.columns or 3) * (spec.rows or 1)
+		return columns * fitRows
 	end
 
 	local function pages(): number
@@ -243,19 +292,32 @@ function CardGrid.new<T>(spec: Spec<T>): CardGrid<T>
 		if mode == "grid" then
 			local sv = scroll :: ScrollingFrame
 			innerW -= sv.ScrollBarThickness
-			local minW = spec.minCardWidth or 120
-			local cols = math.max(1, math.floor((innerW + gap) / (minW + gap)))
+			local cols = math.max(1, math.floor((innerW + gap) / (minCardWidth + gap)))
 			local cellW = math.floor((innerW - (cols - 1) * gap) / cols)
 			local cellH = math.floor(cellW / aspect)
 			layout.CellSize = UDim2.fromOffset(cellW, cellH)
-			local rows = math.ceil(#shown / cols)
-			local contentH = rows * cellH + math.max(0, rows - 1) * gap + gap * 2
+			local lines = math.ceil(#shown / cols)
+			local contentH = lines * cellH + math.max(0, lines - 1) * gap + gap * 2
 			-- canvas Y scale 1 keeps it at least frame-high; the offset adds what overflows
 			sv.CanvasSize = UDim2.new(0, 0, 1, math.max(0, contentH - size.Y))
+			if spec.onContentHeight then
+				spec.onContentHeight(if #shown == 0 then 120 else contentH)
+			end
 		else
-			local cols, rows = spec.columns or 3, spec.rows or 1
-			local cellW = (innerW - (cols - 1) * gap) / cols
-			local cellH = (innerH - (rows - 1) * gap) / rows
+			local cols = columns
+			layout.FillDirectionMaxCells = cols
+			local fullW = (innerW - (cols - 1) * gap) / cols
+			-- fewer rows beat tiny cards: as many rows as fit at >= 75 % of the width-based size, at least 1
+			local fit = math.max(1, math.min(rows, math.floor((innerH + gap) / (fullW / aspect * 0.75 + gap))))
+			if fit ~= fitRows then
+				fitRows = fit
+				page = math.clamp(page, 1, pages())
+				task.defer(function()
+					self:refresh() -- the cards on a page changed
+				end)
+			end
+			local cellW = fullW
+			local cellH = (innerH - (fitRows - 1) * gap) / fitRows
 			if cellW / cellH > aspect then -- too wide for the height: narrow the cards, keep the shape
 				cellW = cellH * aspect
 			else
@@ -263,6 +325,13 @@ function CardGrid.new<T>(spec: Spec<T>): CardGrid<T>
 			end
 			layout.CellSize = UDim2.fromOffset(math.floor(cellW), math.floor(cellH))
 			layout.HorizontalAlignment = Enum.HorizontalAlignment.Center -- a page never overflows
+			if spec.onContentHeight then
+				-- the height the page needs at this width (cards as wide as they can be), divided by the
+				-- page's share of the parent (0.9; the dots sit below)
+				local pageRows = math.min(rows, math.max(1, math.ceil(#shown / cols)))
+				local natural = pageRows * (fullW / aspect) + (pageRows - 1) * gap + gap * 2
+				spec.onContentHeight(if #shown == 0 then 120 else natural / 0.9)
+			end
 		end
 	end
 
@@ -318,6 +387,9 @@ function CardGrid.new<T>(spec: Spec<T>): CardGrid<T>
 			c:SetAttribute("CardKey", k)
 			c.LayoutOrder = i
 			spec.render(c, item)
+			if not spec.build then
+				fitDefaultCard(c)
+			end
 			c.Parent = view
 			if isNew and Motion then
 				Motion.pop(c)
@@ -366,6 +438,16 @@ function CardGrid.new<T>(spec: Spec<T>): CardGrid<T>
 			return
 		end
 		page = target
+		self:refresh()
+	end
+
+	--- Changes card sizes or the page shape and lays out again. Only the fields you pass change.
+	function self.setOptions(_: CardGrid<T>, options: Options): ()
+		aspect = options.cardAspect or aspect
+		minCardWidth = options.minCardWidth or minCardWidth
+		columns = options.columns or columns
+		rows = options.rows or rows
+		applyFilter() -- the page count follows columns x rows
 		self:refresh()
 	end
 
