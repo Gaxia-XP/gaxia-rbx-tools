@@ -325,21 +325,23 @@ const SCRIPT = {
     "• revert: put `path` back to `to_hash`, a text the plugin read or wrote this Studio session.\n" +
     "• check: syntax-check `source` or the script at `path`.\n" +
     "• lint: check the place's remote handlers (R1-R9: unchecked types, keys or numbers, client-chosen targets, no cooldown, client-only role checks, paid grants without a receipt, InvokeClient), receipts (D1-D4, D13: a second or client ProcessReceipt, no saved PurchaseId, default grants, unhandled products; receipt_map) and data saving (D6-D11: ordered stores, no loaded flag, BindToClose, no pcall, ReplicatedStorage, no session lock; datastores). `scope`/`paths` narrow it; `-- lint-allow R3` on a line accepts one. Heuristic: \"N issues found\" never means safe.\n" +
+    "• install: copy the code kit `kit` into the place (admin-panel: a staff panel for any game; read its skill before changing it). `path` = the parent (default: the kit's own). An existing copy is refused unless `force`, which overwrites the kit's scripts: ask the user first.\n" +
     "• run: execute `code` in Edit mode. print() → output; `return x` or a lone expression → return_value as JSON (tables, Vector3s, Colors, Instances as paths). Code that never yields wedges Studio; requiring DataStore modules hangs (test those with playtest run).\n" +
     "Writes to an existing script are refused with source_conflict if it changed since you read it: read_script and writes return `hash`; pass it as `expected_hash` (default: the last hash this session saw).\n" +
     TRIPWIRE,
   inputSchema: {
     type: "object",
     properties: {
-      action: action(["write", "edit", "revert", "check", "lint", "run"]),
+      action: action(["write", "edit", "revert", "check", "lint", "run", "install"]),
       items: objs("write: script specs."),
-      path: str("edit/revert/check: script path."),
+      path: str("edit/revert/check: script path. install: parent path."),
+      kit: str("install: kit name."),
       edits: objs("edit: changes."),
       expected_hash: str("edit/revert: the `hash` the script should still have."),
       to_hash: str("revert: the hash to restore."),
       source: str("check: Luau source."),
       code: str("run: Luau."),
-      force: bool("write/edit: write despite syntax errors or the session's hash (an expected_hash you pass still holds)."),
+      force: bool("write/edit: write despite syntax errors or the session's hash (an expected_hash you pass still holds). install: overwrite an existing copy."),
       rules: { type: "array", items: { type: "string", enum: ["remotes", "receipts", "data"] }, description: "lint: rule families (default: all shipped)." },
       scope: str("lint: subtree (default: the game services)."),
       paths: strs("lint: subtrees."),

@@ -8,12 +8,16 @@
 // Examples refer to place-specific children (ReplicatedStorage.Gaxia_Packages,
 // workspace.Map, ...) that Studio's type checker knows from the live place but
 // luau-lsp can't see without a sourcemap; those two diagnostics are ignored.
+// A kit (skills/<skill>/kit, installed by `script install`) is many scripts that require each
+// other: each file is compiled alone, then the kit is type-checked as one project, placed where
+// it installs, and nothing is ignored.
 // skillExamples() is the same corpus for other checks (server/test/script-guard.test.mjs).
 import { readFileSync, writeFileSync, mkdtempSync, rmSync, readdirSync, statSync, existsSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join, dirname, relative } from "node:path";
 import { fileURLToPath } from "node:url";
+import { kitTree, listKits } from "../../server/lib/kits.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
@@ -28,6 +32,24 @@ function skillFiles(dir) {
     else if (name.endsWith(".md") || name.endsWith(".luau")) out.push(path);
   }
   return out;
+}
+
+const IN_KIT = /^skills\/[^/]+\/kit\//;
+
+/**
+ * A Rojo-style sourcemap that puts a kit's folder under its install parent, so luau-lsp resolves
+ * `require(script.Parent.X)` between its scripts. File paths are relative to the working directory.
+ */
+function kitSourcemap(kit) {
+  const toNode = (n) => ({
+    name: n.name,
+    className: n.className,
+    ...(n.file ? { filePaths: [relative(process.cwd(), n.file).replace(/\\/g, "/")] } : {}),
+    children: n.children.map(toNode),
+  });
+  let node = toNode(kitTree(join(kit.dir, kit.root), kit.root));
+  for (const service of kit.parent.split(".").reverse()) node = { name: service, className: service, children: [node] };
+  return { name: "Game", className: "DataModel", children: [node] };
 }
 
 function run(tool, argv) {
@@ -78,13 +100,22 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
       for (const line of run(process.env.LUAU_COMPILE || "luau-compile", ["--null", path]).split("\n")) {
         if (/Error/.test(line)) found.push(line);
       }
-      if (source.includes("--!strict")) {
+      if (source.includes("--!strict") && !IN_KIT.test(where)) {
         const out = run(process.env.LUAU_LSP || "luau-lsp", ["analyze", "--platform=roblox", `--definitions=@roblox=${defs}`, path]);
         for (const line of out.split("\n")) {
           if (/\(\d+,\d+\): \w+:/.test(line) && !PLACE_CHILD.test(line) && !PLACE_REQUIRE.test(line)) found.push(line);
         }
       }
       for (const f of found) problems.push(`${where}: ${f.slice(f.indexOf("(")).trim()}`);
+    }
+    for (const kit of listKits(join(root, "skills"))) {
+      const map = join(dir, `${kit.name}.sourcemap.json`);
+      writeFileSync(map, JSON.stringify(kitSourcemap(kit)));
+      checked++;
+      const out = run(process.env.LUAU_LSP || "luau-lsp", ["analyze", "--platform=roblox", `--definitions=@roblox=${defs}`, `--sourcemap=${map}`, relative(process.cwd(), join(kit.dir, kit.root))]);
+      for (const line of out.split("\n")) {
+        if (/\(\d+,\d+\): \w+:/.test(line)) problems.push(`kit ${kit.name}: ${line.trim()}`);
+      }
     }
   } finally {
     rmSync(dir, { recursive: true, force: true });

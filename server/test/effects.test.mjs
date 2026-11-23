@@ -72,6 +72,7 @@ const SAMPLES = {
     check: { path: "ServerScriptService.Main" },
     lint: {},
     run: { code: "print(1)" },
+    install: { kit: "admin-panel" },
   },
   ui: {
     build: { tree: { class: "ScreenGui", name: "HUD", children: [] } },

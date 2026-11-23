@@ -20,6 +20,7 @@ Never work around anti-cheat loosening or edits to AntiCheat.Config: report them
 | Input bindings | `rbx-input-action-system` | — |
 | Analytics events or remote configs | `rbx-instrument-analytics`, `rbx-configs-experimentation` | `roblox-official-skills.md` (analytics) |
 | The systems plan for a big feature | `roblox-mcp:orchestrator` (fresh-context review) | `production-flow.md` (systems review) |
+| A staff / admin panel, moderation commands, a dev test console, an event host panel | `roblox-mcp:admin-panel` (install the kit, then Settings, Adapter, CustomCommands) | — |
 | The UI for it | the ui lane | `ui.md` |
 
 ## Plan and verify

@@ -70,6 +70,7 @@ const CASES = {
     check: [{ source: "print(1)" }, "plugin:script_check"],
     lint: [{}, "local:script_lint"],
     run: [{ code: "return 1" }, "plugin:run_luau"],
+    install: [{ kit: "admin-panel" }, "local:script_install"],
   },
   ui: {
     build: [{ tree: { class: "ScreenGui", name: "HUD" } }, "plugin:ui_build"],
@@ -219,6 +220,8 @@ test("incomplete calls fail fast with the missing parameter", () => {
     ["script", { action: "lint", scope: "Workspace", paths: ["ServerScriptService"] }, /scope or paths, not both/],
     ["script", { action: "lint", min_severity: "critical" }, /min_severity must be low, medium or high/],
     ["script", { action: "lint", max_issues: 0 }, /max_issues must be a whole number/],
+    ["script", { action: "install" }, /missing `kit`/],
+    ["script", { action: "install", kit: "admin-panel", path: 5 }, /path must be the instance path/],
     ["ui", { action: "build" }, /missing `tree`/],
     ["ui", { action: "export" }, /missing `path`/],
     ["animation", { action: "rig", kind: "custom" }, /`root` and `joints`/],

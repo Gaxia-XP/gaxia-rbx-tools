@@ -44,6 +44,7 @@ import { runAssetInsert, runAssetScan } from "./lib/asset-vet.mjs";
 import { labelUntrusted } from "./lib/lures.mjs";
 import { runKitAudit } from "./lib/kit-audit.mjs";
 import { runScriptLint } from "./lib/luau-lint.mjs";
+import { runInstall } from "./lib/kits.mjs";
 import { studioPlaceName, resolveCaptureTarget, captureWarning } from "./lib/screenshot-target.mjs";
 
 const SERVER_VERSION = "7.18.1";
@@ -467,6 +468,14 @@ async function opScriptLint(a, studioTarget) {
   return jsonResult(await runScriptLint(a, { send }));
 }
 
+// script install (lib/kits.mjs): several plugin calls, so it pins one Studio for all of them.
+async function opScriptInstall(a, studioTarget) {
+  const pin = await pinnedSubmitter(studioTarget);
+  if (pin.error) return jsonResult(pin.error);
+  const send = async (command, payload, timeoutMs) => withHints(await pin.submit(command, payload, timeoutMs));
+  return jsonResult(await runInstall(a, { send }));
+}
+
 // The UI kit (lib/uikit). A build probes, builds and checks, so it pins one
 // Studio for all three; catalog never reaches Studio.
 async function opUikit(action, a, studioTarget) {
@@ -501,6 +510,7 @@ async function runLocal(op, a, rawArgs) {
     case "asset_kit_audit":
       return opAssetVet(op, a, studioTarget);
     case "script_lint": return opScriptLint(a, studioTarget);
+    case "script_install": return opScriptInstall(a, studioTarget);
     case "asset_upload": return opAssetUpload(a, studioTarget);
     case "asset_import": return opAssetImport(a, studioTarget);
     case "anim_publish": return opAnimPublish(a, studioTarget);

@@ -346,6 +346,10 @@ function script(a) {
     case "run":
       if (!has(a.code)) return missing("script", "run", "`code`");
       return plugin("run_luau", { code: a.code });
+    case "install":
+      if (!has(a.kit)) return missing("script", "install", "`kit`", "A kit is ready-made code that ships with a skill, e.g. kit: \"admin-panel\" (skills/admin-panel).");
+      if (a.path !== undefined && (typeof a.path !== "string" || !a.path.trim())) return { kind: "error", error: "script install: path must be the instance path to install under, e.g. ServerScriptService." };
+      return local("script_install", clean({ kit: String(a.kit).trim(), path: has(a.path) ? a.path.trim() : undefined, force: a.force === true }));
   }
 }
 

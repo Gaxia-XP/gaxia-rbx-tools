@@ -141,7 +141,7 @@ With the plugin installed, the `orchestrator` skill has Claude Code agree the de
 |---|---|
 | MCP servers | `roblox` (18 tools) and `blender` (7 tools). On first start, they install their own npm dependencies. |
 | Subagents | `roblox-designer`, `roblox-builder`, `roblox-scripter`, `roblox-ui`, `roblox-animator`, `roblox-fx`, `roblox-tester`, `blender-builder`, `roblox-trend-researcher` |
-| Skills | `orchestrator` (the design gate, planning, routing, quality standards), `studio-tools` (tool mechanics), one skill per discipline (`ui-design`, `modeling`, `animation`, `audio-vfx`, `building`, `scripting`), `mesh-modeling` (rules, patterns, and tested blueprints for `mesh` props), `asset-vetting` (pass/fail gates for Creator Store assets: looks, budgets, licensing, and the scripts inside), `/roblox-mcp:ui-handbook` (a game-neutral UI kit: a guide to sizes, safe areas, phone dead zones and the UI bugs that come back in every project, plus drop-in Luau components SafeArea, WindowStack, SideRail, CardGrid, Motion and Toast with use cases), `roblox-dev` (the owner's playbook from real projects: persistent Blender meshes via Open Cloud or CreateAssetAsync, water and waterfall Beams, race-course rules, obby and anti-cheat patterns, UGC item making and fees, quality gates with check scripts for z-fighting and flush joints, a step-by-step feature/defect workflow, Studio gotchas, and a running lessons log), `blender-modeling` (Blender tool facts plus modeling, texturing, rigging, and animation references), `/roblox-mcp:roblox-trends` (trend scans, game concepts, a hit-game scorecard, and strategy Q&A), `/roblox-mcp:roblox-game-builder` (a chosen concept → design doc, balancing spreadsheet, and pitch deck; needs Python with `openpyxl` and `python-pptx`), and `/roblox-mcp:setup` |
+| Skills | `orchestrator` (the design gate, planning, routing, quality standards), `studio-tools` (tool mechanics), one skill per discipline (`ui-design`, `modeling`, `animation`, `audio-vfx`, `building`, `scripting`), `mesh-modeling` (rules, patterns, and tested blueprints for `mesh` props), `asset-vetting` (pass/fail gates for Creator Store assets: looks, budgets, licensing, and the scripts inside), `/roblox-mcp:ui-handbook` (a game-neutral UI kit: a guide to sizes, safe areas, phone dead zones and the UI bugs that come back in every project, plus drop-in Luau components SafeArea, WindowStack, SideRail, CardGrid, Motion and Toast with use cases), `/roblox-mcp:admin-panel` (a game-neutral staff panel kit: roles and permissions, 30 commands, a command bar, three layouts and themes, no uploaded assets; `script install kit="admin-panel"` puts it in the place, and a Settings file, a data Adapter and a CustomCommands folder make it the game's own), `roblox-dev` (the owner's playbook from real projects: persistent Blender meshes via Open Cloud or CreateAssetAsync, water and waterfall Beams, race-course rules, obby and anti-cheat patterns, UGC item making and fees, quality gates with check scripts for z-fighting and flush joints, a step-by-step feature/defect workflow, Studio gotchas, and a running lessons log), `blender-modeling` (Blender tool facts plus modeling, texturing, rigging, and animation references), `/roblox-mcp:roblox-trends` (trend scans, game concepts, a hit-game scorecard, and strategy Q&A), `/roblox-mcp:roblox-game-builder` (a chosen concept → design doc, balancing spreadsheet, and pitch deck; needs Python with `openpyxl` and `python-pptx`), and `/roblox-mcp:setup` |
 | Knowledge base | `knowledge/`: 15 modules on how Roblox discovery, virality, retention, and monetization work for a small studio, which the trend and game-builder skills cite |
 
 ## Tools
@@ -156,7 +156,7 @@ Every tool takes an `action`. A call that's missing a parameter is refused befor
 | `build` | `align` · `drop` · `pivot` · `group` · `csg` · `weld` · `collision` · `voxels` · `scatter` · `texture` · `lint` |
 | `terrain` | `fill` · `replace` · `clear` · `generate` |
 | `environment` | `apply` · `inspect` |
-| `script` | `write` · `edit` · `revert` · `check` · `lint` · `run` |
+| `script` | `write` · `edit` · `revert` · `check` · `lint` · `run` · `install` |
 | `ui` | `build` · `style` · `theme` · `lint` · `inspect` |
 | `animation` | `rig` · `joints` · `create` · `preview` · `stop` · `info` · `publish` |
 | `vfx` | `create` · `emit` · `presets` |
@@ -292,7 +292,7 @@ node plugin/test/locals.mjs                     # live locals per function: Stud
 node plugin/test/run.mjs                        # unit tests for the pure helpers
 cd plugin; selene generate-roblox-std; selene RobloxMCP.lua; cd ..
 node plugin/test/typecheck.mjs --defs <globalTypes.PluginSecurity.d.luau from luau-lsp>   # no new type diagnostics
-node plugin/test/skill-examples.mjs --defs <same file>   # the Luau examples in skills/ compile and type-check
+node plugin/test/skill-examples.mjs --defs <same file>   # the Luau examples in skills/ compile and type-check; each kit (skills/<skill>/kit) as one project
 ```
 
 The Blender add-on has a headless test that runs every handler inside Blender's Python module: `blender/test/addon_headless.py` (needs `pip install bpy`; not part of CI).
@@ -309,7 +309,7 @@ claude plugin validate C:\dev\roblox-mcp
 .mcp.json        plugin MCP servers (started through launch.mjs)
 launch.mjs       installs a server's npm dependencies on first start, then runs it
 agents/          Claude Code subagents
-skills/          Claude Code skills (orchestrator, studio-tools, discipline skills, mesh-modeling, asset-vetting, roblox-dev, mocking-up-game-ui, ui-handbook, setup, blender-modeling)
+skills/          Claude Code skills (orchestrator, studio-tools, discipline skills, mesh-modeling, asset-vetting, roblox-dev, mocking-up-game-ui, ui-handbook, admin-panel, setup, blender-modeling)
 server/          MCP server, broker, tool schemas (tools.mjs), action translator (lib/actions.mjs), design board, tests
 plugin/          RobloxMCP.lua (the Studio side), selene config, Luau unit tests and type-check baseline
 blender/         Blender MCP server + add-on
