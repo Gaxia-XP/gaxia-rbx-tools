@@ -47,10 +47,24 @@ function Kit.new(class: string, props: Props?, children: { Instance }?): any
 	return made
 end
 
+--- The font for command text: monospace, or the theme's own in a look that outlines its text.
+function Kit.commandFont(): Font
+	local t = Theme.get()
+	return if t.ink then t.font else Kit.MONO
+end
+
+--- Outlines a text the way the theme asks (nothing in a theme without `ink`).
+function Kit.ink(target: Instance, size: number): ()
+	local t = Theme.get()
+	if t.ink and not target:FindFirstChildOfClass("UIStroke") then
+		Kit.new("UIStroke", { Color = Color3.new(0, 0, 0), Thickness = math.max(1.5, size * t.ink), LineJoinMode = Enum.LineJoinMode.Round, Parent = target })
+	end
+end
+
 --- Quiet text colour: the theme's text pulled toward the panel.
 function Kit.dim(): Color3
 	local t = Theme.get()
-	return t.text:Lerp(t.panel, 0.42)
+	return t.text:Lerp(t.panel, if t.ink then 0.2 else 0.42) -- outlined text reads at a lighter grey
 end
 
 --- Divider / quiet border colour.
@@ -102,6 +116,7 @@ end
 function Kit.surface(parent: Instance, props: Props, fill: Color3?): Frame
 	local frame: Frame = Kit.new("Frame", props)
 	Theme.surface(frame, fill)
+	frame.BackgroundTransparency = Theme.get().alpha or 0
 	frame.Parent = parent
 	return frame
 end
@@ -110,13 +125,15 @@ end
 function Kit.flat(parent: Instance, props: Props, fill: Color3?, bordered: boolean?): Frame
 	local frame: Frame = Kit.new("Frame", props)
 	frame.BorderSizePixel = 0
+	local soft = Theme.get().alpha ~= nil -- a see-through look: fills are see-through too, and borderless
 	if fill then
 		frame.BackgroundColor3 = fill
+		frame.BackgroundTransparency = if soft then 0.35 else 0
 	else
 		frame.BackgroundTransparency = 1
 	end
-	Kit.corner(frame, 12)
-	if bordered then
+	Kit.corner(frame, if soft then 16 else 12)
+	if bordered and not soft then
 		Kit.stroke(frame, Kit.line(), 2)
 	end
 	frame.Parent = parent
@@ -138,11 +155,12 @@ function Kit.label(parent: Instance, text: string, size: number, props: Props?):
 		if key == "Dim" then
 			label.TextColor3 = Kit.dim()
 		elseif key == "Mono" then
-			label.FontFace = Kit.MONO
+			label.FontFace = Kit.commandFont()
 		else
 			(label :: any)[key] = value
 		end
 	end
+	Kit.ink(label, label.TextSize)
 	label.Parent = parent
 	return label
 end
@@ -172,7 +190,14 @@ function Kit.ghost(parent: Instance, text: string, size: number, props: Props, o
 	button.FontFace = Theme.get().font
 	button.TextColor3 = Kit.dim()
 	Kit.corner(button, 10)
-	Kit.stroke(button, Kit.line(), 2)
+	if Theme.get().alpha then
+		button.BackgroundColor3 = Theme.get().header
+		button.BackgroundTransparency = 0.3
+		button.TextColor3 = Theme.get().text
+	else
+		Kit.stroke(button, Kit.line(), 2)
+	end
+	Kit.ink(button, size)
 	button.Activated:Connect(onClick)
 	button.Parent = parent
 	return button
@@ -218,6 +243,7 @@ function Kit.tag(parent: Instance, text: string, color: Color3?, props: Props?):
 	label.TextColor3 = Color3.new(1, 1, 1)
 	label.FontFace = Theme.get().font
 	Kit.new("UICorner", { CornerRadius = UDim.new(1, 0), Parent = label })
+	Kit.ink(label, 17)
 	return label
 end
 
@@ -226,9 +252,16 @@ function Kit.key(parent: Instance, text: string, props: Props?): TextLabel
 	local label = pill(parent, text, 17, 30, props)
 	label.BackgroundColor3 = Theme.get().card
 	label.TextColor3 = Kit.dim()
-	label.FontFace = Kit.MONO
+	label.FontFace = Kit.commandFont()
 	Kit.corner(label, 8)
-	Kit.stroke(label, Kit.line(), 2)
+	if Theme.get().alpha then
+		label.BackgroundColor3 = Theme.get().header
+		label.BackgroundTransparency = 0.3
+		label.TextColor3 = Theme.get().text
+	else
+		Kit.stroke(label, Kit.line(), 2)
+	end
+	Kit.ink(label, 17)
 	return label
 end
 

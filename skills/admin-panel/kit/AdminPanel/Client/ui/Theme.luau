@@ -9,7 +9,7 @@
 -- Drop in: ReplicatedStorage/<your folder>/Theme. SideRail, CardGrid, Toast and Panel use it when it
 -- is there; without it they stay plain.
 --
---   Theme.use("Cartoon")                -- before building anything: "Cartoon" | "Clean" | "Neon"
+--   Theme.use("Cartoon")                -- before building anything: "Bubble" | "Cartoon" | "Clean" | "Neon"
 --   Theme.surface(frame, Color3...)     -- fill + outline + tone + lip + shadow on any Frame/button
 --   Theme.text(label, "title")          -- font, colour and outline by role
 --
@@ -40,6 +40,8 @@ export type Tokens = {
 	tone: number, -- how much darker the bottom is than the top (UIGradient), 0..0.3; 0 = flat
 	lip: number, -- px of darker inset along the bottom edge (UIShadow Inset); 0 = none
 	corner: number, -- corner radius in px (the same on every size reads cleaner than a scale)
+	alpha: number?, -- AdminPanel: panels are this see-through (BackgroundTransparency); nil = solid
+	ink: number?, -- AdminPanel: every text gets a dark outline this fraction of its size; nil = none
 }
 
 local Theme = {}
@@ -49,6 +51,35 @@ local function family(name: string, weight: Enum.FontWeight?): Font
 end
 
 Theme.PRESETS = {
+	-- AdminPanel's own look (not in ui-handbook): chunky white text with a dark outline on dark
+	-- see-through panels with no border, the same language as the announcement bands.
+	Bubble = {
+		name = "Bubble",
+		font = family("FredokaOne", Enum.FontWeight.Regular),
+		text = Color3.new(1, 1, 1),
+		textOnColor = Color3.new(1, 1, 1),
+		textOutline = Color3.new(0, 0, 0),
+		panel = Color3.fromRGB(20, 44, 68),
+		header = Color3.fromRGB(11, 22, 36),
+		card = Color3.fromRGB(40, 74, 108),
+		accent = Color3.fromRGB(48, 150, 255),
+		good = Color3.fromRGB(64, 190, 84),
+		bad = Color3.fromRGB(240, 82, 92),
+		warn = Color3.fromRGB(240, 170, 40),
+		muted = Color3.fromRGB(96, 112, 134),
+		outline = Color3.new(0, 0, 0),
+		outlinePx = 0,
+		outlineAlpha = 1,
+		shadow = Color3.new(0, 0, 0),
+		shadowAlpha = 1,
+		shadowPx = 0,
+		shadowBlur = 0,
+		tone = 0,
+		lip = 0,
+		corner = 22,
+		alpha = 0.2,
+		ink = 0.11,
+	} :: Tokens,
 	Cartoon = {
 		name = "Cartoon",
 		font = family("FredokaOne", Enum.FontWeight.Regular),

@@ -146,7 +146,7 @@ an economy change: ask the owner.
   `"Window"` (one window, command cards on the right; easiest to browse), `"Guided"` (the command
   split into slots you fill by tapping; best on phones). Staff can switch on the Server page; the
   setting is the default.
-- `Settings.Theme`: `"Cartoon"`, `"Clean"`, `"Neon"`. A game's own look: copy a preset in
+- `Settings.Theme`: `"Bubble"` (the default: chunky outlined text on see-through panels), `"Cartoon"`, `"Clean"`, `"Neon"`. A game's own look: copy a preset in
   `Client/ui/Theme`, change its tokens (font, colours, outline, shadow, corner), give it a new name
   and put that name in Settings. Depth stays on UIStroke / UIGradient / UIShadow; no shine bands.
 - Category colours and the chip text: `CATEGORIES` in `Client/ui/Kit`.

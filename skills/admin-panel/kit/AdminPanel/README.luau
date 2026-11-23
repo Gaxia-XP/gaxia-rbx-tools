@@ -7,8 +7,8 @@ ADMIN PANEL: quick start
 4. Give your team access in Settings > Roles (user ids, or a group rank), or in game: role <player> <role>.
 
 Make it yours (one file each)
-- Settings            keys, default layout ("Palette" | "Window" | "Guided"), theme ("Cartoon" | "Clean" |
-                      "Neon"), roles and permissions, limits, sounds.
+- Settings            keys, default layout ("Palette" | "Window" | "Guided"), theme ("Bubble" | "Cartoon" |
+                      "Clean" | "Neon"), roles and permissions, limits, sounds.
 - Adapter             how give / set / item / data / resetdata reach YOUR save system. The default uses
                       leaderstats and Tools in ServerStorage.AdminTools. Replace only what you need:
                           local Admin = require(game.ServerScriptService.AdminPanel.Api)
@@ -20,7 +20,7 @@ Make it yours (one file each)
 - CustomCommands      your own commands: copy Example, change it. Every ModuleScript there is loaded.
 - Commands            the built-in ones (Moderation, Comms, Data, Fun). Delete a file to drop its commands,
                       or register a command with the same name to replace one.
-- Client/ui/Theme     the three looks. Copy a preset, change its colours and font, name it in Settings.Theme.
+- Client/ui/Theme     the four looks. Copy a preset, change its colours and font, name it in Settings.Theme.
 - Client/Staff        the staff UI. Palette, Window and Guided are three layouts over the same parts
                       (Entry = the command line logic, Pages = lists and cards, State = server data).
                       Add your own layout: a module with build(stage, rebuild) that returns

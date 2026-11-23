@@ -146,7 +146,7 @@ function Guided.build(stage: Frame, rebuild: () -> ())
 			local name = Kit.button(bar, command.name, 26, { Name = "Command", Position = UDim2.fromOffset(x, 16), Size = UDim2.fromOffset(160, 68) }, function()
 				pickCommand(nil)
 			end, Kit.category(command.category).color)
-			name.FontFace = Kit.MONO
+			name.FontFace = Kit.commandFont()
 			x += 172
 			local count = #command.args
 			local width = if count > 0 then math.min(420, math.floor((right - x - 12 * count) / count)) else 0
@@ -156,11 +156,10 @@ function Guided.build(stage: Frame, rebuild: () -> ())
 				Kit.label(slot, string.upper(spec.name), 15, { Position = UDim2.fromOffset(14, 6), Size = UDim2.new(1, -28, 0, 20), Dim = true })
 				local typed = values[index] or ""
 				if isActive then
-					local border = slot:FindFirstChildOfClass("UIStroke")
-					if border then
-						border.Color = t.accent
-						border.Thickness = 3
-					end
+					-- the slot being filled is the one with the accent border (a borderless look gets one too)
+					local border = slot:FindFirstChildOfClass("UIStroke") or Kit.stroke(slot, t.accent, 3)
+					border.Color = t.accent
+					border.Thickness = 3
 					box = Pages.box(slot, if spec.optional then "optional" else "", 24, { Position = UDim2.fromOffset(14, 26), Size = UDim2.new(1, -28, 0, 36) })
 					box.Text = typed
 					box:GetPropertyChangedSignal("Text"):Connect(function()

@@ -47,7 +47,7 @@ function Palette.build(stage: Frame, rebuild: () -> ())
 		if string.match(item, "^%u") then
 			Kit.key(footer, item, { LayoutOrder = order })
 		else
-			Kit.label(footer, `{item}   `, 18, { AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromOffset(0, 30), Dim = true, LayoutOrder = order })
+			Kit.label(footer, `{item}   `, 18, { AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromOffset(0, 30), Dim = true, TextTruncate = Enum.TextTruncate.None, LayoutOrder = order })
 		end
 	end
 

@@ -24,7 +24,7 @@ local function chip(parent: Instance, text: string, color: Color3, size: Vector2
 		BackgroundColor3 = color,
 		BorderSizePixel = 0,
 		Text = text,
-		FontFace = Kit.MONO,
+		FontFace = Kit.commandFont(),
 		TextSize = 17,
 		TextColor3 = WHITE,
 		Parent = parent,
@@ -57,7 +57,8 @@ function Pages.box(parent: Instance, placeholder: string, size: number, props: K
 	box.Text = ""
 	box.PlaceholderText = placeholder
 	box.PlaceholderColor3 = Kit.dim()
-	box.FontFace = Kit.MONO
+	box.FontFace = Kit.commandFont()
+	Kit.ink(box, size)
 	box.TextSize = size
 	box.TextColor3 = Theme.get().text
 	box.TextXAlignment = Enum.TextXAlignment.Left
@@ -234,7 +235,7 @@ function Pages.server(parent: Instance, props: Kit.Props, rebuild: () -> ()): Sc
 		end
 	end
 	choice("LAYOUT", { "Palette", "Window", "Guided" }, "layout")
-	choice("THEME", { "Cartoon", "Clean", "Neon" }, "theme")
+	choice("THEME", { "Bubble", "Cartoon", "Clean", "Neon" }, "theme")
 	Kit.label(scroll, "YOU", 17, { Dim = true, LayoutOrder = nextOrder() })
 	Kit.label(scroll, `{State.hello.role} · {#State.hello.commands} commands · {#State.players} online`, 19, { LayoutOrder = nextOrder() })
 	Kit.label(scroll, `{State.hello.panelKey} panel · {State.hello.commandKey} command bar`, 17, { Dim = true, LayoutOrder = nextOrder() })

@@ -13,8 +13,8 @@ return {
 
 	-- How the staff UI is laid out: "Palette" | "Window" | "Guided". Staff can switch it live.
 	Layout = "Palette",
-	-- Look (a ui/Theme preset): "Cartoon" | "Clean" | "Neon". Staff can switch it live.
-	Theme = "Neon",
+	-- Look (a ui/Theme preset): "Bubble" | "Cartoon" | "Clean" | "Neon". Staff can switch it live.
+	Theme = "Bubble",
 
 	-- Players in a Studio test are Owner. Has no effect in a published server.
 	StudioIsOwner = true,
