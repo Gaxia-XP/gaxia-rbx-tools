@@ -6,7 +6,7 @@ Short stacking messages that leave by themselves.
 
 | Call | What |
 |---|---|
-| `Toast.new({ parent, anchor?, max?, duration?, width?, height?, kinds?, font? })` | a stack (`ToastStack`) in `parent` |
+| `Toast.new({ parent, anchor?, max?, duration?, width?, height?, kinds?, font?, modalAttribute? })` | a stack (`ToastStack`) in `parent`; at the top, and at the bottom while a window is open (`ModalOpen`) so it never covers the window's tabs. Put it in a gui above the windows |
 | `toast:show(text, kind?, duration?)` | kinds: `info`, `good`, `bad`, `warn` (or your own keys in `kinds`) |
 | `toast:clear()` / `destroy()` | — |
 

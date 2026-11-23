@@ -13,6 +13,7 @@
 -- Default place: top centre, under the Roblox top bar: on a phone the bottom corners belong to the
 -- thumbstick and the jump button, and the middle to the game.
 
+local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 
 export type Kind = string -- "info" | "good" | "bad" | "warn" or your own key in `kinds`
@@ -26,6 +27,7 @@ export type Spec = {
 	height: number?, -- one toast's share of the parent's height (default 0.075)
 	kinds: { [string]: Color3 }?, -- background per kind
 	font: Font?,
+	modalAttribute: string?, -- LocalPlayer attribute that is true while a window is open (default "ModalOpen", WindowStack's)
 }
 
 export type Toast = {
@@ -52,6 +54,7 @@ local function sibling(name: string): any?
 end
 
 local Motion = sibling("Motion")
+local Theme = sibling("Theme")
 
 type Item = { frame: Frame, label: TextLabel, text: string, token: number }
 
@@ -66,16 +69,6 @@ function Toast.new(spec: Spec): Toast
 	stack.Name = "ToastStack"
 	stack.BackgroundTransparency = 1
 	stack.Size = UDim2.fromScale(spec.width or 0.42, height * max * 1.25)
-	if anchor == "TopRight" then
-		stack.AnchorPoint = Vector2.new(1, 0)
-		stack.Position = UDim2.fromScale(0.985, 0.03)
-	elseif anchor == "TopLeft" then
-		stack.AnchorPoint = Vector2.new(0, 0)
-		stack.Position = UDim2.fromScale(0.015, 0.03)
-	else
-		stack.AnchorPoint = Vector2.new(0.5, 0)
-		stack.Position = UDim2.fromScale(0.5, 0.03)
-	end
 	local list = Instance.new("UIListLayout")
 	list.SortOrder = Enum.SortOrder.LayoutOrder
 	list.HorizontalAlignment = if anchor == "TopRight"
@@ -85,6 +78,23 @@ function Toast.new(spec: Spec): Toast
 	list.Padding = UDim.new(0.04, 0)
 	list.Parent = stack
 	stack.Parent = spec.parent
+
+	-- top of the screen normally; while a window is open, at the bottom (where the window's own tabs
+	-- and header aren't, and the bottom bars are hidden): a toast never covers what was just clicked
+	local function place(): ()
+		local player = Players.LocalPlayer
+		local modal = if player then player:GetAttribute(spec.modalAttribute or "ModalOpen") == true else false
+		local x = if anchor == "TopRight" then 0.985 elseif anchor == "TopLeft" then 0.015 else 0.5
+		local ax = if anchor == "TopRight" then 1 elseif anchor == "TopLeft" then 0 else 0.5
+		stack.AnchorPoint = Vector2.new(ax, if modal then 1 else 0)
+		stack.Position = UDim2.fromScale(x, if modal then 0.985 else 0.03)
+		list.VerticalAlignment = if modal then Enum.VerticalAlignment.Bottom else Enum.VerticalAlignment.Top
+	end
+	place()
+	local modalConnection: RBXScriptConnection? = nil
+	if Players.LocalPlayer then
+		modalConnection = Players.LocalPlayer:GetAttributeChangedSignal(spec.modalAttribute or "ModalOpen"):Connect(place)
+	end
 
 	local items: { Item } = {}
 	local order = 0
@@ -96,12 +106,17 @@ function Toast.new(spec: Spec): Toast
 			return
 		end
 		table.remove(items, i)
-		local fade = TweenService:Create(item.label, TweenInfo.new(0.2), { TextTransparency = 1 })
-		TweenService:Create(item.frame, TweenInfo.new(0.2), { BackgroundTransparency = 1 }):Play()
+		local fade: Tween
+		if Theme then
+			fade = Theme.fade(item.frame, 1) -- background, text, outline and shadows together
+		else
+			fade = TweenService:Create(item.label, TweenInfo.new(0.2), { TextTransparency = 1 })
+			TweenService:Create(item.frame, TweenInfo.new(0.2), { BackgroundTransparency = 1 }):Play()
+			fade:Play()
+		end
 		fade.Completed:Connect(function()
 			item.frame:Destroy()
 		end)
-		fade:Play()
 	end
 
 	local function arm(item: Item, seconds: number): ()
@@ -134,14 +149,19 @@ function Toast.new(spec: Spec): Toast
 		frame.BackgroundColor3 = kinds[kind or "info"] or kinds.info or Toast.DEFAULT_KINDS.info
 		frame.Size = UDim2.fromScale(1, 1 / (max * 1.25))
 		frame.AutomaticSize = Enum.AutomaticSize.None
-		local corner = Instance.new("UICorner")
-		corner.CornerRadius = UDim.new(0.3, 0)
-		corner.Parent = frame
-		local stroke = Instance.new("UIStroke")
-		stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-		stroke.Color = Color3.fromRGB(18, 16, 26)
-		stroke.Thickness = 2
-		stroke.Parent = frame
+		local floor = Instance.new("UISizeConstraint")
+		floor.MinSize = Vector2.new(0, 30) -- a short phone: 7.5 % of 183 px would be 13 px
+		floor.Parent = frame
+		if not Theme then
+			local corner = Instance.new("UICorner")
+			corner.CornerRadius = UDim.new(0.3, 0)
+			corner.Parent = frame
+			local stroke = Instance.new("UIStroke")
+			stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+			stroke.Color = Color3.fromRGB(18, 16, 26)
+			stroke.Thickness = 2
+			stroke.Parent = frame
+		end
 		local label = Instance.new("TextLabel")
 		label.BackgroundTransparency = 1
 		label.Size = UDim2.fromScale(0.92, 0.7)
@@ -153,9 +173,17 @@ function Toast.new(spec: Spec): Toast
 		label.Text = message
 		local limit = Instance.new("UITextSizeConstraint")
 		limit.MinTextSize = 12
-		limit.MaxTextSize = 28
+		limit.MaxTextSize = 40
 		limit.Parent = label
 		label.Parent = frame
+		if Theme then
+			local t = Theme.get()
+			local themed = (t :: any)[kind or "info"]
+			local fill = if spec.kinds then frame.BackgroundColor3 else themed or t.header
+			Theme.surface(frame, fill)
+			Theme.text(label, "button", fill)
+			label.FontFace = spec.font or t.font
+		end
 		frame.Parent = stack
 		local item: Item = { frame = frame, label = label, text = message, token = 0 }
 		table.insert(items, item)
@@ -172,6 +200,9 @@ function Toast.new(spec: Spec): Toast
 	end
 
 	function self.destroy(_: Toast): ()
+		if modalConnection then
+			modalConnection:Disconnect()
+		end
 		stack:Destroy()
 		table.clear(items)
 	end

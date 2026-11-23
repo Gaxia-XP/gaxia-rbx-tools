@@ -14,6 +14,7 @@ a game event, gamepad Back. Uses a sibling `Motion` for the pop when present.
 | `WindowStack.adopt(name, isOpen, close, modal?)` | include a window another script controls; call `WindowStack.refresh()` after it toggles |
 | `WindowStack.closeAll(except?)` | closes every open window with `closeOnEvent` (each in its own thread) |
 | `WindowStack.closeAllWhenAttribute(inst, {attrs}, except?)` | closeAll when any attribute turns truthy (fires on the change only) |
+| `WindowStack.hideWhileModal({objects})` | hides action buttons, bars (and the side menu on phones) while a window is open; shows only what it hid |
 | `WindowStack.bindBackKey(extraKey?)` | gamepad B (and an extra key) closes the top window |
 | `WindowStack.top()` / `get(name)` / `anyOpen()` / `onChanged(fn)` | — |
 | `WindowStack.MODAL_ATTRIBUTE` | LocalPlayer attribute kept true while a modal window is open (`"ModalOpen"`) |

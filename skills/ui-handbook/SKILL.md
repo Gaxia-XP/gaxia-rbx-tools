@@ -1,6 +1,6 @@
 ---
 name: ui-handbook
-description: "Game-neutral Roblox UI kit: a field guide (screen sizes, safe areas, phone dead zones, the bugs you will hit and their fixes) plus drop-in Luau components to pick one by one (SafeArea, WindowStack, SideRail, CardGrid, Motion, Toast) with use cases for any genre. Use when building or fixing any Roblox GUI in code: a shop, inventory, collection, quest log, settings, HUD, toast; when UI breaks on phones (notch, cut off, under the thumbstick, floating above the bottom); or when windows must close on a game event. Thai triggers: ทำ UI, หน้าต่าง, ร้านค้า, กระเป๋า, inventory, แถบข้าง, การ์ด, แจ้งเตือน, UI บนมือถือพัง, จุดอับบนจอ."
+description: "Game-neutral Roblox UI kit: a field guide (screen sizes, safe areas, Roblox's top bar row, phone dead zones, the bugs you will hit and their fixes) plus drop-in Luau components to pick one by one (Theme with 3 ready looks, Panel, SafeArea, WindowStack, SideRail, CardGrid, Motion, Toast) with use cases for any genre. Use when building or fixing any Roblox GUI in code: a shop, inventory, collection, quest log, settings, HUD, toast; when UI breaks on phones (notch, cut off, under the thumbstick, floating above the bottom); or when windows must close on a game event. Thai triggers: ทำ UI, หน้าต่าง, ร้านค้า, กระเป๋า, inventory, แถบข้าง, การ์ด, แจ้งเตือน, UI บนมือถือพัง, จุดอับบนจอ."
 user-invocable: true
 ---
 
@@ -12,11 +12,19 @@ what you need; each component is one ModuleScript with its own README.
 
 ## How to use it
 
+0. **Settle the look first.** If you can talk to the user, mock up 2-3 looks with the
+   `mocking-up-game-ui` skill and let them pick; then match the pick with a `Theme` preset or a copy of
+   one with your tokens. If nobody can answer (an unattended run), pick the preset by genre and say
+   which in your report: **Cartoon** (simulator, tycoon, obby, pets, kids), **Clean** (social,
+   roleplay, RPG menus, puzzle), **Neon** (racing, sci-fi, shooter, rhythm). Never ship the
+   components' plain fallback look: it is a wireframe.
 1. **Read the guide part your task touches** (each is short):
    - [guide/screen-and-safe-area.md](guide/screen-and-safe-area.md): sizing (Scale vs Offset), the
      three screen areas, insets, phone dead zones with numbers, short screens, touch targets.
    - [guide/bugs-and-fixes.md](guide/bugs-and-fixes.md): symptom → cause → fix for the UI bugs that
      come back in every project. Search it before you debug.
+   - [guide/styling.md](guide/styling.md): outlines, gradients, drop shadows, glows and lips with
+     Roblox's styling objects (`UIStroke`, `UIGradient`, `UIShadow`), never stacked Frames.
    - [guide/testing.md](guide/testing.md): the screens to test, the Device Simulator, and play tests
      that prove the change (not just "it looked fine").
    - [guide/use-cases.md](guide/use-cases.md): whole screens assembled from the components
@@ -32,8 +40,10 @@ what you need; each component is one ModuleScript with its own README.
 
 | Component | What it does | Pick it for |
 |---|---|---|
-| [SafeArea](components/safe-area/README.md) | Always-on probes: full / under-top-bar / device-safe rects, insets, short screen, touch keep-out rects; slide a bottom bar into the phone's bottom inset | anything placed near an edge; any layout done in code |
-| [WindowStack](components/window-stack/README.md) | Open / close / toggle windows, one on top, `ModalOpen` attribute, close all on a game event, gamepad Back | every menu, shop, inventory, dialog |
+| [Theme](components/theme/README.md) | One look for every component: 3 presets (Cartoon, Clean, Neon), fonts, colours, outline + tone + lip + drop shadow from UIStroke / UIGradient / UIShadow, text roles | every project, first |
+| [Panel](components/panel/README.md) | Window chrome: title bar, close, Body; px sizes from the screen; narrow on PC, near full on phones; only as tall as its content | every window |
+| [SafeArea](components/safe-area/README.md) | Always-on probes: full / under-top-bar / device-safe rects, insets, short screen, touch keep-out rects; dock a round timer chip into Roblox's top bar row; slide a bottom bar into the phone's bottom inset | anything placed near an edge; any layout done in code |
+| [WindowStack](components/window-stack/README.md) | Open / close / toggle windows, one on top, `ModalOpen` attribute, close all on a game event, hide action buttons while a window is open, gamepad Back | every menu, shop, inventory, dialog |
 | [SideRail](components/side-rail/README.md) | Side column of square menu buttons with labels, icons, badges; splits off the thumbstick side on phones | the HUD's main menu |
 | [CardGrid](components/card-grid/README.md) | Data-driven item cards: scrolling grid or pages with < > and dots; keys, filters (tabs), empty state | shop, inventory, collection, quest log, server list |
 | [Motion](components/motion/README.md) | Pop in/out, press squash, bump, count-up numbers, all on UIScale only | every window and button, coin counters |
@@ -47,13 +57,25 @@ what you need; each component is one ModuleScript with its own README.
   the frame you enable it.
 - **One owner per window state.** WindowStack (or your controller, adopted into it) is the only code
   that shows or hides a window; everything else asks it.
+- **Depth from styling objects, not Frames.** Outline = `UIStroke`, tone = `UIGradient`, shadow,
+  glow and lip = `UIShadow` (lip: `Inset`), all inside the element. No Frames stacked to fake them,
+  no white shine band ([guide/styling.md](guide/styling.md)).
 - **Motion only touches UIScale.** It never writes Position, Size or Visible, so it can't fight your
   layout or your StyleSheet.
 - **Phone first.** Test the smallest landscape phone before a monitor. Keep the bottom-left
   (thumbstick) and bottom-right (jump) free while playing.
+- **Currency on the left, directly above the side menu.** Coins and gems pills stack on top of the
+  left menu buttons as one block (SideRail `header`), mid-height, like popular simulators. Never a
+  pill at the top centre or under Roblox's top bar: it drops into the play view, over the character
+  on a phone. Roblox's top bar row (`SafeArea.dockTopBar`) is for a small round timer only.
+- **Windows: one always-on gui, sized to content, nothing in front.** Every Panel lives in one
+  enabled "Windows" ScreenGui and is shown/hidden itself; it is only as tall as its cards
+  (`onContentHeight` → `fitHeight`); action buttons under it (and the side menu on phones) hide
+  while it is open (`hideWhileModal`); toasts move to the bottom so they don't cover its tabs.
 - **The server owns the data, the client draws it.** Categories and prices come from the server's
   flags (a "soon" flag, a "category" field), not from a per-player value that happens to correlate.
 
+Without `Theme` in the folder the components fall back to a plain wireframe look.
 These components build their own instances so they run with no setup. A project that styles with
 StyleSheets (`ui-design`) keeps that: build the structure with these components, then move the look
 to a sheet (and drop the instance-set colours, since instance values beat rules).

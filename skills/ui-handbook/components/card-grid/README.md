@@ -14,6 +14,7 @@ lays out, sizes the scroll canvas, reuses cards by key, filters, and pages.
 | Call | What |
 |---|---|
 | `CardGrid.new(spec)` | `spec = { parent, mode?, key, render, build?, onActivate?, cardAspect?, gap?, minCardWidth?, columns?, rows?, emptyText? }` |
+| `spec.onContentHeight(px)` | after each layout: the height the cards need at this width; wire it to `Panel:fitHeight` |
 | `grid:setItems(items)` | new data (cards with the same key are reused, others removed) |
 | `grid:setFilter(fn?)` | tabs, search, "owned only"; resets to page 1 / top |
 | `grid:refresh()` | re-render after the data inside items changed |
