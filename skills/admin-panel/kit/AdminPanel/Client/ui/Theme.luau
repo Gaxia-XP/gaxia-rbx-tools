@@ -51,7 +51,7 @@ local function family(name: string, weight: Enum.FontWeight?): Font
 end
 
 Theme.PRESETS = {
-	-- AdminPanel's own look (not in ui-handbook): chunky white text with a dark outline on dark
+	-- AdminPanel's own look (not in ui-handbook): chunky white text with a black outline on black
 	-- see-through panels with no border, the same language as the announcement bands.
 	Bubble = {
 		name = "Bubble",
@@ -59,14 +59,14 @@ Theme.PRESETS = {
 		text = Color3.new(1, 1, 1),
 		textOnColor = Color3.new(1, 1, 1),
 		textOutline = Color3.new(0, 0, 0),
-		panel = Color3.fromRGB(20, 44, 68),
-		header = Color3.fromRGB(11, 22, 36),
-		card = Color3.fromRGB(40, 74, 108),
+		panel = Color3.new(0, 0, 0),
+		header = Color3.new(0, 0, 0),
+		card = Color3.fromRGB(70, 70, 78),
 		accent = Color3.fromRGB(48, 150, 255),
 		good = Color3.fromRGB(64, 190, 84),
 		bad = Color3.fromRGB(240, 82, 92),
 		warn = Color3.fromRGB(240, 170, 40),
-		muted = Color3.fromRGB(96, 112, 134),
+		muted = Color3.fromRGB(110, 110, 120),
 		outline = Color3.new(0, 0, 0),
 		outlinePx = 0,
 		outlineAlpha = 1,
@@ -77,7 +77,7 @@ Theme.PRESETS = {
 		tone = 0,
 		lip = 0,
 		corner = 22,
-		alpha = 0.2,
+		alpha = 0.4,
 		ink = 0.11,
 	} :: Tokens,
 	Cartoon = {
