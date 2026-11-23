@@ -4,7 +4,8 @@
 -- "Quest complete", "Inventory full". Colour by kind, at most `max` on screen (the oldest leaves
 -- first), the same text twice in a row refreshes the one shown instead of stacking a copy.
 --
--- Drop in: ReplicatedStorage/<your folder>/Toast. Optional sibling: Motion (pop in).
+-- Drop in: ReplicatedStorage/<your folder>/Toast. Optional siblings: Motion (pop in), Theme (look),
+-- SafeArea (short-screen test).
 --
 --   local toast = Toast.new({ parent = hud.Screen })   -- a full-size frame in a CoreUISafeInsets gui
 --   toast:show("Saved!", "good")
@@ -55,6 +56,7 @@ end
 
 local Motion = sibling("Motion")
 local Theme = sibling("Theme")
+local SafeArea = sibling("SafeArea")
 
 type Item = { frame: Frame, label: TextLabel, text: string, token: number }
 
@@ -80,10 +82,13 @@ function Toast.new(spec: Spec): Toast
 	stack.Parent = spec.parent
 
 	-- top of the screen normally; while a window is open, at the bottom (where the window's own tabs
-	-- and header aren't, and the bottom bars are hidden): a toast never covers what was just clicked
+	-- and header aren't, and the bottom bars are hidden): a toast never covers what was just clicked.
+	-- On a short phone the window fills the height and its buy buttons sit at the bottom, so there the
+	-- toast stays at the top, in the middle of the window's title bar (title left, close right).
 	local function place(): ()
 		local player = Players.LocalPlayer
-		local modal = if player then player:GetAttribute(spec.modalAttribute or "ModalOpen") == true else false
+		local short = if SafeArea then SafeArea.get():isShort() else false
+		local modal = not short and (if player then player:GetAttribute(spec.modalAttribute or "ModalOpen") == true else false)
 		local x = if anchor == "TopRight" then 0.985 elseif anchor == "TopLeft" then 0.015 else 0.5
 		local ax = if anchor == "TopRight" then 1 elseif anchor == "TopLeft" then 0 else 0.5
 		stack.AnchorPoint = Vector2.new(ax, if modal then 1 else 0)
@@ -95,6 +100,7 @@ function Toast.new(spec: Spec): Toast
 	if Players.LocalPlayer then
 		modalConnection = Players.LocalPlayer:GetAttributeChangedSignal(spec.modalAttribute or "ModalOpen"):Connect(place)
 	end
+	local shortConnection: RBXScriptConnection? = if SafeArea then SafeArea.get():onChanged(place) else nil
 
 	local items: { Item } = {}
 	local order = 0
@@ -202,6 +208,9 @@ function Toast.new(spec: Spec): Toast
 	function self.destroy(_: Toast): ()
 		if modalConnection then
 			modalConnection:Disconnect()
+		end
+		if shortConnection then
+			shortConnection:Disconnect()
 		end
 		stack:Destroy()
 		table.clear(items)
