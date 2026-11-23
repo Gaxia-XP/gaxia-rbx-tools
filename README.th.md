@@ -1,6 +1,13 @@
-# Roblox MCP (v7.18.0)
+# Roblox MCP (v7.18.1)
 
 🇬🇧 [English README](README.md)
+
+### v7.18.1 — panel ของ plugin ไม่โผล่ตอน playtest + กฎขอบขาว Soft Facet
+
+- **Studio plugin (#153):** panel "Roblox MCP" และปุ่มบน toolbar แสดงเฉพาะใน Edit แล้ว ก่อนหน้านี้ทุก playtest มี panel ซ้ำโผล่ขึ้นมา (มักขึ้น "Not connected") และแถวใน panel นั้นจับคู่ session เข้ากับ studio ของ playtest ได้ ตัว plugin ใน playtest ยัง poll ต่อตามเดิม agent จึงยังเข้าถึง playtest ได้
+- **`roblox-dev` (#159):** `soft-facet.md` มีหัวข้อ §0 ใหม่เป็นกฎของเจ้าของ: mesh Soft Facet ทุกชิ้นต้อง bake ขอบขาวเสมอ (ค่า bake, ค่าสำหรับทรงกลม, ลำดับ texture 512 → 1024 → แบ่งชิ้น เพราะ Roblox จำกัด texture ที่ 1024, แจ้งจำนวน texture ก่อนอัปโหลด)
+- **บทเรียน `roblox-dev` (#158):** บทเรียนจากรอบแก้บั๊กมินิเกม (warp ที่ yield, timer ที่ไม่มีจุดจบ, ค่าที่มีหลายจุดเขียน ฯลฯ), เกร็ด Studio/MCP 4 ข้อใน `studio-gotchas.md` และ `references/offline-sim.md` ใหม่
+- **อัปเดตจาก v7.18.0:** ติดตั้ง Studio plugin ใหม่ (`/roblox-mcp:setup` หรือ `.\sync-plugin.ps1`) แล้ว Reload plugin ในทุกหน้าต่าง Studio ส่วน add-on ของ Blender เปลี่ยนแค่เลขเวอร์ชัน
 
 ### v7.18.0 — `explore route` บอกพิกัดของจุดกระโดดและจุดที่ขวาง + แก้การหาทางนอกคอร์ส
 
