@@ -61,9 +61,10 @@ Whole setups by genre, and what to delete for a smaller panel: `guide/use-cases.
   typed text to anyone else must do the same.
 - **Money and bans are the owner's call.** Don't raise `Limits.MaxAmount`, add currency commands or
   change who may `ban` / `role` without asking.
-- **It must work with no uploaded assets.** Icons are emoji until `Client/ui/Icons` is given image
-  ids, avatars are Roblox thumbnails, sounds ship with Roblox. Keep that fallback so the kit
-  installs anywhere; an upload is the owner's call.
+- **Icons are the kit's own images** (`Client/ui/Icons`: one id per command, plus the stud tile).
+  A value there may also be an emoji, which needs no upload. If a game can't load the kit's images,
+  swap in its own uploads or emoji; uploading is the owner's call. Avatars are Roblox thumbnails
+  and sounds ship with Roblox.
 
 Before shipping: `guide/security.md` (the checklist) and a two-player test, since rank rules can't be
 seen alone.

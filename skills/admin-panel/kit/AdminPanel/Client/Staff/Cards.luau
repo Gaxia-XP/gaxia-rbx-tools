@@ -61,7 +61,7 @@ function Cards.build(stage: Frame, rebuild: () -> ())
 	}, State.hello.name, "panel", HEADER)
 	panel.BackgroundTransparency = State.prefs.transparency
 	local closeBlock = Blocks.block(header, { Name = "Close", Size = UDim2.fromOffset(HEADER, HEADER), AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(1, 0) }, Blocks.RED)
-	Blocks.text(closeBlock, "X", { Size = UDim2.fromScale(0.7, 0.7), Position = UDim2.fromScale(0.15, 0.15) })
+	Icons.icon(closeBlock, "close", { Size = UDim2.fromScale(0.84, 0.84), Position = UDim2.fromScale(0.08, 0.08) })
 	-- the yellow line under the window (Settings.Credit)
 	Blocks.text(panel, State.hello.credit or "", { Name = "Credit", Size = UDim2.new(1, 0, 0, 22), Position = UDim2.new(0, 0, 1, 8) }).TextColor3 = CREDIT
 
@@ -76,7 +76,7 @@ function Cards.build(stage: Frame, rebuild: () -> ())
 	-- the red button in the corner of every page that is not the grid
 	local function backButton(onBack: (() -> ())?): ()
 		local back = Blocks.block(body, { Name = "Back", Size = UDim2.fromOffset(56, 56), AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -6, 1, -6), ZIndex = 6 }, Blocks.RED)
-		Blocks.text(back, "<", { Size = UDim2.fromScale(0.7, 0.7), Position = UDim2.fromScale(0.15, 0.15), ZIndex = 7 })
+		Icons.icon(back, "back", { Size = UDim2.fromScale(0.84, 0.84), Position = UDim2.fromScale(0.08, 0.08), ZIndex = 7 })
 		Kit.hit(back, onBack or showGrid).ZIndex = 8
 	end
 
@@ -97,14 +97,14 @@ function Cards.build(stage: Frame, rebuild: () -> ())
 		local frame = Blocks.block(scroll, { Name = name, LayoutOrder = order }, accent())
 		Blocks.text(frame, name, { Size = UDim2.new(0.62, 0, 0.6, 0), Position = UDim2.new(0, 8, 0.2, 0), TextXAlignment = Enum.TextXAlignment.Left })
 		local plus = Blocks.block(frame, { Name = "Open", Size = UDim2.fromOffset(50, 50), AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -8, 0.5, 0), ZIndex = 4 }, Blocks.GREEN)
-		Blocks.text(plus, "+", { Size = UDim2.fromScale(0.9, 0.9), Position = UDim2.fromScale(0.05, 0.02), ZIndex = 5 })
+		Icons.icon(plus, "plus", { Size = UDim2.fromScale(0.84, 0.84), Position = UDim2.fromScale(0.08, 0.08), ZIndex = 5 })
 		Kit.hit(frame, onOpen).ZIndex = 6
 		return frame
 	end
 
 	local function commandCard(scroll: ScrollingFrame, order: number, def: State.Command, onOpen: () -> ()): ()
 		local frame = card(scroll, order, title(def.name), onOpen)
-		Icons.icon(frame, def.name, { Size = UDim2.fromOffset(64, 64), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.52, 0.5), ImageTransparency = 0.35, TextTransparency = 0.35 })
+		Icons.icon(frame, def.name, { Size = UDim2.fromOffset(64, 64), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.52, 0.5), ImageTransparency = 0.2, TextTransparency = 0.2 })
 	end
 
 	-- ── A command's page ──
@@ -365,7 +365,7 @@ function Cards.build(stage: Frame, rebuild: () -> ())
 		}
 		for order, page in pages do
 			local frame = card(scroll, order, page.name, page.open)
-			Icons.icon(frame, string.lower(page.name), { Size = UDim2.fromOffset(64, 64), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.52, 0.5), ImageTransparency = 0.35, TextTransparency = 0.35 })
+			Icons.icon(frame, string.lower(page.name), { Size = UDim2.fromOffset(64, 64), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.52, 0.5), ImageTransparency = 0.2, TextTransparency = 0.2 })
 		end
 		for index, def in State.hello.commands do
 			commandCard(scroll, #pages + index, def, function()
