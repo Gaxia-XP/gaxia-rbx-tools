@@ -174,6 +174,7 @@ Lint the open state: a closed panel is off screen on purpose.
 | A rule matches nothing | a typo in a tag or name, or the GUI isn't linked | the report says "matches nothing yet"; lint `rule_unmatched` |
 | The winner can change | two rules set the same prop at the same priority | lint `priority_tie`: give one a higher priority |
 | A variant loses | a longer selector is more specific | compound tags (`.Buy.Sale`) and states per variant (`.Buy.Sale:Hover`) |
+| A fill, inner frame or inner border pokes out of its parent's rounded corners | `ClipsDescendants` on a Frame cuts to the rectangle, not the `UICorner` | the parent is a `CanvasGroup` (it clips to its rounded shape); put its colour or gradient on a child frame, since a gradient on the CanvasGroup tints all its children. Check progress bars at a 2-5 % fill |
 | A script reads the old color | property reads return the instance's own value | `GetStyled` |
 
 ## 9. Shared styles: derives
