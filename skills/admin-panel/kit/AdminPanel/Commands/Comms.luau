@@ -4,6 +4,7 @@
 
 local Root = script.Parent.Parent
 local Api = require(Root.Api)
+local Permissions = require(Root.Core.Permissions)
 local Polls = require(Root.Core.Polls)
 local Settings = require(Root.Settings)
 
@@ -27,7 +28,15 @@ Api.registerCommand({
 	desc = "Show a banner to everyone",
 	args = { { name = "text", type = "text", max = 160 } },
 	run = function(ctx: Context, text: string): string?
-		ctx.host.push({ kind = "announce", text = filtered(ctx, text), from = ctx.actor.DisplayName, seconds = 6 })
+		local role = Permissions.roleOf(ctx.actor)
+		ctx.host.push({
+			kind = "announce",
+			text = filtered(ctx, text),
+			from = ctx.actor.DisplayName,
+			color = if role then role.color else nil, -- the name takes the sender's role colour
+			verified = ctx.actor.HasVerifiedBadge,
+			seconds = 8,
+		})
 		return "Announced to everyone"
 	end,
 })

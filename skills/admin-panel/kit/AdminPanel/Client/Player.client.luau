@@ -1,7 +1,8 @@
 --!strict
 -- Player (LocalScript) — AdminPanel
 -- Runs for every player (the Loader clones it into PlayerGui.AdminPanelPlayer). Draws what staff
--- send to players: announcement banner, countdown, poll, notices, sounds, and the spectate camera.
+-- send to players: announcements, countdown and notices as fading bands, the poll, sounds, and the
+-- spectate camera.
 -- Local code shows a notice with PlayerGui.AdminPanelPlayer.Notice:Fire(text, "info"|"good"|"bad"|"warn").
 
 local Players = game:GetService("Players")
@@ -23,70 +24,132 @@ type Payload = { [string]: any }
 pcall(Theme.use, shared:GetAttribute("Theme") :: string) -- an unknown name keeps the default look
 local stage = Kit.stage(gui)
 
--- ── Notices: short cards stacked above the bottom centre ─────────────────────────────────
+-- ── Bands: how everything staff send is shown ───────────────────────────────────────────
+-- One look for announcements, notices and the countdown, whatever the staff theme is: a dark
+-- see-through strip that fades out at both ends (a UIGradient on Transparency, no extra frames)
+-- and chunky white text with a dark outline (UIStroke). Names and key words take a colour.
 
-local MAX_NOTICES = 4
-
-local noticeHolder: Frame = Kit.new("Frame", {
-	Name = "Notices",
-	Size = UDim2.fromOffset(664, 300),
-	Position = UDim2.fromOffset(308, 352),
-	BackgroundTransparency = 1,
-	Parent = stage,
-}, {
-	Kit.new("UIListLayout", { VerticalAlignment = Enum.VerticalAlignment.Bottom, Padding = UDim.new(0, 10), SortOrder = Enum.SortOrder.LayoutOrder }),
+local BAND = Color3.fromRGB(30, 62, 88)
+local INK = Color3.fromRGB(10, 14, 22)
+local WHITE = Color3.new(1, 1, 1)
+local CHUNKY = Font.new("rbxasset://fonts/families/FredokaOne.json")
+local VERIFIED = utf8.char(0xE000) -- Roblox's verified badge glyph
+local FADE = NumberSequence.new({
+	NumberSequenceKeypoint.new(0, 1),
+	NumberSequenceKeypoint.new(0.16, 0.28),
+	NumberSequenceKeypoint.new(0.84, 0.28),
+	NumberSequenceKeypoint.new(1, 1),
 })
-local noticeCards: { Frame } = {}
-local noticeOrder = 0
+local LEVELS: { [string]: Color3 } = {
+	info = Color3.fromRGB(92, 194, 255),
+	good = Color3.fromRGB(123, 227, 107),
+	bad = Color3.fromRGB(255, 107, 107),
+	warn = Color3.fromRGB(255, 216, 74),
+}
+
+-- typed text goes into RichText labels, so its markup characters are escaped
+local function plain(text: string): string
+	return (string.gsub(string.gsub(string.gsub(text, "&", "&amp;"), "<", "&lt;"), ">", "&gt;"))
+end
+
+local function coloured(text: string, color: Color3): string
+	return `<font color="#{color:ToHex()}">{plain(text)}</font>`
+end
+
+--- A stack of bands: `fromBottom` grows upward (notices), otherwise downward (announcements).
+local function stack(name: string, y: number, height: number, fromBottom: boolean): Frame
+	return Kit.new("Frame", {
+		Name = name,
+		Size = UDim2.fromOffset(920, height),
+		Position = UDim2.fromOffset(180, y),
+		BackgroundTransparency = 1,
+		ZIndex = 20,
+		Parent = stage,
+	}, {
+		Kit.new("UIListLayout", {
+			VerticalAlignment = if fromBottom then Enum.VerticalAlignment.Bottom else Enum.VerticalAlignment.Top,
+			Padding = UDim.new(0, 6),
+			SortOrder = Enum.SortOrder.LayoutOrder,
+		}),
+	})
+end
+
+--- One band holding one line of RichText, centred.
+local function band(parent: Instance, order: number, height: number, richText: string): Frame
+	local frame: Frame = Kit.new("Frame", {
+		Name = "Band",
+		Size = UDim2.new(1, 0, 0, height),
+		BackgroundColor3 = BAND,
+		BorderSizePixel = 0,
+		LayoutOrder = order,
+		Parent = parent,
+	}, {
+		Kit.new("UIGradient", { Transparency = FADE }),
+	})
+	Kit.new("TextLabel", {
+		Name = "Text",
+		Size = UDim2.new(0.72, 0, 1, 0),
+		Position = UDim2.fromScale(0.14, 0),
+		BackgroundTransparency = 1,
+		RichText = true,
+		Text = richText,
+		FontFace = CHUNKY,
+		TextSize = math.floor(height * 0.66),
+		TextColor3 = WHITE,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		Parent = frame,
+	}, {
+		Kit.new("UIStroke", { Color = INK, Thickness = 4.5, LineJoinMode = Enum.LineJoinMode.Round }),
+	})
+	return frame
+end
+
+-- keeps at most `max` bands in a stack and removes each after `seconds`
+local function show(list: { Frame }, max: number, frame: Frame, seconds: number): ()
+	table.insert(list, frame)
+	if #list > max then
+		(table.remove(list, 1) :: Frame):Destroy()
+	end
+	task.delay(seconds, function()
+		local index = table.find(list, frame)
+		if index then
+			table.remove(list, index)
+		end
+		frame:Destroy()
+	end)
+end
+
+local order = 0
+local function nextOrder(): number
+	order += 1
+	return order
+end
+
+-- ── Notices: stacked above the bottom centre ────────────────────────────────────────────
+
+local noticeStack = stack("Notices", 388, 260, true)
+local notices: { Frame } = {}
 
 local function notice(text: string, level: string?): ()
-	local t = Theme.get()
-	local color = if level == "good" then t.good elseif level == "bad" then t.bad elseif level == "warn" then t.warn else t.accent
-	noticeOrder += 1
-	local card = Kit.surface(noticeHolder, { Name = "Notice", Size = UDim2.new(1, 0, 0, 62), LayoutOrder = noticeOrder })
-	Kit.new("Frame", { Size = UDim2.fromOffset(14, 14), Position = UDim2.fromOffset(20, 24), BackgroundColor3 = color, BorderSizePixel = 0, Parent = card }, {
-		Kit.new("UICorner", { CornerRadius = UDim.new(1, 0) }),
-	})
-	Kit.label(card, text, 22, { Position = UDim2.fromOffset(48, 0), Size = UDim2.new(1, -64, 1, 0) })
-	table.insert(noticeCards, card)
-	if #noticeCards > MAX_NOTICES then
-		(table.remove(noticeCards, 1) :: Frame):Destroy()
-	end
-	task.delay(if level == "warn" then 8 else 4.5, function()
-		local index = table.find(noticeCards, card)
-		if index then
-			table.remove(noticeCards, index)
-		end
-		card:Destroy()
-	end)
+	local color = LEVELS[level or "info"] or LEVELS.info
+	local frame = band(noticeStack, nextOrder(), 54, `{coloured("●", color)}  {plain(text)}`)
+	show(notices, 4, frame, if level == "warn" then 8 else 4.5)
 end
 
 local noticeEvent: BindableEvent = Kit.new("BindableEvent", { Name = "Notice", Parent = gui })
 noticeEvent.Event:Connect(notice)
 
--- ── Announcement banner ────────────────────────────────────────────────
+-- ── Announcements: "name ✓ : text", stacked under the top bar ───────────────────────────
 
-local banner: Frame? = nil
+local announceStack = stack("Announcements", 64, 200, false)
+local announcements: { Frame } = {}
 
 local function announce(payload: Payload): ()
-	if banner then
-		banner:Destroy()
-	end
-	local frame = Kit.surface(stage, { Name = "Announce", Size = UDim2.fromOffset(760, 116), Position = UDim2.fromOffset(260, 84), ZIndex = 20 })
-	Kit.label(frame, `ANNOUNCEMENT · {payload.from or "staff"}`, 17, { Position = UDim2.fromOffset(24, 10), Size = UDim2.new(1, -48, 0, 26), Dim = true })
-	Kit.label(frame, tostring(payload.text), 26, {
-		Position = UDim2.fromOffset(24, 38),
-		Size = UDim2.new(1, -48, 0, 68),
-		TextWrapped = true,
-		TextYAlignment = Enum.TextYAlignment.Top,
-	})
-	banner = frame
-	task.delay(tonumber(payload.seconds) or 6, function()
-		if banner == frame then
-			banner = nil
-		end
-		frame:Destroy()
-	end)
+	local color = if typeof(payload.color) == "Color3" then payload.color else LEVELS.info
+	local name = coloured(tostring(payload.from or "staff"), color)
+	local badge = if payload.verified then ` {VERIFIED}` else ""
+	local frame = band(announceStack, nextOrder(), 58, `{name}{badge} : {plain(tostring(payload.text))}`)
+	show(announcements, 3, frame, tonumber(payload.seconds) or 6)
 end
 
 -- ── Countdown ─────────────────────────────────────────────────────────
@@ -96,19 +159,19 @@ local countdownToken = 0
 local function countdown(payload: Payload): ()
 	countdownToken += 1
 	local token = countdownToken
-	local frame = Kit.surface(stage, { Name = "Countdown", Size = UDim2.fromOffset(300, 176), Position = UDim2.fromOffset(490, 216), ZIndex = 20 })
-	Kit.label(frame, tostring(payload.title or ""), 22, { Position = UDim2.fromOffset(12, 10), Size = UDim2.new(1, -24, 0, 30), TextXAlignment = Enum.TextXAlignment.Center, Dim = true })
-	local number = Kit.label(frame, "", 96, { Position = UDim2.fromOffset(0, 44), Size = UDim2.new(1, 0, 0, 120), TextXAlignment = Enum.TextXAlignment.Center })
-	number.TextColor3 = Theme.get().accent
+	local holder = stack("Countdown", 286, 110, false)
+	local frame = band(holder, 1, 104, "")
+	local label = frame:FindFirstChild("Text") :: TextLabel
+	local title = plain(tostring(payload.title or ""))
 	task.spawn(function()
 		for remaining = math.floor(tonumber(payload.seconds) or 10), 0, -1 do
 			if token ~= countdownToken then
 				break
 			end
-			number.Text = if remaining > 0 then tostring(remaining) else "GO"
+			label.Text = `{title}  {coloured(if remaining > 0 then tostring(remaining) else "GO", LEVELS.warn)}`
 			task.wait(1)
 		end
-		frame:Destroy()
+		holder:Destroy()
 	end)
 end
 
