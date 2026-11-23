@@ -8,6 +8,27 @@ This is the mesh style the owner approved for Fable Runners on 2026-10-16. Dozen
   - The tools are `tools/blender/fr_mesh.py`, `softfacet_course.py`, `softfacet_b4.py`, `softfacet_p2.py` and `bake_edge_style.py`.
   - Each batch has a README under `docs/production/edge-style/<batch>/` with its review rounds.
 
+## 0. Owner rule: every Soft Facet mesh gets baked white edges (2026-11-16)
+The owner asked why the obby-for-robux lobby meshes had "no rounded white edges". Most of them had been uploaded flat on the shared palette, with no bake. After an A/B/C sample sheet (A flat now, B baked lines, C a light bevel strip in the geometry) the owner picked **B for every piece, the castle included**, and then made it the rule: "ให้ทำขอบขาวแบบนี้ทุกครั้ง".
+- **Never ship a Soft Facet mesh flat on the palette.** Every mesh is baked with light edge lines, whatever its size or shape. This replaces the "no bake" row in §4 and the lineless dense bakes.
+- **Style** (`bake_edge_style.py`): `--min-bend 15 --full 35 --ridge 0.55 --glow 0.35 --spread 2 --min-face 5 --width 0.02 --max-width 0.22`. These lines are wider and whiter than the old defaults. With the default glow 0.8, the halo caps left dotted ticks along candy-cane tubes.
+- **Round lobes** (cotton candy, cloud puffs): `--min-bend 25 --full 45 --ridge 0.4`. The style preset draws a grid over every lobe row.
+- **Texture size ladder.** Roblox caps a MeshPart texture at 1024, so a big mesh can only get more texels by being split. Per mesh:
+  1. Bake at 512. Keep it if ≥ 70 % of faces are wide enough for lines.
+  2. Otherwise bake at 1024 and apply the same test.
+  3. Otherwise split the mesh into K chunk MeshParts (K = 2, 4, 6, 8), each with its own 1024 texture. Group whole loose parts by area-weighted k-means on their centres. A one-piece mesh, such as a rainbow arc, is grouped by faces.
+  4. Stop at the first K whose chunks average ≥ 70 %.
+- **Example:** the 77-stud castle had 4 % of faces wide enough at 1024, 55 % at 4 chunks and 70 % at 6.
+- **Texture budget.** Report the texture count to the owner before the upload.
+  - The lobby's 52 meshes came to 121 textures at first. Taking fewer chunks where more gained little cut that to 82, of which 25 are 512.
+  - A dense piece whose faces stay tiny even when split, such as icing sign frames, stays one 1024 texture. White icing hides the lines anyway.
+- **Chunks keep the source origin.** At the swap, the old part stays as the invisible collider. Each chunk is placed as a visual-only MeshPart at its bounds centre in the source frame.
+- **Gate:**
+  - one before/after tile pair per mesh;
+  - close-ups of a small and a big piece;
+  - the texture count.
+- **Tools** (obby-for-robux, `art/lobby-mesh/tools/`): `bake_all_edges.py` (the ladder), `split_chunks.py`, `gate_edges.py`. The rejected bevel option C is `edge_bevel.py`. Bevelling every edge of 15° or more striped round tubes and took the castle from 9k to 64k tris.
+
 ## 1. What makes the look
 | Part | How it gets into the game |
 |---|---|
@@ -95,8 +116,8 @@ Bake script steps:
 |---|---|
 | Hard toys | Defaults: ridge 0.35, valley 0.2, min-bend 2°, full 24°, min-face 10 px |
 | Ribbed shells | `--min-bend 12` |
-| Round and organic meshes (bushes, pines, canopies) | Dense preset `--min-bend 25 --ridge 0.2`. The full-strength bend must sit above min-bend: an upside-down fade range silently drew no lines on 33 approved bakes. The owner approved those lineless; their reproducible form is `--ridge 0 --valley 0` |
-| Long thin meshes (bridges, arches, trims, posts) and small multi-colour parts | **No bake.** Faces 1.7–4 px wide in the atlas get almost no lines (2–23 % qualified on 21 step-3 meshes), long faces streak, and the locked-colour guard mottles small gold parts. Upload the flat-shaded GLB on the shared palette texture (0 MB new memory). A lineless dense bake renders the same, so those can move to the shared texture too |
+| Round and organic meshes (bushes, pines, canopies) | Dense preset `--min-bend 25 --ridge 0.2`. The full-strength bend must sit above min-bend: an upside-down fade range silently drew no lines on 33 approved bakes. The owner approved those lineless; their reproducible form is `--ridge 0 --valley 0`. Since §0, round lobes use `--min-bend 25 --full 45 --ridge 0.4` instead |
+| Long thin meshes (bridges, arches, trims, posts) and small multi-colour parts | **Superseded by §0 (2026-11-16): bake them too, splitting into chunks if needed.** Old note: no bake. Faces 1.7–4 px wide in the atlas get almost no lines (2–23 % qualified on 21 step-3 meshes), long faces streak, and the locked-colour guard mottles small gold parts. Upload the flat-shaded GLB on the shared palette texture (0 MB new memory). A lineless dense bake renders the same, so those can move to the shared texture too |
 
 Checks for every bake:
 - **Edges past min-bend** isn't near zero.
