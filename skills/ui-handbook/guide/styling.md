@@ -59,6 +59,9 @@ drop.BlurRadius = UDim.new(0, 0); drop.Color = Color3.fromRGB(38, 26, 58); drop.
 - **No fake reflections.** No white band, gloss strip or light-to-dark "shine" across the top of a
   button. Depth = outline + lip + shadow; a gradient only darkens toward the bottom a little.
 - **No Frame stacks for depth** (see the top of this page).
+- **No fixed px on phones.** `Thickness`, shadow `Offset` / `BlurRadius` and `CornerRadius` are px and
+  don't shrink: a 3 px outline that suits a monitor is a heavy border on a 44 px phone button. Scale
+  them by screen height (`Theme.pxScale()`, and `Theme` already does it for what it styles).
 - **No ImageLabel 9-slice for plain shapes.** A rounded box with an outline and a shadow needs no
   image upload; use images for real art (icons, textures, a painted frame).
 

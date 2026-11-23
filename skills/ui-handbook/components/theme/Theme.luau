@@ -12,6 +12,7 @@
 --   Theme.use("Cartoon")                -- before building anything: "Cartoon" | "Clean" | "Neon"
 --   Theme.surface(frame, Color3...)     -- fill + outline + tone + lip + shadow on any Frame/button
 --   Theme.text(label, "title")          -- font, colour and outline by role
+--   Outlines, shadows and corners shrink with the screen (Theme.pxScale): thinner on phones.
 --
 -- Pick by genre: Cartoon = simulator, tycoon, obby, pets, kids; Clean = social, roleplay, RPG menus,
 -- puzzle; Neon = racing, sci-fi, shooter, rhythm.
@@ -162,6 +163,83 @@ function Theme.shade(c: Color3, amount: number?): Color3
 	return Color3.fromHSV(h, math.min(1, s * 1.08), v * (1 - (amount or 0.22)))
 end
 
+-- Strokes, shadows and corners are px, and px don't shrink with the screen: a 3 px outline that suits
+-- a monitor is a heavy border on a 44 px phone button. Every px token is multiplied by
+-- `Theme.pxScale()` (1 from REFERENCE_HEIGHT px of screen height up, down to MIN_PX_SCALE on small
+-- phones), and everything styled is re-scaled when the screen size changes.
+Theme.REFERENCE_HEIGHT = 800
+Theme.MIN_PX_SCALE = 0.5
+
+function Theme.pxScale(): number
+	local camera = workspace.CurrentCamera
+	local h = if camera then camera.ViewportSize.Y else Theme.REFERENCE_HEIGHT
+	return math.clamp(h / Theme.REFERENCE_HEIGHT, Theme.MIN_PX_SCALE, 1)
+end
+
+-- styling objects with a px size, kept by weak key; their base px sit in attributes
+local scaled: { [Instance]: boolean } = setmetatable({}, { __mode = "k" }) :: any
+
+local function applyPx(o: Instance, k: number): ()
+	local base = (o:GetAttribute("ThemePx") or 0) :: number
+	if o:IsA("UIStroke") then
+		o.Thickness = if base > 0 then math.max(1, base * k) else 0
+	elseif o:IsA("UICorner") then
+		o.CornerRadius = UDim.new(0, base * k)
+	elseif o.ClassName == "UIShadow" then
+		local shadow = o :: any
+		shadow.Offset = UDim2.fromOffset(0, base * k)
+		shadow.BlurRadius = UDim.new(0, ((o:GetAttribute("ThemeBlur") or 0) :: number) * k)
+	end
+end
+
+local watching = false
+local function watchScreen(): ()
+	if watching then
+		return
+	end
+	watching = true
+	local queued = false
+	local function rescale(): ()
+		if queued then
+			return
+		end
+		queued = true
+		task.defer(function()
+			queued = false
+			local k = Theme.pxScale()
+			for o in scaled do
+				if o.Parent then
+					applyPx(o, k)
+				end
+			end
+		end)
+	end
+	local connection: RBXScriptConnection? = nil
+	local function hook(): ()
+		if connection then
+			connection:Disconnect()
+		end
+		local camera = workspace.CurrentCamera
+		if camera then
+			connection = camera:GetPropertyChangedSignal("ViewportSize"):Connect(rescale)
+		end
+		rescale()
+	end
+	workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(hook)
+	hook()
+end
+
+-- sets `o`'s px size (Thickness, CornerRadius or a shadow's Y offset + blur) from base px, scaled
+local function px(o: Instance, base: number, blur: number?): ()
+	o:SetAttribute("ThemePx", base)
+	if blur then
+		o:SetAttribute("ThemeBlur", blur)
+	end
+	scaled[o] = true
+	watchScreen()
+	applyPx(o, Theme.pxScale())
+end
+
 -- The child `name` of `target`, made from `class` the first time. nil when the class can't be made
 -- (a client without UIShadow yet): the look loses that layer and nothing breaks.
 local function styler(target: Instance, class: string, name: string): any
@@ -204,13 +282,13 @@ function Theme.surface(target: GuiObject, fill: Color3?, tokens: Tokens?): ()
 	end
 	if not ownCorner then
 		local corner = styler(target, "UICorner", "ThemeCorner")
-		corner.CornerRadius = UDim.new(0, t.corner)
+		px(corner, t.corner)
 	end
 
 	local border = styler(target, "UIStroke", "ThemeBorder")
 	border.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 	border.Color = t.outline
-	border.Thickness = t.outlinePx
+	px(border, t.outlinePx)
 	border.Transparency = t.outlineAlpha
 	border.Enabled = t.outlinePx > 0
 
@@ -222,8 +300,7 @@ function Theme.surface(target: GuiObject, fill: Color3?, tokens: Tokens?): ()
 	local lip = styler(target, "UIShadow", "ThemeLip")
 	if lip then
 		lip.Inset = true
-		lip.Offset = UDim2.fromOffset(0, -t.lip)
-		lip.BlurRadius = UDim.new(0, 0)
+		px(lip, -t.lip, 0)
 		lip.Color = Theme.shade(color, 0.3)
 		lip.Transparency = 0
 		lip.Enabled = t.lip > 0
@@ -232,8 +309,7 @@ function Theme.surface(target: GuiObject, fill: Color3?, tokens: Tokens?): ()
 	local drop = styler(target, "UIShadow", "ThemeShadow")
 	if drop then
 		-- below the outline, not under it: the stroke sits outside the target's box
-		drop.Offset = UDim2.fromOffset(0, if t.shadowPx > 0 then t.shadowPx + t.outlinePx else 0)
-		drop.BlurRadius = UDim.new(0, t.shadowBlur)
+		px(drop, if t.shadowPx > 0 then t.shadowPx + t.outlinePx else 0, t.shadowBlur)
 		drop.Color = t.shadow
 		drop.Transparency = t.shadowAlpha
 		drop.Enabled = t.shadowPx > 0 or t.shadowBlur > 0
@@ -280,7 +356,7 @@ function Theme.text(target: TextLabel | TextButton, role: Role?, on: Color3?, to
 		local o = outline :: UIStroke
 		o.ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual
 		o.Color = t.textOutline :: Color3
-		o.Thickness = if r == "title" then 2.5 else 2
+		px(o, if r == "title" then 2.5 else 2)
 		if r ~= "button" then
 			label.TextColor3 = Color3.new(1, 1, 1) -- outlined text reads best white
 		end

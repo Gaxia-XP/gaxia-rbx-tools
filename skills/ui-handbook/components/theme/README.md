@@ -28,6 +28,9 @@ itself through it; without it they fall back to a plain wireframe look.
 
 Copy a preset, change tokens, `Theme.use(myTokens)`: `outlinePx`, `shadowPx` + `shadowBlur`
 (0 = hard; shadowPx 0 with a blur = a glow), `tone` (0..0.3 darker at the bottom), `lip` (px), `corner`.
+Token px are for an 800 px tall screen: `Theme.pxScale()` (screen height / `Theme.REFERENCE_HEIGHT`,
+never below `Theme.MIN_PX_SCALE` 0.5) shrinks every outline, shadow, lip and corner on a phone and
+re-scales them when the screen size changes, so a 3 px outline is about 1.5 px on a 360 px phone.
 Keep the depth to outline + lip + shadow: a white band or light-to-dark gradient across the top of a
 button reads as a fake reflection. How each styling object works: [guide/styling.md](../../guide/styling.md).
 Fonts that ship with Roblox (no upload): FredokaOne, LuckiestGuy, Bangers, Montserrat, Nunito,
