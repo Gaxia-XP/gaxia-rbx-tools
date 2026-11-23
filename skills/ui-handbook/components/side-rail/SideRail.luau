@@ -1,0 +1,282 @@
+--!strict
+-- SideRail (ModuleScript, client) — ui-handbook component
+-- A column of square menu buttons at the side of the screen (Shop, Inventory, Daily, Settings...),
+-- in rows of N, with a label, an icon, a colour per button and a badge count. On phones it splits
+-- itself so nothing sits where the thumbstick is: the first `touchKeep` buttons stay on the left,
+-- the rest move to a rail at the top right. Sized from the screen height only (Scale), so it is
+-- the same share of the screen on a phone and a monitor.
+--
+-- Drop in: ReplicatedStorage/<your folder>/SideRail. Optional siblings: Motion (press squash),
+-- SafeArea (touch detection that follows PreferredInput; without it, UserInputService is read).
+--
+--   local rail = SideRail.new({
+--       parent = hud.Screen,                       -- a full-size frame in a CoreUISafeInsets gui
+--       buttons = {
+--           { id = "Shop", label = "Shop", icon = "rbxassetid://...", color = Color3.fromRGB(255, 170, 60),
+--             onClick = function() shopWindow:toggle() end },
+--           { id = "Bag", label = "Bag", onClick = function() bagWindow:toggle() end },
+--       },
+--   })
+--   rail:setBadge("Shop", 3)   -- nil or 0 hides it
+
+local UserInputService = game:GetService("UserInputService")
+
+export type ButtonSpec = {
+	id: string,
+	label: string?,
+	icon: string?,
+	color: Color3?,
+	onClick: () -> (),
+}
+
+export type Style = {
+	buttonHeight: number, -- one button's height as a share of the parent's height
+	shortButtonHeight: number, -- the same on short screens (landscape phones): keep >= 44 px there
+	gap: number, -- gap between buttons, as a share of one button
+	perRow: number,
+	edge: number, -- distance from the screen side, as a share of the parent's width
+	centerY: number, -- vertical centre of the left rail (0..1)
+	touchCenterY: number, -- the same on touch: higher, so the rail's bottom stays above the drawn thumbstick
+	touchTopY: number, -- top of the right rail on touch (0..1)
+	corner: number, -- corner radius, as a share of the button
+	stroke: Color3,
+	text: Color3,
+	defaultColor: Color3,
+	badgeColor: Color3,
+	font: Font,
+}
+
+export type Spec = {
+	parent: GuiObject,
+	buttons: { ButtonSpec },
+	touchKeep: number?, -- on touch, how many buttons stay on the left (default: all on PC, perRow*2 on touch)
+	style: { [string]: any }?, -- any Style fields to override
+}
+
+export type SideRail = {
+	button: (self: SideRail, id: string) -> TextButton?,
+	setBadge: (self: SideRail, id: string, count: number?) -> (),
+	relayout: (self: SideRail) -> (),
+	destroy: (self: SideRail) -> (),
+}
+
+local SideRail = {}
+
+SideRail.DEFAULT_STYLE = {
+	buttonHeight = 0.105,
+	shortButtonHeight = 0.17, -- 0.17 x a 262 px Core height = 44 px, the touch floor
+	gap = 0.2,
+	perRow = 2,
+	edge = 0.012,
+	centerY = 0.5,
+	touchCenterY = 0.42, -- on a 262 px Core height the 2x2 rail ends at 159 px, the thumbstick starts at 169
+	touchTopY = 0.16,
+	corner = 0.22,
+	stroke = Color3.fromRGB(30, 24, 40),
+	text = Color3.new(1, 1, 1),
+	defaultColor = Color3.fromRGB(88, 101, 242),
+	badgeColor = Color3.fromRGB(235, 64, 72),
+	font = Font.new("rbxasset://fonts/families/BuilderSans.json", Enum.FontWeight.Bold),
+} :: Style
+
+local function sibling(name: string): any?
+	local m = script.Parent and script.Parent:FindFirstChild(name)
+	if m and m:IsA("ModuleScript") then
+		return require(m) :: any
+	end
+	return nil
+end
+
+local Motion = sibling("Motion")
+local SafeArea = sibling("SafeArea")
+
+local function isShort(): boolean
+	if SafeArea then
+		return SafeArea.get():isShort()
+	end
+	local camera = workspace.CurrentCamera
+	return camera.ViewportSize.Y < 560
+end
+
+local function isTouch(): boolean
+	if SafeArea then
+		return SafeArea.get():isTouch()
+	end
+	return UserInputService.PreferredInput == Enum.PreferredInput.Touch
+end
+
+local function makeRail(name: string, parent: GuiObject): (Frame, UIGridLayout, UIAspectRatioConstraint)
+	local frame = Instance.new("Frame")
+	frame.Name = name
+	frame.BackgroundTransparency = 1
+	local aspect = Instance.new("UIAspectRatioConstraint")
+	aspect.AspectType = Enum.AspectType.FitWithinMaxSize -- keeps the height from Size, width from the ratio
+	aspect.DominantAxis = Enum.DominantAxis.Height
+	aspect.Parent = frame
+	local grid = Instance.new("UIGridLayout")
+	grid.SortOrder = Enum.SortOrder.LayoutOrder
+	grid.FillDirection = Enum.FillDirection.Horizontal
+	grid.Parent = frame
+	frame.Parent = parent
+	return frame, grid, aspect
+end
+
+local function makeButton(spec: ButtonSpec, style: Style, order: number): TextButton
+	local b = Instance.new("TextButton")
+	b.Name = spec.id
+	b.LayoutOrder = order
+	b.Text = ""
+	b.AutoButtonColor = false
+	b.BackgroundColor3 = spec.color or style.defaultColor
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(style.corner, 0)
+	corner.Parent = b
+	local stroke = Instance.new("UIStroke")
+	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	stroke.Color = style.stroke
+	stroke.Thickness = 2
+	stroke.Parent = b
+	-- everything visible sits in Face, so a press squash can scale it without moving the hit box
+	local face = Instance.new("Frame")
+	face.Name = "Face"
+	face.BackgroundTransparency = 1
+	face.Size = UDim2.fromScale(1, 1)
+	face.Parent = b
+	if spec.icon then
+		local icon = Instance.new("ImageLabel")
+		icon.Name = "Icon"
+		icon.BackgroundTransparency = 1
+		icon.Image = spec.icon
+		icon.ScaleType = Enum.ScaleType.Fit
+		icon.AnchorPoint = Vector2.new(0.5, 0)
+		icon.Position = UDim2.fromScale(0.5, 0.1)
+		icon.Size = UDim2.fromScale(0.62, if spec.label then 0.58 else 0.8)
+		icon.Parent = face
+	end
+	if spec.label then
+		local label = Instance.new("TextLabel")
+		label.Name = "Label"
+		label.BackgroundTransparency = 1
+		label.Text = spec.label
+		label.TextColor3 = style.text
+		label.FontFace = style.font
+		label.TextScaled = true
+		label.AnchorPoint = Vector2.new(0.5, 1)
+		label.Position = UDim2.fromScale(0.5, 0.95)
+		label.Size = UDim2.fromScale(0.9, if spec.icon then 0.26 else 0.5)
+		local outline = Instance.new("UIStroke")
+		outline.Color = style.stroke
+		outline.Thickness = 1.5
+		outline.Parent = label
+		label.Parent = face
+	end
+	local badge = Instance.new("TextLabel")
+	badge.Name = "Badge"
+	badge.Visible = false
+	badge.BackgroundColor3 = style.badgeColor
+	badge.TextColor3 = Color3.new(1, 1, 1)
+	badge.FontFace = style.font
+	badge.TextScaled = true
+	badge.AnchorPoint = Vector2.new(0.5, 0.5)
+	badge.Position = UDim2.fromScale(0.92, 0.08) -- breaks out of the corner on purpose
+	badge.Size = UDim2.fromScale(0.36, 0.36)
+	badge.ZIndex = 3
+	local badgeCorner = Instance.new("UICorner")
+	badgeCorner.CornerRadius = UDim.new(0.5, 0)
+	badgeCorner.Parent = badge
+	badge.Parent = b
+	b.Activated:Connect(spec.onClick)
+	if Motion then
+		Motion.bindPress(b, face)
+	end
+	return b
+end
+
+--- Builds the rail(s) under `spec.parent`.
+function SideRail.new(spec: Spec): SideRail
+	local style: Style = table.clone(SideRail.DEFAULT_STYLE)
+	for k, v in (spec.style or {}) :: { [string]: any } do
+		(style :: any)[k] = v
+	end
+	local left, leftGrid, leftAspect = makeRail("SideRailLeft", spec.parent)
+	local right, rightGrid, rightAspect = makeRail("SideRailRight", spec.parent)
+	local buttons: { [string]: TextButton } = {}
+	local order: { string } = {}
+	for i, b in spec.buttons do
+		buttons[b.id] = makeButton(b, style, i)
+		table.insert(order, b.id)
+	end
+
+	local function shape(frame: Frame, grid: UIGridLayout, aspect: UIAspectRatioConstraint, count: number, anchorX: number, posX: number, posY: number, anchorY: number): ()
+		frame.Visible = count > 0
+		if count == 0 then
+			return
+		end
+		local cols = math.min(style.perRow, count)
+		local rows = math.ceil(count / style.perRow)
+		local g = style.gap
+		local w = cols + (cols - 1) * g -- in button units
+		local h = rows + (rows - 1) * g
+		frame.AnchorPoint = Vector2.new(anchorX, anchorY)
+		frame.Position = UDim2.fromScale(posX, posY)
+		local share = if isShort() then style.shortButtonHeight else style.buttonHeight
+		frame.Size = UDim2.fromScale(1, share * h) -- X 1 = room; the aspect constraint sets the width (an X of 0 renders 0x0)
+		aspect.AspectRatio = w / h
+		grid.CellSize = UDim2.fromScale(1 / w, 1 / h)
+		grid.CellPadding = UDim2.fromScale(g / w, g / h)
+	end
+
+	local self = {} :: any
+
+	function self.relayout(_: SideRail): ()
+		local keep = #order
+		local touch = isTouch()
+		if touch then
+			keep = math.min(#order, spec.touchKeep or style.perRow * 2)
+		end
+		for i, id in order do
+			buttons[id].Parent = if i <= keep then left else right
+		end
+		shape(left, leftGrid, leftAspect, keep, 0, style.edge, if touch then style.touchCenterY else style.centerY, 0.5)
+		shape(right, rightGrid, rightAspect, #order - keep, 1, 1 - style.edge, style.touchTopY, 0)
+	end
+
+	function self.button(_: SideRail, id: string): TextButton?
+		return buttons[id]
+	end
+
+	function self.setBadge(_: SideRail, id: string, count: number?): ()
+		local b = buttons[id]
+		local badge = b and b:FindFirstChild("Badge")
+		if badge and badge:IsA("TextLabel") then
+			local n = count or 0
+			badge.Visible = n > 0
+			badge.Text = if n > 99 then "99+" else tostring(n)
+		end
+	end
+
+	local connections = {
+		UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(function()
+			self:relayout()
+		end),
+	}
+	local camera = workspace.CurrentCamera
+	if camera then
+		table.insert(connections, camera:GetPropertyChangedSignal("ViewportSize"):Connect(function()
+			self:relayout()
+		end))
+	end
+
+	function self.destroy(_: SideRail): ()
+		for _, c in connections do
+			c:Disconnect()
+		end
+		left:Destroy()
+		right:Destroy()
+	end
+
+	self:relayout()
+	return self :: SideRail
+end
+
+return SideRail

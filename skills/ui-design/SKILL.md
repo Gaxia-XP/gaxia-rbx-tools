@@ -19,6 +19,8 @@ Never build UI from your own taste. The look comes from exactly one of these, an
 
 For a new look or a restyle of a whole HUD, the session that talks to the user mocks it up first with the `mocking-up-game-ui` skill: 2–3 HTML mockups of the real HUD, and the user picks one.
 
+For how a UI behaves rather than how it looks (sizing and safe areas, phone dead zones, windows that close on a game event, card lists that turn a shop into an inventory, motion, toasts) and the bugs that come back in every project, use `ui-handbook`: a game-neutral guide plus drop-in Luau components. Build the structure with them and keep the look in this skill's StyleSheet.
+
 Then **ask the user to approve** (or pick between two options) before building. Save the decision as the `note` on the reference ("approved: dark glass panels, gold accents"). If the user already gave a clear design (an image, a Figma export, a detailed spec), that is the reference: save it with `design fetch` or note it and continue.
 
 When you can't reach the user (a subagent with a fixed brief), follow the references in the brief exactly and list any choice you had to make yourself in your report.
