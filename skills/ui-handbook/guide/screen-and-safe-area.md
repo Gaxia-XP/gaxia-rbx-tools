@@ -51,14 +51,14 @@ On a landscape phone these are covered or awkward. Keep buttons and info out of 
 
 ## Short screens
 
-A landscape phone is about 330-430 px tall. Treat full height under ~560 px as "short":
+A landscape phone is about 260-430 px tall, and the Core area under the top bar about 180-370 px. Treat full height under ~560 px as "short":
 `SafeArea.bindShort(frames)` tags them `Short`, and `.X.Short` style rules (or your code) switch to the
 short layout: windows nearly full height, one row of cards, fewer always-on bars.
 
 ## Touch targets
 
 - 44 px is the floor on the smallest phone. Reach it from the element's own Scale on the smallest
-  screen (600x262 after insets); a `MinSize` floor that kicks in can push a wrapping row into a new
+  screen (a 600x262 phone leaves ~183 px of height under the top bar); a `MinSize` floor that kicks in can push a wrapping row into a new
   line or out of its card.
 - Leave a stroke's width + 4 px between a button and its container's edge: a Border `UIStroke` draws
   outside the box.

@@ -12,6 +12,9 @@ Search this page for the symptom before you debug. Each row was a real bug in a 
 | An element is 0x0 | `UIAspectRatioConstraint` (FitWithinMaxSize) with a Size scale of 0 on one axis; or a style link with no sheet | Give both scales a value; check `StyleLink.StyleSheet` |
 | A row of items hangs past its box | Item scales + (n-1) x padding > 1 - paddings | Make the sum fit, or give the stretchy item a `UIFlexItem` Fill |
 | A wrapping row jumps to a new line on the smallest phone | A pixel floor (44 px MinSize) grew the items | Reach 44 from Scale at the smallest size, or `Wraps = false` |
+| Buttons are under 44 px on the smallest phone only | A Scale share picked for one phone height (0.17 x 262) on a screen with less room under the top bar (183 px) | A px floor reached from Scale: `math.max(share, 44 / parentHeight)` (SideRail `minButtonPx`); fewer buttons beat smaller ones |
+| A layout stays in its phone or PC shape after the screen changes size | It recomputed on `Camera.ViewportSize`, which can fire before the probes measured the new screen (`isShort` still old) | Lay out again on `SafeArea:onChanged` (deferred until the probes have the new size) |
+| An emoji icon (coin, gear) renders tiny, or as a blank box | Emoji glyphs don't scale like text, and some (a gear with the variation selector) don't render | Use a text symbol (`$`) or an ImageLabel icon |
 | Text is unreadably small on phones | TextScaled with a box too short for the min size | Taller box or fewer words on `Short`; `UITextSizeConstraint.MinTextSize` |
 
 ## Scrolling lists

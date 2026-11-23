@@ -38,6 +38,14 @@ export type Spec<T> = {
 	emptyText: string?,
 }
 
+-- sizes you can change after creation (e.g. bigger cards on PC, smaller on a phone): grid:setOptions
+export type Options = {
+	cardAspect: number?,
+	minCardWidth: number?,
+	columns: number?,
+	rows: number?,
+}
+
 export type CardGrid<T> = {
 	setItems: (self: CardGrid<T>, items: { T }) -> (),
 	setFilter: (self: CardGrid<T>, filter: ((item: T) -> boolean)?) -> (),
@@ -45,6 +53,7 @@ export type CardGrid<T> = {
 	relayout: (self: CardGrid<T>) -> (),
 	cardOf: (self: CardGrid<T>, key: string) -> GuiButton?,
 	setPage: (self: CardGrid<T>, page: number) -> (),
+	setOptions: (self: CardGrid<T>, options: Options) -> (),
 	pageCount: (self: CardGrid<T>) -> number,
 	destroy: (self: CardGrid<T>) -> (),
 }
@@ -106,6 +115,9 @@ end
 function CardGrid.new<T>(spec: Spec<T>): CardGrid<T>
 	local mode = spec.mode or "grid"
 	local aspect = spec.cardAspect or 0.78
+	local minCardWidth = spec.minCardWidth or 120
+	local columns = spec.columns or 3
+	local rows = spec.rows or 1
 	local gap = spec.gap or 10
 	local items: { T } = {}
 	local filter: ((T) -> boolean)? = nil
@@ -205,7 +217,7 @@ function CardGrid.new<T>(spec: Spec<T>): CardGrid<T>
 	end
 
 	local function perPage(): number
-		return (spec.columns or 3) * (spec.rows or 1)
+		return columns * rows
 	end
 
 	local function pages(): number
@@ -243,17 +255,16 @@ function CardGrid.new<T>(spec: Spec<T>): CardGrid<T>
 		if mode == "grid" then
 			local sv = scroll :: ScrollingFrame
 			innerW -= sv.ScrollBarThickness
-			local minW = spec.minCardWidth or 120
-			local cols = math.max(1, math.floor((innerW + gap) / (minW + gap)))
+			local cols = math.max(1, math.floor((innerW + gap) / (minCardWidth + gap)))
 			local cellW = math.floor((innerW - (cols - 1) * gap) / cols)
 			local cellH = math.floor(cellW / aspect)
 			layout.CellSize = UDim2.fromOffset(cellW, cellH)
-			local rows = math.ceil(#shown / cols)
-			local contentH = rows * cellH + math.max(0, rows - 1) * gap + gap * 2
+			local lines = math.ceil(#shown / cols)
+			local contentH = lines * cellH + math.max(0, lines - 1) * gap + gap * 2
 			-- canvas Y scale 1 keeps it at least frame-high; the offset adds what overflows
 			sv.CanvasSize = UDim2.new(0, 0, 1, math.max(0, contentH - size.Y))
 		else
-			local cols, rows = spec.columns or 3, spec.rows or 1
+			local cols = columns
 			local cellW = (innerW - (cols - 1) * gap) / cols
 			local cellH = (innerH - (rows - 1) * gap) / rows
 			if cellW / cellH > aspect then -- too wide for the height: narrow the cards, keep the shape
@@ -366,6 +377,16 @@ function CardGrid.new<T>(spec: Spec<T>): CardGrid<T>
 			return
 		end
 		page = target
+		self:refresh()
+	end
+
+	--- Changes card sizes or the page shape and lays out again. Only the fields you pass change.
+	function self.setOptions(_: CardGrid<T>, options: Options): ()
+		aspect = options.cardAspect or aspect
+		minCardWidth = options.minCardWidth or minCardWidth
+		columns = options.columns or columns
+		rows = options.rows or rows
+		applyFilter() -- the page count follows columns x rows
 		self:refresh()
 	end
 

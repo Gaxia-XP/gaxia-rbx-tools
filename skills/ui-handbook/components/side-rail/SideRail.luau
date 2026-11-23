@@ -31,7 +31,8 @@ export type ButtonSpec = {
 
 export type Style = {
 	buttonHeight: number, -- one button's height as a share of the parent's height
-	shortButtonHeight: number, -- the same on short screens (landscape phones): keep >= 44 px there
+	shortButtonHeight: number, -- the same on short screens (landscape phones)
+	minButtonPx: number, -- touch floor: a button is never shorter than this, whatever the share says
 	gap: number, -- gap between buttons, as a share of one button
 	perRow: number,
 	edge: number, -- distance from the screen side, as a share of the parent's width
@@ -49,7 +50,7 @@ export type Style = {
 export type Spec = {
 	parent: GuiObject,
 	buttons: { ButtonSpec },
-	touchKeep: number?, -- on touch, how many buttons stay on the left (default: all on PC, perRow*2 on touch)
+	touchKeep: number?, -- on touch, how many buttons stay on the left (default: all on PC; on touch perRow*2, one row (perRow) on short screens)
 	style: { [string]: any }?, -- any Style fields to override
 }
 
@@ -64,12 +65,13 @@ local SideRail = {}
 
 SideRail.DEFAULT_STYLE = {
 	buttonHeight = 0.105,
-	shortButtonHeight = 0.17, -- 0.17 x a 262 px Core height = 44 px, the touch floor
+	shortButtonHeight = 0.17, -- ~51 px on a 800x360 phone; the floor below covers smaller ones
+	minButtonPx = 44, -- a 600x262 phone has a ~183 px Core height: 0.17 alone would give 31 px
 	gap = 0.2,
 	perRow = 2,
 	edge = 0.012,
 	centerY = 0.5,
-	touchCenterY = 0.42, -- on a 262 px Core height the 2x2 rail ends at 159 px, the thumbstick starts at 169
+	touchCenterY = 0.36, -- one 44 px row on a 183 px Core height ends at 88 px; the drawn thumbstick starts at ~90
 	touchTopY = 0.16,
 	corner = 0.22,
 	stroke = Color3.fromRGB(30, 24, 40),
@@ -220,6 +222,10 @@ function SideRail.new(spec: Spec): SideRail
 		frame.AnchorPoint = Vector2.new(anchorX, anchorY)
 		frame.Position = UDim2.fromScale(posX, posY)
 		local share = if isShort() then style.shortButtonHeight else style.buttonHeight
+		local parentH = spec.parent.AbsoluteSize.Y
+		if parentH > 0 then
+			share = math.max(share, style.minButtonPx / parentH) -- the 44 px floor, reached from Scale
+		end
 		frame.Size = UDim2.fromScale(1, share * h) -- X 1 = room; the aspect constraint sets the width (an X of 0 renders 0x0)
 		aspect.AspectRatio = w / h
 		grid.CellSize = UDim2.fromScale(1 / w, 1 / h)
@@ -232,7 +238,9 @@ function SideRail.new(spec: Spec): SideRail
 		local keep = #order
 		local touch = isTouch()
 		if touch then
-			keep = math.min(#order, spec.touchKeep or style.perRow * 2)
+			-- a short phone has room above the thumbstick for one row only
+			local default = if isShort() then style.perRow else style.perRow * 2
+			keep = math.min(#order, spec.touchKeep or default)
 		end
 		for i, id in order do
 			buttons[id].Parent = if i <= keep then left else right
@@ -259,7 +267,17 @@ function SideRail.new(spec: Spec): SideRail
 		UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(function()
 			self:relayout()
 		end),
+		spec.parent:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
+			self:relayout()
+		end),
 	}
+	if SafeArea then
+		-- the camera can report a new size before SafeArea's probes do (isShort still old): lay out again
+		-- once SafeArea has measured the new screen
+		table.insert(connections, SafeArea.get():onChanged(function()
+			self:relayout()
+		end))
+	end
 	local camera = workspace.CurrentCamera
 	if camera then
 		table.insert(connections, camera:GetPropertyChangedSignal("ViewportSize"):Connect(function()

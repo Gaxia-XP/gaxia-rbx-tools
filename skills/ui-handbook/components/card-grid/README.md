@@ -18,6 +18,7 @@ lays out, sizes the scroll canvas, reuses cards by key, filters, and pages.
 | `grid:setFilter(fn?)` | tabs, search, "owned only"; resets to page 1 / top |
 | `grid:refresh()` | re-render after the data inside items changed |
 | `grid:relayout()` | recompute sizes (call after enabling a gui that was off; also runs on resize) |
+| `grid:setOptions({ cardAspect?, minCardWidth?, columns?, rows? })` | change sizes later, e.g. on `SafeArea:onChanged`: `grid:setOptions({ minCardWidth = if short then 110 else 165 })` |
 | `grid:setPage(n)` / `pageCount()` / `cardOf(key)` / `destroy()` | — |
 | `CardGrid.defaultCard()` | the plain card: `Image`, `Title`, `Footer` |
 
