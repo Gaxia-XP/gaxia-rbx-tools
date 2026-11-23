@@ -357,6 +357,54 @@ The owner asked for "<avatar> Name got [item image] Item" instead of the item im
   each child, so a sheet rule `#PlusSlot { LayoutOrder = 100 }` did nothing; set it on the
   instance. Style FontFace values must be `Font.new(family, weight)` (a "family.json:Bold"
   string fails to load).
+- **Phones: slide the bar into the bottom inset** (2026-11-16, owner screenshot). A ScreenGui
+  with `ScreenInsets = CoreUISafeInsets` ends at the device's bottom inset (Galaxy A06: 21 pt), so a
+  bar at y .985 floated about 25 pt above the screen edge. Keep the gui's insets for its sides, turn
+  its `ClipToDeviceSafeArea` off, and offset the bar's parent frame down by the measured inset:
+  bottom of an always-on full-screen twin (`ScreenInsets = None`, `IgnoreGuiInset = true`) minus
+  the gui's bottom. AbsolutePositions of inset and non-inset guis share one space, so the
+  difference is the inset (PC: 0, no change). Re-measure on the twin's and the gui's
+  AbsoluteSize/AbsolutePosition changes. A06 Play check: bar 4 pt off the edge, between the
+  thumbstick and the jump button; the inventory moves with it.
+
+## A ScreenGui's size is stale in the frame you enable it (obby-for-robux, 2026-11-16)
+- A disabled ScreenGui keeps the AbsoluteSize it had when it was last laid out (Studio: 800x600
+  after a device switch; on the owner's Android phone a portrait 360-wide size from app start).
+  The UGC shop enabled its gui and laid out from `gui.AbsoluteSize` in the same frame: the open
+  tween sent CLOSE and the top-right decor off screen, and the corrected layout a frame later
+  could not beat the running tween. The vote and spectate bars jumped for one tick the same way.
+- **Rule:** never lay out from a ScreenGui's own AbsoluteSize/AbsolutePosition in the frame it is
+  enabled. Measure an always-enabled twin with the same `ScreenInsets`/`IgnoreGuiInset`
+  (`ShopScreenProbe`, `GameVoteArea`, `SpectateArea`). If edge positions change while a window is
+  open, play a 0 s tween on each moved element to cancel a running open slide.
+- Reproduce in Play: start at HD 1080, switch the simulator to the phone while the window is
+  closed (`script run` in Edit can call `StudioDeviceSimulatorService:SetDeviceAsync` during a
+  play test), then open it. In the Enabled-changed handler even the gui's AbsolutePosition origin
+  is stale: read `.Position`, not AbsolutePosition, when checking.
+
+## Close every window when a game starts (obby-for-robux, 2026-11-16)
+- Owner rule: windows a player left open (shop, settings, rewards, inventory...) close when a mini
+  game pulls that player in; AFK players in the lobby keep theirs.
+- `UIUtil.onCloseAll(close)` registers one window's closer (a no-op when already closed), once per
+  controller at start; `UIUtil.closeAll()` runs each in its own `task.spawn` (a close may yield on
+  its pop-out tween). One trigger: the HUD's game-layout handler calls `closeAll()` when its
+  "playing any game" test (the games' `*Playing` attributes) turns from false to true.
+- Closers keep each controller's own state (call its `setOpen(false)` / `close()`, not
+  `UIMotion.setOpen` from outside), and a decision popup closes like its "No" (the fall offer
+  fires its decline remote). Leave a playing ad alone; the vote and results windows belong to the
+  game flow.
+- **A new window = one `UIUtil.onCloseAll(...)` line in its controller.**
+- Play check: the test LocalScript reopens the shop until a `*Playing` attribute is set, then
+  logs the state on the tick before and at the start (open → closed, ModalOpen false 1 s later).
+  A first run that only opened the shop once proved nothing: something else had closed it first.
+
+## Shop item state: never derive "Soon" from `available` (obby-for-robux, 2026-11-16)
+- `GetShop` sends `available = purchasable and stock > 0 and not redeemed`, so it is per player:
+  an owned item is "not available" to its owner. The client's tab rule (`not available` → SOON)
+  moved the owner's owned on-sale item into SOON (and its count), and the lobby stock board showed
+  it as "soon". Use the server's own `item.soon` for Soon; sold out still wins; owned items stay in
+  their tab with OWNED. Check offline: `UIBus.parseItems` on fake rows (owned on sale, owned snow,
+  owned sold out...) through the old and new rule; only the owned rows may change.
 
 ## Characters and avatar height (Cooking Battle)
 Everyone plays at one height (5 studs) whatever their avatar.
