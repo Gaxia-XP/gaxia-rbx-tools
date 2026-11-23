@@ -39,6 +39,7 @@ end)
 Use open-source libraries rather than hand-rolled ones: Signal, Trove, Timer and ZonePlus, plus ProfileStore when data arrives. Record the choices in `docs/packages.md`.
 
 ## HUD
+- **Game-neutral UI kit:** `ui-handbook` holds the general rules (sizes, the three screen areas, phone dead zones, short screens), the UI bugs that come back in every project with their fixes, and drop-in components (SafeArea, WindowStack, SideRail, CardGrid, Motion, Toast). This file keeps what was specific to one game.
 - **Measure the core GUI first.** At 1280×720, chat covers x 8–484 and y 5–233, and the player list starts at x≈1110. Put the race HUD at top centre and the feed at bottom centre.
 - **Results**: hide the race UI during Results, and hold 2 s (ALL_DONE_HOLD) before showing them so the finish banner is seen.
 - **Layout and styling**:

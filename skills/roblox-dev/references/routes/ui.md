@@ -17,6 +17,7 @@ Usually known already (don't ask):
 |---|---|---|
 | A new look or a restyle, before anything is built (a reference screenshot, "bland", "more wow") | `roblox-mcp:mocking-up-game-ui` | — |
 | New GUI or restyle with a StyleSheet | `roblox-mcp:ui-design` | `gameplay-and-ui.md` (HUD), `quality-gates.md` (UI inset) |
+| UI built or laid out in code: safe areas, phone dead zones, windows (open/close, close all on a game event), side rail, item cards (shop, inventory, collection), motion, toasts; a UI bug on phones | `roblox-mcp:ui-handbook` (guide + drop-in components) | its `guide/bugs-and-fixes.md` first for a bug |
 | Quick kit GUI (signs, nameplates, simple bars) | `roblox-mcp:ui-kit` (only if the installed plugin lists it; else ui-design) | — |
 | Phone, tablet or VR layout check | `rbx-device-simulator-lua` | `roblox-official-skills.md` (device layouts) |
 | Clicking UI in a running test | `rbx-virtual-input` | — (never in the owner's game window) |
@@ -37,3 +38,4 @@ Usually known already (don't ask):
 - A derived sheet's `:Hover` loses to the own sheet's `#Name` rule.
 - **Never fake a reflection on a button** (owner hard rule 2026-11-01): no gloss/shine Frame, white top band, CSS `::after` highlight, or light-top UIGradient that imitates a reflection, in mockups or in Studio. Depth comes from the rim, outline and drop shadow; texture comes from the approved halftone (e.g. the checker tile with its top fade).
 - A UIGradient on a TextButton also tints its own label.
+- Never lay out from a ScreenGui's AbsoluteSize in the frame it is enabled (it is stale while disabled), and categorise items by the server's own field, never a per-player flag: `ui-handbook/guide/bugs-and-fixes.md`.
