@@ -7,8 +7,8 @@
 
 local Icons = {}
 
---- A white seamless stud tile, tinted by what it sits on. "" = no texture (flat colour).
-Icons.STUDS = "rbxassetid://103936883816984"
+--- A seamless tile of small faint studs (2 x 2 per tile), laid over every block. "" = no texture (flat colour).
+Icons.STUDS = "rbxassetid://118039419791303"
 
 --- Command name (or page name, lower-case) -> an image id or an emoji.
 Icons.MAP = {
@@ -72,7 +72,7 @@ function Icons.studs(target: Instance): ()
 	tile.Size = UDim2.fromScale(1, 1)
 	tile.BackgroundTransparency = 1
 	tile.Image = Icons.STUDS
-	tile.ImageTransparency = 0.55
+	tile.ImageTransparency = 0 -- the tile's own alpha keeps it faint
 	tile.ScaleType = Enum.ScaleType.Tile
 	tile.TileSize = UDim2.fromOffset(42, 42)
 	tile.Parent = target
