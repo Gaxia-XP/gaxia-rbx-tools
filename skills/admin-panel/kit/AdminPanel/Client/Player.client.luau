@@ -8,6 +8,7 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local SoundService = game:GetService("SoundService")
+local TweenService = game:GetService("TweenService")
 
 local gui = script.Parent :: ScreenGui
 local shared = ReplicatedStorage:WaitForChild("AdminPanel")
@@ -25,19 +26,22 @@ pcall(Theme.use, shared:GetAttribute("Theme") :: string) -- an unknown name keep
 local stage = Kit.stage(gui)
 
 -- ── Bands: how everything staff send is shown ───────────────────────────────────────────
--- One look for announcements, notices and the countdown, whatever the staff theme is: a dark
+-- One look for announcements, notices and the countdown, whatever the staff theme is: a black
 -- see-through strip that fades out at both ends (a UIGradient on Transparency, no extra frames)
--- and chunky white text with a dark outline (UIStroke). Names and key words take a colour.
+-- and chunky white text that fills the strip, with a black outline (UIStroke). Names and key words
+-- take a colour. A band fades in, stays, and fades out.
 
-local BAND = Color3.fromRGB(30, 62, 88)
-local INK = Color3.fromRGB(10, 14, 22)
+local BAND = Color3.new(0, 0, 0)
+local INK = Color3.new(0, 0, 0)
 local WHITE = Color3.new(1, 1, 1)
+local BAND_WIDTH = 825
+local FADE_INFO = TweenInfo.new(0.5, Enum.EasingStyle.Sine, Enum.EasingDirection.Out)
 local CHUNKY = Font.new("rbxasset://fonts/families/FredokaOne.json")
 local VERIFIED = utf8.char(0xE000) -- Roblox's verified badge glyph
 local FADE = NumberSequence.new({
 	NumberSequenceKeypoint.new(0, 1),
-	NumberSequenceKeypoint.new(0.16, 0.28),
-	NumberSequenceKeypoint.new(0.84, 0.28),
+	NumberSequenceKeypoint.new(0.2, 0.6),
+	NumberSequenceKeypoint.new(0.8, 0.6),
 	NumberSequenceKeypoint.new(1, 1),
 })
 local LEVELS: { [string]: Color3 } = {
@@ -60,57 +64,74 @@ end
 local function stack(name: string, y: number, height: number, fromBottom: boolean): Frame
 	return Kit.new("Frame", {
 		Name = name,
-		Size = UDim2.fromOffset(920, height),
-		Position = UDim2.fromOffset(180, y),
+		Size = UDim2.fromOffset(BAND_WIDTH, height),
+		Position = UDim2.fromOffset((Kit.STAGE.X - BAND_WIDTH) / 2, y),
 		BackgroundTransparency = 1,
 		ZIndex = 20,
 		Parent = stage,
 	}, {
 		Kit.new("UIListLayout", {
 			VerticalAlignment = if fromBottom then Enum.VerticalAlignment.Bottom else Enum.VerticalAlignment.Top,
-			Padding = UDim.new(0, 6),
+			Padding = UDim.new(0, 5),
 			SortOrder = Enum.SortOrder.LayoutOrder,
 		}),
 	})
 end
 
---- One band holding one line of RichText, centred.
+-- fades a band and its text in (0) or out (1); returns the tween to wait on
+local function fade(frame: Frame, to: number): Tween
+	local label = frame:FindFirstChild("Text") :: TextLabel
+	local outline = label:FindFirstChildOfClass("UIStroke") :: UIStroke
+	TweenService:Create(label, FADE_INFO, { TextTransparency = to }):Play()
+	TweenService:Create(outline, FADE_INFO, { Transparency = to }):Play()
+	local tween = TweenService:Create(frame, FADE_INFO, { BackgroundTransparency = to })
+	tween:Play()
+	return tween
+end
+
+--- One band holding one line of RichText that fills its height. It starts hidden and fades in.
 local function band(parent: Instance, order: number, height: number, richText: string): Frame
 	local frame: Frame = Kit.new("Frame", {
 		Name = "Band",
 		Size = UDim2.new(1, 0, 0, height),
 		BackgroundColor3 = BAND,
+		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
 		LayoutOrder = order,
 		Parent = parent,
 	}, {
 		Kit.new("UIGradient", { Transparency = FADE }),
 	})
+	local outline: UIStroke = Kit.new("UIStroke", { Color = INK, Thickness = math.max(2, height * 0.062), Transparency = 1, LineJoinMode = Enum.LineJoinMode.Round })
 	Kit.new("TextLabel", {
 		Name = "Text",
-		Size = UDim2.new(0.72, 0, 1, 0),
-		Position = UDim2.fromScale(0.14, 0),
+		Size = UDim2.fromScale(1, 1),
 		BackgroundTransparency = 1,
 		RichText = true,
 		Text = richText,
 		FontFace = CHUNKY,
-		TextSize = math.floor(height * 0.66),
+		TextScaled = true, -- the text is as tall as the band allows, like a caption
 		TextColor3 = WHITE,
-		TextTruncate = Enum.TextTruncate.AtEnd,
+		TextTransparency = 1,
 		Parent = frame,
 	}, {
-		Kit.new("UIStroke", { Color = INK, Thickness = 4.5, LineJoinMode = Enum.LineJoinMode.Round }),
+		outline :: Instance,
+		Kit.new("UIPadding", { PaddingTop = UDim.new(0.1, 0), PaddingBottom = UDim.new(0.125, 0), PaddingLeft = UDim.new(0.2, 0), PaddingRight = UDim.new(0.2, 0) }),
 	})
+	fade(frame, 0)
 	return frame
 end
 
--- keeps at most `max` bands in a stack and removes each after `seconds`
+-- keeps at most `max` bands in a stack; each fades out and goes after `seconds`
 local function show(list: { Frame }, max: number, frame: Frame, seconds: number): ()
 	table.insert(list, frame)
 	if #list > max then
 		(table.remove(list, 1) :: Frame):Destroy()
 	end
 	task.delay(seconds, function()
+		if frame.Parent then
+			fade(frame, 1).Completed:Wait()
+		end
 		local index = table.find(list, frame)
 		if index then
 			table.remove(list, index)
@@ -127,12 +148,12 @@ end
 
 -- ── Notices: stacked above the bottom centre ────────────────────────────────────────────
 
-local noticeStack = stack("Notices", 388, 260, true)
+local noticeStack = stack("Notices", 400, 250, true)
 local notices: { Frame } = {}
 
 local function notice(text: string, level: string?): ()
 	local color = LEVELS[level or "info"] or LEVELS.info
-	local frame = band(noticeStack, nextOrder(), 54, `{coloured("●", color)}  {plain(text)}`)
+	local frame = band(noticeStack, nextOrder(), 46, `{coloured("●", color)} {plain(text)}`)
 	show(notices, 4, frame, if level == "warn" then 8 else 4.5)
 end
 
@@ -141,18 +162,33 @@ noticeEvent.Event:Connect(notice)
 
 -- ── Announcements: "name ✓ : text", stacked under the top bar ───────────────────────────
 
-local announceStack = stack("Announcements", 64, 200, false)
+local announceStack = stack("Announcements", 80, 180, false)
 local announcements: { Frame } = {}
 -- each announcement's name takes the next colour, so rows from one sender still read apart
-local NAME_COLORS = { Color3.fromRGB(92, 194, 255), Color3.fromRGB(255, 216, 74), Color3.fromRGB(255, 126, 182) }
+local NAME_COLORS = {
+	Color3.fromRGB(80, 190, 255),
+	Color3.fromRGB(255, 230, 80),
+	Color3.fromRGB(255, 120, 200),
+	Color3.fromRGB(90, 220, 120),
+	Color3.fromRGB(255, 170, 60),
+	Color3.fromRGB(190, 120, 255),
+	Color3.fromRGB(255, 70, 73),
+}
+local ANNOUNCE_SOUND = "rbxasset://sounds/electronicpingshort.wav"
 local announced = 0
 
 local function announce(payload: Payload): ()
 	announced += 1
 	local name = coloured(tostring(payload.from or "staff"), NAME_COLORS[(announced - 1) % #NAME_COLORS + 1])
-	local badge = if payload.verified then ` {VERIFIED}` else ""
-	local frame = band(announceStack, nextOrder(), 58, `{name}{badge} : {plain(tostring(payload.text))}`)
-	show(announcements, 3, frame, tonumber(payload.seconds) or 6)
+	local badge = if payload.verified then VERIFIED else ""
+	local frame = band(announceStack, nextOrder(), 55, `{name}{badge} : {plain(tostring(payload.text))}`)
+	show(announcements, 3, frame, tonumber(payload.seconds) or 7)
+	local sound = Instance.new("Sound")
+	sound.SoundId = ANNOUNCE_SOUND
+	sound.Volume = 0.5
+	sound.Parent = SoundService
+	sound:Play()
+	task.delay(3, sound.Destroy, sound)
 end
 
 -- ── Countdown ─────────────────────────────────────────────────────────
@@ -162,8 +198,8 @@ local countdownToken = 0
 local function countdown(payload: Payload): ()
 	countdownToken += 1
 	local token = countdownToken
-	local holder = stack("Countdown", 286, 110, false)
-	local frame = band(holder, 1, 104, "")
+	local holder = stack("Countdown", 290, 100, false)
+	local frame = band(holder, 1, 96, "")
 	local label = frame:FindFirstChild("Text") :: TextLabel
 	local title = plain(tostring(payload.title or ""))
 	task.spawn(function()

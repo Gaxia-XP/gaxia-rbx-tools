@@ -32,7 +32,7 @@ Api.registerCommand({
 			text = filtered(ctx, text),
 			from = ctx.actor.DisplayName,
 			verified = ctx.actor.HasVerifiedBadge,
-			seconds = 8,
+			seconds = 7,
 		})
 		return "Announced to everyone"
 	end,
