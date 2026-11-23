@@ -143,10 +143,13 @@ noticeEvent.Event:Connect(notice)
 
 local announceStack = stack("Announcements", 64, 200, false)
 local announcements: { Frame } = {}
+-- each announcement's name takes the next colour, so rows from one sender still read apart
+local NAME_COLORS = { Color3.fromRGB(92, 194, 255), Color3.fromRGB(255, 216, 74), Color3.fromRGB(255, 126, 182) }
+local announced = 0
 
 local function announce(payload: Payload): ()
-	local color = if typeof(payload.color) == "Color3" then payload.color else LEVELS.info
-	local name = coloured(tostring(payload.from or "staff"), color)
+	announced += 1
+	local name = coloured(tostring(payload.from or "staff"), NAME_COLORS[(announced - 1) % #NAME_COLORS + 1])
 	local badge = if payload.verified then ` {VERIFIED}` else ""
 	local frame = band(announceStack, nextOrder(), 58, `{name}{badge} : {plain(tostring(payload.text))}`)
 	show(announcements, 3, frame, tonumber(payload.seconds) or 6)
