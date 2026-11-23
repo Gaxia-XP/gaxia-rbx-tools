@@ -1,6 +1,17 @@
-# Roblox MCP (v7.18.1)
+# Roblox MCP (v7.19.0)
 
 🇬🇧 [English README](README.md)
+
+### v7.19.0 — skill ใหม่ `ui-handbook`: ชุด UI ที่ใช้ได้กับทุกเกม
+
+- **skill ใหม่ `ui-handbook` (#162):** ชุด UI กลางที่ไม่ผูกกับเกมไหน มีคู่มือภาคสนาม (ขนาดจอ, safe area, แถบบนของ Roblox, จุดอับบนมือถือ, บั๊กที่เจอบ่อยพร้อมวิธีแก้) และ component Luau ที่หยิบไปใช้ทีละตัวได้ (Theme, Panel, SafeArea, WindowStack, SideRail, CardGrid, Motion, Toast) พร้อม use case สำหรับเกมหลายแนว
+- **`ui-handbook` (#163):**
+  - Theme มีหน้าตาให้เลือก 3 แบบ (Cartoon, Clean, Neon) ขอบ ไล่สี และเงาทำจาก `UIStroke` / `UIGradient` / `UIShadow` ไม่ใช้ Frame ซ้อนหลอก ๆ (คู่มือใหม่ `guide/styling.md`)
+  - ขอบ เงา และมุมโค้งย่อตามความสูงจอ (`Theme.pxScale`) บนมือถือจึงไม่หนาเทอะทะ
+  - SideRail: วางช่องเงินซ้อนเหนือเมนูด้านซ้าย (`header`) บนมือถือจัดให้อยู่ระหว่างแถบบนกับ thumbstick เว้นระยะแนวตั้ง และแถวขวาไม่ทับปุ่มกระโดด
+  - Toast บนจอเตี้ยไม่บังปุ่มซื้อในหน้าต่าง, CardGrid ปรับขนาดการ์ดได้หลังสร้าง (`setOptions`)
+  - ผ่านการทดสอบด้วย agent ใหม่ที่ไม่มีบริบทมาก่อน 2 รอบ และเช็กใน Play บนจอ Phone_600x262, Galaxy A06 และ HD 1080
+- **อัปเดตจาก v7.18.1:** อัปเดต plugin roblox-mcp ใน Claude Code เพื่อรับ skill ใหม่ แล้วติดตั้ง Studio plugin ใหม่ (`/roblox-mcp:setup` หรือ `.\sync-plugin.ps1`) เพื่อให้เลขเวอร์ชันตรงกับ server (โค้ด plugin และ add-on ของ Blender เปลี่ยนแค่เลขเวอร์ชัน)
 
 ### v7.18.1 — panel ของ plugin ไม่โผล่ตอน playtest + กฎขอบขาว Soft Facet
 
