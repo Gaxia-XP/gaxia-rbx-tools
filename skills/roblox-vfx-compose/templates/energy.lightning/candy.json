@@ -1,0 +1,620 @@
+{
+ "schema": "gaxia.vfx.recipe/2",
+ "meta": {
+  "name": "energy_lightning_candy",
+  "type": "energy.lightning",
+  "variant": "candy",
+  "chapter": "2.17",
+  "family": "energy",
+  "kind": "burst",
+  "style": "candy",
+  "job": "reward (cinematic)",
+  "class": "cinematic",
+  "focal": "SugarCrackle",
+  "viewers": "all",
+  "event": {
+   "name": "Rolled",
+   "origin": "R"
+  },
+  "reduced_motion": "hero_only",
+  "tag": "[Choice]",
+  "use": "Mythic only: one 'sugar crackle' at the reveal frame R around the dice; nothing below Mythic",
+  "about": "lightning (crackle, strike)",
+  "dim": false,
+  "tiers": [
+   "Mythic"
+  ],
+  "momentRow": {
+   "source": "PROPS 5.2 C15 (the moment composition at R)",
+   "tiers": {
+    "Mythic": "support: sugar crackle (2 bolts)"
+   }
+  }
+ },
+ "anchor": {
+  "kind": "world",
+  "ref": "altar.dice_centre",
+  "pos": [
+   -16.0,
+   10.81,
+   -8.0
+  ],
+  "tag": "[M] U9.4 altar anchor"
+ },
+ "camera": {
+  "name": "CameraRoll"
+ },
+ "host": {
+  "name": "FxHost",
+  "class": "Part",
+  "size": [
+   1.0,
+   1.0,
+   1.0
+  ],
+  "Transparency": 1,
+  "Anchored": true,
+  "CanCollide": false,
+  "CanQuery": false,
+  "CanTouch": false,
+  "Massless": true,
+  "CastShadow": false,
+  "Shape": "Block",
+  "where": "world position (-16, 10.81, -8); Anchored = the dice centre O + (0, 10.2, 0)",
+  "tag": "[Choice]",
+  "weld": "none: anchored in the world at `where`",
+  "cframe": {
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ]
+  },
+  "pos_tag": "[Choice] the host is the effect's origin (the anchor)",
+  "facing": "anchor"
+ },
+ "attachments": [
+  {
+   "name": "DiceCentre",
+   "parent": "FxHost",
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[needs Studio read] fallback: identity (Axis +X, SecondaryAxis +Y; Front -Z, Up +Y)",
+   "tag": "[Choice]"
+  }
+ ],
+ "layers": [
+  {
+   "name": "SugarCrackle",
+   "role": "sugar crackle x2 (two bolt sheets)",
+   "class": "ParticleEmitter",
+   "parent": "DiceCentre",
+   "texture": {
+    "kind": "our rounded pastel bolt sheet",
+    "grid": "Grid2x2",
+    "frames": 4,
+    "mode": "Random",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0.3: normal blend: must read as a solid shape on the pastel sky",
+    "edgeFrames": "frame 1 and the last frame drawn empty: they hide the birth and the death (U2.3 waiver)",
+    "toDraw": true,
+    "role": "kit.sugar_crackle"
+   },
+   "props": {
+    "FlipbookLayout": "Grid2x2",
+    "FlipbookMode": "Random",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     0.2,
+     0.2
+    ],
+    "Rate": 0,
+    "Speed": [
+     0,
+     0
+    ],
+    "SpreadAngle": {
+     "x": 360,
+     "y": 360
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 0,
+    "Size": [
+     [
+      0,
+      1.5,
+      0
+     ],
+     [
+      1,
+      1.5,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0.1,
+      0,
+      0
+     ],
+     [
+      0.75,
+      0,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      -0.2,
+      0
+     ],
+     [
+      1,
+      -0.2,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#6FD3FF"
+     ],
+     [
+      1,
+      "#6FD3FF"
+     ]
+    ],
+    "LightEmission": 0.3,
+    "LightInfluence": 0,
+    "Brightness": 2,
+    "ZOffset": 1.5,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     -360,
+     360
+    ],
+    "RotSpeed": [
+     0,
+     0
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "LockedToPart": false,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": false
+   },
+   "attributes": {
+    "EmitCount": 2
+   },
+   "fire": {
+    "mode": "burst",
+    "EmitAtMs": [
+     0,
+     60
+    ]
+   },
+   "placement": {},
+   "from": "Lighting-03 crackle, as a single burst",
+   "tag": "[Choice]",
+   "tags": {},
+   "choice": {
+    "Rate": "[Choice]",
+    "Size": "[Choice]",
+    "Color": "[Choice]",
+    "LightEmission": "[Choice]",
+    "Brightness": "[Choice]",
+    "fire": "[Choice]"
+   },
+   "notes": [
+    "split from 'SugarCrackleX2' (one layer per emitter)",
+    "fired twice (0 and 60 ms): the two bolt sheets"
+   ],
+   "extra": {},
+   "tag_is_default": true,
+   "defaults_filled": [],
+   "tiers": [
+    "Mythic"
+   ],
+   "fixes": [
+    {
+     "prop": "LightEmission",
+     "from": 0.5,
+     "to": 0.3,
+     "rule": "U6.6",
+     "why": "a colour-carrying bolt sheet"
+    },
+    {
+     "prop": "attributes.EmitCount",
+     "from": 1,
+     "to": 2,
+     "rule": "U10.1",
+     "why": "the two bolts leave in one Emit(2) (the static 2x2 sheet gives each its own shape); a re-emit at 60 ms is a script per beat (section 3 #18)"
+    },
+    {
+     "prop": "props.Flipbook*",
+     "from": {
+      "FlipbookLayout": "Grid4x4",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "to": {
+      "FlipbookLayout": "Grid2x2",
+      "FlipbookMode": "Random",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "rule": "G13",
+     "why": "G13: the kit's kit.sugar_crackle is a Grid2x2 sheet (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout (was: FlipbookLayout Grid4x4, the texture is a Grid2x2 sheet)"
+    },
+    {
+     "prop": "props.Transparency",
+     "from": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       1,
+       0,
+       0
+      ]
+     ],
+     "to": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       0.1,
+       0,
+       0
+      ],
+      [
+       0.75,
+       0,
+       0
+      ],
+      [
+       1,
+       1,
+       0
+      ]
+     ],
+     "rule": "U0.2",
+     "why": "a fade in and out (U2.3)"
+    }
+   ],
+   "waivers": [
+    {
+     "rule": "U2.3-birth",
+     "why": "hidden by the sheet: a OneShot flipbook whose frame 1 and last frame are drawn empty (texture.edgeFrames); the Transparency and Size keys stay flat so the drawn frames carry the birth (the bolt grows in) [Choice; check the sheet on the capture]"
+    },
+    {
+     "rule": "U2.3-death",
+     "why": "hidden by the sheet: a OneShot flipbook whose frame 1 and last frame are drawn empty (texture.edgeFrames); the Transparency and Size keys stay flat so the drawn frames carry the death (the bolt breaks up) [Choice; check the sheet on the capture]"
+    }
+   ],
+   "rank": "hero"
+  }
+ ],
+ "firing": {
+  "source": {},
+  "contract": {
+   "steps": [
+    {
+     "t_ms": 0,
+     "layer": "*",
+     "action": "before the trigger: set Enabled = false on every burst layer (U10.2)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "SugarCrackle",
+     "action": "Emit(2)"
+    }
+   ],
+   "cleanup_ms": 360,
+   "preload": "FxPlayer.preload({ \"energy_lightning_candy\" }) once at client start, before the first play (R4)"
+  }
+ },
+ "beats_ms": [
+  0,
+  60
+ ],
+ "budget": {
+  "computed": {
+   "Mythic": {
+    "layers": 1,
+    "burstParticles": 2.0,
+    "liveLoop": 0.0,
+    "cap": 250,
+    "layerMax": 10,
+    "which": "Mythic moment (U12.2)",
+    "pass": true
+   }
+  },
+  "rule": "U12.2 (candy); pro rows are library reference counts"
+ },
+ "scale": {
+  "referenceStuds": 3.0,
+  "reference": "the largest drawn layer: SugarCrackle at 3.0 studs (2 x peak Size, beam width or mesh size)",
+  "s": "s = target drawn width of SugarCrackle / 3.0",
+  "scaleBy_s": [
+   "Size keys",
+   "Speed",
+   "Acceleration",
+   "attachment and mesh offsets",
+   "mesh Size",
+   "beam Width0/Width1 and CurveSize"
+  ],
+  "fixed": [
+   "Lifetime",
+   "Drag",
+   "Rotation",
+   "RotSpeed",
+   "Rate",
+   "curve shapes (key times)",
+   "colour",
+   "LightEmission",
+   "Brightness"
+  ],
+  "note": "U4.3; a gameplay blast uses s = 0.25-0.35 of a showcase finisher (U4.2)"
+ },
+ "unknowns": [
+  {
+   "id": "E5",
+   "question": "Squash axis and scale",
+   "layers": [
+    "SugarCrackle"
+   ],
+   "fallback": "keep the library keys"
+  },
+  {
+   "id": "E9",
+   "question": "OneShot fps",
+   "layers": [
+    "SugarCrackle"
+   ],
+   "fallback": "keep the library FlipbookFramerate; fps = frames x TimeScale / Lifetime"
+  },
+  {
+   "id": "E11",
+   "question": "ZOffset units",
+   "layers": [
+    "SugarCrackle"
+   ],
+   "fallback": "Z >= the solid's half-depth + 0.5 (dice: Z 3)"
+  },
+  {
+   "id": "E18",
+   "question": "SpreadAngle (180, 180): a full sphere or a half cone?",
+   "layers": [
+    "SugarCrackle"
+   ],
+   "fallback": "use the library pair (360,360 or -360,360)"
+  }
+ ],
+ "verify": {
+  "captureAngles": [
+   "sky (bright backdrop)",
+   "dark"
+  ],
+  "librarySheets": [
+   "no capture exists for the source units: capture before the skill ships (section 4.1)"
+  ],
+  "expectedBeats_ms": [
+   0,
+   60
+  ],
+  "passThresholds": [
+   "U-rule checks of section 1 pass or are waived on every layer",
+   "U4.4: every layer drawn >= 10 studs has Br x peak opacity <= 2.2",
+   "white pixels within the U12.3 white budget for the tier",
+   "UI spacing rule: nothing touches the HUD (gap >= 12 px at 1080p)",
+   "budget.computed passes U12.2"
+  ]
+ },
+ "tiers": {
+  "Common": {
+   "layers": []
+  },
+  "Rare": {
+   "layers": []
+  },
+  "Epic": {
+   "layers": []
+  },
+  "Legendary": {
+   "layers": []
+  },
+  "Mythic": {
+   "layers": [
+    "SugarCrackle"
+   ]
+  }
+ },
+ "referenceTier": "Mythic",
+ "palette": {
+  "Common": {
+   "hue": "#9AA3B8",
+   "dark": "#0B0820",
+   "accent": "#9AA3B8",
+   "emitScale": 1.0,
+   "sizeScale": 1.0
+  },
+  "Rare": {
+   "hue": "#4DA8FF",
+   "dark": "#0B0820",
+   "accent": "#4DA8FF",
+   "emitScale": 1.0,
+   "sizeScale": 1.0
+  },
+  "Epic": {
+   "hue": "#B07CFF",
+   "dark": "#231C57",
+   "accent": "#B07CFF",
+   "emitScale": 1.2,
+   "sizeScale": 1.1
+  },
+  "Legendary": {
+   "hue": "#FF9F1C",
+   "dark": "#5A3300",
+   "accent": "#FFE98A",
+   "emitScale": 1.5,
+   "sizeScale": 1.2
+  },
+  "Mythic": {
+   "hue": "#FF7AB6",
+   "dark": "#231C57",
+   "accent": "#FF5C9E",
+   "emitScale": 1.8,
+   "sizeScale": 1.3
+  },
+  "LegendaryShine": [
+   [
+    0,
+    "#FFE98A"
+   ],
+   [
+    0.5,
+    "#FFC93C"
+   ],
+   [
+    1,
+    "#FF9F1C"
+   ]
+  ],
+  "RarityMythic": [
+   [
+    0,
+    "#FF5C9E"
+   ],
+   [
+    0.25,
+    "#FFC93C"
+   ],
+   [
+    0.5,
+    "#8BE22B"
+   ],
+   [
+    0.75,
+    "#6FD3FF"
+   ],
+   [
+    1,
+    "#B07CFF"
+   ]
+  ],
+  "ink": "#0B0820"
+ },
+ "extra": {
+  "restraint": "no loop, no strike, no ground disc; 2 bolts total; no luminance flicker above 3 per second (ROLL-SPEC: one flash, no strobe)."
+ },
+ "provenance": {
+  "source": "refstudy/props/recipes_all.json",
+  "recipe": "energy.lightning",
+  "variant": "candy",
+  "chapter": "2.17",
+  "family": "energy",
+  "converted_by": "make_cards.py",
+  "fixes": [
+   "SugarCrackle: attributes.EmitCount 1 -> 2 (U10.1)",
+   "SugarCrackle: props.Flipbook* {'FlipbookLayout': 'Grid4x4', 'FlipbookMode': 'OneShot', 'FlipbookFramerate': [1, 1], 'FlipbookStartRandom': False} -> {'FlipbookLayout': 'Grid2x2', 'FlipbookMode': 'Random', 'FlipbookFramerate': [1, 1], 'FlipbookStartRandom': False} (G13)",
+   "SugarCrackle: props.Transparency [[0, 0, 0], [1, 0, 0]] -> [[0, 1, 0], [0.1, 0, 0], [0.75, 0, 0], [1, 1, 0]] (U0.2)"
+  ]
+ },
+ "derived": {
+  "note": "written by fxlint.py (S1.1 item 9); do not edit",
+  "drawn": {
+   "SugarCrackle": {
+    "sizePeak": 1.5,
+    "studs1x": 1.5,
+    "studs2x": 3.0,
+    "H1x": 0.3,
+    "H2x": 0.6
+   }
+  },
+  "movers": {},
+  "planes": {},
+  "fps": {},
+  "hostRatio": {},
+  "zLadder": [
+   [
+    1.5,
+    "SugarCrackle",
+    "lightning"
+   ]
+  ],
+  "emitTotals": {
+   "SugarCrackle": {
+    "perCopy": 2,
+    "instances": 1,
+    "total": 2
+   }
+  }
+ }
+}

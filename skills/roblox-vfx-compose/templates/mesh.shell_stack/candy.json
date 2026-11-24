@@ -1,0 +1,1149 @@
+{
+ "schema": "gaxia.vfx.recipe/2",
+ "meta": {
+  "name": "mesh_shell_stack_candy",
+  "type": "mesh.shell_stack",
+  "variant": "candy",
+  "chapter": "2.29",
+  "family": "mesh",
+  "kind": "burst",
+  "style": "candy",
+  "job": "reward (cinematic)",
+  "class": "cinematic",
+  "focal": "OuterShell",
+  "viewers": "spectators",
+  "event": {
+   "name": "Rolled",
+   "origin": "R"
+  },
+  "reduced_motion": "hero_only",
+  "tag": "[Choice]",
+  "use": "Mythic spectator moment only: replaces reward_mythic's Ring layer (keeps its Stars and Glints) [Choice: one hero per moment]",
+  "about": "cel-shaded explosion, fireball or energy orb made of nested Neon shells",
+  "dim": false,
+  "tiers": [
+   "Mythic"
+  ],
+  "momentRow": {
+   "source": "PROPS 5.2 C15 (the moment composition at R)",
+   "tiers": {
+    "Mythic": "hero (alternative: candy_poof)"
+   }
+  }
+ },
+ "anchor": {
+  "kind": "world",
+  "ref": "altar",
+  "pos": [
+   -16.0,
+   11.41,
+   -8.0
+  ],
+  "note": "world position (-16, 11.41, -8); Anchored = O + (0, 10.8, 0): the dice centre raised by half the 1.2-stud hop",
+  "tag": "[Choice] from the host where"
+ },
+ "camera": {
+  "name": "CameraRoll"
+ },
+ "host": {
+  "name": "Pivot",
+  "class": "Part",
+  "size": [
+   1.0,
+   1.0,
+   1.0
+  ],
+  "Transparency": 1,
+  "Anchored": true,
+  "CanCollide": false,
+  "CanQuery": false,
+  "CanTouch": false,
+  "Massless": true,
+  "CastShadow": false,
+  "Shape": "Block",
+  "where": "world position (-16, 11.41, -8); Anchored = O + (0, 10.8, 0): the dice centre raised by half the 1.2-stud hop",
+  "tag": "[Choice] ROLL-SPEC 5.2/5.3",
+  "weld": "none: anchored in the world at `where`",
+  "cframe": {
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ]
+  },
+  "pos_tag": "[Choice] the host is the effect's origin (the anchor)",
+  "facing": "anchor"
+ },
+ "attachments": [
+  {
+   "name": "Anchor",
+   "parent": "Pivot",
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[Choice] identity",
+   "tag": "[Choice]"
+  }
+ ],
+ "layers": [
+  {
+   "name": "OuterShell",
+   "role": "outer shell",
+   "class": "MeshPart",
+   "parent": "Anchor",
+   "texture": null,
+   "props": {
+    "Size": [
+     11.0,
+     11.0,
+     11.0
+    ],
+    "Material": "Neon",
+    "Color": "#F6F3FF",
+    "Transparency": 0,
+    "CastShadow": false,
+    "Anchored": true,
+    "CanCollide": false,
+    "CanQuery": false,
+    "CanTouch": false
+   },
+   "attributes": {
+    "EmitDelay": 0.06,
+    "Duration": 0.48,
+    "Size": 4.0,
+    "Transparency": 1,
+    "CFrame": 0,
+    "Rotation": 40,
+    "TimeBeforeReset": 0
+   },
+   "fire": {
+    "mode": "tween"
+   },
+   "from": null,
+   "tag": "[Choice] (meshes.md rules 12-16)",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {
+    "studyRule": {
+     "SizeOfD": 1.0
+    }
+   },
+   "mesh": {
+    "class": "MeshPart",
+    "meshKind": "our one 'poof shell' mesh, reused 4 times, each copy turned 0 deg about Y so the lumps never line up",
+    "size0": [
+     2.75,
+     2.75,
+     2.75
+    ],
+    "size1": [
+     11.0,
+     11.0,
+     11.0
+    ],
+    "cframe0": {
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "rot": [
+      0,
+      0,
+      0
+     ]
+    },
+    "cframe1": {
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "rot": [
+      0,
+      40,
+      0
+     ]
+    },
+    "transparency0": 0,
+    "transparency1": 1,
+    "material": "Neon",
+    "color": "#F6F3FF",
+    "castShadow": false,
+    "tweens": [
+     {
+      "prop": "Size",
+      "to": [
+       7.7,
+       7.7,
+       7.7
+      ],
+      "time": 0.075,
+      "easing": "Quint Out",
+      "delay": 0.06
+     },
+     {
+      "prop": "Size",
+      "to": [
+       11.0,
+       11.0,
+       11.0
+      ],
+      "time": 0.225,
+      "easing": "Linear",
+      "delay": 0.135
+     },
+     {
+      "prop": "Orientation",
+      "to": [
+       0,
+       40,
+       0
+      ],
+      "time": 0.42,
+      "easing": "Linear",
+      "delay": 0.06
+     },
+     {
+      "prop": "Size",
+      "to": [
+       0,
+       0,
+       0
+      ],
+      "time": 0.12,
+      "easing": "Back In",
+      "delay": 0.42
+     },
+     {
+      "prop": "Transparency",
+      "to": 1,
+      "time": 0.12,
+      "easing": "Linear",
+      "delay": 0.42
+     }
+    ],
+    "reset": "destroy at 0.60 s",
+    "tag": "[Choice] (meshes.md rules 12-16)",
+    "attributes": {
+     "EmitDelay": 0.06,
+     "Duration": 0.48,
+     "Size": 4.0,
+     "Transparency": 1,
+     "CFrame": 0,
+     "Rotation": 40,
+     "TimeBeforeReset": 0
+    },
+    "meshRole": "mesh.poof_shell"
+   },
+   "tiers": [
+    "Common",
+    "Rare",
+    "Epic",
+    "Legendary",
+    "Mythic"
+   ],
+   "fixes": [
+    {
+     "prop": "mesh.tweens[].to",
+     "from": "prose",
+     "to": "numbers",
+     "rule": "G9",
+     "why": "Size: '0.7 x size1' -> [7.7, 7.7, 7.7]; Size: 'size1' -> [11.0, 11.0, 11.0]"
+    }
+   ],
+   "rank": "hero"
+  },
+  {
+   "name": "MidShell",
+   "role": "mid shell",
+   "class": "MeshPart",
+   "parent": "Anchor",
+   "texture": null,
+   "props": {
+    "Size": [
+     10.56,
+     10.56,
+     10.56
+    ],
+    "Material": "Neon",
+    "Color": "#FF7AB6",
+    "Transparency": 0,
+    "CastShadow": false,
+    "Anchored": true,
+    "CanCollide": false,
+    "CanQuery": false,
+    "CanTouch": false
+   },
+   "attributes": {
+    "EmitDelay": 0.04,
+    "Duration": 0.5,
+    "Size": 4.0,
+    "Transparency": 1,
+    "CFrame": 0,
+    "Rotation": -40,
+    "TimeBeforeReset": 0
+   },
+   "fire": {
+    "mode": "tween"
+   },
+   "from": null,
+   "tag": "[Choice] (meshes.md rules 12-16); colour needs a Neon swatch capture (E14)",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {
+    "studyRule": {
+     "SizeOfD": 0.96
+    }
+   },
+   "mesh": {
+    "class": "MeshPart",
+    "meshKind": "our one 'poof shell' mesh, reused 4 times, each copy turned 90 deg about Y so the lumps never line up",
+    "size0": [
+     2.64,
+     2.64,
+     2.64
+    ],
+    "size1": [
+     10.56,
+     10.56,
+     10.56
+    ],
+    "cframe0": {
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "rot": [
+      0,
+      90,
+      0
+     ]
+    },
+    "cframe1": {
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "rot": [
+      0,
+      50,
+      0
+     ]
+    },
+    "transparency0": 0,
+    "transparency1": 1,
+    "material": "Neon",
+    "color": "#FF7AB6",
+    "castShadow": false,
+    "tweens": [
+     {
+      "prop": "Size",
+      "to": [
+       7.392,
+       7.392,
+       7.392
+      ],
+      "time": 0.075,
+      "easing": "Quint Out",
+      "delay": 0.04
+     },
+     {
+      "prop": "Size",
+      "to": [
+       10.56,
+       10.56,
+       10.56
+      ],
+      "time": 0.225,
+      "easing": "Linear",
+      "delay": 0.115
+     },
+     {
+      "prop": "Orientation",
+      "to": [
+       0,
+       50,
+       0
+      ],
+      "time": 0.42,
+      "easing": "Linear",
+      "delay": 0.04
+     },
+     {
+      "prop": "Size",
+      "to": [
+       0,
+       0,
+       0
+      ],
+      "time": 0.12,
+      "easing": "Back In",
+      "delay": 0.42
+     },
+     {
+      "prop": "Transparency",
+      "to": 1,
+      "time": 0.12,
+      "easing": "Linear",
+      "delay": 0.42
+     }
+    ],
+    "reset": "destroy at 0.60 s",
+    "tag": "[Choice] (meshes.md rules 12-16); colour needs a Neon swatch capture (E14)",
+    "attributes": {
+     "EmitDelay": 0.04,
+     "Duration": 0.5,
+     "Size": 4.0,
+     "Transparency": 1,
+     "CFrame": 0,
+     "Rotation": -40,
+     "TimeBeforeReset": 0
+    },
+    "meshRole": "mesh.poof_shell"
+   },
+   "tiers": [
+    "Common",
+    "Rare",
+    "Epic",
+    "Legendary",
+    "Mythic"
+   ],
+   "fixes": [
+    {
+     "prop": "mesh.tweens[].to",
+     "from": "prose",
+     "to": "numbers",
+     "rule": "G9",
+     "why": "Size: '0.7 x size1' -> [7.392, 7.392, 7.392]; Size: 'size1' -> [10.56, 10.56, 10.56]"
+    }
+   ]
+  },
+  {
+   "name": "DeepShell",
+   "role": "deep shell",
+   "class": "MeshPart",
+   "parent": "Anchor",
+   "texture": null,
+   "props": {
+    "Size": [
+     10.23,
+     10.23,
+     10.23
+    ],
+    "Material": "Neon",
+    "Color": "#9E1F5C",
+    "Transparency": 0,
+    "CastShadow": false,
+    "Anchored": true,
+    "CanCollide": false,
+    "CanQuery": false,
+    "CanTouch": false
+   },
+   "attributes": {
+    "EmitDelay": 0.02,
+    "Duration": 0.52,
+    "Size": 3.999,
+    "Transparency": 1,
+    "CFrame": 0,
+    "Rotation": 0,
+    "TimeBeforeReset": 0
+   },
+   "fire": {
+    "mode": "tween"
+   },
+   "from": null,
+   "tag": "[Choice] (meshes.md rules 12-16)",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {
+    "studyRule": {
+     "SizeOfD": 0.93
+    }
+   },
+   "mesh": {
+    "class": "MeshPart",
+    "meshKind": "our one 'poof shell' mesh, reused 4 times, each copy turned 180 deg about Y so the lumps never line up",
+    "size0": [
+     2.558,
+     2.558,
+     2.558
+    ],
+    "size1": [
+     10.23,
+     10.23,
+     10.23
+    ],
+    "cframe0": {
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "rot": [
+      0,
+      180,
+      0
+     ]
+    },
+    "cframe1": {
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "rot": [
+      0,
+      180,
+      0
+     ]
+    },
+    "transparency0": 0,
+    "transparency1": 1,
+    "material": "Neon",
+    "color": "#9E1F5C",
+    "castShadow": false,
+    "tweens": [
+     {
+      "prop": "Size",
+      "to": [
+       7.161,
+       7.161,
+       7.161
+      ],
+      "time": 0.075,
+      "easing": "Quint Out",
+      "delay": 0.02
+     },
+     {
+      "prop": "Size",
+      "to": [
+       10.23,
+       10.23,
+       10.23
+      ],
+      "time": 0.225,
+      "easing": "Linear",
+      "delay": 0.095
+     },
+     {
+      "prop": "Orientation",
+      "to": [
+       0,
+       180,
+       0
+      ],
+      "time": 0.42,
+      "easing": "Linear",
+      "delay": 0.02
+     },
+     {
+      "prop": "Size",
+      "to": [
+       0,
+       0,
+       0
+      ],
+      "time": 0.12,
+      "easing": "Back In",
+      "delay": 0.42
+     },
+     {
+      "prop": "Transparency",
+      "to": 1,
+      "time": 0.12,
+      "easing": "Linear",
+      "delay": 0.42
+     }
+    ],
+    "reset": "destroy at 0.60 s",
+    "tag": "[Choice] (meshes.md rules 12-16)",
+    "attributes": {
+     "EmitDelay": 0.02,
+     "Duration": 0.52,
+     "Size": 3.999,
+     "Transparency": 1,
+     "CFrame": 0,
+     "Rotation": 0,
+     "TimeBeforeReset": 0
+    },
+    "meshRole": "mesh.poof_shell"
+   },
+   "tiers": [
+    "Common",
+    "Rare",
+    "Epic",
+    "Legendary",
+    "Mythic"
+   ],
+   "fixes": [
+    {
+     "prop": "mesh.tweens[].to",
+     "from": "prose",
+     "to": "numbers",
+     "rule": "G9",
+     "why": "Size: '0.7 x size1' -> [7.161, 7.161, 7.161]; Size: 'size1' -> [10.23, 10.23, 10.23]"
+    }
+   ]
+  },
+  {
+   "name": "InkShell",
+   "role": "ink shell",
+   "class": "MeshPart",
+   "parent": "Anchor",
+   "texture": null,
+   "props": {
+    "Size": [
+     10.12,
+     10.12,
+     10.12
+    ],
+    "Material": "Neon",
+    "Color": "#0B0820",
+    "Transparency": 0,
+    "CastShadow": false,
+    "Anchored": true,
+    "CanCollide": false,
+    "CanQuery": false,
+    "CanTouch": false
+   },
+   "attributes": {
+    "EmitDelay": 0.0,
+    "Duration": 0.6,
+    "Size": 4.0,
+    "Transparency": 1,
+    "CFrame": 0,
+    "Rotation": 0,
+    "TimeBeforeReset": 0
+   },
+   "fire": {
+    "mode": "tween"
+   },
+   "from": null,
+   "tag": "[Choice] (meshes.md rules 12-16)",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {
+    "studyRule": {
+     "SizeOfD": 0.92,
+     "exitsLast": true
+    }
+   },
+   "mesh": {
+    "class": "MeshPart",
+    "meshKind": "our one 'poof shell' mesh, reused 4 times, each copy turned 270 deg about Y so the lumps never line up",
+    "size0": [
+     2.53,
+     2.53,
+     2.53
+    ],
+    "size1": [
+     10.12,
+     10.12,
+     10.12
+    ],
+    "cframe0": {
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "rot": [
+      0,
+      270,
+      0
+     ]
+    },
+    "cframe1": {
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "rot": [
+      0,
+      270,
+      0
+     ]
+    },
+    "transparency0": 0,
+    "transparency1": 1,
+    "material": "Neon",
+    "color": "#0B0820",
+    "castShadow": false,
+    "tweens": [
+     {
+      "prop": "Size",
+      "to": [
+       7.084,
+       7.084,
+       7.084
+      ],
+      "time": 0.075,
+      "easing": "Quint Out",
+      "delay": 0.0
+     },
+     {
+      "prop": "Size",
+      "to": [
+       10.12,
+       10.12,
+       10.12
+      ],
+      "time": 0.225,
+      "easing": "Linear",
+      "delay": 0.075
+     },
+     {
+      "prop": "Orientation",
+      "to": [
+       0,
+       270,
+       0
+      ],
+      "time": 0.42,
+      "easing": "Linear",
+      "delay": 0.0
+     },
+     {
+      "prop": "Size",
+      "to": [
+       0,
+       0,
+       0
+      ],
+      "time": 0.12,
+      "easing": "Back In",
+      "delay": 0.48
+     },
+     {
+      "prop": "Transparency",
+      "to": 1,
+      "time": 0.12,
+      "easing": "Linear",
+      "delay": 0.48
+     }
+    ],
+    "reset": "destroy at 0.60 s",
+    "tag": "[Choice] (meshes.md rules 12-16)",
+    "attributes": {
+     "EmitDelay": 0.0,
+     "Duration": 0.6,
+     "Size": 4.0,
+     "Transparency": 1,
+     "CFrame": 0,
+     "Rotation": 0,
+     "TimeBeforeReset": 0
+    },
+    "meshRole": "mesh.poof_shell"
+   },
+   "tiers": [
+    "Common",
+    "Rare",
+    "Epic",
+    "Legendary",
+    "Mythic"
+   ],
+   "fixes": [
+    {
+     "prop": "mesh.tweens[].to",
+     "from": "prose",
+     "to": "numbers",
+     "rule": "G9",
+     "why": "Size: '0.7 x size1' -> [7.084, 7.084, 7.084]; Size: 'size1' -> [10.12, 10.12, 10.12]"
+    }
+   ]
+  }
+ ],
+ "firing": {
+  "source": {
+   "scaleFrom": 0.25,
+   "grow": "to 0.7 by 75 ms (Quint Out), to 1.0 by 300 ms (Linear)",
+   "hold": "Transparency 0 until 420 ms",
+   "exit": "scale -> 0 Back In 120 ms; ink 60 ms later",
+   "total_ms": 600,
+   "spin": "outer +40 deg, mid -40 deg over the life",
+   "tag": "Choice (meshes.md rules 12-16)",
+   "startsAt_ms_after_R": 0
+  },
+  "contract": {
+   "steps": [
+    {
+     "t_ms": 0,
+     "layer": "*",
+     "action": "before the trigger: clone each mesh part at size0 / cframe0 / transparency0 under its anchor"
+    },
+    {
+     "t_ms": 0,
+     "layer": "InkShell",
+     "action": "tween Size -> 0.7 x size1 over 75 ms Quint Out"
+    },
+    {
+     "t_ms": 0,
+     "layer": "InkShell",
+     "action": "tween Orientation -> [0, 270, 0] over 420 ms Linear"
+    },
+    {
+     "t_ms": 20,
+     "layer": "DeepShell",
+     "action": "tween Size -> 0.7 x size1 over 75 ms Quint Out"
+    },
+    {
+     "t_ms": 20,
+     "layer": "DeepShell",
+     "action": "tween Orientation -> [0, 180, 0] over 420 ms Linear"
+    },
+    {
+     "t_ms": 40,
+     "layer": "MidShell",
+     "action": "tween Size -> 0.7 x size1 over 75 ms Quint Out"
+    },
+    {
+     "t_ms": 40,
+     "layer": "MidShell",
+     "action": "tween Orientation -> [0, 50, 0] over 420 ms Linear"
+    },
+    {
+     "t_ms": 60,
+     "layer": "OuterShell",
+     "action": "tween Size -> 0.7 x size1 over 75 ms Quint Out"
+    },
+    {
+     "t_ms": 60,
+     "layer": "OuterShell",
+     "action": "tween Orientation -> [0, 40, 0] over 420 ms Linear"
+    },
+    {
+     "t_ms": 75,
+     "layer": "InkShell",
+     "action": "tween Size -> size1 over 225 ms Linear"
+    },
+    {
+     "t_ms": 95,
+     "layer": "DeepShell",
+     "action": "tween Size -> size1 over 225 ms Linear"
+    },
+    {
+     "t_ms": 115,
+     "layer": "MidShell",
+     "action": "tween Size -> size1 over 225 ms Linear"
+    },
+    {
+     "t_ms": 135,
+     "layer": "OuterShell",
+     "action": "tween Size -> size1 over 225 ms Linear"
+    },
+    {
+     "t_ms": 420,
+     "layer": "OuterShell",
+     "action": "tween Size -> [0, 0, 0] over 120 ms Back In"
+    },
+    {
+     "t_ms": 420,
+     "layer": "OuterShell",
+     "action": "tween Transparency -> 1 over 120 ms Linear"
+    },
+    {
+     "t_ms": 420,
+     "layer": "MidShell",
+     "action": "tween Size -> [0, 0, 0] over 120 ms Back In"
+    },
+    {
+     "t_ms": 420,
+     "layer": "MidShell",
+     "action": "tween Transparency -> 1 over 120 ms Linear"
+    },
+    {
+     "t_ms": 420,
+     "layer": "DeepShell",
+     "action": "tween Size -> [0, 0, 0] over 120 ms Back In"
+    },
+    {
+     "t_ms": 420,
+     "layer": "DeepShell",
+     "action": "tween Transparency -> 1 over 120 ms Linear"
+    },
+    {
+     "t_ms": 480,
+     "layer": "InkShell",
+     "action": "tween Size -> [0, 0, 0] over 120 ms Back In"
+    },
+    {
+     "t_ms": 480,
+     "layer": "InkShell",
+     "action": "tween Transparency -> 1 over 120 ms Linear"
+    }
+   ],
+   "cleanup_ms": 700,
+   "preload": "FxPlayer.preload({ \"mesh_shell_stack_candy\" }) once at client start, before the first play (R4)"
+  }
+ },
+ "beats_ms": [
+  0,
+  20,
+  40,
+  60,
+  75,
+  95,
+  115,
+  135,
+  420,
+  480
+ ],
+ "budget": {
+  "gates": [
+   "on the sky capture at peak the ink/berry layers cover >= 5% of the effect's pixels at CR >= 3:1",
+   "gone (scale < 0.2) before the PetPop billboard would read over it",
+   "no Neon layer sits between Transparency 0.3 and 0.9 for > 200 ms"
+  ],
+  "computed": {
+   "Mythic": {
+    "layers": 4,
+    "burstParticles": 0.0,
+    "liveLoop": 0.0,
+    "cap": 250,
+    "layerMax": 10,
+    "which": "Mythic moment (U12.2)",
+    "pass": true
+   }
+  },
+  "rule": "U12.2 (candy); pro rows are library reference counts"
+ },
+ "scale": {
+  "referenceStuds": 11.0,
+  "reference": "the largest drawn layer: OuterShell at 11.0 studs (2 x peak Size, beam width or mesh size)",
+  "s": "s = target drawn width of OuterShell / 11.0",
+  "scaleBy_s": [
+   "Size keys",
+   "Speed",
+   "Acceleration",
+   "attachment and mesh offsets",
+   "mesh Size",
+   "beam Width0/Width1 and CurveSize"
+  ],
+  "fixed": [
+   "Lifetime",
+   "Drag",
+   "Rotation",
+   "RotSpeed",
+   "Rate",
+   "curve shapes (key times)",
+   "colour",
+   "LightEmission",
+   "Brightness"
+  ],
+  "note": "U4.3; a gameplay blast uses s = 0.25-0.35 of a showcase finisher (U4.2)"
+ },
+ "unknowns": [
+  {
+   "id": "E14",
+   "question": "Neon swatch",
+   "layers": [
+    "DeepShell",
+    "InkShell",
+    "MidShell",
+    "OuterShell"
+   ],
+   "fallback": "capture a swatch in Candy lighting before shipping the colour"
+  }
+ ],
+ "verify": {
+  "captureAngles": [
+   "sky (bright backdrop)",
+   "dark"
+  ],
+  "librarySheets": [
+   "no capture exists for the source units: capture before the skill ships (section 4.1)"
+  ],
+  "expectedBeats_ms": [
+   0,
+   20,
+   40,
+   60,
+   75,
+   95,
+   115,
+   135,
+   420,
+   480
+  ],
+  "passThresholds": [
+   "U-rule checks of section 1 pass or are waived on every layer",
+   "U4.4: every layer drawn >= 10 studs has Br x peak opacity <= 2.2",
+   "white pixels within the U12.3 white budget for the tier",
+   "UI spacing rule: nothing touches the HUD (gap >= 12 px at 1080p)",
+   "budget.computed passes U12.2"
+  ]
+ },
+ "tiers": {},
+ "referenceTier": "Mythic",
+ "palette": {
+  "Common": {
+   "hue": "#9AA3B8",
+   "dark": "#0B0820",
+   "accent": "#9AA3B8",
+   "emitScale": 1.0,
+   "sizeScale": 1.0
+  },
+  "Rare": {
+   "hue": "#4DA8FF",
+   "dark": "#0B0820",
+   "accent": "#4DA8FF",
+   "emitScale": 1.0,
+   "sizeScale": 1.0
+  },
+  "Epic": {
+   "hue": "#B07CFF",
+   "dark": "#231C57",
+   "accent": "#B07CFF",
+   "emitScale": 1.2,
+   "sizeScale": 1.1
+  },
+  "Legendary": {
+   "hue": "#FF9F1C",
+   "dark": "#5A3300",
+   "accent": "#FFE98A",
+   "emitScale": 1.5,
+   "sizeScale": 1.2
+  },
+  "Mythic": {
+   "hue": "#FF7AB6",
+   "dark": "#231C57",
+   "accent": "#FF5C9E",
+   "emitScale": 1.8,
+   "sizeScale": 1.3
+  },
+  "LegendaryShine": [
+   [
+    0,
+    "#FFE98A"
+   ],
+   [
+    0.5,
+    "#FFC93C"
+   ],
+   [
+    1,
+    "#FF9F1C"
+   ]
+  ],
+  "RarityMythic": [
+   [
+    0,
+    "#FF5C9E"
+   ],
+   [
+    0.25,
+    "#FFC93C"
+   ],
+   [
+    0.5,
+    "#8BE22B"
+   ],
+   [
+    0.75,
+    "#6FD3FF"
+   ],
+   [
+    1,
+    "#B07CFF"
+   ]
+  ],
+  "ink": "#0B0820"
+ },
+ "extra": {
+  "name": "candy_poof",
+  "D": {
+   "value": 11.0,
+   "tag": "Choice: 2.2 H (the Red Explosion size); radius 5.5 clears the dice corners (4.33 from its centre, +0.6 hop offset) by 0.57 and stays inside the altar base radius 5.5, so it never reaches a roller standing at the front"
+  },
+  "mesh": "one own 'poof shell' mesh used 4 times, each copy turned 0/90/180/270 deg about Y so the lumps never line up [Choice; I: reuse rule, p16 swirl copies at 0/90/180]"
+ },
+ "provenance": {
+  "source": "refstudy/props/recipes_all.json",
+  "recipe": "mesh.shell_stack",
+  "variant": "candy",
+  "chapter": "2.29",
+  "family": "mesh",
+  "converted_by": "make_cards.py",
+  "fixes": []
+ },
+ "derived": {
+  "note": "written by fxlint.py (S1.1 item 9); do not edit",
+  "drawn": {
+   "OuterShell": {
+    "size": [
+     11.0,
+     11.0,
+     11.0
+    ],
+    "H": 2.2
+   },
+   "MidShell": {
+    "size": [
+     10.56,
+     10.56,
+     10.56
+    ],
+    "H": 2.112
+   },
+   "DeepShell": {
+    "size": [
+     10.23,
+     10.23,
+     10.23
+    ],
+    "H": 2.046
+   },
+   "InkShell": {
+    "size": [
+     10.12,
+     10.12,
+     10.12
+    ],
+    "H": 2.024
+   }
+  },
+  "movers": {},
+  "planes": {},
+  "fps": {},
+  "hostRatio": {},
+  "zLadder": [],
+  "emitTotals": {}
+ }
+}

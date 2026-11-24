@@ -21,10 +21,10 @@ Everything here spends money or publishes, so every create, update, upload and p
 |---|---|---|
 | UGC accessory, fees, limits, group upload | `roblox-mcp:blender-modeling` | `ugc-items.md` |
 | Classic shirt or pants | — | `ugc-items.md` (classic clothing) |
-| Create or update products, passes, badges | `rbx-open-cloud-usage` (or the `monetize` tool) | `roblox-official-skills.md` |
+| Create or update products, passes, badges | `scripting/references/permissions-and-open-cloud.md` (or the `monetize` tool) | `roblox-official-skills.md` |
 | Receipt handling for a product | the systems lane | `systems.md` |
 | Icon, thumbnails, short video | no dedicated skill: Studio screenshots or Blender renders | project memory (store thumbnail style, icon approval first, no small rates) |
-| Game pass: create or reprice | `monetize` tool / `rbx-open-cloud-usage` | this file |
+| Game pass: create or reprice | `monetize` tool / `scripting/references/permissions-and-open-cloud.md` | this file |
 | Game pass effect (x2, coil, VIP perk) | the systems lane | `systems.md` (ownership: `UserOwnsGamePassAsync` + `PromptGamePassPurchaseFinished`, not ProcessReceipt) |
 | Shop UI | the ui lane | `ui.md` |
 

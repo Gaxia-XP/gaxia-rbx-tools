@@ -1,0 +1,684 @@
+{
+ "schema": "gaxia.vfx.recipe/2",
+ "meta": {
+  "name": "fixed_b2_hatch_poof",
+  "type": "hatch.poof",
+  "kind": "burst",
+  "style": "candy",
+  "job": "reward",
+  "class": "reward",
+  "focal": "HatchPuffs",
+  "viewers": "all",
+  "event": {
+   "name": "HatchPop",
+   "origin": "hatch"
+  },
+  "reduced_motion": "off"
+ },
+ "anchor": {
+  "kind": "follow",
+  "ref": "PetPop",
+  "follows": "PetPop",
+  "scaleFrom": "popScale",
+  "modes": [
+   "above",
+   "lowered",
+   "shrunk",
+   "beside"
+  ],
+  "tag": "[M] ROLL-SPEC 5.2 PetPop"
+ },
+ "camera": {
+  "name": "booth_close"
+ },
+ "host": {
+  "name": "PoofRig",
+  "class": "Part",
+  "size": [
+   0.2,
+   0.2,
+   0.2
+  ],
+  "cframe": {
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rot": [
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  "facing": "camera",
+  "Transparency": 1,
+  "Anchored": true,
+  "CanCollide": false,
+  "CanQuery": false,
+  "CanTouch": false,
+  "CastShadow": false,
+  "weld": "none: an anchored template part (FxPlayer pivots the model)",
+  "where": "ReplicatedStorage.VFX.<effect>.PoofRig",
+  "tag": "[I] judge b2: CFrame.new(anchor) * the camera rotation at fire time"
+ },
+ "attachments": [
+  {
+   "name": "Puff_1",
+   "parent": "PoofRig",
+   "pos": [
+    1.3908,
+    -0.6619,
+    0.0
+   ],
+   "axis": {
+    "Axis": [
+     0.9272,
+     -0.3746,
+     0.0
+    ],
+    "SecondaryAxis": [
+     0.0,
+     0.0,
+     1.0
+    ]
+   },
+   "front": [
+    0.3746,
+    0.9272,
+    -0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "axis_tag": "[I] judge b2: Axis (cos -22, sin -22, 0)",
+   "tag": "[I] judge b2: rim slot"
+  },
+  {
+   "name": "Puff_2",
+   "parent": "PoofRig",
+   "pos": [
+    0.9642,
+    1.0491,
+    0.0
+   ],
+   "axis": {
+    "Axis": [
+     0.6428,
+     0.766,
+     0.0
+    ],
+    "SecondaryAxis": [
+     0.0,
+     0.0,
+     1.0
+    ]
+   },
+   "front": [
+    -0.766,
+    0.6428,
+    0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "axis_tag": "[I] judge b2: Axis (cos 50, sin 50, 0)",
+   "tag": "[I] judge b2: rim slot"
+  },
+  {
+   "name": "Puff_3",
+   "parent": "PoofRig",
+   "pos": [
+    -0.8388,
+    1.1436,
+    0.0
+   ],
+   "axis": {
+    "Axis": [
+     -0.5592,
+     0.829,
+     0.0
+    ],
+    "SecondaryAxis": [
+     0.0,
+     0.0,
+     1.0
+    ]
+   },
+   "front": [
+    -0.829,
+    -0.5592,
+    0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "axis_tag": "[I] judge b2: Axis (cos 124, sin 124, 0)",
+   "tag": "[I] judge b2: rim slot"
+  },
+  {
+   "name": "Puff_4",
+   "parent": "PoofRig",
+   "pos": [
+    -1.4095,
+    -0.613,
+    0.0
+   ],
+   "axis": {
+    "Axis": [
+     -0.9397,
+     -0.342,
+     0.0
+    ],
+    "SecondaryAxis": [
+     0.0,
+     0.0,
+     1.0
+    ]
+   },
+   "front": [
+    0.342,
+    -0.9397,
+    0.0
+   ],
+   "up": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "axis_tag": "[I] judge b2: Axis (cos 200, sin 200, 0)",
+   "tag": "[I] judge b2: rim slot"
+  },
+  {
+   "name": "Tw_1",
+   "parent": "PoofRig",
+   "pos": [
+    0.4,
+    2.26,
+    0.0
+   ],
+   "axis": {
+    "Axis": [
+     1.0,
+     0.0,
+     0.0
+    ],
+    "SecondaryAxis": [
+     0.0,
+     1.0,
+     0.0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[Choice] default axes",
+   "tag": "[I] judge b2: gap slot"
+  },
+  {
+   "name": "Tw_2",
+   "parent": "PoofRig",
+   "pos": [
+    -2.69,
+    1.09,
+    0.0
+   ],
+   "axis": {
+    "Axis": [
+     1.0,
+     0.0,
+     0.0
+    ],
+    "SecondaryAxis": [
+     0.0,
+     1.0,
+     0.0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[Choice] default axes",
+   "tag": "[I] judge b2: gap slot"
+  },
+  {
+   "name": "Tw_3",
+   "parent": "PoofRig",
+   "pos": [
+    3.07,
+    0.43,
+    0.0
+   ],
+   "axis": {
+    "Axis": [
+     1.0,
+     0.0,
+     0.0
+    ],
+    "SecondaryAxis": [
+     0.0,
+     1.0,
+     0.0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[Choice] default axes",
+   "tag": "[I] judge b2: gap slot"
+  }
+ ],
+ "layers": [
+  {
+   "name": "HatchPuffs",
+   "role": "whipped-cream candy clouds",
+   "class": "ParticleEmitter",
+   "parent": [
+    "Puff_1",
+    "Puff_2",
+    "Puff_3",
+    "Puff_4"
+   ],
+   "props": {
+    "Enabled": false,
+    "Rate": 0,
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Right",
+    "Speed": [
+     6.0,
+     6.6
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 0
+    },
+    "Drag": 10,
+    "Acceleration": [
+     0,
+     1.5,
+     0
+    ],
+    "LockedToPart": false,
+    "TimeScale": 1,
+    "VelocityInheritance": 0,
+    "WindAffectsDrag": false,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     -18,
+     18
+    ],
+    "RotSpeed": [
+     -20,
+     20
+    ],
+    "Squash": [
+     [
+      0,
+      0
+     ],
+     [
+      1,
+      0
+     ]
+    ],
+    "Color": "#FFF0D8",
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Brightness": 1,
+    "ZOffset": -1.5,
+    "FlipbookLayout": "Grid4x4",
+    "Lifetime": [
+     0.54,
+     0.66
+    ],
+    "Size": [
+     [
+      0,
+      0.2
+     ],
+     [
+      0.12,
+      2.4
+     ],
+     [
+      0.5,
+      2.3
+     ],
+     [
+      1,
+      1.9
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0
+     ],
+     [
+      0.8,
+      0
+     ],
+     [
+      1,
+      1
+     ]
+    ],
+    "FlipbookMode": "OneShot"
+   },
+   "attributes": {
+    "EmitCount": 1
+   },
+   "fire": {
+    "mode": "burst"
+   },
+   "texture": {
+    "role": "kit.sugar_puff",
+    "kind": "sugar puff pop sheet",
+    "grid": "4x4",
+    "frames": 16
+   },
+   "tag": "[I] judge b2: per-copy EmitCount 1, T 0@0 -> 0@0.8 -> 1@1, colour #FFF0D8",
+   "rank": "hero",
+   "reasons": {
+    "LockedToPart": "the clouds stay where the egg was while the pet pops"
+   }
+  },
+  {
+   "name": "Twinkles",
+   "role": "twinkles",
+   "class": "ParticleEmitter",
+   "parent": [
+    "Tw_1",
+    "Tw_2",
+    "Tw_3"
+   ],
+   "props": {
+    "Enabled": false,
+    "Rate": 0,
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "Speed": [
+     0,
+     0
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 0
+    },
+    "Drag": 0,
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "LockedToPart": true,
+    "TimeScale": 1,
+    "VelocityInheritance": 0,
+    "WindAffectsDrag": false,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     -10,
+     10
+    ],
+    "RotSpeed": [
+     35,
+     60
+    ],
+    "Squash": [
+     [
+      0,
+      0
+     ],
+     [
+      1,
+      0
+     ]
+    ],
+    "Color": "#FFF0D8",
+    "LightEmission": 0.3,
+    "LightInfluence": 0,
+    "Brightness": 1,
+    "ZOffset": 0.5,
+    "FlipbookLayout": "Grid2x2",
+    "Lifetime": [
+     0.2,
+     0.25
+    ],
+    "Size": [
+     [
+      0,
+      0
+     ],
+     [
+      0.2,
+      1.2
+     ],
+     [
+      0.6,
+      1.0
+     ],
+     [
+      1,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0
+     ],
+     [
+      0.7,
+      0
+     ],
+     [
+      1,
+      1
+     ]
+    ],
+    "FlipbookMode": "OneShot"
+   },
+   "attributes": {
+    "EmitCount": 1,
+    "EmitDelay": 0.1
+   },
+   "fire": {
+    "mode": "burst"
+   },
+   "texture": {
+    "role": "kit.x.star_twinkle",
+    "kind": "candy star 2x2 twinkle, played OneShot (the kit's 2x2 star is a static variant set: G13)",
+    "grid": "2x2",
+    "frames": 4
+   },
+   "tag": "[I] judge b2: Lifetime 0.2-0.25 (OneShot 16-20 fps), EmitDelay 0.1 on every copy",
+   "tiers": [
+    "Epic",
+    "Legendary",
+    "Mythic"
+   ],
+   "rank": "support",
+   "reasons": {
+    "EmitCount": "one twinkle per gap of the crown (3 gaps): the pieces are placed, not sprayed"
+   }
+  }
+ ],
+ "firing": {
+  "contract": {
+   "steps": [
+    {
+     "t_ms": 0,
+     "layer": "*",
+     "action": "before the trigger: the template ships every emitter, beam, trail and light Enabled false (the editor preview is off); FxPlayer clones it and never enables a burst layer"
+    },
+    {
+     "t_ms": 0,
+     "layer": "HatchPuffs",
+     "action": "Emit(1) on each copy"
+    },
+    {
+     "t_ms": 100,
+     "layer": "Twinkles",
+     "action": "Emit(1) on each copy"
+    }
+   ],
+   "cleanup_ms": 860
+  }
+ },
+ "scale": {
+  "referenceStuds": 3.5,
+  "reference": "pet height",
+  "s": "popScale",
+  "scaleBy_s": [
+   "Size",
+   "Speed",
+   "Acceleration",
+   "attachment pos"
+  ]
+ },
+ "unknowns": [
+  {
+   "id": "E1",
+   "question": "Drag model: exponential (v0/Drag) or half-life (1.44 v0/Drag)?",
+   "layers": [
+    "HatchPuffs"
+   ],
+   "fallback": "size every mover under both models (U3.3)"
+  },
+  {
+   "id": "E13",
+   "question": "EmissionDirection frame: the attachment's axes or the parent's?",
+   "layers": [
+    "HatchPuffs"
+   ],
+   "fallback": "aim by turning the attachment"
+  },
+  {
+   "id": "E9",
+   "question": "OneShot fps = frames x TimeScale / Lifetime, FlipbookFramerate ignored?",
+   "layers": [
+    "HatchPuffs",
+    "Twinkles"
+   ],
+   "fallback": "keep the library FlipbookFramerate"
+  }
+ ],
+ "verify": {
+  "librarySheets": [
+   "refstudy/props (PROPS chapter 2 sheets)"
+  ],
+  "captureAngles": [
+   "booth_close"
+  ]
+ },
+ "derived": {
+  "note": "written by fxlint.py (S1.1 item 9); do not edit",
+  "drawn": {
+   "HatchPuffs": {
+    "sizePeak": 2.4,
+    "studs1x": 2.4,
+    "studs2x": 4.8,
+    "H1x": 0.48,
+    "H2x": 0.96
+   },
+   "Twinkles": {
+    "sizePeak": 1.2,
+    "studs1x": 1.2,
+    "studs2x": 2.4,
+    "H1x": 0.24,
+    "H2x": 0.48
+   }
+  },
+  "movers": {
+   "HatchPuffs": {
+    "reach_exp": 0.66,
+    "reach_half": 0.952,
+    "t90_exp": 0.23,
+    "t90_half": 0.332,
+    "lifetimeMax": 0.66
+   }
+  },
+  "planes": {},
+  "fps": {
+   "HatchPuffs": [
+    24.242,
+    29.63
+   ],
+   "Twinkles": [
+    16.0,
+    20.0
+   ]
+  },
+  "hostRatio": {},
+  "zLadder": [
+   [
+    0.5,
+    "Twinkles",
+    "glint"
+   ],
+   [
+    -1.5,
+    "HatchPuffs",
+    "puff"
+   ]
+  ],
+  "emitTotals": {
+   "HatchPuffs": {
+    "perCopy": 1,
+    "instances": 4,
+    "total": 4
+   },
+   "Twinkles": {
+    "perCopy": 1,
+    "instances": 3,
+    "total": 3
+   }
+  }
+ },
+ "budget": {
+  "computed": {
+   "Common": {
+    "layers": 1,
+    "burstParticles": 4.0,
+    "liveLoop": 0.0,
+    "cap": 12,
+    "layerMax": 2,
+    "which": "Common moment (U12.2)",
+    "pass": true
+   }
+  }
+ }
+}

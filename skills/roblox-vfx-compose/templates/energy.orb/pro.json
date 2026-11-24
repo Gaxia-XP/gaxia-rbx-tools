@@ -1,0 +1,1065 @@
+{
+ "schema": "gaxia.vfx.recipe/2",
+ "meta": {
+  "name": "energy_orb_pro",
+  "type": "energy.orb",
+  "variant": "pro",
+  "chapter": "2.37",
+  "family": "energy",
+  "kind": "loop",
+  "style": "pro",
+  "job": "ambience",
+  "class": "ambient",
+  "focal": "Fire1",
+  "viewers": "all",
+  "event": {
+   "name": "loop",
+   "origin": "loop"
+  },
+  "reduced_motion": "keep",
+  "tag": "[M]",
+  "use": "a 6.8-stud orb: surface fire and ash, a VelocityPerpendicular circle, specks launched at Speed -40 from the ball surface",
+  "about": "Energy orb: a sphere with fire at its surface and a negative-Speed gather"
+ },
+ "anchor": {
+  "kind": "part",
+  "ref": "Host",
+  "note": "the effect centre (library host part of p02u0042)",
+  "tag": "[I] from the host where"
+ },
+ "camera": {
+  "name": "booth_wide"
+ },
+ "host": {
+  "name": "Host",
+  "class": "Part",
+  "size": [
+   6.8,
+   6.8,
+   6.8
+  ],
+  "Transparency": 0,
+  "Anchored": true,
+  "CanCollide": false,
+  "CanQuery": false,
+  "CanTouch": false,
+  "Massless": true,
+  "CastShadow": false,
+  "Shape": "Ball",
+  "where": "the effect centre (library host part of p02u0042)",
+  "tag": "[M] p02u0042 host",
+  "weld": "none: anchored in the world at `where`",
+  "cframe": {
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ]
+  },
+  "pos_tag": "[Choice] the host is the effect's origin (the anchor)",
+  "facing": "anchor"
+ },
+ "attachments": [
+  {
+   "name": "Main1",
+   "parent": "Host",
+   "pos": [
+    0.0,
+    0.0,
+    -3.4
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[needs Studio read] fallback: identity (Axis +X, SecondaryAxis +Y; Front -Z, Up +Y)",
+   "tag": "[M] p02u0042 Main#1"
+  },
+  {
+   "name": "Main2",
+   "parent": "Host",
+   "pos": [
+    0.0,
+    0.0,
+    -4.646
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[needs Studio read] fallback: identity (Axis +X, SecondaryAxis +Y; Front -Z, Up +Y)",
+   "tag": "[M] p02u0042 Main#2"
+  }
+ ],
+ "layers": [
+  {
+   "name": "Fire1",
+   "role": "fire body",
+   "class": "ParticleEmitter",
+   "texture": {
+    "kind": "own art: a fire body sheet in the library's style (see src)",
+    "grid": "Grid4x4",
+    "frames": 16,
+    "mode": "OneShot",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0.1: normal blend: must read as a solid shape",
+    "toDraw": true,
+    "role": "kit.floss_boil"
+   },
+   "props": {
+    "FlipbookLayout": "Grid4x4",
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": true,
+    "Lifetime": [
+     0.65,
+     0.65
+    ],
+    "Rate": 150,
+    "Speed": [
+     20,
+     20
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 360
+    },
+    "Acceleration": [
+     0,
+     0,
+     200
+    ],
+    "Drag": 1,
+    "Size": [
+     [
+      0,
+      1.845,
+      0
+     ],
+     [
+      0.276,
+      3.398,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#FF350C"
+     ],
+     [
+      1,
+      "#FF350C"
+     ]
+    ],
+    "LightEmission": 0.1,
+    "LightInfluence": 0,
+    "Brightness": 5,
+    "ZOffset": 0.5,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     -360,
+     360
+    ],
+    "RotSpeed": [
+     0,
+     0
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Surface",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "LockedToPart": true,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": true
+   },
+   "attributes": {},
+   "fire": {
+    "mode": "loop"
+   },
+   "placement": {},
+   "from": "p02u0042 Main#1/Fire1",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {},
+   "src": [
+    {
+     "unit": "p02u0042",
+     "path": "Main#1/Fire1",
+     "props": "all"
+    }
+   ],
+   "basis": "copy",
+   "changed": [],
+   "parent": "Main1",
+   "rank": "hero"
+  },
+  {
+   "name": "Ash1",
+   "role": "smoke / ash",
+   "class": "ParticleEmitter",
+   "texture": {
+    "kind": "own art: a smoke / ash sheet in the library's style (see src)",
+    "grid": "Grid4x4",
+    "frames": 16,
+    "mode": "OneShot",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0.1: normal blend: must read as a solid shape",
+    "toDraw": true,
+    "role": "kit.sugar_puff"
+   },
+   "props": {
+    "FlipbookLayout": "Grid4x4",
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": true,
+    "Lifetime": [
+     0.65,
+     0.65
+    ],
+    "Rate": 150,
+    "Speed": [
+     20,
+     20
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 360
+    },
+    "Acceleration": [
+     0,
+     0,
+     200
+    ],
+    "Drag": 1,
+    "Size": [
+     [
+      0,
+      1.845,
+      0
+     ],
+     [
+      0.276,
+      3.398,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#0B0820"
+     ],
+     [
+      1,
+      "#0B0820"
+     ]
+    ],
+    "LightEmission": 0.1,
+    "LightInfluence": 0,
+    "Brightness": 5,
+    "ZOffset": 0.45,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     -360,
+     360
+    ],
+    "RotSpeed": [
+     0,
+     0
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Surface",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "LockedToPart": true,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": true
+   },
+   "attributes": {},
+   "fire": {
+    "mode": "loop"
+   },
+   "placement": {},
+   "from": "p02u0042 Main#1/Ash1",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {},
+   "src": [
+    {
+     "unit": "p02u0042",
+     "path": "Main#1/Ash1",
+     "props": "all"
+    }
+   ],
+   "basis": "copy",
+   "changed": [],
+   "parent": "Main1"
+  },
+  {
+   "name": "Circle",
+   "role": "ring",
+   "class": "ParticleEmitter",
+   "texture": {
+    "kind": "own art: a ring sheet in the library's style (see src)",
+    "grid": "Grid4x4",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0.1: normal blend: must read as a solid shape",
+    "toDraw": true,
+    "role": "kit.frosting_ring",
+    "frames": 16,
+    "mode": "OneShot"
+   },
+   "props": {
+    "FlipbookLayout": "Grid4x4",
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": true,
+    "Lifetime": [
+     1,
+     1
+    ],
+    "Rate": 2,
+    "Speed": [
+     -3,
+     -3
+    ],
+    "SpreadAngle": {
+     "x": 5,
+     "y": 5
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 1,
+    "Size": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      10,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0.201,
+      0,
+      0
+     ],
+     [
+      0.797,
+      0,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#FF350C"
+     ],
+     [
+      1,
+      "#FF350C"
+     ]
+    ],
+    "LightEmission": 0.1,
+    "LightInfluence": 0,
+    "Brightness": 10,
+    "ZOffset": 1,
+    "Orientation": "VelocityPerpendicular",
+    "Rotation": [
+     -360,
+     360
+    ],
+    "RotSpeed": [
+     0,
+     0
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Surface",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Front",
+    "LockedToPart": true,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": true
+   },
+   "attributes": {},
+   "fire": {
+    "mode": "loop"
+   },
+   "placement": {},
+   "from": "p02u0042 Main#2/Circle",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {},
+   "src": [
+    {
+     "unit": "p02u0042",
+     "path": "Main#2/Circle",
+     "props": "all"
+    }
+   ],
+   "basis": "copy",
+   "changed": [
+    {
+     "prop": "Flipbook*",
+     "library": {
+      "FlipbookLayout": "None",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": true
+     },
+     "recipe": {
+      "FlipbookLayout": "Grid4x4",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": true
+     },
+     "kind": "kit",
+     "why": "G13: the kit's kit.frosting_ring is a Grid4x4 sheet (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout"
+    }
+   ],
+   "parent": "Main2",
+   "fixes": [
+    {
+     "prop": "props.Flipbook*",
+     "from": {
+      "FlipbookLayout": "None",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": true
+     },
+     "to": {
+      "FlipbookLayout": "Grid4x4",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": true
+     },
+     "rule": "G13",
+     "why": "G13: the kit's kit.frosting_ring is a Grid4x4 sheet (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout (was: FlipbookLayout None, the texture is a Grid4x4 sheet)"
+    }
+   ]
+  },
+  {
+   "name": "FireSpecs1",
+   "role": "fire body",
+   "class": "ParticleEmitter",
+   "texture": {
+    "kind": "own art: a fire body sheet in the library's style (see src)",
+    "grid": "Grid4x4",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0: normal blend: must read as a solid shape",
+    "toDraw": true,
+    "role": "kit.floss_boil",
+    "frames": 16,
+    "mode": "Loop"
+   },
+   "props": {
+    "FlipbookLayout": "Grid4x4",
+    "FlipbookMode": "Loop",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     0.5,
+     0.75
+    ],
+    "Rate": 125,
+    "Speed": [
+     -40,
+     -40
+    ],
+    "SpreadAngle": {
+     "x": 20,
+     "y": 20
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 1,
+    "Size": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0.257,
+      2.718,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0.293,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#CE390F"
+     ],
+     [
+      1,
+      "#CE390F"
+     ]
+    ],
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Brightness": 5,
+    "ZOffset": 0,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     0,
+     0
+    ],
+    "RotSpeed": [
+     0,
+     0
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Surface",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Front",
+    "LockedToPart": true,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": true
+   },
+   "attributes": {
+    "EmitDelay": 0
+   },
+   "fire": {
+    "mode": "loop"
+   },
+   "placement": {},
+   "from": "p02u0042 FireSpecs1",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {},
+   "src": [
+    {
+     "unit": "p02u0042",
+     "path": "FireSpecs1",
+     "props": "all"
+    }
+   ],
+   "basis": "copy",
+   "changed": [
+    {
+     "prop": "Flipbook*",
+     "library": {
+      "FlipbookLayout": "None",
+      "FlipbookMode": "Loop",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "recipe": {
+      "FlipbookLayout": "Grid4x4",
+      "FlipbookMode": "Loop",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "kind": "kit",
+     "why": "G13: the kit's kit.floss_boil is a Grid4x4 sheet (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout"
+    }
+   ],
+   "parent": "Host",
+   "fixes": [
+    {
+     "prop": "props.Flipbook*",
+     "from": {
+      "FlipbookLayout": "None",
+      "FlipbookMode": "Loop",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "to": {
+      "FlipbookLayout": "Grid4x4",
+      "FlipbookMode": "Loop",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "rule": "G13",
+     "why": "G13: the kit's kit.floss_boil is a Grid4x4 sheet (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout (was: FlipbookLayout None, the texture is a Grid4x4 sheet)"
+    }
+   ]
+  }
+ ],
+ "firing": {
+  "source": {},
+  "contract": {
+   "steps": [
+    {
+     "t_ms": 0,
+     "layer": "*",
+     "action": "before the trigger: set Enabled = false on every burst layer (U10.2)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "Fire1",
+     "action": "Enabled = true (loop, Rate 150)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "Ash1",
+     "action": "Enabled = true (loop, Rate 150)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "Circle",
+     "action": "Enabled = true (loop, Rate 2)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "FireSpecs1",
+     "action": "Enabled = true (loop, Rate 125)"
+    }
+   ],
+   "cleanup_ms": "on stop + 1100",
+   "loop": {
+    "layers": [
+     "Fire1",
+     "Ash1",
+     "Circle",
+     "FireSpecs1"
+    ],
+    "start": "Enabled = true when the state begins (after the preview switch-off)",
+    "stop": "Enabled = false when the state ends; destroy or reset the host 1100 ms later (the longest loop Lifetime + 100 ms)"
+   }
+  }
+ },
+ "beats_ms": [
+  0
+ ],
+ "budget": {
+  "computed": {
+   "all": {
+    "layers": 4,
+    "burstParticles": 0,
+    "liveLoop": 290.8
+   }
+  },
+  "rule": "U12.2 (candy); pro rows are library reference counts"
+ },
+ "scale": {
+  "referenceStuds": 20,
+  "reference": "the largest drawn layer: Circle at 20 studs (2 x peak Size, beam width or mesh size)",
+  "s": "s = target drawn width of Circle / 20",
+  "scaleBy_s": [
+   "Size keys",
+   "Speed",
+   "Acceleration",
+   "attachment and mesh offsets",
+   "mesh Size",
+   "beam Width0/Width1 and CurveSize"
+  ],
+  "fixed": [
+   "Lifetime",
+   "Drag",
+   "Rotation",
+   "RotSpeed",
+   "Rate",
+   "curve shapes (key times)",
+   "colour",
+   "LightEmission",
+   "Brightness"
+  ],
+  "note": "U4.3; a gameplay blast uses s = 0.25-0.35 of a showcase finisher (U4.2)"
+ },
+ "unknowns": [
+  {
+   "id": "E1",
+   "question": "Drag model",
+   "layers": [
+    "Ash1",
+    "Circle",
+    "Fire1",
+    "FireSpecs1"
+   ],
+   "fallback": "size every mover under both models (U3.3)"
+  },
+  {
+   "id": "E9",
+   "question": "OneShot fps",
+   "layers": [
+    "Ash1",
+    "Circle",
+    "Fire1"
+   ],
+   "fallback": "keep the library FlipbookFramerate; fps = frames x TimeScale / Lifetime"
+  },
+  {
+   "id": "E13",
+   "question": "EmissionDirection frame",
+   "layers": [
+    "Circle",
+    "FireSpecs1"
+   ],
+   "fallback": "aim by turning the attachment"
+  },
+  {
+   "id": "E16",
+   "question": "negative Speed on Box Surface",
+   "layers": [
+    "Circle",
+    "FireSpecs1"
+   ],
+   "fallback": "if motes leave through one face, fall back to Size -> 0 at the centre (pro Converge)"
+  },
+  {
+   "id": "E18",
+   "question": "SpreadAngle (180, 180): a full sphere or a half cone?",
+   "layers": [
+    "Ash1",
+    "Fire1"
+   ],
+   "fallback": "use the library pair (360,360 or -360,360)"
+  }
+ ],
+ "verify": {
+  "captureAngles": [
+   "sky (bright backdrop)",
+   "dark"
+  ],
+  "librarySheets": [
+   "booth/pack02_vfx2/p02u0042_ball-01_sheet.png",
+   "booth/pack02_vfx2/p02u0042_ball-01_sky_sheet.png"
+  ],
+  "expectedBeats_ms": [
+   0
+  ],
+  "passThresholds": [
+   "U-rule checks of section 1 pass or are waived on every layer",
+   "U4.4: every layer drawn >= 10 studs has Br x peak opacity <= 2.2"
+  ]
+ },
+ "tiers": {},
+ "placementNotes": [
+  "Built by new_recipes.py straight from the catalog unit p02u0042; captures: pack02_vfx2/p02u0042_ball-01_sheet.png, pack02_vfx2/p02u0042_ball-01_sky_sheet.png"
+ ],
+ "extra": {},
+ "provenance": {
+  "source": "refstudy/props/recipes_all.json",
+  "recipe": "energy.orb",
+  "variant": "pro",
+  "chapter": "2.37",
+  "family": "energy",
+  "converted_by": "make_cards.py",
+  "fixes": [
+   "colours #000000 -> #0B0820 (our ink, never pure black)",
+   "Circle: props.Flipbook* {'FlipbookLayout': 'None', 'FlipbookMode': 'OneShot', 'FlipbookFramerate': [1, 1], 'FlipbookStartRandom': True} -> {'FlipbookLayout': 'Grid4x4', 'FlipbookMode': 'OneShot', 'FlipbookFramerate': [1, 1], 'FlipbookStartRandom': True} (G13)",
+   "FireSpecs1: props.Flipbook* {'FlipbookLayout': 'None', 'FlipbookMode': 'Loop', 'FlipbookFramerate': [1, 1], 'FlipbookStartRandom': False} -> {'FlipbookLayout': 'Grid4x4', 'FlipbookMode': 'Loop', 'FlipbookFramerate': [1, 1], 'FlipbookStartRandom': False} (G13)"
+  ]
+ },
+ "derived": {
+  "note": "written by fxlint.py (S1.1 item 9); do not edit",
+  "drawn": {
+   "Fire1": {
+    "sizePeak": 3.398,
+    "studs1x": 3.398,
+    "studs2x": 6.796,
+    "H1x": 0.68,
+    "H2x": 1.359
+   },
+   "Ash1": {
+    "sizePeak": 3.398,
+    "studs1x": 3.398,
+    "studs2x": 6.796,
+    "H1x": 0.68,
+    "H2x": 1.359
+   },
+   "Circle": {
+    "sizePeak": 10.0,
+    "studs1x": 10.0,
+    "studs2x": 20.0,
+    "H1x": 2.0,
+    "H2x": 4.0
+   },
+   "FireSpecs1": {
+    "sizePeak": 2.718,
+    "studs1x": 2.718,
+    "studs2x": 5.436,
+    "H1x": 0.544,
+    "H2x": 1.087
+   }
+  },
+  "movers": {
+   "Fire1": {
+    "reach_exp": 20.0,
+    "reach_half": 28.854,
+    "t90_exp": 2.303,
+    "t90_half": 3.322,
+    "lifetimeMax": 0.65
+   },
+   "Ash1": {
+    "reach_exp": 20.0,
+    "reach_half": 28.854,
+    "t90_exp": 2.303,
+    "t90_half": 3.322,
+    "lifetimeMax": 0.65
+   }
+  },
+  "planes": {
+   "Circle": {
+    "deg": 77.574,
+    "camera": "booth_wide"
+   }
+  },
+  "fps": {
+   "Fire1": [
+    24.615,
+    24.615
+   ],
+   "Ash1": [
+    24.615,
+    24.615
+   ],
+   "Circle": [
+    16.0,
+    16.0
+   ]
+  },
+  "hostRatio": {
+   "FireSpecs1": 1.251
+  },
+  "zLadder": [
+   [
+    1.0,
+    "Circle",
+    "ring"
+   ],
+   [
+    0.5,
+    "Fire1",
+    "fire"
+   ],
+   [
+    0.45,
+    "Ash1",
+    "puff"
+   ],
+   [
+    0.0,
+    "FireSpecs1",
+    "fire"
+   ]
+  ],
+  "emitTotals": {}
+ }
+}

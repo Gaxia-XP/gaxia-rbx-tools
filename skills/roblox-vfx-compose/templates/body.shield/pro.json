@@ -1,0 +1,984 @@
+{
+ "schema": "gaxia.vfx.recipe/2",
+ "meta": {
+  "name": "body_shield_pro",
+  "type": "body.shield",
+  "variant": "pro",
+  "chapter": "2.13",
+  "family": "body loop",
+  "kind": "loop",
+  "style": "pro",
+  "job": "ambience",
+  "class": "ambient",
+  "focal": "ArcShell",
+  "viewers": "all",
+  "event": {
+   "name": "loop",
+   "origin": "loop"
+  },
+  "reduced_motion": "keep",
+  "tag": "[M]",
+  "use": "",
+  "about": "Force field or shield around the whole character: hairline arcs in random planes plus a camera-facing rim; optional emblem."
+ },
+ "anchor": {
+  "kind": "character",
+  "ref": "character.HumanoidRootPart",
+  "note": "character: centre at HumanoidRootPart + (0, 0, 0); HRP centre 3 studs above the ground",
+  "tag": "[M] R6 rig part (FxPlayer opts.bind)"
+ },
+ "camera": {
+  "name": "booth_wide"
+ },
+ "host": {
+  "name": "HumanoidRootPart",
+  "class": "Part",
+  "size": [
+   2,
+   2,
+   1
+  ],
+  "where": "character: centre at HumanoidRootPart + (0, 0, 0); HRP centre 3 studs above the ground",
+  "tag": "[M] R6 rig (p02u0094, p07u0010)",
+  "weld": "none: the layers go on this existing part and move with it",
+  "existing": true,
+  "cframe": {
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ]
+  },
+  "pos_tag": "[Choice] the host is the effect's origin (the anchor)",
+  "facing": "anchor"
+ },
+ "attachments": [
+  {
+   "name": "Centre",
+   "parent": "HumanoidRootPart",
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[needs Studio read] fallback: identity (Axis +X, SecondaryAxis +Y; Front -Z, Up +Y)",
+   "tag": "[M] p02u0056 / p02u0080 Main at a 1x1x1 host centre, placed at the character's centre [I]"
+  }
+ ],
+ "layers": [
+  {
+   "name": "ArcShell",
+   "role": "shell",
+   "class": "ParticleEmitter",
+   "copies": 1,
+   "parent": "Centre",
+   "texture": {
+    "kind": "hairline arcs (a thin broken circle)",
+    "grid": "Grid4x4",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0.5: additive: draw it white-to-grey on black-transparent, the tint comes from Color",
+    "toDraw": true,
+    "role": "kit.frosting_ring",
+    "frames": 16,
+    "mode": "OneShot"
+   },
+   "props": {
+    "FlipbookLayout": "Grid4x4",
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     1,
+     1
+    ],
+    "Rate": 50,
+    "Speed": [
+     0.01,
+     0.01
+    ],
+    "SpreadAngle": {
+     "x": -360,
+     "y": 360
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 0,
+    "Size": [
+     [
+      0,
+      3,
+      0
+     ],
+     [
+      1,
+      3,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0.5,
+      0,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#6B9966"
+     ],
+     [
+      1,
+      "#6B9966"
+     ]
+    ],
+    "LightEmission": 0.5,
+    "LightInfluence": 0,
+    "Brightness": 10,
+    "ZOffset": 0,
+    "Orientation": "VelocityPerpendicular",
+    "Rotation": [
+     -360,
+     360
+    ],
+    "RotSpeed": [
+     1000,
+     1000
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "LockedToPart": true,
+    "VelocityInheritance": 0,
+    "TimeScale": 0.7,
+    "WindAffectsDrag": false,
+    "Enabled": true
+   },
+   "attributes": {},
+   "fire": {
+    "mode": "loop"
+   },
+   "placement": {},
+   "from": "p02u0056 Main/ForceField1",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [
+    "VelocityPerpendicular + Spread 360 gives every card a random plane: the arcs cover a sphere [M][S]."
+   ],
+   "extra": {},
+   "basis": "copy",
+   "src": [
+    {
+     "unit": "p02u0056",
+     "path": "Main/ForceField1",
+     "props": "all"
+    }
+   ],
+   "changed": [
+    {
+     "prop": "Flipbook*",
+     "library": {
+      "FlipbookLayout": "None",
+      "FlipbookMode": "Loop",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "recipe": {
+      "FlipbookLayout": "Grid4x4",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "kind": "kit",
+     "why": "G13: the kit's kit.frosting_ring is a Grid4x4 sheet (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout"
+    }
+   ],
+   "rank": "hero",
+   "fixes": [
+    {
+     "prop": "props.Flipbook*",
+     "from": {
+      "FlipbookLayout": "None",
+      "FlipbookMode": "Loop",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "to": {
+      "FlipbookLayout": "Grid4x4",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "rule": "G13",
+     "why": "G13: the kit's kit.frosting_ring is a Grid4x4 sheet (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout (was: FlipbookLayout None, the texture is a Grid4x4 sheet)"
+    }
+   ]
+  },
+  {
+   "name": "RimCard",
+   "role": "shell",
+   "class": "ParticleEmitter",
+   "copies": 1,
+   "parent": "Centre",
+   "texture": {
+    "kind": "rim circle facing the camera",
+    "grid": "Grid4x4",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 1: additive: draw it white-to-grey on black-transparent, the tint comes from Color",
+    "toDraw": true,
+    "role": "kit.frosting_ring",
+    "frames": 16,
+    "mode": "OneShot"
+   },
+   "props": {
+    "FlipbookLayout": "Grid4x4",
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     1.5,
+     1.5
+    ],
+    "Rate": 1,
+    "Speed": [
+     0.01,
+     0.01
+    ],
+    "SpreadAngle": {
+     "x": -360,
+     "y": 360
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 0,
+    "Size": [
+     [
+      0,
+      3.1,
+      0
+     ],
+     [
+      1,
+      3.1,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0.5,
+      0,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#6B9966"
+     ],
+     [
+      1,
+      "#6B9966"
+     ]
+    ],
+    "LightEmission": 1,
+    "LightInfluence": 0,
+    "Brightness": 10,
+    "ZOffset": 0,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     -360,
+     360
+    ],
+    "RotSpeed": [
+     -0.5,
+     0.5
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "LockedToPart": true,
+    "VelocityInheritance": 0,
+    "TimeScale": 0.7,
+    "WindAffectsDrag": false,
+    "Enabled": true
+   },
+   "attributes": {},
+   "fire": {
+    "mode": "loop"
+   },
+   "placement": {},
+   "from": "p02u0056 Main/ForceField3",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {},
+   "basis": "copy",
+   "src": [
+    {
+     "unit": "p02u0056",
+     "path": "Main/ForceField3",
+     "props": "all"
+    }
+   ],
+   "changed": [
+    {
+     "prop": "Flipbook*",
+     "library": {
+      "FlipbookLayout": "None",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "recipe": {
+      "FlipbookLayout": "Grid4x4",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "kind": "kit",
+     "why": "G13: the kit's kit.frosting_ring is a Grid4x4 sheet (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout"
+    }
+   ],
+   "fixes": [
+    {
+     "prop": "props.Flipbook*",
+     "from": {
+      "FlipbookLayout": "None",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "to": {
+      "FlipbookLayout": "Grid4x4",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "rule": "G13",
+     "why": "G13: the kit's kit.frosting_ring is a Grid4x4 sheet (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout (was: FlipbookLayout None, the texture is a Grid4x4 sheet)"
+    }
+   ]
+  },
+  {
+   "name": "Emblem",
+   "role": "symbol",
+   "class": "ParticleEmitter",
+   "copies": 1,
+   "parent": "Centre",
+   "texture": {
+    "kind": "shield emblem",
+    "grid": "single image",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 1: additive: draw it white-to-grey on black-transparent, the tint comes from Color",
+    "toDraw": true,
+    "role": "kit.heart_sticker"
+   },
+   "props": {
+    "FlipbookLayout": "None",
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     1,
+     1
+    ],
+    "Rate": 1.5,
+    "Speed": [
+     0.001,
+     0.001
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 0
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 0,
+    "Size": [
+     [
+      0,
+      3,
+      0
+     ],
+     [
+      1,
+      3,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0.195,
+      0,
+      0
+     ],
+     [
+      0.699,
+      0,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#8B83FF"
+     ],
+     [
+      1,
+      "#8B83FF"
+     ]
+    ],
+    "LightEmission": 1,
+    "LightInfluence": 0,
+    "Brightness": 5,
+    "ZOffset": 1,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     -5,
+     5
+    ],
+    "RotSpeed": [
+     0,
+     0
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "LockedToPart": true,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": true
+   },
+   "attributes": {},
+   "fire": {
+    "mode": "loop"
+   },
+   "placement": {},
+   "from": "p02u0080 Main/ParticleEmitter#1",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {},
+   "basis": "copy",
+   "src": [
+    {
+     "unit": "p02u0080",
+     "path": "Main/ParticleEmitter#1",
+     "props": "all"
+    }
+   ],
+   "changed": []
+  },
+  {
+   "name": "Bubble",
+   "role": "shell",
+   "class": "ParticleEmitter",
+   "copies": 1,
+   "parent": "Centre",
+   "texture": {
+    "kind": "bubble",
+    "grid": "single image",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 1: additive: draw it white-to-grey on black-transparent, the tint comes from Color",
+    "toDraw": true,
+    "role": "kit.x.bubble_pop"
+   },
+   "props": {
+    "FlipbookLayout": "None",
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     1,
+     1
+    ],
+    "Rate": 1.5,
+    "Speed": [
+     0.001,
+     0.001
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 0
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 0,
+    "Size": [
+     [
+      0,
+      2.184,
+      0
+     ],
+     [
+      1,
+      5.874,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0.498,
+      0,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#8B83FF"
+     ],
+     [
+      1,
+      "#8B83FF"
+     ]
+    ],
+    "LightEmission": 1,
+    "LightInfluence": 0,
+    "Brightness": 5,
+    "ZOffset": 0,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     -5,
+     5
+    ],
+    "RotSpeed": [
+     0,
+     0
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "LockedToPart": true,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": true
+   },
+   "attributes": {},
+   "fire": {
+    "mode": "loop"
+   },
+   "placement": {},
+   "from": "p02u0080 Main/ParticleEmitter#2",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {},
+   "basis": "copy",
+   "src": [
+    {
+     "unit": "p02u0080",
+     "path": "Main/ParticleEmitter#2",
+     "props": "all"
+    }
+   ],
+   "changed": []
+  }
+ ],
+ "firing": {
+  "source": {
+   "loop": "all layers, no attributes [M]"
+  },
+  "contract": {
+   "steps": [
+    {
+     "t_ms": 0,
+     "layer": "*",
+     "action": "before the trigger: set Enabled = false on every burst layer (U10.2)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "ArcShell",
+     "action": "Enabled = true (loop, Rate 50)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "RimCard",
+     "action": "Enabled = true (loop, Rate 1)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "Emblem",
+     "action": "Enabled = true (loop, Rate 1.5)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "Bubble",
+     "action": "Enabled = true (loop, Rate 1.5)"
+    }
+   ],
+   "cleanup_ms": "on stop + 1600",
+   "loop": {
+    "layers": [
+     "ArcShell",
+     "RimCard",
+     "Emblem",
+     "Bubble"
+    ],
+    "start": "Enabled = true when the state begins (after the preview switch-off)",
+    "stop": "Enabled = false when the state ends; destroy or reset the host 1600 ms later (the longest loop Lifetime + 100 ms)"
+   }
+  }
+ },
+ "beats_ms": [
+  0
+ ],
+ "budget": {
+  "firstStudy": {
+   "budget_live": 54.5
+  },
+  "firstStudyNote": "the first study's hand counts; `computed` replaces them (critic P2-4)",
+  "computed": {
+   "all": {
+    "layers": 4,
+    "burstParticles": 0,
+    "liveLoop": 54.5
+   }
+  },
+  "rule": "U12.2 (candy); pro rows are library reference counts"
+ },
+ "scale": {
+  "referenceStuds": 5.0,
+  "reference": "the R6 character (H = 5 studs); the largest layer, Bubble, draws 11.748 studs",
+  "s": "s = target character height / 5",
+  "scaleBy_s": [
+   "Size keys",
+   "Speed",
+   "Acceleration",
+   "attachment and mesh offsets",
+   "mesh Size",
+   "beam Width0/Width1 and CurveSize"
+  ],
+  "fixed": [
+   "Lifetime",
+   "Drag",
+   "Rotation",
+   "RotSpeed",
+   "Rate",
+   "curve shapes (key times)",
+   "colour",
+   "LightEmission",
+   "Brightness"
+  ],
+  "note": "U4.3; a gameplay blast uses s = 0.25-0.35 of a showcase finisher (U4.2)"
+ },
+ "unknowns": [
+  {
+   "id": "E8",
+   "question": "TimeScale and Rate",
+   "layers": [
+    "ArcShell",
+    "RimCard"
+   ],
+   "fallback": "treat TimeScale as slowing motion and life only"
+  },
+  {
+   "id": "E18",
+   "question": "SpreadAngle (180, 180): a full sphere or a half cone?",
+   "layers": [
+    "ArcShell",
+    "RimCard"
+   ],
+   "fallback": "use the library pair (360,360 or -360,360)"
+  },
+  {
+   "id": "E9",
+   "question": "OneShot fps = frames x TimeScale / Lifetime, FlipbookFramerate ignored?",
+   "layers": [
+    "ArcShell",
+    "RimCard"
+   ],
+   "fallback": "set FlipbookFramerate to frames x TimeScale / Lifetime (30 at most): both readings then play alike (U10.5)"
+  }
+ ],
+ "verify": {
+  "captureAngles": [
+   "sky (bright backdrop)",
+   "dark",
+   "as-placed on a character"
+  ],
+  "librarySheets": [
+   "booth/pack02_vfx2/p02u0056_forcefield-01_sheet.png",
+   "booth/pack02_vfx2/p02u0056_forcefield-01_sky_sheet.png",
+   "booth/pack02_vfx2/p02u0080_shield-01_sheet.png",
+   "booth/pack02_vfx2/p02u0080_shield-01_sky_sheet.png"
+  ],
+  "expectedBeats_ms": [
+   0
+  ],
+  "passThresholds": [
+   "U-rule checks of section 1 pass or are waived on every layer",
+   "U4.4: every layer drawn >= 10 studs has Br x peak opacity <= 2.2",
+   "body cover <= 5% of the character's pixels on the as-placed capture (U5.4)"
+  ]
+ },
+ "tiers": {},
+ "extra": {
+  "base_units": [
+   "VFX2/Anime/ForceField-01 (p02u0056)",
+   "VFX2/Anime/Shield-01 (p02u0080)"
+  ]
+ },
+ "provenance": {
+  "source": "refstudy/props/recipes_all.json",
+  "recipe": "body.shield",
+  "variant": "pro",
+  "chapter": "2.13",
+  "family": "body loop",
+  "converted_by": "make_cards.py",
+  "fixes": [
+   "ArcShell: props.Flipbook* {'FlipbookLayout': 'None', 'FlipbookMode': 'Loop', 'FlipbookFramerate': [1, 1], 'FlipbookStartRandom': False} -> {'FlipbookLayout': 'Grid4x4', 'FlipbookMode': 'OneShot', 'FlipbookFramerate': [1, 1], 'FlipbookStartRandom': False} (G13)",
+   "RimCard: props.Flipbook* {'FlipbookLayout': 'None', 'FlipbookMode': 'OneShot', 'FlipbookFramerate': [1, 1], 'FlipbookStartRandom': False} -> {'FlipbookLayout': 'Grid4x4', 'FlipbookMode': 'OneShot', 'FlipbookFramerate': [1, 1], 'FlipbookStartRandom': False} (G13)"
+  ]
+ },
+ "derived": {
+  "note": "written by fxlint.py (S1.1 item 9); do not edit",
+  "drawn": {
+   "ArcShell": {
+    "sizePeak": 3.0,
+    "studs1x": 3.0,
+    "studs2x": 6.0,
+    "H1x": 0.6,
+    "H2x": 1.2
+   },
+   "RimCard": {
+    "sizePeak": 3.1,
+    "studs1x": 3.1,
+    "studs2x": 6.2,
+    "H1x": 0.62,
+    "H2x": 1.24
+   },
+   "Emblem": {
+    "sizePeak": 3.0,
+    "studs1x": 3.0,
+    "studs2x": 6.0,
+    "H1x": 0.6,
+    "H2x": 1.2
+   },
+   "Bubble": {
+    "sizePeak": 5.874,
+    "studs1x": 5.874,
+    "studs2x": 11.748,
+    "H1x": 1.175,
+    "H2x": 2.35
+   }
+  },
+  "movers": {},
+  "planes": {},
+  "fps": {
+   "ArcShell": [
+    11.2,
+    11.2
+   ],
+   "RimCard": [
+    7.467,
+    7.467
+   ]
+  },
+  "hostRatio": {},
+  "zLadder": [
+   [
+    1.0,
+    "Emblem",
+    "symbol"
+   ],
+   [
+    0.0,
+    "ArcShell",
+    "body"
+   ],
+   [
+    0.0,
+    "Bubble",
+    "body"
+   ],
+   [
+    0.0,
+    "RimCard",
+    "body"
+   ]
+  ],
+  "emitTotals": {}
+ }
+}

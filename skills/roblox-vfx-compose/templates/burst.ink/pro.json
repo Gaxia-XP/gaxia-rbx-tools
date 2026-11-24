@@ -1,0 +1,1668 @@
+{
+ "schema": "gaxia.vfx.recipe/2",
+ "meta": {
+  "name": "burst_ink_pro",
+  "type": "burst.ink",
+  "variant": "pro",
+  "chapter": "2.5",
+  "family": "burst",
+  "kind": "burst",
+  "style": "pro",
+  "job": "feedback",
+  "class": "feedback",
+  "focal": "SlashColour",
+  "viewers": "all",
+  "event": {
+   "name": "trigger",
+   "origin": "trigger"
+  },
+  "reduced_motion": "hero_only",
+  "tag": "[M]",
+  "use": "",
+  "about": "Anime impact frame / black flash: full-opacity dark slash cards for 0.05-0.2 s, dark and coloured speck sprays that stop hard, wind sheets that appear late, a follow-through group 10 studs ahead at +50 ms."
+ },
+ "anchor": {
+  "kind": "part",
+  "ref": "Ball",
+  "note": "the contact point, turned so -Z points along the strike [I]",
+  "tag": "[I] from the host where"
+ },
+ "camera": {
+  "name": "booth_wide"
+ },
+ "host": {
+  "name": "Ball",
+  "class": "Part",
+  "size": [
+   4.0,
+   4.0,
+   4.0
+  ],
+  "Transparency": 1,
+  "Anchored": true,
+  "CanCollide": false,
+  "CanQuery": false,
+  "CanTouch": false,
+  "Massless": true,
+  "CastShadow": false,
+  "Shape": "Block",
+  "where": "the contact point, turned so -Z points along the strike [I]",
+  "tag": "[M] p11u0001 Ball 4x4x4 host",
+  "weld": "none: anchored in the world at `where`",
+  "cframe": {
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ]
+  },
+  "pos_tag": "[Choice] the host is the effect's origin (the anchor)",
+  "facing": "anchor"
+ },
+ "attachments": [
+  {
+   "name": "Impact",
+   "parent": "Ball",
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[needs Studio read] fallback: identity (Axis +X, SecondaryAxis +Y; Front -Z, Up +Y)",
+   "tag": "[M] p11u0001 AttachmentLeftHorizontal1",
+   "note": "Ball holds three more complete impact sets on their own attachments (RightHorizontal2 at (0, 0, -10.143) with EmitDelay 0.05 on every layer; LeftVertical1 at (-5.593, 0, -0.117); RightVertical2 at (6.113, 0, -0.074)); this recipe copies the LeftHorizontal1 set only [M]"
+  }
+ ],
+ "layers": [
+  {
+   "name": "SlashDark",
+   "role": "slash card",
+   "class": "ParticleEmitter",
+   "parent": "Impact",
+   "texture": {
+    "kind": "crescent slash stroke, 4x4 OneShot",
+    "grid": "Grid4x4",
+    "frames": 16,
+    "mode": "OneShot",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE -2: normal blend: must read as a solid shape",
+    "toDraw": true,
+    "role": "kit.ribbon_swoosh"
+   },
+   "props": {
+    "FlipbookLayout": "Grid4x4",
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     2,
+     2
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     0.05,
+     0.185
+    ],
+    "Rate": 40,
+    "Speed": [
+     0.002,
+     0.002
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 0
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 0,
+    "Size": [
+     [
+      0,
+      14,
+      0
+     ],
+     [
+      1,
+      14,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#0B0820"
+     ],
+     [
+      1,
+      "#0B0820"
+     ]
+    ],
+    "LightEmission": -2,
+    "LightInfluence": 0,
+    "Brightness": 15,
+    "ZOffset": 0.9,
+    "Orientation": "VelocityPerpendicular",
+    "Rotation": [
+     155,
+     155
+    ],
+    "RotSpeed": [
+     0,
+     0
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Inward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "LockedToPart": false,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": false
+   },
+   "attributes": {
+    "EmitDelay": 0,
+    "EmitCount": 2,
+    "EmitDuration": 0
+   },
+   "fire": {
+    "mode": "burst"
+   },
+   "placement": {},
+   "from": "p11u0001 AttachmentLeftHorizontal1/Bottom layer black slash(3)#2",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {},
+   "basis": "copy",
+   "src": [
+    {
+     "unit": "p11u0001",
+     "path": "AttachmentLeftHorizontal1/Bottom layer black slash(3)#2",
+     "props": "all"
+    }
+   ],
+   "changed": []
+  },
+  {
+   "name": "SlashColour",
+   "role": "slash card",
+   "class": "ParticleEmitter",
+   "parent": "Impact",
+   "texture": {
+    "kind": "crescent slash stroke, 4x4 OneShot",
+    "grid": "Grid4x4",
+    "frames": 16,
+    "mode": "OneShot",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0: normal blend: must read as a solid shape",
+    "toDraw": true,
+    "role": "kit.ribbon_swoosh"
+   },
+   "props": {
+    "FlipbookLayout": "Grid4x4",
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     2,
+     2
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     0.185,
+     0.185
+    ],
+    "Rate": 40,
+    "Speed": [
+     0.002,
+     0.002
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 0
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 0,
+    "Size": [
+     [
+      0,
+      20,
+      0
+     ],
+     [
+      1,
+      20,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      -0.35,
+      0
+     ],
+     [
+      1,
+      -0.35,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#59429E"
+     ],
+     [
+      1,
+      "#1E319E"
+     ]
+    ],
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Brightness": 15,
+    "ZOffset": 1,
+    "Orientation": "VelocityPerpendicular",
+    "Rotation": [
+     166,
+     166
+    ],
+    "RotSpeed": [
+     310,
+     310
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Inward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "LockedToPart": false,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": false
+   },
+   "attributes": {
+    "EmitDelay": 0,
+    "EmitCount": 2,
+    "EmitDuration": 0
+   },
+   "fire": {
+    "mode": "burst"
+   },
+   "placement": {},
+   "from": "p11u0001 AttachmentLeftHorizontal1/s",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {},
+   "basis": "copy",
+   "src": [
+    {
+     "unit": "p11u0001",
+     "path": "AttachmentLeftHorizontal1/s",
+     "props": "all"
+    }
+   ],
+   "changed": [],
+   "rank": "hero"
+  },
+  {
+   "name": "SpinRing",
+   "role": "ring (flat card)",
+   "class": "ParticleEmitter",
+   "parent": "Impact",
+   "texture": {
+    "kind": "broken ring, no flipbook",
+    "grid": "Grid4x4",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0: normal blend: must read as a solid shape",
+    "toDraw": true,
+    "role": "kit.frosting_ring",
+    "frames": 16,
+    "mode": "OneShot"
+   },
+   "props": {
+    "FlipbookLayout": "Grid4x4",
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     2,
+     2
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     0.225,
+     0.225
+    ],
+    "Rate": 40,
+    "Speed": [
+     0.002,
+     0.002
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 0
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 0,
+    "Size": [
+     [
+      0,
+      11.5,
+      0
+     ],
+     [
+      1,
+      11.5,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0.179,
+      0.456,
+      0
+     ],
+     [
+      0.649,
+      0.475,
+      0
+     ],
+     [
+      0.732,
+      0.775,
+      0
+     ],
+     [
+      0.796,
+      0.906,
+      0
+     ],
+     [
+      0.858,
+      0.962,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#0B0820"
+     ],
+     [
+      1,
+      "#0B0820"
+     ]
+    ],
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Brightness": 20,
+    "ZOffset": 0,
+    "Orientation": "VelocityPerpendicular",
+    "Rotation": [
+     -15,
+     -15
+    ],
+    "RotSpeed": [
+     -800,
+     -800
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Inward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "LockedToPart": false,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": false
+   },
+   "attributes": {
+    "EmitDelay": 0,
+    "EmitCount": 2
+   },
+   "fire": {
+    "mode": "burst"
+   },
+   "placement": {},
+   "from": "p11u0001 AttachmentLeftHorizontal1/f",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {},
+   "basis": "copy",
+   "src": [
+    {
+     "unit": "p11u0001",
+     "path": "AttachmentLeftHorizontal1/f",
+     "props": "all"
+    }
+   ],
+   "changed": [
+    {
+     "prop": "Flipbook*",
+     "library": {
+      "FlipbookLayout": "None",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       2,
+       2
+      ],
+      "FlipbookStartRandom": false
+     },
+     "recipe": {
+      "FlipbookLayout": "Grid4x4",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       2,
+       2
+      ],
+      "FlipbookStartRandom": false
+     },
+     "kind": "kit",
+     "why": "G13: the kit's kit.frosting_ring is a Grid4x4 sheet (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout"
+    }
+   ],
+   "fixes": [
+    {
+     "prop": "props.Flipbook*",
+     "from": {
+      "FlipbookLayout": "None",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       2,
+       2
+      ],
+      "FlipbookStartRandom": false
+     },
+     "to": {
+      "FlipbookLayout": "Grid4x4",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       2,
+       2
+      ],
+      "FlipbookStartRandom": false
+     },
+     "rule": "G13",
+     "why": "G13: the kit's kit.frosting_ring is a Grid4x4 sheet (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout (was: FlipbookLayout None, the texture is a Grid4x4 sheet)"
+    }
+   ]
+  },
+  {
+   "name": "SprayDark",
+   "role": "speck",
+   "class": "ParticleEmitter",
+   "parent": "Impact",
+   "texture": {
+    "kind": "sharp dot",
+    "grid": "single image",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0.5: additive: draw it white-to-grey on black-transparent, the tint comes from Color",
+    "toDraw": true,
+    "role": "kit.sugar_dot"
+   },
+   "props": {
+    "FlipbookLayout": "None",
+    "FlipbookMode": "Loop",
+    "FlipbookFramerate": [
+     2,
+     2
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     0.1,
+     0.6
+    ],
+    "Rate": 240,
+    "Speed": [
+     110,
+     190
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 180
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 18,
+    "Size": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0.082,
+      1,
+      1
+     ],
+     [
+      0.691,
+      0.5,
+      0.294
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#010208"
+     ],
+     [
+      1,
+      "#010208"
+     ]
+    ],
+    "LightEmission": 0.5,
+    "LightInfluence": 0,
+    "Brightness": 14,
+    "ZOffset": 0,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     -360,
+     360
+    ],
+    "RotSpeed": [
+     -100,
+     100
+    ],
+    "Shape": "Disc",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 0,
+    "EmissionDirection": "Left",
+    "LockedToPart": false,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": false
+   },
+   "attributes": {
+    "EmitDelay": 0,
+    "EmitCount": 25
+   },
+   "fire": {
+    "mode": "burst"
+   },
+   "placement": {},
+   "from": "p11u0001 AttachmentLeftHorizontal1/Particle_52#1",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {},
+   "basis": "copy",
+   "src": [
+    {
+     "unit": "p11u0001",
+     "path": "AttachmentLeftHorizontal1/Particle_52#1",
+     "props": "all"
+    }
+   ],
+   "changed": []
+  },
+  {
+   "name": "SprayColour",
+   "role": "speck",
+   "class": "ParticleEmitter",
+   "parent": "Impact",
+   "texture": {
+    "kind": "sharp dot",
+    "grid": "single image",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 1: additive: draw it white-to-grey on black-transparent, the tint comes from Color",
+    "toDraw": true,
+    "role": "kit.sugar_dot"
+   },
+   "props": {
+    "FlipbookLayout": "None",
+    "FlipbookMode": "Loop",
+    "FlipbookFramerate": [
+     2,
+     2
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     0.1,
+     0.6
+    ],
+    "Rate": 240,
+    "Speed": [
+     110,
+     190
+    ],
+    "SpreadAngle": {
+     "x": 15,
+     "y": 180
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 18,
+    "Size": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0.082,
+      1,
+      1
+     ],
+     [
+      0.691,
+      0.5,
+      0.294
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#59429E"
+     ],
+     [
+      1,
+      "#59429E"
+     ]
+    ],
+    "LightEmission": 1,
+    "LightInfluence": 0,
+    "Brightness": 15,
+    "ZOffset": 0,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     -360,
+     360
+    ],
+    "RotSpeed": [
+     -100,
+     100
+    ],
+    "Shape": "Disc",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 0,
+    "EmissionDirection": "Left",
+    "LockedToPart": false,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": false
+   },
+   "attributes": {
+    "EmitDelay": 0,
+    "EmitCount": 5
+   },
+   "fire": {
+    "mode": "burst"
+   },
+   "placement": {},
+   "from": "p11u0001 AttachmentLeftHorizontal1/Particle_5#2",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {},
+   "basis": "copy",
+   "src": [
+    {
+     "unit": "p11u0001",
+     "path": "AttachmentLeftHorizontal1/Particle_5#2",
+     "props": "all"
+    }
+   ],
+   "changed": []
+  },
+  {
+   "name": "WindLate",
+   "role": "wind sheet",
+   "class": "ParticleEmitter",
+   "parent": "Impact",
+   "texture": {
+    "kind": "radial speed-line disc",
+    "grid": "single image",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE -2: normal blend: must read as a solid shape",
+    "toDraw": true,
+    "role": "kit.sugar_streak"
+   },
+   "props": {
+    "FlipbookLayout": "None",
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     46.052,
+     46.052
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     0.1,
+     0.375
+    ],
+    "Rate": 13.805,
+    "Speed": [
+     0.002,
+     0.002
+    ],
+    "SpreadAngle": {
+     "x": 15,
+     "y": 15
+    },
+    "Acceleration": [
+     0,
+     0.004,
+     0
+    ],
+    "Drag": 0,
+    "Size": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0.367,
+      12.255,
+      0
+     ],
+     [
+      1,
+      18.72,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0.295,
+      1,
+      0
+     ],
+     [
+      0.545,
+      0,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#060E1E"
+     ],
+     [
+      1,
+      "#060E1E"
+     ]
+    ],
+    "LightEmission": -2,
+    "LightInfluence": 0,
+    "Brightness": 15,
+    "ZOffset": 2,
+    "Orientation": "VelocityPerpendicular",
+    "Rotation": [
+     -360,
+     360
+    ],
+    "RotSpeed": [
+     180,
+     180
+    ],
+    "Shape": "Disc",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 0,
+    "EmissionDirection": "Top",
+    "LockedToPart": false,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": false
+   },
+   "attributes": {
+    "EmitDelay": 0.003,
+    "EmitCount": 3,
+    "EmitDuration": 0
+   },
+   "fire": {
+    "mode": "burst"
+   },
+   "placement": {},
+   "from": "p11u0001 AttachmentLeftHorizontal1/winds#4",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {},
+   "basis": "copy",
+   "src": [
+    {
+     "unit": "p11u0001",
+     "path": "AttachmentLeftHorizontal1/winds#4",
+     "props": "all"
+    }
+   ],
+   "changed": []
+  },
+  {
+   "name": "SmokeBurst",
+   "role": "smoke",
+   "class": "ParticleEmitter",
+   "parent": "Impact",
+   "texture": {
+    "kind": "puff sheet 8x8 OneShot",
+    "grid": "Grid4x4",
+    "frames": 16,
+    "mode": "OneShot",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0: normal blend: must read as a solid shape",
+    "toDraw": true,
+    "role": "kit.sugar_puff"
+   },
+   "props": {
+    "FlipbookLayout": "Grid4x4",
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     2,
+     2
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     0.1,
+     0.6
+    ],
+    "Rate": 240,
+    "Speed": [
+     110,
+     190
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 180
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 18,
+    "Size": [
+     [
+      0,
+      6,
+      0
+     ],
+     [
+      1,
+      6,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0.4,
+      0
+     ],
+     [
+      1,
+      0.4,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#0B0820"
+     ],
+     [
+      1,
+      "#0B0820"
+     ]
+    ],
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Brightness": 5,
+    "ZOffset": -1,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     -360,
+     360
+    ],
+    "RotSpeed": [
+     -100,
+     100
+    ],
+    "Shape": "Disc",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 0,
+    "EmissionDirection": "Left",
+    "LockedToPart": false,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": false
+   },
+   "attributes": {
+    "EmitDelay": 0,
+    "EmitCount": 25
+   },
+   "fire": {
+    "mode": "burst"
+   },
+   "placement": {},
+   "from": "p11u0001 AttachmentLeftHorizontal1/smoke",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {},
+   "basis": "copy",
+   "src": [
+    {
+     "unit": "p11u0001",
+     "path": "AttachmentLeftHorizontal1/smoke",
+     "props": "all"
+    }
+   ],
+   "changed": [
+    {
+     "prop": "Flipbook*",
+     "library": {
+      "FlipbookLayout": "Grid8x8",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       2,
+       2
+      ],
+      "FlipbookStartRandom": false
+     },
+     "recipe": {
+      "FlipbookLayout": "Grid4x4",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       2,
+       2
+      ],
+      "FlipbookStartRandom": false
+     },
+     "kind": "kit",
+     "why": "G13: the kit's kit.sugar_puff is a Grid4x4 sheet (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout"
+    }
+   ],
+   "fixes": [
+    {
+     "prop": "props.Flipbook*",
+     "from": {
+      "FlipbookLayout": "Grid8x8",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       2,
+       2
+      ],
+      "FlipbookStartRandom": false
+     },
+     "to": {
+      "FlipbookLayout": "Grid4x4",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       2,
+       2
+      ],
+      "FlipbookStartRandom": false
+     },
+     "rule": "G13",
+     "why": "G13: the kit's kit.sugar_puff is a Grid4x4 sheet (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout (was: FlipbookLayout Grid8x8, the texture is a Grid4x4 sheet)"
+    }
+   ]
+  }
+ ],
+ "firing": {
+  "source": {
+   "summary": "Emit(EC) per layer after EmitDelay (0 / 0.003 / 0.05); EmitDuration 0.2 opens 3 layers for 0.2 s; a script hit-stop (TimeScale_Duration 0.044-0.1) is used by p10u0001 [M]"
+  },
+  "contract": {
+   "steps": [
+    {
+     "t_ms": 0,
+     "layer": "*",
+     "action": "before the trigger: set Enabled = false on every burst layer (U10.2)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "SlashDark",
+     "action": "Emit(2)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "SlashColour",
+     "action": "Emit(2)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "SpinRing",
+     "action": "Emit(2)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "SprayDark",
+     "action": "Emit(25)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "SprayColour",
+     "action": "Emit(5)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "SmokeBurst",
+     "action": "Emit(25)"
+    },
+    {
+     "t_ms": 3,
+     "layer": "WindLate",
+     "action": "Emit(3)"
+    }
+   ],
+   "cleanup_ms": 700
+  }
+ },
+ "beats_ms": [
+  0,
+  3
+ ],
+ "budget": {
+  "computed": {
+   "all": {
+    "layers": 7,
+    "burstParticles": 64,
+    "liveLoop": 0.0
+   }
+  },
+  "rule": "U12.2 (candy); pro rows are library reference counts"
+ },
+ "scale": {
+  "referenceStuds": 40,
+  "reference": "the largest drawn layer: SlashColour at 40 studs (2 x peak Size, beam width or mesh size)",
+  "s": "s = target drawn width of SlashColour / 40",
+  "scaleBy_s": [
+   "Size keys",
+   "Speed",
+   "Acceleration",
+   "attachment and mesh offsets",
+   "mesh Size",
+   "beam Width0/Width1 and CurveSize"
+  ],
+  "fixed": [
+   "Lifetime",
+   "Drag",
+   "Rotation",
+   "RotSpeed",
+   "Rate",
+   "curve shapes (key times)",
+   "colour",
+   "LightEmission",
+   "Brightness"
+  ],
+  "note": "U4.3; a gameplay blast uses s = 0.25-0.35 of a showcase finisher (U4.2)"
+ },
+ "unknowns": [
+  {
+   "id": "E1",
+   "question": "Drag model",
+   "layers": [
+    "SmokeBurst",
+    "SprayColour",
+    "SprayDark"
+   ],
+   "fallback": "size every mover under both models (U3.3)"
+  },
+  {
+   "id": "E3",
+   "question": "Shape on an Attachment",
+   "layers": [
+    "SmokeBurst",
+    "SprayColour",
+    "SprayDark",
+    "WindLate"
+   ],
+   "fallback": "if Shape is ignored, the layer emits from the point: accept, or re-host on a Part"
+  },
+  {
+   "id": "E5",
+   "question": "Squash axis and scale",
+   "layers": [
+    "SlashColour"
+   ],
+   "fallback": "keep the library keys"
+  },
+  {
+   "id": "E7",
+   "question": "negative LightEmission on bright skies",
+   "layers": [
+    "SlashDark",
+    "WindLate"
+   ],
+   "fallback": "pro: keep the library value; Candy bans it"
+  },
+  {
+   "id": "E9",
+   "question": "OneShot fps",
+   "layers": [
+    "SlashColour",
+    "SlashDark",
+    "SmokeBurst",
+    "SpinRing"
+   ],
+   "fallback": "keep the library FlipbookFramerate; fps = frames x TimeScale / Lifetime"
+  },
+  {
+   "id": "E13",
+   "question": "EmissionDirection frame",
+   "layers": [
+    "SmokeBurst",
+    "SprayColour",
+    "SprayDark"
+   ],
+   "fallback": "aim by turning the attachment"
+  },
+  {
+   "id": "E17",
+   "question": "Inward on an Attachment",
+   "layers": [
+    "SlashColour",
+    "SlashDark",
+    "SpinRing"
+   ],
+   "fallback": "treat as a point burst with a tiny spread"
+  },
+  {
+   "id": "E18",
+   "question": "SpreadAngle (180, 180): a full sphere or a half cone?",
+   "layers": [
+    "SmokeBurst",
+    "SprayColour",
+    "SprayDark"
+   ],
+   "fallback": "use the library pair (360,360 or -360,360)"
+  }
+ ],
+ "verify": {
+  "captureAngles": [
+   "sky (bright backdrop)",
+   "dark"
+  ],
+  "librarySheets": [
+   "booth/pack11_ball/p11u0001_ball__auraat_sheet.png",
+   "booth/pack11_ball/p11u0001_ball__auraat_wide_sheet.png",
+   "booth/pack11_ball/p11u0001_ball__auraat_sky_sheet.png",
+   "booth/pack11_ball/p11u0001_ball_asplaced_sheet.png"
+  ],
+  "expectedBeats_ms": [
+   0,
+   3
+  ],
+  "passThresholds": [
+   "U-rule checks of section 1 pass or are waived on every layer",
+   "U4.4: every layer drawn >= 10 studs has Br x peak opacity <= 2.2"
+  ]
+ },
+ "tiers": {},
+ "extra": {
+  "group2_rule": "the follow-through attachment repeats the set with ~15 layers instead of 20, ShapeInOut InAndOut and Speed from 0 [M bursts_ball_out.txt]",
+  "hero_alternative": {
+   "name": "BlackFlashHero",
+   "from": "p06u0001 Attachment/ParticleEmitter#1",
+   "tag": "[M]",
+   "values": {
+    "Orientation": "VelocityParallel",
+    "Rate": 12,
+    "Lifetime": [
+     0.5,
+     0.5
+    ],
+    "Speed": [
+     0.01,
+     0.01
+    ],
+    "SpreadAngle": [
+     0,
+     100
+    ],
+    "Size": [
+     [
+      0,
+      1
+     ],
+     [
+      1,
+      3.94
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0.54
+     ],
+     [
+      0.46,
+      0
+     ],
+     [
+      1,
+      0.57
+     ]
+    ],
+    "Color": "#FF0000",
+    "LightEmission": -10,
+    "LightInfluence": 1,
+    "Brightness": 1,
+    "ZOffset": 0,
+    "FlipbookLayout": "Grid4x4",
+    "FlipbookMode": "OneShot"
+   }
+  },
+  "otherSets": "p11u0001 Ball holds three more complete impact sets (RightHorizontal2 at (0, 0, -10.143) with EmitDelay 0.05 on all 15 layers; LeftVertical1 at (-5.593, 0, -0.117) and RightVertical2 at (6.113, 0, -0.074), 20 layers each). This recipe copies the LeftHorizontal1 set only [M]"
+ },
+ "provenance": {
+  "source": "refstudy/props/recipes_all.json",
+  "recipe": "burst.ink",
+  "variant": "pro",
+  "chapter": "2.5",
+  "family": "burst",
+  "converted_by": "make_cards.py",
+  "fixes": [
+   "colours #000000 -> #0B0820 (our ink, never pure black)",
+   "SpinRing: props.Flipbook* {'FlipbookLayout': 'None', 'FlipbookMode': 'OneShot', 'FlipbookFramerate': [2, 2], 'FlipbookStartRandom': False} -> {'FlipbookLayout': 'Grid4x4', 'FlipbookMode': 'OneShot', 'FlipbookFramerate': [2, 2], 'FlipbookStartRandom': False} (G13)",
+   "SmokeBurst: props.Flipbook* {'FlipbookLayout': 'Grid8x8', 'FlipbookMode': 'OneShot', 'FlipbookFramerate': [2, 2], 'FlipbookStartRandom': False} -> {'FlipbookLayout': 'Grid4x4', 'FlipbookMode': 'OneShot', 'FlipbookFramerate': [2, 2], 'FlipbookStartRandom': False} (G13)"
+  ]
+ },
+ "derived": {
+  "note": "written by fxlint.py (S1.1 item 9); do not edit",
+  "drawn": {
+   "SlashDark": {
+    "sizePeak": 14.0,
+    "studs1x": 14.0,
+    "studs2x": 28.0,
+    "H1x": 2.8,
+    "H2x": 5.6
+   },
+   "SlashColour": {
+    "sizePeak": 20.0,
+    "studs1x": 20.0,
+    "studs2x": 40.0,
+    "H1x": 4.0,
+    "H2x": 8.0
+   },
+   "SpinRing": {
+    "sizePeak": 11.5,
+    "studs1x": 11.5,
+    "studs2x": 23.0,
+    "H1x": 2.3,
+    "H2x": 4.6
+   },
+   "SprayDark": {
+    "sizePeak": 1.0,
+    "studs1x": 1.0,
+    "studs2x": 2.0,
+    "H1x": 0.2,
+    "H2x": 0.4
+   },
+   "SprayColour": {
+    "sizePeak": 1.0,
+    "studs1x": 1.0,
+    "studs2x": 2.0,
+    "H1x": 0.2,
+    "H2x": 0.4
+   },
+   "WindLate": {
+    "sizePeak": 18.72,
+    "studs1x": 18.72,
+    "studs2x": 37.44,
+    "H1x": 3.744,
+    "H2x": 7.488
+   },
+   "SmokeBurst": {
+    "sizePeak": 6.0,
+    "studs1x": 6.0,
+    "studs2x": 12.0,
+    "H1x": 1.2,
+    "H2x": 2.4
+   }
+  },
+  "movers": {
+   "SprayDark": {
+    "reach_exp": 10.556,
+    "reach_half": 15.229,
+    "t90_exp": 0.128,
+    "t90_half": 0.185,
+    "lifetimeMax": 0.6
+   },
+   "SprayColour": {
+    "reach_exp": 10.556,
+    "reach_half": 15.229,
+    "t90_exp": 0.128,
+    "t90_half": 0.185,
+    "lifetimeMax": 0.6
+   },
+   "SmokeBurst": {
+    "reach_exp": 10.556,
+    "reach_half": 15.229,
+    "t90_exp": 0.128,
+    "t90_half": 0.185,
+    "lifetimeMax": 0.6
+   }
+  },
+  "planes": {
+   "SlashDark": {
+    "deg": 14.996,
+    "camera": "booth_wide"
+   },
+   "SlashColour": {
+    "deg": 14.996,
+    "camera": "booth_wide"
+   },
+   "SpinRing": {
+    "deg": 14.996,
+    "camera": "booth_wide"
+   },
+   "WindLate": {
+    "deg": 14.996,
+    "camera": "booth_wide"
+   }
+  },
+  "fps": {
+   "SlashDark": [
+    86.486,
+    320.0
+   ],
+   "SlashColour": [
+    86.486,
+    86.486
+   ],
+   "SpinRing": [
+    71.111,
+    71.111
+   ],
+   "SmokeBurst": [
+    26.667,
+    160.0
+   ]
+  },
+  "hostRatio": {},
+  "zLadder": [
+   [
+    2.0,
+    "WindLate",
+    "wind"
+   ],
+   [
+    1.0,
+    "SlashColour",
+    "crescent"
+   ],
+   [
+    0.9,
+    "SlashDark",
+    "crescent"
+   ],
+   [
+    0.0,
+    "SpinRing",
+    "ring"
+   ],
+   [
+    0.0,
+    "SprayColour",
+    "mote"
+   ],
+   [
+    0.0,
+    "SprayDark",
+    "mote"
+   ],
+   [
+    -1.0,
+    "SmokeBurst",
+    "puff"
+   ]
+  ],
+  "emitTotals": {
+   "SlashDark": {
+    "perCopy": 2,
+    "instances": 1,
+    "total": 2
+   },
+   "SlashColour": {
+    "perCopy": 2,
+    "instances": 1,
+    "total": 2
+   },
+   "SpinRing": {
+    "perCopy": 2,
+    "instances": 1,
+    "total": 2
+   },
+   "SprayDark": {
+    "perCopy": 25,
+    "instances": 1,
+    "total": 25
+   },
+   "SprayColour": {
+    "perCopy": 5,
+    "instances": 1,
+    "total": 5
+   },
+   "WindLate": {
+    "perCopy": 3,
+    "instances": 1,
+    "total": 3
+   },
+   "SmokeBurst": {
+    "perCopy": 25,
+    "instances": 1,
+    "total": 25
+   }
+  }
+ }
+}

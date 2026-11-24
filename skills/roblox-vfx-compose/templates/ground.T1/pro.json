@@ -1,0 +1,1519 @@
+{
+ "schema": "gaxia.vfx.recipe/2",
+ "meta": {
+  "name": "ground_T1_pro",
+  "type": "ground.T1",
+  "variant": "pro",
+  "chapter": "2.6",
+  "family": "ground",
+  "kind": "burst",
+  "style": "pro",
+  "job": "reward",
+  "class": "reward",
+  "focal": "DustFan",
+  "viewers": "all",
+  "event": {
+   "name": "trigger",
+   "origin": "trigger"
+  },
+  "reduced_motion": "hero_only",
+  "tag": "[M]",
+  "use": "",
+  "about": "A one-off ring that opens flat on the ground, with an optional crack or scorch decal and a radial dust fan along the floor."
+ },
+ "anchor": {
+  "kind": "part",
+  "ref": "Host",
+  "note": "the hit point, host centre 0.05-0.65 studs above the floor [M loops]; the library showcase parts float 4.1 up",
+  "tag": "[I] from the host where"
+ },
+ "camera": {
+  "name": "booth_wide"
+ },
+ "host": {
+  "name": "Host",
+  "class": "Part",
+  "size": [
+   1.0,
+   1.0,
+   1.0
+  ],
+  "Transparency": 1,
+  "Anchored": true,
+  "CanCollide": false,
+  "CanQuery": false,
+  "CanTouch": false,
+  "Massless": true,
+  "CastShadow": false,
+  "Shape": "Block",
+  "where": "the hit point, host centre 0.05-0.65 studs above the floor [M loops]; the library showcase parts float 4.1 up",
+  "tag": "[M] p07u0037 / p02u0044 (1x1x1 host)",
+  "weld": "none: anchored in the world at `where`",
+  "cframe": {
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ]
+  },
+  "pos_tag": "[Choice] the host is the effect's origin (the anchor)",
+  "facing": "anchor"
+ },
+ "attachments": [
+  {
+   "name": "Main",
+   "parent": "Host",
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[needs Studio read] fallback: identity (Axis +X, SecondaryAxis +Y; Front -Z, Up +Y)",
+   "tag": "[M median of the ring units]"
+  }
+ ],
+ "layers": [
+  {
+   "name": "Ring",
+   "role": "expanding_ring",
+   "class": "ParticleEmitter",
+   "parent": "Main",
+   "texture": {
+    "kind": "soft hollow ring band, white, static (57%) or 4x4 OneShot at 16 fps (38%)",
+    "grid": "Grid4x4",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0.4: normal blend: must read as a solid shape",
+    "toDraw": true,
+    "role": "kit.frosting_ring",
+    "frames": 16,
+    "mode": "OneShot"
+   },
+   "props": {
+    "Orientation": "VelocityPerpendicular",
+    "EmissionDirection": "Top",
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "Speed": [
+     0.01,
+     0.01
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 0
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 0,
+    "Lifetime": [
+     0.65,
+     0.85
+    ],
+    "Size": [
+     [
+      0,
+      1.8,
+      0.3
+     ],
+     [
+      0.1,
+      5.5,
+      0.8
+     ],
+     [
+      0.2,
+      6.9,
+      1.0
+     ],
+     [
+      0.3,
+      7.8,
+      1.2
+     ],
+     [
+      0.5,
+      8.6,
+      1.3
+     ],
+     [
+      0.7,
+      9.4,
+      1.4
+     ],
+     [
+      1,
+      10.4,
+      1.6
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0.1,
+      0.25,
+      0
+     ],
+     [
+      0.4,
+      0.7,
+      0
+     ],
+     [
+      0.6,
+      0.88,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#FFFFFF"
+     ],
+     [
+      1,
+      "#FFFFFF"
+     ]
+    ],
+    "LightEmission": 0.4,
+    "LightInfluence": 0,
+    "Brightness": 1,
+    "ZOffset": 0.1,
+    "Rotation": [
+     -360,
+     360
+    ],
+    "RotSpeed": [
+     0,
+     30
+    ],
+    "LockedToPart": false,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "FlipbookLayout": "Grid4x4",
+    "FlipbookStartRandom": false,
+    "Enabled": false,
+    "Rate": 0,
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     1,
+     1
+    ]
+   },
+   "attributes": {
+    "EmitCount": 2,
+    "EmitDelay": 0
+   },
+   "fire": {
+    "mode": "burst"
+   },
+   "placement": {},
+   "from": "p07u0037 Main/Ground-ShockWave-03; p07u0037 Main/Ground-ShockWave-01; p02u0065 Main/Floor1; p23u0001 Attachment#1/constantowindo",
+   "tag": "[M median]",
+   "tags": {
+    "Transparency": "I: fitted to the exemplars (born hidden on 12/21, opacity peak at t 0.1, then an ease-out fade)",
+    "Lifetime": "M: median 0.75, max/min ratio 1.33",
+    "LightEmission": "M: median 0.4, range 0-1; pick 1 on dark scenes, 0 on bright ones"
+   },
+   "choice": null,
+   "notes": [
+    "T1.expanding_ring: medians of 21 layers in 12 units (ground_out.json roles)"
+   ],
+   "extra": {},
+   "basis": "median",
+   "src": [
+    {
+     "unit": "p07u0037",
+     "path": "Main/Ground-ShockWave-03",
+     "props": "all"
+    },
+    {
+     "unit": "p07u0037",
+     "path": "Main/Ground-ShockWave-01",
+     "props": "all"
+    },
+    {
+     "unit": "p02u0065",
+     "path": "Main/Floor1",
+     "props": "all"
+    },
+    {
+     "unit": "p23u0001",
+     "path": "Attachment#1/constantowindo",
+     "props": "all"
+    }
+   ],
+   "changed": [
+    {
+     "prop": "Flipbook*",
+     "library": {
+      "FlipbookLayout": "None",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "recipe": {
+      "FlipbookLayout": "Grid4x4",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "kind": "kit",
+     "why": "G13: the kit's kit.frosting_ring is a Grid4x4 sheet (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout"
+    }
+   ],
+   "fixes": [
+    {
+     "prop": "props.Flipbook*",
+     "from": {
+      "FlipbookLayout": "None",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "to": {
+      "FlipbookLayout": "Grid4x4",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "rule": "G13",
+     "why": "G13: the kit's kit.frosting_ring is a Grid4x4 sheet (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout (was: FlipbookLayout None, the texture is a Grid4x4 sheet)"
+    }
+   ]
+  },
+  {
+   "name": "RingFC",
+   "role": "facing_twin",
+   "class": "ParticleEmitter",
+   "parent": "Main",
+   "copy_of": "Ring",
+   "size_scale": 0.94,
+   "texture": {
+    "kind": "the same ring texture",
+    "grid": "Grid4x4",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0.4: normal blend: must read as a solid shape",
+    "toDraw": true,
+    "role": "kit.frosting_ring",
+    "frames": 16,
+    "mode": "OneShot"
+   },
+   "props": {
+    "Orientation": "FacingCamera",
+    "EmissionDirection": "Top",
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "Speed": [
+     0.01,
+     0.01
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 0
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 0,
+    "Lifetime": [
+     0.65,
+     0.85
+    ],
+    "Size": [
+     [
+      0,
+      1.692,
+      0.282
+     ],
+     [
+      0.1,
+      5.17,
+      0.752
+     ],
+     [
+      0.2,
+      6.486,
+      0.94
+     ],
+     [
+      0.3,
+      7.332,
+      1.128
+     ],
+     [
+      0.5,
+      8.084,
+      1.222
+     ],
+     [
+      0.7,
+      8.836,
+      1.316
+     ],
+     [
+      1,
+      9.776,
+      1.504
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0.1,
+      0.25,
+      0
+     ],
+     [
+      0.4,
+      0.7,
+      0
+     ],
+     [
+      0.6,
+      0.88,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#FFFFFF"
+     ],
+     [
+      1,
+      "#FFFFFF"
+     ]
+    ],
+    "LightEmission": 0.4,
+    "LightInfluence": 0,
+    "Brightness": 1,
+    "ZOffset": 0,
+    "Rotation": [
+     -360,
+     360
+    ],
+    "RotSpeed": [
+     0,
+     30
+    ],
+    "LockedToPart": false,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "FlipbookLayout": "Grid4x4",
+    "FlipbookStartRandom": false,
+    "Enabled": false,
+    "Rate": 0,
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     1,
+     1
+    ]
+   },
+   "attributes": {
+    "EmitCount": 2,
+    "EmitDelay": 0
+   },
+   "fire": {
+    "mode": "burst"
+   },
+   "placement": {},
+   "from": "p07u0037 Main/Ground-ShockWave-01",
+   "tag": "[M median]",
+   "tags": {
+    "all": "M: only 1 of 12 ring units does this (p07u0037 Ground-ShockWave-01); it is the pro fix for a low camera"
+   },
+   "choice": null,
+   "notes": [
+    "the facing twin of Ring (0.94x), after the only library ring unit that carries one",
+    "twinOf Ring: inferred from the study's role text 'facing_twin' (name stem)"
+   ],
+   "extra": {},
+   "basis": "median",
+   "src": [
+    {
+     "unit": "p07u0037",
+     "path": "Main/Ground-ShockWave-01",
+     "props": "all"
+    }
+   ],
+   "changed": [
+    {
+     "prop": "Flipbook*",
+     "library": {
+      "FlipbookLayout": "None",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "recipe": {
+      "FlipbookLayout": "Grid4x4",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "kind": "kit",
+     "why": "G13: the kit's kit.frosting_ring is a Grid4x4 sheet (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout"
+    }
+   ],
+   "twinOf": "Ring",
+   "fixes": [
+    {
+     "prop": "props.Flipbook*",
+     "from": {
+      "FlipbookLayout": "None",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "to": {
+      "FlipbookLayout": "Grid4x4",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "rule": "G13",
+     "why": "G13: the kit's kit.frosting_ring is a Grid4x4 sheet (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout (was: FlipbookLayout None, the texture is a Grid4x4 sheet)"
+    }
+   ]
+  },
+  {
+   "name": "GroundCard",
+   "role": "held_ground_card",
+   "class": "ParticleEmitter",
+   "parent": "Main",
+   "texture": {
+    "kind": "crack or scorch decal, 4x4 OneShot at about 27 fps (84%)",
+    "grid": "Grid4x4",
+    "frames": 16,
+    "mode": "OneShot",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0: normal blend: must read as a solid shape",
+    "toDraw": true,
+    "role": "kit.x.ground_crack"
+   },
+   "props": {
+    "Orientation": "VelocityPerpendicular",
+    "EmissionDirection": "Top",
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "Speed": [
+     0.001,
+     0.001
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 0
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 0,
+    "Lifetime": [
+     0.6,
+     0.6
+    ],
+    "Size": [
+     [
+      0,
+      6.5,
+      0
+     ],
+     [
+      1,
+      6.5,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0.15,
+      0,
+      0
+     ],
+     [
+      0.7,
+      0,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#FFFFFF"
+     ],
+     [
+      1,
+      "#FFFFFF"
+     ]
+    ],
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Brightness": 5,
+    "ZOffset": 0,
+    "Rotation": [
+     -180,
+     180
+    ],
+    "RotSpeed": [
+     0,
+     0
+    ],
+    "LockedToPart": false,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "FlipbookLayout": "Grid4x4",
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     27,
+     27
+    ],
+    "FlipbookStartRandom": false,
+    "Enabled": false,
+    "Rate": 0,
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ]
+   },
+   "attributes": {
+    "EmitCount": 1,
+    "EmitDelay": 0.1
+   },
+   "fire": {
+    "mode": "burst"
+   },
+   "placement": {},
+   "from": "p07u0035 Main/Crack; p02u0004 Attachment/ground1",
+   "tag": "[M median]",
+   "tags": {
+    "EmitDelay": "M: 0 is the median; 0.1-0.15 on 9/31 layers puts the crack one beat after the ring",
+    "Transparency": "M: born hidden on 21/31, plateau on 9/31",
+    "Lifetime": "M: median 0.6, up to 3 for a lingering crack"
+   },
+   "choice": null,
+   "notes": [
+    "T1.held_ground_card: medians of 31 layers in 17 units"
+   ],
+   "extra": {},
+   "basis": "median",
+   "src": [
+    {
+     "unit": "p07u0035",
+     "path": "Main/Crack",
+     "props": "all"
+    },
+    {
+     "unit": "p02u0004",
+     "path": "Attachment/ground1",
+     "props": "all"
+    }
+   ],
+   "changed": []
+  },
+  {
+   "name": "DarkUnder",
+   "role": "dark_underlay (optional)",
+   "class": "ParticleEmitter",
+   "parent": "Main",
+   "copy_of": "GroundCard",
+   "size_scale": [
+    1.0,
+    1.67
+   ],
+   "zoffset_delta": -0.5,
+   "texture": {
+    "kind": "the card's own texture or a soft disc",
+    "grid": "single image",
+    "mode": "OneShot",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0: normal blend: must read as a solid shape",
+    "toDraw": true,
+    "role": "kit.sugar_dot"
+   },
+   "props": {
+    "Orientation": "VelocityPerpendicular",
+    "EmissionDirection": "Top",
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "Speed": [
+     0.001,
+     0.001
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 0
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 0,
+    "Lifetime": [
+     0.6,
+     0.6
+    ],
+    "Size": [
+     [
+      0,
+      6.5,
+      0
+     ],
+     [
+      1,
+      6.5,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0.15,
+      0,
+      0
+     ],
+     [
+      0.7,
+      0,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#0B0820"
+     ],
+     [
+      1,
+      "#0B0820"
+     ]
+    ],
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Brightness": 1,
+    "ZOffset": -0.5,
+    "Rotation": [
+     -180,
+     180
+    ],
+    "RotSpeed": [
+     0,
+     0
+    ],
+    "LockedToPart": false,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "FlipbookLayout": "None",
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     27,
+     27
+    ],
+    "FlipbookStartRandom": false,
+    "Enabled": false,
+    "Rate": 0,
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ]
+   },
+   "attributes": {
+    "EmitCount": 1,
+    "EmitDelay": 0.1
+   },
+   "fire": {
+    "mode": "burst"
+   },
+   "placement": {},
+   "from": "p02u0044 Main/Impact2; p17u0001 A/gr2",
+   "tag": "[M median]",
+   "tags": {
+    "all": "M: 3 library pairs (Big-Crack Impact2 x1.67 at dZ -0.5, Flame Pillar gr2 x0.89 at dZ -1, vfx pack/f same-size twin at dZ 0 with peak opacity 0.36)"
+   },
+   "choice": null,
+   "notes": [
+    "3 library dark-underlay pairs (Big-Crack Impact2 1.67x at dZ -0.5, Flame Pillar gr2 0.89x at dZ -1, vfx pack/f same size)"
+   ],
+   "extra": {},
+   "basis": "median",
+   "src": [
+    {
+     "unit": "p02u0044",
+     "path": "Main/Impact2",
+     "props": "all"
+    },
+    {
+     "unit": "p17u0001",
+     "path": "A/gr2",
+     "props": "all"
+    }
+   ],
+   "changed": [
+    {
+     "prop": "Flipbook*",
+     "library": {
+      "FlipbookLayout": "Grid4x4",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       27,
+       27
+      ],
+      "FlipbookStartRandom": false
+     },
+     "recipe": {
+      "FlipbookLayout": "None",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       27,
+       27
+      ],
+      "FlipbookStartRandom": false
+     },
+     "kind": "kit",
+     "why": "G13: the kit's kit.sugar_dot is a single image (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout"
+    }
+   ],
+   "fixes": [
+    {
+     "prop": "props.Flipbook*",
+     "from": {
+      "FlipbookLayout": "Grid4x4",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       27,
+       27
+      ],
+      "FlipbookStartRandom": false
+     },
+     "to": {
+      "FlipbookLayout": "None",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       27,
+       27
+      ],
+      "FlipbookStartRandom": false
+     },
+     "rule": "G13",
+     "why": "G13: the kit's kit.sugar_dot is a single image (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout (was: FlipbookLayout Grid4x4, the texture is a single image)"
+    }
+   ]
+  },
+  {
+   "name": "DustFan",
+   "role": "radial_ground_fan",
+   "class": "ParticleEmitter",
+   "parent": "Main",
+   "texture": {
+    "kind": "soft smoke puff, static or 4x4 OneShot",
+    "grid": "Grid4x4",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0.2: normal blend: must read as a solid shape",
+    "toDraw": true,
+    "role": "kit.sugar_puff",
+    "frames": 16,
+    "mode": "OneShot"
+   },
+   "props": {
+    "Orientation": "FacingCamera",
+    "EmissionDirection": "Front",
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "Speed": [
+     45,
+     70
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 360
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 7.5,
+    "Lifetime": [
+     0.5,
+     0.85
+    ],
+    "Size": [
+     [
+      0,
+      1.1,
+      0.4
+     ],
+     [
+      0.1,
+      3.2,
+      0.5
+     ],
+     [
+      0.3,
+      4.2,
+      0.5
+     ],
+     [
+      0.6,
+      4.8,
+      0.5
+     ],
+     [
+      1,
+      5.4,
+      0.5
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0.1,
+      0.42,
+      0
+     ],
+     [
+      0.4,
+      0.57,
+      0
+     ],
+     [
+      0.7,
+      0.82,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#FFFFFF"
+     ],
+     [
+      1,
+      "#FFFFFF"
+     ]
+    ],
+    "LightEmission": 0.2,
+    "LightInfluence": 0,
+    "Brightness": 1,
+    "ZOffset": 0.05,
+    "Rotation": [
+     -360,
+     360
+    ],
+    "RotSpeed": [
+     -30,
+     30
+    ],
+    "LockedToPart": true,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": false,
+    "Rate": 0,
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "FlipbookLayout": "Grid4x4",
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false
+   },
+   "attributes": {
+    "EmitCount": 12,
+    "EmitDelay": 0
+   },
+   "fire": {
+    "mode": "burst"
+   },
+   "placement": {},
+   "from": "p02u0044 Main/Ash1; p02u0067 Main/Smoke2; p17u0001 A/smoke",
+   "tag": "[M median]",
+   "tags": {
+    "RotSpeed": "I",
+    "SpreadAngle": "S: (0, 360) with EmissionDirection Front fans along the floor on the Big-Crack and Flame Pillar wide sheets; which plane it spans for Left/Right/Back needs a Studio read"
+   },
+   "choice": null,
+   "notes": [
+    "T1.radial_ground_fan: medians of 16 layers in 9 units (pack 11 excluded)"
+   ],
+   "extra": {},
+   "basis": "median",
+   "src": [
+    {
+     "unit": "p02u0044",
+     "path": "Main/Ash1",
+     "props": "all"
+    },
+    {
+     "unit": "p02u0067",
+     "path": "Main/Smoke2",
+     "props": "all"
+    },
+    {
+     "unit": "p17u0001",
+     "path": "A/smoke",
+     "props": "all"
+    }
+   ],
+   "changed": [
+    {
+     "prop": "Flipbook*",
+     "library": {
+      "FlipbookLayout": "None",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "recipe": {
+      "FlipbookLayout": "Grid4x4",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "kind": "kit",
+     "why": "G13: the kit's kit.sugar_puff is a Grid4x4 sheet (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout"
+    }
+   ],
+   "rank": "hero",
+   "fixes": [
+    {
+     "prop": "props.Flipbook*",
+     "from": {
+      "FlipbookLayout": "None",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "to": {
+      "FlipbookLayout": "Grid4x4",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "rule": "G13",
+     "why": "G13: the kit's kit.sugar_puff is a Grid4x4 sheet (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout (was: FlipbookLayout None, the texture is a Grid4x4 sheet)"
+    }
+   ]
+  }
+ ],
+ "firing": {
+  "source": {
+   "mode": "burst",
+   "beats_ms": {
+    "0": [
+     "Ring x2",
+     "RingFC x2",
+     "DustFan x12"
+    ],
+    "60": [
+     "optional second Ring pair (the library's EmitDelay 0.06)"
+    ],
+    "100": [
+     "GroundCard x1",
+     "DarkUnder x1"
+    ]
+   },
+   "ends_ms": 950,
+   "particles": 18
+  },
+  "contract": {
+   "steps": [
+    {
+     "t_ms": 0,
+     "layer": "*",
+     "action": "before the trigger: set Enabled = false on every burst layer (U10.2)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "Ring",
+     "action": "Emit(2)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "RingFC",
+     "action": "Emit(2)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "DustFan",
+     "action": "Emit(12)"
+    },
+    {
+     "t_ms": 100,
+     "layer": "GroundCard",
+     "action": "Emit(1)"
+    },
+    {
+     "t_ms": 100,
+     "layer": "DarkUnder",
+     "action": "Emit(1)"
+    }
+   ],
+   "cleanup_ms": 950
+  }
+ },
+ "beats_ms": [
+  0,
+  100
+ ],
+ "budget": {
+  "computed": {
+   "all": {
+    "layers": 5,
+    "burstParticles": 18,
+    "liveLoop": 0.0
+   }
+  },
+  "rule": "U12.2 (candy); pro rows are library reference counts"
+ },
+ "scale": {
+  "referenceStuds": 20.8,
+  "reference": "the largest drawn layer: Ring at 20.8 studs (2 x peak Size, beam width or mesh size)",
+  "s": "s = target drawn width of Ring / 20.8",
+  "scaleBy_s": [
+   "Size keys",
+   "Speed",
+   "Acceleration",
+   "attachment and mesh offsets",
+   "mesh Size",
+   "beam Width0/Width1 and CurveSize"
+  ],
+  "fixed": [
+   "Lifetime",
+   "Drag",
+   "Rotation",
+   "RotSpeed",
+   "Rate",
+   "curve shapes (key times)",
+   "colour",
+   "LightEmission",
+   "Brightness"
+  ],
+  "note": "U4.3; a gameplay blast uses s = 0.25-0.35 of a showcase finisher (U4.2)"
+ },
+ "unknowns": [
+  {
+   "id": "E1",
+   "question": "Drag model",
+   "layers": [
+    "DustFan"
+   ],
+   "fallback": "size every mover under both models (U3.3)"
+  },
+  {
+   "id": "E9",
+   "question": "OneShot fps",
+   "layers": [
+    "DarkUnder",
+    "DustFan",
+    "GroundCard",
+    "Ring",
+    "RingFC"
+   ],
+   "fallback": "keep the library FlipbookFramerate; fps = frames x TimeScale / Lifetime"
+  },
+  {
+   "id": "E13",
+   "question": "EmissionDirection frame",
+   "layers": [
+    "DustFan"
+   ],
+   "fallback": "aim by turning the attachment"
+  },
+  {
+   "id": "E18",
+   "question": "SpreadAngle (180, 180): a full sphere or a half cone?",
+   "layers": [
+    "DustFan"
+   ],
+   "fallback": "use the library pair (360,360 or -360,360)"
+  }
+ ],
+ "verify": {
+  "captureAngles": [
+   "sky (bright backdrop)",
+   "dark"
+  ],
+  "librarySheets": [
+   "booth/pack02_vfx2/p02u0004_f_sheet.png",
+   "booth/pack02_vfx2/p02u0004_f_wide_sheet.png",
+   "booth/pack02_vfx2/p02u0004_f_sky_sheet.png",
+   "booth/pack02_vfx2/p02u0004_f_asplaced_sheet.png",
+   "booth/pack02_vfx2/p02u0044_big-crack-01_sheet.png",
+   "booth/pack02_vfx2/p02u0044_big-crack-01_wide_sheet.png",
+   "booth/pack02_vfx2/p02u0044_big-crack-01_sky_sheet.png",
+   "booth/pack02_vfx2/p02u0065_crack-01_sheet.png",
+   "booth/pack02_vfx2/p02u0065_crack-01_sky_sheet.png",
+   "booth/pack02_vfx2/p02u0065_crack-01_asplaced_sheet.png",
+   "booth/pack02_vfx2/p02u0067_wind-02_sheet.png",
+   "booth/pack02_vfx2/p02u0067_wind-02_sky_sheet.png",
+   "booth/pack02_vfx2/p02u0067_wind-02_asplaced_sheet.png",
+   "booth/pack07_yona-vfx-pack/p07u0035_ground-crack-02_sheet.png",
+   "booth/pack07_yona-vfx-pack/p07u0035_ground-crack-02_wide_sheet.png",
+   "booth/pack07_yona-vfx-pack/p07u0035_ground-crack-02_sky_sheet.png",
+   "booth/pack07_yona-vfx-pack/p07u0037_electricity-impact_sheet.png",
+   "booth/pack07_yona-vfx-pack/p07u0037_electricity-impact_wide_sheet.png",
+   "booth/pack07_yona-vfx-pack/p07u0037_electricity-impact_sky_sheet.png",
+   "booth/pack17_flame-pillar-free-vfx/p17u0001_flame-pillar-free-vfx_sheet.png",
+   "booth/pack17_flame-pillar-free-vfx/p17u0001_flame-pillar-free-vfx_wide_sheet.png",
+   "booth/pack17_flame-pillar-free-vfx/p17u0001_flame-pillar-free-vfx_sky_sheet.png",
+   "booth/pack23_hollow-purple/p23u0001_hollow-purple_sheet.png",
+   "booth/pack23_hollow-purple/p23u0001_hollow-purple_wide_sheet.png",
+   "booth/pack23_hollow-purple/p23u0001_hollow-purple_sky_sheet.png",
+   "booth/pack23_hollow-purple/p23u0001_hollow-purple_asplaced_sheet.png"
+  ],
+  "expectedBeats_ms": [
+   0,
+   100
+  ],
+  "passThresholds": [
+   "U-rule checks of section 1 pass or are waived on every layer",
+   "U4.4: every layer drawn >= 10 studs has Br x peak opacity <= 2.2"
+  ]
+ },
+ "tiers": {},
+ "extra": {
+  "placement": {
+   "camera": "a flat ring needs the camera 25 degrees or more above its plane (PLAYBOOK R3); below that, keep the RingFC twin",
+   "readability": "the ring opens from 0.17 of its peak, so the hit point stays clear in the first 0.1 s"
+  }
+ },
+ "provenance": {
+  "source": "refstudy/props/recipes_all.json",
+  "recipe": "ground.T1",
+  "variant": "pro",
+  "chapter": "2.6",
+  "family": "ground",
+  "converted_by": "make_cards.py",
+  "fixes": [
+   "RingFC: twinOf Ring (inferred)",
+   "colours #000000 -> #0B0820 (our ink, never pure black)",
+   "Ring: props.Flipbook* {'FlipbookLayout': 'None', 'FlipbookMode': 'OneShot', 'FlipbookFramerate': [1, 1], 'FlipbookStartRandom': False} -> {'FlipbookLayout': 'Grid4x4', 'FlipbookMode': 'OneShot', 'FlipbookFramerate': [1, 1], 'FlipbookStartRandom': False} (G13)",
+   "RingFC: props.Flipbook* {'FlipbookLayout': 'None', 'FlipbookMode': 'OneShot', 'FlipbookFramerate': [1, 1], 'FlipbookStartRandom': False} -> {'FlipbookLayout': 'Grid4x4', 'FlipbookMode': 'OneShot', 'FlipbookFramerate': [1, 1], 'FlipbookStartRandom': False} (G13)",
+   "DarkUnder: props.Flipbook* {'FlipbookLayout': 'Grid4x4', 'FlipbookMode': 'OneShot', 'FlipbookFramerate': [27, 27], 'FlipbookStartRandom': False} -> {'FlipbookLayout': 'None', 'FlipbookMode': 'OneShot', 'FlipbookFramerate': [27, 27], 'FlipbookStartRandom': False} (G13)",
+   "DustFan: props.Flipbook* {'FlipbookLayout': 'None', 'FlipbookMode': 'OneShot', 'FlipbookFramerate': [1, 1], 'FlipbookStartRandom': False} -> {'FlipbookLayout': 'Grid4x4', 'FlipbookMode': 'OneShot', 'FlipbookFramerate': [1, 1], 'FlipbookStartRandom': False} (G13)"
+  ]
+ },
+ "derived": {
+  "note": "written by fxlint.py (S1.1 item 9); do not edit",
+  "drawn": {
+   "Ring": {
+    "sizePeak": 10.4,
+    "studs1x": 10.4,
+    "studs2x": 20.8,
+    "H1x": 2.08,
+    "H2x": 4.16
+   },
+   "RingFC": {
+    "sizePeak": 9.776,
+    "studs1x": 9.776,
+    "studs2x": 19.552,
+    "H1x": 1.955,
+    "H2x": 3.91
+   },
+   "GroundCard": {
+    "sizePeak": 6.5,
+    "studs1x": 6.5,
+    "studs2x": 13.0,
+    "H1x": 1.3,
+    "H2x": 2.6
+   },
+   "DarkUnder": {
+    "sizePeak": 6.5,
+    "studs1x": 6.5,
+    "studs2x": 13.0,
+    "H1x": 1.3,
+    "H2x": 2.6
+   },
+   "DustFan": {
+    "sizePeak": 5.4,
+    "studs1x": 5.4,
+    "studs2x": 10.8,
+    "H1x": 1.08,
+    "H2x": 2.16
+   }
+  },
+  "movers": {
+   "DustFan": {
+    "reach_exp": 9.333,
+    "reach_half": 13.465,
+    "t90_exp": 0.307,
+    "t90_half": 0.443,
+    "lifetimeMax": 0.85
+   }
+  },
+  "planes": {
+   "Ring": {
+    "deg": 14.996,
+    "camera": "booth_wide"
+   },
+   "GroundCard": {
+    "deg": 14.996,
+    "camera": "booth_wide"
+   },
+   "DarkUnder": {
+    "deg": 14.996,
+    "camera": "booth_wide"
+   }
+  },
+  "fps": {
+   "Ring": [
+    18.824,
+    24.615
+   ],
+   "RingFC": [
+    18.824,
+    24.615
+   ],
+   "GroundCard": [
+    26.667,
+    26.667
+   ],
+   "DustFan": [
+    18.824,
+    32.0
+   ]
+  },
+  "hostRatio": {},
+  "zLadder": [
+   [
+    0.1,
+    "Ring",
+    "ring"
+   ],
+   [
+    0.05,
+    "DustFan",
+    "ground"
+   ],
+   [
+    0.0,
+    "GroundCard",
+    "ground"
+   ],
+   [
+    0.0,
+    "RingFC",
+    "twin"
+   ],
+   [
+    -0.5,
+    "DarkUnder",
+    "other"
+   ]
+  ],
+  "emitTotals": {
+   "Ring": {
+    "perCopy": 2,
+    "instances": 1,
+    "total": 2
+   },
+   "RingFC": {
+    "perCopy": 2,
+    "instances": 1,
+    "total": 2
+   },
+   "GroundCard": {
+    "perCopy": 1,
+    "instances": 1,
+    "total": 1
+   },
+   "DarkUnder": {
+    "perCopy": 1,
+    "instances": 1,
+    "total": 1
+   },
+   "DustFan": {
+    "perCopy": 12,
+    "instances": 1,
+    "total": 12
+   }
+  }
+ }
+}

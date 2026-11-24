@@ -1,0 +1,1615 @@
+{
+ "schema": "gaxia.vfx.recipe/2",
+ "meta": {
+  "name": "ground_T6_pro",
+  "type": "ground.T6",
+  "variant": "pro",
+  "chapter": "2.23",
+  "family": "ground",
+  "kind": "ambient",
+  "style": "pro",
+  "job": "ambience",
+  "class": "ambient",
+  "focal": "VolumeStreaks",
+  "viewers": "all",
+  "event": {
+   "name": "loop",
+   "origin": "loop"
+  },
+  "reduced_motion": "keep",
+  "tag": "[M]",
+  "use": "",
+  "about": "Particles filling a large area: floor motes, falling snow, streaks over a zone."
+ },
+ "anchor": {
+  "kind": "part",
+  "ref": "FloorPlate",
+  "note": "on the floor over the area",
+  "tag": "[I] from the host where"
+ },
+ "camera": {
+  "name": "booth_wide"
+ },
+ "host": {
+  "name": "FloorPlate",
+  "class": "Part",
+  "size": [
+   28.0,
+   0.001,
+   28.0
+  ],
+  "Transparency": 1,
+  "Anchored": true,
+  "CanCollide": false,
+  "CanQuery": false,
+  "CanTouch": false,
+  "Massless": true,
+  "CastShadow": false,
+  "Shape": "Block",
+  "where": "on the floor over the area",
+  "tag": "[M] p12u0002 host",
+  "weld": "none: anchored in the world at `where`",
+  "cframe": {
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ]
+  },
+  "pos_tag": "[Choice] the host is the effect's origin (the anchor)",
+  "facing": "anchor"
+ },
+ "parts": [
+  {
+   "name": "VolumeBox",
+   "class": "Part",
+   "size": [
+    28.0,
+    20.19,
+    28.0
+   ],
+   "Transparency": 1,
+   "Anchored": true,
+   "CanCollide": false,
+   "CanQuery": false,
+   "CanTouch": false,
+   "Massless": true,
+   "CastShadow": false,
+   "Shape": "Block",
+   "where": "over the area, bottom on the floor",
+   "tag": "[M] p12u0001 host",
+   "weld": "none: anchored in the world at `where`",
+   "cframe": {
+    "pos": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "rot": [
+     0,
+     0,
+     0
+    ]
+   },
+   "pos_tag": "[needs Studio read] centred on the host (the where text gives no offset)",
+   "facing": "anchor"
+  },
+  {
+   "name": "Strip",
+   "class": "Part",
+   "size": [
+    6.0,
+    1.0,
+    18.0
+   ],
+   "Transparency": 1,
+   "Anchored": true,
+   "CanCollide": false,
+   "CanQuery": false,
+   "CanTouch": false,
+   "Massless": true,
+   "CastShadow": false,
+   "Shape": "Block",
+   "where": "the conveyor strip",
+   "tag": "[M] p24u0049 host",
+   "weld": "none: anchored in the world at `where`",
+   "cframe": {
+    "pos": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "rot": [
+     0,
+     0,
+     0
+    ]
+   },
+   "pos_tag": "[needs Studio read] centred on the host (the where text gives no offset)",
+   "facing": "anchor"
+  }
+ ],
+ "attachments": [
+  {
+   "name": "StripAtt",
+   "parent": "Strip",
+   "pos": [
+    0.0,
+    0.0,
+    -6.5
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[needs Studio read] fallback: identity (Axis +X, SecondaryAxis +Y; Front -Z, Up +Y)",
+   "tag": "[M] p24u0049 Attachment"
+  }
+ ],
+ "layers": [
+  {
+   "name": "FloorStars",
+   "role": null,
+   "class": "ParticleEmitter",
+   "parent": "FloorPlate",
+   "texture": {
+    "kind": "4-point star",
+    "grid": "single image",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 1: additive: draw it white-to-grey on black-transparent, the tint comes from Color",
+    "toDraw": true,
+    "role": "kit.candy_star"
+   },
+   "props": {
+    "FlipbookLayout": "None",
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     0.2,
+     0.54
+    ],
+    "Rate": 60,
+    "Speed": [
+     5,
+     130
+    ],
+    "SpreadAngle": {
+     "x": -15,
+     "y": 15
+    },
+    "Acceleration": [
+     0,
+     -50,
+     0
+    ],
+    "Drag": 6,
+    "Size": [
+     [
+      0,
+      0.687,
+      0.438
+     ],
+     [
+      0.066,
+      0,
+      0
+     ],
+     [
+      0.134,
+      0.656,
+      0.656
+     ],
+     [
+      0.228,
+      0,
+      0
+     ],
+     [
+      0.283,
+      0.625,
+      0.625
+     ],
+     [
+      0.371,
+      0,
+      0
+     ],
+     [
+      0.436,
+      0.75,
+      0.75
+     ],
+     [
+      0.562,
+      0,
+      0
+     ],
+     [
+      0.629,
+      0.719,
+      0.719
+     ],
+     [
+      0.704,
+      0,
+      0
+     ],
+     [
+      0.775,
+      0.781,
+      0.781
+     ],
+     [
+      0.866,
+      0,
+      0
+     ],
+     [
+      0.953,
+      0.938,
+      0.938
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#644FFF"
+     ],
+     [
+      1,
+      "#644FFF"
+     ]
+    ],
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Brightness": 5,
+    "ZOffset": 0,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     0,
+     0
+    ],
+    "RotSpeed": [
+     0,
+     0
+    ],
+    "Shape": "Disc",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "LockedToPart": false,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": true
+   },
+   "attributes": {},
+   "fire": {
+    "mode": "loop"
+   },
+   "placement": {},
+   "from": "p12u0002 Star102#1",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {},
+   "basis": "copy",
+   "src": [
+    {
+     "unit": "p12u0002",
+     "path": "Star102#1",
+     "props": "all"
+    }
+   ],
+   "changed": []
+  },
+  {
+   "name": "FloorStarsTwin",
+   "role": " twin",
+   "class": "ParticleEmitter",
+   "parent": "FloorPlate",
+   "copy_of": "FloorStars",
+   "texture": {
+    "kind": "4-point star",
+    "grid": "single image",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 1: additive: draw it white-to-grey on black-transparent, the tint comes from Color",
+    "toDraw": true,
+    "role": "kit.candy_star"
+   },
+   "props": {
+    "FlipbookLayout": "None",
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     0.2,
+     0.54
+    ],
+    "Rate": 60,
+    "Speed": [
+     5,
+     130
+    ],
+    "SpreadAngle": {
+     "x": -15,
+     "y": 15
+    },
+    "Acceleration": [
+     0,
+     -50,
+     0
+    ],
+    "Drag": 6,
+    "Size": [
+     [
+      0,
+      0.687,
+      0.438
+     ],
+     [
+      0.066,
+      0,
+      0
+     ],
+     [
+      0.134,
+      0.656,
+      0.656
+     ],
+     [
+      0.228,
+      0,
+      0
+     ],
+     [
+      0.283,
+      0.625,
+      0.625
+     ],
+     [
+      0.371,
+      0,
+      0
+     ],
+     [
+      0.436,
+      0.75,
+      0.75
+     ],
+     [
+      0.562,
+      0,
+      0
+     ],
+     [
+      0.629,
+      0.719,
+      0.719
+     ],
+     [
+      0.704,
+      0,
+      0
+     ],
+     [
+      0.775,
+      0.781,
+      0.781
+     ],
+     [
+      0.866,
+      0,
+      0
+     ],
+     [
+      0.953,
+      0.938,
+      0.938
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#644FFF"
+     ],
+     [
+      1,
+      "#644FFF"
+     ]
+    ],
+    "LightEmission": 1,
+    "LightInfluence": 0,
+    "Brightness": 15,
+    "ZOffset": 1,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     0,
+     0
+    ],
+    "RotSpeed": [
+     0,
+     0
+    ],
+    "Shape": "Disc",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "LockedToPart": false,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": true
+   },
+   "attributes": {},
+   "fire": {
+    "mode": "loop"
+   },
+   "placement": {},
+   "from": "p12u0002 Star102#2",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [
+    "the same layer twice: a covering body and an additive glow",
+    "twinOf FloorStars: inferred from the study's role text ' twin' (name stem)"
+   ],
+   "extra": {},
+   "basis": "copy",
+   "src": [
+    {
+     "unit": "p12u0002",
+     "path": "Star102#2",
+     "props": "all"
+    }
+   ],
+   "changed": [],
+   "twinOf": "FloorStars"
+  },
+  {
+   "name": "VolumeStreaks",
+   "role": null,
+   "class": "ParticleEmitter",
+   "parent": "VolumeBox",
+   "texture": {
+    "kind": "streak",
+    "grid": "single image",
+    "stroke": "streak drawn along X; the library turns it with Rotation +-90 (E2)",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0: normal blend: must read as a solid shape",
+    "toDraw": true,
+    "role": "kit.sugar_streak"
+   },
+   "props": {
+    "FlipbookLayout": "None",
+    "FlipbookMode": "Loop",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     0.1,
+     0.4
+    ],
+    "Rate": 100,
+    "Speed": [
+     40,
+     60
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 0
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": -10,
+    "Size": [
+     [
+      0,
+      3,
+      1.505
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0.7,
+      0
+     ],
+     [
+      1,
+      0.7,
+      0.225
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#644FFF"
+     ],
+     [
+      1,
+      "#644FFF"
+     ]
+    ],
+    "LightEmission": 0.2,
+    "LightInfluence": 0,
+    "Brightness": 10,
+    "ZOffset": 0,
+    "Orientation": "VelocityParallel",
+    "Rotation": [
+     90,
+     90
+    ],
+    "RotSpeed": [
+     0,
+     0
+    ],
+    "Shape": "Disc",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Bottom",
+    "LockedToPart": false,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": true
+   },
+   "attributes": {},
+   "fire": {
+    "mode": "loop"
+   },
+   "placement": {},
+   "from": "p12u0001 Spec34#1",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [
+    "value stack layer 1 of 3"
+   ],
+   "extra": {},
+   "basis": "copy",
+   "src": [
+    {
+     "unit": "p12u0001",
+     "path": "Spec34#1",
+     "props": "all"
+    }
+   ],
+   "changed": [],
+   "rank": "hero"
+  },
+  {
+   "name": "VolumeStreaksV2",
+   "role": " value-stack copy",
+   "class": "ParticleEmitter",
+   "parent": "VolumeBox",
+   "copy_of": "VolumeStreaks",
+   "texture": {
+    "kind": "streak",
+    "grid": "single image",
+    "stroke": "streak drawn along X; the library turns it with Rotation +-90 (E2)",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0: normal blend: must read as a solid shape",
+    "toDraw": true,
+    "role": "kit.sugar_streak"
+   },
+   "props": {
+    "FlipbookLayout": "None",
+    "FlipbookMode": "Loop",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     0.1,
+     0.4
+    ],
+    "Rate": 100,
+    "Speed": [
+     40,
+     60
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 0
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": -10,
+    "Size": [
+     [
+      0,
+      3,
+      1.505
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0.7,
+      0
+     ],
+     [
+      1,
+      0.7,
+      0.225
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#644FFF"
+     ],
+     [
+      1,
+      "#644FFF"
+     ]
+    ],
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Brightness": 3,
+    "ZOffset": -0.1,
+    "Orientation": "VelocityParallel",
+    "Rotation": [
+     90,
+     90
+    ],
+    "RotSpeed": [
+     0,
+     0
+    ],
+    "Shape": "Disc",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Bottom",
+    "LockedToPart": false,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": true
+   },
+   "attributes": {},
+   "fire": {
+    "mode": "loop"
+   },
+   "placement": {},
+   "from": "p12u0001 Spec34#2",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [
+    "value stack layer 2 of 3"
+   ],
+   "extra": {},
+   "basis": "copy",
+   "src": [
+    {
+     "unit": "p12u0001",
+     "path": "Spec34#2",
+     "props": "all"
+    }
+   ],
+   "changed": []
+  },
+  {
+   "name": "VolumeStreaksV3",
+   "role": " value-stack copy",
+   "class": "ParticleEmitter",
+   "parent": "VolumeBox",
+   "copy_of": "VolumeStreaks",
+   "texture": {
+    "kind": "streak",
+    "grid": "single image",
+    "stroke": "streak drawn along X; the library turns it with Rotation +-90 (E2)",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0: normal blend: must read as a solid shape",
+    "toDraw": true,
+    "role": "kit.sugar_streak"
+   },
+   "props": {
+    "FlipbookLayout": "None",
+    "FlipbookMode": "Loop",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     0.1,
+     0.4
+    ],
+    "Rate": 100,
+    "Speed": [
+     40,
+     60
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 0
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": -10,
+    "Size": [
+     [
+      0,
+      3,
+      1.505
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0.7,
+      0
+     ],
+     [
+      1,
+      0.7,
+      0.225
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#644FFF"
+     ],
+     [
+      1,
+      "#644FFF"
+     ]
+    ],
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Brightness": 0.1,
+    "ZOffset": -0.2,
+    "Orientation": "VelocityParallel",
+    "Rotation": [
+     90,
+     90
+    ],
+    "RotSpeed": [
+     0,
+     0
+    ],
+    "Shape": "Disc",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Bottom",
+    "LockedToPart": false,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": true
+   },
+   "attributes": {},
+   "fire": {
+    "mode": "loop"
+   },
+   "placement": {},
+   "from": "p12u0001 Spec34#3",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [
+    "value stack layer 3 of 3"
+   ],
+   "extra": {},
+   "basis": "copy",
+   "src": [
+    {
+     "unit": "p12u0001",
+     "path": "Spec34#3",
+     "props": "all"
+    }
+   ],
+   "changed": []
+  },
+  {
+   "name": "SurfaceBubblesStrip",
+   "role": null,
+   "class": "ParticleEmitter",
+   "parent": "StripAtt",
+   "texture": {
+    "kind": "blob 4x4 OneShot",
+    "grid": "Grid4x4",
+    "frames": 16,
+    "mode": "OneShot",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0: normal blend: must read as a solid shape",
+    "toDraw": true,
+    "role": "kit.x.bubble_pop"
+   },
+   "props": {
+    "FlipbookLayout": "Grid4x4",
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     2,
+     3
+    ],
+    "Rate": 40,
+    "Speed": [
+     20,
+     20
+    ],
+    "SpreadAngle": {
+     "x": 45,
+     "y": 45
+    },
+    "Acceleration": [
+     0,
+     -30,
+     0
+    ],
+    "Drag": 0,
+    "Size": [
+     [
+      0,
+      1.53,
+      0
+     ],
+     [
+      0.289,
+      1.311,
+      0
+     ],
+     [
+      0.523,
+      0.164,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#C13638"
+     ],
+     [
+      1,
+      "#C13638"
+     ]
+    ],
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Brightness": 10,
+    "ZOffset": 0.25,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     45,
+     360
+    ],
+    "RotSpeed": [
+     0,
+     0
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "LockedToPart": true,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": true
+   },
+   "attributes": {},
+   "fire": {
+    "mode": "loop"
+   },
+   "placement": {},
+   "from": "p24u0049 Attachment/ParticleEmitter#1",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [
+    "study layer name: SurfaceBubbles (strip)"
+   ],
+   "extra": {},
+   "basis": "copy",
+   "src": [
+    {
+     "unit": "p24u0049",
+     "path": "Attachment/ParticleEmitter#1",
+     "props": "all"
+    }
+   ],
+   "changed": []
+  },
+  {
+   "name": "SurfaceBubblesStripTwin",
+   "role": " twin",
+   "class": "ParticleEmitter",
+   "parent": "StripAtt",
+   "copy_of": "SurfaceBubblesStrip",
+   "texture": {
+    "kind": "blob 4x4 OneShot",
+    "grid": "Grid4x4",
+    "frames": 16,
+    "mode": "OneShot",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0: normal blend: must read as a solid shape",
+    "toDraw": true,
+    "role": "kit.x.bubble_pop"
+   },
+   "props": {
+    "FlipbookLayout": "Grid4x4",
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     2,
+     3
+    ],
+    "Rate": 40,
+    "Speed": [
+     20,
+     20
+    ],
+    "SpreadAngle": {
+     "x": 45,
+     "y": 45
+    },
+    "Acceleration": [
+     0,
+     -30,
+     0
+    ],
+    "Drag": 0,
+    "Size": [
+     [
+      0,
+      1.53,
+      0
+     ],
+     [
+      0.289,
+      1.311,
+      0
+     ],
+     [
+      0.523,
+      0.164,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#0B0820"
+     ],
+     [
+      1,
+      "#0B0820"
+     ]
+    ],
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Brightness": 10,
+    "ZOffset": 0.125,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     45,
+     360
+    ],
+    "RotSpeed": [
+     0,
+     0
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "LockedToPart": true,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": true
+   },
+   "attributes": {},
+   "fire": {
+    "mode": "loop"
+   },
+   "placement": {},
+   "from": "p24u0049 Attachment/ParticleEmitter#4",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [
+    "an identical black copy drawn just behind",
+    "study layer name: SurfaceBubbles (strip)Twin",
+    "twinOf SurfaceBubblesStrip: inferred from the study's role text ' twin' (name stem)"
+   ],
+   "extra": {},
+   "basis": "copy",
+   "src": [
+    {
+     "unit": "p24u0049",
+     "path": "Attachment/ParticleEmitter#4",
+     "props": "all"
+    }
+   ],
+   "changed": [],
+   "twinOf": "SurfaceBubblesStrip"
+  }
+ ],
+ "firing": {
+  "source": {
+   "mode": "loop; path effects use EmitDuration spurts (3 s, 8.5 s) after an EmitDelay"
+  },
+  "contract": {
+   "steps": [
+    {
+     "t_ms": 0,
+     "layer": "*",
+     "action": "before the trigger: set Enabled = false on every burst layer (U10.2)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "FloorStars",
+     "action": "Enabled = true (loop, Rate 60)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "FloorStarsTwin",
+     "action": "Enabled = true (loop, Rate 60)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "VolumeStreaks",
+     "action": "Enabled = true (loop, Rate 100)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "VolumeStreaksV2",
+     "action": "Enabled = true (loop, Rate 100)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "VolumeStreaksV3",
+     "action": "Enabled = true (loop, Rate 100)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "SurfaceBubblesStrip",
+     "action": "Enabled = true (loop, Rate 40)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "SurfaceBubblesStripTwin",
+     "action": "Enabled = true (loop, Rate 40)"
+    }
+   ],
+   "cleanup_ms": "on stop + 3100",
+   "loop": {
+    "layers": [
+     "FloorStars",
+     "FloorStarsTwin",
+     "VolumeStreaks",
+     "VolumeStreaksV2",
+     "VolumeStreaksV3",
+     "SurfaceBubbles (strip)",
+     "SurfaceBubbles (strip)Twin"
+    ],
+    "start": "Enabled = true when the state begins (after the preview switch-off)",
+    "stop": "Enabled = false when the state ends; destroy or reset the host 3100 ms later (the longest loop Lifetime + 100 ms)"
+   }
+  }
+ },
+ "beats_ms": [
+  0
+ ],
+ "budget": {
+  "density": {
+   "calm": "0.6-3.2 live per 100 studs^2 [M]",
+   "blanket": "5.3-10.7 [M, counter-example]"
+  },
+  "computed": {
+   "all": {
+    "layers": 7,
+    "burstParticles": 0,
+    "liveLoop": 424.8
+   }
+  },
+  "rule": "U12.2 (candy); pro rows are library reference counts"
+ },
+ "scale": {
+  "referenceStuds": 6,
+  "reference": "the largest drawn layer: VolumeStreaks at 6 studs (2 x peak Size, beam width or mesh size)",
+  "s": "s = target drawn width of VolumeStreaks / 6",
+  "scaleBy_s": [
+   "Size keys",
+   "Speed",
+   "Acceleration",
+   "attachment and mesh offsets",
+   "mesh Size",
+   "beam Width0/Width1 and CurveSize"
+  ],
+  "fixed": [
+   "Lifetime",
+   "Drag",
+   "Rotation",
+   "RotSpeed",
+   "Rate",
+   "curve shapes (key times)",
+   "colour",
+   "LightEmission",
+   "Brightness"
+  ],
+  "note": "U4.3; a gameplay blast uses s = 0.25-0.35 of a showcase finisher (U4.2)"
+ },
+ "unknowns": [
+  {
+   "id": "E1",
+   "question": "Drag model",
+   "layers": [
+    "FloorStars",
+    "FloorStarsTwin",
+    "VolumeStreaks",
+    "VolumeStreaksV2",
+    "VolumeStreaksV3"
+   ],
+   "fallback": "size every mover under both models (U3.3)"
+  },
+  {
+   "id": "E2",
+   "question": "VelocityParallel texture axis",
+   "layers": [
+    "VolumeStreaks",
+    "VolumeStreaksV2",
+    "VolumeStreaksV3"
+   ],
+   "fallback": "draw streaks along X and keep the library Rotation +-90"
+  },
+  {
+   "id": "E5",
+   "question": "Squash axis and scale",
+   "layers": [
+    "VolumeStreaks",
+    "VolumeStreaksV2",
+    "VolumeStreaksV3"
+   ],
+   "fallback": "keep the library keys"
+  },
+  {
+   "id": "E9",
+   "question": "OneShot fps",
+   "layers": [
+    "SurfaceBubblesStrip",
+    "SurfaceBubblesStripTwin"
+   ],
+   "fallback": "keep the library FlipbookFramerate; fps = frames x TimeScale / Lifetime"
+  },
+  {
+   "id": "E13",
+   "question": "EmissionDirection frame",
+   "layers": [
+    "VolumeStreaks",
+    "VolumeStreaksV2",
+    "VolumeStreaksV3"
+   ],
+   "fallback": "aim by turning the attachment"
+  }
+ ],
+ "verify": {
+  "captureAngles": [
+   "sky (bright backdrop)",
+   "dark"
+  ],
+  "librarySheets": [
+   "booth/pack12_gravity/p12u0001_gravity_sheet.png",
+   "booth/pack12_gravity/p12u0001_gravity_wide_sheet.png",
+   "booth/pack12_gravity/p12u0001_gravity_sky_sheet.png",
+   "booth/pack12_gravity/p12u0002_gravity-thingie-floor_sheet.png",
+   "booth/pack12_gravity/p12u0002_gravity-thingie-floor_wide_sheet.png",
+   "booth/pack12_gravity/p12u0002_gravity-thingie-floor_sky_sheet.png",
+   "booth/pack24_model/p24u0049_conv_sheet.png",
+   "booth/pack24_model/p24u0049_conv_wide_sheet.png",
+   "booth/pack24_model/p24u0049_conv_sky_sheet.png"
+  ],
+  "expectedBeats_ms": [
+   0
+  ],
+  "passThresholds": [
+   "U-rule checks of section 1 pass or are waived on every layer",
+   "U4.4: every layer drawn >= 10 studs has Br x peak opacity <= 2.2"
+  ]
+ },
+ "tiers": {},
+ "extra": {},
+ "provenance": {
+  "source": "refstudy/props/recipes_all.json",
+  "recipe": "ground.T6",
+  "variant": "pro",
+  "chapter": "2.23",
+  "family": "ground",
+  "converted_by": "make_cards.py",
+  "fixes": [
+   "FloorStarsTwin: twinOf FloorStars (inferred)",
+   "SurfaceBubblesStripTwin: twinOf SurfaceBubblesStrip (inferred)",
+   "colours #000000 -> #0B0820 (our ink, never pure black)"
+  ]
+ },
+ "derived": {
+  "note": "written by fxlint.py (S1.1 item 9); do not edit",
+  "drawn": {
+   "FloorStars": {
+    "sizePeak": 0.938,
+    "studs1x": 0.938,
+    "studs2x": 1.876,
+    "H1x": 0.188,
+    "H2x": 0.375
+   },
+   "FloorStarsTwin": {
+    "sizePeak": 0.938,
+    "studs1x": 0.938,
+    "studs2x": 1.876,
+    "H1x": 0.188,
+    "H2x": 0.375
+   },
+   "VolumeStreaks": {
+    "sizePeak": 3.0,
+    "studs1x": 3.0,
+    "studs2x": 6.0,
+    "H1x": 0.6,
+    "H2x": 1.2
+   },
+   "VolumeStreaksV2": {
+    "sizePeak": 3.0,
+    "studs1x": 3.0,
+    "studs2x": 6.0,
+    "H1x": 0.6,
+    "H2x": 1.2
+   },
+   "VolumeStreaksV3": {
+    "sizePeak": 3.0,
+    "studs1x": 3.0,
+    "studs2x": 6.0,
+    "H1x": 0.6,
+    "H2x": 1.2
+   },
+   "SurfaceBubblesStrip": {
+    "sizePeak": 1.53,
+    "studs1x": 1.53,
+    "studs2x": 3.06,
+    "H1x": 0.306,
+    "H2x": 0.612
+   },
+   "SurfaceBubblesStripTwin": {
+    "sizePeak": 1.53,
+    "studs1x": 1.53,
+    "studs2x": 3.06,
+    "H1x": 0.306,
+    "H2x": 0.612
+   }
+  },
+  "movers": {
+   "FloorStars": {
+    "reach_exp": 21.667,
+    "reach_half": 31.259,
+    "t90_exp": 0.384,
+    "t90_half": 0.554,
+    "lifetimeMax": 0.54
+   },
+   "FloorStarsTwin": {
+    "reach_exp": 21.667,
+    "reach_half": 31.259,
+    "t90_exp": 0.384,
+    "t90_half": 0.554,
+    "lifetimeMax": 0.54
+   },
+   "VolumeStreaks": {
+    "drag": -10.0,
+    "travel_noDrag": 24.0,
+    "lifetimeMax": 0.4
+   },
+   "VolumeStreaksV2": {
+    "drag": -10.0,
+    "travel_noDrag": 24.0,
+    "lifetimeMax": 0.4
+   },
+   "VolumeStreaksV3": {
+    "drag": -10.0,
+    "travel_noDrag": 24.0,
+    "lifetimeMax": 0.4
+   },
+   "SurfaceBubblesStrip": {
+    "drag": 0.0,
+    "travel_noDrag": 60.0,
+    "lifetimeMax": 3.0
+   },
+   "SurfaceBubblesStripTwin": {
+    "drag": 0.0,
+    "travel_noDrag": 60.0,
+    "lifetimeMax": 3.0
+   }
+  },
+  "planes": {},
+  "fps": {
+   "SurfaceBubblesStrip": [
+    5.333,
+    8.0
+   ],
+   "SurfaceBubblesStripTwin": [
+    5.333,
+    8.0
+   ]
+  },
+  "hostRatio": {
+   "FloorStars": 14.925,
+   "FloorStarsTwin": 14.925,
+   "VolumeStreaks": 4.667,
+   "VolumeStreaksV2": 4.667,
+   "VolumeStreaksV3": 4.667
+  },
+  "zLadder": [
+   [
+    1.0,
+    "FloorStarsTwin",
+    "twin"
+   ],
+   [
+    0.25,
+    "SurfaceBubblesStrip",
+    "water"
+   ],
+   [
+    0.125,
+    "SurfaceBubblesStripTwin",
+    "twin"
+   ],
+   [
+    0.0,
+    "FloorStars",
+    "glint"
+   ],
+   [
+    0.0,
+    "VolumeStreaks",
+    "streak"
+   ],
+   [
+    -0.1,
+    "VolumeStreaksV2",
+    "streak"
+   ],
+   [
+    -0.2,
+    "VolumeStreaksV3",
+    "streak"
+   ]
+  ],
+  "emitTotals": {}
+ }
+}

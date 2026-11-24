@@ -1,0 +1,1719 @@
+{
+ "schema": "gaxia.vfx.recipe/2",
+ "meta": {
+  "name": "body_pet_aura_pro",
+  "type": "body.pet_aura",
+  "variant": "pro",
+  "chapter": "2.10",
+  "family": "body loop",
+  "kind": "loop",
+  "style": "pro",
+  "job": "ambience",
+  "class": "ambient",
+  "focal": "CrownFlame",
+  "viewers": "all",
+  "event": {
+   "name": "loop",
+   "origin": "loop"
+  },
+  "reduced_motion": "keep",
+  "tag": "[M]",
+  "use": "",
+  "about": "Aura around a small object or pet: static cards stacked at one centre attachment (glow, core, rings, emblem), a few motes from the object's volume and upright flames on a crown attachment. It breathes: every card has Rate x Life 1.5-2.2 and a plateau."
+ },
+ "anchor": {
+  "kind": "follow",
+  "ref": "PetRoot",
+  "follows": "PetRoot",
+  "scaleFrom": "s",
+  "note": "the object's centre (invisible cube the size of the object)",
+  "tag": "[Choice] the pet's root part"
+ },
+ "camera": {
+  "name": "booth_wide"
+ },
+ "host": {
+  "name": "PetRoot",
+  "class": "Part",
+  "size": [
+   3.5,
+   3.5,
+   3.5
+  ],
+  "Transparency": 1,
+  "Anchored": true,
+  "CanCollide": false,
+  "CanQuery": false,
+  "CanTouch": false,
+  "Massless": true,
+  "CastShadow": false,
+  "Shape": "Block",
+  "where": "the object's centre (invisible cube the size of the object)",
+  "tag": "[M] p26u0001 3.5 cube host",
+  "weld": "none: anchored in the world at `where`",
+  "cframe": {
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ]
+  },
+  "pos_tag": "[Choice] the host is the effect's origin (the anchor)",
+  "facing": "anchor"
+ },
+ "attachments": [
+  {
+   "name": "Centre",
+   "parent": "PetRoot",
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[needs Studio read] fallback: identity (Axis +X, SecondaryAxis +Y; Front -Z, Up +Y)",
+   "tag": "[M] p26u0001 Attachment#1"
+  },
+  {
+   "name": "Crown",
+   "parent": "PetRoot",
+   "pos": [
+    0.0,
+    1.66,
+    0.0
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[needs Studio read] fallback: identity (Axis +X, SecondaryAxis +Y; Front -Z, Up +Y)",
+   "tag": "[M] p26u0001 Attachment#2",
+   "note": "0.47 x the host size above the centre"
+  }
+ ],
+ "layers": [
+  {
+   "name": "BigGlow",
+   "role": "back_glow",
+   "class": "ParticleEmitter",
+   "copies": 1,
+   "parent": "Centre",
+   "texture": {
+    "kind": "very soft wide glow",
+    "grid": "single image",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0: normal blend: must read as a solid shape",
+    "toDraw": true,
+    "role": "kit.soft_halo"
+   },
+   "props": {
+    "FlipbookLayout": "None",
+    "FlipbookMode": "Loop",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     2.2,
+     2.2
+    ],
+    "Rate": 1,
+    "Speed": [
+     0,
+     0
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 0
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 0,
+    "Size": [
+     [
+      0,
+      13,
+      0
+     ],
+     [
+      1,
+      13,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0.2,
+      0,
+      0
+     ],
+     [
+      0.8,
+      0,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#FF557F"
+     ],
+     [
+      1,
+      "#FF557F"
+     ]
+    ],
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Brightness": 1.5,
+    "ZOffset": -1,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     0,
+     0
+    ],
+    "RotSpeed": [
+     0,
+     0
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "LockedToPart": false,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": true
+   },
+   "attributes": {},
+   "fire": {
+    "mode": "loop"
+   },
+   "placement": {},
+   "from": "p26u0001 Attachment#1/Spec19",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {},
+   "basis": "copy",
+   "src": [
+    {
+     "unit": "p26u0001",
+     "path": "Attachment#1/Spec19",
+     "props": "all"
+    }
+   ],
+   "changed": []
+  },
+  {
+   "name": "DarkCore",
+   "role": "dark_core",
+   "class": "ParticleEmitter",
+   "copies": 1,
+   "parent": "Centre",
+   "texture": {
+    "kind": "solid disc",
+    "grid": "single image",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0: normal blend: must read as a solid shape",
+    "toDraw": true,
+    "role": "kit.soft_halo"
+   },
+   "props": {
+    "FlipbookLayout": "None",
+    "FlipbookMode": "Loop",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     1.5,
+     1.5
+    ],
+    "Rate": 1,
+    "Speed": [
+     0,
+     0
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 0
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 0,
+    "Size": [
+     [
+      0,
+      2.05,
+      0
+     ],
+     [
+      1,
+      2.05,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0.2,
+      0,
+      0
+     ],
+     [
+      0.8,
+      0,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#FF007F"
+     ],
+     [
+      1,
+      "#FF007F"
+     ]
+    ],
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Brightness": 0.01,
+    "ZOffset": -0.5,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     -360,
+     360
+    ],
+    "RotSpeed": [
+     -180,
+     180
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "LockedToPart": false,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": true
+   },
+   "attributes": {},
+   "fire": {
+    "mode": "loop"
+   },
+   "placement": {},
+   "from": "p26u0001 Attachment#1/Circle78",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [
+    "Brightness 0.01 turns the pink into a near-black disc: the 'hole' the glows sit around [M]."
+   ],
+   "extra": {},
+   "basis": "copy",
+   "src": [
+    {
+     "unit": "p26u0001",
+     "path": "Attachment#1/Circle78",
+     "props": "all"
+    }
+   ],
+   "changed": []
+  },
+  {
+   "name": "InnerGlow",
+   "role": "back_glow",
+   "class": "ParticleEmitter",
+   "copies": 1,
+   "parent": "Centre",
+   "texture": {
+    "kind": "soft ring glow, 4x4 OneShot",
+    "grid": "Grid4x4",
+    "frames": 16,
+    "mode": "OneShot",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 2: additive: draw it white-to-grey on black-transparent, the tint comes from Color",
+    "toDraw": true,
+    "role": "kit.frosting_ring"
+   },
+   "props": {
+    "FlipbookLayout": "Grid4x4",
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     2.2,
+     2.2
+    ],
+    "Rate": 1,
+    "Speed": [
+     0,
+     0
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 0
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 0,
+    "Size": [
+     [
+      0,
+      3,
+      0
+     ],
+     [
+      1,
+      2.375,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0.213,
+      0,
+      0
+     ],
+     [
+      0.729,
+      0,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#FF557F"
+     ],
+     [
+      1,
+      "#FF557F"
+     ]
+    ],
+    "LightEmission": 2,
+    "LightInfluence": 0,
+    "Brightness": 5,
+    "ZOffset": -0.4,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     -360,
+     360
+    ],
+    "RotSpeed": [
+     0,
+     0
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "LockedToPart": false,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": true
+   },
+   "attributes": {},
+   "fire": {
+    "mode": "loop"
+   },
+   "placement": {},
+   "from": "p26u0001 Attachment#1/Circle79#3",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {},
+   "basis": "copy",
+   "src": [
+    {
+     "unit": "p26u0001",
+     "path": "Attachment#1/Circle79#3",
+     "props": "all"
+    }
+   ],
+   "changed": []
+  },
+  {
+   "name": "Swirl",
+   "role": "ring",
+   "class": "ParticleEmitter",
+   "copies": 1,
+   "parent": "Centre",
+   "texture": {
+    "kind": "swirl ring, 8x8 OneShot",
+    "grid": "Grid8x8",
+    "frames": 64,
+    "mode": "OneShot",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0: normal blend: must read as a solid shape",
+    "toDraw": true,
+    "role": "kit.x.swirl_ring"
+   },
+   "props": {
+    "FlipbookLayout": "Grid8x8",
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     2.2,
+     2.2
+    ],
+    "Rate": 1,
+    "Speed": [
+     0,
+     0
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 0
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 0,
+    "Size": [
+     [
+      0,
+      2.75,
+      0
+     ],
+     [
+      1,
+      3.375,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0.194,
+      0.313,
+      0
+     ],
+     [
+      0.705,
+      0.35,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#FF557F"
+     ],
+     [
+      1,
+      "#FF557F"
+     ]
+    ],
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Brightness": 3.65,
+    "ZOffset": -0.45,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     0,
+     0
+    ],
+    "RotSpeed": [
+     0,
+     0
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "LockedToPart": false,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": true
+   },
+   "attributes": {},
+   "fire": {
+    "mode": "loop"
+   },
+   "placement": {},
+   "from": "p26u0001 Attachment#1/Circle79#2",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {},
+   "basis": "copy",
+   "src": [
+    {
+     "unit": "p26u0001",
+     "path": "Attachment#1/Circle79#2",
+     "props": "all"
+    }
+   ],
+   "changed": [
+    {
+     "prop": "texture.role",
+     "library": "kit.frosting_ring",
+     "recipe": "kit.x.swirl_ring",
+     "kind": "kit",
+     "why": "G13: the kit's kit.frosting_ring is a Grid4x4 sheet (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout: the texture note asks for another shape ('swirl ring, 8x8 OneShot'), a role the kit lacks, drawn new at the layer's layout"
+    }
+   ],
+   "fixes": [
+    {
+     "prop": "texture.role",
+     "from": "kit.frosting_ring",
+     "to": "kit.x.swirl_ring",
+     "rule": "G13",
+     "why": "G13: the kit's kit.frosting_ring is a Grid4x4 sheet (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout: the texture note asks for another shape ('swirl ring, 8x8 OneShot'), a role the kit lacks, drawn new at the layer's layout"
+    }
+   ]
+  },
+  {
+   "name": "Ring",
+   "role": "ring",
+   "class": "ParticleEmitter",
+   "copies": 1,
+   "parent": "Centre",
+   "texture": {
+    "kind": "thin ring, 4x4 OneShot",
+    "grid": "Grid4x4",
+    "frames": 16,
+    "mode": "OneShot",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0: normal blend: must read as a solid shape",
+    "toDraw": true,
+    "role": "kit.frosting_ring"
+   },
+   "props": {
+    "FlipbookLayout": "Grid4x4",
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     2.2,
+     2.2
+    ],
+    "Rate": 1,
+    "Speed": [
+     0,
+     0
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 0
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 0,
+    "Size": [
+     [
+      0,
+      5,
+      0
+     ],
+     [
+      1,
+      5.125,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0.197,
+      0.694,
+      0
+     ],
+     [
+      0.701,
+      0.625,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#FF557F"
+     ],
+     [
+      1,
+      "#FF557F"
+     ]
+    ],
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Brightness": 3.65,
+    "ZOffset": 0.05,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     10,
+     10
+    ],
+    "RotSpeed": [
+     10,
+     10
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "LockedToPart": false,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": true
+   },
+   "attributes": {},
+   "fire": {
+    "mode": "loop"
+   },
+   "placement": {},
+   "from": "p26u0001 Attachment#1/Circle79#1",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {},
+   "basis": "copy",
+   "src": [
+    {
+     "unit": "p26u0001",
+     "path": "Attachment#1/Circle79#1",
+     "props": "all"
+    }
+   ],
+   "changed": []
+  },
+  {
+   "name": "Emblem",
+   "role": "symbol",
+   "class": "ParticleEmitter",
+   "copies": 1,
+   "parent": "Centre",
+   "texture": {
+    "kind": "heart emblem, 4x4 OneShot",
+    "grid": "single image",
+    "mode": "OneShot",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0: normal blend: must read as a solid shape",
+    "toDraw": true,
+    "role": "kit.heart_sticker"
+   },
+   "props": {
+    "FlipbookLayout": "None",
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     2.2,
+     2.2
+    ],
+    "Rate": 1,
+    "Speed": [
+     0,
+     0
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 0
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 0,
+    "Size": [
+     [
+      0,
+      1.8,
+      0
+     ],
+     [
+      1,
+      1.8,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0.2,
+      0,
+      0
+     ],
+     [
+      0.8,
+      0,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#FF557F"
+     ],
+     [
+      1,
+      "#FF557F"
+     ]
+    ],
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Brightness": 6,
+    "ZOffset": 0.1,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     0,
+     0
+    ],
+    "RotSpeed": [
+     0,
+     0
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "LockedToPart": false,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": true
+   },
+   "attributes": {},
+   "fire": {
+    "mode": "loop"
+   },
+   "placement": {},
+   "from": "p26u0001 Attachment#1/Chrome Plus",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {},
+   "basis": "copy",
+   "src": [
+    {
+     "unit": "p26u0001",
+     "path": "Attachment#1/Chrome Plus",
+     "props": "all"
+    }
+   ],
+   "changed": [
+    {
+     "prop": "Flipbook*",
+     "library": {
+      "FlipbookLayout": "Grid4x4",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "recipe": {
+      "FlipbookLayout": "None",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "kind": "kit",
+     "why": "G13: the kit's kit.heart_sticker is a single image (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout"
+    }
+   ],
+   "fixes": [
+    {
+     "prop": "props.Flipbook*",
+     "from": {
+      "FlipbookLayout": "Grid4x4",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "to": {
+      "FlipbookLayout": "None",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "rule": "G13",
+     "why": "G13: the kit's kit.heart_sticker is a single image (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout (was: FlipbookLayout Grid4x4, the texture is a single image)"
+    }
+   ]
+  },
+  {
+   "name": "Hearts",
+   "role": "mote",
+   "class": "ParticleEmitter",
+   "copies": 1,
+   "parent": "PetRoot",
+   "texture": {
+    "kind": "small heart, 4x4",
+    "grid": "single image",
+    "mode": "OneShot",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0: normal blend: must read as a solid shape",
+    "toDraw": true,
+    "role": "kit.heart_sticker"
+   },
+   "props": {
+    "FlipbookLayout": "None",
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     0.5,
+     0.85
+    ],
+    "Rate": 10,
+    "Speed": [
+     0.5,
+     3
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 0
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 1,
+    "Size": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0.25,
+      0.25,
+      0.25
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#FF557F"
+     ],
+     [
+      1,
+      "#FF557F"
+     ]
+    ],
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Brightness": 15,
+    "ZOffset": 0.15,
+    "Orientation": "FacingCameraWorldUp",
+    "Rotation": [
+     0,
+     0
+    ],
+    "RotSpeed": [
+     0,
+     0
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "LockedToPart": false,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": true
+   },
+   "attributes": {},
+   "fire": {
+    "mode": "loop"
+   },
+   "placement": {},
+   "from": "p26u0001 Chrome Plus",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {},
+   "basis": "copy",
+   "src": [
+    {
+     "unit": "p26u0001",
+     "path": "Chrome Plus",
+     "props": "all"
+    }
+   ],
+   "changed": [
+    {
+     "prop": "Flipbook*",
+     "library": {
+      "FlipbookLayout": "Grid4x4",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "recipe": {
+      "FlipbookLayout": "None",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "kind": "kit",
+     "why": "G13: the kit's kit.heart_sticker is a single image (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout"
+    }
+   ],
+   "fixes": [
+    {
+     "prop": "props.Flipbook*",
+     "from": {
+      "FlipbookLayout": "Grid4x4",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "to": {
+      "FlipbookLayout": "None",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "rule": "G13",
+     "why": "G13: the kit's kit.heart_sticker is a single image (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout (was: FlipbookLayout Grid4x4, the texture is a single image)"
+    }
+   ]
+  },
+  {
+   "name": "CrownFlame",
+   "role": "flame_crown",
+   "class": "ParticleEmitter",
+   "copies": 2,
+   "parent": "Crown",
+   "texture": {
+    "kind": "upright flame, 4x4 OneShot",
+    "grid": "Grid4x4",
+    "frames": 16,
+    "mode": "OneShot",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0: normal blend: must read as a solid shape",
+    "toDraw": true,
+    "role": "kit.floss_boil"
+   },
+   "props": {
+    "FlipbookLayout": "Grid4x4",
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     0.6,
+     1.1
+    ],
+    "Rate": 4,
+    "Speed": [
+     0,
+     0
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 0
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 0,
+    "Size": [
+     [
+      0,
+      4,
+      0
+     ],
+     [
+      1,
+      4,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0.2,
+      0,
+      0
+     ],
+     [
+      0.8,
+      0,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#FF557F"
+     ],
+     [
+      1,
+      "#FF557F"
+     ]
+    ],
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Brightness": 15,
+    "ZOffset": -3,
+    "Orientation": "FacingCameraWorldUp",
+    "Rotation": [
+     -5,
+     5
+    ],
+    "RotSpeed": [
+     0,
+     0
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "LockedToPart": true,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": true
+   },
+   "attributes": {},
+   "fire": {
+    "mode": "loop"
+   },
+   "placement": {},
+   "from": "p26u0001 Attachment#2/Fire55#1",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {},
+   "basis": "copy",
+   "src": [
+    {
+     "unit": "p26u0001",
+     "path": "Attachment#2/Fire55#1",
+     "props": "all"
+    }
+   ],
+   "changed": [],
+   "rank": "hero"
+  }
+ ],
+ "firing": {
+  "source": {
+   "loop": "all layers, no attributes [M]"
+  },
+  "contract": {
+   "steps": [
+    {
+     "t_ms": 0,
+     "layer": "*",
+     "action": "before the trigger: set Enabled = false on every burst layer (U10.2)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "BigGlow",
+     "action": "Enabled = true (loop, Rate 1)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "DarkCore",
+     "action": "Enabled = true (loop, Rate 1)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "InnerGlow",
+     "action": "Enabled = true (loop, Rate 1)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "Swirl",
+     "action": "Enabled = true (loop, Rate 1)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "Ring",
+     "action": "Enabled = true (loop, Rate 1)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "Emblem",
+     "action": "Enabled = true (loop, Rate 1)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "Hearts",
+     "action": "Enabled = true (loop, Rate 10)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "CrownFlame",
+     "action": "Enabled = true (loop, Rate 4)"
+    }
+   ],
+   "cleanup_ms": "on stop + 2300",
+   "loop": {
+    "layers": [
+     "BigGlow",
+     "DarkCore",
+     "InnerGlow",
+     "Swirl",
+     "Ring",
+     "Emblem",
+     "Hearts",
+     "CrownFlame"
+    ],
+    "start": "Enabled = true when the state begins (after the preview switch-off)",
+    "stop": "Enabled = false when the state ends; destroy or reset the host 2300 ms later (the longest loop Lifetime + 100 ms)"
+   }
+  }
+ },
+ "beats_ms": [
+  0
+ ],
+ "budget": {
+  "firstStudy": {
+   "budget_live": 26.1
+  },
+  "firstStudyNote": "the first study's hand counts; `computed` replaces them (critic P2-4)",
+  "computed": {
+   "all": {
+    "layers": 8,
+    "burstParticles": 0,
+    "liveLoop": 29.8
+   }
+  },
+  "rule": "U12.2 (candy); pro rows are library reference counts"
+ },
+ "scale": {
+  "referenceStuds": 26,
+  "reference": "the largest drawn layer: BigGlow at 26 studs (2 x peak Size, beam width or mesh size)",
+  "s": "s = target drawn width of BigGlow / 26",
+  "scaleBy_s": [
+   "Size keys",
+   "Speed",
+   "Acceleration",
+   "attachment and mesh offsets",
+   "mesh Size",
+   "beam Width0/Width1 and CurveSize"
+  ],
+  "fixed": [
+   "Lifetime",
+   "Drag",
+   "Rotation",
+   "RotSpeed",
+   "Rate",
+   "curve shapes (key times)",
+   "colour",
+   "LightEmission",
+   "Brightness"
+  ],
+  "note": "U4.3; a gameplay blast uses s = 0.25-0.35 of a showcase finisher (U4.2)"
+ },
+ "unknowns": [
+  {
+   "id": "E1",
+   "question": "Drag model",
+   "layers": [
+    "Hearts"
+   ],
+   "fallback": "size every mover under both models (U3.3)"
+  },
+  {
+   "id": "E9",
+   "question": "OneShot fps",
+   "layers": [
+    "CrownFlame",
+    "Emblem",
+    "Hearts",
+    "InnerGlow",
+    "Ring",
+    "Swirl"
+   ],
+   "fallback": "keep the library FlipbookFramerate; fps = frames x TimeScale / Lifetime"
+  }
+ ],
+ "verify": {
+  "captureAngles": [
+   "sky (bright backdrop)",
+   "dark",
+   "as-placed on a character"
+  ],
+  "librarySheets": [
+   "booth/pack26_love-vfx-pack/p26u0001_love-orb_sheet.png",
+   "booth/pack26_love-vfx-pack/p26u0001_love-orb_wide_sheet.png",
+   "booth/pack26_love-vfx-pack/p26u0001_love-orb_sky_sheet.png"
+  ],
+  "expectedBeats_ms": [
+   0
+  ],
+  "passThresholds": [
+   "U-rule checks of section 1 pass or are waived on every layer",
+   "U4.4: every layer drawn >= 10 studs has Br x peak opacity <= 2.2",
+   "body cover <= 5% of the character's pixels on the as-placed capture (U5.4)"
+  ]
+ },
+ "tiers": {},
+ "extra": {
+  "base_units": [
+   "Love Vfx Pack/Love Orb (p26u0001)",
+   "Ball AuraAt group (p11u0001)",
+   "Void (p22u0001, scale rule)"
+  ],
+  "scale_rule": "Void: every Size, Speed, Acceleration and offset is a multiple of the host size (0.763); Lifetime, Drag, Rate and curves stay round. Scale an object aura uniformly [M].",
+  "zorder": "Hearts 0.15 > Emblem 0.1 > Ring 0.05 > InnerGlow -0.4 > Swirl -0.45 > DarkCore -0.5 > BigGlow -1 > CrownFlame -3/-4 [M]"
+ },
+ "provenance": {
+  "source": "refstudy/props/recipes_all.json",
+  "recipe": "body.pet_aura",
+  "variant": "pro",
+  "chapter": "2.10",
+  "family": "body loop",
+  "converted_by": "make_cards.py",
+  "fixes": [
+   "Swirl: texture.role 'kit.frosting_ring' -> 'kit.x.swirl_ring' (G13)",
+   "Emblem: props.Flipbook* {'FlipbookLayout': 'Grid4x4', 'FlipbookMode': 'OneShot', 'FlipbookFramerate': [1, 1], 'FlipbookStartRandom': False} -> {'FlipbookLayout': 'None', 'FlipbookMode': 'OneShot', 'FlipbookFramerate': [1, 1], 'FlipbookStartRandom': False} (G13)",
+   "Hearts: props.Flipbook* {'FlipbookLayout': 'Grid4x4', 'FlipbookMode': 'OneShot', 'FlipbookFramerate': [1, 1], 'FlipbookStartRandom': False} -> {'FlipbookLayout': 'None', 'FlipbookMode': 'OneShot', 'FlipbookFramerate': [1, 1], 'FlipbookStartRandom': False} (G13)"
+  ]
+ },
+ "derived": {
+  "note": "written by fxlint.py (S1.1 item 9); do not edit",
+  "drawn": {
+   "BigGlow": {
+    "sizePeak": 13.0,
+    "studs1x": 13.0,
+    "studs2x": 26.0,
+    "H1x": 2.6,
+    "H2x": 5.2
+   },
+   "DarkCore": {
+    "sizePeak": 2.05,
+    "studs1x": 2.05,
+    "studs2x": 4.1,
+    "H1x": 0.41,
+    "H2x": 0.82
+   },
+   "InnerGlow": {
+    "sizePeak": 3.0,
+    "studs1x": 3.0,
+    "studs2x": 6.0,
+    "H1x": 0.6,
+    "H2x": 1.2
+   },
+   "Swirl": {
+    "sizePeak": 3.375,
+    "studs1x": 3.375,
+    "studs2x": 6.75,
+    "H1x": 0.675,
+    "H2x": 1.35
+   },
+   "Ring": {
+    "sizePeak": 5.125,
+    "studs1x": 5.125,
+    "studs2x": 10.25,
+    "H1x": 1.025,
+    "H2x": 2.05
+   },
+   "Emblem": {
+    "sizePeak": 1.8,
+    "studs1x": 1.8,
+    "studs2x": 3.6,
+    "H1x": 0.36,
+    "H2x": 0.72
+   },
+   "Hearts": {
+    "sizePeak": 0.25,
+    "studs1x": 0.25,
+    "studs2x": 0.5,
+    "H1x": 0.05,
+    "H2x": 0.1
+   },
+   "CrownFlame": {
+    "sizePeak": 4.0,
+    "studs1x": 4.0,
+    "studs2x": 8.0,
+    "H1x": 0.8,
+    "H2x": 1.6
+   }
+  },
+  "movers": {
+   "Hearts": {
+    "reach_exp": 3.0,
+    "reach_half": 4.328,
+    "t90_exp": 2.303,
+    "t90_half": 3.322,
+    "lifetimeMax": 0.85
+   }
+  },
+  "planes": {},
+  "fps": {
+   "InnerGlow": [
+    7.273,
+    7.273
+   ],
+   "Swirl": [
+    29.091,
+    29.091
+   ],
+   "Ring": [
+    7.273,
+    7.273
+   ],
+   "CrownFlame": [
+    14.545,
+    26.667
+   ]
+  },
+  "hostRatio": {
+   "Hearts": 7.0
+  },
+  "zLadder": [
+   [
+    0.15,
+    "Hearts",
+    "mote"
+   ],
+   [
+    0.1,
+    "Emblem",
+    "symbol"
+   ],
+   [
+    0.05,
+    "Ring",
+    "ring"
+   ],
+   [
+    -0.4,
+    "InnerGlow",
+    "glow"
+   ],
+   [
+    -0.45,
+    "Swirl",
+    "ring"
+   ],
+   [
+    -0.5,
+    "DarkCore",
+    "twin"
+   ],
+   [
+    -1.0,
+    "BigGlow",
+    "glow"
+   ],
+   [
+    -3.0,
+    "CrownFlame",
+    "fire"
+   ]
+  ],
+  "emitTotals": {}
+ }
+}

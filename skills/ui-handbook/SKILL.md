@@ -27,6 +27,8 @@ what you need; each component is one ModuleScript with its own README.
      Roblox's styling objects (`UIStroke`, `UIGradient`, `UIShadow`), never stacked Frames.
    - [guide/testing.md](guide/testing.md): the screens to test, the Device Simulator, and play tests
      that prove the change (not just "it looked fine").
+   - [guide/previews-and-feedback.md](guide/previews-and-feedback.md): 3D item previews, fly-to-counter
+     effects, and the order feedback should play in.
    - [guide/use-cases.md](guide/use-cases.md): whole screens assembled from the components
      (shop, inventory, collection, quest log, settings, HUD), and how one turns into another.
 2. **Copy the components you need** into one folder, e.g. `ReplicatedStorage.UI`, as ModuleScripts

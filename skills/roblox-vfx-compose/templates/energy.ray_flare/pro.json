@@ -1,0 +1,1687 @@
+{
+ "schema": "gaxia.vfx.recipe/2",
+ "meta": {
+  "name": "energy_ray_flare_pro",
+  "type": "energy.ray_flare",
+  "variant": "pro",
+  "chapter": "2.18",
+  "family": "energy",
+  "kind": "loop",
+  "style": "pro",
+  "job": "reward",
+  "class": "reward",
+  "focal": "CrossFlareH",
+  "viewers": "all",
+  "event": {
+   "name": "loop",
+   "origin": "loop"
+  },
+  "reduced_motion": "hero_only",
+  "tag": "[M]",
+  "use": "",
+  "about": "rays and flares (ray card, cross flare, glints, rising rays)"
+ },
+ "anchor": {
+  "kind": "part",
+  "ref": "Host",
+  "note": "the reveal or hit centre",
+  "tag": "[I] from the host where"
+ },
+ "camera": {
+  "name": "booth_wide"
+ },
+ "host": {
+  "name": "Host",
+  "class": "Part",
+  "size": [
+   1.0,
+   1.0,
+   1.0
+  ],
+  "Transparency": 1,
+  "Anchored": true,
+  "CanCollide": false,
+  "CanQuery": false,
+  "CanTouch": false,
+  "Massless": true,
+  "CastShadow": false,
+  "Shape": "Block",
+  "where": "the reveal or hit centre",
+  "tag": "[M] p02u0201 / p02u0052 / p02u0001 hosts",
+  "weld": "none: anchored in the world at `where`",
+  "cframe": {
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ]
+  },
+  "pos_tag": "[Choice] the host is the effect's origin (the anchor)",
+  "facing": "anchor"
+ },
+ "parts": [
+  {
+   "name": "Plate",
+   "class": "Part",
+   "size": [
+    5.0,
+    0.5,
+    5.0
+   ],
+   "Transparency": 1,
+   "Anchored": true,
+   "CanCollide": false,
+   "CanQuery": false,
+   "CanTouch": false,
+   "Massless": true,
+   "CastShadow": false,
+   "Shape": "Block",
+   "where": "on the floor under the subject",
+   "tag": "[M] p19u0001 Leveling Up (*) plate",
+   "note": "p19u0001's own attachment (0, 0.301, 0) sits on Part 2 (*), a 1x1x1 part under the Torso, not on this plate [M]; the plate's height over the floor [needs Studio read]",
+   "weld": "none: anchored in the world at `where`",
+   "cframe": {
+    "pos": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "rot": [
+     0,
+     0,
+     0
+    ]
+   },
+   "pos_tag": "[needs Studio read] centred on the host (the where text gives no offset)",
+   "facing": "anchor"
+  }
+ ],
+ "attachments": [
+  {
+   "name": "Centre",
+   "parent": "Host",
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[needs Studio read] fallback: identity (Axis +X, SecondaryAxis +Y; Front -Z, Up +Y)",
+   "tag": "[M] p02u0201 Attachment, p02u0052 Main, p02u0001 Hit"
+  }
+ ],
+ "layers": [
+  {
+   "name": "RayCard",
+   "role": "ray card (growing)",
+   "class": "ParticleEmitter",
+   "parent": "Centre",
+   "texture": {
+    "kind": "radial light-ray card (unequal wedges, hot core)",
+    "grid": "single image",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 1: additive: draw it white-to-grey on black-transparent, the tint comes from Color",
+    "toDraw": true,
+    "role": "kit.stripe_rays"
+   },
+   "props": {
+    "FlipbookLayout": "None",
+    "FlipbookMode": "Loop",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     1,
+     1
+    ],
+    "Rate": 8,
+    "Speed": [
+     0,
+     0
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 0
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 0,
+    "Size": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0.056,
+      2.484,
+      0
+     ],
+     [
+      0.111,
+      4.447,
+      0
+     ],
+     [
+      0.167,
+      5.977,
+      0
+     ],
+     [
+      0.222,
+      7.15,
+      0
+     ],
+     [
+      0.278,
+      8.031,
+      0
+     ],
+     [
+      0.333,
+      8.68,
+      0
+     ],
+     [
+      0.389,
+      9.145,
+      0
+     ],
+     [
+      0.444,
+      9.469,
+      0
+     ],
+     [
+      0.5,
+      9.686,
+      0
+     ],
+     [
+      0.555,
+      9.825,
+      0
+     ],
+     [
+      0.61,
+      9.91,
+      0
+     ],
+     [
+      0.666,
+      9.958,
+      0
+     ],
+     [
+      0.721,
+      9.983,
+      0
+     ],
+     [
+      0.777,
+      9.994,
+      0
+     ],
+     [
+      0.832,
+      9.999,
+      0
+     ],
+     [
+      0.888,
+      10,
+      0
+     ],
+     [
+      0.943,
+      10,
+      0
+     ],
+     [
+      0.999,
+      10,
+      0
+     ],
+     [
+      1,
+      10,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0.4,
+      0.3
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#FFFF32"
+     ],
+     [
+      1,
+      "#FFFF32"
+     ]
+    ],
+    "LightEmission": 1,
+    "LightInfluence": 0,
+    "Brightness": 1,
+    "ZOffset": 0,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     90,
+     270
+    ],
+    "RotSpeed": [
+     0,
+     0
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "LockedToPart": true,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": true
+   },
+   "attributes": {},
+   "fire": {
+    "mode": "loop",
+    "Rate": 8
+   },
+   "placement": {},
+   "from": "p02u0201 Attachment/Rays#1",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {},
+   "basis": "copy",
+   "src": [
+    {
+     "unit": "p02u0201",
+     "path": "Attachment/Rays#1",
+     "props": "all"
+    }
+   ],
+   "changed": []
+  },
+  {
+   "name": "RayCard2",
+   "role": "ray card (spinning pulse)",
+   "class": "ParticleEmitter",
+   "parent": "Centre",
+   "texture": {
+    "kind": "second ray card",
+    "grid": "single image",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 1: additive: draw it white-to-grey on black-transparent, the tint comes from Color",
+    "toDraw": true,
+    "role": "kit.stripe_rays"
+   },
+   "props": {
+    "FlipbookLayout": "None",
+    "FlipbookMode": "Loop",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     1.5,
+     1.5
+    ],
+    "Rate": 1,
+    "Speed": [
+     0,
+     0
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 0
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 0,
+    "Size": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0.1,
+      9,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0.3,
+      0
+     ],
+     [
+      0.75,
+      0.3,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#FFC800"
+     ],
+     [
+      1,
+      "#FFC800"
+     ]
+    ],
+    "LightEmission": 1,
+    "LightInfluence": 0,
+    "Brightness": 1,
+    "ZOffset": 0,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     -180,
+     180
+    ],
+    "RotSpeed": [
+     22.5,
+     22.5
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "LockedToPart": true,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": true
+   },
+   "attributes": {},
+   "fire": {
+    "mode": "loop",
+    "Rate": 1
+   },
+   "placement": {},
+   "from": "p02u0201 Attachment/Rays#2",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {},
+   "basis": "copy",
+   "src": [
+    {
+     "unit": "p02u0201",
+     "path": "Attachment/Rays#2",
+     "props": "all"
+    }
+   ],
+   "changed": []
+  },
+  {
+   "name": "Core",
+   "role": "core",
+   "class": "ParticleEmitter",
+   "parent": "Centre",
+   "texture": {
+    "kind": "soft round glow",
+    "grid": "single image",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 1: additive: draw it white-to-grey on black-transparent, the tint comes from Color",
+    "toDraw": true,
+    "role": "kit.soft_halo"
+   },
+   "props": {
+    "FlipbookLayout": "None",
+    "FlipbookMode": "Loop",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     2.5,
+     2.5
+    ],
+    "Rate": 1.5,
+    "Speed": [
+     0.001,
+     0.001
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 0
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 0,
+    "Size": [
+     [
+      0,
+      1.5,
+      0
+     ],
+     [
+      1,
+      1.5,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0.5,
+      0,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#FFD84C"
+     ],
+     [
+      1,
+      "#FFD84C"
+     ]
+    ],
+    "LightEmission": 1,
+    "LightInfluence": 0,
+    "Brightness": 5,
+    "ZOffset": 1,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     0,
+     0
+    ],
+    "RotSpeed": [
+     0,
+     0
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "LockedToPart": true,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": true
+   },
+   "attributes": {},
+   "fire": {
+    "mode": "loop",
+    "Rate": 1.5
+   },
+   "placement": {},
+   "from": "p02u0052 Main/Core1",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {},
+   "basis": "copy",
+   "src": [
+    {
+     "unit": "p02u0052",
+     "path": "Main/Core1",
+     "props": "all"
+    }
+   ],
+   "changed": []
+  },
+  {
+   "name": "CrossFlareH",
+   "role": "cross flare x2 (Rotation 0 and 90)",
+   "class": "ParticleEmitter",
+   "parent": "Centre",
+   "texture": {
+    "kind": "needle flare (one long thin streak)",
+    "grid": "single image",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 1: additive: draw it white-to-grey on black-transparent, the tint comes from Color",
+    "toDraw": true,
+    "role": "kit.stripe_rays"
+   },
+   "props": {
+    "FlipbookLayout": "None",
+    "FlipbookMode": "Loop",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     0.7,
+     0.7
+    ],
+    "Rate": 31,
+    "Speed": [
+     0,
+     0
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 0
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 0,
+    "Size": [
+     [
+      0,
+      1.5,
+      0
+     ],
+     [
+      0.21,
+      6,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0.634,
+      0,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      -1,
+      0
+     ],
+     [
+      1,
+      -1,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#AC62FF"
+     ],
+     [
+      1,
+      "#AC62FF"
+     ]
+    ],
+    "LightEmission": 1,
+    "LightInfluence": 0,
+    "Brightness": 5,
+    "ZOffset": 20,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     0,
+     0
+    ],
+    "RotSpeed": [
+     0,
+     0
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "LockedToPart": true,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": false
+   },
+   "attributes": {
+    "EmitDelay": 0,
+    "EmitCount": 1
+   },
+   "fire": {
+    "mode": "burst"
+   },
+   "placement": {},
+   "from": "p02u0001 Hit/Spark#1",
+   "tag": "[M*]",
+   "tags": {},
+   "choice": null,
+   "notes": [
+    "split from 'CrossFlareX2' (one layer per emitter)"
+   ],
+   "extra": {},
+   "basis": "copy",
+   "src": [
+    {
+     "unit": "p02u0001",
+     "path": "Hit/Spark#1",
+     "props": "all"
+    }
+   ],
+   "changed": [
+    {
+     "prop": "Size",
+     "library": [
+      [
+       0,
+       8.272,
+       0
+      ],
+      [
+       0.207,
+       33.743,
+       0
+      ],
+      [
+       1,
+       0,
+       0
+      ]
+     ],
+     "recipe": [
+      [
+       0,
+       1.5,
+       0
+      ],
+      [
+       0.21,
+       6,
+       0
+      ],
+      [
+       1,
+       0,
+       0
+      ]
+     ],
+     "kind": "scale",
+     "why": "the 8.27 -> 33.74 flare scaled to a character (x0.178): 1.5 -> 6 @0.21 -> 0 (U4.3)"
+    },
+    {
+     "prop": "Enabled",
+     "library": true,
+     "recipe": false,
+     "kind": "runtime",
+     "why": "U10.2: the library ships this burst layer Enabled (an editor preview); the runtime keeps it off and calls :Emit(EmitCount)"
+    }
+   ],
+   "rank": "hero"
+  },
+  {
+   "name": "CrossFlareV",
+   "role": "cross flare x2 (Rotation 0 and 90)",
+   "class": "ParticleEmitter",
+   "parent": "Centre",
+   "texture": {
+    "kind": "needle flare (one long thin streak)",
+    "grid": "single image",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 1: additive: draw it white-to-grey on black-transparent, the tint comes from Color",
+    "toDraw": true,
+    "role": "kit.stripe_rays"
+   },
+   "props": {
+    "FlipbookLayout": "None",
+    "FlipbookMode": "Loop",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     0.7,
+     0.7
+    ],
+    "Rate": 31,
+    "Speed": [
+     0,
+     0
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 0
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 0,
+    "Size": [
+     [
+      0,
+      1.5,
+      0
+     ],
+     [
+      0.21,
+      6,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0.634,
+      0,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      -1,
+      0
+     ],
+     [
+      1,
+      -1,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#AC62FF"
+     ],
+     [
+      1,
+      "#AC62FF"
+     ]
+    ],
+    "LightEmission": 1,
+    "LightInfluence": 0,
+    "Brightness": 5,
+    "ZOffset": 20,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     90,
+     90
+    ],
+    "RotSpeed": [
+     0,
+     0
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "LockedToPart": true,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": false
+   },
+   "attributes": {
+    "EmitDelay": 0,
+    "EmitCount": 1
+   },
+   "fire": {
+    "mode": "burst"
+   },
+   "placement": {},
+   "from": "p02u0001 Hit/Spark#2",
+   "tag": "[M*]",
+   "tags": {},
+   "choice": null,
+   "notes": [
+    "split from 'CrossFlareX2' (one layer per emitter)"
+   ],
+   "extra": {},
+   "basis": "copy",
+   "src": [
+    {
+     "unit": "p02u0001",
+     "path": "Hit/Spark#2",
+     "props": "all"
+    }
+   ],
+   "changed": [
+    {
+     "prop": "Size",
+     "library": [
+      [
+       0,
+       8.272,
+       0
+      ],
+      [
+       0.207,
+       33.743,
+       0
+      ],
+      [
+       1,
+       0,
+       0
+      ]
+     ],
+     "recipe": [
+      [
+       0,
+       1.5,
+       0
+      ],
+      [
+       0.21,
+       6,
+       0
+      ],
+      [
+       1,
+       0,
+       0
+      ]
+     ],
+     "kind": "scale",
+     "why": "as CrossFlareH: x0.178 of the library flare (U4.3)"
+    },
+    {
+     "prop": "Enabled",
+     "library": true,
+     "recipe": false,
+     "kind": "runtime",
+     "why": "U10.2: the library ships this burst layer Enabled (an editor preview); the runtime keeps it off and calls :Emit(EmitCount)"
+    }
+   ]
+  },
+  {
+   "name": "Glints",
+   "role": "glints",
+   "class": "ParticleEmitter",
+   "parent": "Centre",
+   "texture": {
+    "kind": "4-point star",
+    "grid": "single image",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 1: additive: draw it white-to-grey on black-transparent, the tint comes from Color",
+    "toDraw": true,
+    "role": "kit.candy_star"
+   },
+   "props": {
+    "FlipbookLayout": "None",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     0.4,
+     0.6
+    ],
+    "Rate": 0,
+    "Speed": [
+     89.5,
+     89.5
+    ],
+    "SpreadAngle": {
+     "x": 360,
+     "y": 360
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 22,
+    "Size": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0.15,
+      1.04,
+      0
+     ],
+     [
+      0.25,
+      1.49,
+      0
+     ],
+     [
+      0.75,
+      0.88,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0.35,
+      0,
+      0
+     ],
+     [
+      0.35,
+      -1,
+      0
+     ],
+     [
+      0.36,
+      1,
+      0
+     ],
+     [
+      0.37,
+      -1,
+      0
+     ],
+     [
+      0.37,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#FFFFFF"
+     ],
+     [
+      1,
+      "#FFFFFF"
+     ]
+    ],
+    "LightEmission": 1,
+    "LightInfluence": 0,
+    "Brightness": 10,
+    "ZOffset": 2,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     0,
+     0
+    ],
+    "RotSpeed": [
+     0,
+     0
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "LockedToPart": false,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": false
+   },
+   "attributes": {
+    "EmitCount": 10,
+    "EmitDelay": 0
+   },
+   "fire": {
+    "mode": "burst"
+   },
+   "placement": {},
+   "from": "p04u0001 star; p02u0001 Hit/Star; p02u0001 Hit/blue star 1",
+   "tag": "[M median]",
+   "tags": {},
+   "choice": null,
+   "notes": [
+    "composed, not a copy of one layer: flare-family glint medians (Speed 89.5, Drag 22, life 0.4-0.6, EC 10) with the Fliers blink (Squash -1/+1/-1 at 0.35-0.37) [M median]"
+   ],
+   "extra": {},
+   "basis": "median",
+   "src": [
+    {
+     "unit": "p04u0001",
+     "path": "star",
+     "props": "all"
+    },
+    {
+     "unit": "p02u0001",
+     "path": "Hit/Star",
+     "props": "all"
+    },
+    {
+     "unit": "p02u0001",
+     "path": "Hit/blue star 1",
+     "props": "all"
+    }
+   ],
+   "changed": []
+  },
+  {
+   "name": "RisingRays",
+   "role": "rising rays",
+   "class": "ParticleEmitter",
+   "parent": "Plate",
+   "texture": {
+    "kind": "vertical light streak",
+    "grid": "single image",
+    "stroke": "streak drawn along X; the library turns it with Rotation +-90 (E2)",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 1: additive: draw it white-to-grey on black-transparent, the tint comes from Color",
+    "toDraw": true,
+    "role": "kit.sugar_streak"
+   },
+   "props": {
+    "FlipbookLayout": "None",
+    "FlipbookMode": "Loop",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     0.2,
+     0.4
+    ],
+    "Rate": 50,
+    "Speed": [
+     50,
+     50
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 0
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 10,
+    "Size": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0.194,
+      1.164,
+      1.164
+     ],
+     [
+      0.525,
+      2.866,
+      0.843
+     ],
+     [
+      0.765,
+      2,
+      0.455
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      -3,
+      0
+     ],
+     [
+      0.179,
+      0.761,
+      0
+     ],
+     [
+      0.558,
+      2.176,
+      0
+     ],
+     [
+      0.9,
+      3,
+      0
+     ],
+     [
+      1,
+      -3,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#FF8922"
+     ],
+     [
+      1,
+      "#FF8922"
+     ]
+    ],
+    "LightEmission": 1,
+    "LightInfluence": 0,
+    "Brightness": 1,
+    "ZOffset": 1,
+    "Orientation": "VelocityParallel",
+    "Rotation": [
+     90,
+     90
+    ],
+    "RotSpeed": [
+     0,
+     0
+    ],
+    "Shape": "Disc",
+    "ShapeStyle": "Surface",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "LockedToPart": true,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": true
+   },
+   "attributes": {},
+   "fire": {
+    "mode": "loop",
+    "Rate": 50
+   },
+   "placement": {},
+   "from": "p19u0001 Leveling Up (*)/middleBeams",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {},
+   "basis": "copy",
+   "src": [
+    {
+     "unit": "p19u0001",
+     "path": "Leveling Up (*)/middleBeams",
+     "props": "all"
+    }
+   ],
+   "changed": []
+  }
+ ],
+ "firing": {
+  "source": {
+   "summary": "ray cards and rising rays loop; the cross flare and glints are one burst (flare peaks at 21% of 0.7 s = 147 ms; glints bloom at 35-55% of life)."
+  },
+  "contract": {
+   "steps": [
+    {
+     "t_ms": 0,
+     "layer": "*",
+     "action": "before the trigger: set Enabled = false on every burst layer (U10.2)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "RayCard",
+     "action": "Enabled = true (loop, Rate 8)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "RayCard2",
+     "action": "Enabled = true (loop, Rate 1)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "Core",
+     "action": "Enabled = true (loop, Rate 1.5)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "CrossFlareH",
+     "action": "Emit(1)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "CrossFlareV",
+     "action": "Emit(1)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "Glints",
+     "action": "Emit(10)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "RisingRays",
+     "action": "Enabled = true (loop, Rate 50)"
+    }
+   ],
+   "cleanup_ms": 800,
+   "loop": {
+    "layers": [
+     "RayCard",
+     "RayCard2",
+     "Core",
+     "RisingRays"
+    ],
+    "start": "Enabled = true when the state begins (after the preview switch-off)",
+    "stop": "Enabled = false when the state ends; destroy or reset the host 2600 ms later (the longest loop Lifetime + 100 ms)"
+   }
+  }
+ },
+ "beats_ms": [
+  0
+ ],
+ "budget": {
+  "computed": {
+   "all": {
+    "layers": 7,
+    "burstParticles": 12,
+    "liveLoop": 33.2
+   }
+  },
+  "rule": "U12.2 (candy); pro rows are library reference counts"
+ },
+ "scale": {
+  "referenceStuds": 20,
+  "reference": "the largest drawn layer: RayCard at 20 studs (2 x peak Size, beam width or mesh size)",
+  "s": "s = target drawn width of RayCard / 20",
+  "scaleBy_s": [
+   "Size keys",
+   "Speed",
+   "Acceleration",
+   "attachment and mesh offsets",
+   "mesh Size",
+   "beam Width0/Width1 and CurveSize"
+  ],
+  "fixed": [
+   "Lifetime",
+   "Drag",
+   "Rotation",
+   "RotSpeed",
+   "Rate",
+   "curve shapes (key times)",
+   "colour",
+   "LightEmission",
+   "Brightness"
+  ],
+  "note": "U4.3; a gameplay blast uses s = 0.25-0.35 of a showcase finisher (U4.2)"
+ },
+ "unknowns": [
+  {
+   "id": "E1",
+   "question": "Drag model",
+   "layers": [
+    "Glints",
+    "RisingRays"
+   ],
+   "fallback": "size every mover under both models (U3.3)"
+  },
+  {
+   "id": "E2",
+   "question": "VelocityParallel texture axis",
+   "layers": [
+    "RisingRays"
+   ],
+   "fallback": "draw streaks along X and keep the library Rotation +-90"
+  },
+  {
+   "id": "E5",
+   "question": "Squash axis and scale",
+   "layers": [
+    "CrossFlareH",
+    "CrossFlareV",
+    "Glints",
+    "RisingRays"
+   ],
+   "fallback": "keep the library keys"
+  },
+  {
+   "id": "E18",
+   "question": "SpreadAngle (180, 180): a full sphere or a half cone?",
+   "layers": [
+    "Glints"
+   ],
+   "fallback": "use the library pair (360,360 or -360,360)"
+  }
+ ],
+ "verify": {
+  "captureAngles": [
+   "sky (bright backdrop)",
+   "dark"
+  ],
+  "librarySheets": [
+   "booth/pack02_vfx2/p02u0001_explosion_sheet.png",
+   "booth/pack02_vfx2/p02u0001_explosion_wide_sheet.png",
+   "booth/pack02_vfx2/p02u0001_explosion_sky_sheet.png",
+   "booth/pack02_vfx2/p02u0001_explosion_asplaced_sheet.png",
+   "booth/pack02_vfx2/p02u0052_shiny-01_sheet.png",
+   "booth/pack02_vfx2/p02u0052_shiny-01_sky_sheet.png",
+   "booth/pack04_slash-vfx/p04u0001_slash_sheet.png",
+   "booth/pack04_slash-vfx/p04u0001_slash_wide_sheet.png",
+   "booth/pack04_slash-vfx/p04u0001_slash_sky_sheet.png",
+   "booth/pack04_slash-vfx/p04u0001_slash_asplaced_sheet.png",
+   "booth/pack19_free-vfx-pack-1-by-dogmathpan/p19u0001_leveling-up_sheet.png",
+   "booth/pack19_free-vfx-pack-1-by-dogmathpan/p19u0001_leveling-up_sky_sheet.png"
+  ],
+  "expectedBeats_ms": [
+   0
+  ],
+  "passThresholds": [
+   "U-rule checks of section 1 pass or are waived on every layer",
+   "U4.4: every layer drawn >= 10 studs has Br x peak opacity <= 2.2"
+  ]
+ },
+ "tiers": {},
+ "extra": {},
+ "provenance": {
+  "source": "refstudy/props/recipes_all.json",
+  "recipe": "energy.ray_flare",
+  "variant": "pro",
+  "chapter": "2.18",
+  "family": "energy",
+  "converted_by": "make_cards.py",
+  "fixes": []
+ },
+ "derived": {
+  "note": "written by fxlint.py (S1.1 item 9); do not edit",
+  "drawn": {
+   "RayCard": {
+    "sizePeak": 10.0,
+    "studs1x": 10.0,
+    "studs2x": 20.0,
+    "H1x": 2.0,
+    "H2x": 4.0
+   },
+   "RayCard2": {
+    "sizePeak": 9.0,
+    "studs1x": 9.0,
+    "studs2x": 18.0,
+    "H1x": 1.8,
+    "H2x": 3.6
+   },
+   "Core": {
+    "sizePeak": 1.5,
+    "studs1x": 1.5,
+    "studs2x": 3.0,
+    "H1x": 0.3,
+    "H2x": 0.6
+   },
+   "CrossFlareH": {
+    "sizePeak": 6.0,
+    "studs1x": 6.0,
+    "studs2x": 12.0,
+    "H1x": 1.2,
+    "H2x": 2.4
+   },
+   "CrossFlareV": {
+    "sizePeak": 6.0,
+    "studs1x": 6.0,
+    "studs2x": 12.0,
+    "H1x": 1.2,
+    "H2x": 2.4
+   },
+   "Glints": {
+    "sizePeak": 1.49,
+    "studs1x": 1.49,
+    "studs2x": 2.98,
+    "H1x": 0.298,
+    "H2x": 0.596
+   },
+   "RisingRays": {
+    "sizePeak": 2.866,
+    "studs1x": 2.866,
+    "studs2x": 5.732,
+    "H1x": 0.573,
+    "H2x": 1.146
+   }
+  },
+  "movers": {
+   "Glints": {
+    "reach_exp": 4.068,
+    "reach_half": 5.869,
+    "t90_exp": 0.105,
+    "t90_half": 0.151,
+    "lifetimeMax": 0.6
+   },
+   "RisingRays": {
+    "reach_exp": 5.0,
+    "reach_half": 7.214,
+    "t90_exp": 0.23,
+    "t90_half": 0.332,
+    "lifetimeMax": 0.4
+   }
+  },
+  "planes": {},
+  "fps": {},
+  "hostRatio": {
+   "RisingRays": 0.872
+  },
+  "zLadder": [
+   [
+    20.0,
+    "CrossFlareH",
+    "rays"
+   ],
+   [
+    20.0,
+    "CrossFlareV",
+    "rays"
+   ],
+   [
+    2.0,
+    "Glints",
+    "glint"
+   ],
+   [
+    1.0,
+    "Core",
+    "other"
+   ],
+   [
+    1.0,
+    "RisingRays",
+    "rays"
+   ],
+   [
+    0.0,
+    "RayCard",
+    "rays"
+   ],
+   [
+    0.0,
+    "RayCard2",
+    "rays"
+   ]
+  ],
+  "emitTotals": {
+   "CrossFlareH": {
+    "perCopy": 1,
+    "instances": 1,
+    "total": 1
+   },
+   "CrossFlareV": {
+    "perCopy": 1,
+    "instances": 1,
+    "total": 1
+   },
+   "Glints": {
+    "perCopy": 10,
+    "instances": 1,
+    "total": 10
+   }
+  }
+ }
+}

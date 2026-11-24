@@ -1,0 +1,3442 @@
+{
+ "schema": "gaxia.vfx.recipe/2",
+ "meta": {
+  "name": "ground_guide_pro_path",
+  "type": "ground.guide",
+  "variant": "pro_path",
+  "chapter": "2.36",
+  "family": "ground",
+  "kind": "burst",
+  "style": "pro",
+  "job": "ambience",
+  "class": "ambient",
+  "focal": "Circle",
+  "viewers": "all",
+  "event": {
+   "name": "trigger",
+   "origin": "trigger"
+  },
+  "reduced_motion": "keep",
+  "tag": "[M]",
+  "use": "arrow cards spaced along a 51-stud pathway plus a spawn burst (steal-a-thing kit)",
+  "about": "Path, pad and guide: a floor pad with a beam tail, and a line of arrow cards along a path"
+ },
+ "anchor": {
+  "kind": "part",
+  "ref": "Spawn",
+  "note": "the effect centre (library host part of p20u0001)",
+  "tag": "[I] from the host where"
+ },
+ "camera": {
+  "name": "booth_wide"
+ },
+ "host": {
+  "name": "Spawn",
+  "class": "Part",
+  "size": [
+   24.003,
+   1.0,
+   0.864
+  ],
+  "Transparency": 1,
+  "Anchored": true,
+  "CanCollide": false,
+  "CanQuery": false,
+  "CanTouch": false,
+  "Massless": true,
+  "CastShadow": false,
+  "Shape": "Block",
+  "where": "the effect centre (library host part of p20u0001)",
+  "tag": "[M] p20u0001 host",
+  "weld": "none: anchored in the world at `where`",
+  "cframe": {
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ]
+  },
+  "pos_tag": "[Choice] the host is the effect's origin (the anchor)",
+  "facing": "anchor"
+ },
+ "parts": [
+  {
+   "name": "matteopathway",
+   "class": "Part",
+   "size": [
+    51.658,
+    11.893,
+    0.864
+   ],
+   "Transparency": 1,
+   "Anchored": true,
+   "CanCollide": false,
+   "CanQuery": false,
+   "CanTouch": false,
+   "Massless": true,
+   "CastShadow": false,
+   "Shape": "Block",
+   "where": "library part ReplicatedStorege/Thing/Spawn/matteopathway of p20u0001 (position not in the catalog [needs Studio read])",
+   "tag": "[M] size",
+   "weld": "none: anchored in the world at `where`",
+   "cframe": {
+    "pos": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "rot": [
+     0,
+     0,
+     0
+    ]
+   },
+   "pos_tag": "[needs Studio read] centred on the host (the where text gives no offset)",
+   "facing": "anchor"
+  },
+  {
+   "name": "Thing",
+   "class": "Part",
+   "size": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "Transparency": 1,
+   "Anchored": true,
+   "CanCollide": false,
+   "CanQuery": false,
+   "CanTouch": false,
+   "Massless": true,
+   "CastShadow": false,
+   "Shape": "Block",
+   "where": "library parent ReplicatedStorege/Thing of p20u0001: the catalog records no Part here (a Model or an uncatalogued Part); size 1x1x1 is a placeholder [needs Studio read]",
+   "tag": "[needs Studio read]",
+   "weld": "none: anchored in the world at `where`",
+   "cframe": {
+    "pos": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "rot": [
+     0,
+     0,
+     0
+    ]
+   },
+   "pos_tag": "[needs Studio read] centred on the host (the where text gives no offset)",
+   "facing": "anchor"
+  }
+ ],
+ "attachments": [
+  {
+   "name": "thirdarrow1",
+   "parent": "Thing",
+   "pos": [
+    0.0,
+    -17.95,
+    2.077
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[needs Studio read] fallback: identity (Axis +X, SecondaryAxis +Y; Front -Z, Up +Y)",
+   "tag": "[M] p20u0001 ReplicatedStorege/Thing/thirdarrow#1",
+   "note": "the catalog records no Part at ReplicatedStorege/Thing: parent size unknown [needs Studio read]"
+  },
+  {
+   "name": "thirdarrow2",
+   "parent": "Thing",
+   "pos": [
+    0.0,
+    -35.95,
+    2.077
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[needs Studio read] fallback: identity (Axis +X, SecondaryAxis +Y; Front -Z, Up +Y)",
+   "tag": "[M] p20u0001 ReplicatedStorege/Thing/thirdarrow#2",
+   "note": "the catalog records no Part at ReplicatedStorege/Thing: parent size unknown [needs Studio read]"
+  },
+  {
+   "name": "thirdarrow3",
+   "parent": "Thing",
+   "pos": [
+    0.0,
+    -53.95,
+    2.077
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[needs Studio read] fallback: identity (Axis +X, SecondaryAxis +Y; Front -Z, Up +Y)",
+   "tag": "[M] p20u0001 ReplicatedStorege/Thing/thirdarrow#3",
+   "note": "the catalog records no Part at ReplicatedStorege/Thing: parent size unknown [needs Studio read]"
+  },
+  {
+   "name": "thirdarrow4",
+   "parent": "Thing",
+   "pos": [
+    1.0,
+    -70.95,
+    2.077
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[needs Studio read] fallback: identity (Axis +X, SecondaryAxis +Y; Front -Z, Up +Y)",
+   "tag": "[M] p20u0001 ReplicatedStorege/Thing/thirdarrow#4",
+   "note": "the catalog records no Part at ReplicatedStorege/Thing: parent size unknown [needs Studio read]"
+  },
+  {
+   "name": "backgroundspawn",
+   "parent": "Spawn",
+   "pos": [
+    0.0,
+    -1.583,
+    -3.267
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[needs Studio read] fallback: identity (Axis +X, SecondaryAxis +Y; Front -Z, Up +Y)",
+   "tag": "[M] p20u0001 ReplicatedStorege/Thing/Spawn/backgroundspawn"
+  },
+  {
+   "name": "mainspan",
+   "parent": "Spawn",
+   "pos": [
+    0.0,
+    2.612,
+    2.566
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[needs Studio read] fallback: identity (Axis +X, SecondaryAxis +Y; Front -Z, Up +Y)",
+   "tag": "[M] p20u0001 ReplicatedStorege/Thing/Spawn/mainspan"
+  },
+  {
+   "name": "SpawnAttachment",
+   "parent": "Spawn",
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[needs Studio read] fallback: identity (Axis +X, SecondaryAxis +Y; Front -Z, Up +Y)",
+   "tag": "[M] p20u0001 ReplicatedStorege/Thing/Spawn/Attachment"
+  }
+ ],
+ "layers": [
+  {
+   "name": "PixelartTexture",
+   "role": "pixel card",
+   "class": "ParticleEmitter",
+   "texture": {
+    "kind": "own art: a pixel card sheet in the library's style (see src)",
+    "grid": "single image",
+    "mode": "OneShot",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0: normal blend: must read as a solid shape",
+    "toDraw": true,
+    "role": "kit.sugar_dot"
+   },
+   "props": {
+    "FlipbookLayout": "None",
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     1,
+     1
+    ],
+    "Rate": 1.44,
+    "Speed": [
+     0.001,
+     0.001
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 0
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 0,
+    "Size": [
+     [
+      0,
+      15,
+      0
+     ],
+     [
+      1,
+      15,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0.498,
+      0,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#3502FF"
+     ],
+     [
+      1,
+      "#3502FF"
+     ]
+    ],
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Brightness": 15,
+    "ZOffset": 0,
+    "Orientation": "VelocityPerpendicular",
+    "Rotation": [
+     0,
+     0
+    ],
+    "RotSpeed": [
+     0,
+     0
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "LockedToPart": true,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": false
+   },
+   "attributes": {
+    "EmitDelay": 0.15,
+    "EmitCount": 1,
+    "EmitDuration": 8.5
+   },
+   "fire": {
+    "mode": "spurt"
+   },
+   "placement": {},
+   "from": "p20u0001 ReplicatedStorege/Thing/thirdarrow#1/Pixelart Texture",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [
+    "one emitter on each of 4 parents with identical props [M]"
+   ],
+   "extra": {},
+   "src": [
+    {
+     "unit": "p20u0001",
+     "path": "ReplicatedStorege/Thing/thirdarrow#1/Pixelart Texture",
+     "props": "all"
+    }
+   ],
+   "basis": "copy",
+   "changed": [
+    {
+     "prop": "Enabled",
+     "library": true,
+     "recipe": false,
+     "kind": "runtime",
+     "why": "U10.1/U10.2: a burst layer ships Enabled false; the runtime fires it by attributes"
+    },
+    {
+     "prop": "Flipbook*",
+     "library": {
+      "FlipbookLayout": "Grid4x4",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "recipe": {
+      "FlipbookLayout": "None",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "kind": "kit",
+     "why": "G13: the kit's kit.sugar_dot is a single image (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout"
+    }
+   ],
+   "parent": [
+    "thirdarrow1",
+    "thirdarrow2",
+    "thirdarrow3",
+    "thirdarrow4"
+   ],
+   "copies": 1,
+   "fixes": [
+    {
+     "prop": "copies",
+     "from": 4,
+     "to": 1,
+     "rule": "G3",
+     "why": "the study's copies counts every instance; the schema's copies is per parent (instances = parents x copies)"
+    },
+    {
+     "prop": "props.Flipbook*",
+     "from": {
+      "FlipbookLayout": "Grid4x4",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "to": {
+      "FlipbookLayout": "None",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "rule": "G13",
+     "why": "G13: the kit's kit.sugar_dot is a single image (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout (was: FlipbookLayout Grid4x4, the texture is a single image)"
+    }
+   ]
+  },
+  {
+   "name": "PixelBlob1",
+   "role": "pixel card",
+   "class": "ParticleEmitter",
+   "texture": {
+    "kind": "own art: a pixel card sheet in the library's style (see src)",
+    "grid": "single image",
+    "mode": "OneShot",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0: normal blend: must read as a solid shape",
+    "toDraw": true,
+    "role": "kit.sugar_dot"
+   },
+   "props": {
+    "FlipbookLayout": "None",
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     0,
+     0
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     0.2,
+     1.65
+    ],
+    "Rate": 5,
+    "Speed": [
+     10,
+     60
+    ],
+    "SpreadAngle": {
+     "x": 15,
+     "y": 15
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 3.049,
+    "Size": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0.185,
+      1.062,
+      0.93
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0.15,
+      0,
+      0
+     ],
+     [
+      0.7,
+      0,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#FFFFFF"
+     ],
+     [
+      1,
+      "#FFFFFF"
+     ]
+    ],
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Brightness": 5,
+    "ZOffset": 0.9,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     0,
+     360
+    ],
+    "RotSpeed": [
+     -49.55,
+     49.55
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Front",
+    "LockedToPart": false,
+    "VelocityInheritance": 0,
+    "TimeScale": 0.65,
+    "WindAffectsDrag": false,
+    "Enabled": false
+   },
+   "attributes": {
+    "EmitDelay": 0.15,
+    "EmitCount": 6,
+    "EmitDuration": 3
+   },
+   "fire": {
+    "mode": "spurt"
+   },
+   "placement": {},
+   "from": "p20u0001 ReplicatedStorege/Thing/Spawn/Pixel Blob#1",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {},
+   "src": [
+    {
+     "unit": "p20u0001",
+     "path": "ReplicatedStorege/Thing/Spawn/Pixel Blob#1",
+     "props": "all"
+    }
+   ],
+   "basis": "copy",
+   "changed": [
+    {
+     "prop": "Enabled",
+     "library": true,
+     "recipe": false,
+     "kind": "runtime",
+     "why": "U10.1/U10.2: a burst layer ships Enabled false; the runtime fires it by attributes"
+    },
+    {
+     "prop": "Flipbook*",
+     "library": {
+      "FlipbookLayout": "Grid4x4",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       0,
+       0
+      ],
+      "FlipbookStartRandom": false
+     },
+     "recipe": {
+      "FlipbookLayout": "None",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       0,
+       0
+      ],
+      "FlipbookStartRandom": false
+     },
+     "kind": "kit",
+     "why": "G13: the kit's kit.sugar_dot is a single image (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout"
+    }
+   ],
+   "parent": "Spawn",
+   "fixes": [
+    {
+     "prop": "props.Flipbook*",
+     "from": {
+      "FlipbookLayout": "Grid4x4",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       0,
+       0
+      ],
+      "FlipbookStartRandom": false
+     },
+     "to": {
+      "FlipbookLayout": "None",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       0,
+       0
+      ],
+      "FlipbookStartRandom": false
+     },
+     "rule": "G13",
+     "why": "G13: the kit's kit.sugar_dot is a single image (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout (was: FlipbookLayout Grid4x4, the texture is a single image)"
+    }
+   ]
+  },
+  {
+   "name": "PixelBlob2",
+   "role": "pixel card",
+   "class": "ParticleEmitter",
+   "texture": {
+    "kind": "own art: a pixel card sheet in the library's style (see src)",
+    "grid": "single image",
+    "mode": "OneShot",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0: normal blend: must read as a solid shape",
+    "toDraw": true,
+    "role": "kit.sugar_dot"
+   },
+   "props": {
+    "FlipbookLayout": "None",
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     0,
+     0
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     0.2,
+     1.65
+    ],
+    "Rate": 5,
+    "Speed": [
+     10,
+     60
+    ],
+    "SpreadAngle": {
+     "x": 15,
+     "y": 15
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 3,
+    "Size": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0.185,
+      1.062,
+      0.93
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0.15,
+      0,
+      0
+     ],
+     [
+      0.7,
+      0,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#FFFFFF"
+     ],
+     [
+      1,
+      "#FFFFFF"
+     ]
+    ],
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Brightness": 5,
+    "ZOffset": 0.9,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     0,
+     360
+    ],
+    "RotSpeed": [
+     -48.75,
+     48.75
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Front",
+    "LockedToPart": false,
+    "VelocityInheritance": 0,
+    "TimeScale": 0.65,
+    "WindAffectsDrag": false,
+    "Enabled": false
+   },
+   "attributes": {
+    "EmitDelay": 0.15,
+    "EmitCount": 6,
+    "EmitDuration": 3
+   },
+   "fire": {
+    "mode": "spurt"
+   },
+   "placement": {},
+   "from": "p20u0001 ReplicatedStorege/Thing/Spawn/Pixel Blob#2",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {},
+   "src": [
+    {
+     "unit": "p20u0001",
+     "path": "ReplicatedStorege/Thing/Spawn/Pixel Blob#2",
+     "props": "all"
+    }
+   ],
+   "basis": "copy",
+   "changed": [
+    {
+     "prop": "Enabled",
+     "library": true,
+     "recipe": false,
+     "kind": "runtime",
+     "why": "U10.1/U10.2: a burst layer ships Enabled false; the runtime fires it by attributes"
+    },
+    {
+     "prop": "Flipbook*",
+     "library": {
+      "FlipbookLayout": "Grid4x4",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       0,
+       0
+      ],
+      "FlipbookStartRandom": false
+     },
+     "recipe": {
+      "FlipbookLayout": "None",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       0,
+       0
+      ],
+      "FlipbookStartRandom": false
+     },
+     "kind": "kit",
+     "why": "G13: the kit's kit.sugar_dot is a single image (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout"
+    }
+   ],
+   "parent": "Spawn",
+   "fixes": [
+    {
+     "prop": "props.Flipbook*",
+     "from": {
+      "FlipbookLayout": "Grid4x4",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       0,
+       0
+      ],
+      "FlipbookStartRandom": false
+     },
+     "to": {
+      "FlipbookLayout": "None",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       0,
+       0
+      ],
+      "FlipbookStartRandom": false
+     },
+     "rule": "G13",
+     "why": "G13: the kit's kit.sugar_dot is a single image (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout (was: FlipbookLayout Grid4x4, the texture is a single image)"
+    }
+   ]
+  },
+  {
+   "name": "pixelburst57",
+   "role": "pixel card",
+   "class": "ParticleEmitter",
+   "texture": {
+    "kind": "own art: a pixel card sheet in the library's style (see src)",
+    "grid": "single image",
+    "mode": "OneShot",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE -1: normal blend: must read as a solid shape",
+    "toDraw": true,
+    "role": "kit.sugar_dot"
+   },
+   "props": {
+    "FlipbookLayout": "None",
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     0.85,
+     0.85
+    ],
+    "Rate": 4,
+    "Speed": [
+     0.001,
+     0.001
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 0
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 0,
+    "Size": [
+     [
+      0,
+      25,
+      0
+     ],
+     [
+      1,
+      25,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#3502FF"
+     ],
+     [
+      1,
+      "#3502FF"
+     ]
+    ],
+    "LightEmission": -1,
+    "LightInfluence": 0,
+    "Brightness": 6,
+    "ZOffset": 0,
+    "Orientation": "VelocityPerpendicular",
+    "Rotation": [
+     125,
+     125
+    ],
+    "RotSpeed": [
+     0,
+     0
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "LockedToPart": false,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": false
+   },
+   "attributes": {
+    "EmitDelay": 0.15,
+    "EmitCount": 1,
+    "EmitDuration": 3
+   },
+   "fire": {
+    "mode": "spurt"
+   },
+   "placement": {},
+   "from": "p20u0001 ReplicatedStorege/Thing/Spawn/backgroundspawn/pixel burst 57",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {},
+   "src": [
+    {
+     "unit": "p20u0001",
+     "path": "ReplicatedStorege/Thing/Spawn/backgroundspawn/pixel burst 57",
+     "props": "all"
+    }
+   ],
+   "basis": "copy",
+   "changed": [
+    {
+     "prop": "Enabled",
+     "library": true,
+     "recipe": false,
+     "kind": "runtime",
+     "why": "U10.1/U10.2: a burst layer ships Enabled false; the runtime fires it by attributes"
+    },
+    {
+     "prop": "Flipbook*",
+     "library": {
+      "FlipbookLayout": "Grid4x4",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "recipe": {
+      "FlipbookLayout": "None",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "kind": "kit",
+     "why": "G13: the kit's kit.sugar_dot is a single image (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout"
+    }
+   ],
+   "parent": "backgroundspawn",
+   "fixes": [
+    {
+     "prop": "props.Flipbook*",
+     "from": {
+      "FlipbookLayout": "Grid4x4",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "to": {
+      "FlipbookLayout": "None",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "rule": "G13",
+     "why": "G13: the kit's kit.sugar_dot is a single image (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout (was: FlipbookLayout Grid4x4, the texture is a single image)"
+    }
+   ]
+  },
+  {
+   "name": "pixelburst57_2",
+   "role": "pixel card",
+   "class": "ParticleEmitter",
+   "texture": {
+    "kind": "own art: a pixel card sheet in the library's style (see src)",
+    "grid": "single image",
+    "mode": "OneShot",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0: normal blend: must read as a solid shape",
+    "toDraw": true,
+    "role": "kit.sugar_dot"
+   },
+   "props": {
+    "FlipbookLayout": "None",
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     0.85,
+     0.85
+    ],
+    "Rate": 5,
+    "Speed": [
+     0.001,
+     0.001
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 0
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 0,
+    "Size": [
+     [
+      0,
+      17,
+      0
+     ],
+     [
+      1,
+      17,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#3502FF"
+     ],
+     [
+      1,
+      "#3502FF"
+     ]
+    ],
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Brightness": 5,
+    "ZOffset": 0,
+    "Orientation": "VelocityPerpendicular",
+    "Rotation": [
+     125,
+     125
+    ],
+    "RotSpeed": [
+     0,
+     0
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "LockedToPart": false,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": false
+   },
+   "attributes": {
+    "EmitDelay": 0.15,
+    "EmitCount": 1,
+    "EmitDuration": 3
+   },
+   "fire": {
+    "mode": "spurt"
+   },
+   "placement": {},
+   "from": "p20u0001 ReplicatedStorege/Thing/Spawn/mainspan/pixel burst 57",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {},
+   "src": [
+    {
+     "unit": "p20u0001",
+     "path": "ReplicatedStorege/Thing/Spawn/mainspan/pixel burst 57",
+     "props": "all"
+    }
+   ],
+   "basis": "copy",
+   "changed": [
+    {
+     "prop": "Enabled",
+     "library": true,
+     "recipe": false,
+     "kind": "runtime",
+     "why": "U10.1/U10.2: a burst layer ships Enabled false; the runtime fires it by attributes"
+    },
+    {
+     "prop": "Flipbook*",
+     "library": {
+      "FlipbookLayout": "Grid4x4",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "recipe": {
+      "FlipbookLayout": "None",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "kind": "kit",
+     "why": "G13: the kit's kit.sugar_dot is a single image (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout"
+    }
+   ],
+   "parent": "mainspan",
+   "fixes": [
+    {
+     "prop": "props.Flipbook*",
+     "from": {
+      "FlipbookLayout": "Grid4x4",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "to": {
+      "FlipbookLayout": "None",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "rule": "G13",
+     "why": "G13: the kit's kit.sugar_dot is a single image (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout (was: FlipbookLayout Grid4x4, the texture is a single image)"
+    }
+   ]
+  },
+  {
+   "name": "Circle",
+   "role": "ring",
+   "class": "ParticleEmitter",
+   "texture": {
+    "kind": "own art: a ring sheet in the library's style (see src)",
+    "grid": "Grid4x4",
+    "frames": 16,
+    "mode": "OneShot",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE -3: normal blend: must read as a solid shape",
+    "toDraw": true,
+    "role": "kit.frosting_ring"
+   },
+   "props": {
+    "FlipbookLayout": "Grid4x4",
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     1.479,
+     1.479
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     1,
+     2.5
+    ],
+    "Rate": 8,
+    "Speed": [
+     0.006,
+     0.006
+    ],
+    "SpreadAngle": {
+     "x": 4,
+     "y": 4
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 0,
+    "Size": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0.1,
+      21.595,
+      0
+     ],
+     [
+      0.2,
+      28.699,
+      0
+     ],
+     [
+      0.3,
+      33.383,
+      0
+     ],
+     [
+      0.4,
+      36.794,
+      0
+     ],
+     [
+      0.5,
+      39.375,
+      0
+     ],
+     [
+      0.6,
+      41.349,
+      0
+     ],
+     [
+      0.7,
+      42.843,
+      0
+     ],
+     [
+      0.8,
+      43.935,
+      0
+     ],
+     [
+      0.9,
+      44.662,
+      0
+     ],
+     [
+      1,
+      45,
+      0
+     ],
+     [
+      1,
+      45,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0.75,
+      0
+     ],
+     [
+      1,
+      0.75,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#3502FF"
+     ],
+     [
+      1,
+      "#3502FF"
+     ]
+    ],
+    "LightEmission": -3,
+    "LightInfluence": 0,
+    "Brightness": 75,
+    "ZOffset": 0,
+    "Orientation": "VelocityPerpendicular",
+    "Rotation": [
+     -360,
+     360
+    ],
+    "RotSpeed": [
+     0,
+     0
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Front",
+    "LockedToPart": false,
+    "VelocityInheritance": 0,
+    "TimeScale": 0.5,
+    "WindAffectsDrag": false,
+    "Enabled": false
+   },
+   "attributes": {
+    "EmitDelay": 0,
+    "EmitCount": 1,
+    "EmitDuration": 3
+   },
+   "fire": {
+    "mode": "spurt"
+   },
+   "placement": {},
+   "from": "p20u0001 ReplicatedStorege/Thing/Spawn/Attachment/Circle",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {},
+   "src": [
+    {
+     "unit": "p20u0001",
+     "path": "ReplicatedStorege/Thing/Spawn/Attachment/Circle",
+     "props": "all"
+    }
+   ],
+   "basis": "copy",
+   "changed": [
+    {
+     "prop": "Enabled",
+     "library": true,
+     "recipe": false,
+     "kind": "runtime",
+     "why": "U10.1/U10.2: a burst layer ships Enabled false; the runtime fires it by attributes"
+    }
+   ],
+   "parent": "SpawnAttachment",
+   "rank": "hero"
+  },
+  {
+   "name": "PixelStar31",
+   "role": "glint / star",
+   "class": "ParticleEmitter",
+   "texture": {
+    "kind": "own art: a glint / star sheet in the library's style (see src)",
+    "grid": "single image",
+    "mode": "OneShot",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE -1: normal blend: must read as a solid shape",
+    "toDraw": true,
+    "role": "kit.candy_star"
+   },
+   "props": {
+    "FlipbookLayout": "None",
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     0,
+     0
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     0.2,
+     1.65
+    ],
+    "Rate": 4,
+    "Speed": [
+     10,
+     60
+    ],
+    "SpreadAngle": {
+     "x": 15,
+     "y": 15
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 3.049,
+    "Size": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0.185,
+      1.062,
+      0.93
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0.15,
+      0,
+      0
+     ],
+     [
+      0.7,
+      0,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#C002FF"
+     ],
+     [
+      1,
+      "#C002FF"
+     ]
+    ],
+    "LightEmission": -1,
+    "LightInfluence": 0,
+    "Brightness": 6,
+    "ZOffset": 0.9,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     0,
+     360
+    ],
+    "RotSpeed": [
+     -49.55,
+     49.55
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Front",
+    "LockedToPart": false,
+    "VelocityInheritance": 0,
+    "TimeScale": 0.65,
+    "WindAffectsDrag": false,
+    "Enabled": false
+   },
+   "attributes": {
+    "EmitDelay": 0.15,
+    "EmitCount": 0,
+    "EmitDuration": 3
+   },
+   "fire": {
+    "mode": "spurt"
+   },
+   "placement": {},
+   "from": "p20u0001 ReplicatedStorege/Thing/Spawn/matteopathway/Pixel Star 3#1",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {},
+   "src": [
+    {
+     "unit": "p20u0001",
+     "path": "ReplicatedStorege/Thing/Spawn/matteopathway/Pixel Star 3#1",
+     "props": "all"
+    }
+   ],
+   "basis": "copy",
+   "changed": [
+    {
+     "prop": "Enabled",
+     "library": true,
+     "recipe": false,
+     "kind": "runtime",
+     "why": "U10.1/U10.2: a burst layer ships Enabled false; the runtime fires it by attributes"
+    },
+    {
+     "prop": "Flipbook*",
+     "library": {
+      "FlipbookLayout": "Grid4x4",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       0,
+       0
+      ],
+      "FlipbookStartRandom": false
+     },
+     "recipe": {
+      "FlipbookLayout": "None",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       0,
+       0
+      ],
+      "FlipbookStartRandom": false
+     },
+     "kind": "kit",
+     "why": "G13: the kit's kit.candy_star is a single image (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout"
+    }
+   ],
+   "parent": "matteopathway",
+   "fixes": [
+    {
+     "prop": "props.Flipbook*",
+     "from": {
+      "FlipbookLayout": "Grid4x4",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       0,
+       0
+      ],
+      "FlipbookStartRandom": false
+     },
+     "to": {
+      "FlipbookLayout": "None",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       0,
+       0
+      ],
+      "FlipbookStartRandom": false
+     },
+     "rule": "G13",
+     "why": "G13: the kit's kit.candy_star is a single image (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout (was: FlipbookLayout Grid4x4, the texture is a single image)"
+    }
+   ]
+  },
+  {
+   "name": "PixelStar32",
+   "role": "glint / star",
+   "class": "ParticleEmitter",
+   "texture": {
+    "kind": "own art: a glint / star sheet in the library's style (see src)",
+    "grid": "single image",
+    "mode": "OneShot",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE -3: normal blend: must read as a solid shape",
+    "toDraw": true,
+    "role": "kit.candy_star"
+   },
+   "props": {
+    "FlipbookLayout": "None",
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     0,
+     0
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     0.2,
+     1.65
+    ],
+    "Rate": 4,
+    "Speed": [
+     10,
+     60
+    ],
+    "SpreadAngle": {
+     "x": 15,
+     "y": 15
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 3,
+    "Size": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0.185,
+      1.062,
+      0.93
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0.15,
+      0,
+      0
+     ],
+     [
+      0.7,
+      0,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#3502FF"
+     ],
+     [
+      1,
+      "#3502FF"
+     ]
+    ],
+    "LightEmission": -3,
+    "LightInfluence": 0,
+    "Brightness": 6,
+    "ZOffset": 0.9,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     0,
+     360
+    ],
+    "RotSpeed": [
+     -48.75,
+     48.75
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Front",
+    "LockedToPart": false,
+    "VelocityInheritance": 0,
+    "TimeScale": 0.65,
+    "WindAffectsDrag": false,
+    "Enabled": false
+   },
+   "attributes": {
+    "EmitDelay": 0.15,
+    "EmitCount": 0,
+    "EmitDuration": 3
+   },
+   "fire": {
+    "mode": "spurt"
+   },
+   "placement": {},
+   "from": "p20u0001 ReplicatedStorege/Thing/Spawn/matteopathway/Pixel Star 3#2",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {},
+   "src": [
+    {
+     "unit": "p20u0001",
+     "path": "ReplicatedStorege/Thing/Spawn/matteopathway/Pixel Star 3#2",
+     "props": "all"
+    }
+   ],
+   "basis": "copy",
+   "changed": [
+    {
+     "prop": "Enabled",
+     "library": true,
+     "recipe": false,
+     "kind": "runtime",
+     "why": "U10.1/U10.2: a burst layer ships Enabled false; the runtime fires it by attributes"
+    },
+    {
+     "prop": "Flipbook*",
+     "library": {
+      "FlipbookLayout": "Grid4x4",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       0,
+       0
+      ],
+      "FlipbookStartRandom": false
+     },
+     "recipe": {
+      "FlipbookLayout": "None",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       0,
+       0
+      ],
+      "FlipbookStartRandom": false
+     },
+     "kind": "kit",
+     "why": "G13: the kit's kit.candy_star is a single image (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout"
+    }
+   ],
+   "parent": "matteopathway",
+   "fixes": [
+    {
+     "prop": "props.Flipbook*",
+     "from": {
+      "FlipbookLayout": "Grid4x4",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       0,
+       0
+      ],
+      "FlipbookStartRandom": false
+     },
+     "to": {
+      "FlipbookLayout": "None",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       0,
+       0
+      ],
+      "FlipbookStartRandom": false
+     },
+     "rule": "G13",
+     "why": "G13: the kit's kit.candy_star is a single image (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout (was: FlipbookLayout Grid4x4, the texture is a single image)"
+    }
+   ]
+  },
+  {
+   "name": "PixelStar1",
+   "role": "glint / star",
+   "class": "ParticleEmitter",
+   "texture": {
+    "kind": "own art: a glint / star sheet in the library's style (see src)",
+    "grid": "single image",
+    "mode": "OneShot",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE -1: normal blend: must read as a solid shape",
+    "toDraw": true,
+    "role": "kit.candy_star"
+   },
+   "props": {
+    "FlipbookLayout": "None",
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     0,
+     0
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     0.2,
+     1.65
+    ],
+    "Rate": 4,
+    "Speed": [
+     10,
+     60
+    ],
+    "SpreadAngle": {
+     "x": 15,
+     "y": 15
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 3.049,
+    "Size": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0.18,
+      2.75,
+      0.93
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0.15,
+      0,
+      0
+     ],
+     [
+      0.7,
+      0,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#3502FF"
+     ],
+     [
+      1,
+      "#3502FF"
+     ]
+    ],
+    "LightEmission": -1,
+    "LightInfluence": 0,
+    "Brightness": 6,
+    "ZOffset": 0.9,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     0,
+     360
+    ],
+    "RotSpeed": [
+     -49.55,
+     49.55
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Front",
+    "LockedToPart": false,
+    "VelocityInheritance": 0,
+    "TimeScale": 0.65,
+    "WindAffectsDrag": false,
+    "Enabled": false
+   },
+   "attributes": {
+    "EmitDelay": 0.15,
+    "EmitCount": 0,
+    "EmitDuration": 3
+   },
+   "fire": {
+    "mode": "spurt"
+   },
+   "placement": {},
+   "from": "p20u0001 ReplicatedStorege/Thing/Spawn/matteopathway/Pixel Star#1",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {},
+   "src": [
+    {
+     "unit": "p20u0001",
+     "path": "ReplicatedStorege/Thing/Spawn/matteopathway/Pixel Star#1",
+     "props": "all"
+    }
+   ],
+   "basis": "copy",
+   "changed": [
+    {
+     "prop": "Flipbook*",
+     "library": {
+      "FlipbookLayout": "Grid4x4",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       0,
+       0
+      ],
+      "FlipbookStartRandom": false
+     },
+     "recipe": {
+      "FlipbookLayout": "None",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       0,
+       0
+      ],
+      "FlipbookStartRandom": false
+     },
+     "kind": "kit",
+     "why": "G13: the kit's kit.candy_star is a single image (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout"
+    }
+   ],
+   "parent": "matteopathway",
+   "fixes": [
+    {
+     "prop": "props.Flipbook*",
+     "from": {
+      "FlipbookLayout": "Grid4x4",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       0,
+       0
+      ],
+      "FlipbookStartRandom": false
+     },
+     "to": {
+      "FlipbookLayout": "None",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       0,
+       0
+      ],
+      "FlipbookStartRandom": false
+     },
+     "rule": "G13",
+     "why": "G13: the kit's kit.candy_star is a single image (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout (was: FlipbookLayout Grid4x4, the texture is a single image)"
+    }
+   ]
+  },
+  {
+   "name": "PixelStar33",
+   "role": "glint / star",
+   "class": "ParticleEmitter",
+   "texture": {
+    "kind": "own art: a glint / star sheet in the library's style (see src)",
+    "grid": "single image",
+    "mode": "OneShot",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE -1: normal blend: must read as a solid shape",
+    "toDraw": true,
+    "role": "kit.candy_star"
+   },
+   "props": {
+    "FlipbookLayout": "None",
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     0,
+     0
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     0.2,
+     1.65
+    ],
+    "Rate": 4,
+    "Speed": [
+     10,
+     60
+    ],
+    "SpreadAngle": {
+     "x": 15,
+     "y": 15
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 3.049,
+    "Size": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0.18,
+      2.75,
+      0.93
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0.15,
+      0,
+      0
+     ],
+     [
+      0.7,
+      0,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#3502FF"
+     ],
+     [
+      1,
+      "#3502FF"
+     ]
+    ],
+    "LightEmission": -1,
+    "LightInfluence": 0,
+    "Brightness": 6,
+    "ZOffset": 0.9,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     0,
+     360
+    ],
+    "RotSpeed": [
+     -49.55,
+     49.55
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Front",
+    "LockedToPart": false,
+    "VelocityInheritance": 0,
+    "TimeScale": 0.65,
+    "WindAffectsDrag": false,
+    "Enabled": false
+   },
+   "attributes": {
+    "EmitDelay": 0.15,
+    "EmitCount": 0,
+    "EmitDuration": 3
+   },
+   "fire": {
+    "mode": "spurt"
+   },
+   "placement": {},
+   "from": "p20u0001 ReplicatedStorege/Thing/Spawn/matteopathway/Pixel Star 3#3",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {},
+   "src": [
+    {
+     "unit": "p20u0001",
+     "path": "ReplicatedStorege/Thing/Spawn/matteopathway/Pixel Star 3#3",
+     "props": "all"
+    }
+   ],
+   "basis": "copy",
+   "changed": [
+    {
+     "prop": "Enabled",
+     "library": true,
+     "recipe": false,
+     "kind": "runtime",
+     "why": "U10.1/U10.2: a burst layer ships Enabled false; the runtime fires it by attributes"
+    },
+    {
+     "prop": "Flipbook*",
+     "library": {
+      "FlipbookLayout": "Grid4x4",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       0,
+       0
+      ],
+      "FlipbookStartRandom": false
+     },
+     "recipe": {
+      "FlipbookLayout": "None",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       0,
+       0
+      ],
+      "FlipbookStartRandom": false
+     },
+     "kind": "kit",
+     "why": "G13: the kit's kit.candy_star is a single image (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout"
+    }
+   ],
+   "parent": "matteopathway",
+   "fixes": [
+    {
+     "prop": "props.Flipbook*",
+     "from": {
+      "FlipbookLayout": "Grid4x4",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       0,
+       0
+      ],
+      "FlipbookStartRandom": false
+     },
+     "to": {
+      "FlipbookLayout": "None",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       0,
+       0
+      ],
+      "FlipbookStartRandom": false
+     },
+     "rule": "G13",
+     "why": "G13: the kit's kit.candy_star is a single image (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout (was: FlipbookLayout Grid4x4, the texture is a single image)"
+    }
+   ]
+  },
+  {
+   "name": "PixelStar34",
+   "role": "glint / star",
+   "class": "ParticleEmitter",
+   "texture": {
+    "kind": "own art: a glint / star sheet in the library's style (see src)",
+    "grid": "single image",
+    "mode": "OneShot",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE -3: normal blend: must read as a solid shape",
+    "toDraw": true,
+    "role": "kit.candy_star"
+   },
+   "props": {
+    "FlipbookLayout": "None",
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     0,
+     0
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     0.2,
+     1.65
+    ],
+    "Rate": 4,
+    "Speed": [
+     10,
+     60
+    ],
+    "SpreadAngle": {
+     "x": 15,
+     "y": 15
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 3,
+    "Size": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0.18,
+      2.75,
+      0.93
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0.15,
+      0,
+      0
+     ],
+     [
+      0.7,
+      0,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#3502FF"
+     ],
+     [
+      1,
+      "#3502FF"
+     ]
+    ],
+    "LightEmission": -3,
+    "LightInfluence": 0,
+    "Brightness": 6,
+    "ZOffset": 0.9,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     0,
+     360
+    ],
+    "RotSpeed": [
+     -48.75,
+     48.75
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Front",
+    "LockedToPart": false,
+    "VelocityInheritance": 0,
+    "TimeScale": 0.65,
+    "WindAffectsDrag": false,
+    "Enabled": false
+   },
+   "attributes": {
+    "EmitDelay": 0.15,
+    "EmitCount": 0,
+    "EmitDuration": 3
+   },
+   "fire": {
+    "mode": "spurt"
+   },
+   "placement": {},
+   "from": "p20u0001 ReplicatedStorege/Thing/Spawn/matteopathway/Pixel Star 3#4",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {},
+   "src": [
+    {
+     "unit": "p20u0001",
+     "path": "ReplicatedStorege/Thing/Spawn/matteopathway/Pixel Star 3#4",
+     "props": "all"
+    }
+   ],
+   "basis": "copy",
+   "changed": [
+    {
+     "prop": "Enabled",
+     "library": true,
+     "recipe": false,
+     "kind": "runtime",
+     "why": "U10.1/U10.2: a burst layer ships Enabled false; the runtime fires it by attributes"
+    },
+    {
+     "prop": "Flipbook*",
+     "library": {
+      "FlipbookLayout": "Grid4x4",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       0,
+       0
+      ],
+      "FlipbookStartRandom": false
+     },
+     "recipe": {
+      "FlipbookLayout": "None",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       0,
+       0
+      ],
+      "FlipbookStartRandom": false
+     },
+     "kind": "kit",
+     "why": "G13: the kit's kit.candy_star is a single image (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout"
+    }
+   ],
+   "parent": "matteopathway",
+   "fixes": [
+    {
+     "prop": "props.Flipbook*",
+     "from": {
+      "FlipbookLayout": "Grid4x4",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       0,
+       0
+      ],
+      "FlipbookStartRandom": false
+     },
+     "to": {
+      "FlipbookLayout": "None",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       0,
+       0
+      ],
+      "FlipbookStartRandom": false
+     },
+     "rule": "G13",
+     "why": "G13: the kit's kit.candy_star is a single image (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout (was: FlipbookLayout Grid4x4, the texture is a single image)"
+    }
+   ]
+  },
+  {
+   "name": "PixelStar2",
+   "role": "glint / star",
+   "class": "ParticleEmitter",
+   "texture": {
+    "kind": "own art: a glint / star sheet in the library's style (see src)",
+    "grid": "single image",
+    "mode": "OneShot",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE -3: normal blend: must read as a solid shape",
+    "toDraw": true,
+    "role": "kit.candy_star"
+   },
+   "props": {
+    "FlipbookLayout": "None",
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     0,
+     0
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     0.2,
+     1.65
+    ],
+    "Rate": 4,
+    "Speed": [
+     10,
+     60
+    ],
+    "SpreadAngle": {
+     "x": 15,
+     "y": 15
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 3,
+    "Size": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0.18,
+      2.75,
+      0.93
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0.15,
+      0,
+      0
+     ],
+     [
+      0.7,
+      0,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#3502FF"
+     ],
+     [
+      1,
+      "#3502FF"
+     ]
+    ],
+    "LightEmission": -3,
+    "LightInfluence": 0,
+    "Brightness": 6,
+    "ZOffset": 0.9,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     0,
+     360
+    ],
+    "RotSpeed": [
+     -48.75,
+     48.75
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Front",
+    "LockedToPart": false,
+    "VelocityInheritance": 0,
+    "TimeScale": 0.65,
+    "WindAffectsDrag": false,
+    "Enabled": false
+   },
+   "attributes": {
+    "EmitDelay": 0.15,
+    "EmitCount": 0,
+    "EmitDuration": 3
+   },
+   "fire": {
+    "mode": "spurt"
+   },
+   "placement": {},
+   "from": "p20u0001 ReplicatedStorege/Thing/Spawn/matteopathway/Pixel Star#2",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {},
+   "src": [
+    {
+     "unit": "p20u0001",
+     "path": "ReplicatedStorege/Thing/Spawn/matteopathway/Pixel Star#2",
+     "props": "all"
+    }
+   ],
+   "basis": "copy",
+   "changed": [
+    {
+     "prop": "Enabled",
+     "library": true,
+     "recipe": false,
+     "kind": "runtime",
+     "why": "U10.1/U10.2: a burst layer ships Enabled false; the runtime fires it by attributes"
+    },
+    {
+     "prop": "Flipbook*",
+     "library": {
+      "FlipbookLayout": "Grid4x4",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       0,
+       0
+      ],
+      "FlipbookStartRandom": false
+     },
+     "recipe": {
+      "FlipbookLayout": "None",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       0,
+       0
+      ],
+      "FlipbookStartRandom": false
+     },
+     "kind": "kit",
+     "why": "G13: the kit's kit.candy_star is a single image (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout"
+    }
+   ],
+   "parent": "matteopathway",
+   "fixes": [
+    {
+     "prop": "props.Flipbook*",
+     "from": {
+      "FlipbookLayout": "Grid4x4",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       0,
+       0
+      ],
+      "FlipbookStartRandom": false
+     },
+     "to": {
+      "FlipbookLayout": "None",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       0,
+       0
+      ],
+      "FlipbookStartRandom": false
+     },
+     "rule": "G13",
+     "why": "G13: the kit's kit.candy_star is a single image (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout (was: FlipbookLayout Grid4x4, the texture is a single image)"
+    }
+   ]
+  }
+ ],
+ "firing": {
+  "source": {},
+  "contract": {
+   "steps": [
+    {
+     "t_ms": 0,
+     "layer": "*",
+     "action": "before the trigger: set Enabled = false on every burst layer (U10.2)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "Circle",
+     "action": "Enabled = true (Rate 8)"
+    },
+    {
+     "t_ms": 150,
+     "layer": "PixelartTexture",
+     "action": "Enabled = true (Rate 1.44)"
+    },
+    {
+     "t_ms": 150,
+     "layer": "PixelBlob1",
+     "action": "Enabled = true (Rate 5)"
+    },
+    {
+     "t_ms": 150,
+     "layer": "PixelBlob2",
+     "action": "Enabled = true (Rate 5)"
+    },
+    {
+     "t_ms": 150,
+     "layer": "pixelburst57",
+     "action": "Enabled = true (Rate 4)"
+    },
+    {
+     "t_ms": 150,
+     "layer": "pixelburst57_2",
+     "action": "Enabled = true (Rate 5)"
+    },
+    {
+     "t_ms": 150,
+     "layer": "PixelStar31",
+     "action": "Enabled = true (Rate 4)"
+    },
+    {
+     "t_ms": 150,
+     "layer": "PixelStar32",
+     "action": "Enabled = true (Rate 4)"
+    },
+    {
+     "t_ms": 150,
+     "layer": "PixelStar1",
+     "action": "Enabled = true (Rate 4)"
+    },
+    {
+     "t_ms": 150,
+     "layer": "PixelStar33",
+     "action": "Enabled = true (Rate 4)"
+    },
+    {
+     "t_ms": 150,
+     "layer": "PixelStar34",
+     "action": "Enabled = true (Rate 4)"
+    },
+    {
+     "t_ms": 150,
+     "layer": "PixelStar2",
+     "action": "Enabled = true (Rate 4)"
+    },
+    {
+     "t_ms": 3000,
+     "layer": "Circle",
+     "action": "Enabled = false"
+    },
+    {
+     "t_ms": 3150,
+     "layer": "PixelBlob1",
+     "action": "Enabled = false"
+    },
+    {
+     "t_ms": 3150,
+     "layer": "PixelBlob2",
+     "action": "Enabled = false"
+    },
+    {
+     "t_ms": 3150,
+     "layer": "pixelburst57",
+     "action": "Enabled = false"
+    },
+    {
+     "t_ms": 3150,
+     "layer": "pixelburst57_2",
+     "action": "Enabled = false"
+    },
+    {
+     "t_ms": 3150,
+     "layer": "PixelStar31",
+     "action": "Enabled = false"
+    },
+    {
+     "t_ms": 3150,
+     "layer": "PixelStar32",
+     "action": "Enabled = false"
+    },
+    {
+     "t_ms": 3150,
+     "layer": "PixelStar1",
+     "action": "Enabled = false"
+    },
+    {
+     "t_ms": 3150,
+     "layer": "PixelStar33",
+     "action": "Enabled = false"
+    },
+    {
+     "t_ms": 3150,
+     "layer": "PixelStar34",
+     "action": "Enabled = false"
+    },
+    {
+     "t_ms": 3150,
+     "layer": "PixelStar2",
+     "action": "Enabled = false"
+    },
+    {
+     "t_ms": 8650,
+     "layer": "PixelartTexture",
+     "action": "Enabled = false"
+    }
+   ],
+   "cleanup_ms": 9750
+  }
+ },
+ "beats_ms": [
+  0,
+  150,
+  3000,
+  3150,
+  8650
+ ],
+ "budget": {
+  "computed": {
+   "all": {
+    "layers": 12,
+    "burstParticles": 202.0,
+    "liveLoop": 0.0
+   }
+  },
+  "rule": "U12.2 (candy); pro rows are library reference counts"
+ },
+ "scale": {
+  "referenceStuds": 90,
+  "reference": "the largest drawn layer: Circle at 90 studs (2 x peak Size, beam width or mesh size)",
+  "s": "s = target drawn width of Circle / 90",
+  "scaleBy_s": [
+   "Size keys",
+   "Speed",
+   "Acceleration",
+   "attachment and mesh offsets",
+   "mesh Size",
+   "beam Width0/Width1 and CurveSize"
+  ],
+  "fixed": [
+   "Lifetime",
+   "Drag",
+   "Rotation",
+   "RotSpeed",
+   "Rate",
+   "curve shapes (key times)",
+   "colour",
+   "LightEmission",
+   "Brightness"
+  ],
+  "note": "U4.3; a gameplay blast uses s = 0.25-0.35 of a showcase finisher (U4.2)"
+ },
+ "unknowns": [
+  {
+   "id": "E1",
+   "question": "Drag model",
+   "layers": [
+    "PixelBlob1",
+    "PixelBlob2",
+    "PixelStar1",
+    "PixelStar2",
+    "PixelStar31",
+    "PixelStar32",
+    "PixelStar33",
+    "PixelStar34"
+   ],
+   "fallback": "size every mover under both models (U3.3)"
+  },
+  {
+   "id": "E7",
+   "question": "negative LightEmission on bright skies",
+   "layers": [
+    "Circle",
+    "PixelStar1",
+    "PixelStar2",
+    "PixelStar31",
+    "PixelStar32",
+    "PixelStar33",
+    "PixelStar34",
+    "pixelburst57"
+   ],
+   "fallback": "pro: keep the library value; Candy bans it"
+  },
+  {
+   "id": "E8",
+   "question": "TimeScale and Rate",
+   "layers": [
+    "Circle",
+    "PixelBlob1",
+    "PixelBlob2",
+    "PixelStar1",
+    "PixelStar2",
+    "PixelStar31",
+    "PixelStar32",
+    "PixelStar33",
+    "PixelStar34"
+   ],
+   "fallback": "treat TimeScale as slowing motion and life only"
+  },
+  {
+   "id": "E9",
+   "question": "OneShot fps",
+   "layers": [
+    "Circle",
+    "PixelBlob1",
+    "PixelBlob2",
+    "PixelStar1",
+    "PixelStar2",
+    "PixelStar31",
+    "PixelStar32",
+    "PixelStar33",
+    "PixelStar34",
+    "PixelartTexture",
+    "pixelburst57",
+    "pixelburst57_2"
+   ],
+   "fallback": "keep the library FlipbookFramerate; fps = frames x TimeScale / Lifetime"
+  },
+  {
+   "id": "E13",
+   "question": "EmissionDirection frame",
+   "layers": [
+    "Circle",
+    "PixelBlob1",
+    "PixelBlob2",
+    "PixelStar1",
+    "PixelStar2",
+    "PixelStar31",
+    "PixelStar32",
+    "PixelStar33",
+    "PixelStar34"
+   ],
+   "fallback": "aim by turning the attachment"
+  }
+ ],
+ "verify": {
+  "captureAngles": [
+   "sky (bright backdrop)",
+   "dark"
+  ],
+  "librarySheets": [
+   "booth/pack20_steal-a-thing-free-kit-vfx/p20u0001_steal-a-thing-free-kit-vfx_sheet.png",
+   "booth/pack20_steal-a-thing-free-kit-vfx/p20u0001_steal-a-thing-free-kit-vfx_wide_sheet.png",
+   "booth/pack20_steal-a-thing-free-kit-vfx/p20u0001_steal-a-thing-free-kit-vfx_sky_sheet.png",
+   "booth/pack20_steal-a-thing-free-kit-vfx/p20u0001_steal-a-thing-free-kit-vfx_asplaced_sheet.png"
+  ],
+  "expectedBeats_ms": [
+   0,
+   150,
+   3000,
+   3150,
+   8650
+  ],
+  "passThresholds": [
+   "U-rule checks of section 1 pass or are waived on every layer",
+   "U4.4: every layer drawn >= 10 studs has Br x peak opacity <= 2.2"
+  ]
+ },
+ "tiers": {},
+ "placementNotes": [
+  "Built by new_recipes.py straight from the catalog unit p20u0001; captures: pack20_steal-a-thing-free-kit-vfx/p20u0001_steal-a-thing-free-kit-vfx_sheet.png, pack20_steal-a-thing-free-kit-vfx/p20u0001_steal-a-thing-free-kit-vfx_wide_sheet.png, pack20_steal-a-thing-free-kit-vfx/p20u0001_steal-a-thing-free-kit-vfx_sky_sheet.png, pack20_steal-a-thing-free-kit-vfx/p20u0001_steal-a-thing-free-kit-vfx_asplaced_sheet.png"
+ ],
+ "extra": {},
+ "provenance": {
+  "source": "refstudy/props/recipes_all.json",
+  "recipe": "ground.guide",
+  "variant": "pro_path",
+  "chapter": "2.36",
+  "family": "ground",
+  "converted_by": "make_cards.py",
+  "fixes": [
+   "PixelartTexture: copies 4 -> 1 per parent",
+   "PixelartTexture: props.Flipbook* {'FlipbookLayout': 'Grid4x4', 'FlipbookMode': 'OneShot', 'FlipbookFramerate': [1, 1], 'FlipbookStartRandom': False} -> {'FlipbookLayout': 'None', 'FlipbookMode': 'OneShot', 'FlipbookFramerate': [1, 1], 'FlipbookStartRandom': False} (G13)",
+   "PixelBlob1: props.Flipbook* {'FlipbookLayout': 'Grid4x4', 'FlipbookMode': 'OneShot', 'FlipbookFramerate': [0, 0], 'FlipbookStartRandom': False} -> {'FlipbookLayout': 'None', 'FlipbookMode': 'OneShot', 'FlipbookFramerate': [0, 0], 'FlipbookStartRandom': False} (G13)",
+   "PixelBlob2: props.Flipbook* {'FlipbookLayout': 'Grid4x4', 'FlipbookMode': 'OneShot', 'FlipbookFramerate': [0, 0], 'FlipbookStartRandom': False} -> {'FlipbookLayout': 'None', 'FlipbookMode': 'OneShot', 'FlipbookFramerate': [0, 0], 'FlipbookStartRandom': False} (G13)",
+   "pixelburst57: props.Flipbook* {'FlipbookLayout': 'Grid4x4', 'FlipbookMode': 'OneShot', 'FlipbookFramerate': [1, 1], 'FlipbookStartRandom': False} -> {'FlipbookLayout': 'None', 'FlipbookMode': 'OneShot', 'FlipbookFramerate': [1, 1], 'FlipbookStartRandom': False} (G13)",
+   "pixelburst57_2: props.Flipbook* {'FlipbookLayout': 'Grid4x4', 'FlipbookMode': 'OneShot', 'FlipbookFramerate': [1, 1], 'FlipbookStartRandom': False} -> {'FlipbookLayout': 'None', 'FlipbookMode': 'OneShot', 'FlipbookFramerate': [1, 1], 'FlipbookStartRandom': False} (G13)",
+   "PixelStar31: props.Flipbook* {'FlipbookLayout': 'Grid4x4', 'FlipbookMode': 'OneShot', 'FlipbookFramerate': [0, 0], 'FlipbookStartRandom': False} -> {'FlipbookLayout': 'None', 'FlipbookMode': 'OneShot', 'FlipbookFramerate': [0, 0], 'FlipbookStartRandom': False} (G13)",
+   "PixelStar32: props.Flipbook* {'FlipbookLayout': 'Grid4x4', 'FlipbookMode': 'OneShot', 'FlipbookFramerate': [0, 0], 'FlipbookStartRandom': False} -> {'FlipbookLayout': 'None', 'FlipbookMode': 'OneShot', 'FlipbookFramerate': [0, 0], 'FlipbookStartRandom': False} (G13)",
+   "PixelStar1: props.Flipbook* {'FlipbookLayout': 'Grid4x4', 'FlipbookMode': 'OneShot', 'FlipbookFramerate': [0, 0], 'FlipbookStartRandom': False} -> {'FlipbookLayout': 'None', 'FlipbookMode': 'OneShot', 'FlipbookFramerate': [0, 0], 'FlipbookStartRandom': False} (G13)",
+   "PixelStar33: props.Flipbook* {'FlipbookLayout': 'Grid4x4', 'FlipbookMode': 'OneShot', 'FlipbookFramerate': [0, 0], 'FlipbookStartRandom': False} -> {'FlipbookLayout': 'None', 'FlipbookMode': 'OneShot', 'FlipbookFramerate': [0, 0], 'FlipbookStartRandom': False} (G13)",
+   "PixelStar34: props.Flipbook* {'FlipbookLayout': 'Grid4x4', 'FlipbookMode': 'OneShot', 'FlipbookFramerate': [0, 0], 'FlipbookStartRandom': False} -> {'FlipbookLayout': 'None', 'FlipbookMode': 'OneShot', 'FlipbookFramerate': [0, 0], 'FlipbookStartRandom': False} (G13)",
+   "PixelStar2: props.Flipbook* {'FlipbookLayout': 'Grid4x4', 'FlipbookMode': 'OneShot', 'FlipbookFramerate': [0, 0], 'FlipbookStartRandom': False} -> {'FlipbookLayout': 'None', 'FlipbookMode': 'OneShot', 'FlipbookFramerate': [0, 0], 'FlipbookStartRandom': False} (G13)"
+  ]
+ },
+ "derived": {
+  "note": "written by fxlint.py (S1.1 item 9); do not edit",
+  "drawn": {
+   "PixelartTexture": {
+    "sizePeak": 15.0,
+    "studs1x": 15.0,
+    "studs2x": 30.0,
+    "H1x": 3.0,
+    "H2x": 6.0
+   },
+   "PixelBlob1": {
+    "sizePeak": 1.062,
+    "studs1x": 1.062,
+    "studs2x": 2.124,
+    "H1x": 0.212,
+    "H2x": 0.425
+   },
+   "PixelBlob2": {
+    "sizePeak": 1.062,
+    "studs1x": 1.062,
+    "studs2x": 2.124,
+    "H1x": 0.212,
+    "H2x": 0.425
+   },
+   "pixelburst57": {
+    "sizePeak": 25.0,
+    "studs1x": 25.0,
+    "studs2x": 50.0,
+    "H1x": 5.0,
+    "H2x": 10.0
+   },
+   "pixelburst57_2": {
+    "sizePeak": 17.0,
+    "studs1x": 17.0,
+    "studs2x": 34.0,
+    "H1x": 3.4,
+    "H2x": 6.8
+   },
+   "Circle": {
+    "sizePeak": 45.0,
+    "studs1x": 45.0,
+    "studs2x": 90.0,
+    "H1x": 9.0,
+    "H2x": 18.0
+   },
+   "PixelStar31": {
+    "sizePeak": 1.062,
+    "studs1x": 1.062,
+    "studs2x": 2.124,
+    "H1x": 0.212,
+    "H2x": 0.425
+   },
+   "PixelStar32": {
+    "sizePeak": 1.062,
+    "studs1x": 1.062,
+    "studs2x": 2.124,
+    "H1x": 0.212,
+    "H2x": 0.425
+   },
+   "PixelStar1": {
+    "sizePeak": 2.75,
+    "studs1x": 2.75,
+    "studs2x": 5.5,
+    "H1x": 0.55,
+    "H2x": 1.1
+   },
+   "PixelStar33": {
+    "sizePeak": 2.75,
+    "studs1x": 2.75,
+    "studs2x": 5.5,
+    "H1x": 0.55,
+    "H2x": 1.1
+   },
+   "PixelStar34": {
+    "sizePeak": 2.75,
+    "studs1x": 2.75,
+    "studs2x": 5.5,
+    "H1x": 0.55,
+    "H2x": 1.1
+   },
+   "PixelStar2": {
+    "sizePeak": 2.75,
+    "studs1x": 2.75,
+    "studs2x": 5.5,
+    "H1x": 0.55,
+    "H2x": 1.1
+   }
+  },
+  "movers": {
+   "PixelBlob1": {
+    "reach_exp": 19.679,
+    "reach_half": 28.39,
+    "t90_exp": 0.755,
+    "t90_half": 1.09,
+    "lifetimeMax": 1.65
+   },
+   "PixelBlob2": {
+    "reach_exp": 20.0,
+    "reach_half": 28.854,
+    "t90_exp": 0.768,
+    "t90_half": 1.107,
+    "lifetimeMax": 1.65
+   },
+   "PixelStar31": {
+    "reach_exp": 19.679,
+    "reach_half": 28.39,
+    "t90_exp": 0.755,
+    "t90_half": 1.09,
+    "lifetimeMax": 1.65
+   },
+   "PixelStar32": {
+    "reach_exp": 20.0,
+    "reach_half": 28.854,
+    "t90_exp": 0.768,
+    "t90_half": 1.107,
+    "lifetimeMax": 1.65
+   },
+   "PixelStar1": {
+    "reach_exp": 19.679,
+    "reach_half": 28.39,
+    "t90_exp": 0.755,
+    "t90_half": 1.09,
+    "lifetimeMax": 1.65
+   },
+   "PixelStar33": {
+    "reach_exp": 19.679,
+    "reach_half": 28.39,
+    "t90_exp": 0.755,
+    "t90_half": 1.09,
+    "lifetimeMax": 1.65
+   },
+   "PixelStar34": {
+    "reach_exp": 20.0,
+    "reach_half": 28.854,
+    "t90_exp": 0.768,
+    "t90_half": 1.107,
+    "lifetimeMax": 1.65
+   },
+   "PixelStar2": {
+    "reach_exp": 20.0,
+    "reach_half": 28.854,
+    "t90_exp": 0.768,
+    "t90_half": 1.107,
+    "lifetimeMax": 1.65
+   }
+  },
+  "planes": {
+   "PixelartTexture": {
+    "deg": 50.63,
+    "camera": "booth_wide"
+   },
+   "pixelburst57": {
+    "deg": 16.51,
+    "camera": "booth_wide"
+   },
+   "pixelburst57_2": {
+    "deg": 9.45,
+    "camera": "booth_wide"
+   },
+   "Circle": {
+    "deg": 75.004,
+    "camera": "booth_wide"
+   }
+  },
+  "fps": {
+   "Circle": [
+    3.2,
+    8.0
+   ]
+  },
+  "hostRatio": {
+   "PixelBlob1": 11.301,
+   "PixelBlob2": 11.301,
+   "PixelStar31": 24.321,
+   "PixelStar32": 24.321,
+   "PixelStar1": 9.392,
+   "PixelStar33": 9.392,
+   "PixelStar34": 9.392,
+   "PixelStar2": 9.392
+  },
+  "zLadder": [
+   [
+    0.9,
+    "PixelBlob1",
+    "body"
+   ],
+   [
+    0.9,
+    "PixelBlob2",
+    "body"
+   ],
+   [
+    0.9,
+    "PixelStar1",
+    "glint"
+   ],
+   [
+    0.9,
+    "PixelStar2",
+    "glint"
+   ],
+   [
+    0.9,
+    "PixelStar31",
+    "glint"
+   ],
+   [
+    0.9,
+    "PixelStar32",
+    "glint"
+   ],
+   [
+    0.9,
+    "PixelStar33",
+    "glint"
+   ],
+   [
+    0.9,
+    "PixelStar34",
+    "glint"
+   ],
+   [
+    0.0,
+    "Circle",
+    "ring"
+   ],
+   [
+    0.0,
+    "PixelartTexture",
+    "body"
+   ],
+   [
+    0.0,
+    "pixelburst57",
+    "body"
+   ],
+   [
+    0.0,
+    "pixelburst57_2",
+    "body"
+   ]
+  ],
+  "emitTotals": {
+   "PixelartTexture": {
+    "perCopy": 1,
+    "instances": 4,
+    "total": 4
+   },
+   "PixelBlob1": {
+    "perCopy": 6,
+    "instances": 1,
+    "total": 6
+   },
+   "PixelBlob2": {
+    "perCopy": 6,
+    "instances": 1,
+    "total": 6
+   },
+   "pixelburst57": {
+    "perCopy": 1,
+    "instances": 1,
+    "total": 1
+   },
+   "pixelburst57_2": {
+    "perCopy": 1,
+    "instances": 1,
+    "total": 1
+   },
+   "Circle": {
+    "perCopy": 1,
+    "instances": 1,
+    "total": 1
+   },
+   "PixelStar31": {
+    "perCopy": 0,
+    "instances": 1,
+    "total": 0
+   },
+   "PixelStar32": {
+    "perCopy": 0,
+    "instances": 1,
+    "total": 0
+   },
+   "PixelStar1": {
+    "perCopy": 0,
+    "instances": 1,
+    "total": 0
+   },
+   "PixelStar33": {
+    "perCopy": 0,
+    "instances": 1,
+    "total": 0
+   },
+   "PixelStar34": {
+    "perCopy": 0,
+    "instances": 1,
+    "total": 0
+   },
+   "PixelStar2": {
+    "perCopy": 0,
+    "instances": 1,
+    "total": 0
+   }
+  }
+ }
+}

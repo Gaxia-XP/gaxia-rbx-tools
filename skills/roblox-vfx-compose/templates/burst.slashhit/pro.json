@@ -1,0 +1,1393 @@
+{
+ "schema": "gaxia.vfx.recipe/2",
+ "meta": {
+  "name": "burst_slashhit_pro",
+  "type": "burst.slashhit",
+  "variant": "pro",
+  "chapter": "2.7",
+  "family": "burst",
+  "kind": "burst",
+  "style": "pro",
+  "job": "feedback",
+  "class": "feedback",
+  "focal": "HitLine",
+  "viewers": "all",
+  "event": {
+   "name": "trigger",
+   "origin": "trigger"
+  },
+  "reduced_motion": "hero_only",
+  "tag": "[M]",
+  "use": "",
+  "about": "Melee swing + hit: a flat arc card on the swing plane at the attacker, and 100 ms later a vertical hit line, mirrored side lines and back-flying sparks 4.5 studs ahead. Optional beam crescent."
+ },
+ "anchor": {
+  "kind": "part",
+  "ref": "Host",
+  "note": "the weapon root, -Z along the swing [I]",
+  "tag": "[I] from the host where"
+ },
+ "camera": {
+  "name": "booth_wide"
+ },
+ "host": {
+  "name": "Host",
+  "class": "Part",
+  "size": [
+   1.0,
+   1.0,
+   1.0
+  ],
+  "Transparency": 1,
+  "Anchored": true,
+  "CanCollide": false,
+  "CanQuery": false,
+  "CanTouch": false,
+  "Massless": true,
+  "CastShadow": false,
+  "Shape": "Block",
+  "where": "the weapon root, -Z along the swing [I]",
+  "tag": "[M] p07u0025 (1x1x1 host)",
+  "weld": "none: anchored in the world at `where`",
+  "cframe": {
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ]
+  },
+  "pos_tag": "[Choice] the host is the effect's origin (the anchor)",
+  "facing": "anchor"
+ },
+ "attachments": [
+  {
+   "name": "Swing",
+   "parent": "Host",
+   "pos": [
+    0.0,
+    0.0,
+    0.128
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[needs Studio read] fallback: identity (Axis +X, SecondaryAxis +Y; Front -Z, Up +Y)",
+   "tag": "[M] p07u0025 Slash'"
+  },
+  {
+   "name": "Hit",
+   "parent": "Host",
+   "pos": [
+    0.0,
+    0.0,
+    -4.539
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[needs Studio read] fallback: identity (Axis +X, SecondaryAxis +Y; Front -Z, Up +Y)",
+   "tag": "[M] p07u0025 Hit",
+   "note": "0.9 H ahead along the swing"
+  }
+ ],
+ "layers": [
+  {
+   "name": "SwingArc",
+   "role": "slash card",
+   "class": "ParticleEmitter",
+   "parent": "Swing",
+   "texture": {
+    "kind": "crescent arc 4x4 OneShot",
+    "grid": "Grid4x4",
+    "frames": 16,
+    "mode": "OneShot",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 1: additive: draw it white-to-grey on black-transparent, the tint comes from Color",
+    "toDraw": true,
+    "role": "kit.ribbon_swoosh"
+   },
+   "props": {
+    "FlipbookLayout": "Grid4x4",
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     0.4,
+     0.4
+    ],
+    "Rate": 5,
+    "Speed": [
+     0.001,
+     0.001
+    ],
+    "SpreadAngle": {
+     "x": 5,
+     "y": 5
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 0,
+    "Size": [
+     [
+      0,
+      5,
+      0
+     ],
+     [
+      1,
+      5,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0.293,
+      1,
+      0
+     ],
+     [
+      0.5,
+      0,
+      0
+     ],
+     [
+      0.612,
+      0,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#FFFFFF"
+     ],
+     [
+      1,
+      "#FFFFFF"
+     ]
+    ],
+    "LightEmission": 1,
+    "LightInfluence": 0,
+    "Brightness": 10,
+    "ZOffset": 0,
+    "Orientation": "VelocityPerpendicular",
+    "Rotation": [
+     -100,
+     -100
+    ],
+    "RotSpeed": [
+     0,
+     0
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Bottom",
+    "LockedToPart": false,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": false
+   },
+   "attributes": {
+    "EmitCount": 5
+   },
+   "fire": {
+    "mode": "burst"
+   },
+   "placement": {},
+   "from": "p07u0025 Slash'/SlashEffect",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {},
+   "basis": "copy",
+   "src": [
+    {
+     "unit": "p07u0025",
+     "path": "Slash'/SlashEffect",
+     "props": "all"
+    }
+   ],
+   "changed": [
+    {
+     "prop": "Enabled",
+     "library": true,
+     "recipe": false,
+     "kind": "runtime",
+     "why": "U10.2: the library ships this burst layer Enabled (an editor preview); the runtime keeps it off and calls :Emit(EmitCount)"
+    }
+   ]
+  },
+  {
+   "name": "HitLine",
+   "role": "slash card",
+   "class": "ParticleEmitter",
+   "parent": "Hit",
+   "texture": {
+    "kind": "straight cut line 4x4 OneShot",
+    "grid": "single image",
+    "mode": "OneShot",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 1: additive: draw it white-to-grey on black-transparent, the tint comes from Color",
+    "toDraw": true,
+    "role": "kit.sugar_streak"
+   },
+   "props": {
+    "FlipbookLayout": "None",
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     0.4,
+     0.4
+    ],
+    "Rate": 10,
+    "Speed": [
+     0.001,
+     0.001
+    ],
+    "SpreadAngle": {
+     "x": 3,
+     "y": 3
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 0,
+    "Size": [
+     [
+      0,
+      6,
+      0
+     ],
+     [
+      1,
+      6,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0.1,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      2.1,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#FFFFFF"
+     ],
+     [
+      1,
+      "#FFFFFF"
+     ]
+    ],
+    "LightEmission": 1,
+    "LightInfluence": 0,
+    "Brightness": 5,
+    "ZOffset": 1,
+    "Orientation": "VelocityPerpendicular",
+    "Rotation": [
+     88,
+     92
+    ],
+    "RotSpeed": [
+     0,
+     0
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Front",
+    "LockedToPart": true,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": false
+   },
+   "attributes": {
+    "EmitDelay": 0.1,
+    "EmitCount": 10
+   },
+   "fire": {
+    "mode": "burst"
+   },
+   "placement": {},
+   "from": "p07u0025 Hit/SlashImpact1",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {},
+   "basis": "copy",
+   "src": [
+    {
+     "unit": "p07u0025",
+     "path": "Hit/SlashImpact1",
+     "props": "all"
+    }
+   ],
+   "changed": [
+    {
+     "prop": "Enabled",
+     "library": true,
+     "recipe": false,
+     "kind": "runtime",
+     "why": "U10.2: the library ships this burst layer Enabled (an editor preview); the runtime keeps it off and calls :Emit(EmitCount)"
+    },
+    {
+     "prop": "Flipbook*",
+     "library": {
+      "FlipbookLayout": "Grid4x4",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "recipe": {
+      "FlipbookLayout": "None",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "kind": "kit",
+     "why": "G13: the kit's kit.sugar_streak is a single image (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout"
+    }
+   ],
+   "rank": "hero",
+   "fixes": [
+    {
+     "prop": "props.Flipbook*",
+     "from": {
+      "FlipbookLayout": "Grid4x4",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "to": {
+      "FlipbookLayout": "None",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "rule": "G13",
+     "why": "G13: the kit's kit.sugar_streak is a single image (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout (was: FlipbookLayout Grid4x4, the texture is a single image)"
+    }
+   ]
+  },
+  {
+   "name": "SideLineR",
+   "role": "streak",
+   "class": "ParticleEmitter",
+   "parent": "Hit",
+   "texture": {
+    "kind": "straight cut line 4x4 OneShot",
+    "grid": "single image",
+    "mode": "OneShot",
+    "stroke": "streak drawn along X; the library turns it with Rotation +-90 (E2)",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 1: additive: draw it white-to-grey on black-transparent, the tint comes from Color",
+    "toDraw": true,
+    "role": "kit.sugar_streak"
+   },
+   "props": {
+    "FlipbookLayout": "None",
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     0.4,
+     0.4
+    ],
+    "Rate": 15,
+    "Speed": [
+     10,
+     10
+    ],
+    "SpreadAngle": {
+     "x": 5,
+     "y": 0
+    },
+    "Acceleration": [
+     0,
+     0,
+     -10
+    ],
+    "Drag": 0,
+    "Size": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      2.67,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0.499,
+      0,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#FFFFFF"
+     ],
+     [
+      1,
+      "#FFFFFF"
+     ]
+    ],
+    "LightEmission": 1,
+    "LightInfluence": 0,
+    "Brightness": 5,
+    "ZOffset": 1,
+    "Orientation": "VelocityParallel",
+    "Rotation": [
+     85,
+     95
+    ],
+    "RotSpeed": [
+     0,
+     0
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Right",
+    "LockedToPart": true,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": false
+   },
+   "attributes": {
+    "EmitDelay": 0.1,
+    "EmitCount": 10
+   },
+   "fire": {
+    "mode": "burst"
+   },
+   "placement": {},
+   "from": "p07u0025 Hit/Specs1",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {},
+   "basis": "copy",
+   "src": [
+    {
+     "unit": "p07u0025",
+     "path": "Hit/Specs1",
+     "props": "all"
+    }
+   ],
+   "changed": [
+    {
+     "prop": "Enabled",
+     "library": true,
+     "recipe": false,
+     "kind": "runtime",
+     "why": "U10.2: the library ships this burst layer Enabled (an editor preview); the runtime keeps it off and calls :Emit(EmitCount)"
+    },
+    {
+     "prop": "Flipbook*",
+     "library": {
+      "FlipbookLayout": "Grid4x4",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "recipe": {
+      "FlipbookLayout": "None",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "kind": "kit",
+     "why": "G13: the kit's kit.sugar_streak is a single image (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout"
+    }
+   ],
+   "fixes": [
+    {
+     "prop": "props.Flipbook*",
+     "from": {
+      "FlipbookLayout": "Grid4x4",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "to": {
+      "FlipbookLayout": "None",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "rule": "G13",
+     "why": "G13: the kit's kit.sugar_streak is a single image (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout (was: FlipbookLayout Grid4x4, the texture is a single image)"
+    }
+   ]
+  },
+  {
+   "name": "SideLineL",
+   "role": "streak",
+   "class": "ParticleEmitter",
+   "parent": "Hit",
+   "copy_of": "SideLineR",
+   "texture": {
+    "kind": "straight cut line 4x4 OneShot",
+    "grid": "single image",
+    "mode": "OneShot",
+    "stroke": "streak drawn along X; the library turns it with Rotation +-90 (E2)",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 1: additive: draw it white-to-grey on black-transparent, the tint comes from Color",
+    "toDraw": true,
+    "role": "kit.sugar_streak"
+   },
+   "props": {
+    "FlipbookLayout": "None",
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     0.4,
+     0.4
+    ],
+    "Rate": 15,
+    "Speed": [
+     10,
+     10
+    ],
+    "SpreadAngle": {
+     "x": 5,
+     "y": 0
+    },
+    "Acceleration": [
+     0,
+     0,
+     -10
+    ],
+    "Drag": 0,
+    "Size": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      2.67,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0.499,
+      0,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#FFFFFF"
+     ],
+     [
+      1,
+      "#FFFFFF"
+     ]
+    ],
+    "LightEmission": 1,
+    "LightInfluence": 0,
+    "Brightness": 5,
+    "ZOffset": 1,
+    "Orientation": "VelocityParallel",
+    "Rotation": [
+     85,
+     95
+    ],
+    "RotSpeed": [
+     0,
+     0
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Left",
+    "LockedToPart": true,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": false
+   },
+   "attributes": {
+    "EmitDelay": 0.1,
+    "EmitCount": 10
+   },
+   "fire": {
+    "mode": "burst"
+   },
+   "placement": {},
+   "from": "p07u0025 Hit/Specs2",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [
+    "mirror of SideLineR"
+   ],
+   "extra": {},
+   "basis": "copy",
+   "src": [
+    {
+     "unit": "p07u0025",
+     "path": "Hit/Specs2",
+     "props": "all"
+    }
+   ],
+   "changed": [
+    {
+     "prop": "Enabled",
+     "library": true,
+     "recipe": false,
+     "kind": "runtime",
+     "why": "U10.2: the library ships this burst layer Enabled (an editor preview); the runtime keeps it off and calls :Emit(EmitCount)"
+    },
+    {
+     "prop": "Flipbook*",
+     "library": {
+      "FlipbookLayout": "Grid4x4",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "recipe": {
+      "FlipbookLayout": "None",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "kind": "kit",
+     "why": "G13: the kit's kit.sugar_streak is a single image (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout"
+    }
+   ],
+   "fixes": [
+    {
+     "prop": "props.Flipbook*",
+     "from": {
+      "FlipbookLayout": "Grid4x4",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "to": {
+      "FlipbookLayout": "None",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "rule": "G13",
+     "why": "G13: the kit's kit.sugar_streak is a single image (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout (was: FlipbookLayout Grid4x4, the texture is a single image)"
+    }
+   ]
+  },
+  {
+   "name": "Sparks",
+   "role": "streak",
+   "class": "ParticleEmitter",
+   "parent": "Hit",
+   "texture": {
+    "kind": "tapered streak along X",
+    "grid": "single image",
+    "stroke": "streak drawn along X; the library turns it with Rotation +-90 (E2)",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 1: additive: draw it white-to-grey on black-transparent, the tint comes from Color",
+    "toDraw": true,
+    "role": "kit.sugar_streak"
+   },
+   "props": {
+    "FlipbookLayout": "None",
+    "FlipbookMode": "Loop",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     0.5,
+     1
+    ],
+    "Rate": 100,
+    "Speed": [
+     25,
+     25
+    ],
+    "SpreadAngle": {
+     "x": 100,
+     "y": 100
+    },
+    "Acceleration": [
+     10,
+     -10,
+     0
+    ],
+    "Drag": 5,
+    "Size": [
+     [
+      0,
+      0.875,
+      0.875
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0.25,
+      0,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0.188,
+      1
+     ],
+     [
+      1,
+      -0.488,
+      1
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#FFFFFF"
+     ],
+     [
+      1,
+      "#FFFFFF"
+     ]
+    ],
+    "LightEmission": 1,
+    "LightInfluence": 0,
+    "Brightness": 10,
+    "ZOffset": 2,
+    "Orientation": "VelocityParallel",
+    "Rotation": [
+     -90,
+     -90
+    ],
+    "RotSpeed": [
+     0,
+     0
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Back",
+    "LockedToPart": true,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": false
+   },
+   "attributes": {
+    "EmitCount": 25
+   },
+   "fire": {
+    "mode": "burst"
+   },
+   "placement": {},
+   "from": "p07u0025 Hit/Sparks",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [
+    "no EmitDelay, as in the library: the capture shows the sparks first (0.00-0.06 s), before the ring (0.12-0.23) and the cut line (0.19-0.33)"
+   ],
+   "extra": {},
+   "basis": "copy",
+   "src": [
+    {
+     "unit": "p07u0025",
+     "path": "Hit/Sparks",
+     "props": "all"
+    }
+   ],
+   "changed": [
+    {
+     "prop": "Enabled",
+     "library": true,
+     "recipe": false,
+     "kind": "runtime",
+     "why": "U10.2: the library ships this burst layer Enabled (an editor preview); the runtime keeps it off and calls :Emit(EmitCount)"
+    }
+   ]
+  }
+ ],
+ "firing": {
+  "source": {
+   "summary": "Swing layers Emit at 0; Hit layers EmitDelay 0.1 [M]"
+  },
+  "contract": {
+   "steps": [
+    {
+     "t_ms": 0,
+     "layer": "*",
+     "action": "before the trigger: set Enabled = false on every burst layer (U10.2)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "SwingArc",
+     "action": "Emit(5)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "Sparks",
+     "action": "Emit(25)"
+    },
+    {
+     "t_ms": 100,
+     "layer": "HitLine",
+     "action": "Emit(10)"
+    },
+    {
+     "t_ms": 100,
+     "layer": "SideLineR",
+     "action": "Emit(10)"
+    },
+    {
+     "t_ms": 100,
+     "layer": "SideLineL",
+     "action": "Emit(10)"
+    }
+   ],
+   "cleanup_ms": 1100
+  }
+ },
+ "beats_ms": [
+  0,
+  100
+ ],
+ "budget": {
+  "computed": {
+   "all": {
+    "layers": 5,
+    "burstParticles": 60,
+    "liveLoop": 0.0
+   }
+  },
+  "rule": "U12.2 (candy); pro rows are library reference counts"
+ },
+ "scale": {
+  "referenceStuds": 12,
+  "reference": "the largest drawn layer: HitLine at 12 studs (2 x peak Size, beam width or mesh size)",
+  "s": "s = target drawn width of HitLine / 12",
+  "scaleBy_s": [
+   "Size keys",
+   "Speed",
+   "Acceleration",
+   "attachment and mesh offsets",
+   "mesh Size",
+   "beam Width0/Width1 and CurveSize"
+  ],
+  "fixed": [
+   "Lifetime",
+   "Drag",
+   "Rotation",
+   "RotSpeed",
+   "Rate",
+   "curve shapes (key times)",
+   "colour",
+   "LightEmission",
+   "Brightness"
+  ],
+  "note": "U4.3; a gameplay blast uses s = 0.25-0.35 of a showcase finisher (U4.2)"
+ },
+ "unknowns": [
+  {
+   "id": "E1",
+   "question": "Drag model",
+   "layers": [
+    "Sparks"
+   ],
+   "fallback": "size every mover under both models (U3.3)"
+  },
+  {
+   "id": "E2",
+   "question": "VelocityParallel texture axis",
+   "layers": [
+    "SideLineL",
+    "SideLineR",
+    "Sparks"
+   ],
+   "fallback": "draw streaks along X and keep the library Rotation +-90"
+  },
+  {
+   "id": "E5",
+   "question": "Squash axis and scale",
+   "layers": [
+    "HitLine",
+    "Sparks"
+   ],
+   "fallback": "keep the library keys"
+  },
+  {
+   "id": "E9",
+   "question": "OneShot fps",
+   "layers": [
+    "HitLine",
+    "SideLineL",
+    "SideLineR",
+    "SwingArc"
+   ],
+   "fallback": "keep the library FlipbookFramerate; fps = frames x TimeScale / Lifetime"
+  },
+  {
+   "id": "E13",
+   "question": "EmissionDirection frame",
+   "layers": [
+    "HitLine",
+    "SideLineL",
+    "SideLineR",
+    "Sparks",
+    "SwingArc"
+   ],
+   "fallback": "aim by turning the attachment"
+  }
+ ],
+ "verify": {
+  "captureAngles": [
+   "sky (bright backdrop)",
+   "dark"
+  ],
+  "librarySheets": [
+   "booth/pack07_yona-vfx-pack/p07u0025_slash-01_sheet.png",
+   "booth/pack07_yona-vfx-pack/p07u0025_slash-01_sky_sheet.png",
+   "booth/pack07_yona-vfx-pack/p07u0025_slash-01_asplaced_sheet.png"
+  ],
+  "expectedBeats_ms": [
+   0,
+   100
+  ],
+  "passThresholds": [
+   "U-rule checks of section 1 pass or are waived on every layer",
+   "U4.4: every layer drawn >= 10 studs has Br x peak opacity <= 2.2"
+  ]
+ },
+ "tiers": {},
+ "extra": {
+  "beam_option": {
+   "from": "p04u0001 Beams/Beam1-4",
+   "tag": "[M]",
+   "pairs": "two mirrored pairs: Left->Right with CurveSize0 = CurveSize1 = +0.671 x distance, Right->Left with -0.671 x distance",
+   "values": {
+    "attachment_distance": 13.608,
+    "Width0": [
+     8.565,
+     9.707
+    ],
+    "Width1": 0,
+    "CurveSize": 9.136,
+    "Segments": 18,
+    "TextureMode": "Stretch",
+    "TextureLength": 0.5,
+    "TextureSpeed": 1.2,
+    "FaceCamera": true,
+    "Transparency_along_length": [
+     [
+      0,
+      1
+     ],
+     [
+      0.2,
+      1
+     ],
+     [
+      0.35,
+      0.93
+     ],
+     [
+      0.45,
+      0.63
+     ],
+     [
+      0.5,
+      0
+     ],
+     [
+      1,
+      0
+     ]
+    ],
+    "LightEmission": 0,
+    "Brightness": 10,
+    "ZOffset": [
+     0,
+     -0.01
+    ],
+    "Color": "light tint on Z 0, deeper tint on Z -0.01",
+    "script": "Width tweened by the Duration / Width0 / Width1 / EmitDelay attributes [I]"
+   }
+  }
+ },
+ "provenance": {
+  "source": "refstudy/props/recipes_all.json",
+  "recipe": "burst.slashhit",
+  "variant": "pro",
+  "chapter": "2.7",
+  "family": "burst",
+  "converted_by": "make_cards.py",
+  "fixes": [
+   "HitLine: props.Flipbook* {'FlipbookLayout': 'Grid4x4', 'FlipbookMode': 'OneShot', 'FlipbookFramerate': [1, 1], 'FlipbookStartRandom': False} -> {'FlipbookLayout': 'None', 'FlipbookMode': 'OneShot', 'FlipbookFramerate': [1, 1], 'FlipbookStartRandom': False} (G13)",
+   "SideLineR: props.Flipbook* {'FlipbookLayout': 'Grid4x4', 'FlipbookMode': 'OneShot', 'FlipbookFramerate': [1, 1], 'FlipbookStartRandom': False} -> {'FlipbookLayout': 'None', 'FlipbookMode': 'OneShot', 'FlipbookFramerate': [1, 1], 'FlipbookStartRandom': False} (G13)",
+   "SideLineL: props.Flipbook* {'FlipbookLayout': 'Grid4x4', 'FlipbookMode': 'OneShot', 'FlipbookFramerate': [1, 1], 'FlipbookStartRandom': False} -> {'FlipbookLayout': 'None', 'FlipbookMode': 'OneShot', 'FlipbookFramerate': [1, 1], 'FlipbookStartRandom': False} (G13)"
+  ]
+ },
+ "derived": {
+  "note": "written by fxlint.py (S1.1 item 9); do not edit",
+  "drawn": {
+   "SwingArc": {
+    "sizePeak": 5.0,
+    "studs1x": 5.0,
+    "studs2x": 10.0,
+    "H1x": 1.0,
+    "H2x": 2.0
+   },
+   "HitLine": {
+    "sizePeak": 6.0,
+    "studs1x": 6.0,
+    "studs2x": 12.0,
+    "H1x": 1.2,
+    "H2x": 2.4
+   },
+   "SideLineR": {
+    "sizePeak": 2.67,
+    "studs1x": 2.67,
+    "studs2x": 5.34,
+    "H1x": 0.534,
+    "H2x": 1.068
+   },
+   "SideLineL": {
+    "sizePeak": 2.67,
+    "studs1x": 2.67,
+    "studs2x": 5.34,
+    "H1x": 0.534,
+    "H2x": 1.068
+   },
+   "Sparks": {
+    "sizePeak": 0.875,
+    "studs1x": 0.875,
+    "studs2x": 1.75,
+    "H1x": 0.175,
+    "H2x": 0.35
+   }
+  },
+  "movers": {
+   "SideLineR": {
+    "drag": 0.0,
+    "travel_noDrag": 4.0,
+    "lifetimeMax": 0.4
+   },
+   "SideLineL": {
+    "drag": 0.0,
+    "travel_noDrag": 4.0,
+    "lifetimeMax": 0.4
+   },
+   "Sparks": {
+    "reach_exp": 5.0,
+    "reach_half": 7.214,
+    "t90_exp": 0.461,
+    "t90_half": 0.664,
+    "lifetimeMax": 1.0
+   }
+  },
+  "planes": {
+   "SwingArc": {
+    "deg": 15.082,
+    "camera": "booth_wide"
+   },
+   "HitLine": {
+    "deg": 77.524,
+    "camera": "booth_wide"
+   }
+  },
+  "fps": {
+   "SwingArc": [
+    40.0,
+    40.0
+   ]
+  },
+  "hostRatio": {},
+  "zLadder": [
+   [
+    2.0,
+    "Sparks",
+    "streak"
+   ],
+   [
+    1.0,
+    "HitLine",
+    "crescent"
+   ],
+   [
+    1.0,
+    "SideLineL",
+    "streak"
+   ],
+   [
+    1.0,
+    "SideLineR",
+    "streak"
+   ],
+   [
+    0.0,
+    "SwingArc",
+    "crescent"
+   ]
+  ],
+  "emitTotals": {
+   "SwingArc": {
+    "perCopy": 5,
+    "instances": 1,
+    "total": 5
+   },
+   "HitLine": {
+    "perCopy": 10,
+    "instances": 1,
+    "total": 10
+   },
+   "SideLineR": {
+    "perCopy": 10,
+    "instances": 1,
+    "total": 10
+   },
+   "SideLineL": {
+    "perCopy": 10,
+    "instances": 1,
+    "total": 10
+   },
+   "Sparks": {
+    "perCopy": 25,
+    "instances": 1,
+    "total": 25
+   }
+  }
+ }
+}

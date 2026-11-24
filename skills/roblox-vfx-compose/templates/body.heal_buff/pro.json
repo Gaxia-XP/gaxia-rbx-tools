@@ -1,0 +1,1688 @@
+{
+ "schema": "gaxia.vfx.recipe/2",
+ "meta": {
+  "name": "body_heal_buff_pro",
+  "type": "body.heal_buff",
+  "variant": "pro",
+  "chapter": "2.12",
+  "family": "body loop",
+  "kind": "loop",
+  "style": "pro",
+  "job": "ambience",
+  "class": "ambient",
+  "focal": "ApplyShock",
+  "viewers": "all",
+  "event": {
+   "name": "loop",
+   "origin": "loop"
+  },
+  "reduced_motion": "keep",
+  "tag": "[M]",
+  "use": "",
+  "about": "Status loop on a character (heal, regen, poison, buff) plus the one-time apply burst that starts it."
+ },
+ "anchor": {
+  "kind": "character",
+  "ref": "character.HumanoidRootPart",
+  "note": "character: centre at HumanoidRootPart + (0, 0, 0); HRP centre 3 studs above the ground",
+  "tag": "[M] R6 rig part (FxPlayer opts.bind)"
+ },
+ "camera": {
+  "name": "booth_wide"
+ },
+ "host": {
+  "name": "HumanoidRootPart",
+  "class": "Part",
+  "size": [
+   2,
+   2,
+   1
+  ],
+  "where": "character: centre at HumanoidRootPart + (0, 0, 0); HRP centre 3 studs above the ground",
+  "tag": "[M] R6 rig (p02u0094, p07u0010)",
+  "weld": "none: the layers go on this existing part and move with it",
+  "existing": true,
+  "cframe": {
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ]
+  },
+  "pos_tag": "[Choice] the host is the effect's origin (the anchor)",
+  "facing": "anchor"
+ },
+ "parts": [
+  {
+   "name": "Torso",
+   "class": "Part",
+   "size": [
+    2,
+    2,
+    1
+   ],
+   "where": "character: centre at HumanoidRootPart + (0, 0, 0); HRP centre 3 studs above the ground",
+   "tag": "[M] R6 rig (p02u0094, p07u0010)",
+   "weld": "none: the layers go on this existing part and move with it",
+   "existing": true,
+   "cframe": {
+    "pos": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "rot": [
+     0,
+     0,
+     0
+    ]
+   },
+   "pos_tag": "[M] R6 rig offset",
+   "facing": "anchor"
+  },
+  {
+   "name": "FeetPart",
+   "class": "Part",
+   "size": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "Transparency": 1,
+   "Anchored": false,
+   "CanCollide": false,
+   "CanQuery": false,
+   "CanTouch": false,
+   "Massless": true,
+   "CastShadow": false,
+   "Shape": "Block",
+   "where": "HRP + (0, -2.5, 0) [needs Studio read: the catalog stores no part positions; the capture shows the rings rising from the feet]; welded to the HRP",
+   "tag": "[M size] p19u0006 Heal Part (*)",
+   "weld": "WeldConstraint to the HRP",
+   "cframe": {
+    "pos": [
+     0.0,
+     -2.5,
+     0.0
+    ],
+    "rot": [
+     0,
+     0,
+     0
+    ]
+   },
+   "pos_tag": "[I] HRP offset from the where text",
+   "facing": "anchor"
+  }
+ ],
+ "attachments": [
+  {
+   "name": "TorsoMain",
+   "parent": "Torso",
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[needs Studio read] fallback: identity (Axis +X, SecondaryAxis +Y; Front -Z, Up +Y)",
+   "tag": "[M] p07u0011 Torso/Main-01"
+  }
+ ],
+ "layers": [
+  {
+   "name": "RiseRingA",
+   "role": "rising_ring",
+   "class": "ParticleEmitter",
+   "copies": 1,
+   "parent": "FeetPart",
+   "texture": {
+    "kind": "swirl ring with one open arc",
+    "grid": "single image",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0.4: normal blend: must read as a solid shape",
+    "toDraw": true,
+    "role": "kit.x.swirl_ring"
+   },
+   "props": {
+    "FlipbookLayout": "None",
+    "FlipbookMode": "Loop",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     1,
+     1
+    ],
+    "Rate": 10,
+    "Speed": [
+     3,
+     6
+    ],
+    "SpreadAngle": {
+     "x": 10,
+     "y": -10
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 0,
+    "Size": [
+     [
+      0,
+      3.062,
+      1.881
+     ],
+     [
+      0.642,
+      2,
+      1.762
+     ],
+     [
+      1,
+      0.75,
+      0.75
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0.17,
+      0.7,
+      0.015
+     ],
+     [
+      0.225,
+      0.031,
+      0.031
+     ],
+     [
+      0.285,
+      0,
+      0
+     ],
+     [
+      0.702,
+      0,
+      0
+     ],
+     [
+      0.837,
+      0.913,
+      0.06
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#1AFF1A"
+     ],
+     [
+      1,
+      "#1AFF1A"
+     ]
+    ],
+    "LightEmission": 0.4,
+    "LightInfluence": 0,
+    "Brightness": 10,
+    "ZOffset": 0,
+    "Orientation": "VelocityPerpendicular",
+    "Rotation": [
+     -180,
+     180
+    ],
+    "RotSpeed": [
+     200,
+     400
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "LockedToPart": true,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": true
+   },
+   "attributes": {},
+   "fire": {
+    "mode": "loop"
+   },
+   "placement": {},
+   "from": "p19u0006 Heal/Heal Part (*)/Healing Wave 1",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [
+    "Rings rise from the feet (t 0.02 s) to the chest (t 0.56 s) and shrink while they rise [S heal sheet]."
+   ],
+   "extra": {},
+   "basis": "copy",
+   "src": [
+    {
+     "unit": "p19u0006",
+     "path": "Heal/Heal Part (*)/Healing Wave 1",
+     "props": "all"
+    }
+   ],
+   "changed": [
+    {
+     "prop": "texture.role",
+     "library": "kit.frosting_ring",
+     "recipe": "kit.x.swirl_ring",
+     "kind": "kit",
+     "why": "G13: the kit's kit.frosting_ring is a Grid4x4 sheet (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout: the texture note asks for another shape ('swirl ring with one open arc'), a role the kit lacks, drawn new at the layer's layout"
+    }
+   ],
+   "fixes": [
+    {
+     "prop": "texture.role",
+     "from": "kit.frosting_ring",
+     "to": "kit.x.swirl_ring",
+     "rule": "G13",
+     "why": "G13: the kit's kit.frosting_ring is a Grid4x4 sheet (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout: the texture note asks for another shape ('swirl ring with one open arc'), a role the kit lacks, drawn new at the layer's layout"
+    }
+   ]
+  },
+  {
+   "name": "RiseRingB",
+   "role": "rising_ring",
+   "class": "ParticleEmitter",
+   "copies": 1,
+   "parent": "FeetPart",
+   "texture": {
+    "kind": "second swirl ring",
+    "grid": "single image",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 1: additive: draw it white-to-grey on black-transparent, the tint comes from Color",
+    "toDraw": true,
+    "role": "kit.x.swirl_ring"
+   },
+   "props": {
+    "FlipbookLayout": "None",
+    "FlipbookMode": "Loop",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     1,
+     1
+    ],
+    "Rate": 10,
+    "Speed": [
+     3,
+     5
+    ],
+    "SpreadAngle": {
+     "x": 10,
+     "y": -10
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 0,
+    "Size": [
+     [
+      0,
+      3.125,
+      0
+     ],
+     [
+      0.417,
+      1.375,
+      1.375
+     ],
+     [
+      1,
+      0.938,
+      0.938
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0.225,
+      0.031,
+      0.031
+     ],
+     [
+      0.629,
+      0.256,
+      0.059
+     ],
+     [
+      0.837,
+      0.913,
+      0.06
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#21FF21"
+     ],
+     [
+      1,
+      "#21FF21"
+     ]
+    ],
+    "LightEmission": 1,
+    "LightInfluence": 0,
+    "Brightness": 10,
+    "ZOffset": 0,
+    "Orientation": "VelocityPerpendicular",
+    "Rotation": [
+     -180,
+     180
+    ],
+    "RotSpeed": [
+     100,
+     300
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "LockedToPart": true,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": true
+   },
+   "attributes": {},
+   "fire": {
+    "mode": "loop"
+   },
+   "placement": {},
+   "from": "p19u0006 Heal/Heal Part (*)/Healing Wave 2",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {},
+   "basis": "copy",
+   "src": [
+    {
+     "unit": "p19u0006",
+     "path": "Heal/Heal Part (*)/Healing Wave 2",
+     "props": "all"
+    }
+   ],
+   "changed": [
+    {
+     "prop": "texture.role",
+     "library": "kit.frosting_ring",
+     "recipe": "kit.x.swirl_ring",
+     "kind": "kit",
+     "why": "G13: the kit's kit.frosting_ring is a Grid4x4 sheet (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout: the texture note asks for another shape ('second swirl ring'), a role the kit lacks, drawn new at the layer's layout"
+    }
+   ],
+   "fixes": [
+    {
+     "prop": "texture.role",
+     "from": "kit.frosting_ring",
+     "to": "kit.x.swirl_ring",
+     "rule": "G13",
+     "why": "G13: the kit's kit.frosting_ring is a Grid4x4 sheet (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout: the texture note asks for another shape ('second swirl ring'), a role the kit lacks, drawn new at the layer's layout"
+    }
+   ]
+  },
+  {
+   "name": "StarSparks",
+   "role": "glint",
+   "class": "ParticleEmitter",
+   "copies": 1,
+   "parent": "Torso",
+   "texture": {
+    "kind": "4-point star",
+    "grid": "single image",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 1: additive: draw it white-to-grey on black-transparent, the tint comes from Color",
+    "toDraw": true,
+    "role": "kit.candy_star"
+   },
+   "props": {
+    "FlipbookLayout": "None",
+    "FlipbookMode": "Loop",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     1,
+     1
+    ],
+    "Rate": 20,
+    "Speed": [
+     5,
+     10
+    ],
+    "SpreadAngle": {
+     "x": 180,
+     "y": -180
+    },
+    "Acceleration": [
+     0,
+     3,
+     0
+    ],
+    "Drag": 3,
+    "Size": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0.149,
+      0.687,
+      0.687
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#00FF26"
+     ],
+     [
+      1,
+      "#00FF26"
+     ]
+    ],
+    "LightEmission": 1,
+    "LightInfluence": 0,
+    "Brightness": 10,
+    "ZOffset": 2,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     -30,
+     30
+    ],
+    "RotSpeed": [
+     -30,
+     30
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "LockedToPart": false,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": true
+   },
+   "attributes": {},
+   "fire": {
+    "mode": "loop"
+   },
+   "placement": {},
+   "from": "p19u0006 Heal/Torso(*)/Star Sparks",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {},
+   "basis": "copy",
+   "src": [
+    {
+     "unit": "p19u0006",
+     "path": "Heal/Torso(*)/Star Sparks",
+     "props": "all"
+    }
+   ],
+   "changed": []
+  },
+  {
+   "name": "ApplyCrosses",
+   "role": "symbol",
+   "class": "ParticleEmitter",
+   "copies": 1,
+   "parent": "TorsoMain",
+   "texture": {
+    "kind": "plus/cross icon",
+    "grid": "single image",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE -5: normal blend: must read as a solid shape",
+    "toDraw": true,
+    "role": "kit.heart_sticker"
+   },
+   "props": {
+    "FlipbookLayout": "None",
+    "FlipbookMode": "Loop",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     1,
+     1
+    ],
+    "Rate": 12,
+    "Speed": [
+     35,
+     35
+    ],
+    "SpreadAngle": {
+     "x": 360,
+     "y": 360
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 5,
+    "Size": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0.139,
+      0.813,
+      0.813
+     ],
+     [
+      0.791,
+      0.813,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0.496,
+      0,
+      0
+     ],
+     [
+      1,
+      0.212,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#59FF59"
+     ],
+     [
+      1,
+      "#6AFF7B"
+     ]
+    ],
+    "LightEmission": -5,
+    "LightInfluence": 0,
+    "Brightness": 5,
+    "ZOffset": 1,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     -5,
+     5
+    ],
+    "RotSpeed": [
+     -15,
+     15
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "LockedToPart": true,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": false
+   },
+   "attributes": {
+    "EmitCount": 12
+   },
+   "fire": {
+    "mode": "burst"
+   },
+   "placement": {},
+   "from": "p07u0011 Torso/Main-01/Health",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [
+    "LightEmission -5 renders the green as pale mint over the sky, not as ink [S health sky sheet]."
+   ],
+   "extra": {},
+   "basis": "copy",
+   "src": [
+    {
+     "unit": "p07u0011",
+     "path": "Torso/Main-01/Health",
+     "props": "all"
+    }
+   ],
+   "changed": [
+    {
+     "prop": "Enabled",
+     "library": true,
+     "recipe": false,
+     "kind": "runtime",
+     "why": "U10.2: the library ships this burst layer Enabled (an editor preview); the runtime keeps it off and calls :Emit(EmitCount)"
+    }
+   ]
+  },
+  {
+   "name": "ApplyShock",
+   "role": "shell",
+   "class": "ParticleEmitter",
+   "copies": 1,
+   "parent": "TorsoMain",
+   "texture": {
+    "kind": "ring shockwave 4x4 OneShot",
+    "grid": "Grid4x4",
+    "frames": 16,
+    "mode": "OneShot",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0.6: additive: draw it white-to-grey on black-transparent, the tint comes from Color",
+    "toDraw": true,
+    "role": "kit.frosting_ring"
+   },
+   "props": {
+    "FlipbookLayout": "Grid4x4",
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     1,
+     1
+    ],
+    "Rate": 0.75,
+    "Speed": [
+     0.01,
+     0.01
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 0
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 0,
+    "Size": [
+     [
+      0,
+      0.437,
+      0
+     ],
+     [
+      0.495,
+      7.813,
+      0
+     ],
+     [
+      1,
+      10,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#6AFF7B"
+     ],
+     [
+      1,
+      "#6AFF7B"
+     ]
+    ],
+    "LightEmission": 0.6,
+    "LightInfluence": 0,
+    "Brightness": 5,
+    "ZOffset": 3,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     -360,
+     360
+    ],
+    "RotSpeed": [
+     0,
+     0
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Front",
+    "LockedToPart": true,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": false
+   },
+   "attributes": {
+    "EmitCount": 1
+   },
+   "fire": {
+    "mode": "burst"
+   },
+   "placement": {},
+   "from": "p07u0011 Torso/Main-01/ShockWave",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {},
+   "basis": "copy",
+   "src": [
+    {
+     "unit": "p07u0011",
+     "path": "Torso/Main-01/ShockWave",
+     "props": "all"
+    }
+   ],
+   "changed": [
+    {
+     "prop": "Enabled",
+     "library": true,
+     "recipe": false,
+     "kind": "runtime",
+     "why": "U10.2: the library ships this burst layer Enabled (an editor preview); the runtime keeps it off and calls :Emit(EmitCount)"
+    }
+   ],
+   "rank": "hero"
+  },
+  {
+   "name": "ApplyGlow",
+   "role": "back_glow",
+   "class": "ParticleEmitter",
+   "copies": 1,
+   "parent": "TorsoMain",
+   "texture": {
+    "kind": "soft glow disc",
+    "grid": "single image",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0.6: additive: draw it white-to-grey on black-transparent, the tint comes from Color",
+    "toDraw": true,
+    "role": "kit.soft_halo"
+   },
+   "props": {
+    "FlipbookLayout": "None",
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     1.3,
+     1.3
+    ],
+    "Rate": 2,
+    "Speed": [
+     0.001,
+     0.001
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 0
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 0,
+    "Size": [
+     [
+      0,
+      4.5,
+      0
+     ],
+     [
+      1,
+      4.5,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0.499,
+      0.736,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#6AFF7B"
+     ],
+     [
+      1,
+      "#6AFF7B"
+     ]
+    ],
+    "LightEmission": 0.6,
+    "LightInfluence": 0,
+    "Brightness": 5,
+    "ZOffset": -1,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     -360,
+     360
+    ],
+    "RotSpeed": [
+     0,
+     0
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Front",
+    "LockedToPart": true,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": false
+   },
+   "attributes": {
+    "EmitDelay": 0.1,
+    "EmitCount": 2
+   },
+   "fire": {
+    "mode": "burst"
+   },
+   "placement": {},
+   "from": "p07u0011 Torso/Main-01/Light",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {},
+   "basis": "copy",
+   "src": [
+    {
+     "unit": "p07u0011",
+     "path": "Torso/Main-01/Light",
+     "props": "all"
+    }
+   ],
+   "changed": [
+    {
+     "prop": "Enabled",
+     "library": true,
+     "recipe": false,
+     "kind": "runtime",
+     "why": "U10.2: the library ships this burst layer Enabled (an editor preview); the runtime keeps it off and calls :Emit(EmitCount)"
+    }
+   ]
+  },
+  {
+   "name": "ApplyCubes",
+   "role": "mote",
+   "class": "ParticleEmitter",
+   "copies": 1,
+   "parent": "TorsoMain",
+   "texture": {
+    "kind": "small cube/diamond",
+    "grid": "Grid2x2",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0.6: additive: draw it white-to-grey on black-transparent, the tint comes from Color",
+    "toDraw": true,
+    "role": "kit.candy_bits",
+    "frames": 4,
+    "mode": "Loop"
+   },
+   "props": {
+    "FlipbookLayout": "Grid2x2",
+    "FlipbookMode": "Loop",
+    "FlipbookFramerate": [
+     0,
+     0
+    ],
+    "FlipbookStartRandom": true,
+    "Lifetime": [
+     1,
+     1.5
+    ],
+    "Rate": 20,
+    "Speed": [
+     25,
+     25
+    ],
+    "SpreadAngle": {
+     "x": -360,
+     "y": 360
+    },
+    "Acceleration": [
+     0,
+     5,
+     0
+    ],
+    "Drag": 7,
+    "Size": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0.25,
+      0.65,
+      0.65
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#6AFF7B"
+     ],
+     [
+      1,
+      "#6AFF7B"
+     ]
+    ],
+    "LightEmission": 0.6,
+    "LightInfluence": 0,
+    "Brightness": 5,
+    "ZOffset": 2,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     -360,
+     360
+    ],
+    "RotSpeed": [
+     -300,
+     300
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "LockedToPart": true,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": false
+   },
+   "attributes": {
+    "EmitDelay": 0.5,
+    "EmitCount": 20
+   },
+   "fire": {
+    "mode": "burst"
+   },
+   "placement": {},
+   "from": "p07u0011 Torso/Main-01/Cubes",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {},
+   "basis": "copy",
+   "src": [
+    {
+     "unit": "p07u0011",
+     "path": "Torso/Main-01/Cubes",
+     "props": "all"
+    }
+   ],
+   "changed": [
+    {
+     "prop": "Enabled",
+     "library": true,
+     "recipe": false,
+     "kind": "runtime",
+     "why": "U10.2: the library ships this burst layer Enabled (an editor preview); the runtime keeps it off and calls :Emit(EmitCount)"
+    },
+    {
+     "prop": "Flipbook*",
+     "library": {
+      "FlipbookLayout": "None",
+      "FlipbookMode": "Loop",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "recipe": {
+      "FlipbookLayout": "Grid2x2",
+      "FlipbookMode": "Loop",
+      "FlipbookFramerate": [
+       0,
+       0
+      ],
+      "FlipbookStartRandom": true
+     },
+     "kind": "kit",
+     "why": "G13: the kit's kit.candy_bits is a Grid2x2 sheet (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout"
+    }
+   ],
+   "fixes": [
+    {
+     "prop": "props.Flipbook*",
+     "from": {
+      "FlipbookLayout": "None",
+      "FlipbookMode": "Loop",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "to": {
+      "FlipbookLayout": "Grid2x2",
+      "FlipbookMode": "Loop",
+      "FlipbookFramerate": [
+       0,
+       0
+      ],
+      "FlipbookStartRandom": true
+     },
+     "rule": "G13",
+     "why": "G13: the kit's kit.candy_bits is a Grid2x2 sheet (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout (was: FlipbookLayout None, the texture is a Grid2x2 sheet)"
+    }
+   ]
+  }
+ ],
+ "firing": {
+  "source": {
+   "loop": [
+    "RiseRingA",
+    "RiseRingB",
+    "StarSparks"
+   ],
+   "on_apply": [
+    {
+     "t_ms": 0,
+     "emit": {
+      "ApplyCrosses": 12,
+      "ApplyShock": 1
+     }
+    },
+    {
+     "t_ms": 100,
+     "emit": {
+      "ApplyGlow": 2
+     }
+    },
+    {
+     "t_ms": 500,
+     "emit": {
+      "ApplyCubes": 20
+     }
+    }
+   ],
+   "tag": "[M] beats 0/100/500 ms from EmitDelay; Health Dummy also fires Stars x10 at 100 and Arrow x10 at 0"
+  },
+  "contract": {
+   "steps": [
+    {
+     "t_ms": 0,
+     "layer": "*",
+     "action": "before the trigger: set Enabled = false on every burst layer (U10.2)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "RiseRingA",
+     "action": "Enabled = true (loop, Rate 10)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "RiseRingB",
+     "action": "Enabled = true (loop, Rate 10)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "StarSparks",
+     "action": "Enabled = true (loop, Rate 20)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "ApplyCrosses",
+     "action": "Emit(12)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "ApplyShock",
+     "action": "Emit(1)"
+    },
+    {
+     "t_ms": 100,
+     "layer": "ApplyGlow",
+     "action": "Emit(2)"
+    },
+    {
+     "t_ms": 500,
+     "layer": "ApplyCubes",
+     "action": "Emit(20)"
+    }
+   ],
+   "cleanup_ms": 2100,
+   "loop": {
+    "layers": [
+     "RiseRingA",
+     "RiseRingB",
+     "StarSparks"
+    ],
+    "start": "Enabled = true when the state begins (after the preview switch-off)",
+    "stop": "Enabled = false when the state ends; destroy or reset the host 1100 ms later (the longest loop Lifetime + 100 ms)"
+   }
+  }
+ },
+ "beats_ms": [
+  0,
+  100,
+  500
+ ],
+ "budget": {
+  "firstStudy": {
+   "budget_live": 40.0
+  },
+  "firstStudyNote": "the first study's hand counts; `computed` replaces them (critic P2-4)",
+  "computed": {
+   "all": {
+    "layers": 7,
+    "burstParticles": 35,
+    "liveLoop": 40.0
+   }
+  },
+  "rule": "U12.2 (candy); pro rows are library reference counts"
+ },
+ "scale": {
+  "referenceStuds": 5.0,
+  "reference": "the R6 character (H = 5 studs); the largest layer, ApplyShock, draws 20 studs",
+  "s": "s = target character height / 5",
+  "scaleBy_s": [
+   "Size keys",
+   "Speed",
+   "Acceleration",
+   "attachment and mesh offsets",
+   "mesh Size",
+   "beam Width0/Width1 and CurveSize"
+  ],
+  "fixed": [
+   "Lifetime",
+   "Drag",
+   "Rotation",
+   "RotSpeed",
+   "Rate",
+   "curve shapes (key times)",
+   "colour",
+   "LightEmission",
+   "Brightness"
+  ],
+  "note": "U4.3; a gameplay blast uses s = 0.25-0.35 of a showcase finisher (U4.2)"
+ },
+ "unknowns": [
+  {
+   "id": "E1",
+   "question": "Drag model",
+   "layers": [
+    "ApplyCrosses",
+    "ApplyCubes",
+    "StarSparks"
+   ],
+   "fallback": "size every mover under both models (U3.3)"
+  },
+  {
+   "id": "E7",
+   "question": "negative LightEmission on bright skies",
+   "layers": [
+    "ApplyCrosses"
+   ],
+   "fallback": "pro: keep the library value; Candy bans it"
+  },
+  {
+   "id": "E9",
+   "question": "OneShot fps",
+   "layers": [
+    "ApplyShock"
+   ],
+   "fallback": "keep the library FlipbookFramerate; fps = frames x TimeScale / Lifetime"
+  },
+  {
+   "id": "E13",
+   "question": "EmissionDirection frame",
+   "layers": [
+    "ApplyGlow",
+    "ApplyShock"
+   ],
+   "fallback": "aim by turning the attachment"
+  },
+  {
+   "id": "E18",
+   "question": "SpreadAngle (180, 180)",
+   "layers": [
+    "ApplyCrosses",
+    "ApplyCubes",
+    "StarSparks"
+   ],
+   "fallback": "if it is a full sphere, keep it; if a half cone, use (360, 360)"
+  }
+ ],
+ "verify": {
+  "captureAngles": [
+   "sky (bright backdrop)",
+   "dark",
+   "as-placed on a character"
+  ],
+  "librarySheets": [
+   "booth/pack07_yona-vfx-pack/p07u0011_health-dummy_sheet.png",
+   "booth/pack07_yona-vfx-pack/p07u0011_health-dummy_sky_sheet.png",
+   "booth/pack07_yona-vfx-pack/p07u0011_health-dummy_asplaced_sheet.png",
+   "booth/pack19_free-vfx-pack-1-by-dogmathpan/p19u0006_heal_sheet.png",
+   "booth/pack19_free-vfx-pack-1-by-dogmathpan/p19u0006_heal_sky_sheet.png"
+  ],
+  "expectedBeats_ms": [
+   0,
+   100,
+   500
+  ],
+  "passThresholds": [
+   "U-rule checks of section 1 pass or are waived on every layer",
+   "U4.4: every layer drawn >= 10 studs has Br x peak opacity <= 2.2",
+   "body cover <= 5% of the character's pixels on the as-placed capture (U5.4)"
+  ]
+ },
+ "tiers": {},
+ "extra": {
+  "base_units": [
+   "Free VFX Pack #1 By DogmathPan/Heal (p19u0006)",
+   "Yona VFX Pack/Player-VFX/Health Dummy (p07u0011)",
+   "Free VFX Pack #1 By DogmathPan/Poisoned (p19u0002, darkening backdrop variant)"
+  ],
+  "status_variant": "Poisoned: one darkening backdrop at Torso (0,-0.068,0), Size 0 -> 4.528@0.49 -> 6.289, T 1 -> 0.12@0.64 -> 1, #068600, LE 0, Br 1.1, Z -1, Rate 20, Life 1; specks Z -0.13; the body stays clear (body flicker 0.04) [M][S]"
+ },
+ "provenance": {
+  "source": "refstudy/props/recipes_all.json",
+  "recipe": "body.heal_buff",
+  "variant": "pro",
+  "chapter": "2.12",
+  "family": "body loop",
+  "converted_by": "make_cards.py",
+  "fixes": [
+   "RiseRingA: texture.role 'kit.frosting_ring' -> 'kit.x.swirl_ring' (G13)",
+   "RiseRingB: texture.role 'kit.frosting_ring' -> 'kit.x.swirl_ring' (G13)",
+   "ApplyCubes: props.Flipbook* {'FlipbookLayout': 'None', 'FlipbookMode': 'Loop', 'FlipbookFramerate': [1, 1], 'FlipbookStartRandom': False} -> {'FlipbookLayout': 'Grid2x2', 'FlipbookMode': 'Loop', 'FlipbookFramerate': [0, 0], 'FlipbookStartRandom': True} (G13)"
+  ]
+ },
+ "derived": {
+  "note": "written by fxlint.py (S1.1 item 9); do not edit",
+  "drawn": {
+   "RiseRingA": {
+    "sizePeak": 3.062,
+    "studs1x": 3.062,
+    "studs2x": 6.124,
+    "H1x": 0.612,
+    "H2x": 1.225
+   },
+   "RiseRingB": {
+    "sizePeak": 3.125,
+    "studs1x": 3.125,
+    "studs2x": 6.25,
+    "H1x": 0.625,
+    "H2x": 1.25
+   },
+   "StarSparks": {
+    "sizePeak": 0.687,
+    "studs1x": 0.687,
+    "studs2x": 1.374,
+    "H1x": 0.137,
+    "H2x": 0.275
+   },
+   "ApplyCrosses": {
+    "sizePeak": 0.813,
+    "studs1x": 0.813,
+    "studs2x": 1.626,
+    "H1x": 0.163,
+    "H2x": 0.325
+   },
+   "ApplyShock": {
+    "sizePeak": 10.0,
+    "studs1x": 10.0,
+    "studs2x": 20.0,
+    "H1x": 2.0,
+    "H2x": 4.0
+   },
+   "ApplyGlow": {
+    "sizePeak": 4.5,
+    "studs1x": 4.5,
+    "studs2x": 9.0,
+    "H1x": 0.9,
+    "H2x": 1.8
+   },
+   "ApplyCubes": {
+    "sizePeak": 0.65,
+    "studs1x": 0.65,
+    "studs2x": 1.3,
+    "H1x": 0.13,
+    "H2x": 0.26
+   }
+  },
+  "movers": {
+   "StarSparks": {
+    "reach_exp": 3.333,
+    "reach_half": 4.809,
+    "t90_exp": 0.768,
+    "t90_half": 1.107,
+    "lifetimeMax": 1.0
+   },
+   "ApplyCrosses": {
+    "reach_exp": 7.0,
+    "reach_half": 10.099,
+    "t90_exp": 0.461,
+    "t90_half": 0.664,
+    "lifetimeMax": 1.0
+   },
+   "ApplyCubes": {
+    "reach_exp": 3.571,
+    "reach_half": 5.153,
+    "t90_exp": 0.329,
+    "t90_half": 0.475,
+    "lifetimeMax": 1.5
+   }
+  },
+  "planes": {
+   "RiseRingA": {
+    "deg": 21.004,
+    "camera": "booth_wide"
+   },
+   "RiseRingB": {
+    "deg": 21.004,
+    "camera": "booth_wide"
+   }
+  },
+  "fps": {
+   "ApplyShock": [
+    16.0,
+    16.0
+   ]
+  },
+  "hostRatio": {
+   "RiseRingA": 0.163,
+   "RiseRingB": 0.16,
+   "StarSparks": 1.456
+  },
+  "zLadder": [
+   [
+    3.0,
+    "ApplyShock",
+    "body"
+   ],
+   [
+    2.0,
+    "ApplyCubes",
+    "mote"
+   ],
+   [
+    2.0,
+    "StarSparks",
+    "glint"
+   ],
+   [
+    1.0,
+    "ApplyCrosses",
+    "symbol"
+   ],
+   [
+    0.0,
+    "RiseRingA",
+    "ring"
+   ],
+   [
+    0.0,
+    "RiseRingB",
+    "ring"
+   ],
+   [
+    -1.0,
+    "ApplyGlow",
+    "glow"
+   ]
+  ],
+  "emitTotals": {
+   "ApplyCrosses": {
+    "perCopy": 12,
+    "instances": 1,
+    "total": 12
+   },
+   "ApplyShock": {
+    "perCopy": 1,
+    "instances": 1,
+    "total": 1
+   },
+   "ApplyGlow": {
+    "perCopy": 2,
+    "instances": 1,
+    "total": 2
+   },
+   "ApplyCubes": {
+    "perCopy": 20,
+    "instances": 1,
+    "total": 20
+   }
+  }
+ }
+}

@@ -1,0 +1,918 @@
+{
+ "schema": "gaxia.vfx.recipe/2",
+ "meta": {
+  "name": "ground_T7_candy",
+  "type": "ground.T7",
+  "variant": "candy",
+  "chapter": "2.24",
+  "family": "ground",
+  "kind": "ambient",
+  "style": "candy",
+  "job": "ambience",
+  "class": "ambient",
+  "focal": "Twinkle",
+  "viewers": "all",
+  "event": {
+   "name": "loop",
+   "origin": "loop"
+  },
+  "reduced_motion": "keep",
+  "tag": "[Choice]",
+  "use": "stage twinkles while the Lucky Clover boost is active",
+  "about": "Small glints that pop and twinkle on or near a surface.",
+  "dim": false,
+  "momentRow": {
+   "source": "not in PROPS 5.2: tier-less (the lowest tier's caps apply, 6.7)"
+  }
+ },
+ "anchor": {
+  "kind": "world",
+  "ref": "altar.stage_anchor",
+  "pos": [
+   -16.0,
+   1.76,
+   -8.0
+  ],
+  "tag": "[M] U9.4 altar anchor"
+ },
+ "camera": {
+  "name": "CameraRoll"
+ },
+ "host": {
+  "name": "StageBox",
+  "class": "Part",
+  "size": [
+   6.6,
+   0.1,
+   6.6
+  ],
+  "Transparency": 1,
+  "Anchored": true,
+  "CanCollide": false,
+  "CanQuery": false,
+  "CanTouch": false,
+  "Massless": true,
+  "CastShadow": false,
+  "Shape": "Block",
+  "where": "world position (-16, 1.76, -8); Anchored",
+  "tag": "[Choice] the square inside the 9.6 stage",
+  "weld": "none: anchored in the world at `where`",
+  "cframe": {
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ]
+  },
+  "pos_tag": "[Choice] the host is the effect's origin (the anchor)",
+  "facing": "anchor"
+ },
+ "attachments": [],
+ "layers": [
+  {
+   "name": "Twinkle",
+   "role": null,
+   "class": "ParticleEmitter",
+   "parent": "StageBox",
+   "texture": {
+    "kind": "own art: our kit texture (our own)",
+    "grid": "single image",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0: normal blend: must read as a solid shape on the pastel sky",
+    "role": "kit.needle_twinkle.single"
+   },
+   "props": {
+    "Orientation": "FacingCamera",
+    "EmissionDirection": "Top",
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "Speed": [
+     0.833,
+     2.5
+    ],
+    "SpreadAngle": {
+     "x": 20,
+     "y": 20
+    },
+    "Acceleration": [
+     0,
+     0.4,
+     0
+    ],
+    "Drag": 2.5,
+    "Lifetime": [
+     1.33,
+     2.47
+    ],
+    "Rate": 2.5,
+    "Size": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0.08,
+      0.3008,
+      0
+     ],
+     [
+      0.3,
+      0.3008,
+      0
+     ],
+     [
+      0.34,
+      0.0512,
+      0
+     ],
+     [
+      0.4,
+      0.32,
+      0
+     ],
+     [
+      0.85,
+      0.3008,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0.15,
+      0,
+      0
+     ],
+     [
+      0.85,
+      0,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#FFFFFF"
+     ],
+     [
+      1,
+      "#FFFFFF"
+     ]
+    ],
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Brightness": 1,
+    "ZOffset": 0.2,
+    "Rotation": [
+     -15.0,
+     15.0
+    ],
+    "RotSpeed": [
+     -15.0,
+     15.0
+    ],
+    "LockedToPart": true,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": true,
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "FlipbookLayout": "None",
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false
+   },
+   "attributes": {},
+   "fire": {
+    "mode": "loop"
+   },
+   "placement": {},
+   "from": null,
+   "tag": "[Choice]",
+   "tags": {},
+   "choice": {
+    "Size": "a slow two-beat twinkle in the size, not transparency steps: no blinking (photosafety)",
+    "Rate": "2.5, library 10-50",
+    "LightEmission": "0 on pastel, library 1",
+    "Speed": "0.5-1.5, library 5-20"
+   },
+   "notes": [],
+   "extra": {},
+   "tag_is_default": true,
+   "defaults_filled": [
+    "Enabled",
+    "ShapeInOut",
+    "ShapePartial",
+    "Squash",
+    "FlipbookLayout",
+    "FlipbookMode",
+    "FlipbookFramerate",
+    "FlipbookStartRandom"
+   ],
+   "tiers": [
+    "all"
+   ],
+   "fixes": [
+    {
+     "prop": "texture.file",
+     "from": "sparkle_soft.png (our own)",
+     "to": "kit.needle_twinkle",
+     "rule": "V1",
+     "why": "the rejected v1 pack is never reused (PLAYBOOK 5 #26): the slot names our kit role; the art is drawn new"
+    },
+    {
+     "prop": "texture.role",
+     "from": "kit.needle_twinkle",
+     "to": "kit.needle_twinkle.single",
+     "rule": "G13",
+     "why": "G13: the kit's kit.needle_twinkle is a Grid4x4 sheet (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout: a ParticleEmitter showing one image takes the single-image variant"
+    },
+    {
+     "prop": "props.Rotation",
+     "from": [
+      -180,
+      180
+     ],
+     "to": [
+      -15.0,
+      15.0
+     ],
+     "rule": "U2.6b",
+     "why": "the sheet has a lit side (or erodes one way): the sprites differ by a small tilt, never by a turn"
+    },
+    {
+     "prop": "props.RotSpeed",
+     "from": [
+      -30,
+      30
+     ],
+     "to": [
+      -15.0,
+      15.0
+     ],
+     "rule": "U2.6b",
+     "why": "a slow sway keeps the lit side up"
+    },
+    {
+     "prop": "props.Drag",
+     "from": 1.5,
+     "to": 2.1,
+     "rule": "U3.3",
+     "why": "Candy: Speed 1.5 <= 5.2 x Drag, and the half-life t90 (3.32 / Drag = 1.58 s) inside Lifetime min 1.6 s"
+    },
+    {
+     "prop": "props.Speed",
+     "from": [
+      0.5,
+      1.5
+     ],
+     "to": [
+      0.7,
+      2.1
+     ],
+     "rule": "U3.3",
+     "why": "reach kept at 1.00 studs (Speed / Drag): the piece stops sooner, not nearer"
+    },
+    {
+     "prop": "props.Size",
+     "from": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       0.15,
+       0.32,
+       0
+      ],
+      [
+       0.5,
+       0.26,
+       0
+      ],
+      [
+       0.85,
+       0.32,
+       0
+      ],
+      [
+       1,
+       0,
+       0
+      ]
+     ],
+     "to": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       0.08,
+       0.3008,
+       0
+      ],
+      [
+       0.3,
+       0.3008,
+       0
+      ],
+      [
+       0.34,
+       0.0512,
+       0
+      ],
+      [
+       0.4,
+       0.32,
+       0
+      ],
+      [
+       0.85,
+       0.3008,
+       0
+      ],
+      [
+       1,
+       0,
+       0
+      ]
+     ],
+     "rule": "C2",
+     "why": "a glint that holds its size is a dot: the PLAYBOOK 3.4 sparkle curve blinks once per life"
+    },
+    {
+     "prop": "props.Lifetime",
+     "from": [
+      1.6,
+      2.2
+     ],
+     "to": [
+      1.33,
+      2.47
+     ],
+     "rule": "TM5",
+     "why": "+-30 % about the mean: particles born together no longer die together (the loop does not pulse)"
+    },
+    {
+     "prop": "props.Drag",
+     "from": 2.1,
+     "to": 2.5,
+     "rule": "U3.3",
+     "why": "Candy: Speed 2.1 <= 5.2 x Drag, and the half-life t90 (3.32 / Drag = 1.33 s) inside Lifetime min 1.33 s"
+    },
+    {
+     "prop": "props.Speed",
+     "from": [
+      0.7,
+      2.1
+     ],
+     "to": [
+      0.833,
+      2.5
+     ],
+     "rule": "U3.3",
+     "why": "reach kept at 1.00 studs (Speed / Drag): the piece stops sooner, not nearer"
+    }
+   ],
+   "rank": "hero"
+  },
+  {
+   "name": "CloverTint",
+   "role": null,
+   "class": "ParticleEmitter",
+   "parent": "StageBox",
+   "copy_of": "Twinkle",
+   "texture": {
+    "kind": "own art: our kit texture (our own)",
+    "grid": "single image",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0: normal blend: must read as a solid shape on the pastel sky",
+    "role": "kit.heart_sticker"
+   },
+   "props": {
+    "Orientation": "FacingCamera",
+    "EmissionDirection": "Top",
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "Speed": [
+     0.7,
+     2.1
+    ],
+    "SpreadAngle": {
+     "x": 20,
+     "y": 20
+    },
+    "Acceleration": [
+     0,
+     0.4,
+     0
+    ],
+    "Drag": 2.1,
+    "Lifetime": [
+     1.6,
+     2.2
+    ],
+    "Rate": 1.2,
+    "Size": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0.15,
+      0.32,
+      0
+     ],
+     [
+      0.5,
+      0.26,
+      0
+     ],
+     [
+      0.85,
+      0.32,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0.15,
+      0,
+      0
+     ],
+     [
+      0.85,
+      0,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#8BE22B"
+     ],
+     [
+      1,
+      "#8BE22B"
+     ]
+    ],
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Brightness": 1,
+    "ZOffset": 0.75,
+    "Rotation": [
+     -15.0,
+     15.0
+    ],
+    "RotSpeed": [
+     -15.0,
+     15.0
+    ],
+    "LockedToPart": true,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": true,
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "FlipbookLayout": "None",
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false
+   },
+   "attributes": {},
+   "fire": {
+    "mode": "loop"
+   },
+   "placement": {},
+   "from": null,
+   "tag": "[Choice]",
+   "tags": {},
+   "choice": {
+    "all": "a lime copy at half the rate ties the twinkles to the Lucky Clover colour"
+   },
+   "notes": [],
+   "extra": {},
+   "tag_is_default": true,
+   "defaults_filled": [
+    "Enabled",
+    "ShapeInOut",
+    "ShapePartial",
+    "Squash",
+    "FlipbookLayout",
+    "FlipbookMode",
+    "FlipbookFramerate",
+    "FlipbookStartRandom"
+   ],
+   "tiers": [
+    "all"
+   ],
+   "fixes": [
+    {
+     "prop": "texture.file",
+     "from": "sparkle_soft.png (our own)",
+     "to": "kit.heart_sticker",
+     "rule": "V1",
+     "why": "the rejected v1 pack is never reused (PLAYBOOK 5 #26): the slot names our kit role; the art is drawn new"
+    },
+    {
+     "prop": "props.Rotation",
+     "from": [
+      -180,
+      180
+     ],
+     "to": [
+      -15.0,
+      15.0
+     ],
+     "rule": "U2.6b",
+     "why": "the sheet has a lit side (or erodes one way): the sprites differ by a small tilt, never by a turn"
+    },
+    {
+     "prop": "props.RotSpeed",
+     "from": [
+      -30,
+      30
+     ],
+     "to": [
+      -15.0,
+      15.0
+     ],
+     "rule": "U2.6b",
+     "why": "a slow sway keeps the lit side up"
+    },
+    {
+     "prop": "props.Drag",
+     "from": 1.5,
+     "to": 2.1,
+     "rule": "U3.3",
+     "why": "Candy: Speed 1.5 <= 5.2 x Drag, and the half-life t90 (3.32 / Drag = 1.58 s) inside Lifetime min 1.6 s"
+    },
+    {
+     "prop": "props.Speed",
+     "from": [
+      0.5,
+      1.5
+     ],
+     "to": [
+      0.7,
+      2.1
+     ],
+     "rule": "U3.3",
+     "why": "reach kept at 1.00 studs (Speed / Drag): the piece stops sooner, not nearer"
+    },
+    {
+     "prop": "props.ZOffset",
+     "from": 0.25,
+     "to": 0.75,
+     "rule": "U5.1",
+     "why": "section 3 #2: two roles never share one Z (a role step)"
+    }
+   ]
+  }
+ ],
+ "firing": {
+  "source": {
+   "mode": "loop while the boost is active; Enabled = false when it ends, the last twinkles finish their life",
+   "live": 8,
+   "budget": "altar idle stays under 60 live"
+  },
+  "contract": {
+   "steps": [
+    {
+     "t_ms": 0,
+     "layer": "*",
+     "action": "before the trigger: set Enabled = false on every burst layer (U10.2)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "Twinkle",
+     "action": "Enabled = true (loop, Rate 2.5)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "CloverTint",
+     "action": "Enabled = true (loop, Rate 1.2)"
+    }
+   ],
+   "cleanup_ms": "on stop + 2300",
+   "loop": {
+    "layers": [
+     "Twinkle",
+     "CloverTint"
+    ],
+    "start": "Enabled = true when the state begins (after the preview switch-off)",
+    "stop": "Enabled = false when the state ends; destroy or reset the host 2300 ms later (the longest loop Lifetime + 100 ms)"
+   },
+   "preload": "FxPlayer.preload({ \"ground_T7_candy\" }) once at client start, before the first play (R4)"
+  }
+ },
+ "beats_ms": [
+  0
+ ],
+ "budget": {
+  "computed": {
+   "Common": {
+    "layers": 2,
+    "burstParticles": 0.0,
+    "liveLoop": 8.815,
+    "cap": 60,
+    "layerMax": null,
+    "which": "altar idle (U12.2 standing cap)",
+    "pass": true
+   }
+  },
+  "rule": "U12.2 (candy); pro rows are library reference counts"
+ },
+ "scale": {
+  "referenceStuds": 0.64,
+  "reference": "the largest drawn layer: Twinkle at 0.64 studs (2 x peak Size, beam width or mesh size)",
+  "s": "s = target drawn width of Twinkle / 0.64",
+  "scaleBy_s": [
+   "Size keys",
+   "Speed",
+   "Acceleration",
+   "attachment and mesh offsets",
+   "mesh Size",
+   "beam Width0/Width1 and CurveSize"
+  ],
+  "fixed": [
+   "Lifetime",
+   "Drag",
+   "Rotation",
+   "RotSpeed",
+   "Rate",
+   "curve shapes (key times)",
+   "colour",
+   "LightEmission",
+   "Brightness"
+  ],
+  "note": "U4.3; a gameplay blast uses s = 0.25-0.35 of a showcase finisher (U4.2)"
+ },
+ "unknowns": [
+  {
+   "id": "E1",
+   "question": "Drag model",
+   "layers": [
+    "CloverTint",
+    "Twinkle"
+   ],
+   "fallback": "size every mover under both models (U3.3)"
+  }
+ ],
+ "verify": {
+  "captureAngles": [
+   "sky (bright backdrop)",
+   "dark"
+  ],
+  "librarySheets": [
+   "no capture exists for the source units: capture before the skill ships (section 4.1)"
+  ],
+  "expectedBeats_ms": [
+   0
+  ],
+  "passThresholds": [
+   "U-rule checks of section 1 pass or are waived on every layer",
+   "U4.4: every layer drawn >= 10 studs has Br x peak opacity <= 2.2",
+   "white pixels within the U12.3 white budget for the tier",
+   "UI spacing rule: nothing touches the HUD (gap >= 12 px at 1080p)",
+   "budget.computed passes U12.2"
+  ]
+ },
+ "tiers": {
+  "all": {
+   "layers": [
+    "Twinkle",
+    "CloverTint"
+   ],
+   "note": "tier-neutral; the boost state switches it on"
+  }
+ },
+ "referenceTier": null,
+ "palette": {
+  "Common": {
+   "hue": "#9AA3B8",
+   "dark": "#0B0820",
+   "accent": "#9AA3B8",
+   "emitScale": 1.0,
+   "sizeScale": 1.0
+  },
+  "Rare": {
+   "hue": "#4DA8FF",
+   "dark": "#0B0820",
+   "accent": "#4DA8FF",
+   "emitScale": 1.0,
+   "sizeScale": 1.0
+  },
+  "Epic": {
+   "hue": "#B07CFF",
+   "dark": "#231C57",
+   "accent": "#B07CFF",
+   "emitScale": 1.2,
+   "sizeScale": 1.1
+  },
+  "Legendary": {
+   "hue": "#FF9F1C",
+   "dark": "#5A3300",
+   "accent": "#FFE98A",
+   "emitScale": 1.5,
+   "sizeScale": 1.2
+  },
+  "Mythic": {
+   "hue": "#FF7AB6",
+   "dark": "#231C57",
+   "accent": "#FF5C9E",
+   "emitScale": 1.8,
+   "sizeScale": 1.3
+  },
+  "LegendaryShine": [
+   [
+    0,
+    "#FFE98A"
+   ],
+   [
+    0.5,
+    "#FFC93C"
+   ],
+   [
+    1,
+    "#FF9F1C"
+   ]
+  ],
+  "RarityMythic": [
+   [
+    0,
+    "#FF5C9E"
+   ],
+   [
+    0.25,
+    "#FFC93C"
+   ],
+   [
+    0.5,
+    "#8BE22B"
+   ],
+   [
+    0.75,
+    "#6FD3FF"
+   ],
+   [
+    1,
+    "#B07CFF"
+   ]
+  ],
+  "ink": "#0B0820"
+ },
+ "extra": {},
+ "provenance": {
+  "source": "refstudy/props/recipes_all.json",
+  "recipe": "ground.T7",
+  "variant": "candy",
+  "chapter": "2.24",
+  "family": "ground",
+  "converted_by": "make_cards.py",
+  "fixes": [
+   "Twinkle: v1 texture -> kit.needle_twinkle",
+   "CloverTint: v1 texture -> kit.heart_sticker",
+   "Twinkle: texture.role 'kit.needle_twinkle' -> 'kit.needle_twinkle.single' (G13)",
+   "Twinkle: props.Rotation [-180, 180] -> [-15.0, 15.0] (U2.6b)",
+   "Twinkle: props.RotSpeed [-30, 30] -> [-15.0, 15.0] (U2.6b)",
+   "CloverTint: props.Rotation [-180, 180] -> [-15.0, 15.0] (U2.6b)",
+   "CloverTint: props.RotSpeed [-30, 30] -> [-15.0, 15.0] (U2.6b)",
+   "Twinkle: props.Drag 1.5 -> 2.1 (U3.3)",
+   "Twinkle: props.Speed [0.5, 1.5] -> [0.7, 2.1] (U3.3)",
+   "CloverTint: props.Drag 1.5 -> 2.1 (U3.3)",
+   "CloverTint: props.Speed [0.5, 1.5] -> [0.7, 2.1] (U3.3)",
+   "CloverTint: props.ZOffset 0.25 -> 0.75 (U5.1)",
+   "Twinkle: props.Size [[0, 0, 0], [0.15, 0.32, 0], [0.5, 0.26, 0], [0.85, 0.32, 0], [1, 0, 0]] -> [[0, 0, 0], [0.08, 0.3008, 0], [0.3, 0.3008, 0], [0.34, 0.0512, 0], [0.4, 0.32, 0], [0.85, 0.3008, 0], [1, 0, 0]] (C2)",
+   "Twinkle: props.Lifetime [1.6, 2.2] -> [1.33, 2.47] (TM5)",
+   "Twinkle: props.Drag 2.1 -> 2.5 (U3.3)",
+   "Twinkle: props.Speed [0.7, 2.1] -> [0.833, 2.5] (U3.3)"
+  ]
+ },
+ "derived": {
+  "note": "written by fxlint.py (S1.1 item 9); do not edit",
+  "drawn": {
+   "Twinkle": {
+    "sizePeak": 0.32,
+    "studs1x": 0.32,
+    "studs2x": 0.64,
+    "H1x": 0.064,
+    "H2x": 0.128
+   },
+   "CloverTint": {
+    "sizePeak": 0.32,
+    "studs1x": 0.32,
+    "studs2x": 0.64,
+    "H1x": 0.064,
+    "H2x": 0.128
+   }
+  },
+  "movers": {
+   "Twinkle": {
+    "reach_exp": 1.0,
+    "reach_half": 1.443,
+    "t90_exp": 0.921,
+    "t90_half": 1.329,
+    "lifetimeMax": 2.47
+   },
+   "CloverTint": {
+    "reach_exp": 1.0,
+    "reach_half": 1.443,
+    "t90_exp": 1.096,
+    "t90_half": 1.582,
+    "lifetimeMax": 2.2
+   }
+  },
+  "planes": {},
+  "fps": {},
+  "hostRatio": {
+   "Twinkle": 10.312,
+   "CloverTint": 10.312
+  },
+  "zLadder": [
+   [
+    0.75,
+    "CloverTint",
+    "other"
+   ],
+   [
+    0.2,
+    "Twinkle",
+    "glint"
+   ]
+  ],
+  "emitTotals": {}
+ }
+}

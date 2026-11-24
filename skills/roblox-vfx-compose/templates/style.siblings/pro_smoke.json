@@ -1,0 +1,879 @@
+{
+ "schema": "gaxia.vfx.recipe/2",
+ "meta": {
+  "name": "style_siblings_pro_smoke",
+  "type": "style.siblings",
+  "variant": "pro_smoke",
+  "chapter": "2.38",
+  "family": "element",
+  "kind": "burst",
+  "style": "pro",
+  "job": "feedback",
+  "class": "feedback",
+  "focal": "RealisticSmoke",
+  "viewers": "all",
+  "event": {
+   "name": "trigger",
+   "origin": "trigger"
+  },
+  "reduced_motion": "hero_only",
+  "tag": "[M]",
+  "use": "Smoke_Dissolve_2: Realistic, Toon, RealisticContrast and Pixel (LE, LI, Br, Size ramp, EmitCount)",
+  "about": "One motion, several property looks: the pack 28 Kit ships Toon, Realistic, Pixel and Contrast siblings of the same emitter"
+ },
+ "anchor": {
+  "kind": "part",
+  "ref": "Host",
+  "note": "the effect centre (library host part of p28u2380)",
+  "tag": "[I] from the host where"
+ },
+ "camera": {
+  "name": "booth_wide"
+ },
+ "host": {
+  "name": "Host",
+  "class": "Part",
+  "size": [
+   2.0,
+   2.0,
+   2.0
+  ],
+  "Transparency": 1,
+  "Anchored": true,
+  "CanCollide": false,
+  "CanQuery": false,
+  "CanTouch": false,
+  "Massless": true,
+  "CastShadow": false,
+  "Shape": "Block",
+  "where": "the effect centre (library host part of p28u2380)",
+  "tag": "[M] p28u2380 host",
+  "weld": "none: anchored in the world at `where`",
+  "cframe": {
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ]
+  },
+  "pos_tag": "[Choice] the host is the effect's origin (the anchor)",
+  "facing": "anchor"
+ },
+ "attachments": [
+  {
+   "name": "Attachment",
+   "parent": "Host",
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[needs Studio read] fallback: identity (Axis +X, SecondaryAxis +Y; Front -Z, Up +Y)",
+   "tag": "[M] p28u2380 Attachment"
+  }
+ ],
+ "layers": [
+  {
+   "name": "RealisticSmoke",
+   "role": "smoke",
+   "class": "ParticleEmitter",
+   "texture": {
+    "kind": "own art: a smoke sheet in the library's style (see src)",
+    "grid": "Grid4x4",
+    "frames": 16,
+    "mode": "OneShot",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0.2: normal blend: must read as a solid shape",
+    "toDraw": true,
+    "role": "kit.sugar_puff"
+   },
+   "props": {
+    "FlipbookLayout": "Grid4x4",
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     16,
+     16
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     1,
+     1
+    ],
+    "Rate": 1,
+    "Speed": [
+     0.1,
+     0.1
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 0
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 0,
+    "Size": [
+     [
+      0,
+      3.625,
+      0
+     ],
+     [
+      1,
+      5.437,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0.587,
+      0.4,
+      0
+     ],
+     [
+      1,
+      0.863,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#FFFFFF"
+     ],
+     [
+      1,
+      "#FFFFFF"
+     ]
+    ],
+    "LightEmission": 0.2,
+    "LightInfluence": 0.1,
+    "Brightness": 2,
+    "ZOffset": 1,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     0,
+     0
+    ],
+    "RotSpeed": [
+     0,
+     0
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "LockedToPart": false,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": false
+   },
+   "attributes": {
+    "EmitDelay": 0,
+    "EmitCount": 3
+   },
+   "fire": {
+    "mode": "burst",
+    "note": "fired: [Choice] the library enables none of them; the first is fired"
+   },
+   "placement": {},
+   "from": "p28u2380 Attachment/RealisticSmoke",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {},
+   "src": [
+    {
+     "unit": "p28u2380",
+     "path": "Attachment/RealisticSmoke",
+     "props": "all"
+    }
+   ],
+   "basis": "copy",
+   "changed": [],
+   "parent": "Attachment",
+   "rank": "hero"
+  },
+  {
+   "name": "ToonSmoke",
+   "role": "smoke",
+   "class": "ParticleEmitter",
+   "texture": {
+    "kind": "own art: a smoke sheet in the library's style (see src)",
+    "grid": "Grid4x4",
+    "frames": 16,
+    "mode": "OneShot",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0.2: normal blend: must read as a solid shape",
+    "toDraw": true,
+    "role": "kit.sugar_puff"
+   },
+   "props": {
+    "FlipbookLayout": "Grid4x4",
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     16,
+     16
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     1,
+     1
+    ],
+    "Rate": 1,
+    "Speed": [
+     0.1,
+     0.1
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 0
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 0,
+    "Size": [
+     [
+      0,
+      4,
+      0
+     ],
+     [
+      1,
+      4,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#FFFFFF"
+     ],
+     [
+      1,
+      "#FFFFFF"
+     ]
+    ],
+    "LightEmission": 0.2,
+    "LightInfluence": 0.6,
+    "Brightness": 1,
+    "ZOffset": 0,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     0,
+     0
+    ],
+    "RotSpeed": [
+     0,
+     0
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "LockedToPart": false,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": false
+   },
+   "attributes": {
+    "EmitDelay": 0,
+    "EmitCount": 1
+   },
+   "fire": {
+    "mode": "off",
+    "note": "off (style sibling of RealisticSmoke)"
+   },
+   "placement": {},
+   "from": "p28u2380 Attachment/ToonSmoke",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {},
+   "src": [
+    {
+     "unit": "p28u2380",
+     "path": "Attachment/ToonSmoke",
+     "props": "all"
+    }
+   ],
+   "basis": "copy",
+   "changed": [],
+   "parent": "Attachment"
+  },
+  {
+   "name": "RealisticSmokeContrast",
+   "role": "smoke",
+   "class": "ParticleEmitter",
+   "texture": {
+    "kind": "own art: a smoke sheet in the library's style (see src)",
+    "grid": "Grid4x4",
+    "frames": 16,
+    "mode": "OneShot",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0.3: normal blend: must read as a solid shape",
+    "toDraw": true,
+    "role": "kit.sugar_puff"
+   },
+   "props": {
+    "FlipbookLayout": "Grid4x4",
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     16,
+     16
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     1,
+     1
+    ],
+    "Rate": 1,
+    "Speed": [
+     0.1,
+     0.1
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 0
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 0,
+    "Size": [
+     [
+      0,
+      3.625,
+      0
+     ],
+     [
+      1,
+      5.437,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#FFFFFF"
+     ],
+     [
+      1,
+      "#FFFFFF"
+     ]
+    ],
+    "LightEmission": 0.3,
+    "LightInfluence": 0.75,
+    "Brightness": 2,
+    "ZOffset": 1,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     0,
+     0
+    ],
+    "RotSpeed": [
+     0,
+     0
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "LockedToPart": false,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": false
+   },
+   "attributes": {
+    "EmitDelay": 0,
+    "EmitCount": 3
+   },
+   "fire": {
+    "mode": "off",
+    "note": "off (style sibling of RealisticSmoke)"
+   },
+   "placement": {},
+   "from": "p28u2380 Attachment/RealisticSmokeContrast",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {},
+   "src": [
+    {
+     "unit": "p28u2380",
+     "path": "Attachment/RealisticSmokeContrast",
+     "props": "all"
+    }
+   ],
+   "basis": "copy",
+   "changed": [],
+   "parent": "Attachment"
+  },
+  {
+   "name": "PixelSmoke",
+   "role": "smoke",
+   "class": "ParticleEmitter",
+   "texture": {
+    "kind": "own art: a smoke sheet in the library's style (see src)",
+    "grid": "Grid4x4",
+    "frames": 16,
+    "mode": "OneShot",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0.4: normal blend: must read as a solid shape",
+    "toDraw": true,
+    "role": "kit.sugar_puff"
+   },
+   "props": {
+    "FlipbookLayout": "Grid4x4",
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     16,
+     16
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     1,
+     1
+    ],
+    "Rate": 1,
+    "Speed": [
+     0.1,
+     0.1
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 0
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 0,
+    "Size": [
+     [
+      0,
+      3.625,
+      0
+     ],
+     [
+      1,
+      5.437,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#FFFFFF"
+     ],
+     [
+      1,
+      "#FFFFFF"
+     ]
+    ],
+    "LightEmission": 0.4,
+    "LightInfluence": 0,
+    "Brightness": 1,
+    "ZOffset": 1,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     0,
+     0
+    ],
+    "RotSpeed": [
+     0,
+     0
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "LockedToPart": false,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": false
+   },
+   "attributes": {
+    "EmitDelay": 0,
+    "EmitCount": 3
+   },
+   "fire": {
+    "mode": "off",
+    "note": "off (style sibling of RealisticSmoke)"
+   },
+   "placement": {},
+   "from": "p28u2380 Attachment/PixelSmoke",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {},
+   "src": [
+    {
+     "unit": "p28u2380",
+     "path": "Attachment/PixelSmoke",
+     "props": "all"
+    }
+   ],
+   "basis": "copy",
+   "changed": [],
+   "parent": "Attachment"
+  }
+ ],
+ "firing": {
+  "source": {},
+  "contract": {
+   "steps": [
+    {
+     "t_ms": 0,
+     "layer": "*",
+     "action": "before the trigger: set Enabled = false on every burst layer (U10.2)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "RealisticSmoke",
+     "action": "Emit(3)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "ToonSmoke",
+     "action": "stays off (a library opt-in sibling); Emit(1) only if this style is picked"
+    },
+    {
+     "t_ms": 0,
+     "layer": "RealisticSmokeContrast",
+     "action": "stays off (a library opt-in sibling); Emit(3) only if this style is picked"
+    },
+    {
+     "t_ms": 0,
+     "layer": "PixelSmoke",
+     "action": "stays off (a library opt-in sibling); Emit(3) only if this style is picked"
+    }
+   ],
+   "cleanup_ms": 1100
+  }
+ },
+ "beats_ms": [
+  0
+ ],
+ "budget": {
+  "computed": {
+   "all": {
+    "layers": 4,
+    "burstParticles": 3,
+    "liveLoop": 0.0
+   }
+  },
+  "rule": "U12.2 (candy); pro rows are library reference counts"
+ },
+ "scale": {
+  "referenceStuds": 10.874,
+  "reference": "the largest drawn layer: RealisticSmoke at 10.874 studs (2 x peak Size, beam width or mesh size)",
+  "s": "s = target drawn width of RealisticSmoke / 10.874",
+  "scaleBy_s": [
+   "Size keys",
+   "Speed",
+   "Acceleration",
+   "attachment and mesh offsets",
+   "mesh Size",
+   "beam Width0/Width1 and CurveSize"
+  ],
+  "fixed": [
+   "Lifetime",
+   "Drag",
+   "Rotation",
+   "RotSpeed",
+   "Rate",
+   "curve shapes (key times)",
+   "colour",
+   "LightEmission",
+   "Brightness"
+  ],
+  "note": "U4.3; a gameplay blast uses s = 0.25-0.35 of a showcase finisher (U4.2)"
+ },
+ "unknowns": [
+  {
+   "id": "E9",
+   "question": "OneShot fps",
+   "layers": [
+    "PixelSmoke",
+    "RealisticSmoke",
+    "RealisticSmokeContrast",
+    "ToonSmoke"
+   ],
+   "fallback": "keep the library FlipbookFramerate; fps = frames x TimeScale / Lifetime"
+  }
+ ],
+ "verify": {
+  "captureAngles": [
+   "sky (bright backdrop)",
+   "dark"
+  ],
+  "librarySheets": [
+   "no capture exists for the source units: capture before the skill ships (section 4.1)"
+  ],
+  "expectedBeats_ms": [
+   0
+  ],
+  "passThresholds": [
+   "U-rule checks of section 1 pass or are waived on every layer",
+   "U4.4: every layer drawn >= 10 studs has Br x peak opacity <= 2.2"
+  ]
+ },
+ "tiers": {},
+ "siblingPick": {
+  "fired": "RealisticSmoke",
+  "why": "[Choice] the library enables none of them; the first is fired",
+  "rule": "fire exactly one sibling; switch the look by firing another one instead, never two together"
+ },
+ "placementNotes": [
+  "Built by new_recipes.py straight from the catalog unit p28u2380; captures: none"
+ ],
+ "extra": {},
+ "provenance": {
+  "source": "refstudy/props/recipes_all.json",
+  "recipe": "style.siblings",
+  "variant": "pro_smoke",
+  "chapter": "2.38",
+  "family": "element",
+  "converted_by": "make_cards.py",
+  "fixes": []
+ },
+ "derived": {
+  "note": "written by fxlint.py (S1.1 item 9); do not edit",
+  "drawn": {
+   "RealisticSmoke": {
+    "sizePeak": 5.437,
+    "studs1x": 5.437,
+    "studs2x": 10.874,
+    "H1x": 1.087,
+    "H2x": 2.175
+   },
+   "ToonSmoke": {
+    "sizePeak": 4.0,
+    "studs1x": 4.0,
+    "studs2x": 8.0,
+    "H1x": 0.8,
+    "H2x": 1.6
+   },
+   "RealisticSmokeContrast": {
+    "sizePeak": 5.437,
+    "studs1x": 5.437,
+    "studs2x": 10.874,
+    "H1x": 1.087,
+    "H2x": 2.175
+   },
+   "PixelSmoke": {
+    "sizePeak": 5.437,
+    "studs1x": 5.437,
+    "studs2x": 10.874,
+    "H1x": 1.087,
+    "H2x": 2.175
+   }
+  },
+  "movers": {},
+  "planes": {},
+  "fps": {
+   "RealisticSmoke": [
+    16.0,
+    16.0
+   ],
+   "ToonSmoke": [
+    16.0,
+    16.0
+   ],
+   "RealisticSmokeContrast": [
+    16.0,
+    16.0
+   ],
+   "PixelSmoke": [
+    16.0,
+    16.0
+   ]
+  },
+  "hostRatio": {},
+  "zLadder": [
+   [
+    1.0,
+    "PixelSmoke",
+    "puff"
+   ],
+   [
+    1.0,
+    "RealisticSmoke",
+    "puff"
+   ],
+   [
+    1.0,
+    "RealisticSmokeContrast",
+    "puff"
+   ],
+   [
+    0.0,
+    "ToonSmoke",
+    "puff"
+   ]
+  ],
+  "emitTotals": {
+   "RealisticSmoke": {
+    "perCopy": 3,
+    "instances": 1,
+    "total": 3
+   },
+   "ToonSmoke": {
+    "perCopy": 1,
+    "instances": 1,
+    "total": 1
+   },
+   "RealisticSmokeContrast": {
+    "perCopy": 3,
+    "instances": 1,
+    "total": 3
+   },
+   "PixelSmoke": {
+    "perCopy": 3,
+    "instances": 1,
+    "total": 3
+   }
+  }
+ }
+}

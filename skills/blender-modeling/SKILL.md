@@ -79,5 +79,6 @@ The imported part is **not anchored** and sits at its raw position. Report that;
 | `references/blender-texturing.md` | UV unwrapping, PBR values, texture size for Roblox |
 | `references/blender-rigging.md` | Armatures, weights, IK/FK, bone naming |
 | `references/blender-animation.md` | Keyframes, easing, constraints, timeline |
+| `references/blender-to-roblox-animation.md` | Keying a part rig (R15, or a creature or machine joined by Motor6Ds) in Blender and shipping it through `animation create` with no manual import; scripts in `scripts/blender-to-roblox-animation/`. Steps split between blender-builder (Blender) and roblox-animator (Studio) |
 
 Each has Core Rules, Before/After examples, Red Flags, and a tools table. On your first Blender task, read all the ones your task touches; re-read one whenever you hit a problem it covers. If you're unsure about a design choice, ask before continuing.

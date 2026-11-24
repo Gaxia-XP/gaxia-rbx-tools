@@ -2,6 +2,8 @@
 
 Find rising Roblox trends **early** and turn them into ranked, actionable opportunities for a small studio.
 
+> Parts adapted from [game-trend-skills](https://github.com/malicaki/game-trend-skills) by malicaki (MIT); see THIRD_PARTY_NOTICES.md. Those parts are marked (MIT).
+
 ## Procedure
 
 1. **Scope (optional).** If the user named a genre, audience, or timeframe, note it. Otherwise scan broadly.
@@ -26,6 +28,34 @@ Use `templates/opportunity-report.md`. Requirements:
 - Every opportunity carries **source links + dates**. No fabricated numbers; label estimates.
 - Each gets a clear **recommended action**: Fast-follow / Adjacent niche / Pass.
 - End with **Caveats / folklore flags** (e.g. "search-front-runs is partly Roblox marketing; CCU figures are tracker estimates").
+
+## Scan discipline (MIT)
+
+These rules wrap the procedure above.
+
+1. **Anchor the date.** Write today's date at the top. The scan window is the last complete month plus the current month to date; anything older is background and carries its own date.
+2. **Close the loop with the last scan.** Before writing, read the latest earlier report in the user's project (`reports/*-roblox-trend-scan.md`). Answer each item on its watchlist, then write a new watchlist. Save this one as `reports/YYYY-MM-DD-roblox-trend-scan.md`.
+3. **Give every opportunity a lifecycle stage**, with its evidence:
+
+   | Stage | What it looks like on Roblox | Small-studio action |
+   |---|---|---|
+   | Emerging | 1–2 games in Up-and-Coming or a `trending-in-{genre}` sort, few copies in search | Fast-follow |
+   | Rising | Several games climbing, copies growing in search results, still room to differ | Fast-follow or Adjacent niche |
+   | Peaking | In Top Trending, search full of near-identical games | Adjacent niche only, with a sharp twist |
+   | Saturated | Top spots held by big groups, a flood of copies | Pass |
+
+   This sits on top of the Fad-vs-Trend test and the clone window in `knowledge/02`, not instead of them.
+4. **Name the games behind every genre claim.** "Genre X is growing" is often one hit. List the titles (with real-API numbers) or drop the claim.
+5. **Pair size with money.** CCU and visits alone aren't success. Add a monetization signal for each candidate: its pass and product ladder (Recipe 8) or its `top-earning` rank, never a revenue figure.
+6. **Read the complaints.** For each top candidate, check the vote ratio (Recipes 5–6) and skim recent player complaints (DevForum, YouTube comments, Reddit, the game's community). The most common complaint is the cheapest differentiator.
+7. **The off-platform angle** runs `references/social-scouting.md` (verb extraction and the five gates) and returns its table.
+
+Add these to the report, after the template's sections:
+- **TL;DR** at the top: 5–7 bullets, each ending in what it means for this studio.
+- At least one **avoid** call with its reason (the template's "Closed / avoid right now").
+- **Calendar, next 90 days**: holidays, school breaks in the target markets, big movie or show releases, Roblox events, each with the opportunity it opens.
+- **This week's actions**: 3–6 concrete steps.
+- **Last watchlist → what happened**, and the **next watchlist**.
 
 ## After the report
 

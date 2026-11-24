@@ -1,0 +1,1028 @@
+{
+ "schema": "gaxia.vfx.recipe/2",
+ "meta": {
+  "name": "energy_beam_candy",
+  "type": "energy.beam",
+  "variant": "candy",
+  "chapter": "2.15",
+  "family": "energy",
+  "kind": "loop",
+  "style": "candy",
+  "job": "feedback",
+  "class": "feedback",
+  "focal": "RingHalfA",
+  "viewers": "all",
+  "event": {
+   "name": "loop",
+   "origin": "loop"
+  },
+  "reduced_motion": "hero_only",
+  "tag": "[Choice]",
+  "use": "altar glow ring d 6.4 (ROLL-SPEC) under the dice, tier-tinted",
+  "about": "beam (column / tether / ring)",
+  "dim": false,
+  "tiers": [
+   "Common",
+   "Rare",
+   "Epic",
+   "Legendary",
+   "Mythic"
+  ],
+  "momentRow": {
+   "source": "the variant's tier table (not a PROPS 5.2 row)",
+   "tiers": {
+    "Common": "plays",
+    "Rare": "plays",
+    "Epic": "plays",
+    "Legendary": "plays",
+    "Mythic": "plays"
+   }
+  }
+ },
+ "anchor": {
+  "kind": "world",
+  "ref": "altar.dice_centre",
+  "pos": [
+   -16.0,
+   10.81,
+   -8.0
+  ],
+  "tag": "[M] U9.4 altar anchor"
+ },
+ "camera": {
+  "name": "CameraRoll"
+ },
+ "host": {
+  "name": "FxHost",
+  "class": "Part",
+  "size": [
+   1.0,
+   1.0,
+   1.0
+  ],
+  "Transparency": 1,
+  "Anchored": true,
+  "CanCollide": false,
+  "CanQuery": false,
+  "CanTouch": false,
+  "Massless": true,
+  "CastShadow": false,
+  "Shape": "Block",
+  "where": "world position (-16, 10.81, -8); Anchored = the dice centre O + (0, 10.2, 0)",
+  "tag": "[Choice]",
+  "weld": "none: anchored in the world at `where`",
+  "cframe": {
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ]
+  },
+  "pos_tag": "[Choice] the host is the effect's origin (the anchor)",
+  "facing": "anchor"
+ },
+ "attachments": [
+  {
+   "name": "R0",
+   "parent": "FxHost",
+   "pos": [
+    -3.2,
+    -3.0,
+    0.0
+   ],
+   "axis": {
+    "Axis": [
+     0,
+     0,
+     1
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[I from U9.3] Axis +Z (perpendicular to R0->R1, in the ring plane) so CurveSize +-4.27 bulges the halves to +-Z; check in Studio",
+   "tag": "[Choice]",
+   "note": "0.5 studs under the dice's bottom face"
+  },
+  {
+   "name": "R1",
+   "parent": "FxHost",
+   "pos": [
+    3.2,
+    -3.0,
+    0.0
+   ],
+   "axis": {
+    "Axis": [
+     0,
+     0,
+     1
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[I from U9.3] as R0",
+   "tag": "[Choice]"
+  }
+ ],
+ "layers": [
+  {
+   "name": "RingHalfA",
+   "role": "ring half A",
+   "class": "Beam",
+   "texture": {
+    "kind": "own art: ring half A",
+    "mode": "Stretch",
+    "stroke": "along the beam length (U along the beam)",
+    "toDraw": true,
+    "role": "kit.strand_strip",
+    "stroke_axis": "V",
+    "grid": "1x1"
+   },
+   "props": {
+    "Width0": 0.8,
+    "Width1": 0.8,
+    "CurveSize0": -4.27,
+    "CurveSize1": 4.27,
+    "Segments": 50,
+    "TextureMode": "Stretch",
+    "TextureLength": 1,
+    "TextureSpeed": 0.5,
+    "FaceCamera": false,
+    "Transparency": [
+     [
+      0,
+      0.3,
+      0
+     ],
+     [
+      1,
+      0.3,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#B07CFF"
+     ],
+     [
+      1,
+      "#B07CFF"
+     ]
+    ],
+    "LightEmission": 0.3,
+    "LightInfluence": 0,
+    "Brightness": 2,
+    "ZOffset": 0,
+    "Enabled": true
+   },
+   "attributes": {},
+   "fire": {
+    "mode": "loop"
+   },
+   "placement": {},
+   "from": "ring variant",
+   "tag": "[Choice] [Choice: section 5]",
+   "tags": {},
+   "choice": {
+    "Width0": "[Choice]",
+    "Width1": "[Choice]",
+    "Transparency": "[Choice]",
+    "LightEmission": "[Choice]",
+    "Brightness": "[Choice]",
+    "TextureSpeed": "[Choice]"
+   },
+   "notes": [
+    "PROPS-PLAYBOOK section 5 fix: props.LightEmission 0.5 -> 0.3 (CO4: colour-carrying layer; HighlightHalves keeps LE 1)"
+   ],
+   "extra": {},
+   "tag_is_default": true,
+   "defaults_filled": [],
+   "a0": "R0",
+   "a1": "R1",
+   "farEnd": "[Choice]",
+   "tiers": [
+    "Common",
+    "Rare",
+    "Epic",
+    "Legendary",
+    "Mythic"
+   ],
+   "resolved": [
+    "Color: [[0, \"tier.hue\"], [1, \"tier.hue\"]] -> per-tier hex (rule hue)"
+   ],
+   "tierProps": {
+    "Common": {
+     "Color": [
+      [
+       0,
+       "#9AA3B8"
+      ],
+      [
+       1,
+       "#9AA3B8"
+      ]
+     ]
+    },
+    "Rare": {
+     "Color": [
+      [
+       0,
+       "#4DA8FF"
+      ],
+      [
+       1,
+       "#4DA8FF"
+      ]
+     ]
+    },
+    "Epic": {
+     "Color": [
+      [
+       0,
+       "#B07CFF"
+      ],
+      [
+       1,
+       "#B07CFF"
+      ]
+     ]
+    },
+    "Legendary": {
+     "Color": [
+      [
+       0,
+       "#FF9F1C"
+      ],
+      [
+       1,
+       "#FF9F1C"
+      ]
+     ]
+    },
+    "Mythic": {
+     "Color": [
+      [
+       0,
+       "#FF7AB6"
+      ],
+      [
+       1,
+       "#FF7AB6"
+      ]
+     ]
+    }
+   },
+   "rank": "hero"
+  },
+  {
+   "name": "RingHalfB",
+   "role": "ring half B",
+   "class": "Beam",
+   "texture": {
+    "kind": "own art: ring half B",
+    "mode": "Stretch",
+    "stroke": "along the beam length (U along the beam)",
+    "toDraw": true,
+    "role": "kit.strand_strip",
+    "stroke_axis": "V",
+    "grid": "1x1"
+   },
+   "props": {
+    "Width0": 0.8,
+    "Width1": 0.8,
+    "CurveSize0": 4.27,
+    "CurveSize1": -4.27,
+    "Segments": 50,
+    "TextureMode": "Stretch",
+    "TextureLength": 1,
+    "TextureSpeed": 0.5,
+    "FaceCamera": false,
+    "Transparency": [
+     [
+      0,
+      0.3,
+      0
+     ],
+     [
+      1,
+      0.3,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#B07CFF"
+     ],
+     [
+      1,
+      "#B07CFF"
+     ]
+    ],
+    "LightEmission": 0.3,
+    "LightInfluence": 0,
+    "Brightness": 2,
+    "ZOffset": 0,
+    "Enabled": true
+   },
+   "attributes": {},
+   "fire": {
+    "mode": "loop"
+   },
+   "placement": {},
+   "from": "ring variant",
+   "tag": "[Choice] [Choice: section 5]",
+   "tags": {},
+   "choice": {
+    "Width0": "[Choice]",
+    "Width1": "[Choice]",
+    "Transparency": "[Choice]",
+    "LightEmission": "[Choice]",
+    "Brightness": "[Choice]",
+    "TextureSpeed": "[Choice]"
+   },
+   "notes": [
+    "PROPS-PLAYBOOK section 5 fix: props.LightEmission 0.5 -> 0.3 (CO4, as RingHalfA)"
+   ],
+   "extra": {},
+   "tag_is_default": true,
+   "defaults_filled": [],
+   "a0": "R0",
+   "a1": "R1",
+   "farEnd": "[Choice]",
+   "tiers": [
+    "Common",
+    "Rare",
+    "Epic",
+    "Legendary",
+    "Mythic"
+   ],
+   "resolved": [
+    "Color: [[0, \"tier.hue\"], [1, \"tier.hue\"]] -> per-tier hex (rule hue)"
+   ],
+   "tierProps": {
+    "Common": {
+     "Color": [
+      [
+       0,
+       "#9AA3B8"
+      ],
+      [
+       1,
+       "#9AA3B8"
+      ]
+     ]
+    },
+    "Rare": {
+     "Color": [
+      [
+       0,
+       "#4DA8FF"
+      ],
+      [
+       1,
+       "#4DA8FF"
+      ]
+     ]
+    },
+    "Epic": {
+     "Color": [
+      [
+       0,
+       "#B07CFF"
+      ],
+      [
+       1,
+       "#B07CFF"
+      ]
+     ]
+    },
+    "Legendary": {
+     "Color": [
+      [
+       0,
+       "#FF9F1C"
+      ],
+      [
+       1,
+       "#FF9F1C"
+      ]
+     ]
+    },
+    "Mythic": {
+     "Color": [
+      [
+       0,
+       "#FF7AB6"
+      ],
+      [
+       1,
+       "#FF7AB6"
+      ]
+     ]
+    }
+   },
+   "partOf": "RingHalfA",
+   "fixes": [
+    {
+     "prop": "partOf",
+     "from": null,
+     "to": "RingHalfA",
+     "rule": "R3",
+     "why": "the two halves of one ring around the beam (front and back half at their own Z); R3, U1.1 and U12.2 weigh it with its base as one element"
+    }
+   ]
+  },
+  {
+   "name": "HighlightHalfA",
+   "role": "highlight halves (Legendary, Mythic only)",
+   "class": "Beam",
+   "texture": {
+    "kind": "own art: highlight halves (Legendary, Mythic only)",
+    "mode": "Stretch",
+    "stroke": "along the beam length (U along the beam)",
+    "toDraw": true,
+    "role": "kit.strand_strip",
+    "stroke_axis": "V",
+    "grid": "1x1"
+   },
+   "props": {
+    "Width0": 0.3,
+    "Width1": 0.3,
+    "CurveSize0": -4.27,
+    "CurveSize1": 4.27,
+    "Segments": 50,
+    "TextureMode": "Stretch",
+    "TextureLength": 1,
+    "TextureSpeed": 0.8,
+    "FaceCamera": false,
+    "Transparency": [
+     [
+      0,
+      0.2,
+      0
+     ],
+     [
+      1,
+      0.2,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#FFFFFF"
+     ],
+     [
+      1,
+      "#FFFFFF"
+     ]
+    ],
+    "LightEmission": 0.3,
+    "LightInfluence": 0,
+    "Brightness": 1,
+    "ZOffset": 0.1,
+    "Enabled": true
+   },
+   "attributes": {},
+   "fire": {
+    "mode": "loop"
+   },
+   "placement": {},
+   "from": "highlight strip over the body",
+   "tag": "[Choice]",
+   "tags": {},
+   "choice": {
+    "Width0": "[Choice]",
+    "Width1": "[Choice]",
+    "TextureSpeed": "[Choice]"
+   },
+   "notes": [
+    "split from 'HighlightHalves' (one layer per emitter)"
+   ],
+   "extra": {},
+   "tag_is_default": true,
+   "defaults_filled": [],
+   "a0": "R0",
+   "a1": "R1",
+   "farEnd": "[Choice]",
+   "tiers": [
+    "Legendary",
+    "Mythic"
+   ],
+   "fixes": [
+    {
+     "prop": "props.LightEmission",
+     "from": 1,
+     "to": 0.3,
+     "rule": "U6.6",
+     "why": "Candy in a bright scene: LightEmission <= 0.3 (R15, the judges' b1 glint value); it also keeps additive layers under R7"
+    }
+   ]
+  },
+  {
+   "name": "HighlightHalfB",
+   "role": "highlight halves (Legendary, Mythic only)",
+   "class": "Beam",
+   "texture": {
+    "kind": "own art: highlight halves (Legendary, Mythic only)",
+    "mode": "Stretch",
+    "stroke": "along the beam length (U along the beam)",
+    "toDraw": true,
+    "role": "kit.strand_strip",
+    "stroke_axis": "V",
+    "grid": "1x1"
+   },
+   "props": {
+    "Width0": 0.3,
+    "Width1": 0.3,
+    "CurveSize0": 4.27,
+    "CurveSize1": -4.27,
+    "Segments": 50,
+    "TextureMode": "Stretch",
+    "TextureLength": 1,
+    "TextureSpeed": 0.8,
+    "FaceCamera": false,
+    "Transparency": [
+     [
+      0,
+      0.2,
+      0
+     ],
+     [
+      1,
+      0.2,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#FFFFFF"
+     ],
+     [
+      1,
+      "#FFFFFF"
+     ]
+    ],
+    "LightEmission": 0.3,
+    "LightInfluence": 0,
+    "Brightness": 1,
+    "ZOffset": 0.1,
+    "Enabled": true
+   },
+   "attributes": {},
+   "fire": {
+    "mode": "loop"
+   },
+   "placement": {},
+   "from": "highlight strip over the body",
+   "tag": "[Choice]",
+   "tags": {},
+   "choice": {
+    "Width0": "[Choice]",
+    "Width1": "[Choice]",
+    "TextureSpeed": "[Choice]"
+   },
+   "notes": [
+    "split from 'HighlightHalves' (one layer per emitter)",
+    "CurveSize signs flipped against HighlightHalfA: the second half of the ring"
+   ],
+   "extra": {},
+   "tag_is_default": true,
+   "defaults_filled": [],
+   "a0": "R0",
+   "a1": "R1",
+   "farEnd": "[Choice]",
+   "tiers": [
+    "Legendary",
+    "Mythic"
+   ],
+   "partOf": "HighlightHalfA",
+   "fixes": [
+    {
+     "prop": "partOf",
+     "from": null,
+     "to": "HighlightHalfA",
+     "rule": "R3",
+     "why": "the two halves of one ring around the beam (front and back half at their own Z); R3, U1.1 and U12.2 weigh it with its base as one element"
+    },
+    {
+     "prop": "props.LightEmission",
+     "from": 1,
+     "to": 0.3,
+     "rule": "U6.6",
+     "why": "Candy in a bright scene: LightEmission <= 0.3 (R15, the judges' b1 glint value); it also keeps additive layers under R7"
+    }
+   ]
+  }
+ ],
+ "firing": {
+  "source": {
+   "summary": "Enabled from reel start; Transparency tween 1 -> 0.3 over 200 ms at start and back to 1 over 300 ms after the reveal."
+  },
+  "contract": {
+   "steps": [
+    {
+     "t_ms": 0,
+     "layer": "*",
+     "action": "before the trigger: beams and trails start Enabled = false"
+    },
+    {
+     "t_ms": 0,
+     "layer": "RingHalfA",
+     "action": "Enabled = true (loop)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "RingHalfB",
+     "action": "Enabled = true (loop)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "HighlightHalfA",
+     "action": "Enabled = true (loop)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "HighlightHalfB",
+     "action": "Enabled = true (loop)"
+    }
+   ],
+   "cleanup_ms": "on stop + 100",
+   "loop": {
+    "layers": [
+     "RingHalfA",
+     "RingHalfB",
+     "HighlightHalfA",
+     "HighlightHalfB"
+    ],
+    "start": "Enabled = true when the state begins (after the preview switch-off)",
+    "stop": "Enabled = false when the state ends; destroy or reset the host 100 ms later (the longest loop Lifetime + 100 ms)"
+   },
+   "preload": "FxPlayer.preload({ \"energy_beam_candy\" }) once at client start, before the first play (R4)"
+  }
+ },
+ "beats_ms": [
+  0
+ ],
+ "budget": {
+  "computed": {
+   "Common": {
+    "layers": 1,
+    "burstParticles": 0.0,
+    "liveLoop": 0.0,
+    "cap": 60,
+    "layerMax": null,
+    "which": "altar idle (U12.2 standing cap)",
+    "pass": true
+   },
+   "Rare": {
+    "layers": 1,
+    "burstParticles": 0.0,
+    "liveLoop": 0.0,
+    "cap": 60,
+    "layerMax": null,
+    "which": "altar idle (U12.2 standing cap)",
+    "pass": true
+   },
+   "Epic": {
+    "layers": 1,
+    "burstParticles": 0.0,
+    "liveLoop": 0.0,
+    "cap": 60,
+    "layerMax": null,
+    "which": "altar idle (U12.2 standing cap)",
+    "pass": true
+   },
+   "Legendary": {
+    "layers": 2,
+    "burstParticles": 0.0,
+    "liveLoop": 0.0,
+    "cap": 60,
+    "layerMax": null,
+    "which": "altar idle (U12.2 standing cap)",
+    "pass": true
+   },
+   "Mythic": {
+    "layers": 2,
+    "burstParticles": 0.0,
+    "liveLoop": 0.0,
+    "cap": 60,
+    "layerMax": null,
+    "which": "altar idle (U12.2 standing cap)",
+    "pass": true
+   }
+  },
+  "rule": "U12.2 (candy); pro rows are library reference counts"
+ },
+ "scale": {
+  "referenceStuds": 0.8,
+  "reference": "the largest drawn layer: RingHalfA at 0.8 studs (2 x peak Size, beam width or mesh size)",
+  "s": "s = target drawn width of RingHalfA / 0.8",
+  "scaleBy_s": [
+   "Size keys",
+   "Speed",
+   "Acceleration",
+   "attachment and mesh offsets",
+   "mesh Size",
+   "beam Width0/Width1 and CurveSize"
+  ],
+  "fixed": [
+   "Lifetime",
+   "Drag",
+   "Rotation",
+   "RotSpeed",
+   "Rate",
+   "curve shapes (key times)",
+   "colour",
+   "LightEmission",
+   "Brightness"
+  ],
+  "note": "U4.3; a gameplay blast uses s = 0.25-0.35 of a showcase finisher (U4.2)"
+ },
+ "unknowns": [
+  {
+   "id": "E11",
+   "question": "ZOffset units",
+   "layers": [],
+   "fallback": "Z >= the solid's half-depth + 0.5 (dice: Z 3)"
+  },
+  {
+   "id": "E19",
+   "question": "Beam P2 = P3 - A1.WorldAxis x CurveSize1",
+   "layers": [
+    "HighlightHalfA",
+    "HighlightHalfB",
+    "RingHalfA",
+    "RingHalfB"
+   ],
+   "fallback": "set both end axes as the attachment table says and compare the arc with the capture"
+  },
+  {
+   "id": "Q2",
+   "question": "Trail/Beam texture orientation (read 2026-10-17): V (image Y) runs along a Beam and a moving Trail; V=0 sits at a Beam's Attachment0 and at a Trail's head, U=0 on a Trail's Attachment0 edge",
+   "layers": [
+    "HighlightHalfA",
+    "HighlightHalfB",
+    "RingHalfA",
+    "RingHalfB"
+   ],
+   "fallback": "draw along V (axis v, stroke_axis V) with any lead end at the image top; check the strip on the first capture (Wrap phase on a moving Trail is unread)"
+  }
+ ],
+ "verify": {
+  "captureAngles": [
+   "sky (bright backdrop)",
+   "dark"
+  ],
+  "librarySheets": [
+   "no capture exists for the source units: capture before the skill ships (section 4.1)"
+  ],
+  "expectedBeats_ms": [
+   0
+  ],
+  "passThresholds": [
+   "U-rule checks of section 1 pass or are waived on every layer",
+   "U4.4: every layer drawn >= 10 studs has Br x peak opacity <= 2.2",
+   "white pixels within the U12.3 white budget for the tier",
+   "UI spacing rule: nothing touches the HUD (gap >= 12 px at 1080p)",
+   "budget.computed passes U12.2"
+  ]
+ },
+ "tiers": {
+  "Common": {
+   "layers": [
+    "RingHalfA",
+    "RingHalfB"
+   ]
+  },
+  "Rare": {
+   "layers": [
+    "RingHalfA",
+    "RingHalfB"
+   ]
+  },
+  "Epic": {
+   "layers": [
+    "RingHalfA",
+    "RingHalfB"
+   ]
+  },
+  "Legendary": {
+   "layers": [
+    "RingHalfA",
+    "RingHalfB",
+    "HighlightHalfA",
+    "HighlightHalfB"
+   ]
+  },
+  "Mythic": {
+   "layers": [
+    "RingHalfA",
+    "RingHalfB",
+    "HighlightHalfA",
+    "HighlightHalfB"
+   ]
+  }
+ },
+ "referenceTier": "Epic",
+ "palette": {
+  "Common": {
+   "hue": "#9AA3B8",
+   "dark": "#0B0820",
+   "accent": "#9AA3B8",
+   "emitScale": 1.0,
+   "sizeScale": 1.0
+  },
+  "Rare": {
+   "hue": "#4DA8FF",
+   "dark": "#0B0820",
+   "accent": "#4DA8FF",
+   "emitScale": 1.0,
+   "sizeScale": 1.0
+  },
+  "Epic": {
+   "hue": "#B07CFF",
+   "dark": "#231C57",
+   "accent": "#B07CFF",
+   "emitScale": 1.2,
+   "sizeScale": 1.1
+  },
+  "Legendary": {
+   "hue": "#FF9F1C",
+   "dark": "#5A3300",
+   "accent": "#FFE98A",
+   "emitScale": 1.5,
+   "sizeScale": 1.2
+  },
+  "Mythic": {
+   "hue": "#FF7AB6",
+   "dark": "#231C57",
+   "accent": "#FF5C9E",
+   "emitScale": 1.8,
+   "sizeScale": 1.3
+  },
+  "LegendaryShine": [
+   [
+    0,
+    "#FFE98A"
+   ],
+   [
+    0.5,
+    "#FFC93C"
+   ],
+   [
+    1,
+    "#FF9F1C"
+   ]
+  ],
+  "RarityMythic": [
+   [
+    0,
+    "#FF5C9E"
+   ],
+   [
+    0.25,
+    "#FFC93C"
+   ],
+   [
+    0.5,
+    "#8BE22B"
+   ],
+   [
+    0.75,
+    "#6FD3FF"
+   ],
+   [
+    1,
+    "#B07CFF"
+   ]
+  ],
+  "ink": "#0B0820"
+ },
+ "extra": {
+  "restraint": "width 0.125 x diameter (library 1.0 x); scroll 0.5/s; no pillar beams.",
+  "attachments_note": "ring plane follows the attachments' axes: needs a Studio check after placing"
+ },
+ "waivers": [
+  {
+   "rule": "U11",
+   "why": "the ring halves wrap the beam horizontally and are seen 2.1 deg from CameraRoll (< 25): a band across the beam by design (front and back half at their own Z)",
+   "layers": [
+    "RingHalfA"
+   ]
+  },
+  {
+   "rule": "U11",
+   "why": "the ring halves wrap the beam horizontally and are seen 2.1 deg from CameraRoll (< 25): a band across the beam by design (front and back half at their own Z)",
+   "layers": [
+    "RingHalfB"
+   ]
+  },
+  {
+   "rule": "U11",
+   "why": "the ring halves wrap the beam horizontally and are seen 2.1 deg from CameraRoll (< 25): a band across the beam by design (front and back half at their own Z)",
+   "layers": [
+    "HighlightHalfA"
+   ]
+  },
+  {
+   "rule": "U11",
+   "why": "the ring halves wrap the beam horizontally and are seen 2.1 deg from CameraRoll (< 25): a band across the beam by design (front and back half at their own Z)",
+   "layers": [
+    "HighlightHalfB"
+   ]
+  }
+ ],
+ "provenance": {
+  "source": "refstudy/props/recipes_all.json",
+  "recipe": "energy.beam",
+  "variant": "candy",
+  "chapter": "2.15",
+  "family": "energy",
+  "converted_by": "make_cards.py",
+  "fixes": [
+   "RingHalfB: partOf None -> 'RingHalfA' (R3)",
+   "HighlightHalfB: partOf None -> 'HighlightHalfA' (R3)",
+   "HighlightHalfA: props.LightEmission 1 -> 0.3 (U6.6)",
+   "HighlightHalfB: props.LightEmission 1 -> 0.3 (U6.6)"
+  ]
+ },
+ "derived": {
+  "note": "written by fxlint.py (S1.1 item 9); do not edit",
+  "drawn": {
+   "RingHalfA": {
+    "width": 0.8,
+    "H": 0.16
+   },
+   "RingHalfB": {
+    "width": 0.8,
+    "H": 0.16
+   },
+   "HighlightHalfA": {
+    "width": 0.3,
+    "H": 0.06
+   },
+   "HighlightHalfB": {
+    "width": 0.3,
+    "H": 0.06
+   }
+  },
+  "movers": {},
+  "planes": {
+   "RingHalfA": {
+    "deg": 2.061,
+    "camera": "CameraRoll"
+   },
+   "RingHalfB": {
+    "deg": 2.061,
+    "camera": "CameraRoll"
+   },
+   "HighlightHalfA": {
+    "deg": 2.061,
+    "camera": "CameraRoll"
+   },
+   "HighlightHalfB": {
+    "deg": 2.061,
+    "camera": "CameraRoll"
+   }
+  },
+  "fps": {},
+  "hostRatio": {},
+  "zLadder": [],
+  "emitTotals": {}
+ }
+}

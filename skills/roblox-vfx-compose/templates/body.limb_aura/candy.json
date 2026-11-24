@@ -1,0 +1,1848 @@
+{
+ "schema": "gaxia.vfx.recipe/2",
+ "meta": {
+  "name": "body_limb_aura_candy",
+  "type": "body.limb_aura",
+  "variant": "candy",
+  "chapter": "2.8",
+  "family": "body loop",
+  "kind": "loop",
+  "style": "candy",
+  "job": "ambience",
+  "class": "ambient",
+  "focal": "AuraLight",
+  "viewers": "all",
+  "event": {
+   "name": "loop",
+   "origin": "loop"
+  },
+  "reduced_motion": "keep",
+  "tag": "[Choice]",
+  "use": "",
+  "about": "Character aura drawn from every body part: a light wisp layer and a dark twin on each part, tiny motes in front, one soft glow behind the torso.",
+  "dim": false,
+  "tiers": [
+   "Rare",
+   "Epic",
+   "Legendary",
+   "Mythic"
+  ],
+  "momentRow": {
+   "source": "the variant's tier table (not a PROPS 5.2 row)",
+   "tiers": {
+    "Rare": "plays",
+    "Epic": "plays",
+    "Legendary": "plays",
+    "Mythic": "plays"
+   }
+  }
+ },
+ "anchor": {
+  "kind": "character",
+  "ref": "character.HumanoidRootPart",
+  "note": "character: centre at HumanoidRootPart + (0, 0, 0); HRP centre 3 studs above the ground",
+  "tag": "[M] R6 rig part (FxPlayer opts.bind)"
+ },
+ "camera": {
+  "name": "booth_wide"
+ },
+ "host": {
+  "name": "HumanoidRootPart",
+  "class": "Part",
+  "size": [
+   2,
+   2,
+   1
+  ],
+  "where": "character: centre at HumanoidRootPart + (0, 0, 0); HRP centre 3 studs above the ground",
+  "tag": "[M] R6 rig (p02u0094, p07u0010)",
+  "weld": "none: the layers go on this existing part and move with it",
+  "existing": true,
+  "cframe": {
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ]
+  },
+  "pos_tag": "[Choice] the host is the effect's origin (the anchor)",
+  "facing": "anchor"
+ },
+ "parts": [
+  {
+   "name": "Head",
+   "class": "Part",
+   "size": [
+    2,
+    1,
+    1
+   ],
+   "where": "character: centre at HumanoidRootPart + (0, 1.5, 0); HRP centre 3 studs above the ground",
+   "tag": "[M] R6 rig (p02u0094, p07u0010)",
+   "weld": "none: the layers go on this existing part and move with it",
+   "existing": true,
+   "cframe": {
+    "pos": [
+     0.0,
+     1.5,
+     0.0
+    ],
+    "rot": [
+     0,
+     0,
+     0
+    ]
+   },
+   "pos_tag": "[M] R6 rig offset",
+   "facing": "anchor"
+  },
+  {
+   "name": "Torso",
+   "class": "Part",
+   "size": [
+    2,
+    2,
+    1
+   ],
+   "where": "character: centre at HumanoidRootPart + (0, 0, 0); HRP centre 3 studs above the ground",
+   "tag": "[M] R6 rig (p02u0094, p07u0010)",
+   "weld": "none: the layers go on this existing part and move with it",
+   "existing": true,
+   "cframe": {
+    "pos": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "rot": [
+     0,
+     0,
+     0
+    ]
+   },
+   "pos_tag": "[M] R6 rig offset",
+   "facing": "anchor"
+  },
+  {
+   "name": "Left Arm",
+   "class": "Part",
+   "size": [
+    1,
+    2,
+    1
+   ],
+   "where": "character: centre at HumanoidRootPart + (-1.5, 0, 0); HRP centre 3 studs above the ground",
+   "tag": "[M] R6 rig (p02u0094, p07u0010)",
+   "weld": "none: the layers go on this existing part and move with it",
+   "existing": true,
+   "cframe": {
+    "pos": [
+     -1.5,
+     0.0,
+     0.0
+    ],
+    "rot": [
+     0,
+     0,
+     0
+    ]
+   },
+   "pos_tag": "[M] R6 rig offset",
+   "facing": "anchor"
+  },
+  {
+   "name": "Right Arm",
+   "class": "Part",
+   "size": [
+    1,
+    2,
+    1
+   ],
+   "where": "character: centre at HumanoidRootPart + (1.5, 0, 0); HRP centre 3 studs above the ground",
+   "tag": "[M] R6 rig (p02u0094, p07u0010)",
+   "weld": "none: the layers go on this existing part and move with it",
+   "existing": true,
+   "cframe": {
+    "pos": [
+     1.5,
+     0.0,
+     0.0
+    ],
+    "rot": [
+     0,
+     0,
+     0
+    ]
+   },
+   "pos_tag": "[M] R6 rig offset",
+   "facing": "anchor"
+  },
+  {
+   "name": "Left Leg",
+   "class": "Part",
+   "size": [
+    1,
+    2,
+    1
+   ],
+   "where": "character: centre at HumanoidRootPart + (-0.5, -2, 0); HRP centre 3 studs above the ground",
+   "tag": "[M] R6 rig (p02u0094, p07u0010)",
+   "weld": "none: the layers go on this existing part and move with it",
+   "existing": true,
+   "cframe": {
+    "pos": [
+     -0.5,
+     -2.0,
+     0.0
+    ],
+    "rot": [
+     0,
+     0,
+     0
+    ]
+   },
+   "pos_tag": "[M] R6 rig offset",
+   "facing": "anchor"
+  },
+  {
+   "name": "Right Leg",
+   "class": "Part",
+   "size": [
+    1,
+    2,
+    1
+   ],
+   "where": "character: centre at HumanoidRootPart + (0.5, -2, 0); HRP centre 3 studs above the ground",
+   "tag": "[M] R6 rig (p02u0094, p07u0010)",
+   "weld": "none: the layers go on this existing part and move with it",
+   "existing": true,
+   "cframe": {
+    "pos": [
+     0.5,
+     -2.0,
+     0.0
+    ],
+    "rot": [
+     0,
+     0,
+     0
+    ]
+   },
+   "pos_tag": "[M] R6 rig offset",
+   "facing": "anchor"
+  }
+ ],
+ "attachments": [
+  {
+   "name": "TorsoMain",
+   "parent": "Torso",
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[needs Studio read] fallback: identity (Axis +X, SecondaryAxis +Y; Front -Z, Up +Y)",
+   "tag": "[Choice]"
+  },
+  {
+   "name": "FloorAtt",
+   "parent": "HumanoidRootPart",
+   "pos": [
+    0.0,
+    -2.95,
+    0.0
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[needs Studio read] fallback: identity (Axis +X, SecondaryAxis +Y; Front -Z, Up +Y)",
+   "tag": "[Choice]",
+   "note": "0.05 above the floor"
+  }
+ ],
+ "layers": [
+  {
+   "name": "AuraLight",
+   "role": "body",
+   "class": "ParticleEmitter",
+   "copies": 1,
+   "parent": [
+    "Head",
+    "Torso",
+    "Left Arm",
+    "Right Arm",
+    "Left Leg",
+    "Right Leg"
+   ],
+   "texture": {
+    "kind": "own art: NEW wisp_8x8.png to draw: 8x8 OneShot candy-floss wisp that curls up and thins, cream fill, no ink, empty cell edges (interim: our kit texture, Grid4x4)",
+    "grid": "Grid8x8",
+    "frames": 64,
+    "mode": "OneShot",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0.3: normal blend: must read as a solid shape on the pastel sky",
+    "role": "kit.x.floss_wisp"
+   },
+   "props": {
+    "FlipbookLayout": "Grid8x8",
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     30.0,
+     30.0
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     1,
+     1
+    ],
+    "Rate": 8,
+    "Speed": [
+     0,
+     1
+    ],
+    "SpreadAngle": {
+     "x": 5,
+     "y": 5
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 5,
+    "Size": [
+     [
+      0,
+      0.313,
+      0
+     ],
+     [
+      1,
+      1.438,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0.486,
+      0.25,
+      0
+     ],
+     [
+      0.605,
+      0.25,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#FF9F1C"
+     ],
+     [
+      1,
+      "#FF9F1C"
+     ]
+    ],
+    "LightEmission": 0.3,
+    "LightInfluence": 0,
+    "Brightness": 1.5,
+    "ZOffset": -1,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     -360,
+     360
+    ],
+    "RotSpeed": [
+     -30,
+     30
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "InAndOut",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "LockedToPart": true,
+    "VelocityInheritance": 0,
+    "TimeScale": 0.6,
+    "WindAffectsDrag": false,
+    "Enabled": true
+   },
+   "attributes": {},
+   "fire": {
+    "mode": "loop"
+   },
+   "placement": {},
+   "from": "pro AuraLight",
+   "tag": "[Choice]",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {},
+   "defaults_filled": [],
+   "tiers": [
+    "Rare",
+    "Epic",
+    "Legendary",
+    "Mythic"
+   ],
+   "resolved": [
+    "Color: \"tier colour (rare #4DA8FF, epic #B07CFF, legendary #FF9F1C, mythic #FF7AB6)\" -> per-tier hex (rule hue)"
+   ],
+   "tierProps": {
+    "Rare": {
+     "Color": [
+      [
+       0,
+       "#4DA8FF"
+      ],
+      [
+       1,
+       "#4DA8FF"
+      ]
+     ]
+    },
+    "Epic": {
+     "Color": [
+      [
+       0,
+       "#B07CFF"
+      ],
+      [
+       1,
+       "#B07CFF"
+      ]
+     ]
+    },
+    "Legendary": {
+     "Color": [
+      [
+       0,
+       "#FF9F1C"
+      ],
+      [
+       1,
+       "#FF9F1C"
+      ]
+     ]
+    },
+    "Mythic": {
+     "Color": [
+      [
+       0,
+       "#FF7AB6"
+      ],
+      [
+       1,
+       "#FF7AB6"
+      ]
+     ]
+    }
+   },
+   "fixes": [
+    {
+     "prop": "copies",
+     "from": 6,
+     "to": 1,
+     "rule": "G3",
+     "why": "the study's copies counts every instance; the schema's copies is per parent (instances = parents x copies)"
+    },
+    {
+     "prop": "texture.file",
+     "from": "NEW wisp_8x8.png to draw: 8x8 OneShot candy-floss wisp that curls up and thins, cream fill, no ink, empty cell edges (interim: fb_puff_4x4.png, Grid4x4)",
+     "to": "kit.sugar_puff",
+     "rule": "V1",
+     "why": "the rejected v1 pack is never reused (PLAYBOOK 5 #26): the slot names our kit role; the art is drawn new"
+    },
+    {
+     "prop": "texture.role",
+     "from": "kit.sugar_puff",
+     "to": "kit.x.floss_wisp",
+     "rule": "G13",
+     "why": "G13: the kit's kit.sugar_puff is a Grid4x4 sheet (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout: the texture note asks for another shape ('own art: NEW wisp_8x8.png to draw: 8x8 OneShot candy-floss w'), a role the kit lacks, drawn new at the layer's layout"
+    },
+    {
+     "prop": "props.FlipbookFramerate",
+     "from": [
+      1,
+      1
+     ],
+     "to": [
+      30.0,
+      30.0
+     ],
+     "rule": "U10.5",
+     "why": "frames x TimeScale / Lifetime (the engine caps it at 30): the same play whether OneShot reads it or not (E9)"
+    }
+   ],
+   "rank": "hero"
+  },
+  {
+   "name": "InkRim",
+   "role": "dark_twin",
+   "class": "ParticleEmitter",
+   "copies": 1,
+   "parent": [
+    "Head",
+    "Torso",
+    "Left Arm",
+    "Right Arm",
+    "Left Leg",
+    "Right Leg"
+   ],
+   "texture": {
+    "kind": "same wisp texture",
+    "grid": "Grid8x8",
+    "frames": 64,
+    "mode": "OneShot",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0: normal blend: must read as a solid shape on the pastel sky",
+    "toDraw": true,
+    "role": "kit.x.floss_wisp"
+   },
+   "props": {
+    "FlipbookLayout": "Grid8x8",
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     30.0,
+     30.0
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     1,
+     1
+    ],
+    "Rate": 8,
+    "Speed": [
+     0,
+     1
+    ],
+    "SpreadAngle": {
+     "x": 5,
+     "y": 5
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 5,
+    "Size": [
+     [
+      0,
+      0.3497,
+      0.0
+     ],
+     [
+      1,
+      1.6142,
+      0.0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0.486,
+      0.6,
+      0
+     ],
+     [
+      0.605,
+      0.6,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#0B0820"
+     ],
+     [
+      1,
+      "#0B0820"
+     ]
+    ],
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Brightness": 1,
+    "ZOffset": -1.1,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     -360,
+     360
+    ],
+    "RotSpeed": [
+     -30,
+     30
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "InAndOut",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "LockedToPart": true,
+    "VelocityInheritance": 0,
+    "TimeScale": 0.6,
+    "WindAffectsDrag": false,
+    "Enabled": true
+   },
+   "attributes": {},
+   "fire": {
+    "mode": "loop"
+   },
+   "placement": {},
+   "from": "pro AuraDark, outline form (Love Aura / Ball ratio)",
+   "tag": "[Choice]",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {},
+   "defaults_filled": [],
+   "tiers": [
+    "Epic",
+    "Legendary",
+    "Mythic"
+   ],
+   "fixes": [
+    {
+     "prop": "copies",
+     "from": 6,
+     "to": 1,
+     "rule": "G3",
+     "why": "the study's copies counts every instance; the schema's copies is per parent (instances = parents x copies)"
+    },
+    {
+     "prop": "texture.role",
+     "from": "kit.floss_boil",
+     "to": "kit.x.floss_wisp",
+     "rule": "G13",
+     "why": "G13: the kit's kit.floss_boil is a Grid4x4 sheet (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout: the texture note asks for another shape ('same wisp texture'), a role the kit lacks, drawn new at the layer's layout"
+    },
+    {
+     "prop": "props.Size (peak)",
+     "from": 1.8,
+     "to": 1.614,
+     "rule": "U4.6",
+     "why": "host / drawn width >= 0.6 (the sprite no larger than its host)"
+    },
+    {
+     "prop": "props.FlipbookFramerate",
+     "from": [
+      1,
+      1
+     ],
+     "to": [
+      30.0,
+      30.0
+     ],
+     "rule": "U10.5",
+     "why": "frames x TimeScale / Lifetime (the engine caps it at 30): the same play whether OneShot reads it or not (E9)"
+    }
+   ]
+  },
+  {
+   "name": "Sparkles",
+   "role": "mote",
+   "class": "ParticleEmitter",
+   "copies": 1,
+   "parent": [
+    "Head",
+    "Torso",
+    "Left Arm",
+    "Right Arm"
+   ],
+   "texture": {
+    "kind": "own art: our kit texture (existing Candy texture, colour texture: keep Color white)",
+    "grid": "single image",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0: normal blend: must read as a solid shape on the pastel sky",
+    "role": "kit.sugar_dot"
+   },
+   "props": {
+    "FlipbookLayout": "None",
+    "FlipbookMode": "Loop",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     0.8,
+     1.6
+    ],
+    "Rate": 3,
+    "Speed": [
+     0.001,
+     0.001
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 0
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 5,
+    "Size": [
+     [
+      0,
+      0.0,
+      0.0
+     ],
+     [
+      0.5,
+      0.15,
+      0.05
+     ],
+     [
+      1,
+      0.0,
+      0.0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#FFFFFF"
+     ],
+     [
+      1,
+      "#FFFFFF"
+     ]
+    ],
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Brightness": 1,
+    "ZOffset": 4,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     -15.0,
+     15.0
+    ],
+    "RotSpeed": [
+     0,
+     0
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Bottom",
+    "LockedToPart": true,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": false
+   },
+   "attributes": {
+    "EmitCount": 3,
+    "EmitDelay": 0
+   },
+   "fire": {
+    "mode": "burst"
+   },
+   "placement": {},
+   "from": "pro Embers",
+   "tag": "[Choice]",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {},
+   "defaults_filled": [],
+   "tiers": [
+    "Legendary",
+    "Mythic"
+   ],
+   "fixes": [
+    {
+     "prop": "copies",
+     "from": 6,
+     "to": 1,
+     "rule": "G3",
+     "why": "the study's copies counts every instance; the schema's copies is per parent (instances = parents x copies)"
+    },
+    {
+     "prop": "texture.file",
+     "from": "sparkle_soft.png (existing Candy texture, colour texture: keep Color white)",
+     "to": "kit.sugar_dot",
+     "rule": "V1",
+     "why": "the rejected v1 pack is never reused (PLAYBOOK 5 #26): the slot names our kit role; the art is drawn new"
+    },
+    {
+     "prop": "parent",
+     "from": [
+      "Head",
+      "Torso",
+      "Left Arm",
+      "Right Arm",
+      "Left Leg",
+      "Right Leg"
+     ],
+     "to": [
+      "Head",
+      "Torso",
+      "Left Arm",
+      "Right Arm"
+     ],
+     "rule": "U9.2",
+     "why": "six limbs emitting at one beat is 6 attachments for one role (> 4 fails); the legs stay plain (the aura body still covers them)"
+    },
+    {
+     "prop": "reasons.Transparency",
+     "from": null,
+     "to": "opaque sticker",
+     "rule": "U0.2",
+     "why": "the constant 0 is a decision, now written"
+    },
+    {
+     "prop": "props.Lifetime",
+     "from": [
+      0.45,
+      0.9
+     ],
+     "to": [
+      0.8,
+      1.6
+     ],
+     "rule": "U1.4",
+     "why": "into the role band 0.8-3.0 s (mote, loop) (scaled, the spread kept where the band allows)"
+    },
+    {
+     "prop": "props.Rotation",
+     "from": [
+      0,
+      0
+     ],
+     "to": [
+      -15.0,
+      15.0
+     ],
+     "rule": "U2.6",
+     "why": "the sheet has a lit side (or erodes one way): the sprites differ by a small tilt, never by a turn"
+    },
+    {
+     "prop": "props.Size (peak)",
+     "from": 0.3,
+     "to": 0.15,
+     "rule": "U4.1",
+     "why": "into the K3 band 0.05-0.15 (mote, loop) (the curve's shape kept)"
+    },
+    {
+     "prop": "attributes.EmitCount",
+     "from": 4,
+     "to": 3,
+     "rule": "U10.1",
+     "why": "X2: <= 15 per burst layer (3 x 4 copies)"
+    }
+   ],
+   "changed": [
+    {
+     "prop": "Enabled",
+     "library": true,
+     "recipe": false,
+     "kind": "runtime",
+     "why": "U10.1/U10.2: a burst layer ships Enabled false; the runtime fires it by attributes"
+    }
+   ],
+   "reasons": {
+    "Transparency": "opaque on purpose: a Candy sticker stays solid; the Size curve (0 at birth and death) hides both ends (U2.3)"
+   }
+  },
+  {
+   "name": "BackGlow",
+   "role": "back_glow",
+   "class": "ParticleEmitter",
+   "copies": 1,
+   "parent": "TorsoMain",
+   "texture": {
+    "kind": "own art: our kit texture (Legendary) / our kit texture (Mythic), existing, colour-baked: Color white",
+    "grid": "single image",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0: normal blend: must read as a solid shape on the pastel sky",
+    "role": "kit.soft_halo"
+   },
+   "props": {
+    "FlipbookLayout": "None",
+    "FlipbookMode": "Loop",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     1.4,
+     1.4
+    ],
+    "Rate": 2,
+    "Speed": [
+     0.001,
+     0.001
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 0
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 0,
+    "Size": [
+     [
+      0,
+      4.5,
+      0.0
+     ],
+     [
+      0.0714,
+      4.5,
+      0.0
+     ],
+     [
+      1.0,
+      4.5,
+      0.0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0.0714,
+      1.0,
+      0.0
+     ],
+     [
+      0.5357,
+      0.75,
+      0.0
+     ],
+     [
+      1.0,
+      1.0,
+      0.0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0714,
+      0.0,
+      0.0
+     ],
+     [
+      1.0,
+      0.0,
+      0.0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#FFFFFF"
+     ],
+     [
+      1.0,
+      "#FFFFFF"
+     ]
+    ],
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Brightness": 1,
+    "ZOffset": -1.2,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     0,
+     0
+    ],
+    "RotSpeed": [
+     0,
+     0
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Front",
+    "LockedToPart": true,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": false
+   },
+   "attributes": {
+    "EmitCount": 1,
+    "EmitDelay": 0.0
+   },
+   "fire": {
+    "mode": "burst"
+   },
+   "placement": {},
+   "from": "pro BackGlow",
+   "tag": "[Choice]",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {},
+   "defaults_filled": [],
+   "tiers": [
+    "Legendary",
+    "Mythic"
+   ],
+   "changed": [
+    {
+     "prop": "Enabled",
+     "library": true,
+     "recipe": false,
+     "kind": "runtime",
+     "why": "U10.1/U10.2: a burst layer ships Enabled false; the runtime fires it by attributes"
+    }
+   ],
+   "fixes": [
+    {
+     "prop": "texture.file",
+     "from": "halo_legendary.png (Legendary) / halo_mythic.png (Mythic), existing, colour-baked: Color white",
+     "to": "kit.soft_halo",
+     "rule": "V1",
+     "why": "the rejected v1 pack is never reused (PLAYBOOK 5 #26): the slot names our kit role; the art is drawn new"
+    },
+    {
+     "prop": "attributes.EmitDelay / props.Lifetime",
+     "from": {
+      "EmitDelay": 0.1,
+      "Lifetime": [
+       1.3,
+       1.3
+      ]
+     },
+     "to": {
+      "EmitDelay": 0.0,
+      "Lifetime": [
+       1.4,
+       1.4
+      ],
+      "hidden": 0.071
+     },
+     "rule": "TM2",
+     "why": "it fires with its beat and stays hidden for the first 7% of its life (100 ms): a Transparency window, not a delay"
+    }
+   ]
+  },
+  {
+   "name": "FloorSwirl",
+   "role": "ground",
+   "class": "ParticleEmitter",
+   "copies": 1,
+   "parent": "FloorAtt",
+   "texture": {
+    "kind": "own art: our kit texture (existing 2x2 OneShot ground ring)",
+    "grid": "Grid4x4",
+    "frames": 16,
+    "mode": "OneShot",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0: normal blend: must read as a solid shape on the pastel sky",
+    "role": "kit.frosting_ring"
+   },
+   "props": {
+    "FlipbookLayout": "Grid4x4",
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     1.2,
+     1.2
+    ],
+    "Rate": 1.3,
+    "Speed": [
+     0.001,
+     0.001
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 0
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 0,
+    "Size": [
+     [
+      0,
+      4.5,
+      0
+     ],
+     [
+      1,
+      5,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0.2,
+      0.3,
+      0
+     ],
+     [
+      0.8,
+      0.3,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#FFFFFF"
+     ],
+     [
+      1,
+      "#FFFFFF"
+     ]
+    ],
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Brightness": 1,
+    "ZOffset": -1.3,
+    "Orientation": "VelocityPerpendicular",
+    "Rotation": [
+     180,
+     180
+    ],
+    "RotSpeed": [
+     0,
+     0
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "LockedToPart": true,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": true
+   },
+   "attributes": {},
+   "fire": {
+    "mode": "loop"
+   },
+   "placement": {},
+   "from": "Love Vfx Pack/Love Aura :: floor Circle29 (placement and orientation [M])",
+   "tag": "[Choice]",
+   "tags": {},
+   "choice": null,
+   "notes": [
+    "Mythic only."
+   ],
+   "extra": {},
+   "defaults_filled": [],
+   "tiers": [
+    "Mythic"
+   ],
+   "fixes": [
+    {
+     "prop": "texture.file",
+     "from": "fb_ring_pink.png (existing 2x2 OneShot ground ring)",
+     "to": "kit.frosting_ring",
+     "rule": "V1",
+     "why": "the rejected v1 pack is never reused (PLAYBOOK 5 #26): the slot names our kit role; the art is drawn new"
+    },
+    {
+     "prop": "props.Flipbook*",
+     "from": {
+      "FlipbookLayout": "Grid2x2",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "to": {
+      "FlipbookLayout": "Grid4x4",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "rule": "G13",
+     "why": "G13: the kit's kit.frosting_ring is a Grid4x4 sheet (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout (was: FlipbookLayout Grid2x2, the texture is a Grid4x4 sheet)"
+    },
+    {
+     "prop": "props.ZOffset",
+     "from": 0,
+     "to": -1.3,
+     "rule": "U5.4",
+     "why": "body rule: a sprite >= 0.1 H sits behind the body (Z <= -1)"
+    },
+    {
+     "prop": "props.Rate",
+     "from": 1.0,
+     "to": 1.3,
+     "rule": "U10.4",
+     "why": "section 3 #31: Rate x Lifetime >= 1.5 (1.3 x 1.2 s), so the loop never blinks empty"
+    }
+   ]
+  }
+ ],
+ "firing": {
+  "source": {
+   "loop": [
+    "AuraLight",
+    "InkRim",
+    "Sparkles",
+    "BackGlow",
+    "FloorSwirl"
+   ],
+   "on_apply": [
+    {
+     "t_ms": 0,
+     "emit": {
+      "Sparkles": 4
+     }
+    },
+    {
+     "t_ms": 100,
+     "emit": {
+      "BackGlow": 1
+     }
+    }
+   ]
+  },
+  "contract": {
+   "steps": [
+    {
+     "t_ms": 0,
+     "layer": "*",
+     "action": "before the trigger: set Enabled = false on every burst layer (U10.2)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "AuraLight",
+     "action": "Enabled = true (loop, Rate 8)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "InkRim",
+     "action": "Enabled = true (loop, Rate 8)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "Sparkles",
+     "action": "Emit(3)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "FloorSwirl",
+     "action": "Enabled = true (loop, Rate 1.3)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "BackGlow",
+     "action": "Emit(1)"
+    }
+   ],
+   "cleanup_ms": 1500,
+   "loop": {
+    "layers": [
+     "AuraLight",
+     "InkRim",
+     "FloorSwirl"
+    ],
+    "start": "Enabled = true when the state begins (after the preview switch-off)",
+    "stop": "Enabled = false when the state ends; destroy or reset the host 1300 ms later (the longest loop Lifetime + 100 ms)"
+   },
+   "preload": "FxPlayer.preload({ \"body_limb_aura_candy\" }) once at client start, before the first play (R4)"
+  }
+ },
+ "beats_ms": [
+  0,
+  100
+ ],
+ "budget": {
+  "budget_cap": 150,
+  "firstStudy": {
+   "budget_live": 112.0
+  },
+  "firstStudyNote": "the first study's hand counts; `computed` replaces them (critic P2-4)",
+  "computed": {
+   "Rare": {
+    "layers": 1,
+    "burstParticles": 0.0,
+    "liveLoop": 48.0,
+    "cap": 150,
+    "layerMax": null,
+    "which": "roller aura (U12.2 standing cap)",
+    "pass": true
+   },
+   "Epic": {
+    "layers": 2,
+    "burstParticles": 0.0,
+    "liveLoop": 96.0,
+    "cap": 150,
+    "layerMax": null,
+    "which": "roller aura (U12.2 standing cap)",
+    "pass": true
+   },
+   "Legendary": {
+    "layers": 4,
+    "burstParticles": 13.0,
+    "liveLoop": 96.0,
+    "cap": 150,
+    "layerMax": null,
+    "which": "roller aura (U12.2 standing cap)",
+    "pass": true
+   },
+   "Mythic": {
+    "layers": 5,
+    "burstParticles": 13.0,
+    "liveLoop": 97.56,
+    "cap": 150,
+    "layerMax": null,
+    "which": "roller aura (U12.2 standing cap)",
+    "pass": true
+   }
+  },
+  "rule": "U12.2 (candy); pro rows are library reference counts"
+ },
+ "scale": {
+  "referenceStuds": 5.0,
+  "reference": "the R6 character (H = 5 studs); the largest layer, FloorSwirl, draws 10 studs",
+  "s": "s = target character height / 5",
+  "scaleBy_s": [
+   "Size keys",
+   "Speed",
+   "Acceleration",
+   "attachment and mesh offsets",
+   "mesh Size",
+   "beam Width0/Width1 and CurveSize"
+  ],
+  "fixed": [
+   "Lifetime",
+   "Drag",
+   "Rotation",
+   "RotSpeed",
+   "Rate",
+   "curve shapes (key times)",
+   "colour",
+   "LightEmission",
+   "Brightness"
+  ],
+  "note": "U4.3; a gameplay blast uses s = 0.25-0.35 of a showcase finisher (U4.2)"
+ },
+ "unknowns": [
+  {
+   "id": "E1",
+   "question": "Drag model",
+   "layers": [
+    "AuraLight",
+    "InkRim",
+    "Sparkles"
+   ],
+   "fallback": "size every mover under both models (U3.3)"
+  },
+  {
+   "id": "E8",
+   "question": "TimeScale and Rate",
+   "layers": [
+    "AuraLight",
+    "InkRim"
+   ],
+   "fallback": "treat TimeScale as slowing motion and life only"
+  },
+  {
+   "id": "E9",
+   "question": "OneShot fps",
+   "layers": [
+    "AuraLight",
+    "FloorSwirl",
+    "InkRim"
+   ],
+   "fallback": "keep the library FlipbookFramerate; fps = frames x TimeScale / Lifetime"
+  },
+  {
+   "id": "E13",
+   "question": "EmissionDirection frame",
+   "layers": [
+    "BackGlow",
+    "Sparkles"
+   ],
+   "fallback": "aim by turning the attachment"
+  }
+ ],
+ "verify": {
+  "captureAngles": [
+   "sky (bright backdrop)",
+   "dark",
+   "as-placed on a character"
+  ],
+  "librarySheets": [
+   "no capture exists for the source units: capture before the skill ships (section 4.1)"
+  ],
+  "expectedBeats_ms": [
+   0,
+   100
+  ],
+  "passThresholds": [
+   "U-rule checks of section 1 pass or are waived on every layer",
+   "U4.4: every layer drawn >= 10 studs has Br x peak opacity <= 2.2",
+   "body cover <= 5% of the character's pixels on the as-placed capture (U5.4)",
+   "white pixels within the U12.3 white budget for the tier",
+   "UI spacing rule: nothing touches the HUD (gap >= 12 px at 1080p)",
+   "budget.computed passes U12.2"
+  ]
+ },
+ "tiers": {
+  "Common": {
+   "layers": [],
+   "note": null
+  },
+  "Rare": {
+   "layers": [
+    "AuraLight"
+   ],
+   "note": null
+  },
+  "Epic": {
+   "layers": [
+    "AuraLight",
+    "InkRim"
+   ],
+   "note": null
+  },
+  "Legendary": {
+   "layers": [
+    "AuraLight",
+    "InkRim",
+    "Sparkles",
+    "BackGlow"
+   ],
+   "note": null
+  },
+  "Mythic": {
+   "layers": [
+    "AuraLight",
+    "InkRim",
+    "Sparkles",
+    "BackGlow",
+    "FloorSwirl"
+   ],
+   "note": null
+  }
+ },
+ "referenceTier": "Legendary",
+ "palette": {
+  "Common": {
+   "hue": "#9AA3B8",
+   "dark": "#0B0820",
+   "accent": "#9AA3B8",
+   "emitScale": 1.0,
+   "sizeScale": 1.0
+  },
+  "Rare": {
+   "hue": "#4DA8FF",
+   "dark": "#0B0820",
+   "accent": "#4DA8FF",
+   "emitScale": 1.0,
+   "sizeScale": 1.0
+  },
+  "Epic": {
+   "hue": "#B07CFF",
+   "dark": "#231C57",
+   "accent": "#B07CFF",
+   "emitScale": 1.2,
+   "sizeScale": 1.1
+  },
+  "Legendary": {
+   "hue": "#FF9F1C",
+   "dark": "#5A3300",
+   "accent": "#FFE98A",
+   "emitScale": 1.5,
+   "sizeScale": 1.2
+  },
+  "Mythic": {
+   "hue": "#FF7AB6",
+   "dark": "#231C57",
+   "accent": "#FF5C9E",
+   "emitScale": 1.8,
+   "sizeScale": 1.3
+  },
+  "LegendaryShine": [
+   [
+    0,
+    "#FFE98A"
+   ],
+   [
+    0.5,
+    "#FFC93C"
+   ],
+   [
+    1,
+    "#FF9F1C"
+   ]
+  ],
+  "RarityMythic": [
+   [
+    0,
+    "#FF5C9E"
+   ],
+   [
+    0.25,
+    "#FFC93C"
+   ],
+   [
+    0.5,
+    "#8BE22B"
+   ],
+   [
+    0.75,
+    "#6FD3FF"
+   ],
+   [
+    1,
+    "#B07CFF"
+   ]
+  ],
+  "ink": "#0B0820"
+ },
+ "placementNotes": [
+  "R15: use Head, UpperTorso, LowerTorso and the four upper limb parts (7 hosts) with Rate x 6/7 [Choice]"
+ ],
+ "extra": {
+  "choices": [
+   "[Choice] Rate 11/20 -> 8/8 and embers 92 -> 3 per part: 561 live -> about 120, under the 150 roller-aura cap (analysis/auras.md).",
+   "[Choice] Dark twin as an ink OUTLINE (1.25x the light, Z -1.1, T 0.6 plateau, #0B0820 never #000000): the Candy silhouette stroke sits behind the fills (DESIGN.md ink rule); Yona's smaller dark core is the pro alternative.",
+   "[Choice] LightEmission 1 -> 0.3 and Brightness 10 -> 1.5 on the tinted light: LE 1 washes pastel tints to white on the bright sky (Fire-Aura-01 sky sheet keeps 0.38 of its dark-plate pixels).",
+   "[Choice] Light plateau opacity 0.75 (T 0.25): restraint; the aura may never hide the character's face.",
+   "[Choice] Tier ladder adds one role per tier; Common gets nothing (ROLL-SPEC 2.2).",
+   "[Choice] Mythic tint is rarity-mythic-solid #FF7AB6, not the RarityMythic rainbow: DESIGN.md keeps the rainbow on text only.",
+   "[Choice] R15: use Head, UpperTorso, LowerTorso and the four Upper limb parts (7 hosts) with Rate x 6/7, no pro reference exists for R15."
+  ]
+ },
+ "waivers": [
+  {
+   "rule": "U11",
+   "why": "a floor ring lies flat and reads 22 deg from booth_wide (< 25): an ellipse about 0.37 as tall as wide. The U11 remedy (a FacingCamera twin or a 10 deg tilt of its attachment) is judged in the sim (S2) with the drawn ring; the card keeps the study's flat read",
+   "layers": [
+    "FloorSwirl"
+   ]
+  },
+  {
+   "rule": "U10.5",
+   "why": "a slow ambient ring: its 16 kit frames (a slow thinning) spread over 1.2 s = 13.3 fps (< 16). Reaching 16 fps would cut the life to 1 s and double the pulse rate, which the restraint rule rejects; the frame steps are judged in the sim (S2) with the drawn sheet",
+   "layers": [
+    "FloorSwirl"
+   ]
+  }
+ ],
+ "provenance": {
+  "source": "refstudy/props/recipes_all.json",
+  "recipe": "body.limb_aura",
+  "variant": "candy",
+  "chapter": "2.8",
+  "family": "body loop",
+  "converted_by": "make_cards.py",
+  "fixes": [
+   "AuraLight: copies 6 -> 1 per parent",
+   "AuraLight: v1 texture -> kit.sugar_puff",
+   "InkRim: copies 6 -> 1 per parent",
+   "Sparkles: copies 6 -> 1 per parent",
+   "Sparkles: v1 texture -> kit.sugar_dot",
+   "BackGlow: v1 texture -> kit.soft_halo",
+   "FloorSwirl: v1 texture -> kit.frosting_ring",
+   "Sparkles: parent ['Head', 'Torso', 'Left Arm', 'Right Arm', 'Left Leg', 'Right Leg'] -> ['Head', 'Torso', 'Left Arm', 'Right Arm'] (U9.2)",
+   "AuraLight: texture.role 'kit.sugar_puff' -> 'kit.x.floss_wisp' (G13)",
+   "InkRim: texture.role 'kit.floss_boil' -> 'kit.x.floss_wisp' (G13)",
+   "FloorSwirl: props.Flipbook* {'FlipbookLayout': 'Grid2x2', 'FlipbookMode': 'OneShot', 'FlipbookFramerate': [1, 1], 'FlipbookStartRandom': False} -> {'FlipbookLayout': 'Grid4x4', 'FlipbookMode': 'OneShot', 'FlipbookFramerate': [1, 1], 'FlipbookStartRandom': False} (G13)",
+   "Sparkles: reasons.Transparency None -> 'opaque sticker' (U0.2)",
+   "Sparkles: props.Lifetime [0.45, 0.9] -> [0.8, 1.6] (U1.4)",
+   "Sparkles: props.Rotation [0, 0] -> [-15.0, 15.0] (U2.6)",
+   "InkRim: props.Size (peak) 1.8 -> 1.614 (U4.6)",
+   "Sparkles: props.Size (peak) 0.3 -> 0.15 (U4.1)",
+   "FloorSwirl: props.ZOffset 0 -> -1.3 (U5.4)",
+   "AuraLight: props.FlipbookFramerate [1, 1] -> [30.0, 30.0] (U10.5)",
+   "InkRim: props.FlipbookFramerate [1, 1] -> [30.0, 30.0] (U10.5)",
+   "Sparkles: attributes.EmitCount 4 -> 3 (U10.1)",
+   "FloorSwirl: props.Rate 1.0 -> 1.3 (U10.4)",
+   "BackGlow: attributes.EmitDelay / props.Lifetime {'EmitDelay': 0.1, 'Lifetime': [1.3, 1.3]} -> {'EmitDelay': 0.0, 'Lifetime': [1.4, 1.4], 'hidden': 0.071} (TM2)"
+  ]
+ },
+ "derived": {
+  "note": "written by fxlint.py (S1.1 item 9); do not edit",
+  "drawn": {
+   "AuraLight": {
+    "sizePeak": 1.438,
+    "studs1x": 1.438,
+    "studs2x": 2.876,
+    "H1x": 0.288,
+    "H2x": 0.575
+   },
+   "InkRim": {
+    "sizePeak": 1.614,
+    "studs1x": 1.614,
+    "studs2x": 3.228,
+    "H1x": 0.323,
+    "H2x": 0.646
+   },
+   "Sparkles": {
+    "sizePeak": 0.15,
+    "studs1x": 0.15,
+    "studs2x": 0.3,
+    "H1x": 0.03,
+    "H2x": 0.06
+   },
+   "BackGlow": {
+    "sizePeak": 4.5,
+    "studs1x": 4.5,
+    "studs2x": 9.0,
+    "H1x": 0.9,
+    "H2x": 1.8
+   },
+   "FloorSwirl": {
+    "sizePeak": 5.0,
+    "studs1x": 5.0,
+    "studs2x": 10.0,
+    "H1x": 1.0,
+    "H2x": 2.0
+   }
+  },
+  "movers": {
+   "AuraLight": {
+    "reach_exp": 0.2,
+    "reach_half": 0.289,
+    "t90_exp": 0.461,
+    "t90_half": 0.664,
+    "lifetimeMax": 1.0
+   },
+   "InkRim": {
+    "reach_exp": 0.2,
+    "reach_half": 0.289,
+    "t90_exp": 0.461,
+    "t90_half": 0.664,
+    "lifetimeMax": 1.0
+   }
+  },
+  "planes": {
+   "FloorSwirl": {
+    "deg": 22.039,
+    "camera": "booth_wide"
+   }
+  },
+  "fps": {
+   "AuraLight": [
+    38.4,
+    38.4
+   ],
+   "InkRim": [
+    38.4,
+    38.4
+   ],
+   "FloorSwirl": [
+    13.333,
+    13.333
+   ]
+  },
+  "hostRatio": {
+   "AuraLight": 0.695,
+   "InkRim": 0.62,
+   "Sparkles": 6.667
+  },
+  "zLadder": [
+   [
+    4.0,
+    "Sparkles",
+    "mote"
+   ],
+   [
+    -1.0,
+    "AuraLight",
+    "body"
+   ],
+   [
+    -1.1,
+    "InkRim",
+    "twin"
+   ],
+   [
+    -1.2,
+    "BackGlow",
+    "glow"
+   ],
+   [
+    -1.3,
+    "FloorSwirl",
+    "ground"
+   ]
+  ],
+  "emitTotals": {
+   "Sparkles": {
+    "perCopy": 3,
+    "instances": 4,
+    "total": 12
+   },
+   "BackGlow": {
+    "perCopy": 1,
+    "instances": 1,
+    "total": 1
+   }
+  }
+ }
+}

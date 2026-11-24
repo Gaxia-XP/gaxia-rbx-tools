@@ -121,6 +121,7 @@ Every write is one undo step, except `asset insert`: two (the insert, then the v
 - `region` (screen pixels) crops that window capture — the cheapest way to read one HUD label.
 - `view diff` shows whether something moves on its own (a spinner, a patrol). It can't show the effect of your last action: for that, screenshot, act, screenshot.
 - `playtest input` sends real OS keys and mouse (Windows). Keys: `A`–`Z`, `Zero`–`Nine`, `Space`, `Enter`, `Tab`, `Escape`, `Backspace`, `Delete`, `Left/Right` + `Shift/Control/Alt`, `Up/Down/Left/Right`, `F1`–`F12`. Max 120 s. Click the game viewport once before keys so they don't land in a panel. Right-drag turns the play camera.
+- What `playtest input` can't do (typing text, the wheel, pinch or pan, double-click, hover, clicking a GUI element by path, input while Studio is covered): `references/virtual-input.md`. Latency, packet loss and "simulate 4G": `references/network-simulator.md`.
 
 ## 8. Edit mode and Play mode
 

@@ -1,0 +1,1541 @@
+{
+ "schema": "gaxia.vfx.recipe/2",
+ "meta": {
+  "name": "burst_pop_candy",
+  "type": "burst.pop",
+  "variant": "candy",
+  "chapter": "2.2",
+  "family": "burst",
+  "kind": "burst",
+  "style": "candy",
+  "job": "reward",
+  "class": "reward",
+  "focal": "InkRing",
+  "viewers": "all",
+  "event": {
+   "name": "Rolled",
+   "origin": "R"
+  },
+  "reduced_motion": "hero_only",
+  "tag": "[Choice]",
+  "use": "Rare reveal pop (3 layers, <=20 particles, <=1.5 H)",
+  "about": "Shield / bubble break: a cut-out shell that wobbles like jelly and collapses, over a spinning body disc. Four layers of EmitCount 1, one beat, 0.5 s.",
+  "dim": false,
+  "tiers": [
+   "Rare"
+  ],
+  "momentRow": {
+   "source": "PROPS 5.2 C15 (the moment composition at R)",
+   "tiers": {
+    "Rare": "hero"
+   }
+  }
+ },
+ "anchor": {
+  "kind": "world",
+  "ref": "altar.dice_centre",
+  "pos": [
+   -16.0,
+   10.81,
+   -8.0
+  ],
+  "tag": "[M] U9.4 altar anchor"
+ },
+ "camera": {
+  "name": "CameraRoll"
+ },
+ "host": {
+  "name": "FxHost",
+  "class": "Part",
+  "size": [
+   1.0,
+   1.0,
+   1.0
+  ],
+  "Transparency": 1,
+  "Anchored": true,
+  "CanCollide": false,
+  "CanQuery": false,
+  "CanTouch": false,
+  "Massless": true,
+  "CastShadow": false,
+  "Shape": "Block",
+  "where": "world position (-16, 10.81, -8); Anchored = the dice centre O + (0, 10.2, 0)",
+  "tag": "[Choice]",
+  "weld": "none: anchored in the world at `where`",
+  "cframe": {
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ]
+  },
+  "pos_tag": "[Choice] the host is the effect's origin (the anchor)",
+  "facing": "anchor"
+ },
+ "attachments": [
+  {
+   "name": "PopAtt",
+   "parent": "FxHost",
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[needs Studio read] fallback: identity (Axis +X, SecondaryAxis +Y; Front -Z, Up +Y)",
+   "tag": "[Choice]"
+  }
+ ],
+ "layers": [
+  {
+   "name": "JellyRing",
+   "role": "hero shape",
+   "class": "ParticleEmitter",
+   "parent": "PopAtt",
+   "texture": {
+    "kind": "scalloped candy ring, 4x4 OneShot, ink rim baked (to draw)",
+    "grid": "Grid4x4",
+    "frames": 16,
+    "mode": "OneShot",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0: normal blend: must read as a solid shape on the pastel sky",
+    "toDraw": true,
+    "role": "kit.frosting_ring"
+   },
+   "props": {
+    "Lifetime": [
+     0.45,
+     0.45
+    ],
+    "Size": [
+     [
+      0,
+      2.7,
+      0
+     ],
+     [
+      0.24,
+      2.97,
+      0
+     ],
+     [
+      0.28,
+      3.11,
+      0
+     ],
+     [
+      0.32,
+      3.25,
+      0
+     ],
+     [
+      0.4,
+      3.75,
+      0
+     ],
+     [
+      0.49,
+      3.43,
+      0
+     ],
+     [
+      0.53,
+      3.48,
+      0
+     ],
+     [
+      0.57,
+      3.25,
+      0
+     ],
+     [
+      0.61,
+      2.97,
+      0
+     ],
+     [
+      1,
+      0.04,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0.0,
+      1.0,
+      0
+     ],
+     [
+      0.1,
+      0.0,
+      0
+     ],
+     [
+      0.88,
+      0.0,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#B07CFF"
+     ],
+     [
+      1,
+      "#B07CFF"
+     ]
+    ],
+    "LightEmission": 0,
+    "ZOffset": 4,
+    "FlipbookLayout": "Grid4x4",
+    "LockedToPart": true,
+    "Enabled": false,
+    "Rate": 0,
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "Orientation": "FacingCamera",
+    "Speed": [
+     0,
+     0
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 0
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 0,
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "LightInfluence": 0,
+    "Brightness": 1,
+    "Rotation": [
+     0,
+     0
+    ],
+    "RotSpeed": [
+     0,
+     0
+    ],
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     30.0,
+     30.0
+    ],
+    "FlipbookStartRandom": false
+   },
+   "attributes": {
+    "EmitCount": 1
+   },
+   "fire": {
+    "mode": "burst"
+   },
+   "placement": {},
+   "from": null,
+   "tag": "[Choice]",
+   "tags": {},
+   "choice": {
+    "all": "the ForceField jelly curve scaled to peak 3.75 (x0.732) [I]; LE 0 + baked rim instead of LE 1 / Br 25 [Choice]; scallops instead of spikes [Choice impacts.md]"
+   },
+   "notes": [],
+   "extra": {},
+   "defaults_filled": [
+    "Enabled",
+    "Rate",
+    "Shape",
+    "ShapeStyle",
+    "ShapeInOut",
+    "ShapePartial",
+    "EmissionDirection",
+    "Orientation",
+    "Speed",
+    "SpreadAngle",
+    "Acceleration",
+    "Drag",
+    "Squash",
+    "LightInfluence",
+    "Brightness",
+    "Rotation",
+    "RotSpeed",
+    "VelocityInheritance",
+    "TimeScale",
+    "WindAffectsDrag",
+    "FlipbookMode",
+    "FlipbookFramerate",
+    "FlipbookStartRandom"
+   ],
+   "tiers": [
+    "Common",
+    "Rare",
+    "Epic",
+    "Legendary",
+    "Mythic"
+   ],
+   "resolved": [
+    "Color: \"tier colour on a grey sheet\" -> per-tier hex (rule hue)"
+   ],
+   "tierProps": {
+    "Common": {
+     "Color": [
+      [
+       0,
+       "#9AA3B8"
+      ],
+      [
+       1,
+       "#9AA3B8"
+      ]
+     ]
+    },
+    "Rare": {
+     "Color": [
+      [
+       0,
+       "#4DA8FF"
+      ],
+      [
+       1,
+       "#4DA8FF"
+      ]
+     ]
+    },
+    "Epic": {
+     "Color": [
+      [
+       0,
+       "#B07CFF"
+      ],
+      [
+       1,
+       "#B07CFF"
+      ]
+     ]
+    },
+    "Legendary": {
+     "Color": [
+      [
+       0,
+       "#FF9F1C"
+      ],
+      [
+       1,
+       "#FF9F1C"
+      ]
+     ]
+    },
+    "Mythic": {
+     "Color": [
+      [
+       0,
+       "#FF7AB6"
+      ],
+      [
+       1,
+       "#FF7AB6"
+      ]
+     ]
+    }
+   },
+   "waivers": [
+    {
+     "rule": "U2.3-birth",
+     "why": "U2.3 exception (flash and ink cards that must hit on frame 1): the jelly ring is the pop itself [Choice]"
+    }
+   ],
+   "fixes": [
+    {
+     "prop": "props.Transparency",
+     "from": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       1,
+       0,
+       0
+      ]
+     ],
+     "to": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       0.1,
+       0,
+       0
+      ],
+      [
+       0.75,
+       0,
+       0
+      ],
+      [
+       1,
+       1,
+       0
+      ]
+     ],
+     "rule": "U0.2",
+     "why": "a fade in and out (U2.3)"
+    },
+    {
+     "prop": "props.FlipbookFramerate",
+     "from": [
+      1,
+      1
+     ],
+     "to": [
+      30.0,
+      30.0
+     ],
+     "rule": "U10.5",
+     "why": "frames x TimeScale / Lifetime (the engine caps it at 30): the same play whether OneShot reads it or not (E9)"
+    },
+    {
+     "prop": "props.Transparency",
+     "from": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       0.1,
+       0,
+       0
+      ],
+      [
+       0.75,
+       0,
+       0
+      ],
+      [
+       1,
+       1,
+       0
+      ]
+     ],
+     "to": [
+      [
+       0.0,
+       1.0,
+       0
+      ],
+      [
+       0.1,
+       0.0,
+       0
+      ],
+      [
+       0.88,
+       0.0,
+       0
+      ],
+      [
+       1,
+       1,
+       0
+      ]
+     ],
+     "rule": "C5",
+     "why": "the sheet's own frames end the shape: opaque to 88 % of the life, then one cut (an engine fade over eroding frames leaves grey ghosts of the ink)"
+    }
+   ]
+  },
+  {
+   "name": "InkRing",
+   "role": "dark companion",
+   "class": "ParticleEmitter",
+   "parent": "PopAtt",
+   "texture": {
+    "kind": "same ring sheet",
+    "grid": "Grid4x4",
+    "frames": 16,
+    "mode": "OneShot",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0: normal blend: must read as a solid shape on the pastel sky",
+    "toDraw": true,
+    "role": "kit.frosting_ring"
+   },
+   "props": {
+    "Lifetime": [
+     0.45,
+     0.45
+    ],
+    "Size": [
+     [
+      0,
+      2.92,
+      0
+     ],
+     [
+      0.24,
+      3.21,
+      0
+     ],
+     [
+      0.28,
+      3.36,
+      0
+     ],
+     [
+      0.32,
+      3.51,
+      0
+     ],
+     [
+      0.4,
+      4.05,
+      0
+     ],
+     [
+      0.49,
+      3.71,
+      0
+     ],
+     [
+      0.53,
+      3.76,
+      0
+     ],
+     [
+      0.57,
+      3.51,
+      0
+     ],
+     [
+      0.61,
+      3.21,
+      0
+     ],
+     [
+      1,
+      0.05,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0.1,
+      0,
+      0
+     ],
+     [
+      0.75,
+      0,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#0B0820"
+     ],
+     [
+      1,
+      "#0B0820"
+     ]
+    ],
+    "LightEmission": 0,
+    "ZOffset": 3.9,
+    "FlipbookLayout": "Grid4x4",
+    "LockedToPart": true,
+    "Enabled": false,
+    "Rate": 0,
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "Orientation": "FacingCamera",
+    "Speed": [
+     0,
+     0
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 0
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 0,
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "LightInfluence": 0,
+    "Brightness": 1,
+    "Rotation": [
+     0,
+     0
+    ],
+    "RotSpeed": [
+     0,
+     0
+    ],
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     30.0,
+     30.0
+    ],
+    "FlipbookStartRandom": false
+   },
+   "attributes": {
+    "EmitCount": 1
+   },
+   "fire": {
+    "mode": "burst"
+   },
+   "placement": {},
+   "from": null,
+   "tag": "[Choice]",
+   "tags": {},
+   "choice": {
+    "all": "replaces the additive body discs; 1.08x the hero, Z 0.1 lower (impacts.md rule 9) [Choice]"
+   },
+   "notes": [
+    "twinOf JellyRing: inferred from the study's role text 'dark companion' (same texture role)"
+   ],
+   "extra": {},
+   "defaults_filled": [
+    "Enabled",
+    "Rate",
+    "Shape",
+    "ShapeStyle",
+    "ShapeInOut",
+    "ShapePartial",
+    "EmissionDirection",
+    "Orientation",
+    "Speed",
+    "SpreadAngle",
+    "Acceleration",
+    "Drag",
+    "Squash",
+    "LightInfluence",
+    "Brightness",
+    "Rotation",
+    "RotSpeed",
+    "VelocityInheritance",
+    "TimeScale",
+    "WindAffectsDrag",
+    "FlipbookMode",
+    "FlipbookFramerate",
+    "FlipbookStartRandom"
+   ],
+   "tiers": [
+    "Common",
+    "Rare",
+    "Epic",
+    "Legendary",
+    "Mythic"
+   ],
+   "waivers": [
+    {
+     "rule": "U2.3-birth",
+     "why": "U2.3 exception (flash and ink cards that must hit on frame 1): the ink ring outlines the jelly ring from its first frame [Choice]"
+    }
+   ],
+   "twinOf": "JellyRing",
+   "rank": "hero",
+   "fixes": [
+    {
+     "prop": "props.Transparency",
+     "from": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       1,
+       0,
+       0
+      ]
+     ],
+     "to": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       0.1,
+       0,
+       0
+      ],
+      [
+       0.75,
+       0,
+       0
+      ],
+      [
+       1,
+       1,
+       0
+      ]
+     ],
+     "rule": "U0.2",
+     "why": "a fade in and out (U2.3)"
+    },
+    {
+     "prop": "props.FlipbookFramerate",
+     "from": [
+      1,
+      1
+     ],
+     "to": [
+      30.0,
+      30.0
+     ],
+     "rule": "U10.5",
+     "why": "frames x TimeScale / Lifetime (the engine caps it at 30): the same play whether OneShot reads it or not (E9)"
+    },
+    {
+     "prop": "tierProps.Rare.Size (peak)",
+     "from": 4.05,
+     "to": 3.75,
+     "rule": "U4.5",
+     "why": "the Candy Rare cap; the higher tiers keep their own caps"
+    }
+   ],
+   "tierProps": {
+    "Rare": {
+     "Size": [
+      [
+       0,
+       2.7037,
+       0.0
+      ],
+      [
+       0.24,
+       2.9722,
+       0.0
+      ],
+      [
+       0.28,
+       3.1111,
+       0.0
+      ],
+      [
+       0.32,
+       3.25,
+       0.0
+      ],
+      [
+       0.4,
+       3.75,
+       0.0
+      ],
+      [
+       0.49,
+       3.4352,
+       0.0
+      ],
+      [
+       0.53,
+       3.4815,
+       0.0
+      ],
+      [
+       0.57,
+       3.25,
+       0.0
+      ],
+      [
+       0.61,
+       2.9722,
+       0.0
+      ],
+      [
+       1,
+       0.0463,
+       0.0
+      ]
+     ]
+    }
+   }
+  },
+  {
+   "name": "SugarSparks",
+   "role": "speck -> floating sparkle",
+   "class": "ParticleEmitter",
+   "parent": "PopAtt",
+   "texture": {
+    "kind": "own art: our kit texture",
+    "grid": "single image",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0: normal blend: must read as a solid shape on the pastel sky",
+    "role": "kit.sugar_streak"
+   },
+   "props": {
+    "Lifetime": [
+     0.301,
+     0.903
+    ],
+    "Speed": [
+     14.8,
+     22.2
+    ],
+    "SpreadAngle": {
+     "x": 360,
+     "y": 360
+    },
+    "Drag": 11.1,
+    "Acceleration": [
+     0,
+     4,
+     0
+    ],
+    "Size": [
+     [
+      0,
+      0.0,
+      0.0
+     ],
+     [
+      0.3405,
+      0.0,
+      0.0
+     ],
+     [
+      0.4196,
+      0.6,
+      0.0
+     ],
+     [
+      1.0,
+      0.0,
+      0.0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#B07CFF"
+     ],
+     [
+      1.0,
+      "#B07CFF"
+     ]
+    ],
+    "LightEmission": 0,
+    "ZOffset": 2,
+    "LockedToPart": true,
+    "Enabled": false,
+    "Rate": 0,
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "Orientation": "FacingCamera",
+    "Squash": [
+     [
+      0,
+      0.0,
+      0.0
+     ],
+     [
+      0.3405,
+      0.0,
+      0.0
+     ],
+     [
+      1.0,
+      0.0,
+      0.0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0.3305,
+      1,
+      0
+     ],
+     [
+      0.3405,
+      0.0,
+      0.0
+     ],
+     [
+      1.0,
+      0.0,
+      0.0
+     ]
+    ],
+    "LightInfluence": 0,
+    "Brightness": 1,
+    "Rotation": [
+     0,
+     360
+    ],
+    "RotSpeed": [
+     0,
+     0
+    ],
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "FlipbookLayout": "None",
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false
+   },
+   "attributes": {
+    "EmitCount": 6
+   },
+   "fire": {
+    "mode": "burst"
+   },
+   "placement": {},
+   "from": null,
+   "tag": "[Choice]",
+   "tags": {},
+   "choice": {
+    "all": "float up like p26u0002 shards (Acc +4) instead of falling sparks (-5) [Choice]"
+   },
+   "notes": [],
+   "extra": {},
+   "defaults_filled": [
+    "Enabled",
+    "Rate",
+    "Shape",
+    "ShapeStyle",
+    "ShapeInOut",
+    "ShapePartial",
+    "EmissionDirection",
+    "Orientation",
+    "Squash",
+    "Transparency",
+    "LightInfluence",
+    "Brightness",
+    "Rotation",
+    "RotSpeed",
+    "VelocityInheritance",
+    "TimeScale",
+    "WindAffectsDrag",
+    "FlipbookLayout",
+    "FlipbookMode",
+    "FlipbookFramerate",
+    "FlipbookStartRandom"
+   ],
+   "tiers": [
+    "Epic",
+    "Legendary",
+    "Mythic"
+   ],
+   "resolved": [
+    "Color: \"tier colour\" -> per-tier hex (rule hue)"
+   ],
+   "tierProps": {
+    "Common": {
+     "Color": [
+      [
+       0,
+       "#9AA3B8"
+      ],
+      [
+       1,
+       "#9AA3B8"
+      ]
+     ]
+    },
+    "Rare": {
+     "Color": [
+      [
+       0,
+       "#4DA8FF"
+      ],
+      [
+       1,
+       "#4DA8FF"
+      ]
+     ]
+    },
+    "Epic": {
+     "Color": [
+      [
+       0,
+       "#B07CFF"
+      ],
+      [
+       1,
+       "#B07CFF"
+      ]
+     ]
+    },
+    "Legendary": {
+     "Color": [
+      [
+       0,
+       "#FF9F1C"
+      ],
+      [
+       1,
+       "#FF9F1C"
+      ]
+     ]
+    },
+    "Mythic": {
+     "Color": [
+      [
+       0,
+       "#FF7AB6"
+      ],
+      [
+       1,
+       "#FF7AB6"
+      ]
+     ]
+    }
+   },
+   "fixes": [
+    {
+     "prop": "texture.file",
+     "from": "sparkle_soft.png",
+     "to": "kit.sugar_streak",
+     "rule": "V1",
+     "why": "the rejected v1 pack is never reused (PLAYBOOK 5 #26): the slot names our kit role; the art is drawn new"
+    },
+    {
+     "prop": "props.Rotation",
+     "from": [
+      0,
+      0
+     ],
+     "to": [
+      0,
+      360
+     ],
+     "rule": "U2.6",
+     "why": "section 3 #13: the sprites of one emitter never share one angle"
+    },
+    {
+     "prop": "props.Drag",
+     "from": 6.0,
+     "to": 8.4,
+     "rule": "U3.3",
+     "why": "Candy: Speed 12 <= 5.2 x Drag, and the half-life t90 (3.32 / Drag = 0.40 s) inside Lifetime min 0.4 s"
+    },
+    {
+     "prop": "props.Speed",
+     "from": [
+      8,
+      12
+     ],
+     "to": [
+      11.2,
+      16.8
+     ],
+     "rule": "U3.3",
+     "why": "reach kept at 2.00 studs (Speed / Drag): the piece stops sooner, not nearer"
+    },
+    {
+     "prop": "tiers",
+     "from": [
+      "Common",
+      "Rare",
+      "Epic",
+      "Legendary",
+      "Mythic"
+     ],
+     "to": [
+      "Epic",
+      "Legendary",
+      "Mythic"
+     ],
+     "rule": "T.TIER",
+     "why": "a glint is a tier marker: Epic+ only (PLAYBOOK 3.3)"
+    },
+    {
+     "prop": "props.Lifetime",
+     "from": [
+      0.4,
+      0.6
+     ],
+     "to": [
+      0.2,
+      0.6
+     ],
+     "rule": "TM3",
+     "why": "a glint tail: Lifetime randomised 3x, so the glints die one by one instead of together"
+    },
+    {
+     "prop": "props.Size / Transparency (window)",
+     "from": {
+      "Lifetime": [
+       0.2,
+       0.6
+      ],
+      "Size": [
+       [
+        0,
+        0,
+        0
+       ],
+       [
+        0.12,
+        0.6,
+        0
+       ],
+       [
+        1,
+        0,
+        0
+       ]
+      ]
+     },
+     "to": {
+      "Lifetime": [
+       0.503,
+       0.903
+      ],
+      "hidden": 0.3405
+     },
+     "rule": "TM3",
+     "why": "the tail follows the hero: hidden for the first 34% of its life, so its last spike lands 100 ms after the hero starts to leave (it fires with its beat: a window, not a delay)"
+    },
+    {
+     "prop": "props.Lifetime",
+     "from": [
+      0.503,
+      0.903
+     ],
+     "to": [
+      0.301,
+      0.903
+     ],
+     "rule": "TM3",
+     "why": "a glint tail: Lifetime randomised 3x, so the glints die one by one instead of together"
+    },
+    {
+     "prop": "props.Drag",
+     "from": 8.4,
+     "to": 11.1,
+     "rule": "U3.3",
+     "why": "Candy: Speed 16.8 <= 5.2 x Drag, and the half-life t90 (3.32 / Drag = 0.30 s) inside Lifetime min 0.301 s"
+    },
+    {
+     "prop": "props.Speed",
+     "from": [
+      11.2,
+      16.8
+     ],
+     "to": [
+      14.8,
+      22.2
+     ],
+     "rule": "U3.3",
+     "why": "reach kept at 2.00 studs (Speed / Drag): the piece stops sooner, not nearer"
+    }
+   ]
+  }
+ ],
+ "firing": {
+  "source": {},
+  "contract": {
+   "steps": [
+    {
+     "t_ms": 0,
+     "layer": "*",
+     "action": "before the trigger: set Enabled = false on every burst layer (U10.2)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "JellyRing",
+     "action": "Emit(1)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "InkRing",
+     "action": "Emit(1)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "SugarSparks",
+     "action": "Emit(6)"
+    }
+   ],
+   "cleanup_ms": 700,
+   "preload": "FxPlayer.preload({ \"burst_pop_candy\" }) once at client start, before the first play (R4)"
+  }
+ },
+ "beats_ms": [
+  0
+ ],
+ "budget": {
+  "firstStudy": {
+   "budget_check": "8 particles, peak Size 3.75 x1.08 = 4.05 for the ink rim (1.6 H) [I]"
+  },
+  "firstStudyNote": "the first study's hand counts; `computed` replaces them (critic P2-4)",
+  "computed": {
+   "Rare": {
+    "layers": 1,
+    "burstParticles": 2.0,
+    "liveLoop": 0.0,
+    "cap": 20,
+    "layerMax": 3,
+    "which": "Rare moment (U12.2)",
+    "pass": true
+   }
+  },
+  "rule": "U12.2 (candy); pro rows are library reference counts"
+ },
+ "scale": {
+  "referenceStuds": 8.1,
+  "reference": "the largest drawn layer: InkRing at 8.1 studs (2 x peak Size, beam width or mesh size)",
+  "s": "s = target drawn width of InkRing / 8.1",
+  "scaleBy_s": [
+   "Size keys",
+   "Speed",
+   "Acceleration",
+   "attachment and mesh offsets",
+   "mesh Size",
+   "beam Width0/Width1 and CurveSize"
+  ],
+  "fixed": [
+   "Lifetime",
+   "Drag",
+   "Rotation",
+   "RotSpeed",
+   "Rate",
+   "curve shapes (key times)",
+   "colour",
+   "LightEmission",
+   "Brightness"
+  ],
+  "note": "U4.3; a gameplay blast uses s = 0.25-0.35 of a showcase finisher (U4.2)"
+ },
+ "unknowns": [
+  {
+   "id": "E1",
+   "question": "Drag model",
+   "layers": [
+    "SugarSparks"
+   ],
+   "fallback": "size every mover under both models (U3.3)"
+  },
+  {
+   "id": "E9",
+   "question": "OneShot fps",
+   "layers": [
+    "InkRing",
+    "JellyRing"
+   ],
+   "fallback": "keep the library FlipbookFramerate; fps = frames x TimeScale / Lifetime"
+  },
+  {
+   "id": "E11",
+   "question": "ZOffset units",
+   "layers": [
+    "InkRing",
+    "JellyRing",
+    "SugarSparks"
+   ],
+   "fallback": "Z >= the solid's half-depth + 0.5 (dice: Z 3)"
+  },
+  {
+   "id": "E18",
+   "question": "SpreadAngle (180, 180): a full sphere or a half cone?",
+   "layers": [
+    "SugarSparks"
+   ],
+   "fallback": "use the library pair (360,360 or -360,360)"
+  }
+ ],
+ "verify": {
+  "captureAngles": [
+   "sky (bright backdrop)",
+   "dark"
+  ],
+  "librarySheets": [
+   "no capture exists for the source units: capture before the skill ships (section 4.1)"
+  ],
+  "expectedBeats_ms": [
+   0
+  ],
+  "passThresholds": [
+   "U-rule checks of section 1 pass or are waived on every layer",
+   "U4.4: every layer drawn >= 10 studs has Br x peak opacity <= 2.2",
+   "white pixels within the U12.3 white budget for the tier",
+   "UI spacing rule: nothing touches the HUD (gap >= 12 px at 1080p)",
+   "budget.computed passes U12.2"
+  ]
+ },
+ "tiers": {},
+ "referenceTier": "Epic",
+ "palette": {
+  "Common": {
+   "hue": "#9AA3B8",
+   "dark": "#0B0820",
+   "accent": "#9AA3B8",
+   "emitScale": 1.0,
+   "sizeScale": 1.0
+  },
+  "Rare": {
+   "hue": "#4DA8FF",
+   "dark": "#0B0820",
+   "accent": "#4DA8FF",
+   "emitScale": 1.0,
+   "sizeScale": 1.0
+  },
+  "Epic": {
+   "hue": "#B07CFF",
+   "dark": "#231C57",
+   "accent": "#B07CFF",
+   "emitScale": 1.2,
+   "sizeScale": 1.1
+  },
+  "Legendary": {
+   "hue": "#FF9F1C",
+   "dark": "#5A3300",
+   "accent": "#FFE98A",
+   "emitScale": 1.5,
+   "sizeScale": 1.2
+  },
+  "Mythic": {
+   "hue": "#FF7AB6",
+   "dark": "#231C57",
+   "accent": "#FF5C9E",
+   "emitScale": 1.8,
+   "sizeScale": 1.3
+  },
+  "LegendaryShine": [
+   [
+    0,
+    "#FFE98A"
+   ],
+   [
+    0.5,
+    "#FFC93C"
+   ],
+   [
+    1,
+    "#FF9F1C"
+   ]
+  ],
+  "RarityMythic": [
+   [
+    0,
+    "#FF5C9E"
+   ],
+   [
+    0.25,
+    "#FFC93C"
+   ],
+   [
+    0.5,
+    "#8BE22B"
+   ],
+   [
+    0.75,
+    "#6FD3FF"
+   ],
+   [
+    1,
+    "#B07CFF"
+   ]
+  ],
+  "ink": "#0B0820"
+ },
+ "extra": {},
+ "provenance": {
+  "source": "refstudy/props/recipes_all.json",
+  "recipe": "burst.pop",
+  "variant": "candy",
+  "chapter": "2.2",
+  "family": "burst",
+  "converted_by": "make_cards.py",
+  "fixes": [
+   "SugarSparks: v1 texture -> kit.sugar_streak",
+   "InkRing: twinOf JellyRing (inferred)",
+   "JellyRing: props.Transparency [[0, 0, 0], [1, 0, 0]] -> [[0, 1, 0], [0.1, 0, 0], [0.75, 0, 0], [1, 1, 0]] (U0.2)",
+   "InkRing: props.Transparency [[0, 0, 0], [1, 0, 0]] -> [[0, 1, 0], [0.1, 0, 0], [0.75, 0, 0], [1, 1, 0]] (U0.2)",
+   "SugarSparks: props.Rotation [0, 0] -> [0, 360] (U2.6)",
+   "SugarSparks: props.Drag 6.0 -> 8.4 (U3.3)",
+   "SugarSparks: props.Speed [8, 12] -> [11.2, 16.8] (U3.3)",
+   "JellyRing: props.FlipbookFramerate [1, 1] -> [30.0, 30.0] (U10.5)",
+   "InkRing: props.FlipbookFramerate [1, 1] -> [30.0, 30.0] (U10.5)",
+   "SugarSparks: tiers ['Common', 'Rare', 'Epic', 'Legendary', 'Mythic'] -> ['Epic', 'Legendary', 'Mythic'] (T.TIER)",
+   "SugarSparks: props.Lifetime [0.4, 0.6] -> [0.2, 0.6] (TM3)",
+   "SugarSparks: props.Size / Transparency (window) {'Lifetime': [0.2, 0.6], 'Size': [[0, 0, 0], [0.12, 0.6, 0], [1, 0, 0]]} -> {'Lifetime': [0.503, 0.903], 'hidden': 0.3405} (TM3)",
+   "InkRing: tierProps.Rare.Size (peak) 4.05 -> 3.75 (U4.5)",
+   "SugarSparks: props.Lifetime [0.503, 0.903] -> [0.301, 0.903] (TM3)",
+   "JellyRing: props.Transparency [[0, 1, 0], [0.1, 0, 0], [0.75, 0, 0], [1, 1, 0]] -> [[0.0, 1.0, 0], [0.1, 0.0, 0], [0.88, 0.0, 0], [1, 1, 0]] (C5)",
+   "SugarSparks: props.Drag 8.4 -> 11.1 (U3.3)",
+   "SugarSparks: props.Speed [11.2, 16.8] -> [14.8, 22.2] (U3.3)"
+  ]
+ },
+ "derived": {
+  "note": "written by fxlint.py (S1.1 item 9); do not edit",
+  "drawn": {
+   "JellyRing": {
+    "sizePeak": 3.75,
+    "studs1x": 3.75,
+    "studs2x": 7.5,
+    "H1x": 0.75,
+    "H2x": 1.5
+   },
+   "InkRing": {
+    "sizePeak": 4.05,
+    "studs1x": 4.05,
+    "studs2x": 8.1,
+    "H1x": 0.81,
+    "H2x": 1.62
+   },
+   "SugarSparks": {
+    "sizePeak": 0.6,
+    "studs1x": 0.6,
+    "studs2x": 1.2,
+    "H1x": 0.12,
+    "H2x": 0.24
+   }
+  },
+  "movers": {
+   "SugarSparks": {
+    "reach_exp": 2.0,
+    "reach_half": 2.885,
+    "t90_exp": 0.207,
+    "t90_half": 0.299,
+    "lifetimeMax": 0.903
+   }
+  },
+  "planes": {},
+  "fps": {
+   "JellyRing": [
+    35.556,
+    35.556
+   ],
+   "InkRing": [
+    35.556,
+    35.556
+   ]
+  },
+  "hostRatio": {},
+  "zLadder": [
+   [
+    4.0,
+    "JellyRing",
+    "body"
+   ],
+   [
+    3.9,
+    "InkRing",
+    "ring"
+   ],
+   [
+    2.0,
+    "SugarSparks",
+    "glint"
+   ]
+  ],
+  "emitTotals": {
+   "JellyRing": {
+    "perCopy": 1,
+    "instances": 1,
+    "total": 1
+   },
+   "InkRing": {
+    "perCopy": 1,
+    "instances": 1,
+    "total": 1
+   },
+   "SugarSparks": {
+    "perCopy": 6,
+    "instances": 1,
+    "total": 6
+   }
+  }
+ }
+}

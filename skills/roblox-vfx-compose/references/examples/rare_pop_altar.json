@@ -1,0 +1,2037 @@
+{
+ "schema": "gaxia.vfx.recipe/2",
+ "meta": {
+  "name": "rare_pop_altar",
+  "type": "burst.pop",
+  "variant": "candy",
+  "chapter": "2.2",
+  "family": "burst",
+  "kind": "burst",
+  "style": "candy",
+  "job": "reward",
+  "class": "reward",
+  "focal": "JellyRing",
+  "viewers": "all",
+  "event": {
+   "name": "Rolled",
+   "origin": "R"
+  },
+  "reduced_motion": "hero_only",
+  "tag": "[Choice]",
+  "use": "Rare reveal pop at the altar dice (2 elements, <= 20 particles, inside the dice's free band)",
+  "about": "A small jelly ring that pops over the upper face of the dice, with two short fans of candy bits thrown sideways past its edges. One beat, 0.45 s. Sized from the altar's free band, not from the Rare cap.",
+  "dim": false,
+  "tiers": [
+   "Rare"
+  ],
+  "momentRow": {
+   "source": "PROPS 5.2 C15 (the moment composition at R)",
+   "tiers": {
+    "Rare": "hero"
+   }
+  }
+ },
+ "anchor": {
+  "kind": "follow",
+  "ref": "altar.dice_centre",
+  "follows": "Dice",
+  "pos": [
+   -16.0,
+   10.81,
+   -8.0
+  ],
+  "freeBand": [
+   -0.5,
+   4.1
+  ],
+  "note": "the dice bobs +-0.45, spins and hops at R (+1.2 studs, overshooting to +1.32): the effect rides its position (FxPlayer follows; a host facing the camera does not spin with it). Free band from candy.md 3: the roller's RollTag under the dice, the ROLL sign text over it",
+  "tag": "[M] U9.4 altar anchor; [M] ROLL-SPEC 5.3 motion"
+ },
+ "camera": {
+  "name": "CameraRoll"
+ },
+ "host": {
+  "name": "FxHost",
+  "class": "Part",
+  "size": [
+   1.0,
+   1.0,
+   1.0
+  ],
+  "Transparency": 1,
+  "Anchored": true,
+  "CanCollide": false,
+  "CanQuery": false,
+  "CanTouch": false,
+  "Massless": true,
+  "CastShadow": false,
+  "Shape": "Block",
+  "where": "the dice centre (world -16, 10.81, -8 at rest); FxPlayer moves it with the dice",
+  "tag": "[Choice]",
+  "weld": "none: anchored in the world at `where`",
+  "cframe": {
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ]
+  },
+  "pos_tag": "[Choice] the host is the effect's origin (the anchor)",
+  "facing": "camera"
+ },
+ "attachments": [
+  {
+   "name": "PopAtt",
+   "parent": "FxHost",
+   "pos": [
+    0.0,
+    1.2,
+    0.0
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "identity on purpose [M Studio]: 99 of 134 pro attachments are identity; turn the host, not the attachment (placement.md 3)",
+   "tag": "[Choice]",
+   "note": "the ring's centre: 1.2 studs over the dice centre, so its ink stays inside the free band at R (-0.5 .. +2.78: the sign's 4.1 less the 1.32-stud hop)"
+  },
+  {
+   "name": "FanR",
+   "parent": "FxHost",
+   "pos": [
+    2.6,
+    1.0,
+    0.0
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "identity on purpose [M Studio]: 99 of 134 pro attachments are identity; turn the host, not the attachment (placement.md 3)",
+   "tag": "[Choice]",
+   "note": "the right fan starts at the dice's edge"
+  },
+  {
+   "name": "FanL",
+   "parent": "FxHost",
+   "pos": [
+    -2.6,
+    1.0,
+    0.0
+   ],
+   "axis": {
+    "Axis": [
+     -1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[Choice] aimed on purpose: the fan's +X points away from the dice",
+   "tag": "[Choice]",
+   "note": "the left fan: the same emitter, mirrored by the attachment"
+  },
+  {
+   "name": "GlintSlot1",
+   "parent": "FxHost",
+   "pos": [
+    4.3,
+    0.3,
+    0.0
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "identity on purpose [M Studio]: 99 of 134 pro attachments are identity; turn the host, not the attachment (placement.md 3)",
+   "tag": "[Choice]",
+   "note": "slot 1 of 4: beside the dice, 4.3 studs out or more (silhouette 3.69 + a sprite), under 2 H wide in all (the Epic extent), inside the free band"
+  },
+  {
+   "name": "GlintSlot2",
+   "parent": "FxHost",
+   "pos": [
+    4.0,
+    1.9,
+    0.07
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "identity on purpose [M Studio]: 99 of 134 pro attachments are identity; turn the host, not the attachment (placement.md 3)",
+   "tag": "[Choice]",
+   "note": "slot 2 of 4: beside the dice, 4.3 studs out or more (silhouette 3.69 + a sprite), under 2 H wide in all (the Epic extent), inside the free band"
+  },
+  {
+   "name": "GlintSlot3",
+   "parent": "FxHost",
+   "pos": [
+    -4.3,
+    0.3,
+    0.14
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "identity on purpose [M Studio]: 99 of 134 pro attachments are identity; turn the host, not the attachment (placement.md 3)",
+   "tag": "[Choice]",
+   "note": "slot 3 of 4: beside the dice, 4.3 studs out or more (silhouette 3.69 + a sprite), under 2 H wide in all (the Epic extent), inside the free band"
+  },
+  {
+   "name": "GlintSlot4",
+   "parent": "FxHost",
+   "pos": [
+    -4.0,
+    1.9,
+    0.21000000000000002
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "identity on purpose [M Studio]: 99 of 134 pro attachments are identity; turn the host, not the attachment (placement.md 3)",
+   "tag": "[Choice]",
+   "note": "slot 4 of 4: beside the dice, 4.3 studs out or more (silhouette 3.69 + a sprite), under 2 H wide in all (the Epic extent), inside the free band"
+  }
+ ],
+ "layers": [
+  {
+   "name": "JellyRing",
+   "role": "hero shape",
+   "class": "ParticleEmitter",
+   "parent": "PopAtt",
+   "texture": {
+    "kind": "scalloped candy ring, 4x4 OneShot, ink rim baked (to draw)",
+    "grid": "Grid4x4",
+    "frames": 16,
+    "mode": "OneShot",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0: normal blend: must read as a solid shape on the pastel sky",
+    "toDraw": true,
+    "role": "kit.frosting_ring"
+   },
+   "props": {
+    "Lifetime": [
+     0.45,
+     0.45
+    ],
+    "Size": [
+     [
+      0,
+      0.5,
+      0
+     ],
+     [
+      0.12,
+      1.36,
+      0
+     ],
+     [
+      0.3,
+      1.45,
+      0
+     ],
+     [
+      0.5,
+      1.47,
+      0
+     ],
+     [
+      1,
+      1.55,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0.88,
+      0,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#B07CFF"
+     ],
+     [
+      1,
+      "#B07CFF"
+     ]
+    ],
+    "LightEmission": 0,
+    "ZOffset": 4.4,
+    "FlipbookLayout": "Grid4x4",
+    "LockedToPart": true,
+    "Enabled": false,
+    "Rate": 0,
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "Orientation": "FacingCamera",
+    "Speed": [
+     0,
+     0
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 0
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 0,
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "LightInfluence": 0,
+    "Brightness": 1,
+    "Rotation": [
+     0,
+     0
+    ],
+    "RotSpeed": [
+     0,
+     0
+    ],
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     30,
+     30
+    ],
+    "FlipbookStartRandom": false
+   },
+   "attributes": {
+    "EmitCount": 1
+   },
+   "fire": {
+    "mode": "burst"
+   },
+   "placement": {},
+   "from": null,
+   "tag": "[Choice]",
+   "tags": {},
+   "choice": {
+    "all": "a small raised pop ring over the dice face [Choice: the judges' option 2]; LE 0 + baked rim; the sheet's seed frame is the pin, so no fade-in"
+   },
+   "notes": [],
+   "extra": {},
+   "defaults_filled": [
+    "Enabled",
+    "Rate",
+    "Shape",
+    "ShapeStyle",
+    "ShapeInOut",
+    "ShapePartial",
+    "EmissionDirection",
+    "Orientation",
+    "Speed",
+    "SpreadAngle",
+    "Acceleration",
+    "Drag",
+    "Squash",
+    "LightInfluence",
+    "Brightness",
+    "Rotation",
+    "RotSpeed",
+    "VelocityInheritance",
+    "TimeScale",
+    "WindAffectsDrag",
+    "FlipbookMode",
+    "FlipbookFramerate",
+    "FlipbookStartRandom"
+   ],
+   "tiers": [
+    "Common",
+    "Rare",
+    "Epic",
+    "Legendary",
+    "Mythic"
+   ],
+   "resolved": [
+    "Color: \"tier colour on a grey sheet\" -> per-tier hex (rule hue)"
+   ],
+   "tierProps": {
+    "Common": {
+     "Color": [
+      [
+       0,
+       "#9AA3B8"
+      ],
+      [
+       1,
+       "#9AA3B8"
+      ]
+     ]
+    },
+    "Rare": {
+     "Color": [
+      [
+       0,
+       "#4DA8FF"
+      ],
+      [
+       1,
+       "#4DA8FF"
+      ]
+     ]
+    },
+    "Epic": {
+     "Color": [
+      [
+       0,
+       "#B07CFF"
+      ],
+      [
+       1,
+       "#B07CFF"
+      ]
+     ]
+    },
+    "Legendary": {
+     "Color": [
+      [
+       0,
+       "#FF9F1C"
+      ],
+      [
+       1,
+       "#FF9F1C"
+      ]
+     ]
+    },
+    "Mythic": {
+     "Color": [
+      [
+       0,
+       "#FF7AB6"
+      ],
+      [
+       1,
+       "#FF7AB6"
+      ]
+     ]
+    }
+   },
+   "fixes": [
+    {
+     "prop": "props.Size",
+     "from": [
+      [
+       0,
+       2.5,
+       0
+      ],
+      [
+       0.24,
+       2.75,
+       0
+      ],
+      [
+       0.28,
+       2.8796,
+       0
+      ],
+      [
+       0.32,
+       3.0093,
+       0
+      ],
+      [
+       0.4,
+       3.4722,
+       0
+      ],
+      [
+       0.49,
+       3.1759,
+       0
+      ],
+      [
+       0.53,
+       3.2222,
+       0
+      ],
+      [
+       0.57,
+       3.0093,
+       0
+      ],
+      [
+       0.61,
+       2.75,
+       0
+      ],
+      [
+       1,
+       0.037,
+       0
+      ]
+     ],
+     "to": [
+      [
+       0,
+       0.5,
+       0
+      ],
+      [
+       0.12,
+       1.36,
+       0
+      ],
+      [
+       0.3,
+       1.45,
+       0
+      ],
+      [
+       0.5,
+       1.47,
+       0
+      ],
+      [
+       1,
+       1.55,
+       0
+      ]
+     ],
+     "rule": "X5",
+     "why": "a ring of Size 3.47 centred on the dice put ink from -3.47 to +3.47 studs: on the roller's tag and on the ROLL sign. The free band sets the size first"
+    },
+    {
+     "prop": "props.Size (curve)",
+     "from": "the jelly wobble, shrinking to 0.04",
+     "to": "0.5 -> 1.36 by 12 % of the life, then +14 % to the end",
+     "rule": "C1",
+     "why": "a ring that expands never shrinks: the sheet thins it; the second half still grows 5 %"
+    },
+    {
+     "prop": "props.Transparency",
+     "from": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       0.1,
+       0,
+       0
+      ],
+      [
+       0.75,
+       0,
+       0
+      ],
+      [
+       1,
+       1,
+       0
+      ]
+     ],
+     "to": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       0.75,
+       0,
+       0
+      ],
+      [
+       1,
+       1,
+       0
+      ]
+     ],
+     "rule": "TM1",
+     "why": "no fade-in on the hero: the sheet's seed frame is the pin, and a fade hides it"
+    },
+    {
+     "prop": "props.ZOffset",
+     "from": 4,
+     "to": 4.4,
+     "rule": "U5.5",
+     "why": "born inside the dice: any spectator camera sees the dice reach 4.22 studs with the bob, so the first Z is 4.3 or more"
+    },
+    {
+     "prop": "props.FlipbookFramerate",
+     "from": [
+      1,
+      1
+     ],
+     "to": [
+      30,
+      30
+     ],
+     "rule": "U10.5",
+     "why": "16 frames / 0.45 s = 35.6 fps; the engine caps the property at 30: the same play whether OneShot reads it or not (E9)"
+    },
+    {
+     "prop": "props.Transparency",
+     "from": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       0.75,
+       0,
+       0
+      ],
+      [
+       1,
+       1,
+       0
+      ]
+     ],
+     "to": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       0.88,
+       0,
+       0
+      ],
+      [
+       1,
+       1,
+       0
+      ]
+     ],
+     "rule": "C5",
+     "why": "the ring sheet thins itself into sprinkle arcs: held to 88 % of the life, then one cut (a fade from 75 % left grey ghosts of the ink)"
+    }
+   ],
+   "rank": "hero",
+   "reasons": {
+    "Size": "sized from the free band (3.28 studs tall at R), not from the ring ladder: 1.55 is the largest ring whose ink twin (1.08x) stays inside -0.5 .. +2.78 with its centre 1.2 studs up. 0.62 H wide: over Rare's K6 floor (0.6 H); a higher tier needs another shape, not this ring"
+   }
+  },
+  {
+   "name": "InkRing",
+   "role": "ink outline twin (thin band)",
+   "class": "ParticleEmitter",
+   "parent": "PopAtt",
+   "texture": {
+    "kind": "same ring sheet",
+    "grid": "Grid4x4",
+    "frames": 16,
+    "mode": "OneShot",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0: normal blend: must read as a solid shape on the pastel sky",
+    "toDraw": true,
+    "role": "kit.frosting_ring"
+   },
+   "props": {
+    "Lifetime": [
+     0.45,
+     0.45
+    ],
+    "Size": [
+     [
+      0,
+      0.54,
+      0
+     ],
+     [
+      0.12,
+      1.4688,
+      0
+     ],
+     [
+      0.3,
+      1.566,
+      0
+     ],
+     [
+      0.5,
+      1.5876,
+      0
+     ],
+     [
+      1,
+      1.674,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0.35,
+      0
+     ],
+     [
+      0.88,
+      0.35,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#0B0820"
+     ],
+     [
+      1,
+      "#0B0820"
+     ]
+    ],
+    "LightEmission": 0,
+    "ZOffset": 4.3,
+    "FlipbookLayout": "Grid4x4",
+    "LockedToPart": true,
+    "Enabled": false,
+    "Rate": 0,
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "Orientation": "FacingCamera",
+    "Speed": [
+     0,
+     0
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 0
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 0,
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "LightInfluence": 0,
+    "Brightness": 1,
+    "Rotation": [
+     0,
+     0
+    ],
+    "RotSpeed": [
+     0,
+     0
+    ],
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     30,
+     30
+    ],
+    "FlipbookStartRandom": false
+   },
+   "attributes": {
+    "EmitCount": 1
+   },
+   "fire": {
+    "mode": "burst"
+   },
+   "placement": {},
+   "from": null,
+   "tag": "[Choice]",
+   "tags": {},
+   "choice": {
+    "all": "the hero's ink outline twin: 1.08x, 0.1 studs behind it, opacity 0.65 [Choice]"
+   },
+   "notes": [
+    "twinOf JellyRing"
+   ],
+   "extra": {},
+   "defaults_filled": [
+    "Enabled",
+    "Rate",
+    "Shape",
+    "ShapeStyle",
+    "ShapeInOut",
+    "ShapePartial",
+    "EmissionDirection",
+    "Orientation",
+    "Speed",
+    "SpreadAngle",
+    "Acceleration",
+    "Drag",
+    "Squash",
+    "LightInfluence",
+    "Brightness",
+    "Rotation",
+    "RotSpeed",
+    "VelocityInheritance",
+    "TimeScale",
+    "WindAffectsDrag",
+    "FlipbookMode",
+    "FlipbookFramerate",
+    "FlipbookStartRandom"
+   ],
+   "tiers": [
+    "Common",
+    "Rare",
+    "Epic",
+    "Legendary",
+    "Mythic"
+   ],
+   "twinOf": "JellyRing",
+   "rank": "support",
+   "fixes": [
+    {
+     "prop": "props.Size / Transparency / ZOffset",
+     "from": "the 3.75 ring's twin",
+     "to": "1.08 x the new hero at Z 4.3, born with it",
+     "rule": "U7.1",
+     "why": "the twin follows its base"
+    },
+    {
+     "prop": "props.FlipbookFramerate",
+     "from": [
+      1,
+      1
+     ],
+     "to": [
+      30,
+      30
+     ],
+     "rule": "U10.5",
+     "why": "16 frames / 0.45 s = 35.6 fps; the engine caps the property at 30: the same play whether OneShot reads it or not (E9)"
+    },
+    {
+     "prop": "props.Transparency",
+     "from": [
+      [
+       0,
+       0.35,
+       0
+      ],
+      [
+       0.75,
+       0.35,
+       0
+      ],
+      [
+       1,
+       1,
+       0
+      ]
+     ],
+     "to": [
+      [
+       0,
+       0.35,
+       0
+      ],
+      [
+       0.88,
+       0.35,
+       0
+      ],
+      [
+       1,
+       1,
+       0
+      ]
+     ],
+     "rule": "C5",
+     "why": "the ring sheet thins itself into sprinkle arcs: held to 88 % of the life, then one cut (a fade from 75 % left grey ghosts of the ink)"
+    }
+   ]
+  },
+  {
+   "name": "CandyBits",
+   "role": "candy crumbs (two side fans of specks)",
+   "class": "ParticleEmitter",
+   "parent": [
+    "FanR",
+    "FanL"
+   ],
+   "texture": {
+    "kind": "our sugar dot: a tinted speck with no ink line (a bit under Size 0.65 would be mostly its line)",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0: normal blend: must read as a solid shape on the pastel sky",
+    "role": "kit.sugar_dot",
+    "grid": "single image"
+   },
+   "props": {
+    "Lifetime": [
+     0.66,
+     0.9
+    ],
+    "Speed": [
+     10.4,
+     13
+    ],
+    "SpreadAngle": {
+     "x": 10,
+     "y": 10
+    },
+    "Drag": 5.2,
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Size": [
+     [
+      0,
+      0.04,
+      0.01
+     ],
+     [
+      0.15,
+      0.46,
+      0.1
+     ],
+     [
+      0.7,
+      0.41,
+      0.09
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#B07CFF"
+     ],
+     [
+      1,
+      "#B07CFF"
+     ]
+    ],
+    "LightEmission": 0,
+    "ZOffset": 5.3,
+    "LockedToPart": false,
+    "Enabled": false,
+    "Rate": 0,
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Right",
+    "Orientation": "FacingCamera",
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0.8,
+      0,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "LightInfluence": 0,
+    "Brightness": 1,
+    "Rotation": [
+     -15.0,
+     15.0
+    ],
+    "RotSpeed": [
+     -15.0,
+     15.0
+    ],
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "FlipbookLayout": "None",
+    "FlipbookMode": "Loop",
+    "FlipbookFramerate": [
+     0,
+     0
+    ],
+    "FlipbookStartRandom": true
+   },
+   "attributes": {
+    "EmitCount": 3
+   },
+   "fire": {
+    "mode": "burst"
+   },
+   "placement": {},
+   "from": null,
+   "tag": "[Choice]",
+   "tags": {},
+   "choice": {
+    "all": "bits leave the dice sideways (no room over it: the sign) and rest past its silhouette; no rise, so they stay in the band [Choice]"
+   },
+   "notes": [],
+   "extra": {},
+   "defaults_filled": [
+    "Enabled",
+    "Rate",
+    "Shape",
+    "ShapeStyle",
+    "ShapeInOut",
+    "ShapePartial",
+    "EmissionDirection",
+    "Orientation",
+    "Squash",
+    "Transparency",
+    "LightInfluence",
+    "Brightness",
+    "Rotation",
+    "RotSpeed",
+    "VelocityInheritance",
+    "TimeScale",
+    "WindAffectsDrag",
+    "FlipbookLayout",
+    "FlipbookMode",
+    "FlipbookFramerate",
+    "FlipbookStartRandom"
+   ],
+   "tiers": [
+    "Legendary",
+    "Mythic"
+   ],
+   "resolved": [
+    "Color: \"tier colour\" -> per-tier hex (rule hue)"
+   ],
+   "tierProps": {
+    "Common": {
+     "Color": [
+      [
+       0,
+       "#9AA3B8"
+      ],
+      [
+       1,
+       "#9AA3B8"
+      ]
+     ]
+    },
+    "Rare": {
+     "Color": [
+      [
+       0,
+       "#4DA8FF"
+      ],
+      [
+       1,
+       "#4DA8FF"
+      ]
+     ]
+    },
+    "Epic": {
+     "Color": [
+      [
+       0,
+       "#B07CFF"
+      ],
+      [
+       1,
+       "#B07CFF"
+      ]
+     ]
+    },
+    "Legendary": {
+     "Color": [
+      [
+       0,
+       "#FF9F1C"
+      ],
+      [
+       1,
+       "#FF9F1C"
+      ]
+     ]
+    },
+    "Mythic": {
+     "Color": [
+      [
+       0,
+       "#FF7AB6"
+      ],
+      [
+       1,
+       "#FF7AB6"
+      ]
+     ]
+    }
+   },
+   "fixes": [
+    {
+     "prop": "layer",
+     "from": null,
+     "to": "CandyBits",
+     "rule": "L4",
+     "why": "pieces born at the dice centre can never rest outside it (Speed / Drag from a point inside a 3.69-stud silhouette): two fans start at its edges and stop 4.8 studs out"
+    },
+    {
+     "prop": "texture.role",
+     "from": "kit.candy_bits",
+     "to": "kit.sugar_dot",
+     "rule": "G13",
+     "why": "kit.candy_bits is drawn from Size 0.65: under it an ink line is most of the piece (art gate PX.ink); too few pieces would be left at Size 0.65, so the layer plays specks (a tinted dot with no line) in the same role"
+    },
+    {
+     "prop": "props.Rotation",
+     "from": [
+      0,
+      360
+     ],
+     "to": [
+      -15.0,
+      15.0
+     ],
+     "rule": "U2.6b",
+     "why": "the sheet has a lit side (or erodes one way): the sprites differ by a small tilt, never by a turn"
+    },
+    {
+     "prop": "props.RotSpeed",
+     "from": [
+      -180,
+      180
+     ],
+     "to": [
+      -15.0,
+      15.0
+     ],
+     "rule": "U2.6b",
+     "why": "a slow sway keeps the lit side up"
+    },
+    {
+     "prop": "props.Flipbook*",
+     "from": {
+      "FlipbookLayout": "Grid2x2",
+      "FlipbookMode": "Loop",
+      "FlipbookFramerate": [
+       0,
+       0
+      ],
+      "FlipbookStartRandom": true
+     },
+     "to": {
+      "FlipbookLayout": "None",
+      "FlipbookMode": "Loop",
+      "FlipbookFramerate": [
+       0,
+       0
+      ],
+      "FlipbookStartRandom": true
+     },
+     "rule": "G13",
+     "why": "G13: the kit's kit.sugar_dot is a single image (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout (was: FlipbookLayout Grid2x2, the texture is a single image)"
+    }
+   ],
+   "rank": "support",
+   "reasons": {
+    "LockedToPart": "left behind on purpose: the bits are thrown from the dice and stay where they land",
+    "EmitCount": "6 crumbs, not the role's 15: the hero is small (the free band), and a support stays under half its mass (R3)",
+    "Size": "0.46, just under the bits ladder: the same R3 limit. At this Size the pieces are specks (kit.sugar_dot): a kit bit is drawn from Size 0.65, and R3 would leave one per fan"
+   },
+   "roleClass": "bits"
+  },
+  {
+   "name": "SugarGlints",
+   "role": "glint tail (Epic and up)",
+   "class": "ParticleEmitter",
+   "parent": [
+    "GlintSlot1",
+    "GlintSlot2",
+    "GlintSlot3",
+    "GlintSlot4"
+   ],
+   "texture": {
+    "kind": "our candy star (single image, lit from the upper left)",
+    "grid": "single image",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0: normal blend: must read as a solid shape on the pastel sky",
+    "role": "kit.candy_star"
+   },
+   "props": {
+    "Lifetime": [
+     0.3,
+     0.45
+    ],
+    "Speed": [
+     0,
+     0
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 0
+    },
+    "Drag": 0,
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Size": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0.2,
+      0.55,
+      0.14
+     ],
+     [
+      0.5,
+      0.2,
+      0.04
+     ],
+     [
+      0.65,
+      0.55,
+      0.14
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#B07CFF"
+     ],
+     [
+      1,
+      "#B07CFF"
+     ]
+    ],
+    "LightEmission": 0.3,
+    "ZOffset": 6.3,
+    "LockedToPart": true,
+    "Enabled": false,
+    "Rate": 0,
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "Orientation": "FacingCamera",
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0.85,
+      0,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "LightInfluence": 0,
+    "Brightness": 1,
+    "Rotation": [
+     -15,
+     15
+    ],
+    "RotSpeed": [
+     -15,
+     15
+    ],
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "FlipbookLayout": "None",
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false
+   },
+   "attributes": {
+    "EmitCount": 1,
+    "EmitDelayStep": 0.08
+   },
+   "fire": {
+    "mode": "burst"
+   },
+   "placement": {},
+   "from": null,
+   "tag": "[Choice]",
+   "tags": {},
+   "choice": {
+    "all": "four placed stars, two each side of the dice; they pop one by one because their Lifetime is randomised 3x [Choice]"
+   },
+   "notes": [],
+   "extra": {},
+   "defaults_filled": [
+    "Enabled",
+    "Rate",
+    "Shape",
+    "ShapeStyle",
+    "ShapeInOut",
+    "ShapePartial",
+    "EmissionDirection",
+    "Orientation",
+    "Squash",
+    "Transparency",
+    "LightInfluence",
+    "Brightness",
+    "Rotation",
+    "RotSpeed",
+    "VelocityInheritance",
+    "TimeScale",
+    "WindAffectsDrag",
+    "FlipbookLayout",
+    "FlipbookMode",
+    "FlipbookFramerate",
+    "FlipbookStartRandom"
+   ],
+   "tiers": [
+    "Epic",
+    "Legendary",
+    "Mythic"
+   ],
+   "resolved": [
+    "Color: \"tier colour\" -> per-tier hex (rule hue)"
+   ],
+   "tierProps": {
+    "Common": {
+     "Color": [
+      [
+       0,
+       "#9AA3B8"
+      ],
+      [
+       1,
+       "#9AA3B8"
+      ]
+     ]
+    },
+    "Rare": {
+     "Color": [
+      [
+       0,
+       "#4DA8FF"
+      ],
+      [
+       1,
+       "#4DA8FF"
+      ]
+     ]
+    },
+    "Epic": {
+     "Color": [
+      [
+       0,
+       "#B07CFF"
+      ],
+      [
+       1,
+       "#B07CFF"
+      ]
+     ]
+    },
+    "Legendary": {
+     "Color": [
+      [
+       0,
+       "#FF9F1C"
+      ],
+      [
+       1,
+       "#FF9F1C"
+      ]
+     ]
+    },
+    "Mythic": {
+     "Color": [
+      [
+       0,
+       "#FF7AB6"
+      ],
+      [
+       1,
+       "#FF7AB6"
+      ]
+     ]
+    }
+   },
+   "fixes": [
+    {
+     "prop": "parent / EmitCount",
+     "from": "PopAtt, Emit(6), SpreadAngle 360",
+     "to": "4 slots, Emit(1) each",
+     "rule": "U9.5",
+     "why": "the stars are placed, not thrown: thrown from inside the dice they rest on it (L4), and chance stacks them"
+    },
+    {
+     "prop": "props.Lifetime",
+     "from": [
+      0.4,
+      0.6
+     ],
+     "to": [
+      0.3,
+      0.9
+     ],
+     "rule": "TM3",
+     "why": "a glint tail dies one by one: Lifetime randomised 3x"
+    },
+    {
+     "prop": "props.Rotation",
+     "from": [
+      0,
+      360
+     ],
+     "to": [
+      -15,
+      15
+     ],
+     "rule": "U2.6b",
+     "why": "the star has a lit side: a turn would light it from below"
+    },
+    {
+     "prop": "texture.role",
+     "from": "kit.sugar_streak",
+     "to": "kit.candy_star",
+     "rule": "G13",
+     "why": "a glint is the kit's star, not a streak"
+    },
+    {
+     "prop": "attributes.EmitDelayStep / props.Lifetime",
+     "from": {
+      "Lifetime": [
+       0.3,
+       0.9
+      ],
+      "EmitDelayStep": null
+     },
+     "to": {
+      "Lifetime": [
+       0.3,
+       0.45
+      ],
+      "EmitDelayStep": 0.08
+     },
+     "rule": "TM3",
+     "why": "four placed glints pop in slot order, 80 ms apart: their last spike lands at 530 ms, 260 ms after the ring starts to thin (270 ms), and the last one is gone by 620 ms (the Epic tail ends at 600). A random 3x Lifetime left the order to chance and broke U2.4"
+    }
+   ],
+   "roleClass": "glint",
+   "reasons": {
+    "EmitCount": "4 stars, not the role's 10: the hero is small (the free band), and a support stays under half its mass (R3)"
+   }
+  }
+ ],
+ "firing": {
+  "source": {},
+  "contract": {
+   "preload": "FxPlayer.preload({ \"rare_pop_altar\" }) once at client start, before the first play (R4)",
+   "steps": [
+    {
+     "t_ms": 0,
+     "layer": "*",
+     "action": "before the trigger: set Enabled = false on every burst layer (U10.2)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "*",
+     "action": "the game pauses SparkleShell.Sparkles at the press and resumes it at R + 1,000 ms; it does not fire DiceBurst (X1)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "JellyRing",
+     "action": "Emit(1)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "InkRing",
+     "action": "Emit(1)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "CandyBits",
+     "action": "Emit(3)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "SugarGlints",
+     "action": "Emit(1)"
+    }
+   ],
+   "cleanup_ms": 1300
+  }
+ },
+ "beats_ms": [
+  0
+ ],
+ "budget": {
+  "computed": {
+   "Rare": {
+    "layers": 1,
+    "burstParticles": 2.0,
+    "liveLoop": 0.0,
+    "cap": 20,
+    "layerMax": 3,
+    "which": "Rare moment (U12.2)",
+    "pass": true
+   }
+  },
+  "rule": "U12.2 (candy); pro rows are library reference counts"
+ },
+ "scale": {
+  "referenceStuds": 8.1,
+  "reference": "the largest drawn layer: InkRing at 8.1 studs (2 x peak Size, beam width or mesh size)",
+  "s": "s = target drawn width of InkRing / 8.1",
+  "scaleBy_s": [
+   "Size keys",
+   "Speed",
+   "Acceleration",
+   "attachment and mesh offsets",
+   "mesh Size",
+   "beam Width0/Width1 and CurveSize"
+  ],
+  "fixed": [
+   "Lifetime",
+   "Drag",
+   "Rotation",
+   "RotSpeed",
+   "Rate",
+   "curve shapes (key times)",
+   "colour",
+   "LightEmission",
+   "Brightness"
+  ],
+  "note": "U4.3; a gameplay blast uses s = 0.25-0.35 of a showcase finisher (U4.2)"
+ },
+ "unknowns": [
+  {
+   "id": "E1",
+   "question": "Drag model: exponential (v0/Drag) or half-life (1.44 v0/Drag)?",
+   "layers": [
+    "CandyBits"
+   ],
+   "fallback": "size every mover under both models (U3.3)"
+  },
+  {
+   "id": "E11",
+   "question": "ZOffset units: studs toward the camera?",
+   "layers": [
+    "CandyBits",
+    "InkRing",
+    "JellyRing"
+   ],
+   "fallback": "Z >= the solid's reach toward the camera + margin (dice: 3.69)"
+  },
+  {
+   "id": "E13",
+   "question": "EmissionDirection frame: the attachment's axes or the parent's?",
+   "layers": [
+    "CandyBits"
+   ],
+   "fallback": "aim by turning the attachment"
+  },
+  {
+   "id": "E9",
+   "question": "OneShot fps = frames x TimeScale / Lifetime, FlipbookFramerate ignored?",
+   "layers": [
+    "InkRing",
+    "JellyRing"
+   ],
+   "fallback": "keep the library FlipbookFramerate"
+  },
+  {
+   "id": "S7.2",
+   "question": "Is a particle drawn 2 x Size wide (the working reading) or 1 x Size?",
+   "layers": [
+    "JellyRing"
+   ],
+   "fallback": "at 1 x the hero is half as wide: run the sim with --size-mult 1 and report what is left of it"
+  },
+  {
+   "id": "S7.4",
+   "question": "Does FlipbookFramerate 0 with FlipbookStartRandom hold one random cell per particle?",
+   "layers": [
+    "CandyBits"
+   ],
+   "fallback": "if the cells animate, point the role at single-image variants (one layer per pose)"
+  }
+ ],
+ "verify": {
+  "captureAngles": [
+   "sky (bright backdrop)",
+   "dark"
+  ],
+  "librarySheets": [
+   "no capture exists for the source units: capture before the skill ships (section 4.1)"
+  ],
+  "expectedBeats_ms": [
+   0
+  ],
+  "passThresholds": [
+   "U-rule checks of section 1 pass or are waived on every layer",
+   "U4.4: every layer drawn >= 10 studs has Br x peak opacity <= 2.2",
+   "white pixels within the U12.3 white budget for the tier",
+   "UI spacing rule: nothing touches the HUD (gap >= 12 px at 1080p)",
+   "budget.computed passes U12.2"
+  ]
+ },
+ "tiers": {},
+ "referenceTier": "Epic",
+ "palette": {
+  "Common": {
+   "hue": "#9AA3B8",
+   "dark": "#0B0820",
+   "accent": "#9AA3B8",
+   "emitScale": 1.0,
+   "sizeScale": 1.0
+  },
+  "Rare": {
+   "hue": "#4DA8FF",
+   "dark": "#0B0820",
+   "accent": "#4DA8FF",
+   "emitScale": 1.0,
+   "sizeScale": 1.0
+  },
+  "Epic": {
+   "hue": "#B07CFF",
+   "dark": "#231C57",
+   "accent": "#B07CFF",
+   "emitScale": 1.2,
+   "sizeScale": 1.1
+  },
+  "Legendary": {
+   "hue": "#FF9F1C",
+   "dark": "#5A3300",
+   "accent": "#FFE98A",
+   "emitScale": 1.5,
+   "sizeScale": 1.2
+  },
+  "Mythic": {
+   "hue": "#FF7AB6",
+   "dark": "#231C57",
+   "accent": "#FF5C9E",
+   "emitScale": 1.8,
+   "sizeScale": 1.3
+  },
+  "LegendaryShine": [
+   [
+    0,
+    "#FFE98A"
+   ],
+   [
+    0.5,
+    "#FFC93C"
+   ],
+   [
+    1,
+    "#FF9F1C"
+   ]
+  ],
+  "RarityMythic": [
+   [
+    0,
+    "#FF5C9E"
+   ],
+   [
+    0.25,
+    "#FFC93C"
+   ],
+   [
+    0.5,
+    "#8BE22B"
+   ],
+   [
+    0.75,
+    "#6FD3FF"
+   ],
+   [
+    1,
+    "#B07CFF"
+   ]
+  ],
+  "ink": "#0B0820"
+ },
+ "extra": {},
+ "provenance": {
+  "source": "templates/burst.pop/candy.json (the starter card), then fitted to the altar scene (worked-example.md)",
+  "recipe": "burst.pop",
+  "variant": "candy",
+  "chapter": "2.2",
+  "family": "burst",
+  "converted_by": "make_cards.py",
+  "fixes": [
+   "SugarSparks: v1 texture -> kit.sugar_streak",
+   "InkRing: twinOf JellyRing (inferred)",
+   "JellyRing: props.Transparency [[0, 0, 0], [1, 0, 0]] -> [[0, 1, 0], [0.1, 0, 0], [0.75, 0, 0], [1, 1, 0]] (U0.2)",
+   "InkRing: props.Transparency [[0, 0, 0], [1, 0, 0]] -> [[0, 1, 0], [0.1, 0, 0], [0.75, 0, 0], [1, 1, 0]] (U0.2)",
+   "SugarSparks: props.Rotation [0, 0] -> [0, 360] (U2.6)",
+   "SugarSparks: tiers ['Common', 'Rare', 'Epic', 'Legendary', 'Mythic'] -> ['Epic', 'Legendary', 'Mythic'] (T.TIER)",
+   "InkRing: tierProps.Rare.Size (peak) 4.05 -> 3.75 (U4.5)",
+   "CandyBits: texture.role 'kit.candy_bits' -> 'kit.sugar_dot' (G13)",
+   "CandyBits: props.Rotation [0, 360] -> [-15.0, 15.0] (U2.6b)",
+   "CandyBits: props.RotSpeed [-180, 180] -> [-15.0, 15.0] (U2.6b)",
+   "CandyBits: props.Flipbook* {'FlipbookLayout': 'Grid2x2', 'FlipbookMode': 'Loop', 'FlipbookFramerate': [0, 0], 'FlipbookStartRandom': True} -> {'FlipbookLayout': 'None', 'FlipbookMode': 'Loop', 'FlipbookFramerate': [0, 0], 'FlipbookStartRandom': True} (G13)"
+  ]
+ },
+ "solids": [
+  {
+   "name": "AltarDice",
+   "kind": "altar_dice",
+   "center": [
+    0,
+    0,
+    0
+   ],
+   "tag": "[M] ROLL-SPEC 5.1/5.3: the spinning 5-stud dice at the anchor"
+  }
+ ],
+ "fixes": [
+  {
+   "prop": "meta.focal",
+   "from": "InkRing",
+   "to": "JellyRing",
+   "rule": "U12.1",
+   "why": "the colour ring owns the silhouette (L1); its ink twin draws with it as one element"
+  },
+  {
+   "prop": "anchor / host.facing",
+   "from": "world anchor, host facing the anchor",
+   "to": "follow the dice, host facing the camera",
+   "rule": "U9.4",
+   "why": "the dice bobs and hops +1.2 studs at R: a world host is left behind; a host facing the anchor would spin with it"
+  },
+  {
+   "prop": "existing",
+   "from": null,
+   "to": "SparkleShell paused, DiceBurst replaced",
+   "rule": "X1",
+   "why": "the scene's own default-look emitters would play under this effect as a second effect"
+  }
+ ],
+ "existing": [
+  {
+   "name": "SparkleShell.Sparkles",
+   "status": "paused",
+   "rank": "ambient",
+   "note": "the altar idle sparkles (ROLL-SPEC 5.2): off from the press to R + 1,000 ms, so one effect plays"
+  },
+  {
+   "name": "DiceBurst",
+   "status": "replaced",
+   "rank": "hero",
+   "note": "ROLL-SPEC 5.2's default DiceBurst:Emit(25) at R is not fired when this effect plays"
+  }
+ ],
+ "derived": {
+  "note": "written by fxlint.py (S1.1 item 9); do not edit",
+  "drawn": {
+   "JellyRing": {
+    "sizePeak": 1.55,
+    "studs1x": 1.55,
+    "studs2x": 3.1,
+    "H1x": 0.31,
+    "H2x": 0.62
+   },
+   "InkRing": {
+    "sizePeak": 1.674,
+    "studs1x": 1.674,
+    "studs2x": 3.348,
+    "H1x": 0.335,
+    "H2x": 0.67
+   },
+   "CandyBits": {
+    "sizePeak": 0.46,
+    "studs1x": 0.46,
+    "studs2x": 0.92,
+    "H1x": 0.092,
+    "H2x": 0.184
+   },
+   "SugarGlints": {
+    "sizePeak": 0.55,
+    "studs1x": 0.55,
+    "studs2x": 1.1,
+    "H1x": 0.11,
+    "H2x": 0.22
+   }
+  },
+  "movers": {
+   "CandyBits": {
+    "reach_exp": 2.5,
+    "reach_half": 3.607,
+    "t90_exp": 0.443,
+    "t90_half": 0.639,
+    "lifetimeMax": 0.9
+   }
+  },
+  "planes": {},
+  "fps": {
+   "JellyRing": [
+    35.556,
+    35.556
+   ],
+   "InkRing": [
+    35.556,
+    35.556
+   ]
+  },
+  "hostRatio": {},
+  "zLadder": [
+   [
+    6.3,
+    "SugarGlints",
+    "glint"
+   ],
+   [
+    5.3,
+    "CandyBits",
+    "bits"
+   ],
+   [
+    4.4,
+    "JellyRing",
+    "body"
+   ],
+   [
+    4.3,
+    "InkRing",
+    "twin"
+   ]
+  ],
+  "emitTotals": {
+   "JellyRing": {
+    "perCopy": 1,
+    "instances": 1,
+    "total": 1
+   },
+   "InkRing": {
+    "perCopy": 1,
+    "instances": 1,
+    "total": 1
+   },
+   "CandyBits": {
+    "perCopy": 3,
+    "instances": 2,
+    "total": 6
+   },
+   "SugarGlints": {
+    "perCopy": 1,
+    "instances": 4,
+    "total": 4
+   }
+  }
+ }
+}
