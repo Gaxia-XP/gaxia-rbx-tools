@@ -1,0 +1,640 @@
+{
+ "schema": "gaxia.vfx.recipe/2",
+ "meta": {
+  "name": "mesh_slash_arc_candy",
+  "type": "mesh.slash_arc",
+  "variant": "candy",
+  "chapter": "2.7",
+  "family": "mesh",
+  "kind": "burst",
+  "style": "candy",
+  "job": "feedback",
+  "class": "feedback",
+  "focal": "SwooshCard",
+  "viewers": "all",
+  "event": {
+   "name": "Rolled",
+   "origin": "R"
+  },
+  "reduced_motion": "hero_only",
+  "tag": "[Choice]",
+  "use": "No Candy moment needs a slash today. Keep this card as the template for a future swoosh (for example the dice hop at R); if it is used it REPLACES a layer of the tier recipe (for example Legendary Stars), it never adds one [Choice: restraint]",
+  "about": "crescent slash made of coplanar mesh copies (core, white twin, larger dark and light outline copies), or a flat decal card",
+  "dim": false,
+  "momentRow": {
+   "source": "not in PROPS 5.2: tier-less (the lowest tier's caps apply, 6.7)"
+  }
+ },
+ "anchor": {
+  "kind": "world",
+  "ref": "altar.dice_centre",
+  "pos": [
+   -16.0,
+   10.81,
+   -8.0
+  ],
+  "tag": "[M] U9.4 altar anchor"
+ },
+ "camera": {
+  "name": "CameraRoll"
+ },
+ "host": {
+  "name": "FxHost",
+  "class": "Part",
+  "size": [
+   1.0,
+   1.0,
+   1.0
+  ],
+  "Transparency": 1,
+  "Anchored": true,
+  "CanCollide": false,
+  "CanQuery": false,
+  "CanTouch": false,
+  "Massless": true,
+  "CastShadow": false,
+  "Shape": "Block",
+  "where": "world position (-16, 10.81, -8); Anchored = the dice centre O + (0, 10.2, 0)",
+  "tag": "[Choice]",
+  "weld": "none: anchored in the world at `where`",
+  "cframe": {
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ]
+  },
+  "pos_tag": "[Choice] the host is the effect's origin (the anchor)",
+  "facing": "anchor"
+ },
+ "attachments": [
+  {
+   "name": "Anchor",
+   "parent": "FxHost",
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[Choice] identity: card plane = XZ",
+   "tag": "[Choice]",
+   "note": "card plane horizontal, arc wrapping the far half of the dice"
+  }
+ ],
+ "layers": [
+  {
+   "name": "SwooshCard",
+   "role": "swoosh card",
+   "class": "Part + Decal",
+   "parent": "Anchor",
+   "texture": {
+    "kind": "own cream crescent with an ink edge (one image upload, approval)",
+    "role": "kit.ribbon_swoosh.single"
+   },
+   "props": {
+    "Size": [
+     6,
+     0.05,
+     6
+    ],
+    "Material": "SmoothPlastic",
+    "Color": "#FFFFFF",
+    "Transparency": 0,
+    "CastShadow": false,
+    "Anchored": true,
+    "CanCollide": false,
+    "CanQuery": false,
+    "CanTouch": false
+   },
+   "attributes": {
+    "EmitDelay": 0.0,
+    "Duration": 0.28,
+    "Size": 1.0,
+    "Transparency": 1,
+    "CFrame": 0,
+    "Rotation": 90,
+    "TimeBeforeReset": 0
+   },
+   "fire": {
+    "mode": "tween"
+   },
+   "from": null,
+   "tag": "[Choice] (sweep 90 deg in 160 ms Quad Out, fade 120 ms); card Transparency 1, the Decal carries the art",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {
+    "studyRule": {
+     "host": "Part 6 x 0.05 x 6 (1.2 H), Transparency 1, CastShadow false"
+    }
+   },
+   "mesh": {
+    "class": "Part + Decal",
+    "meshKind": "Part 6 x 0.05 x 6, Transparency 1; Decal on Top and Bottom with our cream crescent (ink edge), Color3 (1, 1, 1)",
+    "size0": [
+     6,
+     0.05,
+     6
+    ],
+    "size1": [
+     6,
+     0.05,
+     6
+    ],
+    "cframe0": {
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "rot": [
+      0,
+      -45,
+      0
+     ]
+    },
+    "cframe1": {
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "rot": [
+      0,
+      45,
+      0
+     ]
+    },
+    "transparency0": 0,
+    "transparency1": 1,
+    "material": "SmoothPlastic",
+    "color": "#FFFFFF",
+    "castShadow": false,
+    "tweens": [
+     {
+      "prop": "Orientation",
+      "to": [
+       0,
+       45,
+       0
+      ],
+      "time": 0.16,
+      "easing": "Quad Out",
+      "delay": 0.0
+     },
+     {
+      "prop": "Decal.Transparency",
+      "to": 1,
+      "time": 0.12,
+      "easing": "Linear",
+      "delay": 0.16
+     }
+    ],
+    "reset": "destroy at 0.28 s",
+    "tag": "[Choice] (sweep 90 deg in 160 ms Quad Out, fade 120 ms); card Transparency 1, the Decal carries the art",
+    "decal": {
+     "faces": [
+      "Top",
+      "Bottom"
+     ],
+     "Color3": [
+      1,
+      1,
+      1
+     ],
+     "texture": "own cream crescent with an ink edge (to draw)"
+    },
+    "attributes": {
+     "EmitDelay": 0.0,
+     "Duration": 0.28,
+     "Size": 1.0,
+     "Transparency": 1,
+     "CFrame": 0,
+     "Rotation": 90,
+     "TimeBeforeReset": 0
+    }
+   },
+   "tiers": [
+    "all"
+   ],
+   "rank": "hero",
+   "fixes": [
+    {
+     "prop": "texture.role",
+     "from": "kit.ribbon_swoosh",
+     "to": "kit.ribbon_swoosh.single",
+     "rule": "G13",
+     "why": "G13: the kit's kit.ribbon_swoosh is a Grid4x4 sheet (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout: a Part + Decal showing one image takes the single-image variant"
+    }
+   ]
+  },
+  {
+   "name": "InkTwinCard",
+   "role": "ink twin card",
+   "class": "Part + Decal",
+   "parent": "Anchor",
+   "size_scale": 1.1,
+   "texture": {
+    "kind": "ink version of the same arc",
+    "role": "kit.ribbon_swoosh.single"
+   },
+   "props": {
+    "Size": [
+     6.6,
+     0.05,
+     6.6
+    ],
+    "Material": "SmoothPlastic",
+    "Color": "#FFFFFF",
+    "Transparency": 0,
+    "CastShadow": false,
+    "Anchored": true,
+    "CanCollide": false,
+    "CanQuery": false,
+    "CanTouch": false
+   },
+   "attributes": {
+    "EmitDelay": 0.0,
+    "Duration": 0.28,
+    "Size": 1.0,
+    "Transparency": 1,
+    "CFrame": 0.0,
+    "Rotation": 90,
+    "TimeBeforeReset": 0
+   },
+   "fire": {
+    "mode": "tween"
+   },
+   "from": null,
+   "tag": "[Choice]; [M] the FancySlashDark pattern (a dark twin card)",
+   "tags": {},
+   "choice": null,
+   "notes": [
+    "twinOf SwooshCard: inferred from the study's role text 'ink twin card' (same texture role)"
+   ],
+   "extra": {
+    "studyRule": {
+     "SizeOfCard": 1.1,
+     "below": "0.03 stud"
+    }
+   },
+   "mesh": {
+    "class": "Part + Decal",
+    "meshKind": "Part 6.6 x 0.05 x 6.6 (1.1 x the card), Transparency 1; Decal with the ink version of the same arc",
+    "size0": [
+     6.6,
+     0.05,
+     6.6
+    ],
+    "size1": [
+     6.6,
+     0.05,
+     6.6
+    ],
+    "cframe0": {
+     "pos": [
+      0,
+      -0.03,
+      0
+     ],
+     "rot": [
+      0,
+      -45,
+      0
+     ]
+    },
+    "cframe1": {
+     "pos": [
+      0,
+      -0.03,
+      0
+     ],
+     "rot": [
+      0,
+      45,
+      0
+     ]
+    },
+    "transparency0": 0,
+    "transparency1": 1,
+    "material": "SmoothPlastic",
+    "color": "#FFFFFF",
+    "castShadow": false,
+    "tweens": [
+     {
+      "prop": "Orientation",
+      "to": [
+       0,
+       45,
+       0
+      ],
+      "time": 0.16,
+      "easing": "Quad Out",
+      "delay": 0.0
+     },
+     {
+      "prop": "Decal.Transparency",
+      "to": 1,
+      "time": 0.12,
+      "easing": "Linear",
+      "delay": 0.16
+     }
+    ],
+    "reset": "destroy at 0.28 s",
+    "tag": "[Choice]; [M] the FancySlashDark pattern (a dark twin card)",
+    "decal": {
+     "faces": [
+      "Top",
+      "Bottom"
+     ],
+     "Color3": [
+      1,
+      1,
+      1
+     ],
+     "texture": "ink (#0B0820) version of the swoosh arc (to draw)"
+    },
+    "attributes": {
+     "EmitDelay": 0.0,
+     "Duration": 0.28,
+     "Size": 1.0,
+     "Transparency": 1,
+     "CFrame": 0.0,
+     "Rotation": 90,
+     "TimeBeforeReset": 0
+    }
+   },
+   "tiers": [
+    "all"
+   ],
+   "twinOf": "SwooshCard",
+   "fixes": [
+    {
+     "prop": "texture.role",
+     "from": "kit.ribbon_swoosh",
+     "to": "kit.ribbon_swoosh.single",
+     "rule": "G13",
+     "why": "G13: the kit's kit.ribbon_swoosh is a Grid4x4 sheet (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout: a Part + Decal showing one image takes the single-image variant"
+    }
+   ]
+  }
+ ],
+ "firing": {
+  "source": {
+   "sweep_deg": 90,
+   "sweep_ms": 160,
+   "easing": "Quad Out",
+   "fade_ms": 120,
+   "startsAt_ms_after_R": 0,
+   "tag": "Choice"
+  },
+  "contract": {
+   "steps": [
+    {
+     "t_ms": 0,
+     "layer": "*",
+     "action": "before the trigger: clone each mesh part at size0 / cframe0 / transparency0 under its anchor"
+    },
+    {
+     "t_ms": 0,
+     "layer": "SwooshCard",
+     "action": "tween Orientation -> [0, 45, 0] over 160 ms Quad Out"
+    },
+    {
+     "t_ms": 0,
+     "layer": "InkTwinCard",
+     "action": "tween Orientation -> [0, 45, 0] over 160 ms Quad Out"
+    },
+    {
+     "t_ms": 160,
+     "layer": "SwooshCard",
+     "action": "tween Decal.Transparency -> 1 over 120 ms Linear"
+    },
+    {
+     "t_ms": 160,
+     "layer": "InkTwinCard",
+     "action": "tween Decal.Transparency -> 1 over 120 ms Linear"
+    }
+   ],
+   "cleanup_ms": 380,
+   "preload": "FxPlayer.preload({ \"mesh_slash_arc_candy\" }) once at client start, before the first play (R4)"
+  }
+ },
+ "beats_ms": [
+  0,
+  160
+ ],
+ "budget": {
+  "computed": {
+   "Common": {
+    "layers": 1,
+    "burstParticles": 0.0,
+    "liveLoop": 0.0,
+    "cap": 12,
+    "layerMax": 2,
+    "which": "Common moment (U12.2)",
+    "pass": true
+   }
+  },
+  "rule": "U12.2 (candy); pro rows are library reference counts"
+ },
+ "scale": {
+  "referenceStuds": 6.6,
+  "reference": "the largest drawn layer: InkTwinCard at 6.6 studs (2 x peak Size, beam width or mesh size)",
+  "s": "s = target drawn width of InkTwinCard / 6.6",
+  "scaleBy_s": [
+   "Size keys",
+   "Speed",
+   "Acceleration",
+   "attachment and mesh offsets",
+   "mesh Size",
+   "beam Width0/Width1 and CurveSize"
+  ],
+  "fixed": [
+   "Lifetime",
+   "Drag",
+   "Rotation",
+   "RotSpeed",
+   "Rate",
+   "curve shapes (key times)",
+   "colour",
+   "LightEmission",
+   "Brightness"
+  ],
+  "note": "U4.3; a gameplay blast uses s = 0.25-0.35 of a showcase finisher (U4.2)"
+ },
+ "unknowns": [
+  {
+   "id": "E11",
+   "question": "ZOffset units",
+   "layers": [],
+   "fallback": "Z >= the solid's half-depth + 0.5 (dice: Z 3)"
+  }
+ ],
+ "verify": {
+  "captureAngles": [
+   "sky (bright backdrop)",
+   "dark"
+  ],
+  "librarySheets": [
+   "no capture exists for the source units: capture before the skill ships (section 4.1)"
+  ],
+  "expectedBeats_ms": [
+   0,
+   160
+  ],
+  "passThresholds": [
+   "U-rule checks of section 1 pass or are waived on every layer",
+   "U4.4: every layer drawn >= 10 studs has Br x peak opacity <= 2.2",
+   "white pixels within the U12.3 white budget for the tier",
+   "UI spacing rule: nothing touches the HUD (gap >= 12 px at 1080p)",
+   "budget.computed passes U12.2"
+  ]
+ },
+ "tiers": {},
+ "referenceTier": null,
+ "palette": {
+  "Common": {
+   "hue": "#9AA3B8",
+   "dark": "#0B0820",
+   "accent": "#9AA3B8",
+   "emitScale": 1.0,
+   "sizeScale": 1.0
+  },
+  "Rare": {
+   "hue": "#4DA8FF",
+   "dark": "#0B0820",
+   "accent": "#4DA8FF",
+   "emitScale": 1.0,
+   "sizeScale": 1.0
+  },
+  "Epic": {
+   "hue": "#B07CFF",
+   "dark": "#231C57",
+   "accent": "#B07CFF",
+   "emitScale": 1.2,
+   "sizeScale": 1.1
+  },
+  "Legendary": {
+   "hue": "#FF9F1C",
+   "dark": "#5A3300",
+   "accent": "#FFE98A",
+   "emitScale": 1.5,
+   "sizeScale": 1.2
+  },
+  "Mythic": {
+   "hue": "#FF7AB6",
+   "dark": "#231C57",
+   "accent": "#FF5C9E",
+   "emitScale": 1.8,
+   "sizeScale": 1.3
+  },
+  "LegendaryShine": [
+   [
+    0,
+    "#FFE98A"
+   ],
+   [
+    0.5,
+    "#FFC93C"
+   ],
+   [
+    1,
+    "#FF9F1C"
+   ]
+  ],
+  "RarityMythic": [
+   [
+    0,
+    "#FF5C9E"
+   ],
+   [
+    0.25,
+    "#FFC93C"
+   ],
+   [
+    0.5,
+    "#8BE22B"
+   ],
+   [
+    0.75,
+    "#6FD3FF"
+   ],
+   [
+    1,
+    "#B07CFF"
+   ]
+  ],
+  "ink": "#0B0820"
+ },
+ "extra": {
+  "name": "sugar_swoosh"
+ },
+ "provenance": {
+  "source": "refstudy/props/recipes_all.json",
+  "recipe": "mesh.slash_arc",
+  "variant": "candy",
+  "chapter": "2.7",
+  "family": "mesh",
+  "converted_by": "make_cards.py",
+  "fixes": [
+   "InkTwinCard: twinOf SwooshCard (inferred)",
+   "SwooshCard: texture.role 'kit.ribbon_swoosh' -> 'kit.ribbon_swoosh.single' (G13)",
+   "InkTwinCard: texture.role 'kit.ribbon_swoosh' -> 'kit.ribbon_swoosh.single' (G13)"
+  ]
+ },
+ "derived": {
+  "note": "written by fxlint.py (S1.1 item 9); do not edit",
+  "drawn": {
+   "SwooshCard": {
+    "size": [
+     6.0,
+     0.05,
+     6.0
+    ],
+    "H": 1.2
+   },
+   "InkTwinCard": {
+    "size": [
+     6.6,
+     0.05,
+     6.6
+    ],
+    "H": 1.32
+   }
+  },
+  "movers": {},
+  "planes": {},
+  "fps": {},
+  "hostRatio": {},
+  "zLadder": [],
+  "emitTotals": {}
+ }
+}

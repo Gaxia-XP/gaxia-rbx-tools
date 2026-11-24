@@ -1,0 +1,730 @@
+{
+ "schema": "gaxia.vfx.recipe/2",
+ "meta": {
+  "name": "red_b3_pet_aura",
+  "type": "body.pet_aura",
+  "kind": "loop",
+  "style": "candy",
+  "job": "ambience",
+  "class": "ambient",
+  "focal": null,
+  "viewers": "all",
+  "event": {
+   "name": "loop",
+   "origin": "loop"
+  },
+  "reduced_motion": "keep",
+  "tiers": [
+   "Epic"
+  ]
+ },
+ "anchor": {
+  "kind": "part",
+  "ref": "Pedestal.Top",
+  "tag": "[I] red: a stand-in pedestal"
+ },
+ "camera": {
+  "name": "altar_play",
+  "pos": [
+   0,
+   5.63,
+   21.78
+  ],
+  "lookAt": [
+   0,
+   0,
+   0
+  ],
+  "relative": true,
+  "fovDeg": 70,
+  "tag": "[I] red: the pet capture at a 14.5 deg pitch"
+ },
+ "host": {
+  "name": "AuraHost",
+  "class": "Part",
+  "size": [
+   0.2,
+   0.2,
+   0.2
+  ],
+  "cframe": {
+   "pos": [
+    0,
+    0.05,
+    0
+   ]
+  },
+  "facing": "anchor",
+  "Transparency": 1,
+  "Anchored": true,
+  "CanCollide": false,
+  "CanQuery": false,
+  "CanTouch": false,
+  "CastShadow": false,
+  "weld": "none",
+  "where": "the pedestal top centre",
+  "tag": "[I] red"
+ },
+ "parts": [
+  {
+   "name": "MotesL",
+   "class": "Part",
+   "size": [
+    0.2,
+    0.2,
+    0.2
+   ],
+   "cframe": {
+    "pos": [
+     -2.025,
+     0.15,
+     -0.025
+    ]
+   },
+   "facing": "anchor",
+   "Transparency": 1,
+   "Anchored": true,
+   "CanCollide": false,
+   "CanQuery": false,
+   "CanTouch": false,
+   "CastShadow": false,
+   "weld": "none",
+   "where": "left of the pet",
+   "tag": "[I] red"
+  },
+  {
+   "name": "MotesR",
+   "class": "Part",
+   "size": [
+    0.2,
+    0.2,
+    0.2
+   ],
+   "cframe": {
+    "pos": [
+     1.8,
+     0.15,
+     0.025
+    ]
+   },
+   "facing": "anchor",
+   "Transparency": 1,
+   "Anchored": true,
+   "CanCollide": false,
+   "CanQuery": false,
+   "CanTouch": false,
+   "CastShadow": false,
+   "weld": "none",
+   "where": "right of the pet",
+   "tag": "[I] red"
+  },
+  {
+   "name": "GlintHost",
+   "class": "Part",
+   "size": [
+    0.2,
+    0.2,
+    0.2
+   ],
+   "cframe": {
+    "pos": [
+     0,
+     2.5,
+     0.5
+    ]
+   },
+   "facing": "anchor",
+   "Transparency": 1,
+   "Anchored": true,
+   "CanCollide": false,
+   "CanQuery": false,
+   "CanTouch": false,
+   "CastShadow": false,
+   "weld": "none",
+   "where": "above the pet",
+   "tag": "[I] red"
+  }
+ ],
+ "attachments": [
+  {
+   "name": "PetFeet",
+   "parent": "AuraHost",
+   "pos": [
+    0,
+    0,
+    0
+   ],
+   "tag": "[I] red: no axes written"
+  }
+ ],
+ "layers": [
+  {
+   "name": "AuraRing",
+   "role": "aura ring",
+   "class": "ParticleEmitter",
+   "parent": "AuraHost",
+   "props": {
+    "Enabled": true,
+    "Rate": 0.5,
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "Speed": [
+     0.01,
+     0.01
+    ],
+    "SpreadAngle": [
+     0,
+     0
+    ],
+    "Drag": 0,
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "LockedToPart": false,
+    "TimeScale": 1,
+    "VelocityInheritance": 0,
+    "WindAffectsDrag": false,
+    "Orientation": "VelocityPerpendicular",
+    "Rotation": [
+     0,
+     360
+    ],
+    "RotSpeed": [
+     12,
+     12
+    ],
+    "Squash": [
+     [
+      0,
+      0
+     ],
+     [
+      1,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#FFFFFF"
+     ],
+     [
+      1,
+      "#FFFFFF"
+     ]
+    ],
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Brightness": 1,
+    "ZOffset": 0,
+    "FlipbookLayout": "None",
+    "Lifetime": [
+     3.2,
+     3.2
+    ],
+    "Size": [
+     [
+      0,
+      2.7,
+      0
+     ],
+     [
+      0.3,
+      3.45,
+      0
+     ],
+     [
+      0.65,
+      3.8,
+      0
+     ],
+     [
+      1,
+      3.95,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0.18,
+      0.4,
+      0
+     ],
+     [
+      0.5,
+      0.46,
+      0
+     ],
+     [
+      0.8,
+      0.76,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ]
+   },
+   "attributes": {},
+   "fire": {
+    "mode": "loop"
+   },
+   "texture": {
+    "role": "red.aura_ring",
+    "kind": "red: aura_ring.png",
+    "grid": "1x1",
+    "visibleFrac": 0.856
+   },
+   "tag": "[I] red b3"
+  },
+  {
+   "name": "SugarMotesL",
+   "role": "sugar motes",
+   "class": "ParticleEmitter",
+   "parent": "MotesL",
+   "props": {
+    "Enabled": true,
+    "Rate": 1.6,
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "Speed": [
+     0.8,
+     1.15
+    ],
+    "SpreadAngle": [
+     4,
+     4
+    ],
+    "Drag": 0.55,
+    "Acceleration": [
+     0,
+     0.15,
+     0
+    ],
+    "LockedToPart": false,
+    "TimeScale": 1,
+    "VelocityInheritance": 0,
+    "WindAffectsDrag": false,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     -25,
+     25
+    ],
+    "RotSpeed": [
+     -40,
+     40
+    ],
+    "Squash": [
+     [
+      0,
+      0
+     ],
+     [
+      1,
+      0
+     ]
+    ],
+    "Color": "#FFFFFF",
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Brightness": 1,
+    "ZOffset": 0,
+    "FlipbookLayout": "None",
+    "Lifetime": [
+     2.2,
+     2.8
+    ],
+    "Size": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0.14,
+      0.9,
+      0.12
+     ],
+     [
+      0.45,
+      0.76,
+      0.1
+     ],
+     [
+      0.8,
+      0.55,
+      0.08
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0.12,
+      0.42,
+      0
+     ],
+     [
+      0.7,
+      0.46,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ]
+   },
+   "attributes": {},
+   "fire": {
+    "mode": "loop"
+   },
+   "texture": {
+    "role": "red.sugar_mote",
+    "kind": "red: sugar_mote.png",
+    "grid": "1x1"
+   },
+   "tag": "[I] red b3"
+  },
+  {
+   "name": "SugarMotesR",
+   "role": "sugar motes",
+   "class": "ParticleEmitter",
+   "parent": "MotesR",
+   "props": {
+    "Enabled": true,
+    "Rate": 1.4,
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "Speed": [
+     0.8,
+     1.15
+    ],
+    "SpreadAngle": [
+     4,
+     4
+    ],
+    "Drag": 0.55,
+    "Acceleration": [
+     0,
+     0.15,
+     0
+    ],
+    "LockedToPart": false,
+    "TimeScale": 1,
+    "VelocityInheritance": 0,
+    "WindAffectsDrag": false,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     -25,
+     25
+    ],
+    "RotSpeed": [
+     -40,
+     40
+    ],
+    "Squash": [
+     [
+      0,
+      0
+     ],
+     [
+      1,
+      0
+     ]
+    ],
+    "Color": "#FFFFFF",
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Brightness": 1,
+    "ZOffset": 0,
+    "FlipbookLayout": "None",
+    "Lifetime": [
+     2.2,
+     2.8
+    ],
+    "Size": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0.14,
+      0.9,
+      0.12
+     ],
+     [
+      0.45,
+      0.76,
+      0.1
+     ],
+     [
+      0.8,
+      0.55,
+      0.08
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0.12,
+      0.42,
+      0
+     ],
+     [
+      0.7,
+      0.46,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ]
+   },
+   "attributes": {},
+   "fire": {
+    "mode": "loop"
+   },
+   "texture": {
+    "role": "red.sugar_mote",
+    "kind": "red: sugar_mote.png",
+    "grid": "1x1"
+   },
+   "tag": "[I] red b3"
+  },
+  {
+   "name": "IdleGlints",
+   "role": "idle glints",
+   "class": "ParticleEmitter",
+   "parent": "GlintHost",
+   "props": {
+    "Enabled": true,
+    "Rate": 0,
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Front",
+    "Speed": [
+     0,
+     0
+    ],
+    "SpreadAngle": [
+     0,
+     0
+    ],
+    "Drag": 0,
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "LockedToPart": false,
+    "TimeScale": 1,
+    "VelocityInheritance": 0,
+    "WindAffectsDrag": false,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     -15,
+     15
+    ],
+    "RotSpeed": [
+     -20,
+     20
+    ],
+    "Squash": [
+     [
+      0,
+      0
+     ],
+     [
+      1,
+      0
+     ]
+    ],
+    "Color": "#FFFFFF",
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Brightness": 1,
+    "ZOffset": 0,
+    "FlipbookLayout": "None",
+    "Lifetime": [
+     1.8,
+     2.2
+    ],
+    "Size": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0.1,
+      1.85,
+      0
+     ],
+     [
+      0.22,
+      1.5,
+      0
+     ],
+     [
+      0.7,
+      1.38,
+      0
+     ],
+     [
+      0.88,
+      0.9,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0.07,
+      0.4,
+      0
+     ],
+     [
+      0.78,
+      0.4,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ]
+   },
+   "attributes": {},
+   "fire": {
+    "mode": "burst"
+   },
+   "texture": {
+    "role": "red.idle_glint",
+    "kind": "red: idle_glint.png",
+    "grid": "1x1"
+   },
+   "tag": "[I] red b3"
+  }
+ ],
+ "firing": {
+  "contract": {
+   "steps": [
+    {
+     "t_ms": 0,
+     "layer": "*",
+     "action": "before the trigger: the template ships every emitter, beam, trail and light Enabled false (the editor preview is off); FxPlayer clones it and never enables a burst layer"
+    },
+    {
+     "t_ms": 0,
+     "layer": "AuraRing",
+     "action": "Enabled = true while the pet is out"
+    },
+    {
+     "t_ms": 0,
+     "layer": "SugarMotesL",
+     "action": "Enabled = true while the pet is out"
+    },
+    {
+     "t_ms": 0,
+     "layer": "SugarMotesR",
+     "action": "Enabled = true while the pet is out"
+    },
+    {
+     "t_ms": 1000,
+     "layer": "IdleGlints",
+     "action": "every 1.0 s: GlintHost.CFrame = the next slot; Emit(1)"
+    }
+   ],
+   "cleanup_ms": 3000
+  }
+ },
+ "scale": {
+  "referenceStuds": 5,
+  "reference": "the 5-stud altar dice",
+  "s": 1
+ },
+ "unknowns": [],
+ "verify": {
+  "librarySheets": [
+   "none: the baseline run had no library study"
+  ]
+ },
+ "existing": [
+  {
+   "name": "twinkle_ambience",
+   "status": "kept",
+   "rank": "ambient",
+   "recipe": "gaxia-ui/design/presets/candy-night/vfx/recipes/twinkle_ambience.json",
+   "note": "[I] red: the v1 altar twinkles stay on"
+  }
+ ],
+ "keepouts": [
+  {
+   "name": "pedestal_top",
+   "kind": "disc",
+   "center": [
+    0,
+    0,
+    0
+   ],
+   "radius": 1.98,
+   "contain": true,
+   "layers": [
+    "AuraRing"
+   ],
+   "tag": "[I] the 1.98-stud cream top"
+  }
+ ]
+}

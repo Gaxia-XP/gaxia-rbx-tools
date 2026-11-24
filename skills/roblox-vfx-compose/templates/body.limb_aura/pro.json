@@ -1,0 +1,1235 @@
+{
+ "schema": "gaxia.vfx.recipe/2",
+ "meta": {
+  "name": "body_limb_aura_pro",
+  "type": "body.limb_aura",
+  "variant": "pro",
+  "chapter": "2.8",
+  "family": "body loop",
+  "kind": "loop",
+  "style": "pro",
+  "job": "ambience",
+  "class": "ambient",
+  "focal": "AuraLight",
+  "viewers": "all",
+  "event": {
+   "name": "loop",
+   "origin": "loop"
+  },
+  "reduced_motion": "keep",
+  "tag": "[M]",
+  "use": "",
+  "about": "Character aura drawn from every body part: a light wisp layer and a dark twin on each part, tiny motes in front, one soft glow behind the torso."
+ },
+ "anchor": {
+  "kind": "character",
+  "ref": "character.HumanoidRootPart",
+  "note": "character: centre at HumanoidRootPart + (0, 0, 0); HRP centre 3 studs above the ground",
+  "tag": "[M] R6 rig part (FxPlayer opts.bind)"
+ },
+ "camera": {
+  "name": "booth_wide"
+ },
+ "host": {
+  "name": "HumanoidRootPart",
+  "class": "Part",
+  "size": [
+   2,
+   2,
+   1
+  ],
+  "where": "character: centre at HumanoidRootPart + (0, 0, 0); HRP centre 3 studs above the ground",
+  "tag": "[M] R6 rig (p02u0094, p07u0010)",
+  "weld": "none: the layers go on this existing part and move with it",
+  "existing": true,
+  "cframe": {
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ]
+  },
+  "pos_tag": "[Choice] the host is the effect's origin (the anchor)",
+  "facing": "anchor"
+ },
+ "parts": [
+  {
+   "name": "Head",
+   "class": "Part",
+   "size": [
+    2,
+    1,
+    1
+   ],
+   "where": "character: centre at HumanoidRootPart + (0, 1.5, 0); HRP centre 3 studs above the ground",
+   "tag": "[M] R6 rig (p02u0094, p07u0010)",
+   "weld": "none: the layers go on this existing part and move with it",
+   "existing": true,
+   "cframe": {
+    "pos": [
+     0.0,
+     1.5,
+     0.0
+    ],
+    "rot": [
+     0,
+     0,
+     0
+    ]
+   },
+   "pos_tag": "[M] R6 rig offset",
+   "facing": "anchor"
+  },
+  {
+   "name": "Torso",
+   "class": "Part",
+   "size": [
+    2,
+    2,
+    1
+   ],
+   "where": "character: centre at HumanoidRootPart + (0, 0, 0); HRP centre 3 studs above the ground",
+   "tag": "[M] R6 rig (p02u0094, p07u0010)",
+   "weld": "none: the layers go on this existing part and move with it",
+   "existing": true,
+   "cframe": {
+    "pos": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "rot": [
+     0,
+     0,
+     0
+    ]
+   },
+   "pos_tag": "[M] R6 rig offset",
+   "facing": "anchor"
+  },
+  {
+   "name": "Left Arm",
+   "class": "Part",
+   "size": [
+    1,
+    2,
+    1
+   ],
+   "where": "character: centre at HumanoidRootPart + (-1.5, 0, 0); HRP centre 3 studs above the ground",
+   "tag": "[M] R6 rig (p02u0094, p07u0010)",
+   "weld": "none: the layers go on this existing part and move with it",
+   "existing": true,
+   "cframe": {
+    "pos": [
+     -1.5,
+     0.0,
+     0.0
+    ],
+    "rot": [
+     0,
+     0,
+     0
+    ]
+   },
+   "pos_tag": "[M] R6 rig offset",
+   "facing": "anchor"
+  },
+  {
+   "name": "Right Arm",
+   "class": "Part",
+   "size": [
+    1,
+    2,
+    1
+   ],
+   "where": "character: centre at HumanoidRootPart + (1.5, 0, 0); HRP centre 3 studs above the ground",
+   "tag": "[M] R6 rig (p02u0094, p07u0010)",
+   "weld": "none: the layers go on this existing part and move with it",
+   "existing": true,
+   "cframe": {
+    "pos": [
+     1.5,
+     0.0,
+     0.0
+    ],
+    "rot": [
+     0,
+     0,
+     0
+    ]
+   },
+   "pos_tag": "[M] R6 rig offset",
+   "facing": "anchor"
+  },
+  {
+   "name": "Left Leg",
+   "class": "Part",
+   "size": [
+    1,
+    2,
+    1
+   ],
+   "where": "character: centre at HumanoidRootPart + (-0.5, -2, 0); HRP centre 3 studs above the ground",
+   "tag": "[M] R6 rig (p02u0094, p07u0010)",
+   "weld": "none: the layers go on this existing part and move with it",
+   "existing": true,
+   "cframe": {
+    "pos": [
+     -0.5,
+     -2.0,
+     0.0
+    ],
+    "rot": [
+     0,
+     0,
+     0
+    ]
+   },
+   "pos_tag": "[M] R6 rig offset",
+   "facing": "anchor"
+  },
+  {
+   "name": "Right Leg",
+   "class": "Part",
+   "size": [
+    1,
+    2,
+    1
+   ],
+   "where": "character: centre at HumanoidRootPart + (0.5, -2, 0); HRP centre 3 studs above the ground",
+   "tag": "[M] R6 rig (p02u0094, p07u0010)",
+   "weld": "none: the layers go on this existing part and move with it",
+   "existing": true,
+   "cframe": {
+    "pos": [
+     0.5,
+     -2.0,
+     0.0
+    ],
+    "rot": [
+     0,
+     0,
+     0
+    ]
+   },
+   "pos_tag": "[M] R6 rig offset",
+   "facing": "anchor"
+  }
+ ],
+ "attachments": [
+  {
+   "name": "TorsoMain",
+   "parent": "Torso",
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[needs Studio read] fallback: identity (Axis +X, SecondaryAxis +Y; Front -Z, Up +Y)",
+   "tag": "[M] p07u0010 Torso/Main"
+  }
+ ],
+ "layers": [
+  {
+   "name": "AuraLight",
+   "role": "body",
+   "class": "ParticleEmitter",
+   "copies": 1,
+   "parent": [
+    "Head",
+    "Torso",
+    "Left Arm",
+    "Right Arm",
+    "Left Leg",
+    "Right Leg"
+   ],
+   "texture": {
+    "kind": "8x8 OneShot soft billowing wisp, empty cell edges, white",
+    "grid": "Grid8x8",
+    "frames": 64,
+    "mode": "OneShot",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 1: additive: draw it white-to-grey on black-transparent, the tint comes from Color",
+    "toDraw": true,
+    "role": "kit.x.floss_wisp"
+   },
+   "props": {
+    "FlipbookLayout": "Grid8x8",
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     1,
+     1
+    ],
+    "Rate": 11,
+    "Speed": [
+     0,
+     1
+    ],
+    "SpreadAngle": {
+     "x": 5,
+     "y": 5
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 5,
+    "Size": [
+     [
+      0,
+      0.313,
+      0
+     ],
+     [
+      1,
+      1.438,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0.486,
+      0,
+      0
+     ],
+     [
+      0.605,
+      0,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#FFFFFF"
+     ],
+     [
+      1,
+      "#FFFFFF"
+     ]
+    ],
+    "LightEmission": 1,
+    "LightInfluence": 0,
+    "Brightness": 10,
+    "ZOffset": -1,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     -360,
+     360
+    ],
+    "RotSpeed": [
+     -30,
+     30
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "InAndOut",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "LockedToPart": true,
+    "VelocityInheritance": 0,
+    "TimeScale": 0.6,
+    "WindAffectsDrag": false,
+    "Enabled": true
+   },
+   "attributes": {},
+   "fire": {
+    "mode": "loop"
+   },
+   "placement": {},
+   "from": "p07u0010 Head/Aura2",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {},
+   "basis": "copy",
+   "src": [
+    {
+     "unit": "p07u0010",
+     "path": "Head/Aura2",
+     "props": "all"
+    }
+   ],
+   "changed": [
+    {
+     "prop": "texture.role",
+     "library": "kit.floss_boil",
+     "recipe": "kit.x.floss_wisp",
+     "kind": "kit",
+     "why": "G13: the kit's kit.floss_boil is a Grid4x4 sheet (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout: the texture note asks for another shape ('8x8 OneShot soft billowing wisp, empty cell edges, white'), a role the kit lacks, drawn new at the layer's layout"
+    }
+   ],
+   "fixes": [
+    {
+     "prop": "copies",
+     "from": 6,
+     "to": 1,
+     "rule": "G3",
+     "why": "the study's copies counts every instance; the schema's copies is per parent (instances = parents x copies)"
+    },
+    {
+     "prop": "texture.role",
+     "from": "kit.floss_boil",
+     "to": "kit.x.floss_wisp",
+     "rule": "G13",
+     "why": "G13: the kit's kit.floss_boil is a Grid4x4 sheet (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout: the texture note asks for another shape ('8x8 OneShot soft billowing wisp, empty cell edges, white'), a role the kit lacks, drawn new at the layer's layout"
+    }
+   ],
+   "rank": "hero"
+  },
+  {
+   "name": "AuraDark",
+   "role": "dark_twin",
+   "class": "ParticleEmitter",
+   "copies": 1,
+   "parent": [
+    "Head",
+    "Torso",
+    "Left Arm",
+    "Right Arm",
+    "Left Leg",
+    "Right Leg"
+   ],
+   "texture": {
+    "kind": "same wisp texture as AuraLight",
+    "grid": "Grid8x8",
+    "frames": 64,
+    "mode": "OneShot",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0.6: additive: draw it white-to-grey on black-transparent, the tint comes from Color",
+    "toDraw": true,
+    "role": "kit.x.floss_wisp"
+   },
+   "props": {
+    "FlipbookLayout": "Grid8x8",
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     1,
+     1
+    ],
+    "Rate": 20,
+    "Speed": [
+     0,
+     2
+    ],
+    "SpreadAngle": {
+     "x": 5,
+     "y": 5
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 5,
+    "Size": [
+     [
+      0,
+      0.313,
+      0
+     ],
+     [
+      1,
+      1.062,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0.486,
+      0,
+      0
+     ],
+     [
+      0.615,
+      0,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#0B0820"
+     ],
+     [
+      1,
+      "#0B0820"
+     ]
+    ],
+    "LightEmission": 0.6,
+    "LightInfluence": 0,
+    "Brightness": 10,
+    "ZOffset": -1.05,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     -360,
+     360
+    ],
+    "RotSpeed": [
+     -30,
+     30
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "InAndOut",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "LockedToPart": true,
+    "VelocityInheritance": 0,
+    "TimeScale": 0.6,
+    "WindAffectsDrag": false,
+    "Enabled": true
+   },
+   "attributes": {},
+   "fire": {
+    "mode": "loop"
+   },
+   "placement": {},
+   "from": "p07u0010 Head/Aura1",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [
+    "Yona's twin is a dark CORE (smaller than the light, 0.74x). Love Aura and Ball use a dark OUTLINE instead: the twin 1.25-1.33x the light and 0.1-0.2 ZOffset further back [M].",
+    "twinOf AuraLight: inferred from the study's role text 'dark_twin' (name stem)"
+   ],
+   "extra": {},
+   "basis": "copy",
+   "src": [
+    {
+     "unit": "p07u0010",
+     "path": "Head/Aura1",
+     "props": "all"
+    }
+   ],
+   "changed": [
+    {
+     "prop": "texture.role",
+     "library": "kit.floss_boil",
+     "recipe": "kit.x.floss_wisp",
+     "kind": "kit",
+     "why": "G13: the kit's kit.floss_boil is a Grid4x4 sheet (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout: the texture note asks for another shape ('same wisp texture as AuraLight'), a role the kit lacks, drawn new at the layer's layout"
+    }
+   ],
+   "fixes": [
+    {
+     "prop": "copies",
+     "from": 6,
+     "to": 1,
+     "rule": "G3",
+     "why": "the study's copies counts every instance; the schema's copies is per parent (instances = parents x copies)"
+    },
+    {
+     "prop": "texture.role",
+     "from": "kit.floss_boil",
+     "to": "kit.x.floss_wisp",
+     "rule": "G13",
+     "why": "G13: the kit's kit.floss_boil is a Grid4x4 sheet (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout: the texture note asks for another shape ('same wisp texture as AuraLight'), a role the kit lacks, drawn new at the layer's layout"
+    }
+   ],
+   "twinOf": "AuraLight"
+  },
+  {
+   "name": "Embers",
+   "role": "mote",
+   "class": "ParticleEmitter",
+   "copies": 1,
+   "parent": [
+    "Head",
+    "Torso",
+    "Left Arm",
+    "Right Arm",
+    "Left Leg",
+    "Right Leg"
+   ],
+   "texture": {
+    "kind": "tiny soft dot",
+    "grid": "single image",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 1: additive: draw it white-to-grey on black-transparent, the tint comes from Color",
+    "toDraw": true,
+    "role": "kit.sugar_dot"
+   },
+   "props": {
+    "FlipbookLayout": "None",
+    "FlipbookMode": "Loop",
+    "FlipbookFramerate": [
+     16,
+     16
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     0.45,
+     0.9
+    ],
+    "Rate": 92,
+    "Speed": [
+     0.001,
+     0.001
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 0
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 5,
+    "Size": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0.508,
+      0.05,
+      0.05
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      -0.1,
+      0
+     ],
+     [
+      1,
+      -0.1,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#FFFFFF"
+     ],
+     [
+      1,
+      "#FFFFFF"
+     ]
+    ],
+    "LightEmission": 1,
+    "LightInfluence": 0,
+    "Brightness": 3,
+    "ZOffset": 4,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     0,
+     0
+    ],
+    "RotSpeed": [
+     0,
+     0
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Bottom",
+    "LockedToPart": true,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": false
+   },
+   "attributes": {
+    "EmitDelay": 0,
+    "EmitCount": 25
+   },
+   "fire": {
+    "mode": "burst"
+   },
+   "placement": {},
+   "from": "p07u0010 Head/Embers1",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {},
+   "basis": "copy",
+   "src": [
+    {
+     "unit": "p07u0010",
+     "path": "Head/Embers1",
+     "props": "all"
+    }
+   ],
+   "changed": [
+    {
+     "prop": "Enabled",
+     "library": true,
+     "recipe": false,
+     "kind": "runtime",
+     "why": "U10.2: the library ships this burst layer Enabled (an editor preview); the runtime keeps it off and calls :Emit(EmitCount)"
+    }
+   ],
+   "fixes": [
+    {
+     "prop": "copies",
+     "from": 6,
+     "to": 1,
+     "rule": "G3",
+     "why": "the study's copies counts every instance; the schema's copies is per parent (instances = parents x copies)"
+    }
+   ]
+  },
+  {
+   "name": "BackGlow",
+   "role": "back_glow",
+   "class": "ParticleEmitter",
+   "copies": 1,
+   "parent": "TorsoMain",
+   "texture": {
+    "kind": "soft radial glow disc",
+    "grid": "single image",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0.6: additive: draw it white-to-grey on black-transparent, the tint comes from Color",
+    "toDraw": true,
+    "role": "kit.soft_halo"
+   },
+   "props": {
+    "FlipbookLayout": "None",
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     1.3,
+     1.3
+    ],
+    "Rate": 2,
+    "Speed": [
+     0.001,
+     0.001
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 0
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 0,
+    "Size": [
+     [
+      0,
+      4.5,
+      0
+     ],
+     [
+      1,
+      4.5,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0.499,
+      0.736,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#FFFFFF"
+     ],
+     [
+      1,
+      "#FFFFFF"
+     ]
+    ],
+    "LightEmission": 0.6,
+    "LightInfluence": 0,
+    "Brightness": 5,
+    "ZOffset": -1,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     -360,
+     360
+    ],
+    "RotSpeed": [
+     0,
+     0
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Front",
+    "LockedToPart": true,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": false
+   },
+   "attributes": {
+    "EmitDelay": 0.1,
+    "EmitCount": 2
+   },
+   "fire": {
+    "mode": "burst"
+   },
+   "placement": {},
+   "from": "p07u0010 Torso/Main/Light",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {},
+   "basis": "copy",
+   "src": [
+    {
+     "unit": "p07u0010",
+     "path": "Torso/Main/Light",
+     "props": "all"
+    }
+   ],
+   "changed": [
+    {
+     "prop": "Enabled",
+     "library": true,
+     "recipe": false,
+     "kind": "runtime",
+     "why": "U10.2: the library ships this burst layer Enabled (an editor preview); the runtime keeps it off and calls :Emit(EmitCount)"
+    }
+   ]
+  }
+ ],
+ "firing": {
+  "source": {
+   "loop": [
+    "AuraLight",
+    "AuraDark",
+    "Embers",
+    "BackGlow"
+   ],
+   "on_apply": [
+    {
+     "t_ms": 0,
+     "emit": {
+      "Embers": 25
+     }
+    },
+    {
+     "t_ms": 100,
+     "emit": {
+      "BackGlow": 2
+     }
+    }
+   ],
+   "tag": "[M] EmitCount/EmitDelay attributes; the script reads them when the aura is applied"
+  },
+  "contract": {
+   "steps": [
+    {
+     "t_ms": 0,
+     "layer": "*",
+     "action": "before the trigger: set Enabled = false on every burst layer (U10.2)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "AuraLight",
+     "action": "Enabled = true (loop, Rate 11)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "AuraDark",
+     "action": "Enabled = true (loop, Rate 20)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "Embers",
+     "action": "Emit(25)"
+    },
+    {
+     "t_ms": 100,
+     "layer": "BackGlow",
+     "action": "Emit(2)"
+    }
+   ],
+   "cleanup_ms": 1500,
+   "loop": {
+    "layers": [
+     "AuraLight",
+     "AuraDark"
+    ],
+    "start": "Enabled = true when the state begins (after the preview switch-off)",
+    "stop": "Enabled = false when the state ends; destroy or reset the host 1100 ms later (the longest loop Lifetime + 100 ms)"
+   }
+  }
+ },
+ "beats_ms": [
+  0,
+  100
+ ],
+ "budget": {
+  "firstStudy": {
+   "budget_live": 561.2
+  },
+  "firstStudyNote": "the first study's hand counts; `computed` replaces them (critic P2-4)",
+  "computed": {
+   "all": {
+    "layers": 4,
+    "burstParticles": 152,
+    "liveLoop": 186.0
+   }
+  },
+  "rule": "U12.2 (candy); pro rows are library reference counts"
+ },
+ "scale": {
+  "referenceStuds": 5.0,
+  "reference": "the R6 character (H = 5 studs); the largest layer, BackGlow, draws 9.0 studs",
+  "s": "s = target character height / 5",
+  "scaleBy_s": [
+   "Size keys",
+   "Speed",
+   "Acceleration",
+   "attachment and mesh offsets",
+   "mesh Size",
+   "beam Width0/Width1 and CurveSize"
+  ],
+  "fixed": [
+   "Lifetime",
+   "Drag",
+   "Rotation",
+   "RotSpeed",
+   "Rate",
+   "curve shapes (key times)",
+   "colour",
+   "LightEmission",
+   "Brightness"
+  ],
+  "note": "U4.3; a gameplay blast uses s = 0.25-0.35 of a showcase finisher (U4.2)"
+ },
+ "unknowns": [
+  {
+   "id": "E1",
+   "question": "Drag model",
+   "layers": [
+    "AuraDark",
+    "AuraLight",
+    "Embers"
+   ],
+   "fallback": "size every mover under both models (U3.3)"
+  },
+  {
+   "id": "E5",
+   "question": "Squash axis and scale",
+   "layers": [
+    "Embers"
+   ],
+   "fallback": "keep the library keys"
+  },
+  {
+   "id": "E8",
+   "question": "TimeScale and Rate",
+   "layers": [
+    "AuraDark",
+    "AuraLight"
+   ],
+   "fallback": "treat TimeScale as slowing motion and life only"
+  },
+  {
+   "id": "E9",
+   "question": "OneShot fps",
+   "layers": [
+    "AuraDark",
+    "AuraLight"
+   ],
+   "fallback": "keep the library FlipbookFramerate; fps = frames x TimeScale / Lifetime"
+  },
+  {
+   "id": "E13",
+   "question": "EmissionDirection frame",
+   "layers": [
+    "BackGlow",
+    "Embers"
+   ],
+   "fallback": "aim by turning the attachment"
+  }
+ ],
+ "verify": {
+  "captureAngles": [
+   "sky (bright backdrop)",
+   "dark",
+   "as-placed on a character"
+  ],
+  "librarySheets": [
+   "booth/pack07_yona-vfx-pack/p07u0010_aura_sheet.png",
+   "booth/pack07_yona-vfx-pack/p07u0010_aura_sky_sheet.png",
+   "booth/pack07_yona-vfx-pack/p07u0010_aura_asplaced_sheet.png"
+  ],
+  "expectedBeats_ms": [
+   0,
+   100
+  ],
+  "passThresholds": [
+   "U-rule checks of section 1 pass or are waived on every layer",
+   "U4.4: every layer drawn >= 10 studs has Br x peak opacity <= 2.2",
+   "body cover <= 5% of the character's pixels on the as-placed capture (U5.4)"
+  ]
+ },
+ "tiers": {},
+ "placementNotes": [
+  "AuraLight, AuraDark and Embers are parented to each of the 6 body Parts (one emitter per part; the Box volume = the part) [M]"
+ ],
+ "extra": {
+  "base_units": [
+   "Yona VFX Pack/Player-VFX/Aura (p07u0010)",
+   "VFX2/Auras/Fire-Aura-01 (p02u0092)",
+   "Love Vfx Pack/Love Aura (p26u0003, outline twin)"
+  ],
+  "zorder": "Embers +4 > AuraLight -1 = BackGlow -1 > AuraDark -1.05 (body parts sit at 0: the wisps draw behind the body) [M]",
+  "alt_minimal": "Fire-Aura-01: one layer per part only, Grid4x4 OneShot, Life 1, Rate 20, Size 1.1 constant, T 1->0@0.5->1, LE 0.5, Br 2, Z -2 head/torso and -1 limbs, Locked true: 120 live [M]"
+ },
+ "provenance": {
+  "source": "refstudy/props/recipes_all.json",
+  "recipe": "body.limb_aura",
+  "variant": "pro",
+  "chapter": "2.8",
+  "family": "body loop",
+  "converted_by": "make_cards.py",
+  "fixes": [
+   "AuraLight: copies 6 -> 1 per parent",
+   "AuraDark: copies 6 -> 1 per parent",
+   "Embers: copies 6 -> 1 per parent",
+   "AuraDark: twinOf AuraLight (inferred)",
+   "colours #000000 -> #0B0820 (our ink, never pure black)",
+   "AuraLight: texture.role 'kit.floss_boil' -> 'kit.x.floss_wisp' (G13)",
+   "AuraDark: texture.role 'kit.floss_boil' -> 'kit.x.floss_wisp' (G13)"
+  ]
+ },
+ "derived": {
+  "note": "written by fxlint.py (S1.1 item 9); do not edit",
+  "drawn": {
+   "AuraLight": {
+    "sizePeak": 1.438,
+    "studs1x": 1.438,
+    "studs2x": 2.876,
+    "H1x": 0.288,
+    "H2x": 0.575
+   },
+   "AuraDark": {
+    "sizePeak": 1.062,
+    "studs1x": 1.062,
+    "studs2x": 2.124,
+    "H1x": 0.212,
+    "H2x": 0.425
+   },
+   "Embers": {
+    "sizePeak": 0.05,
+    "studs1x": 0.05,
+    "studs2x": 0.1,
+    "H1x": 0.01,
+    "H2x": 0.02
+   },
+   "BackGlow": {
+    "sizePeak": 4.5,
+    "studs1x": 4.5,
+    "studs2x": 9.0,
+    "H1x": 0.9,
+    "H2x": 1.8
+   }
+  },
+  "movers": {
+   "AuraLight": {
+    "reach_exp": 0.2,
+    "reach_half": 0.289,
+    "t90_exp": 0.461,
+    "t90_half": 0.664,
+    "lifetimeMax": 1.0
+   },
+   "AuraDark": {
+    "reach_exp": 0.4,
+    "reach_half": 0.577,
+    "t90_exp": 0.461,
+    "t90_half": 0.664,
+    "lifetimeMax": 1.0
+   }
+  },
+  "planes": {},
+  "fps": {
+   "AuraLight": [
+    38.4,
+    38.4
+   ],
+   "AuraDark": [
+    38.4,
+    38.4
+   ]
+  },
+  "hostRatio": {
+   "AuraLight": 0.695,
+   "AuraDark": 0.942,
+   "Embers": 20.0
+  },
+  "zLadder": [
+   [
+    4.0,
+    "Embers",
+    "mote"
+   ],
+   [
+    -1.0,
+    "AuraLight",
+    "body"
+   ],
+   [
+    -1.0,
+    "BackGlow",
+    "glow"
+   ],
+   [
+    -1.05,
+    "AuraDark",
+    "twin"
+   ]
+  ],
+  "emitTotals": {
+   "Embers": {
+    "perCopy": 25,
+    "instances": 6,
+    "total": 150
+   },
+   "BackGlow": {
+    "perCopy": 2,
+    "instances": 1,
+    "total": 2
+   }
+  }
+ }
+}

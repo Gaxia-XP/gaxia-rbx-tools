@@ -211,6 +211,7 @@ Classic builds also set defaults (explicit props win): no border on any GuiObjec
 2. `ui inspect` shows the layout as text (absolute sizes, styled colors, tags, `::` helpers): cheaper than a screenshot for checking alignment.
 3. `view screenshot` once per screen, compared side by side with the approved reference (`design show`).
 4. `look_by_eye` in the lint result lists what numbers can't show (hover and press colors, transitions, shadows, VR in Play mode). Ask the user to check those.
+5. Real devices (notch, top bar, portrait, console overscan, a GUI built at runtime): `references/device-testing.md`, after `ui lint` is clean.
 
 ## 13. Done checklist
 

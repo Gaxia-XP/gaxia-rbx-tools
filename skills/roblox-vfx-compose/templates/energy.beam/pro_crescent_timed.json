@@ -1,0 +1,752 @@
+{
+ "schema": "gaxia.vfx.recipe/2",
+ "meta": {
+  "name": "energy_beam_pro_crescent_timed",
+  "type": "energy.beam",
+  "variant": "pro_crescent_timed",
+  "chapter": "2.15",
+  "family": "energy",
+  "kind": "loop",
+  "style": "pro",
+  "job": "feedback",
+  "class": "feedback",
+  "focal": "ArcThin",
+  "viewers": "all",
+  "event": {
+   "name": "loop",
+   "origin": "loop"
+  },
+  "reduced_motion": "hero_only",
+  "tag": "[M]",
+  "use": "set 2 of Slash VFX: the only script-timed beams in the library (EndDelay 0.08-0.25)",
+  "about": "beam (column / tether / ring)"
+ },
+ "anchor": {
+  "kind": "part",
+  "ref": "Slash",
+  "note": "the blade-shaped host at the swing; long axis (Y) along the slash chord [I]",
+  "tag": "[I] from the host where"
+ },
+ "camera": {
+  "name": "booth_wide"
+ },
+ "host": {
+  "name": "Slash",
+  "class": "Part",
+  "size": [
+   1.37,
+   13.631,
+   1.37
+  ],
+  "Transparency": 1,
+  "Anchored": true,
+  "CanCollide": false,
+  "CanQuery": false,
+  "CanTouch": false,
+  "Massless": true,
+  "CastShadow": false,
+  "Shape": "Block",
+  "where": "the blade-shaped host at the swing; long axis (Y) along the slash chord [I]",
+  "tag": "[M] p04u0001 Slash host part",
+  "weld": "none: anchored in the world at `where`",
+  "cframe": {
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ]
+  },
+  "pos_tag": "[Choice] the host is the effect's origin (the anchor)",
+  "facing": "anchor"
+ },
+ "attachments": [
+  {
+   "name": "Attach_1A",
+   "parent": "Slash",
+   "pos": [
+    7.301,
+    7.022,
+    8.338
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[needs Studio read] fallback: identity (Axis +X, SecondaryAxis +Y; Front -Z, Up +Y)",
+   "tag": "[M] p04u0001 Attach_1A"
+  },
+  {
+   "name": "Attach_0A",
+   "parent": "Slash",
+   "pos": [
+    7.301,
+    -7.023,
+    8.338
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[needs Studio read] fallback: identity (Axis +X, SecondaryAxis +Y; Front -Z, Up +Y)",
+   "tag": "[I] Attach_1A - (0, 14.045, 0) from attachmentDistance 14.045; the direction is not in the catalog [needs Studio read]"
+  }
+ ],
+ "layers": [
+  {
+   "name": "ArcThin",
+   "role": "timed arc strip",
+   "class": "Beam",
+   "texture": {
+    "kind": "soft crescent strip, stretched along the beam (own art)",
+    "mode": "Stretch",
+    "stroke": "along the beam length (U along the beam)",
+    "toDraw": true,
+    "role": "kit.strand_strip",
+    "stroke_axis": "V",
+    "grid": "1x1"
+   },
+   "props": {
+    "Width0": 0.702,
+    "Width1": 4.213,
+    "CurveSize0": -9.831,
+    "CurveSize1": 8.427,
+    "Segments": 50,
+    "TextureMode": "Stretch",
+    "TextureLength": 1,
+    "TextureSpeed": 0,
+    "FaceCamera": true,
+    "Color": [
+     [
+      0,
+      "#C15EFF"
+     ],
+     [
+      1,
+      "#C15EFF"
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Brightness": 0,
+    "ZOffset": -0.1,
+    "Enabled": false
+   },
+   "attributes": {
+    "EndDelay": 0.15,
+    "StartDelay": 0
+   },
+   "fire": {
+    "mode": "window",
+    "note": "timed beam"
+   },
+   "placement": {},
+   "from": "p04u0001 Attach_1A/Beam",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {},
+   "basis": "copy",
+   "src": [
+    {
+     "unit": "p04u0001",
+     "path": "Attach_1A/Beam",
+     "props": "all"
+    }
+   ],
+   "changed": [],
+   "a0": "Attach_0A",
+   "a1": "Attach_1A",
+   "farEnd": "[M] p04u0001 Attach_1A",
+   "rank": "hero"
+  },
+  {
+   "name": "ArcThinBright",
+   "role": "timed arc strip",
+   "class": "Beam",
+   "texture": {
+    "kind": "soft crescent strip, stretched along the beam (own art)",
+    "mode": "Stretch",
+    "stroke": "along the beam length (U along the beam)",
+    "toDraw": true,
+    "role": "kit.strand_strip",
+    "stroke_axis": "V",
+    "grid": "1x1"
+   },
+   "props": {
+    "Width0": 0.702,
+    "Width1": 4.213,
+    "CurveSize0": -9.831,
+    "CurveSize1": 8.427,
+    "Segments": 50,
+    "TextureMode": "Stretch",
+    "TextureLength": 1,
+    "TextureSpeed": 0,
+    "FaceCamera": true,
+    "Color": [
+     [
+      0,
+      "#C15EFF"
+     ],
+     [
+      1,
+      "#C15EFF"
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Brightness": 5,
+    "ZOffset": 2,
+    "Enabled": false
+   },
+   "attributes": {
+    "EndDelay": 0.25,
+    "StartDelay": 0
+   },
+   "fire": {
+    "mode": "window",
+    "note": "timed beam"
+   },
+   "placement": {},
+   "from": "p04u0001 Attach_1A/Beam2",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {},
+   "basis": "copy",
+   "src": [
+    {
+     "unit": "p04u0001",
+     "path": "Attach_1A/Beam2",
+     "props": "all"
+    }
+   ],
+   "changed": [],
+   "a0": "Attach_0A",
+   "a1": "Attach_1A",
+   "farEnd": "[M] p04u0001 Attach_1A"
+  },
+  {
+   "name": "ArcWide",
+   "role": "timed arc strip",
+   "class": "Beam",
+   "texture": {
+    "kind": "soft crescent strip, stretched along the beam (own art)",
+    "mode": "Stretch",
+    "stroke": "along the beam length (U along the beam)",
+    "toDraw": true,
+    "role": "kit.strand_strip",
+    "stroke_axis": "V",
+    "grid": "1x1"
+   },
+   "props": {
+    "Width0": 2.809,
+    "Width1": 4.213,
+    "CurveSize0": -9.129,
+    "CurveSize1": 9.831,
+    "Segments": 50,
+    "TextureMode": "Stretch",
+    "TextureLength": 1,
+    "TextureSpeed": 0,
+    "FaceCamera": true,
+    "Color": [
+     [
+      0,
+      "#C15EFF"
+     ],
+     [
+      1,
+      "#C15EFF"
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0.025,
+      1,
+      0
+     ],
+     [
+      0.066,
+      0,
+      0
+     ],
+     [
+      0.935,
+      0,
+      0
+     ],
+     [
+      0.953,
+      1,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Brightness": 1,
+    "ZOffset": -0.01,
+    "Enabled": false
+   },
+   "attributes": {
+    "EndDelay": 0.2,
+    "StartDelay": 0
+   },
+   "fire": {
+    "mode": "window",
+    "note": "timed beam"
+   },
+   "placement": {},
+   "from": "p04u0001 Attach_1A/Beam3",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {},
+   "basis": "copy",
+   "src": [
+    {
+     "unit": "p04u0001",
+     "path": "Attach_1A/Beam3",
+     "props": "all"
+    }
+   ],
+   "changed": [],
+   "a0": "Attach_1A",
+   "a1": "Attach_0A",
+   "farEnd": "[I] Attach_1A - (0, 14.045, 0) from attachmentDistance 14.045; the direction is not in the catalog [needs Studio read]"
+  },
+  {
+   "name": "ArcWideFront",
+   "role": "timed arc strip",
+   "class": "Beam",
+   "texture": {
+    "kind": "soft crescent strip, stretched along the beam (own art)",
+    "mode": "Stretch",
+    "stroke": "along the beam length (U along the beam)",
+    "toDraw": true,
+    "role": "kit.strand_strip",
+    "stroke_axis": "V",
+    "grid": "1x1"
+   },
+   "props": {
+    "Width0": 2.809,
+    "Width1": 4.213,
+    "CurveSize0": -9.129,
+    "CurveSize1": 9.831,
+    "Segments": 50,
+    "TextureMode": "Stretch",
+    "TextureLength": 1,
+    "TextureSpeed": 0,
+    "FaceCamera": true,
+    "Color": [
+     [
+      0,
+      "#C15EFF"
+     ],
+     [
+      1,
+      "#C15EFF"
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Brightness": 0,
+    "ZOffset": 1,
+    "Enabled": false
+   },
+   "attributes": {
+    "EndDelay": 0.08,
+    "StartDelay": 0
+   },
+   "fire": {
+    "mode": "window",
+    "note": "timed beam"
+   },
+   "placement": {},
+   "from": "p04u0001 Attach_1A/Beam4",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {},
+   "basis": "copy",
+   "src": [
+    {
+     "unit": "p04u0001",
+     "path": "Attach_1A/Beam4",
+     "props": "all"
+    }
+   ],
+   "changed": [],
+   "a0": "Attach_0A",
+   "a1": "Attach_1A",
+   "farEnd": "[M] p04u0001 Attach_1A"
+  },
+  {
+   "name": "ArcWideTop",
+   "role": "timed arc strip",
+   "class": "Beam",
+   "texture": {
+    "kind": "soft crescent strip, stretched along the beam (own art)",
+    "mode": "Stretch",
+    "stroke": "along the beam length (U along the beam)",
+    "toDraw": true,
+    "role": "kit.strand_strip",
+    "stroke_axis": "V",
+    "grid": "1x1"
+   },
+   "props": {
+    "Width0": 2.809,
+    "Width1": 4.213,
+    "CurveSize0": -9.129,
+    "CurveSize1": 9.831,
+    "Segments": 50,
+    "TextureMode": "Stretch",
+    "TextureLength": 1,
+    "TextureSpeed": 0,
+    "FaceCamera": true,
+    "Color": [
+     [
+      0,
+      "#C15EFF"
+     ],
+     [
+      1,
+      "#C15EFF"
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Brightness": 1,
+    "ZOffset": 1.1,
+    "Enabled": false
+   },
+   "attributes": {
+    "EndDelay": 0.08,
+    "StartDelay": 0
+   },
+   "fire": {
+    "mode": "window",
+    "note": "timed beam"
+   },
+   "placement": {},
+   "from": "p04u0001 Attach_1A/Beam5",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {},
+   "basis": "copy",
+   "src": [
+    {
+     "unit": "p04u0001",
+     "path": "Attach_1A/Beam5",
+     "props": "all"
+    }
+   ],
+   "changed": [],
+   "a0": "Attach_0A",
+   "a1": "Attach_1A",
+   "farEnd": "[M] p04u0001 Attach_1A"
+  }
+ ],
+ "firing": {
+  "source": {},
+  "contract": {
+   "steps": [
+    {
+     "t_ms": 0,
+     "layer": "*",
+     "action": "before the trigger: beams and trails start Enabled = false"
+    },
+    {
+     "t_ms": 0,
+     "layer": "ArcThin",
+     "action": "Enabled = true (Width0/Width1 as set)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "ArcThinBright",
+     "action": "Enabled = true (Width0/Width1 as set)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "ArcWide",
+     "action": "Enabled = true (Width0/Width1 as set)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "ArcWideFront",
+     "action": "Enabled = true (Width0/Width1 as set)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "ArcWideTop",
+     "action": "Enabled = true (Width0/Width1 as set)"
+    },
+    {
+     "t_ms": 80,
+     "layer": "ArcWideFront",
+     "action": "Enabled = false (EndDelay 0.08 s) [I: the attribute names say so; the library script is not in the catalog]"
+    },
+    {
+     "t_ms": 80,
+     "layer": "ArcWideTop",
+     "action": "Enabled = false (EndDelay 0.08 s) [I: the attribute names say so; the library script is not in the catalog]"
+    },
+    {
+     "t_ms": 150,
+     "layer": "ArcThin",
+     "action": "Enabled = false (EndDelay 0.15 s) [I: the attribute names say so; the library script is not in the catalog]"
+    },
+    {
+     "t_ms": 200,
+     "layer": "ArcWide",
+     "action": "Enabled = false (EndDelay 0.2 s) [I: the attribute names say so; the library script is not in the catalog]"
+    },
+    {
+     "t_ms": 250,
+     "layer": "ArcThinBright",
+     "action": "Enabled = false (EndDelay 0.25 s) [I: the attribute names say so; the library script is not in the catalog]"
+    }
+   ],
+   "cleanup_ms": 350
+  }
+ },
+ "beats_ms": [
+  0,
+  80,
+  150,
+  200,
+  250
+ ],
+ "budget": {
+  "computed": {
+   "all": {
+    "layers": 0,
+    "burstParticles": 0,
+    "liveLoop": 0.0
+   }
+  },
+  "rule": "U12.2 (candy); pro rows are library reference counts"
+ },
+ "scale": {
+  "referenceStuds": 4.213,
+  "reference": "the largest drawn layer: ArcThin at 4.213 studs (2 x peak Size, beam width or mesh size)",
+  "s": "s = target drawn width of ArcThin / 4.213",
+  "scaleBy_s": [
+   "Size keys",
+   "Speed",
+   "Acceleration",
+   "attachment and mesh offsets",
+   "mesh Size",
+   "beam Width0/Width1 and CurveSize"
+  ],
+  "fixed": [
+   "Lifetime",
+   "Drag",
+   "Rotation",
+   "RotSpeed",
+   "Rate",
+   "curve shapes (key times)",
+   "colour",
+   "LightEmission",
+   "Brightness"
+  ],
+  "note": "U4.3; a gameplay blast uses s = 0.25-0.35 of a showcase finisher (U4.2)"
+ },
+ "unknowns": [
+  {
+   "id": "E19",
+   "question": "Beam P2 = P3 - A1.WorldAxis x CurveSize1",
+   "layers": [
+    "ArcThin",
+    "ArcThinBright",
+    "ArcWide",
+    "ArcWideFront",
+    "ArcWideTop"
+   ],
+   "fallback": "set both end axes as the attachment table says and compare the arc with the capture"
+  },
+  {
+   "id": "Q2",
+   "question": "Trail/Beam texture orientation (read 2026-10-17): V (image Y) runs along a Beam and a moving Trail; V=0 sits at a Beam's Attachment0 and at a Trail's head, U=0 on a Trail's Attachment0 edge",
+   "layers": [
+    "ArcThin",
+    "ArcThinBright",
+    "ArcWide",
+    "ArcWideFront",
+    "ArcWideTop"
+   ],
+   "fallback": "draw along V (axis v, stroke_axis V) with any lead end at the image top; check the strip on the first capture (Wrap phase on a moving Trail is unread)"
+  }
+ ],
+ "verify": {
+  "captureAngles": [
+   "sky (bright backdrop)",
+   "dark"
+  ],
+  "librarySheets": [
+   "booth/pack04_slash-vfx/p04u0001_slash_sheet.png",
+   "booth/pack04_slash-vfx/p04u0001_slash_wide_sheet.png",
+   "booth/pack04_slash-vfx/p04u0001_slash_sky_sheet.png",
+   "booth/pack04_slash-vfx/p04u0001_slash_asplaced_sheet.png"
+  ],
+  "expectedBeats_ms": [
+   0,
+   80,
+   150,
+   200,
+   250
+  ],
+  "passThresholds": [
+   "U-rule checks of section 1 pass or are waived on every layer",
+   "U4.4: every layer drawn >= 10 studs has Br x peak opacity <= 2.2"
+  ]
+ },
+ "tiers": {},
+ "placementNotes": [
+  "Set 2 of p04u0001: Attach_1A beams, distance 14.045, asymmetric CurveSize -9.831 / +8.427 (or -9.129 / +9.831), Segments 50, W 0.702 or 2.809 -> 4.213; the only library beams with EndDelay (0.08-0.25) and StartDelay 0 attributes"
+ ],
+ "extra": {},
+ "provenance": {
+  "source": "refstudy/props/recipes_all.json",
+  "recipe": "energy.beam",
+  "variant": "pro_crescent_timed",
+  "chapter": "2.15",
+  "family": "energy",
+  "converted_by": "make_cards.py",
+  "fixes": []
+ },
+ "derived": {
+  "note": "written by fxlint.py (S1.1 item 9); do not edit",
+  "drawn": {
+   "ArcThin": {
+    "width": 4.213,
+    "H": 0.843
+   },
+   "ArcThinBright": {
+    "width": 4.213,
+    "H": 0.843
+   },
+   "ArcWide": {
+    "width": 4.213,
+    "H": 0.843
+   },
+   "ArcWideFront": {
+    "width": 4.213,
+    "H": 0.843
+   },
+   "ArcWideTop": {
+    "width": 4.213,
+    "H": 0.843
+   }
+  },
+  "movers": {},
+  "planes": {},
+  "fps": {},
+  "hostRatio": {},
+  "zLadder": [],
+  "emitTotals": {}
+ }
+}

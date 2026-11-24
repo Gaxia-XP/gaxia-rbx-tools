@@ -32,6 +32,12 @@ Read the user's request and dispatch to ONE capability. Read the matching refere
 | A **new game idea / concept** for a trend, genre, or constraints | **Concept Generator** | `references/concept-gen.md` |
 | To **judge / score an existing idea** ("will this work?", a pasted concept) | **Concept Evaluator** | `references/concept-eval.md` |
 | A **how-to / strategy answer** ("how do I get retention?") | **Q&A Coach** | `references/qa-coach.md` |
+| TikTok / meme / pop-culture trends → a Roblox game, theme update or video format | **Social Scouting** | `references/social-scouting.md` |
+| "Here are my game's numbers, what now?" / kill, iterate or scale a live game | **Game Metrics** | `references/game-metrics.md` |
+| Launch, grow or earn with little or no money; when to pay for ads or seeding | **Zero-Budget Launch** | `references/zero-budget-launch.md` |
+| A chosen concept → a smallest-test build brief for the roblox-mcp agents | **Build Brief** | `references/agent-briefs.md` |
+
+Read `roblox-studio-profile.md` in the project root when present (its fields: `references/concept-gen.md` → Studio profile). Parts of these references are adapted from [game-trend-skills](https://github.com/malicaki/game-trend-skills) by malicaki (MIT; see `THIRD_PARTY_NOTICES.md` at the repo root).
 
 - If the intent is **ambiguous**, ask exactly ONE clarifying question before dispatching (e.g. "อยากให้สแกนหาโอกาสใหม่ หรือมีไอเดียเกมให้ผมประเมินอยู่แล้ว?").
 - A request can chain: e.g. Trend Scan → user picks one → Concept Generator → Evaluator. Offer the next step.

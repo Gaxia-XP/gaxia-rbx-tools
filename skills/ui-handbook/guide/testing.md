@@ -17,7 +17,7 @@
 
 ```lua
 local sim = game:GetService("StudioDeviceSimulatorService")
-sim:SetDeviceAsync("samsung_galaxy_a06")              -- ids from GetDeviceListAsync()
+sim:SetDeviceAsync("samsung_galaxy_a06")              -- ids from GetDeviceListAsync(); pick by name from the live list (ui-design references/device-testing.md)
 sim:SetOrientationAsync(Enum.ScreenOrientation.LandscapeLeft)
 task.wait(0.2)                                         -- the viewport updates async
 -- ... capture / measure ...

@@ -1,0 +1,909 @@
+{
+ "schema": "gaxia.vfx.recipe/2",
+ "meta": {
+  "name": "mesh_ring_shockwave_candy",
+  "type": "mesh.ring_shockwave",
+  "variant": "candy",
+  "chapter": "2.30",
+  "family": "mesh",
+  "kind": "burst",
+  "style": "candy",
+  "job": "reward (cinematic)",
+  "class": "cinematic",
+  "focal": "InkUnderRing",
+  "viewers": "spectators",
+  "event": {
+   "name": "Rolled",
+   "origin": "R"
+  },
+  "reduced_motion": "hero_only",
+  "tag": "[Choice]",
+  "use": "Legendary and Mythic spectator moments only, replacing the particle Ring layer of reward_legendary / reward_mythic; never on Common-Epic (the cut shockwave_ring read as Epic on every roll) [Choice]",
+  "about": "ground or wall shockwave ring made of flat strand-ring meshes",
+  "dim": false,
+  "tiers": [
+   "Mythic"
+  ],
+  "momentRow": {
+   "source": "PROPS 5.2 C15 (the moment composition at R)",
+   "tiers": {
+    "Mythic": "hero part (replaces the explosion's ring)"
+   }
+  }
+ },
+ "anchor": {
+  "kind": "world",
+  "ref": "altar.glowring_centre",
+  "pos": [
+   -16.0,
+   5.48,
+   -8.0
+  ],
+  "tag": "[M] U9.4 altar anchor"
+ },
+ "camera": {
+  "name": "CameraRoll"
+ },
+ "host": {
+  "name": "Pivot",
+  "class": "Part",
+  "size": [
+   1.0,
+   1.0,
+   1.0
+  ],
+  "Transparency": 1,
+  "Anchored": true,
+  "CanCollide": false,
+  "CanQuery": false,
+  "CanTouch": false,
+  "Massless": true,
+  "CastShadow": false,
+  "Shape": "Block",
+  "where": "world position (-16, 5.48, -8); Anchored = the GlowRing centre O + (0, 4.87, 0)",
+  "tag": "[Choice] ROLL-SPEC 5.2",
+  "weld": "none: anchored in the world at `where`",
+  "cframe": {
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ]
+  },
+  "pos_tag": "[Choice] the host is the effect's origin (the anchor)",
+  "facing": "anchor"
+ },
+ "attachments": [
+  {
+   "name": "Anchor",
+   "parent": "Pivot",
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "axis": {
+    "Axis": [
+     0.951,
+     0,
+     -0.309
+    ],
+    "SecondaryAxis": [
+     0.106,
+     0.94,
+     0.325
+    ]
+   },
+   "front": [
+    -0.29,
+    0.342,
+    -0.894
+   ],
+   "up": [
+    0.106,
+    0.94,
+    0.325
+   ],
+   "axis_tag": "[Choice] 20 deg tilt (U11.2)",
+   "tag": "[Choice]",
+   "note": "turned 20 deg so the camera side dips toward the camera"
+  }
+ ],
+ "layers": [
+  {
+   "name": "HeroRing",
+   "role": "hero ring",
+   "class": "MeshPart",
+   "parent": "Anchor",
+   "texture": null,
+   "props": {
+    "Size": [
+     9.0,
+     0.9,
+     9.0
+    ],
+    "Material": "Neon",
+    "Color": "#F6F3FF",
+    "Transparency": 0,
+    "CastShadow": false,
+    "Anchored": true,
+    "CanCollide": false,
+    "CanQuery": false,
+    "CanTouch": false
+   },
+   "attributes": {
+    "EmitDelay": 0.0,
+    "Duration": 0.451,
+    "Size": 1.406,
+    "Transparency": 1,
+    "CFrame": 0,
+    "Rotation": 30,
+    "TimeBeforeReset": 0
+   },
+   "fire": {
+    "mode": "tween"
+   },
+   "from": null,
+   "tag": "[Choice]; [M] inside the ring family band 1.2-2.0 H; D 6.4 -> 9.0 stays inside the altar base radius 5.5",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {
+    "studyRule": {
+     "mesh": "own ribbon ring: 2-3 fat tapered ribbons with round caps (stroke 4-8% of diameter)"
+    }
+   },
+   "mesh": {
+    "class": "MeshPart",
+    "meshKind": "our ribbon ring: 2-3 fat tapered ribbons with round caps (stroke 4-8% of the diameter)",
+    "size0": [
+     6.4,
+     0.64,
+     6.4
+    ],
+    "size1": [
+     9.0,
+     0.9,
+     9.0
+    ],
+    "cframe0": {
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "rot": [
+      0,
+      0,
+      0
+     ]
+    },
+    "cframe1": {
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "rot": [
+      0,
+      30,
+      0
+     ]
+    },
+    "transparency0": 0,
+    "transparency1": 1,
+    "material": "Neon",
+    "color": "#F6F3FF",
+    "castShadow": false,
+    "tweens": [
+     {
+      "prop": "Size",
+      "to": [
+       6.3,
+       0.63,
+       6.3
+      ],
+      "time": 0.113,
+      "easing": "Quint Out",
+      "delay": 0.0
+     },
+     {
+      "prop": "Size",
+      "to": [
+       9.0,
+       0.9,
+       9.0
+      ],
+      "time": 0.338,
+      "easing": "Linear",
+      "delay": 0.113
+     },
+     {
+      "prop": "Orientation",
+      "to": [
+       0,
+       30,
+       0
+      ],
+      "time": 0.45,
+      "easing": "Linear",
+      "delay": 0.0
+     },
+     {
+      "prop": "Size",
+      "to": [
+       9.0,
+       0.09,
+       9.0
+      ],
+      "time": 0.1,
+      "easing": "Linear",
+      "delay": 0.35
+     },
+     {
+      "prop": "Transparency",
+      "to": 1,
+      "time": 0.1,
+      "easing": "Linear",
+      "delay": 0.35
+     }
+    ],
+    "reset": "destroy at 0.45 s (Legendary); Mythic stretches every time by 550/450",
+    "tag": "[Choice]; [M] inside the ring family band 1.2-2.0 H; D 6.4 -> 9.0 stays inside the altar base radius 5.5",
+    "attributes": {
+     "EmitDelay": 0.0,
+     "Duration": 0.451,
+     "Size": 1.406,
+     "Transparency": 1,
+     "CFrame": 0,
+     "Rotation": 30,
+     "TimeBeforeReset": 0
+    },
+    "meshRole": "mesh.ribbon_ring"
+   },
+   "tiers": [
+    "Common",
+    "Rare",
+    "Epic",
+    "Legendary",
+    "Mythic"
+   ],
+   "fixes": [
+    {
+     "prop": "mesh.tweens[].to",
+     "from": "prose",
+     "to": "numbers",
+     "rule": "G9",
+     "why": "Size: 'size1' -> [9.0, 0.9, 9.0]; Size: 'size1 with Y x0.1' -> [9.0, 0.09, 9.0]"
+    }
+   ]
+  },
+  {
+   "name": "TierCopy",
+   "role": "tier copy",
+   "class": "MeshPart",
+   "parent": "Anchor",
+   "texture": null,
+   "props": {
+    "Size": [
+     8.37,
+     0.837,
+     8.37
+    ],
+    "Material": "Neon",
+    "Color": "#FF9F1C",
+    "Transparency": 0,
+    "CastShadow": false,
+    "Anchored": true,
+    "CanCollide": false,
+    "CanQuery": false,
+    "CanTouch": false
+   },
+   "attributes": {
+    "EmitDelay": 0.02,
+    "Duration": 0.451,
+    "Size": 1.406,
+    "Transparency": 1,
+    "CFrame": 0,
+    "Rotation": -30,
+    "TimeBeforeReset": 0
+   },
+   "fire": {
+    "mode": "tween"
+   },
+   "from": null,
+   "tag": "[Choice]; colour per tier (Legendary #FF9F1C, Mythic #FF7AB6) needs a Neon swatch capture (E14)",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {
+    "studyRule": {
+     "SizeOfHero": 0.93,
+     "inPlaneTurnDeg": 45
+    }
+   },
+   "mesh": {
+    "class": "MeshPart",
+    "meshKind": "the same ribbon ring",
+    "size0": [
+     5.952,
+     0.595,
+     5.952
+    ],
+    "size1": [
+     8.37,
+     0.837,
+     8.37
+    ],
+    "cframe0": {
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "rot": [
+      0,
+      45,
+      0
+     ]
+    },
+    "cframe1": {
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "rot": [
+      0,
+      15,
+      0
+     ]
+    },
+    "transparency0": 0,
+    "transparency1": 1,
+    "material": "Neon",
+    "color": "#FF9F1C",
+    "castShadow": false,
+    "tweens": [
+     {
+      "prop": "Size",
+      "to": [
+       5.86,
+       0.586,
+       5.86
+      ],
+      "time": 0.113,
+      "easing": "Quint Out",
+      "delay": 0.02
+     },
+     {
+      "prop": "Size",
+      "to": [
+       8.37,
+       0.837,
+       8.37
+      ],
+      "time": 0.338,
+      "easing": "Linear",
+      "delay": 0.133
+     },
+     {
+      "prop": "Orientation",
+      "to": [
+       0,
+       15,
+       0
+      ],
+      "time": 0.45,
+      "easing": "Linear",
+      "delay": 0.02
+     },
+     {
+      "prop": "Transparency",
+      "to": 1,
+      "time": 0.1,
+      "easing": "Linear",
+      "delay": 0.37
+     }
+    ],
+    "reset": "destroy at 0.47 s",
+    "tag": "[Choice]; colour per tier (Legendary #FF9F1C, Mythic #FF7AB6) needs a Neon swatch capture (E14)",
+    "tierColor": {
+     "Legendary": "#FF9F1C",
+     "Mythic": "#FF7AB6"
+    },
+    "attributes": {
+     "EmitDelay": 0.02,
+     "Duration": 0.451,
+     "Size": 1.406,
+     "Transparency": 1,
+     "CFrame": 0,
+     "Rotation": -30,
+     "TimeBeforeReset": 0
+    },
+    "meshRole": "mesh.ribbon_ring"
+   },
+   "tiers": [
+    "Common",
+    "Rare",
+    "Epic",
+    "Legendary",
+    "Mythic"
+   ],
+   "fixes": [
+    {
+     "prop": "mesh.tweens[].to",
+     "from": "prose",
+     "to": "numbers",
+     "rule": "G9",
+     "why": "Size: 'size1' -> [8.37, 0.837, 8.37]"
+    }
+   ]
+  },
+  {
+   "name": "InkUnderRing",
+   "role": "ink under-ring",
+   "class": "MeshPart",
+   "parent": "Anchor",
+   "texture": null,
+   "props": {
+    "Size": [
+     9.72,
+     0.972,
+     9.72
+    ],
+    "Material": "Neon",
+    "Color": "#0B0820",
+    "Transparency": 0,
+    "CastShadow": false,
+    "Anchored": true,
+    "CanCollide": false,
+    "CanQuery": false,
+    "CanTouch": false
+   },
+   "attributes": {
+    "EmitDelay": 0.0,
+    "Duration": 0.51,
+    "Size": 1.406,
+    "Transparency": 1,
+    "CFrame": 0.0,
+    "Rotation": 30,
+    "TimeBeforeReset": 0
+   },
+   "fire": {
+    "mode": "tween"
+   },
+   "from": null,
+   "tag": "[Choice]; [I] outline 1.08x from the pack 15 outline copies (+7-15%); exits 60 ms after the hero",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {
+    "studyRule": {
+     "SizeOfHero": 1.08,
+     "sameplane": "0.02 stud below",
+     "exitsLast": true
+    }
+   },
+   "mesh": {
+    "class": "MeshPart",
+    "meshKind": "the same ribbon ring",
+    "size0": [
+     6.912,
+     0.691,
+     6.912
+    ],
+    "size1": [
+     9.72,
+     0.972,
+     9.72
+    ],
+    "cframe0": {
+     "pos": [
+      0,
+      -0.02,
+      0
+     ],
+     "rot": [
+      0,
+      0,
+      0
+     ]
+    },
+    "cframe1": {
+     "pos": [
+      0,
+      -0.02,
+      0
+     ],
+     "rot": [
+      0,
+      30,
+      0
+     ]
+    },
+    "transparency0": 0,
+    "transparency1": 1,
+    "material": "Neon",
+    "color": "#0B0820",
+    "castShadow": false,
+    "tweens": [
+     {
+      "prop": "Size",
+      "to": [
+       6.8,
+       0.68,
+       6.8
+      ],
+      "time": 0.113,
+      "easing": "Quint Out",
+      "delay": 0.0
+     },
+     {
+      "prop": "Size",
+      "to": [
+       9.72,
+       0.972,
+       9.72
+      ],
+      "time": 0.338,
+      "easing": "Linear",
+      "delay": 0.113
+     },
+     {
+      "prop": "Orientation",
+      "to": [
+       0,
+       30,
+       0
+      ],
+      "time": 0.45,
+      "easing": "Linear",
+      "delay": 0.0
+     },
+     {
+      "prop": "Transparency",
+      "to": 1,
+      "time": 0.1,
+      "easing": "Linear",
+      "delay": 0.41
+     }
+    ],
+    "reset": "destroy at 0.51 s",
+    "tag": "[Choice]; [I] outline 1.08x from the pack 15 outline copies (+7-15%); exits 60 ms after the hero",
+    "attributes": {
+     "EmitDelay": 0.0,
+     "Duration": 0.51,
+     "Size": 1.406,
+     "Transparency": 1,
+     "CFrame": 0.0,
+     "Rotation": 30,
+     "TimeBeforeReset": 0
+    },
+    "meshRole": "mesh.ribbon_ring"
+   },
+   "tiers": [
+    "Common",
+    "Rare",
+    "Epic",
+    "Legendary",
+    "Mythic"
+   ],
+   "fixes": [
+    {
+     "prop": "mesh.tweens[].to",
+     "from": "prose",
+     "to": "numbers",
+     "rule": "G9",
+     "why": "Size: 'size1' -> [9.72, 0.972, 9.72]"
+    }
+   ],
+   "rank": "hero"
+  }
+ ],
+ "firing": {
+  "source": {
+   "life_ms": {
+    "Legendary": 450,
+    "Mythic": 550
+   },
+   "grow": "D 6.4 -> 70% of the final D by 25% of the life (Quint Out), then linear",
+   "exit": "hold, then Y x0.1 + fade in 100 ms; ink 60 ms later",
+   "spin": "hero +30 deg, tier copy -30 deg",
+   "tag": "Choice"
+  },
+  "contract": {
+   "steps": [
+    {
+     "t_ms": 0,
+     "layer": "*",
+     "action": "before the trigger: clone each mesh part at size0 / cframe0 / transparency0 under its anchor"
+    },
+    {
+     "t_ms": 0,
+     "layer": "HeroRing",
+     "action": "tween Size -> [6.3, 0.63, 6.3] over 113 ms Quint Out"
+    },
+    {
+     "t_ms": 0,
+     "layer": "HeroRing",
+     "action": "tween Orientation -> [0, 30, 0] over 450 ms Linear"
+    },
+    {
+     "t_ms": 0,
+     "layer": "InkUnderRing",
+     "action": "tween Size -> [6.8, 0.68, 6.8] over 113 ms Quint Out"
+    },
+    {
+     "t_ms": 0,
+     "layer": "InkUnderRing",
+     "action": "tween Orientation -> [0, 30, 0] over 450 ms Linear"
+    },
+    {
+     "t_ms": 20,
+     "layer": "TierCopy",
+     "action": "tween Size -> [5.86, 0.586, 5.86] over 113 ms Quint Out"
+    },
+    {
+     "t_ms": 20,
+     "layer": "TierCopy",
+     "action": "tween Orientation -> [0, 15, 0] over 450 ms Linear"
+    },
+    {
+     "t_ms": 113,
+     "layer": "HeroRing",
+     "action": "tween Size -> size1 over 338 ms Linear"
+    },
+    {
+     "t_ms": 113,
+     "layer": "InkUnderRing",
+     "action": "tween Size -> size1 over 338 ms Linear"
+    },
+    {
+     "t_ms": 133,
+     "layer": "TierCopy",
+     "action": "tween Size -> size1 over 338 ms Linear"
+    },
+    {
+     "t_ms": 350,
+     "layer": "HeroRing",
+     "action": "tween Size -> size1 with Y x0.1 over 100 ms Linear"
+    },
+    {
+     "t_ms": 350,
+     "layer": "HeroRing",
+     "action": "tween Transparency -> 1 over 100 ms Linear"
+    },
+    {
+     "t_ms": 370,
+     "layer": "TierCopy",
+     "action": "tween Transparency -> 1 over 100 ms Linear"
+    },
+    {
+     "t_ms": 410,
+     "layer": "InkUnderRing",
+     "action": "tween Transparency -> 1 over 100 ms Linear"
+    }
+   ],
+   "cleanup_ms": 610,
+   "preload": "FxPlayer.preload({ \"mesh_ring_shockwave_candy\" }) once at client start, before the first play (R4)"
+  }
+ },
+ "beats_ms": [
+  0,
+  20,
+  113,
+  133,
+  350,
+  370,
+  410
+ ],
+ "budget": {
+  "computed": {
+   "Mythic": {
+    "layers": 3,
+    "burstParticles": 0.0,
+    "liveLoop": 0.0,
+    "cap": 250,
+    "layerMax": 10,
+    "which": "Mythic moment (U12.2)",
+    "pass": true
+   }
+  },
+  "rule": "U12.2 (candy); pro rows are library reference counts"
+ },
+ "scale": {
+  "referenceStuds": 9.72,
+  "reference": "the largest drawn layer: InkUnderRing at 9.72 studs (2 x peak Size, beam width or mesh size)",
+  "s": "s = target drawn width of InkUnderRing / 9.72",
+  "scaleBy_s": [
+   "Size keys",
+   "Speed",
+   "Acceleration",
+   "attachment and mesh offsets",
+   "mesh Size",
+   "beam Width0/Width1 and CurveSize"
+  ],
+  "fixed": [
+   "Lifetime",
+   "Drag",
+   "Rotation",
+   "RotSpeed",
+   "Rate",
+   "curve shapes (key times)",
+   "colour",
+   "LightEmission",
+   "Brightness"
+  ],
+  "note": "U4.3; a gameplay blast uses s = 0.25-0.35 of a showcase finisher (U4.2)"
+ },
+ "unknowns": [
+  {
+   "id": "E14",
+   "question": "Neon swatch",
+   "layers": [
+    "HeroRing",
+    "InkUnderRing",
+    "TierCopy"
+   ],
+   "fallback": "capture a swatch in Candy lighting before shipping the colour"
+  }
+ ],
+ "verify": {
+  "captureAngles": [
+   "sky (bright backdrop)",
+   "dark"
+  ],
+  "librarySheets": [
+   "no capture exists for the source units: capture before the skill ships (section 4.1)"
+  ],
+  "expectedBeats_ms": [
+   0,
+   20,
+   113,
+   133,
+   350,
+   370,
+   410
+  ],
+  "passThresholds": [
+   "U-rule checks of section 1 pass or are waived on every layer",
+   "U4.4: every layer drawn >= 10 studs has Br x peak opacity <= 2.2",
+   "white pixels within the U12.3 white budget for the tier",
+   "UI spacing rule: nothing touches the HUD (gap >= 12 px at 1080p)",
+   "budget.computed passes U12.2"
+  ]
+ },
+ "tiers": {},
+ "referenceTier": "Legendary",
+ "palette": {
+  "Common": {
+   "hue": "#9AA3B8",
+   "dark": "#0B0820",
+   "accent": "#9AA3B8",
+   "emitScale": 1.0,
+   "sizeScale": 1.0
+  },
+  "Rare": {
+   "hue": "#4DA8FF",
+   "dark": "#0B0820",
+   "accent": "#4DA8FF",
+   "emitScale": 1.0,
+   "sizeScale": 1.0
+  },
+  "Epic": {
+   "hue": "#B07CFF",
+   "dark": "#231C57",
+   "accent": "#B07CFF",
+   "emitScale": 1.2,
+   "sizeScale": 1.1
+  },
+  "Legendary": {
+   "hue": "#FF9F1C",
+   "dark": "#5A3300",
+   "accent": "#FFE98A",
+   "emitScale": 1.5,
+   "sizeScale": 1.2
+  },
+  "Mythic": {
+   "hue": "#FF7AB6",
+   "dark": "#231C57",
+   "accent": "#FF5C9E",
+   "emitScale": 1.8,
+   "sizeScale": 1.3
+  },
+  "LegendaryShine": [
+   [
+    0,
+    "#FFE98A"
+   ],
+   [
+    0.5,
+    "#FFC93C"
+   ],
+   [
+    1,
+    "#FF9F1C"
+   ]
+  ],
+  "RarityMythic": [
+   [
+    0,
+    "#FF5C9E"
+   ],
+   [
+    0.25,
+    "#FFC93C"
+   ],
+   [
+    0.5,
+    "#8BE22B"
+   ],
+   [
+    0.75,
+    "#6FD3FF"
+   ],
+   [
+    1,
+    "#B07CFF"
+   ]
+  ],
+  "ink": "#0B0820"
+ },
+ "extra": {
+  "name": "ribbon_ring",
+  "tilt": {
+   "value": "turn the ring 20 deg about X so the camera side dips toward the camera",
+   "tag": "Choice; I: the altar_play frame squashes flat rings to 0.22 (about 13 deg); +20 deg raises it to about 0.53, above the R3 floor (camera >= 25 deg above the plane)"
+  }
+ },
+ "provenance": {
+  "source": "refstudy/props/recipes_all.json",
+  "recipe": "mesh.ring_shockwave",
+  "variant": "candy",
+  "chapter": "2.30",
+  "family": "mesh",
+  "converted_by": "make_cards.py",
+  "fixes": []
+ },
+ "derived": {
+  "note": "written by fxlint.py (S1.1 item 9); do not edit",
+  "drawn": {
+   "HeroRing": {
+    "size": [
+     9.0,
+     0.9,
+     9.0
+    ],
+    "H": 1.8
+   },
+   "TierCopy": {
+    "size": [
+     8.37,
+     0.837,
+     8.37
+    ],
+    "H": 1.674
+   },
+   "InkUnderRing": {
+    "size": [
+     9.72,
+     0.972,
+     9.72
+    ],
+    "H": 1.944
+   }
+  },
+  "movers": {},
+  "planes": {},
+  "fps": {},
+  "hostRatio": {},
+  "zLadder": [],
+  "emitTotals": {}
+ }
+}

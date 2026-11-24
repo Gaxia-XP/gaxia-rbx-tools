@@ -1,0 +1,714 @@
+{
+ "schema": "gaxia.vfx.recipe/2",
+ "meta": {
+  "name": "energy_beam_pro_crescent",
+  "type": "energy.beam",
+  "variant": "pro_crescent",
+  "chapter": "2.15",
+  "family": "energy",
+  "kind": "loop",
+  "style": "pro",
+  "job": "feedback",
+  "class": "feedback",
+  "focal": "Crescent1",
+  "viewers": "all",
+  "event": {
+   "name": "loop",
+   "origin": "loop"
+  },
+  "reduced_motion": "hero_only",
+  "tag": "[M]",
+  "use": "the library's beam crescent: set 1 of Slash VFX (no timing attributes)",
+  "about": "beam (column / tether / ring)"
+ },
+ "anchor": {
+  "kind": "part",
+  "ref": "Slash",
+  "note": "the blade-shaped host at the swing; long axis (Y) along the slash chord [I]",
+  "tag": "[I] from the host where"
+ },
+ "camera": {
+  "name": "booth_wide"
+ },
+ "host": {
+  "name": "Slash",
+  "class": "Part",
+  "size": [
+   1.37,
+   13.631,
+   1.37
+  ],
+  "Transparency": 1,
+  "Anchored": true,
+  "CanCollide": false,
+  "CanQuery": false,
+  "CanTouch": false,
+  "Massless": true,
+  "CastShadow": false,
+  "Shape": "Block",
+  "where": "the blade-shaped host at the swing; long axis (Y) along the slash chord [I]",
+  "tag": "[M] p04u0001 Slash host part",
+  "weld": "none: anchored in the world at `where`",
+  "cframe": {
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ]
+  },
+  "pos_tag": "[Choice] the host is the effect's origin (the anchor)",
+  "facing": "anchor"
+ },
+ "attachments": [
+  {
+   "name": "Left",
+   "parent": "Slash",
+   "pos": [
+    0.0,
+    6.804,
+    0.0
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[I] identity; [needs Studio read] p04u0001",
+   "tag": "[I] the chord = the host's long axis: 13.631 host vs 13.608 attachmentDistance [M]"
+  },
+  {
+   "name": "Right",
+   "parent": "Slash",
+   "pos": [
+    0.0,
+    -6.804,
+    0.0
+   ],
+   "axis": {
+    "Axis": [
+     -1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[I] turned 180 deg about Y (Axis -X): Beams1-4 use the SAME CurveSize sign on both ends, which bends into one C-arc only when the two X axes are antiparallel (U9.3); the capture shows a C [S]; [needs Studio read]",
+   "tag": "[I] Left - (0, 13.608, 0)"
+  }
+ ],
+ "layers": [
+  {
+   "name": "Crescent1",
+   "role": "crescent strip",
+   "class": "Beam",
+   "texture": {
+    "kind": "soft crescent strip, stretched along the beam (own art)",
+    "mode": "Stretch",
+    "stroke": "along the beam length (U along the beam)",
+    "toDraw": true,
+    "role": "kit.strand_strip",
+    "stroke_axis": "V",
+    "grid": "1x1"
+   },
+   "props": {
+    "Width0": 9.707,
+    "Width1": 0,
+    "CurveSize0": 9.136,
+    "CurveSize1": 9.136,
+    "Segments": 18,
+    "TextureMode": "Stretch",
+    "TextureLength": 0.5,
+    "TextureSpeed": 1.2,
+    "FaceCamera": true,
+    "Color": [
+     [
+      0,
+      "#C15EFF"
+     ],
+     [
+      1,
+      "#C15EFF"
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0.198,
+      1,
+      0
+     ],
+     [
+      0.35,
+      0.931,
+      0
+     ],
+     [
+      0.448,
+      0.631,
+      0
+     ],
+     [
+      0.499,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Brightness": 10,
+    "ZOffset": 0,
+    "Enabled": false
+   },
+   "attributes": {
+    "EmitDelay": 0,
+    "Width0": 0,
+    "Width1": 0,
+    "Duration": 0
+   },
+   "fire": {
+    "mode": "loop"
+   },
+   "placement": {},
+   "from": "p04u0001 Beams/Beam1",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {},
+   "basis": "copy",
+   "src": [
+    {
+     "unit": "p04u0001",
+     "path": "Beams/Beam1",
+     "props": "all"
+    }
+   ],
+   "changed": [],
+   "a0": "Left",
+   "a1": "Right",
+   "farEnd": "[I] Left - (0, 13.608, 0)",
+   "rank": "hero"
+  },
+  {
+   "name": "Crescent2",
+   "role": "crescent strip",
+   "class": "Beam",
+   "texture": {
+    "kind": "soft crescent strip, stretched along the beam (own art)",
+    "mode": "Stretch",
+    "stroke": "along the beam length (U along the beam)",
+    "toDraw": true,
+    "role": "kit.strand_strip",
+    "stroke_axis": "V",
+    "grid": "1x1"
+   },
+   "props": {
+    "Width0": 9.707,
+    "Width1": 0,
+    "CurveSize0": -9.136,
+    "CurveSize1": -9.136,
+    "Segments": 18,
+    "TextureMode": "Stretch",
+    "TextureLength": 0.5,
+    "TextureSpeed": 1.2,
+    "FaceCamera": true,
+    "Color": [
+     [
+      0,
+      "#C15EFF"
+     ],
+     [
+      1,
+      "#C15EFF"
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0.199,
+      1,
+      0
+     ],
+     [
+      0.35,
+      0.931,
+      0
+     ],
+     [
+      0.448,
+      0.619,
+      0
+     ],
+     [
+      0.5,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Brightness": 10,
+    "ZOffset": 0,
+    "Enabled": false
+   },
+   "attributes": {
+    "EmitDelay": 0,
+    "Width0": 0,
+    "Width1": 0,
+    "Duration": 0
+   },
+   "fire": {
+    "mode": "loop"
+   },
+   "placement": {},
+   "from": "p04u0001 Beams/Beam2",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {},
+   "basis": "copy",
+   "src": [
+    {
+     "unit": "p04u0001",
+     "path": "Beams/Beam2",
+     "props": "all"
+    }
+   ],
+   "changed": [],
+   "a0": "Right",
+   "a1": "Left",
+   "farEnd": "[I] the chord = the host's long axis: 13.631 host vs 13.608 attachmentDistance [M]"
+  },
+  {
+   "name": "CrescentDeep1",
+   "role": "crescent strip",
+   "class": "Beam",
+   "texture": {
+    "kind": "soft crescent strip, stretched along the beam (own art)",
+    "mode": "Stretch",
+    "stroke": "along the beam length (U along the beam)",
+    "toDraw": true,
+    "role": "kit.strand_strip",
+    "stroke_axis": "V",
+    "grid": "1x1"
+   },
+   "props": {
+    "Width0": 8.565,
+    "Width1": 0,
+    "CurveSize0": 9.136,
+    "CurveSize1": 9.136,
+    "Segments": 18,
+    "TextureMode": "Stretch",
+    "TextureLength": 0.5,
+    "TextureSpeed": 1.2,
+    "FaceCamera": true,
+    "Color": [
+     [
+      0,
+      "#8119FF"
+     ],
+     [
+      1,
+      "#8119FF"
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0.198,
+      1,
+      0
+     ],
+     [
+      0.35,
+      0.931,
+      0
+     ],
+     [
+      0.448,
+      0.631,
+      0
+     ],
+     [
+      0.499,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Brightness": 10,
+    "ZOffset": -0.01,
+    "Enabled": false
+   },
+   "attributes": {
+    "EmitDelay": 0,
+    "Width0": 0,
+    "Width1": 0,
+    "Duration": 0
+   },
+   "fire": {
+    "mode": "loop"
+   },
+   "placement": {},
+   "from": "p04u0001 Beams/Beam4",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {},
+   "basis": "copy",
+   "src": [
+    {
+     "unit": "p04u0001",
+     "path": "Beams/Beam4",
+     "props": "all"
+    }
+   ],
+   "changed": [],
+   "a0": "Left",
+   "a1": "Right",
+   "farEnd": "[I] Left - (0, 13.608, 0)"
+  },
+  {
+   "name": "CrescentDeep2",
+   "role": "crescent strip",
+   "class": "Beam",
+   "texture": {
+    "kind": "soft crescent strip, stretched along the beam (own art)",
+    "mode": "Stretch",
+    "stroke": "along the beam length (U along the beam)",
+    "toDraw": true,
+    "role": "kit.strand_strip",
+    "stroke_axis": "V",
+    "grid": "1x1"
+   },
+   "props": {
+    "Width0": 8.565,
+    "Width1": 0,
+    "CurveSize0": -9.136,
+    "CurveSize1": -9.136,
+    "Segments": 18,
+    "TextureMode": "Stretch",
+    "TextureLength": 0.5,
+    "TextureSpeed": 1.2,
+    "FaceCamera": true,
+    "Color": [
+     [
+      0,
+      "#8119FF"
+     ],
+     [
+      1,
+      "#8119FF"
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0.199,
+      1,
+      0
+     ],
+     [
+      0.35,
+      0.931,
+      0
+     ],
+     [
+      0.448,
+      0.619,
+      0
+     ],
+     [
+      0.5,
+      0,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Brightness": 10,
+    "ZOffset": -0.01,
+    "Enabled": false
+   },
+   "attributes": {
+    "EmitDelay": 0,
+    "Width0": 0,
+    "Width1": 0,
+    "Duration": 0
+   },
+   "fire": {
+    "mode": "loop"
+   },
+   "placement": {},
+   "from": "p04u0001 Beams/Beam3",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {},
+   "basis": "copy",
+   "src": [
+    {
+     "unit": "p04u0001",
+     "path": "Beams/Beam3",
+     "props": "all"
+    }
+   ],
+   "changed": [],
+   "a0": "Right",
+   "a1": "Left",
+   "farEnd": "[I] the chord = the host's long axis: 13.631 host vs 13.608 attachmentDistance [M]"
+  }
+ ],
+ "firing": {
+  "source": {},
+  "contract": {
+   "steps": [
+    {
+     "t_ms": 0,
+     "layer": "*",
+     "action": "before the trigger: beams and trails start Enabled = false"
+    },
+    {
+     "t_ms": 0,
+     "layer": "Crescent1",
+     "action": "Enabled = true (loop)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "Crescent2",
+     "action": "Enabled = true (loop)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "CrescentDeep1",
+     "action": "Enabled = true (loop)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "CrescentDeep2",
+     "action": "Enabled = true (loop)"
+    }
+   ],
+   "cleanup_ms": "on stop + 100",
+   "loop": {
+    "layers": [
+     "Crescent1",
+     "Crescent2",
+     "CrescentDeep1",
+     "CrescentDeep2"
+    ],
+    "start": "Enabled = true when the state begins (after the preview switch-off)",
+    "stop": "Enabled = false when the state ends; destroy or reset the host 100 ms later (the longest loop Lifetime + 100 ms)"
+   }
+  }
+ },
+ "beats_ms": [
+  0
+ ],
+ "budget": {
+  "computed": {
+   "all": {
+    "layers": 0,
+    "burstParticles": 0,
+    "liveLoop": 0.0
+   }
+  },
+  "rule": "U12.2 (candy); pro rows are library reference counts"
+ },
+ "scale": {
+  "referenceStuds": 9.707,
+  "reference": "the largest drawn layer: Crescent1 at 9.707 studs (2 x peak Size, beam width or mesh size)",
+  "s": "s = target drawn width of Crescent1 / 9.707",
+  "scaleBy_s": [
+   "Size keys",
+   "Speed",
+   "Acceleration",
+   "attachment and mesh offsets",
+   "mesh Size",
+   "beam Width0/Width1 and CurveSize"
+  ],
+  "fixed": [
+   "Lifetime",
+   "Drag",
+   "Rotation",
+   "RotSpeed",
+   "Rate",
+   "curve shapes (key times)",
+   "colour",
+   "LightEmission",
+   "Brightness"
+  ],
+  "note": "U4.3; a gameplay blast uses s = 0.25-0.35 of a showcase finisher (U4.2)"
+ },
+ "unknowns": [
+  {
+   "id": "E6",
+   "question": "TextureLength under Stretch",
+   "layers": [
+    "Crescent1",
+    "Crescent2",
+    "CrescentDeep1",
+    "CrescentDeep2"
+   ],
+   "fallback": "keep TextureLength 1 unless the library sets it"
+  },
+  {
+   "id": "E19",
+   "question": "Beam P2 = P3 - A1.WorldAxis x CurveSize1",
+   "layers": [
+    "Crescent1",
+    "Crescent2",
+    "CrescentDeep1",
+    "CrescentDeep2"
+   ],
+   "fallback": "set both end axes as the attachment table says and compare the arc with the capture"
+  },
+  {
+   "id": "Q2",
+   "question": "Trail/Beam texture orientation (read 2026-10-17): V (image Y) runs along a Beam and a moving Trail; V=0 sits at a Beam's Attachment0 and at a Trail's head, U=0 on a Trail's Attachment0 edge",
+   "layers": [
+    "Crescent1",
+    "Crescent2",
+    "CrescentDeep1",
+    "CrescentDeep2"
+   ],
+   "fallback": "draw along V (axis v, stroke_axis V) with any lead end at the image top; check the strip on the first capture (Wrap phase on a moving Trail is unread)"
+  }
+ ],
+ "verify": {
+  "captureAngles": [
+   "sky (bright backdrop)",
+   "dark"
+  ],
+  "librarySheets": [
+   "booth/pack04_slash-vfx/p04u0001_slash_sheet.png",
+   "booth/pack04_slash-vfx/p04u0001_slash_wide_sheet.png",
+   "booth/pack04_slash-vfx/p04u0001_slash_sky_sheet.png",
+   "booth/pack04_slash-vfx/p04u0001_slash_asplaced_sheet.png"
+  ],
+  "expectedBeats_ms": [
+   0
+  ],
+  "passThresholds": [
+   "U-rule checks of section 1 pass or are waived on every layer",
+   "U4.4: every layer drawn >= 10 studs has Br x peak opacity <= 2.2"
+  ]
+ },
+ "tiers": {},
+ "placementNotes": [
+  "Set 1 of p04u0001: Beams/Beam1-4, distance 13.608, CurveSize +-9.136 on both ends (same sign per beam), Segments 18, W 9.707 or 8.565 -> 0; no EndDelay"
+ ],
+ "extra": {},
+ "provenance": {
+  "source": "refstudy/props/recipes_all.json",
+  "recipe": "energy.beam",
+  "variant": "pro_crescent",
+  "chapter": "2.15",
+  "family": "energy",
+  "converted_by": "make_cards.py",
+  "fixes": []
+ },
+ "derived": {
+  "note": "written by fxlint.py (S1.1 item 9); do not edit",
+  "drawn": {
+   "Crescent1": {
+    "width": 9.707,
+    "H": 1.941
+   },
+   "Crescent2": {
+    "width": 9.707,
+    "H": 1.941
+   },
+   "CrescentDeep1": {
+    "width": 8.565,
+    "H": 1.713
+   },
+   "CrescentDeep2": {
+    "width": 8.565,
+    "H": 1.713
+   }
+  },
+  "movers": {},
+  "planes": {},
+  "fps": {},
+  "hostRatio": {},
+  "zLadder": [],
+  "emitTotals": {}
+ }
+}

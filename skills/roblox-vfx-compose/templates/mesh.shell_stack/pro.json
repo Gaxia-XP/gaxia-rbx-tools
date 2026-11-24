@@ -1,0 +1,1174 @@
+{
+ "schema": "gaxia.vfx.recipe/2",
+ "meta": {
+  "name": "mesh_shell_stack_pro",
+  "type": "mesh.shell_stack",
+  "variant": "pro",
+  "chapter": "2.29",
+  "family": "mesh",
+  "kind": "burst",
+  "style": "pro",
+  "job": "reward",
+  "class": "reward",
+  "focal": "OuterShell",
+  "viewers": "all",
+  "event": {
+   "name": "trigger",
+   "origin": "trigger"
+  },
+  "reduced_motion": "hero_only",
+  "tag": "[M]",
+  "use": "",
+  "about": "cel-shaded explosion, fireball or energy orb made of nested Neon shells"
+ },
+ "anchor": {
+  "kind": "part",
+  "ref": "Pivot",
+  "note": "C = the effect centre (impact point or orb centre)",
+  "tag": "[I] from the host where"
+ },
+ "camera": {
+  "name": "booth_wide"
+ },
+ "host": {
+  "name": "Pivot",
+  "class": "Part",
+  "size": [
+   1.0,
+   1.0,
+   1.0
+  ],
+  "Transparency": 1,
+  "Anchored": true,
+  "CanCollide": false,
+  "CanQuery": false,
+  "CanTouch": false,
+  "Massless": true,
+  "CastShadow": false,
+  "Shape": "Block",
+  "where": "C = the effect centre (impact point or orb centre)",
+  "tag": "[M] every composed shell unit is concentric (bbox / largest part = 1.000-1.009)",
+  "weld": "none: anchored in the world at `where`",
+  "cframe": {
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ]
+  },
+  "pos_tag": "[Choice] the host is the effect's origin (the anchor)",
+  "facing": "anchor"
+ },
+ "attachments": [
+  {
+   "name": "Anchor",
+   "parent": "Pivot",
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[needs Studio read] fallback: identity (Axis +X, SecondaryAxis +Y; Front -Z, Up +Y)",
+   "tag": "[M] concentric"
+  }
+ ],
+ "layers": [
+  {
+   "name": "OuterShell",
+   "role": "outer shell",
+   "class": "MeshPart",
+   "parent": "Anchor",
+   "texture": null,
+   "props": {
+    "Size": [
+     10.75,
+     10.71,
+     11.079
+    ],
+    "Material": "Neon",
+    "Color": "#A3A2A5",
+    "Transparency": 0,
+    "CastShadow": false,
+    "Anchored": true,
+    "CanCollide": false,
+    "CanQuery": false,
+    "CanTouch": false
+   },
+   "attributes": {
+    "EmitDelay": 0.06,
+    "Duration": 0.5,
+    "Size": 3.999,
+    "Transparency": 1,
+    "CFrame": 0,
+    "Rotation": 45,
+    "TimeBeforeReset": 0
+   },
+   "fire": {
+    "mode": "tween"
+   },
+   "from": "p01u0160 Meshes/EXPLODE low_Cube.002",
+   "tag": "[M] size, colour, Neon (p01u0160); [S] x0.25 -> 1 two-stage growth (anim6); [I] delays 0/20/40/60 ms, life 0.5 s, counter-spin 45 deg; ink exits 90 ms after the light shells",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {
+    "studyRule": {
+     "SizeOfD": [
+      0.97,
+      0.97,
+      1.0
+     ],
+     "Offset": [
+      0,
+      0,
+      0
+     ],
+     "mesh": "lumpy perforated shell, fill 0.3-0.45, 3-5 holes (own asset)"
+    }
+   },
+   "mesh": {
+    "class": "MeshPart",
+    "meshKind": "lumpy perforated shell, fill 0.3-0.45, 3-5 holes (own asset; a different lump layout per shell)",
+    "size0": [
+     2.688,
+     2.678,
+     2.77
+    ],
+    "size1": [
+     10.75,
+     10.71,
+     11.079
+    ],
+    "cframe0": {
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "rot": [
+      0,
+      0,
+      0
+     ]
+    },
+    "cframe1": {
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "rot": [
+      0,
+      45,
+      0
+     ]
+    },
+    "transparency0": 0,
+    "transparency1": 1,
+    "material": "Neon",
+    "color": "#A3A2A5",
+    "castShadow": false,
+    "tweens": [
+     {
+      "prop": "Size",
+      "to": [
+       7.525,
+       7.497,
+       7.7553
+      ],
+      "time": 0.125,
+      "easing": "Quint Out",
+      "delay": 0.06
+     },
+     {
+      "prop": "Size",
+      "to": [
+       10.75,
+       10.71,
+       11.079
+      ],
+      "time": 0.375,
+      "easing": "Linear",
+      "delay": 0.185
+     },
+     {
+      "prop": "Orientation",
+      "to": [
+       0,
+       45,
+       0
+      ],
+      "time": 0.5,
+      "easing": "Linear",
+      "delay": 0.06
+     },
+     {
+      "prop": "Size",
+      "to": [
+       9.675,
+       9.639,
+       9.9711
+      ],
+      "time": 0.085,
+      "easing": "Linear",
+      "delay": 0.475
+     },
+     {
+      "prop": "Transparency",
+      "to": 1,
+      "time": 0.085,
+      "easing": "Linear",
+      "delay": 0.475
+     }
+    ],
+    "reset": "destroy at 0.66 s",
+    "tag": "[M] size, colour, Neon (p01u0160); [S] x0.25 -> 1 two-stage growth (anim6); [I] delays 0/20/40/60 ms, life 0.5 s, counter-spin 45 deg; ink exits 90 ms after the light shells",
+    "src": [
+     {
+      "unit": "p01u0160",
+      "path": "Meshes/EXPLODE low_Cube.002"
+     }
+    ],
+    "attributes": {
+     "EmitDelay": 0.06,
+     "Duration": 0.5,
+     "Size": 3.999,
+     "Transparency": 1,
+     "CFrame": 0,
+     "Rotation": 45,
+     "TimeBeforeReset": 0
+    },
+    "meshRole": "mesh.poof_shell"
+   },
+   "src": [
+    {
+     "unit": "p01u0160",
+     "path": "Meshes/EXPLODE low_Cube.002",
+     "props": [
+      "Size",
+      "Color",
+      "Material",
+      "Transparency"
+     ]
+    }
+   ],
+   "basis": "copy",
+   "fixes": [
+    {
+     "prop": "mesh.tweens[].to",
+     "from": "prose",
+     "to": "numbers",
+     "rule": "G9",
+     "why": "Size: '0.7 x size1' -> [7.525, 7.497, 7.7553]; Size: 'size1' -> [10.75, 10.71, 11.079]; Size: '0.9 x size1' -> [9.675, 9.639, 9.9711]"
+    }
+   ],
+   "rank": "hero"
+  },
+  {
+   "name": "MidShell1",
+   "role": "mid shell 1",
+   "class": "MeshPart",
+   "parent": "Anchor",
+   "texture": null,
+   "props": {
+    "Size": [
+     10.11,
+     10.401,
+     10.616
+    ],
+    "Material": "Neon",
+    "Color": "#DA8541",
+    "Transparency": 0,
+    "CastShadow": false,
+    "Anchored": true,
+    "CanCollide": false,
+    "CanQuery": false,
+    "CanTouch": false
+   },
+   "attributes": {
+    "EmitDelay": 0.04,
+    "Duration": 0.5,
+    "Size": 4.001,
+    "Transparency": 1,
+    "CFrame": 0,
+    "Rotation": -45,
+    "TimeBeforeReset": 0
+   },
+   "fire": {
+    "mode": "tween"
+   },
+   "from": "p01u0160 Meshes/EXPLODE low_Cube.001",
+   "tag": "[M] size, colour, Neon (p01u0160); [S] x0.25 -> 1 two-stage growth (anim6); [I] delays 0/20/40/60 ms, life 0.5 s, counter-spin 45 deg; ink exits 90 ms after the light shells",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {
+    "studyRule": {
+     "SizeOfD": 0.958,
+     "mesh": "second lumpy shell (different lump layout)"
+    }
+   },
+   "mesh": {
+    "class": "MeshPart",
+    "meshKind": "lumpy perforated shell, fill 0.3-0.45, 3-5 holes (own asset; a different lump layout per shell)",
+    "size0": [
+     2.527,
+     2.6,
+     2.654
+    ],
+    "size1": [
+     10.11,
+     10.401,
+     10.616
+    ],
+    "cframe0": {
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "rot": [
+      0,
+      0,
+      0
+     ]
+    },
+    "cframe1": {
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "rot": [
+      0,
+      -45,
+      0
+     ]
+    },
+    "transparency0": 0,
+    "transparency1": 1,
+    "material": "Neon",
+    "color": "#DA8541",
+    "castShadow": false,
+    "tweens": [
+     {
+      "prop": "Size",
+      "to": [
+       7.077,
+       7.2807,
+       7.4312
+      ],
+      "time": 0.125,
+      "easing": "Quint Out",
+      "delay": 0.04
+     },
+     {
+      "prop": "Size",
+      "to": [
+       10.11,
+       10.401,
+       10.616
+      ],
+      "time": 0.375,
+      "easing": "Linear",
+      "delay": 0.165
+     },
+     {
+      "prop": "Orientation",
+      "to": [
+       0,
+       -45,
+       0
+      ],
+      "time": 0.5,
+      "easing": "Linear",
+      "delay": 0.04
+     },
+     {
+      "prop": "Size",
+      "to": [
+       9.099,
+       9.3609,
+       9.5544
+      ],
+      "time": 0.085,
+      "easing": "Linear",
+      "delay": 0.455
+     },
+     {
+      "prop": "Transparency",
+      "to": 1,
+      "time": 0.085,
+      "easing": "Linear",
+      "delay": 0.455
+     }
+    ],
+    "reset": "destroy at 0.64 s",
+    "tag": "[M] size, colour, Neon (p01u0160); [S] x0.25 -> 1 two-stage growth (anim6); [I] delays 0/20/40/60 ms, life 0.5 s, counter-spin 45 deg; ink exits 90 ms after the light shells",
+    "src": [
+     {
+      "unit": "p01u0160",
+      "path": "Meshes/EXPLODE low_Cube.001"
+     }
+    ],
+    "attributes": {
+     "EmitDelay": 0.04,
+     "Duration": 0.5,
+     "Size": 4.001,
+     "Transparency": 1,
+     "CFrame": 0,
+     "Rotation": -45,
+     "TimeBeforeReset": 0
+    },
+    "meshRole": "mesh.poof_shell"
+   },
+   "src": [
+    {
+     "unit": "p01u0160",
+     "path": "Meshes/EXPLODE low_Cube.001",
+     "props": [
+      "Size",
+      "Color",
+      "Material",
+      "Transparency"
+     ]
+    }
+   ],
+   "basis": "copy",
+   "fixes": [
+    {
+     "prop": "mesh.tweens[].to",
+     "from": "prose",
+     "to": "numbers",
+     "rule": "G9",
+     "why": "Size: '0.7 x size1' -> [7.077, 7.2807, 7.4312]; Size: 'size1' -> [10.11, 10.401, 10.616]; Size: '0.9 x size1' -> [9.099, 9.3609, 9.5544]"
+    }
+   ]
+  },
+  {
+   "name": "MidShell2",
+   "role": "mid shell 2",
+   "class": "MeshPart",
+   "parent": "Anchor",
+   "texture": null,
+   "props": {
+    "Size": [
+     9.889,
+     10.188,
+     10.331
+    ],
+    "Material": "Neon",
+    "Color": "#6A3909",
+    "Transparency": 0,
+    "CastShadow": false,
+    "Anchored": true,
+    "CanCollide": false,
+    "CanQuery": false,
+    "CanTouch": false
+   },
+   "attributes": {
+    "EmitDelay": 0.02,
+    "Duration": 0.5,
+    "Size": 4.0,
+    "Transparency": 1,
+    "CFrame": 0,
+    "Rotation": 45,
+    "TimeBeforeReset": 0
+   },
+   "fire": {
+    "mode": "tween"
+   },
+   "from": "p01u0160 Meshes/EXPLODE low_Cube.003",
+   "tag": "[M] size, colour, Neon (p01u0160); [S] x0.25 -> 1 two-stage growth (anim6); [I] delays 0/20/40/60 ms, life 0.5 s, counter-spin 45 deg; ink exits 90 ms after the light shells",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {
+    "studyRule": {
+     "SizeOfD": 0.932
+    }
+   },
+   "mesh": {
+    "class": "MeshPart",
+    "meshKind": "lumpy perforated shell, fill 0.3-0.45, 3-5 holes (own asset; a different lump layout per shell)",
+    "size0": [
+     2.472,
+     2.547,
+     2.583
+    ],
+    "size1": [
+     9.889,
+     10.188,
+     10.331
+    ],
+    "cframe0": {
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "rot": [
+      0,
+      0,
+      0
+     ]
+    },
+    "cframe1": {
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "rot": [
+      0,
+      45,
+      0
+     ]
+    },
+    "transparency0": 0,
+    "transparency1": 1,
+    "material": "Neon",
+    "color": "#6A3909",
+    "castShadow": false,
+    "tweens": [
+     {
+      "prop": "Size",
+      "to": [
+       6.9223,
+       7.1316,
+       7.2317
+      ],
+      "time": 0.125,
+      "easing": "Quint Out",
+      "delay": 0.02
+     },
+     {
+      "prop": "Size",
+      "to": [
+       9.889,
+       10.188,
+       10.331
+      ],
+      "time": 0.375,
+      "easing": "Linear",
+      "delay": 0.145
+     },
+     {
+      "prop": "Orientation",
+      "to": [
+       0,
+       45,
+       0
+      ],
+      "time": 0.5,
+      "easing": "Linear",
+      "delay": 0.02
+     },
+     {
+      "prop": "Size",
+      "to": [
+       8.9001,
+       9.1692,
+       9.2979
+      ],
+      "time": 0.085,
+      "easing": "Linear",
+      "delay": 0.435
+     },
+     {
+      "prop": "Transparency",
+      "to": 1,
+      "time": 0.085,
+      "easing": "Linear",
+      "delay": 0.435
+     }
+    ],
+    "reset": "destroy at 0.62 s",
+    "tag": "[M] size, colour, Neon (p01u0160); [S] x0.25 -> 1 two-stage growth (anim6); [I] delays 0/20/40/60 ms, life 0.5 s, counter-spin 45 deg; ink exits 90 ms after the light shells",
+    "src": [
+     {
+      "unit": "p01u0160",
+      "path": "Meshes/EXPLODE low_Cube.003"
+     }
+    ],
+    "attributes": {
+     "EmitDelay": 0.02,
+     "Duration": 0.5,
+     "Size": 4.0,
+     "Transparency": 1,
+     "CFrame": 0,
+     "Rotation": 45,
+     "TimeBeforeReset": 0
+    },
+    "meshRole": "mesh.poof_shell"
+   },
+   "src": [
+    {
+     "unit": "p01u0160",
+     "path": "Meshes/EXPLODE low_Cube.003",
+     "props": [
+      "Size",
+      "Color",
+      "Material",
+      "Transparency"
+     ]
+    }
+   ],
+   "basis": "copy",
+   "fixes": [
+    {
+     "prop": "mesh.tweens[].to",
+     "from": "prose",
+     "to": "numbers",
+     "rule": "G9",
+     "why": "Size: '0.7 x size1' -> [6.9223, 7.1316, 7.2317]; Size: 'size1' -> [9.889, 10.188, 10.331]; Size: '0.9 x size1' -> [8.9001, 9.1692, 9.2979]"
+    }
+   ]
+  },
+  {
+   "name": "InkShell",
+   "role": "ink shell",
+   "class": "MeshPart",
+   "parent": "Anchor",
+   "texture": null,
+   "props": {
+    "Size": [
+     9.588,
+     10.041,
+     10.162
+    ],
+    "Material": "Neon",
+    "Color": "#111111",
+    "Transparency": 0,
+    "CastShadow": false,
+    "Anchored": true,
+    "CanCollide": false,
+    "CanQuery": false,
+    "CanTouch": false
+   },
+   "attributes": {
+    "EmitDelay": 0.0,
+    "Duration": 0.59,
+    "Size": 4.0,
+    "Transparency": 1,
+    "CFrame": 0,
+    "Rotation": -45,
+    "TimeBeforeReset": 0
+   },
+   "fire": {
+    "mode": "tween"
+   },
+   "from": "p01u0160 Meshes/EXPLODE low_Cube",
+   "tag": "[M] size, colour, Neon (p01u0160); [S] x0.25 -> 1 two-stage growth (anim6); [I] delays 0/20/40/60 ms, life 0.5 s, counter-spin 45 deg; ink exits 90 ms after the light shells",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {
+    "studyRule": {
+     "SizeOfD": 0.917,
+     "exitsLast": true
+    }
+   },
+   "mesh": {
+    "class": "MeshPart",
+    "meshKind": "lumpy perforated shell, fill 0.3-0.45, 3-5 holes (own asset; a different lump layout per shell)",
+    "size0": [
+     2.397,
+     2.51,
+     2.541
+    ],
+    "size1": [
+     9.588,
+     10.041,
+     10.162
+    ],
+    "cframe0": {
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "rot": [
+      0,
+      0,
+      0
+     ]
+    },
+    "cframe1": {
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "rot": [
+      0,
+      -45,
+      0
+     ]
+    },
+    "transparency0": 0,
+    "transparency1": 1,
+    "material": "Neon",
+    "color": "#111111",
+    "castShadow": false,
+    "tweens": [
+     {
+      "prop": "Size",
+      "to": [
+       6.7116,
+       7.0287,
+       7.1134
+      ],
+      "time": 0.125,
+      "easing": "Quint Out",
+      "delay": 0.0
+     },
+     {
+      "prop": "Size",
+      "to": [
+       9.588,
+       10.041,
+       10.162
+      ],
+      "time": 0.375,
+      "easing": "Linear",
+      "delay": 0.125
+     },
+     {
+      "prop": "Orientation",
+      "to": [
+       0,
+       -45,
+       0
+      ],
+      "time": 0.5,
+      "easing": "Linear",
+      "delay": 0.0
+     },
+     {
+      "prop": "Size",
+      "to": [
+       8.6292,
+       9.0369,
+       9.1458
+      ],
+      "time": 0.085,
+      "easing": "Linear",
+      "delay": 0.505
+     },
+     {
+      "prop": "Transparency",
+      "to": 1,
+      "time": 0.085,
+      "easing": "Linear",
+      "delay": 0.505
+     }
+    ],
+    "reset": "destroy at 0.69 s",
+    "tag": "[M] size, colour, Neon (p01u0160); [S] x0.25 -> 1 two-stage growth (anim6); [I] delays 0/20/40/60 ms, life 0.5 s, counter-spin 45 deg; ink exits 90 ms after the light shells",
+    "src": [
+     {
+      "unit": "p01u0160",
+      "path": "Meshes/EXPLODE low_Cube"
+     }
+    ],
+    "attributes": {
+     "EmitDelay": 0.0,
+     "Duration": 0.59,
+     "Size": 4.0,
+     "Transparency": 1,
+     "CFrame": 0,
+     "Rotation": -45,
+     "TimeBeforeReset": 0
+    },
+    "meshRole": "mesh.poof_shell"
+   },
+   "src": [
+    {
+     "unit": "p01u0160",
+     "path": "Meshes/EXPLODE low_Cube",
+     "props": [
+      "Size",
+      "Color",
+      "Material",
+      "Transparency"
+     ]
+    }
+   ],
+   "basis": "copy",
+   "fixes": [
+    {
+     "prop": "mesh.tweens[].to",
+     "from": "prose",
+     "to": "numbers",
+     "rule": "G9",
+     "why": "Size: '0.7 x size1' -> [6.7116, 7.0287, 7.1134]; Size: 'size1' -> [9.588, 10.041, 10.162]; Size: '0.9 x size1' -> [8.6292, 9.0369, 9.1458]"
+    }
+   ]
+  }
+ ],
+ "firing": {
+  "source": {
+   "scaleFrom": 0.25,
+   "stage1": {
+    "to": 0.7,
+    "atLife": 0.25,
+    "easing": "Quint Out"
+   },
+   "stage2": {
+    "to": 1.0,
+    "easing": "Linear"
+   },
+   "life": [
+    0.35,
+    0.6
+   ],
+   "spin": "adjacent shells counter-rotate, 30-60 deg over the life",
+   "exit": "light shells hold Transparency 0 until 0.83 of life, then scale x0.9 and fade in <= 120 ms; the ink shell ends 60-120 ms after them",
+   "tag": "S: anim6_explosion (x0.25->1 in 0.35 s Quart Out reached 64% by 63 ms; muddy salmon/plum on dark 331-426 ms); I: two-stage growth and hold-then-cut from the pro ring curves (analysis/meshes.md 3.2)"
+  },
+  "contract": {
+   "steps": [
+    {
+     "t_ms": 0,
+     "layer": "*",
+     "action": "before the trigger: clone each mesh part at size0 / cframe0 / transparency0 under its anchor"
+    },
+    {
+     "t_ms": 0,
+     "layer": "InkShell",
+     "action": "tween Size -> 0.7 x size1 over 125 ms Quint Out"
+    },
+    {
+     "t_ms": 0,
+     "layer": "InkShell",
+     "action": "tween Orientation -> [0, -45, 0] over 500 ms Linear"
+    },
+    {
+     "t_ms": 20,
+     "layer": "MidShell2",
+     "action": "tween Size -> 0.7 x size1 over 125 ms Quint Out"
+    },
+    {
+     "t_ms": 20,
+     "layer": "MidShell2",
+     "action": "tween Orientation -> [0, 45, 0] over 500 ms Linear"
+    },
+    {
+     "t_ms": 40,
+     "layer": "MidShell1",
+     "action": "tween Size -> 0.7 x size1 over 125 ms Quint Out"
+    },
+    {
+     "t_ms": 40,
+     "layer": "MidShell1",
+     "action": "tween Orientation -> [0, -45, 0] over 500 ms Linear"
+    },
+    {
+     "t_ms": 60,
+     "layer": "OuterShell",
+     "action": "tween Size -> 0.7 x size1 over 125 ms Quint Out"
+    },
+    {
+     "t_ms": 60,
+     "layer": "OuterShell",
+     "action": "tween Orientation -> [0, 45, 0] over 500 ms Linear"
+    },
+    {
+     "t_ms": 125,
+     "layer": "InkShell",
+     "action": "tween Size -> size1 over 375 ms Linear"
+    },
+    {
+     "t_ms": 145,
+     "layer": "MidShell2",
+     "action": "tween Size -> size1 over 375 ms Linear"
+    },
+    {
+     "t_ms": 165,
+     "layer": "MidShell1",
+     "action": "tween Size -> size1 over 375 ms Linear"
+    },
+    {
+     "t_ms": 185,
+     "layer": "OuterShell",
+     "action": "tween Size -> size1 over 375 ms Linear"
+    },
+    {
+     "t_ms": 435,
+     "layer": "MidShell2",
+     "action": "tween Size -> 0.9 x size1 over 85 ms Linear"
+    },
+    {
+     "t_ms": 435,
+     "layer": "MidShell2",
+     "action": "tween Transparency -> 1 over 85 ms Linear"
+    },
+    {
+     "t_ms": 455,
+     "layer": "MidShell1",
+     "action": "tween Size -> 0.9 x size1 over 85 ms Linear"
+    },
+    {
+     "t_ms": 455,
+     "layer": "MidShell1",
+     "action": "tween Transparency -> 1 over 85 ms Linear"
+    },
+    {
+     "t_ms": 475,
+     "layer": "OuterShell",
+     "action": "tween Size -> 0.9 x size1 over 85 ms Linear"
+    },
+    {
+     "t_ms": 475,
+     "layer": "OuterShell",
+     "action": "tween Transparency -> 1 over 85 ms Linear"
+    },
+    {
+     "t_ms": 505,
+     "layer": "InkShell",
+     "action": "tween Size -> 0.9 x size1 over 85 ms Linear"
+    },
+    {
+     "t_ms": 505,
+     "layer": "InkShell",
+     "action": "tween Transparency -> 1 over 85 ms Linear"
+    }
+   ],
+   "cleanup_ms": 690
+  }
+ },
+ "beats_ms": [
+  0,
+  20,
+  40,
+  60,
+  125,
+  145,
+  165,
+  185,
+  435,
+  455,
+  475,
+  505
+ ],
+ "budget": {
+  "computed": {
+   "all": {
+    "layers": 0,
+    "burstParticles": 0,
+    "liveLoop": 0.0
+   }
+  },
+  "rule": "U12.2 (candy); pro rows are library reference counts"
+ },
+ "scale": {
+  "referenceStuds": 11.079,
+  "reference": "the largest drawn layer: OuterShell at 11.079 studs (2 x peak Size, beam width or mesh size)",
+  "s": "s = target drawn width of OuterShell / 11.079",
+  "scaleBy_s": [
+   "Size keys",
+   "Speed",
+   "Acceleration",
+   "attachment and mesh offsets",
+   "mesh Size",
+   "beam Width0/Width1 and CurveSize"
+  ],
+  "fixed": [
+   "Lifetime",
+   "Drag",
+   "Rotation",
+   "RotSpeed",
+   "Rate",
+   "curve shapes (key times)",
+   "colour",
+   "LightEmission",
+   "Brightness"
+  ],
+  "note": "U4.3; a gameplay blast uses s = 0.25-0.35 of a showcase finisher (U4.2)"
+ },
+ "unknowns": [],
+ "verify": {
+  "captureAngles": [
+   "sky (bright backdrop)",
+   "dark"
+  ],
+  "librarySheets": [
+   "no capture exists for the source units: capture before the skill ships (section 4.1)"
+  ],
+  "expectedBeats_ms": [
+   0,
+   20,
+   40,
+   60,
+   125,
+   145,
+   165,
+   185,
+   435,
+   455,
+   475,
+   505
+  ],
+  "passThresholds": [
+   "U-rule checks of section 1 pass or are waived on every layer",
+   "U4.4: every layer drawn >= 10 studs has Br x peak opacity <= 2.2"
+  ]
+ },
+ "tiers": {},
+ "extra": {
+  "D": {
+   "value": 11.0,
+   "rangeH": [
+    1.55,
+    3.35
+   ],
+   "tag": "M: Red Explosion 11.08 (2.2 H); range Ball 1.6 H to Blue 3.35 H"
+  },
+  "order": "lit puff = light outermost, ink innermost (Red); contained energy = dark outermost, white innermost (Blue)",
+  "variants": {
+   "core_and_shell": {
+    "layers": [
+     {
+      "role": "striped shell",
+      "SizeOfD": 1.0,
+      "Color": "#AA5500"
+     },
+     {
+      "role": "solid core",
+      "SizeOfD": 0.949,
+      "Color": "#FFB000"
+     }
+    ],
+    "tag": "M: VFX#1/Ball, pack 14 (0.949), pack 15 (0.954)"
+   },
+   "twin_colour_shell": {
+    "value": "the same striped shell twice at the same Size in two colours (white + blue) over a 0.954 core",
+    "tag": "M: p15u0001; the copies' rotations needsStudioRead"
+   },
+   "veil": {
+    "options": [
+     {
+      "Material": "Concrete",
+      "Color": "#9FA1AC",
+      "Transparency": 0.25,
+      "SizeOfShell": 1.15,
+      "tag": "M: p16u0005 Clouds 1 over Cyber Wave 2; S: reads as a lit glass bubble"
+     },
+     {
+      "Material": "ForceField",
+      "Color": "#00FFFF",
+      "Transparency": 0,
+      "SizeOfShell": 1.0,
+      "plus": "a white Neon twin at Transparency 0.75, same Size",
+      "tag": "M: p01u0140 Quake ball"
+     },
+     {
+      "Material": "Glass",
+      "Color": "#F46464 over a #D85A5A Neon core",
+      "Transparency": 0.5,
+      "widthOfCore": [
+       1.89,
+       2.0
+      ],
+      "lengthPlus": "1-2 studs",
+      "tag": "M: 36 co-centred sleeve pairs in pack 24 (0.000 stud offset)"
+     }
+    ]
+   },
+   "particle_core_on_mesh_host": {
+    "value": "pack 24 Oval Ring: a Metal ring MeshPart hosts an Attachment with a glow orb (LE 0.5 Br 10, Z 3), lightning (Z 2), a dark mid layer (Z 1), a black outline body 1.7x the orb (LE 0 Br 1, T 0.5, Z 0) and a 3-beam tail (black 15->8 Z 0, dark red 5->3 Z 0.1, red 3->1 Z 0.2, 32.9 studs)",
+    "tag": "M: p24u0043"
+   }
+  },
+  "loopVersion": {
+   "value": "static nest + per-layer spin: small inner shell fast, big outer layer slow and more transparent; neighbours counter-rotate",
+   "rates_deg_per_s": {
+    "Diamond (34.2 studs, T 0.5)": 258,
+    "Diamond2 (64.2 studs, T 0.75)": 86,
+    "Clouds 1": "17 on Y and Z",
+    "Cyber Wave 2": "-43 on Y and Z"
+   },
+   "tag": "M: p16u0005 script quoted in meshes.json (rad per wait(), converted at about 30 steps/s: I)"
+  }
+ },
+ "provenance": {
+  "source": "refstudy/props/recipes_all.json",
+  "recipe": "mesh.shell_stack",
+  "variant": "pro",
+  "chapter": "2.29",
+  "family": "mesh",
+  "converted_by": "make_cards.py",
+  "fixes": []
+ },
+ "derived": {
+  "note": "written by fxlint.py (S1.1 item 9); do not edit",
+  "drawn": {
+   "OuterShell": {
+    "size": [
+     10.75,
+     10.71,
+     11.079
+    ],
+    "H": 2.216
+   },
+   "MidShell1": {
+    "size": [
+     10.11,
+     10.401,
+     10.616
+    ],
+    "H": 2.123
+   },
+   "MidShell2": {
+    "size": [
+     9.889,
+     10.188,
+     10.331
+    ],
+    "H": 2.066
+   },
+   "InkShell": {
+    "size": [
+     9.588,
+     10.041,
+     10.162
+    ],
+    "H": 2.032
+   }
+  },
+  "movers": {},
+  "planes": {},
+  "fps": {},
+  "hostRatio": {},
+  "zLadder": [],
+  "emitTotals": {}
+ }
+}

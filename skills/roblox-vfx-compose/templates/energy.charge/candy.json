@@ -1,0 +1,848 @@
+{
+ "schema": "gaxia.vfx.recipe/2",
+ "meta": {
+  "name": "energy_charge_candy",
+  "type": "energy.charge",
+  "variant": "candy",
+  "chapter": "2.14",
+  "family": "energy",
+  "kind": "burst",
+  "style": "candy",
+  "job": "anticipation (the tease before R)",
+  "class": "reward",
+  "focal": "TeaseStrands",
+  "viewers": "all",
+  "event": {
+   "name": "Rolled",
+   "origin": "R",
+   "lead_ms": 600,
+   "tierLead_ms": {
+    "Epic": 300,
+    "Legendary": 600,
+    "Mythic": 800
+   },
+   "note": "fire at R - lead_ms: PROPS 5.2 C15 (Epic 300, Legendary 600, Mythic 800 ms)"
+  },
+  "reduced_motion": "hero_only",
+  "tag": "[Choice]",
+  "use": "tease stage before the reveal: Epic 300 ms, Legendary 600 ms, Mythic 800 ms; none for Common/Rare",
+  "about": "charge-up / converging wind-up",
+  "dim": false,
+  "tiers": [
+   "Epic",
+   "Legendary",
+   "Mythic"
+  ],
+  "momentRow": {
+   "source": "PROPS 5.2 C15 (the moment composition at R)",
+   "tiers": {
+    "Epic": "before R: tease 300 ms",
+    "Legendary": "before R: tease 600 ms",
+    "Mythic": "before R: tease 800 ms"
+   }
+  }
+ },
+ "anchor": {
+  "kind": "world",
+  "ref": "altar.dice_centre",
+  "pos": [
+   -16.0,
+   10.81,
+   -8.0
+  ],
+  "tag": "[M] U9.4 altar anchor"
+ },
+ "camera": {
+  "name": "CameraRoll"
+ },
+ "host": {
+  "name": "FxHost",
+  "class": "Part",
+  "size": [
+   1.0,
+   1.0,
+   1.0
+  ],
+  "Transparency": 1,
+  "Anchored": true,
+  "CanCollide": false,
+  "CanQuery": false,
+  "CanTouch": false,
+  "Massless": true,
+  "CastShadow": false,
+  "Shape": "Block",
+  "where": "world position (-16, 10.81, -8); Anchored = the dice centre O + (0, 10.2, 0)",
+  "tag": "[Choice]",
+  "weld": "none: anchored in the world at `where`",
+  "cframe": {
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ]
+  },
+  "pos_tag": "[Choice] the host is the effect's origin (the anchor)",
+  "facing": "anchor"
+ },
+ "attachments": [
+  {
+   "name": "DiceCentre",
+   "parent": "FxHost",
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[needs Studio read] fallback: identity (Axis +X, SecondaryAxis +Y; Front -Z, Up +Y)",
+   "tag": "[Choice]"
+  }
+ ],
+ "layers": [
+  {
+   "name": "TeaseStrands",
+   "role": "tease strands",
+   "class": "ParticleEmitter",
+   "parent": "DiceCentre",
+   "texture": {
+    "kind": "kit.sugar_streak",
+    "grid": "single image",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0.3: normal blend: must read as a solid shape on the pastel sky",
+    "toDraw": true,
+    "role": "kit.sugar_streak"
+   },
+   "props": {
+    "FlipbookLayout": "None",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     0.15,
+     0.25
+    ],
+    "Rate": 40,
+    "Speed": [
+     0,
+     0
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 0
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 0,
+    "Size": [
+     [
+      0,
+      3.2,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0.5,
+      0,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#E4DBFF"
+     ],
+     [
+      1,
+      "#E4DBFF"
+     ]
+    ],
+    "LightEmission": 0.3,
+    "LightInfluence": 0,
+    "Brightness": 3,
+    "ZOffset": 1,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     -36,
+     360
+    ],
+    "RotSpeed": [
+     0,
+     0
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "LockedToPart": true,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": false
+   },
+   "attributes": {
+    "EmitDelay": 0.15,
+    "EmitDuration": 0.2
+   },
+   "fire": {
+    "mode": "spurt",
+    "note": "Rate for EmitDuration after EmitDelay (FxPlayer): no script"
+   },
+   "placement": {},
+   "from": "shrinking strands",
+   "tag": "[Choice]",
+   "tags": {},
+   "choice": {
+    "Rate": "[Choice]",
+    "Size": "[Choice]",
+    "Color": "[Choice]",
+    "LightEmission": "[Choice]",
+    "Brightness": "[Choice]",
+    "ZOffset": "[Choice]"
+   },
+   "notes": [],
+   "extra": {},
+   "tag_is_default": true,
+   "defaults_filled": [
+    "FlipbookFramerate"
+   ],
+   "tiers": [
+    "Epic",
+    "Legendary",
+    "Mythic"
+   ],
+   "resolved": [
+    "the source put Rate 40 in the fire block and left props.Rate at the default 0"
+   ],
+   "fixes": [
+    {
+     "prop": "LightEmission",
+     "from": 0.6,
+     "to": 0.3,
+     "rule": "U6.6",
+     "why": "strands carry the tint; only glints and cores run LE 0.5-1"
+    },
+    {
+     "prop": "texture.role",
+     "from": "kit.sugar_dot",
+     "to": "kit.sugar_streak",
+     "rule": "G13",
+     "why": "a strand is the kit's streak (a line drawn along X, no lit side); the spokes take their angle from Rotation"
+    },
+    {
+     "prop": "fire / attributes",
+     "from": "loop for the tease length",
+     "to": "spurt: EmitDelay 0.15, EmitDuration 0.2 (Epic 0.06 / 0.05, Mythic 0.25 / 0.3)",
+     "rule": "TM4",
+     "why": "the strands fill the second half of the lead and stop at R - Lifetime max, so the last strand dies on R"
+    }
+   ],
+   "rank": "hero",
+   "tierAttributes": {
+    "Epic": {
+     "EmitDelay": 0.06,
+     "EmitDuration": 0.05
+    },
+    "Mythic": {
+     "EmitDelay": 0.25,
+     "EmitDuration": 0.3
+    }
+   },
+   "tierProps": {
+    "Epic": {
+     "Lifetime": [
+      0.15,
+      0.2
+     ]
+    }
+   }
+  },
+  {
+   "name": "CollapseRing",
+   "role": "collapse ring (Legendary, Mythic)",
+   "class": "ParticleEmitter",
+   "parent": "DiceCentre",
+   "texture": {
+    "kind": "our candy swirl ring",
+    "grid": "single image",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0.3: normal blend: must read as a solid shape on the pastel sky",
+    "toDraw": true,
+    "role": "kit.x.swirl_ring"
+   },
+   "props": {
+    "FlipbookLayout": "None",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     0.6,
+     0.6
+    ],
+    "Rate": 0,
+    "Speed": [
+     0.001,
+     0.001
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 0
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 0,
+    "Size": [
+     [
+      0,
+      4,
+      0
+     ],
+     [
+      1,
+      1.2,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0.3,
+      0.2,
+      0
+     ],
+     [
+      0.8,
+      0.2,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#FF9F1C"
+     ],
+     [
+      1,
+      "#FF9F1C"
+     ]
+    ],
+    "LightEmission": 0.3,
+    "LightInfluence": 0,
+    "Brightness": 2,
+    "ZOffset": -0.5,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     0,
+     0
+    ],
+    "RotSpeed": [
+     300,
+     300
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "LockedToPart": false,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": false
+   },
+   "attributes": {
+    "EmitCount": 1
+   },
+   "fire": {
+    "mode": "burst",
+    "EmitAtMs": [
+     0
+    ]
+   },
+   "placement": {},
+   "from": "Portal-Enter collapse",
+   "tag": "[Choice]",
+   "tags": {},
+   "choice": {
+    "Size": "[Choice]",
+    "Lifetime": "[Choice]",
+    "RotSpeed": "[Choice]",
+    "ZOffset": "[Choice]",
+    "Transparency": "[Choice]",
+    "EmitCount": "[Choice]"
+   },
+   "notes": [],
+   "extra": {},
+   "tag_is_default": true,
+   "defaults_filled": [
+    "FlipbookFramerate"
+   ],
+   "tiers": [
+    "Legendary",
+    "Mythic"
+   ],
+   "resolved": [
+    "Color: [[0, \"tier.hue\"], [1, \"tier.hue\"]] -> per-tier hex (rule hue)",
+    "Lifetime was 'tease length (0.6 / 0.8 s)': Legendary 0.6, Mythic 0.8"
+   ],
+   "fixes": [
+    {
+     "prop": "LightEmission",
+     "from": 0.8,
+     "to": 0.3,
+     "rule": "U6.6",
+     "why": "a colour-carrying ring, not a glint or core"
+    },
+    {
+     "prop": "tierProps.Mythic.Lifetime",
+     "from": null,
+     "to": [
+      0.8,
+      0.8
+     ],
+     "rule": "TM4",
+     "why": "the ring collapses over the whole lead and closes on R: 0.6 s, Mythic 0.8 s"
+    },
+    {
+     "prop": "texture.role",
+     "from": "kit.frosting_ring",
+     "to": "kit.x.swirl_ring",
+     "rule": "G13",
+     "why": "G13: the kit's kit.frosting_ring is a Grid4x4 sheet (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout: the texture note asks for another shape ('our candy swirl ring'), a role the kit lacks, drawn new at the layer's layout"
+    }
+   ],
+   "tierProps": {
+    "Legendary": {
+     "Color": [
+      [
+       0,
+       "#FF9F1C"
+      ],
+      [
+       1,
+       "#FF9F1C"
+      ]
+     ],
+     "Lifetime": [
+      0.6,
+      0.6
+     ]
+    },
+    "Mythic": {
+     "Color": [
+      [
+       0,
+       "#FF7AB6"
+      ],
+      [
+       1,
+       "#FF7AB6"
+      ]
+     ],
+     "Lifetime": [
+      0.8,
+      0.8
+     ]
+    }
+   }
+  }
+ ],
+ "firing": {
+  "source": {
+   "summary": "strands Enabled for the tease length; the ring bursts at tease start; the release is ROLL-SPEC's DiceBurst:Emit(25) at R (no extra layer)."
+  },
+  "contract": {
+   "steps": [
+    {
+     "t_ms": 0,
+     "layer": "*",
+     "action": "before the trigger: set Enabled = false on every burst layer (U10.2)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "CollapseRing",
+     "action": "Emit(1)"
+    },
+    {
+     "t_ms": 150,
+     "layer": "TeaseStrands",
+     "action": "Rate 40 for EmitDuration 0.2 s after EmitDelay 0.15 s (FxPlayer; times from R - 600 ms)"
+    }
+   ],
+   "cleanup_ms": 700,
+   "preload": "FxPlayer.preload({ \"energy_charge_candy\" }) once at client start, before the first play (R4)"
+  }
+ },
+ "beats_ms": [
+  0
+ ],
+ "budget": {
+  "computed": {
+   "Epic": {
+    "layers": 1,
+    "burstParticles": 0.0,
+    "liveLoop": 2.0,
+    "cap": 60,
+    "layerMax": 5,
+    "which": "Epic moment (U12.2)",
+    "pass": true
+   },
+   "Legendary": {
+    "layers": 2,
+    "burstParticles": 1.0,
+    "liveLoop": 8.0,
+    "cap": 150,
+    "layerMax": 8,
+    "which": "Legendary moment (U12.2)",
+    "pass": true
+   },
+   "Mythic": {
+    "layers": 2,
+    "burstParticles": 1.0,
+    "liveLoop": 10.0,
+    "cap": 250,
+    "layerMax": 10,
+    "which": "Mythic moment (U12.2)",
+    "pass": true
+   }
+  },
+  "rule": "U12.2 (candy); pro rows are library reference counts"
+ },
+ "scale": {
+  "referenceStuds": 8,
+  "reference": "the largest drawn layer: CollapseRing at 8 studs (2 x peak Size, beam width or mesh size)",
+  "s": "s = target drawn width of CollapseRing / 8",
+  "scaleBy_s": [
+   "Size keys",
+   "Speed",
+   "Acceleration",
+   "attachment and mesh offsets",
+   "mesh Size",
+   "beam Width0/Width1 and CurveSize"
+  ],
+  "fixed": [
+   "Lifetime",
+   "Drag",
+   "Rotation",
+   "RotSpeed",
+   "Rate",
+   "curve shapes (key times)",
+   "colour",
+   "LightEmission",
+   "Brightness"
+  ],
+  "note": "U4.3; a gameplay blast uses s = 0.25-0.35 of a showcase finisher (U4.2)"
+ },
+ "unknowns": [
+  {
+   "id": "E11",
+   "question": "ZOffset units",
+   "layers": [
+    "CollapseRing",
+    "TeaseStrands"
+   ],
+   "fallback": "Z >= the solid's half-depth + 0.5 (dice: Z 3)"
+  }
+ ],
+ "verify": {
+  "captureAngles": [
+   "sky (bright backdrop)",
+   "dark"
+  ],
+  "librarySheets": [
+   "no capture exists for the source units: capture before the skill ships (section 4.1)"
+  ],
+  "expectedBeats_ms": [
+   0
+  ],
+  "passThresholds": [
+   "U-rule checks of section 1 pass or are waived on every layer",
+   "U4.4: every layer drawn >= 10 studs has Br x peak opacity <= 2.2",
+   "white pixels within the U12.3 white budget for the tier",
+   "UI spacing rule: nothing touches the HUD (gap >= 12 px at 1080p)",
+   "budget.computed passes U12.2"
+  ]
+ },
+ "tiers": {
+  "Common": {
+   "layers": []
+  },
+  "Rare": {
+   "layers": []
+  },
+  "Epic": {
+   "layers": [
+    "TeaseStrands"
+   ]
+  },
+  "Legendary": {
+   "layers": [
+    "TeaseStrands",
+    "CollapseRing"
+   ]
+  },
+  "Mythic": {
+   "layers": [
+    "TeaseStrands",
+    "CollapseRing"
+   ]
+  }
+ },
+ "referenceTier": "Legendary",
+ "palette": {
+  "Common": {
+   "hue": "#9AA3B8",
+   "dark": "#0B0820",
+   "accent": "#9AA3B8",
+   "emitScale": 1.0,
+   "sizeScale": 1.0
+  },
+  "Rare": {
+   "hue": "#4DA8FF",
+   "dark": "#0B0820",
+   "accent": "#4DA8FF",
+   "emitScale": 1.0,
+   "sizeScale": 1.0
+  },
+  "Epic": {
+   "hue": "#B07CFF",
+   "dark": "#231C57",
+   "accent": "#B07CFF",
+   "emitScale": 1.2,
+   "sizeScale": 1.1
+  },
+  "Legendary": {
+   "hue": "#FF9F1C",
+   "dark": "#5A3300",
+   "accent": "#FFE98A",
+   "emitScale": 1.5,
+   "sizeScale": 1.2
+  },
+  "Mythic": {
+   "hue": "#FF7AB6",
+   "dark": "#231C57",
+   "accent": "#FF5C9E",
+   "emitScale": 1.8,
+   "sizeScale": 1.3
+  },
+  "LegendaryShine": [
+   [
+    0,
+    "#FFE98A"
+   ],
+   [
+    0.5,
+    "#FFC93C"
+   ],
+   [
+    1,
+    "#FF9F1C"
+   ]
+  ],
+  "RarityMythic": [
+   [
+    0,
+    "#FF5C9E"
+   ],
+   [
+    0.25,
+    "#FFC93C"
+   ],
+   [
+    0.5,
+    "#8BE22B"
+   ],
+   [
+    0.75,
+    "#6FD3FF"
+   ],
+   [
+    1,
+    "#B07CFF"
+   ]
+  ],
+  "ink": "#0B0820"
+ },
+ "extra": {
+  "placement": "everything spawns at the dice centre, inside the cube: the cube hides the middle of each strand and ring, so only the parts outside the 5-stud silhouette show and they shrink into the dice (ZOffset 1 stays inside the 2.5-stud half-depth) [I].",
+  "restraint": "no dark disc over the dice; nothing is drawn over the dice faces during the tease."
+ },
+ "waivers": [
+  {
+   "rule": "U1.4",
+   "why": "the collapse ring lives exactly the lead (0.6 s, Mythic 0.8 s) so it closes on R (TM4); a ring's own band would run past R",
+   "layers": [
+    "CollapseRing"
+   ]
+  }
+ ],
+ "provenance": {
+  "source": "refstudy/props/recipes_all.json",
+  "recipe": "energy.charge",
+  "variant": "candy",
+  "chapter": "2.14",
+  "family": "energy",
+  "converted_by": "make_cards.py",
+  "fixes": [
+   "card: meta.job / kind / event {'job': 'reward', 'kind': 'loop', 'event': {'name': 'loop', 'origin': 'loop'}} -> {'job': 'anticipation', 'kind': 'burst', 'event.lead_ms': 600, 'event.tierLead_ms': {'Epic': 300, 'Legendary': 600, 'Mythic': 800}} (TM4)",
+   "TeaseStrands: texture.role 'kit.sugar_dot' -> 'kit.sugar_streak' (G13)",
+   "TeaseStrands: fire / attributes 'loop for the tease length' -> 'spurt: EmitDelay 0.15, EmitDuration 0.2 (Epic 0.06 / 0.05, Mythic 0.25 / 0.3)' (TM4)",
+   "CollapseRing: tierProps.Mythic.Lifetime None -> [0.8, 0.8] (TM4)",
+   "CollapseRing: texture.role 'kit.frosting_ring' -> 'kit.x.swirl_ring' (G13)"
+  ]
+ },
+ "fixes": [
+  {
+   "prop": "meta.job / kind / event",
+   "from": {
+    "job": "reward",
+    "kind": "loop",
+    "event": {
+     "name": "loop",
+     "origin": "loop"
+    }
+   },
+   "to": {
+    "job": "anticipation",
+    "kind": "burst",
+    "event.lead_ms": 600,
+    "event.tierLead_ms": {
+     "Epic": 300,
+     "Legendary": 600,
+     "Mythic": 800
+    }
+   },
+   "rule": "TM4",
+   "why": "the tease plays before R: it is fired at R - lead_ms and judged as a build-up (TM4), not as a reward"
+  }
+ ],
+ "derived": {
+  "note": "written by fxlint.py (S1.1 item 9); do not edit",
+  "drawn": {
+   "TeaseStrands": {
+    "sizePeak": 3.2,
+    "studs1x": 3.2,
+    "studs2x": 6.4,
+    "H1x": 0.64,
+    "H2x": 1.28
+   },
+   "CollapseRing": {
+    "sizePeak": 4.0,
+    "studs1x": 4.0,
+    "studs2x": 8.0,
+    "H1x": 0.8,
+    "H2x": 1.6
+   }
+  },
+  "movers": {},
+  "planes": {},
+  "fps": {},
+  "hostRatio": {},
+  "zLadder": [
+   [
+    1.0,
+    "TeaseStrands",
+    "other"
+   ],
+   [
+    -0.5,
+    "CollapseRing",
+    "ring"
+   ]
+  ],
+  "emitTotals": {
+   "CollapseRing": {
+    "perCopy": 1,
+    "instances": 1,
+    "total": 1
+   }
+  }
+ }
+}

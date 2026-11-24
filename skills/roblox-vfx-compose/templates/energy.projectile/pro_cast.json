@@ -1,0 +1,572 @@
+{
+ "schema": "gaxia.vfx.recipe/2",
+ "meta": {
+  "name": "energy_projectile_pro_cast",
+  "type": "energy.projectile",
+  "variant": "pro_cast",
+  "chapter": "2.33",
+  "family": "energy",
+  "kind": "burst",
+  "style": "pro",
+  "job": "feedback",
+  "class": "feedback",
+  "focal": "Star",
+  "viewers": "all",
+  "event": {
+   "name": "trigger",
+   "origin": "trigger"
+  },
+  "reduced_motion": "hero_only",
+  "tag": "[M]",
+  "use": "the cast beat at the launch point (the bow or hand)",
+  "about": "Projectile, cast and impact: a travel layer locked to a moving part, a muzzle or cast beat, and an impact handoff"
+ },
+ "anchor": {
+  "kind": "part",
+  "ref": "Host",
+  "note": "the effect centre (library host part of p07u0027)",
+  "tag": "[I] from the host where"
+ },
+ "camera": {
+  "name": "booth_wide"
+ },
+ "host": {
+  "name": "Host",
+  "class": "Part",
+  "size": [
+   1.0,
+   1.0,
+   1.0
+  ],
+  "Transparency": 0,
+  "Anchored": true,
+  "CanCollide": false,
+  "CanQuery": false,
+  "CanTouch": false,
+  "Massless": true,
+  "CastShadow": false,
+  "Shape": "Block",
+  "where": "the effect centre (library host part of p07u0027)",
+  "tag": "[M] p07u0027 host",
+  "weld": "none: anchored in the world at `where`",
+  "cframe": {
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ]
+  },
+  "pos_tag": "[Choice] the host is the effect's origin (the anchor)",
+  "facing": "anchor"
+ },
+ "attachments": [
+  {
+   "name": "Main",
+   "parent": "Host",
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[needs Studio read] fallback: identity (Axis +X, SecondaryAxis +Y; Front -Z, Up +Y)",
+   "tag": "[M] p07u0027 Main"
+  }
+ ],
+ "layers": [
+  {
+   "name": "ShockWave",
+   "role": "ring",
+   "class": "ParticleEmitter",
+   "texture": {
+    "kind": "own art: a ring sheet in the library's style (see src)",
+    "grid": "Grid4x4",
+    "frames": 16,
+    "mode": "OneShot",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 1: additive: draw it white-to-grey on black-transparent, the tint comes from Color",
+    "toDraw": true,
+    "role": "kit.frosting_ring"
+   },
+   "props": {
+    "FlipbookLayout": "Grid4x4",
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     0.4,
+     0.4
+    ],
+    "Rate": 0.75,
+    "Speed": [
+     0.01,
+     0.01
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 0
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 0,
+    "Size": [
+     [
+      0,
+      0.437,
+      0
+     ],
+     [
+      0.499,
+      1.687,
+      0
+     ],
+     [
+      1,
+      2.938,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#FF9A52"
+     ],
+     [
+      1,
+      "#FFE552"
+     ]
+    ],
+    "LightEmission": 1,
+    "LightInfluence": 0,
+    "Brightness": 10,
+    "ZOffset": 3,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     -360,
+     360
+    ],
+    "RotSpeed": [
+     0,
+     0
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Front",
+    "LockedToPart": true,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": false
+   },
+   "attributes": {
+    "EmitCount": 1
+   },
+   "fire": {
+    "mode": "burst"
+   },
+   "placement": {},
+   "from": "p07u0027 Main/ShockWave",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {},
+   "src": [
+    {
+     "unit": "p07u0027",
+     "path": "Main/ShockWave",
+     "props": "all"
+    }
+   ],
+   "basis": "copy",
+   "changed": [
+    {
+     "prop": "Enabled",
+     "library": true,
+     "recipe": false,
+     "kind": "runtime",
+     "why": "U10.2: the library ships this burst layer Enabled (an editor preview); the runtime keeps it off and calls :Emit(EmitCount)"
+    }
+   ],
+   "parent": "Main"
+  },
+  {
+   "name": "Star",
+   "role": "glint / star",
+   "class": "ParticleEmitter",
+   "texture": {
+    "kind": "own art: a glint / star sheet in the library's style (see src)",
+    "grid": "single image",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 1: additive: draw it white-to-grey on black-transparent, the tint comes from Color",
+    "toDraw": true,
+    "role": "kit.candy_star"
+   },
+   "props": {
+    "FlipbookLayout": "None",
+    "FlipbookMode": "Loop",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     0.1,
+     0.25
+    ],
+    "Rate": 25,
+    "Speed": [
+     0,
+     0
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 0
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 0,
+    "Size": [
+     [
+      0,
+      1.563,
+      0.125
+     ],
+     [
+      1,
+      0.5,
+      0.125
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0.5,
+      0,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      -0.375,
+      0
+     ],
+     [
+      1,
+      -0.075,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#FF9A52"
+     ],
+     [
+      1,
+      "#FFE552"
+     ]
+    ],
+    "LightEmission": 1,
+    "LightInfluence": 0,
+    "Brightness": 1,
+    "ZOffset": 4,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     0,
+     0
+    ],
+    "RotSpeed": [
+     0,
+     0
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "LockedToPart": false,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": false
+   },
+   "attributes": {
+    "EmitCount": 25
+   },
+   "fire": {
+    "mode": "burst"
+   },
+   "placement": {},
+   "from": "p07u0027 Main/Star",
+   "tag": "[M]",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {},
+   "src": [
+    {
+     "unit": "p07u0027",
+     "path": "Main/Star",
+     "props": "all"
+    }
+   ],
+   "basis": "copy",
+   "changed": [
+    {
+     "prop": "Enabled",
+     "library": true,
+     "recipe": false,
+     "kind": "runtime",
+     "why": "U10.2: the library ships this burst layer Enabled (an editor preview); the runtime keeps it off and calls :Emit(EmitCount)"
+    }
+   ],
+   "parent": "Main",
+   "rank": "hero"
+  }
+ ],
+ "firing": {
+  "source": {},
+  "contract": {
+   "steps": [
+    {
+     "t_ms": 0,
+     "layer": "*",
+     "action": "before the trigger: set Enabled = false on every burst layer (U10.2)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "ShockWave",
+     "action": "Emit(1)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "Star",
+     "action": "Emit(25)"
+    }
+   ],
+   "cleanup_ms": 500
+  }
+ },
+ "beats_ms": [
+  0
+ ],
+ "budget": {
+  "computed": {
+   "all": {
+    "layers": 2,
+    "burstParticles": 26,
+    "liveLoop": 0.0
+   }
+  },
+  "rule": "U12.2 (candy); pro rows are library reference counts"
+ },
+ "scale": {
+  "referenceStuds": 5.876,
+  "reference": "the largest drawn layer: ShockWave at 5.876 studs (2 x peak Size, beam width or mesh size)",
+  "s": "s = target drawn width of ShockWave / 5.876",
+  "scaleBy_s": [
+   "Size keys",
+   "Speed",
+   "Acceleration",
+   "attachment and mesh offsets",
+   "mesh Size",
+   "beam Width0/Width1 and CurveSize"
+  ],
+  "fixed": [
+   "Lifetime",
+   "Drag",
+   "Rotation",
+   "RotSpeed",
+   "Rate",
+   "curve shapes (key times)",
+   "colour",
+   "LightEmission",
+   "Brightness"
+  ],
+  "note": "U4.3; a gameplay blast uses s = 0.25-0.35 of a showcase finisher (U4.2)"
+ },
+ "unknowns": [
+  {
+   "id": "E5",
+   "question": "Squash axis and scale",
+   "layers": [
+    "Star"
+   ],
+   "fallback": "keep the library keys"
+  },
+  {
+   "id": "E9",
+   "question": "OneShot fps",
+   "layers": [
+    "ShockWave"
+   ],
+   "fallback": "keep the library FlipbookFramerate; fps = frames x TimeScale / Lifetime"
+  },
+  {
+   "id": "E13",
+   "question": "EmissionDirection frame",
+   "layers": [
+    "ShockWave"
+   ],
+   "fallback": "aim by turning the attachment"
+  }
+ ],
+ "verify": {
+  "captureAngles": [
+   "sky (bright backdrop)",
+   "dark"
+  ],
+  "librarySheets": [
+   "booth/pack07_yona-vfx-pack/p07u0027_arrow-shot-cast_sheet.png",
+   "booth/pack07_yona-vfx-pack/p07u0027_arrow-shot-cast_sky_sheet.png",
+   "booth/pack07_yona-vfx-pack/p07u0027_arrow-shot-cast_asplaced_sheet.png"
+  ],
+  "expectedBeats_ms": [
+   0
+  ],
+  "passThresholds": [
+   "U-rule checks of section 1 pass or are waived on every layer",
+   "U4.4: every layer drawn >= 10 studs has Br x peak opacity <= 2.2"
+  ]
+ },
+ "tiers": {},
+ "placementNotes": [
+  "Built by new_recipes.py straight from the catalog unit p07u0027; captures: pack07_yona-vfx-pack/p07u0027_arrow-shot-cast_sheet.png, pack07_yona-vfx-pack/p07u0027_arrow-shot-cast_sky_sheet.png, pack07_yona-vfx-pack/p07u0027_arrow-shot-cast_asplaced_sheet.png"
+ ],
+ "extra": {},
+ "provenance": {
+  "source": "refstudy/props/recipes_all.json",
+  "recipe": "energy.projectile",
+  "variant": "pro_cast",
+  "chapter": "2.33",
+  "family": "energy",
+  "converted_by": "make_cards.py",
+  "fixes": []
+ },
+ "derived": {
+  "note": "written by fxlint.py (S1.1 item 9); do not edit",
+  "drawn": {
+   "ShockWave": {
+    "sizePeak": 2.938,
+    "studs1x": 2.938,
+    "studs2x": 5.876,
+    "H1x": 0.588,
+    "H2x": 1.175
+   },
+   "Star": {
+    "sizePeak": 1.563,
+    "studs1x": 1.563,
+    "studs2x": 3.126,
+    "H1x": 0.313,
+    "H2x": 0.625
+   }
+  },
+  "movers": {},
+  "planes": {},
+  "fps": {
+   "ShockWave": [
+    40.0,
+    40.0
+   ]
+  },
+  "hostRatio": {},
+  "zLadder": [
+   [
+    4.0,
+    "Star",
+    "glint"
+   ],
+   [
+    3.0,
+    "ShockWave",
+    "ring"
+   ]
+  ],
+  "emitTotals": {
+   "ShockWave": {
+    "perCopy": 1,
+    "instances": 1,
+    "total": 1
+   },
+   "Star": {
+    "perCopy": 25,
+    "instances": 1,
+    "total": 25
+   }
+  }
+ }
+}

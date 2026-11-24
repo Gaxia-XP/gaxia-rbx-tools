@@ -1,0 +1,391 @@
+{
+ "schema": "gaxia.vfx.recipe/2",
+ "meta": {
+  "name": "energy_trail_pro",
+  "type": "energy.trail",
+  "variant": "pro",
+  "chapter": "2.16",
+  "family": "energy",
+  "kind": "loop",
+  "style": "pro",
+  "job": "feedback",
+  "class": "feedback",
+  "focal": "SwingTrail",
+  "viewers": "all",
+  "event": {
+   "name": "loop",
+   "origin": "loop"
+  },
+  "reduced_motion": "hero_only",
+  "tag": "[M]",
+  "use": "",
+  "about": "trail (swing / projectile)"
+ },
+ "anchor": {
+  "kind": "part",
+  "ref": "Mover",
+  "note": "the moving blade or projectile (unanchored, welded to it)",
+  "tag": "[I] from the host where"
+ },
+ "camera": {
+  "name": "booth_wide"
+ },
+ "host": {
+  "name": "Mover",
+  "class": "Part",
+  "size": [
+   0.5,
+   0.5,
+   0.5
+  ],
+  "Transparency": 1,
+  "Anchored": false,
+  "CanCollide": false,
+  "CanQuery": false,
+  "CanTouch": false,
+  "Massless": true,
+  "CastShadow": false,
+  "Shape": "Block",
+  "where": "the moving blade or projectile (unanchored, welded to it)",
+  "tag": "[M] p02u0003 Projectile 0.5 host",
+  "weld": "WeldConstraint to it",
+  "cframe": {
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ]
+  },
+  "pos_tag": "[Choice] the host is the effect's origin (the anchor)",
+  "facing": "anchor"
+ },
+ "attachments": [
+  {
+   "name": "T0",
+   "parent": "Mover",
+   "pos": [
+    0.0,
+    -2.582,
+    0.0
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[needs Studio read] fallback: identity (Axis +X, SecondaryAxis +Y; Front -Z, Up +Y)",
+   "tag": "[I] centred on the host, 5.163 apart along Y (attachmentDistance [M])"
+  },
+  {
+   "name": "T1",
+   "parent": "Mover",
+   "pos": [
+    0.0,
+    2.582,
+    0.0
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[needs Studio read] fallback: identity (Axis +X, SecondaryAxis +Y; Front -Z, Up +Y)",
+   "tag": "[I] T0 + (0, 5.163, 0)"
+  }
+ ],
+ "layers": [
+  {
+   "name": "SwingTrail",
+   "role": "swing trail",
+   "class": "Trail",
+   "texture": {
+    "kind": "own art: swing trail",
+    "mode": "Stretch",
+    "stroke": "along the beam length (U along the beam)",
+    "toDraw": true,
+    "role": "kit.strand_strip",
+    "stroke_axis": "V",
+    "grid": "1x1"
+   },
+   "props": {
+    "Lifetime": 0.25,
+    "MinLength": 0.1,
+    "MaxLength": 0,
+    "WidthScale": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0.044,
+      0.188,
+      0
+     ],
+     [
+      0.164,
+      1,
+      0
+     ],
+     [
+      0.285,
+      0.287,
+      0
+     ],
+     [
+      0.421,
+      0.131,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "FaceCamera": true,
+    "TextureMode": "Stretch",
+    "TextureLength": 1,
+    "Color": [
+     [
+      0,
+      "#C15EFF"
+     ],
+     [
+      1,
+      "#0B0820"
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Brightness": 4.5,
+    "Enabled": true
+   },
+   "attributes": {},
+   "fire": {
+    "mode": "window",
+    "note": "trail (Enabled while moving)"
+   },
+   "placement": {},
+   "from": "p02u0003 Trail; p04u0001 Attachment1/Trail2",
+   "tag": "[M] composite",
+   "tags": {},
+   "choice": null,
+   "notes": [
+    "timing and WidthScale bulge from the Projectile trail; colour to black from the Slash VFX trail"
+   ],
+   "extra": {},
+   "basis": "composite",
+   "src": [
+    {
+     "unit": "p02u0003",
+     "path": "Trail",
+     "props": "all"
+    },
+    {
+     "unit": "p04u0001",
+     "path": "Attachment1/Trail2",
+     "props": [
+      "Color"
+     ]
+    }
+   ],
+   "changed": [],
+   "a0": "T0",
+   "a1": "T1",
+   "farEnd": "[I] T0 + (0, 5.163, 0)",
+   "rank": "hero"
+  }
+ ],
+ "firing": {
+  "source": {
+   "summary": "Enabled true for the swing window only (script); never left on while idle."
+  },
+  "contract": {
+   "steps": [
+    {
+     "t_ms": 0,
+     "layer": "*",
+     "action": "before the trigger: beams and trails start Enabled = false"
+    },
+    {
+     "t_ms": 0,
+     "layer": "SwingTrail",
+     "action": "Enabled = true (loop)"
+    }
+   ],
+   "cleanup_ms": "on stop + 350",
+   "loop": {
+    "layers": [
+     "SwingTrail"
+    ],
+    "start": "Enabled = true when the state begins (after the preview switch-off)",
+    "stop": "Enabled = false when the state ends; destroy or reset the host 350 ms later (the longest loop Lifetime + 100 ms)"
+   }
+  }
+ },
+ "beats_ms": [
+  0
+ ],
+ "budget": {
+  "computed": {
+   "all": {
+    "layers": 0,
+    "burstParticles": 0,
+    "liveLoop": 0.0
+   }
+  },
+  "rule": "U12.2 (candy); pro rows are library reference counts"
+ },
+ "scale": {
+  "referenceStuds": 5.164,
+  "reference": "the rig band T0-T1 (the blade length)",
+  "s": "blade length / 5.164",
+  "scaleBy_s": [
+   "Size keys",
+   "Speed",
+   "Acceleration",
+   "attachment and mesh offsets",
+   "mesh Size",
+   "beam Width0/Width1 and CurveSize"
+  ],
+  "fixed": [
+   "Lifetime",
+   "Drag",
+   "Rotation",
+   "RotSpeed",
+   "Rate",
+   "curve shapes (key times)",
+   "colour",
+   "LightEmission",
+   "Brightness"
+  ],
+  "note": "U4.3; a gameplay blast uses s = 0.25-0.35 of a showcase finisher (U4.2)"
+ },
+ "unknowns": [
+  {
+   "id": "Q2",
+   "question": "Trail/Beam texture orientation (read 2026-10-17): V (image Y) runs along a Beam and a moving Trail; V=0 sits at a Beam's Attachment0 and at a Trail's head, U=0 on a Trail's Attachment0 edge",
+   "layers": [
+    "SwingTrail"
+   ],
+   "fallback": "draw along V (axis v, stroke_axis V) with any lead end at the image top; check the strip on the first capture (Wrap phase on a moving Trail is unread)"
+  }
+ ],
+ "verify": {
+  "captureAngles": [
+   "sky (bright backdrop)",
+   "dark"
+  ],
+  "librarySheets": [
+   "booth/pack02_vfx2/p02u0003_projectile_sheet.png",
+   "booth/pack02_vfx2/p02u0003_projectile_sky_sheet.png",
+   "booth/pack02_vfx2/p02u0003_projectile_asplaced_sheet.png",
+   "booth/pack04_slash-vfx/p04u0001_slash_sheet.png",
+   "booth/pack04_slash-vfx/p04u0001_slash_wide_sheet.png",
+   "booth/pack04_slash-vfx/p04u0001_slash_sky_sheet.png",
+   "booth/pack04_slash-vfx/p04u0001_slash_asplaced_sheet.png"
+  ],
+  "expectedBeats_ms": [
+   0
+  ],
+  "passThresholds": [
+   "U-rule checks of section 1 pass or are waived on every layer",
+   "U4.4: every layer drawn >= 10 studs has Br x peak opacity <= 2.2"
+  ]
+ },
+ "tiers": {},
+ "extra": {
+  "variants": {
+   "projectile comet": "Projectile: WidthScale 0 > 0.19@0.04 > 1@0.16 > 0.29@0.28 > 0.13@0.42 > 0@1; Color #000000 > #AAAAFF@0.08 > #AA55FF@0.28 > #010203@0.9 > #000000@1; FaceCamera true; Br 4.5",
+   "big swing": "Slash VFX: Lifetime 0.7, TextureMode Static, TextureLength 5.14, Br 20, FaceCamera false, Enabled only during the swing"
+  }
+ },
+ "provenance": {
+  "source": "refstudy/props/recipes_all.json",
+  "recipe": "energy.trail",
+  "variant": "pro",
+  "chapter": "2.16",
+  "family": "energy",
+  "converted_by": "make_cards.py",
+  "fixes": [
+   "colours #000000 -> #0B0820 (our ink, never pure black)",
+   "card: scale.referenceStuds 0 -> 5.164 (G6)"
+  ]
+ },
+ "fixes": [
+  {
+   "prop": "scale.referenceStuds",
+   "from": 0,
+   "to": 5.164,
+   "rule": "G6",
+   "why": "2.16: a trail has no Size; the reference is the band between T0 and T1"
+  }
+ ],
+ "derived": {
+  "note": "written by fxlint.py (S1.1 item 9); do not edit",
+  "drawn": {
+   "SwingTrail": {
+    "width": 5.164,
+    "H": 1.033
+   }
+  },
+  "movers": {},
+  "planes": {},
+  "fps": {},
+  "hostRatio": {},
+  "zLadder": [],
+  "emitTotals": {}
+ }
+}

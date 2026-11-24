@@ -1,0 +1,123 @@
+{
+ "schema": "gaxia.vfx.manifest/1",
+ "test": true,
+ "note": "placeholder ids for the builder tests only: never paste a build made with it into a place",
+ "textures": {
+  "kit.candy_bits": {
+   "id": "rbxassetid://900000000"
+  },
+  "kit.candy_bits.confetti": {
+   "id": "rbxassetid://900000001"
+  },
+  "kit.candy_bits.heart": {
+   "id": "rbxassetid://900000002"
+  },
+  "kit.candy_bits.sprinkle": {
+   "id": "rbxassetid://900000003"
+  },
+  "kit.candy_bits.wrapped": {
+   "id": "rbxassetid://900000004"
+  },
+  "kit.candy_star": {
+   "id": "rbxassetid://900000005"
+  },
+  "kit.candy_star.2x2": {
+   "id": "rbxassetid://900000006"
+  },
+  "kit.floss_boil": {
+   "id": "rbxassetid://900000007"
+  },
+  "kit.frosting_ring": {
+   "id": "rbxassetid://900000008"
+  },
+  "kit.heart_sticker": {
+   "id": "rbxassetid://900000009"
+  },
+  "kit.needle_twinkle": {
+   "id": "rbxassetid://900000010"
+  },
+  "kit.needle_twinkle.single": {
+   "id": "rbxassetid://900000011"
+  },
+  "kit.ribbon_swoosh": {
+   "id": "rbxassetid://900000012"
+  },
+  "kit.ribbon_swoosh.single": {
+   "id": "rbxassetid://900000013"
+  },
+  "kit.soft_halo": {
+   "id": "rbxassetid://900000014"
+  },
+  "kit.strand_strip": {
+   "id": "rbxassetid://900000015"
+  },
+  "kit.stripe_rays": {
+   "id": "rbxassetid://900000016"
+  },
+  "kit.sugar_crackle": {
+   "id": "rbxassetid://900000017"
+  },
+  "kit.sugar_dot": {
+   "id": "rbxassetid://900000018"
+  },
+  "kit.sugar_puff": {
+   "id": "rbxassetid://900000019"
+  },
+  "kit.sugar_streak": {
+   "id": "rbxassetid://900000020"
+  },
+  "kit.x.bubble_pop": {
+   "id": "rbxassetid://900000021"
+  },
+  "kit.x.floss_wisp": {
+   "id": "rbxassetid://900000022"
+  },
+  "kit.x.ground_crack": {
+   "id": "rbxassetid://900000023"
+  },
+  "kit.x.ring_band": {
+   "id": "rbxassetid://900000024"
+  },
+  "kit.x.ring_loop": {
+   "id": "rbxassetid://900000025"
+  },
+  "kit.x.star_twinkle": {
+   "id": "rbxassetid://900000026"
+  },
+  "kit.x.starburst": {
+   "id": "rbxassetid://900000027"
+  },
+  "kit.x.swirl_ring": {
+   "id": "rbxassetid://900000028"
+  },
+  "kit.x.syrup_splash": {
+   "id": "rbxassetid://900000029"
+  }
+ },
+ "meshes": {
+  "mesh.crescent": {
+   "id": "rbxassetid://910000000"
+  },
+  "mesh.poof_shell": {
+   "id": "rbxassetid://910000001"
+  },
+  "mesh.ribbon_ring": {
+   "id": "rbxassetid://910000002"
+  },
+  "mesh.solid_cone": {
+   "id": "rbxassetid://910000003"
+  },
+  "mesh.spike_crown": {
+   "id": "rbxassetid://910000004"
+  },
+  "mesh.spike_wave": {
+   "id": "rbxassetid://910000005"
+  },
+  "mesh.strand_cone": {
+   "id": "rbxassetid://910000006"
+  },
+  "mesh.strand_ring": {
+   "id": "rbxassetid://910000007"
+  }
+ }
+}

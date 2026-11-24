@@ -1,0 +1,1490 @@
+{
+ "schema": "gaxia.vfx.recipe/2",
+ "meta": {
+  "name": "element_smoke_impact_puff_candy",
+  "type": "element.smoke.impact_puff",
+  "variant": "candy",
+  "chapter": "2.25",
+  "family": "element",
+  "kind": "burst",
+  "style": "candy",
+  "job": "feedback",
+  "class": "feedback",
+  "focal": "Puff",
+  "viewers": "all",
+  "event": {
+   "name": "trigger",
+   "origin": "trigger"
+  },
+  "reduced_motion": "hero_only",
+  "tag": "[Choice]",
+  "use": "",
+  "about": "smoke / puffs / dust",
+  "dim": false,
+  "tiers": [
+   "Common",
+   "Rare",
+   "Epic",
+   "Legendary",
+   "Mythic"
+  ],
+  "momentRow": {
+   "source": "the variant's tier table (not a PROPS 5.2 row)",
+   "tiers": {
+    "Common": "plays",
+    "Rare": "plays",
+    "Epic": "plays",
+    "Legendary": "plays",
+    "Mythic": "plays"
+   }
+  }
+ },
+ "anchor": {
+  "kind": "part",
+  "ref": "Host",
+  "note": "the contact point (feet for a landing, the hit point for an impact); for a ground fire lift the host so the sheet's base sits on the fuel (+1.752 over a 4x4x0.5",
+  "tag": "[I] from the host where"
+ },
+ "camera": {
+  "name": "booth_wide"
+ },
+ "host": {
+  "name": "Host",
+  "class": "Part",
+  "size": [
+   1.0,
+   1.0,
+   1.0
+  ],
+  "Transparency": 1,
+  "Anchored": true,
+  "CanCollide": false,
+  "CanQuery": false,
+  "CanTouch": false,
+  "Massless": true,
+  "CastShadow": false,
+  "Shape": "Block",
+  "where": "the contact point (feet for a landing, the hit point for an impact); for a ground fire lift the host so the sheet's base sits on the fuel (+1.752 over a 4x4x0.5 plate [M campfire])",
+  "tag": "[Choice]",
+  "weld": "none: anchored in the world at `where`",
+  "cframe": {
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ]
+  },
+  "pos_tag": "[Choice] the host is the effect's origin (the anchor)",
+  "facing": "anchor"
+ },
+ "attachments": [
+  {
+   "name": "Main",
+   "parent": "Host",
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[needs Studio read] fallback: identity (Axis +X, SecondaryAxis +Y; Front -Z, Up +Y)",
+   "tag": "[Choice]"
+  }
+ ],
+ "layers": [
+  {
+   "name": "Puff",
+   "role": "puff burst (toon sheet)",
+   "class": "ParticleEmitter",
+   "parent": "Main",
+   "texture": {
+    "kind": "own art: candy-night/vfx/our kit texture (local, not uploaded)",
+    "grid": "Grid4x4",
+    "frames": 16,
+    "mode": "OneShot",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0: normal blend: must read as a solid shape on the pastel sky",
+    "edgeFrames": "frame 1 and the last frame drawn empty: they hide the birth and the death (U2.3 waiver)",
+    "role": "kit.sugar_puff"
+   },
+   "props": {
+    "Enabled": false,
+    "Rate": 0,
+    "FlipbookLayout": "Grid4x4",
+    "FlipbookMode": "OneShot",
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     0.615,
+     0.8
+    ],
+    "Speed": [
+     0.001,
+     0.001
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 360
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 0,
+    "Size": [
+     [
+      0,
+      2.5,
+      0.0
+     ],
+     [
+      1,
+      2.5,
+      0.0
+     ]
+    ],
+    "Transparency": [
+     [
+      0.0,
+      0.0,
+      0
+     ],
+     [
+      0.88,
+      0.0,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#FFFFFF"
+     ],
+     [
+      1,
+      "#C9C3F0"
+     ]
+    ],
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Brightness": 1,
+    "ZOffset": 1,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     -360,
+     360
+    ],
+    "RotSpeed": [
+     -50,
+     50
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Front",
+    "LockedToPart": false,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "FlipbookFramerate": [
+     20.0,
+     20.0
+    ]
+   },
+   "attributes": {
+    "EmitCount": 10,
+    "EmitDelay": 0.1
+   },
+   "fire": {
+    "mode": "burst"
+   },
+   "placement": {},
+   "from": null,
+   "tag": "[Choice]",
+   "tags": {},
+   "choice": null,
+   "notes": [
+    "10 stacked copies at speed 0.001 with random rotation make one boiling ball about 4.3 studs wide; the sheet, not Transparency, does the break-up [S]",
+    "candy override: Color, LightEmission, texture"
+   ],
+   "extra": {},
+   "defaults_filled": [
+    "FlipbookFramerate"
+   ],
+   "tiers": [
+    "Common",
+    "Rare",
+    "Epic",
+    "Legendary",
+    "Mythic"
+   ],
+   "waivers": [
+    {
+     "rule": "U2.3-death",
+     "why": "hidden by the sheet: a OneShot flipbook whose frame 1 and last frame are drawn empty (texture.edgeFrames); the Transparency and Size keys stay flat so the drawn frames carry the death (the toon puff dissolves) [Choice; check the sheet on the capture]"
+    }
+   ],
+   "fixes": [
+    {
+     "prop": "texture.file",
+     "from": "candy-night/vfx/fb_puff_4x4.png (local, not uploaded)",
+     "to": "kit.sugar_puff",
+     "rule": "V1",
+     "why": "the rejected v1 pack is never reused (PLAYBOOK 5 #26): the slot names our kit role; the art is drawn new"
+    },
+    {
+     "prop": "props.Size (peak)",
+     "from": 3.0,
+     "to": 2.5,
+     "rule": "U4.5",
+     "why": "2.25: the Candy cap at Common is 2.5 (1 H); the whole curve is scaled so its shape stays"
+    },
+    {
+     "prop": "reasons.EmitCount",
+     "from": null,
+     "to": "the hero's count",
+     "rule": "U1.3",
+     "why": "the focal element keeps its count"
+    },
+    {
+     "prop": "props.FlipbookFramerate",
+     "from": [
+      1,
+      1
+     ],
+     "to": [
+      20.0,
+      20.0
+     ],
+     "rule": "U10.5",
+     "why": "frames x TimeScale / Lifetime (the engine caps it at 30): the same play whether OneShot reads it or not (E9)"
+    },
+    {
+     "prop": "props.Transparency",
+     "from": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       0.1,
+       0,
+       0
+      ],
+      [
+       1,
+       0,
+       0
+      ]
+     ],
+     "to": [
+      [
+       0,
+       0.0,
+       0
+      ],
+      [
+       0.1,
+       0.0,
+       0.0
+      ],
+      [
+       1.0,
+       0.0,
+       0.0
+      ]
+     ],
+     "rule": "TM1",
+     "why": "no fade-in on the hero: a fade hides the pin (the seed frame, or the small first frame) and the first frame seen is already large"
+    },
+    {
+     "prop": "props.Lifetime",
+     "from": [
+      0.8,
+      0.8
+     ],
+     "to": [
+      0.615,
+      0.8
+     ],
+     "rule": "C5",
+     "why": "copies of one sheet run out of step: Lifetime max / min 1.3 (PLAYBOOK 2.4)"
+    },
+    {
+     "prop": "props.Transparency",
+     "from": [
+      [
+       0,
+       0.0,
+       0
+      ],
+      [
+       0.1,
+       0.0,
+       0.0
+      ],
+      [
+       1.0,
+       0.0,
+       0.0
+      ]
+     ],
+     "to": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       0.1,
+       0,
+       0
+      ],
+      [
+       0.75,
+       0,
+       0
+      ],
+      [
+       1,
+       1,
+       0
+      ]
+     ],
+     "rule": "U0.2",
+     "why": "a fade in and out (U2.3)"
+    },
+    {
+     "prop": "props.Transparency",
+     "from": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       0.1,
+       0,
+       0
+      ],
+      [
+       0.75,
+       0,
+       0
+      ],
+      [
+       1,
+       1,
+       0
+      ]
+     ],
+     "to": [
+      [
+       0,
+       0.0,
+       0
+      ],
+      [
+       0.1,
+       0.0,
+       0.0
+      ],
+      [
+       0.75,
+       0.0,
+       0.0
+      ],
+      [
+       1.0,
+       1.0,
+       0.0
+      ]
+     ],
+     "rule": "TM1",
+     "why": "no fade-in on the hero: a fade hides the pin (the seed frame, or the small first frame) and the first frame seen is already large"
+    },
+    {
+     "prop": "props.Transparency",
+     "from": [
+      [
+       0,
+       0.0,
+       0
+      ],
+      [
+       0.1,
+       0.0,
+       0.0
+      ],
+      [
+       0.75,
+       0.0,
+       0.0
+      ],
+      [
+       1.0,
+       1.0,
+       0.0
+      ]
+     ],
+     "to": [
+      [
+       0.0,
+       0.0,
+       0
+      ],
+      [
+       0.88,
+       0.0,
+       0
+      ],
+      [
+       1,
+       1,
+       0
+      ]
+     ],
+     "rule": "C5",
+     "why": "the sheet's own frames end the shape: opaque to 88 % of the life, then one cut (an engine fade over eroding frames leaves grey ghosts of the ink)"
+    }
+   ],
+   "rank": "hero",
+   "reasons": {
+    "EmitCount": "the hero's count: 10 puffs are the focal element (the role median 2 is for a support)"
+   }
+  },
+  {
+   "name": "DustFan",
+   "role": "dust puffs (radial fan)",
+   "class": "ParticleEmitter",
+   "parent": "Main",
+   "texture": {
+    "kind": "OWN: 4x4 OneShot small soft puff",
+    "grid": "Grid4x4",
+    "frames": 16,
+    "mode": "OneShot",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0: normal blend: must read as a solid shape on the pastel sky",
+    "toDraw": true,
+    "role": "kit.sugar_puff"
+   },
+   "props": {
+    "Enabled": false,
+    "Rate": 0,
+    "FlipbookLayout": "Grid4x4",
+    "FlipbookMode": "OneShot",
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     0.5,
+     1
+    ],
+    "Speed": [
+     30,
+     30
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 360
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 9,
+    "Size": [
+     [
+      0,
+      3.339,
+      0.0
+     ],
+     [
+      1,
+      3.339,
+      0.0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0.25,
+      0.86,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#FFFFFF"
+     ],
+     [
+      1,
+      "#FFFFFF"
+     ]
+    ],
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Brightness": 2,
+    "ZOffset": 1.528,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     -15.0,
+     15.0
+    ],
+    "RotSpeed": [
+     0,
+     0
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Front",
+    "LockedToPart": false,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "FlipbookFramerate": [
+     16.0,
+     30.0
+    ]
+   },
+   "attributes": {
+    "EmitCount": 4,
+    "EmitDelay": 0.1
+   },
+   "fire": {
+    "mode": "burst"
+   },
+   "placement": {},
+   "from": null,
+   "tag": "[Choice]",
+   "tags": {
+    "EmissionDirection+SpreadAngle": "[S] reads as a horizontal fan on Wind-02; which axis the 360 spins around is [I] and needs a Studio read"
+   },
+   "choice": null,
+   "notes": [
+    "speed 30 with Drag 9 stops each puff about 3.3 studs out (exponential model) [M]; peak opacity 0.14 keeps it a haze [M]",
+    "candy override: "
+   ],
+   "extra": {},
+   "defaults_filled": [
+    "Squash",
+    "FlipbookFramerate"
+   ],
+   "tiers": [
+    "Epic",
+    "Legendary",
+    "Mythic"
+   ],
+   "fixes": [
+    {
+     "prop": "Lifetime",
+     "from": [
+      0.3,
+      1
+     ],
+     "to": [
+      0.5,
+      1
+     ],
+     "rule": "U2.4",
+     "why": "max / min 3.3 -> 2"
+    },
+    {
+     "prop": "props.Rotation",
+     "from": [
+      -360,
+      360
+     ],
+     "to": [
+      -15.0,
+      15.0
+     ],
+     "rule": "U2.6b",
+     "why": "the sheet has a lit side (or erodes one way): the sprites differ by a small tilt, never by a turn"
+    },
+    {
+     "prop": "roleClass",
+     "from": "mote",
+     "to": "puff",
+     "rule": "U4.1",
+     "why": "the texture role kit.sugar_puff draws a puff; the study's words read as mote"
+    },
+    {
+     "prop": "props.ZOffset",
+     "from": 1.028,
+     "to": 1.528,
+     "rule": "U5.1",
+     "why": "section 3 #2: two roles never share one Z (a role step)"
+    },
+    {
+     "prop": "props.FlipbookFramerate",
+     "from": [
+      1,
+      1
+     ],
+     "to": [
+      16.0,
+      30.0
+     ],
+     "rule": "U10.5",
+     "why": "frames x TimeScale / Lifetime (the engine caps it at 30): the same play whether OneShot reads it or not (E9)"
+    },
+    {
+     "prop": "Size (peak)",
+     "from": 4.06,
+     "to": 3.66,
+     "rule": "R3",
+     "why": "mass 34.6 vs hero 62.5: a support stays under 0.45 x the hero (Size x 0.90)"
+    },
+    {
+     "prop": "attributes.EmitCount",
+     "from": 12,
+     "to": 4,
+     "rule": "U1.3",
+     "why": "within x2 of the puff median 2 (4 x 1 copies)"
+    },
+    {
+     "prop": "Size (peak)",
+     "from": 3.66,
+     "to": 3.339,
+     "rule": "R3",
+     "why": "mass 33.8 vs hero 62.5: a support stays under 0.45 x the hero (Size x 0.91)"
+    }
+   ],
+   "tierAttributes": {
+    "Epic": {
+     "EmitCount": 12
+    },
+    "Legendary": {
+     "EmitCount": 15
+    },
+    "Mythic": {
+     "EmitCount": 18
+    }
+   },
+   "roleClass": "puff"
+  },
+  {
+   "name": "GroundRing",
+   "role": "ground dust sheet (flat)",
+   "class": "ParticleEmitter",
+   "parent": "Main",
+   "texture": {
+    "kind": "OWN: soft swirl ring, single image",
+    "grid": "single image",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0.3: normal blend: must read as a solid shape on the pastel sky",
+    "toDraw": true,
+    "role": "kit.x.swirl_ring"
+   },
+   "props": {
+    "Enabled": false,
+    "Rate": 0,
+    "Lifetime": [
+     0.5,
+     1
+    ],
+    "Speed": [
+     0.01,
+     0.01
+    ],
+    "SpreadAngle": {
+     "x": 14,
+     "y": 14
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 9,
+    "Size": [
+     [
+      0,
+      0.0,
+      0.0
+     ],
+     [
+      0.44,
+      0.4255,
+      0.0
+     ],
+     [
+      1,
+      0.444,
+      0.0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#B07CFF"
+     ],
+     [
+      1,
+      "#B07CFF"
+     ]
+    ],
+    "LightEmission": 0.3,
+    "LightInfluence": 0,
+    "Brightness": 1,
+    "ZOffset": 0,
+    "Orientation": "VelocityPerpendicular",
+    "Rotation": [
+     -360,
+     360
+    ],
+    "RotSpeed": [
+     -60,
+     60
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "LockedToPart": true,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "FlipbookLayout": "None",
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false
+   },
+   "attributes": {
+    "EmitCount": 8,
+    "EmitDelay": 0.1
+   },
+   "fire": {
+    "mode": "burst"
+   },
+   "placement": {},
+   "from": null,
+   "tag": "[Choice]",
+   "tags": {},
+   "choice": null,
+   "notes": [
+    "VelocityPerpendicular with an upward launch lies flat on the ground; it grows to 7 studs (1.4 H) in 44% of life and fades out linearly [M]",
+    "candy override: Brightness, Color, LightEmission"
+   ],
+   "extra": {},
+   "defaults_filled": [
+    "Squash",
+    "FlipbookLayout",
+    "FlipbookMode",
+    "FlipbookFramerate",
+    "FlipbookStartRandom"
+   ],
+   "tiers": [
+    "Rare",
+    "Epic",
+    "Legendary",
+    "Mythic"
+   ],
+   "resolved": [
+    "Color: \"tier accent (first stop)\" -> per-tier hex (rule accentSeq)"
+   ],
+   "fixes": [
+    {
+     "prop": "LightEmission",
+     "from": 0.5,
+     "to": 0.3,
+     "rule": "U6.6",
+     "why": "a colour-carrying ground sheet"
+    },
+    {
+     "prop": "Lifetime",
+     "from": [
+      0.3,
+      1
+     ],
+     "to": [
+      0.5,
+      1
+     ],
+     "rule": "U2.4",
+     "why": "max / min 3.3 -> 2"
+    },
+    {
+     "prop": "texture.role",
+     "from": "kit.frosting_ring",
+     "to": "kit.x.swirl_ring",
+     "rule": "G13",
+     "why": "G13: the kit's kit.frosting_ring is a Grid4x4 sheet (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout: the texture note asks for another shape ('OWN: soft swirl ring, single image'), a role the kit lacks, drawn new at the layer's layout"
+    },
+    {
+     "prop": "attributes.EmitCount",
+     "from": 4,
+     "to": 8,
+     "rule": "U1.3",
+     "why": "within x2 of the mote median 15 (8 x 1 copies)"
+    },
+    {
+     "prop": "props.Speed",
+     "from": [
+      0,
+      9.585
+     ],
+     "to": [
+      0.01,
+      0.01
+     ],
+     "rule": "U3.1",
+     "why": "a flat card (VelocityPerpendicular) takes its facing from a tiny Speed; it grows by Size, it does not travel"
+    },
+    {
+     "prop": "props.Size (peak)",
+     "from": 7.46,
+     "to": 0.74,
+     "rule": "U4.1",
+     "why": "to the edge of the role ladder 0.15-0.5 (mote, burst) (the smallest change; the curve's shape kept)"
+    },
+    {
+     "prop": "Size (peak)",
+     "from": 0.74,
+     "to": 0.444,
+     "rule": "R3",
+     "why": "mass 223 vs hero 62.5: a support stays under 0.45 x the hero (Size x 0.60)"
+    }
+   ],
+   "tierProps": {
+    "Rare": {
+     "Color": [
+      [
+       0,
+       "#4DA8FF"
+      ],
+      [
+       1,
+       "#4DA8FF"
+      ]
+     ]
+    },
+    "Epic": {
+     "Color": [
+      [
+       0,
+       "#B07CFF"
+      ],
+      [
+       1,
+       "#B07CFF"
+      ]
+     ]
+    },
+    "Legendary": {
+     "Color": [
+      [
+       0,
+       "#FFE98A"
+      ],
+      [
+       0.5,
+       "#FFC93C"
+      ],
+      [
+       1,
+       "#FF9F1C"
+      ]
+     ]
+    },
+    "Mythic": {
+     "Color": [
+      [
+       0,
+       "#FF5C9E"
+      ],
+      [
+       0.25,
+       "#FFC93C"
+      ],
+      [
+       0.5,
+       "#8BE22B"
+      ],
+      [
+       0.75,
+       "#6FD3FF"
+      ],
+      [
+       1,
+       "#B07CFF"
+      ]
+     ]
+    }
+   }
+  }
+ ],
+ "firing": {
+  "source": {
+   "kind": "burst",
+   "script": "on the event: for each emitter, task.delay(EmitDelay, Emit(EmitCount))",
+   "tag": "[M]",
+   "timeline_ms": {
+    "trigger": 0,
+    "emit": 100,
+    "firstVisible": 170,
+    "peak": 210,
+    "erosion": "420-580",
+    "gone": "about 900 (EmitDelay 100 + Lifetime 800); the sky sheet shows it gone by 970",
+    "tag": "[M][S] p02u0048 main and sky sheets"
+   }
+  },
+  "contract": {
+   "steps": [
+    {
+     "t_ms": 0,
+     "layer": "*",
+     "action": "before the trigger: set Enabled = false on every burst layer (U10.2)"
+    },
+    {
+     "t_ms": 100,
+     "layer": "Puff",
+     "action": "Emit(10)"
+    },
+    {
+     "t_ms": 100,
+     "layer": "DustFan",
+     "action": "Emit(4)"
+    },
+    {
+     "t_ms": 100,
+     "layer": "GroundRing",
+     "action": "Emit(8)"
+    }
+   ],
+   "cleanup_ms": 1200,
+   "preload": "FxPlayer.preload({ \"element_smoke_impact_puff_candy\" }) once at client start, before the first play (R4)"
+  }
+ },
+ "beats_ms": [
+  0,
+  100
+ ],
+ "budget": {
+  "computed": {
+   "Common": {
+    "layers": 1,
+    "burstParticles": 10.0,
+    "liveLoop": 0.0,
+    "cap": 12,
+    "layerMax": 2,
+    "which": "Common moment (U12.2)",
+    "pass": true
+   },
+   "Rare": {
+    "layers": 2,
+    "burstParticles": 18.0,
+    "liveLoop": 0.0,
+    "cap": 20,
+    "layerMax": 3,
+    "which": "Rare moment (U12.2)",
+    "pass": true
+   },
+   "Epic": {
+    "layers": 3,
+    "burstParticles": 30.0,
+    "liveLoop": 0.0,
+    "cap": 60,
+    "layerMax": 5,
+    "which": "Epic moment (U12.2)",
+    "pass": true
+   },
+   "Legendary": {
+    "layers": 3,
+    "burstParticles": 33.0,
+    "liveLoop": 0.0,
+    "cap": 150,
+    "layerMax": 8,
+    "which": "Legendary moment (U12.2)",
+    "pass": true
+   },
+   "Mythic": {
+    "layers": 3,
+    "burstParticles": 36.0,
+    "liveLoop": 0.0,
+    "cap": 250,
+    "layerMax": 10,
+    "which": "Mythic moment (U12.2)",
+    "pass": true
+   }
+  },
+  "rule": "U12.2 (candy); pro rows are library reference counts"
+ },
+ "scale": {
+  "referenceStuds": 14.92,
+  "reference": "the largest drawn layer: GroundRing at 14.92 studs (2 x peak Size, beam width or mesh size)",
+  "s": "s = target drawn width of GroundRing / 14.92",
+  "scaleBy_s": [
+   "Size keys",
+   "Speed",
+   "Acceleration",
+   "attachment and mesh offsets",
+   "mesh Size",
+   "beam Width0/Width1 and CurveSize"
+  ],
+  "fixed": [
+   "Lifetime",
+   "Drag",
+   "Rotation",
+   "RotSpeed",
+   "Rate",
+   "curve shapes (key times)",
+   "colour",
+   "LightEmission",
+   "Brightness"
+  ],
+  "note": "U4.3; a gameplay blast uses s = 0.25-0.35 of a showcase finisher (U4.2)"
+ },
+ "unknowns": [
+  {
+   "id": "E1",
+   "question": "Drag model",
+   "layers": [
+    "DustFan",
+    "GroundRing"
+   ],
+   "fallback": "size every mover under both models (U3.3)"
+  },
+  {
+   "id": "E9",
+   "question": "OneShot fps",
+   "layers": [
+    "DustFan",
+    "Puff"
+   ],
+   "fallback": "keep the library FlipbookFramerate; fps = frames x TimeScale / Lifetime"
+  },
+  {
+   "id": "E13",
+   "question": "EmissionDirection frame",
+   "layers": [
+    "DustFan",
+    "Puff"
+   ],
+   "fallback": "aim by turning the attachment"
+  },
+  {
+   "id": "E18",
+   "question": "SpreadAngle (180, 180): a full sphere or a half cone?",
+   "layers": [
+    "DustFan",
+    "Puff"
+   ],
+   "fallback": "use the library pair (360,360 or -360,360)"
+  }
+ ],
+ "verify": {
+  "captureAngles": [
+   "sky (bright backdrop)",
+   "dark"
+  ],
+  "librarySheets": [
+   "no capture exists for the source units: capture before the skill ships (section 4.1)"
+  ],
+  "expectedBeats_ms": [
+   0,
+   100
+  ],
+  "passThresholds": [
+   "U-rule checks of section 1 pass or are waived on every layer",
+   "U4.4: every layer drawn >= 10 studs has Br x peak opacity <= 2.2",
+   "white pixels within the U12.3 white budget for the tier",
+   "UI spacing rule: nothing touches the HUD (gap >= 12 px at 1080p)",
+   "budget.computed passes U12.2"
+  ]
+ },
+ "tiers": {
+  "Common": {
+   "layers": [
+    "Puff"
+   ],
+   "note": null
+  },
+  "Rare": {
+   "layers": [
+    "Puff",
+    "GroundRing"
+   ],
+   "note": null
+  },
+  "Epic": {
+   "layers": [
+    "Puff",
+    "GroundRing",
+    "DustFan"
+   ],
+   "note": null
+  },
+  "Legendary": {
+   "layers": [
+    "Puff",
+    "GroundRing",
+    "DustFan"
+   ],
+   "note": "GroundRing uses the LegendaryShine sequence over life"
+  },
+  "Mythic": {
+   "layers": [
+    "Puff",
+    "GroundRing",
+    "DustFan"
+   ],
+   "note": "GroundRing Color = the RarityMythic sequence over life; Puff Size x1.3"
+  }
+ },
+ "referenceTier": "Epic",
+ "palette": {
+  "Common": {
+   "hue": "#9AA3B8",
+   "dark": "#0B0820",
+   "accent": "#9AA3B8",
+   "emitScale": 1.0,
+   "sizeScale": 1.0
+  },
+  "Rare": {
+   "hue": "#4DA8FF",
+   "dark": "#0B0820",
+   "accent": "#4DA8FF",
+   "emitScale": 1.0,
+   "sizeScale": 1.0
+  },
+  "Epic": {
+   "hue": "#B07CFF",
+   "dark": "#231C57",
+   "accent": "#B07CFF",
+   "emitScale": 1.2,
+   "sizeScale": 1.1
+  },
+  "Legendary": {
+   "hue": "#FF9F1C",
+   "dark": "#5A3300",
+   "accent": "#FFE98A",
+   "emitScale": 1.5,
+   "sizeScale": 1.2
+  },
+  "Mythic": {
+   "hue": "#FF7AB6",
+   "dark": "#231C57",
+   "accent": "#FF5C9E",
+   "emitScale": 1.8,
+   "sizeScale": 1.3
+  },
+  "LegendaryShine": [
+   [
+    0,
+    "#FFE98A"
+   ],
+   [
+    0.5,
+    "#FFC93C"
+   ],
+   [
+    1,
+    "#FF9F1C"
+   ]
+  ],
+  "RarityMythic": [
+   [
+    0,
+    "#FF5C9E"
+   ],
+   [
+    0.25,
+    "#FFC93C"
+   ],
+   [
+    0.5,
+    "#8BE22B"
+   ],
+   [
+    0.75,
+    "#6FD3FF"
+   ],
+   [
+    1,
+    "#B07CFF"
+   ]
+  ],
+  "ink": "#0B0820"
+ },
+ "extra": {
+  "departures": [
+   "Puff Color #FFFFFF -> #C9C3F0 @1 (on-surface-muted) instead of grey #B6B6B6: grey read muddy on the pastel sky (darker 0.98, S 0.04, p02u0048 sky) [M]; the puff texture carries its own grape-shaded underside [I]",
+   "Puff LightEmission 0 (library 0.1-0.5): Smoke-01#2 at LE 0.5 faded into the sky (dL 28 -> 14 by 0.57 s) [M]",
+   "GroundRing Color = tier accent at Brightness 1 (library grey #535353 at Br 0.3)",
+   "DustFan kept white; its EmitCount scales with the tier",
+   "Rotation of the puff kept random, so repeated landings never look stamped"
+  ],
+  "tierScales": {
+   "Common": {
+    "accent": [
+     "#9AA3B8"
+    ],
+    "emitScale": 1.0,
+    "sizeScale": 1.0
+   },
+   "Rare": {
+    "accent": [
+     "#4DA8FF"
+    ],
+    "emitScale": 1.0,
+    "sizeScale": 1.0
+   },
+   "Epic": {
+    "accent": [
+     "#B07CFF"
+    ],
+    "emitScale": 1.2,
+    "sizeScale": 1.1
+   },
+   "Legendary": {
+    "accent": [
+     "#FFE98A",
+     "#FFC93C",
+     "#FF9F1C"
+    ],
+    "emitScale": 1.5,
+    "sizeScale": 1.2
+   },
+   "Mythic": {
+    "accent": [
+     "#FF5C9E",
+     "#FFC93C",
+     "#8BE22B",
+     "#6FD3FF",
+     "#B07CFF"
+    ],
+    "accentSolid": "#FF7AB6",
+    "emitScale": 1.8,
+    "sizeScale": 1.3
+   },
+   "tag": "[Choice] colours are the ROLL-SPEC 2.2 tokens; the scales follow the confetti ramp 10 -> 18 -> 40 -> 60 compressed so the effect never fills the frame"
+  }
+ },
+ "waivers": [
+  {
+   "rule": "U11",
+   "why": "a floor ring lies flat and reads 15 deg from booth_wide (< 25): an ellipse about 0.26 as tall as wide. The U11 remedy (a FacingCamera twin or a 10 deg tilt of its attachment) is judged in the sim (S2) with the drawn ring; the card keeps the study's flat read",
+   "layers": [
+    "GroundRing"
+   ]
+  }
+ ],
+ "provenance": {
+  "source": "refstudy/props/recipes_all.json",
+  "recipe": "element.smoke.impact_puff",
+  "variant": "candy",
+  "chapter": "2.25",
+  "family": "element",
+  "converted_by": "make_cards.py",
+  "fixes": [
+   "Puff: v1 texture -> kit.sugar_puff",
+   "Puff: props.Size (peak) 3.0 -> 2.5 (U4.5)",
+   "GroundRing: texture.role 'kit.frosting_ring' -> 'kit.x.swirl_ring' (G13)",
+   "Puff: reasons.EmitCount None -> \"the hero's count\" (U1.3)",
+   "GroundRing: attributes.EmitCount 4 -> 8 (U1.3)",
+   "DustFan: props.Rotation [-360, 360] -> [-15.0, 15.0] (U2.6b)",
+   "GroundRing: props.Speed [0, 9.585] -> [0.01, 0.01] (U3.1)",
+   "DustFan: roleClass 'mote' -> 'puff' (U4.1)",
+   "GroundRing: props.Size (peak) 7.46 -> 0.74 (U4.1)",
+   "DustFan: props.ZOffset 1.028 -> 1.528 (U5.1)",
+   "Puff: props.FlipbookFramerate [1, 1] -> [20.0, 20.0] (U10.5)",
+   "DustFan: props.FlipbookFramerate [1, 1] -> [16.0, 30.0] (U10.5)",
+   "Puff: props.Transparency [[0, 1, 0], [0.1, 0, 0], [1, 0, 0]] -> [[0, 0.0, 0], [0.1, 0.0, 0.0], [1.0, 0.0, 0.0]] (TM1)",
+   "Puff: props.Lifetime [0.8, 0.8] -> [0.615, 0.8] (C5)",
+   "GroundRing: Size (peak) 0.74 -> 0.444 (R3)",
+   "DustFan: Size (peak) 4.06 -> 3.66 (R3)",
+   "Puff: props.Transparency [[0, 0.0, 0], [0.1, 0.0, 0.0], [1.0, 0.0, 0.0]] -> [[0, 1, 0], [0.1, 0, 0], [0.75, 0, 0], [1, 1, 0]] (U0.2)",
+   "DustFan: attributes.EmitCount 12 -> 4 (U1.3)",
+   "DustFan: Size (peak) 3.66 -> 3.339 (R3)",
+   "Puff: props.Transparency [[0, 1, 0], [0.1, 0, 0], [0.75, 0, 0], [1, 1, 0]] -> [[0, 0.0, 0], [0.1, 0.0, 0.0], [0.75, 0.0, 0.0], [1.0, 1.0, 0.0]] (TM1)",
+   "Puff: props.Transparency [[0, 0.0, 0], [0.1, 0.0, 0.0], [0.75, 0.0, 0.0], [1.0, 1.0, 0.0]] -> [[0.0, 0.0, 0], [0.88, 0.0, 0], [1, 1, 0]] (C5)"
+  ]
+ },
+ "derived": {
+  "note": "written by fxlint.py (S1.1 item 9); do not edit",
+  "drawn": {
+   "Puff": {
+    "sizePeak": 2.5,
+    "studs1x": 2.5,
+    "studs2x": 5.0,
+    "H1x": 0.5,
+    "H2x": 1.0
+   },
+   "DustFan": {
+    "sizePeak": 3.339,
+    "studs1x": 3.339,
+    "studs2x": 6.678,
+    "H1x": 0.668,
+    "H2x": 1.336
+   },
+   "GroundRing": {
+    "sizePeak": 0.444,
+    "studs1x": 0.444,
+    "studs2x": 0.888,
+    "H1x": 0.089,
+    "H2x": 0.178
+   }
+  },
+  "movers": {
+   "DustFan": {
+    "reach_exp": 3.333,
+    "reach_half": 4.809,
+    "t90_exp": 0.256,
+    "t90_half": 0.369,
+    "lifetimeMax": 1.0
+   }
+  },
+  "planes": {
+   "GroundRing": {
+    "deg": 14.996,
+    "camera": "booth_wide"
+   }
+  },
+  "fps": {
+   "Puff": [
+    20.0,
+    26.016
+   ],
+   "DustFan": [
+    16.0,
+    32.0
+   ]
+  },
+  "hostRatio": {},
+  "zLadder": [
+   [
+    1.528,
+    "DustFan",
+    "puff"
+   ],
+   [
+    1.0,
+    "Puff",
+    "puff"
+   ],
+   [
+    0.0,
+    "GroundRing",
+    "mote"
+   ]
+  ],
+  "emitTotals": {
+   "Puff": {
+    "perCopy": 10,
+    "instances": 1,
+    "total": 10
+   },
+   "DustFan": {
+    "perCopy": 4,
+    "instances": 1,
+    "total": 4
+   },
+   "GroundRing": {
+    "perCopy": 8,
+    "instances": 1,
+    "total": 8
+   }
+  }
+ }
+}

@@ -82,7 +82,8 @@ ServerStorage/Assets/{Props, Templates}
 
 - Parts: aim under ~5,000 in a small map, ~20,000 in a large one. Merge repeated detail (unions, meshes, voxels) and prefer fewer bigger parts.
 - Unanchored parts cost physics; keep them to what must move.
-- Big maps: enable `Workspace.StreamingEnabled` and keep gameplay-critical objects close to where they're used.
+- Big maps: enable `Workspace.StreamingEnabled` and keep gameplay-critical objects close to where they're used (the scripting skill's `references/streaming.md` has the conversion checklist).
+- Draw calls, triangles, scene memory, "lag on phone", a pass before launch: `references/scene-health.md`.
 - Lights with shadows and particle emitters add up; see the audio-vfx skill budgets.
 - `build lint` counts every part in Workspace against these budgets (even when `paths` checks one zone) and flags spots where more than 4 shadow-casting lights reach, including the middle of a ring of lights.
 - `floating` names anchored structures (parts joined by touch or a constraint) that never reach the ground: a surface lies below, they don't rest on it, and they touch no terrain. Lowest gap first, with the move down. A structure named like sky decor or flying things (cloud, bird, balloon, ...) or an obby course (stage, platform, checkpoint, ...) is left out and listed in `notes`. Anything else that floats on purpose gets the attribute `FloatsOnPurpose = true` on its part, model or folder (`hover_gap` honours it too).

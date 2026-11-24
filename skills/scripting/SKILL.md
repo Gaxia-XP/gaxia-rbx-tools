@@ -8,6 +8,26 @@ user-invocable: false
 
 Code is done when it runs where it should, trusts nothing from the client, follows the standards below, and a playtest proves it.
 
+**References, loaded only when the task needs them** (`references/`):
+
+| Load | When |
+|---|---|
+| `performance.md` | hot code, pools, buffers, Parallel Luau, measuring (§3.2) |
+| `strict-typing.md` | `--!strict` errors, typing a module's API, generics and type packs |
+| `architecture.md` | starting a project or a new system, where code should live, a new-system checklist |
+| `security.md` | auditing remotes and server trust (§4 is the short form) |
+| `server-authority.md` | the game uses or moves to Server Authority (`AuthorityMode = Server`); mispredictions, rollbacks, doubled effects |
+| `datastores.md` | data persistence beyond §5: session locking, migrations, ordered stores, limits |
+| `receipts.md` | auditing Developer Product receipts, "paid but got nothing" or "got it twice", before a launch |
+| `streaming.md` | StreamingEnabled is on or coming; client code touching Workspace; server code moving characters; pop-in or nil-on-client bugs |
+| `input-actions.md` | controls, keybinds, gamepad or touch support, remapping, or converting ContextActionService / UserInputService code |
+| `live-config-and-analytics.md` | values that change without a restart, A/B tests, adding or auditing analytics |
+| `permissions-and-open-cloud.md` | before an upload, publish, product change, DataStore, MemoryStore or HTTP call; on any 401, 403, scope or capability error |
+| `unit-tests.md` | unit tests asked for, or pure logic changed (economy math, curves, drop tables, validation) |
+| `debugging.md` | the code and console can't explain a bug (timing, fast-changing state), or memory grows over a long session |
+| `profiling.md` | a real frame-rate complaint, or hot code to measure before and after an optimization |
+| `engine-docs.md` | you need an exact API name, signature or limit, or Studio says "not a valid member" |
+
 ## 1. Where scripts run
 
 | Location | Type | Runs |

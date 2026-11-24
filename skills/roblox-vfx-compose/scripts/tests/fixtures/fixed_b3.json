@@ -1,0 +1,462 @@
+{
+ "schema": "gaxia.vfx.recipe/2",
+ "meta": {
+  "name": "fixed_b3_pet_aura",
+  "type": "body.pet_aura",
+  "kind": "loop",
+  "style": "candy",
+  "job": "ambience",
+  "class": "ambient",
+  "focal": "AuraRing",
+  "viewers": "all",
+  "event": {
+   "name": "PetEquipped",
+   "origin": "loop"
+  },
+  "reduced_motion": "keep",
+  "tiers": [
+   "Epic"
+  ]
+ },
+ "anchor": {
+  "kind": "follow",
+  "ref": "PetRoot",
+  "follows": "PetRoot",
+  "scaleFrom": "s",
+  "tag": "[Choice] the pet's root part"
+ },
+ "camera": {
+  "name": "booth_wide"
+ },
+ "host": {
+  "name": "PetRoot",
+  "class": "Part",
+  "existing": true,
+  "cframe": {
+   "pos": [
+    0,
+    0,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ]
+  },
+  "where": "the pet model's root part (FxPlayer opts.bind)",
+  "tag": "[Choice] the aura rides the pet"
+ },
+ "parts": [
+  {
+   "name": "MoteVolume",
+   "class": "Part",
+   "size": [
+    2.6,
+    0.2,
+    1.4
+   ],
+   "cframe": {
+    "pos": [
+     0.0,
+     -1.5,
+     0.0
+    ],
+    "rot": [
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   "facing": "anchor",
+   "Transparency": 1,
+   "Anchored": true,
+   "CanCollide": false,
+   "CanQuery": false,
+   "CanTouch": false,
+   "CastShadow": false,
+   "weld": "none: an anchored template part (FxPlayer pivots the model)",
+   "where": "ReplicatedStorage.VFX.<effect>.MoteVolume",
+   "tag": "[I] judge b3: the motes' spawn area at the pet's feet (an area volume)"
+  }
+ ],
+ "attachments": [
+  {
+   "name": "AuraCentre",
+   "parent": "PetRoot",
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "axis": {
+    "Axis": [
+     1.0,
+     0.0,
+     0.0
+    ],
+    "SecondaryAxis": [
+     0.0,
+     1.0,
+     0.0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[Choice] default axes",
+   "tag": "[I] judge b3: the pet's centre"
+  }
+ ],
+ "layers": [
+  {
+   "name": "AuraRing",
+   "role": "aura ring (behind the pet)",
+   "class": "ParticleEmitter",
+   "parent": "AuraCentre",
+   "props": {
+    "Enabled": false,
+    "Rate": 0.8,
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "Speed": [
+     0,
+     0
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 0
+    },
+    "Drag": 0,
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "LockedToPart": true,
+    "TimeScale": 1,
+    "VelocityInheritance": 0,
+    "WindAffectsDrag": false,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     0,
+     360
+    ],
+    "RotSpeed": [
+     12,
+     12
+    ],
+    "Squash": [
+     [
+      0,
+      0
+     ],
+     [
+      1,
+      0
+     ]
+    ],
+    "Color": "#B07CFF",
+    "LightEmission": 0.2,
+    "LightInfluence": 0,
+    "Brightness": 1,
+    "ZOffset": -2,
+    "FlipbookLayout": "Grid4x4",
+    "Lifetime": [
+     2,
+     2
+    ],
+    "Size": [
+     [
+      0,
+      2.25
+     ],
+     [
+      1,
+      3.25
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      1
+     ],
+     [
+      0.25,
+      0.45
+     ],
+     [
+      0.75,
+      0.5
+     ],
+     [
+      1,
+      1
+     ]
+    ],
+    "FlipbookMode": "Loop",
+    "FlipbookFramerate": [
+     8,
+     8
+    ]
+   },
+   "attributes": {},
+   "fire": {
+    "mode": "loop"
+   },
+   "texture": {
+    "role": "kit.x.ring_loop",
+    "kind": "frosting ring loop (the kit's frosting ring is a OneShot thinning sheet, so a looping ring is a kit.x role: G13)",
+    "grid": "4x4",
+    "frames": 16
+   },
+   "tag": "[I] judge b3: a FacingCamera card behind the pet, Size 2.25 -> 3.25, Life 2, plateau 0.5-0.55",
+   "rank": "hero"
+  },
+  {
+   "name": "SugarMotes",
+   "role": "sugar motes",
+   "class": "ParticleEmitter",
+   "parent": "MoteVolume",
+   "props": {
+    "Enabled": false,
+    "Rate": 1.1,
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "Speed": [
+     0.8,
+     1.15
+    ],
+    "SpreadAngle": {
+     "x": 4,
+     "y": 4
+    },
+    "Drag": 1.5,
+    "Acceleration": [
+     0,
+     0.15,
+     0
+    ],
+    "LockedToPart": false,
+    "TimeScale": 1,
+    "VelocityInheritance": 0,
+    "WindAffectsDrag": false,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     -25,
+     25
+    ],
+    "RotSpeed": [
+     -40,
+     40
+    ],
+    "Squash": [
+     [
+      0,
+      0
+     ],
+     [
+      1,
+      0
+     ]
+    ],
+    "Color": "#E9DCFF",
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Brightness": 1,
+    "ZOffset": -1,
+    "FlipbookLayout": "None",
+    "Lifetime": [
+     2.0,
+     2.4
+    ],
+    "Size": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0.14,
+      0.45,
+      0.06
+     ],
+     [
+      0.45,
+      0.38,
+      0.05
+     ],
+     [
+      0.8,
+      0.28,
+      0.04
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      1
+     ],
+     [
+      0.12,
+      0.42
+     ],
+     [
+      0.7,
+      0.46
+     ],
+     [
+      1,
+      1
+     ]
+    ]
+   },
+   "attributes": {},
+   "fire": {
+    "mode": "loop"
+   },
+   "texture": {
+    "role": "kit.sugar_dot",
+    "kind": "sugar dot",
+    "grid": "1x1"
+   },
+   "tag": "[I] judge b3: Size 0.45, Z -1, Drag 1.5, total Rate 1.1/s",
+   "rank": "support",
+   "reasons": {
+    "LockedToPart": "the sugar dust stays in the air behind a walking pet"
+   }
+  }
+ ],
+ "firing": {
+  "contract": {
+   "steps": [
+    {
+     "t_ms": 0,
+     "layer": "*",
+     "action": "before the trigger: the template ships every emitter, beam, trail and light Enabled false (the editor preview is off); FxPlayer clones it and never enables a burst layer"
+    },
+    {
+     "t_ms": 0,
+     "layer": "AuraRing",
+     "action": "Enabled = true while the pet is equipped"
+    },
+    {
+     "t_ms": 0,
+     "layer": "SugarMotes",
+     "action": "Enabled = true while the pet is equipped"
+    }
+   ],
+   "cleanup_ms": 2600,
+   "loop": {
+    "stop": "Enabled = false; FxPlayer destroys the clone after cleanup_ms"
+   }
+  }
+ },
+ "scale": {
+  "referenceStuds": 3.5,
+  "reference": "pet height",
+  "s": "pet height / 3.5",
+  "scaleBy_s": [
+   "Size",
+   "Speed",
+   "Acceleration",
+   "part size",
+   "attachment pos"
+  ]
+ },
+ "unknowns": [
+  {
+   "id": "E1",
+   "question": "Drag model: exponential (v0/Drag) or half-life (1.44 v0/Drag)?",
+   "layers": [
+    "SugarMotes"
+   ],
+   "fallback": "size every mover under both models (U3.3)"
+  }
+ ],
+ "verify": {
+  "librarySheets": [
+   "refstudy/props (PROPS chapter 2 sheets)"
+  ],
+  "captureAngles": [
+   "booth_wide"
+  ]
+ },
+ "derived": {
+  "note": "written by fxlint.py (S1.1 item 9); do not edit",
+  "drawn": {
+   "AuraRing": {
+    "sizePeak": 3.25,
+    "studs1x": 3.25,
+    "studs2x": 6.5,
+    "H1x": 0.65,
+    "H2x": 1.3
+   },
+   "SugarMotes": {
+    "sizePeak": 0.45,
+    "studs1x": 0.45,
+    "studs2x": 0.9,
+    "H1x": 0.09,
+    "H2x": 0.18
+   }
+  },
+  "movers": {
+   "SugarMotes": {
+    "reach_exp": 0.767,
+    "reach_half": 1.106,
+    "t90_exp": 1.535,
+    "t90_half": 2.215,
+    "lifetimeMax": 2.4
+   }
+  },
+  "planes": {},
+  "fps": {},
+  "hostRatio": {
+   "SugarMotes": 2.889
+  },
+  "zLadder": [
+   [
+    -1.0,
+    "SugarMotes",
+    "mote"
+   ],
+   [
+    -2.0,
+    "AuraRing",
+    "ring"
+   ]
+  ],
+  "emitTotals": {}
+ },
+ "budget": {
+  "computed": {
+   "Epic": {
+    "layers": 2,
+    "burstParticles": 0.0,
+    "liveLoop": 4.24,
+    "cap": 60,
+    "layerMax": null,
+    "which": "pet aura (U12.2 standing cap)",
+    "pass": true
+   }
+  }
+ }
+}

@@ -10,7 +10,7 @@ Sound and effects are done when every cue on the agreed list plays at the right 
 
 ## 1. Start from a cue sheet
 
-Agree on the feel first (a reference game, "cozy", "punchy arcade"); for a pixel, 8-bit, retro or voxel game, read `references/style-pixel.md` (square pieces, palette colors, motion in steps, 8-bit sound cues); for anime-style combat effects (impacts, slashes, explosions, auras), read `references/style-anime.md` (layer roles, black twin layers, the LightEmission × Brightness table, three timing stages, recipes, frozen-frame checks). Then list every cue:
+Agree on the feel first (a reference game, "cozy", "punchy arcade"); for a pixel, 8-bit, retro or voxel game, read `references/style-pixel.md` (square pieces, palette colors, motion in steps, 8-bit sound cues); for anime-style combat effects (impacts, slashes, explosions, auras), read `references/style-anime.md` (layer roles, black twin layers, the LightEmission × Brightness table, three timing stages, recipes, frozen-frame checks). For a measured, pro-grade effect (a starter card per effect type, placement and timing gates, a lint, a 3D preview) or a texture of its own, the main session loads `roblox-vfx-compose` and `roblox-vfx-art`: they run Python tools, so a subagent without a shell gets their result, not the skill. Then list every cue:
 
 | Cue | Trigger | Where | Sound | VFX |
 |---|---|---|---|---|

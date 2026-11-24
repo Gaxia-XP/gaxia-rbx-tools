@@ -1,0 +1,1053 @@
+{
+ "schema": "gaxia.vfx.recipe/2",
+ "meta": {
+  "name": "body_pet_aura_candy",
+  "type": "body.pet_aura",
+  "variant": "candy",
+  "chapter": "2.10",
+  "family": "body loop",
+  "kind": "loop",
+  "style": "candy",
+  "job": "ambience",
+  "class": "ambient",
+  "focal": "PulseRing",
+  "viewers": "all",
+  "event": {
+   "name": "loop",
+   "origin": "loop"
+  },
+  "reduced_motion": "keep",
+  "tag": "[Choice]",
+  "use": "",
+  "about": "Aura around a small object or pet: static cards stacked at one centre attachment (glow, core, rings, emblem), a few motes from the object's volume and upright flames on a crown attachment. It breathes: every card has Rate x Life 1.5-2.2 and a plateau.",
+  "dim": false,
+  "tiers": [
+   "Legendary",
+   "Mythic"
+  ],
+  "momentRow": {
+   "source": "the variant's tier table (not a PROPS 5.2 row)",
+   "tiers": {
+    "Legendary": "plays",
+    "Mythic": "plays"
+   }
+  }
+ },
+ "anchor": {
+  "kind": "follow",
+  "ref": "PetRoot",
+  "follows": "PetRoot",
+  "scaleFrom": "s",
+  "note": "the pet's root centre; s = pet height (3.5 below)",
+  "tag": "[Choice] the pet's root part"
+ },
+ "camera": {
+  "name": "booth_wide"
+ },
+ "host": {
+  "name": "PetRoot",
+  "class": "Part",
+  "size": [
+   3.5,
+   3.5,
+   3.5
+  ],
+  "Transparency": 1,
+  "Anchored": true,
+  "CanCollide": false,
+  "CanQuery": false,
+  "CanTouch": false,
+  "Massless": true,
+  "CastShadow": false,
+  "Shape": "Block",
+  "where": "the pet's root centre; s = pet height (3.5 below)",
+  "tag": "[Choice]",
+  "weld": "none: anchored in the world at `where`",
+  "cframe": {
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ]
+  },
+  "pos_tag": "[Choice] the host is the effect's origin (the anchor)",
+  "facing": "anchor"
+ },
+ "parts": [
+  {
+   "name": "TwinkleBox",
+   "class": "Part",
+   "size": [
+    4.2,
+    4.2,
+    4.2
+   ],
+   "Transparency": 1,
+   "Anchored": true,
+   "CanCollide": false,
+   "CanQuery": false,
+   "CanTouch": false,
+   "Massless": true,
+   "CastShadow": false,
+   "Shape": "Block",
+   "where": "centred on PetRoot, welded (1.2 x s)",
+   "tag": "[Choice] section 5 C1 re-host",
+   "weld": "none: anchored in the world at `where`",
+   "cframe": {
+    "pos": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "rot": [
+     0,
+     0,
+     0
+    ]
+   },
+   "pos_tag": "[needs Studio read] centred on the host (the where text gives no offset)",
+   "facing": "anchor"
+  }
+ ],
+ "attachments": [
+  {
+   "name": "Centre",
+   "parent": "PetRoot",
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[needs Studio read] fallback: identity (Axis +X, SecondaryAxis +Y; Front -Z, Up +Y)",
+   "tag": "[Choice]"
+  }
+ ],
+ "layers": [
+  {
+   "name": "Halo",
+   "role": "back_glow",
+   "class": "ParticleEmitter",
+   "copies": 1,
+   "parent": "Centre",
+   "texture": {
+    "kind": "own art: our kit texture / our kit texture (existing)",
+    "grid": "single image",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0: normal blend: must read as a solid shape on the pastel sky",
+    "role": "kit.soft_halo"
+   },
+   "props": {
+    "FlipbookLayout": "None",
+    "FlipbookMode": "Loop",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     2.2,
+     2.2
+    ],
+    "Rate": 1,
+    "Speed": [
+     0,
+     0
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 0
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 0,
+    "Size": [
+     [
+      0,
+      3.85,
+      0
+     ],
+     [
+      1,
+      4.2,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0.2,
+      0.45,
+      0
+     ],
+     [
+      0.8,
+      0.45,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#FFFFFF"
+     ],
+     [
+      1,
+      "#FFFFFF"
+     ]
+    ],
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Brightness": 1,
+    "ZOffset": -1,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     0,
+     360
+    ],
+    "RotSpeed": [
+     0,
+     0
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "LockedToPart": true,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": true
+   },
+   "attributes": {},
+   "fire": {
+    "mode": "loop"
+   },
+   "placement": {},
+   "from": "pro BigGlow + InnerGlow",
+   "tag": "[Choice]",
+   "tags": {},
+   "choice": null,
+   "notes": [
+    "s = pet height in studs; sizes scale with s, times do not (Void rule)."
+   ],
+   "extra": {},
+   "defaults_filled": [],
+   "tiers": [
+    "Legendary",
+    "Mythic"
+   ],
+   "resolved": [
+    "Size was '1.1 s -> 1.2 s' with s = pet height; written at s = 3.5 (scale with the pet, U4.3)"
+   ],
+   "fixes": [
+    {
+     "prop": "texture.file",
+     "from": "halo_legendary.png / halo_mythic.png (existing)",
+     "to": "kit.soft_halo",
+     "rule": "V1",
+     "why": "the rejected v1 pack is never reused (PLAYBOOK 5 #26): the slot names our kit role; the art is drawn new"
+    },
+    {
+     "prop": "props.Rotation",
+     "from": [
+      0,
+      0
+     ],
+     "to": [
+      0,
+      360
+     ],
+     "rule": "U2.6",
+     "why": "section 3 #13: the sprites of one emitter never share one angle"
+    },
+    {
+     "prop": "props.LockedToPart",
+     "from": false,
+     "to": true,
+     "rule": "U3.6",
+     "why": "a ring, glow or core rides its moving host"
+    }
+   ]
+  },
+  {
+   "name": "PulseRing",
+   "role": "ring",
+   "class": "ParticleEmitter",
+   "copies": 1,
+   "parent": "Centre",
+   "texture": {
+    "kind": "own art: our kit texture / our kit texture (existing 2x2 OneShot)",
+    "grid": "Grid4x4",
+    "frames": 16,
+    "mode": "OneShot",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0: normal blend: must read as a solid shape on the pastel sky",
+    "role": "kit.frosting_ring"
+   },
+   "props": {
+    "FlipbookLayout": "Grid4x4",
+    "FlipbookMode": "OneShot",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     2,
+     2
+    ],
+    "Rate": 0.8,
+    "Speed": [
+     0,
+     0
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 0
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 0,
+    "Size": [
+     [
+      0,
+      3.15,
+      0
+     ],
+     [
+      1,
+      4.55,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0.2,
+      0.5,
+      0
+     ],
+     [
+      0.7,
+      0.6,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#FFFFFF"
+     ],
+     [
+      1,
+      "#FFFFFF"
+     ]
+    ],
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Brightness": 1,
+    "ZOffset": -1.2,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     -15.0,
+     15.0
+    ],
+    "RotSpeed": [
+     0,
+     0
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Top",
+    "LockedToPart": true,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": true
+   },
+   "attributes": {},
+   "fire": {
+    "mode": "loop"
+   },
+   "placement": {},
+   "from": "pro Ring",
+   "tag": "[Choice]",
+   "tags": {},
+   "choice": null,
+   "notes": [],
+   "extra": {},
+   "defaults_filled": [],
+   "tiers": [
+    "Mythic"
+   ],
+   "resolved": [
+    "Size was '0.9 s -> 1.3 s'; written at s = 3.5"
+   ],
+   "fixes": [
+    {
+     "prop": "texture.file",
+     "from": "fb_ring_orange.png / fb_ring_pink.png (existing 2x2 OneShot)",
+     "to": "kit.frosting_ring",
+     "rule": "V1",
+     "why": "the rejected v1 pack is never reused (PLAYBOOK 5 #26): the slot names our kit role; the art is drawn new"
+    },
+    {
+     "prop": "props.Flipbook*",
+     "from": {
+      "FlipbookLayout": "Grid2x2",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "to": {
+      "FlipbookLayout": "Grid4x4",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "rule": "G13",
+     "why": "G13: the kit's kit.frosting_ring is a Grid4x4 sheet (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout (was: FlipbookLayout Grid2x2, the texture is a Grid4x4 sheet)"
+    },
+    {
+     "prop": "props.Rotation",
+     "from": [
+      0,
+      0
+     ],
+     "to": [
+      -15.0,
+      15.0
+     ],
+     "rule": "U2.6",
+     "why": "the sheet has a lit side (or erodes one way): the sprites differ by a small tilt, never by a turn"
+    },
+    {
+     "prop": "props.LockedToPart",
+     "from": false,
+     "to": true,
+     "rule": "U3.6",
+     "why": "a ring, glow or core rides its moving host"
+    },
+    {
+     "prop": "props.ZOffset",
+     "from": -0.5,
+     "to": -1.2,
+     "rule": "U5.4",
+     "why": "body rule: a sprite >= 0.1 H sits behind the body (Z <= -1)"
+    },
+    {
+     "prop": "props.Rate",
+     "from": 0.5,
+     "to": 0.8,
+     "rule": "U10.4",
+     "why": "section 3 #31: Rate x Lifetime >= 1.5 (0.8 x 2 s), so the loop never blinks empty"
+    }
+   ],
+   "rank": "hero"
+  },
+  {
+   "name": "Twinkles",
+   "role": "glint",
+   "class": "ParticleEmitter",
+   "copies": 1,
+   "parent": "TwinkleBox",
+   "texture": {
+    "kind": "own art: our kit texture (Legendary) / our kit texture (Mythic)",
+    "grid": "single image",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0: normal blend: must read as a solid shape on the pastel sky",
+    "role": "kit.candy_star"
+   },
+   "props": {
+    "FlipbookLayout": "None",
+    "FlipbookMode": "Loop",
+    "FlipbookFramerate": [
+     1,
+     1
+    ],
+    "FlipbookStartRandom": false,
+    "Lifetime": [
+     1,
+     1.5
+    ],
+    "Rate": 2,
+    "Speed": [
+     0,
+     0
+    ],
+    "SpreadAngle": {
+     "x": 0,
+     "y": 0
+    },
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Drag": 0,
+    "Size": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0.25,
+      0.63,
+      0
+     ],
+     [
+      0.75,
+      0.63,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0.25,
+      0,
+      0
+     ],
+     [
+      0.75,
+      0,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#FFFFFF"
+     ],
+     [
+      1,
+      "#FFFFFF"
+     ]
+    ],
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Brightness": 1,
+    "ZOffset": -1.1,
+    "Orientation": "FacingCamera",
+    "Rotation": [
+     -15,
+     15
+    ],
+    "RotSpeed": [
+     0,
+     0
+    ],
+    "Shape": "Box",
+    "ShapeStyle": "Surface",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "EmissionDirection": "Front",
+    "LockedToPart": false,
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "Enabled": true
+   },
+   "attributes": {},
+   "fire": {
+    "mode": "loop"
+   },
+   "placement": {},
+   "from": "pro Hearts",
+   "tag": "[Choice] [Choice: section 5] [Choice: section 5]",
+   "tags": {},
+   "choice": null,
+   "notes": [
+    "PROPS-PLAYBOOK section 5 fix: parent \"centre attachment, Sphere surface around the pet\" -> \"invisible Part 1.2 s wide (s = pet height), centred on the pet, Transparency 1\" (U8.2: Shape on an Attachment is treated as a point until the Studio test [needs Studio read])",
+    "PROPS-PLAYBOOK section 5 fix: props.Shape \"Sphere\" -> \"Box\" (U8.2: Box Surface on the invisible Part replaces the Sphere surface)"
+   ],
+   "extra": {},
+   "defaults_filled": [],
+   "tiers": [
+    "Legendary",
+    "Mythic"
+   ],
+   "resolved": [
+    "Size was '0.18 s' held; written at s = 3.5"
+   ],
+   "fixes": [
+    {
+     "prop": "texture.file",
+     "from": "star_gold.png (Legendary) / star_pink.png (Mythic)",
+     "to": "kit.candy_star",
+     "rule": "V1",
+     "why": "the rejected v1 pack is never reused (PLAYBOOK 5 #26): the slot names our kit role; the art is drawn new"
+    },
+    {
+     "prop": "reasons.LockedToPart",
+     "from": null,
+     "to": "a wake",
+     "rule": "U3.6",
+     "why": "the free particles are the wake"
+    },
+    {
+     "prop": "props.ZOffset",
+     "from": 0.5,
+     "to": -1.1,
+     "rule": "U5.4",
+     "why": "body rule: a sprite >= 0.1 H sits behind the body (Z <= -1)"
+    }
+   ],
+   "reasons": {
+    "LockedToPart": "left behind on purpose: a moving host sheds its glints as a short wake"
+   }
+  }
+ ],
+ "firing": {
+  "source": {
+   "loop": [
+    "Halo",
+    "PulseRing",
+    "Twinkles"
+   ]
+  },
+  "contract": {
+   "steps": [
+    {
+     "t_ms": 0,
+     "layer": "*",
+     "action": "before the trigger: set Enabled = false on every burst layer (U10.2)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "Halo",
+     "action": "Enabled = true (loop, Rate 1)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "PulseRing",
+     "action": "Enabled = true (loop, Rate 0.8)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "Twinkles",
+     "action": "Enabled = true (loop, Rate 2)"
+    }
+   ],
+   "cleanup_ms": "on stop + 2300",
+   "loop": {
+    "layers": [
+     "Halo",
+     "PulseRing",
+     "Twinkles"
+    ],
+    "start": "Enabled = true when the state begins (after the preview switch-off)",
+    "stop": "Enabled = false when the state ends; destroy or reset the host 2300 ms later (the longest loop Lifetime + 100 ms)"
+   },
+   "preload": "FxPlayer.preload({ \"body_pet_aura_candy\" }) once at client start, before the first play (R4)"
+  }
+ },
+ "beats_ms": [
+  0
+ ],
+ "budget": {
+  "budget_cap": 60,
+  "firstStudy": {
+   "budget_live": 5.7
+  },
+  "firstStudyNote": "the first study's hand counts; `computed` replaces them (critic P2-4)",
+  "computed": {
+   "Legendary": {
+    "layers": 2,
+    "burstParticles": 0.0,
+    "liveLoop": 5.2,
+    "cap": 60,
+    "layerMax": null,
+    "which": "pet aura (U12.2 standing cap)",
+    "pass": true
+   },
+   "Mythic": {
+    "layers": 3,
+    "burstParticles": 0.0,
+    "liveLoop": 6.8,
+    "cap": 60,
+    "layerMax": null,
+    "which": "pet aura (U12.2 standing cap)",
+    "pass": true
+   }
+  },
+  "rule": "U12.2 (candy); pro rows are library reference counts"
+ },
+ "scale": {
+  "referenceStuds": 9.1,
+  "reference": "the largest drawn layer: PulseRing at 9.1 studs (2 x peak Size, beam width or mesh size)",
+  "s": "s = target drawn width of PulseRing / 9.1",
+  "scaleBy_s": [
+   "Size keys",
+   "Speed",
+   "Acceleration",
+   "attachment and mesh offsets",
+   "mesh Size",
+   "beam Width0/Width1 and CurveSize"
+  ],
+  "fixed": [
+   "Lifetime",
+   "Drag",
+   "Rotation",
+   "RotSpeed",
+   "Rate",
+   "curve shapes (key times)",
+   "colour",
+   "LightEmission",
+   "Brightness"
+  ],
+  "note": "U4.3; a gameplay blast uses s = 0.25-0.35 of a showcase finisher (U4.2)"
+ },
+ "unknowns": [
+  {
+   "id": "E9",
+   "question": "OneShot fps",
+   "layers": [
+    "PulseRing"
+   ],
+   "fallback": "keep the library FlipbookFramerate; fps = frames x TimeScale / Lifetime"
+  },
+  {
+   "id": "E13",
+   "question": "EmissionDirection frame",
+   "layers": [
+    "Twinkles"
+   ],
+   "fallback": "aim by turning the attachment"
+  }
+ ],
+ "verify": {
+  "captureAngles": [
+   "sky (bright backdrop)",
+   "dark",
+   "as-placed on a character"
+  ],
+  "librarySheets": [
+   "no capture exists for the source units: capture before the skill ships (section 4.1)"
+  ],
+  "expectedBeats_ms": [
+   0
+  ],
+  "passThresholds": [
+   "U-rule checks of section 1 pass or are waived on every layer",
+   "U4.4: every layer drawn >= 10 studs has Br x peak opacity <= 2.2",
+   "body cover <= 5% of the character's pixels on the as-placed capture (U5.4)",
+   "white pixels within the U12.3 white budget for the tier",
+   "UI spacing rule: nothing touches the HUD (gap >= 12 px at 1080p)",
+   "budget.computed passes U12.2"
+  ]
+ },
+ "tiers": {
+  "Common": {
+   "layers": [],
+   "note": null
+  },
+  "Rare": {
+   "layers": [],
+   "note": null
+  },
+  "Epic": {
+   "layers": [],
+   "note": null
+  },
+  "Legendary": {
+   "layers": [
+    "Halo",
+    "Twinkles"
+   ],
+   "note": null
+  },
+  "Mythic": {
+   "layers": [
+    "Halo",
+    "PulseRing",
+    "Twinkles"
+   ],
+   "note": null
+  }
+ },
+ "referenceTier": "Legendary",
+ "palette": {
+  "Common": {
+   "hue": "#9AA3B8",
+   "dark": "#0B0820",
+   "accent": "#9AA3B8",
+   "emitScale": 1.0,
+   "sizeScale": 1.0
+  },
+  "Rare": {
+   "hue": "#4DA8FF",
+   "dark": "#0B0820",
+   "accent": "#4DA8FF",
+   "emitScale": 1.0,
+   "sizeScale": 1.0
+  },
+  "Epic": {
+   "hue": "#B07CFF",
+   "dark": "#231C57",
+   "accent": "#B07CFF",
+   "emitScale": 1.2,
+   "sizeScale": 1.1
+  },
+  "Legendary": {
+   "hue": "#FF9F1C",
+   "dark": "#5A3300",
+   "accent": "#FFE98A",
+   "emitScale": 1.5,
+   "sizeScale": 1.2
+  },
+  "Mythic": {
+   "hue": "#FF7AB6",
+   "dark": "#231C57",
+   "accent": "#FF5C9E",
+   "emitScale": 1.8,
+   "sizeScale": 1.3
+  },
+  "LegendaryShine": [
+   [
+    0,
+    "#FFE98A"
+   ],
+   [
+    0.5,
+    "#FFC93C"
+   ],
+   [
+    1,
+    "#FF9F1C"
+   ]
+  ],
+  "RarityMythic": [
+   [
+    0,
+    "#FF5C9E"
+   ],
+   [
+    0.25,
+    "#FFC93C"
+   ],
+   [
+    0.5,
+    "#8BE22B"
+   ],
+   [
+    0.75,
+    "#6FD3FF"
+   ],
+   [
+    1,
+    "#B07CFF"
+   ]
+  ],
+  "ink": "#0B0820"
+ },
+ "extra": {
+  "choices": [
+   "[Choice] No dark core, emblem or crown flames: the pet is the centre and the emblem; one focal effect per moment.",
+   "[Choice] Halo 1.1-1.2 s instead of 3.7 s: the Candy halo textures are colour-baked and dense, a 13-stud card would flood a phone frame.",
+   "[Choice] Twinkles on a Sphere surface, grow-hold-shrink (the twinkle_ambience shape), 2 per second.",
+   "[Choice] Sizes given as multiples of the pet height s (Void uniform-scale rule).",
+   "[Choice] ROLL-SPEC today has no pets that follow or equip: this card is for the altar/reveal pet or a later follow-up."
+  ]
+ },
+ "waivers": [
+  {
+   "rule": "U10.5",
+   "why": "a slow ambient ring: its 16 kit frames (a slow thinning) spread over 2.0 s = 8 fps (< 16). Reaching 16 fps would cut the life to 1 s and double the pulse rate, which the restraint rule rejects; the frame steps are judged in the sim (S2) with the drawn sheet",
+   "layers": [
+    "PulseRing"
+   ]
+  }
+ ],
+ "provenance": {
+  "source": "refstudy/props/recipes_all.json",
+  "recipe": "body.pet_aura",
+  "variant": "candy",
+  "chapter": "2.10",
+  "family": "body loop",
+  "converted_by": "make_cards.py",
+  "fixes": [
+   "Halo: v1 texture -> kit.soft_halo",
+   "PulseRing: v1 texture -> kit.frosting_ring",
+   "Twinkles: v1 texture -> kit.candy_star",
+   "PulseRing: props.Flipbook* {'FlipbookLayout': 'Grid2x2', 'FlipbookMode': 'OneShot', 'FlipbookFramerate': [1, 1], 'FlipbookStartRandom': False} -> {'FlipbookLayout': 'Grid4x4', 'FlipbookMode': 'OneShot', 'FlipbookFramerate': [1, 1], 'FlipbookStartRandom': False} (G13)",
+   "Halo: props.Rotation [0, 0] -> [0, 360] (U2.6)",
+   "PulseRing: props.Rotation [0, 0] -> [-15.0, 15.0] (U2.6)",
+   "Halo: props.LockedToPart False -> True (U3.6)",
+   "PulseRing: props.LockedToPart False -> True (U3.6)",
+   "Twinkles: reasons.LockedToPart None -> 'a wake' (U3.6)",
+   "Twinkles: props.ZOffset 0.5 -> -1.1 (U5.4)",
+   "PulseRing: props.ZOffset -0.5 -> -1.2 (U5.4)",
+   "PulseRing: props.Rate 0.5 -> 0.8 (U10.4)"
+  ]
+ },
+ "derived": {
+  "note": "written by fxlint.py (S1.1 item 9); do not edit",
+  "drawn": {
+   "Halo": {
+    "sizePeak": 4.2,
+    "studs1x": 4.2,
+    "studs2x": 8.4,
+    "H1x": 0.84,
+    "H2x": 1.68
+   },
+   "PulseRing": {
+    "sizePeak": 4.55,
+    "studs1x": 4.55,
+    "studs2x": 9.1,
+    "H1x": 0.91,
+    "H2x": 1.82
+   },
+   "Twinkles": {
+    "sizePeak": 0.63,
+    "studs1x": 0.63,
+    "studs2x": 1.26,
+    "H1x": 0.126,
+    "H2x": 0.252
+   }
+  },
+  "movers": {},
+  "planes": {},
+  "fps": {
+   "PulseRing": [
+    8.0,
+    8.0
+   ]
+  },
+  "hostRatio": {
+   "Twinkles": 3.333
+  },
+  "zLadder": [
+   [
+    -1.0,
+    "Halo",
+    "glow"
+   ],
+   [
+    -1.1,
+    "Twinkles",
+    "glint"
+   ],
+   [
+    -1.2,
+    "PulseRing",
+    "ring"
+   ]
+  ],
+  "emitTotals": {}
+ }
+}

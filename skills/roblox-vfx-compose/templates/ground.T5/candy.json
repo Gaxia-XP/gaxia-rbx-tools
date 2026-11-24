@@ -1,0 +1,1281 @@
+{
+ "schema": "gaxia.vfx.recipe/2",
+ "meta": {
+  "name": "ground_T5_candy",
+  "type": "ground.T5",
+  "variant": "candy",
+  "chapter": "2.22",
+  "family": "ground",
+  "kind": "loop",
+  "style": "candy",
+  "job": "reward (cinematic)",
+  "class": "cinematic",
+  "focal": "BodyBeam",
+  "viewers": "all",
+  "event": {
+   "name": "loop",
+   "origin": "loop"
+  },
+  "reduced_motion": "hero_only",
+  "tag": "[Choice]",
+  "use": "rarity light column at the altar for Legendary and Mythic reveals, seen by the roller and by spectators",
+  "about": "A vertical column rising from a floor patch: fire, wind or light.",
+  "dim": false,
+  "tiers": [
+   "Mythic"
+  ],
+  "momentRow": {
+   "source": "PROPS 5.2 C15 (the moment composition at R)",
+   "tiers": {
+    "Mythic": "support column (instead of the ray cards)"
+   }
+  }
+ },
+ "anchor": {
+  "kind": "world",
+  "ref": "altar.stage_anchor",
+  "pos": [
+   -16.0,
+   1.76,
+   -8.0
+  ],
+  "tag": "[M] U9.4 altar anchor"
+ },
+ "camera": {
+  "name": "CameraRoll"
+ },
+ "host": {
+  "name": "FxHost",
+  "class": "Part",
+  "size": [
+   1.0,
+   1.0,
+   1.0
+  ],
+  "Transparency": 1,
+  "Anchored": true,
+  "CanCollide": false,
+  "CanQuery": false,
+  "CanTouch": false,
+  "Massless": true,
+  "CastShadow": false,
+  "Shape": "Block",
+  "where": "world position (-16, 1.76, -8); Anchored (stage centre)",
+  "tag": "[Choice]",
+  "weld": "none: anchored in the world at `where`",
+  "cframe": {
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ]
+  },
+  "pos_tag": "[Choice] the host is the effect's origin (the anchor)",
+  "facing": "anchor"
+ },
+ "parts": [
+  {
+   "name": "SprinkleBox",
+   "class": "Part",
+   "size": [
+    5.0,
+    0.1,
+    5.0
+   ],
+   "Transparency": 1,
+   "Anchored": true,
+   "CanCollide": false,
+   "CanQuery": false,
+   "CanTouch": false,
+   "Massless": true,
+   "CastShadow": false,
+   "Shape": "Block",
+   "where": "world position (-16, 1.76, -8); Anchored",
+   "tag": "[Choice] Box Volume host for Sprinkles",
+   "weld": "none: anchored in the world at `where`",
+   "cframe": {
+    "pos": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "rot": [
+     0,
+     0,
+     0
+    ]
+   },
+   "pos_tag": "[Choice] world position minus the anchor",
+   "facing": "anchor"
+  }
+ ],
+ "attachments": [
+  {
+   "name": "ColBottom",
+   "parent": "FxHost",
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[needs Studio read] fallback: identity (Axis +X, SecondaryAxis +Y; Front -Z, Up +Y)",
+   "tag": "[Choice]"
+  },
+  {
+   "name": "ColTop",
+   "parent": "FxHost",
+   "pos": [
+    0.0,
+    24.24,
+    0.0
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[needs Studio read] fallback: identity (Axis +X, SecondaryAxis +Y; Front -Z, Up +Y)",
+   "tag": "[Choice] world y 26.0: clears the dice (y 10.81) by 3 H"
+  },
+  {
+   "name": "LightAtt",
+   "parent": "FxHost",
+   "pos": [
+    0.0,
+    4.24,
+    0.0
+   ],
+   "axis": {
+    "Axis": [
+     1,
+     0,
+     0
+    ],
+    "SecondaryAxis": [
+     0,
+     1,
+     0
+    ]
+   },
+   "front": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "axis_tag": "[needs Studio read] fallback: identity (Axis +X, SecondaryAxis +Y; Front -Z, Up +Y)",
+   "tag": "[Choice] world y 6"
+  }
+ ],
+ "layers": [
+  {
+   "name": "BodyBeam",
+   "role": null,
+   "class": "Beam",
+   "texture": {
+    "kind": "NEW TEXTURE: soft vertical band with sprinkle flecks",
+    "mode": "Stretch",
+    "stroke": "along the beam length (U along the beam)",
+    "toDraw": true,
+    "role": "kit.strand_strip",
+    "stroke_axis": "V",
+    "grid": "1x1"
+   },
+   "props": {
+    "Width0": 6.4,
+    "Width1": 4.0,
+    "CurveSize0": 0,
+    "CurveSize1": 0,
+    "Segments": 10,
+    "TextureMode": "Stretch",
+    "TextureLength": 1,
+    "TextureSpeed": 1.5,
+    "FaceCamera": true,
+    "Transparency": [
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0.1,
+      0.7,
+      0
+     ],
+     [
+      0.8,
+      0.7,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#FFE98A"
+     ],
+     [
+      0.5,
+      "#FFC93C"
+     ],
+     [
+      1,
+      "#FF9F1C"
+     ]
+    ],
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Brightness": 1,
+    "ZOffset": -1,
+    "Enabled": true
+   },
+   "attributes": {},
+   "fire": {
+    "mode": "loop"
+   },
+   "placement": {},
+   "from": null,
+   "tag": "[Choice] [Choice: section 5]",
+   "tags": {},
+   "choice": {
+    "Width0": "6.4 = the GlowRing on the cap; library 7-8",
+    "Width1": "taper to 4.0; library straight",
+    "TextureSpeed": "1.5, library 3: calmer",
+    "LightEmission": "0 on pastel, library 1",
+    "Transparency": "hold 0.35, library 0.5"
+   },
+   "notes": [
+    "PROPS-PLAYBOOK section 5 fix: props.Transparency [[0, 1, 0], [0.1, 0.35, 0], [0.8, 0.35, 0], [1, 1, 0]] -> [[0, 1, 0], [0.1, 0.7, 0], [0.8, 0.7, 0], [1, 1, 0]] (PLAYBOOK X2: the column runs inside the reveal, so peak opacity <= 0.3)"
+   ],
+   "extra": {},
+   "tag_is_default": true,
+   "defaults_filled": [
+    "Enabled"
+   ],
+   "a0": "ColBottom",
+   "a1": "ColTop",
+   "farEnd": "[Choice] world y 26.0: clears the dice (y 10.81) by 3 H",
+   "tiers": [
+    "Legendary",
+    "Mythic"
+   ],
+   "resolved": [
+    "Color: \"tier gradient\" -> per-tier hex (rule hueSeq)"
+   ],
+   "tierProps": {
+    "Legendary": {
+     "Color": [
+      [
+       0,
+       "#FFE98A"
+      ],
+      [
+       0.5,
+       "#FFC93C"
+      ],
+      [
+       1,
+       "#FF9F1C"
+      ]
+     ]
+    },
+    "Mythic": {
+     "Color": [
+      [
+       0,
+       "#FF5C9E"
+      ],
+      [
+       0.25,
+       "#FFC93C"
+      ],
+      [
+       0.5,
+       "#8BE22B"
+      ],
+      [
+       0.75,
+       "#6FD3FF"
+      ],
+      [
+       1,
+       "#B07CFF"
+      ]
+     ]
+    }
+   },
+   "rank": "hero"
+  },
+  {
+   "name": "InkEdge",
+   "role": null,
+   "class": "Beam",
+   "copy_of": "BodyBeam",
+   "texture": {
+    "kind": "NEW TEXTURE: soft vertical band with sprinkle flecks",
+    "mode": "Stretch",
+    "stroke": "along the beam length (U along the beam)",
+    "toDraw": true,
+    "role": "kit.strand_strip",
+    "stroke_axis": "V",
+    "grid": "1x1"
+   },
+   "props": {
+    "Width0": 7.0,
+    "Width1": 4.6,
+    "CurveSize0": 0,
+    "CurveSize1": 0,
+    "Segments": 10,
+    "TextureMode": "Stretch",
+    "TextureLength": 1,
+    "TextureSpeed": 1.5,
+    "FaceCamera": true,
+    "Transparency": [
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0.1,
+      0.75,
+      0
+     ],
+     [
+      0.8,
+      0.75,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#0B0820"
+     ],
+     [
+      1,
+      "#0B0820"
+     ]
+    ],
+    "LightEmission": 0,
+    "LightInfluence": 0,
+    "Brightness": 1,
+    "ZOffset": -1.1,
+    "Enabled": true
+   },
+   "attributes": {},
+   "fire": {
+    "mode": "loop"
+   },
+   "placement": {},
+   "from": null,
+   "tag": "[Choice]",
+   "tags": {},
+   "choice": {
+    "all": "a soft ink outline so the pastel column reads on the pastel sky; library basis: the stacked dark-under beams of the Oval Ring (black 15->8 under 5->3 under 3->1)"
+   },
+   "notes": [],
+   "extra": {},
+   "tag_is_default": true,
+   "defaults_filled": [
+    "Enabled"
+   ],
+   "a0": "ColBottom",
+   "a1": "ColTop",
+   "farEnd": "[Choice] world y 26.0: clears the dice (y 10.81) by 3 H",
+   "tiers": [
+    "Legendary",
+    "Mythic"
+   ],
+   "twinOf": "BodyBeam",
+   "fixes": [
+    {
+     "prop": "twinOf",
+     "from": null,
+     "to": "BodyBeam",
+     "rule": "U12.1",
+     "why": "the ink edge is the column body's ink twin (wider, behind)"
+    }
+   ]
+  },
+  {
+   "name": "CoreStrand",
+   "role": null,
+   "class": "Beam",
+   "texture": {
+    "kind": "own art: CoreStrand",
+    "mode": "Stretch",
+    "stroke": "along the beam length (U along the beam)",
+    "toDraw": true,
+    "role": "kit.strand_strip",
+    "stroke_axis": "V",
+    "grid": "1x1"
+   },
+   "props": {
+    "Width0": 1.2,
+    "Width1": 0.8,
+    "FaceCamera": true,
+    "TextureSpeed": 3,
+    "Transparency": [
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0.1,
+      0.7,
+      0
+     ],
+     [
+      0.8,
+      0.7,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#FFFFFF"
+     ],
+     [
+      1,
+      "#FFFFFF"
+     ]
+    ],
+    "LightEmission": 0.3,
+    "Brightness": 2,
+    "ZOffset": -0.9,
+    "Enabled": true,
+    "CurveSize0": 0,
+    "CurveSize1": 0,
+    "Segments": 10,
+    "TextureMode": "Stretch",
+    "TextureLength": 1,
+    "LightInfluence": 0
+   },
+   "attributes": {},
+   "fire": {
+    "mode": "loop"
+   },
+   "placement": {},
+   "from": null,
+   "tag": "[Choice] [Choice: section 5]",
+   "tags": {},
+   "choice": {
+    "LightEmission": "1 only on this narrow strand, so the glow never floods the pastel frame"
+   },
+   "notes": [
+    "PROPS-PLAYBOOK section 5 fix: props.Transparency [[0, 1, 0], [0.1, 0.4, 0], [0.8, 0.4, 0], [1, 1, 0]] -> [[0, 1, 0], [0.1, 0.7, 0], [0.8, 0.7, 0], [1, 1, 0]] (PLAYBOOK X2, as BodyBeam)"
+   ],
+   "extra": {},
+   "tag_is_default": true,
+   "defaults_filled": [
+    "Enabled",
+    "CurveSize0",
+    "CurveSize1",
+    "Segments",
+    "TextureMode",
+    "TextureLength",
+    "LightInfluence"
+   ],
+   "a0": "ColBottom",
+   "a1": "ColTop",
+   "farEnd": "[Choice] world y 26.0: clears the dice (y 10.81) by 3 H",
+   "tiers": [
+    "Legendary",
+    "Mythic"
+   ],
+   "fixes": [
+    {
+     "prop": "props.LightEmission",
+     "from": 1,
+     "to": 0.3,
+     "rule": "U6.6",
+     "why": "Candy in a bright scene: LightEmission <= 0.3 (R15, the judges' b1 glint value); it also keeps additive layers under R7"
+    }
+   ]
+  },
+  {
+   "name": "Sprinkles",
+   "role": null,
+   "class": "ParticleEmitter",
+   "parent": "SprinkleBox",
+   "texture": {
+    "kind": "own art: our kit texture (our own)",
+    "stroke": "streak drawn along X; the library turns it with Rotation +-90 (E2)",
+    "pivot": "centre",
+    "edge": "alpha reaches 0 before the frame border (no visible square)",
+    "readsUnder": "LE 0: normal blend: must read as a solid shape on the pastel sky",
+    "role": "kit.sugar_dot",
+    "grid": "single image"
+   },
+   "props": {
+    "Orientation": "VelocityParallel",
+    "EmissionDirection": "Top",
+    "Speed": [
+     12,
+     20
+    ],
+    "SpreadAngle": {
+     "x": 5,
+     "y": 5
+    },
+    "Drag": 5.6,
+    "Acceleration": [
+     0,
+     0,
+     0
+    ],
+    "Lifetime": [
+     0.6,
+     0.9
+    ],
+    "Rate": 10,
+    "Size": [
+     [
+      0,
+      0.35,
+      0
+     ],
+     [
+      1,
+      0.35,
+      0
+     ]
+    ],
+    "Transparency": [
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0.1,
+      0,
+      0
+     ],
+     [
+      0.75,
+      0,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "Color": [
+     [
+      0,
+      "#FFE98A"
+     ],
+     [
+      1,
+      "#FFE98A"
+     ]
+    ],
+    "LightEmission": 0,
+    "Brightness": 1.2,
+    "ZOffset": 0.5,
+    "LockedToPart": true,
+    "Enabled": true,
+    "Shape": "Box",
+    "ShapeStyle": "Volume",
+    "ShapeInOut": "Outward",
+    "ShapePartial": 1,
+    "Squash": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "LightInfluence": 0,
+    "Rotation": [
+     0,
+     0
+    ],
+    "RotSpeed": [
+     0,
+     0
+    ],
+    "VelocityInheritance": 0,
+    "TimeScale": 1,
+    "WindAffectsDrag": false,
+    "FlipbookLayout": "None",
+    "FlipbookMode": "Loop",
+    "FlipbookFramerate": [
+     0,
+     0
+    ],
+    "FlipbookStartRandom": true
+   },
+   "attributes": {},
+   "fire": {
+    "mode": "loop"
+   },
+   "placement": {
+    "host": "invisible Part 5 x 0.1 x 5 at the stage top (Box Volume)"
+   },
+   "from": null,
+   "tag": "[Choice]",
+   "tags": {},
+   "choice": {
+    "Rate": "20, library 400",
+    "LightEmission": "0, library 1",
+    "Color": "Color is a ColorSequence over each particle's life, not a per-particle random pick, so random colours need one emitter per colour [I]"
+   },
+   "notes": [],
+   "extra": {},
+   "tag_is_default": true,
+   "defaults_filled": [
+    "Enabled",
+    "Shape",
+    "ShapeStyle",
+    "ShapeInOut",
+    "ShapePartial",
+    "Squash",
+    "LightInfluence",
+    "Rotation",
+    "RotSpeed",
+    "VelocityInheritance",
+    "TimeScale",
+    "WindAffectsDrag",
+    "FlipbookLayout",
+    "FlipbookMode",
+    "FlipbookFramerate",
+    "FlipbookStartRandom"
+   ],
+   "tiers": [
+    "Legendary",
+    "Mythic"
+   ],
+   "tierCopies": {
+    "Legendary": [
+     {
+      "Color": [
+       [
+        0,
+        "#FFE98A"
+       ],
+       [
+        1,
+        "#FFE98A"
+       ]
+      ],
+      "Rate": 10
+     },
+     {
+      "Color": [
+       [
+        0,
+        "#FF9F1C"
+       ],
+       [
+        1,
+        "#FF9F1C"
+       ]
+      ],
+      "Rate": 10
+     }
+    ],
+    "Mythic": [
+     {
+      "Color": [
+       [
+        0,
+        "#FF5C9E"
+       ],
+       [
+        1,
+        "#FF5C9E"
+       ]
+      ],
+      "Rate": 4
+     },
+     {
+      "Color": [
+       [
+        0,
+        "#FFC93C"
+       ],
+       [
+        1,
+        "#FFC93C"
+       ]
+      ],
+      "Rate": 4
+     },
+     {
+      "Color": [
+       [
+        0,
+        "#8BE22B"
+       ],
+       [
+        1,
+        "#8BE22B"
+       ]
+      ],
+      "Rate": 4
+     },
+     {
+      "Color": [
+       [
+        0,
+        "#6FD3FF"
+       ],
+       [
+        1,
+        "#6FD3FF"
+       ]
+      ],
+      "Rate": 4
+     },
+     {
+      "Color": [
+       [
+        0,
+        "#B07CFF"
+       ],
+       [
+        1,
+        "#B07CFF"
+       ]
+      ],
+      "Rate": 4
+     }
+    ]
+   },
+   "resolved": [
+    "Color was: one emitter per colour, the Rate split evenly: Legendary #FFE98A and #FF9F1C at 10 each; Mythic the five RarityMythic colours at 4 each -> one emitter per colour per tier (tierCopies); props show the first Legendary copy"
+   ],
+   "fixes": [
+    {
+     "prop": "texture.file",
+     "from": "trail_streak.png (our own)",
+     "to": "kit.candy_bits",
+     "rule": "V1",
+     "why": "the rejected v1 pack is never reused (PLAYBOOK 5 #26): the slot names our kit role; the art is drawn new"
+    },
+    {
+     "prop": "props.Flipbook*",
+     "from": {
+      "FlipbookLayout": "None",
+      "FlipbookMode": "OneShot",
+      "FlipbookFramerate": [
+       1,
+       1
+      ],
+      "FlipbookStartRandom": false
+     },
+     "to": {
+      "FlipbookLayout": "Grid2x2",
+      "FlipbookMode": "Loop",
+      "FlipbookFramerate": [
+       0,
+       0
+      ],
+      "FlipbookStartRandom": true
+     },
+     "rule": "G13",
+     "why": "G13: the kit's kit.candy_bits is a Grid2x2 sheet (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout (was: FlipbookLayout None, the texture is a Grid2x2 sheet)"
+    },
+    {
+     "prop": "props.Drag",
+     "from": 2.0,
+     "to": 5.6,
+     "rule": "U3.3",
+     "why": "Candy: Speed 20 <= 5.2 x Drag, and the half-life t90 (3.32 / Drag = 0.59 s) inside Lifetime min 0.6 s"
+    },
+    {
+     "prop": "texture.role",
+     "from": "kit.candy_bits",
+     "to": "kit.sugar_dot",
+     "rule": "G13",
+     "why": "kit.candy_bits is drawn from Size 0.65: under it an ink line is most of the piece (art gate PX.ink); too few pieces would be left at Size 0.65, so the layer plays specks (a tinted dot with no line) in the same role"
+    },
+    {
+     "prop": "props.Flipbook*",
+     "from": {
+      "FlipbookLayout": "Grid2x2",
+      "FlipbookMode": "Loop",
+      "FlipbookFramerate": [
+       0,
+       0
+      ],
+      "FlipbookStartRandom": true
+     },
+     "to": {
+      "FlipbookLayout": "None",
+      "FlipbookMode": "Loop",
+      "FlipbookFramerate": [
+       0,
+       0
+      ],
+      "FlipbookStartRandom": true
+     },
+     "rule": "G13",
+     "why": "G13: the kit's kit.sugar_dot is a single image (PLAYBOOK 2.15); a layer plays a texture at the texture's own layout (was: FlipbookLayout Grid2x2, the texture is a single image)"
+    }
+   ],
+   "roleClass": "bits"
+  },
+  {
+   "name": "Light",
+   "role": null,
+   "class": "Lights",
+   "parent": "LightAtt",
+   "texture": null,
+   "props": {
+    "PointLight": {
+     "Color": "#FF9F1C",
+     "Brightness": 2,
+     "Range": 12
+    }
+   },
+   "attributes": {},
+   "fire": {
+    "mode": "light",
+    "note": "None"
+   },
+   "placement": {},
+   "from": null,
+   "tag": "[Choice] [Choice: section 5]",
+   "tags": {},
+   "choice": {
+    "all": "tween in 200 ms, out 400 ms"
+   },
+   "notes": [
+    "PROPS-PLAYBOOK section 5 fix: props.PointLight.Range 14 -> 12 (PLAYBOOK 3.9: Candy PointLight Range <= 12)"
+   ],
+   "extra": {
+    "brightnessRamp": {
+     "PointLight": [
+      0,
+      2
+     ]
+    },
+    "colourText": {
+     "PointLight": "tier main colour"
+    },
+    "position": {
+     "PointLight": "y 6"
+    }
+   },
+   "tag_is_default": true,
+   "defaults_filled": [],
+   "tiers": [
+    "Legendary",
+    "Mythic"
+   ]
+  }
+ ],
+ "firing": {
+  "source": {
+   "beats_ms": {
+    "T_reveal": [
+     "beams Enabled with Transparency scripted from 1 to the hold over 200 ms",
+     "Sprinkles Enabled (EmitDuration 1.2)",
+     "Light in 200 ms"
+    ],
+    "T_reveal + 1200": [
+     "beams fade out over 400 ms",
+     "Light out 400 ms"
+    ]
+   },
+   "ends_ms": "T_reveal + 1600",
+   "live": 18
+  },
+  "contract": {
+   "steps": [
+    {
+     "t_ms": 0,
+     "layer": "*",
+     "action": "before the trigger: set Enabled = false on every burst layer (U10.2); beams and trails start Enabled = false"
+    },
+    {
+     "t_ms": 0,
+     "layer": "BodyBeam",
+     "action": "Enabled = true (loop)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "InkEdge",
+     "action": "Enabled = true (loop)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "CoreStrand",
+     "action": "Enabled = true (loop)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "Sprinkles",
+     "action": "Enabled = true (loop, Rate 10)"
+    },
+    {
+     "t_ms": 0,
+     "layer": "Light",
+     "action": "Enabled = true (loop)"
+    }
+   ],
+   "cleanup_ms": "on stop + 1000",
+   "loop": {
+    "layers": [
+     "BodyBeam",
+     "InkEdge",
+     "CoreStrand",
+     "Sprinkles",
+     "Light"
+    ],
+    "start": "Enabled = true when the state begins (after the preview switch-off)",
+    "stop": "Enabled = false when the state ends; destroy or reset the host 1000 ms later (the longest loop Lifetime + 100 ms)"
+   },
+   "preload": "FxPlayer.preload({ \"ground_T5_candy\" }) once at client start, before the first play (R4)"
+  }
+ },
+ "beats_ms": [
+  0
+ ],
+ "budget": {
+  "computed": {
+   "Mythic": {
+    "layers": 3,
+    "burstParticles": 0.0,
+    "liveLoop": 9.0,
+    "cap": 60,
+    "layerMax": null,
+    "which": "altar idle (U12.2 standing cap)",
+    "pass": true
+   }
+  },
+  "rule": "U12.2 (candy); pro rows are library reference counts"
+ },
+ "scale": {
+  "referenceStuds": 7.0,
+  "reference": "the largest drawn layer: InkEdge at 7.0 studs (2 x peak Size, beam width or mesh size)",
+  "s": "s = target drawn width of InkEdge / 7.0",
+  "scaleBy_s": [
+   "Size keys",
+   "Speed",
+   "Acceleration",
+   "attachment and mesh offsets",
+   "mesh Size",
+   "beam Width0/Width1 and CurveSize"
+  ],
+  "fixed": [
+   "Lifetime",
+   "Drag",
+   "Rotation",
+   "RotSpeed",
+   "Rate",
+   "curve shapes (key times)",
+   "colour",
+   "LightEmission",
+   "Brightness"
+  ],
+  "note": "U4.3; a gameplay blast uses s = 0.25-0.35 of a showcase finisher (U4.2)"
+ },
+ "unknowns": [
+  {
+   "id": "E1",
+   "question": "Drag model",
+   "layers": [
+    "Sprinkles"
+   ],
+   "fallback": "size every mover under both models (U3.3)"
+  },
+  {
+   "id": "E2",
+   "question": "VelocityParallel texture axis",
+   "layers": [
+    "Sprinkles"
+   ],
+   "fallback": "draw streaks along X and keep the library Rotation +-90"
+  },
+  {
+   "id": "Q2",
+   "question": "Trail/Beam texture orientation (read 2026-10-17): V (image Y) runs along a Beam and a moving Trail; V=0 sits at a Beam's Attachment0 and at a Trail's head, U=0 on a Trail's Attachment0 edge",
+   "layers": [
+    "BodyBeam",
+    "CoreStrand",
+    "InkEdge"
+   ],
+   "fallback": "draw along V (axis v, stroke_axis V) with any lead end at the image top; check the strip on the first capture (Wrap phase on a moving Trail is unread)"
+  }
+ ],
+ "verify": {
+  "captureAngles": [
+   "sky (bright backdrop)",
+   "dark"
+  ],
+  "librarySheets": [
+   "no capture exists for the source units: capture before the skill ships (section 4.1)"
+  ],
+  "expectedBeats_ms": [
+   0
+  ],
+  "passThresholds": [
+   "U-rule checks of section 1 pass or are waived on every layer",
+   "U4.4: every layer drawn >= 10 studs has Br x peak opacity <= 2.2",
+   "white pixels within the U12.3 white budget for the tier",
+   "UI spacing rule: nothing touches the HUD (gap >= 12 px at 1080p)",
+   "budget.computed passes U12.2"
+  ]
+ },
+ "tiers": {
+  "Common": {
+   "layers": [],
+   "note": "none"
+  },
+  "Rare": {
+   "layers": [],
+   "note": "none"
+  },
+  "Epic": {
+   "layers": [],
+   "note": "none"
+  },
+  "Legendary": {
+   "layers": [
+    "BodyBeam",
+    "InkEdge",
+    "CoreStrand",
+    "Sprinkles",
+    "Light"
+   ],
+   "note": "gold: LegendaryShine #FFE98A -> #FFC93C -> #FF9F1C"
+  },
+  "Mythic": {
+   "layers": [
+    "BodyBeam",
+    "InkEdge",
+    "CoreStrand",
+    "Sprinkles",
+    "Light"
+   ],
+   "note": "RarityMythic rainbow #FF5C9E, #FFC93C, #8BE22B, #6FD3FF, #B07CFF along the beam"
+  }
+ },
+ "referenceTier": "Legendary",
+ "palette": {
+  "Common": {
+   "hue": "#9AA3B8",
+   "dark": "#0B0820",
+   "accent": "#9AA3B8",
+   "emitScale": 1.0,
+   "sizeScale": 1.0
+  },
+  "Rare": {
+   "hue": "#4DA8FF",
+   "dark": "#0B0820",
+   "accent": "#4DA8FF",
+   "emitScale": 1.0,
+   "sizeScale": 1.0
+  },
+  "Epic": {
+   "hue": "#B07CFF",
+   "dark": "#231C57",
+   "accent": "#B07CFF",
+   "emitScale": 1.2,
+   "sizeScale": 1.1
+  },
+  "Legendary": {
+   "hue": "#FF9F1C",
+   "dark": "#5A3300",
+   "accent": "#FFE98A",
+   "emitScale": 1.5,
+   "sizeScale": 1.2
+  },
+  "Mythic": {
+   "hue": "#FF7AB6",
+   "dark": "#231C57",
+   "accent": "#FF5C9E",
+   "emitScale": 1.8,
+   "sizeScale": 1.3
+  },
+  "LegendaryShine": [
+   [
+    0,
+    "#FFE98A"
+   ],
+   [
+    0.5,
+    "#FFC93C"
+   ],
+   [
+    1,
+    "#FF9F1C"
+   ]
+  ],
+  "RarityMythic": [
+   [
+    0,
+    "#FF5C9E"
+   ],
+   [
+    0.25,
+    "#FFC93C"
+   ],
+   [
+    0.5,
+    "#8BE22B"
+   ],
+   [
+    0.75,
+    "#6FD3FF"
+   ],
+   [
+    1,
+    "#B07CFF"
+   ]
+  ],
+  "ink": "#0B0820"
+ },
+ "extra": {
+  "no_smoke": "Choice: Candy has no fire; the smoke fans are what makes the library column busy"
+ },
+ "provenance": {
+  "source": "refstudy/props/recipes_all.json",
+  "recipe": "ground.T5",
+  "variant": "candy",
+  "chapter": "2.22",
+  "family": "ground",
+  "converted_by": "make_cards.py",
+  "fixes": [
+   "Sprinkles: v1 texture -> kit.candy_bits",
+   "InkEdge: twinOf None -> 'BodyBeam' (U12.1)",
+   "card: meta.focal 'InkEdge' -> 'BodyBeam' (U12.1)",
+   "Sprinkles: props.Flipbook* {'FlipbookLayout': 'None', 'FlipbookMode': 'OneShot', 'FlipbookFramerate': [1, 1], 'FlipbookStartRandom': False} -> {'FlipbookLayout': 'Grid2x2', 'FlipbookMode': 'Loop', 'FlipbookFramerate': [0, 0], 'FlipbookStartRandom': True} (G13)",
+   "Sprinkles: props.Drag 2.0 -> 5.6 (U3.3)",
+   "Sprinkles: texture.role 'kit.candy_bits' -> 'kit.sugar_dot' (G13)",
+   "CoreStrand: props.LightEmission 1 -> 0.3 (U6.6)",
+   "Sprinkles: props.Flipbook* {'FlipbookLayout': 'Grid2x2', 'FlipbookMode': 'Loop', 'FlipbookFramerate': [0, 0], 'FlipbookStartRandom': True} -> {'FlipbookLayout': 'None', 'FlipbookMode': 'Loop', 'FlipbookFramerate': [0, 0], 'FlipbookStartRandom': True} (G13)"
+  ]
+ },
+ "fixes": [
+  {
+   "prop": "meta.focal",
+   "from": "InkEdge",
+   "to": "BodyBeam",
+   "rule": "U12.1",
+   "why": "the light column's body is the hero; its ink edge is a twin"
+  }
+ ],
+ "derived": {
+  "note": "written by fxlint.py (S1.1 item 9); do not edit",
+  "drawn": {
+   "BodyBeam": {
+    "width": 6.4,
+    "H": 1.28
+   },
+   "InkEdge": {
+    "width": 7.0,
+    "H": 1.4
+   },
+   "CoreStrand": {
+    "width": 1.2,
+    "H": 0.24
+   },
+   "Sprinkles": {
+    "sizePeak": 0.35,
+    "studs1x": 0.35,
+    "studs2x": 0.7,
+    "H1x": 0.07,
+    "H2x": 0.14
+   }
+  },
+  "movers": {
+   "Sprinkles": {
+    "reach_exp": 3.571,
+    "reach_half": 5.153,
+    "t90_exp": 0.411,
+    "t90_half": 0.593,
+    "lifetimeMax": 0.9
+   }
+  },
+  "planes": {},
+  "fps": {},
+  "hostRatio": {
+   "Sprinkles": 7.143
+  },
+  "zLadder": [
+   [
+    0.5,
+    "Sprinkles",
+    "bits"
+   ]
+  ],
+  "emitTotals": {}
+ }
+}

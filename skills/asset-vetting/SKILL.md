@@ -18,6 +18,7 @@ A store asset is done when it passed Gates A–E in order, no script from its au
 - Query the object plus one or two style words from the brief (`"low poly pine tree"`, not `"tree"`). Build the next query from the `refine` words. Search `category: "Model"` (the default) even for a single mesh: only Model results carry `triangles`, `scripts`, and `votes`. `"MeshPart"` results carry none of them, so Gate A can't check their budget.
 - `sort: "Ratings"` puts the best-liked first and works with a query. Use `limit: 30`.
 - At most 2 queries × 2 pages (`page` = the last `next_page`). Then §9.
+- Beyond these defaults (the user's own or a group's assets, a file from another 3D program to upload and fit): `references/finding-and-importing.md`.
 
 ## 2. Gate A: the numbers (search results, before any insert)
 
