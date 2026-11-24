@@ -1,6 +1,15 @@
-# Roblox MCP (v7.19.0)
+# Roblox MCP (v7.20.0)
 
 🇬🇧 [English README](README.md)
+
+### v7.20.0 — รวม skill Roblox จากภายนอกเข้า roblox-mcp
+
+- **skill Assistant ของ Roblox Studio (#167):** ข้อเท็จจริงจาก skill ในตัว Studio Assistant 22 ตัว เขียนใหม่เป็นคำของเราเป็น reference ที่โหลดเมื่อจำเป็น (scripting: server authority, receipts, streaming, config/analytics, permissions/Open Cloud, unit tests, debugging, profiling, input actions; building: scene health; ui-design: device testing; studio-tools: virtual input, network simulator; asset-vetting: finding and importing; roblox-dev: UGC validation) ชื่อเครื่องมือแปลเป็นของ roblox-mcp แล้ว ข้าม generator 2 ตัวและ create-skill
+- **skill MIT (#167):** roblox-dev ของ ivar-anon (strict typing, architecture, datastores, security, testing, performance, ui) และ game-trend-skills ของ malicaki (social scouting, game metrics, zero-budget launch, build brief) รวมเข้า scripting และ roblox-trends พร้อมเครดิต license อยู่ใน `THIRD_PARTY_NOTICES.md`
+- **skill ใหม่ `roblox-vfx-compose` และ `roblox-vfx-art` (#167):** เอฟเฟกต์ระดับมืออาชีพ: การ์ดเริ่มต้นตามชนิดเอฟเฟกต์, เกณฑ์ตำแหน่งและจังหวะ, lint, พรีวิว 3D และตัวสร้าง texture ของเราเอง (ต้องมี Python + numpy, scipy, Pillow) พร้อมเครื่องมือถ่ายเอฟเฟกต์แบบสโลว์ใน Studio
+- **Blender → animation (#167):** `blender-modeling/references/blender-to-roblox-animation.md` คีย์ rig แบบ part ใน Blender แล้วส่งเข้า `animation create` โดยไม่ต้อง import เอง
+- **คู่มือ VFX แนวอนิเมะ (#167):** `audio-vfx/references/style-anime.md` เขียนใหม่ทั้งไฟล์เป็นคำของเรา texture id ของคนอื่นเหลือแค่ในตาราง preview-only
+- **อัปเดตจาก v7.19.0:** อัปเดต plugin roblox-mcp ใน Claude Code เพื่อรับ skill ใหม่ โค้ด Studio plugin และ add-on ของ Blender เปลี่ยนแค่เลขเวอร์ชัน (ติดตั้ง Studio plugin ใหม่ด้วย `/roblox-mcp:setup` หรือ `.\sync-plugin.ps1` เมื่อสะดวก)
 
 ### v7.19.0 — skill ใหม่ `ui-handbook`: ชุด UI ที่ใช้ได้กับทุกเกม
 
