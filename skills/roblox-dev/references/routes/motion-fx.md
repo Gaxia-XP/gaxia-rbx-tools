@@ -18,6 +18,7 @@ Character and creature animation, emotes, rigs, moving machines, sounds and musi
 | Particles, beams, glow, VFX | `roblox-mcp:audio-vfx` | `quality-gates.md` |
 | Pro-grade effect (measured card, lint, 3D preview) or a VFX texture of its own | `roblox-mcp:roblox-vfx-compose`, `roblox-mcp:roblox-vfx-art` (run by the main session: they need Python) | — |
 | Water or waterfall effects | `roblox-mcp:audio-vfx` | `water-vfx.md` |
+| Campfire, ground mist, foliage swaying in the wind | `roblox-mcp:audio-vfx` | `realistic-forest.md` |
 | A tween or physics mover in code | the systems lane | `systems.md` |
 
 ## Plan and verify

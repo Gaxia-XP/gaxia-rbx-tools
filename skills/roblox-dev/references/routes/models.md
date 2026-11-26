@@ -20,6 +20,7 @@ Make-and-place requests stay in this lane; run the world lane's done checks on t
 | Studio sculpt (rocks, trees, huts, creatures) | `roblox-mcp:mesh-modeling` | `persistent-meshes.md` (McpMesh boxes after a restart) |
 | Blender model, UV, textures | `roblox-mcp:blender-modeling` | `persistent-meshes.md` (Open Cloud / CreateAssetAsync upload) |
 | Soft Facet style (faceted pastel with soft edge lines) | `roblox-mcp:blender-modeling` | `soft-facet.md` |
+| Realistic foliage or rocks as procedural alpha-card meshes (Python glb, no Blender modelling) | — | `realistic-forest.md` |
 | Replacing part-built art with meshes | `roblox-mcp:building` | `art-swap.md` |
 | A free model or Creator Store asset | `roblox-mcp:asset-vetting` | — |
 | Rigging or animating the model | the motion-fx lane | `motion-fx.md` |
