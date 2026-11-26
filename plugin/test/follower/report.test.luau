@@ -195,6 +195,27 @@ do
 		{ what = "Gate.Dead", how = "prompt", result = "not fired" },
 	})
 	check("prompts that could not be reached or did not fire are said too", string.find(none.summary, "Gate.Far (a prompt) could not be reached. Gate.Dead's prompt did not fire.", 1, true) ~= nil and string.sub(none.summary, 1, 13) == "Not reachable", none.summary)
+	local died = Report.withTried(table.clone(rep), {
+		{ what = "Gate.Button", how = "prompt", result = "failed", detail = "died: touched Obby.Lava" },
+	})
+	check("a walk to a prompt that ended badly says how", string.find(died.summary, "The walk to Gate.Button (a prompt) ended: died: touched Obby.Lava.", 1, true) ~= nil, died.summary)
+	local rode = Report.withTried(table.clone(rep), {
+		{ what = "Obby.Far", how = "ride", result = "not reached" },
+		{ what = "Obby.Lift", how = "ride", result = "failed", detail = "fell off it" },
+		{ what = "Obby.Raft", how = "ride", result = "rode", opened = false },
+		{ what = "Obby.Ferry", how = "ride", result = "rode", opened = true },
+	})
+	check(
+		"rides are said the same way",
+		string.find(
+			rode.summary,
+			"Obby.Far (a moving platform) could not be reached. The ride on Obby.Lift (a moving platform) ended: fell off it. "
+				.. "Rode Obby.Raft (a moving platform): the goal stayed out of reach. Rode Obby.Ferry (a moving platform): that opened the way.",
+			1,
+			true
+		) ~= nil,
+		rode.summary
+	)
 end
 
 H.done()

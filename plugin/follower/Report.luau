@@ -192,8 +192,8 @@ end
 -- `detail`: why it was not reached (the plan's summary, or how the walk to it ended).
 export type Tried = {
 	what: string,
-	how: "prompt",
-	result: "pressed" | "not fired" | "not reached",
+	how: "prompt" | "ride", -- a ProximityPrompt held, or a moving platform ridden
+	result: "pressed" | "rode" | "not fired" | "not reached" | "failed", -- failed: the walk or the ride ended badly
 	opened: boolean?,
 	detail: string?,
 }
@@ -205,12 +205,18 @@ function Report.withTried(rep: { [string]: any }, tried: { Tried }): { [string]:
 	end
 	local said = { rep.summary }
 	for _, t in tried do
-		if t.result == "pressed" then
-			table.insert(said, string.format("Pressed %s (a prompt): %s.", t.what, if t.opened then "that opened the way" else "the goal stayed out of reach"))
+		local kind = if t.how == "ride" then "a moving platform" else "a prompt"
+		if t.result == "pressed" or t.result == "rode" then
+			local did = if t.result == "rode" then "Rode" else "Pressed"
+			local after = if t.opened then "that opened the way" else "the goal stayed out of reach"
+			table.insert(said, string.format("%s %s (%s): %s.", did, t.what, kind, after))
 		elseif t.result == "not fired" then
 			table.insert(said, string.format("%s's prompt did not fire.", t.what))
+		elseif t.result == "failed" then
+			local what = if t.how == "ride" then "ride on" else "walk to"
+			table.insert(said, string.format("The %s %s (%s) ended: %s.", what, t.what, kind, t.detail or "no reason given"))
 		else
-			table.insert(said, string.format("%s (a prompt) could not be reached.", t.what))
+			table.insert(said, string.format("%s (%s) could not be reached.", t.what, kind))
 		end
 	end
 	rep.tried = tried

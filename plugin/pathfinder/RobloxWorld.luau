@@ -29,6 +29,7 @@ local MOVING = 0.01 -- an anchored part moves what stands on it above this speed
 local VOXEL = 4 -- the ReadVoxels resolution
 local SOLID = 0.5 -- a voxel at least this full blocks the body
 local MAX_UNJUDGED = 20 -- items listed by name; the rest are counted
+local BACK = 0.01 -- a long sweep is cast again from this far behind its start (F21)
 type Hazard = { part: BasePart, box: Box, lo: vector, hi: vector }
 type Item = { text: string, pos: vector }
 
@@ -250,7 +251,9 @@ function RobloxWorld.new(opts: Options): World
 	-- a face its box starts within 0.0001 of, where GetPartsInPart still calls the box clear (F21): a body flush
 	-- against a wall would go into it unseen, and every later step would start inside. A step of a flight can
 	-- also end that near a face without touching it, and the next one then misses it the same way. So a cast
-	-- that met nothing is checked where it ends: a part its box is in there was passed into unseen.
+	-- that met nothing is checked where it ends: a part its box is in there was passed into unseen. A cast longer
+	-- than half the box is thick could pass a thin part whole that way (a climb's column through a slab), so it
+	-- is cast again from BACK behind its start: begun that far from a face, a cast sees it (F21: 0.005 on).
 	local function sweep(_: World, center: vector, size: vector, travel: vector, ignore: { Ref }?): Hit?
 		local length = vector.magnitude(travel)
 		if length < 1e-6 then
@@ -259,6 +262,10 @@ function RobloxWorld.new(opts: Options): World
 		local list = without(ignore)
 		swept.FilterDescendantsInstances = list
 		local r = workspace:Blockcast(CFrame.new(center :: any), size :: any, travel :: any, swept)
+		if not r and length > 0.5 * math.min(size.x, size.y, size.z) then
+			local back = travel * (BACK / length)
+			r = workspace:Blockcast(CFrame.new((center - back) :: any), size :: any, (travel + back) :: any, swept)
+		end
 		if r then
 			return { position = r.Position :: any, normal = r.Normal :: any, ref = r.Instance, water = false }
 		end

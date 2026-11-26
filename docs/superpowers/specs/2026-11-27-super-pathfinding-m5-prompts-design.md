@@ -18,7 +18,9 @@ when the plan says the goal is out of reach, the run tries what might open the w
 4. It stops after 6 prompts, when none is left, or when the run's time is up.
 
 The report says what each prompt did, in `tried` and in the summary: "Pressed X (a prompt): that opened the
-way.", "...: the goal stayed out of reach.", "X's prompt did not fire.", "X (a prompt) could not be reached."
+way.", "...: the goal stayed out of reach.", "X's prompt did not fire.", "X (a prompt) could not be reached.",
+"The walk to X (a prompt) ended: died: ...". The run's time limit starts when the first drive does (planning
+and the wait for even frames are not the follower's time), or after the first plan when the run tries things.
 
 Code: `plugin/follower/Client.luau` (the loop; it needs the live place, so it has no CLI test),
 `plugin/follower/Report.luau` (`Report.withTried`, tested in `plugin/test/follower/report.test.luau`).
@@ -29,7 +31,8 @@ Code: `plugin/follower/Client.luau` (the loop; it needs the live place, so it ha
   against, and the planner's start check (GetPartsInPart) calls that box clear. In a Play test's first moments
   the live body measured exactly 2.000 wide, a spot's box touched the door exactly, and the first plan went
   through the door. The same happens when a step of a flight ends that near a face. `RobloxWorld.sweep` now
-  checks a cast that met nothing where it ends: a part its box is in there is the hit. This was in the planner
+  checks a cast that met nothing where it ends: a part its box is in there is the hit; a long cast (a climb's
+  column) is also made again from 0.01 behind its start (course `truss_slab`). This was in the planner
   since M1; the course `wall_flush` shows it in Edit mode (reachable before, not reachable after).
 - **The second prompt never fired** (fact F22): with two prompts in range only the one nearest the middle of
   the view is on screen, and holding the other does nothing. The follower now looks at the prompt first.
@@ -51,7 +54,11 @@ Code: `plugin/follower/Client.luau` (the loop; it needs the live place, so it ha
 
 ## Checked
 
-- **CLI**: `report.test.luau` (the sentences of `withTried`, 38 checks in the file).
+- **CLI**: `report.test.luau` (the sentences of `withTried`, 40 checks in the file).
+- **An independent review** (one reviewer, a fresh context, on the prompt slice and the swim fixes together): no
+  critical finding; fixed after it: the run's clock (it had begun to count the first plan), a death on the way
+  to a prompt read as "could not be reached", a climb's long sweep through a thin slab, a prompt already on
+  screen called "not on screen", prompts switched off by an earlier press, and two gaps in the swim tests.
 - **Studio, PF-Bench, 2026-11-27**, 5 followed runs a course (`walk-door-4`): `door_prompt` (hold 0.5 s) 5 of 5,
   `door_decoy` (the nearer prompt does nothing) 5 of 5, `door_hold` (hold 2 s) 5 of 5, `door_dead` (the prompt
   opens nothing) 0 of 5 with "Pressed ...Decoy (a prompt): the goal stayed out of reach.", `wall_flush` not

@@ -97,11 +97,11 @@ local function promptPlace(prompt: ProximityPrompt): Vector3?
 end
 
 -- Holds a prompt as a player would: for its HoldDuration and HOLD_OVER more, or until it fires. True when it
--- fired (ProximityPrompt.Triggered on this client) and whether it was on screen. With several prompts in range
+-- fired (ProximityPrompt.Triggered on this client). With several prompts in range
 -- only the one nearest the middle of the view is on screen, and holding another does nothing (F22): so the view
 -- is turned to the prompt's place `at` first, as a player would turn it, and `shown` (is it on screen?) is
 -- waited for. The camera gets its own mode back after.
-local function press(prompt: ProximityPrompt, at: Vector3, shown: () -> boolean): (boolean, boolean)
+local function press(prompt: ProximityPrompt, at: Vector3, shown: () -> boolean): boolean
 	local camera = workspace.CurrentCamera
 	local mode = if camera then camera.CameraType else nil
 	if camera and (at - camera.CFrame.Position).Magnitude > 0.5 then
@@ -112,7 +112,6 @@ local function press(prompt: ProximityPrompt, at: Vector3, shown: () -> boolean)
 	while not shown() and os.clock() - s0 < SHOWN_WAIT do
 		RunService.Heartbeat:Wait()
 	end
-	local onScreen = shown()
 	local fired = false
 	local conn = prompt.Triggered:Connect(function()
 		fired = true
@@ -130,7 +129,7 @@ local function press(prompt: ProximityPrompt, at: Vector3, shown: () -> boolean)
 	if camera and mode then
 		camera.CameraType = mode
 	end
-	return fired, onScreen
+	return fired
 end
 
 local function one(pkg: Instance, run: any, index: number): { [string]: any }
@@ -203,7 +202,10 @@ local function one(pkg: Instance, run: any, index: number): { [string]: any }
 	local planner = Mover.new(withOverrides(settings, run.plan_agent))
 	local used = numbers(m)
 	local timeout = tonumber(run.timeout) or 60
+	-- the run's clock: it starts when the first drive does (the first plan and the wait for even frames are not
+	-- the follower's time), or after the first plan when the run has to try things first
 	local started = os.clock()
+	local tried: { Report.Tried } = {}
 	local function feetNow(): vector
 		return (root.Position - Vector3.new(0, standing, 0)) :: any
 	end
@@ -253,6 +255,9 @@ local function one(pkg: Instance, run: any, index: number): { [string]: any }
 				table.insert(frames, RunService.Heartbeat:Wait())
 			end
 			seen = frames
+			if #tried == 0 then
+				started = os.clock()
+			end
 		end
 		local left = math.max(1, timeout - (os.clock() - started))
 		local follow = Follow.new(track, m, { timeout = left, goal = to, goalRadius = radius, goalBox = box, frames = seen })
@@ -307,18 +312,19 @@ local function one(pkg: Instance, run: any, index: number): { [string]: any }
 	end
 
 	local plan, track = planTo(goal)
-	local tried: { Report.Tried } = {}
+	started = os.clock()
 	if not plan.reachable and not plan.stopped then
 		-- the goal is out of reach: the course's prompts that can be reached are pressed, nearest first, and
 		-- the place is read and planned again after each that fires. All of it runs on the run's own clock.
-		type Candidate = { prompt: ProximityPrompt, pos: Vector3, shown: boolean }
+		-- shown: nil until the prompt shows or hides itself (one already on screen says nothing)
+		type Candidate = { prompt: ProximityPrompt, pos: Vector3, shown: boolean? }
 		local prompts: { Candidate } = {}
 		local watching: { RBXScriptConnection } = {}
 		for _, d in workspace:GetDescendants() do
 			if d:IsA("ProximityPrompt") and d.Enabled and d.Parent and Course.contains(roots, RobloxWorld.ancestry(d.Parent)) then
 				local pos = promptPlace(d)
 				if pos then
-					local c: Candidate = { prompt = d, pos = pos, shown = false }
+					local c: Candidate = { prompt = d, pos = pos, shown = nil }
 					table.insert(prompts, c)
 					table.insert(watching, d.PromptShown:Connect(function()
 						c.shown = true
@@ -338,6 +344,9 @@ local function one(pkg: Instance, run: any, index: number): { [string]: any }
 				end
 			end
 			local c = table.remove(prompts, best) :: Candidate
+			if not c.prompt.Enabled or not c.prompt:IsDescendantOf(workspace) then
+				continue
+			end
 			local parent = c.prompt.Parent
 			local entry: Report.Tried = {
 				what = if parent then (string.gsub(parent:GetFullName(), "^Workspace%.", "")) else c.prompt.Name,
@@ -360,10 +369,11 @@ local function one(pkg: Instance, run: any, index: number): { [string]: any }
 					else drive(way, c.pos :: any, PROMPT_REACH, nil)
 				entry.detail = if outcome.result == "reached" then nil else string.format("%s: %s", outcome.result, outcome.detail or "")
 				if outcome.result == "died" or outcome.result == "timeout" then
+					entry.result = "failed"
 					break
 				elseif outcome.result == "reached" then
-					local fired, onScreen = press(c.prompt, c.pos, function(): boolean
-						return c.shown
+					local fired = press(c.prompt, c.pos, function(): boolean
+						return c.shown == true
 					end)
 					if fired then
 						entry.result = "pressed"
@@ -376,7 +386,7 @@ local function one(pkg: Instance, run: any, index: number): { [string]: any }
 						end
 					else
 						entry.result = "not fired"
-						entry.detail = if onScreen then nil else "the prompt was not on screen"
+						entry.detail = if c.shown == false then "the prompt was not on screen" else nil
 					end
 				end
 			end

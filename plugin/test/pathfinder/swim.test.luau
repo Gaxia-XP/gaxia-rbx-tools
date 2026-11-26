@@ -81,7 +81,9 @@ do
 		return plan(w, v(-6, up - 0.5, 0), v(30, 0, 0))
 	end
 	check("the water is entered off a floor 12 over it", high(12).reachable)
-	check("... and not off a floor 20 over it", not high(20).reachable)
+	local r20 = high(20)
+	check("... and not off a floor 20 over it", not r20.reachable)
+	check("... and the reason does not name the water as a landing", r20.blocker == nil or r20.blocker.to ~= "Terrain", r20.blocker and r20.blocker.reason)
 end
 
 -- the goal is a floor, never the water
@@ -110,6 +112,34 @@ do
 	end)
 	local r2 = plan(w2, start2, v(12, 2.5, 0))
 	check("... without the railings it is, from the open water beside it", r2.reachable and moveOf(r2, "swim") ~= nil, `{kinds(r2)}; {r2.summary}`)
+end
+
+-- water too far out to reach: the reason is about the floors, the water is not a landing
+do
+	local w = FakeWorld.new()
+	w:add({ path = "Workspace.Obby.A", center = v(-6, 0, 0), size = v(12, 1, 12) })
+	w:add({ path = "Workspace.Terrain", center = v(26, -6.5, 0), size = v(24, 12, 12), water = true, shape = "Terrain" })
+	w:add({ path = "Workspace.Obby.B", center = v(44, -6, 0), size = v(12, 12, 12) })
+	local r = plan(w, v(-6, 0.5, 0), v(44, 0, 0))
+	local b = r.blocker
+	check("water 14 studs out: not reached, and the blocker's landing is a floor", not r.reachable and b ~= nil and b.to ~= "Terrain", b and b.reason or r.summary)
+end
+
+-- an indoor pool: a roof 8.5 over the water leaves a body room to get in and out
+do
+	local w, start, goal = pool(24, 1, function(w)
+		w:add({ path = "Workspace.Obby.Roof", center = v(12, 8.5, 0), size = v(60, 1, 12) })
+	end)
+	local r = plan(w, start, goal)
+	check("a pool under a roof 8.5 over the water is swum", r.reachable and moveOf(r, "swim") ~= nil, `{kinds(r)}; {r.summary}`)
+end
+
+-- out of reach, the reason names floors, not the water
+do
+	local w, start, goal = pool(24, 9)
+	local r = plan(w, start, goal)
+	local b = r.blocker
+	check("a far bank too high: the blocker is between the two floors", not r.reachable and b ~= nil and b.from == "Obby.A" and b.to == "Obby.B", b and `{b.from} -> {b.to}: {b.reason}` or r.summary)
 end
 
 -- a wall across the pool, its top 2 over the water: out onto it and in again are two swims

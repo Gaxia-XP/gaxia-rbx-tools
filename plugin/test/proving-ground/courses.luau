@@ -655,6 +655,12 @@ trussCourse("truss_over3", 13, 10, { expect = "reachable", note = "a floor 13 up
 trussCourse("truss_drop", 8, 14, { expect = "reachable", note = "a floor 8 up behind a truss 14 high: over its top, then a drop" })
 trussCourse("truss_top", nil, 12, { expect = "reachable", note = "the goal on top of a truss 12 high that stands alone" })
 do
+	-- a roof over the whole lower floor, its underside exactly at the body's height (4.0): the body can't rise
+	-- beside the truss. The climb's one long sweep starts flush under it (F21).
+	local c = trussCourse("truss_slab", 12, 12, { expect = "impossible", note = "a truss beside a roof 4.0 over the floor it is climbed from: the body can't rise through the roof (F21, a long sweep from flush)" })
+	block(c, "Slab", Vector3.new(-6, 4.25, 0), Vector3.new(12, 0.5, 8))
+end
+do
 	-- a truss that leans 20 degrees toward the block: not planned, and said so
 	local c = course("truss_lean", {
 		expect = "unreachable",
