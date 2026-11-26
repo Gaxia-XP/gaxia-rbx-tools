@@ -1,7 +1,10 @@
 -- F17 (flat gap jumps: the take-off past an edge and the landing on the far edge) (pathfinding M2a).
 -- `playtest run` on PF-Bench: gapjump-track.luau as `code`, this file as client_code, client_timeout 100,
 -- timeout 130. gapjump.mjs writes the ARGS line into both files and runs the pair.
--- ARGS: cases = { { walk?, T?, gap?, th?, pre?, preDist?, run? } } (the track's lanes) and tries (3).
+-- ARGS: cases = { { walk?, T?, gap?, th?, pre?, preDist?, run?, hitchAt?, hitch? } } (the track's lanes) and
+-- tries (3).
+--   hitchAt  on the first step that sees the centre at or past this offset from the edge, the script burns
+--            `hitch` ms (60) before it yields, so the frame that follows is that much longer (F18);
 --   walk     the WalkSpeed for the case (16);
 --   T        the jump is commanded on the first frame the centre is T or more past the take-off edge
 --            (none: no jump, the character runs off the edge); with `air` it is commanded even when the body
@@ -79,7 +82,7 @@ for i, c in ARGS.cases do
 		root.AssemblyLinearVelocity = Vector3.zero
 		hum:Move(Vector3.zero, false)
 		task.wait(0.5)
-		local jumped, landed, void = false, false, false
+		local jumped, landed, void, hitched = false, false, false, false
 		local top = -math.huge
 		local arr: number? = nil
 		local prevOff: number?, prevFeet: number? = nil, nil
@@ -135,6 +138,12 @@ for i, c in ARGS.cases do
 			end
 			if not c.gap and feet < -1.5 then
 				break
+			end
+			if c.hitchAt and not hitched and off >= c.hitchAt then
+				hitched = true
+				local b0 = os.clock()
+				while os.clock() - b0 < (c.hitch or 60) / 1000 do
+				end
 			end
 			RunService.Heartbeat:Wait()
 		end

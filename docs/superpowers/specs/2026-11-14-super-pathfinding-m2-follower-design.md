@@ -645,10 +645,25 @@ in all than the other two. Course by course it is then behind another version in
 machine's. And it walks off the edge in 153 runs where section 13's last version does in 9: that is the bet
 this change makes, and the fake cannot settle it.
 
-**This passes no gate.** The fake body was rebuilt from F18 and the rules were written from F18: on the fake
-they cannot walk off a straight edge, by construction. A design critique before the change (three readers; 28
-findings) said so first, and it is why the probes below come before these rules count as verified. The change
-is committed locally with this caveat and goes no further until they have run.
+**The fake's numbers pass no gate.** The fake body was rebuilt from F18 and the rules were written from F18: on
+the fake they cannot walk off a straight edge, by construction. A design critique before the change (three
+readers; 28 findings) said so first, and it is why the probes below came before these rules counted as
+verified.
+
+**In Studio, 2026-11-26, on a quiet machine** (CPU 1 to 7 %, the machine's own frames 5 to 10 ms; the facts
+note's last bullet has the counts). Probe A: a long frame (60 to 400 ms, burnt by the probe) that began with
+the body past the edge and within 0.34 of it left it standing 73 times of 73, 29 of 29 at WalkSpeed 24 and 29
+of 29 at 32; begun 0.42 or more past the edge it dropped 23 of 23. Probe B: a jump commanded on a step that
+saw the body standing rose in full 77 times of 77, 60 of them commanded more than 0.34 past the edge with a
+frame of 102 to 256 ms right after, 12 a stud or more past it. Probe C: the rule on gaps at 90 % (WalkSpeed
+16, 24 and 32) landed 96 of 96, with take-offs from 0.32 to 2.37 past the edge. Then the full bench at
+5e97075: gates A, B and C pass (159 of the 160 gated runs reached; the other had no character within 15 s),
+0 of 55 over the limit, the old walk's courses all cleared, no leftovers
+(`docs/superpowers/notes/pathfinding-bench/m2a-follow.md`). What this does not cover: the control against
+the earlier versions was not run (the bench passing made it less needed, and it rewrites the dev copy in
+every open Studio window); the two courses the review asks for below were not built; a loaded machine was
+not tried again with these rules; and tries of one probe case repeat almost exactly (the body moves in
+steps of WalkSpeed / 240), so the probes hold fewer independent samples than tries.
 
 **What the review of the change found** (four independent readers of the diff, each finding checked by a
 sceptic: 30 findings, 26 confirmed, 3 refuted, 1 unclear). The numbers and wording it corrected are corrected
