@@ -178,4 +178,23 @@ do
 	check("a climb that fails is named with its height and its truss", string.find(stuck.summary, "Obby.A -> Obby.B (climb, 12.0 studs up Obby.T)", 1, true) ~= nil, stuck.summary)
 end
 
+-- what a run tried on its way (M5): prompts pressed when the goal was out of reach
+do
+	local p = plan({ walk("Obby.A", "Obby.B", 9) })
+	local rep = Report.followed(p, reached(p), done(p), 6, NUM, NUM, "Obby.Goal")
+	local same = Report.withTried(table.clone(rep), {})
+	check("nothing tried: the report is as it was", same.summary == rep.summary and same.tried == nil, same.summary)
+	local opened = Report.withTried(table.clone(rep), {
+		{ what = "Gate.Decoy", how = "prompt", result = "pressed", opened = false },
+		{ what = "Gate.Button", how = "prompt", result = "pressed", opened = true },
+	})
+	check("a prompt that opened the way is said after the summary", opened.summary == rep.summary .. " Pressed Gate.Decoy (a prompt): the goal stayed out of reach. Pressed Gate.Button (a prompt): that opened the way.", opened.summary)
+	check("... and listed", #opened.tried == 2 and opened.tried[2].what == "Gate.Button" and opened.tried[2].opened == true)
+	local none = Report.withTried(Report.notAttempted("not_reachable", plan({}, { reachable = false, blocker = { from = "Obby.A", to = "Obby.B", reason = "Obby.A -> Obby.B is blocked by Obby.Door" } }), "Obby.Goal"), {
+		{ what = "Gate.Far", how = "prompt", result = "not reached" },
+		{ what = "Gate.Dead", how = "prompt", result = "not fired" },
+	})
+	check("prompts that could not be reached or did not fire are said too", string.find(none.summary, "Gate.Far (a prompt) could not be reached. Gate.Dead's prompt did not fire.", 1, true) ~= nil and string.sub(none.summary, 1, 13) == "Not reachable", none.summary)
+end
+
 H.done()

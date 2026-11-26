@@ -175,12 +175,46 @@ function Report.followed(
 		kind = if mv then mv.kind else nil,
 		from = if mv then mv.from else nil,
 		to = if mv then mv.to else nil,
+		-- a jump, a drop or a climb: its two spots (names can repeat)
+		from_at = if mv then mv.from_at else nil,
+		to_at = if mv then mv.to_at else nil,
 		result = outcome.result,
 		at = at,
 		detail = outcome.detail,
 		takeoff = if last and last.takeoff then math.round(last.takeoff * 100) / 100 else nil,
 		walked_off_ms = if walkedOff then math.round(walkedOff * 1000) else nil,
 	}
+	return rep
+end
+
+-- What a run tried on its way when its goal was out of reach (design 8.4, trying the unknowns): a prompt it
+-- pressed and whether the goal could be reached after, one it could not get to, one that did not fire.
+-- `detail`: why it was not reached (the plan's summary, or how the walk to it ended).
+export type Tried = {
+	what: string,
+	how: "prompt",
+	result: "pressed" | "not fired" | "not reached",
+	opened: boolean?,
+	detail: string?,
+}
+
+-- Adds what was tried to a report: the list, and a sentence for each after the summary.
+function Report.withTried(rep: { [string]: any }, tried: { Tried }): { [string]: any }
+	if #tried == 0 then
+		return rep
+	end
+	local said = { rep.summary }
+	for _, t in tried do
+		if t.result == "pressed" then
+			table.insert(said, string.format("Pressed %s (a prompt): %s.", t.what, if t.opened then "that opened the way" else "the goal stayed out of reach"))
+		elseif t.result == "not fired" then
+			table.insert(said, string.format("%s's prompt did not fire.", t.what))
+		else
+			table.insert(said, string.format("%s (a prompt) could not be reached.", t.what))
+		end
+	end
+	rep.tried = tried
+	rep.summary = table.concat(said, " ")
 	return rep
 end
 

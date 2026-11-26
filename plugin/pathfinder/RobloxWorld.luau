@@ -29,6 +29,7 @@ local MOVING = 0.01 -- an anchored part moves what stands on it above this speed
 local VOXEL = 4 -- the ReadVoxels resolution
 local SOLID = 0.5 -- a voxel at least this full blocks the body
 local MAX_UNJUDGED = 20 -- items listed by name; the rest are counted
+local SKIN = vector.create(0.02, 0.02, 0.02) -- a swept box is 0.01 smaller on every side (F21)
 
 type Hazard = { part: BasePart, box: Box, lo: vector, hi: vector }
 type Item = { text: string, pos: vector }
@@ -247,13 +248,16 @@ function RobloxWorld.new(opts: Options): World
 		return { position = r.Position :: any, normal = r.Normal :: any, ref = r.Instance, water = r.Material == Enum.Material.Water }
 	end
 
-	-- A Blockcast misses what it starts inside (F10); Arc sweeps only from boxes it found clear.
+	-- A Blockcast misses what it starts inside (F10); Arc sweeps only from boxes it found clear. It also misses
+	-- a face its box starts within 0.0001 of, where GetPartsInPart still calls the box clear (F21): a body flush
+	-- against a wall would go into it unseen, and every later step would start inside. So the box cast is
+	-- SKIN smaller on every side: it starts clear of a face the body touches, and meets it SKIN late.
 	local function sweep(_: World, center: vector, size: vector, travel: vector, ignore: { Ref }?): Hit?
 		if vector.magnitude(travel) < 1e-6 then
 			return nil
 		end
 		swept.FilterDescendantsInstances = without(ignore)
-		local r = workspace:Blockcast(CFrame.new(center :: any), size :: any, travel :: any, swept)
+		local r = workspace:Blockcast(CFrame.new(center :: any), (size - SKIN) :: any, travel :: any, swept)
 		if not r then
 			return nil
 		end

@@ -1,7 +1,10 @@
 --!strict
 -- A followed run on the player's client (design 6): for each run of the request, wait for the server's go, read
 -- the live character, plan with the core, switch the default controls off, drive the character frame by frame
--- with what Follow answers, and send the report to the run's server code.
+-- with what Follow answers, and send the report to the run's server code. When the plan says the goal is out of
+-- reach, the run tries what might open the way first (design 8.4, trying the unknowns): it walks to each
+-- ProximityPrompt it can reach, nearest first, holds it as a player would, reads the place again and plans
+-- again; the report says what each one did.
 --
 -- The package (a Folder in ReplicatedStorage) holds: pathfinder and follower (the modules), refs (ObjectValues:
 -- Goal<i>, Start<i>, Course<i>_<k>, Hazard<k>), Request (a StringValue: { runs = { { goal, start?, course?,
@@ -25,6 +28,13 @@ local Client = {}
 local GO_WAIT = 90 -- seconds a run waits for the server's go
 local YIELD_AFTER = 0.008 -- seconds of planning between yields while the game runs
 local EVEN_WAIT = 2 -- seconds a run waits for frames that come evenly before it drives
+local TRIES = 6 -- prompts a run presses at most when its goal is out of reach (design 8.4: about 6)
+local HOLD_OVER = 0.5 -- seconds a prompt is held past its HoldDuration (F7a: 0.2 over was not enough)
+local SETTLE = 1 -- seconds after a prompt fired before the place is read again (a door needs time to open)
+local PROMPT_REACH = 3 -- a prompt that is not on a part is pressed from within this many studs (F7a: fired from 3;
+-- the planner's own rule for a point). One on a part is walked up to: the part is the goal.
+local PROMPT_PLAN = 3 -- seconds a plan to a prompt may take: the run's clock runs while it tries things
+local SHOWN_WAIT = 1 -- seconds a prompt is given to show itself before it is held (one not shown can't fire)
 
 local function numbers(m: Mover.Mover): Report.Numbers
 	local d = Mover.describe(m)
@@ -73,6 +83,56 @@ local function withOverrides(settings: Mover.Settings, agent: any): Mover.Settin
 	return s :: any
 end
 
+-- Where a prompt is: its part, attachment or model.
+local function promptPlace(prompt: ProximityPrompt): Vector3?
+	local parent = prompt.Parent
+	if parent and parent:IsA("BasePart") then
+		return parent.Position
+	elseif parent and parent:IsA("Attachment") then
+		return parent.WorldPosition
+	elseif parent and parent:IsA("Model") then
+		return parent:GetPivot().Position
+	end
+	return nil
+end
+
+-- Holds a prompt as a player would: for its HoldDuration and HOLD_OVER more, or until it fires. True when it
+-- fired (ProximityPrompt.Triggered on this client) and whether it was on screen. With several prompts in range
+-- only the one nearest the middle of the view is on screen, and holding another does nothing (F22): so the view
+-- is turned to the prompt's place `at` first, as a player would turn it, and `shown` (is it on screen?) is
+-- waited for. The camera gets its own mode back after.
+local function press(prompt: ProximityPrompt, at: Vector3, shown: () -> boolean): (boolean, boolean)
+	local camera = workspace.CurrentCamera
+	local mode = if camera then camera.CameraType else nil
+	if camera and (at - camera.CFrame.Position).Magnitude > 0.5 then
+		camera.CameraType = Enum.CameraType.Scriptable
+		camera.CFrame = CFrame.lookAt(camera.CFrame.Position, at)
+	end
+	local s0 = os.clock()
+	while not shown() and os.clock() - s0 < SHOWN_WAIT do
+		RunService.Heartbeat:Wait()
+	end
+	local onScreen = shown()
+	local fired = false
+	local conn = prompt.Triggered:Connect(function()
+		fired = true
+	end)
+	prompt:InputHoldBegin()
+	local t0 = os.clock()
+	while not fired and os.clock() - t0 < prompt.HoldDuration + HOLD_OVER do
+		RunService.Heartbeat:Wait()
+	end
+	prompt:InputHoldEnd()
+	if not fired then
+		task.wait(0.2)
+	end
+	conn:Disconnect()
+	if camera and mode then
+		camera.CameraType = mode
+	end
+	return fired, onScreen
+end
+
 local function one(pkg: Instance, run: any, index: number): { [string]: any }
 	local refs = pkg:FindFirstChild("refs") :: Instance
 	local player = Players.LocalPlayer
@@ -109,7 +169,10 @@ local function one(pkg: Instance, run: any, index: number): { [string]: any }
 			end
 		end
 	end
-	local world = RobloxWorld.new({ group = group, hazards = hazards, ignore = { character :: Instance }, yieldAfter = YIELD_AFTER })
+	local function readWorld()
+		return RobloxWorld.new({ group = group, hazards = hazards, ignore = { character :: Instance }, yieldAfter = YIELD_AFTER })
+	end
+	local world = readWorld()
 
 	-- the course: named, or the goal's top-level Folder or Model (as Place.plan)
 	local roots: { { string } }
@@ -137,20 +200,198 @@ local function one(pkg: Instance, run: any, index: number): { [string]: any }
 	end
 
 	local m = Mover.new(settings)
+	local planner = Mover.new(withOverrides(settings, run.plan_agent))
 	local used = numbers(m)
-	local feet = root.Position - Vector3.new(0, standing, 0)
 	local timeout = tonumber(run.timeout) or 60
-	local plan, track = Pathfinder.plan(world, Mover.new(withOverrides(settings, run.plan_agent)), {
-		start = { point = feet :: any },
-		goal = goal,
-		courseRoots = roots,
-		budgetSeconds = math.min(20, timeout / 3),
-	})
+	local started = os.clock()
+	local function feetNow(): vector
+		return (root.Position - Vector3.new(0, standing, 0)) :: any
+	end
+	local function planTo(target: Pathfinder.Target, seconds: number?): (Route.Result, Route.Track?)
+		return Pathfinder.plan(world, planner, {
+			start = { point = feetNow() },
+			goal = target,
+			courseRoots = roots,
+			budgetSeconds = seconds or math.min(20, timeout / 3),
+		})
+	end
+
+	-- One drive along a track, to where it ends: the outcome. Before the first one the default controls go off,
+	-- so they don't override the follower (the test ends with the run, so they are switched back on only for a
+	-- next run's sake), and the run waits for even frames: a Play test's first moments stutter (long frames
+	-- while the place loads), and a take-off can't be placed with frames like that. The drive starts once they
+	-- come evenly, or after EVEN_WAIT seconds. The follower is given the frames seen meanwhile: it keeps the
+	-- newest of them, the ones that ended the wait (the start-up's don't come again), and paces its first
+	-- run-up from them.
+	local controls: any = nil
+	local seen: { number }? = nil
+	local spent = 0
+	local last: Follow.Follow? = nil
+	local function restore()
+		pcall(function()
+			if humanoid.Parent ~= nil then
+				humanoid:Move(Vector3.zero, false)
+			end
+			if controls then
+				controls:Enable()
+			end
+		end)
+	end
+	local function drive(track: Route.Track, to: vector, radius: number, box: any): Follow.Outcome
+		if seen == nil then
+			pcall(function()
+				local scripts = player:FindFirstChildOfClass("PlayerScripts")
+				local module = if scripts then scripts:FindFirstChild("PlayerModule") else nil
+				if module and module:IsA("ModuleScript") then
+					controls = (require :: any)(module):GetControls()
+					controls:Disable()
+				end
+			end)
+			local frames: { number } = {}
+			local w0 = os.clock()
+			while not Follow.even(frames) and os.clock() - w0 < EVEN_WAIT and pkg:GetAttribute("Go") == index do
+				table.insert(frames, RunService.Heartbeat:Wait())
+			end
+			seen = frames
+		end
+		local left = math.max(1, timeout - (os.clock() - started))
+		local follow = Follow.new(track, m, { timeout = left, goal = to, goalRadius = radius, goalBox = box, frames = seen })
+		last = follow
+		-- the drive loop; whatever happens in it, the character is stopped and the controls come back
+		local drove, failure = pcall(function()
+			local dt = 0
+			while true do
+				-- the server has moved on to another run (its wait for this one ended): stop driving
+				if pkg:GetAttribute("Go") ~= index then
+					break
+				end
+				local alive = root.Parent ~= nil and humanoid.Parent ~= nil
+				local state = humanoid:GetState()
+				local obs: Follow.Obs = {
+					pos = feetNow(),
+					vel = root.AssemblyLinearVelocity :: any,
+					-- FloorMaterial lags a take-off by a frame or two; the state doesn't
+					grounded = humanoid.FloorMaterial ~= Enum.Material.Air and state ~= Enum.HumanoidStateType.Jumping and state ~= Enum.HumanoidStateType.Freefall,
+					health = if alive then humanoid.Health else 0,
+					swimming = state == Enum.HumanoidStateType.Swimming,
+				}
+				local cmd = Follow.step(follow, obs, dt)
+				if Follow.outcome(follow) or not alive then
+					break
+				end
+				humanoid:Move(cmd.move :: any, false)
+				if cmd.jump then
+					humanoid:ChangeState(Enum.HumanoidStateType.Jumping)
+				end
+				dt = RunService.Heartbeat:Wait()
+			end
+		end)
+		pcall(function()
+			if humanoid.Parent ~= nil then
+				humanoid:Move(Vector3.zero, false)
+			end
+		end)
+		if not drove then
+			restore()
+			error(failure, 0)
+		end
+		spent += follow.t
+		local gone = root.Parent == nil or humanoid.Parent == nil
+		return Follow.outcome(follow)
+			or {
+				result = if gone then "died" else "timeout",
+				segment = follow.seg,
+				at = feetNow(),
+				detail = if gone then "the character was removed" else "the run's server stopped waiting for it",
+			}
+	end
+
+	local plan, track = planTo(goal)
+	local tried: { Report.Tried } = {}
+	if not plan.reachable and not plan.stopped then
+		-- the goal is out of reach: the course's prompts that can be reached are pressed, nearest first, and
+		-- the place is read and planned again after each that fires. All of it runs on the run's own clock.
+		type Candidate = { prompt: ProximityPrompt, pos: Vector3, shown: boolean }
+		local prompts: { Candidate } = {}
+		local watching: { RBXScriptConnection } = {}
+		for _, d in workspace:GetDescendants() do
+			if d:IsA("ProximityPrompt") and d.Enabled and d.Parent and Course.contains(roots, RobloxWorld.ancestry(d.Parent)) then
+				local pos = promptPlace(d)
+				if pos then
+					local c: Candidate = { prompt = d, pos = pos, shown = false }
+					table.insert(prompts, c)
+					table.insert(watching, d.PromptShown:Connect(function()
+						c.shown = true
+					end))
+					table.insert(watching, d.PromptHidden:Connect(function()
+						c.shown = false
+					end))
+				end
+			end
+		end
+		while #tried < TRIES and #prompts > 0 and os.clock() - started < timeout and pkg:GetAttribute("Go") == index do
+			local here = root.Position
+			local best = 1
+			for i, c in prompts do
+				if (c.pos - here).Magnitude < (prompts[best].pos - here).Magnitude then
+					best = i
+				end
+			end
+			local c = table.remove(prompts, best) :: Candidate
+			local parent = c.prompt.Parent
+			local entry: Report.Tried = {
+				what = if parent then (string.gsub(parent:GetFullName(), "^Workspace%.", "")) else c.prompt.Name,
+				how = "prompt",
+				result = "not reached",
+			}
+			table.insert(tried, entry)
+			-- the way to it: up to its part (a body that touches the part's box, as for any goal part), or to
+			-- within PROMPT_REACH of its place
+			local target: Pathfinder.Target = { point = c.pos :: any }
+			if parent and parent:IsA("BasePart") then
+				target = Place.target(parent) or target
+			end
+			local toPrompt, way = planTo(target, PROMPT_PLAN)
+			entry.detail = toPrompt.summary
+			if toPrompt.reachable and way then
+				local tbox = target.box
+				local outcome = if tbox
+					then drive(way, tbox.center + tbox.up * (tbox.size.y / 2), vector.magnitude(tbox.size) / 2 + 0.5 + m.bodyWidth / 2, tbox)
+					else drive(way, c.pos :: any, PROMPT_REACH, nil)
+				entry.detail = if outcome.result == "reached" then nil else string.format("%s: %s", outcome.result, outcome.detail or "")
+				if outcome.result == "died" or outcome.result == "timeout" then
+					break
+				elseif outcome.result == "reached" then
+					local fired, onScreen = press(c.prompt, c.pos, function(): boolean
+						return c.shown
+					end)
+					if fired then
+						entry.result = "pressed"
+						task.wait(SETTLE)
+						world = readWorld()
+						plan, track = planTo(goal, math.clamp(timeout - (os.clock() - started), 1, 10))
+						entry.opened = plan.reachable
+						if plan.reachable or plan.stopped then
+							break
+						end
+					else
+						entry.result = "not fired"
+						entry.detail = if onScreen then nil else "the prompt was not on screen"
+					end
+				end
+			end
+		end
+		for _, conn in watching do
+			conn:Disconnect()
+		end
+	end
 	local goalName = if goal.ref ~= nil then Route.name(world, goal.ref) else goalLabel
 	if plan.stopped then
-		return Report.notAttempted("stopped", plan, goalName)
+		restore()
+		return Report.withTried(Report.notAttempted("stopped", plan, goalName), tried)
 	elseif not plan.reachable or not track then
-		return Report.notAttempted("not_reachable", plan, goalName)
+		restore()
+		return Report.withTried(Report.notAttempted("not_reachable", plan, goalName), tried)
 	end
 
 	local goalPoint: vector
@@ -160,87 +401,17 @@ local function one(pkg: Instance, run: any, index: number): { [string]: any }
 		goalPoint = box.center + box.up * (box.size.y / 2)
 		radius = vector.magnitude(box.size) / 2 + 0.5 + m.bodyWidth / 2
 	else
-		goalPoint, radius = (goal.point or feet) :: any, 3
+		goalPoint, radius = (goal.point or feetNow()) :: any, 3
 	end
-
-	-- the default controls off, so they don't override the follower (the test ends with the run, so they
-	-- are switched back on only for a next run's sake)
-	local controls: any = nil
-	pcall(function()
-		local scripts = player:FindFirstChildOfClass("PlayerScripts")
-		local module = if scripts then scripts:FindFirstChild("PlayerModule") else nil
-		if module and module:IsA("ModuleScript") then
-			controls = (require :: any)(module):GetControls()
-			controls:Disable()
-		end
-	end)
-
-	-- A Play test's first moments stutter (long frames while the place loads), and a take-off can't be placed
-	-- with frames like that: the drive starts once they come evenly, or after EVEN_WAIT seconds. The follower
-	-- is given the frames seen meanwhile: it keeps the newest of them, the ones that ended the wait (the
-	-- start-up's don't come again), and paces its first run-up from them.
-	local seen: { number } = {}
-	local w0 = os.clock()
-	while not Follow.even(seen) and os.clock() - w0 < EVEN_WAIT and pkg:GetAttribute("Go") == index do
-		table.insert(seen, RunService.Heartbeat:Wait())
-	end
-	local follow = Follow.new(track, m, { timeout = timeout, goal = goalPoint, goalRadius = radius, goalBox = box, frames = seen })
-	-- the drive loop; whatever happens in it, the character is stopped and the controls come back
-	local drove, failure = pcall(function()
-		local dt = 0
-		while true do
-			-- the server has moved on to another run (its wait for this one ended): stop driving
-			if pkg:GetAttribute("Go") ~= index then
-				break
-			end
-			local alive = root.Parent ~= nil and humanoid.Parent ~= nil
-			local state = humanoid:GetState()
-			local obs: Follow.Obs = {
-				pos = (root.Position - Vector3.new(0, standing, 0)) :: any,
-				vel = root.AssemblyLinearVelocity :: any,
-				-- FloorMaterial lags a take-off by a frame or two; the state doesn't
-				grounded = humanoid.FloorMaterial ~= Enum.Material.Air and state ~= Enum.HumanoidStateType.Jumping and state ~= Enum.HumanoidStateType.Freefall,
-				health = if alive then humanoid.Health else 0,
-				swimming = state == Enum.HumanoidStateType.Swimming,
-			}
-			local cmd = Follow.step(follow, obs, dt)
-			if Follow.outcome(follow) or not alive then
-				break
-			end
-			humanoid:Move(cmd.move :: any, false)
-			if cmd.jump then
-				humanoid:ChangeState(Enum.HumanoidStateType.Jumping)
-			end
-			dt = RunService.Heartbeat:Wait()
-		end
-	end)
-	pcall(function()
-		if humanoid.Parent ~= nil then
-			humanoid:Move(Vector3.zero, false)
-		end
-		if controls then
-			controls:Enable()
-		end
-	end)
-	if not drove then
-		error(failure, 0)
-	end
-
-	local at = (root.Position - Vector3.new(0, standing, 0)) :: any
-	local gone = root.Parent == nil or humanoid.Parent == nil
-	local outcome: Follow.Outcome = Follow.outcome(follow)
-		or {
-			result = if gone then "died" else "timeout",
-			segment = follow.seg,
-			at = at,
-			detail = if gone then "the character was removed" else "the run's server stopped waiting for it",
-		}
+	local outcome = drive(track, goalPoint, radius, box)
+	restore()
 	local now = used
 	local again = if humanoid.Parent ~= nil then Live.read(character) else nil
 	if again then
 		now = numbers(Mover.new(again))
 	end
-	return Report.followed(plan, outcome, Follow.log(follow), follow.t, used, now, goalName, Follow.frames(follow))
+	local follow = last :: Follow.Follow
+	return Report.withTried(Report.followed(plan, outcome, Follow.log(follow), spent, used, now, goalName, Follow.frames(follow)), tried)
 end
 
 -- Runs every run of the package's request in order, each after the server's go, and sends each report.

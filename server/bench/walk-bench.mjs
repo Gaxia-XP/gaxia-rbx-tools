@@ -82,7 +82,10 @@ async function main() {
         row.plan = await call("explore", { action: "route", ...base, ...(c.agent ? { agent: c.agent } : {}) }, 120_000);
         const plan = row.plan;
         let extra = null;
-        if (plan && plan.reachable) row.mode = "follow";
+        // c.play: a course Edit mode can't judge (a door behind a prompt). A followed run is made whatever the
+        // Edit plan said: it should reach the goal ("reachable", gated as a followed course) or not ("impossible")
+        if (plan && (plan.reachable || (!plan.error && c.play === "reachable"))) row.mode = "follow";
+        else if (plan && !plan.error && c.play === "impossible") row.mode = "try";
         else if (plan && !plan.error && tryAnyway(c)) {
           row.mode = "try";
           extra = { plan_agent: { ...(c.agent || {}), walk_speed: (plan.mover?.walk_speed ?? 16) * 1.25 } };

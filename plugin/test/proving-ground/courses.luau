@@ -123,6 +123,7 @@ local function course(name, spec)
 		agent = spec.agent,
 		course = spec.course,
 		unjudged = spec.unjudged,
+		play = spec.play, -- what a followed run should find where Edit mode can't judge: "reachable" or "impossible"
 		max_ms = spec.maxMs or 2000,
 		setup = spec.setup,
 		teardown = spec.teardown,
@@ -691,6 +692,73 @@ end
 swimCourse("swim_across", 1, { expect = "off_course", blocker = "Terrain", note = "a pool 24 across, out onto a bank a stud over the water" })
 swimCourse("swim_out4", 4, { expect = "off_course", blocker = "Terrain", note = "the same, out onto a bank 4 over the water" })
 swimCourse("swim_out7", 7, { expect = "impossible", note = "the same with the bank 7 over the water: not got onto (the planner's limit is 5)" })
+
+-- 12. doors (M5; F7a): a floor 28 long with a wall across it (the Door, wider than the floor and 12 high). A
+-- button with a ProximityPrompt stands on the start's side; a Script opens the door (CanCollide off) when the
+-- prompt named `opens` fires, and shuts it again when a character stands at the Start. In Edit mode the goal is
+-- out of reach and the prompts are "not judged"; a followed run presses what it can reach, nearest first.
+-- `buttons` = { { name, x, z, hold? } }.
+local DOOR_SOURCE = [[
+local folder = script.Parent
+local door = folder:WaitForChild("Door")
+local start = folder:WaitForChild("Start")
+local opens = folder:GetAttribute("Opens")
+-- a character back at the Start shuts the door again (a bench makes several runs in one Play test)
+game:GetService("RunService").Heartbeat:Connect(function()
+	for _, player in game:GetService("Players"):GetPlayers() do
+		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+		if root and not door.CanCollide and (root.Position - start.Position).Magnitude < 5 then
+			door.CanCollide = true
+			door.Transparency = 0
+		end
+	end
+end)
+for _, d in folder:GetDescendants() do
+	if d:IsA("ProximityPrompt") and d.Parent.Name == opens then
+		d.Triggered:Connect(function()
+			door.CanCollide = false
+			door.Transparency = 0.8
+		end)
+	end
+end
+]]
+local function doorCourse(name, buttons, opens, spec)
+	spec.course = `Workspace.{ROOT_NAME}.{name}`
+	local c = course(name, spec)
+	block(c, "A", Vector3.new(0, -0.5, 0), Vector3.new(28, 1, 8))
+	block(c, "Door", Vector3.new(4, 6, 0), Vector3.new(1, 12, 24), { Color = RED })
+	for _, b in buttons do
+		local button = block(c, b[1], Vector3.new(b[2], 1, b[3]), Vector3.new(1, 2, 1), { Color = GREEN })
+		local prompt = Instance.new("ProximityPrompt")
+		prompt.Name = "Prompt"
+		prompt.HoldDuration = b[4] or 0.5
+		prompt.RequiresLineOfSight = false
+		prompt.Parent = button
+	end
+	c.folder:SetAttribute("Opens", opens)
+	local opener = Instance.new("Script")
+	opener.Name = "Opener"
+	opener.Source = DOOR_SOURCE
+	opener.Parent = c.folder
+	pad(c, "Start", Vector3.new(-11, 0, 0))
+	pad(c, "Goal", Vector3.new(11, 0, 0))
+end
+doorCourse("door_prompt", { { "Button", -2, 3 } }, "Button", { expect = "impossible", unjudged = "prompt", play = "reachable", note = "a door opened by a prompt on a button before it (hold 0.5 s)" })
+doorCourse("door_decoy", { { "Decoy", -6, -3 }, { "Button", -1, 3 } }, "Button", { expect = "impossible", unjudged = "prompt", play = "reachable", note = "two prompts: the nearer one does nothing, the farther one opens the door" })
+doorCourse("door_hold", { { "Button", -2, 3, 2 } }, "Button", { expect = "impossible", unjudged = "prompt", play = "reachable", note = "a door opened by a prompt that is held for 2 s" })
+doorCourse("door_dead", { { "Decoy", -2, 3 } }, "Nothing", { expect = "impossible", unjudged = "prompt", play = "impossible", note = "a prompt that opens nothing: the door stays shut, and the run says what it pressed" })
+
+-- 13. a wall the body stands flush against (F21): the R15 body is 2.11 wide, so on the spot at 2.5 its box
+-- touches the wall's face at 3.555 exactly, and a Blockcast that starts there does not see the wall. The wall
+-- is 0.8 thick so that the jump over to the spot at 5.5 takes off from the spot itself (the floor goes on under
+-- the wall, and the two take-off points by the "edge" are inside it).
+do
+	local c = course("wall_flush", { expect = "impossible", note = "a wall across the floor, its face exactly at the side of a body standing on the last spot before it (F21)" })
+	block(c, "A", Vector3.new(0, -0.5, 0), Vector3.new(28, 1, 8))
+	block(c, "Wall", Vector3.new(3.955, 6, 0), Vector3.new(0.8, 12, 24), { Color = RED })
+	pad(c, "Start", Vector3.new(-11, 0, 0))
+	pad(c, "Goal", Vector3.new(11, 0, 0))
+end
 
 -- start and goal positions, for the baseline `explore pathfind`
 local function find(path)
