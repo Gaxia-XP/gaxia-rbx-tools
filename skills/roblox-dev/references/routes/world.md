@@ -19,7 +19,8 @@ Don't ask, just follow: approved physics, gap tables and platform tops are fixed
 | Waterfalls, streams, splash | `roblox-mcp:audio-vfx` | `water-vfx.md` |
 | A prop buried, floating, overlapping or tilted | — | `map-fixes.md`, `plausibility.md` |
 | Lighting or day/night | `roblox-mcp:building` | `race-level-design.md` (lighting, mobile budget) |
-| Realistic forest: floor, understory, rocks, mist, shade lighting | `roblox-mcp:building` | `realistic-forest.md`, `terrain-meadows.md` |
+| Realistic outdoor map: floor, scatter, mist, wind | `roblox-mcp:realistic-environment` | `terrain-meadows.md` |
+| Realistic or moody lighting, day/night, clouds | `roblox-mcp:realistic-lighting` | — |
 | Props that must be real meshes | the models lane | `models.md` |
 | Moving hazards or mechanics with code | the systems lane | `systems.md` |
 

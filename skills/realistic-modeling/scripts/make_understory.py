@@ -8,7 +8,7 @@
   rachis; inner fronds shorter and more upright. About 6 x 2.5 x 6 studs like the old template.
 - bush.glb: leafy twig cards from inside an ellipsoid pointing outward (with an upward bias and a droop),
   normals pointing out from the bush centre so it shades as one soft mass. About 6.5 x 3.8 x 4.5.
-Run: py -I make_understory.py
+Run: py make_understory.py  (not -I: it imports make_canopy from this folder)
 """
 import math
 import os
