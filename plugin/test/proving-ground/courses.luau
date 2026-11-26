@@ -792,10 +792,25 @@ end
 -- followed run rides it.
 local PLAT_SOURCE = [[
 local TweenService = game:GetService("TweenService")
-local p = script.Parent:WaitForChild("P")
+local p
+for _, d in script.Parent:GetChildren() do
+	if d:GetAttribute("Near") then
+		p = d
+	end
+end
 local near, far = p:GetAttribute("Near"), p:GetAttribute("Far")
 local speed, dwell = p:GetAttribute("Speed"), p:GetAttribute("Dwell")
 local time = (far - near).Magnitude / speed
+if p:GetAttribute("Once") then
+	-- it slides to its far place a second after the first player is in, and stays
+	local Players = game:GetService("Players")
+	if #Players:GetPlayers() == 0 then
+		Players.PlayerAdded:Wait()
+	end
+	task.wait(3)
+	TweenService:Create(p, TweenInfo.new(time, Enum.EasingStyle.Linear), { Position = far }):Play()
+	return
+end
 local align = p:FindFirstChildOfClass("AlignPosition")
 if align then
 	p.Anchored = false
@@ -832,7 +847,7 @@ local function platCourse(name, o, spec)
 	else
 		block(c, "B", Vector3.new(len + 6, -0.5, 0), Vector3.new(12, 1, 8))
 	end
-	local p = block(c, "P", near, Vector3.new(6, 1, 6), { Color = GREEN })
+	local p = block(c, o.name or "P", near, Vector3.new(6, 1, 6), { Color = if o.name then RED else GREEN })
 	p:SetAttribute("Near", c.o + near)
 	p:SetAttribute("Far", c.o + far)
 	p:SetAttribute("Speed", o.speed or 8)
@@ -867,6 +882,26 @@ platCourse("plat_turn", { dwell = 0 }, { expect = "impossible", play = "reachabl
 platCourse("plat_align", { align = true }, { expect = "impossible", play = "reachable", note = "a platform held by an AlignPosition (it carries)" })
 platCourse("plat_lift", { rise = 12 }, { expect = "impossible", play = "reachable", note = "a tweened lift beside the floor, up to a floor 12 higher" })
 platCourse("plat_fast", { speed = 32 }, { expect = "impossible", play = "impossible", note = "a tweened platform at 32 studs/s, twice the walk: the body can't stay on it, and the run says so" })
+platCourse("plat_lava", { name = "Lava" }, { expect = "impossible", play = "impossible", note = "the same shuttle as plat_tween, but the block is a kill part by its name: it is not ridden" })
+do
+	-- a bridge that slides into place once, a few seconds into the Play test, and stays: not a platform to ride.
+	-- The run that sees it move plans again with the bridge where it stopped.
+	local c = course("plat_bridge", { course = `Workspace.{ROOT_NAME}.plat_bridge`, timeout = 80, expect = "impossible", play = "reachable", note = "a bridge slid into the 14-stud gap once, early in the Play test: walked over where it stopped, not ridden" })
+	block(c, "A", Vector3.new(-6, -0.5, 0), Vector3.new(12, 1, 8))
+	block(c, "B", Vector3.new(20, -0.5, 0), Vector3.new(12, 1, 8))
+	local bridge = block(c, "Bridge", Vector3.new(7, -0.5, 24), Vector3.new(14, 1, 6), { Color = GREEN })
+	bridge:SetAttribute("Near", c.o + Vector3.new(7, -0.5, 24))
+	bridge:SetAttribute("Far", c.o + Vector3.new(7, -0.5, 0))
+	bridge:SetAttribute("Speed", 8)
+	bridge:SetAttribute("Dwell", 0)
+	bridge:SetAttribute("Once", true)
+	local mover = Instance.new("Script")
+	mover.Name = "Mover"
+	mover.Source = PLAT_SOURCE
+	mover.Parent = c.folder
+	pad(c, "Start", Vector3.new(-8, 0, 0))
+	pad(c, "Goal", Vector3.new(22, 0, 0))
+end
 
 -- start and goal positions, for the baseline `explore pathfind`
 local function find(path)

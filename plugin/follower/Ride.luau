@@ -24,7 +24,7 @@ local EDGE = 1.25 -- the point held on the platform is this far inside its edge
 local BOARD_GAP = 1 -- a platform that leaves while the body is farther than this from its edge is let go
 local NEAR = 0.75 -- the platform is "at" an end within this, and a moving one LEAD seconds of its way more
 local LEAD = 0.15
-local OFF_REACH = 3.5 -- flat studs from the body to the floor's point at which it walks off
+local OFF_SLACK = 0.5 -- it walks off from this much farther than the held point is from the floor's point at the end
 local LEVEL = 0.6 -- getting off, the platform's top is at most this far under the floor's (and DROP over it)
 local FELL = 8 -- under the lowest of the two floors and the platform's ends by this: it fell
 local ARRIVE = 1 -- standing within this of the floor's point: the ride is done
@@ -205,9 +205,7 @@ function Ride.step(r: Ride, obs: Obs, plat: vector, dt: number): Cmd
 		local near = vector.magnitude(plat - o.a) <= NEAR + (if coming then r.speed * LEAD else 0)
 		local level = top <= obs.pos.y + m.stepHeight and top >= obs.pos.y - Ride.DROP
 		if r.phase == "wait" then
-			-- not onto a platform that is leaving: the gap opens faster than a body gets going (it fell there
-			-- once in 20 runs)
-			if near and level and not leaving then
+			if near and level then
 				r.phase = "board"
 			else
 				return toward(obs, o.from.point, 1)
@@ -216,14 +214,18 @@ function Ride.step(r: Ride, obs: Obs, plat: vector, dt: number): Cmd
 		if over(r, obs.pos, plat, 0) and obs.grounded then
 			r.phase = "ride"
 		elseif not over(r, obs.pos, plat, BOARD_GAP) and (leaving or not near) then
-			r.phase = "wait" -- it left without the body
+			-- it is leaving, or left, without the body: not onto a platform that is leaving, since the gap opens
+			-- faster than a body gets going (it fell there once in 20 runs)
+			r.phase = "wait"
 			return toward(obs, o.from.point, 1)
 		else
 			return toward(obs, hold(r, plat), 0.5)
 		end
 	end
+	-- how far the held point is from the floor's point when the platform is at its end
+	local offReach = vector.magnitude(flat(o.to.point) - flat(hold(r, o.b))) + OFF_SLACK
 	if r.phase == "ride" then
-		local reach = vector.magnitude(flat(o.to.point) - flat(obs.pos)) <= OFF_REACH + (if going then r.speed * LEAD else 0)
+		local reach = vector.magnitude(flat(o.to.point) - flat(obs.pos)) <= offReach + (if going then r.speed * LEAD else 0)
 		local level = top >= o.to.point.y - LEVEL and top <= o.to.point.y + Ride.DROP
 		if reach and level then
 			r.phase = "off"
@@ -233,11 +235,11 @@ function Ride.step(r: Ride, obs: Obs, plat: vector, dt: number): Cmd
 	end
 	if r.phase == "off" then
 		local d = vector.magnitude(flat(o.to.point) - flat(obs.pos))
-		if obs.grounded and d <= ARRIVE and math.abs(obs.pos.y - o.to.point.y) <= 1 and not over(r, obs.pos, plat, -0.5) then
+		if obs.grounded and d <= ARRIVE and math.abs(obs.pos.y - o.to.point.y) <= 1 then
 			r.phase = "done"
 			r.out = { result = "rode", at = obs.pos }
 			return still
-		elseif over(r, obs.pos, plat, 0.5) and d > OFF_REACH + 2 then
+		elseif over(r, obs.pos, plat, 0.5) and d > offReach + 2 then
 			r.phase = "ride" -- the platform took it away again: the next time round
 			return toward(obs, hold(r, plat), 1)
 		end

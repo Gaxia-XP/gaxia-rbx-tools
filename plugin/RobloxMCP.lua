@@ -5171,6 +5171,11 @@ local function factsOf(part: BasePart): Hazards.Facts
 	}
 end
 
+-- Is this part a hazard by what the place says of it (as the world's own scan judges)?
+function RobloxWorld.isHazard(part: BasePart): boolean
+	return Hazards.isHazard(factsOf(part))
+end
+
 -- Where a prompt or a click detector sits: its parent part, attachment or model.
 local function placeOf(inst: Instance): vector?
 	local parent = inst.Parent
@@ -6526,6 +6531,7 @@ local MOVED = 0.25 -- a block this far from where it was is a moving one
 local WATCH_QUIET = 3 -- seconds the course's blocks are watched for one that moves, when the goal is out of reach
 local WATCH = 15 -- seconds a block that moves is watched for the two ends of its way
 local TURNED = 1.2 -- x its span travelled since the span last grew: both ends have been seen
+local STILL = 4 -- seconds without moving after which a block that moved is no longer waited for
 local RIDE_PLAN = 3 -- seconds a plan to a platform's side may take
 local RIDE_TIME = 40 -- seconds one ride may take, the wait for the platform included
 
@@ -6695,8 +6701,8 @@ local function one(pkg: Instance, run: any, index: number): { [string]: any }
 		roots = Course.defaultRoots(goalAncestry, top ~= nil and (top:IsA("Folder") or top:IsA("Model")))
 	end
 
-	-- the course's blocks with a flat top a body can stand on, and where each is now: one that is somewhere else
-	-- by the time the plan is made is a moving platform
+	-- the course's blocks with a flat top a body can stand on (no kill parts), and where each is now: when the
+	-- goal is out of reach they are watched for ones that shuttle
 	local decks: { Part } = {}
 	local was: { [Part]: Vector3 } = {}
 	for _, path in roots do
@@ -6715,6 +6721,8 @@ local function one(pkg: Instance, run: any, index: number): { [string]: any }
 				and d.Size.Z >= 2
 				and d.CFrame.UpVector.Y > 0.99
 				and not d:IsDescendantOf(character)
+				and not RobloxWorld.isHazard(d)
+				and not table.find(hazards, d)
 			then
 				table.insert(decks, d)
 				was[d] = d.Position
@@ -6836,58 +6844,68 @@ local function one(pkg: Instance, run: any, index: number): { [string]: any }
 	end
 
 	local plan, track = planTo(goal)
-	for _, d in decks do
-		if (d.Position - was[d]).Magnitude > MOVED then
-			table.insert(moving, d)
+	-- a plan that stands on a block which moved while the plan was made can't be followed as it is (the block is
+	-- a floor only where it stood): the blocks are watched first, as when the goal is out of reach
+	local suspect = false
+	if plan.reachable then
+		for _, d in decks do
+			if (d.Position - was[d]).Magnitude > MOVED then
+				local name = string.gsub(d:GetFullName(), "^Workspace%.", "")
+				for _, mv in plan.moves do
+					suspect = suspect or mv.from == name or mv.to == name
+				end
+			end
 		end
 	end
-	if #moving > 0 then
-		-- a platform moved while the plan was made: the plan is made again without it
-		world = readWorld()
-		plan, track = planTo(goal)
-	end
 	started = os.clock()
-	if not plan.reachable and not plan.stopped then
-		-- The goal is out of reach. What might open the way is tried, nearest first, and the place is read and
-		-- planned again after each: the course's prompts that can be reached are pressed, and its moving
-		-- platforms are ridden. All of it runs on the run's own clock.
+	if suspect or (not plan.reachable and not plan.stopped) then
+		-- The goal is out of reach (or the plan stands on a block that moves: then the watch below sorts the
+		-- blocks out and the goal is planned again). What might open the way is tried, nearest first, and the
+		-- place is read and planned again after each: the course's prompts that can be reached are pressed,
+		-- and its moving platforms are ridden. All of it runs on the run's own clock.
 		-- shown: nil until the prompt shows or hides itself (one already on screen says nothing)
 		type Candidate = { prompt: ProximityPrompt?, platform: Part?, path: Ride.Path?, pos: Vector3, shown: boolean? }
 		local candidates: { Candidate } = {}
 		local watching: { RBXScriptConnection } = {}
 
-		-- the blocks are watched for ones that move: for WATCH_QUIET seconds when none does, else until each has
-		-- gone TURNED times its span without the span growing (it has turned at both ends), WATCH at most
-		local seenAt: { [Part]: { vector } } = {}
-		local grown: { [Part]: { span: number, travel: number, last: Vector3 } } = {}
+		-- the blocks are watched for ones that move: for WATCH_QUIET seconds when none does, else until each mover
+		-- has gone TURNED times its span without the span growing (it has turned at both ends) or has stood
+		-- still for STILL seconds (it only moved once), WATCH at most. `back`: it has come back a way after its
+		-- span last grew (2 studs or a quarter of the span), so it shuttles; a block that slides one way never does.
+		type Seen = { list: { vector }, span: number, travel: number, last: Vector3, moved: number, turned: boolean, back: boolean }
+		local seenAt: { [Part]: Seen } = {}
 		local any = false
 		local w0 = os.clock()
 		while pkg:GetAttribute("Go") == index do
-			local elapsed = os.clock() - w0
-			if elapsed > WATCH or (not any and elapsed > WATCH_QUIET) then
+			local now = os.clock()
+			if now - w0 > WATCH or (not any and now - w0 > WATCH_QUIET) then
 				break
 			end
 			local open = false
 			for _, d in decks do
 				local p = d.Position
-				local list = seenAt[d]
-				if list == nil and (p - was[d]).Magnitude > MOVED then
-					list = { was[d] :: any }
-					seenAt[d] = list
-					grown[d] = { span = 0, travel = 0, last = was[d] }
+				local g = seenAt[d]
+				if g == nil and (p - was[d]).Magnitude > MOVED then
+					g = { list = { was[d] :: any }, span = 0, travel = 0, last = was[d], moved = now, turned = false, back = false }
+					seenAt[d] = g
 					any = true
 				end
-				if list then
-					table.insert(list, p :: any)
-					local g = grown[d]
-					g.travel += (p - g.last).Magnitude
-					g.last = p
-					local path = Ride.path(list)
-					local span = if path then path.span else 0
-					if span > g.span + 0.05 then
-						g.span, g.travel = span, 0
+				if g then
+					local step = (p - g.last).Magnitude
+					if step > 0.02 then
+						table.insert(g.list, p :: any)
+						g.travel += step
+						g.last, g.moved = p, now
+						local path = Ride.path(g.list)
+						local span = if path then path.span else 0
+						if span > g.span + 0.05 then
+							g.span, g.travel = span, 0
+						elseif path then
+							g.back = g.back or g.travel >= math.max(2, 0.25 * span)
+							g.turned = g.turned or g.travel >= TURNED * span
+						end
 					end
-					if path == nil or g.travel < TURNED * span then
+					if not g.turned and now - g.moved < STILL then
 						open = true
 					end
 				end
@@ -6897,18 +6915,16 @@ local function one(pkg: Instance, run: any, index: number): { [string]: any }
 			end
 			task.wait(0.1)
 		end
-		local found = false
-		for d, list in seenAt do
-			local path = Ride.path(list)
-			if path and d.Parent ~= nil and d.CFrame.UpVector.Y > 0.99 then
+		-- a block that shuttles is a platform: it is ridden, and the world is read without it. One that only
+		-- moved (a bridge slid into place, a crate that settled) stays in the world, where it is now.
+		for d, g in seenAt do
+			local path = Ride.path(g.list)
+			if path and g.back and d.Parent ~= nil and d.CFrame.UpVector.Y > 0.99 then
 				table.insert(candidates, { platform = d, path = path, pos = d.Position })
-				if not table.find(moving, d) then
-					table.insert(moving, d)
-					found = true
-				end
+				table.insert(moving, d)
 			end
 		end
-		if found then
+		if any then
 			world = readWorld()
 			plan, track = planTo(goal, math.clamp(timeout - (os.clock() - started), 1, 10))
 		end
@@ -7066,6 +7082,7 @@ local function one(pkg: Instance, run: any, index: number): { [string]: any }
 						back = back,
 						timeout = math.min(RIDE_TIME, math.max(1, timeout - (os.clock() - started))),
 					})
+					local rode, failure = pcall(function()
 					local dt = 0
 					while pkg:GetAttribute("Go") == index and root:IsDescendantOf(workspace) and platform:IsDescendantOf(workspace) do
 						local state = humanoid:GetState()
@@ -7082,11 +7099,16 @@ local function one(pkg: Instance, run: any, index: number): { [string]: any }
 						humanoid:Move(cmd.move :: any, false)
 						dt = RunService.Heartbeat:Wait()
 					end
+					end)
 					pcall(function()
 						if humanoid:IsDescendantOf(workspace) then
 							humanoid:Move(Vector3.zero, false)
 						end
 					end)
+					if not rode then
+						restore()
+						error(failure, 0)
+					end
 					spent += ride.t
 					local out = Ride.outcome(ride)
 					if out and out.result == "rode" then
@@ -8346,7 +8368,7 @@ local EDGE = 1.25 -- the point held on the platform is this far inside its edge
 local BOARD_GAP = 1 -- a platform that leaves while the body is farther than this from its edge is let go
 local NEAR = 0.75 -- the platform is "at" an end within this, and a moving one LEAD seconds of its way more
 local LEAD = 0.15
-local OFF_REACH = 3.5 -- flat studs from the body to the floor's point at which it walks off
+local OFF_SLACK = 0.5 -- it walks off from this much farther than the held point is from the floor's point at the end
 local LEVEL = 0.6 -- getting off, the platform's top is at most this far under the floor's (and DROP over it)
 local FELL = 8 -- under the lowest of the two floors and the platform's ends by this: it fell
 local ARRIVE = 1 -- standing within this of the floor's point: the ride is done
@@ -8527,9 +8549,7 @@ function Ride.step(r: Ride, obs: Obs, plat: vector, dt: number): Cmd
 		local near = vector.magnitude(plat - o.a) <= NEAR + (if coming then r.speed * LEAD else 0)
 		local level = top <= obs.pos.y + m.stepHeight and top >= obs.pos.y - Ride.DROP
 		if r.phase == "wait" then
-			-- not onto a platform that is leaving: the gap opens faster than a body gets going (it fell there
-			-- once in 20 runs)
-			if near and level and not leaving then
+			if near and level then
 				r.phase = "board"
 			else
 				return toward(obs, o.from.point, 1)
@@ -8538,14 +8558,18 @@ function Ride.step(r: Ride, obs: Obs, plat: vector, dt: number): Cmd
 		if over(r, obs.pos, plat, 0) and obs.grounded then
 			r.phase = "ride"
 		elseif not over(r, obs.pos, plat, BOARD_GAP) and (leaving or not near) then
-			r.phase = "wait" -- it left without the body
+			-- it is leaving, or left, without the body: not onto a platform that is leaving, since the gap opens
+			-- faster than a body gets going (it fell there once in 20 runs)
+			r.phase = "wait"
 			return toward(obs, o.from.point, 1)
 		else
 			return toward(obs, hold(r, plat), 0.5)
 		end
 	end
+	-- how far the held point is from the floor's point when the platform is at its end
+	local offReach = vector.magnitude(flat(o.to.point) - flat(hold(r, o.b))) + OFF_SLACK
 	if r.phase == "ride" then
-		local reach = vector.magnitude(flat(o.to.point) - flat(obs.pos)) <= OFF_REACH + (if going then r.speed * LEAD else 0)
+		local reach = vector.magnitude(flat(o.to.point) - flat(obs.pos)) <= offReach + (if going then r.speed * LEAD else 0)
 		local level = top >= o.to.point.y - LEVEL and top <= o.to.point.y + Ride.DROP
 		if reach and level then
 			r.phase = "off"
@@ -8555,11 +8579,11 @@ function Ride.step(r: Ride, obs: Obs, plat: vector, dt: number): Cmd
 	end
 	if r.phase == "off" then
 		local d = vector.magnitude(flat(o.to.point) - flat(obs.pos))
-		if obs.grounded and d <= ARRIVE and math.abs(obs.pos.y - o.to.point.y) <= 1 and not over(r, obs.pos, plat, -0.5) then
+		if obs.grounded and d <= ARRIVE and math.abs(obs.pos.y - o.to.point.y) <= 1 then
 			r.phase = "done"
 			r.out = { result = "rode", at = obs.pos }
 			return still
-		elseif over(r, obs.pos, plat, 0.5) and d > OFF_REACH + 2 then
+		elseif over(r, obs.pos, plat, 0.5) and d > offReach + 2 then
 			r.phase = "ride" -- the platform took it away again: the next time round
 			return toward(obs, hold(r, plat), 1)
 		end

@@ -95,6 +95,11 @@ local function factsOf(part: BasePart): Hazards.Facts
 	}
 end
 
+-- Is this part a hazard by what the place says of it (as the world's own scan judges)?
+function RobloxWorld.isHazard(part: BasePart): boolean
+	return Hazards.isHazard(factsOf(part))
+end
+
 -- Where a prompt or a click detector sits: its parent part, attachment or model.
 local function placeOf(inst: Instance): vector?
 	local parent = inst.Parent

@@ -115,6 +115,7 @@ rides("... one that carries the body", { carried = true })
 rides("... a stud and a bit from each floor", { gap = 1.2 })
 rides("a lift 12 up beside the floor, not carried", { rise = 12 })
 rides("... one that carries", { rise = 12, carried = true })
+rides("a lift 12 down beside the floor", { rise = -12 })
 
 -- the model's own check: standing still on a platform that does not carry, the body is left behind (F23)
 do
@@ -154,6 +155,41 @@ do
 	-- it left while the body was still on the floor, a stud and more away: back to waiting
 	local cmd = Ride.step(r, body, a + v(0.5, 0, 0), 1 / 60)
 	check("... and when it leaves before the body is on it, the body goes back to wait", r.phase == "wait" and cmd.move.x <= 0, `{r.phase} {cmd.move}`)
+end
+
+-- getting off where the far floor is as far from the platform as a standing place may be (2.2), from a
+-- platform that waits at its end; a lift coming down fast is not walked onto while its top is over a step; a
+-- body that dies ends the ride (hand-fed steps)
+do
+	local a, b = v(3.2, -0.5, 0), v(20.8, -0.5, 0)
+	local from: Ride.Dock = { point = v(-1.2, 0, 0), dir = v(-1, 0, 0), out = 0.2 }
+	local wide: Ride.Dock = { point = v(b.x + 3 + 2.2 + m.bodyWidth / 2, 0, 0), dir = v(1, 0, 0), out = 2.2 }
+	local r = Ride.new(m, { from = from, to = wide, a = a, b = b, half = HALF, right = RIGHT, back = BACK, timeout = 40 })
+	r.phase = "ride"
+	local held = { pos = v(b.x + 3 - 1.25, 0, 0), vel = vector.zero, grounded = true, health = 100 }
+	Ride.step(r, held, b, 1 / 60)
+	Ride.step(r, held, b, 1 / 60)
+	check("at the far end, waiting, the floor 2.2 from its edge: the body walks off", r.phase == "off", r.phase)
+	r = Ride.new(m, { from = from, to = wide, a = a, b = b, half = HALF, right = RIGHT, back = BACK, timeout = 40 })
+	r.phase = "ride"
+	local mid = v(12, -0.5, 0)
+	Ride.step(r, { pos = v(12 + 3 - 1.25, 0, 0), vel = vector.zero, grounded = true, health = 100 }, mid, 1 / 60)
+	check("... and not from the middle of its way", r.phase == "ride", r.phase)
+
+	local low, high = v(3.2, -0.5, 0), v(3.2, 11.5, 0)
+	local top: Ride.Dock = { point = v(7.5, 12, 0), dir = v(1, 0, 0), out = 0.2 }
+	local lift = Ride.new(m, { from = from, to = top, a = low, b = high, half = HALF, right = RIGHT, back = BACK, timeout = 40 })
+	local body = { pos = from.point, vel = vector.zero, grounded = true, health = 100 }
+	Ride.step(lift, body, low + v(0, 3 + 16 / 60, 0), 1 / 60)
+	Ride.step(lift, body, low + v(0, 3, 0), 1 / 60)
+	check("a lift coming down at 16 studs/s, its top 3 over the floor: not walked onto yet", lift.phase == "wait", lift.phase)
+	Ride.step(lift, body, low + v(0, 1.5, 0), 1 / 60)
+	check("... 1.5 over the floor (a step): walked onto", lift.phase == "board", lift.phase)
+
+	local dead = Ride.new(m, { from = from, to = wide, a = a, b = b, half = HALF, right = RIGHT, back = BACK, timeout = 40 })
+	Ride.step(dead, { pos = from.point, vel = vector.zero, grounded = true, health = 0 }, a, 1 / 60)
+	local out = Ride.outcome(dead)
+	check("a body that died: the ride fails and says so", out ~= nil and out.result == "failed" and out.detail == "died", out and out.detail)
 end
 
 -- the two ends from what was seen
