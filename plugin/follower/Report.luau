@@ -23,26 +23,32 @@ end
 local function named(mv: Route.Move): string
 	if mv.kind == "walk" then
 		return string.format("%s -> %s (walk)", mv.from, mv.to)
+	elseif mv.kind == "climb" then
+		return string.format("%s -> %s (climb, %.1f studs up %s)", mv.from, mv.to, mv.studs, mv.on or "a truss")
 	end
 	return string.format("%s -> %s (%s, %.1f of %.1f studs, %d%%)", mv.from, mv.to, mv.kind, mv.studs, mv.limit or 0, mv.percent or 0)
 end
 
 -- What the plan said of the route: its moves, its jumps, the hardest one.
 local function routeText(plan: Route.Result): string
-	local jumps = 0
+	local jumps, climbs = 0, 0
 	for _, mv in plan.moves do
 		if mv.kind == "jump" then
 			jumps += 1
+		elseif mv.kind == "climb" then
+			climbs += 1
 		end
 	end
+	local also = if climbs == 0 then "" elseif climbs == 1 then ", 1 climb" else string.format(", %d climbs", climbs)
 	local hm = plan.hardest
 	if jumps == 0 or hm == nil then
-		return string.format("%d moves, no jumps", #plan.moves)
+		return string.format("%d moves, no jumps%s", #plan.moves, also)
 	end
 	return string.format(
-		"%d moves, %d jumps, hardest %s -> %s (%.1f of %.1f studs, %d%%, %s)",
+		"%d moves, %d jumps%s, hardest %s -> %s (%.1f of %.1f studs, %d%%, %s)",
 		#plan.moves,
 		jumps,
+		also,
 		hm.from,
 		hm.to,
 		hm.studs,

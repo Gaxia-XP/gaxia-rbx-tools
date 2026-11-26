@@ -167,4 +167,15 @@ do
 	check("a move past the plan's list is still an entry", #repX.moves == 2 and repX.moves[2].result == "done")
 end
 
+-- a climb (M3): counted in the route's words, and named with its height and its truss
+do
+	local moves = { walk("Obby.A", "Obby.A", 4), { kind = "climb", from = "Obby.A", to = "Obby.B", on = "Obby.T", studs = 12, dh = 12 }, walk("Obby.B", "Obby.B", 5) }
+	local p = plan(moves)
+	p.hardest = nil
+	local rep = Report.followed(p, reached(p), done(p), 3, NUM, NUM, "Obby.Top")
+	check("a route with a climb says so", rep.summary == "Reached Obby.Top in 3.0 s: 3 moves, no jumps, 1 climb.", rep.summary)
+	local stuck = Report.followed(p, { result = "stuck", segment = 2, at = v(0, 3, 0), detail = "less than a stud of movement in 3 s" }, { { segment = 1, move = 1, result = "done", time = 1 }, { segment = 2, move = 2, result = "stuck", time = 3 } }, 4, NUM, NUM, "Obby.Top")
+	check("a climb that fails is named with its height and its truss", string.find(stuck.summary, "Obby.A -> Obby.B (climb, 12.0 studs up Obby.T)", 1, true) ~= nil, stuck.summary)
+end
+
 H.done()

@@ -142,7 +142,7 @@ test("playtest walk: the real player character in its own Play test, from Edit m
   assert.match(walk, /Edit mode/);
   assert.match(walk, /own Play test/);
   assert.match(walk, /player's character/);
-  assert.match(walk, /doesn't climb, swim/);
+  assert.match(walk, /doesn't swim or ride/);
   assert.match(walk, /engine.*npc/);
   // walk is not one of the actions that need a running play test
   assert.doesNotMatch(d, /player, move, walk,/);

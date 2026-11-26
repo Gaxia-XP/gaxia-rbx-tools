@@ -93,7 +93,7 @@ const EXPLORE = {
     "• raycast: `from` to `to` (or `direction` + `distance`).\n" +
     "• region: parts in a sphere (`center`, `radius`) or box (`min`, `max`).\n" +
     "• pathfind: PathfindingService route from `start` to `goal`. Rarely crosses jump gaps.\n" +
-    "• route: plan only, Edit or Play. Plans the walk from `start` (path or [x,y,z]; default the first SpawnLocation) to `goal` with the character's own moves (walk, step, drop, jump with air steering) and numbers (StarterPlayer, Gravity; `agent` {walk_speed, jump_power, jump_height, gravity, rig} for what-ifs) on the real collision shapes. Stays on `course` (default: the Workspace folder holding the goal) unless there is no other way. Returns reachable, each jump's margin, or the first blocker with numbers. Doesn't climb, swim or judge moving things yet.\n" +
+    "• route: plan only, Edit or Play. Plans the walk from `start` (path or [x,y,z]; default the first SpawnLocation) to `goal` with the character's own moves (walk, step, drop, jump with air steering) and numbers (StarterPlayer, Gravity; `agent` {walk_speed, jump_power, jump_height, gravity, rig} for what-ifs) on the real collision shapes. Stays on `course` (default: the Workspace folder holding the goal) unless there is no other way. Returns reachable, each jump's margin, or the first blocker with numbers. Climbs upright trusses; doesn't swim or judge moving things yet.\n" +
     "• snapshot / diff: save `root`'s instance list as `snapshot`; diff (same `root`) lists instances added/removed since. `deep`: a full copy of `root` (max 20k instances; kept until plugin reload, playtests too): diff also lists moves and property, attribute, tag and Source changes, and `instance restore` goes back to it. `list`: the kept snapshots.\n" +
     UNTRUSTED,
   inputSchema: {
@@ -588,7 +588,7 @@ const PLAYTEST = {
     "• input: real OS keyboard/mouse (Windows), max 120 s. x/y are screen pixels, not screenshot pixels (use view's scale).\n" +
     "• player: live state of `player`: health, walk speed, position, velocity, leaderstats.\n" +
     "• move: Humanoid:Move the player (or `npc`) in world `direction`.\n" +
-    "• walk: follow a route with the player's character. Call it in Edit mode (errors during a test): in its own Play test it plans `start` (default: where the game spawns it) → `goal` on `course` as explore route does, then drives the character (walk, step, drop, jump) within `timeout`. Returns `reached`, `summary`, each move's result, a failed move's spot. It doesn't climb, swim or ride moving things yet: `engine: \"npc\"` runs the old PathfindingService NPC walk.\n" +
+    "• walk: follow a route with the player's character. Call it in Edit mode (errors during a test): in its own Play test it plans `start` (default: where the game spawns it) → `goal` on `course` as explore route does, then drives the character (walk, step, drop, jump) within `timeout`. Returns `reached`, `summary`, each move's result, a failed move's spot. It climbs upright trusses; it doesn't swim or ride moving things yet: `engine: \"npc\"` runs the old PathfindingService NPC walk.\n" +
     "• npc: spawn a character (`user_id` avatar) at `position`.\n" +
     "• give_tool: copy the Tool at `tool` into the player's `destination`.\n" +
     "• fire_remote: fire `remote` with `args`, server → client (or a BindableEvent); it can't imitate a client's FireServer.\n" +

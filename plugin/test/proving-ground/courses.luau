@@ -633,6 +633,45 @@ do
 	gapCourse(c, gap)
 end
 
+-- 8. climbing (M3; F5, F19): a truss 2 x 2 in front of a block's face, climbed from the floor before it. The
+-- block's top is `top` over the floor and the truss ends `trussTop` over it.
+local function trussCourse(name, top, trussTop, spec, props)
+	local c = course(name, spec)
+	block(c, "A", Vector3.new(-6, -0.5, 0), Vector3.new(12, 1, 8))
+	if top then
+		block(c, "B", Vector3.new(8, top / 2 - 0.5, 0), Vector3.new(12, top + 1, 8))
+	end
+	local p = table.clone(props or {})
+	p.class = "TrussPart"
+	p.cf = p.cf or CFrame.new(c.o + Vector3.new(1, trussTop / 2, 0))
+	block(c, "Truss", Vector3.zero, Vector3.new(2, trussTop, 2), p)
+	pad(c, "Start", Vector3.new(-8, 0, 0))
+	pad(c, "Goal", if top then Vector3.new(8, top, 0) else Vector3.new(1, trussTop, 0))
+	return c
+end
+trussCourse("truss_wall", 12, 12, { expect = "reachable", note = "a floor 12 up, a truss to its top" })
+trussCourse("truss_over2", 12, 10, { expect = "reachable", note = "a floor 12 up, a truss that ends 2 under it (F19: stepped onto)" })
+trussCourse("truss_over3", 13, 10, { expect = "reachable", note = "a floor 13 up, a truss that ends 3 under it: a climb to the truss's top, then a jump" })
+trussCourse("truss_drop", 8, 14, { expect = "reachable", note = "a floor 8 up behind a truss 14 high: over its top, then a drop" })
+trussCourse("truss_top", nil, 12, { expect = "reachable", note = "the goal on top of a truss 12 high that stands alone" })
+do
+	-- a truss that leans 20 degrees toward the block: not planned, and said so
+	local c = course("truss_lean", {
+		expect = "unreachable",
+		blocker = "highest ledge",
+		unjudged = "leans",
+		note = "a floor 12 up behind a truss that leans 20 degrees: leaning trusses aren't planned",
+	})
+	block(c, "A", Vector3.new(-6, -0.5, 0), Vector3.new(12, 1, 8))
+	block(c, "B", Vector3.new(8, 5.5, 0), Vector3.new(12, 13, 8))
+	block(c, "Truss", Vector3.zero, Vector3.new(2, 12, 2), {
+		class = "TrussPart",
+		cf = CFrame.new(c.o + Vector3.new(-1.2, 5.6, 0)) * CFrame.Angles(0, 0, math.rad(-20)),
+	})
+	pad(c, "Start", Vector3.new(-8, 0, 0))
+	pad(c, "Goal", Vector3.new(8, 12, 0))
+end
+
 -- start and goal positions, for the baseline `explore pathfind`
 local function find(path)
 	local inst = game

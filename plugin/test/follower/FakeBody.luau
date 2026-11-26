@@ -25,6 +25,12 @@
 --     long frames that began past the edge and within 0.34 were seen at WalkSpeed 10 and 16 only: at higher
 --     speeds the fake carries the rule on unmeasured);
 --   * it steps up 2.0 by walking (the mover's stepHeight) and stops at more (F4);
+--   * a truss in its way while it walks is climbed (F5, F19): it leaves the ground, rises at 0.7 x WalkSpeed
+--     with no horizontal speed while the move points into the truss, and hangs with no move. At the truss's
+--     top it walks on at that height the way the move points until a floor is under its centre (the truss's
+--     own top, or a floor up to a step higher), and stands. Not measured: the rise with a partial move (here
+--     in proportion), and a move away from the truss (here it lets go and falls). The real body starts to
+--     climb up to 1.7 studs before the face; this one when its box meets it;
 --   * in the air its horizontal speed moves toward the move at the mover's air acceleration (F3);
 --   * it lands on a floor whose top its feet cross under its centre. Coming down at a run (over 8.5 studs/s) it
 --     also gets onto a floor whose edge is at most 0.85 ahead of its centre while its feet are at most 1.9 under
@@ -76,6 +82,7 @@ local CLIMB_BOTTOM, CLIMB_TOP = 2.6, 4.0 -- the slab's bottom and top at most th
 local CLIMB_THIN, CLIMB_WALL = 1.3, 2.75 -- a slab to this thick is climbed; from this thick it is no rung
 local CLIMB_END = 0.6 -- the climb ends with the feet this far under the slab's bottom
 local CLIMB_SPEED, CLIMB_LEAVE, CLIMB_FASTEST = 0.7, 0.6, 8.5
+local TRUSS_SPEED = 0.7 -- x WalkSpeed: the rise on a truss (F5, F19)
 local CLIMB_SLIDE, CLIMB_GRACE = 3.5, 0.08 -- with no push it slides down this fast, for this long, and lets go (F14)
 local CATCH_REACH, CATCH_DOWN = 0.4, 2.0 -- a top this far ahead of the centre and over the feet takes the body up
 local LAND_REACH, LAND_DOWN = 0.85, 1.9 -- ... and this far when it comes at a run (F17)
@@ -112,6 +119,7 @@ function FakeBody.new(world, m, pos, seed)
 		sinceTakeoff = math.huge,
 		floor = nil,
 		climb = nil, -- { top, bottom, thin, dir }: climbing an edge, or hanging on one
+		truss = nil, -- { top, dir }: climbing a truss it walked into (F19)
 		noClimb = false, -- it let go of an edge: no new climb until it stands
 		missed = false, -- it came down short of a floor at a run: nothing takes it up onto one until it stands
 		climbs = 0,
@@ -183,6 +191,17 @@ local function rung(b, dir)
 	end
 end
 
+-- A truss in the way of a walking body is climbed (F19): the body leaves the ground there.
+local function grab(b, x: number, feet: number, z: number, dir, mag: number)
+	local m = b.m
+	local bottom = math.max(m.bodyBottom, m.stepHeight + 0.05)
+	local ref = b.world:clear(v(x, feet + (bottom + m.bodyHeight) / 2, z), v(m.bodyWidth, m.bodyHeight - bottom, m.bodyWidth))
+	if ref and ref.truss and mag > 0.07 and ref.hi.y > feet + m.stepHeight then
+		b.truss = { top = ref.hi.y, dir = dir }
+		b.grounded, b.floor = false, nil
+	end
+end
+
 local function touchesHazard(b): boolean
 	local m = b.m
 	return b.world:hazardAt(v(b.pos.x, b.pos.y + m.bodyHeight / 2, b.pos.z), v(m.bodyWidth, m.bodyHeight, m.bodyWidth)) ~= nil
@@ -202,6 +221,35 @@ local function step(b, cmd, h: number)
 	end
 	local target = dir * (m.walkSpeed * mag)
 	local pos = b.pos
+	local truss = b.truss
+	if truss then
+		if pos.y < truss.top - 1e-6 then
+			if vector.dot(dir * mag, truss.dir) > 0.07 then
+				local vy = TRUSS_SPEED * m.walkSpeed * mag
+				b.pos, b.vel = v(pos.x, math.min(truss.top, pos.y + vy * h), pos.z), v(0, vy, 0)
+			else
+				b.vel = v(0, 0, 0)
+				if mag > 0.07 then
+					b.truss = nil -- the move points away: it lets go, and falls from here
+				end
+			end
+		else
+			local x, z = pos.x + target.x * h, pos.z + target.z * h
+			local under = floorAt(b, x, z, truss.top, m.stepHeight + 0.01, 0.3)
+			if under and clearBody(b, x, under.position.y, z, true) then
+				b.pos, b.vel, b.floor = v(x, under.position.y, z), target, under.ref
+				b.grounded, b.truss = true, nil
+			elseif clearBody(b, x, truss.top, z, true) then
+				b.pos, b.vel = v(x, truss.top, z), target
+			else
+				b.vel = v(0, 0, 0)
+			end
+		end
+		if touchesHazard(b) then
+			b.health = 0
+		end
+		return
+	end
 	if b.grounded then
 		b.noClimb, b.missed = false, false
 		if mag <= 0.5 and mag > 0.07 then
@@ -221,6 +269,7 @@ local function step(b, cmd, h: number)
 					b.pos, b.floor, b.vel = v(x, under.position.y, z), under.ref, walk
 				else
 					b.vel = v(0, 0, 0)
+					grab(b, x, under.position.y, z, dir, mag)
 				end
 			else
 				-- no floor under the centre: it stands on to the frame's end, at this height (FakeBody.apply has
@@ -228,6 +277,7 @@ local function step(b, cmd, h: number)
 				-- held here too)
 				if not clearBody(b, x, pos.y, z, true) then
 					b.vel = v(0, 0, 0)
+					grab(b, x, pos.y, z, dir, mag)
 				else
 					b.pos, b.vel = v(x, pos.y, z), walk
 				end

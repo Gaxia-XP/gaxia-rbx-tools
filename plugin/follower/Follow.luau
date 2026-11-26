@@ -19,6 +19,9 @@
 -- frame short of that point, and one onto a floor close ahead leaves before the body is under it. In the air,
 -- steer at the speed that reaches the landing point in the planned time left, so a short jump brakes and a
 -- long one runs flat out; stand still for a frame after landing. A drop is the same without the jump.
+--
+-- A climb (a truss, F19): walk at the spot the climb ends on, through the truss. The Humanoid climbs while the
+-- truss is in its way and steps off at the top; the last studs are walked no faster than ends on that spot.
 -- How far past the edge the body is, is measured along the jump's line from the planner's edge point: beside
 -- that line at an edge that is not square to it, the real edge is nearer (design section 14, the review).
 --
@@ -74,7 +77,7 @@ export type Options = {
 }
 
 type Leg = { a: vector, dir: vector, len: number } -- flat
-type Phase = "walk" | "run" | "launch" | "air" | "settle" | "final"
+type Phase = "walk" | "run" | "launch" | "air" | "settle" | "climb" | "final"
 export type Follow = {
 	track: Track,
 	m: Mover,
@@ -218,6 +221,8 @@ local function enter(f: Follow)
 		f.phase = "walk"
 		f.legs = legsOf(s.points or {})
 		f.leg = 1
+	elseif s.kind == "climb" then
+		f.phase = "climb"
 	else
 		f.phase = "run"
 		f.airT, f.takeoff, f.miss, f.wasAir, f.pushed, f.walkedOff = 0, nil, nil, false, false, nil
@@ -598,6 +603,21 @@ local function atGoal(f: Follow, obs: Obs): boolean
 	return vector.magnitude(flat(goal) - flat(obs.pos)) <= f.opts.goalRadius and math.abs(obs.pos.y - goal.y) <= 6
 end
 
+-- A climb: walk at the spot it ends on. Below that spot's height the truss is in the way and the Humanoid
+-- climbs it (F19); at its height the rest is walked no faster than ends on the spot (a truss's top is 2 studs
+-- across). nil when it stands there.
+local function climb(f: Follow, s: Segment, obs: Obs): Cmd?
+	local to = s.to or obs.pos
+	local d = flat(to) - flat(obs.pos)
+	local dist = vector.magnitude(d)
+	local up = obs.pos.y >= to.y - 0.5
+	if up and obs.grounded and dist <= REACH + 0.15 then
+		return nil
+	end
+	local mag = if up then math.clamp(dist / (f.m.walkSpeed * f.worst), 0.05, 1) else 1
+	return { move = unit(d) * mag, jump = false }
+end
+
 -- All segments done: "reached" when standing at the goal. Until then walk to where the track ends (the spot
 -- the planner found at the goal), in steps no longer than what is left, and only from there to the goal's point.
 local function final(f: Follow, obs: Obs): Cmd
@@ -705,6 +725,12 @@ function Follow.step(f: Follow, obs: Obs, dt: number): Cmd
 			return if f.out then STILL else cmd
 		elseif f.phase == "walk" then
 			local cmd = walk(f, obs)
+			if cmd then
+				return cmd
+			end
+			finish(f, { segment = f.seg, move = s.move, result = "done", time = f.t - f.segT })
+		elseif f.phase == "climb" then
+			local cmd = climb(f, s, obs)
 			if cmd then
 				return cmd
 			end
