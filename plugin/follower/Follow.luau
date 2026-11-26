@@ -22,6 +22,10 @@
 --
 -- A climb (a truss, F19): walk at the spot the climb ends on, through the truss. The Humanoid climbs while the
 -- truss is in its way and steps off at the top; the last studs are walked no faster than ends on that spot.
+--
+-- A swim (Terrain water, F20): along its points like a walk, from the floor it leaves over the surface to the
+-- floor it gets out onto; the move steers the same in water. The move alone never gets out: while it swims
+-- within SWIM_JUMP studs of the end, a jump is commanded on every step.
 -- How far past the edge the body is, is measured along the jump's line from the planner's edge point: beside
 -- that line at an edge that is not square to it, the real edge is nearer (design section 14, the review).
 --
@@ -40,7 +44,8 @@ type Mover = Mover.Mover
 local Follow = {}
 
 -- pos: the point under the root's centre, at the feet. vel: the root's velocity.
-export type Obs = { pos: vector, vel: vector, grounded: boolean, health: number }
+-- swimming: the Humanoid's state is Swimming (it is not grounded then).
+export type Obs = { pos: vector, vel: vector, grounded: boolean, health: number, swimming: boolean? }
 -- move: flat, magnitude 0 to 1 (Humanoid:Move); jump: jump on this frame.
 export type Cmd = { move: vector, jump: boolean }
 export type Outcome = {
@@ -77,7 +82,7 @@ export type Options = {
 }
 
 type Leg = { a: vector, dir: vector, len: number } -- flat
-type Phase = "walk" | "run" | "launch" | "air" | "settle" | "climb" | "final"
+type Phase = "walk" | "run" | "launch" | "air" | "settle" | "climb" | "swim" | "final"
 export type Follow = {
 	track: Track,
 	m: Mover,
@@ -133,6 +138,8 @@ local GROUND_ACCEL = 500 -- studs/s^2: what the ground is taken to change the bo
 local EVEN_FRAMES = 8 -- the frames it takes to tell whether frames come evenly
 local EVEN = 1.6 -- they do when the long one among them is at most this many times their median
 local FRAME_CAP = 1 / 15 -- a frame moves the body for at most this long, however long it took (F18)
+local SWIM_JUMP = 3.5 -- a swimmer this near the spot it gets out onto jumps (F20: from 3 studs before the bank's face)
+local SWIM_DEEP = 8 -- a swimmer's feet are this far under the surface at most (F20: 4.1 swimming, 6.6 after a drop of 12)
 local STILL: Cmd = { move = vector.zero, jump = false }
 
 local function flat(p: vector): vector
@@ -223,6 +230,10 @@ local function enter(f: Follow)
 		f.leg = 1
 	elseif s.kind == "climb" then
 		f.phase = "climb"
+	elseif s.kind == "swim" then
+		f.phase = "swim"
+		f.legs = legsOf(s.points or {})
+		f.leg = 1
 	else
 		f.phase = "run"
 		f.airT, f.takeoff, f.miss, f.wasAir, f.pushed, f.walkedOff = 0, nil, nil, false, false, nil
@@ -618,6 +629,24 @@ local function climb(f: Follow, s: Segment, obs: Obs): Cmd?
 	return { move = unit(d) * mag, jump = false }
 end
 
+-- A swim: its points are followed as a walk's are. Near the spot it gets out onto, a jump on every step while
+-- it swims (F20). nil when it stands past the last point.
+local function swim(f: Follow, s: Segment, obs: Obs): Cmd?
+	local points = s.points or {}
+	local last = points[#points]
+	local cmd = walk(f, obs)
+	local move: vector
+	if cmd then
+		move = cmd.move
+	elseif obs.grounded or last == nil then
+		return nil
+	else
+		move = unit(flat(last) - flat(obs.pos))
+	end
+	local near = last ~= nil and vector.magnitude(flat(last) - flat(obs.pos)) <= SWIM_JUMP
+	return { move = move, jump = obs.swimming == true and near }
+end
+
 -- All segments done: "reached" when standing at the goal. Until then walk to where the track ends (the spot
 -- the planner found at the goal), in steps no longer than what is left, and only from there to the goal's point.
 local function final(f: Follow, obs: Obs): Cmd
@@ -652,6 +681,9 @@ local function lowest(f: Follow, obs_y: number): number
 	local from, to = s.from, s.to
 	if from and to then
 		low = math.min(low, from.y, to.y)
+	end
+	if low ~= math.huge and s.kind == "swim" then
+		low -= SWIM_DEEP
 	end
 	return if low == math.huge then obs_y else low
 end
@@ -725,6 +757,12 @@ function Follow.step(f: Follow, obs: Obs, dt: number): Cmd
 			return if f.out then STILL else cmd
 		elseif f.phase == "walk" then
 			local cmd = walk(f, obs)
+			if cmd then
+				return cmd
+			end
+			finish(f, { segment = f.seg, move = s.move, result = "done", time = f.t - f.segT })
+		elseif f.phase == "swim" then
+			local cmd = swim(f, s, obs)
 			if cmd then
 				return cmd
 			end

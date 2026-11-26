@@ -51,6 +51,12 @@
 --     stand there (the legs find it: measured at 1.52 after a climb). A body that comes down with its box on a floor's edge
 --     slides on over it while it is pushed that way (the engine gets over a wall to the rise + 1.8, F15; here
 --     the box has to clear the top, at 1.98);
+--   * water (F6, F20): in the air with its feet 2 studs under a water surface it swims: not standing, afloat
+--     with its feet 4.1 under the surface (it rises or sinks there at 8 studs/s), moving at 0.74 x WalkSpeed
+--     the way the move points. A solid in its way stops it. It gets out only with a jump: one commanded while a
+--     floor up to 6 studs over the surface lies a body's half width and three quarters of a stud ahead puts it
+--     on that floor; elsewhere a jump in the water does nothing. Not measured: how fast it turns and speeds up
+--     in water (here as on the ground), how deep it goes on the way in, the hop itself (here at once);
 --   * its facing follows a command over half magnitude, else its horizontal speed over 1 stud/s;
 --   * a ceiling stops its rise, bounces it down at 0.4 of the speed it hit with and leaves 0.125 of its
 --     horizontal speed (F12); a wall stops its horizontal move;
@@ -83,6 +89,7 @@ local CLIMB_THIN, CLIMB_WALL = 1.3, 2.75 -- a slab to this thick is climbed; fro
 local CLIMB_END = 0.6 -- the climb ends with the feet this far under the slab's bottom
 local CLIMB_SPEED, CLIMB_LEAVE, CLIMB_FASTEST = 0.7, 0.6, 8.5
 local TRUSS_SPEED = 0.7 -- x WalkSpeed: the rise on a truss (F5, F19)
+local SWIM_SPEED, SWIM_FEET, SWIM_IN, SWIM_FLOAT, SWIM_OUT, SWIM_DEEP = 0.74, 4.1, 2, 8, 6, 10 -- F20
 local CLIMB_SLIDE, CLIMB_GRACE = 3.5, 0.08 -- with no push it slides down this fast, for this long, and lets go (F14)
 local CATCH_REACH, CATCH_DOWN = 0.4, 2.0 -- a top this far ahead of the centre and over the feet takes the body up
 local LAND_REACH, LAND_DOWN = 0.85, 1.9 -- ... and this far when it comes at a run (F17)
@@ -120,6 +127,7 @@ function FakeBody.new(world, m, pos, seed)
 		floor = nil,
 		climb = nil, -- { top, bottom, thin, dir }: climbing an edge, or hanging on one
 		truss = nil, -- { top, dir }: climbing a truss it walked into (F19)
+		swim = nil, -- { surface }: swimming (F20)
 		noClimb = false, -- it let go of an edge: no new climb until it stands
 		missed = false, -- it came down short of a floor at a run: nothing takes it up onto one until it stands
 		climbs = 0,
@@ -140,7 +148,7 @@ function FakeBody.frame(b): number
 end
 
 function FakeBody.obs(b)
-	return { pos = b.pos, vel = b.vel, grounded = b.grounded or b.sinceTakeoff <= b.groundLag, health = b.health }
+	return { pos = b.pos, vel = b.vel, grounded = b.grounded or b.sinceTakeoff <= b.groundLag, health = b.health, swimming = b.swim ~= nil }
 end
 
 -- The path of the floor it stands on; nil in the air.
@@ -221,6 +229,34 @@ local function step(b, cmd, h: number)
 	end
 	local target = dir * (m.walkSpeed * mag)
 	local pos = b.pos
+	local swim = b.swim
+	if swim then
+		local hv = toward(v(b.vel.x, 0, b.vel.z), dir * (SWIM_SPEED * m.walkSpeed * mag), GROUND_ACCEL * h)
+		local x, z = pos.x + hv.x * h, pos.z + hv.z * h
+		local y = pos.y + math.clamp(swim.surface - SWIM_FEET - pos.y, -SWIM_FLOAT * h, SWIM_FLOAT * h)
+		if cmd.swimJump and mag > 0.07 then
+			-- out of the water: a floor ahead, up to SWIM_OUT over the surface, with room to stand on
+			local ax, az = pos.x + dir.x * (m.bodyWidth / 2 + 0.75), pos.z + dir.z * (m.bodyWidth / 2 + 0.75)
+			local bank = floorAt(b, ax, az, swim.surface, SWIM_OUT + 0.01, 0.5)
+			if bank and clearBody(b, ax, bank.position.y, az) then
+				b.pos, b.vel, b.floor = v(ax, bank.position.y, az), v(0, 0, 0), bank.ref
+				b.grounded, b.swim = true, nil
+				return
+			end
+		end
+		if not clearBody(b, x, y, z) then
+			x, z, hv = pos.x, pos.z, v(0, 0, 0)
+		end
+		b.pos, b.vel = v(x, y, z), hv
+		local wet = b.world:castDown(v(x, swim.surface + 0.5, z), 1)
+		if not (wet and wet.water) then
+			b.swim = nil -- no water here any more: it falls, or lands, from where it is
+		end
+		if touchesHazard(b) then
+			b.health = 0
+		end
+		return
+	end
 	local truss = b.truss
 	if truss then
 		if pos.y < truss.top - 1e-6 then
@@ -289,6 +325,13 @@ local function step(b, cmd, h: number)
 		end
 	end
 	-- in the air
+	local wet = b.world:castDown(v(pos.x, pos.y + SWIM_DEEP, pos.z), SWIM_DEEP)
+	if wet and wet.water and pos.y <= wet.position.y - SWIM_IN then
+		b.swim = { surface = wet.position.y }
+		b.vel = v(b.vel.x, 0, b.vel.z)
+		b.climb = nil
+		return
+	end
 	local hv = v(b.vel.x, 0, b.vel.z)
 	if mag <= 0.5 and vector.magnitude(hv) > 1 then
 		b.facing = hv / vector.magnitude(hv)
@@ -434,7 +477,7 @@ function FakeBody.apply(b, cmd, dt: number)
 		b.lostJumps += 1
 	end
 	b.pending = false
-	if cmd.jump then
+	if cmd.jump and b.swim == nil then
 		if not b.grounded or jumpNow then
 			b.airJumps += 1
 		elseif b.lag > 0 then
@@ -455,7 +498,7 @@ function FakeBody.apply(b, cmd, dt: number)
 	while t < dt - 1e-9 do
 		local h = math.min(SUB, dt - t)
 		t += h
-		step(b, { move = cmd.move, jump = first and jumpNow }, h)
+		step(b, { move = cmd.move, jump = first and jumpNow, swimJump = cmd.jump and b.swim ~= nil }, h)
 		first = false
 	end
 end

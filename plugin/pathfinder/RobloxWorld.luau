@@ -157,7 +157,9 @@ function RobloxWorld.new(opts: Options): World
 				-- an upright truss turned by right angles is climbed (Climb); any other is only listed
 				local up, look = d.CFrame.UpVector, d.CFrame.LookVector
 				local alongZ = math.abs(look.Z) > 0.999
-				if d.CanCollide and math.abs(up.Y) > 0.999 and (alongZ or math.abs(look.X) > 0.999) then
+				if not d.CanCollide then
+					addItem(d, d.Position :: any, "climbing a truss with collisions off")
+				elseif math.abs(up.Y) > 0.999 and (alongZ or math.abs(look.X) > 0.999) then
 					local half = (if alongZ then d.Size else Vector3.new(d.Size.Z, d.Size.Y, d.Size.X)) / 2
 					table.insert(climbables, { ref = d, min = (d.Position - half) :: any, max = (d.Position + half) :: any })
 				else

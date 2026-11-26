@@ -20,10 +20,10 @@ type Why = Arc.Why
 local Route = {}
 
 export type Move = {
-	kind: "walk" | "jump" | "drop" | "climb",
+	kind: "walk" | "jump" | "drop" | "climb" | "swim",
 	from: string,
 	to: string,
-	studs: number, -- walked distance, the gap edge to edge, or the height climbed
+	studs: number, -- walked or swum distance, the gap edge to edge, or the height climbed
 	on: string?, -- a climb: the truss climbed
 	dh: number?,
 	percent: number?,
@@ -37,9 +37,10 @@ export type Move = {
 }
 -- The plan's geometry for a follower: one segment per move, in order.
 export type Segment = {
-	kind: "walk" | "jump" | "drop" | "climb",
+	kind: "walk" | "jump" | "drop" | "climb" | "swim",
 	move: number, -- the index of this segment's move in Result.moves
-	points: { vector }?, -- walk: the spots walked, in order, at floor height
+	points: { vector }?, -- walk: the spots walked, in order, at floor height; swim: the same, on the surface
+	-- between the floor it leaves and the floor it gets out onto
 	from: vector?, -- jump, drop: the take-off point (the body's centre, at floor height); climb: the foot
 	to: vector?, -- the landing point; climb: the spot it ends on, behind or on top of the truss
 	edge: vector?, -- the point on the take-off floor's edge the jump leaves from
@@ -118,16 +119,16 @@ function Route.moves(
 			table.insert(leaves, Route.name(world, b.ref))
 		end
 		wasOff = off
-		if e.kind == "walk" then
+		if e.kind == "walk" or e.kind == "swim" then
 			local dx, dz = b.pos.x - a.pos.x, b.pos.z - a.pos.z
 			local d = math.sqrt(dx * dx + dz * dz)
-			if run and walked and (run.off_course == true) == off then
+			if run and walked and run.kind == e.kind and (run.off_course == true) == off then
 				run.to = Route.name(world, b.ref)
 				run.studs += d
 				table.insert(walked, b.pos)
 			else
 				local walk: Move = {
-					kind = "walk",
+					kind = e.kind,
 					from = Route.name(world, a.ref),
 					to = Route.name(world, b.ref),
 					studs = d,
@@ -137,7 +138,7 @@ function Route.moves(
 				table.insert(moves, walk)
 				local points = { a.pos, b.pos }
 				walked = points
-				table.insert(track, { kind = "walk", move = #moves, points = points })
+				table.insert(track, { kind = e.kind, move = #moves, points = points })
 			end
 		elseif e.kind == "climb" then
 			run = nil
@@ -310,15 +311,18 @@ function Route.summary(r: Result): string
 	end
 	local s
 	if r.reachable then
-		local jumps, climbs = 0, 0
+		local jumps, climbs, swims = 0, 0, 0
 		for _, mv in r.moves do
 			if mv.kind == "jump" then
 				jumps += 1
 			elseif mv.kind == "climb" then
 				climbs += 1
+			elseif mv.kind == "swim" then
+				swims += 1
 			end
 		end
 		local also = if climbs == 0 then "" elseif climbs == 1 then ", 1 climb" else string.format(", %d climbs", climbs)
+		also ..= if swims == 0 then "" elseif swims == 1 then ", 1 swim" else string.format(", %d swims", swims)
 		local hm = r.hardest
 		if jumps == 0 or hm == nil then
 			s = string.format("Reachable (plan only): %d moves, no jumps%s.", #r.moves, also)

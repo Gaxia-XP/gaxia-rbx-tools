@@ -21,7 +21,8 @@ local Climb = {}
 
 Climb.NEAR = 1.75 -- Climbing begins with the centre this far before a face, or nearer (F19: 0.7 to 1.7)
 Climb.OVER = 2 -- a floor this far over the climbable's top is still stepped onto (F19: 2, not 3)
-Climb.BEHIND = 2.5 -- ... when its spot lies this near the climbable, flat (F19: a gap of 2 behind it was crossed)
+Climb.BEHIND = 1.25 -- ... when its spot lies this near the climbable, flat: a floor that begins at the truss. (F19
+-- crossed a gap of 2 behind it too, by a hop: that is planned as a jump from the truss's top)
 Climb.FOOT = 2 -- the climbable's foot may hang this far over the floor (a pick: a first rung 2.5 up was climbed, F5)
 
 function Climb.speed(m: Mover): number
@@ -63,7 +64,9 @@ function Climb.near(world: World, m: Mover, p: vector): { Climbable }
 	return out
 end
 
--- The climbs from a spot (cached like its jumps): verified edges, the nearest spot of each region at a truss's top.
+-- The climbs from a spot (cached like its jumps): verified edges to the nearest spot of each region at a truss's
+-- top, on the course and off it apart (the truss's own top may lie off the course when the floor behind it
+-- does not). The search prices them; a top that can be walked to as well is still offered.
 function Climb.from(g: Graph.Graph, world: World, id: number): { Edge }
 	local cached = g.climbs[id]
 	if cached then
@@ -73,8 +76,10 @@ function Climb.from(g: Graph.Graph, world: World, id: number): { Edge }
 	g.climbs[id] = out
 	local scan, m = g.scan, g.m
 	local a = scan.spots[id]
+	if a.water then
+		return out -- a truss is not climbed out of the water (not measured)
+	end
 	local cell = scan.area.cell
-	local home = Graph.region(g, id)
 	local body = vector.create(m.bodyWidth, m.bodyHeight - m.bodyBottom, m.bodyWidth)
 	for _, c in Climb.near(world, m, a.pos) do
 		-- where the body climbs: in front of the face, half its width (and a little) out from the footprint
@@ -82,7 +87,7 @@ function Climb.from(g: Graph.Graph, world: World, id: number): { Edge }
 		local d = away(c, a.pos)
 		local out1 = vector.create((a.pos.x - fx) / d, 0, (a.pos.z - fz) / d)
 		local stand = vector.create(fx, a.pos.y, fz) + out1 * (m.bodyWidth / 2 + 0.1)
-		local found: { [number]: { id: number, dist: number } } = {} -- by region
+		local found: { [number]: { id: number, dist: number } } = {} -- by region, and on the course or off it
 		local c0, c1 = math.floor((c.min.x - Climb.BEHIND) / cell), math.floor((c.max.x + Climb.BEHIND) / cell)
 		local r0, r1 = math.floor((c.min.z - Climb.BEHIND) / cell), math.floor((c.max.z + Climb.BEHIND) / cell)
 		for col = c0, c1 do
@@ -91,18 +96,18 @@ function Climb.from(g: Graph.Graph, world: World, id: number): { Edge }
 				for _, j in column or ({} :: { number }) do
 					local b = scan.spots[j]
 					local dh = b.pos.y - a.pos.y
-					local region = Graph.region(g, j)
+					local key = Graph.region(g, j) * 2 + (if b.course then 1 else 0)
 					local dist = away(c, b.pos)
 					if
 						dh > m.stepHeight
+						and not b.water
 						and b.pos.y >= c.max.y - 0.3
 						and b.pos.y <= c.max.y + Climb.OVER + 0.05
 						and dist <= Climb.BEHIND
-						and region ~= home
-						and (found[region] == nil or dist < found[region].dist)
+						and (found[key] == nil or dist < found[key].dist)
 						and through(c, a.pos, b.pos)
 					then
-						found[region] = { id = j, dist = dist }
+						found[key] = { id = j, dist = dist }
 					end
 				end
 			end

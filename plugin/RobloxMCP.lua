@@ -3227,7 +3227,8 @@ local Climb = {}
 
 Climb.NEAR = 1.75 -- Climbing begins with the centre this far before a face, or nearer (F19: 0.7 to 1.7)
 Climb.OVER = 2 -- a floor this far over the climbable's top is still stepped onto (F19: 2, not 3)
-Climb.BEHIND = 2.5 -- ... when its spot lies this near the climbable, flat (F19: a gap of 2 behind it was crossed)
+Climb.BEHIND = 1.25 -- ... when its spot lies this near the climbable, flat: a floor that begins at the truss. (F19
+-- crossed a gap of 2 behind it too, by a hop: that is planned as a jump from the truss's top)
 Climb.FOOT = 2 -- the climbable's foot may hang this far over the floor (a pick: a first rung 2.5 up was climbed, F5)
 
 function Climb.speed(m: Mover): number
@@ -3269,7 +3270,9 @@ function Climb.near(world: World, m: Mover, p: vector): { Climbable }
 	return out
 end
 
--- The climbs from a spot (cached like its jumps): verified edges, the nearest spot of each region at a truss's top.
+-- The climbs from a spot (cached like its jumps): verified edges to the nearest spot of each region at a truss's
+-- top, on the course and off it apart (the truss's own top may lie off the course when the floor behind it
+-- does not). The search prices them; a top that can be walked to as well is still offered.
 function Climb.from(g: Graph.Graph, world: World, id: number): { Edge }
 	local cached = g.climbs[id]
 	if cached then
@@ -3279,8 +3282,10 @@ function Climb.from(g: Graph.Graph, world: World, id: number): { Edge }
 	g.climbs[id] = out
 	local scan, m = g.scan, g.m
 	local a = scan.spots[id]
+	if a.water then
+		return out -- a truss is not climbed out of the water (not measured)
+	end
 	local cell = scan.area.cell
-	local home = Graph.region(g, id)
 	local body = vector.create(m.bodyWidth, m.bodyHeight - m.bodyBottom, m.bodyWidth)
 	for _, c in Climb.near(world, m, a.pos) do
 		-- where the body climbs: in front of the face, half its width (and a little) out from the footprint
@@ -3288,7 +3293,7 @@ function Climb.from(g: Graph.Graph, world: World, id: number): { Edge }
 		local d = away(c, a.pos)
 		local out1 = vector.create((a.pos.x - fx) / d, 0, (a.pos.z - fz) / d)
 		local stand = vector.create(fx, a.pos.y, fz) + out1 * (m.bodyWidth / 2 + 0.1)
-		local found: { [number]: { id: number, dist: number } } = {} -- by region
+		local found: { [number]: { id: number, dist: number } } = {} -- by region, and on the course or off it
 		local c0, c1 = math.floor((c.min.x - Climb.BEHIND) / cell), math.floor((c.max.x + Climb.BEHIND) / cell)
 		local r0, r1 = math.floor((c.min.z - Climb.BEHIND) / cell), math.floor((c.max.z + Climb.BEHIND) / cell)
 		for col = c0, c1 do
@@ -3297,18 +3302,18 @@ function Climb.from(g: Graph.Graph, world: World, id: number): { Edge }
 				for _, j in column or ({} :: { number }) do
 					local b = scan.spots[j]
 					local dh = b.pos.y - a.pos.y
-					local region = Graph.region(g, j)
+					local key = Graph.region(g, j) * 2 + (if b.course then 1 else 0)
 					local dist = away(c, b.pos)
 					if
 						dh > m.stepHeight
+						and not b.water
 						and b.pos.y >= c.max.y - 0.3
 						and b.pos.y <= c.max.y + Climb.OVER + 0.05
 						and dist <= Climb.BEHIND
-						and region ~= home
-						and (found[region] == nil or dist < found[region].dist)
+						and (found[key] == nil or dist < found[key].dist)
 						and through(c, a.pos, b.pos)
 					then
-						found[region] = { id = j, dist = dist }
+						found[key] = { id = j, dist = dist }
 					end
 				end
 			end
@@ -3545,7 +3550,7 @@ type Spot = Surfaces.Spot
 
 local Graph = {}
 
-export type EdgeKind = "walk" | "jump" | "drop" | "climb"
+export type EdgeKind = "walk" | "jump" | "drop" | "climb" | "swim"
 export type Edge = {
 	from: number,
 	to: number,
@@ -3585,6 +3590,9 @@ export type Graph = {
 
 Graph.JUMP_SETUP = 0.3 -- seconds added to a jump's cost for lining up the take-off
 Graph.MAX_DROP = 60
+Graph.SWIM = 0.74 -- x WalkSpeed: the speed on the water's surface (F20: 0.73 to 0.75 at WalkSpeed 10 to 32)
+Graph.SWIM_OUT = 5 -- a floor this far over the surface is got onto with a jump (F20: 6 was; 5 is the pick)
+Graph.SWIM_HOP = 1 -- seconds added for getting out (F20: about a second from the face to standing)
 local NEAREST_PER_REGION = 3
 
 -- The 8 neighbouring columns, around the circle: the opposite of direction d is ((d + 3) % 8) + 1.
@@ -3633,10 +3641,11 @@ local function walkable(m: Mover, a: Spot, b: Spot, d: number): boolean
 	return math.abs(b.pos.y - a.pos.y) <= m.stepHeight + d * slope
 end
 
-local function link(g: Graph, i: number, j: number, d: number, dist: number)
-	local cost = dist / g.m.walkSpeed
-	table.insert(g.walk[i], { from = i, to = j, kind = "walk", cost = cost, verified = true })
-	table.insert(g.walk[j], { from = j, to = i, kind = "walk", cost = cost, verified = true })
+local function link(g: Graph, i: number, j: number, d: number, dist: number, swim: boolean?)
+	local cost = dist / (g.m.walkSpeed * (if swim then Graph.SWIM else 1))
+	local kind: EdgeKind = if swim then "swim" else "walk"
+	table.insert(g.walk[i], { from = i, to = j, kind = kind, cost = cost, verified = true })
+	table.insert(g.walk[j], { from = j, to = i, kind = kind, cost = cost, verified = true })
 	g.dirs[i] = bit32.bor(g.dirs[i], bit32.lshift(1, d - 1))
 	g.dirs[j] = bit32.bor(g.dirs[j], bit32.lshift(1, (d + 3) % 8))
 	local ri, rj = Graph.region(g, i), Graph.region(g, j)
@@ -3646,6 +3655,30 @@ local function link(g: Graph, i: number, j: number, d: number, dist: number)
 		else
 			g.parent[ri] = rj
 		end
+	end
+end
+
+-- Water beside a floor (F20), i a water spot and j a floor spot or the other way round: into the water off a
+-- floor at or over the surface, and out of it onto a floor up to SWIM_OUT over the surface. The two stay
+-- apart as regions and neither counts as the other's neighbour, so floors over water are still jumped between.
+local function shore(g: Graph, i: number, j: number, dist: number)
+	local spots = g.scan.spots
+	local wet, dry = i, j
+	if spots[j].water then
+		wet, dry = j, i
+	end
+	local up = spots[dry].pos.y - spots[wet].pos.y
+	if up < -0.5 then
+		return
+	end
+	local m = g.m
+	if up <= Graph.MAX_DROP then
+		local fall = math.sqrt(2 * math.max(up, 0) / m.gravity)
+		table.insert(g.walk[dry], { from = dry, to = wet, kind = "swim", cost = dist / m.walkSpeed + fall, verified = true })
+	end
+	if up <= Graph.SWIM_OUT then
+		local cost = dist / (m.walkSpeed * Graph.SWIM) + Graph.SWIM_HOP
+		table.insert(g.walk[wet], { from = wet, to = dry, kind = "swim", cost = cost, verified = true, dh = up })
 	end
 end
 
@@ -3673,7 +3706,14 @@ function Graph.grow(g: Graph, ids: { number })
 					if not isNew[j] or j < i then
 						local sj = scan.spots[j]
 						local dist = flatDistance(si, sj)
-						if walkable(m, si, sj, dist) then
+						if si.water or sj.water then
+							if not (si.water and sj.water) then
+								shore(g, i, j, dist)
+							elseif math.abs(sj.pos.y - si.pos.y) <= 0.5 then
+								link(g, i, j, d, dist, true)
+								touched[j] = true
+							end
+						elseif walkable(m, si, sj, dist) then
 							link(g, i, j, d, dist)
 							touched[j] = true
 						else
@@ -3728,11 +3768,12 @@ function Graph.jumpsFrom(g: Graph, id: number): { Edge }
 	end
 	local out: { Edge } = {}
 	g.jumps[id] = out
-	if not g.border[id] then
-		return out
-	end
 	local scan, m = g.scan, g.m
 	local a = scan.spots[id]
+	-- no jump is taken from the water, and none is planned into it
+	if not g.border[id] or a.water then
+		return out
+	end
 	local home = Graph.region(g, id)
 	-- up to the highest ledge of any shape (a thin slab's climb, F15): Arc reads the shape
 	local maxRise = Physics.maxRise(m)
@@ -3747,7 +3788,7 @@ function Graph.jumpsFrom(g: Graph, id: number): { Edge }
 			if column then
 				for _, j in column do
 					local r = Graph.region(g, j)
-					if r ~= home then
+					if r ~= home and not scan.spots[j].water then
 						local b = scan.spots[j]
 						local dh = b.pos.y - a.pos.y
 						if dh >= -Graph.MAX_DROP and dh <= maxRise then
@@ -4304,9 +4345,6 @@ local function attempt(
 			table.insert(hazards, { floor = Route.name(world, hp.floor), hazard = Route.name(world, hp.hazard) })
 		end
 		local unjudged = table.clone(world:unjudged(s.area.min, s.area.max))
-		if #s.water > 0 then
-			table.insert(unjudged, "Terrain water (swimming isn't planned yet)")
-		end
 		local a = s.area
 		return {
 			reachable = reachable,
@@ -4560,7 +4598,8 @@ local function attempt(
 			-- a climb ends higher than the scan around its foot reaches: scan around the truss's top too
 			for _, c in Climb.near(world, m, p) do
 				local top = vector.create((c.min.x + c.max.x) / 2, c.max.y, (c.min.z + c.max.z) / 2)
-				did = scanAround(top, Climb.BEHIND + 2 + vector.magnitude(c.max - c.min) / 2) or did
+				local across = vector.magnitude(vector.create(c.max.x - c.min.x, 0, c.max.z - c.min.z))
+				did = scanAround(top, Climb.BEHIND + 2 + across / 2) or did
 			end
 			return did
 		end,
@@ -5185,7 +5224,9 @@ function RobloxWorld.new(opts: Options): World
 				-- an upright truss turned by right angles is climbed (Climb); any other is only listed
 				local up, look = d.CFrame.UpVector, d.CFrame.LookVector
 				local alongZ = math.abs(look.Z) > 0.999
-				if d.CanCollide and math.abs(up.Y) > 0.999 and (alongZ or math.abs(look.X) > 0.999) then
+				if not d.CanCollide then
+					addItem(d, d.Position :: any, "climbing a truss with collisions off")
+				elseif math.abs(up.Y) > 0.999 and (alongZ or math.abs(look.X) > 0.999) then
 					local half = (if alongZ then d.Size else Vector3.new(d.Size.Z, d.Size.Y, d.Size.X)) / 2
 					table.insert(climbables, { ref = d, min = (d.Position - half) :: any, max = (d.Position + half) :: any })
 				else
@@ -5456,10 +5497,10 @@ type Why = Arc.Why
 local Route = {}
 
 export type Move = {
-	kind: "walk" | "jump" | "drop" | "climb",
+	kind: "walk" | "jump" | "drop" | "climb" | "swim",
 	from: string,
 	to: string,
-	studs: number, -- walked distance, the gap edge to edge, or the height climbed
+	studs: number, -- walked or swum distance, the gap edge to edge, or the height climbed
 	on: string?, -- a climb: the truss climbed
 	dh: number?,
 	percent: number?,
@@ -5473,9 +5514,10 @@ export type Move = {
 }
 -- The plan's geometry for a follower: one segment per move, in order.
 export type Segment = {
-	kind: "walk" | "jump" | "drop" | "climb",
+	kind: "walk" | "jump" | "drop" | "climb" | "swim",
 	move: number, -- the index of this segment's move in Result.moves
-	points: { vector }?, -- walk: the spots walked, in order, at floor height
+	points: { vector }?, -- walk: the spots walked, in order, at floor height; swim: the same, on the surface
+	-- between the floor it leaves and the floor it gets out onto
 	from: vector?, -- jump, drop: the take-off point (the body's centre, at floor height); climb: the foot
 	to: vector?, -- the landing point; climb: the spot it ends on, behind or on top of the truss
 	edge: vector?, -- the point on the take-off floor's edge the jump leaves from
@@ -5554,16 +5596,16 @@ function Route.moves(
 			table.insert(leaves, Route.name(world, b.ref))
 		end
 		wasOff = off
-		if e.kind == "walk" then
+		if e.kind == "walk" or e.kind == "swim" then
 			local dx, dz = b.pos.x - a.pos.x, b.pos.z - a.pos.z
 			local d = math.sqrt(dx * dx + dz * dz)
-			if run and walked and (run.off_course == true) == off then
+			if run and walked and run.kind == e.kind and (run.off_course == true) == off then
 				run.to = Route.name(world, b.ref)
 				run.studs += d
 				table.insert(walked, b.pos)
 			else
 				local walk: Move = {
-					kind = "walk",
+					kind = e.kind,
 					from = Route.name(world, a.ref),
 					to = Route.name(world, b.ref),
 					studs = d,
@@ -5573,7 +5615,7 @@ function Route.moves(
 				table.insert(moves, walk)
 				local points = { a.pos, b.pos }
 				walked = points
-				table.insert(track, { kind = "walk", move = #moves, points = points })
+				table.insert(track, { kind = e.kind, move = #moves, points = points })
 			end
 		elseif e.kind == "climb" then
 			run = nil
@@ -5746,15 +5788,18 @@ function Route.summary(r: Result): string
 	end
 	local s
 	if r.reachable then
-		local jumps, climbs = 0, 0
+		local jumps, climbs, swims = 0, 0, 0
 		for _, mv in r.moves do
 			if mv.kind == "jump" then
 				jumps += 1
 			elseif mv.kind == "climb" then
 				climbs += 1
+			elseif mv.kind == "swim" then
+				swims += 1
 			end
 		end
 		local also = if climbs == 0 then "" elseif climbs == 1 then ", 1 climb" else string.format(", %d climbs", climbs)
+		also ..= if swims == 0 then "" elseif swims == 1 then ", 1 swim" else string.format(", %d swims", swims)
 		local hm = r.hardest
 		if jumps == 0 or hm == nil then
 			s = string.format("Reachable (plan only): %d moves, no jumps%s.", #r.moves, also)
@@ -6054,7 +6099,16 @@ type Mover = Mover.Mover
 local Surfaces = {}
 
 export type Area = { min: vector, max: vector, cell: number }
-export type Spot = { id: number, pos: vector, normal: vector, ref: Ref, col: number, row: number, course: boolean }
+export type Spot = {
+	id: number,
+	pos: vector,
+	normal: vector,
+	ref: Ref,
+	col: number,
+	row: number,
+	course: boolean,
+	water: boolean?, -- a spot on water: swum, not stood on (the surface point)
+}
 export type Scan = {
 	area: Area, -- the bounding box of everything scanned
 	spots: { Spot },
@@ -6175,6 +6229,32 @@ function Surfaces.scan(
 		return id
 	end
 
+	-- Water hit at (x, z): a spot on its surface to swim at (F20: the body swims with its feet about 4 studs
+	-- under the surface and its head just over it), unless a kill part touches that body or a solid stands in the
+	-- water there. Only the column's middle is tried for solids: the water against a bank's face is where the
+	-- body gets in and out, though its centre never comes that near.
+	local swimSize = vector.create(m.bodyWidth, 5, m.bodyWidth)
+	local swimCore = vector.create(0.5, 5, 0.5)
+	local function waterAt(hit: World.Hit, col: number, row: number): number?
+		local body = hit.position - vector.create(0, 1.5, 0)
+		if world:hazardAt(body, swimSize) ~= nil or world:clear(body, swimCore) ~= nil then
+			return nil
+		end
+		local id = #scan.spots + 1
+		scan.spots[id] = {
+			id = id,
+			pos = hit.position,
+			normal = vector.create(0, 1, 0),
+			ref = hit.ref,
+			col = col,
+			row = row,
+			course = isCourse(hit.ref),
+			water = true,
+		}
+		table.insert(added, id)
+		return id
+	end
+
 	-- Cast one column from `top` down to `bottom`: the new spot ids (top first), and whether water ended it.
 	local function castSlice(x: number, z: number, col: number, row: number, top: number, bottom: number): ({ number }, boolean)
 		local ids = {}
@@ -6190,6 +6270,10 @@ function Surfaces.scan(
 			end
 			if hit.water then
 				table.insert(scan.water, hit.position)
+				local id = if keep and not keep(hit.ref) then nil else waterAt(hit, col, row)
+				if id then
+					table.insert(ids, id)
+				end
 				return ids, true
 			end
 			if keep and hit.normal.y >= walkable and not keep(hit.ref) then
@@ -6542,6 +6626,7 @@ local function one(pkg: Instance, run: any, index: number): { [string]: any }
 				-- FloorMaterial lags a take-off by a frame or two; the state doesn't
 				grounded = humanoid.FloorMaterial ~= Enum.Material.Air and state ~= Enum.HumanoidStateType.Jumping and state ~= Enum.HumanoidStateType.Freefall,
 				health = if alive then humanoid.Health else 0,
+				swimming = state == Enum.HumanoidStateType.Swimming,
 			}
 			local cmd = Follow.step(follow, obs, dt)
 			if Follow.outcome(follow) or not alive then
@@ -6640,6 +6725,10 @@ return Client
 --
 -- A climb (a truss, F19): walk at the spot the climb ends on, through the truss. The Humanoid climbs while the
 -- truss is in its way and steps off at the top; the last studs are walked no faster than ends on that spot.
+--
+-- A swim (Terrain water, F20): along its points like a walk, from the floor it leaves over the surface to the
+-- floor it gets out onto; the move steers the same in water. The move alone never gets out: while it swims
+-- within SWIM_JUMP studs of the end, a jump is commanded on every step.
 -- How far past the edge the body is, is measured along the jump's line from the planner's edge point: beside
 -- that line at an edge that is not square to it, the real edge is nearer (design section 14, the review).
 --
@@ -6658,7 +6747,8 @@ type Mover = Mover.Mover
 local Follow = {}
 
 -- pos: the point under the root's centre, at the feet. vel: the root's velocity.
-export type Obs = { pos: vector, vel: vector, grounded: boolean, health: number }
+-- swimming: the Humanoid's state is Swimming (it is not grounded then).
+export type Obs = { pos: vector, vel: vector, grounded: boolean, health: number, swimming: boolean? }
 -- move: flat, magnitude 0 to 1 (Humanoid:Move); jump: jump on this frame.
 export type Cmd = { move: vector, jump: boolean }
 export type Outcome = {
@@ -6695,7 +6785,7 @@ export type Options = {
 }
 
 type Leg = { a: vector, dir: vector, len: number } -- flat
-type Phase = "walk" | "run" | "launch" | "air" | "settle" | "climb" | "final"
+type Phase = "walk" | "run" | "launch" | "air" | "settle" | "climb" | "swim" | "final"
 export type Follow = {
 	track: Track,
 	m: Mover,
@@ -6751,6 +6841,8 @@ local GROUND_ACCEL = 500 -- studs/s^2: what the ground is taken to change the bo
 local EVEN_FRAMES = 8 -- the frames it takes to tell whether frames come evenly
 local EVEN = 1.6 -- they do when the long one among them is at most this many times their median
 local FRAME_CAP = 1 / 15 -- a frame moves the body for at most this long, however long it took (F18)
+local SWIM_JUMP = 3.5 -- a swimmer this near the spot it gets out onto jumps (F20: from 3 studs before the bank's face)
+local SWIM_DEEP = 8 -- a swimmer's feet are this far under the surface at most (F20: 4.1 swimming, 6.6 after a drop of 12)
 local STILL: Cmd = { move = vector.zero, jump = false }
 
 local function flat(p: vector): vector
@@ -6841,6 +6933,10 @@ local function enter(f: Follow)
 		f.leg = 1
 	elseif s.kind == "climb" then
 		f.phase = "climb"
+	elseif s.kind == "swim" then
+		f.phase = "swim"
+		f.legs = legsOf(s.points or {})
+		f.leg = 1
 	else
 		f.phase = "run"
 		f.airT, f.takeoff, f.miss, f.wasAir, f.pushed, f.walkedOff = 0, nil, nil, false, false, nil
@@ -7236,6 +7332,24 @@ local function climb(f: Follow, s: Segment, obs: Obs): Cmd?
 	return { move = unit(d) * mag, jump = false }
 end
 
+-- A swim: its points are followed as a walk's are. Near the spot it gets out onto, a jump on every step while
+-- it swims (F20). nil when it stands past the last point.
+local function swim(f: Follow, s: Segment, obs: Obs): Cmd?
+	local points = s.points or {}
+	local last = points[#points]
+	local cmd = walk(f, obs)
+	local move: vector
+	if cmd then
+		move = cmd.move
+	elseif obs.grounded or last == nil then
+		return nil
+	else
+		move = unit(flat(last) - flat(obs.pos))
+	end
+	local near = last ~= nil and vector.magnitude(flat(last) - flat(obs.pos)) <= SWIM_JUMP
+	return { move = move, jump = obs.swimming == true and near }
+end
+
 -- All segments done: "reached" when standing at the goal. Until then walk to where the track ends (the spot
 -- the planner found at the goal), in steps no longer than what is left, and only from there to the goal's point.
 local function final(f: Follow, obs: Obs): Cmd
@@ -7270,6 +7384,9 @@ local function lowest(f: Follow, obs_y: number): number
 	local from, to = s.from, s.to
 	if from and to then
 		low = math.min(low, from.y, to.y)
+	end
+	if low ~= math.huge and s.kind == "swim" then
+		low -= SWIM_DEEP
 	end
 	return if low == math.huge then obs_y else low
 end
@@ -7343,6 +7460,12 @@ function Follow.step(f: Follow, obs: Obs, dt: number): Cmd
 			return if f.out then STILL else cmd
 		elseif f.phase == "walk" then
 			local cmd = walk(f, obs)
+			if cmd then
+				return cmd
+			end
+			finish(f, { segment = f.seg, move = s.move, result = "done", time = f.t - f.segT })
+		elseif f.phase == "swim" then
+			local cmd = swim(f, s, obs)
 			if cmd then
 				return cmd
 			end
@@ -7489,6 +7612,8 @@ end
 local function named(mv: Route.Move): string
 	if mv.kind == "walk" then
 		return string.format("%s -> %s (walk)", mv.from, mv.to)
+	elseif mv.kind == "swim" then
+		return string.format("%s -> %s (swim, %.1f studs)", mv.from, mv.to, mv.studs)
 	elseif mv.kind == "climb" then
 		return string.format("%s -> %s (climb, %.1f studs up %s)", mv.from, mv.to, mv.studs, mv.on or "a truss")
 	end
@@ -7497,15 +7622,18 @@ end
 
 -- What the plan said of the route: its moves, its jumps, the hardest one.
 local function routeText(plan: Route.Result): string
-	local jumps, climbs = 0, 0
+	local jumps, climbs, swims = 0, 0, 0
 	for _, mv in plan.moves do
 		if mv.kind == "jump" then
 			jumps += 1
 		elseif mv.kind == "climb" then
 			climbs += 1
+		elseif mv.kind == "swim" then
+			swims += 1
 		end
 	end
 	local also = if climbs == 0 then "" elseif climbs == 1 then ", 1 climb" else string.format(", %d climbs", climbs)
+	also ..= if swims == 0 then "" elseif swims == 1 then ", 1 swim" else string.format(", %d swims", swims)
 	local hm = plan.hardest
 	if jumps == 0 or hm == nil then
 		return string.format("%d moves, no jumps%s", #plan.moves, also)

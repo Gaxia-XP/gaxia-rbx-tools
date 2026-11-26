@@ -126,6 +126,40 @@ do
 	check("a truss whose foot hangs 4 over the floor is not climbed from it", not r.reachable, r.summary)
 end
 
+-- (the review) a truss that is not part of the course: the climb ends on the course's floor, and the route
+-- does not say it left the course
+do
+	local w, _, B = course(12, nil, function(w)
+		w:add({ path = "Workspace.Props.T", center = v(5, 6.5, 0), size = v(2, 12, 2), truss = true })
+	end)
+	local r = plan(w, v(-3, 0.5, 0), B)
+	local c = moveOf(r, "climb")
+	check("a truss outside the course's folder: climbed onto the course's floor, on the course", r.reachable and c ~= nil and c.to == "Obby.B" and #r.off_course == 0, `{kinds(r)}; {c and c.to}; {r.summary}`)
+end
+
+-- (the review) stairs off the course join the two floors: the climb is still the course's way
+do
+	local w, _, B = course(12, 12, function(w)
+		for i = 1, 6 do
+			w:add({ path = "Workspace.Lobby.S" .. i, center = v(2 * i - 1, 2 * i, 8), size = v(2, 1, 4) })
+		end
+	end)
+	local r = plan(w, v(-3, 0.5, 0), B)
+	check("stairs off the course beside the truss: the route climbs and stays on the course", r.reachable and moveOf(r, "climb") ~= nil and #r.off_course == 0, `{kinds(r)}; {r.summary}`)
+end
+
+-- (the review) a floor at the truss's top beside it: not climbed onto straight from the front (the line to
+-- it does not pass through the truss), but walked onto from the truss's top
+do
+	local w = FakeWorld.new()
+	w:add({ path = "Workspace.Obby.A", center = v(0, 0, 0), size = v(12, 1, 12) })
+	w:add({ path = "Workspace.Obby.T", center = v(5, 6.5, 0), size = v(2, 12, 2), truss = true })
+	w:add({ path = "Workspace.Obby.D", center = v(5, 12, 3.5), size = v(2, 1, 5) })
+	local r = plan(w, v(-3, 0.5, 0), v(5, 12.5, 5))
+	local c = moveOf(r, "climb")
+	check("a floor beside the truss's top: a climb to the truss's top, then a walk", r.reachable and c ~= nil and c.to == "Obby.T", `{kinds(r)}; {c and c.to}; {r.summary}`)
+end
+
 -- the time: the climb costs its height at 0.7 x WalkSpeed
 do
 	local Climb = require("../../pathfinder/Climb")

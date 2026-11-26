@@ -14,7 +14,16 @@ type Mover = Mover.Mover
 local Surfaces = {}
 
 export type Area = { min: vector, max: vector, cell: number }
-export type Spot = { id: number, pos: vector, normal: vector, ref: Ref, col: number, row: number, course: boolean }
+export type Spot = {
+	id: number,
+	pos: vector,
+	normal: vector,
+	ref: Ref,
+	col: number,
+	row: number,
+	course: boolean,
+	water: boolean?, -- a spot on water: swum, not stood on (the surface point)
+}
 export type Scan = {
 	area: Area, -- the bounding box of everything scanned
 	spots: { Spot },
@@ -135,6 +144,32 @@ function Surfaces.scan(
 		return id
 	end
 
+	-- Water hit at (x, z): a spot on its surface to swim at (F20: the body swims with its feet about 4 studs
+	-- under the surface and its head just over it), unless a kill part touches that body or a solid stands in the
+	-- water there. Only the column's middle is tried for solids: the water against a bank's face is where the
+	-- body gets in and out, though its centre never comes that near.
+	local swimSize = vector.create(m.bodyWidth, 5, m.bodyWidth)
+	local swimCore = vector.create(0.5, 5, 0.5)
+	local function waterAt(hit: World.Hit, col: number, row: number): number?
+		local body = hit.position - vector.create(0, 1.5, 0)
+		if world:hazardAt(body, swimSize) ~= nil or world:clear(body, swimCore) ~= nil then
+			return nil
+		end
+		local id = #scan.spots + 1
+		scan.spots[id] = {
+			id = id,
+			pos = hit.position,
+			normal = vector.create(0, 1, 0),
+			ref = hit.ref,
+			col = col,
+			row = row,
+			course = isCourse(hit.ref),
+			water = true,
+		}
+		table.insert(added, id)
+		return id
+	end
+
 	-- Cast one column from `top` down to `bottom`: the new spot ids (top first), and whether water ended it.
 	local function castSlice(x: number, z: number, col: number, row: number, top: number, bottom: number): ({ number }, boolean)
 		local ids = {}
@@ -150,6 +185,10 @@ function Surfaces.scan(
 			end
 			if hit.water then
 				table.insert(scan.water, hit.position)
+				local id = if keep and not keep(hit.ref) then nil else waterAt(hit, col, row)
+				if id then
+					table.insert(ids, id)
+				end
 				return ids, true
 			end
 			if keep and hit.normal.y >= walkable and not keep(hit.ref) then

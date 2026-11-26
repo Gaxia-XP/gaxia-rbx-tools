@@ -201,6 +201,7 @@ local function one(pkg: Instance, run: any, index: number): { [string]: any }
 				-- FloorMaterial lags a take-off by a frame or two; the state doesn't
 				grounded = humanoid.FloorMaterial ~= Enum.Material.Air and state ~= Enum.HumanoidStateType.Jumping and state ~= Enum.HumanoidStateType.Freefall,
 				health = if alive then humanoid.Health else 0,
+				swimming = state == Enum.HumanoidStateType.Swimming,
 			}
 			local cmd = Follow.step(follow, obs, dt)
 			if Follow.outcome(follow) or not alive then

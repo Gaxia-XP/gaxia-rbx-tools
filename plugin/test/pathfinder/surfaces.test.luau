@@ -124,13 +124,17 @@ w:add({ path = "Workspace.Obby.GhostWall", center = v(0, 5, 0), size = v(1, 10, 
 w.noCollide["Default|Ghost"] = true
 check("a ghost wall leaves the spots beside it", at(scanOf(w, A), 0.5) == 100)
 
--- water ends a column (Review Focus 3)
+-- water ends a column with a spot on its surface, to swim at (M3)
 w = floorWorld()
 w:add({ path = "Workspace.Terrain", center = v(0, 5, 0), size = v(10, 9, 10), water = true })
 s = scanOf(w, A)
-check("water over a floor: water points, no spots below", #s.water == 100 and #s.spots == 0, `{#s.water} {#s.spots}`)
+local wet = 0
+for _, sp in s.spots do
+	wet += if sp.water and math.abs(sp.pos.y - 9.5) < 1e-6 then 1 else 0
+end
+check("water over a floor: a water spot on the surface of every column, no spots below", #s.water == 100 and #s.spots == 100 and wet == 100, `{#s.water} {#s.spots} {wet}`)
 s = scanOf(w, area(-5, -30, -5, 5, 20, 5), nil, s)
-check("water: a deeper scan later casts nothing below it", #s.spots == 0 and #s.added == 0, #s.spots)
+check("water: a deeper scan later casts nothing below it", #s.spots == 100 and #s.added == 0, #s.spots)
 
 -- growth: reused columns cost nothing
 local function costOf(build, steps)

@@ -170,9 +170,6 @@ local function attempt(
 			table.insert(hazards, { floor = Route.name(world, hp.floor), hazard = Route.name(world, hp.hazard) })
 		end
 		local unjudged = table.clone(world:unjudged(s.area.min, s.area.max))
-		if #s.water > 0 then
-			table.insert(unjudged, "Terrain water (swimming isn't planned yet)")
-		end
 		local a = s.area
 		return {
 			reachable = reachable,
@@ -426,7 +423,8 @@ local function attempt(
 			-- a climb ends higher than the scan around its foot reaches: scan around the truss's top too
 			for _, c in Climb.near(world, m, p) do
 				local top = vector.create((c.min.x + c.max.x) / 2, c.max.y, (c.min.z + c.max.z) / 2)
-				did = scanAround(top, Climb.BEHIND + 2 + vector.magnitude(c.max - c.min) / 2) or did
+				local across = vector.magnitude(vector.create(c.max.x - c.min.x, 0, c.max.z - c.min.z))
+				did = scanAround(top, Climb.BEHIND + 2 + across / 2) or did
 			end
 			return did
 		end,

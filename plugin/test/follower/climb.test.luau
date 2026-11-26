@@ -87,6 +87,38 @@ is20("... at WalkSpeed 32", course(nil, 12, true), { mover = Mover.new({ walkSpe
 is20("... with frames of 6 to 11 ms", course(nil, 12, true), { frames = { 0.006, 0.011 } })
 is20("a floor 12 up behind a truss at WalkSpeed 32: 20 of 20", course(12, 12), { mover = Mover.new({ walkSpeed = 32 }) })
 
+-- (the review) the top of a truss that stands alone is 2 studs across: with steady frames of 76 ms at WalkSpeed
+-- 32 a step at full speed is 2.4 studs, so the last studs have to be paced, and it must stand there to be done
+is20("a goal on top of a truss that stands alone, WalkSpeed 32, steady frames of 76 ms: 20 of 20", course(nil, 12, true), { mover = Mover.new({ walkSpeed = 32 }), frame = 0.076 })
+do
+	local lowest = math.huge
+	for seed = 1, 20 do
+		local w, o = course(nil, 12, true)()
+		o.seed, o.mover, o.frame = seed, Mover.new({ walkSpeed = 32 }), 0.076
+		local up = false
+		for _, smp in Sim.go(w, o).samples do
+			up = up or smp.pos.y >= 12
+			if up then
+				lowest = math.min(lowest, smp.pos.y)
+			end
+		end
+	end
+	check("... and once up there it never drops off the top", lowest >= 12, lowest)
+end
+do
+	-- a floor 2 studs behind the truss, 12 up: the fake body does not walk on air to it from the truss's top
+	local m = Mover.new()
+	local w = FakeWorld.new()
+	w:add({ path = "Workspace.Obby.A", center = v(0, 0, 0), size = v(12, 1, 12) })
+	w:add({ path = "Workspace.Obby.T", center = v(5, 6.5, 0), size = v(2, 12, 2), truss = true })
+	w:add({ path = "Workspace.Obby.B", center = v(14, 12, 0), size = v(12, 1, 12) })
+	local b = FakeBody.new(w, m, v(2, 0.5, 0))
+	for _ = 1, 400 do
+		FakeBody.apply(b, { move = v(1, 0, 0), jump = false }, 0.01)
+	end
+	check("the fake body pushed on past a truss's top walks off it and falls: it is not carried over a gap", FakeBody.standingOn(b) ~= "Workspace.Obby.B", `{FakeBody.obs(b).pos} {FakeBody.standingOn(b)}`)
+end
+
 -- the climb in the run's log and its time
 do
 	local _, _, run = reached(course(12, 12))

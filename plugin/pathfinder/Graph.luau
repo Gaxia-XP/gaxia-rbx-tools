@@ -15,7 +15,7 @@ type Spot = Surfaces.Spot
 
 local Graph = {}
 
-export type EdgeKind = "walk" | "jump" | "drop" | "climb"
+export type EdgeKind = "walk" | "jump" | "drop" | "climb" | "swim"
 export type Edge = {
 	from: number,
 	to: number,
@@ -55,6 +55,9 @@ export type Graph = {
 
 Graph.JUMP_SETUP = 0.3 -- seconds added to a jump's cost for lining up the take-off
 Graph.MAX_DROP = 60
+Graph.SWIM = 0.74 -- x WalkSpeed: the speed on the water's surface (F20: 0.73 to 0.75 at WalkSpeed 10 to 32)
+Graph.SWIM_OUT = 5 -- a floor this far over the surface is got onto with a jump (F20: 6 was; 5 is the pick)
+Graph.SWIM_HOP = 1 -- seconds added for getting out (F20: about a second from the face to standing)
 local NEAREST_PER_REGION = 3
 
 -- The 8 neighbouring columns, around the circle: the opposite of direction d is ((d + 3) % 8) + 1.
@@ -103,10 +106,11 @@ local function walkable(m: Mover, a: Spot, b: Spot, d: number): boolean
 	return math.abs(b.pos.y - a.pos.y) <= m.stepHeight + d * slope
 end
 
-local function link(g: Graph, i: number, j: number, d: number, dist: number)
-	local cost = dist / g.m.walkSpeed
-	table.insert(g.walk[i], { from = i, to = j, kind = "walk", cost = cost, verified = true })
-	table.insert(g.walk[j], { from = j, to = i, kind = "walk", cost = cost, verified = true })
+local function link(g: Graph, i: number, j: number, d: number, dist: number, swim: boolean?)
+	local cost = dist / (g.m.walkSpeed * (if swim then Graph.SWIM else 1))
+	local kind: EdgeKind = if swim then "swim" else "walk"
+	table.insert(g.walk[i], { from = i, to = j, kind = kind, cost = cost, verified = true })
+	table.insert(g.walk[j], { from = j, to = i, kind = kind, cost = cost, verified = true })
 	g.dirs[i] = bit32.bor(g.dirs[i], bit32.lshift(1, d - 1))
 	g.dirs[j] = bit32.bor(g.dirs[j], bit32.lshift(1, (d + 3) % 8))
 	local ri, rj = Graph.region(g, i), Graph.region(g, j)
@@ -116,6 +120,30 @@ local function link(g: Graph, i: number, j: number, d: number, dist: number)
 		else
 			g.parent[ri] = rj
 		end
+	end
+end
+
+-- Water beside a floor (F20), i a water spot and j a floor spot or the other way round: into the water off a
+-- floor at or over the surface, and out of it onto a floor up to SWIM_OUT over the surface. The two stay
+-- apart as regions and neither counts as the other's neighbour, so floors over water are still jumped between.
+local function shore(g: Graph, i: number, j: number, dist: number)
+	local spots = g.scan.spots
+	local wet, dry = i, j
+	if spots[j].water then
+		wet, dry = j, i
+	end
+	local up = spots[dry].pos.y - spots[wet].pos.y
+	if up < -0.5 then
+		return
+	end
+	local m = g.m
+	if up <= Graph.MAX_DROP then
+		local fall = math.sqrt(2 * math.max(up, 0) / m.gravity)
+		table.insert(g.walk[dry], { from = dry, to = wet, kind = "swim", cost = dist / m.walkSpeed + fall, verified = true })
+	end
+	if up <= Graph.SWIM_OUT then
+		local cost = dist / (m.walkSpeed * Graph.SWIM) + Graph.SWIM_HOP
+		table.insert(g.walk[wet], { from = wet, to = dry, kind = "swim", cost = cost, verified = true, dh = up })
 	end
 end
 
@@ -143,7 +171,14 @@ function Graph.grow(g: Graph, ids: { number })
 					if not isNew[j] or j < i then
 						local sj = scan.spots[j]
 						local dist = flatDistance(si, sj)
-						if walkable(m, si, sj, dist) then
+						if si.water or sj.water then
+							if not (si.water and sj.water) then
+								shore(g, i, j, dist)
+							elseif math.abs(sj.pos.y - si.pos.y) <= 0.5 then
+								link(g, i, j, d, dist, true)
+								touched[j] = true
+							end
+						elseif walkable(m, si, sj, dist) then
 							link(g, i, j, d, dist)
 							touched[j] = true
 						else
@@ -198,11 +233,12 @@ function Graph.jumpsFrom(g: Graph, id: number): { Edge }
 	end
 	local out: { Edge } = {}
 	g.jumps[id] = out
-	if not g.border[id] then
-		return out
-	end
 	local scan, m = g.scan, g.m
 	local a = scan.spots[id]
+	-- no jump is taken from the water, and none is planned into it
+	if not g.border[id] or a.water then
+		return out
+	end
 	local home = Graph.region(g, id)
 	-- up to the highest ledge of any shape (a thin slab's climb, F15): Arc reads the shape
 	local maxRise = Physics.maxRise(m)
@@ -217,7 +253,7 @@ function Graph.jumpsFrom(g: Graph, id: number): { Edge }
 			if column then
 				for _, j in column do
 					local r = Graph.region(g, j)
-					if r ~= home then
+					if r ~= home and not scan.spots[j].water then
 						local b = scan.spots[j]
 						local dh = b.pos.y - a.pos.y
 						if dh >= -Graph.MAX_DROP and dh <= maxRise then

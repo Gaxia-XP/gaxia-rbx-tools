@@ -379,18 +379,18 @@ local goalPad = ow:add({ path = "Workspace.Goal", center = v(60, -4.4, 20), size
 r = plan(ow, { start = v(40, -4.5, -20), goal = goalPad, roots = { { "Workspace" } } })
 check("a goal directly in Workspace: reachable over the Baseplate, on the course", r.reachable and #r.off_course == 0, show(r))
 
--- water (Review Focus 3): M1 doesn't swim
+-- water under a gap over the limit: swum (M3), which leaves the course, and the route says so
 r = gapPlan(LIMIT * 1.1, 0, {
 	extra = function(cw)
 		cw:add({ path = "Workspace.Terrain", center = v(5.6, -6, 0), size = v(11.2, 8, 6), water = true })
 	end,
 })
-local water = false
-for _, item in r.unjudged do
-	water = water or has(item, "water")
+local swum = false
+for _, mv in r.moves do
+	swum = swum or mv.kind == "swim"
 end
-check("a 110% gap over water: not reachable, water not judged", not r.reachable and water, show(r))
-check("... the summary says so", has(r.summary, " Not judged in Edit mode: "), show(r))
+check("a 110% gap over water: reached by swimming under it", r.reachable and swum, show(r))
+check("... which leaves the course, and the summary says so", #r.off_course == 1 and has(r.summary, "Leaves the course 1 time"), show(r))
 
 -- steep (Review Focus 4): a ramp up to a platform 12 above the floor, the whole course turned `yaw` about y;
 -- o.gap puts a gap between the ramp's top and the platform, o.shape makes the ramp a non-block shape

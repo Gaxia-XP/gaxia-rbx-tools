@@ -529,11 +529,10 @@ do
 end
 do
 	local c = course("off_water", {
-		expect = "impossible",
+		expect = "off_course",
 		course = `Workspace.{ROOT_NAME}.off_water.Obby`,
-		blocker = "studs across",
-		unjudged = "water",
-		note = "the same obby over Terrain water 4 below (M1 doesn't swim)",
+		blocker = "Leaves the course 1 time,Terrain",
+		note = "the same obby over Terrain water 4 below: the gap at 110% is swum under (M3)",
 	})
 	local g1, g2 = obby(c, 110, false)
 	-- water under the 110 % gap (P2's far edge to P3's near edge), voxel-aligned, its top 4 below the floors
@@ -671,6 +670,27 @@ do
 	pad(c, "Start", Vector3.new(-8, 0, 0))
 	pad(c, "Goal", Vector3.new(8, 12, 0))
 end
+
+-- 9. swimming (M3; F6, F20): a pool of Terrain water 24 long, its surface 4 under the floor it is entered from,
+-- and a bank `out` over the water to get out onto. The water is Terrain, outside the course's folder: the route
+-- says it leaves the course there.
+local function swimCourse(name, out, spec)
+	local c = course(name, spec)
+	local function snap(x, up)
+		return 4 * (if up then math.ceil(x / 4) else math.floor(x / 4))
+	end
+	block(c, "A", Vector3.new(-6, -0.5, 0), Vector3.new(12, 1, 8))
+	block(c, "B", Vector3.new(30, (out - 4) - (out + 12) / 2, 0), Vector3.new(12, out + 12, 16))
+	block(c, "Floor", Vector3.new(12, -16.5, 0), Vector3.new(40, 1, 24))
+	local lo = Vector3.new(snap(c.o.X - 2, false), TOP - 16, snap(c.o.Z - 8, false))
+	local hi = Vector3.new(snap(c.o.X + 26, true), TOP - 4, snap(c.o.Z + 8, true))
+	workspace.Terrain:FillBlock(CFrame.new((lo + hi) / 2), hi - lo, Enum.Material.Water)
+	pad(c, "Start", Vector3.new(-8, 0, 0))
+	pad(c, "Goal", Vector3.new(30, out - 4, 0))
+end
+swimCourse("swim_across", 1, { expect = "off_course", blocker = "Terrain", note = "a pool 24 across, out onto a bank a stud over the water" })
+swimCourse("swim_out4", 4, { expect = "off_course", blocker = "Terrain", note = "the same, out onto a bank 4 over the water" })
+swimCourse("swim_out7", 7, { expect = "impossible", note = "the same with the bank 7 over the water: not got onto (the planner's limit is 5)" })
 
 -- start and goal positions, for the baseline `explore pathfind`
 local function find(path)
