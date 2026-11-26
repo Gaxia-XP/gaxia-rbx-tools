@@ -140,6 +140,10 @@ function Route.moves(
 				walked = points
 				table.insert(track, { kind = e.kind, move = #moves, points = points })
 			end
+			if e.kind == "swim" and not b.water then
+				-- out of the water ends a swim: getting in again is a move of its own (its jump is at its own end)
+				run = nil
+			end
 		elseif e.kind == "climb" then
 			run = nil
 			local dh = e.dh or (b.pos.y - a.pos.y)

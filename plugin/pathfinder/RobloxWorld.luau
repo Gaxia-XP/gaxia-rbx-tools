@@ -29,8 +29,6 @@ local MOVING = 0.01 -- an anchored part moves what stands on it above this speed
 local VOXEL = 4 -- the ReadVoxels resolution
 local SOLID = 0.5 -- a voxel at least this full blocks the body
 local MAX_UNJUDGED = 20 -- items listed by name; the rest are counted
-local SKIN = vector.create(0.02, 0.02, 0.02) -- a swept box is 0.01 smaller on every side (F21)
-
 type Hazard = { part: BasePart, box: Box, lo: vector, hi: vector }
 type Item = { text: string, pos: vector }
 
@@ -250,18 +248,28 @@ function RobloxWorld.new(opts: Options): World
 
 	-- A Blockcast misses what it starts inside (F10); Arc sweeps only from boxes it found clear. It also misses
 	-- a face its box starts within 0.0001 of, where GetPartsInPart still calls the box clear (F21): a body flush
-	-- against a wall would go into it unseen, and every later step would start inside. So the box cast is
-	-- SKIN smaller on every side: it starts clear of a face the body touches, and meets it SKIN late.
+	-- against a wall would go into it unseen, and every later step would start inside. A step of a flight can
+	-- also end that near a face without touching it, and the next one then misses it the same way. So a cast
+	-- that met nothing is checked where it ends: a part its box is in there was passed into unseen.
 	local function sweep(_: World, center: vector, size: vector, travel: vector, ignore: { Ref }?): Hit?
-		if vector.magnitude(travel) < 1e-6 then
+		local length = vector.magnitude(travel)
+		if length < 1e-6 then
 			return nil
 		end
-		swept.FilterDescendantsInstances = without(ignore)
-		local r = workspace:Blockcast(CFrame.new(center :: any), (size - SKIN) :: any, travel :: any, swept)
-		if not r then
-			return nil
+		local list = without(ignore)
+		swept.FilterDescendantsInstances = list
+		local r = workspace:Blockcast(CFrame.new(center :: any), size :: any, travel :: any, swept)
+		if r then
+			return { position = r.Position :: any, normal = r.Normal :: any, ref = r.Instance, water = false }
 		end
-		return { position = r.Position :: any, normal = r.Normal :: any, ref = r.Instance, water = false }
+		template.Size = size :: any
+		template.CFrame = CFrame.new((center + travel) :: any)
+		overlap.FilterDescendantsInstances = list
+		local inside = workspace:GetPartsInPart(template, overlap)[1]
+		if inside then
+			return { position = center + travel, normal = travel / -length, ref = inside, water = false }
+		end
+		return nil
 	end
 
 	-- GetPartsInPart is exact on turned boxes, wedges and balls (F10); Terrain needs ReadVoxels: a voxel the box

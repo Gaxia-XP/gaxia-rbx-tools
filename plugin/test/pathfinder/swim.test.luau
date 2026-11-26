@@ -62,12 +62,119 @@ do
 	check("the swim is not the hardest move", r.hardest == nil, r.hardest and r.hardest.kind)
 end
 
--- the way out: 5 over the water still, 6 not (F20 measured 6; 5 is the planner's pick)
+-- the way out: 4 over the water still, 5 not (F20: the follower's own jump command was measured to 4; the
+-- 5 and 6 were got onto with Humanoid.Jump only)
 do
-	local w, start, goal = pool(24, 5)
-	check("a bank 5 over the water is climbed out onto", plan(w, start, goal).reachable)
-	w, start, goal = pool(24, 6)
-	check("a bank 6 over the water is not", not plan(w, start, goal).reachable)
+	local w, start, goal = pool(24, 4)
+	check("a bank 4 over the water is climbed out onto", plan(w, start, goal).reachable)
+	w, start, goal = pool(24, 5)
+	check("a bank 5 over the water is not", not plan(w, start, goal).reachable)
+end
+
+-- the way in: off a floor up to 12 over the water (F20 measured 0.5, 4 and 12), not from higher
+do
+	local function high(up: number)
+		local w = FakeWorld.new()
+		w:add({ path = "Workspace.Obby.A", center = v(-6, up - 1, 0), size = v(12, 1, 12) })
+		w:add({ path = "Workspace.Terrain", center = v(12, -6.5, 0), size = v(24, 12, 12), water = true, shape = "Terrain" })
+		w:add({ path = "Workspace.Obby.B", center = v(30, -6, 0), size = v(12, 12, 12) })
+		return plan(w, v(-6, up - 0.5, 0), v(30, 0, 0))
+	end
+	check("the water is entered off a floor 12 over it", high(12).reachable)
+	check("... and not off a floor 20 over it", not high(20).reachable)
+end
+
+-- the goal is a floor, never the water
+do
+	local w, start = pool(24, 9)
+	local r = plan(w, start, v(12, -0.5, 0))
+	check("a goal in the middle of the pool is not reached", not r.reachable, `{kinds(r)}; {r.summary}`)
+	check("... nothing walkable touches it", string.find(r.summary, "Nothing walkable touches the goal", 1, true) ~= nil, r.summary)
+end
+
+-- a deck 3 over the water with railings all round (and the far bank too high): the water under the deck is
+-- not a way onto it
+do
+	local w, start = pool(24, 9, function(w)
+		w:add({ path = "Workspace.Obby.Deck", center = v(12, 2, 0), size = v(8, 1, 12) })
+		w:add({ path = "Workspace.Obby.RailW", center = v(8.25, 5.5, 0), size = v(0.5, 6, 12) })
+		w:add({ path = "Workspace.Obby.RailE", center = v(15.75, 5.5, 0), size = v(0.5, 6, 12) })
+		w:add({ path = "Workspace.Obby.RailN", center = v(12, 5.5, 5.75), size = v(8, 6, 0.5) })
+		w:add({ path = "Workspace.Obby.RailS", center = v(12, 5.5, -5.75), size = v(8, 6, 0.5) })
+	end)
+	local r = plan(w, start, v(12, 2.5, 0))
+	check("a railed deck over the water is not got onto from under it", not r.reachable, `{kinds(r)}; {r.summary}`)
+	-- the same deck without its railings is got onto from the open water beside it
+	local w2, start2 = pool(24, 9, function(w)
+		w:add({ path = "Workspace.Obby.Deck", center = v(12, 2, 0), size = v(8, 1, 12) })
+	end)
+	local r2 = plan(w2, start2, v(12, 2.5, 0))
+	check("... without the railings it is, from the open water beside it", r2.reachable and moveOf(r2, "swim") ~= nil, `{kinds(r2)}; {r2.summary}`)
+end
+
+-- a wall across the pool, its top 2 over the water: out onto it and in again are two swims
+do
+	local w, start, goal = pool(24, 1, function(w)
+		w:add({ path = "Workspace.Obby.Div", center = v(12.5, -5, 0), size = v(1, 13, 12) })
+	end)
+	local r, track = plan(w, start, goal)
+	check("a low wall across the pool is got over: two swims", r.reachable and kinds(r) == "walk,swim,swim,walk", `{kinds(r)}; {r.summary}`)
+	local ends = {}
+	for _, t in track or {} do
+		if t.kind == "swim" then
+			table.insert(ends, t.points[#t.points])
+		end
+	end
+	check("... the first one ends on the wall's top", #ends == 2 and near(ends[1].y, 1.5) and near(ends[1].x, 12, 1), ends[1])
+end
+
+-- a wall across the pool too high to get onto: nothing swims through it
+do
+	local w, start, goal = pool(24, 1, function(w)
+		w:add({ path = "Workspace.Obby.Wall", center = v(12, 0, 0), size = v(2, 24, 12) })
+	end)
+	check("a high wall standing in the water is not swum through", not plan(w, start, goal).reachable)
+end
+
+-- a kill part under the surface as deep as a swimmer's feet go (F20: 3.8 to 4.3 across, to 6.6 getting in)
+do
+	local w, start, goal = pool(24, 1, function(w)
+		w:add({ path = "Workspace.Obby.Kill", center = v(12, -0.5 - 4.4, 0), size = v(20, 0.4, 12), hazard = true, collide = false })
+	end)
+	check("a kill part 4.4 under the surface blocks the swim", not plan(w, start, goal).reachable)
+	w, start, goal = pool(24, 1, function(w)
+		w:add({ path = "Workspace.Obby.Kill", center = v(12, -0.5 - 9, 0), size = v(20, 0.4, 12), hazard = true, collide = false })
+	end)
+	check("... one 9 under it does not", plan(w, start, goal).reachable)
+end
+
+-- a floor under the surface is not got onto from the water (surface swimming only)
+do
+	local w, start, goal = pool(24, -2)
+	check("a bank 2 under the surface is not swum onto", not plan(w, start, goal).reachable)
+end
+
+-- no jump into water: with a void between the floor and the pool there is no way in
+do
+	local w = FakeWorld.new()
+	w:add({ path = "Workspace.Obby.A", center = v(-6, 0, 0), size = v(12, 1, 12) })
+	w:add({ path = "Workspace.Terrain", center = v(18, -6.5, 0), size = v(24, 12, 12), water = true, shape = "Terrain" })
+	w:add({ path = "Workspace.Obby.B", center = v(36, -6, 0), size = v(12, 12, 12) })
+	check("water 6 studs out from the floor's edge is not jumped into", not plan(w, v(-6, 0.5, 0), v(36, 0, 0)).reachable)
+end
+
+-- the swim is costed at its own speed: a walk round that takes less time than the swim is taken
+do
+	local function round(strip: number)
+		local w = FakeWorld.new()
+		w:add({ path = "Workspace.Obby.A", center = v(-6, 0, 0), size = v(12, 1, 12) })
+		w:add({ path = "Workspace.Terrain", center = v(10, -6.5, 0), size = v(20, 12, 12), water = true, shape = "Terrain" })
+		w:add({ path = "Workspace.Obby.B", center = v(26, 0, 0), size = v(12, 1, 12) })
+		w:add({ path = "Workspace.Obby.Side", center = v(10, 0, 6 + strip / 2), size = v(44, 1, strip) })
+		return plan(w, v(-1.5, 0.5, -5.5), v(21.5, 0.5, -5.5))
+	end
+	local r = round(4)
+	check("a walk round a pool 20 across is taken when it is quicker than the swim", r.reachable and moveOf(r, "swim") == nil, `{kinds(r)}; {r.summary}`)
 end
 
 -- a gap that can be jumped is jumped, water under it or not

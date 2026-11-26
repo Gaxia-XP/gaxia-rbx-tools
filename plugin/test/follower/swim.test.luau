@@ -6,6 +6,7 @@ local H = require("../pathfinder/harness")
 local Sim = require("./Sim")
 local FakeBody = require("./FakeBody")
 local FakeWorld = require("../pathfinder/FakeWorld")
+local Follow = require("../../follower/Follow")
 local Mover = require("../../pathfinder/Mover")
 local check, near = H.check, H.near
 local v = vector.create
@@ -84,6 +85,55 @@ do
 	check("a bank 7 over the water is not got onto", o.swimming == true, o.pos)
 end
 
+-- the fake body getting in from a height (F20: the feet go 4.6 to 4.8 under the surface from half a stud over
+-- it, 6.5 to 6.6 from 12), over a kill part, and under a deck
+do
+	local m = Mover.new()
+	local FWD = v(1, 0, 0)
+	local function deepest(up: number): number
+		local w = FakeWorld.new()
+		w:add({ path = "Workspace.Obby.A", center = v(-6, up - 1, 0), size = v(12, 1, 12) })
+		w:add({ path = "Workspace.Terrain", center = v(12, -6.5, 0), size = v(24, 12, 12), water = true, shape = "Terrain" })
+		local b = FakeBody.new(w, m, v(-2, up - 0.5, 0))
+		local low = math.huge
+		for _ = 1, 150 do
+			FakeBody.apply(b, { move = FWD, jump = false }, 0.01)
+			low = math.min(low, FakeBody.obs(b).pos.y)
+		end
+		return -0.5 - low
+	end
+	check("getting in from half a stud over the water its feet go about 4.7 under the surface", near(deepest(0.5), 4.7, 0.2), deepest(0.5))
+	check("... from 12 over it, about 6.6", near(deepest(12), 6.6, 0.3), deepest(12))
+
+	local wk = FakeWorld.new()
+	pool(wk, 24, 1)
+	wk:add({ path = "Workspace.Obby.Kill", center = v(12, -0.5 - 4.4, 0), size = v(24, 0.4, 12), hazard = true, collide = false })
+	local b = FakeBody.new(wk, m, v(-2, 0.5, 0))
+	for _ = 1, 300 do
+		FakeBody.apply(b, { move = FWD, jump = false }, 0.01)
+	end
+	check("it dies getting in over a kill part 4.4 under the surface", FakeBody.obs(b).health <= 0, FakeBody.obs(b).pos)
+
+	-- a deck 3 over the water (its underside 2 over it), the far bank out of reach
+	local wd = FakeWorld.new()
+	pool(wd, 24, 9)
+	wd:add({ path = "Workspace.Obby.Deck", center = v(12, 2, 0), size = v(8, 1, 12) })
+	b = FakeBody.new(wd, m, v(-2, 0.5, 0))
+	for _ = 1, 1000 do
+		if FakeBody.obs(b).pos.x >= 10 then
+			break
+		end
+		FakeBody.apply(b, { move = FWD, jump = false }, 0.01)
+	end
+	local stood = false
+	for _ = 1, 60 do
+		FakeBody.apply(b, { move = FWD, jump = true }, 0.01)
+		stood = stood or FakeBody.obs(b).grounded
+	end
+	local o = FakeBody.obs(b)
+	check("under a deck a jump does not put it on the deck", not stood and o.swimming == true and o.pos.y < 0, `{stood} {o.swimming} {o.pos}`)
+end
+
 is20("a pool 24 across, out onto a bank a stud over the water: 20 of 20", course(24, 1))
 is20("... onto a bank 4 over the water", course(24, 4))
 is20("... at WalkSpeed 32", course(24, 1), { mover = Mover.new({ walkSpeed = 32 }) })
@@ -112,6 +162,26 @@ do
 	local _, track, goalPoint, radius = Sim.plan(w, o)
 	local run = Sim.run(w2, track, o.start, goalPoint, radius, { seed = 1 })
 	check("a bank higher than planned: the run ends stuck, on the swim", run.outcome ~= nil and run.outcome.result == "stuck" and track[run.outcome.segment].kind == "swim", run.outcome and `{run.outcome.result} {run.outcome.segment}`)
+end
+
+-- a wall across the pool, its top 2 over the water: out onto it, in again, and out at the far bank
+is20("a low wall across the pool is got over: 20 of 20", function()
+	local w = Sim.world()
+	pool(w, 24, 1)
+	w:add({ path = "Workspace.Obby.Div", center = v(12.5, -5, 0), size = v(1, 13, 12) })
+	return w, { start = v(-6, 0.5, 0), goal = v(30, 0.5, 0), roots = { { "Workspace" } } }
+end)
+
+-- the jump is commanded only while the Humanoid swims (a hand-fed step, near the swim's end)
+do
+	local track = { { kind = "swim", move = 1, points = { v(0, 0.5, 0), v(1, -0.5, 0), v(23, -0.5, 0), v(25, 0.5, 0) } } }
+	local function jumps(swimming: boolean): boolean
+		local f = Follow.new(track :: any, Sim.m, { timeout = 60, goal = v(25, 0.5, 0), goalRadius = 3 })
+		local cmd = Follow.step(f, { pos = v(23, -4.6, 0), vel = v(11, 0, 0), grounded = false, health = 100, swimming = swimming }, 0)
+		return cmd.jump
+	end
+	check("near the bank, swimming: a jump is commanded", jumps(true))
+	check("... not swimming (in the air over the water): none", not jumps(false))
 end
 
 H.done()

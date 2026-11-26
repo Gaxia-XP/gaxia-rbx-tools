@@ -56,7 +56,9 @@ export type Graph = {
 Graph.JUMP_SETUP = 0.3 -- seconds added to a jump's cost for lining up the take-off
 Graph.MAX_DROP = 60
 Graph.SWIM = 0.74 -- x WalkSpeed: the speed on the water's surface (F20: 0.73 to 0.75 at WalkSpeed 10 to 32)
-Graph.SWIM_OUT = 5 -- a floor this far over the surface is got onto with a jump (F20: 6 was; 5 is the pick)
+-- a floor this far over the surface is got onto with a jump (F20: measured to 4 with the follower's own
+-- command; 5 and 6 were got onto with Humanoid.Jump only)
+Graph.SWIM_OUT = 4
 Graph.SWIM_HOP = 1 -- seconds added for getting out (F20: about a second from the face to standing)
 local NEAREST_PER_REGION = 3
 
@@ -133,11 +135,14 @@ local function shore(g: Graph, i: number, j: number, dist: number)
 		wet, dry = j, i
 	end
 	local up = spots[dry].pos.y - spots[wet].pos.y
-	if up < -0.5 then
+	local m = g.m
+	local head = spots[wet].head
+	-- not onto a floor under the surface, and not where something is over the water lower than a body standing
+	-- on the floor: the water under a deck is no way onto the deck, nor the deck a way into it
+	if up < -0.5 or (head ~= nil and head < up + m.bodyHeight) then
 		return
 	end
-	local m = g.m
-	if up <= Graph.MAX_DROP then
+	if up <= Surfaces.SWIM_IN + 0.05 then
 		local fall = math.sqrt(2 * math.max(up, 0) / m.gravity)
 		table.insert(g.walk[dry], { from = dry, to = wet, kind = "swim", cost = dist / m.walkSpeed + fall, verified = true })
 	end

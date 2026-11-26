@@ -28,7 +28,8 @@ Code: `plugin/follower/Client.luau` (the loop; it needs the live place, so it ha
 - **A jump planned through a shut door** (fact F21): a Blockcast does not see a face its box starts flush
   against, and the planner's start check (GetPartsInPart) calls that box clear. In a Play test's first moments
   the live body measured exactly 2.000 wide, a spot's box touched the door exactly, and the first plan went
-  through the door. `RobloxWorld.sweep` now casts a box 0.01 smaller on every side. This was in the planner
+  through the door. The same happens when a step of a flight ends that near a face. `RobloxWorld.sweep` now
+  checks a cast that met nothing where it ends: a part its box is in there is the hit. This was in the planner
   since M1; the course `wall_flush` shows it in Edit mode (reachable before, not reachable after).
 - **The second prompt never fired** (fact F22): with two prompts in range only the one nearest the middle of
   the view is on screen, and holding the other does nothing. The follower now looks at the prompt first.

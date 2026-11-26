@@ -241,9 +241,13 @@ local function attempt(
 		local c = goalOf[id]
 		if c == nil then
 			local p = spots[id].pos
-			c = if goalWide
-				then Geometry.overlaps(standing(m, p), goalWide)
-				else flat(p, goalP) <= 3 and math.abs(p.y - goalP.y) <= 6
+			-- a floor to stand on: the water's surface is never the goal
+			c = not spots[id].water
+				and (
+					if goalWide
+						then Geometry.overlaps(standing(m, p), goalWide)
+						else flat(p, goalP) <= 3 and math.abs(p.y - goalP.y) <= 6
+				)
 			goalOf[id] = c
 		end
 		return c == true
@@ -273,7 +277,7 @@ local function attempt(
 		local from: { number } = {}
 		for id in reached do
 			-- course only, a walk link onto a floor off the course doesn't count, so any reached spot may jump
-			if g.border[id] or courseOnly then
+			if (g.border[id] or courseOnly) and not spots[id].water then
 				table.insert(from, id)
 			end
 		end
@@ -301,7 +305,7 @@ local function attempt(
 					if column then
 						for _, j in column do
 							local b = spots[j]
-							if not reached[j] and (if courseOnly then b.course else Graph.region(g, j) ~= home) then
+							if not reached[j] and not b.water and (if courseOnly then b.course else Graph.region(g, j) ~= home) then
 								local dh = b.pos.y - a.pos.y
 								local d = flat(a.pos, b.pos)
 								if

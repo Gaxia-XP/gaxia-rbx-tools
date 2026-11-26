@@ -30,13 +30,16 @@ with the real character.
 ### Swimming
 
 - **Measured first** (fact F20): walking off a floor into Terrain water, the body swims within about half a
-  second, its feet about 4 studs under the surface and never "standing"; it moves at 0.74 x WalkSpeed
-  (WalkSpeed 10 to 32); the move alone never gets it out; a jump commanded while it swims, from 3 studs before
+  second, its feet about 4 studs under the surface and never "standing"; it moves at 0.70 to 0.75 x WalkSpeed
+  (WalkSpeed 10 to 32; planned at 0.74); the move alone never gets it out; a jump commanded while it swims, from 3 studs before
   a bank's face, puts it on banks 1 to 6 studs over the water.
 - **Planned** (`Surfaces.luau`, `Graph.luau`): the scan puts a spot on the surface of every water column (unless
   a kill part touches a swimmer there or a solid stands in the column's middle). Water spots are linked to
-  their neighbours at the swim speed. A floor beside water is left into it from any height at or over the
-  surface (to 60 studs), and got onto from it up to 5 studs over the surface, with a second added for the hop.
+  their neighbours at the swim speed. A floor beside water is left into it from up to 12 studs over the
+  surface, and got onto from it up to 4 studs over the surface, with a second added for the hop; neither where
+  something is over the water lower than a body standing on that floor (the water under a deck is no way onto
+  the deck). A kill part is looked for down to 7 studs under the surface. The goal is a floor, never the water.
+  A swim ends where it gets out of the water: getting in again is a move of its own.
   Water and floors stay apart as regions and are not each other's walk neighbours, so floors over water are
   still jumped between; no jump is planned from the water or into it.
 - **Followed** (phase "swim"): a swim's points are followed as a walk's are. While the Humanoid swims within 3.5
@@ -63,8 +66,10 @@ with the real character.
    is planned.
 4. **Swimming is planned on the surface only.** No diving, no route under a floor that lies in the water, no
    swimming up a waterfall. Cost: a goal under water, or an exit that needs a dive, is not found.
-5. **A bank is got onto up to 5 studs over the water.** 6 was measured twice (one try needed three hops); 5 is
-   the pick. A bank that slopes into the water (a beach) is not measured: where the water meets a floor at its
+5. **A bank is got onto up to 4 studs over the water, and the water is entered from up to 12 over it.** Those
+   are the highest measured with the follower's own commands (banks of 5 and 6 were got onto with
+   Humanoid.Jump only; entries were measured at 0.5, 4 and 12). Cost: a higher bank or a higher dive is called
+   out of reach. A bank that slopes into the water (a beach) is not measured: where the water meets a floor at its
    own level the planner links them, and the follower jumps there as at any bank.
 6. **No jump into water and none out of it across a gap.** Water is entered by walking off a floor beside it.
    A jump that would land in water is still planned as before: it needs a floor to land on.
@@ -89,10 +94,20 @@ with the real character.
   ones, all fixed with a test first where a test could show it: the nearest target per region dropped the
   course's floor when the truss was not in the course's folder; a top that could also be walked to off the
   course was not climbed to; and the follower's climb tests missed mutations (see "Known gaps").
+- **A second independent review**, of the swim (one reviewer): two critical findings and five important ones,
+  all fixed with a test first (the plan could end in the water; the water under a deck was a way onto the
+  deck; a swim over a wall in the pool was one move with its jump only at the end; the fake body got out
+  through anything; a kill part 4.2 to 4.6 under the surface was missed; six mutations survived the tests;
+  "from any height" was firmer than the three heights measured). Ten mutations of the planner's swim code and
+  two of the follower's now each fail a test.
 - **Studio, PF-Bench, 2026-11-27, quiet machine**, 5 followed runs a course: the five reachable truss courses
   25 of 25 (twice: before and after the review's fixes); truss_lean "not reachable" with the truss named;
   swim_across and swim_out4 5 of 5 each; off_water (an obby over water with one gap at 110 %: swum under)
   5 of 5; swim_out7 (a bank 7 over the water) "not reachable". The old NPC walk cleared one of the ten.
+- **Studio again after the swim review's fixes** (`walk-m3-4`, `walk-m3-5`): the four truss courses 20 of 20,
+  swim_across and swim_out4 5 of 5 each, off_water 5 of 5, swim_out7 and swim_deck (a railed deck over the
+  water, the goal on it) "not reachable", swim_wall (a wall across a pool 40 long: out onto it and in again)
+  5 of 5.
 
 ## Known gaps
 
@@ -104,8 +119,13 @@ with the real character.
   TrussPart 2 x 10 x 4 as asked (F19), so this may not exist.
 - With hundreds of trusses the search tries every truss for every spot it expands (not timed).
 - Climbables ignore collision groups.
-- Swimming: a current, a kill part under the surface deeper than 4 studs, water shallower than the body, a
-  ceiling low over the water, and R6 are not measured.
+- Swimming: a current, water shallower than the body, a ceiling less than a stud over the water, and R6 are
+  not measured. What is over the water is read at each column's middle only (a deck's edge that covers half a
+  column is missed or over-counted by half a stud).
+- A hop out of the water can carry the body onto a ledge over the one planned: with a roof's edge right over a
+  wall in the pool the character ended on the roof (5 of 5 runs of a first `swim_wall` course), and the follower
+  called each segment done where it stood, then ended "stuck before the goal". A swim (like a walk) is not
+  checked for the floor's height it ends on: that belongs to M2b's "not where the plan says".
 - The swim courses were benched with the pool as wide as the bank; a narrow channel with a turn is only in the
   CLI tests' straight pools.
 

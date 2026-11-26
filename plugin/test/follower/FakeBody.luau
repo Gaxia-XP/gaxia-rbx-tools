@@ -55,8 +55,9 @@
 --     with its feet 4.1 under the surface (it rises or sinks there at 8 studs/s), moving at 0.74 x WalkSpeed
 --     the way the move points. A solid in its way stops it. It gets out only with a jump: one commanded while a
 --     floor up to 6 studs over the surface lies a body's half width and three quarters of a stud ahead puts it
---     on that floor; elsewhere a jump in the water does nothing. Not measured: how fast it turns and speeds up
---     in water (here as on the ground), how deep it goes on the way in, the hop itself (here at once);
+--     on that floor, when the body has room to rise to it where it is; elsewhere a jump in the water does
+--     nothing. On the way in the feet go 4.6 under the surface and 0.165 more for every stud fallen from. Not
+--     measured: how fast it turns and speeds up in water (here as on the ground), the hop itself (here at once);
 --   * its facing follows a command over half magnitude, else its horizontal speed over 1 stud/s;
 --   * a ceiling stops its rise, bounces it down at 0.4 of the speed it hit with and leaves 0.125 of its
 --     horizontal speed (F12); a wall stops its horizontal move;
@@ -233,12 +234,19 @@ local function step(b, cmd, h: number)
 	if swim then
 		local hv = toward(v(b.vel.x, 0, b.vel.z), dir * (SWIM_SPEED * m.walkSpeed * mag), GROUND_ACCEL * h)
 		local x, z = pos.x + hv.x * h, pos.z + hv.z * h
-		local y = pos.y + math.clamp(swim.surface - SWIM_FEET - pos.y, -SWIM_FLOAT * h, SWIM_FLOAT * h)
+		-- on the way in it sinks to `sink` first, then floats
+		local y = pos.y + math.clamp((swim.sink or swim.surface - SWIM_FEET) - pos.y, -SWIM_FLOAT * h, SWIM_FLOAT * h)
+		if swim.sink and y <= swim.sink + 1e-3 then
+			swim.sink = nil
+		end
 		if cmd.swimJump and mag > 0.07 then
-			-- out of the water: a floor ahead, up to SWIM_OUT over the surface, with room to stand on
+			-- out of the water: a floor ahead, up to SWIM_OUT over the surface, with room to stand on and room
+			-- to rise to its height where the body is (not through a deck over it)
 			local ax, az = pos.x + dir.x * (m.bodyWidth / 2 + 0.75), pos.z + dir.z * (m.bodyWidth / 2 + 0.75)
 			local bank = floorAt(b, ax, az, swim.surface, SWIM_OUT + 0.01, 0.5)
-			if bank and clearBody(b, ax, bank.position.y, az) then
+			local lo, hi = pos.y + m.bodyBottom, (if bank then bank.position.y else pos.y) + m.bodyHeight
+			local rise = b.world:clear(v(pos.x, (lo + hi) / 2, pos.z), v(m.bodyWidth, hi - lo, m.bodyWidth)) == nil
+			if bank and rise and clearBody(b, ax, bank.position.y, az) then
 				b.pos, b.vel, b.floor = v(ax, bank.position.y, az), v(0, 0, 0), bank.ref
 				b.grounded, b.swim = true, nil
 				return
@@ -327,7 +335,9 @@ local function step(b, cmd, h: number)
 	-- in the air
 	local wet = b.world:castDown(v(pos.x, pos.y + SWIM_DEEP, pos.z), SWIM_DEEP)
 	if wet and wet.water and pos.y <= wet.position.y - SWIM_IN then
-		b.swim = { surface = wet.position.y }
+		-- how far over the surface it fell from says how deep the feet go (F20: 4.7 from 0.5, 5.4 from 4, 6.6 from 12)
+		local over = math.max(0, b.vel.y * b.vel.y / (2 * m.gravity) - SWIM_IN)
+		b.swim = { surface = wet.position.y, sink = wet.position.y - (4.62 + 0.165 * over) }
 		b.vel = v(b.vel.x, 0, b.vel.z)
 		b.climb = nil
 		return

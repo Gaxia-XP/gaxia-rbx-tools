@@ -33,6 +33,18 @@ for _, FACE in { -604.5, 37.3 } do
 		end
 		table.insert(rows, row)
 	end
+	-- two steps of a flight: the first ends `short` studs before the face (it touches nothing), the second goes on
+	local two = {}
+	for _, short in { 0.01, 0.001, 0.0001, 0.00005, 0 } do
+		local travel = Vector3.new(0.32, 0, 0)
+		local start = Vector3.new(FACE - short - 1 - 0.32, 903, 0.5)
+		local first = workspace:Blockcast(CFrame.new(start), template.Size, travel, params) ~= nil
+		local second = workspace:Blockcast(CFrame.new(start + travel), template.Size, travel, params) ~= nil
+		template.CFrame = CFrame.new(start + travel * 2)
+		local ends = #workspace:GetPartsInPart(template, overlap) > 0
+		table.insert(two, string.format("%g: first %s, second %s, end box in the wall %s", short, tostring(first), tostring(second), tostring(ends)))
+	end
+	out[tostring(FACE) .. " two steps"] = two
 	out[tostring(FACE)] = rows
 	wall:Destroy()
 	template:Destroy()

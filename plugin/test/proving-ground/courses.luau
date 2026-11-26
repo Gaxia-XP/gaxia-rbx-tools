@@ -672,26 +672,43 @@ do
 	pad(c, "Goal", Vector3.new(8, 12, 0))
 end
 
--- 9. swimming (M3; F6, F20): a pool of Terrain water 24 long, its surface 4 under the floor it is entered from,
--- and a bank `out` over the water to get out onto. The water is Terrain, outside the course's folder: the route
+-- 9. swimming (M3; F6, F20): a pool of Terrain water 24 long (or `spec.len`), its surface 4 under the floor it
+-- is entered from, and a bank `out` over the water to get out onto. The water is Terrain, outside the course's folder: the route
 -- says it leaves the course there.
-local function swimCourse(name, out, spec)
+local function swimCourse(name, out, spec, extra)
+	local len = spec.len or 24
+	spec.len = nil
 	local c = course(name, spec)
 	local function snap(x, up)
 		return 4 * (if up then math.ceil(x / 4) else math.floor(x / 4))
 	end
 	block(c, "A", Vector3.new(-6, -0.5, 0), Vector3.new(12, 1, 8))
-	block(c, "B", Vector3.new(30, (out - 4) - (out + 12) / 2, 0), Vector3.new(12, out + 12, 16))
-	block(c, "Floor", Vector3.new(12, -16.5, 0), Vector3.new(40, 1, 24))
+	block(c, "B", Vector3.new(len + 6, (out - 4) - (out + 12) / 2, 0), Vector3.new(12, out + 12, 16))
+	block(c, "Floor", Vector3.new(len / 2, -16.5, 0), Vector3.new(len + 16, 1, 24))
 	local lo = Vector3.new(snap(c.o.X - 2, false), TOP - 16, snap(c.o.Z - 8, false))
-	local hi = Vector3.new(snap(c.o.X + 26, true), TOP - 4, snap(c.o.Z + 8, true))
+	local hi = Vector3.new(snap(c.o.X + len + 2, true), TOP - 4, snap(c.o.Z + 8, true))
 	workspace.Terrain:FillBlock(CFrame.new((lo + hi) / 2), hi - lo, Enum.Material.Water)
 	pad(c, "Start", Vector3.new(-8, 0, 0))
-	pad(c, "Goal", Vector3.new(30, out - 4, 0))
+	pad(c, "Goal", (extra and extra(c)) or Vector3.new(len + 6, out - 4, 0))
 end
 swimCourse("swim_across", 1, { expect = "off_course", blocker = "Terrain", note = "a pool 24 across, out onto a bank a stud over the water" })
 swimCourse("swim_out4", 4, { expect = "off_course", blocker = "Terrain", note = "the same, out onto a bank 4 over the water" })
-swimCourse("swim_out7", 7, { expect = "impossible", note = "the same with the bank 7 over the water: not got onto (the planner's limit is 5)" })
+swimCourse("swim_out7", 7, { expect = "impossible", note = "the same with the bank 7 over the water: not got onto (the planner's limit is 4)" })
+-- a pool 40 long with a wall across it, 13 from the start's bank and 25 from the far one (too far to jump
+-- either way), its top 2 over the water
+swimCourse("swim_wall", 1, { len = 40, expect = "off_course", blocker = "Terrain", note = "a wall across a pool 40 long, its top 2 over the water: out onto the wall and in again, two swims" }, function(c)
+	block(c, "Div", Vector3.new(14, -10, 0), Vector3.new(2, 16, 24))
+	return nil
+end)
+-- (the railings are 12 high: lower ones are jumped over from the start's bank, 4 over the water)
+swimCourse("swim_deck", 9, { expect = "impossible", note = "a deck 3 over the water with railings all round, the goal on it: the water under the deck is no way onto it" }, function(c)
+	block(c, "Deck", Vector3.new(12, -1.5, 0), Vector3.new(8, 1, 8))
+	block(c, "RailW", Vector3.new(8.25, 5, 0), Vector3.new(0.5, 12, 8))
+	block(c, "RailE", Vector3.new(15.75, 5, 0), Vector3.new(0.5, 12, 8))
+	block(c, "RailN", Vector3.new(12, 5, 3.75), Vector3.new(8, 12, 0.5))
+	block(c, "RailS", Vector3.new(12, 5, -3.75), Vector3.new(8, 12, 0.5))
+	return Vector3.new(12, -1, 0)
+end)
 
 -- 12. doors (M5; F7a): a floor 28 long with a wall across it (the Door, wider than the floor and 12 high). A
 -- button with a ProximityPrompt stands on the start's side; a Script opens the door (CanCollide off) when the

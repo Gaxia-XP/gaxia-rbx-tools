@@ -3591,7 +3591,9 @@ export type Graph = {
 Graph.JUMP_SETUP = 0.3 -- seconds added to a jump's cost for lining up the take-off
 Graph.MAX_DROP = 60
 Graph.SWIM = 0.74 -- x WalkSpeed: the speed on the water's surface (F20: 0.73 to 0.75 at WalkSpeed 10 to 32)
-Graph.SWIM_OUT = 5 -- a floor this far over the surface is got onto with a jump (F20: 6 was; 5 is the pick)
+-- a floor this far over the surface is got onto with a jump (F20: measured to 4 with the follower's own
+-- command; 5 and 6 were got onto with Humanoid.Jump only)
+Graph.SWIM_OUT = 4
 Graph.SWIM_HOP = 1 -- seconds added for getting out (F20: about a second from the face to standing)
 local NEAREST_PER_REGION = 3
 
@@ -3668,11 +3670,14 @@ local function shore(g: Graph, i: number, j: number, dist: number)
 		wet, dry = j, i
 	end
 	local up = spots[dry].pos.y - spots[wet].pos.y
-	if up < -0.5 then
+	local m = g.m
+	local head = spots[wet].head
+	-- not onto a floor under the surface, and not where something is over the water lower than a body standing
+	-- on the floor: the water under a deck is no way onto the deck, nor the deck a way into it
+	if up < -0.5 or (head ~= nil and head < up + m.bodyHeight) then
 		return
 	end
-	local m = g.m
-	if up <= Graph.MAX_DROP then
+	if up <= Surfaces.SWIM_IN + 0.05 then
 		local fall = math.sqrt(2 * math.max(up, 0) / m.gravity)
 		table.insert(g.walk[dry], { from = dry, to = wet, kind = "swim", cost = dist / m.walkSpeed + fall, verified = true })
 	end
@@ -4416,9 +4421,13 @@ local function attempt(
 		local c = goalOf[id]
 		if c == nil then
 			local p = spots[id].pos
-			c = if goalWide
-				then Geometry.overlaps(standing(m, p), goalWide)
-				else flat(p, goalP) <= 3 and math.abs(p.y - goalP.y) <= 6
+			-- a floor to stand on: the water's surface is never the goal
+			c = not spots[id].water
+				and (
+					if goalWide
+						then Geometry.overlaps(standing(m, p), goalWide)
+						else flat(p, goalP) <= 3 and math.abs(p.y - goalP.y) <= 6
+				)
 			goalOf[id] = c
 		end
 		return c == true
@@ -4448,7 +4457,7 @@ local function attempt(
 		local from: { number } = {}
 		for id in reached do
 			-- course only, a walk link onto a floor off the course doesn't count, so any reached spot may jump
-			if g.border[id] or courseOnly then
+			if (g.border[id] or courseOnly) and not spots[id].water then
 				table.insert(from, id)
 			end
 		end
@@ -4476,7 +4485,7 @@ local function attempt(
 					if column then
 						for _, j in column do
 							local b = spots[j]
-							if not reached[j] and (if courseOnly then b.course else Graph.region(g, j) ~= home) then
+							if not reached[j] and not b.water and (if courseOnly then b.course else Graph.region(g, j) ~= home) then
 								local dh = b.pos.y - a.pos.y
 								local d = flat(a.pos, b.pos)
 								if
@@ -5096,8 +5105,6 @@ local MOVING = 0.01 -- an anchored part moves what stands on it above this speed
 local VOXEL = 4 -- the ReadVoxels resolution
 local SOLID = 0.5 -- a voxel at least this full blocks the body
 local MAX_UNJUDGED = 20 -- items listed by name; the rest are counted
-local SKIN = vector.create(0.02, 0.02, 0.02) -- a swept box is 0.01 smaller on every side (F21)
-
 type Hazard = { part: BasePart, box: Box, lo: vector, hi: vector }
 type Item = { text: string, pos: vector }
 
@@ -5317,18 +5324,28 @@ function RobloxWorld.new(opts: Options): World
 
 	-- A Blockcast misses what it starts inside (F10); Arc sweeps only from boxes it found clear. It also misses
 	-- a face its box starts within 0.0001 of, where GetPartsInPart still calls the box clear (F21): a body flush
-	-- against a wall would go into it unseen, and every later step would start inside. So the box cast is
-	-- SKIN smaller on every side: it starts clear of a face the body touches, and meets it SKIN late.
+	-- against a wall would go into it unseen, and every later step would start inside. A step of a flight can
+	-- also end that near a face without touching it, and the next one then misses it the same way. So a cast
+	-- that met nothing is checked where it ends: a part its box is in there was passed into unseen.
 	local function sweep(_: World, center: vector, size: vector, travel: vector, ignore: { Ref }?): Hit?
-		if vector.magnitude(travel) < 1e-6 then
+		local length = vector.magnitude(travel)
+		if length < 1e-6 then
 			return nil
 		end
-		swept.FilterDescendantsInstances = without(ignore)
-		local r = workspace:Blockcast(CFrame.new(center :: any), (size - SKIN) :: any, travel :: any, swept)
-		if not r then
-			return nil
+		local list = without(ignore)
+		swept.FilterDescendantsInstances = list
+		local r = workspace:Blockcast(CFrame.new(center :: any), size :: any, travel :: any, swept)
+		if r then
+			return { position = r.Position :: any, normal = r.Normal :: any, ref = r.Instance, water = false }
 		end
-		return { position = r.Position :: any, normal = r.Normal :: any, ref = r.Instance, water = false }
+		template.Size = size :: any
+		template.CFrame = CFrame.new((center + travel) :: any)
+		overlap.FilterDescendantsInstances = list
+		local inside = workspace:GetPartsInPart(template, overlap)[1]
+		if inside then
+			return { position = center + travel, normal = travel / -length, ref = inside, water = false }
+		end
+		return nil
 	end
 
 	-- GetPartsInPart is exact on turned boxes, wedges and balls (F10); Terrain needs ReadVoxels: a voxel the box
@@ -5620,6 +5637,10 @@ function Route.moves(
 				local points = { a.pos, b.pos }
 				walked = points
 				table.insert(track, { kind = e.kind, move = #moves, points = points })
+			end
+			if e.kind == "swim" and not b.water then
+				-- out of the water ends a swim: getting in again is a move of its own (its jump is at its own end)
+				run = nil
 			end
 		elseif e.kind == "climb" then
 			run = nil
@@ -6102,6 +6123,11 @@ type Mover = Mover.Mover
 
 local Surfaces = {}
 
+-- Getting into water (F20): off a floor up to SWIM_IN over the surface (measured at 0.5, 4 and 12), the feet
+-- going up to SWIM_DEEP under it on the way in (6.6 from 12 over; 3.8 to 4.3 while swimming).
+Surfaces.SWIM_IN = 12
+Surfaces.SWIM_DEEP = 7
+
 export type Area = { min: vector, max: vector, cell: number }
 export type Spot = {
 	id: number,
@@ -6112,6 +6138,7 @@ export type Spot = {
 	row: number,
 	course: boolean,
 	water: boolean?, -- a spot on water: swum, not stood on (the surface point)
+	head: number?, -- a water spot with something over it: the free height over the surface (to half a stud)
 }
 export type Scan = {
 	area: Area, -- the bounding box of everything scanned
@@ -6237,12 +6264,33 @@ function Surfaces.scan(
 	-- under the surface and its head just over it), unless a kill part touches that body or a solid stands in the
 	-- water there. Only the column's middle is tried for solids: the water against a bank's face is where the
 	-- body gets in and out, though its centre never comes that near.
-	local swimSize = vector.create(m.bodyWidth, 5, m.bodyWidth)
+	-- A kill part is looked for as deep as the feet go getting in (SWIM_DEEP), not only where they swim.
+	-- What is over the water matters where the body gets in or out: `head` is the free height over the surface
+	-- when something is over it lower than a body standing on the highest floor the water is entered from.
+	local swimSize = vector.create(m.bodyWidth, Surfaces.SWIM_DEEP + 1, m.bodyWidth)
 	local swimCore = vector.create(0.5, 5, 0.5)
+	local headMax = Surfaces.SWIM_IN + m.bodyHeight
 	local function waterAt(hit: World.Hit, col: number, row: number): number?
 		local body = hit.position - vector.create(0, 1.5, 0)
-		if world:hazardAt(body, swimSize) ~= nil or world:clear(body, swimCore) ~= nil then
+		local deep = hit.position - vector.create(0, (Surfaces.SWIM_DEEP - 1) / 2, 0)
+		if world:hazardAt(deep, swimSize) ~= nil or world:clear(body, swimCore) ~= nil then
 			return nil
+		end
+		local function free(h: number): boolean
+			return world:clear(hit.position + vector.create(0, (1 + h) / 2, 0), vector.create(0.5, h - 1, 0.5)) == nil
+		end
+		local head: number? = nil
+		if not free(headMax) then
+			local lo, hi = 1, headMax
+			while hi - lo > 0.5 do
+				local mid = (lo + hi) / 2
+				if free(mid) then
+					lo = mid
+				else
+					hi = mid
+				end
+			end
+			head = lo
 		end
 		local id = #scan.spots + 1
 		scan.spots[id] = {
@@ -6254,6 +6302,7 @@ function Surfaces.scan(
 			row = row,
 			course = isCourse(hit.ref),
 			water = true,
+			head = head,
 		}
 		table.insert(added, id)
 		return id
