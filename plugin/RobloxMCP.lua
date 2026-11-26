@@ -6489,7 +6489,8 @@ local FOLLOWER_SOURCES: { [string]: string } = {
 -- with what Follow answers, and send the report to the run's server code. When the plan says the goal is out of
 -- reach, the run tries what might open the way first (design 8.4, trying the unknowns): it walks to each
 -- ProximityPrompt it can reach, nearest first, holds it as a player would, reads the place again and plans
--- again; the report says what each one did.
+-- again; and it rides each moving platform it can get to (Ride.luau, fact F23) and plans again from where it
+-- gets off. The report says what each one did.
 --
 -- The package (a Folder in ReplicatedStorage) holds: pathfinder and follower (the modules), refs (ObjectValues:
 -- Goal<i>, Start<i>, Course<i>_<k>, Hazard<k>), Request (a StringValue: { runs = { { goal, start?, course?,
@@ -6506,6 +6507,7 @@ local Course = require("../pathfinder/Course")
 local Route = require("../pathfinder/Route")
 local Follow = require("./Follow")
 local Report = require("./Report")
+local Ride = require("./Ride")
 local Live = require("./Live")
 
 local Client = {}
@@ -6520,6 +6522,12 @@ local PROMPT_REACH = 3 -- a prompt that is not on a part is pressed from within 
 -- the planner's own rule for a point). One on a part is walked up to: the part is the goal.
 local PROMPT_PLAN = 3 -- seconds a plan to a prompt may take: the run's clock runs while it tries things
 local SHOWN_WAIT = 1 -- seconds a prompt is given to show itself before it is held (one not shown can't fire)
+local MOVED = 0.25 -- a block this far from where it was is a moving one
+local WATCH_QUIET = 3 -- seconds the course's blocks are watched for one that moves, when the goal is out of reach
+local WATCH = 15 -- seconds a block that moves is watched for the two ends of its way
+local TURNED = 1.2 -- x its span travelled since the span last grew: both ends have been seen
+local RIDE_PLAN = 3 -- seconds a plan to a platform's side may take
+local RIDE_TIME = 40 -- seconds one ride may take, the wait for the platform included
 
 local function numbers(m: Mover.Mover): Report.Numbers
 	local d = Mover.describe(m)
@@ -6653,8 +6661,12 @@ local function one(pkg: Instance, run: any, index: number): { [string]: any }
 			end
 		end
 	end
+	-- platforms that move are ridden, not planned on: the world is read without them
+	local moving: { Instance } = {}
 	local function readWorld()
-		return RobloxWorld.new({ group = group, hazards = hazards, ignore = { character :: Instance }, yieldAfter = YIELD_AFTER })
+		local ignore: { Instance } = { character :: Instance }
+		table.move(moving, 1, #moving, 2, ignore)
+		return RobloxWorld.new({ group = group, hazards = hazards, ignore = ignore, yieldAfter = YIELD_AFTER })
 	end
 	local world = readWorld()
 
@@ -6681,6 +6693,33 @@ local function one(pkg: Instance, run: any, index: number): { [string]: any }
 			top = workspace:FindFirstChild(goalAncestry[2])
 		end
 		roots = Course.defaultRoots(goalAncestry, top ~= nil and (top:IsA("Folder") or top:IsA("Model")))
+	end
+
+	-- the course's blocks with a flat top a body can stand on, and where each is now: one that is somewhere else
+	-- by the time the plan is made is a moving platform
+	local decks: { Part } = {}
+	local was: { [Part]: Vector3 } = {}
+	for _, path in roots do
+		local top: Instance? = game
+		for _, name in path do
+			top = if top == nil then nil elseif top == game and name == "Workspace" then workspace else top:FindFirstChild(name)
+		end
+		local all: { Instance } = if top then top:GetDescendants() else {}
+		for _, d in all do
+			if
+				d:IsA("Part")
+				and (was :: any)[d] == nil
+				and d.Shape == Enum.PartType.Block
+				and d.CanCollide
+				and d.Size.X >= 2
+				and d.Size.Z >= 2
+				and d.CFrame.UpVector.Y > 0.99
+				and not d:IsDescendantOf(character)
+			then
+				table.insert(decks, d)
+				was[d] = d.Position
+			end
+		end
 	end
 
 	local m = Mover.new(settings)
@@ -6797,20 +6836,89 @@ local function one(pkg: Instance, run: any, index: number): { [string]: any }
 	end
 
 	local plan, track = planTo(goal)
+	for _, d in decks do
+		if (d.Position - was[d]).Magnitude > MOVED then
+			table.insert(moving, d)
+		end
+	end
+	if #moving > 0 then
+		-- a platform moved while the plan was made: the plan is made again without it
+		world = readWorld()
+		plan, track = planTo(goal)
+	end
 	started = os.clock()
 	if not plan.reachable and not plan.stopped then
-		-- the goal is out of reach: the course's prompts that can be reached are pressed, nearest first, and
-		-- the place is read and planned again after each that fires. All of it runs on the run's own clock.
+		-- The goal is out of reach. What might open the way is tried, nearest first, and the place is read and
+		-- planned again after each: the course's prompts that can be reached are pressed, and its moving
+		-- platforms are ridden. All of it runs on the run's own clock.
 		-- shown: nil until the prompt shows or hides itself (one already on screen says nothing)
-		type Candidate = { prompt: ProximityPrompt, pos: Vector3, shown: boolean? }
-		local prompts: { Candidate } = {}
+		type Candidate = { prompt: ProximityPrompt?, platform: Part?, path: Ride.Path?, pos: Vector3, shown: boolean? }
+		local candidates: { Candidate } = {}
 		local watching: { RBXScriptConnection } = {}
+
+		-- the blocks are watched for ones that move: for WATCH_QUIET seconds when none does, else until each has
+		-- gone TURNED times its span without the span growing (it has turned at both ends), WATCH at most
+		local seenAt: { [Part]: { vector } } = {}
+		local grown: { [Part]: { span: number, travel: number, last: Vector3 } } = {}
+		local any = false
+		local w0 = os.clock()
+		while pkg:GetAttribute("Go") == index do
+			local elapsed = os.clock() - w0
+			if elapsed > WATCH or (not any and elapsed > WATCH_QUIET) then
+				break
+			end
+			local open = false
+			for _, d in decks do
+				local p = d.Position
+				local list = seenAt[d]
+				if list == nil and (p - was[d]).Magnitude > MOVED then
+					list = { was[d] :: any }
+					seenAt[d] = list
+					grown[d] = { span = 0, travel = 0, last = was[d] }
+					any = true
+				end
+				if list then
+					table.insert(list, p :: any)
+					local g = grown[d]
+					g.travel += (p - g.last).Magnitude
+					g.last = p
+					local path = Ride.path(list)
+					local span = if path then path.span else 0
+					if span > g.span + 0.05 then
+						g.span, g.travel = span, 0
+					end
+					if path == nil or g.travel < TURNED * span then
+						open = true
+					end
+				end
+			end
+			if any and not open then
+				break
+			end
+			task.wait(0.1)
+		end
+		local found = false
+		for d, list in seenAt do
+			local path = Ride.path(list)
+			if path and d.Parent ~= nil and d.CFrame.UpVector.Y > 0.99 then
+				table.insert(candidates, { platform = d, path = path, pos = d.Position })
+				if not table.find(moving, d) then
+					table.insert(moving, d)
+					found = true
+				end
+			end
+		end
+		if found then
+			world = readWorld()
+			plan, track = planTo(goal, math.clamp(timeout - (os.clock() - started), 1, 10))
+		end
+
 		for _, d in workspace:GetDescendants() do
 			if d:IsA("ProximityPrompt") and d.Enabled and d.Parent and Course.contains(roots, RobloxWorld.ancestry(d.Parent)) then
 				local pos = promptPlace(d)
 				if pos then
 					local c: Candidate = { prompt = d, pos = pos, shown = nil }
-					table.insert(prompts, c)
+					table.insert(candidates, c)
 					table.insert(watching, d.PromptShown:Connect(function()
 						c.shown = true
 					end))
@@ -6820,59 +6928,189 @@ local function one(pkg: Instance, run: any, index: number): { [string]: any }
 				end
 			end
 		end
-		while #tried < TRIES and #prompts > 0 and os.clock() - started < timeout and pkg:GetAttribute("Go") == index do
+		-- how far a candidate is: a prompt's place, or the nearer end of a platform's way
+		local function far(c: Candidate, here: Vector3): number
+			local path = c.path
+			if path then
+				return math.min(vector.magnitude(path.a - (here :: any)), vector.magnitude(path.b - (here :: any)))
+			end
+			return (c.pos - here).Magnitude
+		end
+		while
+			#tried < TRIES
+			and #candidates > 0
+			and not plan.reachable
+			and not plan.stopped
+			and os.clock() - started < timeout
+			and pkg:GetAttribute("Go") == index
+			and humanoid.Parent ~= nil
+			and humanoid.Health > 0
+		do
 			local here = root.Position
 			local best = 1
-			for i, c in prompts do
-				if (c.pos - here).Magnitude < (prompts[best].pos - here).Magnitude then
+			for i, c in candidates do
+				if far(c, here) < far(candidates[best], here) then
 					best = i
 				end
 			end
-			local c = table.remove(prompts, best) :: Candidate
-			if not c.prompt.Enabled or not c.prompt:IsDescendantOf(workspace) then
-				continue
-			end
-			local parent = c.prompt.Parent
-			local entry: Report.Tried = {
-				what = if parent then (string.gsub(parent:GetFullName(), "^Workspace%.", "")) else c.prompt.Name,
-				how = "prompt",
-				result = "not reached",
-			}
-			table.insert(tried, entry)
-			-- the way to it: up to its part (a body that touches the part's box, as for any goal part), or to
-			-- within PROMPT_REACH of its place
-			local target: Pathfinder.Target = { point = c.pos :: any }
-			if parent and parent:IsA("BasePart") then
-				target = Place.target(parent) or target
-			end
-			local toPrompt, way = planTo(target, PROMPT_PLAN)
-			entry.detail = toPrompt.summary
-			if toPrompt.reachable and way then
-				local tbox = target.box
-				local outcome = if tbox
-					then drive(way, tbox.center + tbox.up * (tbox.size.y / 2), vector.magnitude(tbox.size) / 2 + 0.5 + m.bodyWidth / 2, tbox)
-					else drive(way, c.pos :: any, PROMPT_REACH, nil)
-				entry.detail = if outcome.result == "reached" then nil else string.format("%s: %s", outcome.result, outcome.detail or "")
-				if outcome.result == "died" or outcome.result == "timeout" then
-					entry.result = "failed"
-					break
-				elseif outcome.result == "reached" then
-					local fired = press(c.prompt, c.pos, function(): boolean
-						return c.shown == true
+			local c = table.remove(candidates, best) :: Candidate
+			local prompt, platform, path = c.prompt, c.platform, c.path
+			if prompt then
+				if not prompt.Enabled or not prompt:IsDescendantOf(workspace) then
+					continue
+				end
+				local parent = prompt.Parent
+				local entry: Report.Tried = {
+					what = if parent then (string.gsub(parent:GetFullName(), "^Workspace%.", "")) else prompt.Name,
+					how = "prompt",
+					result = "not reached",
+				}
+				table.insert(tried, entry)
+				-- the way to it: up to its part (a body that touches the part's box, as for any goal part), or to
+				-- within PROMPT_REACH of its place
+				local target: Pathfinder.Target = { point = c.pos :: any }
+				if parent and parent:IsA("BasePart") then
+					target = Place.target(parent) or target
+				end
+				local toPrompt, way = planTo(target, PROMPT_PLAN)
+				entry.detail = toPrompt.summary
+				if toPrompt.reachable and way then
+					local tbox = target.box
+					local outcome = if tbox
+						then drive(way, tbox.center + tbox.up * (tbox.size.y / 2), vector.magnitude(tbox.size) / 2 + 0.5 + m.bodyWidth / 2, tbox)
+						else drive(way, c.pos :: any, PROMPT_REACH, nil)
+					entry.detail = if outcome.result == "reached" then nil else string.format("%s: %s", outcome.result, outcome.detail or "")
+					if outcome.result == "died" or outcome.result == "timeout" then
+						entry.result = "failed"
+						break
+					elseif outcome.result == "reached" then
+						local fired = press(prompt, c.pos, function(): boolean
+							return c.shown == true
+						end)
+						if fired then
+							entry.result = "pressed"
+							task.wait(SETTLE)
+							world = readWorld()
+							plan, track = planTo(goal, math.clamp(timeout - (os.clock() - started), 1, 10))
+							entry.opened = plan.reachable
+						else
+							entry.result = "not fired"
+							entry.detail = if c.shown == false then "the prompt was not on screen" else nil
+						end
+					end
+				end
+			elseif platform and path and platform.Parent ~= nil then
+				local entry: Report.Tried = {
+					what = (string.gsub(platform:GetFullName(), "^Workspace%.", "")),
+					how = "ride",
+					result = "not reached",
+				}
+				table.insert(tried, entry)
+				local cf = platform.CFrame
+				local half: vector = (platform.Size / 2) :: any
+				local right: vector, back: vector = cf.RightVector :: any, (-cf.LookVector) :: any
+				local goalAt: vector = if goal.box then goal.box.center else (goal.point or feetNow())
+				-- boarded at the end nearer the body when that end has a side to stand at which can be walked to,
+				-- else at the other end
+				local ends = { { path.a, path.b }, { path.b, path.a } }
+				if vector.magnitude(path.b - feetNow()) < vector.magnitude(path.a - feetNow()) then
+					ends = { ends[2], ends[1] }
+				end
+				local over = false
+				for _, e in ends do
+					local fromDocks = Ride.docks(world, m, e[1], half, right, back)
+					local toDocks = Ride.docks(world, m, e[2], half, right, back)
+					if #fromDocks == 0 or #toDocks == 0 then
+						continue
+					end
+					local feet = feetNow()
+					table.sort(fromDocks, function(x, y)
+						return vector.magnitude(x.point - feet) < vector.magnitude(y.point - feet)
 					end)
-					if fired then
-						entry.result = "pressed"
-						task.wait(SETTLE)
+					table.sort(toDocks, function(x, y)
+						return vector.magnitude(x.point - goalAt) < vector.magnitude(y.point - goalAt)
+					end)
+					local from, to = fromDocks[1], toDocks[1]
+					local toDock, way = planTo({ point = from.point }, RIDE_PLAN)
+					entry.detail = toDock.summary
+					if not toDock.reachable or not way then
+						continue
+					end
+					-- to within the planner's own rule for a point (3 studs); the ride walks the rest
+					local outcome = drive(way, from.point, PROMPT_REACH, nil)
+					if outcome.result ~= "reached" then
+						entry.result = "failed"
+						entry.detail = string.format(
+							"on the way to it, %s: %s (at %.1f, %.1f, %.1f; segment %d of %d; dock %.1f, %.1f, %.1f)",
+							outcome.result,
+							outcome.detail or "",
+							outcome.at.x,
+							outcome.at.y,
+							outcome.at.z,
+							outcome.segment,
+							#way,
+							from.point.x,
+							from.point.y,
+							from.point.z
+						)
+						over = outcome.result == "died" or outcome.result == "timeout"
+						break
+					end
+					local ride = Ride.new(m, {
+						from = from,
+						to = to,
+						a = e[1],
+						b = e[2],
+						half = half,
+						right = right,
+						back = back,
+						timeout = math.min(RIDE_TIME, math.max(1, timeout - (os.clock() - started))),
+					})
+					local dt = 0
+					while pkg:GetAttribute("Go") == index and root:IsDescendantOf(workspace) and platform:IsDescendantOf(workspace) do
+						local state = humanoid:GetState()
+						local obs: Ride.Obs = {
+							pos = feetNow(),
+							vel = root.AssemblyLinearVelocity :: any,
+							grounded = humanoid.FloorMaterial ~= Enum.Material.Air and state ~= Enum.HumanoidStateType.Jumping and state ~= Enum.HumanoidStateType.Freefall,
+							health = humanoid.Health,
+						}
+						local cmd = Ride.step(ride, obs, platform.Position :: any, dt)
+						if Ride.outcome(ride) then
+							break
+						end
+						humanoid:Move(cmd.move :: any, false)
+						dt = RunService.Heartbeat:Wait()
+					end
+					pcall(function()
+						if humanoid:IsDescendantOf(workspace) then
+							humanoid:Move(Vector3.zero, false)
+						end
+					end)
+					spent += ride.t
+					local out = Ride.outcome(ride)
+					if out and out.result == "rode" then
+						entry.result, entry.detail = "rode", nil
 						world = readWorld()
 						plan, track = planTo(goal, math.clamp(timeout - (os.clock() - started), 1, 10))
 						entry.opened = plan.reachable
-						if plan.reachable or plan.stopped then
-							break
-						end
 					else
-						entry.result = "not fired"
-						entry.detail = if c.shown == false then "the prompt was not on screen" else nil
+						entry.result = "failed"
+						entry.detail = string.format(
+							"%s (its way: %.1f, %.1f, %.1f to %.1f, %.1f, %.1f)",
+							if out then out.detail or "" else "the run ended before it did",
+							e[1].x,
+							e[1].y,
+							e[1].z,
+							e[2].x,
+							e[2].y,
+							e[2].z
+						)
 					end
+					break
+				end
+				if over then
+					break
 				end
 			end
 		end
@@ -8080,6 +8318,257 @@ function Report.notAttempted(
 end
 
 return Report
+]],
+    ["Ride"] = [[
+--!strict
+-- Riding a moving platform (M4; fact F23). A platform is a part with a flat top that shuttles between two
+-- ends. An anchored platform moved by a tween does not carry the character: standing still on it, the character
+-- is left behind and falls. Walking toward a point on the platform on every step keeps it there, on a platform
+-- that carries (one moved by forces, or with a velocity set) just the same. So a ride is: wait on the floor
+-- beside the end the platform comes to, walk on when it is there, hold a point near the edge it will be left
+-- over, and walk off onto the floor at the other end when that floor is in reach.
+--
+-- This module is the ride's logic without the engine: the two ends from positions seen (Ride.path), where to
+-- stand beside an end (Ride.docks, on the planner's World, which must not hold the platform itself), and the
+-- ride step by step (Ride.new, Ride.step, Ride.outcome), fed with the body and the platform's centre.
+local World = require("../pathfinder/World")
+local Mover = require("../pathfinder/Mover")
+
+type World = World.World
+type Mover = Mover.Mover
+
+local Ride = {}
+
+Ride.MIN_SPAN = 2 -- a part whose centre moved less than this between its ends is not a platform to ride
+Ride.OUT = { 0.2, 1.2, 2.2 } -- gaps tried between the platform's edge and the body beside it (F23: 2 was crossed)
+Ride.DROP = 4 -- a floor this far under the platform's top is still stepped down onto, and the other way round
+local EDGE = 1.25 -- the point held on the platform is this far inside its edge
+local BOARD_GAP = 1 -- a platform that leaves while the body is farther than this from its edge is let go
+local NEAR = 0.75 -- the platform is "at" an end within this, and a moving one LEAD seconds of its way more
+local LEAD = 0.15
+local OFF_REACH = 3.5 -- flat studs from the body to the floor's point at which it walks off
+local LEVEL = 0.6 -- getting off, the platform's top is at most this far under the floor's (and DROP over it)
+local FELL = 8 -- under the lowest of the two floors and the platform's ends by this: it fell
+local ARRIVE = 1 -- standing within this of the floor's point: the ride is done
+
+export type Path = { a: vector, b: vector, span: number }
+-- A standing point beside the platform at one of its ends: the feet's place on a floor, and the flat unit from
+-- the platform's centre toward it.
+export type Dock = { point: vector, dir: vector, out: number }
+export type Obs = { pos: vector, vel: vector, grounded: boolean, health: number }
+export type Cmd = { move: vector, jump: boolean }
+export type Outcome = { result: "rode" | "failed", detail: string?, at: vector }
+export type Options = {
+	from: Dock, -- where the body waits, beside the platform's end `a`
+	to: Dock, -- where it gets off, beside the end `b`
+	a: vector, -- the platform's centre at the end it is boarded at
+	b: vector, -- ... and at the end it is left at
+	half: vector, -- the platform's half size: x along `right`, y up, z along `back`
+	right: vector, -- the platform's flat axes (units)
+	back: vector,
+	timeout: number, -- seconds for the whole ride, the wait included
+}
+type Phase = "wait" | "board" | "ride" | "off" | "done"
+export type Ride = {
+	m: Mover,
+	opts: Options,
+	phase: Phase,
+	t: number,
+	last: vector?, -- the platform's centre on the step before
+	speed: number, -- the platform's speed, from its last two centres
+	out: Outcome?,
+}
+
+local function flat(v: vector): vector
+	return vector.create(v.x, 0, v.z)
+end
+local function unit(v: vector): vector
+	local n = vector.magnitude(v)
+	return if n > 1e-6 then v / n else vector.zero
+end
+
+-- The two ends of a part's way, from the positions of its centre seen over time: the two that lie farthest
+-- apart (the one farthest from the first seen, and the one farthest from that). nil when it hardly moved.
+function Ride.path(samples: { vector }): Path?
+	if #samples == 0 then
+		return nil
+	end
+	local first = samples[1]
+	local a = first
+	for _, p in samples do
+		if vector.magnitude(p - first) > vector.magnitude(a - first) then
+			a = p
+		end
+	end
+	local b = a
+	for _, p in samples do
+		if vector.magnitude(p - a) > vector.magnitude(b - a) then
+			b = p
+		end
+	end
+	local span = vector.magnitude(b - a)
+	if span < Ride.MIN_SPAN then
+		return nil
+	end
+	return { a = a, b = b, span = span }
+end
+
+-- Where a body can stand beside the platform when its centre is at `at`: out from each of its four sides (three
+-- points along a side, the nearest gap first), on a floor whose top is at most the step height over the
+-- platform's top and at most DROP under it, with room for the body. `world` must not hold the platform.
+function Ride.docks(world: World, m: Mover, at: vector, half: vector, right: vector, back: vector): { Dock }
+	local out: { Dock } = {}
+	local top = at.y + half.y
+	local body = vector.create(m.bodyWidth, m.bodyHeight - m.bodyBottom, m.bodyWidth)
+	type Side = { dir: vector, reach: number, along: vector, width: number }
+	local sides: { Side } = {
+		{ dir = right, reach = half.x, along = back, width = half.z },
+		{ dir = -right, reach = half.x, along = back, width = half.z },
+		{ dir = back, reach = half.z, along = right, width = half.x },
+		{ dir = -back, reach = half.z, along = right, width = half.x },
+	}
+	for _, s in sides do
+		local dir, reach, along, width = s.dir, s.reach, s.along, s.width
+		local found: Dock? = nil
+		for _, gap in Ride.OUT do
+			for _, slide in { 0, -1, 1 } do
+				local shift = slide * math.max(0, width - m.bodyWidth / 2)
+				local p = at + dir * (reach + gap + m.bodyWidth / 2) + along * shift
+				local hit = world:castDown(vector.create(p.x, top + m.stepHeight + 0.5, p.z), m.stepHeight + 0.5 + Ride.DROP)
+				if hit and not hit.water and hit.normal.y > 0.9 then
+					local feet = hit.position
+					local centre = vector.create(feet.x, feet.y + (m.bodyBottom + m.bodyHeight) / 2, feet.z)
+					-- a kill part is looked for over the whole body, down to the feet
+					local whole = vector.create(feet.x, feet.y + m.bodyHeight / 2, feet.z)
+					local tall = vector.create(m.bodyWidth, m.bodyHeight, m.bodyWidth)
+					if world:clear(centre, body) == nil and world:hazardAt(whole, tall) == nil then
+						found = { point = feet, dir = unit(flat(feet - at)), out = gap }
+						break
+					end
+				end
+			end
+			if found then
+				break
+			end
+		end
+		if found then
+			table.insert(out, found)
+		end
+	end
+	return out
+end
+
+function Ride.new(m: Mover, opts: Options): Ride
+	return { m = m, opts = opts, phase = "wait", t = 0, last = nil, speed = 0, out = nil }
+end
+
+function Ride.outcome(r: Ride): Outcome?
+	return r.out
+end
+
+-- Is the body over the platform's top (its centre at `plat`), within `slack` of its sides?
+local function over(r: Ride, pos: vector, plat: vector, slack: number): boolean
+	local o = r.opts
+	local d = pos - plat
+	return math.abs(vector.dot(d, o.right)) <= o.half.x + slack
+		and math.abs(vector.dot(d, o.back)) <= o.half.z + slack
+		and pos.y >= plat.y + o.half.y - 0.75
+end
+
+-- The point held on the platform: EDGE inside the edge it is left over (the middle of a platform too small).
+local function hold(r: Ride, plat: vector): vector
+	local o = r.opts
+	local dir = o.to.dir
+	local reach = math.abs(vector.dot(dir, o.right)) * o.half.x + math.abs(vector.dot(dir, o.back)) * o.half.z
+	local p = plat + dir * math.max(0, reach - EDGE)
+	return vector.create(p.x, plat.y + o.half.y, p.z)
+end
+
+local function toward(obs: Obs, point: vector, full: number): Cmd
+	local d = flat(point) - flat(obs.pos)
+	local dist = vector.magnitude(d)
+	if dist < 0.05 then
+		return { move = vector.zero, jump = false }
+	end
+	return { move = unit(d) * math.min(1, dist / full), jump = false }
+end
+
+-- One step: the body as it is, the platform's centre as it is, and the seconds since the step before.
+function Ride.step(r: Ride, obs: Obs, plat: vector, dt: number): Cmd
+	local o, m = r.opts, r.m
+	local still: Cmd = { move = vector.zero, jump = false }
+	if r.out then
+		return still
+	end
+	r.t += dt
+	if r.last and dt > 1e-4 then
+		r.speed = vector.magnitude(plat - r.last) / dt
+	end
+	local coming = r.last ~= nil and vector.magnitude(plat - o.a) < vector.magnitude(r.last - o.a) - 1e-4
+	local going = r.last ~= nil and vector.magnitude(plat - o.b) < vector.magnitude(r.last - o.b) - 1e-4
+	local leaving = r.last ~= nil and vector.magnitude(plat - o.a) > vector.magnitude(r.last - o.a) + 1e-4
+	r.last = plat
+	local top = plat.y + o.half.y
+	local lowest = math.min(o.from.point.y, o.to.point.y, o.a.y + o.half.y, o.b.y + o.half.y)
+	if obs.health <= 0 then
+		r.out = { result = "failed", detail = "died", at = obs.pos }
+		return still
+	elseif obs.pos.y < lowest - FELL then
+		local where = if r.phase == "ride" then "off it" elseif r.phase == "off" then "getting off it" else "getting on it"
+		r.out = { result = "failed", detail = "fell " .. where, at = obs.pos }
+		return still
+	elseif r.t > o.timeout then
+		local where = if r.phase == "wait" or r.phase == "board" then "waiting for it" else "on it"
+		r.out = { result = "failed", detail = string.format("%.0f s passed %s", r.t, where), at = obs.pos }
+		return still
+	end
+
+	if r.phase == "wait" or r.phase == "board" then
+		local near = vector.magnitude(plat - o.a) <= NEAR + (if coming then r.speed * LEAD else 0)
+		local level = top <= obs.pos.y + m.stepHeight and top >= obs.pos.y - Ride.DROP
+		if r.phase == "wait" then
+			-- not onto a platform that is leaving: the gap opens faster than a body gets going (it fell there
+			-- once in 20 runs)
+			if near and level and not leaving then
+				r.phase = "board"
+			else
+				return toward(obs, o.from.point, 1)
+			end
+		end
+		if over(r, obs.pos, plat, 0) and obs.grounded then
+			r.phase = "ride"
+		elseif not over(r, obs.pos, plat, BOARD_GAP) and (leaving or not near) then
+			r.phase = "wait" -- it left without the body
+			return toward(obs, o.from.point, 1)
+		else
+			return toward(obs, hold(r, plat), 0.5)
+		end
+	end
+	if r.phase == "ride" then
+		local reach = vector.magnitude(flat(o.to.point) - flat(obs.pos)) <= OFF_REACH + (if going then r.speed * LEAD else 0)
+		local level = top >= o.to.point.y - LEVEL and top <= o.to.point.y + Ride.DROP
+		if reach and level then
+			r.phase = "off"
+		else
+			return toward(obs, hold(r, plat), 1)
+		end
+	end
+	if r.phase == "off" then
+		local d = vector.magnitude(flat(o.to.point) - flat(obs.pos))
+		if obs.grounded and d <= ARRIVE and math.abs(obs.pos.y - o.to.point.y) <= 1 and not over(r, obs.pos, plat, -0.5) then
+			r.phase = "done"
+			r.out = { result = "rode", at = obs.pos }
+			return still
+		elseif over(r, obs.pos, plat, 0.5) and d > OFF_REACH + 2 then
+			r.phase = "ride" -- the platform took it away again: the next time round
+			return toward(obs, hold(r, plat), 1)
+		end
+		return toward(obs, o.to.point, 0.5)
+	end
+	return still
+end
+
+return Ride
 ]],
 }
 -- END FOLLOWER SOURCES

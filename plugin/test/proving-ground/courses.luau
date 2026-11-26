@@ -124,6 +124,7 @@ local function course(name, spec)
 		course = spec.course,
 		unjudged = spec.unjudged,
 		play = spec.play, -- what a followed run should find where Edit mode can't judge: "reachable" or "impossible"
+		timeout = spec.timeout, -- seconds a followed run may take (the bench's own limit when nil)
 		max_ms = spec.maxMs or 2000,
 		setup = spec.setup,
 		teardown = spec.teardown,
@@ -782,6 +783,90 @@ do
 	pad(c, "Start", Vector3.new(-11, 0, 0))
 	pad(c, "Goal", Vector3.new(11, 0, 0))
 end
+
+-- 14. moving platforms (M4; F23): two floors 40 apart (too far for any jump from the platform wherever it is)
+-- and a platform 6 x 1 x 6 that shuttles between them, its edge 0.2 from each floor's edge at the ends. A Script
+-- moves it in the Play test: a tween (anchored: it does not carry the character), or with `align` an
+-- AlignPosition on the unanchored platform (it carries). `rise`: a lift beside the start's floor instead, up
+-- to a floor that high. In Edit mode the platform stands at the start's end and the goal is out of reach; a
+-- followed run rides it.
+local PLAT_SOURCE = [[
+local TweenService = game:GetService("TweenService")
+local p = script.Parent:WaitForChild("P")
+local near, far = p:GetAttribute("Near"), p:GetAttribute("Far")
+local speed, dwell = p:GetAttribute("Speed"), p:GetAttribute("Dwell")
+local time = (far - near).Magnitude / speed
+local align = p:FindFirstChildOfClass("AlignPosition")
+if align then
+	p.Anchored = false
+end
+local info = TweenInfo.new(time, Enum.EasingStyle.Linear)
+while true do
+	for _, to in { far, near } do
+		if align then
+			align.Position = to
+			task.wait(time + dwell)
+		else
+			local tween = TweenService:Create(p, info, { Position = to })
+			tween:Play()
+			tween.Completed:Wait()
+			if dwell > 0 then
+				task.wait(dwell)
+			end
+		end
+	end
+end
+]]
+local function platCourse(name, o, spec)
+	spec.course = `Workspace.{ROOT_NAME}.{name}`
+	spec.timeout = 80
+	local c = course(name, spec)
+	local len, gap = 40, 0.2
+	block(c, "A", Vector3.new(-6, -0.5, 0), Vector3.new(12, 1, 8))
+	local near, far = Vector3.new(gap + 3, -0.5, 0), Vector3.new(len - gap - 3, -0.5, 0)
+	local goal = Vector3.new(len + 8, 0, 0)
+	if o.rise then
+		block(c, "B", Vector3.new(12 + 2 * gap, o.rise - 0.5, 0), Vector3.new(12, 1, 8))
+		far = Vector3.new(gap + 3, o.rise - 0.5, 0)
+		goal = Vector3.new(14, o.rise, 0)
+	else
+		block(c, "B", Vector3.new(len + 6, -0.5, 0), Vector3.new(12, 1, 8))
+	end
+	local p = block(c, "P", near, Vector3.new(6, 1, 6), { Color = GREEN })
+	p:SetAttribute("Near", c.o + near)
+	p:SetAttribute("Far", c.o + far)
+	p:SetAttribute("Speed", o.speed or 8)
+	p:SetAttribute("Dwell", o.dwell or 1)
+	if o.align then
+		local a0 = Instance.new("Attachment")
+		a0.Parent = p
+		local ap = Instance.new("AlignPosition")
+		ap.Mode = Enum.PositionAlignmentMode.OneAttachment
+		ap.Attachment0 = a0
+		ap.MaxForce = 1e9
+		ap.MaxVelocity = o.speed or 8
+		ap.Responsiveness = 200
+		ap.Position = c.o + near
+		ap.Parent = p
+		local ao = Instance.new("AlignOrientation")
+		ao.Mode = Enum.OrientationAlignmentMode.OneAttachment
+		ao.Attachment0 = a0
+		ao.RigidityEnabled = true
+		ao.CFrame = CFrame.new()
+		ao.Parent = p
+	end
+	local mover = Instance.new("Script")
+	mover.Name = "Mover"
+	mover.Source = PLAT_SOURCE
+	mover.Parent = c.folder
+	pad(c, "Start", Vector3.new(-8, 0, 0))
+	pad(c, "Goal", goal)
+end
+platCourse("plat_tween", {}, { expect = "impossible", play = "reachable", note = "a tweened platform (it does not carry) that waits a second at each end: ridden across" })
+platCourse("plat_turn", { dwell = 0 }, { expect = "impossible", play = "reachable", note = "the same, turning round at once at each end" })
+platCourse("plat_align", { align = true }, { expect = "impossible", play = "reachable", note = "a platform held by an AlignPosition (it carries)" })
+platCourse("plat_lift", { rise = 12 }, { expect = "impossible", play = "reachable", note = "a tweened lift beside the floor, up to a floor 12 higher" })
+platCourse("plat_fast", { speed = 32 }, { expect = "impossible", play = "impossible", note = "a tweened platform at 32 studs/s, twice the walk: the body can't stay on it, and the run says so" })
 
 -- start and goal positions, for the baseline `explore pathfind`
 local function find(path)

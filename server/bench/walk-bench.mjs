@@ -91,9 +91,9 @@ async function main() {
           extra = { plan_agent: { ...(c.agent || {}), walk_speed: (plan.mover?.walk_speed ?? 16) * 1.25 } };
         }
         if (row.mode !== "none") {
-          const one = { ...base, timeout: RUN_TIMEOUT_S, agent: c.agent || {}, ...(extra || {}) };
+          const one = { ...base, timeout: c.timeout || RUN_TIMEOUT_S, agent: c.agent || {}, ...(extra || {}) };
           const runs = Array.from({ length: args.runs }, () => one);
-          const res = await call("playtest", { action: "walk", goal: c.goal, runs }, (args.runs * (RUN_TIMEOUT_S + 45) + 80) * 1000);
+          const res = await call("playtest", { action: "walk", goal: c.goal, runs }, (args.runs * ((c.timeout || RUN_TIMEOUT_S) + 45) + 80) * 1000);
           if (res.error || !Array.isArray(res.runs)) row.error = res.error || "no runs in the answer";
           else {
             row.reports = res.runs;
