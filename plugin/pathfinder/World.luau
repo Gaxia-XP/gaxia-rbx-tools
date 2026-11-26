@@ -6,6 +6,7 @@ export type Ref = any -- a part (BasePart, Terrain, or a FakeWorld part)
 export type Hit = { position: vector, normal: vector, ref: Ref, water: boolean }
 export type Info = { path: string, name: string, ancestry: { string } }
 export type Thin = { ref: Ref, from: vector, to: vector } -- the centre line of a thin floor's top, end to end
+export type Climbable = { ref: Ref, min: vector, max: vector } -- a truss: its box (upright, turned by right angles)
 
 export type World = {
 	-- the first solid (or water) surface straight down from origin within depth; skips parts origin is inside
@@ -25,6 +26,8 @@ export type World = {
 	isBox: (self: World, ref: Ref) -> boolean,
 	-- things in the area the planner can't judge yet (climbing, prompts, moving parts)
 	unjudged: (self: World, min: vector, max: vector) -> { string },
+	-- every truss the body can climb (Climb)
+	climbs: (self: World) -> { Climbable },
 	now: (self: World) -> number,
 	yield: (self: World) -> (),
 }

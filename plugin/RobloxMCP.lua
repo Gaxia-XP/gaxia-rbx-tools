@@ -3203,6 +3203,144 @@ end
 
 return Arc
 ]],
+    ["Climb"] = [[
+--!strict
+-- Climbing (M3). A truss is climbed by walking into one of its faces: the Humanoid starts Climbing with its
+-- centre up to 1.7 studs before the face and rises at 0.7 x WalkSpeed (F5, F19: 0.70 at WalkSpeed 10, 16, 24
+-- and 32). It always climbs to the truss's top: there, with the move still pointing through the truss, it
+-- steps onto a floor behind it whose top is up to 2 studs over the truss's top, or stands on the truss's own
+-- top; a lower floor behind it is dropped onto from the top (F19). So a climb is an edge from a floor spot in
+-- front of a face to a spot on top of the truss or just behind and over it, with the straight line between the
+-- two passing through the truss; what lies lower is an ordinary walk, jump or drop from the top. There is no
+-- climb down: with the move pointing off its top the body walks off and falls, which is a drop (F19).
+local World = require("./World")
+local Surfaces = require("./Surfaces")
+local Graph = require("./Graph")
+local Mover = require("./Mover")
+
+type World = World.World
+type Climbable = World.Climbable
+type Edge = Graph.Edge
+type Mover = Mover.Mover
+
+local Climb = {}
+
+Climb.NEAR = 1.75 -- Climbing begins with the centre this far before a face, or nearer (F19: 0.7 to 1.7)
+Climb.OVER = 2 -- a floor this far over the climbable's top is still stepped onto (F19: 2, not 3)
+Climb.BEHIND = 2.5 -- ... when its spot lies this near the climbable, flat (F19: a gap of 2 behind it was crossed)
+Climb.FOOT = 2 -- the climbable's foot may hang this far over the floor (a pick: a first rung 2.5 up was climbed, F5)
+
+function Climb.speed(m: Mover): number
+	return 0.7 * m.walkSpeed
+end
+
+-- The flat distance from p to the climbable's footprint (0 over it).
+local function away(c: Climbable, p: vector): number
+	local dx = math.max(c.min.x - p.x, 0, p.x - c.max.x)
+	local dz = math.max(c.min.z - p.z, 0, p.z - c.max.z)
+	return math.sqrt(dx * dx + dz * dz)
+end
+
+-- Does the flat segment a -> b pass through the footprint?
+local function through(c: Climbable, a: vector, b: vector): boolean
+	local t0, t1 = 0, 1
+	local function clip(p: number, d: number, lo: number, hi: number): boolean
+		if math.abs(d) < 1e-9 then
+			return p >= lo and p <= hi
+		end
+		local u, w = (lo - p) / d, (hi - p) / d
+		t0, t1 = math.max(t0, math.min(u, w)), math.min(t1, math.max(u, w))
+		return t0 <= t1
+	end
+	return clip(a.x, b.x - a.x, c.min.x, c.max.x) and clip(a.z, b.z - a.z, c.min.z, c.max.z)
+end
+
+-- The climbables a body standing at p can walk into: a face within NEAR, a foot low enough, a top worth it.
+-- ponytail: every climbable is tried for every spot the search expands; index them by column if a place
+-- with thousands of trusses plans slowly.
+function Climb.near(world: World, m: Mover, p: vector): { Climbable }
+	local out = {}
+	for _, c in world:climbs() do
+		local d = away(c, p)
+		if d > 0 and d <= Climb.NEAR and c.min.y <= p.y + Climb.FOOT and c.max.y > p.y + m.stepHeight then
+			table.insert(out, c)
+		end
+	end
+	return out
+end
+
+-- The climbs from a spot (cached like its jumps): verified edges, the nearest spot of each region at a truss's top.
+function Climb.from(g: Graph.Graph, world: World, id: number): { Edge }
+	local cached = g.climbs[id]
+	if cached then
+		return cached
+	end
+	local out: { Edge } = {}
+	g.climbs[id] = out
+	local scan, m = g.scan, g.m
+	local a = scan.spots[id]
+	local cell = scan.area.cell
+	local home = Graph.region(g, id)
+	local body = vector.create(m.bodyWidth, m.bodyHeight - m.bodyBottom, m.bodyWidth)
+	for _, c in Climb.near(world, m, a.pos) do
+		-- where the body climbs: in front of the face, half its width (and a little) out from the footprint
+		local fx, fz = math.clamp(a.pos.x, c.min.x, c.max.x), math.clamp(a.pos.z, c.min.z, c.max.z)
+		local d = away(c, a.pos)
+		local out1 = vector.create((a.pos.x - fx) / d, 0, (a.pos.z - fz) / d)
+		local stand = vector.create(fx, a.pos.y, fz) + out1 * (m.bodyWidth / 2 + 0.1)
+		local found: { [number]: { id: number, dist: number } } = {} -- by region
+		local c0, c1 = math.floor((c.min.x - Climb.BEHIND) / cell), math.floor((c.max.x + Climb.BEHIND) / cell)
+		local r0, r1 = math.floor((c.min.z - Climb.BEHIND) / cell), math.floor((c.max.z + Climb.BEHIND) / cell)
+		for col = c0, c1 do
+			for row = r0, r1 do
+				local column = scan.columns[Surfaces.key(col, row)]
+				for _, j in column or ({} :: { number }) do
+					local b = scan.spots[j]
+					local dh = b.pos.y - a.pos.y
+					local region = Graph.region(g, j)
+					local dist = away(c, b.pos)
+					if
+						dh > m.stepHeight
+						and b.pos.y >= c.max.y - 0.3
+						and b.pos.y <= c.max.y + Climb.OVER + 0.05
+						and dist <= Climb.BEHIND
+						and region ~= home
+						and (found[region] == nil or dist < found[region].dist)
+						and through(c, a.pos, b.pos)
+					then
+						found[region] = { id = j, dist = dist }
+					end
+				end
+			end
+		end
+		for _, f in found do
+			local b = scan.spots[f.id]
+			local dh = b.pos.y - a.pos.y
+			-- nothing over the body on its way up, and no hazard beside it
+			local feet = vector.create(stand.x, a.pos.y + (m.bodyBottom + m.bodyHeight) / 2, stand.z)
+			local column = vector.create(stand.x, a.pos.y + (dh + m.bodyHeight) / 2, stand.z)
+			if
+				world:sweep(feet, body, vector.create(0, dh, 0), { c.ref }) == nil
+				and world:hazardAt(column, vector.create(m.bodyWidth, dh + m.bodyHeight, m.bodyWidth)) == nil
+			then
+				local flat = vector.magnitude(vector.create(b.pos.x - a.pos.x, 0, b.pos.z - a.pos.z))
+				table.insert(out, {
+					from = id,
+					to = f.id,
+					kind = "climb",
+					cost = flat / m.walkSpeed + dh / Climb.speed(m),
+					verified = true,
+					dh = dh,
+					on = c.ref,
+				})
+			end
+		end
+	end
+	return out
+end
+
+return Climb
+]],
     ["Course"] = [[
 --!strict
 -- The course (owner's rule: stay on it; leave it only when there is no other way, and say where and why).
@@ -3407,7 +3545,7 @@ type Spot = Surfaces.Spot
 
 local Graph = {}
 
-export type EdgeKind = "walk" | "jump" | "drop"
+export type EdgeKind = "walk" | "jump" | "drop" | "climb"
 export type Edge = {
 	from: number,
 	to: number,
@@ -3430,6 +3568,7 @@ export type Edge = {
 	L: vector?, -- the point on the take-off floor's edge it leaves from, and its time in the air
 	e1: vector?,
 	tf: number?,
+	on: Ref?, -- a climb: the truss climbed
 }
 export type Graph = {
 	scan: Scan,
@@ -3438,6 +3577,7 @@ export type Graph = {
 	border: { [number]: boolean },
 	walk: { { Edge } },
 	jumps: { [number]: { Edge } },
+	climbs: { [number]: { Edge } }, -- per spot, once asked for (Climb.from)
 	dirs: { number }, -- per spot: a bit per direction (of 8) with a walk neighbour
 	ledge: { [number]: boolean }, -- a spot with a ledge within a jump above it in a neighbouring column
 	reach: number, -- the widest jump candidate distance (the real limit 60 down, plus 2 cells)
@@ -3465,6 +3605,7 @@ function Graph.new(scan: Scan, m: Mover): Graph
 		border = {},
 		walk = {},
 		jumps = {},
+		climbs = {},
 		dirs = {},
 		ledge = {},
 		reach = Graph.reachOf(m, scan.area.cell),
@@ -4005,6 +4146,7 @@ local Surfaces = require("./Surfaces")
 local Course = require("./Course")
 local Graph = require("./Graph")
 local Arc = require("./Arc")
+local Climb = require("./Climb")
 local Search = require("./Search")
 local Route = require("./Route")
 
@@ -4413,7 +4555,14 @@ local function attempt(
 		goal = goalP,
 		goalRadius = if goalBox then vector.magnitude(goalBox.size) / 2 + 0.5 + m.bodyWidth / 2 else 3,
 		expand = function(id: number): boolean
-			return scanAround(spots[id].pos, around)
+			local p = spots[id].pos
+			local did = scanAround(p, around)
+			-- a climb ends higher than the scan around its foot reaches: scan around the truss's top too
+			for _, c in Climb.near(world, m, p) do
+				local top = vector.create((c.min.x + c.max.x) / 2, c.max.y, (c.min.z + c.max.z) / 2)
+				did = scanAround(top, Climb.BEHIND + 2 + vector.magnitude(c.max - c.min) / 2) or did
+			end
+			return did
 		end,
 	}
 	local path, stats, reached = Search.run(world, m, g, starts, isGoal, opts)
@@ -5021,6 +5170,7 @@ function RobloxWorld.new(opts: Options): World
 			end
 		end
 	end
+	local climbables: { World.Climbable } = {}
 	local function addItem(inst: Instance, pos: vector?, what: string)
 		if pos then
 			table.insert(items, { text = string.format("%s (%s isn't planned yet)", nameOf(inst), what), pos = pos })
@@ -5032,7 +5182,15 @@ function RobloxWorld.new(opts: Options): World
 				addHazard(d)
 			end
 			if d:IsA("TrussPart") then
-				addItem(d, d.Position :: any, "climbing")
+				-- an upright truss turned by right angles is climbed (Climb); any other is only listed
+				local up, look = d.CFrame.UpVector, d.CFrame.LookVector
+				local alongZ = math.abs(look.Z) > 0.999
+				if d.CanCollide and math.abs(up.Y) > 0.999 and (alongZ or math.abs(look.X) > 0.999) then
+					local half = (if alongZ then d.Size else Vector3.new(d.Size.Z, d.Size.Y, d.Size.X)) / 2
+					table.insert(climbables, { ref = d, min = (d.Position - half) :: any, max = (d.Position + half) :: any })
+				else
+					addItem(d, d.Position :: any, "climbing a truss that leans")
+				end
 			elseif
 				d.Anchored
 				and (d.AssemblyLinearVelocity.Magnitude > MOVING or d.AssemblyAngularVelocity.Magnitude > MOVING)
@@ -5260,6 +5418,9 @@ function RobloxWorld.new(opts: Options): World
 		info = info,
 		isBox = isBox,
 		unjudged = unjudged,
+		climbs = function(_: World): { World.Climbable }
+			return climbables
+		end,
 		now = function(_: World): number
 			return os.clock()
 		end,
@@ -5295,10 +5456,11 @@ type Why = Arc.Why
 local Route = {}
 
 export type Move = {
-	kind: "walk" | "jump" | "drop",
+	kind: "walk" | "jump" | "drop" | "climb",
 	from: string,
 	to: string,
-	studs: number, -- walked distance, or the gap edge to edge
+	studs: number, -- walked distance, the gap edge to edge, or the height climbed
+	on: string?, -- a climb: the truss climbed
 	dh: number?,
 	percent: number?,
 	band: Band?,
@@ -5311,11 +5473,11 @@ export type Move = {
 }
 -- The plan's geometry for a follower: one segment per move, in order.
 export type Segment = {
-	kind: "walk" | "jump" | "drop",
+	kind: "walk" | "jump" | "drop" | "climb",
 	move: number, -- the index of this segment's move in Result.moves
 	points: { vector }?, -- walk: the spots walked, in order, at floor height
-	from: vector?, -- jump, drop: the take-off point (the body's centre, at floor height)
-	to: vector?, -- the landing point
+	from: vector?, -- jump, drop: the take-off point (the body's centre, at floor height); climb: the foot
+	to: vector?, -- the landing point; climb: the spot it ends on, behind or on top of the truss
 	edge: vector?, -- the point on the take-off floor's edge the jump leaves from
 	dir: vector?, -- unit, flat: from the take-off toward the landing
 	dh: number?,
@@ -5413,6 +5575,21 @@ function Route.moves(
 				walked = points
 				table.insert(track, { kind = "walk", move = #moves, points = points })
 			end
+		elseif e.kind == "climb" then
+			run = nil
+			local dh = e.dh or (b.pos.y - a.pos.y)
+			table.insert(moves, {
+				kind = "climb",
+				from = Route.name(world, a.ref),
+				to = Route.name(world, b.ref),
+				on = Route.name(world, e.on),
+				studs = round1(dh),
+				dh = round1(dh),
+				off_course = if off then true else nil,
+				from_at = at(a.pos),
+				to_at = at(b.pos),
+			})
+			table.insert(track, { kind = "climb", move = #moves, from = a.pos, to = b.pos, dh = dh })
 		else
 			run = nil
 			local dh = e.dh or (b.pos.y - a.pos.y)
@@ -5477,7 +5654,7 @@ function Route.hardest(moves: { Move }): (Move?, { Move })
 	local hardest: Move? = nil
 	local hard: { Move } = {}
 	for _, mv in moves do
-		if mv.kind ~= "walk" then
+		if mv.kind == "jump" or mv.kind == "drop" then
 			if hardest == nil or (mv.percent or 0) > (hardest.percent or 0) then
 				hardest = mv
 			end
@@ -5569,20 +5746,24 @@ function Route.summary(r: Result): string
 	end
 	local s
 	if r.reachable then
-		local jumps = 0
+		local jumps, climbs = 0, 0
 		for _, mv in r.moves do
 			if mv.kind == "jump" then
 				jumps += 1
+			elseif mv.kind == "climb" then
+				climbs += 1
 			end
 		end
+		local also = if climbs == 0 then "" elseif climbs == 1 then ", 1 climb" else string.format(", %d climbs", climbs)
 		local hm = r.hardest
 		if jumps == 0 or hm == nil then
-			s = string.format("Reachable (plan only): %d moves, no jumps.", #r.moves)
+			s = string.format("Reachable (plan only): %d moves, no jumps%s.", #r.moves, also)
 		else
 			s = string.format(
-				"Reachable (plan only): %d moves, %d jumps, hardest %s -> %s (%.1f of %.1f studs, %d%%, %s).",
+				"Reachable (plan only): %d moves, %d jumps%s, hardest %s -> %s (%.1f of %.1f studs, %d%%, %s).",
 				#r.moves,
 				jumps,
+				also,
 				hm.from,
 				hm.to,
 				hm.studs,
@@ -5621,6 +5802,7 @@ local World = require("./World")
 local Mover = require("./Mover")
 local Graph = require("./Graph")
 local Arc = require("./Arc")
+local Climb = require("./Climb")
 
 type World = World.World
 type Mover = Mover.Mover
@@ -5843,6 +6025,9 @@ function Search.run(
 					for _, j in Graph.jumpsFrom(graph, id) do
 						relax(j)
 					end
+				end
+				for _, c in Climb.from(graph, world, id) do
+					relax(c)
 				end
 			end
 		end
@@ -6119,6 +6304,7 @@ export type Ref = any -- a part (BasePart, Terrain, or a FakeWorld part)
 export type Hit = { position: vector, normal: vector, ref: Ref, water: boolean }
 export type Info = { path: string, name: string, ancestry: { string } }
 export type Thin = { ref: Ref, from: vector, to: vector } -- the centre line of a thin floor's top, end to end
+export type Climbable = { ref: Ref, min: vector, max: vector } -- a truss: its box (upright, turned by right angles)
 
 export type World = {
 	-- the first solid (or water) surface straight down from origin within depth; skips parts origin is inside
@@ -6138,6 +6324,8 @@ export type World = {
 	isBox: (self: World, ref: Ref) -> boolean,
 	-- things in the area the planner can't judge yet (climbing, prompts, moving parts)
 	unjudged: (self: World, min: vector, max: vector) -> { string },
+	-- every truss the body can climb (Climb)
+	climbs: (self: World) -> { Climbable },
 	now: (self: World) -> number,
 	yield: (self: World) -> (),
 }

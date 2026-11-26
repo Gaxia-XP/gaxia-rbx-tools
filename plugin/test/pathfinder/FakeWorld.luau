@@ -40,7 +40,8 @@ end
 
 -- spec = { path, center, size, yaw?, pitch?, roll?, collide? (true), hazard?, group? ("Default"), water?,
 --   shape? ("Block"; anything else, such as "Terrain" or "Mesh", is a shape whose box isn't its collision),
---   of? (a part: this box is more of that part's ref, as Terrain or a union is one ref of many shapes) }
+--   of? (a part: this box is more of that part's ref, as Terrain or a union is one ref of many shapes),
+--   truss? (a TrussPart: climbed by walking into a face) }
 function FakeWorld:add(spec)
 	local ancestry = {}
 	for name in string.gmatch(spec.path, "[^%.]+") do
@@ -60,6 +61,7 @@ function FakeWorld:add(spec)
 		group = spec.group or "Default",
 		water = spec.water == true,
 		shape = spec.shape or "Block",
+		truss = spec.truss == true,
 		owner = spec.of, -- queries answer with the owner, and ignoring the owner ignores this box
 	}
 	if spec.of then
@@ -228,6 +230,16 @@ end
 
 function FakeWorld:info(ref)
 	return { path = ref.path, name = ref.name, ancestry = ref.ancestry }
+end
+
+function FakeWorld:climbs()
+	local out = {}
+	for _, p in self.parts do
+		if p.truss then
+			table.insert(out, { ref = p, min = p.lo, max = p.hi })
+		end
+	end
+	return out
 end
 
 function FakeWorld:unjudged(_min, _max)

@@ -12,6 +12,7 @@ local Surfaces = require("./Surfaces")
 local Course = require("./Course")
 local Graph = require("./Graph")
 local Arc = require("./Arc")
+local Climb = require("./Climb")
 local Search = require("./Search")
 local Route = require("./Route")
 
@@ -420,7 +421,14 @@ local function attempt(
 		goal = goalP,
 		goalRadius = if goalBox then vector.magnitude(goalBox.size) / 2 + 0.5 + m.bodyWidth / 2 else 3,
 		expand = function(id: number): boolean
-			return scanAround(spots[id].pos, around)
+			local p = spots[id].pos
+			local did = scanAround(p, around)
+			-- a climb ends higher than the scan around its foot reaches: scan around the truss's top too
+			for _, c in Climb.near(world, m, p) do
+				local top = vector.create((c.min.x + c.max.x) / 2, c.max.y, (c.min.z + c.max.z) / 2)
+				did = scanAround(top, Climb.BEHIND + 2 + vector.magnitude(c.max - c.min) / 2) or did
+			end
+			return did
 		end,
 	}
 	local path, stats, reached = Search.run(world, m, g, starts, isGoal, opts)

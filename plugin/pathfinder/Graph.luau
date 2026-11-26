@@ -15,7 +15,7 @@ type Spot = Surfaces.Spot
 
 local Graph = {}
 
-export type EdgeKind = "walk" | "jump" | "drop"
+export type EdgeKind = "walk" | "jump" | "drop" | "climb"
 export type Edge = {
 	from: number,
 	to: number,
@@ -38,6 +38,7 @@ export type Edge = {
 	L: vector?, -- the point on the take-off floor's edge it leaves from, and its time in the air
 	e1: vector?,
 	tf: number?,
+	on: Ref?, -- a climb: the truss climbed
 }
 export type Graph = {
 	scan: Scan,
@@ -46,6 +47,7 @@ export type Graph = {
 	border: { [number]: boolean },
 	walk: { { Edge } },
 	jumps: { [number]: { Edge } },
+	climbs: { [number]: { Edge } }, -- per spot, once asked for (Climb.from)
 	dirs: { number }, -- per spot: a bit per direction (of 8) with a walk neighbour
 	ledge: { [number]: boolean }, -- a spot with a ledge within a jump above it in a neighbouring column
 	reach: number, -- the widest jump candidate distance (the real limit 60 down, plus 2 cells)
@@ -73,6 +75,7 @@ function Graph.new(scan: Scan, m: Mover): Graph
 		border = {},
 		walk = {},
 		jumps = {},
+		climbs = {},
 		dirs = {},
 		ledge = {},
 		reach = Graph.reachOf(m, scan.area.cell),

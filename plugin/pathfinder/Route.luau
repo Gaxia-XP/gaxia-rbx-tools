@@ -20,10 +20,11 @@ type Why = Arc.Why
 local Route = {}
 
 export type Move = {
-	kind: "walk" | "jump" | "drop",
+	kind: "walk" | "jump" | "drop" | "climb",
 	from: string,
 	to: string,
-	studs: number, -- walked distance, or the gap edge to edge
+	studs: number, -- walked distance, the gap edge to edge, or the height climbed
+	on: string?, -- a climb: the truss climbed
 	dh: number?,
 	percent: number?,
 	band: Band?,
@@ -36,11 +37,11 @@ export type Move = {
 }
 -- The plan's geometry for a follower: one segment per move, in order.
 export type Segment = {
-	kind: "walk" | "jump" | "drop",
+	kind: "walk" | "jump" | "drop" | "climb",
 	move: number, -- the index of this segment's move in Result.moves
 	points: { vector }?, -- walk: the spots walked, in order, at floor height
-	from: vector?, -- jump, drop: the take-off point (the body's centre, at floor height)
-	to: vector?, -- the landing point
+	from: vector?, -- jump, drop: the take-off point (the body's centre, at floor height); climb: the foot
+	to: vector?, -- the landing point; climb: the spot it ends on, behind or on top of the truss
 	edge: vector?, -- the point on the take-off floor's edge the jump leaves from
 	dir: vector?, -- unit, flat: from the take-off toward the landing
 	dh: number?,
@@ -138,6 +139,21 @@ function Route.moves(
 				walked = points
 				table.insert(track, { kind = "walk", move = #moves, points = points })
 			end
+		elseif e.kind == "climb" then
+			run = nil
+			local dh = e.dh or (b.pos.y - a.pos.y)
+			table.insert(moves, {
+				kind = "climb",
+				from = Route.name(world, a.ref),
+				to = Route.name(world, b.ref),
+				on = Route.name(world, e.on),
+				studs = round1(dh),
+				dh = round1(dh),
+				off_course = if off then true else nil,
+				from_at = at(a.pos),
+				to_at = at(b.pos),
+			})
+			table.insert(track, { kind = "climb", move = #moves, from = a.pos, to = b.pos, dh = dh })
 		else
 			run = nil
 			local dh = e.dh or (b.pos.y - a.pos.y)
@@ -202,7 +218,7 @@ function Route.hardest(moves: { Move }): (Move?, { Move })
 	local hardest: Move? = nil
 	local hard: { Move } = {}
 	for _, mv in moves do
-		if mv.kind ~= "walk" then
+		if mv.kind == "jump" or mv.kind == "drop" then
 			if hardest == nil or (mv.percent or 0) > (hardest.percent or 0) then
 				hardest = mv
 			end
@@ -294,20 +310,24 @@ function Route.summary(r: Result): string
 	end
 	local s
 	if r.reachable then
-		local jumps = 0
+		local jumps, climbs = 0, 0
 		for _, mv in r.moves do
 			if mv.kind == "jump" then
 				jumps += 1
+			elseif mv.kind == "climb" then
+				climbs += 1
 			end
 		end
+		local also = if climbs == 0 then "" elseif climbs == 1 then ", 1 climb" else string.format(", %d climbs", climbs)
 		local hm = r.hardest
 		if jumps == 0 or hm == nil then
-			s = string.format("Reachable (plan only): %d moves, no jumps.", #r.moves)
+			s = string.format("Reachable (plan only): %d moves, no jumps%s.", #r.moves, also)
 		else
 			s = string.format(
-				"Reachable (plan only): %d moves, %d jumps, hardest %s -> %s (%.1f of %.1f studs, %d%%, %s).",
+				"Reachable (plan only): %d moves, %d jumps%s, hardest %s -> %s (%.1f of %.1f studs, %d%%, %s).",
 				#r.moves,
 				jumps,
+				also,
 				hm.from,
 				hm.to,
 				hm.studs,

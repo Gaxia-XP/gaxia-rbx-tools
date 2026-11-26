@@ -142,6 +142,7 @@ function RobloxWorld.new(opts: Options): World
 			end
 		end
 	end
+	local climbables: { World.Climbable } = {}
 	local function addItem(inst: Instance, pos: vector?, what: string)
 		if pos then
 			table.insert(items, { text = string.format("%s (%s isn't planned yet)", nameOf(inst), what), pos = pos })
@@ -153,7 +154,15 @@ function RobloxWorld.new(opts: Options): World
 				addHazard(d)
 			end
 			if d:IsA("TrussPart") then
-				addItem(d, d.Position :: any, "climbing")
+				-- an upright truss turned by right angles is climbed (Climb); any other is only listed
+				local up, look = d.CFrame.UpVector, d.CFrame.LookVector
+				local alongZ = math.abs(look.Z) > 0.999
+				if d.CanCollide and math.abs(up.Y) > 0.999 and (alongZ or math.abs(look.X) > 0.999) then
+					local half = (if alongZ then d.Size else Vector3.new(d.Size.Z, d.Size.Y, d.Size.X)) / 2
+					table.insert(climbables, { ref = d, min = (d.Position - half) :: any, max = (d.Position + half) :: any })
+				else
+					addItem(d, d.Position :: any, "climbing a truss that leans")
+				end
 			elseif
 				d.Anchored
 				and (d.AssemblyLinearVelocity.Magnitude > MOVING or d.AssemblyAngularVelocity.Magnitude > MOVING)
@@ -381,6 +390,9 @@ function RobloxWorld.new(opts: Options): World
 		info = info,
 		isBox = isBox,
 		unjudged = unjudged,
+		climbs = function(_: World): { World.Climbable }
+			return climbables
+		end,
 		now = function(_: World): number
 			return os.clock()
 		end,
