@@ -7278,7 +7278,8 @@ export type Obs = { pos: vector, vel: vector, grounded: boolean, health: number,
 -- move: flat, magnitude 0 to 1 (Humanoid:Move); jump: jump on this frame.
 export type Cmd = { move: vector, jump: boolean }
 export type Outcome = {
-	result: "reached" | "fell" | "stuck" | "died" | "timeout",
+	-- changed: set by the host, not by Follow (M2b: the character's numbers changed during the drive)
+	result: "reached" | "fell" | "stuck" | "died" | "timeout" | "changed",
 	segment: number,
 	at: vector,
 	detail: string?,
@@ -7289,11 +7290,13 @@ export type Outcome = {
 export type SegmentLog = {
 	segment: number,
 	move: number,
-	result: "done" | "fell" | "stuck" | "died" | "timeout",
+	result: "done" | "fell" | "stuck" | "died" | "timeout" | "changed",
 	time: number,
 	takeoff: number?, -- a jump: the centre's offset past the take-off edge on the jump's frame
 	speed: number?, -- ... and its horizontal speed then
 	miss: number?, -- a jump or a drop: the flat distance from the planned landing
+	rise: number?, -- a jump or a drop: the feet's highest point in the air over where they left the ground
+	length: number?, -- ... and the flat distance from there to where they came down (M2b: data for M2c)
 }
 -- frame: the expected frame time (default 0.03 s, a background Studio); lag: the frames between a jump's command
 -- and the jump (default 0: in Studio ChangeState(Jumping) jumps at once). goal: the point to walk to at the end;
@@ -7333,6 +7336,10 @@ export type Follow = {
 	takeoff: number?, -- the centre's offset past the edge, last seen standing after the command
 	speed: number?, -- the horizontal speed then
 	miss: number?,
+	liftAt: vector?, -- a jump or drop: where the feet were as the body left the ground, and their highest point
+	topY: number,
+	rise: number?,
+	length: number?,
 	wasAir: boolean, -- the character has been seen off the ground on this jump or drop
 	dt: number, -- the length of the frame before this step
 	walkedOff: number?, -- a jump: the frame that carried the body off its floor before the jump was commanded
@@ -7466,6 +7473,7 @@ local function enter(f: Follow)
 	else
 		f.phase = "run"
 		f.airT, f.takeoff, f.miss, f.wasAir, f.pushed, f.walkedOff = 0, nil, nil, false, false, nil
+		f.liftAt, f.rise, f.length = nil, nil, nil
 	end
 end
 
@@ -7499,6 +7507,10 @@ function Follow.new(track: Track, m: Mover, opts: Options): Follow
 		takeoff = nil,
 		speed = nil,
 		miss = nil,
+		liftAt = nil,
+		topY = 0,
+		rise = nil,
+		length = nil,
 		wasAir = false,
 		dt = 0,
 		walkedOff = nil,
@@ -7776,11 +7788,19 @@ local function air(f: Follow, s: Segment, obs: Obs, dt: number): Cmd?
 	f.airT += math.min(dt, FRAME_CAP)
 	local dir = s.dir or vector.create(1, 0, 0)
 	local to = flat(s.to or obs.pos)
+	-- the measured flight: from the last spot the body stood on before it (Follow.step keeps it), its highest
+	-- point, and where it comes down
+	local lift: vector = f.liftAt or obs.pos
+	if f.liftAt == nil then
+		f.liftAt, f.topY = lift, obs.pos.y
+	end
+	f.topY = math.max(f.topY, obs.pos.y)
 	-- landed: standing and no longer moving up or down, after having been off the ground (or, if the floor
 	-- signal never dropped, well past the planned airtime)
 	f.wasAir = f.wasAir or not obs.grounded
 	if obs.grounded and math.abs(obs.vel.y) <= 2 and f.airT > 0.05 and (f.wasAir or f.airT > (s.airtime or 0) + 0.3) then
 		f.miss = vector.magnitude(to - flat(obs.pos))
+		f.rise, f.length = f.topY - lift.y, vector.magnitude(flat(obs.pos) - flat(lift))
 		return nil
 	end
 	-- An up-jump onto a floor close ahead: rise in front of it without going under it, and once the body's top
@@ -7971,6 +7991,10 @@ function Follow.step(f: Follow, obs: Obs, dt: number): Cmd
 		f.own += 1
 		measure(f)
 	end
+	-- before a jump or drop, the last spot the body stood on (not rising): where its measured flight begins
+	if (f.phase == "run" or f.phase == "launch") and obs.grounded and obs.vel.y <= 2 then
+		f.liftAt, f.topY = obs.pos, obs.pos.y
+	end
 	-- standing at the goal counts before any watcher (the goal may be the first thing reached)
 	if f.track[f.seg] ~= nil and watch(f, obs) then
 		return STILL
@@ -8030,6 +8054,8 @@ function Follow.step(f: Follow, obs: Obs, dt: number): Cmd
 				takeoff = if s.kind == "jump" then f.takeoff else nil,
 				speed = if s.kind == "jump" then f.speed else nil,
 				miss = f.miss,
+				rise = f.rise,
+				length = f.length,
 			})
 		end
 	end

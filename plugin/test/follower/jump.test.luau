@@ -829,4 +829,29 @@ do
 	check("no jump is commanded while the body says it is in the air", air == 0, air)
 end
 
+-- M2b: each jump's and drop's measured rise and length are logged beside the plan's (data for M2c)
+do
+	local GAP = 0.75 * LIMIT
+	local w, o = gapCourse(GAP)()
+	o.seed = 1
+	local out = Sim.go(w, o)
+	local jump, walkE, seg = nil, nil, nil
+	for _, e in out.log do
+		local s = out.track[e.segment]
+		if s and s.kind == "jump" then
+			jump, seg = e, s
+		elseif s and s.kind == "walk" then
+			walkE = e
+		end
+	end
+	local rise = Physics.rise(m)
+	check("a jump logs its measured rise near the mover's", jump ~= nil and jump.rise ~= nil and math.abs(jump.rise - rise) < 0.6, jump and jump.rise)
+	-- the feet's travel from the last spot stood on to where the landing is seen (it slides on past the planned
+	-- landing point L, and the take-off is a frame or two before T): at least the plan's T to L, at most the gap
+	-- and a little more
+	local planned = if seg and seg.from and seg.to then vector.magnitude(vector.create(seg.to.x - seg.from.x, 0, seg.to.z - seg.from.z)) else 0
+	check("... and its length between the planned flight and the gap", jump ~= nil and jump.length ~= nil and jump.length >= planned - 0.5 and jump.length <= GAP + 2, `{jump and jump.length} vs {planned} (gap {GAP})`)
+	check("a walk logs neither", walkE ~= nil and walkE.rise == nil and walkE.length == nil)
+end
+
 H.done()
