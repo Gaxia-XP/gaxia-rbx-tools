@@ -9660,14 +9660,57 @@ for i, run in request.runs do
             char:PivotTo(CFrame.new(start + Vector3.new(0, up + 0.1, 0)))
             root.AssemblyLinearVelocity = Vector3.zero
         end
-        local goal = topOf(run.goal)
-        if goal then
-            pcall(function()
-                player:RequestStreamAroundAsync(goal, 5)
-            end)
+        for _, spec in (if type(run.goals) == "table" then run.goals else { run.goal }) do
+            local goal = topOf(spec)
+            if goal then
+                pcall(function()
+                    player:RequestStreamAroundAsync(goal, 5)
+                end)
+            end
+        end
+        -- the bench's respawn spot for this run (M2b)
+        local spawnValue = if type(run.respawn) == "string" then refs:FindFirstChild(run.respawn) else nil
+        if spawnValue and spawnValue.Value then
+            player.RespawnLocation = spawnValue.Value
         end
         task.wait(0.6)
         pkg:SetAttribute("Go", i)
+        -- the bench's numbers set once the character stands on a marked floor (M2b; whichever character it is)
+        if type(run.set_at) == "table" then
+            local floorValue = refs:FindFirstChild(tostring(run.set_at.ref))
+            local floor = floorValue and floorValue.Value
+            local agent = run.set_at.agent or {}
+            task.spawn(function()
+                while got[i] == nil and pkg:GetAttribute("Go") == i and floor do
+                    local c = player.Character
+                    local h = c and c:FindFirstChildOfClass("Humanoid")
+                    local rp = c and c:FindFirstChild("HumanoidRootPart")
+                    if h and rp then
+                        local p = floor.CFrame:PointToObjectSpace(rp.Position)
+                        local half = floor.Size / 2
+                        local feet = p.Y - half.Y - (rp.Size.Y / 2 + h.HipHeight)
+                        if math.abs(p.X) <= half.X and math.abs(p.Z) <= half.Z and feet >= -1 and feet <= 6 then
+                            if tonumber(agent.walk_speed) then
+                                h.WalkSpeed = tonumber(agent.walk_speed)
+                            end
+                            if tonumber(agent.jump_power) then
+                                h.UseJumpPower = true
+                                h.JumpPower = tonumber(agent.jump_power)
+                            end
+                            if tonumber(agent.jump_height) then
+                                h.UseJumpPower = false
+                                h.JumpHeight = tonumber(agent.jump_height)
+                            end
+                            if tonumber(agent.gravity) then
+                                workspace.Gravity = tonumber(agent.gravity)
+                            end
+                            return
+                        end
+                    end
+                    task.wait(0.05)
+                end
+            end)
+        end
         -- the client reads the place and plans (up to min(20, timeout / 3) s) before the run's own clock starts
         local timeout = tonumber(run.timeout) or 60
         local wait = timeout + math.min(20, timeout / 3) + 25
@@ -9682,6 +9725,9 @@ for i, run in request.runs do
             then rep
             else { reached = false, followed = false, summary = "No report from the client within " .. wait .. " s.", error = "no_report" }
         workspace.Gravity = gravity
+        if spawnValue then
+            player.RespawnLocation = nil
+        end
     end
 end
 return HttpService:JSONEncode({ reports = reports })
@@ -9762,9 +9808,43 @@ handlers.route_walk = function(payload)
         if type(timeout) ~= "number" or timeout < 1 or timeout > 300 then
             return { error = "walk: timeout is 1 to 300 s" }
         end
-        local goal = endOf(run.goal, "Goal" .. i)
+        -- a list of goals (M2b): a list that is not one point
+        local goals = nil
+        local goal = nil
+        if type(run.goal) == "table" and #run.goal > 0 and not vec3FromList3(run.goal) then
+            goals = {}
+            for g, value in run.goal do
+                local spec = endOf(value, "Goal" .. i .. "_" .. g)
+                if not spec then
+                    return { error = "walk: goal not found: " .. shown(value) }
+                end
+                table.insert(goals, spec)
+            end
+            goal = goals[1]
+        else
+            goal = endOf(run.goal, "Goal" .. i)
+        end
         if not goal then
             return { error = "walk: goal not found: " .. shown(run.goal) }
+        end
+        -- the bench's: numbers set once when the character stands on a floor, and a respawn spot (M2b)
+        local setAt = nil
+        if type(run.set_at) == "table" then
+            local floor = if type(run.set_at.floor) == "string" then resolvePath(run.set_at.floor) else nil
+            if not floor or not floor:IsA("BasePart") then
+                return { error = "walk: set_at floor not found: " .. shown(run.set_at.floor) }
+            end
+            refs["SetAt" .. i] = floor
+            setAt = { ref = "SetAt" .. i, agent = if type(run.set_at.agent) == "table" then run.set_at.agent else {} }
+        end
+        local respawn = nil
+        if run.respawn ~= nil then
+            local spot = if type(run.respawn) == "string" then resolvePath(run.respawn) else nil
+            if not spot or not spot:IsA("SpawnLocation") then
+                return { error = "walk: respawn is not a SpawnLocation: " .. shown(run.respawn) }
+            end
+            refs["Respawn" .. i] = spot
+            respawn = "Respawn" .. i
         end
         local start = nil
         if run.start ~= nil then
@@ -9788,6 +9868,9 @@ handlers.route_walk = function(payload)
         end
         table.insert(list, {
             goal = goal,
+            goals = goals,
+            set_at = setAt,
+            respawn = respawn,
             start = start,
             course = course,
             timeout = timeout,

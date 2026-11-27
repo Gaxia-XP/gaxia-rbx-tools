@@ -597,7 +597,7 @@ const PLAYTEST = {
     "• input: real OS keyboard/mouse (Windows), max 120 s. x/y are screen pixels, not screenshot pixels (use view's scale).\n" +
     "• player: live state of `player`: health, walk speed, position, velocity, leaderstats.\n" +
     "• move: Humanoid:Move the player (or `npc`) in world `direction`.\n" +
-    "• walk: follow a route with the player's character. Call it in Edit mode (errors during a test): in its own Play test it plans `start` (default: where the game spawns it) → `goal` on `course` as explore route does, then drives the character (walk, step, drop, jump) within `timeout`. Returns `reached`, `summary`, each move's result, a failed move's spot. It climbs upright trusses and swims Terrain water; with the goal out of reach it presses the course's ProximityPrompts and rides its moving platforms (flat-topped blocks; nearest first, 6 tries at most), plans again after each, and lists them in `tried`; no conveyors, spinners or jump pads yet: `engine: \"npc\"` runs the old PathfindingService NPC walk.\n" +
+    "• walk: follow a route with the player's character. Call it in Edit mode (errors during a test): in its own Play test it plans `start` (default: where the game spawns it) → `goal` on `course` as explore route does, then drives the character (walk, step, drop, jump) within `timeout` (one clock for a list of goals, followed in order). After a failed move, a fall or a death it plans again from where the character stands, retries a move twice, learns parts that hurt it. Returns `reached`, `summary`, each move's result, a failed move's spot, `clean` (false: a death, a move never completed, a jump swum). It climbs upright trusses and swims Terrain water; with the goal out of reach it presses the course's ProximityPrompts and rides its moving platforms (nearest first, 6 at most), plans again after each, and lists them in `tried`; no conveyors, spinners or jump pads yet: `engine: \"npc\"` runs the old PathfindingService NPC walk.\n" +
     "• npc: spawn a character (`user_id` avatar) at `position`.\n" +
     "• give_tool: copy the Tool at `tool` into the player's `destination`.\n" +
     "• fire_remote: fire `remote` with `args`, server → client (or a BindableEvent); it can't imitate a client's FireServer.\n" +
@@ -644,7 +644,7 @@ const PLAYTEST = {
       duration: num("move/profile: seconds (default 1 / 3)."),
       jump: bool("move: jump at the start."),
       start: anyValue("walk: a path or [x,y,z] to place the character at first."),
-      goal: anyValue("walk: a path or [x,y,z]."),
+      goal: anyValue("walk: a path or [x,y,z], or a list of them."),
       course: anyValue("walk: path or list of paths whose floors are the course; \"Workspace\" = any route."),
       engine: { type: "string", enum: ["npc"], description: "walk: the old NPC walk; `start` and `goal` are [x,y,z]." },
       user_id: num("npc: avatar user id (default: a plain dummy)."),

@@ -570,8 +570,9 @@ function playtest(a) {
         return plugin("npc_walk_path", clean({ start: a.start, goal: a.goal, timeout: a.timeout ?? 30 }));
       }
       if (!has(a.goal) && !isList(a.goal)) return missing("playtest", "walk", "`goal` (a path or [x,y,z])");
-      // the bench's arguments (several runs in one test, a course's numbers) are not in the schema
-      const bench = process.env.ROBLOX_MCP_BENCH === "1" ? { runs: a.runs, agent: a.agent, plan_agent: a.plan_agent } : {};
+      // the bench's arguments (several runs in one test, a course's numbers, numbers set when the character
+      // reaches a floor, a respawn spot) are not in the schema
+      const bench = process.env.ROBLOX_MCP_BENCH === "1" ? { runs: a.runs, agent: a.agent, plan_agent: a.plan_agent, set_at: a.set_at, respawn: a.respawn } : {};
       return plugin("route_walk", clean({ goal: a.goal, start: a.start, course: a.course, timeout: a.timeout ?? 60, ...bench }));
     }
     case "npc":

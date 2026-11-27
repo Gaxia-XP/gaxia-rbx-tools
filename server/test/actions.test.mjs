@@ -549,6 +549,29 @@ test("playtest walk: the bench's arguments pass only with ROBLOX_MCP_BENCH=1", (
   }
 });
 
+test("playtest walk: a list of goals passes as a list", () => {
+  const p = translate("playtest", { action: "walk", goal: ["Workspace.A", "Workspace.B", [1, 2, 3]] }).payload;
+  assert.deepEqual(p.goal, ["Workspace.A", "Workspace.B", [1, 2, 3]]);
+});
+
+test("playtest walk: set_at and respawn pass only with ROBLOX_MCP_BENCH=1", () => {
+  const args = { action: "walk", goal: "Workspace.A", set_at: { floor: "Workspace.F", agent: { walk_speed: 24 } }, respawn: "Workspace.S" };
+  const before = process.env.ROBLOX_MCP_BENCH;
+  try {
+    delete process.env.ROBLOX_MCP_BENCH;
+    const p = translate("playtest", args).payload;
+    assert.equal(p.set_at, undefined);
+    assert.equal(p.respawn, undefined);
+    process.env.ROBLOX_MCP_BENCH = "1";
+    const q = translate("playtest", args).payload;
+    assert.deepEqual(q.set_at, args.set_at);
+    assert.equal(q.respawn, "Workspace.S");
+  } finally {
+    if (before === undefined) delete process.env.ROBLOX_MCP_BENCH;
+    else process.env.ROBLOX_MCP_BENCH = before;
+  }
+});
+
 test("explore route: the goal (a path or [x,y,z]) and its options reach the plugin; no goal fails fast", () => {
   assert.deepEqual(translate("explore", { action: "route", goal: "Workspace.Obby.Finish" }),
     { kind: "plugin", command: "route_plan", payload: { goal: "Workspace.Obby.Finish" } });
