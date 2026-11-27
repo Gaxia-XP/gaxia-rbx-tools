@@ -147,8 +147,8 @@ do
 	check("hazards on floors are passed on", repL.hazards_on_floors[1].hazard == "Obby.Kill")
 	local now = { walk_speed = 20, jump_height = 7.2, gravity = 98.1, rig = "R15" }
 	local repC = Report.followed(p, reached(p), done(p), 5, NUM, now, "Obby.Finish")
-	check("numbers that changed are listed (Review Focus 3)", repC.changed[1] == "WalkSpeed 16 -> 20; re-planning comes with M2b", repC.changed[1])
-	check("... each of them", #repC.changed == 2 and repC.changed[2] == "Gravity 196.2 -> 98.1; re-planning comes with M2b", repC.changed[2])
+	check("numbers that changed are listed (Review Focus 3)", repC.changed[1] == "WalkSpeed 16 -> 20", repC.changed[1])
+	check("... each of them", #repC.changed == 2 and repC.changed[2] == "Gravity 196.2 -> 98.1", repC.changed[2])
 end
 
 -- size
@@ -216,6 +216,73 @@ do
 		) ~= nil,
 		rode.summary
 	)
+end
+
+-- M2b: a run of several legs (a new plan after a failure, a change or a respawn), the run's fields, a goal list
+do
+	local p1 = plan({ walk("Obby.A", "Obby.B", 4), jump("Obby.B", "Obby.C", 9.2, 10.1, 91, "hard") })
+	local log1 = { { segment = 1, move = 1, result = "done", time = 1 }, { segment = 2, move = 2, result = "fell", time = 2 } }
+	local p2 = plan({ walk("Obby.Low", "Obby.C", 12) })
+	local log2 = { { segment = 1, move = 1, result = "done", time = 3, rise = nil }, { segment = 2, move = 9, result = "done", time = 1, rise = 7.13, length = 7.8 } }
+	local rep = Report.followed(p2, reached(p2), log2, 30, NUM, NUM, "Obby.Finish", nil, { { plan = p1, log = log1 } })
+	check("two legs: both legs' moves, in order", #rep.moves == 4 and rep.moves[1].from == "Obby.A" and rep.moves[2].result == "fell" and rep.moves[3].from == "Obby.Low", #rep.moves)
+	check("... a measured rise and length are in the move", rep.moves[4].rise == 7.1 and rep.moves[4].length == 7.8 and rep.moves[3].rise == nil, rep.moves[4].rise)
+	check("... the summary's route is the last leg's", rep.summary == "Reached Obby.Finish in 30.0 s: 1 moves, no jumps.", rep.summary)
+	local full = Report.withRun(rep, {
+		deaths = { { at = { 0, 0, 0 } } },
+		replans = { { reason = "fell at 1.0, 2.0, 3.0" } },
+		learned = { { part = "Stage2.Beam", did = "killed" } },
+		retries = {},
+		clean = false,
+		why = { "died once on Stage2.Beam (learned)", "Obby.B -> Obby.C was never completed" },
+		notes = { "It lost health landing a drop of 14.2 studs." },
+	})
+	check(
+		"not clean: said in the first sentence",
+		string.find(full.summary, "Reached Obby.Finish in 30.0 s, not clean: died once on Stage2.Beam (learned); Obby.B -> Obby.C was never completed: 1 moves", 1, true) == 1,
+		full.summary
+	)
+	check("... the notes after it", string.find(full.summary, "It lost health landing a drop of 14.2 studs.", 1, true) ~= nil, full.summary)
+	check("... the fields", full.clean == false and #full.deaths == 1 and #full.replans == 1 and full.learned[1].part == "Stage2.Beam" and full.retries ~= nil)
+	local clean = Report.withRun(Report.followed(p2, reached(p2), log2, 30, NUM, NUM, "Obby.Finish"), { deaths = {}, replans = {}, learned = {}, retries = {}, clean = true, why = {}, notes = {} })
+	check("clean: the summary is as it was", clean.summary == "Reached Obby.Finish in 30.0 s: 1 moves, no jumps." and clean.clean == true, clean.summary)
+	local failRep = Report.withRun(Report.followed(p1, { result = "fell", segment = 2, at = v(1, 2, 3) }, log1, 9, NUM, NUM, "Obby.Finish"), { deaths = {}, replans = {}, learned = {}, retries = {}, clean = false, why = { "x" }, notes = {} })
+	check("not reached: no 'not clean' (the pass didn't happen)", string.find(failRep.summary, "not clean", 1, true) == nil, failRep.summary)
+end
+
+-- Review Focus 5: 8 legs of 60 moves stay under 20,000 characters, cut at 60 in all
+do
+	local moves = {}
+	for i = 1, 60 do
+		table.insert(moves, if i % 2 == 0 then jump("Workspace.Obby.Stage" .. i .. ".PlatformA", "Workspace.Obby.Stage" .. i .. ".PlatformB", 6, 10.1, 60, "safe") else walk("Workspace.Obby.Stage" .. i .. ".PlatformA", "Workspace.Obby.Stage" .. i .. ".PlatformB", 4))
+	end
+	local p = plan(moves)
+	local earlier = {}
+	for _ = 1, 7 do
+		table.insert(earlier, { plan = p, log = done(p) })
+	end
+	local rep = Report.followed(p, { result = "stuck", segment = 60, at = v(0, 0, 0) }, done(p), 60, NUM, NUM, "G", nil, earlier)
+	check("8 legs of 60 moves: 60 entries and a count", #rep.moves == 61 and rep.moves[61].to == "(420 more moves)", rep.moves[61] and rep.moves[61].to)
+	local replans, retries = {}, {}
+	for i = 1, 8 do
+		table.insert(replans, { reason = "fell at 100.0, 200.0, 300.0" })
+		table.insert(retries, { move = "Workspace.Obby.Stage" .. i .. ".PlatformA -> Workspace.Obby.Stage" .. i .. ".PlatformB", tries = 3 })
+	end
+	rep = Report.withRun(rep, { deaths = { { at = { 1, 2, 3 } }, { at = { 1, 2, 3 } } }, replans = replans, learned = {}, retries = retries, clean = false, why = { "died twice" }, notes = {} })
+	check("... the JSON under 20,000", size(rep) < 20000, size(rep))
+end
+
+-- a list of goals: one entry a goal, one sentence
+do
+	local ok1 = { reached = true, followed = true, time_s = 12.5, summary = "Reached G1 in 12.5 s: 3 moves, no jumps." }
+	local ok2 = { reached = true, followed = true, time_s = 30, summary = "Reached G2 in 30.0 s: 2 moves, no jumps." }
+	local bad = { reached = false, followed = true, time_s = 41.2, summary = "Not reached: fell at A -> B (jump) after 41.2 s, at 1.0, 2.0, 3.0." }
+	local all = Report.goals({ ok1, bad }, { "G1", "G2", "G3" })
+	check("goals: 1 of 3, the failing sentence, G3 not tried", not all.reached and string.find(all.summary, "Reached 1 of 3 goals: Not reached: fell at A -> B", 1, true) == 1 and string.find(all.summary, "Not tried: G3.", 1, true) ~= nil, all.summary)
+	check("goals: one entry a goal", #all.goals == 3 and all.goals[1].reached == true and all.goals[2].reached == false and all.goals[3].tried == false)
+	local three = Report.goals({ ok1, ok2, ok1 }, { "G1", "G2", "G3" })
+	check("goals: all reached, the last one's time", three.reached == true and three.summary == "Reached 3 of 3 goals in 12.5 s.", three.summary)
+	check("... the last goal's report is the call's details", three.time_s == 12.5 and three.followed == true)
 end
 
 H.done()

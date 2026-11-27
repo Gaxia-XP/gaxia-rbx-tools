@@ -3,6 +3,7 @@
 -- from the plan (Route.Result), the follower's outcome and its log, and holds no vectors.
 local Route = require("../pathfinder/Route")
 local Follow = require("./Follow")
+local Run = require("./Run")
 
 local Report = {}
 
@@ -68,14 +69,14 @@ local function changedOf(used: Numbers, now: Numbers): { string }
 	local out: { string } = {}
 	local function number(label: string, a: number, b: number)
 		if math.abs(a - b) > 0.05 then
-			table.insert(out, string.format("%s %g -> %g; re-planning comes with M2b", label, round1(a), round1(b)))
+			table.insert(out, string.format("%s %g -> %g", label, round1(a), round1(b)))
 		end
 	end
 	number("WalkSpeed", used.walk_speed, now.walk_speed)
 	number("JumpHeight", used.jump_height, now.jump_height)
 	number("Gravity", used.gravity, now.gravity)
 	if used.rig ~= now.rig then
-		table.insert(out, string.format("Rig %s -> %s; re-planning comes with M2b", used.rig, now.rig))
+		table.insert(out, string.format("Rig %s -> %s", used.rig, now.rig))
 	end
 	return out
 end
@@ -92,8 +93,12 @@ local function base(plan: Route.Result?): { [string]: any }
 	}
 end
 
+-- One plan a run drove, and its log (M2b: a run plans again after a failure, a change or a respawn).
+export type Leg = { plan: Route.Result, log: { Follow.SegmentLog } }
+
 -- The report of a run the follower made. `time` is the run's seconds; `used` and `now` are the character's
--- numbers at the plan and at the end; `frames` the frame times it ran at (Follow.frames).
+-- numbers at the plan and at the end; `frames` the frame times it ran at (Follow.frames); `earlier` the legs
+-- driven before this plan, whose moves come first in the list.
 function Report.followed(
 	plan: Route.Result,
 	outcome: Follow.Outcome,
@@ -102,7 +107,8 @@ function Report.followed(
 	used: Numbers,
 	now: Numbers,
 	goalName: string,
-	frames: { min: number, mean: number, max: number }?
+	frames: { min: number, mean: number, max: number }?,
+	earlier: { Leg }?
 ): { [string]: any }
 	local rep = base(plan)
 	if frames then
@@ -114,26 +120,39 @@ function Report.followed(
 	rep.character = used
 	rep.changed = changedOf(used, now)
 
+	local legs: { Leg } = table.clone(earlier or {})
+	table.insert(legs, { plan = plan, log = log })
+	local total = 0
+	for _, leg in legs do
+		total += #leg.log
+	end
 	local moves: { { [string]: any } } = {}
-	for i, entry in log do
-		if i > MAX_MOVES then
-			table.insert(moves, { kind = "walk", from = "...", to = string.format("(%d more moves)", #log - MAX_MOVES), studs = 0 })
-			break
+	for _, leg in legs do
+		for _, entry in leg.log do
+			if #moves >= MAX_MOVES then
+				break
+			end
+			local mv = leg.plan.moves[entry.move]
+			table.insert(moves, {
+				kind = if mv then mv.kind else "walk",
+				from = if mv then mv.from else "...",
+				to = if mv then mv.to else "...",
+				studs = if mv then mv.studs else 0,
+				percent = if mv then mv.percent else nil,
+				band = if mv then mv.band else nil,
+				result = entry.result,
+				miss = if entry.miss then round1(entry.miss) else nil,
+				-- a jump: the centre's offset past the take-off edge when it jumped (F18 has how far past it a body stands)
+				takeoff = if entry.takeoff then math.round(entry.takeoff * 100) / 100 else nil,
+				takeoff_speed = if entry.speed then round1(entry.speed) else nil,
+				-- a jump or a drop: the rise and length measured on the way (data for M2c)
+				rise = if entry.rise then round1(entry.rise) else nil,
+				length = if entry.length then round1(entry.length) else nil,
+			})
 		end
-		local mv = plan.moves[entry.move]
-		table.insert(moves, {
-			kind = if mv then mv.kind else "walk",
-			from = if mv then mv.from else "...",
-			to = if mv then mv.to else "...",
-			studs = if mv then mv.studs else 0,
-			percent = if mv then mv.percent else nil,
-			band = if mv then mv.band else nil,
-			result = entry.result,
-			miss = if entry.miss then round1(entry.miss) else nil,
-			-- a jump: the centre's offset past the take-off edge when it jumped (F18 has how far past it a body stands)
-			takeoff = if entry.takeoff then math.round(entry.takeoff * 100) / 100 else nil,
-			takeoff_speed = if entry.speed then round1(entry.speed) else nil,
-		})
+	end
+	if total > MAX_MOVES then
+		table.insert(moves, { kind = "walk", from = "...", to = string.format("(%d more moves)", total - MAX_MOVES), studs = 0 })
 	end
 	rep.moves = moves
 
@@ -184,6 +203,57 @@ function Report.followed(
 		takeoff = if last and last.takeoff then math.round(last.takeoff * 100) / 100 else nil,
 		walked_off_ms = if walkedOff then math.round(walkedOff * 1000) else nil,
 	}
+	return rep
+end
+
+-- Adds what the run learned and did on its way (M2b: Run.fields) to a report. A pass that is not clean says why
+-- in its first sentence; the notes (fall damage, a cause not found) go at the end.
+function Report.withRun(rep: { [string]: any }, fields: Run.Fields): { [string]: any }
+	rep.deaths, rep.replans, rep.learned, rep.retries, rep.clean = fields.deaths, fields.replans, fields.learned, fields.retries, fields.clean
+	local summary: string = rep.summary
+	if rep.reached and not fields.clean then
+		local at = string.find(summary, " s: ", 1, true)
+		if at then
+			summary = string.sub(summary, 1, at + 1) .. ", not clean: " .. table.concat(fields.why, "; ") .. string.sub(summary, at + 2)
+		end
+	end
+	if #fields.notes > 0 then
+		summary ..= " " .. table.concat(fields.notes, " ")
+	end
+	rep.summary = summary
+	return rep
+end
+
+-- The report of a call with a list of goals, from each goal's report in order (the run stops at the first goal
+-- not reached): the last report's details, one entry a goal, and one sentence for the whole call.
+function Report.goals(reps: { { [string]: any } }, names: { string }): { [string]: any }
+	local last: { [string]: any } = reps[#reps] or {}
+	local rep: { [string]: any } = table.clone(last)
+	local list: { { [string]: any } } = {}
+	local n = 0
+	local untried = {}
+	for i, name in names do
+		local r = reps[i]
+		if r then
+			table.insert(list, { name = name, reached = r.reached == true, summary = r.summary })
+			if r.reached == true then
+				n += 1
+			end
+		else
+			table.insert(list, { name = name, tried = false })
+			table.insert(untried, name)
+		end
+	end
+	rep.goals = list
+	rep.reached = n == #names
+	if rep.reached then
+		rep.summary = string.format("Reached %d of %d goals in %.1f s.", n, #names, tonumber(last.time_s) or 0)
+	else
+		rep.summary = string.format("Reached %d of %d goals: %s", n, #names, tostring(last.summary))
+		if #untried > 0 then
+			rep.summary ..= " Not tried: " .. table.concat(untried, ", ") .. "."
+		end
+	end
 	return rep
 end
 
