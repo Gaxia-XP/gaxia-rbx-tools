@@ -1737,7 +1737,12 @@ local function clearRunLeftovers(): number
     for _, container in containers do
         for _, child in container:GetChildren() do
             local name = child.Name
-            if string.sub(name, 1, #CLIENT_PREFIX) == CLIENT_PREFIX or string.sub(name, 1, #CHAN_PREFIX) == CHAN_PREFIX then
+            -- __MCP_Pkg_: a followed run's package (walkPackage)
+            if
+                string.sub(name, 1, #CLIENT_PREFIX) == CLIENT_PREFIX
+                or string.sub(name, 1, #CHAN_PREFIX) == CHAN_PREFIX
+                or (container == containers[1] and string.sub(name, 1, 10) == "__MCP_Pkg_")
+            then
                 child:Destroy()
                 removed += 1
             end
@@ -2481,7 +2486,8 @@ local PATHFINDER_SOURCES: { [string]: string } = {
 -- Jump checks: does the real character make a candidate jump (or walk-off drop)? The take-off and landing
 -- edges are measured on the floors, the jump is judged against the real limits (Physics), and the body box
 -- is flown along the arc under a few horizontal speed profiles, sweeping for solids and touching for hazards.
--- A jump every profile of which hits a solid is retried lower (less height) to duck under it.
+-- A jump every profile of which hits a solid is flown again as what the real character does under a ceiling
+-- (F12): the full jump, cut short where the body top meets it.
 local World = require("./World")
 local Mover = require("./Mover")
 local Physics = require("./Physics")
@@ -2506,10 +2512,15 @@ export type Why = {
 	limit: number?,
 	percent: number?,
 	by: Ref?,
+	under: Ref?, -- far: the ceiling that cut the jump short
+	cap: number?, -- ... and the rise it left
+	ledge: Physics.Ledge?, -- high: the landing edge's shape, when it was read (above the apex)
 }
 
-local LOWER = { 0.75, 0.55, 0.40 } -- fractions of the jump's height energy (v0 * sqrt(f))
 local ARC_DT = 0.02
+local LEDGE_INSET = 0.35 -- behind the landing edge's face: where the column under it is read
+local LEDGE_PROBE = vector.create(0.6, 0.02, 0.6)
+local LEDGE_DEPTH = 6 -- how far under the top the column is read (a climb's scan reaches about 4.8, F15)
 local EDGE_STEP = 0.25
 local EDGE_BISECT = 0.05
 local PROBE = vector.create(0.1, 0.1, 0.1)
@@ -2594,6 +2605,60 @@ function Arc.edges(
 	local e1, ended1 = edgeFrom(world, m, a.pos, u, dist, a.pos.y, floorOk)
 	local e2, ended2 = edgeFrom(world, m, b.pos, -u, dist, b.pos.y, floorOk)
 	return e1, e2, math.max(0, vector.dot(Geometry.flat(e2 - e1), u)), ended1, ended2
+end
+
+-- Is the column at c solid `depth` under `top`?
+local function solidAt(world: World, c: vector, top: number, depth: number): boolean
+	return world:clear(vector.create(c.x, top - depth, c.z), LEDGE_PROBE) ~= nil
+end
+
+-- Is the column at c free of solids from d0 to d1 under `top`?
+local function airBetween(world: World, c: vector, top: number, d0: number, d1: number): boolean
+	if d1 - d0 <= 0.05 then
+		return true
+	end
+	return world:clear(vector.create(c.x, top - (d0 + d1) / 2, c.z), vector.create(LEDGE_PROBE.x, d1 - d0, LEDGE_PROBE.z)) == nil
+end
+
+-- The shape of the landing edge e2 (its top at `top`), jumped at along u from a floor at `floor` (F15), and
+-- a thin slab's thickness (to 0.01). The column just behind the face is read from the
+-- top down to the take-off floor, at most LEDGE_DEPTH:
+--   thin   solid for at most LEDGE_THIN_MAX, then nothing but air;
+--   wall   solid for LEDGE_WALL_MIN or more, and nothing but air under its first air;
+--   other  everything else: a thicker slab, a slab with something solid under it, an edge with no flat top.
+function Arc.ledge(world: World, e2: vector, u: vector, top: number, floor: number): (Physics.Ledge, number?)
+	local c = e2 + u * LEDGE_INSET
+	local deep = math.min(LEDGE_DEPTH, top - floor - 0.1)
+	local thinMax, wallMin = Physics.LEDGE_THIN_MAX, Physics.LEDGE_WALL_MIN
+	if not solidAt(world, c, top, 0.05) then
+		return "other", nil
+	end
+	if not solidAt(world, c, top, thinMax + 0.05) then
+		local lo, hi = 0.05, thinMax + 0.05
+		while hi - lo > 0.02 do
+			local mid = (lo + hi) / 2
+			if solidAt(world, c, top, mid) then
+				lo = mid
+			else
+				hi = mid
+			end
+		end
+		if airBetween(world, c, top, hi + 0.05, deep) then
+			return "thin", lo
+		end
+		return "other", nil
+	end
+	if not solidAt(world, c, top, wallMin) then
+		return "other", nil
+	end
+	local d = wallMin + 0.5
+	while d < deep do
+		if not solidAt(world, c, top, d) then
+			return if airBetween(world, c, top, d + 0.05, deep) then "wall" else "other", nil
+		end
+		d += 0.5
+	end
+	return "wall", nil
 end
 
 local function bodyCenter(m: Mover, p: vector, feet: number): vector
@@ -2722,6 +2787,26 @@ local function firstClear(world: World, m: Mover, points: { vector }, fallback: 
 	return fallback
 end
 
+-- Where a close up-jump leaves from: back along the jump from the ledge's face (from `start` before it, in
+-- quarter studs), the first point with floor to stand on (and a little behind it) and a column the body's
+-- height up to the ledge's top, `clear` to each side, free of anything. A body with any part under a ledge
+-- doesn't rise at all (F16), so the column is square: the body may stand there turned any way.
+local function clearPoint(world: World, m: Mover, a: Spot, e2: vector, u: vector, top: number, start: number, clear: number): vector?
+	local lo, hi = a.pos.y + m.bodyBottom, math.max(top, a.pos.y + m.bodyHeight)
+	for k = 0, 8 do
+		local p = e2 - u * (start + 0.25 * k)
+		local at = vector.create(p.x, a.pos.y, p.z)
+		if
+			floorAt(world, m, at.x, at.z, a.pos.y)
+			and floorAt(world, m, at.x - u.x * 0.3, at.z - u.z * 0.3, a.pos.y)
+			and world:clear(vector.create(at.x, (lo + hi) / 2, at.z), vector.create(2 * clear, hi - lo, 2 * clear)) == nil
+		then
+			return at
+		end
+	end
+	return nil
+end
+
 type Try = {
 	status: "ok" | "why" | "solid" | "hazard",
 	why: Why?,
@@ -2730,6 +2815,13 @@ type Try = {
 	tf: number?,
 	v0: number?,
 	L: vector?,
+	T: vector?,
+	cap: number?, -- a jump cut short under a ceiling: the rise it got, what it met, and its limit edge to edge
+	under: Ref?,
+	limit: number?,
+	ledge: Physics.Ledge?, -- above the apex: the landing edge's shape and its bonus over the apex (F15)
+	bonus: number?,
+	clear: boolean?, -- T is a take-off point clear of the ledge on every side
 }
 
 -- One jump speed v0: the limits (steps 3), the take-off and landing points (4), then the profiles (5, 6).
@@ -2745,25 +2837,57 @@ local function attempt(
 	dh: number,
 	v0: number
 ): Try
-	local realRise = Physics.realRise(m, v0)
-	if dh > realRise then
-		return { status = "why", why = { kind = "high", dh = dh, limit = realRise, percent = 100 * dh / realRise } }
+	-- above the apex the landing edge's shape decides how high it can be (F15)
+	local shape: Physics.Ledge? = nil
+	local bonus: number? = nil
+	local close = gap <= Physics.LEDGE_CLOSE
+	if dh > Physics.rise(m, v0) and m.ledgeThin ~= nil and m.ledgeOther ~= nil then
+		local thick
+		shape, thick = Arc.ledge(world, e2, u, b.pos.y, a.pos.y)
+		bonus = Physics.ledgeBonus(m, shape :: Physics.Ledge, thick)
 	end
-	local limit = Physics.realLimit(m, dh, v0) or 0
+	-- A close edge that isn't climbed is jumped at from a step back, clear of it on every side (F15); with no
+	-- such point it is reached only to the apex. (The other close up-jumps get their clear take-off point
+	-- when a route uses them: Arc.takeoff.)
+	local half = m.bodyWidth / 2 + 0.05
+	local clearAt: vector? = nil
+	if shape == "other" and dh > m.stepHeight and close then
+		clearAt = clearPoint(world, m, a, e2, u, b.pos.y, Physics.LEDGE_STAND, Physics.LEDGE_STAND_CLEAR)
+		if clearAt == nil then
+			bonus = 0
+		end
+	end
+	local realRise = Physics.realRise(m, v0, bonus)
+	if dh > realRise then
+		return { status = "why", why = { kind = "high", gap = gap, dh = dh, limit = realRise, percent = 100 * dh / realRise, ledge = shape } }
+	end
+	local limit = Physics.realLimit(m, dh, v0, bonus) or 0
 	if gap > limit then
-		local _, percent = Physics.band(m, gap, dh, v0)
+		local _, percent = Physics.band(m, gap, dh, v0, bonus)
 		return { status = "why", why = { kind = "far", gap = gap, dh = dh, limit = limit, percent = percent } }
 	end
 	local tf = Physics.airtime(m, dh, v0) or v0 / m.gravity
-	local half = m.bodyWidth / 2 + 0.05
-	local T = firstClear(world, m, { e1 - u * 0.25, e1 - u * half }, a.pos, a.pos.y)
+	local T: vector = clearAt or firstClear(world, m, { e1 - u * 0.25, e1 - u * half }, a.pos, a.pos.y)
+	if clearAt == nil and T == a.pos and dh > m.stepHeight and close then
+		-- neither point by the edge is clear (the ledge hangs low over the take-off floor): the nearest point back
+		-- along the jump that is, not the spot itself, which may lie far back and make the jump look like a long one
+		T = clearPoint(world, m, a, e2, u, b.pos.y, half + 0.05, half) or T
+	end
 	local L = firstClear(world, m, { e2 + u * 0.75, e2 + u * half }, b.pos, b.pos.y)
 	local D = vector.magnitude(Geometry.flat(L - T))
 	if D / tf > m.walkSpeed then
-		-- near the limit the body hangs over both edges (the measured overhang)
-		T = e1 + u * (m.overhang / 2)
-		L = e2 - u * (m.overhang / 2)
-		D = vector.magnitude(Geometry.flat(L - T))
+		-- near the limit the body hangs over both edges (the measured overhang); over a gap narrower than that, by
+		-- as much as leaves the landing ahead of the take-off
+		local over = math.min(m.overhang, math.max(0, gap - 0.1)) / 2
+		-- Not onto a floor that stands in front of the body: from that take-off point an up-jump close ahead would
+		-- have the body against its face (it doesn't rise there, F16) and its landing point in front of the face.
+		-- It rises in front of the floor from its own take-off point and lands on the floor (F12, F14); at a low
+		-- WalkSpeed those two points need more than the walk speed, and the jump is flown at the walk speed.
+		if dh <= m.stepHeight or (not close and over + half < gap) then
+			T = e1 + u * over
+			L = e2 - u * over
+			D = vector.magnitude(Geometry.flat(L - T))
+		end
 	end
 	local dir = u
 	if vector.dot(Geometry.flat(L - T), u) <= 0 then
@@ -2789,11 +2913,22 @@ local function attempt(
 	if hz ~= nil then
 		return { status = "hazard", by = hz }
 	end
+	if shape == "thin" then
+		-- a climb goes higher than the jump's arc: the body's box in front of the face, from the apex up to
+		-- where it stands level with the ledge, must be free
+		local p = clearAt or (e2 - u * half)
+		local lo = a.pos.y + Physics.rise(m, v0) + m.bodyBottom
+		local hi = b.pos.y + m.bodyHeight
+		local way = world:clear(vector.create(p.x, (lo + hi) / 2, p.z), vector.create(m.bodyWidth, hi - lo, m.bodyWidth), ignore)
+		if way ~= nil then
+			return { status = "solid", by = way }
+		end
+	end
 	local solid, hazard = nil, nil
 	for _, prof in profiles(D, tf, m.walkSpeed, m.airAccel) do
 		local result, by = fly(world, m, ignore, T, dir, a.pos.y, v0, tf, prof)
 		if result == "clear" then
-			return { status = "ok", profile = prof.index, tf = tf, v0 = v0, L = L }
+			return { status = "ok", profile = prof.index, tf = tf, v0 = v0, L = L, T = T, ledge = shape, bonus = bonus, clear = clearAt ~= nil }
 		elseif result == "solid" then
 			solid = solid or by
 		else
@@ -2804,6 +2939,113 @@ local function attempt(
 		return { status = "hazard", by = hazard }
 	end
 	return { status = "solid", by = solid }
+end
+
+-- The full jump under a ceiling (F12), flown step by step at a running take-off: up at v0 until the body top
+-- meets a surface it can still slide along (a ceiling; anything else is a wall and blocks), then the bounce
+-- down with most of the horizontal speed lost and building up again. The centre takes off at the edge and
+-- must come down CAPPED_MARGIN past the landing edge; past that point it holds (it brakes in the air).
+local function attemptCapped(
+	world: World,
+	m: Mover,
+	a: Spot,
+	b: Spot,
+	e1: vector,
+	e2: vector,
+	u: vector,
+	gap: number,
+	dh: number,
+	v0: number
+): Try
+	local size = vector.create(m.bodyWidth, m.bodyHeight - m.bodyBottom, m.bodyWidth)
+	local hsize = vector.create(m.bodyWidth, m.bodyHeight + 0.05, m.bodyWidth)
+	local T = firstClear(world, m, { e1, e1 - u * 0.25 }, a.pos, a.pos.y)
+	local L = e2 + u * Physics.CAPPED_MARGIN
+	local D = vector.magnitude(Geometry.flat(L - T))
+	local dir = u
+	if vector.dot(Geometry.flat(L - T), u) <= 0 then
+		D = 0
+	elseif D > 1e-6 then
+		dir = Geometry.flat(L - T) / D
+	end
+	local ignore = {}
+	if world:isBox(a.ref) then
+		table.insert(ignore, a.ref)
+	end
+	if b.ref ~= a.ref and world:isBox(b.ref) then
+		table.insert(ignore, b.ref)
+	end
+	local feet0, land = a.pos.y, a.pos.y + dh
+	local g, V = m.gravity, m.walkSpeed
+	local feet, vy, h, reach, t = feet0, v0, V, 0, 0
+	local cap: number? = nil
+	local under: Ref? = nil
+	local prev = bodyCenter(m, T, feet0)
+	for _ = 1, 600 do
+		local dt = ARC_DT
+		local nvy = vy - g * dt
+		local nfeet = feet + vy * dt - 0.5 * g * dt * dt
+		local nh = if cap then math.min(V, h + m.airAccel * dt) else h
+		local nreach = reach + (h + nh) / 2 * dt
+		if nvy < 0 and feet < land then
+			-- cut short below the landing: it can only fall from here
+			return { status = "solid", by = under }
+		end
+		local landed = nvy < 0 and nfeet <= land
+		if landed then
+			local f = math.clamp((feet - land) / math.max(1e-6, feet - nfeet), 0, 1)
+			nfeet, nreach, dt = land, reach + (nreach - reach) * f, dt * f
+		end
+		local p = T + dir * math.min(D, nreach)
+		local c = bodyCenter(m, p, nfeet)
+		local hit = world:sweep(prev, size, c - prev, ignore)
+		if hit then
+			local flatStep = vector.create(c.x - prev.x, 0, c.z - prev.z)
+			local slides = vector.magnitude(flatStep) < 1e-6 or world:sweep(prev, size, flatStep, ignore) == nil
+			if cap ~= nil or vy <= 0 or not slides then
+				return { status = "solid", by = hit.ref }
+			end
+			-- the ceiling: how much of this step's rise is free, to 0.05
+			local lo, hi = 0, nfeet - feet
+			local at = T + dir * math.min(D, reach)
+			while hi - lo > 0.05 do
+				local mid = (lo + hi) / 2
+				if world:clear(bodyCenter(m, at, feet + mid), size, ignore) == nil then
+					lo = mid
+				else
+					hi = mid
+				end
+			end
+			local part = lo / math.max(1e-6, nfeet - feet)
+			cap, under = feet + lo - feet0, hit.ref
+			vy = -Physics.CEILING_BOUNCE * math.max(0, vy - g * dt * part)
+			reach += h * dt * part
+			h *= Physics.CEILING_KEEP
+			feet += lo
+			t += dt * part
+			prev = bodyCenter(m, T + dir * math.min(D, reach), feet)
+		else
+			local hz = world:hazardAt(hazardCenter(m, p, nfeet), hsize)
+			if hz then
+				return { status = "hazard", by = hz }
+			end
+			feet, vy, h, reach, t, prev = nfeet, nvy, nh, nreach, t + dt, c
+			if landed then
+				break
+			end
+		end
+	end
+	if cap == nil or under == nil or feet > land + 1e-6 then
+		return { status = "solid", by = under }
+	end
+	local limit = math.max(0, gap + (reach - D))
+	if reach + 1e-6 < D then
+		return {
+			status = "why",
+			why = { kind = "far", gap = gap, dh = dh, limit = limit, percent = 100 * gap / math.max(limit, 1e-6), under = under, cap = cap },
+		}
+	end
+	return { status = "ok", tf = t, v0 = v0, L = L, T = T, cap = cap, under = under, limit = limit }
 end
 
 -- Less than a body width of floor past the landing edge?
@@ -2847,6 +3089,12 @@ function Arc.check(world: World, m: Mover, scan: Scan, edge: Edge, floorOk: ((Re
 	elseif dh < -m.stepHeight and not ended1 then
 		return nil, { kind = "blocked", by = a.ref }
 	end
+	if dh > m.stepHeight and not ended1 then
+		-- b's floor hangs over a's, which runs on under it: the jump leaves from in front of b's face, so the
+		-- face is its take-off edge (from under the ledge the body would meet it rising)
+		e1 = vector.create(e2.x, a.pos.y, e2.z)
+		gap = 0
+	end
 	local u = toward(a, b)
 	local kind: EdgeKind = "jump"
 	local v0 = m.jumpSpeed
@@ -2861,21 +3109,12 @@ function Arc.check(world: World, m: Mover, scan: Scan, edge: Edge, floorOk: ((Re
 		return nil, { kind = "nojump", gap = gap, dh = dh }
 	end
 	local try = attempt(world, m, a, b, e1, e2, u, gap, dh, v0)
-	local low, under = nil, nil
 	if try.status == "solid" and kind == "jump" then
 		local blocker = try.by
-		local lower: Try? = nil
-		for _, f in LOWER do
-			local t = attempt(world, m, a, b, e1, e2, u, gap, dh, v0 * math.sqrt(f))
-			if t.status == "ok" then
-				lower, low, under = t, f, blocker
-				break
-			end
+		try = attemptCapped(world, m, a, b, e1, e2, u, gap, dh, v0)
+		if try.status == "solid" then
+			return nil, { kind = "blocked", by = try.by or blocker }
 		end
-		if not lower then
-			return nil, { kind = "blocked", by = blocker }
-		end
-		try = lower
 	end
 	if try.status == "why" then
 		return nil, try.why
@@ -2886,14 +3125,27 @@ function Arc.check(world: World, m: Mover, scan: Scan, edge: Edge, floorOk: ((Re
 	end
 	local used = try.v0 or v0
 	local tf = try.tf or 0
-	local band: Physics.Band, percent: number = Physics.band(m, gap, dh, used)
+	local bonus = try.bonus
+	local band: Physics.Band, percent: number = Physics.band(m, gap, dh, used, bonus)
+	local low: number? = nil
+	local cap, capLimit = try.cap, try.limit
 	local risk = 0
-	if band == "hard" then
+	if cap and capLimit then
+		-- under a ceiling the limit is the cut-short jump's; the Crew line stays 80 % of it
+		low = cap / Physics.rise(m, used)
+		percent = 100 * gap / math.max(capLimit, 1e-6)
+		if percent <= 80 then
+			band = "safe"
+		else
+			band = "hard"
+			risk += 1 + 4 * (percent - 80) / 20
+		end
+	elseif band == "hard" then
 		local crew = Physics.crewLine(m, dh, used)
-		local limit = Physics.realLimit(m, dh, used) or 1
+		local limit = Physics.realLimit(m, dh, used, bonus) or 1
 		local crewPct = if crew
 			then 100 * crew / limit
-			else 100 * 0.8 * Physics.rise(m, used) / Physics.realRise(m, used)
+			else 100 * 0.8 * Physics.rise(m, used) / Physics.realRise(m, used, bonus)
 		risk += 1 + 4 * math.max(0, percent - crewPct) / math.max(1e-6, 100 - crewPct)
 	end
 	if low then
@@ -2921,13 +3173,178 @@ function Arc.check(world: World, m: Mover, scan: Scan, edge: Edge, floorOk: ((Re
 		band = band,
 		percent = percent,
 		low = low,
-		under = under,
+		cap = cap,
+		under = try.under,
 		profile = try.profile,
+		ledge = try.ledge,
+		bonus = bonus,
+		clear = if try.clear then true else nil,
+		e2 = e2,
+		T = try.T or a.pos,
+		L = L,
+		e1 = e1,
+		tf = tf,
 	}
 	return out, nil
 end
 
+-- The take-off point of a verified close up-jump, for a route that uses it: clear of the ledge on every side
+-- (a body with any part under a ledge doesn't rise, F16). nil when the jump isn't one that rises in front of
+-- its ledge, when the check already chose its point (an edge that isn't climbed), or when there is no such
+-- point (the jump then leaves from the edge's own T).
+function Arc.takeoff(world: World, m: Mover, a: Spot, b: Spot, edge: Edge): vector?
+	local e2 = edge.e2
+	if edge.kind ~= "jump" or edge.clear or e2 == nil or (edge.dh or 0) <= m.stepHeight or (edge.gap or math.huge) > Physics.LEDGE_CLOSE then
+		return nil
+	end
+	local half = m.bodyWidth / 2 + 0.05
+	return clearPoint(world, m, a, e2, (toward(a, b)), b.pos.y, half + 0.05, half)
+end
+
 return Arc
+]],
+    ["Climb"] = [[
+--!strict
+-- Climbing (M3). A truss is climbed by walking into one of its faces: the Humanoid starts Climbing with its
+-- centre up to 1.7 studs before the face and rises at 0.7 x WalkSpeed (F5, F19: 0.70 at WalkSpeed 10, 16, 24
+-- and 32). It always climbs to the truss's top: there, with the move still pointing through the truss, it
+-- steps onto a floor behind it whose top is up to 2 studs over the truss's top, or stands on the truss's own
+-- top; a lower floor behind it is dropped onto from the top (F19). So a climb is an edge from a floor spot in
+-- front of a face to a spot on top of the truss or just behind and over it, with the straight line between the
+-- two passing through the truss; what lies lower is an ordinary walk, jump or drop from the top. There is no
+-- climb down: with the move pointing off its top the body walks off and falls, which is a drop (F19).
+local World = require("./World")
+local Surfaces = require("./Surfaces")
+local Graph = require("./Graph")
+local Mover = require("./Mover")
+
+type World = World.World
+type Climbable = World.Climbable
+type Edge = Graph.Edge
+type Mover = Mover.Mover
+
+local Climb = {}
+
+Climb.NEAR = 1.75 -- Climbing begins with the centre this far before a face, or nearer (F19: 0.7 to 1.7)
+Climb.OVER = 2 -- a floor this far over the climbable's top is still stepped onto (F19: 2, not 3)
+Climb.BEHIND = 1.25 -- ... when its spot lies this near the climbable, flat: a floor that begins at the truss. (F19
+-- crossed a gap of 2 behind it too, by a hop: that is planned as a jump from the truss's top)
+Climb.FOOT = 2 -- the climbable's foot may hang this far over the floor (a pick: a first rung 2.5 up was climbed, F5)
+
+function Climb.speed(m: Mover): number
+	return 0.7 * m.walkSpeed
+end
+
+-- The flat distance from p to the climbable's footprint (0 over it).
+local function away(c: Climbable, p: vector): number
+	local dx = math.max(c.min.x - p.x, 0, p.x - c.max.x)
+	local dz = math.max(c.min.z - p.z, 0, p.z - c.max.z)
+	return math.sqrt(dx * dx + dz * dz)
+end
+
+-- Does the flat segment a -> b pass through the footprint?
+local function through(c: Climbable, a: vector, b: vector): boolean
+	local t0, t1 = 0, 1
+	local function clip(p: number, d: number, lo: number, hi: number): boolean
+		if math.abs(d) < 1e-9 then
+			return p >= lo and p <= hi
+		end
+		local u, w = (lo - p) / d, (hi - p) / d
+		t0, t1 = math.max(t0, math.min(u, w)), math.min(t1, math.max(u, w))
+		return t0 <= t1
+	end
+	return clip(a.x, b.x - a.x, c.min.x, c.max.x) and clip(a.z, b.z - a.z, c.min.z, c.max.z)
+end
+
+-- The climbables a body standing at p can walk into: a face within NEAR, a foot low enough, a top worth it.
+-- ponytail: every climbable is tried for every spot the search expands; index them by column if a place
+-- with thousands of trusses plans slowly.
+function Climb.near(world: World, m: Mover, p: vector): { Climbable }
+	local out = {}
+	for _, c in world:climbs() do
+		local d = away(c, p)
+		if d > 0 and d <= Climb.NEAR and c.min.y <= p.y + Climb.FOOT and c.max.y > p.y + m.stepHeight then
+			table.insert(out, c)
+		end
+	end
+	return out
+end
+
+-- The climbs from a spot (cached like its jumps): verified edges to the nearest spot of each region at a truss's
+-- top, on the course and off it apart (the truss's own top may lie off the course when the floor behind it
+-- does not). The search prices them; a top that can be walked to as well is still offered.
+function Climb.from(g: Graph.Graph, world: World, id: number): { Edge }
+	local cached = g.climbs[id]
+	if cached then
+		return cached
+	end
+	local out: { Edge } = {}
+	g.climbs[id] = out
+	local scan, m = g.scan, g.m
+	local a = scan.spots[id]
+	if a.water then
+		return out -- a truss is not climbed out of the water (not measured)
+	end
+	local cell = scan.area.cell
+	local body = vector.create(m.bodyWidth, m.bodyHeight - m.bodyBottom, m.bodyWidth)
+	for _, c in Climb.near(world, m, a.pos) do
+		-- where the body climbs: in front of the face, half its width (and a little) out from the footprint
+		local fx, fz = math.clamp(a.pos.x, c.min.x, c.max.x), math.clamp(a.pos.z, c.min.z, c.max.z)
+		local d = away(c, a.pos)
+		local out1 = vector.create((a.pos.x - fx) / d, 0, (a.pos.z - fz) / d)
+		local stand = vector.create(fx, a.pos.y, fz) + out1 * (m.bodyWidth / 2 + 0.1)
+		local found: { [number]: { id: number, dist: number } } = {} -- by region, and on the course or off it
+		local c0, c1 = math.floor((c.min.x - Climb.BEHIND) / cell), math.floor((c.max.x + Climb.BEHIND) / cell)
+		local r0, r1 = math.floor((c.min.z - Climb.BEHIND) / cell), math.floor((c.max.z + Climb.BEHIND) / cell)
+		for col = c0, c1 do
+			for row = r0, r1 do
+				local column = scan.columns[Surfaces.key(col, row)]
+				for _, j in column or ({} :: { number }) do
+					local b = scan.spots[j]
+					local dh = b.pos.y - a.pos.y
+					local key = Graph.region(g, j) * 2 + (if b.course then 1 else 0)
+					local dist = away(c, b.pos)
+					if
+						dh > m.stepHeight
+						and not b.water
+						and b.pos.y >= c.max.y - 0.3
+						and b.pos.y <= c.max.y + Climb.OVER + 0.05
+						and dist <= Climb.BEHIND
+						and (found[key] == nil or dist < found[key].dist)
+						and through(c, a.pos, b.pos)
+					then
+						found[key] = { id = j, dist = dist }
+					end
+				end
+			end
+		end
+		for _, f in found do
+			local b = scan.spots[f.id]
+			local dh = b.pos.y - a.pos.y
+			-- nothing over the body on its way up, and no hazard beside it
+			local feet = vector.create(stand.x, a.pos.y + (m.bodyBottom + m.bodyHeight) / 2, stand.z)
+			local column = vector.create(stand.x, a.pos.y + (dh + m.bodyHeight) / 2, stand.z)
+			if
+				world:sweep(feet, body, vector.create(0, dh, 0), { c.ref }) == nil
+				and world:hazardAt(column, vector.create(m.bodyWidth, dh + m.bodyHeight, m.bodyWidth)) == nil
+			then
+				local flat = vector.magnitude(vector.create(b.pos.x - a.pos.x, 0, b.pos.z - a.pos.z))
+				table.insert(out, {
+					from = id,
+					to = f.id,
+					kind = "climb",
+					cost = flat / m.walkSpeed + dh / Climb.speed(m),
+					verified = true,
+					dh = dh,
+					on = c.ref,
+				})
+			end
+		end
+	end
+	return out
+end
+
+return Climb
 ]],
     ["Course"] = [[
 --!strict
@@ -3133,7 +3550,7 @@ type Spot = Surfaces.Spot
 
 local Graph = {}
 
-export type EdgeKind = "walk" | "jump" | "drop"
+export type EdgeKind = "walk" | "jump" | "drop" | "climb" | "swim"
 export type Edge = {
 	from: number,
 	to: number,
@@ -3144,9 +3561,19 @@ export type Edge = {
 	dh: number?,
 	band: Band?,
 	percent: number?,
-	low: number?, -- a lower jump: the fraction of the jump's height energy used
+	low: number?, -- a jump cut short under a ceiling: the share of the jump's rise it gets
+	cap: number?, -- ... and that rise in studs (F12)
 	under: Ref?, -- what a lower jump ducks under
 	profile: number?, -- the horizontal profile that cleared: 1 constant speed, 2-5 a speed window (Arc)
+	ledge: Physics.Ledge?, -- a jump above the apex: the landing edge's shape, and its bonus over the apex (F15)
+	bonus: number?,
+	clear: boolean?, -- a close up-jump at an edge that isn't climbed: T is clear of the ledge on every side
+	e2: vector?, -- a verified jump or drop: the point on the landing floor's edge it arrives over
+	T: vector?, -- a verified jump or drop: the take-off and landing points (the body's centre, at floor height),
+	L: vector?, -- the point on the take-off floor's edge it leaves from, and its time in the air
+	e1: vector?,
+	tf: number?,
+	on: Ref?, -- a climb: the truss climbed
 }
 export type Graph = {
 	scan: Scan,
@@ -3155,6 +3582,7 @@ export type Graph = {
 	border: { [number]: boolean },
 	walk: { { Edge } },
 	jumps: { [number]: { Edge } },
+	climbs: { [number]: { Edge } }, -- per spot, once asked for (Climb.from)
 	dirs: { number }, -- per spot: a bit per direction (of 8) with a walk neighbour
 	ledge: { [number]: boolean }, -- a spot with a ledge within a jump above it in a neighbouring column
 	reach: number, -- the widest jump candidate distance (the real limit 60 down, plus 2 cells)
@@ -3162,6 +3590,11 @@ export type Graph = {
 
 Graph.JUMP_SETUP = 0.3 -- seconds added to a jump's cost for lining up the take-off
 Graph.MAX_DROP = 60
+Graph.SWIM = 0.74 -- x WalkSpeed: the speed on the water's surface (F20: 0.73 to 0.75 at WalkSpeed 10 to 32)
+-- a floor this far over the surface is got onto with a jump (F20: measured to 4 with the follower's own
+-- command; 5 and 6 were got onto with Humanoid.Jump only)
+Graph.SWIM_OUT = 4
+Graph.SWIM_HOP = 1 -- seconds added for getting out (F20: about a second from the face to standing)
 local NEAREST_PER_REGION = 3
 
 -- The 8 neighbouring columns, around the circle: the opposite of direction d is ((d + 3) % 8) + 1.
@@ -3182,6 +3615,7 @@ function Graph.new(scan: Scan, m: Mover): Graph
 		border = {},
 		walk = {},
 		jumps = {},
+		climbs = {},
 		dirs = {},
 		ledge = {},
 		reach = Graph.reachOf(m, scan.area.cell),
@@ -3209,10 +3643,11 @@ local function walkable(m: Mover, a: Spot, b: Spot, d: number): boolean
 	return math.abs(b.pos.y - a.pos.y) <= m.stepHeight + d * slope
 end
 
-local function link(g: Graph, i: number, j: number, d: number, dist: number)
-	local cost = dist / g.m.walkSpeed
-	table.insert(g.walk[i], { from = i, to = j, kind = "walk", cost = cost, verified = true })
-	table.insert(g.walk[j], { from = j, to = i, kind = "walk", cost = cost, verified = true })
+local function link(g: Graph, i: number, j: number, d: number, dist: number, swim: boolean?)
+	local cost = dist / (g.m.walkSpeed * (if swim then Graph.SWIM else 1))
+	local kind: EdgeKind = if swim then "swim" else "walk"
+	table.insert(g.walk[i], { from = i, to = j, kind = kind, cost = cost, verified = true })
+	table.insert(g.walk[j], { from = j, to = i, kind = kind, cost = cost, verified = true })
 	g.dirs[i] = bit32.bor(g.dirs[i], bit32.lshift(1, d - 1))
 	g.dirs[j] = bit32.bor(g.dirs[j], bit32.lshift(1, (d + 3) % 8))
 	local ri, rj = Graph.region(g, i), Graph.region(g, j)
@@ -3225,12 +3660,39 @@ local function link(g: Graph, i: number, j: number, d: number, dist: number)
 	end
 end
 
+-- Water beside a floor (F20), i a water spot and j a floor spot or the other way round: into the water off a
+-- floor at or over the surface, and out of it onto a floor up to SWIM_OUT over the surface. The two stay
+-- apart as regions and neither counts as the other's neighbour, so floors over water are still jumped between.
+local function shore(g: Graph, i: number, j: number, dist: number)
+	local spots = g.scan.spots
+	local wet, dry = i, j
+	if spots[j].water then
+		wet, dry = j, i
+	end
+	local up = spots[dry].pos.y - spots[wet].pos.y
+	local m = g.m
+	local head = spots[wet].head
+	-- not onto a floor under the surface, and not where something is over the water lower than a body standing
+	-- on the floor: the water under a deck is no way onto the deck, nor the deck a way into it
+	if up < -0.5 or (head ~= nil and head < up + m.bodyHeight) then
+		return
+	end
+	if up <= Surfaces.SWIM_IN + 0.05 then
+		local fall = math.sqrt(2 * math.max(up, 0) / m.gravity)
+		table.insert(g.walk[dry], { from = dry, to = wet, kind = "swim", cost = dist / m.walkSpeed + fall, verified = true })
+	end
+	if up <= Graph.SWIM_OUT then
+		local cost = dist / (m.walkSpeed * Graph.SWIM) + Graph.SWIM_HOP
+		table.insert(g.walk[wet], { from = wet, to = dry, kind = "swim", cost = cost, verified = true, dh = up })
+	end
+end
+
 -- Adds the scan's new spots: their walk edges (to old spots too), region unions, and border marks.
 -- A border spot lacks a walk neighbour in some direction, or has a ledge within a jump above it in a
 -- neighbouring column (the floor beside or under a floating platform: where a jump onto it starts).
 function Graph.grow(g: Graph, ids: { number })
 	local scan, m = g.scan, g.m
-	local realRise = Physics.realRise(m)
+	local realRise = Physics.maxRise(m)
 	local isNew: { [number]: boolean } = {}
 	for _, id in ids do
 		isNew[id] = true
@@ -3249,7 +3711,14 @@ function Graph.grow(g: Graph, ids: { number })
 					if not isNew[j] or j < i then
 						local sj = scan.spots[j]
 						local dist = flatDistance(si, sj)
-						if walkable(m, si, sj, dist) then
+						if si.water or sj.water then
+							if not (si.water and sj.water) then
+								shore(g, i, j, dist)
+							elseif math.abs(sj.pos.y - si.pos.y) <= 0.5 then
+								link(g, i, j, d, dist, true)
+								touched[j] = true
+							end
+						elseif walkable(m, si, sj, dist) then
 							link(g, i, j, d, dist)
 							touched[j] = true
 						else
@@ -3304,13 +3773,16 @@ function Graph.jumpsFrom(g: Graph, id: number): { Edge }
 	end
 	local out: { Edge } = {}
 	g.jumps[id] = out
-	if not g.border[id] then
-		return out
-	end
 	local scan, m = g.scan, g.m
 	local a = scan.spots[id]
+	-- no jump is taken from the water, and none is planned into it
+	if not g.border[id] or a.water then
+		return out
+	end
 	local home = Graph.region(g, id)
-	local realRise = Physics.realRise(m)
+	-- up to the highest ledge of any shape (a thin slab's climb, F15): Arc reads the shape
+	local maxRise = Physics.maxRise(m)
+	local most = maxRise - Physics.rise(m)
 	local cell = scan.area.cell
 	local span = math.ceil(g.reach / cell)
 	local dirs = g.dirs[id]
@@ -3321,12 +3793,12 @@ function Graph.jumpsFrom(g: Graph, id: number): { Edge }
 			if column then
 				for _, j in column do
 					local r = Graph.region(g, j)
-					if r ~= home then
+					if r ~= home and not scan.spots[j].water then
 						local b = scan.spots[j]
 						local dh = b.pos.y - a.pos.y
-						if dh >= -Graph.MAX_DROP and dh <= realRise then
+						if dh >= -Graph.MAX_DROP and dh <= maxRise then
 							local dist = flatDistance(a, b)
-							local limit = Physics.realLimit(m, dh)
+							local limit = Physics.realLimit(m, dh, nil, most)
 							if
 								dist >= 0.5 * cell
 								and limit
@@ -3563,6 +4035,8 @@ export type Settings = {
 	stepHeight: number?,
 	overhang: number?,
 	ledgeBonus: number?,
+	ledgeThin: number?,
+	ledgeOther: number?,
 	walkSlope: number?,
 	airAccel: number?,
 }
@@ -3577,7 +4051,9 @@ export type Mover = {
 	bodyHeight: number,
 	stepHeight: number,
 	overhang: number,
-	ledgeBonus: number,
+	ledgeBonus: number, -- over the apex: the highest ledge got over (a wall; every shape when the two below are nil)
+	ledgeThin: number?, -- ... a thin slab climbed by its edge, plus its thickness (F15)
+	ledgeOther: number?, -- ... any other edge, reached from a step back
 	airAccel: number,
 }
 type RigNumbers = {
@@ -3587,6 +4063,8 @@ type RigNumbers = {
 	stepHeight: number,
 	overhang: { at16: number, at24: number },
 	ledgeBonus: number,
+	ledgeThin: number?,
+	ledgeOther: number?,
 	walkSlope: number,
 }
 
@@ -3602,14 +4080,21 @@ Mover.DEFAULTS = {
 
 -- Collision box over the floor (bodyBottom..bodyHeight, bodyWidth square), highest step walked, the edge
 -- overhang at WalkSpeed 16 and 24, the ledge bonus over the apex, and the steepest slope walked (F4, F11).
+-- The overhang at 24 is F17's: from the gaps landed with jumps commanded while the standing signal was true,
+-- at WalkSpeed 10 to 32: a slope of 0.08 a stud/s picked inside the 0.041 to 0.095 they allow (M0's 4.50 had
+-- its take-offs up to 1.69 past the edge, by frame lag). R6 was measured at 16 only and takes R15's slope.
+-- R15's ledges were measured by shape (F15): 1.8 for a wall, 2.5 plus its thickness for a thin slab, 1.2 for any
+-- other edge. R6 has the one number M0 measured.
 Mover.RIGS = {
 	R15 = {
 		bodyWidth = 2.11,
 		bodyBottom = 1.98,
 		bodyHeight = 4.0,
 		stepHeight = 2.0,
-		overhang = { at16 = 2.58, at24 = 4.50 },
+		overhang = { at16 = 2.58, at24 = 3.22 },
 		ledgeBonus = 1.8,
+		ledgeThin = 2.5,
+		ledgeOther = 1.2,
 		walkSlope = 65,
 	} :: RigNumbers,
 	R6 = {
@@ -3617,7 +4102,7 @@ Mover.RIGS = {
 		bodyBottom = 2.0,
 		bodyHeight = 5.0,
 		stepHeight = 2.0,
-		overhang = { at16 = 2.08, at24 = 4.00 },
+		overhang = { at16 = 2.08, at24 = 2.72 },
 		ledgeBonus = 3.6,
 		walkSlope = 65,
 	} :: RigNumbers,
@@ -3633,14 +4118,18 @@ function Mover.new(s: Settings?): Mover
 	if useJumpPower == nil then
 		useJumpPower = d.useJumpPower
 	end
+	-- with UseJumpPower the take-off speed is 1.058 x JumpPower + 0.5 (F13): JumpPower 50 jumps like JumpHeight 7.2
+	local power = o.jumpPower or d.jumpPower
 	local jumpSpeed = if useJumpPower
-		then o.jumpPower or d.jumpPower
+		then (if power > 0 then 1.058 * power + 0.5 else 0)
 		else math.sqrt(2 * gravity * (o.jumpHeight or d.jumpHeight))
 	local walkSpeed = o.walkSpeed or d.walkSpeed
-	-- the overhang grows with speed (F11): the line through the two measured points, never below 0, and held
-	-- at the 24 value above 24 (not measured there: a guess would stretch a fast character's limit)
+	-- the overhang grows a little with speed (F17: measured from WalkSpeed 10 to 32): the line through its values
+	-- at 16 and 24, held at the 32 value above 32 (not measured there: a guess would stretch a fast character's
+	-- limit) and followed down under 10 (not measured either: there the line gives less than the 10 value). A
+	-- WalkSpeed of 0 or less has none (the line alone would give a character that can't move 1.3 studs).
 	local overhang = o.overhang
-		or math.max(0, r.overhang.at16 + (r.overhang.at24 - r.overhang.at16) * (math.min(walkSpeed, 24) - 16) / 8)
+		or (if walkSpeed > 0 then r.overhang.at16 + (r.overhang.at24 - r.overhang.at16) * (math.min(walkSpeed, 32) - 16) / 8 else 0)
 	return {
 		walkSpeed = walkSpeed,
 		jumpSpeed = jumpSpeed,
@@ -3653,6 +4142,9 @@ function Mover.new(s: Settings?): Mover
 		stepHeight = o.stepHeight or r.stepHeight,
 		overhang = overhang,
 		ledgeBonus = o.ledgeBonus or r.ledgeBonus,
+		-- a caller that gives one ledgeBonus means one limit for every shape
+		ledgeThin = if o.ledgeThin ~= nil then o.ledgeThin elseif o.ledgeBonus == nil then r.ledgeThin else nil,
+		ledgeOther = if o.ledgeOther ~= nil then o.ledgeOther elseif o.ledgeBonus == nil then r.ledgeOther else nil,
 		airAccel = o.airAccel or d.airAccel,
 	}
 end
@@ -3663,9 +4155,10 @@ end
 
 -- The numbers echoed to the agent in a route's `mover`, to 1 decimal.
 function Mover.describe(m: Mover): { [string]: number | string }
-	return {
+	local rise = Physics.rise(m)
+	local out: { [string]: number | string } = {
 		walk_speed = round1(m.walkSpeed),
-		jump_height = round1(Physics.rise(m)),
+		jump_height = round1(rise),
 		gravity = round1(m.gravity),
 		rig = m.rig,
 		real_limit_flat = round1(Physics.realLimit(m, 0) or 0),
@@ -3673,6 +4166,13 @@ function Mover.describe(m: Mover): { [string]: number | string }
 		highest_ledge = round1(Physics.realRise(m)),
 		step_height = round1(m.stepHeight),
 	}
+	-- by shape (F15): a thin slab next to the floor (plus its thickness, to 1.2), a slab 1.2 to 2.75 thick
+	local thin, other = m.ledgeThin, m.ledgeOther
+	if thin and other then
+		out.highest_ledge_thin_slab = round1(rise + thin)
+		out.highest_ledge_thick_slab = round1(rise + other)
+	end
+	return out
 end
 
 return Mover
@@ -3692,6 +4192,7 @@ local Surfaces = require("./Surfaces")
 local Course = require("./Course")
 local Graph = require("./Graph")
 local Arc = require("./Arc")
+local Climb = require("./Climb")
 local Search = require("./Search")
 local Route = require("./Route")
 
@@ -3711,6 +4212,7 @@ local Pathfinder = {}
 export type Target = { point: vector?, box: Box?, ref: Ref? }
 export type Request = { start: Target, goal: Target, courseRoots: { { string } }, budgetSeconds: number? }
 export type Result = Route.Result
+export type Track = Route.Track
 
 local CHUNK = 16
 local LIMIT_BOX = 1024 -- no chunk lies farther than this outside the start/goal flat box
@@ -3769,9 +4271,9 @@ local function attempt(
 	deadline: number,
 	courseFirst: boolean,
 	courseBlocker: Blocker?
-): (Result?, Blocker?)
+): (Result?, Blocker?, Track?)
 	local cell = math.min(1, m.bodyWidth / 2)
-	local realRise = Physics.realRise(m)
+	local realRise = Physics.maxRise(m)
 	-- the scan around a spot covers every jump candidate's reach before the search reads its (cached) jumps
 	local around = math.max((Physics.realLimit(m, 0) or 0) + 8, Graph.reachOf(m, cell))
 	local roots = req.courseRoots
@@ -3848,9 +4350,6 @@ local function attempt(
 			table.insert(hazards, { floor = Route.name(world, hp.floor), hazard = Route.name(world, hp.hazard) })
 		end
 		local unjudged = table.clone(world:unjudged(s.area.min, s.area.max))
-		if #s.water > 0 then
-			table.insert(unjudged, "Terrain water (swimming isn't planned yet)")
-		end
 		local a = s.area
 		return {
 			reachable = reachable,
@@ -3922,9 +4421,13 @@ local function attempt(
 		local c = goalOf[id]
 		if c == nil then
 			local p = spots[id].pos
-			c = if goalWide
-				then Geometry.overlaps(standing(m, p), goalWide)
-				else flat(p, goalP) <= 3 and math.abs(p.y - goalP.y) <= 6
+			-- a floor to stand on: the water's surface is never the goal
+			c = not spots[id].water
+				and (
+					if goalWide
+						then Geometry.overlaps(standing(m, p), goalWide)
+						else flat(p, goalP) <= 3 and math.abs(p.y - goalP.y) <= 6
+				)
 			goalOf[id] = c
 		end
 		return c == true
@@ -3954,7 +4457,7 @@ local function attempt(
 		local from: { number } = {}
 		for id in reached do
 			-- course only, a walk link onto a floor off the course doesn't count, so any reached spot may jump
-			if g.border[id] or courseOnly then
+			if (g.border[id] or courseOnly) and not spots[id].water then
 				table.insert(from, id)
 			end
 		end
@@ -3982,7 +4485,7 @@ local function attempt(
 					if column then
 						for _, j in column do
 							local b = spots[j]
-							if not reached[j] and (if courseOnly then b.course else Graph.region(g, j) ~= home) then
+							if not reached[j] and not b.water and (if courseOnly then b.course else Graph.region(g, j) ~= home) then
 								local dh = b.pos.y - a.pos.y
 								local d = flat(a.pos, b.pos)
 								if
@@ -4099,7 +4602,15 @@ local function attempt(
 		goal = goalP,
 		goalRadius = if goalBox then vector.magnitude(goalBox.size) / 2 + 0.5 + m.bodyWidth / 2 else 3,
 		expand = function(id: number): boolean
-			return scanAround(spots[id].pos, around)
+			local p = spots[id].pos
+			local did = scanAround(p, around)
+			-- a climb ends higher than the scan around its foot reaches: scan around the truss's top too
+			for _, c in Climb.near(world, m, p) do
+				local top = vector.create((c.min.x + c.max.x) / 2, c.max.y, (c.min.z + c.max.z) / 2)
+				local across = vector.magnitude(vector.create(c.max.x - c.min.x, 0, c.max.z - c.min.z))
+				did = scanAround(top, Climb.BEHIND + 2 + across / 2) or did
+			end
+			return did
 		end,
 	}
 	local path, stats, reached = Search.run(world, m, g, starts, isGoal, opts)
@@ -4119,11 +4630,12 @@ local function attempt(
 
 	local moves: { Move } = {}
 	local leaves: { string } = {}
+	local track: Track? = nil
 	local offCourse: { { at: string, reason: string } } = {}
 	local found: Blocker? = nil
 	if path then
 		local first = if #path.edges > 0 then path.edges[1].from else starts[1]
-		moves, leaves = Route.moves(world, m, s, path.edges, startEntered or spots[first].course)
+		moves, leaves, track = Route.moves(world, m, s, path.edges, startEntered or spots[first].course)
 		if #leaves > 0 then
 			local onlyOpts = table.clone(opts)
 			onlyOpts.courseOnly = true
@@ -4158,14 +4670,15 @@ local function attempt(
 		end
 		table.insert(moves, { kind = "walk", from = "...", to = string.format("(%d more moves)", more), studs = 0 })
 	end
-	return r
+	return r, nil, track
 end
 
 -- Course first (owner's rule: leave the course only when there is no other way). A pass over the course's
 -- floors alone finds a route that stays on it without scanning the floors around it (the Baseplate under
 -- an obby); the full pass, which may leave the course at a price, runs when that finds none. A course that
 -- is all of Workspace takes the full pass only.
-function Pathfinder.plan(world: World, m: Mover, req: Request): Result
+-- The second value is the route's track (Route.Track) for a follower; nil when the route isn't reachable.
+function Pathfinder.plan(world: World, m: Mover, req: Request): (Result, Track?)
 	local t0 = world:now()
 	local deadline = t0 + (req.budgetSeconds or 20)
 	local everything = false
@@ -4174,9 +4687,9 @@ function Pathfinder.plan(world: World, m: Mover, req: Request): Result
 	end
 	local courseBlocker: Blocker? = nil
 	if not everything then
-		local r, b = attempt(world, m, req, t0, deadline, true, nil)
+		local r, b, track = attempt(world, m, req, t0, deadline, true, nil)
 		if r then
-			return r
+			return r, track
 		end
 		courseBlocker = b
 	end
@@ -4184,8 +4697,8 @@ function Pathfinder.plan(world: World, m: Mover, req: Request): Result
 		-- the course has its answer; the way off it gets a short time of its own, not the rest of the budget
 		deadline = math.min(deadline, world:now() + OFF_COURSE_SECONDS)
 	end
-	local r = attempt(world, m, req, t0, deadline, false, courseBlocker)
-	return r :: Result
+	local r, _, track = attempt(world, m, req, t0, deadline, false, courseBlocker)
+	return r :: Result, track
 end
 
 return Pathfinder
@@ -4199,7 +4712,16 @@ return Pathfinder
 local Physics = {}
 
 -- The numbers Physics reads. Mover.Mover has all of them (types are structural, so no require).
-type M = { walkSpeed: number, jumpSpeed: number, gravity: number, overhang: number, ledgeBonus: number }
+type M = {
+	walkSpeed: number,
+	jumpSpeed: number,
+	gravity: number,
+	overhang: number,
+	ledgeBonus: number,
+	ledgeThin: number?,
+	ledgeOther: number?,
+	airAccel: number,
+}
 
 export type Band = "safe" | "hard" | "impossible"
 
@@ -4225,20 +4747,118 @@ function Physics.travel(m: M, dh: number, v0: number?): number?
 	return if t then m.walkSpeed * t else nil
 end
 
--- The highest ledge the real character lands: the apex plus the measured ledge bonus.
-function Physics.realRise(m: M, v0: number?): number
-	return Physics.rise(m, v0) + m.ledgeBonus
+-- A landing edge's shape, read above the apex (F14, F15): a thin slab (at most LEDGE_THIN_MAX thick, free air
+-- under it) is climbed by its edge, a wall (solid for LEDGE_WALL_MIN or more) is got over, and any other edge
+-- traps a character that faces it, so it is reached only from a step back.
+export type Ledge = "thin" | "wall" | "other"
+Physics.LEDGE_THIN_MAX = 1.2
+Physics.LEDGE_WALL_MIN = 2.75
+-- A ledge at most LEDGE_CLOSE away (edge to edge) is one the jump rises in front of. An edge that isn't climbed
+-- traps a character that faces it from under 1.3 studs (Climbing starts by itself and hangs), so a close one
+-- is jumped at from a step back: the take-off LEDGE_STAND or more before its face, with LEDGE_STAND_CLEAR free
+-- of it on every side. A farther one is reached in flight.
+Physics.LEDGE_CLOSE = 1.5
+Physics.LEDGE_STAND = 1.8
+Physics.LEDGE_STAND_CLEAR = 1.75
+
+-- The bonus over the apex for a landing edge of that shape (F15); `thick` is a thin slab's thickness. A mover
+-- with one ledge number (R6, or one given a ledgeBonus alone) has that one for every shape.
+function Physics.ledgeBonus(m: M, shape: Ledge, thick: number?): number
+	local thin, other = m.ledgeThin, m.ledgeOther
+	if thin == nil or other == nil then
+		return m.ledgeBonus
+	elseif shape == "thin" then
+		return thin + math.min(thick or 0, Physics.LEDGE_THIN_MAX)
+	elseif shape == "other" then
+		return other
+	end
+	return m.ledgeBonus
+end
+
+-- The highest ledge the real character lands: the apex plus a ledge bonus (the mover's own, a wall's, unless
+-- the landing edge's is given).
+function Physics.realRise(m: M, v0: number?, bonus: number?): number
+	return Physics.rise(m, v0) + (bonus or m.ledgeBonus)
+end
+
+-- The highest ledge of any shape: what the candidate search and the scan reach up to.
+function Physics.maxRise(m: M, v0: number?): number
+	local most = m.ledgeBonus
+	if m.ledgeThin and m.ledgeOther then
+		most = math.max(most, m.ledgeThin + Physics.LEDGE_THIN_MAX, m.ledgeOther)
+	end
+	return Physics.rise(m, v0) + most
 end
 
 -- The widest gap the real character clears, edge to edge; nil above the real rise.
 -- Between the apex and the real rise (the ledge zone) the time is the apex time v0 / g.
-function Physics.realLimit(m: M, dh: number, v0: number?): number?
+function Physics.realLimit(m: M, dh: number, v0: number?, bonus: number?): number?
 	local v = v0 or m.jumpSpeed
-	if dh > Physics.realRise(m, v) then
+	if dh > Physics.realRise(m, v, bonus) then
 		return nil
 	end
 	local t = Physics.airtime(m, dh, v) or v / m.gravity
 	return m.walkSpeed * t + m.overhang
+end
+
+-- A jump under a ceiling (F12). The character jumps at full speed; when its body top meets the ceiling, after a
+-- rise of `cap`, the rise stops, the body bounces down at CEILING_BOUNCE of the speed it hit with, and it keeps
+-- CEILING_KEEP of its horizontal speed, which then builds up again at the air acceleration.
+Physics.CEILING_BOUNCE = 0.4
+Physics.CEILING_KEEP = 0.125
+Physics.CAPPED_MARGIN = 0.25 -- the body's centre lands this far past the landing edge
+
+-- The time to the ceiling and the fall time after it, to land dh higher; nil when dh is above the cap.
+local function cappedTimes(m: M, dh: number, cap: number, v: number): (number?, number?)
+	if dh > cap then
+		return nil, nil
+	end
+	local c = math.max(cap, 0)
+	local hit = math.sqrt(math.max(0, v * v - 2 * m.gravity * c))
+	local down = Physics.CEILING_BOUNCE * hit
+	return (v - hit) / m.gravity, (-down + math.sqrt(down * down + 2 * m.gravity * (c - dh))) / m.gravity
+end
+
+-- Time in the air under a ceiling that stops the rise at `cap`; the plain airtime when the cap is no lower
+-- than the apex.
+function Physics.airtimeCapped(m: M, dh: number, cap: number, v0: number?): number?
+	local v = v0 or m.jumpSpeed
+	if cap >= Physics.rise(m, v) then
+		return Physics.airtime(m, dh, v)
+	end
+	local up, fall = cappedTimes(m, dh, cap, v)
+	return if up and fall then up + fall else nil
+end
+
+-- How far the centre goes under that ceiling with a running take-off: walkSpeed up to the ceiling, then from
+-- CEILING_KEEP of it back toward walkSpeed.
+function Physics.travelCapped(m: M, dh: number, cap: number, v0: number?): number?
+	local v = v0 or m.jumpSpeed
+	if cap >= Physics.rise(m, v) then
+		return Physics.travel(m, dh, v)
+	end
+	local up, fall = cappedTimes(m, dh, cap, v)
+	if not up or not fall then
+		return nil
+	end
+	local V = m.walkSpeed
+	local kept = Physics.CEILING_KEEP * V
+	local ramp = (V - kept) / m.airAccel
+	local after = if fall >= ramp
+		then kept * ramp + 0.5 * m.airAccel * ramp * ramp + V * (fall - ramp)
+		else kept * fall + 0.5 * m.airAccel * fall * fall
+	return V * up + after
+end
+
+-- The widest gap cleared under that ceiling, edge to edge: the take-off with the centre at the edge, the
+-- landing CAPPED_MARGIN past the other one.
+function Physics.realLimitCapped(m: M, dh: number, cap: number, v0: number?): number?
+	local v = v0 or m.jumpSpeed
+	if cap >= Physics.rise(m, v) then
+		return Physics.realLimit(m, dh, v)
+	end
+	local d = Physics.travelCapped(m, dh, cap, v)
+	return if d then math.max(0, d - Physics.CAPPED_MARGIN) else nil
 end
 
 -- Crew's safe line: 80 % of the centre's travel; nil when the jump can't reach dh.
@@ -4248,13 +4868,15 @@ function Physics.crewLine(m: M, dh: number, v0: number?): number?
 end
 
 -- The band of a jump `gap` across (edge to edge) and `dh` up, and how close it comes to the limit in percent.
-function Physics.band(m: M, gap: number, dh: number, v0: number?): (Band, number)
+function Physics.band(m: M, gap: number, dh: number, v0: number?, bonus: number?): (Band, number)
 	local v = v0 or m.jumpSpeed
-	local realRise = Physics.realRise(m, v)
-	local limit = Physics.realLimit(m, dh, v)
+	local realRise = Physics.realRise(m, v, bonus)
+	local limit = Physics.realLimit(m, dh, v, bonus)
 	local percent
 	if limit then
-		percent = 100 * math.max(gap / limit, if dh > 0 then dh / realRise else 0)
+		-- (a limit of 0: a character that can't move. Any gap is past it, 999 %, and no gap is none of it)
+		local share = if limit > 0 then gap / limit elseif gap > 0 then 9.99 else 0
+		percent = 100 * math.max(share, if dh > 0 then dh / realRise else 0)
 	else
 		percent = 100 * dh / realRise
 	end
@@ -4400,9 +5022,9 @@ function Place.settings(agent: { [string]: any }?): (Mover.Settings, string)
 	return s :: any, group
 end
 
--- The plan-only route (Pathfinder.plan) or { error }. The start defaults to the first SpawnLocation; the course
+-- The plan-only route (Pathfinder.plan) or { error }, and the route's track when it is reachable. The start defaults to the first SpawnLocation; the course
 -- defaults to the goal's top-level Folder or Model under Workspace ("Workspace" = all of it).
-function Place.plan(req: PlanRequest): Pathfinder.Result | { error: string }
+function Place.plan(req: PlanRequest): (Pathfinder.Result | { error: string }, Pathfinder.Track?)
 	local goal, goalAncestry = Place.target(req.goal)
 	if not goal then
 		return { error = "route: goal is not a part, a model or a point" }
@@ -4473,7 +5095,9 @@ local CollectionService = game:GetService("CollectionService")
 
 local RobloxWorld = {}
 
-export type Options = { group: string, hazards: { BasePart }? }
+-- hazards: more hazard parts than the scan finds (a Play client can't read the scripts that reveal some);
+-- ignore: instances no cast sees (the player's own character); yieldAfter: seconds of work between yields.
+export type Options = { group: string, hazards: { BasePart }?, ignore: { Instance }?, yieldAfter: number? }
 
 local CELL = 16 -- the hazard hash's cell, studs
 local YIELD_AFTER = 0.03 -- seconds of work between task.wait()s
@@ -4481,7 +5105,7 @@ local MOVING = 0.01 -- an anchored part moves what stands on it above this speed
 local VOXEL = 4 -- the ReadVoxels resolution
 local SOLID = 0.5 -- a voxel at least this full blocks the body
 local MAX_UNJUDGED = 20 -- items listed by name; the rest are counted
-
+local BACK = 0.01 -- a long sweep is cast again from this far behind its start (F21)
 type Hazard = { part: BasePart, box: Box, lo: vector, hi: vector }
 type Item = { text: string, pos: vector }
 
@@ -4547,6 +5171,11 @@ local function factsOf(part: BasePart): Hazards.Facts
 	}
 end
 
+-- Is this part a hazard by what the place says of it (as the world's own scan judges)?
+function RobloxWorld.isHazard(part: BasePart): boolean
+	return Hazards.isHazard(factsOf(part))
+end
+
 -- Where a prompt or a click detector sits: its parent part, attachment or model.
 local function placeOf(inst: Instance): vector?
 	local parent = inst.Parent
@@ -4566,8 +5195,10 @@ end
 
 function RobloxWorld.new(opts: Options): World
 	local lastYield = os.clock()
+	local yieldAfter = opts.yieldAfter or YIELD_AFTER
+	local unseen: { Instance } = opts.ignore or {}
 	local function pause()
-		if os.clock() - lastYield > YIELD_AFTER then
+		if os.clock() - lastYield > yieldAfter then
 			task.wait()
 			lastYield = os.clock()
 		end
@@ -4592,6 +5223,7 @@ function RobloxWorld.new(opts: Options): World
 			end
 		end
 	end
+	local climbables: { World.Climbable } = {}
 	local function addItem(inst: Instance, pos: vector?, what: string)
 		if pos then
 			table.insert(items, { text = string.format("%s (%s isn't planned yet)", nameOf(inst), what), pos = pos })
@@ -4599,11 +5231,21 @@ function RobloxWorld.new(opts: Options): World
 	end
 	for i, d in workspace:GetDescendants() do
 		if d:IsA("BasePart") then
-			if not opts.hazards and Hazards.isHazard(factsOf(d)) then
+			if Hazards.isHazard(factsOf(d)) then
 				addHazard(d)
 			end
 			if d:IsA("TrussPart") then
-				addItem(d, d.Position :: any, "climbing")
+				-- an upright truss turned by right angles is climbed (Climb); any other is only listed
+				local up, look = d.CFrame.UpVector, d.CFrame.LookVector
+				local alongZ = math.abs(look.Z) > 0.999
+				if not d.CanCollide then
+					addItem(d, d.Position :: any, "climbing a truss with collisions off")
+				elseif math.abs(up.Y) > 0.999 and (alongZ or math.abs(look.X) > 0.999) then
+					local half = (if alongZ then d.Size else Vector3.new(d.Size.Z, d.Size.Y, d.Size.X)) / 2
+					table.insert(climbables, { ref = d, min = (d.Position - half) :: any, max = (d.Position + half) :: any })
+				else
+					addItem(d, d.Position :: any, "climbing a truss that leans")
+				end
 			elseif
 				d.Anchored
 				and (d.AssemblyLinearVelocity.Magnitude > MOVING or d.AssemblyAngularVelocity.Magnitude > MOVING)
@@ -4648,6 +5290,7 @@ function RobloxWorld.new(opts: Options): World
 	down.CollisionGroup = opts.group
 	down.RespectCanCollide = true
 	down.IgnoreWater = false
+	down.FilterDescendantsInstances = unseen
 	local swept = RaycastParams.new()
 	swept.CollisionGroup = opts.group
 	swept.RespectCanCollide = true
@@ -4667,6 +5310,16 @@ function RobloxWorld.new(opts: Options): World
 	local seen: { [Hazard]: number } = {}
 	local stamp = 0
 
+	-- a call's own ignore list with the world's `unseen` added
+	local function without(ignore: { Ref }?): { Instance }
+		if not ignore or #ignore == 0 then
+			return unseen
+		end
+		local list = table.clone(unseen)
+		table.move(ignore :: any, 1, #ignore, #list + 1, list)
+		return list
+	end
+
 	local function castDown(_: World, origin: vector, depth: number): Hit?
 		local r = workspace:Raycast(origin :: any, vector.create(0, -depth, 0) :: any, down)
 		if not r then
@@ -4675,17 +5328,36 @@ function RobloxWorld.new(opts: Options): World
 		return { position = r.Position :: any, normal = r.Normal :: any, ref = r.Instance, water = r.Material == Enum.Material.Water }
 	end
 
-	-- A Blockcast misses what it starts inside (F10); Arc sweeps only from boxes it found clear.
+	-- A Blockcast misses what it starts inside (F10); Arc sweeps only from boxes it found clear. It also misses
+	-- a face its box starts within 0.0001 of, where GetPartsInPart still calls the box clear (F21): a body flush
+	-- against a wall would go into it unseen, and every later step would start inside. A step of a flight can
+	-- also end that near a face without touching it, and the next one then misses it the same way. So a cast
+	-- that met nothing is checked where it ends: a part its box is in there was passed into unseen. A cast longer
+	-- than half the box is thick could pass a thin part whole that way (a climb's column through a slab), so it
+	-- is cast again from BACK behind its start: begun that far from a face, a cast sees it (F21: 0.005 on).
 	local function sweep(_: World, center: vector, size: vector, travel: vector, ignore: { Ref }?): Hit?
-		if vector.magnitude(travel) < 1e-6 then
+		local length = vector.magnitude(travel)
+		if length < 1e-6 then
 			return nil
 		end
-		swept.FilterDescendantsInstances = (ignore or {}) :: any
+		local list = without(ignore)
+		swept.FilterDescendantsInstances = list
 		local r = workspace:Blockcast(CFrame.new(center :: any), size :: any, travel :: any, swept)
-		if not r then
-			return nil
+		if not r and length > 0.5 * math.min(size.x, size.y, size.z) then
+			local back = travel * (BACK / length)
+			r = workspace:Blockcast(CFrame.new((center - back) :: any), size :: any, (travel + back) :: any, swept)
 		end
-		return { position = r.Position :: any, normal = r.Normal :: any, ref = r.Instance, water = false }
+		if r then
+			return { position = r.Position :: any, normal = r.Normal :: any, ref = r.Instance, water = false }
+		end
+		template.Size = size :: any
+		template.CFrame = CFrame.new((center + travel) :: any)
+		overlap.FilterDescendantsInstances = list
+		local inside = workspace:GetPartsInPart(template, overlap)[1]
+		if inside then
+			return { position = center + travel, normal = travel / -length, ref = inside, water = false }
+		end
+		return nil
 	end
 
 	-- GetPartsInPart is exact on turned boxes, wedges and balls (F10); Terrain needs ReadVoxels: a voxel the box
@@ -4693,7 +5365,7 @@ function RobloxWorld.new(opts: Options): World
 	local function clear(_: World, center: vector, size: vector, ignore: { Ref }?): Ref?
 		template.Size = size :: any
 		template.CFrame = CFrame.new(center :: any)
-		overlap.FilterDescendantsInstances = (ignore or {}) :: any
+		overlap.FilterDescendantsInstances = without(ignore)
 		local parts = workspace:GetPartsInPart(template, overlap)
 		if parts[1] then
 			return parts[1]
@@ -4820,6 +5492,9 @@ function RobloxWorld.new(opts: Options): World
 		info = info,
 		isBox = isBox,
 		unjudged = unjudged,
+		climbs = function(_: World): { World.Climbable }
+			return climbables
+		end,
 		now = function(_: World): number
 			return os.clock()
 		end,
@@ -4855,19 +5530,40 @@ type Why = Arc.Why
 local Route = {}
 
 export type Move = {
-	kind: "walk" | "jump" | "drop",
+	kind: "walk" | "jump" | "drop" | "climb" | "swim",
 	from: string,
 	to: string,
-	studs: number, -- walked distance, or the gap edge to edge
+	studs: number, -- walked or swum distance, the gap edge to edge, or the height climbed
+	on: string?, -- a climb: the truss climbed
 	dh: number?,
 	percent: number?,
 	band: Band?,
 	limit: number?, -- the real limit for this jump's height and take-off speed
-	low: string?, -- a lower jump: what it ducks under, and the share of the jump's height used
+	low: string?, -- a jump cut short under a ceiling: what it meets, and the share of the jump's rise it gets
+	ledge: Physics.Ledge?, -- a jump above the apex: the landing edge's shape (F15)
 	off_course: boolean?,
 	from_at: { number }?, -- a jump's or a drop's take-off and landing spots, { x, y, z }: names can repeat
 	to_at: { number }?,
 }
+-- The plan's geometry for a follower: one segment per move, in order.
+export type Segment = {
+	kind: "walk" | "jump" | "drop" | "climb" | "swim",
+	move: number, -- the index of this segment's move in Result.moves
+	points: { vector }?, -- walk: the spots walked, in order, at floor height; swim: the same, on the surface
+	-- between the floor it leaves and the floor it gets out onto
+	from: vector?, -- jump, drop: the take-off point (the body's centre, at floor height); climb: the foot
+	to: vector?, -- the landing point; climb: the spot it ends on, behind or on top of the truss
+	edge: vector?, -- the point on the take-off floor's edge the jump leaves from
+	dir: vector?, -- unit, flat: from the take-off toward the landing
+	dh: number?,
+	gap: number?, -- edge to edge
+	airtime: number?, -- the planned time in the air
+	speed: number?, -- the planned mean horizontal speed in the air
+	cap: number?, -- a jump under a ceiling: the rise before it
+	ledge: Physics.Ledge?, -- a jump above the apex: the landing edge's shape (F15)
+	clear: boolean?, -- a close up-jump: `from` is clear of the ledge on every side, the latest point to take off
+}
+export type Track = { Segment }
 export type Blocker = {
 	from: string,
 	to: string,
@@ -4911,9 +5607,17 @@ function Route.name(world: World, ref: Ref?): string
 end
 
 -- The moves of a path that starts `entered` (on the course), and the parts where it leaves the course.
-function Route.moves(world: World, m: Mover, scan: Scan, edges: { Edge }, entered: boolean): ({ Move }, { string })
+function Route.moves(
+	world: World,
+	m: Mover,
+	scan: Scan,
+	edges: { Edge },
+	entered: boolean
+): ({ Move }, { string }, Track)
 	local spots = scan.spots
 	local moves: { Move } = {}
+	local track: Track = {}
+	local walked: { vector }? = nil
 	local leaves: { string } = {}
 	local run: Move? = nil
 	local wasOff = false
@@ -4925,15 +5629,16 @@ function Route.moves(world: World, m: Mover, scan: Scan, edges: { Edge }, entere
 			table.insert(leaves, Route.name(world, b.ref))
 		end
 		wasOff = off
-		if e.kind == "walk" then
+		if e.kind == "walk" or e.kind == "swim" then
 			local dx, dz = b.pos.x - a.pos.x, b.pos.z - a.pos.z
 			local d = math.sqrt(dx * dx + dz * dz)
-			if run and (run.off_course == true) == off then
+			if run and walked and run.kind == e.kind and (run.off_course == true) == off then
 				run.to = Route.name(world, b.ref)
 				run.studs += d
+				table.insert(walked, b.pos)
 			else
 				local walk: Move = {
-					kind = "walk",
+					kind = e.kind,
 					from = Route.name(world, a.ref),
 					to = Route.name(world, b.ref),
 					studs = d,
@@ -4941,11 +5646,34 @@ function Route.moves(world: World, m: Mover, scan: Scan, edges: { Edge }, entere
 				}
 				run = walk
 				table.insert(moves, walk)
+				local points = { a.pos, b.pos }
+				walked = points
+				table.insert(track, { kind = e.kind, move = #moves, points = points })
 			end
+			if e.kind == "swim" and not b.water then
+				-- out of the water ends a swim: getting in again is a move of its own (its jump is at its own end)
+				run = nil
+			end
+		elseif e.kind == "climb" then
+			run = nil
+			local dh = e.dh or (b.pos.y - a.pos.y)
+			table.insert(moves, {
+				kind = "climb",
+				from = Route.name(world, a.ref),
+				to = Route.name(world, b.ref),
+				on = Route.name(world, e.on),
+				studs = round1(dh),
+				dh = round1(dh),
+				off_course = if off then true else nil,
+				from_at = at(a.pos),
+				to_at = at(b.pos),
+			})
+			table.insert(track, { kind = "climb", move = #moves, from = a.pos, to = b.pos, dh = dh })
 		else
 			run = nil
 			local dh = e.dh or (b.pos.y - a.pos.y)
-			local v0 = if e.kind == "drop" then 0 else m.jumpSpeed * math.sqrt(e.low or 1)
+			local v0 = if e.kind == "drop" then 0 else m.jumpSpeed
+			local cap = e.cap
 			local low = e.low
 			table.insert(moves, {
 				kind = e.kind,
@@ -4955,18 +5683,49 @@ function Route.moves(world: World, m: Mover, scan: Scan, edges: { Edge }, entere
 				dh = round1(dh),
 				percent = math.round(e.percent or 0),
 				band = e.band,
-				limit = round1(Physics.realLimit(m, dh, v0) or 0),
+				limit = round1((if cap then Physics.realLimitCapped(m, dh, cap) else Physics.realLimit(m, dh, v0, e.bonus)) or 0),
 				low = if low then string.format("%s (%d%%)", Route.name(world, e.under), math.round(low * 100)) else nil,
+				ledge = e.ledge,
 				off_course = if off then true else nil,
 				from_at = at(a.pos),
 				to_at = at(b.pos),
+			})
+			local T, L = e.T or a.pos, e.L or b.pos
+			-- a close up-jump leaves from a point clear of its ledge on every side
+			local clear = e.clear
+			local front = Arc.takeoff(world, m, a, b, e)
+			if front then
+				T, clear = front, true
+			end
+			local across = vector.create(L.x - T.x, 0, L.z - T.z)
+			local D = vector.magnitude(across)
+			-- the jump points from its take-off at its landing; with the two at one place (a jump in place), or the
+			-- landing not ahead, toward the landing spot, as Arc flew it
+			local ahead = vector.create(b.pos.x - a.pos.x, 0, b.pos.z - a.pos.z)
+			local far = vector.magnitude(ahead)
+			ahead = if far > 1e-6 then ahead / far else vector.create(1, 0, 0)
+			local tf = e.tf or 0
+			table.insert(track, {
+				kind = e.kind,
+				move = #moves,
+				from = T,
+				to = L,
+				edge = e.e1 or a.pos,
+				dir = if D > 1e-6 and vector.dot(across, ahead) > 0 then across / D else ahead,
+				dh = dh,
+				gap = e.gap,
+				airtime = tf,
+				speed = if tf > 0 then D / tf else 0,
+				cap = e.cap,
+				ledge = e.ledge,
+				clear = clear,
 			})
 		end
 	end
 	for _, mv in moves do
 		mv.studs = round1(mv.studs)
 	end
-	return moves, leaves
+	return moves, leaves, track
 end
 
 -- The hardest jump or drop (highest percent), and every hard one.
@@ -4974,7 +5733,7 @@ function Route.hardest(moves: { Move }): (Move?, { Move })
 	local hardest: Move? = nil
 	local hard: { Move } = {}
 	for _, mv in moves do
-		if mv.kind ~= "walk" then
+		if mv.kind == "jump" or mv.kind == "drop" then
 			if hardest == nil or (mv.percent or 0) > (hardest.percent or 0) then
 				hardest = mv
 			end
@@ -4991,7 +5750,18 @@ function Route.blocker(world: World, m: Mover, scan: Scan, edge: Edge, why: Why)
 	local A = Route.name(world, scan.spots[edge.from].ref)
 	local B = Route.name(world, scan.spots[edge.to].ref)
 	local reason
-	if why.kind == "far" then
+	if why.kind == "far" and why.under ~= nil then
+		reason = string.format(
+			"%s -> %s is %.1f studs across, and under %s (a jump cut short at %.1f up) the real limit is %.1f: %d%%",
+			A,
+			B,
+			why.gap or 0,
+			Route.name(world, why.under),
+			why.cap or 0,
+			why.limit or 0,
+			math.round(why.percent or 0)
+		)
+	elseif why.kind == "far" then
 		reason = string.format(
 			"%s -> %s is %.1f studs across, the real limit is %.1f (%.1f is safe): %d%%",
 			A,
@@ -5002,7 +5772,14 @@ function Route.blocker(world: World, m: Mover, scan: Scan, edge: Edge, why: Why)
 			math.round(why.percent or 0)
 		)
 	elseif why.kind == "high" then
-		reason = string.format("%s -> %s is %.1f studs up, the highest ledge is %.1f", A, B, why.dh or 0, Physics.realRise(m))
+		-- the limit of the landing edge's shape (F15), and what the shape is when that says why
+		local shape = ""
+		if why.ledge == "thin" then
+			shape = " (a thin slab, climbed by its edge)"
+		elseif why.ledge == "other" then
+			shape = " (an edge of this shape isn't climbed)"
+		end
+		reason = string.format("%s -> %s is %.1f studs up, the highest ledge is %.1f%s", A, B, why.dh or 0, why.limit or Physics.realRise(m), shape)
 	elseif why.kind == "blocked" then
 		reason = string.format("%s -> %s: the jump is blocked by %s", A, B, Route.name(world, why.by))
 	elseif why.kind == "nojump" then
@@ -5048,20 +5825,27 @@ function Route.summary(r: Result): string
 	end
 	local s
 	if r.reachable then
-		local jumps = 0
+		local jumps, climbs, swims = 0, 0, 0
 		for _, mv in r.moves do
 			if mv.kind == "jump" then
 				jumps += 1
+			elseif mv.kind == "climb" then
+				climbs += 1
+			elseif mv.kind == "swim" then
+				swims += 1
 			end
 		end
+		local also = if climbs == 0 then "" elseif climbs == 1 then ", 1 climb" else string.format(", %d climbs", climbs)
+		also ..= if swims == 0 then "" elseif swims == 1 then ", 1 swim" else string.format(", %d swims", swims)
 		local hm = r.hardest
 		if jumps == 0 or hm == nil then
-			s = string.format("Reachable (plan only): %d moves, no jumps.", #r.moves)
+			s = string.format("Reachable (plan only): %d moves, no jumps%s.", #r.moves, also)
 		else
 			s = string.format(
-				"Reachable (plan only): %d moves, %d jumps, hardest %s -> %s (%.1f of %.1f studs, %d%%, %s).",
+				"Reachable (plan only): %d moves, %d jumps%s, hardest %s -> %s (%.1f of %.1f studs, %d%%, %s).",
 				#r.moves,
 				jumps,
+				also,
 				hm.from,
 				hm.to,
 				hm.studs,
@@ -5100,6 +5884,7 @@ local World = require("./World")
 local Mover = require("./Mover")
 local Graph = require("./Graph")
 local Arc = require("./Arc")
+local Climb = require("./Climb")
 
 type World = World.World
 type Mover = Mover.Mover
@@ -5323,6 +6108,9 @@ function Search.run(
 						relax(j)
 					end
 				end
+				for _, c in Climb.from(graph, world, id) do
+					relax(c)
+				end
 			end
 		end
 	end
@@ -5347,8 +6135,23 @@ type Mover = Mover.Mover
 
 local Surfaces = {}
 
+-- Getting into water (F20): off a floor up to SWIM_IN over the surface (measured at 0.5, 4 and 12), the feet
+-- going up to SWIM_DEEP under it on the way in (6.6 from 12 over; 3.8 to 4.3 while swimming).
+Surfaces.SWIM_IN = 12
+Surfaces.SWIM_DEEP = 7
+
 export type Area = { min: vector, max: vector, cell: number }
-export type Spot = { id: number, pos: vector, normal: vector, ref: Ref, col: number, row: number, course: boolean }
+export type Spot = {
+	id: number,
+	pos: vector,
+	normal: vector,
+	ref: Ref,
+	col: number,
+	row: number,
+	course: boolean,
+	water: boolean?, -- a spot on water: swum, not stood on (the surface point)
+	head: number?, -- a water spot with something over it: the free height over the surface (to half a stud)
+}
 export type Scan = {
 	area: Area, -- the bounding box of everything scanned
 	spots: { Spot },
@@ -5469,6 +6272,54 @@ function Surfaces.scan(
 		return id
 	end
 
+	-- Water hit at (x, z): a spot on its surface to swim at (F20: the body swims with its feet about 4 studs
+	-- under the surface and its head just over it), unless a kill part touches that body or a solid stands in the
+	-- water there. Only the column's middle is tried for solids: the water against a bank's face is where the
+	-- body gets in and out, though its centre never comes that near.
+	-- A kill part is looked for as deep as the feet go getting in (SWIM_DEEP), not only where they swim.
+	-- What is over the water matters where the body gets in or out: `head` is the free height over the surface
+	-- when something is over it lower than a body standing on the highest floor the water is entered from.
+	local swimSize = vector.create(m.bodyWidth, Surfaces.SWIM_DEEP + 1, m.bodyWidth)
+	local swimCore = vector.create(0.5, 5, 0.5)
+	local headMax = Surfaces.SWIM_IN + m.bodyHeight
+	local function waterAt(hit: World.Hit, col: number, row: number): number?
+		local body = hit.position - vector.create(0, 1.5, 0)
+		local deep = hit.position - vector.create(0, (Surfaces.SWIM_DEEP - 1) / 2, 0)
+		if world:hazardAt(deep, swimSize) ~= nil or world:clear(body, swimCore) ~= nil then
+			return nil
+		end
+		local function free(h: number): boolean
+			return world:clear(hit.position + vector.create(0, (1 + h) / 2, 0), vector.create(0.5, h - 1, 0.5)) == nil
+		end
+		local head: number? = nil
+		if not free(headMax) then
+			local lo, hi = 1, headMax
+			while hi - lo > 0.5 do
+				local mid = (lo + hi) / 2
+				if free(mid) then
+					lo = mid
+				else
+					hi = mid
+				end
+			end
+			head = lo
+		end
+		local id = #scan.spots + 1
+		scan.spots[id] = {
+			id = id,
+			pos = hit.position,
+			normal = vector.create(0, 1, 0),
+			ref = hit.ref,
+			col = col,
+			row = row,
+			course = isCourse(hit.ref),
+			water = true,
+			head = head,
+		}
+		table.insert(added, id)
+		return id
+	end
+
 	-- Cast one column from `top` down to `bottom`: the new spot ids (top first), and whether water ended it.
 	local function castSlice(x: number, z: number, col: number, row: number, top: number, bottom: number): ({ number }, boolean)
 		local ids = {}
@@ -5484,6 +6335,10 @@ function Surfaces.scan(
 			end
 			if hit.water then
 				table.insert(scan.water, hit.position)
+				local id = if keep and not keep(hit.ref) then nil else waterAt(hit, col, row)
+				if id then
+					table.insert(ids, id)
+				end
 				return ids, true
 			end
 			if keep and hit.normal.y >= walkable and not keep(hit.ref) then
@@ -5598,6 +6453,7 @@ export type Ref = any -- a part (BasePart, Terrain, or a FakeWorld part)
 export type Hit = { position: vector, normal: vector, ref: Ref, water: boolean }
 export type Info = { path: string, name: string, ancestry: { string } }
 export type Thin = { ref: Ref, from: vector, to: vector } -- the centre line of a thin floor's top, end to end
+export type Climbable = { ref: Ref, min: vector, max: vector } -- a truss: its box (upright, turned by right angles)
 
 export type World = {
 	-- the first solid (or water) surface straight down from origin within depth; skips parts origin is inside
@@ -5617,6 +6473,8 @@ export type World = {
 	isBox: (self: World, ref: Ref) -> boolean,
 	-- things in the area the planner can't judge yet (climbing, prompts, moving parts)
 	unjudged: (self: World, min: vector, max: vector) -> { string },
+	-- every truss the body can climb (Climb)
+	climbs: (self: World) -> { Climbable },
 	now: (self: World) -> number,
 	yield: (self: World) -> (),
 }
@@ -5625,6 +6483,2119 @@ return {}
 ]],
 }
 -- END PATHFINDER SOURCES
+
+-- The follower (plugin/follower): placed beside the core in a followed run's package (walkPackage).
+-- BEGIN FOLLOWER SOURCES (generated by plugin/pathfinder/embed.mjs; do not edit)
+local FOLLOWER_SOURCES: { [string]: string } = {
+    ["Client"] = [[
+--!strict
+-- A followed run on the player's client (design 6): for each run of the request, wait for the server's go, read
+-- the live character, plan with the core, switch the default controls off, drive the character frame by frame
+-- with what Follow answers, and send the report to the run's server code. When the plan says the goal is out of
+-- reach, the run tries what might open the way first (design 8.4, trying the unknowns): it walks to each
+-- ProximityPrompt it can reach, nearest first, holds it as a player would, reads the place again and plans
+-- again; and it rides each moving platform it can get to (Ride.luau, fact F23) and plans again from where it
+-- gets off. The report says what each one did.
+--
+-- The package (a Folder in ReplicatedStorage) holds: pathfinder and follower (the modules), refs (ObjectValues:
+-- Goal<i>, Start<i>, Course<i>_<k>, Hazard<k>), Request (a StringValue: { runs = { { goal, start?, course?,
+-- timeout, agent?, plan_agent? } }, hazards = n }) and, once the test runs, the RemoteEvent Report and the
+-- attribute Go (the index of the run the server has set up).
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local HttpService = game:GetService("HttpService")
+local Mover = require("../pathfinder/Mover")
+local Pathfinder = require("../pathfinder/Pathfinder")
+local Place = require("../pathfinder/Place")
+local RobloxWorld = require("../pathfinder/RobloxWorld")
+local Course = require("../pathfinder/Course")
+local Route = require("../pathfinder/Route")
+local Follow = require("./Follow")
+local Report = require("./Report")
+local Ride = require("./Ride")
+local Live = require("./Live")
+
+local Client = {}
+
+local GO_WAIT = 90 -- seconds a run waits for the server's go
+local YIELD_AFTER = 0.008 -- seconds of planning between yields while the game runs
+local EVEN_WAIT = 2 -- seconds a run waits for frames that come evenly before it drives
+local TRIES = 6 -- prompts a run presses at most when its goal is out of reach (design 8.4: about 6)
+local HOLD_OVER = 0.5 -- seconds a prompt is held past its HoldDuration (F7a: 0.2 over was not enough)
+local SETTLE = 1 -- seconds after a prompt fired before the place is read again (a door needs time to open)
+local PROMPT_REACH = 3 -- a prompt that is not on a part is pressed from within this many studs (F7a: fired from 3;
+-- the planner's own rule for a point). One on a part is walked up to: the part is the goal.
+local PROMPT_PLAN = 3 -- seconds a plan to a prompt may take: the run's clock runs while it tries things
+local SHOWN_WAIT = 1 -- seconds a prompt is given to show itself before it is held (one not shown can't fire)
+local MOVED = 0.25 -- a block this far from where it was is a moving one
+local WATCH_QUIET = 3 -- seconds the course's blocks are watched for one that moves, when the goal is out of reach
+local WATCH = 15 -- seconds a block that moves is watched for the two ends of its way
+local TURNED = 1.2 -- x its span travelled since the span last grew: both ends have been seen
+local STILL = 4 -- seconds without moving after which a block that moved is no longer waited for
+local RIDE_PLAN = 3 -- seconds a plan to a platform's side may take
+local RIDE_TIME = 40 -- seconds one ride may take, the wait for the platform included
+
+local function numbers(m: Mover.Mover): Report.Numbers
+	local d = Mover.describe(m)
+	return {
+		walk_speed = d.walk_speed :: number,
+		jump_height = d.jump_height :: number,
+		gravity = d.gravity :: number,
+		rig = d.rig :: string,
+	}
+end
+
+-- A route end of the request: a point, or the instance its ObjectValue points at (nil: not on this client).
+local function endOf(refs: Instance, spec: any): (Instance | Vector3)?
+	if type(spec) ~= "table" then
+		return nil
+	end
+	local point = spec.point
+	if type(point) == "table" then
+		return Vector3.new(point[1], point[2], point[3])
+	end
+	local value = refs:FindFirstChild(tostring(spec.ref))
+	if value and value:IsA("ObjectValue") then
+		return value.Value
+	end
+	return nil
+end
+
+-- The plan's numbers with the bench's what-if overrides (plan_agent), as Place.settings applies an agent's.
+local function withOverrides(settings: Mover.Settings, agent: any): Mover.Settings
+	if type(agent) ~= "table" then
+		return settings
+	end
+	local s: { [string]: any } = table.clone(settings :: any)
+	if tonumber(agent.walk_speed) then
+		s.walkSpeed = tonumber(agent.walk_speed)
+	end
+	if tonumber(agent.jump_power) then
+		s.jumpPower, s.useJumpPower = tonumber(agent.jump_power), true
+	end
+	if tonumber(agent.jump_height) then
+		s.jumpHeight, s.useJumpPower = tonumber(agent.jump_height), false
+	end
+	if tonumber(agent.gravity) then
+		s.gravity = tonumber(agent.gravity)
+	end
+	return s :: any
+end
+
+-- Where a prompt is: its part, attachment or model.
+local function promptPlace(prompt: ProximityPrompt): Vector3?
+	local parent = prompt.Parent
+	if parent and parent:IsA("BasePart") then
+		return parent.Position
+	elseif parent and parent:IsA("Attachment") then
+		return parent.WorldPosition
+	elseif parent and parent:IsA("Model") then
+		return parent:GetPivot().Position
+	end
+	return nil
+end
+
+-- Holds a prompt as a player would: for its HoldDuration and HOLD_OVER more, or until it fires. True when it
+-- fired (ProximityPrompt.Triggered on this client). With several prompts in range
+-- only the one nearest the middle of the view is on screen, and holding another does nothing (F22): so the view
+-- is turned to the prompt's place `at` first, as a player would turn it, and `shown` (is it on screen?) is
+-- waited for. The camera gets its own mode back after.
+local function press(prompt: ProximityPrompt, at: Vector3, shown: () -> boolean): boolean
+	local camera = workspace.CurrentCamera
+	local mode = if camera then camera.CameraType else nil
+	if camera and (at - camera.CFrame.Position).Magnitude > 0.5 then
+		camera.CameraType = Enum.CameraType.Scriptable
+		camera.CFrame = CFrame.lookAt(camera.CFrame.Position, at)
+	end
+	local s0 = os.clock()
+	while not shown() and os.clock() - s0 < SHOWN_WAIT do
+		RunService.Heartbeat:Wait()
+	end
+	local fired = false
+	local conn = prompt.Triggered:Connect(function()
+		fired = true
+	end)
+	prompt:InputHoldBegin()
+	local t0 = os.clock()
+	while not fired and os.clock() - t0 < prompt.HoldDuration + HOLD_OVER do
+		RunService.Heartbeat:Wait()
+	end
+	prompt:InputHoldEnd()
+	if not fired then
+		task.wait(0.2)
+	end
+	conn:Disconnect()
+	if camera and mode then
+		camera.CameraType = mode
+	end
+	return fired
+end
+
+local function one(pkg: Instance, run: any, index: number): { [string]: any }
+	local refs = pkg:FindFirstChild("refs") :: Instance
+	local player = Players.LocalPlayer
+	local character = player.Character
+	local humanoid = if character then character:FindFirstChildOfClass("Humanoid") else nil
+	local root = if character then character:FindFirstChild("HumanoidRootPart") else nil
+	local goalSpec = run.goal
+	local goalLabel = if type(goalSpec) == "table" and type(goalSpec.name) == "string" then goalSpec.name else "the goal"
+	if not character or not humanoid or not root or not root:IsA("BasePart") then
+		return Report.notAttempted("no_character", nil, goalLabel)
+	end
+	local settings, group, controller, standing = Live.read(character)
+	if not settings then
+		return Report.notAttempted("no_character", nil, goalLabel)
+	elseif controller == "controller_manager" then
+		return Report.notAttempted("controller", nil, goalLabel)
+	end
+	local goalEnd = endOf(refs, goalSpec)
+	if goalEnd == nil then
+		return Report.notAttempted("goal_not_loaded", nil, goalLabel)
+	end
+	local goal, goalAncestry = Place.target(goalEnd)
+	if not goal then
+		return Report.notAttempted("goal_not_loaded", nil, goalLabel)
+	end
+
+	-- the world as this client has it, without the character itself, with the hazards only a script reveals
+	local hazards: { BasePart } = {}
+	for _, value in refs:GetChildren() do
+		if value:IsA("ObjectValue") and string.sub(value.Name, 1, 6) == "Hazard" then
+			local part = value.Value
+			if part and part:IsA("BasePart") then
+				table.insert(hazards, part)
+			end
+		end
+	end
+	-- platforms that move are ridden, not planned on: the world is read without them
+	local moving: { Instance } = {}
+	local function readWorld()
+		local ignore: { Instance } = { character :: Instance }
+		table.move(moving, 1, #moving, 2, ignore)
+		return RobloxWorld.new({ group = group, hazards = hazards, ignore = ignore, yieldAfter = YIELD_AFTER })
+	end
+	local world = readWorld()
+
+	-- the course: named, or the goal's top-level Folder or Model (as Place.plan)
+	local roots: { { string } }
+	local course = run.course
+	if course == "Workspace" then
+		roots = { { "Workspace" } }
+	elseif type(course) == "table" then
+		roots = {}
+		for _, name in course do
+			local value = refs:FindFirstChild(tostring(name))
+			local inst = if value and value:IsA("ObjectValue") then value.Value else nil
+			if inst then
+				table.insert(roots, RobloxWorld.ancestry(inst))
+			end
+		end
+		if #roots == 0 then
+			roots = { { "Workspace" } }
+		end
+	else
+		local top: Instance? = nil
+		if goalAncestry and goalAncestry[2] then
+			top = workspace:FindFirstChild(goalAncestry[2])
+		end
+		roots = Course.defaultRoots(goalAncestry, top ~= nil and (top:IsA("Folder") or top:IsA("Model")))
+	end
+
+	-- the course's blocks with a flat top a body can stand on (no kill parts), and where each is now: when the
+	-- goal is out of reach they are watched for ones that shuttle
+	local decks: { Part } = {}
+	local was: { [Part]: Vector3 } = {}
+	for _, path in roots do
+		local top: Instance? = game
+		for _, name in path do
+			top = if top == nil then nil elseif top == game and name == "Workspace" then workspace else top:FindFirstChild(name)
+		end
+		local all: { Instance } = if top then top:GetDescendants() else {}
+		for _, d in all do
+			if
+				d:IsA("Part")
+				and (was :: any)[d] == nil
+				and d.Shape == Enum.PartType.Block
+				and d.CanCollide
+				and d.Size.X >= 2
+				and d.Size.Z >= 2
+				and d.CFrame.UpVector.Y > 0.99
+				and not d:IsDescendantOf(character)
+				and not RobloxWorld.isHazard(d)
+				and not table.find(hazards, d)
+			then
+				table.insert(decks, d)
+				was[d] = d.Position
+			end
+		end
+	end
+
+	local m = Mover.new(settings)
+	local planner = Mover.new(withOverrides(settings, run.plan_agent))
+	local used = numbers(m)
+	local timeout = tonumber(run.timeout) or 60
+	-- the run's clock: it starts when the first drive does (the first plan and the wait for even frames are not
+	-- the follower's time), or after the first plan when the run has to try things first
+	local started = os.clock()
+	local tried: { Report.Tried } = {}
+	local function feetNow(): vector
+		return (root.Position - Vector3.new(0, standing, 0)) :: any
+	end
+	local function planTo(target: Pathfinder.Target, seconds: number?): (Route.Result, Route.Track?)
+		return Pathfinder.plan(world, planner, {
+			start = { point = feetNow() },
+			goal = target,
+			courseRoots = roots,
+			budgetSeconds = seconds or math.min(20, timeout / 3),
+		})
+	end
+
+	-- One drive along a track, to where it ends: the outcome. Before the first one the default controls go off,
+	-- so they don't override the follower (the test ends with the run, so they are switched back on only for a
+	-- next run's sake), and the run waits for even frames: a Play test's first moments stutter (long frames
+	-- while the place loads), and a take-off can't be placed with frames like that. The drive starts once they
+	-- come evenly, or after EVEN_WAIT seconds. The follower is given the frames seen meanwhile: it keeps the
+	-- newest of them, the ones that ended the wait (the start-up's don't come again), and paces its first
+	-- run-up from them.
+	local controls: any = nil
+	local seen: { number }? = nil
+	local spent = 0
+	local last: Follow.Follow? = nil
+	local function restore()
+		pcall(function()
+			if humanoid.Parent ~= nil then
+				humanoid:Move(Vector3.zero, false)
+			end
+			if controls then
+				controls:Enable()
+			end
+		end)
+	end
+	local function drive(track: Route.Track, to: vector, radius: number, box: any): Follow.Outcome
+		if seen == nil then
+			pcall(function()
+				local scripts = player:FindFirstChildOfClass("PlayerScripts")
+				local module = if scripts then scripts:FindFirstChild("PlayerModule") else nil
+				if module and module:IsA("ModuleScript") then
+					controls = (require :: any)(module):GetControls()
+					controls:Disable()
+				end
+			end)
+			local frames: { number } = {}
+			local w0 = os.clock()
+			while not Follow.even(frames) and os.clock() - w0 < EVEN_WAIT and pkg:GetAttribute("Go") == index do
+				table.insert(frames, RunService.Heartbeat:Wait())
+			end
+			seen = frames
+			if #tried == 0 then
+				started = os.clock()
+			end
+		end
+		local left = math.max(1, timeout - (os.clock() - started))
+		local follow = Follow.new(track, m, { timeout = left, goal = to, goalRadius = radius, goalBox = box, frames = seen })
+		last = follow
+		-- the drive loop; whatever happens in it, the character is stopped and the controls come back
+		local drove, failure = pcall(function()
+			local dt = 0
+			while true do
+				-- the server has moved on to another run (its wait for this one ended): stop driving
+				if pkg:GetAttribute("Go") ~= index then
+					break
+				end
+				local alive = root.Parent ~= nil and humanoid.Parent ~= nil
+				local state = humanoid:GetState()
+				local obs: Follow.Obs = {
+					pos = feetNow(),
+					vel = root.AssemblyLinearVelocity :: any,
+					-- FloorMaterial lags a take-off by a frame or two; the state doesn't
+					grounded = humanoid.FloorMaterial ~= Enum.Material.Air and state ~= Enum.HumanoidStateType.Jumping and state ~= Enum.HumanoidStateType.Freefall,
+					health = if alive then humanoid.Health else 0,
+					swimming = state == Enum.HumanoidStateType.Swimming,
+				}
+				local cmd = Follow.step(follow, obs, dt)
+				if Follow.outcome(follow) or not alive then
+					break
+				end
+				humanoid:Move(cmd.move :: any, false)
+				if cmd.jump then
+					humanoid:ChangeState(Enum.HumanoidStateType.Jumping)
+				end
+				dt = RunService.Heartbeat:Wait()
+			end
+		end)
+		pcall(function()
+			if humanoid.Parent ~= nil then
+				humanoid:Move(Vector3.zero, false)
+			end
+		end)
+		if not drove then
+			restore()
+			error(failure, 0)
+		end
+		spent += follow.t
+		local gone = root.Parent == nil or humanoid.Parent == nil
+		return Follow.outcome(follow)
+			or {
+				result = if gone then "died" else "timeout",
+				segment = follow.seg,
+				at = feetNow(),
+				detail = if gone then "the character was removed" else "the run's server stopped waiting for it",
+			}
+	end
+
+	local plan, track = planTo(goal)
+	-- a plan that stands on a block which moved while the plan was made can't be followed as it is (the block is
+	-- a floor only where it stood): the blocks are watched first, as when the goal is out of reach
+	local suspect = false
+	if plan.reachable then
+		for _, d in decks do
+			if (d.Position - was[d]).Magnitude > MOVED then
+				local name = string.gsub(d:GetFullName(), "^Workspace%.", "")
+				for _, mv in plan.moves do
+					suspect = suspect or mv.from == name or mv.to == name
+				end
+			end
+		end
+	end
+	started = os.clock()
+	if suspect or (not plan.reachable and not plan.stopped) then
+		-- The goal is out of reach (or the plan stands on a block that moves: then the watch below sorts the
+		-- blocks out and the goal is planned again). What might open the way is tried, nearest first, and the
+		-- place is read and planned again after each: the course's prompts that can be reached are pressed,
+		-- and its moving platforms are ridden. All of it runs on the run's own clock.
+		-- shown: nil until the prompt shows or hides itself (one already on screen says nothing)
+		type Candidate = { prompt: ProximityPrompt?, platform: Part?, path: Ride.Path?, pos: Vector3, shown: boolean? }
+		local candidates: { Candidate } = {}
+		local watching: { RBXScriptConnection } = {}
+
+		-- the blocks are watched for ones that move: for WATCH_QUIET seconds when none does, else until each mover
+		-- has gone TURNED times its span without the span growing (it has turned at both ends) or has stood
+		-- still for STILL seconds (it only moved once), WATCH at most. `back`: it has come back a way after its
+		-- span last grew (2 studs or a quarter of the span), so it shuttles; a block that slides one way never does.
+		type Seen = { list: { vector }, span: number, travel: number, last: Vector3, moved: number, turned: boolean, back: boolean }
+		local seenAt: { [Part]: Seen } = {}
+		local any = false
+		local w0 = os.clock()
+		while pkg:GetAttribute("Go") == index do
+			local now = os.clock()
+			if now - w0 > WATCH or (not any and now - w0 > WATCH_QUIET) then
+				break
+			end
+			local open = false
+			for _, d in decks do
+				local p = d.Position
+				local g = seenAt[d]
+				if g == nil and (p - was[d]).Magnitude > MOVED then
+					g = { list = { was[d] :: any }, span = 0, travel = 0, last = was[d], moved = now, turned = false, back = false }
+					seenAt[d] = g
+					any = true
+				end
+				if g then
+					local step = (p - g.last).Magnitude
+					if step > 0.02 then
+						table.insert(g.list, p :: any)
+						g.travel += step
+						g.last, g.moved = p, now
+						local path = Ride.path(g.list)
+						local span = if path then path.span else 0
+						if span > g.span + 0.05 then
+							g.span, g.travel = span, 0
+						elseif path then
+							g.back = g.back or g.travel >= math.max(2, 0.25 * span)
+							g.turned = g.turned or g.travel >= TURNED * span
+						end
+					end
+					if not g.turned and now - g.moved < STILL then
+						open = true
+					end
+				end
+			end
+			if any and not open then
+				break
+			end
+			task.wait(0.1)
+		end
+		-- a block that shuttles is a platform: it is ridden, and the world is read without it. One that only
+		-- moved (a bridge slid into place, a crate that settled) stays in the world, where it is now.
+		for d, g in seenAt do
+			local path = Ride.path(g.list)
+			if path and g.back and d.Parent ~= nil and d.CFrame.UpVector.Y > 0.99 then
+				table.insert(candidates, { platform = d, path = path, pos = d.Position })
+				table.insert(moving, d)
+			end
+		end
+		if any then
+			world = readWorld()
+			plan, track = planTo(goal, math.clamp(timeout - (os.clock() - started), 1, 10))
+		end
+
+		for _, d in workspace:GetDescendants() do
+			if d:IsA("ProximityPrompt") and d.Enabled and d.Parent and Course.contains(roots, RobloxWorld.ancestry(d.Parent)) then
+				local pos = promptPlace(d)
+				if pos then
+					local c: Candidate = { prompt = d, pos = pos, shown = nil }
+					table.insert(candidates, c)
+					table.insert(watching, d.PromptShown:Connect(function()
+						c.shown = true
+					end))
+					table.insert(watching, d.PromptHidden:Connect(function()
+						c.shown = false
+					end))
+				end
+			end
+		end
+		-- how far a candidate is: a prompt's place, or the nearer end of a platform's way
+		local function far(c: Candidate, here: Vector3): number
+			local path = c.path
+			if path then
+				return math.min(vector.magnitude(path.a - (here :: any)), vector.magnitude(path.b - (here :: any)))
+			end
+			return (c.pos - here).Magnitude
+		end
+		while
+			#tried < TRIES
+			and #candidates > 0
+			and not plan.reachable
+			and not plan.stopped
+			and os.clock() - started < timeout
+			and pkg:GetAttribute("Go") == index
+			and humanoid.Parent ~= nil
+			and humanoid.Health > 0
+		do
+			local here = root.Position
+			local best = 1
+			for i, c in candidates do
+				if far(c, here) < far(candidates[best], here) then
+					best = i
+				end
+			end
+			local c = table.remove(candidates, best) :: Candidate
+			local prompt, platform, path = c.prompt, c.platform, c.path
+			if prompt then
+				if not prompt.Enabled or not prompt:IsDescendantOf(workspace) then
+					continue
+				end
+				local parent = prompt.Parent
+				local entry: Report.Tried = {
+					what = if parent then (string.gsub(parent:GetFullName(), "^Workspace%.", "")) else prompt.Name,
+					how = "prompt",
+					result = "not reached",
+				}
+				table.insert(tried, entry)
+				-- the way to it: up to its part (a body that touches the part's box, as for any goal part), or to
+				-- within PROMPT_REACH of its place
+				local target: Pathfinder.Target = { point = c.pos :: any }
+				if parent and parent:IsA("BasePart") then
+					target = Place.target(parent) or target
+				end
+				local toPrompt, way = planTo(target, PROMPT_PLAN)
+				entry.detail = toPrompt.summary
+				if toPrompt.reachable and way then
+					local tbox = target.box
+					local outcome = if tbox
+						then drive(way, tbox.center + tbox.up * (tbox.size.y / 2), vector.magnitude(tbox.size) / 2 + 0.5 + m.bodyWidth / 2, tbox)
+						else drive(way, c.pos :: any, PROMPT_REACH, nil)
+					entry.detail = if outcome.result == "reached" then nil else string.format("%s: %s", outcome.result, outcome.detail or "")
+					if outcome.result == "died" or outcome.result == "timeout" then
+						entry.result = "failed"
+						break
+					elseif outcome.result == "reached" then
+						local fired = press(prompt, c.pos, function(): boolean
+							return c.shown == true
+						end)
+						if fired then
+							entry.result = "pressed"
+							task.wait(SETTLE)
+							world = readWorld()
+							plan, track = planTo(goal, math.clamp(timeout - (os.clock() - started), 1, 10))
+							entry.opened = plan.reachable
+						else
+							entry.result = "not fired"
+							entry.detail = if c.shown == false then "the prompt was not on screen" else nil
+						end
+					end
+				end
+			elseif platform and path and platform.Parent ~= nil then
+				local entry: Report.Tried = {
+					what = (string.gsub(platform:GetFullName(), "^Workspace%.", "")),
+					how = "ride",
+					result = "not reached",
+				}
+				table.insert(tried, entry)
+				local cf = platform.CFrame
+				local half: vector = (platform.Size / 2) :: any
+				local right: vector, back: vector = cf.RightVector :: any, (-cf.LookVector) :: any
+				local goalAt: vector = if goal.box then goal.box.center else (goal.point or feetNow())
+				-- boarded at the end nearer the body when that end has a side to stand at which can be walked to,
+				-- else at the other end
+				local ends = { { path.a, path.b }, { path.b, path.a } }
+				if vector.magnitude(path.b - feetNow()) < vector.magnitude(path.a - feetNow()) then
+					ends = { ends[2], ends[1] }
+				end
+				local over = false
+				for _, e in ends do
+					local fromDocks = Ride.docks(world, m, e[1], half, right, back)
+					local toDocks = Ride.docks(world, m, e[2], half, right, back)
+					if #fromDocks == 0 or #toDocks == 0 then
+						continue
+					end
+					local feet = feetNow()
+					table.sort(fromDocks, function(x, y)
+						return vector.magnitude(x.point - feet) < vector.magnitude(y.point - feet)
+					end)
+					table.sort(toDocks, function(x, y)
+						return vector.magnitude(x.point - goalAt) < vector.magnitude(y.point - goalAt)
+					end)
+					local from, to = fromDocks[1], toDocks[1]
+					local toDock, way = planTo({ point = from.point }, RIDE_PLAN)
+					entry.detail = toDock.summary
+					if not toDock.reachable or not way then
+						continue
+					end
+					-- to within the planner's own rule for a point (3 studs); the ride walks the rest
+					local outcome = drive(way, from.point, PROMPT_REACH, nil)
+					if outcome.result ~= "reached" then
+						entry.result = "failed"
+						entry.detail = string.format(
+							"on the way to it, %s: %s (at %.1f, %.1f, %.1f; segment %d of %d; dock %.1f, %.1f, %.1f)",
+							outcome.result,
+							outcome.detail or "",
+							outcome.at.x,
+							outcome.at.y,
+							outcome.at.z,
+							outcome.segment,
+							#way,
+							from.point.x,
+							from.point.y,
+							from.point.z
+						)
+						over = outcome.result == "died" or outcome.result == "timeout"
+						break
+					end
+					local ride = Ride.new(m, {
+						from = from,
+						to = to,
+						a = e[1],
+						b = e[2],
+						half = half,
+						right = right,
+						back = back,
+						timeout = math.min(RIDE_TIME, math.max(1, timeout - (os.clock() - started))),
+					})
+					local rode, failure = pcall(function()
+					local dt = 0
+					while pkg:GetAttribute("Go") == index and root:IsDescendantOf(workspace) and platform:IsDescendantOf(workspace) do
+						local state = humanoid:GetState()
+						local obs: Ride.Obs = {
+							pos = feetNow(),
+							vel = root.AssemblyLinearVelocity :: any,
+							grounded = humanoid.FloorMaterial ~= Enum.Material.Air and state ~= Enum.HumanoidStateType.Jumping and state ~= Enum.HumanoidStateType.Freefall,
+							health = humanoid.Health,
+						}
+						local cmd = Ride.step(ride, obs, platform.Position :: any, dt)
+						if Ride.outcome(ride) then
+							break
+						end
+						humanoid:Move(cmd.move :: any, false)
+						dt = RunService.Heartbeat:Wait()
+					end
+					end)
+					pcall(function()
+						if humanoid:IsDescendantOf(workspace) then
+							humanoid:Move(Vector3.zero, false)
+						end
+					end)
+					if not rode then
+						restore()
+						error(failure, 0)
+					end
+					spent += ride.t
+					local out = Ride.outcome(ride)
+					if out and out.result == "rode" then
+						entry.result, entry.detail = "rode", nil
+						world = readWorld()
+						plan, track = planTo(goal, math.clamp(timeout - (os.clock() - started), 1, 10))
+						entry.opened = plan.reachable
+					else
+						entry.result = "failed"
+						entry.detail = string.format(
+							"%s (its way: %.1f, %.1f, %.1f to %.1f, %.1f, %.1f)",
+							if out then out.detail or "" else "the run ended before it did",
+							e[1].x,
+							e[1].y,
+							e[1].z,
+							e[2].x,
+							e[2].y,
+							e[2].z
+						)
+					end
+					break
+				end
+				if over then
+					break
+				end
+			end
+		end
+		for _, conn in watching do
+			conn:Disconnect()
+		end
+	end
+	local goalName = if goal.ref ~= nil then Route.name(world, goal.ref) else goalLabel
+	if plan.stopped then
+		restore()
+		return Report.withTried(Report.notAttempted("stopped", plan, goalName), tried)
+	elseif not plan.reachable or not track then
+		restore()
+		return Report.withTried(Report.notAttempted("not_reachable", plan, goalName), tried)
+	end
+
+	local goalPoint: vector
+	local radius: number
+	local box = goal.box
+	if box then
+		goalPoint = box.center + box.up * (box.size.y / 2)
+		radius = vector.magnitude(box.size) / 2 + 0.5 + m.bodyWidth / 2
+	else
+		goalPoint, radius = (goal.point or feetNow()) :: any, 3
+	end
+	local outcome = drive(track, goalPoint, radius, box)
+	restore()
+	local now = used
+	local again = if humanoid.Parent ~= nil then Live.read(character) else nil
+	if again then
+		now = numbers(Mover.new(again))
+	end
+	local follow = last :: Follow.Follow
+	return Report.withTried(Report.followed(plan, outcome, Follow.log(follow), spent, used, now, goalName, Follow.frames(follow)), tried)
+end
+
+-- Runs every run of the package's request in order, each after the server's go, and sends each report.
+function Client.run(pkg: Instance)
+	local requestValue = pkg:WaitForChild("Request", 10)
+	local event = pkg:WaitForChild("Report", 30)
+	if not requestValue or not requestValue:IsA("StringValue") or not event or not event:IsA("RemoteEvent") then
+		return
+	end
+	local request = HttpService:JSONDecode(requestValue.Value)
+	for i, run in request.runs do
+		local t0 = os.clock()
+		-- the server's go for this run, or for a later one (it made this run's report itself: skip it)
+		while (tonumber(pkg:GetAttribute("Go")) or 0) < i do
+			if os.clock() - t0 > GO_WAIT or pkg.Parent == nil then
+				return
+			end
+			task.wait(0.05)
+		end
+		if pkg:GetAttribute("Go") ~= i then
+			continue
+		end
+		local ok, report = xpcall(one, function(err: any): string
+			return tostring(err) .. "\n" .. debug.traceback()
+		end, pkg, run, i)
+		if not ok then
+			report = { reached = false, followed = false, summary = "The follower failed: " .. string.sub(tostring(report), 1, 600), error = "follower_error" }
+		end
+		event:FireServer(i, HttpService:JSONEncode(report))
+	end
+end
+
+return Client
+]],
+    ["Follow"] = [[
+--!strict
+-- The follower's controller: each frame it takes what the character is doing (Obs) and answers what the
+-- controls should do (Cmd), along a plan's track (Route.Track). It reads no Roblox API, so it runs under the
+-- luau CLI against a fake body (plugin/test/follower) and in Studio against the real one.
+--
+-- A walk segment is followed leg by leg (its points with the straight runs joined), aiming a little ahead on
+-- the leg, slower before a sharp turn and, before a take-off, at the jump's planned speed.
+--
+-- A jump: run up along the line through the take-off point, at the jump's planned speed. A jump keeps the
+-- speed the body has (F17). A body seen standing a third of a stud past an edge still stood a frame later in
+-- every measured try, however long that frame was and wherever it carried the body, and a jump commanded on a
+-- step that saw it standing was taken from there (F18; long frames that begin past the edge were seen at
+-- WalkSpeed 10 and 16 only: design section 14 has what is not measured). So where only the edge limits the
+-- take-off, nothing is braked for a long frame: the jump is commanded on the first step that sees the body at
+-- the edge or past it. A jump near the limit needs every stud: it is run flat out, commanded on the first
+-- step that sees the body TAKEOFF past the edge (the farthest that can be waited for), and flown flat out;
+-- taken later than planned, it brakes in the air for a landing that is small. An up-jump has a latest
+-- take-off point before its ledge: the frames before it are walked no faster than keeps the longest recent
+-- frame short of that point, and one onto a floor close ahead leaves before the body is under it. In the air,
+-- steer at the speed that reaches the landing point in the planned time left, so a short jump brakes and a
+-- long one runs flat out; stand still for a frame after landing. A drop is the same without the jump.
+--
+-- A climb (a truss, F19): walk at the spot the climb ends on, through the truss. The Humanoid climbs while the
+-- truss is in its way and steps off at the top; the last studs are walked no faster than ends on that spot.
+--
+-- A swim (Terrain water, F20): along its points like a walk, from the floor it leaves over the surface to the
+-- floor it gets out onto; the move steers the same in water. The move alone never gets out: while it swims
+-- within SWIM_JUMP studs of the end, a jump is commanded on every step.
+-- How far past the edge the body is, is measured along the jump's line from the planner's edge point: beside
+-- that line at an edge that is not square to it, the real edge is nearer (design section 14, the review).
+--
+-- A run ends when the character stands at the goal ("reached"), or: its health is 0 ("died"); it is more than
+-- FELL studs under the segment's lowest floor ("fell"); it has moved less than a stud in STUCK seconds
+-- ("stuck"); or the timeout has passed ("timeout"). The outcome carries the segment and the spot.
+local Route = require("../pathfinder/Route")
+local Mover = require("../pathfinder/Mover")
+local Geometry = require("../pathfinder/Geometry")
+local Physics = require("../pathfinder/Physics")
+
+type Track = Route.Track
+type Segment = Route.Segment
+type Mover = Mover.Mover
+
+local Follow = {}
+
+-- pos: the point under the root's centre, at the feet. vel: the root's velocity.
+-- swimming: the Humanoid's state is Swimming (it is not grounded then).
+export type Obs = { pos: vector, vel: vector, grounded: boolean, health: number, swimming: boolean? }
+-- move: flat, magnitude 0 to 1 (Humanoid:Move); jump: jump on this frame.
+export type Cmd = { move: vector, jump: boolean }
+export type Outcome = {
+	result: "reached" | "fell" | "stuck" | "died" | "timeout",
+	segment: number,
+	at: vector,
+	detail: string?,
+	-- a jump whose body walked off the take-off edge before the jump could be commanded: the length of the frame
+	-- that carried it off, in seconds
+	walkedOff: number?,
+}
+export type SegmentLog = {
+	segment: number,
+	move: number,
+	result: "done" | "fell" | "stuck" | "died" | "timeout",
+	time: number,
+	takeoff: number?, -- a jump: the centre's offset past the take-off edge on the jump's frame
+	speed: number?, -- ... and its horizontal speed then
+	miss: number?, -- a jump or a drop: the flat distance from the planned landing
+}
+-- frame: the expected frame time (default 0.03 s, a background Studio); lag: the frames between a jump's command
+-- and the jump (default 0: in Studio ChangeState(Jumping) jumps at once). goal: the point to walk to at the end;
+-- goalBox: the goal's box, when it is a part or a model. The character is at the goal by the planner's own rule:
+-- its standing body overlaps the box widened by half a stud, or, for a point, it stands within goalRadius beside
+-- it and 6 studs above or below.
+export type Options = {
+	timeout: number,
+	goal: vector,
+	goalRadius: number,
+	goalBox: Geometry.Box?,
+	frame: number?,
+	lag: number?,
+	frames: { number }?, -- the frames seen just before the first step (the client's wait for even frames)
+}
+
+type Leg = { a: vector, dir: vector, len: number } -- flat
+type Phase = "walk" | "run" | "launch" | "air" | "settle" | "climb" | "swim" | "final"
+export type Follow = {
+	track: Track,
+	m: Mover,
+	opts: Options,
+	frame: number,
+	seg: number,
+	phase: Phase,
+	legs: { Leg },
+	leg: number,
+	t: number, -- seconds since the first step
+	segT: number, -- when the current segment began
+	worst: number, -- the longest of the last FRAMES frames (2.5 expected frames until a few have been seen)
+	best: number, -- the shortest of them (half an expected frame until then)
+	frames: { number },
+	frameAt: number,
+	own: number, -- the frames that count as seen for the longest one: its own steps', and a wait's that was even at once
+	airT: number, -- seconds in the air on this jump or drop
+	launchT: number, -- when the jump was commanded
+	takeoff: number?, -- the centre's offset past the edge, last seen standing after the command
+	speed: number?, -- the horizontal speed then
+	miss: number?,
+	wasAir: boolean, -- the character has been seen off the ground on this jump or drop
+	dt: number, -- the length of the frame before this step
+	walkedOff: number?, -- a jump: the frame that carried the body off its floor before the jump was commanded
+	pushed: boolean, -- an up-jump: it has started to push at the ledge's edge (it never waits again)
+	lastPoint: vector?, -- where the track ends: the spot the planner found at the goal
+	anchor: vector?, -- where the character last was a stud from its previous anchor, and when
+	anchorT: number,
+	log: { SegmentLog },
+	out: Outcome?,
+}
+
+local LOOK = 1.0 -- how far ahead on a leg the walk aims
+local REACH = 0.35 -- a leg's end counts as reached this close to it
+local TURN = 0.9 -- legs whose directions' dot is under this meet at a sharp turn
+local APPROACH = 2 -- studs before a take-off walked at the jump's planned speed
+local ALIGNED = 0.75 -- a jump is commanded only this close to its line
+local FELL = 3 -- studs under the segment's lowest floor
+local STUCK = 3 -- seconds without a stud of movement
+local LANDED = 1.5 -- a landing this far above or below the planned one is a failed jump
+local FRAMES = 45 -- the frames the longest recent frame is taken from (about 1.5 s)
+local FRAMES_MIN = 12 -- before this many frames, the longest is assumed (2.5 expected frames)
+-- An edge that isn't climbed (F15: a slab 1.3 to 2.75 thick, a thin one with something solid under it) traps a
+-- character that faces it from under 1.3 studs. A close one is jumped at from a step back:
+local STAND_TAKEOFF = 1.8 -- the latest take-off's distance before its face (the planner's point, when it gives one),
+local STAND_HOLD = 1.5 -- where the body holds while it rises (0.3 past the planner's point),
+local STAND_UNDER = 1.85 -- and how far under the edge's top its feet are when it moves in.
+local ALIGNED_CLOSE = 0.25 -- a jump that rises in front of a ledge is commanded only this close to its line
+local TAKEOFF = 0.3 -- a jump near the limit is commanded on the first step that sees the body this far past the edge
+-- (F18: seen standing 0.34 or less past an edge, it stood through the next frame every time; from 0.42 never)
+local CLOSE = 0.45 -- an up-jump whose latest take-off point is nearer the edge than this rises in front of its ledge
+local GROUND_ACCEL = 500 -- studs/s^2: what the ground is taken to change the body's speed by (F17 c: a pick)
+local EVEN_FRAMES = 8 -- the frames it takes to tell whether frames come evenly
+local EVEN = 1.6 -- they do when the long one among them is at most this many times their median
+local FRAME_CAP = 1 / 15 -- a frame moves the body for at most this long, however long it took (F18)
+local SWIM_JUMP = 3.5 -- a swimmer this near the spot it gets out onto jumps (F20: from 3 studs before the bank's face)
+local SWIM_DEEP = 8 -- a swimmer's feet are this far under the surface at most (F20: 4.1 swimming, 6.6 after a drop of 12)
+local STILL: Cmd = { move = vector.zero, jump = false }
+
+local function flat(p: vector): vector
+	return vector.create(p.x, 0, p.z)
+end
+
+local function unit(p: vector): vector
+	local len = vector.magnitude(p)
+	return if len > 1e-6 then p / len else vector.zero
+end
+
+-- A walk's points as legs: flat, repeated points dropped, straight runs joined.
+local function legsOf(points: { vector }): { Leg }
+	local legs: { Leg } = {}
+	local from = flat(points[1])
+	for i = 2, #points do
+		local to = flat(points[i])
+		local step = to - from
+		local len = vector.magnitude(step)
+		if len > 1e-3 then
+			local dir = step / len
+			local last = legs[#legs]
+			if last and vector.dot(last.dir, dir) > 0.9999 then
+				last.len += len
+			else
+				table.insert(legs, { a = from, dir = dir, len = len })
+			end
+			from = to
+		end
+	end
+	return legs
+end
+
+-- The longest and the shortest frame to size a walk for, from the recent frames: a third over the longest seen
+-- (the next long frame may be longer still), never under the expected frame; 0.8 x the shortest. Until
+-- FRAMES_MIN frames count as seen, the longest is assumed.
+local function measure(f: Follow)
+	if f.own >= FRAMES_MIN then
+		f.worst = math.max(f.frame, 1.3 * math.max(table.unpack(f.frames)))
+		f.best = math.max(0.004, 0.8 * math.min(table.unpack(f.frames)))
+	elseif #f.frames > 0 then
+		f.worst = math.max(f.worst, math.max(table.unpack(f.frames)))
+	end
+end
+
+-- The fastest the body may be told to walk so that a frame of `span` seconds ends within `room` studs, when it
+-- moves at `now` studs/s. Slowing down takes distance too; with the ground taken to change the speed at
+-- GROUND_ACCEL (F17 c saw 125 to 930 studs/s^2, more the farther off the command): room = pace x span +
+-- (now - pace)^2 / (2 x GROUND_ACCEL).
+local function paced(now: number, room: number, span: number): number
+	if now * span <= room then
+		return room / span
+	end
+	local most = GROUND_ACCEL * span
+	return math.max(0, now - (most - math.sqrt(math.max(0, most * most - 2 * GROUND_ACCEL * (now * span - room)))))
+end
+
+-- A jump the planner put at the limit: its take-off point lies past the floor's edge and its landing point
+-- short of the other one (the body's overhang, F11). It is run and flown flat out, and lands by the body's
+-- reach.
+local function flatOut(s: Segment): boolean
+	local from, edge, dir = s.from, s.edge, s.dir
+	return from ~= nil and edge ~= nil and dir ~= nil and vector.dot(flat(from) - flat(edge), dir) > 0.05
+end
+
+-- An up-jump at a close edge that isn't climbed: taken from a step back.
+local function standsBack(s: Segment): boolean
+	return s.ledge == "other" and (s.gap or math.huge) <= Physics.LEDGE_CLOSE
+end
+
+-- The magnitude for the last studs before a take-off: the jump's planned speed, never under half speed.
+local function approach(m: Mover, s: Segment): number
+	-- a jump under a ceiling is planned at full speed up to the ceiling (Arc)
+	if flatOut(s) or s.cap ~= nil then
+		return 1
+	end
+	return math.clamp((s.speed or m.walkSpeed) / m.walkSpeed, 0.5, 1)
+end
+
+local function enter(f: Follow)
+	f.segT = f.t
+	local s = f.track[f.seg]
+	if s == nil then
+		f.phase = "final"
+	elseif s.kind == "walk" then
+		f.phase = "walk"
+		f.legs = legsOf(s.points or {})
+		f.leg = 1
+	elseif s.kind == "climb" then
+		f.phase = "climb"
+	elseif s.kind == "swim" then
+		f.phase = "swim"
+		f.legs = legsOf(s.points or {})
+		f.leg = 1
+	else
+		f.phase = "run"
+		f.airT, f.takeoff, f.miss, f.wasAir, f.pushed, f.walkedOff = 0, nil, nil, false, false, nil
+	end
+end
+
+local function finish(f: Follow, entry: SegmentLog)
+	table.insert(f.log, entry)
+	f.seg += 1
+	enter(f)
+end
+
+function Follow.new(track: Track, m: Mover, opts: Options): Follow
+	local frame = opts.frame or 0.03
+	local f: Follow = {
+		track = track,
+		m = m,
+		opts = opts,
+		frame = frame,
+		seg = 1,
+		phase = "final",
+		legs = {},
+		leg = 1,
+		t = 0,
+		segT = 0,
+		-- until frames have been seen, expect one 2.5 times the usual (M0: 76 ms against 30)
+		worst = frame * 2.5,
+		best = frame * 0.5,
+		frames = {},
+		frameAt = 0,
+		own = 0,
+		airT = 0,
+		launchT = 0,
+		takeoff = nil,
+		speed = nil,
+		miss = nil,
+		wasAir = false,
+		dt = 0,
+		walkedOff = nil,
+		pushed = false,
+		lastPoint = nil,
+		anchor = nil,
+		anchorT = 0,
+		log = {},
+		out = nil,
+	}
+	local tail = track[#track]
+	if tail then
+		local points = tail.points
+		f.lastPoint = if points then points[#points] else tail.to
+	end
+	-- Of the frames seen before the first step, the newest EVEN_FRAMES: the stretch that ended the client's wait
+	-- (or its last frames, when it timed out). They say what frames are like now: a walk's hand-over to the
+	-- run-up and an up-jump's pacing are sized from them; on a Play test's first run the ones before them were
+	-- its start-up's (60 to 140 ms), and frames like those don't come again. They also count for the longest
+	-- frame when the wait needed no more than them: a stretch that had to be waited for is the evenest of many,
+	-- and says little about how long a frame can get.
+	local seen = opts.frames or {}
+	for i = math.max(1, #seen - EVEN_FRAMES + 1), #seen do
+		table.insert(f.frames, seen[i])
+	end
+	f.frameAt = #f.frames
+	f.own = if #seen == EVEN_FRAMES then EVEN_FRAMES else 0
+	measure(f)
+	enter(f)
+	return f
+end
+
+function Follow.outcome(f: Follow): Outcome?
+	return f.out
+end
+
+function Follow.log(f: Follow): { SegmentLog }
+	return f.log
+end
+
+-- The shortest, mean and longest of the recent frames, in seconds; nil before any frame.
+function Follow.frames(f: Follow): { min: number, mean: number, max: number }?
+	if #f.frames == 0 then
+		return nil
+	end
+	local sum = 0
+	for _, dt in f.frames do
+		sum += dt
+	end
+	return { min = math.min(table.unpack(f.frames)), mean = sum / #f.frames, max = math.max(table.unpack(f.frames)) }
+end
+
+-- Have the last frames come evenly: eight in a row, none longer than 1.6 x their median? A Play test's first
+-- moments stutter, and a take-off can't be placed with frames like that (F17): the drive waits for this.
+function Follow.even(frames: { number }): boolean
+	local n = #frames
+	if n < EVEN_FRAMES then
+		return false
+	end
+	local last = table.move(frames, n - EVEN_FRAMES + 1, n, 1, {})
+	table.sort(last)
+	return last[EVEN_FRAMES] <= EVEN * (last[EVEN_FRAMES // 2] + last[EVEN_FRAMES // 2 + 1]) / 2
+end
+
+-- One step along a walk segment: the command, or nil when the segment is done.
+local function walk(f: Follow, obs: Obs): Cmd?
+	local here = flat(obs.pos)
+	local leg = f.legs[f.leg]
+	if leg == nil then
+		return nil
+	end
+	local u = vector.dot(here - leg.a, leg.dir)
+	while u >= leg.len - REACH and f.legs[f.leg + 1] ~= nil do
+		f.leg += 1
+		leg = f.legs[f.leg]
+		u = vector.dot(here - leg.a, leg.dir)
+	end
+	local nextLeg = f.legs[f.leg + 1]
+	if nextLeg == nil and u >= leg.len - REACH then
+		return nil
+	end
+	-- Before a jump, the run-up takes over as soon as one more frame could carry the body to this walk's end (and
+	-- the body is by the jump's line): the run-up commands the jump, a walk does not, and with long frames a fast
+	-- body would be carried past the edge between two of them with no jump commanded.
+	local after = f.track[f.seg + 1]
+	if nextLeg == nil and after and after.kind == "jump" then
+		local from, dir = after.from, after.dir
+		local speed = math.max(vector.magnitude(flat(obs.vel)), f.m.walkSpeed * approach(f.m, after))
+		if from and dir and leg.len - u <= REACH + speed * f.worst then
+			local rel = here - flat(from)
+			if vector.magnitude(rel - dir * vector.dot(rel, dir)) <= (if after.clear then ALIGNED_CLOSE else ALIGNED) then
+				return nil
+			end
+		end
+	end
+	-- aim LOOK ahead on the leg, running on into the next one
+	local along = math.max(u, 0) + LOOK
+	local aim = leg.a + leg.dir * math.min(along, leg.len)
+	if along > leg.len and nextLeg then
+		aim = nextLeg.a + nextLeg.dir * math.min(along - leg.len, nextLeg.len)
+	end
+	local left = leg.len - u
+	local mag = 1
+	if nextLeg then
+		if left < 1 and vector.dot(leg.dir, nextLeg.dir) < TURN then
+			-- a sharp turn: at most a quarter stud a frame
+			mag = math.clamp(0.25 / (f.m.walkSpeed * f.worst), 0.3, 1)
+		end
+	elseif after and after.kind ~= "walk" and left < APPROACH then
+		mag = approach(f.m, after)
+	end
+	return { move = unit(aim - here) * mag, jump = false }
+end
+
+-- The run-up of a jump or a drop: along the line through its take-off point, at its planned speed; the jump's
+-- command (or, for a drop, the walk off the edge).
+local function runUp(f: Follow, s: Segment, obs: Obs): Cmd
+	local m = f.m
+	local dir = s.dir or vector.create(1, 0, 0)
+	local here = flat(obs.pos)
+	local rel = here - flat(s.from or obs.pos)
+	local lateral = rel - dir * vector.dot(rel, dir)
+	local off = vector.dot(here - flat(s.edge or s.from or obs.pos), dir)
+	if not obs.grounded then
+		-- off its floor: a drop's fall, or a jump that had no time to be commanded. Past the edge it has walked off
+		-- it (the outcome then says so, and on what frame); before the edge something else took it off its floor
+		f.phase = "air"
+		if s.kind == "jump" and off > 0 then
+			f.walkedOff = f.dt
+		end
+		return { move = dir * approach(m, s), jump = false }
+	end
+	f.takeoff, f.speed = off, vector.magnitude(flat(obs.vel))
+	local speed = m.walkSpeed * approach(m, s)
+	local lag = f.opts.lag or 0
+	-- A jump near the limit needs every stud: it keeps the speed the body has and counts from where the centre
+	-- leaves (F17). It is run flat out and commanded as late as it can be waited for (below).
+	local limitJump = s.kind == "jump" and flatOut(s)
+	-- An up-jump has a latest point to leave from, before its ledge (below); any other jump only its edge limits.
+	local from, to, edge = s.from, s.to, s.edge
+	local upJump = (s.dh or 0) > 0.5
+		and from ~= nil
+		and to ~= nil
+		and edge ~= nil
+		and vector.dot(flat(from) - flat(edge), dir) <= 0.05
+	local now = vector.dot(flat(obs.vel), dir)
+	-- Seen standing farther past the edge than it can be waited for: a frame from now it is in the air,
+	-- whatever is commanded (F18). A jump that only its edge limits is commanded here and now, beside its line
+	-- or not: it keeps the body's speed and is steered in the air, and the other way is to walk off.
+	local last = s.kind == "jump" and not upJump and off >= TAKEOFF and now >= 0
+	if not last and vector.magnitude(lateral) > (if s.clear then ALIGNED_CLOSE else ALIGNED) then
+		-- beside the line: go to a point on it a stud behind the take-off first; for a jump near the limit (its
+		-- take-off point lies past the edge), a stud behind the edge and the distance it takes to be at full
+		-- speed again
+		local fromOff = vector.dot(flat(s.from or obs.pos) - flat(s.edge or s.from or obs.pos), dir)
+		local behind = fromOff - 1
+		if limitJump then
+			behind = -1 - speed * speed / (2 * GROUND_ACCEL)
+		end
+		local aside = flat(s.from or obs.pos) + dir * (behind - fromOff) - here
+		return { move = unit(aside) * (if vector.magnitude(aside) < 1 then 0.5 else 1), jump = false }
+	end
+	local steer = unit(dir * 1.5 - lateral)
+	if s.kind == "drop" then
+		return { move = steer * (speed / m.walkSpeed), jump = false }
+	end
+	-- A jump keeps the speed the body has (F17). One that still moves away from its landing (it stepped back to
+	-- the take-off) would drift on in the air: it is turned around on the ground first.
+	local turned = now >= -1
+	-- The jump happens `lag` frames after its command (the fake's test mode; in Studio at once): between lagMin
+	-- and lagMax seconds on.
+	local lagMax, lagMin = lag * f.worst, lag * f.frame * 0.6
+	-- Where the jump may be commanded from: the window. A body seen standing a third of a stud past an edge
+	-- still stands a frame later, however long that frame is and wherever it carries it, and a jump commanded on
+	-- a step that sees it standing is taken from there (F18). So the edge sets no far end: where nothing else
+	-- does, the jump is commanded on the first step at or past the edge and no frame is braked for. A jump near
+	-- the limit waits for TAKEOFF past the edge, the farthest that can be waited for: by F18 a step that sees
+	-- the body nearer is followed by one that sees it standing (measured for long frames that begin past the
+	-- edge at WalkSpeed 10 and 16 only).
+	local tmin, tmax = if limitJump then TAKEOFF else 0, math.huge
+	-- An up-jump has a latest point to leave from, before its ledge: the body must not be under that floor or
+	-- against its face when it rises (it would meet it, F12). The planner's landing point lies 0.75 inside the
+	-- landing edge.
+	if upJump and from and to and edge then
+		local gap = s.gap or (vector.dot(flat(to) - flat(edge), dir) - 0.75)
+		-- the planner's take-off point is clear of the ledge on every side (a body with a shoulder under a
+		-- ledge doesn't rise, F16): the latest point to leave from. Without one, by the gap.
+		local near = if s.clear
+			then vector.dot(flat(from) - flat(edge), dir)
+			else gap - (if standsBack(s) then STAND_TAKEOFF else m.bodyWidth / 2 + 0.1)
+		tmax = near
+		if near < CLOSE then
+			-- a floor close ahead: the jump rises in front of it
+			tmin = math.min(tmin, tmax - 0.5)
+			if off > tmax + 0.05 then
+				-- too close to the ledge to take off: back along the line first
+				local back = flat(edge) + dir * (tmax - 0.2) - here
+				return { move = unit(back) * 0.5, jump = false }
+			end
+			-- and the frame it jumps on, with the drift after it (its speed then dies away at the air
+			-- acceleration), must not carry it there either: v w + v^2 / (2 a) <= the room left
+			local room = math.max(0, near - off)
+			local w, acc = f.worst, m.airAccel
+			speed = math.min(speed, acc * (math.sqrt(w * w + 2 * room / acc) - w))
+		end
+	end
+	if tmax == math.huge then
+		-- (With a lag the body must still stand when the jump happens, so the command can't wait for the
+		-- take-off point itself: it is given on the first step from which a frame like the longest lately
+		-- would carry the body there.)
+		local ahead = 0
+		if lag > 0 then
+			ahead = speed * lag * (if #f.frames > 0 then math.max(table.unpack(f.frames)) else f.frame)
+		end
+		if last or (off + ahead >= tmin and turned) then
+			f.phase = "launch"
+			f.launchT = f.t
+			return { move = steer * (speed / m.walkSpeed), jump = true }
+		end
+		return { move = steer * (speed / m.walkSpeed), jump = false }
+	end
+	-- A window with a far end: walk no faster than lets one more frame like the longest lately, and the lag
+	-- after it, keep the centre short of it (slowing down takes distance too: `paced`), and command the jump
+	-- on the first frame from which it happens inside the window.
+	local room = math.max(0, tmax - off)
+	local span = f.worst + lagMax
+	local walkAt = math.min(speed, paced(math.max(0, now), room, span))
+	if off + walkAt * lagMin >= tmin and turned then
+		f.phase = "launch"
+		f.launchT = f.t
+		-- with no lag the jump is now; with one, walk the lag inside the window
+		local during = if lagMax > 0 then math.min(speed, room / lagMax) else speed
+		return { move = steer * (during / m.walkSpeed), jump = true }
+	end
+	if lag == 0 then
+		-- The launch pad: the offsets from which one frame at full speed ends inside the window, whatever
+		-- its length among the recent ones. On it, run flat out; before it, walk no faster than ends on it;
+		-- with frames too uneven for a pad (or past it), keep the longest frame inside the window.
+		local lo, hi = tmin - speed * f.best, tmax - speed * f.worst
+		if lo <= hi and off >= lo and off <= hi then
+			walkAt = speed
+		elseif lo <= hi and off < lo then
+			walkAt = math.min(speed, paced(math.max(0, now), hi - off, f.worst))
+		end
+	end
+	return { move = steer * (walkAt / m.walkSpeed), jump = false }
+end
+
+-- Between the jump's command and the jump: hold the heading at the jump's speed, because the jump happens at
+-- the start of one of these frames and keeps the speed the body has then. Command it again if it hasn't
+-- happened after 3 expected frames and the body still stands.
+local function launch(f: Follow, s: Segment, obs: Obs): Cmd
+	local m = f.m
+	local dir = s.dir or vector.create(1, 0, 0)
+	-- off the ground, or rising while the floor signal still says it stands (FloorMaterial lags a take-off)
+	if not obs.grounded or obs.vel.y > 2 then
+		f.phase = "air"
+		-- an up-jump rises in front of its floor first (air): a frame of full speed here could carry it under
+		local up = (s.dh or 0) > 0.5 and s.edge ~= nil and not flatOut(s)
+		return { move = if up then vector.zero else dir, jump = false }
+	end
+	local off = vector.dot(flat(obs.pos) - flat(s.edge or s.from or obs.pos), dir)
+	f.takeoff, f.speed = off, vector.magnitude(flat(obs.vel))
+	local again = f.t - f.launchT > 3 * f.frame
+	if again then
+		f.launchT = f.t
+	end
+	return { move = dir * approach(m, s), jump = again }
+end
+
+-- In the air: the speed that reaches the landing point in the planned time left. nil when it has landed.
+local function air(f: Follow, s: Segment, obs: Obs, dt: number): Cmd?
+	local m = f.m
+	-- (a frame moves the body for 1/15 s at most, F18: the time in the air is counted the same way)
+	f.airT += math.min(dt, FRAME_CAP)
+	local dir = s.dir or vector.create(1, 0, 0)
+	local to = flat(s.to or obs.pos)
+	-- landed: standing and no longer moving up or down, after having been off the ground (or, if the floor
+	-- signal never dropped, well past the planned airtime)
+	f.wasAir = f.wasAir or not obs.grounded
+	if obs.grounded and math.abs(obs.vel.y) <= 2 and f.airT > 0.05 and (f.wasAir or f.airT > (s.airtime or 0) + 0.3) then
+		f.miss = vector.magnitude(to - flat(obs.pos))
+		return nil
+	end
+	-- An up-jump onto a floor close ahead: rise in front of it without going under it, and once the body's top
+	-- is over the floor's top push at its edge. The Humanoid climbs an edge it pushes at (F14: straight up at
+	-- 0.7 x WalkSpeed, then onto the floor), and lets go of it when the push stops: so from here on the
+	-- command never points away from the edge.
+	local edge = s.edge
+	if (s.dh or 0) > 0.5 and edge and not flatOut(s) then
+		local here = flat(obs.pos)
+		local off = vector.dot(here - flat(edge), dir)
+		local gap = s.gap or (vector.dot(to - flat(edge), dir) - 0.75)
+		local stand = standsBack(s)
+		local from = s.from
+		local hold = if s.clear and from
+			then vector.dot(flat(from) - flat(edge), dir) + (if stand then STAND_TAKEOFF - STAND_HOLD else 0.05)
+			else gap - (if stand then STAND_HOLD else m.bodyWidth / 2 + 0.05)
+		local landing = s.to
+		-- it waits for its top to be over the floor's top; at an edge that isn't climbed, out of that edge's
+		-- reach and until its feet are nearly level with the top
+		local wait = not f.pushed
+			and landing ~= nil
+			and (if stand then obs.pos.y < landing.y - STAND_UNDER else obs.pos.y + m.bodyHeight < landing.y + 0.1)
+		if wait then
+			local back = math.clamp((hold - off) / math.max(f.worst, 1e-3), -m.walkSpeed, 0)
+			return { move = dir * (back / m.walkSpeed), jump = false }
+		end
+		f.pushed = true
+		return { move = unit(to - here), jump = false }
+	end
+	-- A jump at the limit lands by the body's reach, short of its landing point: it aims three quarters of a
+	-- stud inside the landing edge, where an ordinary jump's landing point lies. Taken from where it was planned
+	-- to, that is farther than it gets, and it flies flat out; taken later (a long frame carried the body past
+	-- the edge first, F18), it brakes for a landing that is small.
+	local aim = to
+	if flatOut(s) then
+		local gap = s.gap
+		aim = if edge and gap then flat(edge) + dir * (gap + 0.75) else to + dir * 4
+	end
+	local left = math.max(0.05, (s.airtime or 0) - f.airT)
+	local want = (aim - flat(obs.pos)) / left
+	local speed = vector.magnitude(want)
+	if speed > m.walkSpeed then
+		want = want / speed * m.walkSpeed
+	end
+	return { move = want / m.walkSpeed, jump = false }
+end
+
+-- Is the character at the goal? The planner's rule for a spot (Pathfinder's isGoal).
+local function atGoal(f: Follow, obs: Obs): boolean
+	local m, box = f.m, f.opts.goalBox
+	if box then
+		local body = Geometry.box(
+			vector.create(obs.pos.x, obs.pos.y + m.bodyHeight / 2, obs.pos.z),
+			vector.create(m.bodyWidth, m.bodyHeight, m.bodyWidth)
+		)
+		local wide = Geometry.fromAxes(box.center, box.size + vector.create(1, 1, 1), box.right, box.up, box.back)
+		return Geometry.overlaps(body, wide)
+	end
+	local goal = f.opts.goal
+	return vector.magnitude(flat(goal) - flat(obs.pos)) <= f.opts.goalRadius and math.abs(obs.pos.y - goal.y) <= 6
+end
+
+-- A climb: walk at the spot it ends on. Below that spot's height the truss is in the way and the Humanoid
+-- climbs it (F19); at its height the rest is walked no faster than ends on the spot (a truss's top is 2 studs
+-- across). nil when it stands there.
+local function climb(f: Follow, s: Segment, obs: Obs): Cmd?
+	local to = s.to or obs.pos
+	local d = flat(to) - flat(obs.pos)
+	local dist = vector.magnitude(d)
+	local up = obs.pos.y >= to.y - 0.5
+	if up and obs.grounded and dist <= REACH + 0.15 then
+		return nil
+	end
+	local mag = if up then math.clamp(dist / (f.m.walkSpeed * f.worst), 0.05, 1) else 1
+	return { move = unit(d) * mag, jump = false }
+end
+
+-- A swim: its points are followed as a walk's are. Near the spot it gets out onto, a jump on every step while
+-- it swims (F20). nil when it stands past the last point.
+local function swim(f: Follow, s: Segment, obs: Obs): Cmd?
+	local points = s.points or {}
+	local last = points[#points]
+	local cmd = walk(f, obs)
+	local move: vector
+	if cmd then
+		move = cmd.move
+	elseif obs.grounded or last == nil then
+		return nil
+	else
+		move = unit(flat(last) - flat(obs.pos))
+	end
+	local near = last ~= nil and vector.magnitude(flat(last) - flat(obs.pos)) <= SWIM_JUMP
+	return { move = move, jump = obs.swimming == true and near }
+end
+
+-- All segments done: "reached" when standing at the goal. Until then walk to where the track ends (the spot
+-- the planner found at the goal), in steps no longer than what is left, and only from there to the goal's point.
+local function final(f: Follow, obs: Obs): Cmd
+	if obs.grounded and atGoal(f, obs) then
+		f.out = { result = "reached", segment = #f.track, at = obs.pos }
+		return STILL
+	end
+	local last = f.lastPoint
+	local to = flat(f.opts.goal) - flat(obs.pos)
+	if last and vector.magnitude(flat(last) - flat(obs.pos)) > 0.03 then
+		to = flat(last) - flat(obs.pos)
+	end
+	local dist = vector.magnitude(to)
+	return { move = unit(to) * math.clamp(dist / (f.m.walkSpeed * f.worst), 0.05, 1), jump = false }
+end
+
+-- The lowest floor of the segment the character is on (the goal's height once every segment is done).
+local function lowest(f: Follow, obs_y: number): number
+	local s = f.track[f.seg]
+	if s == nil then
+		-- past the last segment: the floor the track ends on (a goal may hang over it)
+		local last = f.lastPoint
+		return if last then last.y else obs_y
+	end
+	local low = math.huge
+	local points = s.points
+	if points then
+		for _, p in points do
+			low = math.min(low, p.y)
+		end
+	end
+	local from, to = s.from, s.to
+	if from and to then
+		low = math.min(low, from.y, to.y)
+	end
+	if low ~= math.huge and s.kind == "swim" then
+		low -= SWIM_DEEP
+	end
+	return if low == math.huge then obs_y else low
+end
+
+-- Ends the run: the outcome, and the segment's entry in the log.
+local function fail(f: Follow, result: "fell" | "stuck" | "died" | "timeout", obs: Obs, detail: string)
+	local s = f.track[f.seg]
+	if s then
+		table.insert(f.log, {
+			segment = f.seg,
+			move = s.move,
+			result = result,
+			time = f.t - f.segT,
+			takeoff = if s.kind == "jump" then f.takeoff else nil,
+			speed = if s.kind == "jump" then f.speed else nil,
+		})
+	end
+	local walkedOff = if s and s.kind == "jump" and result == "fell" then f.walkedOff else nil
+	if walkedOff then
+		detail ..= string.format("; it walked off the take-off edge before the jump could be commanded (a frame of %d ms)", math.round(walkedOff * 1000))
+	end
+	f.out = { result = result, segment = math.min(f.seg, #f.track), at = obs.pos, detail = detail, walkedOff = walkedOff }
+end
+
+-- The watchers; true when one ended the run.
+local function watch(f: Follow, obs: Obs): boolean
+	if obs.health <= 0 then
+		fail(f, "died", obs, "its health is 0")
+	elseif f.t >= f.opts.timeout then
+		fail(f, "timeout", obs, string.format("the %g s timeout passed", f.opts.timeout))
+	elseif obs.pos.y < lowest(f, obs.pos.y) - FELL then
+		fail(f, "fell", obs, string.format("%.1f studs under the floor", lowest(f, obs.pos.y) - obs.pos.y))
+	else
+		local anchor = f.anchor
+		if anchor == nil or vector.magnitude(obs.pos - anchor) >= 1 then
+			f.anchor, f.anchorT = obs.pos, f.t
+		elseif f.t - f.anchorT >= STUCK then
+			fail(f, "stuck", obs, string.format("less than a stud of movement in %d s", STUCK))
+		end
+	end
+	return f.out ~= nil
+end
+
+-- One frame: what the controls should do, given what the character is doing. `dt` is the time since the
+-- previous step (0 on the first).
+function Follow.step(f: Follow, obs: Obs, dt: number): Cmd
+	if f.out then
+		return STILL
+	end
+	f.t += dt
+	f.dt = dt
+	-- the longest of the last FRAMES frames: on a steady machine nothing is slowed for frames that don't come
+	if dt > 0 then
+		f.frameAt = f.frameAt % FRAMES + 1
+		f.frames[f.frameAt] = dt
+		f.own += 1
+		measure(f)
+	end
+	-- standing at the goal counts before any watcher (the goal may be the first thing reached)
+	if f.track[f.seg] ~= nil and watch(f, obs) then
+		return STILL
+	end
+	-- a segment may end on the frame the next one's first command is due, so loop over those
+	for _ = 1, #f.track + 1 do
+		local s = f.track[f.seg]
+		if f.phase == "final" or s == nil then
+			local cmd = final(f, obs)
+			if f.out == nil then
+				watch(f, obs)
+			end
+			return if f.out then STILL else cmd
+		elseif f.phase == "walk" then
+			local cmd = walk(f, obs)
+			if cmd then
+				return cmd
+			end
+			finish(f, { segment = f.seg, move = s.move, result = "done", time = f.t - f.segT })
+		elseif f.phase == "swim" then
+			local cmd = swim(f, s, obs)
+			if cmd then
+				return cmd
+			end
+			finish(f, { segment = f.seg, move = s.move, result = "done", time = f.t - f.segT })
+		elseif f.phase == "climb" then
+			local cmd = climb(f, s, obs)
+			if cmd then
+				return cmd
+			end
+			finish(f, { segment = f.seg, move = s.move, result = "done", time = f.t - f.segT })
+		elseif f.phase == "run" then
+			return runUp(f, s, obs)
+		elseif f.phase == "launch" then
+			return launch(f, s, obs)
+		elseif f.phase == "air" then
+			local cmd = air(f, s, obs, dt)
+			if cmd then
+				return cmd
+			end
+			-- landed: on the planned floor, or the jump failed (it fell back, or came down on another floor)
+			local landing = s.to
+			if landing and math.abs(obs.pos.y - landing.y) > LANDED then
+				local d = obs.pos.y - landing.y
+				fail(f, "fell", obs, string.format("landed %.1f studs %s the planned landing", math.abs(d), if d < 0 then "under" else "over"))
+				return STILL
+			end
+			-- stand still for this frame, then go on
+			f.phase = "settle"
+			return STILL
+		else
+			finish(f, {
+				segment = f.seg,
+				move = s.move,
+				result = "done",
+				time = f.t - f.segT,
+				takeoff = if s.kind == "jump" then f.takeoff else nil,
+				speed = if s.kind == "jump" then f.speed else nil,
+				miss = f.miss,
+			})
+		end
+	end
+	return STILL
+end
+
+return Follow
+]],
+    ["Live"] = [[
+--!strict
+-- The live character's numbers, for a plan made while the game runs: read from its Humanoid and Workspace at that
+-- moment, not from StarterPlayer (Place.settings reads those for Edit mode).
+local Mover = require("../pathfinder/Mover")
+
+local Live = {}
+
+export type Controller = "humanoid" | "controller_manager"
+
+-- In play the Humanoid keeps the standard limbs (and an R15 head) from colliding (F4), whatever CanCollide says.
+local LIMBS_R6 = "|Left Arm|Right Arm|Left Leg|Right Leg|"
+local LIMBS_R15 =
+	"|Head|LeftUpperArm|LeftLowerArm|LeftHand|RightUpperArm|RightLowerArm|RightHand|LeftUpperLeg|LeftLowerLeg|LeftFoot|RightUpperLeg|RightLowerLeg|RightFoot|"
+
+-- The mover's settings, the root's collision group, how the character is driven (a ControllerManager is not
+-- driven by Humanoid:Move, F9), and how far the feet are under the root's centre. nil without a Humanoid and a
+-- root part.
+function Live.read(character: Model): (Mover.Settings?, string, Controller, number)
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	local root = character:FindFirstChild("HumanoidRootPart")
+	if not humanoid or not root or not root:IsA("BasePart") then
+		return nil, "Default", "humanoid", 0
+	end
+	local r6 = humanoid.RigType == Enum.HumanoidRigType.R6
+	local s: { [string]: any } = {
+		walkSpeed = humanoid.WalkSpeed,
+		useJumpPower = humanoid.UseJumpPower,
+		jumpPower = humanoid.JumpPower,
+		jumpHeight = humanoid.JumpHeight,
+		maxSlope = humanoid.MaxSlopeAngle,
+		gravity = workspace.Gravity,
+		rig = if r6 then "R6" else "R15",
+	}
+	-- the box of the parts that collide over the feet, in the root's frame (as Place.settings measures a
+	-- StarterCharacter); the feet are the lowest point of any part
+	local frame = root.CFrame
+	local limbs = if r6 then LIMBS_R6 else LIMBS_R15
+	local feet = math.huge
+	local lo = Vector3.one * math.huge
+	local hi = Vector3.one * -math.huge
+	for _, part in character:GetDescendants() do
+		if part:IsA("BasePart") and not part:FindFirstAncestorWhichIsA("Accessory") and not part:FindFirstAncestorWhichIsA("Tool") then
+			local collides = part.CanCollide and not string.find(limbs, "|" .. part.Name .. "|", 1, true)
+			local half = part.Size / 2
+			for i = 0, 7 do
+				local sx, sy, sz = i % 2 * 2 - 1, (i // 2) % 2 * 2 - 1, (i // 4) * 2 - 1
+				local p = frame:PointToObjectSpace(part.CFrame:PointToWorldSpace(Vector3.new(sx * half.X, sy * half.Y, sz * half.Z)))
+				feet = math.min(feet, p.Y)
+				if collides then
+					lo = Vector3.new(math.min(lo.X, p.X), math.min(lo.Y, p.Y), math.min(lo.Z, p.Z))
+					hi = Vector3.new(math.max(hi.X, p.X), math.max(hi.Y, p.Y), math.max(hi.Z, p.Z))
+				end
+			end
+		end
+	end
+	-- the standing height is the root's half and the hip height (and an R6's legs): a limb caught mid-step
+	-- must not move the feet
+	local leg = character:FindFirstChild("Left Leg")
+	local standing = root.Size.Y / 2 + humanoid.HipHeight + (if r6 and leg and leg:IsA("BasePart") then leg.Size.Y else 0)
+	if hi.Y > lo.Y then
+		s.bodyWidth = math.max(hi.X - lo.X, hi.Z - lo.Z)
+		s.bodyBottom = lo.Y + standing
+		s.bodyHeight = hi.Y + standing
+	end
+	local _ = feet
+	local controller: Controller = if character:FindFirstChildWhichIsA("ControllerManager", true)
+		then "controller_manager"
+		else "humanoid"
+	return s :: any, root.CollisionGroup, controller, standing
+end
+
+return Live
+]],
+    ["Report"] = [[
+--!strict
+-- A followed run's report: one plain sentence first, then small structured details (design 7). It is built
+-- from the plan (Route.Result), the follower's outcome and its log, and holds no vectors.
+local Route = require("../pathfinder/Route")
+local Follow = require("./Follow")
+
+local Report = {}
+
+-- The character's numbers the plan used, and the same read again when the run ended.
+export type Numbers = { walk_speed: number, jump_height: number, gravity: number, rig: string }
+
+local MAX_MOVES = 60
+
+local function round1(x: number): number
+	return math.round(x * 10) / 10
+end
+
+local function spot(p: vector): { number }
+	return { round1(p.x), round1(p.y), round1(p.z) }
+end
+
+-- A move in the words of the plan's own summary: "A -> B (jump, 9.2 of 10.1 studs, 91%)" or "A -> B (walk)".
+local function named(mv: Route.Move): string
+	if mv.kind == "walk" then
+		return string.format("%s -> %s (walk)", mv.from, mv.to)
+	elseif mv.kind == "swim" then
+		return string.format("%s -> %s (swim, %.1f studs)", mv.from, mv.to, mv.studs)
+	elseif mv.kind == "climb" then
+		return string.format("%s -> %s (climb, %.1f studs up %s)", mv.from, mv.to, mv.studs, mv.on or "a truss")
+	end
+	return string.format("%s -> %s (%s, %.1f of %.1f studs, %d%%)", mv.from, mv.to, mv.kind, mv.studs, mv.limit or 0, mv.percent or 0)
+end
+
+-- What the plan said of the route: its moves, its jumps, the hardest one.
+local function routeText(plan: Route.Result): string
+	local jumps, climbs, swims = 0, 0, 0
+	for _, mv in plan.moves do
+		if mv.kind == "jump" then
+			jumps += 1
+		elseif mv.kind == "climb" then
+			climbs += 1
+		elseif mv.kind == "swim" then
+			swims += 1
+		end
+	end
+	local also = if climbs == 0 then "" elseif climbs == 1 then ", 1 climb" else string.format(", %d climbs", climbs)
+	also ..= if swims == 0 then "" elseif swims == 1 then ", 1 swim" else string.format(", %d swims", swims)
+	local hm = plan.hardest
+	if jumps == 0 or hm == nil then
+		return string.format("%d moves, no jumps%s", #plan.moves, also)
+	end
+	return string.format(
+		"%d moves, %d jumps%s, hardest %s -> %s (%.1f of %.1f studs, %d%%, %s)",
+		#plan.moves,
+		jumps,
+		also,
+		hm.from,
+		hm.to,
+		hm.studs,
+		hm.limit or 0,
+		hm.percent or 0,
+		hm.band or "safe"
+	)
+end
+
+-- The numbers that differ between the plan's and the run's end, as sentences.
+local function changedOf(used: Numbers, now: Numbers): { string }
+	local out: { string } = {}
+	local function number(label: string, a: number, b: number)
+		if math.abs(a - b) > 0.05 then
+			table.insert(out, string.format("%s %g -> %g; re-planning comes with M2b", label, round1(a), round1(b)))
+		end
+	end
+	number("WalkSpeed", used.walk_speed, now.walk_speed)
+	number("JumpHeight", used.jump_height, now.jump_height)
+	number("Gravity", used.gravity, now.gravity)
+	if used.rig ~= now.rig then
+		table.insert(out, string.format("Rig %s -> %s; re-planning comes with M2b", used.rig, now.rig))
+	end
+	return out
+end
+
+local function base(plan: Route.Result?): { [string]: any }
+	return {
+		plan = if plan then { summary = plan.summary, reachable = plan.reachable } else nil,
+		left_course = if plan then plan.off_course else {},
+		hazards_on_floors = if plan then plan.hazards_on_floors else {},
+		unjudged = if plan then plan.unjudged else {},
+		-- what this run could not judge or do: the plan's unjudged things (climbing, moving parts, prompts)
+		limits = if plan then table.clone(plan.unjudged) else {},
+		changed = {},
+	}
+end
+
+-- The report of a run the follower made. `time` is the run's seconds; `used` and `now` are the character's
+-- numbers at the plan and at the end; `frames` the frame times it ran at (Follow.frames).
+function Report.followed(
+	plan: Route.Result,
+	outcome: Follow.Outcome,
+	log: { Follow.SegmentLog },
+	time: number,
+	used: Numbers,
+	now: Numbers,
+	goalName: string,
+	frames: { min: number, mean: number, max: number }?
+): { [string]: any }
+	local rep = base(plan)
+	if frames then
+		-- the frames the run was driven at: a jump's take-off can only be as exact as a frame is short
+		rep.frame_ms = { min = math.round(frames.min * 1000), mean = math.round(frames.mean * 1000), max = math.round(frames.max * 1000) }
+	end
+	local reached = outcome.result == "reached"
+	rep.reached, rep.followed, rep.time_s = reached, true, round1(time)
+	rep.character = used
+	rep.changed = changedOf(used, now)
+
+	local moves: { { [string]: any } } = {}
+	for i, entry in log do
+		if i > MAX_MOVES then
+			table.insert(moves, { kind = "walk", from = "...", to = string.format("(%d more moves)", #log - MAX_MOVES), studs = 0 })
+			break
+		end
+		local mv = plan.moves[entry.move]
+		table.insert(moves, {
+			kind = if mv then mv.kind else "walk",
+			from = if mv then mv.from else "...",
+			to = if mv then mv.to else "...",
+			studs = if mv then mv.studs else 0,
+			percent = if mv then mv.percent else nil,
+			band = if mv then mv.band else nil,
+			result = entry.result,
+			miss = if entry.miss then round1(entry.miss) else nil,
+			-- a jump: the centre's offset past the take-off edge when it jumped (F18 has how far past it a body stands)
+			takeoff = if entry.takeoff then math.round(entry.takeoff * 100) / 100 else nil,
+			takeoff_speed = if entry.speed then round1(entry.speed) else nil,
+		})
+	end
+	rep.moves = moves
+
+	local at = spot(outcome.at)
+	if reached then
+		rep.summary = string.format("Reached %s in %.1f s: %s.", goalName, time, routeText(plan))
+		local k = #plan.off_course
+		if k > 0 then
+			local reasons = {}
+			for _, oc in plan.off_course do
+				table.insert(reasons, oc.reason)
+			end
+			rep.summary ..= string.format(" Left the course %d %s: %s.", k, if k == 1 then "time" else "times", table.concat(reasons, "; "))
+		end
+		return rep
+	end
+	local last = log[#log]
+	local mv = if last and last.result ~= "done" then plan.moves[last.move] else nil
+	local where = if mv then "at " .. named(mv) else "before " .. goalName
+	rep.summary = string.format(
+		"Not reached: %s %s after %.1f s, at %.1f, %.1f, %.1f.",
+		outcome.result,
+		where,
+		time,
+		at[1],
+		at[2],
+		at[3]
+	)
+	-- a jump the body walked off before it could be commanded: a long frame's doing, not the route's
+	local walkedOff = outcome.walkedOff
+	if walkedOff then
+		rep.summary ..= string.format(
+			" It walked off the take-off edge before the jump could be commanded: a frame of %d ms carried it past where it stands.",
+			math.round(walkedOff * 1000)
+		)
+	end
+	rep.failed = {
+		move = if last and last.result ~= "done" then last.move else nil,
+		kind = if mv then mv.kind else nil,
+		from = if mv then mv.from else nil,
+		to = if mv then mv.to else nil,
+		-- a jump, a drop or a climb: its two spots (names can repeat)
+		from_at = if mv then mv.from_at else nil,
+		to_at = if mv then mv.to_at else nil,
+		result = outcome.result,
+		at = at,
+		detail = outcome.detail,
+		takeoff = if last and last.takeoff then math.round(last.takeoff * 100) / 100 else nil,
+		walked_off_ms = if walkedOff then math.round(walkedOff * 1000) else nil,
+	}
+	return rep
+end
+
+-- What a run tried on its way when its goal was out of reach (design 8.4, trying the unknowns): a prompt it
+-- pressed and whether the goal could be reached after, one it could not get to, one that did not fire.
+-- `detail`: why it was not reached (the plan's summary, or how the walk to it ended).
+export type Tried = {
+	what: string,
+	how: "prompt" | "ride", -- a ProximityPrompt held, or a moving platform ridden
+	result: "pressed" | "rode" | "not fired" | "not reached" | "failed", -- failed: the walk or the ride ended badly
+	opened: boolean?,
+	detail: string?,
+}
+
+-- Adds what was tried to a report: the list, and a sentence for each after the summary.
+function Report.withTried(rep: { [string]: any }, tried: { Tried }): { [string]: any }
+	if #tried == 0 then
+		return rep
+	end
+	local said = { rep.summary }
+	for _, t in tried do
+		local kind = if t.how == "ride" then "a moving platform" else "a prompt"
+		if t.result == "pressed" or t.result == "rode" then
+			local did = if t.result == "rode" then "Rode" else "Pressed"
+			local after = if t.opened then "that opened the way" else "the goal stayed out of reach"
+			table.insert(said, string.format("%s %s (%s): %s.", did, t.what, kind, after))
+		elseif t.result == "not fired" then
+			table.insert(said, string.format("%s's prompt did not fire.", t.what))
+		elseif t.result == "failed" then
+			local what = if t.how == "ride" then "ride on" else "walk to"
+			table.insert(said, string.format("The %s %s (%s) ended: %s.", what, t.what, kind, t.detail or "no reason given"))
+		else
+			table.insert(said, string.format("%s (%s) could not be reached.", t.what, kind))
+		end
+	end
+	rep.tried = tried
+	rep.summary = table.concat(said, " ")
+	return rep
+end
+
+-- The report of a run that was not made, and why.
+function Report.notAttempted(
+	why: "not_reachable" | "controller" | "no_character" | "goal_not_loaded" | "stopped",
+	plan: Route.Result?,
+	goalName: string
+): { [string]: any }
+	local rep = base(plan)
+	rep.reached, rep.followed = false, false
+	if why == "not_reachable" then
+		local blocker = if plan then plan.blocker else nil
+		rep.summary = if blocker
+			then string.format("Not reachable, so not attempted: %s.", blocker.reason)
+			else "Not reachable, so not attempted: " .. (if plan then plan.summary else "no route.")
+	elseif why == "stopped" then
+		rep.summary = "Not attempted: " .. (if plan then plan.summary else "the plan stopped before it had a route.")
+	elseif why == "controller" then
+		rep.summary = "Not attempted: unsupported character controller (ControllerManager)."
+	elseif why == "no_character" then
+		rep.summary = "Not attempted: no character within 15 s."
+	else
+		rep.summary = string.format("Not attempted: %s isn't loaded on the client (streaming).", goalName)
+	end
+	return rep
+end
+
+return Report
+]],
+    ["Ride"] = [[
+--!strict
+-- Riding a moving platform (M4; fact F23). A platform is a part with a flat top that shuttles between two
+-- ends. An anchored platform moved by a tween does not carry the character: standing still on it, the character
+-- is left behind and falls. Walking toward a point on the platform on every step keeps it there, on a platform
+-- that carries (one moved by forces, or with a velocity set) just the same. So a ride is: wait on the floor
+-- beside the end the platform comes to, walk on when it is there, hold a point near the edge it will be left
+-- over, and walk off onto the floor at the other end when that floor is in reach.
+--
+-- This module is the ride's logic without the engine: the two ends from positions seen (Ride.path), where to
+-- stand beside an end (Ride.docks, on the planner's World, which must not hold the platform itself), and the
+-- ride step by step (Ride.new, Ride.step, Ride.outcome), fed with the body and the platform's centre.
+local World = require("../pathfinder/World")
+local Mover = require("../pathfinder/Mover")
+
+type World = World.World
+type Mover = Mover.Mover
+
+local Ride = {}
+
+Ride.MIN_SPAN = 2 -- a part whose centre moved less than this between its ends is not a platform to ride
+Ride.OUT = { 0.2, 1.2, 2.2 } -- gaps tried between the platform's edge and the body beside it (F23: 2 was crossed)
+Ride.DROP = 4 -- a floor this far under the platform's top is still stepped down onto, and the other way round
+local EDGE = 1.25 -- the point held on the platform is this far inside its edge
+local BOARD_GAP = 1 -- a platform that leaves while the body is farther than this from its edge is let go
+local NEAR = 0.75 -- the platform is "at" an end within this, and a moving one LEAD seconds of its way more
+local LEAD = 0.15
+local OFF_SLACK = 0.5 -- it walks off from this much farther than the held point is from the floor's point at the end
+local LEVEL = 0.6 -- getting off, the platform's top is at most this far under the floor's (and DROP over it)
+local FELL = 8 -- under the lowest of the two floors and the platform's ends by this: it fell
+local ARRIVE = 1 -- standing within this of the floor's point: the ride is done
+
+export type Path = { a: vector, b: vector, span: number }
+-- A standing point beside the platform at one of its ends: the feet's place on a floor, and the flat unit from
+-- the platform's centre toward it.
+export type Dock = { point: vector, dir: vector, out: number }
+export type Obs = { pos: vector, vel: vector, grounded: boolean, health: number }
+export type Cmd = { move: vector, jump: boolean }
+export type Outcome = { result: "rode" | "failed", detail: string?, at: vector }
+export type Options = {
+	from: Dock, -- where the body waits, beside the platform's end `a`
+	to: Dock, -- where it gets off, beside the end `b`
+	a: vector, -- the platform's centre at the end it is boarded at
+	b: vector, -- ... and at the end it is left at
+	half: vector, -- the platform's half size: x along `right`, y up, z along `back`
+	right: vector, -- the platform's flat axes (units)
+	back: vector,
+	timeout: number, -- seconds for the whole ride, the wait included
+}
+type Phase = "wait" | "board" | "ride" | "off" | "done"
+export type Ride = {
+	m: Mover,
+	opts: Options,
+	phase: Phase,
+	t: number,
+	last: vector?, -- the platform's centre on the step before
+	speed: number, -- the platform's speed, from its last two centres
+	out: Outcome?,
+}
+
+local function flat(v: vector): vector
+	return vector.create(v.x, 0, v.z)
+end
+local function unit(v: vector): vector
+	local n = vector.magnitude(v)
+	return if n > 1e-6 then v / n else vector.zero
+end
+
+-- The two ends of a part's way, from the positions of its centre seen over time: the two that lie farthest
+-- apart (the one farthest from the first seen, and the one farthest from that). nil when it hardly moved.
+function Ride.path(samples: { vector }): Path?
+	if #samples == 0 then
+		return nil
+	end
+	local first = samples[1]
+	local a = first
+	for _, p in samples do
+		if vector.magnitude(p - first) > vector.magnitude(a - first) then
+			a = p
+		end
+	end
+	local b = a
+	for _, p in samples do
+		if vector.magnitude(p - a) > vector.magnitude(b - a) then
+			b = p
+		end
+	end
+	local span = vector.magnitude(b - a)
+	if span < Ride.MIN_SPAN then
+		return nil
+	end
+	return { a = a, b = b, span = span }
+end
+
+-- Where a body can stand beside the platform when its centre is at `at`: out from each of its four sides (three
+-- points along a side, the nearest gap first), on a floor whose top is at most the step height over the
+-- platform's top and at most DROP under it, with room for the body. `world` must not hold the platform.
+function Ride.docks(world: World, m: Mover, at: vector, half: vector, right: vector, back: vector): { Dock }
+	local out: { Dock } = {}
+	local top = at.y + half.y
+	local body = vector.create(m.bodyWidth, m.bodyHeight - m.bodyBottom, m.bodyWidth)
+	type Side = { dir: vector, reach: number, along: vector, width: number }
+	local sides: { Side } = {
+		{ dir = right, reach = half.x, along = back, width = half.z },
+		{ dir = -right, reach = half.x, along = back, width = half.z },
+		{ dir = back, reach = half.z, along = right, width = half.x },
+		{ dir = -back, reach = half.z, along = right, width = half.x },
+	}
+	for _, s in sides do
+		local dir, reach, along, width = s.dir, s.reach, s.along, s.width
+		local found: Dock? = nil
+		for _, gap in Ride.OUT do
+			for _, slide in { 0, -1, 1 } do
+				local shift = slide * math.max(0, width - m.bodyWidth / 2)
+				local p = at + dir * (reach + gap + m.bodyWidth / 2) + along * shift
+				local hit = world:castDown(vector.create(p.x, top + m.stepHeight + 0.5, p.z), m.stepHeight + 0.5 + Ride.DROP)
+				if hit and not hit.water and hit.normal.y > 0.9 then
+					local feet = hit.position
+					local centre = vector.create(feet.x, feet.y + (m.bodyBottom + m.bodyHeight) / 2, feet.z)
+					-- a kill part is looked for over the whole body, down to the feet
+					local whole = vector.create(feet.x, feet.y + m.bodyHeight / 2, feet.z)
+					local tall = vector.create(m.bodyWidth, m.bodyHeight, m.bodyWidth)
+					if world:clear(centre, body) == nil and world:hazardAt(whole, tall) == nil then
+						found = { point = feet, dir = unit(flat(feet - at)), out = gap }
+						break
+					end
+				end
+			end
+			if found then
+				break
+			end
+		end
+		if found then
+			table.insert(out, found)
+		end
+	end
+	return out
+end
+
+function Ride.new(m: Mover, opts: Options): Ride
+	return { m = m, opts = opts, phase = "wait", t = 0, last = nil, speed = 0, out = nil }
+end
+
+function Ride.outcome(r: Ride): Outcome?
+	return r.out
+end
+
+-- Is the body over the platform's top (its centre at `plat`), within `slack` of its sides?
+local function over(r: Ride, pos: vector, plat: vector, slack: number): boolean
+	local o = r.opts
+	local d = pos - plat
+	return math.abs(vector.dot(d, o.right)) <= o.half.x + slack
+		and math.abs(vector.dot(d, o.back)) <= o.half.z + slack
+		and pos.y >= plat.y + o.half.y - 0.75
+end
+
+-- The point held on the platform: EDGE inside the edge it is left over (the middle of a platform too small).
+local function hold(r: Ride, plat: vector): vector
+	local o = r.opts
+	local dir = o.to.dir
+	local reach = math.abs(vector.dot(dir, o.right)) * o.half.x + math.abs(vector.dot(dir, o.back)) * o.half.z
+	local p = plat + dir * math.max(0, reach - EDGE)
+	return vector.create(p.x, plat.y + o.half.y, p.z)
+end
+
+local function toward(obs: Obs, point: vector, full: number): Cmd
+	local d = flat(point) - flat(obs.pos)
+	local dist = vector.magnitude(d)
+	if dist < 0.05 then
+		return { move = vector.zero, jump = false }
+	end
+	return { move = unit(d) * math.min(1, dist / full), jump = false }
+end
+
+-- One step: the body as it is, the platform's centre as it is, and the seconds since the step before.
+function Ride.step(r: Ride, obs: Obs, plat: vector, dt: number): Cmd
+	local o, m = r.opts, r.m
+	local still: Cmd = { move = vector.zero, jump = false }
+	if r.out then
+		return still
+	end
+	r.t += dt
+	if r.last and dt > 1e-4 then
+		r.speed = vector.magnitude(plat - r.last) / dt
+	end
+	local coming = r.last ~= nil and vector.magnitude(plat - o.a) < vector.magnitude(r.last - o.a) - 1e-4
+	local going = r.last ~= nil and vector.magnitude(plat - o.b) < vector.magnitude(r.last - o.b) - 1e-4
+	local leaving = r.last ~= nil and vector.magnitude(plat - o.a) > vector.magnitude(r.last - o.a) + 1e-4
+	r.last = plat
+	local top = plat.y + o.half.y
+	local lowest = math.min(o.from.point.y, o.to.point.y, o.a.y + o.half.y, o.b.y + o.half.y)
+	if obs.health <= 0 then
+		r.out = { result = "failed", detail = "died", at = obs.pos }
+		return still
+	elseif obs.pos.y < lowest - FELL then
+		local where = if r.phase == "ride" then "off it" elseif r.phase == "off" then "getting off it" else "getting on it"
+		r.out = { result = "failed", detail = "fell " .. where, at = obs.pos }
+		return still
+	elseif r.t > o.timeout then
+		local where = if r.phase == "wait" or r.phase == "board" then "waiting for it" else "on it"
+		r.out = { result = "failed", detail = string.format("%.0f s passed %s", r.t, where), at = obs.pos }
+		return still
+	end
+
+	if r.phase == "wait" or r.phase == "board" then
+		local near = vector.magnitude(plat - o.a) <= NEAR + (if coming then r.speed * LEAD else 0)
+		local level = top <= obs.pos.y + m.stepHeight and top >= obs.pos.y - Ride.DROP
+		if r.phase == "wait" then
+			if near and level then
+				r.phase = "board"
+			else
+				return toward(obs, o.from.point, 1)
+			end
+		end
+		if over(r, obs.pos, plat, 0) and obs.grounded then
+			r.phase = "ride"
+		elseif not over(r, obs.pos, plat, BOARD_GAP) and (leaving or not near) then
+			-- it is leaving, or left, without the body: not onto a platform that is leaving, since the gap opens
+			-- faster than a body gets going (it fell there once in 20 runs)
+			r.phase = "wait"
+			return toward(obs, o.from.point, 1)
+		else
+			return toward(obs, hold(r, plat), 0.5)
+		end
+	end
+	-- how far the held point is from the floor's point when the platform is at its end
+	local offReach = vector.magnitude(flat(o.to.point) - flat(hold(r, o.b))) + OFF_SLACK
+	if r.phase == "ride" then
+		local reach = vector.magnitude(flat(o.to.point) - flat(obs.pos)) <= offReach + (if going then r.speed * LEAD else 0)
+		local level = top >= o.to.point.y - LEVEL and top <= o.to.point.y + Ride.DROP
+		if reach and level then
+			r.phase = "off"
+		else
+			return toward(obs, hold(r, plat), 1)
+		end
+	end
+	if r.phase == "off" then
+		local d = vector.magnitude(flat(o.to.point) - flat(obs.pos))
+		if obs.grounded and d <= ARRIVE and math.abs(obs.pos.y - o.to.point.y) <= 1 then
+			r.phase = "done"
+			r.out = { result = "rode", at = obs.pos }
+			return still
+		elseif over(r, obs.pos, plat, 0.5) and d > offReach + 2 then
+			r.phase = "ride" -- the platform took it away again: the next time round
+			return toward(obs, hold(r, plat), 1)
+		end
+		return toward(obs, o.to.point, 0.5)
+	end
+	return still
+end
+
+return Ride
+]],
+}
+-- END FOLLOWER SOURCES
 
 -- The core's modules by name, made once per plugin session: one ModuleScript per source in a Folder under
 -- CoreGui (F0c), with require("./Name") turned into require(script.Parent.Name). A folder that a previous
@@ -5715,6 +8686,308 @@ handlers.route_plan = function(payload)
         agent = if type(payload.agent) == "table" then payload.agent else nil,
         timeoutSeconds = tonumber(payload.timeout_s),
     })
+end
+
+-- route_walk (playtest walk): payload = { goal, start?, course?, timeout?, agent?, plan_agent?, runs? } -> the
+-- followed run's report (plugin/follower/Report.luau), { runs = { report... } } for a `runs` list (the bench),
+-- or { error }. It starts its own Play test through run_script_in_play_mode. For that test only, the core and
+-- the follower are placed in ReplicatedStorage as the package __MCP_Pkg_<guid> (walkPackage); the run's server
+-- code sets each run up and collects its report, and the player's client plans and follows
+-- (plugin/follower/Client.luau). clearRunLeftovers removes the package.
+local WALK_SERVER_SOURCE = [==[
+local Players = game:GetService("Players")
+local HttpService = game:GetService("HttpService")
+local pkg = game:GetService("ReplicatedStorage"):WaitForChild(__PKG__, 10)
+if not pkg then
+    return HttpService:JSONEncode({ reports = {}, error = "the run's package is missing" })
+end
+local Report = require(pkg.follower.Report)
+local request = HttpService:JSONDecode(pkg.Request.Value)
+local refs = pkg.refs
+local event = Instance.new("RemoteEvent")
+event.Name = "Report"
+event.Parent = pkg
+local got = {}
+local player = nil
+event.OnServerEvent:Connect(function(from, index, json)
+    if from == player and type(index) == "number" and type(json) == "string" and got[index] == nil then
+        got[index] = json
+    end
+end)
+local t0 = os.clock()
+player = Players:GetPlayers()[1]
+while not player and os.clock() - t0 < 15 do
+    task.wait(0.1)
+    player = Players:GetPlayers()[1]
+end
+-- the player's living character, within 15 s
+local function character()
+    local c0 = os.clock()
+    while player and os.clock() - c0 < 15 do
+        local char = player.Character
+        local hum = char and char:FindFirstChildOfClass("Humanoid")
+        local root = char and char:FindFirstChild("HumanoidRootPart")
+        if char and hum and root and hum.Health > 0 and char:IsDescendantOf(workspace) then
+            return char, hum, root
+        end
+        task.wait(0.1)
+    end
+    return nil
+end
+-- the top centre of a route end: a point, or the part or model its ref points at
+local function topOf(spec)
+    if type(spec) ~= "table" then
+        return nil
+    end
+    if type(spec.point) == "table" then
+        return Vector3.new(spec.point[1], spec.point[2], spec.point[3])
+    end
+    local value = refs:FindFirstChild(tostring(spec.ref))
+    local inst = value and value.Value
+    if inst and inst:IsA("BasePart") then
+        return (inst.CFrame * CFrame.new(0, inst.Size.Y / 2, 0)).Position
+    elseif inst and inst:IsA("Model") then
+        local cf, size = inst:GetBoundingBox()
+        return (cf * CFrame.new(0, size.Y / 2, 0)).Position
+    end
+    return nil
+end
+local gravity = workspace.Gravity
+local base = nil
+local bench = false
+for _, run in request.runs do
+    bench = bench or type(run.agent) == "table"
+end
+local reports = {}
+for i, run in request.runs do
+    local char, hum, root = character()
+    if not char then
+        reports[i] = Report.notAttempted("no_character", nil, "the goal")
+    else
+        -- setup, before the run's clock starts: the bench's numbers, the start, the area around the goal
+        if bench then
+            base = base or { hum.WalkSpeed, hum.UseJumpPower, hum.JumpPower, hum.JumpHeight }
+            hum.WalkSpeed, hum.UseJumpPower, hum.JumpPower, hum.JumpHeight = base[1], base[2], base[3], base[4]
+            local agent = if type(run.agent) == "table" then run.agent else {}
+            if tonumber(agent.walk_speed) then
+                hum.WalkSpeed = tonumber(agent.walk_speed)
+            end
+            if tonumber(agent.jump_power) then
+                hum.UseJumpPower = true
+                hum.JumpPower = tonumber(agent.jump_power)
+            end
+            if tonumber(agent.jump_height) then
+                hum.UseJumpPower = false
+                hum.JumpHeight = tonumber(agent.jump_height)
+            end
+            workspace.Gravity = tonumber(agent.gravity) or gravity
+        end
+        local start = topOf(run.start)
+        if start then
+            local cf, size = char:GetBoundingBox()
+            local up = root.Position.Y - (cf.Position.Y - size.Y / 2)
+            char:PivotTo(CFrame.new(start + Vector3.new(0, up + 0.1, 0)))
+            root.AssemblyLinearVelocity = Vector3.zero
+        end
+        local goal = topOf(run.goal)
+        if goal then
+            pcall(function()
+                player:RequestStreamAroundAsync(goal, 5)
+            end)
+        end
+        task.wait(0.6)
+        pkg:SetAttribute("Go", i)
+        -- the client reads the place and plans (up to min(20, timeout / 3) s) before the run's own clock starts
+        local timeout = tonumber(run.timeout) or 60
+        local wait = timeout + math.min(20, timeout / 3) + 25
+        local w0 = os.clock()
+        while got[i] == nil and os.clock() - w0 < wait do
+            task.wait(0.1)
+        end
+        local ok, rep = pcall(function()
+            return HttpService:JSONDecode(got[i])
+        end)
+        reports[i] = if got[i] and ok and type(rep) == "table"
+            then rep
+            else { reached = false, followed = false, summary = "No report from the client within " .. wait .. " s.", error = "no_report" }
+        workspace.Gravity = gravity
+    end
+end
+return HttpService:JSONEncode({ reports = reports })
+]==]
+
+-- The package of one followed run, placed in ReplicatedStorage: the two libraries as ModuleScripts (their
+-- requires turned into script.Parent paths), `refs` (an ObjectValue per named instance) and `Request` (JSON).
+-- Everything is archivable, so the Play test's copy of the place has it.
+local function walkPackage(name: string, request: any, refs: { [string]: Instance }): Instance
+    local pkg = Instance.new("Folder")
+    pkg.Name = name
+    pkg.Archivable = true
+    local function library(folderName: string, sources: { [string]: string })
+        local folder = Instance.new("Folder")
+        folder.Name = folderName
+        folder.Archivable = true
+        for moduleName, source in sources do
+            local module = Instance.new("ModuleScript")
+            module.Name = moduleName
+            module.Archivable = true
+            local text = string.gsub(source, 'require%("%./(%w+)"%)', "require(script.Parent.%1)")
+            module.Source = (string.gsub(text, 'require%("%.%./pathfinder/(%w+)"%)', "require(script.Parent.Parent.pathfinder.%1)"))
+            module.Parent = folder
+        end
+        folder.Parent = pkg
+    end
+    library("pathfinder", PATHFINDER_SOURCES)
+    library("follower", FOLLOWER_SOURCES)
+    local refFolder = Instance.new("Folder")
+    refFolder.Name = "refs"
+    refFolder.Archivable = true
+    for refName, inst in refs do
+        local value = Instance.new("ObjectValue")
+        value.Name = refName
+        value.Archivable = true
+        value.Value = inst
+        value.Parent = refFolder
+    end
+    refFolder.Parent = pkg
+    local requestValue = Instance.new("StringValue")
+    requestValue.Name = "Request"
+    requestValue.Archivable = true
+    requestValue.Value = HttpService:JSONEncode(request)
+    requestValue.Parent = pkg
+    pkg.Parent = game:GetService("ReplicatedStorage")
+    return pkg
+end
+
+handlers.route_walk = function(payload)
+    local function shown(v: any): string
+        if type(v) == "table" then
+            local ok, text = pcall(function()
+                return HttpService:JSONEncode(v)
+            end)
+            return ok and text or "a table"
+        end
+        return tostring(v)
+    end
+    local refs: { [string]: Instance } = {}
+    -- a route end for the request: [x, y, z] -> { point }; a path to a BasePart or Model -> { ref, name }
+    local function endOf(value: any, refName: string): any
+        if type(value) == "table" then
+            local p = vec3FromList3(value)
+            return if p then { point = { p.X, p.Y, p.Z } } else nil
+        end
+        local inst = if type(value) == "string" and value ~= "" then resolvePath(value) else nil
+        if inst and (inst:IsA("BasePart") or inst:IsA("Model")) then
+            refs[refName] = inst
+            return { ref = refName, name = value }
+        end
+        return nil
+    end
+    local single = type(payload.runs) ~= "table" or #payload.runs == 0
+    local list = {}
+    local total = 0
+    for i, run in (if single then { payload } else payload.runs) do
+        local timeout = if run.timeout == nil then 60 else run.timeout
+        if type(timeout) ~= "number" or timeout < 1 or timeout > 300 then
+            return { error = "walk: timeout is 1 to 300 s" }
+        end
+        local goal = endOf(run.goal, "Goal" .. i)
+        if not goal then
+            return { error = "walk: goal not found: " .. shown(run.goal) }
+        end
+        local start = nil
+        if run.start ~= nil then
+            start = endOf(run.start, "Start" .. i)
+            if not start then
+                return { error = "walk: start not found: " .. shown(run.start) }
+            end
+        end
+        local course: any = run.course
+        if course ~= nil and course ~= "Workspace" then
+            local names = {}
+            for k, path in (type(course) == "table" and course or { course }) do
+                local inst = if type(path) == "string" and path ~= "" then resolvePath(path) else nil
+                if not inst or inst == game then
+                    return { error = "walk: course path not found: " .. shown(path) }
+                end
+                refs["Course" .. i .. "_" .. k] = inst
+                table.insert(names, "Course" .. i .. "_" .. k)
+            end
+            course = names
+        end
+        table.insert(list, {
+            goal = goal,
+            start = start,
+            course = course,
+            timeout = timeout,
+            agent = if type(run.agent) == "table" then run.agent else nil,
+            plan_agent = if type(run.plan_agent) == "table" then run.plan_agent else nil,
+        })
+        total += timeout + 45
+    end
+    -- the hazards only a script reveals: the Play client can't read the scripts, so it gets the parts
+    local pf = loadPathfinder()
+    local hazards = 0
+    for _, d in workspace:GetDescendants() do
+        if d:IsA("BasePart") then
+            local scripts = {}
+            for _, child in d:GetChildren() do
+                if child:IsA("LuaSourceContainer") then
+                    local ok, source = pcall(function()
+                        return (child :: any).Source
+                    end)
+                    if ok and type(source) == "string" then
+                        table.insert(scripts, source)
+                    end
+                end
+            end
+            if #scripts > 0 and pf.Hazards.isHazard({ name = "", folders = {}, attribute = false, tags = {}, scripts = scripts }) then
+                hazards += 1
+                refs["Hazard" .. hazards] = d
+            end
+        end
+    end
+    local name = "__MCP_Pkg_" .. HttpService:GenerateGUID(false)
+    local quoted = string.format("%q", name)
+    local result = handlers.run_script_in_play_mode({
+        code = (string.gsub(WALK_SERVER_SOURCE, "__PKG__", function(): string
+            return quoted
+        end)),
+        client_code = "local pkg = game:GetService(\"ReplicatedStorage\"):WaitForChild(" .. quoted .. ", 30)\n"
+            .. "require(pkg:WaitForChild(\"follower\"):WaitForChild(\"Client\")).run(pkg)\nreturn \"ok\"",
+        timeout = total + 20,
+        client_timeout = total + 30,
+        inject = function()
+            walkPackage(name, { runs = list }, refs)
+        end,
+    })
+    if type(result) ~= "table" or result.success == nil then
+        return result
+    end
+    if result.success ~= true then
+        return { error = "walk: the run failed: " .. tostring(result.error), logs = result.errors }
+    end
+    local ok, decoded = pcall(function()
+        return HttpService:JSONDecode(result.value)
+    end)
+    if not ok or type(decoded) ~= "table" or type(decoded.reports) ~= "table" then
+        return { error = "walk: the run returned no report", client = result.client }
+    end
+    local client = result.client
+    for _, report in decoded.reports do
+        if type(report) == "table" and report.error == "no_report" and type(client) == "table" and client.ok == false then
+            report.client_error = client.error
+        end
+    end
+    if single then
+        local report = decoded.reports[1]
+        if type(report) ~= "table" then
+            return { error = "walk: the run returned no report", client = client }
+        end
+        report.checkpoint = result.checkpoint
+        return report
+    end
+    return { runs = decoded.reports, checkpoint = result.checkpoint }
 end
 end -- pathfinder
 
@@ -26797,6 +30070,11 @@ handlers.run_script_in_play_mode = function(payload)
 
     -- Remove any leftovers from a previous run
     clearRunLeftovers()
+    -- A caller inside the plugin (route_walk) places what its run needs now, after that cleanup; the cleanup
+    -- after the run removes it. A payload from outside is JSON and can't carry a function.
+    if type(payload.inject) == "function" then
+        payload.inject()
+    end
 
     -- Inject the test runner (and the client runner) with no undo entry; both
     -- are removed again below. The run's nonce goes in the test args too: the

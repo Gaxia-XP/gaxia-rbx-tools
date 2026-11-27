@@ -12,6 +12,7 @@ local Surfaces = require("./Surfaces")
 local Course = require("./Course")
 local Graph = require("./Graph")
 local Arc = require("./Arc")
+local Climb = require("./Climb")
 local Search = require("./Search")
 local Route = require("./Route")
 
@@ -31,6 +32,7 @@ local Pathfinder = {}
 export type Target = { point: vector?, box: Box?, ref: Ref? }
 export type Request = { start: Target, goal: Target, courseRoots: { { string } }, budgetSeconds: number? }
 export type Result = Route.Result
+export type Track = Route.Track
 
 local CHUNK = 16
 local LIMIT_BOX = 1024 -- no chunk lies farther than this outside the start/goal flat box
@@ -89,9 +91,9 @@ local function attempt(
 	deadline: number,
 	courseFirst: boolean,
 	courseBlocker: Blocker?
-): (Result?, Blocker?)
+): (Result?, Blocker?, Track?)
 	local cell = math.min(1, m.bodyWidth / 2)
-	local realRise = Physics.realRise(m)
+	local realRise = Physics.maxRise(m)
 	-- the scan around a spot covers every jump candidate's reach before the search reads its (cached) jumps
 	local around = math.max((Physics.realLimit(m, 0) or 0) + 8, Graph.reachOf(m, cell))
 	local roots = req.courseRoots
@@ -168,9 +170,6 @@ local function attempt(
 			table.insert(hazards, { floor = Route.name(world, hp.floor), hazard = Route.name(world, hp.hazard) })
 		end
 		local unjudged = table.clone(world:unjudged(s.area.min, s.area.max))
-		if #s.water > 0 then
-			table.insert(unjudged, "Terrain water (swimming isn't planned yet)")
-		end
 		local a = s.area
 		return {
 			reachable = reachable,
@@ -242,9 +241,13 @@ local function attempt(
 		local c = goalOf[id]
 		if c == nil then
 			local p = spots[id].pos
-			c = if goalWide
-				then Geometry.overlaps(standing(m, p), goalWide)
-				else flat(p, goalP) <= 3 and math.abs(p.y - goalP.y) <= 6
+			-- a floor to stand on: the water's surface is never the goal
+			c = not spots[id].water
+				and (
+					if goalWide
+						then Geometry.overlaps(standing(m, p), goalWide)
+						else flat(p, goalP) <= 3 and math.abs(p.y - goalP.y) <= 6
+				)
 			goalOf[id] = c
 		end
 		return c == true
@@ -274,7 +277,7 @@ local function attempt(
 		local from: { number } = {}
 		for id in reached do
 			-- course only, a walk link onto a floor off the course doesn't count, so any reached spot may jump
-			if g.border[id] or courseOnly then
+			if (g.border[id] or courseOnly) and not spots[id].water then
 				table.insert(from, id)
 			end
 		end
@@ -302,7 +305,7 @@ local function attempt(
 					if column then
 						for _, j in column do
 							local b = spots[j]
-							if not reached[j] and (if courseOnly then b.course else Graph.region(g, j) ~= home) then
+							if not reached[j] and not b.water and (if courseOnly then b.course else Graph.region(g, j) ~= home) then
 								local dh = b.pos.y - a.pos.y
 								local d = flat(a.pos, b.pos)
 								if
@@ -419,7 +422,15 @@ local function attempt(
 		goal = goalP,
 		goalRadius = if goalBox then vector.magnitude(goalBox.size) / 2 + 0.5 + m.bodyWidth / 2 else 3,
 		expand = function(id: number): boolean
-			return scanAround(spots[id].pos, around)
+			local p = spots[id].pos
+			local did = scanAround(p, around)
+			-- a climb ends higher than the scan around its foot reaches: scan around the truss's top too
+			for _, c in Climb.near(world, m, p) do
+				local top = vector.create((c.min.x + c.max.x) / 2, c.max.y, (c.min.z + c.max.z) / 2)
+				local across = vector.magnitude(vector.create(c.max.x - c.min.x, 0, c.max.z - c.min.z))
+				did = scanAround(top, Climb.BEHIND + 2 + across / 2) or did
+			end
+			return did
 		end,
 	}
 	local path, stats, reached = Search.run(world, m, g, starts, isGoal, opts)
@@ -439,11 +450,12 @@ local function attempt(
 
 	local moves: { Move } = {}
 	local leaves: { string } = {}
+	local track: Track? = nil
 	local offCourse: { { at: string, reason: string } } = {}
 	local found: Blocker? = nil
 	if path then
 		local first = if #path.edges > 0 then path.edges[1].from else starts[1]
-		moves, leaves = Route.moves(world, m, s, path.edges, startEntered or spots[first].course)
+		moves, leaves, track = Route.moves(world, m, s, path.edges, startEntered or spots[first].course)
 		if #leaves > 0 then
 			local onlyOpts = table.clone(opts)
 			onlyOpts.courseOnly = true
@@ -478,14 +490,15 @@ local function attempt(
 		end
 		table.insert(moves, { kind = "walk", from = "...", to = string.format("(%d more moves)", more), studs = 0 })
 	end
-	return r
+	return r, nil, track
 end
 
 -- Course first (owner's rule: leave the course only when there is no other way). A pass over the course's
 -- floors alone finds a route that stays on it without scanning the floors around it (the Baseplate under
 -- an obby); the full pass, which may leave the course at a price, runs when that finds none. A course that
 -- is all of Workspace takes the full pass only.
-function Pathfinder.plan(world: World, m: Mover, req: Request): Result
+-- The second value is the route's track (Route.Track) for a follower; nil when the route isn't reachable.
+function Pathfinder.plan(world: World, m: Mover, req: Request): (Result, Track?)
 	local t0 = world:now()
 	local deadline = t0 + (req.budgetSeconds or 20)
 	local everything = false
@@ -494,9 +507,9 @@ function Pathfinder.plan(world: World, m: Mover, req: Request): Result
 	end
 	local courseBlocker: Blocker? = nil
 	if not everything then
-		local r, b = attempt(world, m, req, t0, deadline, true, nil)
+		local r, b, track = attempt(world, m, req, t0, deadline, true, nil)
 		if r then
-			return r
+			return r, track
 		end
 		courseBlocker = b
 	end
@@ -504,8 +517,8 @@ function Pathfinder.plan(world: World, m: Mover, req: Request): Result
 		-- the course has its answer; the way off it gets a short time of its own, not the rest of the budget
 		deadline = math.min(deadline, world:now() + OFF_COURSE_SECONDS)
 	end
-	local r = attempt(world, m, req, t0, deadline, false, courseBlocker)
-	return r :: Result
+	local r, _, track = attempt(world, m, req, t0, deadline, false, courseBlocker)
+	return r :: Result, track
 end
 
 return Pathfinder

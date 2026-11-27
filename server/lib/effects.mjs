@@ -339,6 +339,7 @@ const EFFECTS = {
   start_stop_play: { effect: (p) => (p.mode === "stop" ? "play_stop" : "play_start") },
   run_script_in_play_mode: { effect: "play_run" },
   npc_walk_path: { effect: "play_run" },
+  route_walk: { effect: "play_run" },
   create_humanoid_model: write((p) => [child(p.parent ?? "Workspace", p.name ?? "NPC")]),
   give_tool: PLAY_ACT,
   fire_remote: PLAY_ACT,

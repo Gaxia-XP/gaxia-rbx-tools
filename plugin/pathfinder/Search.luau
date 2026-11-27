@@ -8,6 +8,7 @@ local World = require("./World")
 local Mover = require("./Mover")
 local Graph = require("./Graph")
 local Arc = require("./Arc")
+local Climb = require("./Climb")
 
 type World = World.World
 type Mover = Mover.Mover
@@ -230,6 +231,9 @@ function Search.run(
 					for _, j in Graph.jumpsFrom(graph, id) do
 						relax(j)
 					end
+				end
+				for _, c in Climb.from(graph, world, id) do
+					relax(c)
 				end
 			end
 		end

@@ -195,6 +195,18 @@ export const chunks = {
     handler("start_stop_play"),
     ...["SAFE_TEXT_SOURCE", "SERVER_RUNNER_SOURCE", "CLIENT_RUNNER_SOURCE", "fillTemplate", "buildTestRunner", "buildClientRunner"].map(grab),
     handler("run_script_in_play_mode"),
+    // route_walk (the followed run): two tiny libraries stand in for the embedded sources, and the place's paths
+    // for resolvePath
+    'local PATHFINDER_SOURCES: { [string]: string } = { A = \'return require("./B")\', B = "return 1" }',
+    'local FOLLOWER_SOURCES: { [string]: string } = { Client = \'local P = require("../pathfinder/A")\\nlocal F = require("./Follow")\\nreturn 1\', Follow = "return 2" }',
+    "local walkPlace: { [string]: any } = {}",
+    "local walkHazards: { any } = {}",
+    "local workspace: any = { GetDescendants = function() return walkHazards end }",
+    "local function loadPathfinder(): any return { Hazards = { isHazard = function(facts: any): boolean return #facts.scripts > 0 and facts.scripts[1] == 'kill' end } } end",
+    "local function resolvePath(path: string): any return walkPlace[path] end",
+    "local function vec3FromList3(t: any): any return if type(t) == 'table' and #t == 3 then { X = t[1], Y = t[2], Z = t[3] } else nil end",
+    ...["WALK_SERVER_SOURCE", "walkPackage"].map(grab),
+    handler("route_walk"),
     read(join(here, "client-run.test.luau")),
   ].join("\n"),
   // Shared Studio: the session a command runs as (command loop only), its undo
@@ -253,17 +265,20 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
       process.stderr.write(r.stderr);
       if (r.status !== 0) status = r.status ?? 1;
     }
-    // The pathfinder core (plugin/pathfinder) is plain Luau modules: its tests require them directly.
-    const pfTests = join(here, "pathfinder");
-    for (const name of readdirSync(pfTests).filter((n) => n.endsWith(".test.luau")).sort()) {
-      const r = spawnSync(process.env.LUAU || "luau", [join(pfTests, name)], { encoding: "utf8" });
-      if (r.error) {
-        console.error(`couldn't run luau (${r.error.message}); install it or set LUAU=<path>`);
-        process.exit(1);
+    // The pathfinder core (plugin/pathfinder) and the follower (plugin/follower) are plain Luau modules: their
+    // tests require them directly.
+    for (const lib of ["pathfinder", "follower"]) {
+      const tests = join(here, lib);
+      for (const name of readdirSync(tests).filter((n) => n.endsWith(".test.luau")).sort()) {
+        const r = spawnSync(process.env.LUAU || "luau", [join(tests, name)], { encoding: "utf8" });
+        if (r.error) {
+          console.error(`couldn't run luau (${r.error.message}); install it or set LUAU=<path>`);
+          process.exit(1);
+        }
+        process.stdout.write(`${lib}/${name}: ${r.stdout}`);
+        process.stderr.write(r.stderr);
+        if (r.status !== 0) status = r.status ?? 1;
       }
-      process.stdout.write(`pathfinder/${name}: ${r.stdout}`);
-      process.stderr.write(r.stderr);
-      if (r.status !== 0) status = r.status ?? 1;
     }
   } finally {
     rmSync(dir, { recursive: true, force: true });

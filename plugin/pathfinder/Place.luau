@@ -127,9 +127,9 @@ function Place.settings(agent: { [string]: any }?): (Mover.Settings, string)
 	return s :: any, group
 end
 
--- The plan-only route (Pathfinder.plan) or { error }. The start defaults to the first SpawnLocation; the course
+-- The plan-only route (Pathfinder.plan) or { error }, and the route's track when it is reachable. The start defaults to the first SpawnLocation; the course
 -- defaults to the goal's top-level Folder or Model under Workspace ("Workspace" = all of it).
-function Place.plan(req: PlanRequest): Pathfinder.Result | { error: string }
+function Place.plan(req: PlanRequest): (Pathfinder.Result | { error: string }, Pathfinder.Track?)
 	local goal, goalAncestry = Place.target(req.goal)
 	if not goal then
 		return { error = "route: goal is not a part, a model or a point" }

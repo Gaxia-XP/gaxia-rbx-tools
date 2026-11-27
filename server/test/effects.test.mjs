@@ -221,6 +221,7 @@ test("playtest, undo and redo", () => {
   assert.equal(c("instance", { action: "redo", count: 3 }), "undo");
   assert.deepEqual(classify("__stop_play", {}), { effect: "play_stop", paths: [], destructive: false, code: false });
   assert.deepEqual(classify("npc_walk_path", { start: [0, 0, 0], goal: [1, 0, 0] }).effect, "play_run");
+  assert.deepEqual(classify("route_walk", { goal: "Workspace.A" }).effect, "play_run");
   assert.deepEqual(classify("undo", { count: 1 }), { effect: "undo", paths: [], destructive: false, code: false });
   assert.equal(classify("__assign_studio_id", { studio_id: "x" }).effect, "read");
 });

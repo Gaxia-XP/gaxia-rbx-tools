@@ -15,8 +15,10 @@ local AssetService = game:GetService("AssetService")
 
 -- R15, from the facts note
 local OVERHANG16 = 2.58 -- F11: edge overhang at WalkSpeed 16
-local OVERHANG24 = 4.50 -- F11: at WalkSpeed 24; linear in WalkSpeed, never below 0
-local LEDGE = 1.8 -- F11: highest ledge landed above the apex
+local OVERHANG24 = 3.22 -- F17: at WalkSpeed 24; linear in WalkSpeed from 10 to 32, held at the 32 value above
+local LEDGE = 1.8 -- F11, F15: the highest wall (solid, or a slab 2.75 thick or more) got over, above the apex
+local LEDGE_THIN = 2.5 -- F15: a slab to 1.2 thick, climbed by its edge: above the apex, plus its thickness
+local LEDGE_OTHER = 1.2 -- F15: any other edge (a slab 1.2 to 2.75 thick), jumped at from a step back
 local STEP = 2.0 -- F4: highest step walked
 local WALKSLOPE = 65 -- F4: steepest slope walked
 
@@ -56,8 +58,9 @@ local function numbers(agent)
 	if a.jump_height then
 		usePower, height = false, a.jump_height
 	end
-	local v0 = if usePower then power else math.sqrt(2 * g * height)
-	local overhang = math.max(0, OVERHANG16 + (OVERHANG24 - OVERHANG16) * (walk - 16) / 8)
+	-- with UseJumpPower the take-off speed is 1.058 x JumpPower + 0.5 (F13)
+	local v0 = if usePower then (if power > 0 then 1.058 * power + 0.5 else 0) else math.sqrt(2 * g * height)
+	local overhang = OVERHANG16 + (OVERHANG24 - OVERHANG16) * (math.min(walk, 32) - 16) / 8
 	-- the travel formula: the centre's travel to land dh up, t = (v0 + sqrt(v0^2 - 2 g dh)) / g
 	local function travel(dh)
 		return walk * (v0 + math.sqrt(v0 * v0 - 2 * g * dh)) / g
@@ -72,6 +75,8 @@ local function numbers(agent)
 		end,
 		rise = rise,
 		realRise = rise + LEDGE,
+		thinRise = rise + LEDGE_THIN + 1, -- the courses' slabs are 1 thick
+		otherRise = rise + LEDGE_OTHER,
 	}
 end
 local N0 = numbers(nil)
@@ -118,6 +123,8 @@ local function course(name, spec)
 		agent = spec.agent,
 		course = spec.course,
 		unjudged = spec.unjudged,
+		play = spec.play, -- what a followed run should find where Edit mode can't judge: "reachable" or "impossible"
+		timeout = spec.timeout, -- seconds a followed run may take (the bench's own limit when nil)
 		max_ms = spec.maxMs or 2000,
 		setup = spec.setup,
 		teardown = spec.teardown,
@@ -225,20 +232,46 @@ for _, v in {
 	end
 end
 
--- 3. step-ups (a gap of 1) and a drop onto a narrow platform
-for _, pct in { 70, 90, 100, 110 } do
-	local dh = N0.realRise * pct / 100
-	if pct == 100 then
-		dh -= 0.01 -- part positions are float32: right at the limit, not a hair over it
+-- 3. step-ups (a gap of 1) by the ledge's shape (F15), each against its own limit: a slab 1 thick (climbed by
+-- its edge), a wall (solid, down to 4 under the take-off floor) and a slab 2 thick (jumped at from a step
+-- back); and a drop onto a narrow platform
+for _, shape in { { "step", N0.thinRise, 1, "a slab 1 thick" }, { "wall", N0.realRise, 0, "a wall" }, { "thick", N0.otherRise, 2, "a slab 2 thick" } } do
+	local name, highest, th, what = shape[1], shape[2], shape[3], shape[4]
+	for _, pct in if name == "step" then { 70, 90, 100, 110 } else { 90, 100, 110 } do
+		local dh = highest * pct / 100
+		if pct == 100 then
+			dh -= 0.03 -- right at the limit, not a hair over it (float32 positions; a slab's thickness is read to 0.01)
+		end
+		local over = pct > 100
+		local c = course(`{name}_{pct}`, {
+			expect = if over then "impossible" else "reachable",
+			band = if over then nil else bandOf(1, dh, N0),
+			blocker = if over then "studs up" else nil,
+			note = string.format("%s 1 across, %.2f up: %d%% of its highest ledge %.2f", what, dh, pct, highest),
+		})
+		block(c, "A", Vector3.new(-3, -0.5, 0), Vector3.new(6, 1, 6))
+		if th > 0 then
+			block(c, "B", Vector3.new(4, dh - th / 2, 0), Vector3.new(6, th, 6))
+		else
+			block(c, "B", Vector3.new(4, (dh - 4) / 2, 0), Vector3.new(6, dh + 4, 6))
+		end
+		pad(c, "Start", Vector3.new(-3, 0, 0))
+		pad(c, "Goal", Vector3.new(4, dh, 0))
 	end
-	local over = pct > 100
-	local c = course(`step_{pct}`, {
-		expect = if over then "impossible" else "reachable",
-		band = if over then nil else bandOf(1, dh, N0),
-		blocker = if over then "studs up" else nil,
-		note = string.format("1 across, %.2f up: %d%% of the highest ledge %.2f", dh, pct, N0.realRise),
+end
+do
+	-- a thin slab floating over the floor it is jumped from (the floor runs on under it), at 90 % of the thin
+	-- slab's limit: the jump leaves from in front of the slab's face and climbs its edge (F15)
+	local dh = N0.thinRise * 0.9
+	local c = course("float_90", {
+		expect = "reachable",
+		band = bandOf(0, dh, N0),
+		note = string.format("a slab 1 thick floating %.2f over the floor it is jumped from: 90%% of %.2f", dh, N0.thinRise),
 	})
-	gapCourse(c, 1, dh)
+	block(c, "A", Vector3.new(3, -0.5, 0), Vector3.new(30, 1, 6))
+	block(c, "B", Vector3.new(4, dh - 0.5, 0), Vector3.new(6, 1, 6))
+	pad(c, "Start", Vector3.new(-3, 0, 0))
+	pad(c, "Goal", Vector3.new(4, dh, 0))
 end
 do
 	local c = course("drop_20", { expect = "reachable", note = "a drop 20 down onto a 2 x 2 platform 3 out" })
@@ -289,14 +322,26 @@ do
 	pad(c, "Goal", Vector3.new(19.32 * math.cos(a11), 33, 19.32 * math.sin(a11)))
 end
 
--- 5. a ceiling over a jump (a lower jump fits under it) and one too low
+-- 5. a ceiling over a jump: the full jump is cut short under it (F12: the rise stops at the clearance, 9 less
+-- the body's 4, the body bounces down and loses most of its speed), so a short gap is made and a 6 gap is
+-- not; and a ceiling too low for any jump
 do
 	local c = course("ceiling_low_jump", {
 		expect = "reachable",
-		note = "a 6 gap under a beam whose underside is 9 above the floors (a full jump's head reaches 11.2)",
+		note = "a 2.5 gap under a beam whose underside is 9 above the floors: the jump is cut short at a rise of 5",
+	})
+	gapCourse(c, 2.5)
+	-- the beam is 3 thick: its top (12 up) is no ledge the character gets onto (a 1-thick beam would be climbed, F15)
+	block(c, "Beam", Vector3.new(1.25, 10.5, 0), Vector3.new(8.5, 3, 10))
+end
+do
+	local c = course("ceiling_cut_short", {
+		expect = "impossible",
+		blocker = "under",
+		note = "a 6 gap under the same beam: too far for a jump cut short",
 	})
 	gapCourse(c, 6)
-	block(c, "Beam", Vector3.new(3, 9.5, 0), Vector3.new(6, 1, 10))
+	block(c, "Beam", Vector3.new(3, 10.5, 0), Vector3.new(12, 3, 10))
 end
 do
 	local c = course("ceiling_too_low", {
@@ -486,11 +531,10 @@ do
 end
 do
 	local c = course("off_water", {
-		expect = "impossible",
+		expect = "off_course",
 		course = `Workspace.{ROOT_NAME}.off_water.Obby`,
-		blocker = "studs across",
-		unjudged = "water",
-		note = "the same obby over Terrain water 4 below (M1 doesn't swim)",
+		blocker = "Leaves the course 1 time,Terrain",
+		note = "the same obby over Terrain water 4 below: the gap at 110% is swum under (M3)",
 	})
 	local g1, g2 = obby(c, 110, false)
 	-- water under the 110 % gap (P2's far edge to P3's near edge), voxel-aligned, its top 4 below the floors
@@ -590,6 +634,275 @@ do
 	gapCourse(c, gap)
 end
 
+-- 8. climbing (M3; F5, F19): a truss 2 x 2 in front of a block's face, climbed from the floor before it. The
+-- block's top is `top` over the floor and the truss ends `trussTop` over it.
+local function trussCourse(name, top, trussTop, spec, props)
+	local c = course(name, spec)
+	block(c, "A", Vector3.new(-6, -0.5, 0), Vector3.new(12, 1, 8))
+	if top then
+		block(c, "B", Vector3.new(8, top / 2 - 0.5, 0), Vector3.new(12, top + 1, 8))
+	end
+	local p = table.clone(props or {})
+	p.class = "TrussPart"
+	p.cf = p.cf or CFrame.new(c.o + Vector3.new(1, trussTop / 2, 0))
+	block(c, "Truss", Vector3.zero, Vector3.new(2, trussTop, 2), p)
+	pad(c, "Start", Vector3.new(-8, 0, 0))
+	pad(c, "Goal", if top then Vector3.new(8, top, 0) else Vector3.new(1, trussTop, 0))
+	return c
+end
+trussCourse("truss_wall", 12, 12, { expect = "reachable", note = "a floor 12 up, a truss to its top" })
+trussCourse("truss_over2", 12, 10, { expect = "reachable", note = "a floor 12 up, a truss that ends 2 under it (F19: stepped onto)" })
+trussCourse("truss_over3", 13, 10, { expect = "reachable", note = "a floor 13 up, a truss that ends 3 under it: a climb to the truss's top, then a jump" })
+trussCourse("truss_drop", 8, 14, { expect = "reachable", note = "a floor 8 up behind a truss 14 high: over its top, then a drop" })
+trussCourse("truss_top", nil, 12, { expect = "reachable", note = "the goal on top of a truss 12 high that stands alone" })
+do
+	-- a roof over the whole lower floor, its underside exactly at the body's height (4.0): the body can't rise
+	-- beside the truss. The climb's one long sweep starts flush under it (F21).
+	local c = trussCourse("truss_slab", 12, 12, { expect = "impossible", note = "a truss beside a roof 4.0 over the floor it is climbed from: the body can't rise through the roof (F21, a long sweep from flush)" })
+	block(c, "Slab", Vector3.new(-6, 4.25, 0), Vector3.new(12, 0.5, 8))
+end
+do
+	-- a truss that leans 20 degrees toward the block: not planned, and said so
+	local c = course("truss_lean", {
+		expect = "unreachable",
+		blocker = "highest ledge",
+		unjudged = "leans",
+		note = "a floor 12 up behind a truss that leans 20 degrees: leaning trusses aren't planned",
+	})
+	block(c, "A", Vector3.new(-6, -0.5, 0), Vector3.new(12, 1, 8))
+	block(c, "B", Vector3.new(8, 5.5, 0), Vector3.new(12, 13, 8))
+	block(c, "Truss", Vector3.zero, Vector3.new(2, 12, 2), {
+		class = "TrussPart",
+		cf = CFrame.new(c.o + Vector3.new(-1.2, 5.6, 0)) * CFrame.Angles(0, 0, math.rad(-20)),
+	})
+	pad(c, "Start", Vector3.new(-8, 0, 0))
+	pad(c, "Goal", Vector3.new(8, 12, 0))
+end
+
+-- 9. swimming (M3; F6, F20): a pool of Terrain water 24 long (or `spec.len`), its surface 4 under the floor it
+-- is entered from, and a bank `out` over the water to get out onto. The water is Terrain, outside the course's folder: the route
+-- says it leaves the course there.
+local function swimCourse(name, out, spec, extra)
+	local len = spec.len or 24
+	spec.len = nil
+	local c = course(name, spec)
+	local function snap(x, up)
+		return 4 * (if up then math.ceil(x / 4) else math.floor(x / 4))
+	end
+	block(c, "A", Vector3.new(-6, -0.5, 0), Vector3.new(12, 1, 8))
+	block(c, "B", Vector3.new(len + 6, (out - 4) - (out + 12) / 2, 0), Vector3.new(12, out + 12, 16))
+	block(c, "Floor", Vector3.new(len / 2, -16.5, 0), Vector3.new(len + 16, 1, 24))
+	local lo = Vector3.new(snap(c.o.X - 2, false), TOP - 16, snap(c.o.Z - 8, false))
+	local hi = Vector3.new(snap(c.o.X + len + 2, true), TOP - 4, snap(c.o.Z + 8, true))
+	workspace.Terrain:FillBlock(CFrame.new((lo + hi) / 2), hi - lo, Enum.Material.Water)
+	pad(c, "Start", Vector3.new(-8, 0, 0))
+	pad(c, "Goal", (extra and extra(c)) or Vector3.new(len + 6, out - 4, 0))
+end
+swimCourse("swim_across", 1, { expect = "off_course", blocker = "Terrain", note = "a pool 24 across, out onto a bank a stud over the water" })
+swimCourse("swim_out4", 4, { expect = "off_course", blocker = "Terrain", note = "the same, out onto a bank 4 over the water" })
+swimCourse("swim_out7", 7, { expect = "impossible", note = "the same with the bank 7 over the water: not got onto (the planner's limit is 4)" })
+-- a pool 40 long with a wall across it, 13 from the start's bank and 25 from the far one (too far to jump
+-- either way), its top 2 over the water
+swimCourse("swim_wall", 1, { len = 40, expect = "off_course", blocker = "Terrain", note = "a wall across a pool 40 long, its top 2 over the water: out onto the wall and in again, two swims" }, function(c)
+	block(c, "Div", Vector3.new(14, -10, 0), Vector3.new(2, 16, 24))
+	return nil
+end)
+-- (the railings are 12 high: lower ones are jumped over from the start's bank, 4 over the water)
+swimCourse("swim_deck", 9, { expect = "impossible", note = "a deck 3 over the water with railings all round, the goal on it: the water under the deck is no way onto it" }, function(c)
+	block(c, "Deck", Vector3.new(12, -1.5, 0), Vector3.new(8, 1, 8))
+	block(c, "RailW", Vector3.new(8.25, 5, 0), Vector3.new(0.5, 12, 8))
+	block(c, "RailE", Vector3.new(15.75, 5, 0), Vector3.new(0.5, 12, 8))
+	block(c, "RailN", Vector3.new(12, 5, 3.75), Vector3.new(8, 12, 0.5))
+	block(c, "RailS", Vector3.new(12, 5, -3.75), Vector3.new(8, 12, 0.5))
+	return Vector3.new(12, -1, 0)
+end)
+
+-- 12. doors (M5; F7a): a floor 28 long with a wall across it (the Door, wider than the floor and 12 high). A
+-- button with a ProximityPrompt stands on the start's side; a Script opens the door (CanCollide off) when the
+-- prompt named `opens` fires, and shuts it again when a character stands at the Start. In Edit mode the goal is
+-- out of reach and the prompts are "not judged"; a followed run presses what it can reach, nearest first.
+-- `buttons` = { { name, x, z, hold? } }.
+local DOOR_SOURCE = [[
+local folder = script.Parent
+local door = folder:WaitForChild("Door")
+local start = folder:WaitForChild("Start")
+local opens = folder:GetAttribute("Opens")
+-- a character back at the Start shuts the door again (a bench makes several runs in one Play test)
+game:GetService("RunService").Heartbeat:Connect(function()
+	for _, player in game:GetService("Players"):GetPlayers() do
+		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+		if root and not door.CanCollide and (root.Position - start.Position).Magnitude < 5 then
+			door.CanCollide = true
+			door.Transparency = 0
+		end
+	end
+end)
+for _, d in folder:GetDescendants() do
+	if d:IsA("ProximityPrompt") and d.Parent.Name == opens then
+		d.Triggered:Connect(function()
+			door.CanCollide = false
+			door.Transparency = 0.8
+		end)
+	end
+end
+]]
+local function doorCourse(name, buttons, opens, spec)
+	spec.course = `Workspace.{ROOT_NAME}.{name}`
+	local c = course(name, spec)
+	block(c, "A", Vector3.new(0, -0.5, 0), Vector3.new(28, 1, 8))
+	block(c, "Door", Vector3.new(4, 6, 0), Vector3.new(1, 12, 24), { Color = RED })
+	for _, b in buttons do
+		local button = block(c, b[1], Vector3.new(b[2], 1, b[3]), Vector3.new(1, 2, 1), { Color = GREEN })
+		local prompt = Instance.new("ProximityPrompt")
+		prompt.Name = "Prompt"
+		prompt.HoldDuration = b[4] or 0.5
+		prompt.RequiresLineOfSight = false
+		prompt.Parent = button
+	end
+	c.folder:SetAttribute("Opens", opens)
+	local opener = Instance.new("Script")
+	opener.Name = "Opener"
+	opener.Source = DOOR_SOURCE
+	opener.Parent = c.folder
+	pad(c, "Start", Vector3.new(-11, 0, 0))
+	pad(c, "Goal", Vector3.new(11, 0, 0))
+end
+doorCourse("door_prompt", { { "Button", -2, 3 } }, "Button", { expect = "impossible", unjudged = "prompt", play = "reachable", note = "a door opened by a prompt on a button before it (hold 0.5 s)" })
+doorCourse("door_decoy", { { "Decoy", -6, -3 }, { "Button", -1, 3 } }, "Button", { expect = "impossible", unjudged = "prompt", play = "reachable", note = "two prompts: the nearer one does nothing, the farther one opens the door" })
+doorCourse("door_hold", { { "Button", -2, 3, 2 } }, "Button", { expect = "impossible", unjudged = "prompt", play = "reachable", note = "a door opened by a prompt that is held for 2 s" })
+doorCourse("door_dead", { { "Decoy", -2, 3 } }, "Nothing", { expect = "impossible", unjudged = "prompt", play = "impossible", note = "a prompt that opens nothing: the door stays shut, and the run says what it pressed" })
+
+-- 13. a wall the body stands flush against (F21): the R15 body is 2.11 wide, so on the spot at 2.5 its box
+-- touches the wall's face at 3.555 exactly, and a Blockcast that starts there does not see the wall. The wall
+-- is 0.8 thick so that the jump over to the spot at 5.5 takes off from the spot itself (the floor goes on under
+-- the wall, and the two take-off points by the "edge" are inside it).
+do
+	local c = course("wall_flush", { expect = "impossible", note = "a wall across the floor, its face exactly at the side of a body standing on the last spot before it (F21)" })
+	block(c, "A", Vector3.new(0, -0.5, 0), Vector3.new(28, 1, 8))
+	block(c, "Wall", Vector3.new(3.955, 6, 0), Vector3.new(0.8, 12, 24), { Color = RED })
+	pad(c, "Start", Vector3.new(-11, 0, 0))
+	pad(c, "Goal", Vector3.new(11, 0, 0))
+end
+
+-- 14. moving platforms (M4; F23): two floors 40 apart (too far for any jump from the platform wherever it is)
+-- and a platform 6 x 1 x 6 that shuttles between them, its edge 0.2 from each floor's edge at the ends. A Script
+-- moves it in the Play test: a tween (anchored: it does not carry the character), or with `align` an
+-- AlignPosition on the unanchored platform (it carries). `rise`: a lift beside the start's floor instead, up
+-- to a floor that high. In Edit mode the platform stands at the start's end and the goal is out of reach; a
+-- followed run rides it.
+local PLAT_SOURCE = [[
+local TweenService = game:GetService("TweenService")
+local p
+for _, d in script.Parent:GetChildren() do
+	if d:GetAttribute("Near") then
+		p = d
+	end
+end
+local near, far = p:GetAttribute("Near"), p:GetAttribute("Far")
+local speed, dwell = p:GetAttribute("Speed"), p:GetAttribute("Dwell")
+local time = (far - near).Magnitude / speed
+if p:GetAttribute("Once") then
+	-- it slides to its far place a second after the first player is in, and stays
+	local Players = game:GetService("Players")
+	if #Players:GetPlayers() == 0 then
+		Players.PlayerAdded:Wait()
+	end
+	task.wait(3)
+	TweenService:Create(p, TweenInfo.new(time, Enum.EasingStyle.Linear), { Position = far }):Play()
+	return
+end
+local align = p:FindFirstChildOfClass("AlignPosition")
+if align then
+	p.Anchored = false
+end
+local info = TweenInfo.new(time, Enum.EasingStyle.Linear)
+while true do
+	for _, to in { far, near } do
+		if align then
+			align.Position = to
+			task.wait(time + dwell)
+		else
+			local tween = TweenService:Create(p, info, { Position = to })
+			tween:Play()
+			tween.Completed:Wait()
+			if dwell > 0 then
+				task.wait(dwell)
+			end
+		end
+	end
+end
+]]
+local function platCourse(name, o, spec)
+	spec.course = `Workspace.{ROOT_NAME}.{name}`
+	spec.timeout = 80
+	local c = course(name, spec)
+	local len, gap = 40, 0.2
+	block(c, "A", Vector3.new(-6, -0.5, 0), Vector3.new(12, 1, 8))
+	local near, far = Vector3.new(gap + 3, -0.5, 0), Vector3.new(len - gap - 3, -0.5, 0)
+	local goal = Vector3.new(len + 8, 0, 0)
+	if o.rise then
+		block(c, "B", Vector3.new(12 + 2 * gap, o.rise - 0.5, 0), Vector3.new(12, 1, 8))
+		far = Vector3.new(gap + 3, o.rise - 0.5, 0)
+		goal = Vector3.new(14, o.rise, 0)
+	else
+		block(c, "B", Vector3.new(len + 6, -0.5, 0), Vector3.new(12, 1, 8))
+	end
+	local p = block(c, o.name or "P", near, Vector3.new(6, 1, 6), { Color = if o.name then RED else GREEN })
+	p:SetAttribute("Near", c.o + near)
+	p:SetAttribute("Far", c.o + far)
+	p:SetAttribute("Speed", o.speed or 8)
+	p:SetAttribute("Dwell", o.dwell or 1)
+	if o.align then
+		local a0 = Instance.new("Attachment")
+		a0.Parent = p
+		local ap = Instance.new("AlignPosition")
+		ap.Mode = Enum.PositionAlignmentMode.OneAttachment
+		ap.Attachment0 = a0
+		ap.MaxForce = 1e9
+		ap.MaxVelocity = o.speed or 8
+		ap.Responsiveness = 200
+		ap.Position = c.o + near
+		ap.Parent = p
+		local ao = Instance.new("AlignOrientation")
+		ao.Mode = Enum.OrientationAlignmentMode.OneAttachment
+		ao.Attachment0 = a0
+		ao.RigidityEnabled = true
+		ao.CFrame = CFrame.new()
+		ao.Parent = p
+	end
+	local mover = Instance.new("Script")
+	mover.Name = "Mover"
+	mover.Source = PLAT_SOURCE
+	mover.Parent = c.folder
+	pad(c, "Start", Vector3.new(-8, 0, 0))
+	pad(c, "Goal", goal)
+end
+platCourse("plat_tween", {}, { expect = "impossible", play = "reachable", note = "a tweened platform (it does not carry) that waits a second at each end: ridden across" })
+platCourse("plat_turn", { dwell = 0 }, { expect = "impossible", play = "reachable", note = "the same, turning round at once at each end" })
+platCourse("plat_align", { align = true }, { expect = "impossible", play = "reachable", note = "a platform held by an AlignPosition (it carries)" })
+platCourse("plat_lift", { rise = 12 }, { expect = "impossible", play = "reachable", note = "a tweened lift beside the floor, up to a floor 12 higher" })
+platCourse("plat_fast", { speed = 32 }, { expect = "impossible", play = "impossible", note = "a tweened platform at 32 studs/s, twice the walk: the body can't stay on it, and the run says so" })
+platCourse("plat_lava", { name = "Lava" }, { expect = "impossible", play = "impossible", note = "the same shuttle as plat_tween, but the block is a kill part by its name: it is not ridden" })
+do
+	-- a bridge that slides into place once, a few seconds into the Play test, and stays: not a platform to ride.
+	-- The run that sees it move plans again with the bridge where it stopped.
+	local c = course("plat_bridge", { course = `Workspace.{ROOT_NAME}.plat_bridge`, timeout = 80, expect = "impossible", play = "reachable", note = "a bridge slid into the 14-stud gap once, early in the Play test: walked over where it stopped, not ridden" })
+	block(c, "A", Vector3.new(-6, -0.5, 0), Vector3.new(12, 1, 8))
+	block(c, "B", Vector3.new(20, -0.5, 0), Vector3.new(12, 1, 8))
+	local bridge = block(c, "Bridge", Vector3.new(7, -0.5, 24), Vector3.new(14, 1, 6), { Color = GREEN })
+	bridge:SetAttribute("Near", c.o + Vector3.new(7, -0.5, 24))
+	bridge:SetAttribute("Far", c.o + Vector3.new(7, -0.5, 0))
+	bridge:SetAttribute("Speed", 8)
+	bridge:SetAttribute("Dwell", 0)
+	bridge:SetAttribute("Once", true)
+	local mover = Instance.new("Script")
+	mover.Name = "Mover"
+	mover.Source = PLAT_SOURCE
+	mover.Parent = c.folder
+	pad(c, "Start", Vector3.new(-8, 0, 0))
+	pad(c, "Goal", Vector3.new(22, 0, 0))
+end
+
 -- start and goal positions, for the baseline `explore pathfind`
 local function find(path)
 	local inst = game
@@ -609,13 +922,15 @@ for _, rec in courses do
 	end
 end
 root:SetAttribute("Numbers", string.format(
-	"walk %g, jump %s, gravity %g; R15: real limit %.2f flat, Crew line %.2f, highest ledge %.2f, step %g, walkable slope %g",
+	"walk %g, jump %s, gravity %g; R15: real limit %.2f flat, Crew line %.2f, highest ledge %.2f (a slab 1 thick %.2f, 2 thick %.2f), step %g, walkable slope %g",
 	BASE.walk,
 	if BASE.usePower then `power {BASE.power}` else `height {BASE.height}`,
 	BASE.gravity,
 	N0.limit,
 	N0.crew,
 	N0.realRise,
+	N0.thinRise,
+	N0.otherRise,
 	STEP,
 	WALKSLOPE
 ))

@@ -136,15 +136,20 @@ test("deep checkpoints: explore snapshot and instance restore declare every argu
   assert.match(byName("explore").description, /`deep`:.*kept until plugin reload/);
 });
 
-test("playtest walk: runs from Edit mode in its own Run session with an R15 NPC", () => {
+test("playtest walk: the real player character in its own Play test, from Edit mode; the old walk by engine npc", () => {
   const d = byName("playtest").description;
   const walk = d.split("\n").find((line) => line.startsWith("• walk:"));
   assert.match(walk, /Edit mode/);
-  assert.match(walk, /own Run session/);
-  assert.match(walk, /R15/);
-  assert.doesNotMatch(walk, /dummy|R6/);
+  assert.match(walk, /own Play test/);
+  assert.match(walk, /player's character/);
+  assert.match(walk, /rides its moving platforms/);
+  assert.match(walk, /engine.*npc/);
   // walk is not one of the actions that need a running play test
   assert.doesNotMatch(d, /player, move, walk,/);
+  const p = byName("playtest").inputSchema.properties;
+  assert.deepEqual(p.engine.enum, ["npc"]);
+  assert.equal("type" in p.goal, false); // a path or [x,y,z]
+  assert.ok(p.course);
 });
 
 test("explore route declares every argument its translator reads", () => {
