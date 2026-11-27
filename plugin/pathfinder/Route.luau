@@ -52,6 +52,8 @@ export type Segment = {
 	cap: number?, -- a jump under a ceiling: the rise before it
 	ledge: Physics.Ledge?, -- a jump above the apex: the landing edge's shape (F15)
 	clear: boolean?, -- a close up-jump: `from` is clear of the ledge on every side, the latest point to take off
+	fromRef: any?, -- a jump, drop or climb: the floor it leaves and the floor it ends on (a run's `avoid`, M2b)
+	toRef: any?,
 }
 export type Track = { Segment }
 export type Blocker = {
@@ -158,7 +160,7 @@ function Route.moves(
 				from_at = at(a.pos),
 				to_at = at(b.pos),
 			})
-			table.insert(track, { kind = "climb", move = #moves, from = a.pos, to = b.pos, dh = dh })
+			table.insert(track, { kind = "climb", move = #moves, from = a.pos, to = b.pos, dh = dh, fromRef = a.ref, toRef = b.ref })
 		else
 			run = nil
 			local dh = e.dh or (b.pos.y - a.pos.y)
@@ -209,6 +211,8 @@ function Route.moves(
 				cap = e.cap,
 				ledge = e.ledge,
 				clear = clear,
+				fromRef = a.ref,
+				toRef = b.ref,
 			})
 		end
 	end

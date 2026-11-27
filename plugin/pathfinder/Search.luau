@@ -29,6 +29,7 @@ export type Options = {
 	goalRadius: number?,
 	expand: ((id: number) -> boolean)?, -- runs before a spot's edges are read; true when it scanned
 	floorOk: ((ref: any) -> boolean)?, -- the floors a jump's edges count (Arc.check); none: every floor
+	avoid: ((edge: Edge) -> boolean)?, -- true: a verified jump, drop or climb the route must not use (M2b)
 }
 
 -- `base` is the cost before the edge (with any off-course extra), so a verified edge re-prices it.
@@ -121,6 +122,10 @@ function Search.run(
 		end
 		stats.checked += 1
 		local v = Arc.check(world, m, graph.scan, edge, opts.floorOk)
+		-- a candidate verified as a move left out (by its verified kind: a jump candidate may check as a drop)
+		if v and opts.avoid and opts.avoid(v) then
+			v = nil
+		end
 		if v then
 			local row = passed[edge.from] or {}
 			passed[edge.from] = row
@@ -154,6 +159,9 @@ function Search.run(
 			return
 		end
 		local use: Edge = edge
+		if edge.verified and opts.avoid and opts.avoid(edge) then
+			return
+		end
 		if not edge.verified then
 			local ok, bad = known(edge)
 			if bad then

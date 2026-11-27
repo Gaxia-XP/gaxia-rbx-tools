@@ -30,7 +30,9 @@ type Blocker = Route.Blocker
 local Pathfinder = {}
 
 export type Target = { point: vector?, box: Box?, ref: Ref? }
-export type Request = { start: Target, goal: Target, courseRoots: { { string } }, budgetSeconds: number? }
+-- avoid (M2b): a jump, drop or climb of `kind` from floor `from` to floor `to` is not used (a run that failed it)
+export type Avoid = { from: Ref, to: Ref, kind: "jump" | "drop" | "climb" }
+export type Request = { start: Target, goal: Target, courseRoots: { { string } }, budgetSeconds: number?, avoid: { Avoid }? }
 export type Result = Route.Result
 export type Track = Route.Track
 
@@ -419,6 +421,17 @@ local function attempt(
 		courseOnly = courseFirst,
 		entered = startEntered,
 		floorOk = if courseFirst then isCourse else nil,
+		avoid = if req.avoid and #req.avoid > 0
+			then function(edge: Edge): boolean
+				local a, b = spots[edge.from].ref, spots[edge.to].ref
+				for _, x in req.avoid :: { Avoid } do
+					if x.kind == edge.kind and x.from == a and x.to == b then
+						return true
+					end
+				end
+				return false
+			end
+			else nil,
 		goal = goalP,
 		goalRadius = if goalBox then vector.magnitude(goalBox.size) / 2 + 0.5 + m.bodyWidth / 2 else 3,
 		expand = function(id: number): boolean

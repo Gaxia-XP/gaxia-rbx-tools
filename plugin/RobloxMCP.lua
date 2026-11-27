@@ -4210,7 +4210,9 @@ type Blocker = Route.Blocker
 local Pathfinder = {}
 
 export type Target = { point: vector?, box: Box?, ref: Ref? }
-export type Request = { start: Target, goal: Target, courseRoots: { { string } }, budgetSeconds: number? }
+-- avoid (M2b): a jump, drop or climb of `kind` from floor `from` to floor `to` is not used (a run that failed it)
+export type Avoid = { from: Ref, to: Ref, kind: "jump" | "drop" | "climb" }
+export type Request = { start: Target, goal: Target, courseRoots: { { string } }, budgetSeconds: number?, avoid: { Avoid }? }
 export type Result = Route.Result
 export type Track = Route.Track
 
@@ -4599,6 +4601,17 @@ local function attempt(
 		courseOnly = courseFirst,
 		entered = startEntered,
 		floorOk = if courseFirst then isCourse else nil,
+		avoid = if req.avoid and #req.avoid > 0
+			then function(edge: Edge): boolean
+				local a, b = spots[edge.from].ref, spots[edge.to].ref
+				for _, x in req.avoid :: { Avoid } do
+					if x.kind == edge.kind and x.from == a and x.to == b then
+						return true
+					end
+				end
+				return false
+			end
+			else nil,
 		goal = goalP,
 		goalRadius = if goalBox then vector.magnitude(goalBox.size) / 2 + 0.5 + m.bodyWidth / 2 else 3,
 		expand = function(id: number): boolean
@@ -5562,6 +5575,8 @@ export type Segment = {
 	cap: number?, -- a jump under a ceiling: the rise before it
 	ledge: Physics.Ledge?, -- a jump above the apex: the landing edge's shape (F15)
 	clear: boolean?, -- a close up-jump: `from` is clear of the ledge on every side, the latest point to take off
+	fromRef: any?, -- a jump, drop or climb: the floor it leaves and the floor it ends on (a run's `avoid`, M2b)
+	toRef: any?,
 }
 export type Track = { Segment }
 export type Blocker = {
@@ -5668,7 +5683,7 @@ function Route.moves(
 				from_at = at(a.pos),
 				to_at = at(b.pos),
 			})
-			table.insert(track, { kind = "climb", move = #moves, from = a.pos, to = b.pos, dh = dh })
+			table.insert(track, { kind = "climb", move = #moves, from = a.pos, to = b.pos, dh = dh, fromRef = a.ref, toRef = b.ref })
 		else
 			run = nil
 			local dh = e.dh or (b.pos.y - a.pos.y)
@@ -5719,6 +5734,8 @@ function Route.moves(
 				cap = e.cap,
 				ledge = e.ledge,
 				clear = clear,
+				fromRef = a.ref,
+				toRef = b.ref,
 			})
 		end
 	end
@@ -5905,6 +5922,7 @@ export type Options = {
 	goalRadius: number?,
 	expand: ((id: number) -> boolean)?, -- runs before a spot's edges are read; true when it scanned
 	floorOk: ((ref: any) -> boolean)?, -- the floors a jump's edges count (Arc.check); none: every floor
+	avoid: ((edge: Edge) -> boolean)?, -- true: a verified jump, drop or climb the route must not use (M2b)
 }
 
 -- `base` is the cost before the edge (with any off-course extra), so a verified edge re-prices it.
@@ -5997,6 +6015,10 @@ function Search.run(
 		end
 		stats.checked += 1
 		local v = Arc.check(world, m, graph.scan, edge, opts.floorOk)
+		-- a candidate verified as a move left out (by its verified kind: a jump candidate may check as a drop)
+		if v and opts.avoid and opts.avoid(v) then
+			v = nil
+		end
 		if v then
 			local row = passed[edge.from] or {}
 			passed[edge.from] = row
@@ -6030,6 +6052,9 @@ function Search.run(
 			return
 		end
 		local use: Edge = edge
+		if edge.verified and opts.avoid and opts.avoid(edge) then
+			return
+		end
 		if not edge.verified then
 			local ok, bad = known(edge)
 			if bad then
