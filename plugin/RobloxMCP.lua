@@ -8136,6 +8136,93 @@ function Live.read(character: Model): (Mover.Settings?, string, Controller, numb
 	return s :: any, root.CollisionGroup, controller, standing
 end
 
+-- The numbers a run watches for a change (M2b design, section 5: "changed"): the Humanoid's own, its scale
+-- values when it has them, and the gravity. Raw, not the mover built from them.
+local SCALES = { "BodyHeightScale", "BodyWidthScale", "BodyDepthScale", "HeadScale" }
+function Live.raw(humanoid: Humanoid): { [string]: any }
+	local out: { [string]: any } = {
+		WalkSpeed = humanoid.WalkSpeed,
+		JumpPower = humanoid.JumpPower,
+		JumpHeight = humanoid.JumpHeight,
+		UseJumpPower = humanoid.UseJumpPower,
+		HipHeight = humanoid.HipHeight,
+		Gravity = workspace.Gravity,
+	}
+	for _, name in SCALES do
+		local value = humanoid:FindFirstChild(name)
+		if value and value:IsA("NumberValue") then
+			out[name] = value.Value
+		end
+	end
+	return out
+end
+
+-- What a run watches on the character while it drives (M2b): which parts it touches and since when (a hazard is
+-- learned from a touch that began just before health dropped), the Humanoid states seen (cleared by the host),
+-- and the root's highest point since it last stood (a fall from higher than the jump is fall damage).
+export type Watch = {
+	touches: { { part: BasePart, since: number } },
+	states: { [Enum.HumanoidStateType]: boolean },
+	top: number,
+	stop: () -> (),
+}
+function Live.watch(character: Model, humanoid: Humanoid): Watch
+	local RunService = game:GetService("RunService")
+	local root = character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	local w: Watch = { touches = {}, states = {}, top = if root then root.Position.Y else 0, stop = function() end }
+	local count: { [BasePart]: number } = {}
+	local conns: { RBXScriptConnection } = {}
+	local function touched(other: BasePart)
+		if other:IsDescendantOf(character) then
+			return
+		end
+		local n = count[other] or 0
+		count[other] = n + 1
+		if n == 0 then
+			table.insert(w.touches, { part = other, since = os.clock() })
+		end
+	end
+	local function ended(other: BasePart)
+		local n = count[other]
+		if n == nil then
+			return
+		end
+		if n <= 1 then
+			count[other] = nil
+			for i, t in w.touches do
+				if t.part == other then
+					table.remove(w.touches, i)
+					break
+				end
+			end
+		else
+			count[other] = n - 1
+		end
+	end
+	for _, part in character:GetDescendants() do
+		if part:IsA("BasePart") then
+			table.insert(conns, part.Touched:Connect(touched))
+			table.insert(conns, part.TouchEnded:Connect(ended))
+		end
+	end
+	table.insert(conns, humanoid.StateChanged:Connect(function(_, new: Enum.HumanoidStateType)
+		w.states[new] = true
+	end))
+	table.insert(conns, RunService.Heartbeat:Connect(function()
+		if root and root.Parent ~= nil then
+			local y = root.Position.Y
+			w.top = if humanoid.FloorMaterial ~= Enum.Material.Air then y else math.max(w.top, y)
+		end
+	end))
+	w.stop = function()
+		for _, c in conns do
+			c:Disconnect()
+		end
+		table.clear(conns)
+	end
+	return w
+end
+
 return Live
 ]],
     ["Report"] = [[
