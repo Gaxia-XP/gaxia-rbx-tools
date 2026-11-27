@@ -6,6 +6,8 @@
 -- A jump, drop or climb is known by the two floors it joins and its kind; a walk or a swim (or a move whose
 -- floors have no ref) by its spot, within NEAR studs. A move that has failed TRIES times is left out of the next
 -- plans (Run.avoid) when it has its floors, and ends the run when it hasn't (a walk can't be left out).
+local Route = require("../pathfinder/Route")
+
 local Run = {}
 
 Run.CAPS = { plans = 8, deaths = 3, tries = 3 }
@@ -13,6 +15,7 @@ Run.WINDOW = 0.3 -- seconds: a touch that began this long before health dropped 
 Run.NEAR = 2 -- studs: two walks (or refless moves) that failed this close are one
 
 export type Key = { kind: string, from: any?, to: any?, at: vector }
+export type Cause = "touch" | "fall" | "none"
 export type Verdict = { act: "plan" | "next" | "respawn" | "end", reason: string?, detail: string? }
 export type Fields = {
 	deaths: { { at: { number }, part: string?, move: string? } },
@@ -79,7 +82,7 @@ function Run.new(goals: number, name: ((any) -> string)?): Run
 end
 
 -- The key of the segment a drive ended on, at the spot it ended.
-function Run.keyOf(seg: { kind: string, fromRef: any?, toRef: any? }, at: vector): Key
+function Run.keyOf(seg: Route.Segment, at: vector): Key
 	return { kind = seg.kind, from = seg.fromRef, to = seg.toRef, at = at }
 end
 
@@ -165,7 +168,7 @@ function Run.changed(r: Run, what: { string }): Verdict
 end
 
 -- The character died: on `key` (when it was on a move), at `at`, blamed on `parts` (Run.blame).
-function Run.died(r: Run, key: Key?, at: vector, parts: { any }, cause: "touch" | "fall" | "none", fall: number): Verdict
+function Run.died(r: Run, key: Key?, at: vector, parts: { any }, cause: Cause, fall: number): Verdict
 	if key then
 		local t = entry(r, key)
 		t.n += 1
@@ -198,7 +201,7 @@ function Run.respawned(r: Run, ok: boolean): Verdict
 end
 
 -- Health dropped and the body lives: the drive goes on, the parts are learned.
-function Run.hurt(r: Run, parts: { any }, cause: "touch" | "fall" | "none", fall: number)
+function Run.hurt(r: Run, parts: { any }, cause: Cause, fall: number)
 	if cause == "touch" then
 		learn(r, parts, "hurt")
 	elseif cause == "fall" then
@@ -208,19 +211,21 @@ function Run.hurt(r: Run, parts: { any }, cause: "touch" | "fall" | "none", fall
 	end
 end
 
--- Who is to blame for health lost `now`: the parts whose touch began in the last WINDOW seconds; nothing when the
+-- Who is to blame for health lost at `now`: the parts whose touch began in the WINDOW seconds before it (not after:
+-- a dead body falls apart onto the floor); nothing when the
 -- body came down from higher than its own jump (fall damage), or when no touch began then.
-function Run.blame(touches: { { part: any, since: number } }, now: number, fall: number, rise: number): ({ any }, "touch" | "fall" | "none")
+function Run.blame(touches: { { part: any, since: number } }, now: number, fall: number, rise: number): ({ any }, Cause)
 	if fall > rise then
 		return {}, "fall"
 	end
 	local parts: { any } = {}
 	for _, t in touches do
-		if t.since >= now - Run.WINDOW and not table.find(parts, t.part) then
+		if t.since >= now - Run.WINDOW and t.since <= now and not table.find(parts, t.part) then
 			table.insert(parts, t.part)
 		end
 	end
-	return parts, if #parts > 0 then "touch" else "none"
+	local cause: Cause = if #parts > 0 then "touch" else "none"
+	return parts, cause
 end
 
 -- The watched numbers that differ, as "WalkSpeed 16 -> 24", in a fixed order.

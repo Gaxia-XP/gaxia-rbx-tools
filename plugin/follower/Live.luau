@@ -91,28 +91,44 @@ function Live.raw(humanoid: Humanoid): { [string]: any }
 end
 
 -- What a run watches on the character while it drives (M2b): which parts it touches and since when (a hazard is
--- learned from a touch that began just before health dropped), the Humanoid states seen (cleared by the host),
--- and the root's highest point since it last stood (a fall from higher than the jump is fall damage).
+-- learned from a touch that began just before health dropped; a touch that ended is kept a while, because a
+-- death breaks the body apart and its touches end before the host looks), the Humanoid states seen (cleared by
+-- the host), the root's highest point since it last stood, and when health last dropped with how far the body
+-- had fallen then (a fall from higher than the jump is fall damage).
+export type Touch = { part: BasePart, since: number, ended: number? }
 export type Watch = {
-	touches: { { part: BasePart, since: number } },
+	touches: { Touch },
 	states: { [Enum.HumanoidStateType]: boolean },
 	top: number,
+	hurtAt: number,
+	hurtFall: number,
 	stop: () -> (),
 }
+local KEEP = 2 -- seconds a touch that ended is kept
+local LANDED = 0.5 -- seconds a landing's fall height still counts for a health drop
 function Live.watch(character: Model, humanoid: Humanoid): Watch
 	local RunService = game:GetService("RunService")
 	local root = character:FindFirstChild("HumanoidRootPart") :: BasePart?
-	local w: Watch = { touches = {}, states = {}, top = if root then root.Position.Y else 0, stop = function() end }
+	local w: Watch = { touches = {}, states = {}, top = if root then root.Position.Y else 0, hurtAt = -math.huge, hurtFall = 0, stop = function() end }
+	local air = false
+	local drop, dropAt = 0, -math.huge -- the last fall's height and when it landed
 	local count: { [BasePart]: number } = {}
 	local conns: { RBXScriptConnection } = {}
 	local function touched(other: BasePart)
 		if other:IsDescendantOf(character) then
 			return
 		end
+		local now = os.clock()
+		for i = #w.touches, 1, -1 do
+			local t = w.touches[i]
+			if t.ended and now - t.ended > KEEP then
+				table.remove(w.touches, i)
+			end
+		end
 		local n = count[other] or 0
 		count[other] = n + 1
 		if n == 0 then
-			table.insert(w.touches, { part = other, since = os.clock() })
+			table.insert(w.touches, { part = other, since = now })
 		end
 	end
 	local function ended(other: BasePart)
@@ -122,10 +138,9 @@ function Live.watch(character: Model, humanoid: Humanoid): Watch
 		end
 		if n <= 1 then
 			count[other] = nil
-			for i, t in w.touches do
-				if t.part == other then
-					table.remove(w.touches, i)
-					break
+			for _, t in w.touches do
+				if t.part == other and t.ended == nil then
+					t.ended = os.clock()
 				end
 			end
 		else
@@ -141,10 +156,25 @@ function Live.watch(character: Model, humanoid: Humanoid): Watch
 	table.insert(conns, humanoid.StateChanged:Connect(function(_, new: Enum.HumanoidStateType)
 		w.states[new] = true
 	end))
+	local health = humanoid.Health
+	table.insert(conns, humanoid.HealthChanged:Connect(function(h: number)
+		if h < health - 0.01 then
+			local now = os.clock()
+			local y = if root then root.Position.Y else w.top
+			w.hurtAt = now
+			w.hurtFall = if now - dropAt < LANDED then drop else math.max(0, w.top - y)
+		end
+		health = h
+	end))
 	table.insert(conns, RunService.Heartbeat:Connect(function()
 		if root and root.Parent ~= nil then
 			local y = root.Position.Y
-			w.top = if humanoid.FloorMaterial ~= Enum.Material.Air then y else math.max(w.top, y)
+			local standing = humanoid.FloorMaterial ~= Enum.Material.Air
+			if standing and air then
+				drop, dropAt = w.top - y, os.clock()
+			end
+			air = not standing
+			w.top = if standing then y else math.max(w.top, y)
 		end
 	end))
 	w.stop = function()
