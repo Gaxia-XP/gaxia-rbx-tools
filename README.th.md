@@ -406,7 +406,7 @@
 - **เสียง/VFX**: ตรวจ sound id ก่อนใช้, mix ด้วย SoundGroup, VFX preset 16 แบบ + template ให้ script ใช้
 - **โลก**: สร้าง instance แบบซ้อนกันในคำสั่งเดียว, แปลงค่าอัตโนมัติ (hex สี, UDim2, CFrame, sequence, enum), align/drop/pivot, CSG, weld, scatter, สร้าง terrain ด้วย noise, preset แสง/บรรยากาศ
 - ทีม subagent เพิ่ม `roblox-animator` และ `roblox-fx` และมี skill ประจำแต่ละสายงาน (`ui-design`, `modeling`, `animation`, `audio-vfx`, `building`, `scripting`)
-- **กฎการเขียนโค้ด** สำหรับโค้ดที่ agent เขียนลงเกม: มี type และ doc comment ครบ (Studio เติมคำให้อัตโนมัติ), เน้น performance ก่อนความสวย (`const`, จอง table พอดีขนาด, ใช้ pool แทนการ clone ทุกครั้ง, `buffer`, Parallel Luau, วัดผลก่อนและหลัง), ใช้ Gaxia packages ถ้าเกมมี และ agent จะเสนอ refactor โค้ดเดิมของคุณแทนการแก้เอง
+- **กฎการเขียนโค้ด** สำหรับโค้ดที่ agent เขียนลงเกม: มี type และ doc comment ครบ (Studio เติมคำให้อัตโนมัติ), เน้น performance ก่อนความสวย (`const`, จอง table พอดีขนาด, ใช้ pool แทนการ clone ทุกครั้ง, `buffer`, Parallel Luau, วัดผลก่อนและหลัง), ใช้ Gaxia packages ในทุกเกม (roblox-mcp ฝัง Gaxia packages มาให้ และ `script install_gaxia` ติดตั้งลงเกมให้) และ agent จะเสนอ refactor โค้ดเดิมของคุณแทนการแก้เอง
 - ต้องติดตั้ง Studio plugin ใหม่ (`/roblox-mcp:setup` หรือ `.\sync-plugin.ps1`) — `studio status` จะเตือนถ้า plugin เก่ากว่า server
 
 ### v6.2.0 — Claude Code plugin
@@ -451,7 +451,7 @@ You → Orchestrator (Claude Code) → ตกลงดีไซน์กับ�
 | `build` | `align` · `drop` · `pivot` · `group` · `csg` · `weld` · `collision` · `voxels` · `scatter` · `texture` · `lint` |
 | `terrain` | `fill` · `replace` · `clear` · `generate` |
 | `environment` | `apply` · `inspect` |
-| `script` | `write` · `edit` · `revert` · `check` · `lint` · `run` |
+| `script` | `write` · `edit` · `revert` · `check` · `lint` · `install_gaxia` · `run` |
 | `ui` | `build` · `style` · `theme` · `lint` · `inspect` |
 | `animation` | `rig` · `joints` · `create` · `preview` · `stop` · `info` · `publish` |
 | `vfx` | `create` · `emit` · `presets` |

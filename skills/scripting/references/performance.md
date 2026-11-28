@@ -6,12 +6,12 @@ Patterns behind the code rules in the scripting skill (§3.2). Each one is a com
 
 Measure before optimizing anything non-trivial, and after, with the same test.
 
-- **Micro-benchmarks** (pure Luau), with Gaxia when the place has it:
+- **Micro-benchmarks** (pure Luau), with Gaxia (`script install_gaxia` puts it in the place):
 
   ```luau
   --!strict
   const ReplicatedStorage = game:GetService("ReplicatedStorage")
-  const Gaxia = require(ReplicatedStorage.Gaxia_Packages.init)
+  const Gaxia = require(ReplicatedStorage.__GaxPkgs)
 
   const COUNT = 10_000
   const result = Gaxia.Bench.Compare({
@@ -110,7 +110,7 @@ Instances that are created and destroyed often (projectiles, hit effects, damage
 ```luau
 --!strict
 const ReplicatedStorage = game:GetService("ReplicatedStorage")
-const Gaxia = require(ReplicatedStorage.Gaxia_Packages.init)
+const Gaxia = require(ReplicatedStorage.__GaxPkgs)
 
 const PARKED = CFrame.new(0, 10_000, 0) -- far above the map; parts wait here between uses
 const bulletTemplate = ReplicatedStorage.Templates.Bullet :: BasePart
@@ -292,7 +292,7 @@ The dispatcher splits the NPCs into one batch per worker and sends each batch wi
 const Players = game:GetService("Players")
 const ReplicatedStorage = game:GetService("ReplicatedStorage")
 const RunService = game:GetService("RunService")
-const Gaxia = require(ReplicatedStorage.Gaxia_Packages.init)
+const Gaxia = require(ReplicatedStorage.__GaxPkgs)
 
 -- Weak keys: an entry disappears once its character is gone.
 const lastHitAt: { [Model]: number } = setmetatable({}, { __mode = "k" }) :: any

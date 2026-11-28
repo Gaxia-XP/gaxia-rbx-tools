@@ -69,6 +69,7 @@ const CASES = {
     revert: [{ path: "ServerScriptService.Main", to_hash: "811c9dc5" }, "plugin:script_revert"],
     check: [{ source: "print(1)" }, "plugin:script_check"],
     lint: [{}, "local:script_lint"],
+    install_gaxia: [{}, "local:gaxia_install"],
     run: [{ code: "return 1" }, "plugin:run_luau"],
   },
   ui: {
@@ -219,6 +220,7 @@ test("incomplete calls fail fast with the missing parameter", () => {
     ["script", { action: "lint", scope: "Workspace", paths: ["ServerScriptService"] }, /scope or paths, not both/],
     ["script", { action: "lint", min_severity: "critical" }, /min_severity must be low, medium or high/],
     ["script", { action: "lint", max_issues: 0 }, /max_issues must be a whole number/],
+    ["script", { action: "install_gaxia", force: "yes" }, /install_gaxia: force must be true or false/],
     ["ui", { action: "build" }, /missing `tree`/],
     ["ui", { action: "export" }, /missing `path`/],
     ["animation", { action: "rig", kind: "custom" }, /`root` and `joints`/],

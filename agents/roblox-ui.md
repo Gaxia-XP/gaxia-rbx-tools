@@ -7,6 +7,7 @@ skills:
   - ui-kit
   - ui-design
   - scripting
+  - gaxia-packages
   - asset-vetting
 ---
 

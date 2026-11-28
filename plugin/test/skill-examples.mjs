@@ -5,7 +5,7 @@
 //   node plugin/test/skill-examples.mjs --defs <globalTypes.PluginSecurity.d.luau>
 //
 // Needs `luau-compile` and `luau-lsp` on PATH (or LUAU_COMPILE / LUAU_LSP).
-// Examples refer to place-specific children (ReplicatedStorage.Gaxia_Packages,
+// Examples refer to place-specific children (ReplicatedStorage.__GaxPkgs,
 // workspace.Map, ...) that Studio's type checker knows from the live place but
 // luau-lsp can't see without a sourcemap; those two diagnostics are ignored.
 // skillExamples() is the same corpus for other checks (server/test/script-guard.test.mjs).
@@ -18,7 +18,7 @@ import { fileURLToPath } from "node:url";
 const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
 const PLACE_CHILD = /Key '[^']+' not found in (external type|class) '(Workspace|ReplicatedStorage|ServerStorage|ServerScriptService|StarterGui|StarterPlayer|StarterPlayerScripts|Folder|Model|Instance|Actor|Tool|Script|LocalScript|ModuleScript|Terrain)'/;
-const PLACE_REQUIRE = /Unknown require: game\/(ReplicatedStorage|ServerStorage)\/Gaxia_Packages/;
+const PLACE_REQUIRE = /Unknown require: game\/(ReplicatedStorage|ServerStorage)\/__GaxPkgs/;
 
 function skillFiles(dir) {
   const out = [];

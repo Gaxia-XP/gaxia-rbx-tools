@@ -7,6 +7,7 @@ skills:
   - animation
   - audio-vfx
   - scripting
+  - gaxia-packages
   - asset-vetting
 ---
 
