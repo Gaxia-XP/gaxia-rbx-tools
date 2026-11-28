@@ -95,6 +95,13 @@ jobs:
       - name: Type check (no new diagnostics)
         run: node plugin/test/typecheck.mjs --defs "${{ runner.temp }}/globalTypes.d.luau"
 
+      # script typecheck (server/lib/luau-typecheck.mjs) against the real luau-lsp.
+      - name: script typecheck with luau-lsp
+        env:
+          LUAU_LSP: ${{ runner.temp }}/bin/luau-lsp
+          LUAU_DEFS: ${{ runner.temp }}/globalTypes.d.luau
+        run: node --test server/test/luau-typecheck.test.mjs
+
       # The Luau examples in skills/ are what agents copy into games.
       - name: Skill examples (compile + strict type check)
         run: node plugin/test/skill-examples.mjs --defs "${{ runner.temp }}/globalTypes.d.luau"

@@ -21597,11 +21597,37 @@ local function siblingOrdinal(inst: Instance): number?
     return if n > 1 then at else nil
 end
 
--- One node: {i, class, path} for a remote; a script adds run_context, enabled,
--- runs, script_id (MCP_ScriptId), ordinal and source, or source_unreadable;
--- source_truncated and invalid_utf8 mark what the cap cut or escaped.
+-- The path with each name that holds a dot or a bracket written as ["name"],
+-- so the server can split it (GetFullName joins names with dots); nil when no
+-- name needs it.
+local function bracketPath(inst: Instance): string?
+    local parts: { string } = {}
+    local needs = false
+    local cur: Instance? = inst
+    while cur and cur ~= game do
+        local name = cur.Name
+        -- split, not a pattern: the vetting section holds no patterns (plugin-contract test)
+        if #string.split(name, ".") > 1 or #string.split(name, "[") > 1 or #string.split(name, "]") > 1 then
+            needs = true
+            table.insert(parts, 1, '["' .. name .. '"]')
+        else
+            table.insert(parts, 1, "." .. name)
+        end
+        cur = cur.Parent
+    end
+    if not needs then
+        return nil
+    end
+    local p = table.concat(parts)
+    return (vetEscape(if string.sub(p, 1, 1) == "." then string.sub(p, 2) else p))
+end
+
+-- One node: {i, class, path} for a remote, plus epath (bracketPath) when a
+-- name holds a dot; a script adds run_context, enabled, runs, script_id
+-- (MCP_ScriptId), ordinal and source, or source_unreadable; source_truncated
+-- and invalid_utf8 mark what the cap cut or escaped.
 local function lintNode(inst: Instance, i: number): any
-    local node: any = { i = i, class = inst.ClassName, path = vetPath(inst) }
+    local node: any = { i = i, class = inst.ClassName, path = vetPath(inst), epath = bracketPath(inst) }
     if not inst:IsA("LuaSourceContainer") then
         return node
     end

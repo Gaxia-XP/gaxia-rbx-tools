@@ -768,6 +768,12 @@ function outputLures(lines, where) {
   return out;
 }
 
+/** script typecheck: luau-lsp quotes the scripts' identifiers and string literals in its messages; untrusted when one is a lure. */
+export function typecheckEnvelope(r) {
+  if (!isObj(r) || !Array.isArray(r.errors)) return r;
+  return envelope(r, false, unique(r.errors.flatMap((e, i) => (isObj(e) && given(e.message) ? textLures(e.message, { path: e.path, field: `errors[${i}].message`, line: e.line }) : []))));
+}
+
 /** playtest console: lures only; untrusted when one hits, since Output has no provenance. */
 export function consoleEnvelope(r) {
   if (!Array.isArray(r.messages)) return r;

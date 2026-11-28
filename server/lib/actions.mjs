@@ -343,6 +343,12 @@ function script(a) {
       if (bad) return { kind: "error", error: `script lint: ${bad}` };
       return local("script_lint", clean({ rules: a.rules, scope: a.scope, paths: a.paths, min_severity: a.min_severity, max_issues: a.max_issues }));
     }
+    case "typecheck": {
+      const bad = lintArgError({ scope: a.scope, paths: a.paths, max_issues: a.max_issues });
+      if (bad) return { kind: "error", error: `script typecheck: ${bad}` };
+      if (a.install !== undefined && typeof a.install !== "boolean") return { kind: "error", error: "script typecheck: install must be true or false" };
+      return local("script_typecheck", clean({ scope: a.scope, paths: a.paths, max_issues: a.max_issues, install: a.install }));
+    }
     case "run":
       if (!has(a.code)) return missing("script", "run", "`code`");
       return plugin("run_luau", { code: a.code });

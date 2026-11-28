@@ -4606,13 +4606,12 @@ const OUTDATED = "The Studio plugin predates script lint's feed (asset_collect s
 const OLD_PLUGIN = /^(?:path is required|path not found|unknown command)/;
 
 /**
- * script lint {rules?, scope?, paths?, min_severity?, max_issues?}. deps:
- * send(command, payload, timeoutMs) to one pinned Studio; lintMs (tests) for
- * the worker's budget; maxPages (tests).
+ * Every page of the scripts feed (asset_collect scripts_only) under `roots`
+ * (null: the plugin's default services), up to maxPages. Returns
+ * {nodes, missing: Set, truncated, total}, or {error, hint?, note?} with
+ * errors prefixed by `label` (the action, e.g. "script lint").
  */
-export async function runScriptLint(a, { send, lintMs, maxPages = MAX_PAGES }) {
-  const rules = Array.isArray(a.rules) && a.rules.length ? a.rules : SHIPPED_FAMILIES;
-  const roots = Array.isArray(a.paths) && a.paths.length ? a.paths : typeof a.scope === "string" && a.scope ? [a.scope] : null;
+export async function collectScriptFeed({ roots, send, maxPages = MAX_PAGES, label }) {
   const nodes = [];
   const missing = new Set();
   let next = null;
@@ -4629,11 +4628,11 @@ export async function runScriptLint(a, { send, lintMs, maxPages = MAX_PAGES }) {
     pages++;
     if (!r || typeof r !== "object" || r.error || !Array.isArray(r.nodes) || r.scripts_only !== true) {
       const why = r && typeof r === "object" && r.error ? String(r.error) : "Studio returned no script data";
-      const out = { error: `script lint: ${why}` };
+      const out = { error: `${label}: ${why}` };
       // an older plugin reads the feed as a plain collect: it asks for a path, or answers without scripts_only
       if (OLD_PLUGIN.test(why) || (r && typeof r === "object" && !r.error && r.scripts_only !== true)) out.hint = OUTDATED;
       else if (r && typeof r === "object" && typeof r.hint === "string") out.hint = r.hint;
-      if (pages > 1) out.note = `the scan failed on page ${pages}; nothing was linted`;
+      if (pages > 1) out.note = `the scan failed on page ${pages}; nothing was ${label === "script lint" ? "linted" : "checked"}`;
       return out;
     }
     nodes.push(...r.nodes);
@@ -4642,6 +4641,20 @@ export async function runScriptLint(a, { send, lintMs, maxPages = MAX_PAGES }) {
     if (!r.cursor) break;
     next = { cursor: r.cursor, mark: r.mark };
   }
+  return { nodes, missing, truncated, total };
+}
+
+/**
+ * script lint {rules?, scope?, paths?, min_severity?, max_issues?}. deps:
+ * send(command, payload, timeoutMs) to one pinned Studio; lintMs (tests) for
+ * the worker's budget; maxPages (tests).
+ */
+export async function runScriptLint(a, { send, lintMs, maxPages = MAX_PAGES }) {
+  const rules = Array.isArray(a.rules) && a.rules.length ? a.rules : SHIPPED_FAMILIES;
+  const roots = Array.isArray(a.paths) && a.paths.length ? a.paths : typeof a.scope === "string" && a.scope ? [a.scope] : null;
+  const feed = await collectScriptFeed({ roots, send, maxPages, label: "script lint" });
+  if (feed.error) return feed;
+  const { nodes, missing, truncated, total } = feed;
   if (roots && missing.size >= roots.length) return { error: `script lint: not found: ${[...missing].slice(0, LIST_CAP).join(", ")}` };
   // a scoped or stopped scan isn't the whole place: the receipt rules don't call a product unhandled then
   const opts = { rules, min_severity: a.min_severity, max_issues: a.max_issues, partial: roots !== null || truncated };
