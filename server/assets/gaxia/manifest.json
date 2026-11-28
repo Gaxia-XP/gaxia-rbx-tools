@@ -1,9 +1,9 @@
 {
   "name": "Gaxia Packages",
   "version": "1.0.0",
-  "commit": "b523845b25bb74c0134319d941f19e9aa6907bb1",
-  "ref": "feat/gaxpkgs-rename",
-  "bundle": "1.0.0+b523845",
+  "commit": "bffd6c066a13ca01674bfb14fc84fc3b321e97f5",
+  "ref": "master",
+  "bundle": "1.0.0+bffd6c0",
   "sha256": "ae80746058b639e461a48a2125a8397485a1c4058dfcd6a1199b59a82f17e65d",
   "bytes": 626321,
   "roots": {
