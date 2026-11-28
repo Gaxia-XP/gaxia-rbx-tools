@@ -253,7 +253,7 @@ test("typecheck maps errors to paths, skips unreadable scripts and passes the so
     const studio = fakeStudio(NODES, { per: 2 });
     const r = await runScriptTypecheck({}, { send: studio.send, env: {}, root, runImpl: lsp });
     assert.equal(studio.calls.length, 2, "both pages read");
-    assert.equal(studio.calls[0].payload.roots, undefined, "the plugin's default roots");
+    assert.ok(studio.calls[0].payload.roots.includes("ServerScriptService") && studio.calls[0].payload.roots.includes("TestService"), "the default services and TestService");
     assert.deepEqual(r.errors, [{ path: "ServerScriptService.Main", line: 2, column: 19, kind: "TypeError", message: "Type 'string' could not be converted into 'number'" }]);
     assert.deepEqual(r.summary, { scripts: 3, errors: 1, scripts_with_errors: 1, skipped: 1, truncated: false });
     assert.deepEqual(r.skipped, ["ServerStorage.Huge"]);

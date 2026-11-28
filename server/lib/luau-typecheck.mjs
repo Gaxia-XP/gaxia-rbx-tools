@@ -391,11 +391,12 @@ export async function checkNodes(nodes, { bin, defs, runImpl = runProcess, timeo
 
 // ── the action ───────────────────────────────────────────────────────────────
 
-// The plugin's default roots (LINT_ROOTS in RobloxMCP.lua): a scoped check still
-// reads them all, so requires out of the scope resolve.
+// The plugin's default roots (LINT_ROOTS in RobloxMCP.lua) plus TestService,
+// where TestService runner tests (_Test scripts) live. Every check reads them
+// all, a scoped one too, so requires out of the scope resolve.
 const DEFAULT_ROOTS = [
   "Workspace", "ReplicatedStorage", "ServerScriptService", "ServerStorage", "StarterGui", "StarterPack", "StarterPlayer",
-  "Lighting", "SoundService", "ReplicatedFirst", "Teams", "Chat", "TextChatService",
+  "Lighting", "SoundService", "ReplicatedFirst", "Teams", "Chat", "TextChatService", "TestService",
 ];
 const MAX_ISSUES = 200;
 const LIST_CAP = 200;
@@ -474,7 +475,7 @@ export async function runScriptTypecheck(a, deps) {
   }
 
   const scope = Array.isArray(a.paths) && a.paths.length ? a.paths : typeof a.scope === "string" && a.scope ? [a.scope] : null;
-  const roots = scope ? [...DEFAULT_ROOTS, ...scope.filter((p) => !DEFAULT_ROOTS.includes(p))] : null;
+  const roots = scope ? [...DEFAULT_ROOTS, ...scope.filter((p) => !DEFAULT_ROOTS.includes(p))] : DEFAULT_ROOTS;
   const feed = await collectScriptFeed({ roots, send, maxPages, label: "script typecheck" });
   if (feed.error) return feed;
   const notFound = scope ? scope.filter((p) => feed.missing.has(p)) : [];
