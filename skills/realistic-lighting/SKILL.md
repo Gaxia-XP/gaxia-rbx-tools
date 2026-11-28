@@ -29,10 +29,15 @@ These are values and rules from a survival-forest prototype (dense conifers, a t
   | 17.2 | (70,62,58) |
 
   Day exposure is about 0.
-- **Night:**
-  - Use a lighter blue ambient: (24,30,46) for Ambient and (44,54,78) for OutdoorAmbient.
-  - Set contrast to 0.08.
-  - A darker night reads as a black screen.
+- **Night (survival-horror, owner-approved):**
+  - The distance must go **black**: Ambient (3,4,6), OutdoorAmbient (5,6,10), moon Brightness 0.15, Exposure -0.1, Atmosphere Color (8,10,14), Decay (4,5,8), Density about 0.5, Haze 1.5. Only stars stay visible.
+  - A "moonlit silhouettes" night (moon 0.8, a blue haze of 100,120,160 so the trees stand out against the sky) was rejected: "looking far away must be dark".
+  - A night that is never dark (Ambient 24,30,46) suits casual games only.
+  - Light then comes only from fires and hand lights. Give them real falloff:
+    - lighter: PointLight Range about 7, Brightness 1;
+    - campfire: Range about 20, Brightness 2.5.
+    - Range 12 on a lighter and Range 32 on a campfire lit "further and wider than real" (rejected).
+  - Keep lit fog low at night (fog strength about 0.15). Camera-locked fog Beams with LightInfluence 1 catch a hand light and glow orange across the whole view.
 - **`ColorShift_Top`** = 35% of the grade tint: warm by day, blue at night.
 
 ## Shade under a canopy
@@ -66,5 +71,7 @@ These are values and rules from a survival-forest prototype (dense conifers, a t
 | Canopy shade near-black | Low EnvironmentDiffuseScale, dark floor | 0.55, and a neutral terrain colour |
 | Night clouds gone | Dark CloudColor | About (140,150,175) |
 | Sky too cheerful | Cover below 0.6 | About 0.65 |
+| Night distance still visible | Lit blue haze, moon too bright | Near-black atmosphere, moon 0.15 |
+| Hand light glows over the whole view | Lit fog beams near the camera, or Range too big | Low night fog; Range about 7 |
 | Edit screenshot doesn't match Play | The controller doesn't run in Edit | Apply the key values, then restore them |
 | Config edits ignored in `script run` | Cached require | Require a `:Clone()` |
