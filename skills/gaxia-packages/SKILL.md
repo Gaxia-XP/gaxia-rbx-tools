@@ -23,7 +23,7 @@ AntiCheat starts in observe mode (it reports, never kicks) until the game turns 
 
 Read `AGENTS.md` (this skill's base directory) before the first script: its rules apply to every script that uses Gaxia, and its table maps each task to a playbook. In short:
 
-- Require lines, exactly: `require(ReplicatedStorage.__GaxPkgs)` on any side and `require(ServerStorage.__GaxPkgs_Server)` on the server. Never `.init`, never `:: any`.
+- Require lines, exactly: `const Gaxia = require(game:GetService("ReplicatedStorage").__GaxPkgs)` on any side and `const GaxiaServer = require(game:GetService("ServerStorage").__GaxPkgs_Server)` on the server (or the same through a `const ReplicatedStorage = game:GetService("ReplicatedStorage")` alias declared above). Never `.init`, never `:: any`.
 - Use only names listed in `playbooks/api/INDEX.md` (types and defaults on `playbooks/api/<Package>.md`); a name that isn't there does not exist.
 - Game code goes outside `__GaxPkgs` and `__GaxPkgs_Server`; settings go where `playbooks/game/config-and-flags.md` says.
 - Player data through `GaxiaServer.Data`, Robux through `Monetization`, teleports through `GaxiaServer.Player.Teleport`, per-player cleanup in a `Trove`.

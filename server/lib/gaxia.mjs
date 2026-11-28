@@ -51,8 +51,10 @@ export async function runGaxiaInstall(a, { send, readBundle = readGaxiaBundle })
         legacy: status.legacy,
       };
     }
-    if (status.bundle === manifest.bundle) return { ok: true, status: "up_to_date", ...describe(manifest) };
-    return {
+    // Up to date only when all four roots are there with this stamp (`complete`); this bundle
+    // with a root missing is repaired below without force, since it is the same version.
+    if (status.bundle === manifest.bundle && status.complete === true) return { ok: true, status: "up_to_date", ...describe(manifest) };
+    if (status.bundle !== manifest.bundle) return {
       ok: false,
       code: "GAXIA_PRESENT",
       error: `This place already has Gaxia packages (${status.bundle ?? "not installed by roblox-mcp"}); the bundled one is ${manifest.bundle}. Nothing was changed. Ask the user, then call again with force: true to replace them (changes made inside the Gaxia folders are lost).`,
@@ -65,7 +67,7 @@ export async function runGaxiaInstall(a, { send, readBundle = readGaxiaBundle })
   return {
     ...result,
     ...describe(manifest),
-    next: "Require it with require(ReplicatedStorage.__GaxPkgs) (any side) and require(ServerStorage.__GaxPkgs_Server) (server). The API and recipes: the gaxia-packages skill.",
+    next: 'Require it with require(game:GetService("ReplicatedStorage").__GaxPkgs) (any side) and require(game:GetService("ServerStorage").__GaxPkgs_Server) (server). The API and recipes: the gaxia-packages skill.',
     ...(result.replaced?.some((p) => /Gaxia_Packages/.test(p)) ? { migrate: "The old Gaxia_Packages roots were removed: change every require of Gaxia_Packages / Gaxia_Packages_Server in the game's scripts to __GaxPkgs / __GaxPkgs_Server (explore grep Gaxia_Packages)." } : {}),
   };
 }

@@ -15071,19 +15071,15 @@ do
         { name = "Gaxia_Packages_Server", parent = { "ServerStorage" } },
     }
 
-    local function gaxiaParent(spec: { string }, create: boolean): Instance?
+    -- The container a root lives in, or nil. Never creates one: StarterPlayerScripts
+    -- can't be made with Instance.new, so a place without it is reported instead.
+    local function gaxiaParent(spec: { string }): Instance?
         local inst: Instance? = game:GetService(spec[1] :: any)
         for i = 2, #spec do
             if not inst then
                 return nil
             end
-            local child = inst:FindFirstChild(spec[i])
-            if not child and create then
-                local made = Instance.new(spec[i] :: any)
-                made.Parent = inst
-                child = made
-            end
-            inst = child
+            inst = inst:FindFirstChild(spec[i])
         end
         return inst
     end
@@ -15091,28 +15087,41 @@ do
     local function gaxiaStatus()
         local roots: { [string]: any } = {}
         local found = false
+        local present = 0
         for _, root in GAXIA_ROOTS do
-            local parent = gaxiaParent(root.parent, false)
+            local parent = gaxiaParent(root.parent)
             local inst = parent and parent:FindFirstChild(root.name)
             if inst then
                 found = true
+                present += 1
             end
             roots[root.name] = if inst then { path = pathOf(inst), bundle = inst:GetAttribute("GaxiaBundle") } else false
         end
+        local main = roots.__GaxPkgs
+        local mainBundle = if main then main.bundle else nil
+        -- Complete: every root is there and carries the same bundle stamp as __GaxPkgs.
+        local complete = present == #GAXIA_ROOTS and mainBundle ~= nil
+        if complete then
+            for _, root in GAXIA_ROOTS do
+                if roots[root.name].bundle ~= mainBundle then
+                    complete = false
+                end
+            end
+        end
         local legacy = {}
         for _, root in GAXIA_LEGACY do
-            local parent = gaxiaParent(root.parent, false)
+            local parent = gaxiaParent(root.parent)
             local inst = parent and parent:FindFirstChild(root.name)
             if inst then
                 found = true
                 table.insert(legacy, pathOf(inst))
             end
         end
-        local main = roots.__GaxPkgs
         return {
             ok = true,
             installed = found,
-            bundle = if main then main.bundle else nil,
+            bundle = mainBundle,
+            complete = complete,
             roots = roots,
             legacy = if #legacy > 0 then legacy else nil,
         }
@@ -15128,7 +15137,9 @@ do
             return { error = "gaxia_install: needs `data` (base64 .rbxm) and `bundle`" }
         end
         local status = gaxiaStatus()
-        if status.installed and payload.force ~= true then
+        -- This bundle with a root missing or unstamped is repaired without force: it's the same version.
+        local repair = status.bundle == bundle and not status.legacy and not status.complete
+        if status.installed and payload.force ~= true and not repair then
             if status.bundle == bundle and not status.legacy then
                 return { ok = true, status = "up_to_date", bundle = bundle }
             end
@@ -15163,18 +15174,27 @@ do
         for _, inst in items do
             byName[inst.Name] = inst
         end
+        local parents: { [string]: Instance } = {}
         for _, root in GAXIA_ROOTS do
             local inst = byName[root.name]
             if not inst or not inst:IsA(root.class) then
                 return { error = "gaxia_install: the payload has no " .. root.class .. " " .. root.name .. " (rebuild it with tools/gaxia-payload/build.mjs)" }
             end
+            local parent = gaxiaParent(root.parent)
+            if not parent then
+                return {
+                    error = "gaxia_install: the place has no " .. table.concat(root.parent, ".")
+                        .. " for " .. root.name .. ". Nothing was changed; restore it (Studio's StarterPlayer always has one), then retry.",
+                }
+            end
+            parents[root.name] = parent
         end
 
         return withRecording("MCP install Gaxia " .. bundle, function()
             local installed = {}
             local replaced = {}
             for _, root in GAXIA_LEGACY do
-                local parent = gaxiaParent(root.parent, false)
+                local parent = gaxiaParent(root.parent)
                 local old = parent and parent:FindFirstChild(root.name)
                 if old then
                     table.insert(replaced, pathOf(old))
@@ -15182,7 +15202,7 @@ do
                 end
             end
             for _, root in GAXIA_ROOTS do
-                local parent = gaxiaParent(root.parent, true) :: Instance
+                local parent = parents[root.name]
                 for _, old in parent:GetChildren() do
                     if old.Name == root.name then
                         table.insert(replaced, pathOf(old))

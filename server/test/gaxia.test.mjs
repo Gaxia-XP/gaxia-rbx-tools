@@ -34,10 +34,18 @@ test("install_gaxia installs into a place without Gaxia", async () => {
 });
 
 test("install_gaxia ships nothing when the place is up to date", async () => {
-  const io = fakeStudio({ ok: true, installed: true, bundle: "1.0.0+abc1234", roots: {} });
+  const io = fakeStudio({ ok: true, installed: true, complete: true, bundle: "1.0.0+abc1234", roots: {} });
   const r = await runGaxiaInstall({}, io);
   assert.equal(r.status, "up_to_date");
   assert.deepEqual(io.sent.map((s) => s.command), ["gaxia_status"]);
+});
+
+test("install_gaxia repairs this bundle when a root is missing, without force", async () => {
+  const io = fakeStudio({ ok: true, installed: true, complete: false, bundle: "1.0.0+abc1234", roots: { Gaxia_ServerBootstrap: false } });
+  const r = await runGaxiaInstall({}, io);
+  assert.equal(r.ok, true);
+  assert.deepEqual(io.sent.map((s) => s.command), ["gaxia_status", "gaxia_install"]);
+  assert.equal(io.sent[1].payload.force, false);
 });
 
 test("install_gaxia refuses to replace another Gaxia unless forced", async () => {
