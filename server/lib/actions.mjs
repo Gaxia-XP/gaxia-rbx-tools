@@ -349,6 +349,11 @@ function script(a) {
       if (a.install !== undefined && typeof a.install !== "boolean") return { kind: "error", error: "script typecheck: install must be true or false" };
       return local("script_typecheck", clean({ scope: a.scope, paths: a.paths, max_issues: a.max_issues, install: a.install }));
     }
+    case "install_gaxia": {
+      const force = flag(a.force);
+      if (force === null) return { kind: "error", error: "script install_gaxia: force must be true or false." };
+      return local("gaxia_install", { force });
+    }
     case "run":
       if (!has(a.code)) return missing("script", "run", "`code`");
       return plugin("run_luau", { code: a.code });

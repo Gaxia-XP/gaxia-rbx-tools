@@ -157,7 +157,7 @@ return copies
   - the data schema: ProfileStore, with a version number and migrations;
   - the remote contract: name, payload, rate limit and server-side validation for each;
   - the tag and attribute contract;
-  - the libraries: ProfileStore, Signal, Promise, Trove, ZonePlus, Timer. Use Gaxia packages first when the place has `ReplicatedStorage.Gaxia_Packages`.
+  - the libraries: Gaxia packages (`script install_gaxia`; its `Data` wraps ProfileStore, and it bundles Signal, Promise, Trove and ZonePlus). Name the Gaxia package each system uses; another library only for a job Gaxia doesn't cover.
 - Animations that change gameplay (stun, slide, knockback, landing) are designed here, because their timing is gameplay.
 - **5.5 review:** a separate agent with a fresh context reviews the plan against the pillars, server authority, data safety, performance and the scripting skill's rules. Fix what it finds, then implement with `roblox-scripter`: one `playtest run` smoke test, `script lint`, then the owner plays the systems milestone.
 

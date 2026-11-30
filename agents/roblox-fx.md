@@ -6,6 +6,7 @@ skills:
   - studio-tools
   - audio-vfx
   - scripting
+  - gaxia-packages
   - asset-vetting
 ---
 

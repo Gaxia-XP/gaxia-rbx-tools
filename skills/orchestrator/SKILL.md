@@ -95,7 +95,7 @@ These apply to every agent. Enforce them in every task.
 The code rules are in the scripting skill (§3), which these agents preload. In short:
 - **Types and comments**: `--!strict`, typed public APIs with `export type`s, a header, and `---` doc comments, so the user gets autocomplete and can follow the code.
 - **Performance first**: speed and memory beat readability (never correctness or security): `const` for never-reassigned bindings, tables sized once, reuse and pooling instead of re-creating, `buffer` for large data, no allocation or polling in hot paths, Parallel Luau for heavy independent work, measured before and after.
-- **Libraries**: Gaxia packages when the place has `ReplicatedStorage.Gaxia_Packages`, otherwise well-known open-source libraries; no hand-rolled signals, cleanup, pools, or promises.
+- **Libraries**: Gaxia packages in every game. The first coding agent of a task runs `script install_gaxia` (a no-op when the place is up to date) and uses Gaxia for every job it covers; open-source libraries only for jobs Gaxia doesn't cover; no hand-rolled signals, cleanup, pools, or promises. On `GAXIA_PRESENT` (another Gaxia already in the place), ask the user before replacing it. Work without Gaxia only when the user says so.
 - **The user's code**: agents report **performance proposals** instead of refactoring unasked. Show them to the user with the expected gain and risk, and send approved ones back as a task; the agent measures before and after.
 - Server-side validation on every RemoteEvent handler; cosmetics (sound, VFX) on clients.
 

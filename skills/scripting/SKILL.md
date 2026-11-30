@@ -98,16 +98,16 @@ Hot code (per frame, per projectile, per player per tick, loops over many instan
 
 Patterns with code for each rule: `references/performance.md` (sized tables, reuse, pools, one update loop, time slicing, buffers, network packing, Parallel Luau, measuring).
 
-### 3.3 Libraries: Gaxia packages first
+### 3.3 Libraries: Gaxia packages, always
 
-Don't hand-roll what a maintained library already does.
+Gaxia packages are the library of every game roblox-mcp builds (the `gaxia-packages` skill has the rules, playbooks and API).
 
-- **Gaxia packages**, when the place has `ReplicatedStorage.Gaxia_Packages` (`explore find name=Gaxia_Packages`):
-  - `const Gaxia = require(ReplicatedStorage.Gaxia_Packages.init)` (any side); `const GaxiaServer = require(ServerStorage.Gaxia_Packages_Server.init)` (server).
-  - Shared: `Signal`, `Trove` / `Janitor` (cleanup), `Promise`, `Pool` (object pooling), `Scheduler` (`After`, `Every`, `Debounce`, `Throttle`), `Spring`, `Raycaster`, `Net`, `Serializer`, `Bench` (benchmarks), `Perf` (runtime monitor).
-  - Server: `Data` (player data), `Economy`, `Cooldown`, `VFX` (pooled effects), `SFX`, and more. Check the package before writing your own.
-- **Well-known open source** otherwise, when one fits the job: zones with **ZonePlus**, player data with **ProfileStore** (Gaxia bundles both), and the other libraries Gaxia bundles (sleitnick's Signal, Trove, Comm and Component; evaera's Promise). Pin the version you add, check its license allows the use, and read its code before the first Play: free models and packages have hidden backdoors in the past. Say in your report which library you added, its version, and where.
-- If a feature would be much simpler or faster with Gaxia and the place doesn't have it, propose installing it (in your report) rather than rewriting it.
+- **Install before the first script:** `script install_gaxia`. It changes nothing when the place already has the bundled version; on `GAXIA_PRESENT` use the Gaxia that is there (old places may still have it as `Gaxia_Packages`) and replace it only when the user says so.
+- **Require exactly:** `const Gaxia = require(game:GetService("ReplicatedStorage").__GaxPkgs)` (any side); `const GaxiaServer = require(game:GetService("ServerStorage").__GaxPkgs_Server)` (server), or the same through a `const ReplicatedStorage = game:GetService("ReplicatedStorage")` alias declared above. No `.init`, no `:: any`.
+- **Gaxia for every job it covers:** `Signal`, `Trove` / `Janitor` (cleanup), `Promise`, `Pool` (object pooling), `Scheduler` (`After`, `Every`, `Debounce`, `Throttle`), `Spring`, `Raycaster`, `Net` (remotes), `Serializer`, `Bench`, `Perf`; on the server `Data` (player data), `Economy`, `Cooldown`, `VFX` (pooled effects), `SFX`, `Monetization`, and the rest of `playbooks/api/INDEX.md`. Search the index before writing a helper; use only names it lists.
+- **No second library and no hand-rolled copy** of something Gaxia has: no other Signal, Promise, cleanup, pool, data store wrapper, or `ProcessReceipt`. Gaxia already bundles ZonePlus, ProfileStore and sleitnick's and evaera's libraries behind its own API.
+- **A job Gaxia doesn't cover:** a well-known open-source library. Pin the version you add, check its license allows the use, and read its code before the first Play: free models and packages have hidden backdoors in the past. Say in your report which library you added, its version, and where.
+- **Only when the user says not to use Gaxia** (or the project's own framework replaces it) do you write without it; say so in the report.
 
 ### 3.4 Improving the user's existing code
 
@@ -466,7 +466,7 @@ return `coins {before} -> {coins.Value}`
 - [ ] Scripts sit where they run; no `script write` warnings left.
 - [ ] §3.1: `--!strict`, typed public API with `export type`s, a header, and `---` doc comments on public functions.
 - [ ] §3.2: `const` for never-reassigned bindings; sized tables; no allocation, polling, or per-object connections in hot paths; cleanup for every connection and created instance.
-- [ ] §3.3: Gaxia packages (or a known library) used where they fit; any library you added is named in the report.
+- [ ] §3.3: `script install_gaxia` run; Gaxia used for every job it covers, with names from its API index; any other library you added is named in the report.
 - [ ] §3.4: performance proposals for the user's existing code are in the report, not applied unasked.
 - [ ] Remotes, tags, and attributes match the Contracts exactly.
 - [ ] Every server handler validates types, ranges, state, and rate.

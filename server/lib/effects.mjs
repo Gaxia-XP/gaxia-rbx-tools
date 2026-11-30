@@ -262,6 +262,13 @@ const EFFECTS = {
   script_revert: write(pathArg),
   script_check: READ,
   run_luau: { effect: "write", code: true },
+  gaxia_status: READ,
+  // A forced install also removes pre-rename roots (Gaxia_Packages, Gaxia_Packages_Server).
+  gaxia_install: write((p) => [
+    "ReplicatedStorage.__GaxPkgs", "ServerStorage.__GaxPkgs_Server",
+    "ServerScriptService.Gaxia_ServerBootstrap", "StarterPlayer.StarterPlayerScripts.Gaxia_ClientBootstrap",
+    ...(p.force === true ? ["ReplicatedStorage.Gaxia_Packages", "ServerStorage.Gaxia_Packages_Server"] : []),
+  ], (p) => p.force === true),
 
   // ui
   ui_build: write(uiBuild, (p) => p.replace === true || p.prune === true),

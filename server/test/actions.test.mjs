@@ -70,6 +70,7 @@ const CASES = {
     check: [{ source: "print(1)" }, "plugin:script_check"],
     lint: [{}, "local:script_lint"],
     typecheck: [{}, "local:script_typecheck"],
+    install_gaxia: [{}, "local:gaxia_install"],
     run: [{ code: "return 1" }, "plugin:run_luau"],
   },
   ui: {
@@ -223,6 +224,7 @@ test("incomplete calls fail fast with the missing parameter", () => {
     ["script", { action: "typecheck", scope: "Workspace", paths: ["ServerScriptService"] }, /script typecheck: pass scope or paths, not both/],
     ["script", { action: "typecheck", max_issues: 1.5 }, /script typecheck: max_issues must be a whole number/],
     ["script", { action: "typecheck", install: "yes" }, /install must be true or false/],
+    ["script", { action: "install_gaxia", force: "yes" }, /install_gaxia: force must be true or false/],
     ["ui", { action: "build" }, /missing `tree`/],
     ["ui", { action: "export" }, /missing `path`/],
     ["animation", { action: "rig", kind: "custom" }, /`root` and `joints`/],

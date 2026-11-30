@@ -72,6 +72,7 @@ const SAMPLES = {
     check: { path: "ServerScriptService.Main" },
     lint: {},
     typecheck: {},
+    install_gaxia: {},
     run: { code: "print(1)" },
   },
   ui: {
