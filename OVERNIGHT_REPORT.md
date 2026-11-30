@@ -1,7 +1,7 @@
 # Overnight Report — Roblox-MCP: placeId, union bounds, official generators
 Status: PARTIAL · ✅1 merged · ⏸2 parked · ❌0 tests fail (1 live check could not run)
 2026-12-01 · branch: report/overnight-2026-12-01 · session: 20261201-033829-54093562
-Shutdown: pending
+Shutdown: done by this session
 
 ## Scope
 สั่งผ่าน `/ship-it-and-shutdown` โดยไม่ได้ระบุขอบเขต จึงตีความจากงานค้าง: แก้สองจุดที่แย่ลงใน fix/union-bounds ทดสอบ แล้วส่งสาม branch ตามเกณฑ์ merge/park ทุก branch rebase บน main v7.21.0 แล้ว
