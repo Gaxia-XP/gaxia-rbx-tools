@@ -162,11 +162,21 @@ test("the Blender add-on version matches the Blender server version", () => {
   assert.equal(blInfo, server);
 });
 
+// Tools of Roblox's own Studio MCP server that an agent may call, agent by agent. Exact names only:
+// the same server has execute_luau, save_place and other writes that skip leases and the tripwire.
+const OFFICIAL_TOOLS = {
+  "roblox-builder.md": ["generate_mesh", "generate_texture", "generate_material", "generate_procedural_model", "store_image", "wait_job_finished", "list_roblox_studios"],
+  "roblox-animator.md": ["generate_animation", "list_roblox_studios"],
+};
+const OFFICIAL_WRITES = ["execute_luau", "multi_edit", "insert_asset", "save_place"]; // never allowed
+const OFFICIAL = /^mcp__Roblox_Studio__([a-z_]+)$/;
+
 test("agent tool allowlists only name tools the servers expose", async () => {
   const { TOOL_NAMES } = await import("../tools.mjs");
   const { readdirSync } = await import("node:fs");
   const blenderNames = new Set(BLENDER_TOOLS.map((t) => t.name));
   const builtin = new Set(["Skill", "Read", "Grep", "Glob", "Bash", "Write", "Edit", "WebSearch", "WebFetch"]);
+  assert.ok(!Object.values(OFFICIAL_TOOLS).flat().some((t) => OFFICIAL_WRITES.includes(t)));
   const agents = readdirSync(join(root, "agents")).filter((f) => f.endsWith(".md"));
   assert.ok(agents.length >= 8);
   for (const file of agents) {
@@ -176,8 +186,12 @@ test("agent tool allowlists only name tools the servers expose", async () => {
       ? inline[1].split(",").map((s) => s.trim())
       : [...fm.matchAll(/^\s+-\s+(mcp__\S+|[A-Z]\w+)\s*$/gm)].map((m) => m[1]);
     assert.ok(listed.length > 0, `${file} has no tools`);
+    const official = listed.map((t) => t.match(OFFICIAL)?.[1]).filter(Boolean);
+    assert.deepEqual(official.sort(), [...(OFFICIAL_TOOLS[file] ?? [])].sort(), `${file}: official tools`);
+    // A quoted or commented list entry must not slip past the parser above.
+    assert.equal((fm.match(/Roblox_Studio/g) ?? []).length, official.length, `${file}: an official tool the parser missed`);
     for (const tool of listed) {
-      if (builtin.has(tool)) continue;
+      if (builtin.has(tool) || OFFICIAL.test(tool)) continue;
       const roblox = tool.match(/^mcp__plugin_roblox-mcp_roblox__(\w+)$/);
       const blender = tool.match(/^mcp__plugin_roblox-mcp_blender__(\w+)$/);
       assert.ok(

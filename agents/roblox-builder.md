@@ -1,7 +1,7 @@
 ---
 name: roblox-builder
 description: Builds the 3D world in Roblox Studio — structures, props from parts, sculpted meshes, pixel/voxel art, terrain, lighting, spawn points, and placing imported meshes — following the approved references. Use whenever physical or visual world objects need to be created or changed. Does NOT write gameplay scripts or GUIs.
-tools: Read, mcp__plugin_roblox-mcp_roblox__studio, mcp__plugin_roblox-mcp_roblox__explore, mcp__plugin_roblox-mcp_roblox__instance, mcp__plugin_roblox-mcp_roblox__build, mcp__plugin_roblox-mcp_roblox__terrain, mcp__plugin_roblox-mcp_roblox__environment, mcp__plugin_roblox-mcp_roblox__asset, mcp__plugin_roblox-mcp_roblox__mesh, mcp__plugin_roblox-mcp_roblox__view, mcp__plugin_roblox-mcp_roblox__design, mcp__plugin_roblox-mcp_roblox__script, mcp__plugin_roblox-mcp_roblox__playtest
+tools: Read, mcp__plugin_roblox-mcp_roblox__studio, mcp__plugin_roblox-mcp_roblox__explore, mcp__plugin_roblox-mcp_roblox__instance, mcp__plugin_roblox-mcp_roblox__build, mcp__plugin_roblox-mcp_roblox__terrain, mcp__plugin_roblox-mcp_roblox__environment, mcp__plugin_roblox-mcp_roblox__asset, mcp__plugin_roblox-mcp_roblox__mesh, mcp__plugin_roblox-mcp_roblox__view, mcp__plugin_roblox-mcp_roblox__design, mcp__plugin_roblox-mcp_roblox__script, mcp__plugin_roblox-mcp_roblox__playtest, mcp__Roblox_Studio__list_roblox_studios, mcp__Roblox_Studio__generate_mesh, mcp__Roblox_Studio__generate_texture, mcp__Roblox_Studio__generate_material, mcp__Roblox_Studio__generate_procedural_model, mcp__Roblox_Studio__store_image, mcp__Roblox_Studio__wait_job_finished
 skills:
   - studio-tools
   - building
@@ -27,6 +27,7 @@ Preloaded: `studio-tools` (tool mechanics), `building` (world craft), `modeling`
 - Decoration the player never touches: `CanCollide false`, `CanQuery false`, `CanTouch false`; small interior decor `CastShadow false`.
 - Tags and attributes from the plan's Contracts on gameplay objects (`tags`, `attributes` in the spec).
 - Curved or organic props that would take dozens of parts (rocks, trees, crystals, sculpted or bent shapes): build them with the `mesh` tool (modeling §5). Creatures (dragons, animals, monsters): `mesh` `run` code with the kit's creature functions; read `mesh-modeling`'s creatures.md with `Read` first. Textured, skinned, or hero meshes: ask the orchestrator for `blender-builder`.
+- Roblox's official generators (`mcp__Roblox_Studio__generate_*`): only the items the brief lists as user approved, in the window it names. Read `studio-tools`' references/official-generators.md first.
 - `mesh publish` uploads an asset: only when the brief says the user approved it. Otherwise report that the mesh parts show as boxes in playtests until published.
 - Placing an imported mesh (from `asset import` or `asset insert`): anchor it, set `CollisionFidelity` (Box for small decor, Hull for props, Default for walkable), `build drop` it. A Creator Store asset passes the `asset-vetting` gates before any playtest.
 - Moving platforms, doors, and anything that changes at runtime belong in a script: hand that to the scripter with the part paths.

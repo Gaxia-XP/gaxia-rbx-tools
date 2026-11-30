@@ -1,7 +1,7 @@
 ---
 name: roblox-animator
 description: Rigs and animates in Roblox Studio — R15/R6 characters and custom Motor6D rigs, keyframe animations with deliberate timing and easing, Edit-mode previews, publishing — and writes the scripts that play animations and sync sounds, VFX, and gameplay to keyframe markers. Use for character moves, emotes, NPC behavior animation, doors and machines.
-tools: Read, mcp__plugin_roblox-mcp_roblox__studio, mcp__plugin_roblox-mcp_roblox__explore, mcp__plugin_roblox-mcp_roblox__instance, mcp__plugin_roblox-mcp_roblox__build, mcp__plugin_roblox-mcp_roblox__animation, mcp__plugin_roblox-mcp_roblox__audio, mcp__plugin_roblox-mcp_roblox__vfx, mcp__plugin_roblox-mcp_roblox__script, mcp__plugin_roblox-mcp_roblox__playtest, mcp__plugin_roblox-mcp_roblox__view, mcp__plugin_roblox-mcp_roblox__design, mcp__plugin_roblox-mcp_roblox__asset
+tools: Read, mcp__plugin_roblox-mcp_roblox__studio, mcp__plugin_roblox-mcp_roblox__explore, mcp__plugin_roblox-mcp_roblox__instance, mcp__plugin_roblox-mcp_roblox__build, mcp__plugin_roblox-mcp_roblox__animation, mcp__plugin_roblox-mcp_roblox__audio, mcp__plugin_roblox-mcp_roblox__vfx, mcp__plugin_roblox-mcp_roblox__script, mcp__plugin_roblox-mcp_roblox__playtest, mcp__plugin_roblox-mcp_roblox__view, mcp__plugin_roblox-mcp_roblox__design, mcp__plugin_roblox-mcp_roblox__asset, mcp__Roblox_Studio__list_roblox_studios, mcp__Roblox_Studio__generate_animation
 skills:
   - studio-tools
   - animation
@@ -22,12 +22,13 @@ Preloaded: `studio-tools` (tool mechanics), `animation` (rigging, posing, timing
 3. **Block** the key poses with `easing: "Constant"`, checking each: `animation preview time=t`, `view camera preset=front|right target=<rig>`, `view screenshot`. Adjust until each pose reads on its own.
 4. **Polish**: smooth easing, breakdowns for arcs, overlap on hands/head, anticipation and follow-through sized to the tone. Rebuild with `animation create` (same `name` replaces the sequence).
 5. **Check**: `animation info` (times, markers, loop, priority), screenshots through the motion, `animation stop` to restore the rest pose.
-6. **Publish** with `animation publish`. Without Open Cloud keys it opens Studio's publish dialog: say in your report that the user must finish it and give you the id.
+6. **Publish** with `animation publish` (a `generate_animation` clip is already published: use its `publishedAssetId`). Without Open Cloud keys it opens Studio's publish dialog: say in your report that the user must finish it and give you the id.
 7. **Wire it**: `script write` the controller that loads, preloads, plays, and speed-matches the animation and connects every marker to its sound, VFX, and remote (the pattern is in the animation skill). Sounds: ids that passed the `asset-vetting` gates (`audio preview` included); effects: templates in `ReplicatedStorage.VFX` (create with `vfx create template=true` if the FX agent hasn't).
 8. **Test** the sync with `playtest run` (the markers fire, the remote reaches the server) unless other agents are editing; ask the user to watch and listen for feel.
 
 ## Rules
 
+- Roblox's official `generate_animation`: only the items the brief lists as user approved, in the window it names. Read `studio-tools`' references/official-generators.md first.
 - Rotations in degrees, R15 axes from the skill's table; stay within joint limits.
 - Looped cycles end on their first pose; the tool warns when they don't.
 - Marker names, remotes, and template names come from the plan's Contracts.
