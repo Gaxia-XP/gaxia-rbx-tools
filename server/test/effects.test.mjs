@@ -71,6 +71,7 @@ const SAMPLES = {
     revert: { path: "ServerScriptService.Main", to_hash: "0123abcd" },
     check: { path: "ServerScriptService.Main" },
     lint: {},
+    install_gaxia: {},
     run: { code: "print(1)" },
   },
   ui: {

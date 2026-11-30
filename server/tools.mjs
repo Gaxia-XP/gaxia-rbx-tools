@@ -325,13 +325,14 @@ const SCRIPT = {
     "• revert: put `path` back to `to_hash`, a text the plugin read or wrote this Studio session.\n" +
     "• check: syntax-check `source` or the script at `path`.\n" +
     "• lint: check the place's remote handlers (R1-R9: unchecked types, keys or numbers, client-chosen targets, no cooldown, client-only role checks, paid grants without a receipt, InvokeClient), receipts (D1-D4, D13: a second or client ProcessReceipt, no saved PurchaseId, default grants, unhandled products; receipt_map) and data saving (D6-D11: ordered stores, no loaded flag, BindToClose, no pcall, ReplicatedStorage, no session lock; datastores). `scope`/`paths` narrow it; `-- lint-allow R3` on a line accepts one. Heuristic: \"N issues found\" never means safe.\n" +
+    "• install_gaxia: put the Gaxia packages bundled with roblox-mcp into the place (ReplicatedStorage.__GaxPkgs, ServerStorage.__GaxPkgs_Server, both bootstraps; one undo step). Up to date: nothing changes. Another Gaxia already there, or one under the old Gaxia_Packages names: refused unless `force` (replaces it, removing the old names). Game code goes outside those folders.\n" +
     "• run: execute `code` in Edit mode. print() → output; `return x` or a lone expression → return_value as JSON (tables, Vector3s, Colors, Instances as paths). Code that never yields wedges Studio; requiring DataStore modules hangs (test those with playtest run).\n" +
     "Writes to an existing script are refused with source_conflict if it changed since you read it: read_script and writes return `hash`; pass it as `expected_hash` (default: the last hash this session saw).\n" +
     TRIPWIRE,
   inputSchema: {
     type: "object",
     properties: {
-      action: action(["write", "edit", "revert", "check", "lint", "run"]),
+      action: action(["write", "edit", "revert", "check", "lint", "install_gaxia", "run"]),
       items: objs("write: script specs."),
       path: str("edit/revert/check: script path."),
       edits: objs("edit: changes."),
@@ -339,7 +340,7 @@ const SCRIPT = {
       to_hash: str("revert: the hash to restore."),
       source: str("check: Luau source."),
       code: str("run: Luau."),
-      force: bool("write/edit: write despite syntax errors or the session's hash (an expected_hash you pass still holds)."),
+      force: bool("write/edit: write despite syntax errors or the session's hash (an expected_hash you pass still holds). install_gaxia: replace a Gaxia already in the place."),
       rules: { type: "array", items: { type: "string", enum: ["remotes", "receipts", "data"] }, description: "lint: rule families (default: all shipped)." },
       scope: str("lint: subtree (default: the game services)."),
       paths: strs("lint: subtrees."),

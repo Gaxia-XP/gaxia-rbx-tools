@@ -446,7 +446,11 @@ function files(dir) {
 function skillLures() {
   const lures = [];
   let items = 0;
-  for (const f of files(SKILLS)) {
+  // gaxia-packages' AGENTS.md and playbooks/ are Gaxia's own guide, copied as is by
+  // tools/gaxia-payload/build.mjs: they tell a person to turn on API access in plain
+  // words, and edits here would be overwritten. Our SKILL.md beside them stays in.
+  const vendored = join(SKILLS, "gaxia-packages");
+  for (const f of files(SKILLS).filter((p) => !p.startsWith(vendored) || p === join(vendored, "SKILL.md"))) {
     const text = readFileSync(f, "utf8").replace(/\r\n/g, "\n");
     if (/\.luau?$/.test(f)) {
       items++;

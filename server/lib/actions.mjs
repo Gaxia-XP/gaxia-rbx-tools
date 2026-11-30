@@ -343,6 +343,11 @@ function script(a) {
       if (bad) return { kind: "error", error: `script lint: ${bad}` };
       return local("script_lint", clean({ rules: a.rules, scope: a.scope, paths: a.paths, min_severity: a.min_severity, max_issues: a.max_issues }));
     }
+    case "install_gaxia": {
+      const force = flag(a.force);
+      if (force === null) return { kind: "error", error: "script install_gaxia: force must be true or false." };
+      return local("gaxia_install", { force });
+    }
     case "run":
       if (!has(a.code)) return missing("script", "run", "`code`");
       return plugin("run_luau", { code: a.code });

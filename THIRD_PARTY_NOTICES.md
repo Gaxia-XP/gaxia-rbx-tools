@@ -3,6 +3,10 @@
 Parts of the skills in `skills/` are adapted from the MIT-licensed projects below. Every file that carries
 their material says so in its first lines. Their licences are reproduced here as the MIT licence requires.
 
+The Gaxia packages bundled in `server/assets/gaxia/` (installed into a place by `script install_gaxia`) include
+open-source libraries under the MIT and Apache-2.0 licences; their notices and licence texts ship next to the
+payload in `server/assets/gaxia/THIRD_PARTY_NOTICES.md` and `server/assets/gaxia/THIRD_PARTY_LICENSES/`.
+
 Other sources, for the record:
 - Roblox Studio Assistant's built-in skills: facts about the Roblox API were learned from them; the text in
   this repo is our own writing, not theirs.
