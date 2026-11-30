@@ -43,7 +43,7 @@ def png(path, w=8, h=8, rgb=(255, 0, 0)):
     open(path, "wb").write(data)
     return path
 
-r = D("__info", {}); check("info", r.get("version") == "7.20.0", r)
+r = D("__info", {}); check("info", r.get("version") == "7.21.0", r)
 r = D("blender_scene", {"action": "clear", "confirm": True}); check("clear", r.get("ok"), r)
 r = D("blender_scene", {"action": "list"}); check("list empty", r.get("count") == 0, r)
 
