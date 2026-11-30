@@ -132,7 +132,7 @@ function RobloxWorld.new(opts: Options): World
 	local cells: { [number]: { Hazard } } = {}
 	local items: { Item } = {}
 	local function addHazard(part: BasePart)
-		local box = boxOf(part.CFrame, part.Size)
+		local box = boxOf(part.ExtentsCFrame, part.ExtentsSize)
 		local e = extent(box)
 		local h: Hazard = { part = part, box = box, lo = box.center - e, hi = box.center + e }
 		for cx = math.floor(h.lo.x / CELL), math.floor(h.hi.x / CELL) do
@@ -369,7 +369,7 @@ function RobloxWorld.new(opts: Options): World
 		local out = {}
 		local parts = workspace:GetPartBoundsInBox(CFrame.new(((min + max) * 0.5) :: any), (max - min) :: any, thin)
 		for _, p in parts do
-			local cf, s = p.CFrame, p.Size
+			local cf, s = p.ExtentsCFrame, p.ExtentsSize
 			local up = cf.UpVector
 			if math.abs(up.Y) >= 0.9 and math.min(s.X, s.Z) < width then
 				local axis, long = cf.RightVector, s.X

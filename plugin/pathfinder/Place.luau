@@ -18,7 +18,7 @@ export type PlanRequest = {
 	timeoutSeconds: number?,
 }
 
--- A route end: a BasePart's CFrame and Size or a Model's bounding box as its box, the instance as its ref, and its
+-- A route end: a BasePart's extents or a Model's bounding box as its box, the instance as its ref, and its
 -- ancestry; a Vector3 -> a point. nil when it is neither.
 function Place.target(value: Instance | Vector3): (Pathfinder.Target?, { string }?)
 	if typeof(value) == "Vector3" then
@@ -27,7 +27,7 @@ function Place.target(value: Instance | Vector3): (Pathfinder.Target?, { string 
 	local inst = value :: Instance
 	local cf: CFrame, size: Vector3
 	if inst:IsA("BasePart") then
-		cf, size = inst.CFrame, inst.Size
+		cf, size = inst.ExtentsCFrame, inst.ExtentsSize
 	elseif inst:IsA("Model") then
 		local model = inst
 		local ok, c, s = pcall(function()

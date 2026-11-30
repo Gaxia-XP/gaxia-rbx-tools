@@ -226,6 +226,16 @@ export const chunks = {
   ].join("\n"),
   // build lint: the scene checks' geometry, plain Luau.
   scene: () => [read(join(here, "mocks.luau")), ...SCENE_HELPERS.map(grab), read(join(here, "scene.test.luau"))].join("\n"),
+  // the box a part fills (inspect, align, drop, view framing, mesh conversion): unions lie off their Position.
+  bounds: () => [
+    read(join(here, "mocks.luau")),
+    ...["r3", "v3list", "computeBounds", "boundsTable"].map(grab),
+    section("Mesh kit", "Mesh handlers"),
+    "local function pathOf(i: any): string return i.Name end",
+    "local workspace: any, game: any = {}, {}",
+    ...["partMesh", "aroundParts"].map(grab),
+    read(join(here, "bounds.test.luau")),
+  ].join("\n"),
   // build texture: the built-in grid tile's pixels and the tile layout, plain Luau.
   texture: () => [
     read(join(here, "mocks.luau")),

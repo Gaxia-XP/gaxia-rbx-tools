@@ -1139,7 +1139,8 @@ local function v3list(v: Vector3): { number }
 end
 
 -- World-space axis-aligned bounds of a part, a model, or any container.
--- Rotated parts contribute their true extent. Returns (min, max, partCount).
+-- Rotated parts contribute their true extent, and unions their geometry's:
+-- it can lie far from their Position. Returns (min, max, partCount).
 local function computeBounds(inst: Instance): (Vector3?, Vector3?, number)
     local minV: Vector3? = nil
     local maxV: Vector3? = nil
@@ -1149,7 +1150,7 @@ local function computeBounds(inst: Instance): (Vector3?, Vector3?, number)
             return
         end
         count += 1
-        local cf, size = p.CFrame, p.Size
+        local cf, size = p.ExtentsCFrame, p.ExtentsSize
         local hx, hy, hz = size.X / 2, size.Y / 2, size.Z / 2
         local xv, yv, zv = cf.XVector, cf.YVector, cf.ZVector
         local ext = Vector3.new(
@@ -4913,7 +4914,7 @@ export type PlanRequest = {
 	timeoutSeconds: number?,
 }
 
--- A route end: a BasePart's CFrame and Size or a Model's bounding box as its box, the instance as its ref, and its
+-- A route end: a BasePart's extents or a Model's bounding box as its box, the instance as its ref, and its
 -- ancestry; a Vector3 -> a point. nil when it is neither.
 function Place.target(value: Instance | Vector3): (Pathfinder.Target?, { string }?)
 	if typeof(value) == "Vector3" then
@@ -4922,7 +4923,7 @@ function Place.target(value: Instance | Vector3): (Pathfinder.Target?, { string 
 	local inst = value :: Instance
 	local cf: CFrame, size: Vector3
 	if inst:IsA("BasePart") then
-		cf, size = inst.CFrame, inst.Size
+		cf, size = inst.ExtentsCFrame, inst.ExtentsSize
 	elseif inst:IsA("Model") then
 		local model = inst
 		local ok, c, s = pcall(function()
@@ -5208,7 +5209,7 @@ function RobloxWorld.new(opts: Options): World
 	local cells: { [number]: { Hazard } } = {}
 	local items: { Item } = {}
 	local function addHazard(part: BasePart)
-		local box = boxOf(part.CFrame, part.Size)
+		local box = boxOf(part.ExtentsCFrame, part.ExtentsSize)
 		local e = extent(box)
 		local h: Hazard = { part = part, box = box, lo = box.center - e, hi = box.center + e }
 		for cx = math.floor(h.lo.x / CELL), math.floor(h.hi.x / CELL) do
@@ -5445,7 +5446,7 @@ function RobloxWorld.new(opts: Options): World
 		local out = {}
 		local parts = workspace:GetPartBoundsInBox(CFrame.new(((min + max) * 0.5) :: any), (max - min) :: any, thin)
 		for _, p in parts do
-			local cf, s = p.CFrame, p.Size
+			local cf, s = p.ExtentsCFrame, p.ExtentsSize
 			local up = cf.UpVector
 			if math.abs(up.Y) >= 0.9 and math.min(s.X, s.Z) < width then
 				local axis, long = cf.RightVector, s.X
@@ -8745,7 +8746,7 @@ local function topOf(spec)
     local value = refs:FindFirstChild(tostring(spec.ref))
     local inst = value and value.Value
     if inst and inst:IsA("BasePart") then
-        return (inst.CFrame * CFrame.new(0, inst.Size.Y / 2, 0)).Position
+        return (inst.ExtentsCFrame * CFrame.new(0, inst.ExtentsSize.Y / 2, 0)).Position
     elseif inst and inst:IsA("Model") then
         local cf, size = inst:GetBoundingBox()
         return (cf * CFrame.new(0, size.Y / 2, 0)).Position
@@ -12577,7 +12578,7 @@ handlers.build_lint = function(payload)
     local noQuery: { string } = {} -- visible parts rays pass through (CanQuery only counts with CanCollide off), wherever they are
     local indexOf: { [BasePart]: number } = {}
     for i, p in ipairs(parts) do
-        boxes[i] = lintBox(p.CFrame, p.Size)
+        boxes[i] = lintBox(p.ExtentsCFrame, p.ExtentsSize)
         -- (a part welded to an anchored part stays put too)
         local root = p.AssemblyRootPart
         fixed[i] = p.Anchored or (if root then root.Anchored else false)
@@ -13077,7 +13078,7 @@ handlers.build_lint = function(payload)
         elseif p:IsA("MeshPart") then
             kind ..= ":" .. p.MeshId
         end
-        local key = dupKey(kind, p.CFrame, p.Size)
+        local key = dupKey(kind, p.ExtentsCFrame, p.ExtentsSize)
         local first = firstAt[key]
         if not first then
             firstAt[key] = i
@@ -25610,7 +25611,8 @@ local function partMesh(part: BasePart, origin: CFrame, warnings: { string }): (
     else
         -- Unions, corner wedges, trusses: their shape isn't readable here.
         table.insert(warnings, `{pathOf(part)}: a {part.ClassName} converts as its bounding box`)
-        m = MeshKit.box(part.Size, Vector3.one)
+        rel = origin:ToObjectSpace(part.ExtentsCFrame) -- a union's box can lie off its CFrame
+        m = MeshKit.box(part.ExtentsSize, Vector3.one)
     end
     if part.Transparency > 0 then
         table.insert(warnings, `{pathOf(part)}: its Transparency ({part.Transparency}) isn't kept; the mesh is opaque`)
@@ -28681,7 +28683,7 @@ local function aroundParts(parent: Instance?, name: string?, skip: { Instance },
             and other.Transparency < 1
             and not table.find(skip, other)
         then
-            local cf, half = other.CFrame, other.Size / 2
+            local cf, half = other.ExtentsCFrame, other.ExtentsSize / 2
             local e = Vector3.new(
                 math.abs(cf.XVector.X) * half.X + math.abs(cf.YVector.X) * half.Y + math.abs(cf.ZVector.X) * half.Z,
                 math.abs(cf.XVector.Y) * half.X + math.abs(cf.YVector.Y) * half.Y + math.abs(cf.ZVector.Y) * half.Z,
@@ -28714,7 +28716,7 @@ local function aroundParts(parent: Instance?, name: string?, skip: { Instance },
         if not sub and boxes < 30 then
             boxes += 1
             local box = MeshKit.new()
-            local cf, half = entry.part.CFrame, entry.part.Size / 2
+            local cf, half = entry.part.ExtentsCFrame, entry.part.ExtentsSize / 2
             for _, sx in { -1, 1 } do
                 for _, sy in { -1, 1 } do
                     for _, sz in { -1, 1 } do
