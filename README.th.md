@@ -1,6 +1,15 @@
-# Roblox MCP (v7.20.0)
+# Roblox MCP (v7.21.0)
 
 🇬🇧 [English README](README.md)
+
+### v7.21.0 — `script typecheck`, `script install_gaxia` และ `playtest walk` แบบเดินตามเส้นทางจริง
+
+- **`script typecheck` (#171):** ตรวจ type ของทุกสคริปต์ใน place (หรือ `scope`/`paths`) ด้วย luau-lsp และ type ของ Roblox API โดย `require` ระหว่าง module ตามกันได้ คืน error พร้อม path และเลขบรรทัด
+  - ไม่ดาวน์โหลดอะไรเอง ถ้ายังไม่ได้ติดตั้งจะตอบ `LUAU_LSP_MISSING` ให้ถามผู้ใช้ก่อน แล้วค่อยเรียกด้วย `install: true` (luau-lsp 1.70.0 ตรวจ SHA-256 ที่ pin ไว้)
+  - instance ที่เข้าถึงผ่าน `game`, `workspace`, `script` เป็น `any` (ข้อจำกัดของ luau-lsp) ต้องประกาศ type ในโค้ด เช่น `:: Humanoid` ถึงจะถูกตรวจ
+- **`script install_gaxia` (#170):** ติดตั้ง Gaxia Packages ที่มากับ roblox-mcp ลงใน place (undo ได้ในขั้นเดียว) พร้อม skill ใหม่ `gaxia-packages` และ agent ใช้ Gaxia ในทุกเกม ชื่อโฟลเดอร์เปลี่ยนเป็น `__GaxPkgs` / `__GaxPkgs_Server` ถ้ามี Gaxia ตัวอื่นอยู่แล้วจะไม่แตะ จนกว่าจะสั่ง `force`
+- **`playtest walk` เดินตามเส้นทางที่วางแผน (#169):** ขับตัวละครผู้เล่นจริงตามเส้นทางจาก `explore route` แล้วรายงานว่าไปถึง ตก ติด ตาย หรือหมดเวลา ตรงไหน รองรับปีน truss, ว่ายน้ำ, กด ProximityPrompt เปิดทาง และขี่แพลตฟอร์มเคลื่อนที่ แบบเดิมยังใช้ได้ด้วย `engine = "npc"`
+- **อัปเดตจาก v7.20.0:** อัปเดต plugin roblox-mcp ใน Claude Code แล้ว**ต้องติดตั้ง Studio plugin ใหม่** (`/roblox-mcp:setup` หรือ `.\sync-plugin.ps1`) และ reload ทุกหน้าต่าง Studio ตอนที่ไม่มีคำสั่งรันอยู่ จากนั้นเริ่ม session ของ Claude Code ใหม่ add-on ของ Blender เปลี่ยนแค่เลขเวอร์ชัน
 
 ### v7.20.0 — รวม skill Roblox จากภายนอกเข้า roblox-mcp
 
