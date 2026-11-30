@@ -497,13 +497,19 @@ export function createBrokerCore({
     if (/^(?:[0-9a-fA-F]{2})+$/.test(hex)) raw = Buffer.from(hex, "hex").toString("utf8").replace(/\uFFFD/g, "");
     return raw ? raw.replace(/[\x00-\x1F]/g, "").slice(0, 80) : undefined;
   }
+  function studioPlaceIdFrom(req) {
+    // game.PlaceId on command polls (0 = not saved to the cloud); absent = a control poll or an old plugin.
+    const raw = (req.headers["x-studio-place-id"] || "").toString();
+    const id = Number(raw);
+    return /^\d+$/.test(raw) && Number.isSafeInteger(id) ? id : undefined;
+  }
 
   function handleStudioPoll(req, res, isControl) {
     const t = now();
     const studioId = studioIdFrom(req);
     const connId = ++connSeq;
     const legacy = studioId === LEGACY_STUDIO_ID;
-    registry.upsertStudio({ studioId, label: studioLabelFrom(req), connId, legacy }, t);
+    registry.upsertStudio({ studioId, label: studioLabelFrom(req), placeId: studioPlaceIdFrom(req), connId, legacy }, t);
     registry.touchStudio(studioId, t, connId);
     runTick(t);
     registry.maybeAutoPair(t);

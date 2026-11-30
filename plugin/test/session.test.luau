@@ -161,6 +161,11 @@ do
     local first = net.gets[1]
     check("command poll goes to /poll", first and string.find(first.url, "/poll", 1, true) ~= nil, first and first.url)
     check("command poll: x-studio-play 0 with no test", first and first.headers["x-studio-play"] == "0", first and first.headers["x-studio-play"])
+    check("command poll: x-studio-place-id 0 for an unsaved place", first and first.headers["x-studio-place-id"] == "0", first and first.headers["x-studio-place-id"])
+    game.PlaceId = 91450160319739
+    check("x-studio-place-id follows a place saved to the cloud later", requestHeaders(true)["x-studio-place-id"] == "91450160319739", requestHeaders(true)["x-studio-place-id"])
+    game.PlaceId = 0
+    check("other requests carry no x-studio-place-id", requestHeaders(false)["x-studio-place-id"] == nil)
 
     -- x-studio-play 1 while a test this plugin started runs, or the DataModel runs
     table.clear(net.gets)

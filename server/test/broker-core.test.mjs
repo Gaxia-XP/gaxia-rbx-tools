@@ -291,6 +291,35 @@ test("x-studio-label-hex carries a UTF-8 label as hex; malformed ones are ignore
   } finally { close(); }
 });
 
+// ── x-studio-place-id: the place id studio list shows ─
+test("x-studio-place-id reaches the studio record and follows a place saved to the cloud later", async () => {
+  const { port, registry, close } = await startCore();
+  const id = "9aa10001";
+  const placeId = () => registry.getStudio(id)?.placeId;
+  const poll = (headers, path = "/studio/poll") => { req(port, { path, headers: { "x-studio-id": id, ...headers } }); };
+  try {
+    poll({}, "/studio/control-poll"); // the control loop may register the window first
+    await waitFor(() => placeId() === 0);
+    assert.equal(placeId(), 0);
+    poll({ "x-studio-place-id": "91450160319739", "x-studio-label": "Cloud" });
+    await waitFor(() => placeId() === 91450160319739);
+    assert.equal(placeId(), 91450160319739);
+    // No header (control poll, old plugin) or a malformed one keeps the known id.
+    const bad = ["abc", "-1", "1.5", "1e9", "", "99999999999999999999"];
+    for (const [i, value] of bad.entries()) {
+      poll({ "x-studio-place-id": value, "x-studio-label": `bad ${i}` });
+      await waitFor(() => registry.getStudio(id).label === `bad ${i}`);
+      assert.equal(placeId(), 91450160319739, JSON.stringify(value));
+    }
+    poll({ "x-studio-label": "no header" });
+    await waitFor(() => registry.getStudio(id).label === "no header");
+    assert.equal(placeId(), 91450160319739);
+    poll({ "x-studio-place-id": "0" });
+    await waitFor(() => placeId() === 0);
+    assert.equal(placeId(), 0);
+  } finally { close(); }
+});
+
 // ── C5.1 + C5.3: /session/resolve-target round-trips UNKNOWN_TARGET; target:"all" fans out ─
 test("C5: POST /session/resolve-target is token-gated and returns the registry envelope", async () => {
   const { port, registry, close } = await startCore();

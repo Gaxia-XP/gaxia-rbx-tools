@@ -162,6 +162,8 @@ local function requestHeaders(includeLabel: boolean?): { [string]: string }
             playing = at ~= nil and place == `{game.PlaceId}:{game.Name}` and os.time() - (tonumber(at) or 0) <= 10
         end
         headers["x-studio-play"] = if playing then "1" else "0"
+        -- read live: a place saved to the cloud after this window registered gets its id
+        headers["x-studio-place-id"] = string.format("%d", game.PlaceId)
         if string.find(studioLabel, "^[%w %.#%-]*$") then
             headers["x-studio-label"] = studioLabel
         else
