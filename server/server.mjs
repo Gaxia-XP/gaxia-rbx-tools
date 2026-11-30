@@ -44,6 +44,7 @@ import { runAssetInsert, runAssetScan } from "./lib/asset-vet.mjs";
 import { labelUntrusted } from "./lib/lures.mjs";
 import { runKitAudit } from "./lib/kit-audit.mjs";
 import { runScriptLint } from "./lib/luau-lint.mjs";
+import { runScriptTypecheck } from "./lib/luau-typecheck.mjs";
 import { runGaxiaInstall } from "./lib/gaxia.mjs";
 import { studioPlaceName, resolveCaptureTarget, captureWarning } from "./lib/screenshot-target.mjs";
 
@@ -468,6 +469,15 @@ async function opScriptLint(a, studioTarget) {
   return jsonResult(await runScriptLint(a, { send }));
 }
 
+// script typecheck (lib/luau-typecheck.mjs): the same feed from one Studio,
+// checked here by luau-lsp.
+async function opScriptTypecheck(a, studioTarget) {
+  const pin = await pinnedSubmitter(studioTarget);
+  if (pin.error) return jsonResult(pin.error);
+  const send = async (command, payload, timeoutMs) => withHints(await pin.submit(command, payload, timeoutMs));
+  return jsonResult(await runScriptTypecheck(a, { send, elicit: elicitorFor(server) }));
+}
+
 // The UI kit (lib/uikit). A build probes, builds and checks, so it pins one
 // Studio for all three; catalog never reaches Studio.
 async function opGaxiaInstall(a, studioTarget) {
@@ -509,6 +519,7 @@ async function runLocal(op, a, rawArgs) {
     case "asset_kit_audit":
       return opAssetVet(op, a, studioTarget);
     case "script_lint": return opScriptLint(a, studioTarget);
+    case "script_typecheck": return opScriptTypecheck(a, studioTarget);
     case "gaxia_install": return opGaxiaInstall(a, studioTarget);
     case "asset_upload": return opAssetUpload(a, studioTarget);
     case "asset_import": return opAssetImport(a, studioTarget);

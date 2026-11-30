@@ -167,7 +167,7 @@ export const chunks = {
     read(join(here, "lintfeed.mocks.luau")),
     ...["pathOf", "readProp", "lfText", "readScriptSource"].map(grab), // shared helpers
     ...["VET_BUDGET", "VET_MAX_NODES", "VET_SOURCE_CAP", "vetCut", "vetEscape", "vetString", "vetPath", "newVetCollect", "vetAddNode",
-      "LINT_ROOTS", "scriptRuns", "siblingOrdinal", "lintNode", "lintTargets", "collectScripts"].map(grab), // asset
+      "LINT_ROOTS", "scriptRuns", "siblingOrdinal", "bracketPath", "lintNode", "lintTargets", "collectScripts"].map(grab), // asset
     "local collectScriptsOnly = collectScripts",
     handler("asset_collect"),
     read(join(here, "lintfeed.test.luau")),

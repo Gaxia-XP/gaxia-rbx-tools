@@ -133,6 +133,21 @@ check("the pages hold every script once", seen == 30 and page.cursor == nil, see
 local stale = handlers.asset_collect({ scripts_only = true, roots = { "ServerScriptService.Big" }, cursor = first.cursor, mark = "id0" })
 check("a cursor whose mark doesn't match is refused", stale.error ~= nil and string.find(stale.error, "cursor", 1, true) ~= nil)
 
+-- A name with a dot: epath keeps it one segment (GetFullName can't); other nodes have none.
+local dotted = new("Folder", "My.Lib", rs)
+script("ModuleScript", "Mod", dotted)
+local all = handlers.asset_collect({ scripts_only = true, roots = { "ReplicatedStorage" } })
+local mod, plain = nil, nil
+for _, n in all.nodes do
+    if n.path == "ReplicatedStorage.My.Lib.Mod" then
+        mod = n
+    elseif n.class == "ModuleScript" and n.epath == nil then
+        plain = n
+    end
+end
+check("a dotted name gets an epath", mod ~= nil and mod.epath == 'ReplicatedStorage["My.Lib"].Mod', mod and mod.epath)
+check("names without dots get no epath", plain ~= nil)
+
 print(`{passed} passed, {failed} failed`)
 if failed > 0 then
     error("lintfeed tests failed")
