@@ -4915,15 +4915,20 @@ export type PlanRequest = {
 }
 
 -- A route end: a BasePart's extents or a Model's bounding box as its box, the instance as its ref, and its
--- ancestry; a Vector3 -> a point. nil when it is neither.
-function Place.target(value: Instance | Vector3): (Pathfinder.Target?, { string }?)
+-- ancestry; a Vector3 -> a point. nil when it is neither. byPosition: a BasePart's CFrame and Size as its box
+-- (a union's extents can lie far from its Position).
+function Place.target(value: Instance | Vector3, byPosition: boolean?): (Pathfinder.Target?, { string }?)
 	if typeof(value) == "Vector3" then
 		return { point = value :: any }, nil
 	end
 	local inst = value :: Instance
 	local cf: CFrame, size: Vector3
 	if inst:IsA("BasePart") then
-		cf, size = inst.ExtentsCFrame, inst.ExtentsSize
+		if byPosition then
+			cf, size = inst.CFrame, inst.Size
+		else
+			cf, size = inst.ExtentsCFrame, inst.ExtentsSize
+		end
 	elseif inst:IsA("Model") then
 		local model = inst
 		local ok, c, s = pcall(function()
@@ -6987,7 +6992,7 @@ local function one(pkg: Instance, run: any, index: number): { [string]: any }
 				-- within PROMPT_REACH of its place
 				local target: Pathfinder.Target = { point = c.pos :: any }
 				if parent and parent:IsA("BasePart") then
-					target = Place.target(parent) or target
+					target = Place.target(parent, true) or target -- the engine shows a prompt by its part's Position
 				end
 				local toPrompt, way = planTo(target, PROMPT_PLAN)
 				entry.detail = toPrompt.summary
@@ -12068,6 +12073,20 @@ local function coplanarFaces(a: any, b: any, eps: number): { any }
     return out
 end
 
+-- A part's class plus its shape or mesh. A union's shape isn't readable: where its
+-- geometry lies off its Position tells apart some that fill the same box.
+local function dupKind(p: BasePart): string
+    if p:IsA("Part") then
+        return p.ClassName .. ":" .. p.Shape.Name
+    elseif p:IsA("MeshPart") then
+        return p.ClassName .. ":" .. p.MeshId
+    elseif p:IsA("PartOperation") then
+        local o = p.CFrame:PointToObjectSpace(p.ExtentsCFrame.Position)
+        return string.format("%s:%d,%d,%d", p.ClassName, math.round(o.X * 1000), math.round(o.Y * 1000), math.round(o.Z * 1000))
+    end
+    return p.ClassName
+end
+
 -- Parts with equal keys have the same kind (class plus shape or mesh), size
 -- and placement, to a thousandth of a stud.
 local function dupKey(kind: string, cf: CFrame, size: Vector3): string
@@ -13072,13 +13091,7 @@ handlers.build_lint = function(payload)
     -- duplicate: same kind, size and placement
     local firstAt: { [string]: number } = {}
     for i, p in ipairs(parts) do
-        local kind = p.ClassName
-        if p:IsA("Part") then
-            kind ..= ":" .. p.Shape.Name
-        elseif p:IsA("MeshPart") then
-            kind ..= ":" .. p.MeshId
-        end
-        local key = dupKey(kind, p.ExtentsCFrame, p.ExtentsSize)
+        local key = dupKey(dupKind(p), p.ExtentsCFrame, p.ExtentsSize)
         local first = firstAt[key]
         if not first then
             firstAt[key] = i

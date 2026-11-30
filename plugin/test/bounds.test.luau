@@ -64,5 +64,21 @@ for _, p in got[1].P do
 end
 check("a far union's box is where it shows", near(y0, 1.375 - 90) and near(y1, 1.775 - 90), y0)
 
+-- duplicates: a copy is one; a union that fills the same box off another Position may be another shape
+local function union(off: number): any
+    local u: any = part("UnionOperation", CFrame.new(40 - off, 0, 0), Vector3.new(6, 6, 1), Vector3.new(off, 0, 0))
+    local isA = u.IsA
+    u.IsA = function(s, c) return c == "PartOperation" or isA(s, c) end
+    return u
+end
+local function keyOf(p: any): string return dupKey(dupKind(p), p.ExtentsCFrame, p.ExtentsSize) end
+check("a copied union is a duplicate", keyOf(union(20)) == keyOf(union(20)))
+check("unions with one box and two Positions aren't", keyOf(union(20)) ~= keyOf(union(-20)))
+
+local seat: any = part("Seat", CFrame.new(0, 0, 0), Vector3.one, Vector3.zero)
+seat.Shape = { Name = "Block" }
+seat.IsA = function(_, c) return c == "Seat" or c == "Part" or c == "BasePart" end
+check("a seat in a part isn't a duplicate", dupKind(seat) == "Seat:Block", dupKind(seat))
+
 print(("bounds: %d passed, %d failed"):format(passed, failed))
 if failed > 0 then error("tests failed") end

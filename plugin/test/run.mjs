@@ -229,7 +229,7 @@ export const chunks = {
   // the box a part fills (inspect, align, drop, view framing, mesh conversion): unions lie off their Position.
   bounds: () => [
     read(join(here, "mocks.luau")),
-    ...["r3", "v3list", "computeBounds", "boundsTable"].map(grab),
+    ...["r3", "v3list", "computeBounds", "boundsTable", "dupKind", "dupKey"].map(grab),
     section("Mesh kit", "Mesh handlers"),
     "local function pathOf(i: any): string return i.Name end",
     "local workspace: any, game: any = {}, {}",

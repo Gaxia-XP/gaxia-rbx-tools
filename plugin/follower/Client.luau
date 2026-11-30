@@ -496,7 +496,7 @@ local function one(pkg: Instance, run: any, index: number): { [string]: any }
 				-- within PROMPT_REACH of its place
 				local target: Pathfinder.Target = { point = c.pos :: any }
 				if parent and parent:IsA("BasePart") then
-					target = Place.target(parent) or target
+					target = Place.target(parent, true) or target -- the engine shows a prompt by its part's Position
 				end
 				local toPrompt, way = planTo(target, PROMPT_PLAN)
 				entry.detail = toPrompt.summary
