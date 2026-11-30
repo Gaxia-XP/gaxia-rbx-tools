@@ -84,6 +84,7 @@ function fakePlugin(port) {
   const open = new Set();
   let stopped = false;
   let playing = false;
+  let placeId = 0;          // game.PlaceId: 0 until the place is saved to the cloud
   let holdNext = null;      // { gate } : the next command waits for gate before answering
   let autoStop = true;      // false: a __stop_play leaves the test running (Studio still tearing it down)
 
@@ -117,7 +118,7 @@ function fakePlugin(port) {
 
   async function loop(isControl) {
     while (!stopped) {
-      const headers = isControl ? {} : { "x-studio-label": STUDIO_LABEL, "x-studio-play": playing ? "1" : "0" };
+      const headers = isControl ? {} : { "x-studio-label": STUDIO_LABEL, "x-studio-place-id": String(placeId), "x-studio-play": playing ? "1" : "0" };
       if (!isControl) polls.push(headers["x-studio-play"]);
       let r;
       try { r = await request("GET", isControl ? "/studio/control-poll" : "/studio/poll", headers); }
@@ -141,6 +142,7 @@ function fakePlugin(port) {
     received, control, polls,
     get playing() { return playing; },
     set playing(v) { playing = v; },
+    set placeId(v) { placeId = v; },
     set autoStop(v) { autoStop = v; },
     // The next command is held (Studio busy) until the returned release() runs.
     hold() {
@@ -161,6 +163,7 @@ async function tool(client, name, args, timeoutMs = 5_000) {
   if (t.kind === "local") {
     const a = t.args;
     switch (t.op) {
+      case "list_studios": return client.listStudios();
       case "studio_join": return client.joinStudio(a.target);
       case "studio_name": return client.renameSession(a.name);
       case "studio_lease": return client.leasePaths(a.paths, a.note);
@@ -249,6 +252,19 @@ test("two sessions in one folder get distinct 'folder · Handle' labels and tags
     assert.equal(rows.get(A.sessionId).tag, A.tag);
     assert.equal(rows.get(B.sessionId).label, B.label);
     assert.equal(rows.get(B.sessionId).tag, B.tag);
+  } finally { ctx.close(); }
+});
+
+test("studio list shows the place id, also when the place is saved to the cloud after the window registered", async () => {
+  const ctx = await setup({ join: false });
+  try {
+    const { A, plugin } = ctx;
+    const listed = async () => (await tool(A, "studio", { action: "list" })).studios.find((s) => s.studioId === STUDIO_ID).placeId;
+    assert.equal(await listed(), 0);
+    plugin.placeId = 91450160319739;
+    // a command ends the parked poll; the next one carries the new id
+    await tool(A, "instance", setItem("Workspace.A"));
+    await waitFor(async () => (await listed()) === 91450160319739, "the saved place's id in studio list", 2_000);
   } finally { ctx.close(); }
 });
 

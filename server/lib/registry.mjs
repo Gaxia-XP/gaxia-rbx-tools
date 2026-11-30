@@ -125,11 +125,11 @@ export function createRegistry({
     return { ok: true, label: s.label, tag: s.tag };
   }
 
-  function upsertStudio({ studioId, label, placeId = 0, connId, legacy = false }, t = now()) {
+  function upsertStudio({ studioId, label, placeId, connId, legacy = false }, t = now()) {
     let st = studios.get(studioId);
     if (!st) {
       st = {
-        studioId, label: cleanLabel(label, "Studio"), placeId,
+        studioId, label: cleanLabel(label, "Studio"), placeId: placeId ?? 0,
         connIds: new Set(connId == null ? [] : [connId]),
         lastPollAt: t, pairedSessionId: null, legacy, contested: false,
         claim: null, state: "live", queue: queueFactory(studioId),
@@ -150,6 +150,7 @@ export function createRegistry({
     } else {
       st.lastPollAt = t; st.state = "live";
       if (label !== undefined) st.label = cleanLabel(label, "Studio");
+      if (placeId !== undefined) st.placeId = placeId;
       if (connId != null) st.connIds.add(connId);
       if (legacy === false) st.legacy = false;
     }
