@@ -1,6 +1,16 @@
-# Roblox MCP (v7.21.0)
+# Roblox MCP (v7.22.0)
 
 🇬🇧 [English README](README.md)
+
+### v7.22.0 — `script sync`: ใส่โค้ดจากไฟล์ Rojo ลง Studio โดยไม่ต้องรัน `rojo serve`
+
+- **`script sync` / `sync_status` / `sync_release` (#177):** agent เอาไฟล์จาก checkout ของโปรเจกต์ Rojo (`default.project.json` + `src/`) ใส่ลง Studio เองก่อนทดสอบ ไม่ต้องรัน `rojo serve`, ไม่ต้องใช้ปลั๊กอิน Rojo และไม่ต้องสลับ port (ต้องมีแค่ `rojo` CLI)
+  - เทียบสคริปต์ตามเนื้อหา เปลี่ยนเฉพาะตัวที่ต่าง ไฟล์ model (`.rbxm`, `.model.json` ฯลฯ) และ `.meta.json` ถูกสร้างใหม่เมื่อไฟล์เปลี่ยน แต่ละครั้งเป็น undo ขั้นเดียว `dry_run` ดูก่อนได้
+  - place ถือโค้ดของ checkout เดียวในแต่ละครั้ง: checkout อื่นจะได้ `SYNC_HELD` จนกว่าจะ `sync_release` หรือว่าง 30 นาที `sync_status` บอกว่าใน place เป็นโค้ด branch/commit ไหน และ `publish_ready` ก่อนเผยแพร่
+  - project ที่ map แค่บางส่วนของ service จะไม่ลบของที่ Studio มีอยู่นอกนั้น
+- **studio list แสดง placeId จริง (#173):** เดิมทุกหน้าต่างขึ้นเป็น 0
+- **วัด union ตามตำแหน่ง geometry จริง (#174):** bounds, `build lint`, pathfinder และการแปลง mesh ไม่ผิดกับ union ที่ geometry อยู่ห่างจาก Position อีก ProximityPrompt ยังวัดจาก Position ตามที่ engine แสดง
+- **อัปเดตจาก v7.21.0:** อัปเดต plugin roblox-mcp ใน Claude Code แล้ว**ต้องติดตั้ง Studio plugin ใหม่** (`/roblox-mcp:setup` หรือ `.\sync-plugin.ps1`) และ reload ทุกหน้าต่าง Studio ตอนที่ไม่มีคำสั่งรันอยู่ จากนั้นเริ่ม session ของ Claude Code ใหม่ add-on ของ Blender เปลี่ยนแค่เลขเวอร์ชัน
 
 ### v7.21.0 — `script typecheck`, `script install_gaxia` และ `playtest walk` แบบเดินตามเส้นทางจริง
 
