@@ -152,7 +152,7 @@ export async function searchEffects(paths, words) {
       const hay = [id, m.name, m.desc ?? m.description, ...(m.tags ?? [])].join(" ").toLowerCase();
       if (!want.every((w) => hay.includes(w))) continue;
       out.push({
-        id, name: m.name, desc: m.desc ?? m.description, loop: Boolean(m.loop), size: [...m.size], frames: m.frames, fps: m.fps,
+        id, name: m.name, desc: m.desc ?? m.description, loop: Boolean(m.loop), size: [...m.size], frames: Math.round(m.duration * m.fps) + (m.loop ? 0 : 1), fps: m.fps,
         body: isBodySource(readFileSync(join(fxDir, cat, f), "utf8"), libText), flipbook: flipbookHint(m.size),
       });
     }

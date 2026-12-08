@@ -17,6 +17,7 @@ test("searchEffects finds frozen with a body", opts, async () => {
   assert.equal(hits.find((h) => h.id === "status/frozen")?.body, true);
   const crit = await searchEffects(paths, ["crit-hit"]);
   assert.equal(crit.find((h) => h.id === "impacts/crit-hit")?.body, false);
+  assert.equal(crit.find((h) => h.id === "impacts/crit-hit")?.frames, 28);
 });
 test("every status effect needs a body; library-wide count", opts, async () => {
   const all = await searchEffects(paths, []);
