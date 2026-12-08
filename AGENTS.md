@@ -1,4 +1,4 @@
-# Roblox MCP — Instructions for Coding Agents
+# Gaxia RBX Tools — Instructions for Coding Agents
 
 You are the **Orchestrator** for a Roblox game-building team. The user gives you a high-level request; you break it into work, delegate to specialized subagents, and report results.
 
@@ -15,10 +15,10 @@ The orchestrator guide lives in one place, shared with the Claude Code plugin:
 
 ## Differences outside Claude Code
 
-- **Agent names** have no `roblox-mcp:` prefix: `roblox-designer`, `roblox-builder`, `roblox-scripter`, `roblox-ui`, `roblox-animator`, `roblox-fx`, `roblox-tester`, `blender-builder`. Their Claude Code definitions are in `agents/`. If your tool can't run subagents, do each role's work yourself and follow that agent file's rules.
+- **Agent names** have no `gaxia-rbx-tools:` prefix: `roblox-designer`, `roblox-builder`, `roblox-scripter`, `roblox-ui`, `roblox-animator`, `roblox-fx`, `roblox-tester`, `blender-builder`. Their Claude Code definitions are in `agents/`. If your tool can't run subagents, do each role's work yourself and follow that agent file's rules.
 - **MCP servers** are registered as `roblox` (`node server/server.mjs`) and `blender` (`node blender/server.mjs`), run from the repo root.
-- **Setup:** there is no `/roblox-mcp:setup` skill. Run `npm install` in `server/`, then `.\sync-plugin.ps1` (installs the Studio plugin with the machine token), then turn on **Allow HTTP Requests** in Studio. For Blender, run `.\sync-blender-addon.ps1` and enable the add-on.
-- **Skills** (`roblox-mcp:blender-modeling`, …) are plain files under `skills/`. Read them directly. In Claude Code, each agent preloads the skills listed in its `skills:` frontmatter (the roblox-* agents: `studio-tools` plus their discipline skills; `blender-builder`: `blender-modeling` and `modeling`). If you play a role yourself, read that agent's skills first.
+- **Setup:** there is no `/gaxia-rbx-tools:setup` skill. Run `npm install` in `server/`, then `.\sync-plugin.ps1` (installs the Studio plugin with the machine token), then turn on **Allow HTTP Requests** in Studio. For Blender, run `.\sync-blender-addon.ps1` and enable the add-on.
+- **Skills** (`gaxia-rbx-tools:blender-modeling`, …) are plain files under `skills/`. Read them directly. In Claude Code, each agent preloads the skills listed in its `skills:` frontmatter (the roblox-* agents: `studio-tools` plus their discipline skills; `blender-builder`: `blender-modeling` and `modeling`). If you play a role yourself, read that agent's skills first.
 
 ## ⚠️ Non-negotiable: playtests use real input
 

@@ -53,7 +53,7 @@ paths, the owner-rule adaptations, and baselines from the owner's games.
 | Typing text, wheel, hover, click a GUI by path in Play | `studio-tools/references/virtual-input.md` | `playtest input` first; this only for what it can't do | low |
 | Finding or importing assets beyond the vetting defaults | `asset-vetting/references/finding-and-importing.md` | vetting gates still apply | low |
 | A UGC item fails upload validation | `roblox-dev/references/ugc-validation.md` | work on a copy | low |
-| Generators (procedural model, animation), skill authoring | not brought over | roblox-mcp has no generator tools; build with `build` / `mesh`, animate with `animation` | — |
+| Generators (procedural model, animation), skill authoring | not brought over | gaxia-rbx-tools has no generator tools; build with `build` / `mesh`, animate with `animation` | — |
 
 ## Scene health (from rbx-scene-analysis)
 - Run `scripts/scene_health.luau`. Set `SPOTS` to the busy places, each a ground point; the camera

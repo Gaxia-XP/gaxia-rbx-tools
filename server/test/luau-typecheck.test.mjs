@@ -87,8 +87,8 @@ test("parseDiagnostics: errors mapped to paths; lints, asset requires and repeat
   const files = [{ path: "ServerScriptService.Main" }, { path: "ReplicatedStorage.Util" }];
   const out = [
     "[INFO] Loading definitions file: @roblox - C:/x/globalTypes.None.d.luau",
-    "c:\\tmp\\roblox-mcp-typecheck-ab\\src\\0.luau [game/ServerScriptService/Main](5,31): TypeError: Expected this to be 'number', but got 'string'",
-    "c:\\tmp\\roblox-mcp-typecheck-ab\\src\\0.luau [game/ServerScriptService/Main](5,31): TypeError: Expected this to be 'number', but got 'string'",
+    "c:\\tmp\\gaxia-rbx-tools-typecheck-ab\\src\\0.luau [game/ServerScriptService/Main](5,31): TypeError: Expected this to be 'number', but got 'string'",
+    "c:\\tmp\\gaxia-rbx-tools-typecheck-ab\\src\\0.luau [game/ServerScriptService/Main](5,31): TypeError: Expected this to be 'number', but got 'string'",
     "src/0.luau(9,7): LocalUnused: Variable 'bad' is never used; prefix with '_' to silence",
     "/tmp/x/src/1.luau [game/ReplicatedStorage/Util](2,11): TypeError: Unknown require: unsupported path",
     "/tmp/x/src/1.luau [game/ReplicatedStorage/Util](3,1): TypeError: Type 'A' could not be converted into 'B'",
@@ -354,7 +354,7 @@ test("parseDiagnostics: copies of a path are numbered; temp files in messages be
   const out = [
     "/t/src/0.luau [game/Workspace/Door/Open](1,1): TypeError: same",
     "/t/src/1.luau [game/Workspace/Door/Open#2](1,1): TypeError: same",
-    "/t/src/1.luau [game/Workspace/Door/Open#2](2,1): TypeError: Cannot require module C:\\Temp\\roblox-mcp-typecheck-x\\src\\2.luau [game/ReplicatedStorage/Shop]: Module is not a ModuleScript.",
+    "/t/src/1.luau [game/Workspace/Door/Open#2](2,1): TypeError: Cannot require module C:\\Temp\\gaxia-rbx-tools-typecheck-x\\src\\2.luau [game/ReplicatedStorage/Shop]: Module is not a ModuleScript.",
   ].join("\n");
   const errs = parseDiagnostics(out, files);
   assert.deepEqual(errs.map((e) => [e.copy, e.line]), [[1, 1], [2, 1], [2, 2]]);

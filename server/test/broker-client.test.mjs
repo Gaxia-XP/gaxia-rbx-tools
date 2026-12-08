@@ -689,10 +689,10 @@ test("defaultLabel: '<folder> · <Handle>' from a fixed ASCII list; ROBLOX_MCP_S
   assert.equal(HANDLES.length, 64);
   assert.equal(new Set(HANDLES).size, 64);
   for (const h of HANDLES) assert.match(h, /^[A-Z][a-z]+$/);
-  const one = defaultLabel({ cwd: "C:/dev/roblox-mcp", csId: "cs-1", sessionId: "s-1", name: "" });
-  assert.match(one, /^roblox-mcp \u00b7 [A-Z][a-z]+$/);
+  const one = defaultLabel({ cwd: "C:/dev/gaxia-rbx-tools", csId: "cs-1", sessionId: "s-1", name: "" });
+  assert.match(one, /^gaxia-rbx-tools \u00b7 [A-Z][a-z]+$/);
   assert.ok(HANDLES.includes(one.split(" \u00b7 ")[1]));
-  assert.equal(defaultLabel({ cwd: "C:/x/roblox-mcp", csId: "cs-1", sessionId: "other", name: "" }), one, "handle follows the Claude session id");
+  assert.equal(defaultLabel({ cwd: "C:/x/gaxia-rbx-tools", csId: "cs-1", sessionId: "other", name: "" }), one, "handle follows the Claude session id");
   const handles = new Set(Array.from({ length: 40 }, (_, i) => defaultLabel({ cwd: "/p", csId: "", sessionId: `sid-${i}`, name: "" })));
   assert.ok(handles.size > 10, "without CLAUDE_CODE_SESSION_ID the broker session id picks the handle");
   assert.equal(defaultLabel({ cwd: "/p", csId: "cs-1", name: "  HUD UI " }), "HUD UI");
@@ -969,10 +969,10 @@ test("B8: a broker without the shared-studio feature: Shared Studio ops say BROK
     for (const r of [await client.joinStudio("S1"), await client.renameSession("x"), await client.leasePaths(["Workspace.A"], "n"),
       await client.releaseLeases(["Workspace.A"]), await client.who()]) {
       assert.equal(r.code, "BROKER_OUTDATED");
-      assert.match(r.hint, /older roblox-mcp broker holds the port; close the old sessions or restart Claude Code/);
+      assert.match(r.hint, /older gaxia-rbx-tools broker holds the port; close the old sessions or restart Claude Code/);
     }
     assert.deepEqual(replayUrls(fb, mark), [], "nothing was sent to the old broker");
-    assert.match((await client.getStatus()).warning, /older roblox-mcp broker/);
+    assert.match((await client.getStatus()).warning, /older gaxia-rbx-tools broker/);
   } finally {
     client.stopHeartbeat();
     fb.close();

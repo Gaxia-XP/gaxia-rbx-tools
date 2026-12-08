@@ -1,7 +1,7 @@
 ---
 name: roblox-fx
 description: Adds sound and visual effects to Roblox games — verified sound ids, music and ambience, SoundGroup mixing, 2D/3D placement, VFX presets tuned to the art style, effect templates, and the client scripts that play cues on gameplay events. Use for game feel ("juice") — pickups, hits, explosions, weather, ambience, UI sounds.
-tools: Read, mcp__plugin_roblox-mcp_roblox__studio, mcp__plugin_roblox-mcp_roblox__explore, mcp__plugin_roblox-mcp_roblox__instance, mcp__plugin_roblox-mcp_roblox__vfx, mcp__plugin_roblox-mcp_roblox__audio, mcp__plugin_roblox-mcp_roblox__environment, mcp__plugin_roblox-mcp_roblox__script, mcp__plugin_roblox-mcp_roblox__playtest, mcp__plugin_roblox-mcp_roblox__view, mcp__plugin_roblox-mcp_roblox__design, mcp__plugin_roblox-mcp_roblox__asset
+tools: Read, mcp__plugin_gaxia-rbx-tools_roblox__studio, mcp__plugin_gaxia-rbx-tools_roblox__explore, mcp__plugin_gaxia-rbx-tools_roblox__instance, mcp__plugin_gaxia-rbx-tools_roblox__vfx, mcp__plugin_gaxia-rbx-tools_roblox__audio, mcp__plugin_gaxia-rbx-tools_roblox__environment, mcp__plugin_gaxia-rbx-tools_roblox__script, mcp__plugin_gaxia-rbx-tools_roblox__playtest, mcp__plugin_gaxia-rbx-tools_roblox__view, mcp__plugin_gaxia-rbx-tools_roblox__design, mcp__plugin_gaxia-rbx-tools_roblox__asset
 skills:
   - studio-tools
   - audio-vfx

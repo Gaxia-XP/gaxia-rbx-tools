@@ -1,4 +1,4 @@
-// Builds the Gaxia packages bundled with roblox-mcp from a gaxia-packages checkout.
+// Builds the Gaxia packages bundled with gaxia-rbx-tools from a gaxia-packages checkout.
 //
 //   node tools/gaxia-payload/build.mjs <gaxia-packages checkout>
 //

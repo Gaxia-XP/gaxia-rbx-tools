@@ -264,7 +264,7 @@ const opt = (name, dflt) => {
 };
 const limit = opt("--limit", 200);
 const top = opt("--top", 5);
-const file = args.find((a, i) => !a.startsWith("--") && !(i > 0 && args[i - 1].startsWith("--"))) ?? join(here, "..", "RobloxMCP.lua");
+const file = args.find((a, i) => !a.startsWith("--") && !(i > 0 && args[i - 1].startsWith("--"))) ?? join(here, "..", "GaxiaRbxTools.lua");
 const { functions, balanced } = countLocals(readFileSync(file, "utf8"));
 if (!balanced) {
   console.error("locals: block structure didn't balance; the counter misread the file");

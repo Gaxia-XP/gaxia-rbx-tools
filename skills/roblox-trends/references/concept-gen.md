@@ -38,7 +38,7 @@ Every capability reads `roblox-studio-profile.md` in the root of the user's proj
 # Roblox Studio Profile
 - Updated: YYYY-MM-DD
 - Team: solo / N people, with roles
-- Tools: roblox-mcp agents, Blender, kits and packages used (e.g. Gaxia packages)
+- Tools: gaxia-rbx-tools agents, Blender, kits and packages used (e.g. Gaxia packages)
 - Monthly budget: amount, and what it may go to (assets, ads, creator seeding)
 - Budget rule once Robux comes in: e.g. reinvest a share, step by step
 - Owner: personal account or group; who can publish

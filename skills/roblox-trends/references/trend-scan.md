@@ -8,7 +8,7 @@ Find rising Roblox trends **early** and turn them into ranked, actionable opport
 
 1. **Scope (optional).** If the user named a genre, audience, or timeframe, note it. Otherwise scan broadly.
 2. **Read the data-source rules:** `references/data-sources.md` (and tell the user which source you're using — web research in Phase 2).
-3. **Spawn 4 `roblox-trend-researcher` sub-agents in parallel** (Agent tool, `subagent_type: roblox-mcp:roblox-trend-researcher`), one per angle:
+3. **Spawn 4 `roblox-trend-researcher` sub-agents in parallel** (Agent tool, `subagent_type: gaxia-rbx-tools:roblox-trend-researcher`), one per angle:
    - Charts & momentum
    - Off-platform culture
    - In-app search & news

@@ -12,7 +12,7 @@ Load when a rig made of parts and joints (an R15 character, or a creature or mac
 
 ## What the tools do now
 
-This pipeline came from our older `blender-roblox-animation` skill (proven 2026-10-22: 3 creature clips on a 7-part custom rig and 18 R15 clips, all published and checked on rigs). Several of its scripts are replaced by roblox-mcp tools:
+This pipeline came from our older `blender-roblox-animation` skill (proven 2026-10-22: 3 creature clips on a 7-part custom rig and 18 R15 clips, all published and checked on rigs). Several of its scripts are replaced by gaxia-rbx-tools tools:
 
 | Old step | Now |
 |---|---|

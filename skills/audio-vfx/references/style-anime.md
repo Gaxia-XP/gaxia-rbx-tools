@@ -221,7 +221,7 @@ The reference builds break some of these (C-04's implode lasts 0.11 s and its co
 8. The floor cuts big rings. A PERP ring centered 3 studs up loses its bottom once it is wider than 6 studs; at size 12 a third was gone. Fixes: emit from higher up, use a smaller ring, or turn it flat with `EmissionDirection Top`. (Studio, 2026-11-14.)
 9. Hot flashes bury the character. With Bloom Threshold 2, CAM flashes at Br 40–100 and size 14–20 turned a 5-stud character white. Br 8 on the implode (size 14, tr 0.4) and Br 60 on the core star (1.7 → 8) kept it visible. (Studio, 2026-11-14.)
 
-## 13. Building and checking with roblox-mcp
+## 13. Building and checking with gaxia-rbx-tools
 
 Tried on 2026-11-14 with an orange 11-layer hit (49 particles).
 

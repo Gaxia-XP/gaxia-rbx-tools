@@ -4,7 +4,7 @@ import { SPACING, SCREENS, crowdedGap, nearEdge, paddingIssues, checkView, check
 import { layout } from "../lib/uikit/layout.mjs";
 import { gap, contains } from "../lib/uikit/geometry.mjs";
 
-// The pure helpers mirror the plugin's (draft PR Gaxia-XP/Roblox-MCP#40): same cases, same messages.
+// The pure helpers mirror the plugin's (draft PR Gaxia-XP/gaxia-rbx-tools#40): same cases, same messages.
 const R = (l, t, r, b) => ({ l, t, r, b });
 const grownBy = (r, by) => R(r.l - by, r.t - by, r.r + by, r.b + by);
 

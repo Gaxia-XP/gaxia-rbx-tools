@@ -1,6 +1,6 @@
 # Boards: internal reference, never shipped
 
-> **In roblox-mcp:** the board images are not shipped (they hold crops of the reference library, which is not ours). Only `roblox-vfx-art/references/boards/ours-g2r2.png` is included. The tables below say what each board taught.
+> **In gaxia-rbx-tools:** the board images are not shipped (they hold crops of the reference library, which is not ours). Only `roblox-vfx-art/references/boards/ours-g2r2.png` is included. The tables below say what each board taught.
 
 Capture strips of library units from the reference study, relabelled for this skill. Every image
 carries the banner "INTERNAL REFERENCE, NEVER SHIPPED". They show how pros set and place effects;

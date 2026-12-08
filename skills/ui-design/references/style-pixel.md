@@ -33,7 +33,7 @@ For an island scaled by p, set its local target floor to the art count above; fo
 
 ### What lint actually checks
 
-Run `ui lint path=StarterGui.<OwnedGui> screens=["all","360x800"]`. The seven presets include phone, tablet, desktop and VR. In `plugin/RobloxMCP.lua`, `SCREEN_PRESETS`, `lintView` and `virtualViews` show that lint reads each visible control's `AbsoluteSize` and emits `small_target` when either dimension is below 44. It also checks overflow, off-screen bounds, contrast and spacing. Constraints are a means; the measured bounds are the result.
+Run `ui lint path=StarterGui.<OwnedGui> screens=["all","360x800"]`. The seven presets include phone, tablet, desktop and VR. In `plugin/GaxiaRbxTools.lua`, `SCREEN_PRESETS`, `lintView` and `virtualViews` show that lint reads each visible control's `AbsoluteSize` and emits `small_target` when either dimension is below 44. It also checks overflow, off-screen bounds, contrast and spacing. Constraints are a means; the measured bounds are the result.
 
 Lint clones GUI trees into virtual viewports and waits for layout/style queries; it does **not** execute your LocalScript resize/state controller there. It has no art-grid, nearest-neighbour, atlas-bleed or glyph-crispness check. For each p either use matching container-query styles or stage the corresponding sheet state before checking that screen; do not claim that an unchanged controller-driven clone verified all breakpoints. Later inspect actual viewport screenshots and Play-mode input separately. No Studio session was opened to write this guide.
 
@@ -51,7 +51,7 @@ Tool-format example, **rule fragment only**, to apply to a real owner-supplied i
 {"selector":".PxIcon","props":{"ResampleMode":"Pixelated","BackgroundTransparency":1,"ImageTransparency":0,"ImageRectOffset":[0,0],"ImageRectSize":[16,16],"Size":[0,64,0,64]}}
 ```
 
-The `ui` decoder in `plugin/RobloxMCP.lua` accepts enum names, Vector2 arrays, four-number Rect arrays and FontFace family names. Style support is documented in [styling compatibility](https://create.roblox.com/docs/ui/styling/compatibility). For a p=4 9-slice rule use `ScaleType:"Slice", SliceCenter:[1,1,15,15], SliceScale:4`. CORE v5 rule 3 allows pixel sprites drawn in the master palette at the art pixel: Pixelated ImageLabels, particles, Beams, Trails and a pixel skybox. The ban on parts is Decal, Texture, SurfaceAppearance and textured materials (and smooth terrain); a voxel mesh may carry its flat palette texture. UI imagery is allowed; Crew still lacks image build classes. Never invent media IDs.
+The `ui` decoder in `plugin/GaxiaRbxTools.lua` accepts enum names, Vector2 arrays, four-number Rect arrays and FontFace family names. Style support is documented in [styling compatibility](https://create.roblox.com/docs/ui/styling/compatibility). For a p=4 9-slice rule use `ScaleType:"Slice", SliceCenter:[1,1,15,15], SliceScale:4`. CORE v5 rule 3 allows pixel sprites drawn in the master palette at the art pixel: Pixelated ImageLabels, particles, Beams, Trails and a pixel skybox. The ban on parts is Decal, Texture, SurfaceAppearance and textured materials (and smooth terrain); a voxel mesh may carry its flat palette texture. UI imagery is allowed; Crew still lacks image build classes. Never invent media IDs.
 
 ## 3. Shapes and fonts without image assets
 

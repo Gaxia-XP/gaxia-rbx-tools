@@ -1,12 +1,12 @@
 # Capability: Build Brief → hand-off to the build agents
 
-Load when a concept has been chosen (from the Concept Generator, the Evaluator, or the user) and the user wants it built with the roblox-mcp agents as a first, smallest test build, without a full GDD package.
+Load when a concept has been chosen (from the Concept Generator, the Evaluator, or the user) and the user wants it built with the gaxia-rbx-tools agents as a first, smallest test build, without a full GDD package.
 
 > Adapted from [game-trend-skills](https://github.com/malicaki/game-trend-skills) by malicaki (MIT); see THIRD_PARTY_NOTICES.md.
 
-The brief is one file, `briefs/<game-slug>.md` in the user's project, that the orchestrator (`/roblox-mcp:orchestrator`) and its `roblox-designer` read with **no other context**. It targets the **smallest build that tests the concept's hypothesis**. The designer turns it into Contracts and per-agent briefs; the build follows roblox-dev's production flow (`references/production-flow.md` in that skill), whose gates the user signs off by playing.
+The brief is one file, `briefs/<game-slug>.md` in the user's project, that the orchestrator (`/gaxia-rbx-tools:orchestrator`) and its `roblox-designer` read with **no other context**. It targets the **smallest build that tests the concept's hypothesis**. The designer turns it into Contracts and per-agent briefs; the build follows roblox-dev's production flow (`references/production-flow.md` in that skill), whose gates the user signs off by playing.
 
-- Want the full package (GDD, balancing model, fun-gate, pitch)? Use `/roblox-mcp:roblox-game-builder` instead. When a GDD exists, the brief points to it rather than repeating it.
+- Want the full package (GDD, balancing model, fun-gate, pitch)? Use `/gaxia-rbx-tools:roblox-game-builder` instead. When a GDD exists, the brief points to it rather than repeating it.
 - This capability writes the brief; it doesn't write Luau or build anything.
 
 ## Before writing

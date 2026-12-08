@@ -11,7 +11,14 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 // CRLF -> LF: a Windows checkout (core.autocrlf=true) must pass too.
 const read = (p) => readFileSync(join(root, p), "utf8").replace(/\r\n/g, "\n");
 
-const lua = read("plugin/RobloxMCP.lua");
+const lua = read("plugin/GaxiaRbxTools.lua");
+// Claude Code names plugin tools mcp__plugin_<plugin name>_<server key>__<tool>. Derived, not hard-coded,
+// so a half-done rename (manifest on one name, agents on another) fails here instead of silently
+// leaving the subagents without their MCP tools.
+const PLUGIN = JSON.parse(read(".claude-plugin/plugin.json")).name;
+const toolPrefix = (server) => `mcp__plugin_${PLUGIN}_${server}__`;
+/** The MCP tool name after the prefix, or undefined when `tool` belongs to another server or plugin. */
+const toolOf = (server, tool) => (tool.startsWith(toolPrefix(server)) ? tool.slice(toolPrefix(server).length) : undefined);
 const handlers = new Set([...lua.matchAll(/^handlers\.(\w+)\s*=/gm)].map((m) => m[1]));
 
 test("every plugin command the server sends has a handler in the Studio plugin", () => {
@@ -135,7 +142,7 @@ test("the Studio plugin source is ASCII (Studio's script loader mangles some UTF
   assert.deepEqual(bad.slice(0, 3), []);
 });
 
-const addon = read("blender/addon/RobloxMCP_Blender.py");
+const addon = read("blender/addon/GaxiaRbxTools_Blender.py");
 
 test("every Blender tool action has an add-on handler", () => {
   const block = addon.slice(addon.indexOf("HANDLERS = {"), addon.indexOf("READ_ONLY = {"));
@@ -178,20 +185,31 @@ test("agent tool allowlists only name tools the servers expose", async () => {
     assert.ok(listed.length > 0, `${file} has no tools`);
     for (const tool of listed) {
       if (builtin.has(tool)) continue;
-      const roblox = tool.match(/^mcp__plugin_roblox-mcp_roblox__(\w+)$/);
-      const blender = tool.match(/^mcp__plugin_roblox-mcp_blender__(\w+)$/);
+      const roblox = toolOf("roblox", tool);
+      const blender = toolOf("blender", tool);
       assert.ok(
-        (roblox && TOOL_NAMES.has(roblox[1])) || (blender && blenderNames.has(blender[1])),
+        (roblox && TOOL_NAMES.has(roblox)) || (blender && blenderNames.has(blender)),
         `${file}: unknown tool ${tool}`,
       );
     }
   }
 });
 
+test("the manifests, permissions and dispatch names all use the plugin's name", () => {
+  assert.deepEqual(JSON.parse(read(".claude-plugin/marketplace.json")).plugins.map((p) => p.name), [PLUGIN]);
+  for (const entry of JSON.parse(read(".claude/settings.json")).permissions.allow) {
+    if (entry.startsWith("mcp__")) assert.ok(toolOf("roblox", entry), `.claude/settings.json: ${entry}`);
+  }
+  // The orchestrator dispatches subagents by their namespaced type, e.g. `<plugin>:roblox-builder`.
+  const dispatch = [...read("skills/orchestrator/SKILL.md").matchAll(/^\| `([\w-]+):([\w-]+)` \|/gm)];
+  assert.ok(dispatch.length >= 8, "orchestrator agent table");
+  for (const [, ns, agent] of dispatch) assert.equal(ns, PLUGIN, `orchestrator dispatch name for ${agent}`);
+});
+
 test("the tester agent can't write to the place", async () => {
   const { actionsOf } = await import("../tools.mjs");
   const fm = read("agents/roblox-tester.md").match(/^---\n([\s\S]*?)\n---\n/)[1];
-  const tools = [...fm.matchAll(/mcp__plugin_roblox-mcp_roblox__(\w+)/g)].map((m) => m[1]);
+  const tools = [...fm.matchAll(/mcp__\S+/g)].map((m) => toolOf("roblox", m[0].replace(/,$/, ""))).filter(Boolean);
   // Playtests act through real input. These tools read the place, run a play
   // session (discarded on stop), or draw debug visuals that are never saved.
   assert.deepEqual([...tools].sort(), ["explore", "playtest", "studio", "view"]);

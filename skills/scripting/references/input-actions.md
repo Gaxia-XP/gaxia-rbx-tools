@@ -50,7 +50,7 @@ The API is small, and guessed names from CAS or UIS habits fail or silently do n
 
 Usual pairs (keyboard + gamepad): move WASD + `Thumbstick1`; look `MouseDelta` + `Thumbstick2`; jump Space + `ButtonA`; sprint LeftShift + `ButtonL3`; interact E + `ButtonX`; reload R + `ButtonY`; fire `MouseLeftButton` + `ButtonR2`; aim `MouseRightButton` + `ButtonL2`; pause + `ButtonStart`.
 
-## 3. Building it with roblox-mcp
+## 3. Building it with gaxia-rbx-tools
 
 One `instance create` builds the whole tree (enum values by item name):
 

@@ -100,7 +100,7 @@ Patterns with code for each rule: `references/performance.md` (sized tables, reu
 
 ### 3.3 Libraries: Gaxia packages, always
 
-Gaxia packages are the library of every game roblox-mcp builds (the `gaxia-packages` skill has the rules, playbooks and API).
+Gaxia packages are the library of every game gaxia-rbx-tools builds (the `gaxia-packages` skill has the rules, playbooks and API).
 
 - **Install before the first script:** `script install_gaxia`. It changes nothing when the place already has the bundled version; on `GAXIA_PRESENT` use the Gaxia that is there (old places may still have it as `Gaxia_Packages`) and replace it only when the user says so.
 - **Require exactly:** `const Gaxia = require(game:GetService("ReplicatedStorage").__GaxPkgs)` (any side); `const GaxiaServer = require(game:GetService("ServerStorage").__GaxPkgs_Server)` (server), or the same through a `const ReplicatedStorage = game:GetService("ReplicatedStorage")` alias declared above. No `.init`, no `:: any`.

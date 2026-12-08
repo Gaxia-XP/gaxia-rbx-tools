@@ -77,7 +77,7 @@ const REPLAY_HINT = "the broker just restarted; your role and leases are restore
 // Notices that mean another session works in this session's studio.
 const SHARED_NOTICES = new Set(["MEMBER_JOINED", "MEMBER_LEFT", "PAIR_TAKEN", "PAIR_GIVEN", "LEASE_REVOKED", "LEASE_BROKEN"]);
 const SHARED_STUDIO = "shared-studio"; // GET /health features: the broker has Shared Studio
-const OUTDATED_HINT = "an older roblox-mcp broker holds the port; close the old sessions or restart Claude Code";
+const OUTDATED_HINT = "an older gaxia-rbx-tools broker holds the port; close the old sessions or restart Claude Code";
 
 const delay = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -1000,7 +1000,7 @@ async function elect({ port, host, authToken, brandPrefix }) {
   throw new Error(`${brandPrefix} FATAL: cannot reach or start broker on ${host}:${port}`);
 }
 
-export async function ensureBroker({ port, host = "127.0.0.1", authToken = "", brandPrefix = "[roblox-mcp]", sessionId } = {}) {
+export async function ensureBroker({ port, host = "127.0.0.1", authToken = "", brandPrefix = "[gaxia-rbx-tools]", sessionId } = {}) {
   if (!sessionId) sessionId = loadOrMintSessionId();
   // Resolve the machine token once (C4): same source the detached child will use.
   if (!authToken) authToken = loadOrMintMachineToken();

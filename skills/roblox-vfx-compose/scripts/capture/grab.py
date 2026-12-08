@@ -1,6 +1,6 @@
 """Grab frames of the Roblox Studio window for VFX look-dev captures (no mouse, no keyboard, no focus change).
 
-The window is read with Win32 PrintWindow(PW_RENDERFULLCONTENT), the same call the Roblox MCP view tool uses,
+The window is read with Win32 PrintWindow(PW_RENDERFULLCONTENT), the same call the Gaxia RBX Tools view tool uses,
 so a covered Studio window still captures. A minimized window or a sleeping display gives blank frames: the
 script reports that and stops. Frames are saved as PNG with their wall time in ms since the grab started.
 

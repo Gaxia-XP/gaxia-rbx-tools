@@ -561,7 +561,7 @@ test("a failed or outdated feed is an error, never an empty result", async () =>
   // a plugin from before scripts_only reads the feed as a plain collect, which asks for a path
   const old = await runScriptLint({}, { send: async () => ({ error: "path is required: a service or an instance, not the whole game" }) });
   assert.equal(old.error, "script lint: path is required: a service or an instance, not the whole game");
-  assert.match(old.hint, /predates script lint.*update it \(roblox-mcp:setup\)/);
+  assert.match(old.hint, /predates script lint.*update it \(gaxia-rbx-tools:setup\)/);
   const scoped = await runScriptLint({ scope: "ServerScriptService" }, { send: async () => ({ error: "path is required: a service or an instance, not the whole game" }) });
   assert.match(scoped.hint, /predates script lint/);
   for (const error of ["path not found: nil", "unknown command: asset_collect"]) {

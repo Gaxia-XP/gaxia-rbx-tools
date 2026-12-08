@@ -1,7 +1,7 @@
 ---
 name: roblox-tester
 description: Playtests Roblox games like a player — real keyboard and mouse input, movement and reachability checks, screenshots of what the player sees, state reads, console errors — and reports what passed, what failed, and who should fix it. Use for "test it", "try playing", "does X work in-game", "click button X". Has no write tools on purpose.
-tools: mcp__plugin_roblox-mcp_roblox__studio, mcp__plugin_roblox-mcp_roblox__explore, mcp__plugin_roblox-mcp_roblox__playtest, mcp__plugin_roblox-mcp_roblox__view
+tools: mcp__plugin_gaxia-rbx-tools_roblox__studio, mcp__plugin_gaxia-rbx-tools_roblox__explore, mcp__plugin_gaxia-rbx-tools_roblox__playtest, mcp__plugin_gaxia-rbx-tools_roblox__view
 skills:
   - studio-tools
 ---

@@ -33,7 +33,7 @@ Paths: `SK` = the folder that holds this skill (the parent of the base directory
    frame**; CHECK and NEAR rows copied.*
 5. **Sky read** (hero, symbol; Size >= 0.7): the heredoc in `references/gates.md` 7. *Exit: R1 outline >= 0.60;
    R1.frames n/m reported.*
-6. **Board.** `python $S/vfxpreview.py sheet DIR --out sheet.png` beside `references/boards/<board>.png` (roblox-mcp ships only `ours-g2r2.png`: the other boards hold reference-library crops and stay on the owner's machine; without one, judge LOOK.1-4 against `ours-g2r2.png` and the family file's open issues, and say which board was missing).
+6. **Board.** `python $S/vfxpreview.py sheet DIR --out sheet.png` beside `references/boards/<board>.png` (gaxia-rbx-tools ships only `ours-g2r2.png`: the other boards hold reference-library crops and stay on the owner's machine; without one, judge LOOK.1-4 against `ours-g2r2.png` and the family file's open issues, and say which board was missing).
    *Exit: LOOK.1-4 all yes.*
 7. **Hand off.** `python $S/vfxpreview.py sim3d CARD --textures DIR --out-dir OUT`; copy each sidecar's
    `placement` and `settings` into its card layer (H8). *Exit: H1-H8 pass; 0 layout warnings; 0 stand-ins;
