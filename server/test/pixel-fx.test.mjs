@@ -1,6 +1,17 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spriteLayout, gridScale, flipbookPlan } from "../../skills/pixel-fx/scripts/lib/layout.mjs";
+import { unionBox, crop, padToCenter, upscale, bleed } from "../../skills/pixel-fx/scripts/lib/pixels.mjs";
+import { prepareFrames, buildSprite, buildFlipbook, calibrationSheet, CAL_COLORS, encodePage } from "../../skills/pixel-fx/scripts/lib/sheets.mjs";
+import { imageSize } from "../lib/png.mjs";
+
+const RED = [255, 0, 0, 255], BLUE = [0, 0, 255, 255];
+function img(w, h, pixels) {
+  const a = new Uint8ClampedArray(w * h * 4);
+  for (const [x, y, c] of pixels) a.set(c, (y * w + x) * 4);
+  return a;
+}
+const px = (rgba, w, x, y) => [...rgba.subarray((y * w + x) * 4, (y * w + x) * 4 + 4)];
 
 test("spriteLayout: crit-hit cells fit one page (obby's 1080x816 sheet overflowed)", () => {
   assert.deepEqual(spriteLayout(216, 136, 27), { cols: 4, rows: 7, framesPerPage: 27, pages: 1, pageW: 864, pageH: 952, lastPageH: 952, warnings: [] });
@@ -48,3 +59,71 @@ test("flipbookPlan: too big -> refuse, soft only with allowSoft", () => {
 test("flipbookPlan: fewer than 4 natural frames still makes 4 cells", () => {
   assert.equal(flipbookPlan({ w: 8, h: 8, duration: 0.1, loop: false, naturalFrames: 3 }).cells, 4);
 });
+
+test("unionBox grows 1 px around every frame's pixels", () => {
+  assert.deepEqual(unionBox([img(6, 6, [[2, 2, RED]]), img(6, 6, [[3, 4, RED]])], 6, 6), { x: 1, y: 1, w: 4, h: 5 });
+  assert.equal(unionBox([img(4, 4, [])], 4, 4), null);
+});
+test("crop pads outside the source with transparency", () => {
+  const out = crop(img(2, 2, [[0, 0, RED], [1, 0, RED], [0, 1, RED], [1, 1, RED]]), 2, 2, { x: -1, y: -1, w: 4, h: 4 });
+  assert.deepEqual(px(out, 4, 1, 1), RED); assert.equal(px(out, 4, 0, 0)[3], 0); assert.equal(px(out, 4, 3, 3)[3], 0);
+});
+test("padToCenter puts the pivot in the middle", () => {
+  const r = padToCenter(img(10, 8, [[0, 0, RED]]), 10, 8, 3, 6);
+  assert.deepEqual([r.w, r.h, r.px, r.py], [14, 12, 7, 6]); assert.deepEqual(px(r.rgba, 14, 4, 0), RED);
+});
+test("upscale is nearest neighbour", () => {
+  const out = upscale(img(2, 1, [[0, 0, RED], [1, 0, BLUE]]), 2, 1, 3);
+  assert.deepEqual([px(out, 6, 2, 2), px(out, 6, 3, 0)], [RED, BLUE]);
+});
+test("bleed colours transparent pixels from the nearest opaque one and keeps alpha", () => {
+  const src = img(4, 1, [[0, 0, RED], [3, 0, BLUE]]), out = bleed(src, 4, 1);
+  assert.deepEqual([px(out, 4, 1, 0), px(out, 4, 2, 0)], [[255, 0, 0, 0], [0, 0, 255, 0]]);
+  for (let i = 3; i < src.length; i += 4) assert.equal(out[i], src[i]);
+  assert.deepEqual([...bleed(img(3, 3, []), 3, 3)], [...img(3, 3, [])]);
+});
+test("prepareFrames drops an empty last one-shot frame only, and shifts the pivot", () => {
+  const render = (last) => ({ w: 10, h: 10, fps: 30, n: 3, frames: [{ clear: img(10, 10, [[4, 4, RED]]) }, { clear: img(10, 10, [[5, 5, RED]]) }, { clear: last }] });
+  const a = prepareFrames(render(img(10, 10, [])), { loop: false, origin: [5, 5], anchor: "pivot" });
+  assert.equal(a.frames.length, 2); assert.deepEqual([a.w, a.h, a.pivotX, a.pivotY], [4, 4, 2, 2]);
+  assert.equal(prepareFrames(render(img(10, 10, [[6, 6, RED]])), { loop: false, origin: [5, 5], anchor: "pivot" }).frames.length, 3);
+  assert.throws(() => prepareFrames({ w: 2, h: 2, fps: 30, n: 1, frames: [{ clear: img(2, 2, []) }] }, { loop: true, origin: [1, 1], anchor: "pivot" }), /draws nothing/);
+});
+test("buildSprite copies opaque pixels unchanged (straight alpha) and stays within 1024", () => {
+  const { pages, geometry } = buildSprite(prepared27, { fps: 30, loop: false });
+  assert.deepEqual([pages.length, geometry.cols, geometry.framesPerPage], [1, 4, 27]);
+  for (let i = 0; i < 27; i++) for (const [x, y] of samplePoints(i)) {
+    const cx = (i % 4) * 216 + x, cy = Math.floor(i / 4) * 136 + y;
+    assert.deepEqual(px(pages[0].rgba, pages[0].w, cx, cy), px(prepared27.frames[i], 216, x, y)); // incl. the 50% pixel's RGB
+  }
+  assert.ok(pages.every((p) => p.w <= 1024 && p.h <= 1024));
+});
+test("buildFlipbook centres k-scaled art in row-major cells with a transparent gutter", () => {
+  const prep = { frames: Array.from({ length: 16 }, () => img(10, 10, [[0, 0, RED]])), w: 10, h: 10, pivotX: 5, pivotY: 5 };
+  const { page, geometry } = buildFlipbook(prep, flipbookPlan({ w: 10, h: 10, duration: 0.9, loop: false, naturalFrames: 28 }));
+  assert.deepEqual([page.w, geometry.k, geometry.cellPx], [512, 8, 128]);
+  assert.deepEqual(px(page.rgba, 512, 24, 24), RED); assert.deepEqual(px(page.rgba, 512, 31, 31), RED);
+  assert.equal(px(page.rgba, 512, 23, 24)[3], 0);
+  assert.deepEqual(px(page.rgba, 512, 128 + 24, 128 + 24), RED); // frame 5 = row 1, col 1
+});
+test("buildFlipbook re-checks the scale for the prepared size (R2)", () => {
+  const plan = flipbookPlan({ w: 10, h: 10, duration: 0.9, loop: false, naturalFrames: 28 });
+  const big = (side) => ({ frames: [img(side, side, [[0, 0, RED]])], w: side, h: side, pivotX: 0, pivotY: 0 });
+  assert.throws(() => buildFlipbook(big(200), plan), /too big for a crisp flipbook: export as sprite, or pass --allow-soft/);
+  assert.throws(() => buildFlipbook(big(300), plan), /too big for a flipbook/);
+});
+test("calibrationSheet numbers 16 cells row-major", () => {
+  const c = calibrationSheet(4, 512);
+  assert.deepEqual([c.w, c.h], [512, 512]); assert.deepEqual(px(c.rgba, 512, 4, 4), CAL_COLORS[0]);
+  assert.deepEqual(px(c.rgba, 512, 3 * 128 + 4, 4), CAL_COLORS[3]); assert.equal(new Set(CAL_COLORS.map(String)).size, 16);
+});
+test("encodePage returns a PNG of the page's size and a stable sha256", () => {
+  const p = { rgba: img(3, 2, [[0, 0, RED]]), w: 3, h: 2 }, a = encodePage(p);
+  assert.deepEqual(imageSize(a.png), { width: 3, height: 2 }); assert.match(a.sha256, /^[0-9a-f]{64}$/); assert.equal(encodePage(p).sha256, a.sha256);
+});
+
+function samplePoints(i) { return [[i, 2 * i], [i + 1, 2 * i]]; }
+const prepared27 = {
+  frames: Array.from({ length: 27 }, (_, i) => img(216, 136, [[i, 2 * i, [i, 100, 200, 255]], [i + 1, 2 * i, [10, 20, 30, 128]]])),
+  w: 216, h: 136, pivotX: 84, pivotY: 106,
+};
