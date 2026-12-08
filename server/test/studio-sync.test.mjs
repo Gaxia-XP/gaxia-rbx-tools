@@ -195,3 +195,25 @@ test("a model the place lacks is rebuilt even on a baseline sync; CRLF doesn't c
     await done();
   }
 });
+
+test("scoped projects: scripts under a node without $path (or ignoring unknowns) are never deleted", async () => {
+  const { keepsUnknown } = await import("../lib/studio-sync.mjs");
+  const { dir, map, done } = await fixture();
+  try {
+    const project = join(dir, "default.project.json");
+    await writeFile(project, JSON.stringify({ name: "G", tree: { $className: "DataModel", ReplicatedStorage: { Shared: { $path: "src/Shared" } }, Workspace: { $path: "src/Workspace", $ignoreUnknownInstances: true } } }));
+    map.keepsUnknown = await keepsUnknown(project, map);
+    assert.ok(map.keepsUnknown.has(keyOf(RS())) && map.keepsUnknown.has(keyOf(["Workspace"])));
+    assert.ok(!map.keepsUnknown.has(keyOf(RS("Shared"))));
+    const plan = await planSync(map, {
+      record: null,
+      scripts: [
+        { path: RS("StudioOwned"), class: "Script", hash: "1" }, // the service keeps unknown children
+        { path: RS("Shared", "Old"), class: "Script", hash: "2" }, // under a $path folder: deleted
+      ],
+    });
+    assert.deepEqual(plan.deletes, [RS("Shared", "Old")]);
+  } finally {
+    await done();
+  }
+});

@@ -187,7 +187,8 @@ export async function planSync(map, scan, { allModels = false } = {}) {
     let depth = got.path.length - 1;
     while (depth > 0 && !map.nodes.has(keyOf(got.path.slice(0, depth)))) depth--;
     const owner = map.nodes.get(keyOf(got.path.slice(0, depth)));
-    if (depth > 0 && owner && !owner.inModel) deletes.push(got.path);
+    const ownerKey = keyOf(got.path.slice(0, depth));
+    if (depth > 0 && owner && !owner.inModel && !map.keepsUnknown?.has(ownerKey)) deletes.push(got.path);
   }
 
   // Models and metas: by file hash against the record. No record = a place never synced by this
@@ -329,7 +330,40 @@ async function loadMap(project) {
     const missingRojo = sm.error?.code === "ENOENT";
     return { error: missingRojo ? "The rojo CLI isn't installed (only the CLI is needed, for its sourcemap and build): install it, e.g. `rokit add rojo-rbx/rojo`." : `rojo sourcemap failed: ${(sm.stderr || sm.error?.message || "").trim().slice(0, 1500)}` };
   }
-  return { proj, map: readTree(JSON.parse(sm.stdout)) };
+  const map = readTree(JSON.parse(sm.stdout));
+  map.keepsUnknown = await keepsUnknown(proj.file, map);
+  return { proj, map };
+}
+
+/**
+ * Instances whose children no file describes stay, as with rojo serve: a project node without
+ * `$path` (a service a scoped project maps only some children of), or any node whose
+ * `$ignoreUnknownInstances` or .meta.json `ignoreUnknownInstances` is true. Returns their keys.
+ */
+export async function keepsUnknown(projectFile, map) {
+  const keep = new Set();
+  try {
+    const project = JSON.parse(normalize(await readFile(projectFile, "utf8")));
+    const walk = (node, names) => {
+      const own = node.$ignoreUnknownInstances ?? !("$path" in node);
+      if (own === true && names.length > 0) keep.add(keyOf(names));
+      for (const [name, child] of Object.entries(node)) {
+        if (!name.startsWith("$") && child && typeof child === "object") walk(child, [...names, name]);
+      }
+    };
+    walk(project.tree ?? {}, []);
+  } catch {
+    // An unreadable project file: rojo sourcemap already read it, so this is unexpected; keep all.
+    for (const key of map.nodes.keys()) keep.add(key);
+  }
+  for (const [key, m] of map.metas) {
+    try {
+      if (JSON.parse(normalize(await readFile(m.file, "utf8"))).ignoreUnknownInstances === true) keep.add(key);
+    } catch {
+      // planSync reports a meta that isn't JSON.
+    }
+  }
+  return keep;
 }
 
 /**
