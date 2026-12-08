@@ -16,7 +16,7 @@
  */
 
 import { execFile } from "node:child_process";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { existsSync, statSync } from "node:fs";
 import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -137,7 +137,8 @@ export function readTree(tree) {
     const key = keyOf(names);
     // A JSON module (Rojo's .json -> ModuleScript) is built like a model, not synced as text.
     const isScript = SCRIPT_CLASSES.has(node.className) && source && !model;
-    nodes.set(key, { inModel, folder: node.className === "Folder" && files.length === 0 });
+    // A model file's own node counts as inside it: scripts the sourcemap doesn't list under it are the file's.
+    nodes.set(key, { inModel: inModel || Boolean(model), folder: node.className === "Folder" && files.length === 0, className: node.className });
     if (names.length > 0 && !inModel) {
       if (isScript) scripts.set(key, { names, className: node.className, file: source });
       if (model) models.set(key, { names, className: node.className, file: model });
@@ -209,27 +210,49 @@ export async function planSync(map, scan, { allModels = false } = {}) {
     }
     modelOps.push({ mode: "replace", path: m.names, file: m.file, folders: foldersFor(map, m.names) });
   }
-  if (!baseline) {
-    for (const [key, m] of map.metas) {
-      if (m.names.length < 2 || !(allModels || record?.metas?.[key] !== want.metas[key])) continue;
-      let json;
-      try {
-        json = JSON.parse(normalize(await readFile(m.file, "utf8")));
-      } catch (e) {
-        skipped.push(`${dotted(m.names)}: ${basename(m.file)} is not valid JSON (${e.message})`);
-        continue;
-      }
-      const props = Object.keys(json.properties ?? {});
-      const attrs = Object.keys(json.attributes ?? {});
-      // Built as a bare instance of the same class carrying only the meta's values: building the
-      // file or directory it describes would rebuild a whole subtree to copy a few properties.
-      // Pushed even with nothing listed: the plugin then clears attributes the meta no longer has.
-      modelOps.push({ mode: "props", path: m.names, file: m.file, props, attrs, node: { $className: m.className, ...(props.length ? { $properties: json.properties } : {}), ...(attrs.length ? { $attributes: json.attributes } : {}) } });
+  // Metas: pushed when changed since the record, and always for a script this sync creates or
+  // replaces (a new instance has none of its meta's values). The record keeps the properties each
+  // meta set, so ones a meta drops, or a deleted meta's, go back to the class default.
+  const fresh = new Set(scriptOps.filter((o) => o.op !== "set").map((o) => keyOf(o.path)));
+  want.metaProps = {};
+  for (const [key, m] of map.metas) {
+    if (m.names.length < 2) continue;
+    let json;
+    try {
+      json = JSON.parse(normalize(await readFile(m.file, "utf8")));
+    } catch (e) {
+      skipped.push(`${dotted(m.names)}: ${basename(m.file)} is not valid JSON (${e.message})`);
+      continue;
     }
-    // Model files this tool put in the place that are gone from the checkout.
-    for (const key of Object.keys(record?.models ?? {})) if (!map.models.has(key)) deletes.push(key.split(sep));
+    const props = Object.keys(json.properties ?? {});
+    const attrs = Object.keys(json.attributes ?? {});
+    if (props.length) want.metaProps[key] = props;
+    const changed = !baseline && (allModels || record?.metas?.[key] !== want.metas[key]);
+    if (!changed && !fresh.has(key)) continue;
+    const reset = (record?.metaProps?.[key] ?? []).filter((prop) => !props.includes(prop));
+    // Built as a bare instance of the same class carrying only the meta's values: building the
+    // file or directory it describes would rebuild a whole subtree to copy a few properties.
+    // Pushed even with nothing listed: the plugin then clears attributes the meta no longer has.
+    modelOps.push({ mode: "props", path: m.names, file: m.file, props, attrs, reset, node: { $className: m.className, ...(props.length ? { $properties: json.properties } : {}), ...(attrs.length ? { $attributes: json.attributes } : {}) } });
   }
-  return { scriptOps, modelOps, deletes, skipped, baseline, want };
+  if (!baseline) {
+    // A deleted .meta.json whose instance stays: its properties and attributes go.
+    for (const key of Object.keys(record?.metas ?? {})) {
+      const node = map.nodes.get(key);
+      if (map.metas.has(key) || !node || node.inModel) continue;
+      modelOps.push({ mode: "props", path: key.split(sep), file: null, props: [], attrs: [], reset: record?.metaProps?.[key] ?? [], node: { $className: node.className } });
+    }
+    // Model files this tool put in the place whose path the checkout no longer maps (a path that
+    // turned from a .json module into a script file stays).
+    for (const key of Object.keys(record?.models ?? {})) if (!map.nodes.has(key)) deletes.push(key.split(sep));
+  }
+  want.inline = {};
+  const inlineChanged = [];
+  for (const node of map.keepsUnknown?.inline ?? []) {
+    want.inline[node.key] = node.hash;
+    if (record?.inline && record.inline[node.key] !== node.hash) inlineChanged.push(node.label);
+  }
+  return { scriptOps, modelOps, deletes, skipped, baseline, want, inlineChanged };
 }
 
 // For each ancestor of `names` (services excluded), whether a missing one may be made as a Folder:
@@ -319,6 +342,7 @@ const describeRecord = (r) => r && {
   ...(r.dirty?.length ? { uncommitted_files: r.dirty } : {}),
   synced_by: r.session,
   minutes_ago: r.at ? Math.floor((Date.now() / 1000 - r.at) / 60) : null,
+  ...(r.failedCount ? { incomplete: `${r.failedCount} changes failed in that sync: sync again` } : {}),
   held: Boolean(holderOf(r)),
 };
 
@@ -342,11 +366,17 @@ async function loadMap(project) {
  */
 export async function keepsUnknown(projectFile, map) {
   const keep = new Set();
+  // Project nodes with `$properties` / `$attributes` (syncback puts service settings there). The
+  // sync doesn't set them (services can't be rebuilt); it records their hashes and reports changes.
+  keep.inline = [];
   try {
     const project = JSON.parse(normalize(await readFile(projectFile, "utf8")));
     const walk = (node, names) => {
       const own = node.$ignoreUnknownInstances ?? !("$path" in node);
       if (own === true && names.length > 0) keep.add(keyOf(names));
+      if (names.length > 0 && (node.$properties || node.$attributes)) {
+        keep.inline.push({ key: keyOf(names), label: dotted(names), hash: hashText(JSON.stringify([node.$properties ?? null, node.$attributes ?? null])) });
+      }
       for (const [name, child] of Object.entries(node)) {
         if (!name.startsWith("$") && child && typeof child === "object") walk(child, [...names, name]);
       }
@@ -398,7 +428,7 @@ export async function runSync(a, { send }) {
     delete: plan.deletes.map(dotted),
   };
   const checkout = { checkout: git.checkout, branch: git.branch, commit: git.commit, uncommitted: dirty.length };
-  if (a.dry_run === true) return { ok: true, dry_run: true, ...checkout, would: summary, skipped: plan.skipped, ...(plan.baseline ? { baseline: true } : {}) };
+  if (a.dry_run === true) return { ok: true, dry_run: true, ...checkout, would: summary, skipped: plan.skipped, ...(plan.inlineChanged.length ? { not_synced: plan.inlineChanged } : {}), ...(plan.baseline ? { baseline: true } : {}) };
 
   const built = plan.modelOps.length ? await buildModels(plan.modelOps, proj.dir) : { batches: [] };
   if (built.error) return { ok: false, step: "build", error: built.error, ...checkout };
@@ -413,20 +443,27 @@ export async function runSync(a, { send }) {
     dirtyCount: dirty.length,
     models: plan.want.models,
     metas: plan.want.metas,
+    metaProps: plan.want.metaProps,
+    inline: plan.want.inline,
   };
   const calls = [];
   for (const ops of chunkOps(plan.scriptOps)) calls.push({ ops });
-  for (const b of built.batches) calls.push({ models: b.ops.map((o, i) => ({ index: i + 1, path: o.path, mode: o.mode, props: o.props, attrs: o.attrs, folders: o.folders })), data: b.data });
+  for (const b of built.batches) calls.push({ models: b.ops.map((o, i) => ({ index: i + 1, path: o.path, mode: o.mode, props: o.props, attrs: o.attrs, reset: o.reset, folders: o.folders })), data: b.data });
   // The last call deletes and writes the record, once the others have said what failed.
-  calls.push({ deletes: plan.deletes });
+  // ...and links references once every rebuilt model is in place.
+  calls.push({ deletes: plan.deletes, relink: plan.modelOps.map((o) => o.path) });
   calls[0].expect_seq = scan.record?.seq ?? 0;
+  const token = randomUUID();
   const label = `Sync ${basename(git.checkout)} ${git.branch ?? ""}@${git.commit ?? ""}`.trim();
 
   const failed = [];
   const failedKeys = new Set();
   for (const [i, call] of calls.entries()) {
     call.label = label;
+    call.token = token;
     if (i === calls.length - 1) {
+      // A sync with failures is recorded as incomplete: sync_status never calls it a match.
+      record.failedCount = failed.length;
       // A model file that failed isn't recorded as received, so the next sync tries it again.
       for (const key of failedKeys) {
         delete record.models[key];
@@ -445,6 +482,7 @@ export async function runSync(a, { send }) {
     ...summary,
     ...(failed.length ? { failed } : {}),
     ...(plan.skipped.length ? { skipped: plan.skipped } : {}),
+    ...(plan.inlineChanged.length ? { not_synced: `Properties set in the project file changed and aren't synced; set them in Studio: ${plan.inlineChanged.join(", ")}` } : {}),
     ...(plan.baseline ? { baseline: "First sync of this place: its model files (.rbxm, .model.json, .meta.json, ...) were taken as already matching the checkout and recorded. If they may not, sync again with models: \"all\"." } : {}),
     held: `Studio holds this checkout until script sync_release, or ${HOLD_IDLE_SECONDS / 60} minutes after this sync.`,
   };
@@ -463,9 +501,10 @@ export async function runSyncStatus(a, { send }) {
     const dirty = placeDirty(git.dirty, loaded.map);
     const same = record && record.checkout === git.checkout;
     out.this_checkout = { checkout: git.checkout, branch: git.branch, commit: git.commit, upstream: git.upstream, uncommitted: dirty.length, ...(dirty.length ? { uncommitted_files: dirty.slice(0, DIRTY_LISTED) } : {}) };
-    out.matches_this_checkout = Boolean(same && record.commit === git.commit && (record.dirtyCount ?? 0) === 0 && dirty.length === 0);
+    const complete = !(record?.failedCount > 0);
+    out.matches_this_checkout = Boolean(same && complete && record.commit === git.commit && (record.dirtyCount ?? 0) === 0 && dirty.length === 0);
     // Safe to publish: Studio holds a clean commit that is this checkout's upstream (fetch first).
-    out.publish_ready = Boolean(record && (record.dirtyCount ?? 0) === 0 && git.upstream && record.commit === git.upstream);
+    out.publish_ready = Boolean(record && complete && (record.dirtyCount ?? 0) === 0 && git.upstream && record.commit === git.upstream);
   }
   return out;
 }

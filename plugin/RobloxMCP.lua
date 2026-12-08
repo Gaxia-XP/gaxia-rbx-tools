@@ -15264,13 +15264,28 @@ do
         return if found and found:IsA("StringValue") then found else nil
     end
 
+    -- A StringValue holds under 200,000 characters and a project's file hashes
+    -- weigh more, so the JSON is cut into SYNC_CHUNK pieces: the first in the
+    -- record's Value, the rest in child StringValues named 2, 3, ...
+    local SYNC_CHUNK = 190000
+
     local function syncRecord(): any
         local value = syncRecordValue()
         if not value then
             return nil
         end
+        local parts = { value.Value }
+        local i = 2
+        while true do
+            local part = value:FindFirstChild(tostring(i))
+            if not (part and part:IsA("StringValue")) then
+                break
+            end
+            table.insert(parts, part.Value)
+            i += 1
+        end
         local ok, decoded = pcall(function()
-            return HttpService:JSONDecode(value.Value)
+            return HttpService:JSONDecode(table.concat(parts))
         end)
         return if ok and type(decoded) == "table" then decoded else nil
     end
@@ -15283,7 +15298,40 @@ do
             made.Parent = game:GetService("ServerStorage")
             value = made
         end
-        (value :: StringValue).Value = HttpService:JSONEncode(record)
+        local holder = value :: StringValue
+        local json = HttpService:JSONEncode(record)
+        -- Cut on character boundaries: never before a UTF-8 continuation byte.
+        local pieces = {}
+        local start = 1
+        while start <= #json do
+            local stop = math.min(start + SYNC_CHUNK - 1, #json)
+            while stop < #json and stop > start do
+                local nextByte = string.byte(json, stop + 1)
+                if nextByte < 0x80 or nextByte >= 0xC0 then
+                    break
+                end
+                stop -= 1
+            end
+            table.insert(pieces, string.sub(json, start, stop))
+            start = stop + 1
+        end
+        local count = math.max(1, #pieces)
+        holder.Value = pieces[1] or ""
+        for i = 2, count do
+            local part = holder:FindFirstChild(tostring(i))
+            if not (part and part:IsA("StringValue")) then
+                local made = Instance.new("StringValue")
+                made.Name = tostring(i)
+                made.Parent = holder
+                part = made
+            end
+            (part :: StringValue).Value = pieces[i]
+        end
+        local extra = count + 1
+        while holder:FindFirstChild(tostring(extra)) do
+            (holder:FindFirstChild(tostring(extra)) :: Instance).Parent = nil
+            extra += 1
+        end
     end
 
     -- Hex of the first 8 bytes of sha256 over the text with LF line ends and no BOM:
@@ -15418,15 +15466,31 @@ do
         return { ok = true, record = record, scripts = scripts, missing = missing }
     end
 
+    -- One sync at a time: its first call takes the lock with its token (if the
+    -- record is still at the seq it scanned), its other calls must carry that
+    -- token, and the call that writes the record lets go. A sync that never
+    -- finishes loses the lock after SYNC_LOCK_SECONDS.
+    local SYNC_LOCK_SECONDS = 300
+    local syncLock: { token: string, at: number }? = nil
+
     handlers.sync_apply = function(payload)
         local session = sessionByThread[coroutine.running()]
+        local lock = syncLock
+        if lock and os.clock() - lock.at > SYNC_LOCK_SECONDS then
+            lock = nil
+        end
         if payload.expect_seq ~= nil then
             local current = syncRecord()
             local seq = if current then current.seq or 0 else 0
-            if seq ~= payload.expect_seq then
+            if seq ~= payload.expect_seq or (lock and lock.token ~= payload.token) then
                 return { error = "SYNC_RACE: another sync reached this Studio while this one was being worked out. Nothing was changed; sync again." }
             end
+            lock = { token = tostring(payload.token), at = os.clock() }
+        elseif not lock or lock.token ~= payload.token then
+            return { error = "SYNC_RACE: another sync took this Studio in the middle of this one. Sync again; the place may hold parts of both until then." }
         end
+        syncLock = lock
+        ;(lock :: { token: string, at: number }).at = os.clock()
         local deadline = os.clock() + 100
         return withRecording(payload.label or "Sync", function()
             local failed = {}
@@ -15479,7 +15543,6 @@ do
                     error("sync_apply: couldn't read the built models: " .. tostring(loaded), 0)
                 end
                 local batch: Instance = loaded[1]
-                local refs = {}
                 for _, m in payload.models or {} do
                     local names = m.path
                     local ok, err = pcall(function()
@@ -15495,6 +15558,16 @@ do
                                     (target :: any)[prop] = (built :: any)[prop]
                                 end)
                             end
+                            -- Properties an earlier version of the meta set: back to the class default.
+                            if m.reset and #m.reset > 0 then
+                                local fresh = Instance.new((target :: Instance).ClassName)
+                                for _, prop in m.reset do
+                                    pcall(function()
+                                        (target :: any)[prop] = (fresh :: any)[prop]
+                                    end)
+                                end
+                                fresh:Destroy()
+                            end
                             for _, attr in m.attrs or {} do
                                 (target :: Instance):SetAttribute(attr, built:GetAttribute(attr))
                             end
@@ -15505,7 +15578,6 @@ do
                                     (target :: Instance):SetAttribute(name, nil)
                                 end
                             end
-                            syncLinkRefs(target :: Instance, refs)
                             return true
                         end
                         local parent = syncFind(names, #names - 1, m.folders)
@@ -15516,7 +15588,6 @@ do
                         if old then
                             syncDetach(old)
                         end
-                        syncLinkRefs(built, refs)
                         return true
                     end)
                     if not ok then
@@ -15542,9 +15613,23 @@ do
                 end
             end
 
+            -- References are linked once every model of the sync is in place, so
+            -- one pointing at another rebuilt model finds the new copy.
+            if type(payload.relink) == "table" then
+                local refs = {}
+                for _, names in payload.relink do
+                    local target = syncFind(names, #names)
+                    if target then
+                        syncLinkRefs(target, refs)
+                    end
+                end
+            end
+
             local seq = nil
             if type(payload.record) == "table" then
                 local record = payload.record
+                record.failedCount = (record.failedCount or 0) + #failed
+                syncLock = nil
                 local previous = syncRecord()
                 seq = (if previous then previous.seq or 0 else 0) + 1
                 record.seq = seq

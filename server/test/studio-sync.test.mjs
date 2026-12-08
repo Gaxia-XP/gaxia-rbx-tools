@@ -96,7 +96,11 @@ test("planSync pushes model files whose hash moved since the record, and removes
     assert.deepEqual(plan.modelOps.map((o) => [o.mode, o.path.at(-1)]), [["replace", "Prop"], ["props", "A"]]);
     assert.deepEqual(plan.modelOps[1].node, { $className: "ModuleScript", $properties: { Disabled: true }, $attributes: { Tier: 2 } });
     assert.deepEqual(plan.deletes.at(-1), RS("Shared", "Gone"));
-    const same = await planSync(map, { record: { ...record, models: plan.want.models, metas: plan.want.metas }, scripts: [] });
+    const inStudio = [
+      { path: RS("Shared", "A"), class: "ModuleScript", hash: hashText("return 'a'\n") },
+      { path: RS("Shared", "Lib", "B"), class: "ModuleScript", hash: hashText("return 'b'\n") },
+    ];
+    const same = await planSync(map, { record: { ...record, models: plan.want.models, metas: plan.want.metas }, scripts: inStudio });
     assert.deepEqual(same.modelOps, []);
   } finally {
     await done();
@@ -213,6 +217,63 @@ test("scoped projects: scripts under a node without $path (or ignoring unknowns)
       ],
     });
     assert.deepEqual(plan.deletes, [RS("Shared", "Old")]);
+  } finally {
+    await done();
+  }
+});
+
+test("review fixes: model-root scripts stay, json->luau isn't deleted, metas reset and follow fresh scripts", async () => {
+  const { map, done } = await fixture();
+  try {
+    // A script directly under a model file's root that the sourcemap doesn't list belongs to the file.
+    const keep = await planSync(map, { record: null, scripts: [{ path: RS("Shared", "Prop", "Unlisted"), class: "Script", hash: "1" }] });
+    assert.deepEqual(keep.deletes, []);
+
+    // A recorded model path that is now a script file isn't deleted.
+    const record = { seq: 1, models: { [keyOf(RS("Shared", "A"))]: "old-json-module" }, metas: {}, metaProps: {} };
+    const moved = await planSync(map, { record, scripts: [{ path: RS("Shared", "A"), class: "ModuleScript", hash: hashText("return 'a'\n") }] });
+    assert.ok(!moved.deletes.some((d) => keyOf(d) === keyOf(RS("Shared", "A"))));
+
+    // A script created this sync gets its meta even on a baseline sync.
+    const created = await planSync(map, { record: null, scripts: [] });
+    assert.ok(created.modelOps.some((o) => o.mode === "props" && o.path.at(-1) === "A"));
+    assert.deepEqual(created.want.metaProps[keyOf(RS("Shared", "A"))], ["Disabled"]);
+
+    // Properties an earlier meta set and this one dropped are reset.
+    const was = { seq: 2, models: created.want.models, metas: { [keyOf(RS("Shared", "A"))]: "older" }, metaProps: { [keyOf(RS("Shared", "A"))]: ["Disabled", "RunContext"] } };
+    const reset = await planSync(map, { record: was, scripts: [{ path: RS("Shared", "A"), class: "ModuleScript", hash: hashText("return 'a'\n") }, { path: RS("Shared", "Lib", "B"), class: "ModuleScript", hash: hashText("return 'b'\n") }] });
+    assert.deepEqual(reset.modelOps.find((o) => o.mode === "props").reset, ["RunContext"]);
+
+    // A deleted meta whose instance stays: everything it set goes.
+    const gone = { ...was, metas: { [keyOf(RS("Shared", "Lib", "B"))]: "h" }, metaProps: { [keyOf(RS("Shared", "Lib", "B"))]: ["Disabled"] } };
+    const cleared = await planSync(map, { record: gone, scripts: [] });
+    const op = cleared.modelOps.find((o) => o.path.at(-1) === "B");
+    assert.deepEqual([op.mode, op.reset, op.node.$className], ["props", ["Disabled"], "ModuleScript"]);
+  } finally {
+    await done();
+  }
+});
+
+test("a sync with failures is never a match or publish-ready", async () => {
+  const send = async () => ({ ok: true, record: { checkout: "C:\g", commit: "abc", at: Date.now() / 1000, dirtyCount: 0, failedCount: 2 } });
+  const r = await runSyncStatus({}, { send });
+  assert.match(r.studio_holds.incomplete, /2 changes failed/);
+});
+
+test("project-file values: recorded quietly, reported only when they change", async () => {
+  const { keepsUnknown } = await import("../lib/studio-sync.mjs");
+  const { dir, map, done } = await fixture();
+  try {
+    const project = join(dir, "default.project.json");
+    const write = (fov) => writeFile(project, JSON.stringify({ name: "G", tree: { $className: "DataModel", ReplicatedStorage: { Shared: { $path: "src/Shared" } }, Workspace: { $className: "Workspace", $properties: { Gravity: fov } } } }));
+    await write(196.2);
+    map.keepsUnknown = await keepsUnknown(project, map);
+    const first = await planSync(map, { record: null, scripts: [] });
+    assert.deepEqual(first.inlineChanged, []);
+    await write(50);
+    map.keepsUnknown = await keepsUnknown(project, map);
+    const later = await planSync(map, { record: { models: {}, metas: {}, inline: first.want.inline }, scripts: [] });
+    assert.deepEqual(later.inlineChanged, ["Workspace"]);
   } finally {
     await done();
   }
