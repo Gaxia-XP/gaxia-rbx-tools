@@ -47,6 +47,8 @@ import { runScriptLint } from "./lib/luau-lint.mjs";
 import { runScriptTypecheck } from "./lib/luau-typecheck.mjs";
 import { runGaxiaInstall } from "./lib/gaxia.mjs";
 import { studioPlaceName, resolveCaptureTarget, captureWarning } from "./lib/screenshot-target.mjs";
+import { createOfficial } from "./lib/official.mjs";
+import { runInput } from "./lib/input-route.mjs";
 
 const SERVER_VERSION = "7.21.0";
 
@@ -495,6 +497,40 @@ async function opUikit(action, a, studioTarget) {
   return jsonResult(await runUikit(action, a, { send }));
 }
 
+// Roblox's own Studio MCP (lib/official.mjs), started on the first official
+// call. Its studio_id is matched by the place id of the Studio this call is
+// routed to; the script guard's ProcessReceipt grep goes to that Studio too.
+const official = createOfficial({
+  ourStudio: async (studioTarget) => {
+    const sel = await resolveSessionTarget(normTarget(studioTarget) ?? SESSION_TARGET ?? undefined);
+    if (!sel || sel.error || !sel.studioId) return null;
+    const list = await listStudios();
+    const s = Array.isArray(list?.studios) ? list.studios.find((x) => x.studioId === sel.studioId) : null;
+    return s ? { placeId: s.placeId, label: s.label } : null;
+  },
+  elicit: () => elicitorFor(server),
+  send: (command, payload) => runPlugin(command, payload, undefined),
+});
+
+// playtest input (lib/input-route.mjs): VirtualInput through `official` first,
+// then the OS. An official result is ok unless it is an error; its text goes
+// back as the step's result.
+async function opInput(a, studioTarget) {
+  const virtual = async (tool, args) => {
+    const r = await official.call({ tool, args, confirmed: false }, studioTarget);
+    const text = (r.content ?? []).filter((c) => c.type === "text").map((c) => c.text).join("\n");
+    if (!r.isError) return { ok: true, text: text.slice(0, 600) };
+    // a bridge refusal is one JSON object: keep it an object
+    let error = text.slice(0, 600);
+    try {
+      const parsed = JSON.parse(text);
+      if (parsed && typeof parsed === "object") error = parsed;
+    } catch {}
+    return { ok: false, error };
+  };
+  return jsonResult(await runInput(a.actions ?? [], a.mode, { virtual, os: simulateInputOS }));
+}
+
 // The studio a lease/release/who call names: `studio_target`, else ROBLOX_MCP_TARGET.
 const sessionTarget = (studioTarget) => normTarget(studioTarget) ?? SESSION_TARGET ?? undefined;
 
@@ -512,7 +548,7 @@ async function runLocal(op, a, rawArgs) {
     case "studio_who": return jsonResult(await who(sessionTarget(studioTarget)));
     case "screenshot": return opScreenshot(a, studioTarget);
     case "screenshot_diff": return opScreenshotDiff(a, studioTarget);
-    case "input": return jsonResult(simulateInputOS(a.actions ?? []));
+    case "input": return opInput(a, studioTarget);
     case "asset_search": return jsonResult(await searchCreatorStore(a));
     case "asset_insert":
     case "asset_scan":
@@ -540,6 +576,10 @@ async function runLocal(op, a, rawArgs) {
     case "uikit_check":
     case "uikit_retheme":
       return opUikit(op.slice("uikit_".length), a, studioTarget);
+    case "official_tools": return official.tools(a);
+    case "official_call":
+      if (normTarget(studioTarget) === "all") return errorText("official call goes to one Studio: drop studio_target \"all\".");
+      return official.call(a, studioTarget);
     default: return errorText(`unknown local op: ${op}`);
   }
 }
@@ -623,6 +663,7 @@ let teardown = null;
 function teardownBridge() {
   if (!teardown) {
     teardown = (async () => {
+      try { await official.close(); } catch {}
       try { await bridge.deregister?.(); } catch {}
       try { bridge.stopHeartbeat?.(); } catch {}
       try { bridge.httpServer?.close?.(); } catch {}

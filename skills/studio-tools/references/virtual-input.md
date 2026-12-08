@@ -1,6 +1,6 @@
 # In-game input with VirtualInput
 
-Load when `playtest input` can't do the job: typing a string into a TextBox, the scroll wheel, pinch or pan, double-clicks, hovering, clicking a GUI element by its path, or input while Studio is behind other windows.
+`playtest input` already uses VirtualInput first (through `official`, studio-tools §7) and falls back to the OS mouse only when VirtualInput can't start: click a GUI by `gui` path, type with `text`, scroll with `scroll`. Load this file for what those steps don't cover: double and triple clicks, pinch, pan, mouse-look, or a click that misses.
 
 ## 1. What each one does
 
@@ -13,7 +13,7 @@ Load when `playtest input` can't do the job: typing a string into a TextBox, the
 | Touch, gamepad | no | no |
 | Cost to the user | takes over their mouse and keyboard for up to 120 s | none |
 
-Use `playtest input` for plain movement keys and one click. Use VirtualInput for the rest, and for anything that must not grab the user's machine.
+Always try VirtualInput first; `playtest input` does that by itself. The OS route is the fallback when VirtualInput can't start.
 
 ## 2. Running it through roblox-mcp
 

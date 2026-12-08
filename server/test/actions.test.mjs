@@ -160,6 +160,10 @@ const CASES = {
     check: [{}, "local:uikit_check"],
     retheme: [{ path: "StarterGui.Shop", theme: "candy-night" }, "local:uikit_retheme"],
   },
+  official: {
+    tools: [{}, "local:official_tools"],
+    call: [{ tool: "generate_mesh", args: { textPrompt: "a crate" } }, "local:official_call"],
+  },
 };
 
 const where = (d) => (d.kind === "plugin" ? `plugin:${d.command}` : d.kind === "local" ? `local:${d.op}` : `error:${d.error}`);
@@ -471,7 +475,7 @@ test("build lint refuses an empty paths list instead of checking all of Workspac
 // security-04: `approve` is validated here and kept beside the payload for the guard.
 test("approve is checked, kept off every plugin payload, and handed to the guard", () => {
   const takesApprove = TOOLS.filter((t) => t.inputSchema.properties.approve).map((t) => t.name).sort();
-  assert.deepEqual(takesApprove, ["instance", "playtest", "script"]);
+  assert.deepEqual(takesApprove, ["instance", "official", "playtest", "script"]);
   for (const [tool, actions] of Object.entries(CASES)) {
     for (const [action, [args]] of Object.entries(actions)) {
       const d = translate(tool, { action, ...args, approve: ["remote_code"] });

@@ -2,12 +2,12 @@
 
 [![CI](https://github.com/Gaxia-XP/Roblox-MCP/actions/workflows/ci.yml/badge.svg)](https://github.com/Gaxia-XP/Roblox-MCP/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-![MCP tools](https://img.shields.io/badge/MCP%20tools-17%20%2B%207%20Blender-8A2BE2)
+![MCP tools](https://img.shields.io/badge/MCP%20tools-19%20%2B%207%20Blender-8A2BE2)
 ![Version](https://img.shields.io/badge/version-7.21.0-green)
 
 **An MCP server + Roblox Studio plugin that lets AI agents design, build, script, animate, playtest, and visually verify Roblox games.**
 
-It gives an AI agent (Claude Code, or any MCP client) 18 tools inside a live Studio session, one per discipline (world building, terrain, lighting, scripting, UI, animation, VFX, audio, assets, mesh modeling, playtesting, design references, monetization), each with a set of actions. A Blender bridge adds 7 more for custom meshes. The agent builds with real bounding-box math, writes and syntax-checks scripts, rigs and keys animations, lints UI, walks an NPC through your obby, and screenshots the result to check its own work.
+It gives an AI agent (Claude Code, or any MCP client) 19 tools inside a live Studio session, one per discipline (world building, terrain, lighting, scripting, UI, animation, VFX, audio, assets, mesh modeling, playtesting, design references, monetization), each with a set of actions, plus a bridge to Roblox's own Studio MCP for its AI generators. A Blender bridge adds 7 more for custom meshes. The agent builds with real bounding-box math, writes and syntax-checks scripts, rigs and keys animations, lints UI, walks an NPC through your obby, and screenshots the result to check its own work.
 
 🇹🇭 [อ่านภาษาไทย](README.th.md)
 
@@ -33,7 +33,7 @@ Roblox MCP is for when you want the agent to do more of the work itself, in ever
 - **A design-first agent team.** Claude Code subagents (designer, builder, scripter, UI, animator, FX, tester, Blender builder) with a skill per discipline, splitting a game request into parallel work.
 - **Code rules for the game code it writes.** Typed APIs with doc comments (Studio autocompletes them), performance first (`const`, tables sized once, pooling instead of per-event clones, buffers, Parallel Luau for heavy work, measured before and after), and Gaxia packages in every game: roblox-mcp bundles them and `script install_gaxia` puts them into the place. Agents propose performance refactors of your existing code instead of applying them unasked.
 - **Selling, wired to the code.** Create and price developer products and game passes, set the server size, and check that the ids in your scripts are this game's items and on sale, through Open Cloud.
-- **Few tools, full coverage.** 18 tools instead of 85: less context for the model, fewer wrong picks, and a clear error naming the missing parameter when a call is incomplete.
+- **Few tools, full coverage.** 19 tools instead of 85: less context for the model, fewer wrong picks, and a clear error naming the missing parameter when a call is incomplete.
 - **Multi-Studio sessions and undo safety.** A local broker routes several AI sessions and Studio windows; every write is one `ChangeHistoryService` step.
 
 ## Requirements
@@ -139,7 +139,7 @@ With the plugin installed, the `orchestrator` skill has Claude Code agree the de
 
 | Component | What it is |
 |---|---|
-| MCP servers | `roblox` (18 tools) and `blender` (7 tools). On first start, they install their own npm dependencies. |
+| MCP servers | `roblox` (19 tools) and `blender` (7 tools). On first start, they install their own npm dependencies. |
 | Subagents | `roblox-designer`, `roblox-builder`, `roblox-scripter`, `roblox-ui`, `roblox-animator`, `roblox-fx`, `roblox-tester`, `blender-builder`, `roblox-trend-researcher` |
 | Skills | `orchestrator` (the design gate, planning, routing, quality standards), `studio-tools` (tool mechanics), one skill per discipline (`ui-design`, `modeling`, `animation`, `audio-vfx`, `building`, `scripting`), `mesh-modeling` (rules, patterns, and tested blueprints for `mesh` props), `asset-vetting` (pass/fail gates for Creator Store assets: looks, budgets, licensing, and the scripts inside), `/roblox-mcp:ui-handbook` (a game-neutral UI kit: a guide to sizes, safe areas, phone dead zones and the UI bugs that come back in every project, plus drop-in Luau components SafeArea, WindowStack, SideRail, CardGrid, Motion and Toast with use cases), `roblox-dev` (the owner's playbook from real projects: persistent Blender meshes via Open Cloud or CreateAssetAsync, water and waterfall Beams, race-course rules, obby and anti-cheat patterns, UGC item making and fees, quality gates with check scripts for z-fighting and flush joints, a step-by-step feature/defect workflow, Studio gotchas, and a running lessons log), `blender-modeling` (Blender tool facts plus modeling, texturing, rigging, and animation references), `/roblox-mcp:roblox-vfx-compose` and `/roblox-mcp:roblox-vfx-art` (pro-grade effects: starter cards per effect type, placement and timing gates, a lint, a 3D preview, and our own texture generators; need Python with numpy, scipy and Pillow), `/roblox-mcp:roblox-trends` (trend scans, social scouting, game concepts, a hit-game scorecard, live-game metrics, zero-budget launch, and strategy Q&A), `/roblox-mcp:roblox-game-builder` (a chosen concept → design doc, balancing spreadsheet, and pitch deck; needs Python with `openpyxl` and `python-pptx`), and `/roblox-mcp:setup` |
 | Knowledge base | `knowledge/`: 15 modules on how Roblox discovery, virality, retention, and monetization work for a small studio, which the trend and game-builder skills cite |
@@ -168,10 +168,11 @@ Every tool takes an `action`. A call that's missing a parameter is refused befor
 | `design` | `fetch` · `generate` · `sketch` · `list` · `show` |
 | `monetize` | `list` · `create` · `update` · `check` · `settings` |
 | `uikit` | `catalog` · `build` · `check` · `retheme` |
+| `official` | `tools` · `call` (Roblox's own Studio MCP: AI generators, `save_place`, `segment_mesh`, `auto_setup_avatar`, `video_capture`, keyless `open_cloud_invoke`, behind roblox-mcp's gates) |
 
 Blender: `blender_scene`, `blender_model`, `blender_material`, `blender_animation`, `blender_view`, `blender_export`, `blender_python`. The full catalog with what each action does is [skills/orchestrator/references/tools.md](skills/orchestrator/references/tools.md).
 
-`view screenshot`/`diff` and `playtest input` are Windows-only.
+`view screenshot`/`diff` are Windows-only. `playtest input` sends VirtualInput through Roblox's own Studio MCP first and falls back to Windows OS input.
 
 ### Upgrading from v6
 

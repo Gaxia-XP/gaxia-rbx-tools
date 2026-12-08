@@ -121,6 +121,7 @@ const SAMPLES = {
   design: { fetch: { url: "https://x" }, generate: { prompt: "x" }, sketch: { shapes: [{}] }, list: {}, show: { name: "x" } },
   monetize: { list: {}, create: { kind: "pass", name: "VIP", for_sale: false }, update: { kind: "pass", id: 1, name: "VIP" }, check: {}, settings: {} },
   uikit: { catalog: {}, build: { spec: [] }, check: { path: "StarterGui.HUD" }, retheme: { path: "StarterGui.HUD", theme: "dark" } },
+  official: { tools: {}, call: { tool: "generate_mesh", args: {} } },
 };
 
 test("the samples cover every tool action", () => {

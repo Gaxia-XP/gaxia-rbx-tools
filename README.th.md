@@ -448,7 +448,7 @@ You → Orchestrator (Claude Code) → ตกลงดีไซน์กับ�
 | `roblox-tester` | Playtest ด้วย input จริง | ไม่มี tool เขียน — บังคับให้ทดสอบจริง |
 | `blender-builder` | โมเดลใน Blender (low-poly, voxel, organic, skinned) | ทำตาม reference, เช็กความพร้อม, import เข้า Studio |
 
-## เครื่องมือ (18 + Blender 7)
+## เครื่องมือ (19 + Blender 7)
 
 ทุก tool รับ `action`:
 
@@ -472,6 +472,7 @@ You → Orchestrator (Claude Code) → ตกลงดีไซน์กับ�
 | `design` | `fetch` · `generate` · `sketch` · `list` · `show` |
 | `monetize` | `list` · `create` · `update` · `check` · `settings` (dev product, game pass, ขนาด server ผ่าน Open Cloud) |
 | `uikit` | `catalog` · `build` · `check` · `retheme` (ชุด UI สำเร็จรูป: เลือก component กับเขียนข้อความ kit ตั้งค่าที่เหลือ แล้วตรวจและซ่อมให้) |
+| `official` | `tools` · `call` (เรียก Studio MCP ทางการของ Roblox: generator AI ทั้งหมด, `save_place`, `segment_mesh`, `auto_setup_avatar`, `video_capture`, `open_cloud_invoke` แบบไม่ใช้ key โดยผ่าน gate ของ roblox-mcp) |
 
 Blender: `blender_scene` · `blender_model` · `blender_material` · `blender_animation` · `blender_view` · `blender_export` · `blender_python`
 
@@ -504,7 +505,7 @@ roblox-mcp/
 ├── sync-plugin.ps1            ← copy plugin → Studio install folder
 ├── server/
 │   ├── server.mjs             ← MCP server + broker
-│   ├── tools.mjs              ← นิยาม 18 tools
+│   ├── tools.mjs              ← นิยาม 19 tools
 │   ├── lib/actions.mjs        ← แปลง (tool, action) → คำสั่ง plugin
 │   ├── lib/design.mjs         ← design board (fetch/generate/sketch)
 │   └── os-tools.mjs           ← screenshot/input ระดับ OS

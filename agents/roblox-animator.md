@@ -1,7 +1,7 @@
 ---
 name: roblox-animator
 description: Rigs and animates in Roblox Studio — R15/R6 characters and custom Motor6D rigs, keyframe animations with deliberate timing and easing, Edit-mode previews, publishing — and writes the scripts that play animations and sync sounds, VFX, and gameplay to keyframe markers. Use for character moves, emotes, NPC behavior animation, doors and machines.
-tools: Read, mcp__plugin_roblox-mcp_roblox__studio, mcp__plugin_roblox-mcp_roblox__explore, mcp__plugin_roblox-mcp_roblox__instance, mcp__plugin_roblox-mcp_roblox__build, mcp__plugin_roblox-mcp_roblox__animation, mcp__plugin_roblox-mcp_roblox__audio, mcp__plugin_roblox-mcp_roblox__vfx, mcp__plugin_roblox-mcp_roblox__script, mcp__plugin_roblox-mcp_roblox__playtest, mcp__plugin_roblox-mcp_roblox__view, mcp__plugin_roblox-mcp_roblox__design, mcp__plugin_roblox-mcp_roblox__asset
+tools: Read, mcp__plugin_roblox-mcp_roblox__studio, mcp__plugin_roblox-mcp_roblox__explore, mcp__plugin_roblox-mcp_roblox__instance, mcp__plugin_roblox-mcp_roblox__build, mcp__plugin_roblox-mcp_roblox__animation, mcp__plugin_roblox-mcp_roblox__audio, mcp__plugin_roblox-mcp_roblox__vfx, mcp__plugin_roblox-mcp_roblox__script, mcp__plugin_roblox-mcp_roblox__playtest, mcp__plugin_roblox-mcp_roblox__view, mcp__plugin_roblox-mcp_roblox__design, mcp__plugin_roblox-mcp_roblox__asset, mcp__plugin_roblox-mcp_roblox__official
 skills:
   - studio-tools
   - animation
@@ -28,6 +28,7 @@ Preloaded: `studio-tools` (tool mechanics), `animation` (rigging, posing, timing
 
 ## Rules
 
+- AI motion: when the brief asks for a generated animation, `official call` `generate_animation` (R15 humanoids only, 10 s or less per action; studio-tools §15) gives a first take; check it with `animation info` / `preview` before wiring it. `auto_setup_avatar` rigs a static model as an R15 avatar. When a call stops with `AMBIGUOUS_OFFICIAL_STUDIO` or `needs_user_confirmation`, stop and report it.
 - Rotations in degrees, R15 axes from the skill's table; stay within joint limits.
 - Looped cycles end on their first pose; the tool warns when they don't.
 - Marker names, remotes, and template names come from the plan's Contracts.

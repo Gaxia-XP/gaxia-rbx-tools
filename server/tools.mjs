@@ -597,10 +597,10 @@ const PLAYTEST = {
     "• start: begin a play test (`mode`); the character appears 1-3 s later. • stop: end it; send once (a stop with nothing running ends the NEXT test early).\n" +
     "• run: starts Play, runs `code`, stops, returns {success, value, error, logs, errors}. Players join after start: `Players:GetPlayers()[1] or Players.PlayerAdded:Wait()`. Set `timeout`; Studio answers nothing else while it runs. `client_code` also runs on the player's client → `client` {ok, value, error, logs}.\n" +
     "• console: recent output, or `clear` it (do that right before a test).\n" +
-    "• input: real OS keyboard/mouse (Windows), max 120 s. x/y are screen pixels, not screenshot pixels (use view's scale).\n" +
+    "• input: VirtualInput first (via official; mouse stays free), else OS keys/mouse (Windows; x/y = screen px: view's scale).\n" +
     "• player: live state of `player`: health, walk speed, position, velocity, leaderstats.\n" +
     "• move: Humanoid:Move the player (or `npc`) in world `direction`.\n" +
-    "• walk: follow a route with the player's character. Call it in Edit mode (errors during a test): in its own Play test it plans `start` (default: where the game spawns it) → `goal` on `course` as explore route does, then drives the character (walk, step, drop, jump) within `timeout`. Returns `reached`, `summary`, each move's result, a failed move's spot. It climbs upright trusses and swims Terrain water; with the goal out of reach it presses the course's ProximityPrompts and rides its moving platforms (flat-topped blocks; nearest first, 6 tries at most), plans again after each, and lists them in `tried`; no conveyors, spinners or jump pads yet: `engine: \"npc\"` runs the old PathfindingService NPC walk.\n" +
+    "• walk: follow a route with the player's character. Call it in Edit mode (errors during a test): in its own Play test it plans `start` (default: where the game spawns it) → `goal` on `course` as explore route does, then drives the character (walk, step, drop, jump) within `timeout`. Returns `reached`, `summary`, each move's result. It climbs upright trusses and swims Terrain water; with the goal out of reach it presses the course's ProximityPrompts and rides its moving platforms (flat-topped blocks; nearest first, 6 tries at most), plans again after each, and lists them in `tried`; no conveyors, spinners or jump pads yet (`engine: \"npc\"`: old walk).\n" +
     "• npc: spawn a character (`user_id` avatar) at `position`.\n" +
     "• give_tool: copy the Tool at `tool` into the player's `destination`.\n" +
     "• fire_remote: fire `remote` with `args`, server → client (or a BindableEvent); it can't imitate a client's FireServer.\n" +
@@ -611,7 +611,7 @@ const PLAYTEST = {
     type: "object",
     properties: {
       action: action(["start", "stop", "run", "console", "input", "player", "move", "walk", "npc", "give_tool", "fire_remote", "profile"]),
-      mode: { type: "string", enum: ["start_play", "run_server"], description: "start/run: play (client+server, default) or server only." },
+      mode: { type: "string", enum: ["start_play", "run_server", "virtual", "os"], description: "start/run: play (client+server, default) or server only. input: virtual|os." },
       code: str("run: Luau server function body; `return x` → value."),
       client_code: str("run: LocalScript function body, run once at spawn alongside `code` and the game's scripts: wait for what it reads."),
       client_timeout_s: num("run: max seconds from the start for client_code's report (default 15)."),
@@ -627,15 +627,18 @@ const PLAYTEST = {
         items: {
           type: "object",
           properties: {
-            type: { type: "string", enum: ["key_press", "key_hold", "key_down", "key_up", "mouse_click", "mouse_move", "mouse_drag", "wait"] },
-            key: str("Key name, e.g. W, One (digits Zero-Nine), Space, LeftControl, Escape, Up (arrow), F1; no punctuation."),
+            type: { type: "string", enum: ["key_press", "key_hold", "key_down", "key_up", "mouse_click", "mouse_move", "mouse_drag", "wait", "text", "scroll"] },
+            key: str("KeyCode name: W, One, Space, LeftShift, Up…"),
+            gui: str("GUI path, e.g. PlayerGui.Shop.Buy."),
+            text: str("Text to type."),
+            amount: num("scroll: notches, + up."),
             duration: num("key_hold/wait seconds."),
             x: num("mouse_click/mouse_move: screen x."),
             y: num("mouse_click/mouse_move: screen y."),
-            from_x: num("mouse_drag start x."),
-            from_y: num("mouse_drag start y."),
-            to_x: num("mouse_drag end x."),
-            to_y: num("mouse_drag end y."),
+            from_x: num("mouse_drag start."),
+            from_y: num("mouse_drag start."),
+            to_x: num("mouse_drag end."),
+            to_y: num("mouse_drag end."),
             button: { type: "string", enum: ["left", "right", "middle"], description: "Mouse button (default left)." },
           },
           required: ["type"],
@@ -792,6 +795,28 @@ const UIKIT = {
   },
 };
 
+// ── official (Roblox's own Studio MCP, lib/official.mjs) ────────────────────
+// Its 41 tools' schemas are ~87,000 characters, so they are fetched at run
+// time (tools) instead of being listed here.
+const OFFICIAL = {
+  name: "official",
+  description:
+    "Roblox's Studio MCP (on in Studio's Assistant), for jobs no other tool does: AI generate_* (mesh, texture, material, animation, avatar, scene), save_place, segment_mesh…\n" +
+    "• tools: names, or `tool`'s schema.\n" +
+    "• call: `tool` with `args` (studio_id filled in). Outside writes ask the user; code passes the tripwire.",
+  inputSchema: {
+    type: "object",
+    properties: {
+      action: action(["tools", "call"]),
+      tool: str("Tool name."),
+      args: obj("call: its args."),
+      confirmed: bool("User agreed in chat."),
+      approve: { ...APPROVE, description: "See studio-tools §Security." },
+    },
+    required: ["action"],
+  },
+};
+
 // ── assembly ───────────────────────────────────────────────────────────────
 // Tools whose actions never reach a Studio plugin get no `studio_target`.
 export const LOCAL_ONLY_TOOLS = new Set(["design"]);
@@ -816,7 +841,7 @@ function injectStudioTarget(tool) {
 
 export const TOOLS = [
   STUDIO, EXPLORE, INSTANCE, BUILD, TERRAIN, ENVIRONMENT, SCRIPT, UI,
-  ANIMATION, VFX, AUDIO, ASSET, MESH, PLAYTEST, VIEW, DESIGN, MONETIZE, UIKIT,
+  ANIMATION, VFX, AUDIO, ASSET, MESH, PLAYTEST, VIEW, DESIGN, MONETIZE, UIKIT, OFFICIAL,
 ].map(injectStudioTarget);
 
 export const TOOL_NAMES = new Set(TOOLS.map((t) => t.name));

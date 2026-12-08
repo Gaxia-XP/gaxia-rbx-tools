@@ -5,11 +5,11 @@ import { translate } from "../lib/actions.mjs";
 
 const byName = (n) => TOOLS.find((t) => t.name === n);
 
-test("v7 exposes 18 discipline tools with unique names", () => {
+test("v7 exposes 18 discipline tools and the official bridge, with unique names", () => {
   assert.deepEqual(
     TOOLS.map((t) => t.name),
     ["studio", "explore", "instance", "build", "terrain", "environment", "script", "ui",
-      "animation", "vfx", "audio", "asset", "mesh", "playtest", "view", "design", "monetize", "uikit"],
+      "animation", "vfx", "audio", "asset", "mesh", "playtest", "view", "design", "monetize", "uikit", "official"],
   );
   assert.equal(TOOL_NAMES.size, TOOLS.length);
 });

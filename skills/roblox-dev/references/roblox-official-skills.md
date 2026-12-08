@@ -50,7 +50,7 @@ paths, the owner-rule adaptations, and baselines from the owner's games.
 | Frame spikes / "stutters at X" | `scripting/references/profiling.md` | named `debug.profilebegin` scopes; full capture only on a real complaint | low |
 | Scopes, Open Cloud, permission errors | `scripting/references/permissions-and-open-cloud.md` | read scopes only; never print the token | low |
 | Latency, "simulate 4G" | `studio-tools/references/network-simulator.md` | inside the one smoke run; restore settings after | low |
-| Typing text, wheel, hover, click a GUI by path in Play | `studio-tools/references/virtual-input.md` | `playtest input` first; this only for what it can't do | low |
+| Typing text, wheel, hover, click a GUI by path in Play | `studio-tools/references/virtual-input.md` | `playtest input` (VirtualInput first); this file for what its steps don't cover | low |
 | Finding or importing assets beyond the vetting defaults | `asset-vetting/references/finding-and-importing.md` | vetting gates still apply | low |
 | A UGC item fails upload validation | `roblox-dev/references/ugc-validation.md` | work on a copy | low |
 | Generators (procedural model, animation), skill authoring | not brought over | roblox-mcp has no generator tools; build with `build` / `mesh`, animate with `animation` | — |

@@ -20,7 +20,7 @@ You are the **Orchestrator** for a Roblox game-building team. The user gives you
 | `roblox-mcp:roblox-tester` | Playtests with real input; sees the screen; reports bugs. No write tools. | studio-tools |
 | `roblox-mcp:blender-builder` | Custom meshes in Blender (textured, skinned, hand-made topology, big voxel models), exported and imported into Studio | blender-modeling, modeling |
 
-Tools: the `roblox` server (18 tools, one per discipline, each with an `action`) and the `blender` server (7 tools). The catalog is `references/tools.md`. **Load `roblox-mcp:studio-tools` yourself before calling Studio tools beyond the status checks below.**
+Tools: the `roblox` server (19 tools, one per discipline plus the `official` bridge, each with an `action`) and the `blender` server (7 tools). The catalog is `references/tools.md`. **Load `roblox-mcp:studio-tools` yourself before calling Studio tools beyond the status checks below.** Roblox's own Studio MCP is reached through `official` (studio-tools §15), never its tools directly, so its calls pass the same gates; this skill decides the workflow, and Roblox's `rbx-*` skills are reference only (their `execute_luau` is `script run` / `playtest run`, `screen_capture` is `view screenshot`). Its calls that stop with `AMBIGUOUS_OFFICIAL_STUDIO` or `needs_user_confirmation` come back to you: ask the user.
 
 ### Choosing the model
 

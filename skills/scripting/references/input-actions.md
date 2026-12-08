@@ -123,7 +123,7 @@ player.CharacterAdded:Connect(onCharacter)
 - **Structure, in Edit:** `explore find root=ReplicatedStorage.Inputs class_name=InputBinding`, then `explore inspect` the actions. Fail on: an action with no binding; a disabled context or action that should be on; a composite on a Bool action; a Direction2D binding with neither `KeyCode` nor a composite; any context under a Starter service; the same key twice in one context.
 - **Contexts register only in a running game:** test behaviour in Play.
 - **Handlers without hardware:** add a temporary `Scriptable` binding; in `playtest run` `client_code`, `binding:Fire(true)`, wait, `binding:Fire(false)`, and return what the handler changed. Delete the binding afterwards (`Fire` does nothing on `Automatic`).
-- **Real keys:** `playtest input` (letters, digits, Space, Shift…), or VirtualInput for the rest (`studio-tools` `references/virtual-input.md`).
+- **Real keys:** `playtest input` (VirtualInput first: any KeyCode, text, GUI clicks by path; OS keys only as the fallback). More in `studio-tools` `references/virtual-input.md`.
 - **"Input is eaten":** list the enabled contexts by `Priority`, highest first. The first one with `Sink = true` that binds the key is the culprit; fix it with `Priority` or `Enabled` modes, never by toggling `Sink`.
 - Other symptoms: movement or camera stops while held → driven by `StateChanged` instead of polling; diagonals too fast → `ClampMagnitudeToOne` off; trigger acts as on/off → action is Bool, not Direction1D; works in Studio but not live → the handler reads a Starter template instead of the live tree.
 - `playtest console channels=["Error"]`: an error inside a handler also looks like "the key does nothing".

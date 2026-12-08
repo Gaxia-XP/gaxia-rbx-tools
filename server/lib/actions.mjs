@@ -548,7 +548,15 @@ function mesh(a) {
   }
 }
 
+// playtest's `mode` is shared: start/run take a play mode, input takes a route.
+const PLAY_MODES = ["start_play", "run_server"];
+const INPUT_MODES = ["virtual", "os"];
+
 function playtest(a) {
+  const modes = a.action === "input" ? INPUT_MODES : PLAY_MODES;
+  if ((a.action === "input" || a.action === "start" || a.action === "run") && has(a.mode) && !modes.includes(a.mode)) {
+    return { kind: "error", error: `playtest ${a.action}: mode is ${modes.join(" or ")} (got ${JSON.stringify(a.mode)}).` };
+  }
   switch (a.action) {
     case "start": return plugin("start_stop_play", { mode: a.mode ?? "start_play" });
     case "stop": return plugin("start_stop_play", { mode: "stop" });
@@ -569,7 +577,7 @@ function playtest(a) {
       }));
     case "input":
       if (!isList(a.actions)) return missing("playtest", "input", "`actions`");
-      return local("input", { actions: a.actions });
+      return local("input", clean({ actions: a.actions, mode: has(a.mode) ? a.mode : undefined }));
     case "player": return plugin("get_player_info", clean({ playerName: a.player }));
     case "move":
       if (!isList(a.direction)) return missing("playtest", "move", "`direction` [x,y,z]");
@@ -724,9 +732,30 @@ function uikit(a) {
   return local(`uikit_${a.action}`, args);
 }
 
+// official runs on the server (lib/official.mjs): Roblox's own Studio MCP. Its
+// tool names are checked there, against the list that server gives at run time.
+function official(a) {
+  const tool = has(a.tool) ? String(a.tool).trim() : undefined;
+  if (a.action === "tools") return local("official_tools", clean({ tool }));
+  if (a.action !== "call") return undefined;
+  if (!tool) return missing("official", "call", "`tool` (official tools lists them)");
+  let args = a.args ?? {};
+  if (typeof args === "string") {
+    try {
+      args = JSON.parse(args);
+    } catch {
+      return { kind: "error", error: "official call: args must be an object of the tool's arguments." };
+    }
+  }
+  if (!args || typeof args !== "object" || Array.isArray(args)) return { kind: "error", error: "official call: args must be an object of the tool's arguments." };
+  const confirmed = flag(a.confirmed);
+  if (confirmed === null) return { kind: "error", error: `official call: confirmed must be true or false (got ${JSON.stringify(a.confirmed)}).` };
+  return local("official_call", { tool, args, confirmed });
+}
+
 const TRANSLATORS = {
   studio, explore, instance, build, terrain, environment, script, ui,
-  animation, vfx, audio, asset, mesh, playtest, view, design, monetize, uikit,
+  animation, vfx, audio, asset, mesh, playtest, view, design, monetize, uikit, official,
 };
 
 /**
@@ -744,6 +773,7 @@ export function translate(tool, args = {}) {
   const approve = approveArg(tool, args);
   if (approve.error) return { kind: "error", error: approve.error };
   if (approve.names && out.kind === "plugin") out.approve = approve.names;
+  if (approve.names && out.op === "official_call") out.args.approve = approve.names;
   return out;
 }
 

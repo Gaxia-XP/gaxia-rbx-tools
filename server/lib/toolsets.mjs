@@ -25,6 +25,7 @@ export const TOOLSETS = {
   design: ["design"],
   monetize: ["monetize"],
   uikit: ["uikit"],
+  official: ["official"],
 };
 
 // The toolset that is always on.
@@ -34,9 +35,9 @@ export const PRESETS = {
   // Enough to inspect, edit, script, and look at a place.
   core: ["studio", "explore", "instance", "script", "view", "playtest"],
   // World building.
-  world: ["studio", "explore", "instance", "build", "terrain", "environment", "view", "asset", "mesh"],
+  world: ["studio", "explore", "instance", "build", "terrain", "environment", "view", "asset", "mesh", "official"],
   // Art and feel: UI, animation, effects, sound, modeling, references.
-  art: ["studio", "explore", "instance", "ui", "uikit", "animation", "vfx", "audio", "asset", "mesh", "design", "view"],
+  art: ["studio", "explore", "instance", "ui", "uikit", "animation", "vfx", "audio", "asset", "mesh", "design", "view", "official"],
 };
 
 /**

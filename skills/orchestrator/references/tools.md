@@ -4,7 +4,7 @@ What each tool and action is for. For *how* to use them well (value formats, the
 
 Every tool takes an `action`. Calls missing a parameter are refused before they reach Studio or Blender, with a message naming what's needed.
 
-## `roblox` server (18 tools)
+## `roblox` server (19 tools)
 
 | Tool | Actions |
 |---|---|
@@ -21,10 +21,11 @@ Every tool takes an `action`. Calls missing a parameter are refused before they 
 | `audio` | `preview` (load check, length, name; plays for the user) · `create` (sounds, SoundGroups, effects, rolloff) · `inspect` · `stop` |
 | `asset` | `search` (the Creator Store: free assets by verified creators, with votes, script counts, thumbnails) · `info` · `insert` (own assets and free Creator Store assets, vetted before they're parented; scripts are stripped by default from assets you don't own) · `scan` (vet what's already in the place: verdict and line-numbered findings) · `kit_audit` (read-only audit of a kit in the place: layout, remote code, allow-lists, foreign ids, notices, setup instructions, and a plan that starts with rebuilding its scripts) · `upload` (Open Cloud: images → image id, audio, models, animations) · `import` (a Blender export; Open Cloud or EditableMesh) |
 | `mesh` | `create` (a MeshPart from a primitive or converted parts, then ops; `span` places tilted pieces by their two ends) · `edit` (ops: brushes, deformers, extrude/inset, subdivision, mirror, vertex colors, UVs, custom Luau) · `info` · `restore` (after the place reopens) · `publish` (Mesh asset, so it shows in playtests and live games) |
-| `playtest` | `start` / `stop` · `run` (a whole test in one call) · `console` · `input` (real OS keys and mouse) · `player` · `move` · `walk` (R15 NPC in its own Run session; call from Edit mode) · `npc` · `give_tool` · `fire_remote` · `profile` |
+| `playtest` | `start` / `stop` · `run` (a whole test in one call) · `console` · `input` (VirtualInput on the play client through `official` first: GUI paths, text, scroll; real OS keys and mouse only as the fallback) · `player` · `move` · `walk` (R15 NPC in its own Run session; call from Edit mode) · `npc` · `give_tool` · `fire_remote` · `profile` |
 | `view` | `screenshot` (Studio window or screen region, with click scale) · `diff` · `camera` (presets fitted to a target, save/restore) · `select` · `highlight` · `marker` · `clear` |
 | `design` (local) | `fetch` (web images or a page's main images, SSRF-guarded) · `generate` (OpenAI or Gemini concept images) · `sketch` (pixel art or wireframe PNGs) · `list` · `show` |
 | `monetize` (Open Cloud) | `list` (developer products and game passes) · `create` / `update` (name, price, description, icon, on sale; ask the user first) · `check` (ids in the scripts vs the experience: unknown, placeholder, unused, off sale, wrong kind, wrong price; `receipt_map` of prompted products no ProcessReceipt branch handles) · `settings` (place name and server size) |
+| `official` (Roblox's own Studio MCP) | `tools` (the official tool list with each one's gate and the roblox-mcp action that does the same job, or one tool's input schema) · `call` (one official tool: the AI generators for meshes, textures, materials, animations, avatars, scenes and procedural models, `segment_mesh`, `auto_setup_avatar`, `save_place`, `video_capture`, keyless `open_cloud_invoke`, Roblox's subagents and skills; `studio_id` is matched for you; writes outside the place ask the user; `execute_luau` and `multi_edit` pass the tripwire; `submit_feedback` is refused) |
 | `uikit` (the UI kit) | `catalog` (components, slots and limits, one example each, the themes) · `build` (a spec of components → validated, built in one undo step, checked on 7 screens and from world cameras, repaired; replies PASS, NEEDS or WAIT_SCREEN) · `check` (any GUI, kit-built or not) · `retheme` (a kit GUI to another theme, keeping hand edits) |
 
 ## `blender` server (7 tools)

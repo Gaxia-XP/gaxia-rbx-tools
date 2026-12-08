@@ -19,7 +19,7 @@ Each Studio window gets a fresh `studio_id` per plugin load, so two windows on o
 
 ## Route a single call
 
-Pass `studio_target` on any Studio tool to route that one call (`design` doesn't take it, and `playtest input` acts on the OS and ignores it; `view screenshot`/`view diff` use it to pick the window they capture). The target resolves in this order:
+Pass `studio_target` on any Studio tool to route that one call (`design` doesn't take it, `playtest input` uses it for its VirtualInput, while its OS fallback acts on the focused window; `view screenshot`/`view diff` use it to pick the window they capture). The target resolves in this order:
 1. an exact `studioId`
 2. an exact, case-sensitive label
 3. a case-insensitive substring of a label
@@ -99,8 +99,9 @@ These env vars are read when the MCP server starts, so set them in the shell tha
 | `ROBLOX_MCP_TOKEN` | Outer token. Unset → the machine token above. |
 | `ROBLOX_MCP_MODE` | `broker` (default, multi-session) or `inline` (single-session, binds 8765, fatal on port conflict) |
 | `ROBLOX_MCP_TARGET` | Pin one studio (by id/label) for ALL of this session's calls |
-| `ROBLOX_MCP_TOOLSETS` | Expose only some tools: tool names (`studio`, `explore`, `instance`, `build`, `terrain`, `environment`, `script`, `ui`, `animation`, `vfx`, `audio`, `asset`, `mesh`, `playtest`, `view`, `design`, `monetize`) or presets (`core` = studio, explore, instance, script, view, playtest; `world` = + build, terrain, environment, asset, mesh; `art` = + ui, animation, vfx, audio, asset, mesh, design), comma-separated. Default `all`; `studio` is always on. |
+| `ROBLOX_MCP_TOOLSETS` | Expose only some tools: tool names (`studio`, `explore`, `instance`, `build`, `terrain`, `environment`, `script`, `ui`, `animation`, `vfx`, `audio`, `asset`, `mesh`, `playtest`, `view`, `design`, `monetize`, `uikit`, `official`) or presets (`core` = studio, explore, instance, script, view, playtest; `world` = + build, terrain, environment, asset, mesh, official; `art` = + ui, uikit, animation, vfx, audio, asset, mesh, design, official), comma-separated. Default `all`; `studio` is always on. |
 | `LUAU_LSP` | A luau-lsp binary for `script typecheck` to use instead of downloading one (tested with 1.70.0). `install: true` still fetches Roblox's API types once. |
+| `ROBLOX_MCP_OFFICIAL_COMMAND` | How `official` starts Roblox Studio's own MCP server: a path or a JSON array `[command, ...args]`. Default on Windows: `%LOCALAPPDATA%\Roblox\mcp.bat` (Studio writes it). |
 | `ROBLOX_MCP_SESSION_NAME` | Overrides this session's display label (default: the Claude Code session's title, else `<folder> · <Handle>`) |
 | `ROBLOX_MCP_LEASE_IDLE_MS` | A lease lapses after this long without a write under it (default `600000`, 10 min). Set it in the shell that starts Claude Code: any session may end up hosting the broker, and whichever hosts it applies it. |
 | `ROBLOX_MCP_REQUIRE_EXPLICIT_PAIR` | `=1` disables auto-1:1 pairing; sessions must call `studio attach` |
