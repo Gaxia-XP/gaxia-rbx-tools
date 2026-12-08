@@ -460,7 +460,7 @@ You → Orchestrator (Claude Code) → ตกลงดีไซน์กับ�
 | `build` | `align` · `drop` · `pivot` · `group` · `csg` · `weld` · `collision` · `voxels` · `scatter` · `texture` · `lint` |
 | `terrain` | `fill` · `replace` · `clear` · `generate` |
 | `environment` | `apply` · `inspect` |
-| `script` | `write` · `edit` · `revert` · `check` · `lint` · `install_gaxia` · `run` |
+| `script` | `write` · `edit` · `revert` · `check` · `lint` · `typecheck` · `install_gaxia` · `sync` · `sync_status` · `sync_release` · `run` |
 | `ui` | `build` · `style` · `theme` · `lint` · `inspect` |
 | `animation` | `rig` · `joints` · `create` · `preview` · `stop` · `info` · `publish` |
 | `vfx` | `create` · `emit` · `presets` |
