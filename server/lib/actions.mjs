@@ -354,6 +354,16 @@ function script(a) {
       if (force === null) return { kind: "error", error: "script install_gaxia: force must be true or false." };
       return local("gaxia_install", { force });
     }
+    case "sync":
+    case "sync_status":
+    case "sync_release": {
+      if (a.action !== "sync_status" && !has(a.project)) return missing("script", a.action, "`project`", "the checkout folder, e.g. \"C:/dev/my-game\"");
+      for (const k of ["force", "dry_run"]) {
+        if (a[k] !== undefined && flag(a[k]) === null) return { kind: "error", error: `script ${a.action}: ${k} must be true or false.` };
+      }
+      if (a.models !== undefined && a.models !== "changed" && a.models !== "all") return { kind: "error", error: "script sync: models must be \"changed\" or \"all\"." };
+      return local(`studio_${a.action}`, clean({ project: a.project, force: flag(a.force) ?? undefined, dry_run: flag(a.dry_run) ?? undefined, models: a.models }));
+    }
     case "run":
       if (!has(a.code)) return missing("script", "run", "`code`");
       return plugin("run_luau", { code: a.code });

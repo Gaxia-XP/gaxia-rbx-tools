@@ -15247,6 +15247,338 @@ do
     end
 end
 
+-- ---------------------------------------------------------------------------
+-- Studio sync (script sync / sync_status / sync_release): the server works
+-- out what differs between a Rojo-layout checkout and the place
+-- (server/lib/studio-sync.mjs); these handlers report what the place has and
+-- apply the changes. ServerStorage.__GaxiaSync (a StringValue saved with the
+-- place) records which checkout and commit the place holds, who holds it,
+-- and the hashes of the model files it last received.
+-- ---------------------------------------------------------------------------
+do
+    local SYNC_RECORD = "__GaxiaSync"
+    local SYNC_SCRIPT_CLASSES = { Script = true, LocalScript = true, ModuleScript = true }
+
+    local function syncRecordValue(): StringValue?
+        local found = game:GetService("ServerStorage"):FindFirstChild(SYNC_RECORD)
+        return if found and found:IsA("StringValue") then found else nil
+    end
+
+    local function syncRecord(): any
+        local value = syncRecordValue()
+        if not value then
+            return nil
+        end
+        local ok, decoded = pcall(function()
+            return HttpService:JSONDecode(value.Value)
+        end)
+        return if ok and type(decoded) == "table" then decoded else nil
+    end
+
+    local function writeSyncRecord(record: any)
+        local value = syncRecordValue()
+        if not value then
+            local made = Instance.new("StringValue")
+            made.Name = SYNC_RECORD
+            made.Parent = game:GetService("ServerStorage")
+            value = made
+        end
+        (value :: StringValue).Value = HttpService:JSONEncode(record)
+    end
+
+    -- Hex of the first 8 bytes of sha256 over the text with LF line ends and no BOM:
+    -- the server hashes files the same way (hashText).
+    local function syncHash(text: string): string
+        local normal = lfText(text)
+        if string.sub(normal, 1, 3) == "\239\187\191" then
+            normal = string.sub(normal, 4)
+        end
+        local digest = game:GetService("EncodingService"):ComputeBufferHash(buffer.fromstring(normal), Enum.HashAlgorithm.Sha256)
+        local hex = table.create(8)
+        for i = 0, 7 do
+            hex[i + 1] = string.format("%02x", buffer.readu8(digest, i))
+        end
+        return table.concat(hex)
+    end
+
+    local function syncNames(inst: Instance): { string }
+        local names = {}
+        local node: Instance? = inst
+        while node and node ~= game do
+            table.insert(names, 1, node.Name)
+            node = node.Parent
+        end
+        return names
+    end
+
+    -- The instance at `names` (a service first). With `folders`, a missing
+    -- ancestor i that folders[i] allows is made as a Folder.
+    local function syncFind(names: { string }, depth: number, folders: { boolean }?): Instance?
+        local node: Instance = game
+        for i = 1, depth do
+            local child: Instance? = nil
+            if i == 1 then
+                local ok, svc = pcall(function()
+                    return game:GetService(names[1] :: any)
+                end)
+                child = if ok then svc else nil
+            end
+            child = child or node:FindFirstChild(names[i])
+            if not child then
+                if not (folders and folders[i]) then
+                    return nil
+                end
+                local made = Instance.new("Folder")
+                made.Name = names[i]
+                made.Parent = node
+                child = made
+            end
+            node = child :: Instance
+        end
+        return node
+    end
+
+    local function syncLabel(names: { string }): string
+        return table.concat(names, ".")
+    end
+
+    -- Takes `inst` out of the place so the call's undo step can put it back
+    -- (Destroy can't be undone).
+    local function syncDetach(inst: Instance)
+        inst.Parent = nil
+    end
+
+    -- Rojo builds a file alone, so a reference to an instance outside it
+    -- arrives as the attribute Rojo_Target_<Property> = <id>, and the place
+    -- marks its instances with Rojo_Id. Sets those properties, as `rojo serve`
+    -- would have. `index` is built once per call, on first need.
+    local function syncLinkRefs(root: Instance, state: { index: { [string]: Instance }? })
+        local function link(inst: Instance)
+            for name, id in inst:GetAttributes() do
+                if string.sub(name, 1, 12) ~= "Rojo_Target_" or type(id) ~= "string" then
+                    continue
+                end
+                if not state.index then
+                    local index: { [string]: Instance } = {}
+                    for _, d in game:GetDescendants() do
+                        local ok, rid = pcall(d.GetAttribute, d, "Rojo_Id")
+                        if ok and type(rid) == "string" then
+                            index[rid] = d
+                        end
+                    end
+                    state.index = index
+                end
+                local target = (state.index :: { [string]: Instance })[id]
+                if target then
+                    pcall(function()
+                        (inst :: any)[string.sub(name, 13)] = target
+                    end)
+                end
+            end
+        end
+        link(root)
+        for _, d in root:GetDescendants() do
+            link(d)
+        end
+    end
+
+    handlers.sync_scan = function(payload)
+        local record = syncRecord()
+        if payload.record_only == true then
+            return { ok = true, record = record }
+        end
+        -- Model paths the record says arrived but the place no longer has.
+        local missing = {}
+        for _, names in payload.models or {} do
+            local node: Instance? = game
+            for _, name in names do
+                node = (node :: Instance):FindFirstChild(name)
+                if not node then
+                    break
+                end
+            end
+            if not node then
+                table.insert(missing, names)
+            end
+        end
+        local scripts = {}
+        for _, serviceName in payload.services or {} do
+            local ok, service = pcall(function()
+                return game:GetService(serviceName)
+            end)
+            if not ok or not service then
+                continue
+            end
+            for _, d in service:GetDescendants() do
+                if SYNC_SCRIPT_CLASSES[d.ClassName] then
+                    table.insert(scripts, { path = syncNames(d), class = d.ClassName, hash = syncHash(readScriptSource(d) or "") })
+                end
+            end
+        end
+        return { ok = true, record = record, scripts = scripts, missing = missing }
+    end
+
+    handlers.sync_apply = function(payload)
+        local session = sessionByThread[coroutine.running()]
+        if payload.expect_seq ~= nil then
+            local current = syncRecord()
+            local seq = if current then current.seq or 0 else 0
+            if seq ~= payload.expect_seq then
+                return { error = "SYNC_RACE: another sync reached this Studio while this one was being worked out. Nothing was changed; sync again." }
+            end
+        end
+        local deadline = os.clock() + 100
+        return withRecording(payload.label or "Sync", function()
+            local failed = {}
+            local failedPaths = {}
+            local function fail(names: { string }, why: any)
+                table.insert(failed, syncLabel(names) .. ": " .. tostring(why))
+                table.insert(failedPaths, names)
+            end
+
+            for _, op in payload.ops or {} do
+                local names = op.path
+                local ok, err = pcall(function()
+                    if op.op == "set" then
+                        local target = syncFind(names, #names)
+                        assert(target and target:IsA("LuaSourceContainer"), "the script is gone")
+                        local result = writeScriptSource(target :: Instance, function(_old: string): (string?, any)
+                            return op.source, nil
+                        end, nil, deadline)
+                        assert(not (result and result.error), result and (result.hint or result.error))
+                        return true
+                    end
+                    local parent = syncFind(names, #names - 1, op.folders)
+                    assert(parent, "its parent is missing and isn't a plain folder")
+                    local made = Instance.new(op.class) :: any
+                    made.Name = names[#names]
+                    made.Source = op.source
+                    if op.op == "replace" then
+                        local old = (parent :: Instance):FindFirstChild(names[#names])
+                        if old then
+                            for _, child in old:GetChildren() do
+                                child.Parent = made
+                            end
+                            syncDetach(old)
+                        end
+                    end
+                    made.Parent = parent
+                    return true
+                end)
+                if not ok then
+                    fail(names, err)
+                end
+            end
+
+            if type(payload.data) == "string" then
+                local okLoad, loaded = pcall(function()
+                    local raw = game:GetService("EncodingService"):Base64Decode(buffer.fromstring(payload.data))
+                    return SerializationService:DeserializeInstancesAsync(raw)
+                end)
+                if not okLoad or type(loaded) ~= "table" or not loaded[1] then
+                    error("sync_apply: couldn't read the built models: " .. tostring(loaded), 0)
+                end
+                local batch: Instance = loaded[1]
+                local refs = {}
+                for _, m in payload.models or {} do
+                    local names = m.path
+                    local ok, err = pcall(function()
+                        local built = batch:FindFirstChild(tostring(m.index))
+                        assert(built, "the build has no entry " .. tostring(m.index))
+                        if m.mode == "props" then
+                            local target = syncFind(names, #names)
+                            assert(target, "the instance is missing")
+                            -- One at a time: a .meta.json from syncback lists properties
+                            -- scripts can't set (SerializedOverrides); those are skipped.
+                            for _, prop in m.props or {} do
+                                pcall(function()
+                                    (target :: any)[prop] = (built :: any)[prop]
+                                end)
+                            end
+                            for _, attr in m.attrs or {} do
+                                (target :: Instance):SetAttribute(attr, built:GetAttribute(attr))
+                            end
+                            -- A .meta.json holds all of an instance's attributes, as
+                            -- with rojo serve; Rojo's own ids (Rojo_*) stay.
+                            for name in (target :: Instance):GetAttributes() do
+                                if string.sub(name, 1, 5) ~= "Rojo_" and built:GetAttribute(name) == nil then
+                                    (target :: Instance):SetAttribute(name, nil)
+                                end
+                            end
+                            syncLinkRefs(target :: Instance, refs)
+                            return true
+                        end
+                        local parent = syncFind(names, #names - 1, m.folders)
+                        assert(parent, "its parent is missing and isn't a plain folder")
+                        local old = (parent :: Instance):FindFirstChild(names[#names])
+                        built.Name = names[#names]
+                        built.Parent = parent
+                        if old then
+                            syncDetach(old)
+                        end
+                        syncLinkRefs(built, refs)
+                        return true
+                    end)
+                    if not ok then
+                        fail(names, err)
+                    end
+                end
+                batch:Destroy()
+            end
+
+            for _, names in payload.deletes or {} do
+                if #names < 2 then
+                    continue -- never a service
+                end
+                local ok, err = pcall(function()
+                    local target = syncFind(names, #names)
+                    if target then
+                        syncDetach(target)
+                    end
+                    return true
+                end)
+                if not ok then
+                    fail(names, err)
+                end
+            end
+
+            local seq = nil
+            if type(payload.record) == "table" then
+                local record = payload.record
+                local previous = syncRecord()
+                seq = (if previous then previous.seq or 0 else 0) + 1
+                record.seq = seq
+                record.at = os.time()
+                record.released = false
+                record.session = if session then `{session.label} #{session.tag}` else "unknown session"
+                writeSyncRecord(record)
+                print(`[roblox-mcp] Studio now holds {record.checkout} {record.branch or "?"}@{record.commit or "?"}`
+                    .. (if (record.dirtyCount or 0) > 0 then ` with {record.dirtyCount} uncommitted files` else "")
+                    .. `, synced by {record.session}`)
+            end
+            return {
+                ok = true,
+                failed = if #failed > 0 then failed else nil,
+                failed_paths = if #failedPaths > 0 then failedPaths else nil,
+                seq = seq,
+            }
+        end)
+    end
+
+    handlers.sync_release = function(payload)
+        local record = syncRecord()
+        if not record or record.released then
+            return { ok = true, released = false, note = "nobody holds this place" }
+        end
+        if payload.checkout and record.checkout ~= payload.checkout and payload.force ~= true then
+            return { error = `SYNC_NOT_HOLDER: this place is held by {record.checkout}, not {payload.checkout}. Nothing was changed.` }
+        end
+        record.released = true
+        writeSyncRecord(record)
+        return { ok = true, released = true, checkout = record.checkout }
+    end
+end
+
 -- Globals for run_luau code. Listed explicitly: getfenv() would disable Luau's
 -- fast global access for the whole plugin, and _G holds no built-ins.
 local RUN_LUAU_GLOBALS = setmetatable({

@@ -269,6 +269,16 @@ const EFFECTS = {
     "ServerScriptService.Gaxia_ServerBootstrap", "StarterPlayer.StarterPlayerScripts.Gaxia_ClientBootstrap",
     ...(p.force === true ? ["ReplicatedStorage.Gaxia_Packages", "ServerStorage.Gaxia_Packages_Server"] : []),
   ], (p) => p.force === true),
+  // Studio sync (lib/studio-sync.mjs): paths come as name lists; the record lives in ServerStorage.
+  sync_scan: READ,
+  sync_apply: write((p) => [
+    ...[...listOf(p.ops), ...listOf(p.models)].map((o) => o?.path),
+    ...listOf(p.deletes),
+  ].filter(Array.isArray).map((names) => joinPath(names.map(String))).concat("ServerStorage.__GaxiaSync"),
+  (p) => listOf(p.deletes).length > 0
+    || listOf(p.ops).some((o) => o?.op === "replace")
+    || listOf(p.models).some((m) => m?.mode === "replace")),
+  sync_release: write(fixed("ServerStorage.__GaxiaSync")),
 
   // ui
   ui_build: write(uiBuild, (p) => p.replace === true || p.prune === true),
