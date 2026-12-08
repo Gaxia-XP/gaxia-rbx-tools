@@ -4,6 +4,11 @@ import { spriteLayout, gridScale, flipbookPlan } from "../../skills/pixel-fx/scr
 import { unionBox, crop, padToCenter, upscale, bleed } from "../../skills/pixel-fx/scripts/lib/pixels.mjs";
 import { prepareFrames, buildSprite, buildFlipbook, calibrationSheet, CAL_COLORS, encodePage } from "../../skills/pixel-fx/scripts/lib/sheets.mjs";
 import { imageSize } from "../lib/png.mjs";
+import { mkdtempSync, writeFileSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { readManifest, upsertAsset, recordUpload, writeComposeManifest, defaultName, checkName, SCHEMA } from "../../skills/pixel-fx/scripts/lib/manifest.mjs";
+import { sheetsModule } from "../../skills/pixel-fx/scripts/lib/luau.mjs";
 
 const RED = [255, 0, 0, 255], BLUE = [0, 0, 255, 255];
 function img(w, h, pixels) {
@@ -127,3 +132,71 @@ const prepared27 = {
   frames: Array.from({ length: 27 }, (_, i) => img(216, 136, [[i, 2 * i, [i, 100, 200, 255]], [i + 1, 2 * i, [10, 20, 30, 128]]])),
   w: 216, h: 136, pivotX: 84, pivotY: 106,
 };
+
+// ---- manifest and Luau data module ----
+
+const tmp = mkdtempSync(join(tmpdir(), "pixelfx-manifest-"));
+let tmpN = 0;
+function writeTmp(obj) { const p = join(tmp, `f${tmpN++}.json`); writeFileSync(p, JSON.stringify(obj)); return p; }
+const FIXTURE = new URL("./fixtures/pixel-fx/manifest.json", import.meta.url);
+const EXAMPLE = new URL("../../skills/pixel-fx/runtime/PixelFxSheets.example.luau", import.meta.url);
+const spriteAsset = (name, shas) => ({ name, target: "sprite", source: { effect: "x/y", pixelfx: "p", options: {}, seed: 1, fps: 30 },
+  geometry: { cellW: 10, cellH: 10, cols: 1, rows: shas.length, frames: shas.length, framesPerPage: 1, fps: 30, loop: false, pivotX: 5, pivotY: 5 },
+  pages: shas.map((sha256, i) => ({ file: `${name}-${i + 1}.png`, sha256, width: 10, height: 10 })) });
+const flipbookAsset = (name) => ({ name, target: "flipbook", source: { effect: "x/y", pixelfx: "p", options: {}, seed: 1, fps: 30 },
+  geometry: { grid: 4, cells: 16, k: 6, cellPx: 64, sheet: 512 }, pages: [{ file: `${name}-1.png`, sha256: "ff", width: 512, height: 512 }],
+  recipe: { oneShot: true, fps: 10, startRandom: false, size: 1, lifetime: 1 } });
+
+test("names", () => {
+  assert.equal(defaultName("impacts/crit-hit"), "CritHit"); assert.equal(defaultName("C:/g/art/pixel-fx/effects/testfx/ring.js"), "Ring");
+  assert.throws(() => checkName("9bad"), /Luau identifier/); assert.throws(() => checkName("a-b"), /Luau identifier/);
+  assert.equal(checkName("Ok_1"), "Ok_1");
+});
+test("readManifest: new and wrong schema", () => {
+  assert.deepEqual(readManifest(join(tmp, "none.json")), { schema: SCHEMA, pxStuds: 0.145, assets: {} });
+  assert.throws(() => readManifest(writeTmp({ schema: "other/1" })), /gaxia\.pixelfx\.manifest\/1/);
+  try { readManifest(writeTmp({ schema: "other/1" })); } catch (e) { assert.equal(e.usage, true); }
+  try { checkName("9"); } catch (e) { assert.equal(e.usage, true); }
+});
+test("upsertAsset keeps upload ids for unchanged pages and marks changed ones stale", () => {
+  let m = readManifest(join(tmp, "none.json"));
+  m = upsertAsset(m, spriteAsset("A", ["aa"])).manifest;
+  m = recordUpload(m, { name: "A", page: 1, decalId: 1, imageId: 2, served: [10, 10] });
+  const same = upsertAsset(m, spriteAsset("A", ["aa"]));
+  assert.equal(same.stale, false); assert.equal(same.manifest.assets.A.pages[0].imageId, 2);
+  const changed = upsertAsset(same.manifest, spriteAsset("A", ["bb"]));
+  assert.equal(changed.stale, true); assert.equal(changed.manifest.assets.A.pages[0].imageId, undefined);
+  assert.equal(changed.manifest.assets.A.stale, true);
+  const fixed = recordUpload(changed.manifest, { name: "A", page: 1, decalId: 3, imageId: 4, served: null });
+  assert.equal(fixed.assets.A.stale, undefined);
+});
+test("upsertAsset target clash", () => {
+  const m = upsertAsset(readManifest(join(tmp, "none.json")), spriteAsset("A", ["aa"])).manifest;
+  assert.throws(() => upsertAsset(m, flipbookAsset("A")), /already a sprite asset/);
+});
+test("recordUpload: served size", () => {
+  const m = upsertAsset(readManifest(join(tmp, "none.json")), spriteAsset("A", ["aa"])).manifest; // page 10x10
+  assert.throws(() => recordUpload(m, { name: "A", page: 1, decalId: 1, imageId: 2, served: [9, 10] }), /scaled/);
+  assert.equal(recordUpload(m, { name: "A", page: 1, decalId: 1, imageId: 2, served: null }).assets.A.pages[0].servedVerified, false);
+  assert.throws(() => recordUpload(m, { name: "B", page: 1, decalId: 1, imageId: 2, served: null }), /no asset B/);
+  assert.throws(() => recordUpload(m, { name: "A", page: 2, decalId: 1, imageId: 2, served: null }), /page 2/);
+});
+test("sheetsModule matches the committed example", () => {
+  assert.equal(sheetsModule(readManifest(FIXTURE)), readFileSync(EXAMPLE, "utf8").replace(/\r\n/g, "\n"));
+});
+test("sheetsModule: stale page has no id", () => {
+  const src = sheetsModule(readManifest(FIXTURE));
+  assert.match(src, /Torch = \{\s*images = \{ "rbxassetid:\/\/\d+", "" \}/);
+});
+test("writeComposeManifest keeps other roles and adds flipbooks with ids", () => {
+  const path = writeTmp({ schema: "gaxia.vfx.manifest/1", textures: { smoke: "rbxassetid://5" }, meshes: { orb: "rbxassetid://6" } });
+  const warnings = writeComposeManifest(path, readManifest(FIXTURE));
+  const doc = JSON.parse(readFileSync(path, "utf8"));
+  assert.deepEqual(doc.textures, { smoke: "rbxassetid://5", CoinSpray: { id: "rbxassetid://222" } }); assert.deepEqual(doc.meshes, { orb: "rbxassetid://6" });
+  assert.deepEqual(warnings, []);
+});
+test("writeComposeManifest warns for a flipbook without an image id", () => {
+  const m = upsertAsset(readManifest(join(tmp, "none.json")), flipbookAsset("CoinSpin")).manifest;
+  const warnings = writeComposeManifest(join(tmp, "new-compose.json"), m);
+  assert.match(warnings[0], /CoinSpin.*no image id/);
+});
