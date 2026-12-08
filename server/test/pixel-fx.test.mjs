@@ -200,3 +200,45 @@ test("writeComposeManifest warns for a flipbook without an image id", () => {
   const warnings = writeComposeManifest(join(tmp, "new-compose.json"), m);
   assert.match(warnings[0], /CoinSpin.*no image id/);
 });
+
+import { mkdirSync, existsSync } from "node:fs";
+import { pixelfxPaths, setup, ensureStage, assertReady, customId, isBodySource, flipbookHint, PIXELFX_SHA } from "../../skills/pixel-fx/scripts/lib/pixelfx.mjs";
+
+test("pixelfxPaths", () => {
+  const p = pixelfxPaths({ LOCALAPPDATA: "C:/L" });
+  assert.equal(p.root, join("C:/L", "Roblox-MCP", "pixelfx", PIXELFX_SHA)); assert.equal(p.stage, p.root + "-stage");
+  assert.equal(pixelfxPaths({ LOCALAPPDATA: "C:/L", PIXELFX_DIR: "D:/px" }).root, "D:/px");
+  assert.equal(pixelfxPaths({ LOCALAPPDATA: "C:/L" }, "E:/x").root, "E:/x");
+  assert.equal(pixelfxPaths({ HOME: "/h" }).root, join("/h", ".local", "share", "Roblox-MCP", "pixelfx", PIXELFX_SHA));
+});
+test("setup with fake git: clones, checks out the pin, refuses another commit", () => {
+  const calls = [], git = (args) => (calls.push(args.join(" ")), { status: 0, stdout: args[0] === "rev-parse" ? "deadbeef\n" : "", stderr: "" });
+  assert.throws(() => setup({ root: join(tmp, "px"), stage: join(tmp, "px-stage") }, { git, log: () => {} }), /expected 5294518/);
+  assert.ok(calls.some((c) => c.startsWith("clone")) && calls.some((c) => c.includes(`checkout --detach ${PIXELFX_SHA}`)));
+});
+test("stage rebuilds on marker change", () => {
+  const root = join(tmp, "fake"), stage = root + "-stage";
+  mkdirSync(join(root, "src", "fx", "a"), { recursive: true }); mkdirSync(join(root, ".git"));
+  writeFileSync(join(root, "src", "fx", "a", "b.js"), "x");
+  ensureStage({ root, stage });
+  assert.equal(readFileSync(join(stage, ".pixelfx-stage"), "utf8").trim(), PIXELFX_SHA); assert.ok(!existsSync(join(stage, ".git")));
+  writeFileSync(join(stage, ".pixelfx-stage"), "old"); writeFileSync(join(stage, "stray.txt"), "s");
+  ensureStage({ root, stage });
+  assert.ok(!existsSync(join(stage, "stray.txt"))); assert.equal(readFileSync(join(stage, "src", "fx", "a", "b.js"), "utf8"), "x");
+});
+test("assertReady says to run setup", () => {
+  assert.throws(() => assertReady({ root: join(tmp, "none"), stage: join(tmp, "none-stage") }), (e) => e.usage === true && /run .*setup/.test(e.message));
+});
+test("customId", () => {
+  assert.equal(customId("C:/g/art/pixel-fx/effects/testfx/ring.js", ["impacts"]), "testfx/ring");
+  assert.equal(customId(String.raw`C:\g\effects\testfx\ring.js`, ["impacts"]), "testfx/ring");
+  assert.throws(() => customId("C:/g/effects/impacts/my-hit.js", ["impacts"]), /library category/);
+  assert.throws(() => customId("C:/g/ring.txt", []), /\.js/);
+  assert.throws(() => customId("C:/g/effects/Test FX/ring.js", []), /kebab-case/);
+  assert.throws(() => customId("C:/g/effects/Test FX/ring.js", []), (e) => e.usage === true);
+});
+test("isBodySource", () => {
+  assert.equal(isBodySource("const a = o.actor;"), true); assert.equal(isBodySource("p.px(0, 0, C[1]);"), false);
+  assert.equal(isBodySource('import { rise } from "./_lib.js";', "export const rise = (o) => o.actor"), true);
+});
+test("flipbookHint", () => assert.deepEqual([flipbookHint([56, 56]), flipbookHint([300, 200]), flipbookHint([600, 100])], ["crisp", "soft", "no"]));
