@@ -111,9 +111,9 @@ export async function loadFx(paths, effect) {
   const fxDir = join(paths.stage, "src", "fx");
   let id, custom = false;
   if (effect.endsWith(".js") || (existsSync(effect) && statSync(effect).isFile())) {
-    if (!existsSync(effect)) throw usageError(`custom effect file not found: ${effect}`);
     custom = true;
     id = customId(resolve(effect), libraryCategories(paths.root));
+    if (!existsSync(effect)) throw usageError(`custom effect file not found: ${effect}`);
     const dest = join(fxDir, id.split("/")[0]);
     rmSync(dest, { recursive: true, force: true });
     cpSync(dirname(resolve(effect)), dest, { recursive: true });
