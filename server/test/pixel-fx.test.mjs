@@ -1,14 +1,15 @@
-import { test } from "node:test";
+import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { spriteLayout, gridScale, flipbookPlan } from "../../skills/pixel-fx/scripts/lib/layout.mjs";
 import { unionBox, crop, padToCenter, upscale, bleed } from "../../skills/pixel-fx/scripts/lib/pixels.mjs";
 import { prepareFrames, buildSprite, buildFlipbook, calibrationSheet, CAL_COLORS, encodePage } from "../../skills/pixel-fx/scripts/lib/sheets.mjs";
 import { imageSize } from "../lib/png.mjs";
-import { mkdtempSync, writeFileSync, readFileSync } from "node:fs";
+import { mkdtempSync, writeFileSync, readFileSync, mkdirSync, existsSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { readManifest, upsertAsset, recordUpload, writeComposeManifest, defaultName, checkName, SCHEMA } from "../../skills/pixel-fx/scripts/lib/manifest.mjs";
+import { readManifest, upsertAsset, recordUpload, readComposeManifest, writeComposeManifest, unverifiedWarnings, defaultName, checkName, SCHEMA } from "../../skills/pixel-fx/scripts/lib/manifest.mjs";
 import { sheetsModule } from "../../skills/pixel-fx/scripts/lib/luau.mjs";
+import { pixelfxPaths, setup, ensureStage, assertReady, customId, isBodySource, flipbookHint, loadFx, PIXELFX_SHA } from "../../skills/pixel-fx/scripts/lib/pixelfx.mjs";
 
 const RED = [255, 0, 0, 255], BLUE = [0, 0, 255, 255];
 function img(w, h, pixels) {
@@ -92,6 +93,7 @@ test("prepareFrames drops an empty last one-shot frame only, and shifts the pivo
   const a = prepareFrames(render(img(10, 10, [])), { loop: false, origin: [5, 5], anchor: "pivot" });
   assert.equal(a.frames.length, 2); assert.deepEqual([a.w, a.h, a.pivotX, a.pivotY], [4, 4, 2, 2]);
   assert.equal(prepareFrames(render(img(10, 10, [[6, 6, RED]])), { loop: false, origin: [5, 5], anchor: "pivot" }).frames.length, 3);
+  assert.equal(prepareFrames(render(img(10, 10, [])), { loop: false, origin: [5, 5], anchor: "pivot", keepLast: true }).frames.length, 3);
   assert.throws(() => prepareFrames({ w: 2, h: 2, fps: 30, n: 1, frames: [{ clear: img(2, 2, []) }] }, { loop: true, origin: [1, 1], anchor: "pivot" }), /draws nothing/);
 });
 test("buildSprite copies opaque pixels unchanged (straight alpha) and stays within 1024", () => {
@@ -136,6 +138,7 @@ const prepared27 = {
 // ---- manifest and Luau data module ----
 
 const tmp = mkdtempSync(join(tmpdir(), "pixelfx-manifest-"));
+after(() => rmSync(tmp, { recursive: true, force: true }));
 let tmpN = 0;
 function writeTmp(obj) { const p = join(tmp, `f${tmpN++}.json`); writeFileSync(p, JSON.stringify(obj)); return p; }
 const FIXTURE = new URL("./fixtures/pixel-fx/manifest.json", import.meta.url);
@@ -145,18 +148,20 @@ const spriteAsset = (name, shas) => ({ name, target: "sprite", source: { effect:
   pages: shas.map((sha256, i) => ({ file: `${name}-${i + 1}.png`, sha256, width: 10, height: 10 })) });
 const flipbookAsset = (name) => ({ name, target: "flipbook", source: { effect: "x/y", pixelfx: "p", options: {}, seed: 1, fps: 30 },
   geometry: { grid: 4, cells: 16, k: 6, cellPx: 64, sheet: 512 }, pages: [{ file: `${name}-1.png`, sha256: "ff", width: 512, height: 512 }],
-  recipe: { oneShot: true, fps: 10, startRandom: false, size: 1, lifetime: 1 } });
+  recipe: { oneShot: true, fps: 10, startRandom: false, lifetime: 1 } });
+const usageErr = (re) => (e) => e.usage === true && re.test(e.message);
 
 test("names", () => {
   assert.equal(defaultName("impacts/crit-hit"), "CritHit"); assert.equal(defaultName("C:/g/art/pixel-fx/effects/testfx/ring.js"), "Ring");
-  assert.throws(() => checkName("9bad"), /Luau identifier/); assert.throws(() => checkName("a-b"), /Luau identifier/);
-  assert.equal(checkName("Ok_1"), "Ok_1");
+  assert.throws(() => checkName("9bad"), usageErr(/Luau identifier/)); assert.throws(() => checkName("a-b"), usageErr(/Luau identifier/));
+  for (const word of ["end", "local", "nil", "function", "true", "and", "while"]) assert.throws(() => checkName(word), usageErr(/Luau keyword/));
+  assert.equal(checkName("Ok_1"), "Ok_1"); assert.equal(checkName("End"), "End"); assert.equal(checkName("continue"), "continue");
 });
-test("readManifest: new and wrong schema", () => {
+test("readManifest: new, wrong schema, no positive pxStuds", () => {
   assert.deepEqual(readManifest(join(tmp, "none.json")), { schema: SCHEMA, pxStuds: 0.145, assets: {} });
-  assert.throws(() => readManifest(writeTmp({ schema: "other/1" })), /gaxia\.pixelfx\.manifest\/1/);
-  try { readManifest(writeTmp({ schema: "other/1" })); } catch (e) { assert.equal(e.usage, true); }
-  try { checkName("9"); } catch (e) { assert.equal(e.usage, true); }
+  assert.throws(() => readManifest(writeTmp({ schema: "other/1" })), usageErr(/gaxia\.pixelfx\.manifest\/1/));
+  assert.throws(() => readManifest(writeTmp({ schema: SCHEMA, assets: {} })), usageErr(/pxStuds must be a positive number/));
+  assert.throws(() => readManifest(writeTmp({ schema: SCHEMA, pxStuds: 0, assets: {} })), usageErr(/pxStuds/));
 });
 test("upsertAsset keeps upload ids for unchanged pages and marks changed ones stale", () => {
   let m = readManifest(join(tmp, "none.json"));
@@ -178,8 +183,15 @@ test("recordUpload: served size", () => {
   const m = upsertAsset(readManifest(join(tmp, "none.json")), spriteAsset("A", ["aa"])).manifest; // page 10x10
   assert.throws(() => recordUpload(m, { name: "A", page: 1, decalId: 1, imageId: 2, served: [9, 10] }), /scaled/);
   assert.equal(recordUpload(m, { name: "A", page: 1, decalId: 1, imageId: 2, served: null }).assets.A.pages[0].servedVerified, false);
-  assert.throws(() => recordUpload(m, { name: "B", page: 1, decalId: 1, imageId: 2, served: null }), /no asset B/);
-  assert.throws(() => recordUpload(m, { name: "A", page: 2, decalId: 1, imageId: 2, served: null }), /page 2/);
+  assert.throws(() => recordUpload(m, { name: "B", page: 1, decalId: 1, imageId: 2, served: null }), usageErr(/no asset B/));
+  assert.throws(() => recordUpload(m, { name: "A", page: 2, decalId: 1, imageId: 2, served: null }), usageErr(/page 2/));
+});
+test("unverifiedWarnings names every uploaded page without a measured size", () => {
+  let m = upsertAsset(readManifest(join(tmp, "none.json")), spriteAsset("A", ["aa", "bb", "cc"])).manifest;
+  m = recordUpload(m, { name: "A", page: 1, decalId: 1, imageId: 2, served: [10, 10] });
+  m = recordUpload(m, { name: "A", page: 2, decalId: 3, imageId: 4, served: null }); // page 3 not uploaded
+  assert.deepEqual(unverifiedWarnings(m), ["A page 2: served size not verified; measure it and run record --served"]);
+  assert.deepEqual(unverifiedWarnings(readManifest(FIXTURE)), []);
 });
 test("sheetsModule matches the committed example", () => {
   assert.equal(sheetsModule(readManifest(FIXTURE)), readFileSync(EXAMPLE, "utf8").replace(/\r\n/g, "\n"));
@@ -187,6 +199,12 @@ test("sheetsModule matches the committed example", () => {
 test("sheetsModule: stale page has no id", () => {
   const src = sheetsModule(readManifest(FIXTURE));
   assert.match(src, /Torch = \{\s*images = \{ "rbxassetid:\/\/\d+", "" \}/);
+});
+test("sheetsModule: flipbook Size follows the manifest's current pxStuds", () => {
+  const m = readManifest(FIXTURE);
+  m.assets.CoinSpray.recipe.size = 3.0933; // a size stored by an earlier export must not win
+  const src = sheetsModule({ ...m, pxStuds: 0.29 });
+  assert.match(src, /const PX_STUDS = 0\.29\n/); assert.match(src, /size = 6\.1867, lifetime = 0\.9/); // (1024 / 4 / 6) * 0.29 / 2
 });
 test("writeComposeManifest keeps other roles and adds flipbooks with ids", () => {
   const path = writeTmp({ schema: "gaxia.vfx.manifest/1", textures: { smoke: "rbxassetid://5" }, meshes: { orb: "rbxassetid://6" } });
@@ -198,11 +216,27 @@ test("writeComposeManifest keeps other roles and adds flipbooks with ids", () =>
 test("writeComposeManifest warns for a flipbook without an image id", () => {
   const m = upsertAsset(readManifest(join(tmp, "none.json")), flipbookAsset("CoinSpin")).manifest;
   const warnings = writeComposeManifest(join(tmp, "new-compose.json"), m);
-  assert.match(warnings[0], /CoinSpin.*no image id/);
+  assert.match(warnings[0], /CoinSpin.*no image id/); assert.match(warnings[0], /run record with --compose-manifest/);
 });
-
-import { mkdirSync, existsSync } from "node:fs";
-import { pixelfxPaths, setup, ensureStage, assertReady, customId, isBodySource, flipbookHint, PIXELFX_SHA } from "../../skills/pixel-fx/scripts/lib/pixelfx.mjs";
+test("writeComposeManifest drops a stale flipbook's old id and keeps other roles", () => {
+  const path = writeTmp({ schema: "gaxia.vfx.manifest/1", textures: { smoke: { id: "rbxassetid://5" } }, meshes: {} });
+  let m = upsertAsset(readManifest(join(tmp, "none.json")), flipbookAsset("CoinSpin")).manifest;
+  m = recordUpload(m, { name: "CoinSpin", page: 1, decalId: 7, imageId: 8, served: [512, 512] });
+  writeComposeManifest(path, m);
+  assert.deepEqual(JSON.parse(readFileSync(path, "utf8")).textures.CoinSpin, { id: "rbxassetid://8" });
+  const changed = flipbookAsset("CoinSpin"); changed.pages[0].sha256 = "00"; // a re-export with other pixels
+  const warnings = writeComposeManifest(path, upsertAsset(m, changed).manifest);
+  assert.deepEqual(JSON.parse(readFileSync(path, "utf8")).textures, { smoke: { id: "rbxassetid://5" } });
+  assert.match(warnings[0], /CoinSpin: no image id yet, so its old id was removed/);
+});
+test("readComposeManifest refuses bad JSON, another schema and a texture list, naming the file", () => {
+  const broken = join(tmp, "broken-compose.json"); writeFileSync(broken, '{"schema": "gaxia.vfx');
+  assert.throws(() => readComposeManifest(broken), usageErr(/broken-compose\.json is not valid JSON/));
+  assert.throws(() => readComposeManifest(writeTmp({ schema: "other/1", textures: {} })), usageErr(/expected gaxia\.vfx\.manifest\/1/));
+  assert.throws(() => readComposeManifest(writeTmp({ textures: [{ role: "x" }] })), usageErr(/expected gaxia\.vfx\.manifest\/1/));
+  assert.throws(() => readComposeManifest(writeTmp({ schema: "gaxia.vfx.manifest/1", textures: [] })), usageErr(/textures must be a table/));
+  assert.deepEqual(readComposeManifest(join(tmp, "no-compose.json")), { schema: "gaxia.vfx.manifest/1", textures: {}, meshes: {} });
+});
 
 test("pixelfxPaths", () => {
   const p = pixelfxPaths({ LOCALAPPDATA: "C:/L" });
@@ -216,6 +250,11 @@ test("setup with fake git: clones, checks out the pin, refuses another commit", 
   assert.throws(() => setup({ root: join(tmp, "px"), stage: join(tmp, "px-stage") }, { git, log: () => {} }), /expected 5294518/);
   assert.ok(calls.some((c) => c.startsWith("clone")) && calls.some((c) => c.includes(`checkout --detach ${PIXELFX_SHA}`)));
 });
+test("setup: a failed git command is one line, its last stderr line", () => {
+  const git = () => ({ status: 128, stdout: "", stderr: "Cloning into 'px'...\nfatal: unable to access 'https://github.com/patch-gg/pixelfx/':   Could not resolve host\n\n" });
+  assert.throws(() => setup({ root: join(tmp, "offline"), stage: join(tmp, "offline-stage") }, { git, log: () => {} }),
+    (e) => e.message === "git clone failed: fatal: unable to access 'https://github.com/patch-gg/pixelfx/': Could not resolve host");
+});
 test("stage rebuilds on marker change", () => {
   const root = join(tmp, "fake"), stage = root + "-stage";
   mkdirSync(join(root, "src", "fx", "a"), { recursive: true }); mkdirSync(join(root, ".git"));
@@ -228,6 +267,62 @@ test("stage rebuilds on marker change", () => {
 });
 test("assertReady says to run setup", () => {
   assert.throws(() => assertReady({ root: join(tmp, "none"), stage: join(tmp, "none-stage") }), (e) => e.usage === true && /run .*setup/.test(e.message));
+});
+test("assertReady refuses a stage from another pin", () => {
+  const root = join(tmp, "pinned"), stage = root + "-stage";
+  mkdirSync(root, { recursive: true }); mkdirSync(stage, { recursive: true });
+  writeFileSync(join(stage, ".pixelfx-stage"), "0123abc\n");
+  assert.throws(() => assertReady({ root, stage }), usageErr(/from 0123abc, expected 5294518.*run .*setup/));
+  writeFileSync(join(stage, ".pixelfx-stage"), PIXELFX_SHA + "\n");
+  assert.doesNotThrow(() => assertReady({ root, stage }));
+});
+
+// A fake pixelfx tree (its fxlib imports the effect like the real one), so loadFx runs offline.
+const FAKE_FXLIB = `import { pathToFileURL } from "node:url";
+import { join } from "node:path";
+let loads = 0;
+export async function loadEffect(id, dir) {
+  const mod = await import(pathToFileURL(join(dir, id + ".js")).href + "?v=" + ++loads);
+  if (!mod.meta) throw new Error(id + ": no meta export");
+  return { id, meta: mod.meta, mod };
+}
+export function renderFrames(fx, opts) { return fx.mod.draw(opts); }
+`;
+test("loadFx offline: library ids, stale custom categories, an effect inside the stage, custom effect errors", async () => {
+  const root = join(tmp, "pxlib"), stage = root + "-stage", p = { root, stage };
+  mkdirSync(join(root, "src", "fx", "impacts"), { recursive: true }); mkdirSync(join(root, "tools", "lib"), { recursive: true });
+  writeFileSync(join(root, "package.json"), '{ "type": "module" }\n');
+  writeFileSync(join(root, "tools", "lib", "fxlib.mjs"), FAKE_FXLIB);
+  writeFileSync(join(root, "src", "fx", "impacts", "hit.js"), "export const meta = { size: [4, 4] };\n");
+  writeFileSync(join(root, "src", "fx", "impacts", "_lib.js"), "export const x = 1;\n");
+  ensureStage(p);
+  const fx = (...parts) => join(stage, "src", "fx", ...parts);
+  // a category left in the stage by an earlier custom export
+  mkdirSync(fx("oldcat"), { recursive: true }); writeFileSync(fx("oldcat", "spark.js"), "export const meta = { size: [1, 1] };\n");
+
+  const hit = await loadFx(p, "impacts/hit");
+  assert.deepEqual([hit.id, hit.custom], ["impacts/hit", false]);
+  assert.ok(!existsSync(fx("oldcat")), "stale custom categories are removed from the stage");
+  mkdirSync(fx("oldcat"), { recursive: true }); writeFileSync(fx("oldcat", "spark.js"), "export const meta = { size: [1, 1] };\n");
+  for (const id of ["oldcat/spark", "impacts/_lib", "impacts/nope", "impacts/hit/x"]) {
+    await assert.rejects(() => loadFx(p, id), usageErr(/unknown pixelfx effect/), id);
+  }
+
+  // an effect file inside the stage's own copy of its category
+  mkdirSync(fx("mine"), { recursive: true }); writeFileSync(fx("mine", "glow.js"), "export const meta = { size: [2, 2] };\n");
+  const glow = await loadFx(p, fx("mine", "glow.js"));
+  assert.deepEqual([glow.id, glow.custom], ["mine/glow", true]); assert.ok(existsSync(fx("mine", "glow.js")));
+
+  // a custom effect that does not parse, or throws while drawing: one usage line with the game's file and line
+  const game = join(tmp, "game", "effects", "badfx");
+  mkdirSync(game, { recursive: true });
+  writeFileSync(join(game, "broken.js"), "export const meta = { size: [2, 2] };\nexport function draw( {\n");
+  await assert.rejects(() => loadFx(p, join(game, "broken.js")), usageErr(/broken\.js:\d+: SyntaxError: /));
+  writeFileSync(join(game, "broken.js"), "export const meta = { size: [2, 2] };\nexport function draw() {\n  return nope;\n}\n");
+  const loaded = await loadFx(p, join(game, "broken.js"));
+  assert.throws(() => loaded.render({}), usageErr(/broken\.js:3: ReferenceError: nope is not defined$/));
+  writeFileSync(join(game, "broken.js"), "export const size = 1;\n");
+  await assert.rejects(() => loadFx(p, join(game, "broken.js")), usageErr(/broken\.js: badfx\/broken: no meta export$/));
 });
 test("customId", () => {
   assert.equal(customId("C:/g/art/pixel-fx/effects/testfx/ring.js", ["impacts"]), "testfx/ring");

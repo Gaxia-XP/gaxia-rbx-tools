@@ -16,12 +16,14 @@ function spriteEntry(a) {
   ];
 }
 
-function flipbookEntry(a) {
-  const r = a.recipe;
+// Size = the whole cell's art extent in studs / 2 (a particle draws about 2 x Size), from the
+// manifest's current pxStuds, so a changed pxStuds rescales flipbooks like sprites.
+function flipbookEntry(a, pxStuds) {
+  const r = a.recipe, g = a.geometry;
   return [
     `\t${a.name} = {`,
-    `\t\ttexture = ${JSON.stringify(asset(a.pages[0]?.imageId))}, grid = ${num(a.geometry.grid)}, oneShot = ${r.oneShot}, fps = ${num(r.fps)},`,
-    `\t\tstartRandom = ${r.startRandom}, size = ${num(r.size)}, lifetime = ${num(r.lifetime)},`,
+    `\t\ttexture = ${JSON.stringify(asset(a.pages[0]?.imageId))}, grid = ${num(g.grid)}, oneShot = ${r.oneShot}, fps = ${num(r.fps)},`,
+    `\t\tstartRandom = ${r.startRandom}, size = ${num((g.cellPx / g.k) * pxStuds / 2)}, lifetime = ${num(r.lifetime)},`,
     "\t},",
   ];
 }
@@ -53,7 +55,7 @@ export function sheetsModule(manifest) {
     "",
     "--- Flipbook recipes by asset name.",
     "const flipbooks: { [string]: Recipe } = {",
-    ...byTarget("flipbook").flatMap(flipbookEntry),
+    ...byTarget("flipbook").flatMap((a) => flipbookEntry(a, manifest.pxStuds)),
     "}",
     "",
     "return {",

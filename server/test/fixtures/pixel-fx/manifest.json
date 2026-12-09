@@ -30,7 +30,7 @@
       "pages": [
         { "file": "CoinSpray-1.png", "sha256": "dddd", "width": 1024, "height": 1024, "decalId": 220, "imageId": 222, "servedSize": [1024, 1024], "servedVerified": true }
       ],
-      "recipe": { "oneShot": true, "fps": 17.78, "startRandom": false, "size": 3.0933, "lifetime": 0.9 },
+      "recipe": { "oneShot": true, "fps": 17.78, "startRandom": false, "lifetime": 0.9 },
       "loss": { "naturalFrames": 28, "cells": 16, "k": 6, "soft": false }
     }
   }

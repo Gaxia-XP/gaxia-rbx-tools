@@ -5,10 +5,10 @@ import { parseArgs } from "node:util";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, writeFileSync, rmSync, copyFileSync } from "node:fs";
 import { resolve, join, dirname } from "node:path";
-import { pixelfxPaths, setup, assertReady, loadFx, searchEffects, libraryCategories, customId, PIXELFX_SHA } from "./lib/pixelfx.mjs";
-import { flipbookPlan, MAX_SIDE } from "./lib/layout.mjs";
+import { pixelfxPaths, setup, assertReady, loadFx, searchEffects, libraryCategories, customId, pruneStage, PIXELFX_SHA } from "./lib/pixelfx.mjs";
+import { flipbookPlan, SHEET_SIDES } from "./lib/layout.mjs";
 import { prepareFrames, buildSprite, buildFlipbook, calibrationSheet, encodePage } from "./lib/sheets.mjs";
-import { readManifest, writeManifest, upsertAsset, recordUpload, writeComposeManifest, defaultName, checkName } from "./lib/manifest.mjs";
+import { readManifest, writeManifest, upsertAsset, recordUpload, readComposeManifest, writeComposeManifest, unverifiedWarnings, defaultName, checkName } from "./lib/manifest.mjs";
 import { sheetsModule } from "./lib/luau.mjs";
 
 const OPTIONS = {
@@ -27,7 +27,6 @@ function usage(message) {
   return err;
 }
 
-const round4 = (n) => Math.round(n * 10000) / 10000;
 const sheetFile = (name, i, count) => (count === 1 ? `${name}.png` : `${name}_p${i + 1}.png`);
 
 function intFlag(text, flag, { min = 0, max = Infinity } = {}) {
@@ -51,7 +50,7 @@ function renderFlags(v) {
   let palette;
   if (v.palette !== undefined) {
     palette = v.palette.split(",").map((c) => c.trim());
-    if (palette.length < 2 || !palette.every((c) => /^#[0-9a-fA-F]{6}$/.test(c))) throw usage("--palette needs 2 or more hex colours like #1b1b3a,#ffffff, dark to bright");
+    if (palette.length < 2 || !palette.every((c) => /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(c))) throw usage("--palette needs 2 or more hex colours (#rgb or #rrggbb) like #1b1b3a,#fff, dark to bright");
   }
   let extra = {};
   if (v.opts !== undefined) {
@@ -93,7 +92,7 @@ async function cmdPreview(v, pos) {
   const loaded = await loadFx(paths(v), pos[0]);
   const { fx, fxlib } = loaded;
   const { options, seed } = optionsFor(fx, flags);
-  const render = fxlib.renderFrames(fx, { fps: flags.fps ?? fx.meta.fps, seed, options });
+  const render = loaded.render({ fps: flags.fps ?? fx.meta.fps, seed, options });
   const out = resolve(v.out ?? "art/pixel-fx/preview"), name = defaultName(pos[0]);
   console.log(fxlib.save(join(out, `${name}.contact.png`), fxlib.contactSheet(fx, render, {})));
   if (v.gif) {
@@ -121,12 +120,15 @@ async function cmdExport(v, pos) {
     const old = manifest.assets[n];
     if (old && old.target !== t) throw usage(`name ${n} is already a ${old.target} asset; pass --name`);
   }
+  // read the compose file before anything is written, so a bad one stops the export untouched
+  const composePath = v["compose-manifest"] ? resolve(v["compose-manifest"]) : undefined;
+  const composeDoc = composePath ? readComposeManifest(composePath) : undefined;
 
   const loaded = await loadFx(paths(v), pos[0]);
   const { fx, id } = loaded, meta = fx.meta;
   if (loaded.body && !v["allow-body"]) throw new Error(`${id} paints pixelfx's stock character into its frames; pass --allow-body to keep it`);
   const { options, seed } = optionsFor(fx, flags);
-  const renderAt = (rate) => loaded.fxlib.renderFrames(fx, { fps: rate, seed, bg: "none", options });
+  const renderAt = (rate) => loaded.render({ fps: rate, seed, bg: "none", options });
   const fps = flags.fps ?? meta.fps;
   const natural = renderAt(fps);
   const loop = Boolean(meta.loop);
@@ -159,17 +161,24 @@ async function cmdExport(v, pos) {
   if (v.target !== "sprite") {
     const flipName = v.target === "both" ? `${name}Flipbook` : name;
     checkName(flipName);
+    const allowSoft = Boolean(v["allow-soft"]);
     const first = prepareFrames(natural, { loop, origin: meta.origin, anchor: v.anchor ?? "center" });
-    const plan = flipbookPlan({ w: first.w, h: first.h, duration: meta.duration, loop, naturalFrames: natural.n, frames, allowSoft: Boolean(v["allow-soft"]) });
+    const plan = flipbookPlan({ w: first.w, h: first.h, duration: meta.duration, loop, naturalFrames: natural.n, frames, allowSoft });
     plan.warnings.forEach(warn);
-    if (plan.soft) warn(`${flipName}: soft flipbook (1 art pixel is 1 texel, so Roblox will filter it)`);
-    const prep = prepareFrames(renderAt(plan.fps), { loop, origin: meta.origin, anchor: v.anchor ?? "center" });
+    const re = renderAt(plan.fps);
+    // A one-shot renders N + 1 frames at N / duration; OneShot never shows frame N (the particle dies at
+    // Lifetime), so keep the first N whatever the last one holds.
+    const cut = loop ? re : { ...re, frames: re.frames.slice(0, plan.cells), n: Math.min(re.n, plan.cells) };
+    const prep = prepareFrames(cut, { loop, origin: meta.origin, anchor: v.anchor ?? "center", keepLast: !loop });
     if (prep.frames.length !== plan.cells) throw new Error(`flipbook re-render gave ${prep.frames.length} frames but the plan has ${plan.cells} cells`);
-    const book = buildFlipbook(prep, plan), g = book.geometry;
-    const recipe = { oneShot: !loop, fps: plan.framerate, startRandom: loop, size: round4((g.cellPx / g.k) * manifest.pxStuds / 2), lifetime: meta.duration };
+    // the re-render can trim to another size, so k (and softness) come from the built sheet
+    const book = buildFlipbook(prep, { ...plan, soft: plan.soft || allowSoft }), g = book.geometry;
+    const soft = g.k < 2;
+    if (soft) warn(`${flipName}: soft flipbook (1 art pixel is 1 texel, so Roblox will filter it)`);
+    const recipe = { oneShot: !loop, fps: plan.framerate, startRandom: loop, lifetime: meta.duration };
     add({
       name: flipName, target: "flipbook", source: source(natural.fps), geometry: g, pages: writePages([book.page], flipName), recipe,
-      loss: { naturalFrames: natural.n, cells: plan.cells, k: g.k, soft: plan.soft },
+      loss: { naturalFrames: natural.n, cells: plan.cells, k: g.k, soft },
     });
   }
 
@@ -177,11 +186,11 @@ async function cmdExport(v, pos) {
   writeManifest(manifestPath, manifest);
   console.log(manifestPath);
   writeFile(luauPath, sheetsModule(manifest));
-  if (v["compose-manifest"]) {
-    const composePath = resolve(v["compose-manifest"]);
-    writeComposeManifest(composePath, manifest).forEach(warn);
+  if (composePath) {
+    writeComposeManifest(composePath, manifest, composeDoc).forEach(warn);
     console.log(composePath);
   }
+  unverifiedWarnings(manifest).forEach(warn);
   console.log("next: upload each page with `asset upload` after the owner's OK, then `record`");
 }
 
@@ -189,10 +198,11 @@ async function cmdNew(v, pos) {
   if (!pos[0]) throw usage("new needs <dir>/<category>/<name>");
   const p = paths(v);
   assertReady(p);
-  const dest = resolve(`${pos[0]}.js`);
+  const dest = resolve(`${pos[0].replace(/\.js$/, "")}.js`);
   const id = customId(dest, libraryCategories(p.root));
   if (existsSync(dest)) throw usage(`${dest} already exists`);
   const staged = join(p.stage, "src", "fx", ...id.split("/")) + ".js";
+  pruneStage(p);
   rmSync(staged, { force: true });
   const r = spawnSync(process.execPath, [join("tools", "new.mjs"), id, ...(v.loop ? ["--loop"] : [])], { cwd: p.stage, encoding: "utf8" });
   if (r.status !== 0) throw new Error(`pixelfx new failed: ${String(r.stderr).trim().split("\n")[0]}`);
@@ -221,20 +231,23 @@ async function cmdRecord(v) {
   }
   const manifestPath = resolve(v.manifest ?? "art/pixel-fx/manifest.json");
   const manifest = recordUpload(readManifest(manifestPath), { name: v.name, page, decalId, imageId, served });
+  // read the compose file before anything is written, so a bad one stops the record untouched
+  const composePath = v["compose-manifest"] ? resolve(v["compose-manifest"]) : undefined;
+  const composeDoc = composePath ? readComposeManifest(composePath) : undefined;
   writeManifest(manifestPath, manifest);
   console.log(manifestPath);
   writeFile(resolve(v.luau ?? "art/pixel-fx/PixelFxSheets.luau"), sheetsModule(manifest));
-  if (v["compose-manifest"]) {
-    const composePath = resolve(v["compose-manifest"]);
-    writeComposeManifest(composePath, manifest).forEach(warn);
+  if (composePath) {
+    writeComposeManifest(composePath, manifest, composeDoc).forEach(warn);
     console.log(composePath);
   }
+  unverifiedWarnings(manifest).forEach(warn);
 }
 
 async function cmdCalibrate(v) {
   const grid = v.grid === undefined ? 4 : Number(v.grid), side = v.side === undefined ? 512 : Number(v.side);
   if (![2, 4, 8].includes(grid)) throw usage("--grid must be 2, 4 or 8");
-  if (!Number.isInteger(side) || side < grid || side > MAX_SIDE) throw usage(`--side must be a whole number up to ${MAX_SIDE}`);
+  if (!SHEET_SIDES.includes(side)) throw usage(`--side must be ${SHEET_SIDES.slice(0, -1).join(", ")} or ${SHEET_SIDES.at(-1)}`);
   writeFile(join(resolve(v.out ?? "art/pixel-fx/sheets"), `Calibrate${grid}x${grid}.png`), encodePage(calibrationSheet(grid, side)).png);
 }
 

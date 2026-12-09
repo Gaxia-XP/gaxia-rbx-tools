@@ -2,7 +2,7 @@
 // Never writes inside the pinned checkout; custom effects are copied into the stage only.
 import { spawnSync } from "node:child_process";
 import { existsSync, rmSync, cpSync, mkdirSync, readFileSync, writeFileSync, readdirSync, statSync } from "node:fs";
-import { join, basename, dirname, resolve } from "node:path";
+import { join, basename, dirname, resolve, relative } from "node:path";
 import { pathToFileURL } from "node:url";
 import { createHash } from "node:crypto";
 import { gridScale } from "./layout.mjs";
@@ -35,7 +35,11 @@ function realGit(args, cwd) {
 
 function runGit(git, args, cwd) {
   const r = git(args, cwd);
-  if (r.status !== 0) throw new Error(`git ${args[0]} failed: ${String(r.stderr).trim() || "exit " + r.status}`);
+  if (r.status !== 0) {
+    // git prints progress lines first; the last line is the reason (`fatal: ...`)
+    const last = String(r.stderr).split(/\r?\n/).map((l) => l.trim()).filter(Boolean).pop();
+    throw new Error(`git ${args[0]} failed: ${last ? last.replace(/\s+/g, " ") : "exit " + r.status}`);
+  }
   return r;
 }
 
@@ -64,10 +68,15 @@ export function ensureStage({ root, stage }) {
   return stage;
 }
 
-/** Throws a usage error when pixelfx is not set up. */
+/** Throws a usage error when pixelfx is not set up, or its stage is from another pinned commit. */
 export function assertReady({ root, stage }) {
-  if (!existsSync(root) || !existsSync(join(stage, MARKER))) {
+  const marker = join(stage, MARKER);
+  if (!existsSync(root) || !existsSync(marker)) {
     throw usageError("pixelfx is not set up: run `node skills/pixel-fx/scripts/pixelfx-rbx.mjs setup`");
+  }
+  const found = readFileSync(marker, "utf8").trim();
+  if (found !== PIXELFX_SHA) {
+    throw usageError(`the pixelfx stage ${stage} is from ${found}, expected ${PIXELFX_SHA}: run \`node skills/pixel-fx/scripts/pixelfx-rbx.mjs setup\``);
   }
 }
 
@@ -76,6 +85,18 @@ export function libraryCategories(root) {
   const fx = join(root, "src", "fx");
   if (!existsSync(fx)) return [];
   return readdirSync(fx, { withFileTypes: true }).filter((d) => d.isDirectory() && !d.name.startsWith("_")).map((d) => d.name);
+}
+
+/**
+ * Removes the stage's custom categories (folders of src/fx the checkout does not have) except `keep`,
+ * so a category copied for an earlier effect can never be loaded again by mistake.
+ */
+export function pruneStage({ root, stage }, keep) {
+  const fx = join(stage, "src", "fx");
+  if (!existsSync(fx)) return;
+  for (const d of readdirSync(fx, { withFileTypes: true })) {
+    if (d.isDirectory() && d.name !== keep && !existsSync(join(root, "src", "fx", d.name))) rmSync(join(fx, d.name), { recursive: true, force: true });
+  }
 }
 
 /** `…/<cat>/<name>.js` -> `<cat>/<name>`; a custom category may not be a library one. */
@@ -105,29 +126,81 @@ function readIf(file) {
   return existsSync(file) ? readFileSync(file, "utf8") : "";
 }
 
-/** Loads a library id or a custom effect file through the stage's fxlib. */
+/** The first staged .js of `catDir` (`first` before the rest) that does not parse: its name, line and error. */
+function syntaxError(catDir, first) {
+  const files = readdirSync(catDir).filter((n) => n.endsWith(".js")).sort();
+  for (const f of [first, ...files.filter((n) => n !== first)]) {
+    const r = spawnSync(process.execPath, ["--check", join(catDir, f)], { encoding: "utf8" });
+    if (r.status === 0) continue;
+    const lines = String(r.stderr).split(/\r?\n/);
+    return { file: f, line: /:(\d+)$/.exec(lines[0])?.[1], message: lines.find((l) => /^\w*Error\b/.test(l)) ?? "it does not parse" };
+  }
+  return null;
+}
+
+/**
+ * A custom effect's failure as one usage line naming the game's file and line: for a SyntaxError while
+ * loading, the first staged file `node --check` rejects (the error itself names no file); else the first
+ * stack frame inside the category; else just the effect.
+ */
+function customEffectError(err, effect, catDir, name, { parse = false } = {}) {
+  const gameFile = (f) => join(dirname(effect), f);
+  const bad = parse && err?.name === "SyntaxError" ? syntaxError(catDir, `${name}.js`) : null;
+  if (bad) return usageError(`${gameFile(bad.file)}${bad.line ? ":" + bad.line : ""}: ${bad.message}`);
+  const first = String(err?.message ?? err).split(/\r?\n/)[0];
+  const message = err?.name && err.name !== "Error" ? `${err.name}: ${first}` : first;
+  const url = pathToFileURL(catDir).href + "/";
+  const stack = String(err?.stack ?? ""), at = stack.indexOf(url);
+  const frame = at < 0 ? null : /^([^/?:\s]+\.js)(?:\?[^:\s]*)?:(\d+)/.exec(stack.slice(at + url.length));
+  if (frame) return usageError(`${gameFile(decodeURIComponent(frame[1]))}:${frame[2]}: ${message}`);
+  return usageError(`${effect}: ${message}`);
+}
+
+/**
+ * Loads a library id or a custom effect file through the stage's fxlib. `render(opts)` is fxlib's
+ * renderFrames for it; a custom effect's load or render failure is a usage error naming its file and line.
+ */
 export async function loadFx(paths, effect) {
   assertReady(paths);
   const fxDir = join(paths.stage, "src", "fx");
-  let id, custom = false;
-  if (effect.endsWith(".js") || (existsSync(effect) && statSync(effect).isFile())) {
-    custom = true;
+  const custom = effect.endsWith(".js") || (existsSync(effect) && statSync(effect).isFile());
+  let id;
+  if (custom) {
     id = customId(resolve(effect), libraryCategories(paths.root));
     if (!existsSync(effect)) throw usageError(`custom effect file not found: ${effect}`);
-    const dest = join(fxDir, id.split("/")[0]);
-    rmSync(dest, { recursive: true, force: true });
-    cpSync(dirname(resolve(effect)), dest, { recursive: true });
   } else {
+    const [libCat, libName, ...rest] = effect.split("/");
+    const known = rest.length === 0 && libraryCategories(paths.root).includes(libCat) && Boolean(libName) && !libName.startsWith("_");
+    if (!known || !existsSync(join(paths.root, "src", "fx", libCat, `${libName}.js`))) throw usageError(`unknown pixelfx effect ${effect}: try the find command`);
     id = effect;
-    if (!existsSync(join(fxDir, ...id.split("/")) + ".js")) throw usageError(`unknown pixelfx effect ${id}: try the search command`);
+  }
+  const [cat, name] = id.split("/");
+  const catDir = join(fxDir, cat);
+  pruneStage(paths, custom ? cat : undefined);
+  const src = dirname(resolve(effect));
+  // an effect file inside the stage's own copy is already in place
+  if (custom && relative(src, catDir) !== "") {
+    rmSync(catDir, { recursive: true, force: true });
+    cpSync(src, catDir, { recursive: true });
   }
   const fxlib = await importFxlib(paths.stage);
-  const fx = await fxlib.loadEffect(id, fxDir);
-  const file = join(fxDir, ...id.split("/")) + ".js";
-  const sourceText = readFileSync(file, "utf8");
+  let fx;
+  try {
+    fx = await fxlib.loadEffect(id, fxDir);
+  } catch (err) {
+    throw custom ? customEffectError(err, effect, catDir, name, { parse: true }) : err;
+  }
+  const render = (opts) => {
+    try {
+      return fxlib.renderFrames(fx, opts);
+    } catch (err) {
+      throw custom ? customEffectError(err, effect, catDir, name) : err;
+    }
+  };
+  const sourceText = readFileSync(join(catDir, `${name}.js`), "utf8");
   const sourceSha = createHash("sha256").update(sourceText).digest("hex");
-  const body = isBodySource(sourceText, readIf(join(fxDir, id.split("/")[0], "_lib.js")));
-  return { fxlib, fx, id, custom, sourceText, sourceSha, body };
+  const body = isBodySource(sourceText, readIf(join(catDir, "_lib.js")));
+  return { fxlib, fx, id, custom, sourceText, sourceSha, body, render };
 }
 
 /** Rough flipbook verdict from the untrimmed canvas size. */
@@ -149,10 +222,10 @@ export async function searchEffects(paths, words) {
       const id = `${cat}/${f.slice(0, -3)}`;
       const fx = await fxlib.loadEffect(id, fxDir);
       const m = fx.meta;
-      const hay = [id, m.name, m.desc ?? m.description, ...(m.tags ?? [])].join(" ").toLowerCase();
+      const hay = [id, m.name, m.desc, ...(m.tags ?? [])].join(" ").toLowerCase();
       if (!want.every((w) => hay.includes(w))) continue;
       out.push({
-        id, name: m.name, desc: m.desc ?? m.description, loop: Boolean(m.loop), size: [...m.size], frames: Math.round(m.duration * m.fps) + (m.loop ? 0 : 1), fps: m.fps,
+        id, name: m.name, desc: m.desc, loop: Boolean(m.loop), size: [...m.size], frames: Math.round(m.duration * m.fps) + (m.loop ? 0 : 1), fps: m.fps,
         body: isBodySource(readFileSync(join(fxDir, cat, f), "utf8"), libText), flipbook: flipbookHint(m.size),
       });
     }

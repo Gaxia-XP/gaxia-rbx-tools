@@ -7,10 +7,11 @@ import { unionBox, crop, padToCenter, upscale, bleed, isEmpty } from "./pixels.m
 /**
  * Trim a render to the union box of its frames and locate the pivot inside it.
  * `render` is fxlib's renderFrames shape: { w, h, fps, n, frames: [{ clear }] }.
+ * A one-shot's empty last frame is dropped unless `keepLast` (the caller already cut the frames).
  */
-export function prepareFrames(render, { loop, origin, anchor }) {
+export function prepareFrames(render, { loop, origin, anchor, keepLast = false }) {
   let list = render.frames.map((f) => f.clear);
-  if (!loop && list.length > 1 && isEmpty(list[list.length - 1])) list = list.slice(0, -1);
+  if (!loop && !keepLast && list.length > 1 && isEmpty(list[list.length - 1])) list = list.slice(0, -1);
   const box = unionBox(list, render.w, render.h);
   if (!box) throw new Error("effect draws nothing");
   let frames = list.map((f) => crop(f, render.w, render.h, box));

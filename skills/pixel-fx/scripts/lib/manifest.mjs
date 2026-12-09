@@ -7,6 +7,8 @@ export const SCHEMA = "gaxia.pixelfx.manifest/1";
 export const DEFAULT_PX_STUDS = 0.145;
 const COMPOSE_SCHEMA = "gaxia.vfx.manifest/1";
 const NAME_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
+// Luau's reserved words: the generated module uses names as bare table keys, where these do not compile.
+const LUAU_KEYWORDS = new Set(["and", "break", "do", "else", "elseif", "end", "false", "for", "function", "if", "in", "local", "nil", "not", "or", "repeat", "return", "then", "true", "until", "while"]);
 
 function usageError(message) {
   const err = new Error(message);
@@ -23,14 +25,16 @@ export function defaultName(id) {
 /** Returns `name` when it is a Luau identifier, else throws a usage error. */
 export function checkName(name) {
   if (!NAME_RE.test(name)) throw usageError(`name "${name}" is not a Luau identifier (letters, digits, underscore; not starting with a digit)`);
+  if (LUAU_KEYWORDS.has(name)) throw usageError(`name "${name}" is a Luau keyword; pass another --name`);
   return name;
 }
 
-/** Reads the manifest; a missing file is a new empty one, another schema is a usage error. */
+/** Reads the manifest; a missing file is a new empty one, another schema or no positive pxStuds is a usage error. */
 export function readManifest(path) {
   if (!existsSync(path)) return { schema: SCHEMA, pxStuds: DEFAULT_PX_STUDS, assets: {} };
   const doc = JSON.parse(readFileSync(path, "utf8"));
   if (doc.schema !== SCHEMA) throw usageError(`${path} has schema ${doc.schema}, expected ${SCHEMA}`);
+  if (!(typeof doc.pxStuds === "number" && doc.pxStuds > 0)) throw usageError(`${path}: pxStuds must be a positive number (studs per art pixel, default ${DEFAULT_PX_STUDS})`);
   return doc;
 }
 
@@ -84,19 +88,57 @@ export function recordUpload(manifest, { name, page, decalId, imageId, served })
   return { ...manifest, assets: { ...manifest.assets, [name]: next } };
 }
 
+/** One warning per uploaded page whose served size was never measured (recorded without --served). */
+export function unverifiedWarnings(manifest) {
+  const out = [];
+  for (const asset of Object.values(manifest.assets)) {
+    asset.pages.forEach((page, i) => {
+      if (page.imageId !== undefined && page.servedVerified !== true) out.push(`${asset.name} page ${i + 1}: served size not verified; measure it and run record --served`);
+    });
+  }
+  return out;
+}
+
 /**
- * Writes the gaxia.vfx.manifest/1 file roblox-vfx-compose reads: one texture role per flipbook with
- * an image id; everything else in the file stays. Returns one warning per flipbook without an id.
+ * Reads the gaxia.vfx.manifest/1 file roblox-vfx-compose reads (a missing file is a new empty one).
+ * Bad JSON, another schema or a `textures` that is not a role table is a usage error naming the file.
  */
-export function writeComposeManifest(path, manifest) {
-  const doc = existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : { schema: COMPOSE_SCHEMA, textures: {}, meshes: {} };
+export function readComposeManifest(path) {
+  if (!existsSync(path)) return { schema: COMPOSE_SCHEMA, textures: {}, meshes: {} };
+  let doc;
+  try {
+    doc = JSON.parse(readFileSync(path, "utf8"));
+  } catch (e) {
+    throw usageError(`--compose-manifest ${path} is not valid JSON: ${e.message}`);
+  }
+  if (doc === null || typeof doc !== "object" || doc.schema !== COMPOSE_SCHEMA) {
+    throw usageError(`--compose-manifest ${path} has schema ${doc?.schema}, expected ${COMPOSE_SCHEMA}`);
+  }
+  if (doc.textures !== undefined && (doc.textures === null || typeof doc.textures !== "object" || Array.isArray(doc.textures))) {
+    throw usageError(`--compose-manifest ${path}: textures must be a table of role -> id`);
+  }
+  return doc;
+}
+
+/**
+ * Writes the compose file: one texture role per flipbook with an image id; a flipbook without one
+ * (not uploaded, or stale after a re-export) loses its role, so no old id outlives its sheet. Other
+ * roles stay. `doc` is readComposeManifest's result (read it before writing anything else).
+ * Returns one warning per flipbook without an id.
+ */
+export function writeComposeManifest(path, manifest, doc = readComposeManifest(path)) {
   doc.textures ??= {};
   const warnings = [];
   for (const asset of Object.values(manifest.assets)) {
     if (asset.target !== "flipbook") continue;
     const id = asset.pages[0]?.imageId;
-    if (id === undefined) warnings.push(`${asset.name}: no image id yet (upload it and run record)`);
-    else doc.textures[asset.name] = { id: `rbxassetid://${id}` };
+    if (id !== undefined) {
+      doc.textures[asset.name] = { id: `rbxassetid://${id}` };
+      continue;
+    }
+    const removed = doc.textures[asset.name] !== undefined;
+    delete doc.textures[asset.name];
+    warnings.push(`${asset.name}: no image id yet${removed ? ", so its old id was removed" : ""} (upload it, then run record with --compose-manifest ${path})`);
   }
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, `${JSON.stringify(doc, null, 2)}\n`);
