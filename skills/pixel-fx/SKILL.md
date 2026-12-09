@@ -35,15 +35,15 @@ A persistent single looping effect at one spot is a sprite, never a flipbook: pa
 
 1. **Setup (once per machine).** `$PX setup` clones the pinned pixelfx and makes a disposable stage copy. It reports whether ffmpeg exists (GIF previews need it). `--pixelfx <dir>` or `PIXELFX_DIR` points at an existing clone instead.
 2. **Find.** `$PX find <words…>` prints `id  loop|once  WxH  frames@fps  body|-  flipbook:crisp|soft|no  description`. `flipbook:` is a rough hint from the untrimmed canvas (`export` trims first and decides); pick the carrier from section 2.
-3. **Preview.** `$PX preview impacts/crit-hit [--palette #1b1b3a,#ffffff] [--opts JSON] [--fps N] [--seed N] [--gif]` writes a contact sheet PNG (and a GIF with ffmpeg) into `art/pixel-fx/preview/`. Show it to the owner; recolour or change options until they like it. `--palette` takes two or more hex colours, dark to bright.
+3. **Preview.** `$PX preview impacts/crit-hit [--palette #1b1b3a,#ffffff] [--opts JSON] [--fps N] [--seed N] [--gif]` writes a contact sheet PNG (and a GIF with ffmpeg) into `art/pixel-fx/preview/`. Show it to the owner; recolour or change options until they like it. `--palette` takes two or more hex colours (`#rgb` or `#rrggbb`), dark to bright.
 4. **Export.** `$PX export <effect> --target sprite|flipbook|both [--name Name] [--palette …] [--opts …] [--fps N] [--frames 4|16|64] [--anchor pivot|center] [--allow-body] [--allow-soft] [--compose-manifest path]`. It writes the PNG pages to `art/pixel-fx/sheets/`, updates `art/pixel-fx/manifest.json` and regenerates `art/pixel-fx/PixelFxSheets.luau`. `--target both` names the flipbook `<Name>Flipbook`. A flipbook that cannot reach k = 2 fails with "too big for a crisp flipbook": export a sprite, or pass `--allow-soft` (k = 1, marked `soft`, Roblox will filter it).
 5. **Owner OK, then upload each page.** Ask the owner to approve the upload (file names and count). Then `asset upload file=<page PNG> name=<Name>` per page. Each returns a Decal id and the Image id.
 6. **Measure the served size** in Studio with the snippet below (`script run`) and keep the result. A sheet over 1024 px is silently scaled, and the cells then slice wrong.
-7. **Record.** `$PX record --name <Name> --page 1 --decal <id> --image <id> --served 1024x512` per page. It fails when the measured size differs from the file's, and rewrites `PixelFxSheets.luau` with the image ids. An unmeasured page records `servedSize: null` and stays reported as unverified.
+7. **Record.** `$PX record --name <Name> --page 1 --decal <id> --image <id> --served 1024x512 [--compose-manifest <the path given to export>]` per page. It fails when the measured size differs from the file's, and rewrites `PixelFxSheets.luau` with the image ids; with `--compose-manifest` it also puts the flipbook's image id into that compose manifest (export cannot: the page was not uploaded yet). An unmeasured page records `servedSize: null`, and every later `export` and `record` warns that its served size is not verified.
 8. **Install the three modules** under `ReplicatedStorage`: copy `$SK/pixel-fx/runtime/PixelSprite.luau` and `PixelFlipbook.luau` plus the game's generated `art/pixel-fx/PixelFxSheets.luau` (a Rojo game puts them in `src/`; otherwise `script write`). Name the ModuleScripts `PixelSprite`, `PixelFlipbook`, `PixelFxSheets`.
 9. **Play.** `roblox-fx` or the scripter requires them from client code (section 4), then `view screenshot` and a Play test: crisp, no dark fringe, plays once or loops as intended.
 
-Other commands: `$PX new <dir>/<category>/<name> [--loop]` and `$PX check <effect>` for a custom effect (`references/authoring.md`); `$PX calibrate [--grid 2|4|8] [--side N]` writes a numbered flipbook for checking cell order. Exit codes: 0 ok, 1 refused or a check failed, 2 usage error. `PIXELFX_DEBUG=1` adds stacks.
+Other commands: `$PX new <dir>/<category>/<name> [--loop]` and `$PX check <effect>` for a custom effect (`references/authoring.md`); `$PX calibrate [--grid 2|4|8] [--side 256|512|1024]` writes a numbered flipbook for checking cell order. Exit codes: 0 ok, 1 refused or a check failed, 2 usage error. `PIXELFX_DEBUG=1` adds stacks.
 
 Re-exporting an unchanged sheet keeps its upload ids (same sha256: no re-upload). A changed sheet clears them with a warning; an uploaded image cannot be replaced, so the rebuild is a new asset.
 
@@ -85,7 +85,7 @@ const size = viaEditableImage(IMAGE_ID) or viaImageLabel(IMAGE_ID)
 return `{size.X}x{size.Y}`
 ```
 
-If neither method measures it, record without `--served`: the page stays reported as unverified. Sheets are 1024 or less by construction, so this is a warning, not a stop.
+If neither method measures it, record without `--served`: `export` and `record` keep warning that the page is unverified. Sheets are 1024 or less by construction, so this is a warning, not a stop.
 
 ## 4. Using the modules
 
@@ -128,6 +128,8 @@ end)
 
 `PixelFlipbook`: `apply(emitter, recipe, overrides?)` sets the texture, layout, mode, framerate, look and timing from the recipe and leaves the spray to the caller (`overrides`: `rate`, `speed`, `spreadAngle`, `acceleration`, `drag`, `lifetime`, `lockedToPart`). `burst(emitter, count)` is one `Emit`. It does not pool or budget particles; a game that uses roblox-vfx-compose's `FxPlayer` takes the flipbook as a texture role instead (`--compose-manifest`).
 
+The compose hand-off carries **only the texture id**. The compose recipe's layer must copy the rest from `PixelFxSheets.flipbooks.<Name>`: `FlipbookLayout` Grid{grid}x{grid}, `FlipbookMode` (OneShot when `oneShot`), `FlipbookFramerate` = `fps`, `Size` = `size`, `Lifetime` = `lifetime`, and the look (`LightEmission` 0, `LightInfluence` 0, FacingCamera, `Rotation`, `RotSpeed` and `Squash` 0). `recipe2luau` never sends `FlipbookBlendFrames` and Roblox cross-fades cells by default, which blurs pixel art: the client must set `FlipbookBlendFrames = false` on the built emitter (or run `PixelFlipbook.apply` on it).
+
 ```luau
 --!strict
 --[[
@@ -164,7 +166,7 @@ A sprite on a `GuiObject` host (a UI burst) is the same `attach`, with `{ pxSize
 
 - **Never upload without the owner's OK for that upload.** Say which files and how many.
 - **Group-owned games.** User-owned images do not load in a group-owned game. Before the first upload, check the place's owner with `script run` (`return game.CreatorType.Name .. " " .. game.CreatorId`). If it is a Group, the environment must be `ROBLOX_OPEN_CLOUD_CREATOR_TYPE=Group` with the group's id in `ROBLOX_OPEN_CLOUD_CREATOR_ID`; if it is not, stop and tell the owner what to set instead of making a user-owned asset. The env names are in `skills/orchestrator/references/multi-studio.md`.
-- **Pixel size.** `pxStuds` (default 0.145 stud per art pixel, so the 38 px stock dummy is about a 5.5-stud avatar) lives in the manifest once per game; change it there and re-run `record` to regenerate the module.
+- **Pixel size.** `pxStuds` (default 0.145 stud per art pixel, so the 38 px stock dummy is about a 5.5-stud avatar) lives in the manifest once per game; change it there and re-run `export` or `record` to regenerate the module. Sprites and flipbooks both follow the new value (the module computes each flipbook's `size` from it).
 - **House look.** For a game whose style guide wants 12 fps and the master palette, export with `--fps 12` and `--palette` (see the pixelfx exception in `style-pixel.md`).
 - **Do not run** the roblox-vfx-art gates (T1, T2, PX.ink, PX.margin) on pixel-fx sheets: the CLI's own limits replace them.
 - Custom effects, the authoring loop and what the pinned tree allows: `references/authoring.md`. The flipbook recipe, sizing and what Studio measured: `references/carriers.md`.
