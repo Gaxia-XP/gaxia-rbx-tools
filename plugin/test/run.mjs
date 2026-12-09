@@ -275,9 +275,9 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
       process.stderr.write(r.stderr);
       if (r.status !== 0) status = r.status ?? 1;
     }
-    // The pathfinder core (plugin/pathfinder) and the follower (plugin/follower) are plain Luau modules: their
-    // tests require them directly.
-    for (const lib of ["pathfinder", "follower"]) {
+    // The pathfinder core (plugin/pathfinder), the follower (plugin/follower) and pixel-fx's sprite runtime
+    // (skills/pixel-fx/runtime) are plain Luau modules: their tests require them directly.
+    for (const lib of ["pathfinder", "follower", "pixel-fx"]) {
       const tests = join(here, lib);
       for (const name of readdirSync(tests).filter((n) => n.endsWith(".test.luau")).sort()) {
         const r = spawnSync(process.env.LUAU || "luau", [join(tests, name)], { encoding: "utf8" });
