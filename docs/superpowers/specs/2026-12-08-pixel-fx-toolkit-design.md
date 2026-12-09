@@ -1,6 +1,6 @@
 # pixel-fx: pixelfx effects for Roblox (design)
 
-Date: 2026-12-08 · Branch: `feat/pixel-fx` (from `origin/main` 6a9a067) · Status: approved by the owner on 2026-12-08; Studio acceptance 1-4 passed on 2026-12-09. Base: `origin/main` 6a9a067 is still the current base
+Date: 2026-12-08 · Branch: `feat/pixel-fx` (from `origin/main` 935f018) · Status: approved by the owner on 2026-12-08; Studio acceptance 1-4 passed on 2026-12-09. Base: `origin/main` 935f018 (the branch was fast-forwarded from 6a9a067 before its first commit)
 
 ## สรุปภาษาไทย
 
@@ -64,7 +64,7 @@ Facts measured on 2026-12-08 by four read-only researchers (reports in the sessi
 - The house pixel style (`skills/audio-vfx/references/style-pixel.md` §1, §4, §6) asks for 8–12 fps stepped motion, no translucency, master-palette ramps only, 1 art px = the detail voxel, Grid2x2/4x4 at 10 fps and the roblox-vfx-art gates before upload. **The owner ruled on 2026-12-08 that pixelfx output is an exception** (5.8).
 - Upload: `asset upload` creates a Decal through Open Cloud, then the plugin resolves the Image id (`server/server.mjs:321-349`, `RobloxMCP.lua:21995-22023`). Group-owned needs `ROBLOX_OPEN_CLOUD_CREATOR_TYPE=Group` and the group id; user-owned images do not load in group-owned games. An uploaded image cannot be replaced; a rebuild is a new asset.
 - Verified in Studio 2026-12-09 (Task 3, `.superpowers/sdd/2026-12-08-pixel-fx-toolkit/task-3/acceptance.md`): cell order is row-major from the top-left; OneShot shows cell i during [i·L/N, (i+1)·L/N) and dies at Lifetime L; OneShot ignores `FlipbookFramerate`; a particle draws 2 × `Size`; `FlipbookFramerate` is not clamped at 30 in Loop mode.
-- Unverified: whether exactly 1024 is served unscaled (to be measured in Task 10).
+- Verified in Studio 2026-12-09 (Task 10): a 1024x1024 page is served at 1024x1024 (`skills/pixel-fx/references/carriers.md` section 4).
 
 **This repo**
 - Schema headroom: 1,031 characters on `origin/main`, 5 on `feat/official-bridge` (#176). A new action would have to shorten other tools.
@@ -230,4 +230,4 @@ CLI flag spelling beyond the table, how `scripts/lib` is split, the bleed algori
 - The 2 x Size rule (acceptance 3): settled in Task 3's calibration (a Size 4 particle was 8 studs wide) and again in Task 10 with the real asset at the recipe Size (`pickups/coin-spin`, Size 6.1867, same width as a billboard at 2 x Size). Recorded in `carriers.md` sections 3 and 4.
 - Served size at exactly 1024 (acceptance 4): settled in Task 10. The 1024x1024 flipbook page was served at 1024x1024, and the 704x931 sprite page at its file size. Recorded in `carriers.md` section 4.
 - `FlipbookFramerate` cap behaviour: settled in Task 3. Roblox does not clamp it (40, 60 and 120 played at the set rate); the cap of 30 is the toolkit's choice. Recorded in `carriers.md` section 4.
-- Which `find` heuristic flags body effects: a source check only, not confirmed by rendering. `isBodySource` in `skills/pixel-fx/scripts/lib/pixelfx.mjs` flags an effect whose source (or the category `_lib.js` it imports) reads `.actor`. The tests in `server/test/pixel-fx.test.mjs` and `server/test/pixel-fx-cli.test.mjs` check that it flags `status/frozen` and every `status/` effect and not `impacts/crit-hit`, and a library-wide count of 37 of 244 was recorded. No effect was rendered to see whether the flag matches a body being needed.
+- Which `find` heuristic flags body effects: a source check. Rendering confirms it only in part: the design research (section 4) rendered four flagged effects and found the dummy in `status/frozen` and flames shaped around it in `status/burning`. `isBodySource` in `skills/pixel-fx/scripts/lib/pixelfx.mjs` flags an effect whose source (or the category `_lib.js` it imports) reads `.actor`. The tests in `server/test/pixel-fx.test.mjs` and `server/test/pixel-fx-cli.test.mjs` check that it flags `status/frozen` and every `status/` effect and not `impacts/crit-hit`, and a library-wide count of 37 of 244 was recorded. The other flagged effects were not rendered, and no unflagged effect was rendered to confirm it has no body.
