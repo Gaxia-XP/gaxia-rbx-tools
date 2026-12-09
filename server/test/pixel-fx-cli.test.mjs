@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, mkdirSync, cpSync, readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -105,4 +106,16 @@ test("cli: re-export after record", opts, () => {
 test("cli: calibrate writes the sheet", opts, () => {
   const r = run(["calibrate", "--grid", "4", "--side", "512"]);
   assert.equal(r.status, 0, r.stderr); assert.ok(existsSync(join(tmpGame, "art", "pixel-fx", "sheets", "Calibrate4x4.png")));
+});
+
+test("cli: a refused export leaves the sheets and manifest alone", opts, () => {
+  const sheet = join(tmpGame, "art", "pixel-fx", "sheets", "CritHit.png");
+  const sha = (f) => createHash("sha256").update(readFileSync(f)).digest("hex");
+  assert.equal(run(["export", "impacts/crit-hit", "--target", "sprite"]).status, 0);
+  const before = sha(sheet);
+  const r = run(["export", "impacts/crit-hit", "--target", "flipbook"]);
+  assert.equal(r.status, 2, r.stderr);
+  assert.match(r.stderr, /already a sprite asset/);
+  assert.equal(sha(sheet), before);
+  assert.equal(JSON.parse(readFileSync(manifestPath, "utf8")).assets.CritHit.pages[0].sha256, before);
 });

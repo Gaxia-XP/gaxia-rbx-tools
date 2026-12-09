@@ -112,6 +112,16 @@ async function cmdExport(v, pos) {
   if (frames !== undefined && ![4, 16, 64].includes(frames)) throw usage("--frames must be 4, 16 or 64");
   if (v.anchor !== undefined && !["pivot", "center"].includes(v.anchor)) throw usage("--anchor must be pivot or center");
 
+  const manifestPath = resolve(v.manifest ?? "art/pixel-fx/manifest.json");
+  let manifest = readManifest(manifestPath);
+  const wanted = [];
+  if (v.target !== "flipbook") wanted.push([name, "sprite"]);
+  if (v.target !== "sprite") wanted.push([v.target === "both" ? `${name}Flipbook` : name, "flipbook"]);
+  for (const [n, t] of wanted) {
+    const old = manifest.assets[n];
+    if (old && old.target !== t) throw usage(`name ${n} is already a ${old.target} asset; pass --name`);
+  }
+
   const loaded = await loadFx(paths(v), pos[0]);
   const { fx, id } = loaded, meta = fx.meta;
   if (loaded.body && !v["allow-body"]) throw new Error(`${id} paints pixelfx's stock character into its frames; pass --allow-body to keep it`);
@@ -121,10 +131,9 @@ async function cmdExport(v, pos) {
   const natural = renderAt(fps);
   const loop = Boolean(meta.loop);
 
-  const manifestPath = resolve(v.manifest ?? "art/pixel-fx/manifest.json");
   const luauPath = resolve(v.luau ?? "art/pixel-fx/PixelFxSheets.luau");
   const out = resolve(v.out ?? "art/pixel-fx/sheets");
-  let manifest = readManifest(manifestPath);
+  const pending = [];
   const source = (usedFps) => ({
     effect: id, ...(loaded.custom ? { file: pos[0].replace(/\\/g, "/"), sha256: loaded.sourceSha } : {}),
     pixelfx: PIXELFX_SHA, options: flags.overrides, seed: seed ?? null, fps: usedFps,
@@ -136,7 +145,7 @@ async function cmdExport(v, pos) {
   };
   const writePages = (pages, base) => pages.map((page, i) => {
     const enc = encodePage(page), file = sheetFile(base, i, pages.length);
-    writeFile(join(out, file), enc.png);
+    pending.push({ file: join(out, file), png: enc.png });
     return { file, sha256: enc.sha256, width: page.w, height: page.h };
   });
 
@@ -164,7 +173,9 @@ async function cmdExport(v, pos) {
     });
   }
 
-  writeFile(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
+  for (const p of pending) writeFile(p.file, p.png);
+  writeManifest(manifestPath, manifest);
+  console.log(manifestPath);
   writeFile(luauPath, sheetsModule(manifest));
   if (v["compose-manifest"]) {
     const composePath = resolve(v["compose-manifest"]);
@@ -210,7 +221,8 @@ async function cmdRecord(v) {
   }
   const manifestPath = resolve(v.manifest ?? "art/pixel-fx/manifest.json");
   const manifest = recordUpload(readManifest(manifestPath), { name: v.name, page, decalId, imageId, served });
-  writeFile(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
+  writeManifest(manifestPath, manifest);
+  console.log(manifestPath);
   writeFile(resolve(v.luau ?? "art/pixel-fx/PixelFxSheets.luau"), sheetsModule(manifest));
   if (v["compose-manifest"]) {
     const composePath = resolve(v["compose-manifest"]);
