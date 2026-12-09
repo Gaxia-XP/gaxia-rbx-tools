@@ -47,7 +47,15 @@ Task 3's calibration: a numbered 4x4 sheet (512x512, cells 1 to 16) on emitters 
 - **`FlipbookFramerate` is not clamped at 30.** Loop mode read back 40 as 40 and `NumberRange(60, 90)` as 60 to 90, and rendered at the set rate (the cell advance per 0.1 s was 4 at 40 fps, 6 at 60, 12 mod 16 at 120). Above the client's frame rate cells are skipped (an unfocused Studio window stepping particles at about 30 Hz showed every 2nd cell at 60 and every 4th at 120). The cap of 30 is the toolkit's choice, not an engine limit.
 - **2 x Size** confirmed (section 3).
 
-Still to confirm with the real assets (acceptance in the final task): the served size of a page at exactly 1024 px, the sprite carrier on a billboard, and a real effect's flipbook at the recipe `Size`.
+### Acceptance with real assets (2026-12-09)
+
+- **Served size.** Both pages were served at their file size right after upload, read with the section 6 / `SKILL.md` snippet (EditableImage path): the 704x931 sprite page and the 1024x1024 flipbook page. So a page of exactly 1024 px is served at 1024.
+- **The sprite on a billboard** (`impacts/crit-hit`, 27 cells of 176x133). The BillboardGui is the cell times `pxStuds` (25.52 x 19.285 studs at 0.145), `StudsOffset` puts the pivot on the host, `front` moves it toward the camera (a sprite centred in a 4-stud cube with `front` 3 draws in front of the cube's face), and the label is Pixelated. Crisp and bright, no dark dust, near and far; it plays once and hides. A GuiObject host (`pxSize` 2) placed the label with its `AnchorPoint` on the pivot, and a copy at 4 fps stepped exactly 4 cells a second in both hosts.
+- **Deferred signals.** The test place ran Deferred signals. `host:Destroy()` fired both `AncestryChanged` and `Destroying`, and `play()` / `destroy()` afterwards did nothing and raised no error. Scripts cannot read `Workspace.SignalBehavior`; the test told the mode by whether a `Changed` handler ran before the setter returned.
+- **The flipbook** (`pickups/coin-spin` recoloured: Grid4x4, k 3, a 1024 sheet, Loop at 10 fps, Lifetime 1.6, Size 6.1867). Crisp near and far, no dark fringe. Side by side at the same depth, one particle at the recipe Size and a Pixelated BillboardGui showing the same 256-px cell at 2 x Size (12.373 studs) drew the coin at the same width (its shadow 48 px on both), so 2 x Size holds for a real asset at the recipe Size. Eight stacked particles looked about 12% bigger because their glow alpha adds up, not because of size.
+- **A fresh upload.** For about a minute after upload the emitter logged "Asset content representation is being generated" while EditableImage could already read the image. Particle textures can lag a new upload; replay before judging.
+- **Choosing a spray source.** `pickups/coin-spin` bakes its floor shadow into every cell, so each particle of a coin spray carries a dark dash under the coin. For sprays, pick an effect without a floor shadow (or author one).
+- **Not checked in Studio:** the shared Heartbeat connecting and disconnecting (internal state); the Luau unit test covers it with a mocked engine.
 
 ## 5. Served-size check
 

@@ -1,6 +1,6 @@
 # pixel-fx: pixelfx effects for Roblox (design)
 
-Date: 2026-12-08 · Branch: `feat/pixel-fx` (from `origin/main` 6a9a067) · Status: draft, waiting for the owner's approval
+Date: 2026-12-08 · Branch: `feat/pixel-fx` (from `origin/main` 6a9a067) · Status: approved by the owner on 2026-12-08; Studio acceptance 1-4 passed on 2026-12-09. Base: `origin/main` 6a9a067 is still the current base
 
 ## สรุปภาษาไทย
 
@@ -226,4 +226,8 @@ CLI flag spelling beyond the table, how `scripts/lib` is split, the bleed algori
 
 ## 9. To verify during the build
 
-Particle cell order and OneShot timing (acceptance 1, first); the 2 × Size rule (acceptance 3); served size at exactly 1024; `FlipbookFramerate` cap behaviour; which `find` heuristic reliably flags body effects (reading `o.actor` in the source, confirmed by rendering).
+- Particle cell order and OneShot timing (acceptance 1, first): settled in Task 3. Cells run row-major from the top-left, and cell i shows during `[i * L / N, (i + 1) * L / N)`. Recorded in `skills/pixel-fx/references/carriers.md` section 4.
+- The 2 x Size rule (acceptance 3): settled in Task 3's calibration (a Size 4 particle was 8 studs wide) and again in Task 10 with the real asset at the recipe Size (`pickups/coin-spin`, Size 6.1867, same width as a billboard at 2 x Size). Recorded in `carriers.md` sections 3 and 4.
+- Served size at exactly 1024 (acceptance 4): settled in Task 10. The 1024x1024 flipbook page was served at 1024x1024, and the 704x931 sprite page at its file size. Recorded in `carriers.md` section 4.
+- `FlipbookFramerate` cap behaviour: settled in Task 3. Roblox does not clamp it (40, 60 and 120 played at the set rate); the cap of 30 is the toolkit's choice. Recorded in `carriers.md` section 4.
+- Which `find` heuristic flags body effects: a source check only, not confirmed by rendering. `isBodySource` in `skills/pixel-fx/scripts/lib/pixelfx.mjs` flags an effect whose source (or the category `_lib.js` it imports) reads `.actor`. The tests in `server/test/pixel-fx.test.mjs` and `server/test/pixel-fx-cli.test.mjs` check that it flags `status/frozen` and every `status/` effect and not `impacts/crit-hit`, and a library-wide count of 37 of 244 was recorded. No effect was rendered to see whether the flag matches a body being needed.
