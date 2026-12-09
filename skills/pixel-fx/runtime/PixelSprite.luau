@@ -13,8 +13,8 @@ server never draws sprites: it fires an event and each client plays the sprite i
 	hit:play() -- a one-shot hides itself at its end; play() again restarts it
 
 What attach() does, in order:
-	1. Checks the sheet before it touches the host: a page whose image id is "" (not uploaded yet) is an
-	   error. Then a host that is not a BasePart, Attachment or GuiObject is an error.
+	1. Checks the sheet before it touches the host: no pages, or a page whose image id is "" (not uploaded
+	   yet), is an error. Then a host that is not a BasePart, Attachment or GuiObject is an error.
 	2. A BasePart or Attachment host gets a camera-facing BillboardGui (Adornee and Parent = the host,
 	   LightInfluence 0, AlwaysOnTop false): cellW x cellH art pixels of pxStuds studs each, offset so the
 	   sheet's pivot sits on the host, `front` studs toward the camera.
@@ -22,7 +22,8 @@ What attach() does, in order:
 	   its AnchorPoint on the pivot, at the host's centre.
 	4. The ImageLabel is Pixelated, has no background, shows one cell (ImageRectSize) and stays hidden
 	   (Visible false) until play().
-	5. The player destroys itself when the host leaves the DataModel.
+	5. The player destroys itself when the host is destroyed, or leaves the DataModel after it has been in
+	   it. A host built off-tree and parented later ("parent last") keeps its player until then.
 
 Cost: one Heartbeat connection drives every playing player; the first play() connects it and it is
 disconnected when none play. Each frame a player takes its frame from the clock (a hitch skips frames, it
@@ -60,7 +61,9 @@ type State = {
 	frame: number, -- the frame on the label
 	page: number, -- the page on the label
 	slot: number, -- index in `playing`, 0 while not playing
-	hostGone: RBXScriptConnection?,
+	inGame: boolean, -- the host has been inside the DataModel since attach()
+	hostMoved: RBXScriptConnection?,
+	hostDestroying: RBXScriptConnection?,
 	destroyed: boolean,
 }
 
@@ -184,18 +187,27 @@ local function destroySprite(state: State): ()
 	end
 	state.destroyed = true
 	leave(state)
-	const hostGone = state.hostGone
-	if hostGone then
-		hostGone:Disconnect()
+	const hostMoved = state.hostMoved
+	if hostMoved then
+		hostMoved:Disconnect()
+	end
+	const hostDestroying = state.hostDestroying
+	if hostDestroying then
+		hostDestroying:Disconnect()
 	end
 	state.gui:Destroy()
 end
 
 --- Attaches a sprite of `def` to `host` (a BasePart or Attachment: a camera-facing BillboardGui; a
---- GuiObject: an ImageLabel) and returns its Player, hidden until play(). Errors when a page of `def` is not
---- uploaded (image id "") or the host is another class. Creates two instances (one in a GuiObject), one
---- AncestryChanged connection and the Player.
+--- GuiObject: an ImageLabel) and returns its Player, hidden until play(). Errors when `def` has no pages, a
+--- page is not uploaded (image id "") or the host is another class. The player destroys itself when the
+--- host is destroyed, or leaves the DataModel after having been in it, so a host may be built off-tree and
+--- parented after attach(). Creates two instances (one in a GuiObject), two connections (AncestryChanged,
+--- Destroying) and the Player.
 local function attach(host: Instance, def: SheetDef, opts: Options?): Player
+	if #def.images == 0 then
+		error("PixelSprite: the sheet has no pages (images is empty)", 2)
+	end
 	for page, image in def.images do
 		if image == "" then
 			error(`PixelSprite: page {page} has no image id (not uploaded: upload it and run record)`, 2)
@@ -244,13 +256,21 @@ local function attach(host: Instance, def: SheetDef, opts: Options?): Player
 		frame = 0,
 		page = 1,
 		slot = 0,
-		hostGone = nil,
+		inGame = host:IsDescendantOf(game),
+		hostMoved = nil,
+		hostDestroying = nil,
 		destroyed = false,
 	}
-	state.hostGone = host.AncestryChanged:Connect(function(): ()
-		if not host:IsDescendantOf(game) then
+	-- leaving the DataModel counts only after the host has been in it (a host built off-tree moves first)
+	state.hostMoved = host.AncestryChanged:Connect(function(): ()
+		if host:IsDescendantOf(game) then
+			state.inGame = true
+		elseif state.inGame then
 			destroySprite(state)
 		end
+	end)
+	state.hostDestroying = host.Destroying:Connect(function(): ()
+		destroySprite(state)
 	end)
 	return {
 		play = function(_self: Player): ()

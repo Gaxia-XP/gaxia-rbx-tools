@@ -26,7 +26,11 @@ What apply() sets (spec 5.4 step 7), then the overrides:
 	  are the caller's, per use.
 
 Cost: a few property writes per apply(); burst() is one Emit. It does not pool or budget particles: games
-that use roblox-vfx-compose's FxPlayer take the flipbook as a texture role instead.
+that use roblox-vfx-compose's FxPlayer take the flipbook as a texture role instead. That hand-off
+(`--compose-manifest`) carries only the texture id: the compose recipe must copy FlipbookLayout,
+FlipbookMode, FlipbookFramerate, Size, Lifetime and the look fields above from PixelFxSheets.flipbooks.<Name>,
+and the client must set FlipbookBlendFrames = false on the built emitter (or run apply() on it), because
+recipe2luau never sends FlipbookBlendFrames and Roblox cross-fades the cells by default.
 ]]
 
 --- One flipbook particle recipe (a PixelFxSheets.flipbooks entry): `grid` 2, 4 or 8 cells a side, `fps`
@@ -45,16 +49,20 @@ const LAYOUTS: { [number]: Enum.ParticleFlipbookLayout } = table.freeze({
 	[8] = Enum.ParticleFlipbookLayout.Grid8x8,
 })
 
---- Sets the recipe's texture, look and timing fields on `emitter`, then the `overrides`. Errors when the
---- recipe's texture is not uploaded (image id ""). Writes properties only; allocates the few ranges and
---- sequences it sets.
+--- Sets the recipe's texture, look and timing fields on `emitter`, then the `overrides`. Errors, before
+--- it writes anything, when the recipe's texture is not uploaded (image id "") or its grid is not 2, 4 or 8.
+--- Writes properties only; allocates the few ranges and sequences it sets.
 local function apply(emitter: ParticleEmitter, recipe: Recipe, overrides: Overrides?): ()
 	if recipe.texture == "" then
 		error("PixelFlipbook: the texture has no image id (not uploaded: upload it and run record)", 2)
 	end
+	const layout = LAYOUTS[recipe.grid]
+	if layout == nil then
+		error(`PixelFlipbook: grid must be 2, 4 or 8, not {recipe.grid}`, 2)
+	end
 	-- texture
 	emitter.Texture = recipe.texture
-	emitter.FlipbookLayout = LAYOUTS[recipe.grid]
+	emitter.FlipbookLayout = layout
 	emitter.FlipbookMode = if recipe.oneShot then Enum.ParticleFlipbookMode.OneShot else Enum.ParticleFlipbookMode.Loop
 	emitter.FlipbookFramerate = NumberRange.new(math.min(recipe.fps, MAX_FRAMERATE))
 	emitter.FlipbookBlendFrames = false
