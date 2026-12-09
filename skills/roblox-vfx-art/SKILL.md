@@ -14,6 +14,8 @@ This skill only draws; **roblox-vfx-compose** owns setup, placement, composition
 texture serves. The user's restraint rule: one focal effect per moment, big textures only for rare
 moments, nothing over the reward, the odds or the HUD.
 
+Pixelfx library effects, and effects written in pixelfx's style, are not drawn here: they go to **pixel-fx** (sprite sheets and flipbooks, with their own checks). This skill is for hand-drawn and protex textures; multi-layer composed effects go to **roblox-vfx-compose**.
+
 Every family is still **close, not pro**: report the open issues (end of its family file) you see.
 
 Paths: `SK` = the folder that holds this skill (the parent of the base directory shown when it loads; roblox-vfx-compose sits beside it). `export PYTHONDONTWRITEBYTECODE=1; S=$SK/roblox-vfx-art/scripts`. Needs Python 3 with numpy, scipy and Pillow; previews also use ffmpeg and Chrome.

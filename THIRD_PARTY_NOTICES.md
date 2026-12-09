@@ -73,3 +73,39 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## pixelfx
+
+https://github.com/patch-gg/pixelfx (pinned to commit 5294518ce7c72e48b6100a744596e0acf57f2826)
+
+Used by `skills/pixel-fx`:
+- The pixelfx library is **fetched at runtime** at the pinned commit by `pixelfx-rbx setup` into the user's data folder. It is not vendored in this repo, and its code is not copied here.
+- `skills/pixel-fx/references/authoring.md` is adapted from pixelfx's `skills/pixelfx/SKILL.md` and `docs/AUTHORING.md`, and says so on its first line.
+- The gallery font `gallery/fonts/PatchPixel-Regular.woff2` is Patch's own and is not covered by the MIT licence. Nothing here uses it.
+
+pixelfx's own NOTICE credits two more MIT-licensed sources inside it: Sprite Fusion's open-source pixel art VFX (https://www.spritefusion.com/pixel-art-vfx), Copyright (c) 2026 Hugo Duprez, which `src/core/sim.js` and the effects that say so adapt; and Hollow Crown (https://github.com/rehan-remade/hollow-crown), Copyright (c) 2026 rehan-remade, which `src/core/act.js` adapts.
+
+```
+MIT License
+
+Copyright (c) 2026 Patch
+Copyright (c) 2026 Hugo Duprez
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```

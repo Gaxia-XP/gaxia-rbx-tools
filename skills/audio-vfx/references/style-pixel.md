@@ -127,6 +127,8 @@ return PixelBurst
 
 ## 4. Particle sprites and flipbooks
 
+Flipbooks made by the `pixel-fx` skill follow "pixelfx exception (owner, 2026-12-08)" at the end of this file (Grid8x8, framerate, translucency), not this table.
+
 | Property | Pixel value | Why |
 |---|---|---|
 | `Texture` | your own sprite or sheet (§6) | the default sparkle is the amateur tell |
@@ -161,6 +163,8 @@ return PixelBurst
 
 ## 6. Textures: draw your own pixel sprite
 
+Sheets exported by the `pixel-fx` skill skip this recipe and its gates: see "pixelfx exception (owner, 2026-12-08)" at the end of this file.
+
 1. **Size the art:** an 8×8 canvas for specks, sparks and small symbols (a 5×5 plus), 16×16 for the hero shape and flipbook cells. Every sprite and every cell keeps an empty ring of at least 1 art pixel (docs: spacing between frames for mip filtering; the art skill's T2 asks for it on every sprite).
 2. **Draw it like pixel art:**
    - 3–4 colors per sprite, all from the master palette (building §4).
@@ -190,6 +194,8 @@ return PixelBurst
      - roblox-vfx-compose's default tells (U0.2) for a constant Size and Transparency 0, and row 13 / U2.6 (Rotation 0 with EmitCount > 1): a turned sprite tilts the pixel grid, so variety comes from drawn variants (a variant set) instead.
 
 ## 7. Screen-space effects
+
+Sprite sheets exported by the `pixel-fx` skill keep their own fps and translucency: see "pixelfx exception (owner, 2026-12-08)" at the end of this file.
 
 - **Sprite sheets:** an `ImageLabel` with `ResampleMode` Pixelated (nearest-neighbour; docs), `ImageRectSize` = one cell, `ImageRectOffset` moved one cell per tick, shown at the cell's art pixels × p, snapped; a ×16 sheet then maps each art pixel to p screen pixels. Nearest-neighbour filtering also keeps a transparent edge from fringing.
 - **Image-free bursts:** 4–8 square Frames, 1–2 UI art pixels each (the UI guide's p), `BorderSizePixel` 0, stepped outward once per tick.
@@ -346,6 +352,18 @@ Sounds follow the pictures' rule: one family, in steps. `SKILL.md` §2–§5 sti
 11. A CFrame-stepped platform doesn't carry a standing player, and with `AssemblyLinearVelocity` set to its average speed it does, on phone and desktop. The docs state the conveyor behavior only for the deprecated `Velocity`, and they tag `AssemblyLinearVelocity` Not Replicated; check that the server-set velocity reaches the client that simulates the character.
 12. An elevator stepping 1 v up a tick lifts a standing player without a jitter or a falling state.
 13. `GetPartsInPart` once per tick catches a player at a spinner's tip at its largest step.
+
+## pixelfx exception (owner, 2026-12-08)
+
+The `pixel-fx` skill turns effects of the pixelfx library (or written in its style) into Roblox sprite sheets and flipbooks. The owner ruled that its output keeps its own look, so these house rules do not apply to it:
+
+- **Motion at the effect's own fps (30)** for sprites, and flipbooks re-timed to N cells per duration (`pixel-fx` `references/carriers.md`). Not the house 8-12 fps stepped motion of §1 and §10.
+- **Translucent glows, smoke and fades are allowed.** They are what makes pixelfx effects read. §1's "no translucency" and §4's `Transparency` 0 cut do not bind it.
+- **Any palette.** `--palette` takes any hex ramp, dark to bright. §1's master palette is not required.
+- **Pixel size** is `pxStuds`, default 0.145 stud per art pixel (so pixelfx's 38 px stock dummy is about as tall as a 5.5-stud avatar), not the detail voxel v. A game sets its own value once in its manifest.
+- **Grid8x8 flipbooks are allowed**, and `FlipbookFramerate` follows `pixel-fx` (a loop's N cells per duration, at most 30 by the toolkit's choice), not §4's 10. A pixelfx OneShot ignores the framerate and spreads its cells over the Lifetime.
+- **The roblox-vfx-art gates (T1, T2, PX.ink, PX.margin) are not run on pixel-fx sheets.** The CLI's own checks replace them: no side over 1024, a square power-of-two sheet and a crisp scale of at least x2 for flipbooks, the cell count, and the served-size check after upload.
+- **Matching the house style.** A game that wants pixelfx effects to fit its house look exports sprites with `--fps 12` and its master ramps with `--palette` (one ramp of the building guide's master palette, shadow to light, as hex: `--palette "#hex1,#hex2,#hex3,#hex4"`). For a flipbook the rate is cells divided by duration, so `--frames 16` on an effect near 1.6 s lands near 10 cells per second. The effect's own translucent glow and smoke stay either way.
 
 ## 16. Sources
 
