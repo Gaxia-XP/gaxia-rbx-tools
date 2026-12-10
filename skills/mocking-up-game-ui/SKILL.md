@@ -34,19 +34,21 @@ The PNGs and their HTML sources live together in the project beside earlier mock
 3. **Backdrop.** A real in-game view with the current HUD hidden: `py scripts/backdrop.py shot.png bg.jpg`. Hiding the HUD in Roblox Studio and cropping its overlays: `css-to-roblox.md`.
 4. **Choose options that differ on a named axis**. With a reference: closest to it / keeps today's layout / pushes further. Without one: three different themes. If an option resembles a look that lost before, replace it. If the reference itself resembles a lost look, follow the reference, leave out that look's signature devices, and say so in the table.
 5. **Write each option as one HTML page** sharing one CSS and one JS file. Start from `example/` (copy the folder). Draw only what the engine can build: read `css-to-roblox.md` before using an effect. Recipes: `html-recipes.md`.
-6. **Render**: `py scripts/render.py <folder>` (run `--help` for sizes and transparent output).
-7. **Review loop.** Open every PNG. Write the defect list. Fix, re-render, look again, until the list is empty:
+6. **Phone screens on the whole device, with the safe area.** When the game is played on phones, add a phone page per screen (and always one when the owner asks about phones). Draw it at the device's real size on the whole screen, not only its safe rectangle and never a 1280×720 render scaled down: iPhone 13 Pro landscape is 844×390, with the notch on one side, rounded corners and the home bar. Outline the safe area (47 px in from each side, 21 px up from the bottom: 750×369, the `phone` lint preset) and put every element inside it, as a Core gui (`CoreUISafeInsets`) would; the Roblox top bar row (about 58 px) belongs to Roblox apart from its free middle. Text there is at least 14 px. Recipe: `html-recipes.md` (Phone frame); insets per device: `ui-handbook/guide/screen-and-safe-area.md`.
+7. **Render**: `py scripts/render.py <folder>` (run `--help` for sizes and transparent output; phone pages with `--size 844x390`).
+8. **Review loop.** Open every PNG. Write the defect list. Fix, re-render, look again, until the list is empty:
    - text cut off, or running under a neighbour
    - an element hidden behind another (a digit under a bar)
    - the caption covering UI
    - an edge that almost touches another edge
-   - too small on a phone, which shows the page at half size: text under 28 px or a button under 88 px in the mockup
+   - too small on a phone, which shows the page at half size: text under 28 px or a button under 88 px in the mockup (on a phone page drawn at real size: text under 14 px, a button under 44 px)
+   - on a phone page, anything outside the safe area: under the notch, in the rounded corners, over the home bar, or in Roblox's top bar buttons
    - UI in the bottom corners of an in-play screen (thumbstick, jump button)
    - an effect the engine can't build
    - a feature the game doesn't have
    - a button with a fake reflection, or anything else the owner banned
-8. **Open the live page, then send the gate package.** Build nothing in the game until the owner answers.
-9. **After a yes to the exact screens shown** ("this one, but more" is not that yes): record the pick in the project's UI design doc. Render the kit images from the mockup's own HTML and SVG with `render.py --transparent`: white wherever the engine applies a colour, ink outlines baked into icons. Get the upload OK for that list, then build with the engine's UI skill (Roblox: gaxia-rbx-tools:ui-design).
+9. **Open the live page, then send the gate package.** Build nothing in the game until the owner answers.
+10. **After a yes to the exact screens shown** ("this one, but more" is not that yes): record the pick in the project's UI design doc. Render the kit images from the mockup's own HTML and SVG with `render.py --transparent`: white wherever the engine applies a colour, ink outlines baked into icons. Get the upload OK for that list, then build with the engine's UI skill (Roblox: gaxia-rbx-tools:ui-design).
 
 ## Making it land (and the recipe for "more")
 A timid restyle changes colours and adds an outline. Each option uses at least four of these levers; an upgrade round adds more and names them in the table.

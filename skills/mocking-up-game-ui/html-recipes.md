@@ -4,6 +4,16 @@ The code for every recipe is in `example/style.css` and `example/kit.js`; the cl
 
 ## Page
 - One page per option or screen: a `.stage` of exactly 1280×720 with `overflow:hidden`, every element absolutely placed in px.
+- **Phone frame** (a phone page at real size): the stage is the whole device, and the UI lives in a `.safe` box inside it, so its px are real screen px.
+  ```css
+  html, body, .stage { width:844px; height:390px; }           /* iPhone 13 Pro landscape */
+  body { background:#000; } .stage { border-radius:44px; }    /* rounded screen corners */
+  .safe { position:absolute; left:47px; top:0; width:750px; height:369px; }   /* every element goes in here */
+  .safe-line { position:absolute; left:47px; top:0; width:750px; height:369px; border:1.5px dashed #FFE600; z-index:40; }
+  .notch { position:absolute; left:0; top:105px; width:32px; height:180px; background:#000; border-radius:0 22px 22px 0; z-index:45; }
+  .homebar { position:absolute; left:50%; bottom:7px; width:150px; height:5px; margin-left:-75px; border-radius:3px; background:#fffd; z-index:45; }
+  ```
+  Draw Roblox's own top-left buttons (menu, chat) as grey squares in the top row so nothing is placed under them. Render with `--size 844x390`; on the live page show the frame unscaled.
 - All pages of a round share one CSS file and one JS file. Colours and radii are CSS variables in `:root`, so an option is a few overrides plus its own layout.
 - `.bg2` is the backdrop image. `.label` is the caption: place it in an area with no UI, and look at it after every render.
 
