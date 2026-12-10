@@ -1611,7 +1611,7 @@ test("models: the checkout's own Rojo links into a rebuilt model don't block it 
     const planWith = (ref) => planSync(map, scan, { base, inspect: async () => [{ path: PROP, exists: true, descendants: [], state: false, refs: [ref] }] });
     const own = await planWith({ from: [...PTR, "Link"], property: "Value", to: PROP, rojo: true });
     assert.deepEqual(own.conflicts, []);
-    assert.deepEqual(own.modelOps.map((o) => [label(o.path), o.accept_refs]), [[label(PROP), [{ from: [...PTR, "Link"], property: "Value" }]]]);
+    assert.deepEqual(own.modelOps.map((o) => [label(o.path), o.accept_refs]), [[label(PROP), [{ from: [...PTR, "Link"], property: "Value", model: PTR }]]]);
     const byHand = await planWith({ from: [...PTR, "Link"], property: "Value", to: PROP, rojo: false });
     assert.deepEqual(byHand.conflicts.map((c) => [c.path, c.kind]), [[label(PROP), "referenced_from_outside"]], "set by hand (no Rojo_Target, or not where it says)");
     const outsideMapped = await planWith({ from: ["Workspace", "Loose", "Link"], property: "Value", to: PROP, rojo: true });
@@ -1647,7 +1647,7 @@ test("runSync: a later batch refused is reported exactly: models lists what was 
     assert.deepEqual(r.not_applied, [label(P2)]);
     assert.deepEqual(r.changed_during_sync, [`${label(P2)}: changed in Studio`]);
     const sent = studio.applies().filter((p) => p.models).map((p) => [label(p.models[0].path), p.models[0].accept_refs]);
-    assert.deepEqual(sent, [[label(PROP), undefined], [label(P2), [{ from: [...PROP, "Link"], property: "Value" }]]]);
+    assert.deepEqual(sent, [[label(PROP), undefined], [label(P2), [{ from: [...PROP, "Link"], property: "Value", model: PROP }]]]);
   } finally {
     await done();
   }
@@ -1823,4 +1823,79 @@ test("the trust walk: a script file renamed to another class keeps its base (the
   } finally {
     await done();
   }
+});
+
+// ---------------------------------------------------------------------------
+// Studio acceptance round 2 (2026-12-11): a kept Rojo link is never cleared by a rebuild
+
+test("models: a rebuild that accepts links from another model this sync rebuilds goes after it, and names that model", async () => {
+  const { dir, done } = await repoFixture({ "src/Shared/A.luau": "return 'a'\n", "src/Shared/Lib/B.luau": "return 'b'\n", "src/Shared/Prop.rbxm": "v2", "src/Shared/Ptr.rbxm": "p2" });
+  try {
+    const { map } = await loader(dir)();
+    const PTR = SH("Ptr");
+    const scan = { scripts: same(), model_fps: [{ path: PROP, fp: "fp1" }, { path: PTR, fp: "fpP" }] };
+    const base = baseOf({ [`script:${label(A)}`]: { hash: hA }, [`script:${label(B)}`]: { hash: hB }, [`model:${label(PROP)}`]: { fp: "fp1", file: "old" }, [`model:${label(PTR)}`]: { fp: "fpP", file: "oldP" } });
+    const link = { from: [...PTR, "Link"], property: "Value", to: PROP, rojo: true };
+    const inspect = async (paths) => paths.map((path) => ({ path, exists: true, descendants: [], state: false, refs: keyOf(path) === keyOf(PROP) ? [link] : [] }));
+    const plan = await planSync(map, scan, { base, inspect });
+    assert.deepEqual(plan.conflicts, []);
+    // Prop sorts first, but it holds the target of Ptr's link: Ptr's new copy must be in place (or
+    // in the same call) before Prop's rebuild, so its link is never left on a copy that lacks the id.
+    assert.deepEqual(plan.modelOps.map((o) => label(o.path)), [label(PTR), label(PROP)]);
+    assert.deepEqual(plan.modelOps[1].accept_refs, [{ from: [...PTR, "Link"], property: "Value", model: PTR }]);
+  } finally {
+    await done();
+  }
+});
+
+test("runSync: a link the rebuild re-pointed in a model it didn't rebuild moves that model's base, only if Studio hadn't changed it", async () => {
+  const PTR = SH("Ptr");
+  for (const [studioBefore, kept] of [["fp-p1", undefined], ["fp-dev2", [label(PTR)]]]) {
+    const { dir, load, done } = await repoFixture({ "src/Shared/A.luau": "return 'a'\n", "src/Shared/Lib/B.luau": "return 'b'\n", "src/Shared/Prop.rbxm": "v1", "src/Shared/Ptr.rbxm": "p1" });
+    try {
+      const studio = fakeStudio();
+      studio.script(A, "ModuleScript", "return 'a'\n");
+      studio.script(B, "ModuleScript", "return 'b'\n");
+      studio.models.set(keyOf(PROP), { path: PROP, class: "Model", fp: "fp-v1", bytes: "v1" });
+      studio.models.set(keyOf(PTR), { path: PTR, class: "Model", fp: "fp-p1", bytes: "p1" });
+      await runSyncPull({ project: dir }, { send: studio.send, load });
+      commit(dir, "pull");
+      await writeFile(join(dir, "src/Shared/Prop.rbxm"), "v2");
+      commit(dir, "work");
+      studio.refs.set(keyOf(PROP), [{ from: [...PTR, "Link"], property: "Value", to: PROP, rojo: true }]);
+      if (studioBefore !== "fp-p1") studio.models.set(keyOf(PTR), { path: PTR, class: "Model", fp: studioBefore, bytes: "dev2" });
+      // The plugin re-points Ptr.Link at the new Prop (its target moved inside Prop), so Ptr's
+      // fingerprint changes; it says what Ptr had before, so the server can tell whose change it is.
+      const send = async (cmd, p) => {
+        const r = await studio.send(cmd, p);
+        if (cmd === "sync_apply" && (p.models ?? []).some((m) => keyOf(m.path) === keyOf(PROP))) {
+          const before = studio.models.get(keyOf(PTR)).fp;
+          studio.models.set(keyOf(PTR), { path: PTR, class: "Model", fp: `${before}-repointed`, bytes: "p1" });
+          r.fps.push({ path: PTR, fp: `${before}-repointed`, before });
+        }
+        return r;
+      };
+      const r = await runSync({ project: dir }, { send, load, build: fakeBuild });
+      assert.equal(r.ok, true, JSON.stringify(r));
+      assert.deepEqual(r.models, [`${label(PROP)} (rebuilt)`]);
+      const next = await runSync({ project: dir, dry_run: true }, { send: studio.send, load, build: fakeBuild });
+      assert.equal(next.ok, true, JSON.stringify(next));
+      // The sync's own re-point isn't a Studio change; dev2's earlier change still is.
+      assert.deepEqual(next.kept_studio, kept, studioBefore);
+      assert.deepEqual(next.would, {});
+    } finally {
+      await done();
+    }
+  }
+});
+
+test("plugin: a rebuild whose new copy lacks a kept link's Rojo_Id is refused before the swap, never cleared", () => {
+  const apply = syncApplySource();
+  const verdict = apply.indexOf("its new copy has no Rojo_Id");
+  const swap = apply.indexOf("r.built.Parent = parent");
+  assert.ok(verdict > 0 && swap > verdict, "the check comes before the swap");
+  // A reference is only ever pointed at an instance found in the new copy.
+  assert.doesNotMatch(apply, /if found then found else false/);
+  // A model outside this call whose link was re-pointed reports its fingerprint before and after.
+  assert.match(apply, /before = /);
 });

@@ -516,9 +516,14 @@ export async function planSync(map, scan, { base = NO_BASE, overwrite = [], insp
   // state says nothing about what a write would replace, so it is a conflict (unreadable), never a go.
   const readable = (e) => Boolean(e && e.exists === true && !e.duplicate && Array.isArray(e.refs) && Array.isArray(e.descendants) && typeof e.state === "boolean");
   const refsOf = (e, list = e.refs) => list.map((r) => `${dotted(r.from)}.${r.property} -> ${dotted(r.to)}`);
+  // The model this checkout maps that `from` lies in (its path), or null.
+  const modelOf = (from) => {
+    for (let i = 1; Array.isArray(from) && i < from.length; i++) if (map.models.has(keyOf(from.slice(0, i + 1)))) return from.slice(0, i + 1);
+    return null;
+  };
   // A Rojo link (the from-instance's Rojo_Target_<prop> names the target's Rojo_Id) from inside a
   // model this checkout maps: the checkout's own, re-pointed at the new copy by the rebuild.
-  const ownLink = (r) => r.rojo === true && Array.isArray(r.from) && r.from.some((_, i) => i >= 1 && map.models.has(keyOf(r.from.slice(0, i + 1))));
+  const ownLink = (r) => r.rojo === true && modelOf(r.from) !== null;
   const drop = (list, op) => list.splice(list.indexOf(op), 1);
   for (const op of creates) {
     const e = info.get(op.key);
@@ -545,11 +550,29 @@ export async function planSync(map, scan, { base = NO_BASE, overwrite = [], insp
     else if (foreign.length) clash(op.path, "referenced_from_outside", refsOf(e, foreign), op.fileHash, null);
     else {
       const own = e.refs.filter(ownLink);
-      if (own.length) op.accept_refs = own.map((r) => ({ from: r.from, property: r.property }));
+      if (own.length) op.accept_refs = own.map((r) => ({ from: r.from, property: r.property, model: modelOf(r.from) }));
       continue;
     }
     drop(modelOps, op);
   }
+  // A rebuild goes in the same sync_apply call as the rebuilds of the models holding links into it,
+  // or after them: the plugin refuses a rebuild whose new copy lacks the Rojo_Id a kept link names,
+  // unless that link's model goes out in the same call, so a link must never wait on a later call.
+  // (In a cycle, one of them comes first; the plugin still refuses rather than clear a link.)
+  const byKey = new Map(modelOps.filter((o) => o.mode === "replace").map((o) => [o.key, o]));
+  const ordered = [];
+  const visited = new Set();
+  const visit = (op) => {
+    if (visited.has(op)) return;
+    visited.add(op);
+    for (const a of op.accept_refs ?? []) {
+      const holder = a.model && byKey.get(keyOf(a.model));
+      if (holder && holder !== op) visit(holder);
+    }
+    ordered.push(op);
+  };
+  for (const op of modelOps) visit(op);
+  modelOps.splice(0, modelOps.length, ...ordered);
   // Deepest first, so a parent knows whether each child is deleted under this rule too. Only the
   // top of a subtree is sent, so it carries each nested delete's own expectation: the plugin
   // checks those too before detaching the whole subtree.
@@ -1132,6 +1155,7 @@ export async function runSync(a, { send, load = loadMap, build = buildModels }) 
   const failedKeys = new Set();
   const changed = [];
   const fps = new Map();
+  const repointed = new Map();
   const done = { scripts: [], models: [], deletes: [] };
   let inFlight = null;
   let first = true;
@@ -1150,10 +1174,20 @@ export async function runSync(a, { send, load = loadMap, build = buildModels }) 
     const refused = new Set((r.failed_paths ?? []).map(keyOf));
     for (const k of refused) failedKeys.add(k);
     changed.push(...(r.changed ?? []));
-    for (const f of r.fps ?? []) fps.set(keyOf(f.path), f.fp ?? null);
+    for (const f of r.fps ?? []) {
+      fps.set(keyOf(f.path), f.fp ?? null);
+      // A model this call didn't rebuild whose link it re-pointed: its fingerprint before the first re-point.
+      if (f.before !== undefined && !repointed.has(keyOf(f.path))) repointed.set(keyOf(f.path), { path: f.path, before: f.before });
+    }
     for (const k of ["scripts", "models", "deletes"]) done[k].push(...(planned[k] ?? []).filter((o) => !refused.has(keyOf(o.path))));
     return r;
   };
+  // Models this sync didn't rebuild whose fingerprint its own re-pointed links changed: their base
+  // moves with them (in recordOwnPushes and the record), but only from the fingerprint it had.
+  const moves = () => [...repointed]
+    .filter(([k]) => !failedKeys.has(k) && !done.models.some((o) => o.mode === "replace" && o.key === k))
+    .map(([k, e]) => ({ label: dotted(e.path), before: e.before, fp: fps.get(k) }))
+    .filter((e) => e.fp && e.fp !== e.before);
   // What the result says was written, and the planned items that weren't (Studio keeps its own
   // copy of those); `unsure`: the items of a call that failed without an answer.
   const outcome = (unsure = null) => {
@@ -1220,6 +1254,7 @@ export async function runSync(a, { send, load = loadMap, build = buildModels }) 
       const fp = fps.get(o.key);
       if (o.mode === "replace" && !failedKeys.has(o.key) && fp) builtRec[dotted(o.path)] = { file: o.fileHash, fp };
     }
+    for (const m of moves()) if (builtRec[m.label]?.fp === m.before) builtRec[m.label] = { ...builtRec[m.label], fp: m.fp };
     for (const d of plan.deletes) delete builtRec[dotted(d.path)];
     const seenRec = new Set([...(scan.record?.seen ?? []), ...plan.present]);
     for (const o of done.scripts) if (!failedKeys.has(keyOf(o.path))) seenRec.add(dotted(o.path));
@@ -1229,13 +1264,13 @@ export async function runSync(a, { send, load = loadMap, build = buildModels }) 
     record.failedCount = failed.length + changed.length;
     await apply({ deletes: plan.deletes, record }, "deletes", { deletes: plan.deletes });
   } catch (e) {
-    await recordOwnPushes({ repo, proj, base, plan, done, failedKeys, fps, send });
+    await recordOwnPushes({ repo, proj, base, plan, done, failedKeys, fps, moves: moves(), send });
     return {
       ok: false, step: e.message || stepName, ...(e.answer ?? {}), ...checkout, ...outcome(inFlight),
       note: "Only what is listed (set, create, replace, models, delete) was written; not_applied stayed as Studio had it; unconfirmed is the failed call's, which may or may not have landed: check those in Studio, then sync again.",
     };
   }
-  await recordOwnPushes({ repo, proj, base, plan, done, failedKeys, fps, send });
+  await recordOwnPushes({ repo, proj, base, plan, done, failedKeys, fps, moves: moves(), send });
   const { overwritten: _planned, ...applied } = report;
   return {
     ok: failed.length === 0 && changed.length === 0,
@@ -1253,12 +1288,16 @@ export async function runSync(a, { send, load = loadMap, build = buildModels }) 
  * scripts by hash, rebuilt models by file hash and fingerprint, metas by the values Studio now
  * has for the names written (the others keep their base value).
  */
-async function recordOwnPushes({ repo, proj, base, plan, done, failedKeys, fps, send }) {
+async function recordOwnPushes({ repo, proj, base, plan, done, failedKeys, fps, moves = [], send }) {
   if (!repo?.head) return;
   const values = new Map();
   for (const o of done.scripts) {
     if (failedKeys.has(keyOf(o.path))) continue;
     values.set(`script:${dotted(o.path)}`, { hash: plan.want.scripts.get(keyOf(o.path)) });
+  }
+  for (const m of moves) {
+    const B = base.get(`model:${m.label}`);
+    if (B && B.fp === m.before) values.set(`model:${m.label}`, { file: B.file, fp: m.fp });
   }
   const metaOps = [];
   for (const o of done.models) {

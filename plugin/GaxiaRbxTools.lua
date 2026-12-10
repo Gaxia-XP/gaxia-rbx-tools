@@ -15957,7 +15957,7 @@ do
             -- sync inserted or one the plan accepted (`accepted`, from/property
             -- keys; nil for a script replace, which takes none). One from a copy
             -- this call already took out is gone with it.
-            local function pointedAt(list: { any }?, accepted: { [string]: boolean }?): (string?, { any })
+            local function pointedAt(list: { any }?, accepted: { [string]: any }?): (string?, { any })
                 local keep = {}
                 if not list then
                     return "changed in Studio", keep
@@ -15970,7 +15970,7 @@ do
                     local held = (lockState.links :: any)[from]
                     local managed = accepted ~= nil and held ~= nil and held[r.property] == r.toInst
                     if not managed and accepted and syncRojoRef(from, r.property, r.toInst) then
-                        managed = accepted[syncKey(r.from) .. "\0" .. r.property] == true
+                        managed = accepted[syncKey(r.from) .. "\0" .. r.property] ~= nil
                         for root in lockState.rebuilt :: { [Instance]: boolean } do
                             managed = managed or from == root or from:IsDescendantOf(root)
                         end
@@ -15982,27 +15982,50 @@ do
                 end
                 return nil, keep
             end
-            -- The swap's other half: each kept reference into the old copy goes
-            -- to the instance in `made` with the Rojo_Id its Rojo_Target_<prop>
-            -- names (nil when the new copy has none), as rojo serve would.
-            local function repoint(keep: { any }, made: Instance)
-                for _, r in keep do
-                    local from = r.fromInst :: Instance
-                    local id = from:GetAttribute("Rojo_Target_" .. r.property)
-                    local found: Instance? = if made:GetAttribute("Rojo_Id") == id then made else nil
-                    for _, d in (if found then {} else made:GetDescendants()) :: { Instance } do
-                        if d:GetAttribute("Rojo_Id") == id then
-                            found = d
-                            break
-                        end
+            -- The instance in `made` (it or a descendant) whose Rojo_Id is `id`, or nil.
+            local function rojoIdIn(made: Instance, id: any): Instance?
+                if type(id) ~= "string" then
+                    return nil
+                end
+                if made:GetAttribute("Rojo_Id") == id then
+                    return made
+                end
+                for _, d in made:GetDescendants() do
+                    if d:GetAttribute("Rojo_Id") == id then
+                        return d
                     end
+                end
+                return nil
+            end
+            -- The swap's other half: each kept reference into the old copy goes to
+            -- `to`, the instance in the new copy with the Rojo_Id its
+            -- Rojo_Target_<prop> names (found before the swap: a copy without it is
+            -- never swapped in), as rojo serve would. Each model a re-point changes
+            -- goes in `touched`, for its fingerprint: a root this sync inserted, or
+            -- the model the plan named for the reference (with its fingerprint before).
+            local function repoint(keep: { any }, touched: { [string]: any }, before: { [string]: any })
+                for _, k in keep do
+                    local r = k.ref
+                    local from = r.fromInst :: Instance
                     pcall(function()
-                        (from :: any)[r.property] = found
+                        (from :: any)[r.property] = k.to
                     end)
                     local links = lockState.links :: { [Instance]: { [string]: any } }
                     local held = links[from] or {}
-                    held[r.property] = if found then found else false
+                    held[r.property] = k.to
                     links[from] = held
+                    local root: Instance? = nil
+                    for made in lockState.rebuilt :: { [Instance]: boolean } do
+                        if from == made or from:IsDescendantOf(made) then
+                            root = made
+                        end
+                    end
+                    if root then
+                        touched[syncKey(syncNames(root))] = { names = syncNames(root), inst = root }
+                    elseif type(k.model) == "table" then
+                        local key = syncKey(k.model)
+                        touched[key] = { names = k.model, before = before[key] }
+                    end
                 end
             end
 
@@ -16217,8 +16240,29 @@ do
                         fail(names, err)
                     end
                 end
+                -- The accepted links of each rebuild ("<from>\0<property>" -> the
+                -- model the plan says holds it), and those models' fingerprints now:
+                -- a re-point changes a model this call doesn't rebuild, and the server
+                -- moves its base only from the fingerprint it had (these yield, so
+                -- they come before the pass).
+                local acceptedOf: { [any]: { [string]: any } } = {}
+                local before: { [string]: any } = {}
+                for _, r in ready do
+                    local accepted: { [string]: any } = {}
+                    for _, a in (if type(r.m.accept_refs) == "table" then r.m.accept_refs else {}) :: { any } do
+                        if type(a) == "table" and type(a.from) == "table" then
+                            accepted[syncKey(a.from) .. "\0" .. tostring(a.property)] = if type(a.model) == "table" then a.model else true
+                            if r.current and type(a.model) == "table" and before[syncKey(a.model)] == nil then
+                                local holder = syncFind(a.model, #a.model)
+                                before[syncKey(a.model)] = (if holder then syncFingerprint(holder) else nil) or false
+                            end
+                        end
+                    end
+                    acceptedOf[r] = accepted
+                end
                 -- References from outside into the copies about to be replaced: one
-                -- pass over the place, then the swaps, with nothing yielding between.
+                -- pass over the place, then the checks and the swaps, with nothing
+                -- yielding between.
                 local roots: { Instance } = {}
                 for _, r in ready do
                     if r.current then
@@ -16226,25 +16270,69 @@ do
                     end
                 end
                 local outside = if #roots > 0 then syncOutsideRefs(roots) else {}
+                -- Which copies are replaced. Each reference a rebuild keeps must find
+                -- its target in the new copy (the Rojo_Id it names), or the rebuild is
+                -- refused: a reference is never cleared. One from a model this call
+                -- also replaces goes out with that model, so it doesn't count; a
+                -- refusal keeps that model in place, so the rest are checked again.
+                local going: { [Instance]: boolean } = {}
+                for _, r in ready do
+                    if r.current then
+                        going[r.current :: Instance] = true
+                    end
+                end
+                local verdicts: { [any]: { why: string?, keep: { any }, err: any } } = {}
+                local again = true
+                while again do
+                    again = false
+                    for _, r in ready do
+                        local current = r.current
+                        if not current or not going[current] then
+                            continue
+                        end
+                        local why: string?, keep = nil, {}
+                        local okCheck, errCheck = pcall(function()
+                            local kept
+                            why, kept = pointedAt(outside[current], acceptedOf[r])
+                            for _, ref in (if why then {} else kept) :: { any } do
+                                local from = ref.fromInst :: Instance
+                                local leaves = false
+                                for root in going do
+                                    leaves = leaves or (root ~= current and (from == root or from:IsDescendantOf(root)))
+                                end
+                                if leaves then
+                                    continue
+                                end
+                                local id = from:GetAttribute("Rojo_Target_" .. ref.property)
+                                local to = rojoIdIn(r.built, id)
+                                if not to then
+                                    why = `its new copy has no Rojo_Id {tostring(id)} for {syncLabel(ref.from)}.{ref.property}: sync the file that holds it too`
+                                    break
+                                end
+                                local model = acceptedOf[r][syncKey(ref.from) .. "\0" .. ref.property]
+                                table.insert(keep, { ref = ref, to = to, model = if type(model) == "table" then model else nil })
+                            end
+                        end)
+                        verdicts[r] = { why = why, keep = keep, err = if okCheck then nil else errCheck }
+                        if why or not okCheck then
+                            going[current] = nil
+                            again = true
+                        end
+                    end
+                end
+                local touched: { [string]: any } = {}
                 for _, r in ready do
                     local m = r.m
                     local names = m.path
                     local ok, err = pcall(function()
                         local current = r.current
-                        local keep = {}
-                        if current then
-                            local accepted: { [string]: boolean } = {}
-                            for _, a in (if type(m.accept_refs) == "table" then m.accept_refs else {}) :: { any } do
-                                if type(a) == "table" and type(a.from) == "table" then
-                                    accepted[syncKey(a.from) .. "\0" .. tostring(a.property)] = true
-                                end
-                            end
-                            local refused
-                            refused, keep = pointedAt(outside[current], accepted)
-                            if refused then
-                                moved(names, refused)
-                                return true
-                            end
+                        local verdict = if current then verdicts[r] else nil
+                        if verdict and verdict.err ~= nil then
+                            error(verdict.err, 0)
+                        end
+                        if verdict and verdict.why then
+                            moved(names, verdict.why)
+                            return true
                         end
                         local parent = if current then current.Parent else syncFind(names, #names - 1, m.folders)
                         assert(parent, "its parent is missing and isn't a plain folder")
@@ -16254,7 +16342,7 @@ do
                             syncDetach(current)
                         end
                         (lockState.rebuilt :: { [Instance]: boolean })[r.built] = true
-                        repoint(keep, r.built)
+                        repoint(if verdict then verdict.keep else {}, touched, before)
                         table.insert(rebuilt, { names = names, inst = r.built })
                         return true
                     end)
@@ -16271,6 +16359,17 @@ do
                 end
                 for _, r in rebuilt do
                     noteFp(r.names, r.inst)
+                end
+                -- Models a re-point changed: an earlier call's rebuild (its new
+                -- fingerprint), or one this sync doesn't rebuild (with `before`).
+                for key, t in touched do
+                    local inst = if t.inst then t.inst else syncFind(t.names, #t.names)
+                    if fps[key] == nil and inst then
+                        noteFp(t.names, inst :: Instance)
+                        if fps[key].fp and t.before then
+                            fps[key].before = t.before
+                        end
+                    end
                 end
             end
 
