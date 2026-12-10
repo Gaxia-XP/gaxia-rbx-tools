@@ -204,3 +204,14 @@ test("cli: two exports at once take turns on the stage, each with its own custom
   }
   assert.ok(!existsSync(paths.stage + ".lock"), "the stage lock is released");
 });
+
+test("cli: export refuses a page file another asset owns and writes nothing", opts, () => {
+  const sheet = join(tmpGame, "art", "pixel-fx", "sheets", "CritHit.png");
+  assert.equal(run(["export", "impacts/crit-hit", "--target", "sprite", "--name", "CritHit"]).status, 0);
+  const before = [readFileSync(sheet), readFileSync(manifestPath)];
+  const r = run(["export", "impacts/crit-hit", "--target", "sprite", "--name", "crithit"]);
+  assert.equal(r.status, 2, r.stderr);
+  assert.match(r.stderr, /crithit\.png is already a page of asset CritHit; pass another --name/);
+  assert.deepEqual([readFileSync(sheet), readFileSync(manifestPath)], before);
+  assert.equal(JSON.parse(readFileSync(manifestPath, "utf8")).assets.crithit, undefined);
+});

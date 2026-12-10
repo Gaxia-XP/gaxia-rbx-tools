@@ -70,6 +70,22 @@ export function upsertAsset(manifest, asset) {
   return { manifest: { ...manifest, assets: sorted }, stale: merged.stale === true };
 }
 
+/**
+ * The first of `files` (the page file names an export writes) that is, ignoring case, a page of an asset
+ * not in `names` (the assets it rewrites, whose own old pages it may replace): `{ file, owner }`, else null.
+ */
+export function pageClash(manifest, files, names) {
+  const owners = new Map();
+  for (const [owner, asset] of Object.entries(manifest.assets)) {
+    if (!names.includes(owner)) for (const page of asset.pages) owners.set(page.file.toLowerCase(), owner);
+  }
+  for (const file of files) {
+    const owner = owners.get(file.toLowerCase());
+    if (owner !== undefined) return { file, owner };
+  }
+  return null;
+}
+
 /** Stores an upload's ids and the measured served size on one page (1-based). */
 export function recordUpload(manifest, { name, page, decalId, imageId, served }) {
   const asset = manifest.assets[name];

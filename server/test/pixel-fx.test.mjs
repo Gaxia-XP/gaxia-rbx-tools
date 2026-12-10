@@ -8,7 +8,7 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, writeFileSync, readFileSync, mkdirSync, existsSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve, dirname, parse } from "node:path";
-import { readManifest, upsertAsset, recordUpload, readComposeManifest, writeComposeManifest, unverifiedWarnings, defaultName, checkName, SCHEMA } from "../../skills/pixel-fx/scripts/lib/manifest.mjs";
+import { readManifest, upsertAsset, recordUpload, readComposeManifest, writeComposeManifest, unverifiedWarnings, defaultName, checkName, pageClash, SCHEMA } from "../../skills/pixel-fx/scripts/lib/manifest.mjs";
 import { sheetsModule } from "../../skills/pixel-fx/scripts/lib/luau.mjs";
 import { pixelfxPaths, setup, ensureStage, assertReady, customId, isBodySource, flipbookHint, loadFx, withStageLock, PIXELFX_SHA } from "../../skills/pixel-fx/scripts/lib/pixelfx.mjs";
 
@@ -179,6 +179,17 @@ test("upsertAsset keeps upload ids for unchanged pages and marks changed ones st
 test("upsertAsset target clash", () => {
   const m = upsertAsset(readManifest(join(tmp, "none.json")), spriteAsset("A", ["aa"])).manifest;
   assert.throws(() => upsertAsset(m, flipbookAsset("A")), /already a sprite asset/);
+});
+test("pageClash: a page file another asset owns, ignoring case; the asset's own old pages are fine", () => {
+  const pages = (name, n) => Array.from({ length: n }, (_, i) => ({ file: n === 1 ? `${name}.png` : `${name}_p${i + 1}.png`, sha256: "aa", width: 10, height: 10 }));
+  const m = { schema: SCHEMA, pxStuds: 0.145, assets: { Burst: { ...spriteAsset("Burst", ["aa", "bb"]), pages: pages("Burst", 2) }, Torch: { ...spriteAsset("Torch", ["aa"]), pages: pages("Torch", 1) } } };
+  assert.deepEqual(pageClash(m, ["Burst_p1.png"], ["Burst_p1"]), { file: "Burst_p1.png", owner: "Burst" });
+  assert.deepEqual(pageClash(m, ["torch.png"], ["torch"]), { file: "torch.png", owner: "Torch" });
+  const single = { ...m, assets: { Burst: { ...m.assets.Burst, pages: pages("Burst", 1) } } };
+  assert.deepEqual(pageClash(single, ["burst.png"], ["burst"]), { file: "burst.png", owner: "Burst" });
+  assert.equal(pageClash(m, ["Burst.png"], ["Burst"]), null); // re-exporting Burst as one page
+  assert.equal(pageClash(m, ["Burst_p1.png", "Burst_p2.png"], ["Burst"]), null);
+  assert.equal(pageClash(m, ["Spark.png", "SparkFlipbook.png"], ["Spark", "SparkFlipbook"]), null);
 });
 test("recordUpload: served size", () => {
   const m = upsertAsset(readManifest(join(tmp, "none.json")), spriteAsset("A", ["aa"])).manifest; // page 10x10

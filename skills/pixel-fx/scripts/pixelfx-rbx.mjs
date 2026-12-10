@@ -8,7 +8,7 @@ import { resolve, join, dirname } from "node:path";
 import { pixelfxPaths, setup, assertReady, loadFx, searchEffects, libraryCategories, customId, pruneStage, withStageLock, PIXELFX_SHA } from "./lib/pixelfx.mjs";
 import { flipbookPlan, SHEET_SIDES } from "./lib/layout.mjs";
 import { prepareFrames, buildSprite, buildFlipbook, calibrationSheet, encodePage } from "./lib/sheets.mjs";
-import { readManifest, writeManifest, upsertAsset, recordUpload, readComposeManifest, writeComposeManifest, unverifiedWarnings, defaultName, checkName } from "./lib/manifest.mjs";
+import { readManifest, writeManifest, upsertAsset, recordUpload, readComposeManifest, writeComposeManifest, unverifiedWarnings, defaultName, checkName, pageClash } from "./lib/manifest.mjs";
 import { sheetsModule } from "./lib/luau.mjs";
 
 const OPTIONS = {
@@ -113,6 +113,7 @@ async function cmdExport(v, pos) {
 
   const manifestPath = resolve(v.manifest ?? "art/pixel-fx/manifest.json");
   let manifest = readManifest(manifestPath);
+  const asRead = manifest; // upsertAsset returns a new manifest, so this stays as read
   const wanted = [];
   if (v.target !== "flipbook") wanted.push([name, "sprite"]);
   if (v.target !== "sprite") wanted.push([v.target === "both" ? `${name}Flipbook` : name, "flipbook"]);
@@ -147,7 +148,7 @@ async function cmdExport(v, pos) {
   };
   const writePages = (pages, base) => pages.map((page, i) => {
     const enc = encodePage(page), file = sheetFile(base, i, pages.length);
-    pending.push({ file: join(out, file), png: enc.png });
+    pending.push({ file: join(out, file), page: file, png: enc.png });
     return { file, sha256: enc.sha256, width: page.w, height: page.h };
   });
 
@@ -182,6 +183,9 @@ async function cmdExport(v, pos) {
     });
   }
 
+  // a page file another asset owns would be overwritten under it (Burst_p1.png of Burst; burst.png on Windows)
+  const clash = pageClash(asRead, pending.map((p) => p.page), wanted.map(([n]) => n));
+  if (clash) throw usage(`${clash.file} is already a page of asset ${clash.owner}; pass another --name`);
   for (const p of pending) writeFile(p.file, p.png);
   writeManifest(manifestPath, manifest);
   console.log(manifestPath);
