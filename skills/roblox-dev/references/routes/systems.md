@@ -12,14 +12,14 @@ Never work around anti-cheat loosening or edits to AntiCheat.Config: report them
 ## Route deeper
 | The work is | Load | Read |
 |---|---|---|
-| Any Luau system | `roblox-mcp:scripting` | `gameplay-and-ui.md`, `studio-gotchas.md` |
-| Obby / AFK / UGC-reward economy, redeem lock, anti-cheat | `roblox-mcp:scripting` | `obby-ugc-patterns.md` |
-| Base-building + raid: placement rules, home island, fleet, battle loot, ProfileStore release hooks | `roblox-mcp:scripting` | `base-raid-games.md` |
+| Any Luau system | `gaxia-rbx-tools:scripting` | `gameplay-and-ui.md`, `studio-gotchas.md` |
+| Obby / AFK / UGC-reward economy, redeem lock, anti-cheat | `gaxia-rbx-tools:scripting` | `obby-ugc-patterns.md` |
+| Base-building + raid: placement rules, home island, fleet, battle loot, ProfileStore release hooks | `gaxia-rbx-tools:scripting` | `base-raid-games.md` |
 | Developer products and receipts | `scripting/references/receipts.md` | `roblox-official-skills.md` (receipts) |
 | Streaming-safe client code | `scripting/references/streaming.md` | `roblox-official-skills.md` (streaming) |
 | Input bindings | `scripting/references/input-actions.md` | — |
 | Analytics events or remote configs | `scripting/references/live-config-and-analytics.md` | `roblox-official-skills.md` (analytics) |
-| The systems plan for a big feature | `roblox-mcp:orchestrator` (fresh-context review) | `production-flow.md` (systems review) |
+| The systems plan for a big feature | `gaxia-rbx-tools:orchestrator` (fresh-context review) | `production-flow.md` (systems review) |
 | The UI for it | the ui lane | `ui.md` |
 
 ## Plan and verify

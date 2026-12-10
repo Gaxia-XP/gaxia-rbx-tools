@@ -60,7 +60,7 @@ test("unknown names are reported and the rest still applies", () => {
 const SERVER_PATH = join(dirname(fileURLToPath(import.meta.url)), "..", "server.mjs");
 
 test("server lists only the selected tools and refuses hidden ones", async () => {
-  const appData = mkdtempSync(join(tmpdir(), "roblox-mcp-toolsets-"));
+  const appData = mkdtempSync(join(tmpdir(), "gaxia-rbx-tools-toolsets-"));
   const port = await freePort();
   const child = spawn(process.execPath, [SERVER_PATH], {
     env: {

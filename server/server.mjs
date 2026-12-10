@@ -49,7 +49,7 @@ import { runGaxiaInstall } from "./lib/gaxia.mjs";
 import { runSync, runSyncRelease, runSyncStatus } from "./lib/studio-sync.mjs";
 import { studioPlaceName, resolveCaptureTarget, captureWarning } from "./lib/screenshot-target.mjs";
 
-const SERVER_VERSION = "7.22.0";
+const SERVER_VERSION = "8.0.0";
 
 // ---------------------------------------------------------------------------
 // HTTP bridge (Roblox plugin talks to this)
@@ -87,7 +87,7 @@ const bridge = BROKER_MODE
       port: HTTP_PORT,
       host: "127.0.0.1",
       authToken: OUTER_TOKEN,
-      brandPrefix: "[roblox-mcp]",
+      brandPrefix: "[gaxia-rbx-tools]",
       sessionId: SESSION_ID,
     })
   : (() => {
@@ -99,7 +99,7 @@ const bridge = BROKER_MODE
       const b = createBridge({
         port: HTTP_PORT,
         authToken: OUTER_TOKEN,
-        brandPrefix: "[roblox-mcp]",
+        brandPrefix: "[gaxia-rbx-tools]",
       });
       const noBroker = (op) => ({ error: `${op} requires broker mode (ROBLOX_MCP_MODE=broker)`, code: "INLINE_MODE" });
       return {
@@ -148,7 +148,7 @@ const fanoutSubmit = callNotices.wrap(bridge.fanoutSubmit);
 // ROBLOX_MCP_TOOLSETS narrows what the client sees (tool-count caps, context cost).
 const { tools: ENABLED_TOOLS, unknown: UNKNOWN_TOOLSETS } = selectTools(TOOLS, process.env.ROBLOX_MCP_TOOLSETS);
 if (UNKNOWN_TOOLSETS.length) {
-  console.error(`[roblox-mcp] ROBLOX_MCP_TOOLSETS: ignoring unknown name(s): ${UNKNOWN_TOOLSETS.join(", ")}`);
+  console.error(`[gaxia-rbx-tools] ROBLOX_MCP_TOOLSETS: ignoring unknown name(s): ${UNKNOWN_TOOLSETS.join(", ")}`);
 }
 const ENABLED_TOOL_NAMES = new Set(ENABLED_TOOLS.map((t) => t.name));
 

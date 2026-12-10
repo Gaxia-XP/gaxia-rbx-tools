@@ -57,7 +57,7 @@ export async function runGaxiaInstall(a, { send, readBundle = readGaxiaBundle })
     if (status.bundle !== manifest.bundle) return {
       ok: false,
       code: "GAXIA_PRESENT",
-      error: `This place already has Gaxia packages (${status.bundle ?? "not installed by roblox-mcp"}); the bundled one is ${manifest.bundle}. Nothing was changed. Ask the user, then call again with force: true to replace them (changes made inside the Gaxia folders are lost).`,
+      error: `This place already has Gaxia packages (${status.bundle ?? "not installed by gaxia-rbx-tools"}); the bundled one is ${manifest.bundle}. Nothing was changed. Ask the user, then call again with force: true to replace them (changes made inside the Gaxia folders are lost).`,
       installed: status.roots,
     };
   }

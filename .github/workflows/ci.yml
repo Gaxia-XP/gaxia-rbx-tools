@@ -66,11 +66,11 @@ jobs:
 
       - name: Compile
         run: |
-          luau-compile --null plugin/RobloxMCP.lua
+          luau-compile --null plugin/GaxiaRbxTools.lua
           luau-compile --null plugin/pathfinder/*.luau
           luau-compile --null plugin/follower/*.luau
 
-      # The pathfinder core and the follower run in Studio from the copies embedded in RobloxMCP.lua; they must
+      # The pathfinder core and the follower run in Studio from the copies embedded in GaxiaRbxTools.lua; they must
       # match plugin/pathfinder and plugin/follower.
       - name: Pathfinder and follower sources embedded
         run: node plugin/pathfinder/embed.mjs --check
@@ -90,7 +90,7 @@ jobs:
         working-directory: plugin
         run: |
           selene generate-roblox-std
-          selene RobloxMCP.lua pathfinder follower
+          selene GaxiaRbxTools.lua pathfinder follower
 
       - name: Type check (no new diagnostics)
         run: node plugin/test/typecheck.mjs --defs "${{ runner.temp }}/globalTypes.d.luau"

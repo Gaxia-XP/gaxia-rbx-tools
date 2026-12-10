@@ -4602,7 +4602,7 @@ export function lintBudgetMs(nodes) {
   return LINT_TIMEOUT_MS + Math.ceil((bytes / (1024 * 1024)) * LINT_MS_PER_MB);
 }
 
-const OUTDATED = "The Studio plugin predates script lint's feed (asset_collect scripts_only): update it (roblox-mcp:setup) and reload it in Studio.";
+const OUTDATED = "The Studio plugin predates script lint's feed (asset_collect scripts_only): update it (gaxia-rbx-tools:setup) and reload it in Studio.";
 const OLD_PLUGIN = /^(?:path is required|path not found|unknown command)/;
 
 /**

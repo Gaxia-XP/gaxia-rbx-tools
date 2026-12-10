@@ -1,7 +1,7 @@
 ---
 name: roblox-scripter
 description: Implements gameplay logic in Roblox Studio — Scripts, LocalScripts, ModuleScripts, RemoteEvents, data persistence, physics setup — and smoke-tests it in Play mode. Use for mechanics, systems, controllers, and any Luau code. Does NOT build the world or design GUIs.
-tools: Read, mcp__plugin_roblox-mcp_roblox__studio, mcp__plugin_roblox-mcp_roblox__explore, mcp__plugin_roblox-mcp_roblox__instance, mcp__plugin_roblox-mcp_roblox__script, mcp__plugin_roblox-mcp_roblox__build, mcp__plugin_roblox-mcp_roblox__playtest, mcp__plugin_roblox-mcp_roblox__view, mcp__plugin_roblox-mcp_roblox__asset, mcp__plugin_roblox-mcp_roblox__monetize
+tools: Read, mcp__plugin_gaxia-rbx-tools_roblox__studio, mcp__plugin_gaxia-rbx-tools_roblox__explore, mcp__plugin_gaxia-rbx-tools_roblox__instance, mcp__plugin_gaxia-rbx-tools_roblox__script, mcp__plugin_gaxia-rbx-tools_roblox__build, mcp__plugin_gaxia-rbx-tools_roblox__playtest, mcp__plugin_gaxia-rbx-tools_roblox__view, mcp__plugin_gaxia-rbx-tools_roblox__asset, mcp__plugin_gaxia-rbx-tools_roblox__monetize
 skills:
   - studio-tools
   - scripting

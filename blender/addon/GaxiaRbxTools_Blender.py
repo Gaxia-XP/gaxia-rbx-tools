@@ -1,4 +1,4 @@
-# RobloxMCP_Blender.py - Blender add-on bridging to the Roblox MCP Blender server.
+# GaxiaRbxTools_Blender.py - Blender add-on bridging to the Gaxia RBX Tools Blender server.
 # Location: install into <Blender>/scripts/addons/ (legacy add-on; works on 4.5 + 5.0).
 # Purpose: long-poll http://127.0.0.1:8766/poll on a daemon thread, drain commands
 #          on the main thread via bpy.app.timers, run the handlers, POST results
@@ -7,12 +7,12 @@
 # Commands arrive as {type: <tool name>, payload: {action, ...}} and dispatch to
 # HANDLERS[tool][action]. See blender/tools.mjs for the public schemas.
 bl_info = {
-    "name": "Roblox MCP Blender Bridge",
-    "author": "Roblox MCP",
-    "version": (7, 22, 0),
+    "name": "Gaxia RBX Tools Blender Bridge",
+    "author": "Gaxia RBX Tools",
+    "version": (8, 0, 0),
     "blender": (4, 5, 0),
-    "location": "View3D > Sidebar > Roblox MCP",
-    "description": "Bridge Blender to the Roblox MCP Blender server (port 8766).",
+    "location": "View3D > Sidebar > Gaxia RBX Tools",
+    "description": "Bridge Blender to the Gaxia RBX Tools Blender server (port 8766).",
     "category": "Object",
 }
 
@@ -36,7 +36,7 @@ import bmesh
 import mathutils
 from mathutils import Euler, Matrix, Quaternion, Vector
 
-ADDON_VERSION = "7.22.0"
+ADDON_VERSION = "8.0.0"
 
 # -- Config ------------------------------------------------------------------
 PORT = int(os.environ.get("BLENDER_MCP_PORT", "8766"))
@@ -87,7 +87,7 @@ def _post_result(rid, result):
     try:
         urllib.request.urlopen(req, timeout=15).read()
     except Exception as e:
-        print(f"[Roblox MCP Blender] post failed: {e}")
+        print(f"[Gaxia RBX Tools Blender] post failed: {e}")
 
 
 def _post_result_async(rid, result):
@@ -97,7 +97,7 @@ def _post_result_async(rid, result):
 
 def _poll_loop():
     global _last_poll_ok
-    print(f"[Roblox MCP Blender] polling {SERVER_URL}")
+    print(f"[Gaxia RBX Tools Blender] polling {SERVER_URL}")
     while _running:
         try:
             body = _poll_once()
@@ -109,10 +109,10 @@ def _poll_loop():
         except urllib.error.URLError:
             time.sleep(2.0)  # bridge down - back off
         except Exception as e:
-            print(f"[Roblox MCP Blender] poll error: {e}")
+            print(f"[Gaxia RBX Tools Blender] poll error: {e}")
             time.sleep(1.0)
         time.sleep(POLL_INTERVAL)
-    print("[Roblox MCP Blender] poll loop stopped")
+    print("[Gaxia RBX Tools Blender] poll loop stopped")
 
 
 # -- General helpers (main thread) --------------------------------------------
@@ -1666,12 +1666,12 @@ def _drain():
 
 
 # -- Register ---------------------------------------------------------------------
-class ROBLOXMCP_PT_panel(bpy.types.Panel):
-    bl_label = "Roblox MCP"
-    bl_idname = "ROBLOXMCP_PT_panel"
+class GAXIARBX_PT_panel(bpy.types.Panel):
+    bl_label = "Gaxia RBX Tools"
+    bl_idname = "GAXIARBX_PT_panel"
     bl_space_type = "VIEW_3D"
     bl_region_type = "UI"
-    bl_category = "Roblox MCP"
+    bl_category = "Gaxia RBX Tools"
 
     def draw(self, context):
         col = self.layout.column()
@@ -1700,13 +1700,13 @@ def _stop():
 
 
 def register():
-    bpy.utils.register_class(ROBLOXMCP_PT_panel)
+    bpy.utils.register_class(GAXIARBX_PT_panel)
     _start()
 
 
 def unregister():
     _stop()
-    bpy.utils.unregister_class(ROBLOXMCP_PT_panel)
+    bpy.utils.unregister_class(GAXIARBX_PT_panel)
 
 
 if __name__ == "__main__":

@@ -1,7 +1,7 @@
 ---
 name: roblox-builder
 description: Builds the 3D world in Roblox Studio — structures, props from parts, sculpted meshes, pixel/voxel art, terrain, lighting, spawn points, and placing imported meshes — following the approved references. Use whenever physical or visual world objects need to be created or changed. Does NOT write gameplay scripts or GUIs.
-tools: Read, mcp__plugin_roblox-mcp_roblox__studio, mcp__plugin_roblox-mcp_roblox__explore, mcp__plugin_roblox-mcp_roblox__instance, mcp__plugin_roblox-mcp_roblox__build, mcp__plugin_roblox-mcp_roblox__terrain, mcp__plugin_roblox-mcp_roblox__environment, mcp__plugin_roblox-mcp_roblox__asset, mcp__plugin_roblox-mcp_roblox__mesh, mcp__plugin_roblox-mcp_roblox__view, mcp__plugin_roblox-mcp_roblox__design, mcp__plugin_roblox-mcp_roblox__script, mcp__plugin_roblox-mcp_roblox__playtest
+tools: Read, mcp__plugin_gaxia-rbx-tools_roblox__studio, mcp__plugin_gaxia-rbx-tools_roblox__explore, mcp__plugin_gaxia-rbx-tools_roblox__instance, mcp__plugin_gaxia-rbx-tools_roblox__build, mcp__plugin_gaxia-rbx-tools_roblox__terrain, mcp__plugin_gaxia-rbx-tools_roblox__environment, mcp__plugin_gaxia-rbx-tools_roblox__asset, mcp__plugin_gaxia-rbx-tools_roblox__mesh, mcp__plugin_gaxia-rbx-tools_roblox__view, mcp__plugin_gaxia-rbx-tools_roblox__design, mcp__plugin_gaxia-rbx-tools_roblox__script, mcp__plugin_gaxia-rbx-tools_roblox__playtest
 skills:
   - studio-tools
   - building

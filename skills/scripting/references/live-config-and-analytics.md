@@ -17,7 +17,7 @@ Both services are server-only. Publishing a config, starting an experiment, and 
 - **Keep as constants:** values that never get tuned, values that can only change along with code, per-player saved state (DataStores) and secrets.
 - If the user wants a value in a config anyway, put it there.
 - Each config costs a lookup, up to 5 minutes of delay, and a slot out of 1,000. Spend them on values that earn it.
-- roblox-mcp has no config action. Configs and experiments are created and published in the Creator Hub.
+- gaxia-rbx-tools has no config action. Configs and experiments are created and published in the Creator Hub.
 
 ### API facts
 

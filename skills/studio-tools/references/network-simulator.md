@@ -83,7 +83,7 @@ return if #clamped == 0 then "applied" else table.concat(clamped, "; ")
 - When the user's request was only "apply 4G", it stays applied: say so, and that "reset" clears it.
 - "Reset", "turn it off" → write zeros at once. "Restore", "put it back" → the starting values. Read back after either.
 
-## 3. Measuring with roblox-mcp
+## 3. Measuring with gaxia-rbx-tools
 
 Plan: baseline under Ideal Fiber, then the preset that matches the report (default Bad Connection), with the same probe. Check `studio who` first: no test running, the user isn't playing.
 

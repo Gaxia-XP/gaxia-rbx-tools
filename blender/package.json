@@ -1,6 +1,6 @@
 {
-  "name": "blender-roblox-mcp-server",
-  "version": "7.22.0",
+  "name": "gaxia-rbx-tools-blender-server",
+  "version": "8.0.0",
   "type": "module",
   "private": true,
   "main": "server.mjs",

@@ -143,7 +143,7 @@ async function main() {
 
     const lines = [];
     lines.push("# M2a Studio bench: `playtest walk` (followed runs)", "");
-    lines.push(`- Run ${new Date().toISOString()} at ${gitHead()}: this branch's server and its plugin as the dev copy RobloxMCP_PFDev (port ${args.port}), in the scratch place ${studio.label}. ${args.runs} runs a course, ${RUN_TIMEOUT_S} s each at most.`);
+    lines.push(`- Run ${new Date().toISOString()} at ${gitHead()}: this branch's server and its plugin as the dev copy GaxiaRbxTools_PFDev (port ${args.port}), in the scratch place ${studio.label}. ${args.runs} runs a course, ${RUN_TIMEOUT_S} s each at most.`);
     lines.push(`- The place's numbers: ${built.numbers}.`);
     lines.push(`- Command: \`node server/bench/walk-bench.mjs --place ${args.place} --out ${args.out}${args.runs !== 5 ? ` --runs ${args.runs}` : ""}${args.only ? ` --only ${[...args.only].join(",")}` : ""}${args.old ? "" : " --no-old"}\`.`);
     lines.push("- follow: the plan is reachable and the character followed it. try: the plan was made at WalkSpeed x 1.25 so the character attempts a jump over the real limit. old walk: `engine: \"npc\"` (a PathfindingService NPC), once.", "");

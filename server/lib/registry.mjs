@@ -1,6 +1,6 @@
 /**
  * server/lib/registry.mjs
- * Pure pairing + claim state machine for the Roblox MCP broker.
+ * Pure pairing + claim state machine for the Gaxia RBX Tools broker.
  * No I/O, no sockets, no real clock — time is injected via now(). Imports only
  * node:crypto. broker-core.mjs wires HTTP endpoints around this; the registry
  * holds ALL pairing/claim/resolution logic. See design spec §5–§6.
@@ -329,7 +329,7 @@ export function createRegistry({
   function panelBlocked(sessionId, st) {
     if (!st || !st.blocked.has(sessionId)) return null;
     return err("PANEL_DISCONNECTED", `the user disconnected this session from ${st.label} in its Studio panel`,
-      { studio_id: st.studioId, hint: "ask the user to click Connect on this session in that Studio's Roblox MCP panel" });
+      { studio_id: st.studioId, hint: "ask the user to click Connect on this session in that Studio's Gaxia RBX Tools panel" });
   }
 
   // Make sessionId the owner of studioId: leave its other studio. A former owner is

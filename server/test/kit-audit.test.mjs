@@ -90,7 +90,7 @@ const at = (r, section, path, line) => items(r, section).filter((x) => x.path ==
 const SSS = "4.  Ungroup in ServerScriptService";
 const WS = "1. Ungroup in Workspace";
 
-// The plugin's splitPath (RobloxMCP.lua), ported: a dotted path into names; a
+// The plugin's splitPath (GaxiaRbxTools.lua), ported: a dotted path into names; a
 // segment written ['...'] or ["..."] may hold dots.
 function splitPath(path) {
   const parts = [];

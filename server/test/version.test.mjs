@@ -30,10 +30,10 @@ test("no hint when only the patch differs", () => {
 test("an older plugin or add-on is told to reinstall", () => {
   const plugin = versionHint("plugin", "7.0.1", "7.1.0");
   assert.match(plugin, /Studio plugin \(v7\.0\) is older than this MCP server \(v7\.1\)/);
-  assert.match(plugin, /roblox-mcp:setup/);
+  assert.match(plugin, /gaxia-rbx-tools:setup/);
   const addon = versionHint("addon", "6.2.0", "7.0.1");
   assert.match(addon, /Blender add-on \(v6\.2\) is older than this MCP server \(v7\.0\)/);
-  assert.match(addon, /RobloxMCP_Blender\.py/);
+  assert.match(addon, /GaxiaRbxTools_Blender\.py/);
 });
 
 test("a newer plugin or add-on says the server needs updating, not the plugin", () => {

@@ -1,7 +1,7 @@
 ---
 name: roblox-designer
 description: Plans Roblox game design — gameplay loop, mechanics, level layout, art direction with references, win conditions, and a breakdown of work for other agents. Use this FIRST whenever the user asks to build a new game or feature, before any building begins. Read-only in Studio.
-tools: Read, mcp__plugin_roblox-mcp_roblox__studio, mcp__plugin_roblox-mcp_roblox__explore, mcp__plugin_roblox-mcp_roblox__view, mcp__plugin_roblox-mcp_roblox__design
+tools: Read, mcp__plugin_gaxia-rbx-tools_roblox__studio, mcp__plugin_gaxia-rbx-tools_roblox__explore, mcp__plugin_gaxia-rbx-tools_roblox__view, mcp__plugin_gaxia-rbx-tools_roblox__design
 skills:
   - studio-tools
   - ui-design

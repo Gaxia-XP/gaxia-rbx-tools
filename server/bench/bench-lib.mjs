@@ -13,7 +13,7 @@ import { SESSION_DIR } from "../lib/broker-client.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 export const repo = resolve(here, "..", "..");
-const DEV_PLUGIN = join(process.env.LOCALAPPDATA || "", "Roblox", "Plugins", "RobloxMCP_PFDev.lua");
+const DEV_PLUGIN = join(process.env.LOCALAPPDATA || "", "Roblox", "Plugins", "GaxiaRbxTools_PFDev.lua");
 const STUDIO_WAIT_MS = 60_000;
 
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

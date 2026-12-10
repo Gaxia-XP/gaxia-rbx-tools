@@ -27,11 +27,11 @@ export function compareRelease(client, server) {
 const PARTS = {
   plugin: {
     name: "Studio plugin",
-    reinstall: "Run the roblox-mcp:setup skill (or sync-plugin.ps1), then reload the plugin in Studio.",
+    reinstall: "Run the gaxia-rbx-tools:setup skill (or sync-plugin.ps1), then reload the plugin in Studio.",
   },
   addon: {
     name: "Blender add-on",
-    reinstall: "Reinstall blender/addon/RobloxMCP_Blender.py in Blender (Edit > Preferences > Add-ons > Install), then enable it.",
+    reinstall: "Reinstall blender/addon/GaxiaRbxTools_Blender.py in Blender (Edit > Preferences > Add-ons > Install), then enable it.",
   },
 };
 
@@ -45,5 +45,5 @@ export function versionHint(kind, clientVersion, serverVersion) {
   const named = client ? `${part.name} (${client})` : part.name;
   const server = `this MCP server (${label(serverVersion)})`;
   if (order < 0) return `The ${named} is older than ${server}. ${part.reinstall}`;
-  return `The ${named} is newer than ${server}. Update the roblox-mcp plugin in your MCP client, then restart it.`;
+  return `The ${named} is newer than ${server}. Update the gaxia-rbx-tools plugin in your MCP client, then restart it.`;
 }

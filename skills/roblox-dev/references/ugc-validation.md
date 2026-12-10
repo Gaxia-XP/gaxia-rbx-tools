@@ -4,7 +4,7 @@ Load when a UGC avatar item (an accessory, layered clothing, a body part or a bu
 
 ## 1. Get the real failure list
 
-- roblox-mcp has no validator, and you can't rebuild one: never guess failures from the item or add checks of your own.
+- gaxia-rbx-tools has no validator, and you can't rebuild one: never guess failures from the item or add checks of your own.
 - The failure list comes from Roblox: Studio's upload flow for the item, or Studio Assistant's validation command, which the user runs and pastes. Explain each failure in plain words (creators are often artists, not scripters): what is wrong, and whether you can fix it, it needs their OK, or it needs their 3D, paint or animation program.
 - An `error` instead of a result, or a fail that lists no failures, means the check didn't finish. If it points at the item's layout or asset type, fix that; if it looks transient, ask for one more run; otherwise report it and stop.
 - A validation run is slow (minutes). Batch all the fixes into one round before asking for the next run.

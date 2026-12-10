@@ -49,7 +49,7 @@ mesh create {name: "DragonBody", parent: "Workspace.Dragon", shape: "box", size:
       - `face(ids, cols)` → `kit.addFace(m, ids, nil, cols)`;
       - `tube(K, o)` → `kit.tube(m, K, o)`; `blob(cf, size, d, fn)` → `kit.blob(m, cf, size, d, fn)`;
       - `col(h)` → `Color3.fromHex(h)`; `smoothstep` → `kit.smoothstep`; `mix(a, b, t)` → `a:Lerp(b, t)`; `out` → `m`.
-   2. If the name is right, run the code `error("kit.tube is " .. tostring(kit.tube))`. The error reads `kit.tube is nil` when the Studio plugin is older than the server: tell the user to run `roblox-mcp:setup`, then reload the plugin.
+   2. If the name is right, run the code `error("kit.tube is " .. tostring(kit.tube))`. The error reads `kit.tube is nil` when the Studio plugin is older than the server: tell the user to run `gaxia-rbx-tools:setup`, then reload the plugin.
 
 ## 2. Split into parts
 

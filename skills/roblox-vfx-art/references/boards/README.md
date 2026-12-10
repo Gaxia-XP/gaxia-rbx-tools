@@ -1,6 +1,6 @@
 # Boards: internal reference, never shipped
 
-> **In roblox-mcp:** the board images are not shipped (they hold crops of the reference library, which is not ours). Only `roblox-vfx-art/references/boards/ours-g2r2.png` is included. The tables below say what each board taught.
+> **In gaxia-rbx-tools:** the board images are not shipped (they hold crops of the reference library, which is not ours). Only `roblox-vfx-art/references/boards/ours-g2r2.png` is included. The tables below say what each board taught.
 
 Comparison boards for step 6 (LOOK.1-4, `gates.md` 8). Every image carries the banner "INTERNAL
 REFERENCE, NEVER SHIPPED". Rows marked **OURS** are our protex output at round 3; rows marked **LIB** or

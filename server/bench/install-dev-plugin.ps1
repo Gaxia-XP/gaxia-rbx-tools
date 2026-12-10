@@ -3,11 +3,11 @@
   Installs (or removes) a dev copy of this branch's Studio plugin for the route bench.
 
 .DESCRIPTION
-  Writes plugin/RobloxMCP.lua to %LOCALAPPDATA%\Roblox\Plugins\RobloxMCP_PFDev.lua (UTF-8, no BOM) with four
+  Writes plugin/GaxiaRbxTools.lua to %LOCALAPPDATA%\Roblox\Plugins\GaxiaRbxTools_PFDev.lua (UTF-8, no BOM) with four
   lines changed, so it runs beside the installed plugin without touching it:
     - SERVER_URL points at 127.0.0.1:<Port> (the bench's own server, never the shared broker on 8765);
     - AUTH_TOKEN is <Token> (route-bench.mjs reads it back from the installed copy);
-    - its toolbar is "Roblox MCP PF Dev";
+    - its toolbar is "Gaxia RBX Tools PF Dev";
     - its session-picker widget id is "MultiAISessionPickerPFDev".
   Each of the four must match exactly once, or nothing is written.
   The copy loads into every open Studio window until it is removed with -Remove.
@@ -25,7 +25,10 @@ param(
 $ErrorActionPreference = "Stop"
 
 $plugins = Join-Path $env:LOCALAPPDATA "Roblox\Plugins"
-$dest = Join-Path $plugins "RobloxMCP_PFDev.lua"
+$dest = Join-Path $plugins "GaxiaRbxTools_PFDev.lua"
+# Before v8.0.0 this copy was RobloxMCP_PFDev.lua; drop it so Studio never loads two dev plugins. (rename-sweep: keep)
+$oldDest = Join-Path $plugins "RobloxMCP_PFDev.lua" # rename-sweep: keep
+if (Test-Path -LiteralPath $oldDest) { Remove-Item -LiteralPath $oldDest -Force; Write-Output "removed old $oldDest" }
 
 if ($Remove) {
   if (Test-Path -LiteralPath $dest) {
@@ -49,7 +52,7 @@ if ($Token -notmatch '^[A-Za-z0-9_-]+$') {
   throw "install-dev-plugin: -Token may hold only letters, digits, - and _"
 }
 
-$src = Join-Path $PSScriptRoot "..\..\plugin\RobloxMCP.lua"
+$src = Join-Path $PSScriptRoot "..\..\plugin\GaxiaRbxTools.lua"
 $text = [System.IO.File]::ReadAllText((Resolve-Path -LiteralPath $src).Path, [System.Text.Encoding]::UTF8)
 
 # Replace the one match of $pattern (a regex) with $replacement (.NET substitutions: $1 is the first group).
@@ -57,14 +60,14 @@ function Set-Once([string]$text, [string]$pattern, [string]$replacement, [string
   $re = [regex]::new($pattern, [System.Text.RegularExpressions.RegexOptions]::Multiline)
   $n = $re.Matches($text).Count
   if ($n -ne 1) {
-    throw "install-dev-plugin: expected one $what in plugin/RobloxMCP.lua, found $n"
+    throw "install-dev-plugin: expected one $what in plugin/GaxiaRbxTools.lua, found $n"
   }
   return $re.Replace($text, $replacement, 1)
 }
 
 $text = Set-Once $text ([regex]::Escape('local SERVER_URL = "http://127.0.0.1:8765"')) ('local SERVER_URL = "http://127.0.0.1:' + $Port + '"') "SERVER_URL line"
 $text = Set-Once $text 'local AUTH_TOKEN = "[^"\r\n]*"' ('local AUTH_TOKEN = "' + $Token + '"') "AUTH_TOKEN line"
-$text = Set-Once $text ([regex]::Escape('plugin:CreateToolbar("Roblox MCP")')) 'plugin:CreateToolbar("Roblox MCP PF Dev")' "Roblox MCP toolbar"
+$text = Set-Once $text ([regex]::Escape('plugin:CreateToolbar("Gaxia RBX Tools")')) 'plugin:CreateToolbar("Gaxia RBX Tools PF Dev")' "Gaxia RBX Tools toolbar"
 # The widget id also appears in a comment above it: only the code line (an argument on its own line) counts.
 $text = Set-Once $text '^(\s*)"MultiAISessionPicker",' '$1"MultiAISessionPickerPFDev",' "session picker widget id"
 
@@ -72,4 +75,4 @@ if (-not (Test-Path -LiteralPath $plugins)) {
   New-Item -ItemType Directory -Path $plugins | Out-Null
 }
 [System.IO.File]::WriteAllText($dest, $text, (New-Object System.Text.UTF8Encoding($false)))
-Write-Output "installed $dest (port $Port, toolbar Roblox MCP PF Dev). Studio loads it into every open window; remove it with -Remove."
+Write-Output "installed $dest (port $Port, toolbar Gaxia RBX Tools PF Dev). Studio loads it into every open window; remove it with -Remove."

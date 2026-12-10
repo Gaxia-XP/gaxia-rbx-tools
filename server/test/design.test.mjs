@@ -9,7 +9,7 @@ import {
   buildOpenAIRequest, buildGeminiRequest, designFetch, designSketch, designList, designShow, designGenerate, refsDir,
 } from "../lib/design.mjs";
 
-const tmp = () => mkdtempSync(join(tmpdir(), "roblox-mcp-design-"));
+const tmp = () => mkdtempSync(join(tmpdir(), "gaxia-rbx-tools-design-"));
 
 // ── png ────────────────────────────────────────────────────────────────────
 test("crc32 matches the standard check value", () => {

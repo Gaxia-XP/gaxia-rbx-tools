@@ -1,12 +1,12 @@
 ---
 name: gaxia-packages
-description: Gaxia Packages, the Luau framework every game built with roblox-mcp uses — installing it into the place with `script install_gaxia`, the require lines, the rules for game code that uses it, and the playbooks and API reference of the exact version roblox-mcp bundles (save data, currencies, shops, Robux, quests, UI, zones, NPC dialog, admin, anti-cheat, effects, signals, cleanup, pooling). Use before writing any game code; the scripter, UI, animator, and FX agents preload it.
+description: Gaxia Packages, the Luau framework every game built with gaxia-rbx-tools uses — installing it into the place with `script install_gaxia`, the require lines, the rules for game code that uses it, and the playbooks and API reference of the exact version gaxia-rbx-tools bundles (save data, currencies, shops, Robux, quests, UI, zones, NPC dialog, admin, anti-cheat, effects, signals, cleanup, pooling). Use before writing any game code; the scripter, UI, animator, and FX agents preload it.
 user-invocable: false
 ---
 
 # Gaxia packages
 
-Every game built with roblox-mcp uses Gaxia Packages as its library. roblox-mcp bundles one version of it (`server/assets/gaxia/manifest.json`); this skill's `AGENTS.md` and `playbooks/` are that version's own guide, copied as is.
+Every game built with gaxia-rbx-tools uses Gaxia Packages as its library. gaxia-rbx-tools bundles one version of it (`server/assets/gaxia/manifest.json`); this skill's `AGENTS.md` and `playbooks/` are that version's own guide, copied as is.
 
 ## 1. Make sure the place has it
 
@@ -31,7 +31,7 @@ Read `AGENTS.md` (this skill's base directory) before the first script: its rule
 Two notes on the copied guide:
 
 - It shows code in ```` ```lua ```` blocks with `local`. In the user's game, also follow the code rules in `scripting` §3 (`--!strict`, `const`, typed, documented).
-- `playbooks/start/01-install-packages.md` installs Gaxia with the Companion plugin or Rojo. With roblox-mcp, `script install_gaxia` does it; the playbook's package choices (`Features`, `GaxiaFeatures`) still apply.
+- `playbooks/start/01-install-packages.md` installs Gaxia with the Companion plugin or Rojo. With gaxia-rbx-tools, `script install_gaxia` does it; the playbook's package choices (`Features`, `GaxiaFeatures`) still apply.
 
 ## 3. Updating the bundle (repo maintainers)
 

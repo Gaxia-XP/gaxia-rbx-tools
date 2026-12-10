@@ -360,7 +360,7 @@ const RUN_MS_PER_MB = 30_000;
 export async function checkNodes(nodes, { bin, defs, runImpl = runProcess, timeoutMs }) {
   const { sourcemap, files } = buildProject(nodes);
   if (!files.length) return { errors: [], files };
-  const dir = mkdtempSync(join(tmpdir(), "roblox-mcp-typecheck-"));
+  const dir = mkdtempSync(join(tmpdir(), "gaxia-rbx-tools-typecheck-"));
   try {
     mkdirSync(join(dir, "src"));
     let bytes = 0;
@@ -391,7 +391,7 @@ export async function checkNodes(nodes, { bin, defs, runImpl = runProcess, timeo
 
 // ── the action ───────────────────────────────────────────────────────────────
 
-// The plugin's default roots (LINT_ROOTS in RobloxMCP.lua) plus TestService,
+// The plugin's default roots (LINT_ROOTS in GaxiaRbxTools.lua) plus TestService,
 // where TestService runner tests (_Test scripts) live. Every check reads them
 // all, a scoped one too, so requires out of the scope resolve.
 const DEFAULT_ROOTS = [

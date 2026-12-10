@@ -86,7 +86,7 @@ end)
 ## 5. Reading captures from code (LibMP)
 
 Roblox's LibMP module exposes everything the MicroProfiler shows. Facts for when the user wants a scripted analysis:
-- In Studio it is loaded by the string require `@rbx/LibMP`. The roblox-mcp guard refuses that require as `remote_code` (checked 2026-10-17): tell the user what it is and use it only after they agree. In a game it must be a ModuleScript added to the place (releases at `github.com/Roblox/libmp`).
+- In Studio it is loaded by the string require `@rbx/LibMP`. The gaxia-rbx-tools guard refuses that require as `remote_code` (checked 2026-10-17): tell the user what it is and use it only after they agree. In a game it must be a ModuleScript added to the place (releases at `github.com/Roblox/libmp`).
 - `LibMP.Control`: `SetFrameLimit(n)` (max 256; set it before reading, since the game may have set a low one; changing it clears the counters' history), `EnableProfiler(bool)`, `EnableCapture(bool)` (false pauses), `ShowUI(bool)` (Studio only), `CaptureToBufferSync()` → a buffer of the frames held now.
 - `LibMP.Session.OpenFromBuffer(buf)` opens a frozen copy: use it from `script run`, not the live data, which changes under you. A dump saved from the profiler's menu (`.gprx`) opens with the same library outside Roblox.
 - `Fetch…` methods return plain copied tables; `Get…` return views that the **next** `Get…` or `Fetch…` call invalidates (arrays from `Get…` persist until disposed). Prefer `Fetch…`.

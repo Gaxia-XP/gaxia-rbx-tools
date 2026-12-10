@@ -1,6 +1,6 @@
 ---
 name: blender-modeling
-description: Tool facts and rules for Blender work through the roblox-mcp Blender bridge (7 tools). Covers building meshes at stud scale, modifiers, low-poly and voxel models, face colors and palette textures, rigging and keyframes, renders and reference images, Roblox-readiness checks, export, the blender_python rules, and the handoff to Studio. Use before any Blender task; the blender-builder agent preloads it.
+description: Tool facts and rules for Blender work through the gaxia-rbx-tools Blender bridge (7 tools). Covers building meshes at stud scale, modifiers, low-poly and voxel models, face colors and palette textures, rigging and keyframes, renders and reference images, Roblox-readiness checks, export, the blender_python rules, and the handoff to Studio. Use before any Blender task; the blender-builder agent preloads it.
 user-invocable: false
 ---
 

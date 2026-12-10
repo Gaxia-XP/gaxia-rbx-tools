@@ -12,7 +12,7 @@ import { freePort } from "./free-port.mjs";
 // Isolated LOCALAPPDATA so the inline server never reads/writes a real
 // machine broker-token. Combined with ALLOW_TOKENLESS this pins the tokenless
 // single-session behavior these guards target, independent of the host box.
-const APPDATA_DIR = mkdtempSync(join(tmpdir(), "roblox-mcp-itest-"));
+const APPDATA_DIR = mkdtempSync(join(tmpdir(), "gaxia-rbx-tools-itest-"));
 // Env every spawned server.mjs inherits: inline (pre-broker) mode + no token.
 const INLINE_ENV = { ROBLOX_MCP_MODE: "inline", ROBLOX_MCP_ALLOW_TOKENLESS: "1", LOCALAPPDATA: APPDATA_DIR };
 

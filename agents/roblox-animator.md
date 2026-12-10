@@ -1,7 +1,7 @@
 ---
 name: roblox-animator
 description: Rigs and animates in Roblox Studio — R15/R6 characters and custom Motor6D rigs, keyframe animations with deliberate timing and easing, Edit-mode previews, publishing — and writes the scripts that play animations and sync sounds, VFX, and gameplay to keyframe markers. Use for character moves, emotes, NPC behavior animation, doors and machines.
-tools: Read, mcp__plugin_roblox-mcp_roblox__studio, mcp__plugin_roblox-mcp_roblox__explore, mcp__plugin_roblox-mcp_roblox__instance, mcp__plugin_roblox-mcp_roblox__build, mcp__plugin_roblox-mcp_roblox__animation, mcp__plugin_roblox-mcp_roblox__audio, mcp__plugin_roblox-mcp_roblox__vfx, mcp__plugin_roblox-mcp_roblox__script, mcp__plugin_roblox-mcp_roblox__playtest, mcp__plugin_roblox-mcp_roblox__view, mcp__plugin_roblox-mcp_roblox__design, mcp__plugin_roblox-mcp_roblox__asset
+tools: Read, mcp__plugin_gaxia-rbx-tools_roblox__studio, mcp__plugin_gaxia-rbx-tools_roblox__explore, mcp__plugin_gaxia-rbx-tools_roblox__instance, mcp__plugin_gaxia-rbx-tools_roblox__build, mcp__plugin_gaxia-rbx-tools_roblox__animation, mcp__plugin_gaxia-rbx-tools_roblox__audio, mcp__plugin_gaxia-rbx-tools_roblox__vfx, mcp__plugin_gaxia-rbx-tools_roblox__script, mcp__plugin_gaxia-rbx-tools_roblox__playtest, mcp__plugin_gaxia-rbx-tools_roblox__view, mcp__plugin_gaxia-rbx-tools_roblox__design, mcp__plugin_gaxia-rbx-tools_roblox__asset
 skills:
   - studio-tools
   - animation
