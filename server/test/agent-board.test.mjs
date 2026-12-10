@@ -10,13 +10,17 @@ import { fileURLToPath } from "node:url";
 const SCRIPT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../hooks/agent-board.mjs");
 const HOOKS = path.resolve(path.dirname(SCRIPT), "hooks.json");
 let root, main, wt;
+const home = () => path.join(root, "home"); // non-git boards live under the home folder
 
 const git = (cwd, ...args) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd, stdio: "pipe" });
 /** Run the board as session `sid`; `input` goes to stdin for hooks. */
-function board(sid, cwd, args, input) {
+function board(sid, cwd, args, input, extraEnv = {}) {
+  const env = { ...process.env, USERPROFILE: home(), HOME: home(), CLAUDE_CODE_SESSION_ID: sid, ...extraEnv };
+  for (const k of Object.keys(env)) if (env[k] === undefined) delete env[k];
+  delete env.AGENT_BOARD_SESSION_ID;
+  if (extraEnv.AGENT_BOARD_SESSION_ID) env.AGENT_BOARD_SESSION_ID = extraEnv.AGENT_BOARD_SESSION_ID;
   const r = spawnSync(process.execPath, [SCRIPT, ...args], {
-    cwd, input: input ? JSON.stringify(input) : "", encoding: "utf8",
-    env: { ...process.env, CLAUDE_CODE_SESSION_ID: sid },
+    cwd, input: input ? JSON.stringify(input) : "", encoding: "utf8", env,
   });
   return { code: r.status, out: r.stdout, err: r.stderr };
 }
@@ -82,6 +86,37 @@ test("claims, notes and clashes across worktrees", () => {
 
   const read = board("bbbb22", wt, ["read"]).out;
   assert.match(read, /Active claims: none/);
+});
+
+test("CLI calls use the session id the SessionStart hook saved", () => {
+  const envFile = path.join(root, "env.sh");
+  board(undefined, main, ["hook", "session"], { session_id: "eeee55" }, { CLAUDE_CODE_SESSION_ID: undefined, CLAUDE_ENV_FILE: envFile });
+  assert.match(fs.readFileSync(envFile, "utf8"), /^export AGENT_BOARD_SESSION_ID=eeee55$/m);
+  const cliEnv = { CLAUDE_CODE_SESSION_ID: undefined, AGENT_BOARD_SESSION_ID: "eeee55" };
+  board(undefined, main, ["claim", "tools/**"], null, cliEnv);
+  // The claimer's own edit (hook input session_id) is not stopped; another session's is.
+  assert.equal(pretool("eeee55", main, "Edit", { file_path: path.join(main, "tools", "a.mjs") }).code, 0);
+  assert.equal(pretool("ffff66", wt, "Edit", { file_path: path.join(wt, "tools", "a.mjs") }).code, 2);
+  board(undefined, main, ["release"], null, cliEnv);
+  assert.equal(pretool("ffff66", wt, "Edit", { file_path: path.join(wt, "tools", "b.mjs") }).code, 0);
+  // Without any id the CLI refuses rather than guessing one.
+  assert.equal(board(undefined, main, ["read"], null, { CLAUDE_CODE_SESSION_ID: undefined }).code, 1);
+});
+
+test("git global options before the command are still seen", () => {
+  board("gggg77", main, ["claim", "git:main"]);
+  assert.equal(pretool("hhhh88", root, "Bash", { command: `git -C "${wt}" push origin main` }).code, 2);
+  assert.equal(pretool("kkkk11", wt, "Bash", { command: "git -c core.pager=cat --no-pager commit -m x main" }).code, 2);
+  assert.equal(pretool("hhhh88", wt, "Bash", { command: "git -C . status" }).code, 0);
+  board("gggg77", main, ["release"]);
+});
+
+test("outside git, a claim at the project root covers its subfolders", () => {
+  const proj = path.join(root, "plain");
+  fs.mkdirSync(path.join(proj, "src", "deep"), { recursive: true });
+  board("iiii99", proj, ["claim", "src/**"]);
+  assert.equal(pretool("jjjj00", proj, "Write", { file_path: path.join(proj, "src", "deep", "f.txt") }).code, 2);
+  assert.equal(pretool("jjjj00", proj, "Write", { file_path: path.join(proj, "other.txt") }).code, 0);
 });
 
 test("expired claims stop nobody", () => {

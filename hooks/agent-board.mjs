@@ -32,8 +32,9 @@ const FIRST_LOOK_MS = 6 * 3600e3; // a new session sees notes this recent
 const MAX_LINES_SHOWN = 12;
 const WIN = process.platform === "win32";
 
-/** Board location and identity for a folder. */
-function locate(dir) {
+/** Board location and identity for a folder. Outside git the board belongs to nonGitRoot (the session's cwd),
+ * so a claim made at the project root still covers files in its subfolders. */
+function locate(dir, nonGitRoot) {
   dir = path.resolve(dir);
   while (!fs.existsSync(dir) && path.dirname(dir) !== dir) dir = path.dirname(dir); // a file about to be created
   let common = null, top = dir, branch = "";
@@ -43,15 +44,27 @@ function locate(dir) {
     common = path.resolve(dir, out[0]);
     top = out[1];
     branch = out[2] === "HEAD" ? "detached" : out[2];
-  } catch { /* not a git folder */ }
+  } catch { if (nonGitRoot) top = path.resolve(nonGitRoot); }
   const boardDir = common
     ? path.join(common, "agent-board")
-    : path.join(os.homedir(), ".claude", "agent-board", "boards", dir.replace(/[:\\/]+/g, "_"));
+    : path.join(os.homedir(), ".claude", "agent-board", "boards", path.resolve(top).replace(/[:\\/]+/g, "_"));
   return { boardDir, file: path.join(boardDir, "board.jsonl"), top: path.resolve(top), branch };
 }
 
+/** Hooks get session_id in their input; CLI calls get it from the env (AGENT_BOARD_SESSION_ID is written by the
+ * SessionStart hook through CLAUDE_ENV_FILE), so claims and the session's own edits carry the same id. */
 function sessionId(hookInput) {
-  return (hookInput && hookInput.session_id) || process.env.CLAUDE_CODE_SESSION_ID || `pid${process.ppid}`;
+  return (hookInput && hookInput.session_id) || process.env.CLAUDE_CODE_SESSION_ID || process.env.AGENT_BOARD_SESSION_ID || null;
+}
+
+/** A git call that changes history, with any -C directory; git's global options may come before the command. */
+const GIT_OP = /\bgit((?:\s+(?:-C\s+(?:"[^"]*"|'[^']*'|\S+)|-c\s+\S+|--[\w-]+(?:=\S+)?|-[a-zA-Z]+))*)\s+(?:push|merge|rebase|reset\s+--hard|cherry-pick|commit)\b|\bgh\s+pr\s+merge\b/;
+function gitOp(cmd) {
+  if (typeof cmd !== "string") return null;
+  const m = GIT_OP.exec(cmd);
+  if (!m) return null;
+  const c = m[1] && /-C\s+(?:"([^"]*)"|'([^']*)'|(\S+))/.exec(m[1]);
+  return { dir: c ? (c[1] ?? c[2] ?? c[3]) : null };
 }
 
 function readEntries(file) {
@@ -121,7 +134,7 @@ function clashes(toolName, input, loc, others) {
     return found;
   }
   const cmd = input.command;
-  if (typeof cmd === "string" && /\bgit\s+(push|merge|rebase|reset\s+--hard|cherry-pick|commit)\b|\bgh\s+pr\s+merge\b/.test(cmd)) {
+  if (gitOp(cmd)) {
     for (const c of others) for (const p of c.patterns) {
       const m = /^git:(.+)$/i.exec(p);
       if (m && (m[1] === "*" || m[1] === loc.branch || cmd.includes(m[1]))) { found.push({ claim: c, target: p }); break; }
@@ -160,8 +173,9 @@ function render(news) {
 
 function hookPrompt() {
   const input = readStdin();
-  const loc = locate(input.cwd || process.cwd());
+  const loc = locate(input.cwd || process.cwd(), input.cwd || process.cwd());
   const sid = sessionId(input);
+  if (!sid) return;
   const { entries, size } = readEntries(loc.file);
   const seen = loadSeen(loc, sid);
   const news = unseen(loc, sid, entries, size, seen);
@@ -176,9 +190,13 @@ function hookPretool() {
   const input = readStdin();
   const ti = input.tool_input || {};
   const file = ti.file_path || ti.notebook_path;
-  const loc = locate(file ? path.dirname(path.resolve(input.cwd || ".", file)) : (input.cwd || process.cwd()));
+  const cwd = input.cwd || process.cwd();
+  const op = file ? null : gitOp(ti.command);
+  const dir = file ? path.dirname(path.resolve(cwd, file)) : op && op.dir ? path.resolve(cwd, op.dir) : cwd;
+  const loc = locate(dir, cwd);
   if (!fs.existsSync(loc.file)) return;
   const sid = sessionId(input);
+  if (!sid) return;
   const { entries, size } = readEntries(loc.file);
   const others = activeClaims(entries).filter((c) => c.sid !== sid);
   const seen = loadSeen(loc, sid) || { offset: 0, warned: [] };
@@ -204,7 +222,9 @@ function hookPretool() {
 
 /** SessionStart: the rule, short, with the path agents run. */
 function hookSession() {
-  readStdin();
+  const input = readStdin();
+  const sid = String(input.session_id || "").replace(/[^\w-]/g, "");
+  if (sid && process.env.CLAUDE_ENV_FILE) fs.appendFileSync(process.env.CLAUDE_ENV_FILE, `export AGENT_BOARD_SESSION_ID=${sid}\n`);
   process.stdout.write(`agent-board: other Claude sessions may be working on this repo. Coordinate through the board, not SendMessage
 (a message wakes an idle session and re-reads its whole context). Run ${RUN} <read|claim|release|note> inside the project.
 Before work that could collide: read, then claim what you will touch (repo-relative paths/globs like server/lib/**, or
@@ -216,8 +236,9 @@ An edit or git push on another session's claim is stopped once: check the board 
 
 // ---- CLI ----
 function cli(args) {
-  const loc = locate(process.cwd());
+  const loc = locate(process.cwd(), process.cwd());
   const sid = sessionId(null);
+  if (!sid) throw new Error("no session id: run this from a Claude Code session (CLAUDE_CODE_SESSION_ID or AGENT_BOARD_SESSION_ID)");
   const who = `${loc.branch || path.basename(loc.top)}#${sid.slice(0, 6)}`;
   const flag = (name) => { const i = args.indexOf(name); if (i < 0) return undefined; const v = args[i + 1]; args.splice(i, 2); return v; };
   const cmd = args.shift();
