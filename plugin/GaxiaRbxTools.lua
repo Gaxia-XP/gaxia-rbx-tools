@@ -15559,6 +15559,46 @@ do
         return false
     end
 
+    -- Watches `root`'s subtree from now on: a property or attribute of it or a
+    -- descendant changing, or a descendant added or taken out. Tags have no
+    -- signal, so they are compared when it stops. The returned function stops
+    -- the watch and says whether anything changed. A check that yields
+    -- (syncFingerprint) reads the place as it was then: a watch started before
+    -- it and read with no yield before the write sees what changed since.
+    local function syncWatch(root: Instance): () -> boolean
+        local dirty = false
+        local conns: { RBXScriptConnection } = {}
+        local tags: { [Instance]: string } = {}
+        local function mark()
+            dirty = true
+        end
+        local function tagsOf(inst: Instance): string
+            local list = inst:GetTags()
+            table.sort(list)
+            return table.concat(list, "\31")
+        end
+        local list = root:GetDescendants()
+        table.insert(list, 1, root)
+        for _, inst in list do
+            table.insert(conns, inst.Changed:Connect(mark))
+            table.insert(conns, inst.AttributeChanged:Connect(mark))
+            tags[inst] = tagsOf(inst)
+        end
+        table.insert(conns, root.DescendantAdded:Connect(mark))
+        table.insert(conns, root.DescendantRemoving:Connect(mark))
+        return function(): boolean
+            for _, c in conns do
+                c:Disconnect()
+            end
+            table.clear(conns)
+            for inst, t in tags do
+                dirty = dirty or tagsOf(inst) ~= t
+            end
+            table.clear(tags)
+            return dirty
+        end
+    end
+
     -- Value hashes of the properties a meta lists ("p:<name>") and of every
     -- non-Rojo_ attribute ("a:<name>"), and each property's typeof (so the
     -- server knows a file string is a string there, not an enum). A property
@@ -15936,6 +15976,8 @@ do
             local failedPaths = {}
             local changed = {}
             local fps: { [string]: any } = {}
+            -- Each props write's confirmed values ({path, values}).
+            local metaValues: { any } = {}
             local function fail(names: { string }, why: any)
                 table.insert(failed, syncLabel(names) .. ": " .. tostring(why))
                 table.insert(failedPaths, names)
@@ -15945,8 +15987,16 @@ do
                 table.insert(changed, { path = names, why = why })
                 table.insert(failedPaths, names)
             end
-            local function noteFp(names: { string }, inst: Instance)
+            -- `watch`, started right after this sync's write with no yield between:
+            -- a change since then would be in the fingerprint, which then can't
+            -- stand for what this sync wrote, so none is returned (the next sync
+            -- finds the model changed in Studio).
+            local function noteFp(names: { string }, inst: Instance, watch: (() -> boolean)?)
                 local fp = syncFingerprint(inst)
+                if watch and watch() then
+                    fp = nil
+                    table.insert(changed, { path = names, why = "changed in Studio right after this sync wrote it, before its fingerprint was read: the next sync asks about it" })
+                end
                 fps[syncKey(names)] = if fp then { path = names, fp = fp } else { path = names, unreadable = true }
             end
             -- Why a root can't be replaced now, from `list` (the references into
@@ -16150,7 +16200,9 @@ do
                 local batch: Instance = loaded[1]
                 local rebuilt: { { names: { string }, inst: Instance } } = {}
                 -- Rebuilds whose checks passed: swapped below, after every yield of this call.
-                local ready: { { m: any, built: Instance, current: Instance? } } = {}
+                -- `watch` runs from before the check to the swap: a change in that
+                -- window (during a later model's check, say) refuses the rebuild.
+                local ready: { { m: any, built: Instance, current: Instance?, watch: (() -> boolean)? } } = {}
                 for _, m in payload.models or {} do
                     local names = m.path
                     local ok, err = pcall(function()
@@ -16169,6 +16221,10 @@ do
                             local target = current :: Instance
                             local expect = if type(m.expect_values) == "table" then m.expect_values else {}
                             local skipped = {}
+                            -- What each name holds once this call is done with it, read
+                            -- with no yield after the write (or the check that found the
+                            -- file's value there): the server's base for it, never a later scan.
+                            local confirmed: { [string]: string } = {}
                             -- A name is written only while Studio still has the value the
                             -- server expects, or already has the file's. Nothing is cleared
                             -- or reset: names the meta doesn't list stay as they are.
@@ -16181,16 +16237,22 @@ do
                                     continue
                                 end
                                 local nowHash = syncValueHash(nowValue)
-                                if nowHash == syncValueHash(fileValue) then
-                                    continue
+                                if nowHash ~= syncValueHash(fileValue) then
+                                    if nowHash ~= expect["p:" .. prop] then
+                                        table.insert(skipped, "p:" .. prop)
+                                        continue
+                                    end
+                                    if not pcall(function()
+                                        (target :: any)[prop] = fileValue
+                                    end) then
+                                        continue
+                                    end
+                                    local okBack, back = readProp(target, prop)
+                                    nowHash = if okBack then syncValueHash(back) else nil
                                 end
-                                if nowHash ~= expect["p:" .. prop] then
-                                    table.insert(skipped, "p:" .. prop)
-                                    continue
+                                if nowHash then
+                                    confirmed["p:" .. prop] = nowHash
                                 end
-                                pcall(function()
-                                    (target :: any)[prop] = fileValue
-                                end)
                             end
                             for _, attr in m.attrs or {} do
                                 local fileValue = built:GetAttribute(attr)
@@ -16198,15 +16260,19 @@ do
                                     continue
                                 end
                                 local nowHash = syncValueHash(target:GetAttribute(attr))
-                                if nowHash == syncValueHash(fileValue) then
-                                    continue
+                                if nowHash ~= syncValueHash(fileValue) then
+                                    if nowHash ~= expect["a:" .. attr] then
+                                        table.insert(skipped, "a:" .. attr)
+                                        continue
+                                    end
+                                    target:SetAttribute(attr, fileValue)
+                                    nowHash = syncValueHash(target:GetAttribute(attr))
                                 end
-                                if nowHash ~= expect["a:" .. attr] then
-                                    table.insert(skipped, "a:" .. attr)
-                                    continue
+                                if nowHash then
+                                    confirmed["a:" .. attr] = nowHash
                                 end
-                                target:SetAttribute(attr, fileValue)
                             end
+                            table.insert(metaValues, { path = names, values = confirmed })
                             if #skipped > 0 then
                                 moved(names, "changed in Studio: " .. table.concat(skipped, ", "))
                             end
@@ -16214,6 +16280,7 @@ do
                         end
                         -- A rebuild: Studio must still hold the fingerprint the server
                         -- planned against, or nothing when it expects nothing.
+                        local watch = nil
                         if m.expect_fp == nil then
                             if current then
                                 moved(names, "something is already at this path in Studio")
@@ -16224,16 +16291,19 @@ do
                                 moved(names, "gone from Studio")
                                 return true
                             end
-                            if syncFingerprint(current :: Instance) ~= m.expect_fp then
-                                moved(names, "changed in Studio")
-                                return true
-                            end
-                            if m.expect_desc ~= nil and not syncSameDesc(current :: Instance, m.expect_desc) then
-                                moved(names, "its children changed in Studio")
+                            watch = syncWatch(current :: Instance)
+                            local bad = if syncFingerprint(current :: Instance) ~= m.expect_fp
+                                then "changed in Studio"
+                                elseif m.expect_desc ~= nil and not syncSameDesc(current :: Instance, m.expect_desc)
+                                then "its children changed in Studio"
+                                else nil
+                            if bad then
+                                watch()
+                                moved(names, bad)
                                 return true
                             end
                         end
-                        table.insert(ready, { m = m, built = built, current = current })
+                        table.insert(ready, { m = m, built = built, current = current, watch = watch })
                         return true
                     end)
                     if not ok then
@@ -16244,9 +16314,12 @@ do
                 -- model the plan says holds it), and those models' fingerprints now:
                 -- a re-point changes a model this call doesn't rebuild, and the server
                 -- moves its base only from the fingerprint it had (these yield, so
-                -- they come before the pass).
+                -- they come before the pass). Each holder is watched from before its
+                -- fingerprint to the re-points: one changed meanwhile has no `before`
+                -- (false), so the server never moves its base over that change.
                 local acceptedOf: { [any]: { [string]: any } } = {}
                 local before: { [string]: any } = {}
+                local holderWatch: { [string]: () -> boolean } = {}
                 for _, r in ready do
                     local accepted: { [string]: any } = {}
                     for _, a in (if type(r.m.accept_refs) == "table" then r.m.accept_refs else {}) :: { any } do
@@ -16254,11 +16327,24 @@ do
                             accepted[syncKey(a.from) .. "\0" .. tostring(a.property)] = if type(a.model) == "table" then a.model else true
                             if r.current and type(a.model) == "table" and before[syncKey(a.model)] == nil then
                                 local holder = syncFind(a.model, #a.model)
+                                if holder then
+                                    holderWatch[syncKey(a.model)] = syncWatch(holder)
+                                end
                                 before[syncKey(a.model)] = (if holder then syncFingerprint(holder) else nil) or false
                             end
                         end
                     end
                     acceptedOf[r] = accepted
+                end
+                -- From here to the swaps nothing yields: what the watches saw is final.
+                for key, stop in holderWatch do
+                    if stop() then
+                        before[key] = false
+                    end
+                end
+                local stale: { [any]: boolean } = {}
+                for _, r in ready do
+                    stale[r] = r.watch ~= nil and (r.watch :: () -> boolean)()
                 end
                 -- References from outside into the copies about to be replaced: one
                 -- pass over the place, then the checks and the swaps, with nothing
@@ -16292,8 +16378,12 @@ do
                         end
                         local why: string?, keep = nil, {}
                         local okCheck, errCheck = pcall(function()
-                            local kept
-                            why, kept = pointedAt(outside[current], acceptedOf[r])
+                            local kept = {}
+                            if stale[r] then
+                                why = "changed in Studio during this sync"
+                            else
+                                why, kept = pointedAt(outside[current], acceptedOf[r])
+                            end
                             for _, ref in (if why then {} else kept) :: { any } do
                                 local from = ref.fromInst :: Instance
                                 local leaves = false
@@ -16357,19 +16447,34 @@ do
                 for _, r in rebuilt do
                     syncLinkRefs(r.inst, refs)
                 end
+                -- Every model whose fingerprint goes back is watched from here (nothing
+                -- has yielded since the writes) until its fingerprint is read.
+                local after: { [Instance]: () -> boolean } = {}
                 for _, r in rebuilt do
-                    noteFp(r.names, r.inst)
+                    after[r.inst] = syncWatch(r.inst)
+                end
+                for _, t in touched do
+                    t.inst = if t.inst then t.inst else syncFind(t.names, #t.names)
+                    if t.inst and not after[t.inst] then
+                        after[t.inst] = syncWatch(t.inst)
+                    end
+                end
+                for _, r in rebuilt do
+                    noteFp(r.names, r.inst, after[r.inst])
                 end
                 -- Models a re-point changed: an earlier call's rebuild (its new
                 -- fingerprint), or one this sync doesn't rebuild (with `before`).
                 for key, t in touched do
-                    local inst = if t.inst then t.inst else syncFind(t.names, #t.names)
+                    local inst = t.inst
                     if fps[key] == nil and inst then
-                        noteFp(t.names, inst :: Instance)
+                        noteFp(t.names, inst :: Instance, after[inst])
                         if fps[key].fp and t.before then
                             fps[key].before = t.before
                         end
                     end
+                end
+                for _, stop in after do
+                    stop() -- the ones no fingerprint was read for
                 end
             end
 
@@ -16389,39 +16494,60 @@ do
                         return true -- already gone: nothing of anyone's is lost
                     end
                     local target = found :: Instance
+                    -- The checks below yield (fingerprints): the watch covers them, to the detach.
+                    local watch = syncWatch(target)
+                    why = nil -- syncFind's: nil, since it found the target
                     -- A script's hash or a model's fingerprint.
                     local isScript = syncCurrentScriptHash(target) == d.expect
                     if not isScript and syncFingerprint(target) ~= d.expect then
-                        moved(names, "changed in Studio")
-                        return true
-                    end
-                    if not syncSameDesc(target, d.expect_desc) then
-                        moved(names, "its children changed in Studio")
-                        return true
+                        why = "changed in Studio"
+                    elseif not syncSameDesc(target, d.expect_desc) then
+                        why = "its children changed in Studio"
                     end
                     -- Descendants deleted with it carry their own expectation: each is
                     -- checked here, since only the top of the subtree is sent.
-                    for _, e in d.expect_desc or {} do
+                    for _, e in (if why then {} else d.expect_desc or {}) :: { any } do
                         if e.expect == nil then
                             continue
                         end
                         local inst = syncFind(e.path, #e.path)
                         if not inst or (syncCurrentScriptHash(inst) ~= e.expect and syncFingerprint(inst) ~= e.expect) then
-                            moved(names, "something in it changed in Studio: " .. syncLabel(e.path))
-                            return true
+                            why = "something in it changed in Studio: " .. syncLabel(e.path)
+                            break
                         end
                     end
                     -- A script's subtree had no attributes or tags when it was planned (a
                     -- model's fingerprint already covers its own).
-                    if isScript then
+                    if not why and isScript then
                         local marked = syncMarked(target)
                         for _, child in target:GetDescendants() do
                             marked = marked or syncMarked(child)
                         end
                         if marked then
-                            moved(names, "it has attributes or tags in Studio now")
-                            return true
+                            why = "it has attributes or tags in Studio now"
                         end
+                    end
+                    -- A script's text in an open editor has no signal: read again last.
+                    for _, e in (if why then {} else d.expect_desc or {}) :: { any } do
+                        local inst = if e.expect ~= nil then syncFind(e.path, #e.path) else nil
+                        if inst and inst:IsA("LuaSourceContainer") and syncCurrentScriptHash(inst) ~= e.expect then
+                            why = "something in it changed in Studio: " .. syncLabel(e.path)
+                        end
+                    end
+                    if not why and isScript and syncCurrentScriptHash(target) ~= d.expect then
+                        why = "changed in Studio during this sync"
+                    end
+                    -- Nothing yields from here to the detach. A change since the checks
+                    -- began, or a reference from outside set meanwhile: the delete is refused.
+                    if watch() and not why then
+                        why = "changed in Studio during this sync"
+                    end
+                    if not why then
+                        why = pointedAt(syncOutsideRefs({ target })[target], nil)
+                    end
+                    if why then
+                        moved(names, why)
+                        return true
                     end
                     syncDetach(target)
                     return true
@@ -16443,14 +16569,20 @@ do
                         continue
                     end
                     local target = syncFind(names, #names)
-                    if not target or e.fp == nil or syncFingerprint(target) ~= e.fp then
+                    -- Watched from before the fingerprint (it yields) to the link, then
+                    -- from the link to the new fingerprint.
+                    local watch = if target then syncWatch(target) else nil
+                    if not target or e.fp == nil or syncFingerprint(target) ~= e.fp or (watch :: () -> boolean)() then
+                        if watch then
+                            watch()
+                        end
                         moved(names, "changed in Studio before its references were linked")
                         continue
                     end
                     local refused: { string } = {}
                     refs.refused = refused
                     if syncLinkRefs(target, refs) then
-                        noteFp(names, target)
+                        noteFp(names, target, syncWatch(target))
                     end
                     if #refused > 0 then
                         moved(names, "references set in Studio since the rebuild were left as they are: " .. table.concat(refused, ", "))
@@ -16461,7 +16593,8 @@ do
             local seq = nil
             if type(payload.record) == "table" then
                 local record = payload.record
-                record.failedCount = (record.failedCount or 0) + #failed
+                -- This call's own refusals too: Studio kept its copy of those.
+                record.failedCount = (record.failedCount or 0) + #failed + #changed
                 syncLock = nil
                 local previous = syncRecord()
                 seq = (if previous then previous.seq or 0 else 0) + 1
@@ -16484,6 +16617,7 @@ do
                 failed_paths = if #failedPaths > 0 then failedPaths else nil,
                 changed = changed,
                 fps = fpList,
+                meta_values = if #metaValues > 0 then metaValues else nil,
                 seq = seq,
             }
         end)

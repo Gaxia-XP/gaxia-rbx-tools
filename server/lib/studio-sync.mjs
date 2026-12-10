@@ -133,10 +133,10 @@ export async function findProject(project) {
   return { error: found.length ? `${p} has several .project.json files (${found.join(", ")}): pass one as \`project\`.` : `${p} has no .project.json: it isn't a Rojo-layout project.` };
 }
 
-/** Branch, commit, uncommitted and untracked files of the checkout, or nulls outside git. */
+/** Branch, commit and uncommitted files (untracked ones too) of the checkout, or nulls outside git. */
 export async function gitState(dir) {
   const top = await run("git", ["rev-parse", "--show-toplevel"], dir, 15_000);
-  if (!top.ok) return { checkout: dir, branch: null, commit: null, dirty: [], untracked: [] };
+  if (!top.ok) return { checkout: dir, branch: null, commit: null, dirty: [] };
   const [branch, commit, status, upstream] = await Promise.all([
     run("git", ["rev-parse", "--abbrev-ref", "HEAD"], dir, 15_000),
     run("git", ["rev-parse", "--short", "HEAD"], dir, 15_000),
@@ -144,14 +144,12 @@ export async function gitState(dir) {
     run("git", ["rev-parse", "--short", "@{upstream}"], dir, 15_000),
   ]);
   const checkout = resolve(top.stdout.trim());
-  const untracked = status.ok ? status.stdout.split("\0").filter((e) => e.startsWith("?? ")).map((e) => resolve(checkout, e.slice(3))) : [];
   return {
     checkout,
     branch: branch.ok ? branch.stdout.trim() : null,
     commit: commit.ok ? commit.stdout.trim() : null,
     upstream: upstream.ok ? upstream.stdout.trim() : null,
     dirty: status.ok ? porcelainPaths(status.stdout).map((p) => ({ path: p, abs: resolve(checkout, p) })) : [],
-    untracked,
   };
 }
 
@@ -687,6 +685,17 @@ export function holderOf(record, now = Date.now() / 1000) {
   return { checkout: record.checkout, session: record.session, branch: record.branch, commit: record.commit, minutes_ago: Math.floor((now - record.at) / 60) };
 }
 
+const RETAINED = {
+  kept_studio: "item(s) Studio changed were kept as Studio has them (kept_studio)",
+  only_in_studio: "Studio has item(s) no file describes (only_in_studio)",
+  unverified: "model(s) with no base were left as Studio has them (unverified)",
+  meta_left: ".meta.json value(s) the files stopped listing stay in Studio (meta_left)",
+  skipped: "item(s) were skipped (skipped)",
+  not_synced: "project-file properties changed and weren't synced (not_synced)",
+};
+/** What a sync left differing from its commit (the record's `retained` counts), as sentences. */
+const retainedOf = (r) => Object.entries(r?.retained ?? {}).filter(([k, n]) => RETAINED[k] && n > 0).map(([k, n]) => `${n} ${RETAINED[k]}`);
+
 const describeRecord = (r) => r && {
   checkout: r.checkout,
   branch: r.branch,
@@ -696,6 +705,7 @@ const describeRecord = (r) => r && {
   synced_by: r.session,
   minutes_ago: r.at ? Math.floor((Date.now() / 1000 - r.at) / 60) : null,
   ...(r.failedCount ? { incomplete: `${r.failedCount} changes failed in that sync: sync again` } : {}),
+  ...(retainedOf(r).length ? { differs_from_commit: retainedOf(r) } : {}),
   held: Boolean(holderOf(r)),
 };
 
@@ -1155,6 +1165,7 @@ export async function runSync(a, { send, load = loadMap, build = buildModels }) 
   const failedKeys = new Set();
   const changed = [];
   const fps = new Map();
+  const confirmed = new Map(); // meta key -> the value hashes Studio confirmed in the write
   const repointed = new Map();
   const done = { scripts: [], models: [], deletes: [] };
   let inFlight = null;
@@ -1174,6 +1185,7 @@ export async function runSync(a, { send, load = loadMap, build = buildModels }) 
     const refused = new Set((r.failed_paths ?? []).map(keyOf));
     for (const k of refused) failedKeys.add(k);
     changed.push(...(r.changed ?? []));
+    for (const m of r.meta_values ?? []) if (Array.isArray(m?.path)) confirmed.set(keyOf(m.path), m.values && !Array.isArray(m.values) ? m.values : {});
     for (const f of r.fps ?? []) {
       fps.set(keyOf(f.path), f.fp ?? null);
       // A model this call didn't rebuild whose link it re-pointed: its fingerprint before the first re-point.
@@ -1262,15 +1274,21 @@ export async function runSync(a, { send, load = loadMap, build = buildModels }) 
     record.built = builtRec;
     record.seen = [...seenRec].sort();
     record.failedCount = failed.length + changed.length;
+    // Where Studio still differs from this checkout after the sync, by design: the place isn't
+    // this commit, so sync_status never calls it a match or publish-ready while these stand.
+    const retained = Object.fromEntries(Object.entries({
+      kept_studio: plan.kept, only_in_studio: plan.onlyInStudio, unverified: plan.unverified, meta_left: plan.metaLeft, skipped: plan.skipped, not_synced: plan.inlineChanged,
+    }).filter(([, list]) => list.length).map(([k, list]) => [k, list.length]));
+    if (Object.keys(retained).length) record.retained = retained;
     await apply({ deletes: plan.deletes, record }, "deletes", { deletes: plan.deletes });
   } catch (e) {
-    await recordOwnPushes({ repo, proj, base, plan, done, failedKeys, fps, moves: moves(), send });
+    await recordOwnPushes({ repo, proj, base, plan, done, failedKeys, fps, confirmed, moves: moves() });
     return {
       ok: false, step: e.message || stepName, ...(e.answer ?? {}), ...checkout, ...outcome(inFlight),
       note: "Only what is listed (set, create, replace, models, delete) was written; not_applied stayed as Studio had it; unconfirmed is the failed call's, which may or may not have landed: check those in Studio, then sync again.",
     };
   }
-  await recordOwnPushes({ repo, proj, base, plan, done, failedKeys, fps, moves: moves(), send });
+  await recordOwnPushes({ repo, proj, base, plan, done, failedKeys, fps, confirmed, moves: moves() });
   const { overwritten: _planned, ...applied } = report;
   return {
     ok: failed.length === 0 && changed.length === 0,
@@ -1285,10 +1303,11 @@ export async function runSync(a, { send, load = loadMap, build = buildModels }) 
 
 /**
  * The own-push file gets only what this sync wrote and Studio confirmed (no failure, no skip):
- * scripts by hash, rebuilt models by file hash and fingerprint, metas by the values Studio now
- * has for the names written (the others keep their base value).
+ * scripts by hash, rebuilt models by file hash and fingerprint, metas by the value hashes the
+ * sync_apply call itself read back right after writing each name (`confirmed`), never a later
+ * scan, which could hold a Studio edit made since. Names it didn't confirm keep their base value.
  */
-async function recordOwnPushes({ repo, proj, base, plan, done, failedKeys, fps, moves = [], send }) {
+async function recordOwnPushes({ repo, proj, base, plan, done, failedKeys, fps, confirmed, moves = [] }) {
   if (!repo?.head) return;
   const values = new Map();
   for (const o of done.scripts) {
@@ -1299,27 +1318,15 @@ async function recordOwnPushes({ repo, proj, base, plan, done, failedKeys, fps, 
     const B = base.get(`model:${m.label}`);
     if (B && B.fp === m.before) values.set(`model:${m.label}`, { file: B.file, fp: m.fp });
   }
-  const metaOps = [];
   for (const o of done.models) {
     if (failedKeys.has(o.key)) continue;
     if (o.mode === "replace" && fps.get(o.key)) values.set(`model:${dotted(o.path)}`, { file: o.fileHash, fp: fps.get(o.key) });
-    if (o.mode === "props") metaOps.push(o);
-  }
-  if (metaOps.length) {
-    const r = await send("sync_scan", { metas: metaOps.map((o) => ({ path: o.path, props: o.props })) }, 60_000).catch(() => null);
-    const now = new Map((r?.meta_values ?? []).map((m) => [keyOf(m.path), m.values ?? {}]));
-    for (const o of metaOps) {
-      const got = now.get(keyOf(o.path));
-      if (!got) continue;
-      const label = dotted(o.path);
-      const w = plan.want.metas.get(o.key);
-      const merged = { ...(o.fresh ? {} : base.get(`meta:${label}`)?.values ?? {}) };
-      for (const n of [...o.props.map((p) => `p:${p}`), ...o.attrs.map((x) => `a:${x}`)]) {
-        if (got[n] === undefined) delete merged[n];
-        else merged[n] = got[n];
-      }
-      values.set(`meta:${label}`, { values: merged, file: w?.fileHash });
-    }
+    const got = o.mode === "props" ? confirmed.get(o.key) : undefined;
+    if (!got) continue;
+    const label = dotted(o.path);
+    const merged = { ...(o.fresh ? {} : base.get(`meta:${label}`)?.values ?? {}) };
+    for (const n of [...o.props.map((p) => `p:${p}`), ...o.attrs.map((x) => `a:${x}`)]) if (typeof got[n] === "string") merged[n] = got[n];
+    values.set(`meta:${label}`, { values: merged, file: plan.want.metas.get(o.key)?.fileHash });
   }
   const removed = done.deletes.filter((d) => !failedKeys.has(keyOf(d.path))).flatMap((d) => [`script:${dotted(d.path)}`, `model:${dotted(d.path)}`]);
   try {
@@ -1400,13 +1407,29 @@ export async function runSyncPull(a, { send, load = loadMap }) {
       uncommitted_files: dirty.slice(0, DIRTY_LISTED),
     };
   }
-  const untracked = new Set(git.untracked.map(lower));
+  // Files git can bring back: only these are ever overwritten or deleted. An untracked or
+  // .gitignore'd file may be someone's only copy, so it stays as it is (not_pulled), even with force.
+  const ls = await run("git", ["ls-files", "-z", "--full-name"], repo.top, 60_000);
+  if (!ls.ok) return { ok: false, error: `git ls-files failed, so pull can't tell which files git can bring back: ${(ls.stderr || ls.error?.message || "").trim().slice(0, 500)}. Nothing was written.` };
+  const trackedSet = new Set(ls.stdout.split("\0").filter(Boolean).map((p) => lower(resolve(repo.top, p))));
+  // Sourcemap paths use forward slashes: compared resolved.
+  const tracked = (file) => trackedSet.has(lower(resolve(file)));
   let project;
   try {
     project = JSON.parse(normalize(await readFile(proj.file, "utf8")));
   } catch (e) {
     return { ok: false, error: `${basename(proj.file)} isn't valid JSON: ${e.message}` };
   }
+  // Files the project file names directly ($path): renaming or deleting one would leave the project
+  // pointing at nothing, and pull never edits the project file.
+  const namedSet = new Set();
+  const named = (file) => namedSet.has(lower(resolve(file)));
+  const walkPaths = (node) => {
+    const p = typeof node.$path === "string" ? node.$path : node.$path?.optional;
+    if (typeof p === "string") namedSet.add(lower(resolve(proj.dir, p)));
+    for (const [k, c] of Object.entries(node)) if (!k.startsWith("$") && c && typeof c === "object") walkPaths(c);
+  };
+  if (project.tree && typeof project.tree === "object") walkPaths(project.tree);
   const legacy = project.emitLegacyScripts !== false;
   const head = await readHeadManifest(repo, proj);
   if (head.error) return { ok: false, error: `${manifestName(proj.file)} at HEAD isn't valid JSON (${head.error}): resolve it (take the studio side) and commit first.` };
@@ -1453,8 +1476,12 @@ export async function runSyncPull(a, { send, load = loadMap }) {
       np(w.names, why(entry, t), w.file);
       continue;
     }
-    if (untracked.has(lower(w.file))) {
+    if (!tracked(w.file)) {
       np(w.names, "untracked_file", w.file);
+      continue;
+    }
+    if (named(w.file) && (t === "missing" || T.scripts.get(key).class !== w.className)) {
+      np(w.names, t === "missing" ? "named_in_project" : "class_changed", w.file);
       continue;
     }
     if (t === "missing") {
@@ -1528,7 +1555,7 @@ export async function runSyncPull(a, { send, load = loadMap }) {
     // Anything already in the folder under this name, in any case (Windows folds case).
     const here = existsSync(parent) ? (await readdir(parent)).map(stem) : [];
     if (here.includes(lower(name))) {
-      np(s.path, untracked.has(lower(file)) ? "untracked_file" : existsSync(file) ? "file_exists" : "case_collision", file);
+      np(s.path, !existsSync(file) ? "case_collision" : tracked(file) ? "file_exists" : "untracked_file", file);
       continue;
     }
     if (hasChildren) dirOf.set(key, join(parent, name));
@@ -1564,8 +1591,12 @@ export async function runSyncPull(a, { send, load = loadMap }) {
       np(m.names, why(entry, t), m.file);
       continue;
     }
-    if (untracked.has(lower(m.file))) {
+    if (!tracked(m.file)) {
       np(m.names, "untracked_file", m.file);
+      continue;
+    }
+    if (t === "missing" && named(m.file)) {
+      np(m.names, "named_in_project", m.file);
       continue;
     }
     if (t === "missing") {
@@ -1718,22 +1749,29 @@ export async function runSyncPull(a, { send, load = loadMap }) {
 }
 
 /** What the place holds, and how it compares with `project`'s checkout when given. */
-export async function runSyncStatus(a, { send }) {
+export async function runSyncStatus(a, { send, load = loadMap }) {
   const scan = await send("sync_scan", { record_only: true }, 30_000);
   if (!scan || scan.error) return { ok: false, ...scan };
   const record = scan.record ?? null;
   const out = { ok: true, studio_holds: describeRecord(record) ?? "nothing synced by script sync yet" };
   if (a.project) {
-    const loaded = await loadMap(a.project);
+    const loaded = await load(a.project);
     if (loaded.error) return { ...out, error: loaded.error };
     const git = await gitState(loaded.proj.dir);
     const dirty = placeDirty(git.dirty, loaded.map);
     const same = record && record.checkout === git.checkout;
     out.this_checkout = { checkout: git.checkout, branch: git.branch, commit: git.commit, upstream: git.upstream, uncommitted: dirty.length, ...(dirty.length ? { uncommitted_files: dirty.slice(0, DIRTY_LISTED) } : {}) };
-    const complete = !(record?.failedCount > 0);
+    // Complete: every change went in, and the sync left nothing differing from its commit.
+    const complete = !(record?.failedCount > 0) && retainedOf(record).length === 0;
     out.matches_this_checkout = Boolean(same && complete && record.commit === git.commit && (record.dirtyCount ?? 0) === 0 && dirty.length === 0);
     // Safe to publish: Studio holds a clean commit that is this checkout's upstream (fetch first).
     out.publish_ready = Boolean(record && complete && (record.dirtyCount ?? 0) === 0 && git.upstream && record.commit === git.upstream);
+    if (record && !complete) {
+      out.not_ready_because = [
+        ...(record.failedCount > 0 ? [`${record.failedCount} change(s) failed or were refused in that sync`] : []),
+        ...retainedOf(record),
+      ].join("; ") + ": the place isn't that commit. Bring Studio's side in (sync_pull, commit, merge) or resolve it, then sync again.";
+    }
   }
   return out;
 }

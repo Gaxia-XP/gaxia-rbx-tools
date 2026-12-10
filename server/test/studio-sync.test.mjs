@@ -706,6 +706,7 @@ function fakeStudio() {
         else s.script(op.path, op.class, op.source);
       }
       const fps = [];
+      const metaValues = [];
       const built = p.data ? JSON.parse(Buffer.from(p.data, "base64").toString()) : [];
       for (const m of p.models ?? []) {
         const b = built[m.index - 1];
@@ -716,14 +717,20 @@ function fakeStudio() {
           }
           const vals = s.metaVals.get(keyOf(m.path)) ?? {};
           const skipped = [];
+          // As the plugin does: each name's value right after the write (or the file's, found there).
+          const confirmed = {};
           for (const n of [...m.props.map((x) => `p:${x}`), ...m.attrs.map((x) => `a:${x}`)]) {
             const v = n.startsWith("p:") ? b.node.$properties[n.slice(2)] : b.node.$attributes[n.slice(2)];
             const want = s.valueOf(v);
-            if (vals[n] === want) continue;
-            if (vals[n] !== (m.expect_values ?? {})[n]) skipped.push(n);
-            else vals[n] = want;
+            if (vals[n] !== want && vals[n] !== (m.expect_values ?? {})[n]) {
+              skipped.push(n);
+              continue;
+            }
+            vals[n] = want;
+            confirmed[n] = want;
           }
           s.metaVals.set(keyOf(m.path), vals);
+          metaValues.push({ path: m.path, values: confirmed });
           if (skipped.length) moved(m.path, `changed in Studio: ${skipped.join(", ")}`);
           continue;
         }
@@ -740,7 +747,7 @@ function fakeStudio() {
         else remove(d.path);
       }
       if (p.record) s.record = { ...p.record, seq: (s.record?.seq ?? 0) + 1, at: Date.now() / 1000 };
-      return { ok: true, changed, failed_paths: changed.map((c) => c.path), fps };
+      return { ok: true, changed, failed_paths: changed.map((c) => c.path), fps, ...(metaValues.length ? { meta_values: metaValues } : {}) };
     }
     throw new Error(`unexpected ${cmd}`);
   };
@@ -1200,7 +1207,7 @@ test("runSync: a create that finds something at its path is skipped, and its met
   }
 });
 
-test("runSync: a fresh meta's own push holds the values Studio reports after the write", async () => {
+test("runSync: a fresh meta's own push holds the values Studio confirmed in the write", async () => {
   const N = SH("N");
   const { dir, load, done } = await repoFixture({ "src/Shared/A.luau": "return 'a'\n", "src/Shared/Lib/B.luau": "return 'b'\n", "src/Shared/N.luau": "return 'n'\n", "src/Shared/N.meta.json": JSON.stringify({ attributes: { Speed: 0.5 } }) });
   try {
@@ -1213,7 +1220,7 @@ test("runSync: a fresh meta's own push holds the values Studio reports after the
     const now = studio.metaVals.get(keyOf(N));
     assert.deepEqual(now, { "a:Speed": studio.valueOf(0.5) });
     const pushed = JSON.parse(await readFile(join(git(dir, "rev-parse", "--absolute-git-dir"), "gaxia-sync-pushed.json"), "utf8"))["default.project.json"];
-    assert.deepEqual(pushed[`meta:${label(N)}`].value.values, now, "the rescan's values, not the file's");
+    assert.deepEqual(pushed[`meta:${label(N)}`].value.values, now, "the values the write read back, not the file's");
   } finally {
     await done();
   }
@@ -1898,4 +1905,205 @@ test("plugin: a rebuild whose new copy lacks a kept link's Rojo_Id is refused be
   assert.doesNotMatch(apply, /if found then found else false/);
   // A model outside this call whose link was re-pointed reports its fingerprint before and after.
   assert.match(apply, /before = /);
+});
+
+test("plugin: each rebuild is watched from before its check to its swap; one changed meanwhile is refused (C2)", () => {
+  const apply = syncApplySource();
+  const yields = /syncFingerprint\(|SerializeInstancesAsync|DeserializeInstancesAsync|writeScriptSource\(|UpdateSourceAsync|task\.wait|readScriptSource\(|syncCurrentScriptHash\(/;
+  // The watch starts before the fingerprint check that yields.
+  const watch = apply.indexOf("watch = syncWatch(current :: Instance)");
+  assert.ok(watch > 0 && watch < apply.indexOf("syncFingerprint(current :: Instance) ~= m.expect_fp"), "watched before the check");
+  // An accepted link's holder is watched before its `before` fingerprint; changed meanwhile, it has none.
+  const hw = apply.indexOf("holderWatch[syncKey(a.model)] = syncWatch(holder)");
+  assert.ok(hw > 0 && hw < apply.indexOf("syncFingerprint(holder)"));
+  assert.match(apply, /if stop\(\) then\s+before\[key\] = false/);
+  // The watches are read after every yield of the models part, and nothing yields from there to the swaps.
+  const read = apply.indexOf("for key, stop in holderWatch do");
+  const swap = apply.indexOf("r.built.Parent = parent");
+  assert.ok(read > apply.indexOf("syncFingerprint(holder)") && swap > read);
+  assert.doesNotMatch(apply.slice(read, swap), yields);
+  assert.match(apply.slice(read, swap), /stale\[r\] = r\.watch ~= nil and/);
+  assert.match(apply.slice(read, swap), /if stale\[r\] then\s+why = "changed in Studio during this sync"/);
+  // A fingerprint sent back as what the sync wrote is watched from the write: one changed before it is read isn't sent.
+  assert.match(apply, /after\[r\.inst\] = syncWatch\(r\.inst\)/);
+  assert.match(apply, /if watch and watch\(\) then\s+fp = nil/);
+});
+
+test("plugin: a delete re-checks references into it and the watch with nothing yielding before the detach (C4)", () => {
+  const apply = syncApplySource();
+  const del = apply.slice(apply.indexOf("for _, d in payload.deletes or {} do"), apply.indexOf("if type(payload.relink) == \"table\" then"));
+  const yields = /syncFingerprint\(|SerializeInstancesAsync|writeScriptSource\(|UpdateSourceAsync|task\.wait|readScriptSource\(|syncCurrentScriptHash\(/;
+  const watch = del.indexOf("local watch = syncWatch(target)");
+  assert.ok(watch > 0 && watch < del.indexOf("syncFingerprint(target)"), "watched before the checks that yield");
+  const read = del.indexOf("if watch() and not why then");
+  const refs = del.indexOf("pointedAt(syncOutsideRefs({ target })[target], nil)");
+  const detach = del.indexOf("syncDetach(target)");
+  assert.ok(read > del.lastIndexOf("syncFingerprint(") && refs > read && detach > refs, "the watch, then the references, then the detach");
+  assert.ok(read > del.lastIndexOf("syncCurrentScriptHash("));
+  assert.doesNotMatch(del.slice(read, detach), yields);
+});
+
+test("runSync: a meta's own push holds what the write confirmed, never a Studio edit made before the rescan (C3)", async () => {
+  const { dir, load, done } = await repoFixture({ "src/Shared/A.luau": "return 'a'\n", "src/Shared/Lib/B.luau": "return 'b'\n", "src/Shared/A.meta.json": JSON.stringify({ attributes: { Tier: 2 } }) });
+  try {
+    const studio = fakeStudio();
+    studio.script(A, "ModuleScript", "return 'a'\n");
+    studio.script(B, "ModuleScript", "return 'b'\n");
+    studio.metaVals.set(keyOf(A), { "a:Tier": studio.valueOf(2) });
+    await runSyncPull({ project: dir }, { send: studio.send, load });
+    commit(dir, "pull");
+    await writeFile(join(dir, "src/Shared/A.meta.json"), JSON.stringify({ attributes: { Tier: 3 } }));
+    commit(dir, "Tier 3");
+    // Someone sets Tier to 9 in Studio right after the write lands.
+    const send = async (cmd, p) => {
+      const r = await studio.send(cmd, p);
+      if (cmd === "sync_apply" && p.models?.some((m) => m.mode === "props")) studio.metaVals.set(keyOf(A), { "a:Tier": studio.valueOf(9) });
+      return r;
+    };
+    const r = await runSync({ project: dir }, { send, load, build: fakeBuild });
+    assert.equal(r.ok, true, JSON.stringify(r));
+    const pushed = JSON.parse(await readFile(join(git(dir, "rev-parse", "--absolute-git-dir"), "gaxia-sync-pushed.json"), "utf8"))["default.project.json"];
+    assert.deepEqual(pushed[`meta:${label(A)}`].value.values, { "a:Tier": studio.valueOf(3) }, "the base is what the sync wrote");
+    // The file changes again: Studio's 9 is their work, so it is kept, never overwritten.
+    await writeFile(join(dir, "src/Shared/A.meta.json"), JSON.stringify({ attributes: { Tier: 3 }, properties: {} }));
+    commit(dir, "touch the meta");
+    const again = await runSync({ project: dir }, { send: studio.send, load, build: fakeBuild });
+    assert.deepEqual(again.kept_studio, [`${label(A)} a:Tier`], JSON.stringify(again));
+    assert.deepEqual(studio.metaVals.get(keyOf(A)), { "a:Tier": studio.valueOf(9) });
+  } finally {
+    await done();
+  }
+});
+
+test("sync_status: a sync that left Studio's own version in place is never a match or publish-ready, and says why (C5)", async () => {
+  const { dir, load, done } = await repoFixture();
+  const remote = realpathSync.native(await mkdtemp(join(tmpdir(), "sync-remote-")));
+  try {
+    git(remote, "init", "-q", "--bare");
+    git(dir, "remote", "add", "origin", remote);
+    const studio = fakeStudio();
+    studio.script(A, "ModuleScript", "return 'a'\n");
+    studio.script(B, "ModuleScript", "return 'b'\n");
+    await runSyncPull({ project: dir }, { send: studio.send, load });
+    commit(dir, "pull");
+    git(dir, "push", "-q", "-u", "origin", "main");
+    const clean = await runSync({ project: dir }, { send: studio.send, load, build: fakeBuild });
+    assert.equal(clean.ok, true, JSON.stringify(clean));
+    const before = await runSyncStatus({ project: dir }, { send: studio.send, load });
+    assert.equal(before.matches_this_checkout, true, JSON.stringify(before));
+    assert.equal(before.publish_ready, true);
+
+    studio.script(A, "ModuleScript", "return 'edited in Studio'\n");
+    const r = await runSync({ project: dir }, { send: studio.send, load, build: fakeBuild });
+    assert.deepEqual(r.kept_studio, [label(A)]);
+    assert.deepEqual(studio.record.retained, { kept_studio: 1 });
+    const s = await runSyncStatus({ project: dir }, { send: studio.send, load });
+    assert.equal(s.matches_this_checkout, false);
+    assert.equal(s.publish_ready, false);
+    assert.match(s.not_ready_because, /1 item\(s\) Studio changed were kept as Studio has them \(kept_studio\)/);
+    assert.deepEqual(s.studio_holds.differs_from_commit, ["1 item(s) Studio changed were kept as Studio has them (kept_studio)"]);
+  } finally {
+    await done();
+    await rm(remote, { recursive: true, force: true });
+  }
+});
+
+test("runSync: the record counts the final call's own refusals as failures", async () => {
+  const OLD = SH("Old");
+  const { dir, load, done } = await repoFixture({ "src/Shared/A.luau": "return 'a'\n", "src/Shared/Lib/B.luau": "return 'b'\n", "src/Shared/Old.luau": "return 1\n" });
+  try {
+    const studio = fakeStudio();
+    studio.script(A, "ModuleScript", "return 'a'\n");
+    studio.script(B, "ModuleScript", "return 'b'\n");
+    studio.script(OLD, "ModuleScript", "return 1\n");
+    await runSyncPull({ project: dir }, { send: studio.send, load });
+    commit(dir, "pull");
+    await rm(join(dir, "src/Shared/Old.luau"));
+    commit(dir, "remove Old");
+    // As the plugin does: the record call adds its own failed and changed counts.
+    const send = async (cmd, p) => {
+      if (cmd === "sync_apply" && p.deletes?.length) studio.script(OLD, "ModuleScript", "return 2\n");
+      const res = await studio.send(cmd, p);
+      if (cmd === "sync_apply" && p.record) studio.record.failedCount = (p.record.failedCount ?? 0) + (res.changed?.length ?? 0);
+      return res;
+    };
+    const r = await runSync({ project: dir }, { send, load, build: fakeBuild });
+    assert.equal(r.ok, false);
+    const s = await runSyncStatus({ project: dir }, { send: studio.send, load });
+    assert.equal(s.matches_this_checkout, false);
+    assert.match(s.studio_holds.incomplete, /1 changes failed/);
+    // The plugin's record call counts its own refusals, not only failures.
+    assert.match(pluginSource(), /record\.failedCount = \(record\.failedCount or 0\) \+ #failed \+ #changed/);
+  } finally {
+    await done();
+  }
+});
+
+test("pull: a script whose file the project names by $path isn't renamed for a class change, nor deleted (C6)", async () => {
+  const SOLO = RS("Solo");
+  const { dir, done } = await repoFixture({ "src/Shared/A.luau": "return 'a'\n", "src/Shared/Lib/B.luau": "return 'b'\n", "src/Solo.server.luau": "print('solo')\n", "src/Gone.server.luau": "print('gone')\n" });
+  try {
+    const project = { name: "G", tree: { $className: "DataModel", ReplicatedStorage: { Shared: { $path: "src/Shared" }, Solo: { $path: "src/Solo.server.luau" }, Gone: { $path: { optional: "src/Gone.server.luau" } } } } };
+    await writeFile(join(dir, "default.project.json"), JSON.stringify(project));
+    commit(dir, "explicit paths");
+    const load = async () => {
+      const proj = { file: join(dir, "default.project.json"), dir };
+      const sm = sourcemap(dir);
+      // As rojo prints them: forward slashes.
+      sm.children[0].children.push({ name: "Solo", className: "Script", filePaths: [join(dir, "src/Solo.server.luau").replace(/\\/g, "/")] });
+      sm.children[0].children.push({ name: "Gone", className: "Script", filePaths: [join(dir, "src/Gone.server.luau").replace(/\\/g, "/")] });
+      const map = readTree(sm);
+      map.keepsUnknown = await keepsUnknown(proj.file, map);
+      return { proj, map };
+    };
+    const studio = fakeStudio();
+    studio.script(A, "ModuleScript", "return 'a'\n");
+    studio.script(B, "ModuleScript", "return 'b'\n");
+    studio.script(SOLO, "LocalScript", "print('now a local script')\n"); // its class changed in Studio
+    const r = await runSyncPull({ project: dir }, { send: studio.send, load });
+    assert.equal(r.ok, true, JSON.stringify(r));
+    assert.deepEqual(r.not_pulled.map((n) => [n.path, n.reason]).sort(), [[label(RS("Gone")), "named_in_project"], [label(SOLO), "class_changed"]]);
+    assert.ok(!r.renamed && !r.deleted, JSON.stringify(r));
+    assert.equal(await readFile(join(dir, "src/Solo.server.luau"), "utf8"), "print('solo')\n");
+    assert.ok(!existsSync(join(dir, "src/Solo.client.luau")));
+    assert.equal(await readFile(join(dir, "src/Gone.server.luau"), "utf8"), "print('gone')\n");
+    assert.deepEqual(JSON.parse(await readFile(join(dir, "default.project.json"), "utf8")), project, "the project file is untouched");
+  } finally {
+    await done();
+  }
+});
+
+test("pull never overwrites or deletes a file git doesn't track, ignored ones included, even on a first pull with force (C7)", async () => {
+  const IGN = SH("Ignored");
+  const GONE = SH("Gone");
+  const { dir, done } = await repoFixture({ "src/Shared/A.luau": "return 'a'\n", "src/Shared/Lib/B.luau": "return 'b'\n", ".gitignore": "src/Shared/Ignored.luau\nsrc/Shared/Gone.luau\n" });
+  // As rojo prints them: forward slashes.
+  const load = async () => {
+    const proj = { file: join(dir, "default.project.json"), dir };
+    const sm = JSON.parse(JSON.stringify(sourcemap(dir)).replace(/\\\\/g, "/"));
+    const map = readTree(sm);
+    map.keepsUnknown = await keepsUnknown(proj.file, map);
+    return { proj, map };
+  };
+  try {
+    await writeFile(join(dir, "src/Shared/Ignored.luau"), "return 'my only copy'\n");
+    await writeFile(join(dir, "src/Shared/Gone.luau"), "return 'mine too'\n");
+    assert.equal(git(dir, "status", "--porcelain"), "", "ignored: git sees a clean tree");
+    const studio = fakeStudio();
+    studio.script(A, "ModuleScript", "return 'a from studio'\n");
+    studio.script(B, "ModuleScript", "return 'b'\n");
+    studio.script(IGN, "ModuleScript", "return 'studio'\n"); // Gone isn't in Studio
+    for (const force of [false, true]) {
+      const r = await runSyncPull({ project: dir, force }, { send: studio.send, load });
+      assert.equal(r.ok, true, JSON.stringify(r));
+      assert.equal(r.first_pull, true);
+      if (!force) assert.deepEqual(r.written, ["src/Shared/A.luau"], "a tracked file is still pulled");
+      assert.deepEqual(r.not_pulled.map((n) => [n.path, n.reason]).sort(), [[label(GONE), "untracked_file"], [label(IGN), "untracked_file"]]);
+      assert.equal(await readFile(join(dir, "src/Shared/Ignored.luau"), "utf8"), "return 'my only copy'\n");
+      assert.equal(await readFile(join(dir, "src/Shared/Gone.luau"), "utf8"), "return 'mine too'\n");
+      await unlink(join(dir, MANIFEST));
+    }
+  } finally {
+    await done();
+  }
 });
