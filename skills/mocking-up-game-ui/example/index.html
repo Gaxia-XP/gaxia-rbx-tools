@@ -3,13 +3,17 @@
   /* The live page of a round: every option at its real 1280x720 size, one under another. List the pages in PAGES. */
   body { margin:0; padding:24px; background:#16181d; color:#eee; font:600 16px/1.4 Arial, sans-serif; }
   h2 { margin:28px 0 10px; font-size:20px; }
-  iframe { display:block; width:1280px; height:720px; border:0; border-radius:8px; background:#222; }
+  .fit { position:relative; width:100%; max-width:1280px; aspect-ratio:16/9; overflow:hidden; border-radius:8px; background:#222; }
+  /* the frame stays 1280x720 (the real stage) and is scaled down to the window's width */
+  iframe { position:absolute; left:0; top:0; width:1280px; height:720px; border:0; transform-origin:0 0; transform:scale(var(--k,1)); }
 </style></head><body>
 <script>
   // [file, caption] per option or screen, beside this page
   const PAGES = [["lobby.html", "F2 · Arcade pop — lobby"]];
   for (const [file, caption] of PAGES) {
-    document.write('<h2>' + caption + ' <a href="' + file + '" style="color:#8cc4ff">open</a></h2><iframe src="' + file + '"></iframe>');
+    document.write('<h2>' + caption + ' <a href="' + file + '" style="color:#8cc4ff">open</a></h2><div class="fit"><iframe src="' + file + '"></iframe></div>');
   }
+  const fit = () => document.querySelectorAll(".fit").forEach(f => f.style.setProperty("--k", f.clientWidth / 1280));
+  addEventListener("resize", fit); fit();
 </script>
 </body></html>
