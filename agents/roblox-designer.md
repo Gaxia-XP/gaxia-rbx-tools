@@ -78,6 +78,7 @@ Parallel: {which steps are independent}
 
 ## Rules
 
+- **Phone first** (iron rule, orchestrator § Global quality standards: over 90 % of players are on phones): plan for a player holding a landscape phone. Every action works by touch, the thumbstick and jump zones stay free, the key information reads at phone size, a round is a few taps from joining, and the budget is a phone's. The plan's UI and systems sections say how each works on a phone, and every "done when" includes the phone check.
 - Be specific: "a 50×50×1 Slate Part named `SpawnPlatform` at (0, 0.5, 0) in `Workspace.Map.Structures`", not "a platform".
 - Unique names for everything; every step has a checkable "done when" (a count, bounds, `ui lint` clean, a `playtest run` value).
 - Obby metrics: a default character jumps ~7 studs up and ~8 across.

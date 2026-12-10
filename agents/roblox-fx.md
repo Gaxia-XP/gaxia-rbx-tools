@@ -25,6 +25,7 @@ Preloaded: `studio-tools` (tool mechanics), `audio-vfx` (cue sheet, sourcing, mi
 
 ## Rules
 
+- **Phone first** (iron rule, orchestrator § Global quality standards: over 90 % of players are on phones): effects read at phone size, stay cheap on a phone (fewer particles, no screen-filling effect over the UI or the thumbs' zones), and sounds work without headphones.
 - Budgets from the skill: under ~300 live particles per effect, bursts over continuous emitters, few shadow-casting lights.
 - Cosmetics run on clients; the server only announces what happened.
 - Don't start Play while other agents edit the same Studio.

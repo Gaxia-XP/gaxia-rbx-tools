@@ -92,8 +92,15 @@ Subagents start with none of your history. Every missing fact costs them discove
 
 These apply to every agent. Enforce them in every task.
 
-### UI: phone first (iron rule)
-**Iron rule: phone first.** More than 90 % of players play on phones (the owner's rule, not a guess to revisit). Design every UI for a landscape phone first (iPhone 13 Pro 844×390, safe area 750×369; the smallest, `phone_small`, 640×360), then let it grow for tablet, desktop and VR. A UI that fails on a phone does not ship: no "fix it later", no exception, however good it looks on a desktop. It fails on a phone when text is under 14 px, a tap target is under 44 px, anything sits outside the safe area or under Roblox's top bar buttons, a control sits on the thumbstick or jump zone during play, text is cut off or overlaps, or content overflows with no visible way to scroll. Check the phone first in every round (mockup, `ui lint`, screenshot) and report the phone result first. Brief UI work with phone sizes first, and reject a UI report that has no phone result.
+### Phone first (iron rule): the whole game, not only the UI
+More than 90 % of players play on phones (the owner's rule, not a guess to revisit). Every plan, build, script, effect and test thinks of a player holding a landscape phone first, then grows to tablet, desktop, console and VR. A feature that is awkward or broken on a phone does not ship: no "fix it later", no exception, however well it works with a mouse and keyboard.
+- **Input:** every action works by touch: an on-screen button, a tap, a ProximityPrompt big enough to tap. Nothing needs a keyboard key, a hover, a right click or mouse precision; key bindings are an extra for PC, never the only way.
+- **Controls and camera:** the thumbstick (bottom left) and jump button (bottom right) zones stay free during play; the camera shows what matters in a short landscape view; no precise aiming or fast multi-finger input.
+- **Readability:** world text, billboards, prompts and effects read at phone size; the important thing on screen is big and in the middle third, never hidden under the top bar, notch or thumbs.
+- **Flow:** few taps from joining to playing, short rounds that survive an interruption, no typing where a button would do (when typing is needed, plan for the phone keyboard covering half the screen).
+- **Performance:** a phone's frame rate and memory are the budget: part counts, effects, lights and scripts measured on a phone-class setting.
+- **Testing and reports:** test as a phone player first (Device Simulator, touch input, phone screen sizes) and give the phone result first in every report. Reject a plan, build or report that has none.
+- **UI:** the same rule in UI terms, with the fail checks (text under 14 px, taps under 44 px, outside the safe area, …), is at the top of `ui-design`, `ui-handbook` and `mocking-up-game-ui`.
 
 ### Code (scripter, UI, animator, FX)
 The code rules are in the scripting skill (§3), which these agents preload. In short:

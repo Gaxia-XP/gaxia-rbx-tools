@@ -28,6 +28,7 @@ Preloaded: `studio-tools` (tool mechanics), `animation` (rigging, posing, timing
 
 ## Rules
 
+- **Phone first** (iron rule, orchestrator § Global quality standards: over 90 % of players are on phones): poses and timing read on a small landscape screen; an animation a player triggers has a touch way to trigger it.
 - Rotations in degrees, R15 axes from the skill's table; stay within joint limits.
 - Looped cycles end on their first pose; the tool warns when they don't.
 - Marker names, remotes, and template names come from the plan's Contracts.
