@@ -92,15 +92,17 @@ const hashModelFile = async (file) => (/\.rbxm$/i.test(file) ? hashBytes(await r
 /**
  * A .meta.json value's hash as the plugin would compute it from Studio's value
  * (typeof .. ":" .. tostring), or undefined when that can't be known here (an enum, a float that
- * may not survive float32, a Vector3, ...). Unknown never counts as equal.
+ * may not survive float32, a Vector3, ...). Unknown never counts as equal. A property's plain
+ * string may be an enum, so it is a string only when `studioType` (sync_scan's typeof of Studio's
+ * value) says so.
  */
-export function jsonValueHash(v, kind) {
+export function jsonValueHash(v, kind, studioType) {
   const num = (n) => (Number.isInteger(n) && Math.abs(n) < 1e9 ? String(n) : undefined);
   let type;
   let text;
   if (typeof v === "boolean") [type, text] = ["boolean", String(v)];
   else if (typeof v === "number") [type, text] = ["number", num(v)];
-  else if (typeof v === "string" && kind === "a") [type, text] = ["string", v]; // a property's string may be an enum
+  else if (typeof v === "string" && (kind === "a" || studioType === "string")) [type, text] = ["string", v];
   else if (v && typeof v === "object" && !Array.isArray(v) && Object.keys(v).length === 1) {
     const [[tag, inner]] = Object.entries(v);
     if (tag === "Bool" && typeof inner === "boolean") [type, text] = ["boolean", String(inner)];
@@ -272,12 +274,14 @@ function readScan(scan) {
   const missing = new Set((scan.missing ?? []).map(keyOf));
   const fps = new Map((scan.model_fps ?? []).map((m) => [keyOf(m.path), m.fp ?? "unreadable"]));
   const values = new Map((scan.meta_values ?? []).map((m) => [keyOf(m.path), m.values ?? {}]));
+  const types = new Map((scan.meta_values ?? []).map((m) => [keyOf(m.path), m.types && !Array.isArray(m.types) ? m.types : {}]));
   return {
     dupes,
     scripts,
     script: (key) => (dupes.has(key) ? "duplicate" : !scripts.has(key) ? "missing" : scripts.get(key).unreadable || !scripts.get(key).hash ? "unreadable" : scripts.get(key).hash),
     model: (key) => (dupes.has(key) ? "duplicate" : missing.has(key) ? "missing" : fps.get(key) ?? "unreadable"),
     meta: (key) => (dupes.has(key) ? "duplicate" : missing.has(key) ? "missing" : values.get(key) ?? "missing"),
+    metaTypes: (key) => types.get(key) ?? {},
   };
 }
 
@@ -441,7 +445,8 @@ export async function planSync(map, scan, { base = NO_BASE, overwrite = [], insp
     const fileHash = hashText(info.raw);
     const names = [...info.props.map((p) => `p:${p}`), ...info.attrs.map((a) => `a:${a}`)];
     const valueOf = (n) => (n.startsWith("p:") ? info.json.properties[n.slice(2)] : info.json.attributes[n.slice(2)]);
-    const F = Object.fromEntries(names.map((n) => [n, jsonValueHash(valueOf(n), n[0])]));
+    const types = T.metaTypes(key);
+    const F = Object.fromEntries(names.map((n) => [n, jsonValueHash(valueOf(n), n[0], types[n])]));
     const B = base.get(`meta:${label}`);
     want.metas.set(key, { fileHash, names, F });
     for (const n of Object.keys(B?.values ?? {})) if (!names.includes(n)) metaLeft.push(`${label} ${n}`);
@@ -510,7 +515,10 @@ export async function planSync(map, scan, { base = NO_BASE, overwrite = [], insp
   // An entry Studio answered in full: a missing entry, or one without its refs, descendants or
   // state says nothing about what a write would replace, so it is a conflict (unreadable), never a go.
   const readable = (e) => Boolean(e && e.exists === true && !e.duplicate && Array.isArray(e.refs) && Array.isArray(e.descendants) && typeof e.state === "boolean");
-  const refsOf = (e) => e.refs.map((r) => `${dotted(r.from)}.${r.property} -> ${dotted(r.to)}`);
+  const refsOf = (e, list = e.refs) => list.map((r) => `${dotted(r.from)}.${r.property} -> ${dotted(r.to)}`);
+  // A Rojo link (the from-instance's Rojo_Target_<prop> names the target's Rojo_Id) from inside a
+  // model this checkout maps: the checkout's own, re-pointed at the new copy by the rebuild.
+  const ownLink = (r) => r.rojo === true && Array.isArray(r.from) && r.from.some((_, i) => i >= 1 && map.models.has(keyOf(r.from.slice(0, i + 1))));
   const drop = (list, op) => list.splice(list.indexOf(op), 1);
   for (const op of creates) {
     const e = info.get(op.key);
@@ -531,10 +539,15 @@ export async function planSync(map, scan, { base = NO_BASE, overwrite = [], insp
   }
   for (const op of rebuilds) {
     const e = info.get(keyOf(op.path));
+    const foreign = readable(e) ? e.refs.filter((r) => !ownLink(r)) : [];
     if (e?.duplicate) clash(op.path, "duplicate", "duplicate", op.fileHash, null);
     else if (!readable(e)) clash(op.path, "unreadable", "unreadable", op.fileHash, null);
-    else if (refsOf(e).length) clash(op.path, "referenced_from_outside", refsOf(e), op.fileHash, null);
-    else continue;
+    else if (foreign.length) clash(op.path, "referenced_from_outside", refsOf(e, foreign), op.fileHash, null);
+    else {
+      const own = e.refs.filter(ownLink);
+      if (own.length) op.accept_refs = own.map((r) => ({ from: r.from, property: r.property }));
+      continue;
+    }
     drop(modelOps, op);
   }
   // Deepest first, so a parent knows whether each child is deleted under this rule too. Only the
@@ -784,9 +797,10 @@ async function readHeadManifest(repo, proj) {
  * file at C is the blob pull wrote, or if C is a merge of a side that has the entry and the blob
  * and the file at C is git's conflict-free three-way merge with that blob. A merge resolved with
  * ours (even one that took Studio's clean hunks), a squash or cherry-pick that didn't keep the
- * blob, a manifest line without its file, or a pull whose files were never committed fail.
+ * blob, a manifest line without its file, or a pull whose files were never committed fail. So
+ * does an entry whose values don't follow from its blob (followsBlob): a hash edited by hand.
  */
-async function trustedKeys(repo, proj, entries) {
+async function trustedKeys(repo, proj, entries, map = null) {
   const trusted = new Set();
   const pending = new Set(Object.keys(entries));
   if (!pending.size) return trusted;
@@ -870,7 +884,64 @@ async function trustedKeys(repo, proj, entries) {
     if (atP2 !== entries[k].blob) continue;
     if (await cleanMergeIs(repo, atParent, atBase, atP2, atC)) trusted.add(k);
   }
+  const contents = await blobContents(repo, [...trusted].map((k) => entries[k].blob));
+  // The class the checkout maps a script file to; a file it no longer maps, by its name.
+  const mappedClass = new Map([...(map?.scripts.values() ?? [])].map((w) => [toPosix(relative(proj.dir, w.file)), w.className]));
+  const classesOf = (file) => (mappedClass.has(file) ? [mappedClass.get(file)] : classesFor(file));
+  for (const k of [...trusted]) if (!followsBlob(k, entries[k], contents.get(entries[k].blob), classesOf)) trusted.delete(k);
   return trusted;
+}
+
+/** The bytes of each blob id, in one git call: id -> Buffer (absent when git has none). */
+async function blobContents(repo, ids) {
+  const uniq = [...new Set(ids.filter((id) => typeof id === "string" && /^[0-9a-f]{40,64}$/.test(id)))];
+  const out = new Map();
+  if (!uniq.length) return out;
+  const buf = await new Promise((done) => {
+    const child = execFile("git", ["cat-file", "--batch"], { cwd: repo.top, encoding: "buffer", maxBuffer: 1024 * 1024 * 1024, windowsHide: true, timeout: 120_000 }, (err, stdout) => done(err ? null : stdout));
+    child.stdin.end(uniq.join("\n") + "\n");
+  });
+  let pos = 0;
+  for (const id of buf ? uniq : []) {
+    const nl = buf.indexOf(10, pos);
+    if (nl < 0) break;
+    const [, type, size] = buf.subarray(pos, nl).toString("utf8").split(" ");
+    pos = nl + 1;
+    if (size === undefined) continue; // "<id> missing"
+    if (type === "blob") out.set(id, buf.subarray(pos, pos + Number(size)));
+    pos += Number(size) + 1;
+  }
+  return out;
+}
+
+// The classes a script file's name allows, for an entry whose file the checkout no longer maps.
+const classesFor = (file) => (/\.server\.(luau|lua)$/i.test(file) ? ["Script"] : /\.client\.(luau|lua)$/i.test(file) ? ["LocalScript", "Script"] : ["ModuleScript"]);
+
+/**
+ * True when what a manifest entry records is what pull would have recorded from its blob: a
+ * script's hash is the hash of the blob's text (with the class its file maps to: `classesOf`), a
+ * model's file hash is the blob's, and a meta's file hash and every value are the blob's. Anything
+ * else (a hash edited by hand, say) would make Studio look unchanged when it isn't: not trusted.
+ */
+function followsBlob(key, entry, bytes, classesOf = classesFor) {
+  if (!bytes) return false;
+  const kind = key.slice(0, key.indexOf(":"));
+  const text = () => bytes.toString("utf8");
+  if (kind === "script") return classesOf(String(entry.path)).some((c) => scriptHash(c, text()) === entry.hash);
+  if (kind === "model") return (/\.rbxm$/i.test(String(entry.path)) ? hashBytes(bytes) : hashText(text())) === entry.file;
+  if (kind !== "meta" || hashText(text()) !== entry.file) return false;
+  let json;
+  try {
+    json = JSON.parse(normalize(text()));
+  } catch {
+    return false;
+  }
+  // Pull records a meta only when every name it lists has Studio's value, the file's (a string
+  // property only where Studio holds a string), and Studio has no other attribute.
+  const names = [...Object.keys(json?.properties ?? {}).map((p) => `p:${p}`), ...Object.keys(json?.attributes ?? {}).map((a) => `a:${a}`)];
+  const values = entry.values && typeof entry.values === "object" ? entry.values : {};
+  const valueOf = (n) => (n.startsWith("p:") ? json.properties[n.slice(2)] : json.attributes[n.slice(2)]);
+  return Object.keys(values).length === names.length && names.every((n) => values[n] !== undefined && jsonValueHash(valueOf(n), n[0], "string") === values[n]);
 }
 
 /** A blob's bytes, or an empty buffer for none. */
@@ -937,12 +1008,12 @@ async function ownPushes(repo, proj, head) {
  * walk can't see where an entry came from (the boundary would pass for a root), so no manifest
  * entry is trusted there: `shallow` says to fetch the history.
  */
-export async function resolveBase(repo, proj) {
+export async function resolveBase(repo, proj, map = null) {
   if (!repo?.head) return { ...NO_BASE, untrusted: [] };
   const { entries, error } = await readHeadManifest(repo, proj);
   const head = entries ?? {};
   const shallow = (await run("git", ["rev-parse", "--is-shallow-repository"], repo.top, 15_000)).stdout.trim() !== "false";
-  const [trusted, own] = await Promise.all([shallow ? new Set() : trustedKeys(repo, proj, head), ownPushes(repo, proj, head)]);
+  const [trusted, own] = await Promise.all([shallow ? new Set() : trustedKeys(repo, proj, head, map), ownPushes(repo, proj, head)]);
   return {
     get: (k) => (own.has(k) ? own.get(k) : trusted.has(k) ? head[k] : undefined),
     keys: () => [...new Set([...own.keys(), ...trusted])],
@@ -987,7 +1058,7 @@ export async function runSync(a, { send, load = loadMap, build = buildModels }) 
   if (mapped) return { ok: false, error: mapped };
   const [git, repo, metas] = await Promise.all([gitState(proj.dir), gitRepo(proj.dir), loadMetas(map)]);
   const dirty = placeDirty(git.dirty, map);
-  const base = await resolveBase(repo, proj);
+  const base = await resolveBase(repo, proj, map);
   const baseModels = base.keys().filter((k) => k.startsWith("model:")).map((k) => undotted(k.slice(6)));
 
   const scan = await send("sync_scan", scanPayload(map, metas, baseModels), 60_000);
@@ -1018,13 +1089,15 @@ export async function runSync(a, { send, load = loadMap, build = buildModels }) 
     return { ok: false, step: "inspect", error: e.message };
   }
   const checkout = { checkout: git.checkout, branch: git.branch, commit: git.commit, uncommitted: dirty.length };
-  const summary = {
-    ...nonEmpty("set", plan.scriptOps.filter((o) => o.op === "set").map((o) => dotted(o.path))),
-    ...nonEmpty("create", plan.scriptOps.filter((o) => o.op === "create").map((o) => dotted(o.path))),
-    ...nonEmpty("replace", plan.scriptOps.filter((o) => o.op === "replace").map((o) => dotted(o.path))),
-    ...nonEmpty("models", plan.modelOps.map((o) => `${dotted(o.path)} (${o.mode === "props" ? `properties ${[...o.props, ...o.attrs].join(", ")}` : "rebuilt"})`)),
-    ...nonEmpty("delete", plan.deletes.map((d) => dotted(d.path))),
-  };
+  // The ops by kind, as the result lists them: the plan's for a dry run, else what was written.
+  const listed = ({ scripts, models, deletes }) => ({
+    ...nonEmpty("set", scripts.filter((o) => o.op === "set").map((o) => dotted(o.path))),
+    ...nonEmpty("create", scripts.filter((o) => o.op === "create").map((o) => dotted(o.path))),
+    ...nonEmpty("replace", scripts.filter((o) => o.op === "replace").map((o) => dotted(o.path))),
+    ...nonEmpty("models", models.map((o) => `${dotted(o.path)} (${o.mode === "props" ? `properties ${[...o.props, ...o.attrs].join(", ")}` : "rebuilt"})`)),
+    ...nonEmpty("delete", deletes.map((d) => dotted(d.path))),
+  });
+  const summary = listed({ scripts: plan.scriptOps, models: plan.modelOps, deletes: plan.deletes });
   const report = {
     ...nonEmpty("kept_studio", plan.kept),
     ...nonEmpty("only_in_studio", plan.onlyInStudio),
@@ -1060,21 +1133,40 @@ export async function runSync(a, { send, load = loadMap, build = buildModels }) 
   const changed = [];
   const fps = new Map();
   const done = { scripts: [], models: [], deletes: [] };
+  let inFlight = null;
   let first = true;
-  // `planned` is the plan's own items behind the call, kept once the call has returned.
+  // `planned` is the plan's own items behind the call; those the call didn't refuse or fail are
+  // kept in `done` once it has returned: what Studio now has from this sync.
   const apply = async (call, step, planned = {}) => {
     call.label = label;
     call.token = token;
     if (first) call.expect_seq = scan.record?.seq ?? 0;
     first = false;
+    inFlight = planned;
     const r = await send("sync_apply", call, 120_000);
     if (!r || r.error) throw Object.assign(new Error(step), { answer: r });
+    inFlight = null;
     failed.push(...(r.failed ?? []));
-    for (const names of r.failed_paths ?? []) failedKeys.add(keyOf(names));
+    const refused = new Set((r.failed_paths ?? []).map(keyOf));
+    for (const k of refused) failedKeys.add(k);
     changed.push(...(r.changed ?? []));
     for (const f of r.fps ?? []) fps.set(keyOf(f.path), f.fp ?? null);
-    for (const k of ["scripts", "models", "deletes"]) done[k].push(...(planned[k] ?? []));
+    for (const k of ["scripts", "models", "deletes"]) done[k].push(...(planned[k] ?? []).filter((o) => !refused.has(keyOf(o.path))));
     return r;
+  };
+  // What the result says was written, and the planned items that weren't (Studio keeps its own
+  // copy of those); `unsure`: the items of a call that failed without an answer.
+  const outcome = (unsure = null) => {
+    const wrote = new Set([...done.scripts, ...done.models, ...done.deletes]);
+    const skip = new Set([...(unsure?.scripts ?? []), ...(unsure?.models ?? []), ...(unsure?.deletes ?? [])]);
+    const left = [...plan.scriptOps, ...plan.modelOps, ...plan.deletes].filter((o) => !wrote.has(o) && !skip.has(o)).map((o) => dotted(o.path));
+    const labels = new Set([...wrote].map((o) => dotted(o.path)));
+    return {
+      ...listed(done),
+      ...nonEmpty("overwritten", plan.overwritten.filter((l) => labels.has(l))),
+      ...nonEmpty("not_applied", [...new Set(left)]),
+      ...nonEmpty("unconfirmed", [...skip].map((o) => dotted(o.path))),
+    };
   };
   const record = {
     v: 2,
@@ -1108,7 +1200,7 @@ export async function runSync(a, { send, load = loadMap, build = buildModels }) 
       const sent = b.ops.map((o, i) => [o, i + 1]).filter(([o]) => !unsent.has(o));
       if (!sent.length) continue;
       const call = {
-        models: sent.map(([o, index]) => ({ index, path: o.path, mode: o.mode, expect_fp: o.expect_fp, expect_values: o.expect_values, props: o.props, attrs: o.attrs, folders: o.folders })),
+        models: sent.map(([o, index]) => ({ index, path: o.path, mode: o.mode, expect_fp: o.expect_fp, expect_values: o.expect_values, props: o.props, attrs: o.attrs, folders: o.folders, accept_refs: o.accept_refs })),
         data: b.data,
       };
       await apply(call, "models", { models: sent.map(([o]) => o) });
@@ -1138,14 +1230,18 @@ export async function runSync(a, { send, load = loadMap, build = buildModels }) 
     await apply({ deletes: plan.deletes, record }, "deletes", { deletes: plan.deletes });
   } catch (e) {
     await recordOwnPushes({ repo, proj, base, plan, done, failedKeys, fps, send });
-    return { ok: false, step: e.message || stepName, ...(e.answer ?? {}), ...checkout, ...summary, note: "The calls before this step were applied; sync again." };
+    return {
+      ok: false, step: e.message || stepName, ...(e.answer ?? {}), ...checkout, ...outcome(inFlight),
+      note: "Only what is listed (set, create, replace, models, delete) was written; not_applied stayed as Studio had it; unconfirmed is the failed call's, which may or may not have landed: check those in Studio, then sync again.",
+    };
   }
   await recordOwnPushes({ repo, proj, base, plan, done, failedKeys, fps, send });
+  const { overwritten: _planned, ...applied } = report;
   return {
     ok: failed.length === 0 && changed.length === 0,
     ...checkout,
-    ...summary,
-    ...report,
+    ...applied,
+    ...outcome(),
     ...nonEmpty("changed_during_sync", changed.map((c) => `${dotted(c.path)}: ${c.why}`)),
     ...nonEmpty("failed", failed),
     held: `Studio holds this checkout until script sync_release, or ${HOLD_IDLE_SECONDS / 60} minutes after this sync.`,
@@ -1471,7 +1567,8 @@ export async function runSyncPull(a, { send, load = loadMap }) {
     const blob = blobOf.get(m.file);
     if (entry && blob === entry.blob && sameEntry(entry.values, tv)) continue;
     const valueOf = (n) => (n.startsWith("p:") ? info.json.properties[n.slice(2)] : info.json.attributes[n.slice(2)]);
-    if (names.every((n) => tv[n] !== undefined && jsonValueHash(valueOf(n), n[0]) === tv[n])) {
+    const types = T.metaTypes(key);
+    if (names.every((n) => tv[n] !== undefined && jsonValueHash(valueOf(n), n[0], types[n]) === tv[n])) {
       set.set(K, { path: relPath(m.file), blob, file: hashText(info.raw), values: tv });
     } else np(m.names, "meta_changed", m.file);
   }
@@ -1530,6 +1627,10 @@ export async function runSyncPull(a, { send, load = loadMap }) {
     }
     for (const want of c.models) {
       const e = gotModels.get(keyOf(want.names));
+      if (e?.outside_refs > 0) {
+        np(want.names, "outside_refs", want.file); // the .rbxm would hold them as nil
+        continue;
+      }
       if (!e || typeof e.data !== "string" || !e.fp) {
         np(want.names, e?.duplicate ? "duplicate" : e?.missing ? "changed_during_pull" : "unreadable", want.file);
         continue;

@@ -15377,18 +15377,6 @@ do
         return syncDigest(buffer.fromstring(typeof(v) .. ":" .. tostring(v)))
     end
 
-    -- A model's fingerprint, the digest of SerializeInstancesAsync({inst}), and
-    -- those bytes. Nil when it can't be serialised: callers treat that as changed.
-    local function syncFingerprint(inst: Instance): (string?, buffer?)
-        local ok, buf = pcall(function()
-            return SerializationService:SerializeInstancesAsync({ inst })
-        end)
-        if not ok or typeof(buf) ~= "buffer" then
-            return nil, nil
-        end
-        return syncDigest(buf), buf
-    end
-
     local function syncNames(inst: Instance): { string }
         local names = {}
         local node: Instance? = inst
@@ -15401,6 +15389,70 @@ do
 
     local function syncKey(names: { string }): string
         return table.concat(names, "\31")
+    end
+
+    -- The reference properties checked for links into a subtree from outside it,
+    -- and digested by a model's fingerprint when they point out of the model.
+    local SYNC_REF_PROPS: { { any } } = {
+        { "ObjectValue", { "Value" } },
+        { "JointInstance", { "Part0", "Part1" } },
+        { "WeldConstraint", { "Part0", "Part1" } },
+        { "Constraint", { "Attachment0", "Attachment1" } },
+        { "Beam", { "Attachment0", "Attachment1" } },
+        { "Trail", { "Attachment0", "Attachment1" } },
+        { "Model", { "PrimaryPart" } },
+    }
+
+    -- True when `from`'s Rojo_Target_<prop> names `to`'s Rojo_Id: the link a
+    -- checkout's files declare (Rojo builds it, the sync sets it), not one set by hand.
+    local function syncRojoRef(from: Instance, prop: string, to: Instance): boolean
+        local id = from:GetAttribute("Rojo_Target_" .. prop)
+        return type(id) == "string" and to:GetAttribute("Rojo_Id") == id
+    end
+
+    -- A model's fingerprint, and the bytes of SerializeInstancesAsync({inst}).
+    -- Those bytes write a reference to an instance outside `inst` as nil, so
+    -- each one is digested too, by where it points ("<index>.<relative
+    -- path>.<prop>=<full path>"); with none, the fingerprint is the bytes'
+    -- digest alone. The third value counts the outside references that aren't
+    -- Rojo links (a file can't hold those). Nil when it can't be serialised:
+    -- callers treat that as changed.
+    local function syncFingerprint(inst: Instance): (string?, buffer?, number?)
+        local ok, buf = pcall(function()
+            return SerializationService:SerializeInstancesAsync({ inst })
+        end)
+        if not ok or typeof(buf) ~= "buffer" then
+            return nil, nil, nil
+        end
+        local refs = {}
+        local unmanaged = 0
+        local depth = #syncNames(inst)
+        local list = inst:GetDescendants()
+        table.insert(list, 1, inst)
+        for i, d in list do
+            for _, spec in SYNC_REF_PROPS do
+                if not d:IsA(spec[1]) then
+                    continue
+                end
+                for _, prop in spec[2] do
+                    local okRead, target = readProp(d, prop)
+                    if not okRead or typeof(target) ~= "Instance" or target == inst or target:IsDescendantOf(inst) then
+                        continue
+                    end
+                    local rel = table.concat(syncNames(d), "\31", depth + 1)
+                    local at = if target:IsDescendantOf(game) then syncKey(syncNames(target)) else "\0detached"
+                    table.insert(refs, `{i}\31{rel}.{prop}={at}`)
+                    if not syncRojoRef(d, prop, target) then
+                        unmanaged += 1
+                    end
+                end
+            end
+        end
+        if #refs == 0 then
+            return syncDigest(buf), buf, 0
+        end
+        table.sort(refs)
+        return syncDigest(buffer.fromstring(buffer.tostring(buf) .. "\0" .. table.concat(refs, "\n"))), buf, unmanaged
     end
 
     -- The instance at `names` (a service first), or nil and why: "missing", or
@@ -15508,15 +15560,18 @@ do
     end
 
     -- Value hashes of the properties a meta lists ("p:<name>") and of every
-    -- non-Rojo_ attribute ("a:<name>"). A property that can't be read, or is
-    -- nil, has no entry.
-    local function syncMetaValues(inst: Instance, props: any): { [string]: string }
+    -- non-Rojo_ attribute ("a:<name>"), and each property's typeof (so the
+    -- server knows a file string is a string there, not an enum). A property
+    -- that can't be read, or is nil, has no entry.
+    local function syncMetaValues(inst: Instance, props: any): ({ [string]: string }, { [string]: string })
         local values: { [string]: string } = {}
+        local types: { [string]: string } = {}
         for _, name in (if type(props) == "table" then props else {}) :: { any } do
             local ok, v = readProp(inst, tostring(name))
             local h = if ok then syncValueHash(v) else nil
             if h then
                 values["p:" .. tostring(name)] = h
+                types["p:" .. tostring(name)] = typeof(v)
             end
         end
         for name, v in inst:GetAttributes() do
@@ -15525,22 +15580,12 @@ do
                 values["a:" .. name] = h
             end
         end
-        return values
+        return values, types
     end
 
-    -- The reference properties checked for links into a subtree from outside it.
-    local SYNC_REF_PROPS: { { any } } = {
-        { "ObjectValue", { "Value" } },
-        { "JointInstance", { "Part0", "Part1" } },
-        { "WeldConstraint", { "Part0", "Part1" } },
-        { "Constraint", { "Attachment0", "Attachment1" } },
-        { "Beam", { "Attachment0", "Attachment1" } },
-        { "Trail", { "Attachment0", "Attachment1" } },
-        { "Model", { "PrimaryPart" } },
-    }
-
     -- For each root, the SYNC_REF_PROPS references from instances outside it
-    -- that point into it ({from, property, to}), in one pass over the place.
+    -- that point into it ({from, property, to, rojo} by path, and fromInst and
+    -- toInst), in one pass over the place.
     local function syncOutsideRefs(roots: { Instance }): { [Instance]: { any } }
         local out: { [Instance]: { any } } = {}
         for _, r in roots do
@@ -15560,7 +15605,14 @@ do
                     while node do
                         local list = out[node]
                         if list and d ~= node and not d:IsDescendantOf(node) then
-                            table.insert(list, { from = syncNames(d), property = prop, to = syncNames(target) })
+                            table.insert(list, {
+                                from = syncNames(d),
+                                property = prop,
+                                to = syncNames(target),
+                                rojo = syncRojoRef(d, prop, target),
+                                fromInst = d,
+                                toInst = target,
+                            })
                         end
                         node = node.Parent
                     end
@@ -15736,7 +15788,8 @@ do
         for _, meta in payload.metas or {} do
             local inst = requested(meta.path)
             if inst then
-                table.insert(metaValues, { path = meta.path, values = syncMetaValues(inst, meta.props) })
+                local values, types = syncMetaValues(inst, meta.props)
+                table.insert(metaValues, { path = meta.path, values = values, types = types })
             end
         end
 
@@ -15768,7 +15821,11 @@ do
         if #roots > 0 then
             local refs = syncOutsideRefs(roots)
             for _, r in rooted do
-                r.entry.refs = refs[r.inst]
+                local list = {}
+                for _, e in refs[r.inst] do
+                    table.insert(list, { from = e.from, property = e.property, to = e.to, rojo = e.rojo })
+                end
+                r.entry.refs = list
             end
         end
 
@@ -15824,8 +15881,11 @@ do
             elseif not inst then
                 table.insert(models, { path = names, missing = true })
             else
-                local fp, buf = syncFingerprint(inst :: Instance)
-                if fp and buf then
+                local fp, buf, unmanaged = syncFingerprint(inst :: Instance)
+                if fp and (unmanaged or 0) > 0 then
+                    -- The .rbxm would hold these references as nil: not written.
+                    table.insert(models, { path = names, fp = fp, outside_refs = unmanaged })
+                elseif fp and buf then
                     local data = buffer.tostring(game:GetService("EncodingService"):Base64Encode(buf))
                     table.insert(models, { path = names, data = data, fp = fp })
                 else
@@ -15841,8 +15901,10 @@ do
     -- token, and the call that writes the record lets go. A sync that never
     -- finishes loses the lock after SYNC_LOCK_SECONDS.
     local SYNC_LOCK_SECONDS = 300
-    -- `links` is what syncLinkRefs recorded in this sync's models calls.
-    local syncLock: { token: string, at: number, links: { [Instance]: { [string]: any } }? }? = nil
+    -- `links` is what syncLinkRefs recorded in this sync's models calls, and
+    -- `rebuilt` the model roots those calls put in the place.
+    type SyncLock = { token: string, at: number, links: { [Instance]: { [string]: any } }?, rebuilt: { [Instance]: boolean }? }
+    local syncLock: SyncLock? = nil
 
     -- Each item carries what the server expects Studio to still hold (a script
     -- hash, a fingerprint, value hashes, a descendant list), checked right
@@ -15864,9 +15926,10 @@ do
             return { error = "SYNC_RACE: another sync took this Studio in the middle of this one. Sync again; the place may hold parts of both until then." }
         end
         syncLock = lock
-        local lockState = lock :: { token: string, at: number, links: { [Instance]: { [string]: any } }? }
+        local lockState = lock :: SyncLock
         lockState.at = os.clock()
         lockState.links = lockState.links or {}
+        lockState.rebuilt = lockState.rebuilt or {}
         local deadline = os.clock() + 100
         return withRecording(payload.label or "Sync", function()
             local failed = {}
@@ -15886,32 +15949,61 @@ do
                 local fp = syncFingerprint(inst)
                 fps[syncKey(names)] = if fp then { path = names, fp = fp } else { path = names, unreadable = true }
             end
-            -- References from outside into what this call replaces or rebuilds,
-            -- found again now (one pass over the place for the whole call): the
-            -- write would leave them pointing at the detached copy. An instance
-            -- the pass didn't cover reads as changed.
-            local outsideRoots: { Instance } = {}
-            for _, op in payload.ops or {} do
-                local inst = if op.op == "replace" and type(op.path) == "table" then syncFind(op.path, #op.path) else nil
-                if inst then
-                    table.insert(outsideRoots, inst)
-                end
-            end
-            for _, m in (if type(payload.data) == "string" then payload.models or {} else {}) :: { any } do
-                local inst = if m.mode == "replace" and m.expect_fp ~= nil and type(m.path) == "table" then syncFind(m.path, #m.path) else nil
-                if inst then
-                    table.insert(outsideRoots, inst)
-                end
-            end
-            local outside = if #outsideRoots > 0 then syncOutsideRefs(outsideRoots) else {}
-            -- Why `inst` can't be replaced now, or nil when nothing outside points into it.
-            local function pointedAt(inst: Instance): string?
-                local list = outside[inst]
+            -- Why a root can't be replaced now, from `list` (the references into
+            -- it from outside, found with no yield since), or nil; and the
+            -- references the swap re-points at the new copy. A reference doesn't
+            -- block when this sync set it (`links` still holds it there) or when
+            -- it is the checkout's own Rojo link (syncRojoRef) from a model this
+            -- sync inserted or one the plan accepted (`accepted`, from/property
+            -- keys; nil for a script replace, which takes none). One from a copy
+            -- this call already took out is gone with it.
+            local function pointedAt(list: { any }?, accepted: { [string]: boolean }?): (string?, { any })
+                local keep = {}
                 if not list then
-                    return "changed in Studio"
+                    return "changed in Studio", keep
                 end
-                local first = list[1]
-                return if first then `referenced from outside now: {syncLabel(first.from)}.{first.property}` else nil
+                for _, r in list do
+                    local from = r.fromInst :: Instance
+                    if not from:IsDescendantOf(game) then
+                        continue
+                    end
+                    local held = (lockState.links :: any)[from]
+                    local managed = accepted ~= nil and held ~= nil and held[r.property] == r.toInst
+                    if not managed and accepted and syncRojoRef(from, r.property, r.toInst) then
+                        managed = accepted[syncKey(r.from) .. "\0" .. r.property] == true
+                        for root in lockState.rebuilt :: { [Instance]: boolean } do
+                            managed = managed or from == root or from:IsDescendantOf(root)
+                        end
+                    end
+                    if not managed then
+                        return `referenced from outside now: {syncLabel(r.from)}.{r.property}`, keep
+                    end
+                    table.insert(keep, r)
+                end
+                return nil, keep
+            end
+            -- The swap's other half: each kept reference into the old copy goes
+            -- to the instance in `made` with the Rojo_Id its Rojo_Target_<prop>
+            -- names (nil when the new copy has none), as rojo serve would.
+            local function repoint(keep: { any }, made: Instance)
+                for _, r in keep do
+                    local from = r.fromInst :: Instance
+                    local id = from:GetAttribute("Rojo_Target_" .. r.property)
+                    local found: Instance? = if made:GetAttribute("Rojo_Id") == id then made else nil
+                    for _, d in (if found then {} else made:GetDescendants()) :: { Instance } do
+                        if d:GetAttribute("Rojo_Id") == id then
+                            found = d
+                            break
+                        end
+                    end
+                    pcall(function()
+                        (from :: any)[r.property] = found
+                    end)
+                    local links = lockState.links :: { [Instance]: { [string]: any } }
+                    local held = links[from] or {}
+                    held[r.property] = if found then found else false
+                    links[from] = held
+                end
             end
 
             for _, op in payload.ops or {} do
@@ -15967,7 +16059,8 @@ do
                         moved(names, "its children changed in Studio")
                         return true
                     end
-                    local refused = pointedAt(target)
+                    -- References into it, found now: nothing yields from here to the swap.
+                    local refused = pointedAt(syncOutsideRefs({ target })[target], nil)
                     if refused then
                         moved(names, refused)
                         return true
@@ -16013,7 +16106,10 @@ do
                             made:Destroy()
                         end)
                     end
-                    error(`replace failed and was undone{if stranded then " (some children are under a second copy beside it)" else ""}: {tostring(swapErr)}`, 0)
+                    if stranded then
+                        error(`replace failed and was only partly undone: {tostring(swapErr)}. Some children couldn't go back into the old script, so they are under a second {op.class} also named {names[#names]} beside it in {syncLabel(syncNames(parent :: Instance))}: a person must move them back into the old script and delete that copy.`, 0)
+                    end
+                    error(`replace failed and was undone: {tostring(swapErr)}`, 0)
                 end)
                 if not ok then
                     fail(names, err)
@@ -16030,6 +16126,8 @@ do
                 end
                 local batch: Instance = loaded[1]
                 local rebuilt: { { names: { string }, inst: Instance } } = {}
+                -- Rebuilds whose checks passed: swapped below, after every yield of this call.
+                local ready: { { m: any, built: Instance, current: Instance? } } = {}
                 for _, m in payload.models or {} do
                     local names = m.path
                     local ok, err = pcall(function()
@@ -16111,7 +16209,38 @@ do
                                 moved(names, "its children changed in Studio")
                                 return true
                             end
-                            local refused = pointedAt(current :: Instance)
+                        end
+                        table.insert(ready, { m = m, built = built, current = current })
+                        return true
+                    end)
+                    if not ok then
+                        fail(names, err)
+                    end
+                end
+                -- References from outside into the copies about to be replaced: one
+                -- pass over the place, then the swaps, with nothing yielding between.
+                local roots: { Instance } = {}
+                for _, r in ready do
+                    if r.current then
+                        table.insert(roots, r.current :: Instance)
+                    end
+                end
+                local outside = if #roots > 0 then syncOutsideRefs(roots) else {}
+                for _, r in ready do
+                    local m = r.m
+                    local names = m.path
+                    local ok, err = pcall(function()
+                        local current = r.current
+                        local keep = {}
+                        if current then
+                            local accepted: { [string]: boolean } = {}
+                            for _, a in (if type(m.accept_refs) == "table" then m.accept_refs else {}) :: { any } do
+                                if type(a) == "table" and type(a.from) == "table" then
+                                    accepted[syncKey(a.from) .. "\0" .. tostring(a.property)] = true
+                                end
+                            end
+                            local refused
+                            refused, keep = pointedAt(outside[current], accepted)
                             if refused then
                                 moved(names, refused)
                                 return true
@@ -16119,12 +16248,14 @@ do
                         end
                         local parent = if current then current.Parent else syncFind(names, #names - 1, m.folders)
                         assert(parent, "its parent is missing and isn't a plain folder")
-                        built.Name = names[#names]
-                        built.Parent = parent
+                        r.built.Name = names[#names]
+                        r.built.Parent = parent
                         if current then
                             syncDetach(current)
                         end
-                        table.insert(rebuilt, { names = names, inst = built })
+                        (lockState.rebuilt :: { [Instance]: boolean })[r.built] = true
+                        repoint(keep, r.built)
+                        table.insert(rebuilt, { names = names, inst = r.built })
                         return true
                     end)
                     if not ok then
