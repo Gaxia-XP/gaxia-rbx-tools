@@ -16056,13 +16056,38 @@ do
                     end
                     local target = found :: Instance
                     -- A script's hash or a model's fingerprint.
-                    if syncCurrentScriptHash(target) ~= d.expect and syncFingerprint(target) ~= d.expect then
+                    local isScript = syncCurrentScriptHash(target) == d.expect
+                    if not isScript and syncFingerprint(target) ~= d.expect then
                         moved(names, "changed in Studio")
                         return true
                     end
                     if not syncSameDesc(target, d.expect_desc) then
                         moved(names, "its children changed in Studio")
                         return true
+                    end
+                    -- Descendants deleted with it carry their own expectation: each is
+                    -- checked here, since only the top of the subtree is sent.
+                    for _, e in d.expect_desc or {} do
+                        if e.expect == nil then
+                            continue
+                        end
+                        local inst = syncFind(e.path, #e.path)
+                        if not inst or (syncCurrentScriptHash(inst) ~= e.expect and syncFingerprint(inst) ~= e.expect) then
+                            moved(names, "something in it changed in Studio: " .. syncLabel(e.path))
+                            return true
+                        end
+                    end
+                    -- A script's subtree had no attributes or tags when it was planned (a
+                    -- model's fingerprint already covers its own).
+                    if isScript then
+                        local marked = syncMarked(target)
+                        for _, child in target:GetDescendants() do
+                            marked = marked or syncMarked(child)
+                        end
+                        if marked then
+                            moved(names, "it has attributes or tags in Studio now")
+                            return true
+                        end
                     end
                     syncDetach(target)
                     return true
@@ -16073,12 +16098,20 @@ do
             end
 
             -- References are linked once every model of the sync is in place, so
-            -- one pointing at another rebuilt model finds the new copy.
+            -- one pointing at another rebuilt model finds the new copy. Each entry
+            -- is {path, fp}: linked only while Studio still holds the copy this
+            -- sync built (that fingerprint), never one someone changed meanwhile.
             if type(payload.relink) == "table" then
                 local refs = {}
-                for _, names in payload.relink do
+                for _, e in payload.relink do
+                    local names = if type(e) == "table" then e.path else nil
+                    if type(names) ~= "table" then
+                        continue
+                    end
                     local target = syncFind(names, #names)
-                    if target and syncLinkRefs(target, refs) then
+                    if not target or e.fp == nil or syncFingerprint(target) ~= e.fp then
+                        moved(names, "changed in Studio before its references were linked")
+                    elseif syncLinkRefs(target, refs) then
                         noteFp(names, target)
                     end
                 end

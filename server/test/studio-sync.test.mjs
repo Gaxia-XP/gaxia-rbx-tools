@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { classify } from "../lib/effects.mjs";
 import {
-  _test, dotted, formatManifest, gitRepo, hashText, holderOf, HOLD_IDLE_SECONDS, jsonValueHash, keepsUnknown, keyOf, MANIFEST,
+  _test, dotted, formatManifest, gitRepo, hashText, holderOf, HOLD_IDLE_SECONDS, jsonValueHash, keepsUnknown, keyOf, MANIFEST, manifestName,
   normalize, planSync, readTree, resolveBase, runSync, runSyncPull, runSyncStatus, scriptHash, undotted,
 } from "../lib/studio-sync.mjs";
 
@@ -92,6 +92,8 @@ const hA = scriptHash("ModuleScript", "return 'a'\n");
 const hB = scriptHash("ModuleScript", "return 'b'\n");
 const fProp = bytesHash("rbxm-bytes");
 
+/** `inspect` for planSync when nothing is at the asked paths (a create's path is free). */
+const absent = async (paths) => paths.map((path) => ({ path, exists: false }));
 /** A base for planSync: { "kind:dotted": entry }. */
 const baseOf = (entries) => ({ get: (k) => entries[k], keys: () => Object.keys(entries), head: entries });
 const sc = (path, hash, cls = "ModuleScript") => ({ path, class: cls, hash });
@@ -244,7 +246,7 @@ test("scripts: deleted in Studio is kept unless the checkout changed it too", as
 test("scripts with no base: only a create of a path sync never saw; anything else conflicts", async () => {
   const { map, done } = await fixture();
   try {
-    const fresh = await planSync(map, { scripts: [] });
+    const fresh = await planSync(map, { scripts: [] }, { inspect: absent });
     assert.deepEqual(fresh.scriptOps.map((o) => [o.op, o.path.at(-1)]).sort(), [["create", "A"], ["create", "B"]]);
     assert.deepEqual(fresh.scriptOps.find((o) => o.path.at(-1) === "B").folders, [false, true, true], "never a service; plain directories may be made");
     const seen = await planSync(map, { record: { seen: [label(A)] }, scripts: [sc(B, hB)] });
@@ -253,6 +255,22 @@ test("scripts with no base: only a create of a path sync never saw; anything els
     assert.deepEqual(differs.conflicts.map((c) => [c.path, c.kind]), [[label(A), "no_base"]]);
     const equal = await planSync(map, { scripts: same() });
     assert.deepEqual([equal.scriptOps, equal.conflicts.filter((c) => !c.name)], [[], []], "T == F needs no base");
+  } finally {
+    await done();
+  }
+});
+
+test("scripts: a create where Studio has something that isn't a script is a conflict overwrite_studio can't resolve", async () => {
+  const { map, done } = await fixture();
+  try {
+    // Studio has a Folder named A (someone's work): the scan sees no script there.
+    const folderAtA = async (paths) => paths.map((path) => (keyOf(path) === keyOf(A) ? { path, exists: true, class: "Folder", descendants: [], state: true, refs: [] } : { path, exists: false }));
+    const plan = await planSync(map, { scripts: [sc(B, hB)], meta_values: [{ path: A, values: { "a:Tier": valueHash("number", "7") } }] }, { inspect: folderAtA, overwrite: [label(A)] });
+    assert.deepEqual(plan.conflicts.map((c) => [c.path, c.kind, c.studio]), [[label(A), "occupied_in_studio", "Folder"]]);
+    assert.deepEqual(plan.scriptOps, []);
+    // No answer for the path counts as occupied too.
+    const unknown = await planSync(map, { scripts: [sc(B, hB)] });
+    assert.deepEqual(unknown.conflicts.map((c) => [c.path, c.kind]), [[label(A), "occupied_in_studio"]]);
   } finally {
     await done();
   }
@@ -338,13 +356,26 @@ test("deletes: children Studio added, or Studio state, block; children deleted b
       inspect: async () => [node(SH("Old"), [{ path: SH("Old", "Kid"), class: "Script" }]), node(SH("Old", "Kid"), [])],
     });
     assert.deepEqual(gone.conflicts, []);
-    assert.deepEqual(gone.deletes, [{ path: SH("Old"), expect: "h-Old", expect_desc: [{ path: SH("Old", "Kid"), class: "Script" }] }]);
+    assert.deepEqual(gone.deletes, [{ path: SH("Old"), expect: "h-Old", expect_desc: [{ path: SH("Old", "Kid"), class: "Script", expect: "h-Old.Kid" }] }], "the nested delete's own expectation goes with the top");
     // An attribute or tag anywhere in it.
     const state = await planSync(map, { scripts: [...same(), studioOnly("Old")] }, { base: baseOf(entries), inspect: async () => [node(SH("Old"), [], true)] });
     assert.deepEqual(state.conflicts.map((c) => c.kind), ["has_studio_state"]);
     // overwrite_studio never resolves these.
     const forced = await planSync(map, { scripts: [...same(), studioOnly("Old")] }, { base: baseOf(entries), overwrite: [label(SH("Old"))], inspect: async () => [node(SH("Old"), [], true)] });
     assert.deepEqual([forced.conflicts.map((c) => c.kind), forced.deletes], [["has_studio_state"], []]);
+  } finally {
+    await done();
+  }
+});
+
+test("deletes: something outside pointing into it blocks the delete, whatever overwrite_studio says", async () => {
+  const { map, done } = await fixture();
+  try {
+    const base = baseOf({ [`script:${label(A)}`]: { hash: hA }, [`script:${label(B)}`]: { hash: hB }, [`script:${label(SH("Old"))}`]: { hash: "h-Old" } });
+    const inspect = async () => [{ path: SH("Old"), exists: true, class: "Script", descendants: [], state: false, refs: [{ from: ["Workspace", "Link"], property: "Value", to: SH("Old") }] }];
+    const plan = await planSync(map, { scripts: [...same(), studioOnly("Old")] }, { base, inspect, overwrite: [label(SH("Old"))] });
+    assert.deepEqual(plan.conflicts.map((c) => [c.path, c.kind, c.studio]), [[label(SH("Old")), "referenced_from_outside", ["Workspace.Link.Value -> ReplicatedStorage.Shared.Old"]]]);
+    assert.deepEqual(plan.deletes, []);
   } finally {
     await done();
   }
@@ -410,6 +441,28 @@ test("models with no base: created where Studio never had them, else left as the
     assert.deepEqual([present.modelOps.filter((o) => o.mode === "replace"), present.unverified], [[], [label(PROP)]], "first sync: no rebuild");
     const built = await planSync(map, modelScan("fp9", { record: { built: { [label(PROP)]: { file: fProp, fp: "fp9" } } } }));
     assert.deepEqual([built.unverified, built.conflicts], [[], []], "Studio holds exactly what this file built");
+    const edited = await planSync(map, modelScan("fpX", { record: { built: { [label(PROP)]: { file: fProp, fp: "fp9" } } } }));
+    assert.deepEqual(edited.unverified, [label(PROP)], "the same file but Studio changed the model since: not taken as built");
+    const editedWithBase = await planSync(map, modelScan("fpX", { record: { built: { [label(PROP)]: { file: fProp, fp: "fp9" } } } }), { base: modelBase("fp9", "old-file") });
+    assert.deepEqual(editedWithBase.conflicts.map((c) => c.kind), ["changed_both"]);
+  } finally {
+    await done();
+  }
+});
+
+test("models: a base model the checkout doesn't own the folder of is never deleted (only_in_studio)", async () => {
+  const { map, done } = await fixture();
+  try {
+    const OLD = SH("OldProp");
+    const FAR = ["Workspace", "Thing"];
+    const base = baseOf({ [`script:${label(A)}`]: { hash: hA }, [`script:${label(B)}`]: { hash: hB }, [`model:${label(OLD)}`]: { fp: "fpOld", file: "f" }, [`model:${label(FAR)}`]: { fp: "fpFar", file: "g" } });
+    const inspect = async (paths) => paths.map((path) => ({ path, exists: true, descendants: [], state: false, refs: [] }));
+    const scan = { scripts: same(), model_fps: [{ path: PROP, fp: "p" }, { path: OLD, fp: "fpOld" }, { path: FAR, fp: "fpFar" }], meta_values: [metaSame] };
+    // Shared keeps unknown instances ($ignoreUnknownInstances), and no file maps Workspace.
+    map.keepsUnknown = new Set([keyOf(RS("Shared"))]);
+    const plan = await planSync(map, scan, { base, inspect });
+    assert.deepEqual(plan.deletes, []);
+    assert.deepEqual(plan.onlyInStudio.sort(), [label(FAR), label(OLD)].sort());
   } finally {
     await done();
   }
@@ -474,7 +527,8 @@ test("metas: names a meta stopped listing are reported, never cleared; no base c
 test("metas: a script this sync creates gets all its meta's names, against a rescan", async () => {
   const { map, done } = await fixture();
   try {
-    const plan = await planSync(map, { scripts: [sc(B, hB)], missing: [A] });
+    const plan = await planSync(map, { scripts: [sc(B, hB)], missing: [A] }, { inspect: absent });
+    assert.deepEqual(plan.conflicts, []);
     const op = plan.modelOps.find((o) => o.mode === "props");
     assert.deepEqual([op.fresh, op.props, op.attrs], [true, ["Disabled"], ["Tier"]]);
     assert.deepEqual(op.node, { $className: "ModuleScript", $properties: { Disabled: true }, $attributes: { Tier: 2 } });
@@ -523,25 +577,30 @@ async function repoFixture(entries = { "src/Shared/A.luau": "return 'a'\n", "src
 }
 
 /**
- * A pretend Studio: scripts and models by path, answering sync_scan, sync_read and sync_apply as
- * the plugin does (expectations checked before each write).
+ * A pretend Studio: scripts, models and other instances by path, with attribute values, answering
+ * sync_scan, sync_read and sync_apply as the plugin does (expectations checked before each write).
  */
 function fakeStudio() {
-  const s = { scripts: new Map(), models: new Map(), extra: new Map(), state: new Set(), record: null, sent: [] };
+  const s = { scripts: new Map(), models: new Map(), others: new Map(), metaVals: new Map(), extra: new Map(), state: new Set(), record: null, sent: [], calls: [] };
   s.script = (names, cls, source) => s.scripts.set(keyOf(names), { path: names, class: cls, source });
   s.source = (names) => s.scripts.get(keyOf(names))?.source;
-  const under = (names) => [...s.scripts.values(), ...s.models.values()].filter((e) => e.path.length > names.length && keyOf(e.path.slice(0, names.length)) === keyOf(names));
+  // A value as Studio would store it: its hash (a float keeps the text Studio gives it).
+  s.valueOf = (v) => (typeof v === "number" ? valueHash("number", String(v)) : jsonValueHash(v, "a"));
+  const under = (names) => [...s.scripts.values(), ...s.models.values(), ...s.others.values()].filter((e) => e.path.length > names.length && keyOf(e.path.slice(0, names.length)) === keyOf(names));
   const hashOf = (names) => {
     const e = s.scripts.get(keyOf(names));
-    return e ? scriptHash(e.class, e.source) : s.models.get(keyOf(names))?.fp;
+    return e ? scriptHash(e.class, e.source) : s.models.get(keyOf(names))?.fp ?? (s.others.has(keyOf(names)) ? `other-${s.others.get(keyOf(names)).class}` : undefined);
   };
+  const classOf = (names) => (s.scripts.get(keyOf(names)) ?? s.models.get(keyOf(names)) ?? s.others.get(keyOf(names)))?.class;
   const remove = (names) => {
-    for (const e of under(names)) (s.scripts.delete(keyOf(e.path)) || s.models.delete(keyOf(e.path)));
+    for (const e of under(names)) s.scripts.delete(keyOf(e.path)) || s.models.delete(keyOf(e.path)) || s.others.delete(keyOf(e.path));
     s.scripts.delete(keyOf(names));
     s.models.delete(keyOf(names));
+    s.others.delete(keyOf(names));
   };
   s.send = async (cmd, p) => {
     s.sent.push(cmd);
+    s.calls.push([cmd, p]);
     if (cmd === "sync_scan") {
       if (p.record_only) return { ok: true, record: s.record };
       const out = { ok: true, record: s.record, scripts: [], duplicates: [], missing: [], model_fps: [], meta_values: [], inspect: [] };
@@ -549,17 +608,18 @@ function fakeStudio() {
       for (const names of p.models ?? []) {
         const m = s.models.get(keyOf(names));
         if (m) out.model_fps.push({ path: names, fp: m.fp });
+        else if (hashOf(names)) out.model_fps.push({ path: names, fp: hashOf(names) });
         else out.missing.push(names);
       }
       for (const m of p.metas ?? []) {
-        if (s.scripts.has(keyOf(m.path))) out.meta_values.push({ path: m.path, values: {} });
+        if (hashOf(m.path)) out.meta_values.push({ path: m.path, values: { ...(s.metaVals.get(keyOf(m.path)) ?? {}) } });
         else out.missing.push(m.path);
       }
       for (const names of p.inspect ?? []) {
         if (!hashOf(names)) out.inspect.push({ path: names, exists: false });
         else {
           const descendants = [...under(names).map((e) => ({ path: e.path, class: e.class })), ...(s.extra.get(keyOf(names)) ?? [])];
-          out.inspect.push({ path: names, exists: true, descendants, state: s.state.has(keyOf(names)), refs: [] });
+          out.inspect.push({ path: names, exists: true, class: classOf(names), descendants, state: s.state.has(keyOf(names)), refs: [] });
         }
       }
       return out;
@@ -584,15 +644,35 @@ function fakeStudio() {
       const fps = [];
       const built = p.data ? JSON.parse(Buffer.from(p.data, "base64").toString()) : [];
       for (const m of p.models ?? []) {
-        if (m.mode !== "replace") continue;
+        const b = built[m.index - 1];
+        if (m.mode === "props") {
+          if (!hashOf(m.path)) {
+            moved(m.path, "gone");
+            continue;
+          }
+          const vals = s.metaVals.get(keyOf(m.path)) ?? {};
+          const skipped = [];
+          for (const n of [...m.props.map((x) => `p:${x}`), ...m.attrs.map((x) => `a:${x}`)]) {
+            const v = n.startsWith("p:") ? b.node.$properties[n.slice(2)] : b.node.$attributes[n.slice(2)];
+            const want = s.valueOf(v);
+            if (vals[n] === want) continue;
+            if (vals[n] !== (m.expect_values ?? {})[n]) skipped.push(n);
+            else vals[n] = want;
+          }
+          s.metaVals.set(keyOf(m.path), vals);
+          if (skipped.length) moved(m.path, `changed in Studio: ${skipped.join(", ")}`);
+          continue;
+        }
         if ((hashOf(m.path) ?? undefined) !== m.expect_fp) moved(m.path, "changed in Studio");
         else {
-          s.models.set(keyOf(m.path), { path: m.path, class: "Model", fp: `fp-${built[m.index - 1]}`, bytes: "rebuilt" });
-          fps.push({ path: m.path, fp: `fp-${built[m.index - 1]}` });
+          s.models.set(keyOf(m.path), { path: m.path, class: "Model", fp: `fp-${b.file}`, bytes: "rebuilt" });
+          fps.push({ path: m.path, fp: `fp-${b.file}` });
         }
       }
+      for (const r of p.relink ?? []) if (hashOf(r.path) !== r.fp) moved(r.path, "changed before relink");
       for (const d of p.deletes ?? []) {
         if (hashOf(d.path) !== d.expect) moved(d.path, "changed in Studio");
+        else if ((d.expect_desc ?? []).some((e) => e.expect !== undefined && hashOf(e.path) !== e.expect)) moved(d.path, "something in it changed");
         else remove(d.path);
       }
       if (p.record) s.record = { ...p.record, seq: (s.record?.seq ?? 0) + 1, at: Date.now() / 1000 };
@@ -600,10 +680,12 @@ function fakeStudio() {
     }
     throw new Error(`unexpected ${cmd}`);
   };
+  /** The sync_apply payloads sent so far. */
+  s.applies = () => s.calls.filter(([c]) => c === "sync_apply").map(([, p]) => p);
   return s;
 }
 
-const fakeBuild = async (ops) => ({ batches: [{ ops, data: Buffer.from(JSON.stringify(ops.map((o) => o.fileHash ?? null))).toString("base64") }] });
+const fakeBuild = async (ops) => ({ batches: [{ ops, data: Buffer.from(JSON.stringify(ops.map((o) => ({ file: o.fileHash ?? null, node: o.node ?? null })))).toString("base64") }] });
 
 test("pull, commit, merge studio, sync: Studio-only edits are kept, the checkout's are written", async () => {
   const { dir, load, done } = await repoFixture();
@@ -778,6 +860,88 @@ test("the trust walk: a merge resolved with ours and a manifest line without its
   }
 });
 
+test("the trust walk: a merge is trusted only when its file is the clean three-way merge with what pull wrote", async () => {
+  const lines = (edit = {}) => Array.from({ length: 9 }, (_, i) => edit[i + 1] ?? `line${i + 1}`).join("\n") + "\n";
+  const { dir, load, done } = await repoFixture({ "src/Shared/A.luau": lines(), "src/Shared/Lib/B.luau": "return 'b'\n" });
+  const clones = [];
+  try {
+    const proj = { file: join(dir, "default.project.json"), dir };
+    const KA = `script:${label(A)}`;
+    const studio = fakeStudio();
+    studio.script(A, "ModuleScript", lines({ 2: "STUDIO2", 8: "STUDIO8" })); // Studio changed two hunks
+    studio.script(B, "ModuleScript", "return 'b'\n");
+    git(dir, "checkout", "-q", "-b", "studio");
+    await runSyncPull({ project: dir }, { send: studio.send, load });
+    commit(dir, "pull");
+
+    // -X ours where one of Studio's hunks conflicts: the merge keeps STUDIO8 (so the file differs
+    // from the first parent's) but drops STUDIO2.
+    git(dir, "checkout", "-q", "-b", "ours", "main");
+    await writeFile(join(dir, "src/Shared/A.luau"), lines({ 2: "FEATURE2" }));
+    commit(dir, "feature");
+    git(dir, "merge", "-q", "--no-edit", "-X", "ours", "studio");
+    assert.equal(await readFile(join(dir, "src/Shared/A.luau"), "utf8"), lines({ 2: "FEATURE2", 8: "STUDIO8" }));
+    let base = await resolveBase(await gitRepo(dir), proj);
+    assert.deepEqual(base.untrusted, [KA]);
+    let r = await runSync({ project: dir, dry_run: true }, { send: studio.send, load, build: fakeBuild });
+    assert.deepEqual(r.conflicts?.map((c) => [c.path, c.kind]), [[label(A), "no_base"]], "must conflict: Studio's STUDIO2 isn't in the file");
+
+    // The same done as a squash: no second parent to check against, and the file isn't the blob.
+    git(dir, "checkout", "-q", "-b", "squash", "main");
+    await writeFile(join(dir, "src/Shared/A.luau"), lines({ 2: "FEATURE2" }));
+    commit(dir, "feature");
+    git(dir, "merge", "-q", "--squash", "-X", "ours", "studio");
+    commit(dir, "squashed");
+    base = await resolveBase(await gitRepo(dir), proj);
+    assert.deepEqual(base.untrusted, [KA]);
+    r = await runSync({ project: dir, dry_run: true }, { send: studio.send, load, build: fakeBuild });
+    assert.deepEqual(r.conflicts?.map((c) => [c.path, c.kind]), [[label(A), "no_base"]]);
+
+    // A clean merge of a feature that changed another hunk: the file has all of Studio's changes.
+    git(dir, "checkout", "-q", "-b", "clean", "main");
+    await writeFile(join(dir, "src/Shared/A.luau"), lines({ 5: "FEATURE5" }));
+    commit(dir, "feature");
+    git(dir, "merge", "-q", "--no-edit", "studio");
+    base = await resolveBase(await gitRepo(dir), proj);
+    assert.deepEqual([base.untrusted, base.shallow], [[], false]);
+    r = await runSync({ project: dir, dry_run: true }, { send: studio.send, load, build: fakeBuild });
+    assert.deepEqual([r.ok, r.would], [true, { set: [label(A)] }], JSON.stringify(r));
+
+    // A shallow clone of that same branch can't tell: no manifest entry is trusted.
+    const shallowDir = realpathSync.native(await mkdtemp(join(tmpdir(), "sync-shallow-")));
+    clones.push(shallowDir);
+    git(shallowDir, "clone", "-q", "--depth", "1", "--branch", "clean", `file:///${dir.replace(/\\/g, "/")}`, "c");
+    const cloned = join(shallowDir, "c");
+    base = await resolveBase(await gitRepo(cloned), { file: join(cloned, "default.project.json"), dir: cloned });
+    assert.deepEqual([base.shallow, base.untrusted.sort()], [true, [KA, `script:${label(B)}`].sort()]);
+    r = await runSync({ project: cloned, dry_run: true }, { send: studio.send, load: loader(cloned), build: fakeBuild });
+    assert.deepEqual(r.conflicts?.map((c) => [c.path, c.kind]), [[label(A), "no_base"]]);
+    assert.match(r.shallow_clone, /git fetch --unshallow/);
+  } finally {
+    for (const c of clones) await rm(c, { recursive: true, force: true });
+    await done();
+  }
+});
+
+test("each project file has its own manifest: a narrower project never reads another's base", async () => {
+  const { dir, load, done } = await repoFixture();
+  try {
+    assert.equal(manifestName(join(dir, "default.project.json")), MANIFEST);
+    assert.equal(manifestName(join(dir, "scripts.project.json")), ".gaxia-sync.scripts.json");
+    const studio = fakeStudio();
+    studio.script(A, "ModuleScript", "return 'a'\n");
+    studio.script(B, "ModuleScript", "return 'b'\n");
+    await runSyncPull({ project: dir }, { send: studio.send, load });
+    commit(dir, "pull");
+    const K = `script:${label(A)}`;
+    assert.ok((await resolveBase(await gitRepo(dir), { file: join(dir, "default.project.json"), dir })).get(K));
+    const other = await resolveBase(await gitRepo(dir), { file: join(dir, "scripts.project.json"), dir });
+    assert.deepEqual([other.get(K), other.keys()], [undefined, []]);
+  } finally {
+    await done();
+  }
+});
+
 test("the manifest is read at HEAD: an uncommitted one is ignored", async () => {
   const { dir, load, done } = await repoFixture();
   try {
@@ -866,6 +1030,118 @@ test("runSync: what Studio changed during the sync is skipped and never recorded
   }
 });
 
+test("runSync: a create that finds something at its path is skipped, and its meta is never written there", async () => {
+  const N = SH("N");
+  const { dir, load, done } = await repoFixture({ "src/Shared/A.luau": "return 'a'\n", "src/Shared/Lib/B.luau": "return 'b'\n", "src/Shared/N.luau": "return 'n'\n", "src/Shared/N.meta.json": JSON.stringify({ attributes: { Tier: 2 } }) });
+  try {
+    const studio = fakeStudio();
+    studio.script(A, "ModuleScript", "return 'a'\n");
+    studio.script(B, "ModuleScript", "return 'b'\n");
+    // A Folder N someone made, with their attribute, already there at the scan: a conflict.
+    studio.others.set(keyOf(N), { path: N, class: "Folder" });
+    studio.metaVals.set(keyOf(N), { "a:Tier": studio.valueOf(7) });
+    const blocked = await runSync({ project: dir, overwrite_studio: [label(N)] }, { send: studio.send, load, build: fakeBuild });
+    assert.deepEqual(blocked.conflicts?.map((c) => [c.path, c.kind, c.studio]), [[label(N), "occupied_in_studio", "Folder"]]);
+    assert.deepEqual(studio.applies(), []);
+
+    // Made during the sync, after the scan: the create is skipped and the meta isn't sent at all.
+    studio.others.delete(keyOf(N));
+    studio.metaVals.delete(keyOf(N));
+    const send = async (cmd, p) => {
+      if (cmd === "sync_apply" && p.ops?.some((o) => keyOf(o.path) === keyOf(N))) {
+        studio.others.set(keyOf(N), { path: N, class: "Folder" });
+        studio.metaVals.set(keyOf(N), { "a:Tier": studio.valueOf(7) });
+      }
+      return studio.send(cmd, p);
+    };
+    const r = await runSync({ project: dir }, { send, load, build: fakeBuild });
+    assert.equal(r.ok, false);
+    assert.deepEqual(r.changed_during_sync, [`${label(N)}: exists`]);
+    assert.ok(!studio.applies().some((p) => (p.models ?? []).some((m) => keyOf(m.path) === keyOf(N))), "no props write for N");
+    assert.deepEqual(studio.metaVals.get(keyOf(N)), { "a:Tier": studio.valueOf(7) }, "their 7 stays");
+  } finally {
+    await done();
+  }
+});
+
+test("runSync: a fresh meta's own push holds the values Studio reports after the write", async () => {
+  const N = SH("N");
+  const { dir, load, done } = await repoFixture({ "src/Shared/A.luau": "return 'a'\n", "src/Shared/Lib/B.luau": "return 'b'\n", "src/Shared/N.luau": "return 'n'\n", "src/Shared/N.meta.json": JSON.stringify({ attributes: { Speed: 0.5 } }) });
+  try {
+    const studio = fakeStudio();
+    studio.script(A, "ModuleScript", "return 'a'\n");
+    studio.script(B, "ModuleScript", "return 'b'\n");
+    const r = await runSync({ project: dir }, { send: studio.send, load, build: fakeBuild });
+    assert.equal(r.ok, true, JSON.stringify(r));
+    assert.equal(jsonValueHash(0.5, "a"), undefined, "the server can't know a float's hash");
+    const now = studio.metaVals.get(keyOf(N));
+    assert.deepEqual(now, { "a:Speed": studio.valueOf(0.5) });
+    const pushed = JSON.parse(await readFile(join(git(dir, "rev-parse", "--absolute-git-dir"), "gaxia-sync-pushed.json"), "utf8"))["default.project.json"];
+    assert.deepEqual(pushed[`meta:${label(N)}`].value.values, now, "the rescan's values, not the file's");
+  } finally {
+    await done();
+  }
+});
+
+test("runSync: only rebuilds that landed are relinked, each with the fingerprint it was built with", async () => {
+  const P2 = SH("Prop2");
+  const { dir, load, done } = await repoFixture({ "src/Shared/A.luau": "return 'a'\n", "src/Shared/Lib/B.luau": "return 'b'\n", "src/Shared/Prop.rbxm": "v1", "src/Shared/Prop2.rbxm": "w1" });
+  try {
+    const studio = fakeStudio();
+    studio.script(A, "ModuleScript", "return 'a'\n");
+    studio.script(B, "ModuleScript", "return 'b'\n");
+    studio.models.set(keyOf(PROP), { path: PROP, class: "Model", fp: "fp-v1", bytes: "v1" });
+    studio.models.set(keyOf(P2), { path: P2, class: "Model", fp: "fp-w1", bytes: "w1" });
+    await runSyncPull({ project: dir }, { send: studio.send, load });
+    commit(dir, "pull");
+    await writeFile(join(dir, "src/Shared/Prop.rbxm"), "v2");
+    await writeFile(join(dir, "src/Shared/Prop2.rbxm"), "w2");
+    commit(dir, "work");
+    // Someone repoints a reference inside Prop2 while the sync builds.
+    const send = async (cmd, p) => {
+      if (cmd === "sync_apply" && p.models) studio.models.set(keyOf(P2), { path: P2, class: "Model", fp: "fp-edited", bytes: "edited" });
+      return studio.send(cmd, p);
+    };
+    const r = await runSync({ project: dir }, { send, load, build: fakeBuild });
+    assert.deepEqual(r.changed_during_sync, [`${label(P2)}: changed in Studio`]);
+    const relink = studio.applies().find((p) => p.relink)?.relink;
+    assert.deepEqual(relink, [{ path: PROP, fp: `fp-${bytesHash("v2")}` }], "Prop2 is Studio's copy now: not relinked");
+    assert.equal(studio.models.get(keyOf(P2)).fp, "fp-edited");
+    assert.deepEqual(Object.keys(studio.record.built), [label(PROP)]);
+  } finally {
+    await done();
+  }
+});
+
+test("runSync: a nested delete changed in Studio after the scan stops the whole subtree's delete", async () => {
+  const OLD = SH("Old");
+  const KID = SH("Old", "Kid");
+  const { dir, load, done } = await repoFixture({ "src/Shared/A.luau": "return 'a'\n", "src/Shared/Lib/B.luau": "return 'b'\n", "src/Shared/Old/init.server.luau": "print(1)\n", "src/Shared/Old/Kid.luau": "return 1\n" });
+  try {
+    const studio = fakeStudio();
+    studio.script(A, "ModuleScript", "return 'a'\n");
+    studio.script(B, "ModuleScript", "return 'b'\n");
+    studio.script(OLD, "Script", "print(1)\n");
+    studio.script(KID, "ModuleScript", "return 1\n");
+    await runSyncPull({ project: dir }, { send: studio.send, load });
+    commit(dir, "pull");
+    await rm(join(dir, "src/Shared/Old"), { recursive: true });
+    commit(dir, "remove Old");
+    const send = async (cmd, p) => {
+      if (cmd === "sync_apply" && p.deletes?.length) studio.script(KID, "ModuleScript", "return 2 -- edited in Studio\n");
+      return studio.send(cmd, p);
+    };
+    const r = await runSync({ project: dir }, { send, load, build: fakeBuild });
+    const del = studio.applies().find((p) => p.deletes?.length).deletes;
+    assert.deepEqual(del, [{ path: OLD, expect: scriptHash("Script", "print(1)\n"), expect_desc: [{ path: KID, class: "ModuleScript", expect: scriptHash("ModuleScript", "return 1\n") }] }]);
+    assert.deepEqual(r.changed_during_sync, [`${label(OLD)}: something in it changed`]);
+    assert.equal(studio.source(KID), "return 2 -- edited in Studio\n", "the edit stays");
+    assert.ok(studio.source(OLD));
+  } finally {
+    await done();
+  }
+});
+
 // ---------------------------------------------------------------------------
 // Pull
 
@@ -891,6 +1167,59 @@ test("pull refuses uncommitted mapped files unless force, and never overwrites u
     assert.equal(await readFile(join(dir, "src/Shared/Lib/U.luau"), "utf8"), "return 'untracked'\n");
     const manifest = JSON.parse(await readFile(join(dir, MANIFEST), "utf8"));
     assert.ok(!manifest[`script:${label(SH("Lib", "U"))}`], "no entry for what wasn't pulled");
+  } finally {
+    await done();
+  }
+});
+
+test("pull never writes a new file over a file already there, mapped or not, tracked or not", async () => {
+  const N = SH("New");
+  const { dir, done } = await repoFixture();
+  try {
+    // New.luau exists but the project doesn't map it (globIgnorePaths, say).
+    const load = async () => {
+      const l = await loader(dir)();
+      l.map.scripts.delete(keyOf(N));
+      l.map.nodes.delete(keyOf(N));
+      l.map.files.delete(join(dir, "src/Shared/New.luau").toLowerCase());
+      return l;
+    };
+    await writeFile(join(dir, "src/Shared/New.luau"), "return 'mine, untracked'\n");
+    const studio = fakeStudio();
+    studio.script(A, "ModuleScript", "return 'a'\n");
+    studio.script(B, "ModuleScript", "return 'b'\n");
+    studio.script(N, "ModuleScript", "return 'studio'\n");
+    const r = await runSyncPull({ project: dir, force: true }, { send: studio.send, load });
+    assert.equal(r.ok, true, JSON.stringify(r));
+    assert.deepEqual(r.not_pulled.map((n) => [n.path, n.reason]), [[label(N), "untracked_file"]]);
+    assert.equal(await readFile(join(dir, "src/Shared/New.luau"), "utf8"), "return 'mine, untracked'\n");
+    assert.ok(!JSON.parse(await readFile(join(dir, MANIFEST), "utf8"))[`script:${label(N)}`]);
+    await unlink(join(dir, MANIFEST));
+    commit(dir, "tracked now");
+    const tracked = await runSyncPull({ project: dir }, { send: studio.send, load });
+    assert.deepEqual(tracked.not_pulled.map((n) => [n.path, n.reason]), [[label(N), "file_exists"]]);
+    assert.equal(await readFile(join(dir, "src/Shared/New.luau"), "utf8"), "return 'mine, untracked'\n");
+  } finally {
+    await done();
+  }
+});
+
+test("pull: a meta whose instance has an attribute the meta lacks isn't pulled and keeps its old entry", async () => {
+  const { dir, load, done } = await repoFixture({ "src/Shared/A.luau": "return 'a'\n", "src/Shared/Lib/B.luau": "return 'b'\n", "src/Shared/A.meta.json": JSON.stringify({ attributes: { Tier: 2 } }) });
+  try {
+    const studio = fakeStudio();
+    studio.script(A, "ModuleScript", "return 'a'\n");
+    studio.script(B, "ModuleScript", "return 'b'\n");
+    studio.metaVals.set(keyOf(A), { "a:Tier": studio.valueOf(2) });
+    const first = await runSyncPull({ project: dir }, { send: studio.send, load });
+    assert.equal(first.not_pulled, undefined, JSON.stringify(first));
+    const m1 = JSON.parse(await readFile(join(dir, MANIFEST), "utf8"))[`meta:${label(A)}`];
+    assert.deepEqual(m1.values, { "a:Tier": studio.valueOf(2) });
+    commit(dir, "pull");
+    studio.metaVals.set(keyOf(A), { "a:Tier": studio.valueOf(2), "a:Extra": studio.valueOf(1) });
+    const r = await runSyncPull({ project: dir }, { send: studio.send, load });
+    assert.deepEqual(r.not_pulled.map((n) => [n.path, n.reason]), [[label(A), "studio_attributes"]]);
+    assert.deepEqual(JSON.parse(await readFile(join(dir, MANIFEST), "utf8"))[`meta:${label(A)}`], m1);
   } finally {
     await done();
   }
@@ -1030,6 +1359,7 @@ test("runSyncStatus reports the record without a project; failures are never a m
 test("effects: sync_apply writes its paths and the record; deletes are destructive", () => {
   const c = classify("sync_apply", { ops: [{ op: "set", path: RS("A") }], deletes: [{ path: RS("B"), expect: "0123456789abcdef", expect_desc: [] }] });
   assert.equal(c.effect, "write");
+  assert.ok(classify("sync_apply", { relink: [{ path: RS("M"), fp: "f" }] }).paths.includes("ReplicatedStorage.M"), "a relink writes its model");
   assert.ok(c.paths.includes("ReplicatedStorage.A") && c.paths.includes("ReplicatedStorage.B") && c.paths.includes("ServerStorage.__GaxiaSync"));
   assert.equal(c.destructive, true);
   assert.equal(classify("sync_apply", { ops: [{ op: "set", path: RS("A") }], deletes: [] }).destructive, false);

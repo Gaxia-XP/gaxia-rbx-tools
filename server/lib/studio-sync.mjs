@@ -30,6 +30,15 @@ import { basename, dirname, join, posix, relative, resolve, sep as pathSep } fro
 
 export const HOLD_IDLE_SECONDS = 30 * 60;
 export const MANIFEST = ".gaxia-sync.json";
+/**
+ * The manifest of one project file: `.gaxia-sync.json` for default.project.json, else
+ * `.gaxia-sync.<name>.json` for `<name>.project.json`, so a narrower project file in the same folder
+ * never reads another's base (and never deletes what that one maps).
+ */
+export const manifestName = (projectFile) => {
+  const name = basename(projectFile).replace(/\.project\.json$/i, "");
+  return name.toLowerCase() === "default" ? MANIFEST : `.gaxia-sync.${name}.json`;
+};
 const PUSHED_FILE = "gaxia-sync-pushed.json";
 const SCRIPT_CLASSES = new Set(["Script", "LocalScript", "ModuleScript"]);
 // Files whose whole instance (with its children) comes from the file, so it is rebuilt and replaced.
@@ -41,7 +50,7 @@ const MODEL_BYTES_PER_CALL = 2_000_000; // .rbxm bytes per sync_apply call, befo
 const READ_SCRIPTS_PER_CALL = 40; // sync_read: script sources per call
 const DIRTY_LISTED = 20;
 // Conflicts overwrite_studio never resolves: a person moves or removes these in Studio first.
-const UNRESOLVABLE = new Set(["has_studio_children", "has_studio_state", "referenced_from_outside", "duplicate", "unreadable"]);
+const UNRESOLVABLE = new Set(["has_studio_children", "has_studio_state", "referenced_from_outside", "duplicate", "unreadable", "occupied_in_studio"]);
 
 const sep = "\u001f";
 export const keyOf = (names) => names.join(sep);
@@ -391,7 +400,9 @@ export async function planSync(map, scan, { base = NO_BASE, overwrite = [], insp
     else if (!checkoutChanged) kept.push(t === "missing" ? `${label} (deleted in Studio)` : label);
     else clash(m.names, t === "missing" ? "deleted_in_studio" : isValue(t) ? "changed_both" : t, t, F, isValue(t) || t === "missing" ? rebuild : null);
   }
-  // Models the base knows that the checkout no longer maps: deleted under the script rule.
+  // Models the base knows that the checkout no longer maps: deleted under the script rule, so only
+  // where the checkout's files own the children (not a folder it stopped mapping, one that keeps
+  // unknown instances, or a model file's insides).
   for (const k of base.keys()) {
     if (!k.startsWith("model:")) continue;
     const label = k.slice(6);
@@ -400,6 +411,10 @@ export async function planSync(map, scan, { base = NO_BASE, overwrite = [], insp
     if (names.length < 2 || map.nodes.has(keyOf(names))) continue;
     const t = T.model(keyOf(names));
     if (t === "missing") continue;
+    if (!fileOwned(map, names)) {
+      onlyInStudio.push(label);
+      continue;
+    }
     const del = () => delCandidates.push({ path: names, expect: t, kind: "model" });
     if (!isValue(t)) clash(names, t, t, "deleted", null);
     else if (t !== base.get(k).fp) clash(names, "changed_in_studio", t, "deleted", del);
@@ -481,13 +496,22 @@ export async function planSync(map, scan, { base = NO_BASE, overwrite = [], insp
   // Inspect what a write would replace or remove: a script replace keeps the old instance's
   // children (which must not change meanwhile); a rebuild or delete must not leave references
   // from outside pointing at a detached copy; a delete takes only what this rule deletes too.
+  // A script create where the scan found no script: anything else at that path (a Folder, a
+  // Configuration, ...) is someone's Studio work, so the create and its meta must not land on it.
   const replaces = scriptOps.filter((o) => o.op === "replace");
+  const creates = scriptOps.filter((o) => o.op === "create");
   const rebuilds = modelOps.filter((o) => o.mode === "replace" && o.expect_fp !== undefined);
-  const asked = [...replaces.map((o) => o.path), ...rebuilds.map((o) => o.path), ...delCandidates.map((d) => d.path)];
+  const asked = [...replaces.map((o) => o.path), ...creates.map((o) => o.path), ...rebuilds.map((o) => o.path), ...delCandidates.map((d) => d.path)];
   const info = new Map();
   if (asked.length) for (const e of (await inspect(asked)) ?? []) info.set(keyOf(e.path), e);
   const refsOf = (e) => (e?.refs ?? []).map((r) => `${dotted(r.from)}.${r.property} -> ${dotted(r.to)}`);
   const drop = (list, op) => list.splice(list.indexOf(op), 1);
+  for (const op of creates) {
+    const e = info.get(op.key);
+    if (e && e.exists === false) continue;
+    clash(op.path, e?.duplicate ? "duplicate" : "occupied_in_studio", e?.duplicate ? "duplicate" : e?.class ?? "unknown", op.class, null);
+    drop(scriptOps, op);
+  }
   for (const op of replaces) {
     const e = info.get(keyOf(op.path));
     if (e?.duplicate) clash(op.path, "duplicate", "duplicate", op.class, null);
@@ -504,8 +528,10 @@ export async function planSync(map, scan, { base = NO_BASE, overwrite = [], insp
     clash(op.path, e?.duplicate ? "duplicate" : "referenced_from_outside", e?.duplicate ? "duplicate" : refsOf(e), op.fileHash, null);
     drop(modelOps, op);
   }
-  // Deepest first, so a parent knows whether each child is deleted under this rule too.
-  const allowed = new Set();
+  // Deepest first, so a parent knows whether each child is deleted under this rule too. Only the
+  // top of a subtree is sent, so it carries each nested delete's own expectation: the plugin
+  // checks those too before detaching the whole subtree.
+  const allowed = new Map(); // key -> what that delete expects
   const deletes = [];
   for (const d of [...delCandidates].sort((x, y) => y.path.length - x.path.length)) {
     const e = info.get(keyOf(d.path));
@@ -521,8 +547,9 @@ export async function planSync(map, scan, { base = NO_BASE, overwrite = [], insp
       clash(d.path, kind, studio, "deleted", null);
       continue;
     }
-    allowed.add(keyOf(d.path));
-    deletes.push({ path: d.path, expect: d.expect, expect_desc: desc.map((c) => ({ path: c.path, class: c.class })) });
+    allowed.set(keyOf(d.path), d.expect);
+    const expectDesc = desc.map((c) => (allowed.has(keyOf(c.path)) ? { path: c.path, class: c.class, expect: allowed.get(keyOf(c.path)) } : { path: c.path, class: c.class }));
+    deletes.push({ path: d.path, expect: d.expect, expect_desc: expectDesc });
   }
   // Only the top of a deleted subtree is sent: its children go with it.
   const topDeletes = deletes.filter((d) => !d.path.some((_, i) => i > 0 && i < d.path.length && allowed.has(keyOf(d.path.slice(0, i)))));
@@ -728,7 +755,7 @@ const parseManifest = (text) => {
   return v;
 };
 
-const manifestPaths = (repo, proj) => ({ rel: repoRel(repo, join(proj.dir, MANIFEST)), dirRel: repoRel(repo, proj.dir) });
+const manifestPaths = (repo, proj) => ({ rel: repoRel(repo, join(proj.dir, manifestName(proj.file))), dirRel: repoRel(repo, proj.dir) });
 
 /** The manifest committed at HEAD (never the working copy): entries, or null when there is none. */
 async function readHeadManifest(repo, proj) {
@@ -745,10 +772,10 @@ async function readHeadManifest(repo, proj) {
 /**
  * The HEAD manifest entries the files followed. For each key: walk HEAD's first-parent chain to the
  * newest commit C that set it (its entry differs from C^1's, or C is the root); trust it if the
- * file at C is the blob pull wrote, or if C changed the file, or if C is a clean merge of a side
- * that has the entry and the blob and never changed the file since the sides diverged. A merge
- * resolved with ours, a manifest line cherry-picked without its file, or a pull whose files were
- * never committed fail.
+ * file at C is the blob pull wrote, or if C is a merge of a side that has the entry and the blob
+ * and the file at C is git's conflict-free three-way merge with that blob. A merge resolved with
+ * ours (even one that took Studio's clean hunks), a squash or cherry-pick that didn't keep the
+ * blob, a manifest line without its file, or a pull whose files were never committed fail.
  */
 async function trustedKeys(repo, proj, entries) {
   const trusted = new Set();
@@ -795,13 +822,15 @@ async function trustedKeys(repo, proj, entries) {
     const p = posix.join(dirRel, String(entries[k]?.path ?? ""));
     const atC = blobOf.get(`${chain[i]}:${p}`) ?? null;
     const atParent = i + 1 < chain.length ? blobOf.get(`${chain[i + 1]}:${p}`) ?? null : null;
-    if ((atC && atC === entries[k].blob) || atC !== atParent) trusted.add(k);
-    else doubtful.push([k, chain[i], p]);
+    // The file at C is exactly what pull wrote. Merely changing the file proves nothing: a merge
+    // resolved with -X ours takes Studio's clean hunks and drops its conflicting ones.
+    if (atC && atC === entries[k].blob) trusted.add(k);
+    else if (atC && atParent) doubtful.push([k, chain[i], p, atC, atParent]);
   }
-  // A merge that brought the entry in and kept the first parent's file: trusted only when the
-  // other side's file is the blob pull wrote and that side never changed the file since the two
-  // diverged, so the first parent's file is a change made on top of what Studio had (a clean
-  // merge). A merge resolved with ours took a file the other side had changed: untrusted.
+  // A merge C that brought the entry in from its second parent (which has the same entry and the
+  // blob pull wrote): trusted only when the file at C is git's conflict-free three-way merge of
+  // the first parent's file, the merge base's and that blob, so every change Studio made is in it.
+  // A conflict (whatever way it was resolved), or any other file, is untrusted.
   const merges = new Map();
   for (const [, c] of doubtful) {
     if (merges.has(c)) continue;
@@ -812,9 +841,9 @@ async function trustedKeys(repo, proj, entries) {
     merges.set(c, p2.ok && mb.ok ? { p2: p2.stdout.trim(), mb: mb.stdout.trim() } : null);
   }
   const otherSide = new Map();
-  for (const [k, c, p] of doubtful) {
+  for (const [k, c, p, atC, atParent] of doubtful) {
     const m = merges.get(c);
-    if (!m) continue;
+    if (!m) continue; // not a merge: the file at C had to be the blob
     if (!otherSide.has(m.p2)) {
       const [id] = await blobsAt(repo, [`${m.p2}:${rel}`]);
       let parsedP2 = {};
@@ -827,9 +856,43 @@ async function trustedKeys(repo, proj, entries) {
     }
     if (!sameEntry(otherSide.get(m.p2)[k], entries[k])) continue;
     const [atP2, atBase] = await blobsAt(repo, [`${m.p2}:${p}`, `${m.mb}:${p}`]);
-    if (atP2 && atP2 === entries[k].blob && atBase === atP2) trusted.add(k);
+    if (atP2 !== entries[k].blob) continue;
+    if (await cleanMergeIs(repo, atParent, atBase, atP2, atC)) trusted.add(k);
   }
   return trusted;
+}
+
+/** A blob's bytes, or an empty buffer for none. */
+function blobBytes(repo, id) {
+  if (!id) return Promise.resolve(Buffer.alloc(0));
+  return new Promise((done) => {
+    execFile("git", ["cat-file", "blob", id], { cwd: repo.top, encoding: "buffer", maxBuffer: 512 * 1024 * 1024, windowsHide: true, timeout: 60_000 }, (err, stdout) => done(err ? null : stdout));
+  });
+}
+
+/**
+ * True when `git merge-file` merges (ours, base, theirs) without a conflict into exactly the blob
+ * `result` (myers, then histogram as merge-ort uses). Binary files and errors are false.
+ */
+async function cleanMergeIs(repo, ours, base, theirs, result) {
+  const bytes = await Promise.all([blobBytes(repo, ours), blobBytes(repo, base), blobBytes(repo, theirs)]);
+  if (bytes.some((b) => b === null)) return false;
+  const tmp = await mkdtemp(join(tmpdir(), "rmcp-merge-"));
+  try {
+    const names = ["ours", "base", "theirs"].map((n) => join(tmp, n));
+    await Promise.all(names.map((f, i) => writeFile(f, bytes[i])));
+    for (const algo of [[], ["--diff-algorithm=histogram"]]) {
+      const merged = await new Promise((done) => {
+        execFile("git", ["merge-file", "-p", ...algo, ...names], { cwd: repo.top, encoding: "buffer", maxBuffer: 512 * 1024 * 1024, windowsHide: true, timeout: 60_000 }, (err, stdout) => done(err ? null : stdout));
+      });
+      if (merged === null) continue; // a conflict, binary, or an option this git lacks
+      const id = await run("git", ["hash-object", "--no-filters", "--stdin"], repo.top, 60_000, merged);
+      if (id.ok && id.stdout.trim() === result) return true;
+    }
+    return false;
+  } finally {
+    await rm(tmp, { recursive: true, force: true });
+  }
 }
 
 const pushedPath = (repo) => join(repo.gitDir, PUSHED_FILE);
@@ -858,17 +921,23 @@ async function ownPushes(repo, proj, head) {
   return out;
 }
 
-/** B per item: own push, else the trusted HEAD manifest entry, else none. */
+/**
+ * B per item: own push, else the trusted HEAD manifest entry, else none. In a shallow clone the
+ * walk can't see where an entry came from (the boundary would pass for a root), so no manifest
+ * entry is trusted there: `shallow` says to fetch the history.
+ */
 export async function resolveBase(repo, proj) {
   if (!repo?.head) return { ...NO_BASE, untrusted: [] };
   const { entries, error } = await readHeadManifest(repo, proj);
   const head = entries ?? {};
-  const [trusted, own] = await Promise.all([trustedKeys(repo, proj, head), ownPushes(repo, proj, head)]);
+  const shallow = (await run("git", ["rev-parse", "--is-shallow-repository"], repo.top, 15_000)).stdout.trim() !== "false";
+  const [trusted, own] = await Promise.all([shallow ? new Set() : trustedKeys(repo, proj, head), ownPushes(repo, proj, head)]);
   return {
     get: (k) => (own.has(k) ? own.get(k) : trusted.has(k) ? head[k] : undefined),
     keys: () => [...new Set([...own.keys(), ...trusted])],
     head,
     error,
+    shallow,
     untrusted: Object.keys(head).filter((k) => !trusted.has(k) && !own.has(k)),
   };
 }
@@ -887,8 +956,9 @@ async function writePushed(repo, proj, base, values, removed) {
 
 /** An error when the sourcemap maps the manifest (Rojo would build it into the place). */
 function manifestMapped(proj, map) {
-  return map.files.has(lower(join(proj.dir, MANIFEST)))
-    ? `The project maps ${MANIFEST} into the place: add "${MANIFEST}" to globIgnorePaths in ${basename(proj.file)}.`
+  const name = manifestName(proj.file);
+  return map.files.has(lower(join(proj.dir, name)))
+    ? `The project maps ${name} into the place: add "${name}" to globIgnorePaths in ${basename(proj.file)}.`
     : null;
 }
 
@@ -951,7 +1021,8 @@ export async function runSync(a, { send, load = loadMap, build = buildModels }) 
     ...nonEmpty("overwritten", plan.overwritten),
     ...nonEmpty("skipped", plan.skipped),
     ...(plan.unverified.length ? { unverified: plan.unverified, unverified_note: "No base for these models, so they were left as Studio has them. Run script sync_pull on the studio branch (and merge it) to sync them." } : {}),
-    ...(base.error ? { manifest_error: `${MANIFEST} at HEAD isn't valid JSON (${base.error}); it was ignored.` } : {}),
+    ...(base.error ? { manifest_error: `${manifestName(proj.file)} at HEAD isn't valid JSON (${base.error}); it was ignored.` } : {}),
+    ...(base.shallow && Object.keys(base.head ?? {}).length ? { shallow_clone: `This is a shallow clone, so ${manifestName(proj.file)} can't be checked against the history and no item has a base from it: run \`git fetch --unshallow\`, then sync again.` } : {}),
     ...(plan.inlineChanged.length ? { not_synced: `Properties set in the project file changed and aren't synced; set them in Studio: ${plan.inlineChanged.join(", ")}` } : {}),
   };
   if (plan.conflicts.length) {
@@ -1007,8 +1078,12 @@ export async function runSync(a, { send, load = loadMap, build = buildModels }) 
   let stepName = "scripts";
   try {
     for (const ops of chunkOps(plan.scriptOps)) await apply({ ops: ops.map(({ key: _k, ...op }) => op) }, "scripts", { scripts: ops });
-    // A fresh script's meta: what the new instance has is what the write must replace.
-    const fresh = plan.modelOps.filter((o) => o.mode === "props" && o.fresh);
+    // A fresh script's meta: what the new instance has is what the write must replace. Only for
+    // a create that landed: a skipped one (something else is at that path) is someone's work, and
+    // its values must not become the expectation.
+    const created = new Set(done.scripts.filter((o) => o.op === "create" && !failedKeys.has(o.key)).map((o) => o.key));
+    const unsent = new Set(plan.modelOps.filter((o) => o.mode === "props" && o.fresh && !created.has(o.key)));
+    const fresh = plan.modelOps.filter((o) => o.mode === "props" && o.fresh && !unsent.has(o));
     if (fresh.length) {
       stepName = "rescan";
       const r = await send("sync_scan", { metas: fresh.map((o) => ({ path: o.path, props: o.props })) }, 60_000);
@@ -1018,14 +1093,19 @@ export async function runSync(a, { send, load = loadMap, build = buildModels }) 
     }
     stepName = "models";
     for (const b of builtModels.batches) {
+      // Each entry keeps its index in the built batch; the ones not sent are simply left out.
+      const sent = b.ops.map((o, i) => [o, i + 1]).filter(([o]) => !unsent.has(o));
+      if (!sent.length) continue;
       const call = {
-        models: b.ops.map((o, i) => ({ index: i + 1, path: o.path, mode: o.mode, expect_fp: o.expect_fp, expect_values: o.expect_values, props: o.props, attrs: o.attrs, folders: o.folders })),
+        models: sent.map(([o, index]) => ({ index, path: o.path, mode: o.mode, expect_fp: o.expect_fp, expect_values: o.expect_values, props: o.props, attrs: o.attrs, folders: o.folders })),
         data: b.data,
       };
-      await apply(call, "models", { models: b.ops });
+      await apply(call, "models", { models: sent.map(([o]) => o) });
     }
     // References are linked once every rebuilt model is in place; the fingerprints come back after.
-    const rebuilt = plan.modelOps.filter((o) => o.mode === "replace").map((o) => o.path);
+    // Only rebuilds that landed, each while Studio still holds the copy this sync put there (the
+    // fingerprint the models call returned): never a copy Studio kept or changed meanwhile.
+    const rebuilt = done.models.filter((o) => o.mode === "replace" && !failedKeys.has(o.key) && fps.get(o.key)).map((o) => ({ path: o.path, fp: fps.get(o.key) }));
     if (rebuilt.length) {
       stepName = "relink";
       await apply({ relink: rebuilt }, "relink");
@@ -1183,7 +1263,7 @@ export async function runSyncPull(a, { send, load = loadMap }) {
   }
   const legacy = project.emitLegacyScripts !== false;
   const head = await readHeadManifest(repo, proj);
-  if (head.error) return { ok: false, error: `${MANIFEST} at HEAD isn't valid JSON (${head.error}): resolve it (take the studio side) and commit first.` };
+  if (head.error) return { ok: false, error: `${manifestName(proj.file)} at HEAD isn't valid JSON (${head.error}): resolve it (take the studio side) and commit first.` };
   const firstPull = head.entries === null;
   const entries = { ...(head.entries ?? {}) };
   const metas = await loadMetas(map);
@@ -1459,7 +1539,7 @@ export async function runSyncPull(a, { send, load = loadMap }) {
     if (e === null) delete entries[K];
     else entries[K] = e;
   }
-  await writeFile(join(proj.dir, MANIFEST), formatManifest(entries));
+  await writeFile(join(proj.dir, manifestName(proj.file)), formatManifest(entries));
   return {
     ok: true,
     ...checkout,
@@ -1468,8 +1548,8 @@ export async function runSyncPull(a, { send, load = loadMap }) {
     ...nonEmpty("renamed", renamed),
     ...nonEmpty("deleted", deletes.map(relPath)),
     ...nonEmpty("not_pulled", notPulled),
-    manifest: relPath(join(proj.dir, MANIFEST)),
-    next: `Review and commit the files and ${MANIFEST} together, on the studio branch; then \`git merge studio\` in the feature worktree and script sync there. Items in not_pulled kept their old base, so a sync still guards them.`,
+    manifest: relPath(join(proj.dir, manifestName(proj.file))),
+    next: `Review and commit the files and ${manifestName(proj.file)} together, on the studio branch; then \`git merge studio\` in the feature worktree and script sync there. Items in not_pulled kept their old base, so a sync still guards them.`,
   };
 }
 
