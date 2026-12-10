@@ -1,6 +1,6 @@
 -- Fakes for script sync's watch (sync-watch.test.luau): instances with the
--- signals syncWatch connects (fired by hand), tags and descendants, and a
--- ReflectionService that knows a few classes the way Studio reports them.
+-- signals syncWatch connects (fired by hand), tags, descendants, and IsA over
+-- a few real Roblox class chains.
 local function signal(): any
     local s: any = { handlers = {} }
     function s.Connect(self: any, fn: (...any) -> ()): any
@@ -22,7 +22,15 @@ local function signal(): any
     return s
 end
 
-local VALUE_CLASSES = { StringValue = true, ObjectValue = true, IntValue = true }
+local SUPER: { [string]: { string } } = {
+    StringValue = { "ValueBase" },
+    ObjectValue = { "ValueBase" },
+    IntValue = { "ValueBase" },
+    TextLabel = { "GuiLabel", "GuiObject", "GuiBase2d" },
+    Frame = { "GuiObject", "GuiBase2d" },
+    UIListLayout = { "UIGridStyleLayout", "UILayout" },
+    MeshPart = { "TriangleMeshPart", "BasePart" },
+}
 
 local function fakeInstance(className: string, children: { any }?): any
     local inst: any = {
@@ -49,50 +57,8 @@ local function fakeInstance(className: string, children: { any }?): any
         return table.clone(self.tags)
     end
     function inst.IsA(self: any, class: string): boolean
-        return self.ClassName == class or (class == "ValueBase" and VALUE_CLASSES[self.ClassName] == true)
+        return self.ClassName == class or table.find(SUPER[self.ClassName] or {}, class) ~= nil
     end
     return inst
 end
 
--- What ReflectionService:GetPropertiesOfClass returns in Studio: Permits.Write
--- is absent for a property scripts can't set.
-local CAN_WRITE = { Read = "Basic", Write = "Basic" }
-local READ_ONLY = { Read = "Basic" }
-local REFLECTED: { [string]: { any } } = {
-    Sound = {
-        { Name = "IsLoaded", Serialized = false, Permits = READ_ONLY },
-        { Name = "TimeLength", Serialized = false, Permits = READ_ONLY },
-        { Name = "PlaybackLoudness", Serialized = false, Permits = READ_ONLY },
-        { Name = "SoundId", Serialized = false, Permits = CAN_WRITE },
-        { Name = "AudioContent", Serialized = true, Permits = CAN_WRITE },
-        { Name = "Volume", Serialized = true, Permits = CAN_WRITE },
-    },
-    TextLabel = {
-        { Name = "AbsoluteSize", Serialized = false, Permits = READ_ONLY },
-        { Name = "TextBounds", Serialized = false, Permits = READ_ONLY },
-        { Name = "Text", Serialized = true, Permits = CAN_WRITE },
-    },
-    MeshPart = {
-        { Name = "MeshContent", Serialized = true, Permits = READ_ONLY },
-        { Name = "Size", Serialized = false, Permits = CAN_WRITE },
-    },
-    StringValue = {
-        { Name = "Value", Serialized = true, Permits = CAN_WRITE },
-    },
-}
-local reflectionCalls = 0
-local reflectionBroken = false
-local game: any = {
-    GetService = function(_self: any, name: string): any
-        assert(name == "ReflectionService", "unexpected service " .. name)
-        return {
-            GetPropertiesOfClass = function(_rs: any, class: string): { any }
-                reflectionCalls += 1
-                if reflectionBroken then
-                    error("ReflectionService is not available")
-                end
-                return REFLECTED[class] or {}
-            end,
-        }
-    end,
-}

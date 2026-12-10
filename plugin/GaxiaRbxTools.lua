@@ -15559,29 +15559,38 @@ do
         return false
     end
 
-    -- Per class, the properties only the engine sets (ReflectionService: not
-    -- saved and not writable), such as Sound.IsLoaded and TimeLength once the
-    -- audio loads, or a GuiObject's AbsoluteSize and TextBounds after layout.
-    -- No edit can change them and the place's file doesn't hold them, so their
-    -- Changed is not a Studio edit. A property reflection doesn't list counts.
+    -- The properties of `inst` that only the engine ever sets and the place's
+    -- file never holds, such as Sound.IsLoaded and TimeLength once the audio
+    -- loads, or a GuiObject's AbsoluteSize and TextBounds after layout: their
+    -- Changed is not a Studio edit. A fixed list, on purpose: reflection's
+    -- "not saved, not writable" also covers properties a person can set in the
+    -- Properties panel (MeshPart CollisionFidelity, FluidFidelity), so it can't
+    -- tell. Anything not listed counts as an edit (fails closed).
     local syncEngineSet: { [string]: { [string]: boolean } } = {}
-    local function syncEngineProps(class: string): { [string]: boolean }
-        local known = syncEngineSet[class]
+    local function syncEngineProps(inst: Instance): { [string]: boolean }
+        local known = syncEngineSet[inst.ClassName]
         if known then
             return known
         end
+        local list: { [string]: { string } } = {
+            Sound = { "IsLoaded", "TimeLength", "IsPlaying", "IsPaused", "PlaybackLoudness" },
+            GuiBase2d = { "AbsoluteSize", "AbsolutePosition", "AbsoluteRotation" },
+            TextLabel = { "TextBounds", "TextFits", "ContentText" },
+            TextButton = { "TextBounds", "TextFits", "ContentText" },
+            TextBox = { "TextBounds", "TextFits", "ContentText" },
+            UIGridStyleLayout = { "AbsoluteContentSize" },
+            ScrollingFrame = { "AbsoluteCanvasSize", "AbsoluteWindowSize" },
+            Humanoid = { "FloorMaterial" },
+        }
         local made: { [string]: boolean } = {}
-        local ok, props = pcall(function()
-            return (game:GetService("ReflectionService") :: any):GetPropertiesOfClass(class)
-        end)
-        if ok and type(props) == "table" then
-            for _, p in props do
-                if type(p) == "table" and p.Serialized == false and type(p.Permits) == "table" and p.Permits.Write == nil then
-                    made[tostring(p.Name)] = true
+        for class, names in list do
+            if inst:IsA(class) then
+                for _, name in names do
+                    made[name] = true
                 end
             end
         end
-        syncEngineSet[class] = made
+        syncEngineSet[inst.ClassName] = made
         return made
     end
 
@@ -15608,7 +15617,7 @@ do
         table.insert(list, 1, root)
         for _, inst in list do
             -- A value object's Changed passes its new value, not a property name.
-            local engine = if inst:IsA("ValueBase") then {} else syncEngineProps(inst.ClassName)
+            local engine = if inst:IsA("ValueBase") then {} else syncEngineProps(inst)
             table.insert(conns, inst.Changed:Connect(function(prop: any)
                 if not engine[prop] then
                     dirty = true

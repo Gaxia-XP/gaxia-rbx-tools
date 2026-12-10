@@ -1952,6 +1952,9 @@ test("runSync: a rebuild changed right after its write is still relinked against
     const relink = studio.applies().find((p) => p.relink)?.relink;
     assert.deepEqual(relink, [{ path: PROP, fp: "fp-touched", unconfirmed: true }], "its references are still linked");
     assert.deepEqual(Object.keys(studio.record.built ?? {}), [], "never recorded as what the sync wrote");
+    const pushedFile = join(git(dir, "rev-parse", "--absolute-git-dir"), "gaxia-sync-pushed.json");
+    const pushed = existsSync(pushedFile) ? JSON.parse(await readFile(pushedFile, "utf8"))["default.project.json"] ?? {} : {};
+    assert.equal(pushed[`model:${label(PROP)}`], undefined, "nor as this checkout's own push");
   } finally {
     await done();
   }

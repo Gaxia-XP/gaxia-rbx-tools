@@ -1,7 +1,8 @@
 -- Script sync's watch (syncWatch): what counts as a change in Studio while a
--- sync checks or writes a model. A property only the engine sets (not saved,
--- not writable: a Sound's IsLoaded once its audio loads, a label's layout) is
--- not an edit; everything else is. Run with the fakes in sync-watch.mocks.luau.
+-- sync checks or writes a model. A property on syncEngineProps's fixed list
+-- (a Sound's IsLoaded once its audio loads, a label's layout) is not an edit;
+-- everything else is, including properties reflection calls unsaved and
+-- read-only that a person can still set (MeshPart FluidFidelity). Run with the fakes in sync-watch.mocks.luau.
 local passed, failed = 0, 0
 local function check(name, cond, detail)
     if cond then
@@ -33,7 +34,7 @@ do
 end
 
 -- What a person can set counts, saved or not (SoundId is saved as AudioContent).
-for _, case in { { "SoundId", 2 }, { "Volume", 2 }, { "Text", 3 }, { "MeshContent", 4 }, { "Size", 4 } } do
+for _, case in { { "SoundId", 2 }, { "Volume", 2 }, { "Text", 3 }, { "MeshContent", 4 }, { "Size", 4 }, { "FluidFidelity", 4 }, { "CollisionFidelity", 4 }, { "TimePosition", 2 } } do
     local model, sound, label, mesh = juke()
     local inst = ({ model, sound, label, mesh })[case[2]]
     local stop = syncWatch(model)
@@ -41,7 +42,7 @@ for _, case in { { "SoundId", 2 }, { "Volume", 2 }, { "Text", 3 }, { "MeshConten
     check("a change to " .. case[1] .. " counts", stop() == true)
 end
 
--- A property reflection doesn't list counts (Script.Source isn't listed).
+-- A property the list doesn't name counts (Script.Source).
 do
     local script = fakeInstance("Script")
     local model = fakeInstance("Model", { script })
@@ -84,24 +85,17 @@ do
     check("disconnected once stopped", stop() == false)
 end
 
--- Each class is asked about once.
+-- Layout of a list inside a frame is not an edit; the list's padding is.
 do
-    local before = reflectionCalls
-    for _ = 1, 3 do
-        syncWatch(fakeInstance("Folder"))()
-    end
-    check("reflection cached per class", reflectionCalls - before <= 1, reflectionCalls - before)
-end
-
--- Without ReflectionService, every property counts, as before.
-do
-    reflectionBroken = true
-    local sound = fakeInstance("Sound")
-    sound.ClassName = "Sound2"
-    local stop = syncWatch(fakeInstance("Model", { sound }))
-    sound.Changed:Fire("IsLoaded")
-    check("no reflection: every property counts", stop() == true)
-    reflectionBroken = false
+    local layout = fakeInstance("UIListLayout")
+    local frame = fakeInstance("Frame", { layout })
+    local stop = syncWatch(fakeInstance("Model", { frame }))
+    layout.Changed:Fire("AbsoluteContentSize")
+    frame.Changed:Fire("AbsolutePosition")
+    check("layout is not a change", stop() == false)
+    stop = syncWatch(fakeInstance("Model", { frame }))
+    layout.Changed:Fire("Padding")
+    check("a layout's own property counts", stop() == true)
 end
 
 print(`{passed} passed, {failed} failed`)
