@@ -182,13 +182,40 @@ test("cli: a refused export leaves the sheets and manifest alone", opts, () => {
   assert.equal(JSON.parse(readFileSync(manifestPath, "utf8")).assets.CritHit.pages[0].sha256, before);
 });
 
+const runAsync = (args, cwd, onClose) => new Promise((done) => {
+  const child = spawn(process.execPath, [CLI, ...args], { cwd });
+  let stderr = "";
+  child.stderr.on("data", (d) => { stderr += d; });
+  child.on("close", (status) => { onClose?.(); done({ status, stderr }); });
+});
+
+test("cli: a stage command waits for a held stage lock", opts, async () => {
+  // Hold the real stage lock as this (live) test process, as another run would. `find` alone takes about 1 s,
+  // so a CLI that skipped the lock would exit well before the lock is released.
+  const lock = paths.stage + ".lock", HOLD_MS = 3000;
+  assert.ok(!existsSync(lock), "no run holds the stage lock before the test");
+  mkdirSync(lock, { recursive: true });
+  const owner = JSON.stringify({ pid: process.pid, started: Date.now(), command: "test" });
+  writeFileSync(join(lock, "owner.json"), owner);
+  let exited = false;
+  const begin = Date.now();
+  try {
+    const pending = runAsync(["find", "frozen"], tmpGame, () => { exited = true; });
+    await new Promise((done) => setTimeout(done, HOLD_MS));
+    assert.equal(exited, false, "the CLI ran while another run held the stage lock");
+    assert.equal(readFileSync(join(lock, "owner.json"), "utf8"), owner, "the CLI left a live holder's lock alone");
+    rmSync(lock, { recursive: true, force: true });
+    const r = await pending;
+    assert.equal(r.status, 0, r.stderr);
+    assert.ok(Date.now() - begin >= HOLD_MS);
+    assert.ok(!existsSync(lock), "the CLI released the lock it took");
+  } finally {
+    const ours = existsSync(join(lock, "owner.json")) && readFileSync(join(lock, "owner.json"), "utf8") === owner;
+    if (ours) rmSync(lock, { recursive: true, force: true }); // a failed assertion must not leave the lock held
+  }
+});
+
 test("cli: two exports at once take turns on the stage, each with its own custom effect", opts, async () => {
-  const runAsync = (args, cwd) => new Promise((done) => {
-    const child = spawn(process.execPath, [CLI, ...args], { cwd });
-    let stderr = "";
-    child.stderr.on("data", (d) => { stderr += d; });
-    child.on("close", (status) => done({ status, stderr }));
-  });
   const games = ["alpha", "beta"].map((cat) => {
     const game = join(tmpRoot, `game-${cat}`), dir = join(game, "art", "pixel-fx", "effects", cat);
     mkdirSync(dir, { recursive: true });
