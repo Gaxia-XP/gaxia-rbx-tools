@@ -8,6 +8,8 @@ user-invocable: false
 
 A UI is done when it matches an agreed design, reads clearly on every screen from a small phone to a 1080p monitor and a VR headset, and `ui lint` is clean on all of them. Tool mechanics are in the `studio-tools` playbook; this skill is the craft.
 
+**Iron rule: phone first.** More than 90 % of players play on phones (the owner's rule, not a guess to revisit). Design every UI for a landscape phone first (iPhone 13 Pro 844×390, safe area 750×369; the smallest, `phone_small`, 640×360), then let it grow for tablet, desktop and VR. A UI that fails on a phone does not ship: no "fix it later", no exception, however good it looks on a desktop. It fails on a phone when text is under 14 px, a tap target is under 44 px, anything sits outside the safe area or under Roblox's top bar buttons, a control sits on the thumbstick or jump zone during play, text is cut off or overlaps, or content overflows with no visible way to scroll. Check the phone first in every round (mockup, `ui lint`, screenshot) and report the phone result first.
+
 ## 1. Design gate: no invented looks
 
 For pixel / 8-bit / retro / voxel UI, read [style-pixel.md](references/style-pixel.md) for master ramp roles, screen-size art pixels, screen/world-space recipes and explicit Scale/TextScaled exceptions.
@@ -217,6 +219,7 @@ Classic builds also set defaults (explicit props win): no border on any GuiObjec
 
 ## 13. Done checklist
 
+- [ ] Phone first: `phone_small` and `phone` pass every iron-rule check above (text ≥ 14 px, taps ≥ 44 px, all inside the safe area, nothing cut off or overlapping); the report gives the phone result first.
 - [ ] The look traces to an approved reference or user direction (name it in your report).
 - [ ] Every size, color, and font lives in the sheet as rules and tokens; the tree holds only structure (no `rule_blocked`).
 - [ ] Scale everywhere; pixels only in constraints.
