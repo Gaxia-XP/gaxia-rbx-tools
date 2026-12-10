@@ -15559,10 +15559,37 @@ do
         return false
     end
 
+    -- Per class, the properties only the engine sets (ReflectionService: not
+    -- saved and not writable), such as Sound.IsLoaded and TimeLength once the
+    -- audio loads, or a GuiObject's AbsoluteSize and TextBounds after layout.
+    -- No edit can change them and the place's file doesn't hold them, so their
+    -- Changed is not a Studio edit. A property reflection doesn't list counts.
+    local syncEngineSet: { [string]: { [string]: boolean } } = {}
+    local function syncEngineProps(class: string): { [string]: boolean }
+        local known = syncEngineSet[class]
+        if known then
+            return known
+        end
+        local made: { [string]: boolean } = {}
+        local ok, props = pcall(function()
+            return (game:GetService("ReflectionService") :: any):GetPropertiesOfClass(class)
+        end)
+        if ok and type(props) == "table" then
+            for _, p in props do
+                if type(p) == "table" and p.Serialized == false and type(p.Permits) == "table" and p.Permits.Write == nil then
+                    made[tostring(p.Name)] = true
+                end
+            end
+        end
+        syncEngineSet[class] = made
+        return made
+    end
+
     -- Watches `root`'s subtree from now on: a property or attribute of it or a
     -- descendant changing, or a descendant added or taken out. Tags have no
-    -- signal, so they are compared when it stops. The returned function stops
-    -- the watch and says whether anything changed. A check that yields
+    -- signal, so they are compared when it stops. A property only the engine
+    -- sets (syncEngineProps) doesn't count. The returned function stops the
+    -- watch and says whether anything changed. A check that yields
     -- (syncFingerprint) reads the place as it was then: a watch started before
     -- it and read with no yield before the write sees what changed since.
     local function syncWatch(root: Instance): () -> boolean
@@ -15580,7 +15607,13 @@ do
         local list = root:GetDescendants()
         table.insert(list, 1, root)
         for _, inst in list do
-            table.insert(conns, inst.Changed:Connect(mark))
+            -- A value object's Changed passes its new value, not a property name.
+            local engine = if inst:IsA("ValueBase") then {} else syncEngineProps(inst.ClassName)
+            table.insert(conns, inst.Changed:Connect(function(prop: any)
+                if not engine[prop] then
+                    dirty = true
+                end
+            end))
             table.insert(conns, inst.AttributeChanged:Connect(mark))
             tags[inst] = tagsOf(inst)
         end
@@ -15990,12 +16023,15 @@ do
             -- `watch`, started right after this sync's write with no yield between:
             -- a change since then would be in the fingerprint, which then can't
             -- stand for what this sync wrote, so none is returned (the next sync
-            -- finds the model changed in Studio).
+            -- finds the model changed in Studio). What was read goes back as
+            -- `now`: the relink still links a rebuild against it, but never
+            -- records it as written.
             local function noteFp(names: { string }, inst: Instance, watch: (() -> boolean)?)
                 local fp = syncFingerprint(inst)
                 if watch and watch() then
-                    fp = nil
                     table.insert(changed, { path = names, why = "changed in Studio right after this sync wrote it, before its fingerprint was read: the next sync asks about it" })
+                    fps[syncKey(names)] = { path = names, unreadable = true, now = fp }
+                    return
                 end
                 fps[syncKey(names)] = if fp then { path = names, fp = fp } else { path = names, unreadable = true }
             end
@@ -16561,6 +16597,9 @@ do
             -- one pointing at another rebuilt model finds the new copy. Each entry
             -- is {path, fp}: linked only while Studio still holds the copy this
             -- sync built (that fingerprint), never one someone changed meanwhile.
+            -- `unconfirmed`: that fingerprint was read after a change in Studio
+            -- (noteFp's `now`), so the linked copy's fingerprint doesn't go back
+            -- as what this sync wrote.
             if type(payload.relink) == "table" then
                 local refs: SyncLinkState = { links = lockState.links, guard = true }
                 for _, e in payload.relink do
@@ -16581,7 +16620,7 @@ do
                     end
                     local refused: { string } = {}
                     refs.refused = refused
-                    if syncLinkRefs(target, refs) then
+                    if syncLinkRefs(target, refs) and e.unconfirmed ~= true then
                         noteFp(names, target, syncWatch(target))
                     end
                     if #refused > 0 then

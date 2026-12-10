@@ -1926,7 +1926,41 @@ test("plugin: each rebuild is watched from before its check to its swap; one cha
   assert.match(apply.slice(read, swap), /if stale\[r\] then\s+why = "changed in Studio during this sync"/);
   // A fingerprint sent back as what the sync wrote is watched from the write: one changed before it is read isn't sent.
   assert.match(apply, /after\[r\.inst\] = syncWatch\(r\.inst\)/);
-  assert.match(apply, /if watch and watch\(\) then\s+fp = nil/);
+  assert.match(apply, /if watch and watch\(\) then[\s\S]{0,300}fps\[syncKey\(names\)\] = \{ path = names, unreadable = true, now = fp \}\s+return/);
+});
+
+test("runSync: a rebuild changed right after its write is still relinked against the fingerprint read then, never recorded as written", async () => {
+  const { dir, load, done } = await repoFixture({ "src/Shared/A.luau": "return 'a'\n", "src/Shared/Lib/B.luau": "return 'b'\n", "src/Shared/Prop.rbxm": "v1" });
+  try {
+    const studio = fakeStudio();
+    studio.script(A, "ModuleScript", "return 'a'\n");
+    studio.script(B, "ModuleScript", "return 'b'\n");
+    studio.models.set(keyOf(PROP), { path: PROP, class: "Model", fp: "fp-v1", bytes: "v1" });
+    await runSyncPull({ project: dir }, { send: studio.send, load });
+    commit(dir, "pull");
+    await writeFile(join(dir, "src/Shared/Prop.rbxm"), "v2");
+    commit(dir, "work");
+    // As the plugin answers when its post-write watch fired: no fingerprint, the one it read as `now`.
+    const send = async (cmd, p) => {
+      const r = await studio.send(cmd, p);
+      if (cmd !== "sync_apply" || !p.models) return r;
+      studio.models.get(keyOf(PROP)).fp = "fp-touched";
+      return { ...r, fps: [{ path: PROP, unreadable: true, now: "fp-touched" }], changed: [{ path: PROP, why: "changed in Studio right after this sync wrote it" }] };
+    };
+    const r = await runSync({ project: dir }, { send, load, build: fakeBuild });
+    assert.deepEqual(r.changed_during_sync, [`${label(PROP)}: changed in Studio right after this sync wrote it`]);
+    const relink = studio.applies().find((p) => p.relink)?.relink;
+    assert.deepEqual(relink, [{ path: PROP, fp: "fp-touched", unconfirmed: true }], "its references are still linked");
+    assert.deepEqual(Object.keys(studio.record.built ?? {}), [], "never recorded as what the sync wrote");
+  } finally {
+    await done();
+  }
+});
+
+test("plugin: a relink against a fingerprint read after a Studio change sends none back as written", () => {
+  const apply = syncApplySource();
+  const relink = apply.slice(apply.indexOf("if type(payload.relink) == \"table\" then"));
+  assert.match(relink, /if syncLinkRefs\(target, refs\) and e\.unconfirmed ~= true then\s+noteFp\(names, target, syncWatch\(target\)\)/);
 });
 
 test("plugin: a delete re-checks references into it and the watch with nothing yielding before the detach (C4)", () => {

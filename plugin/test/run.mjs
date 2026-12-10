@@ -52,6 +52,16 @@ function grab(name) {
   return line + rest.slice(0, close.index + close[0].length);
 }
 
+// One declaration indented inside a section's `do ... end` block: a `local
+// function` up to its `end` at the same indent, or a one-line `local` value;
+// dedented to column 0.
+function nested(name) {
+  const m = new RegExp(`^( +)local function ${escape(name)}\\b[\\s\\S]*?^\\1end\\n`, "m").exec(src)
+    ?? new RegExp(`^( +)local ${escape(name)}\\b[^\\n]*\\n`, "m").exec(src);
+  if (!m) throw new Error(`${name} not found in the plugin`);
+  return m[0].replace(new RegExp(`^${m[1]}`, "gm"), "");
+}
+
 // One of the mesh tool's ops, MESH_OPS[name], up to its closing `end`.
 function meshOp(name) {
   const op = new RegExp(`^MESH_OPS\\.${name} = function[\\s\\S]*?^end\\n`, "m").exec(src);
@@ -224,6 +234,8 @@ export const chunks = {
     ...["HANDLER_TIMEOUT_S", "WATCHDOG_POLL_S", "executeWithTimeout", "executeCommand", "postResult", "loop", "controlLoop"].map(grab),
     read(join(here, "session.test.luau")),
   ].join("\n"),
+  // script sync's watch: which signals count as a Studio edit, against fake instances and ReflectionService.
+  syncwatch: () => [read(join(here, "sync-watch.mocks.luau")), ...["syncEngineSet", "syncEngineProps", "syncWatch"].map(nested), read(join(here, "sync-watch.test.luau"))].join("\n"),
   // build lint: the scene checks' geometry, plain Luau.
   scene: () => [read(join(here, "mocks.luau")), ...SCENE_HELPERS.map(grab), read(join(here, "scene.test.luau"))].join("\n"),
   // the box a part fills (inspect, align, drop, view framing, mesh conversion): unions lie off their Position.

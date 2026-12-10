@@ -1165,6 +1165,9 @@ export async function runSync(a, { send, load = loadMap, build = buildModels }) 
   const failedKeys = new Set();
   const changed = [];
   const fps = new Map();
+  // A rebuild changed in Studio right after its write: the fingerprint read then. It is never
+  // recorded as written, but the relink still links that copy, while Studio holds it.
+  const seen = new Map();
   const confirmed = new Map(); // meta key -> the value hashes Studio confirmed in the write
   const repointed = new Map();
   const done = { scripts: [], models: [], deletes: [] };
@@ -1188,6 +1191,7 @@ export async function runSync(a, { send, load = loadMap, build = buildModels }) 
     for (const m of r.meta_values ?? []) if (Array.isArray(m?.path)) confirmed.set(keyOf(m.path), m.values && !Array.isArray(m.values) ? m.values : {});
     for (const f of r.fps ?? []) {
       fps.set(keyOf(f.path), f.fp ?? null);
+      if (!f.fp && f.now) seen.set(keyOf(f.path), f.now);
       // A model this call didn't rebuild whose link it re-pointed: its fingerprint before the first re-point.
       if (f.before !== undefined && !repointed.has(keyOf(f.path))) repointed.set(keyOf(f.path), { path: f.path, before: f.before });
     }
@@ -1253,8 +1257,11 @@ export async function runSync(a, { send, load = loadMap, build = buildModels }) 
     }
     // References are linked once every rebuilt model is in place; the fingerprints come back after.
     // Only rebuilds that landed, each while Studio still holds the copy this sync put there (the
-    // fingerprint the models call returned): never a copy Studio kept or changed meanwhile.
-    const rebuilt = done.models.filter((o) => o.mode === "replace" && !failedKeys.has(o.key) && fps.get(o.key)).map((o) => ({ path: o.path, fp: fps.get(o.key) }));
+    // fingerprint the models call returned): never a copy Studio kept or changed meanwhile. One
+    // changed right after its write is linked against the fingerprint read then (`unconfirmed`:
+    // its new fingerprint isn't recorded as written, so the next sync still asks about it).
+    const rebuilt = done.models.filter((o) => o.mode === "replace" && !failedKeys.has(o.key) && (fps.get(o.key) || seen.get(o.key)))
+      .map((o) => (fps.get(o.key) ? { path: o.path, fp: fps.get(o.key) } : { path: o.path, fp: seen.get(o.key), unconfirmed: true }));
     if (rebuilt.length) {
       stepName = "relink";
       await apply({ relink: rebuilt }, "relink");
