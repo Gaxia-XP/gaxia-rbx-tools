@@ -15603,8 +15603,17 @@ do
     -- arrives as the attribute Rojo_Target_<Property> = <id>, and the place
     -- marks its instances with Rojo_Id. Sets those properties, as `rojo serve`
     -- would have, and says whether any changed. `index` is built once per
-    -- call, on first need.
-    local function syncLinkRefs(root: Instance, state: { index: { [string]: Instance }? }): boolean
+    -- call, on first need. A models call records in `links` what each such
+    -- property holds once it is done (false for nil); the relink (`guard`)
+    -- sets a property only while it still holds that, and lists the others
+    -- in `refused`: a reference someone set since is never overwritten.
+    type SyncLinkState = {
+        index: { [string]: Instance }?,
+        links: { [Instance]: { [string]: any } }?,
+        guard: boolean?,
+        refused: { string }?,
+    }
+    local function syncLinkRefs(root: Instance, state: SyncLinkState): boolean
         local changed = false
         local function link(inst: Instance)
             for name, id in inst:GetAttributes() do
@@ -15622,15 +15631,28 @@ do
                     state.index = index
                 end
                 local target = (state.index :: { [string]: Instance })[id]
-                if target then
-                    pcall(function()
-                        local prop = string.sub(name, 13)
-                        if (inst :: any)[prop] ~= target then
-                            (inst :: any)[prop] = target
-                            changed = true
+                local prop = string.sub(name, 13)
+                local links = state.links
+                pcall(function()
+                    local now = (inst :: any)[prop]
+                    if target and now ~= target then
+                        if state.guard then
+                            local held = if links and links[inst] then links[inst][prop] else nil
+                            if held == nil or held ~= (if now == nil then false else now) then
+                                table.insert(state.refused :: { string }, syncLabel(syncNames(inst)) .. "." .. prop)
+                                return
+                            end
                         end
-                    end)
-                end
+                        (inst :: any)[prop] = target
+                        now = target
+                        changed = true
+                    end
+                    if links and not state.guard then
+                        local held = links[inst] or {}
+                        held[prop] = if now == nil then false else now
+                        links[inst] = held
+                    end
+                end)
             end
         end
         link(root)
@@ -15763,11 +15785,19 @@ do
     end
 
     -- Script sources and serialised models (base64 .rbxm, with their
-    -- fingerprint) for `sync_pull`. The server keeps each call small enough
-    -- for one poll.
+    -- fingerprint) for `sync_pull`. The server sends a few paths per call;
+    -- once the sources pass `max_chars` (the first is always answered), the
+    -- rest come back in `deferred` for the server to ask for again.
     handlers.sync_read = function(payload)
+        local budget = if type(payload.max_chars) == "number" then payload.max_chars else 600000
+        local used = 0
         local scripts: { any } = {}
+        local deferred: { any } = {}
         for _, names in payload.scripts or {} do
+            if #deferred > 0 then
+                table.insert(deferred, names)
+                continue
+            end
             local inst, why = syncFind(names, #names)
             if why == "duplicate" then
                 table.insert(scripts, { path = names, duplicate = true })
@@ -15776,7 +15806,10 @@ do
             else
                 local found = inst :: Instance
                 local source = if found:IsA("LuaSourceContainer") then readScriptSource(found) else nil
-                if source then
+                if source and #scripts > 0 and used + #source > budget then
+                    table.insert(deferred, names)
+                elseif source then
+                    used += #source
                     table.insert(scripts, { path = names, class = found.ClassName, source = source })
                 else
                     table.insert(scripts, { path = names, class = found.ClassName, unreadable = true })
@@ -15800,7 +15833,7 @@ do
                 end
             end
         end
-        return { ok = true, scripts = scripts, models = models }
+        return { ok = true, scripts = scripts, models = models, deferred = if #deferred > 0 then deferred else nil }
     end
 
     -- One sync at a time: its first call takes the lock with its token (if the
@@ -15808,7 +15841,8 @@ do
     -- token, and the call that writes the record lets go. A sync that never
     -- finishes loses the lock after SYNC_LOCK_SECONDS.
     local SYNC_LOCK_SECONDS = 300
-    local syncLock: { token: string, at: number }? = nil
+    -- `links` is what syncLinkRefs recorded in this sync's models calls.
+    local syncLock: { token: string, at: number, links: { [Instance]: { [string]: any } }? }? = nil
 
     -- Each item carries what the server expects Studio to still hold (a script
     -- hash, a fingerprint, value hashes, a descendant list), checked right
@@ -15830,7 +15864,9 @@ do
             return { error = "SYNC_RACE: another sync took this Studio in the middle of this one. Sync again; the place may hold parts of both until then." }
         end
         syncLock = lock
-        ;(lock :: { token: string, at: number }).at = os.clock()
+        local lockState = lock :: { token: string, at: number, links: { [Instance]: { [string]: any } }? }
+        lockState.at = os.clock()
+        lockState.links = lockState.links or {}
         local deadline = os.clock() + 100
         return withRecording(payload.label or "Sync", function()
             local failed = {}
@@ -15849,6 +15885,33 @@ do
             local function noteFp(names: { string }, inst: Instance)
                 local fp = syncFingerprint(inst)
                 fps[syncKey(names)] = if fp then { path = names, fp = fp } else { path = names, unreadable = true }
+            end
+            -- References from outside into what this call replaces or rebuilds,
+            -- found again now (one pass over the place for the whole call): the
+            -- write would leave them pointing at the detached copy. An instance
+            -- the pass didn't cover reads as changed.
+            local outsideRoots: { Instance } = {}
+            for _, op in payload.ops or {} do
+                local inst = if op.op == "replace" and type(op.path) == "table" then syncFind(op.path, #op.path) else nil
+                if inst then
+                    table.insert(outsideRoots, inst)
+                end
+            end
+            for _, m in (if type(payload.data) == "string" then payload.models or {} else {}) :: { any } do
+                local inst = if m.mode == "replace" and m.expect_fp ~= nil and type(m.path) == "table" then syncFind(m.path, #m.path) else nil
+                if inst then
+                    table.insert(outsideRoots, inst)
+                end
+            end
+            local outside = if #outsideRoots > 0 then syncOutsideRefs(outsideRoots) else {}
+            -- Why `inst` can't be replaced now, or nil when nothing outside points into it.
+            local function pointedAt(inst: Instance): string?
+                local list = outside[inst]
+                if not list then
+                    return "changed in Studio"
+                end
+                local first = list[1]
+                return if first then `referenced from outside now: {syncLabel(first.from)}.{first.property}` else nil
             end
 
             for _, op in payload.ops or {} do
@@ -15904,17 +15967,53 @@ do
                         moved(names, "its children changed in Studio")
                         return true
                     end
-                    local made = Instance.new(op.class) :: any
-                    made.Name = names[#names]
-                    made.Source = op.source
-                    syncCarry(target, made)
-                    local parent = target.Parent
-                    for _, child in target:GetChildren() do
-                        child.Parent = made
+                    local refused = pointedAt(target)
+                    if refused then
+                        moved(names, refused)
+                        return true
                     end
-                    syncDetach(target)
-                    made.Parent = parent
-                    return true
+                    -- All or nothing: if any step throws, the children go back to
+                    -- the old script, which goes back in place, and the new one is
+                    -- removed, so Studio is left as it was.
+                    local parent = target.Parent
+                    local made: any = nil
+                    local carried: { Instance } = {}
+                    local okSwap, swapErr = pcall(function()
+                        made = Instance.new(op.class)
+                        made.Name = names[#names]
+                        made.Source = op.source
+                        syncCarry(target, made)
+                        for _, child in target:GetChildren() do
+                            child.Parent = made
+                            table.insert(carried, child)
+                        end
+                        syncDetach(target)
+                        made.Parent = parent
+                    end)
+                    if okSwap then
+                        return true
+                    end
+                    for _, child in carried do
+                        pcall(function()
+                            child.Parent = target
+                        end)
+                    end
+                    pcall(function()
+                        target.Parent = parent
+                    end)
+                    local stranded = made and #(made :: Instance):GetChildren() > 0
+                    if made and stranded then
+                        -- A child that couldn't go back stays in the place, under the
+                        -- new script beside the old one, rather than vanish with it.
+                        pcall(function()
+                            made.Parent = parent
+                        end)
+                    elseif made then
+                        pcall(function()
+                            made:Destroy()
+                        end)
+                    end
+                    error(`replace failed and was undone{if stranded then " (some children are under a second copy beside it)" else ""}: {tostring(swapErr)}`, 0)
                 end)
                 if not ok then
                     fail(names, err)
@@ -16012,6 +16111,11 @@ do
                                 moved(names, "its children changed in Studio")
                                 return true
                             end
+                            local refused = pointedAt(current :: Instance)
+                            if refused then
+                                moved(names, refused)
+                                return true
+                            end
                         end
                         local parent = if current then current.Parent else syncFind(names, #names - 1, m.folders)
                         assert(parent, "its parent is missing and isn't a plain folder")
@@ -16029,8 +16133,8 @@ do
                 end
                 batch:Destroy()
                 -- References between this call's models, then their fingerprints as
-                -- they now stand.
-                local refs = {}
+                -- they now stand. What each reference holds now is kept for the relink.
+                local refs: SyncLinkState = { links = lockState.links }
                 for _, r in rebuilt do
                     syncLinkRefs(r.inst, refs)
                 end
@@ -16102,7 +16206,7 @@ do
             -- is {path, fp}: linked only while Studio still holds the copy this
             -- sync built (that fingerprint), never one someone changed meanwhile.
             if type(payload.relink) == "table" then
-                local refs = {}
+                local refs: SyncLinkState = { links = lockState.links, guard = true }
                 for _, e in payload.relink do
                     local names = if type(e) == "table" then e.path else nil
                     if type(names) ~= "table" then
@@ -16111,8 +16215,15 @@ do
                     local target = syncFind(names, #names)
                     if not target or e.fp == nil or syncFingerprint(target) ~= e.fp then
                         moved(names, "changed in Studio before its references were linked")
-                    elseif syncLinkRefs(target, refs) then
+                        continue
+                    end
+                    local refused: { string } = {}
+                    refs.refused = refused
+                    if syncLinkRefs(target, refs) then
                         noteFp(names, target)
+                    end
+                    if #refused > 0 then
+                        moved(names, "references set in Studio since the rebuild were left as they are: " .. table.concat(refused, ", "))
                     end
                 end
             end

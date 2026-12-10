@@ -254,3 +254,23 @@ Run the plugin checks in CLAUDE.md.
 - Instances no file maps (loose parts in Workspace): untouched as today, and not versioned.
 - Automatic git operations: the tool writes files, and the agent or person commits and merges.
 - Several Studio windows syncing one Team Create place at the same moment. Each Studio has its own lock; the docs say to take turns.
+
+## 10. Changes made during the build
+
+What the code does differently from sections 2-9:
+
+- **One manifest per project file.** `default.project.json` uses `.gaxia-sync.json`; any other `<name>.project.json` uses `.gaxia-sync.<name>.json`, so a narrower project in the same folder never reads another's base.
+- **The trust walk** (section 9, step 2) no longer trusts an entry just because the file changed in C. An entry is trusted when the file at C is the blob pull wrote, or when C is a merge whose second parent has the same entry and that blob, and the file at C is exactly `git merge-file`'s conflict-free merge of the first parent's file, the merge base's and that blob. The merge is tried with myers, then histogram, because `git merge` (merge-ort) uses histogram. A file missing at C is never trusted.
+- **Squash and cherry-pick.** Without a second parent, the file at C must be the blob. A squash or cherry-pick that changed the file is untrusted.
+- **Shallow clones.** The walk can't tell where an entry came from, so no manifest entry is trusted. The sync says `shallow_clone` and asks for `git fetch --unshallow`.
+- **`occupied_in_studio`.** A script create where Studio has another instance at that path (a Folder, say) is this conflict. `overwrite_studio` can't clear it, nor `duplicate`, `unreadable`, `has_studio_children`, `has_studio_state` or `referenced_from_outside`.
+- **Seen paths.** Every key in the HEAD manifest, trusted or not, counts as seen. A path Studio lacks that the manifest knows is `deleted_in_studio`, never re-created.
+- **Inspect answers.** A replace, rebuild or delete whose inspect entry is missing, or lacks its refs, descendants or state, is the conflict `unreadable`.
+- **Relink.** Each relink entry is `{path, fp}` and runs only while Studio still holds that fingerprint. It sets a reference only while the reference still holds what the models call left in it. The plugin keeps that with the sync's lock, and reports any other reference instead of overwriting it.
+- **Nested deletes.** Only the top of a deleted subtree is sent. Its `expect_desc` carries each nested delete's own `expect`, and the plugin checks them all before detaching anything.
+- **`.meta.json` values the server can't hash.** Enums, vectors, colours and non-integer numbers can't be hashed from the file. A meta that lists one never gets a manifest entry from pull (`meta_changed`), so without an own push it conflicts as `no_base`.
+- **Apply-time reference check.** Before a model rebuild or a script replace, `sync_apply` lists references into it from outside again, once per call for all its roots. A hit skips the op as changed.
+- **Script replace is all or nothing.** If any step throws, the children go back to the old script, which goes back in place, and the new one is removed. The op is reported as failed.
+- **Pull reads.** `sync_read` stops adding sources once its answer passes the call's size budget and returns the rest as `deferred`; the server asks for them again. A script whose class changed between the scan and the read goes to `not_pulled` as `changed_during_pull`, and its file and entry stay as they were.
+- **Pull `force`** only skips the uncommitted-files refusal. A file that changed since the last pull is still left alone (except on a first pull), and untracked files are never written over.
+- **`overwrite_studio`** is refused on `sync_pull`, `sync_status` and `sync_release`.

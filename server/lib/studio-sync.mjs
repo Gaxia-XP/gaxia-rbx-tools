@@ -294,7 +294,10 @@ export async function planSync(map, scan, { base = NO_BASE, overwrite = [], insp
   const record = scan.record ?? null;
   const over = new Set(overwrite);
   const built = record?.built ?? {};
-  const seen = new Set([...(record?.seen ?? []), ...Object.keys(built)]);
+  // Paths sync or pull ever saw in Studio. Every key of the HEAD manifest counts, trusted or not:
+  // pull wrote it because Studio had it, so Studio lacking it now means someone deleted it there.
+  const fromHead = Object.keys(base.head ?? {}).map((k) => k.slice(k.indexOf(":") + 1));
+  const seen = new Set([...(record?.seen ?? []), ...Object.keys(built), ...fromHead]);
   const T = readScan(scan);
   const scriptOps = [];
   const modelOps = [];
@@ -504,7 +507,10 @@ export async function planSync(map, scan, { base = NO_BASE, overwrite = [], insp
   const asked = [...replaces.map((o) => o.path), ...creates.map((o) => o.path), ...rebuilds.map((o) => o.path), ...delCandidates.map((d) => d.path)];
   const info = new Map();
   if (asked.length) for (const e of (await inspect(asked)) ?? []) info.set(keyOf(e.path), e);
-  const refsOf = (e) => (e?.refs ?? []).map((r) => `${dotted(r.from)}.${r.property} -> ${dotted(r.to)}`);
+  // An entry Studio answered in full: a missing entry, or one without its refs, descendants or
+  // state says nothing about what a write would replace, so it is a conflict (unreadable), never a go.
+  const readable = (e) => Boolean(e && e.exists === true && !e.duplicate && Array.isArray(e.refs) && Array.isArray(e.descendants) && typeof e.state === "boolean");
+  const refsOf = (e) => e.refs.map((r) => `${dotted(r.from)}.${r.property} -> ${dotted(r.to)}`);
   const drop = (list, op) => list.splice(list.indexOf(op), 1);
   for (const op of creates) {
     const e = info.get(op.key);
@@ -515,17 +521,20 @@ export async function planSync(map, scan, { base = NO_BASE, overwrite = [], insp
   for (const op of replaces) {
     const e = info.get(keyOf(op.path));
     if (e?.duplicate) clash(op.path, "duplicate", "duplicate", op.class, null);
+    else if (!readable(e)) clash(op.path, "unreadable", "unreadable", op.class, null);
     else if (refsOf(e).length) clash(op.path, "referenced_from_outside", refsOf(e), op.class, null);
     else {
-      op.expect_desc = (e?.descendants ?? []).map((d) => ({ path: d.path, class: d.class }));
+      op.expect_desc = e.descendants.map((d) => ({ path: d.path, class: d.class }));
       continue;
     }
     drop(scriptOps, op);
   }
   for (const op of rebuilds) {
     const e = info.get(keyOf(op.path));
-    if (!refsOf(e).length && !e?.duplicate) continue;
-    clash(op.path, e?.duplicate ? "duplicate" : "referenced_from_outside", e?.duplicate ? "duplicate" : refsOf(e), op.fileHash, null);
+    if (e?.duplicate) clash(op.path, "duplicate", "duplicate", op.fileHash, null);
+    else if (!readable(e)) clash(op.path, "unreadable", "unreadable", op.fileHash, null);
+    else if (refsOf(e).length) clash(op.path, "referenced_from_outside", refsOf(e), op.fileHash, null);
+    else continue;
     drop(modelOps, op);
   }
   // Deepest first, so a parent knows whether each child is deleted under this rule too. Only the
@@ -535,20 +544,20 @@ export async function planSync(map, scan, { base = NO_BASE, overwrite = [], insp
   const deletes = [];
   for (const d of [...delCandidates].sort((x, y) => y.path.length - x.path.length)) {
     const e = info.get(keyOf(d.path));
-    if (!e || e.exists === false) continue; // gone already
-    const desc = e.descendants ?? [];
+    if (e?.exists === false) continue; // gone already: nothing of anyone's is lost
     let kind = null;
     let studio = d.expect;
-    if (e.duplicate) kind = "duplicate";
+    if (e?.duplicate) kind = "duplicate";
+    else if (!readable(e)) [kind, studio] = ["unreadable", "unreadable"];
     else if (refsOf(e).length) [kind, studio] = ["referenced_from_outside", refsOf(e)];
-    else if (d.kind === "script" && desc.some((c) => !allowed.has(keyOf(c.path)))) [kind, studio] = ["has_studio_children", desc.filter((c) => !allowed.has(keyOf(c.path))).map((c) => dotted(c.path))];
+    else if (d.kind === "script" && e.descendants.some((c) => !allowed.has(keyOf(c.path)))) [kind, studio] = ["has_studio_children", e.descendants.filter((c) => !allowed.has(keyOf(c.path))).map((c) => dotted(c.path))];
     else if (d.kind === "script" && e.state) kind = "has_studio_state";
     if (kind) {
       clash(d.path, kind, studio, "deleted", null);
       continue;
     }
     allowed.set(keyOf(d.path), d.expect);
-    const expectDesc = desc.map((c) => (allowed.has(keyOf(c.path)) ? { path: c.path, class: c.class, expect: allowed.get(keyOf(c.path)) } : { path: c.path, class: c.class }));
+    const expectDesc = e.descendants.map((c) => (allowed.has(keyOf(c.path)) ? { path: c.path, class: c.class, expect: allowed.get(keyOf(c.path)) } : { path: c.path, class: c.class }));
     deletes.push({ path: d.path, expect: d.expect, expect_desc: expectDesc });
   }
   // Only the top of a deleted subtree is sent: its children go with it.
@@ -823,9 +832,11 @@ async function trustedKeys(repo, proj, entries) {
     const atC = blobOf.get(`${chain[i]}:${p}`) ?? null;
     const atParent = i + 1 < chain.length ? blobOf.get(`${chain[i + 1]}:${p}`) ?? null : null;
     // The file at C is exactly what pull wrote. Merely changing the file proves nothing: a merge
-    // resolved with -X ours takes Studio's clean hunks and drops its conflicting ones.
-    if (atC && atC === entries[k].blob) trusted.add(k);
-    else if (atC && atParent) doubtful.push([k, chain[i], p, atC, atParent]);
+    // resolved with -X ours takes Studio's clean hunks and drops its conflicting ones, and a file
+    // deleted with the entry's commit (no file at C) follows nothing.
+    if (!atC || typeof entries[k]?.blob !== "string") continue;
+    if (atC === entries[k].blob) trusted.add(k);
+    else if (atParent) doubtful.push([k, chain[i], p, atC, atParent]);
   }
   // A merge C that brought the entry in from its second parent (which has the same entry and the
   // blob pull wrote): trusted only when the file at C is git's conflict-free three-way merge of
@@ -1032,7 +1043,7 @@ export async function runSync(a, { send, load = loadMap, build = buildModels }) 
       ...(a.dry_run === true ? { dry_run: true } : {}),
       error: `${plan.conflicts.length} item(s) changed in Studio and in this checkout, or can't be checked. Nothing was changed.`,
       conflicts: plan.conflicts,
-      fix: "Bring Studio's work in: script sync_pull project=<the studio branch's worktree>, commit there (the files and .gaxia-sync.json together), `git merge studio` here, then sync again. overwrite_studio: [paths] takes this checkout's version for those paths: only with the user's OK. has_studio_children, has_studio_state and referenced_from_outside need a person to move or remove those in Studio first.",
+      fix: `Bring Studio's work in: script sync_pull project=<the studio branch's worktree>, commit there (the files and ${manifestName(proj.file)} together), \`git merge studio\` here, then sync again. overwrite_studio: [paths] takes this checkout's version for those paths: only with the user's OK. ${[...UNRESOLVABLE].join(", ")} can't be overwritten: a person fixes those in Studio first.`,
       ...checkout,
       ...report,
     };
@@ -1250,7 +1261,7 @@ export async function runSyncPull(a, { send, load = loadMap }) {
     return {
       ok: false,
       code: "SYNC_PULL_DIRTY",
-      error: `${dirty.length} mapped file(s) have uncommitted changes. Nothing was written. Commit or stash them first (pull is meant for the studio branch's worktree); force: true overwrites them, only with the user's OK.`,
+      error: `${dirty.length} mapped file(s) have uncommitted changes. Nothing was written. Commit or stash them first (pull is meant for the studio branch's worktree). force: true pulls anyway, only with the user's OK: a file that differs from its last pull still isn't overwritten (not_pulled), except on a first pull.`,
       uncommitted_files: dirty.slice(0, DIRTY_LISTED),
     };
   }
@@ -1288,7 +1299,6 @@ export async function runSyncPull(a, { send, load = loadMap }) {
   // A file pull may rewrite or delete: unchanged since the last pull (or the first pull's mirror).
   const clean = (file, entry) => firstPull || (entry && blobOf.get(file) === entry.blob);
   const why = (entry, t) => (!entry && t === "missing" ? "not_in_studio_yet" : "changed_in_checkout");
-  const takenNames = new Set([...mappedFiles].map(lower));
 
   for (const [key, w] of map.scripts) {
     const label = dotted(w.names);
@@ -1332,7 +1342,7 @@ export async function runSyncPull(a, { send, load = loadMap }) {
         continue;
       }
     }
-    reads.push({ names: w.names, kind: "script", file: target, like: w.file, from: target === w.file ? null : w.file, K });
+    reads.push({ names: w.names, kind: "script", cls: studioClass, file: target, like: w.file, from: target === w.file ? null : w.file, K });
   }
 
   // Studio-only scripts in file-owned folders become files where a directory can be worked out.
@@ -1387,7 +1397,7 @@ export async function runSyncPull(a, { send, load = loadMap }) {
       continue;
     }
     if (hasChildren) dirOf.set(key, join(parent, name));
-    reads.push({ names: s.path, kind: "script", file, like: null, from: null, K });
+    reads.push({ names: s.path, kind: "script", cls: s.class, file, like: null, from: null, K });
   }
 
   // Models: .rbxm files are rewritten; other formats only adopt exact evidence (`built`).
@@ -1483,22 +1493,36 @@ export async function runSyncPull(a, { send, load = loadMap }) {
     };
   }
 
-  // Read what Studio has, in batches one poll can carry.
-  const scriptReads = reads.filter((r) => r.kind === "script");
+  // Read what Studio has, in batches one poll can carry: at most READ_SCRIPTS_PER_CALL scripts,
+  // and the plugin stops adding sources once its answer passes OPS_CHARS_PER_CALL, listing the
+  // rest as `deferred`; those go first in the next call. A script the answer doesn't mention at
+  // all is reported (unreadable), never dropped.
+  const scriptQueue = reads.filter((r) => r.kind === "script");
   const modelReads = reads.filter((r) => r.kind === "model");
-  const calls = [];
-  for (let i = 0; i < scriptReads.length; i += READ_SCRIPTS_PER_CALL) calls.push({ scripts: scriptReads.slice(i, i + READ_SCRIPTS_PER_CALL), models: [] });
-  for (const r of modelReads) calls.push({ scripts: [], models: [r] });
-  for (const c of calls) {
-    const r = await send("sync_read", { scripts: c.scripts.map((x) => x.names), models: c.models.map((x) => x.names) }, 120_000);
+  const byKey = (list) => new Map((list ?? []).map((e) => [keyOf(e.path), e]));
+  while (scriptQueue.length || modelReads.length) {
+    const c = scriptQueue.length ? { scripts: scriptQueue.splice(0, READ_SCRIPTS_PER_CALL), models: [] } : { scripts: [], models: [modelReads.shift()] };
+    const r = await send("sync_read", { scripts: c.scripts.map((x) => x.names), models: c.models.map((x) => x.names), max_chars: OPS_CHARS_PER_CALL }, 120_000);
     if (!r || r.error) return { ok: false, step: "read", ...r, note: "Nothing was written." };
-    const byKey = (list) => new Map((list ?? []).map((e) => [keyOf(e.path), e]));
     const gotScripts = byKey(r.scripts);
     const gotModels = byKey(r.models);
+    const deferred = new Set((r.deferred ?? []).map(keyOf));
+    // The plugin always answers the first script: a call that answers none can't make progress,
+    // so its scripts are reported below instead of asked for again.
+    const later = c.scripts.filter((w) => deferred.has(keyOf(w.names)) && !gotScripts.has(keyOf(w.names)));
+    const progress = later.length < c.scripts.length;
+    if (progress) scriptQueue.unshift(...later);
     for (const want of c.scripts) {
+      if (progress && later.includes(want)) continue;
       const e = gotScripts.get(keyOf(want.names));
       if (!e || e.missing || e.duplicate || e.unreadable || typeof e.source !== "string") {
         np(want.names, e?.duplicate ? "duplicate" : e?.missing ? "changed_during_pull" : "unreadable", want.file);
+        continue;
+      }
+      // The file's name (its suffix) was worked out from the class the scan saw: a script whose
+      // class changed since then keeps its old file and entry.
+      if (e.class !== want.cls) {
+        np(want.names, "changed_during_pull", want.file);
         continue;
       }
       const like = want.like ? await readFile(want.like, "utf8") : null;

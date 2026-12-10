@@ -363,6 +363,9 @@ function script(a) {
         if (a[k] !== undefined && flag(a[k]) === null) return { kind: "error", error: `script ${a.action}: ${k} must be true or false.` };
       }
       const over = a.overwrite_studio;
+      if (over !== undefined && a.action !== "sync") {
+        return { kind: "error", error: `script ${a.action}: overwrite_studio is only for script sync (it never applies to ${a.action}); leave it out.` };
+      }
       if (over !== undefined && !(Array.isArray(over) && over.every((p) => typeof p === "string" && p.trim()))) {
         return { kind: "error", error: "script sync: overwrite_studio must be a list of instance paths (as the conflicts list them), approved by the user." };
       }
