@@ -1,0 +1,256 @@
+# script sync that never loses Studio work (design)
+
+Date: 2026-12-10 · Branch: `feat/sync-studio-safe` (from `origin/main` 89070ca) · Status: approach approved by the owner on 2026-12-10 ("เอาแบบไหนก็ได้ที่ไม่ทำให้งานที่ dev อีกคนแก้หาย", then "ok" to pull + a `studio` branch + a guarded push); revised after an adversarial review the same day (the base moved from the place into git)
+
+## สรุปภาษาไทย
+
+- **ปัญหา:** `script sync` ตอนนี้ถือว่าไฟล์ใน checkout ถูกเสมอ ถ้า dev อีกคนแก้สคริปต์ใน Studio (Team Create) แล้วเรา sync สคริปต์นั้นจะถูกทับ สคริปต์ที่เขาเพิ่มในโฟลเดอร์ที่ map ไว้จะถูกลบ และ model ที่ไฟล์เปลี่ยนจะถูกสร้างใหม่ทั้งก้อน
+- **แนวทาง:** ให้ Studio เป็นเหมือน `main`
+  - `script sync_pull` เขียนของใน Studio ลงไฟล์ และบันทึกฐานไว้ใน `.gaxia-sync.json` แล้ว commit ลง branch `studio`
+  - branch งานใช้ `git merge studio` เพื่อรับงานของคนอื่น
+  - `script sync` เทียบ 3 ทาง โดยใช้ฐานที่อยู่ใน git (`HEAD`) ไม่ใช่ฐานที่เก็บใน place
+- **ผลที่ได้:**
+  - ถ้ามีแต่คนใน Studio แก้ ระบบเก็บของใน Studio ไว้
+  - ถ้ามีแต่เราแก้ ระบบเขียนของเราลงไป
+  - ถ้าแก้ทั้ง 2 ฝั่ง ระบบหยุดทั้งหมดแล้วบอกว่าชนที่ไหน
+  - ไม่ลบสคริปต์ที่มีลูกที่เพิ่มใน Studio
+  - `overwrite_studio` ใช้ได้เฉพาะ path ที่ผู้ใช้อนุมัติ
+
+## 1. Intent
+
+Several people work on one place in Team Create while agents edit the same game from git checkouts. Studio is the shared truth, like `main`. A checkout is like a branch: it changes only what it changed, and it brings in everyone else's work by merging, never by overwriting it.
+
+Anti-goal: any path where a sync silently replaces, deletes or rebuilds something a person changed in Studio.
+
+## 2. The base lives in git
+
+A first draft kept the base in the place, per checkout. The adversarial review showed that breaks the guarantee. A checkout would count as having seen Studio after any of these:
+
+- its pull was thrown away;
+- the folder switched branch;
+- another machine has a worktree at the same path;
+- the pull ran in one checkout and the sync in another.
+
+So the base is a file committed with the code.
+
+**The manifest.** `sync_pull` writes `.gaxia-sync.json` next to the project file. It has one sorted key per line, so git merges it cleanly:
+
+- **scripts:** `hash` = sha of `class + "\0" + source`, so the class is part of identity;
+- **models:** `{file, fp}`, where `file` is the hash of the bytes pull wrote and `fp` is Studio's fingerprint;
+- **metas:** per-name value hashes, for the properties the meta lists and the instance's non-`Rojo_` attributes.
+
+**A checkout's base** is:
+
+1. **The manifest at `HEAD`** (`git show HEAD:<path>`, never the working copy). It moves with `git merge studio` and disappears with a discarded pull.
+2. **This checkout's own pushes**, kept in the place record as `record.pushed[<id>]`. The id is the hostname plus the checkout path, and the record keeps the 8 most recent. These are the values this checkout itself wrote to Studio. Overwriting them can only replace this checkout's own content, so they may be used even when uncommitted.
+
+If the sourcemap maps the manifest file, that is an error: tell the user to add it to the project's `globIgnorePaths`.
+
+**Fingerprints** (computed by the plugin):
+
+- A model's fingerprint is the sha of `SerializeInstancesAsync({inst})`. For our own rebuilds it is taken after relinking, in the last apply call.
+- A meta's fingerprint is its per-name value hashes.
+- Every fingerprint fails closed: an unstable one reads as "changed in Studio" and never permits a write.
+
+## 3. Push: `script sync` (three-way)
+
+For each mapped item:
+
+- F = the checkout's file (hash or file hash);
+- T = Studio's value at the scan (hash or fingerprint, or "missing");
+- B = the base value, or "none".
+
+A side "changed" if its value differs from B. When B is none, both sides count as changed unless T == F, or T equals this checkout's own push.
+
+| Studio changed? | Checkout changed? | Action |
+|---|---|---|
+| no | no | nothing |
+| no | yes | write F: create, set, replace, rebuild or delete |
+| yes | no | **keep Studio's version**: report it in `kept_studio`; not a conflict |
+| yes | yes, T == F | nothing (the same result) |
+| yes | yes, T ≠ F | **conflict** |
+
+**Scripts.**
+- The class is inside the hash, so a class change follows the same rule.
+- A `replace` moves the children to the new instance and copies the old instance's attributes, tags, `Enabled` and `RunContext`.
+
+**Deleting a script.** This covers a Studio script with no file, where the base knows it and the checkout removed the file.
+- It is allowed only if T == B and the script has no descendants outside the checkout's map.
+- Otherwise it is a conflict: `has_studio_children` or `changed_in_studio`.
+- A Studio script with no base entry is never deleted (`only_in_studio`).
+
+**Models.**
+- "Checkout changed" means the file hash ≠ `B.file`.
+- "Studio changed" means the fingerprint ≠ `B.fp`. A missing instance that has a base entry counts as Studio changed (deleted).
+- A model whose file this checkout removed follows the script delete rule.
+- Today's record-driven deletes (`record.models` keys no longer mapped) are dropped: only this checkout's base can justify a delete.
+- Known limit: references into a rebuilt model from elsewhere (an `ObjectValue`, a joint) still point at the old copy. The docs and the PR state it.
+
+**Metas.**
+- Per name: a property or attribute is written only if Studio's value hash equals the base or equals the file's value. Otherwise that name is a conflict.
+- Apply stops removing attributes that no meta lists. It clears only the names the previous meta listed.
+
+**No manifest and no own push** (an older checkout, or a first sync):
+- Every differing item conflicts. The exception is a create of an item Studio lacks, with no base.
+- The error says to run `sync_pull` on the studio branch.
+- The first-sync baseline for models stays as it is: no rebuild.
+
+**All or nothing.** If any conflict is found, the sync changes nothing. It returns `ok: false`, `code: "SYNC_CONFLICTS"`, a list of `{path, kind, studio, checkout}`, and the fix: pull, commit, merge, sync. `dry_run` reports the same.
+
+**`overwrite_studio`** is a list of paths the user approved. Only those resolve to the checkout's version; every other conflict still blocks. It never deletes `only_in_studio` items.
+
+**Race guard.**
+- Script writes use `writeScriptSource`'s compare-and-set (in its own hash form) with the source seen at the scan.
+- Models and metas are checked again right before they are written.
+- A mismatch skips the item and reports it as `changed_during_sync`. Those paths go to `failed_paths`, so nothing is recorded as received.
+
+**After a sync,** `record.pushed[<id>]` holds the hash or fingerprint of every item that now equals this checkout's file. Models are fingerprinted after relinking.
+
+## 4. Pull: `script sync_pull` (a mirror of Studio)
+
+`project` is absolute.
+
+**Refusals.**
+- Pull refuses when mapped files have uncommitted changes, unless `force`.
+- Even with `force`, it refuses to overwrite untracked files.
+
+**What it writes**, in the file-owned trees:
+- **Changed scripts:** it rewrites every script file whose source differs, keeping the file's line-ending style.
+- **Studio-only scripts:** it writes new files where a directory can be worked out.
+  - The suffix comes from the Rojo mapping and the class, respecting `emitLegacyScripts`.
+  - The extension is the one most of the project's scripts use.
+  - A script with children becomes `<Name>/init…`.
+- **Scripts Studio lacks:** it deletes their mapped files.
+- **`.rbxm` models:** it rewrites a model file whose fingerprint differs from the manifest at HEAD.
+- **`not_pulled`:** it lists, each with the reason, other model formats that changed, metas that changed, scripts with no workable directory, and names that differ only in case (Windows).
+
+**The manifest.** Then it writes `.gaxia-sync.json`, but only for items whose file now reflects Studio. Items in `not_pulled` keep their old manifest entry, or none, so a push stays guarded.
+
+**What it never does.** Pull never writes the place record and never changes who holds the place. It is safe on any branch: it touches only committed-clean files, and the base moves only when a person commits the manifest.
+
+## 5. The studio-branch workflow (docs)
+
+1. **Once:** keep a worktree on branch `studio`, for example `git worktree add ../game-studio studio`.
+2. **To bring in Studio work:**
+   1. Run `script sync_pull project=<studio worktree>`.
+   2. Commit there, the code and `.gaxia-sync.json` together.
+   3. In the feature worktree, run `git merge studio`.
+      - git merges the scripts;
+      - a `.gaxia-sync.json` conflict takes the studio side;
+      - a `.rbxm` that both sides changed must be redone in Studio, never resolved with ours/theirs.
+   4. Run `script sync project=<feature worktree>`.
+
+   Studio-only edits are kept without a conflict; only an item both sides changed blocks.
+3. **Team Create drafts:** drafts that aren't committed are invisible to sync and pull, so the team commits drafts before anyone syncs.
+4. **When the feature is done:** merge it into `studio` and push as the team does.
+
+The skill text goes in `skills/studio-tools/SKILL.md` §9 (the "Projects kept in files" bullets) and in the tool description.
+
+## 6. Contract and files
+
+**Server.**
+- `server/lib/studio-sync.mjs`: the plan rules, `runSyncPull`, manifest read (at HEAD) and write, `record.pushed`.
+- `server/tools.mjs`: `sync_pull` in the `script` action enum; `overwrite_studio` (array of paths); `force` described for pull.
+- `server/lib/actions.mjs`: the translation, with `project` required for `sync_pull`.
+- `server/lib/effects.mjs`: classify any new plugin handler.
+
+**Plugin.**
+- `sync_scan` returns the class-inclusive script hashes, and the fingerprints for the model and meta paths it is asked about.
+- A new `sync_read` returns script sources and serialised models for given paths, in size-capped batches.
+- `sync_apply` gets the compare-and-set checks, and copies attributes, tags, `Enabled` and `RunContext` on `replace`.
+- `sync_apply` returns fingerprints after the relink, and writes `pushed` into the record without dropping other checkouts' entries.
+- The meta apply no longer clears attributes it didn't set.
+
+**Docs.**
+- `skills/studio-tools/SKILL.md` §9;
+- `skills/orchestrator/references/tools.md`;
+- the README tool table, if it lists `script` actions.
+
+**Versions.** The command contract changes, so the versions move together at the next release. This PR leaves them at 8.0.0, as the repo does: the release PR bumps them.
+
+**Tests** (`server/test/studio-sync.test.mjs`):
+- every row of the three-way table, for scripts, models and metas;
+- deletes with Studio-only children;
+- class changes and `replace`;
+- no base and own push;
+- all-or-nothing;
+- `overwrite_studio` as a list;
+- the manifest read at HEAD (a dirty manifest is ignored);
+- pull: file naming, the extension, CRLF kept, the refusals, `not_pulled`, and the manifest written only for reflected items.
+
+Run the plugin checks in CLAUDE.md.
+
+## 7. Studio acceptance (a test place, never a live game)
+
+1. **Fingerprints.** A model's fingerprint is the same when it is serialised twice, after a save and reopen, and when it is freshly rebuilt by sync then read again. It changes when a property or an external reference inside the model changes. If it isn't stable, replace it before merging.
+2. **Studio-only edit.** Edit a synced script in Studio, then sync a checkout that changed a different script. The other script is written and the edited one is kept (`kept_studio`).
+3. **Both sides changed.** Edit the same script in Studio and in the checkout, then sync: `SYNC_CONFLICTS`, and nothing changes. Then pull, commit, merge and sync: Studio has both edits.
+4. **Studio-added script.** Add a script in Studio inside a mapped folder, then sync: it is kept (`only_in_studio`). Then delete its parent script's file in the checkout and sync: conflict `has_studio_children`.
+5. **Discarded pull.** Pull, discard the pulled files with git, then sync: Studio's edits are still protected.
+6. **Draft.** Keep an open, uncommitted draft in a script while a sync sets that script, and record what Studio does.
+
+## 9. Changes from the second adversarial review (2026-12-10); these override sections 2-4 where they differ
+
+**One base per item.** B is never a set of values, which avoids ABA. For each item, B is exactly one of these, tried in order:
+
+1. **Own push.** An entry in this worktree's local push file, `$(git rev-parse --git-dir)/gaxia-sync-pushed.json`. The file lives in the worktree's own git dir, so it is never shared, never collides across machines, and is not in the place record.
+   - The entry is used only when the manifest entry it stored at push time still equals HEAD's manifest entry.
+   - It is used only when the HEAD it stored is HEAD or an ancestor of HEAD (`git merge-base --is-ancestor`).
+   - Only values this sync actually wrote are recorded: create, set, replace or rebuild, after the compare-and-set succeeded. A no-op, a `kept_studio` item or a T == F match is never recorded.
+2. **Trusted manifest entry at HEAD.** The entry is trusted only if the file followed it.
+   - Walk HEAD's first-parent chain to the newest commit C whose manifest entry for the key differs from C^1's, or C is the root.
+   - Trust the entry if the file at C equals the entry's blob (`git hash-object` of what pull wrote, stored in the entry), or if the file at C differs from the file at C^1.
+   - This catches a merge resolved with ours (the file equals the first parent's), a manifest line cherry-picked without its file, and a binary leftover committed as is.
+   - An untrusted entry counts as none.
+3. **None.**
+
+**Scan.**
+- The scan marks unreadable scripts and duplicate paths explicitly, and never hashes an empty string.
+- Both count as Studio changed and both block deletes.
+- Script hashes include the class.
+
+**Deletes and replaces.**
+- For every delete candidate and every script `replace`, the scan returns the instance's full descendant list (path, class) and whether it carries non-`Rojo_` attributes or tags.
+- A delete is allowed only if every descendant is itself being deleted under the same rule, and nothing in the subtree has non-`Rojo_` attributes or tags.
+- Otherwise it is a conflict: `has_studio_children` or `has_studio_state`. `overwrite_studio` cannot resolve these: a person moves or removes them in Studio first.
+
+**Race guard on every op** (set, replace, delete, rebuild, meta).
+- Each op carries what it expects: the class and source hash for a script, the fingerprint for a model, the value hashes for a meta, and, for a delete or replace, the expected descendant set.
+- The plugin checks these again right before it writes or detaches.
+- On a mismatch it skips the op, reports `changed_during_sync`, and adds the path to `failed_paths`.
+- A rebuilt model is inserted, relinked and fingerprinted in the same apply call.
+
+**References from outside.**
+- Before a model rebuild or a script replace, the plugin lists the properties outside the subtree that point into it: `ObjectValue.Value`, `JointInstance`/`WeldConstraint` `Part0`/`Part1`, `Constraint`/`Beam`/`Trail` `Attachment0`/`Attachment1`, and `Model.PrimaryPart`.
+- Any hit is a conflict, `referenced_from_outside`, with the list.
+- The docs say this covers those properties only.
+
+**Metas.**
+- Sync writes only the names the current meta lists, with the per-name three-way rule.
+- It never clears or resets a name. Names a meta stopped listing are reported in `meta_left`, for a person to remove.
+- Pull counts a meta as reflecting Studio only if Studio has no non-`Rojo_` attribute that the meta lacks. Otherwise the meta goes to `not_pulled` and keeps its old entry.
+
+**Non-`.rbxm` models.**
+- The place record keeps `built[key] = {file, fp}` for every rebuild: exact evidence of what Studio holds.
+- Pull may adopt that into the manifest only when the file hash and Studio's current fingerprint both match. Otherwise the model goes to `not_pulled`.
+
+**Creates with no base.** If the place record shows the path was ever written by sync or pull (`built`, or a `seen` set of paths) and Studio now lacks it, that is a conflict `deleted_in_studio`, not a create.
+
+**Pull is three-way against the manifest at HEAD.**
+- It rewrites or deletes a file only when the file still equals its HEAD manifest blob, that is, unchanged since the last pull.
+- Other differences go to `not_pulled` as `changed_in_checkout`, or `not_in_studio_yet` (a committed file Studio has never had).
+- The first pull, with no manifest at HEAD, mirrors fully; the clean-tree rule keeps that recoverable.
+- Duplicates, unreadable scripts, and class changes it cannot rename go to `not_pulled`.
+
+**Acceptance adds:**
+- a branch switch, a reset before the merge, and a re-created worktree, each followed by a sync (must conflict);
+- a merge resolved with `-X ours` followed by a sync (must conflict);
+- a sync between a pull and its discard;
+- a non-script child (a Folder of values) under a script whose file was deleted.
+
+## 8. Out of scope
+
+- Writing `.meta.json` or non-`.rbxm` model files back.
+- Instances no file maps (loose parts in Workspace): untouched as today, and not versioned.
+- Automatic git operations: the tool writes files, and the agent or person commits and merges.
+- Several Studio windows syncing one Team Create place at the same moment. Each Studio has its own lock; the docs say to take turns.
