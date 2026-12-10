@@ -166,6 +166,9 @@ test("effects: sync_apply writes its paths and the record; deletes are destructi
   assert.equal(c.destructive, true);
   assert.equal(classify("sync_apply", { ops: [{ op: "set", path: RS("A") }], deletes: [] }).destructive, false);
   assert.equal(classify("sync_scan", {}).effect, "read");
+  assert.equal(classify("sync_read", { scripts: [RS("A")] }).effect, "read");
+  const d = classify("sync_apply", { deletes: [{ path: RS("B"), expect: "0123456789abcdef", expect_desc: [] }] });
+  assert.ok(d.paths.includes("ReplicatedStorage.B") && d.destructive);
 });
 
 test("only uncommitted files the project maps count, and git's -z output parses", async () => {

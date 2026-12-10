@@ -15248,12 +15248,15 @@ do
 end
 
 -- ---------------------------------------------------------------------------
--- Studio sync (script sync / sync_status / sync_release): the server works
--- out what differs between a Rojo-layout checkout and the place
--- (server/lib/studio-sync.mjs); these handlers report what the place has and
--- apply the changes. ServerStorage.__GaxiaSync (a StringValue saved with the
--- place) records which checkout and commit the place holds, who holds it,
--- and the hashes of the model files it last received.
+-- Studio sync (script sync / sync_pull / sync_status / sync_release): the
+-- server works out what differs between a Rojo-layout checkout, its base in
+-- git and the place (server/lib/studio-sync.mjs); these handlers report what
+-- the place has (sync_scan, sync_read) and apply the changes (sync_apply).
+-- Every write first checks that Studio still holds what the server planned
+-- against, and skips the item when it doesn't: a sync never replaces or
+-- removes work someone did in Studio. ServerStorage.__GaxiaSync (a
+-- StringValue saved with the place) records which checkout and commit the
+-- place holds and who holds it.
 -- ---------------------------------------------------------------------------
 do
     local SYNC_RECORD = "__GaxiaSync"
@@ -15334,19 +15337,56 @@ do
         end
     end
 
-    -- Hex of the first 8 bytes of sha256 over the text with LF line ends and no BOM:
-    -- the server hashes files the same way (hashText).
-    local function syncHash(text: string): string
-        local normal = lfText(text)
-        if string.sub(normal, 1, 3) == "\239\187\191" then
-            normal = string.sub(normal, 4)
-        end
-        local digest = game:GetService("EncodingService"):ComputeBufferHash(buffer.fromstring(normal), Enum.HashAlgorithm.Sha256)
+    -- Hex of the first 8 bytes of the sha256 of `buf`: the 16-hex form the
+    -- server's hashes have too.
+    local function syncDigest(buf: buffer): string
+        local digest = game:GetService("EncodingService"):ComputeBufferHash(buf, Enum.HashAlgorithm.Sha256)
         local hex = table.create(8)
         for i = 0, 7 do
             hex[i + 1] = string.format("%02x", buffer.readu8(digest, i))
         end
         return table.concat(hex)
+    end
+
+    -- A script's identity: its class, then its text with LF line ends and no
+    -- BOM. The server hashes a file the same way: hashText(class + "\0" + source).
+    local function syncScriptHash(class: string, source: string): string
+        local normal = lfText(source)
+        if string.sub(normal, 1, 3) == "\239\187\191" then
+            normal = string.sub(normal, 4)
+        end
+        return syncDigest(buffer.fromstring(class .. "\0" .. normal))
+    end
+
+    -- The hash Studio's script `inst` has now, or nil when it isn't a script or
+    -- its text can't be read (never the hash of "": that would match an empty file).
+    local function syncCurrentScriptHash(inst: Instance): string?
+        if not inst:IsA("LuaSourceContainer") then
+            return nil
+        end
+        local source = readScriptSource(inst)
+        return if source then syncScriptHash(inst.ClassName, source) else nil
+    end
+
+    -- A meta value's hash: typeof and tostring, so a NumberSequence hashes by
+    -- the text Studio gives it. Nil for nil (an attribute that isn't there).
+    local function syncValueHash(v: any): string?
+        if v == nil then
+            return nil
+        end
+        return syncDigest(buffer.fromstring(typeof(v) .. ":" .. tostring(v)))
+    end
+
+    -- A model's fingerprint, the digest of SerializeInstancesAsync({inst}), and
+    -- those bytes. Nil when it can't be serialised: callers treat that as changed.
+    local function syncFingerprint(inst: Instance): (string?, buffer?)
+        local ok, buf = pcall(function()
+            return SerializationService:SerializeInstancesAsync({ inst })
+        end)
+        if not ok or typeof(buf) ~= "buffer" then
+            return nil, nil
+        end
+        return syncDigest(buf), buf
     end
 
     local function syncNames(inst: Instance): { string }
@@ -15359,9 +15399,15 @@ do
         return names
     end
 
-    -- The instance at `names` (a service first). With `folders`, a missing
-    -- ancestor i that folders[i] allows is made as a Folder.
-    local function syncFind(names: { string }, depth: number, folders: { boolean }?): Instance?
+    local function syncKey(names: { string }): string
+        return table.concat(names, "\31")
+    end
+
+    -- The instance at `names` (a service first), or nil and why: "missing", or
+    -- "duplicate" when a name on the way is shared by siblings, so the path
+    -- can't say which instance it means. With `folders`, a missing ancestor i
+    -- that folders[i] allows is made as a Folder.
+    local function syncFind(names: { string }, depth: number, folders: { boolean }?): (Instance?, string?)
         local node: Instance = game
         for i = 1, depth do
             local child: Instance? = nil
@@ -15371,10 +15417,21 @@ do
                 end)
                 child = if ok then svc else nil
             end
-            child = child or node:FindFirstChild(names[i])
+            if not child then
+                local count = 0
+                for _, c in node:GetChildren() do
+                    if c.Name == names[i] then
+                        count += 1
+                        child = c
+                    end
+                end
+                if count > 1 then
+                    return nil, "duplicate"
+                end
+            end
             if not child then
                 if not (folders and folders[i]) then
-                    return nil
+                    return nil, "missing"
                 end
                 local made = Instance.new("Folder")
                 made.Name = names[i]
@@ -15383,7 +15440,153 @@ do
             end
             node = child :: Instance
         end
-        return node
+        return node, nil
+    end
+
+    -- True when `inst` or an ancestor below its service shares its name with a
+    -- sibling. `counts` caches each parent's name counts for one scan.
+    local function syncAmbiguous(inst: Instance, counts: { [Instance]: { [string]: number } }): boolean
+        local node = inst
+        while node.Parent and node.Parent ~= game do
+            local parent = node.Parent :: Instance
+            local names = counts[parent]
+            if not names then
+                local made: { [string]: number } = {}
+                for _, c in parent:GetChildren() do
+                    made[c.Name] = (made[c.Name] or 0) + 1
+                end
+                counts[parent] = made
+                names = made
+            end
+            if (names[node.Name] or 0) > 1 then
+                return true
+            end
+            node = parent
+        end
+        return false
+    end
+
+    -- True when `inst`'s descendants are exactly `expected` ({path, class}
+    -- entries; nil means none), counted as a multiset.
+    local function syncSameDesc(inst: Instance, expected: any): boolean
+        local want: { [string]: number } = {}
+        local n = 0
+        for _, e in (if type(expected) == "table" then expected else {}) :: { any } do
+            if type(e) ~= "table" or type(e.path) ~= "table" then
+                return false
+            end
+            local key = syncKey(e.path) .. "\0" .. tostring(e.class)
+            want[key] = (want[key] or 0) + 1
+            n += 1
+        end
+        local list = inst:GetDescendants()
+        if #list ~= n then
+            return false
+        end
+        for _, d in list do
+            local key = syncKey(syncNames(d)) .. "\0" .. d.ClassName
+            local left = want[key] or 0
+            if left == 0 then
+                return false
+            end
+            want[key] = left - 1
+        end
+        return true
+    end
+
+    -- True when `inst` has a CollectionService tag or an attribute that isn't Rojo's own.
+    local function syncMarked(inst: Instance): boolean
+        if #inst:GetTags() > 0 then
+            return true
+        end
+        for name in inst:GetAttributes() do
+            if string.sub(name, 1, 5) ~= "Rojo_" then
+                return true
+            end
+        end
+        return false
+    end
+
+    -- Value hashes of the properties a meta lists ("p:<name>") and of every
+    -- non-Rojo_ attribute ("a:<name>"). A property that can't be read, or is
+    -- nil, has no entry.
+    local function syncMetaValues(inst: Instance, props: any): { [string]: string }
+        local values: { [string]: string } = {}
+        for _, name in (if type(props) == "table" then props else {}) :: { any } do
+            local ok, v = readProp(inst, tostring(name))
+            local h = if ok then syncValueHash(v) else nil
+            if h then
+                values["p:" .. tostring(name)] = h
+            end
+        end
+        for name, v in inst:GetAttributes() do
+            local h = syncValueHash(v)
+            if h and string.sub(name, 1, 5) ~= "Rojo_" then
+                values["a:" .. name] = h
+            end
+        end
+        return values
+    end
+
+    -- The reference properties checked for links into a subtree from outside it.
+    local SYNC_REF_PROPS: { { any } } = {
+        { "ObjectValue", { "Value" } },
+        { "JointInstance", { "Part0", "Part1" } },
+        { "WeldConstraint", { "Part0", "Part1" } },
+        { "Constraint", { "Attachment0", "Attachment1" } },
+        { "Beam", { "Attachment0", "Attachment1" } },
+        { "Trail", { "Attachment0", "Attachment1" } },
+        { "Model", { "PrimaryPart" } },
+    }
+
+    -- For each root, the SYNC_REF_PROPS references from instances outside it
+    -- that point into it ({from, property, to}), in one pass over the place.
+    local function syncOutsideRefs(roots: { Instance }): { [Instance]: { any } }
+        local out: { [Instance]: { any } } = {}
+        for _, r in roots do
+            out[r] = {}
+        end
+        for _, d in game:GetDescendants() do
+            for _, spec in SYNC_REF_PROPS do
+                if not d:IsA(spec[1]) then
+                    continue
+                end
+                for _, prop in spec[2] do
+                    local ok, target = readProp(d, prop)
+                    if not ok or typeof(target) ~= "Instance" then
+                        continue
+                    end
+                    local node: Instance? = target
+                    while node do
+                        local list = out[node]
+                        if list and d ~= node and not d:IsDescendantOf(node) then
+                            table.insert(list, { from = syncNames(d), property = prop, to = syncNames(target) })
+                        end
+                        node = node.Parent
+                    end
+                end
+            end
+        end
+        return out
+    end
+
+    -- What a script replace keeps from the old instance besides its children:
+    -- attributes, tags, and Enabled and RunContext where both classes have them.
+    local function syncCarry(old: Instance, made: Instance)
+        for name, v in old:GetAttributes() do
+            made:SetAttribute(name, v)
+        end
+        for _, tag in old:GetTags() do
+            made:AddTag(tag)
+        end
+        for _, prop in { "Enabled", "RunContext" } do
+            local ok, v = readProp(old, prop)
+            if ok then
+                pcall(function()
+                    (made :: any)[prop] = v
+                end)
+            end
+        end
     end
 
     local function syncLabel(names: { string }): string
@@ -15399,8 +15602,10 @@ do
     -- Rojo builds a file alone, so a reference to an instance outside it
     -- arrives as the attribute Rojo_Target_<Property> = <id>, and the place
     -- marks its instances with Rojo_Id. Sets those properties, as `rojo serve`
-    -- would have. `index` is built once per call, on first need.
-    local function syncLinkRefs(root: Instance, state: { index: { [string]: Instance }? })
+    -- would have, and says whether any changed. `index` is built once per
+    -- call, on first need.
+    local function syncLinkRefs(root: Instance, state: { index: { [string]: Instance }? }): boolean
+        local changed = false
         local function link(inst: Instance)
             for name, id in inst:GetAttributes() do
                 if string.sub(name, 1, 12) ~= "Rojo_Target_" or type(id) ~= "string" then
@@ -15419,7 +15624,11 @@ do
                 local target = (state.index :: { [string]: Instance })[id]
                 if target then
                     pcall(function()
-                        (inst :: any)[string.sub(name, 13)] = target
+                        local prop = string.sub(name, 13)
+                        if (inst :: any)[prop] ~= target then
+                            (inst :: any)[prop] = target
+                            changed = true
+                        end
                     end)
                 end
             end
@@ -15428,28 +15637,41 @@ do
         for _, d in root:GetDescendants() do
             link(d)
         end
+        return changed
     end
 
+    -- What the place has: the scripts in `services` (class-and-source hashes),
+    -- fingerprints of `models`, value hashes of `metas` ({path, props}), and
+    -- for `inspect` paths (delete and replace candidates) their descendants,
+    -- whether they carry Studio state, and references into them from outside.
     handlers.sync_scan = function(payload)
         local record = syncRecord()
         if payload.record_only == true then
             return { ok = true, record = record }
         end
-        -- Model paths the record says arrived but the place no longer has.
-        local missing = {}
-        for _, names in payload.models or {} do
-            local node: Instance? = game
-            for _, name in names do
-                node = (node :: Instance):FindFirstChild(name)
-                if not node then
-                    break
-                end
-            end
-            if not node then
-                table.insert(missing, names)
+        local duplicates: { any } = {}
+        local dupSeen: { [string]: boolean } = {}
+        local function noteDuplicate(names: { string })
+            local key = syncKey(names)
+            if not dupSeen[key] then
+                dupSeen[key] = true
+                table.insert(duplicates, names)
             end
         end
-        local scripts = {}
+        local missing: { any } = {}
+        -- The instance at a requested model or meta path, or nil once noted missing or duplicate.
+        local function requested(names: { string }): Instance?
+            local inst, why = syncFind(names, #names)
+            if why == "duplicate" then
+                noteDuplicate(names)
+            elseif not inst then
+                table.insert(missing, names)
+            end
+            return inst
+        end
+
+        local scripts: { any } = {}
+        local counts: { [Instance]: { [string]: number } } = {}
         for _, serviceName in payload.services or {} do
             local ok, service = pcall(function()
                 return game:GetService(serviceName)
@@ -15458,12 +15680,127 @@ do
                 continue
             end
             for _, d in service:GetDescendants() do
-                if SYNC_SCRIPT_CLASSES[d.ClassName] then
-                    table.insert(scripts, { path = syncNames(d), class = d.ClassName, hash = syncHash(readScriptSource(d) or "") })
+                if not SYNC_SCRIPT_CLASSES[d.ClassName] then
+                    continue
+                end
+                local names = syncNames(d)
+                if syncAmbiguous(d, counts) then
+                    -- Listed once, unreadable: no copy speaks for the path.
+                    if not dupSeen[syncKey(names)] then
+                        table.insert(scripts, { path = names, class = d.ClassName, unreadable = true, duplicate = true })
+                    end
+                    noteDuplicate(names)
+                    continue
+                end
+                local source = readScriptSource(d)
+                if source then
+                    table.insert(scripts, { path = names, class = d.ClassName, hash = syncScriptHash(d.ClassName, source) })
+                else
+                    table.insert(scripts, { path = names, class = d.ClassName, unreadable = true })
                 end
             end
         end
-        return { ok = true, record = record, scripts = scripts, missing = missing }
+
+        local modelFps: { any } = {}
+        for _, names in payload.models or {} do
+            local inst = requested(names)
+            if inst then
+                local fp = syncFingerprint(inst)
+                table.insert(modelFps, if fp then { path = names, fp = fp } else { path = names, unreadable = true })
+            end
+        end
+
+        local metaValues: { any } = {}
+        for _, meta in payload.metas or {} do
+            local inst = requested(meta.path)
+            if inst then
+                table.insert(metaValues, { path = meta.path, values = syncMetaValues(inst, meta.props) })
+            end
+        end
+
+        local inspect: { any } = {}
+        local roots: { Instance } = {}
+        local rooted: { { entry: any, inst: Instance } } = {}
+        for _, names in payload.inspect or {} do
+            local inst, why = syncFind(names, #names)
+            if why == "duplicate" then
+                -- No copy can be checked: reads as carrying state, so nothing deletes it.
+                noteDuplicate(names)
+                table.insert(inspect, { path = names, exists = true, duplicate = true, state = true })
+            elseif not inst then
+                table.insert(inspect, { path = names, exists = false })
+            else
+                local found = inst :: Instance
+                local descendants = {}
+                local state = syncMarked(found)
+                for _, d in found:GetDescendants() do
+                    table.insert(descendants, { path = syncNames(d), class = d.ClassName })
+                    state = state or syncMarked(d)
+                end
+                local entry = { path = names, exists = true, class = found.ClassName, descendants = descendants, state = state }
+                table.insert(inspect, entry)
+                table.insert(roots, found)
+                table.insert(rooted, { entry = entry, inst = found })
+            end
+        end
+        if #roots > 0 then
+            local refs = syncOutsideRefs(roots)
+            for _, r in rooted do
+                r.entry.refs = refs[r.inst]
+            end
+        end
+
+        return {
+            ok = true,
+            record = record,
+            scripts = scripts,
+            duplicates = duplicates,
+            missing = missing,
+            model_fps = modelFps,
+            meta_values = metaValues,
+            inspect = inspect,
+        }
+    end
+
+    -- Script sources and serialised models (base64 .rbxm, with their
+    -- fingerprint) for `sync_pull`. The server keeps each call small enough
+    -- for one poll.
+    handlers.sync_read = function(payload)
+        local scripts: { any } = {}
+        for _, names in payload.scripts or {} do
+            local inst, why = syncFind(names, #names)
+            if why == "duplicate" then
+                table.insert(scripts, { path = names, duplicate = true })
+            elseif not inst then
+                table.insert(scripts, { path = names, missing = true })
+            else
+                local found = inst :: Instance
+                local source = if found:IsA("LuaSourceContainer") then readScriptSource(found) else nil
+                if source then
+                    table.insert(scripts, { path = names, class = found.ClassName, source = source })
+                else
+                    table.insert(scripts, { path = names, class = found.ClassName, unreadable = true })
+                end
+            end
+        end
+        local models: { any } = {}
+        for _, names in payload.models or {} do
+            local inst, why = syncFind(names, #names)
+            if why == "duplicate" then
+                table.insert(models, { path = names, duplicate = true })
+            elseif not inst then
+                table.insert(models, { path = names, missing = true })
+            else
+                local fp, buf = syncFingerprint(inst :: Instance)
+                if fp and buf then
+                    local data = buffer.tostring(game:GetService("EncodingService"):Base64Encode(buf))
+                    table.insert(models, { path = names, data = data, fp = fp })
+                else
+                    table.insert(models, { path = names, unreadable = true })
+                end
+            end
+        end
+        return { ok = true, scripts = scripts, models = models }
     end
 
     -- One sync at a time: its first call takes the lock with its token (if the
@@ -15473,6 +15810,9 @@ do
     local SYNC_LOCK_SECONDS = 300
     local syncLock: { token: string, at: number }? = nil
 
+    -- Each item carries what the server expects Studio to still hold (a script
+    -- hash, a fingerprint, value hashes, a descendant list), checked right
+    -- before the write. A mismatch skips the item and reports it in `changed`.
     handlers.sync_apply = function(payload)
         local session = sessionByThread[coroutine.running()]
         local lock = syncLock
@@ -15495,37 +15835,84 @@ do
         return withRecording(payload.label or "Sync", function()
             local failed = {}
             local failedPaths = {}
+            local changed = {}
+            local fps: { [string]: any } = {}
             local function fail(names: { string }, why: any)
                 table.insert(failed, syncLabel(names) .. ": " .. tostring(why))
                 table.insert(failedPaths, names)
+            end
+            -- Studio no longer holds what the server planned against: skipped.
+            local function moved(names: { string }, why: string)
+                table.insert(changed, { path = names, why = why })
+                table.insert(failedPaths, names)
+            end
+            local function noteFp(names: { string }, inst: Instance)
+                local fp = syncFingerprint(inst)
+                fps[syncKey(names)] = if fp then { path = names, fp = fp } else { path = names, unreadable = true }
             end
 
             for _, op in payload.ops or {} do
                 local names = op.path
                 local ok, err = pcall(function()
+                    if op.op == "create" then
+                        local existing, why = syncFind(names, #names)
+                        if existing or why == "duplicate" then
+                            moved(names, "something is already at this path in Studio")
+                            return true
+                        end
+                        local parent = syncFind(names, #names - 1, op.folders)
+                        assert(parent, "its parent is missing and isn't a plain folder")
+                        local made = Instance.new(op.class) :: any
+                        made.Name = names[#names]
+                        made.Source = op.source
+                        made.Parent = parent
+                        return true
+                    end
+                    assert(op.expect ~= nil, "no expected hash for this script, so it wasn't touched")
+                    local found, why = syncFind(names, #names)
+                    if not found then
+                        moved(names, if why == "duplicate" then "more than one instance has this path" else "gone from Studio")
+                        return true
+                    end
+                    local target = found :: Instance
+                    if not target:IsA("LuaSourceContainer") then
+                        moved(names, "no longer a script in Studio")
+                        return true
+                    end
                     if op.op == "set" then
-                        local target = syncFind(names, #names)
-                        assert(target and target:IsA("LuaSourceContainer"), "the script is gone")
-                        local result = writeScriptSource(target :: Instance, function(_old: string): (string?, any)
+                        local class = target.ClassName
+                        -- The check runs inside the write, so nothing lands between them.
+                        local result = writeScriptSource(target, function(old: string): (string?, any)
+                            if syncScriptHash(class, old) ~= op.expect then
+                                return nil, { changed_in_studio = true }
+                            end
                             return op.source, nil
                         end, nil, deadline)
+                        if result and result.changed_in_studio then
+                            moved(names, "changed in Studio")
+                            return true
+                        end
                         assert(not (result and result.error), result and (result.hint or result.error))
                         return true
                     end
-                    local parent = syncFind(names, #names - 1, op.folders)
-                    assert(parent, "its parent is missing and isn't a plain folder")
+                    assert(op.op == "replace", "unknown op " .. tostring(op.op))
+                    if syncCurrentScriptHash(target) ~= op.expect then
+                        moved(names, "changed in Studio")
+                        return true
+                    end
+                    if not syncSameDesc(target, op.expect_desc) then
+                        moved(names, "its children changed in Studio")
+                        return true
+                    end
                     local made = Instance.new(op.class) :: any
                     made.Name = names[#names]
                     made.Source = op.source
-                    if op.op == "replace" then
-                        local old = (parent :: Instance):FindFirstChild(names[#names])
-                        if old then
-                            for _, child in old:GetChildren() do
-                                child.Parent = made
-                            end
-                            syncDetach(old)
-                        end
+                    syncCarry(target, made)
+                    local parent = target.Parent
+                    for _, child in target:GetChildren() do
+                        child.Parent = made
                     end
+                    syncDetach(target)
                     made.Parent = parent
                     return true
                 end)
@@ -15543,51 +15930,97 @@ do
                     error("sync_apply: couldn't read the built models: " .. tostring(loaded), 0)
                 end
                 local batch: Instance = loaded[1]
+                local rebuilt: { { names: { string }, inst: Instance } } = {}
                 for _, m in payload.models or {} do
                     local names = m.path
                     local ok, err = pcall(function()
                         local built = batch:FindFirstChild(tostring(m.index))
                         assert(built, "the build has no entry " .. tostring(m.index))
+                        local current, why = syncFind(names, #names)
+                        if why == "duplicate" then
+                            moved(names, "more than one instance has this path")
+                            return true
+                        end
                         if m.mode == "props" then
-                            local target = syncFind(names, #names)
-                            assert(target, "the instance is missing")
-                            -- One at a time: a .meta.json from syncback lists properties
-                            -- scripts can't set (SerializedOverrides); those are skipped.
+                            if not current then
+                                moved(names, "gone from Studio")
+                                return true
+                            end
+                            local target = current :: Instance
+                            local expect = if type(m.expect_values) == "table" then m.expect_values else {}
+                            local skipped = {}
+                            -- A name is written only while Studio still has the value the
+                            -- server expects, or already has the file's. Nothing is cleared
+                            -- or reset: names the meta doesn't list stay as they are.
                             for _, prop in m.props or {} do
+                                -- A .meta.json from syncback lists properties scripts can't
+                                -- read or set (SerializedOverrides); those are left out.
+                                local okFile, fileValue = readProp(built, prop)
+                                local okNow, nowValue = readProp(target, prop)
+                                if not (okFile and okNow) then
+                                    continue
+                                end
+                                local nowHash = syncValueHash(nowValue)
+                                if nowHash == syncValueHash(fileValue) then
+                                    continue
+                                end
+                                if nowHash ~= expect["p:" .. prop] then
+                                    table.insert(skipped, "p:" .. prop)
+                                    continue
+                                end
                                 pcall(function()
-                                    (target :: any)[prop] = (built :: any)[prop]
+                                    (target :: any)[prop] = fileValue
                                 end)
                             end
-                            -- Properties an earlier version of the meta set: back to the class default.
-                            if m.reset and #m.reset > 0 then
-                                local fresh = Instance.new((target :: Instance).ClassName)
-                                for _, prop in m.reset do
-                                    pcall(function()
-                                        (target :: any)[prop] = (fresh :: any)[prop]
-                                    end)
-                                end
-                                fresh:Destroy()
-                            end
                             for _, attr in m.attrs or {} do
-                                (target :: Instance):SetAttribute(attr, built:GetAttribute(attr))
-                            end
-                            -- A .meta.json holds all of an instance's attributes, as
-                            -- with rojo serve; Rojo's own ids (Rojo_*) stay.
-                            for name in (target :: Instance):GetAttributes() do
-                                if string.sub(name, 1, 5) ~= "Rojo_" and built:GetAttribute(name) == nil then
-                                    (target :: Instance):SetAttribute(name, nil)
+                                local fileValue = built:GetAttribute(attr)
+                                if fileValue == nil then
+                                    continue
                                 end
+                                local nowHash = syncValueHash(target:GetAttribute(attr))
+                                if nowHash == syncValueHash(fileValue) then
+                                    continue
+                                end
+                                if nowHash ~= expect["a:" .. attr] then
+                                    table.insert(skipped, "a:" .. attr)
+                                    continue
+                                end
+                                target:SetAttribute(attr, fileValue)
+                            end
+                            if #skipped > 0 then
+                                moved(names, "changed in Studio: " .. table.concat(skipped, ", "))
                             end
                             return true
                         end
-                        local parent = syncFind(names, #names - 1, m.folders)
+                        -- A rebuild: Studio must still hold the fingerprint the server
+                        -- planned against, or nothing when it expects nothing.
+                        if m.expect_fp == nil then
+                            if current then
+                                moved(names, "something is already at this path in Studio")
+                                return true
+                            end
+                        else
+                            if not current then
+                                moved(names, "gone from Studio")
+                                return true
+                            end
+                            if syncFingerprint(current :: Instance) ~= m.expect_fp then
+                                moved(names, "changed in Studio")
+                                return true
+                            end
+                            if m.expect_desc ~= nil and not syncSameDesc(current :: Instance, m.expect_desc) then
+                                moved(names, "its children changed in Studio")
+                                return true
+                            end
+                        end
+                        local parent = if current then current.Parent else syncFind(names, #names - 1, m.folders)
                         assert(parent, "its parent is missing and isn't a plain folder")
-                        local old = (parent :: Instance):FindFirstChild(names[#names])
                         built.Name = names[#names]
                         built.Parent = parent
-                        if old then
-                            syncDetach(old)
+                        if current then
+                            syncDetach(current)
                         end
+                        table.insert(rebuilt, { names = names, inst = built })
                         return true
                     end)
                     if not ok then
@@ -15595,17 +16028,43 @@ do
                     end
                 end
                 batch:Destroy()
+                -- References between this call's models, then their fingerprints as
+                -- they now stand.
+                local refs = {}
+                for _, r in rebuilt do
+                    syncLinkRefs(r.inst, refs)
+                end
+                for _, r in rebuilt do
+                    noteFp(r.names, r.inst)
+                end
             end
 
-            for _, names in payload.deletes or {} do
-                if #names < 2 then
+            for _, d in payload.deletes or {} do
+                local names = if type(d) == "table" then d.path else nil
+                if type(names) ~= "table" or #names < 2 then
                     continue -- never a service
                 end
                 local ok, err = pcall(function()
-                    local target = syncFind(names, #names)
-                    if target then
-                        syncDetach(target)
+                    assert(d.expect ~= nil, "no expected hash for it, so it wasn't deleted")
+                    local found, why = syncFind(names, #names)
+                    if why == "duplicate" then
+                        moved(names, "more than one instance has this path")
+                        return true
                     end
+                    if not found then
+                        return true -- already gone: nothing of anyone's is lost
+                    end
+                    local target = found :: Instance
+                    -- A script's hash or a model's fingerprint.
+                    if syncCurrentScriptHash(target) ~= d.expect and syncFingerprint(target) ~= d.expect then
+                        moved(names, "changed in Studio")
+                        return true
+                    end
+                    if not syncSameDesc(target, d.expect_desc) then
+                        moved(names, "its children changed in Studio")
+                        return true
+                    end
+                    syncDetach(target)
                     return true
                 end)
                 if not ok then
@@ -15619,8 +16078,8 @@ do
                 local refs = {}
                 for _, names in payload.relink do
                     local target = syncFind(names, #names)
-                    if target then
-                        syncLinkRefs(target, refs)
+                    if target and syncLinkRefs(target, refs) then
+                        noteFp(names, target)
                     end
                 end
             end
@@ -15641,10 +16100,16 @@ do
                     .. (if (record.dirtyCount or 0) > 0 then ` with {record.dirtyCount} uncommitted files` else "")
                     .. `, synced by {record.session}`)
             end
+            local fpList = {}
+            for _, e in fps do
+                table.insert(fpList, e)
+            end
             return {
                 ok = true,
                 failed = if #failed > 0 then failed else nil,
                 failed_paths = if #failedPaths > 0 then failedPaths else nil,
+                changed = changed,
+                fps = fpList,
                 seq = seq,
             }
         end)
