@@ -536,6 +536,7 @@ gaxia-rbx-tools/
 ├── plugin/
 │   └── GaxiaRbxTools.lua      ← Roblox Studio plugin
 ├── blender/                   ← Blender MCP server + add-on
+├── hooks/                     ← agent board: กระดานกลางให้หลาย session ใน repo เดียวกันจองงานและฝากข้อความ แทนการปลุกกันด้วย SendMessage
 ├── agents/                    ← 8 subagents
 └── skills/                    ← orchestrator, studio-tools, ui-design, modeling, mesh-modeling, animation, audio-vfx, building, scripting, asset-vetting, blender-modeling, roblox-dev, setup
 ```

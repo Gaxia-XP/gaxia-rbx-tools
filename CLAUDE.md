@@ -27,6 +27,7 @@ The orchestrator guide for game-building sessions is the `orchestrator` skill in
 - Python examples in `skills/blender-modeling/` must pass `blender_python`'s AST check: imports only from the add-on's `ALLOWED_MODULES` (`bpy`, `bmesh`, `mathutils`, `math`, `random`, …), no dunder attributes, no `eval`/`exec`/`open`/`compile`, and `getattr`/`setattr` only with a literal attribute name. Plain names such as `pose` or `position` are fine.
 - Tool schemas must stay Gemini-safe: no `oneOf`/`anyOf`/`allOf`/`$ref`, no type arrays, and every array has `items` (`items: {}` for any value). `test/schema-compat.test.mjs` enforces this for both servers.
 - Per-call routing uses `studio_target`, never `target` (already a required domain arg on several tools).
+- `hooks/agent-board.mjs` (wired in `hooks/hooks.json`) is the agent board every plugin user gets: SessionStart teaches the rule, UserPromptSubmit/PreToolUse show other sessions' new entries, and PreToolUse stops an edit or git push on another session's claim once. Hooks must exit 0 on any internal error; `server/test/agent-board.test.mjs` covers it.
 - Env vars are documented in `skills/orchestrator/references/multi-studio.md`.
 
 ## Broker internals
