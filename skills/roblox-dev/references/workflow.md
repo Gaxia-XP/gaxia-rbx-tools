@@ -28,9 +28,9 @@ the owner's rules in SKILL.md. "Done" requires the Step 5 gates, with evidence.
   - If your session is not paired, pass `studio_target` on every call. Studio ids change after a
     restart. If two studios share the place name, run a one-line `script run` returning
     `RunService:IsEdit()` on each, and target the one that answers `true`.
-  - If the roblox MCP is not connected, STOP and tell the user.
+  - If the `roblox` MCP server is not connected, STOP and tell the user.
   - If Play is running, make no camera moves and no screenshots. Edits still land in Edit.
-  - Confirm the subagent types you plan to use exist (`roblox-mcp:roblox-builder`, `-scripter`,
+  - Confirm the subagent types you plan to use exist (`gaxia-rbx-tools:roblox-builder`, `-scripter`,
     `-ui`, `-fx`). If one is missing, do that work yourself.
   - If the roblox Blender bridge is down (often "Connection closed", because another session owns
     its port), use the Blender desktop MCP with Blender open, or run Blender headless. Use the
@@ -62,7 +62,7 @@ the owner's rules in SKILL.md. "Done" requires the Step 5 gates, with evidence.
 - **Exit:** mode chosen, every item mapped, existing parts and code named, baseline saved.
 
 ## Step 2 — Design gate and briefs   [Feature mode]
-**Capability:** the "Design gate" and "Writing a brief" sections of `roblox-mcp:orchestrator`.
+**Capability:** the "Design gate" and "Writing a brief" sections of `gaxia-rbx-tools:orchestrator`.
 - Visual work needs an approved look: the owner's screenshots or praise, the existing palette, or
   `design fetch/show` references. Skip the gate only when the owner supplied the design or said
   "your call", and say which applies.
@@ -72,7 +72,7 @@ the owner's rules in SKILL.md. "Done" requires the Step 5 gates, with evidence.
 - **Exit:** one brief per owner, each with checkable done-criteria.
 
 ## Step 3 — Build the world   [when the world or decor changes]
-**Capability:** a `roblox-mcp:roblox-builder` subagent; do small fixes yourself.
+**Capability:** a `gaxia-rbx-tools:roblox-builder` subagent; do small fixes yourself.
 - Publish sculpted meshes after the owner's OK (ask once per turn, batching every mesh). An
   unpublished or edited mesh shows as a **box** in Play.
 - For a mesh shared by copies: edit and publish one, then run `scripts/apply_mesh_copies.luau`.
@@ -83,7 +83,7 @@ the owner's rules in SKILL.md. "Done" requires the Step 5 gates, with evidence.
 - **Exit:** paths and published asset ids returned, bounds re-inspected, a screenshot if Edit is free.
 
 ## Step 4 — Code, UI, effects   [when behaviour, UI or VFX change]
-**Capability:** `roblox-mcp:roblox-scripter`, `-ui` and `-fx` subagents, in parallel only when they
+**Capability:** `gaxia-rbx-tools:roblox-scripter`, `-ui` and `-fx` subagents, in parallel only when they
 write to separate trees.
 - Cosmetics run client-side and are driven by tags. Never change values the server or an
   anti-cheat reads.

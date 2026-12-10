@@ -1,4 +1,4 @@
-"""Write the Luau for a slow-motion look-dev capture in Studio (run it with the Roblox MCP `script run`).
+"""Write the Luau for a slow-motion look-dev capture in Studio (run it with the Gaxia RBX Tools `script run`).
 
     python harness.py play --items items.json --ts 0.1 --preroll 1.5 --length-ms 1600 > play.luau
     python harness.py cleanup > cleanup.luau

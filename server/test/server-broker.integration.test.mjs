@@ -13,7 +13,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { freePort } from "./free-port.mjs";
 
-const APPDATA_DIR = mkdtempSync(join(tmpdir(), "roblox-mcp-srv-broker-"));
+const APPDATA_DIR = mkdtempSync(join(tmpdir(), "gaxia-rbx-tools-srv-broker-"));
 const SERVER_PATH = join(dirname(fileURLToPath(import.meta.url)), "..", "server.mjs");
 
 let child;

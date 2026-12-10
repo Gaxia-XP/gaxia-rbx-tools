@@ -15,10 +15,10 @@ Load when `playtest input` can't do the job: typing a string into a TextBox, the
 
 Use `playtest input` for plain movement keys and one click. Use VirtualInput for the rest, and for anything that must not grab the user's machine.
 
-## 2. Running it through roblox-mcp
+## 2. Running it through gaxia-rbx-tools
 
 - `UserInputService:CreateVirtualInput()` needs plugin-level security, and the input has to be sent on the play client.
-- Studio loads the roblox-mcp plugin into a running test too, and `studio list` shows the test's sessions. A `script run` with `studio_target` set to the test's client session runs with the plugin's rights on the client. `playtest run`'s `client_code` runs as a game LocalScript instead, so expect it to lack the permission.
+- Studio loads the gaxia-rbx-tools plugin into a running test too, and `studio list` shows the test's sessions. A `script run` with `studio_target` set to the test's client session runs with the plugin's rights on the client. `playtest run`'s `client_code` runs as a game LocalScript instead, so expect it to lack the permission.
 - **Probe once:** `pcall` the `CreateVirtualInput` call. On a permission error, report it and fall back to `playtest input`. Don't work around it.
 - Checked with a plugin's client play copy on 2026-10-22: keys move and jump, E fires a ProximityPrompt, clicks fire `Activated`, and TextBox typing works, all with Studio behind other windows or minimized. The `script run` + `studio_target` route above has not been run yet: confirm it on first use.
 - Start the test yourself (`playtest start`, after `studio who` shows no `play`), never while the user plays, and `playtest stop` it once at the end.

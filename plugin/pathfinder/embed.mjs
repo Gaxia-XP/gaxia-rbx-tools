@@ -1,5 +1,5 @@
 // Embeds the pathfinder core (plugin/pathfinder/*.luau) and the follower (plugin/follower/*.luau) in
-// plugin/RobloxMCP.lua as PATHFINDER_SOURCES and FOLLOWER_SOURCES, each between its BEGIN and END marker lines.
+// plugin/GaxiaRbxTools.lua as PATHFINDER_SOURCES and FOLLOWER_SOURCES, each between its BEGIN and END marker lines.
 // The plugin turns each source into a ModuleScript and requires it (the core under CoreGui for
 // handlers.route_plan; both in a package in ReplicatedStorage for a followed run), so both libraries stay plain
 // files that the CLI tests run directly.
@@ -10,7 +10,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const pluginFile = join(here, "..", "RobloxMCP.lua");
+const pluginFile = join(here, "..", "GaxiaRbxTools.lua");
 // A require is exactly require("./Name") with Name.luau beside the file; the follower may also
 // require("../pathfinder/Name"). The plugin rewrites both to script.Parent paths.
 const BLOCKS = [
@@ -71,20 +71,20 @@ for (const b of BLOCKS) {
   const begin = lf.indexOf(`${BEGIN}\n`);
   const end = begin < 0 ? -1 : lf.indexOf(`\n${END}`, begin);
   const sources = readSources(b);
-  if (begin < 0 || end < 0) fail(`plugin/RobloxMCP.lua has no "${BEGIN}" ... "${END}" lines`);
+  if (begin < 0 || end < 0) fail(`plugin/GaxiaRbxTools.lua has no "${BEGIN}" ... "${END}" lines`);
   const endOfBlock = end + 1 + END.length;
   const lines = [BEGIN, `local ${b.name}: { [string]: string } = {`];
   for (const { name, src } of sources) lines.push(`    ["${name}"] = ${longString(src)},`);
   lines.push("}", END);
   const want = lines.join("\n");
   if (lf.slice(begin, endOfBlock) === want) {
-    console.log(`${b.label} sources in RobloxMCP.lua: up to date`);
+    console.log(`${b.label} sources in GaxiaRbxTools.lua: up to date`);
   } else if (check) {
-    console.error(`${b.label} sources in RobloxMCP.lua are stale: run node plugin/pathfinder/embed.mjs`);
+    console.error(`${b.label} sources in GaxiaRbxTools.lua are stale: run node plugin/pathfinder/embed.mjs`);
     stale = true;
   } else {
     lf = lf.slice(0, begin) + want + lf.slice(endOfBlock);
-    console.log(`${b.label} sources in RobloxMCP.lua: wrote ${sources.length} modules`);
+    console.log(`${b.label} sources in GaxiaRbxTools.lua: wrote ${sources.length} modules`);
   }
 }
 if (stale) process.exit(1);

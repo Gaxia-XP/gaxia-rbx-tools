@@ -1,6 +1,6 @@
 # Roblox Opportunity Report
 
-**Date:** <YYYY-MM-DD> · **Scope:** <all genres | specific genre/audience> · **Data source:** <web research (Phase 2) | Roblox MCP/Open Cloud (Phase 3)>
+**Date:** <YYYY-MM-DD> · **Scope:** <all genres | specific genre/audience> · **Data source:** <web research (Phase 2) | Gaxia RBX Tools/Open Cloud (Phase 3)>
 
 > Third-party CCU/visit figures are estimates and vary by tracker. Roblox does not publish exact algorithm weights. Treat "right now" claims as time-sensitive.
 

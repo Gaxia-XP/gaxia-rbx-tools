@@ -2,9 +2,9 @@
 
 Load before any upload, publish, product or pass change, DataStore or MemoryStore call from Studio, or HTTP request from Luau. Also load when one of them fails with a 401, a 403, "has not been granted", a capability error, "API access is not enabled" or "Access forbidden".
 
-## What roblox-mcp does through Open Cloud
+## What gaxia-rbx-tools does through Open Cloud
 
-roblox-mcp calls Open Cloud from its Node server with the user's own API key. The key comes from environment variables in the process that launches Claude Code. Only these actions use it:
+gaxia-rbx-tools calls Open Cloud from its Node server with the user's own API key. The key comes from environment variables in the process that launches Claude Code. Only these actions use it:
 
 - **`asset upload`, `asset import`, `animation publish`.**
   - They call the Assets API: `POST /assets/v1/assets`, then poll `/assets/v1/operations/<id>` until done.
@@ -17,7 +17,7 @@ roblox-mcp calls Open Cloud from its Node server with the user's own API key. Th
   - Details are in studio-tools §12.
 - **Need no key:** `asset search` reads the Creator Store, and `mesh publish` and `build texture` with `publish` upload from inside Studio with `AssetService:CreateAssetAsync` under the user's Studio account.
 
-Everything else Open Cloud offers has **no roblox-mcp action**: configs and experiments, data stores over the web, bans, secrets, cloud Luau execution, place publishing, thumbnails, badges, notifications, ads, groups. For those:
+Everything else Open Cloud offers has **no gaxia-rbx-tools action**: configs and experiments, data stores over the web, bans, secrets, cloud Luau execution, place publishing, thumbnails, badges, notifications, ads, groups. For those:
 - the user does it in the Creator Dashboard; or
 - the user runs their own script with their own key. Point them to the endpoint's docs page.
 
@@ -112,4 +112,4 @@ Grouped by what the user would recognize. Names are exact; copy them as written.
 
 ## Roblox's own Studio MCP server
 
-Studio also ships an MCP server with an `open_cloud_invoke` tool. It authenticates with a short-lived token per call, limited to the toggles in Assistant Settings → MCP Permissions. That is a different server from roblox-mcp: its toggles don't affect roblox-mcp's key, and roblox-mcp's key doesn't unlock its toggles. If the user runs both, say which one a step uses.
+Studio also ships an MCP server with an `open_cloud_invoke` tool. It authenticates with a short-lived token per call, limited to the toggles in Assistant Settings → MCP Permissions. That is a different server from gaxia-rbx-tools: its toggles don't affect gaxia-rbx-tools's key, and gaxia-rbx-tools's key doesn't unlock its toggles. If the user runs both, say which one a step uses.

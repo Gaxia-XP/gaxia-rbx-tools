@@ -12,13 +12,13 @@ Then propose 2–3 concrete designs with trade-offs, and let the owner pick befo
 ## Route deeper
 | The work is | Load | Read |
 |---|---|---|
-| A new game concept, trend check, scoring | `roblox-mcp:roblox-trends` | — |
-| GDD, balancing model, pitch for a chosen concept | `roblox-mcp:roblox-game-builder` | — |
+| A new game concept, trend check, scoring | `gaxia-rbx-tools:roblox-trends` | — |
+| GDD, balancing model, pitch for a chosen concept | `gaxia-rbx-tools:roblox-game-builder` | — |
 | Phases, sign-off, blockout backlog, vertical slice | — | `production-flow.md`, `templates/MAP-Design.md`, `templates/UI-Design.md` |
-| A multi-part feature built by the agent team | `roblox-mcp:orchestrator` | `workflow.md` |
+| A multi-part feature built by the agent team | `gaxia-rbx-tools:orchestrator` | `workflow.md` |
 | Obby / AFK / UGC-reward design rules | — | `obby-ugc-patterns.md` |
 | Base-building + raid design (Boom Beach-style): building limits per HQ level, fleet from buildings, combat rules | — | `base-raid-games.md` |
-| Timed or seasonal events (countdowns, date gates, night-only) | `roblox-mcp:scripting` | `obby-ugc-patterns.md` (night-only supply, shared server-time window: `workspace:GetServerTimeNow()`) |
+| Timed or seasonal events (countdowns, date gates, night-only) | `gaxia-rbx-tools:scripting` | `obby-ugc-patterns.md` (night-only supply, shared server-time window: `workspace:GetServerTimeNow()`) |
 | Each part once planned | world / models / ui / systems / motion-fx lanes | that lane file |
 
 ## Plan and verify

@@ -1,4 +1,4 @@
-# Studio + roblox-mcp gotchas
+# Studio + gaxia-rbx-tools gotchas
 
 ## Tool shapes and limits
 - **`script`** actions are `write`, `edit`, `check` and `run`.
@@ -25,7 +25,7 @@
 - **`explore grep` searches the whole place**: it ignores `path`, and a regex alternation `a|b` fails. Run one grep per word and filter the hits by path yourself (2026-10-26).
 - **`instance create`** needs `items:[{class, name, properties?}]` plus `parent`; a bare `class`/`name` is refused.
 - **`script write` with a new path makes a `Script`** unless the item says `type: "LocalScript"` (that worked on plugin 7.14.3, 2026-10-18: `StarterGui.HUD.RebirthController`; check the class with `explore inspect` after). Without `type` (2026-10-18: a "LocalScript" in StarterPlayerScripts came out as a server Script; the write warned "Server Scripts only run in Workspace…"). Create the LocalScript with `instance create items=[{class:"LocalScript"}]` first, then write; a re-created path needs `expected_hash` = the new empty script's hash.
-- **Write batches**: keep each under ~60 instances. One huge batch stalled Studio and disconnected the plugin for 13 min. The user recovers it with Resume in the Roblox MCP panel.
+- **Write batches**: keep each under ~60 instances. One huge batch stalled Studio and disconnected the plugin for 13 min. The user recovers it with Resume in the Gaxia RBX Tools panel.
 - **`mesh info` / `mesh restore`** outputs run past 50k chars, so scope them by path. `mesh edit` works only on `mesh`-tool parts.
 - **A `mesh` `run` op is sandboxed: `game` is nil**, so it can't `require` mesh data from a ModuleScript. Paste only the vertex list from Blender and rebuild the faces with loops (ring-bridge / lattice), which keeps each call small. `Random` is nil there too (use a small LCG). `kit.addFace` takes tris and quads only: fan anything bigger, or the n-gon is dropped (open edges). Its front face winds opposite to a naive ring loop: check one shot and use a `flip` op, or orient each face by a centroid/outward test.
 - **`kit.blob(m, at, size, …)` takes full extents (a diameter), `kit.tube` knot `w` is a radius** (2026-10-17: burls built with "radius" sizes came out half as wide, and twigs off their rim floated). A mesh-tool part's code origin is its pivot: `PivotOffset = −McpMeshCenter`, so place clones of a base-origin mesh (cauldron, tree) with `PivotTo`, not `CFrame`.
@@ -158,7 +158,7 @@ character:PivotTo(target)
 - **A plugin reload gives every Studio a new id** (2026-11-16): the next call answers `PAIR_TARGET_GONE` while the window is still open. `studio attach` the same label's new id and take the leases again; the `script revert` hash cache is gone, so keep before-copies of edited scripts on disk.
 - **Bash heredocs with mixed quotes break** (`unexpected EOF while looking for matching '`). Write patch scripts to `%TEMP%\*.py` with the Write tool and run them with `py`. In those scripts, use `assert old in s` before each replace, so a stale anchor fails loudly.
 - **A Studio window covered by another window doesn't redraw**: `view screenshot` and PrintWindow both return the last frame, and CopyFromScreen captures whatever is on top. To film a playtest, ask the owner first, then run `references/scripts/capture_studio_window.ps1 -Raise`. It brings the window to the top without focusing it and captures it by title with PrintWindow; afterwards put the window back where it was. Frames are timestamped so they can be matched to game events (2026-10-26).
-- **Screenshots from `view screenshot`** are saved as `tool-results/mcp-plugin_roblox-mcp_roblox-blob-*.jpg` in the session folder. Crop them with PIL using `C:/` paths to build in-place sheets.
+- **Screenshots from `view screenshot`** are saved as `tool-results/mcp-plugin_gaxia-rbx-tools_roblox-blob-*.jpg` in the session folder. Crop them with PIL using `C:/` paths to build in-place sheets.
 - On Windows use `py`, not `python`, which hits the Store stub. Use `py -I` for anything that reads downloaded data.
 - Never `python - <<EOF ... || py -` in the Bash tool: the Store stub waits on stdin and the call hangs until killed (twice, 2026-10-17). Use the Edit tool for file edits.- **A backgrounded or locked Studio stops styling and layout.** New StyleRules (even via `ui style`, "matched: 1") don't apply, fresh frames named like a styled ID stay 0×0, `AbsoluteSize` keeps old values, `ui inspect` shows a stale desktop size for every GUI, `ui lint` reports 0×0 / text_overflow everywhere, and screenshots repeat the same frame. Check a control GUI you didn't touch: if it is stale too, verify by maths, report it, and re-check when the owner brings Studio to the front. Never "fix" the rules because of it.
 

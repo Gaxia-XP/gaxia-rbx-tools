@@ -412,14 +412,14 @@ const del = (path) => ["instance_delete", { paths: [path] }];
 test("identity: tag is the first 6 id chars; live labels stay unique; rename cleans, cuts to 40, re-uniques", () => {
   const clk = makeClock();
   const reg = createRegistry({ now: clk.now });
-  const a = reg.upsertSession({ sessionId: A, label: "roblox-mcp · Otter", pid: 1 }, clk.now());
+  const a = reg.upsertSession({ sessionId: A, label: "gaxia-rbx-tools · Otter", pid: 1 }, clk.now());
   assert.equal(a.tag, "aaaaaa");
-  const b = reg.upsertSession({ sessionId: B, label: "roblox-mcp · Otter", pid: 2 }, clk.now());
-  assert.equal(b.label, "roblox-mcp · Otter 2");
-  const c = reg.upsertSession({ sessionId: C, label: "roblox-mcp · Otter", pid: 3 }, clk.now());
-  assert.equal(c.label, "roblox-mcp · Otter 3");
+  const b = reg.upsertSession({ sessionId: B, label: "gaxia-rbx-tools · Otter", pid: 2 }, clk.now());
+  assert.equal(b.label, "gaxia-rbx-tools · Otter 2");
+  const c = reg.upsertSession({ sessionId: C, label: "gaxia-rbx-tools · Otter", pid: 3 }, clk.now());
+  assert.equal(c.label, "gaxia-rbx-tools · Otter 3");
   // re-registering with its own label keeps it
-  assert.equal(reg.upsertSession({ sessionId: A, label: "roblox-mcp · Otter" }, clk.now()).label, "roblox-mcp · Otter");
+  assert.equal(reg.upsertSession({ sessionId: A, label: "gaxia-rbx-tools · Otter" }, clk.now()).label, "gaxia-rbx-tools · Otter");
 
   const r = reg.renameSession(B, "  HUD\x07 UI  ", clk.now());
   assert.deepEqual(r, { ok: true, label: "HUD UI", tag: "bbbbbb" });

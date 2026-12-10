@@ -19,7 +19,7 @@ Everything here spends money or publishes, so every create, update, upload and p
 ## Route deeper
 | The work is | Load | Read |
 |---|---|---|
-| UGC accessory, fees, limits, group upload | `roblox-mcp:blender-modeling` | `ugc-items.md` |
+| UGC accessory, fees, limits, group upload | `gaxia-rbx-tools:blender-modeling` | `ugc-items.md` |
 | Classic shirt or pants | — | `ugc-items.md` (classic clothing) |
 | Create or update products, passes, badges | `scripting/references/permissions-and-open-cloud.md` (or the `monetize` tool) | `roblox-official-skills.md` |
 | Receipt handling for a product | the systems lane | `systems.md` |

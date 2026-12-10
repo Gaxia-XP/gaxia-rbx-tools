@@ -59,7 +59,7 @@ export function createBrokerCore({
   registry,
   now = Date.now,
   authToken = "",
-  brandPrefix = "[roblox-mcp]",
+  brandPrefix = "[gaxia-rbx-tools]",
   idleReapMs = 90_000,
   maxBodyBytes = 8 * 1024 * 1024,
   bodyTimeoutMs = 30_000,

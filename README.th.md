@@ -1,6 +1,15 @@
-# Roblox MCP (v7.22.0)
+# Gaxia RBX Tools (v8.0.0)
 
 🇬🇧 [English README](README.md)
+
+### v8.0.0 — เปลี่ยนชื่อเป็น gaxia-rbx-tools
+
+<!-- rename-sweep: keep-start -->
+- **ชื่อใหม่ทั้งหมด:** repo `Gaxia-XP/gaxia-rbx-tools` (เดิม `Gaxia-XP/Roblox-MCP`), plugin และ marketplace `gaxia-rbx-tools` (เดิม `roblox-mcp`) ชื่อ tool เป็น `mcp__plugin_gaxia-rbx-tools_roblox__*` / `mcp__plugin_gaxia-rbx-tools_blender__*` skill และ agent เป็น `gaxia-rbx-tools:<ชื่อ>` เช่น `/gaxia-rbx-tools:setup`
+- **Studio plugin** ไฟล์ชื่อ `GaxiaRbxTools.lua` (เดิม `RobloxMCP.lua`) ปุ่ม toolbar แผง และ log ใน Output ขึ้นว่า **Gaxia RBX Tools** · **add-on ของ Blender** ไฟล์ชื่อ `GaxiaRbxTools_Blender.py` ชื่อในรายการ add-on คือ **Gaxia RBX Tools Blender Bridge**
+- **ไม่เปลี่ยน:** โฟลเดอร์ `%LOCALAPPDATA%\Roblox-MCP` (token, refs, luau-lsp), env `ROBLOX_MCP_*` / `BLENDER_MCP_*`, port 8765/8766, ชื่อ server `roblox` / `blender`
+- **อัปเดตจาก v7.22.0:** ต้องถอน `roblox-mcp@roblox-mcp` แล้วติดตั้ง `gaxia-rbx-tools@gaxia-rbx-tools` ใหม่ ติดตั้ง Studio plugin และ add-on ของ Blender ใหม่ และแก้ allow entry ใน project อื่นที่เขียนชื่อ tool เดิม ทำตามขั้นใน [SETUP.md](SETUP.md#ย้ายเครื่องที่เคยติดตั้ง-roblox-mcp-ก่อน-v800)
+<!-- rename-sweep: keep-end -->
 
 ### v7.22.0 — `script sync`: ใส่โค้ดจากไฟล์ Rojo ลง Studio โดยไม่ต้องรัน `rojo serve`
 
@@ -489,7 +498,7 @@ Blender: `blender_scene` · `blender_model` · `blender_material` · `blender_an
 
 ### Plugin features
 - **Auto-connect** เมื่อเปิด Studio (ไม่ต้องคลิก Connect)
-- **แผง Roblox MCP** (ปุ่ม **Roblox MCP** ที่ Toolbar) → สถานะการเชื่อมต่อ, Pause/Resume, เลือก AI session ที่ควบคุมหน้าต่างนี้ และคำสั่งล่าสุด
+- **แผง Gaxia RBX Tools** (ปุ่ม **Gaxia RBX Tools** ที่ Toolbar) → สถานะการเชื่อมต่อ, Pause/Resume, เลือก AI session ที่ควบคุมหน้าต่างนี้ และคำสั่งล่าสุด
 - **Undo รองรับ** — ทุก write คือ 1 undo step (`ChangeHistoryService`)
 - **แปลงค่าอัตโนมัติ** ตามชนิด property จริง (Color3 จาก hex, UDim2, CFrame, NumberSequence, enum, font, อ้างอิง instance ด้วย path)
 - **ตรวจก่อนเขียน** — script ที่ syntax ผิดจะไม่ถูกเขียน, เตือนเมื่อวาง script ในที่ที่มันไม่รัน
@@ -503,7 +512,7 @@ Blender: `blender_scene` · `blender_model` · `blender_material` · `blender_an
 ## โครงสร้างโปรเจกต์
 
 ```
-roblox-mcp/
+gaxia-rbx-tools/
 ├── README.md / README.th.md
 ├── SETUP.md                   ← ติดตั้งทีละขั้น
 ├── CLAUDE.md                  ← คู่มือสำหรับพัฒนา repo นี้
@@ -519,7 +528,7 @@ roblox-mcp/
 │   ├── lib/design.mjs         ← design board (fetch/generate/sketch)
 │   └── os-tools.mjs           ← screenshot/input ระดับ OS
 ├── plugin/
-│   └── RobloxMCP.lua      ← Roblox Studio plugin
+│   └── GaxiaRbxTools.lua      ← Roblox Studio plugin
 ├── blender/                   ← Blender MCP server + add-on
 ├── agents/                    ← 8 subagents
 └── skills/                    ← orchestrator, studio-tools, ui-design, modeling, mesh-modeling, animation, audio-vfx, building, scripting, asset-vetting, blender-modeling, roblox-dev, setup
@@ -530,17 +539,17 @@ roblox-mcp/
 ติดตั้งเป็น Claude Code plugin (แนะนำ):
 
 ```
-/plugin marketplace add Gaxia-XP/Roblox-MCP
-/plugin install roblox-mcp@roblox-mcp
+/plugin marketplace add Gaxia-XP/gaxia-rbx-tools
+/plugin install gaxia-rbx-tools@gaxia-rbx-tools
 ```
 
-รีสตาร์ต Claude Code แล้วพิมพ์ `/roblox-mcp:setup` — หรือติดตั้งเองตาม [SETUP.md](SETUP.md)
+รีสตาร์ต Claude Code แล้วพิมพ์ `/gaxia-rbx-tools:setup` — หรือติดตั้งเองตาม [SETUP.md](SETUP.md)
 
 หลังติดตั้งเสร็จ เปิด Studio (plugin auto-connect) แล้วเปิด Claude Code ใน project ไหนก็ได้
 
 ตรวจการเชื่อมต่อ:
 ```
-/mcp                          # ใน Claude Code — ควรเห็น plugin:roblox-mcp:roblox connected
+/mcp                          # ใน Claude Code — ควรเห็น plugin:gaxia-rbx-tools:roblox connected
 ```
 หรือสั่ง AI ให้เรียก `studio` action `status` ก็ได้
 

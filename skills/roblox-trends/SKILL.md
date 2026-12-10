@@ -35,7 +35,7 @@ Read the user's request and dispatch to ONE capability. Read the matching refere
 | TikTok / meme / pop-culture trends → a Roblox game, theme update or video format | **Social Scouting** | `references/social-scouting.md` |
 | "Here are my game's numbers, what now?" / kill, iterate or scale a live game | **Game Metrics** | `references/game-metrics.md` |
 | Launch, grow or earn with little or no money; when to pay for ads or seeding | **Zero-Budget Launch** | `references/zero-budget-launch.md` |
-| A chosen concept → a smallest-test build brief for the roblox-mcp agents | **Build Brief** | `references/agent-briefs.md` |
+| A chosen concept → a smallest-test build brief for the gaxia-rbx-tools agents | **Build Brief** | `references/agent-briefs.md` |
 
 Read `roblox-studio-profile.md` in the project root when present (its fields: `references/concept-gen.md` → Studio profile). Parts of these references are adapted from [game-trend-skills](https://github.com/malicaki/game-trend-skills) by malicaki (MIT; see `THIRD_PARTY_NOTICES.md` at the repo root).
 
@@ -44,7 +44,7 @@ Read `roblox-studio-profile.md` in the project root when present (its fields: `r
 
 ## Data sources
 
-Where "live" signals come from (web research now; Roblox MCP / Open Cloud later) is defined in `references/data-sources.md`. Read it before any Trend Scan.
+Where "live" signals come from (web research now; Gaxia RBX Tools / Open Cloud later) is defined in `references/data-sources.md`. Read it before any Trend Scan.
 
 ## How the sub-agents work
 
@@ -54,4 +54,4 @@ Heavy/parallel work is delegated:
 - **Concept Evaluator** spawns 1 adversarial skeptic to stress-test the idea.
 Q&A Coach is usually answered inline.
 
-Spawn sub-agents with the Agent tool (`subagent_type: roblox-mcp:roblox-trend-researcher` for research; `general-purpose` for concept/skeptic work with a detailed prompt).
+Spawn sub-agents with the Agent tool (`subagent_type: gaxia-rbx-tools:roblox-trend-researcher` for research; `general-purpose` for concept/skeptic work with a detailed prompt).

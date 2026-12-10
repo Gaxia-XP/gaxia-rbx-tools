@@ -1,7 +1,7 @@
 --!strict
--- RobloxMCP.lua
+-- GaxiaRbxTools.lua
 -- Roblox Studio plugin that bridges Studio with the local MCP server.
--- Install path (Windows): %LOCALAPPDATA%\Roblox\Plugins\RobloxMCP.lua
+-- Install path (Windows): %LOCALAPPDATA%\Roblox\Plugins\GaxiaRbxTools.lua
 --
 -- Requires: HTTP requests must be enabled in Studio
 --   File > Studio Settings > Security > Allow HTTP Requests = ON
@@ -39,7 +39,7 @@ end)
 
 -- Must match the MCP server's version (server/server.mjs SERVER_VERSION); the
 -- server's studio status reports a mismatch as "plugin outdated".
-local PLUGIN_VERSION = "7.22.0"
+local PLUGIN_VERSION = "8.0.0"
 
 local SERVER_URL = "http://127.0.0.1:8765"
 local POLL_INTERVAL = 0.5
@@ -8616,13 +8616,13 @@ local function loadPathfinder(): { [string]: any }
         return cached
     end
     local CoreGui = game:GetService("CoreGui")
-    local old = CoreGui:FindFirstChild("RobloxMCP_Pathfinder")
+    local old = CoreGui:FindFirstChild("GaxiaRbxTools_Pathfinder")
     while old do
         old:Destroy()
-        old = CoreGui:FindFirstChild("RobloxMCP_Pathfinder")
+        old = CoreGui:FindFirstChild("GaxiaRbxTools_Pathfinder")
     end
     local folder = Instance.new("Folder")
-    folder.Name = "RobloxMCP_Pathfinder"
+    folder.Name = "GaxiaRbxTools_Pathfinder"
     for name, source in PATHFINDER_SOURCES do
         local module = Instance.new("ModuleScript")
         module.Name = name
@@ -11610,7 +11610,7 @@ local function publishGridTile(name: string): (string?, string?)
     end
     local params: { [string]: any } = {
         Name = string.sub(name, 1, 50),
-        Description = "Grid tile made with the Roblox-MCP build texture action",
+        Description = "Grid tile made with the Gaxia RBX Tools build texture action",
     }
     if game.CreatorType == Enum.CreatorType.Group and game.CreatorId ~= 0 then
         params.CreatorId = game.CreatorId
@@ -15637,7 +15637,7 @@ do
                 record.released = false
                 record.session = if session then `{session.label} #{session.tag}` else "unknown session"
                 writeSyncRecord(record)
-                print(`[roblox-mcp] Studio now holds {record.checkout} {record.branch or "?"}@{record.commit or "?"}`
+                print(`[gaxia-rbx-tools] Studio now holds {record.checkout} {record.branch or "?"}@{record.commit or "?"}`
                     .. (if (record.dirtyCount or 0) > 0 then ` with {record.dirtyCount} uncommitted files` else "")
                     .. `, synced by {record.session}`)
             end
@@ -29724,7 +29724,7 @@ handlers.mesh_publish = function(payload)
     end
     local params: { [string]: any } = {
         Name = string.sub(tostring(payload.name or mp.Name), 1, 50),
-        Description = tostring(payload.description or "Made with the Roblox-MCP mesh tool"),
+        Description = tostring(payload.description or "Made with the Gaxia RBX Tools mesh tool"),
     }
     if game.CreatorType == Enum.CreatorType.Group and game.CreatorId ~= 0 then
         params.CreatorId = game.CreatorId
@@ -30767,7 +30767,7 @@ handlers.run_script_in_play_mode = function(payload)
     return checkpoint({ result = tostring(result) })
 end
 
--- Console output. The plugin's own "[Roblox MCP]" lines (and older "[MultiAI]" ones) are left out.
+-- Console output. The plugin's own "[Gaxia RBX Tools]" lines (and older "[MultiAI]" ones) are left out.
 handlers.get_console_output = function(payload)
     if payload.clear then
         local ok, err = pcall(function()
@@ -30800,7 +30800,7 @@ handlers.get_console_output = function(payload)
         end
         local short = string.gsub(entry.messageType.Name, "^Message", "")
         local msg = entry.message
-        if string.sub(msg, 1, 12) == "[Roblox MCP]" or string.sub(msg, 1, 9) == "[MultiAI]" then
+        if string.sub(msg, 1, 17) == "[Gaxia RBX Tools]" or string.sub(msg, 1, 9) == "[MultiAI]" then
             continue
         end
         if hasFilter and not allowed[string.lower(short)] then
@@ -30819,7 +30819,7 @@ end
 end -- run_script_in_play_mode
 
 -- ---------------------------------------------------------------------------
--- Plugin UI: one toolbar button + the Roblox MCP dock panel
+-- Plugin UI: one toolbar button + the Gaxia RBX Tools dock panel
 -- The plugin starts polling on load. The toolbar button's icon shows the live
 -- state; clicking it shows/hides the panel, which holds Pause/Resume, the AI
 -- sessions this window can pair with, and recent commands.
@@ -30834,9 +30834,9 @@ local hasPanel = not RunService:IsRunning()
 
 local statusButton: PluginToolbarButton
 if hasPanel then
-    statusButton = plugin:CreateToolbar("Roblox MCP"):CreateButton(
-        "Roblox MCP",
-        "Show or hide the Roblox MCP panel: connection, AI sessions and recent commands.",
+    statusButton = plugin:CreateToolbar("Gaxia RBX Tools"):CreateButton(
+        "Gaxia RBX Tools",
+        "Show or hide the Gaxia RBX Tools panel: connection, AI sessions and recent commands.",
         "rbxassetid://83497326633061"
     )
     statusButton.ClickableWhenViewportHidden = true
@@ -30966,10 +30966,10 @@ end
 local function describePollError(err: any): (string, boolean)
     local message = tostring(err)
     if string.find(message, "401", 1, true) then
-        return "Auth token mismatch: the MCP server rejected this plugin's token. Re-run the roblox-mcp setup, then reload this plugin.", true
+        return "Auth token mismatch: the MCP server rejected this plugin's token. Re-run the gaxia-rbx-tools setup, then reload this plugin.", true
     end
     if string.find(message, "ConnectFail", 1, true) or string.find(string.lower(message), "refused", 1, true) then
-        return `No MCP server at {SERVER_URL} - it starts when an AI client with roblox-mcp opens a session.`, false
+        return `No MCP server at {SERVER_URL} - it starts when an AI client with gaxia-rbx-tools opens a session.`, false
     end
     return message, true
 end
@@ -31001,7 +31001,7 @@ local function loop()
         if running and not connected then
             connected = true
             setStatusVisual("connected")
-            print(`[Roblox MCP] Connected to {SERVER_URL}`)
+            print(`[Gaxia RBX Tools] Connected to {SERVER_URL}`)
         end
     end
     while true do
@@ -31042,14 +31042,14 @@ local function loop()
                     runningCommand = nil
                 else
                     -- Paused while this poll was in flight: answer, don't act.
-                    result = { error = "Paused in this Studio window - press Resume in the Roblox MCP panel, then retry.", code = "PAUSED" }
+                    result = { error = "Paused in this Studio window - press Resume in the Gaxia RBX Tools panel, then retry.", code = "PAUSED" }
                 end
                 local seconds = os.clock() - ranAt
                 local postOk, postErr = postResult("/result/", cmd.id, result)
                 local problem = if result.error ~= nil then tostring(result.error) else nil
                 if not postOk then
                     problem = `result not delivered: {tostring(postErr)}`
-                    warn(`[Roblox MCP] {cmd.type}: {problem}`)
+                    warn(`[Gaxia RBX Tools] {cmd.type}: {problem}`)
                 end
                 local session = cmd.session
                 local who = if type(session) == "table" and session.label ~= nil then `{session.label} #{session.tag}` else nil
@@ -31063,7 +31063,7 @@ local function loop()
             local problem, isError = describePollError(response)
             if running and problem ~= lastProblem then
                 lastProblem = problem
-                local line = `[Roblox MCP] {connected and "Disconnected - " or ""}{problem}`
+                local line = `[Gaxia RBX Tools] {connected and "Disconnected - " or ""}{problem}`
                 if isError or connected then warn(line) else print(line) end
                 connected = false
                 setStatusVisual(if isError then "disconnected" else "waiting", problem)
@@ -31105,7 +31105,7 @@ local function controlLoop()
 end
 
 -- ---------------------------------------------------------------------------
--- Roblox MCP dock panel ("Run Console" design)
+-- Gaxia RBX Tools dock panel ("Run Console" design)
 -- A header (status pill, Live dot, Pause/Resume, this window's label and why it
 -- is not connected), a Running strip while a command runs, the AI sessions this
 -- window can connect (several at once; connected ones are cards; click a session
@@ -31135,7 +31135,7 @@ panel = plugin:CreateDockWidgetPluginGui(
     "MultiAISessionPicker",
     DockWidgetPluginGuiInfo.new(Enum.InitialDockState.Right, true, false, 300, 480, 240, 320)
 )
-panel.Title = `Roblox MCP v{PLUGIN_VERSION}`
+panel.Title = `Gaxia RBX Tools v{PLUGIN_VERSION}`
 panel.Name = "RobloxMCPPanel"
 
 -- Theme colors, re-read when the Studio theme changes. Text colors come from
@@ -31873,7 +31873,7 @@ local function renderSessions(data: any?, askedAt: number?)
     ui.sessionsEmpty.Text = if not running then "Paused. Resume to see AI sessions."
         elseif not connected then "AI sessions show up once an MCP server is running."
         elseif data == nil then "This MCP server runs in single-session (inline) mode, so there are no sessions to pick."
-        else "No AI clients yet. Open one that has roblox-mcp and it shows up here."
+        else "No AI clients yet. Open one that has gaxia-rbx-tools and it shows up here."
 end
 
 local function fetchSessions()
@@ -32123,7 +32123,7 @@ function panelLoop()
             end)
             if not ok and tostring(err) ~= lastError then
                 lastError = tostring(err)
-                warn(`[Roblox MCP] panel: {err}`)
+                warn(`[Gaxia RBX Tools] panel: {err}`)
             end
         elseif ui.run.Visible then
             ui.run.Visible = false
@@ -32138,7 +32138,7 @@ local function startPolling()
     if running then return end
     running = true
     setStatusVisual("connecting")
-    print(`[Roblox MCP] Plugin v{PLUGIN_VERSION} started - polling {SERVER_URL}`)
+    print(`[Gaxia RBX Tools] Plugin v{PLUGIN_VERSION} started - polling {SERVER_URL}`)
     -- The loops idle while paused, so each runs once per plugin load; Resume
     -- respawns only a loop that died on an unexpected error.
     local function alive(thread: thread?): boolean
@@ -32154,7 +32154,7 @@ local function stopPolling()
     running = false
     connected = false
     setStatusVisual("stopped")
-    print("[Roblox MCP] Paused")
+    print("[Gaxia RBX Tools] Paused")
 end
 
 if hasPanel then

@@ -14,7 +14,7 @@ import { tmpdir } from "node:os";
 import { freePort } from "./free-port.mjs";
 import { NOTICE } from "../lib/lures.mjs";
 
-const APPDATA_DIR = mkdtempSync(join(tmpdir(), "roblox-mcp-lures-"));
+const APPDATA_DIR = mkdtempSync(join(tmpdir(), "gaxia-rbx-tools-lures-"));
 const SERVER_PATH = join(dirname(fileURLToPath(import.meta.url)), "..", "server.mjs");
 
 let child;

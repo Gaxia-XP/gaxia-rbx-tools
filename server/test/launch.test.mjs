@@ -67,7 +67,7 @@ function assertCompleteInstall(pkg) {
   for (let i = 0; i < PACKAGES; i++) {
     assert.ok(existsSync(join(pkg, "node_modules", "pkg" + i, "index.js")), `node_modules/pkg${i}/index.js missing`);
   }
-  assert.ok(existsSync(join(pkg, "node_modules", ".roblox-mcp-installed")), "install marker missing");
+  assert.ok(existsSync(join(pkg, "node_modules", ".gaxia-rbx-tools-installed")), "install marker missing");
 }
 
 test("concurrent first starts run exactly one install and leave node_modules complete", { timeout: 60_000 }, async () => {
@@ -77,7 +77,7 @@ test("concurrent first starts run exactly one install and leave node_modules com
     for (const r of results) assert.equal(r.code, 0, r.stderr);
     assert.equal(fx.npmCalls(), 1);
     assertCompleteInstall(fx.pkg);
-    assert.ok(!existsSync(join(fx.pkg, ".roblox-mcp-install.lock")), "install lock left behind");
+    assert.ok(!existsSync(join(fx.pkg, ".gaxia-rbx-tools-install.lock")), "install lock left behind");
   } finally {
     fx.cleanup();
   }
@@ -87,12 +87,12 @@ test("a lock left by a dead launcher is taken over instead of waited on", { time
   const fx = setup();
   try {
     const deadPid = spawnSync(process.execPath, ["-e", ""]).pid;
-    writeFileSync(join(fx.pkg, ".roblox-mcp-install.lock"), JSON.stringify({ pid: deadPid, at: Date.now() }));
+    writeFileSync(join(fx.pkg, ".gaxia-rbx-tools-install.lock"), JSON.stringify({ pid: deadPid, at: Date.now() }));
     const r = await launch(fx, "entry.mjs", "--install-only");
     assert.equal(r.code, 0, r.stderr);
     assert.equal(fx.npmCalls(), 1);
     assertCompleteInstall(fx.pkg);
-    assert.ok(!existsSync(join(fx.pkg, ".roblox-mcp-install.lock")), "stale lock not cleaned up");
+    assert.ok(!existsSync(join(fx.pkg, ".gaxia-rbx-tools-install.lock")), "stale lock not cleaned up");
   } finally {
     fx.cleanup();
   }
@@ -108,7 +108,7 @@ test("a module missing from an installed node_modules drops the marker so the ne
 
     const broken = await launch(fx, "entry.mjs");
     assert.notEqual(broken.code, 0);
-    assert.ok(!existsSync(join(fx.pkg, "node_modules", ".roblox-mcp-installed")), "marker still trusted");
+    assert.ok(!existsSync(join(fx.pkg, "node_modules", ".gaxia-rbx-tools-installed")), "marker still trusted");
     assert.match(broken.stderr, /reconnect/i);
 
     assert.equal((await launch(fx, "entry.mjs")).code, 0);

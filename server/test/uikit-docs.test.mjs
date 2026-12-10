@@ -15,6 +15,7 @@ import { checkScreenRoot } from "../lib/uikit/verify.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const read = (p) => readFileSync(join(root, p), "utf8").replace(/\r\n/g, "\n");
+const PLUGIN = JSON.parse(read(".claude-plugin/plugin.json")).name;
 
 test("the ui-kit skill fits 2,500 bytes, has numbered gates, and its examples are valid specs in every theme", () => {
   const skill = read("skills/ui-kit/SKILL.md");
@@ -31,7 +32,7 @@ test("the ui-kit skill fits 2,500 bytes, has numbered gates, and its examples ar
 test("the roblox-ui agent can call uikit and preloads the ui-kit skill", () => {
   const agent = read("agents/roblox-ui.md");
   const front = agent.slice(0, agent.indexOf("\n---", 4));
-  assert.match(front, /mcp__plugin_roblox-mcp_roblox__uikit\b/);
+  assert.match(front, new RegExp(`mcp__plugin_${PLUGIN}_roblox__uikit\\b`));
   assert.match(front, /\n {2}- ui-kit(\n|$)/);
 });
 
@@ -43,7 +44,7 @@ test("every tool table lists every roblox tool, and the manifests count them", (
   }
   const count = new RegExp(`^${TOOLS.length} action-based Roblox Studio tools`);
   assert.match(JSON.parse(read(".claude-plugin/plugin.json")).description, count);
-  assert.match(JSON.parse(read(".claude-plugin/marketplace.json")).plugins.find((p) => p.name === "roblox-mcp").description, count);
+  assert.match(JSON.parse(read(".claude-plugin/marketplace.json")).plugins.find((p) => p.name === PLUGIN).description, count);
 });
 
 // P1b (A1): the prompt side keeps up with the catalog and the themes.

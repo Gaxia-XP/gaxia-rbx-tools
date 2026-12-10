@@ -1,9 +1,9 @@
 ---
 name: setup
-description: One-time setup for the roblox-mcp plugin — installs server dependencies, installs the Roblox Studio plugin with this machine's auth token, and verifies the Studio connection. Use right after installing the plugin, or when Roblox MCP tools time out or Studio's Output says the plugin can't connect.
+description: One-time setup for the gaxia-rbx-tools plugin — installs server dependencies, installs the Roblox Studio plugin with this machine's auth token, and verifies the Studio connection. Use right after installing the plugin, or when Gaxia RBX Tools tools time out or Studio's Output says the plugin can't connect.
 ---
 
-# Roblox MCP — Setup
+# Gaxia RBX Tools — Setup
 
 Run these steps in order and report what happened at each one. Windows only (the
 Studio plugin installer is PowerShell).
@@ -36,16 +36,16 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "PLUGIN_ROOT/sync-plugin.ps1
 ```
 
 Expect `[OK] Synced plugin` and `[OK] Baked AUTH_TOKEN into plugin`. It copies
-`RobloxMCP.lua` into `%LOCALAPPDATA%\Roblox\Plugins` (and removes an old `MultiAIPlugin.lua`, so only one copy runs).
+`GaxiaRbxTools.lua` into `%LOCALAPPDATA%\Roblox\Plugins` (and removes an old `MultiAIPlugin.lua` or `RobloxMCP.lua`, so only one copy runs). <!-- rename-sweep: keep -->
 
 ## 4. Steps only the user can do in Studio
 
 Tell the user to:
 1. Turn on **File → Studio Settings → Security → Allow HTTP Requests**.
-2. Reload the plugin: **Plugins** tab → right-click **RobloxMCP** → **Reload**
+2. Reload the plugin: **Plugins** tab → right-click **GaxiaRbxTools** → **Reload**
    (or restart Studio).
-3. Check that Output shows `[Roblox MCP] Connected to http://127.0.0.1:8765`. If it doesn't, the
-   **Roblox MCP** panel (toolbar button) says why, for example a token mismatch.
+3. Check that Output shows `[Gaxia RBX Tools] Connected to http://127.0.0.1:8765`. If it doesn't, the
+   **Gaxia RBX Tools** panel (toolbar button) says why, for example a token mismatch.
 
 ## 5. Verify
 
@@ -53,7 +53,7 @@ Call the `studio` tool (`action: "status"`) from this plugin's `roblox` MCP serv
 - `pluginConnected: true` and `plugin.version` equal to `serverVersion` → setup is done.
 - A `hint` that the plugin is older than the server → the old plugin is still loaded: reload it in Studio (step 4), or re-run step 3.
 - The tool isn't available or times out → the MCP server didn't start. Ask the user
-  to run `/mcp` and reconnect `plugin:roblox-mcp:roblox`, or restart Claude Code.
+  to run `/mcp` and reconnect `plugin:gaxia-rbx-tools:roblox`, or restart Claude Code.
 - `pluginConnected: false` → recheck step 4 (HTTP requests, plugin reloaded).
 - Plugin gets `401` → the token changed after the plugin was installed. Re-run step 3
   and reload the plugin.
@@ -68,7 +68,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "PLUGIN_ROOT/sync-blender-ad
 ```
 
 Then tell the user to enable the add-on in Blender: **Edit → Preferences → Add-ons →**
-search "Roblox MCP" → enable **Roblox MCP Blender Bridge** (if an old **Multi-AI Blender Bridge** is still listed, disable and remove it first). Verify with `blender_scene` (`action: "status"`):
+search "Gaxia RBX Tools" → enable **Gaxia RBX Tools Blender Bridge** (if an old **Multi-AI Blender Bridge** or **Roblox MCP Blender Bridge** is still listed, disable and remove it first). <!-- rename-sweep: keep --> Verify with `blender_scene` (`action: "status"`):
 `addonConnected: true`, and no `hint` about an outdated add-on (if there is one,
 remove the old add-on in Blender's preferences and install it again).
 

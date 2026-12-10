@@ -12,13 +12,13 @@ Character and creature animation, emotes, rigs, moving machines, sounds and musi
 ## Route deeper
 | The work is | Load | Read |
 |---|---|---|
-| Rig, keyframes, emote, NPC motion | `roblox-mcp:animation` | `production-flow.md` (which tool animates what) |
+| Rig, keyframes, emote, NPC motion | `gaxia-rbx-tools:animation` | `production-flow.md` (which tool animates what) |
 | Animation made in Blender | `blender-modeling/references/blender-to-roblox-animation.md` | — |
-| Sound, music, ambience | `roblox-mcp:audio-vfx` | — |
-| Particles, beams, glow, VFX | `roblox-mcp:audio-vfx` | `quality-gates.md` |
-| A pixelfx library effect, or one written in pixelfx's style (sprite sheet, particle flipbook) | `roblox-mcp:pixel-fx` (run by the main session: it needs Node and writes into the repo) | `references/carriers.md` |
-| Pro-grade effect (measured card, lint, 3D preview) or a hand-drawn VFX texture of its own | `roblox-mcp:roblox-vfx-compose`, `roblox-mcp:roblox-vfx-art` (run by the main session: they need Python) | — |
-| Water or waterfall effects | `roblox-mcp:audio-vfx` | `water-vfx.md` |
+| Sound, music, ambience | `gaxia-rbx-tools:audio-vfx` | — |
+| Particles, beams, glow, VFX | `gaxia-rbx-tools:audio-vfx` | `quality-gates.md` |
+| A pixelfx library effect, or one written in pixelfx's style (sprite sheet, particle flipbook) | `gaxia-rbx-tools:pixel-fx` (run by the main session: it needs Node and writes into the repo) | `references/carriers.md` |
+| Pro-grade effect (measured card, lint, 3D preview) or a hand-drawn VFX texture of its own | `gaxia-rbx-tools:roblox-vfx-compose`, `gaxia-rbx-tools:roblox-vfx-art` (run by the main session: they need Python) | — |
+| Water or waterfall effects | `gaxia-rbx-tools:audio-vfx` | `water-vfx.md` |
 | A tween or physics mover in code | the systems lane | `systems.md` |
 
 ## Plan and verify

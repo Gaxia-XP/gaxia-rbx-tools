@@ -1,6 +1,6 @@
 -- scene_health.luau — run with `script run` in EDIT mode (no Play needed: verified 2026-10-17, Studio 4f087c32).
 -- Rendering, instance and memory health in one compact report (method from Roblox's rbx-scene-analysis
--- skill, rewritten for roblox-mcp). SceneAnalysisService answers in Edit; the triangle/draw-call numbers
+-- skill, rewritten for gaxia-rbx-tools). SceneAnalysisService answers in Edit; the triangle/draw-call numbers
 -- are what the EDIT CAMERA sees, so SPOTS moves the Edit camera to player-eye views (ground + 5.5, 4
 -- compass headings) and keeps the worst. Don't run while the owner is in Play or another agent edits.
 -- Budgets (Roblox guidance): ~800k triangles and ~600 draw calls for 60 fps on most devices, Shadows pass

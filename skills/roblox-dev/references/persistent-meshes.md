@@ -17,7 +17,7 @@ Use this whenever a map needs smooth/organic props that must survive a Studio re
 - **Restart the Claude app fully** afterwards: the MCP server reads the env only at startup. Then check that each var is present (length only).
 - **A 403 "User not authenticated" usually means the key has empty scopes.** Add the Assets API (Read + Write) and an accepted IP to the key, then introspect it to confirm.
 - **The asset owner must match the place owner.** For a group-owned place, upload with `creationContext.creator.groupId`.
-- **Install Blender** with `winget install BlenderFoundation.Blender`, enable the Roblox MCP bridge add-on, then confirm `blender_scene status` reports `addonConnected`.
+- **Install Blender** with `winget install BlenderFoundation.Blender`, enable the Gaxia RBX Tools bridge add-on, then confirm `blender_scene status` reports `addonConnected`.
 
 ## Pipeline
 1. **Build in Blender** (`blender_python`; if the Blender MCP is not connected, run one script headless: `blender -b --factory-startup --python gen.py -- args`).
@@ -69,7 +69,7 @@ For whole zones of decor, follow `art-swap.md`. The rules below cover single par
 - Keep **world-bounds bottom, XZ centre and yaw**. Scale uniformly by height unless the old part was stretched (walls, pillars, islands), in which case use the exact old `Size`.
 - Copy `CanCollide/CanTouch/CanQuery/CastShadow`, every tag except `McpMesh`, and every attribute not starting with `McpMesh`.
 - **CollisionFidelity**: cloning the staged part or `ApplyMesh` resets fidelity. To keep `Box`/`Hull`/`Default`, create the part with `AssetService:CreateMeshPartAsync(meshId, {CollisionFidelity = old.CollisionFidelity})`, then set `TextureID`, `Size`, `CFrame` and `Material`.
-- **Setting CollisionFidelity on a part that already exists**: a script's assignment is silently ignored (it reads back `Default`), but the roblox-mcp `instance set` tool sets it: `{"path": "...Station.Body", "properties": {"CollisionFidelity": "Box"}}`. The path must be unique, so give same-named siblings temporary names first (store the old name in an attribute) and restore them afterwards. Check with a read-back (2026-10-19, 25 kitchen stations).
+- **Setting CollisionFidelity on a part that already exists**: a script's assignment is silently ignored (it reads back `Default`), but the gaxia-rbx-tools `instance set` tool sets it: `{"path": "...Station.Body", "properties": {"CollisionFidelity": "Box"}}`. The path must be unique, so give same-named siblings temporary names first (store the old name in an attribute) and restore them afterwards. Check with a read-back (2026-10-19, 25 kitchen stations).
 - Gameplay hazards keep their function colours. Decor gets no function colours.
 - After a group, scan Workspace for `CollectionService:HasTag(d,"McpMesh") or d:GetAttribute("McpMeshId")`. The goal is 0.
 

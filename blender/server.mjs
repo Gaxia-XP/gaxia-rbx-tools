@@ -2,7 +2,7 @@
 /**
  * blender/server.mjs
  * MCP server for Blender. Mirrors server/server.mjs: stdio MCP <-> Claude,
- * HTTP long-poll on 127.0.0.1:8766 <-> RobloxMCP_Blender.py add-on. Composes the
+ * HTTP long-poll on 127.0.0.1:8766 <-> GaxiaRbxTools_Blender.py add-on. Composes the
  * shared http-bridge lib so all hardening is identical to the Roblox bridge.
  * Each call is validated here, then forwarded as { type: <tool>, payload: args };
  * the add-on dispatches on payload.action. blender_scene status is answered
@@ -16,7 +16,7 @@ import { versionHint } from "../server/lib/version.mjs";
 import { BLENDER_TOOLS, validateBlenderCall, blenderTimeoutMs } from "./tools.mjs";
 import { toContent } from "./lib/result.mjs";
 
-const SERVER_VERSION = "7.22.0";
+const SERVER_VERSION = "8.0.0";
 // An add-on that doesn't know a command predates it.
 const ADDON_OUTDATED_HINT = versionHint("addon", undefined, SERVER_VERSION);
 

@@ -45,7 +45,7 @@ The PNGs and their HTML sources live together in the project beside earlier mock
    - a feature the game doesn't have
    - a button with a fake reflection, or anything else the owner banned
 8. **Send the gate package.** Build nothing in the game until the owner answers.
-9. **After a yes to the exact screens shown** ("this one, but more" is not that yes): record the pick in the project's UI design doc. Render the kit images from the mockup's own HTML and SVG with `render.py --transparent`: white wherever the engine applies a colour, ink outlines baked into icons. Get the upload OK for that list, then build with the engine's UI skill (Roblox: roblox-mcp:ui-design).
+9. **After a yes to the exact screens shown** ("this one, but more" is not that yes): record the pick in the project's UI design doc. Render the kit images from the mockup's own HTML and SVG with `render.py --transparent`: white wherever the engine applies a colour, ink outlines baked into icons. Get the upload OK for that list, then build with the engine's UI skill (Roblox: gaxia-rbx-tools:ui-design).
 
 ## Making it land (and the recipe for "more")
 A timid restyle changes colours and adds an outline. Each option uses at least four of these levers; an upgrade round adds more and names them in the table.

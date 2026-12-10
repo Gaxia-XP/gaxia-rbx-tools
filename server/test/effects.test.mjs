@@ -9,7 +9,7 @@ import { TOOLS, actionsOf } from "../tools.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const read = (p) => readFileSync(join(root, p), "utf8").replace(/\r\n/g, "\n");
-const lua = read("plugin/RobloxMCP.lua");
+const lua = read("plugin/GaxiaRbxTools.lua");
 
 test("every plugin handler has an explicit entry, and every entry is a handler", () => {
   const handlers = [...lua.matchAll(/^\s*handlers\.([A-Za-z_]+)\s*=/gm)].map((m) => m[1]);

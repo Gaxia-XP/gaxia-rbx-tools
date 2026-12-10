@@ -192,7 +192,7 @@ async function main() {
     const bigRows = ran.filter((x) => x.c.max_ms > 2000 && x.r && x.r.stats);
     const lines = [];
     lines.push("# M1 Studio bench: `explore route` (plan only)", "");
-    lines.push(`- Run ${new Date().toISOString()} on branch \`feat/super-pathfinding\` at ${gitHead()}: this branch's server and its plugin as the dev copy RobloxMCP_PFDev (port ${args.port}), in the scratch place ${studio.label}.`);
+    lines.push(`- Run ${new Date().toISOString()} on branch \`feat/super-pathfinding\` at ${gitHead()}: this branch's server and its plugin as the dev copy GaxiaRbxTools_PFDev (port ${args.port}), in the scratch place ${studio.label}.`);
     lines.push(`- The place's numbers: ${numbers}.`);
     lines.push(`- Command: \`node server/bench/route-bench.mjs --place ${args.place} --out ${args.out}\`. Courses: \`plugin/test/proving-ground/courses.luau\`${args.big ? " and `big.luau`" : ""}.`);
     lines.push("- ms is the plan's own clock (`stats.ms`); the end-to-end call time is in the list below. pathfind is the baseline `explore pathfind` (PathfindingService, its default agent) from the Start pad to the Goal.", "");

@@ -1,9 +1,9 @@
-# Roblox MCP
+# Gaxia RBX Tools
 
-[![CI](https://github.com/Gaxia-XP/Roblox-MCP/actions/workflows/ci.yml/badge.svg)](https://github.com/Gaxia-XP/Roblox-MCP/actions/workflows/ci.yml)
+[![CI](https://github.com/Gaxia-XP/gaxia-rbx-tools/actions/workflows/ci.yml/badge.svg)](https://github.com/Gaxia-XP/gaxia-rbx-tools/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![MCP tools](https://img.shields.io/badge/MCP%20tools-17%20%2B%207%20Blender-8A2BE2)
-![Version](https://img.shields.io/badge/version-7.22.0-green)
+![Version](https://img.shields.io/badge/version-8.0.0-green)
 
 **An MCP server + Roblox Studio plugin that lets AI agents design, build, script, animate, playtest, and visually verify Roblox games.**
 
@@ -19,7 +19,7 @@ It gives an AI agent (Claude Code, or any MCP client) 18 tools inside a live Stu
 
 Roblox Studio ships a [built-in MCP server](https://create.roblox.com/docs/studio/mcp) that covers the core loop (explore the data model, edit scripts, run Luau, playtest, capture the viewport). Use it if that's all you need.
 
-Roblox MCP is for when you want the agent to do more of the work itself, in every discipline:
+Gaxia RBX Tools is for when you want the agent to do more of the work itself, in every discipline:
 
 - **Design first.** The `design` tool pulls references from the web, generates concept images (OpenAI or Gemini), and draws wireframes and pixel art locally. The agents agree the look with you before building UI, models, or maps.
 - **World building.** Nested instance specs, smart value conversion (hex colors, UDim2, CFrames, sequences, enums), align/drop/pivot on parts and models, CSG, welds, collision groups, pixel/voxel art, scatter on terrain, tiling grid textures on parts, noise terrain generation, and lighting presets.
@@ -31,7 +31,7 @@ Roblox MCP is for when you want the agent to do more of the work itself, in ever
 - **Visual self-verification.** Studio-window screenshots with click mapping, camera presets fitted to a target, highlights and markers that are never saved with the place.
 - **Blender → Roblox pipeline.** Build at stud scale, low-poly and voxel models with one palette texture, rigs and keyframes, renders and reference planes, a Roblox-readiness check, and import via Open Cloud or EditableMesh.
 - **A design-first agent team.** Claude Code subagents (designer, builder, scripter, UI, animator, FX, tester, Blender builder) with a skill per discipline, splitting a game request into parallel work.
-- **Code rules for the game code it writes.** Typed APIs with doc comments (Studio autocompletes them), performance first (`const`, tables sized once, pooling instead of per-event clones, buffers, Parallel Luau for heavy work, measured before and after), and Gaxia packages in every game: roblox-mcp bundles them and `script install_gaxia` puts them into the place. Agents propose performance refactors of your existing code instead of applying them unasked.
+- **Code rules for the game code it writes.** Typed APIs with doc comments (Studio autocompletes them), performance first (`const`, tables sized once, pooling instead of per-event clones, buffers, Parallel Luau for heavy work, measured before and after), and Gaxia packages in every game: gaxia-rbx-tools bundles them and `script install_gaxia` puts them into the place. Agents propose performance refactors of your existing code instead of applying them unasked.
 - **Selling, wired to the code.** Create and price developer products and game passes, set the server size, and check that the ids in your scripts are this game's items and on sale, through Open Cloud.
 - **Few tools, full coverage.** 18 tools instead of 85: less context for the model, fewer wrong picks, and a clear error naming the missing parameter when a call is incomplete.
 - **Multi-Studio sessions and undo safety.** A local broker routes several AI sessions and Studio windows; every write is one `ChangeHistoryService` step.
@@ -49,14 +49,14 @@ Roblox MCP is for when you want the agent to do more of the work itself, in ever
 In Claude Code:
 
 ```
-/plugin marketplace add Gaxia-XP/Roblox-MCP
-/plugin install roblox-mcp@roblox-mcp
+/plugin marketplace add Gaxia-XP/gaxia-rbx-tools
+/plugin install gaxia-rbx-tools@gaxia-rbx-tools
 ```
 
 Restart Claude Code, then run:
 
 ```
-/roblox-mcp:setup
+/gaxia-rbx-tools:setup
 ```
 
 The setup skill installs the server's dependencies and the Studio plugin (with your machine's auth token), walks you through turning on **Allow HTTP Requests** in Studio, and checks the connection.
@@ -70,19 +70,19 @@ You now have the `roblox` and `blender` MCP servers, the eight subagents, and th
 **1. Clone and install**
 
 ```powershell
-git clone https://github.com/Gaxia-XP/Roblox-MCP.git C:\dev\roblox-mcp
-cd C:\dev\roblox-mcp\server
+git clone https://github.com/Gaxia-XP/gaxia-rbx-tools.git C:\dev\gaxia-rbx-tools
+cd C:\dev\gaxia-rbx-tools\server
 npm install
 ```
 
 **2. Install the Studio plugin**
 
 ```powershell
-cd C:\dev\roblox-mcp
+cd C:\dev\gaxia-rbx-tools
 .\sync-plugin.ps1
 ```
 
-This copies `plugin/RobloxMCP.lua` into `%LOCALAPPDATA%\Roblox\Plugins` and bakes in your machine's auth token.
+This copies `plugin/GaxiaRbxTools.lua` into `%LOCALAPPDATA%\Roblox\Plugins` and bakes in your machine's auth token.
 
 **3. Allow HTTP requests in Studio**
 
@@ -93,7 +93,7 @@ File → Studio Settings → **Security** → **Allow HTTP Requests** = ON.
 Claude Code (available in every project):
 
 ```powershell
-claude mcp add --scope user roblox node "C:\dev\roblox-mcp\server\server.mjs"
+claude mcp add --scope user roblox node "C:\dev\gaxia-rbx-tools\server\server.mjs"
 ```
 
 Other MCP clients:
@@ -103,7 +103,7 @@ Other MCP clients:
   "mcpServers": {
     "roblox": {
       "command": "node",
-      "args": ["C:\\dev\\roblox-mcp\\server\\server.mjs"]
+      "args": ["C:\\dev\\gaxia-rbx-tools\\server\\server.mjs"]
     }
   }
 }
@@ -114,11 +114,11 @@ Other MCP clients:
 Open Studio. The plugin connects automatically, and the Output window should show:
 
 ```
-[Roblox MCP] Plugin v7.22.0 started - polling http://127.0.0.1:8765
-[Roblox MCP] Connected to http://127.0.0.1:8765
+[Gaxia RBX Tools] Plugin v8.0.0 started - polling http://127.0.0.1:8765
+[Gaxia RBX Tools] Connected to http://127.0.0.1:8765
 ```
 
-The **Roblox MCP** toolbar button opens the plugin's panel: connection status with Pause/Resume, the AI sessions that can drive this window, and recent commands. The panel shows in Edit mode only: a playtest hides it, and it comes back when you stop.
+The **Gaxia RBX Tools** toolbar button opens the plugin's panel: connection status with Pause/Resume, the AI sessions that can drive this window, and recent commands. The panel shows in Edit mode only: a playtest hides it, and it comes back when you stop.
 
 Then ask your agent to call the `studio` tool with `action: "status"`. It should report `"pluginConnected": true` and a plugin version matching `serverVersion`.
 
@@ -141,7 +141,7 @@ With the plugin installed, the `orchestrator` skill has Claude Code agree the de
 |---|---|
 | MCP servers | `roblox` (18 tools) and `blender` (7 tools). On first start, they install their own npm dependencies. |
 | Subagents | `roblox-designer`, `roblox-builder`, `roblox-scripter`, `roblox-ui`, `roblox-animator`, `roblox-fx`, `roblox-tester`, `blender-builder`, `roblox-trend-researcher` |
-| Skills | `orchestrator` (the design gate, planning, routing, quality standards), `studio-tools` (tool mechanics), one skill per discipline (`ui-design`, `modeling`, `animation`, `audio-vfx`, `building`, `scripting`), `mesh-modeling` (rules, patterns, and tested blueprints for `mesh` props), `asset-vetting` (pass/fail gates for Creator Store assets: looks, budgets, licensing, and the scripts inside), `/roblox-mcp:ui-handbook` (a game-neutral UI kit: a guide to sizes, safe areas, phone dead zones and the UI bugs that come back in every project, plus drop-in Luau components SafeArea, WindowStack, SideRail, CardGrid, Motion and Toast with use cases), `roblox-dev` (the owner's playbook from real projects: persistent Blender meshes via Open Cloud or CreateAssetAsync, water and waterfall Beams, race-course rules, obby and anti-cheat patterns, UGC item making and fees, quality gates with check scripts for z-fighting and flush joints, a step-by-step feature/defect workflow, Studio gotchas, and a running lessons log), `blender-modeling` (Blender tool facts plus modeling, texturing, rigging, and animation references), `/roblox-mcp:roblox-vfx-compose` and `/roblox-mcp:roblox-vfx-art` (pro-grade effects: starter cards per effect type, placement and timing gates, a lint, a 3D preview, and our own texture generators; need Python with numpy, scipy and Pillow), `/roblox-mcp:pixel-fx` (pixelfx effects as Roblox sprite sheets and particle flipbooks: find, recolour, preview, export, upload and record, plus the `PixelSprite` and `PixelFlipbook` Luau runtime; needs Node 18+ and git, fetches the pinned pixelfx on first use), `/roblox-mcp:roblox-trends` (trend scans, social scouting, game concepts, a hit-game scorecard, live-game metrics, zero-budget launch, and strategy Q&A), `/roblox-mcp:roblox-game-builder` (a chosen concept → design doc, balancing spreadsheet, and pitch deck; needs Python with `openpyxl` and `python-pptx`), and `/roblox-mcp:setup` |
+| Skills | `orchestrator` (the design gate, planning, routing, quality standards), `studio-tools` (tool mechanics), one skill per discipline (`ui-design`, `modeling`, `animation`, `audio-vfx`, `building`, `scripting`), `mesh-modeling` (rules, patterns, and tested blueprints for `mesh` props), `asset-vetting` (pass/fail gates for Creator Store assets: looks, budgets, licensing, and the scripts inside), `/gaxia-rbx-tools:ui-handbook` (a game-neutral UI kit: a guide to sizes, safe areas, phone dead zones and the UI bugs that come back in every project, plus drop-in Luau components SafeArea, WindowStack, SideRail, CardGrid, Motion and Toast with use cases), `roblox-dev` (the owner's playbook from real projects: persistent Blender meshes via Open Cloud or CreateAssetAsync, water and waterfall Beams, race-course rules, obby and anti-cheat patterns, UGC item making and fees, quality gates with check scripts for z-fighting and flush joints, a step-by-step feature/defect workflow, Studio gotchas, and a running lessons log), `blender-modeling` (Blender tool facts plus modeling, texturing, rigging, and animation references), `/gaxia-rbx-tools:roblox-vfx-compose` and `/gaxia-rbx-tools:roblox-vfx-art` (pro-grade effects: starter cards per effect type, placement and timing gates, a lint, a 3D preview, and our own texture generators; need Python with numpy, scipy and Pillow), `/gaxia-rbx-tools:pixel-fx` (pixelfx effects as Roblox sprite sheets and particle flipbooks: find, recolour, preview, export, upload and record, plus the `PixelSprite` and `PixelFlipbook` Luau runtime; needs Node 18+ and git, fetches the pinned pixelfx on first use), `/gaxia-rbx-tools:roblox-trends` (trend scans, social scouting, game concepts, a hit-game scorecard, live-game metrics, zero-budget launch, and strategy Q&A), `/gaxia-rbx-tools:roblox-game-builder` (a chosen concept → design doc, balancing spreadsheet, and pitch deck; needs Python with `openpyxl` and `python-pptx`), and `/gaxia-rbx-tools:setup` |
 | Knowledge base | `knowledge/`: 15 modules on how Roblox discovery, virality, retention, and monetization work for a small studio, which the trend and game-builder skills cite |
 
 ## Tools
@@ -173,9 +173,24 @@ Blender: `blender_scene`, `blender_model`, `blender_material`, `blender_animatio
 
 `view screenshot`/`diff` and `playtest input` are Windows-only.
 
+<!-- rename-sweep: keep-start -->
+### Upgrading from v7 (`roblox-mcp`)
+
+v8.0.0 renames the repo, the plugin and the marketplace from `roblox-mcp` to `gaxia-rbx-tools`, so the tools are now `mcp__plugin_gaxia-rbx-tools_roblox__*` / `mcp__plugin_gaxia-rbx-tools_blender__*` and the skills and agents `gaxia-rbx-tools:<name>`. Once per machine:
+
+```
+claude plugin uninstall roblox-mcp@roblox-mcp
+claude plugin marketplace remove roblox-mcp
+claude plugin marketplace add Gaxia-XP/gaxia-rbx-tools
+claude plugin install gaxia-rbx-tools@gaxia-rbx-tools
+```
+
+Then check `~/.claude/settings.json` (`enabledPlugins` has `gaxia-rbx-tools@gaxia-rbx-tools` and no `roblox-mcp@roblox-mcp`; `extraKnownMarketplaces` has no `roblox-mcp`), restart every Claude Code session, and reinstall the Studio plugin (`/gaxia-rbx-tools:setup` or `.\sync-plugin.ps1`, which removes the old `RobloxMCP.lua`) and the Blender add-on (`.\sync-blender-addon.ps1`, then disable **Roblox MCP Blender Bridge** and enable **Gaxia RBX Tools Blender Bridge**). Permission entries and scripts in other projects that name `mcp__plugin_roblox-mcp_*` need the new names. The `%LOCALAPPDATA%\Roblox-MCP` folder, the `ROBLOX_MCP_*` / `BLENDER_MCP_*` variables and ports 8765/8766 are unchanged.
+<!-- rename-sweep: keep-end -->
+
 ### Upgrading from v6
 
-v7 replaces the 85 single-purpose tools with the ones above. Reinstall the Studio plugin (`/roblox-mcp:setup` or `.\sync-plugin.ps1`) and reload it; `studio status` says so if the plugin is older than the server. Common mappings:
+v7 replaces the 85 single-purpose tools with the ones above. Reinstall the Studio plugin (`/gaxia-rbx-tools:setup` or `.\sync-plugin.ps1`) and reload it; `studio status` says so if the plugin is older than the server. Common mappings:
 
 | v6 | v7 |
 |---|---|
@@ -225,7 +240,7 @@ Start the server through `launch.mjs`, which installs npm dependencies on first 
   "mcpServers": {
     "roblox": {
       "command": "node",
-      "args": ["C:\\dev\\roblox-mcp\\launch.mjs", "server/server.mjs"],
+      "args": ["C:\\dev\\gaxia-rbx-tools\\launch.mjs", "server/server.mjs"],
       "env": { "ROBLOX_MCP_TOOLSETS": "core" }
     }
   }
@@ -269,10 +284,10 @@ The plugin executes whatever the server sends it, including arbitrary Luau via `
 
 | Symptom | Fix |
 |---|---|
-| Tools return `"timeout"` | Call `studio status`. If `pluginConnected: false`, make sure Studio is open and Output shows `[Roblox MCP] Connected`. The **Roblox MCP** panel (toolbar button) says why when it isn't. |
-| `unknown command: …` or a hint that the plugin is older than the server | Reinstall the plugin (`/roblox-mcp:setup` or `.\sync-plugin.ps1`), then Plugins tab → right-click **RobloxMCP** → **Reload**. |
+| Tools return `"timeout"` | Call `studio status`. If `pluginConnected: false`, make sure Studio is open and Output shows `[Gaxia RBX Tools] Connected`. The **Gaxia RBX Tools** panel (toolbar button) says why when it isn't. |
+| `unknown command: …` or a hint that the plugin is older than the server | Reinstall the plugin (`/gaxia-rbx-tools:setup` or `.\sync-plugin.ps1`), then Plugins tab → right-click **GaxiaRbxTools** → **Reload**. |
 | Output says `Http requests are not enabled` | Turn on **Allow HTTP Requests** (Quick start step 3). |
-| MCP client shows the server failed to connect / timed out | Plugin: run `/roblox-mcp:setup` (it pre-installs dependencies), then reconnect in `/mcp`. Manual: make sure `npm install` ran in `server/`. If the repo is on a cloud-synced drive, move it to a local disk. |
+| MCP client shows the server failed to connect / timed out | Plugin: run `/gaxia-rbx-tools:setup` (it pre-installs dependencies), then reconnect in `/mcp`. Manual: make sure `npm install` ran in `server/`. If the repo is on a cloud-synced drive, move it to a local disk. |
 | Plugin can't connect (401) after changing the token | Server and plugin tokens differ. Re-run `.\sync-plugin.ps1` and reload the plugin. |
 | `design generate` says no provider | Set `OPENAI_API_KEY` or `GEMINI_API_KEY` where Claude Code starts; `design fetch` and `design sketch` work without keys. |
 | Imported meshes have no colors | Without Open Cloud keys, `asset import` brings geometry only. Add the keys, or color it with `mesh edit` (`paint`, `gradient`). |
@@ -288,10 +303,10 @@ npm test
 CI also checks the Studio plugin. To run the same checks locally, install [Luau](https://github.com/luau-lang/luau/releases), [selene](https://github.com/Kampfkarren/selene/releases), and [luau-lsp](https://github.com/JohnnyMorganz/luau-lsp/releases) (the versions are pinned in `.github/workflows/ci.yml`):
 
 ```powershell
-luau-compile --null plugin/RobloxMCP.lua   # compiles the plugin
+luau-compile --null plugin/GaxiaRbxTools.lua   # compiles the plugin
 node plugin/test/locals.mjs                     # live locals per function: Studio refuses more than 200
 node plugin/test/run.mjs                        # unit tests for the pure helpers
-cd plugin; selene generate-roblox-std; selene RobloxMCP.lua; cd ..
+cd plugin; selene generate-roblox-std; selene GaxiaRbxTools.lua; cd ..
 node plugin/test/typecheck.mjs --defs <globalTypes.PluginSecurity.d.luau from luau-lsp>   # no new type diagnostics
 node plugin/test/skill-examples.mjs --defs <same file>   # the Luau examples in skills/ compile and type-check
 ```
@@ -301,8 +316,8 @@ The Blender add-on has a headless test that runs every handler inside Blender's 
 To try your working copy as a plugin without installing it:
 
 ```powershell
-claude --plugin-dir C:\dev\roblox-mcp
-claude plugin validate C:\dev\roblox-mcp
+claude --plugin-dir C:\dev\gaxia-rbx-tools
+claude plugin validate C:\dev\gaxia-rbx-tools
 ```
 
 ```
@@ -312,7 +327,7 @@ launch.mjs       installs a server's npm dependencies on first start, then runs 
 agents/          Claude Code subagents
 skills/          Claude Code skills (orchestrator, studio-tools, discipline skills, mesh-modeling, asset-vetting, roblox-dev, mocking-up-game-ui, ui-handbook, roblox-vfx-compose, roblox-vfx-art, pixel-fx, setup, blender-modeling); third-party credits in THIRD_PARTY_NOTICES.md
 server/          MCP server, broker, tool schemas (tools.mjs), action translator (lib/actions.mjs), design board, tests
-plugin/          RobloxMCP.lua (the Studio side), selene config, Luau unit tests and type-check baseline
+plugin/          GaxiaRbxTools.lua (the Studio side), selene config, Luau unit tests and type-check baseline
 blender/         Blender MCP server + add-on
 docs/            design notes and bug reports
 ```
