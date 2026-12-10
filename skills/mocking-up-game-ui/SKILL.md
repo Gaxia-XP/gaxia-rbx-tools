@@ -6,7 +6,7 @@ description: "Use when a game UI needs a new look and no design is approved yet:
 # Mocking Up Game UI
 
 ## Overview
-Show the look before building it. The owner picks from **2–3 HTML mockups of the game's real HUD**, rendered to PNG over a real game screenshot.
+Show the look before building it. The owner picks from **2–3 HTML mockups of the game's real HUD**, rendered to PNG over a real game screenshot and opened as a live web page.
 
 Mock up in HTML, not in the engine. HTML draws custom shapes, icons and textures in minutes, with nothing uploaded and nothing changed in the game. A preview built in the engine can only use what is already uploaded, so it comes out as recoloured rectangles: the "bland" restyle owners reject.
 
@@ -17,13 +17,14 @@ Mock up in HTML, not in the engine. HTML draws custom shapes, icons and textures
 ## The gate package
 Every round ends by sending exactly this, then waiting for the answer:
 
-1. **Images**, each a 1280×720 PNG with a one-line caption naming it.
+1. **The live page.** Every round, open the round's HTML in a browser for the owner: an `index.html` beside the pages that shows every option (or screen) at 1280×720, one under another, each in an `<iframe>` with its caption. Open it in the harness's browser (Claude Code desktop: the built-in browser pane at its `file:///` URL; elsewhere `start index.html` or a local static server) and give its path or URL. PNGs alone are not a gate package: the owner judges the page.
+2. **Images**, each a 1280×720 PNG with a one-line caption naming it.
    - First round: 2–3 options, one image each, showing the main HUD with one panel open over it, as the game looks with a menu open.
    - Upgrade round ("this one, but more"): 3 screens of the picked option: the main HUD, the busiest panel, the peak moment (in play or the result).
-2. **A table**: option or screen · the look in a few words · what moves in the layout.
-3. **Your recommendation**, one line with the reason.
-4. **What a yes commits to**: the images that must be uploaded (count and kinds), which screens are in scope, anything you added that the game doesn't show today, any owner rule the reference breaks and how you kept the rule.
-5. **One question**: which option. On an upgrade round: build it as shown, or adjust.
+3. **A table**: option or screen · the look in a few words · what moves in the layout.
+4. **Your recommendation**, one line with the reason.
+5. **What a yes commits to**: the images that must be uploaded (count and kinds), which screens are in scope, anything you added that the game doesn't show today, any owner rule the reference breaks and how you kept the rule.
+6. **One question**: which option. On an upgrade round: build it as shown, or adjust.
 
 The PNGs and their HTML sources live together in the project beside earlier mockups (default `docs/ui-concepts/`), lettered on from the last round: after A–C come D, E, F; an upgrade of F is F2. Give the PNG paths in the message, and send the files too when the harness has a file-sending tool.
 
@@ -44,7 +45,7 @@ The PNGs and their HTML sources live together in the project beside earlier mock
    - an effect the engine can't build
    - a feature the game doesn't have
    - a button with a fake reflection, or anything else the owner banned
-8. **Send the gate package.** Build nothing in the game until the owner answers.
+8. **Open the live page, then send the gate package.** Build nothing in the game until the owner answers.
 9. **After a yes to the exact screens shown** ("this one, but more" is not that yes): record the pick in the project's UI design doc. Render the kit images from the mockup's own HTML and SVG with `render.py --transparent`: white wherever the engine applies a colour, ink outlines baked into icons. Get the upload OK for that list, then build with the engine's UI skill (Roblox: gaxia-rbx-tools:ui-design).
 
 ## Making it land (and the recipe for "more")
@@ -69,7 +70,7 @@ Paths here are relative to this skill's folder; pass absolute paths on the comma
 
 | Need | Use |
 |---|---|
-| Starting point | copy `example/` (`lobby.html`, `style.css`, `kit.js`, `bg.jpg`; its render is `lobby.jpg`) |
+| Starting point | copy `example/` (`lobby.html`, `style.css`, `kit.js`, `bg.jpg`; its render is `lobby.jpg`; `index.html` is the live page: list the round's pages in its `PAGES`) |
 | Several renders on one labelled sheet | `py scripts/sheet.py out.jpg --row "A ..." a.png --row "B ..." b.png` |
 | Can the engine build it? Fonts, backdrop | `css-to-roblox.md` |
 | Outlined text, gradient text, slanted bars, icons, bursts, render traps | `html-recipes.md` |
@@ -79,6 +80,7 @@ Paths here are relative to this skill's folder; pass absolute paths on the comma
 |---|---|
 | One option with a yes/no question | A no costs a whole round. Send 2–3. |
 | Sending renders unseen | Defects show only in the PNG. Run the review loop. |
+| Sending only PNGs | Open the round's `index.html` in a browser every round, then send the package. |
 | A grey or blank backdrop | The UI is judged against the game's colours. Use a real view. |
 | Lorem ipsum, invented features | Real element names, real numbers, real states. |
 | Relative paths after `cd` | Pass absolute paths to the scripts and to the browser. |

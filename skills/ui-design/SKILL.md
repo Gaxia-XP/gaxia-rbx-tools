@@ -40,7 +40,7 @@ Classic builds (§11) put the look on each instance instead. Use them only to ed
 
 - **Scale, not Offset.** Sizes, positions, paddings, gaps, and corner radii are Scale (`[0.8, 0, 0.9, 0]`, `[0.05, 0]`), so the UI grows and shrinks with the screen. Pixels only for limits: `::UISizeConstraint` MinSize/MaxSize, `::UITextSizeConstraint` MinTextSize/MaxTextSize, stroke Thickness, and the 44 px touch floor. Never mix Scale and Offset in one value. `ui lint` flags pixel sizes (`offset_size`).
 - **Keep shapes** with `::UIAspectRatioConstraint` (panels, icons, square buttons). Padding in Scale is a fraction of the element's own width (left, right) and height (top, bottom).
-- **Anchor what you center:** `AnchorPoint [0.5, 0.5]` + `Position [0.5, 0, 0.5, 0]`.
+- **AnchorPoint `[0.5, 0.5]` on every element** unless there is a reason for another value, and that reason is written down (a rule comment, the controller, or your report): a bar pinned to the bottom edge (`[0.5, 1]`), a strip along one side. The anchor is the point a `Size` or `Position` tween, a `::UIScale` grow on `:Hover`/`:Press` and `Rotation` work from, so a corner anchor makes a pop grow sideways and a slide-in start from the wrong place. Position is then the element's centre (centred: `[0.5, 0, 0.5, 0]`). Elements placed by a `UIListLayout` or `UIGridLayout` get it too, for their animations.
 - **Safe areas.** Keep content out of the top bar and the notch: leave `ScreenInsets` at CoreUISafeInsets (`IgnoreGuiInset` false). Lint flags buttons and text in a ScreenGui set to None or DeviceSafeInsets (`screen_insets`). On mobile the thumbstick sits bottom-left and the jump button bottom-right: put action buttons above or beside them.
 - **Touch targets** ≥ 44 px on the smallest screen. A base rule sets the floor; lint checks it (`small_target`).
 - **Text.** `TextScaled` + `::UITextSizeConstraint` (MinTextSize 14, MaxTextSize 32–36). The box's height sets the size, so give text a height that renders at least MinTextSize on `phone_small` (lint: `text_overflow`). Two fonts at most.
@@ -98,7 +98,7 @@ Part of a shop sheet that passes lint on all 7 screens (the full sheet also styl
     { "selector": ".Panel::UIPadding", "props": { "PaddingTop": [0.05, 0], "PaddingBottom": [0.05, 0], "PaddingLeft": [0.03, 0], "PaddingRight": [0.03, 0] } },
     { "selector": ".Panel::UIListLayout", "props": { "Padding": [0.04, 0], "SortOrder": "LayoutOrder" } },
     { "selector": ".Panel::UIAspectRatioConstraint", "props": { "AspectRatio": 1.65 } },
-    { "selector": ".Buy", "transition": 0.15, "props": { "Size": [1, 0, 0.18, 0], "BackgroundColor3": "$Primary", "TextColor3": "$PrimaryText" } },
+    { "selector": ".Buy", "transition": 0.15, "props": { "AnchorPoint": [0.5, 0.5], "Size": [1, 0, 0.18, 0], "BackgroundColor3": "$Primary", "TextColor3": "$PrimaryText" } },
     { "selector": ".Buy:Hover", "props": { "BackgroundColor3": "$PrimaryHover" } },
     { "selector": ".Buy.Sale", "props": { "BackgroundColor3": "$Sale", "TextColor3": "$SaleText" } },
     { "selector": ".Buy.Sale:Hover", "props": { "BackgroundColor3": "$SaleHover" } },
@@ -218,6 +218,7 @@ Classic builds also set defaults (explicit props win): no border on any GuiObjec
 - [ ] The look traces to an approved reference or user direction (name it in your report).
 - [ ] Every size, color, and font lives in the sheet as rules and tokens; the tree holds only structure (no `rule_blocked`).
 - [ ] Scale everywhere; pixels only in constraints.
+- [ ] AnchorPoint `[0.5, 0.5]` everywhere, except elements whose other anchor has a written reason.
 - [ ] `ui lint screens=["all"]` is clean (or exceptions are explained), and the user has checked the `look_by_eye` items.
 - [ ] Buttons have `:Hover` and `:Press` rules and do what the plan says.
 - [ ] No default names (`Frame`, `TextLabel`); every element the scripts touch has a unique name.
