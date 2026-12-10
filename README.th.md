@@ -2,7 +2,7 @@
 
 🇬🇧 [English README](README.md)
 
-### v8.0.0 — เปลี่ยนชื่อเป็น gaxia-rbx-tools
+### v8.0.0 — เปลี่ยนชื่อเป็น gaxia-rbx-tools และ skill ใหม่ `pixel-fx`
 
 <!-- rename-sweep: keep-start -->
 - **ชื่อใหม่ทั้งหมด:** repo `Gaxia-XP/gaxia-rbx-tools` (เดิม `Gaxia-XP/Roblox-MCP`), plugin และ marketplace `gaxia-rbx-tools` (เดิม `roblox-mcp`) ชื่อ tool เป็น `mcp__plugin_gaxia-rbx-tools_roblox__*` / `mcp__plugin_gaxia-rbx-tools_blender__*` skill และ agent เป็น `gaxia-rbx-tools:<ชื่อ>` เช่น `/gaxia-rbx-tools:setup`
@@ -10,6 +10,12 @@
 - **ไม่เปลี่ยน:** โฟลเดอร์ `%LOCALAPPDATA%\Roblox-MCP` (token, refs, luau-lsp), env `ROBLOX_MCP_*` / `BLENDER_MCP_*`, port 8765/8766, ชื่อ server `roblox` / `blender`
 - **อัปเดตจาก v7.22.0:** ต้องถอน `roblox-mcp@roblox-mcp` แล้วติดตั้ง `gaxia-rbx-tools@gaxia-rbx-tools` ใหม่ ติดตั้ง Studio plugin และ add-on ของ Blender ใหม่ และแก้ allow entry ใน project อื่นที่เขียนชื่อ tool เดิม ทำตามขั้นใน [SETUP.md](SETUP.md#ย้ายเครื่องที่เคยติดตั้ง-roblox-mcp-ก่อน-v800)
 <!-- rename-sweep: keep-end -->
+- **skill ใหม่ `gaxia-rbx-tools:pixel-fx` (#180):** เอาเอฟเฟกต์จาก [pixelfx](https://github.com/patch-gg/pixelfx) (MIT, 244 เอฟเฟกต์) มาเปลี่ยนสี render แล้วส่งออกให้ Roblox ใช้ได้ 2 แบบ:
+  - **sprite sheet** บน `ImageLabel` แบบ Pixelated วางบน `BillboardGui` หรือใน GUI ได้
+  - **flipbook** ของ `ParticleEmitter` สำหรับละอองและ burst
+  - CLI `pixelfx-rbx` (`setup`, `find`, `preview`, `export`, `new`, `check`, `record`) ทำ sheet ไม่เกิน 1024 px ภาพคมไม่มีฝุ่นดำ บันทึก id ที่อัปโหลดกับขนาดที่ Roblox ส่งกลับมาลง manifest และส่ง texture ให้ `roblox-vfx-compose` ได้
+  - โมดูล Luau `PixelSprite` และ `PixelFlipbook` สำหรับเล่นในเกม ทดสอบใน Studio แล้วครบ 4 ข้อ
+  - ต้องมี Node 18+ และ git ครั้งแรกจะ clone pixelfx ตาม commit ที่ pin ไว้ลง `%LOCALAPPDATA%\Roblox-MCP\pixelfx\`
 
 ### v7.22.0 — `script sync`: ใส่โค้ดจากไฟล์ Rojo ลง Studio โดยไม่ต้องรัน `rojo serve`
 
