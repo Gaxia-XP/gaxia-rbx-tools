@@ -7,7 +7,7 @@ description: Use when a Roblox effect (ParticleEmitter, Beam, Trail, mesh or UI 
 
 **Core principle.** Pros set effects up, not just draw them: start from a measured starter card, set each property by its role, place every host and attachment on purpose, fire in at most two beats, and prove it with numbers. One focal effect per moment; big effects only for rare tiers; nothing covers the reward, the odds or the HUD.
 
-Textures come from **roblox-vfx-art**; style caps come from a style file (`references/candy.md`). [I] and [Choice] numbers are provisional but still gate. Never loosen a threshold or edit the scene to pass; report the conflict instead.
+Textures come from **roblox-vfx-art** (hand-drawn or protex) or, for pixelfx library effects and effects written in its style, from **pixel-fx** (a pixel-fx flipbook can be one layer: its `--compose-manifest` writes the texture manifest this skill reads. That carries only the texture id, so the layer copies grid, mode, framerate, Size, Lifetime and look from `PixelFxSheets.flipbooks.<Name>` (pixel-fx `SKILL.md` §4), and since `FlipbookBlendFrames` is never sent (E12), the client sets it false on the built emitter or the pixel cells cross-fade); style caps come from a style file (`references/candy.md`). [I] and [Choice] numbers are provisional but still gate. Never loosen a threshold or edit the scene to pass; report the conflict instead.
 
 Setup: `SK` = the folder that holds this skill (the parent of the base directory shown when it loads). `export PYTHONDONTWRITEBYTECODE=1; C=$SK/roblox-vfx-compose; A=$SK/roblox-vfx-art`. Needs Python 3 with numpy, scipy and Pillow. LINT = `python $C/scripts/fxlint.py R.json --tier T`.
 

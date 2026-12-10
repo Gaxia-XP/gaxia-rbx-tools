@@ -1,6 +1,6 @@
 # Tool Catalog
 
-What each tool and action is for. For *how* to use them well (value formats, the cheapest action per job, play-mode rules, gotchas, error fixes), see the `studio-tools` skill; for the craft of each discipline, the `ui-design`, `modeling` (and `mesh-modeling` for `mesh` props), `animation`, `audio-vfx`, `building`, and `scripting` skills; for Creator Store assets, `asset-vetting`; for Blender, `blender-modeling`.
+What each tool and action is for. For *how* to use them well (value formats, the cheapest action per job, play-mode rules, gotchas, error fixes), see the `studio-tools` skill; for the craft of each discipline, the `ui-design`, `modeling` (and `mesh-modeling` for `mesh` props), `animation`, `audio-vfx`, `building`, and `scripting` skills; for Creator Store assets, `asset-vetting`; for Blender, `blender-modeling`; for pixelfx sprite sheets and flipbooks, `pixel-fx` (the main session runs its script, then `asset upload`, `script` and `vfx` finish the job).
 
 Every tool takes an `action`. Calls missing a parameter are refused before they reach Studio or Blender, with a message naming what's needed.
 

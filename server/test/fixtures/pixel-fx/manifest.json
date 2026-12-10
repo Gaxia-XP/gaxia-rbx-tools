@@ -1,0 +1,37 @@
+{
+  "schema": "gaxia.pixelfx.manifest/1",
+  "pxStuds": 0.145,
+  "assets": {
+    "CritHit": {
+      "name": "CritHit",
+      "target": "sprite",
+      "source": { "effect": "impacts/crit-hit", "pixelfx": "5294518ce7c72e48b6100a744596e0acf57f2826", "options": {}, "seed": 1, "fps": 30 },
+      "geometry": { "cellW": 216, "cellH": 136, "cols": 4, "rows": 7, "frames": 27, "framesPerPage": 27, "fps": 30, "loop": false, "pivotX": 84, "pivotY": 106 },
+      "pages": [
+        { "file": "CritHit-1.png", "sha256": "aaaa", "width": 864, "height": 952, "decalId": 110, "imageId": 111, "servedSize": [864, 952], "servedVerified": true }
+      ]
+    },
+    "Torch": {
+      "name": "Torch",
+      "target": "sprite",
+      "source": { "effect": "props/torch", "pixelfx": "5294518ce7c72e48b6100a744596e0acf57f2826", "options": {}, "seed": 1, "fps": 12 },
+      "geometry": { "cellW": 32, "cellH": 48, "cols": 16, "rows": 20, "frames": 400, "framesPerPage": 320, "fps": 12, "loop": true, "pivotX": 16, "pivotY": 44.5 },
+      "pages": [
+        { "file": "Torch-1.png", "sha256": "bbbb", "width": 512, "height": 960, "decalId": 330, "imageId": 333, "servedSize": [512, 960], "servedVerified": true },
+        { "file": "Torch-2.png", "sha256": "cccc", "width": 512, "height": 192 }
+      ],
+      "stale": true
+    },
+    "CoinSpray": {
+      "name": "CoinSpray",
+      "target": "flipbook",
+      "source": { "effect": "pickups/coin-spray", "pixelfx": "5294518ce7c72e48b6100a744596e0acf57f2826", "options": {}, "seed": 1, "fps": 30 },
+      "geometry": { "grid": 4, "cells": 16, "k": 6, "cellPx": 256, "sheet": 1024 },
+      "pages": [
+        { "file": "CoinSpray-1.png", "sha256": "dddd", "width": 1024, "height": 1024, "decalId": 220, "imageId": 222, "servedSize": [1024, 1024], "servedVerified": true }
+      ],
+      "recipe": { "oneShot": true, "fps": 17.78, "startRandom": false, "lifetime": 0.9 },
+      "loss": { "naturalFrames": 28, "cells": 16, "k": 6, "soft": false }
+    }
+  }
+}
