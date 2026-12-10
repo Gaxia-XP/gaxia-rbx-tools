@@ -6,7 +6,7 @@ import { prepareFrames, buildSprite, buildFlipbook, calibrationSheet, CAL_COLORS
 import { imageSize } from "../lib/png.mjs";
 import { mkdtempSync, writeFileSync, readFileSync, mkdirSync, existsSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve, dirname, parse } from "node:path";
 import { readManifest, upsertAsset, recordUpload, readComposeManifest, writeComposeManifest, unverifiedWarnings, defaultName, checkName, SCHEMA } from "../../skills/pixel-fx/scripts/lib/manifest.mjs";
 import { sheetsModule } from "../../skills/pixel-fx/scripts/lib/luau.mjs";
 import { pixelfxPaths, setup, ensureStage, assertReady, customId, isBodySource, flipbookHint, loadFx, PIXELFX_SHA } from "../../skills/pixel-fx/scripts/lib/pixelfx.mjs";
@@ -241,9 +241,16 @@ test("readComposeManifest refuses bad JSON, another schema and a texture list, n
 test("pixelfxPaths", () => {
   const p = pixelfxPaths({ LOCALAPPDATA: "C:/L" });
   assert.equal(p.root, join("C:/L", "Roblox-MCP", "pixelfx", PIXELFX_SHA)); assert.equal(p.stage, p.root + "-stage");
-  assert.equal(pixelfxPaths({ LOCALAPPDATA: "C:/L", PIXELFX_DIR: "D:/px" }).root, "D:/px");
-  assert.equal(pixelfxPaths({ LOCALAPPDATA: "C:/L" }, "E:/x").root, "E:/x");
+  assert.equal(pixelfxPaths({ LOCALAPPDATA: "C:/L", PIXELFX_DIR: "D:/px" }).root, resolve("D:/px"));
+  assert.equal(pixelfxPaths({ LOCALAPPDATA: "C:/L" }, "E:/x").root, resolve("E:/x"));
   assert.equal(pixelfxPaths({ HOME: "/h" }).root, join("/h", ".local", "share", "Roblox-MCP", "pixelfx", PIXELFX_SHA));
+  // a trailing separator, `.` or a filesystem root never puts the stage inside the checkout
+  const slash = pixelfxPaths({ PIXELFX_DIR: "px/" });
+  assert.deepEqual([slash.root, slash.stage], [resolve("px"), resolve("px") + "-stage"]);
+  const dot = pixelfxPaths({ PIXELFX_DIR: "." });
+  assert.equal(dot.root, resolve(".")); assert.equal(dirname(dot.stage), dirname(dot.root));
+  assert.throws(() => pixelfxPaths({ PIXELFX_DIR: parse(process.cwd()).root }), usageErr(/filesystem root/));
+  assert.throws(() => pixelfxPaths({}, parse(process.cwd()).root), usageErr(/filesystem root/));
 });
 test("setup with fake git: clones, checks out the pin, refuses another commit", () => {
   const calls = [], git = (args) => (calls.push(args.join(" ")), { status: 0, stdout: args[0] === "rev-parse" ? "deadbeef\n" : "", stderr: "" });

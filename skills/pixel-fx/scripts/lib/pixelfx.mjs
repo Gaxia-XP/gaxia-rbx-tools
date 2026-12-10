@@ -22,9 +22,14 @@ function dataRoot(env) {
   return env.LOCALAPPDATA || (env.USERPROFILE ? join(env.USERPROFILE, "AppData", "Local") : join(env.HOME || ".", ".local", "share"));
 }
 
-/** Checkout and stage paths; `dir` (the --pixelfx flag) or PIXELFX_DIR replaces the checkout only. */
+/**
+ * Checkout and stage paths; `dir` (the --pixelfx flag) or PIXELFX_DIR replaces the checkout only and is
+ * resolved to an absolute path, so the stage is always its sibling (never inside it).
+ */
 export function pixelfxPaths(env = process.env, dir) {
-  const root = dir || env.PIXELFX_DIR || join(dataRoot(env), "Roblox-MCP", "pixelfx", PIXELFX_SHA);
+  const given = dir || env.PIXELFX_DIR;
+  const root = given ? resolve(given) : join(dataRoot(env), "Roblox-MCP", "pixelfx", PIXELFX_SHA);
+  if (dirname(root) === root) throw usageError(`the pixelfx checkout cannot be a filesystem root (${root}): its stage must sit next to it`);
   return { root, stage: root + "-stage" };
 }
 
