@@ -327,7 +327,8 @@ const SCRIPT = {
     "• lint: check the place's remote handlers (R1-R9: unchecked types, keys or numbers, client-chosen targets, no cooldown, client-only role checks, paid grants without a receipt, InvokeClient), receipts (D1-D4, D13: a second or client ProcessReceipt, no saved PurchaseId, default grants, unhandled products; receipt_map) and data saving (D6-D11: ordered stores, no loaded flag, BindToClose, no pcall, ReplicatedStorage, no session lock; datastores). `scope`/`paths` narrow it; `-- lint-allow R3` on a line accepts one. Heuristic: \"N issues found\" never means safe.\n" +
     "• typecheck: luau-lsp's type checker over the place's scripts (or `scope`/`paths`), with requires resolved across modules: type and syntax errors with path and line. Instances reached via game/workspace/script are typed any, so type them (`:: Humanoid`) to have them checked. LUAU_LSP_MISSING: ask the user, then pass `install`.\n" +
     "• install_gaxia: put the Gaxia packages bundled with gaxia-rbx-tools into the place (ReplicatedStorage.__GaxPkgs, ServerStorage.__GaxPkgs_Server, both bootstraps; one undo step). Up to date: nothing changes. Another Gaxia already there, or one under the old Gaxia_Packages names: refused unless `force` (replaces it, removing the old names). Game code goes outside those folders.\n" +
-    "• sync: make the place match a Rojo-layout checkout (`project`, absolute) without rojo serve: changed scripts, and model/.meta.json files changed since the last sync (`models: \"all\"`: all). Studio then holds that checkout; others get SYNC_HELD until sync_release or 30 idle min (`force` only with the user's OK). `dry_run` previews.\n" +
+    "• sync: a Rojo-layout checkout (`project`, absolute) into the place, three-way vs its base (.gaxia-sync.json at HEAD): the side that changed wins; both: SYNC_CONFLICTS, nothing changes (`overwrite_studio`: user's OK). Others get SYNC_HELD until sync_release or 30 idle min (`force`: user's OK). `dry_run` previews.\n" +
+    "• sync_pull: Studio into `project` (a clean studio-branch worktree) and its base, to commit.\n" +
     "• sync_status: the checkout, commit and session the place holds; with `project`, `publish_ready`.\n" +
     "• sync_release: give the place back after testing (`project`).\n" +
     "• run: execute `code` in Edit mode. print() → output; `return x` or a lone expression → return_value as JSON (tables, Vector3s, Colors, Instances as paths). Code that never yields wedges Studio; requiring DataStore modules hangs (test those with playtest run).\n" +
@@ -336,7 +337,7 @@ const SCRIPT = {
   inputSchema: {
     type: "object",
     properties: {
-      action: action(["write", "edit", "revert", "check", "lint", "typecheck", "install_gaxia", "sync", "sync_status", "sync_release", "run"]),
+      action: action(["write", "edit", "revert", "check", "lint", "typecheck", "install_gaxia", "sync", "sync_pull", "sync_status", "sync_release", "run"]),
       items: objs("write: script specs."),
       path: str("edit/revert/check: script path."),
       edits: objs("edit: changes."),
@@ -344,10 +345,10 @@ const SCRIPT = {
       to_hash: str("revert: the hash to restore."),
       source: str("check: Luau source."),
       code: str("run: Luau."),
-      force: bool("write/edit: write despite syntax errors or the session's hash (an expected_hash you pass still holds). install_gaxia: replace a Gaxia already in the place. sync/sync_release: override another checkout's hold (ask the user first)."),
-      project: str("sync/sync_status/sync_release: the checkout folder (or its .project.json), absolute."),
-      dry_run: bool("sync: list what would change; change nothing."),
-      models: { type: "string", enum: ["changed", "all"], description: "sync: which model and .meta.json files (default changed)." },
+      force: bool("write/edit: write despite syntax errors or the session's hash (an expected_hash you pass still holds). install_gaxia: replace a Gaxia already in the place. sync/sync_release: override another's hold; sync_pull: overwrite uncommitted files (user's OK)."),
+      project: str("sync*: checkout folder (or .project.json), absolute."),
+      dry_run: bool("sync/sync_pull: preview; change nothing."),
+      overwrite_studio: strs("sync: conflict paths to overwrite (user's OK)."),
       rules: { type: "array", items: { type: "string", enum: ["remotes", "receipts", "data"] }, description: "lint: rule families (default: all shipped)." },
       scope: str("lint/typecheck: subtree (default: the game services)."),
       paths: strs("lint/typecheck: subtrees."),
