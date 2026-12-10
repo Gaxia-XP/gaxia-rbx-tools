@@ -102,6 +102,9 @@ More than 90 % of players play on phones (the owner's rule, not a guess to revis
 - **Testing and reports:** test as a phone player first (Device Simulator, touch input, phone screen sizes) and give the phone result first in every report. Reject a plan, build or report that has none.
 - **UI:** the same rule in UI terms, with the fail checks (text under 14 px, taps under 44 px, outside the safe area, …), is at the top of `ui-design`, `ui-handbook` and `mocking-up-game-ui`.
 
+### Assets: reuse before you make
+Before creating any new asset (an image, icon, texture, sound, mesh, animation or model) or asking to upload one, survey what the game already has: grep the code for `rbxassetid://` ids and read the comments beside them, look through ReplicatedStorage/ServerStorage asset folders and the GUIs, and try a candidate in Studio the way you'd use it (over other colours, at another size) instead of judging it by its name or a comment. Use it if it fits; make or upload a new one only when nothing does, and say in the report what you checked.
+
 ### Code (scripter, UI, animator, FX)
 The code rules are in the scripting skill (§3), which these agents preload. In short:
 - **Types and comments**: `--!strict`, typed public APIs with `export type`s, a header, and `---` doc comments, so the user gets autocomplete and can follow the code.

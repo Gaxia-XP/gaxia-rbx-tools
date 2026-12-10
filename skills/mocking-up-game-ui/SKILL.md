@@ -25,7 +25,7 @@ Every round ends by sending exactly this, then waiting for the answer:
    - Upgrade round ("this one, but more"): 3 screens of the picked option: the main HUD, the busiest panel, the peak moment (in play or the result).
 3. **A table**: option or screen · the look in a few words · what moves in the layout.
 4. **Your recommendation**, one line with the reason.
-5. **What a yes commits to**: the images that must be uploaded (count and kinds), which screens are in scope, anything you added that the game doesn't show today, any owner rule the reference breaks and how you kept the rule.
+5. **What a yes commits to**: the images that must be uploaded (count and kinds; only what no existing game asset covers, after surveying them), which screens are in scope, anything you added that the game doesn't show today, any owner rule the reference breaks and how you kept the rule.
 6. **One question**: which option. On an upgrade round: build it as shown, or adjust.
 
 The PNGs and their HTML sources live together in the project beside earlier mockups (default `docs/ui-concepts/`), lettered on from the last round: after A–C come D, E, F; an upgrade of F is F2. Give the PNG paths in the message, and send the files too when the harness has a file-sending tool.
