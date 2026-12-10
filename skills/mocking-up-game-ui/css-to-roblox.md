@@ -18,6 +18,7 @@ Use only effects from the "builds" rows, or count the image a row needs in the g
 | Flat or two-stop colour gradient on a frame | `UIGradient` (on a TextButton it also tints the label) | none |
 | Hover / press growth | sheet rules `:Hover`, `:Press` with `::UIScale` | none |
 | Slanted bar: `transform: skewX()` | Roblox cannot skew. A white 9-slice parallelogram image, tinted with ImageColor3 | 1 per bar shape |
+| Studs (stud UI plates) | one stud tile with a clear face and alpha edges (ScaleType Tile, no tint) in a rounded `CanvasGroup`; see `ui-design/references/style-studs.md` | 1 stud tile + 1 band image |
 | Stripes, halftone, any pattern | a small white seamless tile (ScaleType Tile), tinted; fade it with a `UIGradient` Transparency | 1 per pattern |
 | `clip-path` shapes: bursts, stars, tags, ticket notches | image | 1 per shape |
 | Icons with an outline | image per icon, white body with the ink outline baked in; a coloured outer outline is a second tinted image behind | 1–2 per icon |

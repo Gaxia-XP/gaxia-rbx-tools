@@ -16,6 +16,7 @@ The code for every recipe is in `example/style.css` and `example/kit.js`; the cl
 - **Slab** (`.slab`): fill + `border` (the inner rim, a lighter tint) + `outline` (ink) + `box-shadow: 0 7px 0 ink`. Colours come from `--bgc` and `--rimc` on the element.
 - **Slanted bar** (`.sk`): `transform: skewX(-9deg)` on the bar, `skewX(9deg)` on its direct child (`.un`) so the content stays upright.
 - **Echo** (`.echo`): extra box-shadows, a coloured copy offset down-right with an ink ring around it.
+- **Studs** (stud UI): raised rounded squares lit from the top left, never round dots. One SVG tile in a CSS variable over every plate: the recipe is in `ui-design/references/style-studs.md`.
 - **Stripes** (`.stripes::before`): `repeating-linear-gradient` in a pseudo-element with the bar's radius. Vertical bands follow the bar's skew.
 - **Halftone** (`.ht`): `radial-gradient` dots, faded with `mask: linear-gradient(...)` from one corner.
 - **Burst sticker** (`.burst`): `kit.js` stacks four copies of one `clip-path: polygon()` (ink, white ring, colour, halftone) and the icon on top.
