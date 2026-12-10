@@ -43,7 +43,7 @@ A persistent single looping effect at one spot is a sprite, never a flipbook: pa
 8. **Install the three modules** under `ReplicatedStorage`: copy `$SK/pixel-fx/runtime/PixelSprite.luau` and `PixelFlipbook.luau` plus the game's generated `art/pixel-fx/PixelFxSheets.luau` (a Rojo game puts them in `src/`; otherwise `script write`). Name the ModuleScripts `PixelSprite`, `PixelFlipbook`, `PixelFxSheets`.
 9. **Play.** `roblox-fx` or the scripter requires them from client code (section 4), then `view screenshot` and a Play test: crisp, no dark fringe, plays once or loops as intended.
 
-Other commands: `$PX new <dir>/<category>/<name> [--loop]` and `$PX check <effect>` for a custom effect (`references/authoring.md`); `$PX calibrate [--grid 2|4|8] [--side 256|512|1024]` writes a numbered flipbook for checking cell order. Exit codes: 0 ok, 1 refused or a check failed, 2 usage error. `PIXELFX_DEBUG=1` adds stacks.
+Other commands: `$PX new <dir>/<category>/<name> [--loop]` and `$PX check <effect>` for a custom effect (`references/authoring.md`); `$PX calibrate [--grid 2|4|8] [--side 256|512|1024]` writes a numbered flipbook for checking cell order. Exit codes: 0 ok, 1 refused or a check failed, 2 usage error. `PIXELFX_DEBUG=1` adds stacks. Two runs on one machine take turns on the pinned stage (a lock next to it): a run waits up to 2 minutes, then names the run holding it.
 
 Re-exporting an unchanged sheet keeps its upload ids (same sha256: no re-upload). A changed sheet clears them with a warning; an uploaded image cannot be replaced, so the rebuild is a new asset.
 

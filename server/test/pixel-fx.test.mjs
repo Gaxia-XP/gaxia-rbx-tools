@@ -4,12 +4,13 @@ import { spriteLayout, gridScale, flipbookPlan } from "../../skills/pixel-fx/scr
 import { unionBox, crop, padToCenter, upscale, bleed } from "../../skills/pixel-fx/scripts/lib/pixels.mjs";
 import { prepareFrames, buildSprite, buildFlipbook, calibrationSheet, CAL_COLORS, encodePage } from "../../skills/pixel-fx/scripts/lib/sheets.mjs";
 import { imageSize } from "../lib/png.mjs";
+import { spawnSync } from "node:child_process";
 import { mkdtempSync, writeFileSync, readFileSync, mkdirSync, existsSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve, dirname, parse } from "node:path";
 import { readManifest, upsertAsset, recordUpload, readComposeManifest, writeComposeManifest, unverifiedWarnings, defaultName, checkName, SCHEMA } from "../../skills/pixel-fx/scripts/lib/manifest.mjs";
 import { sheetsModule } from "../../skills/pixel-fx/scripts/lib/luau.mjs";
-import { pixelfxPaths, setup, ensureStage, assertReady, customId, isBodySource, flipbookHint, loadFx, PIXELFX_SHA } from "../../skills/pixel-fx/scripts/lib/pixelfx.mjs";
+import { pixelfxPaths, setup, ensureStage, assertReady, customId, isBodySource, flipbookHint, loadFx, withStageLock, PIXELFX_SHA } from "../../skills/pixel-fx/scripts/lib/pixelfx.mjs";
 
 const RED = [255, 0, 0, 255], BLUE = [0, 0, 255, 255];
 function img(w, h, pixels) {
@@ -330,6 +331,43 @@ test("loadFx offline: library ids, stale custom categories, an effect inside the
   assert.throws(() => loaded.render({}), usageErr(/broken\.js:3: ReferenceError: nope is not defined$/));
   writeFileSync(join(game, "broken.js"), "export const size = 1;\n");
   await assert.rejects(() => loadFx(p, join(game, "broken.js")), usageErr(/broken\.js: badfx\/broken: no meta export$/));
+});
+// ---- the stage lock (fake { root, stage } in temp dirs) ----
+
+const lockPaths = () => { const d = mkdtempSync(join(tmp, "lock-")); return { root: join(d, "px"), stage: join(d, "px-stage") }; };
+const holdLock = (p, pid, extra = {}) => {
+  mkdirSync(p.stage + ".lock", { recursive: true });
+  writeFileSync(join(p.stage + ".lock", "owner.json"), JSON.stringify({ pid, started: Date.now(), command: "export", ...extra }));
+};
+test("withStageLock returns fn's result and removes the lock, also when fn throws", async () => {
+  const p = lockPaths(), lock = p.stage + ".lock";
+  assert.equal(await withStageLock(p, async () => { assert.ok(existsSync(join(lock, "owner.json"))); return 42; }), 42);
+  assert.ok(!existsSync(lock));
+  await assert.rejects(() => withStageLock(p, () => { throw new Error("boom"); }), /boom/);
+  assert.ok(!existsSync(lock));
+});
+test("withStageLock waits for a live holder, then names it", async () => {
+  const p = lockPaths(), lock = p.stage + ".lock";
+  holdLock(p, process.pid);
+  await assert.rejects(() => withStageLock(p, () => assert.fail("ran under a held lock"), { timeoutMs: 300, pollMs: 50 }),
+    (e) => /another pixelfx-rbx run \(pid \d+, export\) has used the pixelfx stage since .*; waited [\d.]+ s/.test(e.message) && e.message.endsWith(`delete ${lock}`));
+  assert.ok(existsSync(join(lock, "owner.json")), "a lock it did not take is left alone");
+});
+test("withStageLock takes over a lock whose holder is gone or too old", async () => {
+  const dead = spawnSync(process.execPath, ["-e", ""]).pid;
+  const p = lockPaths(), lock = p.stage + ".lock";
+  holdLock(p, dead);
+  assert.equal(await withStageLock(p, () => "ran", { timeoutMs: 300, pollMs: 50 }), "ran");
+  assert.ok(!existsSync(lock));
+  holdLock(p, process.pid, { started: Date.now() - 60000 });
+  assert.equal(await withStageLock(p, () => "ran", { timeoutMs: 300, pollMs: 50, staleMs: 1000 }), "ran");
+  assert.ok(!existsSync(lock));
+});
+test("withStageLock: overlapping holders in one process take turns", async () => {
+  const p = lockPaths(), order = [];
+  const hold = (tag) => withStageLock(p, async () => { order.push(`${tag} start`); await new Promise((r) => setTimeout(r, 100)); order.push(`${tag} end`); }, { pollMs: 20 });
+  await Promise.all([hold("a"), hold("b")]);
+  assert.deepEqual(order, ["a start", "a end", "b start", "b end"]);
 });
 test("customId", () => {
   assert.equal(customId("C:/g/art/pixel-fx/effects/testfx/ring.js", ["impacts"]), "testfx/ring");

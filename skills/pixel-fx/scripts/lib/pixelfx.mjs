@@ -1,7 +1,7 @@
 // The pinned pixelfx checkout, the stage copy effects load from, and effect lookup.
 // Never writes inside the pinned checkout; custom effects are copied into the stage only.
 import { spawnSync } from "node:child_process";
-import { existsSync, rmSync, cpSync, mkdirSync, readFileSync, writeFileSync, readdirSync, statSync } from "node:fs";
+import { existsSync, rmSync, cpSync, mkdirSync, readFileSync, writeFileSync, readdirSync, statSync, renameSync } from "node:fs";
 import { join, basename, dirname, resolve, relative } from "node:path";
 import { pathToFileURL } from "node:url";
 import { createHash } from "node:crypto";
@@ -31,6 +31,106 @@ export function pixelfxPaths(env = process.env, dir) {
   const root = given ? resolve(given) : join(dataRoot(env), "Roblox-MCP", "pixelfx", PIXELFX_SHA);
   if (dirname(root) === root) throw usageError(`the pixelfx checkout cannot be a filesystem root (${root}): its stage must sit next to it`);
   return { root, stage: root + "-stage" };
+}
+
+const LOCK_OWNER = "owner.json";
+const LOCK_NO_OWNER_MS = 10000; // a lock without owner.json this old lost its holder between mkdir and write
+let lockSteals = 0;
+
+const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
+
+function lockOwner(lock) {
+  try {
+    return JSON.parse(readFileSync(join(lock, LOCK_OWNER), "utf8"));
+  } catch {
+    return null;
+  }
+}
+
+/** True unless `pid` is gone (EPERM: running under another user, so alive). */
+function pidAlive(pid) {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (err) {
+    return err.code === "EPERM";
+  }
+}
+
+/** `{ owner }` (null when owner.json is missing) when the held lock is stale, else null. */
+function staleLock(lock, staleMs) {
+  const owner = lockOwner(lock);
+  if (owner) return !pidAlive(owner.pid) || !(Date.now() - owner.started <= staleMs) ? { owner } : null;
+  let mtime;
+  try {
+    mtime = statSync(lock).mtimeMs;
+  } catch {
+    return null; // released meanwhile: just try again
+  }
+  return Date.now() - mtime > LOCK_NO_OWNER_MS ? { owner: null } : null;
+}
+
+/** Removes a stale lock only if it still has the owner judged stale; a lost race just returns. */
+function stealLock(lock, judged) {
+  const now = lockOwner(lock);
+  if (judged ? !(now && now.pid === judged.pid && now.started === judged.started) : now !== null) return;
+  // A tiny window remains between this re-read and the rename: a holder that took the lock in between
+  // could lose it. Only one process can rename the directory away, so two stealers never both win.
+  const aside = `${lock}.stale-${process.pid}-${++lockSteals}`;
+  try {
+    renameSync(lock, aside);
+  } catch (err) {
+    if (["ENOENT", "EPERM", "EEXIST", "ENOTEMPTY", "EACCES", "EBUSY"].includes(err.code)) return;
+    throw err;
+  }
+  rmSync(aside, { recursive: true, force: true });
+}
+
+/**
+ * Runs `fn` holding the cross-process stage lock (the directory `<stage>.lock`, next to the stage), so two
+ * CLI runs never prune, replace or rebuild the stage under each other. Waits up to `timeoutMs`; a lock whose
+ * holder is gone, or older than `staleMs`, is taken over. Not re-entrant: the CLI takes it once per command.
+ */
+export async function withStageLock(paths, fn, { timeoutMs = 120000, pollMs = 200, staleMs = 600000, command = "" } = {}) {
+  const lock = paths.stage + ".lock";
+  mkdirSync(dirname(lock), { recursive: true });
+  const begin = Date.now();
+  let mine;
+  for (;;) {
+    try {
+      mkdirSync(lock);
+      mine = { pid: process.pid, started: Date.now(), command };
+      try {
+        writeFileSync(join(lock, LOCK_OWNER), JSON.stringify(mine));
+      } catch (err) {
+        rmSync(lock, { recursive: true, force: true });
+        throw err;
+      }
+      break;
+    } catch (err) {
+      if (err.code !== "EEXIST") throw err;
+    }
+    const stale = staleLock(lock, staleMs);
+    if (stale) {
+      stealLock(lock, stale.owner);
+      continue;
+    }
+    if (Date.now() - begin >= timeoutMs) {
+      const owner = lockOwner(lock) ?? {};
+      const since = Number.isFinite(owner.started) ? new Date(owner.started).toISOString() : "an unknown time";
+      const waited = Math.round((Date.now() - begin) / 100) / 10;
+      throw new Error(`another pixelfx-rbx run (pid ${owner.pid ?? "unknown"}, ${owner.command || "unknown command"}) has used the pixelfx stage since ${since}; waited ${waited} s. If no other run is going, delete ${lock}`);
+    }
+    await sleep(pollMs);
+  }
+  try {
+    return await fn();
+  } finally {
+    // only the lock this call took: another run may have taken it over as stale
+    const owner = lockOwner(lock);
+    if (owner && owner.pid === mine.pid && owner.started === mine.started) rmSync(lock, { recursive: true, force: true });
+  }
 }
 
 function realGit(args, cwd) {

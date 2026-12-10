@@ -5,7 +5,7 @@ import { parseArgs } from "node:util";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, writeFileSync, rmSync, copyFileSync } from "node:fs";
 import { resolve, join, dirname } from "node:path";
-import { pixelfxPaths, setup, assertReady, loadFx, searchEffects, libraryCategories, customId, pruneStage, PIXELFX_SHA } from "./lib/pixelfx.mjs";
+import { pixelfxPaths, setup, assertReady, loadFx, searchEffects, libraryCategories, customId, pruneStage, withStageLock, PIXELFX_SHA } from "./lib/pixelfx.mjs";
 import { flipbookPlan, SHEET_SIDES } from "./lib/layout.mjs";
 import { prepareFrames, buildSprite, buildFlipbook, calibrationSheet, encodePage } from "./lib/sheets.mjs";
 import { readManifest, writeManifest, upsertAsset, recordUpload, readComposeManifest, writeComposeManifest, unverifiedWarnings, defaultName, checkName } from "./lib/manifest.mjs";
@@ -252,13 +252,16 @@ async function cmdCalibrate(v) {
 }
 
 const COMMANDS = { setup: cmdSetup, find: cmdFind, preview: cmdPreview, export: cmdExport, new: cmdNew, check: cmdCheck, record: cmdRecord, calibrate: cmdCalibrate };
+// commands that read or change the shared stage take turns on it (record and calibrate never touch it)
+const STAGE_COMMANDS = new Set(["setup", "find", "preview", "export", "new", "check"]);
 
 async function main() {
   const { values, positionals } = parseArgs({ args: process.argv.slice(2), options: OPTIONS, allowPositionals: true });
   const [command, ...rest] = positionals;
   const run = COMMANDS[command];
   if (!run) throw usage(`usage: pixelfx-rbx <${Object.keys(COMMANDS).join("|")}> [flags]`);
-  await run(values, rest);
+  if (STAGE_COMMANDS.has(command)) await withStageLock(paths(values), () => run(values, rest), { command });
+  else await run(values, rest);
 }
 
 main().catch((err) => {

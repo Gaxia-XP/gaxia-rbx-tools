@@ -1,7 +1,7 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, mkdirSync, cpSync, readFileSync, writeFileSync, rmSync } from "node:fs";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -44,7 +44,7 @@ mkdirSync(tmpGame, { recursive: true });
 const manifestPath = join(tmpGame, "art", "pixel-fx", "manifest.json");
 const run = (args) => spawnSync(process.execPath, [CLI, ...args], { cwd: tmpGame, encoding: "utf8" });
 const escapeRe = (s) => [...s].map((c) => (/[A-Za-z0-9_]/.test(c) ? c : String.fromCharCode(92) + c)).join("");
-const CUSTOM_CATEGORIES = ["testfx", "testbad"]; // copied into the user's real stage by these tests
+const CUSTOM_CATEGORIES = ["testfx", "testbad", "alpha", "beta"]; // copied into the user's real stage by these tests
 after(() => {
   rmSync(tmpRoot, { recursive: true, force: true });
   if (!ready) return;
@@ -180,4 +180,27 @@ test("cli: a refused export leaves the sheets and manifest alone", opts, () => {
   assert.match(r.stderr, /already a sprite asset/);
   assert.equal(sha(sheet), before);
   assert.equal(JSON.parse(readFileSync(manifestPath, "utf8")).assets.CritHit.pages[0].sha256, before);
+});
+
+test("cli: two exports at once take turns on the stage, each with its own custom effect", opts, async () => {
+  const runAsync = (args, cwd) => new Promise((done) => {
+    const child = spawn(process.execPath, [CLI, ...args], { cwd });
+    let stderr = "";
+    child.stderr.on("data", (d) => { stderr += d; });
+    child.on("close", (status) => done({ status, stderr }));
+  });
+  const games = ["alpha", "beta"].map((cat) => {
+    const game = join(tmpRoot, `game-${cat}`), dir = join(game, "art", "pixel-fx", "effects", cat);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, "ring.js"), readFileSync(RING, "utf8") + `// ${cat}\n`); // its own sha
+    return { cat, game, file: join(dir, "ring.js") };
+  });
+  const results = await Promise.all(games.map((g) => runAsync(["export", `art/pixel-fx/effects/${g.cat}/ring.js`, "--target", "sprite"], g.game)));
+  for (const [i, g] of games.entries()) {
+    assert.equal(results[i].status, 0, `${g.cat}: ${results[i].stderr}`);
+    const src = JSON.parse(readFileSync(join(g.game, "art", "pixel-fx", "manifest.json"), "utf8")).assets.Ring.source;
+    assert.equal(src.effect, `${g.cat}/ring`); assert.equal(src.file, `art/pixel-fx/effects/${g.cat}/ring.js`);
+    assert.equal(src.sha256, createHash("sha256").update(readFileSync(g.file, "utf8")).digest("hex"));
+  }
+  assert.ok(!existsSync(paths.stage + ".lock"), "the stage lock is released");
 });
