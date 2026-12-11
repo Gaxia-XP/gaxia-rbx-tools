@@ -2197,7 +2197,8 @@ test("pull runs on the studio branch, or on the branch the caller names; elsewhe
     assert.ok(existsSync(join(dir, "src/Shared/New.luau")) && !existsSync(join(dir, MANIFEST)));
     // A dry run writes nothing, so it runs anywhere.
     const dry = await runSyncPull({ project: dir, dry_run: true }, { send: studio.send, load });
-    assert.deepEqual([dry.ok, dry.would_delete], [true, ["src/Shared/New.luau"]], JSON.stringify(dry));
+    assert.deepEqual([dry.ok, dry.would_write], [true, ["src/Shared/A.luau"]], JSON.stringify(dry));
+    assert.deepEqual(dry.not_pulled, [{ path: "ReplicatedStorage.Shared.New", reason: "not_in_studio_yet", file: "src/Shared/New.luau" }], "a first pull never deletes");
     // Named by the caller (with the user's OK): it pulls.
     const named = await runSyncPull({ project: dir, branch: "feature" }, { send: studio.send, load });
     assert.equal(named.ok, true, JSON.stringify(named));
@@ -2206,6 +2207,45 @@ test("pull runs on the studio branch, or on the branch the caller names; elsewhe
     git(dir, "clean", "-qfd");
     git(dir, "checkout", "-q", "-b", "studio", "main");
     assert.equal((await runSyncPull({ project: dir }, { send: studio.send, load })).ok, true);
+  } finally {
+    await done();
+  }
+});
+
+test("a first pull never deletes a file Studio lacks: with no base, the sync may never have made it", async () => {
+  const { dir, load, done } = await repoFixture({ "src/Shared/A.luau": "return 'a'\n", "src/Shared/Lib/B.luau": "return 'b'\n", "src/Shared/Prop.rbxm": "v1" });
+  try {
+    git(dir, "checkout", "-q", "-b", "studio");
+    const studio = fakeStudio();
+    studio.script(A, "ModuleScript", "return 'a'\n");
+    const r = await runSyncPull({ project: dir }, { send: studio.send, load });
+    assert.equal(r.ok, true, JSON.stringify(r));
+    assert.ok(existsSync(join(dir, "src/Shared/Lib/B.luau")) && existsSync(join(dir, "src/Shared/Prop.rbxm")), "nothing deleted");
+    const reasons = Object.fromEntries((r.not_pulled ?? []).map((n) => [n.path, n.reason]));
+    assert.equal(reasons[label(B)], "not_in_studio_yet");
+    assert.equal(reasons[label(PROP)], "not_in_studio_yet");
+  } finally {
+    await done();
+  }
+});
+
+test("a first pull refuses while the last sync of the held commit stopped part way or failed items: Studio still has older copies", async () => {
+  const { dir, load, done } = await repoFixture();
+  try {
+    const synced = git(dir, "rev-parse", "--short", "HEAD");
+    git(dir, "checkout", "-q", "-b", "studio");
+    for (const rec of [{ incomplete: "models" }, { failedCount: 2 }]) {
+      const studio = fakeStudio();
+      studio.script(A, "ModuleScript", "return 'old a'\n");
+      studio.script(B, "ModuleScript", "return 'b'\n");
+      studio.record = { v: 2, checkout: dir, branch: "main", commit: synced, ...rec };
+      const r = await runSyncPull({ project: dir }, { send: studio.send, load });
+      assert.equal(r.code, "SYNC_PULL_BASE", JSON.stringify(r));
+      assert.match(r.error, /script sync for that commit/);
+      assert.equal(await readFile(join(dir, "src/Shared/A.luau"), "utf8"), "return 'a'\n", "the commit's file is kept");
+      const dry = await runSyncPull({ project: dir, dry_run: true }, { send: studio.send, load });
+      assert.equal(dry.refused?.code, "SYNC_PULL_BASE", JSON.stringify(dry));
+    }
   } finally {
     await done();
   }

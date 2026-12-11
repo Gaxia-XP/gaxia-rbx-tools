@@ -1547,6 +1547,19 @@ export async function runSyncPull(a, { send, load = loadMap }) {
       if (a.dry_run !== true) return baseError;
     }
   }
+  // ...and only while Studio holds all of it: after a sync that stopped part way or failed items,
+  // some items are still Studio's older copy, and a first pull would write them over the commit's
+  // files (then `git merge ${STUDIO_BRANCH}` reverts the commit's work). Syncing again clears it.
+  if (held && !baseError && (scan.record.incomplete || scan.record.failedCount > 0)) {
+    baseError = {
+      ok: false,
+      code: "SYNC_PULL_BASE",
+      error: `The last sync of commit ${held} ${scan.record.incomplete ? "stopped part way" : `failed ${scan.record.failedCount} change(s)`}, so Studio doesn't hold all of that commit: a first pull would write Studio's older copies over its files. Nothing was written. Run script sync for that commit until it succeeds (sync_status shows no "incomplete"), then pull.`,
+      studio_commit: held,
+      head: git.commit,
+    };
+    if (a.dry_run !== true) return baseError;
+  }
   const T = readScan(scan);
   const built = scan.record?.built ?? {};
 
@@ -1597,6 +1610,11 @@ export async function runSyncPull(a, { send, load = loadMap }) {
       continue;
     }
     if (t === "missing") {
+      // A first pull has no base: Studio lacking the script can mean the sync never made it.
+      if (firstPull) {
+        np(w.names, "not_in_studio_yet", w.file);
+        continue;
+      }
       deletes.push(w.file);
       set.set(K, null);
       continue;
@@ -1719,6 +1737,11 @@ export async function runSyncPull(a, { send, load = loadMap }) {
       continue;
     }
     if (t === "missing") {
+      // A first pull has no base: Studio lacking the model can mean the sync never built it.
+      if (firstPull && !(b && b.file === F)) {
+        np(m.names, "not_in_studio_yet", m.file);
+        continue;
+      }
       deletes.push(m.file);
       set.set(K, null);
       continue;
