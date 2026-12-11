@@ -33,6 +33,8 @@ When you work from a brief with no user in the loop, follow the brief's referenc
 | Big or detailed voxel models | `blender_model voxels`: one mesh, outer faces only, palette texture (one MeshPart) |
 | Common real-world props (a chair, a car) the user doesn't need custom | a free Creator Store model, chosen and cleaned with the `asset-vetting` gates |
 
+**Production props and cosmetics are modeled in Blender** (`blender-builder`, the `blender-modeling` skill): anything players own, equip, or get as a reward (chairs, thrones, pets, skins) and hero props in the game's showcase spots. Never assemble them from Studio primitive Parts (blocks, balls, cylinders) as a shortcut: a stack of primitives reads as a placeholder next to published meshes, and the owner rejects it. Part-built models are fine for a greybox, placeholder, or prototype only, and the report calls them that. If the Blender MCP server or add-on is not connected, stop and ask the user to reconnect it; don't fall back to parts.
+
 ## 3. Style techniques
 
 **Low-poly**
