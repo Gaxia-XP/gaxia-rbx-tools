@@ -10,6 +10,21 @@ Facts about how the `roblox` MCP tools behave, read from the server and Studio p
 
 Studio runs calls one at a time, and every result lands in your context. Ask the cheapest question, batch writes into one call, and read what a result already tells you before asking again.
 
+**Want X → use Y.** Check here before writing a temporary script or reaching for computer-use:
+
+| Want | Use |
+|---|---|
+| See the game on a phone | `playtest start` or `run` with `device: "phone"` (newest iPhone, landscape; put back when the test ends), or `view device device="phone"` in Edit mode (`"default"` resets, no `device` lists them) |
+| See client (LocalScript) errors | `playtest run` with `client_code`: its `client` has `error` and `logs`. `playtest console` during a `playtest start` test reads the Edit log, without client output (its `note` says so) |
+| Test something in Play without temp scripts | `playtest run` `code` (server) + `client_code` (client); the runner cleans up after itself. Never `__Test` scripts in StarterPlayerScripts or ServerScriptService |
+| Catch an effect that lasts about a second | `view screenshot frames=8 interval=0.15`: one labelled contact sheet. Send the trigger call (`vfx emit`, `playtest input`, `fire_remote`) first, in the same message |
+| Check that something moves on its own | `view diff` |
+| Click or press keys in a test | `playtest input` (screen pixels: use the screenshot's `scale`) |
+| See exact UI layout on phone sizes | `ui lint screens=["all"]`, `ui inspect` (numbers, no screenshot) |
+| Run Luau in Edit mode | `script run`; a failed call that named a made-up service gets a `hint` with the real one |
+| Studio's own windows and settings | The `roblox` tools; computer-use only for what none of them covers |
+| A player's state mid-test | `playtest player` (with `studio_target` the play server if it says Edit mode) |
+
 ## 1. The tools
 
 Each tool is one discipline; `action` picks the operation. A call missing a parameter is refused before it reaches Studio, and the error names what's missing.
@@ -30,7 +45,7 @@ Each tool is one discipline; `action` picks the operation. A call missing a para
 | `asset` | `search` (the Creator Store), `info`, `insert`, `scan`, `kit_audit`, `upload`, `import` |
 | `mesh` | `create`, `edit`, `info`, `restore`, `publish` (EditableMesh modeling, §11) |
 | `playtest` | `start`, `stop`, `run`, `console`, `input`, `player`, `move`, `walk`, `npc`, `give_tool`, `fire_remote`, `profile` |
-| `view` | `screenshot`, `diff`, `camera`, `select`, `highlight`, `marker`, `clear` |
+| `view` | `screenshot` (`frames`: a burst), `diff`, `camera`, `select`, `highlight`, `marker`, `clear`, `device` |
 | `design` (local) | `fetch`, `generate`, `sketch`, `list`, `show` |
 | `monetize` (Open Cloud) | `list`, `create`, `update`, `check`, `settings` (products, passes, server size, §12) |
 | `uikit` | `catalog`, `build`, `check`, `retheme` (the UI kit; its gates are the `ui-kit` skill) |
@@ -119,6 +134,8 @@ Every write is one undo step, except `asset insert`: two (the insert, then the v
 
 - `view screenshot` captures only the window of the Studio the call targets, even unfocused or covered (never the screen); `window_title` names it, and `warning` says when that window wasn't found and another was captured. The result includes `window {left, top, width, height}` and `scale`: **screen_x = window.left + x·scale, screen_y = window.top + y·scale**. Clicking image pixels without scaling misses.
 - `region` (screen pixels) crops that window capture — the cheapest way to read one HUD label.
+- `frames` (2–16) and `interval` (s, default 0.2) take a burst in one process and return one contact sheet, each cell labelled `#n` and ms since the first shot (`times_ms`). Use it for particles, popups and tweens that last about a second; a single screenshot after the trigger usually misses them. Put the trigger call first in the same message, then the burst.
+- `view device`: Studio's Device Simulator (`"phone"` = the newest iPhone, an id or name, `"default"` stops it; `orientation` landscape or portrait, phones and tablets only; no `device` lists them). Its setters fail inside a play server, so set it in Edit mode, or pass `device` to `playtest start`/`run`, which put the previous device back when the test ends.
 - `view diff` shows whether something moves on its own (a spinner, a patrol). It can't show the effect of your last action: for that, screenshot, act, screenshot.
 - `playtest input` sends real OS keys and mouse (Windows). Keys: `A`–`Z`, `Zero`–`Nine`, `Space`, `Enter`, `Tab`, `Escape`, `Backspace`, `Delete`, `Left/Right` + `Shift/Control/Alt`, `Up/Down/Left/Right`, `F1`–`F12`. Max 120 s. Click the game viewport once before keys so they don't land in a panel. Right-drag turns the play camera.
 - What `playtest input` can't do (typing text, the wheel, pinch or pan, double-click, hover, clicking a GUI element by path, input while Studio is covered): `references/virtual-input.md`. Latency, packet loss and "simulate 4G": `references/network-simulator.md`.
@@ -131,6 +148,7 @@ Every write is one undo step, except `asset insert`: two (the insert, then the v
 - `playtest start` returns at once; the character appears 1–3 s later. Send `playtest stop` exactly once. A stop sent with nothing playing ends the **next** test early.
 - With other sessions in the Studio, only the session that started a test can stop it, start another, or `move`, `give_tool`, `fire_remote` and `console clear:true` in it (`PLAYTEST_OWNED`). Start one only when `studio who` shows no `play`.
 - `playtest walk` is the opposite: call it in Edit mode. It starts its own Run session with an R15 NPC and errors while a test is running.
+- `playtest console` reads the log of the DataModel the call reaches. During a `playtest start` test that is the Edit copy: the test's client output and errors are not in it, and the result's `note` says so. For client errors use `playtest run` with `client_code`; for the server log pass the play server's studio as `studio_target`.
 - `player`, `move`, `give_tool`, `fire_remote`, and `profile` need a running test. If one reports Edit mode while a test runs, the call reached the Edit copy of the plugin: pass the play session's studio (from `studio list`) as `studio_target`, or do the check inside `playtest run`.
 - `script run` executes in **Edit** mode. Code that never yields wedges Studio; `require`s of DataStore/MemoryStore/HTTP modules hang. Test those with `playtest run`.
 

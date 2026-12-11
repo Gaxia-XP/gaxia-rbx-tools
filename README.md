@@ -163,8 +163,8 @@ Every tool takes an `action`. A call that's missing a parameter is refused befor
 | `audio` | `preview` · `create` · `inspect` · `stop` |
 | `asset` | `search` · `info` · `insert` · `scan` · `kit_audit` · `upload` · `import` |
 | `mesh` | `create` · `edit` · `info` · `restore` · `publish` |
-| `playtest` | `start` · `stop` · `run` · `console` · `input` · `player` · `move` · `walk` · `npc` · `give_tool` · `fire_remote` · `profile` |
-| `view` | `screenshot` · `diff` · `camera` · `select` · `highlight` · `marker` · `clear` |
+| `playtest` | `start` · `stop` · `run` · `console` · `input` · `player` · `move` · `walk` · `npc` · `give_tool` · `fire_remote` · `profile` (`start`/`run` take `device`, e.g. `"phone"`) |
+| `view` | `screenshot` (`frames`: a burst on one sheet) · `diff` · `camera` · `select` · `highlight` · `marker` · `clear` · `device` (Device Simulator) |
 | `design` | `fetch` · `generate` · `sketch` · `list` · `show` |
 | `monetize` | `list` · `create` · `update` · `check` · `settings` |
 | `uikit` | `catalog` · `build` · `check` · `retheme` |
@@ -325,6 +325,7 @@ claude plugin validate C:\dev\gaxia-rbx-tools
 .mcp.json        plugin MCP servers (started through launch.mjs)
 launch.mjs       installs a server's npm dependencies on first start, then runs it
 agents/          Claude Code subagents
+hooks/           PreToolUse reminders: temporary __ test scripts → playtest run client_code; computer-use on Studio → the roblox tools
 skills/          Claude Code skills (orchestrator, studio-tools, discipline skills, mesh-modeling, asset-vetting, roblox-dev, mocking-up-game-ui, ui-handbook, roblox-vfx-compose, roblox-vfx-art, pixel-fx, setup, blender-modeling); third-party credits in THIRD_PARTY_NOTICES.md
 server/          MCP server, broker, tool schemas (tools.mjs), action translator (lib/actions.mjs), design board, tests
 plugin/          GaxiaRbxTools.lua (the Studio side), selene config, Luau unit tests and type-check baseline

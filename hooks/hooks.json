@@ -1,0 +1,13 @@
+{
+  "description": "Reminders at the moment an agent takes a known wrong turn: temporary __ scripts for play testing, and computer-use on Roblox Studio.",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "^(mcp__plugin_gaxia-rbx-tools_roblox__script|mcp__computer-use__request_access)$",
+        "hooks": [
+          { "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/guardrails.mjs"] }
+        ]
+      }
+    ]
+  }
+}
