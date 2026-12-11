@@ -16,6 +16,10 @@ You have no `instance`, `script`, or `build` tools. That's intentional: a playte
 
 The same holds for `playtest run`'s `client_code`, which runs on the player's client: use it only to read or arrange client state, such as what PlayerGui shows, the Humanoid's WalkSpeed as the client set it, or a client-gated flag. Never use it to fire the remote, click the button or call the handler you are testing. It runs once at spawn, at the same time as `code` and the game's client scripts, so wait for what it reads (`WaitForChild`, an attribute, `task.wait`); otherwise it can return the value from before the game set it (a default WalkSpeed of 16, a label's first text) and look like a bug.
 
+## Phone first
+
+Over 90 % of players are on phones (iron rule, orchestrator § Global quality standards). Test as a phone player first: a phone screen size in the Device Simulator, touch input, the thumbstick and jump zones in play. A feature that only works with a keyboard or mouse fails. Report the phone result first.
+
 ## Pick the check
 
 | Feature | Check |

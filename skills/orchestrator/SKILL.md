@@ -92,6 +92,19 @@ Subagents start with none of your history. Every missing fact costs them discove
 
 These apply to every agent. Enforce them in every task.
 
+### Phone first (iron rule): the whole game, not only the UI
+More than 90 % of players play on phones (the owner's rule, not a guess to revisit). Every plan, build, script, effect and test thinks of a player holding a landscape phone first, then grows to tablet, desktop, console and VR. A feature that is awkward or broken on a phone does not ship: no "fix it later", no exception, however well it works with a mouse and keyboard.
+- **Input:** every action works by touch: an on-screen button, a tap, a ProximityPrompt big enough to tap. Nothing needs a keyboard key, a hover, a right click or mouse precision; key bindings are an extra for PC, never the only way.
+- **Controls and camera:** the thumbstick (bottom left) and jump button (bottom right) zones stay free during play; the camera shows what matters in a short landscape view; no precise aiming or fast multi-finger input.
+- **Readability:** world text, billboards, prompts and effects read at phone size; the important thing on screen is big and in the middle third, never hidden under the top bar, notch or thumbs.
+- **Flow:** few taps from joining to playing, short rounds that survive an interruption, no typing where a button would do (when typing is needed, plan for the phone keyboard covering half the screen).
+- **Performance:** a phone's frame rate and memory are the budget: part counts, effects, lights and scripts measured on a phone-class setting.
+- **Testing and reports:** test as a phone player first (Device Simulator, touch input, phone screen sizes) and give the phone result first in every report. Reject a plan, build or report that has none.
+- **UI:** the same rule in UI terms, with the fail checks (text under 14 px, taps under 44 px, outside the safe area, …), is at the top of `ui-design`, `ui-handbook` and `mocking-up-game-ui`.
+
+### Assets: reuse before you make
+Before creating any new asset (an image, icon, texture, sound, mesh, animation or model) or asking to upload one, survey what the game already has: grep the code for `rbxassetid://` ids and read the comments beside them, look through ReplicatedStorage/ServerStorage asset folders and the GUIs, and try a candidate in Studio the way you'd use it (over other colours, at another size) instead of judging it by its name or a comment. Use it if it fits; make or upload a new one only when nothing does, and say in the report what you checked.
+
 ### Code (scripter, UI, animator, FX)
 The code rules are in the scripting skill (§3), which these agents preload. In short:
 - **Types and comments**: `--!strict`, typed public APIs with `export type`s, a header, and `---` doc comments, so the user gets autocomplete and can follow the code.

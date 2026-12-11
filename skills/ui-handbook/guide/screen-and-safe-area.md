@@ -11,7 +11,10 @@
   `FitWithinMaxSize` give both Size scales a value above 0 (an X scale of 0 renders 0x0); size by the
   height (`DominantAxis = Height`) when the element should be the same share of a short and a tall
   screen.
-- **Anchor what you centre**: `AnchorPoint (0.5, 0.5)` + `Position (0.5, 0, 0.5, 0)`.
+- **AnchorPoint (0.5, 0.5) on every element** unless a written reason needs another (a bar pinned to
+  the bottom edge: (0.5, 1)). Size and position tweens, `UIScale` pops and `Rotation` work from the
+  anchor, so a corner anchor makes animations grow sideways. Position is the centre: centred is
+  `Position (0.5, 0, 0.5, 0)`.
 - **Text**: `TextScaled` + `UITextSizeConstraint` (min 12-14, max 28-36). The box height sets the
   size, so check the smallest phone renders at least the minimum.
 

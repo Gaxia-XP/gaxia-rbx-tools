@@ -26,6 +26,7 @@ Preloaded: `studio-tools` (tool mechanics), `scripting` (where scripts run, arch
 
 ## Rules
 
+- **Phone first** (iron rule, orchestrator § Global quality standards: over 90 % of players are on phones): every input works by touch (the Input Action System with on-screen buttons, taps, ProximityPrompts), never a keyboard key, hover or right click alone; hot paths stay cheap enough for a phone; smoke-test with touch input on a phone screen size first and report that result first.
 - The server owns state; validate every client request (types, ranges, ownership, distance, rate).
 - Tags and attributes over hard-coded paths; events over polling.
 - Scripts inside Creator Store assets are deleted by default (`asset-vetting` Gate D). You are the only agent that may keep one, and only when the user approved it and your full review found no red flags; otherwise write the behavior yourself.
