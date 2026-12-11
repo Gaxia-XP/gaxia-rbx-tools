@@ -5,7 +5,7 @@
       {
         "matcher": "^(mcp__plugin_gaxia-rbx-tools_roblox__script|mcp__computer-use__request_access)$",
         "hooks": [
-          { "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/guardrails.mjs"] }
+          { "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/guardrails.mjs\"", "timeout": 10 }
         ]
       }
     ]

@@ -30979,8 +30979,9 @@ handlers.get_console_output = function(payload)
             local ok, val = pcall(function()
                 return plugin:GetSetting("MultiAI_PlayRunning")
             end)
-            local at = string.match(if ok and type(val) == "string" then val else "", "^(%d+)|")
-            playing = at ~= nil and os.time() - (tonumber(at) or 0) <= 10
+            -- shared by every Studio window: only a test of this window's place counts
+            local at, place = string.match(if ok and type(val) == "string" then val else "", "^(%d+)|(.*)$")
+            playing = at ~= nil and place == `{game.PlaceId}:{game.Name}` and os.time() - (tonumber(at) or 0) <= 10
         end
         if playing then
             note = "A play test is running, but this is the Edit DataModel's log: the test's server and client output and errors are NOT here. "

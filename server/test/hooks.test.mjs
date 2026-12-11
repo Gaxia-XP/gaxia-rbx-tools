@@ -59,5 +59,5 @@ test("hooks.json runs guardrails.mjs for exactly the two tools", () => {
   const re = new RegExp(entry.matcher);
   assert.ok(re.test(SCRIPT) && re.test("mcp__computer-use__request_access"));
   assert.ok(!re.test("mcp__plugin_gaxia-rbx-tools_roblox__scripts") && !re.test("mcp__computer-use__screenshot"));
-  assert.match(entry.hooks[0].args[0], /\$\{CLAUDE_PLUGIN_ROOT\}\/hooks\/guardrails\.mjs/);
+  assert.match(entry.hooks[0].command, /^node "\$\{CLAUDE_PLUGIN_ROOT\}\/hooks\/guardrails\.mjs"$/);
 });

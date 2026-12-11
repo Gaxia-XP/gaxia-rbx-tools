@@ -31,3 +31,14 @@ test("closestService and the list", () => {
   assert.equal(closestService("tweenservice"), "TweenService");
   for (const s of ["Workspace", "ReplicatedStorage", "StudioDeviceSimulatorService", "TextChatService"]) assert.ok(SERVICES.has(s), s);
 });
+
+test("serviceHint: no false hint for real Provider services, warnings, or failures unrelated to nil", () => {
+  // ContentProvider and KeyframeSequenceProvider are real services without the Service suffix
+  assert.equal(serviceHint({ error: "attempt to index nil with 'X'" }, { code: `game:GetService("ContentProvider") game:GetService("KeyframeSequenceProvider")` }), null);
+  // playtest run's `errors` holds warnings too: a warning is not a failure
+  assert.equal(serviceHint({ success: true, errors: [{ level: "warning", message: "attempt to index nil" }] }, { code: `game:GetService("Nope")` }), null);
+  // the run failed, but not on a nil value: the code's unknown name isn't the cause
+  assert.equal(serviceHint({ error: "timeout after 30 seconds" }, { code: `game:GetService("Nope")` }), null);
+  // an error-level log on a nil value counts
+  assert.match(serviceHint({ success: true, errors: [{ level: "error", message: "attempt to index nil with 'Fire'" }] }, { code: `game:GetService("Nope")` }), /"Nope" is not a Roblox service/);
+});

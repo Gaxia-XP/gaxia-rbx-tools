@@ -22,6 +22,9 @@ export const SERVICES = new Set([
   "StudioDeviceSimulatorService", "StudioService", "StudioTestService", "PluginGuiService", "PluginDebugService",
   "ChangeHistoryService", "ScriptEditorService", "StudioAssetService", "DraggerService", "CoreScriptSyncService",
   "AssetManagerService", "ScriptCloneWatcher",
+  // real services ReflectionService doesn't name *Service
+  "ContentProvider", "KeyframeSequenceProvider", "AnimationClipProvider", "ScriptContext", "VirtualInputManager",
+  "VirtualUser", "Visit", "NetworkSettings", "PhysicsSettings",
   // ReflectionService classes named *Service
   ..."AdService AnalyticsService AnimationFromVideoCreatorService AssetService AuroraScriptService AvatarCreationService AvatarEditorService BadgeService BrowserService CaptureService CollectionService CommerceService ConfigService ConfigureServerService ContextActionService ControllerService CookiesService CreatorStoreService DataStoreService EncodingService ExperienceNotificationService FeatureMatchingService FlagStandService FriendService GamePassService GamepadService GenerationService GenericChallengeService GeometryService GroupService GuiService GuidRegistryService HapticService HeapProfilerService HeightmapImporterService HttpRbxApiService HttpService InsertService InstanceExtensionsService InstanceRegistryService IntegrityService JointsService KeyboardService LinkedInstanceService LocalizationService LogService LoginService LuaWebService MLService MarketplaceService MatchmakingService MaterialService MemStorageService MemoryStoreService MessagingService MicroProfilerService ModerationService MomentsService MouseService NotificationService OpenCloudService PackageService PathfindingService PermissionsService PhysicsService PlacesService PlayerDataService PlayerViewService PluginManagementService PointsService PolicyService PopLatencyService ProcessInstancePhysicsService ProximityPromptService PublishService QueueService RecommendationService ReflectionService RemoteCommandService RunService SceneAnalysisService ScriptProfilerService ScriptService SerializationService ServerScriptService ServiceVisibilityService SessionCheckService SocialService SoundService SpawnerService StartupMessageService StylingService TeleportService TextBoxService TextChatService TextService TimerService TouchInputService TraceRouteService TweenService UGCValidationService UIDragDetectorService UniqueIdLookupService UserInputService UserService VRService VRStatusService VideoCaptureService VideoScreenCaptureService VideoService VisualizationModeService VoiceChatService".split(" "),
 ]);
@@ -59,14 +62,15 @@ export function closestService(name) {
   return best;
 }
 
-// The failure texts of a run result: its error, the client's, and error logs.
+// The failure texts of a run result: its error, the client's, and error-level
+// logs (playtest run's `errors` also holds warnings, which don't count).
 function failures(r) {
   const out = [];
   const add = (v) => typeof v === "string" && v && out.push(v);
   add(r.error);
   if (r.ok === false || r.success === false) add(r.output);
   if (r.client && typeof r.client === "object") add(r.client.error);
-  for (const e of Array.isArray(r.errors) ? r.errors : []) add(e && e.message);
+  for (const e of Array.isArray(r.errors) ? r.errors : []) if (e && e.level === "error") add(e.message);
   return out;
 }
 
@@ -82,7 +86,10 @@ export function serviceHint(result, payload) {
   if (texts.length === 0) return null;
   const names = new Set();
   for (const t of texts) for (const m of t.matchAll(/'([A-Za-z_]\w*)' is not a valid Service name/g)) names.add(m[1]);
-  for (const code of [payload.code, payload.client_code]) {
+  // A name only from the code (no runtime word on it) counts when the run failed on a nil value,
+  // which is what an unknown name's nil service leads to
+  const nilFailure = texts.some((t) => /\bnil\b/.test(t));
+  for (const code of nilFailure ? [payload.code, payload.client_code] : []) {
     if (typeof code !== "string") continue;
     for (const m of code.matchAll(/GetService\s*\(\s*["']([A-Za-z_]\w*)["']\s*\)/g)) names.add(m[1]);
   }
