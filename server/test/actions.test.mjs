@@ -142,6 +142,7 @@ const CASES = {
     highlight: [{ paths: ["Workspace.A"] }, "plugin:view_highlight"],
     marker: [{ label: "spawn", position: [0, 5, 0] }, "plugin:view_marker"],
     clear: [{}, "plugin:view_clear"],
+    device: [{ device: "phone" }, "plugin:set_device"],
   },
   design: {
     fetch: [{ url: "https://example.com/a.png" }, "local:design_fetch"],
@@ -272,6 +273,12 @@ test("incomplete calls fail fast with the missing parameter", () => {
     ["playtest", { action: "run" }, /playtest run: missing `code` \(or `client_code`\)/],
     ["playtest", { action: "run", code: "  ", client_code: "" }, /missing `code` \(or `client_code`\)/],
     ["playtest", { action: "run", client_code: "return 1", mode: "run_server" }, /client_code needs a player, so mode start_play/],
+    ["playtest", { action: "start", device: "phone", mode: "run_server" }, /device needs a player's screen/],
+    ["playtest", { action: "run", code: "return 1", device: "phone", orientation: "sideways" }, /orientation must be "landscape" or "portrait"/],
+    ["view", { action: "screenshot", frames: 1 }, /frames must be a whole number from 2 to 16/],
+    ["view", { action: "screenshot", frames: 40 }, /frames must be a whole number from 2 to 16/],
+    ["view", { action: "screenshot", frames: 4, interval: 5 }, /interval must be 0.05 to 2 seconds/],
+    ["view", { action: "device", orientation: "up" }, /orientation must be/],
     ["uikit", { action: "build" }, /missing `spec`/],
     ["uikit", { action: "build", spec: "{not json" }, /spec must be a component or a list of them/],
     ["uikit", { action: "retheme", path: "StarterGui.Shop" }, /`path` and `theme`/],
@@ -588,4 +595,19 @@ test("studio: shared-Studio args and the claim ttl_ms -> ttlMs mapping", () => {
     { mode: "exclusive", ttlMs: 90_000 });
   assert.deepEqual(translate("studio", { action: "attach", studio: "abc", claim: { mode: "soft" } }).args.claim, { mode: "soft" });
   assert.equal(translate("studio", { action: "attach", studio: "abc" }).args.claim, undefined);
+});
+
+test("device: playtest start/run and view device carry device + orientation; burst screenshots go local", () => {
+  assert.deepEqual(translate("playtest", { action: "start" }).payload, { mode: "start_play" });
+  assert.deepEqual(translate("playtest", { action: "start", device: " phone " }).payload, { mode: "start_play", device: "phone" });
+  assert.deepEqual(translate("playtest", { action: "run", code: "return 1", device: "iPhone 17 Pro", orientation: "portrait" }).payload,
+    { code: "return 1", timeout: 30, mode: "start_play", device: "iPhone 17 Pro", orientation: "portrait" });
+  assert.deepEqual(translate("view", { action: "device" }), { kind: "plugin", command: "set_device", payload: {} });
+  assert.deepEqual(translate("view", { action: "device", device: "default" }).payload, { device: "default" });
+  assert.deepEqual(translate("view", { action: "screenshot", frames: 8 }),
+    { kind: "local", op: "screenshot_burst", args: { max_width: 1280, frames: 8, interval_ms: 200 } });
+  assert.deepEqual(translate("view", { action: "screenshot", frames: 4, interval: 0.1, region: { x: 0, y: 0, width: 10, height: 10 } }).args,
+    { region: { x: 0, y: 0, width: 10, height: 10 }, max_width: 1280, frames: 4, interval_ms: 100 });
+  // no frames: the single shot, unchanged
+  assert.equal(translate("view", { action: "screenshot" }).op, "screenshot");
 });

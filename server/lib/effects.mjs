@@ -351,6 +351,7 @@ const EFFECTS = {
   view_highlight: READ,
   view_marker: READ,
   view_clear: READ,
+  set_device: READ, // Device Simulator: the viewport, not the place
 
   // playtest
   start_stop_play: { effect: (p) => (p.mode === "stop" ? "play_stop" : "play_start") },

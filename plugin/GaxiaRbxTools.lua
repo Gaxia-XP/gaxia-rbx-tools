@@ -30317,6 +30317,113 @@ end
 end -- playtest
 
 -- ---------------------------------------------------------------------------
+-- set_device (view device; playtest start/run `device`): Studio's Device
+-- Simulator through StudioDeviceSimulatorService. `device` is "phone" (the
+-- newest iPhone), a device id or name (any case), or "default" (stop
+-- simulating); `orientation` landscape (default) or portrait. No `device`
+-- lists the devices. The result's `previous` {device, orientation} is what
+-- set_device takes to put it back. Its setters fail in a play server.
+-- ---------------------------------------------------------------------------
+do
+handlers.set_device = function(payload)
+    local okSvc, svc = pcall(function()
+        return game:GetService("StudioDeviceSimulatorService")
+    end)
+    if not okSvc or not svc then
+        return { error = "StudioDeviceSimulatorService isn't available in this Studio build" }
+    end
+    local okList, ids = pcall(function()
+        return svc:GetDeviceListAsync()
+    end)
+    if not okList then
+        return { error = "GetDeviceListAsync failed: " .. tostring(ids) }
+    end
+    local currentOk, current = pcall(function()
+        return svc:GetDeviceAsync()
+    end)
+    local oriOk, ori = pcall(function()
+        return svc:GetOrientationAsync()
+    end)
+    local previous = {
+        device = if currentOk then current else nil,
+        orientation = if oriOk and ori == Enum.ScreenOrientation.Portrait then "portrait" else "landscape",
+    }
+    local infos = {}
+    for _, id in ids do
+        local ok, info = pcall(function()
+            return svc:GetDeviceInfoAsync(id)
+        end)
+        if ok and type(info) == "table" then
+            table.insert(infos, { id = id, name = tostring(info.Name), form = tostring(info.DeviceForm), width = info.Width, height = info.Height })
+        end
+    end
+
+    local want = if type(payload.device) == "string" then string.lower(payload.device) else ""
+    if want == "" then
+        local list = {}
+        for _, d in infos do
+            table.insert(list, `{d.id} ({d.name}, {d.width}x{d.height})`)
+        end
+        return { ok = true, current = previous.device, orientation = previous.orientation, devices = list }
+    end
+
+    local pick: string? = nil
+    local mobile = false
+    if want == "default" or want == "none" then
+        pick = "default"
+    elseif want == "phone" then
+        -- the iPhone with the highest number; the first of equals in list order
+        local best = -1
+        for _, d in infos do
+            local n = tonumber(string.match(d.name, "^iPhone (%d+)"))
+            if n and n > best then
+                best = n
+                pick = d.id
+                mobile = true
+            end
+        end
+    else
+        for _, d in infos do
+            if string.lower(d.id) == want or string.lower(d.name) == want then
+                pick = d.id
+                mobile = d.form == "Enum.DeviceForm.Phone" or d.form == "Enum.DeviceForm.Tablet"
+                break
+            end
+        end
+    end
+    if not pick then
+        return { error = `no device "{payload.device}": use "phone", "default", or an id or name from view device with no device` }
+    end
+
+    -- Orientation only applies to a phone or tablet, and only once it is the
+    -- active device (Studio refuses it for others)
+    local orientation = if payload.orientation == "portrait" then Enum.ScreenOrientation.Portrait else Enum.ScreenOrientation.LandscapeLeft
+    local ok, err = pcall(function()
+        if pick == "default" then
+            svc:StopSimulationAsync()
+        else
+            svc:SetDeviceAsync(pick)
+            if mobile then
+                svc:SetOrientationAsync(orientation)
+            end
+        end
+    end)
+    if not ok then
+        return { error = "Device Simulator refused: " .. tostring(err) .. " (its setters fail inside a play server; set the device in Edit mode)" }
+    end
+    task.wait(0.2) -- the viewport resizes asynchronously
+    local cam = workspace.CurrentCamera
+    return {
+        ok = true,
+        device = pick,
+        orientation = if mobile then (if orientation == Enum.ScreenOrientation.Portrait then "portrait" else "landscape") else nil,
+        viewport = if cam then { math.floor(cam.ViewportSize.X), math.floor(cam.ViewportSize.Y) } else nil,
+        previous = previous,
+    }
+end
+end -- set_device
+
+-- ---------------------------------------------------------------------------
 -- Helper: call fn() in background, return (result, timedOut) after `timeout` s
 -- Mirrors Roblox's own callWithTimeout pattern for ExecutePlayModeAsync.
 -- ---------------------------------------------------------------------------
@@ -30342,16 +30449,38 @@ local function callWithTimeout(fn, timeout, timeoutResult)
 end
 
 -- `start` (an Execute*ModeAsync call, which yields until the test ends) as a
--- function that counts its test in playTestsStartedHere while it runs.
-local function countedTest(start: () -> any): () -> any
+-- function that counts its test in playTestsStartedHere while it runs, then
+-- calls `after` (when given) once the test is over.
+local function countedTest(start: () -> any, after: (() -> ())?): () -> any
     return function(): any
         playTestsStartedHere += 1
         local ok, r = pcall(start)
         playTestsStartedHere -= 1
+        if after then
+            pcall(after)
+        end
         if not ok then
             error(r, 0)
         end
         return r
+    end
+end
+
+-- payload.device: simulate that device for the test. Returns set_device's
+-- result (nil without a device) and a function that puts back the device the
+-- Simulator had before.
+local function testDevice(payload): (any, (() -> ())?)
+    if type(payload.device) ~= "string" or payload.device == "" then
+        return nil, nil
+    end
+    local r = handlers.set_device({ device = payload.device, orientation = payload.orientation })
+    if type(r) ~= "table" or r.error or type(r.previous) ~= "table" or r.previous.device == nil then
+        return r, nil
+    end
+    local previous = r.previous
+    r.previous = nil
+    return r, function()
+        handlers.set_device({ device = previous.device, orientation = previous.orientation })
     end
 end
 
@@ -30365,16 +30494,24 @@ handlers.start_stop_play = function(payload)
     end
 
     if mode == "start_play" then
+        local device, restoreDevice = nil, nil
+        if not RunService:IsRunning() and playTestsStartedHere == 0 then
+            device, restoreDevice = testDevice(payload)
+            if device and device.error then
+                return device
+            end
+        end
         local checkpoint = prePlaytestCheckpoint()
         -- ExecutePlayModeAsync yields until play ends; we fire-and-check with a
         -- short timeout to distinguish "started" from "already in play mode".
+        -- The device goes back when the test ends, however it is stopped.
         local _, timedOut = callWithTimeout(countedTest(function()
             return StudioTestService:ExecutePlayModeAsync({})
-        end), 0.15, "Started play mode")
+        end, restoreDevice), 0.15, "Started play mode")
         if not timedOut then
             return checkpoint({ result = "Already in play mode (or failed to start)" })
         end
-        return checkpoint({ result = "Play mode started" })
+        return checkpoint({ result = "Play mode started", device = device })
 
     elseif mode == "run_server" then
         local checkpoint = prePlaytestCheckpoint()
@@ -30739,6 +30876,17 @@ handlers.run_script_in_play_mode = function(payload)
         clientScript.Parent = starterScripts
     end
 
+    -- payload.device: simulate it for this test only (set_device), then put
+    -- back the device the Simulator had
+    local device = nil
+    if type(payload.device) == "string" and payload.device ~= "" then
+        device = handlers.set_device({ device = payload.device, orientation = payload.orientation })
+        if type(device) == "table" and device.error then
+            clearRunLeftovers()
+            return device
+        end
+    end
+
     -- Start play; this yields until EndTest (or natural stop)
     local testArgs = { mcp_run = nonce }
     local success, result = pcall(function()
@@ -30751,6 +30899,13 @@ handlers.run_script_in_play_mode = function(payload)
 
     -- Cleanup
     clearRunLeftovers()
+    if type(device) == "table" and type(device.previous) == "table" and device.previous.device ~= nil then
+        pcall(handlers.set_device, { device = device.previous.device, orientation = device.previous.orientation })
+        device.previous = nil
+    end
+    if type(result) == "table" and device then
+        result.device = device
+    end
 
     if not success then
         return checkpoint({ error = "Play mode failed: " .. tostring(result) })
@@ -30814,7 +30969,29 @@ handlers.get_console_output = function(payload)
             table.insert(results, 1, { type = short, message = string.sub(msg, 1, 1000), t = entry.timestamp })
         end
     end
-    return { messages = results, counts = counts }
+    -- Each DataModel keeps its own log. Say whose this is and where the rest is,
+    -- so an empty answer during a test isn't read as "no errors".
+    local mode = studioMode()
+    local note = nil
+    if mode == "edit" then
+        local playing = playTestsStartedHere > 0
+        if not playing then
+            local ok, val = pcall(function()
+                return plugin:GetSetting("MultiAI_PlayRunning")
+            end)
+            local at = string.match(if ok and type(val) == "string" then val else "", "^(%d+)|")
+            playing = at ~= nil and os.time() - (tonumber(at) or 0) <= 10
+        end
+        if playing then
+            note = "A play test is running, but this is the Edit DataModel's log: the test's server and client output and errors are NOT here. "
+                .. "For client errors use playtest run with client_code (its result has `client.logs`); for the test's server log, studio list and pass the play server's studio as studio_target."
+        end
+    elseif mode == "play_server" then
+        note = "This is the play server's log; the client's output and errors are NOT here. Use playtest run with client_code for client logs."
+    elseif mode == "play_client" then
+        note = "This is the play client's log; the server's output is not here."
+    end
+    return { messages = results, counts = counts, source = mode, note = note }
 end
 end -- run_script_in_play_mode
 

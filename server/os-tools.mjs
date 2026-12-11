@@ -455,6 +455,106 @@ Write-Output "DIFF=$diff"
   };
 }
 
+// Burst capture: `frames` shots of the Studio window `interval_ms` apart in one
+// PowerShell process (a spawn per shot would cost more than the interval),
+// laid out as one JPEG contact sheet of `maxWidth` pixels, each cell labelled
+// with its number and ms since the first shot. For effects that last ~1 s.
+// `region` crops each shot as captureStudioWindow does.
+export function captureStudioBurst({ frames = 6, interval_ms = 200, maxWidth = 1280, place = null, region = null, spawn = spawnSync } = {}) {
+  const tmpFile = join(tmpdir(), `mcp_burst_${randomUUID()}.jpg`);
+  const pathEscaped = tmpFile.replace(/\\/g, "\\\\").replace(/'/g, "''");
+  // SECURITY: every number below is interpolated into the script; force integers.
+  const n = Math.min(16, Math.max(2, Math.trunc(Number(frames)) || 2));
+  const gap = Math.min(2000, Math.max(0, Math.trunc(Number(interval_ms)) || 0));
+  const mw = Math.min(4096, Math.max(320, Math.trunc(Number(maxWidth)) || 1280));
+  const cols = Math.ceil(Math.sqrt(n));
+  const rows = Math.ceil(n / cols);
+  const crop = region
+    ? `$cx = [Math]::Max(0, ${region.x | 0} - $rect.Left); $cy = [Math]::Max(0, ${region.y | 0} - $rect.Top)
+  $cw = [Math]::Min(${region.width | 0}, $w - $cx); $ch = [Math]::Min(${region.height | 0}, $h - $cy)
+  if ($cw -le 0 -or $ch -le 0) { $bmp.Dispose(); Write-Error "region is outside the Studio window ($($rect.Left),$($rect.Top) $($w)x$($h))"; exit 1 }
+  $c = $bmp.Clone((New-Object System.Drawing.Rectangle $cx, $cy, $cw, $ch), $bmp.PixelFormat); $bmp.Dispose(); $bmp = $c
+  $rect.Left += $cx; $rect.Top += $cy`
+    : "";
+
+  const ps = `
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName System.Windows.Forms
+Add-Type -AssemblyName System.Drawing
+${studioWindowPicker("W32B")}
+if ([W32B]::IsIconic($hwnd)) { [W32B]::ShowWindow($hwnd, 9) | Out-Null; Start-Sleep -Milliseconds 200 }
+
+$shots = New-Object System.Collections.ArrayList
+$times = New-Object System.Collections.ArrayList
+$clock = [System.Diagnostics.Stopwatch]::StartNew()
+for ($i = 0; $i -lt ${n}; $i++) {
+  $due = $i * ${gap}
+  $wait = $due - $clock.ElapsedMilliseconds
+  if ($wait -gt 0) { Start-Sleep -Milliseconds $wait }
+  $t = $clock.ElapsedMilliseconds
+  $rect = New-Object W32B+RECT
+  [W32B]::GetWindowRect($hwnd, [ref]$rect) | Out-Null
+  $w = $rect.Right - $rect.Left; $h = $rect.Bottom - $rect.Top
+  if ($w -le 0 -or $h -le 0) { Write-Error "Invalid window dimensions"; exit 1 }
+  $bmp = New-Object System.Drawing.Bitmap $w, $h
+  $g = [System.Drawing.Graphics]::FromImage($bmp)
+  $hdc = $g.GetHdc()
+  [W32B]::PrintWindow($hwnd, $hdc, 2) | Out-Null
+  $g.ReleaseHdc($hdc); $g.Dispose()
+  ${crop}
+  [void]$shots.Add($bmp); [void]$times.Add($t)
+}
+
+$first = $shots[0]
+$shotW = $first.Width; $shotH = $first.Height
+$cellW = [int][Math]::Floor(${mw} / ${cols})
+$cellH = [int][Math]::Floor($cellW * $first.Height / $first.Width)
+$sheet = New-Object System.Drawing.Bitmap ($cellW * ${cols}), ($cellH * ${rows})
+$g = [System.Drawing.Graphics]::FromImage($sheet)
+$g.Clear([System.Drawing.Color]::Black)
+$g.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBilinear
+$font = New-Object System.Drawing.Font 'Segoe UI', ([Math]::Max(9, [int]($cellH / 14))), ([System.Drawing.FontStyle]::Bold)
+for ($i = 0; $i -lt $shots.Count; $i++) {
+  $x = ($i % ${cols}) * $cellW; $y = [Math]::Floor($i / ${cols}) * $cellH
+  $g.DrawImage($shots[$i], $x, $y, $cellW, $cellH)
+  $label = "#$($i + 1)  $($times[$i]) ms"
+  $size = $g.MeasureString($label, $font)
+  $g.FillRectangle([System.Drawing.Brushes]::Black, $x, $y, $size.Width + 6, $size.Height + 2)
+  $g.DrawString($label, $font, [System.Drawing.Brushes]::Yellow, $x + 3, $y + 1)
+  $g.DrawRectangle([System.Drawing.Pens]::Gray, $x, $y, $cellW - 1, $cellH - 1)
+}
+$g.Dispose()
+$sheet.Save('${pathEscaped}', [System.Drawing.Imaging.ImageFormat]::Jpeg)
+$sheet.Dispose()
+foreach ($s in $shots) { $s.Dispose() }
+Write-Output "WIDTH=$shotW"
+Write-Output "HEIGHT=$shotH"
+Write-Output "LEFT=$($rect.Left)"
+Write-Output "TOP=$($rect.Top)"
+Write-Output "TIMES=$($times -join ',')"
+`;
+  const result = spawn("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", ps], {
+    encoding: "utf8", windowsHide: true, timeout: 60_000, env: captureEnv(place),
+  });
+  if (result.status !== 0) throw new Error(`burst capture failed: ${result.stderr || result.stdout || "unknown"}`);
+  const meta = {};
+  let times = [];
+  for (const line of (result.stdout || "").split(/\r?\n/)) {
+    const m = line.match(/^(WIDTH|HEIGHT|LEFT|TOP)=(-?\d+)$/);
+    if (m) meta[m[1].toLowerCase()] = Number(m[2]);
+    const t = line.match(/^TIMES=([\d,]*)$/);
+    if (t) times = t[1].split(",").filter(Boolean).map(Number);
+  }
+  const data = readFileSync(tmpFile);
+  try { unlinkSync(tmpFile); } catch {}
+  return {
+    base64: data.toString("base64"), mimeType: "image/jpeg",
+    frames: n, columns: cols, rows, times_ms: times,
+    window: meta, // { width, height, left, top } of one shot (the region, when cropped)
+    ...pickedWindow(result.stdout),
+  };
+}
+
 // Captures the Studio window of `place` (the place name of the targeted Studio),
 // or the fallback window when `place` is empty or no window matches.
 // `region` {x, y, width, height} in screen pixels crops the window capture; the

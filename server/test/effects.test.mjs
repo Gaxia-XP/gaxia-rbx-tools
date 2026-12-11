@@ -119,7 +119,7 @@ const SAMPLES = {
   },
   view: {
     screenshot: {}, diff: {}, camera: { preset: "top" }, select: { paths: ["Workspace.A"] },
-    highlight: { paths: ["Workspace.A"] }, marker: { label: "here", position: [0, 0, 0] }, clear: {},
+    highlight: { paths: ["Workspace.A"] }, marker: { label: "here", position: [0, 0, 0] }, clear: {}, device: { device: "phone" },
   },
   design: { fetch: { url: "https://x" }, generate: { prompt: "x" }, sketch: { shapes: [{}] }, list: {}, show: { name: "x" } },
   monetize: { list: {}, create: { kind: "pass", name: "VIP", for_sale: false }, update: { kind: "pass", id: 1, name: "VIP" }, check: {}, settings: {} },

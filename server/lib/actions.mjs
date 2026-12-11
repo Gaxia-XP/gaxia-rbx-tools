@@ -558,18 +558,36 @@ function mesh(a) {
   }
 }
 
+// `device`/`orientation` for playtest start/run and view device: the error, or the payload fields.
+function deviceArgs(tool, act, a, mode) {
+  if (a.orientation !== undefined && a.orientation !== "landscape" && a.orientation !== "portrait") {
+    return { error: { kind: "error", error: `${tool} ${act}: orientation must be "landscape" or "portrait".` } };
+  }
+  if (!has(a.device)) return { fields: {} };
+  if (mode === "run_server") return { error: { kind: "error", error: `${tool} ${act}: device needs a player's screen, so mode start_play (not run_server).` } };
+  return { fields: clean({ device: String(a.device).trim(), orientation: a.orientation }) };
+}
+
 function playtest(a) {
   switch (a.action) {
-    case "start": return plugin("start_stop_play", { mode: a.mode ?? "start_play" });
+    case "start": {
+      const mode = a.mode ?? "start_play";
+      const d = deviceArgs("playtest", "start", a, mode);
+      if (d.error) return d.error;
+      return plugin("start_stop_play", { mode, ...d.fields });
+    }
     case "stop": return plugin("start_stop_play", { mode: "stop" });
     case "run": {
       const client = has(a.client_code);
       if (!has(a.code) && !client) return missing("playtest", "run", "`code` (or `client_code`)");
       const mode = a.mode ?? "start_play";
       if (client && mode === "run_server") return { kind: "error", error: "playtest run: client_code needs a player, so mode start_play (not run_server)." };
+      const d = deviceArgs("playtest", "run", a, mode);
+      if (d.error) return d.error;
       return plugin("run_script_in_play_mode", clean({
         code: a.code, timeout: a.timeout ?? 30, mode,
         client_code: client ? a.client_code : undefined, client_timeout: client ? a.client_timeout_s ?? 15 : undefined,
+        ...d.fields,
       }));
     }
     case "console":
@@ -609,8 +627,16 @@ function playtest(a) {
 
 function view(a) {
   switch (a.action) {
-    case "screenshot":
-      return local("screenshot", clean({ region: a.region, max_width: a.max_width ?? 1280, format: a.format ?? "jpeg" }));
+    case "screenshot": {
+      if (a.frames === undefined || a.frames === null) {
+        return local("screenshot", clean({ region: a.region, max_width: a.max_width ?? 1280, format: a.format ?? "jpeg" }));
+      }
+      const frames = Number(a.frames);
+      if (!Number.isInteger(frames) || frames < 2 || frames > 16) return { kind: "error", error: "view screenshot: frames must be a whole number from 2 to 16 (omit it for one shot)." };
+      const interval = a.interval === undefined || a.interval === null ? 0.2 : Number(a.interval);
+      if (!Number.isFinite(interval) || interval < 0.05 || interval > 2) return { kind: "error", error: "view screenshot: interval must be 0.05 to 2 seconds." };
+      return local("screenshot_burst", clean({ region: a.region, max_width: a.max_width ?? 1280, frames, interval_ms: Math.round(interval * 1000) }));
+    }
     case "diff":
       return local("screenshot_diff", clean({ delay_seconds: a.delay_seconds ?? 1, threshold: a.threshold ?? 10 }));
     case "camera":
@@ -630,6 +656,11 @@ function view(a) {
       if (!has(a.label) || (!isList(a.position) && !has(a.target))) return missing("view", "marker", "`label` and `position` or `target`");
       return plugin("view_marker", clean({ label: a.label, position: a.position, target: a.target, color: a.color }));
     case "clear": return plugin("view_clear", {});
+    case "device": {
+      const d = deviceArgs("view", "device", a);
+      if (d.error) return d.error;
+      return plugin("set_device", d.fields);
+    }
   }
 }
 

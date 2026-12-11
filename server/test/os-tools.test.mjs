@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
-import { studioWindowPicker, pickedWindow, captureStudioWindow, screenshotDiff } from "../os-tools.mjs";
+import { studioWindowPicker, pickedWindow, captureStudioWindow, screenshotDiff, captureStudioBurst } from "../os-tools.mjs";
 
 const b64 = (s) => Buffer.from(s, "utf8").toString("base64");
 
@@ -141,4 +141,30 @@ test("screenshotDiff never reads the screen", () => {
   screenshotDiff({ delay_ms: 0, spawn: f.spawn });
   assert.match(f.calls[0].script, /PrintWindow/);
   assert.doesNotMatch(f.calls[0].script, /CopyFromScreen/);
+});
+
+// ── captureStudioBurst ──
+
+test("captureStudioBurst: one process, numbers clamped to integers, place via env, one JPEG sheet", () => {
+  const f = fakeSpawn({ stdout: `TITLE=${b64("DEV - Roblox Studio")}\nMATCHES=1\nWIDTH=1920\nHEIGHT=1040\nLEFT=0\nTOP=0\nTIMES=0,201,399\n` });
+  const r = captureStudioBurst({ frames: "3; Remove-Item C:\\x", interval_ms: 200.9, place: `DEV'; Remove-Item C:\\x; '`, spawn: f.spawn });
+  assert.equal(f.calls.length, 1, "every frame in one PowerShell process");
+  const s = f.calls[0].script;
+  assert.ok(!s.includes("Remove-Item"));
+  assert.match(s, /for \(\$i = 0; \$i -lt 2; \$i\+\+\)/, "bad frames fall back to the minimum");
+  assert.match(s, /\$due = \$i \* 200/);
+  assert.match(s, /\[W32B\]::PrintWindow\(\$hwnd, \$hdc, 2\)/);
+  assert.doesNotMatch(s, /CopyFromScreen/);
+  assert.equal(f.calls[0].env.MCP_STUDIO_PLACE, `DEV'; Remove-Item C:\\x; '`);
+  assert.deepEqual(r.times_ms, [0, 201, 399]);
+  assert.equal(r.mimeType, "image/jpeg");
+  assert.equal(r.title, "DEV - Roblox Studio");
+});
+
+test("captureStudioBurst: 16 frames at most, laid out 4x4", () => {
+  const f = fakeSpawn({ stdout: "WIDTH=10\nHEIGHT=10\nTIMES=0\n" });
+  const r = captureStudioBurst({ frames: 99, spawn: f.spawn });
+  assert.equal(r.frames, 16);
+  assert.equal(r.columns, 4);
+  assert.equal(r.rows, 4);
 });

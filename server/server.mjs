@@ -35,7 +35,8 @@ import { createScriptHashes, scriptScope, SCRIPT_HASH_COMMANDS } from "./lib/scr
 import { elicitorFor, runGuardedCall, GUARDED_COMMANDS } from "./lib/script-guard.mjs";
 import { selectTools } from "./lib/toolsets.mjs";
 import { versionHint } from "./lib/version.mjs";
-import { simulateInputOS, screenshotDiff, captureStudioWindow } from "./os-tools.mjs";
+import { simulateInputOS, screenshotDiff, captureStudioWindow, captureStudioBurst } from "./os-tools.mjs";
+import { serviceHint } from "./lib/hints.mjs";
 import { designFetch, designGenerate, designSketch, designList, designShow } from "./lib/design.mjs";
 import { searchCreatorStore } from "./lib/creator-store.mjs";
 import { runMonetize, openCloudKey, missingKey } from "./lib/monetize.mjs";
@@ -169,10 +170,13 @@ const errorText = (text) => ({ content: [{ type: "text", text }], isError: true 
 // A plugin that doesn't know a command predates it.
 const PLUGIN_OUTDATED_HINT = versionHint("plugin", undefined, SERVER_VERSION);
 
-function withHints(result) {
+function withHints(result, payload) {
   if (result && typeof result.error === "string" && /^unknown command:/.test(result.error)) {
     return { ...result, hint: PLUGIN_OUTDATED_HINT };
   }
+  // A failed run whose code names a service that doesn't exist: name the closest real one.
+  const hint = serviceHint(result, payload);
+  if (hint) return { ...result, hint: result.hint ? `${result.hint} ${hint}` : hint };
   return result;
 }
 
@@ -221,7 +225,7 @@ async function runPlugin(command, payload, studioTarget, budgetOverride) {
       result = await submit(command, payload, budget);
       break;
   }
-  return withHints(result);
+  return withHints(result, payload);
 }
 
 // Resolve the studio ONCE for multi-step operations so every step lands on the
@@ -287,6 +291,27 @@ async function opScreenshot(a, studioTarget) {
   const scale = w.width && imageWidth ? +(w.width / imageWidth).toFixed(4) : 1;
   const warning = captureWarning({ label, code: t.code, title: shot.title, matches: shot.matches, match: shot.match });
   const info = { source: "studio", window_title: shot.title, studio: label, window: w, image_width: imageWidth, scale, note: "screen_x = window.left + x*scale, screen_y = window.top + y*scale" };
+  if (warning) info.warning = warning;
+  return {
+    content: [
+      { type: "text", text: JSON.stringify(info) },
+      { type: "image", data: shot.base64, mimeType: shot.mimeType },
+    ],
+  };
+}
+
+async function opScreenshotBurst(a, studioTarget) {
+  const t = await captureTarget(studioTarget);
+  if (t.error) return jsonResult(t);
+  const shot = captureStudioBurst({
+    frames: a.frames, interval_ms: a.interval_ms, maxWidth: toInt(a.max_width, 1280, { max: 4096 }), place: t.place, region: sanitizeRegion(a.region),
+  });
+  const warning = captureWarning({ label: t.label, code: t.code, title: shot.title, matches: shot.matches, match: shot.match });
+  const info = {
+    source: "studio", window_title: shot.title, studio: t.label, window: shot.window,
+    frames: shot.frames, grid: `${shot.columns}x${shot.rows}`, times_ms: shot.times_ms,
+    note: "One contact sheet, left to right then down; each cell is labelled #n and ms since the first shot.",
+  };
   if (warning) info.warning = warning;
   return {
     content: [
@@ -522,6 +547,7 @@ async function runLocal(op, a, rawArgs) {
     case "studio_who": return jsonResult(await who(sessionTarget(studioTarget)));
     case "screenshot": return opScreenshot(a, studioTarget);
     case "screenshot_diff": return opScreenshotDiff(a, studioTarget);
+    case "screenshot_burst": return opScreenshotBurst(a, studioTarget);
     case "input": return jsonResult(simulateInputOS(a.actions ?? []));
     case "asset_search": return jsonResult(await searchCreatorStore(a));
     case "asset_insert":

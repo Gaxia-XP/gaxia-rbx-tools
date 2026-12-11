@@ -601,8 +601,9 @@ const PLAYTEST = {
   description:
     "Run the game and act like a player.\n" +
     "• start: begin a play test (`mode`); the character appears 1-3 s later. • stop: end it; send once (a stop with nothing running ends the NEXT test early).\n" +
-    "• run: starts Play, runs `code`, stops, returns {success, value, error, logs, errors}. Players join after start: `Players:GetPlayers()[1] or Players.PlayerAdded:Wait()`. Set `timeout`; Studio answers nothing else while it runs. `client_code` also runs on the player's client → `client` {ok, value, error, logs}.\n" +
-    "• console: recent output, or `clear` it (do that right before a test).\n" +
+    "• run: starts Play, runs `code`, stops, returns {success, value, error, logs, errors}. Players join after start: `Players:GetPlayers()[1] or Players.PlayerAdded:Wait()`. Set `timeout`; Studio answers nothing else while it runs. `client_code` also runs on the player's client → `client` {ok, value, error, logs}: how to see client errors; no temp scripts.\n" +
+    "start/run `device` \"phone\": phone view for the test only.\n" +
+    "• console: recent output, or `clear` it (do that right before a test). During `start`: the Edit log, no client errors (see `note`).\n" +
     "• input: real OS keyboard/mouse (Windows), max 120 s. x/y are screen pixels, not screenshot pixels (use view's scale).\n" +
     "• player: live state of `player`: health, walk speed, position, velocity, leaderstats.\n" +
     "• move: Humanoid:Move the player (or `npc`) in world `direction`.\n" +
@@ -621,6 +622,8 @@ const PLAYTEST = {
       code: str("run: Luau server function body; `return x` → value."),
       client_code: str("run: LocalScript function body, run once at spawn alongside `code` and the game's scripts: wait for what it reads."),
       client_timeout_s: num("run: max seconds from the start for client_code's report (default 15)."),
+      device: str("start/run: \"phone\" (newest iPhone) or a view device id/name."),
+      orientation: { type: "string", enum: ["landscape", "portrait"], description: "with device (phone/tablet; default landscape)." },
       timeout: num("run/walk: max seconds (default 30; walk 60, at most 300)."),
       lines: num("console: entries (default 30)."),
       channels: { type: "array", items: { type: "string", enum: ["Output", "Info", "Warning", "Error"] }, description: "console: channels to include." },
@@ -674,17 +677,18 @@ const VIEW = {
   name: "view",
   description:
     "See Studio and point at things.\n" +
-    "• screenshot: the targeted Studio's window only, even unfocused or covered; the result's `note` maps image to screen pixels.\n" +
+    "• screenshot: the targeted Studio's window only, even unfocused or covered; the result's `note` maps image to screen pixels. `frames` + `interval`: a burst on one sheet for ~1 s effects; send the trigger call first in the same message.\n" +
     "• diff: two shots `delay_seconds` apart and the % of pixels changed; shows if something moves by itself, not your last action's effect.\n" +
     "• camera: frame `target` from `preset`, or put it at `position` looking at `look_at`; `save` / `restore` a named camera. Moves the Edit camera (a play test's camera follows the character).\n" +
     "• select: select `paths` in Studio.\n" +
     "• highlight: outline `paths`.\n" +
     "• marker: labeled debug ball `label` at `position` or above `target`.\n" +
-    "• clear: remove all highlights and markers (debug-only, never saved).",
+    "• clear: remove all highlights and markers (debug-only, never saved).\n" +
+    "• device: Device Simulator: `device` \"phone\", an id/name, or \"default\"; none lists them.",
   inputSchema: {
     type: "object",
     properties: {
-      action: action(["screenshot", "diff", "camera", "select", "highlight", "marker", "clear"]),
+      action: action(["screenshot", "diff", "camera", "select", "highlight", "marker", "clear", "device"]),
       region: {
         type: "object",
         description: "screenshot: crop of the Studio window, in screen pixels.",
@@ -692,6 +696,10 @@ const VIEW = {
       },
       max_width: num("screenshot: max image width (default 1280; don't raise it)."),
       format: { type: "string", enum: ["jpeg", "png"], description: "screenshot: default jpeg." },
+      frames: num("screenshot: burst of 2-16 shots."),
+      interval: num("screenshot: burst seconds apart (default 0.2)."),
+      device: str("device: target."),
+      orientation: { type: "string", enum: ["landscape", "portrait"], description: "device: default landscape." },
       delay_seconds: num("diff: seconds between the shots (default 1, max 60, e.g. 0.5)."),
       threshold: num("diff: RGB delta that counts as changed (default 10)."),
       preset: { type: "string", enum: ["front", "back", "left", "right", "top", "bottom", "isometric"], description: "camera: angle (front views the model's -Z face)." },
