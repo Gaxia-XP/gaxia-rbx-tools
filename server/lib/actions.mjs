@@ -369,7 +369,10 @@ function script(a) {
       if (over !== undefined && !(Array.isArray(over) && over.every((p) => typeof p === "string" && p.trim()))) {
         return { kind: "error", error: "script sync: overwrite_studio must be a list of instance paths (as the conflicts list them), approved by the user." };
       }
-      return local(`studio_${a.action}`, clean({ project: a.project, force: flag(a.force) ?? undefined, dry_run: flag(a.dry_run) ?? undefined, overwrite_studio: over }));
+      if (a.branch !== undefined && (a.action !== "sync_pull" || typeof a.branch !== "string" || !a.branch.trim())) {
+        return { kind: "error", error: `script ${a.action}: branch is only for script sync_pull, as the name of the branch the checkout is on.` };
+      }
+      return local(`studio_${a.action}`, clean({ project: a.project, force: flag(a.force) ?? undefined, dry_run: flag(a.dry_run) ?? undefined, overwrite_studio: over, branch: a.branch }));
     }
     case "run":
       if (!has(a.code)) return missing("script", "run", "`code`");

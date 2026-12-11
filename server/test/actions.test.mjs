@@ -236,6 +236,8 @@ test("incomplete calls fail fast with the missing parameter", () => {
     ["script", { action: "sync_status", overwrite_studio: [] }, /overwrite_studio is only for script sync/],
     ["script", { action: "sync_release", project: "C:/g", overwrite_studio: ["Workspace.A"] }, /overwrite_studio is only for script sync/],
     ["script", { action: "sync_release", project: "C:/g", force: 1 }, /force must be true or false/],
+    ["script", { action: "sync", project: "C:/g", branch: "main" }, /branch is only for script sync_pull/],
+    ["script", { action: "sync_pull", project: "C:/g", branch: "" }, /branch is only for script sync_pull/],
     ["ui", { action: "build" }, /missing `tree`/],
     ["ui", { action: "export" }, /missing `path`/],
     ["animation", { action: "rig", kind: "custom" }, /`root` and `joints`/],
@@ -593,4 +595,8 @@ test("studio: shared-Studio args and the claim ttl_ms -> ttlMs mapping", () => {
     { mode: "exclusive", ttlMs: 90_000 });
   assert.deepEqual(translate("studio", { action: "attach", studio: "abc", claim: { mode: "soft" } }).args.claim, { mode: "soft" });
   assert.equal(translate("studio", { action: "attach", studio: "abc" }).args.claim, undefined);
+});
+
+test("script sync_pull passes the branch the caller names on", () => {
+  assert.equal(translate("script", { action: "sync_pull", project: "C:/g", branch: "main" }).args.branch, "main");
 });

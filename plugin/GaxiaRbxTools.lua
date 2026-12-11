@@ -15261,6 +15261,9 @@ end
 do
     local SYNC_RECORD = "__GaxiaSync"
     local SYNC_SCRIPT_CLASSES = { Script = true, LocalScript = true, ModuleScript = true }
+    -- The sync contract sync_scan answers with: the server refuses to plan
+    -- on any other (an older plugin's answer would give a wrong result).
+    local SYNC_PROTO = 2
 
     local function syncRecordValue(): StringValue?
         local found = game:GetService("ServerStorage"):FindFirstChild(SYNC_RECORD)
@@ -15392,16 +15395,52 @@ do
     end
 
     -- The reference properties checked for links into a subtree from outside it,
-    -- and digested by a model's fingerprint when they point out of the model.
+    -- and digested by a model's fingerprint when they point out of the model;
+    -- the third entry is the class such a property can point at.
     local SYNC_REF_PROPS: { { any } } = {
-        { "ObjectValue", { "Value" } },
-        { "JointInstance", { "Part0", "Part1" } },
-        { "WeldConstraint", { "Part0", "Part1" } },
-        { "Constraint", { "Attachment0", "Attachment1" } },
-        { "Beam", { "Attachment0", "Attachment1" } },
-        { "Trail", { "Attachment0", "Attachment1" } },
-        { "Model", { "PrimaryPart" } },
+        { "ObjectValue", { "Value" }, "Instance" },
+        { "JointInstance", { "Part0", "Part1" }, "BasePart" },
+        { "WeldConstraint", { "Part0", "Part1" }, "BasePart" },
+        { "Constraint", { "Attachment0", "Attachment1" }, "Attachment" },
+        { "Beam", { "Attachment0", "Attachment1" }, "Attachment" },
+        { "Trail", { "Attachment0", "Attachment1" }, "Attachment" },
+        { "Model", { "PrimaryPart" }, "BasePart" },
     }
+
+    -- True when `from`'s reference property `prop` can point at `to`, by
+    -- SYNC_REF_PROPS: a re-point the engine would refuse (a Weld's Part1 at a
+    -- Folder) is found before anything is swapped. False for a property the
+    -- list doesn't name.
+    local function syncRefFits(from: Instance, prop: string, to: Instance): boolean
+        for _, spec in SYNC_REF_PROPS do
+            if from:IsA(spec[1]) and table.find(spec[2], prop) then
+                return to:IsA(spec[3])
+            end
+        end
+        return false
+    end
+
+    -- The first script in `root` (it or a descendant) whose editor text
+    -- differs from its Source: typing that hasn't reached Source, or a draft.
+    -- A rebuild takes the old copy out by its Source, so that text would go
+    -- with it; one whose Source can't be read counts too. Nil when none.
+    local function syncUnsavedScript(root: Instance): Instance?
+        local list = root:GetDescendants()
+        table.insert(list, 1, root)
+        for _, d in list do
+            if not d:IsA("LuaSourceContainer") then
+                continue
+            end
+            local okEditor, editor = pcall(function()
+                return ScriptEditorService:GetEditorSource(d :: any)
+            end)
+            local okSource, source = readProp(d, "Source")
+            if okEditor and type(editor) == "string" and not (okSource and type(source) == "string" and lfText(source) == lfText(editor)) then
+                return d
+            end
+        end
+        return nil
+    end
 
     -- True when `from`'s Rojo_Target_<prop> names `to`'s Rojo_Id: the link a
     -- checkout's files declare (Rojo builds it, the sync sets it), not one set by hand.
@@ -15803,7 +15842,7 @@ do
     handlers.sync_scan = function(payload)
         local record = syncRecord()
         if payload.record_only == true then
-            return { ok = true, record = record }
+            return { ok = true, record = record, sync_proto = SYNC_PROTO }
         end
         local duplicates: { any } = {}
         local dupSeen: { [string]: boolean } = {}
@@ -15913,6 +15952,7 @@ do
 
         return {
             ok = true,
+            sync_proto = SYNC_PROTO,
             record = record,
             scripts = scripts,
             duplicates = duplicates,
@@ -15997,11 +16037,46 @@ do
         if lock and os.clock() - lock.at > SYNC_LOCK_SECONDS then
             lock = nil
         end
+        -- Writes the record a sync ends with (its seq, time and who), in the
+        -- calling step; returns the seq.
+        local function stamp(record: any): number
+            local previous = syncRecord()
+            local seq = (if previous then previous.seq or 0 else 0) + 1
+            record.seq = seq
+            record.at = os.time()
+            record.released = false
+            record.session = if session then `{session.label} #{session.tag}` else "unknown session"
+            writeSyncRecord(record)
+            print(`[gaxia-rbx-tools] Studio now holds {record.checkout} {record.branch or "?"}@{record.commit or "?"}`
+                .. (if (record.dirtyCount or 0) > 0 then ` with {record.dirtyCount} uncommitted files` else "")
+                .. (if record.incomplete then " (incomplete: that sync stopped part way)" else "")
+                .. `, synced by {record.session}`)
+            return seq
+        end
+        -- A sync that stopped part way ends here: only its own token lets go of
+        -- the lock (so a retry isn't refused), and its record, marked
+        -- incomplete, says Studio may hold part of it. Nothing else is written.
+        if payload.abort == true then
+            if not lock or lock.token ~= payload.token then
+                return { ok = true, released = false }
+            end
+            syncLock = nil
+            if type(payload.record) ~= "table" then
+                return { ok = true, released = true }
+            end
+            return withRecording(payload.label or "Sync", function()
+                return { ok = true, released = true, seq = stamp(payload.record) }
+            end)
+        end
         if payload.expect_seq ~= nil then
             local current = syncRecord()
             local seq = if current then current.seq or 0 else 0
-            if seq ~= payload.expect_seq or (lock and lock.token ~= payload.token) then
+            if seq ~= payload.expect_seq then
                 return { error = "SYNC_RACE: another sync reached this Studio while this one was being worked out. Nothing was changed; sync again." }
+            end
+            if lock and lock.token ~= payload.token then
+                local left = math.max(1, math.ceil(SYNC_LOCK_SECONDS - (os.clock() - lock.at)))
+                return { error = `SYNC_RACE: another sync holds this Studio's sync lock (one running now, or one that stopped without letting go) for up to {left} more seconds. Nothing was changed; sync again then.` }
             end
             lock = { token = tostring(payload.token), at = os.clock() }
         elseif not lock or lock.token ~= payload.token then
@@ -16098,13 +16173,32 @@ do
             -- never swapped in), as rojo serve would. Each model a re-point changes
             -- goes in `touched`, for its fingerprint: a root this sync inserted, or
             -- the model the plan named for the reference (with its fingerprint before).
-            local function repoint(keep: { any }, touched: { [string]: any }, before: { [string]: any })
+            -- All or nothing: a reference that doesn't take the new target (the
+            -- assignment throws, or reads back otherwise) puts every one this
+            -- call set back on its old target and returns why; nil when all took.
+            local function repoint(keep: { any }, touched: { [string]: any }, before: { [string]: any }): string?
+                local set: { any } = {}
                 for _, k in keep do
                     local r = k.ref
                     local from = r.fromInst :: Instance
-                    pcall(function()
+                    local okSet, errSet = pcall(function()
                         (from :: any)[r.property] = k.to
                     end)
+                    local okBack, now = readProp(from, r.property)
+                    if not (okSet and okBack and now == k.to) then
+                        table.insert(set, k)
+                        for _, s in set do
+                            pcall(function()
+                                (s.ref.fromInst :: any)[s.ref.property] = s.ref.toInst
+                            end)
+                        end
+                        return `couldn't point {syncLabel(r.from)}.{r.property} at its new copy: {if okSet then "it didn't take" else tostring(errSet)}`
+                    end
+                    table.insert(set, k)
+                end
+                for _, k in set do
+                    local r = k.ref
+                    local from = r.fromInst :: Instance
                     local links = lockState.links :: { [Instance]: { [string]: any } }
                     local held = links[from] or {}
                     held[r.property] = k.to
@@ -16122,6 +16216,7 @@ do
                         touched[key] = { names = k.model, before = before[key] }
                     end
                 end
+                return nil
             end
 
             for _, op in payload.ops or {} do
@@ -16270,6 +16365,10 @@ do
                             -- with no yield after the write (or the check that found the
                             -- file's value there): the server's base for it, never a later scan.
                             local confirmed: { [string]: string } = {}
+                            -- Names Studio wouldn't take (the write threw, or Studio's
+                            -- instance has no such property): the op fails with them, and
+                            -- none of its values goes back as written.
+                            local unset: { string } = {}
                             -- A name is written only while Studio still has the value the
                             -- server expects, or already has the file's. Nothing is cleared
                             -- or reset: names the meta doesn't list stay as they are.
@@ -16277,8 +16376,12 @@ do
                                 -- A .meta.json from syncback lists properties scripts can't
                                 -- read or set (SerializedOverrides); those are left out.
                                 local okFile, fileValue = readProp(built, prop)
+                                if not okFile then
+                                    continue
+                                end
                                 local okNow, nowValue = readProp(target, prop)
-                                if not (okFile and okNow) then
+                                if not okNow then
+                                    table.insert(unset, `p:{prop} (Studio's {target.ClassName} has no such property)`)
                                     continue
                                 end
                                 local nowHash = syncValueHash(nowValue)
@@ -16287,9 +16390,11 @@ do
                                         table.insert(skipped, "p:" .. prop)
                                         continue
                                     end
-                                    if not pcall(function()
+                                    local okSet, errSet = pcall(function()
                                         (target :: any)[prop] = fileValue
-                                    end) then
+                                    end)
+                                    if not okSet then
+                                        table.insert(unset, `p:{prop} ({tostring(errSet)})`)
                                         continue
                                     end
                                     local okBack, back = readProp(target, prop)
@@ -16310,14 +16415,24 @@ do
                                         table.insert(skipped, "a:" .. attr)
                                         continue
                                     end
-                                    target:SetAttribute(attr, fileValue)
+                                    local okSet, errSet = pcall(function()
+                                        target:SetAttribute(attr, fileValue)
+                                    end)
+                                    if not okSet then
+                                        table.insert(unset, `a:{attr} ({tostring(errSet)})`)
+                                        continue
+                                    end
                                     nowHash = syncValueHash(target:GetAttribute(attr))
                                 end
                                 if nowHash then
                                     confirmed["a:" .. attr] = nowHash
                                 end
                             end
-                            table.insert(metaValues, { path = names, values = confirmed })
+                            if #unset > 0 then
+                                fail(names, "couldn't set " .. table.concat(unset, ", "))
+                            else
+                                table.insert(metaValues, { path = names, values = confirmed })
+                            end
                             if #skipped > 0 then
                                 moved(names, "changed in Studio: " .. table.concat(skipped, ", "))
                             end
@@ -16424,8 +16539,13 @@ do
                         local why: string?, keep = nil, {}
                         local okCheck, errCheck = pcall(function()
                             local kept = {}
+                            -- A script's text in an open editor has no signal and isn't in
+                            -- the fingerprint: read now, with nothing yielding to the swap.
+                            local unsaved = if stale[r] then nil else syncUnsavedScript(current)
                             if stale[r] then
                                 why = "changed in Studio during this sync"
+                            elseif unsaved then
+                                why = `a script in it has unsaved editor text: {syncLabel(syncNames(unsaved))}`
                             else
                                 why, kept = pointedAt(outside[current], acceptedOf[r])
                             end
@@ -16442,6 +16562,10 @@ do
                                 local to = rojoIdIn(r.built, id)
                                 if not to then
                                     why = `its new copy has no Rojo_Id {tostring(id)} for {syncLabel(ref.from)}.{ref.property}: sync the file that holds it too`
+                                    break
+                                end
+                                if not syncRefFits(from, ref.property, to) then
+                                    why = `{syncLabel(ref.from)}.{ref.property} can't point at the {to.ClassName} that has Rojo_Id {tostring(id)} in its new copy: fix the files`
                                     break
                                 end
                                 local model = acceptedOf[r][syncKey(ref.from) .. "\0" .. ref.property]
@@ -16477,7 +16601,16 @@ do
                             syncDetach(current)
                         end
                         (lockState.rebuilt :: { [Instance]: boolean })[r.built] = true
-                        repoint(if verdict then verdict.keep else {}, touched, before)
+                        local bad = repoint(if verdict then verdict.keep else {}, touched, before)
+                        if bad then
+                            -- Undone: the old copy goes back, its references back on it.
+                            (lockState.rebuilt :: { [Instance]: boolean })[r.built] = nil
+                            if current then
+                                current.Parent = parent
+                            end
+                            r.built.Parent = nil
+                            error(`the rebuild was undone: {bad}`, 0)
+                        end
                         table.insert(rebuilt, { names = names, inst = r.built })
                         return true
                     end)
@@ -16644,16 +16777,7 @@ do
                 -- This call's own refusals too: Studio kept its copy of those.
                 record.failedCount = (record.failedCount or 0) + #failed + #changed
                 syncLock = nil
-                local previous = syncRecord()
-                seq = (if previous then previous.seq or 0 else 0) + 1
-                record.seq = seq
-                record.at = os.time()
-                record.released = false
-                record.session = if session then `{session.label} #{session.tag}` else "unknown session"
-                writeSyncRecord(record)
-                print(`[gaxia-rbx-tools] Studio now holds {record.checkout} {record.branch or "?"}@{record.commit or "?"}`
-                    .. (if (record.dirtyCount or 0) > 0 then ` with {record.dirtyCount} uncommitted files` else "")
-                    .. `, synced by {record.session}`)
+                seq = stamp(record)
             end
             local fpList = {}
             for _, e in fps do

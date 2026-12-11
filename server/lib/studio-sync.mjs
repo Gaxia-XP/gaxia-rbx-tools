@@ -49,6 +49,12 @@ const OPS_CHARS_PER_CALL = 600_000; // script text per sync_apply call: the plug
 const MODEL_BYTES_PER_CALL = 2_000_000; // .rbxm bytes per sync_apply call, before base64
 const READ_SCRIPTS_PER_CALL = 40; // sync_read: script sources per call
 const DIRTY_LISTED = 20;
+// The branch sync_pull writes on (the studio-branch workflow), and the one-time setup of its worktree.
+const STUDIO_BRANCH = "studio";
+const STUDIO_SETUP = `once: git worktree add -b ${STUDIO_BRANCH} ../<game>-studio <default branch>`;
+// The sync contract the plugin's sync_scan must answer with (sync_proto): an older plugin
+// answers without it, and a sync planned on its answer would be wrong.
+export const SYNC_PROTO = 2;
 // Conflicts overwrite_studio never resolves: a person moves or removes these in Studio first.
 const UNRESOLVABLE = new Set(["has_studio_children", "has_studio_state", "referenced_from_outside", "duplicate", "unreadable", "occupied_in_studio"]);
 
@@ -306,6 +312,7 @@ export async function planSync(map, scan, { base = NO_BASE, overwrite = [], insp
   const conflicts = [];
   const kept = [];
   const onlyInStudio = [];
+  const classDiffers = [];
   const metaLeft = [];
   const unverified = [];
   const overwritten = [];
@@ -357,7 +364,16 @@ export async function planSync(map, scan, { base = NO_BASE, overwrite = [], insp
   // Studio scripts no file describes, where the checkout's files own the children: deleted only
   // when the base knows them (the checkout removed the file) and Studio still has the base's.
   for (const [key, got] of T.scripts) {
-    if (map.nodes.has(key) || !fileOwned(map, got.path)) continue;
+    if (map.nodes.has(key)) {
+      // A Studio script where the checkout maps something else (a plain folder, say): neither
+      // written nor deleted, but the place isn't the checkout there (class_differs).
+      const node = map.nodes.get(key);
+      if (!map.scripts.has(key) && !map.models.has(key) && !node.inModel && node.className !== got.class) {
+        classDiffers.push(`${dotted(got.path)} (${got.class} in Studio, ${node.className} in the checkout)`);
+      }
+      continue;
+    }
+    if (!fileOwned(map, got.path)) continue;
     const label = dotted(got.path);
     const B = base.get(`script:${label}`)?.hash;
     if (B === undefined) {
@@ -413,9 +429,15 @@ export async function planSync(map, scan, { base = NO_BASE, overwrite = [], insp
     const label = k.slice(6);
     if (mappedModels.has(label)) continue;
     const names = undotted(label);
-    if (names.length < 2 || map.nodes.has(keyOf(names))) continue;
+    if (names.length < 2) continue;
     const t = T.model(keyOf(names));
     if (t === "missing") continue;
+    const node = map.nodes.get(keyOf(names));
+    if (node) {
+      // The checkout now describes it another way (a folder of files, say): Studio's copy stays.
+      if (!node.inModel && !map.scripts.has(keyOf(names))) classDiffers.push(`${label} (a model in Studio, a ${node.className} in the checkout)`);
+      continue;
+    }
     if (!fileOwned(map, names)) {
       onlyInStudio.push(label);
       continue;
@@ -601,7 +623,7 @@ export async function planSync(map, scan, { base = NO_BASE, overwrite = [], insp
   const inlineChanged = [];
   for (const node of map.keepsUnknown?.inline ?? []) if (record?.inline && record.inline[node.key] !== node.hash) inlineChanged.push(node.label);
   return {
-    scriptOps, modelOps, deletes: topDeletes.reverse(), conflicts, kept, onlyInStudio, metaLeft, unverified, overwritten,
+    scriptOps, modelOps, deletes: topDeletes.reverse(), conflicts, kept, onlyInStudio, classDiffers, metaLeft, unverified, overwritten,
     skipped, present, want, inlineChanged,
   };
 }
@@ -688,6 +710,7 @@ export function holderOf(record, now = Date.now() / 1000) {
 const RETAINED = {
   kept_studio: "item(s) Studio changed were kept as Studio has them (kept_studio)",
   only_in_studio: "Studio has item(s) no file describes (only_in_studio)",
+  class_differs: "Studio has a script or model where the checkout has something else (class_differs)",
   unverified: "model(s) with no base were left as Studio has them (unverified)",
   meta_left: ".meta.json value(s) the files stopped listing stay in Studio (meta_left)",
   skipped: "item(s) were skipped (skipped)",
@@ -704,7 +727,7 @@ const describeRecord = (r) => r && {
   ...(r.dirty?.length ? { uncommitted_files: r.dirty } : {}),
   synced_by: r.session,
   minutes_ago: r.at ? Math.floor((Date.now() / 1000 - r.at) / 60) : null,
-  ...(r.failedCount ? { incomplete: `${r.failedCount} changes failed in that sync: sync again` } : {}),
+  ...(r.incomplete ? { incomplete: `that sync stopped part way (${r.incomplete}); Studio may hold part of it: sync again` } : r.failedCount ? { incomplete: `${r.failedCount} changes failed in that sync: sync again` } : {}),
   ...(retainedOf(r).length ? { differs_from_commit: retainedOf(r) } : {}),
   held: Boolean(holderOf(r)),
 };
@@ -825,20 +848,25 @@ async function readHeadManifest(repo, proj) {
 }
 
 /**
- * The HEAD manifest entries the files followed. For each key: walk HEAD's first-parent chain to the
- * newest commit C that set it (its entry differs from C^1's, or C is the root); trust it if the
- * file at C is the blob pull wrote, or if C is a merge of a side that has the entry and the blob
- * and the file at C is git's conflict-free three-way merge with that blob. A merge resolved with
- * ours (even one that took Studio's clean hunks), a squash or cherry-pick that didn't keep the
- * blob, a manifest line without its file, or a pull whose files were never committed fail. So
- * does an entry whose values don't follow from its blob (followsBlob): a hash edited by hand.
+ * The manifest entries (at `rev`, HEAD by default) the files followed. For each key: walk rev's
+ * first-parent chain to the newest commit C that set it (its entry differs from C^1's, or C is the
+ * root); trust it if the file at C holds what pull wrote, or if C is a merge whose second parent
+ * has the same entry, followed by its file there (that file holds what pull wrote, or the entry is
+ * trusted on the second parent's own line: the same walk from there, memoized in `memo`), and the
+ * file at C is git's conflict-free three-way merge of the first parent's, the merge base's and the
+ * second parent's. "Holds what pull wrote" compares content the way pull hashed it (followsBlob:
+ * a script's class-and-text hash, a model's file hash, a meta's file hash and values), so a file
+ * git stored with other line ends (core.autocrlf) still counts, and an entry whose values don't
+ * follow from the file (a hash edited by hand) never does. A merge resolved with ours (even one
+ * that took Studio's clean hunks), a squash or cherry-pick that didn't keep the file, a manifest
+ * line without its file, or a pull whose files were never committed fail.
  */
-async function trustedKeys(repo, proj, entries, map = null) {
+async function trustedKeys(repo, proj, entries, map = null, rev = "HEAD", memo = new Map()) {
   const trusted = new Set();
   const pending = new Set(Object.keys(entries));
   if (!pending.size) return trusted;
   const { rel, dirRel } = manifestPaths(repo, proj);
-  const list = await run("git", ["rev-list", "--first-parent", "HEAD"], repo.top, 60_000);
+  const list = await run("git", ["rev-list", "--first-parent", rev], repo.top, 60_000);
   if (!list.ok) return trusted;
   const chain = list.stdout.trim().split("\n").filter(Boolean);
   const mBlobs = await blobsAt(repo, chain.map((c) => `${c}:${rel}`));
@@ -873,22 +901,29 @@ async function trustedKeys(repo, proj, entries, map = null) {
   }
   const ids = await blobsAt(repo, specs);
   const blobOf = new Map(specs.map((s, j) => [s, ids[j]]));
-  const doubtful = [];
+  // The class the checkout maps a script file to; a file it no longer maps, by its name.
+  const mappedClass = new Map([...(map?.scripts.values() ?? [])].map((w) => [toPosix(relative(proj.dir, w.file)), w.className]));
+  const classesOf = (file) => (mappedClass.has(file) ? [mappedClass.get(file)] : classesFor(file));
+  const atCs = [];
   for (const [k, i] of since) {
+    // A file deleted with the entry's commit (no file at C) follows nothing.
+    const atC = blobOf.get(`${chain[i]}:${posix.join(dirRel, String(entries[k]?.path ?? ""))}`) ?? null;
+    if (atC && typeof entries[k]?.blob === "string") atCs.push([k, i, atC]);
+  }
+  const bytes = await blobContents(repo, atCs.map(([, , atC]) => atC));
+  const doubtful = [];
+  for (const [k, i, atC] of atCs) {
     const p = posix.join(dirRel, String(entries[k]?.path ?? ""));
-    const atC = blobOf.get(`${chain[i]}:${p}`) ?? null;
     const atParent = i + 1 < chain.length ? blobOf.get(`${chain[i + 1]}:${p}`) ?? null : null;
-    // The file at C is exactly what pull wrote. Merely changing the file proves nothing: a merge
-    // resolved with -X ours takes Studio's clean hunks and drops its conflicting ones, and a file
-    // deleted with the entry's commit (no file at C) follows nothing.
-    if (!atC || typeof entries[k]?.blob !== "string") continue;
-    if (atC === entries[k].blob) trusted.add(k);
+    // The file at C holds what pull wrote. Merely changing the file proves nothing: a merge
+    // resolved with -X ours takes Studio's clean hunks and drops its conflicting ones.
+    if (followsBlob(k, entries[k], bytes.get(atC), classesOf)) trusted.add(k);
     else if (atParent) doubtful.push([k, chain[i], p, atC, atParent]);
   }
-  // A merge C that brought the entry in from its second parent (which has the same entry and the
-  // blob pull wrote): trusted only when the file at C is git's conflict-free three-way merge of
-  // the first parent's file, the merge base's and that blob, so every change Studio made is in it.
-  // A conflict (whatever way it was resolved), or any other file, is untrusted.
+  // A merge C that brought the entry in from its second parent: trusted only when the file at C is
+  // git's conflict-free three-way merge of the first parent's file, the merge base's and the second
+  // parent's, which followed the entry, so every change Studio made is in it. A conflict (whatever
+  // way it was resolved), or any other file, is untrusted.
   const merges = new Map();
   for (const [, c] of doubtful) {
     if (merges.has(c)) continue;
@@ -901,7 +936,7 @@ async function trustedKeys(repo, proj, entries, map = null) {
   const otherSide = new Map();
   for (const [k, c, p, atC, atParent] of doubtful) {
     const m = merges.get(c);
-    if (!m) continue; // not a merge: the file at C had to be the blob
+    if (!m) continue; // not a merge: the file at C had to hold what pull wrote
     if (!otherSide.has(m.p2)) {
       const [id] = await blobsAt(repo, [`${m.p2}:${rel}`]);
       let parsedP2 = {};
@@ -914,14 +949,16 @@ async function trustedKeys(repo, proj, entries, map = null) {
     }
     if (!sameEntry(otherSide.get(m.p2)[k], entries[k])) continue;
     const [atP2, atBase] = await blobsAt(repo, [`${m.p2}:${p}`, `${m.mb}:${p}`]);
-    if (atP2 !== entries[k].blob) continue;
-    if (await cleanMergeIs(repo, atParent, atBase, atP2, atC)) trusted.add(k);
+    if (!atP2) continue;
+    // The second parent's file followed the entry: it holds what pull wrote, or the entry is
+    // trusted on that side's own line (it merged other work since the pull, say main).
+    let followed = followsBlob(k, entries[k], (await blobContents(repo, [atP2])).get(atP2), classesOf);
+    if (!followed) {
+      if (!memo.has(m.p2)) memo.set(m.p2, trustedKeys(repo, proj, otherSide.get(m.p2), map, m.p2, memo));
+      followed = (await memo.get(m.p2)).has(k);
+    }
+    if (followed && (await cleanMergeIs(repo, atParent, atBase, atP2, atC))) trusted.add(k);
   }
-  const contents = await blobContents(repo, [...trusted].map((k) => entries[k].blob));
-  // The class the checkout maps a script file to; a file it no longer maps, by its name.
-  const mappedClass = new Map([...(map?.scripts.values() ?? [])].map((w) => [toPosix(relative(proj.dir, w.file)), w.className]));
-  const classesOf = (file) => (mappedClass.has(file) ? [mappedClass.get(file)] : classesFor(file));
-  for (const k of [...trusted]) if (!followsBlob(k, entries[k], contents.get(entries[k].blob), classesOf)) trusted.delete(k);
   return trusted;
 }
 
@@ -1079,6 +1116,13 @@ function manifestMapped(proj, map) {
 
 const nonEmpty = (k, list) => (list?.length ? { [k]: list } : {});
 
+/** PLUGIN_OUTDATED when sync_scan's answer isn't this server's sync contract (fails closed), else null. */
+const protoMismatch = (scan) => (scan.sync_proto === SYNC_PROTO ? null : {
+  ok: false,
+  code: "PLUGIN_OUTDATED",
+  error: `The Studio plugin answers script sync with contract ${scan.sync_proto ?? "1 (older)"}, and this server needs ${SYNC_PROTO}, so nothing it reports can be trusted. Nothing was changed. Update the plugin and the server to the same version (reload the plugin in Studio), then try again.`,
+});
+
 /**
  * @param {{project: string, dry_run?: boolean, force?: boolean, overwrite_studio?: string[]}} a
  * @param {{send: (command: string, payload: object, timeoutMs?: number) => Promise<any>, load?: Function, build?: Function}} io
@@ -1096,6 +1140,7 @@ export async function runSync(a, { send, load = loadMap, build = buildModels }) 
 
   const scan = await send("sync_scan", scanPayload(map, metas, baseModels), 60_000);
   if (!scan || scan.error) return { ok: false, step: "scan", ...scan };
+  if (protoMismatch(scan)) return protoMismatch(scan);
   const holder = holderOf(scan.record);
   if (holder && holder.checkout !== git.checkout && a.force !== true) {
     return {
@@ -1134,6 +1179,7 @@ export async function runSync(a, { send, load = loadMap, build = buildModels }) 
   const report = {
     ...nonEmpty("kept_studio", plan.kept),
     ...nonEmpty("only_in_studio", plan.onlyInStudio),
+    ...nonEmpty("class_differs", plan.classDiffers),
     ...nonEmpty("meta_left", plan.metaLeft),
     ...nonEmpty("overwritten", plan.overwritten),
     ...nonEmpty("skipped", plan.skipped),
@@ -1149,7 +1195,7 @@ export async function runSync(a, { send, load = loadMap, build = buildModels }) 
       ...(a.dry_run === true ? { dry_run: true } : {}),
       error: `${plan.conflicts.length} item(s) changed in Studio and in this checkout, or can't be checked. Nothing was changed.`,
       conflicts: plan.conflicts,
-      fix: `Bring Studio's work in: script sync_pull project=<the studio branch's worktree>, commit there (the files and ${manifestName(proj.file)} together), \`git merge studio\` here, then sync again. overwrite_studio: [paths] takes this checkout's version for those paths: only with the user's OK. ${[...UNRESOLVABLE].join(", ")} can't be overwritten: a person fixes those in Studio first.`,
+      fix: `Bring Studio's work in: script sync_pull project=<the studio branch's worktree (${STUDIO_SETUP})>, commit there (the files and ${manifestName(proj.file)} together), \`git merge studio\` here, then sync again. overwrite_studio: [paths] takes this checkout's version for those paths: only with the user's OK. ${[...UNRESOLVABLE].join(", ")} can't be overwritten: a person fixes those in Studio first.`,
       ...checkout,
       ...report,
     };
@@ -1228,6 +1274,32 @@ export async function runSync(a, { send, load = loadMap, build = buildModels }) 
     dirtyCount: dirty.length,
     inline: plan.want.inline,
   };
+  // The record the last call writes: what Studio now has from this sync (`built`, `seen`), how
+  // many changes failed, and what it left differing from its commit. `unsure`: a failed call's
+  // items, which may or may not have landed: their paths count as seen (Studio lacking one later is
+  // a deletion there, never re-created), never as built.
+  const fillRecord = (unsure = null) => {
+    const builtRec = { ...(scan.record?.built ?? {}) };
+    for (const o of done.models) {
+      const fp = fps.get(o.key);
+      if (o.mode === "replace" && !failedKeys.has(o.key) && fp) builtRec[dotted(o.path)] = { file: o.fileHash, fp };
+    }
+    for (const m of moves()) if (builtRec[m.label]?.fp === m.before) builtRec[m.label] = { ...builtRec[m.label], fp: m.fp };
+    for (const d of [...done.deletes, ...(unsure?.deletes ?? [])]) delete builtRec[dotted(d.path)];
+    for (const o of unsure?.models ?? []) delete builtRec[dotted(o.path)];
+    const seenRec = new Set([...(scan.record?.seen ?? []), ...plan.present]);
+    for (const o of [...done.scripts, ...(unsure?.scripts ?? [])]) if (!failedKeys.has(keyOf(o.path))) seenRec.add(dotted(o.path));
+    for (const o of [...done.models, ...(unsure?.models ?? [])]) if (o.mode === "replace" && !failedKeys.has(o.key)) seenRec.add(dotted(o.path));
+    record.built = builtRec;
+    record.seen = [...seenRec].sort();
+    record.failedCount = failed.length + changed.length;
+    // Where Studio still differs from this checkout after the sync, by design: the place isn't
+    // this commit, so sync_status never calls it a match or publish-ready while these stand.
+    const retained = Object.fromEntries(Object.entries({
+      kept_studio: plan.kept, only_in_studio: plan.onlyInStudio, class_differs: plan.classDiffers, unverified: plan.unverified, meta_left: plan.metaLeft, skipped: plan.skipped, not_synced: plan.inlineChanged,
+    }).filter(([, list]) => list.length).map(([k, list]) => [k, list.length]));
+    if (Object.keys(retained).length) record.retained = retained;
+  };
   let stepName = "scripts";
   try {
     for (const ops of chunkOps(plan.scriptOps)) await apply({ ops: ops.map(({ key: _k, ...op }) => op) }, "scripts", { scripts: ops });
@@ -1268,31 +1340,32 @@ export async function runSync(a, { send, load = loadMap, build = buildModels }) 
     }
     // The last call deletes and writes the record, once the others have said what failed.
     stepName = "deletes";
-    const builtRec = { ...(scan.record?.built ?? {}) };
-    for (const o of done.models) {
-      const fp = fps.get(o.key);
-      if (o.mode === "replace" && !failedKeys.has(o.key) && fp) builtRec[dotted(o.path)] = { file: o.fileHash, fp };
-    }
-    for (const m of moves()) if (builtRec[m.label]?.fp === m.before) builtRec[m.label] = { ...builtRec[m.label], fp: m.fp };
-    for (const d of plan.deletes) delete builtRec[dotted(d.path)];
-    const seenRec = new Set([...(scan.record?.seen ?? []), ...plan.present]);
-    for (const o of done.scripts) if (!failedKeys.has(keyOf(o.path))) seenRec.add(dotted(o.path));
-    for (const o of done.models) if (o.mode === "replace" && !failedKeys.has(o.key)) seenRec.add(dotted(o.path));
-    record.built = builtRec;
-    record.seen = [...seenRec].sort();
-    record.failedCount = failed.length + changed.length;
-    // Where Studio still differs from this checkout after the sync, by design: the place isn't
-    // this commit, so sync_status never calls it a match or publish-ready while these stand.
-    const retained = Object.fromEntries(Object.entries({
-      kept_studio: plan.kept, only_in_studio: plan.onlyInStudio, unverified: plan.unverified, meta_left: plan.metaLeft, skipped: plan.skipped, not_synced: plan.inlineChanged,
-    }).filter(([, list]) => list.length).map(([k, list]) => [k, list.length]));
-    if (Object.keys(retained).length) record.retained = retained;
+    fillRecord({ deletes: plan.deletes });
     await apply({ deletes: plan.deletes, record }, "deletes", { deletes: plan.deletes });
   } catch (e) {
+    // Studio may hold part of this sync: the record says so (incomplete, so sync_status never calls
+    // the place a match), and the lock goes now, so a retry isn't refused for minutes. Only the
+    // token holder can do either; a sync whose first call never got the lock changes nothing.
+    let unreleased = false;
+    if (!first) {
+      const unsure = inFlight;
+      fillRecord(unsure);
+      const left = outcome(unsure);
+      record.incomplete = e.message || stepName;
+      record.failedCount = Math.max(1, record.failedCount + (left.not_applied?.length ?? 0) + (left.unconfirmed?.length ?? 0));
+      let r = null;
+      try {
+        r = await send("sync_apply", { label, token, abort: true, record }, 60_000);
+      } catch {
+        r = null;
+      }
+      unreleased = !r || Boolean(r.error);
+    }
     await recordOwnPushes({ repo, proj, base, plan, done, failedKeys, fps, confirmed, moves: moves() });
     return {
       ok: false, step: e.message || stepName, ...(e.answer ?? {}), ...checkout, ...outcome(inFlight),
       note: "Only what is listed (set, create, replace, models, delete) was written; not_applied stayed as Studio had it; unconfirmed is the failed call's, which may or may not have landed: check those in Studio, then sync again.",
+      ...(unreleased ? { lock: "Studio didn't answer the call that ends this sync: its record may still describe the sync before, and another sync may get SYNC_RACE until the lock expires, 5 minutes after this sync's last call." } : {}),
     };
   }
   await recordOwnPushes({ repo, proj, base, plan, done, failedKeys, fps, confirmed, moves: moves() });
@@ -1405,12 +1478,22 @@ export async function runSyncPull(a, { send, load = loadMap }) {
   const repo = await gitRepo(proj.dir);
   if (!repo) return { ok: false, error: `${proj.dir} isn't in a git repository: sync_pull writes files that only git can bring back.` };
   const git = await gitState(proj.dir);
+  // A pull mirrors Studio into the files: on a feature branch, a first pull reverts its edits and
+  // deletes its new scripts. It runs on the studio branch, or on the branch the caller names.
+  if (a.dry_run !== true && git.branch !== STUDIO_BRANCH && (typeof a.branch !== "string" || a.branch !== git.branch)) {
+    return {
+      ok: false,
+      code: "SYNC_PULL_BRANCH",
+      error: `${git.checkout} is on ${git.branch ?? "no branch"}, not \`${STUDIO_BRANCH}\`. Nothing was written. Pull mirrors Studio into the files, so on a feature branch it reverts the branch's edits and deletes its new scripts. Pull in a worktree on branch ${STUDIO_BRANCH} (${STUDIO_SETUP}); or, only when this branch is where Studio's work should go and the user agrees, pass branch: "${git.branch}".`,
+      branch: git.branch,
+    };
+  }
   const dirty = placeDirty(git.dirty, map);
   if (dirty.length && a.force !== true) {
     return {
       ok: false,
       code: "SYNC_PULL_DIRTY",
-      error: `${dirty.length} mapped file(s) have uncommitted changes. Nothing was written. Commit or stash them first (pull is meant for the studio branch's worktree). force: true pulls anyway, only with the user's OK: a file that differs from its last pull still isn't overwritten (not_pulled), except on a first pull.`,
+      error: `${dirty.length} mapped file(s) have uncommitted changes. Nothing was written. Commit or stash them first (pull is meant for the studio branch's worktree). force: true pulls the other files anyway, only with the user's OK: an uncommitted file is never overwritten or deleted, first pull included (not_pulled: changed_in_checkout), nor is one that differs from its last pull.`,
       uncommitted_files: dirty.slice(0, DIRTY_LISTED),
     };
   }
@@ -1446,6 +1529,7 @@ export async function runSyncPull(a, { send, load = loadMap }) {
   const baseModels = Object.keys(entries).filter((k) => k.startsWith("model:")).map((k) => undotted(k.slice(6)));
   const scan = await send("sync_scan", scanPayload(map, metas, baseModels), 60_000);
   if (!scan || scan.error) return { ok: false, step: "scan", ...scan };
+  if (protoMismatch(scan)) return protoMismatch(scan);
   const T = readScan(scan);
   const built = scan.record?.built ?? {};
 
@@ -1461,9 +1545,13 @@ export async function runSyncPull(a, { send, load = loadMap }) {
   const deletes = []; // files
   const writes = []; // { file, text|bytes, key, entry }
   const set = new Map(); // manifest key -> entry (blob filled after writing), or null to remove
-  // A file pull may rewrite or delete: unchanged since the last pull (or the first pull's mirror).
-  const clean = (file, entry) => firstPull || (entry && blobOf.get(file) === entry.blob);
-  const why = (entry, t) => (!entry && t === "missing" ? "not_in_studio_yet" : "changed_in_checkout");
+  // A file pull may rewrite or delete: committed as it is (an uncommitted edit is never clean, with
+  // force or on a first pull: git has no copy of it), and unchanged since the last pull (or the
+  // first pull's mirror).
+  const uncommitted = new Set(git.dirty.map((d) => lower(d.abs)));
+  const isDirty = (file) => uncommitted.has(lower(resolve(file)));
+  const clean = (file, entry) => !isDirty(file) && (firstPull || Boolean(entry && blobOf.get(file) === entry.blob));
+  const why = (entry, t, file) => (!tracked(file) ? "untracked_file" : !isDirty(file) && !entry && t === "missing" ? "not_in_studio_yet" : "changed_in_checkout");
 
   for (const [key, w] of map.scripts) {
     const label = dotted(w.names);
@@ -1480,7 +1568,7 @@ export async function runSyncPull(a, { send, load = loadMap }) {
       continue;
     }
     if (!clean(w.file, entry)) {
-      np(w.names, why(entry, t), w.file);
+      np(w.names, why(entry, t, w.file), w.file);
       continue;
     }
     if (!tracked(w.file)) {
@@ -1518,6 +1606,13 @@ export async function runSyncPull(a, { send, load = loadMap }) {
   const exts = [...map.scripts.values()].map((s) => /\.luau$/i.test(s.file));
   const ext = exts.filter(Boolean).length >= exts.length / 2 ? ".luau" : ".lua";
   const dirOf = mappedDirs(proj, project, map);
+  // A Studio script where the checkout maps something else (a plain folder, say): no file can be
+  // written for it there, so it is reported, as sync does.
+  for (const s of T.scripts.values()) {
+    const key = keyOf(s.path);
+    const node = map.nodes.get(key);
+    if (node && !map.scripts.has(key) && !map.models.has(key) && !node.inModel && node.className !== s.class) np(s.path, "class_differs");
+  }
   const studioOnly = [...T.scripts.values()].filter((s) => !map.nodes.has(keyOf(s.path)) && fileOwned(map, s.path)).sort((x, y) => x.path.length - y.path.length);
   const onlyKeys = new Set(studioOnly.map((s) => keyOf(s.path)));
   const siblingNames = new Map();
@@ -1595,7 +1690,7 @@ export async function runSyncPull(a, { send, load = loadMap }) {
       continue;
     }
     if (!clean(m.file, entry)) {
-      np(m.names, why(entry, t), m.file);
+      np(m.names, why(entry, t, m.file), m.file);
       continue;
     }
     if (!tracked(m.file)) {
@@ -1617,7 +1712,7 @@ export async function runSyncPull(a, { send, load = loadMap }) {
     if (!K.startsWith("model:") || mappedModelLabels.has(K.slice(6))) continue;
     const names = undotted(K.slice(6));
     if (T.model(keyOf(names)) === "missing") set.set(K, null);
-    else np(names, "changed_in_checkout");
+    else np(names, map.nodes.has(keyOf(names)) && !map.scripts.has(keyOf(names)) ? "class_differs" : "changed_in_checkout");
   }
 
   // Metas aren't written back: an entry only when the file already says what Studio has.
@@ -1769,12 +1864,13 @@ export async function runSyncStatus(a, { send, load = loadMap }) {
     const same = record && record.checkout === git.checkout;
     out.this_checkout = { checkout: git.checkout, branch: git.branch, commit: git.commit, upstream: git.upstream, uncommitted: dirty.length, ...(dirty.length ? { uncommitted_files: dirty.slice(0, DIRTY_LISTED) } : {}) };
     // Complete: every change went in, and the sync left nothing differing from its commit.
-    const complete = !(record?.failedCount > 0) && retainedOf(record).length === 0;
+    const complete = !(record?.failedCount > 0) && !record?.incomplete && retainedOf(record).length === 0;
     out.matches_this_checkout = Boolean(same && complete && record.commit === git.commit && (record.dirtyCount ?? 0) === 0 && dirty.length === 0);
     // Safe to publish: Studio holds a clean commit that is this checkout's upstream (fetch first).
     out.publish_ready = Boolean(record && complete && (record.dirtyCount ?? 0) === 0 && git.upstream && record.commit === git.upstream);
     if (record && !complete) {
       out.not_ready_because = [
+        ...(record.incomplete ? [`that sync stopped part way (${record.incomplete})`] : []),
         ...(record.failedCount > 0 ? [`${record.failedCount} change(s) failed or were refused in that sync`] : []),
         ...retainedOf(record),
       ].join("; ") + ": the place isn't that commit. Bring Studio's side in (sync_pull, commit, merge) or resolve it, then sync again.";

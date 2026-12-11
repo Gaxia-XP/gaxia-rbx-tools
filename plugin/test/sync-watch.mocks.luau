@@ -1,4 +1,5 @@
--- Fakes for script sync's watch (sync-watch.test.luau): instances with the
+-- Fakes for script sync's watch and apply checks (sync-watch.test.luau,
+-- sync-apply.test.luau): instances with the
 -- signals syncWatch connects (fired by hand), tags, descendants, and IsA over
 -- a few real Roblox class chains.
 local function signal(): any
@@ -30,6 +31,11 @@ local SUPER: { [string]: { string } } = {
     Frame = { "GuiObject", "GuiBase2d" },
     UIListLayout = { "UIGridStyleLayout", "UILayout" },
     MeshPart = { "TriangleMeshPart", "BasePart" },
+    Part = { "FormFactorPart", "BasePart" },
+    Weld = { "JointInstance" },
+    Beam = {},
+    Script = { "BaseScript", "LuaSourceContainer" },
+    ModuleScript = { "LuaSourceContainer" },
 }
 
 local function fakeInstance(className: string, children: { any }?): any
@@ -57,7 +63,7 @@ local function fakeInstance(className: string, children: { any }?): any
         return table.clone(self.tags)
     end
     function inst.IsA(self: any, class: string): boolean
-        return self.ClassName == class or table.find(SUPER[self.ClassName] or {}, class) ~= nil
+        return class == "Instance" or self.ClassName == class or table.find(SUPER[self.ClassName] or {}, class) ~= nil
     end
     return inst
 end

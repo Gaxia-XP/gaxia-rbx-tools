@@ -9,7 +9,7 @@ import { basename, dirname, join } from "node:path";
 import { classify } from "../lib/effects.mjs";
 import {
   _test, dotted, formatManifest, gitRepo, hashText, holderOf, HOLD_IDLE_SECONDS, jsonValueHash, keepsUnknown, keyOf, MANIFEST, manifestName,
-  normalize, planSync, readTree, resolveBase, runSync, runSyncPull, runSyncStatus, scriptHash, undotted,
+  normalize, planSync, readTree, resolveBase, runSync, runSyncPull, runSyncStatus, scriptHash, SYNC_PROTO, undotted,
 } from "../lib/studio-sync.mjs";
 
 const RS = (...n) => ["ReplicatedStorage", ...n];
@@ -604,6 +604,8 @@ test("project-file values: recorded quietly, reported only when they change", as
 // The base in git: the manifest at HEAD, the trust walk, own pushes.
 
 const git = (cwd, ...args) => execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
+// The branch a checkout is on: pull runs on `studio`, or on the branch the caller names.
+const onBranch = (dir) => git(dir, "branch", "--show-current");
 const commit = (dir, msg) => {
   git(dir, "add", "-A");
   git(dir, "commit", "-q", "-m", msg);
@@ -648,7 +650,7 @@ function fakeStudio() {
     s.calls.push([cmd, p]);
     if (cmd === "sync_scan") {
       if (p.record_only) return { ok: true, record: s.record };
-      const out = { ok: true, record: s.record, scripts: [], duplicates: [], missing: [], model_fps: [], meta_values: [], inspect: [] };
+      const out = { ok: true, ...(s.proto === null ? {} : { sync_proto: s.proto ?? 2 }), record: s.record, scripts: [], duplicates: [], missing: [], model_fps: [], meta_values: [], inspect: [] };
       for (const e of s.scripts.values()) if ((p.services ?? []).includes(e.path[0])) out.scripts.push({ path: e.path, class: e.class, hash: scriptHash(e.class, e.source) });
       for (const names of p.models ?? []) {
         const m = s.models.get(keyOf(names));
@@ -767,7 +769,7 @@ test("pull, commit, merge studio, sync: Studio-only edits are kept, the checkout
     studio.script(SH("C"), "ModuleScript", "return 'c'\n"); // added in Studio
 
     git(dir, "checkout", "-q", "-b", "studio");
-    const pulled = await runSyncPull({ project: dir }, { send: studio.send, load });
+    const pulled = await runSyncPull({ project: dir, branch: onBranch(dir) }, { send: studio.send, load });
     assert.equal(pulled.ok, true, JSON.stringify(pulled));
     assert.equal(pulled.first_pull, true);
     assert.deepEqual(pulled.written.sort(), ["src/Shared/A.luau", "src/Shared/C.luau"]);
@@ -831,7 +833,7 @@ test("own pushes: a reset or a branch switch leaves them unused", async () => {
     studio.script(A, "ModuleScript", "return 'a'\n");
     studio.script(B, "ModuleScript", "return 'b'\n");
     git(dir, "checkout", "-q", "-b", "studio");
-    await runSyncPull({ project: dir }, { send: studio.send, load });
+    await runSyncPull({ project: dir, branch: onBranch(dir) }, { send: studio.send, load });
     commit(dir, "pull");
     git(dir, "checkout", "-q", "-b", "feature");
     await writeFile(join(dir, "src/Shared/Lib/B.luau"), "return 'mine'\n");
@@ -892,7 +894,7 @@ test("the trust walk: a merge resolved with ours and a manifest line without its
     studio.script(A, "ModuleScript", "return 'studio'\n");
     studio.script(B, "ModuleScript", "return 'b'\n");
     git(dir, "checkout", "-q", "-b", "studio");
-    await runSyncPull({ project: dir }, { send: studio.send, load });
+    await runSyncPull({ project: dir, branch: onBranch(dir) }, { send: studio.send, load });
     commit(dir, "pull");
     const KA = `script:${label(A)}`;
     const KB = `script:${label(B)}`;
@@ -943,7 +945,7 @@ test("the trust walk: a merge is trusted only when its file is the clean three-w
     studio.script(A, "ModuleScript", lines({ 2: "STUDIO2", 8: "STUDIO8" })); // Studio changed two hunks
     studio.script(B, "ModuleScript", "return 'b'\n");
     git(dir, "checkout", "-q", "-b", "studio");
-    await runSyncPull({ project: dir }, { send: studio.send, load });
+    await runSyncPull({ project: dir, branch: onBranch(dir) }, { send: studio.send, load });
     commit(dir, "pull");
 
     // -X ours where one of Studio's hunks conflicts: the merge keeps STUDIO8 (so the file differs
@@ -1008,7 +1010,7 @@ test("the trust walk: a merge git's merge-ort resolves like histogram (and not l
     studio.script(A, "ModuleScript", studioText);
     studio.script(B, "ModuleScript", "return 'b'\n");
     git(dir, "checkout", "-q", "-b", "studio");
-    await runSyncPull({ project: dir }, { send: studio.send, load });
+    await runSyncPull({ project: dir, branch: onBranch(dir) }, { send: studio.send, load });
     commit(dir, "pull");
     git(dir, "checkout", "-q", "-b", "feature", "main");
     await writeFile(join(dir, "src/Shared/A.luau"), featureText);
@@ -1042,7 +1044,7 @@ test("the trust walk: an entry whose commit deleted its file is untrusted", asyn
     const studio = fakeStudio();
     studio.script(A, "ModuleScript", "return 'a'\n");
     studio.script(B, "ModuleScript", "return 'b'\n");
-    await runSyncPull({ project: dir }, { send: studio.send, load });
+    await runSyncPull({ project: dir, branch: onBranch(dir) }, { send: studio.send, load });
     commit(dir, "pull");
     // The entry changes in the commit that removes its file: the file changed, but follows nothing.
     const KA = `script:${label(A)}`;
@@ -1066,7 +1068,7 @@ test("each project file has its own manifest: a narrower project never reads ano
     const studio = fakeStudio();
     studio.script(A, "ModuleScript", "return 'a'\n");
     studio.script(B, "ModuleScript", "return 'b'\n");
-    await runSyncPull({ project: dir }, { send: studio.send, load });
+    await runSyncPull({ project: dir, branch: onBranch(dir) }, { send: studio.send, load });
     commit(dir, "pull");
     const K = `script:${label(A)}`;
     assert.ok((await resolveBase(await gitRepo(dir), { file: join(dir, "default.project.json"), dir })).get(K));
@@ -1091,7 +1093,7 @@ test("the manifest is read at HEAD: an uncommitted one is ignored", async () => 
     const studio = fakeStudio();
     studio.script(A, "ModuleScript", "return 'studio'\n");
     studio.script(B, "ModuleScript", "return 'b'\n");
-    await runSyncPull({ project: dir }, { send: studio.send, load });
+    await runSyncPull({ project: dir, branch: onBranch(dir) }, { send: studio.send, load });
     // Pulled but never committed, then the files discarded: no base.
     git(dir, "checkout", "--", ".");
     const r = await runSync({ project: dir, dry_run: true }, { send: studio.send, load, build: fakeBuild });
@@ -1115,7 +1117,7 @@ test("runSync: a project that maps the manifest is an error; another checkout's 
       return l;
     };
     assert.match((await runSync({ project: dir }, { send: studio.send, load: mapped })).error, /globIgnorePaths/);
-    assert.match((await runSyncPull({ project: dir }, { send: studio.send, load: mapped })).error, /globIgnorePaths/);
+    assert.match((await runSyncPull({ project: dir, branch: onBranch(dir) }, { send: studio.send, load: mapped })).error, /globIgnorePaths/);
   } finally {
     await done();
   }
@@ -1129,7 +1131,7 @@ test("runSync: deletes and creates go out with what Studio must hold; the record
     studio.script(B, "ModuleScript", "return 'b'\n");
     studio.script(SH("Old"), "Script", "print(1)\n");
     studio.models.set(keyOf(PROP), { path: PROP, class: "Model", fp: "fp-v1", bytes: "v1" });
-    await runSyncPull({ project: dir }, { send: studio.send, load });
+    await runSyncPull({ project: dir, branch: onBranch(dir) }, { send: studio.send, load });
     commit(dir, "pull");
     await unlink(join(dir, "src/Shared/Old.server.luau"));
     await writeFile(join(dir, "src/Shared/New.luau"), "return 'new'\n");
@@ -1155,7 +1157,7 @@ test("runSync: what Studio changed during the sync is skipped and never recorded
     const studio = fakeStudio();
     studio.script(A, "ModuleScript", "return 'a'\n");
     studio.script(B, "ModuleScript", "return 'b'\n");
-    await runSyncPull({ project: dir }, { send: studio.send, load });
+    await runSyncPull({ project: dir, branch: onBranch(dir) }, { send: studio.send, load });
     commit(dir, "pull");
     await writeFile(join(dir, "src/Shared/Lib/B.luau"), "return 'b2'\n");
     commit(dir, "work");
@@ -1235,7 +1237,7 @@ test("runSync: only rebuilds that landed are relinked, each with the fingerprint
     studio.script(B, "ModuleScript", "return 'b'\n");
     studio.models.set(keyOf(PROP), { path: PROP, class: "Model", fp: "fp-v1", bytes: "v1" });
     studio.models.set(keyOf(P2), { path: P2, class: "Model", fp: "fp-w1", bytes: "w1" });
-    await runSyncPull({ project: dir }, { send: studio.send, load });
+    await runSyncPull({ project: dir, branch: onBranch(dir) }, { send: studio.send, load });
     commit(dir, "pull");
     await writeFile(join(dir, "src/Shared/Prop.rbxm"), "v2");
     await writeFile(join(dir, "src/Shared/Prop2.rbxm"), "w2");
@@ -1266,7 +1268,7 @@ test("runSync: a nested delete changed in Studio after the scan stops the whole 
     studio.script(B, "ModuleScript", "return 'b'\n");
     studio.script(OLD, "Script", "print(1)\n");
     studio.script(KID, "ModuleScript", "return 1\n");
-    await runSyncPull({ project: dir }, { send: studio.send, load });
+    await runSyncPull({ project: dir, branch: onBranch(dir) }, { send: studio.send, load });
     commit(dir, "pull");
     await rm(join(dir, "src/Shared/Old"), { recursive: true });
     commit(dir, "remove Old");
@@ -1295,7 +1297,7 @@ test("pull refuses uncommitted mapped files unless force, and never overwrites u
     studio.script(A, "ModuleScript", "return 'studio'\n");
     studio.script(B, "ModuleScript", "return 'b'\n");
     await writeFile(join(dir, "src/Shared/A.luau"), "return 'local edit'\n");
-    const r = await runSyncPull({ project: dir }, { send: studio.send, load });
+    const r = await runSyncPull({ project: dir, branch: onBranch(dir) }, { send: studio.send, load });
     assert.equal(r.code, "SYNC_PULL_DIRTY");
     assert.deepEqual(r.uncommitted_files, ["src/Shared/A.luau"]);
     assert.equal(await readFile(join(dir, "src/Shared/A.luau"), "utf8"), "return 'local edit'\n");
@@ -1304,7 +1306,7 @@ test("pull refuses uncommitted mapped files unless force, and never overwrites u
     git(dir, "checkout", "--", ".");
     await writeFile(join(dir, "src/Shared/Lib/U.luau"), "return 'untracked'\n");
     studio.script(SH("Lib", "U"), "ModuleScript", "return 'studio u'\n");
-    const forced = await runSyncPull({ project: dir, force: true }, { send: studio.send, load });
+    const forced = await runSyncPull({ project: dir, branch: onBranch(dir), force: true }, { send: studio.send, load });
     assert.equal(forced.ok, true, JSON.stringify(forced));
     assert.deepEqual(forced.not_pulled.map((n) => [n.path, n.reason]), [[label(SH("Lib", "U")), "untracked_file"]]);
     assert.equal(await readFile(join(dir, "src/Shared/Lib/U.luau"), "utf8"), "return 'untracked'\n");
@@ -1332,14 +1334,14 @@ test("pull never writes a new file over a file already there, mapped or not, tra
     studio.script(A, "ModuleScript", "return 'a'\n");
     studio.script(B, "ModuleScript", "return 'b'\n");
     studio.script(N, "ModuleScript", "return 'studio'\n");
-    const r = await runSyncPull({ project: dir, force: true }, { send: studio.send, load });
+    const r = await runSyncPull({ project: dir, branch: onBranch(dir), force: true }, { send: studio.send, load });
     assert.equal(r.ok, true, JSON.stringify(r));
     assert.deepEqual(r.not_pulled.map((n) => [n.path, n.reason]), [[label(N), "untracked_file"]]);
     assert.equal(await readFile(join(dir, "src/Shared/New.luau"), "utf8"), "return 'mine, untracked'\n");
     assert.ok(!JSON.parse(await readFile(join(dir, MANIFEST), "utf8"))[`script:${label(N)}`]);
     await unlink(join(dir, MANIFEST));
     commit(dir, "tracked now");
-    const tracked = await runSyncPull({ project: dir }, { send: studio.send, load });
+    const tracked = await runSyncPull({ project: dir, branch: onBranch(dir) }, { send: studio.send, load });
     assert.deepEqual(tracked.not_pulled.map((n) => [n.path, n.reason]), [[label(N), "file_exists"]]);
     assert.equal(await readFile(join(dir, "src/Shared/New.luau"), "utf8"), "return 'mine, untracked'\n");
   } finally {
@@ -1354,13 +1356,13 @@ test("pull: a meta whose instance has an attribute the meta lacks isn't pulled a
     studio.script(A, "ModuleScript", "return 'a'\n");
     studio.script(B, "ModuleScript", "return 'b'\n");
     studio.metaVals.set(keyOf(A), { "a:Tier": studio.valueOf(2) });
-    const first = await runSyncPull({ project: dir }, { send: studio.send, load });
+    const first = await runSyncPull({ project: dir, branch: onBranch(dir) }, { send: studio.send, load });
     assert.equal(first.not_pulled, undefined, JSON.stringify(first));
     const m1 = JSON.parse(await readFile(join(dir, MANIFEST), "utf8"))[`meta:${label(A)}`];
     assert.deepEqual(m1.values, { "a:Tier": studio.valueOf(2) });
     commit(dir, "pull");
     studio.metaVals.set(keyOf(A), { "a:Tier": studio.valueOf(2), "a:Extra": studio.valueOf(1) });
-    const r = await runSyncPull({ project: dir }, { send: studio.send, load });
+    const r = await runSyncPull({ project: dir, branch: onBranch(dir) }, { send: studio.send, load });
     assert.deepEqual(r.not_pulled.map((n) => [n.path, n.reason]), [[label(A), "studio_attributes"]]);
     assert.deepEqual(JSON.parse(await readFile(join(dir, MANIFEST), "utf8"))[`meta:${label(A)}`], m1);
   } finally {
@@ -1379,7 +1381,7 @@ test("pull names new files from the class, the project's extension and children;
     studio.script(SH("Run", "Helper"), "ModuleScript", "return 1\n");
     studio.script(SH("Lib", "Ui"), "LocalScript", "print('ui')\n");
     studio.script(SH("Lib", "init"), "ModuleScript", "return 'bad name'\n");
-    const r = await runSyncPull({ project: dir }, { send: studio.send, load });
+    const r = await runSyncPull({ project: dir, branch: onBranch(dir) }, { send: studio.send, load });
     assert.equal(r.ok, true, JSON.stringify(r));
     assert.deepEqual(r.written.sort(), ["src/Shared/A.lua", "src/Shared/Lib/Ui.client.lua", "src/Shared/Run/Helper.lua", "src/Shared/Run/init.server.lua"]);
     assert.equal(await readFile(join(dir, "src/Shared/A.lua"), "utf8"), "return 'a2'\r\n", "the file's CRLF style is kept");
@@ -1405,7 +1407,7 @@ test("pull without legacy scripts can't name a Script by its suffix: not_pulled"
     studio.script(B, "ModuleScript", "return 'b'\n");
     studio.script(SH("Srv"), "Script", "print(1)\n");
     studio.script(SH("Mod"), "ModuleScript", "return 1\n");
-    const r = await runSyncPull({ project: dir }, { send: studio.send, load });
+    const r = await runSyncPull({ project: dir, branch: onBranch(dir) }, { send: studio.send, load });
     assert.deepEqual(r.written, ["src/Shared/Mod.luau"]);
     assert.deepEqual(r.not_pulled.map((n) => [n.path, n.reason]), [[label(SH("Srv")), "suffix_unknown"]]);
   } finally {
@@ -1421,7 +1423,7 @@ test("pull is three-way against HEAD's manifest: files changed since the last pu
     studio.script(B, "ModuleScript", "return 'b'\n");
     studio.models.set(keyOf(PROP), { path: PROP, class: "Model", fp: "fp1", bytes: "v1" });
     studio.models.set(keyOf(SH("Remote")), { path: SH("Remote"), class: "RemoteEvent", fp: "fpR", bytes: "r" });
-    const first = await runSyncPull({ project: dir }, { send: studio.send, load });
+    const first = await runSyncPull({ project: dir, branch: onBranch(dir) }, { send: studio.send, load });
     assert.deepEqual(first.not_pulled.map((n) => [n.path, n.reason]), [[label(SH("Remote")), "format_not_written"]]);
     const m1 = JSON.parse(await readFile(join(dir, MANIFEST), "utf8"));
     assert.ok(m1[`model:${label(PROP)}`] && !m1[`model:${label(SH("Remote"))}`], "only reflected items get an entry");
@@ -1433,7 +1435,7 @@ test("pull is three-way against HEAD's manifest: files changed since the last pu
     studio.models.set(keyOf(PROP), { path: PROP, class: "Model", fp: "fp2", bytes: "v2" });
     await writeFile(join(dir, "src/Shared/Lib/B.luau"), "return 'mine'\n");
     commit(dir, "local work");
-    const r = await runSyncPull({ project: dir }, { send: studio.send, load });
+    const r = await runSyncPull({ project: dir, branch: onBranch(dir) }, { send: studio.send, load });
     assert.equal(r.ok, true, JSON.stringify(r));
     assert.deepEqual(r.written.sort(), ["src/Shared/A.luau", "src/Shared/Prop.rbxm"]);
     assert.equal(await readFile(join(dir, "src/Shared/Prop.rbxm"), "utf8"), "v2");
@@ -1448,7 +1450,7 @@ test("pull is three-way against HEAD's manifest: files changed since the last pu
     // A script Studio deleted: its unchanged file goes.
     studio.scripts.delete(keyOf(A));
     commit(dir, "pull 2");
-    const del = await runSyncPull({ project: dir }, { send: studio.send, load });
+    const del = await runSyncPull({ project: dir, branch: onBranch(dir) }, { send: studio.send, load });
     assert.deepEqual(del.deleted, ["src/Shared/A.luau"]);
     assert.ok(!JSON.parse(await readFile(join(dir, MANIFEST), "utf8"))[`script:${label(A)}`]);
   } finally {
@@ -1465,7 +1467,7 @@ test("pull adopts a non-.rbxm model only when Studio holds exactly what sync bui
     studio.script(B, "ModuleScript", "return 'b'\n");
     studio.models.set(keyOf(SH("Remote")), { path: SH("Remote"), class: "RemoteEvent", fp: "fpR", bytes: "r" });
     studio.record = { built: { [label(SH("Remote"))]: { file: hashText(json), fp: "fpR" } } };
-    const r = await runSyncPull({ project: dir }, { send: studio.send, load });
+    const r = await runSyncPull({ project: dir, branch: onBranch(dir) }, { send: studio.send, load });
     assert.equal(r.not_pulled, undefined);
     assert.deepEqual(JSON.parse(await readFile(join(dir, MANIFEST), "utf8"))[`model:${label(SH("Remote"))}`].fp, "fpR");
   } finally {
@@ -1479,7 +1481,7 @@ test("pull: a script whose class changed between the scan and the read keeps its
     const studio = fakeStudio();
     studio.script(A, "ModuleScript", "return 'a'\n");
     studio.script(B, "ModuleScript", "return 'b'\n");
-    await runSyncPull({ project: dir }, { send: studio.send, load });
+    await runSyncPull({ project: dir, branch: onBranch(dir) }, { send: studio.send, load });
     commit(dir, "pull");
     const before = JSON.parse(await readFile(join(dir, MANIFEST), "utf8"));
     studio.script(A, "ModuleScript", "return 'a2'\n");
@@ -1492,7 +1494,7 @@ test("pull: a script whose class changed between the scan and the read keeps its
       }
       return studio.send(cmd, p);
     };
-    const r = await runSyncPull({ project: dir }, { send, load });
+    const r = await runSyncPull({ project: dir, branch: onBranch(dir) }, { send, load });
     assert.equal(r.ok, true, JSON.stringify(r));
     assert.deepEqual(r.not_pulled.map((n) => [n.path, n.reason]).sort(), [[label(A), "changed_during_pull"], [label(SH("New")), "changed_during_pull"]].sort());
     assert.equal(r.written, undefined);
@@ -1514,7 +1516,7 @@ test("pull: reads the plugin defers for size are asked for again, never dropped"
     studio.script(A, "ModuleScript", `return '${"a".repeat(25)}'\n`);
     studio.script(B, "ModuleScript", `return '${"b".repeat(25)}'\n`);
     for (const n of ["C", "D", "E"]) studio.script(SH(n), "ModuleScript", `return '${n.repeat(25)}'\n`);
-    const r = await runSyncPull({ project: dir }, { send: studio.send, load });
+    const r = await runSyncPull({ project: dir, branch: onBranch(dir) }, { send: studio.send, load });
     assert.equal(r.ok, true, JSON.stringify(r));
     assert.equal(r.not_pulled, undefined, JSON.stringify(r.not_pulled));
     assert.deepEqual(r.written.sort(), ["src/Shared/A.luau", "src/Shared/C.luau", "src/Shared/D.luau", "src/Shared/E.luau", "src/Shared/Lib/B.luau"]);
@@ -1524,7 +1526,7 @@ test("pull: reads the plugin defers for size are asked for again, never dropped"
     const silent = async (cmd, p) => (cmd === "sync_read" ? { ok: true, scripts: [], models: [], deferred: p.scripts } : studio.send(cmd, p));
     studio.script(A, "ModuleScript", "return 'a again'\n");
     commit(dir, "pull");
-    const stuck = await runSyncPull({ project: dir }, { send: silent, load });
+    const stuck = await runSyncPull({ project: dir, branch: onBranch(dir) }, { send: silent, load });
     assert.deepEqual(stuck.not_pulled.map((n) => [n.path, n.reason]), [[label(A), "unreadable"]]);
   } finally {
     await done();
@@ -1536,9 +1538,9 @@ test("pull: duplicates and unreadable scripts aren't pulled; dry_run writes noth
   try {
     const send = async (cmd) => {
       if (cmd !== "sync_scan") throw new Error(cmd);
-      return { ok: true, scripts: [{ path: A, class: "ModuleScript", unreadable: true, duplicate: true }, { path: B, class: "ModuleScript", unreadable: true }], duplicates: [A] };
+      return { ok: true, sync_proto: 2, scripts: [{ path: A, class: "ModuleScript", unreadable: true, duplicate: true }, { path: B, class: "ModuleScript", unreadable: true }], duplicates: [A] };
     };
-    const dry = await runSyncPull({ project: dir, dry_run: true }, { send, load });
+    const dry = await runSyncPull({ project: dir, branch: onBranch(dir), dry_run: true }, { send, load });
     assert.deepEqual(dry.not_pulled.map((n) => [n.path, n.reason]), [[label(A), "duplicate"], [label(B), "unreadable"]]);
     assert.ok(!existsSync(join(dir, MANIFEST)));
   } finally {
@@ -1595,11 +1597,11 @@ test("pull: a model holding references outside it that aren't Rojo links isn't w
     studio.script(A, "ModuleScript", "return 'a'\n");
     studio.script(B, "ModuleScript", "return 'b'\n");
     studio.models.set(keyOf(PROP), { path: PROP, class: "Model", fp: "fp-v1", bytes: "v1" });
-    await runSyncPull({ project: dir }, { send: studio.send, load });
+    await runSyncPull({ project: dir, branch: onBranch(dir) }, { send: studio.send, load });
     commit(dir, "pull");
     const entry = JSON.parse(await readFile(join(dir, MANIFEST), "utf8"))[`model:${label(PROP)}`];
     studio.models.set(keyOf(PROP), { path: PROP, class: "Model", fp: "fp-ref", bytes: "v1-with-a-ref", outsideRefs: 1 });
-    const r = await runSyncPull({ project: dir }, { send: studio.send, load });
+    const r = await runSyncPull({ project: dir, branch: onBranch(dir) }, { send: studio.send, load });
     assert.deepEqual(r.not_pulled?.map((n) => [n.path, n.reason]), [[label(PROP), "outside_refs"]], JSON.stringify(r));
     assert.equal(await readFile(join(dir, "src/Shared/Prop.rbxm"), "utf8"), "v1");
     assert.deepEqual(JSON.parse(await readFile(join(dir, MANIFEST), "utf8"))[`model:${label(PROP)}`], entry);
@@ -1637,7 +1639,7 @@ test("runSync: a later batch refused is reported exactly: models lists what was 
     studio.script(B, "ModuleScript", "return 'b'\n");
     studio.models.set(keyOf(PROP), { path: PROP, class: "Model", fp: "fp-v1", bytes: "v1" });
     studio.models.set(keyOf(P2), { path: P2, class: "Model", fp: "fp-w1", bytes: "w1" });
-    await runSyncPull({ project: dir }, { send: studio.send, load });
+    await runSyncPull({ project: dir, branch: onBranch(dir) }, { send: studio.send, load });
     commit(dir, "pull");
     await writeFile(join(dir, "src/Shared/Prop.rbxm"), "v2");
     await writeFile(join(dir, "src/Shared/Prop2.rbxm"), "w2");
@@ -1666,7 +1668,7 @@ test("runSync: a write refused at apply time is listed only as refused, never as
     const studio = fakeStudio();
     studio.script(A, "ModuleScript", "return 'a'\n");
     studio.script(B, "ModuleScript", "return 'b'\n");
-    await runSyncPull({ project: dir }, { send: studio.send, load });
+    await runSyncPull({ project: dir, branch: onBranch(dir) }, { send: studio.send, load });
     commit(dir, "pull");
     await writeFile(join(dir, "src/Shared/A.luau"), "return 'a2'\n");
     await writeFile(join(dir, "src/Shared/Lib/B.luau"), "return 'b2'\n");
@@ -1694,7 +1696,7 @@ test("the trust walk: an entry whose recorded values don't follow from its blob 
     studio.script(B, "ModuleScript", "return 'b'\n");
     studio.models.set(keyOf(PROP), { path: PROP, class: "Model", fp: "fp-v1", bytes: "v1" });
     studio.metaVals.set(keyOf(A), { "a:Tier": studio.valueOf(2) });
-    await runSyncPull({ project: dir }, { send: studio.send, load });
+    await runSyncPull({ project: dir, branch: onBranch(dir) }, { send: studio.send, load });
     commit(dir, "pull");
     const KA = `script:${label(A)}`;
     const KP = `model:${label(PROP)}`;
@@ -1757,7 +1759,7 @@ test("metas: a string property is hashable where Studio says its value is a stri
     studio.script(B, "ModuleScript", "return 'b'\n");
     studio.metaVals.set(keyOf(A), { "p:Value": valueHash("string", "cfg") });
     studio.metaTypes.set(keyOf(A), { "p:Value": "string" });
-    const r = await runSyncPull({ project: dir }, { send: studio.send, load });
+    const r = await runSyncPull({ project: dir, branch: onBranch(dir) }, { send: studio.send, load });
     assert.equal(r.not_pulled, undefined, JSON.stringify(r));
     assert.deepEqual(JSON.parse(await readFile(join(dir, MANIFEST), "utf8"))[`meta:${label(A)}`].values, { "p:Value": valueHash("string", "cfg") });
     commit(dir, "pull");
@@ -1768,7 +1770,7 @@ test("metas: a string property is hashable where Studio says its value is a stri
     assert.deepEqual(s.models, [`${label(A)} (properties Value)`]);
     // The same value where Studio holds an enum: unknown, so no base.
     studio.metaTypes.set(keyOf(A), { "p:Value": "EnumItem" });
-    const e = await runSyncPull({ project: dir, force: true }, { send: studio.send, load });
+    const e = await runSyncPull({ project: dir, branch: onBranch(dir), force: true }, { send: studio.send, load });
     assert.deepEqual(e.not_pulled?.map((n) => n.reason), ["meta_changed"]);
   } finally {
     await done();
@@ -1819,7 +1821,7 @@ test("the trust walk: a script file renamed to another class keeps its base (the
     const studio = fakeStudio();
     studio.script(A, "Script", "print(1)\n");
     studio.script(B, "ModuleScript", "return 'b'\n");
-    await runSyncPull({ project: dir }, { send: studio.send, load });
+    await runSyncPull({ project: dir, branch: onBranch(dir) }, { send: studio.send, load });
     commit(dir, "pull");
     git(dir, "mv", "src/Shared/A.server.luau", "src/Shared/A.client.luau");
     commit(dir, "now a LocalScript");
@@ -1865,7 +1867,7 @@ test("runSync: a link the rebuild re-pointed in a model it didn't rebuild moves 
       studio.script(B, "ModuleScript", "return 'b'\n");
       studio.models.set(keyOf(PROP), { path: PROP, class: "Model", fp: "fp-v1", bytes: "v1" });
       studio.models.set(keyOf(PTR), { path: PTR, class: "Model", fp: "fp-p1", bytes: "p1" });
-      await runSyncPull({ project: dir }, { send: studio.send, load });
+      await runSyncPull({ project: dir, branch: onBranch(dir) }, { send: studio.send, load });
       commit(dir, "pull");
       await writeFile(join(dir, "src/Shared/Prop.rbxm"), "v2");
       commit(dir, "work");
@@ -1936,7 +1938,7 @@ test("runSync: a rebuild changed right after its write is still relinked against
     studio.script(A, "ModuleScript", "return 'a'\n");
     studio.script(B, "ModuleScript", "return 'b'\n");
     studio.models.set(keyOf(PROP), { path: PROP, class: "Model", fp: "fp-v1", bytes: "v1" });
-    await runSyncPull({ project: dir }, { send: studio.send, load });
+    await runSyncPull({ project: dir, branch: onBranch(dir) }, { send: studio.send, load });
     commit(dir, "pull");
     await writeFile(join(dir, "src/Shared/Prop.rbxm"), "v2");
     commit(dir, "work");
@@ -1987,7 +1989,7 @@ test("runSync: a meta's own push holds what the write confirmed, never a Studio 
     studio.script(A, "ModuleScript", "return 'a'\n");
     studio.script(B, "ModuleScript", "return 'b'\n");
     studio.metaVals.set(keyOf(A), { "a:Tier": studio.valueOf(2) });
-    await runSyncPull({ project: dir }, { send: studio.send, load });
+    await runSyncPull({ project: dir, branch: onBranch(dir) }, { send: studio.send, load });
     commit(dir, "pull");
     await writeFile(join(dir, "src/Shared/A.meta.json"), JSON.stringify({ attributes: { Tier: 3 } }));
     commit(dir, "Tier 3");
@@ -2021,7 +2023,7 @@ test("sync_status: a sync that left Studio's own version in place is never a mat
     const studio = fakeStudio();
     studio.script(A, "ModuleScript", "return 'a'\n");
     studio.script(B, "ModuleScript", "return 'b'\n");
-    await runSyncPull({ project: dir }, { send: studio.send, load });
+    await runSyncPull({ project: dir, branch: onBranch(dir) }, { send: studio.send, load });
     commit(dir, "pull");
     git(dir, "push", "-q", "-u", "origin", "main");
     const clean = await runSync({ project: dir }, { send: studio.send, load, build: fakeBuild });
@@ -2053,7 +2055,7 @@ test("runSync: the record counts the final call's own refusals as failures", asy
     studio.script(A, "ModuleScript", "return 'a'\n");
     studio.script(B, "ModuleScript", "return 'b'\n");
     studio.script(OLD, "ModuleScript", "return 1\n");
-    await runSyncPull({ project: dir }, { send: studio.send, load });
+    await runSyncPull({ project: dir, branch: onBranch(dir) }, { send: studio.send, load });
     commit(dir, "pull");
     await rm(join(dir, "src/Shared/Old.luau"));
     commit(dir, "remove Old");
@@ -2097,7 +2099,7 @@ test("pull: a script whose file the project names by $path isn't renamed for a c
     studio.script(A, "ModuleScript", "return 'a'\n");
     studio.script(B, "ModuleScript", "return 'b'\n");
     studio.script(SOLO, "LocalScript", "print('now a local script')\n"); // its class changed in Studio
-    const r = await runSyncPull({ project: dir }, { send: studio.send, load });
+    const r = await runSyncPull({ project: dir, branch: onBranch(dir) }, { send: studio.send, load });
     assert.equal(r.ok, true, JSON.stringify(r));
     assert.deepEqual(r.not_pulled.map((n) => [n.path, n.reason]).sort(), [[label(RS("Gone")), "named_in_project"], [label(SOLO), "class_changed"]]);
     assert.ok(!r.renamed && !r.deleted, JSON.stringify(r));
@@ -2131,7 +2133,7 @@ test("pull never overwrites or deletes a file git doesn't track, ignored ones in
     studio.script(B, "ModuleScript", "return 'b'\n");
     studio.script(IGN, "ModuleScript", "return 'studio'\n"); // Gone isn't in Studio
     for (const force of [false, true]) {
-      const r = await runSyncPull({ project: dir, force }, { send: studio.send, load });
+      const r = await runSyncPull({ project: dir, branch: onBranch(dir), force }, { send: studio.send, load });
       assert.equal(r.ok, true, JSON.stringify(r));
       assert.equal(r.first_pull, true);
       if (!force) assert.deepEqual(r.written, ["src/Shared/A.luau"], "a tracked file is still pulled");
@@ -2143,4 +2145,282 @@ test("pull never overwrites or deletes a file git doesn't track, ignored ones in
   } finally {
     await done();
   }
+});
+
+// ---------------------------------------------------------------------------
+// Agent review of #184: work is never lost and nothing unverified is reported as true.
+
+test("pull never overwrites or deletes a file with uncommitted edits, first pull and force included (K1)", async () => {
+  const GONE = SH("Gone");
+  const { dir, load, done } = await repoFixture({ "src/Shared/A.luau": "return 'a'\n", "src/Shared/Lib/B.luau": "return 'b'\n", "src/Shared/Gone.luau": "return 'gone'\n" });
+  try {
+    git(dir, "checkout", "-q", "-b", "studio");
+    const studio = fakeStudio();
+    studio.script(A, "ModuleScript", "return 'studio'\n");
+    studio.script(B, "ModuleScript", "return 'studio b'\n"); // Gone isn't in Studio
+    await writeFile(join(dir, "src/Shared/A.luau"), "return 'my edit'\n");
+    await writeFile(join(dir, "src/Shared/Gone.luau"), "return 'my edit too'\n");
+    const r = await runSyncPull({ project: dir, force: true }, { send: studio.send, load });
+    assert.equal(r.ok, true, JSON.stringify(r));
+    assert.equal(r.first_pull, true);
+    assert.deepEqual(r.written, ["src/Shared/Lib/B.luau"], "the clean file is pulled");
+    assert.ok(!r.deleted, JSON.stringify(r));
+    assert.deepEqual(r.not_pulled.map((n) => [n.path, n.reason]).sort(), [[label(A), "changed_in_checkout"], [label(GONE), "changed_in_checkout"]]);
+    assert.equal(await readFile(join(dir, "src/Shared/A.luau"), "utf8"), "return 'my edit'\n");
+    assert.equal(await readFile(join(dir, "src/Shared/Gone.luau"), "utf8"), "return 'my edit too'\n");
+    const manifest = JSON.parse(await readFile(join(dir, MANIFEST), "utf8"));
+    assert.ok(!manifest[`script:${label(A)}`] && !manifest[`script:${label(GONE)}`], "no entry for what wasn't pulled");
+  } finally {
+    await done();
+  }
+});
+
+test("pull runs on the studio branch, or on the branch the caller names; elsewhere it writes nothing (K2)", async () => {
+  const { dir, load, done } = await repoFixture();
+  try {
+    // A feature branch with its own work: a first pull there would revert A and delete New.
+    git(dir, "checkout", "-q", "-b", "feature");
+    await writeFile(join(dir, "src/Shared/A.luau"), "return 'feature'\n");
+    await writeFile(join(dir, "src/Shared/New.luau"), "return 'new'\n");
+    commit(dir, "feature work");
+    const studio = fakeStudio();
+    studio.script(A, "ModuleScript", "return 'a'\n");
+    studio.script(B, "ModuleScript", "return 'b'\n");
+    for (const branch of [undefined, "studio", "main"]) {
+      const r = await runSyncPull({ project: dir, ...(branch ? { branch } : {}) }, { send: studio.send, load });
+      assert.equal(r.code, "SYNC_PULL_BRANCH", JSON.stringify(r));
+      assert.equal(r.branch, "feature");
+      assert.match(r.error, /git worktree add -b studio/);
+    }
+    assert.deepEqual(studio.sent, [], "nothing was asked of Studio");
+    assert.equal(await readFile(join(dir, "src/Shared/A.luau"), "utf8"), "return 'feature'\n");
+    assert.ok(existsSync(join(dir, "src/Shared/New.luau")) && !existsSync(join(dir, MANIFEST)));
+    // A dry run writes nothing, so it runs anywhere.
+    const dry = await runSyncPull({ project: dir, dry_run: true }, { send: studio.send, load });
+    assert.deepEqual([dry.ok, dry.would_delete], [true, ["src/Shared/New.luau"]], JSON.stringify(dry));
+    // Named by the caller (with the user's OK): it pulls.
+    const named = await runSyncPull({ project: dir, branch: "feature" }, { send: studio.send, load });
+    assert.equal(named.ok, true, JSON.stringify(named));
+    // The conflicts' fix says how to make the studio worktree.
+    git(dir, "checkout", "-q", "--", ".");
+    git(dir, "clean", "-qfd");
+    git(dir, "checkout", "-q", "-b", "studio", "main");
+    assert.equal((await runSyncPull({ project: dir }, { send: studio.send, load })).ok, true);
+  } finally {
+    await done();
+  }
+});
+
+test("a Studio script or base model where the checkout maps a plain folder is reported (class_differs), never a match (K4)", async () => {
+  const LIB = SH("Lib");
+  const { dir, load, done } = await repoFixture();
+  try {
+    const studio = fakeStudio();
+    studio.script(A, "ModuleScript", "return 'a'\n");
+    studio.script(B, "ModuleScript", "return 'b'\n");
+    studio.script(LIB, "Script", "print('the old Lib script')\n"); // the checkout made Lib a plain folder
+    const r = await runSync({ project: dir }, { send: studio.send, load, build: fakeBuild });
+    assert.deepEqual(r.class_differs, [`${label(LIB)} (Script in Studio, Folder in the checkout)`], JSON.stringify(r));
+    assert.ok(!r.delete && !r.only_in_studio, JSON.stringify(r));
+    assert.equal(studio.source(LIB), "print('the old Lib script')\n", "never deleted");
+    assert.deepEqual(studio.record.retained, { class_differs: 1 });
+    const s = await runSyncStatus({ project: dir }, { send: studio.send, load });
+    assert.equal(s.matches_this_checkout, false);
+    assert.match(s.not_ready_because, /class_differs/);
+    git(dir, "checkout", "-q", "-b", "studio");
+    const p = await runSyncPull({ project: dir }, { send: studio.send, load });
+    assert.deepEqual(p.not_pulled?.map((n) => [n.path, n.reason]), [[label(LIB), "class_differs"]], JSON.stringify(p));
+
+    // A model the base knows, at a key the checkout now maps as a plain folder.
+    const { map, done: done2 } = await fixture();
+    try {
+      const scan = { scripts: same(), model_fps: [{ path: PROP, fp: "p" }, { path: SH("Lib"), fp: "f1" }], meta_values: [metaSame] };
+      const plan = await planSync(map, scan, { base: baseOf({ [`script:${label(A)}`]: { hash: hA }, [`script:${label(B)}`]: { hash: hB }, [`model:${label(SH("Lib"))}`]: { fp: "f1", file: "x" } }), inspect: absent });
+      assert.deepEqual(plan.classDiffers, [`${label(SH("Lib"))} (a model in Studio, a Folder in the checkout)`]);
+      assert.deepEqual(plan.deletes, []);
+    } finally {
+      await done2();
+    }
+  } finally {
+    await done();
+  }
+});
+
+test("runSync: a sync that fails after its first write ends its lock and writes a record that says so (K5)", async () => {
+  const C = SH("C");
+  const { dir, load, done } = await repoFixture();
+  try {
+    const studio = fakeStudio();
+    studio.script(A, "ModuleScript", "return 'a'\n");
+    studio.script(B, "ModuleScript", "return 'b'\n");
+    git(dir, "checkout", "-q", "-b", "studio");
+    await runSyncPull({ project: dir }, { send: studio.send, load });
+    commit(dir, "pull");
+    const clean = await runSync({ project: dir }, { send: studio.send, load, build: fakeBuild });
+    assert.equal(clean.ok, true, JSON.stringify(clean));
+    await writeFile(join(dir, "src/Shared/A.luau"), "return 'a2'\n");
+    await writeFile(join(dir, "src/Shared/C.luau"), "return 'c'\n");
+    commit(dir, "work");
+    // The scripts call lands; the last call (deletes and the record) fails.
+    const send = async (cmd, p) => (cmd === "sync_apply" && p.record && !p.abort ? { error: "TIMEOUT: no answer" } : studio.send(cmd, p));
+    const r = await runSync({ project: dir }, { send, load, build: fakeBuild });
+    assert.equal(r.ok, false);
+    assert.deepEqual([r.set, r.create], [[label(A)], [label(C)]], JSON.stringify(r));
+    const applies = studio.applies();
+    const end = applies.at(-1);
+    assert.equal(end.abort, true, "the failed sync ends itself");
+    assert.equal(end.token, applies[applies.length - 2].token, "with its own token");
+    assert.ok(!r.lock, "the end call was answered");
+    // The record now describes this sync, as not complete, with what it created.
+    assert.equal(studio.record.commit, git(dir, "rev-parse", "--short", "HEAD"));
+    assert.equal(studio.record.incomplete, "deletes");
+    assert.ok(studio.record.failedCount >= 1);
+    assert.ok(studio.record.seen.includes(label(C)), "a deleted C later reads as deleted in Studio, never re-created");
+    const s = await runSyncStatus({ project: dir }, { send: studio.send, load });
+    assert.equal(s.matches_this_checkout, false);
+    assert.match(s.not_ready_because, /stopped part way \(deletes\)/);
+    assert.match(s.studio_holds.incomplete, /stopped part way/);
+    // The plugin: only the token holder ends the lock; the record goes in the call's step.
+    const apply = syncApplySource();
+    assert.match(apply, /if payload\.abort == true then\n\s+if not lock or lock\.token ~= payload\.token then\n\s+return \{ ok = true, released = false \}\n\s+end\n\s+syncLock = nil/);
+    assert.match(apply, /holds this Studio's sync lock .* for up to \{left\} more seconds/);
+  } finally {
+    await done();
+  }
+});
+
+test("an older plugin (no sync_proto in its scan) fails closed: sync and pull change nothing (K7)", async () => {
+  const { dir, load, done } = await repoFixture();
+  try {
+    const studio = fakeStudio();
+    studio.proto = null;
+    studio.script(A, "ModuleScript", "return 'studio'\n");
+    studio.script(B, "ModuleScript", "return 'b'\n");
+    const r = await runSync({ project: dir }, { send: studio.send, load, build: fakeBuild });
+    assert.equal(r.code, "PLUGIN_OUTDATED", JSON.stringify(r));
+    git(dir, "checkout", "-q", "-b", "studio");
+    const p = await runSyncPull({ project: dir }, { send: studio.send, load });
+    assert.equal(p.code, "PLUGIN_OUTDATED", JSON.stringify(p));
+    assert.deepEqual(studio.sent, ["sync_scan", "sync_scan"]);
+    assert.equal(await readFile(join(dir, "src/Shared/A.luau"), "utf8"), "return 'a'\n");
+    assert.ok(!existsSync(join(dir, MANIFEST)));
+    // The plugin answers with the contract this server checks.
+    const src = pluginSource();
+    assert.match(src, new RegExp(`local SYNC_PROTO = ${SYNC_PROTO}\\n`));
+    assert.equal((src.match(/sync_proto = SYNC_PROTO/g) ?? []).length, 2, "both sync_scan answers carry it");
+  } finally {
+    await done();
+  }
+});
+
+test("the trust walk: a merge whose second side merged other work since the pull is trusted when the merge is clean (K8)", async () => {
+  const lines = (edit = {}) => Array.from({ length: 9 }, (_, i) => edit[i + 1] ?? `line${i + 1}`).join("\n") + "\n";
+  const { dir, load, done } = await repoFixture({ "src/Shared/A.luau": lines(), "src/Shared/Lib/B.luau": "return 'b'\n" });
+  try {
+    const proj = { file: join(dir, "default.project.json"), dir };
+    const KA = `script:${label(A)}`;
+    const studio = fakeStudio();
+    studio.script(A, "ModuleScript", lines({ 2: "STUDIO2" }));
+    studio.script(B, "ModuleScript", "return 'b'\n");
+    const init = git(dir, "rev-parse", "HEAD");
+    git(dir, "checkout", "-q", "-b", "studio");
+    await runSyncPull({ project: dir }, { send: studio.send, load });
+    const pulled = commit(dir, "pull");
+
+    // (1) The studio branch merges main (which changed another hunk), then a feature merges studio.
+    git(dir, "checkout", "-q", "main");
+    await writeFile(join(dir, "src/Shared/A.luau"), lines({ 5: "MAIN5" }));
+    commit(dir, "main work");
+    git(dir, "checkout", "-q", "-b", "feature", "main");
+    await writeFile(join(dir, "src/Shared/A.luau"), lines({ 5: "MAIN5", 8: "FEATURE8" }));
+    commit(dir, "feature work");
+    git(dir, "checkout", "-q", "studio");
+    git(dir, "merge", "-q", "--no-edit", "main");
+    git(dir, "checkout", "-q", "feature");
+    git(dir, "merge", "-q", "--no-edit", "studio");
+    assert.equal(await readFile(join(dir, "src/Shared/A.luau"), "utf8"), lines({ 2: "STUDIO2", 5: "MAIN5", 8: "FEATURE8" }));
+    let base = await resolveBase(await gitRepo(dir), proj);
+    assert.deepEqual(base.untrusted, [], "studio merged main, feature merged studio");
+    let r = await runSync({ project: dir, dry_run: true }, { send: studio.send, load, build: fakeBuild });
+    assert.deepEqual([r.ok, r.would], [true, { set: [label(A)] }], JSON.stringify(r));
+
+    // (2) A trunk merges the pull, then a feature branched before that merges the trunk.
+    git(dir, "checkout", "-q", "-b", "trunk", init);
+    await writeFile(join(dir, "src/Shared/A.luau"), lines({ 5: "TRUNK5" }));
+    commit(dir, "trunk work");
+    git(dir, "checkout", "-q", "-b", "feature2", "trunk");
+    await writeFile(join(dir, "src/Shared/A.luau"), lines({ 5: "TRUNK5", 8: "FEATURE8" }));
+    commit(dir, "feature2 work");
+    git(dir, "checkout", "-q", "trunk");
+    git(dir, "merge", "-q", "--no-edit", pulled);
+    git(dir, "checkout", "-q", "feature2");
+    git(dir, "merge", "-q", "--no-edit", "trunk");
+    assert.equal(await readFile(join(dir, "src/Shared/A.luau"), "utf8"), lines({ 2: "STUDIO2", 5: "TRUNK5", 8: "FEATURE8" }));
+    base = await resolveBase(await gitRepo(dir), proj);
+    assert.deepEqual(base.untrusted, [], "trunk merged studio, feature merged trunk");
+    assert.equal(base.get(KA).hash, scriptHash("ModuleScript", lines({ 2: "STUDIO2" })));
+
+    // The second side resolved its own merge with ours (Studio's hunk dropped there): untrusted.
+    git(dir, "checkout", "-q", "-b", "trunk3", init);
+    await writeFile(join(dir, "src/Shared/A.luau"), lines({ 2: "TRUNK2" }));
+    commit(dir, "trunk3 work");
+    git(dir, "checkout", "-q", "-b", "feature3", "trunk3");
+    await writeFile(join(dir, "src/Shared/A.luau"), lines({ 2: "TRUNK2", 8: "FEATURE8" }));
+    commit(dir, "feature3 work");
+    git(dir, "checkout", "-q", "trunk3");
+    git(dir, "merge", "-q", "--no-edit", "-X", "ours", pulled);
+    git(dir, "checkout", "-q", "feature3");
+    git(dir, "merge", "-q", "--no-edit", "trunk3");
+    base = await resolveBase(await gitRepo(dir), proj);
+    assert.deepEqual(base.untrusted, [KA]);
+    r = await runSync({ project: dir, dry_run: true }, { send: studio.send, load, build: fakeBuild });
+    assert.deepEqual(r.conflicts?.map((c) => [c.path, c.kind]), [[label(A), "no_base"]]);
+  } finally {
+    await done();
+  }
+});
+
+test("the trust walk: a file git stores with other line ends (core.autocrlf) is trusted by its content (K8)", async () => {
+  const { dir, load, done } = await repoFixture({ "src/Shared/A.luau": "return 'a'\r\n", "src/Shared/Lib/B.luau": "return 'b'\r\n" });
+  try {
+    const proj = { file: join(dir, "default.project.json"), dir };
+    git(dir, "config", "core.autocrlf", "true"); // the index keeps the CRLF blobs committed before
+    const studio = fakeStudio();
+    studio.script(A, "ModuleScript", "return 'studio'\n");
+    studio.script(B, "ModuleScript", "return 'b'\n");
+    git(dir, "checkout", "-q", "-b", "studio");
+    await runSyncPull({ project: dir }, { send: studio.send, load });
+    assert.equal(await readFile(join(dir, "src/Shared/A.luau"), "utf8"), "return 'studio'\r\n", "the file keeps its line ends");
+    commit(dir, "pull");
+    const KA = `script:${label(A)}`;
+    const entry = JSON.parse(await readFile(join(dir, MANIFEST), "utf8"))[KA];
+    assert.notEqual(git(dir, "rev-parse", "HEAD:src/Shared/A.luau"), entry.blob, "git stored another blob than hash-object said");
+    const base = await resolveBase(await gitRepo(dir), proj);
+    assert.deepEqual(base.untrusted, []);
+    assert.equal(base.get(KA).hash, scriptHash("ModuleScript", "return 'studio'\n"));
+    // A hash that doesn't follow from the file is still untrusted.
+    const man = JSON.parse(await readFile(join(dir, MANIFEST), "utf8"));
+    man[KA] = { ...man[KA], hash: scriptHash("ModuleScript", "return 'edited by hand'\n") };
+    await writeFile(join(dir, MANIFEST), formatManifest(man));
+    commit(dir, "hand edit");
+    assert.deepEqual((await resolveBase(await gitRepo(dir), proj)).untrusted, [KA]);
+  } finally {
+    await done();
+  }
+});
+
+test("plugin: a meta value Studio won't take fails its op, and a re-point that doesn't take undoes the rebuild (K6, X9)", () => {
+  const apply = syncApplySource();
+  // Props: a throwing assignment, or a property Studio's instance lacks, is a failure, never written.
+  assert.match(apply, /local okSet, errSet = pcall\(function\(\)\n\s+\(target :: any\)\[prop\] = fileValue\n\s+end\)\n\s+if not okSet then\n\s+table\.insert\(unset, /);
+  assert.match(apply, /if not okNow then\n\s+table\.insert\(unset, /);
+  assert.match(apply, /if #unset > 0 then\n\s+fail\(names, "couldn't set " \.\. table\.concat\(unset, ", "\)\)\n\s+else\n\s+table\.insert\(metaValues, /);
+  // Re-points: checked against the property's class before any swap; one that doesn't take undoes it.
+  assert.match(apply, /if not syncRefFits\(from, ref\.property, to\) then/);
+  assert.match(apply, /local bad = repoint\(.*\)\n\s+if bad then[\s\S]*?current\.Parent = parent[\s\S]*?r\.built\.Parent = nil\n\s+error\(/);
+  assert.doesNotMatch(apply, /pcall\(function\(\)\n\s+\(from :: any\)\[r\.property\] = k\.to\n\s+end\)\n\s+local links/);
+  // Rebuilds re-read every script's editor text with nothing yielding before the swap (K3).
+  const pass = apply.indexOf("local outside = if #roots > 0 then syncOutsideRefs(roots) else {}");
+  const check = apply.indexOf("syncUnsavedScript(current)");
+  assert.ok(check > pass && check < apply.indexOf("r.built.Parent = parent"), "the editor text is read after every yield");
 });
