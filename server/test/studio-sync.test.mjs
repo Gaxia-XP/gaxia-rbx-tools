@@ -2211,6 +2211,44 @@ test("pull runs on the studio branch, or on the branch the caller names; elsewhe
   }
 });
 
+test("a first pull runs only at the commit Studio holds: from a later one it would revert that commit's work (K2)", async () => {
+  const { dir, load, done } = await repoFixture();
+  try {
+    const synced = git(dir, "rev-parse", "--short", "HEAD");
+    const studio = fakeStudio();
+    studio.script(A, "ModuleScript", "return 'a'\n");
+    studio.script(B, "ModuleScript", "return 'b'\n");
+    studio.record = { v: 2, checkout: dir, branch: "main", commit: synced };
+    // main moves on without a sync: Studio has neither edit.
+    await writeFile(join(dir, "src/Shared/A.luau"), "return 'main work'\n");
+    await writeFile(join(dir, "src/Shared/New.luau"), "return 'new on main'\n");
+    commit(dir, "main work not in Studio yet");
+    git(dir, "branch", "feature");
+    git(dir, "checkout", "-q", "-b", "studio");
+    const r = await runSyncPull({ project: dir }, { send: studio.send, load });
+    assert.equal(r.code, "SYNC_PULL_BASE", JSON.stringify(r));
+    assert.equal(r.studio_commit, synced);
+    assert.ok(r.error.includes(`git worktree add -b studio ../<game>-studio ${synced}`), r.error);
+    assert.equal(await readFile(join(dir, "src/Shared/A.luau"), "utf8"), "return 'main work'\n");
+    assert.ok(existsSync(join(dir, "src/Shared/New.luau")) && !existsSync(join(dir, MANIFEST)), "nothing was written");
+    const dry = await runSyncPull({ project: dir, dry_run: true }, { send: studio.send, load });
+    assert.equal(dry.refused?.code, "SYNC_PULL_BASE", JSON.stringify(dry));
+    // The studio branch made from the commit Studio holds: the pull finds nothing to revert, and
+    // merging it into the feature keeps main's work.
+    git(dir, "checkout", "-q", "-B", "studio", synced);
+    const ok = await runSyncPull({ project: dir }, { send: studio.send, load });
+    assert.equal(ok.ok, true, JSON.stringify(ok));
+    assert.ok(!ok.deleted && !ok.written, JSON.stringify(ok));
+    commit(dir, "pull from studio");
+    git(dir, "checkout", "-q", "feature");
+    git(dir, "merge", "-q", "--no-edit", "studio");
+    assert.equal(await readFile(join(dir, "src/Shared/A.luau"), "utf8"), "return 'main work'\n");
+    assert.ok(existsSync(join(dir, "src/Shared/New.luau")));
+  } finally {
+    await done();
+  }
+});
+
 test("a Studio script or base model where the checkout maps a plain folder is reported (class_differs), never a match (K4)", async () => {
   const LIB = SH("Lib");
   const { dir, load, done } = await repoFixture();

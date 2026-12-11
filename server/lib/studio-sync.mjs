@@ -51,7 +51,7 @@ const READ_SCRIPTS_PER_CALL = 40; // sync_read: script sources per call
 const DIRTY_LISTED = 20;
 // The branch sync_pull writes on (the studio-branch workflow), and the one-time setup of its worktree.
 const STUDIO_BRANCH = "studio";
-const STUDIO_SETUP = `once: git worktree add -b ${STUDIO_BRANCH} ../<game>-studio <default branch>`;
+const STUDIO_SETUP = `once: git worktree add -b ${STUDIO_BRANCH} ../<game>-studio <the commit sync_status says Studio holds>`;
 // The sync contract the plugin's sync_scan must answer with (sync_proto): an older plugin
 // answers without it, and a sync planned on its answer would be wrong.
 export const SYNC_PROTO = 2;
@@ -1530,6 +1530,23 @@ export async function runSyncPull(a, { send, load = loadMap }) {
   const scan = await send("sync_scan", scanPayload(map, metas, baseModels), 60_000);
   if (!scan || scan.error) return { ok: false, step: "scan", ...scan };
   if (protoMismatch(scan)) return protoMismatch(scan);
+  // A first pull's base is the commit Studio holds: from any other commit it reverts that commit's
+  // later edits and deletes its new files, and merging the studio branch carries the loss on.
+  const held = firstPull ? scan.record?.commit : null;
+  let baseError = null;
+  if (held) {
+    const [want, at] = await Promise.all([run("git", ["rev-parse", "--verify", "--quiet", `${held}^{commit}`], proj.dir, 15_000), run("git", ["rev-parse", "HEAD"], proj.dir, 15_000)]);
+    if (!want.ok || !at.ok || want.stdout.trim() !== at.stdout.trim()) {
+      baseError = {
+        ok: false,
+        code: "SYNC_PULL_BASE",
+        error: `Studio holds commit ${held}${scan.record.branch ? ` (from ${scan.record.branch})` : ""}, but ${git.checkout} is at ${git.commit ?? "no commit"}. Nothing was written. A first pull mirrors Studio into the files, so from another commit it reverts that commit's later edits and deletes its new files, and \`git merge ${STUDIO_BRANCH}\` carries the loss on. Make the studio branch from the commit Studio holds (once: git worktree add -b ${STUDIO_BRANCH} ../<game>-studio ${held}; if branch ${STUDIO_BRANCH} has no pull yet, recreate it there) and pull there.`,
+        studio_commit: held,
+        head: git.commit,
+      };
+      if (a.dry_run !== true) return baseError;
+    }
+  }
   const T = readScan(scan);
   const built = scan.record?.built ?? {};
 
@@ -1756,6 +1773,7 @@ export async function runSyncPull(a, { send, load = loadMap }) {
   if (a.dry_run === true) {
     return {
       ok: true, dry_run: true, ...checkout, ...(firstPull ? { first_pull: true } : {}),
+      ...(baseError ? { refused: { code: baseError.code, error: baseError.error } } : {}),
       ...nonEmpty("would_write", reads.map((r) => relPath(r.file))),
       ...nonEmpty("would_delete", deletes.map(relPath)),
       ...nonEmpty("not_pulled", notPulled),
