@@ -189,7 +189,7 @@ export const chunks = {
   clientrun: () => [
     read(join(here, "client-run.mocks.luau")),
     ...["playTestsStartedHere", "TEST_SCRIPT_NAME", "CLIENT_PREFIX", "CHAN_PREFIX", "clearRunLeftovers"].map(grab), // shared helpers
-    ...["callWithTimeout", "countedTest"].map(grab),
+    ...["callWithTimeout", "countedTest", "testDevice"].map(grab),
     // the pre-playtest snapshot the handlers take first is tested in the checkpoint chunk
     "local function prePlaytestCheckpoint(): (any) -> any return function(r: any): any return r end end",
     handler("start_stop_play"),

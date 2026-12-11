@@ -627,6 +627,56 @@ do
     check("start that fails: not counted", playTestsStartedHere == 0, playTestsStartedHere)
 end
 
+-- ── `device`: set before the test, put back when it ends (set_device itself needs Studio) ──
+
+do
+    local calls: { any } = {}
+    handlers.set_device = function(p: any): any
+        table.insert(calls, { device = p.device, orientation = p.orientation })
+        if p.device == "nokia" then
+            return { error = "no device" }
+        end
+        return { ok = true, device = p.device, previous = { device = "average_windows", orientation = "landscape" } }
+    end
+    -- playtest start: the device is back only once the test ends
+    local blocked: thread? = nil
+    studio.play = function(): any
+        blocked = coroutine.running()
+        return coroutine.yield()
+    end
+    local started = handlers.start_stop_play({ mode = "start_play", device = "phone", orientation = "portrait" })
+    check("start with device: set first", #calls == 1 and calls[1].device == "phone" and calls[1].orientation == "portrait")
+    check("start with device: reported without `previous`", started.device ~= nil and started.device.device == "phone" and started.device.previous == nil)
+    if blocked then
+        coroutine.resume(blocked, {})
+    end
+    check("start with device: put back when the test ends", #calls == 2 and calls[2].device == "average_windows" and calls[2].orientation == "landscape")
+    -- an unknown device: refused, no test
+    local plays = studio.plays
+    local bad = handlers.start_stop_play({ mode = "start_play", device = "nokia" })
+    check("start with an unknown device: refused before play", bad.error == "no device" and studio.plays == plays)
+    -- no device: set_device is never called
+    table.clear(calls)
+    studio.play = function(): any
+        return {}
+    end
+    handlers.start_stop_play({ mode = "start_play" })
+    check("start without device: the Simulator is left alone", #calls == 0)
+    -- playtest run: set, the run, put back, and the result says which
+    studio.play = function(): any
+        check("run with device: set before the test", #calls == 1 and calls[1].device == "phone")
+        return { success = true, value = "1" }
+    end
+    local r = handlers.run_script_in_play_mode({ code = "return 1", device = "phone" })
+    check("run with device: put back after", #calls == 2 and calls[2].device == "average_windows")
+    check("run with device: the result names it", r.success == true and r.device ~= nil and r.device.device == "phone" and r.device.previous == nil)
+    table.clear(calls)
+    plays = studio.plays
+    local refused = handlers.run_script_in_play_mode({ code = "return 1", device = "nokia" })
+    check("run with an unknown device: refused, nothing left behind", refused.error == "no device" and studio.plays == plays and #place.sss:GetChildren() == 0)
+    handlers.set_device = nil
+end
+
 -- ── route_walk (playtest walk): the package, its cleanup, the handler's refusals and its answer ──
 
 do
