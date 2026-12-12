@@ -163,7 +163,7 @@ Every tool takes an `action`. A call that's missing a parameter is refused befor
 | `audio` | `preview` · `create` · `inspect` · `stop` |
 | `asset` | `search` · `info` · `insert` · `scan` · `kit_audit` · `upload` · `import` |
 | `mesh` | `create` · `edit` · `info` · `restore` · `publish` |
-| `playtest` | `start` · `stop` · `run` · `console` · `input` · `player` · `move` · `walk` · `npc` · `give_tool` · `fire_remote` · `profile` |
+| `playtest` | `start` · `stop` · `run` · `console` · `input` · `player` · `move` · `walk` · `npc` · `give_tool` · `fire_remote` · `profile` · `debug` |
 | `view` | `screenshot` · `diff` · `camera` · `select` · `highlight` · `marker` · `clear` |
 | `design` | `fetch` · `generate` · `sketch` · `list` · `show` |
 | `monetize` | `list` · `create` · `update` · `check` · `settings` |

@@ -4,64 +4,54 @@ Load when reading the code and the console can't explain a bug (timing, state th
 
 Try the cheap things first: `playtest console channels=["Error","Warning"]` (errors carry a stack trace), then a `playtest run` that returns the values you suspect. Use the debugger below only when those don't answer it.
 
-## 1. Where these APIs run
+## 1. `playtest debug`: stop, read, resume
 
-- `ScriptDebuggerService` and `HeapProfilerService` need plugin security. `script run` has it (Edit mode). `playtest run` `code` and `client_code` run as ordinary game scripts, so those calls fail there: probe once with `pcall` and report the error instead of working around it.
-- Breakpoints set from `script run` in Edit are copied into the play server and client when a test starts. That is how a logpoint reaches a `playtest run`.
-- Everything below applies to any user's Studio: never start Play while the user plays, and ask before anything that freezes their session (a pausing breakpoint).
+`playtest debug` is a `playtest run` (same `code`, `client_code`, `timeout`, `mode`) whose play test stops where you say, records what the code sees there, and lets the game go on by itself. Nobody has to press Resume: the play copies of the plugin handle every stop and continue, so the test is never left frozen.
 
-## 2. Logpoints: log without pausing
-
-A logpoint is a breakpoint with `LogMessage` set and `ContinueExecution = true`. It prints when the line runs and never stops the game.
-
-```luau
--- script run (Edit): log two locals every time line 42 of ShopService runs.
-const ScriptDebuggerService = game:GetService("ScriptDebuggerService")
-const ServerScriptService = game:GetService("ServerScriptService")
-
-const LINE = 42
-const target = ServerScriptService:WaitForChild("ShopService") :: Script
-
-ScriptDebuggerService:ClearBreakpoints() -- leftovers from earlier sessions would fire too
-const placed = ScriptDebuggerService:AddBreakpoint(target, {
-	Line = LINE,
-	LogMessage = "'coins', coins, 'price', price",
-	ContinueExecution = true,
-})
-return placed -- { Verified, Line, Message }: Verified false means the line holds no code
+```
+playtest debug
+  breakpoints = [{ path = "ServerScriptService.Shop", line = 42, condition = "price > 0" }]
+  watch = ["coins * 2", "player.Name"]
+  steps = 3        -- lines stepped over after each stop (0-20)
+  max_hits = 2     -- stops recorded, server and client together (1-10); later ones just continue
+  depth = 1        -- table levels opened in locals (0-2)
+  break_on = "unhandled_error"   -- or "error": also stop where an error is thrown
+  code = "..."     -- drives the action; without it the run waits for max_hits or timeout
 ```
 
-Then reproduce with `playtest run` (its `code` drives the action), read the lines from the result's `logs` or `playtest console pattern="coins"`, and clean up (§4).
+The result has run's fields plus `debug`:
+- `breakpoints`: each with `side` and `verified`; `verified: false` + `message` means the line holds no code or the script wasn't found there.
+- `hits`: in order, each `{side, reason (Breakpoint | Exception), script, line, function, locals, watch, stack, steps, error?}`; `at` is seconds after the first hit. `steps` lists `{line, function, locals}` per line stepped.
+- `more_hits_ignored`, `handler_error`, and a `note` when nothing was armed or hit.
 
-Facts:
+Breakpoints on a `StarterPlayerScripts`, `StarterCharacterScripts` or `StarterGui` script land on the copy the player runs (the template never runs). The client's debugger accepts them about 2 s after the player's scripts arrive, so `client_code` that should hit one waits a few seconds first. Lines that run as the server or client starts are missed: put the breakpoint where `code` (or the game loop) reaches it later.
+
+A breakpoint with `log` is a logpoint: its comma-separated Luau expressions (`"'coins', coins"`, quote literal text) are printed in `logs` each time the line runs, and it never stops. With logpoints only, the result says so in `note`.
+
+**Reading locals (Luau optimises Studio's game scripts):**
+- A small `local function` is often inlined into its caller. A stop inside it shows the caller's frame and locals (`function: ""`, no parameters) and `watch` on its locals reads `*** Value not found ***`. Put the breakpoint in a function that isn't inlined (`function M.buy`, a method), or read the values one level up.
+- A local that is never read is compiled away: it doesn't appear.
+- A local whose line hasn't run yet can show a leftover value from an earlier register (`left = {item = "Sword"}` one line before `local left = coins`). Trust values from lines that already ran: the next step shows the real one.
+- An Instance shows as its name and a few properties; it isn't opened.
+
+Use it when the console and a `playtest run` return value can't explain a bug: timing, state that changes fast, a value inside a running function, or the locals at an error. Try `playtest console channels=["Error","Warning"]` (errors carry a stack trace) and a `playtest run` that returns the suspect values first.
+
+## 2. The ScriptDebuggerService API underneath
+
+`playtest debug` covers almost every need; this is for the rest, from `script run` (Edit mode, plugin security).
+- `ScriptDebuggerService` and `HeapProfilerService` need plugin security. `script run` has it (Edit mode). `playtest run` `code` and `client_code` run as ordinary game scripts, so those calls fail there.
 - `AddBreakpoint(script, { Line, Enabled?, Condition?, LogMessage?, ContinueExecution? })` returns `{ Verified, Line, Message? }`. A second breakpoint on the same script and line replaces the first.
-- `LogMessage` is a comma-separated list of Luau expressions, evaluated in the scope of that line and printed with spaces between them. Quote literal text (`'count is', count`).
 - `LogMessage` and `ContinueExecution` are independent: message + continue = logpoint; message alone = logs and pauses; continue alone = does nothing; neither = a plain pausing breakpoint.
-- `Condition` is a Luau expression that must be truthy for the breakpoint to stop. Whether it also filters a logpoint's message wasn't checked here: try it once and look at the output.
-- `RemoveBreakpoint(script, line)` returns false when nothing was there. `ClearBreakpoints()` removes all of them, never errors. There is no `GetBreakpoints` (checked 2026-10-17).
-- A breakpoint set in Edit sits on that script instance only (not its clones) and is copied into the play copies when a test starts. One set during Play spreads to clones of the script and to the matching script on the other side (server or client).
-- Don't put breakpoints on lines that run the moment the server starts: they can hit before the game has finished loading.
+- `RemoveBreakpoint(script, line)` returns false when nothing was there. `ClearBreakpoints()` removes all of them, the user's too, never errors. There is no `GetBreakpoints`.
+- A breakpoint set in Edit sits on that script instance only and is copied into the play copies when a test starts. One set during Play spreads to clones of the script.
+- `OnStopped` is one per DataModel and isn't copied from Edit into a test, so a pausing breakpoint set from Edit freezes the test with no handler: the user has to press Resume. That is why `playtest debug` sets its breakpoints from inside the test, after its handler. Never set a pausing breakpoint from `script run`.
+- In the handler, the stop after a step reports `Reason = Breakpoint`, not `Step` (checked 2026-12-12). `GetThreads`, `GetStackTrace(threadId)` (innermost frame first), `GetRootVariables(frameId)`, `GetVariables(ref)` and `Evaluate(expression, frameId)` work only while stopped; `Resumed` invalidates every frame id and variable reference. While stopped: no Instance writes, no yields.
+- `SetExceptionBreakMode(Enum.DebugBreakModeType.Never | Always | Unhandled)` applies to every DataModel.
 - Behaviour with Parallel Luau (Actors) is undefined.
 
-## 3. Pausing breakpoints and stepping (rarely)
+## 3. Cleanup
 
-A pausing breakpoint freezes the play session until a handler resumes it. It needs a handler in each play DataModel, which `script run` in Edit can't reach, so treat this as a last resort and ask the user first.
-
-- `ScriptDebuggerService.OnStopped = function(info)` handles a stop. There is one per DataModel; setting it in Edit does nothing for the play copies.
-- `info` is `{ Reason, ThreadIds, ExceptionText? }`; `Reason` is a `ScriptStoppedReason`: `Breakpoint`, `Exception`, `Pause`, `Step`, `Entry`.
-- The handler returns `Enum.DebuggerResumeType.Resume`, `StepOver`, `StepInto` or `StepOut`; the step ones need the thread id as a second return value. A handler that errors or returns nothing resumes.
-- Setting `OnStopped` while that DataModel is already stopped, when it was nil before, runs the handler at once.
-- While stopped: read only. No property writes, no yields, no errors, no second break.
-- Inspection works only while stopped at a breakpoint or an exception (not after `Pause()`); otherwise it returns empty results:
-  - `GetThreads()` → `{ Id, Name }` per paused thread;
-  - `GetStackTrace(threadId, startFrame?)` → `{ Frames = { Id, Name, ScriptPath, Line }, TotalFrames? }`, innermost first;
-  - `GetRootVariables(frameId)` and `GetVariables(variablesReference)` → `{ Name, Value, Type, Scope, VariablesReference }`; a reference above 0 has children;
-  - `Evaluate(expression, frameId?)` → `{ Result, Type, VariablesReference }`.
-- The `Resumed` event (thread ids) invalidates every frame id and variable reference from that stop.
-- `Pause()` asks for a stop at the next safe point during a test; it does nothing when already stopped.
-- `SetExceptionBreakMode(Enum.DebugBreakModeType.Never | Always | Unhandled)` applies to every DataModel. For "where does this error come from", the console's stack trace is usually enough; break on exceptions only to read the locals at the error.
-
-## 4. Cleanup (every time)
+`playtest debug` removes its breakpoints and turns exception breaks off when the test ends; nothing to do. After `script run` debugger work, or temporary prints:
 
 ```luau
 -- script run (Edit): leave no debugger state behind.
@@ -71,12 +61,10 @@ ScriptDebuggerService:SetExceptionBreakMode(Enum.DebugBreakModeType.Never)
 return "breakpoints cleared, exception breaks off"
 ```
 
-1. Breakpoints cleared before you start and after you finish: they carry into the user's own Play otherwise.
-2. Exception break mode back to `Never`.
-3. Temporary `print` / `warn` lines and `debug.profilebegin` scopes you added are removed (`script revert` to the hash you read, or `script edit`).
-4. Your report says what you added and that it is gone.
+1. Temporary `print` / `warn` lines and `debug.profilebegin` scopes you added are removed (`script revert` to the hash you read, or `script edit`).
+2. Your report says what you added and that it is gone.
 
-## 5. Memory growth
+## 4. Memory growth
 
 **Find which kind first.** A leak is memory that keeps rising while the game repeats something that should leave no trace (a round, a respawn, opening and closing a menu).
 - `playtest profile duration=…` gives FPS and memory over a stretch of play: compare the start and end of a long idle or a repeated action.

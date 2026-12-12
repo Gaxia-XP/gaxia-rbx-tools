@@ -133,6 +133,7 @@ const CASES = {
     give_tool: [{ tool: "ServerStorage.Sword" }, "plugin:give_tool"],
     fire_remote: [{ remote: "ReplicatedStorage.Ping" }, "plugin:fire_remote"],
     profile: [{}, "plugin:profile_play_mode"],
+    debug: [{ breakpoints: [{ path: "ServerScriptService.Shop", line: 12 }] }, "plugin:run_script_in_play_mode"],
   },
   view: {
     screenshot: [{}, "local:screenshot"],
@@ -272,6 +273,13 @@ test("incomplete calls fail fast with the missing parameter", () => {
     ["playtest", { action: "run" }, /playtest run: missing `code` \(or `client_code`\)/],
     ["playtest", { action: "run", code: "  ", client_code: "" }, /missing `code` \(or `client_code`\)/],
     ["playtest", { action: "run", client_code: "return 1", mode: "run_server" }, /client_code needs a player, so mode start_play/],
+    ["playtest", { action: "debug" }, /playtest debug: missing `breakpoints` \[\{path, line\}\] or `break_on`/],
+    ["playtest", { action: "debug", breakpoints: [] }, /missing `breakpoints`/],
+    ["playtest", { action: "debug", breakpoints: [{ path: "ServerScriptService.Shop" }] }, /breakpoints\[0\] needs `path` \(a script\) and `line`/],
+    ["playtest", { action: "debug", breakpoints: [{ path: "S", line: 0 }] }, /breakpoints\[0\] needs/],
+    ["playtest", { action: "debug", breakpoints: [{ path: "S", line: 1.5 }] }, /breakpoints\[0\] needs/],
+    ["playtest", { action: "debug", breakpoints: Array.from({ length: 21 }, () => ({ path: "S", line: 1 })) }, /at most 20 breakpoints/],
+    ["playtest", { action: "debug", break_on: "error", client_code: "return 1", mode: "run_server" }, /playtest debug: client_code needs a player/],
     ["uikit", { action: "build" }, /missing `spec`/],
     ["uikit", { action: "build", spec: "{not json" }, /spec must be a component or a list of them/],
     ["uikit", { action: "retheme", path: "StarterGui.Shop" }, /`path` and `theme`/],
@@ -502,6 +510,34 @@ test("approve refuses names that are not capabilities", () => {
   for (const approve of ["network", "teleport", "receipt_owner", "Remote_Code", 1, { remote_code: true }, [["remote_code"]]]) {
     assert.equal(translate("script", { action: "run", code: "return 1", approve }).kind, "error", JSON.stringify(approve));
   }
+});
+
+test("playtest debug: a run with the debugger's settings, clamped; break_on alone is enough", () => {
+  assert.deepEqual(translate("playtest", { action: "debug", breakpoints: [{ path: "ServerScriptService.Shop", line: 12 }] }).payload,
+    { timeout: 30, mode: "start_play", debug: { breakpoints: [{ path: "ServerScriptService.Shop", line: 12 }], steps: 0, max_hits: 1, depth: 1 } },
+    "no code: the plugin waits for the hits");
+  assert.deepEqual(translate("playtest", {
+    action: "debug", code: "game.Players:GetPlayers()", timeout: 20, client_code: "return 2",
+    breakpoints: [{ path: "S", line: 3, condition: "coins > 5", log: "  " }, { path: "R", line: 9, log: "'a', a" }],
+    watch: ["coins", "", "player.Name"], steps: 50, max_hits: 0, depth: 9, break_on: "unhandled_error",
+  }).payload, {
+    code: "game.Players:GetPlayers()", timeout: 20, mode: "start_play", client_code: "return 2", client_timeout: 15,
+    debug: {
+      breakpoints: [{ path: "S", line: 3, condition: "coins > 5" }, { path: "R", line: 9, log: "'a', a" }],
+      watch: ["coins", "player.Name"], steps: 20, max_hits: 1, depth: 2, break_on: "unhandled_error",
+    },
+  });
+  assert.deepEqual(translate("playtest", { action: "debug", break_on: "error" }).payload.debug, { breakpoints: [], steps: 0, max_hits: 1, depth: 1, break_on: "error" });
+  // every argument the debug translator reads is declared
+  const declared = TOOLS.find((t) => t.name === "playtest").inputSchema.properties;
+  const read = new Set();
+  translate("playtest", new Proxy({ action: "debug", code: "return 1", client_code: "return 2", breakpoints: [{ path: "S", line: 1 }], watch: ["x"] }, {
+    get(t, k) {
+      if (typeof k === "string") read.add(k);
+      return t[k];
+    },
+  }));
+  for (const k of read) assert.ok(Object.hasOwn(declared, k), `playtest debug reads undeclared \`${k}\``);
 });
 
 test("playtest run: client_code and client_timeout_s reach the plugin; a server-only run is unchanged", () => {

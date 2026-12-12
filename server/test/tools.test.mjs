@@ -94,8 +94,9 @@ test("monetize declares every argument its translator reads", () => {
 test("tool descriptions stay within a sane size budget", () => {
   // 63,000 until 2026-10-04; build lint added about 750 characters, uikit about 2,100.
   // 2026-10-06: descriptions shrunk from 65,964 to ~54,500 so new actions fit (cap kept).
+  // 2026-12-12: 67,000 for playtest debug (about 1,000 characters; main stood at 65,929).
   const total = JSON.stringify(TOOLS).length;
-  assert.ok(total < 66_000, `tool schemas are ${total} chars`);
+  assert.ok(total < 67_000, `tool schemas are ${total} chars`);
   for (const t of TOOLS) assert.ok(t.description.length < 4000, `${t.name} description is ${t.description.length} chars`);
 });
 

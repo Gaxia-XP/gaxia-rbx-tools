@@ -2,7 +2,7 @@
 
 Load when there is a real complaint about frame rate ("stutters at X", "lag on phone", spikes when something spawns), or to measure hot code before and after an optimization. Don't profile by habit.
 
-First rule out the network: a hitch can be latency, not frame time (`studio-tools/references/network-simulator.md`, and check its six settings are 0 before calling a profile clean). For memory growth use `debugging.md` §5; for draw calls and triangles, `building/references/scene-health.md`.
+First rule out the network: a hitch can be latency, not frame time (`studio-tools/references/network-simulator.md`, and check its six settings are 0 before calling a profile clean). For memory growth use `debugging.md` §4; for draw calls and triangles, `building/references/scene-health.md`.
 
 ## 1. Cheapest first
 

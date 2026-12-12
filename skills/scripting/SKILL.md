@@ -24,7 +24,7 @@ Code is done when it runs where it should, trusts nothing from the client, follo
 | `live-config-and-analytics.md` | values that change without a restart, A/B tests, adding or auditing analytics |
 | `permissions-and-open-cloud.md` | before an upload, publish, product change, DataStore, MemoryStore or HTTP call; on any 401, 403, scope or capability error |
 | `unit-tests.md` | unit tests asked for, or pure logic changed (economy math, curves, drop tables, validation) |
-| `debugging.md` | the code and console can't explain a bug (timing, fast-changing state), or memory grows over a long session |
+| `debugging.md` | the code and console can't explain a bug (timing, fast-changing state, locals at an error: `playtest debug`), or memory grows over a long session |
 | `profiling.md` | a real frame-rate complaint, or hot code to measure before and after an optimization |
 | `engine-docs.md` | you need an exact API name, signature or limit, or Studio says "not a valid member" |
 

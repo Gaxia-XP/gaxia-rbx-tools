@@ -29,7 +29,7 @@ Each tool is one discipline; `action` picks the operation. A call missing a para
 | `audio` | `preview`, `create`, `inspect`, `stop` |
 | `asset` | `search` (the Creator Store), `info`, `insert`, `scan`, `kit_audit`, `upload`, `import` |
 | `mesh` | `create`, `edit`, `info`, `restore`, `publish` (EditableMesh modeling, §11) |
-| `playtest` | `start`, `stop`, `run`, `console`, `input`, `player`, `move`, `walk`, `npc`, `give_tool`, `fire_remote`, `profile` |
+| `playtest` | `start`, `stop`, `run`, `console`, `input`, `player`, `move`, `walk`, `npc`, `give_tool`, `fire_remote`, `profile`, `debug` |
 | `view` | `screenshot`, `diff`, `camera`, `select`, `highlight`, `marker`, `clear` |
 | `design` (local) | `fetch`, `generate`, `sketch`, `list`, `show` |
 | `monetize` (Open Cloud) | `list`, `create`, `update`, `check`, `settings` (products, passes, server size, §12) |
@@ -128,6 +128,7 @@ Every write is one undo step, except `asset insert`: two (the insert, then the v
 - Build and edit only while no test runs. A running test doesn't see later edits, and everything it creates is discarded.
 - `playtest run` is a whole test in one call: starts Play, runs `code` as a server function body, stops, returns `{success, value, error, logs, errors}`. Players join after the start: `local p = Players:GetPlayers()[1] or Players.PlayerAdded:Wait()`. Set `timeout` to what the test needs; Studio answers nothing else meanwhile. It refuses while another test runs: `playtest stop` first.
 - `playtest run` `client_code` (`start_play` only) also runs a LocalScript function body on the player's client once the character exists, at the same time as `code` and the game's own client scripts: wait for what it reads (`WaitForChild`, an attribute, `task.wait`), or it may see the value from before they set it. It returns `client: {ok, value, error, logs}`; `success` stays the server part's. `client_timeout_s` (default 15) counts from the start; the injected objects (`__MCP_Client_*`, `__MCP_Chan_*`) are removed before and after each run.
+- `playtest debug` is a `playtest run` (same `code`, `client_code`, `timeout`, `mode`) that stops at `breakpoints` [{path, line, condition?, log?}] or at errors (`break_on`), records the stack, locals and `watch` values there, steps `steps` lines on, and resumes by itself: the test is never left frozen. It returns run's fields plus `debug` {breakpoints (`verified` or why not), hits, note}. Without `code` it waits until `max_hits` stops or `timeout`. How to read the locals (inlined functions, dropped locals, stale values) and when to use it: `scripting/references/debugging.md`.
 - `playtest start` returns at once; the character appears 1–3 s later. Send `playtest stop` exactly once. A stop sent with nothing playing ends the **next** test early.
 - With other sessions in the Studio, only the session that started a test can stop it, start another, or `move`, `give_tool`, `fire_remote` and `console clear:true` in it (`PLAYTEST_OWNED`). Start one only when `studio who` shows no `play`.
 - `playtest walk` is the opposite: call it in Edit mode. It starts its own Run session with an R15 NPC and errors while a test is running.

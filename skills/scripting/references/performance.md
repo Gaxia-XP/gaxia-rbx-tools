@@ -312,7 +312,7 @@ end)
 
 > Adapted from [roblox-dev](https://github.com/ivar-anon/roblox-dev) by ivar-anon (MIT); see THIRD_PARTY_NOTICES.md. This section only: the rest of this file is ours.
 
-Most lag is one of four things: leaked connections, garbage made every frame, unbatched network traffic, or too many instances each doing a little. Find which one (`profiling.md`, `debugging.md` §5) before optimizing.
+Most lag is one of four things: leaked connections, garbage made every frame, unbatched network traffic, or too many instances each doing a little. Find which one (`profiling.md`, `debugging.md` §4) before optimizing.
 
 ### Connections that outlive their owner
 

@@ -789,6 +789,11 @@ export function playRunEnvelope(r) {
     const lines = r.logs.map((e) => (isObj(e) && given(e.message) ? e.message : ""));
     lures.push(...outputLures(lines, (i) => ({ field: `logs[${i}].message` })));
   }
+  // playtest debug: the game's own values at each stop
+  if (isObj(r.debug) && Array.isArray(r.debug.hits)) {
+    const budget = { n: 200 };
+    r.debug.hits.forEach((h, i) => lures.push(...valueLures(h, `debug.hits[${i}]`, 0, budget)));
+  }
   return envelope(r, false, unique(lures));
 }
 
