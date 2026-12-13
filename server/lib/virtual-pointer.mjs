@@ -69,7 +69,7 @@ const pointerSource = String.raw`local GaxiaVirtualInput = (function()
    assert(not ancestor:IsA("GuiObject") or ancestor.Visible,"Button is hidden")
    ancestor=ancestor.Parent
   end
-  assert(ancestor and ancestor.Enabled and button.AbsoluteSize.Magnitude>0,"Button has no visible layout")
+  assert(ancestor and ancestor.Enabled and button.AbsoluteSize.X>0 and button.AbsoluteSize.Y>0,"Button has no visible layout")
   return button.AbsolutePosition+button.AbsoluteSize/2+inset:GetGuiInset()
  end
  local mousePoint
