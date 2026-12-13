@@ -606,7 +606,7 @@ const PLAYTEST = {
     "• input: real OS keyboard/mouse (Windows), max 120 s. x/y are screen pixels, not screenshot pixels (use view's scale).\n" +
     "• player: live state of `player`: health, walk speed, position, velocity, leaderstats.\n" +
     "• move: Humanoid:Move the player (or `npc`) in world `direction`.\n" +
-    "• walk: follow a route with the player's character. Call it in Edit mode (errors during a test): in its own Play test it plans `start` (default: where the game spawns it) → `goal` on `course` as explore route does, then drives the character (walk, step, drop, jump) within `timeout`. Returns `reached`, `summary`, each move's result, a failed move's spot. It climbs upright trusses and swims Terrain water; with the goal out of reach it presses the course's ProximityPrompts and rides its moving platforms (flat-topped blocks; nearest first, 6 tries at most), plans again after each, and lists them in `tried`; no conveyors, spinners or jump pads yet: `engine: \"npc\"` runs the old PathfindingService NPC walk.\n" +
+    "• walk: Edit mode only. In its own Play test, plan start (default spawn) → goal on course and drive the player's character within timeout. Returns reached, summary and per-move results including failure position. Supports trusses and Terrain water. If blocked, it uses nearby prompts and rides its moving platforms (flat tops, up to 6 attempts) (see tried). No conveyors, spinners or jump pads. engine=npc uses the legacy NPC pathfinder.\n" +
     "• npc: spawn a character (`user_id` avatar) at `position`.\n" +
     "• give_tool: copy the Tool at `tool` into the player's `destination`.\n" +
     "• fire_remote: fire `remote` with `args`, server → client (or a BindableEvent); it can't imitate a client's FireServer.\n" +
@@ -620,6 +620,7 @@ const PLAYTEST = {
       mode: { type: "string", enum: ["start_play", "run_server"], description: "start/run: play (client+server, default) or server only." },
       code: str("run: Luau server function body; `return x` → value."),
       client_code: str("run: LocalScript function body, run once at spawn alongside `code` and the game's scripts: wait for what it reads."),
+      virtual_pointer: bool("run client_code: GaxiaVirtualInput.click(button,{moveTime,leadTime,lingerTime}) animates native input (seconds). addKey/keyDown(key,label?) and keyUp(key) show keycaps. Held keys auto-release."),
       client_timeout_s: num("run: max seconds from the start for client_code's report (default 15)."),
       timeout: num("run/walk: max seconds (default 30; walk 60, at most 300)."),
       lines: num("console: entries (default 30)."),
