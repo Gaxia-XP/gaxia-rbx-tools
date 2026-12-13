@@ -620,6 +620,7 @@ const PLAYTEST = {
       mode: { type: "string", enum: ["start_play", "run_server"], description: "start/run: play (client+server, default) or server only." },
       code: str("run: Luau server function body; `return x` → value."),
       client_code: str("run: LocalScript function body, run once at spawn alongside `code` and the game's scripts: wait for what it reads."),
+      virtual_pointer: bool("run: opt in to GaxiaVirtualInput.click(button, options) in client_code. Uses Roblox VirtualInput with a curved arrow, trail and pulse. Options moveTime, leadTime and lingerTime are seconds. GaxiaVirtualInput.addKey(key,label?), keyDown(key,label?) and keyUp(key) display arbitrary Roblox KeyCodes and send native keyboard input. Keys are released at client completion. No OS input."),
       client_timeout_s: num("run: max seconds from the start for client_code's report (default 15)."),
       timeout: num("run/walk: max seconds (default 30; walk 60, at most 300)."),
       lines: num("console: entries (default 30)."),
