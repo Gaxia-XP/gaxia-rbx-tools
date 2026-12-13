@@ -606,7 +606,7 @@ const PLAYTEST = {
     "• input: real OS keyboard/mouse (Windows), max 120 s. x/y are screen pixels, not screenshot pixels (use view's scale).\n" +
     "• player: live state of `player`: health, walk speed, position, velocity, leaderstats.\n" +
     "• move: Humanoid:Move the player (or `npc`) in world `direction`.\n" +
-    "• walk: Edit mode only. In a new Play test, plan start (default spawn) → goal on course and drive the player within timeout. Returns reached, summary and per-move results including failure position. Supports trusses and Terrain water. If blocked, retry after up to 6 nearby prompts or flat moving platforms (see tried). No conveyors, spinners or jump pads. engine=npc uses the legacy NPC pathfinder.\n" +
+    "• walk: Edit mode only. In its own Play test, plan start (default spawn) → goal on course and drive the player's character within timeout. Returns reached, summary and per-move results including failure position. Supports trusses and Terrain water. If blocked, it uses nearby prompts and rides its moving platforms (flat tops, up to 6 attempts) (see tried). No conveyors, spinners or jump pads. engine=npc uses the legacy NPC pathfinder.\n" +
     "• npc: spawn a character (`user_id` avatar) at `position`.\n" +
     "• give_tool: copy the Tool at `tool` into the player's `destination`.\n" +
     "• fire_remote: fire `remote` with `args`, server → client (or a BindableEvent); it can't imitate a client's FireServer.\n" +
