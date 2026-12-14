@@ -31860,6 +31860,27 @@ local function isLogpoint(bp: any): boolean
     return type(bp.log) == "string" and bp.log ~= ""
 end
 
+-- The names from a service down to `inst`: GetFullName joins them with dots, so
+-- a name that holds a dot can't be read back from it.
+local function namesOf(inst: Instance): { string }
+    local names = {}
+    local cur: Instance? = inst
+    while cur and cur ~= game do
+        table.insert(names, 1, cur.Name)
+        cur = cur.Parent
+    end
+    return names
+end
+
+-- The instance `names[from]`, `names[from + 1]`, ... below `root`.
+local function findByNames(root: Instance, names: { string }, from: number): Instance?
+    local node: Instance? = root
+    for i = from, #names do
+        node = node and node:FindFirstChild(names[i])
+    end
+    return node
+end
+
 -- Up to `cap` of the debugger's variables, globals left out; tables opened
 -- `depth` levels. `budget.n` caps the whole tree.
 local function readVars(dbg: any, list: any, depth: number, cap: number, budget: { n: number }): { any }
@@ -31935,6 +31956,7 @@ local function armPlayDebugger()
     local state = {
         hits = {} :: { any },
         placed = {} :: { any },
+        otherHits = 0, -- the other side's, as of its last write
         ignored = 0,
         dirty = true,
         stepping = nil :: { hit: any, left: number }?,
@@ -31975,7 +31997,7 @@ local function armPlayDebugger()
             return Enum.DebuggerResumeType.Resume, nil
         end
         state.stepping = nil
-        if #state.hits >= maxHits then
+        if #state.hits + state.otherHits >= maxHits then
             state.ignored += 1
             state.dirty = true
             return Enum.DebuggerResumeType.Resume, nil
@@ -32036,28 +32058,24 @@ local function armPlayDebugger()
     -- A Starter* script's template never runs: the client runs its copy in
     -- PlayerScripts, PlayerGui or the character, which appears after the
     -- player joins (10 s at most).
-    local function clientCopy(path: string): Instance?
+    local function clientCopy(names: { string }): Instance?
         local player = game:GetService("Players").LocalPlayer
-        local root: Instance? = nil
-        local rest: string? = nil
-        for _, prefix in { "StarterPlayer.StarterPlayerScripts.", "StarterPlayer.StarterCharacterScripts.", "StarterGui." } do
-            if string.sub(path, 1, #prefix) == prefix then
-                rest = string.sub(path, #prefix + 1)
-                local deadline = os.clock() + 10
-                repeat
-                    root = if prefix == "StarterGui." then player:FindFirstChild("PlayerGui")
-                        elseif prefix == "StarterPlayer.StarterPlayerScripts." then player:FindFirstChild("PlayerScripts")
-                        else player.Character
-                    local found = if root and rest then resolveRelative(root, rest) else nil
-                    if found then
-                        return found
-                    end
-                    task.wait(0.2)
-                until os.clock() > deadline
-                return nil
-            end
+        local holder = if names[1] == "StarterPlayer" then names[2] else names[1]
+        if holder ~= "StarterGui" and holder ~= "StarterPlayerScripts" and holder ~= "StarterCharacterScripts" then
+            return findByNames(game, names, 1)
         end
-        return resolvePath(path)
+        local deadline = os.clock() + 10
+        repeat
+            local root: Instance? = if holder == "StarterGui" then player:FindFirstChild("PlayerGui")
+                elseif holder == "StarterPlayerScripts" then player:FindFirstChild("PlayerScripts")
+                else player.Character
+            local found = if root then findByNames(root, names, if holder == "StarterGui" then 2 else 3) else nil
+            if found then
+                return found
+            end
+            task.wait(0.2)
+        until os.clock() > deadline
+        return nil
     end
 
     -- Breakpoints added during a test reach the script's other copies too
@@ -32068,7 +32086,7 @@ local function armPlayDebugger()
         if i > 20 then
             break
         end
-        local target = if side == "client" then clientCopy(bp.path) else resolvePath(bp.path)
+        local target = if side == "client" then clientCopy(bp.names) else findByNames(game, bp.names, 1)
         if side == "server" and target and target:IsA("LocalScript") then
             continue
         end
@@ -32131,9 +32149,10 @@ local function armPlayDebugger()
         end)
     end
 
-    -- Captures out to the Edit copy; on the server, the run's end once
-    -- max_hits is reached (counting the client's): the pausing breakpoints go
-    -- (logpoints keep printing) and the runner's default body stops waiting.
+    -- Captures out to the Edit copy, the other side's hit count in; on the
+    -- server, the run's end once max_hits is reached (both sides together) and
+    -- neither side is stepping: the pausing breakpoints go (logpoints keep
+    -- printing) and the runner's default body stops waiting.
     task.spawn(function()
         local done = false
         while true do
@@ -32143,22 +32162,23 @@ local function armPlayDebugger()
                 pcall(function()
                     plugin:SetSetting(DEBUG_OUT_KEY .. side, {
                         nonce = cfg.nonce, placed = state.placed, hits = state.hits,
-                        ignored = state.ignored, handler_error = state.err,
+                        ignored = state.ignored, handler_error = state.err, stepping = state.stepping ~= nil,
                     })
                 end)
             end
-            if side == "server" and not done and state.stepping == nil then
-                local total = #state.hits
+            if not done then
+                local otherStepping = false
                 local okOther, other = pcall(function()
-                    return plugin:GetSetting(DEBUG_OUT_KEY .. "client")
+                    return plugin:GetSetting(DEBUG_OUT_KEY .. (if side == "server" then "client" else "server"))
                 end)
-                if okOther and type(other) == "table" and other.nonce == cfg.nonce and type(other.hits) == "table" then
-                    total += #other.hits
+                if okOther and type(other) == "table" and other.nonce == cfg.nonce then
+                    state.otherHits = #listOf(other.hits)
+                    otherStepping = other.stepping == true
                 end
-                if total >= maxHits then
+                if side == "server" and state.stepping == nil and not otherStepping and #state.hits + state.otherHits >= maxHits then
                     done = true
                     for _, bp in listOf(cfg.breakpoints) do
-                        local target = if isLogpoint(bp) then nil else resolvePath(bp.path)
+                        local target = if isLogpoint(bp) then nil else findByNames(game, bp.names, 1)
                         if target then
                             pcall(function()
                                 dbg:RemoveBreakpoint(target, math.floor(tonumber(bp.line) or 0))
@@ -32199,7 +32219,7 @@ local function debugConfig(spec: any): (any, string?)
         elseif not target:IsA("LuaSourceContainer") then
             table.insert(bad, `{bp.path}: a {target.ClassName}, not a script`)
         else
-            table.insert(breakpoints, { path = target:GetFullName(), line = math.floor(tonumber(bp.line) or 0), condition = bp.condition, log = bp.log })
+            table.insert(breakpoints, { path = target:GetFullName(), names = namesOf(target), line = math.floor(tonumber(bp.line) or 0), condition = bp.condition, log = bp.log })
         end
     end
     if #bad > 0 then
@@ -32269,7 +32289,7 @@ local function collectDebug(cfg: any): { [string]: any }
     end
     local dbg = scriptDebugger()
     for _, bp in cfg.breakpoints do
-        local target = resolvePath(bp.path)
+        local target = findByNames(game, bp.names, 1)
         if target then
             pcall(function()
                 dbg:RemoveBreakpoint(target, bp.line)
@@ -32285,6 +32305,12 @@ local function collectDebug(cfg: any): { [string]: any }
     table.sort(out.hits, function(a, b)
         return (tonumber(a.clock) or 0) < (tonumber(b.clock) or 0)
     end)
+    -- a side hears of the other's hits within about 0.2 s: what both recorded
+    -- before that is cut here
+    for _ = math.max(cfg.max_hits or 1, 1) + 1, #out.hits do
+        table.remove(out.hits)
+        out.more_hits_ignored = (out.more_hits_ignored or 0) + 1
+    end
     local first = out.hits[1] and tonumber(out.hits[1].clock) or 0
     for _, h in out.hits do
         h.at = math.floor(((tonumber(h.clock) or first) - first) * 100 + 0.5) / 100

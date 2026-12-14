@@ -246,6 +246,12 @@ export const chunks = {
     ...["SYNC_REF_PROPS", "syncRefFits", "syncUnsavedScript"].map(nested),
     read(join(here, "sync-apply.test.luau")),
   ].join("\n"),
+  // playtest debug: the server's and the client's copy of one run, against a fake debugger and shared plugin settings.
+  playdebug: () => [
+    read(join(here, "play-debug.mocks.luau")),
+    ...["splitPath", "resolvePath", "DEBUG_OUT_KEY", "clip", "namesOf", "findByNames", "isLogpoint", "readVars", "armPlayDebugger", "debugConfig", "collectDebug"].map(grab),
+    read(join(here, "play-debug.test.luau")),
+  ].join("\n"),
   // build lint: the scene checks' geometry, plain Luau.
   scene: () => [read(join(here, "mocks.luau")), ...SCENE_HELPERS.map(grab), read(join(here, "scene.test.luau"))].join("\n"),
   // the box a part fills (inspect, align, drop, view framing, mesh conversion): unions lie off their Position.
