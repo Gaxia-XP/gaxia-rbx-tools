@@ -6,8 +6,8 @@
 //   node code-search.mjs check [root]                                  tests the key and the server (+ the stack for root)
 //   node code-search.mjs version                                       this copy's version and the latest one
 //
-// Files: *.luau / *.lua under <root>, minus vendored and generated folders (SKIP_DIRS) and files over 200 KB. Each file
-// is cut at top-level function boundaries into chunks of roughly 20-80 lines; every chunk is embedded with its path,
+// Files: *.luau / *.lua under <root>, minus vendored and generated folders and .claude (worktree copies; SKIP_DIRS),
+// and files over 200 KB. Each file is cut at top-level function boundaries into chunks of roughly 20-80 lines; every chunk is embedded with its path,
 // so "the trash can" also matches Trash.luau. The index lives outside the project, in
 // ~/.luau-code-search/index/<folder>-<hash>.json, and a file is re-embedded only when its sha1 changes.
 //
@@ -33,7 +33,7 @@ const DEFAULT_URL = 'https://ai.gaxia-studio.com/v1'
 const DIMS = 2000
 const INDEX_VERSION = `qwen3-embedding-4b@${DIMS}/chunks-v1`
 const QUERY_INSTRUCT = "Instruct: Given a question about a Roblox game's Luau code, retrieve the code that answers it\nQuery: "
-const SKIP_DIRS = new Set(['.git', 'node_modules', 'Packages', 'DevPackages', 'ServerPackages', '_Index'])
+const SKIP_DIRS = new Set(['.git', '.claude', 'node_modules', 'Packages', 'DevPackages', 'ServerPackages', '_Index'])
 const MAX_FILE = 200_000
 const MIN_LINES = 20, MAX_LINES = 80, OVERLAP = 10
 const MAX_CHARS = 6000 // well inside the model's 8192-token context
@@ -41,7 +41,7 @@ const BATCH = 16
 const SAVE_EVERY_MS = 20_000 // a long first index survives being stopped: the next run carries on
 
 const SKILL_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const VERSION = '1.5.1' // bump on every release; the update check reads this line from GitHub
+const VERSION = '1.5.2' // bump on every release; the update check reads this line from GitHub
 const LATEST_URL = 'https://raw.githubusercontent.com/Gaxia-XP/luau-code-search/main/scripts/code-search.mjs'
 
 const newer = (a, b) => { // is version a newer than b?
