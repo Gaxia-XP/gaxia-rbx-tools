@@ -1,6 +1,14 @@
-# Gaxia RBX Tools (v8.2.0)
+# Gaxia RBX Tools (v8.3.0)
 
 🇬🇧 [English README](README.md)
+
+### v8.3.0 — script sync ที่ไม่ทับงานใน Studio และ breakpoint ระหว่าง playtest
+
+- **Script sync ไม่ทับงานใน Studio:** `script sync` เทียบ 3 ทางระหว่างไฟล์ Studio และฐานใน git เขียนเฉพาะส่วนที่ไฟล์เปลี่ยน เก็บงานที่คนอื่นแก้ใน Studio ไว้ ถ้าแก้ชนกันจะแจ้ง `SYNC_CONFLICTS` และไม่เขียนอะไรเลย ส่วน `script sync_pull` ดึงงานจาก Studio กลับมาเป็นไฟล์บน branch `studio` (#184)
+- **`playtest debug`:** ตั้ง breakpoint ระหว่าง playtest ได้ทั้งฝั่ง server และ client เก็บ stack, ตัวแปร, `watch` และค่าทีละบรรทัด แล้วรันต่อเองโดยไม่ต้องกด Resume (#187)
+- **สกิลใหม่ `luau-code-search` และ `roblox-project-setup`:** ค้นโค้ด Luau ด้วยความหมาย และตั้งโปรเจกต์เกมให้ใช้ Rojo, git และ codegraph การค้นต้องตั้ง API key ในแต่ละเครื่องก่อน (#195, #196)
+- **แก้ไข:** ตัวตรวจ Luau ใน Claude Code ไม่แจ้ง error ปลอมกับโค้ด `--!strict` ที่ถูกต้องแล้ว (#194) และสกิล Blender ระบุให้ใช้ Cycles เมื่อ render แบบไม่เปิดหน้าต่าง (#193)
+- **ต้องอัปเดตคู่กัน:** server กับ Studio plugin คุยกันด้วยรูปแบบใหม่ หลังอัปเดตให้ติดตั้ง Studio plugin ใหม่แล้ว reload ทุกหน้าต่าง ถ้า plugin เก่าค้างอยู่ `script sync` จะหยุดและแจ้ง `PLUGIN_OUTDATED` โปรเจกต์ที่เคย sync อาจเจอ `no_base` หรือ `kept_studio` ในครั้งแรก
 
 ### v8.2.0 — กระดานกลางสำหรับหลาย session และ luau-lsp ในตัว
 
