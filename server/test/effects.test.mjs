@@ -117,6 +117,7 @@ const SAMPLES = {
     start: {}, stop: {}, run: { code: "return 1" }, console: {}, input: { actions: [{ type: "key", key: "W" }] }, player: {},
     move: { direction: [1, 0, 0] }, walk: { start: [0, 0, 0], goal: [10, 0, 0] }, npc: { name: "Bob" },
     give_tool: { tool: "ServerStorage.Sword" }, fire_remote: { remote: "ReplicatedStorage.Buy" }, profile: {},
+    debug: { breakpoints: [{ path: "ServerScriptService.Shop", line: 3 }] },
   },
   view: {
     screenshot: {}, diff: {}, camera: { preset: "top" }, select: { paths: ["Workspace.A"] },

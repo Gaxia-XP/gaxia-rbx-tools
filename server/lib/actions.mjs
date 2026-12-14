@@ -586,6 +586,27 @@ function playtest(a) {
         client_code: client ? (pointer ? withVirtualPointer(a.client_code) : a.client_code) : undefined, client_timeout: client ? a.client_timeout_s ?? 15 : undefined,
       }));
     }
+    case "debug": {
+      const bps = a.breakpoints ?? [];
+      if (!Array.isArray(bps) || (!bps.length && !has(a.break_on))) return missing("playtest", "debug", "`breakpoints` [{path, line}] or `break_on`");
+      if (bps.length > 20) return { kind: "error", error: "playtest debug: at most 20 breakpoints." };
+      const bad = bps.findIndex((b) => !b || typeof b !== "object" || !has(b.path) || !Number.isInteger(b.line) || b.line < 1);
+      if (bad >= 0) return { kind: "error", error: `playtest debug: breakpoints[${bad}] needs \`path\` (a script) and \`line\` (a whole number from 1).` };
+      const client = has(a.client_code);
+      const mode = a.mode ?? "start_play";
+      if (client && mode === "run_server") return { kind: "error", error: "playtest debug: client_code needs a player, so mode start_play (not run_server)." };
+      const clamp = (v, def, lo, hi) => Math.min(hi, Math.max(lo, Math.floor(Number.isFinite(Number(v)) ? Number(v) : def)));
+      return plugin("run_script_in_play_mode", clean({
+        code: has(a.code) ? a.code : undefined, timeout: a.timeout ?? 30, mode,
+        client_code: client ? a.client_code : undefined, client_timeout: client ? a.client_timeout_s ?? 15 : undefined,
+        debug: clean({
+          breakpoints: bps.map((b) => clean({ path: b.path, line: b.line, condition: has(b.condition) ? b.condition : undefined, log: has(b.log) ? b.log : undefined })),
+          watch: isList(a.watch) ? a.watch.filter(has).slice(0, 10) : undefined,
+          steps: clamp(a.steps, 0, 0, 20), max_hits: clamp(a.max_hits, 1, 1, 10), depth: clamp(a.depth, 1, 0, 2),
+          break_on: a.break_on,
+        }),
+      }));
+    }
     case "console":
       return plugin("get_console_output", clean({
         lines: a.lines ?? 30, channels: a.channels, since_seconds: a.since_seconds,

@@ -613,18 +613,25 @@ const PLAYTEST = {
     "• give_tool: copy the Tool at `tool` into the player's `destination`.\n" +
     "• fire_remote: fire `remote` with `args`, server → client (or a BindableEvent); it can't imitate a client's FireServer.\n" +
     "• profile: FPS and memory over `duration`.\n" +
+    "• debug: a run (same args) that stops at `breakpoints` (or `break_on` errors), records stack, locals, `watch` values and `steps` lines on, then resumes by itself (never left frozen). Up to `max_hits` stops; no `code`: waits for them. → `debug` {breakpoints, hits, note}. Startup lines are missed.\n" +
     "player, move, give_tool, fire_remote, and profile need a running test; if one says Edit mode mid-test, set studio_target to the play session's studio (studio list) or check inside run.\n" +
     `${UNTRUSTED} ${TRIPWIRE}`,
   inputSchema: {
     type: "object",
     properties: {
-      action: action(["start", "stop", "run", "console", "input", "player", "move", "walk", "npc", "give_tool", "fire_remote", "profile"]),
+      action: action(["start", "stop", "run", "console", "input", "player", "move", "walk", "npc", "give_tool", "fire_remote", "profile", "debug"]),
       mode: { type: "string", enum: ["start_play", "run_server"], description: "start/run: play (client+server, default) or server only." },
       code: str("run: Luau server function body; `return x` → value."),
       client_code: str("run: LocalScript function body, run once at spawn alongside `code` and the game's scripts: wait for what it reads."),
       virtual_pointer: bool("run client_code: GaxiaVirtualInput.click(button,{moveTime,leadTime,lingerTime}) animates native input (seconds). addKey/keyDown(key,label?) and keyUp(key) show keycaps. Held keys auto-release."),
       client_timeout_s: num("run: max seconds from the start for client_code's report (default 15)."),
       timeout: num("run/walk: max seconds (default 30; walk 60, at most 300)."),
+      breakpoints: objs("debug: [{path, line, condition?, log?}] (max 20); `log` = comma-separated Luau expressions printed instead of stopping."),
+      watch: strs("debug: expressions read at each stop (max 10)."),
+      steps: num("debug: lines stepped over after each stop (0-20)."),
+      max_hits: num("debug: stops recorded (1-10, default 1)."),
+      depth: num("debug: table levels opened in locals (0-2, default 1)."),
+      break_on: { type: "string", enum: ["error", "unhandled_error"], description: "debug: also stop at errors (unhandled: not in pcall)." },
       lines: num("console: entries (default 30)."),
       channels: { type: "array", items: { type: "string", enum: ["Output", "Info", "Warning", "Error"] }, description: "console: channels to include." },
       since_seconds: num("console: only the last N seconds."),

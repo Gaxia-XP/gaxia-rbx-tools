@@ -789,15 +789,21 @@ export function playRunEnvelope(r) {
     const lines = r.logs.map((e) => (isObj(e) && given(e.message) ? e.message : ""));
     lures.push(...outputLures(lines, (i) => ({ field: `logs[${i}].message` })));
   }
+  // playtest debug: the game's own values at each stop. The plugin bounds them (10 hits, up to about 1,500 short
+  // strings each); a table two levels down in a local sits 7 levels deep.
+  if (isObj(r.debug) && Array.isArray(r.debug.hits)) {
+    const budget = { n: 15_000 };
+    r.debug.hits.forEach((h, i) => lures.push(...valueLures(h, `debug.hits[${i}]`, 0, budget, 8)));
+  }
   return envelope(r, false, unique(lures));
 }
 
-// Strings in a returned value (at most 200, 4 levels deep).
-function valueLures(v, field, depth = 0, budget = { n: 200 }) {
+// Strings in a returned value (at most 200, 4 levels deep, unless the caller says otherwise).
+function valueLures(v, field, depth = 0, budget = { n: 200 }, maxDepth = 4) {
   if (typeof v === "string") return given(v) && budget.n-- > 0 ? textLures(v, { field }) : [];
-  if (!v || typeof v !== "object" || depth >= 4) return [];
+  if (!v || typeof v !== "object" || depth >= maxDepth) return [];
   const out = [];
-  for (const [k, x] of Object.entries(v)) out.push(...valueLures(x, Array.isArray(v) ? `${field}[${k}]` : `${field}.${k}`, depth + 1, budget));
+  for (const [k, x] of Object.entries(v)) out.push(...valueLures(x, Array.isArray(v) ? `${field}[${k}]` : `${field}.${k}`, depth + 1, budget, maxDepth));
   return out;
 }
 

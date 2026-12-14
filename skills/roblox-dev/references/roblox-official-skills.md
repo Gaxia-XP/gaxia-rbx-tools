@@ -43,7 +43,7 @@ paths, the owner-rule adaptations, and baselines from the owner's games.
 | Tuning economy numbers, new reward or sink, live-ops questions | `scripting/references/live-config-and-analytics.md` | plan → owner OK → server code; events only fire in the published game | high |
 | Live-tunable values, A/B tests | `scripting/references/live-config-and-analytics.md` | read-with-fallback wrapper; publish/experiments = owner OK | medium |
 | Server Authority / client prediction | `scripting/references/server-authority.md` | design and audit; owner OK before switching `AuthorityMode` | medium |
-| A timing bug the code reading can't explain | `scripting/references/debugging.md` | logpoints only, with mandatory cleanup | medium |
+| A timing bug the code reading can't explain | `scripting/references/debugging.md` | `playtest debug` (stops, records, resumes by itself; cleans up after itself) | medium |
 | Memory grows on long AFK servers | `scripting/references/debugging.md` (memory) | memory categories now; snapshots inside the one smoke run | medium |
 | New controls/keybinds, modal input lock | `scripting/references/input-actions.md` | structure checks in Edit; behaviour = owner's playtest | medium |
 | Unfamiliar API or "not a valid member" | `scripting/references/engine-docs.md` | WebFetch the class `.md` page | medium |
@@ -211,12 +211,11 @@ paths, the owner-rule adaptations, and baselines from the owner's games.
   - Publishing a config or starting an experiment changes the live economy: owner OK each time.
 
 ## Debugging, memory, profiling, docs
-- **Logpoints, not pauses:**
-  - Use `AddBreakpoint` with a `LogMessage` (comma-separated Luau expressions) and
-    `ContinueExecution = true`. Add `Condition` to narrow it.
-  - Breakpoints set in Edit carry into Play, the owner's included. So call `ClearBreakpoints()`
-    before and after, and set the exception break mode back to Never.
-  - Use them for server scripts only.
+- **Breakpoints through `playtest debug`, never from `script run`:**
+  - It sets them inside its own test after its handler, records stack, locals and watch values,
+    steps, resumes, and removes them when the test ends. Logpoints: a breakpoint with `log`.
+  - A pausing breakpoint set from Edit carries into Play with no handler and freezes the test,
+    the owner's own Play included.
 - **Memory hygiene for long AFK servers:**
   - `debug.setmemorycategory("<System>")` at the top of each system script;
   - `Destroy`, never `Parent = nil`;
