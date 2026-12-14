@@ -1,6 +1,11 @@
-# Gaxia RBX Tools (v8.1.0)
+# Gaxia RBX Tools (v8.2.0)
 
 🇬🇧 [English README](README.md)
+
+### v8.2.0 — กระดานกลางสำหรับหลาย session และ luau-lsp ในตัว
+
+- **Agent board:** หลาย session ที่ทำงานใน repo เดียวกันจองไฟล์และฝากข้อความผ่านกระดานกลาง แทนการส่งข้อความปลุกกัน hook เตือนและหยุดหนึ่งครั้งเมื่อจะแก้ไฟล์หรือ push ชนกับที่ session อื่นจองไว้ ใช้ได้ทันทีหลังอัปเดตและเปิด session ใหม่ (#183)
+- **luau-lsp 1.71.0 มากับ plugin:** Claude Code ตรวจไฟล์ `.luau`/`.lua` ให้หลังแก้ และ `script typecheck` บน Windows ใช้ได้โดยไม่ต้องติดตั้งเพิ่ม ถ้าเคยลง plugin `luau-lsp` แยกไว้ให้ถอนออก เพราะดูแลไฟล์ชนิดเดียวกัน บน macOS ตัวตรวจใน Claude Code ยังใช้ไม่ได้ (#191)
 
 ### v8.1.0 — เคอร์เซอร์และตัวแสดงปุ่มกดใน Studio Playtest
 
