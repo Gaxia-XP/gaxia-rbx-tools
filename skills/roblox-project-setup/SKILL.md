@@ -3,7 +3,7 @@ name: roblox-project-setup
 description: "Use when starting agent work on a Roblox game, or when luau-code-search reports missing pieces. Installs Rojo + git + codegraph, turns the game into a Rojo project and syncs it into Studio with gaxia-rbx-tools script sync (no rojo serve)."
 ---
 
-<!-- Copied from github.com/Gaxia-XP/luau-code-search at f0bc741 by tools/update-luau-code-search.mjs. Edit it there. -->
+<!-- Copied from github.com/Gaxia-XP/luau-code-search at 4fe20a6 by tools/update-luau-code-search.mjs. Edit it there. -->
 
 # Roblox project setup
 

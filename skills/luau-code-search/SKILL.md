@@ -3,7 +3,7 @@ name: luau-code-search
 description: "Find Roblox/Luau code by meaning, in Thai or English, when you don't know its names (\"where do players get coins\", \"ระบบเกิดใหม่อยู่ไหน\"). Use before guessing grep patterns, or when a grep finds nothing or too much. Searches .luau/.lua files in a Rojo project."
 ---
 
-<!-- Copied from github.com/Gaxia-XP/luau-code-search at f0bc741 by tools/update-luau-code-search.mjs. Edit it there. -->
+<!-- Copied from github.com/Gaxia-XP/luau-code-search at 4fe20a6 by tools/update-luau-code-search.mjs. Edit it there. -->
 
 # Luau code search
 
