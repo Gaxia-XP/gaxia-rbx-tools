@@ -100,7 +100,7 @@ These env vars are read when the MCP server starts, so set them in the shell tha
 | `ROBLOX_MCP_MODE` | `broker` (default, multi-session) or `inline` (single-session, binds 8765, fatal on port conflict) |
 | `ROBLOX_MCP_TARGET` | Pin one studio (by id/label) for ALL of this session's calls |
 | `ROBLOX_MCP_TOOLSETS` | Expose only some tools: tool names (`studio`, `explore`, `instance`, `build`, `terrain`, `environment`, `script`, `ui`, `animation`, `vfx`, `audio`, `asset`, `mesh`, `playtest`, `view`, `design`, `monetize`) or presets (`core` = studio, explore, instance, script, view, playtest; `world` = + build, terrain, environment, asset, mesh; `art` = + ui, animation, vfx, audio, asset, mesh, design), comma-separated. Default `all`; `studio` is always on. |
-| `LUAU_LSP` | A luau-lsp binary for `script typecheck` to use instead of downloading one (tested with 1.70.0). `install: true` still fetches Roblox's API types once. |
+| `LUAU_LSP` | A luau-lsp binary for `script typecheck` to use instead of the bundled one (Windows) or a download (macOS, Linux). |
 | `ROBLOX_MCP_SESSION_NAME` | Overrides this session's display label (default: the Claude Code session's title, else `<folder> · <Handle>`) |
 | `ROBLOX_MCP_LEASE_IDLE_MS` | A lease lapses after this long without a write under it (default `600000`, 10 min). Set it in the shell that starts Claude Code: any session may end up hosting the broker, and whichever hosts it applies it. |
 | `ROBLOX_MCP_REQUIRE_EXPLICIT_PAIR` | `=1` disables auto-1:1 pairing; sessions must call `studio attach` |

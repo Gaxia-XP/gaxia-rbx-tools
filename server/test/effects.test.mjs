@@ -74,6 +74,7 @@ const SAMPLES = {
     typecheck: {},
     install_gaxia: {},
     sync: { project: "C:/dev/game" },
+    sync_pull: { project: "C:/dev/game-studio" },
     sync_status: {},
     sync_release: { project: "C:/dev/game" },
     run: { code: "print(1)" },

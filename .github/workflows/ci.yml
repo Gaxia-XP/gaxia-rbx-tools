@@ -43,7 +43,6 @@ jobs:
     env:
       LUAU_VERSION: "0.742"
       SELENE_VERSION: "0.31.0"
-      LUAU_LSP_VERSION: "1.70.0"
     steps:
       - uses: actions/checkout@v4
 
@@ -55,6 +54,7 @@ jobs:
         working-directory: ${{ runner.temp }}
         run: |
           set -euo pipefail
+          LUAU_LSP_VERSION=$(node -p "require(process.env.GITHUB_WORKSPACE + '/luau-lsp/pins.json').version")
           curl -fsSL -o luau.zip "https://github.com/luau-lang/luau/releases/download/${LUAU_VERSION}/luau-ubuntu.zip"
           curl -fsSL -o selene.zip "https://github.com/Kampfkarren/selene/releases/download/${SELENE_VERSION}/selene-${SELENE_VERSION}-linux.zip"
           curl -fsSL -o luau-lsp.zip "https://github.com/JohnnyMorganz/luau-lsp/releases/download/${LUAU_LSP_VERSION}/luau-lsp-linux-x86_64.zip"

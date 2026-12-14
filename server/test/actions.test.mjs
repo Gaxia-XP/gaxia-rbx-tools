@@ -72,6 +72,7 @@ const CASES = {
     typecheck: [{}, "local:script_typecheck"],
     install_gaxia: [{}, "local:gaxia_install"],
     sync: [{ project: "C:/dev/game" }, "local:studio_sync"],
+    sync_pull: [{ project: "C:/dev/game-studio" }, "local:studio_sync_pull"],
     sync_status: [{}, "local:studio_sync_status"],
     sync_release: [{ project: "C:/dev/game" }, "local:studio_sync_release"],
     run: [{ code: "return 1" }, "plugin:run_luau"],
@@ -230,8 +231,14 @@ test("incomplete calls fail fast with the missing parameter", () => {
     ["script", { action: "typecheck", install: "yes" }, /install must be true or false/],
     ["script", { action: "install_gaxia", force: "yes" }, /install_gaxia: force must be true or false/],
     ["script", { action: "sync" }, /missing `project`/],
-    ["script", { action: "sync", project: "C:/g", models: "some" }, /models must be/],
+    ["script", { action: "sync", project: "C:/g", overwrite_studio: "Workspace.A" }, /overwrite_studio must be a list/],
+    ["script", { action: "sync_pull" }, /missing `project`/],
+    ["script", { action: "sync_pull", project: "C:/g", overwrite_studio: ["Workspace.A"] }, /overwrite_studio is only for script sync/],
+    ["script", { action: "sync_status", overwrite_studio: [] }, /overwrite_studio is only for script sync/],
+    ["script", { action: "sync_release", project: "C:/g", overwrite_studio: ["Workspace.A"] }, /overwrite_studio is only for script sync/],
     ["script", { action: "sync_release", project: "C:/g", force: 1 }, /force must be true or false/],
+    ["script", { action: "sync", project: "C:/g", branch: "main" }, /branch is only for script sync_pull/],
+    ["script", { action: "sync_pull", project: "C:/g", branch: "" }, /branch is only for script sync_pull/],
     ["ui", { action: "build" }, /missing `tree`/],
     ["ui", { action: "export" }, /missing `path`/],
     ["animation", { action: "rig", kind: "custom" }, /`root` and `joints`/],
@@ -624,4 +631,8 @@ test("studio: shared-Studio args and the claim ttl_ms -> ttlMs mapping", () => {
     { mode: "exclusive", ttlMs: 90_000 });
   assert.deepEqual(translate("studio", { action: "attach", studio: "abc", claim: { mode: "soft" } }).args.claim, { mode: "soft" });
   assert.equal(translate("studio", { action: "attach", studio: "abc" }).args.claim, undefined);
+});
+
+test("script sync_pull passes the branch the caller names on", () => {
+  assert.equal(translate("script", { action: "sync_pull", project: "C:/g", branch: "main" }).args.branch, "main");
 });

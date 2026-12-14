@@ -160,7 +160,7 @@ const VIEW = {
   description:
     "Look at the work and bring in design references.\n" +
     "• screenshot: capture the 3D viewport (needs Blender's window) from `view` front | back | left | right | top | iso, framing `names` (default all). Returns an image.\n" +
-    "• render: render `names` (default all meshes) from `view` with a temporary camera (`ortho: true` for a flat silhouette to compare with a concept), `resolution` (default 768), Workbench engine (flat colors, fast). Works without a window. Returns an image.\n" +
+    "• render: render `names` (default all meshes) from `view` with a temporary camera (`ortho: true` for a flat silhouette to compare with a concept), `resolution` (default 768), Workbench engine (flat colors, fast). Without a window it renders with Cycles on the CPU instead: different light and shadows, so judge shape only, not color. `engine` in the result says which. Returns an image.\n" +
     "• reference: load the image `image` (e.g. a concept from the design tool) as a see-through reference plane `name` facing `view` front (default) or left/right/top, `height` studs tall, `opacity` 0-1, at `location`. Model against it.",
   inputSchema: {
     type: "object",

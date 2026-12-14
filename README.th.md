@@ -1,6 +1,16 @@
-# Gaxia RBX Tools (v8.0.0)
+# Gaxia RBX Tools (v8.2.0)
 
 🇬🇧 [English README](README.md)
+
+### v8.2.0 — กระดานกลางสำหรับหลาย session และ luau-lsp ในตัว
+
+- **Agent board:** หลาย session ที่ทำงานใน repo เดียวกันจองไฟล์และฝากข้อความผ่านกระดานกลาง แทนการส่งข้อความปลุกกัน hook เตือนและหยุดหนึ่งครั้งเมื่อจะแก้ไฟล์หรือ push ชนกับที่ session อื่นจองไว้ ใช้ได้ทันทีหลังอัปเดตและเปิด session ใหม่ (#183)
+- **luau-lsp 1.71.0 มากับ plugin:** Claude Code ตรวจไฟล์ `.luau`/`.lua` ให้หลังแก้ และ `script typecheck` บน Windows ใช้ได้โดยไม่ต้องติดตั้งเพิ่ม ถ้าเคยลง plugin `luau-lsp` แยกไว้ให้ถอนออก เพราะดูแลไฟล์ชนิดเดียวกัน บน macOS ตัวตรวจใน Claude Code ยังใช้ไม่ได้ (#191)
+
+### v8.1.0 — เคอร์เซอร์และตัวแสดงปุ่มกดใน Studio Playtest
+
+- แสดงตำแหน่งคลิกและปุ่มที่ Agent กดผ่าน Studio-native Virtual Input โดยไม่ขยับเคอร์เซอร์ Windows (#188)
+- กฎใหม่ของ skill และ agent ที่ทำ UI และเกม: ออกแบบและทดสอบบนมือถือก่อนทั้งเกม, AnchorPoint กึ่งกลางทุก element, mockup เปิดเป็นหน้าเว็บจริง, stud เป็นสี่เหลี่ยมมุมมน และวาง UI ใน safe area (#182)
 
 ### v8.0.0 — เปลี่ยนชื่อเป็น gaxia-rbx-tools และ skill ใหม่ `pixel-fx`
 
@@ -536,6 +546,7 @@ gaxia-rbx-tools/
 ├── plugin/
 │   └── GaxiaRbxTools.lua      ← Roblox Studio plugin
 ├── blender/                   ← Blender MCP server + add-on
+├── hooks/                     ← agent board: กระดานกลางให้หลาย session ใน repo เดียวกันจองงานและฝากข้อความ แทนการปลุกกันด้วย SendMessage
 ├── agents/                    ← 8 subagents
 └── skills/                    ← orchestrator, studio-tools, ui-design, modeling, mesh-modeling, animation, audio-vfx, building, scripting, asset-vetting, blender-modeling, roblox-dev, setup
 ```

@@ -15,6 +15,7 @@
  */
 
 import { actionsOf, APPROVE_CAPABILITIES, TOOLS } from "../tools.mjs";
+import { withVirtualPointer } from "./virtual-pointer.mjs";
 
 const has = (v) => v !== undefined && v !== null && !(typeof v === "string" && v.trim() === "");
 const isList = (v) => Array.isArray(v) && v.length > 0;
@@ -355,14 +356,24 @@ function script(a) {
       return local("gaxia_install", { force });
     }
     case "sync":
+    case "sync_pull":
     case "sync_status":
     case "sync_release": {
       if (a.action !== "sync_status" && !has(a.project)) return missing("script", a.action, "`project`", "the checkout folder, e.g. \"C:/dev/my-game\"");
       for (const k of ["force", "dry_run"]) {
         if (a[k] !== undefined && flag(a[k]) === null) return { kind: "error", error: `script ${a.action}: ${k} must be true or false.` };
       }
-      if (a.models !== undefined && a.models !== "changed" && a.models !== "all") return { kind: "error", error: "script sync: models must be \"changed\" or \"all\"." };
-      return local(`studio_${a.action}`, clean({ project: a.project, force: flag(a.force) ?? undefined, dry_run: flag(a.dry_run) ?? undefined, models: a.models }));
+      const over = a.overwrite_studio;
+      if (over !== undefined && a.action !== "sync") {
+        return { kind: "error", error: `script ${a.action}: overwrite_studio is only for script sync (it never applies to ${a.action}); leave it out.` };
+      }
+      if (over !== undefined && !(Array.isArray(over) && over.every((p) => typeof p === "string" && p.trim()))) {
+        return { kind: "error", error: "script sync: overwrite_studio must be a list of instance paths (as the conflicts list them), approved by the user." };
+      }
+      if (a.branch !== undefined && (a.action !== "sync_pull" || typeof a.branch !== "string" || !a.branch.trim())) {
+        return { kind: "error", error: `script ${a.action}: branch is only for script sync_pull, as the name of the branch the checkout is on.` };
+      }
+      return local(`studio_${a.action}`, clean({ project: a.project, force: flag(a.force) ?? undefined, dry_run: flag(a.dry_run) ?? undefined, overwrite_studio: over, branch: a.branch }));
     }
     case "run":
       if (!has(a.code)) return missing("script", "run", "`code`");
@@ -564,12 +575,15 @@ function playtest(a) {
     case "stop": return plugin("start_stop_play", { mode: "stop" });
     case "run": {
       const client = has(a.client_code);
+      const pointer = flag(a.virtual_pointer);
+      if (pointer === null) return { kind: "error", error: "playtest run: virtual_pointer must be true or false." };
+      if (pointer && (!client || typeof a.client_code !== "string")) return missing("playtest", "run", "`client_code` with virtual_pointer:true");
       if (!has(a.code) && !client) return missing("playtest", "run", "`code` (or `client_code`)");
       const mode = a.mode ?? "start_play";
       if (client && mode === "run_server") return { kind: "error", error: "playtest run: client_code needs a player, so mode start_play (not run_server)." };
       return plugin("run_script_in_play_mode", clean({
         code: a.code, timeout: a.timeout ?? 30, mode,
-        client_code: client ? a.client_code : undefined, client_timeout: client ? a.client_timeout_s ?? 15 : undefined,
+        client_code: client ? (pointer ? withVirtualPointer(a.client_code) : a.client_code) : undefined, client_timeout: client ? a.client_timeout_s ?? 15 : undefined,
       }));
     }
     case "debug": {

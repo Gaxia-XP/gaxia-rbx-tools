@@ -3,7 +3,7 @@
 [![CI](https://github.com/Gaxia-XP/gaxia-rbx-tools/actions/workflows/ci.yml/badge.svg)](https://github.com/Gaxia-XP/gaxia-rbx-tools/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![MCP tools](https://img.shields.io/badge/MCP%20tools-17%20%2B%207%20Blender-8A2BE2)
-![Version](https://img.shields.io/badge/version-8.0.0-green)
+![Version](https://img.shields.io/badge/version-8.2.0-green)
 
 **An MCP server + Roblox Studio plugin that lets AI agents design, build, script, animate, playtest, and visually verify Roblox games.**
 
@@ -114,7 +114,7 @@ Other MCP clients:
 Open Studio. The plugin connects automatically, and the Output window should show:
 
 ```
-[Gaxia RBX Tools] Plugin v8.0.0 started - polling http://127.0.0.1:8765
+[Gaxia RBX Tools] Plugin v8.2.0 started - polling http://127.0.0.1:8765
 [Gaxia RBX Tools] Connected to http://127.0.0.1:8765
 ```
 
@@ -141,7 +141,8 @@ With the plugin installed, the `orchestrator` skill has Claude Code agree the de
 |---|---|
 | MCP servers | `roblox` (18 tools) and `blender` (7 tools). On first start, they install their own npm dependencies. |
 | Subagents | `roblox-designer`, `roblox-builder`, `roblox-scripter`, `roblox-ui`, `roblox-animator`, `roblox-fx`, `roblox-tester`, `blender-builder`, `roblox-trend-researcher` |
-| Skills | `orchestrator` (the design gate, planning, routing, quality standards), `studio-tools` (tool mechanics), one skill per discipline (`ui-design`, `modeling`, `animation`, `audio-vfx`, `building`, `scripting`), `mesh-modeling` (rules, patterns, and tested blueprints for `mesh` props), `asset-vetting` (pass/fail gates for Creator Store assets: looks, budgets, licensing, and the scripts inside), `/gaxia-rbx-tools:ui-handbook` (a game-neutral UI kit: a guide to sizes, safe areas, phone dead zones and the UI bugs that come back in every project, plus drop-in Luau components SafeArea, WindowStack, SideRail, CardGrid, Motion and Toast with use cases), `roblox-dev` (the owner's playbook from real projects: persistent Blender meshes via Open Cloud or CreateAssetAsync, water and waterfall Beams, race-course rules, obby and anti-cheat patterns, UGC item making and fees, quality gates with check scripts for z-fighting and flush joints, a step-by-step feature/defect workflow, Studio gotchas, and a running lessons log), `blender-modeling` (Blender tool facts plus modeling, texturing, rigging, and animation references), `/gaxia-rbx-tools:roblox-vfx-compose` and `/gaxia-rbx-tools:roblox-vfx-art` (pro-grade effects: starter cards per effect type, placement and timing gates, a lint, a 3D preview, and our own texture generators; need Python with numpy, scipy and Pillow), `/gaxia-rbx-tools:pixel-fx` (pixelfx effects as Roblox sprite sheets and particle flipbooks: find, recolour, preview, export, upload and record, plus the `PixelSprite` and `PixelFlipbook` Luau runtime; needs Node 18+ and git, fetches the pinned pixelfx on first use), `/gaxia-rbx-tools:roblox-trends` (trend scans, social scouting, game concepts, a hit-game scorecard, live-game metrics, zero-budget launch, and strategy Q&A), `/gaxia-rbx-tools:roblox-game-builder` (a chosen concept → design doc, balancing spreadsheet, and pitch deck; needs Python with `openpyxl` and `python-pptx`), and `/gaxia-rbx-tools:setup` |
+| Skills | `orchestrator` (the design gate, planning, routing, quality standards), `studio-tools` (tool mechanics), one skill per discipline (`ui-design`, `modeling`, `animation`, `audio-vfx`, `building`, `scripting`), `mesh-modeling` (rules, patterns, and tested blueprints for `mesh` props), `asset-vetting` (pass/fail gates for Creator Store assets: looks, budgets, licensing, and the scripts inside), `/gaxia-rbx-tools:ui-handbook` (a game-neutral UI kit: a guide to sizes, safe areas, phone dead zones and the UI bugs that come back in every project, plus drop-in Luau components SafeArea, WindowStack, SideRail, CardGrid, Motion and Toast with use cases), `roblox-dev` (the owner's playbook from real projects: persistent Blender meshes via Open Cloud or CreateAssetAsync, water and waterfall Beams, race-course rules, obby and anti-cheat patterns, UGC item making and fees, quality gates with check scripts for z-fighting and flush joints, a step-by-step feature/defect workflow, Studio gotchas, and a running lessons log), `blender-modeling` (Blender tool facts plus modeling, texturing, rigging, and animation references), `/gaxia-rbx-tools:roblox-vfx-compose` and `/gaxia-rbx-tools:roblox-vfx-art` (pro-grade effects: starter cards per effect type, placement and timing gates, a lint, a 3D preview, and our own texture generators; need Python with numpy, scipy and Pillow), `/gaxia-rbx-tools:pixel-fx` (pixelfx effects as Roblox sprite sheets and particle flipbooks: find, recolour, preview, export, upload and record, plus the `PixelSprite` and `PixelFlipbook` Luau runtime; needs Node 18+ and git, fetches the pinned pixelfx on first use), `/gaxia-rbx-tools:roblox-trends` (trend scans, social scouting, game concepts, a hit-game scorecard, live-game metrics, zero-budget launch, and strategy Q&A), `/gaxia-rbx-tools:roblox-game-builder` (a chosen concept → design doc, balancing spreadsheet, and pitch deck; needs Python with `openpyxl` and `python-pptx`), `luau-code-search` (find Luau code by meaning, in Thai or English, in a Rojo project; needs a `gx-` API key, saved once per machine, and sends code chunks to Gaxia's embedding server), `roblox-project-setup` (turns a game into a Rojo + git + codegraph project and syncs it with Studio), and `/gaxia-rbx-tools:setup` |
+| Hooks | `hooks/agent-board.mjs`: the agent board (below). Sessions on one repo coordinate through a shared board instead of waking each other with messages. |
 | Knowledge base | `knowledge/`: 15 modules on how Roblox discovery, virality, retention, and monetization work for a small studio, which the trend and game-builder skills cite |
 
 ## Tools
@@ -156,7 +157,7 @@ Every tool takes an `action`. A call that's missing a parameter is refused befor
 | `build` | `align` · `drop` · `pivot` · `group` · `csg` · `weld` · `collision` · `voxels` · `scatter` · `texture` · `lint` |
 | `terrain` | `fill` · `replace` · `clear` · `generate` |
 | `environment` | `apply` · `inspect` |
-| `script` | `write` · `edit` · `revert` · `check` · `lint` · `typecheck` · `install_gaxia` · `sync` · `sync_status` · `sync_release` · `run` |
+| `script` | `write` · `edit` · `revert` · `check` · `lint` · `typecheck` · `install_gaxia` · `sync` · `sync_pull` · `sync_status` · `sync_release` · `run` |
 | `ui` | `build` · `style` · `theme` · `lint` · `inspect` |
 | `animation` | `rig` · `joints` · `create` · `preview` · `stop` · `info` · `publish` |
 | `vfx` | `create` · `emit` · `presets` |
@@ -217,6 +218,10 @@ Several sessions can also share one Studio: the others `studio join` it, `studio
 
 To run the old single-session bridge instead, set `ROBLOX_MCP_MODE=inline`.
 
+### Agent board (sessions on one repo)
+
+A message to another Claude session (SendMessage) starts a turn there; if that session has been idle, its whole context is read again. The plugin's hooks give sessions a board to pull from instead, read only while they are already working. Each repo has one board, shared by all its worktrees, at `<git common dir>/agent-board/board.jsonl` (never committed). Agents learn the commands at session start: `read`, `claim <paths, globs or resources like git:main>`, `release`, and `note "..."`. New entries from other sessions appear with your next prompt or edit. An edit, or a git push, merge, rebase or commit, that lands on another session's live claim is stopped once with the claim shown; a retry goes through. Claims expire (default 2 h), so a session that dies leaves nothing locked. A broken board never blocks work.
+
 ## Blender bridge (optional)
 
 `blender/` contains a second MCP server (port 8766) and a Blender add-on with 7 tools: scene management, modeling (exact-size primitives, any modifier, booleans, voxels, low-poly), materials (face colors, palette baking, textures), rigging and keyframes, renders and reference images, a Roblox-readiness check and export, and guarded Python. It's tested on Blender 4.5 LTS and 5.0. See [blender/addon/README.md](blender/addon/README.md).
@@ -276,7 +281,7 @@ The plugin executes whatever the server sends it, including arbitrary Luau via `
 - `blender_python` parses code before running it and refuses file, process, and eval-style access and Blender's own script runners. It's a guard against accidents, not a sandbox: Python has too many indirect routes to close them all statically.
 - `asset insert` vets an asset before it's parented: the plugin collects its instances and script sources, and the server's judge (`server/lib/vet.mjs`) returns a verdict and line-numbered findings. Scripts are stripped by default from assets you don't own; `keep` releases someone else's asset from quarantine only on a clean verdict, or a review one with `allow_live`; never a reject. `asset scan` vets what's already in the place. `asset kit_audit` audits a kit already in the place without changing it: where its folders go, remote code, allow-lists, foreign ids, notices and setup instructions, with a plan that starts with rebuilding its scripts.
 - `script lint` checks the place's RemoteEvent and RemoteFunction handlers (types, allow-lists, ranges, client-chosen targets, cooldowns, client-only role checks, paid grants without a receipt, `InvokeClient`), its `ProcessReceipt` handlers (one owner, server only, the PurchaseId saved before `PurchaseGranted`, no default grant, every prompted product handled) and its data saving (OrderedDataStores, loaded flags, `BindToClose`, `pcall`, session locks) in the server (`server/lib/luau-lint.mjs`), and `script write`/`edit` warn on the high issues in what they write. It reports "N issues found": a heuristic, not a proof that a handler is safe.
-- `script typecheck` downloads luau-lsp only when called with `install: true`, which agents send after the user agrees: the pinned release and Roblox API types from github.com/JohnnyMorganz/luau-lsp, checked against pinned SHA-256s, into `%LOCALAPPDATA%\Roblox-MCP\luau-lsp` (or `~/.local/share/Roblox-MCP` elsewhere). It type-checks temporary copies of the scripts; it never runs them.
+- `script typecheck` and the Luau language server (`.lsp.json`: diagnostics, definitions and hover for local `.luau`/`.lua` files in Claude Code; on macOS and Linux only after the download below) run the luau-lsp release bundled in `luau-lsp/`. The language server reads the project's `sourcemap.json`; without one, it reports `require`s of instances as unknown. On macOS and Linux `script typecheck` downloads it only when called with `install: true`, which agents send after the user agrees: the pinned release from github.com/JohnnyMorganz/luau-lsp, checked against pinned SHA-256s, into `~/.local/share/Roblox-MCP/luau-lsp`. It type-checks temporary copies of the scripts; it never runs them.
 - `script run`, `playtest run`, `script write`/`edit`, `instance create`/`set` and `ui build` are checked before they reach Studio. A change to a security setting (`HttpEnabled`, `LoadStringEnabled`, `Sandboxed`, `Capabilities`), remote code (`require` by asset id, `loadstring`, `getfenv()[...]`) or a runtime asset load (`LoadAsset`, `GetObjects`) returns `needs_user_approval` until the user approves it: in a dialog when the MCP client supports elicitation (`ROBLOX_MCP_ELICIT=0` turns the dialog off), otherwise by the agent asking in chat and repeating the call with `approve`. HTTP requests, teleports to a hard-coded place id and a second `ProcessReceipt` owner only warn. It's a guard against accidents and injected instructions, not a sandbox: code can still reach these through routes a static check can't see.
 - Only run it on a machine you trust, and only connect MCP clients you trust.
 
@@ -325,7 +330,7 @@ claude plugin validate C:\dev\gaxia-rbx-tools
 .mcp.json        plugin MCP servers (started through launch.mjs)
 launch.mjs       installs a server's npm dependencies on first start, then runs it
 agents/          Claude Code subagents
-skills/          Claude Code skills (orchestrator, studio-tools, discipline skills, mesh-modeling, asset-vetting, roblox-dev, mocking-up-game-ui, ui-handbook, roblox-vfx-compose, roblox-vfx-art, pixel-fx, setup, blender-modeling); third-party credits in THIRD_PARTY_NOTICES.md
+skills/          Claude Code skills (orchestrator, studio-tools, discipline skills, mesh-modeling, asset-vetting, roblox-dev, mocking-up-game-ui, ui-handbook, roblox-vfx-compose, roblox-vfx-art, pixel-fx, luau-code-search, roblox-project-setup, setup, blender-modeling); third-party credits in THIRD_PARTY_NOTICES.md
 server/          MCP server, broker, tool schemas (tools.mjs), action translator (lib/actions.mjs), design board, tests
 plugin/          GaxiaRbxTools.lua (the Studio side), selene config, Luau unit tests and type-check baseline
 blender/         Blender MCP server + add-on
