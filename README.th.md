@@ -1,6 +1,10 @@
-# Gaxia RBX Tools (v8.0.0)
+# Gaxia RBX Tools (v8.1.0)
 
 🇬🇧 [English README](README.md)
+
+### v8.1.0 — เคอร์เซอร์และตัวแสดงปุ่มกดใน Studio Playtest
+
+- แสดงตำแหน่งคลิกและปุ่มที่ Agent กดผ่าน Studio-native Virtual Input โดยไม่ขยับเคอร์เซอร์ Windows (#188)
 
 ### v8.0.0 — เปลี่ยนชื่อเป็น gaxia-rbx-tools และ skill ใหม่ `pixel-fx`
 
