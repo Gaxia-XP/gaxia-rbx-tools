@@ -79,7 +79,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
         if (/Error/.test(line)) found.push(line);
       }
       if (source.includes("--!strict")) {
-        const out = run(process.env.LUAU_LSP || "luau-lsp", ["analyze", "--platform=roblox", `--definitions=@roblox=${defs}`, path]);
+        const out = run(process.env.LUAU_LSP || "luau-lsp", ["analyze", "--platform=roblox", "--flag:LuauSolverV2=false", `--definitions=@roblox=${defs}`, path]);
         for (const line of out.split("\n")) {
           if (/\(\d+,\d+\): \w+:/.test(line) && !PLACE_CHILD.test(line) && !PLACE_REQUIRE.test(line)) found.push(line);
         }

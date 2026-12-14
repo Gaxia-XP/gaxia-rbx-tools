@@ -27,7 +27,7 @@ if (!args.includes("--defs") || !defs || !existsSync(defs)) {
 
 const r = spawnSync(
   process.env.LUAU_LSP || "luau-lsp",
-  ["analyze", "--platform=roblox", `--definitions=@roblox=${defs}`, pluginFile],
+  ["analyze", "--platform=roblox", "--flag:LuauSolverV2=false", `--definitions=@roblox=${defs}`, pluginFile],
   { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
 );
 if (r.error) {
@@ -83,7 +83,7 @@ for (const lib of ["pathfinder", "follower"]) {
   const libFiles = readdirSync(libDir).filter((n) => n.endsWith(".luau")).sort().map((n) => join(libDir, n));
   const c = spawnSync(
     process.env.LUAU_LSP || "luau-lsp",
-    ["analyze", "--platform=roblox", `--definitions=@roblox=${defs}`, ...libFiles],
+    ["analyze", "--platform=roblox", "--flag:LuauSolverV2=false", `--definitions=@roblox=${defs}`, ...libFiles],
     { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
   );
   const libFound = `${c.stdout}\n${c.stderr}`.replace(/\r\n/g, "\n").split("\n").filter((l) => /\(\d+,\d+\): \w+: /.test(l));

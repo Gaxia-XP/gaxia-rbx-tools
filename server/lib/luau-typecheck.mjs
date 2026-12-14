@@ -9,6 +9,7 @@
  *   runScriptTypecheck(args, deps)  -> the action's result
  *   buildProject(nodes)             -> { sourcemap, files }  (pure)
  *   parseDiagnostics(text, files)   -> errors               (pure)
+ *   toolPaths(opts)                 -> the bundled luau-lsp and types, else the downloaded ones
  *   installTools(opts)              -> downloads the pinned luau-lsp and types
  *   unzipEntry(buf, want)           -> one file out of a zip  (pure)
  *
@@ -17,32 +18,29 @@
  * cause one, and mistakes on those instances go unseen unless the code types
  * them (`:: Humanoid`). Plain Luau, typed values and module APIs are checked.
  *
- * Nothing downloads unless the call says install:true, which the tool's hint
- * tells the agent to ask the user for. Downloads are pinned by SHA-256.
+ * The plugin bundles the Windows build and the API types in luau-lsp/ (updated
+ * by tools/update-luau-lsp.mjs). Elsewhere the build downloads, only when the
+ * call says install:true, which the tool's hint tells the agent to ask the
+ * user for. Downloads are pinned by SHA-256.
  */
 
 import { spawn } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { inflateRawSync } from "node:zlib";
 import { splitPath } from "./effects.mjs";
 import { collectScriptFeed } from "./luau-lint.mjs";
 import { typecheckEnvelope } from "./lures.mjs";
 
-export const LUAU_LSP_VERSION = "1.70.0";
+const BUNDLE = fileURLToPath(new URL("../../luau-lsp/", import.meta.url));
 const REPO = "https://github.com/JohnnyMorganz/luau-lsp";
 
-// The release zips and the game-script API types, pinned (GitHub's asset digests).
-export const PINS = {
-  "win32": { file: "luau-lsp-win64.zip", sha256: "26e6d32069cb5dd74f06bbdc2f3033d3ba66da76d3dbdfc3dcc2b085ddaa274a" },
-  "linux-x64": { file: "luau-lsp-linux-x86_64.zip", sha256: "4ff08890ea0d4b6d9de25fdff1a4c87e0dc9f2e45d782c894e83475e51d55813" },
-  "linux-arm64": { file: "luau-lsp-linux-arm64.zip", sha256: "24c185fb7c4fe5feae9c9c95de83ae3eb1cd284766ce2d151aea75235501034a" },
-  "darwin": { file: "luau-lsp-macos.zip", sha256: "b0491a64f441a37f187b34f01c932ddcfc7f3603cefd043cd5a385da33ba7de8" },
-  // Security level None: what game Scripts and LocalScripts may call.
-  "defs": { file: "globalTypes.None.d.luau", sha256: "a39c75ffb7fe1747d9af96327c0a57ff8fa9b6f26b14bda954262ae17b154707" },
-};
+// The release zips and the game-script API types (security level None: what
+// game Scripts and LocalScripts may call), pinned by GitHub's asset digests.
+export const { version: LUAU_LSP_VERSION, files: PINS } = JSON.parse(readFileSync(join(BUNDLE, "pins.json"), "utf8"));
 const pinUrl = (key) => key === "defs"
   ? `https://raw.githubusercontent.com/JohnnyMorganz/luau-lsp/${LUAU_LSP_VERSION}/scripts/${PINS.defs.file}`
   : `${REPO}/releases/download/${LUAU_LSP_VERSION}/${PINS[key].file}`;
@@ -60,11 +58,16 @@ function dataRoot(env) {
   return env.LOCALAPPDATA || (env.USERPROFILE ? join(env.USERPROFILE, "AppData", "Local") : join(env.HOME || ".", ".local", "share"));
 }
 
-/** Where the binary and types live. LUAU_LSP overrides the binary (CI, a dev build). */
+/**
+ * Where the binary and types live: the plugin's bundle, else the per-user dir
+ * installTools fills. LUAU_LSP overrides the binary (CI, a dev build). `root`
+ * (tests) replaces both.
+ */
 export function toolPaths({ env = process.env, root, platform = process.platform } = {}) {
   const dir = join(root ?? join(dataRoot(env), "Roblox-MCP"), "luau-lsp", LUAU_LSP_VERSION);
   const exe = platform === "win32" ? "luau-lsp.exe" : "luau-lsp";
-  return { dir, bin: env.LUAU_LSP || join(dir, exe), exe, defs: join(dir, PINS.defs.file), customBin: Boolean(env.LUAU_LSP) };
+  const at = (file) => (!root && existsSync(join(BUNDLE, file)) ? join(BUNDLE, file) : join(dir, file));
+  return { dir, bin: env.LUAU_LSP || at(exe), exe, defs: at(PINS.defs.file), customBin: Boolean(env.LUAU_LSP) };
 }
 
 // ── install ──────────────────────────────────────────────────────────────────
@@ -372,7 +375,9 @@ export async function checkNodes(nodes, { bin, defs, runImpl = runProcess, timeo
     // Our own config: no lints (they'd fill the output), Roblox's default mode,
     // and no .luaurc from a parent folder (a shared /tmp) applies.
     writeFileSync(join(dir, ".luaurc"), JSON.stringify(LUAURC));
-    const args = ["analyze", "--platform=roblox", `--definitions=@roblox=${defs}`, "--sourcemap=sourcemap.json", "src"];
+    // luau-lsp 1.71 made the new solver analyze's default. It types game and
+    // workspace strictly, so it reports instances this sourcemap doesn't have.
+    const args = ["analyze", "--platform=roblox", "--flag:LuauSolverV2=false", `--definitions=@roblox=${defs}`, "--sourcemap=sourcemap.json", "src"];
     const r = await runImpl(bin, args, { cwd: dir, timeoutMs: timeoutMs ?? RUN_MS + Math.ceil((bytes / (1024 * 1024)) * RUN_MS_PER_MB) });
     if (r.error) return { error: `couldn't run luau-lsp (${r.error})` };
     if (r.timedOut) return { error: "luau-lsp timed out" };
