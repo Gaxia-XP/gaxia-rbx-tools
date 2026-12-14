@@ -5,6 +5,7 @@
 ### v8.1.0 — เคอร์เซอร์และตัวแสดงปุ่มกดใน Studio Playtest
 
 - แสดงตำแหน่งคลิกและปุ่มที่ Agent กดผ่าน Studio-native Virtual Input โดยไม่ขยับเคอร์เซอร์ Windows (#188)
+- กฎใหม่ของ skill และ agent ที่ทำ UI และเกม: ออกแบบและทดสอบบนมือถือก่อนทั้งเกม, AnchorPoint กึ่งกลางทุก element, mockup เปิดเป็นหน้าเว็บจริง, stud เป็นสี่เหลี่ยมมุมมน และวาง UI ใน safe area (#182)
 
 ### v8.0.0 — เปลี่ยนชื่อเป็น gaxia-rbx-tools และ skill ใหม่ `pixel-fx`
 
