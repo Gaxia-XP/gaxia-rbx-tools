@@ -903,6 +903,146 @@ do
 	pad(c, "Goal", Vector3.new(22, 0, 0))
 end
 
+-- 15. a run that goes on (M2b): numbers changed mid-run, a part that kills, a move that fails, a list of goals.
+-- `m2b` is what each followed run must show (walk-bench.mjs, gate D); `set_at` (the bench writes the numbers
+-- when the character is over that floor), `respawn` (the run's respawn spot), `goals` and `plan_agent` go to the
+-- run as they are.
+local function path(c, name)
+	return `Workspace.{ROOT_NAME}.{c.folder.Name}.{name}`
+end
+-- a script in the course's folder (not in the part) kills on the touch of its part `Part`
+local FOLDER_KILL = [[
+local part = script.Parent:WaitForChild(script:GetAttribute("Part"))
+part.Touched:Connect(function(hit)
+	local humanoid = hit.Parent and hit.Parent:FindFirstChildOfClass("Humanoid")
+	if humanoid then
+		humanoid.Health = 0
+	end
+end)
+]]
+local function killer(c, part)
+	local s = Instance.new("Script")
+	s.Name = "Rules"
+	s:SetAttribute("Part", part)
+	s.Source = FOLDER_KILL
+	s.Parent = c.folder
+end
+local function spawnAt(c, center)
+	block(c, "Spawn", center, Vector3.new(6, 1, 6), { class = "SpawnLocation", Neutral = true, Duration = 0, Color = BLUE })
+	c.rec.respawn = path(c, "Spawn")
+end
+-- a pit 14 under the course (out of any jump back up: a slab 1 thick is climbed 10.7 up), from x = -1 to x1,
+-- and stairs (steps of 1.75) up to a walk back onto the floor that ends at x = 0
+local function pitStairs(c, x1)
+	block(c, "Pit", Vector3.new((x1 - 1) / 2, -14.5, 0), Vector3.new(x1 + 1, 1, 10))
+	for k = 1, 8 do
+		local top = -14 + 1.75 * k
+		block(c, `Step{k}`, Vector3.new(2, (top - 15) / 2, 4 + 2 * k), Vector3.new(6, top + 15, 2))
+	end
+	block(c, "Back", Vector3.new(-4, -0.5, 12), Vector3.new(6, 1, 18))
+end
+-- a U of walkways 60 long round from the floor ending at x = 0 to the one starting at x = `to`
+local function wayRound(c, to)
+	block(c, "Round1", Vector3.new(-3, -0.5, 33), Vector3.new(6, 1, 60))
+	block(c, "Round2", Vector3.new(to / 2, -0.5, 66), Vector3.new(to + 12, 1, 6))
+	block(c, "Round3", Vector3.new(to + 3, -0.5, 33), Vector3.new(6, 1, 60))
+end
+do
+	-- a gap only WalkSpeed 24 clears (85 % of its limit, over the limit at 16), the long way round at 16; the
+	-- bench sets 24 on the blue floor M on the way
+	local n24 = numbers({ walk_speed = 24 })
+	local gap = 0.85 * n24.limit
+	local c = course("speed_up", { course = `Workspace.{ROOT_NAME}.speed_up`, expect = "reachable", timeout = 60, note = string.format("gap %.2f: %d%% at WalkSpeed 24, %d%% at 16; set to 24 on M", gap, pctOf(gap, n24), pctOf(gap, N0)) })
+	block(c, "A", Vector3.new(-16, -0.5, 0), Vector3.new(8, 1, 6))
+	block(c, "M", Vector3.new(-6, -0.5, 0), Vector3.new(12, 1, 6), { Color = BLUE })
+	block(c, "B", Vector3.new(gap + 3, -0.5, 0), Vector3.new(6, 1, 6))
+	wayRound(c, gap)
+	pad(c, "Start", Vector3.new(-17, 0, 0))
+	pad(c, "Goal", Vector3.new(gap + 3, 0, 0))
+	c.rec.set_at = { floor = path(c, "M"), agent = { walk_speed = 24 } }
+	c.rec.m2b = { reached = true, replan = "numbers changed" }
+end
+do
+	local gap = 0.85 * N0.limit
+	local c = course("speed_down", { course = `Workspace.{ROOT_NAME}.speed_down`, expect = "reachable", note = string.format("gap %.2f: %d%% at 16, %d%% at WalkSpeed 10, set on M", gap, pctOf(gap, N0), pctOf(gap, numbers({ walk_speed = 10 }))) })
+	block(c, "A", Vector3.new(-16, -0.5, 0), Vector3.new(8, 1, 6))
+	block(c, "M", Vector3.new(-6, -0.5, 0), Vector3.new(12, 1, 6), { Color = BLUE })
+	block(c, "B", Vector3.new(gap + 3, -0.5, 0), Vector3.new(6, 1, 6))
+	pad(c, "Start", Vector3.new(-17, 0, 0))
+	pad(c, "Goal", Vector3.new(gap + 3, 0, 0))
+	c.rec.set_at = { floor = path(c, "M"), agent = { walk_speed = 10 } }
+	c.rec.m2b = { reached = false, replan = "numbers changed", says = "studs across", tries = 0 }
+end
+for _, round in { true, false } do
+	-- a bridge `Beam` that kills by a script beside it (no kill word in a name, nothing in the part), the course's
+	-- own spawn before it, and (hazard_round) a way round 146 long against the bridge's 20
+	local name = if round then "hazard_round" else "hazard_only"
+	local c = course(name, { course = `Workspace.{ROOT_NAME}.{name}`, expect = "reachable", timeout = 60, note = "a bridge that kills by a script in the folder" .. (if round then ", and a way round" else ", no way round") })
+	block(c, "A", Vector3.new(-5, -0.5, 0), Vector3.new(10, 1, 6))
+	block(c, "Beam", Vector3.new(10, -0.5, 0), Vector3.new(20, 1, 6))
+	block(c, "B", Vector3.new(25, -0.5, 0), Vector3.new(10, 1, 6))
+	if round then
+		wayRound(c, 20)
+	end
+	killer(c, "Beam")
+	spawnAt(c, Vector3.new(-13, -0.5, 0))
+	pad(c, "Start", Vector3.new(-4, 0, 0))
+	pad(c, "Goal", Vector3.new(25, 0, 0))
+	c.rec.m2b = if round then { reached = true, clean = false, deaths = 1, learned = "Beam" } else { reached = false, deaths = 1, learned = "Beam", says = "closes the route" }
+end
+do
+	-- gap_110's gap, tried anyway (planned at WalkSpeed 20): each fall lands in the pit, the stairs lead back
+	local gap = 1.1 * N0.limit
+	local c = course("fall_stairs", { course = `Workspace.{ROOT_NAME}.fall_stairs`, expect = "impossible", blocker = "studs across", timeout = 60, note = string.format("gap %.2f (110%%) over a pit 14 deep with stairs back up", gap) })
+	gapCourse(c, gap)
+	pitStairs(c, gap + 6)
+	c.rec.plan_agent = { walk_speed = 1.25 * N0.walk }
+	c.rec.m2b = { reached = false, tries = 3, deaths = 0 }
+end
+do
+	-- a gap of 14 with a platform in it that shuttles between the two floors (each jump to or from it 7.8),
+	-- waiting 2 s at each end: a plan made while it waits jumps on and off it, and it moves away under the body
+	local c = course("plat_dwell", { course = `Workspace.{ROOT_NAME}.plat_dwell`, expect = "impossible", timeout = 80, note = "a platform in a 14 gap that waits 2 s at each end, over a pit with stairs back up" })
+	block(c, "A", Vector3.new(-3, -0.5, 0), Vector3.new(6, 1, 6))
+	block(c, "B", Vector3.new(17, -0.5, 0), Vector3.new(6, 1, 6))
+	local near, far = Vector3.new(3.2, -0.5, 0), Vector3.new(10.8, -0.5, 0)
+	local p = block(c, "P", near, Vector3.new(6, 1, 6), { Color = GREEN })
+	p:SetAttribute("Near", c.o + near)
+	p:SetAttribute("Far", c.o + far)
+	p:SetAttribute("Speed", 4)
+	p:SetAttribute("Dwell", 2)
+	local mover = Instance.new("Script")
+	mover.Name = "Mover"
+	mover.Source = PLAT_SOURCE
+	mover.Parent = c.folder
+	pitStairs(c, 20)
+	pad(c, "Start", Vector3.new(-3, 0, 0))
+	pad(c, "Goal", Vector3.new(17, 0, 0))
+	c.rec.m2b = { reached = true }
+end
+do
+	-- a hard jump (85 %) through a see-through Beam that kills (by a script beside it); the spawn is past the jump
+	local gap = 0.85 * N0.limit
+	local c = course("checkpoint", { course = `Workspace.{ROOT_NAME}.checkpoint`, expect = "reachable", timeout = 60, note = string.format("gap %.2f (85%%) through a Beam that kills, the spawn past it", gap) })
+	gapCourse(c, gap, 0, true)
+	block(c, "Beam", Vector3.new(gap / 2, 7, 0), Vector3.new(1, 14, 10), { CanCollide = false, Transparency = 0.5 })
+	killer(c, "Beam")
+	spawnAt(c, Vector3.new(gap + 9, -0.5, 0))
+	block(c, "C", Vector3.new(gap + 15, -0.5, 0), Vector3.new(6, 1, 6))
+	pad(c, "Goal", Vector3.new(gap + 15, 0, 0))
+	c.rec.m2b = { reached = true, clean = false, deaths = 1, says = "never completed" }
+end
+do
+	local c = course("goals3", { course = `Workspace.{ROOT_NAME}.goals3`, expect = "reachable", note = "three goals along one floor, in a row" })
+	block(c, "Floor", Vector3.new(25, -0.5, 0), Vector3.new(60, 1, 6))
+	pad(c, "Start", Vector3.new(0, 0, 0))
+	pad(c, "G1", Vector3.new(15, 0, 0))
+	pad(c, "G2", Vector3.new(30, 0, 0))
+	pad(c, "Goal", Vector3.new(45, 0, 0))
+	c.rec.goals = { path(c, "G1"), path(c, "G2"), path(c, "Goal") }
+	c.rec.m2b = { reached = true, goals = 3 }
+end
+
 -- start and goal positions, for the baseline `explore pathfind`
 local function find(path)
 	local inst = game

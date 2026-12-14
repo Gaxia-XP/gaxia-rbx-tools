@@ -20,9 +20,13 @@
 //      reachable ones, B's for the _110 ones);
 //   old  every course the old walk clears, the follower clears (4 of 5). Only courses the proving ground expects
 //        to be reachable count: the NPC walks over a kill brick or through a laser, which is no pass;
+//   D  (M2b) each course with an `m2b` record, followed whatever its plan says: one that should reach its goal
+//      matches every field given in at least 4 of 5 runs, one that should not in all 5;
 //   leftovers  nothing added to or removed from Workspace.
+// The m2b courses count only for gate D.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { buildCourses, connect, gitHead, repo } from "./bench-lib.mjs";
 
 const RUN_TIMEOUT_S = 40;
@@ -49,6 +53,23 @@ const cell = (s) => String(s).replace(/\|/g, "\\|").replace(/\r?\n/g, " ");
 const isVariant = (c) => c.agent != null || /^(walk|jump|power|gravity)\d/.test(c.name);
 const tryAnyway = (c) => c.name === "gap_105" || /_110$/.test(c.name);
 const allowed = (c) => (c.name === "gap_105" ? 1 : 0);
+// gate D: the fields of a course's `m2b` record that a run's report does not show
+export function m2bMisses(r, m) {
+  if (!r) return ["no report"];
+  const miss = [];
+  const has = (list, test) => (Array.isArray(list) ? list : []).some(test);
+  if (m.reached !== undefined && (r.reached === true) !== m.reached) miss.push(`reached ${r.reached === true}`);
+  if (m.clean !== undefined && r.clean !== m.clean) miss.push(`clean ${r.clean}`);
+  if (m.replan && !has(r.replans, (p) => String(p.reason).includes(m.replan))) miss.push(`no re-plan "${m.replan}"`);
+  if (m.deaths !== undefined && (r.deaths || []).length !== m.deaths) miss.push(`deaths ${(r.deaths || []).length}`);
+  if (m.learned && !has(r.learned, (l) => l.part === m.learned || String(l.part).endsWith(`.${m.learned}`))) miss.push(`${m.learned} not learned`);
+  const tries = Math.max(0, ...(r.retries || []).map((t) => t.tries || 0));
+  if (m.tries !== undefined && tries !== m.tries) miss.push(`tries ${tries}`);
+  const goals = (r.goals || []).filter((g) => g.reached).length;
+  if (m.goals !== undefined && goals !== m.goals) miss.push(`goals ${goals}`);
+  for (const w of m.says ? m.says.split(",") : []) if (!String(r.summary || "").includes(w.trim())) miss.push(`summary without "${w.trim()}"`);
+  return miss;
+}
 
 async function main() {
   const args = parseArgs(process.argv.slice(2));
@@ -84,23 +105,25 @@ async function main() {
         let extra = null;
         // c.play: a course Edit mode can't judge (a door behind a prompt). A followed run is made whatever the
         // Edit plan said: it should reach the goal ("reachable", gated as a followed course) or not ("impossible")
-        if (plan && (plan.reachable || (!plan.error && c.play === "reachable"))) row.mode = "follow";
+        if (c.m2b && plan && !plan.error) row.mode = "m2b";
+        else if (plan && (plan.reachable || (!plan.error && c.play === "reachable"))) row.mode = "follow";
         else if (plan && !plan.error && c.play === "impossible") row.mode = "try";
         else if (plan && !plan.error && tryAnyway(c)) {
           row.mode = "try";
           extra = { plan_agent: { ...(c.agent || {}), walk_speed: (plan.mover?.walk_speed ?? 16) * 1.25 } };
         }
         if (row.mode !== "none") {
-          const one = { ...base, timeout: c.timeout || RUN_TIMEOUT_S, agent: c.agent || {}, ...(extra || {}) };
+          const m2b = c.m2b ? { ...(c.goals ? { goal: c.goals } : {}), ...(c.set_at ? { set_at: c.set_at } : {}), ...(c.respawn ? { respawn: c.respawn } : {}), ...(c.plan_agent ? { plan_agent: c.plan_agent } : {}) } : {};
+          const one = { ...base, timeout: c.timeout || RUN_TIMEOUT_S, agent: c.agent || {}, ...(extra || {}), ...m2b };
           const runs = Array.from({ length: args.runs }, () => one);
-          const res = await call("playtest", { action: "walk", goal: c.goal, runs }, (args.runs * ((c.timeout || RUN_TIMEOUT_S) + 45) + 80) * 1000);
+          const res = await call("playtest", { action: "walk", goal: c.goals || c.goal, runs }, (args.runs * ((c.timeout || RUN_TIMEOUT_S) + 45) + 80) * 1000);
           if (res.error || !Array.isArray(res.runs)) row.error = res.error || "no runs in the answer";
           else {
             row.reports = res.runs;
             row.reached = res.runs.filter((r) => r && r.reached === true).length;
           }
         }
-        if (args.old && c.start_pos && c.goal_pos) {
+        if (args.old && !c.m2b && c.start_pos && c.goal_pos) {
           const old = await call("playtest", { action: "walk", engine: "npc", start: c.start_pos, goal: c.goal_pos, timeout: 30 }, 90_000);
           row.old = old.error ? `error: ${String(old.error).slice(0, 80)}` : old.reached === true;
         }
@@ -140,9 +163,14 @@ async function main() {
     const oldFalse = oldCleared.filter((x) => x.c.expect === "impossible");
     const oldFails = oldCleared.filter((x) => x.c.expect !== "impossible" && (x.mode !== "follow" || x.reached < need)).map((x) => `${x.c.name} ${x.mode} ${x.reached}/${args.runs}`);
     const cleared = ran.filter((x) => x.mode === "follow" && x.reached >= need);
+    const m2bRows = ran.filter((x) => x.c.m2b);
+    for (const x of m2bRows) x.misses = x.reports.map((r) => m2bMisses(r, x.c.m2b));
+    const dFails = m2bRows
+      .filter((x) => x.error || x.mode !== "m2b" || x.misses.filter((m) => m.length === 0).length < (x.c.m2b.reached ? need : args.runs))
+      .map((x) => `${x.c.name} ${x.misses.filter((m) => m.length === 0).length}/${args.runs}${x.error ? ` error: ${x.error}` : ""}`);
 
     const lines = [];
-    lines.push("# M2a Studio bench: `playtest walk` (followed runs)", "");
+    lines.push("# Studio bench: `playtest walk` (followed runs)", "");
     lines.push(`- Run ${new Date().toISOString()} at ${gitHead()}: this branch's server and its plugin as the dev copy RobloxMCP_PFDev (port ${args.port}), in the scratch place ${studio.label}. ${args.runs} runs a course, ${RUN_TIMEOUT_S} s each at most.`);
     lines.push(`- The place's numbers: ${built.numbers}.`);
     lines.push(`- Command: \`node server/bench/walk-bench.mjs --place ${args.place} --out ${args.out}${args.runs !== 5 ? ` --runs ${args.runs}` : ""}${args.only ? ` --only ${[...args.only].join(",")}` : ""}${args.old ? "" : " --no-old"}\`.`);
@@ -168,6 +196,7 @@ async function main() {
     gate("A", aFails, `${gated.length} courses at or under 90 %: each at least ${need} of ${args.runs}; ${aReached} of ${aRuns} runs reached`);
     gate("B", bFails, `${tried.length} courses tried over the limit: at most 1 of ${args.runs} at 105 %, none at 110 %`);
     gate("C", cFails, `${variants.length} courses with other numbers agree with the plan`);
+    gate("D", dFails, `${m2bRows.length} M2b courses: a goal to reach at least ${need} of ${args.runs} runs with every field, one not to reach all ${args.runs}`);
     const overNinety = followed.filter((x) => (x.plan?.hardest?.percent ?? 0) > 90);
     lines.push(`- Over 90 %, not gated: ${overNinety.map((x) => `${x.c.name} ${x.reached}/${args.runs}`).join(", ") || "none"}.`);
     const oldText = `old walk: ${oldCleared.length} cleared${oldFalse.length ? ` (${oldFalse.length} of them courses that can't be finished: ${oldFalse.map((x) => x.c.name).join(", ")})` : ""}, follower: ${cleared.length} cleared${oldFails.length ? `; FAIL: the old walk cleared and the follower didn't: ${oldFails.join("; ")}` : ""}`;
@@ -186,13 +215,17 @@ async function main() {
         return `${list.join(", ") || "no jumps"}${fr}`;
       });
       lines.push(`  - take-off offset / speed / miss: ${jumps.join(" | ")}`);
+      if (x.misses) {
+        lines.push(`  - m2b ${JSON.stringify(x.c.m2b)}: ${x.misses.map((m) => m.join(", ") || "ok").join(" | ")}`);
+        lines.push(`  - run fields: ${x.reports.map((r) => JSON.stringify(r ? { deaths: r.deaths, replans: r.replans, learned: r.learned, retries: r.retries, time_s: r.time_s } : null)).join(" | ")}`);
+      }
     }
     lines.push("");
     const outPath = resolve(repo, args.out);
     mkdirSync(dirname(outPath), { recursive: true });
     writeFileSync(outPath, lines.join("\n"));
     console.log(`wrote ${outPath}`);
-    exitCode = aFails.length + bFails.length + cFails.length + oldFails.length === 0 && leftoversOk ? 0 : 1;
+    exitCode = aFails.length + bFails.length + cFails.length + dFails.length + oldFails.length === 0 && leftoversOk ? 0 : 1;
   } catch (err) {
     console.error(`walk-bench: ${err && err.stack ? err.stack : err}`);
     if (bench.serverLog.text) console.error(`--- server stderr (tail) ---\n${bench.serverLog.text.slice(-4000)}`);
@@ -210,4 +243,4 @@ async function main() {
   process.exit(exitCode);
 }
 
-main();
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();

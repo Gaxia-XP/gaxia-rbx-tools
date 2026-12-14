@@ -71,9 +71,13 @@ check("a respawn: plan again, counted", Run.respawned(r, true).act == "plan" and
 
 -- the hazard rule
 local parts, why = Run.blame({ { part = Floor, since = 1.0 }, { part = Beam, since = 9.85 } }, 10, 0, 7.2)
-check("blame: only the touch that began in the last 0.3 s", why == "touch" and #parts == 1 and parts[1] == Beam)
+check("blame: only the touch that began in the window before the drop", why == "touch" and #parts == 1 and parts[1] == Beam)
 parts, why = Run.blame({ { part = Beam, since = 9.9 } }, 10, 12, 7.2)
 check("blame: a fall higher than the rise is fall damage, nothing learned", why == "fall" and #parts == 0)
+parts, why = Run.blame({ { part = Beam, since = 9.5 } }, 10, 0, 7.2)
+check("blame: a server's kill seen 0.5 s after the touch began is still blamed (measured 0.19 to 0.30 s in PF-Bench)", why == "touch" and parts[1] == Beam)
+parts, why = Run.blame({ { part = Floor, since = 1 }, { part = Floor, since = 9.8 }, { part = Beam, since = 9.9 } }, 10, 0, 7.2)
+check("blame: a floor walked on before the window is not blamed when a step touches it again (measured: A learned in 9 of 15 runs)", why == "touch" and #parts == 1 and parts[1] == Beam, #parts)
 parts, why = Run.blame({ { part = Floor, since = 1 } }, 10, 0, 7.2)
 check("blame: no fresh touch is cause not found", why == "none" and #parts == 0)
 parts, why = Run.blame({ { part = Beam, since = 9.9 }, { part = Floor, since = 10.4 } }, 10, 0, 7.2)

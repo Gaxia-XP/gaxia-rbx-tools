@@ -147,6 +147,16 @@ function Live.watch(character: Model, humanoid: Humanoid): Watch
 			count[other] = n - 1
 		end
 	end
+	-- the floor the body already stands on is an old touch (Touched fires only for a new contact)
+	if root then
+		local params = RaycastParams.new()
+		params.FilterType = Enum.RaycastFilterType.Exclude
+		params.FilterDescendantsInstances = { character }
+		local hit = workspace:Raycast(root.Position, Vector3.new(0, -10, 0), params)
+		if hit and hit.Instance:IsA("BasePart") then
+			table.insert(w.touches, { part = hit.Instance :: BasePart, since = os.clock() - KEEP })
+		end
+	end
 	for _, part in character:GetDescendants() do
 		if part:IsA("BasePart") then
 			table.insert(conns, part.Touched:Connect(touched))

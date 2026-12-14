@@ -11,7 +11,8 @@ local Route = require("../pathfinder/Route")
 local Run = {}
 
 Run.CAPS = { plans = 8, deaths = 3, tries = 3 }
-Run.WINDOW = 0.3 -- seconds: a touch that began this long before health dropped is blamed
+Run.WINDOW = 0.6 -- seconds: a touch that began this long before health dropped is blamed (a server's kill is seen
+-- 0.19 to 0.30 s after the touch began, measured in PF-Bench)
 Run.NEAR = 2 -- studs: two walks (or refless moves) that failed this close are one
 
 export type Key = { kind: string, from: any?, to: any?, at: vector }
@@ -218,9 +219,16 @@ function Run.blame(touches: { { part: any, since: number } }, now: number, fall:
 	if fall > rise then
 		return {}, "fall"
 	end
+	-- a part touched before the window (a floor walked on: each step touches it again) is not blamed
+	local before: { [any]: boolean } = {}
+	for _, t in touches do
+		if t.since < now - Run.WINDOW then
+			before[t.part] = true
+		end
+	end
 	local parts: { any } = {}
 	for _, t in touches do
-		if t.since >= now - Run.WINDOW and t.since <= now and not table.find(parts, t.part) then
+		if t.since >= now - Run.WINDOW and t.since <= now and not before[t.part] and not table.find(parts, t.part) then
 			table.insert(parts, t.part)
 		end
 	end

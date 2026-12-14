@@ -865,7 +865,8 @@ local function one(pkg: Instance, run: any, index: number): { [string]: any }
 				return ended(on)
 			end
 			if plan.stopped then
-				return over("stopped", {})
+				-- after a leg the report is that leg's: the stopped plan's reason goes after it
+				return over("stopped", if #legs > 0 then { "Then: " .. Report.notAttempted("stopped", plan, goalName).summary } else {})
 			elseif not plan.reachable or not track then
 				local extra: { string } = {}
 				if #legs > 0 then

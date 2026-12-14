@@ -7380,7 +7380,8 @@ local function one(pkg: Instance, run: any, index: number): { [string]: any }
 				return ended(on)
 			end
 			if plan.stopped then
-				return over("stopped", {})
+				-- after a leg the report is that leg's: the stopped plan's reason goes after it
+				return over("stopped", if #legs > 0 then { "Then: " .. Report.notAttempted("stopped", plan, goalName).summary } else {})
 			elseif not plan.reachable or not track then
 				local extra: { string } = {}
 				if #legs > 0 then
@@ -8524,6 +8525,16 @@ function Live.watch(character: Model, humanoid: Humanoid): Watch
 			count[other] = n - 1
 		end
 	end
+	-- the floor the body already stands on is an old touch (Touched fires only for a new contact)
+	if root then
+		local params = RaycastParams.new()
+		params.FilterType = Enum.RaycastFilterType.Exclude
+		params.FilterDescendantsInstances = { character }
+		local hit = workspace:Raycast(root.Position, Vector3.new(0, -10, 0), params)
+		if hit and hit.Instance:IsA("BasePart") then
+			table.insert(w.touches, { part = hit.Instance :: BasePart, since = os.clock() - KEEP })
+		end
+	end
 	for _, part in character:GetDescendants() do
 		if part:IsA("BasePart") then
 			table.insert(conns, part.Touched:Connect(touched))
@@ -9156,7 +9167,8 @@ local Route = require("../pathfinder/Route")
 local Run = {}
 
 Run.CAPS = { plans = 8, deaths = 3, tries = 3 }
-Run.WINDOW = 0.3 -- seconds: a touch that began this long before health dropped is blamed
+Run.WINDOW = 0.6 -- seconds: a touch that began this long before health dropped is blamed (a server's kill is seen
+-- 0.19 to 0.30 s after the touch began, measured in PF-Bench)
 Run.NEAR = 2 -- studs: two walks (or refless moves) that failed this close are one
 
 export type Key = { kind: string, from: any?, to: any?, at: vector }
@@ -9363,9 +9375,16 @@ function Run.blame(touches: { { part: any, since: number } }, now: number, fall:
 	if fall > rise then
 		return {}, "fall"
 	end
+	-- a part touched before the window (a floor walked on: each step touches it again) is not blamed
+	local before: { [any]: boolean } = {}
+	for _, t in touches do
+		if t.since < now - Run.WINDOW then
+			before[t.part] = true
+		end
+	end
 	local parts: { any } = {}
 	for _, t in touches do
-		if t.since >= now - Run.WINDOW and t.since <= now and not table.find(parts, t.part) then
+		if t.since >= now - Run.WINDOW and t.since <= now and not before[t.part] and not table.find(parts, t.part) then
 			table.insert(parts, t.part)
 		end
 	end
@@ -9787,10 +9806,17 @@ handlers.route_walk = function(payload)
         return tostring(v)
     end
     local refs: { [string]: Instance } = {}
+    -- a point is three numbers (vec3FromList3 would read a list of three paths as 0, 0, 0)
+    local function pointOf(value: any): Vector3?
+        if type(value) == "table" and #value == 3 and type(value[1]) == "number" and type(value[2]) == "number" and type(value[3]) == "number" then
+            return Vector3.new(value[1], value[2], value[3])
+        end
+        return nil
+    end
     -- a route end for the request: [x, y, z] -> { point }; a path to a BasePart or Model -> { ref, name }
     local function endOf(value: any, refName: string): any
         if type(value) == "table" then
-            local p = vec3FromList3(value)
+            local p = pointOf(value)
             return if p then { point = { p.X, p.Y, p.Z } } else nil
         end
         local inst = if type(value) == "string" and value ~= "" then resolvePath(value) else nil
@@ -9811,7 +9837,7 @@ handlers.route_walk = function(payload)
         -- a list of goals (M2b): a list that is not one point
         local goals = nil
         local goal = nil
-        if type(run.goal) == "table" and #run.goal > 0 and not vec3FromList3(run.goal) then
+        if type(run.goal) == "table" and #run.goal > 0 and not pointOf(run.goal) then
             goals = {}
             for g, value in run.goal do
                 local spec = endOf(value, "Goal" .. i .. "_" .. g)
