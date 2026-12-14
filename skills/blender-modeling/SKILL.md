@@ -29,7 +29,7 @@ Conventions: **1 Blender unit = 1 stud**, Z up, a model's front faces −Y (Blen
   - `texture`: an image file on the object (`pixelated` for pixel art; `unwrap` smart/cube/keep). `list` shows slots, colors, textures.
 - **`blender_animation`**: `armature` (`template: "r15"` with R15 bone names sized to `height`, or custom `bones`), `bind` (automatic weights; reports bones without weights), `keyframe` (bones and/or objects at a `frame`, `interpolation` BEZIER/LINEAR/CONSTANT), `timeline` (fps, frame range, actions), `info` (bone tree, bound meshes, keyed frames).
 - **`blender_view`**
-  - `render`: a temporary camera frames `names` from `view` (front/back/left/right/top/iso; `ortho` for silhouettes) and returns the **image**. Works without Blender's window (a CPU render then).
+  - `render`: a temporary camera frames `names` from `view` (front/back/left/right/top/iso; `ortho` for silhouettes) and returns the **image**. Works without Blender's window, but then `engine` in the result is `cycles` (a low-sample CPU render) instead of `workbench`: light, shadows and noise differ, so check shape only. Don't judge or fix colors from it, or compare it with a `workbench` image.
   - `screenshot`: the 3D viewport as an image (needs Blender's window).
   - `reference`: an approved concept image as a see-through reference plane facing `view`, `height` studs tall, drawn behind the geometry and excluded from renders and exports.
 - **`blender_export`**
