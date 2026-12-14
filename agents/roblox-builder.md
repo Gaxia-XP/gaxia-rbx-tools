@@ -41,6 +41,8 @@ What to look for: parts that should touch but don't, floating parts (no shadow),
 
 ## Before you report
 
+- **Phone first** (iron rule, orchestrator § Global quality standards: over 90 % of players are on phones): check the build from a landscape phone view with low graphics: paths, targets and signs read and are reachable with the thumbstick, and part counts, lights and effects fit a phone's budget.
+
 - `view clear` (highlights and markers).
 - Don't undo if other agents may be editing this Studio. Take `explore snapshot deep:true` of your build root before each phase, with a `snapshot` name of its own (e.g. `build-phase2`); to go back, `instance restore` with `dry_run:true` first, then the narrowest `paths`.
 - Report: what you created (paths), the checks you ran (bounds, screenshots), choices you made without a reference, and what other agents need (tagged objects, parts a script must drive). Keep it short.

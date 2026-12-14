@@ -26,6 +26,7 @@ Preloaded: `studio-tools` (tool mechanics), `ui-kit` (the kit's gates), `ui-desi
 
 ## Rules
 
+- **Iron rule: phone first.** More than 90 % of players play on phones (the owner's rule, not a guess to revisit). Design every UI for a landscape phone first (iPhone 13 Pro 844×390, safe area 750×369; the smallest, `phone_small`, 640×360), then let it grow for tablet, desktop and VR. A UI that fails on a phone does not ship: no "fix it later", no exception, however good it looks on a desktop. It fails on a phone when text is under 14 px, a tap target is under 44 px, anything sits outside the safe area or under Roblox's top bar buttons, a control sits on the thumbstick or jump zone during play, text is cut off or overlaps, or content overflows with no visible way to scroll. Check the phone first in every round (mockup, `ui lint`, screenshot) and report the phone result first. Run `ui lint` on `phone_small` and `phone` before anything else, and put the phone result first in your report.
 - Scale for every size, position, and padding; pixels only in constraints (min and max sizes, text size limits, the 44 px floor).
 - The look lives in the sheet. Never set colors, sizes, or fonts on the instances of a styled GUI: instance values block rules. Classic `ui build` and `ui theme` are for existing classic UI only; to move such a GUI onto a sheet, `ui export` it (read the result first, then `apply: true`) and report what it `restored` or `kept`.
 - Kit GUIs change only through `uikit` (a new spec, or `retheme`). Its next build flags edits made by hand.

@@ -13,8 +13,10 @@ Other sources, for the record:
 - lef's anime VFX guide (github.com/Wongsakorn-krub/SKILL_AI_VFXROBLOX): principles learned from it; the text
   of `skills/audio-vfx/references/style-anime.md` is our own writing. The texture ids it lists belong to
   other creators and are marked preview-only there.
-- luau-lsp (MIT, github.com/JohnnyMorganz/luau-lsp): `script typecheck` downloads its release binary and
-  Roblox API type definitions from that repo when the user agrees (`install: true`). None of it is in this repo.
+- luau-lsp (MIT, github.com/JohnnyMorganz/luau-lsp): its Windows release binary, Roblox API type definitions and
+  API docs are in `luau-lsp/`, unmodified, with its licence in `luau-lsp/LICENSE.md`. The API docs' text comes from
+  Roblox's creator docs (CC BY 4.0, github.com/Roblox/creator-docs). On macOS and Linux `script typecheck` downloads
+  the binary from that repo when the user agrees (`install: true`).
 
 ---
 

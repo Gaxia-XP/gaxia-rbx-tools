@@ -15,6 +15,7 @@
  */
 
 import { actionsOf, APPROVE_CAPABILITIES, TOOLS } from "../tools.mjs";
+import { withVirtualPointer } from "./virtual-pointer.mjs";
 
 const has = (v) => v !== undefined && v !== null && !(typeof v === "string" && v.trim() === "");
 const isList = (v) => Array.isArray(v) && v.length > 0;
@@ -574,12 +575,15 @@ function playtest(a) {
     case "stop": return plugin("start_stop_play", { mode: "stop" });
     case "run": {
       const client = has(a.client_code);
+      const pointer = flag(a.virtual_pointer);
+      if (pointer === null) return { kind: "error", error: "playtest run: virtual_pointer must be true or false." };
+      if (pointer && (!client || typeof a.client_code !== "string")) return missing("playtest", "run", "`client_code` with virtual_pointer:true");
       if (!has(a.code) && !client) return missing("playtest", "run", "`code` (or `client_code`)");
       const mode = a.mode ?? "start_play";
       if (client && mode === "run_server") return { kind: "error", error: "playtest run: client_code needs a player, so mode start_play (not run_server)." };
       return plugin("run_script_in_play_mode", clean({
         code: a.code, timeout: a.timeout ?? 30, mode,
-        client_code: client ? a.client_code : undefined, client_timeout: client ? a.client_timeout_s ?? 15 : undefined,
+        client_code: client ? (pointer ? withVirtualPointer(a.client_code) : a.client_code) : undefined, client_timeout: client ? a.client_timeout_s ?? 15 : undefined,
       }));
     }
     case "console":
