@@ -1,12 +1,7 @@
 {
   "luau": {
-    "command": "${CLAUDE_PLUGIN_ROOT}/luau-lsp/luau-lsp.exe",
-    "args": [
-      "lsp",
-      "--definitions=@roblox=${CLAUDE_PLUGIN_ROOT}/luau-lsp/globalTypes.RobloxScriptSecurity.d.luau",
-      "--docs=${CLAUDE_PLUGIN_ROOT}/luau-lsp/api-docs.json",
-      "--docs=${CLAUDE_PLUGIN_ROOT}/luau-lsp/luau-docs.json"
-    ],
+    "command": "node",
+    "args": ["${CLAUDE_PLUGIN_ROOT}/server/lsp.mjs"],
     "extensionToLanguage": {
       ".luau": "luau",
       ".lua": "luau"

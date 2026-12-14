@@ -36,7 +36,9 @@ jobs:
           branch="chore/luau-lsp-$version"
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "branch=$branch" >> "$GITHUB_OUTPUT"
-          if [ -n "$(git status --porcelain -- luau-lsp)" ] && ! git ls-remote --exit-code --heads origin "$branch"; then
+          # The issue, not the branch, says the update was announced: a run can fail between the two.
+          issues=$(gh issue list --state all --limit 500 --json title --jq '.[].title')
+          if [ -n "$(git status --porcelain -- luau-lsp)" ] && ! grep -qxF "luau-lsp $version is out" <<< "$issues"; then
             echo "new=true" >> "$GITHUB_OUTPUT"
           fi
 
@@ -55,7 +57,7 @@ jobs:
           git checkout -b "$BRANCH"
           git add luau-lsp
           git commit -m "chore: bundle luau-lsp $VERSION"
-          git push origin "$BRANCH"
+          git ls-remote --exit-code --heads origin "$BRANCH" || git push origin "$BRANCH"
           gh issue create --title "luau-lsp $VERSION is out" --body "The update is on \`$BRANCH\` and its server passed the typecheck tests on Windows.
 
           - [Open the pull request](https://github.com/$GITHUB_REPOSITORY/compare/main...$BRANCH?expand=1), so CI checks it

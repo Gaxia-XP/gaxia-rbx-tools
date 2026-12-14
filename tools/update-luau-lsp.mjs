@@ -52,7 +52,7 @@ const docs = "https://luau-lsp.pages.dev/api-docs";
 const bundle = {
   "luau-lsp.exe": exe,
   "globalTypes.None.d.luau": await get(`${raw}/scripts/globalTypes.None.d.luau`), // script typecheck
-  "globalTypes.RobloxScriptSecurity.d.luau": await get(`${raw}/scripts/globalTypes.RobloxScriptSecurity.d.luau`), // .lsp.json
+  "globalTypes.RobloxScriptSecurity.d.luau": await get(`${raw}/scripts/globalTypes.RobloxScriptSecurity.d.luau`), // server/lsp.mjs
   "api-docs.json": await get(`${docs}/en-us.json`),
   "luau-docs.json": await get(`${docs}/luau-en-us.json`),
   "LICENSE.md": await get(`${raw}/LICENSE.md`),
