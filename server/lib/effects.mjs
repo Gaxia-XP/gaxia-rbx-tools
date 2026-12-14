@@ -271,9 +271,11 @@ const EFFECTS = {
   ], (p) => p.force === true),
   // Studio sync (lib/studio-sync.mjs): paths come as name lists; the record lives in ServerStorage.
   sync_scan: READ,
+  sync_read: READ,
+  // A delete is {path, expect, expect_desc}; a relink is {path, fp}.
   sync_apply: write((p) => [
-    ...[...listOf(p.ops), ...listOf(p.models)].map((o) => o?.path),
-    ...listOf(p.deletes),
+    ...[...listOf(p.ops), ...listOf(p.models), ...listOf(p.relink)].map((o) => o?.path),
+    ...listOf(p.deletes).map((d) => (Array.isArray(d) ? d : d?.path)),
   ].filter(Array.isArray).map((names) => joinPath(names.map(String))).concat("ServerStorage.__GaxiaSync"),
   (p) => listOf(p.deletes).length > 0
     || listOf(p.ops).some((o) => o?.op === "replace")

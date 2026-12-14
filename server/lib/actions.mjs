@@ -356,14 +356,24 @@ function script(a) {
       return local("gaxia_install", { force });
     }
     case "sync":
+    case "sync_pull":
     case "sync_status":
     case "sync_release": {
       if (a.action !== "sync_status" && !has(a.project)) return missing("script", a.action, "`project`", "the checkout folder, e.g. \"C:/dev/my-game\"");
       for (const k of ["force", "dry_run"]) {
         if (a[k] !== undefined && flag(a[k]) === null) return { kind: "error", error: `script ${a.action}: ${k} must be true or false.` };
       }
-      if (a.models !== undefined && a.models !== "changed" && a.models !== "all") return { kind: "error", error: "script sync: models must be \"changed\" or \"all\"." };
-      return local(`studio_${a.action}`, clean({ project: a.project, force: flag(a.force) ?? undefined, dry_run: flag(a.dry_run) ?? undefined, models: a.models }));
+      const over = a.overwrite_studio;
+      if (over !== undefined && a.action !== "sync") {
+        return { kind: "error", error: `script ${a.action}: overwrite_studio is only for script sync (it never applies to ${a.action}); leave it out.` };
+      }
+      if (over !== undefined && !(Array.isArray(over) && over.every((p) => typeof p === "string" && p.trim()))) {
+        return { kind: "error", error: "script sync: overwrite_studio must be a list of instance paths (as the conflicts list them), approved by the user." };
+      }
+      if (a.branch !== undefined && (a.action !== "sync_pull" || typeof a.branch !== "string" || !a.branch.trim())) {
+        return { kind: "error", error: `script ${a.action}: branch is only for script sync_pull, as the name of the branch the checkout is on.` };
+      }
+      return local(`studio_${a.action}`, clean({ project: a.project, force: flag(a.force) ?? undefined, dry_run: flag(a.dry_run) ?? undefined, overwrite_studio: over, branch: a.branch }));
     }
     case "run":
       if (!has(a.code)) return missing("script", "run", "`code`");
