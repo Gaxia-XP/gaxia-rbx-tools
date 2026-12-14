@@ -1,10 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { deflateRawSync } from "node:zlib";
 import {
   LUAU_LSP_VERSION, PINS, buildProject, checkNodes, installTools, parseDiagnostics, pinKey, runScriptTypecheck, toolPaths, unzipEntry,
@@ -146,13 +147,6 @@ test("toolPaths: the bundle first; elsewhere only the types are bundled; LUAU_LS
   const linux = toolPaths({ env: {}, platform: "linux" });
   assert.deepEqual([linux.bin, linux.defs], [join(linux.dir, "luau-lsp"), bundled("globalTypes.None.d.luau")]);
   assert.equal(toolPaths({ env: { LUAU_LSP: "x" }, platform: "win32" }).bin, "x");
-});
-
-test(".lsp.json starts the bundled server with bundled files", () => {
-  const { luau } = JSON.parse(readFileSync(new URL("../../.lsp.json", import.meta.url), "utf8"));
-  const paths = [luau.command, ...luau.args].join("\n").match(/\$\{CLAUDE_PLUGIN_ROOT\}\S+/g);
-  assert.equal(paths.length, 4);
-  for (const p of paths) assert.ok(existsSync(new URL(p.replace("${CLAUDE_PLUGIN_ROOT}/", "../../"), import.meta.url)), p);
 });
 
 // ── install ──────────────────────────────────────────────────────────────────
@@ -359,6 +353,93 @@ test("real luau-lsp: cross-module errors found, DataModel access not flagged", {
   assert.ok(got.some((g) => g.startsWith("ServerScriptService.Main:4 Unknown require")), got.join("\n"));
   assert.ok(got.some((g) => g.startsWith("ServerScriptService.Main:8 ")), got.join("\n"));
   assert.ok(!got.some((g) => g.includes("unsupported path") || g.startsWith("Workspace.Lava.Kill")), got.join("\n"));
+});
+
+// Starts the server the way .lsp.json says, opens the files, and returns the errors it publishes as "file:line message".
+async function lspErrors(files) {
+  const root = fileURLToPath(new URL("../../", import.meta.url));
+  const dir = tempRoot();
+  for (const [name, text] of Object.entries(files)) writeFileSync(join(dir, name), text);
+  const { luau } = JSON.parse(readFileSync(join(root, ".lsp.json"), "utf8"));
+  const [command, ...args] = [luau.command, ...luau.args].map((s) => s.replaceAll("${CLAUDE_PLUGIN_ROOT}", root));
+  const child = spawn(command, args, { cwd: dir, stdio: ["pipe", "pipe", "inherit"] });
+  const send = (msg) => {
+    const body = JSON.stringify({ jsonrpc: "2.0", ...msg });
+    child.stdin.write(`Content-Length: ${Buffer.byteLength(body)}\r\n\r\n${body}`);
+  };
+  const scripts = Object.keys(files).filter((name) => name.endsWith(".luau"));
+  const got = new Map();
+  child.stdin.on("error", () => {}); // a server that died is reported by "close"
+  const closed = new Promise((resolve) => child.once("close", resolve));
+  let timer;
+  try {
+    await new Promise((resolve, reject) => {
+      timer = setTimeout(() => reject(new Error("the language server didn't answer")), 60_000);
+      child.once("error", reject);
+      child.once("close", (code) => reject(new Error(`the language server exited with ${code}`)));
+      let buf = Buffer.alloc(0);
+      child.stdout.on("data", (chunk) => {
+        buf = Buffer.concat([buf, chunk]);
+        for (;;) {
+          const head = buf.indexOf("\r\n\r\n");
+          if (head < 0) return;
+          const end = head + 4 + Number(/Content-Length: (\d+)/i.exec(buf.subarray(0, head))[1]);
+          if (buf.length < end) return;
+          const msg = JSON.parse(buf.subarray(head + 4, end));
+          buf = buf.subarray(end);
+          if (msg.id === 1 && !msg.method) {
+            send({ method: "initialized", params: {} });
+            for (const name of scripts) {
+              send({ method: "textDocument/didOpen", params: { textDocument: { uri: pathToFileURL(join(dir, name)).href, languageId: "luau", version: 1, text: files[name] } } });
+            }
+          } else if (msg.method && msg.id !== undefined) {
+            send({ id: msg.id, result: null });
+          } else if (msg.method === "textDocument/publishDiagnostics") {
+            const name = scripts.find((s) => msg.params.uri.endsWith(`/${s}`));
+            if (name) got.set(name, msg.params.diagnostics);
+            if (got.size === scripts.length) resolve();
+          }
+        }
+      });
+      const uri = pathToFileURL(dir).href;
+      send({ id: 1, method: "initialize", params: { processId: process.pid, rootUri: uri, workspaceFolders: [{ uri, name: "test" }], capabilities: { textDocument: { publishDiagnostics: {} } } } });
+    });
+  } finally {
+    clearTimeout(timer);
+    send({ id: 2, method: "shutdown" });
+    send({ method: "exit" });
+    child.stdin.end();
+    await closed;
+    rmSync(dir, { recursive: true, force: true });
+  }
+  return [...got].flatMap(([name, list]) => list.map((d) => `${name}:${d.range.start.line + 1} ${d.message}`));
+}
+
+const LSP_MAIN = [
+  "--!strict",
+  "local base = workspace.Baseplate",
+  "local door = script.Parent.Door",
+  "print(base, door, game.Players.LocalPlayer)",
+  'local n: number = "x"',
+  "print(n)",
+].join("\n");
+
+test("the .lsp.json server reports real errors and not DataModel access", { skip: !existsSync(REAL.bin) && "no luau-lsp here: set LUAU_LSP" }, async () => {
+  const got = await lspErrors({ "Main.server.luau": LSP_MAIN, "Loose.server.luau": LSP_MAIN.replace("--!strict", "") });
+  assert.deepEqual(got.map((g) => g.split(" ")[0]).sort(), ["Loose.server.luau:5", "Main.server.luau:5"], got.join("\n"));
+});
+
+test("the .lsp.json server uses the project's sourcemap.json", { skip: !existsSync(REAL.bin) && "no luau-lsp here: set LUAU_LSP" }, async () => {
+  const got = await lspErrors({
+    "Util.luau": "--!strict\nlocal Util = {}\nfunction Util.add(a: number): number\n\treturn a\nend\nreturn Util\n",
+    "Main.server.luau": `--!strict\nlocal Util = require(game:GetService("ReplicatedStorage").Util)\nprint(Util.add("x"), workspace.Baseplate)\n`,
+    "sourcemap.json": JSON.stringify({ name: "Game", className: "DataModel", children: [
+      { name: "ReplicatedStorage", className: "ReplicatedStorage", children: [{ name: "Util", className: "ModuleScript", filePaths: ["Util.luau"] }] },
+      { name: "ServerScriptService", className: "ServerScriptService", children: [{ name: "Main", className: "Script", filePaths: ["Main.server.luau"] }] },
+    ] }),
+  });
+  assert.deepEqual(got.map((g) => g.split(" ")[0]), ["Main.server.luau:3"], got.join("\n"));
+  assert.match(got[0], /number/);
 });
 
 // ── review fixes ─────────────────────────────────────────────────────────────
