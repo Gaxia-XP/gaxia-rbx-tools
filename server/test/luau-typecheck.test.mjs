@@ -1,9 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { deflateRawSync } from "node:zlib";
 import {
   LUAU_LSP_VERSION, PINS, buildProject, checkNodes, installTools, parseDiagnostics, pinKey, runScriptTypecheck, toolPaths, unzipEntry,
@@ -122,9 +123,36 @@ test("pinKey covers the release builds", () => {
   for (const k of ["win32", "darwin", "linux-x64", "linux-arm64", "defs"]) assert.match(PINS[k].sha256, /^[0-9a-f]{64}$/);
 });
 
-test("the pinned version is the one CI type-checks with", () => {
+test("CI type-checks with the pinned version", () => {
   const ci = readFileSync(new URL("../../.github/workflows/ci.yml", import.meta.url), "utf8");
-  assert.equal(ci.match(/LUAU_LSP_VERSION: "([^"]+)"/)[1], LUAU_LSP_VERSION);
+  assert.match(ci, /LUAU_LSP_VERSION=\$\(node -p .*luau-lsp\/pins\.json/);
+});
+
+// ── the bundle ───────────────────────────────────────────────────────────────
+
+const BUNDLE = new URL("../../luau-lsp/", import.meta.url);
+
+test("the bundled files are the ones pins.json lists", () => {
+  const { bundle } = JSON.parse(readFileSync(new URL("pins.json", BUNDLE), "utf8"));
+  assert.deepEqual(readdirSync(BUNDLE).sort(), [...Object.keys(bundle), "pins.json"].sort());
+  for (const [name, sum] of Object.entries(bundle)) assert.equal(sha(readFileSync(new URL(name, BUNDLE))), sum, name);
+  assert.equal(bundle[PINS.defs.file], PINS.defs.sha256);
+});
+
+test("toolPaths: the bundle first; elsewhere only the types are bundled; LUAU_LSP wins", () => {
+  const bundled = (name) => fileURLToPath(new URL(name, BUNDLE));
+  const win = toolPaths({ env: {}, platform: "win32" });
+  assert.deepEqual([win.bin, win.defs], [bundled("luau-lsp.exe"), bundled("globalTypes.None.d.luau")]);
+  const linux = toolPaths({ env: {}, platform: "linux" });
+  assert.deepEqual([linux.bin, linux.defs], [join(linux.dir, "luau-lsp"), bundled("globalTypes.None.d.luau")]);
+  assert.equal(toolPaths({ env: { LUAU_LSP: "x" }, platform: "win32" }).bin, "x");
+});
+
+test(".lsp.json starts the bundled server with bundled files", () => {
+  const { luau } = JSON.parse(readFileSync(new URL("../../.lsp.json", import.meta.url), "utf8"));
+  const paths = [luau.command, ...luau.args].join("\n").match(/\$\{CLAUDE_PLUGIN_ROOT\}\S+/g);
+  assert.equal(paths.length, 4);
+  for (const p of paths) assert.ok(existsSync(new URL(p.replace("${CLAUDE_PLUGIN_ROOT}/", "../../"), import.meta.url)), p);
 });
 
 // ── install ──────────────────────────────────────────────────────────────────
@@ -304,9 +332,12 @@ test("typecheck reports luau-lsp failing rather than a clean place", async () =>
   }
 });
 
-// ── the real checker (CI's plugin job sets LUAU_LSP and LUAU_DEFS) ──────────
+// ── the real checker (the bundled one on Windows; CI's plugin job sets LUAU_LSP and LUAU_DEFS) ──
 
-test("real luau-lsp: cross-module errors found, DataModel access not flagged", { skip: !(process.env.LUAU_LSP && process.env.LUAU_DEFS) && "set LUAU_LSP and LUAU_DEFS" }, async () => {
+const REAL = toolPaths();
+const DEFS = process.env.LUAU_DEFS || REAL.defs;
+
+test("real luau-lsp: cross-module errors found, DataModel access not flagged", { skip: !existsSync(REAL.bin) && "no luau-lsp here: set LUAU_LSP" }, async () => {
   const nodes = [
     { path: "ReplicatedStorage.Shared.Util", class: "ModuleScript", source: "--!strict\nlocal Util = {}\nfunction Util.add(a: number, b: number): number\n\treturn a + b\nend\nreturn Util\n" },
     { path: "ServerScriptService.Main", class: "Script", source: [
@@ -321,7 +352,7 @@ test("real luau-lsp: cross-module errors found, DataModel access not flagged", {
     ].join("\n") },
     { path: "Workspace.Lava.Kill", class: "Script", source: "--!strict\nscript.Parent.Touched:Connect(function(hit) print(hit) end)\n" },
   ];
-  const r = await checkNodes(nodes, { bin: process.env.LUAU_LSP, defs: process.env.LUAU_DEFS });
+  const r = await checkNodes(nodes, { bin: REAL.bin, defs: DEFS });
   assert.equal(r.error, undefined, r.error);
   const got = r.errors.map((e) => `${e.path}:${e.line} ${e.message}`);
   assert.ok(got.some((g) => g.startsWith("ServerScriptService.Main:3 ") && /'number'.*'string'|'string'.*'number'/.test(g)), got.join("\n"));
@@ -374,7 +405,6 @@ test("installTools: a concurrent install that finished first wins, and no temp f
     };
     await installTools({ env: {}, root, platform: "win32", arch: "x64", fetchImpl, pins });
     assert.equal(readFileSync(t.bin, "utf8"), "OTHER");
-    const { readdirSync } = await import("node:fs");
     assert.deepEqual(readdirSync(t.dir).filter((f) => f.endsWith(".tmp")), []);
   } finally {
     rmSync(root, { recursive: true, force: true });
@@ -448,7 +478,7 @@ test("typecheck errors that quote a lure from a script come back untrusted", asy
   }
 });
 
-test("real luau-lsp: dotted names, copies of a script and a remote beside a module", { skip: !(process.env.LUAU_LSP && process.env.LUAU_DEFS) && "set LUAU_LSP and LUAU_DEFS" }, async () => {
+test("real luau-lsp: dotted names, copies of a script and a remote beside a module", { skip: !existsSync(REAL.bin) && "no luau-lsp here: set LUAU_LSP" }, async () => {
   const mod = "--!strict\nlocal M = {}\nfunction M.add(a: number, b: number): number\n\treturn a + b\nend\nreturn M\n";
   const nodes = [
     { path: "ReplicatedStorage.My.Lib", epath: 'ReplicatedStorage["My.Lib"]', class: "ModuleScript", source: mod },
@@ -466,7 +496,7 @@ test("real luau-lsp: dotted names, copies of a script and a remote beside a modu
     { path: "Workspace.Door.Open", class: "Script", source: "--!strict\nlocal x: boolean = 5\nprint(x)\n" },
     { path: "Workspace.Door.Open", class: "Script", source: "--!strict\nlocal y: string = 1\nprint(y)\n" },
   ];
-  const r = await checkNodes(nodes, { bin: process.env.LUAU_LSP, defs: process.env.LUAU_DEFS });
+  const r = await checkNodes(nodes, { bin: REAL.bin, defs: DEFS });
   assert.equal(r.error, undefined, r.error);
   const got = r.errors.map((e) => `${e.path}${e.copy ? `#${e.copy}` : ""}:${e.line} ${e.message}`);
   const text = got.join("\n");

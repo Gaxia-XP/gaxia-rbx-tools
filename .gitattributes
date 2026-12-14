@@ -1,0 +1,2 @@
+# Checked byte for byte against luau-lsp/pins.json.
+luau-lsp/** -text

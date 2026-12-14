@@ -1,0 +1,62 @@
+name: Update luau-lsp
+
+# Weekly: when luau-lsp has a new release, bundle it on a branch and open an
+# issue with the link that opens the pull request. A person opens the PR, so CI
+# runs on it (GitHub skips CI on PRs opened with the workflow's own token).
+on:
+  schedule:
+    - cron: "17 3 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  issues: write
+
+jobs:
+  update:
+    # Windows, to run the bundled server before anyone installs it.
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.x
+
+      - name: Update the bundle
+        id: update
+        run: |
+          node tools/update-luau-lsp.mjs
+          version=$(node -p "require('./luau-lsp/pins.json').version")
+          branch="chore/luau-lsp-$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "branch=$branch" >> "$GITHUB_OUTPUT"
+          if [ -n "$(git status --porcelain -- luau-lsp)" ] && ! git ls-remote --exit-code --heads origin "$branch"; then
+            echo "new=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Test the new server
+        if: steps.update.outputs.new == 'true'
+        run: node --test server/test/luau-typecheck.test.mjs
+
+      - name: Push the branch and open an issue
+        if: steps.update.outputs.new == 'true'
+        env:
+          VERSION: ${{ steps.update.outputs.version }}
+          BRANCH: ${{ steps.update.outputs.branch }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$BRANCH"
+          git add luau-lsp
+          git commit -m "chore: bundle luau-lsp $VERSION"
+          git push origin "$BRANCH"
+          gh issue create --title "luau-lsp $VERSION is out" --body "The update is on \`$BRANCH\` and its server passed the typecheck tests on Windows.
+
+          - [Open the pull request](https://github.com/$GITHUB_REPOSITORY/compare/main...$BRANCH?expand=1), so CI checks it
+          - [Release notes](https://github.com/JohnnyMorganz/luau-lsp/releases/tag/$VERSION)"
