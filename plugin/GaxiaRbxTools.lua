@@ -131,6 +131,26 @@ refreshStudioLabel()
 -- `x-mcp-token` header on every /poll and /result request.
 local AUTH_TOKEN = ""
 
+-- Cloud mode (server/cloud, optional): once the Cloud button pairs this PC with a
+-- cloud server, its https URL and this device's token are saved in the plugin's
+-- settings, and every copy of the plugin (play tests too) polls there instead of
+-- the local server. The token goes in x-mcp-token, like AUTH_TOKEN. The Cloud
+-- panel's "Use local server" clears both and comes back to the values above.
+local CLOUD: { active: boolean, url: string, defaultUrl: string, defaultToken: string, button: PluginToolbarButton? } = {
+    active = false, url = "", defaultUrl = SERVER_URL, defaultToken = AUTH_TOKEN, button = nil,
+}
+do
+    local okUrl, savedUrl = pcall(function() return plugin:GetSetting("GaxiaRbxTools_CloudUrl") end)
+    local okToken, savedToken = pcall(function() return plugin:GetSetting("GaxiaRbxTools_CloudToken") end)
+    if okUrl and okToken and type(savedUrl) == "string" and type(savedToken) == "string"
+        and string.match(savedUrl, "^https?://[%w%.%-:]+$") and string.match(savedToken, "^rbp_[%w_%-]+$") then
+        SERVER_URL = savedUrl
+        AUTH_TOKEN = savedToken
+        CLOUD.active = true
+        CLOUD.url = savedUrl
+    end
+end
+
 -- Play tests that `playtest start` started from this copy of the plugin and
 -- that still run. This is the Edit copy, whose RunService:IsRunning() stays
 -- false during a test, so `playtest run` reads this to refuse a second test.
@@ -32519,12 +32539,18 @@ local hasPanel = not RunService:IsRunning()
 
 local statusButton: PluginToolbarButton
 if hasPanel then
-    statusButton = plugin:CreateToolbar("Gaxia RBX Tools"):CreateButton(
+    local toolbar = plugin:CreateToolbar("Gaxia RBX Tools")
+    statusButton = toolbar:CreateButton(
         "Gaxia RBX Tools",
         "Show or hide the Gaxia RBX Tools panel: connection, AI sessions and recent commands.",
         "rbxassetid://83497326633061"
     )
     statusButton.ClickableWhenViewportHidden = true
+    CLOUD.button = toolbar:CreateButton(
+        "Cloud",
+        "Connect this Studio to a Gaxia RBX Tools cloud server with a pairing code, or go back to the local server.",
+        ""
+    )
 end
 
 local running = false
@@ -32650,6 +32676,12 @@ end
 -- server yet", the normal state before an AI session starts.
 local function describePollError(err: any): (string, boolean)
     local message = tostring(err)
+    if CLOUD.active and string.find(message, "401", 1, true) then
+        return "This Studio is no longer paired with the cloud server (it was disconnected on the website). Use the Cloud button to pair again, or go back to the local server.", true
+    end
+    if CLOUD.active and (string.find(message, "ConnectFail", 1, true) or string.find(message, "HttpError", 1, true)) then
+        return `Can't reach the cloud server at {SERVER_URL}. It may be waking up; the plugin keeps trying.`, false
+    end
     if string.find(message, "401", 1, true) then
         return "Auth token mismatch: the MCP server rejected this plugin's token. Re-run the gaxia-rbx-tools setup, then reload this plugin.", true
     end
@@ -33818,6 +33850,239 @@ function panelLoop()
     end
 end
 end -- panel
+
+-- ---------------------------------------------------------------------------
+-- Cloud panel: pair this PC with a Gaxia RBX Tools cloud server (server/cloud)
+-- by a code, or go back to the local server. The server hands out an 8-letter
+-- code and a device token; the user signs in on the server's website with
+-- Roblox and enters the code; this panel polls until the server says the token
+-- is paired, then saves the URL and token (see CLOUD near AUTH_TOKEN). Studio
+-- asks once to allow HTTP requests to the server's domain.
+-- ---------------------------------------------------------------------------
+if hasPanel then
+do
+    -- The Async variant yields; keep the synchronous call Studio still supports (as the main panel does).
+    local cloudWidget: DockWidgetPluginGui = (plugin :: any):CreateDockWidgetPluginGui(
+        "GaxiaRbxToolsCloud",
+        DockWidgetPluginGuiInfo.new(Enum.InitialDockState.Float, false, false, 340, 300, 280, 240)
+    )
+    cloudWidget.Title = "Gaxia RBX Tools - Cloud"
+    cloudWidget.Name = "GaxiaRbxToolsCloud"
+
+    local function studioColor(name: string, fallback: Color3): Color3
+        local ok, color = pcall(function()
+            return (settings() :: any).Studio.Theme:GetColor((Enum.StudioStyleGuideColor :: any)[name], Enum.StudioStyleGuideModifier.Default)
+        end)
+        return if ok and typeof(color) == "Color3" then color else fallback
+    end
+
+    local root = Instance.new("ScrollingFrame")
+    root.Size = UDim2.fromScale(1, 1)
+    root.BorderSizePixel = 0
+    root.BackgroundColor3 = studioColor("MainBackground", Color3.fromRGB(46, 46, 46))
+    root.AutomaticCanvasSize = Enum.AutomaticSize.Y
+    root.CanvasSize = UDim2.new()
+    root.ScrollBarThickness = 6
+    root.Parent = cloudWidget
+    local pad = Instance.new("UIPadding")
+    pad.PaddingTop, pad.PaddingBottom = UDim.new(0, 10), UDim.new(0, 10)
+    pad.PaddingLeft, pad.PaddingRight = UDim.new(0, 10), UDim.new(0, 10)
+    pad.Parent = root
+    local list = Instance.new("UIListLayout")
+    list.Padding = UDim.new(0, 8)
+    list.SortOrder = Enum.SortOrder.LayoutOrder
+    list.Parent = root
+
+    local order = 0
+    local function add<T>(instance: T & GuiObject): T
+        order += 1
+        instance.LayoutOrder = order
+        instance.Size = UDim2.new(1, 0, 0, 0)
+        instance.AutomaticSize = Enum.AutomaticSize.Y
+        instance.Parent = root
+        return instance
+    end
+    local function label(text: string, size: number?): TextLabel
+        local l = add(Instance.new("TextLabel"))
+        l.BackgroundTransparency = 1
+        l.Text = text
+        l.TextWrapped = true
+        l.TextXAlignment = Enum.TextXAlignment.Left
+        l.TextSize = size or 14
+        l.Font = Enum.Font.SourceSans
+        l.TextColor3 = studioColor("MainText", Color3.fromRGB(230, 230, 230))
+        return l
+    end
+    local function box(text: string, placeholder: string, editable: boolean): TextBox
+        local b = add(Instance.new("TextBox"))
+        b.Text = text
+        b.PlaceholderText = placeholder
+        b.ClearTextOnFocus = false
+        b.TextEditable = editable
+        b.TextWrapped = true
+        b.TextXAlignment = Enum.TextXAlignment.Left
+        b.TextSize = 14
+        b.Font = Enum.Font.Code
+        b.TextColor3 = studioColor("MainText", Color3.fromRGB(230, 230, 230))
+        b.BackgroundColor3 = studioColor("InputFieldBackground", Color3.fromRGB(37, 37, 37))
+        b.BorderColor3 = studioColor("InputFieldBorder", Color3.fromRGB(80, 80, 80))
+        local p = Instance.new("UIPadding")
+        p.PaddingTop, p.PaddingBottom, p.PaddingLeft, p.PaddingRight = UDim.new(0, 4), UDim.new(0, 4), UDim.new(0, 6), UDim.new(0, 6)
+        p.Parent = b
+        return b
+    end
+    local function button(text: string): TextButton
+        local b = add(Instance.new("TextButton"))
+        b.Text = text
+        b.TextSize = 14
+        b.Font = Enum.Font.SourceSansSemibold
+        b.TextColor3 = studioColor("ButtonText", Color3.fromRGB(230, 230, 230))
+        b.BackgroundColor3 = studioColor("Button", Color3.fromRGB(60, 60, 60))
+        b.BorderColor3 = studioColor("ButtonBorder", Color3.fromRGB(90, 90, 90))
+        local p = Instance.new("UIPadding")
+        p.PaddingTop, p.PaddingBottom = UDim.new(0, 6), UDim.new(0, 6)
+        p.Parent = b
+        return b
+    end
+
+    local stateLabel = label("", 15)
+    label("Cloud server address (https://...):")
+    local okSaved, savedUrl = pcall(function() return plugin:GetSetting("GaxiaRbxTools_CloudUrl") end)
+    local urlBox = box(if CLOUD.active then CLOUD.url elseif okSaved and type(savedUrl) == "string" then savedUrl else "", "https://your-server.onrender.com", true)
+    local pairButton = button("Get a pairing code")
+    local codeLabel = label("", 28)
+    codeLabel.Font = Enum.Font.Code
+    codeLabel.TextXAlignment = Enum.TextXAlignment.Center
+    codeLabel.Visible = false
+    local linkBox = box("", "", false)
+    linkBox.Visible = false
+    local hintLabel = label("")
+    local localButton = button("Use the local server instead")
+
+    local attempt = 0 -- a new code or "use local" cancels the poll of an older code
+
+    local function refreshState()
+        if CLOUD.active then
+            stateLabel.Text = `Using the cloud server: {CLOUD.url}`
+        else
+            stateLabel.Text = `Using the local server: {CLOUD.defaultUrl}`
+        end
+        localButton.Visible = CLOUD.active
+    end
+
+    local function useServer(url: string, token: string)
+        SERVER_URL = url
+        AUTH_TOKEN = token
+        connected = false -- the loops check the new server first, then poll it
+        if running then setStatusVisual("connecting") end
+    end
+
+    -- "https://name.onrender.com/" -> "https://name.onrender.com"; nil when it isn't a server address.
+    -- http is allowed only for this PC (a local trial of the cloud server).
+    local function cleanUrl(text: string): string?
+        local url = string.gsub(string.gsub(text, "^%s+", ""), "[%s/]+$", "")
+        if string.match(url, "^https://[%w%.%-]+$") or string.match(url, "^https://[%w%.%-]+:%d+$") then return url end
+        if string.match(url, "^http://127%.0%.0%.1:%d+$") or string.match(url, "^http://localhost:%d+$") then return url end
+        return nil
+    end
+
+    local function request(method: string, url: string, headers: { [string]: string }, body: string?): (boolean, any)
+        return pcall(function()
+            local options: any = { Url = url, Method = method, Headers = headers, Body = body }
+            local response = HttpService:RequestAsync(options)
+            if not response.Success then error(`HTTP {response.StatusCode}`) end
+            return HttpService:JSONDecode(response.Body or "")
+        end)
+    end
+
+    pairButton.Activated:Connect(function()
+        local url = cleanUrl(urlBox.Text)
+        if not url then
+            hintLabel.Text = "Enter the server's https address, for example https://your-server.onrender.com"
+            return
+        end
+        attempt += 1
+        local mine = attempt
+        pairButton.Active = false
+        hintLabel.Text = "Asking the server for a code... (the first request can take up to a minute while it wakes up)"
+        task.spawn(function()
+            local ok, start = request("POST", url .. "/studio/pair/start",
+                { ["Content-Type"] = "application/json" }, HttpService:JSONEncode({ label = studioLabel }))
+            pairButton.Active = true
+            if mine ~= attempt then return end
+            if not ok or type(start) ~= "table" or type(start.code) ~= "string" or type(start.token) ~= "string" then
+                hintLabel.Text = `Couldn't get a code from {url}: {if ok then "unexpected answer" else tostring(start)}. If Studio asked to allow HTTP requests to this site, allow it and try again.`
+                return
+            end
+            local code: string = start.code
+            local token: string = start.token
+            codeLabel.Text = string.sub(code, 1, 4) .. "-" .. string.sub(code, 5)
+            codeLabel.Visible = true
+            linkBox.Text = if type(start.pair_url) == "string" then start.pair_url else url .. "/pair"
+            linkBox.Visible = true
+            hintLabel.Text = "Open this link in your browser (copy it from the box above), sign in with Roblox and enter the code. It works for 10 minutes."
+            local deadline = os.clock() + (tonumber(start.expires_in) or 600)
+            while mine == attempt and os.clock() < deadline do
+                task.wait(3)
+                if mine ~= attempt then return end
+                local okStatus, status = request("GET", url .. "/studio/pair/status", { ["x-mcp-token"] = token }, nil)
+                if okStatus and type(status) == "table" then
+                    if status.status == "paired" then
+                        pcall(function()
+                            plugin:SetSetting("GaxiaRbxTools_CloudUrl", url)
+                            plugin:SetSetting("GaxiaRbxTools_CloudToken", token)
+                        end)
+                        CLOUD.active = true
+                        CLOUD.url = url
+                        useServer(url, token)
+                        codeLabel.Visible = false
+                        linkBox.Visible = false
+                        local device = if type(status.device) == "table" and type(status.device.name) == "string" then status.device.name else "this PC"
+                        hintLabel.Text = `Paired as "{device}". Other Studio windows on this PC switch the next time the plugin loads.`
+                        print(`[Gaxia RBX Tools] Paired with the cloud server {url} as "{device}"`)
+                        refreshState()
+                        return
+                    elseif status.status == "expired" then
+                        break
+                    end
+                end
+            end
+            if mine == attempt then
+                codeLabel.Visible = false
+                linkBox.Visible = false
+                hintLabel.Text = "The code expired. Get a new one."
+            end
+        end)
+    end)
+
+    localButton.Activated:Connect(function()
+        attempt += 1
+        pcall(function()
+            plugin:SetSetting("GaxiaRbxTools_CloudUrl", nil)
+            plugin:SetSetting("GaxiaRbxTools_CloudToken", nil)
+        end)
+        CLOUD.active = false
+        CLOUD.url = ""
+        useServer(CLOUD.defaultUrl, CLOUD.defaultToken)
+        codeLabel.Visible = false
+        linkBox.Visible = false
+        hintLabel.Text = "Back on the local server. To stop the cloud server from using this PC, also remove it on the website's home page."
+        refreshState()
+    end)
+
+    local cloudButton = CLOUD.button
+    if cloudButton then
+        cloudButton.ClickableWhenViewportHidden = true
+        cloudButton.Click:Connect(function()
+            cloudWidget.Enabled = not cloudWidget.Enabled
+        end)
+        cloudWidget:GetPropertyChangedSignal("Enabled"):Connect(function()
+            cloudButton:SetActive(cloudWidget.Enabled)
+        end)
+    end
+    refreshState()
+end
+end -- cloud panel
 
 local function startPolling()
     if running then return end
