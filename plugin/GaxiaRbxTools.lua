@@ -33897,7 +33897,7 @@ do
     local function add<T>(instance: T & GuiObject): T
         order += 1
         instance.LayoutOrder = order
-        instance.Size = UDim2.new(1, 0, 0, 0)
+        instance.Size = UDim2.fromScale(1, 0)
         instance.AutomaticSize = Enum.AutomaticSize.Y
         instance.Parent = root
         return instance
