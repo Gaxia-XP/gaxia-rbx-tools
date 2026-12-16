@@ -6,6 +6,7 @@
  *
  * `send(command, payload, timeoutMs)` reaches one Studio's plugin.
  */
+import { zstdDecompressSync } from "node:zlib";
 import { encodePng } from "./png.mjs";
 import { buildBurst } from "./burst.mjs";
 import { sanitizeRegion, toInt } from "./helpers.mjs";
@@ -38,7 +39,27 @@ export async function requestFrames(send, payload) {
   const r = await send("capture_viewport", payload, CAPTURE_TIMEOUT_MS);
   if (!r || r.error) return r || { error: "no answer from the plugin" };
   if (!Array.isArray(r.frames) || r.frames.length === 0) return { error: "the plugin returned no image" };
+  if (r.format === "rgba-zstd") return unpackFrames(r, payload.format === "rgba" ? "rgba" : "png");
   return r;
+}
+
+/**
+ * The plugin's older route (CaptureService + EditableImage) sends zstd-packed
+ * RGBA; turn each frame into what the caller asked for (PNG or raw RGBA).
+ */
+export function unpackFrames(r, want) {
+  if (typeof zstdDecompressSync !== "function") return { error: "this server's Node can't unpack the screenshot (needs zstd, Node 22.15+)" };
+  const frames = [];
+  for (const f of r.frames) {
+    let raw;
+    try { raw = zstdDecompressSync(Buffer.from(String(f.data || ""), "base64")); } catch (e) {
+      return { error: `could not unpack the screenshot: ${e.message}` };
+    }
+    if (raw.length !== f.width * f.height * 4) return { error: "the screenshot's size doesn't match its pixels" };
+    const data = want === "rgba" ? raw.toString("base64") : encodePng(f.width, f.height, raw).toString("base64");
+    frames.push({ ...f, encoding: undefined, data });
+  }
+  return { ...r, format: want, frames };
 }
 
 /** view screenshot. Resolves to an MCP result, or { unsupported, error } when the plugin can't capture. */

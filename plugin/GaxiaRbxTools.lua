@@ -31219,21 +31219,95 @@ local function captureOnce(svc: any, opts: any, maxWidth: number): (any, string?
     return cap, nil
 end
 
+-- The older route, when StudioCaptureService can't be used (Studio 0.751 still
+-- answers "Feature not supported yet"): CaptureService takes the shot, an
+-- EditableImage reads it, and the plugin cuts, shrinks and zstd-packs the
+-- RGBA. It needs no permission. Studio doesn't hand plugins a shot while a
+-- play test runs, so then it times out with LEGACY_PLAY.
+local function legacyFrame(payload: any, maxWidth: number): (any, string?)
+    local id: any = nil
+    local okStart, startErr = pcall(function()
+        game:GetService("CaptureService"):CaptureScreenshot(function(contentId: any) id = contentId end)
+    end)
+    if not okStart then return nil, tostring(startErr) end
+    local deadline = os.clock() + 10
+    while id == nil and os.clock() < deadline do task.wait(0.03) end
+    if id == nil then return nil, "LEGACY_PLAY" end
+    local okI, img: any = pcall(function(): any return AssetService:CreateEditableImageAsync(Content.fromUri(id)) end)
+    if not okI or not img then return nil, "couldn't read the shot: " .. tostring(img) end
+    local full: Vector2 = img.Size
+    local x, y, w, h = 0, 0, math.floor(full.X), math.floor(full.Y)
+    local r = payload.region
+    if type(r) == "table" and (tonumber(r.width) or 0) > 0 and (tonumber(r.height) or 0) > 0 then
+        x = math.clamp(math.floor(tonumber(r.x) or 0), 0, w - 1)
+        y = math.clamp(math.floor(tonumber(r.y) or 0), 0, h - 1)
+        w = math.min(math.floor(tonumber(r.width) :: number), w - x)
+        h = math.min(math.floor(tonumber(r.height) :: number), h - y)
+    end
+    local okR, src: any = pcall(function(): any return img:ReadPixelsBuffer(Vector2.new(x, y), Vector2.new(w, h)) end)
+    pcall(function() img:Destroy() end)
+    if not okR then return nil, "couldn't read the shot: " .. tostring(src) end
+    local ow, oh = w, h
+    if w > maxWidth then
+        ow = maxWidth
+        oh = math.max(1, math.floor(h * maxWidth / w + 0.5))
+    end
+    local out = src
+    if ow ~= w then
+        out = buffer.create(ow * oh * 4)
+        for oy = 0, oh - 1 do
+            local row = math.floor(oy * h / oh) * w
+            for ox = 0, ow - 1 do
+                buffer.writeu32(out, (oy * ow + ox) * 4, buffer.readu32(src, (row + math.floor(ox * w / ow)) * 4))
+            end
+        end
+    end
+    local enc: any = game:GetService("EncodingService")
+    local packed = enc:CompressBuffer(out, Enum.CompressionAlgorithm.Zstd, 3)
+    return { width = ow, height = oh, source = Vector2.new(full.X, full.Y), data = buffer.tostring(enc:Base64Encode(packed)) }, nil
+end
+
+local function legacyCapture(payload: any, why: string): any
+    local maxWidth = math.clamp(math.floor(tonumber(payload.max_width) or 1280), 16, 2048)
+    local frames = math.clamp(math.floor(tonumber(payload.frames) or 1), 1, 16)
+    local delay = math.clamp(tonumber(payload.interval) or tonumber(payload.delay_seconds) or 0, 0, 60)
+    local out, source = {}, nil
+    local t0 = os.clock()
+    for i = 1, frames do
+        local due = t0 + (i - 1) * delay
+        if i > 1 and os.clock() < due then task.wait(due - os.clock()) end
+        local started = os.clock()
+        local f, err = legacyFrame(payload, maxWidth)
+        if not f then
+            if err == "LEGACY_PLAY" then
+                return { error = "Studio gave the plugin no screenshot. While a play test runs, this Studio doesn't let plugins capture the view yet (" .. why .. "). Stop the test, or check the game with playtest player and console.", code = "CAPTURE_IN_PLAY" }
+            end
+            return { error = "screenshot failed: " .. tostring(err), code = "CAPTURE_FAILED" }
+        end
+        source = source or f.source
+        table.insert(out, {
+            width = f.width, height = f.height, encoding = "rgba-zstd", data = f.data,
+            t = math.floor((started - t0) * 1000 + 0.5) / 1000,
+            capture_ms = math.floor((os.clock() - started) * 1000 + 0.5),
+        })
+    end
+    return { ok = true, format = "rgba-zstd", route = "capture_service", frames = out,
+        source_width = source and source.X or nil, source_height = source and source.Y or nil,
+        place = game.Name, studio_label = studioLabel }
+end
+
 handlers.capture_viewport = function(payload)
     local okSvc, svc: any = pcall(function(): any return game:GetService("StudioCaptureService" :: any) end)
     if not okSvc or not svc then
-        return { error = "StudioCaptureService is not available in this Studio version; update Roblox Studio.", code = "NO_CAPTURE_SERVICE" }
+        return legacyCapture(payload, "no StudioCaptureService")
     end
     if not svc:CanCaptureScreenshot() then
         local okP, granted = pcall(function() return svc:RequestScreenshotPermissionAsync() end)
-        if not okP or not granted then
-            return {
-                error = "Studio did not allow this plugin to take screenshots. Allow it when Studio asks (or in the plugin's permissions, Manage Plugins), and check that screenshots are on in Studio settings.",
-                code = "CAPTURE_DENIED",
-            }
+        if not okP then
+            return legacyCapture(payload, string.sub(tostring(granted), 1, 120))
         end
-        if not svc:CanCaptureScreenshot() then
-            return { error = "Studio can't capture right now (this place's window may not be the active one).", code = "CAPTURE_UNAVAILABLE" }
+        if not granted or not svc:CanCaptureScreenshot() then
+            return legacyCapture(payload, "StudioCaptureService not allowed")
         end
     end
     local rgba = payload.format == "rgba"
