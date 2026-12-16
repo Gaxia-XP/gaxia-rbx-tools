@@ -54,3 +54,21 @@ test("registry: play copies are found for their edit window and kept off the stu
   assert.equal(reg.playCopyOf("AAAAAAAA-1", "server", t), "CCCCCCCC-1");
   assert.equal(reg.playCopyOf("BBBBBBBB-1", "client", t), null, "a copy has no copy");
 });
+
+test("cloud relay: with no client copy, input goes through the test's server copy", async () => {
+  const { createRelay } = await import("../cloud/relay.mjs");
+  const relay = createRelay({ store: {}, now: () => 1000, log: () => {} });
+  const win = (id, side, parent) => ({
+    key: `d1/${id}`, studioId: id, deviceId: "d1", userId: "u1", label: "", placeId: 0, play: false,
+    playCopy: side !== "", side, parent, firstSeenAt: 1000, lastPollAt: 1000,
+  });
+  relay.windows.set("d1/e1", win("e1", "", null));
+  assert.equal(relay.routeKey("d1/e1", "virtual_input").code, "NO_PLAY_TEST");
+  relay.windows.set("d1/s1", win("s1", "play_server", "e1"));
+  assert.deepEqual(relay.routeKey("d1/e1", "virtual_input"), { key: "d1/s1", play: "server" });
+  // a screenshot still stays on the edit window when the test has no client copy
+  assert.deepEqual(relay.routeKey("d1/e1", "capture_viewport"), { key: "d1/e1" });
+  relay.windows.set("d1/c1", win("c1", "play_client", "e1"));
+  assert.deepEqual(relay.routeKey("d1/e1", "virtual_input"), { key: "d1/c1", play: "client" });
+  assert.deepEqual(relay.listWindows("u1")[0].play_copies.map((c) => c.side).sort(), ["play_client", "play_server"]);
+});

@@ -9,7 +9,7 @@
 import { randomUUID } from "node:crypto";
 import { createCommandQueue, readBody, watchdogBudget } from "../lib/http-bridge.mjs";
 import { PLUGIN_TOKEN_RE, sha256Hex } from "./crypto.mjs";
-import { PLAY_REQUIRED, PLAY_SIDE, NO_PLAY_COPY, isPlaySide, pickPlayCopy, sideFrom } from "../lib/play-route.mjs";
+import { PLAY_REQUIRED, VIA_SERVER, PLAY_SIDE, NO_PLAY_COPY, isPlaySide, pickPlayCopy, sideFrom } from "../lib/play-route.mjs";
 
 const STUDIO_ID_RE = /^[0-9a-fA-F:-]{8,64}$/;
 
@@ -225,6 +225,8 @@ export function createRelay({
     if (!want) return { key };
     const copy = playCopyFor(key, want);
     if (copy) return { key: copy, play: want };
+    const relay = want === "client" && VIA_SERVER.has(command) ? playCopyFor(key, "server") : null;
+    if (relay) return { key: relay, play: "server" };
     if (PLAY_REQUIRED.has(command)) return { error: `${command} ${NO_PLAY_COPY}`, code: "NO_PLAY_TEST" };
     return { key };
   }

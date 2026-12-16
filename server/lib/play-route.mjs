@@ -23,6 +23,10 @@ export const PLAY_SIDE = Object.freeze({
 // instead of reaching the Edit window.
 export const PLAY_REQUIRED = new Set(["virtual_input"]);
 
+// Client commands the test's server copy can pass on to its client copy (a
+// play client can't reach the broker over HTTP, so it often has no copy of its own).
+export const VIA_SERVER = new Set(["virtual_input"]);
+
 export const NO_PLAY_COPY =
   "needs a running play test: start one with playtest start (and click once in the game view after Studio opens), then try again";
 
