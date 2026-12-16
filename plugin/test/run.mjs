@@ -225,7 +225,7 @@ export const chunks = {
   // step prefix, undo/redo over own steps only, and the x-studio-play header.
   session: () => [
     read(join(here, "session.mocks.luau")),
-    ...["playTestsStartedHere", "requestHeaders", "sessionByThread", "openRecordings", "withRecording"].map(grab),
+    ...["playTestsStartedHere", "playLink", "requestHeaders", "sessionByThread", "openRecordings", "withRecording"].map(grab),
     // the play-mode Server copy's top-level block, run on demand
     grab("MCP_STOP_SIGNAL_KEY"),
     "local function startServerCopy()",

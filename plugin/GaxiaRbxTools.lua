@@ -243,15 +243,15 @@ if RunService:IsRunning() and RunService:IsServer() then
 end
 if RunService:IsRunning() and not RunService:IsServer() then
     task.spawn(function()
-        local deadline = os.clock() + 30
-        repeat
+        -- up to 60 tries, 0.5 s apart (about 30 s)
+        for _ = 1, 60 do
             local ok, raw = pcall(function() return game:GetService("ReplicatedStorage"):GetAttribute("GaxiaParentStudio") end)
             if ok and type(raw) == "string" and string.find(raw, "^[%w%-]+$") and #raw <= 64 then
                 playLink.parent = raw
                 return
             end
             task.wait(0.5)
-        until os.clock() > deadline
+        end
     end)
 end
 if RunService:IsRunning() and RunService:IsServer() then

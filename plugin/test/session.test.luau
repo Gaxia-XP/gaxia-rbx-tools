@@ -166,6 +166,8 @@ do
     check("x-studio-place-id follows a place saved to the cloud later", requestHeaders(true)["x-studio-place-id"] == "91450160319739", requestHeaders(true)["x-studio-place-id"])
     game.PlaceId = 0
     check("other requests carry no x-studio-place-id", requestHeaders(false)["x-studio-place-id"] == nil)
+    check("every request carries x-studio-side", requestHeaders(false)["x-studio-side"] == "edit", requestHeaders(false)["x-studio-side"])
+    check("no x-studio-parent in the edit window", requestHeaders(true)["x-studio-parent"] == nil)
 
     -- x-studio-play 1 while a test this plugin started runs, or the DataModel runs
     table.clear(net.gets)
@@ -233,7 +235,16 @@ do
 
     fakePlaying, fakeServer = true, true
     startServerCopy()
-    check("the Server copy starts its loops", #spawned == 2, #spawned)
+    check("the Server copy starts its loops", #spawned == 3, #spawned)
+    -- the edit window that started the test comes from the test args
+    StudioTestService.GetTestArgs = function(_self: any): any
+        return { gaxia_parent = "edit-window-7" }
+    end
+    coroutine.resume(spawned[2])
+    check("the Server copy learns its edit window from the test args", playLink.parent == "edit-window-7", playLink.parent)
+    check("requests then carry x-studio-parent", requestHeaders(false)["x-studio-parent"] == "edit-window-7")
+    playLink.parent = nil
+    StudioTestService.GetTestArgs = nil
     coroutine.resume(spawned[1])
     local first = settings.MultiAI_PlayRunning
     local t0, place0 = string.match(if type(first) == "string" then first else "", "^(%d+)|(.*)$")
