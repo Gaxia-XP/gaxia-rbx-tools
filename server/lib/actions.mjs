@@ -614,7 +614,7 @@ function playtest(a) {
       }));
     case "input":
       if (!isList(a.actions)) return missing("playtest", "input", "`actions`");
-      return local("input", { actions: a.actions });
+      return plugin("virtual_input", { actions: a.actions });
     case "player": return plugin("get_player_info", clean({ playerName: a.player }));
     case "move":
       if (!isList(a.direction)) return missing("playtest", "move", "`direction` [x,y,z]");
@@ -645,7 +645,7 @@ function playtest(a) {
 function view(a) {
   switch (a.action) {
     case "screenshot":
-      return local("screenshot", clean({ region: a.region, max_width: a.max_width ?? 1280, format: a.format ?? "jpeg", source: a.source }));
+      return local("screenshot", clean({ region: a.region, max_width: a.max_width, format: a.format ?? "jpeg", source: a.source, frames: a.frames, interval: a.interval }));
     case "diff":
       return local("screenshot_diff", clean({ delay_seconds: a.delay_seconds ?? 1, threshold: a.threshold ?? 10, source: a.source }));
     case "camera":

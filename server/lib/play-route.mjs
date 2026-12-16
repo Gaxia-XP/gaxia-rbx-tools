@@ -1,0 +1,58 @@
+/**
+ * server/lib/play-route.mjs
+ * During a play test Studio runs extra copies of the plugin: one in the test's
+ * server and one in its client (or one in a solo test). Each polls with its own
+ * studio id, and since plugin 8.4 with x-studio-side (play_server, play_client,
+ * play_solo) and x-studio-parent (the Edit window's studio id). Commands that
+ * only work inside the test go to the right copy on their own, so callers
+ * never name a play window. Shared by the local broker and the cloud relay.
+ */
+
+// command -> the side of the test it runs on
+export const PLAY_SIDE = Object.freeze({
+  get_player_info: "server",
+  humanoid_move: "server",
+  give_tool: "server",
+  fire_remote: "server",
+  profile_play_mode: "server",
+  virtual_input: "client",
+  capture_viewport: "client",
+});
+
+// Commands that only exist in a test: without a play copy they fail here
+// instead of reaching the Edit window.
+export const PLAY_REQUIRED = new Set(["virtual_input"]);
+
+export const NO_PLAY_COPY =
+  "needs a running play test: start one with playtest start (and click once in the game view after Studio opens), then try again";
+
+const SIDES = new Set(["play_server", "play_client", "play_solo"]);
+
+/** The x-studio-side header value, or "" (an Edit window, or an older plugin). */
+export function sideFrom(raw) {
+  const s = String(raw ?? "").trim().toLowerCase();
+  return SIDES.has(s) ? s : "";
+}
+
+export const isPlaySide = (side) => SIDES.has(side);
+
+const fits = (copySide, want) => copySide === "play_solo" || copySide === `play_${want}`;
+
+/**
+ * The play copy of `edit` for `want` ("server" | "client"), or null.
+ *  edit:   { id, place, playing }
+ *  copies: [{ id, side, parent, place, seenAt }] - live play copies only
+ * A copy that names `edit` as its parent wins (newest first). A copy with no
+ * parent (a test the user started from Studio's buttons before the copy learned
+ * its parent, or an older plugin) is used only while `edit` reports a test, and
+ * only when exactly one such copy of the same place fits.
+ */
+export function pickPlayCopy(edit, copies, want) {
+  if (!edit || (want !== "server" && want !== "client")) return null;
+  const ok = copies.filter((c) => c && c.id !== edit.id && fits(c.side, want));
+  const linked = ok.filter((c) => c.parent === edit.id).sort((a, b) => (b.seenAt ?? 0) - (a.seenAt ?? 0));
+  if (linked.length) return linked[0].id;
+  if (!edit.playing) return null;
+  const loose = ok.filter((c) => !c.parent && (c.place ?? 0) === (edit.place ?? 0));
+  return loose.length === 1 ? loose[0].id : null;
+}

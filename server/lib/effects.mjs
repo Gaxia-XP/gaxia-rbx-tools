@@ -362,6 +362,7 @@ const EFFECTS = {
   route_walk: { effect: "play_run" },
   create_humanoid_model: write((p) => [child(p.parent ?? "Workspace", p.name ?? "NPC")]),
   give_tool: PLAY_ACT,
+  virtual_input: PLAY_ACT,
   fire_remote: PLAY_ACT,
   humanoid_move: PLAY_ACT,
   get_player_info: READ,

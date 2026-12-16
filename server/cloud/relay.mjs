@@ -9,6 +9,7 @@
 import { randomUUID } from "node:crypto";
 import { createCommandQueue, readBody, watchdogBudget } from "../lib/http-bridge.mjs";
 import { PLUGIN_TOKEN_RE, sha256Hex } from "./crypto.mjs";
+import { PLAY_REQUIRED, PLAY_SIDE, NO_PLAY_COPY, isPlaySide, pickPlayCopy, sideFrom } from "../lib/play-route.mjs";
 
 const STUDIO_ID_RE = /^[0-9a-fA-F:-]{8,64}$/;
 
@@ -84,14 +85,25 @@ export function createRelay({
     const key = `${device.id}/${studioId}`;
     let w = windows.get(key);
     const play = String(req.headers["x-studio-play"] || "") === "1";
+    // Plugins since 8.4 always send x-studio-side ("edit" in an Edit window); older ones never do.
+    const sideRaw = req.headers["x-studio-side"];
+    const side = sideFrom(sideRaw);
+    const knowsSide = sideRaw !== undefined;
     if (!w) {
       w = {
         key, studioId, deviceId: device.id, userId: device.user_id, deviceName: device.name,
-        label: "", placeId: null, play, playCopy: !isControl && play, lastPollAt: 0,
+        label: "", placeId: null, play, playCopy: knowsSide ? isPlaySide(side) : !isControl && play, side, parent: null,
+        firstSeenAt: now(), lastPollAt: 0,
         queue: createCommandQueue(), ctrl: createCommandQueue(),
       };
       windows.set(key, w);
     }
+    if (knowsSide) {
+      w.side = side;
+      w.playCopy = isPlaySide(side);
+    }
+    const parent = String(req.headers["x-studio-parent"] || "");
+    if (STUDIO_ID_RE.test(parent)) w.parent = parent.toLowerCase();
     if (!isControl) {
       const label = labelFrom(req);
       if (label) w.label = label;
@@ -186,6 +198,27 @@ export function createRelay({
   }
   const pub = (w) => ({ target: w.target, device: w.device, label: w.label, playing: w.playing });
 
+  /** The key of `editKey`'s play-test copy on side `want` ("server" | "client"), or null. */
+  function playCopyFor(editKey, want) {
+    const edit = windows.get(editKey);
+    if (!edit || edit.playCopy) return null;
+    const copies = [...windows.values()]
+      .filter((w) => w.deviceId === edit.deviceId && w.playCopy && live(w))
+      .map((w) => ({ id: w.studioId, side: w.side, parent: w.parent, place: w.placeId, seenAt: w.firstSeenAt }));
+    const id = pickPlayCopy({ id: edit.studioId, place: edit.placeId, playing: edit.play }, copies, want);
+    return id ? `${edit.deviceId}/${id}` : null;
+  }
+
+  /** Where `command` for the window `key` goes: its play copy for in-test commands. */
+  function routeKey(key, command) {
+    const want = PLAY_SIDE[command];
+    if (!want) return { key };
+    const copy = playCopyFor(key, want);
+    if (copy) return { key: copy, play: want };
+    if (PLAY_REQUIRED.has(command)) return { error: `${command} ${NO_PLAY_COPY}`, code: "NO_PLAY_TEST" };
+    return { key };
+  }
+
   function enqueue(key, control, type, payload, timeoutMs) {
     return new Promise((resolve) => {
       const w = windows.get(key);
@@ -208,6 +241,8 @@ export function createRelay({
     inFlight,
     listWindows,
     resolveTarget,
+    playCopyFor,
+    routeKey,
     forgetDevice,
     deviceFor,
     /** Send a command to a window's command loop, with the plugin's watchdog budget. */

@@ -7,11 +7,15 @@
  * `send(command, payload, timeoutMs)` reaches one Studio's plugin.
  */
 import { encodePng } from "./png.mjs";
+import { buildBurst } from "./burst.mjs";
 import { sanitizeRegion, toInt } from "./helpers.mjs";
 
 // The first capture may wait for the user to allow screenshots in Studio.
 export const CAPTURE_TIMEOUT_MS = 90_000;
 const DIFF_WIDTH = 400;
+export const BURST_MAX = 16;
+export const BURST_INTERVAL = 0.25; // seconds between frame starts, by default
+const BURST_WIDTH = 400; // small frames keep the upload and the sheet light
 
 const text = (t) => ({ type: "text", text: typeof t === "string" ? t : JSON.stringify(t) });
 const fail = (r) => ({ isError: true, content: [text(r)] });
@@ -38,7 +42,9 @@ export async function requestFrames(send, payload) {
 }
 
 /** view screenshot. Resolves to an MCP result, or { unsupported, error } when the plugin can't capture. */
-export async function captureViewport(send, a = {}) {
+export async function captureViewport(send, a = {}, opts = {}) {
+  const frames = toInt(a.frames, 1, { min: 1, max: BURST_MAX });
+  if (frames > 1) return burstViewport(send, { ...a, frames }, opts);
   const maxWidth = toInt(a.max_width, 1280, { min: 16, max: 4096 });
   const r = await requestFrames(send, { format: "png", max_width: maxWidth, region: regionPayload(a.region) });
   if (r.error) return captureUnsupported(r) ? { unsupported: true, error: r.error } : fail(r);
@@ -92,6 +98,49 @@ export async function diffViewport(send, a = {}) {
       text(`Diff: ${d.percent}% of ${d.pixels} pixels changed over ${Math.round(delay * 1000)} ms (threshold ${threshold}, ${f1.width}x${f1.height}, Studio's 3D view).${label} Images: before, after.`),
       { type: "image", data: encodePng(f1.width, f1.height, b1).toString("base64"), mimeType: "image/png" },
       { type: "image", data: encodePng(f2.width, f2.height, b2).toString("base64"), mimeType: "image/png" },
+    ],
+  };
+}
+
+/**
+ * view screenshot with frames 2-16: a burst from the plugin, returned as one
+ * contact sheet (every frame, labelled with its time) for the agent, and an
+ * animated GIF for the person. `opts.saveGif(buffer)` may store the GIF and
+ * return where (a file path or a link); its answer goes in the info.
+ */
+export async function burstViewport(send, a = {}, opts = {}) {
+  const frames = toInt(a.frames, 8, { min: 2, max: BURST_MAX });
+  const interval = Math.min(5, Math.max(0, Number(a.interval ?? BURST_INTERVAL) || 0));
+  const maxWidth = toInt(a.max_width, BURST_WIDTH, { min: 16, max: 800 });
+  const r = await requestFrames(send, { format: "png", max_width: maxWidth, region: regionPayload(a.region), frames, interval });
+  if (r.error) return captureUnsupported(r) ? { unsupported: true, error: r.error } : fail(r);
+  let b;
+  try {
+    b = buildBurst(r.frames);
+  } catch (e) {
+    return fail({ error: `could not build the burst: ${e.message}` });
+  }
+  let gifSaved;
+  if (typeof opts.saveGif === "function") {
+    try { gifSaved = await opts.saveGif(b.gif); } catch { gifSaved = undefined; }
+  }
+  const info = {
+    source: "plugin",
+    studio: r.studio_label || undefined,
+    place: r.place,
+    burst: { ...b.timing, asked_interval_s: interval },
+    frame_width: r.frames[0].width,
+    frame_height: r.frames[0].height,
+    viewport: r.source_width ? { width: r.source_width, height: r.source_height } : undefined,
+    gif: gifSaved ?? undefined,
+    note: "Images: a contact sheet (every frame, labelled #n +seconds from the first), then the animated GIF (you see only its first frame; it is for the person).",
+  };
+  if (r.frames.length < frames) info.warning = `asked for ${frames} frames, got ${r.frames.length}`;
+  return {
+    content: [
+      text(info),
+      { type: "image", data: b.sheetPng.toString("base64"), mimeType: "image/png" },
+      { type: "image", data: b.gif.toString("base64"), mimeType: "image/gif" },
     ],
   };
 }

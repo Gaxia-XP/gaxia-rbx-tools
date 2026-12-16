@@ -7,6 +7,8 @@
  * that need the user's PC differ.
  */
 import { readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { TOOLS, TOOL_NAMES } from "../tools.mjs";
 import { translate } from "../lib/actions.mjs";
 import { coerceMcpValue, toolTimeoutMs } from "../lib/helpers.mjs";
@@ -20,6 +22,7 @@ import { runUikit } from "../lib/uikit/index.mjs";
 import { runAssetInsert, runAssetScan } from "../lib/asset-vet.mjs";
 import { runKitAudit } from "../lib/kit-audit.mjs";
 import { runScriptLint } from "../lib/luau-lint.mjs";
+import { runScriptTypecheck } from "../lib/luau-typecheck.mjs";
 import { runGaxiaInstall } from "../lib/gaxia.mjs";
 import { captureViewport, diffViewport } from "../lib/viewport-capture.mjs";
 
@@ -29,9 +32,8 @@ export const SERVER_VERSION = JSON.parse(readFileSync(new URL("../package.json",
 // the local broker's sharing) and so don't exist on the cloud server.
 export const CLOUD_HIDDEN_ACTIONS = Object.freeze({
   studio: ["join", "name", "lease", "release", "who"],
-  script: ["typecheck", "sync", "sync_pull", "sync_status", "sync_release"],
+  script: ["sync", "sync_pull", "sync_status", "sync_release"],
   asset: ["upload", "import"],
-  playtest: ["input"],
 });
 export const CLOUD_HIDDEN_TOOLS = new Set(["design"]);
 
@@ -87,7 +89,7 @@ function normalizeArgs(toolName, args) {
  * One MCP session's runner. `server` is that session's MCP Server (for
  * elicitation); `user` is { id, name } from its access token.
  */
-export function createCloudRunner({ relay, user, server = null, store = null, env = process.env, log = () => {} }) {
+export function createCloudRunner({ relay, user, server = null, store = null, env = process.env, log = () => {}, saveGif = null }) {
   let pinnedKey = null; // `studio attach`
   const scriptHashes = createScriptHashes();
   const elicit = () => (server ? elicitorFor(server, env) : null);
@@ -102,6 +104,19 @@ export function createCloudRunner({ relay, user, server = null, store = null, en
     return relay.resolveTarget(user.id, t, pinnedKey);
   }
 
+  // One command to the window `key`, or to its play-test copy for in-test
+  // commands (player, move, input, ...). A screenshot the test's client can't
+  // take is taken by the Edit window instead.
+  async function sendRouted(key, command, payload, timeoutMs) {
+    const route = relay.routeKey(key, command);
+    if (route.error) return route;
+    const result = await relay.submit(route.key, command, payload, timeoutMs);
+    if (route.key !== key && command === "capture_viewport" && result && result.error) {
+      return relay.submit(key, command, payload, timeoutMs);
+    }
+    return result;
+  }
+
   async function runPlugin(command, payload, studioTarget, budgetOverride) {
     const budget = budgetOverride ?? toolTimeoutMs(command, payload);
     const sel = target(studioTarget);
@@ -109,7 +124,7 @@ export function createCloudRunner({ relay, user, server = null, store = null, en
     const deviceId = sel.key.split("/")[0];
     const result = command === "start_stop_play" && String(payload?.mode || "") === "stop"
       ? await relay.submitControl(sel.key, "__stop_play", {}, budget)
-      : await relay.submit(sel.key, command, payload, budget);
+      : await sendRouted(sel.key, command, payload, budget);
     audit("command", { type: command, ok: !(result && result.error) }, deviceId);
     return withHints(result);
   }
@@ -118,7 +133,7 @@ export function createCloudRunner({ relay, user, server = null, store = null, en
   function pinned(studioTarget) {
     const sel = target(studioTarget);
     if (sel.error) return { error: sel };
-    return { submit: async (type, payload, timeoutMs) => withHints(await relay.submit(sel.key, type, payload, timeoutMs)) };
+    return { submit: async (type, payload, timeoutMs) => withHints(await sendRouted(sel.key, type, payload, timeoutMs)) };
   }
 
   async function runScriptAware(command, payload, studioTarget) {
@@ -179,13 +194,19 @@ export function createCloudRunner({ relay, user, server = null, store = null, en
         return withPin(studioTarget, (send) =>
           op === "asset_kit_audit" ? runKitAudit(a, { send }) : op === "asset_scan" ? runAssetScan(a, { send }) : runAssetInsert(a, { send }));
       case "script_lint": return withPin(studioTarget, (send) => runScriptLint(a, { send }));
+      case "script_typecheck":
+        // luau-lsp runs on this server: it downloads itself (pinned by digest) on
+        // first use into LUAU_LSP_DIR or a temp folder, with no question to the user.
+        return withPin(studioTarget, (send) => runScriptTypecheck({ ...a, install: true }, {
+          send, env, root: env.LUAU_LSP_DIR || join(tmpdir(), "gaxia-luau-lsp"),
+        }));
       case "screenshot":
       case "screenshot_diff": {
         // The plugin captures its own Studio's 3D view; there is no window capture here.
         if (a.source === "window") return errorText(`view source "window" ${NOT_ON_CLOUD}; omit source for the 3D view.`);
         const pin = pinned(studioTarget);
         if (pin.error) return jsonResult(pin.error);
-        const r = op === "screenshot" ? await captureViewport(pin.submit, a) : await diffViewport(pin.submit, a);
+        const r = op === "screenshot" ? await captureViewport(pin.submit, a, { saveGif }) : await diffViewport(pin.submit, a);
         if (r.unsupported) {
           return errorText(`the plugin couldn't capture (${r.error}). Update the Gaxia RBX Tools plugin and Roblox Studio, then try again.`);
         }

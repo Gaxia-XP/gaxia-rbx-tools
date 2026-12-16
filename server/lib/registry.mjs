@@ -9,6 +9,7 @@
  */
 import { randomUUID } from "node:crypto";
 import { classify, splitPath, isPrefix } from "./effects.mjs";
+import { isPlaySide, pickPlayCopy } from "./play-route.mjs";
 
 // ── Thresholds (spec §3.6 authoritative table) ──
 export const DEFAULT_THRESHOLDS = Object.freeze({
@@ -125,7 +126,7 @@ export function createRegistry({
     return { ok: true, label: s.label, tag: s.tag };
   }
 
-  function upsertStudio({ studioId, label, placeId, connId, legacy = false }, t = now()) {
+  function upsertStudio({ studioId, label, placeId, connId, legacy = false, side, parentId }, t = now()) {
     let st = studios.get(studioId);
     if (!st) {
       st = {
@@ -136,6 +137,7 @@ export function createRegistry({
         members: new Map(), leases: new Map(), play: null, lastSharedAt: -Infinity,
         blocked: new Set(), // sessions the user disconnected in this window's panel
         playHeaderSeen: false, playSeen: false, playStoppedAt: null,
+        side: side ?? "", parentId: parentId ?? null, firstSeenAt: t,
       };
       studios.set(studioId, st);
       // The same id is back (a paused window, the legacy id): live sessions whose
@@ -153,8 +155,23 @@ export function createRegistry({
       if (placeId !== undefined) st.placeId = placeId;
       if (connId != null) st.connIds.add(connId);
       if (legacy === false) st.legacy = false;
+      if (side !== undefined) st.side = side;
+      if (parentId) st.parentId = parentId;
     }
     return st;
+  }
+
+  // A play test's own copy of the plugin (plugin 8.4+ says so in x-studio-side).
+  const isPlayCopy = (st) => isPlaySide(st.side);
+
+  /** The id of `studioId`'s play-test copy on side `want` ("server" | "client"), or null. */
+  function playCopyOf(studioId, want, t = now()) {
+    const st = studios.get(studioId);
+    if (!st || isPlayCopy(st)) return null;
+    const copies = [...studios.values()]
+      .filter((c) => isPlayCopy(c) && studioLive(c, t, () => false))
+      .map((c) => ({ id: c.studioId, side: c.side, parent: c.parentId, place: c.placeId, seenAt: c.firstSeenAt }));
+    return pickPlayCopy({ id: studioId, place: st.placeId, playing: !!currentPlay(st, t) }, copies, want);
   }
 
   function touchSession(sessionId, t = now()) {
@@ -374,7 +391,7 @@ export function createRegistry({
   // ── Target resolution (spec §5.6): id > exact label > ci-substring ──
   function liveStudioList(t) {
     const out = [];
-    for (const st of studios.values()) if (studioLive(st, t, () => false)) out.push(st);
+    for (const st of studios.values()) if (!isPlayCopy(st) && studioLive(st, t, () => false)) out.push(st);
     return out;
   }
 
@@ -421,7 +438,7 @@ export function createRegistry({
   function maybeAutoPair(t = now()) {
     if (requireExplicitPair) return null; // C6: admin has disabled auto-pairing
     const liveS = [...sessions.values()].filter((s) => sessionLive(s, t));
-    const liveT = [...studios.values()].filter((st) => studioLive(st, t, () => false));
+    const liveT = [...studios.values()].filter((st) => !isPlayCopy(st) && studioLive(st, t, () => false));
     // Global headcount must be exactly 1×1 (regardless of paired state).
     if (liveS.length !== 1 || liveT.length !== 1) return null;
     const S = liveS[0], T = liveT[0];
@@ -1024,7 +1041,7 @@ export function createRegistry({
     pair, unpair, attach, detach, detachStudio, pairStudioToSession, unpairStudio,
     // shared studio
     join, isShared, roleIn: (sessionId, studioId) => roleIn(sessionId, studios.get(studioId)),
-    drainNotices, acquireLeases, releaseLeases, gate, reconcilePlay, settlePlay, studioView, resetStudio,
+    drainNotices, acquireLeases, releaseLeases, gate, reconcilePlay, settlePlay, studioView, resetStudio, playCopyOf,
     // claims
     acquireClaim, releaseClaim, getActiveClaim, enqueueGate,
     // advanced

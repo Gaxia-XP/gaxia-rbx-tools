@@ -126,7 +126,7 @@ const CASES = {
     stop: [{}, "plugin:start_stop_play"],
     run: [{ code: "return 1" }, "plugin:run_script_in_play_mode"],
     console: [{}, "plugin:get_console_output"],
-    input: [{ actions: [{ type: "wait", duration: 1 }] }, "local:input"],
+    input: [{ actions: [{ type: "wait", duration: 1 }] }, "plugin:virtual_input"],
     player: [{}, "plugin:get_player_info"],
     move: [{ direction: [0, 0, -1] }, "plugin:humanoid_move"],
     walk: [{ goal: "Workspace.Obby.Finish" }, "plugin:route_walk"],

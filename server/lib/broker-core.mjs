@@ -26,6 +26,7 @@ import {
   createCommandQueue,
 } from "./http-bridge.mjs";
 import { classify } from "./effects.mjs";
+import { PLAY_REQUIRED, PLAY_SIDE, NO_PLAY_COPY, sideFrom } from "./play-route.mjs";
 
 // ── Constants (spec §3.6 authoritative table) ──
 const QUEUE_GRACE_MS = 120_000; // queue-wait budget on top of the call's own timeout (Shared Studio D6)
@@ -497,6 +498,15 @@ export function createBrokerCore({
     if (/^(?:[0-9a-fA-F]{2})+$/.test(hex)) raw = Buffer.from(hex, "hex").toString("utf8").replace(/\uFFFD/g, "");
     return raw ? raw.replace(/[\x00-\x1F]/g, "").slice(0, 80) : undefined;
   }
+  // x-studio-side / x-studio-parent (plugin 8.4+): which copy of the plugin polls, and its Edit window.
+  function studioSideFrom(req) {
+    const raw = req.headers["x-studio-side"];
+    return raw === undefined ? undefined : sideFrom(raw);
+  }
+  function studioParentFrom(req) {
+    const raw = (req.headers["x-studio-parent"] || "").toString();
+    return ID_RE.test(raw) ? raw : undefined;
+  }
   function studioPlaceIdFrom(req) {
     // game.PlaceId on command polls (0 = not saved to the cloud); absent = a control poll or an old plugin.
     const raw = (req.headers["x-studio-place-id"] || "").toString();
@@ -509,7 +519,8 @@ export function createBrokerCore({
     const studioId = studioIdFrom(req);
     const connId = ++connSeq;
     const legacy = studioId === LEGACY_STUDIO_ID;
-    registry.upsertStudio({ studioId, label: studioLabelFrom(req), placeId: studioPlaceIdFrom(req), connId, legacy }, t);
+    registry.upsertStudio({ studioId, label: studioLabelFrom(req), placeId: studioPlaceIdFrom(req), connId, legacy,
+      side: studioSideFrom(req), parentId: studioParentFrom(req) }, t);
     registry.touchStudio(studioId, t, connId);
     runTick(t);
     registry.maybeAutoPair(t);
@@ -697,8 +708,19 @@ export function createBrokerCore({
           return sendJson(res, 200, { ok: true, control: true, studio_id: studioId, ...(notes.length ? { broker_notice: notes } : {}) });
         }
 
-        ensureCursor(b.session_id, studioId);
-        const studio = { id: studioId, queue: cmdQueue(studioId) };
+        // In-test commands (player, move, input, ...) run in the test's own copy of
+        // the plugin; the gate above still checks the session against its Edit window.
+        let runOn = studioId;
+        const side = PLAY_SIDE[b.type];
+        if (side) {
+          const copy = registry.playCopyOf(studioId, side, t);
+          if (copy) runOn = copy;
+          else if (PLAY_REQUIRED.has(b.type)) {
+            return sendJson(res, 200, { error: `${b.type} ${NO_PLAY_COPY}`, code: "NO_PLAY_TEST" });
+          }
+        }
+        ensureCursor(b.session_id, runOn);
+        const studio = { id: runOn, queue: cmdQueue(runOn) };
         const { promise } = enqueue(studio, b.type, b.payload, b.timeout_ms || 30_000,
           { id, sessionId: b.session_id, effect: gate.effect, paths: gate.paths, playSet: gate.playSet });
         // The caller hung up: a queued command is withdrawn (it never runs); a
@@ -715,7 +737,12 @@ export function createBrokerCore({
             if (e.playSet) registry.settlePlay(studioId, id, "fail", now());
           } else e.orphaned = true;
         });
-        promise.then((r) => { answered = true; sendJson(res, 200, decorate(r, b.session_id, studioId, notes)); });
+        // A screenshot the test's client can't take is taken by the Edit window instead.
+        const retried = (r) => runOn !== studioId && b.type === "capture_viewport" && r && r.error
+          ? enqueue({ id: studioId, queue: cmdQueue(studioId) }, b.type, b.payload, b.timeout_ms || 30_000,
+            { id: randomUUID(), sessionId: b.session_id, effect: gate.effect, paths: gate.paths }).promise
+          : r;
+        promise.then(retried).then((r) => { answered = true; sendJson(res, 200, decorate(r, b.session_id, studioId, notes)); });
       });
       return true;
     }

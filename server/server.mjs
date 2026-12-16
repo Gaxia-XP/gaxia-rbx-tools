@@ -23,7 +23,7 @@ import { ensureBroker, loadOrMintMachineToken, loadOrMintSessionId, appendNotice
 import { routeCall, normTarget } from "./lib/dispatch-routing.mjs";
 import { uploadAsset, pollOperation, openCloudCreds } from "./lib/open-cloud.mjs";
 import { tmpdir } from "node:os";
-import { writeFileSync, unlinkSync } from "node:fs";
+import { writeFileSync, unlinkSync, mkdirSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
@@ -35,7 +35,7 @@ import { createScriptHashes, scriptScope, SCRIPT_HASH_COMMANDS } from "./lib/scr
 import { elicitorFor, runGuardedCall, GUARDED_COMMANDS } from "./lib/script-guard.mjs";
 import { selectTools } from "./lib/toolsets.mjs";
 import { versionHint } from "./lib/version.mjs";
-import { simulateInputOS, screenshotDiff, captureStudioWindow } from "./os-tools.mjs";
+import { screenshotDiff, captureStudioWindow } from "./os-tools.mjs";
 import { designFetch, designGenerate, designSketch, designList, designShow } from "./lib/design.mjs";
 import { searchCreatorStore } from "./lib/creator-store.mjs";
 import { runMonetize, openCloudKey, missingKey } from "./lib/monetize.mjs";
@@ -282,7 +282,16 @@ async function pluginCapture(kind, a, studioTarget) {
   const pin = await pinnedSubmitter(studioTarget);
   if (pin.error) return { unsupported: true, error: pin.error.error || "no Studio to capture" };
   const send = async (command, payload, timeoutMs) => withHints(await pin.submit(command, payload, timeoutMs));
-  return kind === "diff" ? diffViewport(send, a) : captureViewport(send, a);
+  return kind === "diff" ? diffViewport(send, a) : captureViewport(send, a, { saveGif: saveBurstGif });
+}
+
+// A burst's GIF goes to a file the person can open or share.
+function saveBurstGif(buf) {
+  const dir = join(tmpdir(), "gaxia-rbx-tools-bursts");
+  mkdirSync(dir, { recursive: true });
+  const file = join(dir, `burst-${new Date().toISOString().replace(/[:.]/g, "-")}.gif`);
+  writeFileSync(file, buf);
+  return { file };
 }
 
 const withFallbackNote = (result, why) => {
@@ -557,7 +566,6 @@ async function runLocal(op, a, rawArgs) {
     case "studio_who": return jsonResult(await who(sessionTarget(studioTarget)));
     case "screenshot": return opScreenshot(a, studioTarget);
     case "screenshot_diff": return opScreenshotDiff(a, studioTarget);
-    case "input": return jsonResult(simulateInputOS(a.actions ?? []));
     case "asset_search": return jsonResult(await searchCreatorStore(a));
     case "asset_insert":
     case "asset_scan":

@@ -605,16 +605,16 @@ const PLAYTEST = {
     "• start: begin a play test (`mode`); the character appears 1-3 s later. • stop: end it; send once (a stop with nothing running ends the NEXT test early).\n" +
     "• run: starts Play, runs `code`, stops, returns {success, value, error, logs, errors}. Players join after start: `Players:GetPlayers()[1] or Players.PlayerAdded:Wait()`. Set `timeout`; Studio answers nothing else while it runs. `client_code` also runs on the player's client → `client` {ok, value, error, logs}.\n" +
     "• console: recent output, or `clear` it (do that right before a test).\n" +
-    "• input: real OS keyboard/mouse (Windows), max 120 s. x/y are screen pixels, not screenshot pixels (use view's scale).\n" +
+    "• input: keys and mouse in the test's client (VirtualInput), max 120 s. x/y: view screenshot px. No Esc/Tab/F9/chat.\n" +
     "• player: live state of `player`: health, walk speed, position, velocity, leaderstats.\n" +
     "• move: Humanoid:Move the player (or `npc`) in world `direction`.\n" +
-    "• walk: Edit mode only. In its own Play test, plan start (default spawn) → goal on course and drive the player's character within timeout. Returns reached, summary and per-move results including failure position. Supports trusses and Terrain water. If blocked, it uses nearby prompts and rides its moving platforms (flat tops, up to 6 attempts) (see tried). No conveyors, spinners or jump pads. engine=npc uses the legacy NPC pathfinder.\n" +
+    "• walk: Edit mode only. In its own Play test, plan start (default spawn) → goal on course and drive the player's character within timeout. Returns reached, summary, per-move results. Supports trusses and Terrain water. If blocked, it uses nearby prompts and rides its moving platforms (flat tops, up to 6 attempts) (see tried). No conveyors, spinners or jump pads. engine=npc uses the legacy NPC pathfinder.\n" +
     "• npc: spawn a character (`user_id` avatar) at `position`.\n" +
     "• give_tool: copy the Tool at `tool` into the player's `destination`.\n" +
     "• fire_remote: fire `remote` with `args`, server → client (or a BindableEvent); it can't imitate a client's FireServer.\n" +
     "• profile: FPS and memory over `duration`.\n" +
     "• debug: a run (same args) that stops at `breakpoints` (or `break_on` errors), records stack, locals, `watch` values and `steps` lines on, then resumes by itself (never left frozen). Up to `max_hits` stops; no `code`: waits for them. → `debug` {breakpoints, hits, note}. Startup lines are missed.\n" +
-    "player, move, give_tool, fire_remote, and profile need a running test; if one says Edit mode mid-test, set studio_target to the play session's studio (studio list) or check inside run.\n" +
+    "player, move, give_tool, fire_remote, profile, input need a running test; they reach it by themselves.\n" +
     `${UNTRUSTED} ${TRIPWIRE}`,
   inputSchema: {
     type: "object",
@@ -644,15 +644,15 @@ const PLAYTEST = {
           type: "object",
           properties: {
             type: { type: "string", enum: ["key_press", "key_hold", "key_down", "key_up", "mouse_click", "mouse_move", "mouse_drag", "wait"] },
-            key: str("Key name, e.g. W, One (digits Zero-Nine), Space, LeftControl, Escape, Up (arrow), F1; no punctuation."),
+            key: str("KeyCode name: W, One, Space, LeftShift, Up, E."),
             duration: num("key_hold/wait seconds."),
-            x: num("mouse_click/mouse_move: screen x."),
-            y: num("mouse_click/mouse_move: screen y."),
-            from_x: num("mouse_drag start x."),
-            from_y: num("mouse_drag start y."),
-            to_x: num("mouse_drag end x."),
-            to_y: num("mouse_drag end y."),
-            button: { type: "string", enum: ["left", "right", "middle"], description: "Mouse button (default left)." },
+            x: num("click/move x."),
+            y: num("click/move y."),
+            from_x: num("drag start x."),
+            from_y: num("drag start y."),
+            to_x: num("drag end x."),
+            to_y: num("drag end y."),
+            button: { type: "string", enum: ["left", "right", "middle"], description: "Default left." },
           },
           required: ["type"],
         },
@@ -684,7 +684,7 @@ const VIEW = {
   name: "view",
   description:
     "See Studio and point at things.\n" +
-    "• screenshot: the target Studio's 3D view (plugin); `source` window, local only: whole window, `note` maps to screen px.\n" +
+    "• screenshot: the target Studio's 3D view (in a test, the game's). `frames` 2-16: a burst `interval` s apart (default 0.25) → a contact sheet with times + a GIF. `source` window, local only: whole window.\n" +
     "• diff: two shots `delay_seconds` apart, % of pixels changed; shows what moves by itself, not your last action's effect.\n" +
     "• camera: frame `target` from `preset`, or put it at `position` looking at `look_at`; `save` / `restore` a named camera. Moves the Edit camera (in a play test it follows the character).\n" +
     "• select: select `paths` in Studio.\n" +
@@ -701,6 +701,8 @@ const VIEW = {
         properties: { x: { type: "number" }, y: { type: "number" }, width: { type: "number" }, height: { type: "number" } },
       },
       max_width: num("screenshot: max width (default 1280; don't raise)."),
+      frames: num("screenshot: burst frame count."),
+      interval: num("screenshot: burst seconds apart."),
       format: { type: "string", enum: ["jpeg", "png"], description: "screenshot window: default jpeg." },
       source: { type: "string", enum: ["viewport", "window"], description: "default viewport." },
       delay_seconds: num("diff: seconds between shots (default 1, max 60)."),

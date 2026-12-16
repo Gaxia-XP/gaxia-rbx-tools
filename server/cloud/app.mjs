@@ -5,7 +5,7 @@
  * (Streamable HTTP at /mcp) and the plugin relay. main.mjs reads the
  * environment and starts it; tests build it with a memory store.
  */
-import { createHmac, randomUUID } from "node:crypto";
+import { createHmac, randomBytes, randomUUID } from "node:crypto";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { CallToolRequestSchema, ListToolsRequestSchema, isInitializeRequest } from "@modelcontextprotocol/sdk/types.js";
@@ -212,6 +212,14 @@ export function createCloudApp({
       if (!form) return true;
       return redirect(res, "/", { "set-cookie": cookieHeader("", 0) }), true;
     }
+    if (req.method === "GET" && path.startsWith("/burst/")) {
+      const m = /^\/burst\/([A-Za-z0-9_-]{22})\.gif$/.exec(path);
+      const hit = m && burstGifs.get(m[1]);
+      if (!hit || hit.exp <= now()) return sendJson(res, 404, { error: "not found or expired" }), true;
+      res.writeHead(200, { "content-type": "image/gif", "content-length": hit.buf.length, "cache-control": "private, max-age=3600", "x-content-type-options": "nosniff" });
+      res.end(hit.buf);
+      return true;
+    }
     if (path === "/pair" && (req.method === "GET" || req.method === "POST")) {
       const user = currentUser(req);
       if (!user) {
@@ -333,10 +341,23 @@ export function createCloudApp({
     });
   }
 
+  // Burst GIFs (view screenshot with frames): kept in memory for an hour at an
+  // unguessable link, so the person can open or share the animation.
+  const burstGifs = new Map();
+  const BURST_GIF_MS = 60 * 60_000;
+  function saveBurstGif(buf) {
+    const t = now();
+    for (const [k, v] of burstGifs) if (v.exp <= t) burstGifs.delete(k);
+    while (burstGifs.size >= 40) burstGifs.delete(burstGifs.keys().next().value);
+    const id = randomBytes(16).toString("base64url");
+    burstGifs.set(id, { buf, exp: t + BURST_GIF_MS });
+    return { url: `${base}/burst/${id}.gif`, expires_in_min: 60 };
+  }
+
   async function newSession(userId) {
     const u = (await store.getUser(userId)) ?? { id: userId, name: "Roblox user" };
     const server = new Server({ name: "roblox-studio", version: SERVER_VERSION }, { capabilities: { tools: {} } });
-    const runner = createCloudRunner({ relay, user: { id: u.id, name: u.name }, server, store, env, log });
+    const runner = createCloudRunner({ relay, user: { id: u.id, name: u.name }, server, store, env, log, saveGif: saveBurstGif });
     server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools }));
     server.setRequestHandler(CallToolRequestSchema, (req) => runner.callTool(req));
     const entry = { server, userId, lastAt: now(), transport: null };

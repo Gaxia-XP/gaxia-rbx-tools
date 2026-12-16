@@ -156,6 +156,20 @@ end
 -- false during a test, so `playtest run` reads this to refuse a second test.
 local playTestsStartedHere = 0
 
+-- Which copy of the plugin this is (edit, play_server, play_client or
+-- play_solo) and, in a play copy, the studioId of the edit window that started
+-- the test. Every request carries both (x-studio-side, x-studio-parent), so the
+-- broker can send play-only commands (input, screenshots in a test) to the
+-- copy that runs the game. The parent comes from the test args (gaxia_parent)
+-- on the server side, and from a ReplicatedStorage attribute on the client.
+local playLink: { side: string, parent: string? } = {
+    side = if not RunService:IsRunning() then "edit"
+        elseif RunService:IsServer() and RunService:IsClient() then "play_solo"
+        elseif RunService:IsServer() then "play_server"
+        else "play_client",
+    parent = nil,
+}
+
 -- Header table for every broker request. ALWAYS carries x-studio-id (re-reading
 -- the LIVE studioId upvalue on each call - never a load-time capture, so an
 -- __assign_studio_id reassignment is reflected on the very next poll). Adds
@@ -168,7 +182,10 @@ local playTestsStartedHere = 0
 -- header value with non-ASCII bytes or "%" (and the whole request with it), so a
 -- name outside a plain character set travels as hex-encoded UTF-8 instead.
 local function requestHeaders(includeLabel: boolean?): { [string]: string }
-    local headers: { [string]: string } = { ["x-studio-id"] = studioId }
+    local headers: { [string]: string } = { ["x-studio-id"] = studioId, ["x-studio-side"] = playLink.side }
+    if playLink.parent then
+        headers["x-studio-parent"] = playLink.parent :: string
+    end
     if AUTH_TOKEN ~= "" then
         headers["x-mcp-token"] = AUTH_TOKEN
     end
@@ -214,6 +231,30 @@ if RunService:IsRunning() and RunService:IsServer() then
     plugin.Unloading:Connect(function()
         pcall(function() plugin:SetSetting("MultiAI_PlayRunning", false) end)
     end)
+    -- the edit window that started this test, for the client copy too
+    task.spawn(function()
+        local ok, args = pcall(function() return StudioTestService:GetTestArgs() end)
+        local parent = if ok and type(args) == "table" then args.gaxia_parent else nil
+        if type(parent) == "string" and string.find(parent, "^[%w%-]+$") and #parent <= 64 then
+            playLink.parent = parent
+            pcall(function() game:GetService("ReplicatedStorage"):SetAttribute("GaxiaParentStudio", parent) end)
+        end
+    end)
+end
+if RunService:IsRunning() and not RunService:IsServer() then
+    task.spawn(function()
+        local deadline = os.clock() + 30
+        repeat
+            local ok, raw = pcall(function() return game:GetService("ReplicatedStorage"):GetAttribute("GaxiaParentStudio") end)
+            if ok and type(raw) == "string" and string.find(raw, "^[%w%-]+$") and #raw <= 64 then
+                playLink.parent = raw
+                return
+            end
+            task.wait(0.5)
+        until os.clock() > deadline
+    end)
+end
+if RunService:IsRunning() and RunService:IsServer() then
     task.spawn(function()
         while task.wait(0.5) do
             local ok, val = pcall(function() return plugin:GetSetting(MCP_STOP_SIGNAL_KEY) end)
@@ -11003,6 +11044,8 @@ handlers.build_group = function(payload)
     if not parent then
         return { error = "parent not found: " .. tostring(payload.parent) }
     end
+    -- Resolve primary by its old path first: the move below changes every path.
+    local primaryBefore: Instance? = if payload.primary then resolveRef(tostring(payload.primary), nil) else nil
     return withRecording("MCP build group", function()
         local container = Instance.new(className)
         container.Name = tostring(payload.name or className)
@@ -11012,7 +11055,10 @@ handlers.build_group = function(payload)
         container.Parent = parent
         local out: any = { path = pathOf(container), count = #found }
         if className == "Model" and payload.primary then
-            local primary = resolveRef(payload.primary, container)
+            local primary = primaryBefore
+            if not (primary and primary:IsDescendantOf(container)) then
+                primary = resolveRef(tostring(payload.primary), container)
+            end
             if primary and primary:IsA("BasePart") and primary:IsDescendantOf(container) then
                 (container :: any).PrimaryPart = primary
             else
@@ -31192,8 +31238,12 @@ handlers.capture_viewport = function(payload)
     end
     local rgba = payload.format == "rgba"
     local maxWidth = math.clamp(math.floor(tonumber(payload.max_width) or 1280), 16, 4096)
-    local frames = math.clamp(math.floor(tonumber(payload.frames) or 1), 1, 2)
-    local delay = math.clamp(tonumber(payload.delay_seconds) or 0, 0, 60)
+    -- frames > 1: a burst. Each frame starts on a fixed beat (`interval`
+    -- seconds apart from the first), so a slow capture doesn't stretch the
+    -- whole burst; a frame that runs late starts at once. `t` and
+    -- `capture_ms` show the real timing.
+    local frames = math.clamp(math.floor(tonumber(payload.frames) or 1), 1, 16)
+    local delay = math.clamp(tonumber(payload.interval) or tonumber(payload.delay_seconds) or 0, 0, 60)
     local opts: any = {
         Format = if rgba then CaptureEnum.StudioCaptureScreenshotFormat.RGBA8 else CaptureEnum.StudioCaptureScreenshotFormat.PNG,
     }
@@ -31205,8 +31255,11 @@ handlers.capture_viewport = function(payload)
     local EncodingService = game:GetService("EncodingService")
     local out = {}
     local source: any = nil
+    local t0 = os.clock()
     for i = 1, frames do
-        if i > 1 and delay > 0 then task.wait(delay) end
+        local due = t0 + (i - 1) * delay
+        if i > 1 and os.clock() < due then task.wait(due - os.clock()) end
+        local started = os.clock()
         local cap, err = captureOnce(svc, opts, maxWidth)
         if not cap and i == 1 and not opts.CaptureSize then
             -- Some builds want an explicit size: use the 3D view's.
@@ -31224,6 +31277,8 @@ handlers.capture_viewport = function(payload)
         table.insert(out, {
             width = res.X,
             height = res.Y,
+            t = math.floor((started - t0) * 1000 + 0.5) / 1000,
+            capture_ms = math.floor((os.clock() - started) * 1000 + 0.5),
             data = buffer.tostring(EncodingService:Base64Encode(buf)),
         })
     end
@@ -31238,6 +31293,127 @@ handlers.capture_viewport = function(payload)
     }
 end
 end -- view
+
+-- ---------------------------------------------------------------------------
+-- virtual_input: `playtest input`, sent inside the test's client with
+-- VirtualInput (no OS mouse or keyboard). Runs in the play_client (or
+-- play_solo) copy; the broker routes it there. x/y are game-view pixels, the
+-- same as a full-size `view screenshot` of the test.
+-- ---------------------------------------------------------------------------
+do
+local DIGITS = { ["0"] = "Zero", ["1"] = "One", ["2"] = "Two", ["3"] = "Three", ["4"] = "Four",
+    ["5"] = "Five", ["6"] = "Six", ["7"] = "Seven", ["8"] = "Eight", ["9"] = "Nine" }
+local BUTTONS = { left = Enum.UserInputType.MouseButton1, right = Enum.UserInputType.MouseButton2, middle = Enum.UserInputType.MouseButton3 }
+
+local function keyCodeOf(name: any): EnumItem?
+    if type(name) ~= "string" or name == "" then return nil end
+    local n = DIGITS[name] or (if #name == 1 then string.upper(name) else name)
+    local ok, kc = pcall(function() return (Enum.KeyCode :: any)[n] end)
+    return if ok then kc else nil
+end
+
+handlers.virtual_input = function(payload)
+    local Players = game:GetService("Players")
+    local UserInputService = game:GetService("UserInputService")
+    if not Players.LocalPlayer or not RunService:IsRunning() then
+        return { error = "input runs in a play test's client; start one with playtest start", code = "NOT_CLIENT" }
+    end
+    local cam = workspace.CurrentCamera
+    if not cam or cam.ViewportSize.X <= 1 then
+        return { error = "the game view has no size yet: click once inside the game view in Studio, then try again", code = "VIEW_NOT_READY" }
+    end
+    local okVi, vi: any = pcall(function(): any return (UserInputService :: any):CreateVirtualInput() end)
+    if not okVi or not vi then
+        return { error = "VirtualInput is not available here: " .. tostring(vi), code = "NO_VIRTUAL_INPUT" }
+    end
+    local actions = if type(payload.actions) == "table" then payload.actions else {}
+    if #actions == 0 or #actions > 200 then
+        return { error = "actions: give 1 to 200 steps" }
+    end
+    local view = cam.ViewportSize
+    local function at(x: any, y: any): Vector2
+        local px, py = tonumber(x), tonumber(y)
+        if not px or not py then error("needs x and y", 0) end
+        return Vector2.new(math.clamp(px, 0, view.X - 1), math.clamp(py, 0, view.Y - 1))
+    end
+    local keysDown: { [EnumItem]: boolean } = {}
+    local buttonDown: { [EnumItem]: Vector2 } = {}
+    local started = os.clock()
+    local deadline = started + 120
+    local function pause(sec: number)
+        local w = math.min(math.max(sec, 0), deadline - os.clock())
+        if w > 0 then task.wait(w) end
+    end
+    local done = 0
+    local ok, err = pcall(function()
+        for i, a in ipairs(actions) do
+            if os.clock() > deadline then error("stopped at 120 s", 0) end
+            if type(a) ~= "table" then error(`step {i}: not an object`, 0) end
+            local kind = a.type
+            if kind == "wait" then
+                pause(tonumber(a.duration) or 0.5)
+            elseif kind == "key_press" or kind == "key_hold" or kind == "key_down" or kind == "key_up" then
+                local kc = keyCodeOf(a.key)
+                if not kc then error(`step {i}: unknown key {tostring(a.key)}`, 0) end
+                if kind ~= "key_up" and not keysDown[kc] then
+                    vi:SendKey(true, kc)
+                    keysDown[kc] = true
+                end
+                if kind == "key_hold" then pause(tonumber(a.duration) or 0.5) elseif kind == "key_press" then task.wait(0.05) end
+                if kind ~= "key_down" and keysDown[kc] then
+                    vi:SendKey(false, kc)
+                    keysDown[kc] = nil
+                end
+            elseif kind == "mouse_move" then
+                vi:SendMousePosition(at(a.x, a.y))
+            elseif kind == "mouse_click" then
+                local btn = BUTTONS[a.button or "left"]
+                if not btn then error(`step {i}: button is left, right or middle`, 0) end
+                local pos = at(a.x, a.y)
+                vi:SendMousePosition(pos)
+                task.wait(0.03)
+                vi:SendMouseButton(pos, btn, true, 0)
+                buttonDown[btn] = pos
+                task.wait(0.05)
+                vi:SendMouseButton(pos, btn, false, 0)
+                buttonDown[btn] = nil
+            elseif kind == "mouse_drag" then
+                local btn = BUTTONS[a.button or "left"]
+                if not btn then error(`step {i}: button is left, right or middle`, 0) end
+                local from, to = at(a.from_x, a.from_y), at(a.to_x, a.to_y)
+                local steps = 12
+                local each = math.clamp(tonumber(a.duration) or 0.3, 0, 10) / steps
+                vi:SendMousePosition(from)
+                vi:SendMouseButton(from, btn, true, 0)
+                buttonDown[btn] = from
+                for k = 1, steps do
+                    pause(each)
+                    vi:SendMousePosition(from:Lerp(to, k / steps))
+                end
+                vi:SendMouseButton(to, btn, false, 0)
+                buttonDown[btn] = nil
+            else
+                error(`step {i}: unknown type {tostring(kind)}`, 0)
+            end
+            done = i
+        end
+    end)
+    -- never leave a key or button held, even after an error
+    for kc in pairs(keysDown) do pcall(function() vi:SendKey(false, kc) end) end
+    for btn, pos in pairs(buttonDown) do pcall(function() vi:SendMouseButton(pos, btn, false, 0) end) end
+    local result: { [string]: any } = {
+        ok = ok,
+        steps_done = done,
+        steps = #actions,
+        seconds = math.floor((os.clock() - started) * 100 + 0.5) / 100,
+        view = { width = view.X, height = view.Y },
+    }
+    if not ok then
+        result.error = string.sub(tostring(err), 1, 500)
+    end
+    return result
+end
+end -- virtual_input
 
 -- ---------------------------------------------------------------------------
 -- playtest: play mode, players, NPCs, remotes, profiling
@@ -31638,7 +31814,7 @@ handlers.start_stop_play = function(payload)
         -- ExecutePlayModeAsync yields until play ends; we fire-and-check with a
         -- short timeout to distinguish "started" from "already in play mode".
         local _, timedOut = callWithTimeout(countedTest(function()
-            return StudioTestService:ExecutePlayModeAsync({})
+            return StudioTestService:ExecutePlayModeAsync({ gaxia_parent = studioId })
         end), 0.15, "Started play mode")
         if not timedOut then
             return checkpoint({ result = "Already in play mode (or failed to start)" })
@@ -31648,7 +31824,7 @@ handlers.start_stop_play = function(payload)
     elseif mode == "run_server" then
         local checkpoint = prePlaytestCheckpoint()
         local _, timedOut = callWithTimeout(countedTest(function()
-            return StudioTestService:ExecuteRunModeAsync({})
+            return StudioTestService:ExecuteRunModeAsync({ gaxia_parent = studioId })
         end), 0.15, "Started run server mode")
         if not timedOut then
             return checkpoint({ result = "Already in run server mode (or failed to start)" })
@@ -31854,8 +32030,8 @@ local function finish(ok, val)
     end
     StudioTestService:EndTest({
         success    = ok,
-        value      = ok and tostring(val) or nil,
-        error      = (not ok) and tostring(val) or nil,
+        value      = if ok then safeText(val, 4000) else nil,
+        error      = if ok then nil else safeText(val, 2000),
         logs       = logs,
         errors     = errors,
         duration   = os.clock() - startTime,
@@ -32538,7 +32714,7 @@ handlers.run_script_in_play_mode = function(payload)
 
     -- Start play; this yields until EndTest (or natural stop). A debug run's
     -- settings ride in the test args (armPlayDebugger reads them).
-    local testArgs: { [string]: any } = { mcp_run = nonce, mcp_debug = debugCfg }
+    local testArgs: { [string]: any } = { mcp_run = nonce, mcp_debug = debugCfg, gaxia_parent = studioId }
     local success, result = pcall(function()
         if runMode == "run_server" then
             return StudioTestService:ExecuteRunModeAsync(testArgs)

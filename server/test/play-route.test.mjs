@@ -1,0 +1,56 @@
+// Play-window routing: commands that only work inside a play test go to the
+// test's server or client copy of the plugin, never to a window the caller names.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { pickPlayCopy, sideFrom, isPlaySide, PLAY_SIDE, PLAY_REQUIRED } from "../lib/play-route.mjs";
+import { createRegistry } from "../lib/registry.mjs";
+
+const edit = { id: "E1", place: 5, playing: true };
+
+test("sideFrom keeps only play sides", () => {
+  assert.equal(sideFrom("Play_Client"), "play_client");
+  assert.equal(sideFrom("edit"), "");
+  assert.equal(sideFrom(undefined), "");
+  assert.ok(isPlaySide("play_solo") && !isPlaySide("edit"));
+  assert.equal(PLAY_SIDE.virtual_input, "client");
+  assert.ok(PLAY_REQUIRED.has("virtual_input") && !PLAY_REQUIRED.has("capture_viewport"));
+});
+
+test("a copy linked to the edit window wins, newest first, on the right side", () => {
+  const copies = [
+    { id: "S1", side: "play_server", parent: "E1", place: 5, seenAt: 1 },
+    { id: "C1", side: "play_client", parent: "E1", place: 5, seenAt: 1 },
+    { id: "C2", side: "play_client", parent: "E1", place: 5, seenAt: 9 },
+    { id: "C3", side: "play_client", parent: "OTHER", place: 5, seenAt: 20 },
+  ];
+  assert.equal(pickPlayCopy(edit, copies, "client"), "C2");
+  assert.equal(pickPlayCopy(edit, copies, "server"), "S1");
+  // a linked copy counts even while the edit window hasn't reported play yet
+  assert.equal(pickPlayCopy({ ...edit, playing: false }, copies, "client"), "C2");
+});
+
+test("a solo copy serves both sides", () => {
+  const copies = [{ id: "P", side: "play_solo", parent: "E1", place: 5, seenAt: 1 }];
+  assert.equal(pickPlayCopy(edit, copies, "client"), "P");
+  assert.equal(pickPlayCopy(edit, copies, "server"), "P");
+});
+
+test("an unlinked copy is used only while playing, and only when it is the one", () => {
+  const one = [{ id: "C", side: "play_client", parent: null, place: 5 }];
+  assert.equal(pickPlayCopy(edit, one, "client"), "C");
+  assert.equal(pickPlayCopy({ ...edit, playing: false }, one, "client"), null);
+  assert.equal(pickPlayCopy(edit, [{ ...one[0], place: 6 }], "client"), null, "another place");
+  assert.equal(pickPlayCopy(edit, [...one, { id: "D", side: "play_client", parent: null, place: 5 }], "client"), null, "two fit");
+  assert.equal(pickPlayCopy(edit, one, "nope"), null);
+});
+
+test("registry: play copies are found for their edit window and kept off the studio list", () => {
+  let t = 1000;
+  const reg = createRegistry({ now: () => t });
+  reg.upsertStudio({ studioId: "AAAAAAAA-1", label: "Place", placeId: 7, side: "" }, t);
+  reg.upsertStudio({ studioId: "BBBBBBBB-1", label: "Place", placeId: 7, side: "play_client", parentId: "AAAAAAAA-1" }, t);
+  reg.upsertStudio({ studioId: "CCCCCCCC-1", label: "Place", placeId: 7, side: "play_server", parentId: "AAAAAAAA-1" }, t);
+  assert.equal(reg.playCopyOf("AAAAAAAA-1", "client", t), "BBBBBBBB-1");
+  assert.equal(reg.playCopyOf("AAAAAAAA-1", "server", t), "CCCCCCCC-1");
+  assert.equal(reg.playCopyOf("BBBBBBBB-1", "client", t), null, "a copy has no copy");
+});

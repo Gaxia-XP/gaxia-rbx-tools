@@ -1,26 +1,21 @@
 # In-game input with VirtualInput
 
-Load when `playtest input` can't do the job: typing a string into a TextBox, the scroll wheel, pinch or pan, double-clicks, hovering, clicking a GUI element by its path, or input while Studio is behind other windows.
+`playtest input` itself now uses VirtualInput: the server sends it to the test's client copy of the plugin, which presses keys and clicks inside the game. The OS mouse and keyboard are never touched, and it works with Studio covered or minimized, on the local and the cloud server alike. Load this page for what `playtest input` doesn't cover: typing a string into a TextBox, the scroll wheel, pinch or pan, double-clicks, hovering, or clicking a GUI element by its path.
 
-## 1. What each one does
+## 1. `playtest input`
 
-| | `playtest input` | VirtualInput |
-|---|---|---|
-| Where it acts | Windows `SendInput` into the focused Studio window; it moves the real mouse | inside the play client; the OS mouse never moves; works with Studio covered or minimized |
-| Coordinates | screen pixels (`window.left + x·scale` from `view screenshot` `source: "window"`) | GUI pixels, from `AbsolutePosition` |
-| Keys | A–Z, digits, a few named keys; no punctuation, no text | any `KeyCode` that isn't bound to Roblox's own menus, plus whole strings (`SendTextInput`) |
-| Mouse | click, move, drag (left, right, middle) | click, double and triple click, hover, wheel, pan, pinch, relative look (`SendMouseDelta`) |
-| Touch, gamepad | no | no |
-| Cost to the user | takes over their mouse and keyboard for up to 120 s | none |
+- Steps: `key_press`, `key_hold` (`duration`), `key_down`, `key_up`, `mouse_click`, `mouse_move`, `mouse_drag` (`from_x/from_y` to `to_x/to_y` over `duration`), `wait`. At most 200 steps and 120 s.
+- `key` is a `KeyCode` name (`W`, `Space`, `LeftShift`, `E`); a single letter or digit works too (`a`, `1`).
+- x/y are game-view pixels: the same as a full-size `view screenshot` taken during the test (its `viewport` size). Scale them when you took the screenshot smaller.
+- It needs a running test (`playtest start`), and one real click in the game view after Studio opens (else `VIEW_NOT_READY`). No test: `NO_PLAY_TEST`.
+- Keys and buttons it pressed are always released at the end, even after an error.
+- `view screenshot` during a test goes to the same client copy, so it shows what the player sees.
 
-Use `playtest input` for plain movement keys and one click. Use VirtualInput for the rest, and for anything that must not grab the user's machine.
-
-## 2. Running it through gaxia-rbx-tools
+## 2. Anything else: a script in the client copy
 
 - `UserInputService:CreateVirtualInput()` needs plugin-level security, and the input has to be sent on the play client.
 - Studio loads the gaxia-rbx-tools plugin into a running test too, and `studio list` shows the test's sessions. A `script run` with `studio_target` set to the test's client session runs with the plugin's rights on the client. `playtest run`'s `client_code` runs as a game LocalScript instead, so expect it to lack the permission.
-- **Probe once:** `pcall` the `CreateVirtualInput` call. On a permission error, report it and fall back to `playtest input`. Don't work around it.
-- Checked with a plugin's client play copy on 2026-10-22: keys move and jump, E fires a ProximityPrompt, clicks fire `Activated`, and TextBox typing works, all with Studio behind other windows or minimized. The `script run` + `studio_target` route above has not been run yet: confirm it on first use.
+- **Probe once:** `pcall` the `CreateVirtualInput` call. On a permission error, report it. Don't work around it.
 - Start the test yourself (`playtest start`, after `studio who` shows no `play`), never while the user plays, and `playtest stop` it once at the end.
 
 ## 3. Gate before the first input

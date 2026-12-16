@@ -13,6 +13,7 @@ import { createOAuth } from "../cloud/roblox-login.mjs";
 import { cloudTools, CLOUD_HIDDEN_ACTIONS } from "../cloud/cloud-tools.mjs";
 import { createSigner, normalizePairCode, pairCode, redirectAllowed, sha256Hex } from "../cloud/crypto.mjs";
 import { TOOLS } from "../tools.mjs";
+import { encodePng } from "../lib/png.mjs";
 import { startFakeRoblox, FAKE_CLIENT } from "./cloud-fake-roblox.mjs";
 
 const OWNER = "1001";
@@ -260,6 +261,10 @@ test("cloud MCP: bearer auth, tools without PC-only ones, calls reach the paired
       if (cmd.type === "plugin_info") return { version: "8.3.0", name: "Gaxia RBX Tools" };
       if (cmd.type === "capture_viewport") {
         // 2x1 frames: a PNG for screenshot, raw RGBA for diff (the second frame's right pixel changes).
+        if ((cmd.payload?.frames ?? 1) > 2) {
+          const px = encodePng(2, 1, new Uint8Array([0, 0, 0, 255, 90, 0, 0, 255])).toString("base64");
+          return { ok: true, format: "png", frames: Array.from({ length: cmd.payload.frames }, (_, i) => ({ width: 2, height: 1, t: i * 0.25, data: px })) };
+        }
         if (cmd.payload?.format === "rgba") {
           const f = (r) => ({ width: 2, height: 1, data: Buffer.from([0, 0, 0, 255, r, 0, 0, 255]).toString("base64") });
           return { ok: true, format: "rgba", frames: [f(0), f(200)], studio_label: "Arrow Game #abcd" };
@@ -305,12 +310,23 @@ test("cloud MCP: bearer auth, tools without PC-only ones, calls reach the paired
   assert.ok(!diff.isError, JSON.stringify(diff));
   assert.match(diff.content[0].text, /Diff: 50% of 2 pixels changed/);
   assert.equal(diff.content.filter((c) => c.type === "image").length, 2);
+  // a burst: a contact sheet for the agent, a GIF with an hour-long link for the person
+  const burst = await client.callTool({ name: "view", arguments: { action: "screenshot", frames: 3 } });
+  assert.ok(!burst.isError, JSON.stringify(burst));
+  assert.deepEqual(burst.content.slice(1).map((c) => c.mimeType), ["image/png", "image/gif"]);
+  const gifUrl = JSON.parse(burst.content[0].text).gif.url;
+  assert.match(gifUrl, /\/burst\/[A-Za-z0-9_-]{22}\.gif$/);
+  const gifRes = await fetch(gifUrl);
+  assert.equal(gifRes.status, 200);
+  assert.equal(gifRes.headers.get("content-type"), "image/gif");
+  assert.equal((await fetch(gifUrl.replace(/\/burst\/.{4}/, "/burst/zzzz"))).status, 404);
   const win = await client.callTool({ name: "view", arguments: { action: "screenshot", source: "window" } });
   assert.ok(win.isError);
   assert.match(win.content[0].text, /not available on the cloud server/);
-  const hidden = await client.callTool({ name: "playtest", arguments: { action: "input", actions: [] } });
-  assert.ok(hidden.isError);
-  assert.match(hidden.content[0].text, /not available on the cloud server/);
+  // input goes to the test's client copy, so with no play test it says so
+  const noTest = await client.callTool({ name: "playtest", arguments: { action: "input", actions: [{ type: "key_press", key: "W" }] } });
+  assert.ok(noTest.isError);
+  assert.match(noTest.content[0].text, /needs a running play test/);
 
   // Revoke everything: the plugin's token and the access token stop working.
   const home = await (await b.go("/")).text();
