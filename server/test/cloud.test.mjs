@@ -127,7 +127,10 @@ test("cloud sign-in: allowlisted Roblox user gets a session, others are refused"
   assert.equal(res.status, 302);
   assert.equal(res.headers.get("location"), "/pair");
   assert.match(res.headers.get("set-cookie"), /HttpOnly; SameSite=Lax/);
-  const home = await (await b.go("/")).text();
+  const homeRes = await b.go("/");
+  // no-referrer would make browsers send "Origin: null" on our form POSTs
+  assert.equal(homeRes.headers.get("referrer-policy"), "same-origin");
+  const home = await homeRes.text();
   assert.ok(home.includes("Maker"));
   assert.ok(home.includes(`${base}/mcp`));
 
@@ -150,6 +153,7 @@ test("cloud pairing: code from the plugin, approved on the web; wrong code, CSRF
   assert.equal((await b.post("/pair", { csrf, code: "ABCDEFGH", name: "X" })).status, 400, "unknown code");
   assert.equal((await b.post("/pair", { csrf: "nope", code: "ABCDEFGH", name: "X" })).status, 403, "bad csrf");
   assert.equal((await b.post("/pair", { csrf, code: "ABCDEFGH", name: "X" }, { origin: "https://evil.example" })).status, 403, "foreign origin");
+  assert.equal((await b.post("/pair", { csrf, code: "ABCDEFGH", name: "X" }, { origin: "null" })).status, 403, "opaque origin");
   const token = await pairPlugin(base, b);
   assert.equal((await store.listDevices(OWNER)).length, 1);
   // The code works once.

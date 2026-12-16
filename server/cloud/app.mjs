@@ -32,7 +32,9 @@ const HTML_HEADERS = {
   "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'",
   "x-frame-options": "DENY",
   "x-content-type-options": "nosniff",
-  "referrer-policy": "no-referrer",
+  // same-origin, not no-referrer: with no-referrer browsers send "Origin: null" on our own
+  // form POSTs, and readForm refuses them. same-origin still sends nothing to other sites.
+  "referrer-policy": "same-origin",
 };
 const META_HEADERS = { "access-control-allow-origin": "*", "access-control-allow-methods": "GET, OPTIONS", "cache-control": "public, max-age=300" };
 

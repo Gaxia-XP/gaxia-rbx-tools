@@ -25,7 +25,7 @@ form.inline{display:inline;margin:0}
 
 export function layout(title, body) {
   return `<!doctype html><html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="referrer" content="no-referrer"><title>${esc(title)}</title><style>${STYLE}</style></head>
+<meta name="referrer" content="same-origin"><title>${esc(title)}</title><style>${STYLE}</style></head>
 <body><h1>${esc(title)}</h1>${body}</body></html>`;
 }
 
