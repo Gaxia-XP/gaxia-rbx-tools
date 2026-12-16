@@ -31313,7 +31313,6 @@ local function keyCodeOf(name: any): EnumItem?
 end
 
 handlers.virtual_input = function(payload)
-    local Players = game:GetService("Players")
     local UserInputService = game:GetService("UserInputService")
     if not Players.LocalPlayer or not RunService:IsRunning() then
         return { error = "input runs in a play test's client; start one with playtest start", code = "NOT_CLIENT" }
