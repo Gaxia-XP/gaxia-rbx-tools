@@ -160,7 +160,17 @@ export function createRelay({
         place_id: w.placeId,
         playing: w.play,
         seconds_since_poll: Math.round((now() - w.lastPollAt) / 1000),
+        ...playCopiesOf(w),
       }));
+  }
+
+  /** { play_copies } for an Edit window with live play-test copies on its device, else {}. */
+  function playCopiesOf(edit) {
+    const copies = [...windows.values()]
+      .filter((c) => c.deviceId === edit.deviceId && c.playCopy && live(c))
+      .filter((c) => !c.parent || c.parent === edit.studioId)
+      .map((c) => ({ side: c.side || "unknown", linked: c.parent === edit.studioId }));
+    return copies.length ? { play_copies: copies } : {};
   }
 
   /**
