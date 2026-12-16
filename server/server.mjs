@@ -44,6 +44,7 @@ import { runAssetInsert, runAssetScan } from "./lib/asset-vet.mjs";
 import { labelUntrusted } from "./lib/lures.mjs";
 import { runKitAudit } from "./lib/kit-audit.mjs";
 import { runScriptLint } from "./lib/luau-lint.mjs";
+import { captureViewport, diffViewport } from "./lib/viewport-capture.mjs";
 import { runScriptTypecheck } from "./lib/luau-typecheck.mjs";
 import { runGaxiaInstall } from "./lib/gaxia.mjs";
 import { runSync, runSyncPull, runSyncRelease, runSyncStatus } from "./lib/studio-sync.mjs";
@@ -273,7 +274,41 @@ async function captureTarget(studioTarget) {
   return t.error ? t : { ...t, place: studioPlaceName(t.label) };
 }
 
+// view screenshot / diff: the plugin's own capture of the routed Studio's 3D view
+// (lib/viewport-capture.mjs). The OS window capture below stays for `source: "window"`
+// (the whole window, with screen coordinates for playtest input) and for an older
+// plugin or Studio that can't capture.
+async function pluginCapture(kind, a, studioTarget) {
+  const pin = await pinnedSubmitter(studioTarget);
+  if (pin.error) return { unsupported: true, error: pin.error.error || "no Studio to capture" };
+  const send = async (command, payload, timeoutMs) => withHints(await pin.submit(command, payload, timeoutMs));
+  return kind === "diff" ? diffViewport(send, a) : captureViewport(send, a);
+}
+
+const withFallbackNote = (result, why) => {
+  const note = { type: "text", text: `Used the window capture: the plugin couldn't capture (${why}). Update the plugin (sync-plugin.ps1) and Studio for the plugin's own capture.` };
+  return { ...result, content: [note, ...(result.content || [])] };
+};
+
 async function opScreenshot(a, studioTarget) {
+  if (a.source !== "window") {
+    const r = await pluginCapture("screenshot", a, studioTarget);
+    if (!r.unsupported) return r;
+    return withFallbackNote(await opWindowScreenshot(a, studioTarget), r.error);
+  }
+  return opWindowScreenshot(a, studioTarget);
+}
+
+async function opScreenshotDiff(a, studioTarget) {
+  if (a.source !== "window") {
+    const r = await pluginCapture("diff", a, studioTarget);
+    if (!r.unsupported) return r;
+    return withFallbackNote(await opWindowScreenshotDiff(a, studioTarget), r.error);
+  }
+  return opWindowScreenshotDiff(a, studioTarget);
+}
+
+async function opWindowScreenshot(a, studioTarget) {
   const maxWidth = toInt(a.max_width, 1280, { max: 4096 });
   const format = a.format === "png" ? "png" : "jpeg";
   // Only the Studio window, never the screen, so windows on top don't show.
@@ -296,7 +331,7 @@ async function opScreenshot(a, studioTarget) {
   };
 }
 
-async function opScreenshotDiff(a, studioTarget) {
+async function opWindowScreenshotDiff(a, studioTarget) {
   const threshold = toInt(a.threshold, 10, { min: 0, max: 765 });
   const delayMs = Math.round(Math.min(60, Math.max(0, Number(a.delay_seconds ?? 1) || 0)) * 1000);
   const t = await captureTarget(studioTarget);

@@ -684,25 +684,26 @@ const VIEW = {
   name: "view",
   description:
     "See Studio and point at things.\n" +
-    "• screenshot: the targeted Studio's window only, even unfocused or covered; the result's `note` maps image to screen pixels.\n" +
-    "• diff: two shots `delay_seconds` apart and the % of pixels changed; shows if something moves by itself, not your last action's effect.\n" +
-    "• camera: frame `target` from `preset`, or put it at `position` looking at `look_at`; `save` / `restore` a named camera. Moves the Edit camera (a play test's camera follows the character).\n" +
+    "• screenshot: the target Studio's 3D view (plugin); `source` window, local only: whole window, `note` maps to screen px.\n" +
+    "• diff: two shots `delay_seconds` apart, % of pixels changed; shows what moves by itself, not your last action's effect.\n" +
+    "• camera: frame `target` from `preset`, or put it at `position` looking at `look_at`; `save` / `restore` a named camera. Moves the Edit camera (in a play test it follows the character).\n" +
     "• select: select `paths` in Studio.\n" +
     "• highlight: outline `paths`.\n" +
     "• marker: labeled debug ball `label` at `position` or above `target`.\n" +
-    "• clear: remove all highlights and markers (debug-only, never saved).",
+    "• clear: remove highlights and markers (never saved).",
   inputSchema: {
     type: "object",
     properties: {
       action: action(["screenshot", "diff", "camera", "select", "highlight", "marker", "clear"]),
       region: {
         type: "object",
-        description: "screenshot: crop of the Studio window, in screen pixels.",
+        description: "screenshot: crop, in pixels.",
         properties: { x: { type: "number" }, y: { type: "number" }, width: { type: "number" }, height: { type: "number" } },
       },
-      max_width: num("screenshot: max image width (default 1280; don't raise it)."),
-      format: { type: "string", enum: ["jpeg", "png"], description: "screenshot: default jpeg." },
-      delay_seconds: num("diff: seconds between the shots (default 1, max 60, e.g. 0.5)."),
+      max_width: num("screenshot: max width (default 1280; don't raise)."),
+      format: { type: "string", enum: ["jpeg", "png"], description: "screenshot window: default jpeg." },
+      source: { type: "string", enum: ["viewport", "window"], description: "default viewport." },
+      delay_seconds: num("diff: seconds between shots (default 1, max 60)."),
       threshold: num("diff: RGB delta that counts as changed (default 10)."),
       preset: { type: "string", enum: ["front", "back", "left", "right", "top", "bottom", "isometric"], description: "camera: angle (front views the model's -Z face)." },
       target: str("camera/marker: instance path."),

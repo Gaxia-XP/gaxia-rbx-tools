@@ -28,7 +28,7 @@ Gaxia RBX Tools is for when you want the agent to do more of the work itself, in
 - **Animation end to end.** Build R15/R6 or custom Motor6D rigs, author KeyframeSequences with easing and sync markers, preview poses in Edit mode, and publish through Open Cloud.
 - **Sound and VFX.** Verify sound ids before using them, mix with SoundGroups, and drop in 16 tuned effect presets (fire, explosion, rain, beams, trails, …) or templates for scripts.
 - **Playtests that actually play.** Real OS keyboard and mouse input, NPC path walks, whole tests in one call with logs and a return value, FPS/memory profiling.
-- **Visual self-verification.** Studio-window screenshots with click mapping, camera presets fitted to a target, highlights and markers that are never saved with the place.
+- **Visual self-verification.** Screenshots of Studio's 3D view taken by the plugin (local and cloud), whole-window shots with click mapping, camera presets fitted to a target, highlights and markers that are never saved with the place.
 - **Blender → Roblox pipeline.** Build at stud scale, low-poly and voxel models with one palette texture, rigs and keyframes, renders and reference planes, a Roblox-readiness check, and import via Open Cloud or EditableMesh.
 - **A design-first agent team.** Claude Code subagents (designer, builder, scripter, UI, animator, FX, tester, Blender builder) with a skill per discipline, splitting a game request into parallel work.
 - **Code rules for the game code it writes.** Typed APIs with doc comments (Studio autocompletes them), performance first (`const`, tables sized once, pooling instead of per-event clones, buffers, Parallel Luau for heavy work, measured before and after), and Gaxia packages in every game: gaxia-rbx-tools bundles them and `script install_gaxia` puts them into the place. Agents propose performance refactors of your existing code instead of applying them unasked.
@@ -172,7 +172,7 @@ Every tool takes an `action`. A call that's missing a parameter is refused befor
 
 Blender: `blender_scene`, `blender_model`, `blender_material`, `blender_animation`, `blender_view`, `blender_export`, `blender_python`. The full catalog with what each action does is [skills/orchestrator/references/tools.md](skills/orchestrator/references/tools.md).
 
-`view screenshot`/`diff` and `playtest input` are Windows-only.
+`view screenshot`/`diff` with `source: "window"` and `playtest input` are Windows-only.
 
 <!-- rename-sweep: keep-start -->
 ### Upgrading from v7 (`roblox-mcp`)

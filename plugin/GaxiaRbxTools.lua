@@ -31133,6 +31133,110 @@ handlers.view_clear = function(_payload)
     end
     return { ok = true, removed = removed }
 end
+
+-- view screenshot / diff: the 3D view of THIS Studio, through StudioCaptureService,
+-- so the image always comes from the Studio the call was routed to (local or cloud).
+-- payload: format "png" | "rgba", max_width, region {x,y,width,height} in viewport
+-- pixels, frames 1 or 2, delay_seconds between frames. Returns base64 frames.
+local CAPTURE_WAIT_S = 15
+-- Untyped: older type definitions lack the capture enums and service.
+local CaptureEnum: any = Enum
+
+local function waitCapture(cap: any): (boolean, string?)
+    local deadline = os.clock() + CAPTURE_WAIT_S
+    while os.clock() < deadline do
+        local s = cap.BufferStatus
+        if s == CaptureEnum.StudioCaptureBufferStatus.Ready then return true, nil end
+        if s == CaptureEnum.StudioCaptureBufferStatus.Error then
+            local okE, errs = pcall(function() return cap:GetErrors() end)
+            return false, if okE and type(errs) == "table" and #errs > 0 then table.concat(errs, "; ") else "capture failed"
+        end
+        task.wait(0.03)
+    end
+    return false, "capture timed out"
+end
+
+local function captureOnce(svc: any, opts: any, maxWidth: number): (any, string?)
+    local okC, cap = pcall(function() return svc:CaptureScreenshot(opts) end)
+    if not okC then return nil, tostring(cap) end
+    local ready, err = waitCapture(cap)
+    if not ready then return nil, err end
+    local res = cap.Resolution
+    if maxWidth > 0 and res.X > maxWidth then
+        local h = math.max(1, math.floor(res.Y * maxWidth / res.X + 0.5))
+        local okS, scaled = pcall(function() return cap:ScaleAsync(CaptureEnum.ResamplerMode.Default, Vector2.new(maxWidth, h)) end)
+        if not okS then return nil, "scale failed: " .. tostring(scaled) end
+        local readyS, errS = waitCapture(scaled)
+        if not readyS then return nil, errS end
+        cap = scaled
+    end
+    return cap, nil
+end
+
+handlers.capture_viewport = function(payload)
+    local okSvc, svc: any = pcall(function(): any return game:GetService("StudioCaptureService" :: any) end)
+    if not okSvc or not svc then
+        return { error = "StudioCaptureService is not available in this Studio version; update Roblox Studio.", code = "NO_CAPTURE_SERVICE" }
+    end
+    if not svc:CanCaptureScreenshot() then
+        local okP, granted = pcall(function() return svc:RequestScreenshotPermissionAsync() end)
+        if not okP or not granted then
+            return {
+                error = "Studio did not allow this plugin to take screenshots. Allow it when Studio asks (or in the plugin's permissions, Manage Plugins), and check that screenshots are on in Studio settings.",
+                code = "CAPTURE_DENIED",
+            }
+        end
+        if not svc:CanCaptureScreenshot() then
+            return { error = "Studio can't capture right now (this place's window may not be the active one).", code = "CAPTURE_UNAVAILABLE" }
+        end
+    end
+    local rgba = payload.format == "rgba"
+    local maxWidth = math.clamp(math.floor(tonumber(payload.max_width) or 1280), 16, 4096)
+    local frames = math.clamp(math.floor(tonumber(payload.frames) or 1), 1, 2)
+    local delay = math.clamp(tonumber(payload.delay_seconds) or 0, 0, 60)
+    local opts: any = {
+        Format = if rgba then CaptureEnum.StudioCaptureScreenshotFormat.RGBA8 else CaptureEnum.StudioCaptureScreenshotFormat.PNG,
+    }
+    local r = payload.region
+    if type(r) == "table" and (tonumber(r.width) or 0) > 0 and (tonumber(r.height) or 0) > 0 then
+        opts.Position = Vector2.new(math.max(0, math.floor(tonumber(r.x) or 0)), math.max(0, math.floor(tonumber(r.y) or 0)))
+        opts.CaptureSize = Vector2.new(math.floor(tonumber(r.width) :: number), math.floor(tonumber(r.height) :: number))
+    end
+    local EncodingService = game:GetService("EncodingService")
+    local out = {}
+    local source: any = nil
+    for i = 1, frames do
+        if i > 1 and delay > 0 then task.wait(delay) end
+        local cap, err = captureOnce(svc, opts, maxWidth)
+        if not cap and i == 1 and not opts.CaptureSize then
+            -- Some builds want an explicit size: use the 3D view's.
+            local cam = workspace.CurrentCamera
+            if cam then
+                opts.CaptureSize = Vector2.new(math.floor(cam.ViewportSize.X), math.floor(cam.ViewportSize.Y))
+                cap, err = captureOnce(svc, opts, maxWidth)
+            end
+        end
+        if not cap then return { error = "screenshot failed: " .. tostring(err), code = "CAPTURE_FAILED" } end
+        local okB, buf = pcall(function() return cap:GetBuffer() end)
+        if not okB then return { error = "screenshot failed: " .. tostring(buf), code = "CAPTURE_FAILED" } end
+        local res = cap.Resolution
+        source = source or cap.OriginalSize
+        table.insert(out, {
+            width = res.X,
+            height = res.Y,
+            data = buffer.tostring(EncodingService:Base64Encode(buf)),
+        })
+    end
+    return {
+        ok = true,
+        format = if rgba then "rgba" else "png",
+        frames = out,
+        source_width = source and source.X or nil,
+        source_height = source and source.Y or nil,
+        place = game.Name,
+        studio_label = studioLabel,
+    }
+end
 end -- view
 
 -- ---------------------------------------------------------------------------

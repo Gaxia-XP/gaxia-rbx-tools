@@ -256,7 +256,18 @@ test("cloud MCP: bearer auth, tools without PC-only ones, calls reach the paired
   await b.signIn();
   const token = await pairPlugin(base, b);
   const studio = fakeStudio(base, token, "abcdef12-0000-4000-8000-000000000001", {
-    answer: (cmd) => (cmd.type === "plugin_info" ? { version: "8.3.0", name: "Gaxia RBX Tools" } : { ok: true, echo: cmd.type }),
+    answer: (cmd) => {
+      if (cmd.type === "plugin_info") return { version: "8.3.0", name: "Gaxia RBX Tools" };
+      if (cmd.type === "capture_viewport") {
+        // 2x1 frames: a PNG for screenshot, raw RGBA for diff (the second frame's right pixel changes).
+        if (cmd.payload?.format === "rgba") {
+          const f = (r) => ({ width: 2, height: 1, data: Buffer.from([0, 0, 0, 255, r, 0, 0, 255]).toString("base64") });
+          return { ok: true, format: "rgba", frames: [f(0), f(200)], studio_label: "Arrow Game #abcd" };
+        }
+        return { ok: true, format: "png", frames: [{ width: 2, height: 1, data: "iVBORw0KGgo=" }], source_width: 2, source_height: 1, place: "Arrow Game" };
+      }
+      return { ok: true, echo: cmd.type };
+    },
   });
   t.after(() => studio.stop());
   const { pair } = await oauthTokens(base, b);
@@ -279,7 +290,25 @@ test("cloud MCP: bearer auth, tools without PC-only ones, calls reach the paired
   assert.equal(status.plugin.version, "8.3.0");
   assert.ok(studio.seen.some((c) => c.type === "plugin_info"));
 
-  const hidden = await client.callTool({ name: "view", arguments: { action: "screenshot" } });
+  // view screenshot / diff come from the plugin's own capture of the paired Studio.
+  const viewTool = tools.find((x) => x.name === "view");
+  assert.ok(viewTool.inputSchema.properties.action.enum.includes("screenshot"));
+  assert.ok(viewTool.inputSchema.properties.action.enum.includes("diff"));
+  const shot = await client.callTool({ name: "view", arguments: { action: "screenshot" } });
+  assert.ok(!shot.isError, JSON.stringify(shot));
+  assert.equal(shot.content[1].type, "image");
+  assert.equal(shot.content[1].mimeType, "image/png");
+  assert.equal(JSON.parse(shot.content[0].text).source, "plugin");
+  const sent = studio.seen.find((c) => c.type === "capture_viewport");
+  assert.equal(sent.payload.format, "png");
+  const diff = await client.callTool({ name: "view", arguments: { action: "diff", delay_seconds: 0 } });
+  assert.ok(!diff.isError, JSON.stringify(diff));
+  assert.match(diff.content[0].text, /Diff: 50% of 2 pixels changed/);
+  assert.equal(diff.content.filter((c) => c.type === "image").length, 2);
+  const win = await client.callTool({ name: "view", arguments: { action: "screenshot", source: "window" } });
+  assert.ok(win.isError);
+  assert.match(win.content[0].text, /not available on the cloud server/);
+  const hidden = await client.callTool({ name: "playtest", arguments: { action: "input", actions: [] } });
   assert.ok(hidden.isError);
   assert.match(hidden.content[0].text, /not available on the cloud server/);
 

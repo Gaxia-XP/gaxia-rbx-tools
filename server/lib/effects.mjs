@@ -353,6 +353,7 @@ const EFFECTS = {
   view_highlight: READ,
   view_marker: READ,
   view_clear: READ,
+  capture_viewport: READ,
 
   // playtest
   start_stop_play: { effect: (p) => (p.mode === "stop" ? "play_stop" : "play_start") },

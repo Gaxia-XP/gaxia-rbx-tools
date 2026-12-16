@@ -7,7 +7,7 @@ Load when `playtest input` can't do the job: typing a string into a TextBox, the
 | | `playtest input` | VirtualInput |
 |---|---|---|
 | Where it acts | Windows `SendInput` into the focused Studio window; it moves the real mouse | inside the play client; the OS mouse never moves; works with Studio covered or minimized |
-| Coordinates | screen pixels (`window.left + x·scale` from `view screenshot`) | GUI pixels, from `AbsolutePosition` |
+| Coordinates | screen pixels (`window.left + x·scale` from `view screenshot` `source: "window"`) | GUI pixels, from `AbsolutePosition` |
 | Keys | A–Z, digits, a few named keys; no punctuation, no text | any `KeyCode` that isn't bound to Roblox's own menus, plus whole strings (`SendTextInput`) |
 | Mouse | click, move, drag (left, right, middle) | click, double and triple click, hover, wheel, pan, pinch, relative look (`SendMouseDelta`) |
 | Touch, gamepad | no | no |

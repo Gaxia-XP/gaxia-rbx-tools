@@ -21,6 +21,7 @@ import { runAssetInsert, runAssetScan } from "../lib/asset-vet.mjs";
 import { runKitAudit } from "../lib/kit-audit.mjs";
 import { runScriptLint } from "../lib/luau-lint.mjs";
 import { runGaxiaInstall } from "../lib/gaxia.mjs";
+import { captureViewport, diffViewport } from "../lib/viewport-capture.mjs";
 
 export const SERVER_VERSION = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version;
 
@@ -31,7 +32,6 @@ export const CLOUD_HIDDEN_ACTIONS = Object.freeze({
   script: ["typecheck", "sync", "sync_pull", "sync_status", "sync_release"],
   asset: ["upload", "import"],
   playtest: ["input"],
-  view: ["screenshot", "diff"],
 });
 export const CLOUD_HIDDEN_TOOLS = new Set(["design"]);
 
@@ -179,6 +179,18 @@ export function createCloudRunner({ relay, user, server = null, store = null, en
         return withPin(studioTarget, (send) =>
           op === "asset_kit_audit" ? runKitAudit(a, { send }) : op === "asset_scan" ? runAssetScan(a, { send }) : runAssetInsert(a, { send }));
       case "script_lint": return withPin(studioTarget, (send) => runScriptLint(a, { send }));
+      case "screenshot":
+      case "screenshot_diff": {
+        // The plugin captures its own Studio's 3D view; there is no window capture here.
+        if (a.source === "window") return errorText(`view source "window" ${NOT_ON_CLOUD}; omit source for the 3D view.`);
+        const pin = pinned(studioTarget);
+        if (pin.error) return jsonResult(pin.error);
+        const r = op === "screenshot" ? await captureViewport(pin.submit, a) : await diffViewport(pin.submit, a);
+        if (r.unsupported) {
+          return errorText(`the plugin couldn't capture (${r.error}). Update the Gaxia RBX Tools plugin and Roblox Studio, then try again.`);
+        }
+        return r;
+      }
       case "gaxia_install": return withPin(studioTarget, (send) => runGaxiaInstall(a, { send }));
       case "anim_publish": {
         // Open Cloud upload needs a temp file and the server's key; Studio's own publish dialog works without either.

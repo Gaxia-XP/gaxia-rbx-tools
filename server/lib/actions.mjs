@@ -645,9 +645,9 @@ function playtest(a) {
 function view(a) {
   switch (a.action) {
     case "screenshot":
-      return local("screenshot", clean({ region: a.region, max_width: a.max_width ?? 1280, format: a.format ?? "jpeg" }));
+      return local("screenshot", clean({ region: a.region, max_width: a.max_width ?? 1280, format: a.format ?? "jpeg", source: a.source }));
     case "diff":
-      return local("screenshot_diff", clean({ delay_seconds: a.delay_seconds ?? 1, threshold: a.threshold ?? 10 }));
+      return local("screenshot_diff", clean({ delay_seconds: a.delay_seconds ?? 1, threshold: a.threshold ?? 10, source: a.source }));
     case "camera":
       if (has(a.save)) return plugin("snapshot_camera", { name: a.save });
       if (has(a.restore)) return plugin("restore_camera", { name: a.restore });
