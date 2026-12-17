@@ -7,7 +7,7 @@ local studioLabel = "Place1"
 -- GetAttribute: the loops skip polling in a `script test` Studio (GaxiaRbxToolsHeadless)
 local game = { PlaceId = 0, Name = "Place1", GetAttribute = function(_self: any, _name: string): any return nil end }
 local AUTH_TOKEN = ""
-local SERVER_URL = "http://127.0.0.1:8765"
+local SERVER_URL = "http://localhost:8765"
 local POLL_INTERVAL, RETRY_INTERVAL, PAUSED_INTERVAL, CONTROL_POLL_INTERVAL = 0.5, 2, 1, 0.25
 local running, connected = true, true
 

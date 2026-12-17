@@ -6,7 +6,7 @@
 -- Requires: HTTP requests must be enabled in Studio
 --   File > Studio Settings > Security > Allow HTTP Requests = ON
 --
--- This plugin polls http://127.0.0.1:8765/poll for commands and executes them
+-- This plugin polls http://localhost:8765/poll for commands and executes them
 -- against the running Studio instance.
 --
 -- Layout: each tool's section (explore ... playtest) is a `do ... end` block, so
@@ -41,7 +41,9 @@ end)
 -- server's studio status reports a mismatch as "plugin outdated".
 local PLUGIN_VERSION = "8.3.0"
 
-local SERVER_URL = "http://127.0.0.1:8765"
+-- localhost, not 127.0.0.1: Studio 0.751 refuses plugin requests to 127.0.0.1
+-- ("Request to private/reserved IP addresses is not allowed"), localhost still works.
+local SERVER_URL = "http://localhost:8765"
 local POLL_INTERVAL = 0.5
 local MCP_STOP_SIGNAL_KEY = "MultiAI_StopPlaySignal"
 local STUDIO_ID_KEY = "MultiAI_StudioId"

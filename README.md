@@ -114,8 +114,8 @@ Other MCP clients:
 Open Studio. The plugin connects automatically, and the Output window should show:
 
 ```
-[Gaxia RBX Tools] Plugin v8.3.0 started - polling http://127.0.0.1:8765
-[Gaxia RBX Tools] Connected to http://127.0.0.1:8765
+[Gaxia RBX Tools] Plugin v8.3.0 started - polling http://localhost:8765
+[Gaxia RBX Tools] Connected to http://localhost:8765
 ```
 
 The **Gaxia RBX Tools** toolbar button opens the plugin's panel: connection status with Pause/Resume, the AI sessions that can drive this window, and recent commands. The panel shows in Edit mode only: a playtest hides it, and it comes back when you stop.
