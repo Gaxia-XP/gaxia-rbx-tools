@@ -53,7 +53,7 @@ Conventions: **1 Blender unit = 1 stud**, Z up, a model's front faces −Y (Blen
 
 ## Workflow
 
-1. `blender_scene status` must show `addonConnected: true`.
+1. `blender_scene status` must show `addonConnected: true`. If Blender isn't running or the add-on isn't connected, start Blender yourself (the newest `C:\Program Files\Blender Foundation\Blender <ver>\blender.exe`) and wait for `addonConnected`; don't ask the user to open it. When the Blender MCP itself fails to connect, build with a headless script instead (`blender -b --factory-startup --python <script> -- <args>`).
 2. Get the approved reference (the `modeling` skill's design gate) and load it: `blender_view reference image=<path> view=front height=<studs>`.
 3. Read the domain references your task touches (below).
 4. Block out at stud scale with `primitive` + `transform`; check the silhouette against the reference with `blender_view render view=front ortho=true`.
