@@ -12,6 +12,7 @@
  * and posts results to /result/<id>.
  */
 
+import { runHeadlessTest } from "./lib/headless-test.mjs";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import {
@@ -32,7 +33,7 @@ import { toInt, sanitizeRegion, coerceMcpValue, toolTimeoutMs } from "./lib/help
 import { TOOLS, TOOL_NAMES } from "./tools.mjs";
 import { translate } from "./lib/actions.mjs";
 import { createScriptHashes, scriptScope, SCRIPT_HASH_COMMANDS } from "./lib/script-hashes.mjs";
-import { elicitorFor, runGuardedCall, GUARDED_COMMANDS } from "./lib/script-guard.mjs";
+import { elicitorFor, runGuardedCall, guardCall, withGuard, GUARDED_COMMANDS } from "./lib/script-guard.mjs";
 import { selectTools } from "./lib/toolsets.mjs";
 import { versionHint } from "./lib/version.mjs";
 import { screenshotDiff, captureStudioWindow } from "./os-tools.mjs";
@@ -632,6 +633,18 @@ async function runGuarded(name, args, d) {
   });
 }
 
+// script test runs agent code in a Studio of its own: the same tripwire as
+// script run checks it first (a `file` is read here so its text is checked).
+async function runScriptTest(name, args, d) {
+  let a = d.args;
+  if (a.file !== undefined) {
+    try { a = { ...a, code: await readFile(a.file, "utf8"), file: undefined }; } catch (e) { return errorText(`script test: can't read ${a.file}: ${e.message}`); }
+  }
+  const g = await guardCall("run_luau", { code: a.code }, d.approve, { elicit: elicitorFor(server), label: `${name} ${args.action}` });
+  if (g.refuse) return jsonResult(g.refuse);
+  return jsonResult(withGuard(await runHeadlessTest(a), g));
+}
+
 // Notices the broker queued for this session (other sessions' changes, lost
 // leases, a broker restart) ride the next tool result, once. The broker_notice
 // lines of every plugin result of this call are merged into its result.
@@ -650,6 +663,7 @@ async function callTool(req) {
   const d = translate(name, args);
   if (d.kind === "error") return errorText(d.error);
   try {
+    if (d.kind === "local" && d.op === "script_test") return await runScriptTest(name, args, d);
     if (d.kind === "local") return await runLocal(d.op, d.args, args);
     const result = GUARDED_COMMANDS.has(d.command)
       ? await runGuarded(name, args, d)

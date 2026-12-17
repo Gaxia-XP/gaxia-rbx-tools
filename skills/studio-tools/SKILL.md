@@ -135,6 +135,7 @@ Every write is one undo step, except `asset insert`: two (the insert, then the v
 - `playtest walk` is the opposite: call it in Edit mode. It starts its own Run session with an R15 NPC and errors while a test is running.
 - `player`, `move`, `give_tool`, `fire_remote`, and `profile` need a running test. If one reports Edit mode while a test runs, the call reached the Edit copy of the plugin: pass the play session's studio (from `studio list`) as `studio_target`, or do the check inside `playtest run`.
 - `script run` executes in **Edit** mode. Code that never yields wedges Studio; `require`s of DataStore/MemoryStore/HTTP modules hang. Test those with `playtest run`.
+- `script test` (local server only, not cloud) runs `code` or a `.luau` `file` in a separate Studio started from the command line, then closes it: the user's open windows aren't touched. About 15 s a run, **Edit** mode only (no Play). It opens the default Baseplate, or a saved `place` file (.rbxl/.rbxlx; unsaved edits in an open Studio aren't in it). An uncaught error fails it: `passed`, `output` (top-level `print`/`warn` only), `error` with a traceback whose line numbers match your code, `return_value`. Prints from required modules or spawned threads aren't captured, and errors in spawned threads don't fail it, so `assert` at the top level. The same tripwire as `script run` checks the code. `STUDIO_NOT_FOUND`: set `ROBLOX_STUDIO_PATH`.
 
 ## 9. Sharing a Studio
 

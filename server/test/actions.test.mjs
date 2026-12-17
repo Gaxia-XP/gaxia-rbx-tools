@@ -76,6 +76,7 @@ const CASES = {
     sync_status: [{}, "local:studio_sync_status"],
     sync_release: [{ project: "C:/dev/game" }, "local:studio_sync_release"],
     run: [{ code: "return 1" }, "plugin:run_luau"],
+    test: [{ code: "assert(1 == 1)" }, "local:script_test"],
   },
   ui: {
     build: [{ tree: { class: "ScreenGui", name: "HUD" } }, "plugin:ui_build"],
@@ -508,6 +509,9 @@ test("approve is checked, kept off every plugin payload, and handed to the guard
   assert.equal(translate("script", { action: "run", code: "return 1", approve: [] }).approve, undefined, "an empty list approves nothing");
   assert.equal(translate("script", { action: "run", code: "return 1" }).approve, undefined);
   assert.equal(translate("script", { action: "run", code: "return 1", approve: null }).approve, undefined);
+  // script test runs locally, but its code goes through the same guard
+  const t = translate("script", { action: "test", code: "return 1", approve: ["remote_code"] });
+  assert.deepEqual([t.op, t.approve, "approve" in t.args], ["script_test", ["remote_code"], false]);
 });
 
 test("approve refuses names that are not capabilities", () => {

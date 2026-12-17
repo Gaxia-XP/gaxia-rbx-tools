@@ -14,6 +14,7 @@
  * (dispatch-routing.mjs) and the per-command timeouts key on them.
  */
 
+import { testArgError } from "./headless-test.mjs";
 import { actionsOf, APPROVE_CAPABILITIES, TOOLS } from "../tools.mjs";
 import { withVirtualPointer } from "./virtual-pointer.mjs";
 
@@ -378,6 +379,11 @@ function script(a) {
     case "run":
       if (!has(a.code)) return missing("script", "run", "`code`");
       return plugin("run_luau", { code: a.code });
+    case "test": {
+      const bad = testArgError(a);
+      if (bad) return { kind: "error", error: `script test: ${bad}` };
+      return local("script_test", clean({ code: a.code, file: a.file, place: a.place, timeout: a.timeout }));
+    }
   }
 }
 
@@ -788,7 +794,7 @@ export function translate(tool, args = {}) {
   if (!out) return { kind: "error", error: `${tool}: unknown action \`${args.action}\` (${valid}).` };
   const approve = approveArg(tool, args);
   if (approve.error) return { kind: "error", error: approve.error };
-  if (approve.names && out.kind === "plugin") out.approve = approve.names;
+  if (approve.names && (out.kind === "plugin" || out.op === "script_test")) out.approve = approve.names;
   return out;
 }
 

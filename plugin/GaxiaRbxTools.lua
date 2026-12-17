@@ -33154,7 +33154,10 @@ local function loop()
         end
     end
     while true do
-        if not running then
+        -- `script test` runs scripts in a separate Studio started from the
+        -- command line; its harness sets this attribute so that copy of the
+        -- plugin stays off the server (it would show up as another window).
+        if not running or game:GetAttribute("GaxiaRbxToolsHeadless") then
             task.wait(PAUSED_INTERVAL)
             continue
         end
@@ -33235,7 +33238,7 @@ local controlThread: thread? = nil
 
 local function controlLoop()
     while true do
-        if running then
+        if running and not game:GetAttribute("GaxiaRbxToolsHeadless") then
             local ok, response = pcall(function()
                 return HttpService:GetAsync(SERVER_URL .. "/studio/control-poll", true, requestHeaders(false))
             end)
@@ -34554,5 +34557,7 @@ if hasPanel then
     end)
 end
 
--- -- Auto-start polling when the plugin loads --
-startPolling()
+-- -- Auto-start polling when the plugin loads (not in a `script test` Studio) --
+if not game:GetAttribute("GaxiaRbxToolsHeadless") then
+    startPolling()
+end

@@ -32,7 +32,7 @@ export const SERVER_VERSION = JSON.parse(readFileSync(new URL("../package.json",
 // the local broker's sharing) and so don't exist on the cloud server.
 export const CLOUD_HIDDEN_ACTIONS = Object.freeze({
   studio: ["join", "name", "lease", "release", "who"],
-  script: ["sync", "sync_pull", "sync_status", "sync_release"],
+  script: ["sync", "sync_pull", "sync_status", "sync_release", "test"],
   asset: ["upload", "import"],
 });
 export const CLOUD_HIDDEN_TOOLS = new Set(["design"]);
