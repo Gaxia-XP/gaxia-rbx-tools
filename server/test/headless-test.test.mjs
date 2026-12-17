@@ -8,13 +8,13 @@ import { join } from "node:path";
 import { buildHarness, parseOutput, findStudio, testArgError, runHeadlessTest, HEADLESS_ATTR } from "../lib/headless-test.mjs";
 import { translate } from "../lib/actions.mjs";
 
-test("the harness keeps the caller's line numbers and hides its marker from the echo", () => {
-  const h = buildHarness("print(1)\nerror('x')", "abcd1234");
-  const lines = h.split("\n");
-  assert.ok(lines[0].endsWith("local function __gxMain(...) print(1)"), "code starts on line 1");
-  assert.equal(lines[1], "error('x')");
+test("the harness compiles the code as chunk test, verbatim, and hides its marker from the echo", () => {
+  const code = "print(1)\nlocal s = [[a]=]b]]\nerror('x')";
+  const h = buildHarness(code, "abcd1234");
+  assert.ok(h.includes(`loadstring([==[\n${code}]==],"=test")`), "a long string level the code doesn't close");
   assert.ok(!h.includes("GXTabcd1234|"), "marker is built at run time");
   assert.ok(h.includes(`"${HEADLESS_ATTR}"`));
+  assert.ok(h.includes("setfenv(__gxF"), "print and warn are the harness's in the code's environment");
 });
 
 // What Studio writes to --outputFile: noise, the echo, then the output.
@@ -39,16 +39,16 @@ test("parseOutput reads marked lines, warns, the result and other plugins' lines
   assert.deepEqual(r.other_output, ["[VSC2RBX]: Failed to connect"]);
 });
 
-test("parseOutput reports a caught error and a compile error", () => {
+test("parseOutput reports a caught error without the harness's frames, and a syntax error", () => {
   const id = "11112222";
   const h = buildHarness("error('boom')", id);
   const m = `GXT${id}|`;
-  const failed = parseOutput(studioOutput(id, h, [`${m}b|`, `${m}r|{"ok":false,"error":"RunScript:1: boom\\nRunScript:1"}`]), id, h.split("\n").length);
+  const failed = parseOutput(studioOutput(id, h, [`${m}b|`, `${m}r|{"ok":false,"error":"test:3: inner boom\\ntest:3 function inner\\ntest:5\\nRunScript:7\\n"}`]), id, h.split("\n").length);
   assert.equal(failed.passed, false);
-  assert.match(failed.error, /RunScript:1: boom/);
-  const broken = parseOutput(studioOutput(id, h, ["RunScript:1: Expected 'end'"]), id, h.split("\n").length);
-  assert.equal(broken.started, false);
-  assert.deepEqual(broken.compile, ["RunScript:1: Expected 'end'"]);
+  assert.equal(failed.error, "test:3: inner boom\ntest:3 function inner\ntest:5");
+  const broken = parseOutput(studioOutput(id, h, [`${m}b|`, `${m}r|{"ok":false,"compile":"test:2: Expected ')' (to close '(' at line 1), got 'local'"}`]), id, h.split("\n").length);
+  assert.equal(broken.passed, false);
+  assert.equal(broken.error, "syntax error, nothing ran: test:2: Expected ')' (to close '(' at line 1), got 'local'");
 });
 
 test("findStudio picks the newest version folder, or ROBLOX_STUDIO_PATH", () => {
@@ -84,7 +84,8 @@ function fakeStudio({ write, exit = true }) {
     if (exe === "studio.exe") {
       setImmediate(() => {
         const out = args[args.indexOf("--outputFile") + 1];
-        const harness = readFileSync(args[args.indexOf("--runScriptFile") + 1], "utf8");
+        let harness;
+        try { harness = readFileSync(args[args.indexOf("--runScriptFile") + 1], "utf8"); } catch { return; } // the test already ended
         if (write) writeFileSync(out, write(harness));
         if (exit) child.emit("exit", 0);
       });
@@ -123,6 +124,20 @@ test("runHeadlessTest closes Studio after the timeout", async () => {
       assert.match(r.error, /didn't finish within 10 s/);
       assert.equal(calls[1].exe, "taskkill");
     } finally { globalThis.setTimeout = realSetTimeout; }
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("runHeadlessTest closes a Studio that stays open after the result", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "gx-ht-"));
+  try {
+    const id = "cafe0001";
+    const m = `GXT${id}|`;
+    const { spawn, calls } = fakeStudio({ exit: false, write: (h) => studioOutput(id, h, [`${m}b|`, `${m}r|{"ok":true}`]) });
+    const r = await runHeadlessTest({ code: "return 1" }, { spawn, studio: "studio.exe", tmp: dir, id, platform: "win32", pollMs: 5, graceMs: 5 });
+    assert.equal(r.passed, true);
+    assert.match(r.note, /stayed open/);
+    assert.equal(r.error, undefined);
+    assert.equal(calls[1].exe, "taskkill");
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 

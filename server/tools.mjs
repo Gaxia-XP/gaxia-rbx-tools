@@ -332,7 +332,7 @@ const SCRIPT = {
     "• sync_status: the checkout, commit and session the place holds; `project`: `publish_ready`.\n" +
     "• sync_release: give the place back (`project`).\n" +
     "• run: execute `code` in Edit mode. print() → output; `return x` or a lone expression → return_value as JSON (tables, Vector3s, Colors, Instances as paths). Code that never yields wedges Studio; requiring DataStore modules hangs (test those with playtest run).\n" +
-    "• test (local server only): run `code`/`file` in a fresh command-line Studio (Edit mode, ~15 s; open windows untouched) on Baseplate or a saved `place` file. Returns passed, output, error + traceback (your line numbers), return_value. Only top-level print/warn are captured.\n" +
+    "• test (local server only): run `code`/`file` in a fresh command-line Studio (Edit mode, ~15 s; open windows untouched) on Baseplate or a saved `place` file. Returns passed, output (print/warn, not in required modules), error + traceback (test:N = your line N; syntax errors too), return_value.\n" +
     "Writes to an existing script are refused with source_conflict if it changed since you read it: read_script and writes return `hash`; pass it as `expected_hash` (default: the last hash this session saw).\n" +
     TRIPWIRE,
   inputSchema: {
