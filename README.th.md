@@ -1,6 +1,10 @@
-# Gaxia RBX Tools (v8.3.0)
+# Gaxia RBX Tools (v8.3.1)
 
 🇬🇧 [English README](README.md)
+
+### v8.3.1 — คลิกใน Playtest ด้วย VirtualInput ไม่ยึดเมาส์ของผู้ใช้
+
+- **skill `studio-tools`:** agent คลิก พิมพ์ และลากในเทสต์ผ่าน VirtualInput ใน `client_code` ของ `playtest run` คู่กับ `virtual_pointer: true` ที่วาดเคอร์เซอร์ให้เห็น ใช้ `playtest input` ซึ่งขยับเมาส์จริงของ Windows ได้เฉพาะเมื่อผู้ใช้ไม่อยู่ที่เครื่องหรือตกลงแล้ว แก้ข้อความเดิมที่ผิดว่า `client_code` ใช้ VirtualInput ไม่ได้ และเพิ่มสคริปต์ถ่ายภาพหน้าต่าง Studio ระหว่างรันเทสต์โดยไม่แตะเมาส์ (#202)
 
 ### v8.3.0 — script sync ที่ไม่ทับงานใน Studio และ breakpoint ระหว่าง playtest
 
