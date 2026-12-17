@@ -11,12 +11,13 @@
 - Keys and buttons it pressed are always released at the end, even after an error.
 - `view screenshot` during a test goes to the same client copy, so it shows what the player sees.
 
-## 2. Anything else: a script in the client copy
+## 2. Anything else: VirtualInput in your own client code
 
 - `UserInputService:CreateVirtualInput()` needs plugin-level security, and the input has to be sent on the play client.
-- Studio loads the gaxia-rbx-tools plugin into a running test too, and `studio list` shows the test's sessions. A `script run` with `studio_target` set to the test's client session runs with the plugin's rights on the client. `playtest run`'s `client_code` runs as a game LocalScript instead, so expect it to lack the permission.
+- **`playtest run` `client_code` (the usual route).** `CreateVirtualInput()` works there: checked 2026-12-17 with gaxia-rbx-tools 8.3, its clicks fired a HUD button's `Activated` and toggled a Settings switch, and a camera test clicked a world button through it on desktop and on a phone in the Device Simulator. Add `virtual_pointer: true` to the run and use `GaxiaVirtualInput.click(button, {moveTime, leadTime, lingerTime})` (seconds): the game draws a cursor that moves to the button and presses it, and `addKey` / `keyDown(key, label?)` / `keyUp(key)` show keycaps. Held keys are released for you. A bare `SendMouseButton` draws nothing, so a picture can't show where it clicked.
+- Studio also loads the gaxia-rbx-tools plugin into a running test, and `studio list` shows the test's sessions. A `script run` with `studio_target` set to the test's client session runs with the plugin's rights on the client. That route has not been run yet: confirm it on first use.
 - **Probe once:** `pcall` the `CreateVirtualInput` call. On a permission error, report it. Don't work around it.
-- Start the test yourself (`playtest start`, after `studio who` shows no `play`), never while the user plays, and `playtest stop` it once at the end.
+- For the `script run` route, start the test yourself (`playtest start`, after `studio who` shows no `play`), never while the user plays, and `playtest stop` it once at the end.
 
 ## 3. Gate before the first input
 
@@ -94,3 +95,32 @@ return { typed = box.Text, matches = box.Text == TEXT }
 ## 7. Clean up
 
 Release every key and button you pressed, set `MouseBehavior` back to `Default`, and `playtest stop` the test you started.
+
+## 8. Pictures while a run plays
+
+`playtest run` holds Studio until it returns (no `view screenshot` meanwhile) and stops Play at the end, so take the pictures from outside, during the run. Start this PowerShell script in the background just before the run. It copies the Studio window with `PrintWindow` every `Gap` ms: it reads the window only, never moves the mouse or takes focus, and works with the window covered.
+
+```powershell
+param([string]$Dir, [string]$Title = "*Roblox Studio*", [int]$Seconds = 60, [int]$Gap = 250)
+Add-Type -AssemblyName System.Drawing
+Add-Type @"
+using System; using System.Runtime.InteropServices;
+public class W2 { [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr h, IntPtr dc, uint f);
+ [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r); public struct RECT { public int L,T,R,B; } }
+"@
+New-Item -ItemType Directory -Force $Dir | Out-Null
+$p = Get-Process RobloxStudioBeta | Where-Object { $_.MainWindowTitle -like $Title } | Select-Object -First 1
+$end = (Get-Date).AddSeconds($Seconds)
+while ((Get-Date) -lt $end) {
+ $h = $p.MainWindowHandle; $r = New-Object W2+RECT; [W2]::GetWindowRect($h, [ref]$r) | Out-Null
+ $b = New-Object System.Drawing.Bitmap ($r.R - $r.L), ($r.B - $r.T); $g = [System.Drawing.Graphics]::FromImage($b)
+ $dc = $g.GetHdc(); [W2]::PrintWindow($h, $dc, 2) | Out-Null; $g.ReleaseHdc($dc)
+ $b.Save("$Dir\$([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()).jpg", [System.Drawing.Imaging.ImageFormat]::Jpeg)
+ $g.Dispose(); $b.Dispose(); Start-Sleep -Milliseconds $Gap
+}
+```
+
+- `Title` must match the place's window title: with several Studios open, the first match wins.
+- Files are named by Unix milliseconds. Have `client_code` return `DateTime.now().UnixTimestampMillis` for each step, then pick the frame nearest each one.
+- Look at the frames you pick before reporting. With `virtual_pointer: true` they show where each click landed.
+
