@@ -227,21 +227,31 @@ export function createCloudApp({
         return redirect(res, `/login?return=${encodeURIComponent(path + url.search)}`), true;
       }
       if (req.method === "GET") {
-        return html(res, 200, pairPage({ user, csrf: csrfFor(user.sid), code: url.searchParams.get("code") ?? "" })), true;
+        // The kind of a live code tells the page what to say; a wrong one gets the plain page.
+        const linked = url.searchParams.get("code") ?? "";
+        const live = normalizePairCode(linked);
+        const pend = live && rl.pairForm.allow(user.id) ? await store.pendingByCode(sha256Hex(live), now()) : null;
+        return html(res, 200, pairPage({ user, csrf: csrfFor(user.sid), code: linked, kind: pend?.kind })), true;
       }
       const form = await readForm(req, res, user);
       if (!form) return true;
       const typed = form.get("code") ?? "";
       const name = cleanName(form.get("name"));
-      const again = (error) => html(res, 400, pairPage({ user, csrf: csrfFor(user.sid), code: typed, name, error }));
       if (!rl.pairForm.allow(user.id)) return html(res, 429, pairPage({ user, csrf: csrfFor(user.sid), code: typed, name, error: "ลองบ่อยเกินไป รอสักครู่แล้วลองใหม่" })), true;
       const code = normalizePairCode(typed);
+      const pend = code ? await store.pendingByCode(sha256Hex(code), now()) : null;
+      const again = (error, conflict) => html(res, 400, pairPage({ user, csrf: csrfFor(user.sid), code: typed, name, kind: pend?.kind, conflict, error }));
       if (!code) return again("รหัสต้องเป็นตัวอักษร 8 ตัวจากแถว Cloud ใน Studio"), true;
       if (!name) return again("ตั้งชื่อเครื่องก่อน"), true;
-      const device = await store.approvePending(sha256Hex(code), user.id, name, now());
+      const device = await store.approvePending(sha256Hex(code), user.id, name, now(), { replace: form.get("replace") === "1" });
       if (!device) return again("รหัสไม่ถูกหรือหมดอายุแล้ว ขอรหัสใหม่ใน Studio"), true;
-      audit(user.id, "pair", { name }, device.id);
-      return html(res, 200, pairDonePage({ name })), true;
+      if (device.conflict) return again("", device.conflict), true;
+      if (device.replaced) {
+        relay.forgetDevice(device.replaced);
+        audit(user.id, "revoke_device", { replaced_by: device.id }, device.replaced);
+      }
+      audit(user.id, "pair", { name, kind: device.kind }, device.id);
+      return html(res, 200, pairDonePage({ name, kind: device.kind })), true;
     }
     if (req.method === "POST" && (path === "/devices/revoke" || path === "/devices/revoke-all")) {
       const user = currentUser(req);
@@ -272,10 +282,15 @@ export function createCloudApp({
       const raw = await readText(req, res, 4096);
       if (raw === undefined) return true;
       let label = "";
-      try { label = cleanName(JSON.parse(raw || "{}").label); } catch {}
+      let kind = "studio";
+      try {
+        const body = JSON.parse(raw || "{}");
+        label = cleanName(body.label);
+        if (body.kind === "companion") kind = "companion";
+      } catch {}
       const token = randomSecret("rbp");
       const code = pairCode();
-      await store.putPending({ token_hash: sha256Hex(token), code_hash: sha256Hex(code), label, expires_at: now() + PAIR_TTL_MS });
+      await store.putPending({ token_hash: sha256Hex(token), code_hash: sha256Hex(code), label, kind, expires_at: now() + PAIR_TTL_MS });
       return sendJson(res, 200, { code, token, expires_in: PAIR_TTL_MS / 1000, pair_url: `${base}/pair?code=${code}` }), true;
     }
     if (req.method === "GET" && path === "/studio/pair/status") {

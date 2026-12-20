@@ -75,34 +75,70 @@ export async function createPostgresStore(databaseUrl) {
       return r.count;
     },
 
-    async putPending({ token_hash, code_hash, label, expires_at }) {
-      await sql`insert into rbx_cloud.pair_requests (token_hash, code_hash, label, expires_at)
-                values (${token_hash}, ${code_hash}, ${label}, ${ts(expires_at)})`;
+    async putPending({ token_hash, code_hash, label, expires_at, kind = "studio" }) {
+      await sql`insert into rbx_cloud.pair_requests (token_hash, code_hash, label, expires_at, kind)
+                values (${token_hash}, ${code_hash}, ${label}, ${ts(expires_at)}, ${kind})`;
     },
     async pendingByToken(tokenHash, now) {
-      const [r] = await sql`select label, expires_at from rbx_cloud.pair_requests
+      const [r] = await sql`select label, expires_at, kind from rbx_cloud.pair_requests
                             where token_hash = ${tokenHash} and expires_at > ${ts(now)}`;
-      return r ? { label: r.label, expires_at: ms(r.expires_at) } : null;
+      return r ? { label: r.label, expires_at: ms(r.expires_at), kind: r.kind } : null;
     },
-    async approvePending(codeHash, userId, name, now) {
-      return sql.begin(async (tx) => {
-        const [p] = await tx`delete from rbx_cloud.pair_requests where code_hash = ${codeHash}
-                             returning token_hash, expires_at`;
-        if (!p || ms(p.expires_at) <= now) return null;
-        const [d] = await tx`insert into rbx_cloud.plugin_devices (user_id, name, token_hash)
-                             values (${userId}, ${name}, ${p.token_hash}) returning id`;
-        return { id: d.id, user_id: userId, name };
-      });
+    async pendingByCode(codeHash, now) {
+      const [r] = await sql`select label, kind from rbx_cloud.pair_requests
+                            where code_hash = ${codeHash} and expires_at > ${ts(now)}`;
+      return r ? { label: r.label, kind: r.kind } : null;
+    },
+    // See store-memory.mjs. One transaction; a race on the one-companion index comes back as a conflict.
+    async approvePending(codeHash, userId, name, now, { replace = false } = {}) {
+      try {
+        return await sql.begin(async (tx) => {
+          const [p] = await tx`select token_hash, expires_at, kind from rbx_cloud.pair_requests
+                               where code_hash = ${codeHash} for update`;
+          if (!p) return null;
+          if (ms(p.expires_at) <= now) {
+            await tx`delete from rbx_cloud.pair_requests where code_hash = ${codeHash}`;
+            return null;
+          }
+          let replaced;
+          if (p.kind === "companion") {
+            const [old] = await tx`select id, name from rbx_cloud.plugin_devices
+                                   where user_id = ${userId} and kind = 'companion' and revoked_at is null for update`;
+            if (old && !replace) return { conflict: { id: old.id, name: old.name } };
+            if (old) {
+              await tx`update rbx_cloud.plugin_devices set revoked_at = ${ts(now)} where id = ${old.id}`;
+              replaced = old.id;
+            }
+          }
+          await tx`delete from rbx_cloud.pair_requests where code_hash = ${codeHash}`;
+          const [d] = await tx`insert into rbx_cloud.plugin_devices (user_id, name, token_hash, kind)
+                               values (${userId}, ${name}, ${p.token_hash}, ${p.kind}) returning id`;
+          return { id: d.id, user_id: userId, name, kind: p.kind, ...(replaced ? { replaced } : {}) };
+        });
+      } catch (e) {
+        // Two companions approved at once: the unique index let one through. The loser rolled back, so its code is still usable.
+        if (e?.code === "23505" && e.constraint_name === "plugin_devices_one_companion") {
+          const [old] = await sql`select id, name from rbx_cloud.plugin_devices
+                                  where user_id = ${userId} and kind = 'companion' and revoked_at is null`;
+          if (old) return { conflict: { id: old.id, name: old.name } };
+        }
+        throw e;
+      }
     },
     async deviceByToken(tokenHash) {
-      const [d] = await sql`select id, user_id, name from rbx_cloud.plugin_devices
+      const [d] = await sql`select id, user_id, name, kind from rbx_cloud.plugin_devices
                             where token_hash = ${tokenHash} and revoked_at is null`;
       return d ?? null;
     },
+    async companionOf(userId) {
+      const [d] = await sql`select id, name from rbx_cloud.plugin_devices
+                            where user_id = ${userId} and kind = 'companion' and revoked_at is null`;
+      return d ?? null;
+    },
     async listDevices(userId) {
-      const rows = await sql`select id, name, created_at, last_seen_at from rbx_cloud.plugin_devices
+      const rows = await sql`select id, name, kind, created_at, last_seen_at from rbx_cloud.plugin_devices
                              where user_id = ${userId} and revoked_at is null order by created_at`;
-      return rows.map((r) => ({ id: r.id, name: r.name, created_at: ms(r.created_at), last_seen_at: ms(r.last_seen_at) }));
+      return rows.map((r) => ({ id: r.id, name: r.name, kind: r.kind, created_at: ms(r.created_at), last_seen_at: ms(r.last_seen_at) }));
     },
     async touchDevice(id, now) {
       await sql`update rbx_cloud.plugin_devices set last_seen_at = ${ts(now)} where id = ${id}`;

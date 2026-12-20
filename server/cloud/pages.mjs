@@ -57,6 +57,7 @@ details[open] summary{display:none}
 .island i{position:relative;width:10px;height:10px;border-radius:50%;background:#16a34a}
 .island i::after{content:"";position:absolute;inset:0;border-radius:50%;border:2px solid #16a34a;opacity:0;animation:ring .9s ease-out .25s 2}
 @keyframes ring{from{opacity:1;transform:none}to{opacity:0;transform:scale(3.6)}}
+.check{display:flex;align-items:flex-start;gap:10px}.check input{flex:none;width:24px;min-height:24px;margin-top:2px;accent-color:var(--blue)}
 .nb{white-space:nowrap}.end{margin-top:24px}
 @media (max-width:460px){body{padding-top:28px}h1{font-size:1.1875rem;gap:10px}h1 svg{width:32px;height:32px}.card{padding:18px 16px}.row>*{flex:1 1 auto}.wide{width:100%}}
 @media (prefers-reduced-motion:reduce){*,*::after{transition:none!important;animation:none!important}}
@@ -97,7 +98,7 @@ export function homePage({ user, devices, mcpUrl, csrf, flash }) {
   }
   const token = `<input type="hidden" name="csrf" value="${esc(csrf)}">`;
   const list = devices.length
-    ? `<ul class="list">${devices.map((d) => `<li><div><b>${esc(d.name)}</b><small>${when(d.last_seen_at)}</small></div>
+    ? `<ul class="list">${devices.map((d) => `<li><div><b>${esc(d.name)}</b><small>${d.kind === "companion" ? "ตัวกลางบนคอม" : "Studio"} · ${when(d.last_seen_at)}</small></div>
 <form method="post" action="/devices/revoke">${token}<input type="hidden" name="id" value="${esc(d.id)}">
 <button class="danger" type="submit" aria-label="ตัดการเชื่อมต่อ ${esc(d.name)}">ตัดออก</button></form></li>`).join("")}</ul>`
     : `<div><b>ยังไม่มี Studio ที่จับคู่ไว้</b><p class="muted">จับคู่เครื่องแรกก่อน AI ถึงจะสั่ง Studio ได้</p></div>`;
@@ -113,23 +114,37 @@ ${flash ? `<div class="card">${okNote(esc(flash))}</div>` : ""}
 <p><b>ตัดทั้งหมดเลยไหม</b> ทุกเครื่องต้องจับคู่ใหม่ ย้อนกลับไม่ได้</p><div class="row"><button class="danger" type="submit">ยืนยัน ตัดทั้งหมด</button><a class="btn" href="/">ยกเลิก</a></div></form></details></div>`, "Cloud");
 }
 
-export function pairPage({ user, csrf, code = "", name = "", error = "" }) {
+export function pairPage({ user, csrf, code = "", name = "", error = "", kind = "studio", conflict = null }) {
   // A code that came with the link is filled in already: start at the name.
-  const atName = code && !error;
-  return layout("จับคู่ Studio", `
-<div class="who"><p>ล็อกอินเป็น <b>${esc(user.name)}</b></p></div>
-<div class="card"><ol class="steps"><li><span>ใน Studio คลิก<span class="nb">ไอแลนด์</span> <b>Gaxia RBX Tools</b></span></li>
+  const atName = code && !error && !conflict;
+  const companion = kind === "companion";
+  const steps = companion
+    ? `<li><span>ใน Studio คลิก<span class="nb">ไอแลนด์</span> <b>Gaxia RBX Tools</b></span></li>
+<li><span>กด <b>Connect</b> ที่แถว <b>Cloud</b> แล้วกดจับคู่คอมเครื่องนี้</span></li>
+<li><span>ใส่รหัส 8 ตัวที่ได้ที่นี่ ภายใน 10 นาที</span></li>`
+    : `<li><span>ใน Studio คลิก<span class="nb">ไอแลนด์</span> <b>Gaxia RBX Tools</b></span></li>
 <li><span>กด <b>Connect</b> ที่แถว <b>Cloud</b> แล้วกด <b>Get a pairing code</b></span></li>
-<li><span>ใส่รหัส 8 ตัวที่ได้ที่นี่ ภายใน 10 นาที</span></li></ol></div>
+<li><span>ใส่รหัส 8 ตัวที่ได้ที่นี่ ภายใน 10 นาที</span></li>`;
+  const ask = conflict
+    ? `${errNote(`คอมเครื่อง &quot;${esc(conflict.name)}&quot; ใช้อยู่ จับคู่เครื่องนี้แทนไหม`)}
+<label class="check"><input type="checkbox" name="replace" value="1"><span>ตัดคอมเครื่อง &quot;${esc(conflict.name)}&quot; แล้วใช้เครื่องนี้แทน</span></label>`
+    : "";
+  return layout(companion ? "จับคู่คอมเครื่องนี้" : "จับคู่ Studio", `
+<div class="who"><p>ล็อกอินเป็น <b>${esc(user.name)}</b></p></div>
+<div class="card"><ol class="steps">${steps}</ol></div>
 <div class="card"><form method="post" action="/pair"><input type="hidden" name="csrf" value="${esc(csrf)}">
-${error ? errNote(esc(error)) : ""}
+${error ? errNote(esc(error)) : ""}${ask}
 <label>รหัสจาก Studio<input class="code" name="code" value="${esc(code)}" maxlength="12" placeholder="K7PQ-2XWM" autocomplete="off" autocapitalize="characters" spellcheck="false" required${error ? ` aria-invalid="true" aria-describedby="err"` : ""}${atName ? "" : " autofocus"}></label>
 <label>ชื่อเครื่องนี้<input name="name" value="${esc(name)}" maxlength="40" placeholder="เช่น คอมบ้าน" autocomplete="off" required${atName ? " autofocus" : ""}></label>
-<button class="primary wide" type="submit">จับคู่</button></form></div>
+<button class="primary wide" type="submit">${companion ? "จับคู่คอมเครื่องนี้" : "จับคู่"}</button></form></div>
 ${HOME}`);
 }
 
-export function pairDonePage({ name }) {
+export function pairDonePage({ name, kind = "studio" }) {
+  if (kind === "companion") {
+    return layout("จับคู่แล้ว", `<div class="card">${okNote(`จับคู่คอมเครื่องนี้แล้ว (${esc(name)})`)}
+<p>กลับไปที่ Studio ได้เลย อีกไม่กี่วินาทีคอมเครื่องนี้จะพร้อมรับคำสั่งจาก AI</p></div>${HOME}`);
+  }
   // The plugin's island as it looks once it connects, so the person knows what to look for.
   return layout("จับคู่แล้ว", `<div class="card">${okNote(`จับคู่ ${esc(name)} แล้ว`)}
 <p>กลับไปที่ Studio ได้เลย ไม่กี่วินาที<span class="nb">ไอแลนด์</span>จะขึ้นแบบนี้</p>

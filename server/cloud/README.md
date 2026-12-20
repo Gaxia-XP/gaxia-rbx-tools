@@ -56,6 +56,9 @@ Each step below creates an account item, a secret or a server. Do them in order.
    scopes `openid` and `profile`. Keep its client id and secret.
 2. **Database.** In Supabase, run `sql/001_rbx_cloud.sql` (it only creates the
    `rbx_cloud` schema). Copy the pooled connection string as `DATABASE_URL`.
+   Then run `sql/002_companion.sql` (device kinds, one active companion per
+   account). It must run before the server version that reads `kind` is
+   deployed, and it is safe to run twice.
 3. **Render.** Create the service from `render.yaml` at the repo root and fill
    in `PUBLIC_URL`, `ROBLOX_CLIENT_ID`, `ROBLOX_CLIENT_SECRET`,
    `ALLOWED_ROBLOX_USER_IDS` (your Roblox user id) and `DATABASE_URL`.

@@ -13,7 +13,8 @@ export function createMemoryStore() {
   const codes = new Map();
   const tokens = new Map();
   const devices = new Map();
-  const pending = new Map(); // token_hash -> { code_hash, label, expires_at }
+  const activeCompanion = (userId) => [...devices.values()].find((d) => d.user_id === userId && d.kind === "companion" && !d.revoked_at);
+  const pending = new Map(); // token_hash -> { code_hash, label, expires_at, kind }
   const audit = [];
 
   const clientLive = (id) => {
@@ -78,35 +79,53 @@ export function createMemoryStore() {
     },
 
     // ── Studio pairing and devices ──
-    async putPending({ token_hash, code_hash, label, expires_at }) {
-      pending.set(token_hash, { code_hash, label, expires_at });
+    async putPending({ token_hash, code_hash, label, expires_at, kind = "studio" }) {
+      pending.set(token_hash, { code_hash, label, expires_at, kind });
     },
     async pendingByToken(tokenHash, now) {
       const p = pending.get(tokenHash);
-      return p && p.expires_at > now ? { label: p.label, expires_at: p.expires_at } : null;
+      return p && p.expires_at > now ? { label: p.label, expires_at: p.expires_at, kind: p.kind } : null;
+    },
+    async pendingByCode(codeHash, now) {
+      for (const p of pending.values()) {
+        if (p.code_hash === codeHash) return p.expires_at > now ? { label: p.label, kind: p.kind } : null;
+      }
+      return null;
     },
     // The live pairing with this code becomes a device of `userId`; null when there is none.
-    async approvePending(codeHash, userId, name, now) {
+    // A companion while another is active: { conflict: { id, name } } and the code stays usable,
+    // unless `replace`, which revokes the old one (its id comes back as `replaced`).
+    async approvePending(codeHash, userId, name, now, { replace = false } = {}) {
       for (const [tokenHash, p] of pending) {
         if (p.code_hash !== codeHash) continue;
+        if (p.expires_at <= now) { pending.delete(tokenHash); return null; }
+        let replaced;
+        if (p.kind === "companion") {
+          const old = activeCompanion(userId);
+          if (old && !replace) return { conflict: { id: old.id, name: old.name } };
+          if (old) { old.revoked_at = now; replaced = old.id; }
+        }
         pending.delete(tokenHash);
-        if (p.expires_at <= now) return null;
-        const device = { id: randomUUID(), user_id: userId, name, token_hash: tokenHash, created_at: now, last_seen_at: null, revoked_at: null };
+        const device = { id: randomUUID(), user_id: userId, name, kind: p.kind, token_hash: tokenHash, created_at: now, last_seen_at: null, revoked_at: null };
         devices.set(device.id, device);
-        return { id: device.id, user_id: userId, name };
+        return { id: device.id, user_id: userId, name, kind: p.kind, ...(replaced ? { replaced } : {}) };
       }
       return null;
     },
     async deviceByToken(tokenHash) {
       for (const d of devices.values()) {
-        if (d.token_hash === tokenHash && !d.revoked_at) return { id: d.id, user_id: d.user_id, name: d.name };
+        if (d.token_hash === tokenHash && !d.revoked_at) return { id: d.id, user_id: d.user_id, name: d.name, kind: d.kind };
       }
       return null;
+    },
+    async companionOf(userId) {
+      const d = activeCompanion(userId);
+      return d ? { id: d.id, name: d.name } : null;
     },
     async listDevices(userId) {
       return [...devices.values()]
         .filter((d) => d.user_id === userId && !d.revoked_at)
-        .map((d) => ({ id: d.id, name: d.name, created_at: d.created_at, last_seen_at: d.last_seen_at }));
+        .map((d) => ({ id: d.id, name: d.name, kind: d.kind, created_at: d.created_at, last_seen_at: d.last_seen_at }));
     },
     async touchDevice(id, now) {
       const d = devices.get(id);
