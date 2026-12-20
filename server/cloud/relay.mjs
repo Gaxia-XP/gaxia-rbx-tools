@@ -196,7 +196,7 @@ export function createRelay({
     if (all.length === 1) return { key: all[0].key, window: all[0] };
     if (all.length === 0) {
       return {
-        error: "No Studio is connected to the cloud server. Open Roblox Studio with the Gaxia RBX Tools plugin paired to this account (plugin panel: Cloud).",
+        error: "No Studio is connected to the cloud server. Open Roblox Studio with the Gaxia RBX Tools plugin paired to this account (plugin panel: the Cloud row's Connect).",
         code: "NO_STUDIO",
       };
     }
@@ -278,7 +278,7 @@ export function createRelay({
       const device = await deviceFor(req);
       if (!device) {
         req.resume();
-        sendJson(res, 401, { error: "unauthorized: this plugin is not paired (or was disconnected). Pair it again from the plugin's Cloud panel." });
+        sendJson(res, 401, { error: "unauthorized: this plugin is not paired (or was disconnected). Pair it again from the plugin panel's Cloud row." });
         return true;
       }
       if (isResult) {
