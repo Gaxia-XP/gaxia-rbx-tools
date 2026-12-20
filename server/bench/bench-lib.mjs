@@ -22,7 +22,7 @@ export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 export function devToken(port) {
   if (!existsSync(DEV_PLUGIN)) throw new Error(`no dev plugin at ${DEV_PLUGIN}: run server/bench/install-dev-plugin.ps1 -Port ${port} first`);
   const src = readFileSync(DEV_PLUGIN, "utf8");
-  const url = /local SERVER_URL = "http:\/\/127\.0\.0\.1:(\d+)"/.exec(src);
+  const url = /local SERVER_URL = "http:\/\/localhost:(\d+)"/.exec(src);
   if (!url || Number(url[1]) !== port) throw new Error(`the dev plugin talks to port ${url ? url[1] : "?"}, not ${port}: reinstall it with -Port ${port}`);
   const tok = /local AUTH_TOKEN = "([^"]*)"/.exec(src);
   if (!tok || !tok[1]) throw new Error("the dev plugin has no AUTH_TOKEN: reinstall it with install-dev-plugin.ps1");

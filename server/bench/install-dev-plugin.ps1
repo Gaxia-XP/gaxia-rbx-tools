@@ -5,7 +5,7 @@
 .DESCRIPTION
   Writes plugin/GaxiaRbxTools.lua to %LOCALAPPDATA%\Roblox\Plugins\GaxiaRbxTools_PFDev.lua (UTF-8, no BOM) with four
   lines changed, so it runs beside the installed plugin without touching it:
-    - SERVER_URL points at 127.0.0.1:<Port> (the bench's own server, never the shared broker on 8765);
+    - SERVER_URL points at localhost:<Port> (the bench's own server, never the shared broker on 8765);
     - AUTH_TOKEN is <Token> (route-bench.mjs reads it back from the installed copy);
     - its toolbar is "Gaxia RBX Tools PF Dev";
     - its session-picker widget id is "MultiAISessionPickerPFDev".
@@ -65,7 +65,7 @@ function Set-Once([string]$text, [string]$pattern, [string]$replacement, [string
   return $re.Replace($text, $replacement, 1)
 }
 
-$text = Set-Once $text ([regex]::Escape('local SERVER_URL = "http://127.0.0.1:8765"')) ('local SERVER_URL = "http://127.0.0.1:' + $Port + '"') "SERVER_URL line"
+$text = Set-Once $text ([regex]::Escape('local SERVER_URL = "http://localhost:8765"')) ('local SERVER_URL = "http://localhost:' + $Port + '"') "SERVER_URL line"
 $text = Set-Once $text 'local AUTH_TOKEN = "[^"\r\n]*"' ('local AUTH_TOKEN = "' + $Token + '"') "AUTH_TOKEN line"
 $text = Set-Once $text ([regex]::Escape('plugin:CreateToolbar("Gaxia RBX Tools")')) 'plugin:CreateToolbar("Gaxia RBX Tools PF Dev")' "Gaxia RBX Tools toolbar"
 # The widget id also appears in a comment above it: only the code line (an argument on its own line) counts.
