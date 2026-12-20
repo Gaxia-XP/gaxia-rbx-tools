@@ -1,0 +1,259 @@
+/**
+ * server/test/cloud-kind.test.mjs
+ * Cloud sessions in the local broker: their own kind, no effect on what a local
+ * session gets, joining the only Studio by themselves; and holdBroker, which
+ * keeps a broker up without a session of its own.
+ * Ports come from free-port.mjs; LOCALAPPDATA is a sandbox, set before the import.
+ */
+import { test, after } from "node:test";
+import assert from "node:assert/strict";
+import http from "node:http";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { freePort } from "./free-port.mjs";
+import { createRegistry, DEFAULT_THRESHOLDS } from "../lib/registry.mjs";
+import { createBrokerCore } from "../lib/broker-core.mjs";
+
+const SANDBOX = mkdtempSync(join(tmpdir(), "rbxmcp-ck-"));
+process.env.LOCALAPPDATA = SANDBOX;
+process.env.ROBLOX_MCP_ALLOW_TOKENLESS = "1";
+for (const k of ["ROBLOX_MCP_TOKEN", "ROBLOX_MCP_TARGET", "ROBLOX_MCP_SESSION_KIND", "ROBLOX_MCP_SESSION_NAME", "CLAUDE_CODE_SESSION_ID"]) delete process.env[k];
+const { ensureBroker, holdBroker } = await import("../lib/broker-client.mjs");
+after(() => rmSync(SANDBOX, { recursive: true, force: true }));
+
+const L = "aaaaaaaa-1111-4000-8000-000000000001";
+const L2 = "bbbbbbbb-2222-4000-8000-000000000002";
+const C = "cccccccc-3333-4000-8000-000000000003";
+const S1 = "5a5a0001", S2 = "5a5a0002";
+
+function setup(opts = {}) {
+  let t = 1_000_000;
+  const reg = createRegistry({ now: () => t, thresholds: {}, ...opts });
+  return {
+    reg,
+    adv: (ms) => { t += ms; },
+    cloud: () => reg.upsertSession({ sessionId: C, kind: "cloud", label: "Cloud" }),
+    local: (id = L) => reg.upsertSession({ sessionId: id, kind: "roblox", label: `Local ${id[0]}` }),
+    studio: (id = S1, extra = {}) => reg.upsertStudio({ studioId: id, label: `Game ${id}`, connId: 1, ...extra }),
+  };
+}
+const canWrite = (reg, id) => reg.gate(id, S1, "create_instance", { parent: "Workspace", class_name: "Part" }).ok === true;
+
+// ── local sessions don't notice it ──
+test("a cloud session doesn't stop a local one from auto-pairing", () => {
+  const { reg, cloud, local, studio } = setup();
+  cloud(); local(); studio();
+  assert.equal(reg.maybeAutoPair().sessionId, L);
+  assert.equal(reg.roleIn(L, S1), "owner");
+});
+
+test("a cloud session alone is never auto-paired", () => {
+  const { reg, cloud, studio } = setup();
+  cloud(); studio();
+  assert.equal(reg.maybeAutoPair(), null);
+});
+
+// Every way a local session gets a Studio gives it ownership, as if no cloud session owned it.
+for (const [how, take] of [
+  ["auto-pair", (reg) => reg.maybeAutoPair()],
+  ["studio attach", (reg) => reg.attach(L, S1)],
+  ["studio join", (reg) => reg.join(L, S1)],
+  ["the Studio panel", (reg) => reg.pairStudioToSession(S1, L)],
+]) {
+  test(`a cloud owner makes way for a local session: ${how}`, () => {
+    const { reg, cloud, local, studio } = setup();
+    cloud(); studio();
+    assert.equal(reg.resolveTarget(C).ok, true);
+    assert.equal(reg.acquireLeases(C, S1, ["Workspace.Map"], "map").ok, true);
+    local();
+    take(reg);
+    assert.equal(reg.roleIn(L, S1), "owner");
+    assert.equal(reg.roleIn(C, S1), "member");
+    assert.equal(reg.leasesOfSession(C).length, 1);
+    const told = reg.drainNotices(C).find((n) => n.code === "PAIR_TAKEN");
+    assert.ok(told);
+    assert.doesNotMatch(told.message, /not responding|broker restart/);
+    assert.equal(reg.resolveTarget(C).via, "join");
+  });
+}
+
+test("the owner leaves: a local member is promoted before a cloud one that joined earlier", () => {
+  const { reg, adv, cloud, local, studio } = setup();
+  local(); studio(); reg.maybeAutoPair();
+  cloud(); reg.resolveTarget(C);
+  adv(1000);
+  local(L2); reg.join(L2, S1);
+  reg.detach(L);
+  assert.equal(reg.roleIn(L2, S1), "owner");
+  assert.equal(reg.roleIn(C, S1), "member");
+});
+
+test("a cloud session's replay doesn't take the Studio from a local owner", () => {
+  const { reg, cloud, local, studio } = setup();
+  cloud(); local(); studio(); reg.maybeAutoPair();
+  assert.equal(reg.attach(C, S1, undefined, undefined, { replay: true }).error, "STUDIO_BUSY");
+  assert.equal(reg.roleIn(L, S1), "owner");
+});
+
+test("a local session never joins by itself", () => {
+  const { reg, local, studio } = setup();
+  local(); local(L2); studio();
+  assert.equal(reg.resolveTarget(L).error, "NO_TARGET");
+});
+
+// ── the automatic join ──
+test("a cloud session joins the only Studio", () => {
+  const { reg, cloud, local, studio } = setup();
+  local(); studio(); reg.maybeAutoPair();
+  cloud();
+  assert.deepEqual(reg.resolveTarget(C), { ok: true, studioId: S1, via: "join" });
+  assert.equal(reg.roleIn(L, S1), "owner");
+  assert.equal(reg.roleIn(C, S1), "member");
+  assert.equal(canWrite(reg, C), true);
+});
+
+test("with no owner the cloud session becomes it, and can write", () => {
+  const { reg, cloud, studio } = setup();
+  cloud(); studio();
+  assert.equal(reg.resolveTarget(C).via, "join");
+  assert.equal(reg.roleIn(C, S1), "owner");
+  assert.equal(canWrite(reg, C), true);
+});
+
+test("a play-test copy is neither joined nor counted", () => {
+  const { reg, cloud, studio } = setup();
+  cloud(); studio(S2, { side: "play_server", parentId: S1 });
+  assert.equal(reg.resolveTarget(C).error, "NO_TARGET");
+  studio();
+  assert.equal(reg.resolveTarget(C).studioId, S1);
+});
+
+test("with two Studios it must pick", () => {
+  const { reg, cloud, studio } = setup();
+  cloud(); studio(S1); studio(S2);
+  const r = reg.resolveTarget(C);
+  assert.equal(r.error, "NO_TARGET");
+  assert.equal(r.candidates.length, 2);
+});
+
+test("an explicit target joins nothing", () => {
+  const { reg, cloud, studio } = setup();
+  cloud(); studio();
+  assert.equal(reg.resolveTarget(C, S1).via, "explicit");
+  assert.equal(reg.roleIn(C, S1), null);
+});
+
+test("a session whose Studio is gone doesn't move to another by itself", () => {
+  const { reg, adv, cloud, local, studio } = setup();
+  local(); studio(); reg.maybeAutoPair();
+  cloud(); reg.resolveTarget(C);
+  adv(DEFAULT_THRESHOLDS.STUDIO_DROP_MS + 1);
+  cloud(); local(); reg.tick(); studio(S2);
+  assert.equal(reg.resolveTarget(C).error, "JOIN_TARGET_GONE");
+});
+
+test("after the user disconnects it, it stays out", () => {
+  const { reg, cloud, local, studio } = setup();
+  local(); studio(); reg.maybeAutoPair();
+  cloud(); reg.resolveTarget(C);
+  reg.unpairStudio(S1, undefined, C);
+  assert.equal(reg.resolveTarget(C).error, "PANEL_DISCONNECTED");
+  assert.equal(reg.roleIn(C, S1), null);
+});
+
+test("with auto-pairing switched off it doesn't join by itself either", () => {
+  const { reg, cloud, studio } = setup({ requireExplicitPair: true });
+  cloud(); studio();
+  assert.equal(reg.resolveTarget(C).error, "NO_TARGET");
+});
+
+// ── broker-client ──
+async function plainBroker(port) {
+  const registry = createRegistry({ now: Date.now, thresholds: {} });
+  const core = createBrokerCore({ registry, now: Date.now, brandPrefix: "[t-broker]" });
+  await new Promise((r) => core.httpServer.listen(port, "127.0.0.1", r));
+  return {
+    registry,
+    close: () => new Promise((r) => { core.httpServer.close(r); core.httpServer.closeAllConnections(); }),
+  };
+}
+function get(port, path, { agent = false, headers = {} } = {}) {
+  return new Promise((resolve, reject) => {
+    http.get({ host: "127.0.0.1", port, path, agent, headers }, (res) => {
+      let d = "";
+      res.on("data", (c) => (d += c));
+      res.on("end", () => resolve(JSON.parse(d)));
+    }).on("error", reject);
+  });
+}
+async function until(cond, ms) {
+  const end = Date.now() + ms;
+  while (!cond() && Date.now() < end) await new Promise((r) => setTimeout(r, 10));
+  return cond();
+}
+
+test("ROBLOX_MCP_SESSION_KIND=cloud registers a cloud session; any other value a normal one", async () => {
+  const port = await freePort();
+  const broker = await plainBroker(port);
+  try {
+    for (const [value, id, kind] of [["cloud", C, "cloud"], ["other", L, "roblox"], [undefined, L2, "roblox"]]) {
+      if (value === undefined) delete process.env.ROBLOX_MCP_SESSION_KIND;
+      else process.env.ROBLOX_MCP_SESSION_KIND = value;
+      const fe = await ensureBroker({ port, sessionId: id });
+      await fe.register();
+      fe.stopHeartbeat();
+      assert.equal(broker.registry.getSession(id).kind, kind);
+    }
+  } finally {
+    delete process.env.ROBLOX_MCP_SESSION_KIND;
+    await broker.close();
+  }
+});
+
+test("holdBroker takes the port over", async () => {
+  const port = await freePort();
+  const first = await plainBroker(port);
+  const hold = holdBroker({ port, retryMs: 50 });
+  try {
+    await new Promise((r) => setTimeout(r, 200));
+    assert.equal(hold.holding, false);
+    await first.close();
+    assert.equal(await until(() => hold.holding, 2_000), true);
+    const r = await get(port, "/studio/sessions");
+    assert.equal(r.ok, true);
+    assert.deepEqual(r.sessions, []);
+  } finally { await hold.stop(); }
+});
+
+test("holdBroker.stop frees the port at once, with a kept-alive connection and a parked poll open", async () => {
+  const port = await freePort();
+  const hold = holdBroker({ port });
+  assert.equal(await until(() => hold.holding, 2_000), true);
+  const agent = new http.Agent({ keepAlive: true });
+  await get(port, "/health", { agent });
+  const poll = get(port, "/studio/poll", { headers: { "x-studio-id": S1 } }).then(() => "answered", () => "cut");
+  await until(() => false, 100);
+  const t0 = Date.now();
+  await hold.stop();
+  assert.ok(Date.now() - t0 < 1_000);
+  assert.equal(hold.holding, false);
+  assert.equal(await poll, "cut");
+  agent.destroy();
+  await (await plainBroker(port)).close();
+});
+
+test("holdBroker.stop ends the retries, also when called while it binds", async () => {
+  const port = await freePort();
+  const first = await plainBroker(port);
+  const waiting = holdBroker({ port, retryMs: 20 });
+  await new Promise((r) => setTimeout(r, 100));
+  await waiting.stop();
+  await first.close();
+  const binding = holdBroker({ port });
+  await binding.stop();
+  await new Promise((r) => setTimeout(r, 100));
+  assert.equal(waiting.holding, false);
+  assert.equal(binding.holding, false);
+  await (await plainBroker(port)).close();
+});

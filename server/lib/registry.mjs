@@ -249,6 +249,14 @@ export function createRegistry({
     return s ? { label: s.label, tag: s.tag } : { label: "(gone)", tag: tagOf(sessionId) };
   }
   const liveSession = (sessionId, t) => { const s = sessions.get(sessionId); return !!s && sessionLive(s, t); };
+  // Cloud sessions (kind "cloud") never change what a local session gets: one that
+  // owns a studio makes way for a local session, as if the studio had no owner.
+  const isCloud = (sessionId) => sessions.get(sessionId)?.kind === "cloud";
+  /** The owner sessionId has to respect in st, or null. */
+  function ownerFor(sessionId, st) {
+    const owner = st.pairedSessionId;
+    return owner && owner !== sessionId && isCloud(owner) && !isCloud(sessionId) ? null : owner;
+  }
   function roleIn(sessionId, st) {
     if (!st) return null;
     if (st.pairedSessionId === sessionId) return "owner";
@@ -326,11 +334,14 @@ export function createRegistry({
 
   // The owner left and members remain: the member who joined first (and is live)
   // becomes the owner, so the window is never left with members and no owner.
+  // A cloud member only when no local one is live.
   function promoteMember(st, t) {
     if (!st || st.pairedSessionId) return null;
     let next = null;
     for (const m of st.members.values()) {
-      if (liveSession(m.sessionId, t) && (!next || m.joinedAt < next.joinedAt)) next = m;
+      if (!liveSession(m.sessionId, t)) continue;
+      const cloud = isCloud(m.sessionId), nextCloud = !!next && isCloud(next.sessionId);
+      if (!next || (cloud === nextCloud ? m.joinedAt < next.joinedAt : nextCloud)) next = m;
     }
     if (!next) return null;
     st.members.delete(next.sessionId);
@@ -352,7 +363,8 @@ export function createRegistry({
   // Make sessionId the owner of studioId: leave its other studio. A former owner is
   // demoted to member by a session's attach (origin "manual", it was not live); an
   // auto-pair hands the studio over: the former owner leaves fully. (A panel pick
-  // never reaches here with a former owner: pairStudioToSession joins instead.)
+  // never reaches here with a local former owner: pairStudioToSession joins instead.)
+  // A cloud owner that makes way (ownerFor) always stays on as a member.
   function takeOwnership(sessionId, studioId, t, origin) {
     const s = sessions.get(sessionId), st = studios.get(studioId);
     let detached_from = null;
@@ -367,10 +379,11 @@ export function createRegistry({
     const former = st.pairedSessionId && st.pairedSessionId !== sessionId ? st.pairedSessionId : null;
     if (former) {
       const how = origin === "studio" ? "picked in the Studio panel"
+        : isCloud(former) ? "a session on this PC goes before a cloud one"
         : origin === "auto" ? "auto-paired while you were not responding"
         : liveSession(former, t) ? "studio attach, restoring its Studio after a broker restart" : "studio attach while you were not responding";
       const msg = `${nameOf(who(sessionId))} now owns ${st.label} (${how})`;
-      if (origin === "manual") endRole(former, studioId, "demote", t, `${msg}; you stay in it as a member`);
+      if (origin === "manual" || isCloud(former)) endRole(former, studioId, "demote", t, `${msg}; you stay in it as a member`);
       else {
         endRole(former, studioId, "leave", t);
         notify(former, "PAIR_TAKEN", `${msg}; you no longer work in it`, t);
@@ -434,10 +447,10 @@ export function createRegistry({
   // ── Auto 1:1 (spec §5.3) — C6: kill-switch via requireExplicitPair ──
   // Fires ONLY when the global headcount is exactly 1 live session and 1 live studio
   // (both unpaired). Any additional registered entity — even an already-paired one —
-  // puts the topology above 1×1 and suppresses auto-pairing.
+  // puts the topology above 1×1 and suppresses auto-pairing. Cloud sessions don't count.
   function maybeAutoPair(t = now()) {
     if (requireExplicitPair) return null; // C6: admin has disabled auto-pairing
-    const liveS = [...sessions.values()].filter((s) => sessionLive(s, t));
+    const liveS = [...sessions.values()].filter((s) => s.kind !== "cloud" && sessionLive(s, t));
     const liveT = [...studios.values()].filter((st) => !isPlayCopy(st) && studioLive(st, t, () => false));
     // Global headcount must be exactly 1×1 (regardless of paired state).
     if (liveS.length !== 1 || liveT.length !== 1) return null;
@@ -449,9 +462,9 @@ export function createRegistry({
     if (T.members.get(S.sessionId)?.origin === "replay") return null;
     if (T.blocked.has(S.sessionId)) return null; // the user disconnected it in the panel
     // Not paired yet (the only 1×1 case that matters); a pair to a gone studio
-    // counts as none, and so does an owner that is not live.
+    // counts as none, and so does an owner that is not live or a cloud session.
     if ((S.pairedStudioId === null || !studios.has(S.pairedStudioId))
-      && (T.pairedSessionId === null || !liveSession(T.pairedSessionId, t)) && !T.contested) {
+      && (ownerFor(S.sessionId, T) === null || !liveSession(T.pairedSessionId, t)) && !T.contested) {
       const { pr } = takeOwnership(S.sessionId, T.studioId, t, "auto");
       return pr;
     }
@@ -460,7 +473,8 @@ export function createRegistry({
 
   // ── pair / attach / unpair / detach ──
   // replay: the front end restores what it owned before a broker restart; it takes
-  // the studio back from a session the new broker auto-paired in the meantime.
+  // the studio back from a session the new broker auto-paired in the meantime
+  // (a cloud session doesn't: it owned the studio only while no local one wanted it).
   function pair(sessionId, target, t = now(), { replay = false } = {}) {
     if (!sessions.get(sessionId)) upsertSession({ sessionId }, t);
     touchSession(sessionId, t);
@@ -470,8 +484,9 @@ export function createRegistry({
     const blockedPair = panelBlocked(sessionId, st);
     if (blockedPair) return blockedPair;
     // A live owner keeps it; an owner that is gone is replaced (demoted to member).
-    if (st.pairedSessionId && st.pairedSessionId !== sessionId && liveSession(st.pairedSessionId, t)
-      && !(replay && pairs.get(st.pairedSessionId)?.origin === "auto")) {
+    const owner = ownerFor(sessionId, st);
+    if (owner && owner !== sessionId && liveSession(owner, t)
+      && !(replay && !isCloud(sessionId) && pairs.get(st.pairedSessionId)?.origin === "auto")) {
       const occ = sessions.get(st.pairedSessionId);
       return err("STUDIO_BUSY", `studio ${st.studioId} is paired to another session`,
         { occupiedBy: { sessionId: st.pairedSessionId, label: occ ? occ.label : null, tag: occ ? occ.tag : null },
@@ -496,7 +511,7 @@ export function createRegistry({
     if (blockedJoin) return blockedJoin;
     let detached_from = null;
     if (replay && st.pairedSessionId === sessionId && pairs.get(sessionId)?.origin === "auto") dissolvePair(sessionId);
-    if (!st.pairedSessionId && !replay) {
+    if (!ownerFor(sessionId, st) && !replay) {
       const p = pair(sessionId, st.studioId, t);
       if (p.error) return p;
       detached_from = p.detached_from ?? null;
@@ -639,7 +654,7 @@ export function createRegistry({
     touchSession(sessionId, t);
     st.blocked.delete(sessionId);
     // The window already has an owner: the picked session is added beside it.
-    const owner = st.pairedSessionId;
+    const owner = ownerFor(sessionId, st);
     if (owner && owner !== sessionId) {
       const had = st.members.has(sessionId);
       const r = join(sessionId, studioId, t);
@@ -671,7 +686,7 @@ export function createRegistry({
     return { ok: true, detached: former !== null, former_session_id: former || null };
   }
 
-  // ── resolveTarget (spec §5.4): explicit > pair > joined > auto > NO_TARGET ──
+  // ── resolveTarget (spec §5.4): explicit > pair > joined > auto > (cloud) join > NO_TARGET ──
   function resolveTarget(sessionId, explicitTarget, t = now()) {
     touchSession(sessionId, t);
     if (explicitTarget != null && explicitTarget !== "") {
@@ -702,6 +717,14 @@ export function createRegistry({
     }
     const auto = maybeAutoPair(t);
     if (auto && auto.sessionId === sessionId) return { ok: true, studioId: auto.studioId, via: "auto" };
+    // Nobody is at the PC to connect a cloud session: it joins the only Studio by itself.
+    if (sess?.kind === "cloud" && !requireExplicitPair) {
+      const live = liveStudioList(t);
+      if (live.length === 1) {
+        const j = join(sessionId, live[0].studioId, t); // PANEL_DISCONNECTED when the user took it out
+        return j.error ? j : { ok: true, studioId: j.studio_id, via: "join" };
+      }
+    }
     const candidates = candidateList(t);
     const owned = candidates.filter((c) => c.owner);
     return err("NO_TARGET", "no studio is paired and auto-pair is ambiguous", {

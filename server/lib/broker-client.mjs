@@ -461,7 +461,7 @@ function makeRemoteClient({ port, host, authToken, sessionId, brokerId, httpServ
     const r = await httpJson({
       port, host, method: "POST", path: "/fe/register", headers: baseHeaders(),
       body: {
-        session_id: sessionId, kind: "roblox",
+        session_id: sessionId, kind: process.env.ROBLOX_MCP_SESSION_KIND === "cloud" ? "cloud" : "roblox",
         label: chosenName || (autoLabel = defaultLabel({ cwd, csId, sessionId })), pid: process.pid, cwd,
         target: process.env.ROBLOX_MCP_TARGET || undefined,
       },
@@ -951,6 +951,35 @@ function tryListenBroker({ port, host, authToken, brandPrefix }) {
     httpServer.once("listening", onListen);
     httpServer.listen(port, host);
   });
+}
+
+/**
+ * Keep a broker up without a session of its own (the companion): bind it, and
+ * while another process has the port, try again every retryMs. stop() cuts the
+ * open connections, so the port is free once it resolves.
+ */
+export function holdBroker({ port, host = "127.0.0.1", authToken = "", brandPrefix = "[gaxia-rbx-tools]", retryMs = 5_000 } = {}) {
+  if (!authToken) authToken = loadOrMintMachineToken(); // the same token as ensureBroker
+  let held = null, timer = null, stopped = false, binding = null;
+  const bind = async () => {
+    const b = await tryListenBroker({ port, host, authToken, brandPrefix });
+    if (b.won) held = b;
+    else if (!stopped) timer = setTimeout(() => { binding = bind(); }, retryMs);
+  };
+  binding = bind();
+  return {
+    get holding() { return held !== null; },
+    async stop() {
+      stopped = true;
+      clearTimeout(timer);
+      await binding;
+      if (!held) return;
+      const { httpServer, core } = held;
+      held = null;
+      for (const e of core.inFlight.values()) clearTimeout(e.timeout); // their callers are cut off below
+      await new Promise((resolve) => { httpServer.close(resolve); httpServer.closeAllConnections(); });
+    },
+  };
 }
 
 // No in-proc session API exists on broker-core; the leader drives its OWN
