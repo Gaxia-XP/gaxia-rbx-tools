@@ -161,7 +161,7 @@ Approving a companion when one is active: the pair page shows `คอมเค�
 - Produces: `createCompanionRelay({ store, now, pollHoldMs = 20000, offlineMs = 45000, maxBodyBytes = 16 MiB, log }) -> { handle(req, res, path): Promise<boolean>, online(deviceId): { version } | null, open(deviceId, { session, server, client }): Channel, forgetDevice(deviceId), sweep(), close() }`
 - `Channel` is an MCP SDK `Transport`: `start()`, `send(message)`, `close()`, `onmessage`, `onclose`, `onerror`
 - Wire, with the device token in `x-mcp-token`:
-  - `POST /companion/poll` body `{ boot, ack, version }` -> `{ relay, events: Event[] }`. `boot`: an id the companion makes at start. `relay`: an id this relay makes at start. `ack`: the highest `seq` received
+  - `POST /companion/poll` body `{ boot, poll, ack, version }` -> `{ relay, events: Event[] }`. `boot`: an id the companion makes at start. `poll`: an integer from 1, one higher for each poll of that `boot`; one at or below the highest seen gets 409 `{ code: "OLD_POLL" }` and changes nothing, so a poll a proxy delivers late can't undo a newer one's answer. `relay`: an id this relay makes at start. `ack`: the highest `seq` received from this `relay` (0 for a new one); run nothing from the answer of a poll that was given up
   - `Event = { seq, session, server, type: "open", client } | { seq, session, server, type: "message", message } | { seq, session, server, type: "close" }`
   - `POST /companion/messages` body `{ boot, batch, items: ({ session, server, message } | { session, server, closed: true })[] }` -> `{ ok: true }`; a `batch` already seen from this `boot` is answered the same and ignored
 
