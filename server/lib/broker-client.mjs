@@ -425,7 +425,7 @@ function makeRemoteClient({ port, host, authToken, sessionId, brokerId, httpServ
   let joined = null;             // { target } from studio join
   let leases = [];               // [{ path, note, studio }] from studio lease
   // Cloud sessions only: what decides their automatic join (registry joinOnlyStudio).
-  let place = null;              // place id of the studio it works in, or worked in last; null = none yet
+  let place = null;              // place id of the studio it works in, or worked in last; null = none yet, 0 = unsaved or unknown
   let panelOut = false;          // the user disconnected it in a Studio panel
   let epoch = 0;                 // bumped by each local change: an older heartbeat answer doesn't overwrite it
   let pending = null;            // the replay still to finish (its studio may not be back yet)
@@ -444,6 +444,9 @@ function makeRemoteClient({ port, host, authToken, sessionId, brokerId, httpServ
   };
   const wasShared = (id) => !!(id && seenStudios.get(id)?.shared);
   const studioName = (id) => seenStudios.get(id)?.label || id;
+  // It has a role, but maybe no place_id yet (an older broker never sends one):
+  // 0 keeps it from joining another game by itself on the next broker.
+  const hadRole = () => { if (cloud && place === null) place = 0; };
   const myStudio = () => owned || (joined && joined.target) || null;
   const notices = [];
   const pushNotices = (list) => {
@@ -490,6 +493,7 @@ function makeRemoteClient({ port, host, authToken, sessionId, brokerId, httpServ
     const dropped = !restarted && !!registeredBrokerId && r.json.created === true && !!(owned || joined || leases.length || pending);
     if (restarted || dropped) startReplay(restarted ? "restarted" : "dropped", r.json.paired_studio_id || null);
     else if (r.json.paired_studio_id) owned = r.json.paired_studio_id;
+    if (r.json.paired_studio_id) hadRole();
     registeredBrokerId = currentBrokerId;
     return r.json;
   }
@@ -684,6 +688,7 @@ function makeRemoteClient({ port, host, authToken, sessionId, brokerId, httpServ
   function mirror(j) {
     if ("paired_studio_id" in j) owned = j.paired_studio_id || null;
     if ("joined_studio_id" in j) joined = j.joined_studio_id ? { target: j.joined_studio_id } : null;
+    if (cloud && myStudio() && !("place_id" in j)) place = 0; // an older broker: the place is unknown, not the last one known
     // Only live leases (K1): a lapsed one no longer blocks anyone and is not replayed.
     if (Array.isArray(j.my_leases)) leases = j.my_leases.filter((l) => l.live !== false).map((l) => ({ path: l.path, note: l.note, studio: l.studio_id || null }));
     if (typeof j.shared === "boolean") noteStudio(myStudio(), null, j.shared);
@@ -776,7 +781,11 @@ function makeRemoteClient({ port, host, authToken, sessionId, brokerId, httpServ
     return r.json;
   }
   // A cloud session got a studio: mirror it and its place now, not at the next beat.
-  const learnPlace = async () => { if (cloud) await heartbeat().catch(() => {}); };
+  const learnPlace = async () => {
+    if (!cloud) return;
+    hadRole();
+    await heartbeat().catch(() => {});
+  };
 
   async function sessionStatus() {
     const r = await call(() => ({
@@ -869,6 +878,7 @@ function makeRemoteClient({ port, host, authToken, sessionId, brokerId, httpServ
         leases = leases.filter((l) => !(l.path === path && l.studio === studio));
         leases.push({ path, note, studio });
       }
+      if (!myStudio()) await learnPlace(); // only a session with a role gets a lease
     }
     return r;
   };
@@ -887,6 +897,7 @@ function makeRemoteClient({ port, host, authToken, sessionId, brokerId, httpServ
     const q = target ? `?target=${encodeURIComponent(target)}` : "";
     const r = await call(() => ({ path: `/session/who${q}`, headers: baseHeaders() })).catch(() => ({ json: null }));
     if (r.json) noteStudio(r.json.studio_id, r.json.label, r.json.shared);
+    if (!target && r.json?.studio_id && !myStudio()) await learnPlace();
     return r.json == null ? { error: "broker connection lost", code: "NO_BROKER" } : r.json;
   };
   // Notices buffered from heartbeats and replays; the caller shows them once.

@@ -411,9 +411,11 @@ test("a second holdBroker.stop waits for the first", async () => {
 // ── a broker restart ──
 // A cloud front end on a real broker; restart() ends that broker and starts an
 // empty one on the same port, as when the session hosting it exits.
-async function cloudFrontEnd() {
+// olderBroker: the first broker's heartbeats carry no place_id.
+async function cloudFrontEnd({ olderBroker = false } = {}) {
   const port = await freePort();
   const ctx = { port, broker: await plainBroker(port) };
+  if (olderBroker) ctx.broker.registry.placeOf = () => undefined;
   process.env.ROBLOX_MCP_SESSION_KIND = "cloud";
   try { ctx.fe = await ensureBroker({ port, sessionId: C }); } finally { delete process.env.ROBLOX_MCP_SESSION_KIND; }
   ctx.studio = (studioId, placeId) => ctx.broker.registry.upsertStudio({ studioId, placeId, label: `Game ${studioId}`, connId: 1 });
@@ -499,3 +501,76 @@ for (const learns of ["heartbeat", "refused call"]) {
     } finally { await ctx.end(); }
   });
 }
+
+for (const [how, work] of [
+  ["its first call", (fe) => fe.resolveSessionTarget()],
+  ["studio join", (fe) => fe.joinStudio(S1)],
+  ["studio attach", (fe) => fe.attachStudio(S1)],
+  ["studio who", (fe) => fe.who()],
+  ["studio lease", (fe) => fe.leasePaths(["Workspace.Map"], "map")],
+]) {
+  test(`an older broker never told it its place (${how}): after a restart it joins no other game`, async (t) => {
+    const ctx = await cloudFrontEnd({ olderBroker: true });
+    try {
+      ctx.studio(S1, 77);
+      assert.equal((await work(ctx.fe)).error, undefined);
+      assert.equal(ctx.role(S1), "owner");
+      await ctx.restart();
+      ctx.studio(S2, 88);
+      const waiting = await ctx.fe.resolveSessionTarget();
+      assert.equal(waiting.error, "NO_TARGET");
+      assert.match(waiting.hint, /just restarted/);
+
+      const real = Date.now;
+      t.mock.method(Date, "now", () => real() + 61_000);
+      ctx.studio(S2, 88);
+      await ctx.fe.heartbeat(); // the replay gives up
+      const after = await ctx.fe.resolveSessionTarget();
+      assert.equal(after.error, "NO_TARGET");
+      assert.doesNotMatch(after.hint, /just restarted/);
+      assert.equal(ctx.role(S2), null);
+    } finally { await ctx.end(); }
+  });
+}
+
+test("the Studio closed before an older broker went away: it still joins no other game", async () => {
+  const ctx = await cloudFrontEnd({ olderBroker: true });
+  try {
+    ctx.studio(S1, 77);
+    await ctx.fe.resolveSessionTarget();
+    ctx.broker.registry.tick(Date.now() + DEFAULT_THRESHOLDS.STUDIO_DROP_MS + 1, {});
+    ctx.broker.registry.touchSession(C);
+    await ctx.fe.heartbeat(); // no role any more, so nothing to replay
+    await ctx.restart();
+    ctx.studio(S2, 88);
+    assert.equal((await ctx.fe.resolveSessionTarget()).error, "NO_TARGET");
+  } finally { await ctx.end(); }
+});
+
+test("a cloud session that never had a Studio joins the only one after a broker restart", async () => {
+  const ctx = await cloudFrontEnd({ olderBroker: true });
+  try {
+    assert.equal((await ctx.fe.resolveSessionTarget()).error, "NO_TARGET");
+    await ctx.fe.heartbeat();
+    await ctx.restart();
+    ctx.studio(S2, 88);
+    assert.equal((await ctx.fe.resolveSessionTarget()).studioId, S2);
+  } finally { await ctx.end(); }
+});
+
+test("a place known from a current broker doesn't outlive work in another Studio through an older one", async () => {
+  const ctx = await cloudFrontEnd();
+  try {
+    ctx.studio(S1, 77);
+    await ctx.fe.joinStudio(S1);
+    await ctx.restart();
+    ctx.broker.registry.placeOf = () => undefined;
+    ctx.studio(S2, 88);
+    await ctx.fe.joinStudio(S2);
+    await ctx.fe.heartbeat();
+    await ctx.fe.detachStudio(); // nothing to replay: only the place decides
+    await ctx.restart();
+    ctx.studio(S1, 77);
+    assert.equal((await ctx.fe.resolveSessionTarget()).error, "NO_TARGET");
+  } finally { await ctx.end(); }
+});
