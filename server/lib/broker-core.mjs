@@ -231,12 +231,24 @@ export function createBrokerCore({
     if (p === "/health") return false;
     return (
       p.startsWith("/studio/") ||
+      p.startsWith("/companion/") ||
       p.startsWith("/session/") ||
       p.startsWith("/fe/") ||
       p === "/poll" ||
       p.startsWith("/result/")
     );
   }
+
+  // ── companion mailbox: its last report, and the panel's requests waiting for it ──
+  const COMPANION_STATES = new Set(["unpaired", "pairing", "connecting", "connected", "revoked", "offline"]);
+  const COMPANION_ACTIONS = new Set(["pair", "cancel", "unpair"]);
+  const COMPANION_FRESH_MS = 10_000;
+  const COMPANION_MAX_REQUESTS = 10;
+  const COMPANION_TEXT_MAX = 300;
+  let companionReport = null;
+  let companionSeenAt = 0;
+  let companionRequests = [];
+  const companionRunning = () => companionReport !== null && now() - companionSeenAt < COMPANION_FRESH_MS;
 
   // ── long-poll parking built from Task 1's parkWaiter + a manual timer ──
   // (Task 1's createCommandQueue exposes parkWaiter, not a high-level park().)
@@ -915,6 +927,35 @@ export function createBrokerCore({
         if (b.session_id === null) return sendJson(res, 200, registry.unpairStudio(studioId, now()));
         if (b.leave === true) return sendJson(res, 200, registry.unpairStudio(studioId, now(), String(b.session_id)));
         sendJson(res, 200, registry.pairStudioToSession(studioId, b.session_id, now()));
+      });
+    }
+    if (req.method === "POST" && p === "/companion/report") {
+      return readJson(req, res, (b) => {
+        if (!b || !COMPANION_STATES.has(b.state)) return sendJson(res, 400, { error: "bad state", code: "BAD_REQUEST" });
+        const r = { state: b.state };
+        for (const k of ["version", "server", "device", "code", "pair_url", "message"]) {
+          if (typeof b[k] === "string") r[k] = b[k].slice(0, COMPANION_TEXT_MAX);
+        }
+        if (typeof b.expires_at === "number") r.expires_at = b.expires_at;
+        companionReport = r;
+        companionSeenAt = now();
+        const requests = companionRequests;
+        companionRequests = [];
+        sendJson(res, 200, { ok: true, requests });
+      });
+    }
+    if (req.method === "GET" && p === "/studio/companion") {
+      return sendJson(res, 200, companionRunning() ? { ok: true, running: true, ...companionReport } : { ok: true, running: false });
+    }
+    if (req.method === "POST" && p === "/studio/companion") {
+      return readJson(req, res, (b) => {
+        if (!b || !COMPANION_ACTIONS.has(b.action)) return sendJson(res, 400, { error: "bad action", code: "BAD_REQUEST" });
+        if (!companionRunning()) return sendJson(res, 409, { error: "the companion is not running", code: "COMPANION_NOT_RUNNING" });
+        const r = { action: b.action };
+        if (typeof b.server === "string") r.server = b.server.slice(0, COMPANION_TEXT_MAX);
+        companionRequests.push(r);
+        if (companionRequests.length > COMPANION_MAX_REQUESTS) companionRequests.shift();
+        sendJson(res, 200, { ok: true });
       });
     }
 
