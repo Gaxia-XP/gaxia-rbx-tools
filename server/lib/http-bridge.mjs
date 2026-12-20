@@ -49,7 +49,7 @@ export function tokenGuarded(pathname) {
  * still bounds that read.
  */
 export function readBody(req, res, onComplete, { maxBodyBytes, bodyTimeoutMs }) {
-  let body = "";
+  let chunks = []; // decoded once, at the end: a chunk can stop in the middle of a UTF-8 character
   let bytes = 0;
   let done = false;
   const tooLarge = () => bytes > maxBodyBytes;
@@ -68,12 +68,12 @@ export function readBody(req, res, onComplete, { maxBodyBytes, bodyTimeoutMs }) 
     if (done) return;
     bytes += c.length;
     if (tooLarge()) {
-      body = "";
+      chunks = [];
       return;
     }
-    body += c;
+    chunks.push(c);
   });
-  req.on("end", () => finish(() => (tooLarge() ? reply413() : onComplete(body))));
+  req.on("end", () => finish(() => (tooLarge() ? reply413() : onComplete(Buffer.concat(chunks).toString("utf8")))));
   req.on("error", () => finish(() => { try { req.destroy(); } catch {} }));
 }
 
