@@ -3,7 +3,7 @@
 [![CI](https://github.com/Gaxia-XP/gaxia-rbx-tools/actions/workflows/ci.yml/badge.svg)](https://github.com/Gaxia-XP/gaxia-rbx-tools/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![MCP tools](https://img.shields.io/badge/MCP%20tools-17%20%2B%207%20Blender-8A2BE2)
-![Version](https://img.shields.io/badge/version-8.4.0-green)
+![Version](https://img.shields.io/badge/version-8.4.1-green)
 
 **An MCP server + Roblox Studio plugin that lets AI agents design, build, script, animate, playtest, and visually verify Roblox games.**
 
@@ -114,8 +114,8 @@ Other MCP clients:
 Open Studio. The plugin connects automatically, and the Output window should show:
 
 ```
-[Gaxia RBX Tools] Plugin v8.4.0 started - polling http://127.0.0.1:8765
-[Gaxia RBX Tools] Connected to http://127.0.0.1:8765
+[Gaxia RBX Tools] Plugin v8.4.1 started - polling http://localhost:8765
+[Gaxia RBX Tools] Connected to http://localhost:8765
 ```
 
 The **Gaxia RBX Tools** toolbar button opens the plugin's panel: connection status with Pause/Resume, the AI sessions that can drive this window, and recent commands. The panel shows in Edit mode only: a playtest hides it, and it comes back when you stop.
