@@ -937,6 +937,7 @@ export function createBrokerCore({
           if (typeof b[k] === "string") r[k] = b[k].slice(0, COMPANION_TEXT_MAX);
         }
         if (typeof b.expires_at === "number") r.expires_at = b.expires_at;
+        if (!companionRunning()) companionRequests = []; // queued for a companion that has since gone quiet
         companionReport = r;
         companionSeenAt = now();
         const requests = companionRequests;

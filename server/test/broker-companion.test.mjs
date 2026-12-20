@@ -141,3 +141,29 @@ test("waiting requests are capped at 10, oldest dropped, server cut to 300", asy
     assert.deepEqual(next, [{ action: "cancel" }]);
   } finally { close(); }
 });
+
+test("a request queued for a companion that then went quiet is dropped, not handed to a later report", async () => {
+  const { port, clock, close } = await startCore({ authToken: "t" });
+  try {
+    await report(port, { state: "connected", version: "1" });
+    await ask(port, { action: "unpair" });
+    clock.adv(10_000);
+    assert.deepEqual(j((await report(port, { state: "unpaired", version: "1" })).body).requests, []);
+    // within the fresh window it is still delivered
+    await ask(port, { action: "pair" });
+    clock.adv(9_999);
+    assert.deepEqual(j((await report(port, { state: "unpaired", version: "1" })).body).requests, [{ action: "pair" }]);
+  } finally { close(); }
+});
+
+test("a body that is not an object is a 400 on both POST routes and the broker keeps answering", async () => {
+  const { port, close } = await startCore({ authToken: "t" });
+  try {
+    await report(port, { state: "unpaired", version: "1" });
+    for (const body of ["null", "[]", "5", '"x"']) {
+      assert.equal((await req(port, { method: "POST", path: "/companion/report", headers: AUTH, body })).status, 400, `report ${body}`);
+      assert.equal((await req(port, { method: "POST", path: "/studio/companion", headers: AUTH, body })).status, 400, `studio ${body}`);
+    }
+    assert.equal(j((await status(port)).body).running, true);
+  } finally { close(); }
+});
