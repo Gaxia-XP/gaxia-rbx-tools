@@ -192,6 +192,8 @@ Every write is one undo step, except `asset insert`: two (the insert, then the v
 
 ## 11. Meshes (`mesh`)
 
+For a static Blender preview with baked corner colors use [the vertex package route](../mesh-modeling/references/vertex-preview.md). It supplies `P`, `F`, `C` and `UV` together in a run op. Check `mesh info` and actual screenshots before reporting success. Check paired place and Edit mode before writes, keep prior versions and restore any temporary camera settings. Upload requires separate authorization.
+
 `mesh create` makes one MeshPart from a primitive `shape` (or converts `from` a Part, MeshPart, or Model), then runs `ops` in order; `mesh edit path=… ops=[…]` continues on it later. Each call is one undo step, and a failing op stops the call with nothing changed.
 
 - **Op parameters.** Most ops also take `where` (below).

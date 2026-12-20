@@ -1,6 +1,15 @@
-# Gaxia RBX Tools (v8.3.1)
+# Gaxia RBX Tools (v8.4.0)
 
 🇬🇧 [English README](README.md)
+
+### v8.4.0 — ตรวจโมเดลเทียบเรฟใน Blender และ Roblox Studio
+
+- เพิ่ม `roblox-visual-reviewer` ให้ตรวจภาพรวม สัดส่วน รูปทรง สีและแสง พื้นผิว และรายละเอียดจากภาพเรนเดอร์ Blender และภาพจริงใน Studio พร้อมจัดลำดับจุดที่ควรแก้และตรวจว่ารุ่นใหม่ยังรักษาจุดที่ผู้ใช้ชอบไว้ (#204)
+- เพิ่ม 4 สกิล ได้แก่ `reference-design` สำหรับเตรียมภาพต้นแบบหลายมุม `reference-matching` สำหรับเทียบภาพ `model-baking` สำหรับเบกแสงและสีลงเมช และ `roblox-creatures` สำหรับงานสัตว์และตัวอย่างการปั้น
+- Orchestrator แยกผู้ตรวจกับผู้สร้าง ตรวจซ้ำหลังนำเข้า Studio และจำกัดการแก้อัตโนมัติที่ได้รับอนุญาตไว้รวม 3 รอบต่อชุดงาน คำขอให้ตรวจอย่างเดียวจะจบที่รายงาน
+- เพิ่มเครื่องมือเทียบภาพแบบออฟไลน์ ตรวจข้อมูลเมช และเตรียมพรีวิวสีใน Studio โหมด Edit
+
+คำสั่งเชื่อมต่อ Studio และ Blender ยังคงเดิม
 
 ### v8.3.1 — คลิกใน Playtest ด้วย VirtualInput ไม่ยึดเมาส์ของผู้ใช้
 
@@ -493,6 +502,7 @@ You → Orchestrator (Claude Code) → ตกลงดีไซน์กับ�
 | `roblox-animator` | rig + animation + script sync เสียง/VFX | timing/easing ตามหลักแอนิเมชัน, marker ทุกจังหวะ |
 | `roblox-fx` | เสียง, เพลง, VFX | cue sheet, ตรวจ sound id, งบ particle |
 | `roblox-tester` | Playtest ด้วย input จริง | ไม่มี tool เขียน — บังคับให้ทดสอบจริง |
+| [`roblox-visual-reviewer`](agents/roblox-visual-reviewer.md) | ตรวจความเหมือนกับเรฟแยกจากผู้สร้าง | เทียบภาพเรนเดอร์ Blender และภาพจริงใน Studio ตรวจจุดที่ถอยจากรุ่นก่อน แล้วจัดลำดับสิ่งที่ควรแก้ |
 | `blender-builder` | โมเดลใน Blender (low-poly, voxel, organic, skinned) | ทำตาม reference, เช็กความพร้อม, import เข้า Studio |
 
 ## เครื่องมือ (18 + Blender 7)
@@ -559,7 +569,7 @@ gaxia-rbx-tools/
 │   └── GaxiaRbxTools.lua      ← Roblox Studio plugin
 ├── blender/                   ← Blender MCP server + add-on
 ├── hooks/                     ← agent board: กระดานกลางให้หลาย session ใน repo เดียวกันจองงานและฝากข้อความ แทนการปลุกกันด้วย SendMessage
-├── agents/                    ← 8 subagents
+├── agents/                    ← 10 subagents
 └── skills/                    ← orchestrator, studio-tools, ui-design, modeling, mesh-modeling, animation, audio-vfx, building, scripting, asset-vetting, blender-modeling, roblox-dev, setup
 ```
 

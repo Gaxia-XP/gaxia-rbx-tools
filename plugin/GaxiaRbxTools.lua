@@ -39,7 +39,7 @@ end)
 
 -- Must match the MCP server's version (server/server.mjs SERVER_VERSION); the
 -- server's studio status reports a mismatch as "plugin outdated".
-local PLUGIN_VERSION = "8.3.1"
+local PLUGIN_VERSION = "8.4.0"
 
 -- localhost, not 127.0.0.1: Studio 0.751 refuses plugin requests to 127.0.0.1
 -- ("Request to private/reserved IP addresses is not allowed"), localhost still works.

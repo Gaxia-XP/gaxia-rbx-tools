@@ -25,11 +25,14 @@ Preloaded: `blender-modeling` (tool facts, `blender_python` rules, the export �
 
 ## Workflow
 
+Respect the requested endpoint. For render-only or file-only tasks stop there. For a vertex-painted preview, read [model-baking](../skills/model-baking/SKILL.md) and hand the saved scene and collection to the main session before palette conversion, joining or import. For a standard import confirm the brief authorizes any upload before calling `asset import`.
+
 1. `blender_scene status` must show `addonConnected: true`. Otherwise stop and report.
 2. **Reference.** Open the approved reference from the brief (`design show`) and load it into Blender (`blender_view reference image=<file> view=front height=<studs>`; add a `left` view if you have one). No approved reference → return 2–3 options (`design fetch`/`generate`/`sketch`) instead of modeling.
 3. **Block out** at stud scale with `blender_model primitive` (exact `size`) and `blender_scene transform`. Compare the silhouette: `blender_view render view=front ortho=true`.
 4. **Detail** in the brief's style: modifiers, booleans, `lowpoly` + `shade`, or `voxels` for voxel models. Stay inside the triangle budget.
 5. **Color**: `blender_material set` per face region with the palette's hex colors, then `blender_material palette` so it imports as one MeshPart (or `texture` for painted textures). Look again: `blender_view render view=iso`.
+   - At an independent review checkpoint, return the whole model and a second matching view from this revision, with camera and render settings. Stop here until the orchestrator resumes the job.
 6. **Prepare**: `blender_scene apply_transform`, `join` the pieces of one asset, `origin to=bottom`, then `blender_export check` until `ready`.
 7. **Export**: `blender_export export format=glb` (fbx with `animation: true` for skinned, animated meshes, which the user imports with Studio's 3D Importer).
 8. **Import**: `asset import file=<path> name=<name>` (and `parent` if the brief gives one).
