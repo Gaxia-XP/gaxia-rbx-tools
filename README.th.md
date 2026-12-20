@@ -1,6 +1,12 @@
-# Gaxia RBX Tools (v8.4.0)
+# Gaxia RBX Tools (v8.4.1)
 
 🇬🇧 [English README](README.md)
+
+### v8.4.1 — แก้ Studio ต่อ server ในเครื่องไม่ติด
+
+- **Studio plugin:** ต่อ server ในเครื่องผ่าน `localhost` แทน `127.0.0.1` เพราะ Roblox Studio รุ่นปัจจุบันปฏิเสธคำขอไปที่ IP ภายใน (`Request to private/reserved IP addresses is not allowed`) ทำให้ panel ขึ้น OFFLINE และ `studio list` ว่าง (#201)
+
+หลังอัปเดตให้รัน `/gaxia-rbx-tools:setup` (หรือ `.\sync-plugin.ps1`) แล้ว reload plugin ใน Studio คำสั่งเชื่อมต่อยังคงเดิม
 
 ### v8.4.0 — ตรวจโมเดลเทียบเรฟใน Blender และ Roblox Studio
 
