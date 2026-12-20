@@ -63,6 +63,8 @@ Conventions: **1 Blender unit = 1 stud**, Z up, a model's front faces −Y (Blen
 
 ## Roblox handoff
 
+For a static vertex-painted preview follow [model-baking](../model-baking/SKILL.md) before joining meshes, converting to a palette or exporting. Preserve separate origins, applied topology, loop order, corner normals and POINT Paint. Give the main session the saved scene, collection and intended lighting. Its offline scripts run outside `blender_python`. Keep the base asset editable. Skip import for a bake-only or file-only request.
+
 `asset import` has two routes:
 - **Open Cloud** (`ROBLOX_OPEN_CLOUD_API_KEY` + `ROBLOX_OPEN_CLOUD_CREATOR_ID` set): uploads the file and inserts the asset with its materials and textures.
 - **EditableMesh** (no keys): rebuilds the first mesh in Studio as **geometry only** (no colors, textures, UVs, rig, or animation), from raw vertex positions (so apply transforms first), max 20k triangles / 60k vertices.
