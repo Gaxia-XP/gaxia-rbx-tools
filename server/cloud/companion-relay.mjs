@@ -5,11 +5,13 @@
  * server on the PC; the companion long-polls POST /companion/poll for the events
  * of all its channels and posts what its servers say to POST /companion/messages,
  * with its device token in x-mcp-token. Everything is in memory.
+ *   poll      { boot, poll, ack, version } -> { relay, events }
+ *   messages  { boot, batch, items } -> { ok: true }
  *
  * At most once. An event leaves the queue when it is written to a poll, whatever
  * happens to that response, and no message is written again. A request waits for
  * its answer and gets exactly one, the child's or a JSON-RPC error:
- *   queued  -> COMPANION_OFFLINE  nobody polls (on send, and when polling stops), or the queue is full
+ *   queued  -> COMPANION_OFFLINE  nobody polls (on send, and when polling stops), or too much waits
  *           -> NOT_DELIVERED      its channel closed first
  *   written -> NOT_DELIVERED      the first poll after it acks less: nothing ran
  *           -> OUTCOME_UNKNOWN    another boot polls, polling stops, or the channel closes
@@ -22,9 +24,13 @@
  * two ends can't disagree for good.
  *
  * What this needs from the companion:
- *   - one poll at a time; it runs nothing from the answer of a poll it gave up on,
- *     since the next poll's lower ack has told the caller that nothing ran
- *   - `ack` never goes down, except to start again at 0 when `relay` changes
+ *   - `poll` is 1 for a boot's first poll and one higher for each next one. A number
+ *     not above the highest seen gets 409 OLD_POLL and changes nothing, so a poll that
+ *     a proxy delivers late can't undo a newer one
+ *   - it runs nothing from the answer of a poll it gave up on, since the next poll's
+ *     lower ack has told the caller that nothing ran
+ *   - `ack` is the highest `seq` received from this `relay`, 0 for a new one. Only a
+ *     seq its last poll was sent moves it; any other value is no news
  *   - a "close" for a session it doesn't have is ignored, and after a "close" it
  *     posts nothing more from that child: a new channel may have the same name
  */
@@ -37,22 +43,26 @@ import { sendJson } from "./relay.mjs";
 export const MAX_CHANNELS = 32;
 export const MAX_QUEUED_EVENTS = 500;
 export const MAX_QUEUED_BYTES = 8 * 1024 * 1024;
+export const MAX_WAITING = 200; // requests without an answer, per channel
 const MAX_BATCHES = 1000; // batch ids remembered; the companion keeps at most 100 waiting
 const MAX_OLD_BOOTS = 20;
 
 const BODY_TIMEOUT_MS = 30_000;
 const TOKEN_CACHE_MS = 60_000;
-const LINK_KEEP_MS = 10 * 60_000;
+// By then the companion has ended its idle children itself: an untold "close" doesn't matter.
+export const LINK_KEEP_MS = 30 * 60_000;
 
 const ERROR_TEXT = {
   COMPANION_OFFLINE: "the companion on the PC is not connected; nothing ran",
+  TOO_MUCH_WAITING: "too many messages are waiting for the companion on the PC; this one was not sent and nothing ran",
   NOT_DELIVERED: "the message did not reach the PC; nothing ran",
   OUTCOME_UNKNOWN: "the PC went away after it got the message; it may have run",
 };
 
 const isObject = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
 const isName = (v) => typeof v === "string" && v.length > 0 && v.length <= 128;
-const isPollBody = (b) => isObject(b) && isName(b.boot) && Number.isSafeInteger(b.ack) && b.ack >= 0 && isName(b.version);
+const isPollBody = (b) => isObject(b) && isName(b.boot) && Number.isSafeInteger(b.poll) && b.poll >= 1 &&
+  Number.isSafeInteger(b.ack) && b.ack >= 0 && isName(b.version);
 const isItem = (i) => isObject(i) && isName(i.session) && isName(i.server) && (i.closed === true || isObject(i.message));
 const isMessagesBody = (b) => isObject(b) && isName(b.boot) && (isName(b.batch) || Number.isSafeInteger(b.batch)) &&
   Array.isArray(b.items) && b.items.every(isItem);
@@ -77,7 +87,9 @@ export function createCompanionRelay({
   const links = new Map(); // device id -> link
   const tokenCache = new Map(); // token hash -> { device, at }
   let forgets = 0; // counts forgetDevice calls
-  let seq = 0; // one counter for all devices, so a link made again never reuses a number
+  // One counter for all devices, above every seq of a relay before this one: an ack left
+  // from that one can't pass for an ack of this one.
+  let seq = Date.now() * 1000;
   let closed = false;
 
   // ── devices ──
@@ -123,7 +135,7 @@ export function createCompanionRelay({
     let link = links.get(deviceId);
     if (!link) {
       link = {
-        deviceId, boot: null, oldBoots: new Set(), batches: new Set(), version: null,
+        deviceId, boot: null, polls: 0, oldBoots: new Set(), batches: new Set(), version: null,
         channels: new Map(), // `${session}/${server}` -> channel
         queue: createCommandQueue(), // of { type, channel, body, size, request? }
         written: [], // what the last poll got: { seq, type, channel, request }
@@ -185,10 +197,14 @@ export function createCompanionRelay({
     try { ch.transport.onmessage?.(message); } catch (e) { report(ch, e); }
   }
 
+  function hearError(ch, id, code, text = ERROR_TEXT[code]) {
+    hear(ch, { jsonrpc: "2.0", id, error: { code: -32000, message: text, data: { code } } });
+  }
+
   function fail(ch, request, code) {
     if (ch.waiting.get(request.id) !== request) return; // answered already
     ch.waiting.delete(request.id);
-    hear(ch, { jsonrpc: "2.0", id: request.id, error: { code: -32000, message: ERROR_TEXT[code], data: { code } } });
+    hearError(ch, request.id, code);
   }
 
   const closeEntry = (ch) => ({ type: "close", channel: ch, body: {}, size: 0 });
@@ -208,22 +224,27 @@ export function createCompanionRelay({
   function send(ch, message) {
     if (!ch.started || ch.closed) throw new Error(`the channel is ${ch.closed ? "closed" : "not started"}`);
     const { link } = ch;
-    const size = Buffer.byteLength(JSON.stringify(message));
-    const { pending } = link.queue;
-    const full = pending.length >= MAX_QUEUED_EVENTS || pending.reduce((sum, entry) => sum + entry.size, size) > MAX_QUEUED_BYTES;
-    const entry = { type: "message", channel: ch, body: { message }, size };
-    if (message.method !== undefined && message.id !== undefined) {
-      entry.request = { id: message.id, written: false };
-      ch.waiting.set(message.id, entry.request);
-      if (full || !isOnline(link)) return fail(ch, entry.request, "COMPANION_OFFLINE");
-    } else if (full) {
-      throw Object.assign(new Error(ERROR_TEXT.COMPANION_OFFLINE), { code: "COMPANION_OFFLINE" });
-    }
     if (message.method === "notifications/cancelled") {
       // The caller gave up: no answer is due any more, and one still queued must not run later.
       const request = ch.waiting.get(message.params?.requestId);
       if (request) ch.waiting.delete(request.id);
       if (request && !request.written) return unqueue(link, (queued) => queued.request === request);
+    }
+    const isRequest = message.method !== undefined && message.id !== undefined;
+    const size = Buffer.byteLength(JSON.stringify(message));
+    const { pending } = link.queue;
+    const full = pending.length >= MAX_QUEUED_EVENTS || pending.reduce((sum, entry) => sum + entry.size, size) > MAX_QUEUED_BYTES ||
+      (isRequest && ch.waiting.size >= MAX_WAITING);
+    if (full || (isRequest && !isOnline(link))) {
+      const code = "COMPANION_OFFLINE";
+      const text = isOnline(link) ? ERROR_TEXT.TOO_MUCH_WAITING : ERROR_TEXT[code];
+      if (isRequest) return hearError(ch, message.id, code, text);
+      throw Object.assign(new Error(text), { code });
+    }
+    const entry = { type: "message", channel: ch, body: { message }, size };
+    if (isRequest) {
+      entry.request = { id: message.id, written: false };
+      ch.waiting.set(message.id, entry.request);
     }
     link.queue.deliverOrQueue(entry);
   }
@@ -302,9 +323,9 @@ export function createCompanionRelay({
   }
 
   function settleWritten(link, ack) {
-    const lost = link.written.filter((event) => event.seq > ack);
+    if (link.written.some((event) => event.seq === ack)) link.acked = ack;
+    const lost = link.written.filter((event) => event.seq > link.acked);
     link.written = [];
-    link.acked = ack;
     // Requests first: one lost together with its channel's "open" never ran.
     for (const { channel, request } of lost) if (request) fail(channel, request, "NOT_DELIVERED");
     for (const { type, channel } of lost) {
@@ -316,17 +337,16 @@ export function createCompanionRelay({
   function poll(device, body, res) {
     if (res.destroyed) return; // given up while its body was read
     const link = linkFor(device.id);
-    // An ack above every seq is from the relay before this one: it tells nothing.
-    const ack = body.ack > seq ? link.acked : body.ack;
-    if (link.oldBoots.has(body.boot) || (body.boot === link.boot && ack < link.acked)) {
-      return sendJson(res, 409, { error: "a newer poll took this one's place" });
+    if (link.oldBoots.has(body.boot) || (body.boot === link.boot && body.poll <= link.polls)) {
+      return sendJson(res, 409, { error: "a newer poll took this one's place", code: "OLD_POLL" });
     }
     if (link.parked) link.parked(200, { relay: relayId, events: [] });
     if (!isOnline(link)) wentQuiet(link); // its timer may be late
     link.version = body.version;
     polled(link);
-    if (body.boot === link.boot) settleWritten(link, ack);
+    if (body.boot === link.boot) settleWritten(link, body.ack);
     else changeBoot(link, body.boot);
+    link.polls = body.poll;
     const entries = link.queue.pending.splice(0);
     if (entries.length > 0) write(link, res, entries);
     else park(link, res);
@@ -357,6 +377,7 @@ export function createCompanionRelay({
   }
 
   return {
+    links,
     /** The companion's routes. Returns false when `path` isn't one. */
     async handle(req, res, path) {
       const routes = { "/companion/poll": [isPollBody, poll], "/companion/messages": [isMessagesBody, messages] };
@@ -366,10 +387,12 @@ export function createCompanionRelay({
         req.resume();
         return true;
       }
-      req.setEncoding("utf8"); // readBody joins chunks as text: a character may be split between two
-      readBody(req, res, async (text) => {
+      // readBody joins chunks as text, and a character may be split between two. One
+      // character per byte keeps them whole, and its cap counts bytes.
+      req.setEncoding("latin1");
+      readBody(req, res, async (bytes) => {
         let body;
-        try { body = JSON.parse(text); } catch {}
+        try { body = JSON.parse(Buffer.from(bytes, "latin1").toString("utf8")); } catch {}
         if (!isValid(body)) return sendJson(res, 400, { error: "bad request" });
         const device = await companionFor(req, res); // again: it may have been revoked meanwhile
         if (!device) return;
@@ -396,13 +419,12 @@ export function createCompanionRelay({
       if (link) dropLink(link, 401, { error: "unauthorized: this companion was disconnected" });
     },
 
-    /** Settle what waits for companions that went quiet, and drop links nothing is left of. */
+    /** Settle what waits for companions that went quiet, and drop links long offline without a channel. */
     sweep() {
       for (const link of [...links.values()]) {
         if (isOnline(link)) continue;
         wentQuiet(link);
-        const idle = link.channels.size === 0 && link.queue.pending.length === 0 && link.written.length === 0;
-        if (idle && now() - link.lastPollAt > LINK_KEEP_MS) dropLink(link);
+        if (link.channels.size === 0 && now() - link.lastPollAt > LINK_KEEP_MS) dropLink(link);
       }
     },
 

@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { createCompanionRelay, MAX_CHANNELS, MAX_QUEUED_EVENTS } from "../cloud/companion-relay.mjs";
+import { createCompanionRelay, MAX_CHANNELS, MAX_QUEUED_EVENTS, MAX_WAITING, LINK_KEEP_MS } from "../cloud/companion-relay.mjs";
 import { randomSecret, sha256Hex } from "../cloud/crypto.mjs";
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -54,10 +54,11 @@ function companion(base, token, boot = "boot-1") {
   let batches = 0;
   const me = {
     ack: 0,
+    polls: 0,
     post,
     /** A poll whose answer arrives. */
     async poll(over = {}, init) {
-      const r = await post("/companion/poll", { boot, ack: me.ack, version: "9.0.0", ...over }, init);
+      const r = await post("/companion/poll", { boot, poll: ++me.polls, ack: me.ack, version: "9.0.0", ...over }, init);
       for (const e of r.body.events ?? []) me.ack = Math.max(me.ack, e.seq);
       return r;
     },
@@ -261,12 +262,13 @@ test("OUTCOME_UNKNOWN: another boot polls after the request was delivered", asyn
   assert.equal(fresh.seen.closes, 0);
 
   // What is left of the old boot changes nothing.
-  assert.equal((await pc.poll()).status, 409);
+  const old = await pc.poll();
+  assert.deepEqual([old.status, old.body.code], [409, "OLD_POLL"]);
   assert.equal((await pc.say([{ session: "s2", server: "roblox", closed: true }])).status, 200);
   assert.equal(fresh.seen.closes, 0);
 });
 
-test("a new boot starts its acks again, below those of the boot before", async (t) => {
+test("a new boot starts its polls and acks again, below those of the boot before", async (t) => {
   const { base, dev, pc } = await connected(t);
   await pc.poll();
   const next = companion(base, dev.token, "boot-2");
@@ -354,26 +356,75 @@ test("a poll that was given up takes no event with it", async (t) => {
   assert.deepEqual(heard, [answer(1)]);
 });
 
-test("a delayed older poll (its ack went down) settles nothing", async (t) => {
+test("a poll that arrives after a newer one is refused and reports nothing as lost", async (t) => {
   const { pc, ch, heard } = await connected(t);
-  const before = pc.ack;
+  const { ack } = pc;
+  const held = ++pc.polls; // poll A: given up, still on its way
   await ch.send(call(1));
-  await pc.poll();
-  await ch.send(call(2));
-  await pc.poll();
-  assert.equal((await pc.poll({ ack: before })).status, 409);
+  assert.deepEqual(types(await pc.poll()), [1]); // poll B, with the same ack
+  for (const poll of [held, pc.polls]) {
+    const late = await pc.poll({ poll, ack });
+    assert.deepEqual([late.status, late.body.code], [409, "OLD_POLL"]);
+  }
   await pc.poll();
   assert.deepEqual(heard, []);
-  await pc.say([item(answer(1)), item(answer(2))]);
-  assert.deepEqual(heard, [answer(1), answer(2)]);
+  await pc.say([item(answer(1))]);
+  assert.deepEqual(heard, [answer(1)]);
 });
 
-test("an ack from before the relay restarted counts as none", async (t) => {
-  const { pc, ch, heard } = await connected(t);
+test("a refused poll leaves the parked one alone and doesn't count as polling", async (t) => {
+  const { relay, dev, pc, ch } = await connected(t, { pollHoldMs: 1000, offlineMs: 400 });
+  const parked = pc.poll();
+  await sleep(50);
+  assert.equal((await pc.poll({ poll: 1 })).status, 409);
   await ch.send(call(1));
-  await pc.lostPoll();
-  await pc.poll({ ack: 1_000_000 });
+  assert.deepEqual(types(await parked), [1]);
+  const deadline = Date.now() + 5000;
+  while (relay.online(dev.id)) {
+    assert.ok(Date.now() < deadline, "late polls kept it online");
+    assert.equal((await pc.poll({ poll: 1 })).status, 409);
+    await sleep(20);
+  }
+});
+
+test("after a cloud restart a lost first answer is noticed, whatever other devices do", async (t) => {
+  const before = await connected(t);
+  for (let id = 1; id <= 5; id++) await before.ch.send(call(id));
+  await before.pc.poll();
+  const stale = before.pc.ack;
+
+  const { relay, base, device } = await startRelay(t);
+  const dev = device();
+  const pc = companion(base, dev.token);
+  const { ch, heard, seen } = await openChannel(relay, dev.id);
+  await ch.send({ jsonrpc: "2.0", method: "notifications/initialized" });
+  await pc.poll({ ack: stale });
+  pc.ack = stale; // that answer was lost: the companion knows nothing of this relay yet
+  const otherDev = device();
+  const other = companion(base, otherDev.token);
+  const busy = await openChannel(relay, otherDev.id);
+  for (let id = 1; id <= 10; id++) await busy.ch.send({ jsonrpc: "2.0", method: "notifications/progress" });
+  await other.poll();
+  await ch.send(call(1));
+  assert.deepEqual(types(await pc.poll()), ["close"]);
   assert.deepEqual(codes(heard), [[1, "NOT_DELIVERED"]]);
+  assert.equal(seen.closes, 1);
+  pc.ack = 0; // now it knows the new relay
+  assert.equal((await pc.poll()).status, 200);
+});
+
+test("an ack the link was never sent counts as no news, never as an error", async (t) => {
+  const { relay, base, device, pc, ch, heard } = await connected(t);
+  const otherDev = device();
+  const other = companion(base, otherDev.token);
+  await openChannel(relay, otherDev.id);
+  for (const [id, foreign] of [[1, () => 0], [2, () => other.ack], [3, () => Number.MAX_SAFE_INTEGER]]) {
+    await ch.send(call(id));
+    await pc.lostPoll();
+    await other.poll();
+    assert.equal((await pc.poll({ ack: foreign() })).status, 200);
+    assert.deepEqual(codes(heard).at(-1), [id, "NOT_DELIVERED"]);
+  }
 });
 
 test("a lost open closes the channel, and its requests never ran", async (t) => {
@@ -481,9 +532,9 @@ test("a Studio token gets 403 on both routes, a bad one 401, other paths are not
 test("malformed bodies get 400, oversized ones 413, and nothing is half done", async (t) => {
   const { pc, heard } = await connected(t, { maxBodyBytes: 2000 });
   const note = item({ jsonrpc: "2.0", method: "notifications/progress" });
-  const poll = { boot: "boot-1", ack: 0, version: "9" };
+  const poll = { boot: "boot-1", poll: 50, ack: 0, version: "9" };
   const say = { boot: "boot-1", batch: "b", items: [] };
-  for (const body of ["", "{", "null", "[]", "7", { ...poll, boot: undefined }, { ...poll, boot: {} }, { ...poll, ack: -1 }, { ...poll, ack: "1" }, { ...poll, version: 9 }]) {
+  for (const body of ["", "{", "null", "[]", "7", { ...poll, boot: undefined }, { ...poll, boot: {} }, { ...poll, poll: undefined }, { ...poll, poll: 0 }, { ...poll, poll: 1.5 }, { ...poll, poll: "2" }, { ...poll, ack: -1 }, { ...poll, ack: "1" }, { ...poll, version: 9 }]) {
     assert.equal((await pc.post("/companion/poll", body)).status, 400, JSON.stringify(body));
   }
   for (const body of ["", "null", { ...say, boot: 1 }, { ...say, batch: null }, { ...say, items: {} }, { ...say, items: [note, null] },
@@ -493,6 +544,7 @@ test("malformed bodies get 400, oversized ones 413, and nothing is half done", a
   assert.deepEqual(heard, []);
   assert.equal((await pc.post("/companion/poll", { ...poll, pad: "x".repeat(3000) })).status, 413);
   assert.equal((await pc.post("/companion/messages", { ...say, pad: "x".repeat(3000) })).status, 413);
+  assert.equal((await pc.post("/companion/messages", { ...say, pad: "ก".repeat(900) })).status, 413, "bytes, not characters");
   await pc.say([note]);
   assert.equal(heard.length, 1);
 });
@@ -561,10 +613,54 @@ test("a full queue fails the send", async (t) => {
   for (let i = 0; i < MAX_QUEUED_EVENTS; i++) await ch.send(note);
   await ch.send(call(1));
   assert.deepEqual(codes(heard), [[1, "COMPANION_OFFLINE"]]);
-  await assert.rejects(ch.send(note), (e) => e.code === "COMPANION_OFFLINE");
+  assert.doesNotMatch(heard[0].error.message, /not connected/, "it is polling");
+  await assert.rejects(ch.send(note), (e) => e.code === "COMPANION_OFFLINE" && !/not connected/.test(e.message));
   assert.equal((await pc.poll()).body.events.length, MAX_QUEUED_EVENTS);
   await ch.send(call(2));
   assert.deepEqual(types(await pc.poll()), [2]);
+});
+
+test("a queued request can be cancelled while the queue is full", async (t) => {
+  const { pc, ch, heard } = await connected(t);
+  await ch.send(call(1));
+  for (let i = 1; i < MAX_QUEUED_EVENTS; i++) await ch.send({ jsonrpc: "2.0", method: "notifications/progress" });
+  await ch.send({ jsonrpc: "2.0", method: "notifications/cancelled", params: { requestId: 1 } });
+  assert.ok(!types(await pc.poll()).includes(1));
+  assert.deepEqual(heard, []);
+});
+
+test("requests waiting for an answer are limited per channel", async (t) => {
+  const { relay, dev, pc, ch, heard } = await connected(t);
+  const other = await openChannel(relay, dev.id, "s2");
+  for (let id = 1; id <= MAX_WAITING; id++) await ch.send(call(id));
+  await pc.poll();
+  await ch.send(call("more"));
+  assert.deepEqual(codes(heard), [["more", "COMPANION_OFFLINE"]]);
+  assert.doesNotMatch(heard[0].error.message, /not connected/);
+  await other.ch.send(call(1));
+  assert.deepEqual(other.heard, []);
+  await pc.say([item(answer(1))]);
+  await ch.send(call("again"));
+  assert.deepEqual(codes(heard).slice(1), [[1, "answer"]]);
+});
+
+test("sweep drops a link without channels in the end, even with a last write never acked", async (t) => {
+  let at = 1_000_000;
+  const { relay, dev, pc, ch } = await connected(t, { now: () => at });
+  const keeps = () => relay.links.has(dev.id);
+  at += LINK_KEEP_MS + 1;
+  relay.sweep();
+  assert.ok(keeps(), "it has a channel");
+  await pc.poll();
+  await ch.close();
+  assert.deepEqual(types(await pc.lostPoll()), ["close"]);
+  at += LINK_KEEP_MS;
+  relay.sweep();
+  assert.ok(keeps(), "the companion may still come back");
+  at += 1;
+  relay.sweep();
+  assert.ok(!keeps());
+  assert.deepEqual((await pc.poll()).body.events, [], "and it may come back later still");
 });
 
 test("queued bytes are limited too", async (t) => {
