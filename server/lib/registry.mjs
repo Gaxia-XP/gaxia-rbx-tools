@@ -94,6 +94,7 @@ export function createRegistry({
         sessionId, sessionToken: null, label: uniqueLabel(cleanLabel(label, "Session"), sessionId, t), cwd, pid,
         kind, firstSeenAt: t, lastSeenAt: t, pairedStudioId: null, state: "live",
         tag: tagOf(sessionId), joinedStudioId: null, notices: [], cursor: new Map(), unleasedSeen: new Set(),
+        gonePlaceId: 0, // place of the studio it lost last (resolveTarget follows it)
       };
       sessions.set(sessionId, s);
     } else {
@@ -317,6 +318,7 @@ export function createRegistry({
     }
     if (s) { s.cursor.delete(studioId); if (reason !== "gone" && s.joinedStudioId === studioId) s.joinedStudioId = null; }
     if (reason === "gone") {
+      if (s) s.gonePlaceId = st.placeId;
       if (st.pairedSessionId === sessionId) { st.pairedSessionId = null; pairs.delete(sessionId); }
       st.members.delete(sessionId);
       if (role) notify(sessionId, "STUDIO_GONE", message || `Studio ${st.label} is gone`, t);
@@ -686,6 +688,16 @@ export function createRegistry({
     return { ok: true, detached: former !== null, former_session_id: former || null };
   }
 
+  // Nobody is at the PC to connect a cloud session: it joins the only Studio by
+  // itself. placeId: only when that Studio has this place open. null = no join.
+  function joinOnlyStudio(sessionId, t, placeId) {
+    if (!isCloud(sessionId) || requireExplicitPair) return null;
+    const live = liveStudioList(t);
+    if (live.length !== 1 || (placeId !== undefined && live[0].placeId !== placeId)) return null;
+    const j = join(sessionId, live[0].studioId, t); // PANEL_DISCONNECTED when the user took it out
+    return j.error ? j : { ok: true, studioId: j.studio_id, via: "join" };
+  }
+
   // ── resolveTarget (spec §5.4): explicit > pair > joined > auto > (cloud) join > NO_TARGET ──
   function resolveTarget(sessionId, explicitTarget, t = now()) {
     touchSession(sessionId, t);
@@ -702,7 +714,13 @@ export function createRegistry({
     }
     const sess = sessions.get(sessionId);
     // A gone studio: the 1x1 auto-pair still applies, else a typed error with the candidates.
-    const goneRetry = () => { const a = maybeAutoPair(t); return a && a.sessionId === sessionId ? { ok: true, studioId: a.studioId, via: "auto" } : null; };
+    // A cloud session also follows its place to a new studio id (every plugin reload
+    // mints one), never to another place; 0 = not saved, so it can't be told apart.
+    const goneRetry = () => {
+      const a = maybeAutoPair(t);
+      if (a && a.sessionId === sessionId) return { ok: true, studioId: a.studioId, via: "auto" };
+      return sess.gonePlaceId ? joinOnlyStudio(sessionId, t, sess.gonePlaceId) : null;
+    };
     if (sess && sess.pairedStudioId) {
       const st = studios.get(sess.pairedStudioId);
       if (st) return { ok: true, studioId: st.studioId, via: "pair", studioState: st.state };
@@ -717,14 +735,8 @@ export function createRegistry({
     }
     const auto = maybeAutoPair(t);
     if (auto && auto.sessionId === sessionId) return { ok: true, studioId: auto.studioId, via: "auto" };
-    // Nobody is at the PC to connect a cloud session: it joins the only Studio by itself.
-    if (sess?.kind === "cloud" && !requireExplicitPair) {
-      const live = liveStudioList(t);
-      if (live.length === 1) {
-        const j = join(sessionId, live[0].studioId, t); // PANEL_DISCONNECTED when the user took it out
-        return j.error ? j : { ok: true, studioId: j.studio_id, via: "join" };
-      }
-    }
+    const joined = joinOnlyStudio(sessionId, t);
+    if (joined) return joined;
     const candidates = candidateList(t);
     const owned = candidates.filter((c) => c.owner);
     return err("NO_TARGET", "no studio is paired and auto-pair is ambiguous", {

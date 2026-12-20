@@ -144,13 +144,76 @@ test("an explicit target joins nothing", () => {
   assert.equal(reg.roleIn(C, S1), null);
 });
 
-test("a session whose Studio is gone doesn't move to another by itself", () => {
-  const { reg, adv, cloud, local, studio } = setup();
-  local(); studio(); reg.maybeAutoPair();
-  cloud(); reg.resolveTarget(C);
+// ── its Studio comes back under a new id (a plugin reload mints one) ──
+// `id` works in S1, then S1 is dropped; the test adds what is open now.
+function studioGone({ place = 77, id = C, owner = false, opts } = {}) {
+  const ctx = setup(opts);
+  const { reg, adv, cloud, local, studio } = ctx;
+  const all = () => { cloud(); local(); local(L2); };
+  all();
+  studio(S1); // not saved to the cloud yet: the place id comes with a later poll
+  if (!owner) reg.join(L2, S1);
+  reg.join(id, S1);
+  assert.equal(reg.roleIn(id, S1), owner ? "owner" : "member");
+  studio(S1, { placeId: place });
   adv(DEFAULT_THRESHOLDS.STUDIO_DROP_MS + 1);
-  cloud(); local(); reg.tick(); studio(S2);
+  all();
+  reg.tick();
+  assert.equal(reg.getStudio(S1), null);
+  return ctx;
+}
+
+for (const owner of [true, false]) {
+  const role = owner ? "owned" : "joined", gone = owner ? "PAIR_TARGET_GONE" : "JOIN_TARGET_GONE";
+  test(`the Studio it ${role} is back with the same place: it returns and can write`, () => {
+    const { reg, studio } = studioGone({ owner });
+    studio(S2, { placeId: 77 });
+    assert.deepEqual(reg.resolveTarget(C), { ok: true, studioId: S2, via: "join" });
+    assert.equal(reg.roleIn(C, S2), "owner");
+    assert.equal(reg.gate(C, S2, "create_instance", { parent: "Workspace", class_name: "Part" }).ok, true);
+    assert.equal(reg.resolveTarget(C).studioId, S2);
+  });
+
+  test(`the Studio it ${role} is gone and another place is open: the error stays`, () => {
+    const { reg, studio } = studioGone({ owner });
+    studio(S2, { placeId: 78 });
+    assert.equal(reg.resolveTarget(C).error, gone);
+    assert.equal(reg.roleIn(C, S2), null);
+  });
+}
+
+test("place id 0 says nothing about which place it is: the error stays", () => {
+  const { reg, studio } = studioGone({ place: 0 });
+  studio(S2, { placeId: 0 });
   assert.equal(reg.resolveTarget(C).error, "JOIN_TARGET_GONE");
+});
+
+test("two live Studios: the error stays, also when one has the place; a play-test copy doesn't count", () => {
+  const { reg, studio } = studioGone();
+  studio(S2, { placeId: 77 }); studio("5a5a0003", { placeId: 78 });
+  assert.equal(reg.resolveTarget(C).error, "JOIN_TARGET_GONE");
+  const one = studioGone();
+  one.studio("5a5a0003", { placeId: 77, side: "play_server", parentId: S2 });
+  assert.equal(one.reg.resolveTarget(C).error, "JOIN_TARGET_GONE");
+  one.studio(S2, { placeId: 77 });
+  assert.equal(one.reg.resolveTarget(C).studioId, S2);
+});
+
+test("coming back respects the panel's Disconnect and the explicit-pair switch", () => {
+  const { reg, studio } = studioGone();
+  studio(S2, { placeId: 77 });
+  reg.unpairStudio(S2, undefined, C);
+  assert.equal(reg.resolveTarget(C).error, "PANEL_DISCONNECTED");
+  const off = studioGone({ opts: { requireExplicitPair: true } });
+  off.studio(S2, { placeId: 77 });
+  assert.equal(off.reg.resolveTarget(C).error, "JOIN_TARGET_GONE");
+});
+
+test("a local session whose Studio is back under a new id gets the error as before", () => {
+  const { reg, studio } = studioGone({ id: L });
+  studio(S2, { placeId: 77 });
+  assert.equal(reg.resolveTarget(L).error, "JOIN_TARGET_GONE");
+  assert.equal(reg.roleIn(L, S2), null);
 });
 
 test("after the user disconnects it, it stays out", () => {
