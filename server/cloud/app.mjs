@@ -236,7 +236,7 @@ export function createCloudApp({
       const again = (error) => html(res, 400, pairPage({ user, csrf: csrfFor(user.sid), code: typed, name, error }));
       if (!rl.pairForm.allow(user.id)) return html(res, 429, pairPage({ user, csrf: csrfFor(user.sid), code: typed, name, error: "ลองบ่อยเกินไป รอสักครู่แล้วลองใหม่" })), true;
       const code = normalizePairCode(typed);
-      if (!code) return again("รหัสต้องเป็นตัวอักษร 8 ตัวจากหน้าต่าง Cloud ใน Studio"), true;
+      if (!code) return again("รหัสต้องเป็นตัวอักษร 8 ตัวจากแถว Cloud ใน Studio"), true;
       if (!name) return again("ตั้งชื่อเครื่องก่อน"), true;
       const device = await store.approvePending(sha256Hex(code), user.id, name, now());
       if (!device) return again("รหัสไม่ถูกหรือหมดอายุแล้ว ขอรหัสใหม่ใน Studio"), true;

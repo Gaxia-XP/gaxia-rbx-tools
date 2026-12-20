@@ -118,7 +118,7 @@ Open Studio. The plugin connects automatically, and the Output window should sho
 [Gaxia RBX Tools] Connected to http://localhost:8765
 ```
 
-The **Gaxia RBX Tools** toolbar button opens the plugin's panel: connection status with Pause/Resume, the AI sessions that can drive this window, and recent commands. The panel shows in Edit mode only: a playtest hides it, and it comes back when you stop.
+The **Gaxia RBX Tools** island floats over the viewport and shows the connection status and the command running now. Click it to open the panel: Pause/Resume, the local server and the optional [cloud server](server/cloud/README.md) (both work at once), the AI sessions that can drive this window, and recent commands. Drag it anywhere; the toolbar button hides it or brings it back. It shows in Edit mode only: a playtest hides it, and it comes back when you stop.
 
 Then ask your agent to call the `studio` tool with `action: "status"`. It should report `"pluginConnected": true` and a plugin version matching `serverVersion`.
 
@@ -289,7 +289,7 @@ The plugin executes whatever the server sends it, including arbitrary Luau via `
 
 | Symptom | Fix |
 |---|---|
-| Tools return `"timeout"` | Call `studio status`. If `pluginConnected: false`, make sure Studio is open and Output shows `[Gaxia RBX Tools] Connected`. The **Gaxia RBX Tools** panel (toolbar button) says why when it isn't. |
+| Tools return `"timeout"` | Call `studio status`. If `pluginConnected: false`, make sure Studio is open and Output shows `[Gaxia RBX Tools] Connected`. The **Gaxia RBX Tools** panel (click the island over the viewport) says why when it isn't. |
 | `unknown command: …` or a hint that the plugin is older than the server | Reinstall the plugin (`/gaxia-rbx-tools:setup` or `.\sync-plugin.ps1`), then Plugins tab → right-click **GaxiaRbxTools** → **Reload**. |
 | Output says `Http requests are not enabled` | Turn on **Allow HTTP Requests** (Quick start step 3). |
 | MCP client shows the server failed to connect / timed out | Plugin: run `/gaxia-rbx-tools:setup` (it pre-installs dependencies), then reconnect in `/mcp`. Manual: make sure `npm install` ran in `server/`. If the repo is on a cloud-synced drive, move it to a local disk. |

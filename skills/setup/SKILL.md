@@ -45,7 +45,7 @@ Tell the user to:
 2. Reload the plugin: **Plugins** tab → right-click **GaxiaRbxTools** → **Reload**
    (or restart Studio).
 3. Check that Output shows `[Gaxia RBX Tools] Connected to http://localhost:8765`. If it doesn't, the
-   **Gaxia RBX Tools** panel (toolbar button) says why, for example a token mismatch.
+   **Gaxia RBX Tools** panel (click the island over the viewport) says why, for example a token mismatch.
 
 ## 5. Verify
 

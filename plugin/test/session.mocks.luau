@@ -9,7 +9,15 @@ local game = { PlaceId = 0, Name = "Place1", GetAttribute = function(_self: any,
 local AUTH_TOKEN = ""
 local SERVER_URL = "http://localhost:8765"
 local POLL_INTERVAL, RETRY_INTERVAL, PAUSED_INTERVAL, CONTROL_POLL_INTERVAL = 0.5, 2, 1, 0.25
-local running, connected = true, true
+local running = true
+-- The two servers the plugin polls; the cloud one is set up by the test that needs it.
+local LINKS: any = {
+    here = { name = "Local", server = { url = SERVER_URL, token = AUTH_TOKEN }, state = "connected" },
+    cloud = { name = "Cloud", server = nil, state = "connecting" },
+}
+local function setLinkState(link: any, state: string, reason: string?)
+    link.state, link.reason = state, reason
+end
 
 local Enum: any = {
     FinishRecordingOperation = { Commit = { Name = "Commit" }, Cancel = { Name = "Cancel" } },
@@ -137,7 +145,6 @@ local activityLog: { any } = {}
 local function noteActivity(tool: string, seconds: number, err: string?, who: string?)
     table.insert(activityLog, { tool = tool, seconds = seconds, err = err, who = who })
 end
-local function setStatusVisual(_state: string, _reason: string?) end
 local function describePollError(err: any): (string, boolean)
     return tostring(err), false
 end
@@ -146,7 +153,7 @@ local function warn(...: any) end
 -- Runs one of the poll loops until it has served every queued command.
 local function runLoop(fn: () -> ()): string
     loopStopping = false
-    connected = true
+    LINKS.here.state, LINKS.cloud.state = "connected", "connected"
     local ok, err = pcall(fn)
     return if ok then "returned" else tostring(err)
 end

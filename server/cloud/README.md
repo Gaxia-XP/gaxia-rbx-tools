@@ -9,7 +9,11 @@ Claude ──MCP + OAuth──▶ cloud server ◀──HTTPS long-poll── St
 ```
 
 The local server (`server/server.mjs`) is unchanged and still the default.
-The plugin talks to the cloud only after you pair it with the **Cloud** button.
+The plugin talks to the cloud only after you pair it, and then to both servers at
+once: there is nothing to switch. Commands run one at a time, whichever server sent
+them; one that would wait too long gets `STUDIO_BUSY` and is not run. Undo steps back
+only over the caller's own steps. The servers don't know of each other, though: a
+local session's `studio lease` does not hold back a cloud client.
 
 ## What works on the cloud
 
@@ -65,12 +69,14 @@ Each step below creates an account item, a secret or a server. Do them in order.
    in Supabase. The secret is shown once.
 6. **Add the connector.** In Claude → Settings → Connectors → Add custom
    connector: URL `<PUBLIC_URL>/mcp`, then the client id and secret from step 5.
-7. **Pair Studio.** In Studio: Gaxia RBX Tools → **Cloud**. Enter
-   `<PUBLIC_URL>`, press "Get a pairing code", open the link, sign in with
+7. **Pair Studio.** In Studio, click the Gaxia RBX Tools island over the
+   viewport, then **Connect** on the **Cloud** row. The address is
+   filled in with `https://rbx.gaxia-studio.com`; put your own `<PUBLIC_URL>` there if you
+   run another server. Press "Get a pairing code", open the link, sign in with
    Roblox and type the code. Studio asks once to allow HTTP requests to that
    domain.
 
-To go back to the local server, press **Cloud** → "Use the local server instead".
+To stop using the cloud, press **Disconnect** on the Cloud row. The local server stays connected.
 
 ## Run it locally
 

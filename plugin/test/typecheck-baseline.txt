@@ -5,7 +5,6 @@ DeprecatedApi: Member 'CreateHumanoidModelFromDescription' is deprecated, use 'P
 DeprecatedApi: Member 'GetHumanoidDescriptionFromUserId' is deprecated, use 'Players:GetHumanoidDescriptionFromUserIdAsync' instead
 DeprecatedApi: Member 'GetProductInfo' is deprecated, use 'MarketplaceService:GetProductInfoAsync' instead
 DeprecatedApi: Member 'GetProductInfo' is deprecated, use 'MarketplaceService:GetProductInfoAsync' instead
-DeprecatedApi: Member 'plugin.CreateDockWidgetPluginGui' is deprecated, use 'Plugin:CreateDockWidgetPluginGuiAsync' instead
 TypeError: Expected this to be 'Enum.AnimationPriority' but got 'Enum.AnimationPriority | EnumItem' caused by: Not all union options are compatible. Expected this to be 'Enum.AnimationPriority', but got 'EnumItem'
 TypeError: Expected this to be 'Enum.Font', but got 'EnumItem'
 TypeError: Expected this to be 'Enum.Font', but got 'EnumItem'

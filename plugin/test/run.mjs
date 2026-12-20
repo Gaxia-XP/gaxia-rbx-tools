@@ -233,7 +233,7 @@ export const chunks = {
     "end",
     "local handlers: { [string]: (any) -> any } = {}",
     ...["undo", "redo"].map(handler),
-    ...["HANDLER_TIMEOUT_S", "WATCHDOG_POLL_S", "executeWithTimeout", "executeCommand", "postResult", "loop", "controlLoop"].map(grab),
+    ...["HANDLER_TIMEOUT_S", "WATCHDOG_POLL_S", "executeWithTimeout", "executeCommand", "postResult", "commandThread", "takeTurn", "serveCommand", "loop", "controlLoop"].map(grab),
     read(join(here, "session.test.luau")),
   ].join("\n"),
   // script sync's watch: which signals count as a Studio edit, against fake instances and ReflectionService.
