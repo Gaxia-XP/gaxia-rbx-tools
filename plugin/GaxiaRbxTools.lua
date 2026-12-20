@@ -131,10 +131,44 @@ refreshStudioLabel()
 -- `x-mcp-token` header on every /poll and /result request.
 local AUTH_TOKEN = ""
 
+-- Cloud mode (server/cloud, optional): once the Cloud button pairs this PC with a
+-- cloud server, its https URL and this device's token are saved in the plugin's
+-- settings, and every copy of the plugin (play tests too) polls there instead of
+-- the local server. The token goes in x-mcp-token, like AUTH_TOKEN. The Cloud
+-- panel's "Use local server" clears both and comes back to the values above.
+local CLOUD: { active: boolean, url: string, defaultUrl: string, defaultToken: string, button: PluginToolbarButton? } = {
+    active = false, url = "", defaultUrl = SERVER_URL, defaultToken = AUTH_TOKEN, button = nil,
+}
+do
+    local okUrl, savedUrl = pcall(function() return plugin:GetSetting("GaxiaRbxTools_CloudUrl") end)
+    local okToken, savedToken = pcall(function() return plugin:GetSetting("GaxiaRbxTools_CloudToken") end)
+    if okUrl and okToken and type(savedUrl) == "string" and type(savedToken) == "string"
+        and string.match(savedUrl, "^https?://[%w%.%-:]+$") and string.match(savedToken, "^rbp_[%w_%-]+$") then
+        SERVER_URL = savedUrl
+        AUTH_TOKEN = savedToken
+        CLOUD.active = true
+        CLOUD.url = savedUrl
+    end
+end
+
 -- Play tests that `playtest start` started from this copy of the plugin and
 -- that still run. This is the Edit copy, whose RunService:IsRunning() stays
 -- false during a test, so `playtest run` reads this to refuse a second test.
 local playTestsStartedHere = 0
+
+-- Which copy of the plugin this is (edit, play_server, play_client or
+-- play_solo) and, in a play copy, the studioId of the edit window that started
+-- the test. Every request carries both (x-studio-side, x-studio-parent), so the
+-- broker can send play-only commands (input, screenshots in a test) to the
+-- copy that runs the game. The parent comes from the test args (gaxia_parent)
+-- on the server side, and from a ReplicatedStorage attribute on the client.
+local playLink: { side: string, parent: string? } = {
+    side = if not RunService:IsRunning() then "edit"
+        elseif RunService:IsServer() and RunService:IsClient() then "play_solo"
+        elseif RunService:IsServer() then "play_server"
+        else "play_client",
+    parent = nil,
+}
 
 -- Header table for every broker request. ALWAYS carries x-studio-id (re-reading
 -- the LIVE studioId upvalue on each call - never a load-time capture, so an
@@ -148,7 +182,10 @@ local playTestsStartedHere = 0
 -- header value with non-ASCII bytes or "%" (and the whole request with it), so a
 -- name outside a plain character set travels as hex-encoded UTF-8 instead.
 local function requestHeaders(includeLabel: boolean?): { [string]: string }
-    local headers: { [string]: string } = { ["x-studio-id"] = studioId }
+    local headers: { [string]: string } = { ["x-studio-id"] = studioId, ["x-studio-side"] = playLink.side }
+    if playLink.parent then
+        headers["x-studio-parent"] = playLink.parent :: string
+    end
     if AUTH_TOKEN ~= "" then
         headers["x-mcp-token"] = AUTH_TOKEN
     end
@@ -194,6 +231,30 @@ if RunService:IsRunning() and RunService:IsServer() then
     plugin.Unloading:Connect(function()
         pcall(function() plugin:SetSetting("MultiAI_PlayRunning", false) end)
     end)
+    -- the edit window that started this test, for the client copy too
+    task.spawn(function()
+        local ok, args = pcall(function() return StudioTestService:GetTestArgs() end)
+        local parent = if ok and type(args) == "table" then args.gaxia_parent else nil
+        if type(parent) == "string" and string.find(parent, "^[%w%-]+$") and #parent <= 64 then
+            playLink.parent = parent
+            pcall(function() game:GetService("ReplicatedStorage"):SetAttribute("GaxiaParentStudio", parent) end)
+        end
+    end)
+end
+if RunService:IsRunning() and not RunService:IsServer() then
+    task.spawn(function()
+        -- up to 60 tries, 0.5 s apart (about 30 s)
+        for _ = 1, 60 do
+            local ok, raw = pcall(function() return game:GetService("ReplicatedStorage"):GetAttribute("GaxiaParentStudio") end)
+            if ok and type(raw) == "string" and string.find(raw, "^[%w%-]+$") and #raw <= 64 then
+                playLink.parent = raw
+                return
+            end
+            task.wait(0.5)
+        end
+    end)
+end
+if RunService:IsRunning() and RunService:IsServer() then
     task.spawn(function()
         while task.wait(0.5) do
             local ok, val = pcall(function() return plugin:GetSetting(MCP_STOP_SIGNAL_KEY) end)
@@ -10983,6 +11044,8 @@ handlers.build_group = function(payload)
     if not parent then
         return { error = "parent not found: " .. tostring(payload.parent) }
     end
+    -- Resolve primary by its old path first: the move below changes every path.
+    local primaryBefore: Instance? = if payload.primary then resolveRef(tostring(payload.primary), nil) else nil
     return withRecording("MCP build group", function()
         local container = Instance.new(className)
         container.Name = tostring(payload.name or className)
@@ -10992,7 +11055,10 @@ handlers.build_group = function(payload)
         container.Parent = parent
         local out: any = { path = pathOf(container), count = #found }
         if className == "Model" and payload.primary then
-            local primary = resolveRef(payload.primary, container)
+            local primary = primaryBefore
+            if not (primary and primary:IsDescendantOf(container)) then
+                primary = resolveRef(tostring(payload.primary), container)
+            end
             if primary and primary:IsA("BasePart") and primary:IsDescendantOf(container) then
                 (container :: any).PrimaryPart = primary
             else
@@ -31113,7 +31179,393 @@ handlers.view_clear = function(_payload)
     end
     return { ok = true, removed = removed }
 end
+
+-- view screenshot / diff: the 3D view of THIS Studio, through StudioCaptureService,
+-- so the image always comes from the Studio the call was routed to (local or cloud).
+-- payload: format "png" | "rgba", max_width, region {x,y,width,height} in viewport
+-- pixels, frames 1 or 2, delay_seconds between frames. Returns base64 frames.
+local CAPTURE_WAIT_S = 15
+-- Untyped: older type definitions lack the capture enums and service.
+local CaptureEnum: any = Enum
+
+local function waitCapture(cap: any): (boolean, string?)
+    local deadline = os.clock() + CAPTURE_WAIT_S
+    while os.clock() < deadline do
+        local s = cap.BufferStatus
+        if s == CaptureEnum.StudioCaptureBufferStatus.Ready then return true, nil end
+        if s == CaptureEnum.StudioCaptureBufferStatus.Error then
+            local okE, errs = pcall(function() return cap:GetErrors() end)
+            return false, if okE and type(errs) == "table" and #errs > 0 then table.concat(errs, "; ") else "capture failed"
+        end
+        task.wait(0.03)
+    end
+    return false, "capture timed out"
+end
+
+local function captureOnce(svc: any, opts: any, maxWidth: number): (any, string?)
+    local okC, cap = pcall(function() return svc:CaptureScreenshot(opts) end)
+    if not okC then return nil, tostring(cap) end
+    local ready, err = waitCapture(cap)
+    if not ready then return nil, err end
+    local res = cap.Resolution
+    if maxWidth > 0 and res.X > maxWidth then
+        local h = math.max(1, math.floor(res.Y * maxWidth / res.X + 0.5))
+        local okS, scaled = pcall(function() return cap:ScaleAsync(CaptureEnum.ResamplerMode.Default, Vector2.new(maxWidth, h)) end)
+        if not okS then return nil, "scale failed: " .. tostring(scaled) end
+        local readyS, errS = waitCapture(scaled)
+        if not readyS then return nil, errS end
+        cap = scaled
+    end
+    return cap, nil
+end
+
+-- The older route, when StudioCaptureService can't be used (Studio 0.751 still
+-- answers "Feature not supported yet"): CaptureService takes the shot, an
+-- EditableImage reads it, and the plugin cuts, shrinks and zstd-packs the
+-- RGBA. It needs no permission. Studio doesn't hand plugins a shot while a
+-- play test runs, so then it times out with LEGACY_PLAY.
+local function legacyFrame(payload: any, maxWidth: number): (any, string?)
+    local id: any = nil
+    local okStart, startErr = pcall(function()
+        game:GetService("CaptureService"):CaptureScreenshot(function(contentId: any) id = contentId end)
+    end)
+    if not okStart then return nil, tostring(startErr) end
+    local deadline = os.clock() + 10
+    while id == nil and os.clock() < deadline do task.wait(0.03) end
+    if id == nil then return nil, "LEGACY_PLAY" end
+    local okI, img: any = pcall(function(): any return AssetService:CreateEditableImageAsync(Content.fromUri(id)) end)
+    if not okI or not img then return nil, "couldn't read the shot: " .. tostring(img) end
+    local full: Vector2 = img.Size
+    local x, y, w, h = 0, 0, math.floor(full.X), math.floor(full.Y)
+    local r = payload.region
+    if type(r) == "table" and (tonumber(r.width) or 0) > 0 and (tonumber(r.height) or 0) > 0 then
+        x = math.clamp(math.floor(tonumber(r.x) or 0), 0, w - 1)
+        y = math.clamp(math.floor(tonumber(r.y) or 0), 0, h - 1)
+        w = math.min(math.floor(tonumber(r.width) :: number), w - x)
+        h = math.min(math.floor(tonumber(r.height) :: number), h - y)
+    end
+    local okR, src: any = pcall(function(): any return img:ReadPixelsBuffer(Vector2.new(x, y), Vector2.new(w, h)) end)
+    pcall(function() img:Destroy() end)
+    if not okR then return nil, "couldn't read the shot: " .. tostring(src) end
+    local ow, oh = w, h
+    if w > maxWidth then
+        ow = maxWidth
+        oh = math.max(1, math.floor(h * maxWidth / w + 0.5))
+    end
+    local out = src
+    if ow ~= w then
+        out = buffer.create(ow * oh * 4)
+        for oy = 0, oh - 1 do
+            local row = math.floor(oy * h / oh) * w
+            for ox = 0, ow - 1 do
+                buffer.writeu32(out, (oy * ow + ox) * 4, buffer.readu32(src, (row + math.floor(ox * w / ow)) * 4))
+            end
+        end
+    end
+    local enc: any = game:GetService("EncodingService")
+    local packed = enc:CompressBuffer(out, Enum.CompressionAlgorithm.Zstd, 3)
+    return { width = ow, height = oh, source = Vector2.new(full.X, full.Y), data = buffer.tostring(enc:Base64Encode(packed)) }, nil
+end
+
+local function legacyCapture(payload: any, why: string): any
+    local maxWidth = math.clamp(math.floor(tonumber(payload.max_width) or 1280), 16, 2048)
+    local frames = math.clamp(math.floor(tonumber(payload.frames) or 1), 1, 16)
+    local delay = math.clamp(tonumber(payload.interval) or tonumber(payload.delay_seconds) or 0, 0, 60)
+    local out, source = {}, nil
+    local t0 = os.clock()
+    for i = 1, frames do
+        local due = t0 + (i - 1) * delay
+        if i > 1 and os.clock() < due then task.wait(due - os.clock()) end
+        local started = os.clock()
+        local f, err = legacyFrame(payload, maxWidth)
+        if not f then
+            if err == "LEGACY_PLAY" then
+                return { error = "Studio gave the plugin no screenshot. While a play test runs, this Studio doesn't let plugins capture the view yet (" .. why .. "). Stop the test, or check the game with playtest player and console.", code = "CAPTURE_IN_PLAY" }
+            end
+            return { error = "screenshot failed: " .. tostring(err), code = "CAPTURE_FAILED" }
+        end
+        source = source or f.source
+        table.insert(out, {
+            width = f.width, height = f.height, encoding = "rgba-zstd", data = f.data,
+            t = math.floor((started - t0) * 1000 + 0.5) / 1000,
+            capture_ms = math.floor((os.clock() - started) * 1000 + 0.5),
+        })
+    end
+    return { ok = true, format = "rgba-zstd", route = "capture_service", frames = out,
+        source_width = source and source.X or nil, source_height = source and source.Y or nil,
+        place = game.Name, studio_label = studioLabel }
+end
+
+handlers.capture_viewport = function(payload)
+    local okSvc, svc: any = pcall(function(): any return game:GetService("StudioCaptureService" :: any) end)
+    if not okSvc or not svc then
+        return legacyCapture(payload, "no StudioCaptureService")
+    end
+    if not svc:CanCaptureScreenshot() then
+        local okP, granted = pcall(function() return svc:RequestScreenshotPermissionAsync() end)
+        if not okP then
+            return legacyCapture(payload, string.sub(tostring(granted), 1, 120))
+        end
+        if not granted or not svc:CanCaptureScreenshot() then
+            return legacyCapture(payload, "StudioCaptureService not allowed")
+        end
+    end
+    local rgba = payload.format == "rgba"
+    local maxWidth = math.clamp(math.floor(tonumber(payload.max_width) or 1280), 16, 4096)
+    -- frames > 1: a burst. Each frame starts on a fixed beat (`interval`
+    -- seconds apart from the first), so a slow capture doesn't stretch the
+    -- whole burst; a frame that runs late starts at once. `t` and
+    -- `capture_ms` show the real timing.
+    local frames = math.clamp(math.floor(tonumber(payload.frames) or 1), 1, 16)
+    local delay = math.clamp(tonumber(payload.interval) or tonumber(payload.delay_seconds) or 0, 0, 60)
+    local opts: any = {
+        Format = if rgba then CaptureEnum.StudioCaptureScreenshotFormat.RGBA8 else CaptureEnum.StudioCaptureScreenshotFormat.PNG,
+    }
+    local r = payload.region
+    if type(r) == "table" and (tonumber(r.width) or 0) > 0 and (tonumber(r.height) or 0) > 0 then
+        opts.Position = Vector2.new(math.max(0, math.floor(tonumber(r.x) or 0)), math.max(0, math.floor(tonumber(r.y) or 0)))
+        opts.CaptureSize = Vector2.new(math.floor(tonumber(r.width) :: number), math.floor(tonumber(r.height) :: number))
+    end
+    local EncodingService = game:GetService("EncodingService")
+    local out = {}
+    local source: any = nil
+    local t0 = os.clock()
+    for i = 1, frames do
+        local due = t0 + (i - 1) * delay
+        if i > 1 and os.clock() < due then task.wait(due - os.clock()) end
+        local started = os.clock()
+        local cap, err = captureOnce(svc, opts, maxWidth)
+        if not cap and i == 1 and not opts.CaptureSize then
+            -- Some builds want an explicit size: use the 3D view's.
+            local cam = workspace.CurrentCamera
+            if cam then
+                opts.CaptureSize = Vector2.new(math.floor(cam.ViewportSize.X), math.floor(cam.ViewportSize.Y))
+                cap, err = captureOnce(svc, opts, maxWidth)
+            end
+        end
+        if not cap then return { error = "screenshot failed: " .. tostring(err), code = "CAPTURE_FAILED" } end
+        local okB, buf = pcall(function() return cap:GetBuffer() end)
+        if not okB then return { error = "screenshot failed: " .. tostring(buf), code = "CAPTURE_FAILED" } end
+        local res = cap.Resolution
+        source = source or cap.OriginalSize
+        table.insert(out, {
+            width = res.X,
+            height = res.Y,
+            t = math.floor((started - t0) * 1000 + 0.5) / 1000,
+            capture_ms = math.floor((os.clock() - started) * 1000 + 0.5),
+            data = buffer.tostring(EncodingService:Base64Encode(buf)),
+        })
+    end
+    return {
+        ok = true,
+        format = if rgba then "rgba" else "png",
+        frames = out,
+        source_width = source and source.X or nil,
+        source_height = source and source.Y or nil,
+        place = game.Name,
+        studio_label = studioLabel,
+    }
+end
 end -- view
+
+-- ---------------------------------------------------------------------------
+-- virtual_input: `playtest input`, sent inside the test's client with
+-- VirtualInput (no OS mouse or keyboard). Runs in the play_client (or
+-- play_solo) copy; the broker routes it there. x/y are game-view pixels, the
+-- same as a full-size `view screenshot` of the test.
+-- ---------------------------------------------------------------------------
+do
+local DIGITS = { ["0"] = "Zero", ["1"] = "One", ["2"] = "Two", ["3"] = "Three", ["4"] = "Four",
+    ["5"] = "Five", ["6"] = "Six", ["7"] = "Seven", ["8"] = "Eight", ["9"] = "Nine" }
+local BUTTONS = { left = Enum.UserInputType.MouseButton1, right = Enum.UserInputType.MouseButton2, middle = Enum.UserInputType.MouseButton3 }
+
+local function keyCodeOf(name: any): EnumItem?
+    if type(name) ~= "string" or name == "" then return nil end
+    local n = DIGITS[name] or (if #name == 1 then string.upper(name) else name)
+    local ok, kc = pcall(function() return (Enum.KeyCode :: any)[n] end)
+    return if ok then kc else nil
+end
+
+handlers.virtual_input = function(payload)
+    local UserInputService = game:GetService("UserInputService")
+    if not Players.LocalPlayer or not RunService:IsRunning() then
+        return { error = "input runs in a play test's client; start one with playtest start", code = "NOT_CLIENT" }
+    end
+    local cam = workspace.CurrentCamera
+    if not cam or cam.ViewportSize.X <= 1 then
+        return { error = "the game view has no size yet: click once inside the game view in Studio, then try again", code = "VIEW_NOT_READY" }
+    end
+    local okVi, vi: any = pcall(function(): any return (UserInputService :: any):CreateVirtualInput() end)
+    if not okVi or not vi then
+        return { error = "VirtualInput is not available here: " .. tostring(vi), code = "NO_VIRTUAL_INPUT" }
+    end
+    local actions = if type(payload.actions) == "table" then payload.actions else {}
+    if #actions == 0 or #actions > 200 then
+        return { error = "actions: give 1 to 200 steps" }
+    end
+    local view = cam.ViewportSize
+    local function at(x: any, y: any): Vector2
+        local px, py = tonumber(x), tonumber(y)
+        if not px or not py then error("needs x and y", 0) end
+        return Vector2.new(math.clamp(px, 0, view.X - 1), math.clamp(py, 0, view.Y - 1))
+    end
+    local keysDown: { [EnumItem]: boolean } = {}
+    local buttonDown: { [EnumItem]: Vector2 } = {}
+    local started = os.clock()
+    local deadline = started + 120
+    local function pause(sec: number)
+        local w = math.min(math.max(sec, 0), deadline - os.clock())
+        if w > 0 then task.wait(w) end
+    end
+    local done = 0
+    local ok, err = pcall(function()
+        for i, a in ipairs(actions) do
+            if os.clock() > deadline then error("stopped at 120 s", 0) end
+            if type(a) ~= "table" then error(`step {i}: not an object`, 0) end
+            local kind = a.type
+            if kind == "wait" then
+                pause(tonumber(a.duration) or 0.5)
+            elseif kind == "key_press" or kind == "key_hold" or kind == "key_down" or kind == "key_up" then
+                local kc = keyCodeOf(a.key)
+                if not kc then error(`step {i}: unknown key {tostring(a.key)}`, 0) end
+                if kind ~= "key_up" and not keysDown[kc] then
+                    vi:SendKey(true, kc)
+                    keysDown[kc] = true
+                end
+                if kind == "key_hold" then pause(tonumber(a.duration) or 0.5) elseif kind == "key_press" then task.wait(0.05) end
+                if kind ~= "key_down" and keysDown[kc] then
+                    vi:SendKey(false, kc)
+                    keysDown[kc] = nil
+                end
+            elseif kind == "mouse_move" then
+                vi:SendMousePosition(at(a.x, a.y))
+            elseif kind == "mouse_click" then
+                local btn = BUTTONS[a.button or "left"]
+                if not btn then error(`step {i}: button is left, right or middle`, 0) end
+                local pos = at(a.x, a.y)
+                vi:SendMousePosition(pos)
+                task.wait(0.03)
+                vi:SendMouseButton(pos, btn, true, 0)
+                buttonDown[btn] = pos
+                task.wait(0.05)
+                vi:SendMouseButton(pos, btn, false, 0)
+                buttonDown[btn] = nil
+            elseif kind == "mouse_drag" then
+                local btn = BUTTONS[a.button or "left"]
+                if not btn then error(`step {i}: button is left, right or middle`, 0) end
+                local from, to = at(a.from_x, a.from_y), at(a.to_x, a.to_y)
+                local steps = 12
+                local each = math.clamp(tonumber(a.duration) or 0.3, 0, 10) / steps
+                vi:SendMousePosition(from)
+                vi:SendMouseButton(from, btn, true, 0)
+                buttonDown[btn] = from
+                for k = 1, steps do
+                    pause(each)
+                    vi:SendMousePosition(from:Lerp(to, k / steps))
+                end
+                vi:SendMouseButton(to, btn, false, 0)
+                buttonDown[btn] = nil
+            else
+                error(`step {i}: unknown type {tostring(kind)}`, 0)
+            end
+            done = i
+        end
+    end)
+    -- never leave a key or button held, even after an error
+    for kc in pairs(keysDown) do pcall(function() vi:SendKey(false, kc) end) end
+    for btn, pos in pairs(buttonDown) do pcall(function() vi:SendMouseButton(pos, btn, false, 0) end) end
+    local result: { [string]: any } = {
+        ok = ok,
+        steps_done = done,
+        steps = #actions,
+        seconds = math.floor((os.clock() - started) * 100 + 0.5) / 100,
+        view = { width = view.X, height = view.Y },
+    }
+    if not ok then
+        result.error = string.sub(tostring(err), 1, 500)
+    end
+    return result
+end
+end -- virtual_input
+
+-- ---------------------------------------------------------------------------
+-- Client relay: a play test's client copy can't reach the broker over HTTP,
+-- so the server copy hands it client-only commands (virtual_input) through a
+-- plugin setting (settings are shared by every copy in the Studio process) and
+-- waits for the answer in another. Keyed by the edit window's id, so two
+-- Studio windows testing at once don't read each other's mail.
+-- ---------------------------------------------------------------------------
+do
+    local CLIENT_ONLY: { [string]: boolean } = { virtual_input = true }
+    local function mailKey(kind: string): string
+        return "GaxiaClientRelay_" .. kind .. "_" .. (playLink.parent or "solo")
+    end
+    if RunService:IsRunning() and RunService:IsServer() and not RunService:IsClient() then
+        for name in CLIENT_ONLY do
+            handlers[name] = function(payload)
+                local id = HttpService:GenerateGUID(false)
+                local okW, werr = pcall(function()
+                    plugin:SetSetting(mailKey("result"), nil)
+                    plugin:SetSetting(mailKey("cmd"), HttpService:JSONEncode({ id = id, type = name, payload = payload }))
+                end)
+                if not okW then
+                    return { error = "couldn't hand the command to the test's client: " .. string.sub(tostring(werr), 1, 300), code = "RELAY_FAILED" }
+                end
+                -- the client has 5 s to pick it up, then up to 125 s to finish
+                local pickBy, doneBy = os.clock() + 5, os.clock() + 130
+                local picked = false
+                while os.clock() < doneBy and (picked or os.clock() < pickBy) do
+                    task.wait(0.05)
+                    local okR, raw = pcall(function() return plugin:GetSetting(mailKey("result")) end)
+                    if okR and type(raw) == "string" then
+                        local okD, msg = pcall(function() return HttpService:JSONDecode(raw) end)
+                        if okD and type(msg) == "table" and msg.id == id then
+                            if msg.result ~= nil then
+                                pcall(function() plugin:SetSetting(mailKey("result"), nil) end)
+                                return msg.result
+                            end
+                            picked = msg.picked == true
+                        end
+                    end
+                end
+                pcall(function() plugin:SetSetting(mailKey("cmd"), nil) end)
+                if not picked then
+                    return { error = "the test's client didn't answer: click once inside the game view, then try again", code = "CLIENT_NOT_READY" }
+                end
+                return { error = "the test's client didn't finish in time", code = "TIMEOUT" }
+            end
+        end
+    elseif RunService:IsRunning() and not RunService:IsServer() then
+        local direct: { [string]: (any) -> any } = {}
+        for name in CLIENT_ONLY do
+            direct[name] = handlers[name]
+        end
+        task.spawn(function()
+            local lastId = nil
+            while true do
+                task.wait(0.05)
+                local okR, raw = pcall(function() return plugin:GetSetting(mailKey("cmd")) end)
+                if okR and type(raw) == "string" then
+                    local okD, msg = pcall(function() return HttpService:JSONDecode(raw) end)
+                    if okD and type(msg) == "table" and type(msg.id) == "string" and msg.id ~= lastId and direct[msg.type] then
+                        lastId = msg.id
+                        pcall(function()
+                            plugin:SetSetting(mailKey("cmd"), nil)
+                            plugin:SetSetting(mailKey("result"), HttpService:JSONEncode({ id = msg.id, picked = true }))
+                        end)
+                        local okH, result = pcall(direct[msg.type], msg.payload or {})
+                        if not okH then
+                            result = { error = string.sub(tostring(result), 1, 500), code = "CLIENT_ERROR" }
+                        end
+                        pcall(function()
+                            plugin:SetSetting(mailKey("result"), HttpService:JSONEncode({ id = msg.id, result = result }))
+                        end)
+                    end
+                end
+            end
+        end)
+    end
+end -- client relay
 
 -- ---------------------------------------------------------------------------
 -- playtest: play mode, players, NPCs, remotes, profiling
@@ -31514,7 +31966,7 @@ handlers.start_stop_play = function(payload)
         -- ExecutePlayModeAsync yields until play ends; we fire-and-check with a
         -- short timeout to distinguish "started" from "already in play mode".
         local _, timedOut = callWithTimeout(countedTest(function()
-            return StudioTestService:ExecutePlayModeAsync({})
+            return StudioTestService:ExecutePlayModeAsync({ gaxia_parent = studioId })
         end), 0.15, "Started play mode")
         if not timedOut then
             return checkpoint({ result = "Already in play mode (or failed to start)" })
@@ -31524,7 +31976,7 @@ handlers.start_stop_play = function(payload)
     elseif mode == "run_server" then
         local checkpoint = prePlaytestCheckpoint()
         local _, timedOut = callWithTimeout(countedTest(function()
-            return StudioTestService:ExecuteRunModeAsync({})
+            return StudioTestService:ExecuteRunModeAsync({ gaxia_parent = studioId })
         end), 0.15, "Started run server mode")
         if not timedOut then
             return checkpoint({ result = "Already in run server mode (or failed to start)" })
@@ -31730,8 +32182,8 @@ local function finish(ok, val)
     end
     StudioTestService:EndTest({
         success    = ok,
-        value      = ok and tostring(val) or nil,
-        error      = (not ok) and tostring(val) or nil,
+        value      = if ok then safeText(val, 4000) else nil,
+        error      = if ok then nil else safeText(val, 2000),
         logs       = logs,
         errors     = errors,
         duration   = os.clock() - startTime,
@@ -32414,7 +32866,7 @@ handlers.run_script_in_play_mode = function(payload)
 
     -- Start play; this yields until EndTest (or natural stop). A debug run's
     -- settings ride in the test args (armPlayDebugger reads them).
-    local testArgs: { [string]: any } = { mcp_run = nonce, mcp_debug = debugCfg }
+    local testArgs: { [string]: any } = { mcp_run = nonce, mcp_debug = debugCfg, gaxia_parent = studioId }
     local success, result = pcall(function()
         if runMode == "run_server" then
             return StudioTestService:ExecuteRunModeAsync(testArgs)
@@ -32519,12 +32971,18 @@ local hasPanel = not RunService:IsRunning()
 
 local statusButton: PluginToolbarButton
 if hasPanel then
-    statusButton = plugin:CreateToolbar("Gaxia RBX Tools"):CreateButton(
+    local toolbar = plugin:CreateToolbar("Gaxia RBX Tools")
+    statusButton = toolbar:CreateButton(
         "Gaxia RBX Tools",
         "Show or hide the Gaxia RBX Tools panel: connection, AI sessions and recent commands.",
         "rbxassetid://83497326633061"
     )
     statusButton.ClickableWhenViewportHidden = true
+    CLOUD.button = toolbar:CreateButton(
+        "Cloud",
+        "Connect this Studio to a Gaxia RBX Tools cloud server with a pairing code, or go back to the local server.",
+        ""
+    )
 end
 
 local running = false
@@ -32650,6 +33108,12 @@ end
 -- server yet", the normal state before an AI session starts.
 local function describePollError(err: any): (string, boolean)
     local message = tostring(err)
+    if CLOUD.active and string.find(message, "401", 1, true) then
+        return "This Studio is no longer paired with the cloud server (it was disconnected on the website). Use the Cloud button to pair again, or go back to the local server.", true
+    end
+    if CLOUD.active and (string.find(message, "ConnectFail", 1, true) or string.find(message, "HttpError", 1, true)) then
+        return `Can't reach the cloud server at {SERVER_URL}. It may be waking up; the plugin keeps trying.`, false
+    end
     if string.find(message, "401", 1, true) then
         return "Auth token mismatch: the MCP server rejected this plugin's token. Re-run the gaxia-rbx-tools setup, then reload this plugin.", true
     end
@@ -32690,7 +33154,10 @@ local function loop()
         end
     end
     while true do
-        if not running then
+        -- `script test` runs scripts in a separate Studio started from the
+        -- command line; its harness sets this attribute so that copy of the
+        -- plugin stays off the server (it would show up as another window).
+        if not running or game:GetAttribute("GaxiaRbxToolsHeadless") then
             task.wait(PAUSED_INTERVAL)
             continue
         end
@@ -32771,7 +33238,7 @@ local controlThread: thread? = nil
 
 local function controlLoop()
     while true do
-        if running then
+        if running and not game:GetAttribute("GaxiaRbxToolsHeadless") then
             local ok, response = pcall(function()
                 return HttpService:GetAsync(SERVER_URL .. "/studio/control-poll", true, requestHeaders(false))
             end)
@@ -33819,6 +34286,239 @@ function panelLoop()
 end
 end -- panel
 
+-- ---------------------------------------------------------------------------
+-- Cloud panel: pair this PC with a Gaxia RBX Tools cloud server (server/cloud)
+-- by a code, or go back to the local server. The server hands out an 8-letter
+-- code and a device token; the user signs in on the server's website with
+-- Roblox and enters the code; this panel polls until the server says the token
+-- is paired, then saves the URL and token (see CLOUD near AUTH_TOKEN). Studio
+-- asks once to allow HTTP requests to the server's domain.
+-- ---------------------------------------------------------------------------
+if hasPanel then
+do
+    -- The Async variant yields; keep the synchronous call Studio still supports (as the main panel does).
+    local cloudWidget: DockWidgetPluginGui = (plugin :: any):CreateDockWidgetPluginGui(
+        "GaxiaRbxToolsCloud",
+        DockWidgetPluginGuiInfo.new(Enum.InitialDockState.Float, false, false, 340, 300, 280, 240)
+    )
+    cloudWidget.Title = "Gaxia RBX Tools - Cloud"
+    cloudWidget.Name = "GaxiaRbxToolsCloud"
+
+    local function studioColor(name: string, fallback: Color3): Color3
+        local ok, color = pcall(function()
+            return (settings() :: any).Studio.Theme:GetColor((Enum.StudioStyleGuideColor :: any)[name], Enum.StudioStyleGuideModifier.Default)
+        end)
+        return if ok and typeof(color) == "Color3" then color else fallback
+    end
+
+    local root = Instance.new("ScrollingFrame")
+    root.Size = UDim2.fromScale(1, 1)
+    root.BorderSizePixel = 0
+    root.BackgroundColor3 = studioColor("MainBackground", Color3.fromRGB(46, 46, 46))
+    root.AutomaticCanvasSize = Enum.AutomaticSize.Y
+    root.CanvasSize = UDim2.new()
+    root.ScrollBarThickness = 6
+    root.Parent = cloudWidget
+    local pad = Instance.new("UIPadding")
+    pad.PaddingTop, pad.PaddingBottom = UDim.new(0, 10), UDim.new(0, 10)
+    pad.PaddingLeft, pad.PaddingRight = UDim.new(0, 10), UDim.new(0, 10)
+    pad.Parent = root
+    local list = Instance.new("UIListLayout")
+    list.Padding = UDim.new(0, 8)
+    list.SortOrder = Enum.SortOrder.LayoutOrder
+    list.Parent = root
+
+    local order = 0
+    local function add<T>(instance: T & GuiObject): T
+        order += 1
+        instance.LayoutOrder = order
+        instance.Size = UDim2.fromScale(1, 0)
+        instance.AutomaticSize = Enum.AutomaticSize.Y
+        instance.Parent = root
+        return instance
+    end
+    local function label(text: string, size: number?): TextLabel
+        local l = add(Instance.new("TextLabel"))
+        l.BackgroundTransparency = 1
+        l.Text = text
+        l.TextWrapped = true
+        l.TextXAlignment = Enum.TextXAlignment.Left
+        l.TextSize = size or 14
+        l.Font = Enum.Font.SourceSans
+        l.TextColor3 = studioColor("MainText", Color3.fromRGB(230, 230, 230))
+        return l
+    end
+    local function box(text: string, placeholder: string, editable: boolean): TextBox
+        local b = add(Instance.new("TextBox"))
+        b.Text = text
+        b.PlaceholderText = placeholder
+        b.ClearTextOnFocus = false
+        b.TextEditable = editable
+        b.TextWrapped = true
+        b.TextXAlignment = Enum.TextXAlignment.Left
+        b.TextSize = 14
+        b.Font = Enum.Font.Code
+        b.TextColor3 = studioColor("MainText", Color3.fromRGB(230, 230, 230))
+        b.BackgroundColor3 = studioColor("InputFieldBackground", Color3.fromRGB(37, 37, 37))
+        b.BorderColor3 = studioColor("InputFieldBorder", Color3.fromRGB(80, 80, 80))
+        local p = Instance.new("UIPadding")
+        p.PaddingTop, p.PaddingBottom, p.PaddingLeft, p.PaddingRight = UDim.new(0, 4), UDim.new(0, 4), UDim.new(0, 6), UDim.new(0, 6)
+        p.Parent = b
+        return b
+    end
+    local function button(text: string): TextButton
+        local b = add(Instance.new("TextButton"))
+        b.Text = text
+        b.TextSize = 14
+        b.Font = Enum.Font.SourceSansSemibold
+        b.TextColor3 = studioColor("ButtonText", Color3.fromRGB(230, 230, 230))
+        b.BackgroundColor3 = studioColor("Button", Color3.fromRGB(60, 60, 60))
+        b.BorderColor3 = studioColor("ButtonBorder", Color3.fromRGB(90, 90, 90))
+        local p = Instance.new("UIPadding")
+        p.PaddingTop, p.PaddingBottom = UDim.new(0, 6), UDim.new(0, 6)
+        p.Parent = b
+        return b
+    end
+
+    local stateLabel = label("", 15)
+    label("Cloud server address (https://...):")
+    local okSaved, savedUrl = pcall(function() return plugin:GetSetting("GaxiaRbxTools_CloudUrl") end)
+    local urlBox = box(if CLOUD.active then CLOUD.url elseif okSaved and type(savedUrl) == "string" then savedUrl else "", "https://your-server.onrender.com", true)
+    local pairButton = button("Get a pairing code")
+    local codeLabel = label("", 28)
+    codeLabel.Font = Enum.Font.Code
+    codeLabel.TextXAlignment = Enum.TextXAlignment.Center
+    codeLabel.Visible = false
+    local linkBox = box("", "", false)
+    linkBox.Visible = false
+    local hintLabel = label("")
+    local localButton = button("Use the local server instead")
+
+    local attempt = 0 -- a new code or "use local" cancels the poll of an older code
+
+    local function refreshState()
+        if CLOUD.active then
+            stateLabel.Text = `Using the cloud server: {CLOUD.url}`
+        else
+            stateLabel.Text = `Using the local server: {CLOUD.defaultUrl}`
+        end
+        localButton.Visible = CLOUD.active
+    end
+
+    local function useServer(url: string, token: string)
+        SERVER_URL = url
+        AUTH_TOKEN = token
+        connected = false -- the loops check the new server first, then poll it
+        if running then setStatusVisual("connecting") end
+    end
+
+    -- "https://name.onrender.com/" -> "https://name.onrender.com"; nil when it isn't a server address.
+    -- http is allowed only for this PC (a local trial of the cloud server).
+    local function cleanUrl(text: string): string?
+        local url = string.gsub(string.gsub(text, "^%s+", ""), "[%s/]+$", "")
+        if string.match(url, "^https://[%w%.%-]+$") or string.match(url, "^https://[%w%.%-]+:%d+$") then return url end
+        if string.match(url, "^http://127%.0%.0%.1:%d+$") or string.match(url, "^http://localhost:%d+$") then return url end
+        return nil
+    end
+
+    local function request(method: string, url: string, headers: { [string]: string }, body: string?): (boolean, any)
+        return pcall(function()
+            local options: any = { Url = url, Method = method, Headers = headers, Body = body }
+            local response = HttpService:RequestAsync(options)
+            if not response.Success then error(`HTTP {response.StatusCode}`) end
+            return HttpService:JSONDecode(response.Body or "")
+        end)
+    end
+
+    pairButton.Activated:Connect(function()
+        local url = cleanUrl(urlBox.Text)
+        if not url then
+            hintLabel.Text = "Enter the server's https address, for example https://your-server.onrender.com"
+            return
+        end
+        attempt += 1
+        local mine = attempt
+        pairButton.Active = false
+        hintLabel.Text = "Asking the server for a code... (the first request can take up to a minute while it wakes up)"
+        task.spawn(function()
+            local ok, start = request("POST", url .. "/studio/pair/start",
+                { ["Content-Type"] = "application/json" }, HttpService:JSONEncode({ label = studioLabel }))
+            pairButton.Active = true
+            if mine ~= attempt then return end
+            if not ok or type(start) ~= "table" or type(start.code) ~= "string" or type(start.token) ~= "string" then
+                hintLabel.Text = `Couldn't get a code from {url}: {if ok then "unexpected answer" else tostring(start)}. If Studio asked to allow HTTP requests to this site, allow it and try again.`
+                return
+            end
+            local code: string = start.code
+            local token: string = start.token
+            codeLabel.Text = string.sub(code, 1, 4) .. "-" .. string.sub(code, 5)
+            codeLabel.Visible = true
+            linkBox.Text = if type(start.pair_url) == "string" then start.pair_url else url .. "/pair"
+            linkBox.Visible = true
+            hintLabel.Text = "Open this link in your browser (copy it from the box above), sign in with Roblox and enter the code. It works for 10 minutes."
+            local deadline = os.clock() + (tonumber(start.expires_in) or 600)
+            while mine == attempt and os.clock() < deadline do
+                task.wait(3)
+                if mine ~= attempt then return end
+                local okStatus, status = request("GET", url .. "/studio/pair/status", { ["x-mcp-token"] = token }, nil)
+                if okStatus and type(status) == "table" then
+                    if status.status == "paired" then
+                        pcall(function()
+                            plugin:SetSetting("GaxiaRbxTools_CloudUrl", url)
+                            plugin:SetSetting("GaxiaRbxTools_CloudToken", token)
+                        end)
+                        CLOUD.active = true
+                        CLOUD.url = url
+                        useServer(url, token)
+                        codeLabel.Visible = false
+                        linkBox.Visible = false
+                        local device = if type(status.device) == "table" and type(status.device.name) == "string" then status.device.name else "this PC"
+                        hintLabel.Text = `Paired as "{device}". Other Studio windows on this PC switch the next time the plugin loads.`
+                        print(`[Gaxia RBX Tools] Paired with the cloud server {url} as "{device}"`)
+                        refreshState()
+                        return
+                    elseif status.status == "expired" then
+                        break
+                    end
+                end
+            end
+            if mine == attempt then
+                codeLabel.Visible = false
+                linkBox.Visible = false
+                hintLabel.Text = "The code expired. Get a new one."
+            end
+        end)
+    end)
+
+    localButton.Activated:Connect(function()
+        attempt += 1
+        pcall(function()
+            plugin:SetSetting("GaxiaRbxTools_CloudUrl", nil)
+            plugin:SetSetting("GaxiaRbxTools_CloudToken", nil)
+        end)
+        CLOUD.active = false
+        CLOUD.url = ""
+        useServer(CLOUD.defaultUrl, CLOUD.defaultToken)
+        codeLabel.Visible = false
+        linkBox.Visible = false
+        hintLabel.Text = "Back on the local server. To stop the cloud server from using this PC, also remove it on the website's home page."
+        refreshState()
+    end)
+
+    local cloudButton = CLOUD.button
+    if cloudButton then
+        cloudButton.ClickableWhenViewportHidden = true
+        cloudButton.Click:Connect(function()
+            cloudWidget.Enabled = not cloudWidget.Enabled
+        end)
+        cloudWidget:GetPropertyChangedSignal("Enabled"):Connect(function()
+            cloudButton:SetActive(cloudWidget.Enabled)
+        end)
+    end
+    refreshState()
+end
+end -- cloud panel
+
 local function startPolling()
     if running then return end
     running = true
@@ -33857,5 +34557,7 @@ if hasPanel then
     end)
 end
 
--- -- Auto-start polling when the plugin loads --
-startPolling()
+-- -- Auto-start polling when the plugin loads (not in a `script test` Studio) --
+if not game:GetAttribute("GaxiaRbxToolsHeadless") then
+    startPolling()
+end
