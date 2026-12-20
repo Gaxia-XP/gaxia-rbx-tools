@@ -2,8 +2,8 @@
  * server/cloud/app.mjs
  * The cloud server's HTTP handler: web pages (Roblox sign-in, pairing, paired
  * Studios), the OAuth authorization server for MCP clients, the MCP endpoint
- * (Streamable HTTP at /mcp) and the plugin relay. main.mjs reads the
- * environment and starts it; tests build it with a memory store.
+ * (Streamable HTTP at /mcp), the plugin relay and the companion's. main.mjs reads
+ * the environment and starts it; tests build it with a memory store.
  */
 import { createHmac, randomBytes, randomUUID } from "node:crypto";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
@@ -13,9 +13,12 @@ import {
   constantTimeEqual, createSigner, normalizePairCode, pairCode, parseCookies, randomSecret, sha256Hex, PLUGIN_TOKEN_RE,
 } from "./crypto.mjs";
 import { createRelay, sendJson } from "./relay.mjs";
+import { createCompanionRelay } from "./companion-relay.mjs";
+import { createCompanionSession } from "./companion-session.mjs";
 import { cloudTools, createCloudRunner, SERVER_VERSION } from "./cloud-tools.mjs";
 import { authServerMetadata, createOAuthServer, mcpUrl, NO_STORE, protectedResourceMetadata } from "./oauth-server.mjs";
 import { SignInError } from "./roblox-login.mjs";
+import { TOOLS } from "../tools.mjs";
 import { consentPage, homePage, messagePage, pairDonePage, pairPage } from "./pages.mjs";
 
 const COOKIE = "rbx_s";
@@ -23,6 +26,7 @@ const SESSION_MS = 7 * 24 * 60 * 60_000;
 const PAIR_TTL_MS = 10 * 60_000;
 const CONSENT_MS = 10 * 60_000;
 const MCP_IDLE_MS = 60 * 60_000;
+const TOUCH_MS = 5 * 60_000;
 const MAX_FORM = 8 * 1024;
 const MAX_MCP_BODY = 1024 * 1024;
 
@@ -63,6 +67,14 @@ export function safeReturn(p) {
 
 const cleanName = (s) => String(s ?? "").replace(/[\x00-\x1F\x7F]/g, "").trim().slice(0, 40);
 
+// A call as the audit names it: only words of our own, whatever the client sent.
+function callName({ name, arguments: args }) {
+  const tool = TOOLS.find((t) => t.name === name);
+  if (!tool) return "unknown";
+  const known = tool.inputSchema.properties.action?.enum?.includes(args?.action);
+  return (known ? `${name} ${args.action}` : name).slice(0, 60);
+}
+
 // The request body as text, or undefined after answering 413/408 itself.
 function readText(req, res, max, timeoutMs = 30_000) {
   return new Promise((resolve) => {
@@ -102,6 +114,7 @@ export function createCloudApp({
   env = process.env,
   log = (line) => console.error(line),
   relayOptions = {},
+  companionOptions = {},
   limits = {},
 }) {
   if (!(allowedUserIds instanceof Set) || allowedUserIds.size === 0) throw new Error("allowedUserIds must name at least one Roblox user id");
@@ -110,6 +123,8 @@ export function createCloudApp({
   const signer = createSigner(cookieSecret);
   const csrfFor = (sid) => createHmac("sha256", cookieSecret).update(`csrf:${sid}`).digest("base64url");
   const relay = createRelay({ store, now, log, ...relayOptions });
+  const companionRelay = createCompanionRelay({ store, now, log, ...companionOptions });
+  const touchedAt = new Map(); // companion's device id -> last store touch
   const oauth = createOAuthServer({ store, base, now, log });
   const tools = cloudTools();
   const sessions = new Map(); // MCP session id -> { transport, server, userId, lastAt }
@@ -163,6 +178,12 @@ export function createCloudApp({
 
   function audit(userId, kind, detail, deviceId = null) {
     store.addAudit({ user_id: userId, device_id: deviceId, kind, detail }).catch((e) => log(`[cloud] audit failed: ${e.message}`));
+  }
+
+  function forgetDevice(deviceId) {
+    relay.forgetDevice(deviceId);
+    companionRelay.forgetDevice(deviceId);
+    touchedAt.delete(deviceId);
   }
 
   async function closeUserSessions(userId) {
@@ -247,7 +268,7 @@ export function createCloudApp({
       if (!device) return again("รหัสไม่ถูกหรือหมดอายุแล้ว ขอรหัสใหม่ใน Studio"), true;
       if (device.conflict) return again("", device.conflict), true;
       if (device.replaced) {
-        relay.forgetDevice(device.replaced);
+        forgetDevice(device.replaced);
         audit(user.id, "revoke_device", { replaced_by: device.id }, device.replaced);
       }
       audit(user.id, "pair", { name, kind: device.kind }, device.id);
@@ -260,12 +281,13 @@ export function createCloudApp({
       if (path === "/devices/revoke") {
         const id = form.get("id") ?? "";
         if (await store.revokeDevice(user.id, id, now())) {
-          relay.forgetDevice(id);
+          forgetDevice(id);
           audit(user.id, "revoke_device", {}, id);
         }
       } else {
-        for (const d of await store.listDevices(user.id)) relay.forgetDevice(d.id);
+        const devices = await store.listDevices(user.id);
         await store.revokeAllDevices(user.id, now());
+        for (const d of devices) forgetDevice(d.id); // after the revoke: a poll in between would be let in again
         await store.revokeUserTokens(user.id, now());
         await closeUserSessions(user.id);
         audit(user.id, "revoke_all", {});
@@ -371,16 +393,55 @@ export function createCloudApp({
 
   async function newSession(userId) {
     const u = (await store.getUser(userId)) ?? { id: userId, name: "Roblox user" };
-    const server = new Server({ name: "roblox-studio", version: SERVER_VERSION }, { capabilities: { tools: {} } });
+    const server = new Server({ name: "roblox-studio", version: SERVER_VERSION }, { capabilities: { tools: { listChanged: true } } });
     const runner = createCloudRunner({ relay, user: { id: u.id, name: u.name }, server, store, env, log, saveGif: saveBurstGif });
-    server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools }));
-    server.setRequestHandler(CallToolRequestSchema, (req) => runner.callTool(req));
+    const id = randomUUID();
+    let companion = null; // { device, session } while the account has a companion
+    let lastPath = null;
+    let picking = Promise.resolve();
+
+    // Where this list or call goes: the companion, or null for the paired Studios. One at
+    // a time, so that a slow older answer of the store can't undo a newer one.
+    function pickPath(extra) {
+      picking = picking.catch(() => {}).then(async () => {
+        const device = await store.companionOf(userId).catch((e) => {
+          log(`[cloud] companion lookup failed: ${e.message}`);
+          throw new Error("the server can't look up this account's devices now; nothing ran, try again");
+        });
+        if (device?.id !== companion?.device.id) {
+          companion?.session.close();
+          companion = device && {
+            device,
+            session: createCompanionSession({ relay: companionRelay, deviceId: device.id, deviceName: device.name, server, session: id, log, saveGif: saveBurstGif }),
+          };
+        }
+        const path = companion ? "companion" : "studio";
+        const changed = lastPath !== null && lastPath !== path;
+        lastPath = path;
+        // On the stream of this request: a client may have no other one open.
+        if (changed) await extra.sendNotification({ method: "notifications/tools/list_changed" }).catch(() => {});
+        return companion;
+      });
+      return picking;
+    }
+
+    server.setRequestHandler(ListToolsRequestSchema, async (_req, extra) => ({ tools: (await pickPath(extra))?.session.tools() ?? tools }));
+    server.setRequestHandler(CallToolRequestSchema, async (req, extra) => {
+      const through = await pickPath(extra);
+      if (!through) return runner.callTool(req);
+      const result = await through.session.callTool(req, { signal: extra.signal });
+      audit(userId, "command", { type: callName(req.params), ok: !result.isError }, through.device.id);
+      return result;
+    });
     const entry = { server, userId, lastAt: now(), transport: null };
     entry.transport = new StreamableHTTPServerTransport({
-      sessionIdGenerator: () => randomUUID(),
+      sessionIdGenerator: () => id,
       onsessioninitialized: (sid) => { sessions.set(sid, entry); },
     });
-    entry.transport.onclose = () => { if (entry.transport.sessionId) sessions.delete(entry.transport.sessionId); };
+    entry.transport.onclose = () => {
+      if (entry.transport.sessionId) sessions.delete(entry.transport.sessionId);
+      companion?.session.close();
+    };
     await server.connect(entry.transport);
     return entry;
   }
@@ -421,6 +482,7 @@ export function createCloudApp({
     try {
       if (req.method === "GET" && url.pathname === "/health") return sendJson(res, 200, { ok: true, version: SERVER_VERSION });
       if (await relay.handle(req, res, url.pathname)) return;
+      if (await companionRelay.handle(req, res, url.pathname)) return;
       if (await routePairing(req, res, url.pathname)) return;
       if (await routeMcp(req, res, url)) return;
       if (await routeOAuth(req, res, url)) return;
@@ -434,8 +496,19 @@ export function createCloudApp({
     }
   }
 
+  // "Last seen" of the companions that poll.
+  function touchCompanions() {
+    for (const id of companionRelay.links.keys()) {
+      if (!companionRelay.online(id) || now() - (touchedAt.get(id) ?? 0) <= TOUCH_MS) continue;
+      touchedAt.set(id, now());
+      store.touchDevice(id, now()).catch((e) => log(`[cloud] touchDevice failed: ${e.message}`));
+    }
+  }
+
   async function sweep() {
     relay.sweep();
+    companionRelay.sweep();
+    touchCompanions();
     for (const [sid, s] of sessions) {
       if (now() - s.lastAt > MCP_IDLE_MS) {
         sessions.delete(sid);
@@ -447,9 +520,10 @@ export function createCloudApp({
 
   async function close() {
     relay.close();
+    companionRelay.close();
     for (const s of sessions.values()) await s.transport.close().catch(() => {});
     sessions.clear();
   }
 
-  return { handle, relay, oauth, sessions, sweep, close, base };
+  return { handle, relay, companionRelay, oauth, sessions, sweep, close, base };
 }
