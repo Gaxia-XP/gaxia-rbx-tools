@@ -102,6 +102,29 @@ test("a local session never joins by itself", () => {
   assert.equal(reg.resolveTarget(L).error, "NO_TARGET");
 });
 
+test("a cloud owner's exclusive claim ends when it makes way; its lease and playtest stay", () => {
+  const { reg, cloud, local, studio } = setup();
+  cloud(); studio();
+  assert.equal(reg.attach(C, S1, { mode: "exclusive", ttlMs: 600_000 }).ok, true);
+  reg.acquireLeases(C, S1, ["Workspace.Map"], "map");
+  reg.gate(C, S1, "start_stop_play", { mode: "start_play" });
+  const play = reg.getStudio(S1).play;
+  local(); reg.maybeAutoPair();
+  assert.equal(reg.getActiveClaim(S1), null);
+  assert.equal(canWrite(reg, L), true);
+  assert.equal(reg.leasesOfSession(C).length, 1);
+  assert.equal(reg.getStudio(S1).play, play);
+});
+
+test("a session that registers again with another kind gets it; without one it keeps its kind", () => {
+  const { reg, cloud } = setup();
+  reg.upsertSession({ sessionId: C, kind: "roblox", label: "x" });
+  cloud();
+  assert.equal(reg.getSession(C).kind, "cloud");
+  reg.upsertSession({ sessionId: C, label: "x" });
+  assert.equal(reg.getSession(C).kind, "cloud");
+});
+
 // ── the automatic join ──
 test("a cloud session joins the only Studio", () => {
   const { reg, cloud, local, studio } = setup();
@@ -231,6 +254,37 @@ test("with auto-pairing switched off it doesn't join by itself either", () => {
   assert.equal(reg.resolveTarget(C).error, "NO_TARGET");
 });
 
+test("a Disconnect outlives a plugin reload, until the user connects it in a panel", () => {
+  const { reg, adv, cloud, studio } = setup();
+  cloud(); studio(S1, { placeId: 77 }); reg.resolveTarget(C);
+  reg.unpairStudio(S1, undefined, C);
+  adv(DEFAULT_THRESHOLDS.STUDIO_DROP_MS + 1);
+  cloud(); reg.tick(); studio(S2, { placeId: 77 });
+  assert.equal(reg.resolveTarget(C).error, "PANEL_DISCONNECTED");
+  assert.equal(reg.roleIn(C, S2), null);
+  reg.pairStudioToSession(S2, C);
+  assert.equal(reg.resolveTarget(C).via, "pair");
+  // Connected again: the automatic return works again too.
+  adv(DEFAULT_THRESHOLDS.STUDIO_DROP_MS + 1);
+  cloud(); reg.tick(); studio("5a5a0003", { placeId: 77 });
+  assert.equal(reg.resolveTarget(C).studioId, "5a5a0003");
+});
+
+for (const how of ["join", "attach"]) {
+  test(`after a Disconnect its own studio ${how} works where it isn't blocked, and ends the block on automatic joins`, () => {
+    const { reg, adv, cloud, studio } = setup();
+    cloud(); studio(S1, { placeId: 77 }); reg.resolveTarget(C);
+    reg.unpairStudio(S1, undefined, C);
+    assert.equal(reg[how](C, S1).error, "PANEL_DISCONNECTED");
+    assert.equal(reg.resolveTarget(C).error, "PANEL_DISCONNECTED");
+    studio(S2, { placeId: 78 });
+    assert.equal(reg[how](C, S2).ok, true);
+    adv(DEFAULT_THRESHOLDS.STUDIO_DROP_MS + 1);
+    cloud(); reg.tick(); studio("5a5a0003", { placeId: 78 });
+    assert.equal(reg.resolveTarget(C).studioId, "5a5a0003");
+  });
+}
+
 // ── broker-client ──
 async function plainBroker(port) {
   const registry = createRegistry({ now: Date.now, thresholds: {} });
@@ -320,3 +374,128 @@ test("holdBroker.stop ends the retries, also when called while it binds", async 
   assert.equal(binding.holding, false);
   await (await plainBroker(port)).close();
 });
+
+test("holdBroker says once why it can't bind, and an invalid port is no unhandled rejection", async (t) => {
+  const logged = t.mock.method(console, "error", () => {});
+  const unhandled = [];
+  const onUnhandled = (e) => unhandled.push(e);
+  process.on("unhandledRejection", onUnhandled);
+  try {
+    const lines = () => logged.mock.calls.map((c) => String(c.arguments[0])).filter((l) => l.includes("cannot bind"));
+    const away = holdBroker({ port: await freePort(), host: "192.0.2.1", retryMs: 20 }); // not an address of this PC
+    await new Promise((r) => setTimeout(r, 200));
+    await away.stop();
+    assert.equal(lines().length, 1);
+    assert.match(lines()[0], /EADDRNOTAVAIL/);
+    const bad = holdBroker({ port: 99_999, retryMs: 20 });
+    await new Promise((r) => setTimeout(r, 100));
+    assert.equal(bad.holding, false);
+    await bad.stop();
+    assert.equal(lines().length, 2);
+    assert.match(lines()[1], /ERR_SOCKET_BAD_PORT/);
+    assert.deepEqual(unhandled, []);
+  } finally { process.removeListener("unhandledRejection", onUnhandled); }
+});
+
+test("a second holdBroker.stop waits for the first", async () => {
+  const port = await freePort();
+  const hold = holdBroker({ port });
+  assert.equal(await until(() => hold.holding, 2_000), true);
+  let freed = false;
+  const one = hold.stop().then(() => { freed = true; });
+  await hold.stop();
+  assert.equal(freed, true);
+  await one;
+});
+
+// ── a broker restart ──
+// A cloud front end on a real broker; restart() ends that broker and starts an
+// empty one on the same port, as when the session hosting it exits.
+async function cloudFrontEnd() {
+  const port = await freePort();
+  const ctx = { port, broker: await plainBroker(port) };
+  process.env.ROBLOX_MCP_SESSION_KIND = "cloud";
+  try { ctx.fe = await ensureBroker({ port, sessionId: C }); } finally { delete process.env.ROBLOX_MCP_SESSION_KIND; }
+  ctx.studio = (studioId, placeId) => ctx.broker.registry.upsertStudio({ studioId, placeId, label: `Game ${studioId}`, connId: 1 });
+  ctx.restart = async () => { await ctx.broker.close(); ctx.broker = await plainBroker(port); };
+  ctx.role = (studioId) => ctx.broker.registry.roleIn(C, studioId);
+  ctx.end = async () => { ctx.fe.stopHeartbeat(); await ctx.broker.close(); };
+  return ctx;
+}
+
+test("after a broker restart it waits for its own game, also once the replay gives up", async (t) => {
+  const ctx = await cloudFrontEnd();
+  try {
+    ctx.studio(S1, 77);
+    assert.equal((await ctx.fe.resolveSessionTarget()).via, "join");
+    await ctx.restart();
+    ctx.studio(S2, 88); // the other game reconnects first
+    const waiting = await ctx.fe.resolveSessionTarget();
+    assert.equal(waiting.error, "NO_TARGET");
+    assert.match(waiting.hint, /just restarted/);
+    // While the replay waits, not even the same place under another id.
+    ctx.broker.registry.upsertStudio({ studioId: S2, placeId: 77 });
+    assert.equal((await ctx.fe.resolveSessionTarget()).error, "NO_TARGET");
+    ctx.broker.registry.upsertStudio({ studioId: S2, placeId: 88 });
+
+    const real = Date.now;
+    t.mock.method(Date, "now", () => real() + 61_000);
+    ctx.studio(S2, 88);
+    await ctx.fe.heartbeat(); // the replay gives up
+    assert.ok(ctx.fe.drainNotices().some((n) => /could not restore/.test(n.message)));
+    const after = await ctx.fe.resolveSessionTarget();
+    assert.equal(after.error, "NO_TARGET");
+    assert.doesNotMatch(after.hint, /just restarted/);
+    assert.equal(ctx.role(S2), null);
+    // Its game under a new id, the only one open: it returns.
+    ctx.broker.registry.upsertStudio({ studioId: S2, placeId: 77 });
+    assert.equal((await ctx.fe.resolveSessionTarget()).studioId, S2);
+  } finally { await ctx.end(); }
+});
+
+test("after a broker restart its own Studio is restored when it reconnects second", async () => {
+  const ctx = await cloudFrontEnd();
+  try {
+    ctx.studio(S1, 77);
+    await ctx.fe.joinStudio(S1);
+    await ctx.restart();
+    ctx.studio(S2, 88);
+    await ctx.fe.resolveSessionTarget();
+    ctx.studio(S1, 77);
+    await ctx.fe.heartbeat();
+    assert.equal(ctx.role(S1), "owner");
+    assert.equal((await ctx.fe.resolveSessionTarget()).studioId, S1);
+  } finally { await ctx.end(); }
+});
+
+test("the broker goes away during its very first command: the next one doesn't go to another game", async () => {
+  const ctx = await cloudFrontEnd();
+  try {
+    ctx.studio(S1, 77);
+    const first = ctx.fe.submit("ping", {}, 5_000);
+    const cmd = await get(ctx.port, "/studio/poll", { headers: { "x-studio-id": S1, "x-studio-place-id": "77" } });
+    assert.equal(cmd.type, "ping");
+    await ctx.restart();
+    ctx.studio(S2, 88);
+    assert.equal((await first).code, "BROKER_RESTARTED");
+    assert.equal((await ctx.fe.submit("ping", {}, 500)).error, "NO_TARGET");
+    assert.equal(ctx.role(S2), null);
+  } finally { await ctx.end(); }
+});
+
+for (const learns of ["heartbeat", "refused call"]) {
+  test(`a Disconnect outlives a broker restart (known from a ${learns})`, async () => {
+    const ctx = await cloudFrontEnd();
+    try {
+      ctx.studio(S1, 77);
+      await ctx.fe.resolveSessionTarget();
+      ctx.broker.registry.unpairStudio(S1, undefined, C);
+      if (learns === "heartbeat") await ctx.fe.heartbeat();
+      else assert.equal((await ctx.fe.submit("ping", {}, 500)).error, "PANEL_DISCONNECTED");
+      await ctx.restart();
+      ctx.studio(S1, 77);
+      assert.equal((await ctx.fe.resolveSessionTarget()).error, "PANEL_DISCONNECTED");
+      assert.equal(ctx.role(S1), null);
+    } finally { await ctx.end(); }
+  });
+}

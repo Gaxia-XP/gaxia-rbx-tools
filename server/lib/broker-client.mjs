@@ -413,6 +413,7 @@ function makeRemoteClient({ port, host, authToken, sessionId, brokerId, httpServ
   let generation = 0;    // bumped per re-election, so a late failure doesn't elect twice
   let recovering = null; // the in-flight re-election, shared by concurrent callers
   const cwd = process.cwd();
+  const cloud = process.env.ROBLOX_MCP_SESSION_KIND === "cloud";
   const csId = claudeSessionId(); // fixed for this client's life: its labels follow this Claude Code session
   // Shared-Studio state, replayed on a new broker or after the broker dropped
   // this session (§6.3). Heartbeats mirror the broker's truth into it.
@@ -423,6 +424,9 @@ function makeRemoteClient({ port, host, authToken, sessionId, brokerId, httpServ
   let owned = null;              // studio id this session is paired to (owns)
   let joined = null;             // { target } from studio join
   let leases = [];               // [{ path, note, studio }] from studio lease
+  // Cloud sessions only: what decides their automatic join (registry joinOnlyStudio).
+  let place = null;              // place id of the studio it works in, or worked in last; null = none yet
+  let panelOut = false;          // the user disconnected it in a Studio panel
   let epoch = 0;                 // bumped by each local change: an older heartbeat answer doesn't overwrite it
   let pending = null;            // the replay still to finish (its studio may not be back yet)
   let replaying = null;          // the in-flight replay attempt; public calls wait for it
@@ -454,6 +458,7 @@ function makeRemoteClient({ port, host, authToken, sessionId, brokerId, httpServ
     if (authToken) h["x-mcp-token"] = authToken;
     h["x-session-id"] = sessionId;
     if (sessionToken) h["x-session-token"] = sessionToken;
+    if (cloud && pending) h["x-replay-pending"] = "1"; // no automatic join meanwhile
     return h;
   };
 
@@ -461,9 +466,10 @@ function makeRemoteClient({ port, host, authToken, sessionId, brokerId, httpServ
     const r = await httpJson({
       port, host, method: "POST", path: "/fe/register", headers: baseHeaders(),
       body: {
-        session_id: sessionId, kind: process.env.ROBLOX_MCP_SESSION_KIND === "cloud" ? "cloud" : "roblox",
+        session_id: sessionId, kind: cloud ? "cloud" : "roblox",
         label: chosenName || (autoLabel = defaultLabel({ cwd, csId, sessionId })), pid: process.pid, cwd,
         target: process.env.ROBLOX_MCP_TARGET || undefined,
+        ...(cloud ? { place_id: place ?? undefined, panel_out: panelOut || undefined } : {}),
       },
     });
     if (r.status === 409 && r.json && r.json.suggested) {
@@ -664,6 +670,8 @@ function makeRemoteClient({ port, host, authToken, sessionId, brokerId, httpServ
       if (!internal && replaying) await replaying;
       r = await attempt();
     }
+    // The broker took this session out of its studio (panel Disconnect): don't restore it there.
+    if (cloud && r.json?.no_auto_join) { epoch++; panelOut = true; owned = null; joined = null; leases = []; }
     return internal ? r : { ...r, json: replayHint(r.json) };
   }
   function reregister() {
@@ -700,6 +708,7 @@ function makeRemoteClient({ port, host, authToken, sessionId, brokerId, httpServ
     const r = await call(() => ({ method: "POST", path: "/fe/heartbeat", headers: baseHeaders(), body: { session_id: sessionId } }));
     const j = r.json;
     if (j && Array.isArray(j.notices)) pushNotices(j.notices);
+    if (cloud && j && j.ok && seenEpoch === epoch && "place_id" in j) { place = j.place_id; panelOut = j.panel_out === true; }
     if (j && j.brokerId && j.brokerId !== currentBrokerId) await register();
     else if (pending) await kickReplay();
     else if (j && j.ok && !replaying && seenEpoch === epoch) mirror(j);
@@ -709,6 +718,9 @@ function makeRemoteClient({ port, host, authToken, sessionId, brokerId, httpServ
 
   // One command round-trip to /session/submit (submit, submitTo, submitControl).
   async function submitBody(body, timeoutMs) {
+    // A cloud session may join by itself on this call: learn where first, so a
+    // broker that dies during the command doesn't leave it free to join another game.
+    if (cloud && !body.target && !pending && !myStudio()) await resolveSessionTarget();
     try {
       const r = await call(() => ({
         method: "POST", path: "/session/submit", headers: baseHeaders(),
@@ -760,8 +772,11 @@ function makeRemoteClient({ port, host, authToken, sessionId, brokerId, httpServ
       body: { session_id: sessionId, target: explicitTarget || undefined },
     })).catch(() => ({ json: null }));
     if (r.json == null) return { error: "broker connection lost", code: "NO_BROKER" };
+    if (!explicitTarget && r.json.ok && !myStudio()) await learnPlace();
     return r.json;
   }
+  // A cloud session got a studio: mirror it and its place now, not at the next beat.
+  const learnPlace = async () => { if (cloud) await heartbeat().catch(() => {}); };
 
   async function sessionStatus() {
     const r = await call(() => ({
@@ -804,6 +819,7 @@ function makeRemoteClient({ port, host, authToken, sessionId, brokerId, httpServ
         joined = null;
         leases = leases.filter((l) => l.studio === r.studio_id);
       }
+      await learnPlace();
     }
     return r;
   };
@@ -829,6 +845,7 @@ function makeRemoteClient({ port, host, authToken, sessionId, brokerId, httpServ
         joined = { target: studio };
         if (owned && owned !== studio) owned = null;
       }
+      await learnPlace();
     }
     return r;
   };
@@ -956,28 +973,37 @@ function tryListenBroker({ port, host, authToken, brandPrefix }) {
 /**
  * Keep a broker up without a session of its own (the companion): bind it, and
  * while another process has the port, try again every retryMs. stop() cuts the
- * open connections, so the port is free once it resolves.
+ * open connections, so the port is free once it resolves. Any other bind error is
+ * logged, once per code; one that retrying can't fix (a bad port) isn't retried.
  */
 export function holdBroker({ port, host = "127.0.0.1", authToken = "", brandPrefix = "[gaxia-rbx-tools]", retryMs = 5_000 } = {}) {
   if (!authToken) authToken = loadOrMintMachineToken(); // the same token as ensureBroker
-  let held = null, timer = null, stopped = false, binding = null;
+  let held = null, timer = null, stopped = false, binding = null, stopping = null;
+  const logged = new Set(["EADDRINUSE"]);
   const bind = async () => {
-    const b = await tryListenBroker({ port, host, authToken, brandPrefix });
-    if (b.won) held = b;
-    else if (!stopped) timer = setTimeout(() => { binding = bind(); }, retryMs);
+    const b = await tryListenBroker({ port, host, authToken, brandPrefix }).catch((err) => ({ won: false, errno: err.code || err.message, invalid: true }));
+    if (b.won) { held = b; return; }
+    if (!logged.has(b.errno)) {
+      logged.add(b.errno);
+      console.error(`${brandPrefix} cannot bind ${host}:${port}: ${b.errno}`);
+    }
+    if (!stopped && !b.invalid) timer = setTimeout(() => { binding = bind(); }, retryMs);
   };
   binding = bind();
   return {
     get holding() { return held !== null; },
-    async stop() {
-      stopped = true;
-      clearTimeout(timer);
-      await binding;
-      if (!held) return;
-      const { httpServer, core } = held;
-      held = null;
-      for (const e of core.inFlight.values()) clearTimeout(e.timeout); // their callers are cut off below
-      await new Promise((resolve) => { httpServer.close(resolve); httpServer.closeAllConnections(); });
+    stop() {
+      stopping ??= (async () => {
+        stopped = true;
+        clearTimeout(timer);
+        await binding;
+        if (!held) return;
+        const { httpServer, core } = held;
+        held = null;
+        for (const e of core.inFlight.values()) clearTimeout(e.timeout); // their callers are cut off below
+        await new Promise((resolve) => { httpServer.close(resolve); httpServer.closeAllConnections(); });
+      })();
+      return stopping;
     },
   };
 }

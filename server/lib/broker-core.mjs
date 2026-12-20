@@ -603,6 +603,9 @@ export function createBrokerCore({
   // A session's studio id while that studio exists (a gone one stays on the session for resolveTarget).
   const existingStudio = (id) => (id && registry.getStudio(id) ? id : null);
 
+  // A cloud front end says so while its replay after a broker restart is not finished.
+  const autoJoin = (req) => ({ autoJoin: req.headers["x-replay-pending"] !== "1" });
+
   function handleSessionPlane(req, res, url, p) {
     const t = now();
 
@@ -624,9 +627,10 @@ export function createBrokerCore({
         const created = !registry.getSession(b.session_id);
         registry.upsertSession({
           sessionId: b.session_id, kind: b.kind, label: b.label, pid: b.pid, cwd: b.cwd,
+          placeId: b.place_id, panelOut: b.panel_out,
         }, t);
         const token = registry.mintSessionToken(b.session_id, b.pid);
-        if (b.target) registry.attach(b.session_id, b.target, undefined, t);
+        if (b.target && !registry.getSession(b.session_id).panelOut) registry.attach(b.session_id, b.target, undefined, t);
         registry.maybeAutoPair(t);
         const sess = registry.getSession(b.session_id);
         idleSince = 0;
@@ -651,6 +655,8 @@ export function createBrokerCore({
           ok: true, brokerId, paired_studio_id: existingStudio(sess?.pairedStudioId), origin: null,
           joined_studio_id: existingStudio(sess?.joinedStudioId),
           my_leases: registry.leasesOfSession(b.session_id, t),
+          // A cloud session's, for its next register on a new broker.
+          ...(sess?.kind === "cloud" ? { place_id: registry.placeOf(b.session_id), panel_out: sess.panelOut } : {}),
           notices: registry.drainNotices(b.session_id),
         });
       });
@@ -670,7 +676,7 @@ export function createBrokerCore({
     if (req.method === "POST" && p === "/session/resolve-target") {
       readJson(req, res, (b) => {
         if (!sessionTokenOk(req, b.session_id)) return sendJson(res, 401, { error: "unauthorized" });
-        sendJson(res, 200, registry.resolveTarget(b.session_id, b.target, t));
+        sendJson(res, 200, registry.resolveTarget(b.session_id, b.target, t, autoJoin(req)));
       });
       return true;
     }
@@ -690,7 +696,7 @@ export function createBrokerCore({
           return;
         }
 
-        const sel = registry.resolveTarget(b.session_id, b.target, t);
+        const sel = registry.resolveTarget(b.session_id, b.target, t, autoJoin(req));
         if (sel.error) return sendJson(res, 200, sel); // typed error as a normal tool result
         const studioId = sel.studioId;
         const preNotes = sel.notice ? [sel.notice] : [];
@@ -821,7 +827,7 @@ export function createBrokerCore({
     if (req.method === "POST" && (p === "/session/lease" || p === "/session/release")) {
       readJson(req, res, (b) => {
         if (!sessionTokenOk(req, b.session_id)) return sendJson(res, 401, { error: "unauthorized" });
-        const sel = registry.resolveTarget(b.session_id, b.target, t);
+        const sel = registry.resolveTarget(b.session_id, b.target, t, autoJoin(req));
         if (sel.error) return sendJson(res, 200, sel);
         if (p === "/session/lease") ensureCursor(b.session_id, sel.studioId);
         sendJson(res, 200, p === "/session/lease"
@@ -834,7 +840,7 @@ export function createBrokerCore({
     if (req.method === "GET" && p === "/session/who") {
       const sid = (req.headers["x-session-id"] || "").toString();
       if (!sessionTokenOk(req, sid)) { sendJson(res, 401, { error: "unauthorized" }); return true; }
-      const sel = registry.resolveTarget(sid, url.searchParams.get("target") || undefined, t);
+      const sel = registry.resolveTarget(sid, url.searchParams.get("target") || undefined, t, autoJoin(req));
       if (sel.error) { sendJson(res, 200, sel); return true; }
       sendJson(res, 200, whoView(sid, sel.studioId, t));
       return true;
