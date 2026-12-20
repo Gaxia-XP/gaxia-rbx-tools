@@ -1,0 +1,92 @@
+/**
+ * server/lib/companion-policy.mjs
+ * Which tool actions a cloud session may use through a companion. The cloud
+ * reads it to decide what to list; the companion reads it again before it
+ * passes a call on, so neither end trusts the other to have checked.
+ * The table is written out in full on purpose: a new action that nobody
+ * classified fails the policy test instead of slipping through as allowed.
+ *   ok    - runs on Studio only
+ *   files - names or reads a file on the PC, which step 1 cannot carry
+ *   off   - switched off for cloud sessions
+ */
+
+const ok = (...actions) => Object.fromEntries(actions.map((a) => [a, "ok"]));
+const as = (value, ...actions) => Object.fromEntries(actions.map((a) => [a, value]));
+
+export const POLICY = Object.freeze({
+  roblox: {
+    studio: ok("status", "list", "attach", "detach", "join", "name", "lease", "release", "who"),
+    explore: ok("overview", "tree", "inspect", "find", "selection", "read_script", "grep", "raycast", "region", "pathfind", "route", "snapshot", "diff"),
+    instance: ok("create", "set", "delete", "clone", "undo", "redo", "restore"),
+    build: ok("align", "drop", "pivot", "group", "csg", "weld", "collision", "voxels", "scatter", "texture", "lint"),
+    terrain: ok("fill", "replace", "clear", "generate"),
+    environment: ok("apply", "inspect"),
+    script: { ...ok("write", "edit", "revert", "check", "lint", "typecheck", "install_gaxia", "run"), ...as("files", "sync", "sync_pull", "sync_status", "sync_release", "test") },
+    ui: ok("build", "style", "theme", "lint", "inspect", "export"),
+    animation: ok("rig", "joints", "create", "preview", "stop", "info", "publish"),
+    vfx: ok("create", "emit", "presets"),
+    audio: ok("preview", "create", "inspect", "stop"),
+    asset: { ...ok("search", "info", "insert", "scan", "kit_audit"), ...as("files", "upload", "import") },
+    mesh: ok("create", "edit", "info", "restore", "publish"),
+    playtest: ok("start", "stop", "run", "console", "input", "player", "move", "walk", "npc", "give_tool", "fire_remote", "profile", "debug"),
+    view: ok("screenshot", "diff", "camera", "select", "highlight", "marker", "clear"),
+    design: as("files", "fetch", "generate", "sketch", "list", "show"),
+    monetize: { ...ok("list", "check"), ...as("off", "create", "update", "settings") },
+    uikit: ok("catalog", "build", "check", "retheme"),
+  },
+  blender: {
+    blender_scene: as("off", "status", "list", "inspect", "transform", "apply_transform", "origin", "duplicate", "join", "rename", "parent", "delete", "clear", "undo", "save"),
+    blender_model: as("off", "primitive", "modifier", "boolean", "voxels", "lowpoly", "shade", "cleanup"),
+    blender_material: as("off", "set", "palette", "texture", "list"),
+    blender_animation: as("off", "armature", "bind", "keyframe", "timeline", "info"),
+    blender_view: as("off", "screenshot", "render", "reference"),
+    blender_export: as("off", "check", "export"),
+    blender_python: as("off", "*"), // no actions: "*" stands for the whole tool
+  },
+});
+
+const MESSAGES = {
+  FILES_OFF: (tool, action) => `${tool} ${action} works on files on the PC, which cloud sessions can't use yet.`,
+  ACTION_OFF: (tool, action) => `${tool} ${action} is switched off for cloud sessions.`,
+};
+
+// Own-property lookups only: "__proto__" or "constructor" must not classify.
+function classify(server, name, action) {
+  if (!Object.hasOwn(POLICY, server) || !Object.hasOwn(POLICY[server], name)) return undefined;
+  const actions = POLICY[server][name];
+  const key = Object.hasOwn(actions, "*") ? "*" : action;
+  return typeof key === "string" && Object.hasOwn(actions, key) ? actions[key] : undefined;
+}
+
+export function checkCall(server, name, args) {
+  const action = args?.action;
+  const verdict = classify(server, name, action);
+  if (verdict === "ok") return { ok: true };
+  const label = action ?? "(no action)";
+  if (verdict === "files" || verdict === "off") {
+    const code = verdict === "files" ? "FILES_OFF" : "ACTION_OFF";
+    return { ok: false, code, message: MESSAGES[code](name, action ?? "") };
+  }
+  return { ok: false, code: "ACTION_UNKNOWN", message: `${name} ${label} is not a known action.` };
+}
+
+// The tool list a cloud session sees: each action enum cut to the "ok" ones,
+// a tool with none left (design) or with no actions to cut (blender_python,
+// refused whole) is left out.
+export function allowedTools(tools, server) {
+  const out = [];
+  for (const tool of tools) {
+    const enumValues = tool.inputSchema?.properties?.action?.enum;
+    if (!enumValues) continue;
+    const kept = enumValues.filter((a) => classify(server, tool.name, a) === "ok");
+    if (!kept.length) continue;
+    out.push({
+      ...tool,
+      inputSchema: {
+        ...tool.inputSchema,
+        properties: { ...tool.inputSchema.properties, action: { ...tool.inputSchema.properties.action, enum: kept } },
+      },
+    });
+  }
+  return out;
+}
