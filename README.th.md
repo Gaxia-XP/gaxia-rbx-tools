@@ -493,6 +493,7 @@ You → Orchestrator (Claude Code) → ตกลงดีไซน์กับ�
 | `roblox-animator` | rig + animation + script sync เสียง/VFX | timing/easing ตามหลักแอนิเมชัน, marker ทุกจังหวะ |
 | `roblox-fx` | เสียง, เพลง, VFX | cue sheet, ตรวจ sound id, งบ particle |
 | `roblox-tester` | Playtest ด้วย input จริง | ไม่มี tool เขียน — บังคับให้ทดสอบจริง |
+| [`roblox-visual-reviewer`](agents/roblox-visual-reviewer.md) | ตรวจความเหมือนกับเรฟแยกจากผู้สร้าง | เทียบภาพเรนเดอร์ Blender และภาพจริงใน Studio ตรวจจุดที่ถอยจากรุ่นก่อน แล้วจัดลำดับสิ่งที่ควรแก้ |
 | `blender-builder` | โมเดลใน Blender (low-poly, voxel, organic, skinned) | ทำตาม reference, เช็กความพร้อม, import เข้า Studio |
 
 ## เครื่องมือ (18 + Blender 7)
@@ -559,7 +560,7 @@ gaxia-rbx-tools/
 │   └── GaxiaRbxTools.lua      ← Roblox Studio plugin
 ├── blender/                   ← Blender MCP server + add-on
 ├── hooks/                     ← agent board: กระดานกลางให้หลาย session ใน repo เดียวกันจองงานและฝากข้อความ แทนการปลุกกันด้วย SendMessage
-├── agents/                    ← 8 subagents
+├── agents/                    ← 10 subagents
 └── skills/                    ← orchestrator, studio-tools, ui-design, modeling, mesh-modeling, animation, audio-vfx, building, scripting, asset-vetting, blender-modeling, roblox-dev, setup
 ```
 

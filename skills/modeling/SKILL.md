@@ -10,6 +10,8 @@ A model is done when it matches an agreed reference, sits at the right size in s
 
 ## 1. Design gate: the design is clear before the first primitive
 
+For concept options, frames from a clip or consistent model sheets use [reference-design](../reference-design/SKILL.md). Reuse the approved views and note which one controls each dimension. A supplied design or an explicit delegation of design judgment follows the [orchestrator gate](../orchestrator/SKILL.md#design-gate).
+
 Don't start modeling from a vague idea. First get a reference, then agree on it:
 
 1. **Find** 2–4 references with `design fetch` (the user's links, the Creator Store, Sketchfab/ArtStation/Pinterest pages, screenshots of games in the same style).
@@ -34,6 +36,8 @@ When you work from a brief with no user in the loop, follow the brief's referenc
 | Common real-world props (a chair, a car) the user doesn't need custom | a free Creator Store model, chosen and cleaned with the `asset-vetting` gates |
 
 ## 3. Style techniques
+
+Choose by surface and viewing distance. Read [Soft Facet](references/style-soft-facet.md) for wide planes with soft transitions, [stylized forms](references/style-stylized.md) for continuous surfaces and attachment roots, or [hard surfaces](references/style-hard-surface.md) for shells, armor and recessed panels. A single asset can mix them. For fins, legs and gill fans see [creature cases](../roblox-creatures/SKILL.md).
 
 **Low-poly**
 - Silhouette first: block the big masses, check the outline from the front and side before any detail.
@@ -94,6 +98,8 @@ Recipes that work (tune sizes and colors to the reference):
 
 ## 6. Blender → Studio pipeline
 
+For a local file or render request stop at the requested artifact. Keep separate pivots and original Paint attributes for a [vertex-painted bake](../model-baking/SKILL.md). That preview uses the checked package via mesh operations and skips the join, palette conversion and asset import in the standard route below. Confirm authorization before any upload.
+
 Conventions: 1 Blender unit = 1 stud, Z up, the model's front faces −Y in Blender (its Front view). In Studio, characters face −Z; check the facing after import and turn it if needed (step 7). Put the origin at the bottom center (`blender_scene origin to=bottom`) so the model sits on whatever it's dropped onto.
 
 1. `blender_view reference image=<approved concept path> view=front height=<studs>` and model against it; `blender_view render ortho=true view=front` to compare silhouettes.
@@ -107,6 +113,8 @@ Conventions: 1 Blender unit = 1 stud, Z up, the model's front faces −Y in Blen
 7. `view camera preset=front target=<model>` → `view screenshot`, next to `design show <reference>`. Wrong way round? `build pivot rotate=[0, 180, 0]`.
 
 ## 7. Done checklist
+
+- [ ] Recheck the full silhouette and proportions after local edits with [reference-matching](../reference-matching/SKILL.md). Report remaining differences separately from technical checks.
 
 - [ ] Traces to an approved reference; the report names it.
 - [ ] Size matches the plan in studs (`explore inspect` bounds).
