@@ -12,6 +12,8 @@ const SCRIPTS = { roblox: fileURLToPath(new URL("../server/server.mjs", import.m
 const PASSED_ENV = ["PATH", "SystemRoot", "TEMP", "LOCALAPPDATA", "USERPROFILE", "APPDATA", "ProgramFiles"];
 const KILL_AFTER_MS = 3_000;
 const STDERR_TAIL_BYTES = 2048;
+const MAX_LINE_CHARS = 16 * 1024 * 1024; // the cloud takes no larger message
+const MAX_UNREAD_BYTES = 64 * 1024 * 1024;
 
 // The name comes from the network and is shown in the island and to other sessions.
 function clientName(client) {
@@ -28,11 +30,14 @@ function childEnv(session, client) {
   };
 }
 
-/** Calls `onMessage` for each line that is a JSON object; anything else on stdout is no message. */
-function readMessages(stdout, onMessage) {
+/**
+ * Calls `onMessage` for each line that is a JSON object; anything else on stdout is no
+ * message. A line without an end calls `onEndless`, once, and the rest isn't kept.
+ */
+function readMessages(stdout, onMessage, onEndless) {
   const decoder = new StringDecoder("utf8");
   let rest = "";
-  stdout.on("data", (chunk) => {
+  const read = (chunk) => {
     const lines = decoder.write(chunk).split("\n");
     lines[0] = rest + lines[0];
     rest = lines.pop();
@@ -41,12 +46,19 @@ function readMessages(stdout, onMessage) {
       try { message = JSON.parse(line); } catch { continue; }
       if (typeof message === "object" && message !== null && !Array.isArray(message)) onMessage(message);
     }
-  });
+    if (rest.length > MAX_LINE_CHARS) {
+      rest = "";
+      stdout.off("data", read).resume();
+      onEndless();
+    }
+  };
+  stdout.on("data", read);
 }
 
 /**
  * onExit({ code, signal, stderr }) comes once, for a child that ends by itself or can't
  * start; `stderr` is the last 2 KB of it. stop() resolves when the child is gone.
+ * send() throws when the child has stopped reading and too much waits for it.
  * `script` and `env` (added to the child's environment) are for tests.
  */
 export function startChild({ server, session, client, onMessage, onExit, script = SCRIPTS[server], env = {} }) {
@@ -62,7 +74,11 @@ export function startChild({ server, session, client, onMessage, onExit, script 
   child.stderr.on("data", (chunk) => { stderr = Buffer.concat([stderr, chunk]).subarray(-STDERR_TAIL_BYTES); });
   child.stdin.on("error", () => {}); // it ended: "close" tells
   child.on("error", (e) => { stderr = Buffer.from(e.message); }); // it didn't start: "close" follows
-  readMessages(child.stdout, onMessage);
+  readMessages(child.stdout, onMessage, () => {
+    child.stderr.removeAllListeners("data").resume();
+    stderr = Buffer.from("stopped: it wrote a line of more than 16 MiB");
+    child.kill("SIGKILL");
+  });
   const gone = new Promise((resolve) => {
     child.on("close", (code, signal) => {
       resolve();
@@ -71,7 +87,10 @@ export function startChild({ server, session, client, onMessage, onExit, script 
   });
 
   return {
-    send(message) { child.stdin.write(`${JSON.stringify(message)}\n`); },
+    send(message) {
+      if (child.stdin.writableLength > MAX_UNREAD_BYTES) throw new Error("the local server doesn't read its messages");
+      child.stdin.write(`${JSON.stringify(message)}\n`);
+    },
     stop() {
       if (!stopping) {
         stopping = true;

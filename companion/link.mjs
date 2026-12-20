@@ -11,6 +11,9 @@
  * Nothing runs twice. Events are run only from the answer of the poll that is open now;
  * one given up (too slow, or the PC slept) is never looked at again, and the next poll's
  * ack tells the cloud so. A batch is posted until the cloud takes it, under one id.
+ *
+ * Nor can the cloud wear the PC out: what it makes the link hold or start has a limit
+ * each, and a failure over one message closes that session only.
  */
 import { randomUUID } from "node:crypto";
 import { checkCall } from "../server/lib/companion-policy.mjs";
@@ -21,21 +24,31 @@ const RETRY_MIN_MS = 1_000;
 const RETRY_MAX_MS = 30_000;
 const TICK_MS = 1_000;
 const SLEPT_MS = 10_000; // ticks further apart than this: the PC slept
-const MAX_WAITING = 100; // messages not yet taken by the cloud
+const MAX_ANSWERS = 100; // messages not yet taken by the cloud
+const MAX_CLOSES = 1000; // and closes; a real cloud has 32 sessions at most
+const MAX_OUTBOX_BYTES = 64 * 1024 * 1024;
 const BATCH_BYTES = 1024 * 1024; // a batch grows to about this
 const MAX_MESSAGE_BYTES = 15 * 1024 * 1024; // the cloud reads 16 MiB
+const MAX_CLOUD_ANSWER_BYTES = 16 * 1024 * 1024;
+const MAX_HELD_CHARS = 1024 * 1024; // for one session that waits for room
+const MAX_REQUESTS = 200; // without an answer, per session: as many as the cloud allows
+const MAX_REFUSED = 32; // refused sessions remembered
+const MAX_ID_CHARS = 200;
+const MAX_CLIENT_CHARS = 200;
+const MAX_REFUSAL_CHARS = 300; // checkCall's message repeats the cloud's words
 
 const SESSION_RE = /^[A-Za-z0-9_-]{8,80}$/;
 // Besides tools/call, which is checked, and responses to the child's own requests.
 const PASSED = new Set(["initialize", "notifications/initialized", "notifications/cancelled", "ping", "tools/list"]);
 
+const SERVERS = new Set(["roblox", "blender"]); // blender is known, but refused for now
 const REFUSED = {
   SERVER_OFF: "Cloud sessions can't use this server.",
   TOO_MANY_SESSIONS: "This PC already runs as many cloud sessions as it can, and all are busy. Try again when one is done.",
 };
 
 const isObject = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
-const isId = (v) => typeof v === "string" || Number.isSafeInteger(v);
+const isId = (v) => (typeof v === "string" ? v.length <= MAX_ID_CHARS : Number.isFinite(v));
 const isPollAnswer = (a) => isObject(a) && typeof a.relay === "string" && Array.isArray(a.events);
 const errorFor = (id, code, message, data) => ({ jsonrpc: "2.0", id, error: { code, message, ...(data && { data }) } });
 
@@ -43,6 +56,18 @@ function checkParams(server, params) {
   try { return checkCall(server, params?.name, params?.arguments); } catch { // a name or action that has no text
     return { ok: false, code: "ACTION_UNKNOWN", message: "This is not a known action." };
   }
+}
+
+/** The JSON of a response, null when it isn't any. Throws when it is cut off or too large. */
+async function readAnswer(res) {
+  const chunks = [];
+  let bytes = 0;
+  for await (const chunk of res.body ?? []) {
+    bytes += chunk.length;
+    if (bytes > MAX_CLOUD_ANSWER_BYTES) throw new Error("the answer is too large");
+    chunks.push(chunk);
+  }
+  try { return JSON.parse(Buffer.concat(chunks).toString("utf8")); } catch { return null; }
 }
 
 /**
@@ -66,20 +91,20 @@ export function createLink({
   let lastTick = 0;
   let wakes = 0; // times the PC woke up
   const cuts = new Set(); // each ends one request or wait at once
-  const stopping = new Set(); // promises of children that are ending
+  const stopping = new Set(); // promises of children that are ending: processes still
 
   let boot, polls, relay, ack;
   let failures = 0; // polls failed in a row
   const sessions = new Map(); // `${session}/${server}` -> session
 
-  let outbox = []; // { key, json, batch }: batch is null until it is first posted
+  let outbox = []; // { key, json, bytes, closes, batch }: batch is null until it is first posted
   let batches = 0;
   let posting = false;
 
   function setState(next) {
     if (next === state) return;
     state = next;
-    onState(next);
+    try { onState(next); } catch (e) { console.error(`[companion] onState failed: ${e?.message}`); }
   }
 
   // ── requests, waits and sleep ──
@@ -125,7 +150,7 @@ export function createLink({
         redirect: "error", // the token goes nowhere else
         headers: { "x-mcp-token": token, "content-type": "application/json" },
       });
-      const answer = await res.json().catch(() => null);
+      const answer = await readAnswer(res);
       checkClock();
       giveUp.signal.throwIfAborted();
       return { status: res.status, answer };
@@ -141,19 +166,29 @@ export function createLink({
 
   function say(s, body) {
     const json = JSON.stringify({ session: s.session, server: s.server, ...body });
-    if (Buffer.byteLength(json) > MAX_MESSAGE_BYTES) {
+    const bytes = Buffer.byteLength(json);
+    if (bytes > MAX_MESSAGE_BYTES) {
       const { id, method } = body.message;
-      if (method === undefined) answerError(s, id, "ANSWER_TOO_LARGE", "The answer is too large to send. The command ran.");
+      if (method === undefined && isId(id)) answerError(s, id, "ANSWER_TOO_LARGE", "The answer is too large to send. The command ran.");
       return;
     }
-    outbox.push({ key: s.key, json, batch: null });
-    while (outbox.length > MAX_WAITING) {
-      // Its callers hear of the session's end; they would never hear of a dropped answer.
-      const { key } = outbox[0];
-      if (sessions.has(key)) abandon(key);
-      else outbox.shift();
-    }
+    outbox.push({ key: s.key, json, bytes, closes: body.closed === true, batch: null });
+    trim();
     flush();
+  }
+
+  // Full: the session of the oldest message ends. Its callers hear of that; of an answer
+  // that is only dropped they never would. So a close is never dropped by itself. Too many
+  // of those can't come from a real cloud, and a new boot tells it of all at once.
+  function trim() {
+    const closes = outbox.filter((entry) => entry.closes).length;
+    if (closes > MAX_CLOSES) return restart();
+    const bytes = outbox.reduce((sum, entry) => sum + entry.bytes, 0);
+    if (outbox.length - closes <= MAX_ANSWERS && bytes <= MAX_OUTBOX_BYTES) return;
+    const { key } = outbox.find((entry) => !entry.closes);
+    if (sessions.has(key)) return abandon(key); // trims again
+    outbox = outbox.filter((entry) => entry.key !== key || entry.closes);
+    trim();
   }
 
   function answerError(s, id, code, message) {
@@ -200,13 +235,41 @@ export function createLink({
 
   // ── sessions ──
 
-  const withChild = () => [...sessions.values()].filter((s) => s.child);
+  const wanting = () => [...sessions.values()].filter((s) => !s.refused); // a child, or waiting for room
 
   function drop(s) {
     sessions.delete(s.key);
     if (!s.child) return;
-    const gone = Promise.resolve(s.child.stop()).finally(() => stopping.delete(gone));
+    const gone = (async () => s.child.stop())().catch(() => {}).then(() => {
+      stopping.delete(gone);
+      fill();
+    });
     stopping.add(gone);
+  }
+
+  /** Run what one message asks for. Its failure ends that session and goes no further. */
+  function guard(s, run) {
+    try { run(); } catch {
+      if (sessions.get(s.key) === s) end(s);
+    }
+  }
+
+  /** Start children for the sessions that wait for room, at most maxSessions processes in all. */
+  function fill() {
+    for (const s of wanting()) {
+      if (wanting().filter((other) => other.child).length + stopping.size >= maxSessions) return;
+      if (!s.child) guard(s, () => begin(s));
+    }
+  }
+
+  function begin(s) {
+    s.child = spawnChild({
+      server: s.server, session: s.session, client: s.client,
+      onMessage: (message) => guard(s, () => fromChild(s, message)),
+      onExit: () => childDied(s),
+    });
+    for (const message of s.held) s.child.send(message);
+    s.held = [];
   }
 
   /** End a session from this side. */
@@ -236,22 +299,23 @@ export function createLink({
     closed(key);
     const s = {
       key, session, server: name, child: null, refused: null, usedAt: now(),
+      client: typeof client === "string" && client.length <= MAX_CLIENT_CHARS ? client : undefined,
+      held: [], heldChars: 0, // messages for a child that waits for room
       waiting: new Set(), // ids of the cloud's requests without an answer
       asked: new Set(), // ids of the child's own requests without one
     };
     if (name !== "roblox") s.refused = "SERVER_OFF";
-    else if (withChild().length >= maxSessions) {
-      const [idle] = withChild().filter((other) => other.waiting.size === 0).sort((a, b) => a.usedAt - b.usedAt);
-      if (idle) end(idle);
-      else s.refused = "TOO_MANY_SESSIONS";
+    else if (wanting().length >= maxSessions) {
+      const [idle] = wanting().filter((other) => other.waiting.size === 0).sort((a, b) => a.usedAt - b.usedAt);
+      if (idle) {
+        const before = boot;
+        end(idle);
+        if (boot !== before) return;
+      } else s.refused = "TOO_MANY_SESSIONS";
     }
+    if (s.refused && sessions.size - wanting().length >= MAX_REFUSED) return say(s, { closed: true });
     sessions.set(key, s);
-    if (s.refused) return;
-    s.child = spawnChild({
-      server: name, session, client,
-      onMessage: (message) => fromChild(s, message),
-      onExit: () => childDied(s),
-    });
+    fill();
   }
 
   function childDied(s) {
@@ -259,27 +323,39 @@ export function createLink({
     sessions.delete(s.key);
     for (const id of s.waiting) answerError(s, id, "OUTCOME_UNKNOWN", "The local server stopped.");
     say(s, { closed: true });
+    fill();
   }
 
   function fromChild(s, message) {
     if (sessions.get(s.key) !== s) return; // it is ending
-    s.usedAt = now();
-    if (message.method === undefined) s.waiting.delete(message.id);
-    else if (isId(message.id)) s.asked.add(message.id);
-    else if (message.method === "notifications/cancelled") s.asked.delete(message.params?.requestId);
+    if (message.method === undefined) {
+      if (s.waiting.delete(message.id)) s.usedAt = now();
+    } else if (isId(message.id)) {
+      s.asked.add(message.id);
+      s.usedAt = now();
+    } else if (message.method === "notifications/cancelled") s.asked.delete(message.params?.requestId);
     say(s, { message });
   }
 
-  // The gate: s.child.send is called here and nowhere else.
+  function toChild(s, message) {
+    if (s.child) return s.child.send(message);
+    s.heldChars += JSON.stringify(message).length;
+    if (s.heldChars > MAX_HELD_CHARS) throw new Error("too much waits for room");
+    s.held.push(message);
+  }
+
+  // The gate: nothing else calls toChild.
   function fromCloud(s, message) {
     if (!isObject(message)) return; // a batch is none either
-    s.usedAt = now();
     const { id, method } = message;
+    if (id !== undefined && !isId(id)) return;
     if (method === undefined) {
-      if (s.asked.delete(id)) s.child.send(message);
-      return;
+      if (!s.asked.delete(id)) return;
+      s.usedAt = now();
+      return toChild(s, message);
     }
-    const isRequest = isId(id);
+    const isRequest = id !== undefined;
+    if (isRequest) s.usedAt = now();
     if (s.refused) {
       if (isRequest) answerError(s, id, s.refused, REFUSED[s.refused]);
       return;
@@ -287,7 +363,7 @@ export function createLink({
     if (method === "tools/call") {
       const verdict = checkParams(s.server, message.params);
       if (!verdict.ok) {
-        const text = JSON.stringify({ error: verdict.message, code: verdict.code });
+        const text = JSON.stringify({ error: verdict.message.slice(0, MAX_REFUSAL_CHARS), code: verdict.code });
         if (isRequest) say(s, { message: { jsonrpc: "2.0", id, result: { isError: true, content: [{ type: "text", text }] } } });
         return;
       }
@@ -295,9 +371,17 @@ export function createLink({
       if (isRequest) say(s, { message: errorFor(id, -32601, "Method not found") });
       return;
     }
-    if (method === "notifications/cancelled") s.waiting.delete(message.params?.requestId);
-    if (isRequest) s.waiting.add(id);
-    s.child.send(message);
+    if (method === "notifications/cancelled") {
+      const cancelled = message.params?.requestId;
+      s.waiting.delete(cancelled);
+      const index = s.held.findIndex((held) => held.id !== undefined && held.id === cancelled);
+      if (index !== -1) return void s.held.splice(index, 1); // it hasn't reached the child, and won't
+    }
+    if (isRequest) {
+      if (s.waiting.size >= MAX_REQUESTS) throw new Error("too many requests wait");
+      s.waiting.add(id);
+    }
+    toChild(s, message);
   }
 
   // ── polls ──
@@ -309,20 +393,31 @@ export function createLink({
     ack = 0;
   }
 
+  /** Forget everything here; the cloud does the same when it hears of another boot. */
+  function restart() {
+    dropAll();
+    newBoot();
+  }
+
   function take(answer) {
     if (answer.relay !== relay) { // the cloud restarted: it knows none of these sessions
       dropAll();
       relay = answer.relay;
       ack = 0;
     }
+    const before = boot;
     for (const event of answer.events) {
+      if (boot !== before) return; // restarted: the rest was for sessions that are gone
       if (!isObject(event) || !(Number.isSafeInteger(event.seq) && event.seq > ack)) continue;
       ack = event.seq;
-      if (typeof event.session !== "string" || !SESSION_RE.test(event.session) || typeof event.server !== "string") continue;
+      if (typeof event.session !== "string" || !SESSION_RE.test(event.session) || !SERVERS.has(event.server)) continue;
       const key = `${event.session}/${event.server}`;
       if (event.type === "open") opened(key, event);
       else if (event.type === "close") closed(key);
-      else if (event.type === "message" && sessions.has(key)) fromCloud(sessions.get(key), event.message);
+      else if (event.type === "message" && sessions.has(key)) {
+        const s = sessions.get(key);
+        guard(s, () => fromCloud(s, event.message));
+      }
     }
   }
 
@@ -334,12 +429,10 @@ export function createLink({
     clearTimeout(held);
     if (!running) return false;
     if (status === 401) revoke();
-    if (status === 409 && answer?.code === "OLD_POLL") { // another poll took this boot's place
-      dropAll();
-      newBoot();
-    }
+    if (status === 409 && answer?.code === "OLD_POLL") restart(); // another poll took this boot's place
     if (status !== 200 || !isPollAnswer(answer)) return false;
     setState("connected");
+    if (!running) return false; // onState stopped it
     // Not for a boot's first: after an OLD_POLL the wait must grow when the next boot goes the same way.
     if (polls > 1) failures = 0;
     take(answer);
@@ -349,8 +442,10 @@ export function createLink({
   async function pollOn() {
     while (running) {
       const before = wakes;
-      if (await poll() || !running || before !== wakes) continue;
+      const answered = await poll().catch((e) => console.error(`[companion] poll failed: ${e?.message}`));
+      if (answered || !running || before !== wakes) continue;
       setState("offline");
+      if (!running) return;
       await pause(retryDelay(failures++));
     }
   }

@@ -4,8 +4,9 @@
 // freePort, files are in a temporary folder.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import fs, { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import http from "node:http";
-import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -66,31 +67,38 @@ async function startCloud(t, { port = 0, gate = () => 0, ...options } = {}) {
   return cloud;
 }
 
-/** Children that answer every request with its method, unless `quiet`. */
-function fakeChildren() {
+/** Children that answer every request with its method, unless `quiet` or its id is "busy", and take `stopMs` to end. */
+function fakeChildren(stopMs = 0) {
   const all = [];
+  all.alive = 0;
+  all.most = 0; // alive at once
   const spawnChild = ({ server, session, client, onMessage, onExit }) => {
     const child = {
       server, session, client, got: [], stopped: false, quiet: false,
       say: onMessage,
       die: () => onExit({ code: 1, signal: null, stderr: "" }),
       send(message) {
-        child.got.push(message);
-        if (!child.quiet && message.method !== undefined && message.id !== undefined) {
+        child.got.push(JSON.parse(JSON.stringify(message))); // written out, as a real one does
+        if (!child.quiet && message.id !== "busy" && message.method !== undefined && message.id !== undefined) {
           onMessage({ jsonrpc: "2.0", id: message.id, result: { did: message.method } });
         }
       },
-      async stop() { child.stopped = true; },
+      async stop() {
+        child.stopped = true;
+        if (stopMs) await sleep(stopMs);
+        all.alive--;
+      },
     };
     all.push(child);
+    all.most = Math.max(all.most, ++all.alive);
     return child;
   };
   return { all, spawnChild };
 }
 
-function startLink(t, url, options = {}) {
+function startLink(t, url, { stopMs, ...options } = {}) {
   const states = [];
-  const children = fakeChildren();
+  const children = fakeChildren(stopMs);
   const link = createLink({ server: url, token: TOKEN, version: "9.0.0", spawnChild: children.spawnChild, onState: (s) => states.push(s), ...options });
   t.after(() => link.stop());
   link.start();
@@ -132,7 +140,7 @@ async function scriptedCloud(t, onPoll, onMessages = (_body, reply) => reply(200
     req.on("data", (c) => chunks.push(c));
     req.on("end", () => {
       const body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
-      const reply = (status, answer) => { res.statusCode = status; res.end(JSON.stringify(answer)); };
+      const reply = (status, answer) => { res.statusCode = status; res.end(typeof answer === "string" ? answer : JSON.stringify(answer)); };
       if (req.url === "/companion/poll") onPoll(body, reply, polls.push({ ...body, at: Date.now() }));
       else onMessages(body, reply, posts.push(body));
     });
@@ -277,6 +285,15 @@ test("a seventh session ends the one idle longest; with six busy it gets TOO_MAN
   assert.equal(children.filter((c) => c.stopped).length, 1);
 });
 
+test("a child's notifications don't keep an idle session", async (t) => {
+  const { cloud, children } = await linked(t, { idleMs: 300 });
+  const c = await openChannel(cloud, S);
+  await until(() => children.length === 1, "the child");
+  const chatter = setInterval(() => children[0].say({ jsonrpc: "2.0", method: "notifications/message" }), 50);
+  t.after(() => clearInterval(chatter));
+  await until(() => c.seen.closed, "its end");
+});
+
 test("a child ends when idle, but not while a request waits", async (t) => {
   const { cloud, children } = await linked(t, { idleMs: 300 });
   const idle = await openChannel(cloud, "session-idle");
@@ -415,6 +432,230 @@ test("401: revoked, the children stop and polling ends", async (t) => {
   assert.equal(states.at(-1), "revoked");
 });
 
+// ── a hostile cloud ──
+
+/**
+ * A scripted cloud with one busy session, "session-good". `attack` is the events (from
+ * seq 10) of the second poll, or that whole answer as text; tell() answers a later poll.
+ * works() checks that the good session and a new one still answer.
+ */
+async function attacked(t, attack, options = {}) {
+  const good = "session-good";
+  const heard = [];
+  const waiting = []; // polls the cloud holds
+  let seq = 1_000_000;
+  const cloud = await scriptedCloud(t, (_body, reply, n) => {
+    if (n === 1) reply(200, { relay: "r1", events: [open(1, good), message(2, call("busy"), good)] });
+    else if (n === 2) setTimeout(() => reply(200, typeof attack === "string" ? attack : { relay: "r1", events: attack }), 50);
+    else waiting.push(reply);
+  }, (body, reply) => { heard.push(...body.items); reply(200, { ok: true }); });
+  const pc = startLink(t, cloud.url, { stopMs: 300, ...options });
+  await until(() => pc.children.length === 1, "the good child");
+  const [child] = pc.children;
+  await until(() => waiting.length > 0, "the poll after the attack");
+  const answerOf = (session, id) => heard.find((i) => i.session === session && i.message?.id === id && i.message.result);
+  return {
+    ...pc, cloud, heard,
+    tell: (events) => waiting.pop()(200, { relay: "r1", events: events.map((e) => ({ ...e, seq: ++seq })) }),
+    async works() {
+      await until(() => waiting.length > 0, "a poll");
+      this.tell([message(0, call("after"), good), open(0, "session-after"), message(0, call("new"), "session-after")]);
+      await until(() => answerOf(good, "after"), "the good session's answer");
+      await until(() => answerOf("session-after", "new"), "a new session's answer");
+      assert.equal(child.stopped, false);
+      assert.ok(pc.children.most <= 6, `${pc.children.most} children at once`);
+    },
+  };
+}
+
+test("a flood of opens never has more than six children alive, those still ending included", async (t) => {
+  const pc = await attacked(t, Array.from({ length: 300 }, (_, i) => open(10 + i, `session-flood-${i}`)));
+  await pc.works();
+  await sleep(700);
+  assert.equal(pc.children.most, 6);
+  assert.ok(pc.children.length < 30, `${pc.children.length} started in all`);
+  await until(() => pc.heard.filter((i) => i.closed).length >= 295, "the close of each that was put out");
+});
+
+test("a flood of open and close pairs starts no more than six at once", async (t) => {
+  const pc = await attacked(t, Array.from({ length: 600 }, (_, i) => (i % 2 ? close : open)(10 + i, `session-pair-${i >> 1}`)));
+  await pc.works();
+  assert.equal(pc.children.most, 6);
+});
+
+test("a session that waits for room gets its messages in order, without those cancelled", async (t) => {
+  const pc = await attacked(t, Array.from({ length: 5 }, (_, i) => open(10 + i, `session-full-${i}`)));
+  const late = (m) => message(0, m, "session-late");
+  pc.tell([open(0, "session-late"), late({ jsonrpc: "2.0", id: 0, method: "initialize" }), late(call(1)), late(call(2)),
+    late({ jsonrpc: "2.0", method: "notifications/cancelled", params: { requestId: 1 } })]);
+  await sleep(100);
+  assert.equal(pc.children.length, 6, "no room yet");
+  await until(() => pc.children.length === 7, "its child");
+  assert.deepEqual(pc.children[6].got.map((m) => m.id), [0, 2]);
+});
+
+test("what waits for room is bounded: too much of it closes that session", async (t) => {
+  const pc = await attacked(t, Array.from({ length: 5 }, (_, i) => open(10 + i, `session-full-${i}`)), { stopMs: 1500 });
+  pc.tell([open(0, "session-late"), message(0, { jsonrpc: "2.0", id: 1, method: "ping", params: { x: "x".repeat(2 * 1024 * 1024) } }, "session-late")]);
+  await until(() => pc.heard.some((i) => i.session === "session-late" && i.closed), "its close");
+  await pc.works();
+});
+
+test("more refused sessions than can be remembered are closed at once", async (t) => {
+  const blender = Array.from({ length: 100 }, (_, i) => ({ ...open(10 + i, `session-blend-${i}`), server: "blender" }));
+  const unknown = { ...open(500, "session-other"), server: "x".repeat(1000) };
+  const pc = await attacked(t, [...blender, unknown]);
+  await until(() => pc.heard.filter((i) => i.closed).length === 68, "the closes");
+  await pc.works();
+  assert.equal(pc.heard.some((i) => i.session === "session-other"), false);
+});
+
+const nested = (depth) => "[".repeat(depth) + "]".repeat(depth);
+
+test("a message nested too deep to write closes its session only", async (t) => {
+  const deep = `{"jsonrpc":"2.0","id":1,"method":"ping","params":${nested(20_000)}}`;
+  const name = `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":${nested(20_000)}}}`;
+  const event = (seq, m) => `{"seq":${seq},"session":"${S}","server":"roblox","type":"message","message":${m}}`;
+  const pc = await attacked(t, `{"relay":"r1","events":[${JSON.stringify(open(10))},${event(11, name)},${event(12, deep)}]}`);
+  await until(() => pc.heard.some((i) => i.session === S && i.closed), "the close");
+  assert.equal(refusal(pc.heard.find((i) => i.message?.id === 2).message).code, "ACTION_UNKNOWN");
+  await pc.works();
+});
+
+test("a child's own message nested too deep closes its session only", async (t) => {
+  const pc = await attacked(t, [open(10)]);
+  pc.children[1].say(JSON.parse(`{"jsonrpc":"2.0","method":"x","params":${nested(20_000)}}`));
+  await until(() => pc.heard.some((i) => i.session === S && i.closed), "the close");
+  await pc.works();
+});
+
+test("a message with an id that is too long or of another type is dropped, the id never echoed", async (t) => {
+  const huge = "x".repeat(15 * 1024 * 1024);
+  const pc = await attacked(t, [open(10),
+    message(11, { jsonrpc: "2.0", id: huge, method: "nope" }),
+    message(12, call("y".repeat(201))), message(13, call(null)), message(14, call([1])), message(15, call(true)),
+    message(16, call("z".repeat(200))), message(17, call(1.5))]);
+  await pc.works();
+  assert.deepEqual(pc.children[1].got.map((m) => m.id), ["z".repeat(200), 1.5]);
+  assert.equal(pc.heard.some((i) => typeof i.message?.id === "string" && i.message.id.length > 200), false);
+  // Nor one a child makes up.
+  pc.children[1].say({ jsonrpc: "2.0", id: huge + huge, result: {} });
+  await sleep(50);
+  assert.equal(pc.children[1].stopped, false);
+});
+
+test("a refusal doesn't repeat a name of any length", async (t) => {
+  const pc = await attacked(t, [open(10), message(11, call(1, { action: "\"".repeat(4 * 1024 * 1024) }))]);
+  await until(() => pc.heard.some((i) => i.message?.id === 1), "the refusal");
+  assert.equal(refusal(pc.heard.find((i) => i.message?.id === 1).message).code, "ACTION_UNKNOWN");
+  assert.ok(JSON.stringify(pc.heard).length < 10_000);
+});
+
+test("more requests than the cloud may have waiting close that session", async (t) => {
+  const pc = await attacked(t, [open(10)]);
+  pc.children[1].quiet = true;
+  pc.tell(Array.from({ length: 201 }, (_, i) => message(0, call(i))));
+  await until(() => pc.heard.some((i) => i.session === S && i.closed), "the close");
+  assert.equal(pc.children[1].got.length, 200);
+  await pc.works();
+});
+
+test("a poll answer over 16 MiB is given up while it is read, and runs nothing", async (t) => {
+  let sent = 0;
+  const pieces = [];
+  const server = http.createServer((req, res) => {
+    req.resume();
+    if (req.url !== "/companion/poll") return res.end('{"ok":true}');
+    pieces.push(res);
+    if (pieces.length === 1) return res.end(JSON.stringify({ relay: "r1", events: [open(1)] }));
+    if (pieces.length > 2) return;
+    res.write(`{"relay":"r1","events":[${JSON.stringify(message(2, call(1)))},"`);
+    const piece = "x".repeat(1024 * 1024);
+    const more = () => { if (!res.destroyed && sent < 200) { sent++; res.write(piece, () => setImmediate(more)); } };
+    more();
+  });
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  t.after(() => { server.closeAllConnections(); server.close(); });
+  const { children, states } = startLink(t, `http://127.0.0.1:${server.address().port}`);
+  await until(() => pieces.length === 3, "the next poll");
+  assert.ok(sent < 60, `read ${sent} MiB`);
+  assert.ok(states.includes("offline"));
+  assert.deepEqual(children[0].got, []);
+  assert.equal(children[0].stopped, false);
+  pieces[2].end(JSON.stringify({ relay: "r1", events: [message(3, call(2))] }));
+  await until(() => children[0].got.length === 1, "a later call");
+});
+
+test("the close of a session that ended is kept when the outbox is full", async (t) => {
+  let up = false;
+  const cloud = await scriptedCloud(t, (_body, reply, n) => {
+    if (n === 1) reply(200, { relay: "r1", events: [open(1), open(2, "session-2")] });
+  }, (_body, reply) => reply(up ? 200 : 503, { ok: true }));
+  const { children } = startLink(t, cloud.url);
+  await until(() => children.length === 2, "the children");
+  children[0].say({ jsonrpc: "2.0", id: 0, result: {} });
+  children[0].die();
+  for (let i = 0; i < 100; i++) children[1].say({ jsonrpc: "2.0", id: i, result: {} });
+  up = true;
+  const items = () => cloud.posts.at(-1)?.items ?? [];
+  await until(() => items().length > 50, "a post of the rest");
+  assert.deepEqual(items().filter((i) => i.session === S), [{ session: S, server: "roblox", closed: true }]);
+  assert.equal(children[1].stopped, false);
+  assert.equal(items().length, 101);
+});
+
+test("answers of more than 64 MiB end the session of the oldest", async (t) => {
+  const cloud = await scriptedCloud(t, (_body, reply, n) => {
+    if (n === 1) reply(200, { relay: "r1", events: [open(1), open(2, "session-2")] });
+  }, (_body, reply) => reply(503, {}));
+  const { children } = startLink(t, cloud.url);
+  await until(() => children.length === 2, "the children");
+  const text = "x".repeat(13 * 1024 * 1024);
+  for (let i = 0; i < 4; i++) children[0].say({ jsonrpc: "2.0", id: i, result: { text } });
+  assert.equal(children[0].stopped, false);
+  children[1].say({ jsonrpc: "2.0", id: 1, result: { text } });
+  assert.deepEqual(children.map((c) => c.stopped), [true, false]);
+});
+
+test("a cloud that opens without end and takes no close gets a new boot", async (t) => {
+  const cloud = await scriptedCloud(t, (_body, reply, n) => {
+    if (n === 1) reply(200, { relay: "r1", events: Array.from({ length: 5000 }, (_, i) => open(i + 1, `session-${i}`)) });
+    if (n === 2) reply(200, { relay: "r1", events: [open(9001), message(9002, call(1))] });
+  });
+  const { children } = startLink(t, cloud.url, { stopMs: 100 });
+  await until(() => cloud.posts.some((p) => p.items.some((i) => i.message?.id === 1)), "an answer on the new boot");
+  assert.notEqual(cloud.polls[1].boot, cloud.polls[0].boot);
+  assert.equal(cloud.polls[1].poll, 1);
+  assert.ok(children.most <= 6);
+});
+
+test("a spawnChild or onState that throws doesn't end the link", async (t) => {
+  t.mock.method(console, "error", () => {});
+  let fail = true;
+  const children = fakeChildren();
+  const cloud = await startCloud(t);
+  startLink(t, cloud.url, {
+    spawnChild: (o) => { if (fail) throw new Error("no"); return children.spawnChild(o); },
+    onState: () => { throw new Error("no"); },
+  });
+  await until(() => cloud.relay.online("pc"), "the first poll");
+  const bad = await openChannel(cloud, S);
+  await until(() => bad.seen.closed, "its close");
+  fail = false;
+  const c = await openChannel(cloud, "session-2");
+  await c.ch.send(call(1));
+  await until(() => answered(c, 1), "the answer");
+});
+
+test("onState may stop the link: the events that came with it aren't run", async (t) => {
+  const cloud = await scriptedCloud(t, (_body, reply) => reply(200, { relay: "r1", events: [open(1)] }));
+  const pc = startLink(t, cloud.url, { onState: (s) => { if (s === "connected") pc.link.stop(); } });
+  await until(() => cloud.polls.length === 1, "the poll");
+  await sleep(200);
+  assert.equal(pc.children.length, 0);
+  assert.equal(cloud.polls.length, 1);
+});
+
 // ── polls ──
 
 test("polls count from 1, failed ones too, and ack what came from this relay", async (t) => {
@@ -535,6 +776,10 @@ function handle({ id, method, params }) {
     setTimeout(() => process.stdout.write(bytes.subarray(cut)), 50);
   }
   if (method === "tools/call") { process.stderr.write("x".repeat(5000) + "the end"); setTimeout(() => process.exit(3), 50); }
+  if (method === "notifications/initialized") { // a line without an end
+    const more = () => process.stdout.write("x".repeat(1024 * 1024), more);
+    more();
+  }
   if (method === "notifications/cancelled") setInterval(() => {}, 1000); // stays when stdin ends
 }
 `;
@@ -602,6 +847,30 @@ test("startChild: one that ends by itself tells its code and the end of its stde
   assert.equal(exits.length, 1);
 });
 
+test("a child that writes a line without an end is stopped and told of; another keeps working", async (t) => {
+  const dir = tempDir(t);
+  const script = join(dir, "odd.mjs");
+  writeFileSync(script, ODD_SERVER);
+  const exits = [];
+  const { cloud } = await linked(t, {
+    spawnChild: (o) => startChild({ ...o, script, onExit: (e) => { exits.push({ session: o.session, ...e }); o.onExit(e); } }),
+  });
+  const bad = await openChannel(cloud, "session-bad");
+  const good = await openChannel(cloud, "session-good");
+  await bad.ch.send({ jsonrpc: "2.0", method: "notifications/initialized" });
+  await until(() => bad.seen.closed, "the close");
+  assert.deepEqual(exits.map((e) => e.session), ["session-bad"]);
+  assert.match(exits[0].stderr, /line of more than 16 MiB/);
+  await good.ch.send({ jsonrpc: "2.0", id: 1, method: "ping" });
+  await until(() => answered(good, 1), "the good one's answer");
+});
+
+test("startChild: messages a child doesn't read are bounded", (t) => {
+  const { child } = oddChild(t, { script: join(tempDir(t), "missing.mjs") });
+  const big = { jsonrpc: "2.0", method: "x", params: "x".repeat(15 * 1024 * 1024) };
+  assert.throws(() => { for (let i = 0; i < 10; i++) child.send(big); }, /doesn't read/);
+});
+
 test("startChild: one that stays after its stdin ended is killed after 3 s", async (t) => {
   const { child, heard, exits } = oddChild(t);
   child.send({ jsonrpc: "2.0", method: "notifications/cancelled" });
@@ -660,4 +929,20 @@ test("settings: a file that can't be parsed counts as empty", (t) => {
   }
   openSettings(file).set({ token: "t" });
   assert.deepEqual(openSettings(file).get(), { server: DEFAULT_SERVER, token: "t" });
+});
+
+test("settings: a rename that is blocked for a moment is tried again", (t) => {
+  const file = join(tempDir(t), "companion.json");
+  const { renameSync } = fs;
+  const blocked = () => Object.assign(new Error("blocked"), { code: "EPERM" });
+  let left = 2;
+  const rename = t.mock.method(fs, "renameSync", (...args) => { if (left-- > 0) throw blocked(); return renameSync(...args); });
+  syncBuiltinESMExports();
+  t.after(() => { rename.mock.restore(); syncBuiltinESMExports(); });
+  openSettings(file).set({ token: "t" });
+  assert.equal(openSettings(file).get().token, "t");
+  assert.equal(rename.mock.callCount(), 3);
+  left = Infinity;
+  assert.throws(() => openSettings(file).set({ token: "u" }), /blocked/);
+  assert.deepEqual(readdirSync(join(file, "..")), ["companion.json"]);
 });
