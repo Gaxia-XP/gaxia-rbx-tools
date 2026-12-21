@@ -21,6 +21,13 @@ test("screenshot asks the plugin for a PNG of its 3D view and passes the crop", 
   assert.match(info.format_note, /PNG/);
 });
 
+test("a screenshot the plugin shrank says so", async () => {
+  const frames = [{ width: 980, height: 551, data: "AAAA" }];
+  const info = async (extra) => JSON.parse((await captureViewport(sendOf(() => ({ ok: true, format: "png", frames, ...extra })).send, {})).content[0].text);
+  assert.match((await info({ fitted: true })).note, /Shrunk from 1280 px wide.*region/);
+  assert.doesNotMatch((await info({})).note, /Shrunk/);
+});
+
 test("an older plugin or Studio counts as unsupported; a denied capture is an error", async () => {
   assert.ok(captureUnsupported({ error: "unknown command: capture_viewport" }));
   assert.ok(captureUnsupported({ error: "x", code: "NO_CAPTURE_SERVICE" }));

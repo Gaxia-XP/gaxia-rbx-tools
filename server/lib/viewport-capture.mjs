@@ -79,6 +79,7 @@ export async function captureViewport(send, a = {}, opts = {}) {
     viewport: r.source_width ? { width: r.source_width, height: r.source_height } : undefined,
     note: "Studio's 3D view only (no Explorer or toolbars), taken by the plugin in the routed Studio.",
   };
+  if (r.fitted) info.note += ` Shrunk from ${maxWidth} px wide to fit what Studio can send (1 MB); pass \`region\` to see a part in detail.`;
   if (a.format === "jpeg") info.format_note = "returned as PNG (Studio captures PNG)";
   return { content: [text(info), { type: "image", data: f.data, mimeType: "image/png" }] };
 }

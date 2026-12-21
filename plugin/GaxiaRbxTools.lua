@@ -31229,6 +31229,22 @@ local function captureOnce(svc: any, opts: any, maxWidth: number): (any, string?
     return cap, nil
 end
 
+-- Studio refuses to post more than 1024 KB, so frames together stay under this
+-- many bytes of base64 (the rest is for the JSON around them).
+local FRAME_BUDGET = 960 * 1024
+
+-- The width that should bring `bytes` at `width` under the budget: an image's size
+-- goes with its area, and small images pack a little worse (hence the 0.95).
+local function fitWidth(width: number, bytes: number): number
+    return math.max(16, math.floor(width * math.sqrt(FRAME_BUDGET / bytes) * 0.95))
+end
+
+local function frameBytes(frames: { any }): number
+    local total = 0
+    for _, f in frames do total += #f.data end
+    return total
+end
+
 -- The older route, when StudioCaptureService can't be used (Studio 0.751 still
 -- answers "Feature not supported yet"): CaptureService takes the shot, an
 -- EditableImage reads it, and the plugin cuts, shrinks and zstd-packs the
@@ -31285,7 +31301,8 @@ local function legacyFrame(payload: any, maxWidth: number): (any, string?)
     return { width = ow, height = oh, source = Vector2.new(full.X, full.Y), data = buffer.tostring(enc:Base64Encode(packed)) }, nil
 end
 
-local function legacyCapture(payload: any, why: string): any
+local legacyCapture: (payload: any, why: string) -> any
+function legacyCapture(payload: any, why: string): any
     local maxWidth = math.clamp(math.floor(tonumber(payload.max_width) or 1280), 16, 2048)
     local frames = math.clamp(math.floor(tonumber(payload.frames) or 1), 1, 16)
     local delay = math.clamp(tonumber(payload.interval) or tonumber(payload.delay_seconds) or 0, 0, 60)
@@ -31309,7 +31326,15 @@ local function legacyCapture(payload: any, why: string): any
             capture_ms = math.floor((os.clock() - started) * 1000 + 0.5),
         })
     end
-    return { ok = true, format = "rgba-zstd", route = "capture_service", frames = out,
+    -- Too big to send: take it again, smaller (this route only runs outside a play test).
+    local bytes = frameBytes(out)
+    if bytes > FRAME_BUDGET and out[1].width > 16 then
+        local smaller = table.clone(payload)
+        smaller.max_width = fitWidth(out[1].width, bytes)
+        smaller.fitted = true
+        return legacyCapture(smaller, why)
+    end
+    return { ok = true, format = "rgba-zstd", route = "capture_service", frames = out, fitted = payload.fitted,
         source_width = source and source.X or nil, source_height = source and source.Y or nil,
         place = game.Name, studio_label = studioLabel }
 end
@@ -31346,6 +31371,7 @@ handlers.capture_viewport = function(payload)
     end
     local EncodingService = game:GetService("EncodingService")
     local out = {}
+    local caps = {}
     local source: any = nil
     local t0 = os.clock()
     for i = 1, frames do
@@ -31366,6 +31392,7 @@ handlers.capture_viewport = function(payload)
         if not okB then return { error = "screenshot failed: " .. tostring(buf), code = "CAPTURE_FAILED" } end
         local res = cap.Resolution
         source = source or cap.OriginalSize
+        caps[i] = cap
         table.insert(out, {
             width = res.X,
             height = res.Y,
@@ -31374,8 +31401,24 @@ handlers.capture_viewport = function(payload)
             data = buffer.tostring(EncodingService:Base64Encode(buf)),
         })
     end
+    -- Too big to send: shrink what was taken, all frames alike, so a burst keeps its moment.
+    local fitted = nil
+    while frameBytes(out) > FRAME_BUDGET and out[1].width > 16 do
+        local w = fitWidth(out[1].width, frameBytes(out))
+        local h = math.max(1, math.floor(out[1].height * w / out[1].width + 0.5))
+        for i, cap in caps do
+            local okS, scaled = pcall(function() return cap:ScaleAsync(CaptureEnum.ResamplerMode.Default, Vector2.new(w, h)) end)
+            local ready: boolean, err: string? = false, tostring(scaled)
+            if okS then ready, err = waitCapture(scaled) end
+            if not ready then return { error = "screenshot failed: couldn't shrink it to what Studio can send: " .. tostring(err), code = "CAPTURE_FAILED" } end
+            out[i].width, out[i].height = w, h
+            out[i].data = buffer.tostring(EncodingService:Base64Encode(scaled:GetBuffer()))
+        end
+        fitted = true
+    end
     return {
         ok = true,
+        fitted = fitted,
         format = if rgba then "rgba" else "png",
         frames = out,
         source_width = source and source.X or nil,
@@ -33150,7 +33193,7 @@ end
 
 -- POST a command result. A result HttpService can't encode (invalid UTF-8, mixed
 -- tables...) is swapped for an error, so the caller gets an answer instead of
--- waiting out its timeout.
+-- waiting out its timeout; so is one over Studio's limit for a post (1024 KB).
 local function postResult(server: Server, path: string, id: string, result: any): (boolean, any)
     local encodeOk, body = pcall(function() return HttpService:JSONEncode(result) end)
     if not encodeOk then
@@ -33160,9 +33203,19 @@ local function postResult(server: Server, path: string, id: string, result: any)
             code = "UNENCODABLE_RESULT",
         })
     end
-    return pcall(function()
-        HttpService:PostAsync(server.url .. path .. id, body, Enum.HttpContentType.ApplicationJson, false, requestHeaders(server.token))
-    end)
+    local function post(text: string): (boolean, any)
+        return pcall(function()
+            HttpService:PostAsync(server.url .. path .. id, text, Enum.HttpContentType.ApplicationJson, false, requestHeaders(server.token))
+        end)
+    end
+    local ok, err = post(body)
+    if not ok and string.find(string.lower(tostring(err)), "too large", 1, true) then
+        post(HttpService:JSONEncode({
+            error = `the command ran, but its result is {math.ceil(#body / 1024)} KB and Studio can send at most 1024 KB. Ask for less: fewer items, a narrower path or line range, or a smaller max_width.`,
+            code = "RESULT_TOO_LARGE",
+        }))
+    end
+    return ok, err
 end
 
 -- The servers don't know of each other, so the plugin keeps their commands apart:

@@ -125,6 +125,7 @@ export const chunks = {
     section("Path resolution", "Undo recording helper"),
     ...["syntaxCheck", "LINT_RULES", "lintSource", "plainReplace", "countPlain"].map(grab), // script
     ...["B64", "B64_BYTES", "base64"].map(grab), // animation
+    ...["FRAME_BUDGET", "fitWidth"].map(grab), // view
     ...["planVoxels", "voxelBox"].map(grab), // build
     ...["distinctTargets"].map(grab), // instance
     ...["luminance", "contrastRatio", "TOKEN_REF", "tokenValue", "SPACING", "rectGap", "rectContains", "crowdedGap", "nearEdge", "paddingIssues", "strokeSpan", "siblingGap"].map(grab), // ui

@@ -115,8 +115,9 @@ local task = {
 }
 
 -- net.polls: commands the next GETs return (a table, or nil for an empty reply).
--- net.gets: { url, headers } per GET. net.posts: { url, result } per POST.
-local net = { polls = {} :: { any }, gets = {} :: { any }, posts = {} :: { any }, encoded = nil :: any, decoding = nil :: any }
+-- net.gets: { url, headers } per GET. net.posts: { url, result } per POST that went
+-- through; net.postError makes the next POST fail with that text.
+local net = { polls = {} :: { any }, gets = {} :: { any }, posts = {} :: { any }, postError = nil :: string?, encoded = nil :: any, decoding = nil :: any }
 local HttpService = {
     GetAsync = function(_self: any, url: string, _nocache: boolean, headers: any): string
         table.insert(net.gets, { url = url, headers = headers })
@@ -136,6 +137,11 @@ local HttpService = {
         return "json"
     end,
     PostAsync = function(_self: any, url: string, _body: string, _type: any, _compress: boolean, _headers: any): string
+        if net.postError then
+            local text = net.postError
+            net.postError = nil
+            error(text, 0)
+        end
         table.insert(net.posts, { url = url, result = net.encoded })
         return ""
     end,

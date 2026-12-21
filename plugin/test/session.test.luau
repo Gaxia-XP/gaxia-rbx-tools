@@ -222,6 +222,22 @@ do
     check("local loop beside the cloud: shared too", sharedSeen[2] and sharedSeen[2].tag == "a1b2c3" and sharedSeen[2].shared == true)
     LINKS.cloud.server = nil
 
+    -- a result Studio can't post is answered at once, not left to time out
+    table.clear(net.posts)
+    table.clear(activityLog)
+    net.polls = { { id = "big", type = "probe", payload = {} } }
+    net.postError = "Post data too large. Limit: 1024 KB. Post size: 1471 KB"
+    runLoop(function() loop(LINKS.here) end)
+    check("too large: the caller gets an error", net.posts[1] and net.posts[1].result.code == "RESULT_TOO_LARGE", net.posts[1] and net.posts[1].result.code)
+    check("too large: for the same command", net.posts[1] and string.find(net.posts[1].url, "/result/big", 1, true) ~= nil)
+    check("too large: it says the command ran", net.posts[1] and string.find(net.posts[1].result.error, "the command ran", 1, true) ~= nil)
+    check("too large: the activity list shows it", activityLog[1] and string.find(activityLog[1].err, "too large", 1, true) ~= nil)
+    table.clear(net.posts)
+    net.polls = { { id = "gone", type = "probe", payload = {} } }
+    net.postError = "HttpError: ConnectFail"
+    runLoop(function() loop(LINKS.here) end)
+    check("another post failure sends nothing more", #net.posts == 0, #net.posts)
+
     -- control loop: a session on a control command never reaches the handler
     table.clear(net.gets)
     table.clear(net.posts)
