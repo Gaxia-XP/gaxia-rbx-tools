@@ -146,7 +146,8 @@ test("install into a Thai home: the copy's child server starts and answers initi
  * A PC for install(): the pipe, the copies that run, starting and killing them. The first
  * start is the new copy (`newCopy`: "answers"; "stuck" = answers without a version and
  * stops on `stop`; "hung" = never answers and ignores `stop`, taskkill ends it;
- * "unkillable" = taskkill doesn't end it either). A later start of the old run value's
+ * "unkillable" = taskkill doesn't end it either; "crashes" = exits at once, and its pid
+ * is `reused`). A later start of the old run value's
  * command is the old copy coming back (any start, with `newStarts: false`: the install
  * failed before it started the new copy). `clash` is set when a copy starts while another
  * still runs.
@@ -191,6 +192,12 @@ function fakePc({ old = null, running = false, oldVersion = "0.0.1", newCopy = "
       if (newCopy === "stuck") return run(proc({ state: "starting" }));
       if (newCopy === "hung") return run(proc(null, { obeysStop: false }));
       if (newCopy === "unkillable") return run(proc(null, { obeysStop: false, killable: false }));
+      if (newCopy === "crashes") { // exits at once; its pid goes to another process
+        const p = proc(null);
+        p.end();
+        pc.reused = p.pid;
+        return p;
+      }
     }
     if (before && command.node === before.node && command.script === before.script) {
       return run(proc({ state: "paired", version: oldVersion }));
@@ -342,7 +349,7 @@ test("a new copy taskkill can't end: the old one isn't started, and the error sa
   const entry = fakeEntry(old);
   const pc = fakePc({ old, running: true, newCopy: "unkillable" });
   await assert.rejects(installOn(home, pc, entry),
-    /The new copy \(process \d+\) couldn't be ended\..*entry is back as it was\. The companion's state is unknown: the new copy may still run/);
+    /The new copy \(process \d+\) couldn't be ended\..*entry is back as it was\. The new copy may still be running, so the old one isn't started again: end node\.exe in Task Manager/);
   assert.equal(pc.starts.length, 1, "the old copy isn't started beside it");
   assert.equal(pc.clash, false);
   assert.equal(entry.value, old);
@@ -379,9 +386,41 @@ test("EPERM moving the failed new folder aside: the old copy stays aside and isn
     renameSync(from, to);
   };
   await assert.rejects(installOn(home, pc, entry, { rename }),
-    /Couldn't move the new folder .* aside \(EPERM\)\. The old copy is in .*\.previous\..*The companion is not running now: move .*\.previous back to/);
+    /Couldn't move the new folder .* aside \(EPERM\)\. The old copy is in .*\.previous\..*The companion is not running now\. To get the old copy back: end the companion \(node\.exe in Task Manager\), delete .*, then rename .*\.previous to .* and sign out and in\. Running install again keeps/);
   assert.equal(pc.starts.length, 1, "the old run value would start the new code: not started");
   assert.equal(readFileSync(join(`${plan.target}.previous`, "companion", "old.txt"), "utf8"), "old");
+
+  // The next install keeps .previous: it is the old copy, and a failure returns to it.
+  const said = [];
+  const again = fakePc({ old: plan.runValue, newCopy: "hung" });
+  await assert.rejects(installOn(home, again, entry, { log: (l) => said.push(l) }), /didn't answer within 15 s/);
+  assert.ok(said.some((l) => l.startsWith("keeping ")), said.join("\n"));
+  assert.equal(readFileSync(join(plan.target, "companion", "old.txt"), "utf8"), "old", "the old copy is in place again");
+  assert.ok(!existsSync(`${plan.target}.previous`) && !existsSync(`${plan.target}.failed`));
+
+  // Only an install that works removes what is left.
+  writeFileSync(join(plan.target, "companion", "x.txt"), "");
+  renameSync(plan.target, `${plan.target}.previous`);
+  mkdirSync(plan.target);
+  await installOn(home, fakePc({ old: plan.runValue }), entry);
+  assert.ok(!existsSync(`${plan.target}.previous`) && !existsSync(join(plan.target, "companion", "old.txt")));
+});
+
+test("a new copy that exited at once is never killed: its pid may belong to another process now", async (t) => {
+  const home = tempDir(t);
+  const old = runValueOf(home, "0.0.1");
+  const pc = fakePc({ old, running: true, newCopy: "crashes" });
+  await assert.rejects(installOn(home, pc, fakeEntry(old)), /The companion that ran before \(0\.0\.1\) runs again\./);
+  assert.deepEqual(pc.kills, [], `pid ${pc.reused} is not killed`);
+  assert.equal(pc.seen.filter((l) => l === "stop").length, 1, "only the old copy was asked to stop");
+});
+
+test("a new copy that can't be ended, with nothing before: the error never says none runs", async (t) => {
+  const home = tempDir(t);
+  const pc = fakePc({ newCopy: "unkillable" });
+  const err = await installOn(home, pc, fakeEntry(null)).catch((e) => e);
+  assert.match(err.message, /The new copy may still be running, so nothing else is started: end node\.exe in Task Manager/);
+  assert.doesNotMatch(err.message, /none runs now|not running now/);
 });
 
 test("a .previous left by an install cut short is put back first, and is the old copy a failure returns to", async (t) => {

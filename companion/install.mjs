@@ -214,22 +214,32 @@ export async function install(options = {}) {
     }
   }
 
-  /** Whether `copy` (a process start returned) ends within `ms`. */
+  /** A started process, with `ended` set once its `exited` resolves. */
+  function watch(copy) {
+    if (!copy?.pid) return null; // it never started
+    const watched = { pid: copy.pid, ended: false };
+    copy.exited.then(() => { watched.ended = true; });
+    return watched;
+  }
+
+  /** Whether `copy` (from watch) ends within `ms`. */
   async function endsWithin(copy, ms) {
-    let gone = false;
-    copy.exited.then(() => { gone = true; });
     const deadline = now() + ms;
     for (;;) {
-      await sleep(POLL_MS);
-      if (gone) return true;
+      if (copy.ended) return true;
       if (now() >= deadline) return false;
+      await sleep(POLL_MS);
     }
   }
 
-  /** Ends the new copy: `stop` on the pipe, else taskkill. Whether it is gone. */
+  /**
+   * Ends the new copy: `stop` on the pipe, else taskkill. Whether it is gone. One that has
+   * exited is left alone: Windows may have given its pid to another process by now.
+   */
   async function endNew(copy) {
-    if (!copy?.pid) return true; // it never started
+    if (!copy || copy.ended) return true;
     if ((await ask("stop")) !== null && (await endsWithin(copy, STOP_WAIT_MS))) return true;
+    if (copy.ended) return true;
     try { kill(copy.pid); } catch {} // it may have ended meanwhile: the wait tells
     return endsWithin(copy, KILL_WAIT_MS);
   }
@@ -238,14 +248,18 @@ export async function install(options = {}) {
   const staging = `${plan.target}.installing`;
   const previous = `${plan.target}.previous`;
   const failed = `${plan.target}.failed`;
+  const keptPrevious = existsSync(plan.target) && existsSync(previous);
+  const before = wasRunning ? parseRunValue(old) : null;
   try {
     // A crash between the two renames left the old copy aside: put it back first.
     if (!existsSync(plan.target) && existsSync(previous)) {
       await move(previous, plan.target);
       log(`put back ${plan.target}, left aside by an install that was cut short`);
     }
+    // .previous is deleted only after an install that worked: one beside the target was left
+    // by a failed install whose new copy couldn't be moved out, and is the old copy.
+    if (keptPrevious) log(`keeping ${previous}, the old copy a failed install left aside`);
     rm(staging);
-    rm(previous);
     try { rm(failed); } catch {} // a leftover of a failed install; the end of this one tries again
     for (const path of plan.copy) cpSync(join(source, path), join(staging, path), { recursive: true, force: true });
     installDeps(staging, node);
@@ -256,12 +270,16 @@ export async function install(options = {}) {
     throw new Error(`${e.message} Nothing changed.${still}`);
   }
 
-  let movedAside = false;
+  let movedAside = keptPrevious; // .previous holds the old copy
   let movedIn = false;
   let entrySet = false;
   let started = null;
   try {
-    if (existsSync(plan.target)) {
+    if (keptPrevious) { // the target holds the failed copy of the last install
+      rm(failed);
+      await move(plan.target, failed);
+      try { rm(failed); } catch {} // the rollback and the end of this install try again
+    } else if (existsSync(plan.target)) {
       await move(plan.target, previous);
       movedAside = true;
     }
@@ -269,7 +287,7 @@ export async function install(options = {}) {
     movedIn = true;
     entrySet = true; // a write that fails halfway is put back too
     entry.set(plan.runValue);
-    started = start({ node, script: join(plan.target, "companion", "main.mjs") });
+    started = watch(start({ node, script: join(plan.target, "companion", "main.mjs") }));
     if (!(await answers((status) => status.version === version))) {
       throw new Error(`The new companion didn't answer within ${START_WAIT_MS / 1000} s; its log is %LOCALAPPDATA%\\Roblox-MCP\\companion.log.`);
     }
@@ -280,9 +298,10 @@ export async function install(options = {}) {
 
     // The failed new folder goes aside (deleting it can fail on a file still held), the
     // old one comes back in a step of its own, then the failed one is deleted.
-    let targetFree = !movedIn;
+    let targetFree = !existsSync(plan.target);
     if (movedIn) {
       try {
+        rm(failed);
         await move(plan.target, failed);
         targetFree = true;
       } catch (f) {
@@ -298,6 +317,7 @@ export async function install(options = {}) {
         notes.push(`Couldn't move the old folder back (${f.code ?? f.message}).`);
       }
     }
+    const getOldBack = `To get the old copy back: end the companion (node.exe in Task Manager), delete ${plan.target}, then rename ${previous} to ${plan.target} and sign out and in. Running install again keeps ${previous}.`;
     if (movedAside && !oldBack) notes.push(`The old copy is in ${previous}.`);
     for (const leftover of [failed, staging]) {
       try { rm(leftover); } catch (f) { notes.push(`${leftover} is left (${f.code ?? f.message}); the next install removes it.`); }
@@ -312,11 +332,10 @@ export async function install(options = {}) {
       }
     }
 
-    const before = wasRunning ? parseRunValue(old) : null;
-    if (!newGone && wasRunning) {
-      notes.push("The companion's state is unknown: the new copy may still run, so the old one isn't started again. End node.exe in Task Manager, then sign out and in (or run install again).");
-    } else if (before && !oldBack) {
-      notes.push(`The companion is not running now: move ${previous} back to ${plan.target}, then sign out and in (or run install again).`);
+    if (!newGone) {
+      notes.push(`The new copy may still be running, so ${before ? "the old one isn't started again" : "nothing else is started"}: end node.exe in Task Manager${movedAside && !oldBack ? `. ${getOldBack}` : ", then sign out and in (or run install again)."}`);
+    } else if (movedAside && !oldBack) {
+      notes.push(`The companion is not running now. ${getOldBack}`);
     } else if (before) {
       let runs = null;
       try {
