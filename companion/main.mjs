@@ -11,7 +11,7 @@
  * pairing code either. Run as `node companion/main.mjs`.
  */
 import { createHash } from "node:crypto";
-import { appendFileSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, closeSync, mkdirSync, openSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import net from "node:net";
 import { tmpdir, userInfo } from "node:os";
 import { dirname, join } from "node:path";
@@ -30,6 +30,7 @@ const REPORT_TIMEOUT_MS = 5_000;
 const LOG_KEEP_BYTES = 1024 * 1024;
 const MAX_PIPE_LINE = 64;
 const SOCKET_END_MS = 1_000; // a pipe client that doesn't close is cut
+const TAKEOVER_LOCK_STALE_MS = 10_000; // a takeover lock this old was left by a crash
 const REVOKED = "This PC was disconnected on the web. Pair it again from the Cloud row.";
 const BROKER_LINES = {
   ok: "broker: reporting",
@@ -105,14 +106,37 @@ const answers = (pipeName) => new Promise((resolve) => {
 });
 
 /**
- * Resolves whether this process took the pipe: false when another copy has it. Off
- * Windows a socket file outlives a copy that crashed: one nobody answers is taken over.
+ * Off Windows a socket file outlives a copy that crashed. One nobody answers is removed
+ * and taken, under a lock file, so two copies starting at once can't both take it.
  */
+async function takeOver(pipe, pipeName) {
+  const lock = `${pipeName}.lock`;
+  let fd;
+  try { fd = openSync(lock, "wx"); } catch (e) {
+    if (e.code !== "EEXIST" || Date.now() - statSync(lock).mtimeMs < TAKEOVER_LOCK_STALE_MS) return false;
+    rmSync(lock, { force: true });
+    fd = openSync(lock, "wx");
+  }
+  try {
+    if (await answers(pipeName)) return false;
+    rmSync(pipeName, { force: true });
+    return await listenOn(pipe, pipeName);
+  } finally {
+    closeSync(fd);
+    rmSync(lock, { force: true });
+  }
+}
+
+/** null when this process took the pipe, else the line to log before it exits. */
 async function takePipe(pipe, pipeName) {
-  if (await listenOn(pipe, pipeName)) return true;
-  if (process.platform === "win32" || (await answers(pipeName))) return false;
-  rmSync(pipeName, { force: true });
-  return listenOn(pipe, pipeName);
+  const lost = "another copy is running; this one exits";
+  try {
+    if (await listenOn(pipe, pipeName)) return null;
+    if (process.platform === "win32" || (await answers(pipeName))) return lost;
+    return (await takeOver(pipe, pipeName)) ? null : lost;
+  } catch (e) {
+    return `can't take the pipe (${e.code ?? e.message}); this one exits`;
+  }
 }
 
 /**
@@ -125,8 +149,9 @@ export async function runCompanion({ settings, brokerPort, pipeName, fetch = glo
     try { write(line); } catch {} // a full disk ends no program
   };
   const pipe = net.createServer();
-  if (!(await takePipe(pipe, pipeName))) {
-    log("another copy is running; this one exits");
+  const lost = await takePipe(pipe, pipeName);
+  if (lost) {
+    log(lost);
     return { running: false, stop: async () => {}, ended: Promise.resolve() };
   }
   pipe.on("error", (e) => log(`pipe: ${e.message}`));
@@ -208,20 +233,20 @@ export async function runCompanion({ settings, brokerPort, pipeName, fetch = glo
     changed();
   }
 
-  async function unpair() {
-    const old = link;
-    await old?.stop(); // its last state shows meanwhile, not "unpaired"
-    if (link !== old) return; // paired again meanwhile
-    link = null;
-    revoked = false;
+  function unpair() {
     let told;
     try {
-      told = await pairing.unpair();
-    } catch (e) { // the token is still saved: still paired
+      told = pairing.unpair();
+    } catch (e) { // nothing changed: the token is saved, and its link runs on
       log(`unpair failed: ${e.message}`);
-      return startLink();
+      return;
     }
-    log(told ? "unpaired" : "unpaired here; the cloud didn't confirm");
+    const old = link;
+    link = null; // before the cloud revokes it: its "revoked" is no news
+    revoked = false;
+    changed();
+    old?.stop();
+    told.then((ok) => log(ok ? "unpaired" : "unpaired here; the cloud didn't confirm"));
   }
 
   function take(request) {
@@ -232,7 +257,7 @@ export async function runCompanion({ settings, brokerPort, pipeName, fetch = glo
     } else if (request?.action === "cancel") {
       pairing.cancel();
     } else if (request?.action === "unpair") {
-      unpair().catch(failed);
+      unpair();
     }
   }
 
@@ -266,6 +291,7 @@ export async function runCompanion({ settings, brokerPort, pipeName, fetch = glo
   }
 
   async function reportOn() {
+    if (!link && settingsError) startLink(); // read again: a token may be saved
     const took = await report().catch((e) => {
       log(`report failed: ${e.message}`);
       return false;

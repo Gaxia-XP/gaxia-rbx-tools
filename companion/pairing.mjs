@@ -83,6 +83,18 @@ export function createPairing({ settings, fetch = globalThis.fetch, onPaired = (
     onPaired();
   }
 
+  async function revoke(server, token) {
+    try {
+      const res = await fetch(`${server}/companion/unpair`, {
+        method: "POST", redirect: "error", signal: AbortSignal.timeout(ANSWER_MS), headers: { "x-mcp-token": token },
+      });
+      await res.arrayBuffer();
+      return res.ok || res.status === 401; // 401: it was revoked already
+    } catch {
+      return false;
+    }
+  }
+
   return {
     async start(server) {
       const attempt = ++tries;
@@ -112,31 +124,20 @@ export function createPairing({ settings, fetch = globalThis.fetch, onPaired = (
 
     cancel() {
       tries++;
-      if (pending || message) settle();
+      settle(); // also after a replacing start cleared the code without a word
     },
 
     /**
-     * Forgets the token here, then has the cloud revoke it. Resolves whether the cloud did;
-     * rejects, with the token still saved, when the settings can't be read or written.
+     * Forgets the token here at once, then has the cloud revoke it; the promise resolves
+     * whether it did. Throws, changing nothing, when the settings can't be read or written.
+     * A start after it is not undone by it.
      */
-    async unpair() {
-      tries++;
-      if (pending) clearTimeout(pending.timer);
-      pending = null;
-      message = null;
+    unpair() {
       const { server, token } = settings.get();
-      if (!token) return onChange(), true;
-      settings.clearPairing();
-      onChange();
-      try {
-        const res = await fetch(`${server}/companion/unpair`, {
-          method: "POST", redirect: "error", signal: AbortSignal.timeout(ANSWER_MS), headers: { "x-mcp-token": token },
-        });
-        await res.arrayBuffer();
-        return res.ok || res.status === 401; // 401: it was revoked already
-      } catch {
-        return false;
-      }
+      if (token) settings.clearPairing();
+      tries++;
+      settle();
+      return token ? revoke(server, token) : Promise.resolve(true);
     },
 
     report() {

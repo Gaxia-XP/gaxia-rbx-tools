@@ -583,3 +583,103 @@ test("an unpair that can't forget the token stays paired", async (t) => {
   assert.ok(!logs.includes("state: unpaired"), JSON.stringify(logs));
   assert.equal(await firstPoll(device.token, cloud), 200, "the cloud kept it");
 });
+
+// ── fix round 2: a failed unpair matches the disk; a newer pair wins ──
+
+/** Settings in memory whose reads fail while `failing` is set. */
+function flakySettings(saved) {
+  const s = {
+    failing: false,
+    get: () => (s.failing ? unreadable() : { ...saved }),
+    set: (patch) => { if (s.failing) unreadable(); Object.assign(saved, patch); },
+    clearPairing: () => { if (s.failing) unreadable(); delete saved.token; delete saved.device; },
+    saved,
+  };
+  return s;
+}
+
+test("an unpair whose settings read fails keeps the link, and the cloud keeps the token", async (t) => {
+  const h = harness(t);
+  const cloud = await h.cloud();
+  const broker = await h.broker();
+  const device = await pairInStore(cloud.store, "companion");
+  const settings = flakySettings({ server: cloud.base, token: device.token, device: "Home PC" });
+  const { logs } = await h.run({ settings, brokerPort: broker.port, pipeName: newPipe() });
+  await until(async () => (await broker.read()).state === "connected", "connected");
+  settings.failing = true;
+  await broker.ask({ action: "unpair" });
+  await until(() => logs.some((line) => line.startsWith("unpair failed: EACCES")), "the failure");
+  settings.failing = false;
+  await sleep(2_500); // a report or two
+  assert.equal((await broker.read()).state, "connected");
+  assert.ok(!logs.includes("state: unpaired"), JSON.stringify(logs));
+  assert.equal(settings.saved.token, device.token);
+  assert.ok(cloud.app.companionRelay.online(device.id), "it still polls");
+  assert.ok(await cloud.store.deviceByToken(sha256Hex(device.token)), "the cloud accepts the token");
+});
+
+test("settings unreadable at start are read again, and the link starts once they are", async (t) => {
+  const h = harness(t);
+  const cloud = await h.cloud();
+  const broker = await h.broker();
+  const device = await pairInStore(cloud.store, "companion");
+  const settings = flakySettings({ server: cloud.base, token: device.token, device: "Home PC" });
+  settings.failing = true;
+  await h.run({ settings, brokerPort: broker.port, pipeName: newPipe() });
+  await until(async () => /can't read its settings/.test((await broker.read()).message ?? ""), "the message");
+  settings.failing = false;
+  await until(async () => (await broker.read()).state === "connected", "connected");
+});
+
+test("a pair asked right after an unpair wins: its code pairs this PC", async (t) => {
+  const h = harness(t);
+  const cloud = await h.cloud();
+  const broker = await h.broker();
+  const device = await pairInStore(cloud.store, "companion");
+  const settings = flakySettings({ server: cloud.base, token: device.token, device: "Old PC" });
+  const { logs } = await h.run({ settings, brokerPort: broker.port, pipeName: newPipe() });
+  await until(async () => (await broker.read()).state === "connected", "connected");
+  await broker.ask({ action: "unpair" });
+  await broker.ask({ action: "pair", server: cloud.base }); // the same report brings both
+  const pairing = await until(async () => {
+    const r = await broker.read();
+    return r.state === "pairing" && r;
+  }, "a code");
+  await until(() => logs.includes("unpaired"), "the unpair");
+  assert.equal((await postForm(cloud, "/pair", { code: pairing.code, name: "New PC" })).status, 200);
+  await until(async () => (await broker.read()).state === "connected", "connected again");
+  assert.equal(settings.saved.device, "New PC");
+  assert.notEqual(settings.saved.token, device.token);
+  assert.equal(await cloud.store.deviceByToken(sha256Hex(device.token)), null, "the old token is revoked");
+});
+
+test("a cancel while a new code is asked for is reported once", async () => {
+  let changes = 0;
+  const answers = [
+    async () => new Response(JSON.stringify({ code: "ABCD2345", token: "rbp_x", expires_in: 600, pair_url: "" })),
+    () => new Promise(() => {}), // the second start waits on the cloud
+  ];
+  const pairing = createPairing({ settings: { get: () => ({}), set() {}, clearPairing() {} }, fetch: () => answers.shift()(), onChange: () => changes++ });
+  await pairing.start("https://rbx.example");
+  assert.equal(pairing.report().state, "pairing");
+  const before = changes;
+  pairing.start("https://rbx.example");
+  pairing.cancel();
+  assert.equal(pairing.report().state, "unpaired");
+  assert.equal(changes, before + 1);
+});
+
+test("two copies starting at once on a stale socket file: one takes it", { skip: process.platform === "win32" && "Windows removes a pipe with its process" }, async (t) => {
+  const h = harness(t);
+  const broker = await h.broker();
+  const pipeName = newPipe();
+  const crashed = spawn(process.execPath, ["-e", `require("net").createServer().listen(${JSON.stringify(pipeName)}, () => console.log("up"))`]);
+  await new Promise((resolve) => crashed.stdout.once("data", resolve));
+  crashed.kill("SIGKILL");
+  await new Promise((resolve) => crashed.once("close", resolve));
+  const dir = tempDir(t);
+  const runs = await Promise.all([1, 2, 3].map((n) => h.run({ settings: openSettings(join(dir, `c${n}.json`)), brokerPort: broker.port, pipeName })));
+  assert.equal(runs.filter(({ companion }) => companion.running).length, 1);
+  assert.equal(JSON.parse(await ask(pipeName, "status")).state, "unpaired");
+  assert.equal(existsSync(`${pipeName}.lock`), false);
+});
