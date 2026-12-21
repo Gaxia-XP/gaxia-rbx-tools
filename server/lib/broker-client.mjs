@@ -26,6 +26,7 @@
  *      child and the in-proc leader always agree on one token.
  */
 import http from "node:http";
+import net from "node:net";
 import { spawn } from "node:child_process";
 import { randomUUID, randomBytes, createHash } from "node:crypto";
 import { AsyncLocalStorage } from "node:async_hooks";
@@ -62,6 +63,8 @@ const CONNECT_RETRIES = 20;        // STEP B: 20 × 50ms ≈ 1s covers the winne
 const CONNECT_BACKOFF_MS = 50;
 const SPAWN_CONNECT_RETRIES = 40;  // STEP C: 40 × 50ms ≈ 2s for a detached child to come up
 const SPAWN_BACKOFF_MS = 50;
+const CLOUD_CONNECT_MS = 30_000;   // a cloud child waits this long for the companion's broker
+const CLOUD_BACKOFF_MS = 100;
 const HEALTH_TIMEOUT_MS = 1_500;
 const FE_HEARTBEAT_MS = 10_000;    // §3.6 free-running cadence
 const REELECT_JITTER_MS = 250;     // random 0–250ms before a re-election, so orphans don't stampede
@@ -992,6 +995,13 @@ export function holdBroker({ port, host = "127.0.0.1", authToken = "", brandPref
   if (!authToken) authToken = loadOrMintMachineToken(); // the same token as ensureBroker
   let held = null, timer = null, stopped = false, binding = null, stopping = null;
   const logged = new Set(["EADDRINUSE"]);
+  let watch = null;
+  const retry = () => {
+    clearTimeout(timer);
+    watch?.destroy();
+    watch = null;
+    if (!stopped) binding = bind();
+  };
   const bind = async () => {
     const b = await tryListenBroker({ port, host, authToken, brandPrefix, logRequests }).catch((err) => ({ won: false, errno: err.code || err.message, invalid: true }));
     if (b.won) { held = b; return; }
@@ -999,7 +1009,18 @@ export function holdBroker({ port, host = "127.0.0.1", authToken = "", brandPref
       logged.add(b.errno);
       console.error(`${brandPrefix} cannot bind ${host}:${port}: ${b.errno}`);
     }
-    if (!stopped && !b.invalid) timer = setTimeout(() => { binding = bind(); }, retryMs);
+    if (stopped || b.invalid) return;
+    timer = setTimeout(retry, retryMs);
+    // While someone holds the port, keep a bare connection to it: it closes when the
+    // holder does, so the port is taken back at once, not at the next retry.
+    if (b.errno === "EADDRINUSE") {
+      const socket = net.connect({ port, host });
+      let connected = false; // one that never connected waits for the timer: no tight loop
+      socket.on("connect", () => { connected = true; });
+      socket.on("error", () => {});
+      socket.on("close", () => { if (watch === socket && connected) setTimeout(() => { if (watch === socket) retry(); }, 50); });
+      watch = socket;
+    }
   };
   binding = bind();
   return {
@@ -1008,6 +1029,8 @@ export function holdBroker({ port, host = "127.0.0.1", authToken = "", brandPref
       stopping ??= (async () => {
         stopped = true;
         clearTimeout(timer);
+        watch?.destroy();
+        watch = null;
         await binding;
         if (!held) return;
         const { httpServer, core } = held;
@@ -1032,6 +1055,20 @@ function inprocConnection(won) {
  * or throws. Runs at startup and again whenever a client finds its broker gone.
  */
 async function elect({ port, host, authToken, brandPrefix }) {
+  // A cloud session's child (started by the companion) never leads: the broker it would
+  // hold dies with it, and its env lacks the admin's broker settings. It only connects,
+  // waiting while the companion's holdBroker takes a freed port.
+  if (process.env.ROBLOX_MCP_SESSION_KIND === "cloud") {
+    const deadline = Date.now() + CLOUD_CONNECT_MS;
+    for (;;) {
+      const c = await connect({ port, host, brandPrefix }); // may throw on "older"
+      if (c && !c.__stranger) return c;
+      if (Date.now() >= deadline) {
+        throw new Error(`${brandPrefix} FATAL: no broker answers on ${host}:${port}${c ? " (held by a non-broker process)" : ""}`);
+      }
+      await delay(CLOUD_BACKOFF_MS);
+    }
+  }
   // STEP A — try to become the in-proc leader (direct bind of the real server).
   const a = await tryListenBroker({ port, host, authToken, brandPrefix });
   if (a.won) return inprocConnection(a);

@@ -46,6 +46,21 @@ export function defaultPipeName(user = userInfo().username) {
     : join(tmpdir(), `gaxia-rbx-companion-${hash}.sock`);
 }
 
+// The broker's settings, as the companion got them from the Windows user environment.
+// A child never leads (it only connects), but it reads the same values as the broker.
+const BROKER_SETTINGS = ["ROBLOX_MCP_REQUIRE_EXPLICIT_PAIR", "ROBLOX_MCP_ALLOW_TOKENLESS", "ROBLOX_MCP_LEASE_IDLE_MS", "ROBLOX_MCP_BROKER_IDLE_MS"];
+
+/**
+ * What a child gets to find this broker: its port always, its token when one was given
+ * to the companion (else both read the same token file), and the broker's settings that
+ * are set. Never the device token.
+ */
+export function childBrokerEnv(brokerPort, env = process.env) {
+  const explicitToken = (env.ROBLOX_MCP_TOKEN || "").trim();
+  const passed = Object.fromEntries(BROKER_SETTINGS.filter((name) => env[name] !== undefined).map((name) => [name, env[name]]));
+  return { ROBLOX_MCP_PORT: String(brokerPort), ...(explicitToken && { ROBLOX_MCP_TOKEN: explicitToken }), ...passed };
+}
+
 /** A log function appending timestamped lines to `file`; it creates nothing. */
 function appendLog(file) {
   return (line) => {
@@ -186,10 +201,7 @@ export async function runCompanion({ settings, brokerPort, pipeName, fetch = glo
 
   const machineToken = loadOrMintMachineToken();
   const broker = holdBroker({ port: brokerPort, authToken: machineToken, logRequests: false });
-  // A child finds this broker: its port always, and its token when one was given to the
-  // companion (else both read the same token file). Never the device token.
-  const explicitToken = (process.env.ROBLOX_MCP_TOKEN || "").trim();
-  const brokerEnv = { ROBLOX_MCP_PORT: String(brokerPort), ...(explicitToken && { ROBLOX_MCP_TOKEN: explicitToken }) };
+  const brokerEnv = childBrokerEnv(brokerPort);
   const children = watchChildren(log, (options) => start({ ...options, env: { ...options.env, ...brokerEnv } }));
   let running = true;
   let link = null;

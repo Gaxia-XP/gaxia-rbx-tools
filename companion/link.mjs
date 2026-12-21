@@ -258,7 +258,8 @@ export function createLink({
   function fill() {
     for (const s of wanting()) {
       if (wanting().filter((other) => other.child).length + stopping.size >= maxSessions) return;
-      if (!s.child) guard(s, () => begin(s));
+      // the loop runs over a snapshot: a session ended while an earlier one started gets no child
+      if (!s.child && sessions.get(s.key) === s) guard(s, () => begin(s));
     }
   }
 

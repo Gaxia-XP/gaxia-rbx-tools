@@ -8,6 +8,7 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
+import net from "node:net";
 import { randomUUID } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -25,7 +26,9 @@ for (const name of ["LOCALAPPDATA", "ROBLOX_MCP_TOKEN", "CLAUDE_CODE_SESSION_ID"
 process.env.LOCALAPPDATA = SANDBOX;
 process.env.CLAUDE_CONFIG_DIR = join(SANDBOX, "claude");
 
-const { BROKER_TOKEN_PATH, ensureBroker } = await import("../lib/broker-client.mjs");
+const { BROKER_TOKEN_PATH, ensureBroker, loadOrMintMachineToken } = await import("../lib/broker-client.mjs");
+const { createRegistry } = await import("../lib/registry.mjs");
+const { createBrokerCore } = await import("../lib/broker-core.mjs");
 const { createCloudApp } = await import("../cloud/app.mjs");
 const { randomSecret, sha256Hex } = await import("../cloud/crypto.mjs");
 const { createMemoryStore } = await import("../cloud/store-memory.mjs");
@@ -60,6 +63,21 @@ const newPipe = () => (process.platform === "win32"
   ? `\\\\.\\pipe\\gaxia-companion-e2e-${randomUUID()}`
   : join(tmpdir(), `gaxia-companion-e2e-${randomUUID()}.sock`));
 const json = (result) => JSON.parse(result.content[0].text);
+
+/** One line to the companion's pipe; resolves with the first line of the answer. */
+function askPipe(pipeName, line) {
+  return new Promise((resolve, reject) => {
+    const socket = net.connect(pipeName);
+    let data = "";
+    socket.on("data", (c) => {
+      data += c;
+      const end = data.indexOf("\n");
+      if (end >= 0) { socket.destroy(); resolve(data.slice(0, end)); }
+    });
+    socket.on("error", reject);
+    socket.write(`${line}\n`);
+  });
+}
 
 /** The real cloud app with a memory store, on a free port. */
 async function startCloud() {
@@ -223,4 +241,54 @@ test("a cloud session drives Studio through the companion", { timeout: 60_000 },
   assert.equal(sessionsOf.size, 2, "each cloud session's commands carry its own session");
 
   assert.ok(!logs.some((line) => line.includes(device.token)), "the device token is in the log");
+});
+
+test("a cloud child never takes the broker port: when it frees, the companion holds it", { timeout: 90_000 }, async (t) => {
+  const stops = [];
+  t.after(async () => {
+    for (const stop of stops.reverse()) await stop().catch(() => {});
+  });
+  const cloud = await startCloud();
+  stops.push(() => cloud.close());
+  const device = await pairCompanion(cloud.store);
+  const settings = openSettings(join(SANDBOX, "companion-port.json"));
+  settings.set({ server: cloud.base, token: device.token, device: "Home PC" });
+
+  // Another broker (an older local session's) holds the port before the companion starts.
+  const machineToken = loadOrMintMachineToken();
+  const brokerPort = await freePort();
+  const other = createBrokerCore({ registry: createRegistry({ now: Date.now, thresholds: {} }), now: Date.now, authToken: machineToken, brandPrefix: "[other]", logRequests: false });
+  await new Promise((r) => other.httpServer.listen(brokerPort, "127.0.0.1", r));
+  let otherOpen = true;
+  const closeOther = async () => {
+    if (!otherOpen) return;
+    otherOpen = false;
+    await new Promise((r) => { other.httpServer.close(r); other.httpServer.closeAllConnections(); });
+  };
+  stops.push(closeOther);
+
+  const pipeName = newPipe();
+  const logs = [];
+  const companion = await runCompanion({ settings, brokerPort, pipeName, log: (line) => logs.push(line) });
+  stops.push(() => companion.stop());
+  await until(() => logs.includes("state: connected"), "the companion's link");
+  assert.equal(JSON.parse(await askPipe(pipeName, "status")).holdingBroker, false);
+
+  const plugin = fakePlugin(brokerPort, machineToken);
+  stops.push(async () => plugin.stop());
+  const session = await connect(cloud, "Claude Port");
+  stops.push(() => session.client.close());
+  const before = await session.call("explore", { action: "tree", path: "Workspace" });
+  assert.notEqual(before.isError, true, JSON.stringify(before));
+
+  // The old broker goes; the child finds out at once with a call.
+  await closeOther();
+  await session.call("explore", { action: "tree", path: "Workspace" }).catch(() => {});
+  await until(async () => JSON.parse(await askPipe(pipeName, "status")).holdingBroker, "the companion to hold the port", 30_000);
+  const after = await until(async () => {
+    const r = await session.call("explore", { action: "tree", path: "Workspace" });
+    return r.isError !== true && r;
+  }, "a call through the companion's broker", 30_000);
+  assert.match(after.content[0].text, /fake plugin/);
+  assert.equal(JSON.parse(await askPipe(pipeName, "status")).holdingBroker, true, "the child took the port");
 });

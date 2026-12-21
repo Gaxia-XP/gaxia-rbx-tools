@@ -16,6 +16,8 @@ import { startChild } from "../../companion/child.mjs";
 import { createLink } from "../../companion/link.mjs";
 import { DEFAULT_SERVER, openSettings } from "../../companion/settings.mjs";
 import { freePort } from "./free-port.mjs";
+import { createRegistry } from "../lib/registry.mjs";
+import { createBrokerCore } from "../lib/broker-core.mjs";
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -886,6 +888,10 @@ test("startChild: one that stays after its stdin ended is killed after 3 s", asy
 test("through the whole link: an MCP client talks to the real server.mjs", { timeout: 60_000 }, async (t) => {
   const dir = tempDir(t);
   const port = await freePort();
+  // the companion's broker (tokenless here: the child's own token file is in `dir`)
+  const broker = createBrokerCore({ registry: createRegistry({ now: Date.now, thresholds: {} }), now: Date.now, authToken: "", brandPrefix: "[link-broker]", logRequests: false });
+  await new Promise((r) => broker.httpServer.listen(port, "127.0.0.1", r));
+  t.after(() => new Promise((r) => { broker.httpServer.close(r); broker.httpServer.closeAllConnections(); }));
   const { cloud, link } = await linked(t, {
     spawnChild: (o) => startChild({ ...o, env: { ROBLOX_MCP_PORT: String(port), LOCALAPPDATA: dir } }),
   });
@@ -897,10 +903,10 @@ test("through the whole link: an MCP client talks to the real server.mjs", { tim
   assert.notEqual(list.isError, true, JSON.stringify(list));
   const refused = await client.callTool({ name: "script", arguments: { action: "sync" } });
   assert.equal(refusal({ result: refused }).code, "FILES_OFF");
-  const health = () => fetch(`http://127.0.0.1:${port}/health`).then((r) => r.json());
-  assert.equal((await health()).role, "broker", "the child serves the port it was given");
+  const sessions = async () => (await (await fetch(`http://127.0.0.1:${port}/studio/sessions`)).json()).sessions;
+  assert.deepEqual((await sessions()).map((s) => s.label), ["Cloud - Claude"], "the child uses the broker on the port it was given");
   await link.stop();
-  await assert.rejects(health, "no process is left on it");
+  assert.ok(Array.isArray(await sessions()), "the broker outlives the child, which never held it");
 });
 
 // ── settings ──

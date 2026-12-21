@@ -21,7 +21,7 @@ import { createBrokerCore } from "../lib/broker-core.mjs";
 import { holdBroker } from "../lib/broker-client.mjs";
 import { openSettings } from "../../companion/settings.mjs";
 import { createPairing } from "../../companion/pairing.mjs";
-import { openLog, runCompanion, runMain, VERSION, watchChildren } from "../../companion/main.mjs";
+import { childBrokerEnv, openLog, runCompanion, runMain, VERSION, watchChildren } from "../../companion/main.mjs";
 import { startChild } from "../../companion/child.mjs";
 
 const MACHINE_TOKEN = "machine-token-for-tests";
@@ -741,4 +741,15 @@ test("two copies starting at once on a stale socket file: one takes it", { skip:
   assert.equal(runs.filter(({ companion }) => companion.running).length, 1);
   assert.equal(JSON.parse(await ask(pipeName, "status")).state, "unpaired");
   assert.equal(existsSync(`${pipeName}.lock`), false);
+});
+
+test("a child gets the broker's port, an explicit token and the broker settings that are set, nothing else", () => {
+  assert.deepEqual(childBrokerEnv(9001, { PATH: "x", ROBLOX_MCP_TOKEN: "  " }), { ROBLOX_MCP_PORT: "9001" });
+  assert.deepEqual(childBrokerEnv(9001, {
+    ROBLOX_MCP_TOKEN: " tok ", ROBLOX_MCP_REQUIRE_EXPLICIT_PAIR: "1", ROBLOX_MCP_ALLOW_TOKENLESS: "1",
+    ROBLOX_MCP_LEASE_IDLE_MS: "60000", ROBLOX_MCP_BROKER_IDLE_MS: "0", ROBLOX_MCP_TARGET: "x", USERNAME: "me",
+  }), {
+    ROBLOX_MCP_PORT: "9001", ROBLOX_MCP_TOKEN: "tok", ROBLOX_MCP_REQUIRE_EXPLICIT_PAIR: "1", ROBLOX_MCP_ALLOW_TOKENLESS: "1",
+    ROBLOX_MCP_LEASE_IDLE_MS: "60000", ROBLOX_MCP_BROKER_IDLE_MS: "0",
+  });
 });

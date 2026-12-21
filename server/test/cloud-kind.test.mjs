@@ -343,6 +343,43 @@ test("holdBroker takes the port over", async () => {
   } finally { await hold.stop(); }
 });
 
+test("holdBroker takes a freed port back at once, not at its next retry", async () => {
+  const port = await freePort();
+  const first = await plainBroker(port);
+  const hold = holdBroker({ port, retryMs: 60_000 });
+  try {
+    await new Promise((r) => setTimeout(r, 200));
+    assert.equal(hold.holding, false);
+    await first.close();
+    assert.equal(await until(() => hold.holding, 2_000), true);
+  } finally { await hold.stop(); }
+});
+
+test("a cloud session's election never binds the port: it waits for a broker and connects", async () => {
+  const port = await freePort();
+  process.env.ROBLOX_MCP_SESSION_KIND = "cloud";
+  let hold = null;
+  try {
+    const electing = ensureBroker({ port });
+    await new Promise((r) => setTimeout(r, 400));
+    const free = await new Promise((resolve) => { // the port is still free: the cloud session didn't take it
+      const probe = http.createServer();
+      probe.once("error", () => resolve(false));
+      probe.listen(port, "127.0.0.1", () => probe.close(() => resolve(true)));
+    });
+    assert.equal(free, true, "the cloud session bound the broker port");
+    hold = holdBroker({ port, retryMs: 50 });
+    const client = await electing;
+    assert.equal(client.role, "client");
+    assert.equal(client.httpServer, null);
+    assert.equal(hold.holding, true);
+    client.stopHeartbeat();
+  } finally {
+    delete process.env.ROBLOX_MCP_SESSION_KIND;
+    await hold?.stop();
+  }
+});
+
 test("holdBroker.stop frees the port at once, with a kept-alive connection and a parked poll open", async () => {
   const port = await freePort();
   const hold = holdBroker({ port });
