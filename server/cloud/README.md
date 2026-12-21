@@ -1,0 +1,137 @@
+# Gaxia RBX Tools: cloud server (optional)
+
+The cloud server lets Claude (claude.ai, Claude Code on the web, Duet) drive
+your Roblox Studio without the local server running on your PC.
+
+```
+Claude ──MCP + OAuth──▶ cloud server ◀──HTTPS long-poll── Studio plugin
+                         (Render)                         (paired with a code)
+```
+
+New pairings go through the **companion**, a program on the PC that starts at sign-in:
+
+```
+Claude ──MCP──▶ cloud server ◀──HTTPS long-poll── companion ──stdio──▶ local server ──▶ Studio plugin
+```
+
+The companion opens no port to the network. For each cloud session it starts the local
+server, with the tools a cloud session may use (`server/lib/companion-policy.mjs`), and
+passes MCP messages both ways. A Studio paired straight with the cloud before the
+companion keeps working as before, unless the account has a companion: then the cloud
+sends that account's sessions to the companion only.
+
+The local server (`server/server.mjs`) is unchanged and still the default.
+Through the companion, a cloud session is one more session of the local broker: it
+shares Studio with local sessions, and their `studio lease`s hold it back (`LEASED`)
+as they hold back each other.
+
+A plugin paired straight with the cloud (before the companion) talks to both servers
+at once: there is nothing to switch. Commands run one at a time, whichever server sent
+them; one that would wait too long gets `STUDIO_BUSY` and is not run. Undo steps back
+only over the caller's own steps. On that path the servers don't know of each other: a
+local session's `studio lease` does not hold back a cloud client.
+
+## What works through the companion
+
+From `server/lib/companion-policy.mjs`. Everything else runs as on the local server,
+including `studio` join, name, lease, release and who, `script typecheck`,
+`playtest input` and `view screenshot`/`diff`.
+
+| Refused through the companion | Why |
+| --- | --- |
+| `script` sync, sync_pull, sync_status, sync_release, test | read or write files on the PC (`FILES_OFF`) |
+| `asset` upload, import | read files from the PC (`FILES_OFF`) |
+| `design` (all) | keeps its references on the PC (`FILES_OFF`) |
+| `monetize` create, update, settings | switched off for cloud sessions (`ACTION_OFF`) |
+| every `blender_*` tool | switched off for cloud sessions |
+
+## What works on the cloud (direct pairing, before the companion)
+
+Every tool that only needs Studio works the same as on the local server.
+These need files or programs on your PC, so the cloud hides them:
+
+| Hidden on the cloud | Why |
+| --- | --- |
+| `design` | Blender bridge runs on the PC |
+| `studio` join, name, lease, release, who | one user per device, no shared leases |
+| `script` typecheck, sync, sync_pull, sync_status, sync_release | luau-lsp and Rojo-style sync use the PC's disk |
+| `asset` upload, import | read files from the PC |
+| `playtest` input | sends OS key and mouse events on the PC |
+| `view` screenshot, diff | capture the PC's screen |
+| `monetize` with `icon` | reads an image file |
+
+`anim_publish` only opens Studio's publish dialog, as it does locally.
+
+## Security model
+
+- **Who can sign in:** only Roblox accounts in `ALLOWED_ROBLOX_USER_IDS`,
+  through Roblox OAuth (scopes `openid profile`).
+- **Claude:** OAuth 2.1 with PKCE. Clients are made by hand with
+  `scripts/oauth-client.mjs` (no dynamic registration). Access tokens last
+  1 hour, refresh tokens 30 days and rotate; a replayed refresh token revokes
+  the whole family.
+- **Pairing:** the island's **Cloud** row asks for an 8-character code, you
+  type it on the site while signed in, and the companion gets its own `rbp_`
+  token (kept in `%LOCALAPPDATA%\Roblox-MCP\companion.json`). Before the
+  companion, the plugin itself got the token. Codes last 10 minutes and work
+  once. An account has one active companion; pairing another PC asks to
+  replace it.
+- **Revoke:** the home page lists each paired companion and Studio. "Sign out everywhere"
+  revokes every device and every Claude token at once.
+- Only SHA-256 hashes of tokens and codes are stored.
+
+## Setup
+
+Each step below creates an account item, a secret or a server. Do them in order.
+
+1. **Roblox OAuth app.** At create.roblox.com → Credentials → OAuth 2.0 Apps,
+   make an app with redirect URL `<PUBLIC_URL>/auth/roblox/callback` and
+   scopes `openid` and `profile`. Keep its client id and secret.
+2. **Database.** In Supabase, run `sql/001_rbx_cloud.sql` (it only creates the
+   `rbx_cloud` schema). Copy the pooled connection string as `DATABASE_URL`.
+   Then run `sql/002_companion.sql` (device kinds, one active companion per
+   account). It must run before the server version that reads `kind` is
+   deployed, and it is safe to run twice.
+3. **Render.** Create the service from `render.yaml` at the repo root and fill
+   in `PUBLIC_URL`, `ROBLOX_CLIENT_ID`, `ROBLOX_CLIENT_SECRET`,
+   `ALLOWED_ROBLOX_USER_IDS` (your Roblox user id) and `DATABASE_URL`.
+   `COOKIE_SECRET` is generated by Render.
+4. **Keep it awake (optional).** The free plan sleeps after 15 minutes idle.
+   Point UptimeRobot at `<PUBLIC_URL>/health` every 5 minutes.
+5. **Claude client.** Run
+   `node server/cloud/scripts/oauth-client.mjs --name "Claude"`
+   (add `--claude-code` for Claude Code's localhost redirect). It prints a
+   client id, a secret and the SQL that stores the client's hash. Run the SQL
+   in Supabase. The secret is shown once.
+6. **Add the connector.** In Claude → Settings → Connectors → Add custom
+   connector: URL `<PUBLIC_URL>/mcp`, then the client id and secret from step 5.
+7. **Install the companion** on the PC with Studio, in your own PowerShell (not
+   from a Claude session: programs the Claude app starts can see a private copy of
+   the registry):
+   `node "<plugin folder>\companion\install.mjs" install`. It copies the program
+   to `%USERPROFILE%\.gaxia-rbx-tools\<version>` and starts it at sign-in.
+   `status`, `stop` and `uninstall` work the same way.
+8. **Pair Studio.** In Studio, click the Gaxia RBX Tools island over the
+   viewport, then **Connect** on the **Cloud** row. The address is
+   filled in with `https://rbx.gaxia-studio.com`; put your own `<PUBLIC_URL>` there if you
+   run another server. Press "Get a pairing code", open the link, sign in with
+   Roblox and type the code. The companion pairs, not the plugin: the row says so
+   when the companion isn't running.
+
+To stop using the cloud, press **Disconnect** on the Cloud row. The local server stays connected.
+
+## Run it locally
+
+```
+cd server && npm ci && cd cloud && npm ci
+PUBLIC_URL=http://localhost:8787 ROBLOX_CLIENT_ID=... ROBLOX_CLIENT_SECRET=... \
+ALLOWED_ROBLOX_USER_IDS=123 COOKIE_SECRET=$(node -e "console.log(require('crypto').randomBytes(32).toString('hex'))") \
+node main.mjs
+```
+
+Without `DATABASE_URL` it keeps everything in memory (lost on restart).
+
+## Tests
+
+`cd server && node --test test/cloud.test.mjs` runs the sign-in, pairing,
+OAuth and MCP flows against a fake Roblox and a fake Studio.

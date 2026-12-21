@@ -125,6 +125,7 @@ export const chunks = {
     section("Path resolution", "Undo recording helper"),
     ...["syntaxCheck", "LINT_RULES", "lintSource", "plainReplace", "countPlain"].map(grab), // script
     ...["B64", "B64_BYTES", "base64"].map(grab), // animation
+    ...["FRAME_BUDGET", "fitWidth"].map(grab), // view
     ...["planVoxels", "voxelBox"].map(grab), // build
     ...["distinctTargets"].map(grab), // instance
     ...["luminance", "contrastRatio", "TOKEN_REF", "tokenValue", "SPACING", "rectGap", "rectContains", "crowdedGap", "nearEdge", "paddingIssues", "strokeSpan", "siblingGap"].map(grab), // ui
@@ -225,7 +226,7 @@ export const chunks = {
   // step prefix, undo/redo over own steps only, and the x-studio-play header.
   session: () => [
     read(join(here, "session.mocks.luau")),
-    ...["playTestsStartedHere", "requestHeaders", "sessionByThread", "openRecordings", "withRecording"].map(grab),
+    ...["playTestsStartedHere", "playLink", "requestHeaders", "sessionByThread", "openRecordings", "withRecording"].map(grab),
     // the play-mode Server copy's top-level block, run on demand
     grab("MCP_STOP_SIGNAL_KEY"),
     "local function startServerCopy()",
@@ -233,9 +234,11 @@ export const chunks = {
     "end",
     "local handlers: { [string]: (any) -> any } = {}",
     ...["undo", "redo"].map(handler),
-    ...["HANDLER_TIMEOUT_S", "WATCHDOG_POLL_S", "executeWithTimeout", "executeCommand", "postResult", "loop", "controlLoop"].map(grab),
+    ...["HANDLER_TIMEOUT_S", "WATCHDOG_POLL_S", "executeWithTimeout", "executeCommand", "postResult", "commandThread", "takeTurn", "serveCommand", "loop", "controlLoop"].map(grab),
     read(join(here, "session.test.luau")),
   ].join("\n"),
+  // the island's Cloud row: what a GET /studio/companion reply shows, plain Luau.
+  companionrow: () => [grab("companionRow"), read(join(here, "companion-row.test.luau"))].join("\n"),
   // script sync's watch: which signals count as a Studio edit, against fake instances and ReflectionService.
   syncwatch: () => [read(join(here, "sync-watch.mocks.luau")), ...["syncEngineSet", "syncEngineProps", "syncWatch"].map(nested), read(join(here, "sync-watch.test.luau"))].join("\n"),
   // script sync's apply checks: which reference a rebuild may re-point, which scripts hold unsaved editor text.

@@ -1,6 +1,6 @@
 ---
 name: setup
-description: One-time setup for the gaxia-rbx-tools plugin — installs server dependencies, installs the Roblox Studio plugin with this machine's auth token, and verifies the Studio connection. Use right after installing the plugin, or when Gaxia RBX Tools tools time out or Studio's Output says the plugin can't connect.
+description: One-time setup for the gaxia-rbx-tools plugin — installs server dependencies, installs the Roblox Studio plugin with this machine's auth token, and verifies the Studio connection; optionally gives the command that installs or updates the companion for cloud sessions. Use right after installing the plugin, when Gaxia RBX Tools tools time out or Studio's Output says the plugin can't connect, or when studio status says the companion is older.
 ---
 
 # Gaxia RBX Tools — Setup
@@ -45,7 +45,7 @@ Tell the user to:
 2. Reload the plugin: **Plugins** tab → right-click **GaxiaRbxTools** → **Reload**
    (or restart Studio).
 3. Check that Output shows `[Gaxia RBX Tools] Connected to http://localhost:8765`. If it doesn't, the
-   **Gaxia RBX Tools** panel (toolbar button) says why, for example a token mismatch.
+   **Gaxia RBX Tools** panel (click the island over the viewport) says why, for example a token mismatch.
 
 ## 5. Verify
 
@@ -71,6 +71,33 @@ Then tell the user to enable the add-on in Blender: **Edit → Preferences → A
 search "Gaxia RBX Tools" → enable **Gaxia RBX Tools Blender Bridge** (if an old **Multi-AI Blender Bridge** or **Roblox MCP Blender Bridge** is still listed, disable and remove it first). <!-- rename-sweep: keep --> Verify with `blender_scene` (`action: "status"`):
 `addonConnected: true`, and no `hint` about an outdated add-on (if there is one,
 remove the old add-on in Blender's preferences and install it again).
+
+## Optional: the companion (cloud sessions with no Claude on this PC)
+
+Only if the user wants a cloud session (claude.ai, Claude Code on the web) to drive
+Studio on this PC while no Claude session runs here. The companion starts at sign-in,
+keeps the local broker up and runs the local server for each cloud session.
+
+Never run the install yourself: programs started by the Claude app can see a private
+copy of the registry, so a start-at-sign-in entry written from here may never start
+anything. Give the user this command, with `PLUGIN_ROOT` replaced by the real path, to
+run in their own PowerShell window:
+
+```powershell
+node "PLUGIN_ROOT\companion\install.mjs" install
+```
+
+Expect `installed <version>: the companion runs now and starts at sign-in`. It copies
+the program to `%USERPROFILE%\.gaxia-rbx-tools\<version>`. If it fails, the old folder
+and start-at-sign-in entry are put back and the companion that ran before is started
+again; the error says what runs now. The log is `%LOCALAPPDATA%\Roblox-MCP\companion.log`.
+
+Then tell the user to pair it once: in Studio, open the island's panel and press
+**Connect** on the **Cloud** row, open the link and type the code on the site.
+
+The same script takes `status`, `stop` and `uninstall` (stops it, unpairs this PC, and
+removes the entry and the folder). After the plugin updates, the user runs `install`
+again; `studio status` has a `hint` while the companion is older than the server.
 
 ## Optional: concept images
 

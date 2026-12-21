@@ -292,5 +292,12 @@ check("sibling gap phone floor", siblingGap(360, false, true, true) == 4)
 check("list rows 6 px apart", crowdedGap(R(0, 0, 300, 50), R(0, 56, 300, 106), siblingGap(1080, true, true, true)) == nil)
 check("list rows 5 px apart", crowdedGap(R(0, 0, 300, 50), R(0, 55, 300, 105), siblingGap(1080, true, true, true)) == 5)
 check("list spacing numbers", SPACING.listGap == 6 and SPACING.listFloor == 2)
+-- view: a screenshot too big to post is shrunk; each step must get under the budget soon
+do
+    local w = fitWidth(1280, 1471 * 1024 * 4 / 3) -- the 1471 KB PNG of 2026-12-21, as base64
+    check("fitWidth keeps most of the width", w > 800 and w < 1280, w)
+    check("fitWidth ends under the budget", (w / 1280) ^ 2 * 1471 * 1024 * 4 / 3 < FRAME_BUDGET)
+    check("fitWidth has a floor", fitWidth(16, 1e12) == 16)
+end
 print(("%d passed, %d failed"):format(passed, failed))
 if failed > 0 then error("tests failed") end

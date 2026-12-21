@@ -566,6 +566,18 @@ Blender: `blender_scene` · `blender_model` · `blender_material` · `blender_an
 - HTTP request, teleport ไป place id ที่เขียนตายตัว และ `ProcessReceipt` ที่มีเจ้าของสองที่ แค่เตือน ไม่บล็อก
 - เป็นด่านกันอุบัติเหตุและคำสั่งที่แฝงมา ไม่ใช่ sandbox · เรื่องอื่น (token, `design fetch`, `blender_python`, `asset insert`) ดู [README.md](README.md#security)
 
+## Companion (สำหรับ cloud session, ไม่บังคับ)
+
+Companion เป็นโปรแกรมเล็กๆ บนคอม Windows ที่ทำให้ cloud session (claude.ai, Claude Code on the web) สั่ง Studio ได้แม้บนคอมเครื่องนั้นไม่มี Claude session เปิดอยู่ มันเริ่มเองตอน sign-in เข้า Windows, เปิด broker ในเครื่องค้างไว้, ต่อกับ [cloud server](server/cloud/README.md) และเปิด local server ให้ cloud session แต่ละตัว โดยไม่เปิด port ใดออกสู่ network
+
+ติดตั้งจากหน้าต่าง PowerShell ของคุณเอง ไม่ใช่จากใน Claude session (โปรแกรมที่แอป Claude เปิดอาจเห็น registry คนละชุดกับของจริง):
+
+```powershell
+node "<โฟลเดอร์ plugin>\companion\install.mjs" install
+```
+
+มันจะ copy โปรแกรมไปไว้ที่ `%USERPROFILE%\.gaxia-rbx-tools\<version>` และเพิ่ม entry เริ่มตอน sign-in ชื่อ `GaxiaRbxCompanion` ใน `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` จากนั้นจับคู่ครั้งเดียว: กด **Connect** ที่แถว **Cloud** บนไอแลนด์ แล้วกด **Get a pairing code** · `status` กับ `stop` ทำตามชื่อ ส่วน `uninstall` จะหยุดโปรแกรม ยกเลิกการจับคู่ แล้วลบ entry กับโฟลเดอร์ · อัปเดต plugin แล้วให้รัน `install` ซ้ำ (`studio status` จะเตือนถ้า companion เก่ากว่า) · log อยู่ที่ `%LOCALAPPDATA%\Roblox-MCP\companion.log`
+
 ## โครงสร้างโปรเจกต์
 
 ```

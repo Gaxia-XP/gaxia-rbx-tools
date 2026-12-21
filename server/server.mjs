@@ -12,6 +12,7 @@
  * and posts results to /result/<id>.
  */
 
+import { runHeadlessTest } from "./lib/headless-test.mjs";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import {
@@ -23,7 +24,7 @@ import { ensureBroker, loadOrMintMachineToken, loadOrMintSessionId, appendNotice
 import { routeCall, normTarget } from "./lib/dispatch-routing.mjs";
 import { uploadAsset, pollOperation, openCloudCreds } from "./lib/open-cloud.mjs";
 import { tmpdir } from "node:os";
-import { writeFileSync, unlinkSync } from "node:fs";
+import { writeFileSync, unlinkSync, mkdirSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
@@ -32,10 +33,10 @@ import { toInt, sanitizeRegion, coerceMcpValue, toolTimeoutMs } from "./lib/help
 import { TOOLS, TOOL_NAMES } from "./tools.mjs";
 import { translate } from "./lib/actions.mjs";
 import { createScriptHashes, scriptScope, SCRIPT_HASH_COMMANDS } from "./lib/script-hashes.mjs";
-import { elicitorFor, runGuardedCall, GUARDED_COMMANDS } from "./lib/script-guard.mjs";
+import { elicitorFor, runGuardedCall, guardCall, withGuard, GUARDED_COMMANDS } from "./lib/script-guard.mjs";
 import { selectTools } from "./lib/toolsets.mjs";
-import { versionHint } from "./lib/version.mjs";
-import { simulateInputOS, screenshotDiff, captureStudioWindow } from "./os-tools.mjs";
+import { compareRelease, versionHint } from "./lib/version.mjs";
+import { screenshotDiff, captureStudioWindow } from "./os-tools.mjs";
 import { designFetch, designGenerate, designSketch, designList, designShow } from "./lib/design.mjs";
 import { searchCreatorStore } from "./lib/creator-store.mjs";
 import { runMonetize, openCloudKey, missingKey } from "./lib/monetize.mjs";
@@ -44,6 +45,7 @@ import { runAssetInsert, runAssetScan } from "./lib/asset-vet.mjs";
 import { labelUntrusted } from "./lib/lures.mjs";
 import { runKitAudit } from "./lib/kit-audit.mjs";
 import { runScriptLint } from "./lib/luau-lint.mjs";
+import { burstGifSaver, captureViewport, diffViewport } from "./lib/viewport-capture.mjs";
 import { runScriptTypecheck } from "./lib/luau-typecheck.mjs";
 import { runGaxiaInstall } from "./lib/gaxia.mjs";
 import { runSync, runSyncPull, runSyncRelease, runSyncStatus } from "./lib/studio-sync.mjs";
@@ -262,7 +264,25 @@ async function opStatus(args) {
   } else if (status.pluginConnected) {
     out.note = `Studio is busy (${status.queued || 0} queued, ${status.inFlight || 0} running); plugin not queried. studio who shows what is running.`;
   }
+  const companion = BROKER_MODE ? await companionHint() : null;
+  if (companion) out.hint = [out.hint, companion].filter(Boolean).join(" ");
   return jsonResult(out);
+}
+
+// The hint for a companion on this PC older than this server, from its last report
+// to the broker; null when it is current, not running, or the broker can't say.
+async function companionHint() {
+  try {
+    const res = await fetch(`http://127.0.0.1:${HTTP_PORT}/studio/companion`, {
+      headers: { "x-mcp-token": OUTER_TOKEN },
+      signal: AbortSignal.timeout(2_000),
+    });
+    const report = await res.json();
+    if (!report?.running || typeof report.version !== "string" || compareRelease(report.version, SERVER_VERSION) >= 0) return null;
+    return versionHint("companion", report.version, SERVER_VERSION);
+  } catch {
+    return null;
+  }
 }
 
 // The Studio a capture targets: the one this call is routed to (see
@@ -273,7 +293,50 @@ async function captureTarget(studioTarget) {
   return t.error ? t : { ...t, place: studioPlaceName(t.label) };
 }
 
+// view screenshot / diff: the plugin's own capture of the routed Studio's 3D view
+// (lib/viewport-capture.mjs). The OS window capture below stays for `source: "window"`
+// (the whole window, with screen coordinates for playtest input) and for an older
+// plugin or Studio that can't capture.
+async function pluginCapture(kind, a, studioTarget) {
+  const pin = await pinnedSubmitter(studioTarget);
+  if (pin.error) return { unsupported: true, error: pin.error.error || "no Studio to capture" };
+  const send = async (command, payload, timeoutMs) => withHints(await pin.submit(command, payload, timeoutMs));
+  return kind === "diff" ? diffViewport(send, a) : captureViewport(send, a, { saveGif: burstGifSaver(saveBurstGif) });
+}
+
+// A burst's GIF goes to a file the person can open or share.
+function saveBurstGif(buf) {
+  const dir = join(tmpdir(), "gaxia-rbx-tools-bursts");
+  mkdirSync(dir, { recursive: true });
+  const file = join(dir, `burst-${new Date().toISOString().replace(/[:.]/g, "-")}.gif`);
+  writeFileSync(file, buf);
+  return { file };
+}
+
+const withFallbackNote = (result, why) => {
+  const note = { type: "text", text: `Used the window capture: the plugin couldn't capture (${why}). Update the plugin (sync-plugin.ps1) and Studio for the plugin's own capture.` };
+  return { ...result, content: [note, ...(result.content || [])] };
+};
+
 async function opScreenshot(a, studioTarget) {
+  if (a.source !== "window") {
+    const r = await pluginCapture("screenshot", a, studioTarget);
+    if (!r.unsupported) return r;
+    return withFallbackNote(await opWindowScreenshot(a, studioTarget), r.error);
+  }
+  return opWindowScreenshot(a, studioTarget);
+}
+
+async function opScreenshotDiff(a, studioTarget) {
+  if (a.source !== "window") {
+    const r = await pluginCapture("diff", a, studioTarget);
+    if (!r.unsupported) return r;
+    return withFallbackNote(await opWindowScreenshotDiff(a, studioTarget), r.error);
+  }
+  return opWindowScreenshotDiff(a, studioTarget);
+}
+
+async function opWindowScreenshot(a, studioTarget) {
   const maxWidth = toInt(a.max_width, 1280, { max: 4096 });
   const format = a.format === "png" ? "png" : "jpeg";
   // Only the Studio window, never the screen, so windows on top don't show.
@@ -296,7 +359,7 @@ async function opScreenshot(a, studioTarget) {
   };
 }
 
-async function opScreenshotDiff(a, studioTarget) {
+async function opWindowScreenshotDiff(a, studioTarget) {
   const threshold = toInt(a.threshold, 10, { min: 0, max: 765 });
   const delayMs = Math.round(Math.min(60, Math.max(0, Number(a.delay_seconds ?? 1) || 0)) * 1000);
   const t = await captureTarget(studioTarget);
@@ -522,7 +585,6 @@ async function runLocal(op, a, rawArgs) {
     case "studio_who": return jsonResult(await who(sessionTarget(studioTarget)));
     case "screenshot": return opScreenshot(a, studioTarget);
     case "screenshot_diff": return opScreenshotDiff(a, studioTarget);
-    case "input": return jsonResult(simulateInputOS(a.actions ?? []));
     case "asset_search": return jsonResult(await searchCreatorStore(a));
     case "asset_insert":
     case "asset_scan":
@@ -589,6 +651,18 @@ async function runGuarded(name, args, d) {
   });
 }
 
+// script test runs agent code in a Studio of its own: the same tripwire as
+// script run checks it first (a `file` is read here so its text is checked).
+async function runScriptTest(name, args, d) {
+  let a = d.args;
+  if (a.file !== undefined) {
+    try { a = { ...a, code: await readFile(a.file, "utf8"), file: undefined }; } catch (e) { return errorText(`script test: can't read ${a.file}: ${e.message}`); }
+  }
+  const g = await guardCall("run_luau", { code: a.code }, d.approve, { elicit: elicitorFor(server), label: `${name} ${args.action}` });
+  if (g.refuse) return jsonResult(g.refuse);
+  return jsonResult(withGuard(await runHeadlessTest(a), g));
+}
+
 // Notices the broker queued for this session (other sessions' changes, lost
 // leases, a broker restart) ride the next tool result, once. The broker_notice
 // lines of every plugin result of this call are merged into its result.
@@ -607,6 +681,7 @@ async function callTool(req) {
   const d = translate(name, args);
   if (d.kind === "error") return errorText(d.error);
   try {
+    if (d.kind === "local" && d.op === "script_test") return await runScriptTest(name, args, d);
     if (d.kind === "local") return await runLocal(d.op, d.args, args);
     const result = GUARDED_COMMANDS.has(d.command)
       ? await runGuarded(name, args, d)
