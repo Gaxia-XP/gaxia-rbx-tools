@@ -9,7 +9,7 @@
 bl_info = {
     "name": "Gaxia RBX Tools Blender Bridge",
     "author": "Gaxia RBX Tools",
-    "version": (8, 4, 1),
+    "version": (8, 6, 0),
     "blender": (4, 5, 0),
     "location": "View3D > Sidebar > Gaxia RBX Tools",
     "description": "Bridge Blender to the Gaxia RBX Tools Blender server (port 8766).",
@@ -36,7 +36,7 @@ import bmesh
 import mathutils
 from mathutils import Euler, Matrix, Quaternion, Vector
 
-ADDON_VERSION = "8.4.1"
+ADDON_VERSION = "8.6.0"
 
 # -- Config ------------------------------------------------------------------
 PORT = int(os.environ.get("BLENDER_MCP_PORT", "8766"))

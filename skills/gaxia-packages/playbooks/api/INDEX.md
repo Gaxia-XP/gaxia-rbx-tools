@@ -113,6 +113,13 @@ Gaxia.NetProtocol.NewRequestCache(capacity: number?, ttlSeconds: number?): Reque
 Gaxia.NetProtocol.GetCached(cache: RequestCache, requestId: string, now: number?): any   → Core.NetProtocol.md
 Gaxia.NetProtocol.PutCached(cache: RequestCache, requestId: string, value: any, now: number?): ()   → Core.NetProtocol.md
 Gaxia.NetProtocol.ValidatePayload(value: any, budgetName: string?): (boolean, string?)   → Core.NetProtocol.md
+Gaxia.NetCodec.Encode(args: { [any]: any }, options: EncodeOptions?): (buffer, { any }?)   → Core.NetCodec.md
+Gaxia.NetCodec.MaxBytes(limits: DecodeLimits): number   → Core.NetCodec.md
+Gaxia.NetCodec.RefsBytes(list: { any }?): number   → Core.NetCodec.md
+Gaxia.NetCodec.WireRefs(list: { any }?): { [string]: any }?   → Core.NetCodec.md
+Gaxia.NetCodec.Decode(message: any, messageRefs: any, key: number?, limits: DecodeLimits?): ({ [any]: any }, number?)   → Core.NetCodec.md
+Gaxia.NetCodec.PackBatch(records: { BatchRecord }): (buffer, { [string]: any }?)   → Core.NetCodec.md
+Gaxia.NetCodec.UnpackBatch(packed: any, packedRefs: any): { BatchRecord }   → Core.NetCodec.md
 Gaxia.RemoteObfuscator.Encode(key: number, value: any, nonce: number?): { any }   → Core.RemoteObfuscator.md
 Gaxia.RemoteObfuscator.Decode(key: number, envelope: any, limits: DecodeLimits?): any   → Core.RemoteObfuscator.md
 GaxiaServer.Data.Get(player: Player, key: string?): any   → Data.md
@@ -120,6 +127,7 @@ GaxiaServer.Data.Set(player: Player, key: string, value: any): boolean   → Dat
 GaxiaServer.Data.WaitFor(player: Player, timeout: number?): any   → Data.md
 GaxiaServer.Data.IsLoaded(player: Player): boolean   → Data.md
 GaxiaServer.Data.Save(player: Player): ()   → Data.md
+GaxiaServer.Data.SaveAndWait(player: Player, isSaved: (savedData: { [string]: any }) -> boolean): boolean   → Data.md
 GaxiaServer.Data.SetDefaults(defaults: { [string]: any }): boolean   → Data.md
 GaxiaServer.Data.OnLoaded : Signal<Player, PlayerData>   → Data.md
 GaxiaServer.Data.OnReleased : Signal<Player>   → Data.md
@@ -150,6 +158,7 @@ GaxiaServer.Memory.IsUsingFallback(): boolean   → Memory.md
 GaxiaServer.Memory.MapSet(mapName: string, key: string, value: any, ttl: number, sortKey: number?): boolean   → Memory.md
 GaxiaServer.Memory.MapGet(mapName: string, key: string): any   → Memory.md
 GaxiaServer.Memory.MapRemove(mapName: string, key: string): boolean   → Memory.md
+GaxiaServer.Memory.MapUpdate(mapName: string, key: string, transform: (value: any, sortKey: number?) -> (any, number?), ttl: number): (boolean, any)   → Memory.md
 GaxiaServer.Memory.MapRange(mapName: string, count: number, ascending: boolean?): { MapRangeEntry }   → Memory.md
 GaxiaServer.Memory.QueueAdd(queueName: string, value: any, ttl: number, priority: number?): boolean   → Memory.md
 GaxiaServer.Memory.QueueRead(queueName: string, count: number): ({ any }, string?)   → Memory.md
@@ -520,7 +529,7 @@ GaxiaServer.Party.Join(player: any, partyId: string): (boolean, string)   → Pa
 GaxiaServer.Party.Leave(player: any): ()   → Party.md
 GaxiaServer.Party.Disband(leader: any): boolean   → Party.md
 GaxiaServer.Party.QueueForMatch(partyId: string, matchType: string, placeId: number): (boolean, string)   → Party.md
-GaxiaServer.Party.Unqueue(partyId: string, matchType: string): ()   → Party.md
+GaxiaServer.Party.Unqueue(partyId: string, matchType: string): (boolean, string?)   → Party.md
 GaxiaServer.Party.PollMatch(matchType: string, neededPlayers: number): MatchResult?   → Party.md
 GaxiaServer.Party.StartMatch(partyId: string, placeId: number): (boolean, any)   → Party.md
 GaxiaServer.Party.Invite(leader: any, targetUserId: number): (boolean, string?)   → Party.md
@@ -549,7 +558,6 @@ GaxiaServer.AntiCheat.OnFlag : Signal<Player, string, Types.Severity | string, n
 GaxiaServer.AntiCheat.OnAction : Signal<Player, string, Types.ActionKind, number, Types.EvidenceSource>   → AntiCheat.md
 GaxiaServer.AntiCheat.Animation.Allow(id: string)   → AntiCheat.md
 GaxiaServer.AntiCheat.Combat.RegisterDamage(victim: Player | Humanoid, amount: number): ()   → AntiCheat.md
-GaxiaServer.AntiCheat.RemoteRate.Wrap(remote: RemoteEvent): RemoteEvent   → AntiCheat.md
 GaxiaServer.AntiCheat.Stat.Expect(player: Player, statName: string, newValue: number)   → AntiCheat.md
 GaxiaServer.Journal.WarnSink(entry: Entry): ()   → Journal.md
 GaxiaServer.Journal.SetSink(fn: (entry: Entry) -> ()): ()   → Journal.md
@@ -599,6 +607,26 @@ GaxiaServer.Webhook.Embed(opts: EmbedOpts): Embed   → Webhook.md
 GaxiaServer.Webhook.Discord(channel: string, opts: DiscordOpts): boolean   → Webhook.md
 GaxiaServer.Webhook.OnSend : Signal<string, boolean>   → Webhook.md
 GaxiaServer.Webhook.OnError : Signal<string, string>   → Webhook.md
+RoundClass.Start(self: Round): ()   → Round.md
+RoundClass.NextPhase(self: Round): ()   → Round.md
+RoundClass.GoTo(self: Round, phase: string, wave: number?): ()   → Round.md
+RoundClass.End(self: Round, result: any?): ()   → Round.md
+RoundClass.TimeLeft(self: Round): number   → Round.md
+RoundClass.IsRunning(self: Round): boolean   → Round.md
+RoundClass.AddPlayer(self: Round, player: Player): ()   → Round.md
+RoundClass.RemovePlayer(self: Round, player: Player): ()   → Round.md
+RoundClass.GetPlayers(self: Round): { Player }   → Round.md
+GaxiaServer.Round.new(def: RoundDef): Round   → Round.md
+GaxiaServer.Round.Get(name: string): Round?   → Round.md
+GaxiaServer.Round.All(): { Round }   → Round.md
+Debug.Skip(name: string): boolean   → Round.md
+Debug.GoTo(name: string, phase: string, wave: number?): boolean   → Round.md
+Debug.Freeze(name: string, on: boolean): boolean   → Round.md
+Debug.SetLengths(name: string, lengths: { [string]: number }): boolean   → Round.md
+GaxiaServer.Round.Created : Signal<Round>   → Round.md
+Gaxia.Round.Watch(name: string): View?   → Round.md
+Gaxia.Round.Mine(): { View }   → Round.md
+Gaxia.Round.Added : Signal<string>   → Round.md
 Gaxia.Input.Bind(name : string, keys : { InputKey }, callback : (name: string, state: ActionState) -> ()): ()   → Input.md
 Gaxia.Input.Unbind(name: string): ()   → Input.md
 Gaxia.Input.Rebind(name: string, newKeys: { InputKey }): boolean   → Input.md
