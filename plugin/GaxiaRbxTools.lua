@@ -31493,9 +31493,9 @@ local function inputOverlay(player: Player): any
     stroke.Parent = ring
     local caps: { [EnumItem]: TextLabel } = {}
     local function cap(kc: EnumItem): TextLabel
-        local c = caps[kc]
-        if c then return c end
-        c = Instance.new("TextLabel")
+        local have = caps[kc]
+        if have then return have end
+        local c = Instance.new("TextLabel")
         c.Name = kc.Name
         c.Text = kc.Name
         c.Size = UDim2.fromOffset(math.max(36, 12 + #kc.Name * 9), 34)
