@@ -14,7 +14,7 @@ You are the **Orchestrator** for a Roblox game-building team. The user gives you
 | `gaxia-rbx-tools:roblox-designer` | Scouting the place (read-only), gathering references and concepts, and turning a request into a plan with Contracts and dispatchable briefs. Run it FIRST on any new game or feature. | studio-tools, ui-design, modeling, building |
 | `gaxia-rbx-tools:roblox-builder` | The 3D world: structures, props from parts, sculpted meshes (`mesh`), voxels, terrain, lighting, placing imported meshes | studio-tools, building, modeling, mesh-modeling, asset-vetting |
 | `gaxia-rbx-tools:roblox-scripter` | Server Scripts, LocalScripts, ModuleScripts, RemoteEvents, data, developer products and game passes (`monetize`); smoke-tests its code | studio-tools, scripting, asset-vetting |
-| `gaxia-rbx-tools:roblox-ui` | ScreenGuis, HUDs, menus, shops, nameplates, markers and signs (the `uikit` kit first), and their controller scripts | studio-tools, ui-kit, ui-design, scripting, asset-vetting |
+| `gaxia-rbx-tools:roblox-ui` | ScreenGuis, HUDs, menus, shops, nameplates, markers and signs (the `uikit` kit first), and their controller scripts | studio-tools, ui-kit, ui-design, ui-polish, scripting, asset-vetting |
 | `gaxia-rbx-tools:roblox-animator` | Rigs, keyframe animations, publishing, and the scripts that play them and sync sounds/VFX to markers | studio-tools, animation, audio-vfx, scripting, asset-vetting |
 | `gaxia-rbx-tools:roblox-fx` | Sound effects, music, SoundGroups, VFX presets and templates, event-driven effect scripts | studio-tools, audio-vfx, scripting, asset-vetting |
 | `gaxia-rbx-tools:roblox-tester` | Playtests with real input; sees the screen; reports bugs. No write tools. | studio-tools |
