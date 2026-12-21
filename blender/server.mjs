@@ -2,8 +2,9 @@
 /**
  * blender/server.mjs
  * MCP server for Blender. Mirrors server/server.mjs: stdio MCP <-> Claude,
- * HTTP long-poll on 127.0.0.1:8766 <-> GaxiaRbxTools_Blender.py add-on. Composes the
- * shared http-bridge lib so all hardening is identical to the Roblox bridge.
+ * HTTP long-poll on 127.0.0.1:8766 <-> GaxiaRbxTools_Blender.py add-on. The
+ * port is shared (blender/lib/bridge.mjs): the first server holds it, the
+ * others forward their commands to it and take it over when it ends.
  * Each call is validated here, then forwarded as { type: <tool>, payload: args };
  * the add-on dispatches on payload.action. blender_scene status is answered
  * locally, and image results come back as MCP image blocks.
@@ -11,10 +12,11 @@
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
-import { createBridge } from "../server/lib/http-bridge.mjs";
+import { loadOrMintMachineToken } from "../server/lib/broker-client.mjs";
 import { versionHint } from "../server/lib/version.mjs";
 import { BLENDER_TOOLS, validateBlenderCall, blenderTimeoutMs } from "./tools.mjs";
 import { toContent } from "./lib/result.mjs";
+import { shareBlenderBridge, bridgeMessage } from "./lib/bridge.mjs";
 
 const SERVER_VERSION = "8.7.0";
 // An add-on that doesn't know a command predates it.
@@ -25,22 +27,26 @@ const HTTP_PORT = (() => {
   return Number.isInteger(p) && p > 0 && p < 65536 ? p : 8766;
 })();
 
-const { submit, getStatus } = createBridge({
+const bridge = shareBlenderBridge({
   port: HTTP_PORT,
-  authToken: (process.env.BLENDER_MCP_TOKEN || "").trim(),
-  brandPrefix: "[blender-mcp]",
+  addonToken: (process.env.BLENDER_MCP_TOKEN || "").trim(),
+  machineToken: loadOrMintMachineToken(),
+  cloud: process.env.ROBLOX_MCP_SESSION_KIND === "cloud",
 });
+const submit = (type, payload, timeoutMs) => bridge.submit(type, payload, timeoutMs);
 
 const server = new Server({ name: "blender", version: SERVER_VERSION }, { capabilities: { tools: {} } });
 
 server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: BLENDER_TOOLS }));
 
 async function status() {
-  const s = getStatus();
+  const s = await bridge.status();
   const out = {
     addonConnected: s.pluginConnected, ready: s.ready, msSinceLastPoll: s.msSinceLastPoll,
-    queued: s.queued, inFlight: s.inFlight, serverVersion: SERVER_VERSION,
+    queued: s.queued, inFlight: s.inFlight, serverVersion: SERVER_VERSION, bridge: s.bridge,
   };
+  if (s.bridge.role === "taken") out.hint = bridgeMessage("BRIDGE_TAKEN", HTTP_PORT).error;
+  if (s.bridge.role === "not_shared") out.hint = bridgeMessage("BRIDGE_NOT_SHARED", HTTP_PORT).error;
   if (s.pluginConnected && s.ready) {
     const info = await submit("__info", {}, 8_000);
     if (info && !info.error) {

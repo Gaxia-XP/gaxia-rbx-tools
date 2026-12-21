@@ -8,6 +8,7 @@
  * is returned to the caller, never fatal.
  */
 import http from "node:http";
+import net from "node:net";
 import { randomUUID } from "node:crypto";
 import {
   createCommandQueue, readBody, makeHostSet, hostAllowed, attachClientError, tokenGuarded, watchdogBudget,
@@ -25,6 +26,21 @@ const OUTCOME_UNKNOWN = {
   error: "The Blender bridge closed during this command. It may have run: blender_scene list before trying again.",
   code: "OUTCOME_UNKNOWN",
 };
+
+// /submit and /bridge/forward run commands: refuse what a web page can send
+// without a preflight (an Origin header, or a body that isn't JSON).
+function jsonPostOnly(req, res) {
+  if (req.headers.origin !== undefined) {
+    sendJson(res, 403, '{"error":"forbidden: requests from a web page are refused"}');
+    return false;
+  }
+  const type = String(req.headers["content-type"] || "").split(";")[0].trim().toLowerCase();
+  if (type !== "application/json") {
+    sendJson(res, 415, '{"error":"content-type must be application/json"}');
+    return false;
+  }
+  return true;
+}
 
 function sendJson(res, status, obj) {
   try {
@@ -175,6 +191,7 @@ export function createBlenderBridge({
     }
 
     if (req.method === "POST" && url.pathname === "/submit") {
+      if (!jsonPostOnly(req, res)) return;
       readBody(req, res, async (body) => {
         try {
           const { type, payload } = JSON.parse(body);
@@ -201,7 +218,7 @@ export function createBlenderBridge({
     }
 
     if (req.method === "POST" && url.pathname === "/bridge/forward") {
-      if (!bridgeAuth(req, res)) return;
+      if (!jsonPostOnly(req, res) || !bridgeAuth(req, res)) return;
       readBody(req, res, async (body) => {
         let msg;
         try { msg = JSON.parse(body); } catch {}
@@ -267,4 +284,258 @@ export function createBlenderBridge({
   }
 
   return { listen, submit, getStatus, close, httpServer };
+}
+
+/** The text of each sharing code, with the port filled in. */
+export function bridgeMessage(code, port) {
+  const text = {
+    BRIDGE_TAKEN: `Port ${port} is used by another program, not a Gaxia Blender server. Close it, or set BLENDER_MCP_PORT for every session and the add-on.`,
+    BRIDGE_NOT_SHARED: `Another Blender server holds port ${port} and doesn't share it: an older Gaxia RBX Tools, or one without the machine token. Close the Claude session that started first, or update its plugin; this one takes the port over when it ends.`,
+    BRIDGE_TOKEN_MISMATCH: `The Blender server on port ${port} has another machine token. Give every session the same ROBLOX_MCP_TOKEN, or none.`,
+    OUTCOME_UNKNOWN: `The Blender server that held port ${port} ended during this command. It may have run: blender_scene list before trying again.`,
+    BRIDGE_DOWN: `No Blender bridge answers on port ${port}. The companion keeps it up: check that it runs.`,
+  }[code];
+  return { error: text, code };
+}
+
+// One request to whoever holds the port. Resolves { status, json, sent } or
+// { error, sent }: sent is false only when the connection never opened, so
+// nothing reached the holder.
+function bridgeRequest({ port, host, method = "GET", path, headers = {}, body, timeoutMs, track }) {
+  return new Promise((resolve) => {
+    let sent = false, done = false;
+    const finish = (v) => { if (!done) { done = true; clearTimeout(timer); track?.delete(req); resolve(v); } };
+    const req = http.request({
+      host, port, method, path, agent: false,
+      headers: { Host: `${host}:${port}`, ...(body !== undefined ? { "Content-Type": "application/json" } : {}), ...headers },
+    }, (res) => {
+      let data = "";
+      res.setEncoding("utf8");
+      res.on("data", (c) => (data += c));
+      res.on("end", () => {
+        let json = null;
+        try { json = data ? JSON.parse(data) : {}; } catch {}
+        finish({ status: res.statusCode, json, sent: true });
+      });
+      res.on("error", (err) => finish({ error: err, sent: true }));
+      res.on("close", () => finish({ error: new Error("connection closed"), sent: true }));
+    });
+    req.on("socket", (s) => {
+      if (!s.connecting) sent = true;
+      else s.once("connect", () => { sent = true; });
+    });
+    req.on("error", (err) => finish({ error: err, sent }));
+    const timer = setTimeout(() => { const e = new Error("timeout"); e.code = "TIMEOUT"; req.destroy(e); }, timeoutMs);
+    track?.add(req);
+    if (body !== undefined) req.write(body);
+    req.end();
+  });
+}
+
+/**
+ * The Blender bridge, shared by every Gaxia Blender server on the machine.
+ * Whoever binds the port is the holder and runs commands itself; the others
+ * forward them over POST /bridge/forward with the machine token, and take the
+ * port over when the holder ends. A server never exits because the port is
+ * taken: it answers BRIDGE_TAKEN / BRIDGE_NOT_SHARED and keeps trying.
+ * A cloud child (cloud: true) never binds: it only forwards.
+ */
+export function shareBlenderBridge({
+  port,
+  host = "127.0.0.1",
+  addonToken = "",
+  machineToken = "",
+  cloud = false,
+  brandPrefix = "[blender-mcp]",
+  retryMs = 5_000,
+  jitterMs = [200, 700],
+  settleMs = 5_000,
+  probeTimeoutMs = 2_000,
+  watchPort = true,
+} = {}) {
+  let role = "starting";
+  let holderKind; // the holder's kind ("session" | "companion") while forwarding
+  let bridge = null; // our own createBlenderBridge while holder
+  let electing = null;
+  let closed = false;
+  let timer = null;
+  let watch = null;
+  const roleWaiters = new Set();
+  const forwards = new Set(); // open /bridge/forward requests, cut on close
+  const sleepers = new Set(); // election waits, ended by close
+
+  const sleep = (ms) => new Promise((resolve) => {
+    const done = () => { clearTimeout(t); sleepers.delete(done); resolve(); };
+    const t = setTimeout(done, ms);
+    sleepers.add(done);
+  });
+
+  const jitter = () => jitterMs[0] + Math.random() * Math.max(0, jitterMs[1] - jitterMs[0]);
+
+  function setRole(r) {
+    role = r;
+    if (r !== "starting") for (const w of roleWaiters) w();
+  }
+
+  function waitForRole(ms) {
+    if (role !== "starting" || closed) return Promise.resolve();
+    return new Promise((resolve) => {
+      const done = () => { clearTimeout(t); roleWaiters.delete(done); resolve(); };
+      const t = setTimeout(done, ms);
+      roleWaiters.add(done);
+    });
+  }
+
+  async function probe() {
+    const r = await bridgeRequest({ port, host, path: "/health", timeoutMs: probeTimeoutMs });
+    if (r.error || r.status === 403) return { kind: "unreachable" }; // 403: a just-bound holder
+    const h = r.json;
+    if (r.status !== 200 || !h || typeof h !== "object") return { kind: "taken" };
+    if (h.ok === true && h.role === "blender-bridge") {
+      const features = Array.isArray(h.features) ? h.features : [];
+      return features.includes("forward") ? { kind: "forwarder", holder: h.holder } : { kind: "not_shared" };
+    }
+    // v8.7's bridge: { ok, queued, inFlight } and no role.
+    if (h.ok === true && h.role === undefined && ("queued" in h || "inFlight" in h)) return { kind: "not_shared" };
+    return { kind: "taken" };
+  }
+
+  // Keep a bare connection to the holder: it closes when the holder ends.
+  function watchHolder() {
+    if (!watchPort || closed) return;
+    const socket = net.connect({ port, host });
+    let connected = false;
+    socket.on("connect", () => { connected = true; });
+    socket.on("error", () => {});
+    socket.on("close", () => {
+      if (watch !== socket) return;
+      watch = null;
+      if (closed) return;
+      // One that never connected waits for the retry timer (no tight loop).
+      if (connected) {
+        if (role === "forwarder") setRole("starting");
+        clearTimeout(timer);
+        timer = setTimeout(reelect, jitter());
+      }
+    });
+    watch = socket;
+  }
+
+  function stopWatching() {
+    clearTimeout(timer);
+    timer = null;
+    const w = watch;
+    watch = null;
+    w?.destroy();
+  }
+
+  async function tryBind() {
+    const b = createBlenderBridge({ port, host, addonToken, machineToken, brandPrefix });
+    const r = await b.listen();
+    if (r.won && !closed) { bridge = b; return { won: true }; }
+    await b.close();
+    return { won: false, errno: r.errno };
+  }
+
+  async function elect() {
+    stopWatching();
+    for (let i = 0; !closed; i++) {
+      if (!cloud) {
+        const b = await tryBind();
+        if (b.won) { holderKind = undefined; setRole("holder"); return; }
+        if (closed) return;
+        if (b.errno !== "EADDRINUSE") { console.error(`${brandPrefix} cannot bind ${host}:${port}: ${b.errno}`); setRole("taken"); break; }
+      }
+      const p = await probe();
+      if (closed) return;
+      if (p.kind === "forwarder") { holderKind = p.holder; setRole("forwarder"); watchHolder(); return; }
+      if (p.kind === "not_shared" || p.kind === "taken") { setRole(p.kind); break; }
+      // Nobody answers: the holder is going or not up yet. Try again after a short wait.
+      if (!cloud && i >= 5) { setRole("taken"); break; }
+      await sleep(cloud ? Math.min(100 * 2 ** i, retryMs) : jitter());
+    }
+    if (closed) return;
+    // taken / not_shared: retry every retryMs, and at once when the port frees.
+    timer = setTimeout(reelect, retryMs);
+    watchHolder();
+  }
+
+  function reelect() {
+    if (closed) return Promise.resolve();
+    electing ??= elect().finally(() => { electing = null; });
+    return electing;
+  }
+
+  async function forwardOnce(type, payload, timeoutMs) {
+    const r = await bridgeRequest({
+      port, host, method: "POST", path: "/bridge/forward",
+      headers: { "x-mcp-token": machineToken },
+      body: JSON.stringify({ type, payload, timeout_ms: timeoutMs }),
+      timeoutMs: timeoutMs + 10_000,
+      track: forwards,
+    });
+    if (r.error) {
+      if (!r.sent) return { refused: true };
+      if (r.error.code === "TIMEOUT") return { result: { error: `timeout after ${timeoutMs}ms — the Blender server on port ${port} didn't answer.` } };
+      if (!closed && role === "forwarder") { setRole("starting"); clearTimeout(timer); timer = setTimeout(reelect, jitter()); }
+      return { result: bridgeMessage("OUTCOME_UNKNOWN", port) };
+    }
+    if (r.status === 401) return { result: bridgeMessage("BRIDGE_TOKEN_MISMATCH", port) };
+    if (r.status === 403 && r.json && r.json.code === "NOT_SHARED") return { result: bridgeMessage("BRIDGE_NOT_SHARED", port) };
+    if (r.status !== 200 || !r.json) return { result: { error: `The Blender server on port ${port} answered HTTP ${r.status}.` } };
+    return { result: r.json };
+  }
+
+  async function submit(type, payload, timeoutMs = 30_000) {
+    // A refused connection sent nothing: re-elect and send again (twice at most).
+    for (let attempt = 0; attempt < 3; attempt++) {
+      await waitForRole(settleMs);
+      if (closed) return { ...OUTCOME_UNKNOWN };
+      if (role === "holder") return bridge.submit(type, payload, timeoutMs);
+      if (role === "taken") return bridgeMessage("BRIDGE_TAKEN", port);
+      if (role === "not_shared") return bridgeMessage("BRIDGE_NOT_SHARED", port);
+      if (role === "starting") break;
+      const out = await forwardOnce(type, payload, timeoutMs);
+      if (!out.refused) return out.result;
+      if (role === "forwarder") setRole("starting");
+      reelect();
+    }
+    return cloud
+      ? bridgeMessage("BRIDGE_DOWN", port)
+      : { error: `No Blender bridge answers on port ${port} yet. Try again in a few seconds.`, code: "BRIDGE_DOWN" };
+  }
+
+  async function status() {
+    const idle = { pluginConnected: false, ready: false, msSinceLastPoll: null, queued: 0, inFlight: 0 };
+    if (role === "holder" && bridge) return { ...bridge.getStatus(), bridge: { role, holder: "session" } };
+    if (role === "forwarder") {
+      const r = await bridgeRequest({ port, host, path: "/bridge/status", headers: { "x-mcp-token": machineToken }, timeoutMs: probeTimeoutMs });
+      if (!r.error && r.status === 200 && r.json) {
+        const { holder, ...s } = r.json;
+        return { ...s, bridge: { role, holder: holder ?? holderKind } };
+      }
+      return { ...idle, bridge: { role, holder: holderKind } };
+    }
+    return { ...idle, bridge: { role } };
+  }
+
+  async function close() {
+    if (closed) return;
+    closed = true;
+    stopWatching();
+    for (const w of roleWaiters) w();
+    for (const w of sleepers) w();
+    for (const req of forwards) req.destroy();
+    await electing;
+    if (bridge) { const b = bridge; bridge = null; await b.close(); }
+  }
+
+  reelect();
+
+  return {
+    submit,
+    status,
+    get role() { return role; },
+    close,
+  };
 }
