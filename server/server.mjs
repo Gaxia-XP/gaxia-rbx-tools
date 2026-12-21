@@ -49,7 +49,7 @@ import { runGaxiaInstall } from "./lib/gaxia.mjs";
 import { runSync, runSyncPull, runSyncRelease, runSyncStatus } from "./lib/studio-sync.mjs";
 import { studioPlaceName, resolveCaptureTarget, captureWarning } from "./lib/screenshot-target.mjs";
 
-const SERVER_VERSION = "8.5.0";
+const SERVER_VERSION = "8.6.0";
 
 // ---------------------------------------------------------------------------
 // HTTP bridge (Roblox plugin talks to this)
