@@ -9,7 +9,7 @@
 bl_info = {
     "name": "Gaxia RBX Tools Blender Bridge",
     "author": "Gaxia RBX Tools",
-    "version": (8, 4, 1),
+    "version": (8, 5, 0),
     "blender": (4, 5, 0),
     "location": "View3D > Sidebar > Gaxia RBX Tools",
     "description": "Bridge Blender to the Gaxia RBX Tools Blender server (port 8766).",
