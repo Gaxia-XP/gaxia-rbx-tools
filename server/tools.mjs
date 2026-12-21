@@ -609,7 +609,7 @@ const PLAYTEST = {
     "• start: begin a play test (`mode`); the character appears 1-3 s later. • stop: end it; send once (a stop with nothing running ends the NEXT test early).\n" +
     "• run: starts Play, runs `code`, stops, returns {success, value, error, logs, errors}. Players join after start: `Players:GetPlayers()[1] or Players.PlayerAdded:Wait()`. Set `timeout`; Studio answers nothing else while it runs. `client_code` also runs on the player's client → `client` {ok, value, error, logs}.\n" +
     "• console: recent output, or `clear` it (do that right before a test).\n" +
-    "• input: keys and mouse in the test's client (VirtualInput), max 120 s. x/y: view screenshot px. No Esc/Tab/F9/chat.\n" +
+    "• input: keys, mouse, text and wheel in the test's client (VirtualInput), shown on screen, max 120 s. Aim: `gui` or x/y (view screenshot px). No Esc/Tab/F9/chat.\n" +
     "• player: live state of `player`: health, walk speed, position, velocity, leaderstats.\n" +
     "• move: Humanoid:Move the player (or `npc`) in world `direction`.\n" +
     "• walk: Edit mode only. In its own Play test, plan start (default spawn) → goal on course and drive the player's character within timeout. Returns reached, summary, per-move results. Supports trusses and Terrain water. If blocked, it uses nearby prompts and rides its moving platforms (flat tops, up to 6 attempts) (see tried). No conveyors, spinners or jump pads. engine=npc uses the legacy NPC pathfinder.\n" +
@@ -627,7 +627,7 @@ const PLAYTEST = {
       mode: { type: "string", enum: ["start_play", "run_server"], description: "start/run: play (client+server, default) or server only." },
       code: str("run: Luau server function body; `return x` → value."),
       client_code: str("run: LocalScript function body, run once at spawn alongside `code` and the game's scripts: wait for what it reads."),
-      virtual_pointer: bool("run client_code: GaxiaVirtualInput.click(button,{moveTime,leadTime,lingerTime}) animates native input (seconds). addKey/keyDown(key,label?) and keyUp(key) show keycaps. Held keys auto-release."),
+      virtual_pointer: bool("run client_code: GaxiaVirtualInput.click(button) and keyDown/keyUp(key) show on screen; prefer input."),
       client_timeout_s: num("run: max seconds from the start for client_code's report (default 15)."),
       timeout: num("run/walk: max seconds (default 30; walk 60, at most 300)."),
       breakpoints: objs("debug: [{path, line, condition?, log?}] (max 20); `log` = comma-separated Luau expressions printed instead of stopping."),
@@ -647,9 +647,12 @@ const PLAYTEST = {
         items: {
           type: "object",
           properties: {
-            type: { type: "string", enum: ["key_press", "key_hold", "key_down", "key_up", "mouse_click", "mouse_move", "mouse_drag", "wait"] },
+            type: { type: "string", enum: ["key_press", "key_hold", "key_down", "key_up", "mouse_click", "mouse_move", "mouse_drag", "type_text", "scroll", "wait"] },
             key: str("KeyCode name: W, One, Space, LeftShift, Up, E."),
             duration: num("key_hold/wait seconds."),
+            gui: str("click/move/type_text/scroll: a GUI name or path under PlayerGui, instead of x/y."),
+            text: str("type_text: text."),
+            amount: num("scroll: notches, + up."),
             x: num("click/move x."),
             y: num("click/move y."),
             from_x: num("drag start x."),

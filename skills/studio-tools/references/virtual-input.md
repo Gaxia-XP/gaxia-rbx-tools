@@ -1,20 +1,24 @@
 # In-game input with VirtualInput
 
-`playtest input` itself now uses VirtualInput: the server sends it to the test's client copy of the plugin, which presses keys and clicks inside the game. The OS mouse and keyboard are never touched, and it works with Studio covered or minimized, on the local and the cloud server alike. Load this page for what `playtest input` doesn't cover: typing a string into a TextBox, the scroll wheel, pinch or pan, double-clicks, hovering, or clicking a GUI element by its path.
+`playtest input` is the one tool for in-game input: keys, clicks, drags, typing and the scroll wheel, sent with VirtualInput by the test's client copy of the plugin. The OS mouse and keyboard are never touched, and it works with Studio covered or minimized, on the local and the cloud server alike. Every step shows in the game view, so the person watching sees what was pressed: keycaps bottom-left (lit while held), a cursor ring that moves to each point and pulses on a click, and a short note for typed text and the wheel. They fade out about a second after the last step. Load this page for what `playtest input` still doesn't cover: pinch or pan, double-clicks and mouse-look.
 
 ## 1. `playtest input`
 
-- Steps: `key_press`, `key_hold` (`duration`), `key_down`, `key_up`, `mouse_click`, `mouse_move`, `mouse_drag` (`from_x/from_y` to `to_x/to_y` over `duration`), `wait`. At most 200 steps and 120 s.
+- Steps: `key_press`, `key_hold` (`duration`), `key_down`, `key_up`, `mouse_click`, `mouse_move`, `mouse_drag` (`from_x/from_y` to `to_x/to_y` over `duration`), `type_text` (`text`), `scroll` (`amount` notches, + up), `wait`. At most 200 steps and 120 s.
+- Aim with `gui` instead of x/y on `mouse_click`, `mouse_move`, `type_text` and `scroll`: a GUI element's name, searched anywhere under the player's PlayerGui, or a dotted path from PlayerGui (`HUD.Shop.Buy`). The click lands on its centre (`AbsolutePosition + AbsoluteSize / 2 + GuiInset`, §4). A hidden or missing element fails the step and stops the rest. Use unique names, or a path, so the search can't pick the wrong one.
+- `type_text` with `gui` (or x/y) clicks that box first, then types; without them it types into whatever has focus. To replace a box's text, send `key_down LeftControl`, `key_press A`, `key_up LeftControl`, `key_press Backspace` first.
+- `scroll` with no `gui` or x/y scrolls at the middle of the game view.
 - `key` is a `KeyCode` name (`W`, `Space`, `LeftShift`, `E`); a single letter or digit works too (`a`, `1`).
 - x/y are game-view pixels: the same as a full-size `view screenshot` taken during the test (its `viewport` size). Scale them when you took the screenshot smaller.
 - It needs a running test (`playtest start`), and one real click in the game view after Studio opens (else `VIEW_NOT_READY`). No test: `NO_PLAY_TEST`.
 - Keys and buttons it pressed are always released at the end, even after an error.
-- `view screenshot` during a test goes to the same client copy, so it shows what the player sees.
+- The test keeps running between calls: read `playtest player`, `playtest console` or a `view screenshot` between steps, then send the next ones.
 
 ## 2. Anything else: VirtualInput in your own client code
 
 - `UserInputService:CreateVirtualInput()` needs plugin-level security, and the input has to be sent on the play client.
-- **`playtest run` `client_code` (the usual route).** `CreateVirtualInput()` works there: checked 2026-12-17 with gaxia-rbx-tools 8.3, its clicks fired a HUD button's `Activated` and toggled a Settings switch, and a camera test clicked a world button through it on desktop and on a phone in the Device Simulator. Add `virtual_pointer: true` to the run and use `GaxiaVirtualInput.click(button, {moveTime, leadTime, lingerTime})` (seconds): the game draws a cursor that moves to the button and presses it, and `addKey` / `keyDown(key, label?)` / `keyUp(key)` show keycaps. Held keys are released for you. A bare `SendMouseButton` draws nothing, so a picture can't show where it clicked.
+- Use `playtest input` for input. Write your own VirtualInput code only for what it doesn't cover, or when one scripted run must also read game state at exact moments.
+- **`playtest run` `client_code`.** `CreateVirtualInput()` works there: checked 2026-12-17 with gaxia-rbx-tools 8.3, its clicks fired a HUD button's `Activated` and toggled a Settings switch, and a camera test clicked a world button through it on desktop and on a phone in the Device Simulator. Add `virtual_pointer: true` to the run and use `GaxiaVirtualInput.click(button, {moveTime, leadTime, lingerTime})` (seconds): the game draws a cursor that moves to the button and presses it, and `addKey` / `keyDown(key, label?)` / `keyUp(key)` show keycaps. Held keys are released for you. A bare `SendMouseButton` draws nothing, so a picture can't show where it clicked.
 - Studio also loads the gaxia-rbx-tools plugin into a running test, and `studio list` shows the test's sessions. A `script run` with `studio_target` set to the test's client session runs with the plugin's rights on the client. That route has not been run yet: confirm it on first use.
 - **Probe once:** `pcall` the `CreateVirtualInput` call. On a permission error, report it. Don't work around it.
 - For the `script run` route, start the test yourself (`playtest start`, after `studio who` shows no `play`), never while the user plays, and `playtest stop` it once at the end.
