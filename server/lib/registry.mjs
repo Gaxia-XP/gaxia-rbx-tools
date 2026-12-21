@@ -735,8 +735,11 @@ export function createRegistry({
     if (same.length !== 1) return null;
     const j = join(sessionId, same[0].studioId, t);
     if (j.error) return null;
-    return { ok: true, studioId: j.studio_id, via: "join",
-      notice: `STUDIO_MOVED: ${st.label} stopped polling; you now work in ${j.label}, the same place under a new studio id` };
+    // Through the session's notice queue (heartbeat), so every path that resolves a
+    // target tells it once: submit, who, lease, release, resolve-target.
+    notify(sessionId, "STUDIO_MOVED", `${st.label} stopped polling; you now work in ${j.label}, the same place under a new studio id. `
+      + `Your leases, claim and playtest on the old id were released`, t);
+    return { ok: true, studioId: j.studio_id, via: "join" };
   }
 
   // ── resolveTarget (spec §5.4): explicit > pair > joined > auto > (cloud) join > NO_TARGET ──

@@ -314,10 +314,7 @@ for (const owner of [null, L2]) {
     const { reg, studio } = reloaded({ owner });
     assert.equal(write(reg, C, S1).error, "STUDIO_STALE"); // what the owner's PC saw
     studio(S3, { placeId: 77 });
-    const r = reg.resolveTarget(C);
-    assert.equal(r.studioId, S3);
-    assert.equal(r.via, "join");
-    assert.match(r.notice, /^STUDIO_MOVED/);
+    assert.deepEqual(reg.resolveTarget(C), { ok: true, studioId: S3, via: "join" });
     assert.equal(reg.roleIn(C, S3), "owner");
     assert.equal(reg.roleIn(C, S1), null);
     assert.equal(reg.roleIn(C, S2), null);
@@ -325,6 +322,19 @@ for (const owner of [null, L2]) {
     assert.equal(reg.resolveTarget(C).via, "pair");
   });
 }
+
+test("a move found by any call (studio who, lease, resolve-target: all resolve the target) leaves one STUDIO_MOVED notice in its queue", () => {
+  const { reg, studio } = reloaded();
+  reg.acquireLeases(C, S1, ["Workspace/Map"], "");
+  reg.drainNotices(C);
+  studio(S3, { placeId: 77 });
+  assert.equal(reg.resolveTarget(C).studioId, S3); // what /session/who runs first
+  assert.equal(reg.resolveTarget(C).studioId, S3); // no second move, no second notice
+  const moved = reg.drainNotices(C).filter((n) => n.code === "STUDIO_MOVED");
+  assert.equal(moved.length, 1);
+  assert.match(moved[0].message, /Game 5a5a0003.*leases, claim and playtest on the old id were released/);
+  assert.equal(reg.leasesOfSession(C).length, 0);
+});
 
 test("the new window of place A has a local owner: it joins as a member, the owner stays", () => {
   const { reg, studio } = reloaded();
