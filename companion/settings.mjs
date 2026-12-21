@@ -23,7 +23,7 @@ function replace(from, to) {
   }
 }
 
-const defaultFile = () => join(process.env.LOCALAPPDATA || join(homedir(), ".local", "share"), "Roblox-MCP", "companion.json");
+export const defaultFile = () => join(process.env.LOCALAPPDATA || join(homedir(), ".local", "share"), "Roblox-MCP", "companion.json");
 
 export function openSettings(file = defaultFile()) {
   function read() {

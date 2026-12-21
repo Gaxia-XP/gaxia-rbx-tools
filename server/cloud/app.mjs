@@ -60,6 +60,35 @@ export function createRateLimiter({ limit, windowMs, now = Date.now }) {
   };
 }
 
+/**
+ * Burst GIFs (view screenshot with frames), kept in memory for an hour at an
+ * unguessable id, so the person can open or share the animation. At most 40 and
+ * 64 MiB in all: the oldest go first.
+ */
+export function createGifShelf({ now = Date.now, maxCount = 40, maxBytes = 64 * 1024 * 1024, keepMs = 60 * 60_000 } = {}) {
+  const gifs = new Map(); // id -> { buf, exp }, oldest first
+  let bytes = 0;
+  const drop = (id) => {
+    bytes -= gifs.get(id).buf.length;
+    gifs.delete(id);
+  };
+  return {
+    put(buf) {
+      const t = now();
+      for (const [id, gif] of gifs) if (gif.exp <= t) drop(id);
+      while (gifs.size >= maxCount || (gifs.size > 0 && bytes + buf.length > maxBytes)) drop(gifs.keys().next().value);
+      const id = randomBytes(16).toString("base64url");
+      gifs.set(id, { buf, exp: t + keepMs });
+      bytes += buf.length;
+      return id;
+    },
+    get(id) {
+      const gif = gifs.get(id);
+      return gif && gif.exp > now() ? gif.buf : null;
+    },
+  };
+}
+
 // A local path to come back to after sign-in; anything else becomes "/".
 export function safeReturn(p) {
   return typeof p === "string" && p.startsWith("/") && !p.startsWith("//") && !p.startsWith("/\\") && p.length < 4000 ? p : "/";
@@ -123,7 +152,13 @@ export function createCloudApp({
   const signer = createSigner(cookieSecret);
   const csrfFor = (sid) => createHmac("sha256", cookieSecret).update(`csrf:${sid}`).digest("base64url");
   const relay = createRelay({ store, now, log, ...relayOptions });
-  const companionRelay = createCompanionRelay({ store, now, log, ...companionOptions });
+  const companionRelay = createCompanionRelay({
+    store, now, log, ...companionOptions,
+    onUnpaired(device) {
+      forgetDevice(device.id);
+      audit(device.user_id, "revoke_device", { by: "companion" }, device.id);
+    },
+  });
   const touchedAt = new Map(); // companion's device id -> last store touch
   const oauth = createOAuthServer({ store, base, now, log });
   const tools = cloudTools();
@@ -235,10 +270,10 @@ export function createCloudApp({
     }
     if (req.method === "GET" && path.startsWith("/burst/")) {
       const m = /^\/burst\/([A-Za-z0-9_-]{22})\.gif$/.exec(path);
-      const hit = m && burstGifs.get(m[1]);
-      if (!hit || hit.exp <= now()) return sendJson(res, 404, { error: "not found or expired" }), true;
-      res.writeHead(200, { "content-type": "image/gif", "content-length": hit.buf.length, "cache-control": "private, max-age=3600", "x-content-type-options": "nosniff" });
-      res.end(hit.buf);
+      const gif = m && burstGifs.get(m[1]);
+      if (!gif) return sendJson(res, 404, { error: "not found or expired" }), true;
+      res.writeHead(200, { "content-type": "image/gif", "content-length": gif.length, "cache-control": "private, max-age=3600", "x-content-type-options": "nosniff" });
+      res.end(gif);
       return true;
     }
     if (path === "/pair" && (req.method === "GET" || req.method === "POST")) {
@@ -285,9 +320,7 @@ export function createCloudApp({
           audit(user.id, "revoke_device", {}, id);
         }
       } else {
-        const devices = await store.listDevices(user.id);
-        await store.revokeAllDevices(user.id, now());
-        for (const d of devices) forgetDevice(d.id); // after the revoke: a poll in between would be let in again
+        for (const id of await store.revokeAllDevices(user.id, now())) forgetDevice(id);
         await store.revokeUserTokens(user.id, now());
         await closeUserSessions(user.id);
         audit(user.id, "revoke_all", {});
@@ -378,17 +411,9 @@ export function createCloudApp({
     });
   }
 
-  // Burst GIFs (view screenshot with frames): kept in memory for an hour at an
-  // unguessable link, so the person can open or share the animation.
-  const burstGifs = new Map();
-  const BURST_GIF_MS = 60 * 60_000;
+  const burstGifs = createGifShelf({ now });
   function saveBurstGif(buf) {
-    const t = now();
-    for (const [k, v] of burstGifs) if (v.exp <= t) burstGifs.delete(k);
-    while (burstGifs.size >= 40) burstGifs.delete(burstGifs.keys().next().value);
-    const id = randomBytes(16).toString("base64url");
-    burstGifs.set(id, { buf, exp: t + BURST_GIF_MS });
-    return { url: `${base}/burst/${id}.gif`, expires_in_min: 60 };
+    return { url: `${base}/burst/${burstGifs.put(buf)}.gif`, expires_in_min: 60 };
   }
 
   async function newSession(userId) {

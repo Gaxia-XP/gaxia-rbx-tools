@@ -7,6 +7,7 @@
  * with its device token in x-mcp-token. Everything is in memory.
  *   poll      { boot, poll, ack, version } -> { relay, events }
  *   messages  { boot, batch, items } -> { ok: true }
+ *   unpair    (no body) -> { ok: true }: the device revokes itself
  *
  * At most once. An event leaves the queue when it is written to a poll, whatever
  * happens to that response, and no message is written again. A request waits for
@@ -82,6 +83,7 @@ export function createCompanionRelay({
   offlineMs = 45_000,
   maxBodyBytes = 16 * 1024 * 1024,
   log = (line) => console.error(line),
+  onUnpaired = () => {}, // (device) after a companion revoked itself
 } = {}) {
   const relayId = randomUUID();
   const links = new Map(); // device id -> link
@@ -376,11 +378,35 @@ export function createCompanionRelay({
     hear(ch, message);
   }
 
+  // ── POST /companion/unpair ──
+
+  async function unpair(device, _body, res) {
+    try { await store.revokeDevice(device.user_id, device.id, now()); } catch (e) {
+      log(`[cloud] companion unpair failed: ${e.message}`);
+      return sendJson(res, 503, { error: "try again later" });
+    }
+    forgetDevice(device.id);
+    onUnpaired(device);
+    sendJson(res, 200, { ok: true });
+  }
+
+  /** Forget a revoked device at once: its cached token, its poll and its channels. */
+  function forgetDevice(deviceId) {
+    forgets++;
+    for (const [hash, hit] of tokenCache) if (hit.device.id === deviceId) tokenCache.delete(hash);
+    const link = links.get(deviceId);
+    if (link) dropLink(link, 401, { error: "unauthorized: this companion was disconnected" });
+  }
+
   return {
     links,
     /** The companion's routes. Returns false when `path` isn't one. */
     async handle(req, res, path) {
-      const routes = { "/companion/poll": [isPollBody, poll], "/companion/messages": [isMessagesBody, messages] };
+      const routes = {
+        "/companion/poll": [isPollBody, poll],
+        "/companion/messages": [isMessagesBody, messages],
+        "/companion/unpair": [() => true, unpair],
+      };
       if (req.method !== "POST" || !Object.hasOwn(routes, path)) return false;
       const [isValid, run] = routes[path];
       if (!(await companionFor(req, res))) {
@@ -411,13 +437,7 @@ export function createCompanionRelay({
     /** A channel (MCP SDK Transport) to `server` on the PC, for the cloud session `session`. */
     open,
 
-    /** Forget a revoked device at once: its cached token, its poll and its channels. */
-    forgetDevice(deviceId) {
-      forgets++;
-      for (const [hash, hit] of tokenCache) if (hit.device.id === deviceId) tokenCache.delete(hash);
-      const link = links.get(deviceId);
-      if (link) dropLink(link, 401, { error: "unauthorized: this companion was disconnected" });
-    },
+    forgetDevice,
 
     /** Settle what waits for companions that went quiet, and drop links long offline without a channel. */
     sweep() {

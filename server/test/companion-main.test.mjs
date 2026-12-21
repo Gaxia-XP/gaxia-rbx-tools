@@ -1,0 +1,416 @@
+// The companion program (companion/main.mjs, pairing.mjs): pairing from the island through
+// the broker's mailbox, the single copy held by a pipe, the reports, the log; and the cloud's
+// side of it (POST /companion/unpair, revoke-all, stored GIFs). A real cloud app and broker
+// on free ports, a pipe name and a temporary folder per test; never 8765/8766.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import http from "node:http";
+import net from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createCloudApp, createGifShelf } from "../cloud/app.mjs";
+import { createSigner, randomSecret, sha256Hex } from "../cloud/crypto.mjs";
+import { createMemoryStore } from "../cloud/store-memory.mjs";
+import { createRegistry } from "../lib/registry.mjs";
+import { createBrokerCore } from "../lib/broker-core.mjs";
+import { openSettings } from "../../companion/settings.mjs";
+import { createPairing } from "../../companion/pairing.mjs";
+import { openLog, runCompanion, VERSION, watchChildren } from "../../companion/main.mjs";
+
+const MACHINE_TOKEN = "machine-token-for-tests";
+process.env.ROBLOX_MCP_TOKEN = MACHINE_TOKEN; // loadOrMintMachineToken reads it: no token file is touched
+
+const OWNER = "1001";
+const COOKIE_SECRET = "c".repeat(40);
+const EXPIRED = "The code expired. Ask for a new one.";
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/** Resolves with what `check` gives once it is truthy. */
+async function until(check, what, ms = 20_000) {
+  const deadline = Date.now() + ms;
+  for (;;) {
+    const value = await check();
+    if (value) return value;
+    if (Date.now() > deadline) assert.fail(`timed out waiting for ${what}`);
+    await sleep(200);
+  }
+}
+
+function tempDir(t) {
+  const dir = mkdtempSync(join(tmpdir(), "companion-main-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
+  return dir;
+}
+
+const newPipe = () => (process.platform === "win32"
+  ? `\\\\.\\pipe\\gaxia-companion-test-${randomUUID()}`
+  : join(tmpdir(), `gaxia-companion-test-${randomUUID()}.sock`));
+
+/** Send one line on the pipe; resolves with the first line of the answer. */
+function ask(pipeName, line) {
+  return new Promise((resolve, reject) => {
+    const socket = net.connect(pipeName);
+    let text = "";
+    socket.setEncoding("utf8");
+    socket.on("data", (chunk) => {
+      text += chunk;
+      if (text.includes("\n")) {
+        socket.end();
+        resolve(text.slice(0, text.indexOf("\n")));
+      }
+    });
+    socket.on("error", reject);
+    socket.write(`${line}\n`);
+  });
+}
+
+async function listen(server) {
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  return server.address().port;
+}
+
+async function close(server) {
+  server.closeAllConnections();
+  await new Promise((r) => server.close(r));
+}
+
+// ── the pieces ──
+
+async function startCloud(clock = { ahead: 0 }) {
+  const store = createMemoryStore();
+  await store.upsertUser({ id: OWNER, name: "Maker" }, Date.now());
+  const server = http.createServer((req, res) => app.handle(req, res));
+  const base = `http://127.0.0.1:${await listen(server)}`;
+  const app = createCloudApp({
+    store, publicUrl: base, cookieSecret: COOKIE_SECRET, roblox: {}, allowedUserIds: new Set([OWNER]),
+    now: () => Date.now() + clock.ahead, log: () => {},
+    companionOptions: { pollHoldMs: 100 },
+  });
+  return { app, base, clock, store, close: async () => { await app.close(); await close(server); } };
+}
+
+async function startBroker() {
+  const registry = createRegistry({ now: Date.now, thresholds: {} });
+  const core = createBrokerCore({ registry, now: Date.now, authToken: MACHINE_TOKEN, brandPrefix: "[test-broker]" });
+  const port = await listen(core.httpServer);
+  const call = async (method, body) => {
+    const res = await fetch(`http://127.0.0.1:${port}/studio/companion`, {
+      method, headers: { "x-mcp-token": MACHINE_TOKEN, "content-type": "application/json" },
+      body: body && JSON.stringify(body),
+    });
+    return res.json();
+  };
+  return {
+    port,
+    read: () => call("GET"),
+    ask: (request) => call("POST", request),
+    close: () => close(core.httpServer),
+  };
+}
+
+/** Everything a test runs, stopped and closed after it in this order: companions first. */
+function harness(t) {
+  const companions = [];
+  const servers = [];
+  t.after(async () => {
+    for (const c of companions) await c.stop();
+    for (const s of servers) await s.close();
+  });
+  return {
+    async cloud(clock) { const c = await startCloud(clock); servers.push(c); return c; },
+    async broker() { const b = await startBroker(); servers.push(b); return b; },
+    async run(options) {
+      const logs = [];
+      const companion = await runCompanion({ log: (line) => logs.push(line), ...options });
+      companions.push(companion);
+      return { companion, logs };
+    },
+  };
+}
+
+/** A paired device of `kind`, made in the store: { id, token }. */
+async function pairInStore(store, kind) {
+  const token = randomSecret("rbp");
+  const code = sha256Hex(token + "code");
+  await store.putPending({ token_hash: sha256Hex(token), code_hash: code, label: "", kind, expires_at: Date.now() + 60_000 });
+  const { id } = await store.approvePending(code, OWNER, kind === "companion" ? "Home PC" : "Studio", Date.now());
+  return { id, token };
+}
+
+/** Post a form as the signed-in owner. */
+async function postForm({ base }, path, fields) {
+  const cookie = `rbx_s=${createSigner(COOKIE_SECRET).sign({ t: "s", uid: OWNER, name: "Maker", sid: "web" }, Date.now() + 60_000)}`;
+  const page = await (await fetch(`${base}/pair`, { headers: { cookie } })).text();
+  const csrf = /name="csrf" value="([^"]+)"/.exec(page)[1];
+  const res = await fetch(base + path, {
+    method: "POST", redirect: "manual", headers: { cookie, origin: base, "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ csrf, ...fields }).toString(),
+  });
+  await res.text();
+  return res;
+}
+
+async function companionPost({ base }, path, token, body = {}) {
+  const res = await fetch(`${base}${path}`, {
+    method: "POST", headers: { "content-type": "application/json", ...(token && { "x-mcp-token": token }) }, body: JSON.stringify(body),
+  });
+  await res.text();
+  return res.status;
+}
+
+const firstPoll = (token, cloud) => companionPost(cloud, "/companion/poll", token, { boot: "boot-1", poll: 1, ack: 0, version: VERSION });
+
+// ── pairing and the program ──
+
+test("pairs from the island, connects, keeps the token out of reports, log and pipe, and unpairs", async (t) => {
+  const h = harness(t);
+  const cloud = await h.cloud();
+  const broker = await h.broker();
+  const settings = openSettings(join(tempDir(t), "companion.json"));
+  const reports = [];
+  const watched = (url, init) => {
+    if (String(url).endsWith("/companion/report")) reports.push(String(init.body));
+    return fetch(url, init);
+  };
+  const pipeName = newPipe();
+  const { logs } = await h.run({ settings, brokerPort: broker.port, pipeName, fetch: watched });
+
+  await until(async () => (await broker.read()).state === "unpaired", "the first report");
+  assert.deepEqual(await broker.ask({ action: "pair", server: cloud.base }), { ok: true });
+  const pairing = await until(async () => {
+    const r = await broker.read();
+    return r.state === "pairing" && r;
+  }, "a code");
+  assert.equal(pairing.server, cloud.base);
+  assert.equal(pairing.pair_url, `${cloud.base}/pair?code=${pairing.code}`);
+  assert.ok(pairing.expires_at > Date.now() && pairing.expires_at <= Date.now() + 10 * 60_000);
+
+  assert.equal((await postForm(cloud, "/pair", { code: pairing.code, name: "Home PC" })).status, 200);
+  const connected = await until(async () => {
+    const r = await broker.read();
+    return r.state === "connected" && r;
+  }, "connected");
+  assert.equal(connected.device, "Home PC");
+  assert.equal(connected.version, VERSION);
+  const { token, device } = settings.get();
+  assert.match(token, /^rbp_/);
+  assert.equal(device, "Home PC");
+
+  const status = JSON.parse(await ask(pipeName, "status"));
+  assert.deepEqual(status, { state: "connected", server: cloud.base, device: "Home PC", version: VERSION, sessions: 0, holdingBroker: false });
+
+  for (const text of [...reports, ...logs, JSON.stringify(status)]) assert.ok(!text.includes(token), `the token leaked: ${text}`);
+  for (const line of logs) assert.ok(!line.includes(pairing.code), `the code is in the log: ${line}`);
+  assert.equal(logs.filter((line) => line === "state: connected").length, 1);
+
+  assert.deepEqual(await broker.ask({ action: "unpair" }), { ok: true });
+  await until(() => logs.includes("unpaired"), "the unpair");
+  assert.equal(settings.get().token, undefined);
+  assert.equal(await firstPoll(token, cloud), 401);
+  await until(async () => (await broker.read()).state === "unpaired", "unpaired in the report");
+});
+
+test("an expired code leaves the companion unpaired, with a message", async (t) => {
+  const h = harness(t);
+  const cloud = await h.cloud();
+  const broker = await h.broker();
+  const settings = openSettings(join(tempDir(t), "companion.json"));
+  await h.run({ settings, brokerPort: broker.port, pipeName: newPipe() });
+
+  await until(async () => (await broker.read()).running, "the first report");
+  await broker.ask({ action: "pair", server: cloud.base });
+  await until(async () => (await broker.read()).state === "pairing", "a code");
+  cloud.clock.ahead = 11 * 60_000;
+  const after = await until(async () => {
+    const r = await broker.read();
+    return r.state === "unpaired" && r;
+  }, "the code to expire");
+  assert.equal(after.message, EXPIRED);
+  assert.equal(after.code, undefined);
+  assert.equal(settings.get().token, undefined);
+});
+
+test("a paired companion connects at start, and a revoke on the web leaves it revoked", async (t) => {
+  const h = harness(t);
+  const cloud = await h.cloud();
+  const broker = await h.broker();
+  const device = await pairInStore(cloud.store, "companion");
+  const settings = openSettings(join(tempDir(t), "companion.json"));
+  settings.set({ server: cloud.base, token: device.token, device: "Home PC" });
+  const { logs } = await h.run({ settings, brokerPort: broker.port, pipeName: newPipe() });
+  await until(async () => (await broker.read()).state === "connected", "connected");
+  assert.equal((await postForm(cloud, "/devices/revoke", { id: device.id })).status, 302);
+  const after = await until(async () => {
+    const r = await broker.read();
+    return r.state === "revoked" && r;
+  }, "revoked");
+  assert.match(after.message, /disconnected on the web/);
+  assert.equal(settings.get().token, undefined);
+  assert.deepEqual(logs.filter((line) => line.startsWith("state:")), ["state: connecting", "state: connected", "state: revoked"]);
+});
+
+test("pairing takes https, and http only on this PC", async () => {
+  const settings = { get: () => ({}), set: () => assert.fail("nothing is saved"), clearPairing() {} };
+  const asked = [];
+  const pairing = createPairing({
+    settings,
+    fetch: async (url) => { asked.push(String(url)); throw new Error("offline"); },
+  });
+  for (const bad of ["http://example.com", "https://example.com/path", "https://user:pw@example.com", "ftp://example.com", "not a url"]) {
+    await pairing.start(bad);
+    assert.equal(pairing.report().state, "unpaired", bad);
+    assert.match(pairing.report().message, /https:\/\/host/, bad);
+  }
+  assert.deepEqual(asked, []);
+  await pairing.start("http://localhost:4000");
+  await pairing.start("https://example.com:8443/");
+  assert.deepEqual(asked, ["http://localhost:4000/studio/pair/start", "https://example.com:8443/studio/pair/start"]);
+  pairing.cancel();
+});
+
+test("a second copy on the same pipe exits and touches nothing; the first still answers, and stop ends it", async (t) => {
+  const h = harness(t);
+  const broker = await h.broker();
+  const pipeName = newPipe();
+  const settings = openSettings(join(tempDir(t), "companion.json"));
+  const { companion: first } = await h.run({ settings, brokerPort: broker.port, pipeName });
+  assert.equal(first.running, true);
+
+  const untouchable = new Proxy({}, { get: () => () => assert.fail("the second copy read the settings") });
+  const { companion: second, logs } = await h.run({
+    settings: untouchable, brokerPort: broker.port, pipeName, fetch: () => assert.fail("the second copy called out"),
+  });
+  assert.equal(second.running, false);
+  assert.deepEqual(logs, ["another copy is running; this one exits"]);
+
+  const status = JSON.parse(await ask(pipeName, "status"));
+  assert.equal(status.state, "unpaired");
+  assert.equal(status.version, VERSION);
+
+  assert.equal(await ask(pipeName, "stop"), "ok");
+  await first.ended;
+  const { companion: third } = await h.run({ settings, brokerPort: broker.port, pipeName });
+  assert.equal(third.running, true, "the pipe is free once the first has stopped");
+});
+
+test("a broker without the companion routes is logged once and asked less often", async (t) => {
+  const h = harness(t);
+  const asked = [];
+  const old = http.createServer((req, res) => {
+    asked.push(req.url);
+    req.resume();
+    res.writeHead(404, { "content-type": "text/plain" });
+    res.end("not found");
+  });
+  const port = await listen(old);
+  t.after(() => close(old));
+  const settings = openSettings(join(tempDir(t), "companion.json"));
+  const { logs } = await h.run({ settings, brokerPort: port, pipeName: newPipe() });
+  await sleep(3_000);
+  const brokerLines = logs.filter((line) => line.startsWith("broker"));
+  assert.equal(brokerLines.length, 1, JSON.stringify(logs));
+  assert.match(brokerLines[0], /older/);
+  assert.deepEqual(asked, ["/companion/report"]);
+});
+
+test("a child that ends by itself is logged once with its short id and exit code", async (t) => {
+  const dir = tempDir(t);
+  const exits = writeScript(dir, "exits.mjs", "process.exit(3);");
+  const waits = writeScript(dir, "waits.mjs", "process.stdin.resume();");
+  const logs = [];
+  const children = watchChildren((line) => logs.push(line));
+  const ended = [];
+  children.spawnChild({ server: "roblox", session: "abcdefgh-1234-5678", client: "x", onMessage() {}, onExit: (e) => ended.push(e), script: exits });
+  assert.equal(children.count(), 1);
+  await until(() => ended.length === 1, "the child to end");
+  assert.equal(ended[0].code, 3);
+  assert.deepEqual(logs, ["child abcdefgh ended by itself (code 3)"]);
+  assert.equal(children.count(), 0);
+
+  const child = children.spawnChild({ server: "roblox", session: "zyxwvuts-1234", client: "x", onMessage() {}, onExit: () => assert.fail("stopped, not ended"), script: waits });
+  assert.equal(children.count(), 1);
+  await child.stop();
+  assert.equal(children.count(), 0);
+  assert.equal(logs.length, 1);
+});
+
+function writeScript(dir, name, text) {
+  const file = join(dir, name);
+  writeFileSync(file, text);
+  return file;
+}
+
+test("the log is cut to its last 1 MB when it opens", (t) => {
+  const file = join(tempDir(t), "companion.log");
+  const line = `${"x".repeat(99)}\n`;
+  writeFileSync(file, `first\n${line.repeat(15_000)}`); // 1.5 MB
+  const log = openLog(file);
+  const size = statSync(file).size;
+  assert.ok(size <= 1024 * 1024 && size > 1024 * 1024 - 200, String(size));
+  assert.ok(readFileSync(file, "utf8").startsWith("x"), "cut at a line's start");
+  log("hello");
+  assert.match(readFileSync(file, "utf8"), /\n\d{4}-\d\d-\d\dT[\d:.]+Z hello\n$/);
+});
+
+// ── the cloud's side ──
+
+test("POST /companion/unpair revokes the calling companion only", async (t) => {
+  const h = harness(t);
+  const cloud = await h.cloud();
+  const companion = await pairInStore(cloud.store, "companion");
+  const studio = await pairInStore(cloud.store, "studio");
+  assert.equal(await companionPost(cloud, "/companion/unpair", null), 401);
+  assert.equal(await companionPost(cloud, "/companion/unpair", randomSecret("rbp")), 401);
+  assert.equal(await companionPost(cloud, "/companion/unpair", studio.token), 403);
+  assert.equal(await firstPoll(companion.token, cloud), 200); // its token is now cached
+  assert.equal(await companionPost(cloud, "/companion/unpair", companion.token), 200);
+  assert.equal(await firstPoll(companion.token, cloud), 401);
+  assert.equal(await cloud.store.companionOf(OWNER), null);
+  assert.ok(await cloud.store.deviceByToken(sha256Hex(studio.token)), "the Studio stays paired");
+  assert.ok(cloud.store.audit.some((row) => row.kind === "revoke_device" && row.device_id === companion.id));
+});
+
+test("revoking every device returns their ids, and the cloud forgets each", async (t) => {
+  const h = harness(t);
+  const cloud = await h.cloud();
+  const companion = await pairInStore(cloud.store, "companion");
+  const studio = await pairInStore(cloud.store, "studio");
+  const ids = await cloud.store.revokeAllDevices("someone else", Date.now());
+  assert.deepEqual(ids, []);
+
+  const other = await startCloud();
+  t.after(other.close);
+  const a = await pairInStore(other.store, "companion");
+  const b = await pairInStore(other.store, "studio");
+  assert.deepEqual((await other.store.revokeAllDevices(OWNER, Date.now())).sort(), [a.id, b.id].sort());
+
+  assert.equal(await firstPoll(companion.token, cloud), 200); // cached
+  assert.equal((await postForm(cloud, "/devices/revoke-all", {})).status, 302);
+  assert.equal(await firstPoll(companion.token, cloud), 401);
+  assert.equal(await cloud.store.deviceByToken(sha256Hex(studio.token)), null);
+});
+
+test("stored GIFs keep at most 40 and 64 MiB, dropping the oldest", () => {
+  const shelf = createGifShelf({ now: Date.now });
+  const big = Array.from({ length: 9 }, () => shelf.put(Buffer.alloc(8 * 1024 * 1024)));
+  assert.equal(shelf.get(big[0]), null);
+  for (const id of big.slice(1)) assert.ok(shelf.get(id));
+
+  const small = Array.from({ length: 41 }, () => shelf.put(Buffer.from("GIF89a")));
+  assert.equal(shelf.get(small[0]), null);
+  for (const id of small.slice(1)) assert.ok(shelf.get(id));
+  for (const id of big) assert.equal(shelf.get(id), null);
+});
+
+test("a stored GIF is gone after an hour", () => {
+  let t = 0;
+  const shelf = createGifShelf({ now: () => t });
+  const id = shelf.put(Buffer.from("GIF89a"));
+  t = 60 * 60_000 - 1;
+  assert.ok(shelf.get(id));
+  t = 60 * 60_000;
+  assert.equal(shelf.get(id), null);
+});

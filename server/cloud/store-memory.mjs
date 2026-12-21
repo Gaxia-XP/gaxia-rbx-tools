@@ -138,9 +138,9 @@ export function createMemoryStore() {
       return true;
     },
     async revokeAllDevices(userId, now) {
-      let n = 0;
-      for (const d of devices.values()) if (d.user_id === userId && !d.revoked_at) { d.revoked_at = now; n++; }
-      return n;
+      const ids = [];
+      for (const d of devices.values()) if (d.user_id === userId && !d.revoked_at) { d.revoked_at = now; ids.push(d.id); }
+      return ids;
     },
 
     async addAudit(rec) {

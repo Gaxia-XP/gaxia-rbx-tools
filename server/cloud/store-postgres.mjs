@@ -149,9 +149,9 @@ export async function createPostgresStore(databaseUrl) {
       return r.count > 0;
     },
     async revokeAllDevices(userId, now) {
-      const r = await sql`update rbx_cloud.plugin_devices set revoked_at = ${ts(now)}
-                          where user_id = ${userId} and revoked_at is null`;
-      return r.count;
+      const rows = await sql`update rbx_cloud.plugin_devices set revoked_at = ${ts(now)}
+                             where user_id = ${userId} and revoked_at is null returning id`;
+      return rows.map((r) => r.id);
     },
 
     async addAudit({ user_id = null, device_id = null, kind, detail = {} }) {
