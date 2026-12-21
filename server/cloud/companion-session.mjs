@@ -72,7 +72,7 @@ export function createCompanionSession({ relay, deviceId, deviceName, server, se
     if (elicitation) {
       client.setRequestHandler(ElicitRequestSchema, ({ params }, { signal }) => server.elicitInput(params, { signal, timeout: ELICIT_TIMEOUT_MS }));
     }
-    const channel = relay.open(deviceId, { session: `${session}-${++channels}`, server: "roblox", client: name });
+    const channel = relay.open(deviceId, { session: `${session}-${++channels}`, identity: session, server: "roblox", client: name });
     const opened = { client, ready: client.connect(channel) };
     const forget = () => { if (current === opened) current = null; };
     client.onclose = forget;
@@ -138,8 +138,10 @@ export function createCompanionSession({ relay, deviceId, deviceName, server, se
 
     /** End the child on the PC. What still runs gets OUTCOME_UNKNOWN. */
     close() {
+      if (closed) return;
       closed = true;
-      current?.client.close().catch(() => {});
+      const ending = current?.client.close() ?? Promise.resolve();
+      ending.catch(() => {}).then(() => relay.endSession(deviceId, session)); // after its channel's close
     },
   };
 }

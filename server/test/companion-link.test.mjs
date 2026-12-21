@@ -74,9 +74,9 @@ function fakeChildren(stopMs = 0) {
   const all = [];
   all.alive = 0;
   all.most = 0; // alive at once
-  const spawnChild = ({ server, session, client, onMessage, onExit }) => {
+  const spawnChild = ({ server, session, identity, client, onMessage, onExit }) => {
     const child = {
-      server, session, client, got: [], stopped: false, quiet: false,
+      server, session, identity, client, got: [], stopped: false, gone: false, quiet: false,
       say: onMessage,
       die: () => onExit({ code: 1, signal: null, stderr: "" }),
       send(message) {
@@ -88,6 +88,7 @@ function fakeChildren(stopMs = 0) {
       async stop() {
         child.stopped = true;
         if (stopMs) await sleep(stopMs);
+        child.gone = true;
         all.alive--;
       },
     };
@@ -116,8 +117,8 @@ async function linked(t, options = {}, cloudOptions = {}) {
 }
 
 /** An open channel of the real relay that records what it hears. */
-async function openChannel(cloud, session, { server = "roblox", client = "Claude" } = {}) {
-  const ch = cloud.relay.open("pc", { session, server, client });
+async function openChannel(cloud, session, { server = "roblox", client = "Claude", identity } = {}) {
+  const ch = cloud.relay.open("pc", { session, server, client, identity });
   const heard = [];
   const seen = { closed: false };
   ch.onmessage = (m) => heard.push(m);
@@ -883,6 +884,43 @@ test("startChild: one that stays after its stdin ended is killed after 3 s", asy
   const took = Date.now() - at;
   assert.ok(took >= 2900 && took < 6000, `took ${took} ms`);
   assert.deepEqual(exits, []);
+});
+
+test("channels of one cloud session share its identity; a new one's child waits for the old one to be gone", async (t) => {
+  const { cloud, children } = await linked(t, { stopMs: 300 });
+  const first = await openChannel(cloud, "session-a-1", { identity: "session-a" });
+  first.ch.send(call(1));
+  await until(() => children.length === 1, "the first child");
+  assert.equal(children[0].identity, "session-a");
+  await first.ch.close();
+  await until(() => children[0].stopped, "the first child told to stop");
+  await openChannel(cloud, "session-a-2", { identity: "session-a" });
+  await sleep(100);
+  assert.equal(children.length, 1, "started while the old child of that identity still ends");
+  await until(() => children.length === 2, "the second child");
+  assert.equal(children[0].gone, true);
+  assert.equal(children[1].identity, "session-a");
+  // a bad identity falls back to the channel's name
+  await openChannel(cloud, "session-b-1", { identity: "../x" });
+  await until(() => children.length === 3, "the third child");
+  assert.equal(children[2].identity, "session-b-1");
+});
+
+test("an ended cloud session's broker session is forgotten once its child is gone, and only then", async (t) => {
+  const forgotten = [];
+  const { cloud, children } = await linked(t, { stopMs: 300, forgetSession: (identity) => forgotten.push({ identity, gone: children[0]?.gone }) });
+  const c = await openChannel(cloud, "session-c-1", { identity: "session-c" });
+  c.ch.send(call(1));
+  await until(() => children.length === 1, "the child");
+  // as the session closes: the channel's close, then the end (it may also come first)
+  cloud.relay.endSession("pc", "session-c");
+  await c.ch.close();
+  await until(() => forgotten.length === 1, "the forget");
+  assert.deepEqual(forgotten, [{ identity: "session-c", gone: true }]);
+  // an ended session with no child left is forgotten at once
+  cloud.relay.endSession("pc", "session-d");
+  await until(() => forgotten.length === 2, "the second forget");
+  assert.equal(forgotten[1].identity, "session-d");
 });
 
 test("through the whole link: an MCP client talks to the real server.mjs", { timeout: 60_000 }, async (t) => {

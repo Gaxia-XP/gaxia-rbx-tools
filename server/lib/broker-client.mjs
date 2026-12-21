@@ -30,7 +30,7 @@ import net from "node:net";
 import { spawn } from "node:child_process";
 import { randomUUID, randomBytes, createHash } from "node:crypto";
 import { AsyncLocalStorage } from "node:async_hooks";
-import { existsSync, mkdirSync, readFileSync, writeFileSync, openSync, readdirSync, readSync, closeSync, fstatSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync, openSync, readdirSync, readSync, closeSync, fstatSync, unlinkSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, dirname, basename } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -269,6 +269,12 @@ export function loadOrMintSessionId(cwd = process.cwd(), csId = claudeSessionId(
     writeFileSync(file, JSON.stringify({ session_id, created: new Date().toISOString(), cwd }), { mode: 0o600 });
   } catch { /* best-effort persist */ }
   return session_id;
+}
+
+/** Delete the persisted id of the Claude Code session `csId` (never a folder's). Says whether one was deleted. */
+export function forgetSessionId(csId) {
+  if (!claudeSessionId(csId)) return false;
+  try { unlinkSync(sessionFileFor("", csId)); return true; } catch { return false; }
 }
 
 /** Rewrite the persisted id (used when the broker hands back a `suggested` id on 409). */

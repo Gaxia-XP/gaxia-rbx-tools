@@ -251,7 +251,11 @@ export function createCompanionRelay({
     link.queue.deliverOrQueue(entry);
   }
 
-  function open(deviceId, { session, server, client }) {
+  /**
+   * `identity` stays the same for every channel of one cloud MCP session (its id), while
+   * `session` names one channel: the PC keys the child's broker session on the identity.
+   */
+  function open(deviceId, { session, server, client, identity }) {
     if (closed) throw new Error("the cloud server is shutting down");
     const link = linkFor(deviceId);
     const key = keyOf({ session, server });
@@ -267,7 +271,7 @@ export function createCompanionRelay({
         async start() {
           if (ch.started || ch.closed) throw new Error("the channel was started or closed before");
           ch.started = true;
-          link.queue.deliverOrQueue({ type: "open", channel: ch, body: { client }, size: 0 });
+          link.queue.deliverOrQueue({ type: "open", channel: ch, body: { client, ...(identity && { identity }) }, size: 0 });
         },
         async send(message) { send(ch, message); },
         async close() { endChannel(ch, true); },
@@ -436,6 +440,17 @@ export function createCompanionRelay({
 
     /** A channel (MCP SDK Transport) to `server` on the PC, for the cloud session `session`. */
     open,
+
+    /**
+     * The cloud MCP session `identity` has ended: the PC may forget what it kept for it
+     * (the broker session file). Told once, after its channels' closes; a lost one isn't
+     * told again, and nothing is told to a device with no link.
+     */
+    endSession(deviceId, identity) {
+      const link = links.get(deviceId);
+      if (closed || !link) return;
+      link.queue.deliverOrQueue({ type: "end", channel: { session: identity, server: "roblox" }, body: {}, size: 0 });
+    },
 
     forgetDevice,
 

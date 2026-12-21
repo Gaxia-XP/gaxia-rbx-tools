@@ -21,10 +21,15 @@ function clientName(client) {
   return kept.slice(0, 30).trim() || "Claude";
 }
 
-function childEnv(session, client) {
+/** The Claude Code session id a child of the cloud session `identity` runs as. */
+export const cloudSessionId = (identity) => `cloud-${identity}`;
+
+function childEnv(session, client, identity) {
   return {
     ...Object.fromEntries(PASSED_ENV.map((name) => [name, process.env[name]])),
-    CLAUDE_CODE_SESSION_ID: `cloud-${session}`,
+    // Every child of one cloud MCP session is one broker session: a reopened channel
+    // keeps what the user decided for it (a panel Disconnect).
+    CLAUDE_CODE_SESSION_ID: cloudSessionId(identity ?? session),
     ROBLOX_MCP_SESSION_KIND: "cloud",
     ROBLOX_MCP_SESSION_NAME: `Cloud - ${clientName(client)}`,
   };
@@ -59,12 +64,13 @@ function readMessages(stdout, onMessage, onEndless) {
  * onExit({ code, signal, stderr }) comes once, for a child that ends by itself or can't
  * start; `stderr` is the last 2 KB of it. stop() resolves when the child is gone.
  * send() throws when the child has stopped reading and too much waits for it.
- * `env` is added to the child's environment; `script` is for tests.
+ * `identity` names the cloud MCP session (the same for all its channels), else `session`
+ * does. `env` is added to the child's environment; `script` is for tests.
  */
-export function startChild({ server, session, client, onMessage, onExit, script = SCRIPTS[server], env = {} }) {
+export function startChild({ server, session, identity, client, onMessage, onExit, script = SCRIPTS[server], env = {} }) {
   let child;
   try {
-    child = spawn(process.execPath, [script], { windowsHide: true, env: { ...childEnv(session, client), ...env } });
+    child = spawn(process.execPath, [script], { windowsHide: true, env: { ...childEnv(session, client, identity), ...env } });
   } catch (e) { // Windows throws some failures that other systems report as "error"
     setImmediate(() => onExit({ code: null, signal: null, stderr: e.message }));
     return { send() {}, stop: async () => {} };

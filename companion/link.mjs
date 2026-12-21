@@ -16,8 +16,9 @@
  * each, and a failure over one message closes that session only.
  */
 import { randomUUID } from "node:crypto";
+import { forgetSessionId } from "../server/lib/broker-client.mjs";
 import { checkCall } from "../server/lib/companion-policy.mjs";
-import { startChild } from "./child.mjs";
+import { cloudSessionId, startChild } from "./child.mjs";
 
 const HELD_MS = 2_000; // a poll open this long means the cloud is there
 const RETRY_MIN_MS = 1_000;
@@ -79,6 +80,7 @@ export function createLink({
   server, token, version,
   fetch = globalThis.fetch,
   spawnChild = startChild,
+  forgetSession = (identity) => forgetSessionId(cloudSessionId(identity)), // its broker session file
   maxSessions = 6,
   idleMs = 30 * 60_000,
   onState = () => {},
@@ -92,6 +94,8 @@ export function createLink({
   let wakes = 0; // times the PC woke up
   const cuts = new Set(); // each ends one request or wait at once
   const stopping = new Set(); // promises of children that are ending: processes still
+  const stoppingIds = new Map(); // identity -> the promise of its child that is ending
+  const ended = new Set(); // identities the cloud ended, forgotten once their child is gone
 
   let boot, polls, relay, ack;
   let failures = 0; // polls failed in a row
@@ -239,12 +243,23 @@ export function createLink({
 
   function drop(s) {
     sessions.delete(s.key);
-    if (!s.child) return;
+    if (!s.child) return forgetIfEnded(s.identity);
     const gone = (async () => s.child.stop())().catch(() => {}).then(() => {
       stopping.delete(gone);
+      if (stoppingIds.get(s.identity) === gone) stoppingIds.delete(s.identity);
+      forgetIfEnded(s.identity);
       fill();
     });
     stopping.add(gone);
+    stoppingIds.set(s.identity, gone);
+  }
+
+  /** Forget an ended cloud session's broker session once no child of it runs or waits. */
+  function forgetIfEnded(identity) {
+    if (!ended.has(identity) || stoppingIds.has(identity)) return;
+    if ([...sessions.values()].some((s) => s.identity === identity)) return;
+    ended.delete(identity);
+    try { forgetSession(identity); } catch {}
   }
 
   /** Run what one message asks for. Its failure ends that session and goes no further. */
@@ -259,13 +274,14 @@ export function createLink({
     for (const s of wanting()) {
       if (wanting().filter((other) => other.child).length + stopping.size >= maxSessions) return;
       // the loop runs over a snapshot: a session ended while an earlier one started gets no child
-      if (!s.child && sessions.get(s.key) === s) guard(s, () => begin(s));
+      // a child of the same cloud session still ending would hold its broker session
+      if (!s.child && sessions.get(s.key) === s && !stoppingIds.has(s.identity)) guard(s, () => begin(s));
     }
   }
 
   function begin(s) {
     s.child = spawnChild({
-      server: s.server, session: s.session, client: s.client,
+      server: s.server, session: s.session, identity: s.identity, client: s.client,
       onMessage: (message) => guard(s, () => fromChild(s, message)),
       onExit: () => childDied(s),
     });
@@ -296,15 +312,17 @@ export function createLink({
     if (sessions.has(key)) drop(sessions.get(key));
   }
 
-  function opened(key, { session, server: name, client }) {
+  function opened(key, { session, server: name, client, identity }) {
     closed(key);
     const s = {
       key, session, server: name, child: null, refused: null, usedAt: now(),
+      identity: typeof identity === "string" && SESSION_RE.test(identity) ? identity : session,
       client: typeof client === "string" && client.length <= MAX_CLIENT_CHARS ? client : undefined,
       held: [], heldChars: 0, // messages for a child that waits for room
       waiting: new Set(), // ids of the cloud's requests without an answer
       asked: new Set(), // ids of the child's own requests without one
     };
+    ended.delete(s.identity); // opened again: alive
     if (name !== "roblox") s.refused = "SERVER_OFF";
     else if (wanting().length >= maxSessions) {
       const [idle] = wanting().filter((other) => other.waiting.size === 0).sort((a, b) => a.usedAt - b.usedAt);
@@ -324,6 +342,7 @@ export function createLink({
     sessions.delete(s.key);
     for (const id of s.waiting) answerError(s, id, "OUTCOME_UNKNOWN", "The local server stopped.");
     say(s, { closed: true });
+    forgetIfEnded(s.identity);
     fill();
   }
 
@@ -413,7 +432,10 @@ export function createLink({
       ack = event.seq;
       if (typeof event.session !== "string" || !SESSION_RE.test(event.session) || !SERVERS.has(event.server)) continue;
       const key = `${event.session}/${event.server}`;
-      if (event.type === "open") opened(key, event);
+      if (event.type === "end") { // the cloud session ended: its identity is the session name
+        ended.add(event.session);
+        forgetIfEnded(event.session);
+      } else if (event.type === "open") opened(key, event);
       else if (event.type === "close") closed(key);
       else if (event.type === "message" && sessions.has(key)) {
         const s = sessions.get(key);

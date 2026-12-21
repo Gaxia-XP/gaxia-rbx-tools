@@ -9,8 +9,8 @@ import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
 import net from "node:net";
-import { randomUUID } from "node:crypto";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { createHash, randomUUID } from "node:crypto";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -26,7 +26,7 @@ for (const name of ["LOCALAPPDATA", "ROBLOX_MCP_TOKEN", "CLAUDE_CODE_SESSION_ID"
 process.env.LOCALAPPDATA = SANDBOX;
 process.env.CLAUDE_CONFIG_DIR = join(SANDBOX, "claude");
 
-const { BROKER_TOKEN_PATH, ensureBroker, loadOrMintMachineToken } = await import("../lib/broker-client.mjs");
+const { BROKER_TOKEN_PATH, SESSION_DIR, ensureBroker, loadOrMintMachineToken } = await import("../lib/broker-client.mjs");
 const { createRegistry } = await import("../lib/registry.mjs");
 const { createBrokerCore } = await import("../lib/broker-core.mjs");
 const { createCloudApp } = await import("../cloud/app.mjs");
@@ -117,8 +117,9 @@ async function connect({ base, store }, name) {
   const token = randomSecret("rba");
   await store.putTokens([{ token_hash: sha256Hex(token), kind: "access", client_id: "test", user_id: OWNER, family_id: `f-${name}`, expires_at: Date.now() + 3_600_000 }]);
   const client = new Client({ name, version: "1.0.0" });
-  await client.connect(new StreamableHTTPClientTransport(new URL(`${base}/mcp`), { requestInit: { headers: { authorization: `Bearer ${token}` } } }));
-  return { client, call: (tool, args) => client.callTool({ name: tool, arguments: args }, undefined, { timeout: 30_000 }) };
+  const transport = new StreamableHTTPClientTransport(new URL(`${base}/mcp`), { requestInit: { headers: { authorization: `Bearer ${token}` } } });
+  await client.connect(transport);
+  return { client, transport, call: (tool, args) => client.callTool({ name: tool, arguments: args }, undefined, { timeout: 30_000 }) };
 }
 
 /** A Studio plugin as the broker sees it: long-polls /studio/poll and answers each command. */
@@ -158,6 +159,8 @@ function fakePlugin(port, token) {
   return {
     received,
     sessions: async () => (await request("GET", "/studio/sessions")).json.sessions,
+    /** The panel's Disconnect on a session's row. */
+    disconnect: async (sessionId) => (await request("POST", "/studio/pair", {}, { session_id: sessionId, leave: true })).json,
     stop() {
       stopped = true;
       for (const r of open) r.destroy();
@@ -291,4 +294,50 @@ test("a cloud child never takes the broker port: when it frees, the companion ho
   }, "a call through the companion's broker", 30_000);
   assert.match(after.content[0].text, /fake plugin/);
   assert.equal(JSON.parse(await askPipe(pipeName, "status")).holdingBroker, true, "the child took the port");
+});
+
+test("a panel Disconnect outlasts the cloud session's child: a reopened channel stays out", { timeout: 90_000 }, async (t) => {
+  const stops = [];
+  t.after(async () => {
+    for (const stop of stops.reverse()) await stop().catch(() => {});
+  });
+  const cloud = await startCloud();
+  stops.push(() => cloud.close());
+  const device = await pairCompanion(cloud.store);
+  const settings = openSettings(join(SANDBOX, "companion-out.json"));
+  settings.set({ server: cloud.base, token: device.token, device: "Home PC" });
+  const brokerPort = await freePort();
+  const pipeName = newPipe();
+  const logs = [];
+  const companion = await runCompanion({ settings, brokerPort, pipeName, log: (line) => logs.push(line), idleMs: 500 });
+  stops.push(() => companion.stop());
+  await until(() => logs.includes("broker: reporting"), "the companion's broker");
+  const plugin = fakePlugin(brokerPort, readFileSync(BROKER_TOKEN_PATH, "utf8").trim());
+  stops.push(async () => plugin.stop());
+
+  const session = await connect(cloud, "Claude Out");
+  stops.push(() => session.client.close());
+  const first = await session.call("explore", { action: "tree", path: "Workspace" });
+  assert.notEqual(first.isError, true, JSON.stringify(first));
+  const [row] = (await plugin.sessions()).filter((s) => s.label === "Cloud - Claude Out");
+  assert.ok(row, "the cloud session is in the Studio's list");
+  assert.equal((await plugin.disconnect(row.session_id)).ok, true);
+  const out = await session.call("explore", { action: "tree", path: "Workspace" });
+  assert.equal(out.isError, true, JSON.stringify(out));
+
+  // the child idles out; the next call opens a new channel and a new child
+  await until(async () => JSON.parse(await askPipe(pipeName, "status")).sessions === 0, "the idle child to end", 15_000);
+  const count = plugin.received.length;
+  const again = await session.call("explore", { action: "tree", path: "Workspace" });
+  assert.equal(again.isError, true, `the reopened channel joined the Studio by itself: ${JSON.stringify(again)}`);
+  assert.equal(json(again).code, json(out).code);
+  assert.equal(plugin.received.length, count, "a command reached the Studio");
+  const rows = (await plugin.sessions()).filter((s) => s.label === "Cloud - Claude Out");
+  assert.deepEqual(rows.map((s) => s.session_id), [row.session_id], "the new child is the same broker session");
+
+  // the cloud MCP session ends: the PC forgets its broker session file
+  const file = join(SESSION_DIR, `session-cs-${createHash("sha256").update(`cloud-${session.transport.sessionId}`).digest("hex").slice(0, 16)}.json`);
+  assert.equal(existsSync(file), true, `no session file at ${file}`);
+  await session.transport.terminateSession();
+  await until(() => !existsSync(file), "the session file to go", 15_000);
 });

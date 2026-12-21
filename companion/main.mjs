@@ -185,7 +185,7 @@ async function takePipe(pipe, pipeName) {
  * `ended` resolves once a stop (a call, or "stop" on the pipe) is done. onStart() runs
  * once the pipe is taken, before anything else. `startChild` is for tests.
  */
-export async function runCompanion({ settings, brokerPort, pipeName, fetch = globalThis.fetch, log: write, onStart = () => {}, startChild: start = startChild }) {
+export async function runCompanion({ settings, brokerPort, pipeName, fetch = globalThis.fetch, log: write, onStart = () => {}, startChild: start = startChild, idleMs }) {
   const log = (line) => {
     try { write(line); } catch {} // a full disk ends no program
   };
@@ -256,7 +256,7 @@ export async function runCompanion({ settings, brokerPort, pipeName, fetch = glo
     const { server, token } = saved();
     if (token) {
       const started = createLink({
-        server, token, version: VERSION, fetch, spawnChild: children.spawnChild,
+        server, token, version: VERSION, fetch, spawnChild: children.spawnChild, ...(idleMs !== undefined && { idleMs }), // idleMs: for tests
         onState(state) {
           if (link !== started) return;
           linkState = state;

@@ -421,11 +421,13 @@ test("a companion that polls is seen, at most once in 5 minutes", async (t) => {
 /** A session on a relay whose channels answer "initialize"; `onCall(message, channel)` gets the rest. */
 function scripted(onCall, options = {}) {
   const opened = [];
+  const ended = [];
   const relay = {
     online: () => ({ version: SERVER_VERSION }),
-    open(_deviceId, { session }) {
+    endSession(deviceId, identity) { ended.push({ deviceId, identity, open: opened.filter((c) => !c.closed).length }); },
+    open(_deviceId, { session, identity }) {
       const channel = {
-        session, closed: false, got: [],
+        session, identity, closed: false, got: [],
         async start() {},
         async send(message) {
           channel.got.push(message);
@@ -442,7 +444,7 @@ function scripted(onCall, options = {}) {
   };
   const server = { getClientVersion: () => undefined, getClientCapabilities: () => undefined };
   const session = createCompanionSession({ relay, deviceId: "pc", deviceName: "Home PC", server, session: "session-1", log: () => {}, saveGif: () => null, ...options });
-  return { opened, session };
+  return { opened, ended, session };
 }
 const STATUS = { params: { name: "studio", arguments: { action: "list" } } };
 const answerError = (code, message) => ({ id }, channel) => channel.onmessage({ jsonrpc: "2.0", id, error: { code: -32000, message, data: { code } } });
@@ -476,4 +478,18 @@ test("a session that closed, or a call given up before, opens nothing", async ()
   session.close();
   assertError(await session.callTool(STATUS), "NOT_DELIVERED");
   assert.equal(opened.length, 0);
+});
+
+test("every channel of one session carries its identity, and closing the session ends it once, after its channel", async () => {
+  const { opened, ended, session } = scripted(answerError("NOT_DELIVERED", "x"));
+  await session.callTool(STATUS);
+  await opened[0].close(); // the channel closed (an idle child): the next call opens another
+  await session.callTool(STATUS);
+  assert.equal(opened.length, 2);
+  assert.notEqual(opened[0].session, opened[1].session);
+  assert.deepEqual(opened.map((c) => c.identity), ["session-1", "session-1"]);
+  session.close();
+  session.close();
+  await new Promise((r) => setTimeout(r, 20));
+  assert.deepEqual(ended, [{ deviceId: "pc", identity: "session-1", open: 0 }]);
 });
