@@ -13,7 +13,7 @@ import net from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { exportedValue, install, installPlan, parseRunValue, runEntry, uninstall } from "../../companion/install.mjs";
+import { exportedValue, install, installPlan, killCopy, parseRunValue, runEntry, startCopy, uninstall } from "../../companion/install.mjs";
 import { askPipe, isEntry, VERSION } from "../../companion/main.mjs";
 import { startChild } from "../../companion/child.mjs";
 
@@ -204,7 +204,7 @@ function fakePc({ old = null, running = false, oldVersion = "0.0.1", newCopy = "
     }
     return proc(null); // starts, never takes the pipe
   };
-  pc.kill = (pid) => {
+  pc.kill = ({ pid }) => {
     pc.kills.push(pid);
     const p = pc.procs.find((q) => q.pid === pid);
     if (p?.killable) p.end();
@@ -448,6 +448,47 @@ test("a leftover .installing that can't be removed: Nothing changed, nothing sto
   };
   await assert.rejects(installOn(home, pc, fakeEntry(old), { rm }), /EBUSY: resource busy Nothing changed\. The companion that ran before still runs\./);
   assert.ok(!pc.seen.includes("stop"));
+});
+
+test("startCopy: conhost through Start-Process, the Thai path with a space given by environment, as the Run value has it", () => {
+  const plan = installPlan({ source: SOURCE, home: THAI_HOME, node: NODE, version: "8.3.0" });
+  const script = join(plan.target, "companion", "main.mjs");
+  const calls = [];
+  const copy = startCopy({ node: NODE, script }, (file, args, options) => {
+    calls.push({ file, args, options });
+    return "4321 133800000000000000\r\n";
+  });
+  assert.equal(copy.pid, 4321);
+  assert.equal(copy.startTime, "133800000000000000");
+  const [{ file, args, options }] = calls;
+  assert.equal(file, "powershell.exe");
+  assert.equal(args.at(-2), "-EncodedCommand");
+  const command = Buffer.from(args.at(-1), "base64").toString("utf16le");
+  assert.match(command, /Start-Process -FilePath conhost\.exe -ArgumentList \$env:GAXIA_ARGS -WorkingDirectory \$env:GAXIA_CWD -WindowStyle Hidden -PassThru/);
+  assert.doesNotMatch(command, /สมชาย|Program Files/, "no path is written into the command");
+  assert.equal(`conhost.exe ${options.env.GAXIA_ARGS}`, plan.runValue, "the same command line as the Run value");
+  assert.equal(options.env.GAXIA_CWD, plan.target);
+});
+
+test("killCopy: taskkill only while the pid still has the copy's start time", () => {
+  const calls = [];
+  const run = (startTime) => (file, args, options) => {
+    calls.push({ file, args, pid: options?.env?.GAXIA_PID });
+    if (file === "powershell.exe") {
+      if (startTime === null) throw new Error("Cannot find a process with the process identifier 77.");
+      return `${startTime}\r\n`;
+    }
+    return "";
+  };
+  killCopy({ pid: 77, startTime: "111" }, run("111"));
+  assert.deepEqual(calls.map((c) => c.file), ["powershell.exe", "taskkill"]);
+  assert.equal(calls[0].pid, "77");
+  assert.deepEqual(calls[1].args, ["/PID", "77", "/T", "/F"]);
+  calls.length = 0;
+  killCopy({ pid: 77, startTime: "111" }, run("222")); // the pid went to another process
+  killCopy({ pid: 77, startTime: "111" }, run(null)); // gone
+  killCopy({ pid: 77 }, run("111")); // no start time to check against
+  assert.ok(!calls.some((c) => c.file === "taskkill"), "never killed");
 });
 
 test("uninstall stops the copy, unpairs, removes the entry and the folders", async (t) => {

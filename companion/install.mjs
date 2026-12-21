@@ -12,7 +12,7 @@
  * Run it in the user's own PowerShell: programs started by the Claude app can see a private
  * copy of the registry, so an entry written from there may never start anything.
  */
-import { execFileSync, spawn, spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
@@ -133,25 +133,58 @@ function installDependencies(target, node) {
 }
 
 /**
- * Starts a copy as the sign-in entry does, in its own folder (two above main.mjs), so it
- * holds no other folder open. Returns its process: `pid`, and `exited`, which resolves
- * once it has ended (or never started).
+ * Runs a PowerShell script with `env` added to its environment; its output, trimmed.
+ * Values go in by environment variable, so no path is ever quoted into a command line.
  */
-function startCopy({ node, script }) {
-  const child = spawn("conhost.exe", ["--headless", node, script], {
-    cwd: dirname(dirname(script)), detached: true, stdio: "ignore", windowsHide: true,
-  });
-  const exited = new Promise((resolve) => {
-    child.once("exit", resolve);
-    child.once("error", resolve); // it didn't start
-  });
-  child.unref();
-  return { pid: child.pid, exited };
+function powershell(script, env, run = execFileSync) {
+  const encoded = Buffer.from(script, "utf16le").toString("base64");
+  return String(run("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand", encoded], {
+    env: { ...process.env, ...env }, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], windowsHide: true,
+  })).trim();
 }
 
-/** Ends a process and its children (node under conhost). */
-function taskkill(pid) {
-  execFileSync("taskkill", ["/PID", String(pid), "/T", "/F"], { stdio: "pipe", windowsHide: true });
+const START_SCRIPT = [
+  "$p = Start-Process -FilePath conhost.exe -ArgumentList $env:GAXIA_ARGS -WorkingDirectory $env:GAXIA_CWD -WindowStyle Hidden -PassThru",
+  "[Console]::Out.Write(\"$($p.Id) $($p.StartTime.ToFileTimeUtc())\")",
+].join("\n");
+const START_TIME_SCRIPT = "[Console]::Out.Write((Get-Process -Id $env:GAXIA_PID -ErrorAction Stop).StartTime.ToFileTimeUtc())";
+const EXIT_POLL_MS = 250;
+
+/**
+ * Starts a copy as the sign-in entry does: conhost started by Start-Process, as Explorer
+ * starts the Run value (conhost started straight from Node exits without starting node).
+ * It runs in its own folder (two above main.mjs), so it holds no other folder open.
+ * Returns its process: `pid`, `startTime` (to tell it from a later process given the same
+ * pid) and `exited`, which resolves once no process has that pid.
+ */
+export function startCopy({ node, script }, run = execFileSync) {
+  const out = powershell(START_SCRIPT, { GAXIA_ARGS: `--headless "${node}" "${script}"`, GAXIA_CWD: dirname(dirname(script)) }, run);
+  const [pid, startTime] = out.split(" ");
+  const id = Number(pid);
+  const exited = new Promise((resolve) => {
+    const poll = () => {
+      try {
+        process.kill(id, 0);
+        setTimeout(poll, EXIT_POLL_MS).unref();
+      } catch (e) {
+        if (e.code === "EPERM") setTimeout(poll, EXIT_POLL_MS).unref();
+        else resolve();
+      }
+    };
+    poll();
+  });
+  return { pid: id, startTime, exited };
+}
+
+/**
+ * Ends a copy and its children (node under conhost), only while its pid still belongs to
+ * it: the start time must match, or the pid went to another process and is left alone.
+ */
+export function killCopy({ pid, startTime }, run = execFileSync) {
+  let now;
+  try { now = powershell(START_TIME_SCRIPT, { GAXIA_PID: String(pid) }, run); } catch { return; } // gone
+  if (!startTime || now !== startTime) return;
+  run("taskkill", ["/PID", String(pid), "/T", "/F"], { stdio: "pipe", windowsHide: true });
 }
 
 /** The node and main.mjs of a run value this installer wrote, or null. */
@@ -176,7 +209,7 @@ const defaults = (options) => ({
   ask: (line) => askPipe(defaultPipeName(), line),
   install: installDependencies,
   start: startCopy,
-  kill: taskkill,
+  kill: killCopy,
   rename: renameSync,
   rm: (path) => rmSync(path, { recursive: true, force: true, maxRetries: RENAME_TRIES, retryDelay: RENAME_WAIT_MS }),
   now: Date.now,
@@ -228,7 +261,7 @@ export async function install(options = {}) {
   /** A started process, with `ended` set once its `exited` resolves. */
   function watch(copy) {
     if (!copy?.pid) return null; // it never started
-    const watched = { pid: copy.pid, ended: false };
+    const watched = { pid: copy.pid, startTime: copy.startTime, ended: false };
     copy.exited.then(() => { watched.ended = true; });
     return watched;
   }
@@ -251,7 +284,7 @@ export async function install(options = {}) {
     if (!copy || copy.ended) return true;
     if ((await ask("stop")) !== null && (await endsWithin(copy, STOP_WAIT_MS))) return true;
     if (copy.ended) return true;
-    try { kill(copy.pid); } catch {} // it may have ended meanwhile: the wait tells
+    try { kill(copy); } catch {} // it may have ended meanwhile: the wait tells
     return endsWithin(copy, KILL_WAIT_MS);
   }
 
