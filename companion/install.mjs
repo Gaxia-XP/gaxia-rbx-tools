@@ -24,9 +24,12 @@ import { openSettings } from "./settings.mjs";
 const RUN_KEY = "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run";
 const RUN_NAME = "GaxiaRbxCompanion";
 const INSTALL_DIR = ".gaxia-rbx-tools";
-const COPIED = ["blender", "companion", "luau-lsp", "launch.mjs"];
-// Of server/: the cloud server and the tests don't run on the PC; dependencies are installed fresh.
-const SERVER_LEFT_OUT = new Set(["cloud", "test", "node_modules", ".gaxia-rbx-tools-install.lock"]);
+const COPIED = ["companion", "luau-lsp", "launch.mjs"];
+// Of server/ and blender/: the tests don't run on the PC, and dependencies are installed fresh
+// (launch.mjs's install marker sits in node_modules, its lock beside it).
+const LEFT_OUT = ["test", "node_modules", ".gaxia-rbx-tools-installed", ".gaxia-rbx-tools-install.lock"];
+// Nor does the cloud server.
+const LEFT_OUT_OF = { server: new Set(["cloud", ...LEFT_OUT]), blender: new Set(LEFT_OUT) };
 const START_WAIT_MS = 15_000;
 const STOP_WAIT_MS = 10_000;
 const POLL_MS = 250;
@@ -41,10 +44,11 @@ const SOURCE = fileURLToPath(new URL("..", import.meta.url));
  * version's folder, `runValue` the command that starts it at sign-in.
  */
 export function installPlan({ source, home, node, version }) {
-  const server = readdirSync(join(source, "server")).filter((name) => !SERVER_LEFT_OUT.has(name)).map((name) => join("server", name));
+  const kept = Object.entries(LEFT_OUT_OF).flatMap(([dir, left]) =>
+    readdirSync(join(source, dir)).filter((name) => !left.has(name)).map((name) => join(dir, name)));
   const target = join(home, INSTALL_DIR, version);
   return {
-    copy: [...server, ...COPIED],
+    copy: [...kept, ...COPIED],
     target,
     runValue: `conhost.exe --headless "${node}" "${join(target, "companion", "main.mjs")}"`,
   };

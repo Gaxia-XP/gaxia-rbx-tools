@@ -85,13 +85,21 @@ export function openLog(file) {
   return appendLog(file);
 }
 
-/** startChild, counting the children that run and logging one that ends by itself. */
+/**
+ * startChild, counting the cloud sessions whose children run (one with Studio and
+ * Blender children counts once) and logging a child that ends by itself.
+ */
 export function watchChildren(log, start = startChild) {
-  let running = 0;
+  const running = new Map(); // cloud session (identity) -> its children that run
   function spawnChild(options) {
+    const identity = options.identity ?? options.session;
     let gone = false;
     const done = () => {
-      if (!gone) running--;
+      if (!gone) {
+        const left = running.get(identity) - 1;
+        if (left > 0) running.set(identity, left);
+        else running.delete(identity);
+      }
       gone = true;
     };
     const child = start({
@@ -102,10 +110,10 @@ export function watchChildren(log, start = startChild) {
         options.onExit(exit);
       },
     });
-    running++;
+    running.set(identity, (running.get(identity) ?? 0) + 1);
     return { send: child.send, stop: () => child.stop().finally(done) };
   }
-  return { spawnChild, count: () => running };
+  return { spawnChild, count: () => running.size };
 }
 
 function listenOn(pipe, pipeName) {
@@ -208,7 +216,7 @@ export async function runCompanion({ settings, brokerPort, bridgePort, addonToke
 
   const machineToken = loadOrMintMachineToken();
   const broker = holdBroker({ port: brokerPort, authToken: machineToken, logRequests: false });
-  const bridge = bridgePort === undefined ? null : holdBridge({ port: bridgePort, addonToken, machineToken });
+  const bridge = bridgePort === undefined ? null : holdBridge({ port: bridgePort, addonToken, machineToken, log });
   const brokerEnv = childBrokerEnv(brokerPort, process.env, bridgePort);
   const children = watchChildren(log, (options) => start({ ...options, env: { ...options.env, ...brokerEnv } }));
   let running = true;

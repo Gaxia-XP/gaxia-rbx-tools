@@ -25,3 +25,19 @@ test("allowedTools hides what is refused and stays Gemini-safe", () => {
   assert.ok(tools.find((t) => t.name === "studio").inputSchema.properties.action.enum.includes("lease"));
   assert.equal(JSON.stringify(tools).match(/"(oneOf|anyOf|allOf|\$ref)"/), null);
 });
+test("blender in the policy", () => {
+  assert.deepEqual(checkCall("blender", "blender_scene", { action: "list" }), { ok: true });
+  assert.deepEqual(checkCall("blender", "blender_view", { action: "render" }), { ok: true });
+  assert.deepEqual(checkCall("blender", "blender_view", { action: "screenshot" }), { ok: true });
+  for (const [name, action] of [["blender_scene", "save"], ["blender_material", "texture"], ["blender_view", "reference"], ["blender_export", "export"]])
+    assert.equal(checkCall("blender", name, { action }).code, "FILES_OFF", `${name} ${action}`);
+  assert.equal(checkCall("blender", "blender_python", { code: "print(1)" }).code, "ACTION_OFF");
+});
+test("allowedTools for Blender", () => {
+  const tools = allowedTools(BLENDER_TOOLS, "blender");
+  assert.deepEqual(tools.map((t) => t.name), ["blender_scene", "blender_model", "blender_material", "blender_animation", "blender_view", "blender_export"]);
+  const scene = tools.find((t) => t.name === "blender_scene").inputSchema.properties.action.enum;
+  assert.ok(scene.includes("status") && !scene.includes("save"));
+  assert.deepEqual(tools.find((t) => t.name === "blender_export").inputSchema.properties.action.enum, ["check"]);
+  assert.equal(JSON.stringify(tools).match(/"(oneOf|anyOf|allOf|\$ref)"/), null);
+});

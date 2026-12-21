@@ -809,6 +809,33 @@ test("a session that held the port first keeps it; the companion takes it when t
   assert.equal((await bridgeHealth(bridgePort)).holder, "companion");
 });
 
+test("the bridge's lines go to the companion's log", async (t) => {
+  const h = harness(t);
+  const broker = await h.broker();
+  const bridgePort = await freePort();
+  const { logs } = await h.run({ settings: openSettings(join(tempDir(t), "companion.json")), brokerPort: broker.port, pipeName: newPipe(), bridgePort });
+  await until(() => logs.some((l) => l.includes(`bridge on 127.0.0.1:${bridgePort} (companion)`)) || null, "the bridge's line in the log");
+});
+
+test("status counts cloud sessions, not child processes", async (t) => {
+  const dir = tempDir(t);
+  const waits = writeScript(dir, "waits.mjs", "process.stdin.resume();");
+  const children = watchChildren(() => {});
+  const spawn = (server, session, identity) => children.spawnChild({ server, session, identity, client: "x", onMessage() {}, onExit() {}, script: waits });
+  const studio = spawn("roblox", "session-a-1", "session-a");
+  const blender = spawn("blender", "session-a-2", "session-a");
+  assert.equal(children.count(), 1);
+  const other = spawn("roblox", "session-b-1", undefined); // no identity: its session names it
+  assert.equal(children.count(), 2);
+  await studio.stop();
+  assert.equal(children.count(), 2, "session-a still has its Blender child");
+  await studio.stop(); // twice counts once
+  await blender.stop();
+  assert.equal(children.count(), 1);
+  await other.stop();
+  assert.equal(children.count(), 0);
+});
+
 test("without bridgePort no bridge is held", async (t) => {
   const h = harness(t);
   const broker = await h.broker();

@@ -70,9 +70,26 @@ test("installPlan: a Thai home with a space, both paths quoted, without server/c
     assert.equal(plan.runValue, 'conhost.exe --headless "C:\\Program Files\\nodejs\\node.exe" "C:\\Users\\สมชาย ใจดี\\.gaxia-rbx-tools\\8.3.0\\companion\\main.mjs"');
   }
   for (const left of ["cloud", "test", "node_modules"]) assert.ok(!plan.copy.includes(join("server", left)), `server/${left} is left out`);
-  for (const kept of [join("server", "server.mjs"), join("server", "lib"), join("server", "package.json"), "blender", "companion", "luau-lsp", "launch.mjs"]) {
+  for (const kept of [join("server", "server.mjs"), join("server", "lib"), join("server", "package.json"), join("blender", "server.mjs"), "companion", "luau-lsp", "launch.mjs"]) {
     assert.ok(plan.copy.includes(kept), `${kept} is copied`);
   }
+});
+
+test("installPlan copies blender/ without what the server's copy leaves out, so its dependencies install fresh", (t) => {
+  const source = tempDir(t);
+  for (const dir of ["server", "blender"]) {
+    for (const name of ["node_modules", "test", "lib"]) mkdirSync(join(source, dir, name), { recursive: true });
+    for (const name of ["package.json", "server.mjs", ".gaxia-rbx-tools-install.lock", ".gaxia-rbx-tools-installed"]) writeFileSync(join(source, dir, name), "");
+  }
+  mkdirSync(join(source, "blender", "addon"));
+  writeFileSync(join(source, "blender", "package-lock.json"), "");
+  const plan = installPlan({ source, home: THAI_HOME, node: NODE, version: "8.3.0" });
+  for (const dir of ["server", "blender"]) {
+    for (const left of ["node_modules", "test", ".gaxia-rbx-tools-install.lock", ".gaxia-rbx-tools-installed"]) assert.ok(!plan.copy.includes(join(dir, left)), `${dir}/${left} is left out`);
+    for (const kept of ["lib", "package.json", "server.mjs"]) assert.ok(plan.copy.includes(join(dir, kept)), `${dir}/${kept} is copied`);
+  }
+  for (const kept of ["addon", "package-lock.json"]) assert.ok(plan.copy.includes(join("blender", kept)), `blender/${kept} is copied`);
+  assert.ok(!plan.copy.includes("blender"));
 });
 
 test("install into a Thai home: the copy's child server starts and answers initialize; status hints at an older companion", async (t) => {
@@ -272,7 +289,7 @@ test("failures before the stop change nothing: the registry read, the copy, the 
   const old = runValueOf(home, "0.0.1");
   const cases = [
     ["registry", { entry: { get: () => { throw new Error("reg failed"); }, set: () => assert.fail("set"), remove: () => assert.fail("remove") } }, /reg failed/],
-    ["copy", { source: (() => { const s = join(tempDir(t), "src"); mkdirSync(join(s, "server"), { recursive: true }); return s; })() }, /ENOENT.*Nothing changed\. The companion that ran before still runs\./],
+    ["copy", { source: (() => { const s = join(tempDir(t), "src"); for (const dir of ["server", "blender"]) mkdirSync(join(s, dir), { recursive: true }); return s; })() }, /ENOENT.*Nothing changed\. The companion that ran before still runs\./],
     ["deps", { install: () => { throw new Error("npm failed."); } }, /npm failed\. Nothing changed\. The companion that ran before still runs\./],
   ];
   for (const [what, options, message] of cases) {

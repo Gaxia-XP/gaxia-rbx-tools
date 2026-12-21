@@ -396,3 +396,26 @@ test("holdBridge: an EACCES bind is logged once and retried", async (t) => {
     await h.stop();
   }
 });
+
+test("holdBridge and shareBlenderBridge log through the log they are given", async (t) => {
+  const port = await freePort();
+  const consoleLines = [];
+  t.mock.method(console, "error", (line) => consoleLines.push(String(line)));
+  t.mock.method(http.Server.prototype, "listen", function () {
+    process.nextTick(() => this.emit("error", Object.assign(new Error("listen EACCES"), { code: "EACCES" })));
+    return this;
+  });
+  const held = [], shared = [];
+  const h = holdBridge({ port, machineToken: "m", retryMs: 30, log: (line) => held.push(line) });
+  const b = share(port, { retryMs: 30, log: (line) => shared.push(line) });
+  try {
+    await until(() => b.role === "taken");
+    await delay(100);
+    assert.equal(held.filter((l) => /Windows reserves/.test(l)).length, 1, JSON.stringify(held));
+    assert.equal(shared.filter((l) => /Windows reserves/.test(l)).length, 1, JSON.stringify(shared));
+    assert.deepEqual(consoleLines, []);
+  } finally {
+    await h.stop();
+    await closeAll(b);
+  }
+});

@@ -243,16 +243,62 @@ test("the child's own requests get their response once", async (t) => {
   assert.deepEqual(children[0].got, [reply, call(1)]);
 });
 
-test("blender is refused at open, and a session id that isn't one is ignored", async (t) => {
+test("a session id that isn't one is ignored", async (t) => {
   const { cloud, children } = await linked(t);
   const odd = await openChannel(cloud, "../../evil");
   await odd.ch.send(call(1));
-  const blender = await openChannel(cloud, S, { server: "blender" });
-  await blender.ch.send({ jsonrpc: "2.0", id: 1, method: "initialize", params: {} });
-  await until(() => answered(blender, 1), "the refusal");
-  assert.equal(answered(blender, 1).error.data.code, "SERVER_OFF");
+  const c = await openChannel(cloud, S);
+  await c.ch.send(call(2));
+  await until(() => answered(c, 2), "a later call");
   assert.deepEqual(odd.heard, []);
-  assert.equal(children.length, 0);
+  assert.equal(children.length, 1);
+});
+
+test("a blender session gets a child of its own", async (t) => {
+  const { cloud, children } = await linked(t);
+  const b = await openChannel(cloud, S, { server: "blender" });
+  const list = call(1, { action: "list" }, "blender_scene");
+  await b.ch.send(list);
+  await until(() => answered(b, 1), "the answer");
+  assert.deepEqual(answered(b, 1), { jsonrpc: "2.0", id: 1, result: { did: "tools/call" } });
+  assert.equal(children.length, 1);
+  assert.deepEqual([children[0].server, children[0].session], ["blender", S]);
+  await b.ch.send(call(2, { action: "export", path: "C:/x.glb" }, "blender_export"));
+  await b.ch.send(call(3, { code: "print(1)" }, "blender_python"));
+  await b.ch.send(call(4, { action: "status" }, "studio")); // a Studio tool on the Blender channel
+  await until(() => answered(b, 4), "the refusals");
+  assert.equal(refusal(answered(b, 2)).code, "FILES_OFF");
+  assert.equal(refusal(answered(b, 3)).code, "ACTION_OFF");
+  assert.equal(refusal(answered(b, 4)).code, "ACTION_UNKNOWN");
+  assert.deepEqual(children[0].got, [list]);
+});
+
+test("one cloud session's Studio and Blender are two children, counted as one session and ended whole", async (t) => {
+  const { cloud, children } = await linked(t, { maxSessions: 1 });
+  const studio = await openChannel(cloud, "session-a-1", { identity: "session-a" });
+  const blender = await openChannel(cloud, "session-a-2", { server: "blender", identity: "session-a" });
+  await studio.ch.send(call(1));
+  await blender.ch.send(call(1, { action: "list" }, "blender_scene"));
+  await until(() => answered(studio, 1) && answered(blender, 1), "both answers");
+  assert.deepEqual(children.map((c) => [c.server, c.identity]), [["roblox", "session-a"], ["blender", "session-a"]]);
+  await openChannel(cloud, "session-b-1", { identity: "session-b" });
+  await until(() => children.length === 3, "the child of the second cloud session");
+  assert.deepEqual(children.map((c) => c.stopped), [true, true, false]);
+  await until(() => studio.seen.closed && blender.seen.closed, "both channels of a closed on the cloud");
+});
+
+test("a Blender child doesn't wait for the session's Studio child that is ending", async (t) => {
+  const { cloud, children } = await linked(t, { stopMs: 500 });
+  const studio = await openChannel(cloud, "session-a-1", { identity: "session-a" });
+  await studio.ch.send(call(1));
+  await until(() => children.length === 1, "the Studio child");
+  await studio.ch.close();
+  await until(() => children[0].stopped, "the Studio child told to stop");
+  const blender = await openChannel(cloud, "session-a-2", { server: "blender", identity: "session-a" });
+  await blender.ch.send(call(1, { action: "list" }, "blender_scene"));
+  await until(() => answered(blender, 1), "the Blender answer", 400);
+  assert.equal(children[0].gone, false, "the Studio child still ends");
+  assert.equal(children[1].server, "blender");
 });
 
 // ── how many, how long ──
@@ -505,11 +551,14 @@ test("what waits for room is bounded: too much of it closes that session", async
 });
 
 test("more refused sessions than can be remembered are closed at once", async (t) => {
-  const blender = Array.from({ length: 100 }, (_, i) => ({ ...open(10 + i, `session-blend-${i}`), server: "blender" }));
+  // With room for one cloud session, and the good one busy, every other is refused.
+  const refused = Array.from({ length: 100 }, (_, i) => ({ ...open(10 + i, `session-full-${i}`), server: i % 2 ? "blender" : "roblox" }));
   const unknown = { ...open(500, "session-other"), server: "x".repeat(1000) };
-  const pc = await attacked(t, [...blender, unknown]);
+  const pc = await attacked(t, [...refused, unknown], { maxSessions: 1 });
   await until(() => pc.heard.filter((i) => i.closed).length === 68, "the closes");
-  await pc.works();
+  pc.tell([message(0, call("after"), "session-good")]);
+  await until(() => pc.heard.some((i) => i.session === "session-good" && i.message?.id === "after"), "the good session's answer");
+  assert.equal(pc.children.length, 1);
   assert.equal(pc.heard.some((i) => i.session === "session-other"), false);
 });
 

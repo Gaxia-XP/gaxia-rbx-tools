@@ -56,6 +56,7 @@ export function createBlenderBridge({
   machineToken = "",
   holder = "session",
   brandPrefix = "[blender-mcp]",
+  log = console.error, // where its lines go (the companion passes its own log)
   pollTimeoutMs = 10_000,
   addonStaleMs = 12_000,
   maxBodyBytes = 8 * 1024 * 1024,
@@ -183,7 +184,7 @@ export function createBlenderBridge({
           try { handler.resolve(JSON.parse(body || "{}")); }
           catch { handler.resolve({ error: "invalid JSON from plugin" }); }
         } else {
-          console.error(`late result for ${id}, op may have completed plugin-side`);
+          log(`late result for ${id}, op may have completed plugin-side`);
         }
         sendJson(res, 200, '{"ok":true}');
       }, { maxBodyBytes, bodyTimeoutMs });
@@ -260,7 +261,7 @@ export function createBlenderBridge({
       const onListening = () => {
         httpServer.removeListener("error", onError);
         if (port === 0) hosts = makeHostSet(host, httpServer.address().port);
-        console.error(`${brandPrefix} bridge on ${host}:${httpServer.address().port} (${holder}) — Host-checked${addonToken ? ", add-on token set" : ""}${machineToken ? ", shared" : ", not shared"}.`);
+        log(`${brandPrefix} bridge on ${host}:${httpServer.address().port} (${holder}) — Host-checked${addonToken ? ", add-on token set" : ""}${machineToken ? ", shared" : ", not shared"}.`);
         resolve({ won: true });
       };
       httpServer.once("error", onError);
@@ -359,6 +360,7 @@ export function shareBlenderBridge({
   machineToken = "",
   cloud = false,
   brandPrefix = "[blender-mcp]",
+  log = console.error, // where its lines go
   retryMs = 5_000,
   jitterMs = [200, 700],
   settleMs = 5_000,
@@ -446,7 +448,7 @@ export function shareBlenderBridge({
   }
 
   async function tryBind() {
-    const b = createBlenderBridge({ port, host, addonToken, machineToken, brandPrefix });
+    const b = createBlenderBridge({ port, host, addonToken, machineToken, brandPrefix, log });
     const r = await b.listen();
     if (r.won && !closed) { bridge = b; return { won: true }; }
     await b.close();
@@ -463,7 +465,7 @@ export function shareBlenderBridge({
         if (b.errno !== "EADDRINUSE") {
           if (!loggedBindErrors.has(b.errno)) {
             loggedBindErrors.add(b.errno);
-            console.error(bindFailure(b.errno, host, port, brandPrefix));
+            log(bindFailure(b.errno, host, port, brandPrefix));
           }
           setRole("taken", b.errno);
           break;
@@ -570,8 +572,9 @@ export function shareBlenderBridge({
  * The companion's hold on the bridge port (holder "companion"). While another
  * holds it, the port is bound 50 ms after that one closes (a bare connection
  * to it tells), and every retryMs; it never forwards. stop() frees the port.
+ * Its lines go to `log` (the companion's own log; console.error by default).
  */
-export function holdBridge({ port, host = "127.0.0.1", addonToken = "", machineToken, retryMs = 5_000, brandPrefix = "[blender-mcp]" } = {}) {
+export function holdBridge({ port, host = "127.0.0.1", addonToken = "", machineToken, retryMs = 5_000, brandPrefix = "[blender-mcp]", log = console.error } = {}) {
   let held = null, timer = null, stopped = false, binding = null, stopping = null, watch = null;
   const logged = new Set(["EADDRINUSE"]);
   const retry = () => {
@@ -581,14 +584,14 @@ export function holdBridge({ port, host = "127.0.0.1", addonToken = "", machineT
     if (!stopped) binding = bind();
   };
   const bind = async () => {
-    const b = createBlenderBridge({ port, host, addonToken, machineToken, holder: "companion", brandPrefix });
+    const b = createBlenderBridge({ port, host, addonToken, machineToken, holder: "companion", brandPrefix, log });
     const r = await b.listen();
     if (r.won && !stopped) { held = b; return; }
     await b.close();
     if (stopped) return;
     if (!logged.has(r.errno)) {
       logged.add(r.errno);
-      console.error(bindFailure(r.errno, host, port, brandPrefix));
+      log(bindFailure(r.errno, host, port, brandPrefix));
     }
     timer = setTimeout(retry, retryMs);
     if (r.errno === "EADDRINUSE") {

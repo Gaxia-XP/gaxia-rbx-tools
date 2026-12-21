@@ -42,9 +42,8 @@ const SESSION_RE = /^[A-Za-z0-9_-]{8,80}$/;
 // Besides tools/call, which is checked, and responses to the child's own requests.
 const PASSED = new Set(["initialize", "notifications/initialized", "notifications/cancelled", "ping", "tools/list"]);
 
-const SERVERS = new Set(["roblox", "blender"]); // blender is known, but refused for now
+const SERVERS = new Set(["roblox", "blender"]);
 const REFUSED = {
-  SERVER_OFF: "Cloud sessions can't use this server.",
   TOO_MANY_SESSIONS: "This PC already runs as many cloud sessions as it can, and all are busy. Try again when one is done.",
 };
 
@@ -94,7 +93,7 @@ export function createLink({
   let wakes = 0; // times the PC woke up
   const cuts = new Set(); // each ends one request or wait at once
   const stopping = new Map(); // promise of a child that is ending -> its identity: processes still
-  const stoppingIds = new Map(); // identity -> the promise of its child that is ending
+  const stoppingIds = new Map(); // identity -> the promise of its Studio child that is ending (it holds the broker session)
   const ended = new Set(); // identities the cloud ended, forgotten once their child is gone
 
   let boot, polls, relay, ack;
@@ -264,10 +263,10 @@ export function createLink({
       fill();
     });
     stopping.set(gone, s.identity);
-    stoppingIds.set(s.identity, gone);
+    if (s.server === "roblox") stoppingIds.set(s.identity, gone);
   }
 
-  /** Forget an ended cloud session's broker session once no child of it runs or waits. */
+  /** Forget an ended cloud session's broker session once no channel of it is left and no Studio child of it still ends. */
   function forgetIfEnded(identity) {
     if (!ended.has(identity) || stoppingIds.has(identity)) return;
     if ([...sessions.values()].some((s) => s.identity === identity)) return;
@@ -289,8 +288,8 @@ export function createLink({
   function fill() {
     for (const s of wanting()) {
       // the loop runs over a snapshot: a session ended while an earlier one started gets no child
-      // a child of the same cloud session still ending would hold its broker session
-      if (s.child || sessions.get(s.key) !== s || stoppingIds.has(s.identity)) continue;
+      // a Studio child of the same cloud session still ending would hold its broker session
+      if (s.child || sessions.get(s.key) !== s || (s.server === "roblox" && stoppingIds.has(s.identity))) continue;
       const running = new Set([...identities(wanting().filter((other) => other.child)), ...stopping.values()]);
       if (!running.has(s.identity) && running.size >= maxSessions) continue;
       guard(s, () => begin(s));
@@ -341,8 +340,7 @@ export function createLink({
       asked: new Set(), // ids of the child's own requests without one
     };
     ended.delete(s.identity); // opened again: alive
-    if (name !== "roblox") s.refused = "SERVER_OFF";
-    else if (!identities(wanting()).has(s.identity) && identities(wanting()).size >= maxSessions) {
+    if (!identities(wanting()).has(s.identity) && identities(wanting()).size >= maxSessions) {
       const idle = idlest();
       if (idle) {
         const before = boot;

@@ -5,9 +5,9 @@
  * passes a call on, so neither end trusts the other to have checked.
  * The table is written out in full on purpose: a new action that nobody
  * classified fails the policy test instead of slipping through as allowed.
- *   ok    - runs on Studio only
- *   files - names or reads a file on the PC, which step 1 cannot carry
- *   off   - switched off for cloud sessions
+ *   ok    - runs in Studio or Blender only (a picture comes back in the answer)
+ *   files - names or reads a file on the PC, which cloud sessions can't use yet
+ *   off   - switched off for cloud sessions (blender_python, with no switch yet)
  */
 
 const ok = (...actions) => Object.fromEntries(actions.map((a) => [a, "ok"]));
@@ -35,12 +35,12 @@ export const POLICY = Object.freeze({
     uikit: ok("catalog", "build", "check", "retheme"),
   },
   blender: {
-    blender_scene: as("off", "status", "list", "inspect", "transform", "apply_transform", "origin", "duplicate", "join", "rename", "parent", "delete", "clear", "undo", "save"),
-    blender_model: as("off", "primitive", "modifier", "boolean", "voxels", "lowpoly", "shade", "cleanup"),
-    blender_material: as("off", "set", "palette", "texture", "list"),
-    blender_animation: as("off", "armature", "bind", "keyframe", "timeline", "info"),
-    blender_view: as("off", "screenshot", "render", "reference"),
-    blender_export: as("off", "check", "export"),
+    blender_scene: { ...ok("status", "list", "inspect", "transform", "apply_transform", "origin", "duplicate", "join", "rename", "parent", "delete", "clear", "undo"), ...as("files", "save") },
+    blender_model: ok("primitive", "modifier", "boolean", "voxels", "lowpoly", "shade", "cleanup"),
+    blender_material: { ...ok("set", "palette", "list"), ...as("files", "texture") },
+    blender_animation: ok("armature", "bind", "keyframe", "timeline", "info"),
+    blender_view: { ...ok("screenshot", "render"), ...as("files", "reference") },
+    blender_export: { ...ok("check"), ...as("files", "export") },
     blender_python: as("off", "*"), // no actions: "*" stands for the whole tool
   },
 });
