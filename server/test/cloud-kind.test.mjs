@@ -211,10 +211,16 @@ test("place id 0 says nothing about which place it is: the error stays", () => {
   assert.equal(reg.resolveTarget(C).error, "JOIN_TARGET_GONE");
 });
 
-test("two live Studios: the error stays, also when one has the place; a play-test copy doesn't count", () => {
+test("two live Studios of its place: the error stays; another place open beside its own doesn't stop it; a play-test copy doesn't count", () => {
   const { reg, studio } = studioGone();
-  studio(S2, { placeId: 77 }); studio("5a5a0003", { placeId: 78 });
-  assert.equal(reg.resolveTarget(C).error, "JOIN_TARGET_GONE");
+  studio(S2, { placeId: 77 }); studio("5a5a0003", { placeId: 77 });
+  const r = reg.resolveTarget(C);
+  assert.equal(r.error, "JOIN_TARGET_GONE");
+  assert.equal(r.candidates.length, 2);
+  const other = studioGone();
+  other.studio(S2, { placeId: 77 }); other.studio("5a5a0003", { placeId: 78 });
+  assert.deepEqual(other.reg.resolveTarget(C), { ok: true, studioId: S2, via: "join" });
+  assert.equal(other.reg.roleIn(C, "5a5a0003"), null);
   const one = studioGone();
   one.studio("5a5a0003", { placeId: 77, side: "play_server", parentId: S2 });
   assert.equal(one.reg.resolveTarget(C).error, "JOIN_TARGET_GONE");
@@ -284,6 +290,102 @@ for (const how of ["join", "attach"]) {
     assert.equal(reg.resolveTarget(C).studioId, "5a5a0003");
   });
 }
+
+// ── its Studio went silent and came back under a new id while the old id lingers ──
+// (sleep/wake: both windows re-register with new ids; the old ones drop only after
+// STUDIO_DROP_MS). Place A = 77 (S1, `id` works in it), place B = 78 (S2) stays open.
+const S3 = "5a5a0003", S4 = "5a5a0004";
+const write = (reg, id, sid) => reg.gate(id, sid, "create_instance", { parent: "Workspace", class_name: "Part" });
+function reloaded({ id = C, opts, owner = null, silentFor = DEFAULT_THRESHOLDS.STUDIO_STALE_GATE_MS + 1 } = {}) {
+  const ctx = setup(opts);
+  const { reg, adv, studio } = ctx;
+  const all = () => { ctx.cloud(); ctx.local(); ctx.local(L2); };
+  all();
+  studio(S1, { placeId: 77 }); studio(S2, { placeId: 78 });
+  if (owner) reg.join(owner, S1);
+  reg.join(id, S1);
+  adv(silentFor);
+  all(); studio(S2, { placeId: 78 }); // B polls on, A is silent
+  return ctx;
+}
+
+for (const owner of [null, L2]) {
+  test(`its window of place A is back under a new id while B stays open: it moves there and the next call works (${owner ? "member" : "owner"})`, () => {
+    const { reg, studio } = reloaded({ owner });
+    assert.equal(write(reg, C, S1).error, "STUDIO_STALE"); // what the owner's PC saw
+    studio(S3, { placeId: 77 });
+    const r = reg.resolveTarget(C);
+    assert.equal(r.studioId, S3);
+    assert.equal(r.via, "join");
+    assert.match(r.notice, /^STUDIO_MOVED/);
+    assert.equal(reg.roleIn(C, S3), "owner");
+    assert.equal(reg.roleIn(C, S1), null);
+    assert.equal(reg.roleIn(C, S2), null);
+    assert.equal(write(reg, C, S3).ok, true);
+    assert.equal(reg.resolveTarget(C).via, "pair");
+  });
+}
+
+test("the new window of place A has a local owner: it joins as a member, the owner stays", () => {
+  const { reg, studio } = reloaded();
+  studio(S3, { placeId: 77 });
+  reg.attach(L, S3);
+  assert.equal(reg.resolveTarget(C).studioId, S3);
+  assert.equal(reg.roleIn(L, S3), "owner");
+  assert.equal(reg.roleIn(C, S3), "member");
+  assert.equal(write(reg, C, S3).ok, true);
+});
+
+test("a window only busy keeps it: under the gate, or a command in flight", () => {
+  const busy = reloaded({ silentFor: DEFAULT_THRESHOLDS.STUDIO_STALE_GATE_MS - 1 });
+  busy.studio(S3, { placeId: 77 });
+  assert.equal(busy.reg.resolveTarget(C).studioId, S1);
+  const running = reloaded();
+  running.studio(S3, { placeId: 77 });
+  assert.equal(running.reg.resolveTarget(C, undefined, undefined, { hasInFlight: (sid) => sid === S1 }).studioId, S1);
+  assert.equal(running.reg.roleIn(C, S3), null);
+  // and not while the front end still restores its studio after a broker restart
+  assert.equal(running.reg.resolveTarget(C, undefined, undefined, { autoJoin: false }).studioId, S1);
+});
+
+test("no other live window of place A, or two of them: it stays and the gate says STUDIO_STALE", () => {
+  const none = reloaded();
+  none.studio(S3, { placeId: 79 });
+  assert.equal(none.reg.resolveTarget(C).studioId, S1);
+  assert.equal(write(none.reg, C, S1).error, "STUDIO_STALE");
+  const two = reloaded();
+  two.studio(S3, { placeId: 77 }); two.studio(S4, { placeId: 77 });
+  assert.equal(two.reg.resolveTarget(C).studioId, S1);
+  assert.equal(two.reg.roleIn(C, S3), null);
+  assert.equal(two.reg.roleIn(C, S4), null);
+});
+
+test("place id 0 doesn't move it", () => {
+  const ctx = setup();
+  ctx.cloud(); ctx.studio(S1, { placeId: 0 }); ctx.reg.join(C, S1);
+  ctx.adv(DEFAULT_THRESHOLDS.STUDIO_STALE_GATE_MS + 1);
+  ctx.cloud(); ctx.studio(S3, { placeId: 0 });
+  assert.equal(ctx.reg.resolveTarget(C).studioId, S1);
+});
+
+test("a panel Disconnect and the explicit-pair switch still stop the move", () => {
+  const out = reloaded();
+  out.reg.unpairStudio(S2, undefined, C); // the user disconnected it in a panel
+  out.studio(S3, { placeId: 77 });
+  assert.equal(out.reg.resolveTarget(C).studioId, S1);
+  assert.equal(out.reg.roleIn(C, S3), null);
+  const off = reloaded({ opts: { requireExplicitPair: true } });
+  off.studio(S3, { placeId: 77 });
+  assert.equal(off.reg.resolveTarget(C).studioId, S1);
+  assert.equal(off.reg.roleIn(C, S3), null);
+});
+
+test("a local session in the silent window is unchanged", () => {
+  const { reg, studio } = reloaded({ id: L });
+  studio(S3, { placeId: 77 });
+  assert.deepEqual(reg.resolveTarget(L), { ok: true, studioId: S1, via: "pair", studioState: "live" });
+  assert.equal(reg.roleIn(L, S3), null);
+});
 
 // ── broker-client ──
 async function plainBroker(port) {
