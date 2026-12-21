@@ -1,6 +1,15 @@
-# Gaxia RBX Tools (v8.6.0)
+# Gaxia RBX Tools (v8.7.0)
 
 🇬🇧 [English README](README.md)
+
+### v8.7.0 — ตัวกลางบนคอม: สั่ง Studio จาก Claude บนเว็บได้โดยไม่ต้องเปิด Claude ที่เครื่อง
+
+- **ตัวกลาง (companion):** โปรแกรมเล็ก ๆ ที่รันบนคอมตอนเข้า Windows จับคู่กับ `https://rbx.gaxia-studio.com` ครั้งเดียว แล้ว Claude บน claude.ai (connector "Gaxia RBX Tools (cloud)") สั่ง Studio บนเครื่องผ่านมันได้ โดยไม่ต้องเปิด session Claude ที่เครื่อง ติดตั้งด้วย `node <โฟลเดอร์ plugin>\companion\install.mjs install` ใน PowerShell ที่เปิดจาก Start menu (ไม่ใช่ Terminal ในแอป Claude) และถอนด้วย `uninstall` ขั้นนี้ยังไม่ให้ cloud แตะไฟล์บนคอม ใช้ Blender หรือแก้ `monetize` (#199, #212)
+- **ไอแลนด์ลอยในหน้าตา Gaxia Crew:** แผงของปลั๊กอินเปลี่ยนเป็นไอแลนด์ลอยบน viewport แสดงทั้งเซิร์ฟเวอร์ในเครื่องและ Cloud พร้อมกัน และพับ session ที่ไม่ได้เชื่อมไว้ แถว **Cloud** จับคู่ผ่านตัวกลาง: กด Connect แล้ว Get a pairing code ส่วนการจับคู่ปลั๊กอินกับ cloud ตรง ๆ ที่ทำไว้ก่อนหน้ายังใช้ได้ แต่สร้างใหม่ไม่ได้แล้ว (#199)
+- **session จาก cloud ทำงานร่วมกับ session บนเครื่อง:** session บนเครื่องมาก่อนเสมอ ส่วน session จาก cloud เข้า Studio เองเฉพาะ place เดิม ตามไปหน้าต่างเดิมเมื่อ Studio reload ปลั๊กอิน และกด Disconnect ในแผงแล้วจะไม่กลับเข้ามาเอง (#199, #212)
+- **ภาพจาก Studio ไม่ค้างแล้ว:** Studio ส่งข้อมูลได้ครั้งละไม่เกิน 1 MB ปลั๊กอินจึงย่อ screenshot ให้พอดีเอง และผลลัพธ์อื่นที่ใหญ่เกินจะได้ `RESULT_TOO_LARGE` ทันที แทนการรอจนหมดเวลา (#199)
+
+หลังอัปเดตให้รัน `/gaxia-rbx-tools:setup` (หรือ `.\sync-plugin.ps1`) แล้ว reload plugin ใน Studio ถ้าติดตั้งตัวกลางไว้ ให้รันคำสั่งติดตั้งซ้ำเพื่อให้ได้รุ่นใหม่ ระหว่างที่ session บนเครื่องยังใช้เซิร์ฟเวอร์รุ่นเก่า ไอแลนด์จะบอกว่าเข้าถึงตัวกลางไม่ได้ จนกว่า session เหล่านั้นจะเปิดใหม่
 
 ### v8.6.0 — Gaxia Packages ชุดใหม่: package Round
 
