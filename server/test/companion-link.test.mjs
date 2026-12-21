@@ -990,3 +990,35 @@ test("settings: a rename that is blocked for a moment is tried again", (t) => {
   assert.throws(() => openSettings(file).set({ token: "u" }), /blocked/);
   assert.deepEqual(readdirSync(join(file, "..")), ["companion.json"]);
 });
+
+test("the limit counts cloud sessions: the channels of one count once, and it is ended whole", async (t) => {
+  const { cloud, children } = await linked(t, { maxSessions: 2 });
+  const a1 = await openChannel(cloud, "session-a-1", { identity: "session-a" });
+  const a2 = await openChannel(cloud, "session-a-2", { identity: "session-a" });
+  const b = await openChannel(cloud, "session-b-1", { identity: "session-b" });
+  await until(() => children.length === 3, "three children for two cloud sessions");
+  assert.deepEqual(children.map((c) => c.stopped), [false, false, false]);
+  // b is used last: a is the cloud session idle longest
+  for (const c of [a1, a2, b]) {
+    await sleep(5);
+    await c.ch.send(call(1));
+    await until(() => answered(c, 1), "an answer");
+  }
+  const c1 = await openChannel(cloud, "session-c-1", { identity: "session-c" });
+  await until(() => children.length === 4, "the child of the third cloud session");
+  assert.deepEqual(children.map((c) => c.stopped), [true, true, false, false]);
+  await until(() => a1.seen.closed && a2.seen.closed, "both channels of a closed on the cloud");
+
+  // Both cloud sessions busy: a fourth is refused, while another channel of a busy one is not.
+  for (const child of children) child.quiet = true;
+  await b.ch.send(call(2));
+  await c1.ch.send(call(2));
+  await until(() => children[2].got.at(-1)?.id === 2 && children[3].got.at(-1)?.id === 2, "two busy children");
+  const d = await openChannel(cloud, "session-d-1", { identity: "session-d" });
+  await d.ch.send({ jsonrpc: "2.0", id: 1, method: "initialize", params: {} });
+  await until(() => answered(d, 1), "the refusal");
+  assert.equal(answered(d, 1).error.data.code, "TOO_MANY_SESSIONS");
+  await openChannel(cloud, "session-c-2", { identity: "session-c" });
+  await until(() => children.length === 5, "a second channel of a busy cloud session");
+  assert.equal(children[4].identity, "session-c");
+});

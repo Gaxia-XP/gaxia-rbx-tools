@@ -81,7 +81,7 @@ export function createLink({
   fetch = globalThis.fetch,
   spawnChild = startChild,
   forgetSession = (identity) => forgetSessionId(cloudSessionId(identity)), // its broker session file
-  maxSessions = 6,
+  maxSessions = 6, // cloud sessions with children, however many channels (servers) each has
   idleMs = 30 * 60_000,
   onState = () => {},
   now = Date.now,
@@ -93,7 +93,7 @@ export function createLink({
   let lastTick = 0;
   let wakes = 0; // times the PC woke up
   const cuts = new Set(); // each ends one request or wait at once
-  const stopping = new Set(); // promises of children that are ending: processes still
+  const stopping = new Map(); // promise of a child that is ending -> its identity: processes still
   const stoppingIds = new Map(); // identity -> the promise of its child that is ending
   const ended = new Set(); // identities the cloud ended, forgotten once their child is gone
 
@@ -240,6 +240,19 @@ export function createLink({
   // ── sessions ──
 
   const wanting = () => [...sessions.values()].filter((s) => !s.refused); // a child, or waiting for room
+  const identities = (list) => new Set(list.map((s) => s.identity));
+
+  /** The channels of the cloud session idle longest, none of them waiting for an answer; null when none is idle. */
+  function idlest() {
+    let found = null;
+    for (const identity of identities(wanting())) {
+      const channels = wanting().filter((s) => s.identity === identity);
+      if (channels.some((s) => s.waiting.size > 0)) continue;
+      const usedAt = Math.max(...channels.map((s) => s.usedAt));
+      if (!found || usedAt < found.usedAt) found = { channels, usedAt };
+    }
+    return found?.channels ?? null;
+  }
 
   function drop(s) {
     sessions.delete(s.key);
@@ -250,7 +263,7 @@ export function createLink({
       forgetIfEnded(s.identity);
       fill();
     });
-    stopping.add(gone);
+    stopping.set(gone, s.identity);
     stoppingIds.set(s.identity, gone);
   }
 
@@ -269,13 +282,18 @@ export function createLink({
     }
   }
 
-  /** Start children for the sessions that wait for room, at most maxSessions processes in all. */
+  /**
+   * Start children for the channels that wait for room: those of at most maxSessions
+   * cloud sessions run or still end at once (a cloud session counts once, whatever its channels).
+   */
   function fill() {
     for (const s of wanting()) {
-      if (wanting().filter((other) => other.child).length + stopping.size >= maxSessions) return;
       // the loop runs over a snapshot: a session ended while an earlier one started gets no child
       // a child of the same cloud session still ending would hold its broker session
-      if (!s.child && sessions.get(s.key) === s && !stoppingIds.has(s.identity)) guard(s, () => begin(s));
+      if (s.child || sessions.get(s.key) !== s || stoppingIds.has(s.identity)) continue;
+      const running = new Set([...identities(wanting().filter((other) => other.child)), ...stopping.values()]);
+      if (!running.has(s.identity) && running.size >= maxSessions) continue;
+      guard(s, () => begin(s));
     }
   }
 
@@ -324,12 +342,14 @@ export function createLink({
     };
     ended.delete(s.identity); // opened again: alive
     if (name !== "roblox") s.refused = "SERVER_OFF";
-    else if (wanting().length >= maxSessions) {
-      const [idle] = wanting().filter((other) => other.waiting.size === 0).sort((a, b) => a.usedAt - b.usedAt);
+    else if (!identities(wanting()).has(s.identity) && identities(wanting()).size >= maxSessions) {
+      const idle = idlest();
       if (idle) {
         const before = boot;
-        end(idle);
-        if (boot !== before) return;
+        for (const other of idle) {
+          end(other);
+          if (boot !== before) return;
+        }
       } else s.refused = "TOO_MANY_SESSIONS";
     }
     if (s.refused && sessions.size - wanting().length >= MAX_REFUSED) return say(s, { closed: true });
@@ -505,7 +525,7 @@ export function createLink({
     /** Resolves when the children are gone. */
     async stop() {
       halt();
-      await Promise.all(stopping);
+      await Promise.all(stopping.keys());
     },
   };
 }

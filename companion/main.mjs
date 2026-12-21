@@ -2,7 +2,8 @@
  * companion/main.mjs
  * The companion program. One copy runs per Windows user: the first takes a named pipe,
  * and a copy that finds it taken logs one line and exits before it touches anything.
- * The one that runs keeps the local broker up (holdBroker), reports its state to the
+ * The one that runs keeps the local broker up (holdBroker) and, when given a port, the
+ * Blender bridge (holdBridge); it reports its state to the
  * broker every 2 s and takes the island's requests from the answer (pair, cancel,
  * unpair), and runs the link to the cloud while it is paired.
  *
@@ -17,6 +18,7 @@ import { tmpdir, userInfo } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { holdBroker, loadOrMintMachineToken } from "../server/lib/broker-client.mjs";
+import { holdBridge } from "../blender/lib/bridge.mjs";
 import { startChild } from "./child.mjs";
 import { createLink } from "./link.mjs";
 import { createPairing } from "./pairing.mjs";
@@ -53,12 +55,15 @@ const BROKER_SETTINGS = ["ROBLOX_MCP_REQUIRE_EXPLICIT_PAIR", "ROBLOX_MCP_ALLOW_T
 /**
  * What a child gets to find this broker: its port always, its token when one was given
  * to the companion (else both read the same token file), and the broker's settings that
- * are set. Never the device token.
+ * are set; the Blender bridge's port when one is held. Never the device token.
  */
-export function childBrokerEnv(brokerPort, env = process.env) {
+export function childBrokerEnv(brokerPort, env = process.env, bridgePort) {
   const explicitToken = (env.ROBLOX_MCP_TOKEN || "").trim();
   const passed = Object.fromEntries(BROKER_SETTINGS.filter((name) => env[name] !== undefined).map((name) => [name, env[name]]));
-  return { ROBLOX_MCP_PORT: String(brokerPort), ...(explicitToken && { ROBLOX_MCP_TOKEN: explicitToken }), ...passed };
+  return {
+    ROBLOX_MCP_PORT: String(brokerPort), ...(explicitToken && { ROBLOX_MCP_TOKEN: explicitToken }), ...passed,
+    ...(bridgePort !== undefined && { BLENDER_MCP_PORT: String(bridgePort) }),
+  };
 }
 
 /** A log function appending timestamped lines to `file`; it creates nothing. */
@@ -183,9 +188,11 @@ async function takePipe(pipe, pipeName) {
 /**
  * Runs the companion. Resolves { running: false, ... } when another copy holds `pipeName`;
  * `ended` resolves once a stop (a call, or "stop" on the pipe) is done. onStart() runs
- * once the pipe is taken, before anything else. `startChild` is for tests.
+ * once the pipe is taken, before anything else. The Blender bridge is held on
+ * `bridgePort` only when one is given, with `addonToken` guarding the add-on's routes.
+ * `startChild` is for tests.
  */
-export async function runCompanion({ settings, brokerPort, pipeName, fetch = globalThis.fetch, log: write, onStart = () => {}, startChild: start = startChild, idleMs }) {
+export async function runCompanion({ settings, brokerPort, bridgePort, addonToken = "", pipeName, fetch = globalThis.fetch, log: write, onStart = () => {}, startChild: start = startChild, idleMs }) {
   const log = (line) => {
     try { write(line); } catch {} // a full disk ends no program
   };
@@ -201,7 +208,8 @@ export async function runCompanion({ settings, brokerPort, pipeName, fetch = glo
 
   const machineToken = loadOrMintMachineToken();
   const broker = holdBroker({ port: brokerPort, authToken: machineToken, logRequests: false });
-  const brokerEnv = childBrokerEnv(brokerPort);
+  const bridge = bridgePort === undefined ? null : holdBridge({ port: bridgePort, addonToken, machineToken });
+  const brokerEnv = childBrokerEnv(brokerPort, process.env, bridgePort);
   const children = watchChildren(log, (options) => start({ ...options, env: { ...options.env, ...brokerEnv } }));
   let running = true;
   let link = null;
@@ -343,7 +351,7 @@ export async function runCompanion({ settings, brokerPort, pipeName, fetch = glo
 
   function status() {
     const { state, server } = current();
-    return { state, server, device: saved().device ?? null, version: VERSION, sessions: children.count(), holdingBroker: broker.holding, pid: process.pid };
+    return { state, server, device: saved().device ?? null, version: VERSION, sessions: children.count(), holdingBroker: broker.holding, holdingBridge: bridge?.holding ?? false, pid: process.pid };
   }
 
   function answer(line) {
@@ -384,7 +392,7 @@ export async function runCompanion({ settings, brokerPort, pipeName, fetch = glo
           socket.end();
           setTimeout(() => socket.destroy(), SOCKET_END_MS).unref();
         }
-        await Promise.allSettled([link?.stop(), broker.stop(), pipeClosed]);
+        await Promise.allSettled([link?.stop(), broker.stop(), bridge?.stop(), pipeClosed]);
         log("stopped");
       } finally {
         link = null;
@@ -400,10 +408,11 @@ export async function runCompanion({ settings, brokerPort, pipeName, fetch = glo
 }
 
 /** The program on `folder`: a copy that loses the pipe makes no folder and cuts no log. */
-export function runMain({ folder, pipeName, brokerPort }) {
+export function runMain({ folder, pipeName, brokerPort, bridgePort }) {
   const file = join(folder, "companion.log");
   return runCompanion({
     settings: openSettings(join(folder, "companion.json")), brokerPort, pipeName,
+    bridgePort, addonToken: (process.env.BLENDER_MCP_TOKEN || "").trim(),
     log: appendLog(file), onStart: () => openLog(file),
   });
 }
@@ -424,10 +433,14 @@ export function isEntry(script, moduleUrl) {
 }
 
 if (isEntry(process.argv[1], import.meta.url)) {
-  const port = Number(process.env.ROBLOX_MCP_PORT);
+  const portOf = (value, otherwise) => {
+    const port = Number(value);
+    return Number.isInteger(port) && port > 0 && port < 65536 ? port : otherwise;
+  };
   const companion = await runMain({
     folder: dirname(defaultFile()),
-    brokerPort: Number.isInteger(port) && port > 0 && port < 65536 ? port : 8765,
+    brokerPort: portOf(process.env.ROBLOX_MCP_PORT, 8765),
+    bridgePort: portOf(process.env.BLENDER_MCP_PORT, 8766),
     pipeName: defaultPipeName(),
   });
   if (companion.running) {

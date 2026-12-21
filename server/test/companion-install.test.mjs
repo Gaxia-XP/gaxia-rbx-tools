@@ -13,7 +13,7 @@ import net from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { exportedValue, install, installPlan, killCopy, parseRunValue, runEntry, startCopy, uninstall } from "../../companion/install.mjs";
+import { DEPENDENCY_ENTRIES, exportedValue, install, installPlan, killCopy, parseRunValue, runEntry, startCopy, uninstall } from "../../companion/install.mjs";
 import { askPipe, isEntry, VERSION } from "../../companion/main.mjs";
 import { startChild } from "../../companion/child.mjs";
 
@@ -603,4 +603,9 @@ test("uninstall waits for the old companion process to exit after its pipe close
   mkdirSync(join(home, ".gaxia-rbx-tools", VERSION), { recursive: true });
   await assert.rejects(uninstall({ home, entry: fakeEntry("v"), ask: stuck.ask, alive: () => true, ...fakeClock(), log: () => {}, unpair: async () => true }), /didn't stop/);
   assert.ok(existsSync(join(home, ".gaxia-rbx-tools", VERSION)));
+});
+
+test("install installs both servers' dependencies", () => {
+  assert.deepEqual(DEPENDENCY_ENTRIES, ["server/server.mjs", "blender/server.mjs"]);
+  for (const entry of DEPENDENCY_ENTRIES) assert.ok(existsSync(join(SOURCE, entry)), entry);
 });

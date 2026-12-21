@@ -286,10 +286,22 @@ export function createBlenderBridge({
   return { listen, submit, getStatus, close, httpServer };
 }
 
-/** The text of each sharing code, with the port filled in. */
-export function bridgeMessage(code, port) {
+/** The log line of a failed bind; EACCES on Windows is a reserved port, not a program. */
+function bindFailure(errno, host, port, brandPrefix) {
+  return errno === "EACCES"
+    ? `${brandPrefix} cannot bind ${host}:${port}: Windows reserves this port (EACCES), e.g. in a Hyper-V excluded port range (netsh interface ipv4 show excludedportrange protocol=tcp). Set BLENDER_MCP_PORT to another port for every session and the add-on.`
+    : `${brandPrefix} cannot bind ${host}:${port}: ${errno}`;
+}
+
+/**
+ * The text of each sharing code, with the port filled in. `errno` is the bind error
+ * that made the port "taken", when it was one (EACCES has its own text).
+ */
+export function bridgeMessage(code, port, errno) {
   const text = {
-    BRIDGE_TAKEN: `Port ${port} is used by another program, not a Gaxia Blender server. Close it, or set BLENDER_MCP_PORT for every session and the add-on.`,
+    BRIDGE_TAKEN: errno === "EACCES"
+      ? `Windows reserves port ${port} (EACCES), e.g. in a Hyper-V excluded port range, so no program can use it. Set BLENDER_MCP_PORT to a free port for every session and the add-on.`
+      : `Port ${port} is used by another program, not a Gaxia Blender server. Close it, or set BLENDER_MCP_PORT for every session and the add-on.`,
     BRIDGE_NOT_SHARED: `Another Blender server holds port ${port} and doesn't share it: an older Gaxia RBX Tools, or one without the machine token. Close the Claude session that started first, or update its plugin; this one takes the port over when it ends.`,
     BRIDGE_TOKEN_MISMATCH: `The Blender server on port ${port} has another machine token. Give every session the same ROBLOX_MCP_TOKEN, or none.`,
     OUTCOME_UNKNOWN: `The Blender server that held port ${port} ended during this command. It may have run: blender_scene list before trying again.`,
@@ -351,9 +363,12 @@ export function shareBlenderBridge({
   jitterMs = [200, 700],
   settleMs = 5_000,
   probeTimeoutMs = 2_000,
+  forwardGraceMs = 10_000, // a forward's own time limit is its command's plus this
   watchPort = true,
 } = {}) {
   let role = "starting";
+  let bindErrno = null; // the bind error that made the port "taken", when one did
+  const loggedBindErrors = new Set(); // each logged once, not at every retry
   let holderKind; // the holder's kind ("session" | "companion") while forwarding
   let bridge = null; // our own createBlenderBridge while holder
   let electing = null;
@@ -372,8 +387,9 @@ export function shareBlenderBridge({
 
   const jitter = () => jitterMs[0] + Math.random() * Math.max(0, jitterMs[1] - jitterMs[0]);
 
-  function setRole(r) {
+  function setRole(r, errno = null) {
     role = r;
+    bindErrno = errno;
     if (r !== "starting") for (const w of roleWaiters) w();
   }
 
@@ -444,7 +460,14 @@ export function shareBlenderBridge({
         const b = await tryBind();
         if (b.won) { holderKind = undefined; setRole("holder"); return; }
         if (closed) return;
-        if (b.errno !== "EADDRINUSE") { console.error(`${brandPrefix} cannot bind ${host}:${port}: ${b.errno}`); setRole("taken"); break; }
+        if (b.errno !== "EADDRINUSE") {
+          if (!loggedBindErrors.has(b.errno)) {
+            loggedBindErrors.add(b.errno);
+            console.error(bindFailure(b.errno, host, port, brandPrefix));
+          }
+          setRole("taken", b.errno);
+          break;
+        }
       }
       const p = await probe();
       if (closed) return;
@@ -471,12 +494,15 @@ export function shareBlenderBridge({
       port, host, method: "POST", path: "/bridge/forward",
       headers: { "x-mcp-token": machineToken },
       body: JSON.stringify({ type, payload, timeout_ms: timeoutMs }),
-      timeoutMs: timeoutMs + 10_000,
+      timeoutMs: timeoutMs + forwardGraceMs,
       track: forwards,
     });
     if (r.error) {
       if (!r.sent) return { refused: true };
-      if (r.error.code === "TIMEOUT") return { result: { error: `timeout after ${timeoutMs}ms — the Blender server on port ${port} didn't answer.` } };
+      if (r.error.code === "TIMEOUT") {
+        const s = Number(((timeoutMs + forwardGraceMs) / 1000).toFixed(1));
+        return { result: { error: `The Blender server on port ${port} didn't answer within ${s} s. It may have run: blender_scene list before trying again.`, code: "OUTCOME_UNKNOWN" } };
+      }
       if (!closed && role === "forwarder") { setRole("starting"); clearTimeout(timer); timer = setTimeout(reelect, jitter()); }
       return { result: bridgeMessage("OUTCOME_UNKNOWN", port) };
     }
@@ -492,7 +518,7 @@ export function shareBlenderBridge({
       await waitForRole(settleMs);
       if (closed) return { ...OUTCOME_UNKNOWN };
       if (role === "holder") return bridge.submit(type, payload, timeoutMs);
-      if (role === "taken") return bridgeMessage("BRIDGE_TAKEN", port);
+      if (role === "taken") return bridgeMessage("BRIDGE_TAKEN", port, bindErrno);
       if (role === "not_shared") return bridgeMessage("BRIDGE_NOT_SHARED", port);
       if (role === "starting") break;
       const out = await forwardOnce(type, payload, timeoutMs);
@@ -516,7 +542,7 @@ export function shareBlenderBridge({
       }
       return { ...idle, bridge: { role, holder: holderKind } };
     }
-    return { ...idle, bridge: { role } };
+    return { ...idle, bridge: { role, ...(bindErrno && { errno: bindErrno }) } };
   }
 
   async function close() {
@@ -537,5 +563,59 @@ export function shareBlenderBridge({
     status,
     get role() { return role; },
     close,
+  };
+}
+
+/**
+ * The companion's hold on the bridge port (holder "companion"). While another
+ * holds it, the port is bound 50 ms after that one closes (a bare connection
+ * to it tells), and every retryMs; it never forwards. stop() frees the port.
+ */
+export function holdBridge({ port, host = "127.0.0.1", addonToken = "", machineToken, retryMs = 5_000, brandPrefix = "[blender-mcp]" } = {}) {
+  let held = null, timer = null, stopped = false, binding = null, stopping = null, watch = null;
+  const logged = new Set(["EADDRINUSE"]);
+  const retry = () => {
+    clearTimeout(timer);
+    watch?.destroy();
+    watch = null;
+    if (!stopped) binding = bind();
+  };
+  const bind = async () => {
+    const b = createBlenderBridge({ port, host, addonToken, machineToken, holder: "companion", brandPrefix });
+    const r = await b.listen();
+    if (r.won && !stopped) { held = b; return; }
+    await b.close();
+    if (stopped) return;
+    if (!logged.has(r.errno)) {
+      logged.add(r.errno);
+      console.error(bindFailure(r.errno, host, port, brandPrefix));
+    }
+    timer = setTimeout(retry, retryMs);
+    if (r.errno === "EADDRINUSE") {
+      const socket = net.connect({ port, host });
+      let connected = false; // one that never connected waits for the timer: no tight loop
+      socket.on("connect", () => { connected = true; });
+      socket.on("error", () => {});
+      socket.on("close", () => { if (watch === socket && connected) setTimeout(() => { if (watch === socket) retry(); }, 50); });
+      watch = socket;
+    }
+  };
+  binding = bind();
+  return {
+    get holding() { return held !== null; },
+    stop() {
+      stopping ??= (async () => {
+        stopped = true;
+        clearTimeout(timer);
+        watch?.destroy();
+        watch = null;
+        await binding;
+        if (!held) return;
+        const b = held;
+        held = null;
+        await b.close();
+      })();
+      return stopping;
+    },
   };
 }

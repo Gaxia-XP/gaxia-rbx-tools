@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
 import net from "node:net";
-import { shareBlenderBridge, createBlenderBridge } from "../../blender/lib/bridge.mjs";
+import { shareBlenderBridge, createBlenderBridge, holdBridge } from "../../blender/lib/bridge.mjs";
 import { freePort } from "./free-port.mjs";
 
 const delay = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -325,5 +325,74 @@ test("/submit and /bridge/forward refuse browser requests", async () => {
     assert.deepEqual(JSON.parse((await ok).body), { done: true });
   } finally {
     await bridge.close();
+  }
+});
+
+test("a holder silent past the forwarder's own time limit: OUTCOME_UNKNOWN, may have run", async () => {
+  const port = await freePort();
+  // A sharing holder that takes the command and never answers it.
+  const silent = await plainServer(port, (req, res) => {
+    if (req.url === "/health") {
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end('{"ok":true,"role":"blender-bridge","proto":1,"holder":"session","features":["forward"]}');
+    }
+  });
+  const b = share(port, { forwardGraceMs: 100 });
+  try {
+    await until(() => b.role === "forwarder");
+    const r = await b.submit("blender_scene", { action: "list" }, 100);
+    assert.equal(r.code, "OUTCOME_UNKNOWN");
+    assert.match(r.error, new RegExp(`port ${port}`));
+    assert.match(r.error, /may have run: blender_scene list before trying again/);
+  } finally {
+    await closeAll(b);
+    await stopPlain(silent);
+  }
+});
+
+test("a bind error other than EADDRINUSE is logged once; EACCES says Windows reserves the port", async (t) => {
+  const port = await freePort();
+  const lines = [];
+  t.mock.method(console, "error", (line) => lines.push(String(line)));
+  // Every listen fails as on a port in a Windows excluded range.
+  t.mock.method(http.Server.prototype, "listen", function () {
+    process.nextTick(() => this.emit("error", Object.assign(new Error("listen EACCES"), { code: "EACCES" })));
+    return this;
+  });
+  const b = share(port, { retryMs: 30 });
+  try {
+    await until(() => b.role === "taken");
+    await delay(300); // several retries
+    const bindLines = lines.filter((l) => l.includes("cannot bind"));
+    assert.equal(bindLines.length, 1, JSON.stringify(lines));
+    assert.match(bindLines[0], /Windows reserves/);
+    const r = await b.submit("blender_scene", {}, 5000);
+    assert.equal(r.code, "BRIDGE_TAKEN");
+    assert.match(r.error, new RegExp(`Windows reserves port ${port}`));
+    assert.doesNotMatch(r.error, /another program/);
+    assert.equal((await b.status()).bridge.errno, "EACCES");
+  } finally {
+    await closeAll(b);
+  }
+});
+
+test("holdBridge: an EACCES bind is logged once and retried", async (t) => {
+  const port = await freePort();
+  const lines = [];
+  t.mock.method(console, "error", (line) => lines.push(String(line)));
+  const listen = t.mock.method(http.Server.prototype, "listen", function () {
+    process.nextTick(() => this.emit("error", Object.assign(new Error("listen EACCES"), { code: "EACCES" })));
+    return this;
+  });
+  const h = holdBridge({ port, machineToken: "m", retryMs: 30 });
+  try {
+    await delay(300);
+    assert.equal(h.holding, false);
+    assert.ok(listen.mock.callCount() >= 3, `${listen.mock.callCount()} binds`);
+    const bindLines = lines.filter((l) => l.includes("cannot bind"));
+    assert.equal(bindLines.length, 1, JSON.stringify(lines));
+    assert.match(bindLines[0], /Windows reserves/);
+  } finally {
+    await h.stop();
   }
 });

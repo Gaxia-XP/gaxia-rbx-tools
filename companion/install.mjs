@@ -126,10 +126,15 @@ async function stopRunning({ ask, now, sleep, alive = processAlive }) {
   return true;
 }
 
-/** `node launch.mjs server/server.mjs --install-only` in the new copy. */
+/** The servers whose dependencies an install puts in: children run them without launch.mjs. */
+export const DEPENDENCY_ENTRIES = ["server/server.mjs", "blender/server.mjs"];
+
+/** `node launch.mjs <entry> --install-only` in the new copy, for each entry; stops at the first that fails. */
 function installDependencies(target, node) {
-  const r = spawnSync(node, [join(target, "launch.mjs"), "server/server.mjs", "--install-only"], { stdio: "inherit", windowsHide: true });
-  if (r.status !== 0) throw new Error(`Installing the server's dependencies failed (exit ${r.status ?? r.error?.message}).`);
+  for (const entry of DEPENDENCY_ENTRIES) {
+    const r = spawnSync(node, [join(target, "launch.mjs"), entry, "--install-only"], { stdio: "inherit", windowsHide: true });
+    if (r.status !== 0) throw new Error(`Installing ${entry}'s dependencies failed (exit ${r.status ?? r.error?.message}).`);
+  }
 }
 
 /**

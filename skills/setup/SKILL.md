@@ -76,7 +76,8 @@ remove the old add-on in Blender's preferences and install it again).
 
 Only if the user wants a cloud session (claude.ai, Claude Code on the web) to drive
 Studio on this PC while no Claude session runs here. The companion starts at sign-in,
-keeps the local broker up and runs the local server for each cloud session.
+keeps the local broker and the Blender bridge up, and runs the local server for each
+cloud session.
 
 Never run the install yourself: programs started by the Claude desktop app see a private
 copy of `%LOCALAPPDATA%` and of part of `HKCU`, so what it installs from here may never

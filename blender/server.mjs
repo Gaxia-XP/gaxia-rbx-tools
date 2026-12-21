@@ -45,7 +45,7 @@ async function status() {
     addonConnected: s.pluginConnected, ready: s.ready, msSinceLastPoll: s.msSinceLastPoll,
     queued: s.queued, inFlight: s.inFlight, serverVersion: SERVER_VERSION, bridge: s.bridge,
   };
-  if (s.bridge.role === "taken") out.hint = bridgeMessage("BRIDGE_TAKEN", HTTP_PORT).error;
+  if (s.bridge.role === "taken") out.hint = bridgeMessage("BRIDGE_TAKEN", HTTP_PORT, s.bridge.errno).error;
   if (s.bridge.role === "not_shared") out.hint = bridgeMessage("BRIDGE_NOT_SHARED", HTTP_PORT).error;
   if (s.pluginConnected && s.ready) {
     const info = await submit("__info", {}, 8_000);
