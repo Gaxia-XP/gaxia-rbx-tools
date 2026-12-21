@@ -1,6 +1,12 @@
-# Gaxia RBX Tools (v8.5.0)
+# Gaxia RBX Tools (v8.6.0)
 
 🇬🇧 [English README](README.md)
+
+### v8.6.0 — Gaxia Packages ชุดใหม่: package Round
+
+- **Gaxia Packages `1.0.0+7cde707`:** เพิ่ม package `Round` (`GaxiaServer.Round` และ `Gaxia.Round`) สำหรับเกมที่เล่นเป็นรอบหรือเป็น wave: แต่ละรอบมีช่วงต่อกันพร้อมเวลา, วนนับ wave ได้, เซิร์ฟเวอร์เดียวรันได้หลายรอบพร้อมกันโดยแต่ละรอบมีนาฬิกาของตัวเอง และ client อ่านสถานะกับเวลาที่เหลือได้ พร้อม playbook ใหม่ `waves-per-plot` (เวฟแยกตาม plot ของผู้เล่น) และ `rounds-and-teams` ที่เขียนใหม่ให้ใช้ Round; ลบ anti-cheat detector `RemoteRate` ที่ไม่ได้ใช้ออก เพราะ `Net` จำกัดความถี่ของ remote ทุกตัวอยู่แล้ว (#210)
+
+place ที่ติดตั้ง Gaxia ชุดเก่าจะแจ้ง `GAXIA_PRESENT`: ใช้ `script install_gaxia` กับ `force: true` เมื่อเจ้าของเกมยอม (ไฟล์ที่เคยแก้ในโฟลเดอร์ Gaxia จะหาย) เซิร์ฟเวอร์และ client ต้องใช้ Gaxia ชุดเดียวกัน จึงต้อง publish ทุก place ที่ teleport หากันพร้อมกัน หลังอัปเดตให้รัน `/gaxia-rbx-tools:setup` (หรือ `.\sync-plugin.ps1`) แล้ว reload plugin ใน Studio
 
 ### v8.5.0 — Gaxia Packages ชุดใหม่ และชุดสร้างสัตว์ Soft Facet
 
