@@ -19,7 +19,7 @@ import { freePort } from "./free-port.mjs";
 
 const SANDBOX = mkdtempSync(join(tmpdir(), "companion-e2e-"));
 const savedEnv = {};
-for (const name of ["LOCALAPPDATA", "ROBLOX_MCP_TOKEN", "CLAUDE_CODE_SESSION_ID", "CLAUDE_CONFIG_DIR", "ROBLOX_MCP_TARGET", "ROBLOX_MCP_SESSION_NAME", "ROBLOX_MCP_SESSION_KIND"]) {
+for (const name of ["LOCALAPPDATA", "ROBLOX_MCP_TOKEN", "CLAUDE_CODE_SESSION_ID", "CLAUDE_CONFIG_DIR", "ROBLOX_MCP_TARGET", "ROBLOX_MCP_SESSION_NAME", "ROBLOX_MCP_SESSION_KIND", "ROBLOX_MCP_ALLOW_TOKENLESS"]) {
   savedEnv[name] = process.env[name];
   delete process.env[name];
 }

@@ -210,7 +210,7 @@ test("pairs from the island, connects, keeps the token out of reports, log and p
   assert.equal(device, "Home PC");
 
   const status = JSON.parse(await ask(pipeName, "status"));
-  assert.deepEqual(status, { state: "connected", server: cloud.base, device: "Home PC", version: VERSION, sessions: 0, holdingBroker: false });
+  assert.deepEqual(status, { state: "connected", server: cloud.base, device: "Home PC", version: VERSION, sessions: 0, holdingBroker: false, pid: process.pid });
 
   for (const text of [...reports, ...logs, JSON.stringify(status)]) assert.ok(!text.includes(token), `the token leaked: ${text}`);
   for (const line of logs) assert.ok(!line.includes(pairing.code), `the code is in the log: ${line}`);

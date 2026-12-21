@@ -105,11 +105,21 @@ async function readStatus(ask) {
   try { return JSON.parse(line); } catch { return null; }
 }
 
-/** Stops the running copy, if one answers, and waits until it is gone. */
-async function stopRunning({ ask, now, sleep }) {
+/** Whether a process with this pid runs (EPERM: one of another user does). */
+function processAlive(pid) {
+  try { process.kill(pid, 0); return true; } catch (e) { return e.code === "EPERM"; }
+}
+
+/**
+ * Stops the running copy, if one answers, and waits until it is gone: its pipe closes
+ * first, and its process (the pid its status gives) exits after its children and broker.
+ */
+async function stopRunning({ ask, now, sleep, alive = processAlive }) {
+  const pid = (await readStatus(ask))?.pid;
   if ((await ask("stop")) === null) return false;
   const deadline = now() + STOP_WAIT_MS;
-  while ((await ask("status")) !== null) {
+  const stopped = async () => (await ask("status")) === null && !(Number.isSafeInteger(pid) && pid > 0 && alive(pid));
+  while (!(await stopped())) {
     if (now() >= deadline) throw new Error(`The running companion didn't stop within ${STOP_WAIT_MS / 1000} s.`);
     await sleep(POLL_MS);
   }
@@ -171,6 +181,7 @@ const defaults = (options) => ({
   rm: (path) => rmSync(path, { recursive: true, force: true, maxRetries: RENAME_TRIES, retryDelay: RENAME_WAIT_MS }),
   now: Date.now,
   sleep: sleeper,
+  alive: processAlive,
   log: (line) => console.log(line),
   ...options,
 });
@@ -184,7 +195,7 @@ const defaults = (options) => ({
  * what runs now.
  */
 export async function install(options = {}) {
-  const { source, home, node, version, entry, ask, install: installDeps, start, kill, rename, rm, now, sleep, log } = defaults(options);
+  const { source, home, node, version, entry, ask, install: installDeps, start, kill, rename, rm, now, sleep, log, alive } = defaults(options);
   const root = join(home, INSTALL_DIR);
   if (inside(source, root)) {
     throw new Error(`Run install from the plugin's folder, not from an installed copy (${source}). Nothing changed.`);
@@ -263,7 +274,7 @@ export async function install(options = {}) {
     try { rm(failed); } catch {} // a leftover of a failed install; the end of this one tries again
     for (const path of plan.copy) cpSync(join(source, path), join(staging, path), { recursive: true, force: true });
     installDeps(staging, node);
-    if (await stopRunning({ ask, now, sleep })) log("stopped the running companion");
+    if (await stopRunning({ ask, now, sleep, alive })) log("stopped the running companion");
   } catch (e) {
     try { rm(staging); } catch {}
     const still = wasRunning && (await readStatus(ask)) !== null ? " The companion that ran before still runs." : "";
@@ -366,8 +377,8 @@ export async function install(options = {}) {
 
 /** Stops the running copy, unpairs this PC, removes the sign-in entry and the folders. */
 export async function uninstall(options = {}) {
-  const { home, entry, ask, rm, now, sleep, log, unpair = () => createPairing({ settings: openSettings() }).unpair() } = defaults(options);
-  if (await stopRunning({ ask, now, sleep })) log("stopped the running companion");
+  const { home, entry, ask, rm, now, sleep, log, alive, unpair = () => createPairing({ settings: openSettings() }).unpair() } = defaults(options);
+  if (await stopRunning({ ask, now, sleep, alive })) log("stopped the running companion");
   try {
     log((await unpair()) ? "unpaired" : "unpaired here, but the cloud didn't confirm: unpair this PC on the website too");
   } catch (e) {

@@ -629,6 +629,29 @@ export function createBrokerCore({
   // A cloud front end says so while its replay after a broker restart is not finished.
   const autoJoin = (req) => ({ autoJoin: req.headers["x-replay-pending"] !== "1" });
 
+  // What a cloud session's `studio list` shows: the PC's other sessions by tag and kind,
+  // a local one as "Local session", with no folder or process (labels default to the
+  // local conversation's title, and the cloud sees Studio, not the PC).
+  function cloudView(snap, sid) {
+    const byTag = new Map(snap.sessions.map((s) => [s.tag, s]));
+    const shown = (s) => s?.sessionId === sid || s?.kind === "cloud";
+    const relabel = (w) => (w && !shown(byTag.get(w.tag)) ? { ...w, label: "Local session" } : w);
+    return {
+      ...snap,
+      studios: snap.studios.map((st) => ({
+        ...st,
+        owner: relabel(st.owner),
+        members: st.members.map(relabel),
+        leases: st.leases.map((l) => ({ ...l, held_by: relabel(l.held_by) })),
+      })),
+      sessions: snap.sessions.map((s) => {
+        if (s.sessionId === sid) return s;
+        const { pid, cwd, ...rest } = s;
+        return shown(s) ? rest : { ...rest, label: "Local session" };
+      }),
+    };
+  }
+
   function handleSessionPlane(req, res, url, p) {
     const t = now();
 
@@ -818,8 +841,8 @@ export function createBrokerCore({
     if (req.method === "GET" && p === "/session/list") {
       const sid = (req.headers["x-session-id"] || "").toString();
       if (!sessionTokenOk(req, sid)) { sendJson(res, 401, { error: "unauthorized" }); return true; }
-      const snap = registry.snapshot(t);
       const you = registry.getSession(sid);
+      const snap = you?.kind === "cloud" ? cloudView(registry.snapshot(t), sid) : registry.snapshot(t);
       sendJson(res, 200, {
         studios: snap.studios, sessions: snap.sessions, pairs: snap.pairs,
         you: { session_id: sid, paired_studio_id: you?.pairedStudioId || null, joined_studio_id: you?.joinedStudioId || null, label: you?.label, tag: you?.tag },

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { captureViewport, diffViewport, captureUnsupported, rgbaDiff } from "../lib/viewport-capture.mjs";
+import { burstGifSaver, captureViewport, diffViewport, captureUnsupported, rgbaDiff } from "../lib/viewport-capture.mjs";
 
 const sendOf = (answer) => {
   const calls = [];
@@ -58,4 +58,11 @@ test("diff refuses frames of different sizes", async () => {
   const r = await diffViewport(sendOf(() => ({ ok: true, frames: [f(2), f(3)] })).send, {});
   assert.equal(r.isError, true);
   assert.match(r.content[0].text, /differ in size/);
+});
+
+test("a cloud session's burst GIF isn't saved on the PC (the cloud keeps its own copy); a local session's is", () => {
+  const save = () => ({ file: "x.gif" });
+  assert.equal(burstGifSaver(save, { ROBLOX_MCP_SESSION_KIND: "cloud" }), undefined);
+  assert.equal(burstGifSaver(save, {}), save);
+  assert.equal(burstGifSaver(save, { ROBLOX_MCP_SESSION_KIND: "other" }), save);
 });

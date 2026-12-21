@@ -541,3 +541,25 @@ test("main.mjs and install.mjs start on isEntry", () => {
     assert.match(source, /^if \(isEntry\(process\.argv\[1\], import\.meta\.url\)\) \{$/m, file);
   }
 });
+
+test("uninstall waits for the old companion process to exit after its pipe closes, not just for the pipe", async (t) => {
+  const home = tempDir(t);
+  mkdirSync(join(home, ".gaxia-rbx-tools", VERSION), { recursive: true });
+  const pipe = fakePipe({ running: { state: "paired", version: VERSION, pid: 4321 } });
+  const order = [];
+  let checks = 0;
+  const alive = (pid) => {
+    assert.equal(pid, 4321);
+    const still = ++checks < 4;
+    order.push(`alive:${still}`);
+    return still;
+  };
+  const rm = (path) => { order.push("rm"); rmSync(path, { recursive: true, force: true }); };
+  await uninstall({ home, entry: fakeEntry("v"), ask: pipe.ask, alive, rm, ...fakeClock(), log: () => {}, unpair: async () => true });
+  assert.deepEqual(order, ["alive:true", "alive:true", "alive:true", "alive:false", "rm"]);
+  // a process that never exits: the stop fails after the wait, nothing removed
+  const stuck = fakePipe({ running: { state: "paired", version: VERSION, pid: 4321 } });
+  mkdirSync(join(home, ".gaxia-rbx-tools", VERSION), { recursive: true });
+  await assert.rejects(uninstall({ home, entry: fakeEntry("v"), ask: stuck.ask, alive: () => true, ...fakeClock(), log: () => {}, unpair: async () => true }), /didn't stop/);
+  assert.ok(existsSync(join(home, ".gaxia-rbx-tools", VERSION)));
+});

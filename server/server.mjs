@@ -45,7 +45,7 @@ import { runAssetInsert, runAssetScan } from "./lib/asset-vet.mjs";
 import { labelUntrusted } from "./lib/lures.mjs";
 import { runKitAudit } from "./lib/kit-audit.mjs";
 import { runScriptLint } from "./lib/luau-lint.mjs";
-import { captureViewport, diffViewport } from "./lib/viewport-capture.mjs";
+import { burstGifSaver, captureViewport, diffViewport } from "./lib/viewport-capture.mjs";
 import { runScriptTypecheck } from "./lib/luau-typecheck.mjs";
 import { runGaxiaInstall } from "./lib/gaxia.mjs";
 import { runSync, runSyncPull, runSyncRelease, runSyncStatus } from "./lib/studio-sync.mjs";
@@ -301,7 +301,7 @@ async function pluginCapture(kind, a, studioTarget) {
   const pin = await pinnedSubmitter(studioTarget);
   if (pin.error) return { unsupported: true, error: pin.error.error || "no Studio to capture" };
   const send = async (command, payload, timeoutMs) => withHints(await pin.submit(command, payload, timeoutMs));
-  return kind === "diff" ? diffViewport(send, a) : captureViewport(send, a, { saveGif: saveBurstGif });
+  return kind === "diff" ? diffViewport(send, a) : captureViewport(send, a, { saveGif: burstGifSaver(saveBurstGif) });
 }
 
 // A burst's GIF goes to a file the person can open or share.

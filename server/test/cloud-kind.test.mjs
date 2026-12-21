@@ -328,6 +328,33 @@ test("ROBLOX_MCP_SESSION_KIND=cloud registers a cloud session; any other value a
   }
 });
 
+test("studio list from a cloud session shows other sessions by tag and a neutral label, with no cwd or pid", async () => {
+  const port = await freePort();
+  const broker = await plainBroker(port);
+  const reg = broker.registry;
+  try {
+    reg.upsertSession({ sessionId: L, kind: "roblox", label: "secret project title", pid: 4242, cwd: "C:\\Users\\me\\work\\other" });
+    reg.upsertStudio({ studioId: S1, label: "Game", connId: 1 });
+    reg.attach(L, S1);
+    reg.upsertSession({ sessionId: C, kind: "cloud", label: "Cloud - Claude", pid: 99, cwd: "C:\\companion" });
+    const list = (sid) => get(port, "/session/list", { headers: { "x-session-id": sid, "x-session-token": reg.mintSessionToken(sid, sid === C ? 99 : 4242) } });
+    const seen = await list(C);
+    const text = JSON.stringify(seen);
+    for (const leak of ["secret project title", "work", "4242"]) assert.ok(!text.includes(leak), `${leak} shown to a cloud session: ${text}`);
+    const other = seen.sessions.find((s) => s.tag === reg.getSession(L).tag);
+    assert.equal(other.label, "Local session");
+    assert.equal(other.live, true);
+    assert.equal("cwd" in other || "pid" in other, false);
+    assert.equal(seen.studios[0].owner.label, "Local session");
+    const own = seen.sessions.find((s) => s.sessionId === C);
+    assert.equal(own.label, "Cloud - Claude");
+    // a local session still sees everything
+    const local = await list(L);
+    assert.equal(local.sessions.find((s) => s.sessionId === L).cwd, "C:\\Users\\me\\work\\other");
+    assert.equal(local.studios[0].owner.label, "secret project title");
+  } finally { await broker.close(); }
+});
+
 test("holdBroker takes the port over", async () => {
   const port = await freePort();
   const first = await plainBroker(port);

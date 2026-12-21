@@ -343,7 +343,7 @@ export async function runCompanion({ settings, brokerPort, pipeName, fetch = glo
 
   function status() {
     const { state, server } = current();
-    return { state, server, device: saved().device ?? null, version: VERSION, sessions: children.count(), holdingBroker: broker.holding };
+    return { state, server, device: saved().device ?? null, version: VERSION, sessions: children.count(), holdingBroker: broker.holding, pid: process.pid };
   }
 
   function answer(line) {

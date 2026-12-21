@@ -125,6 +125,14 @@ export async function diffViewport(send, a = {}) {
 }
 
 /**
+ * The saveGif a session uses: none for a cloud session's child (the cloud keeps its own
+ * copy, and a remote caller mustn't fill the PC's temp folder), else `saveGif`.
+ */
+export function burstGifSaver(saveGif, env = process.env) {
+  return env.ROBLOX_MCP_SESSION_KIND === "cloud" ? undefined : saveGif;
+}
+
+/**
  * view screenshot with frames 2-16: a burst from the plugin, returned as one
  * contact sheet (every frame, labelled with its time) for the agent, and an
  * animated GIF for the person. `opts.saveGif(buffer)` may store the GIF and
