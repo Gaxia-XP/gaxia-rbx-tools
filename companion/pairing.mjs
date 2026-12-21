@@ -28,6 +28,14 @@ function cloudOrigin(text) {
   return url.origin;
 }
 
+/** The page to approve the code on, only ever on the chosen cloud. */
+function pairUrl(origin, { pair_url, code }) {
+  try {
+    if (new URL(pair_url).origin === origin) return pair_url;
+  } catch {}
+  return `${origin}/pair?code=${encodeURIComponent(code)}`;
+}
+
 async function askCloud(fetch, url, init) {
   const res = await fetch(url, { ...init, redirect: "error", signal: AbortSignal.timeout(ANSWER_MS) });
   const answer = await res.json().catch(() => null);
@@ -78,7 +86,9 @@ export function createPairing({ settings, fetch = globalThis.fetch, onPaired = (
   return {
     async start(server) {
       const attempt = ++tries;
-      if (pending) settle();
+      if (pending) clearTimeout(pending.timer); // replaced without a word: a new code follows, or a message
+      pending = null;
+      message = null;
       const origin = cloudOrigin(server);
       if (!origin) return settle(MESSAGES.badServer);
       let answer = null;
@@ -93,7 +103,7 @@ export function createPairing({ settings, fetch = globalThis.fetch, onPaired = (
       if (typeof answer?.code !== "string" || typeof answer.token !== "string") return settle(MESSAGES.noAnswer);
       const lasts = Number.isFinite(answer.expires_in) ? Math.min(CODE_MS, answer.expires_in * 1000) : CODE_MS;
       pending = {
-        server: origin, token: answer.token, code: answer.code, pair_url: String(answer.pair_url ?? ""),
+        server: origin, token: answer.token, code: answer.code, pair_url: pairUrl(origin, answer),
         expires_at: now() + lasts, timer: setTimeout(() => check(attempt), POLL_MS),
       };
       message = null;
@@ -105,7 +115,10 @@ export function createPairing({ settings, fetch = globalThis.fetch, onPaired = (
       if (pending || message) settle();
     },
 
-    /** Forgets the token here, then has the cloud revoke it. Resolves whether the cloud did. */
+    /**
+     * Forgets the token here, then has the cloud revoke it. Resolves whether the cloud did;
+     * rejects, with the token still saved, when the settings can't be read or written.
+     */
     async unpair() {
       tries++;
       if (pending) clearTimeout(pending.timer);

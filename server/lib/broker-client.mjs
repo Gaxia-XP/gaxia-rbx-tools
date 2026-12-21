@@ -950,7 +950,7 @@ function makeRemoteClient({ port, host, authToken, sessionId, brokerId, httpServ
  * ourselves so EADDRINUSE is recoverable. Resolves { won, httpServer, core,
  * brokerId } or { won:false, errno }.
  */
-function tryListenBroker({ port, host, authToken, brandPrefix }) {
+function tryListenBroker({ port, host, authToken, brandPrefix, logRequests = true }) {
   return new Promise((resolve) => {
     // C6: the broker is the consumer that supplies requireExplicitPair from env.
     const requireExplicitPair = process.env.ROBLOX_MCP_REQUIRE_EXPLICIT_PAIR === "1";
@@ -959,7 +959,7 @@ function tryListenBroker({ port, host, authToken, brandPrefix }) {
       return Number.isInteger(v) && v >= 0 ? v : 90_000;
     })();
     const registry = createRegistry({ now: Date.now, thresholds: thresholdsFromEnv(), requireExplicitPair });
-    const core = createBrokerCore({ registry, now: Date.now, authToken, brandPrefix, idleReapMs });
+    const core = createBrokerCore({ registry, now: Date.now, authToken, brandPrefix, idleReapMs, logRequests });
     const { httpServer } = core;
     const onError = (err) => {
       httpServer.removeListener("listening", onListen);
@@ -986,13 +986,14 @@ function tryListenBroker({ port, host, authToken, brandPrefix }) {
  * while another process has the port, try again every retryMs. stop() cuts the
  * open connections, so the port is free once it resolves. Any other bind error is
  * logged, once per code; one that retrying can't fix (a bad port) isn't retried.
+ * logRequests: false keeps the broker from logging a line per request.
  */
-export function holdBroker({ port, host = "127.0.0.1", authToken = "", brandPrefix = "[gaxia-rbx-tools]", retryMs = 5_000 } = {}) {
+export function holdBroker({ port, host = "127.0.0.1", authToken = "", brandPrefix = "[gaxia-rbx-tools]", retryMs = 5_000, logRequests = true } = {}) {
   if (!authToken) authToken = loadOrMintMachineToken(); // the same token as ensureBroker
   let held = null, timer = null, stopped = false, binding = null, stopping = null;
   const logged = new Set(["EADDRINUSE"]);
   const bind = async () => {
-    const b = await tryListenBroker({ port, host, authToken, brandPrefix }).catch((err) => ({ won: false, errno: err.code || err.message, invalid: true }));
+    const b = await tryListenBroker({ port, host, authToken, brandPrefix, logRequests }).catch((err) => ({ won: false, errno: err.code || err.message, invalid: true }));
     if (b.won) { held = b; return; }
     if (!logged.has(b.errno)) {
       logged.add(b.errno);

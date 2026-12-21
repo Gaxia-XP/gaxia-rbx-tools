@@ -68,6 +68,7 @@ export function createBrokerCore({
   queueGraceMs = QUEUE_GRACE_MS,
   lateResultMs = LATE_RESULT_MS,
   sweepMs = SWEEP_MS,
+  logRequests = true, // a line per request (not /health); the companion's broker keeps quiet
 } = {}) {
   if (!registry) throw new TypeError("createBrokerCore requires a registry");
   const brokerId = randomUUID();
@@ -974,7 +975,7 @@ export function createBrokerCore({
       return sendJson(res, 403, { error: "forbidden host" });
     }
 
-    if (p !== "/health") logLine(req);
+    if (logRequests && p !== "/health") logLine(req);
 
     if (authToken && brokerTokenGuarded(p) && req.headers["x-mcp-token"] !== authToken) {
       return sendJson(res, 401, { error: "unauthorized" });

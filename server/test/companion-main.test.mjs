@@ -4,8 +4,9 @@
 // on free ports, a pipe name and a temporary folder per test; never 8765/8766.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import net from "node:net";
 import { tmpdir } from "node:os";
@@ -15,9 +16,10 @@ import { createSigner, randomSecret, sha256Hex } from "../cloud/crypto.mjs";
 import { createMemoryStore } from "../cloud/store-memory.mjs";
 import { createRegistry } from "../lib/registry.mjs";
 import { createBrokerCore } from "../lib/broker-core.mjs";
+import { holdBroker } from "../lib/broker-client.mjs";
 import { openSettings } from "../../companion/settings.mjs";
 import { createPairing } from "../../companion/pairing.mjs";
-import { openLog, runCompanion, VERSION, watchChildren } from "../../companion/main.mjs";
+import { openLog, runCompanion, runMain, VERSION, watchChildren } from "../../companion/main.mjs";
 
 const MACHINE_TOKEN = "machine-token-for-tests";
 process.env.ROBLOX_MCP_TOKEN = MACHINE_TOKEN; // loadOrMintMachineToken reads it: no token file is touched
@@ -127,6 +129,11 @@ function harness(t) {
       const companion = await runCompanion({ log: (line) => logs.push(line), ...options });
       companions.push(companion);
       return { companion, logs };
+    },
+    async main(options) {
+      const companion = await runMain(options);
+      companions.push(companion);
+      return companion;
     },
   };
 }
@@ -413,4 +420,166 @@ test("a stored GIF is gone after an hour", () => {
   assert.ok(shelf.get(id));
   t = 60 * 60_000;
   assert.equal(shelf.get(id), null);
+});
+
+// ── fix round 1: nothing at sign-in may crash or hang the program ──
+
+/** Lines written to console.error while `run` runs. */
+async function stderrOf(run) {
+  const lines = [];
+  const original = console.error;
+  console.error = (...args) => lines.push(args.join(" "));
+  try { await run(); } finally { console.error = original; }
+  return lines;
+}
+
+async function freePort() {
+  const server = http.createServer();
+  const port = await listen(server);
+  await new Promise((r) => server.close(r));
+  return port;
+}
+
+const unreadable = () => {
+  const e = new Error("EACCES: permission denied, open 'companion.json'");
+  e.code = "EACCES";
+  throw e;
+};
+
+test("the program's losing copy leaves the log and folder alone; the first cuts its log", async (t) => {
+  const h = harness(t);
+  const broker = await h.broker();
+  const pipeName = newPipe();
+  const dir = tempDir(t);
+  const first = join(dir, "first");
+  mkdirSync(first);
+  writeFileSync(join(first, "companion.log"), `old\n${"x".repeat(99)}\n`.repeat(8_000)); // 1.6 MB
+  assert.equal((await h.main({ folder: first, pipeName, brokerPort: broker.port })).running, true);
+  assert.ok(statSync(join(first, "companion.log")).size < 1024 * 1024 + 1000);
+  assert.match(readFileSync(join(first, "companion.log"), "utf8"), /started, version/);
+
+  const big = join(dir, "big");
+  mkdirSync(big);
+  const text = `old\n${"x".repeat(99)}\n`.repeat(8_000);
+  writeFileSync(join(big, "companion.log"), text);
+  assert.equal((await h.main({ folder: big, pipeName, brokerPort: broker.port })).running, false);
+  const after = readFileSync(join(big, "companion.log"), "utf8");
+  assert.ok(after.startsWith(text), "not cut");
+  assert.match(after.slice(text.length), /^\S+ another copy is running; this one exits\n$/);
+
+  const none = join(dir, "none");
+  assert.equal((await h.main({ folder: none, pipeName, brokerPort: broker.port })).running, false);
+  assert.equal(existsSync(none), false);
+});
+
+test("the broker the companion holds logs no request lines; others still do", async (t) => {
+  const h = harness(t);
+  const port = await freePort();
+  const settings = openSettings(join(tempDir(t), "companion.json"));
+  const pipeName = newPipe();
+  const quiet = await stderrOf(async () => {
+    await h.run({ settings, brokerPort: port, pipeName });
+    await until(async () => JSON.parse(await ask(pipeName, "status")).holdingBroker, "the broker");
+    await sleep(2_500); // a report or two
+  });
+  assert.deepEqual(quiet.filter((line) => line.includes("/companion/report")), []);
+  const status = JSON.parse(await ask(pipeName, "status"));
+  assert.equal(status.holdingBroker, true);
+
+  const other = await freePort();
+  const held = holdBroker({ port: other, authToken: MACHINE_TOKEN, logRequests: false });
+  t.after(() => held.stop());
+  const loud = createBrokerCore({ registry: createRegistry({ now: Date.now, thresholds: {} }), authToken: MACHINE_TOKEN, brandPrefix: "[loud]" });
+  const loudPort = await listen(loud.httpServer);
+  t.after(() => close(loud.httpServer));
+  await until(() => held.holding, "holding");
+  const lines = await stderrOf(async () => {
+    for (const p of [other, loudPort]) await (await fetch(`http://127.0.0.1:${p}/studio/companion`, { headers: { "x-mcp-token": MACHINE_TOKEN } })).text();
+  });
+  assert.equal(lines.filter((line) => line.includes("/studio/companion")).length, 1);
+  assert.match(lines.find((line) => line.includes("/studio/companion")), /^\[loud\]/);
+});
+
+test("settings that can't be read end nothing: the pipe, the report and pairing say so", async (t) => {
+  const h = harness(t);
+  const cloud = await h.cloud();
+  const broker = await h.broker();
+  const saved = [];
+  const settings = { get: unreadable, set: (patch) => saved.push(patch), clearPairing: unreadable };
+  const pipeName = newPipe();
+  const { logs } = await h.run({ settings, brokerPort: broker.port, pipeName });
+
+  const status = JSON.parse(await ask(pipeName, "status"));
+  assert.equal(status.state, "unpaired");
+  const first = await until(async () => {
+    const r = await broker.read();
+    return r.running && r;
+  }, "a report");
+  assert.match(first.message, /can't read its settings \(EACCES\)/);
+  assert.ok(!logs.some((line) => line.includes("not reachable")), JSON.stringify(logs));
+
+  await broker.ask({ action: "pair", server: cloud.base });
+  const pairing = await until(async () => {
+    const r = await broker.read();
+    return r.state === "pairing" && r;
+  }, "a code");
+  assert.equal((await postForm(cloud, "/pair", { code: pairing.code, name: "Home PC" })).status, 200);
+  await until(() => saved.length === 1, "the token saved");
+  const after = await until(async () => {
+    const r = await broker.read();
+    return r.state === "unpaired" && r;
+  }, "unpaired again");
+  assert.match(after.message, /can't read its settings/);
+  assert.equal(JSON.parse(await ask(pipeName, "status")).state, "unpaired");
+});
+
+test("a stop always ends, even when the log throws", async (t) => {
+  const h = harness(t);
+  const broker = await h.broker();
+  const pipeName = newPipe();
+  let broken = false;
+  const log = () => { if (broken) throw new Error("the disk is full"); };
+  const { companion } = await h.run({ settings: openSettings(join(tempDir(t), "companion.json")), brokerPort: broker.port, pipeName, log });
+  broken = true;
+  assert.equal(await ask(pipeName, "stop"), "ok");
+  await companion.ended;
+});
+
+test("a socket file left by a crashed copy is taken over", { skip: process.platform === "win32" && "Windows removes a pipe with its process" }, async (t) => {
+  const h = harness(t);
+  const broker = await h.broker();
+  const pipeName = newPipe();
+  const crashed = spawn(process.execPath, ["-e", `require("net").createServer().listen(${JSON.stringify(pipeName)}, () => console.log("up"))`]);
+  await new Promise((resolve) => crashed.stdout.once("data", resolve));
+  crashed.kill("SIGKILL");
+  await new Promise((resolve) => crashed.once("close", resolve));
+  assert.ok(existsSync(pipeName), "the socket file stays");
+  const { companion } = await h.run({ settings: openSettings(join(tempDir(t), "companion.json")), brokerPort: broker.port, pipeName });
+  assert.equal(companion.running, true);
+  assert.equal(JSON.parse(await ask(pipeName, "status")).state, "unpaired");
+});
+
+test("a pair_url on another origin is replaced by one on the chosen server", async () => {
+  const pairing = createPairing({
+    settings: { get: () => ({}), set() {}, clearPairing() {} },
+    fetch: async () => new Response(JSON.stringify({ code: "ABCD2345", token: "rbp_x", expires_in: 600, pair_url: "https://evil.example/pair?code=ABCD2345" })),
+  });
+  await pairing.start("https://rbx.example");
+  assert.equal(pairing.report().pair_url, "https://rbx.example/pair?code=ABCD2345");
+  pairing.cancel();
+});
+
+test("an unpair that can't forget the token stays paired", async (t) => {
+  const h = harness(t);
+  const cloud = await h.cloud();
+  const broker = await h.broker();
+  const device = await pairInStore(cloud.store, "companion");
+  const settings = { get: () => ({ server: cloud.base, token: device.token, device: "Home PC" }), set() {}, clearPairing: unreadable };
+  const { logs } = await h.run({ settings, brokerPort: broker.port, pipeName: newPipe() });
+  await until(async () => (await broker.read()).state === "connected", "connected");
+  await broker.ask({ action: "unpair" });
+  await until(() => logs.some((line) => line.startsWith("unpair failed: EACCES")), "the failure");
+  await until(async () => (await broker.read()).state === "connected", "connected again");
+  assert.ok(!logs.includes("state: unpaired"), JSON.stringify(logs));
+  assert.equal(await firstPoll(device.token, cloud), 200, "the cloud kept it");
 });
