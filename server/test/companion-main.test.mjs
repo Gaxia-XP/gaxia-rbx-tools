@@ -11,6 +11,8 @@ import http from "node:http";
 import net from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { createCloudApp, createGifShelf } from "../cloud/app.mjs";
 import { createSigner, randomSecret, sha256Hex } from "../cloud/crypto.mjs";
 import { createMemoryStore } from "../cloud/store-memory.mjs";
@@ -20,6 +22,7 @@ import { holdBroker } from "../lib/broker-client.mjs";
 import { openSettings } from "../../companion/settings.mjs";
 import { createPairing } from "../../companion/pairing.mjs";
 import { openLog, runCompanion, runMain, VERSION, watchChildren } from "../../companion/main.mjs";
+import { startChild } from "../../companion/child.mjs";
 
 const MACHINE_TOKEN = "machine-token-for-tests";
 process.env.ROBLOX_MCP_TOKEN = MACHINE_TOKEN; // loadOrMintMachineToken reads it: no token file is touched
@@ -342,6 +345,38 @@ test("a child that ends by itself is logged once with its short id and exit code
   await child.stop();
   assert.equal(children.count(), 0);
   assert.equal(logs.length, 1);
+});
+
+test("a child finds the companion's broker on its port, with its token; the device token stays out", async (t) => {
+  const h = harness(t);
+  const cloud = await h.cloud();
+  const broker = await h.broker();
+  const dir = tempDir(t);
+  const out = join(dir, "env.json");
+  // A child that writes down the environment it got, then waits for its stdin to end.
+  const script = writeScript(dir, "env.mjs", `import { writeFileSync } from "node:fs";\nwriteFileSync(${JSON.stringify(out)}, JSON.stringify(process.env));\nprocess.stdin.resume();`);
+  const device = await pairInStore(cloud.store, "companion");
+  const settings = openSettings(join(dir, "companion.json"));
+  settings.set({ server: cloud.base, token: device.token, device: "Home PC" });
+  await h.run({ settings, brokerPort: broker.port, pipeName: newPipe(), startChild: (options) => startChild({ ...options, script }) });
+  await until(() => cloud.app.companionRelay.online(device.id), "the companion's first poll");
+
+  // A cloud MCP session whose call starts a child; the call itself never gets an answer.
+  await cloud.store.addClient({ client_id: "test", secret_hash: "x", name: "Claude", redirect_uris: [] }, Date.now());
+  const access = randomSecret("rba");
+  await cloud.store.putTokens([{ token_hash: sha256Hex(access), kind: "access", client_id: "test", user_id: OWNER, family_id: "f", expires_at: Date.now() + 3_600_000 }]);
+  const client = new Client({ name: "Claude Test", version: "1.0.0" });
+  await client.connect(new StreamableHTTPClientTransport(new URL(`${cloud.base}/mcp`), { requestInit: { headers: { authorization: `Bearer ${access}` } } }));
+  t.after(() => client.close().catch(() => {}));
+  const stopCall = new AbortController();
+  client.callTool({ name: "explore", arguments: { action: "tree" } }, undefined, { signal: stopCall.signal }).catch(() => {});
+  t.after(() => stopCall.abort());
+
+  const env = await until(() => existsSync(out) && JSON.parse(readFileSync(out, "utf8")), "the child's environment");
+  assert.equal(env.ROBLOX_MCP_PORT, String(broker.port));
+  assert.equal(env.ROBLOX_MCP_TOKEN, MACHINE_TOKEN);
+  assert.equal(env.ROBLOX_MCP_SESSION_KIND, "cloud");
+  for (const [name, value] of Object.entries(env)) assert.ok(!value.includes(device.token), `the device token is in ${name}`);
 });
 
 function writeScript(dir, name, text) {

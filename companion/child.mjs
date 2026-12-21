@@ -59,7 +59,7 @@ function readMessages(stdout, onMessage, onEndless) {
  * onExit({ code, signal, stderr }) comes once, for a child that ends by itself or can't
  * start; `stderr` is the last 2 KB of it. stop() resolves when the child is gone.
  * send() throws when the child has stopped reading and too much waits for it.
- * `script` and `env` (added to the child's environment) are for tests.
+ * `env` is added to the child's environment; `script` is for tests.
  */
 export function startChild({ server, session, client, onMessage, onExit, script = SCRIPTS[server], env = {} }) {
   let child;

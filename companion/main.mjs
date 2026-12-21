@@ -168,9 +168,9 @@ async function takePipe(pipe, pipeName) {
 /**
  * Runs the companion. Resolves { running: false, ... } when another copy holds `pipeName`;
  * `ended` resolves once a stop (a call, or "stop" on the pipe) is done. onStart() runs
- * once the pipe is taken, before anything else.
+ * once the pipe is taken, before anything else. `startChild` is for tests.
  */
-export async function runCompanion({ settings, brokerPort, pipeName, fetch = globalThis.fetch, log: write, onStart = () => {} }) {
+export async function runCompanion({ settings, brokerPort, pipeName, fetch = globalThis.fetch, log: write, onStart = () => {}, startChild: start = startChild }) {
   const log = (line) => {
     try { write(line); } catch {} // a full disk ends no program
   };
@@ -186,7 +186,11 @@ export async function runCompanion({ settings, brokerPort, pipeName, fetch = glo
 
   const machineToken = loadOrMintMachineToken();
   const broker = holdBroker({ port: brokerPort, authToken: machineToken, logRequests: false });
-  const children = watchChildren(log);
+  // A child finds this broker: its port always, and its token when one was given to the
+  // companion (else both read the same token file). Never the device token.
+  const explicitToken = (process.env.ROBLOX_MCP_TOKEN || "").trim();
+  const brokerEnv = { ROBLOX_MCP_PORT: String(brokerPort), ...(explicitToken && { ROBLOX_MCP_TOKEN: explicitToken }) };
+  const children = watchChildren(log, (options) => start({ ...options, env: { ...options.env, ...brokerEnv } }));
   let running = true;
   let link = null;
   let linkState = null;
