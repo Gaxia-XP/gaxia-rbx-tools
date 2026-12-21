@@ -41,3 +41,18 @@ test("allowedTools for Blender", () => {
   assert.deepEqual(tools.find((t) => t.name === "blender_export").inputSchema.properties.action.enum, ["check"]);
   assert.equal(JSON.stringify(tools).match(/"(oneOf|anyOf|allOf|\$ref)"/), null);
 });
+test("blender_model modifier: only modifier types that take no file, and no setting that names one", () => {
+  const modifier = (type, settings) => checkCall("blender", "blender_model", { action: "modifier", name: "Body", type, ...(settings && { settings }) });
+  assert.deepEqual(modifier("BEVEL", { width: 0.1, segments: 2, profile: 0.5 }), { ok: true });
+  assert.deepEqual(modifier("mirror", { mirror_object: "Body", use_axis: [true, false, false] }), { ok: true });
+  assert.deepEqual(modifier("DISPLACE", { strength: 0.2, direction: "NORMAL" }), { ok: true });
+  for (const type of ["MESH_CACHE", "MESH_SEQUENCE_CACHE", "OCEAN", "NODES", "nope", "", undefined, 7])
+    assert.equal(modifier(type, type === "MESH_CACHE" ? { cache_format: "PC2", filepath: "C:/x.pc2" } : undefined).code, "ACTION_OFF", String(type));
+  const refused = [
+    { filepath: "x.pc2" }, { cache_file: "a" }, { image: "a" }, { font: "a" }, { output_dir: "a" }, { directory: "a" },
+    { vertex_group: "C:\\Users\\me\\x" }, { vertex_group: "/etc/passwd" }, { vertex_group: "\\\\server\\share\\x" },
+    { vertex_group: "..\\x" }, { vertex_group: "~/x" }, { vertex_group: "file:///C:/x" }, { nested: { deeper: ["D:x"] } },
+  ];
+  for (const settings of refused) assert.equal(modifier("WELD", settings).code, "FILES_OFF", JSON.stringify(settings));
+  assert.match(modifier("WELD", { filepath: "x" }).message, /file/);
+});

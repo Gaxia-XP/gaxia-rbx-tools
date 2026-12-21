@@ -58,9 +58,45 @@ function classify(server, name, action) {
   return typeof key === "string" && Object.hasOwn(actions, key) ? actions[key] : undefined;
 }
 
+// blender_model modifier sets any property the caller names on the modifier (the add-on's
+// _set_rna), so a file-reading type (MESH_CACHE, MESH_SEQUENCE_CACHE, OCEAN, ...) or a
+// string setting could make Blender read a PC file. Cloud sessions get the types the tool
+// describes, none of which takes a file, and no setting that names or looks like one.
+// _set_rna sets no pointer but an object or collection by name, so a DISPLACE texture or an
+// image can't be given; it is the add-on's only setter that takes any property name.
+const CLOUD_MODIFIERS = new Set(["BEVEL", "SOLIDIFY", "ARRAY", "MIRROR", "SUBSURF", "DECIMATE", "WELD", "TRIANGULATE", "REMESH", "SCREW", "WIREFRAME", "DISPLACE", "SMOOTH", "WEIGHTED_NORMAL", "BOOLEAN"]);
+// Whole words of a property name (BEVEL's "profile" and DISPLACE's "direction" are not files).
+const FILE_WORD = /^(file|files|filepath|filename|path|paths|dir|dirs|directory|image|images|font|fonts|cache|cachefile)$/i;
+// A drive letter, a leading slash or backslash (UNC included), "..", "~" or a URL.
+const PATH_LIKE = /^[A-Za-z]:|^[\\/]|\.\.|^~|^[A-Za-z][A-Za-z0-9+.-]*:\/\//;
+
+/** The first setting key or string in `value` that names or looks like a file, else null. */
+function fileIn(value, depth = 0) {
+  if (depth > 20) return "settings nested too deep";
+  if (typeof value === "string") return PATH_LIKE.test(value) ? `the value ${JSON.stringify(value.slice(0, 80))}` : null;
+  if (typeof value !== "object" || value === null) return null;
+  for (const [key, inner] of Object.entries(value)) {
+    if (!Array.isArray(value) && key.split(/[^A-Za-z0-9]+/).some((word) => FILE_WORD.test(word))) return `the setting ${JSON.stringify(key.slice(0, 80))}`;
+    const found = fileIn(inner, depth + 1);
+    if (found) return found;
+  }
+  return null;
+}
+
+function checkModifier(args) {
+  const type = String(args.type ?? "").toUpperCase();
+  if (!CLOUD_MODIFIERS.has(type)) {
+    return { ok: false, code: "ACTION_OFF", message: `blender_model modifier type ${JSON.stringify(type.slice(0, 40))} is switched off for cloud sessions; they may use ${[...CLOUD_MODIFIERS].join(", ")}.` };
+  }
+  const found = fileIn(args.settings);
+  if (found) return { ok: false, code: "FILES_OFF", message: `blender_model modifier: ${found} names a file on the PC, which cloud sessions can't use yet.` };
+  return { ok: true };
+}
+
 export function checkCall(server, name, args) {
   const action = args?.action;
   const verdict = classify(server, name, action);
+  if (verdict === "ok" && server === "blender" && name === "blender_model" && action === "modifier") return checkModifier(args);
   if (verdict === "ok") return { ok: true };
   const label = action ?? "(no action)";
   if (verdict === "files" || verdict === "off") {

@@ -273,6 +273,19 @@ test("a blender session gets a child of its own", async (t) => {
   assert.deepEqual(children[0].got, [list]);
 });
 
+test("a Blender modifier that would read a PC file never reaches the child", async (t) => {
+  const { cloud, children } = await linked(t);
+  const b = await openChannel(cloud, S, { server: "blender" });
+  const bevel = call(1, { action: "modifier", name: "Body", type: "BEVEL", settings: { width: 0.1 } }, "blender_model");
+  await b.ch.send(bevel);
+  await b.ch.send(call(2, { action: "modifier", name: "Body", type: "MESH_CACHE", settings: { cache_format: "PC2", filepath: "C:/x.pc2" } }, "blender_model"));
+  await b.ch.send(call(3, { action: "modifier", name: "Body", type: "WELD", settings: { vertex_group: "C:\\Users\\x" } }, "blender_model"));
+  await until(() => answered(b, 3), "the answers");
+  assert.equal(refusal(answered(b, 2)).code, "ACTION_OFF");
+  assert.equal(refusal(answered(b, 3)).code, "FILES_OFF");
+  assert.deepEqual(children[0].got, [bevel]);
+});
+
 test("one cloud session's Studio and Blender are two children, counted as one session and ended whole", async (t) => {
   const { cloud, children } = await linked(t, { maxSessions: 1 });
   const studio = await openChannel(cloud, "session-a-1", { identity: "session-a" });
