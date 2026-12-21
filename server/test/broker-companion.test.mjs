@@ -40,9 +40,10 @@ function req(port, { method = "GET", path = "/", headers = {}, body } = {}) {
 }
 const j = (s) => JSON.parse(s);
 const AUTH = { "x-mcp-token": "t" };
-const report = (port, b) => req(port, { method: "POST", path: "/companion/report", headers: AUTH, body: JSON.stringify(b) });
+const JSON_AUTH = { ...AUTH, "content-type": "application/json" };
+const report = (port, b) => req(port, { method: "POST", path: "/companion/report", headers: JSON_AUTH, body: JSON.stringify(b) });
 const status = (port) => req(port, { path: "/studio/companion", headers: AUTH });
-const ask = (port, b) => req(port, { method: "POST", path: "/studio/companion", headers: AUTH, body: JSON.stringify(b) });
+const ask = (port, b) => req(port, { method: "POST", path: "/studio/companion", headers: JSON_AUTH, body: JSON.stringify(b) });
 
 test("every companion route answers 401 without the token", async () => {
   const { port, close } = await startCore({ authToken: "t" });
@@ -161,9 +162,36 @@ test("a body that is not an object is a 400 on both POST routes and the broker k
   try {
     await report(port, { state: "unpaired", version: "1" });
     for (const body of ["null", "[]", "5", '"x"']) {
-      assert.equal((await req(port, { method: "POST", path: "/companion/report", headers: AUTH, body })).status, 400, `report ${body}`);
-      assert.equal((await req(port, { method: "POST", path: "/studio/companion", headers: AUTH, body })).status, 400, `studio ${body}`);
+      assert.equal((await req(port, { method: "POST", path: "/companion/report", headers: JSON_AUTH, body })).status, 400, `report ${body}`);
+      assert.equal((await req(port, { method: "POST", path: "/studio/companion", headers: JSON_AUTH, body })).status, 400, `studio ${body}`);
     }
     assert.equal(j((await status(port)).body).running, true);
   } finally { close(); }
 });
+
+for (const authToken of ["", "t"]) {
+  test(`a POST from a web page (Origin header or not application/json) is refused on both routes (token ${authToken ? "set" : "unset"})`, async () => {
+    const { port, close } = await startCore({ authToken });
+    try {
+      assert.equal((await report(port, { state: "unpaired", version: "1" })).status, 200);
+      const body = JSON.stringify({ action: "pair", server: "https://evil.example" });
+      const tries = [
+        { ...AUTH, "content-type": "text/plain" },
+        { ...AUTH },
+        { ...JSON_AUTH, origin: "https://evil.example" },
+        { ...AUTH, "content-type": "application/x-www-form-urlencoded" },
+      ];
+      for (const headers of tries) {
+        const a = await req(port, { method: "POST", path: "/studio/companion", headers, body });
+        assert.equal(a.status, 403, JSON.stringify(headers));
+        assert.equal(j(a.body).code, "FORBIDDEN_ORIGIN");
+        const r = await req(port, { method: "POST", path: "/companion/report", headers, body: JSON.stringify({ state: "unpaired" }) });
+        assert.equal(r.status, 403, JSON.stringify(headers));
+      }
+      // nothing reached the companion; a JSON body with a charset still works
+      const ok = await req(port, { method: "POST", path: "/studio/companion", headers: { ...AUTH, "content-type": "application/json; charset=utf-8" }, body });
+      assert.equal(ok.status, 200);
+      assert.deepEqual(j((await report(port, { state: "unpaired", version: "1" })).body).requests, [{ action: "pair", server: "https://evil.example" }]);
+    } finally { close(); }
+  });
+}

@@ -204,7 +204,7 @@ export async function runCompanion({ settings, brokerPort, pipeName, fetch = glo
   const endedPromise = new Promise((resolve) => { ended = resolve; });
   const sockets = new Set();
 
-  const pairing = createPairing({ settings, fetch, onPaired: startLink, onChange: changed });
+  const pairing = createPairing({ settings, fetch, onPaired: startLink, onChange: changed, log });
 
   /** The saved settings; {} while they can't be read, and settingsError says why. */
   function saved() {

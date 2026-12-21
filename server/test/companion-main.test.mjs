@@ -223,6 +223,30 @@ test("pairs from the island, connects, keeps the token out of reports, log and p
   await until(async () => (await broker.read()).state === "unpaired", "unpaired in the report");
 });
 
+test("pairing again while paired revokes the old device on the old cloud once the new token is saved", async (t) => {
+  const h = harness(t);
+  const cloud = await h.cloud();
+  const broker = await h.broker();
+  // the old pairing: this PC's companion on another cloud address
+  const oldCloud = await h.cloud();
+  const { token: oldToken } = await pairInStore(oldCloud.store, "companion");
+  const settings = openSettings(join(tempDir(t), "companion.json"));
+  settings.set({ server: oldCloud.base, token: oldToken, device: "Old PC" });
+  const { logs } = await h.run({ settings, brokerPort: broker.port, pipeName: newPipe() });
+
+  await until(async () => (await broker.read()).state === "connected", "connected with the old token");
+  await broker.ask({ action: "pair", server: cloud.base });
+  const pairing = await until(async () => {
+    const r = await broker.read();
+    return r.state === "pairing" && r;
+  }, "a code");
+  assert.equal((await postForm(cloud, "/pair", { code: pairing.code, name: "Home PC" })).status, 200);
+  await until(async () => (await broker.read()).device === "Home PC", "connected with the new token");
+  assert.notEqual(settings.get().token, oldToken);
+  await until(async () => (await firstPoll(oldToken, oldCloud)) === 401, "the old device revoked");
+  await until(() => logs.includes("the old pairing was revoked"), "the log line");
+});
+
 test("an expired code leaves the companion unpaired, with a message", async (t) => {
   const h = harness(t);
   const cloud = await h.cloud();

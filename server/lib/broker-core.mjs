@@ -250,6 +250,16 @@ export function createBrokerCore({
   let companionSeenAt = 0;
   let companionRequests = [];
   const companionRunning = () => companionReport !== null && now() - companionSeenAt < COMPANION_FRESH_MS;
+  // A companion POST comes from the Studio plugin or the companion, never a web page:
+  // Roblox HttpService and Node send no Origin, and both send application/json. A
+  // browser can't send that content type cross-site without a preflight, which this
+  // server never answers. Checked whether or not a token is set (a tokenless broker
+  // would otherwise let any page pair the companion with its own server).
+  function fromWebPage(req) {
+    if (req.headers.origin !== undefined) return true;
+    const type = String(req.headers["content-type"] || "").split(";")[0].trim().toLowerCase();
+    return type !== "application/json";
+  }
 
   // ── long-poll parking built from Task 1's parkWaiter + a manual timer ──
   // (Task 1's createCommandQueue exposes parkWaiter, not a high-level park().)
@@ -929,6 +939,9 @@ export function createBrokerCore({
         if (b.leave === true) return sendJson(res, 200, registry.unpairStudio(studioId, now(), String(b.session_id)));
         sendJson(res, 200, registry.pairStudioToSession(studioId, b.session_id, now()));
       });
+    }
+    if (req.method === "POST" && (p === "/companion/report" || p === "/studio/companion") && fromWebPage(req)) {
+      return sendJson(res, 403, { error: "refused: companion requests must be application/json without an Origin", code: "FORBIDDEN_ORIGIN" });
     }
     if (req.method === "POST" && p === "/companion/report") {
       return readJson(req, res, (b) => {

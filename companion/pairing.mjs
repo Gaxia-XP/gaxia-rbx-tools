@@ -47,7 +47,7 @@ async function askCloud(fetch, url, init) {
  * onChange() comes when report() may say something new; onPaired() once the token is
  * saved. report() is the pairing's part of the companion's report.
  */
-export function createPairing({ settings, fetch = globalThis.fetch, onPaired = () => {}, onChange = () => {}, now = Date.now }) {
+export function createPairing({ settings, fetch = globalThis.fetch, onPaired = () => {}, onChange = () => {}, log = () => {}, now = Date.now }) {
   let pending = null; // { server, token, code, pair_url, expires_at, timer }
   let message = null;
   let tries = 0; // each start, cancel or unpair ends the try before it
@@ -73,6 +73,8 @@ export function createPairing({ settings, fetch = globalThis.fetch, onPaired = (
       return;
     }
     const { server, token } = pending;
+    let before = {};
+    try { before = settings.get(); } catch {} // unreadable: nothing to revoke that we know of
     try {
       settings.set({ server, token, device: String(answer.device?.name ?? "") });
     } catch {
@@ -81,6 +83,11 @@ export function createPairing({ settings, fetch = globalThis.fetch, onPaired = (
     pending = null;
     message = null;
     onPaired();
+    // The old device would stay active on its cloud (and keep being chosen for that
+    // account) with no PC holding its token: revoke it, as unpair does.
+    if (before.token && before.token !== token) {
+      revoke(before.server, before.token).then((ok) => log(ok ? "the old pairing was revoked" : "the old pairing wasn't revoked: the cloud didn't confirm"));
+    }
   }
 
   async function revoke(server, token) {
