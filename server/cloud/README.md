@@ -8,6 +8,17 @@ Claude ──MCP + OAuth──▶ cloud server ◀──HTTPS long-poll── St
                          (Render)                         (paired with a code)
 ```
 
+New pairings go through the **companion**, a program on the PC that starts at sign-in:
+
+```
+Claude ──MCP──▶ cloud server ◀──HTTPS long-poll── companion ──stdio──▶ local server ──▶ Studio plugin
+```
+
+The companion opens no port to the network. For each cloud session it starts the local
+server, with the tools a cloud session may use (`server/lib/companion-policy.mjs`), and
+passes MCP messages both ways. A Studio paired straight with the cloud before the
+companion keeps working as before.
+
 The local server (`server/server.mjs`) is unchanged and still the default.
 The plugin talks to the cloud only after you pair it, and then to both servers at
 once: there is nothing to switch. Commands run one at a time, whichever server sent
@@ -72,12 +83,18 @@ Each step below creates an account item, a secret or a server. Do them in order.
    in Supabase. The secret is shown once.
 6. **Add the connector.** In Claude → Settings → Connectors → Add custom
    connector: URL `<PUBLIC_URL>/mcp`, then the client id and secret from step 5.
-7. **Pair Studio.** In Studio, click the Gaxia RBX Tools island over the
+7. **Install the companion** on the PC with Studio, in your own PowerShell (not
+   from a Claude session: programs the Claude app starts can see a private copy of
+   the registry):
+   `node "<plugin folder>\companion\install.mjs" install`. It copies the program
+   to `%USERPROFILE%\.gaxia-rbx-tools\<version>` and starts it at sign-in.
+   `status`, `stop` and `uninstall` work the same way.
+8. **Pair Studio.** In Studio, click the Gaxia RBX Tools island over the
    viewport, then **Connect** on the **Cloud** row. The address is
    filled in with `https://rbx.gaxia-studio.com`; put your own `<PUBLIC_URL>` there if you
    run another server. Press "Get a pairing code", open the link, sign in with
-   Roblox and type the code. Studio asks once to allow HTTP requests to that
-   domain.
+   Roblox and type the code. The companion pairs, not the plugin: the row says so
+   when the companion isn't running.
 
 To stop using the cloud, press **Disconnect** on the Cloud row. The local server stays connected.
 

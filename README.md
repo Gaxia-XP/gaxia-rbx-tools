@@ -222,6 +222,18 @@ To run the old single-session bridge instead, set `ROBLOX_MCP_MODE=inline`.
 
 A message to another Claude session (SendMessage) starts a turn there; if that session has been idle, its whole context is read again. The plugin's hooks give sessions a board to pull from instead, read only while they are already working. Each repo has one board, shared by all its worktrees, at `<git common dir>/agent-board/board.jsonl` (never committed). Agents learn the commands at session start: `read`, `claim <paths, globs or resources like git:main>`, `release`, and `note "..."`. New entries from other sessions appear with your next prompt or edit. An edit, or a git push, merge, rebase or commit, that lands on another session's live claim is stopped once with the claim shown; a retry goes through. Claims expire (default 2 h), so a session that dies leaves nothing locked. A broken board never blocks work.
 
+## Companion (cloud sessions, optional)
+
+The companion is a small program on a Windows PC that lets a cloud session (claude.ai, Claude Code on the web) drive Studio while no Claude session runs on that PC. It starts at sign-in, keeps the local broker up, links to the [cloud server](server/cloud/README.md), and starts the local server for each cloud session. It opens no port to the network.
+
+Install it from your own PowerShell window, not from a Claude session (programs the Claude app starts can see a private copy of the registry):
+
+```powershell
+node "<plugin folder>\companion\install.mjs" install
+```
+
+It copies the program to `%USERPROFILE%\.gaxia-rbx-tools\<version>` and adds the start-at-sign-in entry `GaxiaRbxCompanion` under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`. Then pair it once with **Connect** on the island's **Cloud** row. `status` and `stop` do what they say; `uninstall` stops it, unpairs the PC, and removes the entry and the folder. Run `install` again after the plugin updates: `studio status` hints while the companion is older. Its log is `%LOCALAPPDATA%\Roblox-MCP\companion.log`.
+
 ## Blender bridge (optional)
 
 `blender/` contains a second MCP server (port 8766) and a Blender add-on with 7 tools: scene management, modeling (exact-size primitives, any modifier, booleans, voxels, low-poly), materials (face colors, palette baking, textures), rigging and keyframes, renders and reference images, a Roblox-readiness check and export, and guarded Python. It's tested on Blender 4.5 LTS and 5.0. See [blender/addon/README.md](blender/addon/README.md).

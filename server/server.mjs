@@ -35,7 +35,7 @@ import { translate } from "./lib/actions.mjs";
 import { createScriptHashes, scriptScope, SCRIPT_HASH_COMMANDS } from "./lib/script-hashes.mjs";
 import { elicitorFor, runGuardedCall, guardCall, withGuard, GUARDED_COMMANDS } from "./lib/script-guard.mjs";
 import { selectTools } from "./lib/toolsets.mjs";
-import { versionHint } from "./lib/version.mjs";
+import { compareRelease, versionHint } from "./lib/version.mjs";
 import { screenshotDiff, captureStudioWindow } from "./os-tools.mjs";
 import { designFetch, designGenerate, designSketch, designList, designShow } from "./lib/design.mjs";
 import { searchCreatorStore } from "./lib/creator-store.mjs";
@@ -264,7 +264,25 @@ async function opStatus(args) {
   } else if (status.pluginConnected) {
     out.note = `Studio is busy (${status.queued || 0} queued, ${status.inFlight || 0} running); plugin not queried. studio who shows what is running.`;
   }
+  const companion = BROKER_MODE ? await companionHint() : null;
+  if (companion) out.hint = [out.hint, companion].filter(Boolean).join(" ");
   return jsonResult(out);
+}
+
+// The hint for a companion on this PC older than this server, from its last report
+// to the broker; null when it is current, not running, or the broker can't say.
+async function companionHint() {
+  try {
+    const res = await fetch(`http://127.0.0.1:${HTTP_PORT}/studio/companion`, {
+      headers: { "x-mcp-token": OUTER_TOKEN },
+      signal: AbortSignal.timeout(2_000),
+    });
+    const report = await res.json();
+    if (!report?.running || typeof report.version !== "string" || compareRelease(report.version, SERVER_VERSION) >= 0) return null;
+    return versionHint("companion", report.version, SERVER_VERSION);
+  } catch {
+    return null;
+  }
 }
 
 // The Studio a capture targets: the one this call is routed to (see

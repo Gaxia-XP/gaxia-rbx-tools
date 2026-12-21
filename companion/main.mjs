@@ -11,11 +11,11 @@
  * pairing code either. Run as `node companion/main.mjs`.
  */
 import { createHash } from "node:crypto";
-import { appendFileSync, closeSync, mkdirSync, openSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, closeSync, mkdirSync, openSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import net from "node:net";
 import { tmpdir, userInfo } from "node:os";
 import { dirname, join } from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 import { holdBroker, loadOrMintMachineToken } from "../server/lib/broker-client.mjs";
 import { startChild } from "./child.mjs";
 import { createLink } from "./link.mjs";
@@ -104,6 +104,32 @@ const answers = (pipeName) => new Promise((resolve) => {
   socket.once("connect", () => { socket.destroy(); resolve(true); });
   socket.once("error", () => resolve(false));
 });
+
+/**
+ * Sends one line to the copy on `pipeName`; resolves with the first line of its answer,
+ * or null when no copy answers within `timeoutMs`.
+ */
+export function askPipe(pipeName, line, timeoutMs = 3_000) {
+  return new Promise((resolve) => {
+    const socket = net.connect(pipeName);
+    let text = "";
+    const done = (answer) => {
+      clearTimeout(timer);
+      socket.destroy();
+      resolve(answer);
+    };
+    const timer = setTimeout(() => done(null), timeoutMs);
+    socket.setEncoding("utf8");
+    socket.once("connect", () => socket.write(`${line}\n`));
+    socket.on("data", (chunk) => {
+      text += chunk;
+      const end = text.indexOf("\n");
+      if (end >= 0) done(text.slice(0, end));
+    });
+    socket.once("error", () => done(null));
+    socket.once("close", () => done(null));
+  });
+}
 
 /**
  * Off Windows a socket file outlives a copy that crashed. One nobody answers is removed
@@ -366,7 +392,22 @@ export function runMain({ folder, pipeName, brokerPort }) {
   });
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+/**
+ * Whether `script` (process.argv[1]) is the module at `moduleUrl`. Real paths are compared,
+ * so a start through a link or an 8.3 short path counts; on Windows without regard to case.
+ */
+export function isEntry(script, moduleUrl) {
+  if (!script) return false;
+  try {
+    const started = realpathSync.native(script);
+    const module = realpathSync.native(fileURLToPath(moduleUrl));
+    return process.platform === "win32" ? started.toLowerCase() === module.toLowerCase() : started === module;
+  } catch {
+    return false;
+  }
+}
+
+if (isEntry(process.argv[1], import.meta.url)) {
   const port = Number(process.env.ROBLOX_MCP_PORT);
   const companion = await runMain({
     folder: dirname(defaultFile()),
