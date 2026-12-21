@@ -570,7 +570,7 @@ Blender: `blender_scene` · `blender_model` · `blender_material` · `blender_an
 
 Companion เป็นโปรแกรมเล็กๆ บนคอม Windows ที่ทำให้ cloud session (claude.ai, Claude Code on the web) สั่ง Studio ได้แม้บนคอมเครื่องนั้นไม่มี Claude session เปิดอยู่ มันเริ่มเองตอน sign-in เข้า Windows, เปิด broker ในเครื่องค้างไว้, ต่อกับ [cloud server](server/cloud/README.md) และเปิด local server ให้ cloud session แต่ละตัว โดยไม่เปิด port ใดออกสู่ network
 
-ติดตั้งจากหน้าต่าง PowerShell ของคุณเอง ไม่ใช่จากใน Claude session (โปรแกรมที่แอป Claude เปิดอาจเห็น registry คนละชุดกับของจริง):
+รันคำสั่งติดตั้งใน PowerShell ที่เปิดจากเมนู Start นอกแอป Claude desktop เท่านั้น ห้ามรันในแท็บ Terminal ของแอป และห้ามให้ Claude รันให้ เพราะโปรแกรมที่แอปเปิดจะเห็น `%LOCALAPPDATA%` และ `HKCU` บางส่วนเป็นสำเนาส่วนตัว companion ที่ติดตั้งจากตรงนั้นจึงอาจไม่ทำงาน:
 
 ```powershell
 node "<โฟลเดอร์ plugin>\companion\install.mjs" install

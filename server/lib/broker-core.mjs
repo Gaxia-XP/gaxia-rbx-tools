@@ -627,7 +627,7 @@ export function createBrokerCore({
   const existingStudio = (id) => (id && registry.getStudio(id) ? id : null);
 
   // A cloud front end says so while its replay after a broker restart is not finished.
-  const autoJoin = (req) => ({ autoJoin: req.headers["x-replay-pending"] !== "1" });
+  const autoJoin = (req) => ({ autoJoin: req.headers["x-replay-pending"] !== "1", hasInFlight });
 
   // What a cloud session's `studio list` shows: the PC's other sessions by tag and kind,
   // a local one as "Local session", with no folder or process (labels default to the

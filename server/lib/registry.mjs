@@ -705,24 +705,47 @@ export function createRegistry({
     return st ? st.placeId : s ? s.placeId : null;
   }
 
-  // Nobody is at the PC to connect a cloud session: it joins the only Studio by
-  // itself. One that has worked in a place joins only that place, under whatever
-  // studio id it has now (every plugin reload mints one): another game could get
-  // its writes. Place 0 = not saved, so it can't be told apart. null = no join.
+  // Nobody is at the PC to connect a cloud session: one that never worked in a
+  // place joins the only Studio by itself. One that has joins the only live Studio
+  // of that place (other places may be open), under whatever studio id it has now
+  // (every plugin reload mints one): another game must never get its writes.
+  // Place 0 = not saved, so it can't be told apart. null = no join.
   function joinOnlyStudio(sessionId, t) {
     const s = sessions.get(sessionId);
     if (s?.kind !== "cloud" || requireExplicitPair) return null;
     if (s.panelOut) return err("PANEL_DISCONNECTED", "the user disconnected this session in a Studio panel, so it joins no Studio by itself",
       { no_auto_join: true, candidates: candidateList(t), hint: "ask the user to click Connect on this session in a Studio's Gaxia RBX Tools panel" });
-    const live = liveStudioList(t);
-    if (live.length !== 1 || (s.placeId !== null && (s.placeId === 0 || live[0].placeId !== s.placeId))) return null;
+    if (s.placeId === 0) return null;
+    const live = liveStudioList(t).filter((st) => s.placeId === null || st.placeId === s.placeId);
+    if (live.length !== 1) return null;
     const j = join(sessionId, live[0].studioId, t);
     return j.error ? j : { ok: true, studioId: j.studio_id, via: "join" };
   }
 
+  // A cloud session's Studio has missed polls past the gate (STUDIO_STALE) while
+  // exactly one other live Studio has its non-zero place: the window came back
+  // under a new id (sleep/wake, plugin reload) and the old id lingers until
+  // STUDIO_DROP_MS. It follows that window instead of failing until then. A window
+  // only busy (under the gate, or a command in flight) keeps it. null = stay.
+  function followPlace(sessionId, st, t, hasInFlight) {
+    const s = sessions.get(sessionId);
+    if (s?.kind !== "cloud" || requireExplicitPair || s.panelOut || !st.placeId) return null;
+    if (t - st.lastPollAt < TH.STUDIO_STALE_GATE_MS || hasInFlight(st.studioId)) return null;
+    const same = liveStudioList(t).filter((o) => o.studioId !== st.studioId && o.placeId === st.placeId);
+    if (same.length !== 1) return null;
+    const j = join(sessionId, same[0].studioId, t);
+    if (j.error) return null;
+    // Through the session's notice queue (heartbeat), so every path that resolves a
+    // target tells it once: submit, who, lease, release, resolve-target.
+    notify(sessionId, "STUDIO_MOVED", `${st.label} stopped polling; you now work in ${j.label}, the same place under a new studio id. `
+      + `Your leases, claim and playtest on the old id were released`, t);
+    return { ok: true, studioId: j.studio_id, via: "join" };
+  }
+
   // ── resolveTarget (spec §5.4): explicit > pair > joined > auto > (cloud) join > NO_TARGET ──
   // autoJoin: false while the front end still restores the session's studio after a broker restart.
-  function resolveTarget(sessionId, explicitTarget, t = now(), { autoJoin = true } = {}) {
+  // hasInFlight: the broker's; a Studio running a command is busy, not gone (followPlace).
+  function resolveTarget(sessionId, explicitTarget, t = now(), { autoJoin = true, hasInFlight = () => false } = {}) {
     touchSession(sessionId, t);
     if (explicitTarget != null && explicitTarget !== "") {
       const r = resolveStudioRef(explicitTarget, t);
@@ -744,13 +767,13 @@ export function createRegistry({
     };
     if (sess && sess.pairedStudioId) {
       const st = studios.get(sess.pairedStudioId);
-      if (st) return { ok: true, studioId: st.studioId, via: "pair", studioState: st.state };
+      if (st) return (autoJoin && followPlace(sessionId, st, t, hasInFlight)) || { ok: true, studioId: st.studioId, via: "pair", studioState: st.state };
       return goneRetry() || err("PAIR_TARGET_GONE", "your paired studio is gone (its Studio closed)",
         { candidates: candidateList(t), hint: "studio attach or studio join another studio, or studio detach" });
     }
     if (sess && sess.joinedStudioId) {
       const st = studios.get(sess.joinedStudioId);
-      if (st) return { ok: true, studioId: st.studioId, via: "join", studioState: st.state };
+      if (st) return (autoJoin && followPlace(sessionId, st, t, hasInFlight)) || { ok: true, studioId: st.studioId, via: "join", studioState: st.state };
       return goneRetry() || err("JOIN_TARGET_GONE", "the studio you joined is gone (its Studio closed)",
         { candidates: candidateList(t), hint: "studio join another studio, or studio detach" });
     }

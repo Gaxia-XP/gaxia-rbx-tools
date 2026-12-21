@@ -78,10 +78,10 @@ Only if the user wants a cloud session (claude.ai, Claude Code on the web) to dr
 Studio on this PC while no Claude session runs here. The companion starts at sign-in,
 keeps the local broker up and runs the local server for each cloud session.
 
-Never run the install yourself: programs started by the Claude app can see a private
-copy of the registry, so a start-at-sign-in entry written from here may never start
-anything. Give the user this command, with `PLUGIN_ROOT` replaced by the real path, to
-run in their own PowerShell window:
+Never run the install yourself: programs started by the Claude desktop app see a private
+copy of `%LOCALAPPDATA%` and of part of `HKCU`, so what it installs from here may never
+start. Give the user this command, with `PLUGIN_ROOT` replaced by the real path, to run
+in a PowerShell they open from the Start menu, outside the Claude app (not its Terminal tab):
 
 ```powershell
 node "PLUGIN_ROOT\companion\install.mjs" install
