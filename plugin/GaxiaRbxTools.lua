@@ -34158,6 +34158,7 @@ local runTweens: { Tween } = {}
 -- form shows the reply's code and link.
 local function companionRow(reply: any?, direct: boolean): { hue: string, detail: string, action: string?, form: boolean }
     local state = if type(reply) == "table" and reply.running == true then reply.state else nil
+    -- the default is buildCloudPairing's OUR_SERVER, repeated so this stays self-contained (tested on its own)
     local server = if state and type(reply.server) == "string" then reply.server else "https://rbx.gaxia-studio.com"
     local host = string.match(server, "^%a[%w+.-]*://([^/?#]+)") or string.match(server, "^([^/?#]+)") or server
     if state == "unpaired" then
@@ -34876,10 +34877,11 @@ local function buildCloudPairing()
             if ok and response.Success then
                 if what == "pair" then
                     asking = false
+                    statusVersion += 1 -- redraw now: the companion may still report unpaired for a while
                     hint("Asking the cloud for a code... (the first request can take up to a minute while it wakes up)", true)
                 end
             elseif ok and response.StatusCode == 409 then
-                hint("The companion isn't running on this PC.")
+                hint("The companion isn't running on this PC.", true)
             else
                 hint(`Couldn't reach the MCP server on this PC: {if ok then `HTTP {response.StatusCode}` else tostring(response)}`)
             end
