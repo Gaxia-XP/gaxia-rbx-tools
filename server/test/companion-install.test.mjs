@@ -11,9 +11,9 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, 
 import http from "node:http";
 import net from "node:net";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { exportedValue, install, installPlan, runEntry, uninstall } from "../../companion/install.mjs";
+import { exportedValue, install, installPlan, parseRunValue, runEntry, uninstall } from "../../companion/install.mjs";
 import { askPipe, isEntry, VERSION } from "../../companion/main.mjs";
 import { startChild } from "../../companion/child.mjs";
 
@@ -90,7 +90,7 @@ test("install into a Thai home: the copy's child server starts and answers initi
   });
   const plan = installPlan({ source: SOURCE, home, node: NODE, version: VERSION });
   assert.equal(entry.value, plan.runValue);
-  assert.deepEqual(starts, [{ node: NODE, target: plan.target }]);
+  assert.deepEqual(starts, [{ node: NODE, script: join(plan.target, "companion", "main.mjs") }]);
   assert.ok(!existsSync(older), "the older version's folder is removed once the new copy answers");
   assert.ok(existsSync(join(plan.target, "companion", "main.mjs")));
   assert.ok(!existsSync(join(plan.target, "server", "cloud")));
@@ -142,53 +142,150 @@ test("install into a Thai home: the copy's child server starts and answers initi
   await child.stop();
 });
 
-test("a start that doesn't answer within 15 s puts the old sign-in entry back and fails saying so", async (t) => {
-  const home = tempDir(t);
+/**
+ * A PC for install(): the pipe, the copy that runs, and starting copies. The first start
+ * is the new copy (`newCopy`: "answers", "stuck" = answers without a version, "silent");
+ * a later start of the old run value's command is the old copy coming back (any start,
+ * with `newStarts: false`: the install failed before it started the new copy).
+ */
+function fakePc({ old = null, running = false, oldVersion = "0.0.1", newCopy = "answers", newStarts = true } = {}) {
+  const before = parseRunValue(old);
+  let current = running ? { state: "paired", version: oldVersion } : null;
+  const pc = {
+    seen: [], starts: [],
+    get current() { return current; },
+    ask: async (line) => {
+      pc.seen.push(line);
+      if (!current) return null;
+      if (line === "stop") { current = null; return "ok"; }
+      return JSON.stringify(current);
+    },
+    start: (command) => {
+      pc.starts.push(command);
+      if (pc.starts.length === 1 && newStarts) {
+        if (newCopy === "answers") current = { state: "unpaired", version: VERSION };
+        if (newCopy === "stuck") current = { state: "starting" };
+      } else if (before && command.node === before.node && command.script === before.script) {
+        current = { state: "paired", version: oldVersion };
+      }
+    },
+  };
+  return pc;
+}
+
+const runValueOf = (home, version) => `conhost.exe --headless "${NODE}" "${join(home, ".gaxia-rbx-tools", version, "companion", "main.mjs")}"`;
+
+/** install() on `pc` with the fakes; `options` overrides any of them. */
+const installOn = (home, pc, entry, options = {}) => install({
+  source: SOURCE, home, node: NODE, version: VERSION, entry, ask: pc.ask, start: pc.start, ...fakeClock(), log: () => {}, install: () => {}, ...options,
+});
+
+test("a start that doesn't answer within 15 s: the new copy is stopped, the old entry and copy come back", async (t) => {
+  const home = join(tempDir(t), "สมชาย ใจดี");
   const older = join(home, ".gaxia-rbx-tools", "0.0.1");
   mkdirSync(older, { recursive: true });
-  for (const old of ['conhost.exe --headless "C:\\node.exe" "C:\\Users\\สมชาย ใจดี\\.gaxia-rbx-tools\\0.0.1\\companion\\main.mjs"', null]) {
+  const old = runValueOf(home, "0.0.1");
+  const entry = fakeEntry(old);
+  const pc = fakePc({ old, running: true, newCopy: "stuck" });
+  const plan = installPlan({ source: SOURCE, home, node: NODE, version: VERSION });
+  await assert.rejects(installOn(home, pc, entry),
+    /didn't answer within 15 s.*The start-at-sign-in entry is back as it was\. The companion that ran before \(0\.0\.1\) runs again\./);
+  assert.deepEqual(entry.writes, [plan.runValue, old]);
+  assert.equal(pc.seen.filter((l) => l === "stop").length, 2, "the old copy, then the stuck new one");
+  assert.deepEqual(pc.current, { state: "paired", version: "0.0.1" }, "the old copy runs");
+  assert.deepEqual(pc.starts.at(-1), parseRunValue(entry.value), "and it is what the entry starts");
+  assert.ok(existsSync(older), "the older version stays");
+  assert.ok(!existsSync(plan.target) && !existsSync(`${plan.target}.installing`), "no new folder is left");
+});
+
+test("the same version again: built beside the live folder, swapped in; a failed start puts the old folder back", async (t) => {
+  const home = tempDir(t);
+  const plan = installPlan({ source: SOURCE, home, node: NODE, version: VERSION });
+  const stale = join(plan.target, "companion", "stale.mjs");
+  mkdirSync(dirname(stale), { recursive: true });
+  writeFileSync(stale, "old");
+  const order = [];
+  const entry = fakeEntry(plan.runValue);
+  const pc = fakePc({ old: plan.runValue, running: true, oldVersion: VERSION, newCopy: "silent" });
+  const ask = async (line) => { if (line === "stop") order.push("stop"); return pc.ask(line); };
+  const deps = (folder) => {
+    order.push("deps");
+    assert.notEqual(folder, plan.target, "built beside the live folder");
+    assert.ok(existsSync(stale), "the live folder is untouched while the old copy runs");
+  };
+  await assert.rejects(installOn(home, pc, entry, { ask, install: deps }), /runs again/);
+  assert.deepEqual(order.slice(0, 2), ["deps", "stop"]);
+  assert.equal(readFileSync(stale, "utf8"), "old", "the old folder is back");
+  assert.equal(entry.value, plan.runValue);
+  assert.deepEqual(pc.current, { state: "paired", version: VERSION });
+
+  const ok = fakePc({ old: plan.runValue, running: true, oldVersion: VERSION });
+  await installOn(home, ok, entry);
+  assert.ok(!existsSync(stale), "a swap leaves no stale file");
+  assert.ok(existsSync(join(plan.target, "companion", "main.mjs")));
+  assert.ok(!existsSync(`${plan.target}.previous`) && !existsSync(`${plan.target}.installing`));
+});
+
+test("failures before the stop change nothing: the registry read, the copy, the dependencies", async (t) => {
+  const home = tempDir(t);
+  const old = runValueOf(home, "0.0.1");
+  const cases = [
+    ["registry", { entry: { get: () => { throw new Error("reg failed"); }, set: () => assert.fail("set"), remove: () => assert.fail("remove") } }, /reg failed/],
+    ["copy", { source: (() => { const s = join(tempDir(t), "src"); mkdirSync(join(s, "server"), { recursive: true }); return s; })() }, /ENOENT.*Nothing changed\. The companion that ran before still runs\./],
+    ["deps", { install: () => { throw new Error("npm failed."); } }, /npm failed\. Nothing changed\. The companion that ran before still runs\./],
+  ];
+  for (const [what, options, message] of cases) {
     const entry = fakeEntry(old);
-    const clock = fakeClock();
-    const plan = installPlan({ source: SOURCE, home, node: NODE, version: VERSION });
-    await assert.rejects(
-      install({ source: SOURCE, home, node: NODE, version: VERSION, entry, ask: fakePipe().ask, ...clock, log: () => {}, install: () => {}, start: () => {} }),
-      /didn't answer within 15 s, so the start-at-sign-in entry is back as it was/,
-    );
-    assert.deepEqual(entry.writes, [plan.runValue, old], "set, then put back (or removed when there was none)");
-    assert.equal(entry.value, old);
-    assert.ok(clock.now() >= 15_000 && clock.now() < 16_000, `gave up after 15 s (${clock.now()} ms)`);
-    assert.ok(existsSync(older), "the older version stays when the new one didn't start");
+    const pc = fakePc({ old, running: true });
+    await assert.rejects(installOn(home, pc, options.entry ?? entry, options), message, what);
+    assert.ok(!pc.seen.includes("stop"), `${what}: nothing was stopped`);
+    assert.deepEqual(entry.writes, [], `${what}: the entry is unchanged`);
+    assert.deepEqual(pc.current, { state: "paired", version: "0.0.1" });
+    assert.ok(!existsSync(join(home, ".gaxia-rbx-tools", `${VERSION}.installing`)), `${what}: no half copy is left`);
   }
+});
+
+test("a Run write that fails puts the entry back and starts the old copy again", async (t) => {
+  const home = tempDir(t);
+  const old = runValueOf(home, "0.0.1");
+  const entry = fakeEntry(old);
+  const set = entry.set;
+  entry.set = (v) => { if (v !== old) throw new Error("ERROR: Access is denied."); set(v); };
+  const pc = fakePc({ old, running: true, newStarts: false });
+  await assert.rejects(installOn(home, pc, entry), /Access is denied\..*entry is back as it was\. The companion that ran before \(0\.0\.1\) runs again\./);
+  assert.equal(entry.value, old);
+  assert.equal(pc.starts.length, 1, "the new copy was never started");
+  assert.deepEqual(pc.starts[0], parseRunValue(old));
+  assert.deepEqual(pc.current, { state: "paired", version: "0.0.1" });
+});
+
+test("when the old copy can't come back, the error says no companion runs now", async (t) => {
+  const home = tempDir(t);
+  // It ran without an entry this installer wrote: nothing to start it with.
+  const pc = fakePc({ old: null, running: true, newCopy: "silent" });
+  const entry = fakeEntry(null);
+  await assert.rejects(installOn(home, pc, entry), /The companion is not running now: fix the problem above and run install again\.$/);
+  assert.equal(entry.value, null);
+  assert.equal(pc.current, null);
+  // Nothing ran before, and nothing runs after.
+  await assert.rejects(installOn(home, fakePc({ newCopy: "silent" }), fakeEntry(null)), /No companion ran before, and none runs now\.$/);
 });
 
 test("a copy of another version that still answers doesn't count as started", async (t) => {
   const home = tempDir(t);
   const entry = fakeEntry("OLD");
-  const pipe = fakePipe();
-  await assert.rejects(install({
-    source: SOURCE, home, node: NODE, version: VERSION, entry, ask: pipe.ask, ...fakeClock(), log: () => {}, install: () => {},
-    start: () => pipe.started("0.0.1"),
-  }), /didn't answer within 15 s/);
+  const pc = fakePc();
+  await assert.rejects(installOn(home, pc, entry, { start: () => { pc.starts.push(1); } , ask: async (l) => (l === "status" && pc.starts.length ? JSON.stringify({ version: "0.0.1" }) : null) }), /didn't answer within 15 s/);
   assert.equal(entry.value, "OLD");
 });
 
-test("install stops the running copy before the entry changes; the same version again stops it before copying", async (t) => {
+test("install refuses to run from inside an installed copy, before it stops anything", async (t) => {
   const home = tempDir(t);
-  const order = [];
-  const pipe = fakePipe({ running: { state: "paired", version: "0.0.1" } });
-  const ask = async (line) => { if (line === "stop") order.push("stop"); return pipe.ask(line); };
-  const entry = fakeEntry();
-  const set = entry.set;
-  entry.set = (v) => { order.push("entry"); set(v); };
-  const run = () => install({
-    source: SOURCE, home, node: NODE, version: VERSION, entry, ask, ...fakeClock(), log: () => {},
-    install: () => order.push("deps"), start: () => pipe.started(),
-  });
-  await run();
-  assert.deepEqual(order, ["deps", "stop", "entry"]);
-  order.length = 0;
-  await run();
-  assert.deepEqual(order, ["stop", "deps", "entry"]);
+  const pc = fakePc({ running: true });
+  const source = join(home, ".gaxia-rbx-tools", VERSION);
+  await assert.rejects(installOn(home, pc, fakeEntry("v"), { source: process.platform === "win32" ? source.toUpperCase() : source }),
+    /not from an installed copy .*Nothing changed\./);
+  assert.deepEqual(pc.seen, []);
 });
 
 test("uninstall stops the copy, unpairs, removes the entry and the folders", async (t) => {
@@ -204,6 +301,9 @@ test("uninstall stops the copy, unpairs, removes the entry and the folders", asy
   assert.ok(!existsSync(join(home, ".gaxia-rbx-tools")));
   assert.ok(existsSync(join(home, "keep.txt")));
   assert.ok(pipe.seen.includes("stop"));
+  const said = [];
+  await uninstall({ home, entry, ask: fakePipe().ask, ...fakeClock(), log: (l) => said.push(l), unpair: async () => false });
+  assert.ok(said.some((l) => /the cloud didn't confirm: unpair this PC on the website/.test(l)), said.join("\n"));
 });
 
 test("runEntry: reg.exe arguments; the value is read from `reg export` (UTF-16) without losing Thai letters", () => {

@@ -88,9 +88,9 @@ node "PLUGIN_ROOT\companion\install.mjs" install
 ```
 
 Expect `installed <version>: the companion runs now and starts at sign-in`. It copies
-the program to `%USERPROFILE%\.gaxia-rbx-tools\<version>`. If it says the companion
-didn't answer within 15 s, the old start-at-sign-in entry is back; the log is
-`%LOCALAPPDATA%\Roblox-MCP\companion.log`.
+the program to `%USERPROFILE%\.gaxia-rbx-tools\<version>`. If it fails, the old folder
+and start-at-sign-in entry are put back and the companion that ran before is started
+again; the error says what runs now. The log is `%LOCALAPPDATA%\Roblox-MCP\companion.log`.
 
 Then tell the user to pair it once: in Studio, open the island's panel and press
 **Connect** on the **Cloud** row, open the link and type the code on the site.

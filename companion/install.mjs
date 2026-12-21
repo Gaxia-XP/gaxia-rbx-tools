@@ -13,9 +13,9 @@
  * copy of the registry, so an entry written from there may never start anything.
  */
 import { execFileSync, spawn, spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { askPipe, defaultPipeName, isEntry } from "./main.mjs";
 import { createPairing } from "./pairing.mjs";
@@ -30,6 +30,8 @@ const SERVER_LEFT_OUT = new Set(["cloud", "test", "node_modules", ".gaxia-rbx-to
 const START_WAIT_MS = 15_000;
 const STOP_WAIT_MS = 10_000;
 const POLL_MS = 250;
+const RENAME_TRIES = 10;
+const RENAME_WAIT_MS = 200;
 
 const SOURCE = fileURLToPath(new URL("..", import.meta.url));
 
@@ -119,13 +121,29 @@ function installDependencies(target, node) {
   if (r.status !== 0) throw new Error(`Installing the server's dependencies failed (exit ${r.status ?? r.error?.message}).`);
 }
 
-/** Starts the copy as the sign-in entry does, in its own folder, so no other folder is held. */
-function startCopy({ node, target }) {
-  const child = spawn("conhost.exe", ["--headless", node, join(target, "companion", "main.mjs")], {
-    cwd: target, detached: true, stdio: "ignore", windowsHide: true,
+/**
+ * Starts a copy as the sign-in entry does, in its own folder (two above main.mjs), so it
+ * holds no other folder open.
+ */
+function startCopy({ node, script }) {
+  const child = spawn("conhost.exe", ["--headless", node, script], {
+    cwd: dirname(dirname(script)), detached: true, stdio: "ignore", windowsHide: true,
   });
   child.on("error", () => {}); // a copy that doesn't start doesn't answer: the wait says so
   child.unref();
+}
+
+/** The node and main.mjs of a run value this installer wrote, or null. */
+export function parseRunValue(value) {
+  const m = /^conhost\.exe --headless "([^"]+)" "([^"]+)"$/.exec(value ?? "");
+  return m ? { node: m[1], script: m[2] } : null;
+}
+
+/** Whether `path` is `folder` or inside it (without regard to case on Windows). */
+function inside(path, folder) {
+  const fold = (p) => (process.platform === "win32" ? resolve(p).toLowerCase() : resolve(p));
+  const rel = relative(fold(folder), fold(path));
+  return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel));
 }
 
 const defaults = (options) => ({
@@ -144,38 +162,111 @@ const defaults = (options) => ({
 });
 
 /**
- * Copies, installs the dependencies, stops the running copy (first, when this version is
- * installed already), sets the sign-in entry and starts the new copy. Once it answers `status` the older version folders are removed;
- * when it doesn't within 15 s the old entry is put back and this throws.
+ * Copies and installs the dependencies in a folder beside the target, stops the running
+ * copy, moves the new folder in (the old one of the same version aside), sets the sign-in
+ * entry and starts the new copy. Once it answers `status` the other version folders are
+ * removed. Any failure after the stop puts the folder and the entry back, starts the copy
+ * that ran before again, and the error says what runs now.
  */
 export async function install(options = {}) {
   const { source, home, node, version, entry, ask, install: installDeps, start, now, sleep, log } = defaults(options);
-  const plan = installPlan({ source, home, node, version });
-  const stop = async () => {
-    if (await stopRunning({ ask, now, sleep })) log("stopped the running companion");
-  };
-  // The same version again: the running copy may be using these files, so it stops first.
-  const again = existsSync(plan.target);
-  if (again) await stop();
-  for (const path of plan.copy) cpSync(join(source, path), join(plan.target, path), { recursive: true, force: true });
-  log(`copied to ${plan.target}`);
-  installDeps(plan.target, node);
-  if (!again) await stop();
-  const old = entry.get();
-  entry.set(plan.runValue);
-  start({ node, target: plan.target });
-  const deadline = now() + START_WAIT_MS;
-  for (;;) {
-    const status = await readStatus(ask);
-    if (status?.version === version) break;
-    if (now() >= deadline) {
-      if (old === null) entry.remove();
-      else entry.set(old);
-      throw new Error(`The companion didn't answer within ${START_WAIT_MS / 1000} s, so the start-at-sign-in entry is back as it was. Its log is %LOCALAPPDATA%\\Roblox-MCP\\companion.log.`);
-    }
-    await sleep(POLL_MS);
-  }
   const root = join(home, INSTALL_DIR);
+  if (inside(source, root)) {
+    throw new Error(`Run install from the plugin's folder, not from an installed copy (${source}). Nothing changed.`);
+  }
+  const plan = installPlan({ source, home, node, version });
+  const old = entry.get(); // before anything stops: a registry it can't read changes nothing
+  const wasRunning = (await readStatus(ask)) !== null;
+
+  /** Waits up to 15 s for a copy whose status passes `ok`. */
+  async function answers(ok) {
+    const deadline = now() + START_WAIT_MS;
+    for (;;) {
+      const status = await readStatus(ask);
+      if (status && ok(status)) return status;
+      if (now() >= deadline) return null;
+      await sleep(POLL_MS);
+    }
+  }
+
+  /** renameSync, tried again while Windows still holds a file of a copy that just ended. */
+  async function move(from, to) {
+    for (let tries = 1; ; tries++) {
+      try { return renameSync(from, to); } catch (e) {
+        if (tries === RENAME_TRIES || !["EPERM", "EACCES", "EBUSY"].includes(e.code)) throw e;
+        await sleep(RENAME_WAIT_MS);
+      }
+    }
+  }
+
+  // The new copy is made beside the target: the running copy keeps its files until it stops.
+  const staging = `${plan.target}.installing`;
+  const previous = `${plan.target}.previous`;
+  rmSync(staging, { recursive: true, force: true });
+  if (existsSync(plan.target)) rmSync(previous, { recursive: true, force: true });
+  try {
+    for (const path of plan.copy) cpSync(join(source, path), join(staging, path), { recursive: true, force: true });
+    installDeps(staging, node);
+    if (await stopRunning({ ask, now, sleep })) log("stopped the running companion");
+  } catch (e) {
+    rmSync(staging, { recursive: true, force: true });
+    const still = wasRunning && (await readStatus(ask)) !== null ? " The companion that ran before still runs." : "";
+    throw new Error(`${e.message} Nothing changed.${still}`);
+  }
+
+  let movedAside = false;
+  let movedIn = false;
+  let entrySet = false;
+  let started = false;
+  try {
+    if (existsSync(plan.target)) {
+      await move(plan.target, previous);
+      movedAside = true;
+    }
+    await move(staging, plan.target);
+    movedIn = true;
+    entrySet = true; // a write that fails halfway is put back too
+    entry.set(plan.runValue);
+    started = true;
+    start({ node, script: join(plan.target, "companion", "main.mjs") });
+    if (!(await answers((status) => status.version === version))) {
+      throw new Error(`The new companion didn't answer within ${START_WAIT_MS / 1000} s; its log is %LOCALAPPDATA%\\Roblox-MCP\\companion.log.`);
+    }
+  } catch (e) {
+    const notes = [e.message];
+    if (started) { // it was started detached and may answer late
+      try { await stopRunning({ ask, now, sleep }); } catch { notes.push("The new copy didn't stop: end it in Task Manager (node.exe)."); }
+    }
+    try {
+      if (movedIn) rmSync(plan.target, { recursive: true, force: true });
+      if (movedAside) await move(previous, plan.target);
+      rmSync(staging, { recursive: true, force: true });
+    } catch (f) {
+      notes.push(`Couldn't put the old folder back (${f.code ?? f.message}).`);
+    }
+    if (entrySet) {
+      try {
+        if (old === null) entry.remove();
+        else entry.set(old);
+        notes.push("The start-at-sign-in entry is back as it was.");
+      } catch (f) {
+        notes.push(`Couldn't put the start-at-sign-in entry back (${f.message}).`);
+      }
+    }
+    const before = wasRunning ? parseRunValue(old) : null;
+    let runs = null;
+    if (before) {
+      try {
+        start(before);
+        runs = await answers(() => true);
+      } catch {}
+    }
+    if (runs) notes.push(`The companion that ran before (${runs.version}) runs again.`);
+    else if (wasRunning || old !== null) notes.push(`The companion is not running now: fix the problem above and run install again${old !== null ? ", or sign out and in to start the old one" : ""}.`);
+    else notes.push("No companion ran before, and none runs now.");
+    throw new Error(notes.join(" "));
+  }
+
   for (const folder of readdirSync(root, { withFileTypes: true })) {
     if (!folder.isDirectory() || folder.name === version) continue;
     try {
@@ -192,9 +283,9 @@ export async function uninstall(options = {}) {
   const { home, entry, ask, now, sleep, log, unpair = () => createPairing({ settings: openSettings() }).unpair() } = defaults(options);
   if (await stopRunning({ ask, now, sleep })) log("stopped the running companion");
   try {
-    log((await unpair()) ? "unpaired" : "unpaired here; the cloud didn't confirm");
+    log((await unpair()) ? "unpaired" : "unpaired here, but the cloud didn't confirm: unpair this PC on the website too");
   } catch (e) {
-    log(`couldn't unpair (${e.code ?? e.message}): unpair this PC on the web`);
+    log(`couldn't unpair (${e.code ?? e.message}): unpair this PC on the website`);
   }
   entry.remove();
   rmSync(join(home, INSTALL_DIR), { recursive: true, force: true });
