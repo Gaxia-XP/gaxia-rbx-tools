@@ -118,7 +118,7 @@ Open Studio. The plugin connects automatically, and the Output window should sho
 [Gaxia RBX Tools] Connected to http://localhost:8765
 ```
 
-The **Gaxia RBX Tools** island floats over the viewport and shows the connection status and the command running now. Click it to open the panel: Pause/Resume, the local server and the optional [cloud server](server/cloud/README.md) (both work at once), the AI sessions that can drive this window, and recent commands. Drag it anywhere; the toolbar button hides it or brings it back. It shows in Edit mode only: a playtest hides it, and it comes back when you stop.
+The **Gaxia RBX Tools** island floats over the viewport and shows the connection status and the command running now. Click it to open the panel: Pause/Resume, the local server, the **Cloud** row of the optional [companion](#companion-cloud-sessions-optional) that links this PC with the [cloud server](server/cloud/README.md), the AI sessions that can drive this window, and recent commands. Drag it anywhere; the toolbar button hides it or brings it back. It shows in Edit mode only: a playtest hides it, and it comes back when you stop.
 
 Then ask your agent to call the `studio` tool with `action: "status"`. It should report `"pluginConnected": true` and a plugin version matching `serverVersion`.
 

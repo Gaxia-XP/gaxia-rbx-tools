@@ -118,11 +118,8 @@ export function pairPage({ user, csrf, code = "", name = "", error = "", kind = 
   // A code that came with the link is filled in already: start at the name.
   const atName = code && !error && !conflict;
   const companion = kind === "companion";
-  const steps = companion
-    ? `<li><span>ใน Studio คลิก<span class="nb">ไอแลนด์</span> <b>Gaxia RBX Tools</b></span></li>
-<li><span>กด <b>Connect</b> ที่แถว <b>Cloud</b> แล้วกดจับคู่คอมเครื่องนี้</span></li>
-<li><span>ใส่รหัส 8 ตัวที่ได้ที่นี่ ภายใน 10 นาที</span></li>`
-    : `<li><span>ใน Studio คลิก<span class="nb">ไอแลนด์</span> <b>Gaxia RBX Tools</b></span></li>
+  // The same steps for both kinds: the island's Cloud row pairs the companion or, before it, the plugin.
+  const steps = `<li><span>ใน Studio คลิก<span class="nb">ไอแลนด์</span> <b>Gaxia RBX Tools</b></span></li>
 <li><span>กด <b>Connect</b> ที่แถว <b>Cloud</b> แล้วกด <b>Get a pairing code</b></span></li>
 <li><span>ใส่รหัส 8 ตัวที่ได้ที่นี่ ภายใน 10 นาที</span></li>`;
   const ask = conflict

@@ -446,6 +446,8 @@ test("cloud devices: the pair page and the home page say which kind it is; both 
   const s = await startPair(base);
   assert.ok((await (await b.go(`/pair?code=${c.code}`)).text()).includes("จับคู่คอมเครื่องนี้"));
   assert.ok(!(await (await b.go(`/pair?code=${s.code}`)).text()).includes("จับคู่คอมเครื่องนี้"));
+  // the steps name the island's real button
+  assert.ok((await (await b.go(`/pair?code=${c.code}`)).text()).includes("กด <b>Connect</b> ที่แถว <b>Cloud</b> แล้วกด <b>Get a pairing code</b>"));
   const done = await (await approve(b, base, c, "Home PC")).text();
   assert.ok(done.includes("Home PC") && done.includes("คอมเครื่องนี้"));
   await approve(b, base, s, "Studio A");

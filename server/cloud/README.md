@@ -17,16 +17,35 @@ Claude ──MCP──▶ cloud server ◀──HTTPS long-poll── companion 
 The companion opens no port to the network. For each cloud session it starts the local
 server, with the tools a cloud session may use (`server/lib/companion-policy.mjs`), and
 passes MCP messages both ways. A Studio paired straight with the cloud before the
-companion keeps working as before.
+companion keeps working as before, unless the account has a companion: then the cloud
+sends that account's sessions to the companion only.
 
 The local server (`server/server.mjs`) is unchanged and still the default.
-The plugin talks to the cloud only after you pair it, and then to both servers at
-once: there is nothing to switch. Commands run one at a time, whichever server sent
+Through the companion, a cloud session is one more session of the local broker: it
+shares Studio with local sessions, and their `studio lease`s hold it back (`LEASED`)
+as they hold back each other.
+
+A plugin paired straight with the cloud (before the companion) talks to both servers
+at once: there is nothing to switch. Commands run one at a time, whichever server sent
 them; one that would wait too long gets `STUDIO_BUSY` and is not run. Undo steps back
-only over the caller's own steps. The servers don't know of each other, though: a
+only over the caller's own steps. On that path the servers don't know of each other: a
 local session's `studio lease` does not hold back a cloud client.
 
-## What works on the cloud
+## What works through the companion
+
+From `server/lib/companion-policy.mjs`. Everything else runs as on the local server,
+including `studio` join, name, lease, release and who, `script typecheck`,
+`playtest input` and `view screenshot`/`diff`.
+
+| Refused through the companion | Why |
+| --- | --- |
+| `script` sync, sync_pull, sync_status, sync_release, test | read or write files on the PC (`FILES_OFF`) |
+| `asset` upload, import | read files from the PC (`FILES_OFF`) |
+| `design` (all) | keeps its references on the PC (`FILES_OFF`) |
+| `monetize` create, update, settings | switched off for cloud sessions (`ACTION_OFF`) |
+| every `blender_*` tool | switched off for cloud sessions |
+
+## What works on the cloud (direct pairing, before the companion)
 
 Every tool that only needs Studio works the same as on the local server.
 These need files or programs on your PC, so the cloud hides them:
@@ -51,10 +70,13 @@ These need files or programs on your PC, so the cloud hides them:
   `scripts/oauth-client.mjs` (no dynamic registration). Access tokens last
   1 hour, refresh tokens 30 days and rotate; a replayed refresh token revokes
   the whole family.
-- **Studio:** the plugin asks for an 8-character code, you type it on the
-  site while signed in, and the plugin gets its own `rbp_` token. Codes last
-  10 minutes and work once.
-- **Revoke:** the home page lists each paired Studio. "Sign out everywhere"
+- **Pairing:** the island's **Cloud** row asks for an 8-character code, you
+  type it on the site while signed in, and the companion gets its own `rbp_`
+  token (kept in `%LOCALAPPDATA%\Roblox-MCP\companion.json`). Before the
+  companion, the plugin itself got the token. Codes last 10 minutes and work
+  once. An account has one active companion; pairing another PC asks to
+  replace it.
+- **Revoke:** the home page lists each paired companion and Studio. "Sign out everywhere"
   revokes every device and every Claude token at once.
 - Only SHA-256 hashes of tokens and codes are stored.
 

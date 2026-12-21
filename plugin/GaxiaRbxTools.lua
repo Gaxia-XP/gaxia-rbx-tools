@@ -34151,8 +34151,9 @@ local working = false
 local runTweens: { Tween } = {}
 
 -- The Cloud row, fed by the companion (the program on this PC that links it with
--- the cloud). `reply` is a GET /studio/companion answer, nil when there is no
--- broker, an older one without the route, or no answer. `direct`: a pairing of
+-- the cloud). `reply` is a GET /studio/companion answer, nil when no broker
+-- answers, or { older = true } when the one on the port is an older local server
+-- without the route (404): the companion can't hold the port. `direct`: a pairing of
 -- this plugin with the cloud made before the companion is still saved; with no
 -- companion running it shows as before, with Disconnect. `form`: the pairing
 -- form shows the reply's code and link.
@@ -34175,7 +34176,10 @@ local function companionRow(reply: any?, direct: boolean): { hue: string, detail
     elseif state == "revoked" then
         return { hue = "red", detail = "This PC was disconnected on the website.", action = "Pair again", form = false }
     end
-    return { hue = "dim", detail = "The companion isn't running on this PC.", action = if direct then "Disconnect" else nil, form = false }
+    local detail = if type(reply) == "table" and reply.older == true
+        then "The companion isn't reachable: an older local server holds the port. Close or update the older Claude Code sessions."
+        else "The companion isn't reachable on this PC. To install it, run the setup skill's companion step (/gaxia-rbx-tools:setup)."
+    return { hue = "dim", detail = detail, action = if direct then "Disconnect" else nil, form = false }
 end
 
 function renderStatus()
@@ -34833,7 +34837,7 @@ local function buildCloudPairing()
     end
 
     -- What the companion is doing, asked of the local broker; one request at a time.
-    -- No broker, or an older one without the route (404): the companion isn't running.
+    -- No broker answers: nil. An older local server without the route (404): { older = true }.
     function ui.fetchCompanion()
         local here = LINKS.here.server
         if ui.companionAsking or not here then return end
@@ -34848,6 +34852,7 @@ local function buildCloudPairing()
                 pcall(function() reply = HttpService:JSONDecode(response.Body or "") end)
             end
             if type(reply) ~= "table" or reply.ok ~= true then reply = nil end
+            if ok and response.StatusCode == 404 then reply = { older = true } end
             ui.companionAsking = false
             local encoded = if reply then HttpService:JSONEncode(reply) else ""
             if encoded ~= shownReply then

@@ -15,11 +15,15 @@ local function same(name, row, hue, detail, action, form)
         `{row.hue} | {row.detail} | {tostring(row.action)} | {tostring(row.form)}`)
 end
 
-local NOT_RUNNING = "The companion isn't running on this PC."
+local NOT_RUNNING = "The companion isn't reachable on this PC. To install it, run the setup skill's companion step (/gaxia-rbx-tools:setup)."
+local OLDER = "The companion isn't reachable: an older local server holds the port. Close or update the older Claude Code sessions."
 
--- nil (no broker, or 404) or running = false
+-- nil (no broker answers) or running = false: not reachable, and how to get it
 same("nil", companionRow(nil, false), "dim", NOT_RUNNING, nil, false)
 same("not running", companionRow({ ok = true, running = false }, false), "dim", NOT_RUNNING, nil, false)
+-- a 404: an older local server without the route has the broker port
+same("older server", companionRow({ older = true }, false), "dim", OLDER, nil, false)
+same("direct, older server", companionRow({ older = true }, true), "dim", OLDER, "Disconnect", false)
 
 -- unpaired: "Not connected", or the companion's message
 same("unpaired", companionRow({ ok = true, running = true, state = "unpaired" }, false), "dim", "Not connected", "Connect", false)
