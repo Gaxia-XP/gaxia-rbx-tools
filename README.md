@@ -3,7 +3,7 @@
 [![CI](https://github.com/Gaxia-XP/gaxia-rbx-tools/actions/workflows/ci.yml/badge.svg)](https://github.com/Gaxia-XP/gaxia-rbx-tools/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![MCP tools](https://img.shields.io/badge/MCP%20tools-17%20%2B%207%20Blender-8A2BE2)
-![Version](https://img.shields.io/badge/version-8.3.0-green)
+![Version](https://img.shields.io/badge/version-8.4.1-green)
 
 **An MCP server + Roblox Studio plugin that lets AI agents design, build, script, animate, playtest, and visually verify Roblox games.**
 
@@ -30,7 +30,7 @@ Gaxia RBX Tools is for when you want the agent to do more of the work itself, in
 - **Playtests that actually play.** Real OS keyboard and mouse input, NPC path walks, whole tests in one call with logs and a return value, FPS/memory profiling.
 - **Visual self-verification.** Screenshots of Studio's 3D view taken by the plugin (local and cloud), whole-window shots with click mapping, camera presets fitted to a target, highlights and markers that are never saved with the place.
 - **Blender → Roblox pipeline.** Build at stud scale, low-poly and voxel models with one palette texture, rigs and keyframes, renders and reference planes, a Roblox-readiness check, and import via Open Cloud or EditableMesh.
-- **A design-first agent team.** Claude Code subagents (designer, builder, scripter, UI, animator, FX, tester, Blender builder) with a skill per discipline, splitting a game request into parallel work.
+- **A design-first agent team.** Claude Code subagents (designer, builder, scripter, UI, animator, FX, tester, visual reviewer, Blender builder) with a skill per discipline. The [visual reviewer](agents/roblox-visual-reviewer.md) independently checks Blender renders and Studio captures against the approved reference and flags regressions.
 - **Code rules for the game code it writes.** Typed APIs with doc comments (Studio autocompletes them), performance first (`const`, tables sized once, pooling instead of per-event clones, buffers, Parallel Luau for heavy work, measured before and after), and Gaxia packages in every game: gaxia-rbx-tools bundles them and `script install_gaxia` puts them into the place. Agents propose performance refactors of your existing code instead of applying them unasked.
 - **Selling, wired to the code.** Create and price developer products and game passes, set the server size, and check that the ids in your scripts are this game's items and on sale, through Open Cloud.
 - **Few tools, full coverage.** 18 tools instead of 85: less context for the model, fewer wrong picks, and a clear error naming the missing parameter when a call is incomplete.
@@ -114,7 +114,7 @@ Other MCP clients:
 Open Studio. The plugin connects automatically, and the Output window should show:
 
 ```
-[Gaxia RBX Tools] Plugin v8.3.0 started - polling http://localhost:8765
+[Gaxia RBX Tools] Plugin v8.4.1 started - polling http://localhost:8765
 [Gaxia RBX Tools] Connected to http://localhost:8765
 ```
 
@@ -140,7 +140,7 @@ With the plugin installed, the `orchestrator` skill has Claude Code agree the de
 | Component | What it is |
 |---|---|
 | MCP servers | `roblox` (18 tools) and `blender` (7 tools). On first start, they install their own npm dependencies. |
-| Subagents | `roblox-designer`, `roblox-builder`, `roblox-scripter`, `roblox-ui`, `roblox-animator`, `roblox-fx`, `roblox-tester`, `blender-builder`, `roblox-trend-researcher` |
+| Subagents | `roblox-designer`, `roblox-builder`, `roblox-scripter`, `roblox-ui`, `roblox-animator`, `roblox-fx`, `roblox-tester`, `roblox-visual-reviewer`, `blender-builder`, `roblox-trend-researcher` |
 | Skills | `orchestrator` (the design gate, planning, routing, quality standards), `studio-tools` (tool mechanics), one skill per discipline (`ui-design`, `modeling`, `animation`, `audio-vfx`, `building`, `scripting`), `mesh-modeling` (rules, patterns, and tested blueprints for `mesh` props), `asset-vetting` (pass/fail gates for Creator Store assets: looks, budgets, licensing, and the scripts inside), `/gaxia-rbx-tools:ui-handbook` (a game-neutral UI kit: a guide to sizes, safe areas, phone dead zones and the UI bugs that come back in every project, plus drop-in Luau components SafeArea, WindowStack, SideRail, CardGrid, Motion and Toast with use cases), `roblox-dev` (the owner's playbook from real projects: persistent Blender meshes via Open Cloud or CreateAssetAsync, water and waterfall Beams, race-course rules, obby and anti-cheat patterns, UGC item making and fees, quality gates with check scripts for z-fighting and flush joints, a step-by-step feature/defect workflow, Studio gotchas, and a running lessons log), `blender-modeling` (Blender tool facts plus modeling, texturing, rigging, and animation references), `/gaxia-rbx-tools:roblox-vfx-compose` and `/gaxia-rbx-tools:roblox-vfx-art` (pro-grade effects: starter cards per effect type, placement and timing gates, a lint, a 3D preview, and our own texture generators; need Python with numpy, scipy and Pillow), `/gaxia-rbx-tools:pixel-fx` (pixelfx effects as Roblox sprite sheets and particle flipbooks: find, recolour, preview, export, upload and record, plus the `PixelSprite` and `PixelFlipbook` Luau runtime; needs Node 18+ and git, fetches the pinned pixelfx on first use), `/gaxia-rbx-tools:roblox-trends` (trend scans, social scouting, game concepts, a hit-game scorecard, live-game metrics, zero-budget launch, and strategy Q&A), `/gaxia-rbx-tools:roblox-game-builder` (a chosen concept → design doc, balancing spreadsheet, and pitch deck; needs Python with `openpyxl` and `python-pptx`), `luau-code-search` (find Luau code by meaning, in Thai or English, in a Rojo project; needs a `gx-` API key, saved once per machine, and sends code chunks to Gaxia's embedding server), `roblox-project-setup` (turns a game into a Rojo + git + codegraph project and syncs it with Studio), and `/gaxia-rbx-tools:setup` |
 | Hooks | `hooks/agent-board.mjs`: the agent board (below). Sessions on one repo coordinate through a shared board instead of waking each other with messages. |
 | Knowledge base | `knowledge/`: 15 modules on how Roblox discovery, virality, retention, and monetization work for a small studio, which the trend and game-builder skills cite |

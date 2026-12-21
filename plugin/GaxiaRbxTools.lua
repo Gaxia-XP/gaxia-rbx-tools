@@ -39,11 +39,9 @@ end)
 
 -- Must match the MCP server's version (server/server.mjs SERVER_VERSION); the
 -- server's studio status reports a mismatch as "plugin outdated".
-local PLUGIN_VERSION = "8.3.0"
+local PLUGIN_VERSION = "8.4.1"
 
--- localhost, not 127.0.0.1: Studio 0.751 refuses plugin requests to 127.0.0.1
--- ("Request to private/reserved IP addresses is not allowed"), localhost still works.
-local SERVER_URL = "http://localhost:8765"
+local SERVER_URL = "http://localhost:8765" -- Studio refuses HttpService requests to private IPs such as 127.0.0.1 ("Request to private/reserved IP addresses is not allowed"); the name localhost still works
 local POLL_INTERVAL = 0.5
 local MCP_STOP_SIGNAL_KEY = "MultiAI_StopPlaySignal"
 local STUDIO_ID_KEY = "MultiAI_StudioId"

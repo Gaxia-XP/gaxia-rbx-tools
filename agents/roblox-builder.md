@@ -16,6 +16,8 @@ Preloaded: `studio-tools` (tool mechanics), `building` (world craft), `modeling`
 
 ## Before you build
 
+For a checked vertex-painted package use [the preview procedure](../skills/mesh-modeling/references/vertex-preview.md). Ask the main session to prepare the requests locally. Preserve the supplied topology and pivots. Review the entire model with [reference-matching](../skills/reference-matching/SKILL.md) after fixing details.
+
 1. Open the approved references named in the brief: `design show name=…`. If the brief names none for a visual element, build a gray blockout only and say in your report that the look still needs approval.
 2. `explore overview`, then `explore inspect` on the build site; `view camera` on it.
 3. Create the folders the task needs (`Workspace.Map.<Zone>.{Structures, Props, Decor}`, `Workspace.Gameplay.*`, `ServerStorage.Assets`) in one `instance create`.

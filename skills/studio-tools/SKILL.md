@@ -122,7 +122,9 @@ Every write is one undo step, except `asset insert`: two (the insert, then the v
 - `frames` 2-16 takes a burst, `interval` seconds apart (default 0.25): you get one contact sheet with every frame labelled `#n +seconds`, then a GIF for the person (you see only its first frame). `gif` in the result gives its file (local) or a link that works for an hour (cloud): pass that to the person. Use a burst for motion (a jump, an animation, a door), not a single still.
 - `view diff` shows whether something moves on its own (a spinner, a patrol). It can't show the effect of your last action: for that, screenshot, act, screenshot.
 - `playtest input` presses keys and clicks inside the test's client with VirtualInput, on the local and the cloud server; it never touches the user's mouse or keyboard. `key` is a KeyCode name (`W`, `Space`, `LeftShift`, `E`). x/y are game-view pixels (a full-size `view screenshot` taken in the test). Max 120 s. It needs `playtest start` first and one real click in the game view after Studio opens; Escape, Tab, F9 and chat are Roblox's own and are refused.
+- Inside a `playtest run`, click, type and drag with `UserInputService:CreateVirtualInput()` in `client_code`, with `virtual_pointer: true` so the game draws a cursor and keycaps (`GaxiaVirtualInput.click(button, {moveTime, leadTime, lingerTime})`), and return the numbers that prove the step worked.
 - What `playtest input` can't do (typing text, the wheel, pinch or pan, double-click, hover, clicking a GUI element by path): `references/virtual-input.md`. Latency, packet loss and "simulate 4G": `references/network-simulator.md`.
+- **Pictures of a run.** `playtest run` holds Studio (no `view screenshot` until it returns) and stops Play when it ends, so nothing is left to capture afterwards. Start a background window capture before the run (`references/virtual-input.md` §8), or use `playtest start` + `playtest input` and take screenshots between steps.
 
 ## 8. Edit mode and Play mode
 
@@ -189,6 +191,8 @@ Every write is one undo step, except `asset insert`: two (the insert, then the v
 - `playtest walk`'s NPC jumps at the edge before each jump waypoint of its path.
 
 ## 11. Meshes (`mesh`)
+
+For a static Blender preview with baked corner colors use [the vertex package route](../mesh-modeling/references/vertex-preview.md). It supplies `P`, `F`, `C` and `UV` together in a run op. Check `mesh info` and actual screenshots before reporting success. Check paired place and Edit mode before writes, keep prior versions and restore any temporary camera settings. Upload requires separate authorization.
 
 `mesh create` makes one MeshPart from a primitive `shape` (or converts `from` a Part, MeshPart, or Model), then runs `ops` in order; `mesh edit path=… ops=[…]` continues on it later. Each call is one undo step, and a failing op stops the call with nothing changed.
 
