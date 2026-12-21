@@ -1,0 +1,226 @@
+// The whole companion path, end to end: the real cloud app (memory store), the real
+// companion (runCompanion) holding a real broker, real server/server.mjs children, a fake
+// Studio plugin polling that broker over HTTP, and real MCP clients on the cloud's /mcp.
+//
+// Isolation: LOCALAPPDATA points at a temp folder before broker-client is imported, so the
+// companion and its children share one machine token file there. Free ports, an own pipe
+// name; never 8765/8766 or the real Roblox-MCP folder.
+import { test, after } from "node:test";
+import assert from "node:assert/strict";
+import http from "node:http";
+import { randomUUID } from "node:crypto";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { freePort } from "./free-port.mjs";
+
+const SANDBOX = mkdtempSync(join(tmpdir(), "companion-e2e-"));
+const savedEnv = {};
+for (const name of ["LOCALAPPDATA", "ROBLOX_MCP_TOKEN", "CLAUDE_CODE_SESSION_ID", "CLAUDE_CONFIG_DIR", "ROBLOX_MCP_TARGET", "ROBLOX_MCP_SESSION_NAME", "ROBLOX_MCP_SESSION_KIND"]) {
+  savedEnv[name] = process.env[name];
+  delete process.env[name];
+}
+process.env.LOCALAPPDATA = SANDBOX;
+process.env.CLAUDE_CONFIG_DIR = join(SANDBOX, "claude");
+
+const { BROKER_TOKEN_PATH, ensureBroker } = await import("../lib/broker-client.mjs");
+const { createCloudApp } = await import("../cloud/app.mjs");
+const { randomSecret, sha256Hex } = await import("../cloud/crypto.mjs");
+const { createMemoryStore } = await import("../cloud/store-memory.mjs");
+const { openSettings } = await import("../../companion/settings.mjs");
+const { runCompanion } = await import("../../companion/main.mjs");
+
+after(() => {
+  for (const [name, value] of Object.entries(savedEnv)) {
+    if (value === undefined) delete process.env[name];
+    else process.env[name] = value;
+  }
+  rmSync(SANDBOX, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+});
+
+const OWNER = "1001";
+const STUDIO_ID = "c0c0c0c00000400080000000000000e2";
+const STUDIO_LABEL = "Game";
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function until(check, what, ms = 20_000) {
+  const deadline = Date.now() + ms;
+  for (;;) {
+    const value = await check();
+    if (value) return value;
+    if (Date.now() > deadline) assert.fail(`timed out waiting for ${what}`);
+    await sleep(50);
+  }
+}
+
+const newPipe = () => (process.platform === "win32"
+  ? `\\\\.\\pipe\\gaxia-companion-e2e-${randomUUID()}`
+  : join(tmpdir(), `gaxia-companion-e2e-${randomUUID()}.sock`));
+const json = (result) => JSON.parse(result.content[0].text);
+
+/** The real cloud app with a memory store, on a free port. */
+async function startCloud() {
+  const store = createMemoryStore();
+  await store.upsertUser({ id: OWNER, name: "Maker" }, Date.now());
+  await store.addClient({ client_id: "test", secret_hash: "x", name: "Claude", redirect_uris: [] }, Date.now());
+  const server = http.createServer((req, res) => app.handle(req, res));
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const app = createCloudApp({
+    store, publicUrl: base, cookieSecret: "c".repeat(40), roblox: {}, allowedUserIds: new Set([OWNER]),
+    now: Date.now, log: () => {},
+    relayOptions: { pollHoldMs: 100, controlHoldMs: 100 },
+    companionOptions: { pollHoldMs: 100 },
+  });
+  return {
+    app, base, store,
+    async close() {
+      await app.close();
+      server.closeAllConnections();
+      await new Promise((r) => server.close(r));
+    },
+  };
+}
+
+/** A companion device paired in the store: { id, token }. */
+async function pairCompanion(store) {
+  const token = randomSecret("rbp");
+  const code = sha256Hex(token + "code");
+  await store.putPending({ token_hash: sha256Hex(token), code_hash: code, label: "", kind: "companion", expires_at: Date.now() + 60_000 });
+  const { id } = await store.approvePending(code, OWNER, "Home PC", Date.now());
+  return { id, token };
+}
+
+/** An MCP client on the cloud's /mcp, as claude.ai would be. */
+async function connect({ base, store }, name) {
+  const token = randomSecret("rba");
+  await store.putTokens([{ token_hash: sha256Hex(token), kind: "access", client_id: "test", user_id: OWNER, family_id: `f-${name}`, expires_at: Date.now() + 3_600_000 }]);
+  const client = new Client({ name, version: "1.0.0" });
+  await client.connect(new StreamableHTTPClientTransport(new URL(`${base}/mcp`), { requestInit: { headers: { authorization: `Bearer ${token}` } } }));
+  return { client, call: (tool, args) => client.callTool({ name: tool, arguments: args }, undefined, { timeout: 30_000 }) };
+}
+
+/** A Studio plugin as the broker sees it: long-polls /studio/poll and answers each command. */
+function fakePlugin(port, token) {
+  const received = [];
+  const open = new Set();
+  let stopped = false;
+  const headers = { "x-mcp-token": token, "x-studio-id": STUDIO_ID, "Content-Type": "application/json" };
+  function request(method, path, extra = {}, body) {
+    return new Promise((resolve, reject) => {
+      const r = http.request({ host: "127.0.0.1", port, method, path, agent: false, headers: { ...headers, ...extra } }, (res) => {
+        let data = "";
+        res.on("data", (c) => (data += c));
+        res.on("end", () => { open.delete(r); resolve({ status: res.statusCode, json: data ? JSON.parse(data) : null }); });
+      });
+      open.add(r);
+      r.on("error", (e) => { open.delete(r); reject(e); });
+      if (body !== undefined) r.write(JSON.stringify(body));
+      r.end();
+    });
+  }
+  (async () => {
+    while (!stopped) {
+      let r;
+      try {
+        r = await request("GET", "/studio/poll", { "x-studio-label": STUDIO_LABEL, "x-studio-place-id": "0", "x-studio-play": "0" });
+      } catch {
+        if (!stopped) await sleep(50);
+        continue;
+      }
+      const cmd = r.json;
+      if (!cmd?.id) continue;
+      received.push(cmd);
+      try { await request("POST", `/studio/result/${cmd.id}`, {}, { ok: true, handled: cmd.type, from: "fake plugin" }); } catch {}
+    }
+  })();
+  return {
+    received,
+    sessions: async () => (await request("GET", "/studio/sessions")).json.sessions,
+    stop() {
+      stopped = true;
+      for (const r of open) r.destroy();
+    },
+  };
+}
+
+test("a cloud session drives Studio through the companion", { timeout: 60_000 }, async (t) => {
+  const stops = [];
+  t.after(async () => {
+    for (const stop of stops.reverse()) await stop().catch(() => {});
+  });
+
+  const cloud = await startCloud();
+  stops.push(() => cloud.close());
+  const device = await pairCompanion(cloud.store);
+  const settings = openSettings(join(SANDBOX, "companion.json"));
+  settings.set({ server: cloud.base, token: device.token, device: "Home PC" });
+
+  const brokerPort = await freePort();
+  const logs = [];
+  const companion = await runCompanion({ settings, brokerPort, pipeName: newPipe(), log: (line) => logs.push(line) });
+  assert.equal(companion.running, true);
+  stops.push(() => companion.stop());
+  await until(() => logs.includes("state: connected"), "the companion's link");
+  await until(() => logs.includes("broker: reporting"), "the companion's broker");
+
+  const machineToken = readFileSync(BROKER_TOKEN_PATH, "utf8").trim();
+  assert.ok(machineToken, "the companion minted the machine token in the sandbox");
+  const plugin = fakePlugin(brokerPort, machineToken);
+  stops.push(async () => plugin.stop());
+
+  // 1. explore tree reaches the fake plugin, with no local session.
+  const first = await connect(cloud, "Claude One");
+  stops.push(() => first.client.close());
+  const tree = await first.call("explore", { action: "tree", path: "Workspace" });
+  assert.notEqual(tree.isError, true, JSON.stringify(tree));
+  assert.match(tree.content[0].text, /fake plugin/);
+  assert.equal(plugin.received.at(-1).type, "get_tree");
+  assert.equal(plugin.received.at(-1).session.label, "Cloud - Claude One");
+  assert.deepEqual((await plugin.sessions()).map((s) => s.label), ["Cloud - Claude One"], "a session other than the cloud's");
+
+  // 2. A local session's lease stops the cloud session's write, naming the holder.
+  process.env.CLAUDE_CODE_SESSION_ID = `cs-e2e-local-${randomUUID()}`;
+  let local;
+  try {
+    local = await ensureBroker({ port: brokerPort, authToken: machineToken, brandPrefix: "[e2e]" });
+    await local.register();
+  } finally {
+    delete process.env.CLAUDE_CODE_SESSION_ID;
+  }
+  stops.push(async () => local.stopHeartbeat());
+  const joined = await local.joinStudio(STUDIO_LABEL);
+  assert.equal(joined.ok, true, JSON.stringify(joined));
+  const leased = await local.leasePaths(["Workspace.Castle"], "building the castle");
+  assert.equal(leased.ok, true, JSON.stringify(leased));
+  const write = await first.call("instance", { action: "set", items: [{ path: "Workspace.Castle.Gate", properties: { Anchored: true } }] });
+  assert.equal(write.isError, true, JSON.stringify(write));
+  assert.equal(json(write).code, "LEASED");
+  assert.deepEqual(json(write).held_by, { label: local.label, tag: local.tag });
+  assert.ok(json(write).message.includes(local.label), `the holder isn't named: ${json(write).message}`);
+  assert.ok(!plugin.received.some((cmd) => cmd.type === "instance_set"), "the refused write reached Studio");
+
+  // 3. A file on the PC is refused.
+  const imported = await first.call("asset", { action: "import", path: "C:/models/tree.fbx" });
+  assert.equal(imported.isError, true, JSON.stringify(imported));
+  assert.equal(json(imported).code, "FILES_OFF");
+
+  // 4. Two cloud sessions are two sessions of the Studio.
+  const second = await connect(cloud, "Claude Two");
+  stops.push(() => second.client.close());
+  const tree2 = await second.call("explore", { action: "tree", path: "Workspace" });
+  assert.notEqual(tree2.isError, true, JSON.stringify(tree2));
+  const cloudRows = await until(async () => {
+    const rows = (await plugin.sessions()).filter((s) => /^Cloud - /.test(s.label));
+    return rows.length === 2 && rows;
+  }, "two cloud sessions in the Studio's list");
+  assert.notEqual(cloudRows[0].session_id, cloudRows[1].session_id);
+  assert.deepEqual(cloudRows.map((s) => s.label).sort(), ["Cloud - Claude One", "Cloud - Claude Two"]);
+  const sessionsOf = new Set(plugin.received.filter((cmd) => cmd.type === "get_tree").map((cmd) => cmd.session?.id));
+  assert.equal(sessionsOf.size, 2, "each cloud session's commands carry its own session");
+
+  assert.ok(!logs.some((line) => line.includes(device.token)), "the device token is in the log");
+});
