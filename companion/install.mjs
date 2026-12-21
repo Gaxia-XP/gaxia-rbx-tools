@@ -32,6 +32,7 @@ const STOP_WAIT_MS = 10_000;
 const POLL_MS = 250;
 const RENAME_TRIES = 10;
 const RENAME_WAIT_MS = 200;
+const KILL_WAIT_MS = 5_000;
 
 const SOURCE = fileURLToPath(new URL("..", import.meta.url));
 
@@ -81,7 +82,7 @@ export function runEntry(exec = (args) => execFileSync("reg", args, { stdio: "pi
         }
         return exportedValue(text, RUN_NAME);
       } finally {
-        rmSync(folder, { recursive: true, force: true });
+        rmSync(folder, { recursive: true, force: true, maxRetries: RENAME_TRIES, retryDelay: RENAME_WAIT_MS });
       }
     },
     set(value) {
@@ -123,14 +124,24 @@ function installDependencies(target, node) {
 
 /**
  * Starts a copy as the sign-in entry does, in its own folder (two above main.mjs), so it
- * holds no other folder open.
+ * holds no other folder open. Returns its process: `pid`, and `exited`, which resolves
+ * once it has ended (or never started).
  */
 function startCopy({ node, script }) {
   const child = spawn("conhost.exe", ["--headless", node, script], {
     cwd: dirname(dirname(script)), detached: true, stdio: "ignore", windowsHide: true,
   });
-  child.on("error", () => {}); // a copy that doesn't start doesn't answer: the wait says so
+  const exited = new Promise((resolve) => {
+    child.once("exit", resolve);
+    child.once("error", resolve); // it didn't start
+  });
   child.unref();
+  return { pid: child.pid, exited };
+}
+
+/** Ends a process and its children (node under conhost). */
+function taskkill(pid) {
+  execFileSync("taskkill", ["/PID", String(pid), "/T", "/F"], { stdio: "pipe", windowsHide: true });
 }
 
 /** The node and main.mjs of a run value this installer wrote, or null. */
@@ -155,6 +166,9 @@ const defaults = (options) => ({
   ask: (line) => askPipe(defaultPipeName(), line),
   install: installDependencies,
   start: startCopy,
+  kill: taskkill,
+  rename: renameSync,
+  rm: (path) => rmSync(path, { recursive: true, force: true, maxRetries: RENAME_TRIES, retryDelay: RENAME_WAIT_MS }),
   now: Date.now,
   sleep: sleeper,
   log: (line) => console.log(line),
@@ -165,11 +179,12 @@ const defaults = (options) => ({
  * Copies and installs the dependencies in a folder beside the target, stops the running
  * copy, moves the new folder in (the old one of the same version aside), sets the sign-in
  * entry and starts the new copy. Once it answers `status` the other version folders are
- * removed. Any failure after the stop puts the folder and the entry back, starts the copy
- * that ran before again, and the error says what runs now.
+ * removed. A failure after the stop ends the new copy, puts the folder and the entry back,
+ * and starts the copy that ran before again only once the new one is gone; the error says
+ * what runs now.
  */
 export async function install(options = {}) {
-  const { source, home, node, version, entry, ask, install: installDeps, start, now, sleep, log } = defaults(options);
+  const { source, home, node, version, entry, ask, install: installDeps, start, kill, rename, rm, now, sleep, log } = defaults(options);
   const root = join(home, INSTALL_DIR);
   if (inside(source, root)) {
     throw new Error(`Run install from the plugin's folder, not from an installed copy (${source}). Nothing changed.`);
@@ -189,27 +204,54 @@ export async function install(options = {}) {
     }
   }
 
-  /** renameSync, tried again while Windows still holds a file of a copy that just ended. */
+  /** rename, tried again while Windows still holds a file of a copy that just ended. */
   async function move(from, to) {
     for (let tries = 1; ; tries++) {
-      try { return renameSync(from, to); } catch (e) {
+      try { return rename(from, to); } catch (e) {
         if (tries === RENAME_TRIES || !["EPERM", "EACCES", "EBUSY"].includes(e.code)) throw e;
         await sleep(RENAME_WAIT_MS);
       }
     }
   }
 
+  /** Whether `copy` (a process start returned) ends within `ms`. */
+  async function endsWithin(copy, ms) {
+    let gone = false;
+    copy.exited.then(() => { gone = true; });
+    const deadline = now() + ms;
+    for (;;) {
+      await sleep(POLL_MS);
+      if (gone) return true;
+      if (now() >= deadline) return false;
+    }
+  }
+
+  /** Ends the new copy: `stop` on the pipe, else taskkill. Whether it is gone. */
+  async function endNew(copy) {
+    if (!copy?.pid) return true; // it never started
+    if ((await ask("stop")) !== null && (await endsWithin(copy, STOP_WAIT_MS))) return true;
+    try { kill(copy.pid); } catch {} // it may have ended meanwhile: the wait tells
+    return endsWithin(copy, KILL_WAIT_MS);
+  }
+
   // The new copy is made beside the target: the running copy keeps its files until it stops.
   const staging = `${plan.target}.installing`;
   const previous = `${plan.target}.previous`;
-  rmSync(staging, { recursive: true, force: true });
-  if (existsSync(plan.target)) rmSync(previous, { recursive: true, force: true });
+  const failed = `${plan.target}.failed`;
   try {
+    // A crash between the two renames left the old copy aside: put it back first.
+    if (!existsSync(plan.target) && existsSync(previous)) {
+      await move(previous, plan.target);
+      log(`put back ${plan.target}, left aside by an install that was cut short`);
+    }
+    rm(staging);
+    rm(previous);
+    try { rm(failed); } catch {} // a leftover of a failed install; the end of this one tries again
     for (const path of plan.copy) cpSync(join(source, path), join(staging, path), { recursive: true, force: true });
     installDeps(staging, node);
     if (await stopRunning({ ask, now, sleep })) log("stopped the running companion");
   } catch (e) {
-    rmSync(staging, { recursive: true, force: true });
+    try { rm(staging); } catch {}
     const still = wasRunning && (await readStatus(ask)) !== null ? " The companion that ran before still runs." : "";
     throw new Error(`${e.message} Nothing changed.${still}`);
   }
@@ -217,7 +259,7 @@ export async function install(options = {}) {
   let movedAside = false;
   let movedIn = false;
   let entrySet = false;
-  let started = false;
+  let started = null;
   try {
     if (existsSync(plan.target)) {
       await move(plan.target, previous);
@@ -227,22 +269,38 @@ export async function install(options = {}) {
     movedIn = true;
     entrySet = true; // a write that fails halfway is put back too
     entry.set(plan.runValue);
-    started = true;
-    start({ node, script: join(plan.target, "companion", "main.mjs") });
+    started = start({ node, script: join(plan.target, "companion", "main.mjs") });
     if (!(await answers((status) => status.version === version))) {
       throw new Error(`The new companion didn't answer within ${START_WAIT_MS / 1000} s; its log is %LOCALAPPDATA%\\Roblox-MCP\\companion.log.`);
     }
   } catch (e) {
     const notes = [e.message];
-    if (started) { // it was started detached and may answer late
-      try { await stopRunning({ ask, now, sleep }); } catch { notes.push("The new copy didn't stop: end it in Task Manager (node.exe)."); }
+    const newGone = await endNew(started);
+    if (!newGone) notes.push(`The new copy (process ${started.pid}) couldn't be ended.`);
+
+    // The failed new folder goes aside (deleting it can fail on a file still held), the
+    // old one comes back in a step of its own, then the failed one is deleted.
+    let targetFree = !movedIn;
+    if (movedIn) {
+      try {
+        await move(plan.target, failed);
+        targetFree = true;
+      } catch (f) {
+        notes.push(`Couldn't move the new folder ${plan.target} aside (${f.code ?? f.message}).`);
+      }
     }
-    try {
-      if (movedIn) rmSync(plan.target, { recursive: true, force: true });
-      if (movedAside) await move(previous, plan.target);
-      rmSync(staging, { recursive: true, force: true });
-    } catch (f) {
-      notes.push(`Couldn't put the old folder back (${f.code ?? f.message}).`);
+    let oldBack = !movedAside;
+    if (movedAside && targetFree) {
+      try {
+        await move(previous, plan.target);
+        oldBack = true;
+      } catch (f) {
+        notes.push(`Couldn't move the old folder back (${f.code ?? f.message}).`);
+      }
+    }
+    if (movedAside && !oldBack) notes.push(`The old copy is in ${previous}.`);
+    for (const leftover of [failed, staging]) {
+      try { rm(leftover); } catch (f) { notes.push(`${leftover} is left (${f.code ?? f.message}); the next install removes it.`); }
     }
     if (entrySet) {
       try {
@@ -253,24 +311,33 @@ export async function install(options = {}) {
         notes.push(`Couldn't put the start-at-sign-in entry back (${f.message}).`);
       }
     }
+
     const before = wasRunning ? parseRunValue(old) : null;
-    let runs = null;
-    if (before) {
+    if (!newGone && wasRunning) {
+      notes.push("The companion's state is unknown: the new copy may still run, so the old one isn't started again. End node.exe in Task Manager, then sign out and in (or run install again).");
+    } else if (before && !oldBack) {
+      notes.push(`The companion is not running now: move ${previous} back to ${plan.target}, then sign out and in (or run install again).`);
+    } else if (before) {
+      let runs = null;
       try {
         start(before);
         runs = await answers(() => true);
       } catch {}
+      notes.push(runs
+        ? `The companion that ran before (${runs.version}) runs again.`
+        : "The companion that ran before was started again but doesn't answer, so it is not running now: see its log, then sign out and in (or run install again).");
+    } else if (wasRunning || old !== null) {
+      notes.push(`The companion is not running now: fix the problem above and run install again${old !== null ? ", or sign out and in to start the old one" : ""}.`);
+    } else {
+      notes.push("No companion ran before, and none runs now.");
     }
-    if (runs) notes.push(`The companion that ran before (${runs.version}) runs again.`);
-    else if (wasRunning || old !== null) notes.push(`The companion is not running now: fix the problem above and run install again${old !== null ? ", or sign out and in to start the old one" : ""}.`);
-    else notes.push("No companion ran before, and none runs now.");
     throw new Error(notes.join(" "));
   }
 
   for (const folder of readdirSync(root, { withFileTypes: true })) {
     if (!folder.isDirectory() || folder.name === version) continue;
     try {
-      rmSync(join(root, folder.name), { recursive: true, force: true });
+      rm(join(root, folder.name));
     } catch (e) {
       log(`couldn't remove ${join(root, folder.name)}: ${e.code ?? e.message}`);
     }
@@ -280,7 +347,7 @@ export async function install(options = {}) {
 
 /** Stops the running copy, unpairs this PC, removes the sign-in entry and the folders. */
 export async function uninstall(options = {}) {
-  const { home, entry, ask, now, sleep, log, unpair = () => createPairing({ settings: openSettings() }).unpair() } = defaults(options);
+  const { home, entry, ask, rm, now, sleep, log, unpair = () => createPairing({ settings: openSettings() }).unpair() } = defaults(options);
   if (await stopRunning({ ask, now, sleep })) log("stopped the running companion");
   try {
     log((await unpair()) ? "unpaired" : "unpaired here, but the cloud didn't confirm: unpair this PC on the website too");
@@ -288,7 +355,7 @@ export async function uninstall(options = {}) {
     log(`couldn't unpair (${e.code ?? e.message}): unpair this PC on the website`);
   }
   entry.remove();
-  rmSync(join(home, INSTALL_DIR), { recursive: true, force: true });
+  rm(join(home, INSTALL_DIR));
   log("uninstalled");
 }
 

@@ -7,7 +7,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import net from "node:net";
 import { tmpdir } from "node:os";
@@ -143,32 +143,64 @@ test("install into a Thai home: the copy's child server starts and answers initi
 });
 
 /**
- * A PC for install(): the pipe, the copy that runs, and starting copies. The first start
- * is the new copy (`newCopy`: "answers", "stuck" = answers without a version, "silent");
- * a later start of the old run value's command is the old copy coming back (any start,
- * with `newStarts: false`: the install failed before it started the new copy).
+ * A PC for install(): the pipe, the copies that run, starting and killing them. The first
+ * start is the new copy (`newCopy`: "answers"; "stuck" = answers without a version and
+ * stops on `stop`; "hung" = never answers and ignores `stop`, taskkill ends it;
+ * "unkillable" = taskkill doesn't end it either). A later start of the old run value's
+ * command is the old copy coming back (any start, with `newStarts: false`: the install
+ * failed before it started the new copy). `clash` is set when a copy starts while another
+ * still runs.
  */
 function fakePc({ old = null, running = false, oldVersion = "0.0.1", newCopy = "answers", newStarts = true } = {}) {
   const before = parseRunValue(old);
-  let current = running ? { state: "paired", version: oldVersion } : null;
-  const pc = {
-    seen: [], starts: [],
-    get current() { return current; },
-    ask: async (line) => {
-      pc.seen.push(line);
-      if (!current) return null;
-      if (line === "stop") { current = null; return "ok"; }
-      return JSON.stringify(current);
-    },
-    start: (command) => {
-      pc.starts.push(command);
-      if (pc.starts.length === 1 && newStarts) {
-        if (newCopy === "answers") current = { state: "unpaired", version: VERSION };
-        if (newCopy === "stuck") current = { state: "starting" };
-      } else if (before && command.node === before.node && command.script === before.script) {
-        current = { state: "paired", version: oldVersion };
-      }
-    },
+  let nextPid = 100;
+  let current = null; // the copy holding the pipe
+  const pc = { seen: [], starts: [], kills: [], procs: [], clash: false };
+  const proc = (status, { obeysStop = true, killable = true } = {}) => {
+    let done;
+    const p = { pid: nextPid++, status, obeysStop, killable, alive: true, exited: new Promise((r) => { done = r; }) };
+    p.end = () => {
+      if (p.alive) { p.alive = false; done(); }
+      if (current === p) current = null;
+    };
+    pc.procs.push(p);
+    return p;
+  };
+  const run = (p) => {
+    if (pc.procs.some((q) => q !== p && q.alive)) pc.clash = true;
+    current = p;
+    return p;
+  };
+  if (running) current = proc({ state: "paired", version: oldVersion });
+  Object.defineProperty(pc, "current", { get: () => current?.status ?? null });
+  pc.alive = () => pc.procs.filter((p) => p.alive);
+  pc.ask = async (line) => {
+    pc.seen.push(line);
+    if (!current?.status) return null; // none, or a hung copy
+    if (line === "stop") {
+      if (!current.obeysStop) return null;
+      current.end();
+      return "ok";
+    }
+    return JSON.stringify(current.status);
+  };
+  pc.start = (command) => {
+    pc.starts.push(command);
+    if (pc.starts.length === 1 && newStarts) {
+      if (newCopy === "answers") return run(proc({ state: "unpaired", version: VERSION }));
+      if (newCopy === "stuck") return run(proc({ state: "starting" }));
+      if (newCopy === "hung") return run(proc(null, { obeysStop: false }));
+      if (newCopy === "unkillable") return run(proc(null, { obeysStop: false, killable: false }));
+    }
+    if (before && command.node === before.node && command.script === before.script) {
+      return run(proc({ state: "paired", version: oldVersion }));
+    }
+    return proc(null); // starts, never takes the pipe
+  };
+  pc.kill = (pid) => {
+    pc.kills.push(pid);
+    const p = pc.procs.find((q) => q.pid === pid);
+    if (p?.killable) p.end();
   };
   return pc;
 }
@@ -177,7 +209,7 @@ const runValueOf = (home, version) => `conhost.exe --headless "${NODE}" "${join(
 
 /** install() on `pc` with the fakes; `options` overrides any of them. */
 const installOn = (home, pc, entry, options = {}) => install({
-  source: SOURCE, home, node: NODE, version: VERSION, entry, ask: pc.ask, start: pc.start, ...fakeClock(), log: () => {}, install: () => {}, ...options,
+  source: SOURCE, home, node: NODE, version: VERSION, entry, ask: pc.ask, start: pc.start, kill: pc.kill, ...fakeClock(), log: () => {}, install: () => {}, ...options,
 });
 
 test("a start that doesn't answer within 15 s: the new copy is stopped, the old entry and copy come back", async (t) => {
@@ -194,6 +226,8 @@ test("a start that doesn't answer within 15 s: the new copy is stopped, the old 
   assert.equal(pc.seen.filter((l) => l === "stop").length, 2, "the old copy, then the stuck new one");
   assert.deepEqual(pc.current, { state: "paired", version: "0.0.1" }, "the old copy runs");
   assert.deepEqual(pc.starts.at(-1), parseRunValue(entry.value), "and it is what the entry starts");
+  assert.deepEqual(pc.kills, [], "it stopped on the pipe: no taskkill");
+  assert.equal(pc.clash, false);
   assert.ok(existsSync(older), "the older version stays");
   assert.ok(!existsSync(plan.target) && !existsSync(`${plan.target}.installing`), "no new folder is left");
 });
@@ -206,7 +240,7 @@ test("the same version again: built beside the live folder, swapped in; a failed
   writeFileSync(stale, "old");
   const order = [];
   const entry = fakeEntry(plan.runValue);
-  const pc = fakePc({ old: plan.runValue, running: true, oldVersion: VERSION, newCopy: "silent" });
+  const pc = fakePc({ old: plan.runValue, running: true, oldVersion: VERSION, newCopy: "hung" });
   const ask = async (line) => { if (line === "stop") order.push("stop"); return pc.ask(line); };
   const deps = (folder) => {
     order.push("deps");
@@ -262,13 +296,13 @@ test("a Run write that fails puts the entry back and starts the old copy again",
 test("when the old copy can't come back, the error says no companion runs now", async (t) => {
   const home = tempDir(t);
   // It ran without an entry this installer wrote: nothing to start it with.
-  const pc = fakePc({ old: null, running: true, newCopy: "silent" });
+  const pc = fakePc({ old: null, running: true, newCopy: "hung" });
   const entry = fakeEntry(null);
   await assert.rejects(installOn(home, pc, entry), /The companion is not running now: fix the problem above and run install again\.$/);
   assert.equal(entry.value, null);
   assert.equal(pc.current, null);
   // Nothing ran before, and nothing runs after.
-  await assert.rejects(installOn(home, fakePc({ newCopy: "silent" }), fakeEntry(null)), /No companion ran before, and none runs now\.$/);
+  await assert.rejects(installOn(home, fakePc({ newCopy: "hung" }), fakeEntry(null)), /No companion ran before, and none runs now\.$/);
 });
 
 test("a copy of another version that still answers doesn't count as started", async (t) => {
@@ -286,6 +320,95 @@ test("install refuses to run from inside an installed copy, before it stops anyt
   await assert.rejects(installOn(home, pc, fakeEntry("v"), { source: process.platform === "win32" ? source.toUpperCase() : source }),
     /not from an installed copy .*Nothing changed\./);
   assert.deepEqual(pc.seen, []);
+});
+
+test("a hung new copy that ignores stop is ended with taskkill before the old one starts again", async (t) => {
+  const home = tempDir(t);
+  const old = runValueOf(home, "0.0.1");
+  const entry = fakeEntry(old);
+  const pc = fakePc({ old, running: true, newCopy: "hung" });
+  await assert.rejects(installOn(home, pc, entry), /didn't answer within 15 s.*The companion that ran before \(0\.0\.1\) runs again\./);
+  const hung = pc.procs[1];
+  assert.deepEqual(pc.kills, [hung.pid], "taskkill on the new copy's pid");
+  assert.equal(hung.alive, false);
+  assert.equal(pc.clash, false, "never two copies at once");
+  assert.equal(entry.value, old);
+  assert.deepEqual(pc.current, { state: "paired", version: "0.0.1" });
+});
+
+test("a new copy taskkill can't end: the old one isn't started, and the error says the state is unknown", async (t) => {
+  const home = tempDir(t);
+  const old = runValueOf(home, "0.0.1");
+  const entry = fakeEntry(old);
+  const pc = fakePc({ old, running: true, newCopy: "unkillable" });
+  await assert.rejects(installOn(home, pc, entry),
+    /The new copy \(process \d+\) couldn't be ended\..*entry is back as it was\. The companion's state is unknown: the new copy may still run/);
+  assert.equal(pc.starts.length, 1, "the old copy isn't started beside it");
+  assert.equal(pc.clash, false);
+  assert.equal(entry.value, old);
+});
+
+test("EPERM deleting the failed new folder: the old folder still comes back and the old copy runs", async (t) => {
+  const home = tempDir(t);
+  const plan = installPlan({ source: SOURCE, home, node: NODE, version: VERSION });
+  const marker = join(plan.target, "companion", "old.txt");
+  mkdirSync(dirname(marker), { recursive: true });
+  writeFileSync(marker, "old");
+  const entry = fakeEntry(plan.runValue);
+  const pc = fakePc({ old: plan.runValue, running: true, oldVersion: VERSION, newCopy: "hung" });
+  const rm = (path) => {
+    if (path.endsWith(".failed") && existsSync(path)) throw Object.assign(new Error("EPERM: operation not permitted"), { code: "EPERM" });
+    rmSync(path, { recursive: true, force: true });
+  };
+  await assert.rejects(installOn(home, pc, entry, { rm }), /\.failed is left \(EPERM\); the next install removes it\..*runs again\./);
+  assert.equal(readFileSync(marker, "utf8"), "old", "the old folder is back");
+  assert.deepEqual(pc.current, { state: "paired", version: VERSION });
+  assert.equal(pc.clash, false);
+  assert.ok(!existsSync(`${plan.target}.previous`));
+});
+
+test("EPERM moving the failed new folder aside: the old copy stays aside and isn't started on new code", async (t) => {
+  const home = tempDir(t);
+  const plan = installPlan({ source: SOURCE, home, node: NODE, version: VERSION });
+  mkdirSync(join(plan.target, "companion"), { recursive: true });
+  writeFileSync(join(plan.target, "companion", "old.txt"), "old");
+  const entry = fakeEntry(plan.runValue);
+  const pc = fakePc({ old: plan.runValue, running: true, oldVersion: VERSION, newCopy: "hung" });
+  const rename = (from, to) => {
+    if (to.endsWith(".failed")) throw Object.assign(new Error("EPERM: operation not permitted"), { code: "EPERM" });
+    renameSync(from, to);
+  };
+  await assert.rejects(installOn(home, pc, entry, { rename }),
+    /Couldn't move the new folder .* aside \(EPERM\)\. The old copy is in .*\.previous\..*The companion is not running now: move .*\.previous back to/);
+  assert.equal(pc.starts.length, 1, "the old run value would start the new code: not started");
+  assert.equal(readFileSync(join(`${plan.target}.previous`, "companion", "old.txt"), "utf8"), "old");
+});
+
+test("a .previous left by an install cut short is put back first, and is the old copy a failure returns to", async (t) => {
+  const home = tempDir(t);
+  const plan = installPlan({ source: SOURCE, home, node: NODE, version: VERSION });
+  const previous = `${plan.target}.previous`;
+  mkdirSync(join(previous, "companion"), { recursive: true });
+  writeFileSync(join(previous, "companion", "old.txt"), "old");
+  const said = [];
+  const entry = fakeEntry(plan.runValue);
+  await assert.rejects(installOn(home, fakePc({ old: plan.runValue, newCopy: "hung" }), entry, { log: (l) => said.push(l) }), /didn't answer/);
+  assert.ok(said.some((l) => l.startsWith(`put back ${plan.target}`)), said.join("\n"));
+  assert.equal(readFileSync(join(plan.target, "companion", "old.txt"), "utf8"), "old", "the old folder is in place again");
+  assert.ok(!existsSync(previous));
+  assert.equal(entry.value, plan.runValue);
+});
+
+test("a leftover .installing that can't be removed: Nothing changed, nothing stopped", async (t) => {
+  const home = tempDir(t);
+  const old = runValueOf(home, "0.0.1");
+  const pc = fakePc({ old, running: true });
+  const rm = (path) => {
+    if (path.endsWith(".installing")) throw Object.assign(new Error("EBUSY: resource busy"), { code: "EBUSY" });
+    rmSync(path, { recursive: true, force: true });
+  };
+  await assert.rejects(installOn(home, pc, fakeEntry(old), { rm }), /EBUSY: resource busy Nothing changed\. The companion that ran before still runs\./);
+  assert.ok(!pc.seen.includes("stop"));
 });
 
 test("uninstall stops the copy, unpairs, removes the entry and the folders", async (t) => {
