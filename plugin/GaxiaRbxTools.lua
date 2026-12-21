@@ -134,7 +134,8 @@ refreshStudioLabel()
 local AUTH_TOKEN = ""
 
 -- The servers this plugin polls, both at once: the local one (above), and a cloud
--- server (server/cloud, optional) once the panel paired this PC with it. The
+-- server (server/cloud, optional) when the panel paired this PC with it before the
+-- companion (new pairings go through the companion, see buildCloudPairing). The
 -- cloud's https URL and this device's token are kept in the plugin's settings, so
 -- every copy of the plugin (play tests too) connects. Each server has its own
 -- token, which goes to that server only (x-mcp-token). `server` is replaced whole,
@@ -33381,8 +33382,8 @@ end
 -- A pill over the viewport (logo, state dot, one line, chevron), in CoreGui. A
 -- press opens or closes the panel under it; a drag moves it, and its spot is
 -- kept. The panel has a head that stays (logo, name, Pause/Resume) and a
--- scrolling part: the connections card (the local and the cloud server, both at
--- once, and pairing with the cloud), NOW (the command running), the AI sessions
+-- scrolling part: the connections card (the local server and the cloud, both at
+-- once, and pairing the companion with the cloud), NOW (the command running), the AI sessions
 -- this window can connect (several at once; click a session to connect it via
 -- POST /studio/pair, click a connected one to disconnect it; the ones not
 -- connected are folded behind a button), and recent
@@ -33896,7 +33897,10 @@ do
         ui.suck.Scale = 1
         ui.clip.GroupTransparency = 0
         ui.open = open
-        if open then sessionsDueAt = 0 end -- fresh sessions as soon as the panel opens
+        if open then -- fresh sessions and companion state as soon as the panel opens
+            sessionsDueAt = 0
+            ui.companionDueAt = 0
+        end
         fit()
         local okMotion, reduced = pcall(function() return game:GetService("GuiService").ReducedMotionEnabled end)
         if okMotion and reduced then return end
@@ -34146,15 +34150,47 @@ local idleLine = ""
 local working = false
 local runTweens: { Tween } = {}
 
+-- The Cloud row, fed by the companion (the program on this PC that links it with
+-- the cloud). `reply` is a GET /studio/companion answer, nil when there is no
+-- broker, an older one without the route, or no answer. `direct`: a pairing of
+-- this plugin with the cloud made before the companion is still saved; with no
+-- companion running it shows as before, with Disconnect. `form`: the pairing
+-- form shows the reply's code and link.
+local function companionRow(reply: any?, direct: boolean): { hue: string, detail: string, action: string?, form: boolean }
+    local state = if type(reply) == "table" and reply.running == true then reply.state else nil
+    local server = if state and type(reply.server) == "string" then reply.server else "https://rbx.gaxia-studio.com"
+    local host = string.match(server, "^%a[%w+.-]*://([^/?#]+)") or string.match(server, "^([^/?#]+)") or server
+    if state == "unpaired" then
+        local message = if type(reply.message) == "string" and reply.message ~= "" then reply.message else "Not connected"
+        return { hue = "dim", detail = message, action = "Connect", form = false }
+    elseif state == "pairing" then
+        return { hue = "amber", detail = "Waiting for you to enter the code", action = "Cancel", form = true }
+    elseif state == "connecting" then
+        return { hue = "amber", detail = "Connecting", action = "Disconnect", form = false }
+    elseif state == "offline" then
+        return { hue = "amber", detail = `No connection to {host}. Trying again.`, action = "Disconnect", form = false }
+    elseif state == "connected" then
+        return { hue = "green", detail = `Connected \u{B7} {host}`, action = "Disconnect", form = false }
+    elseif state == "revoked" then
+        return { hue = "red", detail = "This PC was disconnected on the website.", action = "Pair again", form = false }
+    end
+    return { hue = "dim", detail = "The companion isn't running on this PC.", action = if direct then "Disconnect" else nil, form = false }
+end
+
 function renderStatus()
     local state = STATES[statusState] or STATES.waiting
+    local reply = ui.companionReply
+    local companionRunning = type(reply) == "table" and reply.running == true
+    local companionUp = companionRunning and reply.state == "connected"
+    -- a direct pairing from before shows as it did while no companion runs
+    local direct = LINKS.cloud.server ~= nil and not companionRunning
+    local cloudRow = companionRow(reply, LINKS.cloud.server ~= nil)
     ui.islandDot.BackgroundColor3 = palette[state.hue]
     idleLine = state.line or state.text
-    if statusState == "connected" and LINKS.cloud.server then
+    if statusState == "connected" and (LINKS.cloud.server or companionUp) then
         local names = {}
-        for _, part in ui.links do
-            if part.link.state == "connected" then table.insert(names, part.link.name) end
-        end
+        if LINKS.here.state == "connected" then table.insert(names, LINKS.here.name) end
+        if companionUp or (LINKS.cloud.server and LINKS.cloud.state == "connected") then table.insert(names, LINKS.cloud.name) end
         idleLine = `Connected \u{B7} {table.concat(names, " + ")}`
     end
     ui.islandStroke.Color = if working then palette.primary else palette.edge
@@ -34165,14 +34201,20 @@ function renderStatus()
         local link: Link = part.link
         local server = link.server
         local own = STATES[if running then link.state else "stopped"]
-        part.dot.BackgroundColor3 = palette[if server then own.hue else "dim"]
-        part.detail.TextColor3 = if server and running and link.state == "disconnected" then palette.red else palette.dim
-        part.detail.Text = if not server then "Not connected"
+        local hue = if server then own.hue else "dim"
+        local text = if not server then "Not connected"
             elseif not running then "Paused. AI clients can't use this window."
             elseif link.state == "connected" then `Connected \u{B7} {if link == LINKS.here and sessionsShown.inline then "single-session server" else string.gsub(server.url, "^https?://", "")}`
             else link.reason or own.text
+        if link == LINKS.cloud and not direct then
+            hue, text = cloudRow.hue, cloudRow.detail
+            if not running then hue, text = "dim", "Paused. AI clients can't use this window." end
+        end
+        part.dot.BackgroundColor3 = palette[hue]
+        part.detail.TextColor3 = if hue == "red" then palette.red else palette.dim
+        part.detail.Text = text
     end
-    ui.renderCloud()
+    ui.renderCloud(cloudRow)
 end
 
 -- The running command; called every panel tick so the time keeps moving. A
@@ -34642,6 +34684,7 @@ end)
 -- list, which asks the server, waits for the panel to open.
 function panelLoop()
     local SESSIONS_POLL_INTERVAL = 1.5
+    local COMPANION_POLL_OPEN, COMPANION_POLL_CLOSED = 1.5, 10 -- seconds between GET /studio/companion
     local PANEL_TICK = 0.25
     local shownStatus, shownActivity = -1, -1
     local lastError: string? = nil
@@ -34652,6 +34695,10 @@ function panelLoop()
                     sessionsDueAt = os.clock() + SESSIONS_POLL_INTERVAL
                     if running and LINKS.here.state == "connected" then fetchSessions() else renderSessions(nil) end
                     statusVersion += 1 -- the window label can change (place renamed or published)
+                end
+                if os.clock() >= (ui.companionDueAt or 0) then
+                    ui.companionDueAt = os.clock() + (if ui.open then COMPANION_POLL_OPEN else COMPANION_POLL_CLOSED)
+                    ui.fetchCompanion()
                 end
                 if statusVersion ~= shownStatus then
                     shownStatus = statusVersion
@@ -34674,12 +34721,14 @@ function panelLoop()
     end
 end
 
--- -- Pairing with a cloud server (server/cloud), in the connections card. The server
--- hands out an 8-letter code and a device token; the user signs in on the server's
--- website with Roblox and enters the code; the plugin asks until the server says
--- the token is paired, then saves the URL and token and connects (see LINKS).
--- Studio asks once to allow HTTP requests to the server's domain. In a function of
--- its own for Luau's 200-local limit --
+-- -- Pairing the companion, in the connections card. The companion (the program on
+-- this PC that links it with the cloud) reports to the local broker; the plugin
+-- reads that report (GET /studio/companion) and passes the row's button on (POST
+-- /studio/companion: pair, cancel or unpair). Pairing: the cloud hands the companion
+-- an 8-letter code and a link; the user signs in on the website with Roblox and
+-- enters the code. The plugin makes no direct pairing with the cloud any more; one
+-- made before (LINKS.cloud) still works, and its Disconnect is here. In a function
+-- of its own for Luau's 200-local limit --
 local function buildCloudPairing()
     local form = newFrame(ui.card, UDim2.fromScale(1, 0))
     form.LayoutOrder = 4
@@ -34739,7 +34788,10 @@ local function buildCloudPairing()
     action.Size = UDim2.fromOffset(0, 28)
     action.TextSize = 12
 
-    local attempt = 0 -- a new code, Cancel or Disconnect ends the wait on an older code
+    local asking = false -- the address form is open (Connect or Pair again pressed)
+    local posting = false -- a POST /studio/companion is on its way
+    local shown: { action: string?, form: boolean } = { action = nil, form = false } -- the row as last drawn
+    local shownReply = "" -- the last GET /studio/companion reply, encoded
 
     -- `brief`: news that goes away by itself, unless something else was said since.
     local function hint(text: string, brief: boolean?)
@@ -34753,35 +34805,104 @@ local function buildCloudPairing()
     end
     hint("")
 
-    -- The cloud row's button: what it does depends on the pairing.
-    function ui.renderCloud()
-        action.Text = if form.Visible then "Cancel"
-            elseif not LINKS.cloud.server then "Connect"
-            elseif running and LINKS.cloud.state == "disconnected" then "Pair again"
-            else "Disconnect"
+    -- The Cloud row's button and form, from companionRow (see renderStatus).
+    function ui.renderCloud(row: { action: string?, form: boolean })
+        local HOW = "Open this link in your browser (click it, Ctrl+A, Ctrl+C), sign in with Roblox and enter the code."
+        if row.form and not shown.form then
+            hint(HOW)
+        elseif shown.form and not row.form and hintLabel.Text == HOW then
+            hint("")
+        end
+        shown = row
+        if row.action ~= "Connect" and row.action ~= "Pair again" then asking = false end
+        local reply = ui.companionReply
+        form.Visible = asking or row.form
+        codeLabel.Visible = row.form and type(reply.code) == "string"
+        linkBox.Visible = row.form and type(reply.pair_url) == "string"
+        if codeLabel.Visible then codeLabel.Text = string.sub(reply.code, 1, 4) .. "-" .. string.sub(reply.code, 5) end
+        if linkBox.Visible then linkBox.Text = reply.pair_url end
+        action.Visible = asking or row.action ~= nil
+        action.Text = if asking then "Cancel" else row.action or ""
     end
 
-    local function showForm(show: boolean)
-        attempt += 1
-        form.Visible = show
-        codeLabel.Visible = false
-        linkBox.Visible = false
-        pairButton.Active = true
-        hint("")
+    local function openForm(open: boolean)
+        asking = open
+        if open then hint("") end
         statusVersion += 1
     end
 
+    -- What the companion is doing, asked of the local broker; one request at a time.
+    -- No broker, or an older one without the route (404): the companion isn't running.
+    function ui.fetchCompanion()
+        local here = LINKS.here.server
+        if ui.companionAsking or not here then return end
+        ui.companionAsking = true
+        task.spawn(function()
+            local ok, response = pcall(function()
+                local options: any = { Url = here.url .. "/studio/companion", Method = "GET", Headers = requestHeaders(here.token) }
+                return HttpService:RequestAsync(options)
+            end)
+            local reply: any = nil
+            if ok and response.Success then
+                pcall(function() reply = HttpService:JSONDecode(response.Body or "") end)
+            end
+            if type(reply) ~= "table" or reply.ok ~= true then reply = nil end
+            ui.companionAsking = false
+            local encoded = if reply then HttpService:JSONEncode(reply) else ""
+            if encoded ~= shownReply then
+                shownReply = encoded
+                ui.companionReply = reply
+                statusVersion += 1
+            end
+        end)
+    end
+
+    -- Pass the button on to the companion through the local broker.
+    local function post(what: string, server: string?)
+        local here = LINKS.here.server
+        if posting or not here then return end
+        posting = true
+        pairButton.Active = false
+        task.spawn(function()
+            local ok, response = pcall(function()
+                local headers = requestHeaders(here.token)
+                headers["Content-Type"] = "application/json"
+                local options: any = { Url = here.url .. "/studio/companion", Method = "POST", Headers = headers,
+                    Body = HttpService:JSONEncode({ action = what, server = server }) }
+                return HttpService:RequestAsync(options)
+            end)
+            posting = false
+            pairButton.Active = true
+            if ok and response.Success then
+                if what == "pair" then
+                    asking = false
+                    hint("Asking the cloud for a code... (the first request can take up to a minute while it wakes up)", true)
+                end
+            elseif ok and response.StatusCode == 409 then
+                hint("The companion isn't running on this PC.")
+            else
+                hint(`Couldn't reach the MCP server on this PC: {if ok then `HTTP {response.StatusCode}` else tostring(response)}`)
+            end
+            ui.companionDueAt = 0 -- show what changed on the next panel tick
+        end)
+    end
+
     action.Activated:Connect(function()
-        if form.Visible then
-            showForm(false)
-        elseif action.Text == "Disconnect" then
-            showForm(false)
+        local reply = ui.companionReply
+        if asking then
+            openForm(false)
+        elseif shown.action == "Cancel" then
+            post("cancel")
+        elseif shown.action == "Disconnect" and LINKS.cloud.server and not (type(reply) == "table" and reply.running == true) then
+            -- the direct pairing from before
             pcall(function() plugin:SetSetting("GaxiaRbxTools_CloudToken", nil) end)
             LINKS.cloud.server = nil
             setLinkState(LINKS.cloud, "connecting")
             hint("Disconnected from the cloud server. To remove this PC there too, use the website's home page.", true)
-        else
-            showForm(true)
+        elseif shown.action == "Disconnect" then
+            post("unpair")
+        elseif shown.action == "Connect" or shown.action == "Pair again" then
+            openForm(true)
         end
     end)
 
@@ -34794,15 +34915,6 @@ local function buildCloudPairing()
         return nil
     end
 
-    local function request(method: string, url: string, headers: { [string]: string }, body: string?): (boolean, any)
-        return pcall(function()
-            local options: any = { Url = url, Method = method, Headers = headers, Body = body }
-            local response = HttpService:RequestAsync(options)
-            if not response.Success then error(`HTTP {response.StatusCode}`) end
-            return HttpService:JSONDecode(response.Body or "")
-        end)
-    end
-
     pairButton.Activated:Connect(function()
         if string.match(urlBox.Text, "^%s*$") then urlBox.Text = OUR_SERVER end
         local url = cleanUrl(urlBox.Text)
@@ -34810,57 +34922,7 @@ local function buildCloudPairing()
             hint(`Enter the server's https address, for example {OUR_SERVER}`)
             return
         end
-        if not pairButton.Active then return end -- already asking
-        attempt += 1
-        local mine = attempt
-        pairButton.Active = false
-        hint("Asking the server for a code... (the first request can take up to a minute while it wakes up)")
-        task.spawn(function()
-            local ok, start = request("POST", url .. "/studio/pair/start",
-                { ["Content-Type"] = "application/json" }, HttpService:JSONEncode({ label = studioLabel }))
-            if mine ~= attempt then return end
-            pairButton.Active = true
-            if not ok or type(start) ~= "table" or type(start.code) ~= "string" or type(start.token) ~= "string" then
-                hint(`Couldn't get a code from {url}: {if ok then "unexpected answer" else tostring(start)}. If Studio asked to allow HTTP requests to this site, allow it and try again.`)
-                return
-            end
-            local code: string = start.code
-            local token: string = start.token
-            codeLabel.Text = string.sub(code, 1, 4) .. "-" .. string.sub(code, 5)
-            codeLabel.Visible = true
-            linkBox.Text = if type(start.pair_url) == "string" then start.pair_url else url .. "/pair"
-            linkBox.Visible = true
-            hint("Open this link in your browser (click it, Ctrl+A, Ctrl+C), sign in with Roblox and enter the code. It works for 10 minutes.")
-            local deadline = os.clock() + (tonumber(start.expires_in) or 600)
-            while mine == attempt and os.clock() < deadline do
-                task.wait(3)
-                if mine ~= attempt then return end
-                local okStatus, status = request("GET", url .. "/studio/pair/status", { ["x-mcp-token"] = token }, nil)
-                if mine ~= attempt then return end
-                if okStatus and type(status) == "table" then
-                    if status.status == "paired" then
-                        pcall(function()
-                            plugin:SetSetting("GaxiaRbxTools_CloudUrl", url)
-                            plugin:SetSetting("GaxiaRbxTools_CloudToken", token)
-                        end)
-                        showForm(false)
-                        LINKS.cloud.server = { url = url, token = token }
-                        setLinkState(LINKS.cloud, "connecting")
-                        local device = if type(status.device) == "table" and type(status.device.name) == "string" then status.device.name else "this PC"
-                        hint(`Paired as "{device}". Other open Studio windows on this PC connect the next time they load the plugin.`, true)
-                        print(`[Gaxia RBX Tools] Paired with the cloud server {url} as "{device}"`)
-                        return
-                    elseif status.status == "expired" then
-                        break
-                    end
-                end
-            end
-            if mine == attempt then
-                codeLabel.Visible = false
-                linkBox.Visible = false
-                hint("The code expired. Get a new one.")
-            end
-        end)
+        post("pair", url)
     end)
 end
 buildCloudPairing()
