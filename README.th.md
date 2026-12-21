@@ -1,6 +1,13 @@
-# Gaxia RBX Tools (v8.4.1)
+# Gaxia RBX Tools (v8.5.0)
 
 🇬🇧 [English README](README.md)
+
+### v8.5.0 — Gaxia Packages ชุดใหม่ และชุดสร้างสัตว์ Soft Facet
+
+- **Gaxia Packages `1.0.0+5545fd1`:** แก้ระบบจับคู่และคำเชิญปาร์ตี้: `PollMatch` ไม่จับปาร์ตี้เดียวเข้าสองแมตช์เมื่อหลายเซิร์ฟเวอร์ poll พร้อมกัน, คืนปาร์ตี้เข้าคิวเมื่อ `ReserveServer` ล้ม และจับเฉพาะปาร์ตี้ที่รอ place เดียวกัน; `Party.Unqueue` ไม่ชนกับการจับคู่ที่กำลังทำอยู่; เพิ่ม Net buffer codec (`Core.NetCodec`) ซึ่งเซิร์ฟเวอร์และ client ต้องใช้ชุดเดียวกัน (#208)
+- **roblox-creatures:** ชุดสคริปต์ Blender สร้างสัตว์ Soft Facet จาก view sheet หกมุม พร้อมตัวอย่าง axolotl และ betta (#207)
+
+place ที่ติดตั้ง Gaxia ชุดเก่าจะแจ้ง `GAXIA_PRESENT`: ใช้ `script install_gaxia` กับ `force: true` เมื่อเจ้าของเกมยอม (ไฟล์ที่เคยแก้ในโฟลเดอร์ Gaxia จะหาย) หลังอัปเดตให้รัน `/gaxia-rbx-tools:setup` (หรือ `.\sync-plugin.ps1`) แล้ว reload plugin ใน Studio
 
 ### v8.4.1 — แก้ Studio ต่อ server ในเครื่องไม่ติด
 
