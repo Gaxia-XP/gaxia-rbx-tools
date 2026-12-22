@@ -1784,6 +1784,22 @@ local function writeScriptSource(s: Instance, computeNew: (string) -> (string?, 
     return { before = before, after = after, warning = warning }
 end
 
+-- Give `s`, a script not yet in the place, its text: .Source while Studio
+-- takes it, else writeScriptSource (UpdateSourceAsync accepts a script with
+-- no parent; that yields). Studio refuses a plugin's .Source of 200000
+-- characters or more ("Provided string length ... max length (200000)").
+-- Returns nil, or an error result.
+local function setNewSource(s: Instance, text: string, deadline: number): any
+    if #text < 200000 then
+        (s :: any).Source = text
+        return nil
+    end
+    local r = writeScriptSource(s, function()
+        return text, nil
+    end, nil, deadline)
+    return if r.error then r else nil
+end
+
 -- What `playtest run` injects (gameplay-03): the server runner, and with
 -- client_code a client runner `__MCP_Client_<nonce>` in StarterPlayerScripts
 -- and its channel `__MCP_Chan_<nonce>` in ReplicatedStorage.
@@ -14853,6 +14869,26 @@ handlers.script_write = function(payload)
             end
             return recordWrite(path, r, { path = path })
         end
+        -- Create a script with its text, then parent it; returns it and its entry, or nil and an error result.
+        local function create(className: string, name: string, parent: Instance, src: string): (Instance?, any)
+            if pending and #src >= 200000 then -- it would wait on the prompt (setNewSource)
+                return nil, table.clone(pending)
+            end
+            local s = Instance.new(className)
+            s.Name = name
+            local bad = setNewSource(s, src, math.min(os.clock() + WRITE_SECONDS, callEnd))
+            if bad then
+                s:Destroy()
+                if bad.error == "permission_pending" or bad.error == "write_pending" then
+                    -- The script was never placed, so a late Allow has nothing to land on.
+                    pending = { error = "permission_pending", hint = PERMISSION_HINT }
+                    return nil, table.clone(pending)
+                end
+                return nil, bad
+            end
+            s.Parent = parent
+            return s, newScriptEntry(s, src)
+        end
         for i, item in ipairs(items) do
             if type(item) ~= "table" or type(item.source) ~= "string" then
                 table.insert(errors, { index = i, error = "needs source" })
@@ -14883,12 +14919,7 @@ handlers.script_write = function(payload)
                         table.insert(errors, { index = i, error = "type must be Script, LocalScript, or ModuleScript" })
                         continue
                     end
-                    local s = Instance.new(className)
-                    s.Name = name
-                    ;(s :: any).Source = src
-                    s.Parent = parent
-                    inst = s
-                    entry = newScriptEntry(s, src)
+                    inst, entry = create(className, name, parent, src)
                 elseif not inst:IsA("LuaSourceContainer") then
                     table.insert(errors, { index = i, path = item.path, error = inst.ClassName .. " is not a script" })
                     continue
@@ -14915,12 +14946,7 @@ handlers.script_write = function(payload)
                     inst = existing
                     entry = overwrite(existing, src, item)
                 else
-                    local s = Instance.new(className)
-                    s.Name = name
-                    ;(s :: any).Source = src
-                    s.Parent = parent
-                    inst = s
-                    entry = newScriptEntry(s, src)
+                    inst, entry = create(className, name, parent, src)
                 end
             end
             if entry.error then
@@ -16298,6 +16324,11 @@ do
                 local names = op.path
                 local ok, err = pcall(function()
                     if op.op == "create" then
+                        local made = Instance.new(op.class) :: any
+                        made.Name = names[#names]
+                        -- A long text yields while it is written, so the checks come after it.
+                        local bad = setNewSource(made, op.source, deadline)
+                        assert(not bad, bad and (bad.hint or bad.error))
                         local existing, why = syncFind(names, #names)
                         if existing or why == "duplicate" then
                             moved(names, "something is already at this path in Studio")
@@ -16305,9 +16336,6 @@ do
                         end
                         local parent = syncFind(names, #names - 1, op.folders)
                         assert(parent, "its parent is missing and isn't a plain folder")
-                        local made = Instance.new(op.class) :: any
-                        made.Name = names[#names]
-                        made.Source = op.source
                         made.Parent = parent
                         return true
                     end
@@ -16339,6 +16367,10 @@ do
                         return true
                     end
                     assert(op.op == "replace", "unknown op " .. tostring(op.op))
+                    -- The new script takes its text first: a long one yields, and nothing may yield from the checks to the swap.
+                    local fresh = Instance.new(op.class) :: any
+                    local bad = setNewSource(fresh, op.source, deadline)
+                    assert(not bad, bad and (bad.hint or bad.error))
                     if syncCurrentScriptHash(target) ~= op.expect then
                         moved(names, "changed in Studio")
                         return true
@@ -16360,9 +16392,8 @@ do
                     local made: any = nil
                     local carried: { Instance } = {}
                     local okSwap, swapErr = pcall(function()
-                        made = Instance.new(op.class)
+                        made = fresh
                         made.Name = names[#names]
-                        made.Source = op.source
                         syncCarry(target, made)
                         for _, child in target:GetChildren() do
                             child.Parent = made
