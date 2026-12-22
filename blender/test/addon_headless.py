@@ -361,6 +361,77 @@ r = render(); stands("empty meshes and broken vertices are left out", [-9, 0, 0]
 bpy.data.objects.remove(a, do_unlink=True); bpy.data.objects.remove(bpy.data.objects["Bad"], do_unlink=True)
 stands("only an empty mesh: at x -4", [-4, 0, 0], show())
 
+# several views in one render, and a posed frame
+def pixels(b64, mime="image/png"):
+    path = os.path.join(TMP, "seen." + mime.split("/")[1]); open(path, "wb").write(base64.b64decode(b64))
+    img = bpy.data.images.load(path)
+    try: return tuple(img.size), m.np.array(img.pixels[:])
+    finally: bpy.data.images.remove(img)
+def settings():
+    s = bpy.context.scene; out = s.render.image_settings; shade = s.display.shading
+    return (s.frame_current, s.frame_subframe, s.camera, s.world, s.render.engine, s.render.resolution_x, s.render.resolution_y,
+            s.render.resolution_percentage, s.render.filepath, getattr(out, "media_type", None), out.file_format, out.color_mode,
+            out.color_depth, shade.light, shade.color_type, [k.camera for k in s.timeline_markers], s.cycles.device, s.cycles.samples, s.cycles.use_denoising)
+def everything():
+    data = (bpy.data.objects, bpy.data.cameras, bpy.data.lights, bpy.data.worlds, bpy.data.meshes, bpy.data.scenes)
+    return ([sorted(d.keys()) for d in data], sorted(i.name for i in bpy.data.images if i.name != "Render Result"),
+            [(o.name, [round(v, 4) for row in o.matrix_world for v in row], o.select_get()) for o in bpy.context.scene.objects],
+            bpy.context.view_layer.objects.active, settings())
+a = only("A", [2, 4, 6], [0, 0, 3])
+scene = bpy.context.scene; scene.render.engine = "CYCLES"; scene.cycles.samples = 77; scene.cycles.use_denoising = True; scene.world = bpy.data.worlds.new("Mine")
+if hasattr(scene.render.image_settings, "media_type"): scene.render.image_settings.media_type = "VIDEO"
+else: scene.render.image_settings.file_format = "FFMPEG"
+scene.render.filepath = "//mine"; scene.display.shading.light = "MATCAP"; scene.display.shading.color_type = "OBJECT"
+own = bpy.data.objects.new("OwnCam", bpy.data.cameras.new("OwnCam")); scene.collection.objects.link(own); scene.camera = own
+scene.frame_set(7); render(); before = everything()
+def views(*names, **kw): return D("blender_view", {"action": "render", "views": list(names), **kw})
+r = views("front", "right", "back", "iso", resolution=96); err = {k: v for k, v in r.items() if k != "images"}
+check("four views, in order", r.get("ok") and r["views"] == ["front", "right", "back", "iso"] == [i["view"] for i in r["images"]] and "view" not in r and "image_base64" not in r, err)
+seen = [pixels(i["image_base64"]) for i in r["images"]]
+check("each its own picture at the resolution", all(i["mime"] == "image/png" for i in r["images"]) and all(size == (96, 96) for size, _ in seen)
+      and all(abs(seen[i][1] - seen[j][1]).max() > 0.1 for i in range(4) for j in range(i)), [size for size, _ in seen])
+check("the views change nothing", everything() == before, [before, everything()])
+r = views("top"); check("one view; 512 by default", [i["view"] for i in r.get("images", [])] == ["top"] and r["resolution"] == 512 and pixels(r["images"][0]["image_base64"])[0] == (512, 512), r.get("error"))
+r = render(resolution=96); check("view alone keeps its shape", sorted(r) == ["engine", "image_base64", "mime", "ok", "ortho", "resolution", "view"], sorted(r))
+check("and the same picture", abs(pixels(r["image_base64"])[1] - seen[0][1]).max() < 0.05)
+for what, kw, text in [("no views", {"views": []}, "1 to 4"), ("five views", {"views": ["front"] * 5}, "1 to 4"), ("an unknown view", {"views": ["front", "bottom"]}, "front, back"),
+                       ("views as text", {"views": "front"}, "1 to 4"), ("view and views", {"views": ["front"], "view": "top"}, "not both"),
+                       ("too large", {"views": ["front"], "resolution": 1025}, "1024"), ("half a frame", {"frame": 1.5}, "whole number"), ("a frame of true", {"frame": True}, "whole number"),
+                       ("a frame out of range", {"frame": 10 ** 7}, "whole number")]:
+    r = D("blender_view", {"action": "render", **kw}); check(f"refused: {what}", text in r.get("error", "") and "Error:" not in r["error"], r)
+
+a.keyframe_insert("location", frame=1); a.keyframe_insert("rotation_euler", frame=1)
+a.location.x = -10; a.rotation_euler.y = 1.2; a.keyframe_insert("location", frame=20); a.keyframe_insert("rotation_euler", frame=20)
+a["pull"] = 0.0; a.keyframe_insert('["pull"]', frame=1); a["pull"] = 1.0; a.keyframe_insert('["pull"]', frame=20)
+marker = scene.timeline_markers.new("cut", frame=15); marker.camera = own
+scene.frame_set(1); scene.camera = None; show()
+a.location.x = 3; a["pull"] = 0.25; bpy.context.view_layer.update()  # moved by hand, not keyed
+before = everything()
+r = render(resolution=96, frame=1); rest = pixels(r["image_base64"])[1]; check("frame in the result", r.get("frame") == 1, r.get("error"))
+r = views("front", "iso", resolution=96, frame=20); posed = pixels(r["images"][0]["image_base64"])[1]
+check("a posed frame differs from the rest frame, also with a camera bound to the timeline", r.get("frame") == 20 and abs(posed - rest).max() > 0.1, r.get("error"))
+check("after it all is as it was: frame, camera, dummy, what isn't keyed yet", everything() == before and a["pull"] == 0.25, [before, everything()])
+place, stood = m._place_scale_ref, []
+m._place_scale_ref = lambda: (place(), stood.append(dummy.matrix_world.translation.x))
+views("front", resolution=64, frame=20); m._place_scale_ref = place
+check("the dummy stands beside the posed model", len(stood) == 1 and stood[0] < -14, stood)
+real, tries = m._read_png, []
+def broken(path):
+    tries.append(path)
+    if len(tries) == 2: raise OSError("no picture")
+    return real(path)
+m._read_png = broken; r = views("front", "back", "top", resolution=64, frame=20); m._read_png = real
+check("a failure half way puts it all back", "no picture" in r.get("error", "") and everything() == before, r)
+r = views("front", frame=20, names=["Nope"]); check("so does an unknown name", "object not found" in r.get("error", "") and everything() == before, r)
+
+noise = bpy.data.images.new("Noise", 1024, 1024); noise.pixels.foreach_set(m.np.random.default_rng(1).random(1024 * 1024 * 4, dtype=m.np.float32))
+at = os.path.join(TMP, "noise.png"); noise.filepath_raw = at; noise.file_format = "PNG"; noise.save(); bpy.data.images.remove(noise)
+out, mime = m._reply_images([at] * 4); size = sum(map(len, out))
+check("four pictures of pure noise at 1024 still fit the bridge's 8 MB", len(out) == 4 and mime == "image/jpeg" and size < 7.5 * 1024 * 1024 and not [i for i in bpy.data.images if i.name.startswith("noise")], [size, mime])
+check("and are whole JPEGs", base64.b64decode(out[3])[:2] == b"\xff\xd8" and pixels(out[3], mime)[0] == (1024, 1024))
+out, mime = m._reply_images([at]); check("what fits stays PNG", mime == "image/png")
+bpy.data.objects.remove(own); scene.timeline_markers.clear(); bpy.context.scene.frame_set(1)
+
 a = only("A", [4, 4, 4], [0, 0, 2]); dummy.location = (0, 0, 0)  # as the first version left it in a file
 find, r3d = m._find_view3d, SimpleNamespace(view_location=None, view_distance=None, view_rotation=None)
 m._find_view3d = lambda: (None, SimpleNamespace(spaces=SimpleNamespace(active=SimpleNamespace(region_3d=r3d))), None)

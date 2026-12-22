@@ -1265,6 +1265,11 @@ VIEW_EULERS = {
 }
 
 
+MAX_VIEWS_RESOLUTION = 1024  # of each image when a render takes several views
+MAX_IMAGE_CHARS = 7 * 1024 * 1024  # base64 in one reply: the bridge takes 8 MB
+MAX_FRAME = 1048574  # Blender's own limit
+
+
 def _targets(p):
     if p.get("names"):
         return [_obj(n) for n in p["names"]]
@@ -1314,75 +1319,172 @@ def view_screenshot(p):
     return {"ok": True, "view": view, "image_base64": data, "mime": "image/png"}
 
 
-def view_render(p):
-    objs = _targets(p)
-    _place_scale_ref()
-    lo, hi = _world_bounds(objs)
-    if lo is None:
-        raise UserError("nothing to render")
-    scene = bpy.context.scene
-    view = p.get("view", "iso")
-    rot = Euler([math.radians(a) for a in VIEW_EULERS.get(view, VIEW_EULERS["iso"])], "XYZ")
-    center = (lo + hi) / 2
-    radius = max((hi - lo).length / 2, 0.1)
-    res = max(64, min(2048, int(p.get("resolution", 768))))
+@contextlib.contextmanager
+def _put_back(*kept):
+    """Sets each (owner, names of its properties) back as it was, in this order."""
+    kept = [(owner, name, getattr(owner, name)) for owner, names in kept for name in names if hasattr(owner, name)]
+    try:
+        yield
+    finally:
+        for owner, name, value in kept:
+            with contextlib.suppress(Exception):
+                setattr(owner, name, value)
 
+
+def _animated_values():
+    """(owner, name, value) of every animated property as it is now, also when that isn't keyed."""
+    out = []
+    for data in bpy.data.user_map():
+        for block in (data, getattr(data, "node_tree", None)):
+            anim = getattr(block, "animation_data", None)
+            if anim is None:
+                continue
+            actions = {anim.action, *(strip.action for track in anim.nla_tracks for strip in track.strips)} - {None}
+            for path in {fc.data_path for action in actions for fc in _action_fcurves(action)}:
+                with contextlib.suppress(Exception):  # a path this block doesn't have
+                    if path.endswith('"]'):  # a custom property
+                        owner, name = path[:path.rindex('["')], path[path.rindex('["'):]
+                    else:
+                        owner, _, name = path.rpartition(".")
+                    owner = block.path_resolve(owner) if owner else block
+                    out.append((owner, name, _plain(owner.path_resolve(name))))
+    return out
+
+
+def _plain(value):
+    return value if isinstance(value, (bool, int, float, str)) else tuple(value)
+
+
+@contextlib.contextmanager
+def _at_frame(scene, frame):
+    """The scene posed at `frame`; then the frame, the dummy and what wasn't keyed yet go back."""
+    if frame is None:
+        yield
+        return
+    current, subframe = scene.frame_current, scene.frame_subframe
+    ref = _scale_ref()
+    stood = ref and ref.matrix_world.copy()
+    values = _animated_values()
+    try:
+        scene.frame_set(frame)
+        yield
+    finally:
+        scene.frame_set(current, subframe=subframe)
+        for owner, name, value in values:
+            with contextlib.suppress(Exception):
+                if _plain(owner.path_resolve(name)) == value:
+                    continue
+                if name.startswith("["):
+                    owner[name[2:-2]] = value
+                else:
+                    setattr(owner, name, value)
+        if ref:
+            ref.matrix_world = stood
+        bpy.context.view_layer.update()
+
+
+def _reply_images(paths):
+    """The base64 of the PNGs, or of JPEGs of them when the bridge wouldn't take the PNGs. And the MIME type."""
+    data = [_read_png(path) for path in paths]
+    if sum(map(len, data)) <= MAX_IMAGE_CHARS:
+        return data, "image/png"
+    data = []
+    for path in paths:
+        img = bpy.data.images.load(path)
+        try:
+            img.pixels[0]  # reads the file, which sets file_format
+            img.file_format = "JPEG"
+            img.save(filepath=path + ".jpg", quality=80)
+        finally:
+            bpy.data.images.remove(img)
+        data.append(_read_png(path + ".jpg"))
+    return data, "image/jpeg"
+
+
+def view_render(p):
+    views, frame = p.get("views"), p.get("frame")
+    if views is None:
+        shots = [p.get("view", "iso")]
+        res = max(64, min(2048, int(p.get("resolution", 768))))
+    else:
+        if not isinstance(views, list) or not 1 <= len(views) <= 4 or any(v not in VIEW_EULERS for v in views):
+            raise UserError(f"views must be a list of 1 to 4 of {', '.join(VIEW_EULERS)}")
+        if p.get("view") is not None:
+            raise UserError("give view or views, not both")
+        shots = views
+        res = max(64, int(p.get("resolution", 512)))
+        if res > MAX_VIEWS_RESOLUTION:
+            raise UserError(f"with views, resolution is {MAX_VIEWS_RESOLUTION} at most; render one `view` for a larger image")
+    if frame is not None and (type(frame) is not int or abs(frame) > MAX_FRAME):
+        raise UserError(f"frame must be a whole number, {-MAX_FRAME} to {MAX_FRAME}")
+    scene = bpy.context.scene
+    render, shading = scene.render, scene.display.shading
+    paths = [os.path.join(bpy.app.tempdir, f"mcp_render_{i}.png") for i in range(len(shots))]
     cam_data = bpy.data.cameras.new("MCP_RenderCam")
     cam = bpy.data.objects.new("MCP_RenderCam", cam_data)
-    _link(cam)
-    forward = rot.to_matrix() @ Vector((0, 0, -1))
-    if p.get("ortho"):
-        cam_data.type = "ORTHO"
-        cam_data.ortho_scale = radius * 2.2
-        dist = radius * 4
-    else:
-        cam_data.lens = 50
-        fov = cam_data.angle
-        dist = radius / math.sin(fov / 2) * 1.1
-    cam_data.clip_end = max(1000.0, dist * 4)
-    cam.location = center - forward * dist
-    cam.rotation_euler = rot
-
-    saved = {
-        "camera": scene.camera, "engine": scene.render.engine, "x": scene.render.resolution_x,
-        "y": scene.render.resolution_y, "pct": scene.render.resolution_percentage, "path": scene.render.filepath,
-    }
-    path = os.path.join(bpy.app.tempdir, "mcp_render.png")
     try:
-        scene.camera = cam
-        scene.render.resolution_x = res
-        scene.render.resolution_y = res
-        scene.render.resolution_percentage = 100
-        scene.render.filepath = path
-        scene.render.image_settings.file_format = "PNG"
-        scene.render.engine = "BLENDER_WORKBENCH"
-        shading = scene.display.shading
-        has_tex = any(_material_images(s.material) for o in objs if o.type == "MESH" for s in o.material_slots)
-        shading.color_type = "TEXTURE" if has_tex else "MATERIAL"
-        shading.light = "STUDIO"
-        if bpy.app.background:
+        with _put_back(
+            *((marker, ["camera"]) for marker in scene.timeline_markers),  # sets scene.camera too: first
+            (scene, ["camera"]),
+            (render, ["engine", "resolution_x", "resolution_y", "resolution_percentage", "filepath"]),
+            (render.image_settings, ["media_type", "file_format", "color_mode", "color_depth"]),
+            (shading, ["light", "color_type"]),
+        ), _at_frame(scene, frame):
+            objs = _targets(p)
+            _place_scale_ref()
+            lo, hi = _world_bounds(objs)
+            if lo is None:
+                raise UserError("nothing to render")
+            center = (lo + hi) / 2
+            radius = max((hi - lo).length / 2, 0.1)
+            _link(cam)
+            if p.get("ortho"):
+                cam_data.type = "ORTHO"
+                cam_data.ortho_scale = radius * 2.2
+                dist = radius * 4
+            else:
+                cam_data.lens = 50
+                dist = radius / math.sin(cam_data.angle / 2) * 1.1
+            cam_data.clip_end = max(1000.0, dist * 4)
+
+            scene.camera = cam
+            for marker in scene.timeline_markers:  # a camera bound to one goes before scene.camera
+                marker.camera = None
+            render.resolution_x = render.resolution_y = res
+            render.resolution_percentage = 100
+            if hasattr(render.image_settings, "media_type"):  # Blender 5: PNG isn't offered while it is VIDEO
+                render.image_settings.media_type = "IMAGE"
+            render.image_settings.file_format = "PNG"
+            render.image_settings.color_depth = "8"
+            render.engine = "BLENDER_WORKBENCH"
+            has_tex = any(_material_images(s.material) for o in objs if o.type == "MESH" for s in o.material_slots)
+            shading.color_type = "TEXTURE" if has_tex else "MATERIAL"
+            shading.light = "STUDIO"
             # Headless Blender has no GPU context for Workbench: render on the CPU.
-            engine = "cycles"
-            _render_cycles(scene)
-        else:
-            engine = "workbench"
-            bpy.ops.render.render(write_still=True)
-        data = _read_png(path)
+            engine = "cycles" if bpy.app.background else "workbench"
+            with _cycles(scene) if engine == "cycles" else contextlib.nullcontext():
+                for view, path in zip(shots, paths):
+                    rot = Euler([math.radians(a) for a in VIEW_EULERS.get(view, VIEW_EULERS["iso"])], "XYZ")
+                    cam.location = center - rot.to_matrix() @ Vector((0, 0, -1)) * dist
+                    cam.rotation_euler = rot
+                    render.filepath = path
+                    bpy.ops.render.render(write_still=True)
+            images, mime = _reply_images(paths)
     finally:
-        scene.camera = saved["camera"]
-        scene.render.engine = saved["engine"]
-        scene.render.resolution_x, scene.render.resolution_y = saved["x"], saved["y"]
-        scene.render.resolution_percentage = saved["pct"]
-        scene.render.filepath = saved["path"]
         bpy.data.objects.remove(cam, do_unlink=True)
         bpy.data.cameras.remove(cam_data)
-    return {"ok": True, "view": view, "ortho": bool(p.get("ortho")), "resolution": res, "engine": engine,
-            "image_base64": data, "mime": "image/png"}
+    out = {"ok": True, "ortho": bool(p.get("ortho")), "resolution": res, "engine": engine}
+    if frame is not None:
+        out["frame"] = frame
+    if views is None:
+        return {**out, "view": shots[0], "image_base64": images[0], "mime": mime}
+    return {**out, "views": shots,
+            "images": [{"view": view, "image_base64": data, "mime": mime} for view, data in zip(shots, images)]}
 
 
-def _render_cycles(scene):
-    """Low-sample CPU render with a temporary sun and a gray world."""
-    saved = {"engine": scene.render.engine, "world": scene.world}
+@contextlib.contextmanager
+def _cycles(scene):
+    """Low-sample CPU renders with a temporary sun and a gray world."""
     sun_data = bpy.data.lights.new("MCP_Sun", type="SUN")
     sun_data.energy = 3.0
     sun = bpy.data.objects.new("MCP_Sun", sun_data)
@@ -1391,16 +1493,15 @@ def _render_cycles(scene):
     world = bpy.data.worlds.new("MCP_World")
     world.color = (0.18, 0.18, 0.2)
     try:
-        scene.world = world
-        scene.render.engine = "CYCLES"
-        scene.cycles.device = "CPU"
-        scene.cycles.samples = 16
-        with contextlib.suppress(Exception):
-            scene.cycles.use_denoising = False
-        bpy.ops.render.render(write_still=True)
+        with _put_back((scene, ["world"]), (scene.render, ["engine"]), (scene.cycles, ["device", "samples", "use_denoising"])):
+            scene.world = world
+            scene.render.engine = "CYCLES"
+            scene.cycles.device = "CPU"
+            scene.cycles.samples = 16
+            with contextlib.suppress(Exception):
+                scene.cycles.use_denoising = False
+            yield
     finally:
-        scene.render.engine = saved["engine"]
-        scene.world = saved["world"]
         bpy.data.objects.remove(sun, do_unlink=True)
         bpy.data.lights.remove(sun_data)
         bpy.data.worlds.remove(world)
