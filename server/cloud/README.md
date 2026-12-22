@@ -44,9 +44,15 @@ install again.
 With Blender installed and no window open, the companion starts one without a window on
 the first Blender call (up to 60 s; `BLENDER_HEADLESS=off` in the Windows user environment
 turns it off). Its limits: no viewport screenshot, only `blender_view render`, which
-renders with Cycles on the CPU, so judge shape, not colour; its scene starts empty, with
-the scale dummy, and is lost when it quits (30 minutes idle, a Blender window opens, or
-the companion stops), as cloud sessions can't save or export yet.
+renders with Cycles on the CPU, so judge shape, not colour. Its scene is one file on the PC
+(`%LOCALAPPDATA%\Roblox-MCP\blender\windowless.blend`), shared by every session, local
+ones too: saved after each command that changed it, opened again when Blender starts, after
+a crash and after a command that failed. The first result after a start says `scene`:
+`restored`, `empty` or `unreadable` (the file didn't open; it is kept as
+`windowless.bad.blend`); no result names the file. A command that passes its time limit is
+stopped (`OUTCOME_UNKNOWN`). `blender_scene clear` starts over. Cloud sessions can't save
+or export yet. A local session in the Claude desktop app may see a private copy of
+`%LOCALAPPDATA%`; a Blender it starts then keeps another scene than the companion's.
 
 | Refused through the companion | Why |
 | --- | --- |

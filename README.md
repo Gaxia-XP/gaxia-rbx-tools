@@ -240,7 +240,7 @@ It copies the program to `%USERPROFILE%\.gaxia-rbx-tools\<version>` and adds the
 
 `blender/` contains a second MCP server (port 8766) and a Blender add-on with 7 tools: scene management, modeling (exact-size primitives, any modifier, booleans, voxels, low-poly), materials (face colors, palette baking, textures), rigging and keyframes, renders and reference images, a Roblox-readiness check and export, and guarded Python. It's tested on Blender 4.5 LTS and 5.0. See [blender/addon/README.md](blender/addon/README.md).
 
-With Blender installed and no window open, the first Blender command starts one without a window (Windows; the newest under `C:\Program Files\Blender Foundation`, or `BLENDER_EXE`). It starts with an empty scene and a 5-stud scale dummy, renders but takes no viewport screenshot, and quits after 30 minutes without a command, when you open a Blender window, or when the session that started it ends; what wasn't saved or exported is lost. `BLENDER_HEADLESS=off` turns it off.
+With Blender installed and no window open, the first Blender command starts one without a window (Windows; the newest under `C:\Program Files\Blender Foundation`, or `BLENDER_EXE`). It has a 5-stud scale dummy, renders but takes no viewport screenshot, and quits after 30 minutes without a command, when you open a Blender window, or when the session that started it ends. Its scene is saved after each command (`%LOCALAPPDATA%\Roblox-MCP\blender\windowless.blend`) and opened again at the next start; `blender_scene clear` starts over. `BLENDER_HEADLESS=off` turns it off.
 
 ## Other MCP clients
 

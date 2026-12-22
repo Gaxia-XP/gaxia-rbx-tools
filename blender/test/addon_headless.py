@@ -13,7 +13,7 @@ or inside an installed Blender:
 Also passes with bpy 5.0.x. Not part of CI (the bpy wheel is ~400 MB).
 An optional argument (after `--` under Blender) points at another add-on file.
 """
-import importlib.util, json, os, sys, tempfile, base64, struct, zlib
+import importlib.util, json, os, sys, tempfile, threading, base64, struct, zlib
 from types import SimpleNamespace
 import bpy
 
@@ -321,6 +321,119 @@ m._find_view3d = lambda: (None, SimpleNamespace(spaces=SimpleNamespace(active=Si
 D("blender_view", {"action": "screenshot"})  # no viewport here: it stops after framing
 m._find_view3d = find
 stands("a screenshot places it too", [-5, 0, 0]); check("before the view is framed", near([r3d.view_location.x], [-2.5]), str(r3d.view_location))
+
+# -- the windowless scene on disk (headless_runner.py) ------------------------------
+spec = importlib.util.spec_from_file_location("runner", os.path.join(os.path.dirname(os.path.abspath(ADDON)), "headless_runner.py"))
+runner = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(runner)
+KEEP = tempfile.mkdtemp()
+SCENE = os.path.join(KEEP, "deep", "windowless.blend")
+AT = lambda name: os.path.join(KEEP, "deep", name)
+GOOD = "The scene is as the last good command left it."
+def begin(ended=None):
+    """What a new windowless Blender does first."""
+    k = runner.SceneKeeper(m, SCENE, ended or threading.Event())
+    k.start()
+    return k
+def names(): return sorted(o.name for o in bpy.data.objects if not m._is_scale_ref(o))
+def make(k, name): return k.run("blender_model", {"action": "primitive", "kind": "cube", "name": name})
+def listed(k): return k.run("blender_scene", {"action": "list"})
+
+k = begin()
+check("no file: an empty scene with the dummy", names() == [] and m._scale_ref() is not None)
+r = k.run("__info", {}); check("status says empty", r.get("scene") == "empty" and r.get("version"), r)
+for bad in [{"action": "nope"}, {}]:
+    r = k.run("blender_scene", bad); check("an unknown command carries no note", "scene" not in r and GOOD not in r["error"], r)
+r = listed(k); check("the first result says empty", r.get("scene") == "empty", r)
+check("a look saves nothing", not os.path.exists(SCENE))
+r = k.run("blender_model", {"action": "boolean", "name": "Nope", "op": "union", "cutters": ["Nope"]})
+check("a failure with no file yet: empty again", r["error"] == f"object not found: Nope. {GOOD}" and names() == [] and m._scale_ref() is not None and "scene" not in r, r)
+r = make(k, "A"); check("saved with the command, no note any more", r.get("ok") and "warning" not in r and "scene" not in r and os.path.getsize(SCENE) > 0, r)
+check("nothing else is left beside it", os.listdir(AT("")) == ["windowless.blend"], os.listdir(AT("")))
+
+# a failure half-way goes back; a look doesn't reload
+r = k.run("blender_python", {"code": "bpy.data.objects.remove(bpy.data.objects['A'])\nraise ValueError('boom')"})
+check("python that failed half-way is taken back", names() == ["A"] and r["error"] == f"ValueError: boom. {GOOD}", r)
+make(k, "B")
+r = k.run("blender_model", {"action": "modifier", "name": "A", "type": "BEVEL", "settings": {"no_such": 1}})
+check("so is a modifier with a bad setting", r["ok"] is False and r["errors"] and r["note"] == GOOD and not bpy.data.objects["A"].modifiers and names() == ["A", "B"], r)
+bpy.data.objects["A"]["mark"] = 1
+for tool, args in [("blender_scene", {"action": "inspect", "name": "Nope"}), ("blender_view", {"action": "screenshot"}), ("blender_export", {"action": "check", "names": ["Nope"]})]:
+    r = k.run(tool, args)
+    check(f"a failed {args['action']} doesn't reload", "error" in r and GOOD not in r["error"] and "mark" in bpy.data.objects["A"], r)
+
+# undo
+r = k.run("blender_scene", {"action": "undo"})
+check("undo after a reopen: nothing to undo, nothing changed", r["ok"] is False and r["undone"] == 0 and r["error"].startswith("Nothing to undo") and names() == ["A", "B"] and "mark" in bpy.data.objects["A"], r)
+make(k, "C"); r = k.run("blender_scene", {"action": "undo"})
+check("undo takes back a command made since", r.get("undone") == 1 and names() == ["A", "B"], [r, names()])
+r = k.run("blender_scene", {"action": "undo"}); check("and nothing before the reopen", r["undone"] == 0 and names() == ["A", "B"], r)
+begin(); check("the undo was saved", names() == ["A", "B"], names())
+
+# a new Blender goes on where the last one stopped
+k.run("blender_view", {"action": "dummy", "show": False})
+k = begin()
+r = k.run("__info", {}); check("status says restored, and takes no note away", r.get("scene") == "restored", r)
+r = listed(k); check("restored, with the dummy still hidden", r.get("scene") == "restored" and r["count"] == 2 and r["scale_reference"] == "hidden", r)
+check("told once", "scene" not in listed(k) and k.run("__info", {})["scene"] == "restored")
+r = k.run("blender_python", {"code": "i = bpy.data.images.new('Baked', 4, 4)\ni.pixels[0:4] = [1, 0, 0, 1]\ni.use_fake_user = True"})
+k = begin(); check("pixels made here are kept", near(bpy.data.images["Baked"].pixels[0:4], [1, 0, 0, 1]), r)
+
+# saves that fail
+real = runner.os.replace
+def refuse(src, dst): raise PermissionError(13, "Access is denied", src)
+runner.os.replace = refuse
+r = make(k, "D")
+check("a failed save warns and the command stands", r.get("ok") and "isn't saved" in r.get("warning", "") and "Access is denied" in r["warning"] and names() == ["A", "B", "D"], r)
+check("the warning doesn't show the folder", KEEP not in json.dumps(r) and "deep" not in json.dumps(r), r)
+check("and leaves no half file", os.listdir(AT("")) == ["windowless.blend"], os.listdir(AT("")))
+runner.os.replace = real
+r = k.run("blender_model", {"action": "shade", "name": "Nope", "mode": "flat"})
+check("then a failure says what is lost", names() == ["A", "B"] and "last command that could be saved" in r["error"] and GOOD not in r["error"], r)
+tries = []
+def busy(src, dst):
+    tries.append(src)
+    if len(tries) < 3: raise PermissionError(13, "in use")
+    real(src, dst)
+runner.os.replace = busy
+r = make(k, "E"); runner.os.replace = real
+check("a file in use for a moment is tried again", "warning" not in r and len(tries) == 3, r)
+ended = threading.Event(); k = begin(ended); ended.set()
+r = make(k, "Late"); check("a Blender told to end leaves the file to the next one", "isn't saved" in r.get("warning", ""), r)
+begin(); check("the next one's scene is untouched", names() == ["A", "B", "E"], names())
+open(AT("windowless.saving-1.blend@"), "w").close(); begin()
+check("what a killed save left is cleared", os.listdir(AT("")) == ["windowless.blend"], os.listdir(AT("")))
+
+# files that don't open
+good = open(SCENE, "rb").read()
+for what, data in [("half a file", good[:len(good) // 2]), ("not a .blend", b"junk" * 99), ("an empty file", b"")]:
+    open(SCENE, "wb").write(data)
+    k = begin()
+    r = listed(k)
+    check(f"{what}: empty, and said so", r.get("scene") == "unreadable" and r["count"] == 0 and r["scale_reference"] == "shown", r)
+    check(f"{what}: kept aside", open(AT("windowless.bad.blend"), "rb").read() == data and not os.path.exists(SCENE))
+    r = make(k, "New"); check(f"{what}: work goes on", "warning" not in r and os.path.exists(SCENE), r)
+open(SCENE, "wb").write(b"junk")
+r = k.run("blender_scene", {"action": "delete", "names": ["Nope"]})
+check("gone bad while it runs: a failure says the scene is empty", r.get("scene") == "unreadable" and "The scene is empty now" in r["error"] and GOOD not in r["error"] and names() == [], r)
+open(SCENE, "wb").write(b"junk 2"); runner.os.replace = refuse
+k = begin(); r = make(k, "X"); runner.os.replace = real
+check("one that can't be set aside is never saved over", k.scene == "unreadable" and "warning" in r and open(SCENE, "rb").read() == b"junk 2", r)
+r = make(k, "Y"); check("it is set aside once it can be", "warning" not in r and open(AT("windowless.bad.blend"), "rb").read() == b"junk 2", r)
+open(AT("windowless.opening"), "w").write("x"); begin()
+check("one start that died while opening: tried again", names() == ["X", "Y"] and not os.path.exists(AT("windowless.opening")), names())
+open(AT("windowless.opening"), "w").write("xx"); k = begin()
+check("two: the file is what ends Blender", k.scene == "unreadable" and names() == [] and os.path.exists(AT("windowless.bad.blend")), names())
+
+# the add-on's loop runs commands through it, and answers after the save
+sent = []
+post, m._post_result_async = m._post_result_async, lambda rid, result: sent.append((rid, result, os.path.exists(SCENE)))
+m.run_command = k.run
+m._work.put(("id1", {"type": "blender_model", "payload": {"action": "primitive", "kind": "cube", "name": "Q"}})); m._drain()
+m.run_command, m._post_result_async = m.dispatch, post
+check("answered after the save", len(sent) == 1 and sent[0][0] == "id1" and sent[0][1].get("scene") == "unreadable" and sent[0][2] is True, sent)
+r = k.run("blender_scene", {"action": "clear", "confirm": True}); begin()
+check("clear is saved like any command", r.get("ok") and names() == [], r)
 
 print(f"{results['pass']} passed, {results['fail']} failed")
 sys.exit(1 if results["fail"] else 0)

@@ -4,11 +4,13 @@
  * The holder of the bridge port starts one (blender/lib/bridge.mjs decides when); it runs
  * blender/addon/headless_runner.py, which polls the bridge like the add-on in a window.
  * It ends when its stdin does: after idleMs without a command, when a window takes over,
- * when the holder closes, and by itself when the holder's process dies.
+ * when the holder closes, and by itself when the holder's process dies. Its scene is one
+ * file (sceneFile), saved after each command that changed it and opened by the next one.
  */
 import { spawn as nodeSpawn } from "node:child_process";
 import { existsSync, readdirSync } from "node:fs";
-import { win32 } from "node:path";
+import { homedir } from "node:os";
+import { dirname, join, win32 } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const RUNNER = fileURLToPath(new URL("../addon/headless_runner.py", import.meta.url));
@@ -57,6 +59,12 @@ export function headlessFromEnv({ env = process.env, platform, readdir, exists }
   return exe ? headlessCommand({ exe }) : null;
 }
 
+/** Where the windowless scene is kept: one file per bridge port. */
+export function sceneFile({ env = process.env, port }) {
+  const base = env.LOCALAPPDATA || join(homedir(), ".local", "share");
+  return join(base, "Roblox-MCP", "blender", port === 8766 ? "windowless.blend" : `windowless-${port}.blend`);
+}
+
 /**
  * One windowless Blender at a time, started by ensure(). The bridge reports its polls
  * (polled) and the commands it gets (worked), and sets `onChange(gone)`, called when it
@@ -65,7 +73,7 @@ export function headlessFromEnv({ env = process.env, platform, readdir, exists }
  * meanwhile starts a new one once it is gone.
  */
 export function createHeadless({
-  command, port, addonToken = "", env = process.env, spawn = nodeSpawn,
+  command, port, addonToken = "", env = process.env, scene = sceneFile({ env, port }), spawn = nodeSpawn,
   startMs = HEADLESS_START_MS, idleMs = 30 * 60_000, retryAfterMs = 60_000, stopGraceMs = 10_000,
   log = console.error,
 }) {
@@ -92,8 +100,10 @@ export function createHeadless({
     return { ...Object.fromEntries(passed), BLENDER_MCP_PORT: String(port), ...(addonToken && { BLENDER_MCP_TOKEN: addonToken }) };
   }
 
-  // Text of the process for a result or the log: no token, no more than a line.
-  const said = (text) => (addonToken ? text.replaceAll(addonToken, "***") : text).slice(0, REASON_CHARS).replace(/\.$/, "");
+  // Text of the process for a result or the log: no token, not where the scene is kept (as
+  // it is, or quoted with doubled backslashes), no more than a line.
+  const hidden = [addonToken, dirname(scene), JSON.stringify(dirname(scene)).slice(1, -1)].filter(Boolean);
+  const said = (text) => hidden.reduce((t, h) => t.replaceAll(h, "***"), text).slice(0, REASON_CHARS).replace(/\.$/, "");
 
   function failed(reason) {
     clearTimeout(timer);
@@ -109,7 +119,7 @@ export function createHeadless({
     error = null;
     let child;
     try {
-      child = spawn(command.exe, command.args, { env: childEnv(), stdio: ["pipe", "ignore", "pipe"], windowsHide: true });
+      child = spawn(command.exe, [...command.args, "--scene", scene], { env: childEnv(), stdio: ["pipe", "ignore", "pipe"], windowsHide: true });
     } catch (e) { // Windows throws some failures that other systems report as "error"
       failed(e.message);
       return;
@@ -189,7 +199,7 @@ export function createHeadless({
     if (state === "running") armIdle();
   }
 
-  /** Resolves when it is gone. `graceMs`: how long it may take to quit by itself. */
+  /** Resolves when it is gone. `graceMs`: how long it may take to quit by itself; 0 kills it now. */
   function stop(graceMs = stopGraceMs) {
     again = false;
     if (state !== "failed") state = "stopped";

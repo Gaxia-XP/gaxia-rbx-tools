@@ -1778,12 +1778,15 @@ def dispatch(ctype, payload):
 
 
 # -- Main-thread drain (timer) ----------------------------------------------------------
+run_command = dispatch  # headless_runner.py puts its own around it, to keep the scene on disk
+
+
 def _drain():
     try:
         rid, cmd = _work.get_nowait()
     except queue.Empty:
         return POLL_INTERVAL
-    result = dispatch(cmd.get("type"), cmd.get("payload", {}) or {})
+    result = run_command(cmd.get("type"), cmd.get("payload", {}) or {})
     _post_result_async(rid, result)  # POST off the main thread so the UI never blocks
     return 0.02  # check again quickly while busy
 

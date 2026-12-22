@@ -7,7 +7,8 @@
  * machine token. Commands run one at a time in arrival order. A listen error
  * is returned to the caller, never fatal. The holder starts a Blender without a
  * window (blender/lib/headless.mjs) for a command that finds no add-on; a
- * Blender window always goes before it.
+ * Blender window always goes before it. That Blender has one command at a time and
+ * is stopped when it passes its limit; one in a window is never stopped.
  */
 import http from "node:http";
 import net from "node:net";
@@ -74,7 +75,7 @@ export function createBlenderBridge({
   windowOwesMs = 10 * 60_000, // how long a window may still be busy with a command that timed out
 } = {}) {
   const queue = createCommandQueue();
-  // id -> { resolve, timeout, delivered: false | "window" | "background", startClock, waitForStart }
+  // id -> { resolve, timeout, delivered: false | "window" | "background", startClock, waitForStart, runClock }
   const inFlight = new Map();
   const lastPoll = { window: 0, background: 0 }; // by x-blender-mode; a poll without it is a window's
   // Commands that timed out here and may still run in a window: id -> when to give it up.
@@ -105,6 +106,10 @@ export function createBlenderBridge({
   // A window in a long command may not poll until it is done, also past the command's time
   // limit: it is still there, and commands meant for its scene must not run in another.
   const windowThere = () => polledRecently("window") || holdsCommand("window") || windowOwesUntil() > 0;
+
+  // Ours gets its next command when the last one is answered: the add-on asks for one while
+  // it still works, and a command that waits in it would pass its limit there.
+  const oursBusy = (mode) => mode === "background" && headless !== null && holdsCommand("background");
 
   function releaseBackground() {
     for (const release of parkedBackground) release();
@@ -181,7 +186,10 @@ export function createBlenderBridge({
         inFlight.delete(id);
         if (h.delivered === "window") owedByWindow.set(id, Date.now() + windowOwesMs);
         const queued = queue.removePending(id);
-        if (queued && windowOwesUntil() > 0) {
+        if (h.delivered === "background" && headless) {
+          resolve({ error: `Stopped after ${Number((limitMs / 1000).toFixed(1))} s; the scene is as the last good command left it. blender_scene list before trying again, in smaller steps.`, code: "OUTCOME_UNKNOWN" });
+          headless.stop(0); // its scene is on disk; the checkPending below starts the next one
+        } else if (queued && windowOwesUntil() > 0) {
           resolve({ error: `Waited ${Number((timeoutMs / 1000).toFixed(1))} s: the Blender window is still busy with an earlier command, or stopped answering during it. Nothing ran. If it hangs, close Blender and open it again.`, code: "QUEUE_TIMEOUT" });
         // Still queued with the add-on there: it is busy with other commands.
         } else if (queued && (addonPolledRecently() || addonBusy())) {
@@ -193,12 +201,15 @@ export function createBlenderBridge({
         checkPending();
       };
       const lastMs = Date.now() + timeoutMs + HEADLESS_START_MS;
+      let limitMs = timeoutMs;
       const h = { resolve, delivered: false, timeout: setTimeout(expire, timeoutMs), startClock: null };
       const startClock = () => {
         clearTimeout(h.timeout);
         h.startClock = null;
-        h.timeout = setTimeout(expire, Math.min(timeoutMs, lastMs - Date.now()));
+        limitMs = Math.min(timeoutMs, lastMs - Date.now());
+        h.timeout = setTimeout(expire, limitMs);
       };
+      h.runClock = startClock; // from here on it is the command that takes the time, not the wait
       h.waitForStart = () => {
         if (h.startClock) return;
         clearTimeout(h.timeout);
@@ -227,7 +238,10 @@ export function createBlenderBridge({
   function markDelivered(cmd, mode) {
     const h = inFlight.get(cmd.id);
     if (h) h.delivered = mode;
-    if (mode === "background") headless?.worked();
+    if (mode === "background" && headless) {
+      h?.runClock();
+      headless.worked();
+    }
   }
 
   function getStatus() {
@@ -280,6 +294,7 @@ export function createBlenderBridge({
       else { owedByWindow.clear(); retireBackground(); }
       for (const h of inFlight.values()) h.startClock?.();
       if (queue.pending.length > 0) {
+        if (oursBusy(mode)) { sendJson(res, 200, "{}"); return; }
         const cmd = queue.pending.shift();
         markDelivered(cmd, mode);
         sendJson(res, 200, cmd);
@@ -297,6 +312,7 @@ export function createBlenderBridge({
       };
       const timer = setTimeout(noCommand, pollTimeoutMs);
       const waiter = (cmd) => {
+        if (oursBusy(mode)) noCommand();
         if (sent) return false;
         sent = true;
         clearTimeout(timer);

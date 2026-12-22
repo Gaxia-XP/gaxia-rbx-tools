@@ -11,7 +11,7 @@ import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { isAbsolute, join, win32 } from "node:path";
 import { fileURLToPath } from "node:url";
-import { createHeadless, findBlender, headlessCommand, headlessFromEnv } from "../../blender/lib/headless.mjs";
+import { createHeadless, findBlender, headlessCommand, headlessFromEnv, sceneFile } from "../../blender/lib/headless.mjs";
 import { createBlenderBridge, holdBridge, shareBlenderBridge } from "../../blender/lib/bridge.mjs";
 import { validateBlenderCall } from "../../blender/tools.mjs";
 import { checkCall } from "../lib/companion-policy.mjs";
@@ -19,6 +19,7 @@ import { freePort } from "./free-port.mjs";
 
 const FAKE = fileURLToPath(new URL("./fixtures/fake-headless-blender.mjs", import.meta.url));
 const fake = (...args) => ({ exe: process.execPath, args: [FAKE, ...args] });
+const SCENE = join(tmpdir(), "blender-headless-test", "windowless.blend"); // the stand-ins only get its name
 const quiet = () => {};
 const delay = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -35,7 +36,7 @@ function spy() {
   const started = [];
   const spawn = (exe, args, options) => {
     const child = nodeSpawn(exe, args, options);
-    started.push({ child, options });
+    started.push({ child, args, options });
     return child;
   };
   return { spawn, started, running: () => started.filter(({ child }) => child.exitCode === null && child.signalCode === null).length };
@@ -45,7 +46,7 @@ function spy() {
 async function start(t, { headless: headlessOptions = {}, ...options } = {}) {
   const port = await freePort();
   const s = spy();
-  const headless = createHeadless({ command: fake(), port, spawn: s.spawn, log: quiet, ...headlessOptions });
+  const headless = createHeadless({ command: fake(), port, scene: SCENE, spawn: s.spawn, log: quiet, ...headlessOptions });
   const bridge = createBlenderBridge({ port, log: quiet, headless, addonReturnMs: 0, ...options });
   assert.deepEqual(await bridge.listen(), { won: true });
   t.after(async () => {
@@ -120,6 +121,24 @@ test("headlessCommand runs this copy's runner and add-on", () => {
   const addon = fileURLToPath(new URL("../../blender/addon/GaxiaRbxTools_Blender.py", import.meta.url));
   assert.deepEqual(args, ["--background", "--factory-startup", "--python", runner, "--", "--addon", addon]);
   for (const file of [runner, addon]) assert.ok(isAbsolute(file) && existsSync(file), file);
+});
+
+test("the scene file: one per bridge port, handed to Blender, never told to a session", async (t) => {
+  const dir = join("D:", "local", "Roblox-MCP", "blender");
+  const env = { LOCALAPPDATA: join("D:", "local") };
+  assert.equal(sceneFile({ env, port: 8766 }), join(dir, "windowless.blend"));
+  assert.equal(sceneFile({ env, port: 9001 }), join(dir, "windowless-9001.blend"));
+
+  const b = await start(t);
+  await b.bridge.submit("blender_scene", {}, 5000);
+  assert.deepEqual(b.started[0].args.slice(-2), ["--scene", SCENE]);
+
+  const lines = [];
+  const code = "const f = process.argv.at(-1); console.error('Cannot read ' + f + ' or ' + JSON.stringify(f)); process.exit(1)";
+  const bad = await start(t, { headless: { command: { exe: process.execPath, args: ["-e", code, "--"] }, log: (l) => lines.push(l) } });
+  const r = await bad.bridge.submit("blender_scene", {}, 5000);
+  assert.match(r.error, /Cannot read .*windowless\.blend/);
+  assert.doesNotMatch(r.error + lines.join(), /blender-headless-test/);
 });
 
 // ── starting and ending it ──
@@ -241,7 +260,7 @@ test("a command sent while the old Blender is quitting runs once, in a new one",
 });
 
 test("a failed start is told once, then retried later", async (t) => {
-  const command = { exe: process.execPath, args: ["-e", "console.error('first'); console.error('boom'); process.exit(1)"] };
+  const command = { exe: process.execPath, args: ["-e", "console.error('first'); console.error('boom'); process.exit(1)", "--"] };
   const b = await start(t, { headless: { command, retryAfterMs: 500 } });
   const [first, waiting] = await Promise.all([b.bridge.submit("blender_scene", {}, 5000), b.bridge.submit("blender_scene", {}, 5000)]);
   assert.deepEqual(first, {
@@ -276,7 +295,7 @@ test("a program that can't run, and one that never polls, are failed starts too"
 });
 
 test("a window ends a failed start's refusals", async (t) => {
-  const b = await start(t, { headless: { command: { exe: process.execPath, args: ["-e", "process.exit(3)"] } } });
+  const b = await start(t, { headless: { command: { exe: process.execPath, args: ["-e", "process.exit(3)", "--"] } } });
   assert.match((await b.bridge.submit("blender_scene", {}, 5000)).error, /ended with code 3/);
   windowAddon(t, b.port);
   await until(() => b.bridge.getStatus().addonMode === "window", "the window");
@@ -292,7 +311,7 @@ test("closing the holder ends it, also in the middle of a command", async (t) =>
 
   const port = await freePort();
   const s = spy();
-  const hold = holdBridge({ port, machineToken: "m", log: quiet, addonReturnMs: 0, headless: createHeadless({ command: fake(), port, spawn: s.spawn, log: quiet }) });
+  const hold = holdBridge({ port, machineToken: "m", log: quiet, addonReturnMs: 0, headless: createHeadless({ command: fake(), port, scene: SCENE, spawn: s.spawn, log: quiet }) });
   t.after(() => hold.stop());
   await until(() => hold.holding, "the hold");
   const forwarder = shareBlenderBridge({ port, machineToken: "m", cloud: true, log: quiet });
@@ -312,7 +331,7 @@ test("forwarders and cloud children never start Blender", async (t) => {
   const share = (name, options) => {
     const s = shareBlenderBridge({
       port, machineToken: "m", log: quiet, settleMs: 300, addonReturnMs: 0, ...options,
-      headless: createHeadless({ command: fake(), port, spawn: spies[name].spawn, log: quiet }),
+      headless: createHeadless({ command: fake(), port, scene: SCENE, spawn: spies[name].spawn, log: quiet }),
     });
     t.after(() => s.close());
     return s;
@@ -342,7 +361,7 @@ test("forwarders and cloud children never start Blender", async (t) => {
 test("a forward waits for the holder's Blender to start: its command's limit, the grace, and 60 s", async (t) => {
   const port = await freePort();
   const s = spy();
-  const a = shareBlenderBridge({ port, machineToken: "m", log: quiet, addonReturnMs: 0, headless: createHeadless({ command: fake("--delay-ms", "700"), port, spawn: s.spawn, log: quiet }) });
+  const a = shareBlenderBridge({ port, machineToken: "m", log: quiet, addonReturnMs: 0, headless: createHeadless({ command: fake("--delay-ms", "700"), port, scene: SCENE, spawn: s.spawn, log: quiet }) });
   t.after(() => a.close());
   await until(() => a.role === "holder", "A to hold");
   const b = shareBlenderBridge({ port, machineToken: "m", log: quiet, forwardGraceMs: 100 });
@@ -366,7 +385,7 @@ test("the machine token and the device token stay out of its environment", async
   assert.equal(plain.started[0].options.windowsHide, true);
 
   // The add-on token is the one secret it needs; a start that fails doesn't repeat it.
-  const command = { exe: process.execPath, args: ["-e", "console.error('token ' + process.env.BLENDER_MCP_TOKEN); process.exit(1)"] };
+  const command = { exe: process.execPath, args: ["-e", "console.error('token ' + process.env.BLENDER_MCP_TOKEN); process.exit(1)", "--"] };
   const guarded = await start(t, { addonToken: "addon-secret", headless: { env, command, addonToken: "addon-secret", log: (l) => lines.push(l) } });
   const r = await guarded.bridge.submit("blender_scene", {}, 5000);
   assert.equal(guarded.started[0].options.env.BLENDER_MCP_TOKEN, "addon-secret");
@@ -412,7 +431,7 @@ test("each crash uses up a command: crashing commands end, one Blender each", as
 
 test("a restart that dies before its first poll is a failed start, with the wait before the next", async (t) => {
   const s = spy();
-  const spawn = (exe, args, options) => s.spawn(exe, s.started.length === 0 ? args : ["-e", "console.error('boom'); process.exit(1)"], options);
+  const spawn = (exe, args, options) => s.spawn(exe, s.started.length === 0 ? args : ["-e", "console.error('boom'); process.exit(1)", "--"], options);
   const b = await start(t, { headless: { spawn } });
   const crashed = b.bridge.submit("blender_model", { hold_ms: 200, crash: true }, 20_000);
   await until(() => b.bridge.getStatus().headless === "running" && b.bridge.getStatus().queued === 0, "it to take the command");
@@ -516,12 +535,78 @@ test("two commands owed: the late answer to one doesn't make a busy window gone"
   assert.equal(b.started.length, 0);
 });
 
-test("a windowless Blender busy past its command's limit gets no second one beside it", async (t) => {
-  const b = await start(t, { addonStaleMs: 100 });
-  const long = b.bridge.submit("blender_view", { action: "render", hold_ms: 1000 }, 300);
-  assert.match((await long).error, /^timeout after 300ms/);
-  assert.deepEqual(await b.bridge.submit("blender_scene", { action: "list" }, 5000), { ok: true, mode: "background" });
+// ── its time limit ──
+
+const STOPPED = (s) => new RegExp(`^Stopped after ${s} s; the scene is as the last good command left it\\.`);
+
+test("a windowless Blender past its command's limit is stopped; a waiting command runs once in a new one", async (t) => {
+  let most = 0;
+  const s = spy();
+  const spawn = (...a) => { most = Math.max(most, s.running() + 1); return s.spawn(...a); };
+  const b = await start(t, { headless: { spawn } });
+  await b.bridge.submit("blender_scene", {}, 5000); // it runs: the limit is the command's alone
+  const long = b.bridge.submit("blender_view", { action: "render", hold_ms: 60_000 }, 500);
+  await until(() => b.bridge.getStatus().queued === 0, "it to take the command");
+  const waiting = b.bridge.submit("blender_scene", { action: "list" }, 5000);
+  const r = await long;
+  assert.equal(r.code, "OUTCOME_UNKNOWN");
+  assert.match(r.error, STOPPED("0\\.5"));
+  assert.deepEqual(await waiting, { ok: true, mode: "background" });
+  assert.equal(s.started.length, 2);
+  assert.equal(s.running(), 1);
+  assert.equal(most, 1, "never two at once");
+  assert.equal(b.bridge.getStatus().inFlight, 0);
+});
+
+test("stopped at a limit with nothing waiting, it starts again only for the next command", async (t) => {
+  const b = await start(t);
+  assert.equal((await b.bridge.submit("blender_view", { hold_ms: 60_000 }, 300)).code, "OUTCOME_UNKNOWN");
+  await until(() => b.running() === 0, "it to end", 2000);
+  await delay(200);
   assert.equal(b.started.length, 1);
+  assert.equal(b.bridge.getStatus().headless, "stopped");
+  assert.deepEqual(await b.bridge.submit("blender_scene", {}, 5000), { ok: true, mode: "background" });
+  assert.equal(b.started.length, 2);
+});
+
+test("a command waiting behind another's never stops it, and gets its whole limit once it runs", async (t) => {
+  const b = await start(t, { headless: { command: fake("--eager") } });
+  await b.bridge.submit("blender_scene", {}, 5000);
+  const long = b.bridge.submit("blender_view", { action: "render", hold_ms: 1000 }, 5000);
+  await until(() => b.bridge.getStatus().queued === 0, "it to take the render");
+  await delay(100); // it asks for the next command already
+  const short = b.bridge.submit("blender_scene", { action: "list" }, 300);
+  const next = b.bridge.submit("blender_model", { action: "boolean", hold_ms: 800 }, 1200);
+  const r = await short;
+  assert.equal(r.code, "QUEUE_TIMEOUT");
+  assert.match(r.error, /nothing ran/);
+  assert.deepEqual([await long, await next], [{ ok: true, mode: "background" }, { ok: true, mode: "background" }]);
+  assert.equal(b.started.length, 1);
+});
+
+test("a limit that passes while a window takes over: it is stopped, the window runs the rest", async (t) => {
+  const b = await start(t);
+  const long = b.bridge.submit("blender_view", { action: "render", hold_ms: 60_000 }, 1000);
+  await until(() => b.bridge.getStatus().headless === "running" && b.bridge.getStatus().queued === 0, "it to take the command");
+  const addon = windowAddon(t, b.port);
+  await until(() => b.bridge.getStatus().addonMode === "window", "the window");
+  assert.deepEqual(await b.bridge.submit("blender_scene", { action: "list" }, 5000), { ok: true, mode: "window" });
+  assert.equal(b.running(), 1, "it still has its command");
+  assert.match((await long).error, STOPPED(1));
+  await until(() => b.running() === 0, "it to end", 2000);
+  assert.deepEqual(await b.bridge.submit("blender_scene", { action: "list" }, 5000), { ok: true, mode: "window" });
+  assert.equal(b.started.length, 1);
+  assert.deepEqual(addon.seen.map((c) => c.payload.action), ["list", "list"]);
+});
+
+test("a limit that passes while the idle end is under way stops it too, and the waiting command runs", async (t) => {
+  const b = await start(t, { headless: { idleMs: 200 } });
+  const long = b.bridge.submit("blender_view", { action: "render", hold_ms: 60_000 }, 700);
+  await until(() => b.headless.leaving, "the idle end");
+  const waiting = b.bridge.submit("blender_scene", { action: "list" }, 5000);
+  assert.equal((await long).code, "OUTCOME_UNKNOWN");
+  assert.deepEqual(await waiting, { ok: true, mode: "background" });
+  assert.equal(b.started.length, 2);
 });
 
 test("a background Blender that isn't ours gets no command; a bridge that starts none serves it", async (t) => {
@@ -541,6 +626,8 @@ test("a background Blender that isn't ours gets no command; a bridge that starts
   t.after(() => child.kill("SIGKILL"));
   assert.deepEqual(await off.submit("blender_scene", {}, 5000), { ok: true, mode: "background" });
   assert.equal(off.getStatus().addonMode, "background");
+  assert.match((await off.submit("blender_view", { hold_ms: 1000 }, 200)).error, /^timeout after 200ms/);
+  assert.equal(child.exitCode, null, "one it didn't start is never stopped");
 });
 
 // ── the server's end ──

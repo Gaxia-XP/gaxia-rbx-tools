@@ -4,6 +4,7 @@
 //   --never-polls  start, print a line, and never poll
 //   --quit-ms N    after stdin's end, poll on for N ms and lose what it is given
 //   --pause-ms N   wait N ms between polls (default 20)
+//   --eager        ask for the next command while one runs, as the real add-on does
 // A command's payload may have `hold_ms`: its answer comes that much later; with `crash`
 // the process dies then instead of answering.
 import http from "node:http";
@@ -42,6 +43,16 @@ process.stdin.on("end", () => {
 });
 process.stdin.resume();
 
+let work = Promise.resolve(); // commands run one after another
+async function run(cmd) {
+  busy = true;
+  if (cmd.payload.hold_ms) await sleep(cmd.payload.hold_ms);
+  if (cmd.payload.crash) { console.error(`crashed with ${process.env.BLENDER_MCP_TOKEN ?? "no token"}`); process.exit(11); }
+  try { await request("POST", `/result/${cmd.id}`, { ok: true, mode: "background" }); } catch {}
+  busy = false;
+  quit();
+}
+
 console.error("ready");
 if (args.includes("--never-polls")) await new Promise(() => {});
 await sleep(delayMs);
@@ -49,12 +60,8 @@ while (!ended) {
   let cmd;
   try { cmd = await request("GET", "/poll"); } catch { await sleep(50); continue; }
   if (cmd?.id && !losing) {
-    busy = true;
-    if (cmd.payload.hold_ms) await sleep(cmd.payload.hold_ms);
-    if (cmd.payload.crash) { console.error(`crashed with ${process.env.BLENDER_MCP_TOKEN ?? "no token"}`); process.exit(11); }
-    try { await request("POST", `/result/${cmd.id}`, { ok: true, mode: "background" }); } catch {}
-    busy = false;
-    quit();
+    work = work.then(() => run(cmd));
+    if (!args.includes("--eager")) await work;
   }
   await sleep(pauseMs);
 }
