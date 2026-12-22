@@ -1,6 +1,14 @@
-# Gaxia RBX Tools (v8.11.0)
+# Gaxia RBX Tools (v8.12.0)
 
 🇬🇧 [English README](README.md)
+
+### v8.12.0 — free trial ของ game pass ไม่นับเป็นการซื้อ และ ragdoll ใช้กับตัวละครรุ่นใหม่ได้
+
+- **Gaxia Packages `1.0.0+63f1a7c`** (#222) ที่ `install_gaxia` ติดตั้ง
+- **Free trial ของ game pass:** เดิมการเริ่ม trial ยิง `OnGamePassPurchased` เกมที่ให้ของถาวรตรงนั้นจึงแจกฟรี ตอนนี้ยิงเฉพาะการซื้อจริง มี signal ใหม่ `OnGamePassTrialStarted` และฟังก์ชันใหม่ `HasPurchasedGamePass` เกมที่ขาย pass แบบมี free trial ต้องเชื่อม signal ใหม่ ไม่อย่างนั้นสิทธิ์ของ trial จะเริ่มตอนเข้าเกมรอบถัดไป ร้านค้าที่ตั้ง `gamePassReq` ยังเปิดให้คนที่ใช้ trial เหมือนเดิม
+- **Ragdoll:** ใช้กับตัวละคร Avatar Joint Upgrade (`AnimationConstraint`) ได้แล้ว เดิม `Enable` ตอบ `true` แต่ตัวละครไม่ล้ม Roblox จะบังคับ joint แบบใหม่กับเกม R15 ทุกเกมในวันที่ 2027-02-18
+
+**อัปเดต:** อัปเดต plugin ใน Claude เกมที่มี Gaxia อยู่แล้วต้องสั่ง `install_gaxia` ด้วย `force: true` (การแก้ไขในโฟลเดอร์ Gaxia จะหาย) plugin ใน Studio, add-on ของ Blender และตัวกลางเปลี่ยนแค่เลขรุ่น
 
 ### v8.11.0 — Claude บนเว็บส่งโมเดลจาก Blender เข้า Studio ได้
 
