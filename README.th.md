@@ -1,6 +1,16 @@
-# Gaxia RBX Tools (v8.9.0)
+# Gaxia RBX Tools (v8.10.0)
 
 🇬🇧 [English README](README.md)
+
+### v8.10.0 — ใช้ Blender จาก Claude บนเว็บได้ และไม่ต้องเปิดหน้าต่าง Blender เอง
+
+- **Blender ผ่านตัวกลาง (companion):** Claude บน claude.ai ใช้เครื่องมือ Blender บนคอมผ่านตัวกลางได้แล้ว ยกเว้น `blender_python` กับคำสั่งที่อ่านหรือเขียนไฟล์บนเครื่อง (save, texture, reference, export) ส่วนหลาย session บนเครื่องใช้ Blender ตัวเดียวกันได้พร้อมกัน คำสั่งทำทีละอันตามลำดับ
+- **Blender แบบไม่มีหน้าต่าง:** ถ้าติดตั้ง Blender ไว้แต่ไม่ได้เปิด คำสั่งแรกจะเปิดให้เองเบื้องหลัง ฉากถูกบันทึกหลังทุกคำสั่งที่แก้ และเปิดกลับมาในครั้งถัดไปแม้ Blender จะค้างหรือปิดไป คำสั่งที่ล้มกลางทางถูกย้อนกลับให้ เมื่อเปิดหน้าต่าง Blender เอง คำสั่งถัดไปจะไปทำในหน้าต่างนั้น ปิดความสามารถนี้ด้วย `BLENDER_HEADLESS=off`
+- **`blender_view render`:** ดูได้ถึง 4 มุมในคำสั่งเดียว (`views`) และดูท่าที่เฟรมใดก็ได้ (`frame`) ส่วน `dummy` วางหุ่น R15 สูง 5 stud ข้างโมเดลไว้เทียบขนาด การเรนเดอร์ไม่รัน File Output ใน compositor ของไฟล์ที่เปิดอยู่ และภาพไม่มีที่อยู่ไฟล์ติดไป
+- **`blender_export check`:** ตรวจเพิ่มเรื่องกระดูกเกิน 4 ชิ้นต่อจุด จุดที่ไม่มีน้ำหนัก สเกลของ armature, UV นอกช่วง 0-1 และ texture ที่ไฟล์หาย
+- **undo:** `blender_scene undo` หรือ Ctrl+Z หนึ่งครั้งย้อนหนึ่งคำสั่งพอดี add-on รุ่นก่อนหน้า (ถึง 8.9) ทำให้ Blender 5.2 ปิดตัวเองได้ตอนกด Ctrl+Z
+
+**อัปเดตตามลำดับนี้:** อัปเดต plugin ใน Claude ทุกตัวบนเครื่องแล้วเปิด session ใหม่ก่อน จากนั้นค่อยติดตั้งตัวกลางซ้ำ เพราะระหว่างที่ตัวกลางรุ่นนี้รันอยู่ plugin บนเครื่องที่เก่ากว่า 8.10 จะใช้เครื่องมือ Blender ไม่ได้ ติดตั้ง add-on ของ Blender ใหม่ด้วย แล้วรัน `/gaxia-rbx-tools:setup` (หรือ `.\sync-plugin.ps1`) และ reload plugin ใน Studio
 
 ### v8.9.0 — Gaxia Packages เอา `Maid`, `Janitor` และ `ComponentLegacy` ออก
 
@@ -605,6 +615,8 @@ Blender: `blender_scene` · `blender_model` · `blender_material` · `blender_an
 ## Companion (สำหรับ cloud session, ไม่บังคับ)
 
 Companion เป็นโปรแกรมเล็กๆ บนคอม Windows ที่ทำให้ cloud session (claude.ai, Claude Code on the web) สั่ง Studio ได้แม้บนคอมเครื่องนั้นไม่มี Claude session เปิดอยู่ มันเริ่มเองตอน sign-in เข้า Windows, เปิด broker ในเครื่องค้างไว้, ต่อกับ [cloud server](server/cloud/README.md) และเปิด local server ให้ cloud session แต่ละตัว โดยไม่เปิด port ใดออกสู่ network
+
+cloud session ใช้ Blender บนคอมเครื่องนั้นได้ด้วย ทุก action ของเครื่องมือ Blender ที่ไม่อ้างไฟล์บนคอม ยกเว้น `blender_scene save`, `blender_material texture`, `blender_view reference`, `blender_export export` และ `blender_python` (ดู [สิ่งที่ใช้ได้ผ่าน companion](server/cloud/README.md#what-works-through-the-companion))
 
 รันคำสั่งติดตั้งใน PowerShell ที่เปิดจากเมนู Start นอกแอป Claude desktop เท่านั้น ห้ามรันในแท็บ Terminal ของแอป และห้ามให้ Claude รันให้ เพราะโปรแกรมที่แอปเปิดจะเห็น `%LOCALAPPDATA%` และ `HKCU` บางส่วนเป็นสำเนาส่วนตัว companion ที่ติดตั้งจากตรงนั้นจึงอาจไม่ทำงาน:
 

@@ -25,3 +25,52 @@ test("allowedTools hides what is refused and stays Gemini-safe", () => {
   assert.ok(tools.find((t) => t.name === "studio").inputSchema.properties.action.enum.includes("lease"));
   assert.equal(JSON.stringify(tools).match(/"(oneOf|anyOf|allOf|\$ref)"/), null);
 });
+test("blender in the policy", () => {
+  assert.deepEqual(checkCall("blender", "blender_scene", { action: "list" }), { ok: true });
+  assert.deepEqual(checkCall("blender", "blender_view", { action: "render" }), { ok: true });
+  assert.deepEqual(checkCall("blender", "blender_view", { action: "screenshot" }), { ok: true });
+  for (const [name, action] of [["blender_scene", "save"], ["blender_material", "texture"], ["blender_view", "reference"], ["blender_export", "export"]])
+    assert.equal(checkCall("blender", name, { action }).code, "FILES_OFF", `${name} ${action}`);
+  assert.equal(checkCall("blender", "blender_python", { code: "print(1)" }).code, "ACTION_OFF");
+});
+test("allowedTools for Blender", () => {
+  const tools = allowedTools(BLENDER_TOOLS, "blender");
+  assert.deepEqual(tools.map((t) => t.name), ["blender_scene", "blender_model", "blender_material", "blender_animation", "blender_view", "blender_export"]);
+  const scene = tools.find((t) => t.name === "blender_scene").inputSchema.properties.action.enum;
+  assert.ok(scene.includes("status") && !scene.includes("save"));
+  assert.deepEqual(tools.find((t) => t.name === "blender_export").inputSchema.properties.action.enum, ["check"]);
+  assert.equal(JSON.stringify(tools).match(/"(oneOf|anyOf|allOf|\$ref)"/), null);
+  // The cloud's list says which modifier types it may use, before a refusal does.
+  const model = tools.find((t) => t.name === "blender_model");
+  const original = BLENDER_TOOLS.find((t) => t.name === "blender_model");
+  assert.ok(model.description.startsWith(original.description));
+  assert.match(model.description, /Cloud sessions: modifier `type` is one of BEVEL, SOLIDIFY, ARRAY, MIRROR, SUBSURF, DECIMATE, WELD, TRIANGULATE, REMESH, SCREW, WIREFRAME, DISPLACE, SMOOTH, WEIGHTED_NORMAL, BOOLEAN\b/);
+  for (const t of tools.filter((t) => t.name !== "blender_model")) assert.equal(t.description, BLENDER_TOOLS.find((b) => b.name === t.name).description);
+  assert.ok(!allowedTools(TOOLS, "roblox").some((t) => /Cloud sessions: modifier/.test(t.description)));
+});
+test("blender_model modifier: only modifier types that take no file, and no setting that names one", () => {
+  const modifier = (type, settings) => checkCall("blender", "blender_model", { action: "modifier", name: "Body", type, ...(settings && { settings }) });
+  assert.deepEqual(modifier("BEVEL", { width: 0.1, segments: 2, profile: 0.5 }), { ok: true });
+  assert.deepEqual(modifier("mirror", { mirror_object: "Body", use_axis: [true, false, false] }), { ok: true });
+  assert.deepEqual(modifier("DISPLACE", { strength: 0.2, direction: "NORMAL" }), { ok: true });
+  for (const type of ["MESH_CACHE", "MESH_SEQUENCE_CACHE", "OCEAN", "NODES", "nope", "", undefined, 7, ["BEVEL"], { toString: () => "BEVEL" }])
+    assert.equal(modifier(type, type === "MESH_CACHE" ? { cache_format: "PC2", filepath: "C:/x.pc2" } : undefined).code, "ACTION_OFF", String(type));
+  const refused = [
+    { filepath: "x.pc2" }, { cache_file: "a" }, { image: "a" }, { font: "a" }, { output_dir: "a" }, { directory: "a" },
+    { vertex_group: "C:\\Users\\me\\x" }, { vertex_group: "/etc/passwd" }, { vertex_group: "\\\\server\\share\\x" },
+    { vertex_group: "..\\x" }, { vertex_group: "~/x" }, { vertex_group: "file:///C:/x" }, { nested: { deeper: ["D:x"] } },
+  ];
+  for (const settings of refused) assert.equal(modifier("WELD", settings).code, "FILES_OFF", JSON.stringify(settings));
+  assert.match(modifier("WELD", { filepath: "x" }).message, /file/);
+  // Numbers that would keep the shared Blender busy for minutes.
+  for (const [type, settings] of [["ARRAY", { count: 100 }], ["ARRAY", { fit_type: "fixed_count" }], ["SUBSURF", { levels: 4, render_levels: 4 }], ["SCREW", { steps: 128, iterations: 16 }],
+    ["REMESH", { mode: "VOXEL", voxel_size: 0.05 }], ["REMESH", { octree_depth: 8 }], ["BEVEL", { segments: 4, count: 1000 }]])
+    assert.deepEqual(modifier(type, settings), { ok: true }, JSON.stringify(settings));
+  for (const [type, settings, limit] of [["ARRAY", { count: 101 }, /`count` is 100 at most/], ["array", { count: "1000" }, /`count` is 100 at most/], ["ARRAY", { fit_type: "FIT_LENGTH", fit_length: 9 }, /`fit_type` is FIXED_COUNT only/],
+    ["SUBSURF", { levels: 5 }, /`levels` is 4 at most/], ["SUBSURF", { render_levels: 5 }, /`render_levels` is 4 at most/], ["SCREW", { steps: 129 }, /`steps` is 128 at most/], ["SCREW", { render_steps: 129 }, /128/], ["SCREW", { iterations: 17 }, /16/],
+    ["REMESH", { voxel_size: 0.01 }, /`voxel_size` is 0.05 at least/], ["REMESH", { voxel_size: null }, /at least/], ["REMESH", { octree_depth: 9 }, /`octree_depth` is 8 at most/]]) {
+    const refused = modifier(type, settings);
+    assert.equal(refused.code, "ACTION_OFF", JSON.stringify(settings));
+    assert.match(refused.message, limit);
+  }
+});

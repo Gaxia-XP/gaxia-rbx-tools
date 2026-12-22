@@ -5,9 +5,9 @@
  * passes a call on, so neither end trusts the other to have checked.
  * The table is written out in full on purpose: a new action that nobody
  * classified fails the policy test instead of slipping through as allowed.
- *   ok    - runs on Studio only
- *   files - names or reads a file on the PC, which step 1 cannot carry
- *   off   - switched off for cloud sessions
+ *   ok    - runs in Studio or Blender only (a picture comes back in the answer)
+ *   files - names or reads a file on the PC, which cloud sessions can't use yet
+ *   off   - switched off for cloud sessions (blender_python, with no switch yet)
  */
 
 const ok = (...actions) => Object.fromEntries(actions.map((a) => [a, "ok"]));
@@ -35,12 +35,12 @@ export const POLICY = Object.freeze({
     uikit: ok("catalog", "build", "check", "retheme"),
   },
   blender: {
-    blender_scene: as("off", "status", "list", "inspect", "transform", "apply_transform", "origin", "duplicate", "join", "rename", "parent", "delete", "clear", "undo", "save"),
-    blender_model: as("off", "primitive", "modifier", "boolean", "voxels", "lowpoly", "shade", "cleanup"),
-    blender_material: as("off", "set", "palette", "texture", "list"),
-    blender_animation: as("off", "armature", "bind", "keyframe", "timeline", "info"),
-    blender_view: as("off", "screenshot", "render", "reference"),
-    blender_export: as("off", "check", "export"),
+    blender_scene: { ...ok("status", "list", "inspect", "transform", "apply_transform", "origin", "duplicate", "join", "rename", "parent", "delete", "clear", "undo"), ...as("files", "save") },
+    blender_model: ok("primitive", "modifier", "boolean", "voxels", "lowpoly", "shade", "cleanup"),
+    blender_material: { ...ok("set", "palette", "list"), ...as("files", "texture") },
+    blender_animation: ok("armature", "bind", "keyframe", "timeline", "info"),
+    blender_view: { ...ok("screenshot", "render", "dummy"), ...as("files", "reference") },
+    blender_export: { ...ok("check"), ...as("files", "export") },
     blender_python: as("off", "*"), // no actions: "*" stands for the whole tool
   },
 });
@@ -58,9 +58,70 @@ function classify(server, name, action) {
   return typeof key === "string" && Object.hasOwn(actions, key) ? actions[key] : undefined;
 }
 
+// blender_model modifier sets any property the caller names on the modifier (the add-on's
+// _set_rna), so a file-reading type (MESH_CACHE, MESH_SEQUENCE_CACHE, OCEAN, ...) or a
+// string setting could make Blender read a PC file. Cloud sessions get the types the tool
+// describes, none of which takes a file, and no setting that names or looks like one.
+// _set_rna sets no pointer but an object or collection by name, so a DISPLACE texture or an
+// image can't be given; it is the add-on's only setter that takes any property name.
+const CLOUD_MODIFIERS = new Set(["BEVEL", "SOLIDIFY", "ARRAY", "MIRROR", "SUBSURF", "DECIMATE", "WELD", "TRIANGULATE", "REMESH", "SCREW", "WIREFRAME", "DISPLACE", "SMOOTH", "WEIGHTED_NORMAL", "BOOLEAN"]);
+// Whole words of a property name (BEVEL's "profile" and DISPLACE's "direction" are not files).
+const FILE_WORD = /^(file|files|filepath|filename|path|paths|dir|dirs|directory|image|images|font|fonts|cache|cachefile)$/i;
+// A drive letter, a leading slash or backslash (UNC included), "..", "~" or a URL.
+const PATH_LIKE = /^[A-Za-z]:|^[\\/]|\.\.|^~|^[A-Za-z][A-Za-z0-9+.-]*:\/\//;
+
+// A larger number can keep the PC's one Blender busy for minutes, for every session.
+const MAX_SETTING = {
+  ARRAY: { count: 100 },
+  SUBSURF: { levels: 4, render_levels: 4 },
+  SCREW: { steps: 128, render_steps: 128, iterations: 16 },
+  REMESH: { octree_depth: 8 },
+};
+const MIN_VOXEL_SIZE = 0.05;
+
+/** What is wrong with a setting that makes too much geometry, else null. */
+function tooMuch(type, settings) {
+  const given = (key) => typeof settings === "object" && settings !== null && Object.hasOwn(settings, key);
+  for (const [key, max] of Object.entries(MAX_SETTING[type] ?? {})) {
+    if (given(key) && !(typeof settings[key] === "number" && settings[key] <= max)) return `\`${key}\` is ${max} at most`;
+  }
+  if (type === "REMESH" && given("voxel_size") && !(typeof settings.voxel_size === "number" && settings.voxel_size >= MIN_VOXEL_SIZE)) return `\`voxel_size\` is ${MIN_VOXEL_SIZE} at least`;
+  // The other types work out a count of their own, with no limit.
+  if (type === "ARRAY" && given("fit_type") && String(settings.fit_type).toUpperCase() !== "FIXED_COUNT") return "`fit_type` is FIXED_COUNT only";
+  return null;
+}
+
+/** The first setting key or string in `value` that names or looks like a file, else null. */
+function fileIn(value, depth = 0) {
+  if (depth > 20) return "settings nested too deep";
+  if (typeof value === "string") return PATH_LIKE.test(value) ? `the value ${JSON.stringify(value.slice(0, 80))}` : null;
+  if (typeof value !== "object" || value === null) return null;
+  for (const [key, inner] of Object.entries(value)) {
+    if (!Array.isArray(value) && key.split(/[^A-Za-z0-9]+/).some((word) => FILE_WORD.test(word))) return `the setting ${JSON.stringify(key.slice(0, 80))}`;
+    const found = fileIn(inner, depth + 1);
+    if (found) return found;
+  }
+  return null;
+}
+
+function checkModifier(args) {
+  // A string only, as the add-on takes: String(["BEVEL"]) would pass for "BEVEL".
+  const type = typeof args.type === "string" ? args.type.toUpperCase() : "";
+  if (!CLOUD_MODIFIERS.has(type)) {
+    const named = typeof args.type === "string" ? JSON.stringify(type.slice(0, 40)) : "(not a string)";
+    return { ok: false, code: "ACTION_OFF", message: `blender_model modifier type ${named} is switched off for cloud sessions; they may use ${[...CLOUD_MODIFIERS].join(", ")}.` };
+  }
+  const found = fileIn(args.settings);
+  if (found) return { ok: false, code: "FILES_OFF", message: `blender_model modifier: ${found} names a file on the PC, which cloud sessions can't use yet.` };
+  const limit = tooMuch(type, args.settings);
+  if (limit) return { ok: false, code: "ACTION_OFF", message: `blender_model modifier ${type}: for cloud sessions ${limit}.` };
+  return { ok: true };
+}
+
 export function checkCall(server, name, args) {
   const action = args?.action;
   const verdict = classify(server, name, action);
+  if (verdict === "ok" && server === "blender" && name === "blender_model" && action === "modifier") return checkModifier(args);
   if (verdict === "ok") return { ok: true };
   const label = action ?? "(no action)";
   if (verdict === "files" || verdict === "off") {
@@ -69,6 +130,9 @@ export function checkCall(server, name, args) {
   }
   return { ok: false, code: "ACTION_UNKNOWN", message: `${name} ${label} is not a known action.` };
 }
+
+// What blender_model's description adds for cloud sessions, so the agent knows before a refusal.
+const CLOUD_MODIFIER_NOTE = `\nCloud sessions: modifier \`type\` is one of ${[...CLOUD_MODIFIERS].join(", ")}, and no setting may name a file. Limits: ARRAY count 100 (FIXED_COUNT only), SUBSURF levels 4, SCREW steps 128 and iterations 16, REMESH octree_depth 8 and voxel_size at least ${MIN_VOXEL_SIZE}.`;
 
 // The tool list a cloud session sees: each action enum cut to the "ok" ones,
 // a tool with none left (design) or with no actions to cut (blender_python,
@@ -82,6 +146,7 @@ export function allowedTools(tools, server) {
     if (!kept.length) continue;
     out.push({
       ...tool,
+      ...(server === "blender" && tool.name === "blender_model" && { description: tool.description + CLOUD_MODIFIER_NOTE }),
       inputSchema: {
         ...tool.inputSchema,
         properties: { ...tool.inputSchema.properties, action: { ...tool.inputSchema.properties.action, enum: kept } },

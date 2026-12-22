@@ -73,7 +73,7 @@ Choose by surface and viewing distance. Read [Soft Facet](references/style-soft-
 | Hero / vehicle / character | 2,000–10,000 | 50–300 |
 | Hard limit | 20,000 per MeshPart | — |
 
-Textures: 1024 px max (Roblox downsizes anything bigger); 256–512 is plenty for props. Each extra material on a mesh becomes an extra MeshPart.
+Textures: 1024 px max (Roblox takes images up to 4096×4096, but its docs give 1024×1024 as the most for a mesh's texture map); 256–512 is plenty for props. Each extra material on a mesh becomes an extra MeshPart.
 
 ## 5. Modeling in Studio with `mesh`
 

@@ -23,7 +23,8 @@ the tools work on are within reach.
 
 - General access to the PC: no file browsing, no shell, no reading files back to the chat. The pictures the tools show
   today (screenshots, renders, design images) are the exception.
-- Working while the PC is off, or opening Studio or Blender by itself.
+- Working while the PC is off, or opening Studio or a Blender window by itself. Blender without a window is the
+  exception (below).
 - More than one Blender window. macOS and Linux for the companion (Windows first, as for the plugin's setup).
 - Accounts other than those in `ALLOWED_ROBLOX_USER_IDS`.
 
@@ -123,7 +124,30 @@ it.
 Each Claude session starts its own Blender server, and only the first gets port 8766; the others exit. Change: a server
 that finds the port taken by another Gaxia Blender server sends its commands through it and takes over when that one ends.
 This goes over a route of its own, guarded by the machine's token and honouring each command's own time limit (exports
-and renders take up to 180 s); the route the add-on polls stays as it is. Blender runs the commands one at a time, as now. The add-on does not change.
+and renders take up to 180 s); the route the add-on polls stays as it is. Blender runs the commands one at a time, as now. The add-on changes only as "Blender without a window" needs.
+
+### Blender without a window
+
+Added 2026-12-21 with the owner's approval.
+
+- When a Blender command arrives (from a cloud or a local session) and no add-on has polled for about 10 s, whoever
+  holds 8766 (the companion, or a local Blender server when no companion runs) starts Blender without a window. The
+  first command may wait up to about 60 s while it starts.
+- Which Blender: `BLENDER_EXE`, else the newest under `C:\Program Files\Blender Foundation`. It quits after 30 minutes
+  idle, or when the process that started it ends.
+- A window wins: when the owner opens Blender, the windowless one finishes the command it is running and quits; later
+  commands go to the window. For this the add-on says on each poll whether it runs in a window or in the background
+  (one line).
+- On by itself when Blender is installed; `BLENDER_HEADLESS=off` turns it off. People without Blender see no change.
+- A scale dummy: a grey blocky Roblox R15 figure, about 5 studs tall, standing 4 studs left of the origin and facing
+  -Y, in its own collection "Scale reference". Renders draw it (without a window there is no viewport, so renders are
+  how proportions are judged); it is never exported, counted by the readiness check, or joined or moved by scene
+  actions, as the reference plane is kept out of exports. `blender_view dummy` shows or hides it, with or without a
+  window; a windowless Blender starts with it shown. Amended (owner, 2026-12-22): it stands beside the model instead,
+  1 stud clear of its left edge at its middle y, placed again before each picture; at x = -4 only with no model.
+- Limits: no viewport screenshot without a window (renders only). Amended (2026-12-22): the
+  windowless scene is kept in one file per bridge port, saved after each command that changed it and opened again at
+  the next start, also after a crash. Cloud sessions can't save a copy or export until step 3.
 
 ### Installing
 

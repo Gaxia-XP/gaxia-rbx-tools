@@ -117,14 +117,14 @@ blender_material set name=YourObject material=Wood color="#996633" roughness=0.8
 
 ### Rule 4 — Texture Resolution Budget: save texture memory
 
-**Budget guidelines for Roblox** (Roblox downscales any texture larger than 1024×1024, so never author above that):
+**Budget guidelines for Roblox** (Roblox takes images up to 4096×4096, but its docs give 1024×1024 as the most for a mesh's texture map, so don't author above that):
 - 1024×1024 — hero asset (the maximum)
 - 512×512 — standard prop
 - 256×256 — small repeated element
 
 | Before ❌ | After ✅ |
 |---|---|
-| A chair uses a 4K texture → downscaled to 1K anyway, bigger upload | A chair uses a 512 texture → fast, looks good enough |
+| A chair uses a 4K texture → over the docs' 1024×1024, bigger upload, more memory | A chair uses a 512 texture → fast, looks good enough |
 | Every object has a unique texture → memory blows up | Tiling textures + trim sheets → saves memory |
 
 🚩 **Red flag:** About to create an image larger than 1024×1024 → stop and drop to 1024 or less.

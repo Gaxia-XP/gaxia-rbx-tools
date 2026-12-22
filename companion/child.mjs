@@ -7,7 +7,11 @@ import { spawn } from "node:child_process";
 import { StringDecoder } from "node:string_decoder";
 import { fileURLToPath } from "node:url";
 
-const SCRIPTS = { roblox: fileURLToPath(new URL("../server/server.mjs", import.meta.url)) };
+/** The server a child of each kind runs. */
+export const CHILD_SCRIPTS = {
+  roblox: fileURLToPath(new URL("../server/server.mjs", import.meta.url)),
+  blender: fileURLToPath(new URL("../blender/server.mjs", import.meta.url)),
+};
 // All a child gets of the companion's environment.
 const PASSED_ENV = ["PATH", "SystemRoot", "TEMP", "LOCALAPPDATA", "USERPROFILE", "APPDATA", "ProgramFiles"];
 const KILL_AFTER_MS = 3_000;
@@ -67,7 +71,7 @@ function readMessages(stdout, onMessage, onEndless) {
  * `identity` names the cloud MCP session (the same for all its channels), else `session`
  * does. `env` is added to the child's environment; `script` is for tests.
  */
-export function startChild({ server, session, identity, client, onMessage, onExit, script = SCRIPTS[server], env = {} }) {
+export function startChild({ server, session, identity, client, onMessage, onExit, script = CHILD_SCRIPTS[server], env = {} }) {
   let child;
   try {
     child = spawn(process.execPath, [script], { windowsHide: true, env: { ...childEnv(session, client, identity), ...env } });

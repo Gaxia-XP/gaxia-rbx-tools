@@ -27,7 +27,7 @@ Preloaded: `blender-modeling` (tool facts, `blender_python` rules, the export �
 
 Respect the requested endpoint. For render-only or file-only tasks stop there. For a vertex-painted preview, read [model-baking](../skills/model-baking/SKILL.md) and hand the saved scene and collection to the main session before palette conversion, joining or import. For a standard import confirm the brief authorizes any upload before calling `asset import`.
 
-1. `blender_scene status` must show `addonConnected: true`. Otherwise stop and report.
+1. `blender_scene status` must show `addonConnected: true`, or `headless` `stopped`, `starting` or `running`: then just send the first command, which starts a Blender without a window if none runs. Stop and report only when no add-on is connected and `headless` is `off` or `failed`.
 2. **Reference.** Open the approved reference from the brief (`design show`) and load it into Blender (`blender_view reference image=<file> view=front height=<studs>`; add a `left` view if you have one). No approved reference → return 2–3 options (`design fetch`/`generate`/`sketch`) instead of modeling.
 3. **Block out** at stud scale with `blender_model primitive` (exact `size`) and `blender_scene transform`. Compare the silhouette: `blender_view render view=front ortho=true`.
 4. **Detail** in the brief's style: modifiers, booleans, `lowpoly` + `shade`, or `voxels` for voxel models. Stay inside the triangle budget.

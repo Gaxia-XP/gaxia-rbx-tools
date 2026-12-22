@@ -22,10 +22,12 @@ import { holdBroker } from "../lib/broker-client.mjs";
 import { openSettings } from "../../companion/settings.mjs";
 import { createPairing } from "../../companion/pairing.mjs";
 import { childBrokerEnv, openLog, runCompanion, runMain, VERSION, watchChildren } from "../../companion/main.mjs";
-import { startChild } from "../../companion/child.mjs";
+import { CHILD_SCRIPTS, startChild } from "../../companion/child.mjs";
+import { createBlenderBridge } from "../../blender/lib/bridge.mjs";
 
 const MACHINE_TOKEN = "machine-token-for-tests";
 process.env.ROBLOX_MCP_TOKEN = MACHINE_TOKEN; // loadOrMintMachineToken reads it: no token file is touched
+process.env.BLENDER_HEADLESS = "off"; // no test starts a real Blender
 
 const OWNER = "1001";
 const COOKIE_SECRET = "c".repeat(40);
@@ -210,7 +212,7 @@ test("pairs from the island, connects, keeps the token out of reports, log and p
   assert.equal(device, "Home PC");
 
   const status = JSON.parse(await ask(pipeName, "status"));
-  assert.deepEqual(status, { state: "connected", server: cloud.base, device: "Home PC", version: VERSION, sessions: 0, holdingBroker: false, pid: process.pid });
+  assert.deepEqual(status, { state: "connected", server: cloud.base, device: "Home PC", version: VERSION, sessions: 0, holdingBroker: false, holdingBridge: false, pid: process.pid });
 
   for (const text of [...reports, ...logs, JSON.stringify(status)]) assert.ok(!text.includes(token), `the token leaked: ${text}`);
   for (const line of logs) assert.ok(!line.includes(pairing.code), `the code is in the log: ${line}`);
@@ -752,4 +754,104 @@ test("a child gets the broker's port, an explicit token and the broker settings 
     ROBLOX_MCP_PORT: "9001", ROBLOX_MCP_TOKEN: "tok", ROBLOX_MCP_REQUIRE_EXPLICIT_PAIR: "1", ROBLOX_MCP_ALLOW_TOKENLESS: "1",
     ROBLOX_MCP_LEASE_IDLE_MS: "60000", ROBLOX_MCP_BROKER_IDLE_MS: "0",
   });
+});
+
+// ── the Blender bridge ──
+
+/** GET /health on a bridge port: its JSON, or null when nothing answers. */
+async function bridgeHealth(port) {
+  try {
+    return await (await fetch(`http://127.0.0.1:${port}/health`)).json();
+  } catch {
+    return null;
+  }
+}
+
+const canBind = (port) => new Promise((resolve) => {
+  const s = net.createServer();
+  s.once("error", () => resolve(false));
+  s.listen(port, "127.0.0.1", () => s.close(() => resolve(true)));
+});
+
+test("the companion holds the Blender bridge, and gives it back on stop", async (t) => {
+  const h = harness(t);
+  const broker = await h.broker();
+  const bridgePort = await freePort();
+  const pipeName = newPipe();
+  const { companion } = await h.run({ settings: openSettings(join(tempDir(t), "companion.json")), brokerPort: broker.port, pipeName, bridgePort });
+  const health = await until(() => bridgeHealth(bridgePort), "the bridge");
+  assert.equal(health.role, "blender-bridge");
+  assert.equal(health.holder, "companion");
+  assert.deepEqual(health.features, ["forward"]);
+  assert.equal(JSON.parse(await ask(pipeName, "status")).holdingBridge, true);
+  await companion.stop();
+  assert.equal(await canBind(bridgePort), true);
+});
+
+test("a session that held the port first keeps it; the companion takes it when that one ends", async (t) => {
+  const h = harness(t);
+  const broker = await h.broker();
+  const bridgePort = await freePort();
+  const session = createBlenderBridge({ port: bridgePort, machineToken: MACHINE_TOKEN });
+  assert.equal((await session.listen()).won, true);
+  t.after(() => session.close());
+  const pipeName = newPipe();
+  await h.run({ settings: openSettings(join(tempDir(t), "companion.json")), brokerPort: broker.port, pipeName, bridgePort });
+  await sleep(300);
+  assert.equal(JSON.parse(await ask(pipeName, "status")).holdingBridge, false);
+  assert.equal((await bridgeHealth(bridgePort)).holder, "session");
+  await session.close();
+  const t0 = Date.now();
+  for (;;) {
+    if (JSON.parse(await ask(pipeName, "status")).holdingBridge) break;
+    assert.ok(Date.now() - t0 < 1000, "the companion took the port within 1 s");
+    await sleep(20);
+  }
+  assert.equal((await bridgeHealth(bridgePort)).holder, "companion");
+});
+
+test("the bridge's lines go to the companion's log", async (t) => {
+  const h = harness(t);
+  const broker = await h.broker();
+  const bridgePort = await freePort();
+  const { logs } = await h.run({ settings: openSettings(join(tempDir(t), "companion.json")), brokerPort: broker.port, pipeName: newPipe(), bridgePort });
+  await until(() => logs.some((l) => l.includes(`bridge on 127.0.0.1:${bridgePort} (companion)`)) || null, "the bridge's line in the log");
+});
+
+test("status counts cloud sessions, not child processes", async (t) => {
+  const dir = tempDir(t);
+  const waits = writeScript(dir, "waits.mjs", "process.stdin.resume();");
+  const children = watchChildren(() => {});
+  const spawn = (server, session, identity) => children.spawnChild({ server, session, identity, client: "x", onMessage() {}, onExit() {}, script: waits });
+  const studio = spawn("roblox", "session-a-1", "session-a");
+  const blender = spawn("blender", "session-a-2", "session-a");
+  assert.equal(children.count(), 1);
+  const other = spawn("roblox", "session-b-1", undefined); // no identity: its session names it
+  assert.equal(children.count(), 2);
+  await studio.stop();
+  assert.equal(children.count(), 2, "session-a still has its Blender child");
+  await studio.stop(); // twice counts once
+  await blender.stop();
+  assert.equal(children.count(), 1);
+  await other.stop();
+  assert.equal(children.count(), 0);
+});
+
+test("without bridgePort no bridge is held", async (t) => {
+  const h = harness(t);
+  const broker = await h.broker();
+  const pipeName = newPipe();
+  await h.run({ settings: openSettings(join(tempDir(t), "companion.json")), brokerPort: broker.port, pipeName });
+  assert.equal(JSON.parse(await ask(pipeName, "status")).holdingBridge, false);
+});
+
+test("a child gets the bridge's port", () => {
+  assert.equal(childBrokerEnv(1, {}, 2).BLENDER_MCP_PORT, "2");
+  assert.equal("BLENDER_MCP_PORT" in childBrokerEnv(1, {}), false);
+});
+
+test("children run the server of their kind", () => {
+  assert.ok(CHILD_SCRIPTS.roblox.replaceAll("\\", "/").endsWith("server/server.mjs"));
+  assert.ok(CHILD_SCRIPTS.blender.replaceAll("\\", "/").endsWith("blender/server.mjs"));
+  assert.ok(existsSync(CHILD_SCRIPTS.blender));
 });

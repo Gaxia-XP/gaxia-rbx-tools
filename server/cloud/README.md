@@ -35,7 +35,25 @@ local session's `studio lease` does not hold back a cloud client.
 
 From `server/lib/companion-policy.mjs`. Everything else runs as on the local server,
 including `studio` join, name, lease, release and who, `script typecheck`,
-`playtest input` and `view screenshot`/`diff`.
+`playtest input` and `view screenshot`/`diff`. The Blender tools run in the PC's
+Blender, `blender_view` screenshot and render included; `blender_model modifier` takes
+only the types its description lists for cloud sessions, with no setting that names a
+file. A companion older than this gets `COMPANION_OUTDATED` on a Blender call: run its
+install again.
+
+With Blender installed and no window open, the companion starts one without a window on
+the first Blender call (up to 60 s; `BLENDER_HEADLESS=off` in the Windows user environment
+turns it off). Its limits: no viewport screenshot, only `blender_view render`, which
+renders with Cycles on the CPU, so judge shape, not colour. Its scene is one file on the PC
+(`%LOCALAPPDATA%\Roblox-MCP\blender\windowless.blend`), shared by every session, local
+ones too: saved after each command that changed it, opened again when Blender starts, after
+a crash and after a command that failed. The first result after a start says `scene`:
+`restored`, `empty` or `unreadable` (the file didn't open; it is kept as
+`windowless.bad.blend`); no result names the file. A command that passes its time limit is
+stopped (`OUTCOME_UNKNOWN`): it either finished and was saved, or was taken back.
+`blender_scene clear` starts over. Cloud sessions can't save
+or export yet. A local session in the Claude desktop app may see a private copy of
+`%LOCALAPPDATA%`; a Blender it starts then keeps another scene than the companion's.
 
 | Refused through the companion | Why |
 | --- | --- |
@@ -43,7 +61,9 @@ including `studio` join, name, lease, release and who, `script typecheck`,
 | `asset` upload, import | read files from the PC (`FILES_OFF`) |
 | `design` (all) | keeps its references on the PC (`FILES_OFF`) |
 | `monetize` create, update, settings | switched off for cloud sessions (`ACTION_OFF`) |
-| every `blender_*` tool | switched off for cloud sessions |
+| `blender_scene` save, `blender_material` texture, `blender_view` reference, `blender_export` export | read or write files on the PC (`FILES_OFF`) |
+| `blender_python` | switched off for cloud sessions (`ACTION_OFF`) |
+| `blender_model` modifier: types that can read a file, and counts that would keep Blender busy for minutes | switched off for cloud sessions (`ACTION_OFF`); the tool's description lists what they may use |
 
 ## What works on the cloud (direct pairing, before the companion)
 

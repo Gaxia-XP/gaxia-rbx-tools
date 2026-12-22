@@ -1,18 +1,21 @@
 /**
  * server/cloud/companion-session.mjs
- * One cloud MCP session that runs through a companion. The first call opens a channel
- * to a local server on the PC (companion-relay.mjs) and connects an MCP client over it,
- * as the real client; every call then goes there, and the child's questions go to the
- * real client. A channel that closed is opened again by the next call.
+ * One cloud MCP session that runs through a companion. The first call of a server
+ * (roblox, or blender for the blender_* tools) opens a channel to a local server of that
+ * kind on the PC (companion-relay.mjs) and connects an MCP client over it, as the real
+ * client; that server's calls then go there, and the child's questions go to the real
+ * client. A channel that closed is opened again by the next call of its server.
  *
  * callTool never throws. A failure is a tool result { error, code }:
  *   COMPANION_OFFLINE, NOT_DELIVERED  nothing ran
  *   OUTCOME_UNKNOWN                   it may have run; also a timeout, or an answer that is no result
+ *   COMPANION_OUTDATED                a Blender call to a companion older than Blender in the cloud
  *   SERVER_OFF, TOO_MANY_SESSIONS, ANSWER_TOO_LARGE  in the words of the companion or the relay
  */
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { CallToolResultSchema, ElicitRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import { TOOLS } from "../tools.mjs";
+import { BLENDER_TOOLS, BLENDER_TOOL_NAMES } from "../../blender/tools.mjs";
 import { allowedTools } from "../lib/companion-policy.mjs";
 import { ELICIT_TIMEOUT_MS } from "../lib/script-guard.mjs";
 import { compareRelease, versionHint } from "../lib/version.mjs";
@@ -24,12 +27,13 @@ export const GIF_MAX_BYTES = 8 * 1024 * 1024;
 const MAX_NAME_CHARS = 200; // the companion takes no longer name
 const MAX_TEXT_CHARS = 300;
 
-const LISTED = allowedTools(TOOLS, "roblox");
+const LISTED = [...allowedTools(TOOLS, "roblox"), ...allowedTools(BLENDER_TOOLS, "blender")];
 
 const ERROR_TEXT = {
   COMPANION_OFFLINE: (device) => `The companion on ${device} isn't running or has no internet. Turn the PC on and sign in to Windows; it starts by itself.`,
   NOT_DELIVERED: () => "The command didn't reach the PC. Nothing ran; try again.",
-  OUTCOME_UNKNOWN: () => "The PC went away while this ran. It may have finished: check the place before trying again.",
+  OUTCOME_UNKNOWN: (_device, server) => `The PC went away while this ran. It may have finished: check ${server === "blender" ? "Blender (blender_scene list)" : "the place"} before trying again.`,
+  COMPANION_OUTDATED: (device) => `The companion on ${device} is older than the cloud and can't run Blender yet. Run its install command again on the PC (/gaxia-rbx-tools:setup).`,
 };
 const OWN_WORDS = new Set(["SERVER_OFF", "ANSWER_TOO_LARGE", "TOO_MANY_SESSIONS"]);
 
@@ -62,46 +66,49 @@ function gifIn(result) {
  * the GIF can be opened. `callTimeoutMs` is for tests.
  */
 export function createCompanionSession({ relay, deviceId, deviceName, server, session, log, saveGif, callTimeoutMs = CALL_TIMEOUT_MS }) {
-  let current = null; // { client, ready }: the channel that is open or opening; ready resolves when it is open
+  // Per server: { client, ready }, the channel that is open or opening; ready resolves when it is open.
+  const current = new Map();
   let closed = false;
 
-  function open() {
+  function open(serverName) {
     const { elicitation } = server.getClientCapabilities() ?? {};
     const name = (server.getClientVersion()?.name ?? "Claude").slice(0, MAX_NAME_CHARS);
     const client = new Client({ name, version: SERVER_VERSION }, { capabilities: elicitation ? { elicitation } : {} });
     if (elicitation) {
       client.setRequestHandler(ElicitRequestSchema, ({ params }, { signal }) => server.elicitInput(params, { signal, timeout: ELICIT_TIMEOUT_MS }));
     }
-    const channel = relay.open(deviceId, { session: `${session}-${++channels}`, identity: session, server: "roblox", client: name });
+    const channel = relay.open(deviceId, { session: `${session}-${++channels}`, identity: session, server: serverName, client: name });
     const opened = { client, ready: client.connect(channel) };
-    const forget = () => { if (current === opened) current = null; };
+    const forget = () => { if (current.get(serverName) === opened) current.delete(serverName); };
     client.onclose = forget;
     opened.ready.catch(forget);
     return opened;
   }
 
-  async function connected() {
+  async function connected(serverName) {
     if (closed) throw new Error("the session is closed");
-    current ??= open();
-    const { client, ready } = current;
+    if (!current.has(serverName)) current.set(serverName, open(serverName));
+    const { client, ready } = current.get(serverName);
     await ready;
     return client;
   }
 
   /** `sent`: the call itself was handed to the relay, so it may have run. */
-  function failure(e, sent) {
+  function failure(e, sent, serverName) {
     const code = typeof e?.data?.code === "string" ? e.data.code : e?.code;
+    // A companion from before Blender in the cloud refuses a Blender channel with SERVER_OFF.
+    if (code === "SERVER_OFF" && serverName === "blender") return errorResult(ERROR_TEXT.COMPANION_OUTDATED(deviceName), "COMPANION_OUTDATED");
     // While the companion is online, COMPANION_OFFLINE means that too much waits for it.
     if (OWN_WORDS.has(code) || (code === "COMPANION_OFFLINE" && relay.online(deviceId))) {
       return errorResult(String(e.message).replace(/^MCP error -?\d+: /, "").slice(0, MAX_TEXT_CHARS), code);
     }
     let known = code;
-    if (!Object.hasOwn(ERROR_TEXT, String(code))) {
+    if (!Object.hasOwn(ERROR_TEXT, String(code)) || code === "COMPANION_OUTDATED") {
       log(`[cloud] companion ${sent ? "call" : "session"} failed: ${e?.name}`);
       known = "OUTCOME_UNKNOWN";
     }
     if (known === "OUTCOME_UNKNOWN" && !sent) known = "NOT_DELIVERED";
-    return errorResult(ERROR_TEXT[known](deviceName), known);
+    return errorResult(ERROR_TEXT[known](deviceName, serverName), known);
   }
 
   function dress({ name, arguments: args }, result) {
@@ -124,24 +131,25 @@ export function createCompanionSession({ relay, deviceId, deviceName, server, se
     /** One tools/call. When `signal` aborts, the call is cancelled on the PC too. */
     async callTool({ params }, { signal } = {}) {
       let sent = false;
+      const serverName = BLENDER_TOOL_NAMES.has(params.name) ? "blender" : "roblox";
       try {
         signal?.throwIfAborted();
-        const client = await connected();
+        const client = await connected(serverName);
         signal?.throwIfAborted();
         sent = true;
         const request = { method: "tools/call", params: { name: params.name, arguments: params.arguments } };
         return dress(params, await client.request(request, CallToolResultSchema, { signal, timeout: callTimeoutMs }));
       } catch (e) {
-        return failure(e, sent);
+        return failure(e, sent, serverName);
       }
     },
 
-    /** End the child on the PC. What still runs gets OUTCOME_UNKNOWN. */
+    /** End the children on the PC. What still runs gets OUTCOME_UNKNOWN. */
     close() {
       if (closed) return;
       closed = true;
-      const ending = current?.client.close() ?? Promise.resolve();
-      ending.catch(() => {}).then(() => relay.endSession(deviceId, session)); // after its channel's close
+      const endings = [...current.values()].map(({ client }) => client.close().catch(() => {}));
+      Promise.all(endings).then(() => relay.endSession(deviceId, session)); // after its channels' close
     },
   };
 }

@@ -3,7 +3,7 @@
 [![CI](https://github.com/Gaxia-XP/gaxia-rbx-tools/actions/workflows/ci.yml/badge.svg)](https://github.com/Gaxia-XP/gaxia-rbx-tools/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![MCP tools](https://img.shields.io/badge/MCP%20tools-17%20%2B%207%20Blender-8A2BE2)
-![Version](https://img.shields.io/badge/version-8.9.0-green)
+![Version](https://img.shields.io/badge/version-8.10.0-green)
 
 **An MCP server + Roblox Studio plugin that lets AI agents design, build, script, animate, playtest, and visually verify Roblox games.**
 
@@ -114,7 +114,7 @@ Other MCP clients:
 Open Studio. The plugin connects automatically, and the Output window should show:
 
 ```
-[Gaxia RBX Tools] Plugin v8.9.0 started - polling http://localhost:8765
+[Gaxia RBX Tools] Plugin v8.10.0 started - polling http://localhost:8765
 [Gaxia RBX Tools] Connected to http://localhost:8765
 ```
 
@@ -226,6 +226,8 @@ A message to another Claude session (SendMessage) starts a turn there; if that s
 
 The companion is a small program on a Windows PC that lets a cloud session (claude.ai, Claude Code on the web) drive Studio while no Claude session runs on that PC. It starts at sign-in, keeps the local broker up, links to the [cloud server](server/cloud/README.md), and starts the local server for each cloud session. It opens no port to the network.
 
+Cloud sessions can use Blender on that PC too, with every Blender tool action that names no file on the PC: not `blender_scene save`, `blender_material texture`, `blender_view reference`, `blender_export export`, or `blender_python` (see [what works through the companion](server/cloud/README.md#what-works-through-the-companion)).
+
 Run the install in a PowerShell you open from the Start menu, outside the Claude desktop app: not in the app's Terminal tab, and not by Claude. Programs the app starts see a private copy of `%LOCALAPPDATA%` and of part of `HKCU`, so the companion installed from there may never start.
 
 ```powershell
@@ -237,6 +239,8 @@ It copies the program to `%USERPROFILE%\.gaxia-rbx-tools\<version>` and adds the
 ## Blender bridge (optional)
 
 `blender/` contains a second MCP server (port 8766) and a Blender add-on with 7 tools: scene management, modeling (exact-size primitives, any modifier, booleans, voxels, low-poly), materials (face colors, palette baking, textures), rigging and keyframes, renders and reference images, a Roblox-readiness check and export, and guarded Python. It's tested on Blender 4.5 LTS and 5.0. See [blender/addon/README.md](blender/addon/README.md).
+
+With Blender installed and no window open, the first Blender command starts one without a window (Windows; the newest under `C:\Program Files\Blender Foundation`, or `BLENDER_EXE`). It has a 5-stud scale dummy, renders but takes no viewport screenshot, and quits after 30 minutes without a command, when you open a Blender window, or when the session that started it ends. Its scene is saved after each command (`%LOCALAPPDATA%\Roblox-MCP\blender\windowless.blend`) and opened again at the next start; `blender_scene clear` starts over. `BLENDER_HEADLESS=off` turns it off.
 
 ## Other MCP clients
 
