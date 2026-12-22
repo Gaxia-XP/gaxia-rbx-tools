@@ -19,6 +19,7 @@ Character and creature animation, emotes, rigs, moving machines, sounds and musi
 | Particles, beams, glow, VFX | `gaxia-rbx-tools:audio-vfx` | `quality-gates.md` |
 | A pixelfx library effect, or one written in pixelfx's style (sprite sheet, particle flipbook) | `gaxia-rbx-tools:pixel-fx` (run by the main session: it needs Node and writes into the repo) | `references/carriers.md` |
 | Pro-grade effect (measured card, lint, 3D preview) or a hand-drawn VFX texture of its own | `gaxia-rbx-tools:roblox-vfx-compose`, `gaxia-rbx-tools:roblox-vfx-art` (run by the main session: they need Python) | — |
+| Shots, spells or thrown items with a hit effect | `audio-vfx/references/projectile-hits.md` | — |
 | Water or waterfall effects | `gaxia-rbx-tools:audio-vfx` | `water-vfx.md` |
 | A tween or physics mover in code | the systems lane | `systems.md` |
 
@@ -27,5 +28,6 @@ Character and creature animation, emotes, rigs, moving machines, sounds and musi
 - **Done when:**
   - previewed in Edit;
   - the plausibility check is done (faces the right way, right scale);
+  - hit effects were seen on a target walking at its real speed, and play on its body;
   - no lights are left on during the day unless intended (`DayNightIgnore`);
   - every publish was approved.
