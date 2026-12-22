@@ -11,7 +11,7 @@ Shutdown: handed to 20261222-232908-2879311160 20261222-233352-2307026122
 - Parked: draft PR https://github.com/Gaxia-XP/gaxia-rbx-tools/pull/230 (รุ่น 8.13.0)
   - พักเพราะเปิดทางใหม่เข้าเครื่องผู้ใช้ เปลี่ยนรายการ tool ของ cloud และต้อง deploy production ซึ่งเจ้าของต้องอนุมัติก่อน
 - ต่างจากแบบที่อนุมัติ: หนึ่ง call รอ 45 วินาที (แบบเดิม 60 เพราะ MCP client ตัดที่ 60) และเก็บคำสั่งที่จบแล้ว 50 รายการล่าสุด
-- อีก session กำลังออก v8.12.2 (PR 227-229) ถ้าเข้า main แล้ว PR 230 น่าจะชนกันที่เลขรุ่น ให้ merge main เข้า branch และคง 8.13.0
+- v8.12.2 ออกแล้ว (ยังไม่ deploy) และรวม main เข้า branch แล้วที่ fbd0837 ชนกันแค่เลขรุ่น คงไว้ที่ 8.13.0 หลังรวม: Windows เต็มชุด 1872 pass, 0 fail, 32 skipped
 
 ## Checks
 ✅ CI ของ PR 230 ที่ 4840145: server tests (Linux, Node 22) และ Studio plugin (compile, unit tests, lint, types)
@@ -26,7 +26,7 @@ shell เต็มเครื่องรับประกันว่า "ไ
 ## Next step
   $ gh pr view 230 --repo Gaxia-XP/gaxia-rbx-tools --web
   → อ่าน PR แล้วบอก Claude ใน session เดิมว่า "ออกรุ่นและ deploy เลย"
-หลังอนุมัติ: merge main เข้า branch → เขียนหัวข้อ v8.13.0 ใน `README.th.md` → merge → tag → release → deploy → เจ้าของติดตั้งตัวกลางใหม่และรัน `allow-shell` เองใน PowerShell นอกแอป Claude → ลองจาก claude.ai
+หลังอนุมัติ: เขียนหัวข้อ v8.13.0 ใน `README.th.md` → merge → tag → release → deploy → เจ้าของติดตั้งตัวกลางใหม่และรัน `allow-shell` เองใน PowerShell นอกแอป Claude → ลองจาก claude.ai
 
 ## Continue with
 - gaxia-skills:cut-release — ตอนออกรุ่น 8.13.0
