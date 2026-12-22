@@ -20,7 +20,7 @@ import { toContent, addonIgnored } from "./lib/result.mjs";
 import { shareBlenderBridge, bridgeMessage } from "./lib/bridge.mjs";
 import { createHeadless, headlessFromEnv } from "./lib/headless.mjs";
 
-const SERVER_VERSION = "8.7.0";
+const SERVER_VERSION = "8.9.0";
 // An add-on that doesn't know a command or an option predates it.
 const ADDON_OUTDATED_HINT = versionHint("addon", undefined, SERVER_VERSION);
 

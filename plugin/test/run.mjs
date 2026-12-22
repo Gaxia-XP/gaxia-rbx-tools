@@ -151,7 +151,7 @@ export const chunks = {
     ...["pathOf", "listOf", "lineCount", "readProp", "lfText", "readScriptSource", "openInEditor", "fnv1a", "newSnapshotCache", "scriptSnapshots"].map(grab), // shared helpers
     ...["syntaxCheck", "contextLines", "SCRIPT_CLASSES", "plainReplace", "countPlain", "WRITE_SECONDS", "RETRY_DELAYS", "PERMISSION_HINT", "CONFLICT_HINT",
       "NEAR_SECONDS", "differingLines", "clip", "linesAround", "conflictResult", "unsavedConflict", "expectedOf", "squash", "indentOf", "blockLines",
-      "whitespaceMatches", "reindent", "boundedDistance", "nearLines", "applyEdits", "editTarget", "writeScriptSource", "recordWrite", "newScriptEntry"].map(grab), // script
+      "whitespaceMatches", "reindent", "boundedDistance", "nearLines", "applyEdits", "editTarget", "writeScriptSource", "setNewSource", "recordWrite", "newScriptEntry", "splitPath"].map(grab), // script
     ...["script_write", "script_edit", "script_edit_preview", "script_revert"].map(handler),
     read(join(here, "script-writer.test.luau")),
   ].join("\n"),

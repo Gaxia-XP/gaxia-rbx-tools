@@ -14,6 +14,7 @@ Character and creature animation, emotes, rigs, moving machines, sounds and musi
 |---|---|---|
 | Rig, keyframes, emote, NPC motion | `gaxia-rbx-tools:animation` | `production-flow.md` (which tool animates what) |
 | Animation made in Blender | `blender-modeling/references/blender-to-roblox-animation.md` | — |
+| R6 clips from scratch in a Rojo project | `animation/references/scripted-r6-clips.md` | — |
 | Sound, music, ambience | `gaxia-rbx-tools:audio-vfx` | — |
 | Particles, beams, glow, VFX | `gaxia-rbx-tools:audio-vfx` | `quality-gates.md` |
 | A pixelfx library effect, or one written in pixelfx's style (sprite sheet, particle flipbook) | `gaxia-rbx-tools:pixel-fx` (run by the main session: it needs Node and writes into the repo) | `references/carriers.md` |

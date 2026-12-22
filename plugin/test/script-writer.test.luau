@@ -15,6 +15,7 @@ local function reset()
     studio.update = nil
     studio.calls = 0
     studio.lastCallback = nil
+    studio.editing = false -- a call left waiting on the prompt never got to clear it
 end
 local function has(s: any, part: string): boolean
     return type(s) == "string" and string.find(s, part, 1, true) ~= nil
@@ -315,6 +316,44 @@ end
 res = handlers.script_write({ items = { { path = "Workspace.P1", source = "p = 10" }, { path = "Workspace.P2", source = "p = 20" } } })
 check("write_pending names the text that may still land",
     res.errors[1].error == "write_pending" and res.errors[1].intended_hash == fnv1a("p = 10") and res.errors[2].error == "permission_pending" and P2.Source == "p = 2")
+
+-- Long scripts: Studio refuses a plugin's .Source of 200000 characters or more ----
+reset()
+local BIG = string.rep("x = 1\n", 40000) -- 240000 characters
+local SMALL = string.rep("x = 1\n", 33333) -- 199998 characters
+scripts["Workspace"] = {
+    Name = "Workspace",
+    GetFullName = function()
+        return "Workspace"
+    end,
+    FindFirstChild = function(_, name: string)
+        return scripts["Workspace." .. name]
+    end,
+}
+res = handlers.script_write({ items = { { path = "Workspace.Big", type = "ModuleScript", source = BIG } } })
+local Big = scripts["Workspace.Big"]
+check("a new script over 200k characters is written whole, through the editor",
+    res.ok and Big ~= nil and #Big.Source == 240000 and Big.Source == BIG and studio.calls == 1 and res.written[1].hash == fnv1a(BIG),
+    res.errors and res.errors[1] and res.errors[1].error)
+reset()
+res = handlers.script_write({ items = { { parent = "Workspace", name = "Small", type = "ModuleScript", source = SMALL } } })
+check("a new script under the limit still takes .Source", res.ok and scripts["Workspace.Small"].Source == SMALL and studio.calls == 0)
+reset()
+res = handlers.script_write({ items = { { path = "Workspace.Big", source = BIG .. "y = 2\n" } } })
+check("an existing script over 200k characters is overwritten whole", res.ok and Big.Source == BIG .. "y = 2\n", res.errors and res.errors[1].error)
+reset()
+studio.update = function()
+    coroutine.yield()
+end
+res = handlers.script_write({ items = { { path = "Workspace.Hung", source = BIG } } })
+check("a long new script waiting on the prompt isn't placed", res.errors[1].error == "permission_pending" and scripts["Workspace.Hung"] == nil, res.errors[1].error)
+reset()
+studio.update = function()
+    error("busy")
+end
+local lone = Instance.new("ModuleScript")
+local bad = setNewSource(lone, BIG, now + WRITE_SECONDS)
+check("a long text the editor refuses is an error, never cut short", bad ~= nil and has(bad.error, "max length (200000)") and lone.Source == "", bad and bad.error)
 
 print(("%d passed, %d failed"):format(passed, failed))
 if failed > 0 then

@@ -26,6 +26,7 @@ Write down, and agree with the user when the request is open-ended:
 | Skinned mesh (one deforming mesh) | In Blender: `blender_animation armature template=r15` (or `bones`), then `bind`, check `bones_without_weights`, animate with `keyframe`, export FBX with `animation: true`, and import with Studio's 3D Importer (a manual step for the user). |
 | Player-like character keyed in Blender (better curves, IK and constraints) | `blender_animation armature template=r15` (bone names = the R15 part names), key it, export FBX with `animation: true`. The user imports it on the rig with the Animation Editor's ⋯ → Import → From FBX Animation (a manual step). Keys arrive baked on every frame, so finish the easing in Blender; then `animation publish`. |
 | Part rig keyed in Blender (splines, Cycles), no manual import | Export the rig's joints with `script run`, key it in Blender, sample to keyframes, then `animation create`: the blender-modeling skill's `references/blender-to-roblox-animation.md`. |
+| R6 character, whole clips from scratch, files in a Rojo project | Motion as code in headless Blender, `.rbxmx` clips through `script sync`: `references/scripted-r6-clips.md` (planted feet, walks matched to speed, held props, death poses that stay down, side-by-side checks). |
 
 Moving obstacles and platforms that players touch are code (TweenService or constraints), not animations: an animation moves the look, and the server must own the collision and the timing.
 

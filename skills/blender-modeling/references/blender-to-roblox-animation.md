@@ -101,4 +101,5 @@ result = sample("B_", "BullRun", 0, N, loop=True, priority="Movement")
 ## Checked
 
 - 2026-11-24, headless Blender 5.0 and 5.2, each script run the way `blender_python` runs it (fresh names, preset modules) and passed through the add-on's own code check: the default R15 rig and a custom rig with turned joint frames built; `key()` values came back from `sample()` as `fromOrientation` angles that rebuild the same rotation; a 0 → 359° turn kept its direction; poses matched the old skill's sampler.
-- Not yet run in Studio: `animation create` fed with sampled keys, and `animation publish` with `ROBLOX_OPEN_CLOUD_CREATOR_TYPE=Group`. Check both on the first real job and record the result here.
+- 2026-12-22, Studio: `animation create` fed with sampled keys (`step=2`) built and previewed right on two R6 rigs. The keyframes have to be pasted into the call, so for several clips on R6 rigs in a Rojo project use `animation/references/scripted-r6-clips.md`.
+- Not yet run in Studio: `animation publish` with `ROBLOX_OPEN_CLOUD_CREATOR_TYPE=Group`. Check it on the first real job and record the result here.
