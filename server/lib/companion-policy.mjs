@@ -157,7 +157,7 @@ const CLOUD_TEXT = {
     params: { path: { description: "export: the model's name, e.g. \"chest\"; not a path." }, format: { enum: ["glb"], description: "export: file format." } },
   },
   asset: {
-    note: "\nCloud sessions: import takes as `file` only the name of a model exported with blender_export export, and uploads it to the Roblox account set up on the PC.",
+    note: "\nCloud sessions: import takes as `file` only the name of a model exported with blender_export export, and uploads it to the Roblox account set up on the PC, or to the group that owns the open place.",
     params: { file: { description: "import: the name given to blender_export export, e.g. \"chest\"; not a path." } },
   },
 };

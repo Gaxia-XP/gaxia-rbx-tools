@@ -471,6 +471,7 @@ async function opAssetImport(a, studioTarget) {
     const send = async (command, payload, timeoutMs) => withHints(await pin.submit(command, payload, timeoutMs));
     const place = await send("plugin_info", {}, 8_000);
     if (!place || place.error || place.fanout) return jsonResult({ ...place, ok: false, via: "open_cloud", error: `Nothing was uploaded: Studio didn't say who owns the open place (${place?.error ?? "no single Studio answered"}).` });
+    if (typeof place.creator_type !== "string") return jsonResult({ ok: false, via: "open_cloud", error: "Nothing was uploaded: the Studio plugin is too old to say who owns the open place. Run the gaxia-rbx-tools:setup skill (or sync-plugin.ps1), then reload the plugin in Studio." });
     const creds = credsForPlace(configured, place);
     let assetId;
     try {

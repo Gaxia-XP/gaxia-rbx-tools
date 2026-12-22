@@ -60,7 +60,7 @@ test("the import credentials: under their own names, and gone from the environme
 test("credsForPlace: a group's place takes the group, any other keeps the configured creator", () => {
   const creds = { apiKey: "k", creatorId: "7", creatorType: "User" };
   assert.deepEqual(credsForPlace(creds, { creator_type: "Enum.CreatorType.Group", creator_id: 55 }), { apiKey: "k", creatorId: "55", creatorType: "Group" });
-  for (const place of [{ creator_type: "Enum.CreatorType.User", creator_id: 8 }, { creator_type: "Enum.CreatorType.Group", creator_id: 0 }, {}]) {
+  for (const place of [{ creator_type: "Enum.CreatorType.User", creator_id: 8 }, { creator_type: "Enum.CreatorType.Group", creator_id: 0 }]) {
     assert.equal(credsForPlace(creds, place), creds);
   }
 });
@@ -144,8 +144,10 @@ test("a cloud session's server uploads with the key for asset import, and has no
   assert.deepEqual(requests()[2].request.creationContext, { creator: { groupId: "55" } });
   place = { creator_type: "Enum.CreatorType.Group", creator_id: 66 };
   assert.match(await call("asset", { action: "import", file: "chest" }), /HTTP 403.*belongs to group 66/);
-  place = { error: "busy" };
   const before = requests().length;
+  place = {}; // a plugin from before 7.14
+  assert.match(await call("asset", { action: "import", file: "chest" }), /Nothing was uploaded: the Studio plugin is too old/);
+  place = { error: "busy" };
   assert.match(await call("asset", { action: "import", file: "chest" }), /Nothing was uploaded/);
   assert.equal(requests().length, before);
 });

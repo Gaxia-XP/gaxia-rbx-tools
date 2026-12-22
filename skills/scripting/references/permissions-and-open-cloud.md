@@ -8,7 +8,7 @@ gaxia-rbx-tools calls Open Cloud from its Node server with the user's own API ke
 
 - **`asset upload`, `asset import`, `animation publish`.**
   - They call the Assets API: `POST /assets/v1/assets`, then poll `/assets/v1/operations/<id>` until done.
-  - Env: `ROBLOX_OPEN_CLOUD_API_KEY` and `ROBLOX_OPEN_CLOUD_CREATOR_ID`, plus `ROBLOX_OPEN_CLOUD_CREATOR_TYPE=Group` for a group.
+  - Env: `ROBLOX_OPEN_CLOUD_API_KEY` and `ROBLOX_OPEN_CLOUD_CREATOR_ID`, plus `ROBLOX_OPEN_CLOUD_CREATOR_TYPE=Group` for a group (`asset import` into a group's place uses that group by itself).
   - Key scopes: `asset:read` and `asset:write`.
   - Without a key, `animation publish` opens Studio's publish dialog for the user, and `asset import` falls back to an EditableMesh.
 - **`monetize list`, `create`, `update`, `check`, `settings`.**
