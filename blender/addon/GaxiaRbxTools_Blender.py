@@ -34,6 +34,7 @@ import urllib.request
 import bpy  # first: outside Blender's own interpreter, bmesh only exists after bpy loads
 import bmesh
 import mathutils
+import numpy as np
 from mathutils import Euler, Matrix, Quaternion, Vector
 
 ADDON_VERSION = "8.7.0"
@@ -228,6 +229,8 @@ def _world_bounds(objs):
             continue
         for c in o.bound_box:
             w = o.matrix_world @ Vector(c)
+            if not all(map(math.isfinite, w)):
+                continue
             lo = Vector((min(lo.x, w.x), min(lo.y, w.y), min(lo.z, w.z)))
             hi = Vector((max(hi.x, w.x), max(hi.y, w.y), max(hi.z, w.z)))
             found = True
@@ -1290,6 +1293,7 @@ def view_screenshot(p):
         raise UserError("no 3D viewport window (Blender is running without a UI); use blender_view render")
     r3d = area.spaces.active.region_3d
     objs = _targets(p)
+    _place_scale_ref()
     view = p.get("view", "iso")
     if view in VIEW_EULERS:
         r3d.view_rotation = Euler([math.radians(a) for a in VIEW_EULERS[view]], "XYZ").to_quaternion()
@@ -1312,6 +1316,7 @@ def view_screenshot(p):
 
 def view_render(p):
     objs = _targets(p)
+    _place_scale_ref()
     lo, hi = _world_bounds(objs)
     if lo is None:
         raise UserError("nothing to render")
@@ -1434,8 +1439,9 @@ def view_reference(p):
             "note": "drawn behind the geometry; excluded from renders and exports"}
 
 
-# The scale dummy: a blocky R15 figure, 5 studs tall, 4 studs left of the origin, facing -Y.
-SCALE_REF_LOCATION = (-4, 0, 0)
+# The scale dummy: a blocky R15 figure, 5 studs tall, facing -Y, its origin between its feet.
+SCALE_REF_LOCATION = (-4, 0, 0)  # with no model to stand beside; SCALE_REF_BOXES are built there
+SCALE_REF_OFFSET = 3  # from the model's left edge to the dummy's middle: half its width + 1 stud
 SCALE_REF_MATERIALS = [("ScaleRef_Grey", "#A3A2A5"), ("ScaleRef_Face", "#1B2A35")]
 SCALE_REF_BOXES = [
     # size, center in the world, material
@@ -1449,6 +1455,52 @@ SCALE_REF_BOXES = [
 
 def _scale_ref():
     return next((o for o in bpy.context.scene.objects if _is_scale_ref(o)), None)
+
+
+def _rendered_meshes():
+    """The mesh objects a render draws, without the scale dummy."""
+    def walk(layer):
+        if layer.exclude or layer.collection.hide_render:
+            return
+        yield from layer.collection.objects
+        for child in layer.children:
+            yield from walk(child)
+    objs = dict.fromkeys(walk(bpy.context.view_layer.layer_collection))
+    return [o for o in objs if o.type == "MESH" and not o.hide_render and not _is_scale_ref(o)]
+
+
+def _model_bounds():
+    """World bounds of every rendered mesh as it looks now: modifiers, pose, current frame."""
+    depsgraph = bpy.context.evaluated_depsgraph_get()
+    los, his = [], []
+    for o in _rendered_meshes():
+        ev = o.evaluated_get(depsgraph)
+        mesh = ev.to_mesh()
+        try:
+            co = np.empty(len(mesh.vertices) * 3, dtype=np.float32)
+            mesh.vertices.foreach_get("co", co)
+        finally:
+            ev.to_mesh_clear()
+        world = np.array(ev.matrix_world)
+        with np.errstate(all="ignore"):
+            co = co.reshape(-1, 3) @ world[:3, :3].T + world[:3, 3]
+        co = co[np.isfinite(co).all(axis=1)]
+        if len(co):
+            los.append(co.min(axis=0))
+            his.append(co.max(axis=0))
+    return (np.min(los, axis=0), np.max(his, axis=0)) if los else (None, None)
+
+
+def _place_scale_ref():
+    """Stand the dummy, while shown, beside the left edge of what a render draws."""
+    ref = _scale_ref()
+    if ref is None or ref.users_collection[0].hide_render:
+        return
+    lo, hi = _model_bounds()
+    where = SCALE_REF_LOCATION if lo is None else (
+        float(lo[0]) - SCALE_REF_OFFSET, float(lo[1] + hi[1]) / 2, min(0.0, float(lo[2])))
+    ref.matrix_world = Matrix.Translation(where)
+    bpy.context.view_layer.update()
 
 
 def _make_scale_ref():
@@ -1487,7 +1539,8 @@ def view_dummy(p):
         coll = ref.users_collection[0]
         coll.hide_render = coll.hide_viewport = not show
         bpy.context.view_layer.update()
-    return {"ok": True, "shown": show, "height": 5, "location": list(SCALE_REF_LOCATION)}
+        _place_scale_ref()
+    return {"ok": True, "shown": show, "height": 5, "location": None if ref is None else _vlist(ref.matrix_world.translation)}
 
 
 # -- blender_export ------------------------------------------------------------------

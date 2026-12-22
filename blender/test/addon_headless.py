@@ -14,6 +14,7 @@ Also passes with bpy 5.0.x. Not part of CI (the bpy wheel is ~400 MB).
 An optional argument (after `--` under Blender) points at another add-on file.
 """
 import importlib.util, json, os, sys, tempfile, base64, struct, zlib
+from types import SimpleNamespace
 import bpy
 
 ARGS = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:]
@@ -167,12 +168,12 @@ r = D("blender_view", {"action": "dummy", "show": False}); check("hide before th
 r = D("blender_view", {"action": "dummy", "show": "yes"}); check("dummy show must be true or false", "error" in r, r)
 count = D("blender_scene", {"action": "list"})["count"]
 r = D("blender_view", {"action": "dummy", "show": True})
-check("dummy shown", r == {"ok": True, "shown": True, "height": 5, "location": [-4, 0, 0]}, r)
 dummy = bpy.data.objects["Scale reference"]
+at = dummy.location.copy()
+check("dummy shown", r["ok"] and r["shown"] is True and r["height"] == 5 and near(r["location"], at), r)
 lo, hi = m._world_bounds([dummy])
-check("dummy 5 studs tall on the ground", abs(lo.z) < 1e-5 and abs(hi.z - 5) < 1e-5, [list(lo), list(hi)])
-check("dummy centered at x -4", near([(lo.x + hi.x) / 2, lo.x, hi.x], [-4, -6, -2]) and near(dummy.location, [-4, 0, 0]), [list(lo), list(hi)])
-check("dummy faces -Y", near([lo.y, hi.y], [-0.65, 0.6]), [list(lo), list(hi)])
+check("dummy 5 studs tall, 4 wide, its origin between its feet", near([lo.x - at.x, hi.x - at.x, lo.z - at.z, hi.z - at.z], [-2, 2, 0, 5]), [list(lo), list(hi)])
+check("dummy faces -Y", near([lo.y - at.y, hi.y - at.y], [-0.65, 0.6]), [list(lo), list(hi)])
 check("dummy marked, in its own collection", dummy["gaxia_scale_ref"] is True and [c.name for c in dummy.users_collection] == ["Scale reference"])
 check("dummy materials", [s.material.name for s in dummy.material_slots] == ["ScaleRef_Grey", "ScaleRef_Face"]
       and [m._srgb_hex(m._material_srgb(s.material)) for s in dummy.material_slots] == ["#A3A2A5", "#1B2A35"])
@@ -195,7 +196,7 @@ for name in ["ScaleRef_Grey", "ScaleRef_Face"]:
     r = D("blender_material", {"action": "set", "name": "Heart", "material": name, "color": "#FF0000"})
     check(f"material set refuses {name}", "scale reference: show or hide it with blender_view dummy" in r.get("error", ""), r)
 check("the dummy keeps its colors", [m._srgb_hex(m._material_srgb(s.material)) for s in dummy.material_slots] == ["#A3A2A5", "#1B2A35"])
-check("the dummy is unchanged", near(dummy.location, [-4, 0, 0]) and len(dummy.data.polygons) == 42, len(dummy.data.polygons))
+check("the dummy is unchanged", near(dummy.location, at) and len(dummy.data.polygons) == 42, len(dummy.data.polygons))
 r = D("blender_export", {"action": "check"})
 check("check without names skips the dummy", r.get("objects") and all(o["name"] != "Scale reference" for o in r["objects"]), r)
 check("default render targets include it while shown", dummy in m._targets({}))
@@ -250,5 +251,76 @@ r = D("blender_scene", {"action": "clear", "confirm": True})
 check("clear keeps the dummy", r.get("ok") and [o.name for o in bpy.data.objects] == ["Scale reference"]
       and all(s.material for s in bpy.data.objects["Scale reference"].material_slots), r)
 r = D("blender_scene", {"action": "list"}); check("list after clear", r["count"] == 0 and r["scale_reference"] == "shown", r)
+
+# where the dummy stands: 1 stud clear of the left edge of everything rendered
+dummy = bpy.data.objects["Scale reference"]
+def show(on=True): return D("blender_view", {"action": "dummy", "show": on})
+def render(**kw): return D("blender_view", {"action": "render", "view": "front", "resolution": 64, **kw})
+def cube(name, size, at):
+    r = D("blender_model", {"action": "primitive", "kind": "cube", "name": name, "size": size, "location": at})
+    assert r.get("ok"), r
+    return bpy.data.objects[name]
+def only(name, size, at):
+    D("blender_scene", {"action": "clear", "confirm": True})
+    return cube(name, size, at)
+def stands(name, where, r=None):
+    check(name, near(dummy.matrix_world.translation, where) and (r is None or near(r["location"], where)), [list(dummy.location), r and r.get("location")])
+
+stands("empty scene: at x -4", [-4, 0, 0], show())
+r = render(); stands("a render of the dummy alone leaves it there", [-4, 0, 0]); check("the dummy alone renders", r.get("ok"), r.get("error"))
+only("A", [4, 4, 4], [0, 0, 2]); stands("4-stud cube: x -5", [-5, 0, 0], show())
+only("A", [8, 2, 3], [3, 5, 1.5]); stands("off-centre model: 1 stud clear, at its middle y", [-4, 5, 0], show())
+lo, hi = m._world_bounds([dummy]); check("exactly 1 stud of clear space", near([hi.x], [-2]), list(hi))
+only("A", [4, 4, 4], [0, 0, -3]); stands("a model below the ground: feet at its bottom", [-5, 0, -5], show())
+only("A", [2, 2, 2], [0, 0, 9]); stands("a floating model: feet on the ground", [-4, 0, 0], show())
+
+a = only("A", [2, 2, 2], [0, 0, 1])
+b = cube("B", [1, 1, 1], [3, 1, 0.5])
+def state():
+    return ([(o.name, [list(row) for row in o.matrix_world], o.select_get()) for o in (a, b)],
+            bpy.context.view_layer.objects.active.name, bpy.context.scene.frame_current)
+a.select_set(True); b.select_set(False); bpy.context.view_layer.objects.active = b; bpy.context.scene.frame_set(7)
+arr = a.modifiers.new("Array", "ARRAY"); arr.count = 3; arr.relative_offset_displace = (-1, 0, 0)
+bpy.context.view_layer.update()
+before = state()
+r = render(); stands("a modifier moves it at the next render", [-8, 0.25, 0]); check("that render works", r.get("ok"), r.get("error"))
+check("a render moves, selects and activates nothing else, same frame", state() == before, [before, state()])
+a.scale.x = 2; r = render(names=["B"]); stands("so does a scale, also in a render of another object", [-13, 0.25, 0])
+b.location.x = -30; b.hide_render = True; render(); stands("an object left out of renders doesn't count", [-13, 0, 0])
+b.hide_render = False; hid = bpy.data.collections.new("Hidden"); bpy.context.scene.collection.children.link(hid); hid.objects.link(b)
+for c in list(b.users_collection):
+    if c is not hid: c.objects.unlink(b)
+hid.hide_render = True; render(); stands("nor one in a collection left out of renders", [-13, 0, 0])
+hid.hide_render = False; bpy.context.view_layer.update(); b.hide_viewport = True; render(); stands("one hidden only in the viewport counts", [-33.5, 0.25, 0])
+
+a = only("A", [2, 2, 2], [0, 0, 1])
+a.rotation_euler = (0, 0, 0.7853982); render(); stands("a turned model: its real edge", [-1.4142135 - 3, 0, 0])
+a.rotation_euler = (0, 0, 0)
+a.keyframe_insert("location", frame=1); a.location.x = -10; a.keyframe_insert("location", frame=20)
+bpy.context.scene.frame_set(20); render(); stands("where the model is at the current frame", [-14, 0, 0])
+bpy.context.scene.frame_set(1)
+dummy.location = (0, 0, 0); dummy.scale = (2, 2, 2); dummy.rotation_euler = (0, 0, 1)
+stands("a dummy moved by hand goes back", [-4, 0, 0], show())
+lo, hi = m._world_bounds([dummy]); check("at its own size and facing", near([hi.x - lo.x, lo.y, hi.z], [4, -0.65, 5]), [list(lo), list(hi)])
+r = show(False); at = dummy.location.copy(); a.animation_data_clear(); a.location.x = 40
+render(); check("hidden: a render leaves it where it was", near(dummy.location, at) and near(r["location"], at), list(dummy.location))
+r = show(False); check("hiding it again moves nothing", near(dummy.location, at) and near(r["location"], at), r)
+stands("shown again: beside the model", [36, 0, 0], show())
+
+a = only("A", [4, 4, 4], [0, 0, 2])
+bpy.context.scene.collection.objects.link(bpy.data.objects.new("Empty", bpy.data.meshes.new("Empty")))
+bad = bpy.data.meshes.new("Bad"); bad.from_pydata([(float("nan"), 0, 0), (float("inf"), 0, 0), (-6, 0, 0)], [], [])
+bpy.context.scene.collection.objects.link(bpy.data.objects.new("Bad", bad))
+r = render(); stands("empty meshes and broken vertices are left out", [-9, 0, 0]); check("they don't break a render", r.get("ok"), r.get("error"))
+bpy.data.objects.remove(a, do_unlink=True); bpy.data.objects.remove(bpy.data.objects["Bad"], do_unlink=True)
+stands("only an empty mesh: at x -4", [-4, 0, 0], show())
+
+a = only("A", [4, 4, 4], [0, 0, 2]); dummy.location = (0, 0, 0)  # as the first version left it in a file
+find, r3d = m._find_view3d, SimpleNamespace(view_location=None, view_distance=None, view_rotation=None)
+m._find_view3d = lambda: (None, SimpleNamespace(spaces=SimpleNamespace(active=SimpleNamespace(region_3d=r3d))), None)
+D("blender_view", {"action": "screenshot"})  # no viewport here: it stops after framing
+m._find_view3d = find
+stands("a screenshot places it too", [-5, 0, 0]); check("before the view is framed", near([r3d.view_location.x], [-2.5]), str(r3d.view_location))
+
 print(f"{results['pass']} passed, {results['fail']} failed")
 sys.exit(1 if results["fail"] else 0)
