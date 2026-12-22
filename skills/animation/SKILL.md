@@ -196,10 +196,11 @@ track:GetMarkerReachedSignal("Hit"):Connect(function()
 	for _, emitter in emitters do
 		emitter:Emit(emitter:GetAttribute("EmitCount") :: number? or 10)
 	end
-	attackEvent:FireServer() -- the server checks range and cooldown, then deals damage
+	attackEvent:FireServer() -- damage starts at the contact; the server checks range and cooldown first
 end)
 ```
 
+- Attacks: damage never starts before the `Hit` (melee) or before the shot sent at `Release` has flown to its target. Against cheaters, let the server time the marker itself, and then send the request when the swing starts (next to `track:Play()`), not in the `Hit` handler, or the wind-up is waited twice: `audio-vfx/references/projectile-hits.md` parts 1 and 3.
 - Footsteps: markers `Footstep` with value `Left`/`Right` in the walk/run cycles; play a footstep sound at that foot and emit a `dust` puff.
 - Match speed to movement: `track:AdjustSpeed(humanoid.WalkSpeed / 16)` for walk/run cycles.
 - Fade between animations: `track:Play(0.1–0.2)`; stop with `track:Stop(0.15)`.
