@@ -28,6 +28,7 @@ import { createBlenderBridge } from "../../blender/lib/bridge.mjs";
 const MACHINE_TOKEN = "machine-token-for-tests";
 process.env.ROBLOX_MCP_TOKEN = MACHINE_TOKEN; // loadOrMintMachineToken reads it: no token file is touched
 process.env.BLENDER_HEADLESS = "off"; // no test starts a real Blender
+for (const name of ["API_KEY", "CREATOR_ID", "CREATOR_TYPE"]) delete process.env[`ROBLOX_OPEN_CLOUD_${name}`]; // no test gets this PC's key
 
 const OWNER = "1001";
 const COOKIE_SECRET = "c".repeat(40);
@@ -854,4 +855,34 @@ test("children run the server of their kind", () => {
   assert.ok(CHILD_SCRIPTS.roblox.replaceAll("\\", "/").endsWith("server/server.mjs"));
   assert.ok(CHILD_SCRIPTS.blender.replaceAll("\\", "/").endsWith("blender/server.mjs"));
   assert.ok(existsSync(CHILD_SCRIPTS.blender));
+});
+
+test("the Open Cloud key goes to the Studio child only, under names only asset import reads", async (t) => {
+  const h = harness(t);
+  const cloud = await h.cloud();
+  const broker = await h.broker();
+  const dir = tempDir(t);
+  const device = await pairInStore(cloud.store, "companion");
+  Object.assign(process.env, { ROBLOX_OPEN_CLOUD_API_KEY: "oc-secret", ROBLOX_OPEN_CLOUD_CREATOR_ID: "42" });
+  t.after(() => { delete process.env.ROBLOX_OPEN_CLOUD_API_KEY; delete process.env.ROBLOX_OPEN_CLOUD_CREATOR_ID; });
+  const settings = openSettings(join(dir, "companion.json"));
+  settings.set({ server: cloud.base, token: device.token, device: "Home PC" });
+  const started = [];
+  await h.run({ settings, brokerPort: broker.port, pipeName: newPipe(), startChild: (options) => {
+    started.push(options);
+    return { send() {}, stop: async () => {} };
+  } });
+  await until(() => cloud.app.companionRelay.online(device.id), "the companion's first poll");
+  for (const server of ["roblox", "blender"]) {
+    const channel = cloud.app.companionRelay.open(device.id, { session: `key-test-${server}`, identity: "key-test", server, client: "x" });
+    await channel.start();
+    await channel.send({ jsonrpc: "2.0", id: 1, method: "ping" });
+  }
+  await until(() => started.length === 2, "both children");
+  const { roblox, blender } = Object.fromEntries(started.map((o) => [o.server, o.env]));
+  assert.equal(roblox.ROBLOX_MCP_IMPORT_KEY, "oc-secret");
+  assert.equal(roblox.ROBLOX_MCP_IMPORT_CREATOR_ID, "42");
+  assert.equal(roblox.ROBLOX_MCP_IMPORT_CREATOR_TYPE, "User");
+  assert.ok(!Object.keys(roblox).some((name) => name.startsWith("ROBLOX_OPEN_CLOUD_")));
+  assert.ok(!JSON.stringify(blender).includes("oc-secret"));
 });

@@ -15,12 +15,16 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import { loadOrMintMachineToken } from "../server/lib/broker-client.mjs";
 import { versionHint } from "../server/lib/version.mjs";
+import { modelName, modelFile, modelFolder, readModel } from "../server/lib/cloud-models.mjs";
+import { randomUUID } from "node:crypto";
+import { readdirSync, renameSync, rmSync, statSync } from "node:fs";
+import { join } from "node:path";
 import { BLENDER_TOOLS, validateBlenderCall, blenderTimeoutMs } from "./tools.mjs";
 import { toContent, addonIgnored } from "./lib/result.mjs";
 import { shareBlenderBridge, bridgeMessage } from "./lib/bridge.mjs";
 import { createHeadless, headlessFromEnv } from "./lib/headless.mjs";
 
-const SERVER_VERSION = "8.10.0";
+const SERVER_VERSION = "8.11.0";
 // An add-on that doesn't know a command or an option predates it.
 const ADDON_OUTDATED_HINT = versionHint("addon", undefined, SERVER_VERSION);
 
@@ -68,6 +72,52 @@ async function status() {
   return out;
 }
 
+// A PC path, or the traceback of Blender's exporter, which is full of them.
+const PC_DETAILS = /\\|[A-Za-z]:\/|~\/|Traceback/;
+const LEFTOVER_MS = 60 * 60_000;
+
+/** A failed export as the cloud may see it: no PC path, and what became of the model. */
+function exportFailure(result) {
+  const shown = { ...result, note: "No new model was exported. A model already exported under this name is unchanged, so an import would bring in that one." };
+  if (PC_DETAILS.test(result?.error)) {
+    shown.error = result.code === "BLENDER_START_FAILED"
+      ? "Blender couldn't start on the PC. Ask the user to open Blender with the Gaxia RBX Tools add-on on."
+      : "Blender failed or ended while writing the model file; the PC's disk may be full or the old file in use. The details stay on the PC.";
+  }
+  return shown;
+}
+
+/** What exports that ended after their time limit left behind. */
+function sweepLeftovers() {
+  try {
+    for (const name of readdirSync(modelFolder())) {
+      const file = join(modelFolder(), name);
+      if (name.startsWith(".") && Date.now() - statSync(file).mtimeMs > LEFTOVER_MS) rmSync(file, { force: true });
+    }
+  } catch {}
+}
+
+// A cloud session names the model; the file is this PC's choice, and stays out of the answer.
+// Blender writes beside it first, so a failed export leaves the model of that name as it was.
+async function exportForCloud(args, timeoutMs) {
+  const name = modelName(args.path);
+  if (name === null) return { ok: false, error: "`path` must be a plain model name, not a path." };
+  sweepLeftovers();
+  const written = join(modelFolder(), `.${randomUUID()}.glb`); // no name a session can give
+  try {
+    const result = await submit("blender_export", { ...args, path: written, format: "glb" }, timeoutMs);
+    if (!result?.ok) return exportFailure(result);
+    const { problem } = readModel(written);
+    if (problem) return exportFailure({ ok: false, error: `Blender answered that it exported, but on this side the file ${problem}.${problem === "doesn't exist" ? " If a Claude session on the PC started this Blender, close it and export again." : ""}` });
+    renameSync(written, modelFile(name));
+    return { ...result, path: name };
+  } catch (e) {
+    return exportFailure({ ok: false, error: e.message });
+  } finally {
+    try { rmSync(written, { force: true }); } catch {}
+  }
+}
+
 server.setRequestHandler(CallToolRequestSchema, async (request) => {
   const { name, arguments: args = {} } = request.params;
   const problem = validateBlenderCall(name, args);
@@ -76,7 +126,10 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
     if (name === "blender_scene" && args.action === "status") {
       return { content: [{ type: "text", text: JSON.stringify(await status()) }] };
     }
-    let result = await submit(name, args, blenderTimeoutMs(name, args.action));
+    const timeoutMs = blenderTimeoutMs(name, args.action);
+    let result = cloud && name === "blender_export" && args.action === "export"
+      ? await exportForCloud(args, timeoutMs)
+      : await submit(name, args, timeoutMs);
     if ((typeof result?.error === "string" && /^unknown command/.test(result.error)) || addonIgnored(name, args, result)) {
       result = { ...result, hint: ADDON_OUTDATED_HINT };
     }

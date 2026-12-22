@@ -38,8 +38,8 @@ including `studio` join, name, lease, release and who, `script typecheck`,
 `playtest input` and `view screenshot`/`diff`. The Blender tools run in the PC's
 Blender, `blender_view` screenshot and render included; `blender_model modifier` takes
 only the types its description lists for cloud sessions, with no setting that names a
-file. A companion older than this gets `COMPANION_OUTDATED` on a Blender call: run its
-install again.
+file. A companion older than this gets `COMPANION_OUTDATED` on a Blender call or an
+`asset import`: run its install again.
 
 With Blender installed and no window open, the companion starts one without a window on
 the first Blender call (up to 60 s; `BLENDER_HEADLESS=off` in the Windows user environment
@@ -52,16 +52,26 @@ a crash and after a command that failed. The first result after a start says `sc
 `windowless.bad.blend`); no result names the file. A command that passes its time limit is
 stopped (`OUTCOME_UNKNOWN`): it either finished and was saved, or was taken back.
 `blender_scene clear` starts over. Cloud sessions can't save
-or export yet. A local session in the Claude desktop app may see a private copy of
+a copy yet. A local session in the Claude desktop app may see a private copy of
 `%LOCALAPPDATA%`; a Blender it starts then keeps another scene than the companion's.
+
+**Blender to Studio:** `blender_export export` takes a plain model name as `path` (`chest`, glb only)
+and `asset import` takes the same name as `file`. The PC picks the folder
+(`%LOCALAPPDATA%\Roblox-MCP\blender\cloud-exports`), so a cloud session never names a path, reads
+another file or learns where the folder is; its files may be deleted at any time. All
+sessions on the PC share the names, so an export replaces another session's model of the same name. The import uploads
+the model to the Roblox account of `ROBLOX_OPEN_CLOUD_API_KEY` and `ROBLOX_OPEN_CLOUD_CREATOR_ID` in the
+PC's Windows user environment, read when the companion starts. The key stays on the PC and only this
+import gets it: `animation publish`, `monetize` and store search in a cloud session find no key. Without a
+key only the faces of the first mesh's first material come in, without colors, and the result says so.
 
 | Refused through the companion | Why |
 | --- | --- |
 | `script` sync, sync_pull, sync_status, sync_release, test | read or write files on the PC (`FILES_OFF`) |
-| `asset` upload, import | read files from the PC (`FILES_OFF`) |
+| `asset` upload | reads files from the PC (`FILES_OFF`) |
 | `design` (all) | keeps its references on the PC (`FILES_OFF`) |
 | `monetize` create, update, settings | switched off for cloud sessions (`ACTION_OFF`) |
-| `blender_scene` save, `blender_material` texture, `blender_view` reference, `blender_export` export | read or write files on the PC (`FILES_OFF`) |
+| `blender_scene` save, `blender_material` texture, `blender_view` reference | read or write files on the PC (`FILES_OFF`) |
 | `blender_python` | switched off for cloud sessions (`ACTION_OFF`) |
 | `blender_model` modifier: types that can read a file, and counts that would keep Blender busy for minutes | switched off for cloud sessions (`ACTION_OFF`); the tool's description lists what they may use |
 

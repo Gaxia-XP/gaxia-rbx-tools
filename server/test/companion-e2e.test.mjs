@@ -12,17 +12,19 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import net from "node:net";
 import { createHash, randomUUID } from "node:crypto";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { freePort } from "./free-port.mjs";
+import { makeTriangleGlb } from "./make-glb.mjs";
 
 const SANDBOX = mkdtempSync(join(tmpdir(), "companion-e2e-"));
 const savedEnv = {};
-for (const name of ["LOCALAPPDATA", "ROBLOX_MCP_TOKEN", "CLAUDE_CODE_SESSION_ID", "CLAUDE_CONFIG_DIR", "ROBLOX_MCP_TARGET", "ROBLOX_MCP_SESSION_NAME", "ROBLOX_MCP_SESSION_KIND", "ROBLOX_MCP_ALLOW_TOKENLESS", "BLENDER_MCP_PORT", "BLENDER_MCP_TOKEN", "BLENDER_HEADLESS"]) {
+for (const name of ["LOCALAPPDATA", "ROBLOX_MCP_TOKEN", "CLAUDE_CODE_SESSION_ID", "CLAUDE_CONFIG_DIR", "ROBLOX_MCP_TARGET", "ROBLOX_MCP_SESSION_NAME", "ROBLOX_MCP_SESSION_KIND", "ROBLOX_MCP_ALLOW_TOKENLESS", "BLENDER_MCP_PORT", "BLENDER_MCP_TOKEN", "BLENDER_HEADLESS",
+  "ROBLOX_OPEN_CLOUD_API_KEY", "ROBLOX_OPEN_CLOUD_CREATOR_ID", "ROBLOX_OPEN_CLOUD_CREATOR_TYPE"]) { // the last three: nothing here uploads to Roblox
   savedEnv[name] = process.env[name];
   delete process.env[name];
 }
@@ -128,7 +130,7 @@ async function connect({ base, store }, name) {
 }
 
 /** A Studio plugin as the broker sees it: long-polls /studio/poll and answers each command. */
-function fakePlugin(port, token) {
+function fakePlugin(port, token, answer = () => undefined) {
   const received = [];
   const open = new Set();
   let stopped = false;
@@ -158,7 +160,7 @@ function fakePlugin(port, token) {
       const cmd = r.json;
       if (!cmd?.id) continue;
       received.push(cmd);
-      try { await request("POST", `/studio/result/${cmd.id}`, {}, { ok: true, handled: cmd.type, from: "fake plugin" }); } catch {}
+      try { await request("POST", `/studio/result/${cmd.id}`, {}, answer(cmd) ?? { ok: true, handled: cmd.type, from: "fake plugin" }); } catch {}
     }
   })();
   return {
@@ -495,4 +497,92 @@ test("a cloud session drives Blender through the companion", { timeout: 60_000, 
 
   assert.ok(!logs.some((line) => line.includes(device.token)), "the device token is in the log");
   assert.ok(!logs.some((line) => line.includes(machineToken)), "the machine token is in the log");
+});
+
+test("a cloud session sends a model from Blender into Studio by name", { timeout: 60_000, skip: existsSync(BLENDER_SDK) ? false : "blender/ has no node_modules" }, async (t) => {
+  const stops = [];
+  t.after(async () => {
+    for (const stop of stops.reverse()) await stop().catch(() => {});
+  });
+  const cloud = await startCloud();
+  stops.push(() => cloud.close());
+  const device = await pairCompanion(cloud.store);
+  const settings = openSettings(join(SANDBOX, "companion-model.json"));
+  settings.set({ server: cloud.base, token: device.token, device: "Home PC" });
+  const brokerPort = await freePort();
+  const bridgePort = await freePort();
+  const logs = [];
+  const companion = await runCompanion({ settings, brokerPort, bridgePort, pipeName: newPipe(), log: (line) => logs.push(line) });
+  stops.push(() => companion.stop());
+  await until(() => logs.includes("state: connected") && logs.includes("broker: reporting"), "the companion");
+  let building = { ok: true, note: "fake plugin's own note." };
+  const plugin = fakePlugin(brokerPort, readFileSync(BROKER_TOKEN_PATH, "utf8").trim(), (cmd) => (cmd.type === "editable_mesh_build" ? building : undefined));
+  stops.push(async () => plugin.stop());
+
+  // An add-on that writes the file as Blender does, or fails, or is cut off, or writes elsewhere.
+  let glb = makeTriangleGlb();
+  const addon = fakeAddon(bridgePort, ({ payload }) => {
+    if (payload.action !== "export") return undefined;
+    if (payload.names[0] === "Broken") return { error: `Error: Python: Traceback (most recent call last):\n  File "C:\\Program Files\\Blender Foundation\\x.py", line 1\nPermissionError: [Errno 13] Permission denied: '~\\\\AppData\\\\Local\\\\${basename(payload.path)}'` }; // as the add-on says it
+    if (payload.names[0] === "Start") return { error: "Blender didn't start without a window within 60 s (D:\\Work\\blender.exe): missing DLL.", code: "BLENDER_START_FAILED" };
+    if (payload.names[0] === "Crash") return { error: "Blender ended (Writing: E:/Work/blender.crash.txt).", code: "OUTCOME_UNKNOWN" };
+    if (payload.names[0] === "Missing") return { error: "object not found: Missing" };
+    if (glb) {
+      mkdirSync(dirname(payload.path), { recursive: true });
+      writeFileSync(payload.path, glb);
+    }
+    return { ok: true, path: payload.path, format: payload.format, total_triangles: 1 };
+  });
+  stops.push(async () => addon.stop());
+
+  const session = await connect(cloud, "Claude Model");
+  stops.push(() => session.client.close());
+  const hidden = (result) => assert.ok(!/cloud-exports|companion-e2e-|AppData|Program Files|Work/.test(JSON.stringify(result)), `a PC path is in ${JSON.stringify(result)}`);
+
+  const early = await session.call("asset", { action: "import", file: "chest" });
+  assert.match(json(early).error, /"chest" doesn't exist/);
+  hidden(early);
+
+  const exported = await session.call("blender_export", { action: "export", names: ["Chest"], path: "chest.glb" });
+  assert.deepEqual(json(exported), { ok: true, path: "chest", format: "glb", total_triangles: 1 });
+  const folder = join(SANDBOX, "Roblox-MCP", "blender", "cloud-exports");
+  assert.equal(dirname(addon.received.at(-1).payload.path), folder);
+  assert.deepEqual(readdirSync(folder), ["chest.glb"]);
+
+  const imported = await session.call("asset", { action: "import", file: "chest", parent: "Workspace" });
+  assert.notEqual(imported.isError, true, JSON.stringify(imported));
+  assert.equal(json(imported).via, "editable_mesh"); // no key here
+  assert.match(json(imported).note, /no Open Cloud key/);
+  hidden(imported);
+  assert.match(json(imported).note, /^fake plugin's own note\. The PC has/);
+  const built = plugin.received.find((cmd) => cmd.type === "editable_mesh_build");
+  assert.equal(built.payload.name, "chest");
+  assert.equal(built.payload.triangles.length, 1);
+
+  // A failed export shows no path and leaves the model of that name as it was.
+  const fails = async (names, words) => {
+    const failed = await session.call("blender_export", { action: "export", names, path: "chest" });
+    assert.match(json(failed).error, words);
+    assert.match(json(failed).note, /^No new model was exported/);
+    hidden(failed);
+    assert.deepEqual(readdirSync(folder), ["chest.glb"]);
+    assert.deepEqual(readFileSync(join(folder, "chest.glb")), makeTriangleGlb());
+  };
+  await fails(["Broken"], /^Blender failed or ended while writing/);
+  await fails(["Missing"], /^object not found: Missing$/);
+  const leftover = join(folder, ".left-by-a-late-export.glb");
+  writeFileSync(leftover, "x");
+  utimesSync(leftover, new Date(0), new Date(0));
+  await fails(["Start"], /^Blender couldn't start on the PC/);
+  await fails(["Crash"], /^Blender failed or ended/);
+  glb = makeTriangleGlb().subarray(0, 40);
+  await fails(["Chest"], /not a whole \.glb/);
+  glb = null;
+  await fails(["Chest"], /doesn't exist/);
+
+  // A failed import doesn't say that anything came in.
+  building = { error: "no mesh API" };
+  const refused = json(await session.call("asset", { action: "import", file: "chest" }));
+  assert.equal(refused.ok, false);
+  assert.equal(refused.note, undefined);
 });

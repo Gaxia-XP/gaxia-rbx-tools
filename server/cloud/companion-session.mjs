@@ -9,14 +9,14 @@
  * callTool never throws. A failure is a tool result { error, code }:
  *   COMPANION_OFFLINE, NOT_DELIVERED  nothing ran
  *   OUTCOME_UNKNOWN                   it may have run; also a timeout, or an answer that is no result
- *   COMPANION_OUTDATED                a Blender call to a companion older than Blender in the cloud
+ *   COMPANION_OUTDATED                a call that a companion older than this cloud doesn't take yet
  *   SERVER_OFF, TOO_MANY_SESSIONS, ANSWER_TOO_LARGE  in the words of the companion or the relay
  */
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { CallToolResultSchema, ElicitRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import { TOOLS } from "../tools.mjs";
 import { BLENDER_TOOLS, BLENDER_TOOL_NAMES } from "../../blender/tools.mjs";
-import { allowedTools } from "../lib/companion-policy.mjs";
+import { allowedTools, checkCall } from "../lib/companion-policy.mjs";
 import { ELICIT_TIMEOUT_MS } from "../lib/script-guard.mjs";
 import { compareRelease, versionHint } from "../lib/version.mjs";
 import { SERVER_VERSION } from "./cloud-tools.mjs";
@@ -33,7 +33,7 @@ const ERROR_TEXT = {
   COMPANION_OFFLINE: (device) => `The companion on ${device} isn't running or has no internet. Turn the PC on and sign in to Windows; it starts by itself.`,
   NOT_DELIVERED: () => "The command didn't reach the PC. Nothing ran; try again.",
   OUTCOME_UNKNOWN: (_device, server) => `The PC went away while this ran. It may have finished: check ${server === "blender" ? "Blender (blender_scene list)" : "the place"} before trying again.`,
-  COMPANION_OUTDATED: (device) => `The companion on ${device} is older than the cloud and can't run Blender yet. Run its install command again on the PC (/gaxia-rbx-tools:setup).`,
+  COMPANION_OUTDATED: (device) => `The companion on ${device} is older than the cloud and can't do this yet. Run its install command again on the PC (/gaxia-rbx-tools:setup).`,
 };
 const OWN_WORDS = new Set(["SERVER_OFF", "ANSWER_TOO_LARGE", "TOO_MANY_SESSIONS"]);
 
@@ -111,6 +111,12 @@ export function createCompanionSession({ relay, deviceId, deviceName, server, se
     return errorResult(ERROR_TEXT[known](deviceName, serverName), known);
   }
 
+  /** Whether the PC refused a call that this cloud's own policy lets through. */
+  function refusedByOlder({ name, arguments: args }, result, serverName) {
+    if (!result.isError || !checkCall(serverName, name, args).ok) return false;
+    try { return JSON.parse(result.content[0].text).code === "FILES_OFF"; } catch { return false; }
+  }
+
   function dress({ name, arguments: args }, result) {
     if (name === "studio" && args?.action === "status") {
       const version = relay.online(deviceId)?.version ?? null;
@@ -138,7 +144,9 @@ export function createCompanionSession({ relay, deviceId, deviceName, server, se
         signal?.throwIfAborted();
         sent = true;
         const request = { method: "tools/call", params: { name: params.name, arguments: params.arguments } };
-        return dress(params, await client.request(request, CallToolResultSchema, { signal, timeout: callTimeoutMs }));
+        const result = await client.request(request, CallToolResultSchema, { signal, timeout: callTimeoutMs });
+        if (refusedByOlder(params, result, serverName)) return errorResult(ERROR_TEXT.COMPANION_OUTDATED(deviceName), "COMPANION_OUTDATED");
+        return dress(params, result);
       } catch (e) {
         return failure(e, sent, serverName);
       }

@@ -22,7 +22,8 @@ import {
 import { createBridge } from "./lib/http-bridge.mjs";
 import { ensureBroker, loadOrMintMachineToken, loadOrMintSessionId, appendNotices, createNoticeCollector, mergeBrokerNotice } from "./lib/broker-client.mjs";
 import { routeCall, normTarget } from "./lib/dispatch-routing.mjs";
-import { uploadAsset, pollOperation, openCloudCreds } from "./lib/open-cloud.mjs";
+import { uploadAsset, pollOperation, openCloudCreds, takeImportCreds } from "./lib/open-cloud.mjs";
+import { modelName, modelFile, readModel } from "./lib/cloud-models.mjs";
 import { tmpdir } from "node:os";
 import { writeFileSync, unlinkSync, mkdirSync } from "node:fs";
 import { readFile } from "node:fs/promises";
@@ -51,7 +52,7 @@ import { runGaxiaInstall } from "./lib/gaxia.mjs";
 import { runSync, runSyncPull, runSyncRelease, runSyncStatus } from "./lib/studio-sync.mjs";
 import { studioPlaceName, resolveCaptureTarget, captureWarning } from "./lib/screenshot-target.mjs";
 
-const SERVER_VERSION = "8.10.0";
+const SERVER_VERSION = "8.11.0";
 
 // ---------------------------------------------------------------------------
 // HTTP bridge (Roblox plugin talks to this)
@@ -417,7 +418,7 @@ const EM_VERT_BATCH = 4000; // triangles ride the final vertex batch; no separat
 async function importViaEditableMesh(args, send) {
   let mesh;
   try {
-    mesh = parseGlb(await readFile(args.local_path));
+    mesh = parseGlb(args.bytes ?? await readFile(args.local_path));
   } catch (e) {
     return { ok: false, via: "editable_mesh", error: `glb parse failed: ${e.message}` };
   }
@@ -450,10 +451,21 @@ async function importViaEditableMesh(args, send) {
   return { ok: true, via: "editable_mesh", ...last };
 }
 
+const cloudSession = process.env.ROBLOX_MCP_SESSION_KIND === "cloud";
+const cloudImportCreds = cloudSession ? takeImportCreds() : null;
+const NO_IMPORT_KEY = "The PC has no Open Cloud key, so only part of the model came in: the faces of the first mesh's first material, without colors, textures or other objects. For the whole model, the user sets ROBLOX_OPEN_CLOUD_API_KEY and ROBLOX_OPEN_CLOUD_CREATOR_ID in the Windows user environment, then signs out and in.";
+
+// A cloud session names a model it exported (lib/cloud-models.mjs), never a file.
 async function opAssetImport(a, studioTarget) {
-  const creds = openCloudCreds();
+  if (cloudSession) {
+    const model = modelName(a.local_path);
+    const { problem, bytes } = model === null ? { problem: "is not a plain model name" } : readModel(modelFile(model));
+    if (problem) return jsonResult({ ok: false, error: `The model ${JSON.stringify(String(a.local_path).slice(0, 80))} ${problem}. Export it with blender_export export first, and give the same name here.` });
+    a = { ...a, local_path: modelFile(model), bytes, name: a.name || model };
+  }
+  const creds = cloudSession ? cloudImportCreds : openCloudCreds();
   if (creds) {
-    const { operationId } = await uploadAsset({ ...creds, filePath: a.local_path, displayName: a.name || "BlenderModel", assetType: "Model" });
+    const { operationId } = await uploadAsset({ ...creds, filePath: a.local_path, bytes: a.bytes, displayName: a.name || "BlenderModel", assetType: "Model" });
     const { assetId } = await pollOperation({ apiKey: creds.apiKey, operationId });
     // the upload goes through the same vetted insert as asset insert (keep: it's the user's own)
     const pin = await pinnedSubmitter(studioTarget);
@@ -465,7 +477,9 @@ async function opAssetImport(a, studioTarget) {
   // All EditableMesh batches must land on one Studio: resolve it once, then pin.
   const pin = await pinnedSubmitter(studioTarget);
   if (pin.error) return jsonResult({ ok: false, via: "editable_mesh", ...pin.error });
-  return jsonResult(await importViaEditableMesh(a, pin.submit));
+  const result = await importViaEditableMesh(a, pin.submit);
+  if (cloudSession && result.ok) result.note = [result.note, NO_IMPORT_KEY].filter(Boolean).join(" ");
+  return jsonResult(result);
 }
 
 // Publish a KeyframeSequence: the plugin serializes it to .rbxm bytes, then Open

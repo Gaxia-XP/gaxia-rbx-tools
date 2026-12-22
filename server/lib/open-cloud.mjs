@@ -57,11 +57,13 @@ function logErr(scope, headers, msg) {
   console.error(`[open-cloud] ${scope}: ${msg} (headers: ${JSON.stringify(redactHeaders(headers))})`);
 }
 
-export async function uploadAsset({ apiKey, creatorId, creatorType = "User", filePath, displayName, description = "", assetType, baseUrl = "https://apis.roblox.com" }) {
+export async function uploadAsset({ apiKey, creatorId, creatorType = "User", filePath, displayName, description = "", assetType, bytes, baseUrl = "https://apis.roblox.com" }) {
   if (!apiKey) throw new Error("missing apiKey");
+  // fetch would quote such a key in its error.
+  if (!/^[\x21-\x7e]+$/.test(apiKey)) throw new Error("ROBLOX_OPEN_CLOUD_API_KEY has spaces, line breaks, or non-ASCII characters inside it: copy the key again from the Creator Dashboard.");
   if (!creatorId) throw new Error("missing creatorId");
   const { assetType: type, contentType } = inferAssetType(filePath, assetType);
-  const bytes = await readFile(filePath);
+  bytes ??= await readFile(filePath);
   if (bytes.length > 20 * 1024 * 1024) throw new Error(`file ${bytes.length}B exceeds 20MB Open Cloud cap`);
 
   const creator = creatorType === "Group" ? { groupId: String(creatorId) } : { userId: String(creatorId) };
@@ -117,4 +119,21 @@ export function openCloudCreds(env = process.env) {
   const creatorId = (env.ROBLOX_OPEN_CLOUD_CREATOR_ID || "").trim();
   if (!apiKey || !creatorId) return null;
   return { apiKey, creatorId, creatorType: (env.ROBLOX_OPEN_CLOUD_CREATOR_TYPE || "User").trim() || "User" };
+}
+
+// A cloud session's server gets the key under names that only asset import reads: upload,
+// publish, monetize and store search find no key there.
+const IMPORT_ENV = { apiKey: "ROBLOX_MCP_IMPORT_KEY", creatorId: "ROBLOX_MCP_IMPORT_CREATOR_ID", creatorType: "ROBLOX_MCP_IMPORT_CREATOR_TYPE" };
+
+/** What the companion gives a cloud session's server; {} when `env` has no credentials. */
+export function importCredsEnv(env = process.env) {
+  const creds = openCloudCreds(env);
+  return creds ? Object.fromEntries(Object.entries(IMPORT_ENV).map(([field, name]) => [name, creds[field]])) : {};
+}
+
+/** The credentials importCredsEnv gave, or null. They leave `env`, so no child process gets them. */
+export function takeImportCreds(env = process.env) {
+  const creds = Object.fromEntries(Object.entries(IMPORT_ENV).map(([field, name]) => [field, env[name]]));
+  for (const name of Object.values(IMPORT_ENV)) delete env[name];
+  return creds.apiKey && creds.creatorId ? creds : null;
 }
