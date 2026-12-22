@@ -145,8 +145,9 @@ Added 2026-12-21 with the owner's approval.
   actions, as the reference plane is kept out of exports. `blender_view dummy` shows or hides it, with or without a
   window; a windowless Blender starts with it shown. Amended (owner, 2026-12-22): it stands beside the model instead,
   1 stud clear of its left edge at its middle y, placed again before each picture; at x = -4 only with no model.
-- Limits: no viewport screenshot without a window (renders only). The windowless scene starts empty at each start,
-  and its work is lost when it quits until step 3 lets cloud sessions save and export.
+- Limits: no viewport screenshot without a window (renders only). Amended (2026-12-22): the
+  windowless scene is kept in one file per bridge port, saved after each command that changed it and opened again at
+  the next start, also after a crash. Cloud sessions can't save a copy or export until step 3.
 
 ### Installing
 

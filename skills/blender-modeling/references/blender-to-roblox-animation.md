@@ -33,7 +33,7 @@ Both Python files pass `blender_python`'s check. Names don't survive between cal
 
 ## Steps
 
-1. **Connections.** `blender_scene status` shows `addonConnected: true`; `studio list` shows the right place.
+1. **Connections.** `blender_scene status` shows `addonConnected: true`, or `headless` `stopped`, `starting` or `running` (then just send the first command; stop only when no add-on is connected and `headless` is `off` or `failed`); `studio list` shows the right place.
 2. **Rig in Studio.** Use the game's rig, or make one: `animation rig kind=R15 position=[0, 200, 0]` (a free spot), or `kind=custom` with pivots on the hinges. A rig from `CreateHumanoidModelFromDescription` in Edit mode has no joints, so don't use one. `animation joints rig=<path>` lists the pose names.
 3. **Export.** Set `RIG_NAME` and `ROOT_NAME` in `rig_export.luau` (the root is `HumanoidRootPart` on R15), with the rig at rest, and `script run` it. Pass: the JSON lists one motor per joint that `animation joints` shows.
 4. **Build in Blender.** In `rig_build.py`'s CALL section, paste the JSON into `RIG_JSON` and set `prefix`, `base` (the Blender position of the root part's center) and either `meshes={PartName: object name}` or `boxes=True`. Keep the rig in its own collection and leave other objects in the file alone. Pass: a `blender_view render` shows each `J_` Empty on its mesh's joint.

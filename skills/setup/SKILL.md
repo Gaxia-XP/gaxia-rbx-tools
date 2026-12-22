@@ -79,6 +79,10 @@ Studio on this PC while no Claude session runs here. The companion starts at sig
 keeps the local broker and the Blender bridge up, and runs the local server for each
 cloud session.
 
+Update the plugin first: a local plugin older than 8.10 loses its Blender tools while the
+companion runs. Update it in every Claude client on this PC, restart its sessions, then
+install the companion.
+
 Never run the install yourself: programs started by the Claude desktop app see a private
 copy of `%LOCALAPPDATA%` and of part of `HKCU`, so what it installs from here may never
 start. Give the user this command, with `PLUGIN_ROOT` replaced by the real path, to run
