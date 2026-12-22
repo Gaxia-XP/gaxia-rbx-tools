@@ -18,6 +18,7 @@ import { tmpdir, userInfo } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { holdBroker, loadOrMintMachineToken } from "../server/lib/broker-client.mjs";
+import { importCredsEnv } from "../server/lib/open-cloud.mjs";
 import { holdBridge } from "../blender/lib/bridge.mjs";
 import { createHeadless, headlessFromEnv } from "../blender/lib/headless.mjs";
 import { startChild } from "./child.mjs";
@@ -223,7 +224,11 @@ export async function runCompanion({ settings, brokerPort, bridgePort, addonToke
     headless: blender && createHeadless({ command: blender, port: bridgePort, addonToken, log }),
   });
   const brokerEnv = childBrokerEnv(brokerPort, process.env, bridgePort);
-  const children = watchChildren(log, (options) => start({ ...options, env: { ...options.env, ...brokerEnv } }));
+  const children = watchChildren(log, (options) => start({
+    ...options,
+    // The Open Cloud key goes to Studio's server only, for asset import only.
+    env: { ...options.env, ...brokerEnv, ...(options.server === "roblox" && importCredsEnv()) },
+  }));
   let running = true;
   let link = null;
   let linkState = null;

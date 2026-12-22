@@ -118,3 +118,20 @@ export function openCloudCreds(env = process.env) {
   if (!apiKey || !creatorId) return null;
   return { apiKey, creatorId, creatorType: (env.ROBLOX_OPEN_CLOUD_CREATOR_TYPE || "User").trim() || "User" };
 }
+
+// A cloud session's server gets the key under names that only asset import reads: upload,
+// publish, monetize and store search find no key there.
+const IMPORT_ENV = { apiKey: "ROBLOX_MCP_IMPORT_KEY", creatorId: "ROBLOX_MCP_IMPORT_CREATOR_ID", creatorType: "ROBLOX_MCP_IMPORT_CREATOR_TYPE" };
+
+/** What the companion gives a cloud session's server; {} when `env` has no credentials. */
+export function importCredsEnv(env = process.env) {
+  const creds = openCloudCreds(env);
+  return creds ? Object.fromEntries(Object.entries(IMPORT_ENV).map(([field, name]) => [name, creds[field]])) : {};
+}
+
+/** The credentials importCredsEnv gave, or null. They leave `env`, so no child process gets them. */
+export function takeImportCreds(env = process.env) {
+  const creds = Object.fromEntries(Object.entries(IMPORT_ENV).map(([field, name]) => [field, env[name]]));
+  for (const name of Object.values(IMPORT_ENV)) delete env[name];
+  return creds.apiKey && creds.creatorId ? creds : null;
+}

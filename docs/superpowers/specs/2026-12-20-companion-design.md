@@ -147,7 +147,10 @@ Added 2026-12-21 with the owner's approval.
   1 stud clear of its left edge at its middle y, placed again before each picture; at x = -4 only with no model.
 - Limits: no viewport screenshot without a window (renders only). Amended (2026-12-22): the
   windowless scene is kept in one file per bridge port, saved after each command that changed it and opened again at
-  the next start, also after a crash. Cloud sessions can't save a copy or export until step 3.
+  the next start, also after a crash. Cloud sessions can't save a copy or export until step 3. Amended (owner,
+  2026-12-22): Blender -> Studio comes before the rest of step 3. A cloud session gives `blender_export export` and
+  `asset import` a model name, never a path; the PC keeps those files in one folder of its own. The import may upload to
+  the owner's Roblox account; the Open Cloud key stays on the PC and only this import gets it.
 
 ### Installing
 

@@ -23,7 +23,7 @@ const TEXT = {
 };
 const BLENDER_TEXT = {
   OUTCOME_UNKNOWN: "The PC went away while this ran. It may have finished: check Blender (blender_scene list) before trying again.",
-  COMPANION_OUTDATED: "The companion on Home PC is older than the cloud and can't run Blender yet. Run its install command again on the PC (/gaxia-rbx-tools:setup).",
+  COMPANION_OUTDATED: "The companion on Home PC is older than the cloud and can't do this yet. Run its install command again on the PC (/gaxia-rbx-tools:setup).",
 };
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -214,7 +214,7 @@ test("paired with a companion the list has Blender", async (t) => {
   const { tools } = await client.listTools();
   const scene = enumOf(tools, "blender_scene");
   assert.ok(scene.includes("list") && !scene.includes("save"));
-  assert.deepEqual(enumOf(tools, "blender_export"), ["check"]);
+  assert.deepEqual(enumOf(tools, "blender_export"), ["check", "export"]);
   assert.ok(!tools.some((tool) => tool.name === "blender_python"));
   assert.ok(enumOf(tools, "studio").includes("lease"), "the Studio tools come too");
   assert.equal(new Set(tools.map((tool) => tool.name)).size, tools.length);
@@ -594,4 +594,14 @@ test("each server has its own channel; closing the session closes both, then end
   await new Promise((r) => setTimeout(r, 20));
   assert.ok(opened.every((c) => c.closed));
   assert.deepEqual(ended, [{ deviceId: "pc", identity: "session-1", open: 0 }]);
+});
+
+test("a companion that refuses what this cloud allows is older: COMPANION_OUTDATED; a refused path stays FILES_OFF", async () => {
+  const refusal = { isError: true, ...textResult({ error: "blender_export export works on files on the PC, which cloud sessions can't use yet.", code: "FILES_OFF" }) };
+  const { session } = scripted(({ id }, channel) => channel.onmessage({ jsonrpc: "2.0", id, result: refusal }));
+  const call = (name, args) => session.callTool({ params: { name, arguments: args } });
+  assertError(await call("blender_export", { action: "export", names: ["A"], path: "chest" }), "COMPANION_OUTDATED", BLENDER_TEXT.COMPANION_OUTDATED);
+  assertError(await call("asset", { action: "import", file: "chest" }), "COMPANION_OUTDATED", BLENDER_TEXT.COMPANION_OUTDATED);
+  assert.equal(json(await call("asset", { action: "import", file: "C:/chest.glb" })).code, "FILES_OFF");
+  session.close();
 });

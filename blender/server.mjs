@@ -15,6 +15,8 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import { loadOrMintMachineToken } from "../server/lib/broker-client.mjs";
 import { versionHint } from "../server/lib/version.mjs";
+import { modelName, modelFile, modelProblem, hideFolder } from "../server/lib/cloud-models.mjs";
+import { rmSync } from "node:fs";
 import { BLENDER_TOOLS, validateBlenderCall, blenderTimeoutMs } from "./tools.mjs";
 import { toContent, addonIgnored } from "./lib/result.mjs";
 import { shareBlenderBridge, bridgeMessage } from "./lib/bridge.mjs";
@@ -68,6 +70,24 @@ async function status() {
   return out;
 }
 
+// A cloud session names the model; the file is this PC's choice, and stays out of the answer.
+async function exportForCloud(args, timeoutMs) {
+  const name = modelName(args.path);
+  if (name === null) return { ok: false, error: "`path` must be a plain model name, not a path." };
+  const file = modelFile(name);
+  let result;
+  try {
+    rmSync(file, { force: true }); // an old one must not pass for this one
+    result = await submit("blender_export", { ...args, path: file, format: "glb" }, timeoutMs);
+  } catch (e) {
+    result = { ok: false, error: e.message };
+  }
+  const problem = result?.ok ? modelProblem(file) : null;
+  if (problem) return { ok: false, error: `Blender answered that it exported, but on this side the file ${problem}. If a Claude session on the PC started this Blender, close it and export again.` };
+  const shown = JSON.parse(hideFolder(JSON.stringify(result ?? null)));
+  return shown?.ok ? { ...shown, path: name } : shown;
+}
+
 server.setRequestHandler(CallToolRequestSchema, async (request) => {
   const { name, arguments: args = {} } = request.params;
   const problem = validateBlenderCall(name, args);
@@ -76,7 +96,10 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
     if (name === "blender_scene" && args.action === "status") {
       return { content: [{ type: "text", text: JSON.stringify(await status()) }] };
     }
-    let result = await submit(name, args, blenderTimeoutMs(name, args.action));
+    const timeoutMs = blenderTimeoutMs(name, args.action);
+    let result = cloud && name === "blender_export" && args.action === "export"
+      ? await exportForCloud(args, timeoutMs)
+      : await submit(name, args, timeoutMs);
     if ((typeof result?.error === "string" && /^unknown command/.test(result.error)) || addonIgnored(name, args, result)) {
       result = { ...result, hint: ADDON_OUTDATED_HINT };
     }

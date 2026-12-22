@@ -616,7 +616,7 @@ Blender: `blender_scene` · `blender_model` · `blender_material` · `blender_an
 
 Companion เป็นโปรแกรมเล็กๆ บนคอม Windows ที่ทำให้ cloud session (claude.ai, Claude Code on the web) สั่ง Studio ได้แม้บนคอมเครื่องนั้นไม่มี Claude session เปิดอยู่ มันเริ่มเองตอน sign-in เข้า Windows, เปิด broker ในเครื่องค้างไว้, ต่อกับ [cloud server](server/cloud/README.md) และเปิด local server ให้ cloud session แต่ละตัว โดยไม่เปิด port ใดออกสู่ network
 
-cloud session ใช้ Blender บนคอมเครื่องนั้นได้ด้วย ทุก action ของเครื่องมือ Blender ที่ไม่อ้างไฟล์บนคอม ยกเว้น `blender_scene save`, `blender_material texture`, `blender_view reference`, `blender_export export` และ `blender_python` (ดู [สิ่งที่ใช้ได้ผ่าน companion](server/cloud/README.md#what-works-through-the-companion))
+cloud session ใช้ Blender บนคอมเครื่องนั้นได้ด้วย และส่งโมเดลเข้า Studio ได้: `blender_export export` กับ `asset import` รับชื่อโมเดลแทน path และตอน import จะอัปโหลดเข้าบัญชี Roblox ของคุณด้วย Open Cloud key ที่ตั้งไว้บนคอม ที่ยังใช้ไม่ได้คือ `blender_scene save`, `blender_material texture`, `blender_view reference` และ `blender_python` (ดู [สิ่งที่ใช้ได้ผ่าน companion](server/cloud/README.md#what-works-through-the-companion))
 
 รันคำสั่งติดตั้งใน PowerShell ที่เปิดจากเมนู Start นอกแอป Claude desktop เท่านั้น ห้ามรันในแท็บ Terminal ของแอป และห้ามให้ Claude รันให้ เพราะโปรแกรมที่แอปเปิดจะเห็น `%LOCALAPPDATA%` และ `HKCU` บางส่วนเป็นสำเนาส่วนตัว companion ที่ติดตั้งจากตรงนั้นจึงอาจไม่ทำงาน:
 
