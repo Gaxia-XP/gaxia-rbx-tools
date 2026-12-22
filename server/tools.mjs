@@ -511,7 +511,7 @@ const ASSET = {
     "• scan: vet what is under `path` in place (verdict + findings, one page per call: pass back `cursor`).\n" +
     "• kit_audit: read-only audit of a kit already in the place (layout, remote code, allow-lists, foreign ids, notices, setup instructions) with a rebuild plan.\n" +
     "• upload: a local `file` via Open Cloud (needs ROBLOX_OPEN_CLOUD_API_KEY + ROBLOX_OPEN_CLOUD_CREATOR_ID): .png/.jpg/.bmp/.tga → Decal (+ image id), .mp3/.ogg/.wav/.flac → Audio, .fbx/.glb/.gltf/.obj/.rbxm → Model, .rbxm with `asset_type: Animation`. Returns the asset id.\n" +
-    "• import: a Blender .glb `file` as a mesh under `parent`, via Open Cloud, or without keys as an EditableMesh (first mesh only, geometry only).\n" +
+    "• import: a Blender .glb `file` as a mesh under `parent`, via Open Cloud, or without keys as an EditableMesh (geometry only, of the first mesh's first material).\n" +
     UNTRUSTED,
   inputSchema: {
     type: "object",

@@ -75,7 +75,7 @@ For a static vertex-painted preview follow [model-baking](../model-baking/SKILL.
 
 `asset import` has two routes:
 - **Open Cloud** (`ROBLOX_OPEN_CLOUD_API_KEY` + `ROBLOX_OPEN_CLOUD_CREATOR_ID` set): uploads the file and inserts the asset with its materials and textures.
-- **EditableMesh** (no keys): rebuilds the first mesh in Studio as **geometry only** (no colors, textures, UVs, rig, or animation), from raw vertex positions (so apply transforms first), max 20k triangles / 60k vertices.
+- **EditableMesh** (no keys): rebuilds the first mesh (the faces of its first material) in Studio as **geometry only** (no colors, textures, UVs, rig, or animation), from raw vertex positions (so apply transforms first), max 20k triangles / 60k vertices.
 
 Skinned meshes with animations go through FBX and Studio's 3D Importer, a manual step the user does. An R15 character animation (bones named after the R15 parts) goes through FBX too, imported on the rig with the Animation Editor's ⋯ → Import → From FBX Animation, also by the user (`references/blender-animation.md`).
 

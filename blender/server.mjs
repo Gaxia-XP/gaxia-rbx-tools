@@ -82,7 +82,7 @@ function exportFailure(result) {
   if (PC_DETAILS.test(result?.error)) {
     shown.error = result.code === "BLENDER_START_FAILED"
       ? "Blender couldn't start on the PC. Ask the user to open Blender with the Gaxia RBX Tools add-on on."
-      : "Blender failed or ended while writing the model file; the PC's disk may be full. The details stay on the PC.";
+      : "Blender failed or ended while writing the model file; the PC's disk may be full or the old file in use. The details stay on the PC.";
   }
   return shown;
 }
