@@ -22,11 +22,12 @@ import { freePort } from "./free-port.mjs";
 
 const SANDBOX = mkdtempSync(join(tmpdir(), "companion-e2e-"));
 const savedEnv = {};
-for (const name of ["LOCALAPPDATA", "ROBLOX_MCP_TOKEN", "CLAUDE_CODE_SESSION_ID", "CLAUDE_CONFIG_DIR", "ROBLOX_MCP_TARGET", "ROBLOX_MCP_SESSION_NAME", "ROBLOX_MCP_SESSION_KIND", "ROBLOX_MCP_ALLOW_TOKENLESS", "BLENDER_MCP_PORT", "BLENDER_MCP_TOKEN"]) {
+for (const name of ["LOCALAPPDATA", "ROBLOX_MCP_TOKEN", "CLAUDE_CODE_SESSION_ID", "CLAUDE_CONFIG_DIR", "ROBLOX_MCP_TARGET", "ROBLOX_MCP_SESSION_NAME", "ROBLOX_MCP_SESSION_KIND", "ROBLOX_MCP_ALLOW_TOKENLESS", "BLENDER_MCP_PORT", "BLENDER_MCP_TOKEN", "BLENDER_HEADLESS"]) {
   savedEnv[name] = process.env[name];
   delete process.env[name];
 }
 process.env.LOCALAPPDATA = SANDBOX;
+process.env.BLENDER_HEADLESS = "off"; // the companion starts no real Blender
 process.env.CLAUDE_CONFIG_DIR = join(SANDBOX, "claude");
 
 const { BROKER_TOKEN_PATH, SESSION_DIR, ensureBroker, loadOrMintMachineToken } = await import("../lib/broker-client.mjs");

@@ -161,11 +161,12 @@ const VIEW = {
     "Look at the work and bring in design references.\n" +
     "• screenshot: capture the 3D viewport (needs Blender's window) from `view` front | back | left | right | top | iso, framing `names` (default all). Returns an image.\n" +
     "• render: render `names` (default all meshes) from `view` with a temporary camera (`ortho: true` for a flat silhouette to compare with a concept), `resolution` (default 768), Workbench engine (flat colors, fast). Without a window it renders with Cycles on the CPU instead: different light and shadows, so judge shape only, not color. `engine` in the result says which. Returns an image.\n" +
-    "• reference: load the image `image` (e.g. a concept from the design tool) as a see-through reference plane `name` facing `view` front (default) or left/right/top, `height` studs tall, `opacity` 0-1, at `location`. Model against it.",
+    "• reference: load the image `image` (e.g. a concept from the design tool) as a see-through reference plane `name` facing `view` front (default) or left/right/top, `height` studs tall, `opacity` 0-1, at `location`. Model against it.\n" +
+    "• dummy: show (true) or hide (false) a grey 5-stud R15 figure 4 studs left of the origin, facing -Y, to judge scale in renders. It is never exported, checked or changed by other actions. A Blender started without a window shows it.",
   inputSchema: {
     type: "object",
     properties: {
-      action: action(["screenshot", "render", "reference"]),
+      action: action(["screenshot", "render", "reference", "dummy"]),
       view: { type: "string", enum: ["front", "back", "left", "right", "top", "iso"], description: "Viewing direction (default iso; reference default front)." },
       names: strs("screenshot/render: objects to frame."),
       ortho: bool("render: orthographic camera."),
@@ -175,6 +176,7 @@ const VIEW = {
       height: num("reference: height in studs (default 5)."),
       opacity: num("reference: 0-1 (default 0.5)."),
       location: nums("reference: [x,y,z]."),
+      show: bool("dummy: true shows it, false hides it."),
     },
     required: ["action"],
   },
@@ -231,7 +233,7 @@ const REQUIRED = {
   },
   blender_material: { set: ["name"], palette: ["name"], texture: ["name", "image"], list: ["name"] },
   blender_animation: { armature: ["name", "template|bones"], bind: ["name", "meshes"], keyframe: ["frame", "bones|objects"], info: ["name"] },
-  blender_view: { reference: ["image"] },
+  blender_view: { reference: ["image"], dummy: ["show"] },
   blender_export: { export: ["names", "path"] },
 };
 

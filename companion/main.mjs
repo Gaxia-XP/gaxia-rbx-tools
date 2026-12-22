@@ -19,6 +19,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { holdBroker, loadOrMintMachineToken } from "../server/lib/broker-client.mjs";
 import { holdBridge } from "../blender/lib/bridge.mjs";
+import { createHeadless, headlessFromEnv } from "../blender/lib/headless.mjs";
 import { startChild } from "./child.mjs";
 import { createLink } from "./link.mjs";
 import { createPairing } from "./pairing.mjs";
@@ -216,7 +217,11 @@ export async function runCompanion({ settings, brokerPort, bridgePort, addonToke
 
   const machineToken = loadOrMintMachineToken();
   const broker = holdBroker({ port: brokerPort, authToken: machineToken, logRequests: false });
-  const bridge = bridgePort === undefined ? null : holdBridge({ port: bridgePort, addonToken, machineToken, log });
+  const blender = bridgePort === undefined ? null : headlessFromEnv();
+  const bridge = bridgePort === undefined ? null : holdBridge({
+    port: bridgePort, addonToken, machineToken, log,
+    headless: blender && createHeadless({ command: blender, port: bridgePort, addonToken, log }),
+  });
   const brokerEnv = childBrokerEnv(brokerPort, process.env, bridgePort);
   const children = watchChildren(log, (options) => start({ ...options, env: { ...options.env, ...brokerEnv } }));
   let running = true;

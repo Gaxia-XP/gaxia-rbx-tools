@@ -42,6 +42,7 @@ ADDON_VERSION = "8.7.0"
 PORT = int(os.environ.get("BLENDER_MCP_PORT", "8766"))
 SERVER_URL = f"http://127.0.0.1:{PORT}"
 AUTH_TOKEN = os.environ.get("BLENDER_MCP_TOKEN", "").strip()
+BACKGROUND = bpy.app.background  # read here: the poll thread never touches bpy
 POLL_INTERVAL = 0.5
 ROBLOX_TRIANGLE_LIMIT = 20000
 ROBLOX_TEXTURE_LIMIT = 1024
@@ -54,7 +55,8 @@ _last_poll_ok = 0.0
 
 # -- HTTP helpers (daemon thread only - never touch bpy here) -----------------
 def _headers():
-    h = {"Content-Type": "application/json"}
+    # The mode tells the server a window from a Blender it started without one.
+    h = {"Content-Type": "application/json", "x-blender-mode": "background" if BACKGROUND else "window"}
     if AUTH_TOKEN:
         h["x-mcp-token"] = AUTH_TOKEN
     return h
@@ -120,10 +122,16 @@ class UserError(Exception):
     """A problem with the request; reported to the caller as {error}."""
 
 
+def _is_scale_ref(o):
+    return bool(o.get("gaxia_scale_ref"))
+
+
 def _obj(name):
     o = bpy.data.objects.get(name) if isinstance(name, str) else None
     if o is None:
         raise UserError(f"object not found: {name}")
+    if _is_scale_ref(o):
+        raise UserError(f"{name} is the scale reference: show or hide it with blender_view dummy")
     return o
 
 
@@ -367,9 +375,11 @@ def _obj_summary(o):
 
 
 def scene_list(p):
-    objs = list(bpy.context.scene.objects)
+    objs = [o for o in bpy.context.scene.objects if not _is_scale_ref(o)]
+    ref = _scale_ref()
     return {"objects": [_obj_summary(o) for o in objs[:200]], "count": len(objs),
-            "truncated": len(objs) > 200 or None}
+            "truncated": len(objs) > 200 or None,
+            "scale_reference": None if ref is None else "hidden" if ref.users_collection[0].hide_render else "shown"}
 
 
 def scene_inspect(p):
@@ -511,8 +521,9 @@ def scene_delete(p):
 def scene_clear(p):
     if p.get("confirm") is not True:
         raise UserError("pass confirm: true")
-    n = len(bpy.data.objects)
-    for o in list(bpy.data.objects):
+    objs = [o for o in bpy.data.objects if not _is_scale_ref(o)]
+    n = len(objs)
+    for o in objs:
         bpy.data.objects.remove(o, do_unlink=True)
     for block in (bpy.data.meshes, bpy.data.materials, bpy.data.armatures, bpy.data.actions):
         for item in list(block):
@@ -1400,9 +1411,8 @@ def view_reference(p):
     if view not in REFERENCE_EULERS:
         raise UserError("reference view must be front, back, left, right, or top")
     name = p.get("name") or f"Ref_{view}"
-    old = bpy.data.objects.get(name)
-    if old is not None:
-        bpy.data.objects.remove(old, do_unlink=True)
+    if bpy.data.objects.get(name) is not None:
+        bpy.data.objects.remove(_obj(name), do_unlink=True)
     empty = bpy.data.objects.new(name, None)
     empty.empty_display_type = "IMAGE"
     empty.data = img
@@ -1420,6 +1430,62 @@ def view_reference(p):
     _link(empty)
     return {"ok": True, "name": empty.name, "view": view, "image": img.name, "image_size": [w, h],
             "note": "drawn behind the geometry; excluded from renders and exports"}
+
+
+# The scale dummy: a blocky R15 figure, 5 studs tall, 4 studs left of the origin, facing -Y.
+SCALE_REF_LOCATION = (-4, 0, 0)
+SCALE_REF_MATERIALS = [("ScaleRef_Grey", "#A3A2A5"), ("ScaleRef_Face", "#1B2A35")]
+SCALE_REF_BOXES = [
+    # size, center in the world, material
+    ((1, 1, 2), (-4.5, 0, 1), 0), ((1, 1, 2), (-3.5, 0, 1), 0),  # legs
+    ((2, 1, 2), (-4, 0, 3), 0),  # torso
+    ((1, 1, 2), (-5.5, 0, 3), 0), ((1, 1, 2), (-2.5, 0, 3), 0),  # arms
+    ((1.2, 1.2, 1), (-4, 0, 4.5), 0),  # head
+    ((0.6, 0.05, 0.3), (-4, -0.625, 4.6), 1),  # face plate
+]
+
+
+def _scale_ref():
+    return next((o for o in bpy.context.scene.objects if _is_scale_ref(o)), None)
+
+
+def _make_scale_ref():
+    bm = bmesh.new()
+    for size, center, material in SCALE_REF_BOXES:
+        matrix = Matrix.Translation(Vector(center) - Vector(SCALE_REF_LOCATION)) @ Matrix.Diagonal((*size, 1))
+        verts = bmesh.ops.create_cube(bm, size=1.0, matrix=matrix)["verts"]
+        for f in {f for v in verts for f in v.link_faces}:
+            f.material_index = material
+    mesh = bpy.data.meshes.new("Scale reference")
+    bm.to_mesh(mesh)
+    bm.free()
+    for name, color in SCALE_REF_MATERIALS:
+        mat = bpy.data.materials.get(name) or bpy.data.materials.new(name)
+        rgba = (*(_srgb_to_linear(c) for c in _hex_srgb(color)[:3]), 1.0)
+        _principled(mat).inputs["Base Color"].default_value = rgba
+        mat.diffuse_color = rgba
+        mesh.materials.append(mat)
+    o = bpy.data.objects.new("Scale reference", mesh)
+    o.location = SCALE_REF_LOCATION
+    o["gaxia_scale_ref"] = True
+    coll = bpy.data.collections.new("Scale reference")
+    bpy.context.scene.collection.children.link(coll)
+    coll.objects.link(o)
+    return o
+
+
+def view_dummy(p):
+    show = p["show"]
+    if not isinstance(show, bool):
+        raise UserError("show must be true or false")
+    ref = _scale_ref()
+    if ref is None and show:
+        ref = _make_scale_ref()
+    if ref is not None:
+        coll = ref.users_collection[0]
+        coll.hide_render = coll.hide_viewport = not show
+        bpy.context.view_layer.update()
+    return {"ok": True, "shown": show, "height": 5, "location": list(SCALE_REF_LOCATION)}
 
 
 # -- blender_export ------------------------------------------------------------------
@@ -1466,7 +1532,8 @@ def _readiness(o):
 
 
 def export_check(p):
-    objs = [_mesh(n) for n in p["names"]] if p.get("names") else [o for o in bpy.context.scene.objects if o.type == "MESH"]
+    objs = [_mesh(n) for n in p["names"]] if p.get("names") else [
+        o for o in bpy.context.scene.objects if o.type == "MESH" and not _is_scale_ref(o)]
     if not objs:
         raise UserError("no meshes to check")
     report = [_readiness(o) for o in objs]
@@ -1615,7 +1682,8 @@ HANDLERS = {
     "blender_material": {"set": material_set, "palette": material_palette, "texture": material_texture, "list": material_list},
     "blender_animation": {"armature": anim_armature, "bind": anim_bind, "keyframe": anim_keyframe,
                           "timeline": anim_timeline, "info": anim_info},
-    "blender_view": {"screenshot": view_screenshot, "render": view_render, "reference": view_reference},
+    "blender_view": {"screenshot": view_screenshot, "render": view_render, "reference": view_reference,
+                     "dummy": view_dummy},
     "blender_export": {"check": export_check, "export": export_export},
 }
 
@@ -1623,7 +1691,7 @@ HANDLERS = {
 READ_ONLY = {
     ("blender_scene", "list"), ("blender_scene", "inspect"), ("blender_scene", "undo"), ("blender_scene", "save"),
     ("blender_material", "list"), ("blender_animation", "info"), ("blender_view", "screenshot"),
-    ("blender_view", "render"), ("blender_export", "check"), ("blender_export", "export"),
+    ("blender_view", "render"), ("blender_view", "dummy"), ("blender_export", "check"), ("blender_export", "export"),
 }
 
 

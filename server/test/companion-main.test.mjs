@@ -27,6 +27,7 @@ import { createBlenderBridge } from "../../blender/lib/bridge.mjs";
 
 const MACHINE_TOKEN = "machine-token-for-tests";
 process.env.ROBLOX_MCP_TOKEN = MACHINE_TOKEN; // loadOrMintMachineToken reads it: no token file is touched
+process.env.BLENDER_HEADLESS = "off"; // no test starts a real Blender
 
 const OWNER = "1001";
 const COOKIE_SECRET = "c".repeat(40);

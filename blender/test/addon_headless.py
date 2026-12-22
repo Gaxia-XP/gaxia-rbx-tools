@@ -160,6 +160,48 @@ check("screenshot headless error", "error" in r, r)
 r = D("blender_view", {"action": "render", "names": ["Heart"], "view": "front", "ortho": True, "resolution": 128})
 check("render", r.get("ok") and len(base64.b64decode(r.get("image_base64", ""))) > 100, {k: v for k, v in r.items() if k != "image_base64"})
 
+# scale dummy
+check("poll header", m._headers()["x-blender-mode"] == "background", m._headers())
+r = D("blender_scene", {"action": "list"}); check("no dummy yet", r.get("scale_reference", 0) is None, r)
+r = D("blender_view", {"action": "dummy", "show": False}); check("hide before the first show makes none", r.get("shown") is False and "Scale reference" not in bpy.data.objects, r)
+r = D("blender_view", {"action": "dummy", "show": "yes"}); check("dummy show must be true or false", "error" in r, r)
+count = D("blender_scene", {"action": "list"})["count"]
+r = D("blender_view", {"action": "dummy", "show": True})
+check("dummy shown", r == {"ok": True, "shown": True, "height": 5, "location": [-4, 0, 0]}, r)
+dummy = bpy.data.objects["Scale reference"]
+lo, hi = m._world_bounds([dummy])
+check("dummy 5 studs tall on the ground", abs(lo.z) < 1e-5 and abs(hi.z - 5) < 1e-5, [list(lo), list(hi)])
+check("dummy centered at x -4", near([(lo.x + hi.x) / 2, lo.x, hi.x], [-4, -6, -2]) and near(dummy.location, [-4, 0, 0]), [list(lo), list(hi)])
+check("dummy faces -Y", near([lo.y, hi.y], [-0.65, 0.6]), [list(lo), list(hi)])
+check("dummy marked, in its own collection", dummy["gaxia_scale_ref"] is True and [c.name for c in dummy.users_collection] == ["Scale reference"])
+check("dummy materials", [s.material.name for s in dummy.material_slots] == ["ScaleRef_Grey", "ScaleRef_Face"]
+      and [m._srgb_hex(m._material_srgb(s.material)) for s in dummy.material_slots] == ["#A3A2A5", "#1B2A35"])
+r = D("blender_view", {"action": "dummy", "show": True}); check("one dummy", r.get("ok") and sum(1 for o in bpy.data.objects if m._is_scale_ref(o)) == 1, r)
+r = D("blender_scene", {"action": "list"})
+check("list leaves the dummy out", r["count"] == count and all(o["name"] != "Scale reference" for o in r["objects"]) and r.get("scale_reference") == "shown", r)
+for tool, args in [("blender_scene", {"action": "transform", "names": ["Scale reference"], "offset": [1, 0, 0]}),
+                   ("blender_scene", {"action": "delete", "names": ["Scale reference"]}),
+                   ("blender_scene", {"action": "inspect", "name": "Scale reference"}),
+                   ("blender_scene", {"action": "join", "names": ["Heart", "Scale reference"]}),
+                   ("blender_scene", {"action": "parent", "names": ["Heart"], "parent": "Scale reference"}),
+                   ("blender_model", {"action": "shade", "name": "Scale reference", "mode": "smooth"}),
+                   ("blender_material", {"action": "set", "name": "Scale reference", "color": "#FF0000"}),
+                   ("blender_view", {"action": "reference", "image": pngp, "name": "Scale reference"}),
+                   ("blender_export", {"action": "check", "names": ["Scale reference"]}),
+                   ("blender_export", {"action": "export", "names": ["Heart", "Scale reference"], "path": "ref.glb"})]:
+    r = D(tool, args)
+    check(f"{tool} {args['action']} refuses the dummy", "scale reference: show or hide it with blender_view dummy" in r.get("error", ""), r)
+check("the dummy is unchanged", near(dummy.location, [-4, 0, 0]) and len(dummy.data.polygons) == 42, len(dummy.data.polygons))
+r = D("blender_export", {"action": "check"})
+check("check without names skips the dummy", r.get("objects") and all(o["name"] != "Scale reference" for o in r["objects"]), r)
+check("default render targets include it while shown", dummy in m._targets({}))
+r = D("blender_view", {"action": "render", "view": "front", "resolution": 128})
+check("render with the dummy", r.get("ok") and len(base64.b64decode(r.get("image_base64", ""))) > 100, {k: v for k, v in r.items() if k != "image_base64"})
+r = D("blender_view", {"action": "dummy", "show": False})
+check("dummy hidden", r.get("shown") is False and dummy.users_collection[0].hide_render and dummy.users_collection[0].hide_viewport, r)
+check("a hidden dummy isn't rendered", dummy not in m._targets({}))
+r = D("blender_scene", {"action": "list"}); check("list says hidden", r.get("scale_reference") == "hidden", r)
+
 # export
 r = D("blender_export", {"action": "check", "names": ["Heart", "Grassy", "Body"]})
 check("check report", "objects" in r and len(r["objects"]) == 3, r)
@@ -197,5 +239,12 @@ r = D("blender_python", {"code": "import bmesh\nfrom mathutils import Vector\npr
 r = D("blender_nope", {"action": "x"}); check("unknown command", r.get("error", "").startswith("unknown command"), r)
 r = D("blender_scene", {"action": "nope"}); check("unknown action", r.get("error", "").startswith("unknown command"), r)
 json.dumps(D("blender_scene", {"action": "list"}), default=m._json_default)
+D("blender_view", {"action": "dummy", "show": True})
+r = D("blender_export", {"action": "export", "names": ["Heart"], "path": "beside_dummy", "format": "obj"})
+check("export beside a shown dummy leaves it out", r.get("ok") and "Scale" not in open(r["path"]).read(), r)
+r = D("blender_scene", {"action": "clear", "confirm": True})
+check("clear keeps the dummy", r.get("ok") and [o.name for o in bpy.data.objects] == ["Scale reference"]
+      and all(s.material for s in bpy.data.objects["Scale reference"].material_slots), r)
+r = D("blender_scene", {"action": "list"}); check("list after clear", r["count"] == 0 and r["scale_reference"] == "shown", r)
 print(f"{results['pass']} passed, {results['fail']} failed")
 sys.exit(1 if results["fail"] else 0)

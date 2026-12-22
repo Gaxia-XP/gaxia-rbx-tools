@@ -5,7 +5,9 @@
  * /result/<id>, /submit, /connection_status) exactly as createBridge serves
  * them; other servers send commands through POST /bridge/forward with the
  * machine token. Commands run one at a time in arrival order. A listen error
- * is returned to the caller, never fatal.
+ * is returned to the caller, never fatal. The holder starts a Blender without a
+ * window (blender/lib/headless.mjs) for a command that finds no add-on; a
+ * Blender window always goes before it.
  */
 import http from "node:http";
 import net from "node:net";
@@ -13,8 +15,14 @@ import { randomUUID } from "node:crypto";
 import {
   createCommandQueue, readBody, makeHostSet, hostAllowed, attachClientError, tokenGuarded, watchdogBudget,
 } from "../../server/lib/http-bridge.mjs";
+import { HEADLESS_START_MS } from "./headless.mjs";
 
 export const FORWARD_MAX_MS = 180_000;
+// The add-on in an open window pauses 2.5 s between tries while no bridge answers (and a
+// refused connection takes Windows 2 s): a new bridge waits this long before it decides
+// that no window is there.
+const ADDON_RETURN_MS = 5_000;
+const CLOSE_GRACE_MS = 3_000; // closing: a windowless Blender's work is lost anyway
 
 /** The time limit a holder gives a forwarded command: 1 s to 180 s, 30 s when not a number. */
 export function forwardTimeout(ms) {
@@ -61,36 +69,108 @@ export function createBlenderBridge({
   addonStaleMs = 12_000,
   maxBodyBytes = 8 * 1024 * 1024,
   bodyTimeoutMs = 30_000,
+  headless = null, // createHeadless(): started for a command that finds no add-on
+  addonReturnMs = ADDON_RETURN_MS,
 } = {}) {
   const queue = createCommandQueue();
-  const inFlight = new Map(); // id -> { resolve, timeout, delivered }
-  let lastPollAt = 0;
+  // id -> { resolve, timeout, delivered: false | "window" | "background", startClock }
+  const inFlight = new Map();
+  const lastPoll = { window: 0, background: 0 }; // by x-blender-mode; a poll without it is a window's
+  const parkedBackground = new Set(); // answers each parked background poll with "no command"
   let hosts = makeHostSet(host, port);
+  let openedAt = 0;
+  let startTimer = null; // a start put off until addonReturnMs after the bridge opened
+
+  const polledRecently = (mode) => lastPoll[mode] !== 0 && Date.now() - lastPoll[mode] < addonStaleMs;
 
   function addonPolledRecently() {
-    return lastPollAt !== 0 && Date.now() - lastPollAt < addonStaleMs;
+    return polledRecently("window") || polledRecently("background");
   }
+
+  function holdsCommand(mode) {
+    for (const h of inFlight.values()) if (h.delivered === mode) return true;
+    return false;
+  }
+
+  // A window in a long command may not poll until it is done: it is still there.
+  const windowThere = () => polledRecently("window") || holdsCommand("window");
+
+  function releaseBackground() {
+    for (const release of parkedBackground) release();
+  }
+
+  // A window is there: the windowless Blender ends once it has answered its commands.
+  function retireBackground() {
+    if (!windowThere()) return;
+    releaseBackground();
+    if (headless && !holdsCommand("background")) headless.stop();
+  }
+
+  // The windowless Blender is leaving, gone, or failed to start: it takes no more commands.
+  function headlessChanged() {
+    lastPoll.background = 0;
+    releaseBackground();
+    if (headless.state !== "failed" || windowThere()) return;
+    for (const { id } of queue.pending.splice(0)) {
+      const h = inFlight.get(id);
+      if (!h) continue;
+      clearTimeout(h.timeout);
+      inFlight.delete(id);
+      h.resolve(startFailed());
+    }
+  }
+
+  // Start the windowless Blender for the waiting commands, unless a window came meanwhile.
+  function startHeadless() {
+    startTimer = null;
+    if (queue.pending.length === 0 || addonPolledRecently() || windowThere()) return;
+    headless.ensure();
+  }
+
+  const startFailed = () => ({ error: headless.error, code: "BLENDER_START_FAILED" });
 
   function addonBusy() {
     for (const h of inFlight.values()) if (h.delivered) return true;
     return false;
   }
 
-  // Queue a command; returns its id and a promise of its result.
+  // Queue a command; returns its id and a promise of its result. With no add-on there a
+  // windowless Blender is started, and the command's time limit begins at the first poll
+  // (or once the start has had its time).
   function enqueue(type, payload, timeoutMs) {
     payload = watchdogBudget(payload, timeoutMs);
     const id = randomUUID();
+    const waitsForStart = headless !== null && !addonPolledRecently() && !windowThere();
+    const early = openedAt + addonReturnMs - Date.now();
+    if (waitsForStart && early > 0) {
+      startTimer ??= setTimeout(startHeadless, early);
+    } else if (waitsForStart) {
+      headless.ensure();
+      if (headless.state === "failed") return { id, promise: Promise.resolve(startFailed()) };
+    }
     const promise = new Promise((resolve) => {
-      const timeout = setTimeout(() => {
+      const expire = () => {
         inFlight.delete(id);
+        retireBackground();
         // Still queued with the add-on there: it is busy with other commands.
         if (queue.removePending(id) && (addonPolledRecently() || addonBusy())) {
           resolve({ error: `Waited ${Number((timeoutMs / 1000).toFixed(1))} s behind other Blender commands; nothing ran.`, code: "QUEUE_TIMEOUT" });
         } else {
           resolve({ error: `timeout after ${timeoutMs}ms — is the ${brandPrefix} plugin/addon connected?` });
         }
-      }, timeoutMs);
-      inFlight.set(id, { resolve, timeout, delivered: false });
+      };
+      const h = { resolve, delivered: false, timeout: undefined, startClock: null };
+      if (waitsForStart) {
+        h.startClock = () => {
+          clearTimeout(h.timeout);
+          h.startClock = null;
+          h.timeout = setTimeout(expire, timeoutMs);
+        };
+        h.timeout = setTimeout(h.startClock, HEADLESS_START_MS);
+      } else {
+        h.timeout = setTimeout(expire, timeoutMs);
+      }
+      inFlight.set(id, h);
     });
     queue.deliverOrQueue({ id, type, payload });
     return { id, promise };
@@ -108,12 +188,14 @@ export function createBlenderBridge({
     return true;
   }
 
-  function markDelivered(cmd) {
+  function markDelivered(cmd, mode) {
     const h = inFlight.get(cmd.id);
-    if (h) h.delivered = true;
+    if (h) h.delivered = mode;
+    if (mode === "background") headless?.worked();
   }
 
   function getStatus() {
+    const lastPollAt = Math.max(lastPoll.window, lastPoll.background);
     const sinceLastPoll = lastPollAt === 0 ? null : Date.now() - lastPollAt;
     const pluginConnected = lastPollAt !== 0 && sinceLastPoll < addonStaleMs;
     return {
@@ -122,6 +204,8 @@ export function createBlenderBridge({
       msSinceLastPoll: sinceLastPoll,
       queued: queue.pending.length,
       inFlight: inFlight.size,
+      headless: headless ? headless.state : "off",
+      addonMode: polledRecently("window") ? "window" : polledRecently("background") ? "background" : null,
     };
   }
 
@@ -146,31 +230,45 @@ export function createBlenderBridge({
     }
 
     if (req.method === "GET" && url.pathname === "/poll") {
-      lastPollAt = Date.now();
+      const mode = req.headers["x-blender-mode"] === "background" ? "background" : "window";
+      // A window goes first, and a windowless Blender that is quitting would lose a command.
+      if (mode === "background" && (windowThere() || headless?.leaving)) {
+        sendJson(res, 200, "{}");
+        return;
+      }
+      lastPoll[mode] = Date.now();
+      if (mode === "background") headless?.polled();
+      else retireBackground();
+      for (const h of inFlight.values()) h.startClock?.();
       if (queue.pending.length > 0) {
         const cmd = queue.pending.shift();
-        markDelivered(cmd);
+        markDelivered(cmd, mode);
         sendJson(res, 200, cmd);
         return;
       }
       let sent = false;
       let unpark;
-      const timer = setTimeout(() => {
+      const noCommand = () => {
         if (sent) return;
         sent = true;
+        clearTimeout(timer);
+        parkedBackground.delete(noCommand);
         if (unpark) unpark();
         sendJson(res, 200, "{}");
-      }, pollTimeoutMs);
+      };
+      const timer = setTimeout(noCommand, pollTimeoutMs);
       const waiter = (cmd) => {
         if (sent) return false;
         sent = true;
         clearTimeout(timer);
+        parkedBackground.delete(noCommand);
         res.writeHead(200, { "Content-Type": "application/json" });
         res.end(JSON.stringify(cmd));
-        markDelivered(cmd);
+        markDelivered(cmd, mode);
         return true;
       };
-      unpark = queue.parkWaiter(waiter, req, () => clearTimeout(timer));
+      unpark = queue.parkWaiter(waiter, req, () => { clearTimeout(timer); parkedBackground.delete(noCommand); });
+      if (mode === "background") parkedBackground.add(noCommand);
       return;
     }
 
@@ -187,6 +285,9 @@ export function createBlenderBridge({
           log(`late result for ${id}, op may have completed plugin-side`);
         }
         sendJson(res, 200, '{"ok":true}');
+        // A long command may have kept the window from polling: it is there.
+        if (req.headers["x-blender-mode"] !== "background") lastPoll.window = Date.now();
+        retireBackground();
       }, { maxBodyBytes, bodyTimeoutMs });
       return;
     }
@@ -261,6 +362,8 @@ export function createBlenderBridge({
       const onListening = () => {
         httpServer.removeListener("error", onError);
         if (port === 0) hosts = makeHostSet(host, httpServer.address().port);
+        if (headless) headless.onChange = headlessChanged;
+        openedAt = Date.now();
         log(`${brandPrefix} bridge on ${host}:${httpServer.address().port} (${holder}) — Host-checked${addonToken ? ", add-on token set" : ""}${machineToken ? ", shared" : ", not shared"}.`);
         resolve({ won: true });
       };
@@ -271,17 +374,19 @@ export function createBlenderBridge({
   }
 
   function close() {
+    clearTimeout(startTimer);
     for (const [id, h] of inFlight) {
       clearTimeout(h.timeout);
       inFlight.delete(id);
       h.resolve({ ...OUTCOME_UNKNOWN });
     }
     queue.pending.length = 0;
-    return new Promise((resolve) => {
-      if (!httpServer.listening) { resolve(); return; }
+    if (!httpServer.listening) return Promise.resolve();
+    const freed = new Promise((resolve) => {
       httpServer.close(() => resolve());
       httpServer.closeAllConnections();
     });
+    return Promise.all([freed, headless?.stop(CLOSE_GRACE_MS)]).then(() => {});
   }
 
   return { listen, submit, getStatus, close, httpServer };
@@ -351,7 +456,8 @@ function bridgeRequest({ port, host, method = "GET", path, headers = {}, body, t
  * forward them over POST /bridge/forward with the machine token, and take the
  * port over when the holder ends. A server never exits because the port is
  * taken: it answers BRIDGE_TAKEN / BRIDGE_NOT_SHARED and keeps trying.
- * A cloud child (cloud: true) never binds: it only forwards.
+ * A cloud child (cloud: true) never binds: it only forwards. `headless` is the
+ * holder's to use: a forwarder starts no Blender.
  */
 export function shareBlenderBridge({
   port,
@@ -365,8 +471,13 @@ export function shareBlenderBridge({
   jitterMs = [200, 700],
   settleMs = 5_000,
   probeTimeoutMs = 2_000,
-  forwardGraceMs = 10_000, // a forward's own time limit is its command's plus this
+  // A forward's own time limit is its command's plus this, plus the time the holder's
+  // Blender may take to start.
+  forwardGraceMs = 10_000,
+  startWaitMs = HEADLESS_START_MS,
   watchPort = true,
+  headless = null,
+  addonReturnMs = ADDON_RETURN_MS,
 } = {}) {
   let role = "starting";
   let bindErrno = null; // the bind error that made the port "taken", when one did
@@ -378,7 +489,7 @@ export function shareBlenderBridge({
   let timer = null;
   let watch = null;
   const roleWaiters = new Set();
-  const forwards = new Set(); // open /bridge/forward requests, cut on close
+  const requests = new Set(); // open probes and forwards, cut on close
   const sleepers = new Set(); // election waits, ended by close
 
   const sleep = (ms) => new Promise((resolve) => {
@@ -405,7 +516,7 @@ export function shareBlenderBridge({
   }
 
   async function probe() {
-    const r = await bridgeRequest({ port, host, path: "/health", timeoutMs: probeTimeoutMs });
+    const r = await bridgeRequest({ port, host, path: "/health", timeoutMs: probeTimeoutMs, track: requests });
     if (r.error || r.status === 403) return { kind: "unreachable" }; // 403: a just-bound holder
     const h = r.json;
     if (r.status !== 200 || !h || typeof h !== "object") return { kind: "taken" };
@@ -448,7 +559,7 @@ export function shareBlenderBridge({
   }
 
   async function tryBind() {
-    const b = createBlenderBridge({ port, host, addonToken, machineToken, brandPrefix, log });
+    const b = createBlenderBridge({ port, host, addonToken, machineToken, brandPrefix, log, headless, addonReturnMs });
     const r = await b.listen();
     if (r.won && !closed) { bridge = b; return { won: true }; }
     await b.close();
@@ -492,17 +603,18 @@ export function shareBlenderBridge({
   }
 
   async function forwardOnce(type, payload, timeoutMs) {
+    const limitMs = timeoutMs + forwardGraceMs + startWaitMs;
     const r = await bridgeRequest({
       port, host, method: "POST", path: "/bridge/forward",
       headers: { "x-mcp-token": machineToken },
       body: JSON.stringify({ type, payload, timeout_ms: timeoutMs }),
-      timeoutMs: timeoutMs + forwardGraceMs,
-      track: forwards,
+      timeoutMs: limitMs,
+      track: requests,
     });
     if (r.error) {
       if (!r.sent) return { refused: true };
       if (r.error.code === "TIMEOUT") {
-        const s = Number(((timeoutMs + forwardGraceMs) / 1000).toFixed(1));
+        const s = Number((limitMs / 1000).toFixed(1));
         return { result: { error: `The Blender server on port ${port} didn't answer within ${s} s. It may have run: blender_scene list before trying again.`, code: "OUTCOME_UNKNOWN" } };
       }
       if (!closed && role === "forwarder") { setRole("starting"); clearTimeout(timer); timer = setTimeout(reelect, jitter()); }
@@ -553,7 +665,7 @@ export function shareBlenderBridge({
     stopWatching();
     for (const w of roleWaiters) w();
     for (const w of sleepers) w();
-    for (const req of forwards) req.destroy();
+    for (const req of requests) req.destroy();
     await electing;
     if (bridge) { const b = bridge; bridge = null; await b.close(); }
   }
@@ -573,8 +685,9 @@ export function shareBlenderBridge({
  * holds it, the port is bound 50 ms after that one closes (a bare connection
  * to it tells), and every retryMs; it never forwards. stop() frees the port.
  * Its lines go to `log` (the companion's own log; console.error by default).
+ * `headless`: the windowless Blender to start while it holds the port.
  */
-export function holdBridge({ port, host = "127.0.0.1", addonToken = "", machineToken, retryMs = 5_000, brandPrefix = "[blender-mcp]", log = console.error } = {}) {
+export function holdBridge({ port, host = "127.0.0.1", addonToken = "", machineToken, retryMs = 5_000, brandPrefix = "[blender-mcp]", log = console.error, headless = null, addonReturnMs = ADDON_RETURN_MS } = {}) {
   let held = null, timer = null, stopped = false, binding = null, stopping = null, watch = null;
   const logged = new Set(["EADDRINUSE"]);
   const retry = () => {
@@ -584,7 +697,7 @@ export function holdBridge({ port, host = "127.0.0.1", addonToken = "", machineT
     if (!stopped) binding = bind();
   };
   const bind = async () => {
-    const b = createBlenderBridge({ port, host, addonToken, machineToken, holder: "companion", brandPrefix, log });
+    const b = createBlenderBridge({ port, host, addonToken, machineToken, holder: "companion", brandPrefix, log, headless, addonReturnMs });
     const r = await b.listen();
     if (r.won && !stopped) { held = b; return; }
     await b.close();

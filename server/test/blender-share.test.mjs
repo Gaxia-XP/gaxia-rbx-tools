@@ -337,7 +337,7 @@ test("a holder silent past the forwarder's own time limit: OUTCOME_UNKNOWN, may 
       res.end('{"ok":true,"role":"blender-bridge","proto":1,"holder":"session","features":["forward"]}');
     }
   });
-  const b = share(port, { forwardGraceMs: 100 });
+  const b = share(port, { forwardGraceMs: 100, startWaitMs: 0 });
   try {
     await until(() => b.role === "forwarder");
     const r = await b.submit("blender_scene", { action: "list" }, 100);

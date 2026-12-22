@@ -41,6 +41,13 @@ only the types its description lists for cloud sessions, with no setting that na
 file. A companion older than this gets `COMPANION_OUTDATED` on a Blender call: run its
 install again.
 
+With Blender installed and no window open, the companion starts one without a window on
+the first Blender call (up to 60 s; `BLENDER_HEADLESS=off` in the Windows user environment
+turns it off). Its limits: no viewport screenshot, only `blender_view render`, which
+renders with Cycles on the CPU, so judge shape, not colour; its scene starts empty, with
+the scale dummy, and is lost when it quits (30 minutes idle, a Blender window opens, or
+the companion stops), as cloud sessions can't save or export yet.
+
 | Refused through the companion | Why |
 | --- | --- |
 | `script` sync, sync_pull, sync_status, sync_release, test | read or write files on the PC (`FILES_OFF`) |

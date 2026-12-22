@@ -39,7 +39,7 @@ export const POLICY = Object.freeze({
     blender_model: ok("primitive", "modifier", "boolean", "voxels", "lowpoly", "shade", "cleanup"),
     blender_material: { ...ok("set", "palette", "list"), ...as("files", "texture") },
     blender_animation: ok("armature", "bind", "keyframe", "timeline", "info"),
-    blender_view: { ...ok("screenshot", "render"), ...as("files", "reference") },
+    blender_view: { ...ok("screenshot", "render", "dummy"), ...as("files", "reference") },
     blender_export: { ...ok("check"), ...as("files", "export") },
     blender_python: as("off", "*"), // no actions: "*" stands for the whole tool
   },

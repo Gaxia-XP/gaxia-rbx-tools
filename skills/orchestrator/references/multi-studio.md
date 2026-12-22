@@ -114,8 +114,10 @@ These env vars are read when the MCP server starts, so set them in the shell tha
 | `ROBLOX_MCP_IMAGE_PROVIDER` | `openai` or `gemini` when both keys are set |
 | `ROBLOX_MCP_OPENAI_IMAGE_MODEL` / `ROBLOX_MCP_GEMINI_IMAGE_MODEL` | Override the image models (default `gpt-image-1` / `gemini-2.5-flash-image`) |
 | `BLENDER_MCP_PORT` / `BLENDER_MCP_TOKEN` | Blender bridge port (default `8766`) and token |
+| `BLENDER_EXE` | The Blender started without a window when a Blender command finds none open (default: the newest under `C:\Program Files\Blender Foundation`) |
+| `BLENDER_HEADLESS` | `off` never starts a Blender without a window |
 
-When the companion runs, it holds the broker itself, so the broker settings (`ROBLOX_MCP_REQUIRE_EXPLICIT_PAIR`, `ROBLOX_MCP_ALLOW_TOKENLESS`, `ROBLOX_MCP_LEASE_IDLE_MS`, `ROBLOX_MCP_BROKER_IDLE_MS`) come from the companion's environment: the Windows user environment it gets at sign-in (System Properties → Environment Variables → User variables, or `setx NAME value`), not the shell or MCP config that starts Claude Code. Restart the companion after changing one (`node companion/install.mjs install` again, or sign out and in). It passes them on to the sessions it runs for cloud clients.
+When the companion runs, it holds the broker itself, so the broker settings (`ROBLOX_MCP_REQUIRE_EXPLICIT_PAIR`, `ROBLOX_MCP_ALLOW_TOKENLESS`, `ROBLOX_MCP_LEASE_IDLE_MS`, `ROBLOX_MCP_BROKER_IDLE_MS`) come from the companion's environment: the Windows user environment it gets at sign-in (System Properties → Environment Variables → User variables, or `setx NAME value`), not the shell or MCP config that starts Claude Code. Restart the companion after changing one (`node companion/install.mjs install` again, or sign out and in). It passes them on to the sessions it runs for cloud clients. The companion holds the Blender bridge the same way, so `BLENDER_EXE` and `BLENDER_HEADLESS` go there too.
 
 `BLENDER_WORKSPACE_DIR` is read by the Blender add-on, not the MCP server, so set it in Blender's environment. It is the root for relative export paths (default `%LOCALAPPDATA%/Roblox-MCP/blender`).
 
