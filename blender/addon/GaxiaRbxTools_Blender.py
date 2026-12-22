@@ -542,8 +542,9 @@ def scene_clear(p):
 
 def scene_undo(p):
     steps = max(1, min(50, int(p.get("steps", 1))))
-    # Blender can crash in an undo when the scene isn't as the newest step left it, and the
-    # dummy moves without a step. So the scene as it is goes on top, and off again first.
+    # Blender can crash in an undo when a collection was added since the newest step. The dummy's
+    # has its own step; for anything else without one, the scene as it is goes on top, and off
+    # again first.
     _undo_push("MCP before undo")
     done = -1
     for _ in range(steps + 1):
@@ -1542,13 +1543,16 @@ def view_dummy(p):
     if not isinstance(show, bool):
         raise UserError("show must be true or false")
     ref = _scale_ref()
-    if ref is None and show:
+    made = ref is None and show
+    if made:
         ref = _make_scale_ref()
     if ref is not None:
         coll = ref.users_collection[0]
         coll.hide_render = coll.hide_viewport = not show
         bpy.context.view_layer.update()
         _place_scale_ref()
+    if made:  # a new collection without a step crashes Blender at a later Ctrl+Z
+        _undo_push("MCP scale dummy")
     return {"ok": True, "shown": show, "height": 5, "location": None if ref is None else _vlist(ref.matrix_world.translation)}
 
 
@@ -1719,16 +1723,16 @@ def run_python(p):
     try:
         with contextlib.redirect_stdout(buf):
             exec(compile(code, "<blender_python>", "exec"), namespace)
-    except Exception as e:
+        out = {"ok": True, "output": buf.getvalue()[-20000:]}
+        if "result" in namespace:
+            try:
+                json.dumps(namespace["result"], default=_json_default)
+                out["result"] = namespace["result"]
+            except Exception:
+                out["result"] = str(namespace["result"])
+        return out
+    except BaseException as e:  # SystemExit would close Blender, a window without asking
         return {"ok": False, "error": f"{type(e).__name__}: {e}", "output": buf.getvalue()[-20000:]}
-    out = {"ok": True, "output": buf.getvalue()[-20000:]}
-    if "result" in namespace:
-        try:
-            json.dumps(namespace["result"], default=_json_default)
-            out["result"] = namespace["result"]
-        except Exception:
-            out["result"] = str(namespace["result"])
-    return out
 
 
 # -- Dispatch ------------------------------------------------------------------------
@@ -1751,7 +1755,7 @@ HANDLERS = {
     "blender_export": {"check": export_check, "export": export_export},
 }
 
-# Calls that don't change the scene get no undo step.
+# Calls that don't change the scene get no undo step. The dummy pushes its own when it is made.
 READ_ONLY = {
     ("blender_scene", "list"), ("blender_scene", "inspect"), ("blender_scene", "undo"), ("blender_scene", "save"),
     ("blender_material", "list"), ("blender_animation", "info"), ("blender_view", "screenshot"),
@@ -1798,7 +1802,10 @@ def _with_undo_step(message, handler, payload):
         return result
     finally:
         bpy.context.view_layer.update()
-        updated.remove(seen)
+        if seen in updated:
+            updated.remove(seen)
+        else:  # a script cleared the handlers: what it changed after that went unseen
+            changed.append(True)
         left_halfway = bool(changed) and not good
         if good or changed:
             _undo_push(message)
@@ -1821,6 +1828,8 @@ def dispatch(ctype, payload):
     try:
         if (ctype, action) not in READ_ONLY:
             return _with_undo_step(f"MCP {ctype} {action or ''}".strip(), handler, payload)
+        if action == "dummy":
+            _start_undo_history()
         return handler(payload)
     except UserError as e:
         return {"error": str(e)}

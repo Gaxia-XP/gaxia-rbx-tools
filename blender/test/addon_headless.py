@@ -338,13 +338,21 @@ bpy.ops.mesh.primitive_cube_add(); bpy.context.object.name = "Z"; bpy.ops.ed.und
 box("B"); undo(); check("a person's edit between commands stays", objs() == "AZ", objs())
 undo(); check("and is a step of its own", objs() == "A", objs())
 box("B"); bpy.ops.ed.undo(); check("Ctrl+Z takes back one command", objs() == "A", objs())
+# making the dummy adds a collection: one step, or a later Ctrl+Z crashes Blender. The rest of its life adds none.
+def dummy_made(on=True): return D("blender_view", {"action": "dummy", "show": on})
+def has(): return m._scale_ref() is not None
+for name, back in [("undo", undo), ("Ctrl+Z", bpy.ops.ed.undo)]:
+    for i in range(2):  # the second time it is made again after an undo took it away
+        dummy_made(); D("blender_view", {"action": "render", "resolution": 64}); dummy_made(False); dummy_made()
+        back(); check(f"{name} takes the new dummy away, and only that ({i})", not has() and "Scale reference" not in bpy.data.collections and objs() == "A", objs())
+dummy_made(); box("B"); undo(); check("a command after it is a step of its own", has() and objs() == "A", objs())
 box("B")
 for tool, args in [("blender_scene", {"action": "list"}), ("blender_scene", {"action": "inspect", "name": "A"}), ("blender_export", {"action": "check"}),
                    ("blender_view", {"action": "render", "resolution": 64}), ("blender_scene", {"action": "delete", "names": ["Nope"]}),
                    ("blender_model", {"action": "boolean", "name": "A", "op": "union", "cutters": ["Nope"]}),
-                   ("blender_python", {"code": "import os"}), ("blender_python", {"code": "raise ValueError('early')"}), ("blender_view", {"action": "dummy", "show": True})]:
+                   ("blender_python", {"code": "import os"}), ("blender_python", {"code": "raise ValueError('early')"}), ("blender_view", {"action": "dummy", "show": False}), ("blender_view", {"action": "dummy", "show": True})]:
     D(tool, args)
-undo(); check("looks, commands that failed before a change, and the dummy add no step", objs() == "A", objs())
+undo(); check("looks, commands that failed before a change, and hiding or showing the dummy add no step", objs() == "A", objs())
 box("B"); r = D("blender_scene", {"action": "delete", "names": ["B", "Nope"]})
 check("a command that failed halfway", "error" in r and objs() == "A", [r, objs()])
 undo(); check("is taken back with one undo", objs() == "AB", objs())
@@ -354,8 +362,19 @@ D("blender_material", {"action": "set", "name": "A", "material": "Paint", "color
 r = D("blender_python", {"code": "bpy.data.materials['Paint'].diffuse_color = (0, 0, 1, 1)\nraise ValueError('late')"})
 undo(); check("and a color changed before an error", near(bpy.data.materials["Paint"].diffuse_color, (1, 0, 0, 1)), list(bpy.data.materials["Paint"].diffuse_color))
 undo()
+for end in ["SystemExit", "SystemExit(3)", "KeyboardInterrupt"]:  # they would end Blender, a window without asking
+    r = D("blender_python", {"code": f"print('hi')\nraise {end}"})
+    check(f"{end} in python is its error", r.get("ok") is False and r["error"].startswith(end.split("(")[0]) and r["output"] == "hi\n", r)
+r = D("blender_python", {"code": "class R:\n    def __repr__(self): raise SystemExit\nresult = R()"}); check("also from its result", r.get("ok") is False and "SystemExit" in r["error"], r)
+r = D("blender_python", {"code": "bpy.app.handlers.depsgraph_update_post.clear()\nbpy.data.objects['A'].location.x = 5"})
+check("a script that cleared the handlers is no failure", r.get("ok") is True, r)
+undo(); check("and is one step", near([bpy.data.objects["A"].location.x], [0]) and objs() == "AB", objs())
+r = D("blender_python", {"code": "bpy.app.handlers.depsgraph_update_post.clear()\nbpy.data.objects['A'].location.x = 5\nraise ValueError('late')"})
+undo(); check("also when it fails after", "late" in r["error"] and near([bpy.data.objects["A"].location.x], [0]) and objs() == "AB", [r, objs()])
 with m._ctx([bpy.data.objects["A"]]): bpy.ops.object.mode_set(mode="EDIT")
 r = box("Edit"); r2 = undo(); check("edit mode doesn't raise", r.get("ok") and "error" not in r2, [r, r2])
+bpy.ops.wm.read_factory_settings(use_empty=True)
+dummy_made(); r = undo(); check("the dummy as the first command can be taken back", r["undone"] == 1 and not has(), r)
 bpy.ops.wm.read_factory_settings(use_empty=True)
 for i in range(40): r = box(f"N{i:02}")
 check("nor does a full history", r.get("ok") and len(bpy.data.objects) == 40)
@@ -437,6 +456,15 @@ for code in ["bpy.ops.wm.save_mainfile()", f"bpy.ops.wm.save_as_mainfile(filepat
 k = begin()
 r = k.run("blender_python", {"code": "bpy.data.objects.remove(bpy.data.objects['A'])\nbpy.ops.wm.save_as_mainfile(filepath=bpy.data.filepath)\nraise ValueError('late')"})
 check("saving over the open file isn't the kept one", open(SCENE, "rb").read() == kept and names() == ["A", "B"] and GOOD in r["error"], [r, names()])
+def over(then): return k.run("blender_python", {"code": f"bpy.data.objects.remove(bpy.data.objects['A'])\nbpy.ops.wm.save_as_mainfile(filepath=bpy.data.filepath)\n{then}"})
+k = begin(); r = over("")
+check("a save over the open file that is no failure stands", r.get("ok") and names() == ["B"], [r, names()])
+make(k, "A"); kept = open(SCENE, "rb").read()
+k.run("blender_scene", {"action": "delete", "names": ["Nope"]})
+check("the copy it left doesn't make the kept file the open one", bpy.data.filepath != SCENE and names() == ["A", "B"], bpy.data.filepath)
+for i in range(2):
+    r = over("raise ValueError('late')")
+    check(f"nor can a failure after it lose the scene ({i})", open(SCENE, "rb").read() == kept and names() == ["A", "B"] and GOOD in r["error"], [r, names()])
 begin(); check("and leaves nothing", os.listdir(AT("")) == ["windowless.blend"], os.listdir(AT("")))
 r = m.dispatch("blender_python", {"code": "getattr(bpy.ops.wm, 'save_mainfile')"}); check("a window isn't held to that", r.get("ok"), r)
 k = begin()

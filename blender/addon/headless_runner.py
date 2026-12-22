@@ -11,6 +11,7 @@ command that failed.
 import contextlib
 import glob
 import importlib.util
+import itertools
 import os
 import re
 import sys
@@ -130,17 +131,24 @@ class SceneKeeper:
         tries = 0
         with contextlib.suppress(OSError):
             tries = os.path.getsize(marker)
-        # Opened under a second name that is gone after: a save to "the open file" misses the kept one.
-        name = f"{self.stem}.open-{os.getpid()}.blend"
+        name = None
         try:
             if tries >= 2:
                 raise RuntimeError("it ended Blender twice")
             with contextlib.suppress(OSError), open(marker, "a") as f:
                 f.write("x")
-            try:
-                os.link(self.path, name)
-            except OSError:  # a disk without links
-                name = self.path
+            # Opened under a second name that is gone after: a save to "the open file" misses the
+            # kept one, but leaves a file with that name, so each open takes a free one.
+            for n in itertools.count(1):
+                name = f"{self.stem}.open-{os.getpid()}-{n}.blend"
+                try:
+                    os.link(self.path, name)
+                    break
+                except FileExistsError:
+                    continue
+                except OSError:  # a disk without links
+                    name = self.path
+                    break
             bpy.ops.wm.open_mainfile(filepath=name, load_ui=False, use_scripts=False)
             return True
         except RuntimeError as e:
@@ -153,7 +161,7 @@ class SceneKeeper:
             return False
         finally:
             for left in (marker, name):
-                if left != self.path:
+                if left and left != self.path:
                     with contextlib.suppress(OSError):
                         os.remove(left)
 
