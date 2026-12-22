@@ -1,10 +1,10 @@
-# Shots with a flight time: damage and hit effects
+# When a hit counts: shots with a flight time, melee swings, hit effects
 
-Load when a shot, thrown item or spell flies for a while before it lands, in the server code that deals its damage as well as in the client code that draws it.
+Load for any attack: a shot, thrown item or spell that flies before it lands, and a melee weapon, claw or punch that winds up and swings before it touches. It covers the server code that deals the damage as well as the client code that draws the attack. Part 1: damage of shots. Part 2: hit effects. Part 3: damage of melee.
 
 Two rules, both on the owner's request (2026-12-22):
 
-1. **Nothing counts as hit until the shot reaches the target.** Damage, death, money, slow, burn and every other effect start at the landing, on the server. Never at the release, and never at the start of the wind-up.
+1. **Nothing counts as hit until the shot or the weapon reaches the target.** Damage, death, money, slow, burn and every other effect start at the landing, on the server. Never at the click, at the release or at the start of the wind-up.
 2. **The hit effect plays on the target, where the target is when the shot lands.**
 
 ## 1. Damage lands with the shot (server)
@@ -168,12 +168,64 @@ end)
 return HomingShots
 ```
 
+## 3. Melee: damage lands when the weapon touches (server)
+
+Nothing flies, but the weapon still travels: wind-up, then swing. The clip's `Hit` marker (the strike's end) holds both in one number. Melee differs from a shot in one way: a shot is locked on its target at the release, a swing hits whoever is in reach **at the contact**, so stepping away works.
+
+| Wrong | Right |
+|---|---|
+| `TakeDamage` in the handler of the click, or as soon as an NPC is in attack range | wait `hitAt` seconds, then deal the damage |
+| a guessed delay | `hitAt` = the clip's `Hit` marker ÷ its play speed, one value per weapon in the shared config. Roblox's own tool slash is down at 0.2 s (R6 and R15) |
+| the target is picked when the swing starts | pick it at the contact, from where everyone is then |
+| the hit lands although the attacker died, was stunned or put the weapon away | check the attacker again at the contact |
+| a fast clicker stacks hits | the cooldown starts with the swing and is longer than `hitAt` |
+| an NPC's hit comes without a warning | play its wind-up on every client: that is the player's time to dodge |
+
+The client sends "I swing" when the swing starts and plays the clip at once; the server times the contact. With that, a cheater can't skip the wind-up, and the health drops just after the blade arrives, not before. Sending the request at the client's `Hit` marker instead (the `animation` skill's example) also lands at the contact, but then the server only knows the cooldown. Use one or the other: `Melee.swing` behind a request sent at the marker waits the wind-up twice.
+
+```luau
+--!strict
+-- ServerScriptService.Services.Melee: deals a swing's damage at the contact, not at its start.
+
+--- One melee weapon. `hitAt` is the clip's Hit marker divided by its play speed.
+export type Weapon = { damage: number, reach: number, hitAt: number }
+
+const Melee = {}
+
+--- Call it once the swing is accepted (alive, weapon held, cooldown used). `canStillHit` is asked at the contact: the
+--- weapon is still held, the attacker isn't stunned, the round still runs.
+--- `findTarget` picks from who is in reach then. O(1) here, plus `findTarget`.
+function Melee.swing(
+	attacker: Model,
+	weapon: Weapon,
+	canStillHit: () -> boolean,
+	findTarget: (from: CFrame, reach: number) -> Humanoid?,
+	deal: (target: Humanoid, damage: number) -> ()
+): ()
+	task.delay(weapon.hitAt, function()
+		const humanoid = attacker:FindFirstChildOfClass("Humanoid")
+		if not humanoid or humanoid.Health <= 0 or not attacker:IsDescendantOf(workspace) or not canStillHit() then
+			return -- the swing was cut short
+		end
+		const target = findTarget(attacker:GetPivot(), weapon.reach)
+		if target then
+			deal(target, weapon.damage)
+		end
+	end)
+end
+
+return Melee
+```
+
+A long sweep that hits several enemies picks them all at the contact, each at most once per swing. When a player can be hurt and AntiCheat is installed, `RegisterDamage` goes inside `deal`, right before `TakeDamage`: it is valid for 1 second only.
+
 ## Check
 
 - Log the health at the release and on every step after it: it stays the same until the flight time has passed, then drops once. Test each weapon, at the real step rate.
 - Kill an enemy with the shot: death and money come at the landing. Trash or merge the unit while its shot flies: the damage still lands, with the old value.
 - Let the target reach the base while the shot flies, and end the round with shots in the air: no other enemy is hurt and nothing lands afterwards.
 - Fire a volley at a crowd of one-shot enemies: one shot per enemy, none wasted.
+- Melee: the health is unchanged halfway through the swing and drops at the contact. Then repeat four times and expect no damage: the target steps out of reach, the attacker dies, the attacker is stunned, the weapon is put away, each during the swing.
 - Test on a target that **walks at its real speed**, at the longest range. An anchored dummy hides this bug: every burst lands on it.
 - Freeze the frame after the landing: the burst's centre is on the body. In code, the distance from the burst to the target's root at that moment is under 0.3 studs.
 - Repeat with a target that dies, and one that is removed, while the shot is in the air: the burst plays where it was last seen, never on another enemy.
