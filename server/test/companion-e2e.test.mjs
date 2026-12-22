@@ -1,6 +1,8 @@
 // The whole companion path, end to end: the real cloud app (memory store), the real
 // companion (runCompanion) holding a real broker, real server/server.mjs children, a fake
 // Studio plugin polling that broker over HTTP, and real MCP clients on the cloud's /mcp.
+// Blender the same way: the companion's real bridge, real blender/server.mjs children and
+// a fake add-on polling that bridge.
 //
 // Isolation: LOCALAPPDATA points at a temp folder before broker-client is imported, so the
 // companion and its children share one machine token file there. Free ports, an own pipe
@@ -13,13 +15,14 @@ import { createHash, randomUUID } from "node:crypto";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { freePort } from "./free-port.mjs";
 
 const SANDBOX = mkdtempSync(join(tmpdir(), "companion-e2e-"));
 const savedEnv = {};
-for (const name of ["LOCALAPPDATA", "ROBLOX_MCP_TOKEN", "CLAUDE_CODE_SESSION_ID", "CLAUDE_CONFIG_DIR", "ROBLOX_MCP_TARGET", "ROBLOX_MCP_SESSION_NAME", "ROBLOX_MCP_SESSION_KIND", "ROBLOX_MCP_ALLOW_TOKENLESS"]) {
+for (const name of ["LOCALAPPDATA", "ROBLOX_MCP_TOKEN", "CLAUDE_CODE_SESSION_ID", "CLAUDE_CONFIG_DIR", "ROBLOX_MCP_TARGET", "ROBLOX_MCP_SESSION_NAME", "ROBLOX_MCP_SESSION_KIND", "ROBLOX_MCP_ALLOW_TOKENLESS", "BLENDER_MCP_PORT", "BLENDER_MCP_TOKEN"]) {
   savedEnv[name] = process.env[name];
   delete process.env[name];
 }
@@ -34,6 +37,7 @@ const { randomSecret, sha256Hex } = await import("../cloud/crypto.mjs");
 const { createMemoryStore } = await import("../cloud/store-memory.mjs");
 const { openSettings } = await import("../../companion/settings.mjs");
 const { runCompanion } = await import("../../companion/main.mjs");
+const { shareBlenderBridge } = await import("../../blender/lib/bridge.mjs");
 
 after(() => {
   for (const [name, value] of Object.entries(savedEnv)) {
@@ -340,4 +344,124 @@ test("a panel Disconnect outlasts the cloud session's child: a reopened channel 
   assert.equal(existsSync(file), true, `no session file at ${file}`);
   await session.transport.terminateSession();
   await until(() => !existsSync(file), "the session file to go", 15_000);
+});
+
+/**
+ * Blender's add-on as the bridge sees it: polls /poll and answers one command at a time.
+ * `hold(cmd)` may return a promise the answer waits for.
+ */
+function fakeAddon(port, hold = () => {}) {
+  const received = [];
+  const open = new Set();
+  let stopped = false;
+  function request(method, path, body) {
+    return new Promise((resolve, reject) => {
+      const r = http.request({ host: "127.0.0.1", port, method, path, agent: false, headers: { "Content-Type": "application/json" } }, (res) => {
+        let data = "";
+        res.on("data", (c) => (data += c));
+        res.on("end", () => { open.delete(r); resolve(data ? JSON.parse(data) : null); });
+      });
+      open.add(r);
+      r.on("error", (e) => { open.delete(r); reject(e); });
+      if (body !== undefined) r.write(JSON.stringify(body));
+      r.end();
+    });
+  }
+  (async () => {
+    while (!stopped) {
+      let cmd;
+      try { cmd = await request("GET", "/poll"); } catch {
+        if (!stopped) await sleep(50);
+        continue;
+      }
+      if (!cmd?.id) continue;
+      received.push(cmd);
+      await hold(cmd);
+      try { await request("POST", `/result/${cmd.id}`, { ok: true, handled: cmd.type, name: cmd.payload.name, from: "fake add-on" }); } catch {}
+    }
+  })();
+  return {
+    received,
+    stop() {
+      stopped = true;
+      for (const r of open) r.destroy();
+    },
+  };
+}
+
+// blender/ has its own dependencies: skip in a checkout that hasn't installed them.
+const BLENDER_SDK = fileURLToPath(new URL("../../blender/node_modules/@modelcontextprotocol/sdk", import.meta.url));
+
+test("a cloud session drives Blender through the companion", { timeout: 60_000, skip: existsSync(BLENDER_SDK) ? false : "blender/ has no node_modules" }, async (t) => {
+  const stops = [];
+  t.after(async () => {
+    for (const stop of stops.reverse()) await stop().catch(() => {});
+  });
+
+  const cloud = await startCloud();
+  stops.push(() => cloud.close());
+  const device = await pairCompanion(cloud.store);
+  const settings = openSettings(join(SANDBOX, "companion-blender.json"));
+  settings.set({ server: cloud.base, token: device.token, device: "Home PC" });
+
+  const brokerPort = await freePort();
+  const bridgePort = await freePort();
+  const pipeName = newPipe();
+  const status = async () => JSON.parse(await askPipe(pipeName, "status"));
+  const logs = [];
+  const companion = await runCompanion({ settings, brokerPort, bridgePort, pipeName, log: (line) => logs.push(line) });
+  stops.push(() => companion.stop());
+  await until(() => logs.includes("state: connected"), "the companion's link");
+  await until(async () => (await status()).holdingBridge, "the companion to hold the Blender port");
+
+  let release;
+  const held = new Promise((r) => { release = r; });
+  const addon = fakeAddon(bridgePort, (cmd) => (cmd.payload.name === "FromCloud" ? held : undefined));
+  stops.push(async () => { release(); addon.stop(); });
+
+  // 1. blender_scene list reaches the fake add-on, with no local session.
+  const session = await connect(cloud, "Claude Blender");
+  stops.push(() => session.client.close());
+  const list = await session.call("blender_scene", { action: "list" });
+  assert.notEqual(list.isError, true, JSON.stringify(list));
+  assert.deepEqual(json(list), { ok: true, handled: "blender_scene", from: "fake add-on" });
+  assert.deepEqual(addon.received.map((cmd) => `${cmd.type} ${cmd.payload.action}`), ["blender_scene list"]);
+  const about = json(await session.call("blender_scene", { action: "status" }));
+  assert.equal(about.addonConnected, true);
+  assert.deepEqual(about.bridge, { role: "forwarder", holder: "companion" });
+
+  // 2. A local session on the same port shares the add-on: its command waits behind the
+  // cloud's, and each runs once.
+  const local = shareBlenderBridge({ port: bridgePort, machineToken: loadOrMintMachineToken(), log: () => {} });
+  stops.push(() => local.close());
+  await until(() => local.role === "forwarder", "the local server to forward");
+  const fromCloud = session.call("blender_scene", { action: "inspect", name: "FromCloud" });
+  fromCloud.catch(() => {}); // awaited below; a failure before that is reported there
+  const inspected = () => addon.received.filter((cmd) => cmd.payload.action === "inspect").map((cmd) => cmd.payload.name);
+  await until(() => inspected().length === 1, "the cloud's command at the add-on");
+  const fromLocal = local.submit("blender_scene", { action: "inspect", name: "FromLocal" });
+  await until(async () => (await local.status()).queued === 1, "the local command to wait its turn");
+  release();
+  const cloudAnswer = await fromCloud;
+  assert.notEqual(cloudAnswer.isError, true, JSON.stringify(cloudAnswer));
+  assert.equal(json(cloudAnswer).name, "FromCloud");
+  assert.deepEqual(await fromLocal, { ok: true, handled: "blender_scene", name: "FromLocal", from: "fake add-on" });
+
+  // 3. A file on the PC is refused before the add-on sees anything.
+  const count = addon.received.length;
+  const exported = await session.call("blender_export", { action: "export", names: ["Tree"], path: "C:/models/tree.glb" });
+  assert.equal(exported.isError, true, JSON.stringify(exported));
+  assert.equal(json(exported).code, "FILES_OFF");
+  // A later command is the next one the add-on gets: the export isn't on its way.
+  const later = await session.call("blender_scene", { action: "list" });
+  assert.notEqual(later.isError, true, JSON.stringify(later));
+  assert.deepEqual(addon.received.slice(count).map((cmd) => `${cmd.type} ${cmd.payload.action}`), ["blender_scene list"]);
+  assert.deepEqual(inspected(), ["FromCloud", "FromLocal"], "each command runs once, in order");
+
+  // 4. The cloud session ends: so does its Blender child.
+  assert.equal((await status()).sessions, 1);
+  await session.transport.terminateSession();
+  await until(async () => (await status()).sessions === 0, "the Blender child to end", 15_000);
+
+  assert.ok(!logs.some((line) => line.includes(device.token)), "the device token is in the log");
 });
