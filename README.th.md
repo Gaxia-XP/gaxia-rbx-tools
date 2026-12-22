@@ -1,6 +1,25 @@
-# Gaxia RBX Tools (v8.7.0)
+# Gaxia RBX Tools (v8.8.0)
 
 🇬🇧 [English README](README.md)
+
+### v8.8.0 — Gaxia Packages ชุดใหม่ (กล้องมุมบน, การแตะ, วางอาคาร, Jecs) และปุ่มกดในเทสต์ที่มองเห็นได้
+
+- **Gaxia Packages `1.0.0+e218eb1`** (#215):
+  - package ใหม่ `Pointer`: แตะ ลาก ซูม (ล้อเมาส์และ pinch) และ hover โดยไม่นับการกดที่ UI รับไปแล้ว
+  - `Gaxia.Camera` มีกล้องมุมคงที่ (`StartRig`/`StopRig`) เลื่อนและซูมจาก Pointer กำหนดขอบเขตและความกว้างที่มองเห็นได้
+  - `Placement` มีพื้นที่แบบตั้งชื่อ (หมุนและแบ่งโซนได้) `Move` ที่คง id เดิม และ `Ghost` ฝั่ง client พร้อม playbook ใหม่ `top-down-camera-and-building`
+  - package ใหม่ `Jecs`: ระบบ ECS (jecs v1.0.15)
+  - `Gaxia.Input` ทำงานบน Input Action System โดย API เดิมไม่เปลี่ยน
+- **`playtest input` แสดงบนจอเกม:** เห็นปุ่มที่กด วงเคอร์เซอร์ และจุดที่คลิก และเล็ง GUI ด้วยชื่อหรือ path (`gui`) พิมพ์ข้อความ (`type_text`) กับหมุนล้อเมาส์ (`scroll`) ได้ (#214)
+- **สคริปต์ยาวตั้งแต่ 200,000 ตัวอักษร:** `script write` และ `script sync` สร้างได้แล้ว เดิม Studio ปฏิเสธ (#216)
+- **สกิล animation:** ทำคลิป R6 เป็นโค้ดใน Blender แบบไม่เปิดหน้าต่าง แล้วได้ `.rbxmx` สำหรับโปรเจกต์ Rojo (#217)
+
+เกมที่ใช้ Gaxia ชุดเก่าควรรู้ก่อนเปลี่ยน:
+
+- `Input`: action ที่ผูกหลายปุ่มส่ง `"Begin"`/`"End"` คู่เดียว แทนหนึ่งคู่ต่อปุ่ม
+- `Placement`: `CanPlace`/`Place` ปฏิเสธของที่ไม่เคยผ่าน `DefineObject` (`"unknown object"`), เหตุผล `"no plot assigned"` เปลี่ยนเป็น `"no area"` และ `OnRemove` มี argument ที่สาม
+
+place ที่ติดตั้ง Gaxia ชุดเก่าจะแจ้ง `GAXIA_PRESENT`: ใช้ `script install_gaxia` กับ `force: true` เมื่อเจ้าของเกมยอม (ไฟล์ที่เคยแก้ในโฟลเดอร์ Gaxia จะหาย) เซิร์ฟเวอร์และ client ต้องใช้ Gaxia ชุดเดียวกัน จึงต้อง publish ทุก place ที่ teleport หากันพร้อมกัน หลังอัปเดตให้รัน `/gaxia-rbx-tools:setup` (หรือ `.\sync-plugin.ps1`) แล้ว reload plugin ใน Studio
 
 ### v8.7.0 — ตัวกลางบนคอม: สั่ง Studio จาก Claude บนเว็บได้โดยไม่ต้องเปิด Claude ที่เครื่อง
 
