@@ -1,6 +1,14 @@
-# Gaxia RBX Tools (v8.8.0)
+# Gaxia RBX Tools (v8.9.0)
 
 🇬🇧 [English README](README.md)
+
+### v8.9.0 — Gaxia Packages เอา `Maid`, `Janitor` และ `ComponentLegacy` ออก
+
+- **Gaxia Packages `1.0.0+b89ddb2`** (#218): เอา `Gaxia.Maid`, `Gaxia.Janitor` และ `Gaxia.ComponentLegacy` ที่เลิกใช้แล้วออก สกิล scripting แนะนำ `Trove` อย่างเดียว
+
+**เกมที่ใช้ 3 ตัวนี้จะพังเมื่อเปลี่ยนมาใช้ Gaxia ชุดนี้** ก่อนอัปเดตให้ค้นคำว่า `Maid`, `Janitor` และ `ComponentLegacy` ในโค้ดเกม แล้วเปลี่ยนการเก็บกวาดไปใช้ `Gaxia.Trove`
+
+place ที่ติดตั้ง Gaxia ชุดเก่าจะแจ้ง `GAXIA_PRESENT`: ใช้ `script install_gaxia` กับ `force: true` เมื่อเจ้าของเกมยอม (ไฟล์ที่เคยแก้ในโฟลเดอร์ Gaxia จะหาย) เซิร์ฟเวอร์และ client ต้องใช้ Gaxia ชุดเดียวกัน จึงต้อง publish ทุก place ที่ teleport หากันพร้อมกัน หลังอัปเดตให้รัน `/gaxia-rbx-tools:setup` (หรือ `.\sync-plugin.ps1`) แล้ว reload plugin ใน Studio
 
 ### v8.8.0 — Gaxia Packages ชุดใหม่ (กล้องมุมบน, การแตะ, วางอาคาร, Jecs) และปุ่มกดในเทสต์ที่มองเห็นได้
 
