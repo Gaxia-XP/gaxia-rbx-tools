@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { BLENDER_TOOLS, BLENDER_TOOL_NAMES, validateBlenderCall, blenderTimeoutMs } from "../../blender/tools.mjs";
-import { toContent } from "../../blender/lib/result.mjs";
+import { toContent, addonIgnored } from "../../blender/lib/result.mjs";
 
 test("the Blender server exposes 7 action-based tools", () => {
   assert.deepEqual([...BLENDER_TOOL_NAMES], [
@@ -50,6 +50,8 @@ test("validateBlenderCall names what's missing", () => {
     ["blender_model", { action: "boolean", name: "A", op: "union", cutters: [] }, /missing `cutters`/],
     ["blender_animation", { action: "keyframe", frame: 3 }, /`bones` or `objects`/],
     ["blender_python", {}, /missing `code`/],
+    ["blender_view", { action: "render", resolution: "big" }, /`resolution` must be a number/],
+    ["blender_view", { action: "render", views: ["front"], resolution: null }, /`resolution` must be a number/],
   ];
   for (const [tool, args, re] of bad) assert.match(validateBlenderCall(tool, args) || "", re, `${tool} ${args.action}`);
 });
@@ -70,4 +72,28 @@ test("image results become MCP image blocks", () => {
   const e = toContent({ error: "boom" });
   assert.equal(e.isError, true);
   assert.equal(e.content.length, 1);
+});
+
+test("several views become one JSON block and an image block each, in order", () => {
+  const images = ["front", "iso"].map((view, i) => ({ view, image_base64: "AAAA".repeat(i + 1), mime: i ? "image/jpeg" : "image/png" }));
+  const r = toContent({ ok: true, views: ["front", "iso"], resolution: 512, images });
+  assert.deepEqual(r.content.map((c) => c.type), ["text", "image", "image"]);
+  assert.deepEqual(JSON.parse(r.content[0].text), { ok: true, views: ["front", "iso"], resolution: 512 });
+  assert.deepEqual(r.content.slice(1), [
+    { type: "image", data: "AAAA", mimeType: "image/png" },
+    { type: "image", data: "AAAAAAAA", mimeType: "image/jpeg" },
+  ]);
+  assert.equal(r.isError, undefined);
+});
+
+test("an older add-on that ignores views or frame is noticed", () => {
+  const one = { ok: true, view: "iso", image_base64: "AAAA" };
+  const render = (args) => ({ action: "render", ...args });
+  assert.equal(addonIgnored("blender_view", render({ views: ["front"] }), one), true);
+  assert.equal(addonIgnored("blender_view", render({ frame: 0 }), one), true);
+  assert.equal(addonIgnored("blender_view", render({ view: "top" }), one), false);
+  assert.equal(addonIgnored("blender_view", render({ frame: 0 }), { ...one, frame: 0 }), false);
+  assert.equal(addonIgnored("blender_view", render({ views: ["front"], frame: 3 }), { ok: true, views: ["front"], frame: 3, images: [] }), false);
+  assert.equal(addonIgnored("blender_view", render({ views: ["front"] }), { error: "nothing to render" }), false);
+  assert.equal(addonIgnored("blender_animation", { action: "keyframe", frame: 3 }, { ok: true }), false);
 });

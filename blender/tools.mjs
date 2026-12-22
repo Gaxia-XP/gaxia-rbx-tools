@@ -155,22 +155,29 @@ const ANIMATION = {
   },
 };
 
+const VIEWS = ["front", "back", "left", "right", "top", "iso"];
+// The add-on has the same limits (view_render).
+const MAX_VIEWS_RESOLUTION = 1024;
+const MAX_FRAME = 1_048_574;
+
 const VIEW = {
   name: "blender_view",
   description:
     "Look at the work and bring in design references.\n" +
     "• screenshot: capture the 3D viewport (needs Blender's window) from `view` front | back | left | right | top | iso, framing `names` (default all). Returns an image.\n" +
-    "• render: render `names` (default all meshes) from `view` with a temporary camera (`ortho: true` for a flat silhouette to compare with a concept), `resolution` (default 768), Workbench engine (flat colors, fast). Without a window it renders with Cycles on the CPU instead: different light and shadows, so judge shape only, not color. `engine` in the result says which. Returns an image.\n" +
+    "• render: render `names` (default all meshes) from `view` with a temporary camera (`ortho: true` for a flat silhouette to compare with a concept), `resolution` (default 768), Workbench engine (flat colors, fast). Without a window it renders with Cycles on the CPU instead: different light and shadows, so judge shape only, not color. `engine` in the result says which. Returns an image. `views` instead of `view` renders 1 to 4 of them in one call, each its own image in that order, at `resolution` 512 by default and 1024 at most. `frame` poses the scene at that frame for the render and puts it back after.\n" +
     "• reference: load the image `image` (e.g. a concept from the design tool) as a see-through reference plane `name` facing `view` front (default) or left/right/top, `height` studs tall, `opacity` 0-1, at `location`. Model against it.\n" +
     "• dummy: show (true) or hide (false) a grey 5-stud R15 figure, facing -Y, to judge scale in renders. It stands 1 stud clear of the model's left edge, and moves there again for each render or screenshot. It is never exported, checked or changed by other actions. A Blender started without a window shows it.",
   inputSchema: {
     type: "object",
     properties: {
       action: action(["screenshot", "render", "reference", "dummy"]),
-      view: { type: "string", enum: ["front", "back", "left", "right", "top", "iso"], description: "Viewing direction (default iso; reference default front)." },
+      view: { type: "string", enum: VIEWS, description: "Viewing direction (default iso; reference default front)." },
+      views: { type: "array", items: { type: "string", enum: VIEWS }, description: "render: 1 to 4 viewing directions instead of `view`, one image each, e.g. [\"front\", \"right\", \"back\", \"iso\"]." },
+      frame: num("render: whole frame number to pose the scene at (default: the pose as it is now, keyed or not)."),
       names: strs("screenshot/render: objects to frame."),
       ortho: bool("render: orthographic camera."),
-      resolution: num("render: image width and height in pixels (default 768, max 2048)."),
+      resolution: num("render: image width and height in pixels (default 768, max 2048; with `views` default 512, max 1024)."),
       image: str("reference: absolute image path."),
       name: str("reference: name for the reference object."),
       height: num("reference: height in studs (default 5)."),
@@ -186,7 +193,7 @@ const EXPORT = {
   name: "blender_export",
   description:
     "Get models into Roblox.\n" +
-    "• check: Roblox-readiness report for `names`: triangles (limit 20,000 per mesh; aim far lower), unapplied rotation/scale, size in studs, origin placement, n-gons, missing UVs for textures, material count (each material becomes its own MeshPart), texture sizes (Roblox caps at 1024).\n" +
+    "• check: Roblox-readiness report for `names`: triangles (limit 20,000 per mesh; aim far lower), unapplied rotation/scale, size in studs, origin placement, n-gons, missing UVs for textures, material count (each material becomes its own MeshPart), texture sizes (Roblox's docs give 1024x1024 as the most for a mesh's texture map), textures with no pixels, UVs outside 0-1, and for skinned meshes more than 4 bones on a vertex, vertices with no weight and an uneven armature scale. `issues` must be fixed; `notes` are advice. Without `names`, a mesh hidden from view and render is listed with `hidden: true` and doesn't count for `ready`.\n" +
     "• export: write `names` to `path` (relative paths go to the workspace exports folder) as `format` glb (default; what asset import reads) | fbx (rigs and animations: `animation: true`) | obj. Modifiers are applied in the file. Refuses objects over `max_triangles` (default 20000). Then run the roblox asset tool's import with the returned path.",
   inputSchema: {
     type: "object",
@@ -237,6 +244,25 @@ const REQUIRED = {
   blender_export: { export: ["names", "path"] },
 };
 
+function renderProblem({ view, views, resolution, frame }) {
+  if (resolution !== undefined && !Number.isFinite(resolution)) {
+    return "blender_view render: `resolution` must be a number of pixels.";
+  }
+  if (views !== undefined) {
+    if (!Array.isArray(views) || views.length < 1 || views.length > 4 || !views.every((v) => VIEWS.includes(v))) {
+      return `blender_view render: \`views\` must be 1 to 4 of ${VIEWS.join(", ")}.`;
+    }
+    if (view !== undefined) return "blender_view render: give `view` or `views`, not both.";
+    if (resolution > MAX_VIEWS_RESOLUTION) {
+      return `blender_view render: with \`views\`, \`resolution\` is ${MAX_VIEWS_RESOLUTION} at most; render one \`view\` for a larger image.`;
+    }
+  }
+  if (frame !== undefined && !(Number.isInteger(frame) && Math.abs(frame) <= MAX_FRAME)) {
+    return `blender_view render: \`frame\` must be a whole number, -${MAX_FRAME} to ${MAX_FRAME}.`;
+  }
+  return null;
+}
+
 const present = (v) => v !== undefined && v !== null && !(typeof v === "string" && v.trim() === "") && !(Array.isArray(v) && v.length === 0);
 
 /** Returns an error message, or null when the call is complete enough to send. */
@@ -256,6 +282,7 @@ export function validateBlenderCall(tool, args = {}) {
   if (tool === "blender_scene" && args.action === "clear" && args.confirm !== true) {
     return "blender_scene clear: pass confirm: true (this deletes every object).";
   }
+  if (tool === "blender_view" && args.action === "render") return renderProblem(args);
   return null;
 }
 

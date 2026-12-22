@@ -293,6 +293,82 @@ for c in list(b.users_collection):
 hid.hide_render = True; render(); stands("nor one in a collection left out of renders", [-13, 0, 0])
 hid.hide_render = False; bpy.context.view_layer.update(); b.hide_viewport = True; render(); stands("one hidden only in the viewport counts", [-33.5, 0.25, 0])
 
+# what the model instances counts as well, as a render draws it
+layers = bpy.context.view_layer.layer_collection.children
+def collection(name, parent=None):
+    c = bpy.data.collections.new(name); (parent or bpy.context.scene.collection).children.link(c); return c
+def move(o, coll):
+    for c in list(o.users_collection): c.objects.unlink(o)
+    coll.objects.link(o)
+def instance(coll, at, into=None):
+    e = bpy.data.objects.new("Instancer", None); e.instance_type, e.instance_collection, e.location = "COLLECTION", coll, at
+    (into or bpy.context.scene.collection).objects.link(e); return e
+src = only("A", [2, 2, 2], [0, 0, 1]); parts = collection("Parts"); inner = collection("Inner", parts); move(src, inner)
+layers["Parts"].exclude = True
+render(); stands("the source's collection is out of the scene: nothing to stand beside", [-4, 0, 0])
+e = instance(parts, (-10, 4, 0)); r = render(); stands("a collection instance is a model", [-14, 4, 0])
+e.rotation_euler = (0, 0, 0.7853982); e.scale = (2, 2, 2); render(); stands("turned and scaled as the instance is", [-10 - 2 * 1.4142135 - 3, 4, 0])
+e.rotation_euler = (0, 0, 0); e.scale = (1, 1, 1)
+m2 = src.modifiers.new("Array", "ARRAY"); m2.count = 3; m2.relative_offset_displace = (-1, 0, 0)
+render(); stands("with the source's modifiers", [-18, 4, 0]); src.modifiers.remove(m2)
+for what, thing in [("source", src), ("source's collection", inner), ("instanced collection", parts), ("instancer", e)]:
+    thing.hide_render = True; render(); stands(f"{what} left out of renders: not counted", [-4, 0, 0]); thing.hide_render = False
+outer = collection("Outer"); move(e, outer); layers["Outer"].exclude = True
+far = instance(outer, (-20, 0, 0)); render(); stands("an instance in an instance", [-34, 4, 0])
+e.hide_render = True; render(); stands("whose inner one is left out of renders", [-4, 0, 0]); e.hide_render = False
+bpy.data.objects.remove(far); bpy.data.objects.remove(e)
+e = instance(dummy.users_collection[0], (-30, 0, 0)); render(); stands("an instance of the dummy isn't the model", [-4, 0, 0]); bpy.data.objects.remove(e)
+def scatter(host, node, source=None):
+    """`host` becomes one instance at x -10 of a 1-stud mesh cube, or of `source` as its node takes it."""
+    g = bpy.data.node_groups.new("Scatter", "GeometryNodeTree"); g.interface.new_socket("Geometry", in_out="OUTPUT", socket_type="NodeSocketGeometry")
+    line, on, of, out = (g.nodes.new(n) for n in ("GeometryNodeMeshLine", "GeometryNodeInstanceOnPoints", node, "NodeGroupOutput"))
+    line.inputs["Count"].default_value = 1; line.inputs["Start Location"].default_value = (-10, 0, 0)
+    if source: of.inputs[source.bl_rna.identifier].default_value = source; of.inputs["As Instance"].default_value = True
+    g.links.new(line.outputs[0], on.inputs["Points"]); g.links.new(of.outputs["Geometry" if source else "Mesh"], on.inputs["Instance"]); g.links.new(on.outputs[0], out.inputs[0])
+    host.modifiers.new("Scatter", "NODES").node_group = g
+host = cube("Host", [1, 1, 1], [0, 0, 0]); scatter(host, "GeometryNodeMeshCube")
+r = render(); stands("a mesh instanced by geometry nodes", [-13.5, 0, -0.5])
+host.modifiers.clear(); scatter(host, "GeometryNodeObjectInfo", src); src.location = (0, 0, 0)
+render(); stands("an object instanced by geometry nodes", [-14, 0, -1])
+src.hide_render = True; render(); stands("that source is drawn also when it is left out of renders itself", [-14, 0, -1]); src.hide_render = False
+host.hide_render = True; render(); stands("not when the host is", [-4, 0, 0])
+
+# a render without `names` frames and shades what is instanced, as it does the scene's own meshes
+def framing(**kw):
+    """The box the camera is pointed at, and whether textures are drawn."""
+    seen, box = [], m._frame_box
+    def spy(*a): seen.append(box(*a)); return seen[-1]
+    m._frame_box = spy
+    try: r = render(**kw)
+    finally: m._frame_box = box
+    return r, [round(c, 3) for v in seen[-1][:2] for c in v] if r.get("ok") else r.get("error")
+show(False); host.hide_render = False
+bpy.data.objects.remove(host); bpy.data.objects.remove(src)
+r, box = framing(); check("nothing at all: nothing to render", box == "nothing to render", box)
+src = only("A", [2, 2, 2], [0, 0, 1]); parts = collection("Parts2"); move(src, parts); layers["Parts2"].exclude = True
+e = instance(parts, (-10, 4, 0))
+r, box = framing(); check("an all-instances model is framed", box == [-11, 3, 0, -9, 5, 2], box)
+r, box = framing(view="iso"); check("from any side", box == [-11, 3, 0, -9, 5, 2], box)
+show(); r, box = framing(); check("with the dummy shown: both", box[0] < -15 and box[3:] == [-9, 5, 5], box)
+bpy.data.objects.remove(e); r, box = framing(); alone = [round(float(c), 3) for v in m._world_bounds([dummy]) for c in v]
+check("only the dummy: framed as before", box == alone, [box, alone]); show(False)
+host = cube("Host", [1, 1, 1], [0, 0, 0]); scatter(host, "GeometryNodeMeshCube")
+r, box = framing(); check("a geometry nodes instance is framed", box[0] == -10.5, box)
+r, box = framing(names=["Host"]); own = [round(float(c), 3) for v in m._world_bounds([host]) for c in v]
+check("names frame only what they say", box == own, [box, own])
+D("blender_material", {"action": "texture", "name": "A", "image": pngp}); bpy.data.objects.remove(host); e = instance(parts, (-10, 4, 0))
+check("an instance's texture counts", m._textured([]) is True); src.data.materials.clear(); check("and none is none", m._textured([]) is False)
+bpy.data.objects.remove(e)
+a = only("A", [2, 2, 2], [3, 0, 1]); a.rotation_euler = (0, 0, 0.5); cube("B", [1, 1, 1], [-4, 0, 0.5]); r, box = framing()
+own = [round(float(c), 3) for v in m._world_bounds(m._targets({})) for c in v]; check("an ordinary scene is framed as before", box == own, [box, own])
+show()
+
+# a layer collection's `exclude` is its own
+only("A", [2, 2, 2], [-6, 0, 1]); up = collection("Up"); down = collection("Down", up)
+move(cube("InUp", [2, 2, 2], [-40, 0, 1]), up); move(cube("InDown", [2, 2, 2], [-20, 0, 1]), down)
+layers["Up"].exclude = True; layers["Up"].children["Down"].exclude = False
+render(); stands("an excluded collection's child still counts, its own objects don't", [-24, 0, 0])
+
 a = only("A", [2, 2, 2], [0, 0, 1])
 a.rotation_euler = (0, 0, 0.7853982); render(); stands("a turned model: its real edge", [-1.4142135 - 3, 0, 0])
 a.rotation_euler = (0, 0, 0)
@@ -315,12 +391,313 @@ r = render(); stands("empty meshes and broken vertices are left out", [-9, 0, 0]
 bpy.data.objects.remove(a, do_unlink=True); bpy.data.objects.remove(bpy.data.objects["Bad"], do_unlink=True)
 stands("only an empty mesh: at x -4", [-4, 0, 0], show())
 
+# several views in one render, and a posed frame
+def pixels(b64, mime="image/png"):
+    path = os.path.join(TMP, "seen." + mime.split("/")[1]); open(path, "wb").write(base64.b64decode(b64))
+    img = bpy.data.images.load(path)
+    try: return tuple(img.size), m.np.array(img.pixels[:])
+    finally: bpy.data.images.remove(img)
+def settings():
+    s = bpy.context.scene; out = s.render.image_settings; shade = s.display.shading
+    return (s.frame_current, s.frame_subframe, s.camera, s.world, s.render.engine, s.render.resolution_x, s.render.resolution_y,
+            s.render.resolution_percentage, s.render.filepath, getattr(out, "media_type", None), out.file_format, out.color_mode,
+            out.color_depth, shade.light, shade.color_type, [k.camera for k in s.timeline_markers], s.cycles.device, s.cycles.samples, s.cycles.use_denoising)
+def everything():
+    data = (bpy.data.objects, bpy.data.cameras, bpy.data.lights, bpy.data.worlds, bpy.data.meshes, bpy.data.scenes)
+    return ([sorted(d.keys()) for d in data], sorted(i.name for i in bpy.data.images if i.name != "Render Result"),
+            [(o.name, [round(v, 4) for row in o.matrix_world for v in row], o.select_get()) for o in bpy.context.scene.objects],
+            bpy.context.view_layer.objects.active, settings())
+a = only("A", [2, 4, 6], [0, 0, 3])
+scene = bpy.context.scene; scene.render.engine = "CYCLES"; scene.cycles.samples = 77; scene.cycles.use_denoising = True; scene.world = bpy.data.worlds.new("Mine")
+if hasattr(scene.render.image_settings, "media_type"): scene.render.image_settings.media_type = "VIDEO"
+else: scene.render.image_settings.file_format = "FFMPEG"
+scene.render.filepath = "//mine"; scene.display.shading.light = "MATCAP"; scene.display.shading.color_type = "OBJECT"
+own = bpy.data.objects.new("OwnCam", bpy.data.cameras.new("OwnCam")); scene.collection.objects.link(own); scene.camera = own
+scene.frame_set(7); render(); before = everything()
+def views(*names, **kw): return D("blender_view", {"action": "render", "views": list(names), **kw})
+r = views("front", "right", "back", "iso", resolution=96); err = {k: v for k, v in r.items() if k != "images"}
+check("four views, in order", r.get("ok") and r["views"] == ["front", "right", "back", "iso"] == [i["view"] for i in r["images"]] and "view" not in r and "image_base64" not in r, err)
+seen = [pixels(i["image_base64"]) for i in r["images"]]
+check("each its own picture at the resolution", all(i["mime"] == "image/png" for i in r["images"]) and all(size == (96, 96) for size, _ in seen)
+      and all(abs(seen[i][1] - seen[j][1]).max() > 0.1 for i in range(4) for j in range(i)), [size for size, _ in seen])
+check("the views change nothing", everything() == before, [before, everything()])
+r = views("top"); check("one view; 512 by default", [i["view"] for i in r.get("images", [])] == ["top"] and r["resolution"] == 512 and pixels(r["images"][0]["image_base64"])[0] == (512, 512), r.get("error"))
+r = render(resolution=96); check("view alone keeps its shape", sorted(r) == ["engine", "image_base64", "mime", "ok", "ortho", "resolution", "view"], sorted(r))
+check("and the same picture", abs(pixels(r["image_base64"])[1] - seen[0][1]).max() < 0.05)
+for what, kw, text in [("no views", {"views": []}, "1 to 4"), ("five views", {"views": ["front"] * 5}, "1 to 4"), ("an unknown view", {"views": ["front", "bottom"]}, "front, back"),
+                       ("views as text", {"views": "front"}, "1 to 4"), ("view and views", {"views": ["front"], "view": "top"}, "not both"),
+                       ("too large", {"views": ["front"], "resolution": 1025}, "1024"), ("half a frame", {"frame": 1.5}, "whole number"), ("a frame of true", {"frame": True}, "whole number"),
+                       ("a frame out of range", {"frame": 10 ** 7}, "whole number")]:
+    r = D("blender_view", {"action": "render", **kw}); check(f"refused: {what}", text in r.get("error", "") and "Error:" not in r["error"], r)
+
+a.keyframe_insert("location", frame=1); a.keyframe_insert("rotation_euler", frame=1)
+a.location.x = -10; a.rotation_euler.y = 1.2; a.keyframe_insert("location", frame=20); a.keyframe_insert("rotation_euler", frame=20)
+a["pull"] = 0.0; a.keyframe_insert('["pull"]', frame=1); a["pull"] = 1.0; a.keyframe_insert('["pull"]', frame=20)
+marker = scene.timeline_markers.new("cut", frame=15); marker.camera = own
+scene.frame_set(1); scene.camera = None; show()
+a.location.x = 3; a["pull"] = 0.25; bpy.context.view_layer.update()  # moved by hand, not keyed
+before = everything()
+r = render(resolution=96, frame=1); rest = pixels(r["image_base64"])[1]; check("frame in the result", r.get("frame") == 1, r.get("error"))
+r = views("front", "iso", resolution=96, frame=20); posed = pixels(r["images"][0]["image_base64"])[1]
+check("a posed frame differs from the rest frame, also with a camera bound to the timeline", r.get("frame") == 20 and abs(posed - rest).max() > 0.1, r.get("error"))
+check("after it all is as it was: frame, camera, dummy, what isn't keyed yet", everything() == before and a["pull"] == 0.25, [before, everything()])
+place, stood = m._place_scale_ref, []
+m._place_scale_ref = lambda: (place(), stood.append(dummy.matrix_world.translation.x))
+views("front", resolution=64, frame=20); m._place_scale_ref = place
+check("the dummy stands beside the posed model", len(stood) == 1 and stood[0] < -14, stood)
+real, tries = m._read_png, []
+def broken(path):
+    tries.append(path)
+    if len(tries) == 2: raise OSError("no picture")
+    return real(path)
+m._read_png = broken; r = views("front", "back", "top", resolution=64, frame=20); m._read_png = real
+check("a failure half way puts it all back", "no picture" in r.get("error", "") and everything() == before, r)
+r = views("front", frame=20, names=["Nope"]); check("so does an unknown name", "object not found" in r.get("error", "") and everything() == before, r)
+
+# a pose with no key yet: a render without `frame` shows it, frames it and keeps it
+scene.timeline_markers.clear(); show(False)
+a = only("A", [2, 2, 2], [0, 0, 1])
+D("blender_animation", {"action": "armature", "name": "PoseRig", "bones": [{"name": "Root", "head": [0, 0, 0], "tail": [0, 0, 1]}]})
+rig = bpy.data.objects["PoseRig"]; bone = rig.pose.bones["Root"]
+limb = cube("Limb", [1, 1, 1], [0, 5, 0.5]); limb.modifiers.new("Rig", "ARMATURE").object = rig
+limb.vertex_groups.new(name="Root").add(range(8), 1.0, "REPLACE")
+for frame, x in ((1, 0), (20, 6)):
+    a.location.x = bone.location.x = x; a.keyframe_insert("location", frame=frame); bone.keyframe_insert("location", frame=frame)
+strip = cube("Strip", [1, 1, 1], [0, -5, 0.5])
+for frame, x in ((1, 0), (20, 6)): strip.location.x = x; strip.keyframe_insert("location", frame=frame)
+own = strip.animation_data.action; strip.animation_data.action = None; strip.animation_data.nla_tracks.new().strips.new("Own", 1, own)
+curves = [c for action in bpy.data.actions for c in m._action_fcurves(action)]
+next(c for c in curves if c.array_index == 1).mute = True
+scene.frame_set(1); a.location.x = 1.5; bone.location.x = -2.5; strip.location.x = 3.5; bpy.context.view_layer.update()
+where = lambda: [round(v, 4) for v in (a.location.x, bone.location.x, strip.location.x)]
+muted = lambda: [c.mute for c in curves]
+was, frames = muted(), []
+def spy(p, objs): lo, hi = box_of(p, objs); frames.append([round(c, 3) for c in (*lo, *hi)]); return lo, hi
+box_of, m._frame_box = m._frame_box, spy
+for what, kw in [("view", {"view": "front"}), ("views", {"views": ["front", "iso"]}), ("frame", {"view": "front", "frame": 1})]:
+    r = D("blender_view", {"action": "render", "resolution": 96, **kw}); bpy.context.view_layer.update()
+    check(f"{what}: what isn't keyed yet stays, object, bone and strip", r.get("ok") and where() == [1.5, -2.5, 3.5] and muted() == was, [where(), r.get("error")])
+    if what == "view": shot = pixels(r["image_base64"])[1]
+m._frame_box = box_of
+r = render(resolution=96, names=["Nope"]); bpy.context.view_layer.update(); check("also when the render fails", "error" in r and where() == [1.5, -2.5, 3.5] and muted() == was, where())
+still = {o: o.animation_data.action for o in (a, rig)}; track = strip.animation_data.nla_tracks[0]; track.mute = True
+for o in still: o.animation_data.action = None
+a.location.x = 1.5; bone.location.x = -2.5; strip.location.x = 3.5; bpy.context.view_layer.update()
+r = render(resolution=96); posed = pixels(r["image_base64"])[1]
+check("the picture is of that pose", abs(shot - posed).max() < 0.05, float(abs(shot - posed).max()))
+a.location.x = bone.location.x = strip.location.x = 0; bpy.context.view_layer.update(); r = render(resolution=96); check("not of the keyed one", abs(shot - pixels(r["image_base64"])[1]).max() > 0.1)
+for o, action in still.items(): o.animation_data.action = action
+scene.frame_set(1)
+
+# many instances of one mesh: quick, and as exact as few
+src = only("A", [2, 2, 2], [0, 0, 1]); parts = collection("Many"); move(src, parts); layers["Many"].exclude = True
+rng = m.random.Random(3); many = []
+for i in range(300):
+    e = instance(parts, [rng.uniform(-30, 30) for _ in range(3)]); e.rotation_euler = [rng.uniform(0, 6) for _ in range(3)]; e.scale = [rng.uniform(-2, 2) for _ in range(3)]; many.append(e)
+bpy.context.view_layer.update()
+corners = [e.matrix_world @ v.co for e in many for v in [type("V", (), {"co": src.matrix_basis @ v.co}) for v in src.data.vertices]]
+want = [f(c[i] for c in corners) for f in (min, max) for i in range(3)]
+lo, hi = m._model_bounds(); check("300 turned instances: the exact box", near([*lo, *hi], want, 1e-3), [list(lo), list(hi), want])
+for e in many: bpy.data.objects.remove(e)
+
+for bad in ["big", True, float("nan"), float("inf"), [512]]:
+    for kw in ({}, {"views": ["front"]}):
+        r = D("blender_view", {"action": "render", "resolution": bad, **kw}); check(f"resolution {bad} is refused", r.get("error") == "resolution must be a number of pixels", r)
+show()
+
+noise = bpy.data.images.new("Noise", 1024, 1024); noise.pixels.foreach_set(m.np.random.default_rng(1).random(1024 * 1024 * 4, dtype=m.np.float32))
+at = os.path.join(TMP, "noise.png"); noise.filepath_raw = at; noise.file_format = "PNG"; noise.save(); bpy.data.images.remove(noise)
+out, mime = m._reply_images([at] * 4); size = sum(map(len, out))
+check("four pictures of pure noise at 1024 still fit the bridge's 8 MB", len(out) == 4 and mime == "image/jpeg" and size < 7.5 * 1024 * 1024 and not [i for i in bpy.data.images if i.name.startswith("noise")], [size, mime])
+check("and are whole JPEGs", base64.b64decode(out[3])[:2] == b"\xff\xd8" and pixels(out[3], mime)[0] == (1024, 1024))
+out, mime = m._reply_images([at]); check("what fits stays PNG", mime == "image/png")
+limit, m.MAX_IMAGE_CHARS = m.MAX_IMAGE_CHARS, 1000
+try: m._reply_images([at]); said = ""
+except m.UserError as e: said = str(e)
+m.MAX_IMAGE_CHARS = limit; check("still too large as JPEG: said plainly", "too large to send" in said and "resolution" in said, said)
+own = bpy.data.objects["OwnCam"] if "OwnCam" in bpy.data.objects else None
+if own: bpy.data.objects.remove(own)
+scene.timeline_markers.clear(); bpy.context.scene.frame_set(1)
+
 a = only("A", [4, 4, 4], [0, 0, 2]); dummy.location = (0, 0, 0)  # as the first version left it in a file
 find, r3d = m._find_view3d, SimpleNamespace(view_location=None, view_distance=None, view_rotation=None)
 m._find_view3d = lambda: (None, SimpleNamespace(spaces=SimpleNamespace(active=SimpleNamespace(region_3d=r3d))), None)
 D("blender_view", {"action": "screenshot"})  # no viewport here: it stops after framing
 m._find_view3d = find
 stands("a screenshot places it too", [-5, 0, 0]); check("before the view is framed", near([r3d.view_location.x], [-2.5]), str(r3d.view_location))
+
+# what the check says of skins, UVs, textures and heavy meshes
+show(False)
+def report(name="S"):
+    r = D("blender_export", {"action": "check", "names": [name]})
+    assert "objects" in r, r
+    return r["objects"][0]
+def says(name, field, text, yes=True):
+    """`text` is in the report's issues or notes, and nowhere in the other one."""
+    r = report(); other = "notes" if field == "issues" else "issues"
+    found, wrong = ([t for t in r[f] or [] if text in t] for f in (field, other))
+    check(name, len(found) == int(yes) and not wrong and r["ready"] == (not r["issues"]), r)
+    return found[0] if found else ""
+def skinned(bones=5, weights=None):
+    """Cube S on armature Rig: each vertex weighted to the bones `weights` gives for its index."""
+    s = only("S", [2, 2, 2], [0, 0, 1])
+    for o in [o for o in bpy.data.objects if o.type == "ARMATURE"]: bpy.data.objects.remove(o)
+    D("blender_animation", {"action": "armature", "name": "Rig", "bones": [{"name": f"B{i}", "head": [0, 0, i], "tail": [0, 0, i + 1]} for i in range(bones)]})
+    rig = bpy.data.objects["Rig"]; s.modifiers.new("Rig", "ARMATURE").object = rig
+    for v in range(8):
+        for b in (weights or (lambda v: [0]))(v):
+            (s.vertex_groups.get(f"B{b}") or s.vertex_groups.new(name=f"B{b}")).add([v], 0.2, "REPLACE")
+    bpy.context.view_layer.update()
+    return s, rig
+
+s, rig = skinned(weights=lambda v: range(5) if v < 3 else range(4))
+found = says("five bones on a vertex", "issues", "more than 4 bones"); check("how many of them", found.startswith("3 vertices"), found)
+said = found[found.index("bpy.ops"):found.index("; a cloud")]; bpy.context.view_layer.objects.active = s; s.select_set(True)
+s.location.x = 1; s.keyframe_insert("location", frame=1); s.location.x = 3; bpy.context.view_layer.update()
+r = D("blender_python", {"code": said}); says("what it says to do fixes it", "issues", "more than 4 bones", False); check("a check keeps a pose with no key", s.location.x == 3, s.location.x)
+s.animation_data_clear(); s.vertex_groups["B4"].add([0, 1, 2], 0.2, "REPLACE"); s.vertex_groups["B0"].add([0, 1, 2], 0.2, "REPLACE"); says("back to five", "issues", "more than 4 bones")
+s.vertex_groups["B4"].add([0, 1, 2], 0.0, "REPLACE"); says("a zero weight isn't a bone", "issues", "more than 4 bones", False)
+s.vertex_groups.remove(s.vertex_groups["B4"]); s.vertex_groups.new(name="Mask").add(range(8), 1.0, "REPLACE"); says("nor is a group no bone is named after", "issues", "more than 4 bones", False)
+check("a clean skin is ready", report()["ready"] and not any("bone" in n for n in report()["notes"] or []), report())
+sub = s.modifiers.new("Sub", "SUBSURF"); s.modifiers.move(1, 0); s.vertex_groups.clear()
+for v in range(8): s.vertex_groups.new(name=f"B{v}").add([v, (v + 1) % 8], 0.5, "REPLACE")
+D("blender_scene", {"action": "delete", "names": ["Rig"]}); D("blender_animation", {"action": "armature", "name": "Rig", "bones": [{"name": f"B{i}", "head": [0, 0, i], "tail": [0, 0, i + 1]} for i in range(8)]})
+s.modifiers["Rig"].object = bpy.data.objects["Rig"]; bpy.context.view_layer.update()
+check("two bones on each vertex before the modifier", all(len(v.groups) == 2 for v in s.data.vertices))
+says("a modifier that blends weights counts, as in the file", "issues", "more than 4 bones")
+
+s, rig = skinned(weights=lambda v: [] if v < 2 else [0])
+found = says("vertices with no bone", "notes", "no bone weight"); check("how many have none", found.startswith("2 vertices"), found)
+skinned(); says("all weighted", "notes", "no bone weight", False)
+only("S", [2, 2, 2], [0, 0, 1]); says("a mesh with no rig needs no weights", "notes", "no bone weight", False)
+
+skinned(70, lambda v: range(v * 4, v * 4 + 4)); says("a rig of 70 with 32 of them used", "notes", "bones move this mesh", False)
+s, rig = skinned(70); s.data.materials.clear(); D("blender_model", {"action": "modifier", "name": "S", "type": "SUBSURF", "settings": {"levels": 2, "render_levels": 2}, "apply": True})
+s.vertex_groups.clear()
+for i in range(65): s.vertex_groups.new(name=f"B{i}").add([i], 1.0, "REPLACE")
+bpy.context.view_layer.update(); found = says("65 bones used", "notes", "bones move this mesh"); check("how many bones", found.startswith("65 bones"), found)
+s.vertex_groups.remove(s.vertex_groups["B64"]); says("64 used", "notes", "bones move this mesh", False)
+
+s, rig = skinned(); rig.scale = (1, 1, 2); bpy.context.view_layer.update(); found = says("an uneven armature", "issues", "uneven scale"); check("which one", "Rig" in found, found)
+D("blender_scene", {"action": "apply_transform", "names": ["Rig"]}); says("applied", "issues", "uneven scale", False)
+rig.scale = (2, 2, 2); bpy.context.view_layer.update(); says("an even one", "issues", "uneven scale", False)
+rig.scale = (-1, 1, 1); bpy.context.view_layer.update(); says("a mirrored one", "issues", "mirrored scale")
+
+def textured(image, linked=True):
+    s = only("S", [2, 2, 2], [0, 0, 1]); mat = bpy.data.materials.new("Tex"); s.data.materials.append(mat); bsdf = m._principled(mat)
+    node = mat.node_tree.nodes.new("ShaderNodeTexImage"); node.image = image
+    if linked: mat.node_tree.links.new(node.outputs["Color"], bsdf.inputs["Base Color"])
+    uv = m._uv_layer(s.data).uv; uv.foreach_set("vector", [0.0, 0.0, 1.0, 1.0] * (len(uv) // 2)); s.data.update(); bpy.context.view_layer.update()
+    return s
+def image(w, h, name="Pic"): return bpy.data.images.new(name, w, h)
+s = textured(image(64, 64)); says("UVs on the edges of 0-1", "notes", "outside 0-1", False)
+s.data.uv_layers[0].uv[0].vector = (1.5, 0); s.data.uv_layers[0].uv[1].vector = (0, -2); s.data.update(); bpy.context.view_layer.update()
+found = says("UVs outside", "notes", "outside 0-1"); check("how many UVs", found.startswith("2 UVs"), found)
+check("they don't make it unready", report()["ready"], report())
+s.data.materials.clear(); bpy.context.view_layer.update(); says("no texture: its UVs don't matter", "notes", "outside 0-1", False)
+for w, h, yes in [(64, 64, False), (1024, 1024, False), (64, 32, True), (100, 100, True), (1, 1, False)]:
+    textured(image(w, h)); says(f"a texture of {w}x{h}", "notes", "not a square power of two", yes)
+gone = os.path.join(TMP, "gone.png"); png(gone); img = bpy.data.images.load(gone); os.remove(gone)
+textured(img); says("a texture whose file is gone", "issues", "no pixels"); check("and not also a size of 0x0", not any("0x0" in n for n in report()["notes"] or []), report())
+textured(img, linked=False); says("one no shader uses", "issues", "no pixels", False)
+png(gone); textured(bpy.data.images.load(gone)); says("one on disk", "issues", "no pixels", False)
+img = bpy.data.images.load(png(os.path.join(TMP, "packed.png"))); img.pack(); os.remove(os.path.join(TMP, "packed.png")); textured(img); says("a packed one", "issues", "no pixels", False)
+textured(image(8, 8)); says("one made here", "issues", "no pixels", False)
+
+# only what reaches the file counts
+def gone_image():
+    png(gone); img = bpy.data.images.load(gone); os.remove(gone); return img
+lost = gone_image()
+def shader(build, output="Base Color"):
+    """Cube S whose material gets the lost image through what `build(tree, image node)` returns, a socket."""
+    s = textured(lost, linked=False); tree = s.data.materials[0].node_tree; node = next(n for n in tree.nodes if n.type == "TEX_IMAGE")
+    socket = build(tree, node)
+    if socket: tree.links.new(socket, m._principled(s.data.materials[0]).inputs[output])
+    bpy.context.view_layer.update(); return s, tree
+def mixed(tree, node): n = tree.nodes.new("ShaderNodeInvert"); tree.links.new(node.outputs["Color"], n.inputs["Color"]); return n.outputs["Color"]
+shader(mixed); says("an image behind another node", "issues", "no pixels")
+shader(lambda tree, node: mixed(tree, node) and None); says("connected, but to nothing that is output", "issues", "no pixels", False)
+def other_output(tree, node):
+    out = tree.nodes.new("ShaderNodeOutputMaterial"); out.is_active_output = False; e = tree.nodes.new("ShaderNodeEmission")
+    tree.links.new(node.outputs["Color"], e.inputs["Color"]); tree.links.new(e.outputs[0], out.inputs["Surface"])
+    next(n for n in tree.nodes if n.type == "OUTPUT_MATERIAL" and n != out).is_active_output = True
+shader(other_output); says("connected to an output that isn't the active one", "issues", "no pixels", False)
+def group(through):
+    g = bpy.data.node_groups.new("G", "ShaderNodeTree"); inp, out = g.nodes.new("NodeGroupInput"), g.nodes.new("NodeGroupOutput")
+    for name, way in (("Used", "INPUT"), ("Spare", "INPUT"), ("Color", "OUTPUT"), ("Other", "OUTPUT")): g.interface.new_socket(name, in_out=way, socket_type="NodeSocketColor")
+    if through: g.links.new(inp.outputs["Used"], out.inputs["Color"])
+    else: n = g.nodes.new("ShaderNodeTexImage"); n.image = lost; g.links.new(n.outputs["Color"], out.inputs["Color"])
+    return g
+def grouped(g, into=None, out="Color"):
+    def build(tree, node):
+        n = tree.nodes.new("ShaderNodeGroup"); n.node_tree = g
+        if into: tree.links.new(node.outputs["Color"], n.inputs[into])
+        return n.outputs[out]
+    return build
+shader(grouped(group(False))); says("an image inside a node group", "issues", "no pixels")
+shader(grouped(group(False), out="Other")); says("not when another output of the group is used", "issues", "no pixels", False)
+shader(grouped(group(True), "Used")); says("an image that goes through a group", "issues", "no pixels")
+shader(grouped(group(True), "Spare")); says("not into an input the group doesn't use", "issues", "no pixels", False)
+s, tree = shader(lambda tree, node: node.outputs["Color"]); s.data.materials.append(bpy.data.materials.new("Plain")); says("the slot faces use", "issues", "no pixels")
+for f in s.data.polygons: f.material_index = 1
+s.data.update_tag(); bpy.context.view_layer.update(); says("a slot no face uses", "issues", "no pixels", False)
+
+s = textured(lost); cube("Fine", [1, 1, 1], [5, 0, 0]); scene_check = lambda: D("blender_export", {"action": "check"})
+r = scene_check(); check("a visible bad mesh fails the scene", r["ready"] is False and all("hidden" not in o for o in r["objects"]), r)
+for what, view, rendered, counted in [("hidden in both", True, True, False), ("in the viewport only", True, False, True), ("in renders only", False, True, True)]:
+    s.hide_viewport, s.hide_render = view, rendered; bpy.context.view_layer.update(); r = scene_check(); bad = next(o for o in r["objects"] if o["name"] == "S")
+    check(f"hidden {what}", r["ready"] is not counted and bad["ready"] is False and bad.get("hidden") == (None if counted else True) and len(r["objects"]) == 2, r)
+s.hide_viewport = s.hide_render = True; bpy.context.view_layer.update(); r = D("blender_export", {"action": "check", "names": ["S", "Fine"]}); check("named, it is judged", r["ready"] is False and "hidden" not in r["objects"][0], r)
+fine = bpy.data.objects["Fine"]; fine.hide_viewport = fine.hide_render = True; bpy.context.view_layer.update(); r = scene_check(); check("with nothing visible at all, all are judged", r["ready"] is False, r)
+s.hide_viewport = s.hide_render = fine.hide_viewport = fine.hide_render = False
+parts = collection("Sources"); move(s, parts); layers["Sources"].exclude = True; bpy.context.view_layer.update()
+r = scene_check(); check("in an excluded collection", r["ready"] is True and next(o for o in r["objects"] if o["name"] == "S").get("hidden") is True, r)
+e = instance(parts, (9, 0, 0)); bpy.context.view_layer.update(); r = scene_check(); check("unless an instance shows it", r["ready"] is False and all("hidden" not in o for o in r["objects"]), r); bpy.data.objects.remove(e)
+
+s, rig = skinned(weights=lambda v: range(5)); s.vertex_groups["B4"].add(range(8), 0.0009, "REPLACE"); says("a weight under 0.001 isn't a bone", "issues", "more than 4 bones", False)
+s.vertex_groups["B4"].add(range(8), 0.002, "REPLACE"); found = says("one over it is", "issues", "more than 4 bones")
+check("it says what each format does, and who can fix it", all(t in found for t in ("glb export with animation: true keeps the 4 strongest", "fbx keeps them all", "a cloud session can't")), found)
+s.vertex_groups["B4"].add(range(8), 0.2, "REPLACE"); s.vertex_groups["B0"].add(range(8), 0.05, "REPLACE"); s.parent = rig
+r = D("blender_export", {"action": "export", "names": ["S"], "path": "four", "animation": True}); raw = open(r["path"], "rb").read()
+size = struct.unpack("<I", raw[12:16])[0]; gltf = json.loads(raw[20:20 + size]); at = gltf["meshes"][0]["primitives"][0]["attributes"]
+def values(name, form):
+    a = gltf["accessors"][at[name]]; v = gltf["bufferViews"][a["bufferView"]]; return struct.unpack_from(form, raw, 28 + size + v.get("byteOffset", 0) + a.get("byteOffset", 0))
+kept = {gltf["nodes"][gltf["skins"][0]["joints"][j]]["name"] for j in values("JOINTS_0", "<4B")}
+check("the glb does keep the 4 strongest", "JOINTS_1" not in at and kept == {"B1", "B2", "B3", "B4"} and near([sum(values("WEIGHTS_0", "<4f"))], [1]), [at, kept])
+r = D("blender_export", {"action": "export", "names": ["S"], "path": "five", "format": "fbx", "animation": True}); before = set(bpy.data.objects); bpy.ops.import_scene.fbx(filepath=r["path"])
+new = [o for o in bpy.data.objects if o not in before]; back = next(o for o in new if o.type == "MESH"); check("the fbx keeps all 5", all(len(v.groups) == 5 for v in back.data.vertices), [len(v.groups) for v in back.data.vertices])
+for o in new: bpy.data.objects.remove(o)
+
+s, rig = skinned(); pa = bpy.data.objects.new("Holder", None); scene.collection.objects.link(pa); rig.parent = pa; pa.scale = (1, 1, 2); bpy.context.view_layer.update()
+found = says("an armature uneven by its parent", "issues", "uneven scale"); check("the parent is named", "Holder" in found and "Rig" in found, found)
+D("blender_scene", {"action": "apply_transform", "names": ["Holder"]}); says("applying the parent's scale doesn't help", "issues", "uneven scale")
+D("blender_scene", {"action": "parent", "names": ["Rig"], "parent": ""}); D("blender_scene", {"action": "apply_transform", "names": ["Rig"]}); says("what it says to do does", "issues", "uneven scale", False)
+s, rig = skinned(); rig.scale = (-1, 1, 1); bpy.context.view_layer.update(); found = says("a negative scale is called mirrored", "issues", "mirrored scale"); check("as it is set", "-1.0, 1.0, 1.0" in found and "uneven" not in found, found)
+D("blender_scene", {"action": "apply_transform", "names": ["Rig"]}); says("and applied it is gone", "issues", "mirrored scale", False)
+
+s, rig = skinned(); s.parent = rig; says("skinned", "notes", "skinned to an armature")
+s.modifiers.clear(); s.parent_type = "BONE"; s.parent_bone = "B0"; bpy.context.view_layer.update()
+says("a part on a bone isn't", "notes", "skinned to an armature", False); found = says("it is rigid", "notes", "one rigid piece"); check("on which bone", "B0" in found and "Rig" in found, found)
+s.parent_type = "OBJECT"; bpy.context.view_layer.update(); says("a part only parented to the armature", "notes", "no bone moves it"); says("isn't skinned either", "notes", "skinned to an armature", False)
+
+s = textured(image(64, 64)); s.data.uv_layers[0].uv[0].vector = (1.5, 0); s.data.update(); bpy.context.view_layer.update(); found = says("the UV note", "notes", "outside 0-1"); check("says what Roblox asks", "Roblox's docs ask for UVs within 0-1" in found, found)
+textured(image(2048, 2048)); found = says("a texture of 2048", "notes", "2048x2048"); check("says what the docs say", "1024x1024" in found and "4096x4096" in found and "downsizes" not in found, found)
+
+def grid(n, split):
+    """n x n quads, flat (4 vertices each once split) or smooth (shared)."""
+    s = only("S", [2, 2, 2], [0, 0, 1]); bm = m.bmesh.new(); m.bmesh.ops.create_grid(bm, x_segments=n, y_segments=n, size=5)
+    for v in bm.verts: v.co.z = m.math.sin(v.co.x * 3) + m.math.cos(v.co.y * 2)
+    for f in bm.faces: f.smooth = not split
+    bm.to_mesh(s.data); bm.free(); s.data.update(); bpy.context.view_layer.update()
+    return s
+s = grid(130, True); found = says("flat faces split past 60,000", "notes", "60,000"); check("counted once split", 60000 < int((found or "0").split()[0]) <= 67600, found)
+s = grid(130, False); says("the same mesh smooth: 17,161", "notes", "60,000", False)
+uv = m._uv_layer(s.data).uv; uv.foreach_set("vector", m.np.random.default_rng(1).random(len(uv) * 2)); s.data.update(); bpy.context.view_layer.update()
+says("until its UVs split it", "notes", "60,000")
+check("the triangle issue keeps its text", any(i.startswith("33800 triangles: over Roblox's 20000 limit") for i in report()["issues"]), report())
+r = D("blender_export", {"action": "export", "names": ["S"], "path": "heavy", "max_triangles": 40000}); check("export refuses none of this", r.get("ok"), r)
+s, rig = skinned(weights=lambda v: range(5)); rig.scale = (1, 1, 2); r = D("blender_export", {"action": "export", "names": ["S"], "path": "skin", "format": "fbx"}); check("nor a bad skin", r.get("ok"), r)
+show()
 
 # -- undo: one step is one command --------------------------------------------------
 bpy.ops.wm.read_factory_settings(use_empty=True)  # a new history, not started yet
@@ -371,6 +748,20 @@ check("a script that cleared the handlers is no failure", r.get("ok") is True, r
 undo(); check("and is one step", near([bpy.data.objects["A"].location.x], [0]) and objs() == "AB", objs())
 r = D("blender_python", {"code": "bpy.app.handlers.depsgraph_update_post.clear()\nbpy.data.objects['A'].location.x = 5\nraise ValueError('late')"})
 undo(); check("also when it fails after", "late" in r["error"] and near([bpy.data.objects["A"].location.x], [0]) and objs() == "AB", [r, objs()])
+# a render mutes keys and puts values back, a check tags meshes: neither is a change, for a step or for a failure
+def blocks(): return {(kind, item.name) for kind in ("objects", "meshes", "cameras", "lights", "worlds", "collections", "images", "materials", "actions")
+                      for item in getattr(bpy.data, kind) if item.name != "Render Result"}
+D("blender_scene", {"action": "rename", "name": "B", "new_name": "Turn"})
+for frame in (1, 9): D("blender_animation", {"action": "keyframe", "frame": frame, "objects": {"Turn": {"location": [frame - 1, 0, 0]}}})
+D("blender_python", {"code": "bpy.data.objects['Turn'].location.x = 3"})  # a pose without a key
+before = blocks()
+for what, call in [("a render", {"action": "render", "resolution": 64}), ("two views at a frame", {"action": "render", "views": ["front", "top"], "frame": 5, "resolution": 64}),
+                   ("a refused render", {"action": "render", "views": ["nope"]}), ("a check", None)]:
+    r = D("blender_view", call) if call else D("blender_export", {"action": "check"})
+    check(f"{what} leaves no data behind and keeps the pose", ("error" in r) == ("refused" in what) and blocks() == before and near([bpy.data.objects["Turn"].location.x], [3]), [r.get("error"), blocks() ^ before])
+    D("blender_scene", {"action": "delete", "names": ["Nope"]})
+    check(f"{what} isn't taken for a change of the command after it", m.left_halfway is False)
+r = undo(steps=4); check("and adds no step: four undos, four commands", any(k == "actions" for k, _ in before) and r["undone"] == 4 and objs() == "AB", [r, objs()])
 with m._ctx([bpy.data.objects["A"]]): bpy.ops.object.mode_set(mode="EDIT")
 r = box("Edit"); r2 = undo(); check("edit mode doesn't raise", r.get("ok") and "error" not in r2, [r, r2])
 bpy.ops.wm.read_factory_settings(use_empty=True)

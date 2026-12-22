@@ -349,7 +349,7 @@ test("a panel Disconnect outlasts the cloud session's child: a reopened channel 
 
 /**
  * Blender's add-on as the bridge sees it: polls /poll and answers one command at a time.
- * `hold(cmd)` may return a promise the answer waits for.
+ * `hold(cmd)` may return a promise the answer waits for, and the answer itself.
  */
 function fakeAddon(port, hold = () => {}) {
   const received = [];
@@ -377,8 +377,8 @@ function fakeAddon(port, hold = () => {}) {
       }
       if (!cmd?.id) continue;
       received.push(cmd);
-      await hold(cmd);
-      try { await request("POST", `/result/${cmd.id}`, { ok: true, handled: cmd.type, name: cmd.payload.name, from: "fake add-on" }); } catch {}
+      const answer = await hold(cmd);
+      try { await request("POST", `/result/${cmd.id}`, answer ?? { ok: true, handled: cmd.type, name: cmd.payload.name, from: "fake add-on" }); } catch {}
     }
   })();
   return {
@@ -417,7 +417,14 @@ test("a cloud session drives Blender through the companion", { timeout: 60_000, 
 
   let release;
   const held = new Promise((r) => { release = r; });
-  const addon = fakeAddon(bridgePort, (cmd) => (cmd.payload.name === "FromCloud" ? held : undefined));
+  // As large as the add-on lets one reply be (its MAX_IMAGE_CHARS), and an older add-on's.
+  const VIEWS = ["front", "right", "back", "iso"];
+  const picture = (view, i) => ({ view, image_base64: "ABCD"[i].repeat((7 * 1024 * 1024) / 4), mime: "image/png" });
+  const rendered = ({ views, names }) => (names
+    ? { ok: true, view: "iso", resolution: 768, image_base64: "AAAA", mime: "image/png" }
+    : { ok: true, views, resolution: 1024, images: views.map(picture) });
+  const addon = fakeAddon(bridgePort, (cmd) => (
+    cmd.payload.action === "render" ? rendered(cmd.payload) : cmd.payload.name === "FromCloud" ? held : undefined));
   stops.push(async () => { release(); addon.stop(); });
 
   // 1. blender_scene list reaches the fake add-on, with no local session.
@@ -459,7 +466,18 @@ test("a cloud session drives Blender through the companion", { timeout: 60_000, 
   assert.deepEqual(addon.received.slice(count).map((cmd) => `${cmd.type} ${cmd.payload.action}`), ["blender_scene list"]);
   assert.deepEqual(inspected(), ["FromCloud", "FromLocal"], "each command runs once, in order");
 
-  // 4. The cloud session ends: so does its Blender child.
+  // 4. Four views at the size limit come through whole, in order.
+  const four = await session.call("blender_view", { action: "render", views: VIEWS, resolution: 1024 });
+  assert.notEqual(four.isError, true, JSON.stringify(four).slice(0, 500));
+  assert.deepEqual(json(four), { ok: true, views: VIEWS, resolution: 1024 });
+  assert.deepEqual(four.content.slice(1).map((c) => [c.type, c.data.length, c.data[0], c.mimeType]),
+    VIEWS.map((view, i) => ["image", picture(view, i).image_base64.length, "ABCD"[i], "image/png"]));
+  // An add-on that doesn't know `views` answers one image: the result says it is older.
+  const old = await session.call("blender_view", { action: "render", views: VIEWS, names: ["Tree"] });
+  assert.deepEqual(old.content.map((c) => c.type), ["text", "image"]);
+  assert.match(json(old).hint, /Blender add-on is older/);
+
+  // 5. The cloud session ends: so does its Blender child.
   assert.equal((await status()).sessions, 1);
   await session.transport.terminateSession();
   await until(async () => (await status()).sessions === 0, "the Blender child to end", 15_000);

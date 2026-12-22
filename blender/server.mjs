@@ -16,12 +16,12 @@ import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprot
 import { loadOrMintMachineToken } from "../server/lib/broker-client.mjs";
 import { versionHint } from "../server/lib/version.mjs";
 import { BLENDER_TOOLS, validateBlenderCall, blenderTimeoutMs } from "./tools.mjs";
-import { toContent } from "./lib/result.mjs";
+import { toContent, addonIgnored } from "./lib/result.mjs";
 import { shareBlenderBridge, bridgeMessage } from "./lib/bridge.mjs";
 import { createHeadless, headlessFromEnv } from "./lib/headless.mjs";
 
 const SERVER_VERSION = "8.7.0";
-// An add-on that doesn't know a command predates it.
+// An add-on that doesn't know a command or an option predates it.
 const ADDON_OUTDATED_HINT = versionHint("addon", undefined, SERVER_VERSION);
 
 const HTTP_PORT = (() => {
@@ -77,7 +77,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
       return { content: [{ type: "text", text: JSON.stringify(await status()) }] };
     }
     let result = await submit(name, args, blenderTimeoutMs(name, args.action));
-    if (result && typeof result.error === "string" && /^unknown command/.test(result.error)) {
+    if ((typeof result?.error === "string" && /^unknown command/.test(result.error)) || addonIgnored(name, args, result)) {
       result = { ...result, hint: ADDON_OUTDATED_HINT };
     }
     return toContent(result);
