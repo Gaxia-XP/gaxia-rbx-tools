@@ -47,6 +47,7 @@ Code is done when it runs where it should, trusts nothing from the client, follo
 ## 2. Architecture
 
 - **The server decides.** Currency, damage, inventory, cooldowns, and win conditions live on the server. The client sends *intent* ("I pressed attack"), never results ("I dealt 50 damage").
+- **A shot deals its damage when it lands.** Anything that flies (arrow, bullet, spell, potion) hurts, slows or burns its target when it reaches it, never when it is fired. The server records the shot and applies it after the flight time the client draws: `audio-vfx/references/projectile-hits.md` part 1.
 - **Contracts first.** RemoteEvent names, argument lists, tags, and attributes come from the plan's Contracts; create the Events folder and remotes before the code that uses them (`instance create`).
 - **Tags and attributes over hard-coded paths.** Builders tag gameplay objects (`Coin`, `KillBrick`); code does `CollectionService:GetTagged("Coin")` plus `GetInstanceAddedSignal` for ones that appear later. Tunables live in attributes (`part:GetAttribute("Damage")`).
 - **One bootstrap per side.** A single server Script requires the service modules and calls `init()`; a single client LocalScript does the same for controllers. No logic spread over dozens of tiny scripts.
