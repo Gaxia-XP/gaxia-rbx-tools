@@ -31,7 +31,7 @@ const MAX_TEXT_CHARS = 300;
 const LISTED = [...allowedTools(TOOLS, "roblox"), ...allowedTools(BLENDER_TOOLS, "blender"), ...allowedTools(SHELL_TOOLS, "shell")];
 const SHELL_SINCE = "8.13.0"; // an older companion ignores a shell channel, and the caller would wait a minute
 
-const CHECK = { blender: "Blender (blender_scene list)", shell: "shell output without an id, which lists the commands," };
+const CHECK = { blender: "Blender (blender_scene list)", shell: "shell output without an id, which lists the commands since a given time, and for one from before it what the command changed," };
 const ERROR_TEXT = {
   COMPANION_OFFLINE: (device) => `The companion on ${device} isn't running or has no internet. Turn the PC on and sign in to Windows; it starts by itself.`,
   NOT_DELIVERED: () => "The command didn't reach the PC. Nothing ran; try again.",

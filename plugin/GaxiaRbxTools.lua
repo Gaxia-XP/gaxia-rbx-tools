@@ -34399,11 +34399,13 @@ local function companionRow(reply: any?, direct: boolean): { hue: string, detail
     -- the default is buildCloudPairing's OUR_SERVER, repeated so this stays self-contained (tested on its own)
     local server = if state and type(reply.server) == "string" then reply.server else "https://rbx.gaxia-studio.com"
     local host = string.match(server, "^%a[%w+.-]*://([^/?#]+)") or string.match(server, "^([^/?#]+)") or server
+    local message = if state and type(reply.message) == "string" and reply.message ~= "" then reply.message else nil
     if state == "unpaired" then
-        local message = if type(reply.message) == "string" and reply.message ~= "" then reply.message else "Not connected"
-        return { hue = "dim", detail = message, action = "Connect", form = false }
+        return { hue = "dim", detail = message or "Not connected", action = "Connect", form = false }
     elseif state == "pairing" then
         return { hue = "amber", detail = "Waiting for you to enter the code", action = "Cancel", form = true }
+    elseif message and state ~= "revoked" then -- a Disconnect that failed
+        return { hue = "amber", detail = message, action = "Disconnect", form = false }
     elseif state == "connecting" then
         return { hue = "amber", detail = "Connecting", action = "Disconnect", form = false }
     elseif state == "offline" then

@@ -81,7 +81,7 @@ This holds for each PC that turns it on. `allow-shell` shows a short form of thi
    commands with the programs they started, deletes the kept output, and refuses new ones. `deny-shell` works
    also when the companion isn't running. A revoke needs a connected PC and an honest cloud server, so commands also
    end when the companion has had no contact with the cloud for 2 minutes, time asleep included. When the setting
-   can't be saved, access is off all the same until the companion restarts, and the person is told. Not ended: a
+   can't be saved, access is off all the same until the companion restarts, saving is tried again, and the person is told. Not ended: a
    program that got administrator rights, one started through Windows itself (a scheduled task, a service), and work
    handed to a program that already ran (Docker, a browser, Studio) or to another machine.
 6. **Limits.**
@@ -103,7 +103,7 @@ One tool, `shell`, for cloud sessions only:
   and the output so far when it is still running after 45 s.
 - `output`: `id`, and `from`, a position that every answer gives. The output from there on (without `from`, all that is
   kept), the next position, whether it still runs, and the exit code. Reading takes nothing away, so a lost answer can be
-  read again. Without an `id`: the commands running now and the last ones that ended, newest first.
+  read again. Without an `id`: the commands running now and the last ones that ended, newest first, with the time since when the list is complete.
 - `stop`: `id`. Ends it with the programs it started.
 
 **A command doesn't end with its chat.** It runs to its end or its time limit, and any cloud session of the account can

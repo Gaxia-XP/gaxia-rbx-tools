@@ -37,6 +37,7 @@ const MAX_PIPE_LINE = 64;
 const SOCKET_END_MS = 1_000; // a pipe client that doesn't close is cut
 const TAKEOVER_LOCK_STALE_MS = 10_000; // a takeover lock this old was left by a crash
 const REVOKED = "This PC was disconnected on the web. Pair it again from the Cloud row.";
+const UNPAIR_FAILED = "Still connected: this PC couldn't change its settings file. Press Disconnect again. Shell access is off.";
 const BROKER_LINES = {
   ok: "broker: reporting",
   older: "broker: an older local server holds the port, without the companion's mailbox",
@@ -241,6 +242,7 @@ export async function runCompanion({ settings, brokerPort, bridgePort, addonToke
   let link = null;
   let linkState = null;
   let revoked = false;
+  let unpairFailed = false; // Disconnect was pressed, but the token is still saved
   let loggedState = null;
   let brokerState = null;
   let settingsError = null;
@@ -269,7 +271,7 @@ export async function runCompanion({ settings, brokerPort, bridgePort, addonToke
     const p = pairing.report();
     if (p.state === "pairing") return p;
     const { server, device } = saved();
-    if (link) return { state: linkState, server, device };
+    if (link) return { state: linkState, server, device, ...(unpairFailed && { message: UNPAIR_FAILED }) };
     if (settingsError) return { state: "unpaired", message: settingsError };
     if (revoked) return { state: "revoked", server, message: REVOKED };
     return { ...p, server };
@@ -286,6 +288,7 @@ export async function runCompanion({ settings, brokerPort, bridgePort, addonToke
   function startLink() {
     link?.stop();
     link = null;
+    unpairFailed = false;
     shell.endAll("off", { forget: true }); // they belong to the pairing before
     revoked = false;
     const { server, token } = saved();
@@ -318,8 +321,10 @@ export async function runCompanion({ settings, brokerPort, bridgePort, addonToke
       told = pairing.unpair();
     } catch (e) { // nothing changed: the token is saved, and its link runs on
       log(`unpair failed: ${e.message}`);
+      unpairFailed = true;
       return;
     }
+    unpairFailed = false;
     const old = link;
     link = null; // before the cloud revokes it: its "revoked" is no news
     revoked = false;

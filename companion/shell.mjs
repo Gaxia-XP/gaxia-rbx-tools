@@ -21,6 +21,7 @@ const HOST = fileURLToPath(new URL("./shell-host.ps1", import.meta.url));
 const FIRST_LINE_MAX = 2_000;
 const PIPES_WAIT_MS = 2_000; // a program outside the job may hold them open
 const TICK_MS = 1_000;
+const SAVE_AGAIN_MS = 10_000;
 const LIST_TEXT = 200; // of a command and of its folder, in the list of commands
 const CWD_MAX = 1_000;
 const LOG_HALF_BYTES = 5 * 1024 * 1024; // of the log and of the older half beside it
@@ -96,6 +97,8 @@ export function createShell({ settings, log, offHint = "", start = startHost, no
   const clock = steadyClock(now);
   let closed = false;
   let blocked = false; // turned off in this run, also when that can't be saved
+  let savedAt = 0; // the last try to save that
+  let listSince = now(); // nothing older is in `commands`, whether or not it ran
 
   function saved() {
     try { return settings.get(); } catch { return {}; } // unreadable: off
@@ -108,6 +111,10 @@ export function createShell({ settings, log, offHint = "", start = startHost, no
   // The clock tells, not a timer: time asleep counts.
   function tick() {
     const at = clock();
+    if (blocked && at - savedAt > SAVE_AGAIN_MS) {
+      savedAt = at;
+      if (saved().shell !== undefined) try { settings.set({ shell: undefined }); } catch {} // tried again
+    }
     for (const c of commands.values()) {
       if (c.running && at >= c.until) end(c, "time");
       else if (!c.running && at - c.endedAt > keepMs) commands.delete(c.id);
@@ -140,10 +147,14 @@ export function createShell({ settings, log, offHint = "", start = startHost, no
 
   function keep(c, text) {
     c.text += text;
-    if (c.text.length > keptChars) {
-      c.start += c.text.length - keptChars;
-      c.text = c.text.slice(-keptChars);
-    }
+    if (c.text.length > 2 * keptChars) trim(c); // not for each chunk: it copies all that is kept
+  }
+
+  function trim(c) {
+    const extra = c.text.length - keptChars;
+    if (extra <= 0) return;
+    c.start += extra;
+    c.text = c.text.slice(extra);
   }
 
   const secondsOf = (c) => Math.round((clock() - c.began) / 100) / 10;
@@ -163,7 +174,8 @@ export function createShell({ settings, log, offHint = "", start = startHost, no
     const finish = (code) => {
       if (!c.running) return;
       if (hello !== null && !c.endedBy) c.failed ??= "PowerShell ended before it could run the command";
-      for (const flush of flushes) keep(c, flush());
+      for (const flush of flushes) flush();
+      trim(c);
       Object.assign(c, { running: false, exitCode: c.endedBy || c.failed ? null : code, endedAt: clock(), seconds: secondsOf(c) });
       ending.delete(c);
       prune();
@@ -175,6 +187,9 @@ export function createShell({ settings, log, offHint = "", start = startHost, no
     const reader = (stream, first) => {
       const decoder = new StringDecoder("utf8");
       stream.on("data", (chunk) => {
+        // One chunk a turn: a program that writes without end must not keep `stop` and the limits waiting.
+        stream.pause();
+        setImmediate(() => stream.resume());
         let text = decoder.write(chunk);
         if (first && hello !== null) {
           hello += text;
@@ -191,7 +206,10 @@ export function createShell({ settings, log, offHint = "", start = startHost, no
         keep(c, text);
       });
       stream.on("error", () => {});
-      flushes.push(() => decoder.end());
+      flushes.push(() => {
+        keep(c, decoder.end());
+        stream.destroy(); // a program outside the job may still write to it
+      });
     };
     try { c.child = start({ cwd }); } catch (e) {
       c.child = null;
@@ -274,7 +292,7 @@ export function createShell({ settings, log, offHint = "", start = startHost, no
         if (room < 0) break;
         listed.push(row);
       }
-      return { commands: listed, ...(listed.length < all.length && { older_not_listed: all.length - listed.length }) };
+      return { since: new Date(listSince).toISOString(), commands: listed, ...(listed.length < all.length && { older_not_listed: all.length - listed.length }) };
     }
     if (!Number.isSafeInteger(from) || from < 0) throw new Refusal("BAD_ARGUMENT", "`from` is a position that an earlier answer gave as `next`.");
     return report(find(id), from);
@@ -326,6 +344,7 @@ export function createShell({ settings, log, offHint = "", start = startHost, no
     if (forget) {
       for (const c of live) ending.add(c);
       commands.clear();
+      listSince = now();
     }
     return Promise.all(live.map((c) => c.done));
   }

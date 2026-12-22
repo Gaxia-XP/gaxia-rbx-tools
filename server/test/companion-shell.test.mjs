@@ -143,7 +143,9 @@ test("runs a command: text both ways, folder, exit code, both streams, the log",
   assert.equal(thai.next, thai.output.length);
   for (const [command, code] of [["exit 3", 3], ["cmd /c exit 5", 5], ["throw 'no'", 1], ["Get-Item nope-nope", 1], ["cmd /c exit 5; 'fine'", 0], ["return", 0], ["if (", 1],
     ["cmd /c 'echo p 1>&2' 2>&1", 0], ["cmd /c 'echo p 1>&2' 2>$null", 0], ["cmd /c 'echo p 1>&2' 2>&1 | Select-Object -Last 5", 0], ["cmd /c 'echo p 1>&2 & exit 4' 2>&1", 4],
-    ["cmd /c 'echo p 1>&2' 2>&1; Get-Item nope-nope", 1], ["'x' # a comment", 0]]) {
+    ["cmd /c 'echo p 1>&2' 2>&1; Get-Item nope-nope", 1],
+    ["param([Parameter(Mandatory)]$z) 'ran'", 1], ["param([int]$x = 'abc') 'ran'", 1], ["param($x = 5) $x", 0],
+    ["cmd /c dir /s C:\\Windows\\System32\\drivers | Select-Object -First 3", 0], ["cmd /c exit -1", 4294967295], ["'x' # a comment", 0]]) {
     assert.equal((await run(command)).exit_code, code, command);
   }
   assert.match((await run("[Console]::Error.WriteLine('bad'); 'good'")).output, /bad[^]*good|good[^]*bad/);
@@ -512,4 +514,44 @@ test("after a poll without an answer the link asks for one at once, which counts
   answers[2].ok();
   await until(() => answers.length === 4, "the fourth poll");
   assert.deepEqual(bodies.map((b) => b.back), [undefined, undefined, true, undefined]);
+});
+
+test("a program that floods its output doesn't hold up the off switch or the time limit", onWindows, async (t) => {
+  const { run, dir, shell, output } = setup(t, { limits: { waitMs: 100 } });
+  writeFileSync(join(dir, "flood.mjs"), "import { writeSync } from 'node:fs'; const b = Buffer.alloc(65536, 'x'); const end = Date.now() + 40_000; while (Date.now() < end) writeSync(1, b);");
+  let longest = 0;
+  let last = Date.now();
+  const beat = setInterval(() => { longest = Math.max(longest, Date.now() - last); last = Date.now(); }, 20);
+  t.after(() => clearInterval(beat));
+  const flood = "Start-Process -NoNewWindow -Wait node -ArgumentList flood.mjs";
+  const { id } = await run(flood, { timeout_s: 5 });
+  await until(async () => (await output(id)).running === false, "the time limit", 9_000);
+  await Promise.all([run(flood), run("node flood.mjs"), run("cmd /c node flood.mjs")]);
+  await sleep(4_000);
+  shell.deny();
+  await until(() => shell.count() === 0, "their end", 4_000);
+  assert.ok(longest < 1_500, `the companion stood still for ${longest} ms`);
+});
+
+test("off is saved later when it couldn't be at once", async (t) => {
+  const { shell, settings, clock } = setup(t);
+  const { set } = settings;
+  settings.set = () => { throw new Error("locked"); };
+  shell.off();
+  await sleep(1_100);
+  assert.ok(settings.get().shell);
+  settings.set = set;
+  clock.ahead = 15_000;
+  await until(() => settings.get().shell === undefined, "the save", 5_000);
+});
+
+test("the list says from when it is complete", async (t) => {
+  const { call, shell } = setup(t);
+  const { since, commands } = await call("output");
+  assert.deepEqual(commands, []);
+  assert.ok(Math.abs(Date.parse(since) - Date.now()) < 5_000);
+  await sleep(20);
+  shell.deny();
+  shell.allow();
+  assert.ok(Date.parse((await call("output")).since) > Date.parse(since));
 });

@@ -642,6 +642,7 @@ test("an unpair that can't forget the token stays paired", async (t) => {
   await broker.ask({ action: "unpair" });
   await until(() => logs.some((line) => line.startsWith("unpair failed: EACCES")), "the failure");
   await until(async () => (await broker.read()).state === "connected", "connected again");
+  await until(async () => /^Still connected: /.test((await broker.read()).message), "the message for the person");
   assert.ok(!logs.includes("state: unpaired"), JSON.stringify(logs));
   assert.equal(await firstPoll(device.token, cloud), 200, "the cloud kept it");
 });
