@@ -63,7 +63,7 @@ sessions on the PC share the names, so an export replaces another session's mode
 the model to the Roblox account of `ROBLOX_OPEN_CLOUD_API_KEY` and `ROBLOX_OPEN_CLOUD_CREATOR_ID` in the
 PC's Windows user environment, read when the companion starts. The key stays on the PC and only this
 import gets it: `animation publish`, `monetize` and store search in a cloud session find no key. Without a
-key only the first mesh's geometry comes in, and the result says so.
+key only the faces of the first mesh's first material come in, without colors, and the result says so.
 
 | Refused through the companion | Why |
 | --- | --- |

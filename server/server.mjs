@@ -453,7 +453,7 @@ async function importViaEditableMesh(args, send) {
 
 const cloudSession = process.env.ROBLOX_MCP_SESSION_KIND === "cloud";
 const cloudImportCreds = cloudSession ? takeImportCreds() : null;
-const NO_IMPORT_KEY = "The PC has no Open Cloud key, so only the first mesh's geometry came in: no colors, textures or other objects. For the whole model, the user sets ROBLOX_OPEN_CLOUD_API_KEY and ROBLOX_OPEN_CLOUD_CREATOR_ID in the Windows user environment, then signs out and in.";
+const NO_IMPORT_KEY = "The PC has no Open Cloud key, so only part of the model came in: the faces of the first mesh's first material, without colors, textures or other objects. For the whole model, the user sets ROBLOX_OPEN_CLOUD_API_KEY and ROBLOX_OPEN_CLOUD_CREATOR_ID in the Windows user environment, then signs out and in.";
 
 // A cloud session names a model it exported (lib/cloud-models.mjs), never a file.
 async function opAssetImport(a, studioTarget) {

@@ -12,7 +12,7 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import net from "node:net";
 import { createHash, randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -524,6 +524,8 @@ test("a cloud session sends a model from Blender into Studio by name", { timeout
   const addon = fakeAddon(bridgePort, ({ payload }) => {
     if (payload.action !== "export") return undefined;
     if (payload.names[0] === "Broken") return { error: `Error: Python: Traceback (most recent call last):\n  File "C:\\Program Files\\Blender Foundation\\x.py", line 1\nPermissionError: [Errno 13] Permission denied: '~\\\\AppData\\\\Local\\\\${basename(payload.path)}'` }; // as the add-on says it
+    if (payload.names[0] === "Start") return { error: "Blender didn't start without a window within 60 s (D:\\Work\\blender.exe): missing DLL.", code: "BLENDER_START_FAILED" };
+    if (payload.names[0] === "Crash") return { error: "Blender ended (Writing: E:/Work/blender.crash.txt).", code: "OUTCOME_UNKNOWN" };
     if (payload.names[0] === "Missing") return { error: "object not found: Missing" };
     if (glb) {
       mkdirSync(dirname(payload.path), { recursive: true });
@@ -535,7 +537,7 @@ test("a cloud session sends a model from Blender into Studio by name", { timeout
 
   const session = await connect(cloud, "Claude Model");
   stops.push(() => session.client.close());
-  const hidden = (result) => assert.ok(!/cloud-exports|companion-e2e-|AppData|Program Files/.test(JSON.stringify(result)), `a PC path is in ${JSON.stringify(result)}`);
+  const hidden = (result) => assert.ok(!/cloud-exports|companion-e2e-|AppData|Program Files|Work/.test(JSON.stringify(result)), `a PC path is in ${JSON.stringify(result)}`);
 
   const early = await session.call("asset", { action: "import", file: "chest" });
   assert.match(json(early).error, /"chest" doesn't exist/);
@@ -561,12 +563,18 @@ test("a cloud session sends a model from Blender into Studio by name", { timeout
   const fails = async (names, words) => {
     const failed = await session.call("blender_export", { action: "export", names, path: "chest" });
     assert.match(json(failed).error, words);
+    assert.match(json(failed).note, /^No new model was exported/);
     hidden(failed);
     assert.deepEqual(readdirSync(folder), ["chest.glb"]);
     assert.deepEqual(readFileSync(join(folder, "chest.glb")), makeTriangleGlb());
   };
-  await fails(["Broken"], /^Blender failed while writing/);
+  await fails(["Broken"], /^Blender failed or ended while writing/);
   await fails(["Missing"], /^object not found: Missing$/);
+  const leftover = join(folder, ".left-by-a-late-export.glb");
+  writeFileSync(leftover, "x");
+  utimesSync(leftover, new Date(0), new Date(0));
+  await fails(["Start"], /^Blender couldn't start on the PC/);
+  await fails(["Crash"], /^Blender failed or ended/);
   glb = makeTriangleGlb().subarray(0, 40);
   await fails(["Chest"], /not a whole \.glb/);
   glb = null;

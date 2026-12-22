@@ -17,7 +17,7 @@ import { loadOrMintMachineToken } from "../server/lib/broker-client.mjs";
 import { versionHint } from "../server/lib/version.mjs";
 import { modelName, modelFile, modelFolder, readModel } from "../server/lib/cloud-models.mjs";
 import { randomUUID } from "node:crypto";
-import { renameSync, rmSync } from "node:fs";
+import { readdirSync, renameSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { BLENDER_TOOLS, validateBlenderCall, blenderTimeoutMs } from "./tools.mjs";
 import { toContent, addonIgnored } from "./lib/result.mjs";
@@ -72,25 +72,47 @@ async function status() {
   return out;
 }
 
-const EXPORT_FAILED = "Blender failed while writing the model file; no new model was exported. The PC's disk may be full or the file in use; the details stay on the PC.";
 // A PC path, or the traceback of Blender's exporter, which is full of them.
 const PC_DETAILS = /\\|[A-Za-z]:\/|~\/|Traceback/;
+const LEFTOVER_MS = 60 * 60_000;
+
+/** A failed export as the cloud may see it: no PC path, and what became of the model. */
+function exportFailure(result) {
+  const shown = { ...result, note: "No new model was exported. A model already exported under this name is unchanged, so an import would bring in that one." };
+  if (PC_DETAILS.test(result?.error)) {
+    shown.error = result.code === "BLENDER_START_FAILED"
+      ? "Blender couldn't start on the PC. Ask the user to open Blender with the Gaxia RBX Tools add-on on."
+      : "Blender failed or ended while writing the model file; the PC's disk may be full. The details stay on the PC.";
+  }
+  return shown;
+}
+
+/** What exports that ended after their time limit left behind. */
+function sweepLeftovers() {
+  try {
+    for (const name of readdirSync(modelFolder())) {
+      const file = join(modelFolder(), name);
+      if (name.startsWith(".") && Date.now() - statSync(file).mtimeMs > LEFTOVER_MS) rmSync(file, { force: true });
+    }
+  } catch {}
+}
 
 // A cloud session names the model; the file is this PC's choice, and stays out of the answer.
 // Blender writes beside it first, so a failed export leaves the model of that name as it was.
 async function exportForCloud(args, timeoutMs) {
   const name = modelName(args.path);
   if (name === null) return { ok: false, error: "`path` must be a plain model name, not a path." };
+  sweepLeftovers();
   const written = join(modelFolder(), `.${randomUUID()}.glb`); // no name a session can give
   try {
     const result = await submit("blender_export", { ...args, path: written, format: "glb" }, timeoutMs);
-    if (!result?.ok) return PC_DETAILS.test(result?.error) && !result.code ? { ok: false, error: EXPORT_FAILED } : result;
+    if (!result?.ok) return exportFailure(result);
     const { problem } = readModel(written);
-    if (problem) return { ok: false, error: `Blender answered that it exported, but on this side the file ${problem}.${problem === "doesn't exist" ? " If a Claude session on the PC started this Blender, close it and export again." : ""}` };
+    if (problem) return exportFailure({ ok: false, error: `Blender answered that it exported, but on this side the file ${problem}.${problem === "doesn't exist" ? " If a Claude session on the PC started this Blender, close it and export again." : ""}` });
     renameSync(written, modelFile(name));
     return { ...result, path: name };
   } catch (e) {
-    return { ok: false, error: PC_DETAILS.test(e.message) ? EXPORT_FAILED : e.message };
+    return exportFailure({ ok: false, error: e.message });
   } finally {
     try { rmSync(written, { force: true }); } catch {}
   }
