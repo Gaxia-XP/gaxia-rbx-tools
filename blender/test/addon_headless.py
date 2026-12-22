@@ -773,6 +773,10 @@ for kw, got, want in zip(calls[:3], with_it, without): check(f"render {kw}: as w
 check("views: only the left one is without it", [same(g, w) for g, w in zip(with_it[3], without[3])] == [False, True, False])
 D("blender_view", {"action": "dummy", "show": True}); D("blender_scene", {"action": "clear", "confirm": True}); r = D("blender_view", {"action": "render", "view": "left", "resolution": 64})
 check("the dummy alone can be seen from the left", r.get("ok"), r.get("error"))
+r = D("blender_model", {"action": "primitive", "kind": "sphere", "segments": 129}); check("segments has a limit", "128" in r.get("error", "") and not [o for o in bpy.data.objects if o.type == "MESH" and o != dummy], r)
+r = D("blender_model", {"action": "primitive", "kind": "sphere", "segments": 128, "name": "Ball"}); check("128 is fine", r.get("ok"), r)
+cube("Up", [1, 1, 1], [5, 0, 0]); D("blender_scene", {"action": "parent", "name": "Ball", "parent": "Up"}); r = D("blender_scene", {"action": "parent", "name": "Ball", "parent": ""})
+check("an empty parent clears it", r.get("ok") and bpy.data.objects["Ball"].parent is None and near(bpy.data.objects["Ball"].matrix_world.translation, [0, 0, 0]), r)
 
 # -- undo: one step is one command --------------------------------------------------
 bpy.ops.wm.read_factory_settings(use_empty=True)  # a new history, not started yet
@@ -902,8 +906,14 @@ r = undo(k); check("one step takes back one command", r.get("undone") == 1 and n
 r = undo(k, steps=2); check("two steps, two", r.get("undone") == 2 and names() == ["A", "B", "C"], [r, names()])
 make(k, "G"); undo(k); check("also after a new command", names() == ["A", "B", "C"], names())
 r = undo(k, steps=9); check("never past the start", r.get("undone") == 1 and names() == ["A", "B"], [r, names()])
-make(k, "H"); k.run("blender_scene", {"action": "delete", "names": ["Nope"]}); r = undo(k)
-check("after a failed command: nothing to undo, nothing changed", r["undone"] == 0 and r["error"].startswith("Nothing to undo") and names() == ["A", "B", "H"], [r, names()])
+make(k, "H")
+for tool, args in [("blender_scene", {"action": "delete", "names": ["Nope"]}), ("blender_python", {"code": "import os"}), ("blender_view", {"action": "dummy", "show": "yes"})]:
+    r = k.run(tool, args); check(f"{tool} failed before a change: said as before", GOOD in r["error"] and names() == ["A", "B", "H"], r)
+r = undo(k); check("and the undo history is still there", r.get("undone") == 1 and names() == ["A", "B"], [r, names()])
+make(k, "H"); bpy.data.objects["A"]["own"] = 1; k.run("blender_python", {"code": "bpy.data.objects['A']['own'] = 2\nraise ValueError"})
+check("a script that ran is always taken back: Blender doesn't tell of a custom property", "own" not in bpy.data.objects["A"])
+k.run("blender_scene", {"action": "delete", "names": ["A", "Nope"]}); r = undo(k)
+check("after a command that failed halfway: nothing to undo, nothing changed", r["undone"] == 0 and r["error"].startswith("Nothing to undo") and names() == ["A", "B", "H"], [r, names()])
 r = undo(k, steps=None); check("bad steps: an error, and the scene stands", "error" in r and names() == ["A", "B", "H"], r)
 k.run("blender_scene", {"action": "delete", "names": ["H"]})
 
@@ -1007,9 +1017,9 @@ undo(k); check("undo takes the failed one back", names() == ["Keep", "New"], nam
 k.run("blender_scene", {"action": "delete", "names": ["Keep"]})
 open(SCENE, "wb").write(b"junk 3")
 r = k.run("blender_scene", {"action": "delete", "names": ["Nope"]})
-check("one that failed before a change leaves the scene good", GOOD in r["error"] and names() == ["New"] and b"junk 3" in bad_files(), [r, names()])
-r = k.run("blender_scene", {"action": "delete", "names": ["Nope"]})
-check("and is saved again before the next command", GOOD in r["error"] and names() == ["New"], [r, names()])
+check("one that failed before a change leaves the scene and the file alone", GOOD in r["error"] and names() == ["New"] and open(SCENE, "rb").read() == b"junk 3", [r, names()])
+r = k.run("blender_scene", {"action": "rename", "name": "New", "new_name": "New2"}); begin()
+check("the next good command saves the whole scene", r.get("ok") and names() == ["New2"], [r, names()])
 open(SCENE, "wb").write(b"junk 2"); runner.os.replace = refuse
 k = begin(); r = make(k, "X"); runner.os.replace = real
 check("one that can't be set aside is never saved over", k.scene == "unreadable" and "warning" in r and open(SCENE, "rb").read() == b"junk 2", r)
@@ -1017,7 +1027,7 @@ r = make(k, "Y"); check("it is set aside once it can be", "warning" not in r and
 open(AT("windowless.opening"), "w").write("x"); begin()
 check("one start that died while opening: tried again", names() == ["X", "Y"] and not os.path.exists(AT("windowless.opening")), names())
 open(AT("windowless.opening"), "w").write("xx"); k = begin()
-check("two: the file is what ends Blender", k.scene == "unreadable" and names() == [] and len(bad_files()) == 7, [names(), len(bad_files())])
+check("two: the file is what ends Blender", k.scene == "unreadable" and names() == [] and len(bad_files()) == 6, [names(), len(bad_files())])
 
 # the add-on's loop runs commands through it, and answers after the save
 sent = []

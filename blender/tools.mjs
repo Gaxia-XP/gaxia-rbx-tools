@@ -59,7 +59,7 @@ const MODEL = {
   name: "blender_model",
   description:
     "Build and shape meshes. " + UNITS + "\n" +
-    "• primitive: `kind` cube | sphere | ico_sphere | cylinder | cone | plane | torus | monkey at `size` [x,y,z] studs (the mesh is that size with scale 1), `location`, `rotation`, `segments` (round kinds; 8-16 keeps props low-poly), `name`.\n" +
+    "• primitive: `kind` cube | sphere | ico_sphere | cylinder | cone | plane | torus | monkey at `size` [x,y,z] studs (the mesh is that size with scale 1), `location`, `rotation`, `segments` (round kinds, 128 at most; 8-16 keeps props low-poly), `name`.\n" +
     "• modifier: add a `type` modifier (BEVEL, SOLIDIFY, ARRAY, MIRROR, SUBSURF, DECIMATE, WELD, TRIANGULATE, REMESH, SCREW, WIREFRAME, DISPLACE, SMOOTH, WEIGHTED_NORMAL, BOOLEAN, ...) to `name` with `settings` {property: value} (objects by name, e.g. {mirror_object: \"Body\"}); applied unless `apply: false`.\n" +
     "• boolean: `name` op union | difference | intersect with `cutters` (exact solver); cutters are deleted unless `keep_cutters`.\n" +
     "• voxels: one mesh from pixel/voxel art: `grid` (rows, top first, an upright sprite seen from the front) or `layers` (horizontal slices from the bottom up; each slice's top row is the back) + `palette` {char: \"#hex\"}, `voxel_size` studs, `location`, `name`. Only outer faces are kept and flat areas are merged; colors go into one palette texture (one Roblox MeshPart).\n" +
@@ -75,7 +75,7 @@ const MODEL = {
       size: nums("primitive: dimensions [x,y,z] in studs (default [2,2,2])."),
       location: nums("primitive/voxels: [x,y,z]."),
       rotation: nums("primitive: [x,y,z] degrees."),
-      segments: num("primitive: segments for round shapes (default 16)."),
+      segments: num("primitive: segments for round shapes (default 16, max 128)."),
       type: str("modifier: Blender modifier type, e.g. BEVEL."),
       settings: obj("modifier: modifier properties, e.g. {width: 0.1, segments: 2}."),
       apply: bool("modifier: apply it now (default true)."),
@@ -167,7 +167,7 @@ const VIEW = {
     "• screenshot: capture the 3D viewport (needs Blender's window) from `view` front | back | left | right | top | iso, framing `names` (default all). Returns an image.\n" +
     "• render: render `names` (default all meshes) from `view` with a temporary camera (`ortho: true` for a flat silhouette to compare with a concept), `resolution` (default 768), Workbench engine (flat colors, fast). Without a window it renders with Cycles on the CPU instead: different light and shadows, so judge shape only, not color. `engine` in the result says which. Returns an image. `views` instead of `view` renders 1 to 4 of them in one call, each its own image in that order, at `resolution` 512 by default and 1024 at most. `frame` poses the scene at that frame for the render and puts it back after.\n" +
     "• reference: load the image `image` (e.g. a concept from the design tool) as a see-through reference plane `name` facing `view` front (default) or left/right/top, `height` studs tall, `opacity` 0-1, at `location`. Model against it.\n" +
-    "• dummy: show (true) or hide (false) a grey 5-stud R15 figure, facing -Y, to judge scale in renders. It stands 1 stud clear of the model's left edge, and moves there again for each render or screenshot. It is never exported, checked or changed by other actions. A Blender started without a window shows it.",
+    "• dummy: show (true) or hide (false) a grey 5-stud R15 figure, facing -Y, to judge scale in renders. It stands 1 stud clear of the model's left edge, and moves there again for each render or screenshot. A `left` picture and one of `names` leave it out: it would hide the model. It is never exported, checked or changed by other actions. A Blender started without a window shows it.",
   inputSchema: {
     type: "object",
     properties: {
@@ -275,6 +275,7 @@ export function validateBlenderCall(tool, args = {}) {
   if (!actions.includes(args.action)) return `${tool}: unknown action \`${args.action}\` (${actions.join(", ")}).`;
   for (const need of REQUIRED[tool]?.[args.action] ?? []) {
     const options = need.split("|");
+    if (need === "parent" && args.parent === "") continue; // clears the parent
     if (!options.some((k) => present(args[k]))) {
       return `${tool} ${args.action}: missing \`${options.join("` or `")}\`.`;
     }

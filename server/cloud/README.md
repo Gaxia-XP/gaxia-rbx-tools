@@ -63,6 +63,7 @@ or export yet. A local session in the Claude desktop app may see a private copy 
 | `monetize` create, update, settings | switched off for cloud sessions (`ACTION_OFF`) |
 | `blender_scene` save, `blender_material` texture, `blender_view` reference, `blender_export` export | read or write files on the PC (`FILES_OFF`) |
 | `blender_python` | switched off for cloud sessions (`ACTION_OFF`) |
+| `blender_model` modifier: types that can read a file, and counts that would keep Blender busy for minutes | switched off for cloud sessions (`ACTION_OFF`); the tool's description lists what they may use |
 
 ## What works on the cloud (direct pairing, before the companion)
 

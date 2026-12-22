@@ -103,7 +103,9 @@ class SceneKeeper:
                 result["error"] = ("Nothing to undo: without a window, Blender's undo history starts again each time "
                                    "the saved scene is opened (when Blender starts, and after a command that failed).")
             elif "error" in result or result.get("ok") is False:
-                self._go_back(result)
+                # A script can also change what Blender doesn't tell of, such as a custom property.
+                ran = ctype == "blender_python" and not result.get("error", "").startswith("Blocked: ")
+                self._go_back(result, ran or self.addon.left_halfway)
             elif not self._save():
                 result["warning"] = f"{result['warning']} {NOT_SAVED}" if result.get("warning") else NOT_SAVED
         if self.tell and (changes or (ctype, action) in self.addon.READ_ONLY):
@@ -200,9 +202,11 @@ class SceneKeeper:
                 os.remove(temp)
         return not self.unsaved
 
-    def _go_back(self, result):
+    def _go_back(self, result, changed):
         text = LAST_GOOD
-        if not self.kept and not self.unsaved:  # nothing was made yet
+        if not changed:  # as it was, with its undo history
+            pass
+        elif not self.kept and not self.unsaved:  # nothing was made yet
             self._empty()
         elif self.unsaved or not self._open():
             self.unsaved = True

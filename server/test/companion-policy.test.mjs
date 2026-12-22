@@ -62,4 +62,15 @@ test("blender_model modifier: only modifier types that take no file, and no sett
   ];
   for (const settings of refused) assert.equal(modifier("WELD", settings).code, "FILES_OFF", JSON.stringify(settings));
   assert.match(modifier("WELD", { filepath: "x" }).message, /file/);
+  // Numbers that would keep the shared Blender busy for minutes.
+  for (const [type, settings] of [["ARRAY", { count: 100 }], ["ARRAY", { fit_type: "fixed_count" }], ["SUBSURF", { levels: 4, render_levels: 4 }], ["SCREW", { steps: 128, iterations: 16 }],
+    ["REMESH", { mode: "VOXEL", voxel_size: 0.05 }], ["REMESH", { octree_depth: 8 }], ["BEVEL", { segments: 4, count: 1000 }]])
+    assert.deepEqual(modifier(type, settings), { ok: true }, JSON.stringify(settings));
+  for (const [type, settings, limit] of [["ARRAY", { count: 101 }, /`count` is 100 at most/], ["array", { count: "1000" }, /`count` is 100 at most/], ["ARRAY", { fit_type: "FIT_LENGTH", fit_length: 9 }, /`fit_type` is FIXED_COUNT only/],
+    ["SUBSURF", { levels: 5 }, /`levels` is 4 at most/], ["SUBSURF", { render_levels: 5 }, /`render_levels` is 4 at most/], ["SCREW", { steps: 129 }, /`steps` is 128 at most/], ["SCREW", { render_steps: 129 }, /128/], ["SCREW", { iterations: 17 }, /16/],
+    ["REMESH", { voxel_size: 0.01 }, /`voxel_size` is 0.05 at least/], ["REMESH", { voxel_size: null }, /at least/], ["REMESH", { octree_depth: 9 }, /`octree_depth` is 8 at most/]]) {
+    const refused = modifier(type, settings);
+    assert.equal(refused.code, "ACTION_OFF", JSON.stringify(settings));
+    assert.match(refused.message, limit);
+  }
 });

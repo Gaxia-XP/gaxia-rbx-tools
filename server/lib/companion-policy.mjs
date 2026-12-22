@@ -70,6 +70,27 @@ const FILE_WORD = /^(file|files|filepath|filename|path|paths|dir|dirs|directory|
 // A drive letter, a leading slash or backslash (UNC included), "..", "~" or a URL.
 const PATH_LIKE = /^[A-Za-z]:|^[\\/]|\.\.|^~|^[A-Za-z][A-Za-z0-9+.-]*:\/\//;
 
+// A larger number can keep the PC's one Blender busy for minutes, for every session.
+const MAX_SETTING = {
+  ARRAY: { count: 100 },
+  SUBSURF: { levels: 4, render_levels: 4 },
+  SCREW: { steps: 128, render_steps: 128, iterations: 16 },
+  REMESH: { octree_depth: 8 },
+};
+const MIN_VOXEL_SIZE = 0.05;
+
+/** What is wrong with a setting that makes too much geometry, else null. */
+function tooMuch(type, settings) {
+  const given = (key) => typeof settings === "object" && settings !== null && Object.hasOwn(settings, key);
+  for (const [key, max] of Object.entries(MAX_SETTING[type] ?? {})) {
+    if (given(key) && !(typeof settings[key] === "number" && settings[key] <= max)) return `\`${key}\` is ${max} at most`;
+  }
+  if (type === "REMESH" && given("voxel_size") && !(typeof settings.voxel_size === "number" && settings.voxel_size >= MIN_VOXEL_SIZE)) return `\`voxel_size\` is ${MIN_VOXEL_SIZE} at least`;
+  // The other types work out a count of their own, with no limit.
+  if (type === "ARRAY" && given("fit_type") && String(settings.fit_type).toUpperCase() !== "FIXED_COUNT") return "`fit_type` is FIXED_COUNT only";
+  return null;
+}
+
 /** The first setting key or string in `value` that names or looks like a file, else null. */
 function fileIn(value, depth = 0) {
   if (depth > 20) return "settings nested too deep";
@@ -92,6 +113,8 @@ function checkModifier(args) {
   }
   const found = fileIn(args.settings);
   if (found) return { ok: false, code: "FILES_OFF", message: `blender_model modifier: ${found} names a file on the PC, which cloud sessions can't use yet.` };
+  const limit = tooMuch(type, args.settings);
+  if (limit) return { ok: false, code: "ACTION_OFF", message: `blender_model modifier ${type}: for cloud sessions ${limit}.` };
   return { ok: true };
 }
 
@@ -109,7 +132,7 @@ export function checkCall(server, name, args) {
 }
 
 // What blender_model's description adds for cloud sessions, so the agent knows before a refusal.
-const CLOUD_MODIFIER_NOTE = `\nCloud sessions: modifier \`type\` is one of ${[...CLOUD_MODIFIERS].join(", ")}, and no setting may name a file.`;
+const CLOUD_MODIFIER_NOTE = `\nCloud sessions: modifier \`type\` is one of ${[...CLOUD_MODIFIERS].join(", ")}, and no setting may name a file. Limits: ARRAY count 100 (FIXED_COUNT only), SUBSURF levels 4, SCREW steps 128 and iterations 16, REMESH octree_depth 8 and voxel_size at least ${MIN_VOXEL_SIZE}.`;
 
 // The tool list a cloud session sees: each action enum cut to the "ok" ones,
 // a tool with none left (design) or with no actions to cut (blender_python,

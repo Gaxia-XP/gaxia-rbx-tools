@@ -598,6 +598,8 @@ def _make_torus(bm, segments):
 def model_primitive(p):
     kind = p["kind"]
     seg = max(3, int(p.get("segments", 16)))
+    if seg > MAX_SEGMENTS:
+        raise UserError(f"segments is {MAX_SEGMENTS} at most")
     size = _vec(p.get("size"), default=Vector((2, 2, 0)) if kind == "plane" else Vector((2, 2, 2)))
     bm = bmesh.new()
     if kind == "cube":
@@ -1285,6 +1287,7 @@ VIEW_EULERS = {
 MAX_VIEWS_RESOLUTION = 1024  # of each image when a render takes several views
 MAX_IMAGE_CHARS = 7 * 1024 * 1024  # base64 in one reply: the bridge takes 8 MB
 MAX_FRAME = 1048574  # Blender's own limit
+MAX_SEGMENTS = 128  # 512 on a sphere takes Blender 20 s
 
 
 def _targets(p):
@@ -2172,7 +2175,7 @@ def _with_undo_step(message, handler, payload):
     good = False
     try:
         result = handler(payload)
-        good = "error" not in result
+        good = "error" not in result and result.get("ok") is not False  # a modifier with a bad setting
         return result
     finally:
         bpy.context.view_layer.update()
