@@ -1808,6 +1808,9 @@ test("plugin: a new script's text goes through setNewSource (200k+ characters), 
   assert.ok(create > 0 && create < apply.indexOf("local existing, why = syncFind(names, #names)"), "create: the text, then the checks");
   const replace = apply.indexOf("local bad = setNewSource(fresh, op.source, deadline)");
   assert.ok(replace > 0 && replace < apply.indexOf("if syncCurrentScriptHash(target) ~= op.expect then"), "replace: the text, then the checks");
+  // The write yields, so the path is looked up after it: the script may have been renamed, moved or deleted.
+  const found = apply.indexOf("local found, why = syncFind(names, #names)");
+  assert.ok(replace < found, "replace: the text, then the target's path");
   assert.match(apply, /made = fresh\n/);
   const src = pluginSource();
   assert.match(src, /local function setNewSource[\s\S]{0,200}if #text < 200000 then/);
